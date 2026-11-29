@@ -499,12 +499,13 @@
     { wearsMarker: true, original: null });
 })();
 
-// --- lib/dr-capture: the capture file renderer ---
+// --- lib/dr-capture: the capture package loads in the content-script bundle and the sidebar ---
 //
 // buildCaptureDocument() is a pure string renderer: the whole capture state
 // in, one self-contained HTML document out. The safety doctrine sits in the
-// header of lib/dr-capture/render.js. These tests attack the escaping with
-// hostile payloads and round-trip the island.
+// header of lib/dr-capture/render.js. Every group from here through the
+// capture file name group shares this block's state builder and island
+// reader.
 
 (function captureRenderer() {
   eq('capture-render: the DR_CAPTURE package loads in the content-script bundle',
@@ -570,6 +571,8 @@
   };
 
   const html = buildCaptureDocument({ state: makeState() });
+
+// --- lib/dr-capture: a table's caption and registry line read showing simplified values only when a cell carries the marker class ---
 
   const countOf = (text, part) => text.split(part).length - 1;
   eq('capture-render: a table with a marked cell shows simplified values in its caption and its registry line',
@@ -637,6 +640,8 @@
     rows[1], '<tr><td></td><td></td><td></td></tr>');
 })();
 
+// --- lib/dr-capture: in the capture file the browser runs no script and fetches nothing remote, and the document element carries the capture marker ---
+
   eq('capture-render: the CSP forbids scripts and remote fetches',
     /http-equiv="Content-Security-Policy"[^>]*script-src 'none'/.test(html) &&
       /img-src data:/.test(html), true);
@@ -649,6 +654,9 @@
     /<html lang="en" data-dr-capture="1">/.test(html), true);
   eq('capture-render: the file carries no script element at all',
     html.toLowerCase().includes('<script'), false);
+
+// --- lib/dr-capture: the file shows the mark, the remarks, and the header facts ---
+
   eq('capture-render: the mark shows as its glyph and is stored as its token',
     html.includes('\u{1F44D}') && islandJson(html).mark, 'looks-right');
   // The visible word is derived from the token, so no second word list exists.
@@ -662,6 +670,9 @@
       .every((s) => html.includes(s)), true);
   eq('capture-render: the remarks render under their label',
     html.includes('Remarks:') && html.includes('rounded to 99,000'), true);
+
+// --- lib/dr-capture: the bound table renders as displayed, with each original as hover text, then with the originals, and a note holds the span limit ---
+
   eq('capture-render: a simplified cell shows its value with the original on hover',
     /<td[^>]*title="Original: 98,765"[^>]*>99,000<\/td>/.test(html), true);
   eq('capture-render: the bound table renders a second time with the originals',
@@ -670,15 +681,24 @@
   eq('capture-render: the table renderings state the span limit',
     html.includes('Cell spans are not recorded') &&
       html.includes('the columns it covers render blank'), true);
+
+// --- lib/dr-capture: the sidebar likeness shows a coupled lens control as two thumbs at one value ---
+
   eq('capture-render: the likeness shows both thumbs when the lens control is coupled',
     (html.match(/class="cap-thumb/g) || []).length, 2);
   eq('capture-render: the coupled heading names the shared value',
     html.includes('Lens control (coupled, both at -0.5)'), true);
+
+// --- lib/dr-capture: the registry section lists every table and marks the bound one as bound ---
+
   eq('capture-render: the registry section lists every table with the bound one marked',
     /<h2>Registry<\/h2>/.test(html) &&
       /native[\s\S]{0,120}bound/.test(html), true);
   eq('capture-render: the bound table renders as bound, never as focused',
     /<b>focused<\/b>/.test(html) || /focused table/.test(html), false);
+
+// --- lib/dr-capture: the seed intro and the footer hold the facts about the seed and the state block, and the island round-trips the whole state ---
+
   eq('capture-render: the seed intro names the bound table and capture time',
     html.includes('bound table’s markup as it stood at capture time'), true);
   eq('capture-render: the footer names the state block without a how-to sentence',
@@ -687,6 +707,8 @@
   eq('capture-render: the island round-trips the whole state',
     islandJson(html).tables[0].cells[1],
     { row: 1, col: 0, role: 'td', text: '99,000', original: '98,765', wearsMarker: true });
+
+// --- lib/dr-capture: hostile text renders only escaped and never breaks out of the file ---
 
   // Hostile payloads: cell text and title attribute.
   const hostile = buildCaptureDocument({
@@ -720,10 +742,14 @@
   eq('capture-render: the island returns the hostile seed byte-exact',
     islandJson(seeded).fixtureSeed, hostileSeed);
 
+// --- lib/dr-capture: both log sections render, an empty one as a sentence ---
+
   // Console section: both contexts labeled; an empty buffer is a finding.
   eq('capture-render: both log sections render, and an empty one says so',
     html.includes('Content script') && html.includes('Sidebar') &&
       html.includes('Nothing was logged.'), true);
+
+// --- lib/dr-capture: an unbound capture holds an absence sentence for the table and for the seed ---
 
   // No table bound: the capture stays honest instead of refusing.
   const unbound = buildCaptureDocument({
@@ -734,9 +760,10 @@
   eq('capture-render: an unbound capture says it carries no fixture seed',
     unbound.includes('No fixture seed'), true);
 
-  // Filename: compact date first (sorts by day), then the source, then the
-  // time (a second capture is a new file), then the mark token, so a folder
-  // listing shows each file's verdict without opening the file.
+// --- lib/dr-capture: the capture file name holds the date, the source, the time, and the mark token ---
+
+  // The reasons for the order sit beside captureFilenameFor in
+  // lib/dr-capture/render.js.
   const at = new Date(2026, 8, 9, 14, 5, 6);
   eq('capture-render: the filename is compact-date first, source-slugged, time, then the mark',
     filenameFor({ at, url: 'https://www.example.com/prices', mark: 'looks-right' }),
@@ -847,13 +874,13 @@
     unbound.includes('<p class="cap-empty">No table was bound'), true);
 })();
 
-// --- lib/dr-capture: the screenshot section ---
+// --- lib/dr-capture: the screenshot section shows the image passed beside the state, or an absence with its reason ---
 //
 // The sidebar takes a screenshot of the bound tab at finish and hands the
 // image to the renderer beside the state, never inside it: the state holds
-// a small record (taken, format, chars) and the JSON island stays small. The
-// image reaches the file only as an image data URL; anything else, a failed
-// take, or no record at all renders as an absence with its reason.
+// a small record (taken, format, chars). The image reaches the file only as
+// an image data URL; anything else, a failed take, or no record at all
+// renders as an absence with its reason.
 (function captureScreenshotSection() {
   if (typeof globalThis.DR_CAPTURE !== 'object') return;
   const buildCaptureDocument = DR_CAPTURE.buildCaptureDocument;
@@ -930,7 +957,7 @@
 // must present each as an absence, never as something it is not: a lost
 // original never becomes a substituted value, an error record never becomes
 // an empty table, a missing log buffer copy never becomes an empty buffer. The
-// glyph lookup resolves only the three mark words, so a hostile mark cannot
+// glyph lookup resolves only the three mark tokens, so a hostile mark cannot
 // pull a prototype property into the document.
 (function captureRendererAbsenceHonesty() {
   if (typeof globalThis.DR_CAPTURE !== 'object') return;
@@ -975,7 +1002,7 @@
   const originalsTable = (lost.split('with the originals')[1] || '').split('</table>')[0];
   eq('capture-render: a lost original renders as lost, never as the displayed value',
     /original lost/.test(originalsTable) && !originalsTable.includes('99,000'), true);
-  eq('capture-render: a never-rounded cell still shows its text in the originals view',
+  eq('capture-render: a never-simplified cell still shows its text in the originals view',
     originalsTable.includes('n/a'), true);
 
   // An error record on the bound table: a failure notice, not an empty table.
@@ -1007,18 +1034,18 @@
   eq('capture-render: an empty buffer keeps its own sentence beside a failed pull',
     pullFailed.includes('Nothing was logged.'), true);
 
-  // The glyph lookup resolves only the three mark words: a prototype property
+  // The glyph lookup resolves only the three mark tokens: a prototype property
   // name must not reach the document as a glyph.
   const hostileMark = buildCaptureDocument({
     state: makeState({ mark: 'constructor' }),
   });
-  eq('capture-render: a mark outside the three words resolves no glyph',
+  eq('capture-render: a mark outside the three tokens resolves no glyph',
     hostileMark.includes('[native code]'), false);
-  eq('capture-render: the hostile mark word still renders escaped as text',
+  eq('capture-render: the hostile mark token still renders escaped as text',
     hostileMark.includes('<span>constructor</span>'), true);
 })();
 
-// --- lib/dr-capture: the size warning ---
+// --- lib/dr-capture: a state whose estimated file size reaches the threshold gets a size warning ---
 //
 // The form shows an estimate before the save when the pulled state is
 // large. The estimate's reasons sit beside CAPTURE_FILE_CHARS_PER_STATE_CHAR
@@ -1045,7 +1072,7 @@
     has ? sizeWarning(nearlyBig) : 'missing', null);
 })();
 
-// --- lib/dr-capture: the detection settings in force at capture time ---
+// --- lib/dr-capture: the capture state and the capture file carry the detection settings in force at capture time ---
 //
 // The capture state gains a detectionSettings field: a plain copy of DR_DETECTION_SETTINGS taken at
 // capture time, so a capture shows the detection values that were in force.

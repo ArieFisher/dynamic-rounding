@@ -58,9 +58,9 @@ function _registeredCheck(opts) {
  * direction reader reads boxes, in the row read and again in firstCellsAlign.
  *
  * The probe reads at most as many children as the data test's cell budget,
- * so a page element with millions of children costs no more than one with a
- * thousand; every rung, the repetition share among them, reads only those
- * children.
+ * so a page element with millions of children costs no more than one with as
+ * many children as the budget; every rung, the repetition share included,
+ * reads only those children.
  *
  * @returns {boolean}
  */
@@ -83,7 +83,7 @@ function looksLikeGrid(el, opts = {}) {
 
 /**
  * Whether the page marks `el` as a grid: role="grid", role="table", or a
- * vendor classToken. A marked element skips the alignment check.
+ * vendor classToken. A marked element skips the alignment step.
  * @returns {boolean}
  */
 function carriesGridMark(el, vendorProfiles) {
@@ -114,22 +114,22 @@ function firstCellsAlign(children, candidateRows, styleProbe) {
 /**
  * Find the table the element `el` was right-clicked inside: the nearest table
  * of either kind around it. One walk goes up from `el` and ends at the first
- * element that opts.isRegistered reports, or at the first native table or
- * chain root whose nest the nomination step selects an element in. The step
- * applies the configured nesting depth to the whole nest, so the selected
- * element can be a sibling of the clicked one: a click in a vendor grid's
- * row-number gutter resolves the scrolling pane beside it.
+ * element for which opts.isRegistered returns true, or at the first native
+ * table or chain root whose nest the nomination step selects an element in.
+ * The step applies the configured nesting depth to the whole nest, so the
+ * selected element can sit outside the clicked element's ancestors: a click
+ * in a vendor grid's row-number gutter resolves the scrolling pane beside it.
  *
  * The walk passes over a nest the step selects nothing in and goes on to the
  * table around it: a native table that is an accessibility artifact or fails
- * the data test, a grid nest with no data table at its depth, and a nest that
- * holds a registered element off the walk's path, as after a click in a
+ * the data test, a grid nest whose outcome is 'empty' or 'crowded', and a nest
+ * that holds a registered element off the walk's path, as after a click in a
  * sibling pane of a registered scrolling pane. When the walk ends with no
- * table, the geometry probe returns the outermost looksLikeGrid match above
- * `el`.
+ * table, the result comes from the geometry probe, through
+ * outermostGridAbove.
  *
  * `isNew` is true when the caller still has to register the element and build
- * its table pillbox. Without opts.isRegistered every result reports isNew:
+ * its table pillbox. Without opts.isRegistered every result holds isNew:
  * true.
  * Returns null if nothing matches.
  *
@@ -286,13 +286,15 @@ function isDataTable(table, opts = {}) {
 /**
  * Read one table's shape fingerprint through the adapter: the column count
  * (the widest row's cell count) and, where the table has a header row, that
- * row's cell texts. The registry records it when the table registers, and
- * every action on a registered table compares the current shape against it.
+ * row's cell texts. The controller records it in the registry when the table
+ * registers, and compares the current shape against it before every action on
+ * a registered table.
  *
  * The row count stays out: a virtualized grid creates and destroys rows on
- * every scroll, so a row count would report a scroll as a shape change. For
- * the same reason a grid that groups nothing has no header texts (see
- * _hasHeaderRow): its first row is a data row that a scroll redraws.
+ * every scroll, so with a row count the controller would read a scroll as a
+ * shape change. For the same reason a grid that groups nothing has no header
+ * texts (see _hasHeaderRow): its first row is a data row that a scroll
+ * redraws.
  *
  * opts.originalText, when the caller supplies it, reads a cell's text from
  * the originals and returns undefined for a cell with none. A fingerprint
@@ -327,7 +329,7 @@ function _hasHeaderRow(firstRow) {
 
 /**
  * One header cell's text for the fingerprint: its text from the originals
- * where opts.originalText holds one, the cell's current text otherwise.
+ * where opts.originalText returns one, the cell's current text otherwise.
  *
  * @returns {string}
  */
@@ -381,10 +383,11 @@ function _qualifyingDescendants(root, isArtifact, opts) {
 
 /**
  * The count of qualifying ancestors from `el` up to and including `chainRoot`
- * (the chain root sits at depth 0). Returns -1 when the walk leaves the nest
- * or first crosses a cell-role ancestor (`el` then belongs to a nest of its
- * own), so the caller drops the element rather than filing it at a wrong
- * depth.
+ * (the chain root sits at depth 0). Returns -1 when the walk meets a
+ * cell-role ancestor before `chainRoot` (`el` then belongs to a nest of its
+ * own) or climbs DR_DETECTION_SETTINGS.gridWalkDepthCap levels without
+ * reaching it, so the caller drops the element rather than counting it at a
+ * wrong depth.
  *
  * @returns {number}
  */
@@ -407,11 +410,12 @@ function _depthInChain(el, chainRoot, isArtifact, opts) {
  * `byDepth` maps a nesting depth to the chain's elements at that depth — the
  * qualifying elements that passed the data test, and those alone. Two edge
  * rules complete the selection:
- *   - A chain shorter than the configured depth clamps to its deepest depth.
+ *   - The selection clamps a configured depth past the chain to the chain's
+ *     deepest depth.
  *   - A depth that does not hold exactly one element falls back outward to
  *     the nearest shallower depth holding exactly one.
- * A chain where no depth from the clamped one outward holds exactly one
- * element returns null, which registers nothing for that nest.
+ * When no depth from the clamped one outward holds exactly one element, the
+ * function returns null and the nest registers nothing.
  *
  * @returns {Element|null}
  */
@@ -433,7 +437,7 @@ function _selectAtNestingDepth(byDepth, configuredDepth) {
  * The nearest qualifying element is found walking across cells, so a click in
  * a cell reaches the grid holding it. The walk up to the outermost one stops
  * at the first cell-role ancestor and continues past a plain wrapper, because
- * a nest may put one between two qualifying elements.
+ * a page may put a plain wrapper between two qualifying elements of one nest.
  *
  * A caller that already holds `el` as a qualifying element passes
  * `isQualifying` true, which skips the walk to the nearest one.
@@ -458,24 +462,25 @@ function chainRootOf(el, opts = {}, isQualifying = false) {
 }
 
 /**
- * Run the nomination step on the nest under `chainRoot` and report the
+ * Run the nomination step on the nest under `chainRoot` and return the
  * outcome. _selectAtNestingDepth applies the configured nesting depth to the
  * nest's containment chain.
  *
- * The outcome is the reason the step returns what it returns, which separates
- * a nest worth watching from one worth leaving:
+ * The outcome holds the reason for the result, so the caller can tell a nest
+ * worth watching from one worth leaving:
  *   - 'selected'   — `selected` holds the element to register.
  *   - 'empty'      — no element of the nest passes the data test. This is the
  *                    pending-table case: the nest's rows may arrive later.
- *   - 'crowded'    — a depth holds more than one element and no shallower
- *                    depth holds exactly one, so the nest registers nothing
- *                    (the product decision in issue #373).
+ *   - 'crowded'    — some element of the nest passes the data test, but no
+ *                    depth from the configured one outward holds exactly
+ *                    one, so the nest registers nothing (the product
+ *                    decision in issue #373).
  *   - 'artifact'   — the chain root is an accessibility artifact, so the nest
  *                    registers nothing and a pending table for it stops.
- *   - 'registered' — the nest already holds an element opts.isRegistered
- *                    reports, so the nest registers nothing: a second
- *                    registration would put a second table pillbox on one
- *                    grid.
+ *   - 'registered' — the nest already holds an element for which
+ *                    opts.isRegistered returns true, so the nest registers
+ *                    nothing: a second registration would put a second table
+ *                    pillbox on one grid.
  *
  * opts.nestingDepth, when the caller supplies it, replaces
  * DR_DETECTION_SETTINGS.nestingDepth. Zero is a legal depth, so the override
@@ -531,15 +536,15 @@ function _nativeTablesIn(root) {
 
 /**
  * The one table scan: run the nomination step over every nest under `root`
- * and report one result per nest, native tables first, then grids, each kind
+ * and return one result per nest, native tables first, then grids, each kind
  * in document order. Both live scanners (the load-time scan and the
- * added-node pass, both in content.js) read it, and the controller turns
+ * added-node pass, both in content.js) call it, and the controller turns
  * each outcome into a registration or a pending table.
  *
  * A chain root can sit outside `root` (an added node inside a wrapper already
  * in the page), so a second run over the same nest evaluates the whole nest
- * again. No result checks the registry beyond the step's own 'registered'
- * outcome; the caller does.
+ * again. On a nest that already registered, that run returns the 'registered'
+ * outcome, which registers nothing.
  *
  * @returns {{chainRoot: Element, selected: Element|null, outcome: string}[]}
  */

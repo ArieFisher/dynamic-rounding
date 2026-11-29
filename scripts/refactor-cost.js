@@ -142,24 +142,26 @@ function measure({ transcript, since, findings }) {
   const firstEnd = review ? review.segs[0].end : Infinity;
   const subMs = (first) => agents.reduce((acc, a) => acc + a.segs.filter((_, i) => (i === 0) === first).reduce((t, s) => t + s.ms, 0), 0);
 
-  const rows = [];
+  const firstRows = [];
+  const fixRows = [];
   const orchFirst = mainReplies.filter((r) => r.time < firstEnd);
   const orchFixes = mainReplies.filter((r) => r.time >= firstEnd);
   const firstMs = Math.min(firstEnd, lastTime) - since;
-  rows.push({ role: 'orchestrator', pass: 'first', runs: 1, ms: Math.max(0, firstMs - subMs(true)), ...sum(orchFirst) });
+  firstRows.push({ role: 'orchestrator', pass: 'first', runs: 1, ms: Math.max(0, firstMs - subMs(true)), ...sum(orchFirst) });
   if (orchFixes.length) {
-    rows.push({ role: 'orchestrator', pass: 'fixes', runs: 1, ms: Math.max(0, lastTime - firstEnd - subMs(false)), ...sum(orchFixes) });
+    fixRows.push({ role: 'orchestrator', pass: 'fixes', runs: 1, ms: Math.max(0, lastTime - firstEnd - subMs(false)), ...sum(orchFixes) });
   }
   for (const role of ['find', 'action', 'review', 'other']) {
     const mine = agents.filter((a) => a.role === role);
     if (!mine.length) continue;
-    rows.push({ role, pass: 'first', runs: mine.length, ms: mine.reduce((t, a) => t + a.segs[0].ms, 0), ...sum(mine.flatMap((a) => a.segs[0].replies)) });
+    firstRows.push({ role, pass: 'first', runs: mine.length, ms: mine.reduce((t, a) => t + a.segs[0].ms, 0), ...sum(mine.flatMap((a) => a.segs[0].replies)) });
     const fixes = mine.filter((a) => a.segs.length > 1);
     if (fixes.length) {
       const segs = fixes.flatMap((a) => a.segs.slice(1));
-      rows.push({ role, pass: 'fixes', runs: fixes.length, ms: segs.reduce((t, s) => t + s.ms, 0), ...sum(segs.flatMap((s) => s.replies)) });
+      fixRows.push({ role, pass: 'fixes', runs: fixes.length, ms: segs.reduce((t, s) => t + s.ms, 0), ...sum(segs.flatMap((s) => s.replies)) });
     }
   }
+  const rows = [...firstRows, ...fixRows];
 
   const files = finds.map((a, i) => {
     const to = i + 1 < finds.length ? finds[i + 1].start : (review ? review.start : firstEnd);

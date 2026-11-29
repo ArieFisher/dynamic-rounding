@@ -11,16 +11,16 @@
  * fixture seed as readable text, and the whole state as machine-readable
  * JSON at the bottom.
  *
- * Safety doctrine for string assembly (the test harness has no DOM, so the
+ * Safety doctrine for string assembly (the test suite runs with no DOM, so the
  * document cannot be built as nodes and serialized):
  *
  * 1. Every dynamic value passes through escapeHtml() on its way into the
  *    string. No interpolation of raw state exists in this file; the
- *    hostile-payload tests in tests/capture-log-tests.js attack this directly.
- * 2. The file declares its own Content-Security-Policy meta tag —
- *    script-src 'none', img-src data: — and carries no script element, so
- *    a renderer bug cannot become code execution and a remote reference in
- *    a payload cannot tell its origin server the capture was opened.
+ *    hostile-payload tests in tests/capture-log-tests.js check this directly.
+ * 2. The file declares its own Content-Security-Policy meta tag and carries
+ *    no script element. With point 1, a renderer bug cannot become code
+ *    execution, and opening the capture sends no request to a server named
+ *    in a payload.
  * 3. A hidden pre holds the full state as escaped JSON. A pre and not a
  *    script-typed island: a script element is raw text, so a payload holding
  *    an end-script tag would break out of it. Extracting the state means
@@ -52,9 +52,8 @@ function isCaptureMark(token) {
 }
 
 // The mark's word for reading, derived from its token — "looks-right" reads
-// "Looks right" — so the glyph map above stays the one list of marks. Only the
-// three mark tokens derive a word; any other value goes through displayValue,
-// and the caller escapes it like every other value.
+// "Looks right" — so the glyph map above stays the one list of marks. The
+// caller escapes the result like every other value.
 function captureMarkLabel(token) {
   if (!isCaptureMark(token)) {
     return displayValue(token);
@@ -112,7 +111,6 @@ function escapeHtml(value) {
     .replace(/'/g, '&#39;');
 }
 
-/** A meta value for display: the value, or a dash for an absent one. */
 function displayValue(value) {
   return value === null || value === undefined || value === '' ? '—' : String(value);
 }
@@ -123,10 +121,8 @@ function capturePad2(n) {
   return String(n).padStart(2, '0');
 }
 
-// A value reduced to something a file name can hold: lower case, runs of
-// anything outside a-z and 0-9 collapsed to one dash, edge dashes trimmed.
-// Chrome strips path separators out of a download name anyway; build them
-// out here.
+// Chrome strips path separators from a download name; this function removes
+// them too, so the file name never depends on Chrome doing so.
 function captureSlug(value) {
   return String(value).toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
@@ -161,9 +157,9 @@ function captureSourceSlug(url) {
   return captureSlug(source) || 'no-source';
 }
 
-// Compact date first so captures sort by day; time after the source so a
-// second capture of the same page is a new file, never Chrome's "(1)" copy;
-// the mark token last, so a folder listing shows each file's verdict.
+// Compact date first so captures sort by day; the time, so a second capture
+// of the same page is a new file, never Chrome's "(1)" copy; the mark token
+// last, so a folder listing shows each file's verdict.
 function captureFilenameFor(opts) {
   const at = opts.at;
   const date = at.getFullYear() + capturePad2(at.getMonth() + 1) + capturePad2(at.getDate());
@@ -261,14 +257,14 @@ function renderMarkAndRemarks(state) {
 
 // One rendering of the bound table's cells, rebuilt as a real table of
 // escaped text — never cloned markup. mode 'displayed' shows what the screen
-// showed; a simplified cell (its original differs from what it shows) gets
-// the original in its title, so hover reveals it the way the live page does.
+// showed; a simplified cell (its original differs from what it shows)
+// carries its original as hover text, as on the live page.
 // mode 'originals' shows the originals themselves. A cell with no stored
 // original splits on the marker class: with the marker class the original is
 // lost and renders as that absence, never a substituted value; without it
-// the cell was never rounded, so its displayed text IS the original.
+// the cell was never simplified, so its displayed text IS the original.
 function renderCapTable(table, mode) {
-  // Each cell goes in the slot its recorded column names, not in the next
+  // Each cell goes in the slot of its recorded grid column, not in the next
   // free one. A row under a merge holds fewer cells than the table has
   // columns, so packing them left to right would draw every cell after the
   // merge one column early, under the wrong header.
@@ -281,8 +277,9 @@ function renderCapTable(table, mode) {
   // Array.from over the length, not map, at both levels: a row whose cells
   // skip a column and a table whose state holds no cell for a row are both
   // sparse arrays, and map passes over the holes that are the whole point.
-  // Each row draws to the table's full width, so the columns a merge covers
-  // render blank wherever the merge sits, its right edge included.
+  // The renderer draws each row to the table's full width, so the columns a
+  // merge covers render blank wherever the merge sits, its right edge
+  // included.
   const width = table.columnCount || 0;
   const rowsHtml = Array.from(byRow, function (rowCells) {
     const cells = rowCells || [];
@@ -334,7 +331,6 @@ function renderBoundTable(state) {
       'and in the state below.');
 }
 
-// A table shows simplified values when one of its cells carries the marker class.
 function shownValues(table) {
   const simplified = (table.cells || []).some(function (cell) { return cell.wearsMarker; });
   return simplified ? 'showing simplified values' : 'showing original values';
@@ -389,9 +385,8 @@ function renderDetectionSettingsRows(settings) {
   }).join('');
 }
 
-// The detection settings in force at capture time: every key of
-// state.detectionSettings with its value, so a looks-wrong capture shows
-// the values detection ran under. A failed state pull leaves
+// The detection settings in force at capture time, so a looks-wrong capture
+// shows the values detection ran under. A failed state pull leaves
 // detectionSettings null; the section still renders, with one row holding
 // the absence placeholder, so the capture still saves.
 function renderDetectionSettingsSection(state) {
@@ -451,8 +446,8 @@ function renderSidebarLikeness(state) {
     const idx = stops.indexOf(value);
     return idx === -1 ? 50 : (idx / (stops.length - 1)) * 100;
   };
-  // Both thumbs always render, matching the live control: coupled shows the
-  // brown thumb tucked under the blue one at the same stop.
+  // Both thumbs always render, as in the sidebar's lens control: when
+  // coupled, the brown thumb sits under the blue one at the same stop.
   const thumbs =
     '<span class="cap-thumb" style="left: ' + pct(sidebarSnapshot.topVal) + '%"></span>' +
     '<span class="cap-thumb cap-thumb-bot' + (sidebarSnapshot.coupled ? ' cap-coupled' : '') +
@@ -492,11 +487,10 @@ const CAPTURE_NAMED_FRAME = /^\s*at (.+?) \((.+):(\d+):(\d+)\)$/;
 const CAPTURE_BARE_FRAME = /^\s*at (\S+):(\d+):(\d+)$/;
 
 // One stack frame in the short form Chrome's extension error page uses:
-// path:line:col (function). The extension's origin drops out of the path;
-// a frame with no name reads "(anonymous function)"; "async " and "new "
-// stay with the name. A line outside both shapes returns as it is, so the
-// reader still sees every line V8 wrote. The result is plain text; the
-// caller escapes it at the boundary like every other value.
+// path:line:col (function). "async " and "new " stay with the name. A line
+// outside both shapes returns as it is, so the reader still sees every line
+// V8 wrote. The result is plain text; the caller escapes it at the boundary
+// like every other value.
 function formatStackFrame(line) {
   const shortFrame = function (location, lineNumber, column, name) {
     return location.replace(CAPTURE_FRAME_ORIGIN, '') + ':' + lineNumber + ':' + column +
@@ -511,12 +505,12 @@ function formatStackFrame(line) {
 
 // Both contexts' log rows, labeled by provenance. An empty buffer is a
 // finding, so it renders as a sentence, never as a missing section — and a
-// missing buffer copy is a different finding: the state pull for that context
-// failed, so no buffer arrived at all. A row's stack trace (warn and error
+// missing buffer copy is a different finding: the state pull failed, so the
+// content script's buffer never arrived. A row's stack trace (warn and error
 // rows carry one) sits under the row in a details element, folded, so a
-// reader opens the trace for the row in question, each frame in the short
-// form; the JSON island keeps the raw string. details/summary folds without
-// a script, so the file's own policy still holds.
+// reader opens the trace for the row in question; the JSON island keeps the
+// raw string. details/summary folds without a script, so the file's own
+// policy still holds.
 function renderCaptureLogs(state) {
   const log = state.log || {};
   const trace = function (row) {

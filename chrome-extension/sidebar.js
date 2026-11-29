@@ -554,7 +554,7 @@ const captureMarkEls = Array.from(document.querySelectorAll('.capture-mark'));
 const captureRemarksEl = document.getElementById('captureRemarks');
 const captureSaveEl = document.getElementById('captureSave');
 const captureCancelEl = document.getElementById('captureCancel');
-const captureSizeNoteEl = document.getElementById('captureSizeNote');
+const captureSizeWarningEl = document.getElementById('captureSizeWarning');
 
 const CAPTURE_REMARKS_HINTS = {
   'looks-right': 'Remarks',
@@ -586,16 +586,16 @@ function foldCaptureForm() {
 // measure it: a heavy page renders a file in the tens of megabytes, and the
 // person about to press finish reads the size estimate before the save, not
 // after. The finish press pulls fresh; this response is never reused. A
-// failed pull here shows no note — finish logs its own pull failure.
-function refreshCaptureSizeNote() {
-  captureSizeNoteEl.hidden = true;
+// failed pull here shows no warning — finish logs its own pull failure.
+function refreshCaptureSizeWarning() {
+  captureSizeWarningEl.hidden = true;
   DR_BUS.request('request:captureState', {}, (answer) => {
     if (!answer) return;
     const warning = DR_CAPTURE.sizeWarning(answer);
     // The mark re-check drops an answer that lands after the form folded.
     if (warning !== null && captureMark !== null) {
-      captureSizeNoteEl.textContent = warning;
-      captureSizeNoteEl.hidden = false;
+      captureSizeWarningEl.textContent = warning;
+      captureSizeWarningEl.hidden = false;
     }
   }, { tabId: boundTab.tabId() });
 }
@@ -603,7 +603,7 @@ function refreshCaptureSizeNote() {
 for (const el of captureMarkEls) {
   el.addEventListener('click', () => {
     captureMark = el.dataset.mark === captureMark ? null : el.dataset.mark;
-    if (captureMark !== null) refreshCaptureSizeNote();
+    if (captureMark !== null) refreshCaptureSizeWarning();
     renderCaptureMarks();
   });
 }
