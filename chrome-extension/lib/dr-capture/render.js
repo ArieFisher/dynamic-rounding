@@ -136,7 +136,7 @@ function captureSlug(value) {
 }
 
 // A file: URL has no host, so for a page opened from disk the source is the
-// page file's name.
+// page file's name without its extension.
 function captureSourceSlug(url) {
   if (!url) return 'no-source';
   let parsed;
@@ -445,8 +445,6 @@ function renderSidebarLikeness(state) {
     return renderLabeledRow(key, sidebarSnapshot.switches[key] ? 'on' : 'off');
   }).join('');
 
-  // With fewer than two stops, or a value off the list, the renderer draws
-  // the thumb at the rail's middle.
   const stops = Array.isArray(sidebarSnapshot.stops) && sidebarSnapshot.stops.length > 1 ? sidebarSnapshot.stops : null;
   const pct = function (value) {
     if (!stops) return 50;
