@@ -147,8 +147,9 @@ function cancelSettleWait(key, waits) {
   waits.delete(key);
 }
 
-// findTargetTable() only reports what it found and registers nothing. A table
-// of either kind it finds for the first time (found.isNew) registers here.
+// findTargetTable() only returns what it found and registers nothing. A table
+// of either kind it finds for the first time (found.isNew) is registered here
+// when it passes the data test.
 function registerIfNew(found) {
   if (found.isNew) registerDataTable(found.handle);
   return found.handle;

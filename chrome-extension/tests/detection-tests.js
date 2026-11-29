@@ -100,7 +100,7 @@
   });
 })();
 
-// The patch step reports what it did: the landed count is the write path's
+// The patch step returns what it did: the landed count is the write path's
 // only evidence that the screen changed.
 (function applyExtractedPatchesReturnsLandedCount() {
   global.document.createTreeWalker = function () {
@@ -1239,13 +1239,13 @@ const consistentCellCountStepPasses = (children) =>
     const fresh = findTargetTable(data.cell(1, 1), { isRegistered: () => false });
     eq('findTargetTable: a click in a native data table resolves the table',
       fresh && fresh.handle === data.table, true);
-    eq('findTargetTable: an unregistered native data table reports isNew: true',
+    eq('findTargetTable: an unregistered native data table returns isNew: true',
       fresh && fresh.isNew, true);
 
     const registered = findTargetTable(data.cell(1, 1), { isRegistered: (el) => el === data.table });
     eq('findTargetTable: a registered native table resolves itself',
       registered && registered.handle === data.table, true);
-    eq('findTargetTable: a registered native table reports isNew: false',
+    eq('findTargetTable: a registered native table returns isNew: false',
       registered && registered.isNew, false);
 
     eq('findTargetTable: a native table with nothing to simplify resolves nothing',
@@ -1321,7 +1321,7 @@ const consistentCellCountStepPasses = (children) =>
     eq('findTargetTable: returns registered ancestor immediately',
       result.handle, existingGrid);
     // Already found — the caller has already handled this one; isNew is false.
-    eq('findTargetTable: registered ancestor reports isNew: false',
+    eq('findTargetTable: registered ancestor returns isNew: false',
       result.isNew, false);
   });
 })();
@@ -1354,9 +1354,9 @@ const consistentCellCountStepPasses = (children) =>
 
     eq('findTargetTable: resolves the new grid to the outermost element',
       result.handle, outer);
-    eq('findTargetTable: reports isNew: true for a not-yet-registered grid',
+    eq('findTargetTable: returns isNew: true for a not-yet-registered grid',
       result.isNew, true);
-    eq('findTargetTable: does NOT register the grid itself (reports only)',
+    eq('findTargetTable: does NOT register the grid itself (returns only)',
       DR_MODEL.hasTable(outer), false);
   });
 })();
@@ -1377,7 +1377,7 @@ const consistentCellCountStepPasses = (children) =>
 //     scrolling pane beside it.
 //   - A nest that resolves nothing, with no table around it, falls through
 //     to the geometry probe unchanged.
-//   - findTargetTable reports: it registers nothing.
+//   - findTargetTable returns what it found: it registers nothing.
 //
 // Every expected value below comes from that statement, never from the
 // detection layer's source. The fixture is makeDatabaseQueryGrid, defined
@@ -1393,7 +1393,7 @@ const consistentCellCountStepPasses = (children) =>
 
   eq('findTargetTable: a click in the scrolling pane resolves the scrolling pane',
     result !== null && result.handle === grid.scrollPaneEl, true);
-  eq('findTargetTable: the scrolling pane resolution reports isNew',
+  eq('findTargetTable: the scrolling pane resolution returns isNew',
     result !== null && result.isNew, true);
   eq('findTargetTable: the resolution reads no layout, so the geometry probe did not produce it',
     styleProbe.layoutReads, 0);
@@ -1437,7 +1437,7 @@ const consistentCellCountStepPasses = (children) =>
 
   eq('findTargetTable: a click in the row-number gutter resolves the scrolling pane beside it',
     result !== null && result.handle === grid.scrollPaneEl, true);
-  eq('findTargetTable: the gutter resolution reports isNew',
+  eq('findTargetTable: the gutter resolution returns isNew',
     result !== null && result.isNew, true);
   eq('findTargetTable: the gutter resolution reads no layout, so the geometry probe did not produce it',
     styleProbe.layoutReads, 0);
@@ -1500,7 +1500,7 @@ const consistentCellCountStepPasses = (children) =>
 
   eq('findTargetTable: an empty nomination falls through and the probe resolves the nest',
     result !== null && result.handle === nest, true);
-  eq('findTargetTable: the fall-through resolution reports isNew',
+  eq('findTargetTable: the fall-through resolution returns isNew',
     result !== null && result.isNew, true);
   eq('findTargetTable: the fall-through resolution reads layout, so the geometry probe produced it',
     styleProbe.layoutReads > 0, true);
@@ -1510,12 +1510,12 @@ const consistentCellCountStepPasses = (children) =>
 //
 // The proof goes through the ports the resolver takes, not through the
 // source text: opts.isRegistered records the elements the resolver asked the
-// registry about, and isNew reports which route resolved the click. The
-// registry route reports isNew false; the nomination step reports isNew
+// registry about, and isNew holds which route resolved the click. The
+// registry route returns isNew false; the nomination step returns isNew
 // true. The first case in this section clicks the scrolling pane of the same
-// grid shape with nothing registered and reports isNew true, so the isNew
+// grid shape with nothing registered and returns isNew true, so the isNew
 // false here stands for the registry route rather than for a resolver that
-// never reports a new table.
+// never returns a new table.
 
 (function rightClickRegisters_aClickInsideARegisteredTableResolvesItWithIsNewFalse() {
   const grid = makeDatabaseQueryGrid();
@@ -1528,7 +1528,7 @@ const consistentCellCountStepPasses = (children) =>
 
   eq('findTargetTable: a click inside a registered scrolling pane resolves it',
     result !== null && result.handle === grid.scrollPaneEl, true);
-  eq('findTargetTable: the registry route reports isNew false',
+  eq('findTargetTable: the registry route returns isNew false',
     result !== null && result.isNew, false);
   eq('findTargetTable: the registry walk stops at the scrolling pane',
     asked.length > 0 && asked[asked.length - 1] === grid.scrollPaneEl, true);
@@ -2963,7 +2963,7 @@ const EXPECTED_DETECTION_SETTINGS = {
 //     nearest shallower depth holding exactly one. A chain shorter than the
 //     configured depth clamps to its innermost element. An empty chain registers nothing.
 //     A nest holding a registered element registers nothing more.
-//   - The step reports and registers nothing. Both live scanners run it.
+//   - The step returns and registers nothing. Both live scanners run it.
 //
 // Every expected value below comes from that statement, never from the
 // detection layer's source.
@@ -2986,13 +2986,13 @@ const GRID_ARIA_SELECTOR_TEXT = '[role="grid"], [role="table"]';
     isDataTable(grid.scrollPaneEl), true);
 
   const fromHost = scannedHandles(makeNestingHost([grid.wrapperEl]));
-  eq('nesting: a root holding the nest reports one table', fromHost.length, 1);
+  eq('nesting: a root holding the nest returns one table', fromHost.length, 1);
   eq('nesting: the reported table is the scrolling pane',
     fromHost[0] === grid.scrollPaneEl, true);
 
   const fromWrapper = scannedHandles(grid.wrapperEl);
-  eq('nesting: the chain root as root reports one table', fromWrapper.length, 1);
-  eq('nesting: the chain root as root reports the scrolling pane',
+  eq('nesting: the chain root as root returns one table', fromWrapper.length, 1);
+  eq('nesting: the chain root as root returns the scrolling pane',
     fromWrapper[0] === grid.scrollPaneEl, true);
 
   // The registered element read through the grid adapter: its first column is
@@ -3053,8 +3053,8 @@ const GRID_ARIA_SELECTOR_TEXT = '[role="grid"], [role="table"]';
 (function gridNesting_depthZeroRegistersTheWrapper() {
   const grid = makeDatabaseQueryGrid();
   const results = scannedHandles(makeNestingHost([grid.wrapperEl]), { nestingDepth: 0 });
-  eq('nesting: depth 0 reports one table', results.length, 1);
-  eq('nesting: depth 0 reports the wrapper',
+  eq('nesting: depth 0 returns one table', results.length, 1);
+  eq('nesting: depth 0 returns the wrapper',
     results[0] === grid.wrapperEl, true);
 
   const rows = makeAdapter(grid.wrapperEl).getRows();
@@ -3067,7 +3067,7 @@ const GRID_ARIA_SELECTOR_TEXT = '[role="grid"], [role="table"]';
 (function gridNesting_crowdedDepthFallsBackToTheWrapper() {
   const grid = makeDatabaseQueryGrid({ pinnedColumns: 2 });
   const results = scannedHandles(makeNestingHost([grid.wrapperEl]));
-  eq('nesting: a depth holding two elements still reports one table', results.length, 1);
+  eq('nesting: a depth holding two elements still returns one table', results.length, 1);
   eq('nesting: the fall-back outward lands on the wrapper',
     results[0] === grid.wrapperEl, true);
 })();
@@ -3078,14 +3078,14 @@ const GRID_ARIA_SELECTOR_TEXT = '[role="grid"], [role="table"]';
   const lone = makeLoneGrid();
   eq('nesting: the lone grid passes the data test', isDataTable(lone), true);
   const loneResults = scannedHandles(makeNestingHost([lone]));
-  eq('nesting: a one-element chain at the shipped depth reports one table',
+  eq('nesting: a one-element chain at the shipped depth returns one table',
     loneResults.length, 1);
-  eq('nesting: a one-element chain at the shipped depth reports itself',
+  eq('nesting: a one-element chain at the shipped depth returns itself',
     loneResults[0] === lone, true);
 
   const grid = makeDatabaseQueryGrid();
   const deepResults = scannedHandles(makeNestingHost([grid.wrapperEl]), { nestingDepth: 5 });
-  eq('nesting: a depth past the chain reports one table', deepResults.length, 1);
+  eq('nesting: a depth past the chain returns one table', deepResults.length, 1);
   eq('nesting: a depth past the chain clamps to the scrolling pane',
     deepResults[0] === grid.scrollPaneEl, true);
 })();
@@ -3111,24 +3111,24 @@ const GRID_ARIA_SELECTOR_TEXT = '[role="grid"], [role="table"]';
     grid.paneParentEl.matches(GRID_ARIA_SELECTOR_TEXT), false);
 
   const shipped = scannedHandles(host);
-  eq('nesting: a plain layer inside the wrapper still reports one table', shipped.length, 1);
-  eq('nesting: the shipped depth reports the scrolling pane past the plain layer',
+  eq('nesting: a plain layer inside the wrapper still returns one table', shipped.length, 1);
+  eq('nesting: the shipped depth returns the scrolling pane past the plain layer',
     shipped[0] === grid.scrollPaneEl, true);
 
-  eq('nesting: depth 0 past the plain layer reports the wrapper',
+  eq('nesting: depth 0 past the plain layer returns the wrapper',
     scannedHandles(host, { nestingDepth: 0 }).map((handle) => handle === grid.wrapperEl), [true]);
   eq('nesting: depth 2 past the plain layer clamps to the scrolling pane',
     scannedHandles(host, { nestingDepth: 2 }).map((handle) => handle === grid.scrollPaneEl), [true]);
 })();
 
-// --- two nests under one plain parent report separately ---
+// --- two nests under one plain parent give separate results ---
 
 (function gridNesting_siblingNestsReportSeparately() {
   const first = makeDatabaseQueryGrid();
   const second = makeDatabaseQueryGrid();
   const results = scannedHandles(makeNestingHost([first.wrapperEl, second.wrapperEl]));
-  eq('nesting: two nests under one plain parent report two tables', results.length, 2);
-  eq('nesting: each nest reports its own scrolling pane',
+  eq('nesting: two nests under one plain parent return two tables', results.length, 2);
+  eq('nesting: each nest returns its own scrolling pane',
     results.map((handle) => handle === first.scrollPaneEl || handle === second.scrollPaneEl),
     [true, true]);
   eq('nesting: the two reported tables are different elements',
@@ -3195,19 +3195,19 @@ const GRID_ARIA_SELECTOR_TEXT = '[role="grid"], [role="table"]';
   forgetRegisteredTable(grid.scrollPaneEl);
 })();
 
-// --- Adversarial: a rediscovery reports nothing for a registered nest ---
+// --- Adversarial: a rediscovery returns nothing for a registered nest ---
 
 (function gridNesting_rediscoveryIsIdempotent() {
   const grid = makeDatabaseQueryGrid();
-  eq('nesting: a nest whose scrolling pane is registered reports nothing',
+  eq('nesting: a nest whose scrolling pane is registered returns nothing',
     scannedHandles(grid.wrapperEl, { isRegistered: (el) => el === grid.scrollPaneEl }).length, 0);
-  eq('nesting: a nest whose wrapper is registered reports nothing',
+  eq('nesting: a nest whose wrapper is registered returns nothing',
     scannedHandles(grid.wrapperEl, { isRegistered: (el) => el === grid.wrapperEl }).length, 0);
-  eq('nesting: a nest whose pinned pane is registered reports nothing',
+  eq('nesting: a nest whose pinned pane is registered returns nothing',
     scannedHandles(grid.wrapperEl, { isRegistered: (el) => el === grid.pinnedPaneEl }).length, 0);
 })();
 
-// --- Adversarial: an empty wrapper reports nothing and throws nothing ---
+// --- Adversarial: an empty wrapper returns nothing and throws nothing ---
 
 (function gridNesting_anEmptyWrapperReportsNothing() {
   const grid = makeDatabaseQueryGrid({ rows: 0 });
@@ -3219,10 +3219,10 @@ const GRID_ARIA_SELECTOR_TEXT = '[role="grid"], [role="table"]';
     caught = e.message;
   }
   eq('nesting: an empty wrapper throws nothing', caught, null);
-  eq('nesting: an empty wrapper reports no table', results && results.length, 0);
+  eq('nesting: an empty wrapper returns no table', results && results.length, 0);
 })();
 
-// --- Adversarial: a native table beside a nest reports first ---
+// --- Adversarial: a native table beside a nest comes first ---
 
 (function gridNesting_nativeTableBesideANestReportsFirst() {
   const nativeTable = makePass1DataTable();
@@ -3241,15 +3241,15 @@ const GRID_ARIA_SELECTOR_TEXT = '[role="grid"], [role="table"]';
   eq('nesting: the plain native table is no accessibility artifact (sanity)',
     isAccessibilityArtifact(nativeTable), false);
   const results = scannedHandles(root);
-  eq('nesting: a root holding one native table and one nest reports two tables',
+  eq('nesting: a root holding one native table and one nest returns two tables',
     results.length, 2);
-  eq('nesting: a native table beside a nest reports first',
+  eq('nesting: a native table beside a nest comes first',
     results.length === 2 && results[0] === nativeTable, true);
-  eq('nesting: the nest\'s scrolling pane reports second',
+  eq('nesting: the nest\'s scrolling pane comes second',
     results.length === 2 && results[1] === grid.scrollPaneEl, true);
 })();
 
-// --- Adversarial: the step reports and registers nothing ---
+// --- Adversarial: the step returns and registers nothing ---
 
 (function gridNesting_theStepReportsAndRegistersNothing() {
   const grid = makeDatabaseQueryGrid();
@@ -3551,7 +3551,7 @@ const GRID_ARIA_SELECTOR_TEXT = '[role="grid"], [role="table"]';
 })();
 
 // The row count plays no part. A virtualized grid changes its drawn row count
-// on every scroll, so a fingerprint carrying the count would report a scroll
+// on every scroll, so a fingerprint carrying the count would read a scroll
 // as a shape change.
 (function shapeFingerprint_theRowCountPlaysNoPartInTheComparison() {
   const sixRows = makeGridWrapper([
@@ -3587,7 +3587,7 @@ const GRID_ARIA_SELECTOR_TEXT = '[role="grid"], [role="table"]';
   const grid = makeDatabaseQueryGrid();
   const result = nominateNest(grid.wrapperEl);
 
-  eq('nomination: a filled database query grid reports the selected outcome',
+  eq('nomination: a filled database query grid returns the selected outcome',
     result.outcome, 'selected');
   eq('nomination: the selected element is the scrolling pane',
     result.selected === grid.scrollPaneEl, true);
@@ -3599,9 +3599,9 @@ const GRID_ARIA_SELECTOR_TEXT = '[role="grid"], [role="table"]';
   const grid = makeDatabaseQueryGrid({ rows: 0 });
   const result = nominateNest(grid.wrapperEl);
 
-  eq('nomination: a grid with no rows reports the empty outcome', result.outcome, 'empty');
+  eq('nomination: a grid with no rows returns the empty outcome', result.outcome, 'empty');
   eq('nomination: the empty outcome selects nothing', result.selected, null);
-  eq('nomination: the empty outcome reports the wrapper as the chain root',
+  eq('nomination: the empty outcome returns the wrapper as the chain root',
     result.chainRoot === grid.wrapperEl, true);
   eq('nomination: the table scan of a grid with no rows registers nothing',
     scannedHandles(grid.wrapperEl).length, 0);
@@ -3615,7 +3615,7 @@ const GRID_ARIA_SELECTOR_TEXT = '[role="grid"], [role="table"]';
     [nest.paneAEl, nest.paneBEl].map(isDataTable), [true, true]);
 
   const result = nominateNest(nest.rootEl);
-  eq('nomination: two passing siblings with a failing root report the crowded outcome',
+  eq('nomination: two passing siblings with a failing root return the crowded outcome',
     result.outcome, 'crowded');
   eq('nomination: the crowded outcome selects nothing', result.selected, null);
   eq('nomination: the table scan of the crowded shape registers nothing',
@@ -3626,7 +3626,7 @@ const GRID_ARIA_SELECTOR_TEXT = '[role="grid"], [role="table"]';
   const grid = makeDatabaseQueryGrid();
   const result = nominateNest(grid.wrapperEl, { isRegistered: (el) => el === grid.scrollPaneEl });
 
-  eq('nomination: a nest holding a seen element reports the registered outcome',
+  eq('nomination: a nest holding a seen element returns the registered outcome',
     result.outcome, 'registered');
   eq('nomination: the registered outcome selects nothing', result.selected, null);
 })();
@@ -3636,7 +3636,7 @@ const GRID_ARIA_SELECTOR_TEXT = '[role="grid"], [role="table"]';
   const second = makeDatabaseQueryGrid();
   const results = scanTables(makeNestingHost([first.wrapperEl, second.wrapperEl]));
 
-  eq('nomination: a host holding two grids reports two results', results.length, 2);
+  eq('nomination: a host holding two grids returns two results', results.length, 2);
   eq('nomination: the first result belongs to the first grid',
     results[0] && results[0].chainRoot === first.wrapperEl, true);
   eq('nomination: the second result belongs to the second grid',
@@ -3749,7 +3749,7 @@ function cnAdapterCellEls(tableEl) {
   eq('cell nest: the inner nest selects the inner grid', innerResult.selected === page.inner, true);
 
   const results = scanTables(page.host);
-  eq('cell nest: the nomination step reports one result per grid',
+  eq('cell nest: the nomination step returns one result per grid',
     results.map((r) => [r.chainRoot === page.outer || r.chainRoot === page.inner, r.outcome]),
     [[true, 'selected'], [true, 'selected']]);
 })();
@@ -3763,7 +3763,7 @@ function cnAdapterCellEls(tableEl) {
   const inInner = findTargetTable(page.innerCell, fresh);
   eq('cell nest: a right-click inside the inner grid resolves the inner grid',
     inInner !== null && inInner.handle === page.inner, true);
-  eq('cell nest: that resolution reports isNew', inInner !== null && inInner.isNew, true);
+  eq('cell nest: that resolution returns isNew', inInner !== null && inInner.isNew, true);
 
   const inOuter = findTargetTable(page.outerSouthCell, fresh);
   eq('cell nest: a right-click in another cell of the outer grid resolves the outer grid',
@@ -3793,10 +3793,10 @@ function cnAdapterCellEls(tableEl) {
   const page = cnGridInCell();
 
   const both = new Set([page.outer, page.inner]);
-  eq('cell nest: with both grids registered, every nest reports the registered outcome',
+  eq('cell nest: with both grids registered, every nest returns the registered outcome',
     scanTables(page.host, { isRegistered: (el) => both.has(el) }).map((r) => r.outcome),
     ['registered', 'registered']);
-  eq('cell nest: with both grids registered, a second run reports no table',
+  eq('cell nest: with both grids registered, a second run returns no table',
     scannedHandles(page.host, { isRegistered: (el) => both.has(el) }).length, 0);
 
   const innerOnly = scannedHandles(page.host, { isRegistered: (el) => el === page.inner });
@@ -3849,7 +3849,7 @@ function cnAdapterCellEls(tableEl) {
   const host = rwEl('div', {}, [outer]);
 
   const handles = scannedHandles(host);
-  eq('cell nest: an outer grid holding the database query shape in a cell reports two tables',
+  eq('cell nest: an outer grid holding the database query shape in a cell returns two tables',
     handles.length, 2);
   eq('cell nest: the outer grid registers',
     handles.includes(outer), true);
@@ -3874,7 +3874,7 @@ function cnAdapterCellEls(tableEl) {
   eq('cell nest: a cell role above the wrapper still selects the scrolling pane at the configured depth',
     scannedHandles(strayCell).map((handle) => handle === grid.scrollPaneEl), [true]);
   const result = nominateNest(grid.wrapperEl);
-  eq('cell nest: a cell role above the wrapper still reports the selected outcome',
+  eq('cell nest: a cell role above the wrapper still returns the selected outcome',
     result.outcome, 'selected');
   eq('cell nest: depth 0 still selects the wrapper',
     scannedHandles(strayCell, { nestingDepth: 0 }).map((handle) => handle === grid.wrapperEl), [true]);
@@ -3928,7 +3928,7 @@ function cnAdapterCellEls(tableEl) {
     cnAdapterCellEls(middle).some((el) => innermost.contains(el)), false);
 
   const all = new Set([outer, middle, innermost]);
-  eq('cell nest: with all three grids registered, a second run reports no table',
+  eq('cell nest: with all three grids registered, a second run returns no table',
     scannedHandles(host, { isRegistered: (el) => all.has(el) }).length, 0);
 })();
 
@@ -3942,7 +3942,7 @@ function cnAdapterCellEls(tableEl) {
   const { host, nativeTable, grid } = makeGridInNativeCell();
 
   const handles = scannedHandles(host);
-  eq('cell nest: the native table reports first and the grid second',
+  eq('cell nest: the native table comes first and the grid second',
     handles.length === 2 && handles[0] === nativeTable && handles[1] === grid, true);
   eq('cell nest: the grid inside the native cell is its own chain root',
     chainRootOf(grid) === grid, true);
@@ -4423,7 +4423,7 @@ function cnAdapterCellEls(tableEl) {
 (function aMergedCellReportsItsWidth() {
   const widths = makeAdapter(makeMergedSpanTable()).getRows()[3]
     .getCells().map((cell) => cell.columnSpan);
-  eq('#330: a cell merged across reports the columns it covers', widths, [2, 1]);
+  eq('#330: a cell merged across spans the columns it covers', widths, [2, 1]);
 })();
 
 (function anOverlappingMergeKeepsTheOlderHold() {
@@ -4906,7 +4906,7 @@ function makeSparselyBoxedGrid(boxed) {
   });
 })();
 
-// An inline style the probe does not report has no effect.
+// An inline style the probe does not return has no effect.
 (function accessibilityArtifact_readsPositionAndLeftThroughTheStyleProbe() {
   const probeOf = (styles) => ({
     getComputedStyle: (el) => Object.assign({ position: 'static', left: '0px' }, styles.get(el)),
@@ -4914,23 +4914,23 @@ function makeSparselyBoxedGrid(boxed) {
   const offscreen = { position: 'absolute', left: '-10000px' };
 
   const inlineOnly = makeStubEl({ tagName: 'TABLE', style: offscreen });
-  eq('artifact filter: an inline off-screen style the style probe does not report gives false',
+  eq('artifact filter: an inline off-screen style the style probe does not return gives false',
     isAccessibilityArtifact(inlineOnly, { styleProbe: probeOf(new Map()) }), false);
 
   const probedOnly = makeStubEl({ tagName: 'TABLE', style: { position: 'static', left: '0px' } });
-  eq('artifact filter: an off-screen style only the style probe reports gives true',
+  eq('artifact filter: an off-screen style only the style probe returns gives true',
     isAccessibilityArtifact(probedOnly, { styleProbe: probeOf(new Map([[probedOnly, offscreen]])) }), true);
 
   const table = makeStubEl({ tagName: 'TABLE' });
   const inlineAncestor = makeStubEl({ style: offscreen });
   chainParents(table, inlineAncestor);
-  eq('artifact filter: an ancestor with an inline positioned off-screen style the style probe does not report gives false',
+  eq('artifact filter: an ancestor with an inline positioned off-screen style the style probe does not return gives false',
     isAccessibilityArtifact(table, { styleProbe: probeOf(new Map()) }), false);
 
   const probedTable = makeStubEl({ tagName: 'TABLE' });
   const probedAncestor = makeStubEl({ style: { position: 'static', left: '0px' } });
   chainParents(probedTable, probedAncestor);
-  eq('artifact filter: an ancestor the style probe reports as positioned and off-screen gives true',
+  eq('artifact filter: an ancestor the style probe returns as positioned and off-screen gives true',
     isAccessibilityArtifact(probedTable, { styleProbe: probeOf(new Map([[probedAncestor, offscreen]])) }), true);
 })();
 
