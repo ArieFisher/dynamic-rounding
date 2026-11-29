@@ -1536,7 +1536,7 @@ const consistentCellCountStepPasses = (children) =>
     asked.includes(grid.wrapperEl), false);
 })();
 
-// --- Edge: on a right-click, the step moves outward from a crowded depth ---
+// --- Edge: a crowded depth falls back outward on a right-click ---
 
 (function rightClickRegisters_edge_aCrowdedDepthFallsBackOutwardOnARightClick() {
   const grid = makeDatabaseQueryGrid({ pinnedColumns: 2 });
@@ -3065,7 +3065,7 @@ const GRID_ARIA_SELECTOR_TEXT = '[role="grid"], [role="table"]';
 
 // --- two qualifying siblings at the configured depth: the step moves outward ---
 
-(function gridNesting_crowdedDepthFallsBackToTheWrapper() {
+(function gridNesting_crowdedDepthMovesOutwardToTheWrapper() {
   const grid = makeDatabaseQueryGrid({ pinnedColumns: 2 });
   const results = scannedHandles(makeNestingHost([grid.wrapperEl]));
   eq('nesting: a depth holding two elements still returns one table', results.length, 1);

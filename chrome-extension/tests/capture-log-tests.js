@@ -131,7 +131,7 @@
   DR_MODEL.setActiveTable(null);
   let unboundResponse = null;
   const collectRows = logRowsDuring(() => { unboundResponse = buildCaptureStateResponse(); });
-  eq('capture-wire: no table bound still answers with an honest unbound state',
+  eq('capture-wire: no table bound still answers with an unbound state',
     {
       captureFormat: unboundResponse.captureFormat,
       activeTableIndex: unboundResponse.activeTableIndex,
@@ -424,7 +424,7 @@
   eq('capture-state: a virtualized grid serializes as kind grid with its frozen max magnitude',
     { kind: recB.kind, maxMagnitude: recB.maxMagnitude }, { kind: 'grid', maxMagnitude: 4 });
 
-  // Empty registry: an honest nothing.
+  // Empty registry: the state holds no table.
   const emptyState = collectCaptureState({
     model: makeFakeModel([], {}),
     adapterFor: fakeAdapterFor,
@@ -948,13 +948,13 @@
     }).includes('<img class="cap-shot" src="data:image/png;base64,iVBORw0KGgo="'), true);
 })();
 
-// --- lib/dr-capture: the renderer keeps the state's absences ---
+// --- lib/dr-capture: the renderer keeps the state's absences and escapes a mark outside the three tokens ---
 //
 // The state holds three kinds of absence; the page a human reads must
 // present each as an absence, never as something it is not: a lost original
 // never becomes a substituted value, an error record never becomes an empty
 // table, a missing log buffer copy never becomes an empty buffer.
-(function captureRendererAbsenceHonesty() {
+(function captureRendererKeepsAbsences() {
   if (typeof globalThis.DR_CAPTURE !== 'object') return;
   const buildCaptureDocument = DR_CAPTURE.buildCaptureDocument;
 
@@ -1188,7 +1188,7 @@
 // sidebar side: assembleAndSaveCapture's fallback state carries
 // detectionSettings: null, so after a failed state pull the renderer draws
 // the absence placeholder rather than losing the field.
-(function captureDetectionSettingsAbsenceHonesty() {
+(function captureDetectionSettingsKeepsAbsences() {
   if (typeof globalThis.DR_CAPTURE !== 'object') return;
   const buildCaptureDocument = DR_CAPTURE.buildCaptureDocument;
 

@@ -4,7 +4,7 @@
  * The placement step. placeClassification runs before the table step, so a
  * split number stays out of the max magnitude; flatPatches runs after it, to
  * move each patch into flat text positions for the patch writer. Both read
- * plain values, so neither reads the page.
+ * plain-value data, so neither reads the page.
  */
 
 function pieceHolding(spans, start, length) {
