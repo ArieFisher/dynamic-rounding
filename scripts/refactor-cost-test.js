@@ -2,8 +2,8 @@
 /**
  * Self-test for scripts/refactor-cost.js, the refactor skill's cost report.
  *
- * Builds an invented session transcript with two files, a review that runs
- * two rounds, and a subagent from before the run, then compares the report
+ * Builds an invented session transcript with two files, a review per file,
+ * one of which runs two rounds, a check, and a subagent from before the run, then compares the report
  * with an answer worked out by hand from the timeline below. The last cases
  * check the exit codes.
  *
@@ -53,27 +53,31 @@ const subDir = path.join(dir, 'session', 'subagents');
 fs.mkdirSync(subDir, { recursive: true });
 
 // The run starts at 10:00:00. The 09:59 reply and the 09:58 subagent sit
-// before it, and the duplicate m2 record repeats one reply's usage.
+// before it, and the duplicate m2 record repeats one reply's usage. Fix
+// intervals: 10:11-10:12 after file a's review, 10:18-10:21 after file b's
+// review's first round, and 10:24 to the end after the check.
 writeJsonl(transcript, [
   reply('09:59:00', 'm0', 1000),
   reply('10:00:30', 'm1', 1000),
   reply('10:05:30', 'm2', 1500),
   reply('10:05:30', 'm2', 1500),
-  reply('10:06:00', 'm3', 1600),
-  reply('10:10:30', 'm4', 1700),
+  reply('10:08:30', 'm3', 1600),
+  reply('10:11:30', 'm4', 1700),
   reply('10:13:30', 'm5', 2000),
-  reply('10:15:30', 'm6', 2100, 0, [['Agent', 'use-rv', { name: 'rev' }]]),
-  reply('10:21:00', 'm7', 2500),
-  reply('10:22:00', 'm8', 2600, 0, [['SendMessage', 'send-1', { to: 'rev' }]]),
-  reply('10:26:00', 'm9', 2700, 300),
+  reply('10:15:30', 'm6', 2100, 0, [['Agent', 'use-rvb', { name: 'revb' }]]),
+  reply('10:18:30', 'm7', 2200, 0, [['SendMessage', 'send-1', { to: 'revb' }]]),
+  reply('10:20:45', 'm8', 2300),
+  reply('10:25:00', 'm9', 2400, 300),
 ], '{"type":"assist');
 
 subagent('old', 'find old.js', '09:58:00', [reply('09:58:30', 'o1', 9000)]);
 subagent('fa', 'find src/a.js', '10:01:00', [reply('10:02:00', 'fa1', 10000), reply('10:05:00', 'fa2', 25000, 10000)]);
-subagent('aa', 'action src/a.js', '10:06:10', [reply('10:10:10', 'aa1', 40000)]);
-subagent('fb', 'find src/b.js', '10:11:00', [reply('10:13:00', 'fb1', 5000)]);
+subagent('aa', 'action src/a.js', '10:06:00', [reply('10:08:00', 'aa1', 40000)]);
+subagent('rva', 'review src/a.js', '10:09:00', [reply('10:11:00', 'rva1', 30000)]);
+subagent('fb', 'find src/b.js', '10:12:00', [reply('10:13:00', 'fb1', 5000)]);
 subagent('ab', 'action src/b.js', '10:14:00', [reply('10:15:00', 'ab1', 8000)]);
-subagent('rv', 'review', '10:16:00', [reply('10:20:00', 'rv1', 30000), reply('10:25:00', 'rv2', 31000)]);
+subagent('rvb', 'review src/b.js', '10:16:00', [reply('10:18:00', 'rvb1', 20000), reply('10:20:30', 'rvb2', 21000)]);
+subagent('ck', 'check', '10:21:00', [reply('10:24:00', 'ck1', 15000)]);
 
 fs.mkdirSync(path.join(dir, 'src'));
 fs.writeFileSync(path.join(dir, 'src', 'a.js'), '1\n2\n3\n');
@@ -96,31 +100,32 @@ const report = run(['--since', at('10:00:00'), '--label', 'test run', '--finding
 check('report exit code', report.status, 0);
 check('report text', squeeze(report.stdout), [
   'Refactor cost: test run, 2 files (estimates)',
-  'Elapsed 26 min · 177k tokens · 94% cached',
+  'Elapsed 25 min · 201k tokens · 95% cached',
   '',
   'By agent and pass',
   'Agent Pass Runs Time Tokens Cached',
-  'orchestrator first 1 5 min 10k 100%',
-  'find first 2 6 min 50k 80%',
-  'action first 2 5 min 48k 100%',
-  'review first 1 4 min 30k 100%',
-  'orchestrator fixes 1 3 min 8k 96%',
-  'review fixes 1 3 min 31k 100%',
+  'orchestrator first 1 5 min 8k 100%',
+  'find first 2 5 min 50k 80%',
+  'action first 2 3 min 48k 100%',
+  'review first 2 4 min 50k 100%',
+  'check first 1 3 min 15k 100%',
+  'orchestrator fixes 1 3 min 9k 97%',
+  'review fixes 1 2 min 21k 100%',
   '',
   'By pass',
   'Agent Pass Runs Time Tokens Cached',
-  'first - - 20 min 138k 93%',
-  'fixes - - 6 min 39k 99%',
+  'first - - 20 min 171k 94%',
+  'fixes - - 5 min 30k 99%',
   '',
   'Orchestrator, first pass, by file (setup before the first file: 1 turns, 1k)',
   'File Lines Turns Context at start Tokens',
-  'src/a.js 3 3 2k 5k',
+  'src/a.js 3 2 2k 3k',
   'src/b.js ? 2 2k 4k',
   '',
-  'Find and action, by file',
-  'File Lines Findings Find Action',
-  'src/a.js 3 2 A / 1 B 45k 40k',
-  'src/b.js ? ? 5k 8k',
+  'Find, action, and review, by file',
+  'File Lines Findings Find Action Review',
+  'src/a.js 3 2 A / 1 B 45k 40k 30k',
+  'src/b.js ? ? 5k 8k 20k',
   '',
 ].join('\n'));
 
