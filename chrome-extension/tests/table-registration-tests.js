@@ -233,8 +233,8 @@
 })();
 
 // ---------------------------------------------------------------------------
-// MutationObserver added-node path
-// applies the SAME accessibility artifact filter as the load-time scan.
+// The added-node pass applies the same accessibility artifact filter as the
+// load-time scan.
 //
 // Kaggle is a React single-page application that renders its Data Explorer
 // grid AFTER load, so detection runs through the

@@ -4,11 +4,11 @@
  * The detection layer of the lib/dr-table package. Detection reads the page
  * and returns findings. It builds no table pillbox and keeps no registry:
  * "is this element registered" is the injected opts.isRegistered check. The
- * caller (content.js) checks the registry in DR_MODEL and, for a first match,
- * registers the table and builds the table pillbox.
+ * controller (content.js) checks the registry in DR_MODEL and, for a first
+ * match, registers the table and builds the table pillbox.
  *
  * The style probe is the port for every computed style and box read, so
- * detection runs in a plain Node context with no Chrome globals. `document`
+ * detection runs in a plain Node context with no browser globals. `document`
  * comes in as opts.doc, or is the global `document` where opts.doc is absent.
  * opts.isArtifact, when the caller supplies it, replaces isAccessibilityArtifact
  * as the artifact check.
@@ -59,7 +59,7 @@ function _registeredCheck(opts) {
  *
  * The probe reads at most as many children as the data test's cell budget,
  * so a page element with millions of children costs no more than one with as
- * many children as the budget; every rung, the repetition share included,
+ * many children as the budget; every step, the repetition share included,
  * reads only those children.
  *
  * @returns {boolean}
@@ -301,8 +301,8 @@ function isDataTable(table, opts = {}) {
  * read through it stays the same while the extension simplifies the table's
  * header cells, so the extension's writes do not read as a page change.
  *
- * The return holds plain values only, so a registry entry holding one stays
- * serializable.
+ * The return holds plain-value data only, so a registry entry holding one
+ * stays serializable.
  *
  * @returns {{columnCount: number, headerTexts: string[]|null}}
  */
@@ -408,12 +408,12 @@ function _depthInChain(el, chainRoot, isArtifact, opts) {
  * element to register, or null.
  *
  * `byDepth` maps a nesting depth to the chain's elements at that depth — the
- * qualifying elements that passed the data test, and those alone. Two edge
- * rules complete the selection:
- *   - The selection clamps a configured depth past the chain to the chain's
+ * nest's elements that passed the data test, and those alone. Two edge rules
+ * complete the selection:
+ *   - The function clamps a configured depth past the chain to the chain's
  *     deepest depth.
- *   - A depth that does not hold exactly one element falls back outward to
- *     the nearest shallower depth holding exactly one.
+ *   - When a depth does not hold exactly one element, the function moves
+ *     outward to the nearest shallower depth holding exactly one.
  * When no depth from the clamped one outward holds exactly one element, the
  * function returns null and the nest registers nothing.
  *
@@ -476,11 +476,11 @@ function chainRootOf(el, opts = {}, isQualifying = false) {
  *                    one, so the nest registers nothing (the product
  *                    decision in issue #373).
  *   - 'artifact'   — the chain root is an accessibility artifact, so the nest
- *                    registers nothing and a pending table for it stops.
+ *                    registers nothing and a pending table for it ends.
  *   - 'registered' — the nest already holds an element for which
  *                    opts.isRegistered returns true, so the nest registers
  *                    nothing: a second registration would put a second table
- *                    pillbox on one grid.
+ *                    pillbox on one table.
  *
  * opts.nestingDepth, when the caller supplies it, replaces
  * DR_DETECTION_SETTINGS.nestingDepth. Zero is a legal depth, so the override
