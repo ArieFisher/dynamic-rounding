@@ -1980,8 +1980,8 @@ function issue328SettingsOf(table) {
 
     // The new result set: the pinned pane gains a second column, which makes
     // it pass the data test, and the scrolling pane comes back two columns
-    // wide. Two elements then sit at the configured depth, and the edge rule
-    // falls back outward to the wrapper.
+    // wide. Two elements then sit at the configured depth, and the step moves
+    // outward to the wrapper.
     const labels = ['north', 'south', 'east', 'west', 'inland', 'coastal'];
     const measures = ['alpha', 'bravo', 'charlie', 'delta', 'echo', 'foxtrot'];
     const counts = ['7,318,204', '551,077', '2,140,663', '73,915', '10,428', '3,906'];
