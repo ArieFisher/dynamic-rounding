@@ -234,7 +234,9 @@ function classifyCell(input, options) {
   const numberStretches = numbers
     .filter((m) => !isMasked(masked, m))
     .filter((m) => !touchesSwitchedOffSign(text, m, options))
-    .map((m) => numberStretch(m, takesCurrencyPadding(text, m)));
+    // With the currency switch off, the filter above has already removed
+    // every number a currency sign touches.
+    .map((m) => numberStretch(m, options.simplifyMixedCurrency && takesCurrencyPadding(text, m)));
   const stretches = [...dateTimeStretches(read, options), ...numberStretches]
     .sort((a, b) => a.start - b.start);
   return { stretches };

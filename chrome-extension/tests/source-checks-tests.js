@@ -1247,7 +1247,7 @@
     'lettersToColIndex', 'parseRangeEndpoint', 'parseRangeToken', 'parseRangeExpr',
     'isInRanges', 'resolveOffset', 'resolveNumTop',
     // numbers-in-text.js
-    'matchUnitNumber', 'getExclusionReason', 'textBeforeNumber', 'touchesCurrencySign',
+    'matchUnitNumber', 'getExclusionReason', 'touchesCurrencySign',
     'touchesSwitchedOffSign', 'takesCurrencyPadding',
     'getQuoteMaskedRanges', 'overlapsMaskedRange', 'extractNumbersInText',
     'bracketSignSpan', 'isBracketedNegative', 'matchBracketedNumber', 'pureNumberSpan',

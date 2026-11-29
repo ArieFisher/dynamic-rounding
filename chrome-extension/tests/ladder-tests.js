@@ -564,31 +564,30 @@ const bracketOpts = Object.assign({}, DR_DEFAULTS, {
 // The suffixed amount rows hold under PAD_SUFFIXED_CURRENCY off, the shipped
 // value; currencyPadding_aSuffixedAmountTakesPaddingWhenTheConstantIsOn
 // checks the other value.
-// Each row is one cell in a one-column table under the shipped defaults,
-// unless the row states other settings. A row whose result matches its text
+// Each row is one cell in a one-column table under the shipped defaults. A
+// row whose result matches its text
 // checks that the cell stays as written.
 
 (function currencyPadding_aCurrencyResultWithAFractionShowsTwoDecimals() {
   const rows = [
-    ['$0.101', {}, '$0.10'],
-    ['$0.159', {}, '$0.15'],
-    ['$4.80', {}, '$5'],
-    ['~$4.25 / lb', {}, '~$4.50 / lb'],
-    ['~$2.50 / lb', {}, '~$2.50 / lb'],
-    ['+$0.084', {}, '+$0.085'],
-    ['$0.009', {}, '$0.009'],
-    ['($0.101)', {}, '($0.10)'],
-    ['4.56 USD', {}, '4.50 USD'],
-    ['Paid $2.4 today', {}, 'Paid $2.50 today'],
-    ['~$0.548 (~0.41–0.55)', {}, '~$0.55 (~0.4–0.55)'],
-    ['2.4%', {}, '2.5%'],
-    ['2.4', {}, '2.5'],
-    ['$1.4m', {}, '$1.5m'],
-    ['$1.4 bn', {}, '$1.5 bn'],
+    ['$0.101', '$0.10'],
+    ['$0.159', '$0.15'],
+    ['$4.80', '$5'],
+    ['~$4.25 / lb', '~$4.50 / lb'],
+    ['~$2.50 / lb', '~$2.50 / lb'],
+    ['+$0.084', '+$0.085'],
+    ['$0.009', '$0.009'],
+    ['($0.101)', '($0.10)'],
+    ['4.56 USD', '4.50 USD'],
+    ['Paid $2.4 today', 'Paid $2.50 today'],
+    ['~$0.548 (~0.41–0.55)', '~$0.55 (~0.4–0.55)'],
+    ['2.4%', '2.5%'],
+    ['2.4', '2.5'],
+    ['$1.4m', '$1.5m'],
+    ['$1.4 bn', '$1.5 bn'],
   ];
-  for (const [text, settingsPatch, expected] of rows) {
-    const named = Object.keys(settingsPatch).length > 0 ? ` with ${JSON.stringify(settingsPatch)}` : '';
-    eq(`currency padding: "${text}"${named} becomes "${expected}"`, simplifyColumn([text], settingsPatch), [expected]);
+  for (const [text, expected] of rows) {
+    eq(`currency padding: "${text}" becomes "${expected}"`, simplifyColumn([text], {}), [expected]);
   }
 })();
 

@@ -15,7 +15,7 @@ const GROUPED_NUMBER_FORMAT = new Intl.NumberFormat('en-US', {
   useGrouping: true,
 });
 
-// The formatter for a number that takes currency padding (docs/vocabulary.md).
+// Currency padding (docs/vocabulary.md).
 const PADDED_NUMBER_FORMAT = new Intl.NumberFormat('en-US', {
   minimumFractionDigits: 2,
   maximumFractionDigits: 10,
@@ -32,13 +32,11 @@ const PADDED_NUMBER_FORMAT = new Intl.NumberFormat('en-US', {
  * characters: in the brackets around it (see isBracketedNegative), or in a
  * pure cell's own leading sign (see pureNumberSpan). A minus written here
  * would double that sign ("(-1,200)").
- *
- * A number that takes currency padding and keeps a fraction shows at least
- * two decimals ("0.10"); a whole result shows none ("5").
  */
 function formatNumber(rounded, originalNumStr, takesPadding = false) {
   const signed = originalNumStr.startsWith('-') ? rounded : Math.abs(rounded);
-  return groupedNumberText(signed, takesPadding && !Number.isInteger(signed));
+  const format = takesPadding && !Number.isInteger(signed) ? PADDED_NUMBER_FORMAT : GROUPED_NUMBER_FORMAT;
+  return withNumberMarks(format.format(signed));
 }
 
 /**
@@ -46,8 +44,13 @@ function formatNumber(rounded, originalNumStr, takesPadding = false) {
  * sidebar's lens preview. Intl writes every digit of a large value, where
  * String() switches to exponent form from 1e21 up.
  */
-function groupedNumberText(value, isPadded = false) {
-  const marks = numberFormat();
-  return (isPadded ? PADDED_NUMBER_FORMAT : GROUPED_NUMBER_FORMAT).format(value)
-    .replace(/[,.]/g, (mark) => (mark === ',' ? marks.group : marks.decimal));
+function groupedNumberText(value) {
+  return withNumberMarks(GROUPED_NUMBER_FORMAT.format(value));
 }
+
+// Intl writes US marks; this swaps in the ones the number format function
+// returns.
+const withNumberMarks = (formatted) => {
+  const marks = numberFormat();
+  return formatted.replace(/[,.]/g, (mark) => (mark === ',' ? marks.group : marks.decimal));
+};
