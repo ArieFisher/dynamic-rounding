@@ -1359,15 +1359,15 @@ const SINGLE_READ_SAMPLES = {
   }
 })();
 
-(function captureSizeNoteGlue() {
+(function captureSizeWarningGlue() {
   const sidebarHtmlSrc = fs.readFileSync(path.join(__dirname, 'sidebar.html'), 'utf8');
   const sidebarJsSrc = fs.readFileSync(path.join(__dirname, 'sidebar.js'), 'utf8');
 
-  eq('capture-size: the form holds a hidden size note',
-    /<div[^>]*id="captureSizeNote"[^>]*hidden/.test(sidebarHtmlSrc), true);
+  eq('capture-size: the form holds a hidden size warning',
+    /<div[^>]*id="captureSizeWarning"[^>]*hidden/.test(sidebarHtmlSrc), true);
   eq('capture-size: opening the form measures the pulled state',
     sidebarJsSrc.includes('DR_CAPTURE.sizeWarning(') &&
-      sidebarJsSrc.includes('captureSizeNote'), true);
+      sidebarJsSrc.includes('captureSizeWarning'), true);
   eq('capture-size: a failed save reports on the status line',
     sidebarJsSrc.includes('Capture failed'), true);
 })();
