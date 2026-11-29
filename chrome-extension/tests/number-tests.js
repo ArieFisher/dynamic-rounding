@@ -1498,7 +1498,7 @@ eq('parseRangeExpr: "A5:A2" -> rows 1-4 of column A',
     const classification = classifyCell({ text: sign + '450', rowIndex: 1, columnIndex: 1, ranges: null }, LADDER_OPTS);
     eq('currencies: a cell drawn as "' + sign + '" beside "450" keeps its number',
       placeClassification(classification, { original: [sign, '450'], toFlat: null }).stretches,
-      [expectedNumberStretch(sign.length, '450', 450)]);
+      [expectedCurrencyStretch(sign.length, '450', 450)]);
   }
 })();
 
@@ -1844,6 +1844,20 @@ eq('write-back: a result writes its own decimals, not the original\'s count',
 
 eq('write-back: a result keeps every decimal it holds',
   formatNumber(1.75, '1.72'), '1.75');
+
+(function writeBack_aPaddedResultShowsAtLeastTwoDecimals() {
+  const rows = [
+    [0.1, '0.101', '0.10'],
+    [5, '4.80', '5'],
+    [1234.5, '1,234.4', '1,234.50'],
+    [0.035, '0.037', '0.035'],
+    [-0.1, '-0.101', '-0.10'],
+  ];
+  for (const [rounded, original, expected] of rows) {
+    eq(`write-back with padding: ${rounded} from "${original}" writes "${expected}"`,
+      formatNumber(rounded, original, true), expected);
+  }
+})();
 
 eq('write-back: a negative whose original holds no minus sign writes none',
   formatNumber(-1000, '1,234'), '1,000');

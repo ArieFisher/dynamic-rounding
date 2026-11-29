@@ -285,7 +285,7 @@
 (function sidebarTidyup() {
   const sidebarHtml = fs.readFileSync(path.join(__dirname, 'sidebar.html'), 'utf8');
 
-  // ──: options section has exactly seven switch rows in the canonical order ──
+  // ──: options section has exactly six switch rows in the canonical order ──
   // Parse all switch-label texts inside #optionsSection.
   // Strategy: extract the optionsSection fragment, then collect every
   // class="switch-label" span's text content via a simple regex.
@@ -357,7 +357,7 @@
     DR_DEFAULTS.timeGranularity, 'hour');
 
   // ──: every option-row checkbox is wrapped in a .switch element ──
-  // For each of the seven option inputs by id, verify there is a parent
+  // For each of the six option inputs by id, verify there is a parent
   // element with class "switch" enclosing the input.
   const optionInputIds = [
     'simplifyMixedCurrency', 'simplifyMixedPercent',
@@ -1247,7 +1247,8 @@
     'lettersToColIndex', 'parseRangeEndpoint', 'parseRangeToken', 'parseRangeExpr',
     'isInRanges', 'resolveOffset', 'resolveNumTop',
     // numbers-in-text.js
-    'matchUnitNumber', 'getExclusionReason', 'touchesSwitchedOffSign',
+    'matchUnitNumber', 'getExclusionReason', 'textBeforeNumber', 'touchesCurrencySign',
+    'touchesSwitchedOffSign', 'takesCurrencyPadding',
     'getQuoteMaskedRanges', 'overlapsMaskedRange', 'extractNumbersInText',
     'bracketSignSpan', 'isBracketedNegative', 'matchBracketedNumber', 'pureNumberSpan',
     // dates.js

@@ -187,15 +187,17 @@ function isMasked(masked, match) {
   return masked.some((range) => overlapsMaskedRange([range], match.index, range.isIdentifier ? digitsEnd : end));
 }
 
-function numberStretch(match) {
-  return { kind: 'number', start: match.index, end: match.index + match.numStr.length, num: match.num };
+function numberStretch(match, takesPadding) {
+  const stretch = { kind: 'number', start: match.index, end: match.index + match.numStr.length, num: match.num };
+  return takesPadding ? { ...stretch, takesPadding: true } : stretch;
 }
 
 /**
  * The cell's classification: { stretches }, the cell's stretches in text
  * order, each with its start and end in text:
  *
- *   { kind: 'number', start, end, num }
+ *   { kind: 'number', start, end, num, and takesPadding: true when the
+ *     number takes currency padding (takesCurrencyPadding) }
  *   { kind: 'date', start, end, ...the date findDates or findISODateTimes
  *     reads, and separator (see dateTimeStretches) }
  *   { kind: 'time', start, end, ...the time findClockTimes or
@@ -232,7 +234,7 @@ function classifyCell(input, options) {
   const numberStretches = numbers
     .filter((m) => !isMasked(masked, m))
     .filter((m) => !touchesSwitchedOffSign(text, m, options))
-    .map(numberStretch);
+    .map((m) => numberStretch(m, takesCurrencyPadding(text, m)));
   const stretches = [...dateTimeStretches(read, options), ...numberStretches]
     .sort((a, b) => a.start - b.start);
   return { stretches };
