@@ -1,6 +1,6 @@
 ---
 name: refactor
-description: Run a refactor pass over a file, a list of files, or a directory. For each file, a find subagent sorts cleanups into Group A (no decision needed) and Group B (decisions for the product manager), and an action subagent makes the Group A cleanups. A review subagent then checks the branch, and the run opens a pull request with a report of the run's time and token cost. Runs in one of two modes, `full` or `vocab-comments`; the skill that starts the run sets the mode. Use when the user asks for a refactor pass or names this skill.
+description: Run a refactor pass over a file, a list of files, or a directory. For each file, a find subagent sorts cleanups into Group A (no decision needed) and Group B (decisions for the product manager), an action subagent makes the Group A cleanups, and a review subagent checks that file's commit. A check subagent then reads the whole branch once, and the run opens a pull request with a report of the run's time and token cost. Runs in one of two modes, `full` or `vocab-comments`; the skill that starts the run sets the mode. Use when the user asks for a refactor pass or names this skill.
 ---
 
 ## Mode
@@ -8,28 +8,29 @@ description: Run a refactor pass over a file, a list of files, or a directory. F
 The skill that starts the run sets the mode. The `refactor` skill runs `full`; the `refactor-vocab-comments` skill runs `vocab-comments`.
 
 - `full`: the find subagent runs every find section. The run label is `asx`.
-- `vocab-comments`: the find subagent skips the Technical Debt and Architecture sections. The Architecture principles still apply wherever another section or Categorize refers to them. The review subagent runs a shorter checklist, for one round; section 3 holds the checklist and the round limit. The run label is `vocab-comments`.
+- `vocab-comments`: the find subagent skips the Technical Debt and Architecture sections. The Architecture principles still apply wherever another section or Categorize refers to them. Each review subagent runs a shorter checklist, for one round; section 3 holds the checklist and the round limit. The run label is `vocab-comments`.
 
 ## Main agent
 
-Run to the end without stopping to ask questions. File an issue only for a defect on main, as section 3 says. Write no memory, and keep no record of anything not done: a Group B finding reaches the product manager only through chat, and is lost on purpose when no one reads it, because a later pass may resolve it. In chat, write no preamble and no summary of the groups, except the Group B lines in step 2 and the cost report in step 8.
+Run to the end without stopping to ask questions. File an issue only for a defect on main, as section 3 says. Write no memory, and keep no record of anything not done: a Group B finding reaches the product manager only through chat, and is lost on purpose when no one reads it, because a later pass may resolve it. In chat, write no preamble and no summary of the groups, except the lines steps 5, 8, and 9 name.
 
-Give every subagent the description `find <input file>`, `action <input file>`, or `review`, and send each later review round to the same review subagent as a message. The cost report in step 5 reads both to sort each reply by agent, file, and pass.
+A run takes at most 10 files, its batch. Each turn of the main agent reads the whole conversation again, so its cost per file rises as the run goes on; 10 files is an estimate of the size that ends before the conversation is compacted. When the input holds more, take the first 10 in the input's order. Step 9 lists the rest for the next run, which the product manager starts in a new session.
 
-1. Note the run's start time in UTC, as `date -u +%Y-%m-%dT%H:%M:%SZ` prints it. Create a branch from the latest main named `refactor/<run label>-<YYYYMMDD>`. Use the run's start date here and in every findings file name.
-2. For each file in the input, one at a time, skipping `js/round_dynamic.js`, run the find subagent and then the action subagent. Use the `refactor` agent type for both, and give each its section name, the mode, the input file, and the findings file's path.
-   1. After the find subagent finishes, reply in chat with the file's Group B lines.
-   2. After the action subagent finishes, reply in chat with one line giving the file's Group A and Group B counts. Add any judgement calls the action subagent made, in plain language for a product manager.
-3. After the last file, reply with one line of totals.
-4. Run the review subagent on the whole branch, and act on its findings as section 3 says.
-5. Once the review ends as section 3 says, run `node scripts/refactor-cost.js --since <start time> --label "<branch>, mode <mode>" --findings docs/private/<run label>-<YYYYMMDD>-` and keep its output, the cost report. Its figures are estimates. If it exits with an error, keep its message as the cost report instead.
+Give every subagent the description `find <input file>`, `action <input file>`, `review <input file>`, or `check`, and send each later review round to the same review subagent as a message. The cost report in step 4 reads both to sort each reply by agent, file, and pass.
+
+1. Note the run's start time in UTC, as `date -u +%Y-%m-%dT%H:%M:%SZ` prints it. Create a branch from the latest main named `refactor/<run label>-<YYYYMMDD>`. Use the run's start date here and in every findings file name. When a branch of that name exists, add `-2`, `-3`, and so on.
+2. For each file in the batch, one at a time, skipping `js/round_dynamic.js`, run the find subagent, then the action subagent, then the review subagent. Use the `refactor` agent type for find and action, and give each its section name, the mode, the input file, and the findings file's path. Give the review subagent what section 3 says, with the file's commit. Act on the review's findings as section 3 says before the next file starts.
+3. Run the check subagent on the whole branch, as section 4 says.
+4. Once the check ends, run `node scripts/refactor-cost.js --since <start time> --label "<branch>, mode <mode>" --findings docs/private/<run label>-<YYYYMMDD>-` and keep its output, the cost report. Its figures are estimates. If it exits with an error, keep its message as the cost report instead.
+5. Reply in chat, per file, with the Group B lines from its findings file, the Group A and Group B counts in one line, and each judgement call the action subagent wrote there, in plain language for a product manager. Add each Group B finding a review or the check returned. Then one line of totals.
 6. Delete the findings files.
 7. Push the branch and open a pull request. Put the cost report in the body under `## Cost`, in a `text` code block.
 8. Reply in chat with the cost report.
+9. When the input held more than the batch, reply with the remaining files, as the input for the next run.
 
 ## 1. Find subagent
 
-Read the input file in full. Edit no files. Write findings to `docs/private/<run label>-<YYYYMMDD>-<input file name>.md`, and create no other file.
+Read the input file in full. Edit no files. Write findings to `docs/private/<run label>-<YYYYMMDD>-<input file name>.md`, and create no other file. Return the Group A and Group B counts, and nothing else.
 
 Give each finding one line: where it is and what it is, ending in `[A]` or `[B]` (see Categorize). When a finding leads to another file, read only the part of that file you need. To find the file's tests, search the test files for names the file defines. Read only the matching test names and group headings, plus a test body when a finding depends on it.
 
@@ -85,13 +86,14 @@ A cleanup is Group A only if all of these hold. Otherwise it is Group B, a decis
 - After each cleanup, run the test suites that cover the changed files. If one fails, revert the cleanup.
 - For every cleanup, also follow the two search rules under "Docs track behavior" in `AGENTS.md`.
 - If anything changed, make one `refactor:` commit for the file that names the file and sums up the changes.
-- Return the Group A and Group B counts and each judgement call you made, in plain language.
+- Write each judgement call you made, in plain language, under a `## Judgement calls` heading at the end of the findings file.
+- Return the Group A and Group B counts and the commit's identifier, and nothing else.
 
 ## 3. Review subagent
 
-Use the `code-reviewer` agent type on Opus at high effort. Give it this section, the Categorize rules, the mode, and the branch name, and nothing else. Tell it not to read `docs/private/`.
+Use the `code-reviewer` agent type on Opus at high effort. Give it this section, the Categorize rules, the mode, the branch name, and the file's commit, and nothing else. Tell it not to read `docs/private/`.
 
-- Review the branch's full diff against main, and test the claim that every change is Group A. In every mode, look for:
+- Review the file's commit, as `git show <commit>` prints it, and test the claim that every change is Group A. In every mode, look for:
   - comments, test names, test group headings, or docs that are now false, or that break a rule under "Docs track behavior" in `AGENTS.md`
   - changed names, signatures, or return values whose callers were not all updated, including a caller outside the repository that Categorize rule 1 lists
 - In `full` mode, also look for:
@@ -105,6 +107,17 @@ The main agent then:
 - Fixes each defect in the branch's own changes or reverts the cleanup that caused it.
 - Makes every Group A finding, in any file.
 - Files a `[follow-up]` issue for each defect on main, as bucket 3 of "Review findings" in `AGENTS.md` says.
-- Reports each Group B finding in chat, in plain language, and acts on none of them.
-- In `full` mode, after any fix, reruns the suites and sends the branch back to the same reviewer. The review runs at most three rounds, because each round of fixes outside the diff can surface new findings. After the third round, it reverts every cleanup that still has a defect and reports the Group A findings it did not make in chat.
-- In `vocab-comments` mode, the review runs one round, because fixes to text alone rarely lead to new findings. The main agent reverts each cleanup that has a defect instead of fixing it, so no edit after the review is one the reviewer did not see or state. It then reruns the suites.
+- Holds each Group B finding for the chat reply in step 5 of the Main agent section, and acts on none of them.
+- In `full` mode, after any fix, reruns the suites and sends the file's commits back to the same reviewer. Each review runs at most three rounds, because each round of fixes outside the diff can surface new findings. After the third round, it reverts every cleanup that still has a defect and reports the Group A findings it did not make in chat.
+- In `vocab-comments` mode, each review runs one round, because fixes to text alone rarely lead to new findings. The main agent reverts each cleanup that has a defect instead of fixing it, so no edit after the review is one the reviewer did not see or state. It then reruns the suites.
+
+## 4. Check subagent
+
+A review reads one file's commit, so it does not see a defect that spans files, such as two files that now state one rule in different words. The check reads the branch once for that alone.
+
+Use the `code-reviewer` agent type on Opus at high effort. Give it this section, the mode, and the branch name, and nothing else. Tell it not to read `docs/private/`.
+
+- Read the branch's full diff against main. Look only for text that is now false or that disagrees with text in another changed file: comments, test names, test group headings, and the living documents "Docs track behavior" in `AGENTS.md` lists.
+- Edit no files. Return each finding with its location and its kind, as section 3 names the kinds.
+
+The main agent acts on each finding as section 3 says, for one round, in every mode, and then reruns the suites.
