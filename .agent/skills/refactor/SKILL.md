@@ -1,14 +1,21 @@
 ---
 name: refactor
-description: Run a refactor pass over a file, a list of files, or a directory. For each file, a find subagent sorts cleanups into Group A (no decision needed) and Group B (decisions for the product manager), and an action subagent makes the Group A cleanups. A review subagent then checks the branch, and the run opens a pull request. Use when the user asks for a refactor pass or names this skill.
+description: Run a refactor pass over a file, a list of files, or a directory. For each file, a find subagent sorts cleanups into Group A (no decision needed) and Group B (decisions for the product manager), and an action subagent makes the Group A cleanups. A review subagent then checks the branch, and the run opens a pull request. Runs in one of two modes, `full` or `vocab-comments`; the skill that starts the run sets the mode. Use when the user asks for a refactor pass or names this skill.
 ---
+
+## Mode
+
+The skill that starts the run sets the mode. The `refactor` skill runs `full`; the `refactor-vocab-comments` skill runs `vocab-comments`.
+
+- `full`: the find subagent runs every find section. The run label is `asx`.
+- `vocab-comments`: the find subagent skips the Technical Debt and Architecture sections. The Architecture principles still apply wherever another section or Categorize refers to them. The run label is `vocab-comments`.
 
 ## Main agent
 
 Run to the end without stopping to ask questions. File an issue only for a defect on main, as section 3 says. Write no memory, and keep no record of anything not done: a Group B finding reaches the product manager only through chat, and is lost on purpose when no one reads it, because a later pass may resolve it. In chat, write no preamble and no summary of the groups, except the Group B lines in step 2.
 
-1. Create a branch from the latest main named `refactor/asx-<YYYYMMDD>`. Use the run's start date here and in every findings file name.
-2. For each file in the input, one at a time, skipping `js/round_dynamic.js`, run the find subagent and then the action subagent. Use the `refactor` agent type for both, and give each its section name, the input file, and the findings file's path.
+1. Create a branch from the latest main named `refactor/<run label>-<YYYYMMDD>`. Use the run's start date here and in every findings file name.
+2. For each file in the input, one at a time, skipping `js/round_dynamic.js`, run the find subagent and then the action subagent. Use the `refactor` agent type for both, and give each its section name, the mode, the input file, and the findings file's path.
    1. After the find subagent finishes, reply in chat with the file's Group B lines.
    2. After the action subagent finishes, reply in chat with one line giving the file's Group A and Group B counts. Add any judgement calls the action subagent made, in plain language for a product manager.
 3. After the last file, reply with one line of totals.
@@ -19,7 +26,7 @@ Run to the end without stopping to ask questions. File an issue only for a defec
 
 ## 1. Find subagent
 
-Read the input file in full. Edit no files. Write findings to `docs/private/asx-<YYYYMMDD>-<input file name>.md`, and create no other file.
+Read the input file in full. Edit no files. Write findings to `docs/private/<run label>-<YYYYMMDD>-<input file name>.md`, and create no other file.
 
 Give each finding one line: where it is, what it is, and A or B (see Categorize). When a finding leads to another file, read only the part of that file you need. To find the file's tests, search the test files for names the file defines. Read only the matching test names and group headings, plus a test body when a finding depends on it.
 
