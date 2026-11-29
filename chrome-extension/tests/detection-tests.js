@@ -1536,7 +1536,7 @@ const consistentCellCountStepPasses = (children) =>
     asked.includes(grid.wrapperEl), false);
 })();
 
-// --- Edge: a crowded depth falls back outward on a right-click ---
+// --- Edge: on a right-click, the step moves outward from a crowded depth ---
 
 (function rightClickRegisters_edge_aCrowdedDepthFallsBackOutwardOnARightClick() {
   const grid = makeDatabaseQueryGrid({ pinnedColumns: 2 });
@@ -2652,8 +2652,8 @@ const detectionSandboxCode = [
 // `chrome`, no `window`, and no `getComputedStyle` at all, against a minimal
 // fake document holding one plain <table>. Detection must still find the
 // table and must not throw — this is the acceptance bar for "runs under
-// jsdom-style stubs with no Chrome globals."
-(function detectionRunsWithNoChromeGlobals() {
+// jsdom-style stubs with no browser globals."
+(function detectionRunsWithNoBrowserGlobals() {
   if (detectCode === null || constantsCode === null) {
     eq('jsdom-less: source files constants.js and lib/dr-table/detect.js present in manifest', false, true);
     return;
@@ -3063,7 +3063,7 @@ const GRID_ARIA_SELECTOR_TEXT = '[role="grid"], [role="table"]';
     rows[0].getCells()[0].getText(), '1');
 })();
 
-// --- two qualifying siblings at the configured depth fall back outward ---
+// --- two qualifying siblings at the configured depth: the step moves outward ---
 
 (function gridNesting_crowdedDepthFallsBackToTheWrapper() {
   const grid = makeDatabaseQueryGrid({ pinnedColumns: 2 });
@@ -3096,7 +3096,7 @@ const GRID_ARIA_SELECTOR_TEXT = '[role="grid"], [role="table"]';
 // A nesting depth counts qualifying elements, so a role-less div between the
 // wrapper and the two panes leaves both panes at depth 1 and the chain two
 // long. A count of every ancestor instead would file the panes at depth 2,
-// leave the shipped depth empty, and fall back outward to the wrapper.
+// leave the shipped depth empty, and the step would move outward to the wrapper.
 
 (function gridNesting_aPlainElementBetweenQualifyingElementsAddsNoDepth() {
   const grid = makeDatabaseQueryGrid({ plainWrapper: true });
@@ -4464,8 +4464,8 @@ function cnAdapterCellEls(tableEl) {
 // A column-first grid's children are columns drawn side by side; a
 // row-first grid's children are rows drawn one below another. The direction
 // reader compares the boxes of the first two children that draw a box, among
-// at most gridSampleSize children: the same top with a larger left makes a
-// column-first grid, and anything else makes a row-first grid.
+// at most gridSampleSize children. When the second box has the same top and
+// a larger left, the grid is column-first; otherwise it is row-first.
 // =============================================================================
 
 // Run fn with the bare getComputedStyle reading each element's own display,

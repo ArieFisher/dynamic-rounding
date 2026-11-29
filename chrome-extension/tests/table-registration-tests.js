@@ -237,9 +237,8 @@
 // load-time scan.
 //
 // Kaggle is a React single-page application that renders its Data Explorer
-// grid AFTER load, so detection runs through the
-// MutationObserver added-node handler, which passes each added element to
-// scanAndRegisterTables. These tests call it directly with element-node stubs.
+// grid AFTER load, so detection runs through the added-node pass, which
+// passes each added element to scanAndRegisterTables. These tests call it directly with element-node stubs.
 // ---------------------------------------------------------------------------
 
 // an added [role="table"] grid whose ONLY embedded
