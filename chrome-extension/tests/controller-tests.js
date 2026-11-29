@@ -914,7 +914,7 @@
   DR_MODEL.setTableFingerprint(table, recorded);
   eq('fingerprint registry: the recorded fingerprint reads back whole',
     DR_MODEL.getTableFingerprint(table), recorded);
-  eq('fingerprint registry: the recorded fingerprint is plain values',
+  eq('fingerprint registry: the recorded fingerprint is plain-value data',
     JSON.parse(JSON.stringify(DR_MODEL.getTableFingerprint(table))), recorded);
 
   DR_MODEL.unregisterTable(table);
@@ -1557,7 +1557,7 @@ function issue328SettingsOf(table) {
   });
 })();
 
-// The settings notice crosses to the sidebar, so it carries plain values
+// The settings notice crosses to the sidebar, so it carries plain-value data
 // alone: which side wrote it and the table's whole settings. A live table
 // element cannot cross.
 (function issue328_theSettingsNoticeReachesTheExtensionPages() {
@@ -1571,7 +1571,7 @@ function issue328SettingsOf(table) {
     const notices = sent.filter((m) => m.topic === 'state:settingsChanged');
     eq('per-table settings: each write sends one notice, marking its source',
       notices.map((n) => n.source), ['page', 'sidebar']);
-    eq('per-table settings: the notice holds no field beyond the two plain values',
+    eq('per-table settings: the notice holds no field beyond the two plain-value fields',
       notices.length > 0 && Object.keys(notices[0]).sort(), ['settings', 'source', 'topic']);
     eq('per-table settings: the notice carries the table\'s whole settings, defaults filled in',
       notices.length > 0 && notices[0].settings, Object.assign({}, DR_DEFAULTS, { offsetTop: 1 }));
@@ -1980,8 +1980,8 @@ function issue328SettingsOf(table) {
 
     // The new result set: the pinned pane gains a second column, which makes
     // it pass the data test, and the scrolling pane comes back two columns
-    // wide. Two elements then sit at the configured depth, and the step moves
-    // outward to the wrapper.
+    // wide. Two elements then sit at the configured depth, and the edge rule
+    // falls back outward to the wrapper.
     const labels = ['north', 'south', 'east', 'west', 'inland', 'coastal'];
     const measures = ['alpha', 'bravo', 'charlie', 'delta', 'echo', 'foxtrot'];
     const counts = ['7,318,204', '551,077', '2,140,663', '73,915', '10,428', '3,906'];
