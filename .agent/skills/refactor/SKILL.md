@@ -8,7 +8,7 @@ description: Run a refactor pass over a file, a list of files, or a directory. F
 The skill that starts the run sets the mode. The `refactor` skill runs `full`; the `refactor-vocab-comments` skill runs `vocab-comments`.
 
 - `full`: the find subagent runs every find section. The run label is `asx`.
-- `vocab-comments`: the find subagent skips the Technical Debt and Architecture sections. The Architecture principles still apply wherever another section or Categorize refers to them. The run label is `vocab-comments`.
+- `vocab-comments`: the find subagent skips the Technical Debt and Architecture sections. The Architecture principles still apply wherever another section or Categorize refers to them. The review subagent runs a shorter checklist, for one round; section 3 holds the checklist and the round limit. The run label is `vocab-comments`.
 
 ## Main agent
 
@@ -20,7 +20,7 @@ Run to the end without stopping to ask questions. File an issue only for a defec
    2. After the action subagent finishes, reply in chat with one line giving the file's Group A and Group B counts. Add any judgement calls the action subagent made, in plain language for a product manager.
 3. After the last file, reply with one line of totals.
 4. Run the review subagent on the whole branch, and act on its findings as section 3 says.
-5. Once it returns APPROVE, push the branch and open a pull request.
+5. Once the review ends as section 3 says, push the branch and open a pull request.
 6. Delete the findings files.
 7. Report the elapsed time and three token counts summed over every subagent: read (new), read (cache), and written. Take them from the usage in each subagent's transcript, counting each reply once. Do not report a subagent's own token total, which counts conversation size, not tokens processed. Give no dollar cost.
 
@@ -86,13 +86,14 @@ A cleanup is Group A only if all of these hold. Otherwise it is Group B, a decis
 
 ## 3. Review subagent
 
-Use the `code-reviewer` agent type on Opus at high effort. Give it this section, the Categorize rules, and the branch name, and nothing else. Tell it not to read `docs/private/`.
+Use the `code-reviewer` agent type on Opus at high effort. Give it this section, the Categorize rules, the mode, and the branch name, and nothing else. Tell it not to read `docs/private/`.
 
-- Review the branch's full diff against main, and test the claim that every change is Group A. Look for:
+- Review the branch's full diff against main, and test the claim that every change is Group A. In every mode, look for:
+  - comments, test names, test group headings, or docs that are now false, or that break a rule under "Docs track behavior" in `AGENTS.md`
+  - changed names, signatures, or return values whose callers were not all updated, including a caller outside the repository that Categorize rule 1 lists
+- In `full` mode, also look for:
   - behavior changes on real page paths
   - removed guards that a real caller still reaches
-  - changed signatures or return values whose callers were not all updated
-  - comments, test names, test group headings, or docs that are now false, or that break a rule under "Docs track behavior" in `AGENTS.md`
 - Run the test suites that cover the changed files.
 - Edit no files. Return APPROVE or BLOCK, and each finding with its location, its severity, and its kind: a defect in the branch's own changes, a defect on main (wrong behavior a user can hit today), Group A, or Group B. A defect in the branch's own changes forces BLOCK.
 
@@ -102,4 +103,5 @@ The main agent then:
 - Makes every Group A finding, in any file.
 - Files a `[follow-up]` issue for each defect on main, as bucket 3 of "Review findings" in `AGENTS.md` says.
 - Reports each Group B finding in chat, in plain language, and acts on none of them.
-- After any fix, reruns the suites and sends the branch back to the same reviewer. The review runs at most three rounds, because each round of fixes outside the diff can surface new findings. After the third round, it reverts every cleanup that still has a defect and reports the Group A findings it did not make in chat.
+- In `full` mode, after any fix, reruns the suites and sends the branch back to the same reviewer. The review runs at most three rounds, because each round of fixes outside the diff can surface new findings. After the third round, it reverts every cleanup that still has a defect and reports the Group A findings it did not make in chat.
+- In `vocab-comments` mode, the review runs one round, because fixes to text alone rarely lead to new findings. The main agent reverts each cleanup that has a defect instead of fixing it, so no edit after the review is one the reviewer did not see or state. It then reruns the suites.
