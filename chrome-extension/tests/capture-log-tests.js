@@ -588,7 +588,7 @@
   eq('capture-render: a table with no marked cell shows original values in its caption and its registry line',
     countOf(unmarkedHtml, 'showing original values'), 2);
 
-// --- The capture rendering places a cell under its own column ---
+// --- lib/dr-capture: each cell renders under its own grid column, and every row renders to the table's full width ---
 
 (function theCaptureRenderingPlacesACellAtItsColumn() {
   // A total row merged across the first two columns: one header row of three
@@ -645,11 +645,8 @@
   eq('capture-render: the CSP forbids scripts and remote fetches',
     /http-equiv="Content-Security-Policy"[^>]*script-src 'none'/.test(html) &&
       /img-src data:/.test(html), true);
-  // The capture is itself a page with a real table, and with file access
-  // enabled Chrome injects the extension's content scripts into it. The
-  // document element carries the capture marker so the content script
-  // stands down on capture pages — otherwise the extension rounds the
-  // capture's own table and the file misreports the evidence it holds.
+  // The reason for the capture marker sits under "The content script does
+  // nothing on a capture" in docs/design.md.
   eq('capture-render: the document element carries the capture marker',
     /<html lang="en" data-dr-capture="1">/.test(html), true);
   eq('capture-render: the file carries no script element at all',
@@ -659,7 +656,8 @@
 
   eq('capture-render: the mark shows as its glyph and is stored as its token',
     html.includes('\u{1F44D}') && islandJson(html).mark, 'looks-right');
-  // The visible word is derived from the token, so no second word list exists.
+  // The reason the word comes from the token sits beside captureMarkLabel in
+  // lib/dr-capture/render.js.
   eq('capture-render: the mark renders its word beside the glyph',
     html.includes('<span>Looks right</span>'), true);
   eq('capture-render: the island carries the remarks under the remarks key and no note key',
@@ -686,7 +684,7 @@
 
   eq('capture-render: the likeness shows both thumbs when the lens control is coupled',
     (html.match(/class="cap-thumb/g) || []).length, 2);
-  eq('capture-render: the coupled heading names the shared value',
+  eq('capture-render: the coupled heading holds the shared value',
     html.includes('Lens control (coupled, both at -0.5)'), true);
 
 // --- lib/dr-capture: the registry section lists every table and marks the bound one as bound ---
@@ -697,11 +695,11 @@
   eq('capture-render: the bound table renders as bound, never as focused',
     /<b>focused<\/b>/.test(html) || /focused table/.test(html), false);
 
-// --- lib/dr-capture: the seed intro and the footer hold the facts about the seed and the state block, and the island round-trips the whole state ---
+// --- lib/dr-capture: the seed note and the footer hold the facts about the seed and the state block, and the island round-trips the whole state ---
 
-  eq('capture-render: the seed intro names the bound table and capture time',
+  eq('capture-render: the seed note describes the seed as the bound table\'s markup at capture time',
     html.includes('bound table’s markup as it stood at capture time'), true);
-  eq('capture-render: the footer names the state block without a how-to sentence',
+  eq('capture-render: the footer describes the state block and holds no how-to sentence',
     html.includes('holds the full capture state') &&
       !html.includes('To extract the state'), true);
   eq('capture-render: the island round-trips the whole state',
@@ -744,14 +742,14 @@
 
 // --- lib/dr-capture: both log sections render, an empty one as a sentence ---
 
-  // Console section: both contexts labeled; an empty buffer is a finding.
+  // Extension logs section: both contexts labeled, an empty buffer as a sentence.
   eq('capture-render: both log sections render, and an empty one says so',
     html.includes('Content script') && html.includes('Sidebar') &&
       html.includes('Nothing was logged.'), true);
 
 // --- lib/dr-capture: an unbound capture holds an absence sentence for the table and for the seed ---
 
-  // No table bound: the capture stays honest instead of refusing.
+  // No table bound: the capture still saves, with an absence sentence for the table.
   const unbound = buildCaptureDocument({
     state: makeState({ activeTableIndex: null, tables: [], fixtureSeed: null }),
   });
@@ -765,14 +763,14 @@
   // The reasons for the order sit beside captureFilenameFor in
   // lib/dr-capture/render.js.
   const at = new Date(2026, 8, 9, 14, 5, 6);
-  eq('capture-render: the filename is compact-date first, source-slugged, time, then the mark',
+  eq('capture-render: the capture file name holds the date, the source, the time, then the mark',
     filenameFor({ at, url: 'https://www.example.com/prices', mark: 'looks-right' }),
     'dr-capture-20260909-example-com-140506-looks-right.html');
   // A page opened from disk has no host; its file name stands in for it.
-  eq('capture-render: a file URL names the page file without its extension',
+  eq('capture-render: a file URL gives the capture file name the page file\'s name without its extension',
     filenameFor({ at, url: 'file:///Users/me/Projects/tables.html', mark: 'not-sure' }),
     'dr-capture-20260909-tables-140506-not-sure.html');
-  eq('capture-render: a percent-encoded file name decodes before slugging',
+  eq('capture-render: a percent-encoded file name appears decoded in the capture file name',
     filenameFor({ at, url: 'file:///Users/me/My%20Table.html', mark: 'looks-wrong' }),
     'dr-capture-20260909-my-table-140506-looks-wrong.html');
   eq('capture-render: a file URL with no file name gets the no-source slug',
@@ -790,20 +788,19 @@
     ['looks-right.html', 'not-sure.html', 'looks-wrong.html']);
   // The mark reaches the name through the same reducer as the source, so a
   // value outside the three tokens cannot carry a path separator into it.
-  eq('capture-render: a mark outside the three tokens is reduced like the source',
+  eq('capture-render: a mark outside the three tokens loses every character outside a-z and 0-9, like the source',
     filenameFor({ at, url: 'https://example.com/', mark: '../x' }),
     'dr-capture-20260909-example-com-140506-x.html');
 })();
 
 // --- lib/dr-capture: the file reads top to bottom ---
 //
-// The header is a header: the title and a small muted list of facts. The
-// mark and the remarks share the first section under it. The sidebar
-// likeness comes before the bound table, so the file reads in the order a
-// reader reconstructs the scene: what the controls said, then what the page
-// showed. A thin line separates every top-level section. A reader hint
-// renders as a note (see renderNote in lib/dr-capture/render.js); the lens
-// preview lines are content.
+// The header holds the title and a small muted list of facts. The mark and
+// the remarks share the first section under it. The sidebar likeness comes
+// before the bound table; the reason sits in the header of
+// lib/dr-capture/render.js. A thin line separates every top-level section. A
+// reader hint renders as a note (see renderNote in lib/dr-capture/render.js);
+// the lens preview lines are content.
 (function captureLayout() {
   if (typeof globalThis.DR_CAPTURE !== 'object') return;
   const buildCaptureDocument = DR_CAPTURE.buildCaptureDocument;
@@ -953,12 +950,10 @@
 
 // --- lib/dr-capture: the renderer keeps the state's absences ---
 //
-// The state records three kinds of absence honestly; the page a human reads
-// must present each as an absence, never as something it is not: a lost
-// original never becomes a substituted value, an error record never becomes
-// an empty table, a missing log buffer copy never becomes an empty buffer. The
-// glyph lookup resolves only the three mark tokens, so a hostile mark cannot
-// pull a prototype property into the document.
+// The state holds three kinds of absence; the page a human reads must
+// present each as an absence, never as something it is not: a lost original
+// never becomes a substituted value, an error record never becomes an empty
+// table, a missing log buffer copy never becomes an empty buffer.
 (function captureRendererAbsenceHonesty() {
   if (typeof globalThis.DR_CAPTURE !== 'object') return;
   const buildCaptureDocument = DR_CAPTURE.buildCaptureDocument;
@@ -1074,7 +1069,7 @@
 
 // --- lib/dr-capture: the capture state and the capture file carry the detection settings in force at capture time ---
 //
-// The capture state gains a detectionSettings field: a plain copy of DR_DETECTION_SETTINGS taken at
+// The capture state holds a detectionSettings field: a plain copy of DR_DETECTION_SETTINGS taken at
 // capture time, so a capture shows the detection values that were in force.
 
 // collectCaptureState carries every key of the detection settings, and the
@@ -1191,8 +1186,8 @@
 // not throw, renders the absence placeholder in the detection settings section, and the
 // header still states the format version — the capture still saves. The
 // sidebar side: assembleAndSaveCapture's fallback state carries
-// detectionSettings: null, so a failed state pull renders the absence honestly rather
-// than losing the field.
+// detectionSettings: null, so after a failed state pull the renderer draws
+// the absence placeholder rather than losing the field.
 (function captureDetectionSettingsAbsenceHonesty() {
   if (typeof globalThis.DR_CAPTURE !== 'object') return;
   const buildCaptureDocument = DR_CAPTURE.buildCaptureDocument;
@@ -1262,7 +1257,7 @@
     headingMatch !== null && stateBlockIndex !== -1 && headingMatch.index < stateBlockIndex, true);
 })();
 
-// --- capture: the error state and the stack traces travel in the capture ---
+// --- lib/dr-capture: the capture state holds the error state, and each row's stack trace renders under the row ---
 //
 // The capture state carries the model's error state, and each log row's
 // stack trace renders under the row, folded, so a reader opens the trace
@@ -1340,8 +1335,9 @@
 // "at origin/path:line:col". The capture prints each frame the way Chrome's
 // extension error page does: path:line:col (fn), the extension's own origin
 // dropped, an unnamed frame marked as an anonymous function. A line outside
-// either shape prints as it is, so nothing is lost; the JSON island keeps
-// the raw string byte-exact either way.
+// either shape prints as it is; the reason sits beside formatStackFrame in
+// lib/dr-capture/render.js. The JSON island keeps the raw string byte-exact
+// either way.
 (function captureTraceShortForm() {
   if (typeof globalThis.DR_CAPTURE !== 'object' ||
       typeof DR_CAPTURE.formatStackFrame !== 'function') {
