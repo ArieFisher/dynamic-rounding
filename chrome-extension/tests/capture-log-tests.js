@@ -695,11 +695,11 @@
   eq('capture-render: the bound table renders as bound, never as focused',
     /<b>focused<\/b>/.test(html) || /focused table/.test(html), false);
 
-// --- lib/dr-capture: the seed note and the footer hold the facts about the seed and the state block, and the island round-trips the whole state ---
+// --- lib/dr-capture: the seed note and the footer hold the facts about the seed and the JSON island, and the island round-trips the whole state ---
 
   eq('capture-render: the seed note describes the seed as the bound table\'s markup at capture time',
     html.includes('bound table’s markup as it stood at capture time'), true);
-  eq('capture-render: the footer describes the state block and holds no how-to sentence',
+  eq('capture-render: the footer describes the JSON island and holds no how-to sentence',
     html.includes('holds the full capture state') &&
       !html.includes('To extract the state'), true);
   eq('capture-render: the island round-trips the whole state',
@@ -770,7 +770,7 @@
   eq('capture-render: a file URL gives the capture file name the page file\'s name without its extension',
     filenameFor({ at, url: 'file:///Users/me/Projects/tables.html', mark: 'not-sure' }),
     'dr-capture-20260909-tables-140506-not-sure.html');
-  eq('capture-render: a percent-encoded file name appears decoded in the capture file name',
+  eq('capture-render: a percent-encoded file name decodes, then follows the slug rule (My%20Table gives my-table)',
     filenameFor({ at, url: 'file:///Users/me/My%20Table.html', mark: 'looks-wrong' }),
     'dr-capture-20260909-my-table-140506-looks-wrong.html');
   eq('capture-render: a file URL with no file name gets the no-source slug',
@@ -788,7 +788,7 @@
     ['looks-right.html', 'not-sure.html', 'looks-wrong.html']);
   // The mark reaches the name through the same reducer as the source, so a
   // value outside the three tokens cannot carry a path separator into it.
-  eq('capture-render: a mark outside the three tokens loses every character outside a-z and 0-9, like the source',
+  eq('capture-render: a mark outside the three tokens is reduced like the source',
     filenameFor({ at, url: 'https://example.com/', mark: '../x' }),
     'dr-capture-20260909-example-com-140506-x.html');
 })();
