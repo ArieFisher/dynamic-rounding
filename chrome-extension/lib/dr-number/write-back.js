@@ -15,6 +15,13 @@ const GROUPED_NUMBER_FORMAT = new Intl.NumberFormat('en-US', {
   useGrouping: true,
 });
 
+// Currency padding (docs/vocabulary.md).
+const PADDED_NUMBER_FORMAT = new Intl.NumberFormat('en-US', {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 10,
+  useGrouping: true,
+});
+
 /**
  * The result replaces a number's digits in place, for every cell. Its marks
  * are the ones the number format function (reader.js) returns.
@@ -26,9 +33,10 @@ const GROUPED_NUMBER_FORMAT = new Intl.NumberFormat('en-US', {
  * pure cell's own leading sign (see pureNumberSpan). A minus written here
  * would double that sign ("(-1,200)").
  */
-function formatNumber(rounded, originalNumStr) {
+function formatNumber(rounded, originalNumStr, takesPadding = false) {
   const signed = originalNumStr.startsWith('-') ? rounded : Math.abs(rounded);
-  return groupedNumberText(signed);
+  const format = takesPadding && !Number.isInteger(signed) ? PADDED_NUMBER_FORMAT : GROUPED_NUMBER_FORMAT;
+  return withNumberMarks(format.format(signed));
 }
 
 /**
@@ -37,7 +45,12 @@ function formatNumber(rounded, originalNumStr) {
  * String() switches to exponent form from 1e21 up.
  */
 function groupedNumberText(value) {
-  const marks = numberFormat();
-  return GROUPED_NUMBER_FORMAT.format(value)
-    .replace(/[,.]/g, (mark) => (mark === ',' ? marks.group : marks.decimal));
+  return withNumberMarks(GROUPED_NUMBER_FORMAT.format(value));
 }
+
+// Intl writes US marks; this swaps in the ones the number format function
+// returns.
+const withNumberMarks = (formatted) => {
+  const marks = numberFormat();
+  return formatted.replace(/[,.]/g, (mark) => (mark === ',' ? marks.group : marks.decimal));
+};

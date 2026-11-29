@@ -18,6 +18,11 @@ function expectedNumberStretch(start, numStr, num) {
   return { kind: 'number', start, end: start + numStr.length, num };
 }
 
+// The number stretch of a number that takes currency padding.
+function expectedCurrencyStretch(start, numStr, num) {
+  return { ...expectedNumberStretch(start, numStr, num), takesPadding: true };
+}
+
 // The written text of each stretch of a classification of text, in order.
 function stretchTexts(text, classification) {
   return classification.stretches.map((stretch) => text.slice(stretch.start, stretch.end));

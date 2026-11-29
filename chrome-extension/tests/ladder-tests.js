@@ -43,7 +43,7 @@
 (function classifyCell_currency() {
   eq('classifyCell: "$100" holds one number stretch over "100" when simplifyMixedCurrency is true',
     classifyCell({ text: '$100', rowIndex: 1, columnIndex: 1, ranges: null }, LADDER_OPTS),
-    { stretches: [expectedNumberStretch(1, '100', 100)] });
+    { stretches: [expectedCurrencyStretch(1, '100', 100)] });
   eq('classifyCell: "$100" holds no stretch when simplifyMixedCurrency is false',
     classifyCell({ text: '$100', rowIndex: 1, columnIndex: 1, ranges: null },
       Object.assign({}, LADDER_OPTS, { simplifyMixedCurrency: false })),
@@ -212,19 +212,19 @@
     { stretches: [expectedNumberStretch(0, '4.91', 4.91)] });
   eq('classifyCell: "CAD45.67" holds one number stretch over "45.67"',
     classifyCell(at('CAD45.67'), LADDER_OPTS),
-    { stretches: [expectedNumberStretch(3, '45.67', 45.67)] });
+    { stretches: [expectedCurrencyStretch(3, '45.67', 45.67)] });
   eq('classifyCell: "CAD45.67" holds no stretch with the currency switch off',
     classifyCell(at('CAD45.67'), currencyOff), { stretches: [] });
   eq('classifyCell: "45.67 USD" holds no stretch with the currency switch off',
     classifyCell(at('45.67 USD'), currencyOff), { stretches: [] });
   eq('classifyCell: "45.67 USD" holds one number stretch over "45.67" with the currency switch on',
-    classifyCell(at('45.67 USD'), LADDER_OPTS), { stretches: [expectedNumberStretch(0, '45.67', 45.67)] });
+    classifyCell(at('45.67 USD'), LADDER_OPTS), { stretches: [expectedCurrencyStretch(0, '45.67', 45.67)] });
   eq('classifyCell: "7.5m" inside a markup range holds no stretch',
     classifyCell(at('7.5m', { markupRanges: [{ start: 0, end: 4 }] }), LADDER_OPTS), { stretches: [] });
   eq('classifyCell: "7.5m" with no markup range holds one number stretch over "7.5"',
     classifyCell(at('7.5m'), LADDER_OPTS), { stretches: [expectedNumberStretch(0, '7.5', 7.5)] });
   eq('classifyCell: "$45.67" holds one number stretch over "45.67"',
-    classifyCell(at('$45.67'), LADDER_OPTS), { stretches: [expectedNumberStretch(1, '45.67', 45.67)] });
+    classifyCell(at('$45.67'), LADDER_OPTS), { stretches: [expectedCurrencyStretch(1, '45.67', 45.67)] });
   // "4.91<sup>1</sup>tn" flattens to "4.911tn": the footnote digit must not
   // join the unit number.
   eq('classifyCell: "4.911tn" with "1" in a superscript holds no stretch',
@@ -557,6 +557,53 @@ const bracketOpts = Object.assign({}, DR_DEFAULTS, {
   for (const [text, settingsPatch, expected] of rows) {
     const named = Object.keys(settingsPatch).length > 0 ? ` with ${JSON.stringify(settingsPatch)}` : '';
     eq(`mixed cell: "${text}"${named} becomes "${expected}"`, simplifyColumn([text], settingsPatch), [expected]);
+  }
+})();
+
+// --- Currency padding ---
+// The suffixed amount rows hold under PAD_SUFFIXED_CURRENCY off, the shipped
+// value; currencyPadding_aSuffixedAmountTakesPaddingWhenTheConstantIsOn
+// checks the other value.
+// Each row is one cell in a one-column table under the shipped defaults. A
+// row whose result matches its text
+// checks that the cell stays as written.
+
+(function currencyPadding_aCurrencyResultWithAFractionShowsTwoDecimals() {
+  const rows = [
+    ['$0.101', '$0.10'],
+    ['$0.159', '$0.15'],
+    ['$4.80', '$5'],
+    ['~$4.25 / lb', '~$4.50 / lb'],
+    ['~$2.50 / lb', '~$2.50 / lb'],
+    ['+$0.084', '+$0.085'],
+    ['$0.009', '$0.009'],
+    ['($0.101)', '($0.10)'],
+    ['4.56 USD', '4.50 USD'],
+    ['Paid $2.4 today', 'Paid $2.50 today'],
+    ['~$0.548 (~0.41–0.55)', '~$0.55 (~0.4–0.55)'],
+    ['2.4%', '2.5%'],
+    ['2.4', '2.5'],
+    ['$1.4m', '$1.5m'],
+    ['$1.4 bn', '$1.5 bn'],
+  ];
+  for (const [text, expected] of rows) {
+    eq(`currency padding: "${text}" becomes "${expected}"`, simplifyColumn([text], {}), [expected]);
+  }
+})();
+
+(function currencyPadding_aSuffixedAmountTakesPaddingWhenTheConstantIsOn() {
+  const rows = [
+    ['$1.4m', false, false],
+    ['$1.4m', true, true],
+    ['$1.4 bn', true, true],
+    ['$0.101', false, true],
+    ['$1.4 months', false, true],
+    ['1.4m', true, false],
+  ];
+  for (const [text, padsSuffixed, expected] of rows) {
+    const match = extractNumbersInText(text)[0];
+    eq(`currency padding: "${text}" with suffixed padding ${padsSuffixed ? 'on' : 'off'} takes padding: ${expected}`,
+      takesCurrencyPadding(text, match, padsSuffixed), expected);
   }
 })();
 

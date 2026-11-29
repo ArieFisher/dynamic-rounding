@@ -96,7 +96,8 @@ function roundStretch(text, stretch, written, maxMag, settings) {
   if (stretch.kind === 'date') return roundDate(text, stretch, settings.dateGranularity);
   if (stretch.kind === 'time') return roundTime(stretch, settings.timeGranularity);
   const { offsetTop, offsetOther, numTop } = settings;
-  return formatNumber(roundValueSetAware(stretch.num, maxMag, offsetTop, offsetOther, numTop), written);
+  return formatNumber(roundValueSetAware(stretch.num, maxMag, offsetTop, offsetOther, numTop), written,
+    stretch.takesPadding);
 }
 
 // One cell's patches, positioned in the classified text: one patch per

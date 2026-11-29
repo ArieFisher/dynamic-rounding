@@ -239,7 +239,9 @@ function pureNumberSpan(text) {
 // "12–18%", "$12m–18m", "12 – $18", "(12) to (18)%". A sign elsewhere in the
 // cell belongs to no number, so "Revenue (USD) 12,345" holds none.
 const CURRENCY_TOKEN = '(?:' + CURRENCY_SIGN_ALTERNATION + '|' + CURRENCY_CODE_TOKEN + ')';
-const SUFFIX_AFTER_DIGITS = '(?: ?(?:' + MAGNITUDE_SUFFIX_ALTERNATION + '))?';
+// A magnitude suffix after a number's digits, after one optional space.
+const SUFFIX_TOKEN = ' ?(?:' + MAGNITUDE_SUFFIX_ALTERNATION + ')';
+const SUFFIX_AFTER_DIGITS = '(?:' + SUFFIX_TOKEN + ')?';
 // A number with the marks it carries on either side.
 const MARKED_NUMBER = PURE_LEAD_PATTERN + DIGIT_RUN_PATTERN + SUFFIX_AFTER_DIGITS + PURE_TRAIL_PATTERN;
 // The trailing and leading runs on either side already match whitespace, so
@@ -272,12 +274,10 @@ const CURRENCY_INSIDE_RE = new RegExp(CURRENCY_TOKEN);
 const SIGN_LOOKBACK_CHARS = 24;
 
 /**
- * True when a currency sign or code touches the number's digits and the
- * currency switch is off, or a percent sign touches them and the percent
- * switch is off. `match` is a number in the shape extractNumbersInText
- * returns, positioned in `text`.
+ * True when a currency sign or code touches the number's digits. `match` is a
+ * number in the shape extractNumbersInText returns, positioned in `text`.
  */
-function touchesSwitchedOffSign(text, match, options) {
+function touchesCurrencySign(text, match) {
   // A letter sign or code counts only as its own word, so a word the read
   // cuts at its start drops: the cut leaves its tail, which would read as a
   // code ("YEAR" cut to "R", "INDUSTRY" cut to "TRY").
@@ -285,7 +285,37 @@ function touchesSwitchedOffSign(text, match, options) {
   const cut = text.slice(start, match.index);
   const before = start > 0 && /[A-Za-z]/.test(text[start - 1]) ? cut.replace(/^[A-Za-z]+/, '') : cut;
   const after = text.slice(match.index + match.numStr.length);
-  if (!options.simplifyMixedCurrency && (CURRENCY_BEFORE_RE.test(before) || CURRENCY_AFTER_RE.test(after) ||
-    CURRENCY_INSIDE_RE.test(match.numStr))) return true;
+  return CURRENCY_BEFORE_RE.test(before) || CURRENCY_AFTER_RE.test(after) || CURRENCY_INSIDE_RE.test(match.numStr);
+}
+
+/**
+ * True when a currency sign or code touches the number's digits and the
+ * currency switch is off, or a percent sign touches them and the percent
+ * switch is off. `match` is a number in the shape extractNumbersInText
+ * returns, positioned in `text`.
+ */
+function touchesSwitchedOffSign(text, match, options) {
+  if (!options.simplifyMixedCurrency && touchesCurrencySign(text, match)) return true;
+  const after = text.slice(match.index + match.numStr.length);
   return !options.simplifyMixedPercent && (PERCENT_AFTER_RE.test(after) || match.numStr.includes('%'));
+}
+
+// A magnitude suffix right after a number's digits, as its own word: "1.2m"
+// and "1.2 bn", not the "m" of "1.2 months".
+const SUFFIX_FOLLOWS_RE = new RegExp('^' + SUFFIX_TOKEN + '(?![A-Za-z])');
+
+// On: a currency amount with a magnitude suffix ("$1.2m") takes currency
+// padding too ("$1.20m"). It is a constant in the number library, not a
+// setting in the settings contract, because no control sets it and the
+// extension, the Sheets library, and the plugin all read this file.
+const PAD_SUFFIXED_CURRENCY = false;
+
+/**
+ * True when the number takes currency padding (docs/vocabulary.md): a
+ * currency sign or code touches its digits, and either no magnitude suffix
+ * follows them or padsSuffixed is true.
+ */
+function takesCurrencyPadding(text, match, padsSuffixed = PAD_SUFFIXED_CURRENCY) {
+  if (!touchesCurrencySign(text, match)) return false;
+  return padsSuffixed || !SUFFIX_FOLLOWS_RE.test(text.slice(match.index + match.numStr.length));
 }

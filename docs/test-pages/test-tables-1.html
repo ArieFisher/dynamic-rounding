@@ -1150,7 +1150,9 @@
         percent beside a plain number, a currency code that does not touch its
         number, a currency amount beside a date, and a number with a currency
         code after it. The <span class="col">Range</span> row holds ranges of
-        two numbers with a sign on one end.</p>
+        two numbers with a sign on one end. The <span class="col">Unit price</span>
+        row holds currency amounts under one dollar, a price per pound, and an
+        amount in millions.</p>
       <p class="expect">Expect: table pillbox at load. Each number rounds and keeps its
         currency or percent sign. The first column stays as written. With the
         currency switch off, the numbers a currency sign or code touches stay
@@ -1161,7 +1163,11 @@
         both ends of a range stay as written when the switch for its sign is
         off: "12–18%" with the percent switch off, the other three with the
         currency switch off. With both switches on, the row shows "10–20%",
-        "$1,000–2,000", "₹600–600 crore", and "1,000 to 1,500 USD".</p>
+        "$1,000–2,000", "₹600–600 crore", and "1,000 to 1,500 USD".
+        The Unit price row shows "$0.10", "$4.50 / lb", "$5", and "$1.5m": a
+        currency amount that keeps a fraction shows at least two decimals, and
+        an amount with a magnitude suffix shows its digits alone. A failure
+        shows "$0.1" or "$4.5 / lb".</p>
     </details>
     <table>
       <thead>
@@ -1201,6 +1207,13 @@
           <td>$1,230–1,870</td>
           <td>₹615.71–623.33 crore</td>
           <td>1,100 to 1,450 USD</td>
+        </tr>
+        <tr>
+          <th scope="row">Unit price</th>
+          <td>$0.101</td>
+          <td>$4.25 / lb</td>
+          <td>$4.80</td>
+          <td>$1.4m</td>
         </tr>
       </tbody>
     </table>

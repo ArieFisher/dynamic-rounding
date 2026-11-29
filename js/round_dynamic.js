@@ -633,7 +633,9 @@ function pureNumberSpan(text) {
 // "12–18%", "$12m–18m", "12 – $18", "(12) to (18)%". A sign elsewhere in the
 // cell belongs to no number, so "Revenue (USD) 12,345" holds none.
 const CURRENCY_TOKEN = '(?:' + CURRENCY_SIGN_ALTERNATION + '|' + CURRENCY_CODE_TOKEN + ')';
-const SUFFIX_AFTER_DIGITS = '(?: ?(?:' + MAGNITUDE_SUFFIX_ALTERNATION + '))?';
+// A magnitude suffix after a number's digits, after one optional space.
+const SUFFIX_TOKEN = ' ?(?:' + MAGNITUDE_SUFFIX_ALTERNATION + ')';
+const SUFFIX_AFTER_DIGITS = '(?:' + SUFFIX_TOKEN + ')?';
 // A number with the marks it carries on either side.
 const MARKED_NUMBER = PURE_LEAD_PATTERN + DIGIT_RUN_PATTERN + SUFFIX_AFTER_DIGITS + PURE_TRAIL_PATTERN;
 // The trailing and leading runs on either side already match whitespace, so
@@ -666,12 +668,10 @@ const CURRENCY_INSIDE_RE = new RegExp(CURRENCY_TOKEN);
 const SIGN_LOOKBACK_CHARS = 24;
 
 /**
- * True when a currency sign or code touches the number's digits and the
- * currency switch is off, or a percent sign touches them and the percent
- * switch is off. `match` is a number in the shape extractNumbersInText
- * returns, positioned in `text`.
+ * True when a currency sign or code touches the number's digits. `match` is a
+ * number in the shape extractNumbersInText returns, positioned in `text`.
  */
-function touchesSwitchedOffSign(text, match, options) {
+function touchesCurrencySign(text, match) {
   // A letter sign or code counts only as its own word, so a word the read
   // cuts at its start drops: the cut leaves its tail, which would read as a
   // code ("YEAR" cut to "R", "INDUSTRY" cut to "TRY").
@@ -679,9 +679,39 @@ function touchesSwitchedOffSign(text, match, options) {
   const cut = text.slice(start, match.index);
   const before = start > 0 && /[A-Za-z]/.test(text[start - 1]) ? cut.replace(/^[A-Za-z]+/, '') : cut;
   const after = text.slice(match.index + match.numStr.length);
-  if (!options.simplifyMixedCurrency && (CURRENCY_BEFORE_RE.test(before) || CURRENCY_AFTER_RE.test(after) ||
-    CURRENCY_INSIDE_RE.test(match.numStr))) return true;
+  return CURRENCY_BEFORE_RE.test(before) || CURRENCY_AFTER_RE.test(after) || CURRENCY_INSIDE_RE.test(match.numStr);
+}
+
+/**
+ * True when a currency sign or code touches the number's digits and the
+ * currency switch is off, or a percent sign touches them and the percent
+ * switch is off. `match` is a number in the shape extractNumbersInText
+ * returns, positioned in `text`.
+ */
+function touchesSwitchedOffSign(text, match, options) {
+  if (!options.simplifyMixedCurrency && touchesCurrencySign(text, match)) return true;
+  const after = text.slice(match.index + match.numStr.length);
   return !options.simplifyMixedPercent && (PERCENT_AFTER_RE.test(after) || match.numStr.includes('%'));
+}
+
+// A magnitude suffix right after a number's digits, as its own word: "1.2m"
+// and "1.2 bn", not the "m" of "1.2 months".
+const SUFFIX_FOLLOWS_RE = new RegExp('^' + SUFFIX_TOKEN + '(?![A-Za-z])');
+
+// On: a currency amount with a magnitude suffix ("$1.2m") takes currency
+// padding too ("$1.20m"). It is a constant in the number library, not a
+// setting in the settings contract, because no control sets it and the
+// extension, the Sheets library, and the plugin all read this file.
+const PAD_SUFFIXED_CURRENCY = false;
+
+/**
+ * True when the number takes currency padding (docs/vocabulary.md): a
+ * currency sign or code touches its digits, and either no magnitude suffix
+ * follows them or padsSuffixed is true.
+ */
+function takesCurrencyPadding(text, match, padsSuffixed = PAD_SUFFIXED_CURRENCY) {
+  if (!touchesCurrencySign(text, match)) return false;
+  return padsSuffixed || !SUFFIX_FOLLOWS_RE.test(text.slice(match.index + match.numStr.length));
 }
 
 // ---- chrome-extension/lib/dr-number/dates.js ----
@@ -1044,6 +1074,13 @@ const GROUPED_NUMBER_FORMAT = new Intl.NumberFormat('en-US', {
   useGrouping: true,
 });
 
+// Currency padding (docs/vocabulary.md).
+const PADDED_NUMBER_FORMAT = new Intl.NumberFormat('en-US', {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 10,
+  useGrouping: true,
+});
+
 /**
  * The result replaces a number's digits in place, for every cell. Its marks
  * are the ones the number format function (reader.js) returns.
@@ -1055,9 +1092,10 @@ const GROUPED_NUMBER_FORMAT = new Intl.NumberFormat('en-US', {
  * pure cell's own leading sign (see pureNumberSpan). A minus written here
  * would double that sign ("(-1,200)").
  */
-function formatNumber(rounded, originalNumStr) {
+function formatNumber(rounded, originalNumStr, takesPadding = false) {
   const signed = originalNumStr.startsWith('-') ? rounded : Math.abs(rounded);
-  return groupedNumberText(signed);
+  const format = takesPadding && !Number.isInteger(signed) ? PADDED_NUMBER_FORMAT : GROUPED_NUMBER_FORMAT;
+  return withNumberMarks(format.format(signed));
 }
 
 /**
@@ -1066,10 +1104,15 @@ function formatNumber(rounded, originalNumStr) {
  * String() switches to exponent form from 1e21 up.
  */
 function groupedNumberText(value) {
-  const marks = numberFormat();
-  return GROUPED_NUMBER_FORMAT.format(value)
-    .replace(/[,.]/g, (mark) => (mark === ',' ? marks.group : marks.decimal));
+  return withNumberMarks(GROUPED_NUMBER_FORMAT.format(value));
 }
+
+// Intl writes US marks; this swaps in the ones the number format function
+// returns.
+const withNumberMarks = (formatted) => {
+  const marks = numberFormat();
+  return formatted.replace(/[,.]/g, (mark) => (mark === ',' ? marks.group : marks.decimal));
+};
 
 // ---- chrome-extension/lib/dr-number/identifiers.js ----
 
@@ -1551,15 +1594,17 @@ function isMasked(masked, match) {
   return masked.some((range) => overlapsMaskedRange([range], match.index, range.isIdentifier ? digitsEnd : end));
 }
 
-function numberStretch(match) {
-  return { kind: 'number', start: match.index, end: match.index + match.numStr.length, num: match.num };
+function numberStretch(match, takesPadding) {
+  const stretch = { kind: 'number', start: match.index, end: match.index + match.numStr.length, num: match.num };
+  return takesPadding ? { ...stretch, takesPadding: true } : stretch;
 }
 
 /**
  * The cell's classification: { stretches }, the cell's stretches in text
  * order, each with its start and end in text:
  *
- *   { kind: 'number', start, end, num }
+ *   { kind: 'number', start, end, num, and takesPadding: true when the
+ *     number takes currency padding (takesCurrencyPadding) }
  *   { kind: 'date', start, end, ...the date findDates or findISODateTimes
  *     reads, and separator (see dateTimeStretches) }
  *   { kind: 'time', start, end, ...the time findClockTimes or
@@ -1596,7 +1641,9 @@ function classifyCell(input, options) {
   const numberStretches = numbers
     .filter((m) => !isMasked(masked, m))
     .filter((m) => !touchesSwitchedOffSign(text, m, options))
-    .map(numberStretch);
+    // With the currency switch off, the filter above has already removed
+    // every number a currency sign touches.
+    .map((m) => numberStretch(m, options.simplifyMixedCurrency && takesCurrencyPadding(text, m)));
   const stretches = [...dateTimeStretches(read, options), ...numberStretches]
     .sort((a, b) => a.start - b.start);
   return { stretches };
@@ -1702,7 +1749,8 @@ function roundStretch(text, stretch, written, maxMag, settings) {
   if (stretch.kind === 'date') return roundDate(text, stretch, settings.dateGranularity);
   if (stretch.kind === 'time') return roundTime(stretch, settings.timeGranularity);
   const { offsetTop, offsetOther, numTop } = settings;
-  return formatNumber(roundValueSetAware(stretch.num, maxMag, offsetTop, offsetOther, numTop), written);
+  return formatNumber(roundValueSetAware(stretch.num, maxMag, offsetTop, offsetOther, numTop), written,
+    stretch.takesPadding);
 }
 
 // One cell's patches, positioned in the classified text: one patch per

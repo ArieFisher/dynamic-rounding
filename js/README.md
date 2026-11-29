@@ -87,11 +87,12 @@ Offset is an order-of-magnitude adjustment. Negative = finer precision, positive
 
 **Numbers:** A number rounds and returns a number, so other formulas still read it. The result takes the formula cell's format, not the source cell's. A percent-formatted 12.3% arrives as 0.123 and rounds to 0.1, which shows as 10% when the formula cell carries a percent format.
 
-**Text:** Text goes through the classification ladder the Chrome extension reads a table cell with. The digits of each number round in place, and every other character stays where it was typed. The rounded digits are grouped with commas and lose their trailing zeros.
+**Text:** Text goes through the classification ladder the Chrome extension reads a table cell with. The digits of each number round in place, and every other character stays where it was typed. The rounded digits are grouped with commas and lose their trailing zeros. A currency amount that keeps a fraction shows at least two decimals.
 - `"$1,011"` → `"$1,000"`
 - `"about 1,234 users"` → `"about 1,000 users"`
 - `"1234"` → `"1,000"`
 - `"$500.00"` → `"$500"`
+- `"$0.101"` → `"$0.10"`
 - `"12.5%"` → `"15%"` (the percent sign stays, and the number is not scaled)
 - `"(1,234)"` → `"(1,000)"` (a bracketed number: the brackets are its minus sign, and they stay)
 - `"−1234"` → `"−1,000"` (Unicode dash and minus variants read as a minus sign)
@@ -192,7 +193,7 @@ As a result, if your offset parameter implies a specific number of decimal place
 | `=ROUND_DYNAMIC(A1:A10, 0.5)` | `0.0` or `0.0%` to show the one decimal place implied by offset 0.5 |
 | `=ROUND_DYNAMIC(A1:A10, 0.25)` | `0.00` or `0.00%` to show the two decimal places implied by offset 0.25 |
 
-The Chrome extension has no such constraint: it writes plain numbers with trailing zeros trimmed, so no minimum decimal count applies.
+The Chrome extension has no such constraint: it writes plain numbers with trailing zeros trimmed, so no minimum decimal count applies, except that a currency amount that keeps a fraction shows at least two decimals.
 
 ---
 
