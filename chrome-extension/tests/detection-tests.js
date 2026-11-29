@@ -963,7 +963,7 @@ const consistentCellCountStepPasses = (children) =>
 })();
 
 // =============================================================================
-// Grid Detection — looksLikeGrid() and findTargetTable() unit tests
+// A right-click resolves a table, and the geometry probe qualifies an unmarked grid
 // =============================================================================
 
 // ---------------------------------------------------------------------------
@@ -971,7 +971,7 @@ const consistentCellCountStepPasses = (children) =>
 // ---------------------------------------------------------------------------
 
 // ---------------------------------------------------------------------------
-// looksLikeGrid() — PASS cases
+// A grid of numbers passes the geometry probe
 // ---------------------------------------------------------------------------
 
 // LG1: Pass — unlabelled div-grid, VARIABLE ROW HEIGHTS
@@ -1036,7 +1036,8 @@ const consistentCellCountStepPasses = (children) =>
 })();
 
 // ---------------------------------------------------------------------------
-// looksLikeGrid() — REJECT cases (false-positive guard)
+// An element that fails one rung of the geometry probe fails the probe;
+// aligned first cells pass
 // ---------------------------------------------------------------------------
 
 // LG4: Reject — CSS layout/card grid with NO numeric content
@@ -1142,7 +1143,7 @@ const consistentCellCountStepPasses = (children) =>
 })();
 
 // ---------------------------------------------------------------------------
-// findTargetTable() walk-up tests
+// A right-click resolves the table around the click, or none
 // ---------------------------------------------------------------------------
 
 // FT1: findTargetTable — returns OUTERMOST matching ancestor, not inner pane
@@ -1371,9 +1372,9 @@ const consistentCellCountStepPasses = (children) =>
 //     the first native table or chain root whose nest the nomination step
 //     selects an element in. The geometry probe runs after the walk.
 //   - The step returns the element the configured nesting depth selects.
-//     That element can be a sibling of the clicked element, so a click in a
-//     database query grid's row-number gutter resolves the scrolling pane
-//     beside it.
+//     That element can sit outside the clicked element's ancestors, so a
+//     click in a database query grid's row-number gutter resolves the
+//     scrolling pane beside it.
 //   - A nest that resolves nothing, with no table around it, falls through
 //     to the geometry probe unchanged.
 //   - findTargetTable reports: it registers nothing.
@@ -1531,7 +1532,7 @@ const consistentCellCountStepPasses = (children) =>
     result !== null && result.isNew, false);
   eq('findTargetTable: the registry walk stops at the scrolling pane',
     asked.length > 0 && asked[asked.length - 1] === grid.scrollPaneEl, true);
-  eq('findTargetTable: no step asks the registry about the wrapper',
+  eq('findTargetTable: a click inside a registered scrolling pane never passes the wrapper to opts.isRegistered',
     asked.includes(grid.wrapperEl), false);
 })();
 
@@ -1544,7 +1545,7 @@ const consistentCellCountStepPasses = (children) =>
     isDataTable(grid.pinnedPaneEl) && isDataTable(grid.scrollPaneEl), true);
 
   const result = findTargetTable(grid.scrollRowEls[0].children[0], { isRegistered: () => false });
-  eq('findTargetTable edge: the fall-back outward resolves the wrapper on a right-click',
+  eq('findTargetTable edge: a click in a nest with two data tables at the shipped depth resolves the wrapper',
     result !== null && result.handle === grid.wrapperEl, true);
 })();
 
@@ -2002,7 +2003,7 @@ const consistentCellCountStepPasses = (children) =>
 })();
 
 // ---------------------------------------------------------------------------
-// Accessibility artifact predicate: isAccessibilityArtifact
+// A table hidden from screen readers or drawn off-screen is an accessibility artifact
 // ---------------------------------------------------------------------------
 //
 // isAccessibilityArtifact(table) returns true when EITHER signal holds:
@@ -2056,7 +2057,8 @@ const consistentCellCountStepPasses = (children) =>
 })();
 
 // ---------------------------------------------------------------------------
-// Signal 2: nearest positioned ancestor has inline left <= threshold
+// A table drawn off-screen, or inside a positioned ancestor drawn off-screen,
+// is an accessibility artifact
 // ---------------------------------------------------------------------------
 
 // Signal 2: positioned ancestor with left: -10000px (Kaggle evidence)
@@ -2949,22 +2951,11 @@ const EXPECTED_DETECTION_SETTINGS = {
 // One registration per grid, at the configured depth
 // =============================================================================
 //
-// The rule these assertions pin:
-//   - A qualifying element carries a grid or table role, is not a native
-//     table, and holds no native table the accessibility-artifact guard keeps.
-//   - A chain root is a qualifying element with no qualifying ancestor. A
-//     containment chain is the chain root and the qualifying elements nested
-//     under it that pass the data test, grouped by nesting depth; the root
-//     sits at depth 0.
-//   - The step selects the elements at the configured nesting depth. A depth
-//     that does not hold exactly one element falls back outward to the
-//     nearest shallower depth holding exactly one. A chain shorter than the
-//     configured depth clamps to its innermost element. An empty chain registers nothing.
-//     A nest holding a registered element registers nothing more.
-//   - The step reports and registers nothing. Both live scanners run it.
-//
-// Every expected value below comes from that statement, never from the
-// detection layer's source.
+// The qualifying element, chain root, containment chain, and nesting depth
+// rows in docs/vocabulary.md, and the nomination step's description in
+// chrome-extension/README.md (Data Grids vs. CSS Layout Grids), hold the rule
+// these assertions pin. Every expected value below comes from those
+// statements, never from the detection layer's source.
 
 // The selector text the load-time scan's fixtures answer, spelled the way the
 // scanner suites above spell it.
@@ -3267,28 +3258,9 @@ const GRID_ARIA_SELECTOR_TEXT = '[role="grid"], [role="table"]';
 // The shape fingerprint row in docs/vocabulary.md defines the fingerprint.
 // =============================================================================
 //
-// The rule these assertions pin:
-//   - A shape fingerprint is the column count, and the header row's cell
-//     texts where the table has a header row, recorded for a table when it
-//     enters the registry.
-//   - The column count is the widest row's cell count.
-//   - A grid has a header row where it groups its data rows and its first row
-//     sits outside every group. A native table has one where its first row
-//     sits in the head section or holds header cells alone.
-//   - A table with no header row carries the column count alone, because the
-//     first row of a grid that groups nothing is a data row that every scroll
-//     redraws.
-//   - The row count stays out for the same reason: a virtualized grid changes
-//     its drawn row count on every scroll.
-//   - Two fingerprints describe the same shape when the column counts match
-//     and the header texts match element by element. Two readings that found
-//     no header row compare on the column count alone, and a reading that
-//     found one against a reading that did not is a difference.
-//   - The originals port supplies a cell's stored pre-simplification text, so
-//     the extension's own writes to a header cell read as no change.
-//
-// Every expected value below comes from that statement, never from the
-// detection layer's source.
+// Every expected value below comes from that row, or for a comparison from
+// the comment on sameTableFingerprint (lib/dr-table/detect.js), never from
+// running the detection layer.
 
 // --- The reader ---
 
@@ -3577,17 +3549,9 @@ const GRID_ARIA_SELECTOR_TEXT = '[role="grid"], [role="table"]';
 // Pending tables: the nomination step returns one nest at a time
 // =============================================================================
 //
-// The four outcomes:
-//   - 'selected'   the step selected an element to register.
-//   - 'empty'      no element of the nest passes the data test, which is the
-//                  pending-table case.
-//   - 'crowded'    a depth holds more than one element and no shallower depth
-//                  holds exactly one, so the nest registers nothing.
-//   - 'registered' the nest already holds an element the caller reports as
-//                  seen, which makes a rediscovery idempotent.
-//
-// The load-time scan registers the element of a 'selected' outcome alone;
-// the other three register nothing.
+// nominateNest's comment (lib/dr-table/detect.js) holds what each outcome
+// means. The load-time scan registers the element of a 'selected' outcome
+// alone; the other outcomes register nothing.
 
 (function nominationStep_reportsSelectedForTheDatabaseQueryShape() {
   const grid = makeDatabaseQueryGrid();

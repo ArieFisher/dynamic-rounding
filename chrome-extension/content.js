@@ -8,9 +8,10 @@
 const IS_CAPTURE_PAGE = !!(typeof document !== 'undefined' && document.documentElement &&
   document.documentElement.dataset && document.documentElement.dataset.drCapture !== undefined);
 
-// Every detection call passes DR_MODEL.hasTable as isRegistered: detection
-// stays decoupled from the model (see lib/dr-table/detect.js), and the
-// controller answers "found already" from the registry.
+// Every detection call that checks the registry passes DR_MODEL.hasTable as
+// isRegistered: detection stays decoupled from the model (see
+// lib/dr-table/detect.js), and the application model answers "found already"
+// from the registry.
 const DETECT_OPTS = { isRegistered: DR_MODEL.hasTable };
 
 let lastRightClickedElement = null;
