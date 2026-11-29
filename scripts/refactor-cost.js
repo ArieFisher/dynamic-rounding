@@ -1,0 +1,284 @@
+#!/usr/bin/env node
+/**
+ * Cost report for one run of the refactor skill: time and tokens for the
+ * orchestrator, find, action, and review agents, split into the first pass
+ * and fix passes, with the orchestrator's first pass and the find and action
+ * cost also given per file.
+ *
+ * Reads the Claude Code session transcript and its subagent transcripts. The
+ * figures are estimates: a reply's tokens count where the reply's timestamp
+ * falls, and the orchestrator's time is the run's elapsed time less the time
+ * its subagents ran.
+ *
+ * Usage:
+ *   node scripts/refactor-cost.js --since <UTC start time> [--label <text>]
+ *     [--findings <findings file path prefix>] [--transcript <session .jsonl>]
+ *
+ * The refactor skill's Main agent section states the subagent descriptions
+ * this script reads. Exits 0 after printing the report, 1 on a usage error,
+ * and 2 when it finds no transcript or no find subagent since the start time.
+ * Node standard library only.
+ */
+
+'use strict';
+
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+
+const ROLES = ['orchestrator', 'find', 'action', 'review'];
+
+function readJsonl(file) {
+  const records = [];
+  for (const line of fs.readFileSync(file, 'utf8').split('\n')) {
+    if (!line.trim()) continue;
+    try {
+      records.push(JSON.parse(line));
+    } catch (_) {
+      // A transcript the session is still writing can end in a partial line.
+    }
+  }
+  return records;
+}
+
+// A reply split over several records repeats the same usage on each, so a
+// reply counts once, by its request. The usage of one reply covers that
+// request alone; a subagent's own running total would count its whole
+// conversation again on every turn.
+function replies(records, since) {
+  const seen = new Set();
+  const out = [];
+  for (const r of records) {
+    const usage = r.type === 'assistant' && r.message && r.message.usage;
+    if (!usage) continue;
+    const key = r.requestId || r.message.id || r.uuid;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const time = Date.parse(r.timestamp);
+    if (time < since) continue;
+    const input = usage.input_tokens || 0;
+    const cacheWrite = usage.cache_creation_input_tokens || 0;
+    const cacheRead = usage.cache_read_input_tokens || 0;
+    out.push({
+      time,
+      context: input + cacheWrite + cacheRead,
+      tokens: input + cacheWrite + cacheRead + (usage.output_tokens || 0),
+      cached: cacheRead,
+    });
+  }
+  return out;
+}
+
+function toolUses(records, since, name) {
+  const out = [];
+  for (const r of records) {
+    if (r.type !== 'assistant' || Date.parse(r.timestamp) < since) continue;
+    for (const part of (r.message && r.message.content) || []) {
+      if (part.type === 'tool_use' && part.name === name) {
+        out.push({ time: Date.parse(r.timestamp), id: part.id, input: part.input || {} });
+      }
+    }
+  }
+  return out;
+}
+
+function defaultTranscript() {
+  const home = process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude');
+  const dir = path.join(home, 'projects', process.cwd().replace(/[^a-zA-Z0-9]/g, '-'));
+  if (!fs.existsSync(dir)) return null;
+  const files = fs.readdirSync(dir)
+    .filter((f) => f.endsWith('.jsonl'))
+    .map((f) => path.join(dir, f))
+    .sort((a, b) => fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs);
+  return files[0] || null;
+}
+
+function sum(list) {
+  return list.reduce((acc, r) => ({ tokens: acc.tokens + r.tokens, cached: acc.cached + r.cached }), { tokens: 0, cached: 0 });
+}
+
+// Segment 0 runs from the subagent's start to its last reply before the
+// first follow-up message; each later segment runs from a follow-up to its
+// last reply. Segment 0 is the first pass and every later segment a fix pass.
+function segments(start, sendTimes, list) {
+  const bounds = [start, ...sendTimes];
+  return bounds.map((from, i) => {
+    const to = i + 1 < bounds.length ? bounds[i + 1] : Infinity;
+    const inside = list.filter((r) => r.time >= from && r.time < to);
+    const end = inside.length ? inside[inside.length - 1].time : from;
+    return { replies: inside, ms: end - from, end };
+  });
+}
+
+function measure({ transcript, since, findings }) {
+  const main = readJsonl(transcript);
+  // Side-chain records belong to subagents, whose own files count them.
+  const mainReplies = replies(main.filter((r) => r.isSidechain !== true), since);
+  const spawnNames = new Map(toolUses(main, since, 'Agent').map((u) => [u.id, u.input.name]));
+  const sends = toolUses(main, since, 'SendMessage');
+
+  const subDir = path.join(transcript.replace(/\.jsonl$/, ''), 'subagents');
+  const agents = [];
+  for (const f of fs.existsSync(subDir) ? fs.readdirSync(subDir) : []) {
+    if (!f.endsWith('.meta.json')) continue;
+    const meta = JSON.parse(fs.readFileSync(path.join(subDir, f), 'utf8'));
+    const id = f.replace(/^agent-/, '').replace(/\.meta\.json$/, '');
+    const records = readJsonl(path.join(subDir, `agent-${id}.jsonl`));
+    const start = Math.min(...records.map((r) => Date.parse(r.timestamp)).filter((t) => !Number.isNaN(t)));
+    if (!(start >= since)) continue;
+    const [word, ...rest] = (meta.description || '').trim().split(/\s+/);
+    const role = ROLES.includes(word) && word !== 'orchestrator' ? word : 'other';
+    const name = spawnNames.get(meta.toolUseId);
+    const sendTimes = sends
+      .filter((s) => [id, name].includes(String(s.input.to || '').split(' ')[0]))
+      .map((s) => s.time);
+    agents.push({ role, file: rest.join(' '), start, segs: segments(start, sendTimes, replies(records, since)) });
+  }
+  const finds = agents.filter((a) => a.role === 'find').sort((a, b) => a.start - b.start);
+  if (!finds.length) return null;
+
+  const review = agents.find((a) => a.role === 'review');
+  const lastTime = Math.max(...mainReplies.map((r) => r.time), ...agents.flatMap((a) => a.segs.map((s) => s.end)));
+  const firstEnd = review ? review.segs[0].end : Infinity;
+  const subMs = (first) => agents.reduce((acc, a) => acc + a.segs.filter((_, i) => (i === 0) === first).reduce((t, s) => t + s.ms, 0), 0);
+
+  const rows = [];
+  const orchFirst = mainReplies.filter((r) => r.time < firstEnd);
+  const orchFixes = mainReplies.filter((r) => r.time >= firstEnd);
+  const firstMs = Math.min(firstEnd, lastTime) - since;
+  rows.push({ role: 'orchestrator', pass: 'first', runs: 1, ms: Math.max(0, firstMs - subMs(true)), ...sum(orchFirst) });
+  if (orchFixes.length) {
+    rows.push({ role: 'orchestrator', pass: 'fixes', runs: 1, ms: Math.max(0, lastTime - firstEnd - subMs(false)), ...sum(orchFixes) });
+  }
+  for (const role of ['find', 'action', 'review', 'other']) {
+    const mine = agents.filter((a) => a.role === role);
+    if (!mine.length) continue;
+    rows.push({ role, pass: 'first', runs: mine.length, ms: mine.reduce((t, a) => t + a.segs[0].ms, 0), ...sum(mine.flatMap((a) => a.segs[0].replies)) });
+    const fixes = mine.filter((a) => a.segs.length > 1);
+    if (fixes.length) {
+      const segs = fixes.flatMap((a) => a.segs.slice(1));
+      rows.push({ role, pass: 'fixes', runs: fixes.length, ms: segs.reduce((t, s) => t + s.ms, 0), ...sum(segs.flatMap((s) => s.replies)) });
+    }
+  }
+
+  const files = finds.map((a, i) => {
+    const to = i + 1 < finds.length ? finds[i + 1].start : (review ? review.start : firstEnd);
+    const window = orchFirst.filter((r) => r.time >= a.start && r.time < to);
+    const action = agents.find((b) => b.role === 'action' && b.file === a.file);
+    return {
+      file: a.file,
+      lines: countLines(a.file),
+      findings: countFindings(findings, a.file),
+      turns: window.length,
+      context: window.length ? window[0].context : 0,
+      orchestrator: sum(window).tokens,
+      find: sum(a.segs[0].replies).tokens,
+      action: action ? sum(action.segs[0].replies).tokens : 0,
+    };
+  });
+  const setup = orchFirst.filter((r) => r.time < finds[0].start);
+  return { rows, files, setup: { turns: setup.length, tokens: sum(setup).tokens }, elapsed: lastTime - since };
+}
+
+function countLines(file) {
+  try {
+    const text = fs.readFileSync(file, 'utf8');
+    return String(text.split('\n').length - (text.endsWith('\n') ? 1 : 0));
+  } catch (_) {
+    return '?';
+  }
+}
+
+function countFindings(prefix, file) {
+  if (!prefix) return '?';
+  try {
+    const lines = fs.readFileSync(`${prefix}${path.basename(file)}.md`, 'utf8').split('\n');
+    const count = (g) => lines.filter((l) => new RegExp(`\\[${g}\\]\\s*$`).test(l)).length;
+    return `${count('A')} A / ${count('B')} B`;
+  } catch (_) {
+    return '?';
+  }
+}
+
+function tokens(n) {
+  if (n >= 1e6) return `${(n / 1e6).toFixed(1)}M`;
+  if (n >= 1e3) return `${Math.round(n / 1e3)}k`;
+  return String(n);
+}
+
+function minutes(ms) {
+  const m = Math.round(ms / 60000);
+  if (m < 1) return '<1 min';
+  return m >= 60 ? `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')} min` : `${m} min`;
+}
+
+function percent(part, whole) {
+  return whole ? `${Math.round((100 * part) / whole)}%` : '-';
+}
+
+function table(header, body) {
+  const all = [header, ...body];
+  const widths = header.map((_, i) => Math.max(...all.map((r) => String(r[i]).length)));
+  return all.map((r) => r.map((c, i) => String(c).padEnd(widths[i])).join('  ').trimEnd()).join('\n');
+}
+
+function format(result, label) {
+  const { rows, files, setup, elapsed } = result;
+  const total = rows.reduce((acc, r) => ({ tokens: acc.tokens + r.tokens, cached: acc.cached + r.cached }), { tokens: 0, cached: 0 });
+  const byPass = ['first', 'fixes'].map((pass) => {
+    const mine = rows.filter((r) => r.pass === pass);
+    const t = mine.reduce((acc, r) => ({ tokens: acc.tokens + r.tokens, cached: acc.cached + r.cached, ms: acc.ms + r.ms }), { tokens: 0, cached: 0, ms: 0 });
+    return [pass, '-', '-', minutes(t.ms), tokens(t.tokens), percent(t.cached, t.tokens)];
+  }).filter((r) => r[4] !== '0');
+  const header = ['Agent', 'Pass', 'Runs', 'Time', 'Tokens', 'Cached'];
+  return [
+    `Refactor cost${label ? `: ${label}` : ''}, ${files.length} files (estimates)`,
+    `Elapsed ${minutes(elapsed)} · ${tokens(total.tokens)} tokens · ${percent(total.cached, total.tokens)} cached`,
+    '',
+    'By agent and pass',
+    table(header, rows.map((r) => [r.role, r.pass, r.runs, minutes(r.ms), tokens(r.tokens), percent(r.cached, r.tokens)])),
+    '',
+    'By pass',
+    table(header, byPass),
+    '',
+    `Orchestrator, first pass, by file (setup before the first file: ${setup.turns} turns, ${tokens(setup.tokens)})`,
+    table(['File', 'Lines', 'Turns', 'Context at start', 'Tokens'],
+      files.map((f) => [f.file, f.lines, f.turns, tokens(f.context), tokens(f.orchestrator)])),
+    '',
+    'Find and action, by file',
+    table(['File', 'Lines', 'Findings', 'Find', 'Action'],
+      files.map((f) => [f.file, f.lines, f.findings, tokens(f.find), tokens(f.action)])),
+  ].join('\n');
+}
+
+function main(argv) {
+  const args = {};
+  for (let i = 0; i < argv.length; i += 2) {
+    if (!['--since', '--label', '--findings', '--transcript'].includes(argv[i]) || argv[i + 1] === undefined) {
+      process.stderr.write(`Usage: node scripts/refactor-cost.js --since <UTC start time> [--label <text>] [--findings <prefix>] [--transcript <file>]\n`);
+      return 1;
+    }
+    args[argv[i].slice(2)] = argv[i + 1];
+  }
+  const since = Date.parse(args.since);
+  if (Number.isNaN(since)) {
+    process.stderr.write('refactor-cost: --since needs a time such as 2026-11-29T15:04:00Z\n');
+    return 1;
+  }
+  const transcript = args.transcript || defaultTranscript();
+  if (!transcript || !fs.existsSync(transcript)) {
+    process.stderr.write('refactor-cost: no session transcript found; pass --transcript\n');
+    return 2;
+  }
+  const result = measure({ transcript, since, findings: args.findings });
+  if (!result) {
+    process.stderr.write('refactor-cost: no find subagent since the start time; the refactor skill states the descriptions this script reads\n');
+    return 2;
+  }
+  process.stdout.write(`${format(result, args.label)}\n`);
+  return 0;
+}
+
+if (require.main === module) process.exitCode = main(process.argv.slice(2));
+
+module.exports = { main };
