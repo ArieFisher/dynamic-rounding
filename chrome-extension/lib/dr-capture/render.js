@@ -1,15 +1,19 @@
 // Copyright (c) 2026 Arie Fisher | SPDX-License-Identifier: MIT
 
 /**
- * DynamicRounding lib/dr-capture package: the capture file renderer.
+ * DynamicRounding lib/dr-capture package: the capture renderer.
  *
  * buildCaptureDocument() turns one capture state into one self-contained
- * HTML document — plain values in, one string out, no browser API touched. The
- * document reads as a report, top to bottom: a header of facts, the mark and
+ * HTML document — plain-value data in, one string out, no browser API
+ * touched. The document holds, top to bottom: a header of facts, the mark and
  * remarks, a likeness of the sidebar, the screenshot, the bound table, the
  * registry, the detection settings in force, the log rows of both contexts, the
  * fixture seed as readable text, and the whole state as machine-readable
- * JSON at the bottom.
+ * JSON at the bottom. The sidebar likeness comes before the bound table, so
+ * the file shows what the sidebar's controls held, then what the page showed.
+ * This file also holds captureFilenameFor, which builds the capture file
+ * name, and captureSizeWarning, which builds the size warning on the capture
+ * form.
  *
  * Safety doctrine for string assembly (the test suite runs with no DOM, so the
  * document cannot be built as nodes and serialized):
@@ -21,13 +25,15 @@
  *    no script element. With point 1, a renderer bug cannot become code
  *    execution, and opening the capture sends no request to a server named
  *    in a payload.
- * 3. A hidden pre holds the full state as escaped JSON. A pre and not a
- *    script-typed island: a script element is raw text, so a payload holding
- *    an end-script tag would break out of it. Extracting the state means
- *    taking the pre's textContent and parsing it as JSON.
+ * 3. The JSON island, a hidden pre, holds the full state as escaped JSON. A
+ *    pre and not a script-typed island: a script element is raw text, so a
+ *    payload holding an end-script tag would break out of it. Extracting the
+ *    state means taking the pre's textContent and parsing it as JSON.
  * 4. The capture carries the fixture seed twice: an escaped visible block
- *    for reading, and the JSON copy for byte-exact trust — the HTML parser
- *    folds CR and drops a leading newline in a pre, JSON.stringify does not.
+ *    for reading, and the JSON island for byte-exact trust. The HTML parser
+ *    turns a CR, alone or before a newline, into one newline, and drops a
+ *    leading newline in a pre; JSON.stringify writes each CR and newline
+ *    inside a string as an escape sequence, which the parser leaves alone.
  */
 
 const CAPTURE_CSP = [
@@ -51,7 +57,7 @@ function isCaptureMark(token) {
   return Object.prototype.hasOwnProperty.call(CAPTURE_MARK_GLYPHS, token);
 }
 
-// The mark's word for reading, derived from its token — "looks-right" reads
+// The mark's word for reading, derived from its token — "looks-right" becomes
 // "Looks right" — so the glyph map above stays the one list of marks. The
 // caller escapes the result like every other value.
 function captureMarkLabel(token) {
@@ -129,10 +135,8 @@ function captureSlug(value) {
     .replace(/^-+|-+$/g, '');
 }
 
-// The page's source for the file name: its host with the www. dropped, or,
-// for a page opened from disk (a file: URL has no host), the page file's
-// name without its extension. 'no-source' stands for no address, an address
-// that does not parse, or one that yields no name (file:///, about:blank).
+// A file: URL has no host, so for a page opened from disk the source is the
+// page file's name.
 function captureSourceSlug(url) {
   if (!url) return 'no-source';
   let parsed;
@@ -171,22 +175,23 @@ function captureFilenameFor(opts) {
 /* ----------------------------------------------------------- size warning */
 
 // The saved file carries the same content about four times — the two table
-// renderings, the JSON island, and the visible seed — so the serialized
-// state's length times this factor estimates the file's size before any
-// file exists. The screenshot stays out of the estimate: it lands once, its
-// size is bounded by the viewport (a few hundred thousand characters, under
-// a tenth of the warning threshold), and the sidebar computes the size
-// warning when the form opens, before any screenshot exists.
+// renderings, the JSON island, and the visible seed — so captureSizeWarning
+// estimates the file's size as the serialized state's length times this
+// factor, before any file exists. The screenshot stays out of the estimate:
+// the file holds it once, its size is bounded by the viewport (a few hundred
+// thousand characters, under a tenth of the warning threshold), and the
+// sidebar computes the size warning when the form opens, before any
+// screenshot exists.
 const CAPTURE_FILE_CHARS_PER_STATE_CHAR = 4;
 // Estimates at or above this many characters (about 4 MB) get a size
-// warning on the capture form. The full-detail default stays: the warning
-// informs the save, it never blocks it.
+// warning on the capture form. The warning never blocks the save, and the
+// file keeps its full detail.
 const CAPTURE_SIZE_WARN_CHARS = 4 * 1000 * 1000;
 
 /**
  * A size warning for the capture form: null for an ordinary state, one
  * sentence with the estimated file size for a large one. The caller passes
- * the same pulled state the file would be built from.
+ * the page half from a state pull, the bulk of what the file holds.
  */
 function captureSizeWarning(state) {
   let length;
@@ -203,10 +208,10 @@ function captureSizeWarning(state) {
 
 /* --------------------------------------------------------------- sections */
 
-// A reader note: a sentence or two about how to read the file, never a
-// finding about the page (an absence renders as an absence sentence,
-// highlighted). The prefix and the class live here alone, so every note
-// reads the same.
+// A note: a sentence or two about how to read the file, never a finding
+// about the page (an absence renders as an absence sentence, highlighted).
+// One helper holds the prefix and the class, so every note has the same
+// prefix and style.
 function renderNote(text) {
   return '<p class="cap-note">Note: ' + escapeHtml(text) + '</p>';
 }
@@ -257,8 +262,8 @@ function renderMarkAndRemarks(state) {
 
 // One rendering of the bound table's cells, rebuilt as a real table of
 // escaped text — never cloned markup. mode 'displayed' shows what the screen
-// showed; a simplified cell (its original differs from what it shows)
-// carries its original as hover text, as on the live page.
+// showed; a cell whose original differs from its text carries its original
+// as hover text, as on the live page.
 // mode 'originals' shows the originals themselves. A cell with no stored
 // original splits on the marker class: with the marker class the original is
 // lost and renders as that absence, never a substituted value; without it
@@ -315,8 +320,8 @@ function renderBoundTable(state) {
       'The state below records everything the extension had.');
   }
   // An error record holds a failure, not cells; rendering it through the
-  // table path would caption null counts over an empty table and read as a
-  // finding about the page. The failure is the finding.
+  // table path would caption null counts over an empty table, which a reader
+  // would take for a finding about the page.
   if (table.kind === 'unknown') {
     return renderAbsence('Serialization of this table failed: ' + (table.error || '') +
       '. The state below records everything the extension had.');
@@ -426,9 +431,9 @@ function renderScreenshotSection(state, dataUrl) {
   return renderSection('Screenshot', body);
 }
 
-// The sidebar likeness: positions and states from plain values, rendered
-// open, under this file's own stylesheet — no page CSS, no cloned nodes,
-// and deliberately crude. The JSON island carries the precision.
+// The sidebar likeness: positions and states from the sidebar snapshot,
+// under this file's own stylesheet — no page CSS, no cloned nodes, and
+// deliberately crude. The JSON island holds the exact values.
 function renderSidebarLikeness(state) {
   // tests/sidebar-tests.js scans this file's source for the keys read off the
   // local names sidebarSnapshot and lens, so a rename of either fails it.
@@ -440,6 +445,8 @@ function renderSidebarLikeness(state) {
     return renderLabeledRow(key, sidebarSnapshot.switches[key] ? 'on' : 'off');
   }).join('');
 
+  // With fewer than two stops, or a value off the list, the renderer draws
+  // the thumb at the rail's middle.
   const stops = Array.isArray(sidebarSnapshot.stops) && sidebarSnapshot.stops.length > 1 ? sidebarSnapshot.stops : null;
   const pct = function (value) {
     if (!stops) return 50;
@@ -553,12 +560,6 @@ function renderFixtureSeed(state) {
     '<pre class="cap-seed">' + escapeHtml(state.fixtureSeed) + '</pre>');
 }
 
-/**
- * The whole capture document. input.state is the full capture state — it
- * becomes the JSON island verbatim, and every visible section renders from
- * it. input.screenshotDataUrl is the screenshot the sidebar took, passed beside
- * the state (see renderScreenshotSection).
- */
 function buildCaptureDocument(input) {
   const state = input.state;
   const screenshotDataUrl = input.screenshotDataUrl;
