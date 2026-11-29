@@ -18,8 +18,9 @@
  *    string. No interpolation of raw state exists in this file; the
  *    hostile-payload tests in tests/capture-log-tests.js check this directly.
  * 2. The file declares its own Content-Security-Policy meta tag and carries
- *    no script element, so a renderer bug cannot become code execution and
- *    opening the capture sends no request to a server named in a payload.
+ *    no script element. With point 1, a renderer bug cannot become code
+ *    execution, and opening the capture sends no request to a server named
+ *    in a payload.
  * 3. A hidden pre holds the full state as escaped JSON. A pre and not a
  *    script-typed island: a script element is raw text, so a payload holding
  *    an end-script tag would break out of it. Extracting the state means
