@@ -2057,8 +2057,8 @@ const consistentCellCountStepPasses = (children) =>
 })();
 
 // ---------------------------------------------------------------------------
-// A table drawn off-screen, or inside a positioned ancestor drawn off-screen,
-// is an accessibility artifact
+// A table drawn off-screen, or inside its nearest positioned ancestor drawn
+// off-screen, is an accessibility artifact
 // ---------------------------------------------------------------------------
 
 // Signal 2: positioned ancestor with left: -10000px (Kaggle evidence)
@@ -2951,11 +2951,22 @@ const EXPECTED_DETECTION_SETTINGS = {
 // One registration per grid, at the configured depth
 // =============================================================================
 //
-// The qualifying element, chain root, containment chain, and nesting depth
-// rows in docs/vocabulary.md, and the nomination step's description in
-// chrome-extension/README.md (Data Grids vs. CSS Layout Grids), hold the rule
-// these assertions pin. Every expected value below comes from those
-// statements, never from the detection layer's source.
+// The rule these assertions pin:
+//   - A qualifying element carries a grid or table role, is not a native
+//     table, and holds no native table the accessibility-artifact guard keeps.
+//   - A chain root is a qualifying element with no qualifying ancestor. A
+//     containment chain is the chain root and the qualifying elements nested
+//     under it that pass the data test, grouped by nesting depth; the root
+//     sits at depth 0.
+//   - The step selects the elements at the configured nesting depth. A depth
+//     that does not hold exactly one element falls back outward to the
+//     nearest shallower depth holding exactly one. A chain shorter than the
+//     configured depth clamps to its innermost element. An empty chain registers nothing.
+//     A nest holding a registered element registers nothing more.
+//   - The step reports and registers nothing. Both live scanners run it.
+//
+// Every expected value below comes from that statement, never from the
+// detection layer's source.
 
 // The selector text the load-time scan's fixtures answer, spelled the way the
 // scanner suites above spell it.
@@ -3258,9 +3269,28 @@ const GRID_ARIA_SELECTOR_TEXT = '[role="grid"], [role="table"]';
 // The shape fingerprint row in docs/vocabulary.md defines the fingerprint.
 // =============================================================================
 //
-// Every expected value below comes from that row, or for a comparison from
-// the comment on sameTableFingerprint (lib/dr-table/detect.js), never from
-// running the detection layer.
+// The rule these assertions pin:
+//   - A shape fingerprint is the column count, and the header row's cell
+//     texts where the table has a header row, recorded for a table when it
+//     enters the registry.
+//   - The column count is the widest row's cell count.
+//   - A grid has a header row where it groups its data rows and its first row
+//     sits outside every group. A native table has one where its first row
+//     sits in the head section or holds header cells alone.
+//   - A table with no header row carries the column count alone, because the
+//     first row of a grid that groups nothing is a data row that every scroll
+//     redraws.
+//   - The row count stays out for the same reason: a virtualized grid changes
+//     its drawn row count on every scroll.
+//   - Two fingerprints describe the same shape when the column counts match
+//     and the header texts match element by element. Two readings that found
+//     no header row compare on the column count alone, and a reading that
+//     found one against a reading that did not is a difference.
+//   - The originals port supplies a cell's stored pre-simplification text, so
+//     the extension's own writes to a header cell read as no change.
+//
+// Every expected value below comes from that statement, never from the
+// detection layer's source.
 
 // --- The reader ---
 

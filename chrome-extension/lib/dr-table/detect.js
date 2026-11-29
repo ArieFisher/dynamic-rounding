@@ -4,9 +4,8 @@
  * The detection layer of the lib/dr-table package. Detection reads the page
  * and returns findings. It builds no table pillbox and keeps no registry:
  * "is this element registered" is the injected opts.isRegistered check. The
- * caller (content.js) passes the registry check in as opts.isRegistered and
- * registers each element a result holds as new (isNew true, or the
- * 'selected' outcome), and builds its table pillbox.
+ * caller (content.js) checks the registry in DR_MODEL and, for a first match,
+ * registers the table and builds the table pillbox.
  *
  * The style probe is the port for every computed style and box read, so
  * detection runs in a plain Node context with no Chrome globals. `document`
