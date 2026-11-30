@@ -1288,8 +1288,8 @@ eq('roundTimeCell: an ISO date-time already in the result form is unchanged',
 // One currency list
 // =============================================================================
 // Every currency rule reads CURRENCIES in lib/dr-number/reader.js. These
-// assertions drive themselves from that list, so a currency added there is
-// covered here without a second list to keep in step.
+// assertions loop over that list, so a currency added there is covered here
+// without a second list to keep in step.
 
 (function currencies_oneListDrivesEveryRule() {
   if (!Array.isArray(CURRENCIES) || CURRENCIES.length === 0) {
@@ -1297,7 +1297,7 @@ eq('roundTimeCell: an ISO date-time already in the result form is unchanged',
     return;
   }
 
-  // Every sign the list names reads as a sign: the digits beside it parse.
+  // Every sign the list holds reads as a sign: the digits beside it parse.
   for (const { name, signs } of CURRENCIES) {
     for (const sign of signs) {
       eq('currencies: "' + sign + '" (' + name + ') before the digits reads as a number',
@@ -1305,10 +1305,10 @@ eq('roundTimeCell: an ISO date-time already in the result form is unchanged',
     }
   }
 
-  // Every code the list names is a currency code, so the currency switch and
-  // the unit-number reader both read it.
+  // Every code the list holds is a currency code, so the currency switch and
+  // matchUnitNumber both read it.
   for (const { name, code } of CURRENCIES) {
-    eq('currencies: the code ' + code + ' (' + name + ') holds "450 ' + code + '" with the currency setting off',
+    eq('currencies: the code ' + code + ' (' + name + ') holds "450 ' + code + '" with the currency switch off',
       classifyAt('450 ' + code, LADDER_OPTS_CURRENCY_OFF).stretches, []);
   }
 
@@ -1319,8 +1319,8 @@ eq('roundTimeCell: an ISO date-time already in the result form is unchanged',
       isDataTable(makeIsDataTable([['Item', 'Price'], ['Box', sign + '450']])), true);
   }
 
-  // The number span steps past every sign, so a cell that draws its sign in
-  // one piece and its digits in another still simplifies.
+  // The code that finds the number span steps past every sign, so a cell that
+  // draws its sign in one piece and its digits in another still simplifies.
   for (const sign of CURRENCY_SIGNS) {
     const classification = classifyCell({ text: sign + '450', rowIndex: 1, columnIndex: 1, ranges: null }, LADDER_OPTS);
     eq('currencies: a cell drawn as "' + sign + '" beside "450" keeps its number',
@@ -1330,8 +1330,8 @@ eq('roundTimeCell: an ISO date-time already in the result form is unchanged',
 })();
 
 (function currencies_roundingKeepsTheSign() {
-  // The pure number span steps past every sign the one list names, so a cell
-  // marked with any listed currency keeps its sign.
+  // The code that finds the pure number span steps past every sign the one
+  // list holds, so a cell marked with any listed currency keeps its sign.
   for (const { name, signs } of CURRENCIES) {
     for (const sign of signs) {
       eq('currencies: rounding keeps "' + sign + '" (' + name + ')',
@@ -1349,9 +1349,7 @@ eq('roundTimeCell: an ISO date-time already in the result form is unchanged',
 })();
 
 (function currencies_letterSignsTakeTheTokenRule() {
-  // A sign written in letters counts on the end that carries the letter only
-  // when no letter sits against it, the same rule a currency code takes. A
-  // sign written as a picture counts anywhere.
+  // The comment above CURRENCIES in lib/dr-number/reader.js holds the rule.
   for (const text of ['Revenue', 'Rate', 'Region', 'Fresh', 'Free', 'From', 'krona', 'Crop',
     'R2D2', 'Form 10-K', 'Q4 2024', 'DT1234']) {
     eq('currencies: "' + text + '" does not read as a number',
@@ -1494,7 +1492,7 @@ eq('number format function: returns the US marks',
   }
 })();
 
-eq('number reader: the capture values in European style read as no number',
+eq('number reader: European-style values such as "13,63€" and "1.234,56 €" read as no number',
   ['13,63€', '5,16€', '2,37€', '1.234,56 €', '1 234,56'].map(toNumber),
   [null, null, null, null, null]);
 
@@ -1502,9 +1500,8 @@ eq('number reader: "1,234", "€1,234.56" and "0.125" read as 1234, 1234.56 and 
   ['1,234', '€1,234.56', '0.125'].map(toNumber),
   [1234, 1234.56, 0.125]);
 
-// Inside text, the digit run takes every comma and dot between digits, so
-// the number shape test tests the whole run. A pattern that stopped at the
-// first dot would take "1.234" from "1.234,56" and "12.03" from "12.03.2024".
+// The comment above DIGIT_RUN_PATTERN in lib/dr-number/numbers-in-text.js
+// gives the reason the digit run takes every comma and dot between digits.
 eq('decimal comma in text: "13,63€ (includes 2,37€ VAT)" holds no number',
   extractNumbersInText('13,63€ (includes 2,37€ VAT)'), []);
 
@@ -1521,7 +1518,7 @@ eq('decimal comma in text: "up 1,234.56 units" holds the number 1,234.56',
   extractNumbersInText('up 1,234.56 units'),
   [{ numStr: '1,234.56', num: 1234.56, index: 3 }]);
 
-eq('decimal comma in text: a sentence\'s final period stays outside the run',
+eq('decimal comma in text: "total 9,850." holds the number 9,850',
   extractNumbersInText('total 9,850.').map((m) => m.numStr), ['9,850']);
 
 eq('decimal comma: "1.234,56 EUR" is not a unit number',
@@ -1639,8 +1636,9 @@ eq('group space: "1 234 USD" is a unit number',
     texts('Ship to 02134, 440,193 parcels'), ['440,193']);
 })();
 
-// A line break is no group mark: the digits sit on two lines, which read as
-// two numbers. The same reader serves the Sheets library.
+// The comment above GROUP_SPACE_CLASS in lib/dr-number/reader.js gives the
+// reason a line break is no group mark. The same reader serves the Sheets
+// library.
 (function groupSpace_aLineBreakSeparatesTwoNumbers() {
   const matchesOf = (text) => extractNumbersInText(text).map((m) => m.numStr);
   eq('line break: "Revenue 1 234\\n567 units" holds two numbers', matchesOf('Revenue 1 234\n567 units'), ['1 234', '567']);
