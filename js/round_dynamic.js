@@ -1079,9 +1079,9 @@ function getEraYearMaskedRanges(text) {
 /**
  * Each formatter is built once, because a toLocaleString call with options
  * builds a new formatter on every call, which took most of a pass's time.
- * useGrouping stays explicit so the grouping does not depend on the engine's
- * default. Intl writes every digit of a large value, where String() switches
- * to exponent form from 1e21 up.
+ * useGrouping stays explicit so the grouping does not depend on the
+ * JavaScript engine's default. Intl writes every digit of a large value,
+ * where String() switches to exponent form from 1e21 up.
  */
 const GROUPED_NUMBER_FORMAT = new Intl.NumberFormat('en-US', {
   maximumFractionDigits: 10,
@@ -1111,7 +1111,7 @@ function formatNumber(rounded, originalNumStr, takesPadding = false) {
   return withNumberMarks(format.format(signed));
 }
 
-// The grouped text of a value, for the sidebar's lens preview.
+// For the sidebar's lens preview.
 function groupedNumberText(value) {
   return withNumberMarks(GROUPED_NUMBER_FORMAT.format(value));
 }
