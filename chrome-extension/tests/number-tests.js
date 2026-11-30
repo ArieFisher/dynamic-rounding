@@ -585,14 +585,14 @@ eq('roundTimeCell: an ISO date-time already in the result form is unchanged',
 
 // --- With every setting value blank, the offsets and num_top hold the DR_DEFAULTS values ---
 
-// A blank offset or top-band count falls back to DR_DEFAULTS, the one
+// A blank offset or num_top falls back to DR_DEFAULTS, the one
 // defaults record, so an edit there reaches every table.
 (function roundingSettingsReadDefaultsRecord() {
   const saved = { offsetTop: DR_DEFAULTS.offsetTop, numTop: DR_DEFAULTS.numTop };
   try {
     DR_DEFAULTS.offsetTop = -1.5;
     DR_DEFAULTS.numTop = 3;
-    eq('rounding settings with every value blank: the offsets and top-band count read DR_DEFAULTS',
+    eq('rounding settings with every value blank: the offsets and num_top hold the DR_DEFAULTS values',
       resolveRoundingSettings({}), { offsetTop: -1.5, offsetOther: -1.5, numTop: 3 });
   } finally {
     Object.assign(DR_DEFAULTS, saved);
@@ -629,7 +629,7 @@ eq('roundTimeCell: an ISO date-time already in the result form is unchanged',
   }
 })();
 
-// --- Column letters stand for a zero-based column index, and other text for null ---
+// --- Column letters stand for a zero-based column index, and text holding a character other than a letter for null ---
 
 (function lettersToColIndex_readsEachValue() {
   const cases = [
@@ -666,9 +666,12 @@ eq('roundTimeCell: an ISO date-time already in the result form is unchanged',
       { ranges: [{ colMin: 6, colMax: 6, rowMin: 2, rowMax: Infinity }] }],
     ['G:G3', 'column G up to row 3',
       { ranges: [{ colMin: 6, colMax: 6, rowMin: 0, rowMax: 2 }] }],
+    ['B2:D', 'columns B to D from row 2 down',
+      { ranges: [{ colMin: 1, colMax: 3, rowMin: 1, rowMax: Infinity }] }],
+    ['B:D5', 'columns B to D up to row 5',
+      { ranges: [{ colMin: 1, colMax: 3, rowMin: 0, rowMax: 4 }] }],
     ['C5', 'the single cell at row 5 of column C',
       { ranges: [{ colMin: 2, colMax: 2, rowMin: 4, rowMax: 4 }] }],
-    // Swapped endpoints
     ['A5:A2', 'rows 2 to 5 of column A',
       { ranges: [{ colMin: 0, colMax: 0, rowMin: 1, rowMax: 4 }] }],
   ];
@@ -682,6 +685,7 @@ eq('roundTimeCell: an ISO date-time already in the result form is unchanged',
 (function parseRangeExpr_countsRanges() {
   const cases = [
     ['{A1:E8, G3:G, I4:K5}', 3],
+    ['{A1:E8, G3:G}', 2],
     ['A1:B2, D:D', 2],
     ['A; B; C', 3],
   ];
@@ -725,64 +729,11 @@ eq('roundTimeCell: an ISO date-time already in the result form is unchanged',
 
 // --- Column letters in a range expression stand for the same column in either case ---
 
-(function f4g8_lowercase() {
-  const r = parseRangeExpr('f4:g8');
-  eq('parseRangeExpr: "f4:g8" -> no error',
-    typeof r.error, 'undefined');
-  eq('parseRangeExpr: "f4:g8" -> one range',
-    r.ranges && r.ranges.length, 1);
-  const rng = r.ranges && r.ranges[0];
-  eq('parseRangeExpr: "f4:g8" colMin=5', rng && rng.colMin, 5);
-  eq('parseRangeExpr: "f4:g8" colMax=6', rng && rng.colMax, 6);
-  eq('parseRangeExpr: "f4:g8" rowMin=3', rng && rng.rowMin, 3);
-  eq('parseRangeExpr: "f4:g8" rowMax=7', rng && rng.rowMax, 7);
-})();
-
-(function F4G8_uppercase() {
-  const r = parseRangeExpr('F4:G8');
-  eq('parseRangeExpr: "F4:G8" -> no error',
-    typeof r.error, 'undefined');
-  const rng = r.ranges && r.ranges[0];
-  eq('parseRangeExpr: "F4:G8" colMin=5', rng && rng.colMin, 5);
-  eq('parseRangeExpr: "F4:G8" colMax=6', rng && rng.colMax, 6);
-  eq('parseRangeExpr: "F4:G8" rowMin=3', rng && rng.rowMin, 3);
-  eq('parseRangeExpr: "F4:G8" rowMax=7', rng && rng.rowMax, 7);
-})();
-
-// --- Range expressions with a partial endpoint ---
-
-// B2:D (col+row on left, col-only on right) -> open row end
-(function B2D_partial() {
-  const r = parseRangeExpr('B2:D');
-  eq('parseRangeExpr: "B2:D" -> no error',
-    typeof r.error, 'undefined');
-  eq('parseRangeExpr: "B2:D" -> one range',
-    r.ranges && r.ranges.length, 1);
-  const rng = r.ranges && r.ranges[0];
-  eq('parseRangeExpr: "B2:D" colMin=1', rng && rng.colMin, 1);
-  eq('parseRangeExpr: "B2:D" colMax=3', rng && rng.colMax, 3);
-  eq('parseRangeExpr: "B2:D" rowMin=1', rng && rng.rowMin, 1);
-  eq('parseRangeExpr: "B2:D" rowMax=Infinity', rng && rng.rowMax, Infinity);
-})();
-
-// B:D5 (col-only on left, col+row on right) -> open row start
-(function BD5_partial() {
-  const r = parseRangeExpr('B:D5');
-  eq('parseRangeExpr: "B:D5" -> no error',
-    typeof r.error, 'undefined');
-  eq('parseRangeExpr: "B:D5" -> one range',
-    r.ranges && r.ranges.length, 1);
-  const rng = r.ranges && r.ranges[0];
-  eq('parseRangeExpr: "B:D5" colMin=1', rng && rng.colMin, 1);
-  eq('parseRangeExpr: "B:D5" colMax=3', rng && rng.colMax, 3);
-  eq('parseRangeExpr: "B:D5" rowMin=0', rng && rng.rowMin, 0);
-  eq('parseRangeExpr: "B:D5" rowMax=4', rng && rng.rowMax, 4);
-})();
-
-// A brace union of a rectangle and an open column
-(function regression_union() {
-  const r = parseRangeExpr('{A1:E8, G3:G}');
-  eq('parseRangeExpr: "{A1:E8, G3:G}" -> 2 ranges', r.ranges && r.ranges.length, 2);
+(function parseRangeExpr_readsEitherCase() {
+  for (const expr of ['f4:g8', 'F4:G8']) {
+    eq(`parseRangeExpr: "${expr}" -> columns F to G, rows 4 to 8`, parseRangeExpr(expr),
+      { ranges: [{ colMin: 5, colMax: 6, rowMin: 3, rowMax: 7 }] });
+  }
 })();
 
 // --- A percent cell with the percent switch off ---
@@ -1257,7 +1208,7 @@ eq('roundTimeCell: an ISO date-time already in the result form is unchanged',
     fs.readFileSync(path.join(__dirname, '..', 'js', 'round-dynamic-cases.json'), 'utf8')
   );
 
-  // A case with no offset or top-band count runs at the extension's own
+  // A case with no offset or num_top runs at the extension's own
   // defaults, so the table also checks that those match the other copies.
   const SHARED_DEFAULT_OFFSET = DR_DEFAULTS.offsetTop;
   const SHARED_DEFAULT_NUM_TOP = DR_DEFAULTS.numTop;
