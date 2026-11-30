@@ -1568,7 +1568,7 @@ function numberStretch(match, takesPadding) {
  * rules that hold a date or a time, and the filters below hold a number. The
  * column post-pass settles the day and month of an ambiguous date stretch
  * (isAmbiguousDate). The placement step adds split: true to a classification
- * whose split stretches it removes.
+ * whose split values it removes.
  */
 function classifyCell(input, options) {
   const {

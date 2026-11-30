@@ -1,10 +1,8 @@
 // Copyright (c) 2026 Arie Fisher | SPDX-License-Identifier: MIT
 
 /**
- * The placement step. placeClassification runs before the table step, so a
- * split number stays out of the max magnitude; flatPatches runs after it, to
- * move each patch into flat text positions for the patch writer. Both read
- * plain-value data, so neither reads the page.
+ * The placement step. placeClassification and flatPatches read plain-value
+ * data, so neither reads the page.
  */
 
 function pieceHolding(spans, start, length) {
@@ -12,9 +10,8 @@ function pieceHolding(spans, start, length) {
   return span && start + length <= span.start + span.text.length ? span : null;
 }
 
-// The range's position in the flat text, through toFlat. converted is false
-// when toFlat is null or holds no entry for the range's ends, and the range
-// then keeps its classified positions.
+// A range of the classified text, moved into the flat text where toFlat
+// converts both its ends.
 function flatRange(layout, start, length) {
   if (!layout.toFlat) return { start, length, converted: false };
   const first = layout.toFlat[start];
@@ -25,7 +22,7 @@ function flatRange(layout, start, length) {
 
 /**
  * The text piece that holds every character of a range of the classified
- * text, or null when the range crosses a text piece boundary.
+ * text, or null when none does.
  * @returns {{i: number, start: number, text: string}|null}
  */
 function layoutPieceHolding(layout, start, length) {
@@ -52,12 +49,13 @@ function flatPatches(patches, layout) {
 
 /**
  * The patch writer edits one text piece per patch, so a stretch stands only
- * when its characters sit in one text piece. A split stretch leaves the
- * classification and the cell's other stretches change. The pass reads
+ * when its characters sit in one text piece. The step drops a split value
+ * from the classification, and the cell's other values change. The pass reads
  * split: true to count the cell once under split value, however many split
- * stretches it holds. This step runs before the column post-pass, so a split
- * all-numeric date takes no part in its column's format hint.
- * @returns {object} the placed classification
+ * values it holds. This step runs before the table step, so a split number
+ * stays out of the max magnitude and a split all-numeric date takes no part
+ * in its column's format hint.
+ * @returns {object} the classification
  */
 function placeClassification(classification, layout) {
   const { stretches } = classification;
