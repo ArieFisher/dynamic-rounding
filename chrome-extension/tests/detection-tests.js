@@ -1968,8 +1968,7 @@ const consistentCellCountStepPasses = (children) =>
     isDataTable(grid.wrapperEl), false);
 })();
 
-// GridAdapter write sequence — getText after applyPatches returns the
-// stored original
+// A grid cell's write: getText after applyPatches returns the stored original
 (function gr6i_applyPatches_getTextRoundTrip() {
   const grid = makeGridWrapper([['9876543']]);
   const adapter = makeAdapter(grid.wrapperEl);

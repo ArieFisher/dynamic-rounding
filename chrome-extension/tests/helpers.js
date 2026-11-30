@@ -1296,8 +1296,8 @@ function makeDgNode(tagName, className, role, childNodes) {
   return node;
 }
 
-// One dg--cell wrapping a single text node, the shape the grid write path
-// patches in place.
+// One dg--cell wrapping a single text node, the shape a write patches in
+// place.
 function makeDgCell(text) {
   const cell = makeDgNode('DIV', 'dg--cell', null, [makeTextNode(text)]);
   cell.textContent = text;
