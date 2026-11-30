@@ -554,7 +554,7 @@ const bracketOpts = Object.assign({}, DR_DEFAULTS, {
   }
 })();
 
-// --- A zero beside words or in a unit number holds a number, and a whole zero keeps its text ---
+// --- A zero beside words or in a unit number holds a number and is written like any other number ---
 
 (function zeroInAnyCellShape() {
   eq('zero: "0 units" holds one number stretch',
@@ -565,6 +565,8 @@ const bracketOpts = Object.assign({}, DR_DEFAULTS, {
     ['$0m', '$0m'],
     ['Revenue 0, cost 1,234', 'Revenue 0, cost 1,000'],
     ['Cart (0)', 'Cart (0)'],
+    ['0.00 units', '0 units'],
+    ['Paid $0.00 today', 'Paid $0 today'],
   ];
   for (const [text, expected] of rows) {
     eq(`zero: "${text}" becomes "${expected}"`, simplifyColumn([text], {}), [expected]);
