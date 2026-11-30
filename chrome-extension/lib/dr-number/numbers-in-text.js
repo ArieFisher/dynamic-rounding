@@ -108,7 +108,7 @@ function matchUnitNumber(text) {
   if (codeBefore && codeAfter) return null;
   if (!codeBefore && !codeAfter && !suffix) return null;
   const num = toNumber(numStr);
-  if (num === null || num === 0) return null;
+  if (num === null) return null;
   const lead = text.length - text.trimStart().length;
   return { numStr, num, index: lead + (pre || '').length };
 }
@@ -192,7 +192,7 @@ function extractNumbersInText(text) {
   const matches = [];
   for (const m of text.matchAll(NUMBER_IN_TEXT_REGEX_GLOBAL)) {
     const num = toNumber(m[0]);
-    if (num !== null && num !== 0) {
+    if (num !== null) {
       const signed = isBracketedNegative(text, m.index, m[0]) ? -num : num;
       matches.push({ numStr: m[0], num: signed, index: m.index });
     }

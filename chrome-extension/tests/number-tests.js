@@ -27,7 +27,10 @@
       { numStr: '100', num: 100, index: 2 },
       { numStr: '200', num: 200, index: 8 },
     ]],
-    ['"range 0 to 500" yields no zero', 'range 0 to 500', [{ numStr: '500', num: 500, index: 11 }]],
+    ['"range 0 to 500" yields 0 at 6 and 500 at 11', 'range 0 to 500', [
+      { numStr: '0', num: 0, index: 6 },
+      { numStr: '500', num: 500, index: 11 },
+    ]],
   ];
   for (const [name, text, expected] of cases) {
     eq('extractNumbersInText: ' + name, extractNumbersInText(text), expected);

@@ -244,13 +244,15 @@
     isDataTable(table), true);
 })();
 
-(function dataTest_aNumberAfterWordsCounts() {
-  const table = makeIsDataTable([
-    ['Name', 'Note'],
-    ['Tami', 'I am 68.5 years old'],
-  ]);
-  eq('data test: a table whose only number sits after words ("I am 68.5 years old") passes',
-    isDataTable(table), true);
+(function dataTest_aNumberBesideWordsCounts() {
+  for (const note of ['I am 68.5 years old', '0 units']) {
+    const table = makeIsDataTable([
+      ['Name', 'Note'],
+      ['Tami', note],
+    ]);
+    eq(`data test: a table whose only number sits beside words ("${note}") passes`,
+      isDataTable(table), true);
+  }
 })();
 
 (function dataTest_aClockTimeBesideWordsCountsByItsOtherNumber() {
