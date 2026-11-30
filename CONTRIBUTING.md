@@ -36,9 +36,9 @@ The Block pattern column is the whole policy, so a damaged column would let ever
 
 ### Attribution check
 
-`scripts/check-attribution.sh` blocks a pull request whose title, body, or commit messages hold attribution text, or whose branch holds a commit with an agent's author or committer. The `Attribution` workflow runs it when a pull request opens, on each push, and on each edit of the title or body. [AGENTS.md](AGENTS.md#attribution) holds the rule and the pattern block the script reads. A blocked run prints where the match sits and the pattern it matched: edit the title or body, or rewrite the commit under a person's name and push again.
+The `Attribution` workflow runs `scripts/check-attribution.sh` on every pull request. [AGENTS.md](AGENTS.md#attribution) holds the rule, what the check blocks, and the pattern block the script reads; the script's header holds its exit codes. A blocked run prints where the match sits and the pattern it matched: edit the title or body, or rewrite the commit under a person's name and push again.
 
-Run it before opening a pull request with `PR_TITLE='<title>' PR_BODY="$(cat <body file>)" scripts/check-attribution.sh --range origin/main HEAD`. It exits 0 when nothing matches, 1 when a pattern matches, and 2 when it cannot run the check: an unset title or body, a git failure, or a damaged pattern block. `bash scripts/check-attribution-test.sh` plants attribution text, agent identities, and damaged blocks in a scratch repository and requires the right result for each. Run it after any change to a pattern or the script; `Repo hygiene` runs it too.
+Run it before opening a pull request with `PR_TITLE='<title>' PR_BODY="$(cat <body file>)" scripts/check-attribution.sh --range origin/main HEAD`. `bash scripts/check-attribution-test.sh` plants attribution text, agent identities, and damaged blocks in a scratch repository and requires the right result for each. Run it after any change to a pattern or the script; `Repo hygiene` runs it too.
 
 ## Measuring the extension tests
 

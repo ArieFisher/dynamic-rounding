@@ -15,20 +15,20 @@
 #
 set -uo pipefail
 
-refuse() {
-  echo "check-attribution: $1 — refusing to pass without inspecting" >&2
+stop() {
+  echo "check-attribution: $1 — stopping with no verdict" >&2
   exit 2
 }
 
-repo_root=$(git rev-parse --show-toplevel) || refuse "not inside a git repository"
+repo_root=$(git rev-parse --show-toplevel) || stop "not inside a git repository"
 RULES="$repo_root/AGENTS.md"
-[[ -r "$RULES" ]] || refuse "cannot read $RULES"
+[[ -r "$RULES" ]] || stop "cannot read $RULES"
 
 TEXT_PATTERNS=()
 IDENTITY_PATTERNS=()
 EXEMPT_PATTERNS=()
 
-# grep answers 0 found, 1 not found, 2 broken pattern. A broken pattern read as
+# grep exits 0 on a match, 1 on no match, and 2 on a broken pattern. A broken pattern read as
 # "not found" would disable itself without a word, so the status reaches the
 # caller intact. A here-string, not a pipe, so an early grep exit never turns
 # into a pipe failure.
@@ -44,9 +44,9 @@ add_pattern() {
   matches "$pattern" "$example"
   status=$?
   if (( status > 1 )); then
-    refuse "/$pattern/ at line $line_number of AGENTS.md is not a valid expression"
+    stop "/$pattern/ at line $line_number of AGENTS.md is not a valid expression"
   elif (( status == 1 )); then
-    refuse "/$pattern/ at line $line_number of AGENTS.md does not match its own match line"
+    stop "/$pattern/ at line $line_number of AGENTS.md does not match its own match line"
   fi
   case "$kind" in
     text) TEXT_PATTERNS+=("$pattern") ;;
@@ -73,22 +73,22 @@ load_patterns() {
       break
     fi
     if [[ "$line" =~ $entry_form ]]; then
-      [[ -z "$kind" ]] || refuse "the pattern at line $pattern_line of AGENTS.md has no match line"
+      [[ -z "$kind" ]] || stop "the pattern at line $pattern_line of AGENTS.md has no match line"
       kind="${BASH_REMATCH[1]}" pattern="${BASH_REMATCH[2]}" pattern_line=$line_number
     elif [[ "$line" =~ $match_form ]]; then
-      [[ -n "$kind" ]] || refuse "the match line at line $line_number of AGENTS.md follows no pattern"
+      [[ -n "$kind" ]] || stop "the match line at line $line_number of AGENTS.md follows no pattern"
       add_pattern "$kind" "$pattern" "${BASH_REMATCH[1]}" "$pattern_line"
       kind=""
     elif [[ -n "${line//[[:space:]]/}" ]]; then
-      refuse "line $line_number of AGENTS.md is neither a pattern nor a match line"
+      stop "line $line_number of AGENTS.md is neither a pattern nor a match line"
     fi
   done < "$RULES"
 
-  (( in_block )) || refuse "AGENTS.md holds no attribution-patterns block"
-  (( closed )) || refuse "the attribution-patterns block in AGENTS.md is not closed"
-  [[ -z "$kind" ]] || refuse "the pattern at line $pattern_line of AGENTS.md has no match line"
-  (( ${#TEXT_PATTERNS[@]} > 0 )) || refuse "the attribution-patterns block holds no text pattern"
-  (( ${#IDENTITY_PATTERNS[@]} > 0 )) || refuse "the attribution-patterns block holds no identity pattern"
+  (( in_block )) || stop "AGENTS.md holds no attribution-patterns block"
+  (( closed )) || stop "the attribution-patterns block in AGENTS.md is not closed"
+  [[ -z "$kind" ]] || stop "the pattern at line $pattern_line of AGENTS.md has no match line"
+  (( ${#TEXT_PATTERNS[@]} > 0 )) || stop "the attribution-patterns block holds no text pattern"
+  (( ${#IDENTITY_PATTERNS[@]} > 0 )) || stop "the attribution-patterns block holds no identity pattern"
 }
 
 findings=0
@@ -127,8 +127,8 @@ base="$2" head="$3"
 
 # The workflow passes both values. An unset value means the wiring broke, and a
 # check that read nothing would pass.
-[[ -n "${PR_TITLE+set}" ]] || refuse "PR_TITLE is not set"
-[[ -n "${PR_BODY+set}" ]] || refuse "PR_BODY is not set"
+[[ -n "${PR_TITLE+set}" ]] || stop "PR_TITLE is not set"
+[[ -n "${PR_BODY+set}" ]] || stop "PR_BODY is not set"
 
 load_patterns
 
@@ -139,10 +139,10 @@ check_text "the pull request body" "$PR_BODY"
 # end in the unit separator and records in a NUL, neither of which a commit
 # message holds. A shell variable cannot hold a NUL, so the list goes through a
 # file, which also keeps git's exit status visible.
-log_file=$(mktemp) || refuse "cannot create a temporary file"
+log_file=$(mktemp) || stop "cannot create a temporary file"
 trap 'rm -f "$log_file"' EXIT
 git -C "$repo_root" log -z --format='%H%x1f%an <%ae>%x1f%cn <%ce>%x1f%B' "$base..$head" > "$log_file" \
-  || refuse "git log failed for $base..$head"
+  || stop "git log failed for $base..$head"
 
 while IFS=$'\x1f' read -r -d '' sha author committer message; do
   check_text "commit ${sha:0:12} message" "$message"
