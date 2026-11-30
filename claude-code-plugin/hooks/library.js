@@ -6,8 +6,8 @@
 
 // Copyright (c) 2026 Arie Fisher | SPDX-License-Identifier: MIT
 /**
- * DynamicRounding shared rounding helpers: the one copy of the rounding
- * arithmetic. docs/design.md "How the code is shared" lists where it loads.
+ * DynamicRounding shared rounding helpers: the one JavaScript copy of the
+ * rounding arithmetic. docs/design.md "How the code is shared" lists where it loads.
  * Two rules in docs/design.md state what it may hold: "The core and the
  * write-back read no source", under "The parts", and "The plugin library is
  * a built copy", under "How the code is shared". Every symbol is a top-level
@@ -32,6 +32,8 @@ function roundWithOffset(num, offset) {
   const step = stepForOffset(absnum, offset);
 
   const raw = Math.round(absnum / step + EPSILON) * step;
+  // The order of magnitude floor: docs/design.md "A result never falls below
+  // the value's own order of magnitude".
   const floor_oom = Math.pow(10, current_mag);
   let result = Math.max(raw, floor_oom);
 
@@ -108,9 +110,9 @@ function findMaxMagnitude(dataset) {
 
 // Copyright (c) 2026 Arie Fisher | SPDX-License-Identifier: MIT
 /**
- * The number reader: the currency list, the format marks, the number format
- * function, the group shape, the number shape test, and toNumber, which turns
- * a text into a value.
+ * toNumber, the number reader, which turns a text into a value, and what it
+ * reads: the currency list, the format marks, the number format function, the
+ * group shape, and the number shape test.
  *
  * docs/design.md "How the code is shared" lists where this file loads. Two
  * rules in docs/design.md state what it may hold: "The core and the
@@ -120,19 +122,7 @@ function findMaxMagnitude(dataset) {
  * Sheets library, and the plugin share one currency list and one toNumber.
  */
 
-// The one currency list. Each row gives a currency's written signs and its
-// ISO code, and the code for every currency rule reads this list: the signs
-// stripped before a text reads as a number, the signs and codes a unit
-// number may carry, the currency switch, currency padding, and, through the
-// format-mark list below, the bracketed-number test and the number span. No
-// other content script spells the signs out.
-//
-// A sign counts exactly as written. A code counts only in upper case and
-// only as its own token, so "CADENCE" and "usd" do not. A sign written in
-// letters takes that same token rule on whichever end carries the letter,
-// so the rand's "R" counts in "R45" and not in "Revenue", and the krone's
-// "kr" counts in "kr45" and not in "krona". A sign written as a picture
-// counts anywhere.
+// No other content script spells the signs out.
 const CURRENCIES = [
   { name: 'Euro',                       signs: ['€'],             code: 'EUR' },
   { name: 'United States dollar',       signs: ['$'],             code: 'USD' },
@@ -165,9 +155,9 @@ const CURRENCIES = [
   { name: 'South Korean won',           signs: [],                code: 'KRW' },
 ];
 
+const CURRENCY_CODES = Array.from(new Set(CURRENCIES.map((c) => c.code)));
 // Signs sort longest first: an alternation takes the first branch that
 // matches, so "F.CFA" must be offered before "F".
-const CURRENCY_CODES = Array.from(new Set(CURRENCIES.map((c) => c.code)));
 const CURRENCY_SIGNS = Array.from(new Set(CURRENCIES.flatMap((c) => c.signs)))
   .sort((a, b) => b.length - a.length);
 const CURRENCY_SIGN_ALTERNATION = CURRENCY_SIGNS
@@ -179,14 +169,6 @@ const CURRENCY_SIGN_ALTERNATION = CURRENCY_SIGNS
   })
   .join('|');
 
-// The one format-mark list: a character that sits beside a number without
-// belonging to it — a currency sign, a percent sign, and whitespace. The
-// code for every rule that steps past a mark to reach a number reads it:
-// the clean-up before a text reads as a number, the test for what stands
-// between a bracket and the number, the code that finds a pure cell's
-// number span, the test for whether a sign touches a number's digits
-// (lib/dr-number/numbers-in-text.js), and the test for whether an
-// identifier fills its cell (lib/dr-number/identifiers.js).
 // A bracket is not a format mark: it is the number's minus sign, and adding
 // it here would strip it before PARENS_REGEX below could read it.
 const FORMAT_MARK_ALTERNATION = '(?:' + CURRENCY_SIGN_ALTERNATION + '|[\\s%])';
@@ -196,23 +178,16 @@ const FORMAT_MARK_ALTERNATION = '(?:' + CURRENCY_SIGN_ALTERNATION + '|[\\s%])';
 // the number shape test below to test where it stands.
 const CLEAN_REGEX = new RegExp('(?!(?<=\\d\\s*)\\s(?=\\s*\\d))' + FORMAT_MARK_ALTERNATION, 'g');
 const PARENS_REGEX = /^\((.+)\)$/;
-// The characters toNumber reads as a minus sign: the dash and minus
-// characters in the class below, each normalized to an ASCII "-" before the
-// conversion. The code that finds a pure cell's number span
-// (lib/dr-number/numbers-in-text.js) steps past the same class.
+// The characters toNumber reads as a minus sign, each normalized to an ASCII
+// "-" before the conversion. The code in lib/dr-number/numbers-in-text.js
+// reads the same class to find a pure cell's number span and to join the two
+// ends of a range in the test for whether a sign touches a number's digits.
 const DASH_CLASS = '[‐-―−﹘﹣－]';
 const DASH_REGEX = new RegExp(DASH_CLASS, 'g');
 
-// The marks a number uses: US style, a comma between groups of three digits
-// and a dot before the fraction. Frozen, so no caller can change the marks
-// another caller reads.
+// Frozen, so no caller can change the marks another caller reads.
 const US_NUMBER_FORMAT = Object.freeze({ group: ',', decimal: '.' });
 
-/**
- * The number format function: the one place that states which marks a
- * number uses. The number shape test reads it for the shape to accept, and
- * the write-back and the lens preview read it for the marks to write.
- */
 function numberFormat() {
   return US_NUMBER_FORMAT;
 }
@@ -240,7 +215,8 @@ function groupShapePattern(markPattern) {
 // The group-shape test for each group mark, built once: toNumber runs on
 // every cell of every pass. The cache holds one entry for the number
 // format's mark and one for whitespace; it grows by one entry for each
-// distinct group mark a later format returns, never with page content.
+// distinct group mark the number format function returns later, never with
+// page content.
 const GROUP_SHAPE_CACHE = new Map();
 // Every whitespace character, line breaks included, unlike GROUP_SPACE_CLASS.
 // A line break between digits must fail the shape test here, because toNumber
@@ -394,9 +370,22 @@ function resolveNumTop(value, fallback) {
  * pure cell, the test for whether a currency or percent sign touches a
  * number's digits, and currency padding. Reads no source.
  *
- * Loaded after lib/dr-number/reader.js, whose currency list, format marks,
- * and group shape build the patterns here at load time.
+ * Loaded after lib/dr-number/reader.js. The code in this file builds its
+ * patterns at load time from that file's currency list, format marks, and
+ * group shape.
  */
+
+// The most characters before a number that the currency sign test
+// (touchesCurrencySign) reads. A sign that touches a number sits across
+// whitespace and marks, with at most the far end of a range between
+// ("$12m – 18"). Reading the cell's whole prefix for each number makes a long
+// cell take time that grows with the square of its length. A code before a
+// range's far end falls outside the limit when the code, the figure after it,
+// and the join together pass it ("USD 1,234,567,890.12 m to 18"). The text
+// after a number stays unbounded: its patterns are anchored at the number, so
+// each reads only the marks and the range end right after its own number, and
+// a long cell takes time in step with its length.
+const SIGN_LOOKBACK_CHARS = 24;
 
 // Whitespace between digit groups is a group mark only in the group shape
 // (groupShapePattern, reader.js, which the number shape test reads too), and
@@ -404,24 +393,24 @@ function resolveNumTop(value, fallback) {
 // "12 345" are one run each, while "2024 12", "2024 12 345", "416 555 1234"
 // and "1 234 5678" stay several numbers side by side. Under the lookbehind
 // and the lookahead, a run with a digit across whitespace on either side does
-// not match, so a spaced run is the whole chain or nothing. A decimal part
-// may follow the last group ("1 234 567.50").
+// not match, so a spaced run is the whole chain or nothing. A dot or comma
+// part may follow the last group ("1 234 567.50"). A comma part makes the run
+// read as no number ("12 345,67"), so no group of it rounds on its own.
 const SPACED_DIGIT_RUN_PATTERN = '(?<!\\d' + GROUP_SPACE_PATTERN + ')' + groupShapePattern(GROUP_SPACE_PATTERN) +
   '(?!' + GROUP_SPACE_CLASS + '*\\d)(?:[.,]\\d+)?';
-// The one copy of a number's digit run: every number pattern in this file
-// reads it, and the leading-zero identifier shape (identifiers.js) reads the
-// pattern that finds a number inside text to tell a group of a longer number
-// from a code.
+// The one copy of a number's digit run: every number pattern in this file is
+// built from it, and the identifier code (identifiers.js) reads the pattern
+// that finds a number inside text.
 //
 // The spaced run comes first in the alternation, so the first group of a
 // spaced run never matches as a plain run. The plain run takes every comma
 // and dot between digits, so the number shape test in toNumber (reader.js)
 // tests the whole run: "1.234,56" and "12.03.2024" read as no number and
-// stay as written, where a run that stopped at the first dot would round
-// "1.234". The run ends in a digit, because a comma or period after a
-// number is sentence punctuation ("ref 12, total 9,850."). In the run, it
-// would make "12," read as no number, and the patch for "9,850." would
-// replace the period too.
+// stay as written, where a run that stopped at the second mark would round
+// "1.234" and "12.03". The run ends in a digit, because a comma or period
+// after a number is sentence punctuation ("ref 12, total 9,850."). In the
+// run, it would make "12," read as no number, and the patch for "9,850."
+// would replace the period too.
 const DIGIT_RUN_PATTERN = '(?:' + SPACED_DIGIT_RUN_PATTERN + '|\\d(?:[\\d.,]*\\d)?)';
 // A number inside text starts at a clean boundary: the character before it
 // is not a letter, digit, underscore, dot, comma, or "@".
@@ -495,8 +484,9 @@ function getExclusionReason(columnIndex, options, rowIndex) {
   return null;
 }
 
-// The {start, end} range of each match of a global regex in the text, or,
-// given a group name, of that named group (the regex then needs the d flag).
+// The {start, end} range of each match of a global regular expression in the
+// text, or, given a group name, of that named group (the regular expression
+// then needs the d flag).
 const matchRanges = (text, re, group) => (typeof text !== 'string' ? [] : Array.from(text.matchAll(re), (m) => {
   const [start, end] = group ? m.indices.groups[group] : [m.index, m.index + m[0].length];
   return { start, end };
@@ -579,9 +569,10 @@ function extractNumbersInText(text) {
  * Match a whole text that is one number wrapped in a bracket pair standing as
  * its minus sign ("(1,234)", "$(1,234)", "(12.3%)"). Returns that number as a
  * match in the same shape as extractNumbersInText's, its value negative and
- * its numStr the digits alone, or null. The text must hold exactly one
+ * its numStr the digits alone, or null. A pair that holds words is no minus
+ * sign, so "(see note 4)" is not a match. The text must hold exactly one
  * number, and nothing but format marks may stand outside the bracket pair, so
- * "(see note 4)", "(1,234) (5,678)" and "USD (1,234)" are not matches.
+ * "(1,234) (5,678)" and "USD (1,234)" are not matches.
  */
 function matchBracketedNumber(text) {
   const matches = extractNumbersInText(text);
@@ -596,10 +587,10 @@ function matchBracketedNumber(text) {
 
 // A pure cell's leading run: format marks and sign characters, the ASCII
 // plus and minus, the dash class toNumber reads as a minus sign, and the
-// opening bracket of a bracketed number. The trailing run: format
-// marks and the closing bracket. Both read the one format-mark list. The
-// identifier check (identifiers.js) reads the same two runs to test whether
-// a code fills its cell.
+// opening bracket of a bracketed number. The trailing run: format marks and
+// the closing bracket. Both are built from the one format-mark list. The
+// identifier check (identifiers.js) reads the same two runs to test whether a
+// code fills its cell.
 const PURE_LEAD_PATTERN = '(?:' + FORMAT_MARK_ALTERNATION + '|[+\\-(]|' + DASH_CLASS + ')*';
 const PURE_TRAIL_PATTERN = '(?:' + FORMAT_MARK_ALTERNATION + '|\\))*';
 const PURE_LEAD_RE = new RegExp('^' + PURE_LEAD_PATTERN);
@@ -607,10 +598,10 @@ const PURE_TRAIL_RE = new RegExp(PURE_TRAIL_PATTERN + '$');
 
 /**
  * The number span of a pure cell: its text with the leading run of format
- * marks and sign characters and the trailing run of format marks left out.
- * The write-back patches this span alone, so a minus sign or dash, a
- * bracket, a currency sign and its gap, a percent sign, and a plus stay where
- * the page put them. The span never starts with a minus sign (see
+ * marks and sign characters and the trailing run of format marks and closing
+ * bracket left out. The write-back replaces this span alone, so a minus sign
+ * or dash, a bracket, a currency sign and its gap, a percent sign, and a plus
+ * stay where the page put them. The span never starts with a minus sign (see
  * formatNumber for why). index counts into `text` as given, untrimmed.
  */
 function pureNumberSpan(text) {
@@ -656,15 +647,6 @@ const PERCENT_AFTER_RE = signAfterDigitsRe('%');
 // A pure cell whose trailing run stops short of its end ("45%.", "1,234 kr.")
 // holds its sign inside its number span, so a sign there touches too.
 const CURRENCY_INSIDE_RE = new RegExp(CURRENCY_TOKEN);
-// The most characters before a number that the sign check reads. A sign that
-// touches a number sits across whitespace and marks, with at most the far end
-// of a range between ("$12m – 18"). Reading the cell's whole prefix for each
-// number makes a long cell take time that grows with the square of its length.
-// A code before a range's far end falls outside the limit when the code, the
-// figure after it, and the join together pass it ("USD 1,234,567,890.12 m to
-// 18"). The text after a number stays unbounded: its patterns are anchored at
-// the number, so they cost nothing for a long cell.
-const SIGN_LOOKBACK_CHARS = 24;
 
 /**
  * True when a currency sign or code touches the number's digits. `match` is a
@@ -730,8 +712,6 @@ const MONTH_NAMES = '(?:january|february|march|april|may|june|july|august|septem
 const MONTH_NUMBERS = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };
 const monthNumber = (name) => MONTH_NUMBERS[name.slice(0, 3).toLowerCase()];
 
-// Date reading. findDates reads the text it is given unchanged, so the
-// positions it returns index that same text.
 const SUPERSCRIPT_DIGITS = '⁰¹²³⁴⁵⁶⁷⁸⁹';
 const FOOTNOTE_MARKERS = '*†‡';
 const DATE_NOISE_CLASS = `[\\s${SUPERSCRIPT_DIGITS}${FOOTNOTE_MARKERS}]`;
@@ -755,10 +735,11 @@ const MONTH_NAME = `(?<monthName>${MONTH_NAMES})`;
 const isDay = (s) => { const d = parseInt(s, 10); return d >= 1 && d <= 31; };
 const isMonth = (s) => { const n = parseInt(s, 10); return n >= 1 && n <= 12; };
 
-// One date with a known reading: its year, its month (1 to 12), whether the
-// month stands before the year, its bounds in the text, and the span removed at
-// month granularity (null when the date holds no day). The column post-pass
-// builds the same shape for an all-numeric date once its column settles.
+// One date with a known reading: its year, its month (1 to 12, or null for a
+// bare year), whether the month stands before the year (undefined for a bare
+// year), its bounds in the text, and the span removed at month granularity
+// (null when the date holds no day). The column post-pass builds the same
+// shape for an all-numeric date once it settles the date's day and month.
 function knownDate(year, month, monthBeforeYear, start, end, dayCut) {
   return { year, month, monthBeforeYear, start, end, dayCut };
 }
@@ -828,17 +809,18 @@ const DATE_SHAPES = [
   },
 ];
 
-// Bare year: 2020 (1900–2099), the whole cell apart from whitespace,
-// superscript digits, and footnote markers. The anchors to the whole cell keep
+// Bare year: 2020 (1900–2099), the whole text apart from whitespace,
+// superscript digits, and footnote markers. The anchors to the whole text keep
 // "Sales: 2020", "$2,020.00", and "version 2020.1.3" from reading as dates.
 const BARE_YEAR_RE = new RegExp(`^${DATE_NOISE_CLASS}*${YEAR}${DATE_NOISE_CLASS}*$`, 'id');
 
 /**
  * Find every date in a cell's text, left to right: each match of a shape
- * in DATE_SHAPES, or else a bare year as the whole cell. Each date is a date
- * with a known reading (see knownDate; a bare year holds month null and no
- * monthBeforeYear), an all-numeric date (see the all-numeric shape), or an
- * impossible date ("2020-13-45"): { impossible: true, start, end }.
+ * in DATE_SHAPES, or else a bare year as the whole text. Each date is a date
+ * with a known reading (see knownDate), an all-numeric date (see the
+ * all-numeric shape), or an impossible date ("2020-13-45"):
+ * { impossible: true, start, end }. findDates reads the text it is given
+ * unchanged, so the positions it returns index that same text.
  * @returns {object[]|null} the dates, or null when the text holds none.
  */
 function findDates(text) {
@@ -878,7 +860,6 @@ function isAmbiguousDate(date) {
 const CLOCK_TIME_SOURCE = '(?<![\\d:])(?<hour>\\d{1,2}):(?<minute>\\d{2})(?::(?<second>\\d{2}))?(?![\\d:])';
 // An AM/PM, after optional whitespace, as its own token.
 const MERIDIEM_SOURCE = '\\s*[aApP]\\.?[mM]\\.?(?![A-Za-z])';
-// A clock time's span includes the AM/PM after it.
 const CLOCK_TIME_RE = new RegExp(CLOCK_TIME_SOURCE + '(?<meridiem>' + MERIDIEM_SOURCE + ')?', 'g');
 // A clock time followed by a decimal fraction ("Lap 3:43.13") is a race time
 // or another duration with a fraction of a second, not a time of day.
@@ -1068,9 +1049,9 @@ function getEraYearMaskedRanges(text) {
 /**
  * Each formatter is built once, because a toLocaleString call with options
  * builds a new formatter on every call, which took most of a pass's time.
- * useGrouping stays explicit so the grouping does not depend on the engine's
- * default. Intl writes every digit of a large value, where String() switches
- * to exponent form from 1e21 up.
+ * useGrouping stays explicit so the grouping does not depend on the
+ * JavaScript engine's default. Intl writes every digit of a large value,
+ * where String() switches to exponent form from 1e21 up.
  */
 const GROUPED_NUMBER_FORMAT = new Intl.NumberFormat('en-US', {
   maximumFractionDigits: 10,
@@ -1102,7 +1083,7 @@ function formatNumber(rounded, originalNumStr, takesPadding = false) {
   return withNumberMarks(format.format(signed));
 }
 
-// The grouped text of a value, for the sidebar's lens preview.
+// For the sidebar's lens preview.
 function groupedNumberText(value) {
   return withNumberMarks(GROUPED_NUMBER_FORMAT.format(value));
 }
@@ -1119,14 +1100,15 @@ const withNumberMarks = (formatted) => {
 // Copyright (c) 2026 Arie Fisher | SPDX-License-Identifier: MIT
 
 /**
- * Identifier shapes: text shapes that read as a code rather than a quantity —
- * a phone number, an IP address, a web or email address, an ISBN, a postal
- * code, a digit run with a leading zero, or digit groups split by whitespace
- * outside thousands grouping.
+ * Identifier shapes: text shapes that identify a thing rather than state a
+ * quantity — a phone number, an IP address, a web or email address, an
+ * ISBN, a postal code, a digit run with a leading zero, or digit groups split
+ * by whitespace outside thousands grouping.
  *
- * One check finds every code in a cell: findIdentifiers searches the cell's
- * text once for every shape and records, for each code it finds, whether the
- * code fills the cell. A code fills the cell when nothing stands around it
+ * One check finds every identifier in a cell: findIdentifiers searches the
+ * cell's text once for every shape and records, for each identifier it finds,
+ * whether the identifier fills the cell. An identifier fills the cell when
+ * nothing stands around it
  * but the format marks, signs, and brackets a pure cell's number span leaves
  * out (PURE_LEAD_PATTERN and PURE_TRAIL_PATTERN in numbers-in-text.js), so
  * "(416) 555-1234" and "$ 416-555-1234" fill their cells.
@@ -1136,21 +1118,21 @@ const withNumberMarks = (formatted) => {
  * getIdentifierMaskedRanges, and sets the order of those calls: see
  * classifyCell there.
  *
- * Some codes count only when they fill the cell, because inside a sentence
+ * Some identifiers count only when they fill the cell, because inside a sentence
  * the same characters are as likely to be several numbers: digit groups
- * split by spaces alone ("in 2024 12 stores" holds two numbers), and an ISBN
+ * split by whitespace alone ("in 2024 12 stores" holds two numbers), and an ISBN
  * without the word "ISBN".
  *
- * Every repeat in every pattern matches each character one way only, a code
- * inside text starts only where a shape can start, and every test of the
- * text around a code is anchored at both ends, so every test runs in time
+ * Every repeat in every pattern matches each character one way only, an
+ * identifier inside text starts only where a shape can start, and every test
+ * of the text around an identifier is anchored at both ends, so every test runs in time
  * linear in the text's length.
  *
  * Loaded by manifest content_scripts AFTER lib/dr-number/reader.js and
- * lib/dr-number/numbers-in-text.js, whose patterns build the tests here at
- * load time, and BEFORE lib/dr-number/index.js; see its header. The Sheets
- * build joins the files in the same order. All symbols land on the shared
- * global scope, the same convention every other lib/dr-number file uses.
+ * lib/dr-number/numbers-in-text.js, from whose patterns the code in this file
+ * builds its tests at load time, and BEFORE lib/dr-number/index.js; see its
+ * header. The Sheets build joins reader.js, numbers-in-text.js, and this file
+ * in the same order.
  */
 
 // Where a shape inside text may start and end: not right after a letter, a
@@ -1160,15 +1142,15 @@ const withNumberMarks = (formatted) => {
 // ("call 416-555-1234.") still ends it.
 const SPAN_START = '(?<![\\w.])';
 const SPAN_END = '(?![\\w]|\\.\\w)';
-// A code made of digits, whitespace, and "+" alone, with at least one
-// whitespace, is digit groups split by spaces, which count only when they
+// An identifier made of digits, whitespace, and "+" alone, with at least one
+// whitespace, is digit groups split by whitespace, which count only when they
 // fill the cell. A digit run with a leading zero holds no whitespace, so it
 // counts inside text.
 const SPACED_DIGITS_ONLY_RE = /^(?=.*\s)[+\d\s]+$/;
 
-// A code found anywhere inside text between the edges above.
+// An identifier found anywhere inside text between the edges above.
 const spanRe = (pattern, flags = '') => new RegExp(`${SPAN_START}(?:${pattern})${SPAN_END}`, `${flags}g`);
-// The text before and after a code that fills its cell, and a pattern that
+// The text before and after an identifier that fills its cell, and a pattern that
 // fills the cell on its own.
 const CELL_LEAD_RE = new RegExp(`^${PURE_LEAD_PATTERN}$`);
 const CELL_TRAIL_RE = new RegExp(`^${PURE_TRAIL_PATTERN}$`);
@@ -1186,15 +1168,14 @@ const PHONE_NUMBER_PATTERN = '\\+?(?:1[-.\\s]?)?\\d{3}[-.\\s]\\d{3}[-.\\s]\\d{4}
 
 // --- Digit groups split by whitespace ---
 // A digit run split by whitespace reads as thousands grouping only in the
-// group shape (groupShapePattern, reader.js, the one copy the number shape
-// test reads too), with an optional decimal part right after the last group
-// ("1 234 567", "12 345.67"). Anything else with whitespace between two
-// digits — a first group over 3 digits, a later group not exactly 3 — is not
-// that shape, so it reads as an identifier instead of a quantity. It counts
-// only when it fills the cell, and only when the cell's digits sit in one
-// text piece: the rendered text of a cell with "1500" above "1600" in
-// separate pieces holds whitespace between the pieces, and that text is
-// several numbers, not digit groups split by whitespace.
+// group shape (groupShapePattern, reader.js), with an optional decimal part
+// right after the last group ("1 234 567", "12 345.67"). Anything else with
+// whitespace between two digits — a first group over 3 digits, a later group
+// not exactly 3 — is not that shape, so it reads as an identifier instead of
+// a quantity. It counts only when it fills the cell, and only when the cell's
+// digits sit in one text piece: the rendered text of a cell with "1500" above
+// "1600" in separate pieces holds whitespace between the pieces, and that
+// text is several numbers, not digit groups split by whitespace.
 const GROUPED_DIGITS_RE = fillingRe('\\d+(?:\\s+\\d+)+(?:\\.\\d+)?');
 const GROUPED_DIGITS_QUANTITY_RE = fillingRe(groupShapePattern(GROUP_SPACE_PATTERN) + '(?:\\.\\d+)?');
 
@@ -1243,8 +1224,8 @@ const WEB_OR_EMAIL_PATTERN = `${WEB_PATTERN}|(?<!\\S)(?:${EMAIL_PATTERN})`;
 // (registration-group and publisher-prefix lengths vary by country and
 // imprint) without hardcoding one. Without the "ISBN" word the digits must
 // carry a dash or a space, the way an ISBN is printed: a bare 10- or
-// 13-digit run ("1234567890") is a quantity written without thousands
-// commas, and keeps rounding. An ISBN with the word counts anywhere; one
+// 13-digit run ("1234567890") is a quantity written without group marks,
+// and keeps rounding. An ISBN with the word counts anywhere; one
 // without it counts only when it fills the cell.
 // The colon takes the whitespace before it, so a run of whitespace after the
 // word has one way to match.
@@ -1267,30 +1248,28 @@ const POSTAL_CODE_PATTERN = [
 // --- Leading zero ---
 // A digit run that starts with "0" followed by another digit: "007",
 // "01234", "0012345678". A quantity is not written with a leading zero, and
-// a code, an account number, or a US ZIP code in New England ("02134")
-// often is. "0" is not this shape, since no digit follows its zero, and
-// "0.5" and "0.0625" are not, since a decimal mark follows their zero. The
-// run carries no group mark and no decimal mark: a run followed by a comma
-// or a dot and a digit ("0123.45", "012,345") is not this shape. A
-// sentence's comma or period after the run ("ID 0000123, late") still ends
-// it. A run that is one group of a larger number ("034" in "1,034" or
-// "1 034 567") is not a code either: the shape is groupOfNumber, so
-// findIdentifiers drops a match that sits inside a longer number run.
+// an account number or a US ZIP code in New England ("02134") often is. "0"
+// is not this shape, since no digit follows its zero, and "0.5" and "0.0625"
+// are not, since a decimal mark follows their zero. The run carries no group
+// mark and no decimal mark: a run followed by a comma or a dot and a digit
+// ("0123.45", "012,345") is not this shape. A sentence's comma or period
+// after the run ("ID 0000123, late") still ends it. A run that is one group of a larger number ("034" in "1,034" or
+// "1 034 567") is not an identifier either.
 const LEADING_ZERO_PATTERN = '0\\d+(?![.,]\\d)';
 
 // The {start, end} of every run the pattern that finds a number inside text
-// (numbers-in-text.js) takes as one number, in text order. That pattern reads
-// the one copy of a number's digit run (DIGIT_RUN_PATTERN), so a group of a
-// space-grouped or comma-grouped number is never read a second way here. A
-// run's span starts after its minus sign, because the sign is not part of a
-// group ("-0123").
+// (numbers-in-text.js) takes as one number, in text order. That pattern is
+// built from the one copy of a number's digit run (DIGIT_RUN_PATTERN), so a
+// group of a space-grouped or comma-grouped number is never read a second way
+// here. A run's span starts after its minus sign, because the sign is not
+// part of a group ("-0123").
 const numberRunSpans = (text) => Array.from(text.matchAll(NUMBER_IN_TEXT_REGEX_GLOBAL), (run) => ({
   start: run.index + (run[0].startsWith('-') ? 1 : 0),
   end: run.index + run[0].length,
 }));
 
 // The one list of identifier shapes. Each entry holds the shape's name, its
-// pattern, if any, for a code anywhere in the text, and, for a shape with a
+// pattern, if any, for an identifier anywhere in the text, and, for a shape with a
 // form that counts only when it fills the cell, a test of the whole text for
 // that form. The test takes the text and whether the cell's digits span
 // several text pieces. groupOfNumber: true marks a shape whose match
@@ -1313,50 +1292,47 @@ const IDENTIFIER_SHAPES = [
 ];
 
 /**
- * Every code in text, in list order: its shape's name, its {start, end} in
+ * Every identifier in text, in list order: its shape's name, its {start, end} in
  * text, in the positions extractNumbersInText reports, whether it fills the
- * cell, and whether it counts inside a cell with words. Codes from different
- * shapes may overlap. digitsSpanPieces is true when the cell's digits sit in
- * more than one text piece.
+ * cell, and whether it counts inside a cell with words. Identifiers from
+ * different shapes may overlap.
  */
 function findIdentifiers(text, digitsSpanPieces = false, shapes = IDENTIFIER_SHAPES) {
   if (typeof text !== 'string') return [];
-  // A text in thousands grouping is a quantity, so no code fills it: a ten-
-  // or thirteen-digit value written "1 234 567 890" never reads as an ISBN.
+  // A text in thousands grouping is a quantity, so no identifier fills it: a
+  // ten- or thirteen-digit value written "1 234 567 890" never reads as an ISBN.
   const quantity = GROUPED_DIGITS_QUANTITY_RE.test(text);
-  const codes = [];
+  const identifiers = [];
   for (const shape of shapes) {
     const matches = shape.span ? Array.from(text.matchAll(shape.span)) : [];
     const runs = shape.groupOfNumber && matches.length > 0 ? numberRunSpans(text) : [];
-    // A shape's codes and the number runs both stand in text order and never
-    // overlap, so the only run that can hold a code is the first run that ends
-    // at or after the code, and the next code's run never lies before it. A
-    // cell of thousands of dates holds thousands of leading-zero codes, and a
-    // walk over every run for each code takes time that grows with the square
-    // of the cell's length.
+    // A shape's identifiers and the number runs both stand in text order and
+    // never overlap, so the only run that can hold an identifier is the first
+    // run that ends at or after the identifier, and the next identifier's run
+    // never lies before it. A cell of thousands of dates holds thousands of
+    // leading-zero identifiers, and a walk over every run for each identifier
+    // takes time that grows with the square of the cell's length.
     let runIndex = 0;
     for (const match of matches) {
       const start = match.index;
       const end = start + match[0].length;
       while (runIndex < runs.length && runs[runIndex].end < end) runIndex += 1;
       const run = runs[runIndex];
-      // A code inside a longer number run is one group of that number.
       if (run !== undefined && run.start <= start && run.end - run.start > end - start) continue;
       const fillsCell = !quantity
         && CELL_LEAD_RE.test(text.slice(0, start)) && CELL_TRAIL_RE.test(text.slice(end));
-      codes.push({ name: shape.name, start, end, fillsCell, inText: !SPACED_DIGITS_ONLY_RE.test(match[0]) });
+      identifiers.push({ name: shape.name, start, end, fillsCell, inText: !SPACED_DIGITS_ONLY_RE.test(match[0]) });
     }
     if (shape.fillsOnly && !quantity && shape.fillsOnly(text, digitsSpanPieces)) {
-      codes.push({ name: shape.name, start: 0, end: text.length, fillsCell: true, inText: false });
+      identifiers.push({ name: shape.name, start: 0, end: text.length, fillsCell: true, inText: false });
     }
   }
-  return codes;
+  return identifiers;
 }
 
-// The name of the first code that fills the cell, or null.
 function matchIdentifierShape(text, digitsSpanPieces = false) {
-  const code = findIdentifiers(text, digitsSpanPieces).find((c) => c.fillsCell);
-  return code ? code.name : null;
+  const identifier = findIdentifiers(text, digitsSpanPieces).find((found) => found.fillsCell);
+  return identifier ? identifier.name : null;
 }
 
 const WEB_OR_EMAIL_SHAPES = IDENTIFIER_SHAPES.filter((shape) => shape.name === 'web-or-email-address');
@@ -1364,13 +1340,13 @@ const WEB_OR_EMAIL_SHAPES = IDENTIFIER_SHAPES.filter((shape) => shape.name === '
 // True when a web or email address fills the cell. It reads that one shape
 // alone, so the ladder can run it on every cell before any date or time.
 function isWebOrEmailAddressCell(text) {
-  return findIdentifiers(text, false, WEB_OR_EMAIL_SHAPES).some((code) => code.fillsCell);
+  return findIdentifiers(text, false, WEB_OR_EMAIL_SHAPES).some((identifier) => identifier.fillsCell);
 }
 
-// The {start, end} ranges of every code that counts inside a cell with
-// words. classifyCell drops a number that overlaps any.
+// The masked ranges of every identifier that counts inside a cell with words.
+// A number that overlaps one stays as written in classifyCell.
 function getIdentifierMaskedRanges(text) {
-  return findIdentifiers(text).filter((c) => c.inText).map(({ start, end }) => ({ start, end }));
+  return findIdentifiers(text).filter((identifier) => identifier.inText).map(({ start, end }) => ({ start, end }));
 }
 
 // ---- chrome-extension/lib/dr-simplify/ladder.js ----
@@ -1529,9 +1505,9 @@ function readNumberCell({ text, trimmedText, hasSuperscript, digitsSpanPieces })
   // classifyCell masks each superscript span.
   if (hasSuperscript) return extractNumbersInText(text);
 
-  // An identifier shape reads as a code, not a quantity, so the whole cell
-  // stays as written. Checked before the number reader, which also reads a
-  // digit run with a leading zero ("0012345678", "(0012345678)") as a number.
+  // An identifier is not a quantity, so the whole cell stays as written.
+  // Checked before the number reader, which also reads a digit run with a
+  // leading zero ("0012345678", "(0012345678)") as a number.
   if (matchIdentifierShape(trimmedText, digitsSpanPieces)) return [];
 
   const num = toNumber(text);
@@ -1551,10 +1527,10 @@ function readNumberCell({ text, trimmedText, hasSuperscript, digitsSpanPieces })
 // only when toNumber reads the whole cell as one number: in scientific
 // notation ("1.2E+05", "1.2E−05", "1.2 E+05") the "E" starts the exponent,
 // which is part of the number, though the identifier scan reads "05" as a
-// leading-zero code. In a hexadecimal number ("0x1E") the "E" is a digit, and
+// leading-zero identifier. In a hexadecimal number ("0x1E") the "E" is a digit, and
 // no identifier range starts inside a hexadecimal number, so the cut changes
 // nothing there. Among words and in a cell with a superscript the reader takes
-// "1.2" and "05" as two numbers, so there "05" stays a code. Every other
+// "1.2" and "05" as two numbers, so there "05" stays an identifier. Every other
 // masked range (a link over the exponent digits, a superscript) is tested
 // against the whole match.
 function isMasked(masked, match) {
@@ -1815,8 +1791,8 @@ const DR_DETECTION_SETTINGS = {
   nestingDepth: 1,
   // --- Grid detection ---
   gridMinChildren: 5,
-  // The most ancestors a detection walk climbs. A walk up to the document
-  // root has no cap; the comment on WALK_TO_ROOT in
+  // The most ancestors a detection walk climbs, except a walk up to the
+  // document root, which has no cap; the comment on WALK_TO_ROOT in
   // chrome-extension/lib/dr-table/detect.js holds the reason.
   gridWalkDepthCap: 15,
   gridSampleSize: 10,
@@ -1845,14 +1821,16 @@ const DR_DETECTION_SETTINGS = {
     },
   ],
   // --- Re-apply observer ---
-  // The observer runs one pass for a burst of page edits inside a simplified
-  // table once the edits stop for this long. The content script waits the
+  // The observer runs one pass for a burst of page edits inside a table that
+  // is on once the edits stop for this long. The content script waits the
   // same before it re-tests a pending table.
   settleDelayMs: 100,
-  // A table the page updates more often than the settle delay never goes
-  // quiet, so the observer runs a pass once a burst has lasted this long.
+  // The page's changes to a table it updates more often than the settle delay
+  // never stop for a whole settle delay, so the observer runs a pass once a
+  // burst has lasted this long.
   reapplyMaxWaitMs: 1000,
-  // In Chrome on the test page, a pass over 10,000 cells took 44 to 57 ms.
+  // In Chrome on the manual test page, a pass over 10,000 cells took 44 to 57
+  // milliseconds.
   reapplyCellCap: 10000,
   // The re-apply observer writes a debug row with a pass's duration when the
   // pass runs longer than this. Such a pass is more than three times slower
@@ -1862,8 +1840,9 @@ const DR_DETECTION_SETTINGS = {
   // Failed re-tests a pending table takes before the content script drops its
   // subtree observer. A re-test runs only after a subtree change and the
   // settle delay, so the count grows only while the subtree keeps changing,
-  // and each re-test reads at most the data test's cell budget. At the fastest
-  // rate, 100 re-tests take about ten seconds and half a second of processing.
+  // and each re-test reads at most one data test cell budget for each element
+  // of the nest. For a nest of one element at the fastest rate, 100 re-tests
+  // take about ten seconds and half a second of processing.
   // Under a lower cap, a table whose query is slow stays unregistered when its
   // loading state keeps changing the subtree.
   pendingRetestCap: 100,
@@ -1875,6 +1854,8 @@ const DR_DETECTION_SETTINGS = {
   // data test is not watched.
   pendingTableCap: 50,
   // --- Accessibility artifact check ---
+  // An element whose computed left offset, in pixels, is at or below this
+  // counts as drawn off-screen.
   offscreenLeftPx: -9999,
 };
 

@@ -1233,7 +1233,7 @@
 
 // ---------------------------------------------------------------------------
 // lib/dr-number/index.js has one job: to put every top-level function
-// declaration in lib/dr-number onto DR_NUMBER. This test checks that it did.
+// declaration in lib/dr-number onto DR_NUMBER.
 // ---------------------------------------------------------------------------
 (function drNumberBundleIsPublished() {
   const EXPECTED_DR_NUMBER_NAMES = [
@@ -1927,11 +1927,11 @@ checkIndexDeclaresOnlyPackageObject('dr-table', 'DR_TABLE');
 //
 // DR_LOG holds the last 50 rows the extension records, one instance per
 // context; the header comment in lib/dr-log/index.js lists the contexts.
-// Every capture carries a copy of this buffer, so these tests pin the
-// row shape, the limit, the drop counter, the console forwarding, and the
-// copy semantics. The buffer is a singleton shared with every
-// other test in this file, so all assertions here are relative (last row,
-// before/after counts) — and the limit test runs last because it fills it.
+// Every capture carries a copy of this buffer, so these tests pin its rows
+// and limits. The buffer is a singleton shared with every test piece in the
+// joined suite, so all assertions here are relative (last row, before/after
+// counts) — and the limit test runs last in this section because it fills
+// it.
 
 (function drLogBuffer() {
   eq('dr-log: DR_LOG loads in the content-script bundle',
@@ -1955,7 +1955,7 @@ checkIndexDeclaresOnlyPackageObject('dr-table', 'DR_TABLE');
   eq('dr-log: the buffer copy reports the row limit', buffer.limit, 50);
 
   // console.info and console.error are not muted by the harness (only debug
-  // and warn are); spy them for the duration of these three calls so the
+  // and warn are); mute them for the duration of these three calls so the
   // forwarded rows stay out of the test report.
   const origInfo = console.info;
   const origError = console.error;
@@ -2008,16 +2008,17 @@ checkIndexDeclaresOnlyPackageObject('dr-table', 'DR_TABLE');
 // --- lib/dr-log: the stack trace and the row listener ---
 //
 // A warn or error row carries the stack trace at the moment it was recorded,
-// the same trace the extension error page shows, so a capture holds it and
-// the application model can store it. Debug and info rows carry none. The
-// comments in lib/dr-log/index.js hold the reasons for both the levels and the
-// row listener.
+// so a capture holds it and the application model can store it. Debug and
+// info rows carry none. The comments in lib/dr-log/index.js hold the reasons
+// for both the levels and the row listener.
 
 (function drLogStackTraceAndListener() {
   if (typeof globalThis.DR_LOG !== 'object') return;
   const LOG = globalThis.DR_LOG;
   const origError = console.error;
+  const origInfo = console.info;
   console.error = () => {};
+  console.info = () => {};
   try {
     function stackProbeCaller() { LOG.warn('stack probe'); }
     stackProbeCaller();
@@ -2044,12 +2045,14 @@ checkIndexDeclaresOnlyPackageObject('dr-table', 'DR_TABLE');
     eq('dr-log: warnError with no thrown value leaves the error label out',
       LOG.copyBuffer().rows.slice(-1)[0].text, 'Dynamic Rounding: error · step: probe step');
 
-    LOG.debug('no stack probe');
-    eq('dr-log: a debug row carries no stack trace',
-      LOG.copyBuffer().rows.slice(-1)[0].stack, null);
-    LOG.info('no stack probe');
-    eq('dr-log: an info row carries no stack trace',
-      LOG.copyBuffer().rows.slice(-1)[0].stack, null);
+    const noStackCases = [
+      ['dr-log: a debug row carries no stack trace', LOG.debug],
+      ['dr-log: an info row carries no stack trace', LOG.info],
+    ];
+    for (const [name, logCall] of noStackCases) {
+      logCall('no stack probe');
+      eq(name, LOG.copyBuffer().rows.slice(-1)[0].stack, null);
+    }
 
     // The ERROR_LEVELS comment in lib/dr-log/index.js holds the reason for
     // one list.
@@ -2095,6 +2098,7 @@ checkIndexDeclaresOnlyPackageObject('dr-table', 'DR_TABLE');
       typeof reported === 'string' && /listener failure/.test(reported), true);
   } finally {
     console.error = origError;
+    console.info = origInfo;
   }
 })();
 

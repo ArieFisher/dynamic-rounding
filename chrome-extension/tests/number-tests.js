@@ -148,7 +148,7 @@ eq('extractNumbersInText: comma after a number is left out of the match',
     { numStr: '9,850', num: 9850, index: 18 }
   ]);
 
-eq('extractNumbersInText: a list of grouped numbers keeps each number\'s own separators',
+eq('extractNumbersInText: a list of grouped numbers keeps each number\'s own group marks',
   extractNumbersInText('1,200, 3,400, and 5,600').map(m => m.numStr),
   ['1,200', '3,400', '5,600']);
 
@@ -217,7 +217,7 @@ eq('pure cell write: whole number with currency -> "$2"',
 eq('pure cell write: a whole result from the bracketed number "(2.85)" -> "(3)"',
   writePureCell(-3, '(2.85)'), '(3)');
 
-// --- Finding dates ---
+// --- Text holds a date when it holds a date shape, or a bare year from 1900 to 2099 alone ---
 
 const FIND_DATES_CASES = [
   // [input, is a date, test name]
@@ -266,36 +266,26 @@ for (const [input, isDate, name] of FIND_DATES_CASES) {
   eq(`findDates: ${name}`, findDates(input) !== null, isDate);
 }
 
-// --- Exclusions ---
+// --- A cell's position and the first-row and first-column switches determine its exclusion ---
 
-(function exclusionFirstColumn() {
-  const opts = { simplifyFirstColumn: false };
-  eq('exclude: column 0 with simplifyFirstColumn off -> "first-column"', getExclusionReason(0, opts), 'first-column');
-  eq('exclude: non-first column ignores flag', getExclusionReason(1, opts), null);
-})();
-
-// --- simplifyFirstRow ---
-
-(function simplifyFirstRowTests() {
-  eq('simplifyFirstRow: row 0 excluded when flag is false',
-    getExclusionReason(1, { simplifyFirstRow: false }, 0), 'first-row');
-  eq('simplifyFirstRow: row 1 not excluded when flag is false',
-    getExclusionReason(1, { simplifyFirstRow: false }, 1), null);
-  eq('simplifyFirstRow: row 0 not excluded when flag is true',
-    getExclusionReason(1, { simplifyFirstRow: true }, 0), null);
-  eq('simplifyFirstRow: row 0 excluded when flag is unset (default)',
-    getExclusionReason(1, {}, 0), 'first-row');
-})();
-
-// First-match-wins priority: first-row beats first-column
-(function exclusionPriority() {
-  const opts = { simplifyFirstRow: false, simplifyFirstColumn: false };
-  eq('priority: row 0, column 0 -> first row',
-    getExclusionReason(0, opts, 0), 'first-row');
-  eq('priority: row 1, column 0 -> first column',
-    getExclusionReason(0, opts, 1), 'first-column');
-  eq('priority: row 1, column 1 -> no exclusion',
-    getExclusionReason(1, opts, 1), null);
+(function exclusionByPosition() {
+  const bothOff = { simplifyFirstRow: false, simplifyFirstColumn: false };
+  const cases = [
+    ['column 0 with the first-column switch off -> "first-column"', 0, { simplifyFirstColumn: false }, undefined, 'first-column'],
+    ['column 1 with the first-column switch off -> no exclusion', 1, { simplifyFirstColumn: false }, undefined, null],
+    ['row 0 with the first-row switch off -> "first-row"', 1, { simplifyFirstRow: false }, 0, 'first-row'],
+    ['row 1 with the first-row switch off -> no exclusion', 1, { simplifyFirstRow: false }, 1, null],
+    ['row 0 with the first-row switch on -> no exclusion', 1, { simplifyFirstRow: true }, 0, null],
+    ['row 0 with the first-row switch unset -> "first-row"', 1, {}, 0, 'first-row'],
+    ['row 0, column 0 with both switches off -> "first-row"', 0, bothOff, 0, 'first-row'],
+    ['row 1, column 0 with both switches off -> "first-column"', 0, bothOff, 1, 'first-column'],
+    ['row 1, column 1 with both switches off -> no exclusion', 1, bothOff, 1, null],
+    ['row 1, column 0 with both switches on -> no exclusion', 0, { simplifyFirstRow: true, simplifyFirstColumn: true }, 1, null],
+    ['row 1, column 0 with the first-column switch unset -> "first-column"', 0, { simplifyFirstRow: true }, 1, 'first-column'],
+  ];
+  for (const [name, columnIndex, options, rowIndex, expected] of cases) {
+    eq('exclusion: ' + name, getExclusionReason(columnIndex, options, rowIndex), expected);
+  }
 })();
 
 // --- Per-type granularity ---
@@ -488,7 +478,7 @@ eq('roundTimeCell: an ISO date-time with a second past 59 stays as written',
 // --- roundClockTime returns the rounded time in the convention it took, or null when it cannot round ---
 eq('roundClockTime: 14:29:30 with no AM/PM at hour -> 14:00',
   roundClockTime({ hour: 14, minute: 29, second: 30 }, 'hour'), { hour: 14, minute: 0, isPm: null });
-eq('roundClockTime: twelve hour carries across noon at minute',
+eq('roundClockTime: 11:59:30 AM at minute -> 12:00 PM',
   roundClockTime({ hour: 11, minute: 59, second: 30, isPm: false }, 'minute'), { hour: 12, minute: 0, isPm: true });
 eq('roundClockTime: an unknown granularity -> null',
   roundClockTime({ hour: 14, minute: 29, second: 30 }, 'second'), null);
@@ -588,14 +578,14 @@ eq('roundTimeCell: an ISO date-time already in the result form is unchanged',
 
 // --- With every setting value blank, the offsets and num_top hold the DR_DEFAULTS values ---
 
-// A blank offset or top-band count falls back to DR_DEFAULTS, the one
+// A blank offset or num_top falls back to DR_DEFAULTS, the one
 // defaults record, so an edit there reaches every table.
 (function roundingSettingsReadDefaultsRecord() {
   const saved = { offsetTop: DR_DEFAULTS.offsetTop, numTop: DR_DEFAULTS.numTop };
   try {
     DR_DEFAULTS.offsetTop = -1.5;
     DR_DEFAULTS.numTop = 3;
-    eq('rounding settings with every value blank: the offsets and top-band count read DR_DEFAULTS',
+    eq('rounding settings with every value blank: the offsets and num_top hold the DR_DEFAULTS values',
       resolveRoundingSettings({}), { offsetTop: -1.5, offsetOther: -1.5, numTop: 3 });
   } finally {
     Object.assign(DR_DEFAULTS, saved);
@@ -632,7 +622,7 @@ eq('roundTimeCell: an ISO date-time already in the result form is unchanged',
   }
 })();
 
-// --- Column letters stand for a zero-based column index, and other text for null ---
+// --- Column letters stand for a zero-based column index, and text holding a character other than a letter for null ---
 
 (function lettersToColIndex_readsEachValue() {
   const cases = [
@@ -669,9 +659,12 @@ eq('roundTimeCell: an ISO date-time already in the result form is unchanged',
       { ranges: [{ colMin: 6, colMax: 6, rowMin: 2, rowMax: Infinity }] }],
     ['G:G3', 'column G up to row 3',
       { ranges: [{ colMin: 6, colMax: 6, rowMin: 0, rowMax: 2 }] }],
+    ['B2:D', 'columns B to D from row 2 down',
+      { ranges: [{ colMin: 1, colMax: 3, rowMin: 1, rowMax: Infinity }] }],
+    ['B:D5', 'columns B to D up to row 5',
+      { ranges: [{ colMin: 1, colMax: 3, rowMin: 0, rowMax: 4 }] }],
     ['C5', 'the single cell at row 5 of column C',
       { ranges: [{ colMin: 2, colMax: 2, rowMin: 4, rowMax: 4 }] }],
-    // Swapped endpoints
     ['A5:A2', 'rows 2 to 5 of column A',
       { ranges: [{ colMin: 0, colMax: 0, rowMin: 1, rowMax: 4 }] }],
   ];
@@ -685,6 +678,7 @@ eq('roundTimeCell: an ISO date-time already in the result form is unchanged',
 (function parseRangeExpr_countsRanges() {
   const cases = [
     ['{A1:E8, G3:G, I4:K5}', 3],
+    ['{A1:E8, G3:G}', 2],
     ['A1:B2, D:D', 2],
     ['A; B; C', 3],
   ];
@@ -728,64 +722,11 @@ eq('roundTimeCell: an ISO date-time already in the result form is unchanged',
 
 // --- Column letters in a range expression stand for the same column in either case ---
 
-(function f4g8_lowercase() {
-  const r = parseRangeExpr('f4:g8');
-  eq('parseRangeExpr: "f4:g8" -> no error',
-    typeof r.error, 'undefined');
-  eq('parseRangeExpr: "f4:g8" -> one range',
-    r.ranges && r.ranges.length, 1);
-  const rng = r.ranges && r.ranges[0];
-  eq('parseRangeExpr: "f4:g8" colMin=5', rng && rng.colMin, 5);
-  eq('parseRangeExpr: "f4:g8" colMax=6', rng && rng.colMax, 6);
-  eq('parseRangeExpr: "f4:g8" rowMin=3', rng && rng.rowMin, 3);
-  eq('parseRangeExpr: "f4:g8" rowMax=7', rng && rng.rowMax, 7);
-})();
-
-(function F4G8_uppercase() {
-  const r = parseRangeExpr('F4:G8');
-  eq('parseRangeExpr: "F4:G8" -> no error',
-    typeof r.error, 'undefined');
-  const rng = r.ranges && r.ranges[0];
-  eq('parseRangeExpr: "F4:G8" colMin=5', rng && rng.colMin, 5);
-  eq('parseRangeExpr: "F4:G8" colMax=6', rng && rng.colMax, 6);
-  eq('parseRangeExpr: "F4:G8" rowMin=3', rng && rng.rowMin, 3);
-  eq('parseRangeExpr: "F4:G8" rowMax=7', rng && rng.rowMax, 7);
-})();
-
-// --- Range expressions with a partial endpoint ---
-
-// B2:D (col+row on left, col-only on right) -> open row end
-(function B2D_partial() {
-  const r = parseRangeExpr('B2:D');
-  eq('parseRangeExpr: "B2:D" -> no error',
-    typeof r.error, 'undefined');
-  eq('parseRangeExpr: "B2:D" -> one range',
-    r.ranges && r.ranges.length, 1);
-  const rng = r.ranges && r.ranges[0];
-  eq('parseRangeExpr: "B2:D" colMin=1', rng && rng.colMin, 1);
-  eq('parseRangeExpr: "B2:D" colMax=3', rng && rng.colMax, 3);
-  eq('parseRangeExpr: "B2:D" rowMin=1', rng && rng.rowMin, 1);
-  eq('parseRangeExpr: "B2:D" rowMax=Infinity', rng && rng.rowMax, Infinity);
-})();
-
-// B:D5 (col-only on left, col+row on right) -> open row start
-(function BD5_partial() {
-  const r = parseRangeExpr('B:D5');
-  eq('parseRangeExpr: "B:D5" -> no error',
-    typeof r.error, 'undefined');
-  eq('parseRangeExpr: "B:D5" -> one range',
-    r.ranges && r.ranges.length, 1);
-  const rng = r.ranges && r.ranges[0];
-  eq('parseRangeExpr: "B:D5" colMin=1', rng && rng.colMin, 1);
-  eq('parseRangeExpr: "B:D5" colMax=3', rng && rng.colMax, 3);
-  eq('parseRangeExpr: "B:D5" rowMin=0', rng && rng.rowMin, 0);
-  eq('parseRangeExpr: "B:D5" rowMax=4', rng && rng.rowMax, 4);
-})();
-
-// A brace union of a rectangle and an open column
-(function regression_union() {
-  const r = parseRangeExpr('{A1:E8, G3:G}');
-  eq('parseRangeExpr: "{A1:E8, G3:G}" -> 2 ranges', r.ranges && r.ranges.length, 2);
+(function parseRangeExpr_readsEitherCase() {
+  for (const expr of ['f4:g8', 'F4:G8']) {
+    eq(`parseRangeExpr: "${expr}" -> columns F to G, rows 4 to 8`, parseRangeExpr(expr),
+      { ranges: [{ colMin: 5, colMax: 6, rowMin: 3, rowMax: 7 }] });
+  }
 })();
 
 // --- A percent cell with the percent switch off ---
@@ -817,7 +758,7 @@ eq('roundTimeCell: an ISO date-time already in the result form is unchanged',
   }
 })();
 
-// --- Inline filtering: only 7 remains after quoting "the answer is 42" ---
+// --- A number inside double quotes is masked, and one outside is not ---
 
 (function quoteInlineFilter() {
   const text = 'He said "the answer is 42", but 7 disagreed.';
@@ -842,28 +783,28 @@ eq('roundTimeCell: an ISO date-time already in the result form is unchanged',
   const singleQuote = "He said '42' and 7.";
   const sqMatches = extractNumbersInText(singleQuote);
   const sqRanges = getQuoteMaskedRanges(singleQuote);
-  eq('scope guard: single quotes not masked (zero quote ranges)',
+  eq('quoted number: "He said \'42\' and 7." holds no masked range',
     sqRanges.length, 0);
-  eq('scope guard: 42 inside single quotes is not masked',
+  eq('quoted number: 42 inside single quotes is not masked',
     sqMatches.filter(m => !overlapsMaskedRange(sqRanges, m.index, m.index + m.numStr.length))
       .some(m => m.num === 42), true);
 
   const typoQuote = '“the answer is 42” but 7.';
   const tqRanges = getQuoteMaskedRanges(typoQuote);
-  eq('scope guard: typographic “...” not masked (zero quote ranges)',
+  eq('quoted number: "“the answer is 42” but 7." holds no masked range',
     tqRanges.length, 0);
   const tqMatches = extractNumbersInText(typoQuote);
   const tqFiltered = tqMatches.filter(m => !overlapsMaskedRange(tqRanges, m.index, m.index + m.numStr.length));
-  eq('scope guard: 42 inside typographic quotes is not masked',
+  eq('quoted number: 42 inside typographic quotes is not masked',
     tqFiltered.some(m => m.num === 42), true);
 
   const mixed = 'he said "foo 5" and 10';
   const mxRanges = getQuoteMaskedRanges(mixed);
   const mxMatches = extractNumbersInText(mixed);
   const mxFiltered = mxMatches.filter(m => !overlapsMaskedRange(mxRanges, m.index, m.index + m.numStr.length));
-  eq('scope guard: 5 inside ASCII quotes is masked',
+  eq('quoted number: 5 inside ASCII quotes is masked',
     mxFiltered.some(m => m.num === 5), false);
-  eq('scope guard: 10 outside ASCII quotes is not masked',
+  eq('quoted number: 10 outside ASCII quotes is not masked',
     mxFiltered.some(m => m.num === 10), true);
 })();
 
@@ -1034,25 +975,9 @@ eq('roundTimeCell: an ISO date-time already in the result form is unchanged',
   eq('boundary: Dec 31, 2099 century -> 2000', roundDateText('Dec 31, 2099', 'century'), '2000');
 })();
 
-// ---------------------------------------------------------------------------
-// First-column exclusion and the switch defaults
-// ---------------------------------------------------------------------------
+// --- Each switch holds its default value ---
 
-(function firstColumnExclusionAndSwitchDefaults() {
-
-  // -------------------------------------------------------------------------
-  // simplifyFirstColumn polarity — mirror of the first-row case.
-  // -------------------------------------------------------------------------
-
-  eq('simplifyFirstColumn: true + col 0 → null (col IS simplified)',
-    getExclusionReason(0, { simplifyFirstColumn: true, simplifyFirstRow: true }, 1), null);
-
-  eq('simplifyFirstColumn: unset + col 0 → "first-column"',
-    getExclusionReason(0, { simplifyFirstRow: true }, 1), 'first-column');
-
-  // -------------------------------------------------------------------------
-  // DR_DEFAULTS snapshot — the six switch defaults.
-  // -------------------------------------------------------------------------
+(function switchDefaults() {
   eq('DR_DEFAULTS: simplifyMixedCurrency = true',
     DR_DEFAULTS.simplifyMixedCurrency, true);
   eq('DR_DEFAULTS: simplifyMixedPercent = true',
@@ -1067,11 +992,8 @@ eq('roundTimeCell: an ISO date-time already in the result form is unchanged',
     DR_DEFAULTS.simplifyFirstColumn, false);
 })();
 
-// --- A unit number reads as one number, and a currency code holds its number with the currency switch off ---
+// --- A unit number reads as one number ---
 
-// A unit number: one number with a magnitude suffix after it, a listed
-// currency code before or after it, or both. The match reports the number's
-// digits and their position in the text as given.
 (function matchUnitNumber_shapes() {
   if (typeof matchUnitNumber !== 'function') {
     eq('matchUnitNumber: the function exists', false, true);
@@ -1108,6 +1030,8 @@ eq('roundTimeCell: an ISO date-time already in the result form is unchanged',
   }
 })();
 
+// --- With the currency switch off, a listed currency code holds the number it touches ---
+
 (function currencyCodes_holdANumberWithCurrencyOff() {
   eq('currency code: "CAD45.67m" holds its number with currency off',
     classifyAt('CAD45.67m', LADDER_OPTS_CURRENCY_OFF).stretches, []);
@@ -1117,10 +1041,9 @@ eq('roundTimeCell: an ISO date-time already in the result form is unchanged',
     stretchTexts('usd 12', classifyAt('usd 12', LADDER_OPTS_CURRENCY_OFF)), ['12']);
 })();
 
-// --- A long cell classifies in linear time, a leading-zero run keeps its digits only when it is not one group of a longer number, and a currency sign more than 24 characters before a number does not hold it ---
+// --- A long text with many near starts takes time linear in its length ---
+// The header of lib/dr-number/identifiers.js holds the reason.
 
-// A long text with many near starts takes time linear in its length; the
-// header of lib/dr-number/identifiers.js holds the reason.
 (function identifierSpans_runInLinearTime() {
   const texts = [
     '-a'.repeat(50000),
@@ -1137,7 +1060,7 @@ eq('roundTimeCell: an ISO date-time already in the result form is unchanged',
   ];
   const started = Date.now();
   for (const text of texts) getIdentifierMaskedRanges(text);
-  eq('identifier shape inside text: eleven 100,000-character texts scan in under a second',
+  eq('identifier shape inside text: eleven texts of at least 100,000 characters scan in under a second',
     Date.now() - started < 1000, true);
   const wholeCellStarted = Date.now();
   matchIdentifierShape('ISBN' + ' '.repeat(100000) + 'x');
@@ -1145,34 +1068,41 @@ eq('roundTimeCell: an ISO date-time already in the result form is unchanged',
     Date.now() - wholeCellStarted < 1000, true);
 })();
 
-// In a cell that holds many numbers, each leading-zero run that stands alone
-// is a code, each one that is a group of a longer number is not, and the
-// search for codes runs in time that grows in step with the cell's length.
+// --- In a cell of many numbers, a leading-zero run that stands alone is an identifier, and one that is a group of a longer number is not ---
+
 (function leadingZeroRuns_inALongCell() {
   eq('identifier shape inside text: "a 1,034 b 007 c 1 034 567 d 0012 " three times keeps each "007" and "0012"',
     getIdentifierMaskedRanges('a 1,034 b 007 c 1 034 567 d 0012 '.repeat(3)),
     [0, 33, 66].flatMap((at) => [{ start: at + 10, end: at + 13 }, { start: at + 28, end: at + 32 }]));
-  const text = '2021-06-03 '.repeat(9000);
-  const started = Date.now();
-  const ranges = getIdentifierMaskedRanges(text);
-  eq('identifier shape inside text: a 99,000-character cell of 9,000 dates scans in under a second',
-    Date.now() - started < 1000, true);
   eq('identifier shape inside text: a cell of 9,000 dates holds 18,000 leading-zero runs',
-    ranges.length, 18000);
+    getIdentifierMaskedRanges('2021-06-03 '.repeat(9000)).length, 18000);
 })();
 
-// With the currency switch off, a cell of many numbers classifies in time
-// proportional to its length, and a sign more than 24 characters before a
-// number no longer holds it.
-(function currencySign_inALongCell() {
-  const roundedTexts = (text) => stretchTexts(text, classifyAt(text, LADDER_OPTS_CURRENCY_OFF));
-  const text = '$1 - '.repeat(10000);
+// --- The search for leading-zero runs takes time in step with the cell's length ---
+
+(function leadingZeroRuns_scanTime() {
+  const text = '2021-06-03 '.repeat(9000);
   const started = Date.now();
-  const classification = classifyAt(text, LADDER_OPTS_CURRENCY_OFF);
+  getIdentifierMaskedRanges(text);
+  eq('identifier shape inside text: a 99,000-character cell of 9,000 dates scans in under a second',
+    Date.now() - started < 1000, true);
+})();
+
+// --- With the currency switch off, a cell of many numbers classifies in time in step with its length ---
+
+(function currencySign_classifyTime() {
+  const started = Date.now();
+  classifyAt('$1 - '.repeat(10000), LADDER_OPTS_CURRENCY_OFF);
   eq('currency sign: a 50,000-character cell of 10,000 "$1 - " reads in under a second with currency off',
     Date.now() - started < 1000, true);
+})();
+
+// --- With the currency switch off, a sign holds a number only within 24 characters before it ---
+
+(function currencySign_inALongCell() {
+  const roundedTexts = (text) => stretchTexts(text, classifyAt(text, LADDER_OPTS_CURRENCY_OFF));
   eq('currency sign: a cell of 10,000 "$1 - " holds every number with currency off',
-    classification.stretches, []);
+    classifyAt('$1 - '.repeat(10000), LADDER_OPTS_CURRENCY_OFF).stretches, []);
   eq('currency sign: "$" and 23 spaces before "12" holds the number with currency off',
     classifyAt('$' + ' '.repeat(23) + '12', LADDER_OPTS_CURRENCY_OFF).stretches, []);
   eq('currency sign: "$" and 24 spaces before "12" rounds the number with currency off',
@@ -1222,8 +1152,6 @@ eq('roundTimeCell: an ISO date-time already in the result form is unchanged',
 })();
 
 (function quarterStepCases() {
-  // stepForOffset (lib/dr-number/rounding.js) holds the step for a fractional
-  // offset. Quarter-step spot checks across 87M / 47M / 17M.
   const cases = [
     [87054321,  0.25,  75000000],
     [87054321, -0.25,  87500000],
@@ -1249,7 +1177,7 @@ eq('roundTimeCell: an ISO date-time already in the result form is unchanged',
     for (let i = 1; i < out.length; i++) {
       if (out[i] < out[i - 1]) { monotonic = false; break; }
     }
-    eq(`monotonicity: non-decreasing at offset=${off} (got ${JSON.stringify(out)})`,
+    eq(`${values.join(', ')} at offset ${off} round to a non-decreasing list`,
       monotonic, true);
   }
 })();
@@ -1262,7 +1190,7 @@ eq('roundTimeCell: an ISO date-time already in the result form is unchanged',
     fs.readFileSync(path.join(__dirname, '..', 'js', 'round-dynamic-cases.json'), 'utf8')
   );
 
-  // A case with no offset or top-band count runs at the extension's own
+  // A case with no offset or num_top runs at the extension's own
   // defaults, so the table also checks that those match the other copies.
   const SHARED_DEFAULT_OFFSET = DR_DEFAULTS.offsetTop;
   const SHARED_DEFAULT_NUM_TOP = DR_DEFAULTS.numTop;
@@ -1293,8 +1221,8 @@ eq('roundTimeCell: an ISO date-time already in the result form is unchanged',
 // One currency list
 // =============================================================================
 // Every currency rule reads CURRENCIES in lib/dr-number/reader.js. These
-// assertions drive themselves from that list, so a currency added there is
-// covered here without a second list to keep in step.
+// assertions loop over that list, so a currency added there is covered here
+// without a second list to keep in step.
 
 (function currencies_oneListDrivesEveryRule() {
   if (!Array.isArray(CURRENCIES) || CURRENCIES.length === 0) {
@@ -1302,7 +1230,7 @@ eq('roundTimeCell: an ISO date-time already in the result form is unchanged',
     return;
   }
 
-  // Every sign the list names reads as a sign: the digits beside it parse.
+  // Every sign the list holds reads as a sign: the digits beside it parse.
   for (const { name, signs } of CURRENCIES) {
     for (const sign of signs) {
       eq('currencies: "' + sign + '" (' + name + ') before the digits reads as a number',
@@ -1310,10 +1238,10 @@ eq('roundTimeCell: an ISO date-time already in the result form is unchanged',
     }
   }
 
-  // Every code the list names is a currency code, so the currency switch and
-  // the unit-number reader both read it.
+  // Every code the list holds is a currency code, so the currency switch and
+  // matchUnitNumber both read it.
   for (const { name, code } of CURRENCIES) {
-    eq('currencies: the code ' + code + ' (' + name + ') holds "450 ' + code + '" with the currency setting off',
+    eq('currencies: the code ' + code + ' (' + name + ') holds "450 ' + code + '" with the currency switch off',
       classifyAt('450 ' + code, LADDER_OPTS_CURRENCY_OFF).stretches, []);
   }
 
@@ -1324,8 +1252,8 @@ eq('roundTimeCell: an ISO date-time already in the result form is unchanged',
       isDataTable(makeIsDataTable([['Item', 'Price'], ['Box', sign + '450']])), true);
   }
 
-  // The number span steps past every sign, so a cell that draws its sign in
-  // one piece and its digits in another still simplifies.
+  // The code that finds the number span steps past every sign, so a cell that
+  // draws its sign in one piece and its digits in another still simplifies.
   for (const sign of CURRENCY_SIGNS) {
     const classification = classifyCell({ text: sign + '450', rowIndex: 1, columnIndex: 1, ranges: null }, LADDER_OPTS);
     eq('currencies: a cell drawn as "' + sign + '" beside "450" keeps its number',
@@ -1335,8 +1263,8 @@ eq('roundTimeCell: an ISO date-time already in the result form is unchanged',
 })();
 
 (function currencies_roundingKeepsTheSign() {
-  // The pure number span steps past every sign the one list names, so a cell
-  // marked with any listed currency keeps its sign.
+  // The code that finds the pure number span steps past every sign the one
+  // list holds, so a cell marked with any listed currency keeps its sign.
   for (const { name, signs } of CURRENCIES) {
     for (const sign of signs) {
       eq('currencies: rounding keeps "' + sign + '" (' + name + ')',
@@ -1354,9 +1282,6 @@ eq('roundTimeCell: an ISO date-time already in the result form is unchanged',
 })();
 
 (function currencies_letterSignsTakeTheTokenRule() {
-  // A sign written in letters counts on the end that carries the letter only
-  // when no letter sits against it, the same rule a currency code takes. A
-  // sign written as a picture counts anywhere.
   for (const text of ['Revenue', 'Rate', 'Region', 'Fresh', 'Free', 'From', 'krona', 'Crop',
     'R2D2', 'Form 10-K', 'Q4 2024', 'DT1234']) {
     eq('currencies: "' + text + '" does not read as a number',
@@ -1380,49 +1305,39 @@ eq('roundTimeCell: an ISO date-time already in the result form is unchanged',
     classifyAt('R 45', LADDER_OPTS_CURRENCY_OFF).stretches, []);
 })();
 
-// --- Reading the sign ---
+// --- A bracket pair around a number reads as its minus sign ---
 
-eq('bracketed: a bracket pair reads as a minus sign',
-  extractNumbersInText('(1,234)'),
-  [{ numStr: '1,234', num: -1234, index: 1 }]);
-
-eq('bracketed: a currency sign inside the brackets keeps the minus sign',
-  extractNumbersInText('($1,234)'),
-  [{ numStr: '1,234', num: -1234, index: 2 }]);
-
-eq('bracketed: a currency sign outside the brackets keeps the minus sign',
-  extractNumbersInText('$(1,234)'),
-  [{ numStr: '1,234', num: -1234, index: 2 }]);
-
-eq('bracketed: a percent sign inside the brackets keeps the minus sign',
-  extractNumbersInText('(12.3%)'),
-  [{ numStr: '12.3', num: -12.3, index: 1 }]);
-
-eq('bracketed: a space between the bracket and the number keeps the minus sign',
-  extractNumbersInText('( 1,234 )'),
-  [{ numStr: '1,234', num: -1234, index: 2 }]);
-
-eq('bracketed: brackets around a number among words read as a minus sign',
-  extractNumbersInText('Net loss (1,234) for the year'),
-  [{ numStr: '1,234', num: -1234, index: 10 }]);
-
-eq('bracketed: a written minus sign inside brackets is not doubled',
-  extractNumbersInText('(-1,234)'),
-  [{ numStr: '-1,234', num: -1234, index: 1 }]);
-
-eq('bracketed: brackets holding words leave the number positive',
-  extractNumbersInText('(see note 4)'),
-  [{ numStr: '4', num: 4, index: 10 }]);
-
-eq('bracketed: a bracket pair followed by digits is an area code, not a minus sign',
-  extractNumbersInText('(416) 555-1234').map((m) => m.num),
-  [416, 555, 1234]);
-
-eq('bracketed: an unclosed bracket leaves the number positive',
-  extractNumbersInText('(1,234').map((m) => m.num), [1234]);
-
-eq('bracketed: an unopened bracket leaves the number positive',
-  extractNumbersInText('1,234)').map((m) => m.num), [1234]);
+(function extractNumbersInText_bracketedNumber() {
+  const cases = [
+    ['a bracket pair reads as a minus sign', '(1,234)', [{ numStr: '1,234', num: -1234, index: 1 }]],
+    ['a currency sign inside the brackets keeps the minus sign', '($1,234)', [{ numStr: '1,234', num: -1234, index: 2 }]],
+    ['a currency sign outside the brackets keeps the minus sign', '$(1,234)', [{ numStr: '1,234', num: -1234, index: 2 }]],
+    ['a percent sign inside the brackets keeps the minus sign', '(12.3%)', [{ numStr: '12.3', num: -12.3, index: 1 }]],
+    ['a space between the bracket and the number keeps the minus sign', '( 1,234 )',
+      [{ numStr: '1,234', num: -1234, index: 2 }]],
+    ['brackets around a number among words read as a minus sign', 'Net loss (1,234) for the year',
+      [{ numStr: '1,234', num: -1234, index: 10 }]],
+    ['a written minus sign inside brackets is not doubled', '(-1,234)', [{ numStr: '-1,234', num: -1234, index: 1 }]],
+    ['brackets holding words leave the number positive', '(see note 4)', [{ numStr: '4', num: 4, index: 10 }]],
+    ['a bracket pair followed by digits is an area code, not a minus sign', '(416) 555-1234', [
+      { numStr: '416', num: 416, index: 1 },
+      { numStr: '555', num: 555, index: 6 },
+      { numStr: '1234', num: 1234, index: 10 },
+    ]],
+    ['an unclosed bracket leaves the number positive', '(1,234', [{ numStr: '1,234', num: 1234, index: 1 }]],
+    ['an unopened bracket leaves the number positive', '1,234)', [{ numStr: '1,234', num: 1234, index: 0 }]],
+    ['"1) Revenue (2,500)" reads 1 as positive and 2,500 as negative', '1) Revenue (2,500)', [
+      { numStr: '1', num: 1, index: 0 },
+      { numStr: '2,500', num: -2500, index: 12 },
+    ]],
+    ['"(kr 1,234)" reads as -1,234', '(kr 1,234)', [{ numStr: '1,234', num: -1234, index: 4 }]],
+    ['"(EC$1,234)" reads as -1,234', '(EC$1,234)', [{ numStr: '1,234', num: -1234, index: 4 }]],
+    ['"(F.CFA 1,234)" reads as -1,234', '(F.CFA 1,234)', [{ numStr: '1,234', num: -1234, index: 7 }]],
+  ];
+  for (const [name, text, expected] of cases) {
+    eq('bracketed: ' + name, extractNumbersInText(text), expected);
+  }
+})();
 
 eq('bracketed: "(1,234)" is a bracketed number and "(see 4)" is not',
   [isBracketedNegative('(1,234)', 1, '1,234'), isBracketedNegative('(see 4)', 5, '4')],
@@ -1430,13 +1345,6 @@ eq('bracketed: "(1,234)" is a bracketed number and "(see 4)" is not',
 
 eq('bracketed: the bracket span of "($ 1,234 %)" covers both brackets and the format marks',
   bracketSignSpan('Loss ($ 1,234 %) net', 8, '1,234'), { start: 5, end: 16 });
-
-eq('bracketed: "1) Revenue (2,500)" reads 1 as positive and 2,500 as negative',
-  extractNumbersInText('1) Revenue (2,500)').map((m) => m.num), [1, -2500]);
-
-eq('bracketed: "(kr 1,234)", "(EC$1,234)" and "(F.CFA 1,234)" each read as -1,234',
-  ['(kr 1,234)', '(EC$1,234)', '(F.CFA 1,234)'].map((t) => extractNumbersInText(t).map((m) => m.num)),
-  [[-1234], [-1234], [-1234]]);
 
 // A cell that holds many opening brackets reads in time that grows in step
 // with its length, and a bracket pair in it still stands as a minus sign.
@@ -1452,7 +1360,7 @@ eq('bracketed: "(kr 1,234)", "(EC$1,234)" and "(F.CFA 1,234)" each read as -1,23
 
 // --- The whole-text match ---
 
-eq('bracketed: a bracket pair holding more than the number is not a whole-text match',
+eq('bracketed: "(see note 4)", "(1,234) (5,678)" and "USD (1,234)" are not whole-text matches',
   [
     matchBracketedNumber('(see note 4)'),
     matchBracketedNumber('(1,234) (5,678)'),
@@ -1499,7 +1407,7 @@ eq('number format function: returns the US marks',
   }
 })();
 
-eq('number reader: the capture values in European style read as no number',
+eq('number reader: European-style values such as "13,63€" and "1.234,56 €" read as no number',
   ['13,63€', '5,16€', '2,37€', '1.234,56 €', '1 234,56'].map(toNumber),
   [null, null, null, null, null]);
 
@@ -1507,27 +1415,21 @@ eq('number reader: "1,234", "€1,234.56" and "0.125" read as 1234, 1234.56 and 
   ['1,234', '€1,234.56', '0.125'].map(toNumber),
   [1234, 1234.56, 0.125]);
 
-// Inside text, the digit run takes every comma and dot between digits, so
-// the number shape test tests the whole run. A pattern that stopped at the
-// first dot would take "1.234" from "1.234,56" and "12.03" from "12.03.2024".
-eq('decimal comma in text: "13,63€ (includes 2,37€ VAT)" holds no number',
-  extractNumbersInText('13,63€ (includes 2,37€ VAT)'), []);
-
-eq('decimal comma in text: "Total: 1.234,56 €" holds no number',
-  extractNumbersInText('Total: 1.234,56 €'), []);
-
-eq('decimal comma in text: a dotted date "on 12.03.2024 we" holds no number',
-  extractNumbersInText('on 12.03.2024 we'), []);
-
-eq('decimal comma in text: a dotted version "1.2.3" holds no number',
-  extractNumbersInText('version 1.2.3 ships'), []);
-
-eq('decimal comma in text: "up 1,234.56 units" holds the number 1,234.56',
-  extractNumbersInText('up 1,234.56 units'),
-  [{ numStr: '1,234.56', num: 1234.56, index: 3 }]);
-
-eq('decimal comma in text: a sentence\'s final period stays outside the run',
-  extractNumbersInText('total 9,850.').map((m) => m.numStr), ['9,850']);
+// The comment above DIGIT_RUN_PATTERN in lib/dr-number/numbers-in-text.js
+// gives the reason the digit run takes every comma and dot between digits.
+(function extractNumbersInText_decimalComma() {
+  const cases = [
+    ['"13,63€ (includes 2,37€ VAT)" holds no number', '13,63€ (includes 2,37€ VAT)', []],
+    ['"Total: 1.234,56 €" holds no number', 'Total: 1.234,56 €', []],
+    ['a dotted date "on 12.03.2024 we" holds no number', 'on 12.03.2024 we', []],
+    ['a dotted version "1.2.3" holds no number', 'version 1.2.3 ships', []],
+    ['"up 1,234.56 units" holds the number 1,234.56', 'up 1,234.56 units', [{ numStr: '1,234.56', num: 1234.56, index: 3 }]],
+    ['"total 9,850." holds the number 9,850', 'total 9,850.', [{ numStr: '9,850', num: 9850, index: 6 }]],
+  ];
+  for (const [name, text, expected] of cases) {
+    eq('decimal comma in text: ' + name, extractNumbersInText(text), expected);
+  }
+})();
 
 eq('decimal comma: "1.234,56 EUR" is not a unit number',
   matchUnitNumber('1.234,56 EUR'), null);
@@ -1547,11 +1449,8 @@ eq('decimal comma: "1,234.56 EUR" is a unit number',
 })();
 
 // --- Whitespace as a group mark ---
-// Whitespace between two digits is a group mark, and the number shape test
-// tests it as it tests a comma: only in the group shape. The in-text pattern
-// takes a space-grouped run whole, so a pure cell and a number inside words
-// read alike, and the identifier shape for digit groups split by whitespace
-// keeps its own test.
+// The comments above SPACED_DIGIT_RUN_PATTERN (numbers-in-text.js) and above
+// GROUP_SPACE_CLASS and CLEAN_REGEX (reader.js) hold the reasons.
 
 (function groupSpace_numberShapeTest() {
   const marks = numberFormat();
@@ -1586,42 +1485,29 @@ eq('decimal comma: "1,234.56 EUR" is a unit number',
 eq('number reader: "125" above "126", and "1" above "234", read as no number',
   ['125\n126', '1\n234'].map(toNumber), [null, null]);
 
-eq('group space in text: a space-grouped number is one run',
-  extractNumbersInText('Revenue 1 034 567 units'),
-  [{ numStr: '1 034 567', num: 1034567, index: 8 }]);
+(function extractNumbersInText_groupSpace() {
+  const match = (numStr, num, index) => ({ numStr, num, index });
+  const cases = [
+    ['a space-grouped number is one run', 'Revenue 1 034 567 units', [match('1 034 567', 1034567, 8)]],
+    ['a short pair in the group shape is one run', 'sold 12 345 units', [match('12 345', 12345, 5)]],
+    ['a decimal part stays with the run', 'Budget 1 234 567.50 total', [match('1 234 567.50', 1234567.5, 7)]],
+    ['a negative keeps its sign', 'down -1 200 units', [match('-1 200', -1200, 5)]],
+    ['narrow no-break spaces group the run', 'Budget 1 034 567 total', [match('1 034 567', 1034567, 7)]],
+    ['a chain outside the group shape stays several numbers', 'Call 416 555 1234 now',
+      [match('416', 416, 5), match('555', 555, 9), match('1234', 1234, 13)]],
+    ['a year before a count stays two numbers', 'In 2024 12 stores opened', [match('2024', 2024, 3), match('12', 12, 8)]],
+    ['a last group of four digits breaks the chain', '1 234 5678', [match('1', 1, 0), match('234', 234, 2), match('5678', 5678, 6)]],
+    ['a first group of four digits breaks the chain', 'In 2024 12 345 stores',
+      [match('2024', 2024, 3), match('12', 12, 8), match('345', 345, 11)]],
+    ['a middle group of two digits breaks the chain', '12 34 567', [match('12', 12, 0), match('34', 34, 3), match('567', 567, 6)]],
+    ['a decimal comma after a spaced run holds no number', 'Total 1 234,56 €', []],
+  ];
+  for (const [name, text, expected] of cases) {
+    eq('group space in text: ' + name, extractNumbersInText(text), expected);
+  }
+})();
 
-eq('group space in text: a short pair in the group shape is one run',
-  numStrs('sold 12 345 units'), ['12 345']);
-
-eq('group space in text: a decimal part stays with the run',
-  numStrs('Budget 1 234 567.50 total'), ['1 234 567.50']);
-
-eq('group space in text: a negative keeps its sign',
-  extractNumbersInText('down -1 200 units').map((m) => m.num), [-1200]);
-
-eq('group space in text: narrow no-break spaces group the run',
-  numStrs('Budget 1 034 567 total'), ['1 034 567']);
-
-eq('group space in text: a chain outside the group shape stays several numbers',
-  numStrs('Call 416 555 1234 now'), ['416', '555', '1234']);
-
-eq('group space in text: a year before a count stays two numbers',
-  numStrs('In 2024 12 stores opened'), ['2024', '12']);
-
-eq('group space in text: a last group of four digits breaks the chain',
-  numStrs('1 234 5678'), ['1', '234', '5678']);
-
-eq('group space in text: a first group of four digits breaks the chain',
-  numStrs('In 2024 12 345 stores'), ['2024', '12', '345']);
-
-eq('group space in text: a middle group of two digits breaks the chain',
-  numStrs('12 34 567'), ['12', '34', '567']);
-
-eq('group space in text: a decimal comma after a spaced run holds no number',
-  extractNumbersInText('Total 1 234,56 €'), []);
-
-// A space-grouped price with a decimal comma is one run with a comma outside
-// the group shape, so no group of it rounds on its own (#491).
+// SPACED_DIGIT_RUN_PATTERN (numbers-in-text.js) holds the reason (#491).
 eq('group space: "12 345,67 €" holds no number, alone and inside words',
   [extractNumbersInText('12 345,67 €'), extractNumbersInText('Total: 12 345,67 €'), toNumber('12 345,67 €')],
   [[], [], null]);
@@ -1636,16 +1522,17 @@ eq('group space: "1 234 USD" is a unit number',
     classifyAt('1 034 567', opts), { stretches: [expectedNumberStretch(0, '1 034 567', 1034567)] });
   eq('group space: "Revenue 1 034 567 units" rounds the same one number',
     classifyAt('Revenue 1 034 567 units', opts).stretches.map((s) => s.num), [1034567]);
-  eq('group space: a three-digit group with a leading zero is a group, not a code',
+  eq('group space: a three-digit group with a leading zero is a group, not an identifier',
     texts('Revenue 1 034 567 units'), ['1 034 567']);
-  eq('group space: a leading-zero run after a lone digit is still a code',
+  eq('group space: a leading-zero run after a lone digit is still an identifier',
     texts('Form 1 0345 holds 918,554 units'), ['1', '918,554']);
-  eq('group space: a leading-zero code alone in text still holds',
+  eq('group space: a leading-zero identifier alone in text still holds',
     texts('Ship to 02134, 440,193 parcels'), ['440,193']);
 })();
 
-// A line break is no group mark: the digits sit on two lines, which read as
-// two numbers. The same reader serves the Sheets library.
+// The comment above GROUP_SPACE_CLASS in lib/dr-number/reader.js gives the
+// reason a line break is no group mark. The same reader serves the Sheets
+// library.
 (function groupSpace_aLineBreakSeparatesTwoNumbers() {
   const matchesOf = (text) => extractNumbersInText(text).map((m) => m.numStr);
   eq('line break: "Revenue 1 234\\n567 units" holds two numbers', matchesOf('Revenue 1 234\n567 units'), ['1 234', '567']);
@@ -1702,23 +1589,17 @@ eq('group space: "1 234 USD" is a unit number',
 
 // --- The number span: a pure cell's digits, without its signs and format marks ---
 
-eq('pure number span: a currency sign stays outside the span',
-  pureNumberSpan('$12345'), { numStr: '12345', index: 1 });
-
-eq('pure number span: a currency sign, its gap, and the cell\'s whitespace stay outside',
-  pureNumberSpan('  $ 1,234 '), { numStr: '1,234', index: 4 });
-
-eq('pure number span: a plus and a percent sign stay outside',
-  pureNumberSpan('+5%'), { numStr: '5', index: 1 });
-
-eq('pure number span: a dash minus sign stays outside',
-  pureNumberSpan('−1,234'), { numStr: '1,234', index: 1 });
-
-eq('pure number span: a bracket pair stays outside',
-  pureNumberSpan('(1 234)'), { numStr: '1 234', index: 1 });
-
-eq('pure number span: a sign after the digits stays outside',
-  pureNumberSpan('450 kr'), { numStr: '450', index: 0 });
-
-eq('pure number span: space-grouped digits form one span',
-  pureNumberSpan('1 234 567'), { numStr: '1 234 567', index: 0 });
+(function pureNumberSpan_cases() {
+  const cases = [
+    ['a currency sign stays outside the span', '$12345', { numStr: '12345', index: 1 }],
+    ['a currency sign, its gap, and the cell\'s whitespace stay outside', '  $ 1,234 ', { numStr: '1,234', index: 4 }],
+    ['a plus and a percent sign stay outside', '+5%', { numStr: '5', index: 1 }],
+    ['a dash minus sign stays outside', '−1,234', { numStr: '1,234', index: 1 }],
+    ['a bracket pair stays outside', '(1 234)', { numStr: '1 234', index: 1 }],
+    ['a sign after the digits stays outside', '450 kr', { numStr: '450', index: 0 }],
+    ['space-grouped digits form one span', '1 234 567', { numStr: '1 234 567', index: 0 }],
+  ];
+  for (const [name, text, expected] of cases) {
+    eq('pure number span: ' + name, pureNumberSpan(text), expected);
+  }
+})();

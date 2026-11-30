@@ -1,8 +1,8 @@
 // Copyright (c) 2026 Arie Fisher | SPDX-License-Identifier: MIT
 /**
- * The number reader: the currency list, the format marks, the number format
- * function, the group shape, the number shape test, and toNumber, which turns
- * a text into a value.
+ * toNumber, the number reader, which turns a text into a value, and what it
+ * reads: the currency list, the format marks, the number format function, the
+ * group shape, and the number shape test.
  *
  * docs/design.md "How the code is shared" lists where this file loads. Two
  * rules in docs/design.md state what it may hold: "The core and the
@@ -12,19 +12,7 @@
  * Sheets library, and the plugin share one currency list and one toNumber.
  */
 
-// The one currency list. Each row gives a currency's written signs and its
-// ISO code, and the code for every currency rule reads this list: the signs
-// stripped before a text reads as a number, the signs and codes a unit
-// number may carry, the currency switch, currency padding, and, through the
-// format-mark list below, the bracketed-number test and the number span. No
-// other content script spells the signs out.
-//
-// A sign counts exactly as written. A code counts only in upper case and
-// only as its own token, so "CADENCE" and "usd" do not. A sign written in
-// letters takes that same token rule on whichever end carries the letter,
-// so the rand's "R" counts in "R45" and not in "Revenue", and the krone's
-// "kr" counts in "kr45" and not in "krona". A sign written as a picture
-// counts anywhere.
+// No other content script spells the signs out.
 const CURRENCIES = [
   { name: 'Euro',                       signs: ['€'],             code: 'EUR' },
   { name: 'United States dollar',       signs: ['$'],             code: 'USD' },
@@ -57,9 +45,9 @@ const CURRENCIES = [
   { name: 'South Korean won',           signs: [],                code: 'KRW' },
 ];
 
+const CURRENCY_CODES = Array.from(new Set(CURRENCIES.map((c) => c.code)));
 // Signs sort longest first: an alternation takes the first branch that
 // matches, so "F.CFA" must be offered before "F".
-const CURRENCY_CODES = Array.from(new Set(CURRENCIES.map((c) => c.code)));
 const CURRENCY_SIGNS = Array.from(new Set(CURRENCIES.flatMap((c) => c.signs)))
   .sort((a, b) => b.length - a.length);
 const CURRENCY_SIGN_ALTERNATION = CURRENCY_SIGNS
@@ -71,14 +59,6 @@ const CURRENCY_SIGN_ALTERNATION = CURRENCY_SIGNS
   })
   .join('|');
 
-// The one format-mark list: a character that sits beside a number without
-// belonging to it — a currency sign, a percent sign, and whitespace. The
-// code for every rule that steps past a mark to reach a number reads it:
-// the clean-up before a text reads as a number, the test for what stands
-// between a bracket and the number, the code that finds a pure cell's
-// number span, the test for whether a sign touches a number's digits
-// (lib/dr-number/numbers-in-text.js), and the test for whether an
-// identifier fills its cell (lib/dr-number/identifiers.js).
 // A bracket is not a format mark: it is the number's minus sign, and adding
 // it here would strip it before PARENS_REGEX below could read it.
 const FORMAT_MARK_ALTERNATION = '(?:' + CURRENCY_SIGN_ALTERNATION + '|[\\s%])';
@@ -88,23 +68,16 @@ const FORMAT_MARK_ALTERNATION = '(?:' + CURRENCY_SIGN_ALTERNATION + '|[\\s%])';
 // the number shape test below to test where it stands.
 const CLEAN_REGEX = new RegExp('(?!(?<=\\d\\s*)\\s(?=\\s*\\d))' + FORMAT_MARK_ALTERNATION, 'g');
 const PARENS_REGEX = /^\((.+)\)$/;
-// The characters toNumber reads as a minus sign: the dash and minus
-// characters in the class below, each normalized to an ASCII "-" before the
-// conversion. The code that finds a pure cell's number span
-// (lib/dr-number/numbers-in-text.js) steps past the same class.
+// The characters toNumber reads as a minus sign, each normalized to an ASCII
+// "-" before the conversion. The code in lib/dr-number/numbers-in-text.js
+// reads the same class to find a pure cell's number span and to join the two
+// ends of a range in the test for whether a sign touches a number's digits.
 const DASH_CLASS = '[‐-―−﹘﹣－]';
 const DASH_REGEX = new RegExp(DASH_CLASS, 'g');
 
-// The marks a number uses: US style, a comma between groups of three digits
-// and a dot before the fraction. Frozen, so no caller can change the marks
-// another caller reads.
+// Frozen, so no caller can change the marks another caller reads.
 const US_NUMBER_FORMAT = Object.freeze({ group: ',', decimal: '.' });
 
-/**
- * The number format function: the one place that states which marks a
- * number uses. The number shape test reads it for the shape to accept, and
- * the write-back and the lens preview read it for the marks to write.
- */
 function numberFormat() {
   return US_NUMBER_FORMAT;
 }
@@ -132,7 +105,8 @@ function groupShapePattern(markPattern) {
 // The group-shape test for each group mark, built once: toNumber runs on
 // every cell of every pass. The cache holds one entry for the number
 // format's mark and one for whitespace; it grows by one entry for each
-// distinct group mark a later format returns, never with page content.
+// distinct group mark the number format function returns later, never with
+// page content.
 const GROUP_SHAPE_CACHE = new Map();
 // Every whitespace character, line breaks included, unlike GROUP_SPACE_CLASS.
 // A line break between digits must fail the shape test here, because toNumber

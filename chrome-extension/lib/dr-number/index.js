@@ -2,8 +2,8 @@
 /**
  * DynamicRounding lib/dr-number package bundle.
  *
- * Loaded LAST within lib/dr-number, because the object below reads each name
- * as this file loads. The other files declare their functions as bare
+ * Loaded LAST within lib/dr-number, because this script reads each name below
+ * as it loads. The other files declare their functions as bare
  * top-level names on the shared global scope, and their callers call those
  * bare names. This file adds a single DR_NUMBER object that groups every
  * top-level function declaration of those files. No code outside the tests

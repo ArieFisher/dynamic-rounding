@@ -5,9 +5,22 @@
  * pure cell, the test for whether a currency or percent sign touches a
  * number's digits, and currency padding. Reads no source.
  *
- * Loaded after lib/dr-number/reader.js, whose currency list, format marks,
- * and group shape build the patterns here at load time.
+ * Loaded after lib/dr-number/reader.js. The code in this file builds its
+ * patterns at load time from that file's currency list, format marks, and
+ * group shape.
  */
+
+// The most characters before a number that the currency sign test
+// (touchesCurrencySign) reads. A sign that touches a number sits across
+// whitespace and marks, with at most the far end of a range between
+// ("$12m – 18"). Reading the cell's whole prefix for each number makes a long
+// cell take time that grows with the square of its length. A code before a
+// range's far end falls outside the limit when the code, the figure after it,
+// and the join together pass it ("USD 1,234,567,890.12 m to 18"). The text
+// after a number stays unbounded: its patterns are anchored at the number, so
+// each reads only the marks and the range end right after its own number, and
+// a long cell takes time in step with its length.
+const SIGN_LOOKBACK_CHARS = 24;
 
 // Whitespace between digit groups is a group mark only in the group shape
 // (groupShapePattern, reader.js, which the number shape test reads too), and
@@ -15,24 +28,24 @@
 // "12 345" are one run each, while "2024 12", "2024 12 345", "416 555 1234"
 // and "1 234 5678" stay several numbers side by side. Under the lookbehind
 // and the lookahead, a run with a digit across whitespace on either side does
-// not match, so a spaced run is the whole chain or nothing. A decimal part
-// may follow the last group ("1 234 567.50").
+// not match, so a spaced run is the whole chain or nothing. A dot or comma
+// part may follow the last group ("1 234 567.50"). A comma part makes the run
+// read as no number ("12 345,67"), so no group of it rounds on its own.
 const SPACED_DIGIT_RUN_PATTERN = '(?<!\\d' + GROUP_SPACE_PATTERN + ')' + groupShapePattern(GROUP_SPACE_PATTERN) +
   '(?!' + GROUP_SPACE_CLASS + '*\\d)(?:[.,]\\d+)?';
-// The one copy of a number's digit run: every number pattern in this file
-// reads it, and the leading-zero identifier shape (identifiers.js) reads the
-// pattern that finds a number inside text to tell a group of a longer number
-// from a code.
+// The one copy of a number's digit run: every number pattern in this file is
+// built from it, and the identifier code (identifiers.js) reads the pattern
+// that finds a number inside text.
 //
 // The spaced run comes first in the alternation, so the first group of a
 // spaced run never matches as a plain run. The plain run takes every comma
 // and dot between digits, so the number shape test in toNumber (reader.js)
 // tests the whole run: "1.234,56" and "12.03.2024" read as no number and
-// stay as written, where a run that stopped at the first dot would round
-// "1.234". The run ends in a digit, because a comma or period after a
-// number is sentence punctuation ("ref 12, total 9,850."). In the run, it
-// would make "12," read as no number, and the patch for "9,850." would
-// replace the period too.
+// stay as written, where a run that stopped at the second mark would round
+// "1.234" and "12.03". The run ends in a digit, because a comma or period
+// after a number is sentence punctuation ("ref 12, total 9,850."). In the
+// run, it would make "12," read as no number, and the patch for "9,850."
+// would replace the period too.
 const DIGIT_RUN_PATTERN = '(?:' + SPACED_DIGIT_RUN_PATTERN + '|\\d(?:[\\d.,]*\\d)?)';
 // A number inside text starts at a clean boundary: the character before it
 // is not a letter, digit, underscore, dot, comma, or "@".
@@ -106,8 +119,9 @@ function getExclusionReason(columnIndex, options, rowIndex) {
   return null;
 }
 
-// The {start, end} range of each match of a global regex in the text, or,
-// given a group name, of that named group (the regex then needs the d flag).
+// The {start, end} range of each match of a global regular expression in the
+// text, or, given a group name, of that named group (the regular expression
+// then needs the d flag).
 const matchRanges = (text, re, group) => (typeof text !== 'string' ? [] : Array.from(text.matchAll(re), (m) => {
   const [start, end] = group ? m.indices.groups[group] : [m.index, m.index + m[0].length];
   return { start, end };
@@ -190,9 +204,10 @@ function extractNumbersInText(text) {
  * Match a whole text that is one number wrapped in a bracket pair standing as
  * its minus sign ("(1,234)", "$(1,234)", "(12.3%)"). Returns that number as a
  * match in the same shape as extractNumbersInText's, its value negative and
- * its numStr the digits alone, or null. The text must hold exactly one
+ * its numStr the digits alone, or null. A pair that holds words is no minus
+ * sign, so "(see note 4)" is not a match. The text must hold exactly one
  * number, and nothing but format marks may stand outside the bracket pair, so
- * "(see note 4)", "(1,234) (5,678)" and "USD (1,234)" are not matches.
+ * "(1,234) (5,678)" and "USD (1,234)" are not matches.
  */
 function matchBracketedNumber(text) {
   const matches = extractNumbersInText(text);
@@ -207,10 +222,10 @@ function matchBracketedNumber(text) {
 
 // A pure cell's leading run: format marks and sign characters, the ASCII
 // plus and minus, the dash class toNumber reads as a minus sign, and the
-// opening bracket of a bracketed number. The trailing run: format
-// marks and the closing bracket. Both read the one format-mark list. The
-// identifier check (identifiers.js) reads the same two runs to test whether
-// a code fills its cell.
+// opening bracket of a bracketed number. The trailing run: format marks and
+// the closing bracket. Both are built from the one format-mark list. The
+// identifier check (identifiers.js) reads the same two runs to test whether a
+// code fills its cell.
 const PURE_LEAD_PATTERN = '(?:' + FORMAT_MARK_ALTERNATION + '|[+\\-(]|' + DASH_CLASS + ')*';
 const PURE_TRAIL_PATTERN = '(?:' + FORMAT_MARK_ALTERNATION + '|\\))*';
 const PURE_LEAD_RE = new RegExp('^' + PURE_LEAD_PATTERN);
@@ -218,10 +233,10 @@ const PURE_TRAIL_RE = new RegExp(PURE_TRAIL_PATTERN + '$');
 
 /**
  * The number span of a pure cell: its text with the leading run of format
- * marks and sign characters and the trailing run of format marks left out.
- * The write-back patches this span alone, so a minus sign or dash, a
- * bracket, a currency sign and its gap, a percent sign, and a plus stay where
- * the page put them. The span never starts with a minus sign (see
+ * marks and sign characters and the trailing run of format marks and closing
+ * bracket left out. The write-back replaces this span alone, so a minus sign
+ * or dash, a bracket, a currency sign and its gap, a percent sign, and a plus
+ * stay where the page put them. The span never starts with a minus sign (see
  * formatNumber for why). index counts into `text` as given, untrimmed.
  */
 function pureNumberSpan(text) {
@@ -267,15 +282,6 @@ const PERCENT_AFTER_RE = signAfterDigitsRe('%');
 // A pure cell whose trailing run stops short of its end ("45%.", "1,234 kr.")
 // holds its sign inside its number span, so a sign there touches too.
 const CURRENCY_INSIDE_RE = new RegExp(CURRENCY_TOKEN);
-// The most characters before a number that the sign check reads. A sign that
-// touches a number sits across whitespace and marks, with at most the far end
-// of a range between ("$12m – 18"). Reading the cell's whole prefix for each
-// number makes a long cell take time that grows with the square of its length.
-// A code before a range's far end falls outside the limit when the code, the
-// figure after it, and the join together pass it ("USD 1,234,567,890.12 m to
-// 18"). The text after a number stays unbounded: its patterns are anchored at
-// the number, so they cost nothing for a long cell.
-const SIGN_LOOKBACK_CHARS = 24;
 
 /**
  * True when a currency sign or code touches the number's digits. `match` is a

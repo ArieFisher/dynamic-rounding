@@ -124,7 +124,7 @@ module.exports = function runSheetsLadder(h) {
     const unchanged = [
         ['a phone number', '416-555-1234'],
         ['a phone number with a bracketed area code', '(416) 555-1234'],
-        ['digit groups split by spaces', '416 555 1234'],
+        ['digit groups split by whitespace', '416 555 1234'],
         ['an IP address', '192.168.0.1'],
         ['a postal code', 'M5V 2T6'],
         ['a postal code with a suffix', '90210-1234'],
