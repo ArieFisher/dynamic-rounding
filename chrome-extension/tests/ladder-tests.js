@@ -559,8 +559,7 @@ const bracketOpts = Object.assign({}, DR_DEFAULTS, {
 // value; currencyPadding_aSuffixedAmountTakesPaddingWhenTheConstantIsOn
 // checks the other value.
 // Each row is one cell in a one-column table under the shipped defaults. A
-// row whose result matches its text
-// checks that the cell stays as written.
+// row whose result matches its text stands for a cell that stays as written.
 
 (function currencyPadding_aCurrencyResultWithAFractionShowsTwoDecimals() {
   const rows = [
