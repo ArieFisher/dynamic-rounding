@@ -122,8 +122,8 @@ const GROUP_SPACE_PATTERN = GROUP_SPACE_CLASS + '+';
  * then groups of exactly three, each after the mark. This is the one copy of
  * the shape. The number shape test reads it with the number format's group
  * mark and with whitespace; the pattern that finds a number inside text
- * (numbers-in-text.js) and the spaced-digit identifier shape (identifiers.js) read
- * it with whitespace.
+ * (numbers-in-text.js) and the identifier shape for digit groups split by
+ * whitespace (identifiers.js) read it with whitespace.
  */
 function groupShapePattern(markPattern) {
   return '\\d{1,3}(?:' + markPattern + '\\d{3})+';

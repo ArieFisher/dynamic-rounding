@@ -265,14 +265,10 @@
     [['date', '2021-06-30', 2021], ['date', '2020-01-15', 2020], ['date', 'Mar 2019', 2019]]);
 })();
 
-// --- Identifier shapes ---
+// --- A cell that is an identifier shape stays as written, and a near miss rounds ---
 //
-// A cell whose whole text is an identifier shape (a phone number, an IP
-// address, a web or email address, an ISBN, a postal code, a digit run with
-// a leading zero, or digit groups split by whitespace outside thousands
-// grouping) stays as written, and so does one with a currency sign, a sign,
-// or brackets around it. The "still rounds" rows pin the near misses each
-// shape must leave alone.
+// The "still rounds" rows hold near misses: texts close to a shape that keep
+// rounding.
 const IDENTIFIER_SHAPE_CELLS = [
   ['416 555 1234', 'phone-number'],
   ['+1 416 555 1234', 'phone-number'],
@@ -343,12 +339,10 @@ const IDENTIFIER_NEAR_MISSES = [
       .stretches.map((s) => s.kind), ['date']);
 })();
 
-// --- Identifier shapes inside text ---
+// --- Inside text, an identifier shape, an at-name, or a clock time keeps its digits and the other numbers round ---
 //
-// Inside an extracted cell, a span matching an identifier shape holds its
-// digits, and every other number in the cell rounds. Digit groups split by
-// spaces alone stay whole-cell only: inside a sentence they are as likely to
-// be two numbers side by side.
+// Some shapes count only when they fill the cell; the header of
+// lib/dr-number/identifiers.js holds the reason.
 const IDENTIFIER_SPAN_CELLS = [
   ['Call 416-555-1234 about 1,613,245 units', ['1,613,245']],
   ['(416) 555-1234 ordered 918,554', ['918,554']],

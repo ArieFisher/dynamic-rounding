@@ -21,7 +21,7 @@ const SPACED_DIGIT_RUN_PATTERN = '(?<!\\d' + GROUP_SPACE_PATTERN + ')' + groupSh
   '(?!' + GROUP_SPACE_CLASS + '*\\d)(?:[.,]\\d+)?';
 // The one copy of a number's digit run: every number pattern in this file
 // reads it, and the leading-zero identifier shape (identifiers.js) reads the
-// pattern that finds a number inside text to tell a group of a spaced number
+// pattern that finds a number inside text to tell a group of a longer number
 // from a code.
 //
 // The spaced run comes first in the alternation, so the first group of a

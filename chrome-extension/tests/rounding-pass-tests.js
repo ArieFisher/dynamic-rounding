@@ -1556,11 +1556,11 @@ const KEY_STATS_OPTS = Object.assign({}, PATCH_GRID_OPTS, { simplifyDates: true 
   }
 })();
 
-// The joined text of numbers in separate pieces ("1500 1600") looks like digit groups split by
-// whitespace, but its digits sit in several text pieces, so the spaced-digit
-// identifier shape does not apply and each number rounds. A one-piece cell
-// with the same kind of text stays as written. Dataset 1500, 1600, 45, 46,
-// so the max magnitude is 3: 1500 → 1,500, 1600 → 1,500, 45 → 45, 46 → 45.
+// The joined text of numbers in separate pieces ("1500 1600") looks like the
+// identifier shape of digit groups split by whitespace, but its digits sit in
+// several text pieces, so the shape does not apply and each number rounds. A
+// one-piece cell with the same kind of text stays as written. Dataset 1500,
+// 1600, 45, 46, so the max magnitude is 3: 1500 → 1,500, 1600 → 1,500, 45 → 45, 46 → 45.
 (function gridSeparatePieces_digitsInSeveralPiecesAreNotOneIdentifier() {
   const grid = makeE2EGridWrapper([['1500 1600', '45 46', '4165 5512']]);
   const [a, b, c] = grid.cellEls;

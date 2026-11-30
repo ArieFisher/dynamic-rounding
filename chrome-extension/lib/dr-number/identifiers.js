@@ -9,23 +9,14 @@
  * One check finds every code in a cell: findIdentifiers searches the cell's
  * text once for every shape and records, for each code it finds, whether the
  * code fills the cell. A code fills the cell when nothing stands around it
- * but the format marks, signs, and brackets the number span of a pure cell
- * steps past (PURE_LEAD_PATTERN and PURE_TRAIL_PATTERN in
- * numbers-in-text.js), so "(416) 555-1234" and "$ 416-555-1234" fill their
- * cells. A text in thousands
- * grouping ("1 234 567 890") is a quantity, and no code fills it.
+ * but the format marks, signs, and brackets a pure cell's number span leaves
+ * out (PURE_LEAD_PATTERN and PURE_TRAIL_PATTERN in numbers-in-text.js), so
+ * "(416) 555-1234" and "$ 416-555-1234" fill their cells.
  *
- * The ladder reads the result three ways. isWebOrEmailAddressCell runs the
- * web-or-email shape alone, and classifyCell (lib/dr-simplify/ladder.js)
- * gives a cell that address fills no stretch, before the date and time
- * readers, so a date in an address's path stays as written.
- * matchIdentifierShape returns the name of a code that fills the cell, and
- * classifyCell gives that cell no stretch in a cell that holds no date or
- * time, so a date the date parser reads ("21 June 2020") stays a date, and
- * before the number reader. getIdentifierMaskedRanges
- * returns the codes that count inside a cell with words ("Call 416-555-1234
- * about 1,613,245 units"), and classifyCell drops every number
- * inside one, so the code stays as written and the other numbers round.
+ * The ladder (lib/dr-simplify/ladder.js) reads the result through
+ * isWebOrEmailAddressCell, matchIdentifierShape, and
+ * getIdentifierMaskedRanges. The comments beside those calls, in classifyCell
+ * and the functions it calls, hold the order and its reasons.
  *
  * Some codes count only when they fill the cell, because inside a sentence
  * the same characters are as likely to be several numbers: digit groups
@@ -35,20 +26,13 @@
  * Every repeat in every pattern matches each character one way only, a code
  * inside text starts only where a shape can start, and every test of the
  * text around a code is anchored at both ends, so every test runs in time
- * linear in the text's length. findIdentifiers lists the text's number runs
- * once for a shape marked groupOfNumber and steps through that list once, so
- * the test for a group of a longer number reads the text once, not once for
- * each code.
+ * linear in the text's length.
  *
- * Each shape's pattern comes first; the list, the one search, and its two
- * readings close the file.
- *
- * Loaded by manifest content_scripts AFTER lib/dr-number/numbers-in-text.js,
- * whose two patterns build the fill tests here at load time, and BEFORE
- * lib/dr-number/index.js; see its header. The Sheets build joins the files in
- * the same order. All symbols
- * land on the shared global scope, the same convention every other
- * lib/dr-number file uses.
+ * Loaded by manifest content_scripts AFTER lib/dr-number/reader.js and
+ * lib/dr-number/numbers-in-text.js, whose patterns build the tests here at
+ * load time, and BEFORE lib/dr-number/index.js; see its header. The Sheets
+ * build joins the files in the same order. All symbols land on the shared
+ * global scope, the same convention every other lib/dr-number file uses.
  */
 
 // Where a shape inside text may start and end: not right after a letter, a
@@ -74,25 +58,25 @@ const fillingRe = (pattern, flags = '') => new RegExp(`^${PURE_LEAD_PATTERN}(?:$
 
 // --- Phone numbers ---
 // Two written shapes: digits split by dashes, dots, or spaces in a 3-3-4
-// group with an optional leading "1" or "+1" ("416-555-1234", "416.555.1234",
-// "416 555-1234", "1-800-555-0199"), or a bracketed area code with the same
-// optional lead and an optional space after the bracket ("(416) 555-1234",
-// "(416)555-1234", "(416) 555 1234", "+1 (416) 555-1234"). "100-200" is two
-// groups, not three, so it is not this shape and keeps rounding as an
-// extracted cell.
+// group with an optional lead of "1", "+1", or "+" ("416-555-1234",
+// "416.555.1234", "416 555-1234", "1-800-555-0199"), or a bracketed area code
+// with an optional lead of "1" or "+1" and an optional space after the
+// bracket ("(416) 555-1234", "(416)555-1234", "(416) 555 1234",
+// "+1 (416) 555-1234"). "100-200" is two groups, not three, so it is not
+// this shape and keeps rounding as an extracted cell.
 const PHONE_NUMBER_PATTERN = '\\+?(?:1[-.\\s]?)?\\d{3}[-.\\s]\\d{3}[-.\\s]\\d{4}|(?:\\+?1[-.\\s]?)?\\(\\d{3}\\)\\s?\\d{3}[-.\\s]\\d{4}';
 
-// --- Grouped digits split by whitespace ---
+// --- Digit groups split by whitespace ---
 // A digit run split by whitespace reads as thousands grouping only in the
 // group shape (groupShapePattern, reader.js, the one copy the number shape
-// test reads too), with an optional decimal part glued to the last group
+// test reads too), with an optional decimal part right after the last group
 // ("1 234 567", "12 345.67"). Anything else with whitespace between two
 // digits — a first group over 3 digits, a later group not exactly 3 — is not
 // that shape, so it reads as an identifier instead of a quantity. It counts
 // only when it fills the cell, and only when the cell's digits sit in one
-// text piece: a cell with "1500" above "1600" in separate pieces joins its
-// pieces with whitespace, and that join is several numbers, not one spaced
-// identifier.
+// text piece: the rendered text of a cell with "1500" above "1600" in
+// separate pieces holds whitespace between the pieces, and that text is
+// several numbers, not digit groups split by whitespace.
 const GROUPED_DIGITS_RE = fillingRe('\\d+(?:\\s+\\d+)+(?:\\.\\d+)?');
 const GROUPED_DIGITS_QUANTITY_RE = fillingRe(groupShapePattern(GROUP_SPACE_PATTERN) + '(?:\\.\\d+)?');
 
@@ -100,14 +84,12 @@ const GROUPED_DIGITS_QUANTITY_RE = fillingRe(groupShapePattern(GROUP_SPACE_PATTE
 // IPv4: four dot-separated groups, each 0-255. "192.5" and "1.5" are two
 // groups, not four, so they are not this shape and keep rounding as plain
 // numbers. IPv6: hex groups joined by colons, with "::" standing for one run
-// of zero groups. The time check earlier in the ladder already reads a plain
-// "12:30:45" as a time, so the whole-cell test only ever sees what that
-// check left behind, and inside text no IPv6 shape short of eight groups
-// matches without a "::".
+// of zero groups. Every form short of eight groups needs a "::", so no clock
+// time ("12:30:45") matches.
 const IPV4_OCTET = '(?:25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)';
 const IPV4_PATTERN = `${IPV4_OCTET}\\.${IPV4_OCTET}\\.${IPV4_OCTET}\\.${IPV4_OCTET}`;
-// The eight standard IPv6 group shapes (full form, and every placement of one
-// "::" run), each built from bounded repeats of a fixed hex-group-plus-colon
+// The IPv6 group shapes (the full form, and every placement of one "::"
+// run), each built from bounded repeats of a fixed hex-group-plus-colon
 // atom — no group repeats another repeating group, so matching stays linear.
 const IPV6_PATTERN = '(?:' + [
   '(?:[0-9a-fA-F]{1,4}:){7}[0-9a-fA-F]{1,4}',
@@ -168,14 +150,14 @@ const POSTAL_CODE_PATTERN = [
 // A digit run that starts with "0" followed by another digit: "007",
 // "01234", "0012345678". A quantity is not written with a leading zero, and
 // a code, an account number, or a US ZIP code in New England ("02134")
-// often is. "0", "0.5", and "0.0625" are not this shape, since a decimal
-// mark follows their zero. The run carries no group mark and no decimal
-// mark: a run followed by a comma or a dot and a digit ("0123.45",
-// "012,345") is not this shape. A sentence's comma or period after the run
-// ("ID 0000123, late") still ends it. A run that is one group of a larger
-// number ("034" in "1,034" or "1 034 567") is not a code either: the shape
-// is groupOfNumber, so findIdentifiers drops a match that sits inside a
-// longer number run.
+// often is. "0" is not this shape, since no digit follows its zero, and
+// "0.5" and "0.0625" are not, since a decimal mark follows their zero. The
+// run carries no group mark and no decimal mark: a run followed by a comma
+// or a dot and a digit ("0123.45", "012,345") is not this shape. A
+// sentence's comma or period after the run ("ID 0000123, late") still ends
+// it. A run that is one group of a larger number ("034" in "1,034" or
+// "1 034 567") is not a code either: the shape is groupOfNumber, so
+// findIdentifiers drops a match that sits inside a longer number run.
 const LEADING_ZERO_PATTERN = '0\\d+(?![.,]\\d)';
 
 // The {start, end} of every run the pattern that finds a number inside text
@@ -190,12 +172,13 @@ const numberRunSpans = (text) => Array.from(text.matchAll(NUMBER_IN_TEXT_REGEX_G
 }));
 
 // The one list of identifier shapes. Each entry holds the shape's name, its
-// pattern for a code anywhere in the text, and, for a shape with a form that
-// counts only when it fills the cell, a test of the whole text for that form.
-// The test takes the text and whether the cell's digits span several text
-// pieces. A shape marked groupOfNumber drops a match that is one group of a
-// longer number run. findIdentifiers reads the list alone, and a new shape
-// is one more entry here. Phone numbers come before grouped digits so
+// pattern, if any, for a code anywhere in the text, and, for a shape with a
+// form that counts only when it fills the cell, a test of the whole text for
+// that form. The test takes the text and whether the cell's digits span
+// several text pieces. groupOfNumber: true marks a shape whose match
+// findIdentifiers drops when it is one group of a longer number run.
+// findIdentifiers reads the list alone, and a new shape is one more entry
+// here. Phone numbers come before digit groups split by whitespace so
 // "416 555 1234" takes the phone name.
 const IDENTIFIER_SHAPES = [
   { name: 'phone-number', span: spanRe(PHONE_NUMBER_PATTERN) },
@@ -213,16 +196,15 @@ const IDENTIFIER_SHAPES = [
 
 /**
  * Every code in text, in list order: its shape's name, its {start, end} in
- * the flat-text positions extractNumbersInText reports, whether it fills the
+ * text, in the positions extractNumbersInText reports, whether it fills the
  * cell, and whether it counts inside a cell with words. Codes from different
- * shapes may overlap.
- * @param {string} text
- * @param {boolean} [digitsSpanPieces] - true when the cell's digits sit in
- *   more than one text piece
- * @returns {{name: string, start: number, end: number, fillsCell: boolean, inText: boolean}[]}
+ * shapes may overlap. digitsSpanPieces is true when the cell's digits sit in
+ * more than one text piece.
  */
 function findIdentifiers(text, digitsSpanPieces = false, shapes = IDENTIFIER_SHAPES) {
   if (typeof text !== 'string') return [];
+  // A text in thousands grouping is a quantity, so no code fills it: a ten-
+  // or thirteen-digit value written "1 234 567 890" never reads as an ISBN.
   const quantity = GROUPED_DIGITS_QUANTITY_RE.test(text);
   const codes = [];
   for (const shape of shapes) {
@@ -253,15 +235,7 @@ function findIdentifiers(text, digitsSpanPieces = false, shapes = IDENTIFIER_SHA
   return codes;
 }
 
-/**
- * The name of the first code that fills the cell, or null. A text in
- * thousands grouping is a quantity, so a ten- or thirteen-digit value
- * written "1 234 567 890" never reads as an ISBN.
- * @param {string} text - cell text
- * @param {boolean} [digitsSpanPieces] - true when the cell's digits sit in
- *   more than one text piece
- * @returns {string|null}
- */
+// The name of the first code that fills the cell, or null.
 function matchIdentifierShape(text, digitsSpanPieces = false) {
   const code = findIdentifiers(text, digitsSpanPieces).find((c) => c.fillsCell);
   return code ? code.name : null;
@@ -275,12 +249,8 @@ function isWebOrEmailAddressCell(text) {
   return findIdentifiers(text, false, WEB_OR_EMAIL_SHAPES).some((code) => code.fillsCell);
 }
 
-/**
- * The {start, end} ranges of every code that counts inside a cell with
- * words. classifyCell drops a number that touches any.
- * @param {string} text
- * @returns {{start: number, end: number}[]}
- */
+// The {start, end} ranges of every code that counts inside a cell with
+// words. classifyCell drops a number that overlaps any.
 function getIdentifierMaskedRanges(text) {
   return findIdentifiers(text).filter((c) => c.inText).map(({ start, end }) => ({ start, end }));
 }

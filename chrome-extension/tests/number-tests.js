@@ -1078,7 +1078,7 @@ eq('roundTimeCell: an ISO date-time already in the result form is unchanged',
     DR_DEFAULTS.simplifyFirstColumn, false);
 })();
 
-// --- Unit numbers, currency codes, identifier shapes, and currency signs ---
+// --- A unit number reads as one number, a currency code holds its number with the currency switch off, and a long cell classifies in linear time ---
 
 // A unit number: one number with a magnitude suffix after it, a listed
 // currency code before or after it, or both. The match reports the number's
@@ -1128,9 +1128,8 @@ eq('roundTimeCell: an ISO date-time already in the result form is unchanged',
     stretchTexts('usd 12', classifyAt('usd 12', LADDER_OPTS_CURRENCY_OFF)), ['12']);
 })();
 
-// Every span pattern starts only where a shape can start and has no repeat
-// that can match one character two ways, so a long text with many near
-// starts takes time linear in its length.
+// A long text with many near starts takes time linear in its length; the
+// header of lib/dr-number/identifiers.js holds the reason.
 (function identifierSpans_runInLinearTime() {
   const texts = [
     '-a'.repeat(50000),
@@ -1560,7 +1559,8 @@ eq('decimal comma: "1,234.56 EUR" is a unit number',
 // Whitespace between two digits is a group mark, and the number shape test
 // tests it as it tests a comma: only in the group shape. The in-text pattern
 // takes a space-grouped run whole, so a pure cell and a number inside words
-// read alike, and the spaced-digit identifier shape keeps its own test.
+// read alike, and the identifier shape for digit groups split by whitespace
+// keeps its own test.
 
 (function groupSpace_numberShapeTest() {
   const marks = numberFormat();
