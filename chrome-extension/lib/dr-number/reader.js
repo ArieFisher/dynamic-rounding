@@ -12,19 +12,7 @@
  * Sheets library, and the plugin share one currency list and one toNumber.
  */
 
-// The one currency list. Each row gives a currency's written signs and its
-// ISO code, and the code for every currency rule reads this list: the signs
-// stripped before a text reads as a number, the signs and codes a unit
-// number may carry, the currency switch, currency padding, and, through the
-// format-mark list below, the bracketed-number test and the number span. No
-// other content script spells the signs out.
-//
-// A sign counts exactly as written. A code counts only in upper case and
-// only as its own token, so "CADENCE" and "usd" do not. A sign written in
-// letters takes that same token rule on whichever end carries the letter,
-// so the rand's "R" counts in "R45" and not in "Revenue", and the krone's
-// "kr" counts in "kr45" and not in "krona". A sign written as a picture
-// counts anywhere.
+// No other content script spells the signs out.
 const CURRENCIES = [
   { name: 'Euro',                       signs: ['€'],             code: 'EUR' },
   { name: 'United States dollar',       signs: ['$'],             code: 'USD' },
@@ -71,14 +59,6 @@ const CURRENCY_SIGN_ALTERNATION = CURRENCY_SIGNS
   })
   .join('|');
 
-// The one format-mark list: the characters that sit beside a number without
-// belonging to it — a currency sign, a percent sign, and whitespace. The
-// code for every rule that steps past a mark to reach a number reads it:
-// the clean-up before a text reads as a number, the test for what stands
-// between a bracket and the number, the code that finds a pure cell's
-// number span, the test for whether a sign touches a number's digits
-// (lib/dr-number/numbers-in-text.js), and the test for whether an
-// identifier fills its cell (lib/dr-number/identifiers.js).
 // A bracket is not a format mark: it is the number's minus sign, and adding
 // it here would strip it before PARENS_REGEX below could read it.
 const FORMAT_MARK_ALTERNATION = '(?:' + CURRENCY_SIGN_ALTERNATION + '|[\\s%])';
@@ -98,11 +78,6 @@ const DASH_REGEX = new RegExp(DASH_CLASS, 'g');
 // Frozen, so no caller can change the marks another caller reads.
 const US_NUMBER_FORMAT = Object.freeze({ group: ',', decimal: '.' });
 
-/**
- * The number format function: the one place that states which marks a
- * number uses. The number shape test reads it for the shape to accept, and
- * the write-back and the lens preview read it for the marks to write.
- */
 function numberFormat() {
   return US_NUMBER_FORMAT;
 }

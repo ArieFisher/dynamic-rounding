@@ -1279,7 +1279,6 @@ eq('roundTimeCell: an ISO date-time already in the result form is unchanged',
 })();
 
 (function currencies_letterSignsTakeTheTokenRule() {
-  // The comment above CURRENCIES in lib/dr-number/reader.js holds the rule.
   for (const text of ['Revenue', 'Rate', 'Region', 'Fresh', 'Free', 'From', 'krona', 'Crop',
     'R2D2', 'Form 10-K', 'Q4 2024', 'DT1234']) {
     eq('currencies: "' + text + '" does not read as a number',

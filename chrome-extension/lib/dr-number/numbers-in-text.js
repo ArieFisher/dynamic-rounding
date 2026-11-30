@@ -10,6 +10,18 @@
  * group shape.
  */
 
+// The most characters before a number that the currency sign test
+// (touchesCurrencySign) reads. A sign that touches a number sits across
+// whitespace and marks, with at most the far end of a range between
+// ("$12m – 18"). Reading the cell's whole prefix for each number makes a long
+// cell take time that grows with the square of its length. A code before a
+// range's far end falls outside the limit when the code, the figure after it,
+// and the join together pass it ("USD 1,234,567,890.12 m to 18"). The text
+// after a number stays unbounded: its patterns are anchored at the number, so
+// each reads only the marks and the range end right after its own number, and
+// a long cell takes time in step with its length.
+const SIGN_LOOKBACK_CHARS = 24;
+
 // Whitespace between digit groups is a group mark only in the group shape
 // (groupShapePattern, reader.js, which the number shape test reads too), and
 // only when the whole chain of spaced groups fits it: "1 034 567" and
@@ -270,17 +282,6 @@ const PERCENT_AFTER_RE = signAfterDigitsRe('%');
 // A pure cell whose trailing run stops short of its end ("45%.", "1,234 kr.")
 // holds its sign inside its number span, so a sign there touches too.
 const CURRENCY_INSIDE_RE = new RegExp(CURRENCY_TOKEN);
-// The most characters before a number that the currency sign test
-// (touchesCurrencySign) reads. A sign that touches a number sits across
-// whitespace and marks, with at most the far end of a range between
-// ("$12m – 18"). Reading the cell's whole prefix for each number makes a long
-// cell take time that grows with the square of its length. A code before a
-// range's far end falls outside the limit when the code, the figure after it,
-// and the join together pass it ("USD 1,234,567,890.12 m to 18"). The text
-// after a number stays unbounded: its patterns are anchored at the number, so
-// each reads only the marks and the range end right after its own number, and
-// a long cell takes time in step with its length.
-const SIGN_LOOKBACK_CHARS = 24;
 
 /**
  * True when a currency sign or code touches the number's digits. `match` is a
