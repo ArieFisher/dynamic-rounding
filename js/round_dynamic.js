@@ -1649,12 +1649,11 @@ function pickDateFormatHint(ambiguousList) {
 
 // The column post-pass. It groups cells by grid column, so a merged cell
 // cannot split one column into two groups that read 7/4/99 as July in one row
-// and April in another. Under a month-first or day-first hint, the post-pass
-// gives each ambiguous date stretch its day and month. A mixed or ambiguous
-// column cannot be read safely, so the post-pass removes every date stretch of
-// each of its cells that holds an ambiguous date, and a cell never changes
-// some of its dates and holds others. The cell's numbers and times still
-// change.
+// and April in another. A month-first or day-first hint gives each ambiguous
+// date stretch its day and month. A mixed or ambiguous column cannot be read
+// safely, so the post-pass removes every date stretch of each of its cells,
+// and a cell never changes some of its dates and holds others. The cell's
+// numbers and times still change.
 function resolveAmbiguousDates(classifiedCells) {
   const ambiguousDatesByCol = new Map();
   for (const { classification, columnIndex } of classifiedCells) {

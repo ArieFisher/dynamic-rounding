@@ -23,7 +23,8 @@ const TABLE_STEP_LADDER_OPTS = Object.assign({}, DR_DEFAULTS, {
 
 // One table, by row and grid column, with invented values. The dataset is
 // 8,584,629, 1,234, 5,678, 41.31, and 2,468, so the max magnitude is 6:
-//   order of magnitude 6, top band, step 500,000:  8,584,629 → 8,500,000
+// Order of magnitude (OoM) by band:
+//   OoM 6, top band, step 500,000:  8,584,629 → 8,500,000
 //   OoM 3, other band, step 100:    1,234 → 1,200, 5,678 → 5,700, 2,468 → 2,500
 //   OoM 1, other band, step 1:      41.31 → 41
 // Column 2 holds 3/4/2024 and 13/4/2024, so the column reads day-first and
@@ -160,10 +161,8 @@ function tableStepCells(api, rows) {
 
 // --- The column post-pass ---
 //
-// The column post-pass reads a column's ambiguous dates month-first or
-// day-first when the column's all-numeric dates leave only one reading. When
-// they leave both readings or neither, each cell holding an ambiguous date
-// holds no date stretch, and every number and time stretch stays.
+// A column of all-numeric dates reads month-first when one date's second
+// number is above 12, and day-first when one date's first number is.
 
 (function pickDateFormatHint_readsTheColumn() {
   eq('pickDateFormatHint: n1 > 12 only -> day-first', pickDateFormatHint([{ n1: 25, n2: 4 }]), 'day-first');
