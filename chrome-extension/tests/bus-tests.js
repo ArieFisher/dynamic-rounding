@@ -222,8 +222,7 @@
 
 // --- publish() throws on a request topic rather than dropping its answer ---
 //
-// request() and respond() throw on a topic outside the request family.
-// publish() throws on a request topic too: it would send the message, the
+// publish() throws on a request topic: it would send the message, the
 // responder would answer, and the answer would go nowhere, with nothing logged
 // and nothing failed.
 (function busPublishOnRequestTopicThrows() {
