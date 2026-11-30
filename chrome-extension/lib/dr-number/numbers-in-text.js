@@ -1,8 +1,9 @@
 // Copyright (c) 2026 Arie Fisher | SPDX-License-Identifier: MIT
 /**
  * Finding the numbers in a cell's text: the digit run, the unit number, the
- * exclusion, the masked ranges, the bracketed number, and the number span of
- * a pure cell. Reads no page and calls no Chrome.
+ * exclusion, the masked ranges, the bracketed number, the number span of a
+ * pure cell, the test for whether a currency or percent sign touches a
+ * number's digits, and currency padding. Reads no source.
  *
  * Loaded after lib/dr-number/reader.js, whose currency list, format marks,
  * and group shape build the patterns here at load time.
@@ -12,16 +13,16 @@
 // (groupShapePattern, reader.js, which the number shape test reads too), and
 // only when the whole chain of spaced groups fits it: "1 034 567" and
 // "12 345" are one run each, while "2024 12", "2024 12 345", "416 555 1234"
-// and "1 234 5678" stay several numbers side by side. The lookbehind and the
-// lookahead reject a run with a digit across whitespace on either side, so a
-// spaced run is the whole chain or nothing. A decimal part may follow the
-// last group ("1 234 567.50").
+// and "1 234 5678" stay several numbers side by side. Under the lookbehind
+// and the lookahead, a run with a digit across whitespace on either side does
+// not match, so a spaced run is the whole chain or nothing. A decimal part
+// may follow the last group ("1 234 567.50").
 const SPACED_DIGIT_RUN_PATTERN = '(?<!\\d' + GROUP_SPACE_PATTERN + ')' + groupShapePattern(GROUP_SPACE_PATTERN) +
   '(?!' + GROUP_SPACE_CLASS + '*\\d)(?:[.,]\\d+)?';
-// The one copy of a number's digit run: the pattern that finds a number
-// inside text and the unit-number pattern both read it, and the leading-zero
-// identifier shape (identifiers.js) reads the in-text pattern to tell a group
-// of a spaced number from a code.
+// The one copy of a number's digit run: every number pattern in this file
+// reads it, and the leading-zero identifier shape (identifiers.js) reads the
+// pattern that finds a number inside text to tell a group of a longer number
+// from a code.
 //
 // The spaced run comes first in the alternation, so the first group of a
 // spaced run never matches as a plain run. The plain run takes every comma
@@ -41,13 +42,15 @@ const DIGIT_RUN_PATTERN = '(?:' + SPACED_DIGIT_RUN_PATTERN + '|\\d(?:[\\d.,]*\\d
 // ("XR47182913MKB07", "Q3"), and a rounded identifier still looks valid, so
 // the damage would go unseen. Every later digit of such a run follows a
 // digit, so the whole run drops. After a dot or comma, the scan would
-// re-enter a number it just rejected: "abc1,200" would match the "200".
+// re-enter a number it just dropped: "abc1,200" would match the "200".
 //
 // A hyphen after a digit ("2022-04", "555-1234", "10-20") is a separator,
 // not a minus sign: the digits after it match on their own and stay
-// positive. A minus sign after whitespace or punctuation ("down -1,200
-// units") reads as a sign. "-?" takes an ASCII hyphen alone, so a
-// hyphen range reads the same as an en-dash range ("₹615.71–623.33 crore").
+// positive. A minus sign reads as a sign only at the same clean boundary,
+// e.g. at the start of the text or after whitespace ("down -1,200 units");
+// after a dot or comma ("x,-5"), the digits stay positive. "-?" takes an
+// ASCII hyphen alone, so a hyphen range reads the same as an en-dash range
+// ("₹615.71–623.33 crore").
 const NUMBER_IN_TEXT_PATTERN = '(?<![\\w.,@])-?' + DIGIT_RUN_PATTERN;
 const NUMBER_IN_TEXT_REGEX_GLOBAL = new RegExp(NUMBER_IN_TEXT_PATTERN, 'g');
 
@@ -60,12 +63,12 @@ const CURRENCY_CODE_TOKEN = '(?<![A-Za-z])(?:' + CURRENCY_CODE_ALTERNATION + ')(
 const MAGNITUDE_SUFFIX_ALTERNATION = MAGNITUDE_SUFFIXES
   .map((suffix) => suffix.split('').map((ch) => '[' + ch.toLowerCase() + ch.toUpperCase() + ']').join(''))
   .join('|');
-// A whole trimmed text of: an optional prefix (a code with a symbol on
-// either side or none, then one optional space; or a symbol alone), the
-// number, an optional suffix after one optional space, and an optional code
-// after one optional space. matchUnitNumber adds the two rules a regular
-// expression states badly: a code on one side only, and a code or a suffix
-// present.
+// A whole trimmed text of: an optional prefix (a code with a currency sign
+// before it, after it, both, or neither, then one optional space; or a
+// currency sign alone), the number, an optional suffix after one optional
+// space, and an optional code after one optional space. matchUnitNumber adds
+// the two rules a regular expression states badly: a code on one side only,
+// and a code or a suffix present.
 const SIGN_GROUP = '(?:' + CURRENCY_SIGN_ALTERNATION + ')';
 const UNIT_NUMBER_RE = new RegExp(
   '^(?<pre>' + SIGN_GROUP + '?(?<codeBefore>' + CURRENCY_CODE_ALTERNATION + ')' +
@@ -216,10 +219,10 @@ const PURE_TRAIL_RE = new RegExp(PURE_TRAIL_PATTERN + '$');
 /**
  * The number span of a pure cell: its text with the leading run of format
  * marks and sign characters and the trailing run of format marks left out.
- * The write-back patches this span alone, so a sign, a currency sign and its
- * gap, a percent sign, and a plus stay where the page put them. The span
- * never starts with a minus sign (see formatNumber for why). index counts
- * into `text` as given, untrimmed.
+ * The write-back patches this span alone, so a minus sign or dash, a
+ * bracket, a currency sign and its gap, a percent sign, and a plus stay where
+ * the page put them. The span never starts with a minus sign (see
+ * formatNumber for why). index counts into `text` as given, untrimmed.
  */
 function pureNumberSpan(text) {
   const index = PURE_LEAD_RE.exec(text)[0].length;
@@ -245,7 +248,8 @@ const SUFFIX_AFTER_DIGITS = '(?:' + SUFFIX_TOKEN + ')?';
 // A number with the marks it carries on either side.
 const MARKED_NUMBER = PURE_LEAD_PATTERN + DIGIT_RUN_PATTERN + SUFFIX_AFTER_DIGITS + PURE_TRAIL_PATTERN;
 // The trailing and leading runs on either side already match whitespace, so
-// the join holds none of its own. With a second place for the same whitespace,
+// the join holds no whitespace run of its own, only the one character that
+// sets "to" apart as a word. With a second place for the same whitespace,
 // the regular expression engine tests every split of the run on a failed
 // match, in time that grows with the cube of the run's length.
 const RANGE_JOIN = '(?:-|' + DASH_CLASS + '|\\sto(?=\\s))';
@@ -278,9 +282,9 @@ const SIGN_LOOKBACK_CHARS = 24;
  * number in the shape extractNumbersInText returns, positioned in `text`.
  */
 function touchesCurrencySign(text, match) {
-  // A letter sign or code counts only as its own word, so a word the read
-  // cuts at its start drops: the cut leaves its tail, which would read as a
-  // code ("YEAR" cut to "R", "INDUSTRY" cut to "TRY").
+  // A letter sign or code counts only as its own word, so a word the lookback
+  // limit cuts at its start drops: the cut leaves its tail, which would read
+  // as a code ("YEAR" cut to "R", "INDUSTRY" cut to "TRY").
   const start = Math.max(0, match.index - SIGN_LOOKBACK_CHARS);
   const cut = text.slice(start, match.index);
   const before = start > 0 && /[A-Za-z]/.test(text[start - 1]) ? cut.replace(/^[A-Za-z]+/, '') : cut;

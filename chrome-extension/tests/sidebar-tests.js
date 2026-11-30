@@ -41,8 +41,8 @@
 // --- sidebar.js: formatSample ---
 //
 // Strategy: extract the real implementation from sidebar.js source via regex
-// and eval it in this scope (where numberFormat and groupedNumberText are already available from the
-// evaled reader.js / content.js block above).
+// and eval it in this scope (where numberFormat (reader.js) and groupedNumberText (write-back.js) are
+// already available from the content-script eval above).
 // This exercises the REAL implementation, not a reimplementation.
 // ---------------------------------------------------------------------------
 (function sidebarHelperTests() {

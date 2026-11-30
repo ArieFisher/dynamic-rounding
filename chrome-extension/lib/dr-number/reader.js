@@ -1,21 +1,23 @@
 // Copyright (c) 2026 Arie Fisher | SPDX-License-Identifier: MIT
 /**
- * The number reader: the currency list, the format marks, the group shape,
- * the number shape test, and toNumber, which turns a text into a value.
+ * The number reader: the currency list, the format marks, the number format
+ * function, the group shape, the number shape test, and toNumber, which turns
+ * a text into a value.
  *
- * docs/design.md "How the code is shared" lists where this file loads, and
- * its rules "The core and the write-back read no source" and "The plugin
- * library is a built copy" state what it may hold. All symbols land on the
- * top level of whichever script holds this file, so the extension, the
+ * docs/design.md "How the code is shared" lists where this file loads. Two
+ * rules in docs/design.md state what it may hold: "The core and the
+ * write-back read no source", under "The parts", and "The plugin library is
+ * a built copy", under "How the code is shared". Every symbol is a top-level
+ * name in whichever script holds this file, so the extension, the
  * Sheets library, and the plugin share one currency list and one toNumber.
  */
 
 // The one currency list. Each row gives a currency's written signs and its
 // ISO code, and the code for every currency rule reads this list: the signs
 // stripped before a text reads as a number, the signs and codes a unit
-// number may carry, the currency switch, and, through the format-mark
-// list below, the bracketed-number test and the number span. Nothing
-// restates it.
+// number may carry, the currency switch, currency padding, and, through the
+// format-mark list below, the bracketed-number test and the number span. No
+// other content script spells the signs out.
 //
 // A sign counts exactly as written. A code counts only in upper case and
 // only as its own token, so "CADENCE" and "usd" do not. A sign written in
@@ -55,10 +57,8 @@ const CURRENCIES = [
   { name: 'South Korean won',           signs: [],                code: 'KRW' },
 ];
 
-// Derived from CURRENCIES, in one place, so a new row reaches every rule.
-// A sign that several currencies share is one entry; a currency's several
-// signs stay separate entries. Signs sort longest first: an alternation
-// takes the first branch that matches, so "EC$" must be offered before "$".
+// Signs sort longest first: an alternation takes the first branch that
+// matches, so "F.CFA" must be offered before "F".
 const CURRENCY_CODES = Array.from(new Set(CURRENCIES.map((c) => c.code)));
 const CURRENCY_SIGNS = Array.from(new Set(CURRENCIES.flatMap((c) => c.signs)))
   .sort((a, b) => b.length - a.length);
@@ -73,11 +73,12 @@ const CURRENCY_SIGN_ALTERNATION = CURRENCY_SIGNS
 
 // The one format-mark list: a character that sits beside a number without
 // belonging to it — a currency sign, a percent sign, and whitespace. The
-// signs come from CURRENCIES above, so a new row reaches this list too.
-// The code for every rule that steps past a mark to reach a number reads
-// it: the clean-up before a text reads as a number, the test for what
-// stands between a bracket and the number, and the code that finds a pure
-// cell's number span (lib/dr-number/numbers-in-text.js).
+// code for every rule that steps past a mark to reach a number reads it:
+// the clean-up before a text reads as a number, the test for what stands
+// between a bracket and the number, the code that finds a pure cell's
+// number span, the test for whether a sign touches a number's digits
+// (lib/dr-number/numbers-in-text.js), and the test for whether an
+// identifier fills its cell (lib/dr-number/identifiers.js).
 // A bracket is not a format mark: it is the number's minus sign, and adding
 // it here would strip it before PARENS_REGEX below could read it.
 const FORMAT_MARK_ALTERNATION = '(?:' + CURRENCY_SIGN_ALTERNATION + '|[\\s%])';
@@ -87,10 +88,10 @@ const FORMAT_MARK_ALTERNATION = '(?:' + CURRENCY_SIGN_ALTERNATION + '|[\\s%])';
 // the number shape test below to test where it stands.
 const CLEAN_REGEX = new RegExp('(?!(?<=\\d\\s*)\\s(?=\\s*\\d))' + FORMAT_MARK_ALTERNATION, 'g');
 const PARENS_REGEX = /^\((.+)\)$/;
-// The characters toNumber reads as a minus sign: every dash and minus
-// variant, each normalized to an ASCII "-" before the conversion. The code
-// that finds a pure cell's number span (lib/dr-number/numbers-in-text.js)
-// steps past the same class.
+// The characters toNumber reads as a minus sign: the dash and minus
+// characters in the class below, each normalized to an ASCII "-" before the
+// conversion. The code that finds a pure cell's number span
+// (lib/dr-number/numbers-in-text.js) steps past the same class.
 const DASH_CLASS = '[‐-―−﹘﹣－]';
 const DASH_REGEX = new RegExp(DASH_CLASS, 'g');
 
@@ -102,8 +103,7 @@ const US_NUMBER_FORMAT = Object.freeze({ group: ',', decimal: '.' });
 /**
  * The number format function: the one place that states which marks a
  * number uses. The number shape test reads it for the shape to accept, and
- * the write-back and the lens preview read it for the marks to write. It
- * returns US style.
+ * the write-back and the lens preview read it for the marks to write.
  */
 function numberFormat() {
   return US_NUMBER_FORMAT;
@@ -122,8 +122,8 @@ const GROUP_SPACE_PATTERN = GROUP_SPACE_CLASS + '+';
  * then groups of exactly three, each after the mark. This is the one copy of
  * the shape. The number shape test reads it with the number format's group
  * mark and with whitespace; the pattern that finds a number inside text
- * (numbers-in-text.js) and the spaced-digit identifier shape (identifiers.js) read
- * it with whitespace.
+ * (numbers-in-text.js) and the identifier shape for digit groups split by
+ * whitespace (identifiers.js) read it with whitespace.
  */
 function groupShapePattern(markPattern) {
   return '\\d{1,3}(?:' + markPattern + '\\d{3})+';

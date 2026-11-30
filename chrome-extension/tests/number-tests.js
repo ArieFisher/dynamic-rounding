@@ -1,138 +1,97 @@
 // Number reading, rounding, dates and times, and identifier shapes (lib/dr-number).
 
-// --- extractNumbersInText (multi-match) ---
+// --- Each number in a text yields its digits, value, and index ---
 
-eq('extractNumbersInText: "₹615.71–623.33 crore" yields 615.71 and 623.33',
-  extractNumbersInText('₹615.71–623.33 crore'),
-  [
-    { numStr: '615.71', num: 615.71, index: 1 },
-    { numStr: '623.33', num: 623.33, index: 8 }
-  ]);
-
-eq('extractNumbersInText: "between 1,200 and 3,400 units" yields 1,200 and 3,400',
-  extractNumbersInText('between 1,200 and 3,400 units'),
-  [
-    { numStr: '1,200', num: 1200, index: 8 },
-    { numStr: '3,400', num: 3400, index: 18 }
-  ]);
-
-eq('extractNumbersInText: "286k" yields one number',
-  extractNumbersInText('286k'),
-  [{ numStr: '286', num: 286, index: 0 }]);
-
-eq('extractNumbersInText: text with no digits yields no numbers',
-  extractNumbersInText('N/A'),
-  []);
-
-eq('extractNumbersInText: three numbers in a sentence',
-  extractNumbersInText('grew from 10 to 200 in 3,000 days').map(m => m.num),
-  [10, 200, 3000]);
-
-eq('extractNumbersInText: decimal followed by integer',
-  extractNumbersInText('avg 4.5, peak 9'),
-  [
-    { numStr: '4.5', num: 4.5, index: 4 },
-    { numStr: '9', num: 9, index: 14 }
-  ]);
-
-eq('extractNumbersInText: "a 100 b 200 c" yields each number\'s index',
-  extractNumbersInText('a 100 b 200 c').map(m => ({ s: m.numStr, i: m.index })),
-  [{ s: '100', i: 2 }, { s: '200', i: 8 }]);
-
-eq('extractNumbersInText: "range 0 to 500" yields no zero',
-  extractNumbersInText('range 0 to 500').map(m => m.num),
-  [500]);
+(function extractNumbersInText_matches() {
+  const cases = [
+    ['"₹615.71–623.33 crore" yields 615.71 and 623.33', '₹615.71–623.33 crore', [
+      { numStr: '615.71', num: 615.71, index: 1 },
+      { numStr: '623.33', num: 623.33, index: 8 },
+    ]],
+    ['"between 1,200 and 3,400 units" yields 1,200 and 3,400', 'between 1,200 and 3,400 units', [
+      { numStr: '1,200', num: 1200, index: 8 },
+      { numStr: '3,400', num: 3400, index: 18 },
+    ]],
+    ['"286k" yields one number', '286k', [{ numStr: '286', num: 286, index: 0 }]],
+    ['text with no digits yields no numbers', 'N/A', []],
+    ['"grew from 10 to 200 in 3,000 days" yields 10, 200, and 3,000', 'grew from 10 to 200 in 3,000 days', [
+      { numStr: '10', num: 10, index: 10 },
+      { numStr: '200', num: 200, index: 16 },
+      { numStr: '3,000', num: 3000, index: 23 },
+    ]],
+    ['"avg 4.5, peak 9" yields 4.5 at 4 and 9 at 14', 'avg 4.5, peak 9', [
+      { numStr: '4.5', num: 4.5, index: 4 },
+      { numStr: '9', num: 9, index: 14 },
+    ]],
+    ['"a 100 b 200 c" yields each number\'s index', 'a 100 b 200 c', [
+      { numStr: '100', num: 100, index: 2 },
+      { numStr: '200', num: 200, index: 8 },
+    ]],
+    ['"range 0 to 500" yields no zero', 'range 0 to 500', [{ numStr: '500', num: 500, index: 11 }]],
+  ];
+  for (const [name, text, expected] of cases) {
+    eq('extractNumbersInText: ' + name, extractNumbersInText(text), expected);
+  }
+})();
 
 // --- Digits joined to letters yield no number ---
 // NUMBER_IN_TEXT_PATTERN (numbers-in-text.js) holds the reason.
 
-eq('extractNumbersInText: application number "XR47182913MKB07" yields no numbers',
-  numStrs('XR47182913MKB07'),
-  []);
-
-eq('extractNumbersInText: zero-padded code "MKB07" yields no numbers',
-  numStrs('MKB07'),
-  []);
-
-eq('extractNumbersInText: label "Q3" yields no numbers',
-  numStrs('Q3'),
-  []);
-
-eq('extractNumbersInText: "abc1,200" yields no numbers',
-  numStrs('abc1,200'),
-  []);
+(function extractNumbersInText_digitsJoinedToLetters() {
+  const cases = [
+    ['application number "XR47182913MKB07" yields no numbers', 'XR47182913MKB07'],
+    ['zero-padded code "MKB07" yields no numbers', 'MKB07'],
+    ['label "Q3" yields no numbers', 'Q3'],
+    ['"abc1,200" yields no numbers', 'abc1,200'],
+  ];
+  for (const [name, text] of cases) {
+    eq('extractNumbersInText: ' + name, numStrs(text), []);
+  }
+})();
 
 // --- A hyphen after a digit is a separator, not a minus sign ---
 
-eq('extractNumbersInText: phone number yields two positive numbers',
-  numStrs('555-1234'),
-  ['555', '1234']);
-
-eq('extractNumbersInText: ZIP+4 yields two positive numbers',
-  numStrs('12345-6789'),
-  ['12345', '6789']);
-
-eq('extractNumbersInText: hyphen range yields two positive numbers',
-  numStrs('10-20'),
-  ['10', '20']);
-
-eq('extractNumbersInText: hyphen range with a currency sign yields two positive numbers',
-  numStrs('₹1,968-2,054 crore'),
-  ['1,968', '2,054']);
-
-eq('extractNumbersInText: en-dash range with a currency sign yields two positive numbers',
-  numStrs('₹1,968–2,054 crore'),
-  ['1,968', '2,054']);
-
-eq('extractNumbersInText: year-month yields two positive numbers',
-  numStrs('2022-04'),
-  ['2022', '04']);
+(function extractNumbersInText_hyphenAfterDigit() {
+  const cases = [
+    ['phone number yields two positive numbers', '555-1234', ['555', '1234']],
+    ['ZIP+4 yields two positive numbers', '12345-6789', ['12345', '6789']],
+    ['hyphen range yields two positive numbers', '10-20', ['10', '20']],
+    ['hyphen range with a currency sign yields two positive numbers', '₹1,968-2,054 crore', ['1,968', '2,054']],
+    ['en-dash range with a currency sign yields two positive numbers', '₹1,968–2,054 crore', ['1,968', '2,054']],
+    ['year-month yields two positive numbers', '2022-04', ['2022', '04']],
+  ];
+  for (const [name, text, expected] of cases) {
+    eq('extractNumbersInText: ' + name, numStrs(text), expected);
+  }
+})();
 
 // --- Negatives and plain amounts yield their numbers ---
 
-eq('extractNumbersInText: negative after whitespace keeps its minus sign',
-  numStrs('down -1,200 units'),
-  ['-1,200']);
+(function extractNumbersInText_negativesAndAmounts() {
+  const cases = [
+    ['negative after whitespace keeps its minus sign', 'down -1,200 units', ['-1,200']],
+    ['leading negative keeps its minus sign', '-5.2% change', ['-5.2']],
+    ['currency-prefixed amount yields its digits', '$48,090.00', ['48,090.00']],
+    ['caret exponent notation yields two numbers', '10^12', ['10', '12']],
+  ];
+  for (const [name, text, expected] of cases) {
+    eq('extractNumbersInText: ' + name, numStrs(text), expected);
+  }
+})();
 
-eq('extractNumbersInText: leading negative keeps its minus sign',
-  numStrs('-5.2% change'),
-  ['-5.2']);
-
-eq('extractNumbersInText: currency-prefixed amount yields its digits',
-  numStrs('$48,090.00'),
-  ['48,090.00']);
-
-eq('extractNumbersInText: caret exponent notation yields two numbers',
-  numStrs('10^12'),
-  ['10', '12']);
-
-// --- formatNumber: the one write-back ---
-
-eq('format: 8500000 over "8,584,629" writes "8,500,000"',
-  formatNumber(8500000, '8,584,629'),
-  '8,500,000');
-
-eq('format: 300 over "286" writes "300"',
-  formatNumber(300, '286'),
-  '300');
-
-eq('format: a whole result writes no decimals and groups its digits',
-  formatNumber(1500, '1.234'),
-  '1,500');
-
-// --- The number reader: plain, grouped, signed and bracketed text ---
-
-eq('toNumber: "286" reads as 286', toNumber('286'), 286);
-
-eq('toNumber: "8,584,629" reads as 8584629', toNumber('8,584,629'), 8584629);
-
-eq('toNumber: "$1,234.56" reads as 1234.56', toNumber('$1,234.56'), 1234.56);
-
-eq('toNumber: "(500)" reads as -500', toNumber('(500)'), -500);
-
-eq('toNumber: "286k" reads as no number', toNumber('286k'), null);
-
-eq('toNumber: "N/A" reads as no number', toNumber('N/A'), null);
+// --- The number reader: plain, grouped, signed and bracketed text, and texts with no digits ---
+(function plainText_numberReader() {
+  const rows = [
+    ['286', 286], ['8,584,629', 8584629], ['$1,234.56', 1234.56],
+    ['(500)', -500], ['(1,234)', -1234],
+    ['286k', null], ['N/A', null], ['', null], ['   ', null], ['$', null], ['€', null],
+    [' $ ', null],
+  ];
+  for (const [text, expected] of rows) {
+    eq('number reader: "' + text + '" reads as ' + (expected === null ? 'no number' : expected),
+      toNumber(text), expected);
+  }
+})();
 
 // --- End-to-end magnitude + rounding parity with example table ---
 // 8,584,629           -> 8,500,000
@@ -213,19 +172,6 @@ eq('extractNumbersInText: a list of grouped numbers keeps each number\'s own sep
     out, '10,000 then 1,000');
 })();
 
-// --- The number reader: brackets, and texts with no digits ---
-eq('toNumber: the bracketed number "(1,234)" reads as -1234', toNumber('(1,234)'), -1234);
-
-eq('toNumber: an empty string reads as no number', toNumber(''), null);
-
-eq('toNumber: whitespace only reads as no number', toNumber('   '), null);
-
-eq('toNumber: a dollar sign alone reads as no number', toNumber('$'), null);
-
-eq('toNumber: a euro sign alone reads as no number', toNumber('€'), null);
-
-eq('toNumber: " $ " reads as no number', toNumber(' $ '), null);
-
 // --- Pure cell writes: common shapes, whole and fractional results ---
 eq('pure cell write: pure integer keeps commas',
   writePureCell(8500000, '8,584,629'), '8,500,000');
@@ -270,31 +216,52 @@ eq('pure cell write: a whole result from the bracketed number "(2.85)" -> "(3)"'
 
 // --- Finding dates ---
 
-eq('findDates: the bare year "2018" is a date', findDates('2018') !== null, true);
+const FIND_DATES_CASES = [
+  // [input, is a date, test name]
+  ['2018', true, 'the bare year "2018" is a date'],
+  ['1899', false, 'the bare year "1899" is no date'],
+  ['2100', false, 'the bare year "2100" is no date'],
+  ['2024-03-14', true, '"2024-03-14" is a date'],
+  ['3/14/2024', true, '"3/14/2024" is a date'],
+  ['3-14-2024', true, '"3-14-2024" is a date'],
+  ['March 14, 2024', true, '"March 14, 2024" is a date'],
+  ['14 March 2024', true, '"14 March 2024" is a date'],
+  ['Mar 2024', true, '"Mar 2024" is a date'],
+  ['Sept 2024', true, '"Sept 2024" is a date'],
+  ['1234', false, 'plain number "1234" is no date'],
+  ['hello', false, '"hello" is no date'],
+  ['', false, 'empty text is no date'],
+  ['2020/07/21', true, '"2020/07/21" (ISO slash) is a date'],
+  ['2020 June 21', true, '"2020 June 21" (year-month-day, named month) is a date'],
+  ['3/14/24', true, '"3/14/24" (two-digit year) is a date'],
+  ['06/21/2020', true, '"06/21/2020" (month-day-year slash) is a date'],
+  ['21 June 2020', true, '"21 June 2020" (day-month-year, named month) is a date'],
+  ['2020th', true, '"2020th" (ordinal on a bare year) is a date'],
+  ['7/21st/2020', true, '"7/21st/2020" (ordinal on a numeric part) is a date'],
+  ['market 21, 2015', false, '"market 21, 2015" (word starting like a month) is no date'],
+  ['Marching 4, 2015', false, '"Marching 4, 2015" is no date'],
+  ['Sept. 4, 1998', true, '"Sept. 4, 1998" is a date'],
+  ['MAY 4, 1998', true, '"MAY 4, 1998" is a date'],
+  ['2020-03-14 sales', true, '"2020-03-14 sales" is a date'],
+  ['March 14, 2024¹', true, '"March 14, 2024¹" is a date'],
+  ['Jun 1st, 2020', true, '"Jun 1st, 2020" is a date'],
+  ['21st June 2020', true, '"21st June 2020" is a date'],
+  ['Sales: 2020', false, '"Sales: 2020" is no date'],
+  ['$2,020.00', false, '"$2,020.00" is no date'],
+  ['version 2020.1.3', false, '"version 2020.1.3" is no date'],
+  ['March 14, 2024¹²', true, 'multiple superscripts "March 14, 2024¹²" is a date'],
+  ['March 14, 2024*', true, 'footnote asterisk "March 14, 2024*" is a date'],
+  ['March 14, 2024†', true, 'footnote dagger "March 14, 2024†" is a date'],
+  ['Date: 2020-03-14', true, 'leading label "Date: 2020-03-14" is a date'],
+  ['June 1st 2020', true, '"June 1st 2020" is a date'],
+  ['Q4 2020', false, '"Q4 2020" is no date'],
+  ['2020 revenue', false, '"2020 revenue" is no date'],
+  ['   ', false, 'whitespace only "   " is no date'],
+];
 
-eq('findDates: the bare year "1899" is no date', findDates('1899') !== null, false);
-
-eq('findDates: the bare year "2100" is no date', findDates('2100') !== null, false);
-
-eq('findDates: "2024-03-14" is a date', findDates('2024-03-14') !== null, true);
-
-eq('findDates: "3/14/2024" is a date', findDates('3/14/2024') !== null, true);
-
-eq('findDates: "3-14-2024" is a date', findDates('3-14-2024') !== null, true);
-
-eq('findDates: "March 14, 2024" is a date', findDates('March 14, 2024') !== null, true);
-
-eq('findDates: "14 March 2024" is a date', findDates('14 March 2024') !== null, true);
-
-eq('findDates: "Mar 2024" is a date', findDates('Mar 2024') !== null, true);
-
-eq('findDates: "Sept 2024" is a date', findDates('Sept 2024') !== null, true);
-
-eq('findDates: plain number "1234" is no date', findDates('1234') !== null, false);
-
-eq('findDates: "hello" is no date', findDates('hello') !== null, false);
-
-eq('findDates: empty text is no date', findDates('') !== null, false);
+for (const [input, isDate, name] of FIND_DATES_CASES) {
+  eq(`findDates: ${name}`, findDates(input) !== null, isDate);
+}
 
 // --- Exclusions ---
 
@@ -330,48 +297,30 @@ eq('findDates: empty text is no date', findDates('') !== null, false);
 
 // --- Per-type granularity ---
 
-// Date granularity
-// CONTRACT: roundDateText drops the parts of the date finer than the granularity
-// and changes only the date portion of the cell text. For mixed cells (label +
-// date) the surrounding text is preserved.
-eq('roundDateText: year granularity returns a 4-digit year string',
-  roundDateText('2018', 'year'), '2018');
-
-eq('roundDateText: decade cuts bare year 2018 -> 2010',
-  roundDateText('2018', 'decade'), '2010');
-
-eq('roundDateText: century cuts bare year 2018 -> 2000',
-  roundDateText('2018', 'century'), '2000');
-
-eq('roundDateText: decade in "March 14, 2024" returns year string "2020"',
-  roundDateText('March 14, 2024', 'decade'), '2020');
-
-eq('roundDateText: century in "March 14, 2024" returns year string "2000"',
-  roundDateText('March 14, 2024', 'century'), '2000');
-
-eq('roundDateText: decade in ISO date "2024-03-14" returns "2020"',
-  roundDateText('2024-03-14', 'decade'), '2020');
-
-eq('roundDateText: unparseable input returns the original text unchanged',
-  roundDateText('hello world', 'decade'), 'hello world');
-
-eq('roundDateText: 2020 at decade granularity still returns "2020"',
-  roundDateText('2020', 'decade'), '2020');
-
-eq('roundDateText: mixed cell preserves label, replaces date (ISO dash, decade)',
-  roundDateText('Payment Disbursed on: 2025-04-02', 'decade'), 'Payment Disbursed on: 2020');
-
-eq('roundDateText: mixed cell preserves label, replaces date (ISO dash, year)',
-  roundDateText('Due date: 2024-11-15', 'year'), 'Due date: 2024');
-
-eq('roundDateText: mixed cell preserves label, replaces date (named month, decade)',
-  roundDateText('Filed: March 14, 2024', 'decade'), 'Filed: 2020');
-
-eq('roundDateText: mixed cell preserves trailing text after date',
-  roundDateText('2024-03-14 (estimated)', 'decade'), '2020 (estimated)');
-
-eq('roundDateText: mixed cell preserves label at month granularity',
-  roundDateText('Paid on 2025-04-02', 'month'), 'Paid on 2025-04');
+// Date granularity: a date in a cell drops its parts finer than the
+// granularity, and the words around it stay. Text with no date stays as
+// written.
+(function dateTextGranularity() {
+  const cases = [
+    ['2018',                             'year',    '2018'],
+    ['2018',                             'decade',  '2010'],
+    ['2018',                             'century', '2000'],
+    ['March 14, 2024',                   'decade',  '2020'],
+    ['March 14, 2024',                   'century', '2000'],
+    ['2024-03-14',                       'decade',  '2020'],
+    ['hello world',                      'decade',  'hello world'],
+    ['2020',                             'decade',  '2020'],
+    ['Payment Disbursed on: 2025-04-02', 'decade',  'Payment Disbursed on: 2020'],
+    ['Due date: 2024-11-15',             'year',    'Due date: 2024'],
+    ['Filed: March 14, 2024',            'decade',  'Filed: 2020'],
+    ['2024-03-14 (estimated)',           'decade',  '2020 (estimated)'],
+    ['Paid on 2025-04-02',               'month',   'Paid on 2025-04'],
+  ];
+  for (const [input, granularity, expected] of cases) {
+    eq(`roundDateText: "${input}" at ${granularity} -> "${expected}"`,
+      roundDateText(input, granularity), expected);
+  }
+})();
 
 // Month granularity removes the day and keeps the date's own style.
 (function dateMonthGranularity() {
@@ -419,8 +368,6 @@ eq('roundDateText: mixed cell preserves label at month granularity',
 
 // An ordinal suffix on any part of a date keeps the cell a date, and the
 // suffix goes with the part it follows.
-eq('findDates: "2020th" (ordinal on a bare year) is a date', (findDates('2020th') !== null), true);
-eq('findDates: "7/21st/2020" (ordinal on a numeric part) is a date', (findDates('7/21st/2020') !== null), true);
 eq('roundDateText: "Jun 2015th" at decade -> "2010"', roundDateText('Jun 2015th', 'decade'), '2010');
 eq('roundDateText: "2015-07-21st" at month -> "2015-07"', roundDateText('2015-07-21st', 'month'), '2015-07');
 eq('roundDateText: "2015-07-21st" at year -> "2015"', roundDateText('2015-07-21st', 'year'), '2015');
@@ -435,17 +382,10 @@ eq('roundDateText: "June 3, 2021 to Dec 13, 2096" at month -> "June 2021 to Dec 
 eq('roundDateText: "2019-03-02 and 2096-12-13" at decade -> "2010 and 2090"',
   roundDateText('2019-03-02 and 2096-12-13', 'decade'), '2010 and 2090');
 
-// A month word must be a month name or its short form.
-eq('findDates: "market 21, 2015" (word starting like a month) is no date', (findDates('market 21, 2015') !== null), false);
-eq('findDates: "Marching 4, 2015" is no date', (findDates('Marching 4, 2015') !== null), false);
-eq('findDates: "Sept. 4, 1998" is a date', (findDates('Sept. 4, 1998') !== null), true);
-eq('findDates: "MAY 4, 1998" is a date', (findDates('MAY 4, 1998') !== null), true);
-
-// A date that cannot exist is found, and marked so the cell holds.
-eq('findDates: "2020-13-45" is impossible', findDates('2020-13-45')[0].impossible, true);
-eq('findDates: "June 45, 2020" is impossible', findDates('June 45, 2020')[0].impossible, true);
-eq('findDates: "45/12/2020" is impossible', findDates('45/12/2020')[0].impossible, true);
-eq('findDates: "13/13/2020" is impossible', findDates('13/13/2020')[0].impossible, true);
+// A date that cannot exist is found, and marked so the date stays as written.
+for (const input of ['2020-13-45', 'June 45, 2020', '45/12/2020', '13/13/2020']) {
+  eq(`findDates: "${input}" is impossible`, findDates(input)[0].impossible, true);
+}
 eq('roundDateText: "2020-13-45" stays as written', roundDateText('2020-13-45', 'year'), '2020-13-45');
 
 // A worked example: every granularity cuts, none rounds.
@@ -461,13 +401,13 @@ eq('roundDateText: December 13, 2096 at century -> 2000',
 // minute of the clock goes down, so no time passes midnight; seconds drop.
 const CLOCK_TIME_CASES = [
   // [input, granularity, expected, what the case covers]
-  ['14:29:30', 'hour', '14:00', 'minutes and seconds read once, below the half hour'],
+  ['14:29:30', 'hour', '14:00', 'below the half hour rounds down, with seconds'],
   ['14:30:00', 'hour', '15:00', 'the half hour rounds up'],
   ['14:30', 'hour', '15:00', 'the half hour rounds up with no seconds'],
   ['14:31', 'hour', '15:00', 'past the half hour rounds up'],
   ['14:29', 'hour', '14:00', 'below the half hour rounds down'],
-  ['3:45 PM', 'hour', '4:00 PM', 'a twelve-hour time keeps its meridiem'],
-  ['2:45pm', 'hour', '3:00pm', 'a lowercase meridiem keeps its case'],
+  ['3:45 PM', 'hour', '4:00 PM', 'a twelve-hour time keeps its AM/PM'],
+  ['2:45pm', 'hour', '3:00pm', 'a lowercase AM/PM keeps its case'],
   ['11:45 AM', 'hour', '12:00 PM', 'the morning rounds up across noon'],
   ['12:45 PM', 'hour', '1:00 PM', 'noon hour rounds up to one'],
   ['12:45 AM', 'hour', '1:00 AM', 'midnight hour rounds up to one'],
@@ -478,8 +418,8 @@ const CLOCK_TIME_CASES = [
   ['23:45', 'hour', '23:00', 'the last hour goes down'],
   ['23:30', 'hour', '23:00', 'the last hour goes down at the half hour'],
   ['11:45 PM', 'hour', '11:00 PM', 'the last hour goes down with PM'],
-  ['11:58 p.m.', 'hour', '11:00 p.m.', 'the last hour goes down with a dotted meridiem'],
-  ['11:45', 'hour', '11:00', 'an hour of 11 with no meridiem goes down'],
+  ['11:58 p.m.', 'hour', '11:00 p.m.', 'the last hour goes down with a dotted AM/PM'],
+  ['11:45', 'hour', '11:00', 'an hour of 11 with no AM/PM goes down'],
   ['23:59:45', 'hour', '23:00', 'the last minute goes down at hour'],
   ['14:29:30', 'minute', '14:30', 'thirty seconds rounds up'],
   ['14:29:29', 'minute', '14:29', 'below thirty seconds rounds down'],
@@ -489,7 +429,7 @@ const CLOCK_TIME_CASES = [
   ['23:58:45', 'minute', '23:59', 'the last hour still rounds up to its last minute'],
   ['23:59:45', 'minute', '23:59', 'the last minute goes down'],
   ['11:59:45 PM', 'minute', '11:59 PM', 'the last minute goes down with PM'],
-  ['11:59:45', 'minute', '11:59', 'the last minute of an hour of 11 with no meridiem goes down'],
+  ['11:59:45', 'minute', '11:59', 'the last minute of an hour of 11 with no AM/PM goes down'],
   ['09:05:40', 'minute', '09:06', 'a padded hour keeps its padding at minute'],
 ];
 
@@ -542,9 +482,8 @@ eq('roundTimeCell: an ISO date-time with a second past 59 stays as written',
   eq('roundTimeCell: no time in the last hour passes midnight', crossed, []);
 })();
 
-// roundClockTime: the one rounding rule both paths call. It takes the hour as
-// written and returns it in the same convention.
-eq('roundClockTime: twenty-four hour, hour',
+// --- roundClockTime returns the rounded time in the convention it took, or null when it cannot round ---
+eq('roundClockTime: 14:29:30 with no AM/PM at hour -> 14:00',
   roundClockTime({ hour: 14, minute: 29, second: 30 }, 'hour'), { hour: 14, minute: 0, isPm: null });
 eq('roundClockTime: twelve hour carries across noon at minute',
   roundClockTime({ hour: 11, minute: 59, second: 30, isPm: false }, 'minute'), { hour: 12, minute: 0, isPm: true });
@@ -554,10 +493,10 @@ eq('roundClockTime: a twelve-hour hour of 0 -> null',
   roundClockTime({ hour: 0, minute: 15, second: 0, isPm: false }, 'hour'), null);
 eq('roundClockTime: an hour of 11 with no AM/PM goes down',
   roundClockTime({ hour: 11, minute: 45, second: 0 }, 'hour'), { hour: 11, minute: 0, isPm: null });
-eq('roundClockTime: an hour of 11 on the twenty-four hour clock rounds up',
+eq('roundClockTime: an hour of 11 on the 24-hour clock rounds up',
   roundClockTime({ hour: 11, minute: 45, second: 0, isTwentyFourHour: true }, 'hour'),
   { hour: 12, minute: 0, isPm: null });
-eq('roundClockTime: hour 23 on the twenty-four hour clock goes down',
+eq('roundClockTime: hour 23 on the 24-hour clock goes down',
   roundClockTime({ hour: 23, minute: 45, second: 0, isTwentyFourHour: true }, 'hour'),
   { hour: 23, minute: 0, isPm: null });
 
@@ -577,7 +516,7 @@ eq('roundTimeCell: one-digit-hour date-time rounds like a two-digit one',
 
 const ISO_DATE_TIME_CASES = [
   // [input, granularity, expected, what the case covers]
-  ['2026-01-01T14:29:30', 'hour', '2026-01-01 14:00', 'minutes and seconds read once'],
+  ['2026-01-01T14:29:30', 'hour', '2026-01-01 14:00', 'below the half hour rounds down'],
   ['2026-01-01T14:29:30', 'minute', '2026-01-01 14:30', 'thirty seconds rounds up'],
   ['2026-01-01T14:29:29', 'minute', '2026-01-01 14:29', 'below thirty seconds rounds down'],
   ['2026-11-09T23:45', 'hour', '2026-11-09 23:00', 'the last hour goes down'],
@@ -604,44 +543,47 @@ for (const [input, granularity, expected, covers] of ISO_DATE_TIME_CASES) {
 eq('roundTimeCell: an ISO date-time already in the result form is unchanged',
   roundTimeCell('2025-11-26 16:16', 'minute'), null);
 
-// --- Offsets and num_top read from a setting value ---
+// --- The offset is the setting value when it lies from -20 to 20, else the fallback ---
 
-eq('resolveOffset: null -> fallback', resolveOffset(null, -0.5), -0.5);
+(function resolveOffset_readsEachValue() {
+  const fallback = -0.5;
+  const cases = [
+    [null, fallback],
+    [undefined, fallback],
+    ['', fallback],
+    ['-1.5', -1.5],
+    [-2, -2],
+    ['abc', fallback],
+    ['-99', fallback],
+    ['99', fallback],
+    ['-20', -20],
+    ['20', 20],
+  ];
+  for (const [value, expected] of cases) {
+    eq(`resolveOffset: ${JSON.stringify(value)} -> ${expected === fallback ? 'fallback' : expected}`,
+      resolveOffset(value, fallback), expected);
+  }
+})();
 
-eq('resolveOffset: undefined -> fallback', resolveOffset(undefined, -0.5), -0.5);
+// --- num_top is the setting value rounded down when it is 1 or more, else the fallback ---
 
-eq('resolveOffset: "" -> fallback', resolveOffset('', -0.5), -0.5);
+(function resolveNumTop_readsEachValue() {
+  const fallback = 1;
+  const cases = [
+    [null, fallback],
+    ['', fallback],
+    ['3', 3],
+    [0, fallback],
+    ['-2', fallback],
+    ['2.7', 2],
+  ];
+  for (const [value, expected] of cases) {
+    eq(`resolveNumTop: ${JSON.stringify(value)} -> ${expected === fallback ? 'fallback' : expected}`,
+      resolveNumTop(value, fallback), expected);
+  }
+})();
 
-eq('resolveOffset: "-1.5" -> -1.5', resolveOffset('-1.5', -0.5), -1.5);
-
-eq('resolveOffset: -2 -> -2', resolveOffset(-2, -0.5), -2);
-
-eq('resolveOffset: "abc" -> fallback', resolveOffset('abc', -0.5), -0.5);
-
-eq('resolveOffset: "-99" -> fallback',
-  resolveOffset('-99', -0.5), -0.5);
-
-eq('resolveOffset: "99" -> fallback',
-  resolveOffset('99', -0.5), -0.5);
-
-eq('resolveOffset: "-20" -> -20', resolveOffset('-20', -0.5), -20);
-
-eq('resolveOffset: "20" -> 20', resolveOffset('20', -0.5), 20);
-
-eq('resolveNumTop: null -> fallback', resolveNumTop(null, 1), 1);
-
-eq('resolveNumTop: "" -> fallback', resolveNumTop('', 1), 1);
-
-eq('resolveNumTop: "3" -> 3', resolveNumTop('3', 1), 3);
-
-eq('resolveNumTop: 0 -> fallback',
-  resolveNumTop(0, 1), 1);
-
-eq('resolveNumTop: "-2" -> fallback',
-  resolveNumTop('-2', 1), 1);
-
-eq('resolveNumTop: "2.7" -> 2',
-  resolveNumTop('2.7', 1), 2);
+// --- With every setting value blank, the offsets and num_top hold the DR_DEFAULTS values ---
 
 // A blank offset or top-band count falls back to DR_DEFAULTS, the one
 // defaults record, so an edit there reaches every table.
@@ -660,204 +602,181 @@ eq('resolveNumTop: "2.7" -> 2',
 // --- Steps and their labels ---
 
 (function formatStep_labelsEachStep() {
-  eq('formatStep: 5000 -> "5k"', formatStep(5000), '5k');
-  eq('formatStep: 500 -> "500"', formatStep(500), '500');
-  eq('formatStep: 2_500_000 -> "2.5M"', formatStep(2500000), '2.5M');
-  eq('formatStep: 1e9 -> "1B"', formatStep(1e9), '1B');
-  eq('formatStep: 2.5 -> "2.5"', formatStep(2.5), '2.5');
-  eq('formatStep: 0.25 -> "0.25"', formatStep(0.25), '0.25');
-  eq('formatStep: 1 -> "1"', formatStep(1), '1');
-  eq('formatStep: 0 -> "0"', formatStep(0), '0');
+  const cases = [
+    [5000, '5k'],
+    [500, '500'],
+    [2500000, '2.5M'],
+    [1e9, '1B'],
+    [2.5, '2.5'],
+    [0.25, '0.25'],
+    [1, '1'],
+    [0, '0'],
+  ];
+  for (const [step, expected] of cases) {
+    eq(`formatStep: ${step} -> "${expected}"`, formatStep(step), expected);
+  }
 })();
 
 (function stepForOffset_stepOfEachOffset() {
-  eq('stepForOffset(27136, 0) = 10000', stepForOffset(27136, 0), 10000);
-  eq('stepForOffset(27136, -0.5) = 5000', stepForOffset(27136, -0.5), 5000);
-  eq('stepForOffset(27136, -1) = 1000', stepForOffset(27136, -1), 1000);
-  eq('stepForOffset(0, -0.5) = 0', stepForOffset(0, -0.5), 0);
+  const cases = [
+    [27136, 0, 10000],
+    [27136, -0.5, 5000],
+    [27136, -1, 1000],
+    [0, -0.5, 0],
+  ];
+  for (const [num, offset, expected] of cases) {
+    eq(`stepForOffset(${num}, ${offset}) = ${expected}`, stepForOffset(num, offset), expected);
+  }
 })();
 
-// --- Range expressions ---
+// --- Column letters stand for a zero-based column index, and other text for null ---
 
-// lettersToColIndex
-eq('lettersToColIndex: A -> 0', lettersToColIndex('A'), 0);
-
-eq('lettersToColIndex: B -> 1', lettersToColIndex('B'), 1);
-
-eq('lettersToColIndex: Z -> 25', lettersToColIndex('Z'), 25);
-
-eq('lettersToColIndex: AA -> 26', lettersToColIndex('AA'), 26);
-
-eq('lettersToColIndex: AB -> 27', lettersToColIndex('AB'), 27);
-
-eq('lettersToColIndex: a -> 0', lettersToColIndex('a'), 0);
-
-eq('lettersToColIndex: A1 -> null', lettersToColIndex('A1'), null);
-
-// parseRangeExpr
-eq('parseRangeExpr: empty -> null ranges (whole table)',
-  parseRangeExpr(''), { ranges: null });
-
-eq('parseRangeExpr: whitespace -> null ranges',
-  parseRangeExpr('   '), { ranges: null });
-
-(function expr_singleColumn() {
-  const r = parseRangeExpr('A');
-  eq('parseRangeExpr: "A" -> whole column A',
-    r, { ranges: [{ colMin: 0, colMax: 0, rowMin: 0, rowMax: Infinity }] });
+(function lettersToColIndex_readsEachValue() {
+  const cases = [
+    ['A', 0],
+    ['B', 1],
+    ['Z', 25],
+    ['AA', 26],
+    ['AB', 27],
+    ['a', 0],
+    ['A1', null],
+  ];
+  for (const [letters, expected] of cases) {
+    eq(`lettersToColIndex: ${letters} -> ${expected}`, lettersToColIndex(letters), expected);
+  }
 })();
 
-(function expr_columnRange() {
-  const r = parseRangeExpr('A:D');
-  eq('parseRangeExpr: "A:D" -> columns 0-3 all rows',
-    r, { ranges: [{ colMin: 0, colMax: 3, rowMin: 0, rowMax: Infinity }] });
+// --- Each range expression stands for its row and column bounds, and a blank one for no ranges ---
+
+// Row numbers in these names are literal row numbers, as the range
+// expression writes them; the bounds hold zero-based indexes.
+(function parseRangeExpr_readsBounds() {
+  const cases = [
+    ['', 'no ranges (whole table)', { ranges: null }],
+    ['   ', 'no ranges (whole table)', { ranges: null }],
+    ['A', 'whole column A',
+      { ranges: [{ colMin: 0, colMax: 0, rowMin: 0, rowMax: Infinity }] }],
+    ['A:D', 'columns A to D, every row',
+      { ranges: [{ colMin: 0, colMax: 3, rowMin: 0, rowMax: Infinity }] }],
+    ['1:10', 'rows 1 to 10, every column',
+      { ranges: [{ colMin: 0, colMax: Infinity, rowMin: 0, rowMax: 9 }] }],
+    ['B2:E8', 'rows 2 to 8 of columns B to E',
+      { ranges: [{ colMin: 1, colMax: 4, rowMin: 1, rowMax: 7 }] }],
+    ['G3:G', 'column G from row 3 down',
+      { ranges: [{ colMin: 6, colMax: 6, rowMin: 2, rowMax: Infinity }] }],
+    ['G:G3', 'column G up to row 3',
+      { ranges: [{ colMin: 6, colMax: 6, rowMin: 0, rowMax: 2 }] }],
+    ['C5', 'the single cell at row 5 of column C',
+      { ranges: [{ colMin: 2, colMax: 2, rowMin: 4, rowMax: 4 }] }],
+    // Swapped endpoints
+    ['A5:A2', 'rows 2 to 5 of column A',
+      { ranges: [{ colMin: 0, colMax: 0, rowMin: 1, rowMax: 4 }] }],
+  ];
+  for (const [expr, readsAs, expected] of cases) {
+    eq(`parseRangeExpr: "${expr}" -> ${readsAs}`, parseRangeExpr(expr), expected);
+  }
 })();
 
-(function expr_rowRange() {
-  const r = parseRangeExpr('1:10');
-  eq('parseRangeExpr: "1:10" -> rows 0-9 all cols',
-    r, { ranges: [{ colMin: 0, colMax: Infinity, rowMin: 0, rowMax: 9 }] });
+// --- A range expression holds one range per part between commas or semicolons ---
+
+(function parseRangeExpr_countsRanges() {
+  const cases = [
+    ['{A1:E8, G3:G, I4:K5}', 3],
+    ['A1:B2, D:D', 2],
+    ['A; B; C', 3],
+  ];
+  for (const [expr, expected] of cases) {
+    eq(`parseRangeExpr: "${expr}" -> ${expected} ranges`, parseRangeExpr(expr).ranges.length, expected);
+  }
 })();
 
-(function expr_rect() {
-  const r = parseRangeExpr('B2:E8');
-  eq('parseRangeExpr: "B2:E8" -> rect (1,1)-(7,4)',
-    r, { ranges: [{ colMin: 1, colMax: 4, rowMin: 1, rowMax: 7 }] });
+// --- The result for a range expression with a part that does not parse holds an error ---
+
+(function parseRangeExpr_errors() {
+  for (const expr of ['A:B:C', '1A', '@#$']) {
+    eq(`parseRangeExpr: "${expr}" -> error`, typeof parseRangeExpr(expr).error, 'string');
+  }
 })();
 
-(function expr_openEnd() {
-  const r = parseRangeExpr('G3:G');
-  eq('parseRangeExpr: "G3:G" -> column G from row 2 down',
-    r, { ranges: [{ colMin: 6, colMax: 6, rowMin: 2, rowMax: Infinity }] });
-})();
+// --- A cell inside any range is in range, and every cell is when there are no ranges ---
 
-(function expr_singleCell() {
-  const r = parseRangeExpr('C5');
-  eq('parseRangeExpr: "C5" -> single cell (4,2)',
-    r, { ranges: [{ colMin: 2, colMax: 2, rowMin: 4, rowMax: 4 }] });
-})();
-
-(function expr_union() {
-  const r = parseRangeExpr('{A1:E8, G3:G, I4:K5}');
-  eq('parseRangeExpr: "{A1:E8, G3:G, I4:K5}" -> 3 ranges',
-    r.ranges.length, 3);
-})();
-
-(function expr_unionNoBraces() {
-  const r = parseRangeExpr('A1:B2, D:D');
-  eq('parseRangeExpr: "A1:B2, D:D" -> 2 ranges',
-    r.ranges.length, 2);
-})();
-
-(function expr_semicolons() {
-  const r = parseRangeExpr('A; B; C');
-  eq('parseRangeExpr: "A; B; C" -> 3 ranges',
-    r.ranges.length, 3);
-})();
-
-(function expr_invalid() {
-  const r = parseRangeExpr('A:B:C');
-  eq('parseRangeExpr: "A:B:C" -> error',
-    typeof r.error, 'string');
-})();
-
-(function expr_invalidGarbage() {
-  const r = parseRangeExpr('1A');
-  eq('parseRangeExpr: "1A" -> error',
-    typeof r.error, 'string');
-  const r2 = parseRangeExpr('@#$');
-  eq('parseRangeExpr: "@#$" -> error',
-    typeof r2.error, 'string');
-})();
-
-// Open-ended in either direction
-eq('parseRangeExpr: "G:G3" -> column G up to row 3',
-  parseRangeExpr('G:G3'),
-  { ranges: [{ colMin: 6, colMax: 6, rowMin: 0, rowMax: 2 }] });
-
-// Swapped endpoints normalize
-eq('parseRangeExpr: "A5:A2" -> rows 1-4 of column A',
-  parseRangeExpr('A5:A2'),
-  { ranges: [{ colMin: 0, colMax: 0, rowMin: 1, rowMax: 4 }] });
-
-// isInRanges
-(function isIn_null() {
-  eq('isInRanges: null ranges -> true',
-    isInRanges(5, 5, null), true);
-})();
-
-(function isIn_inside() {
-  const ranges = [{ colMin: 1, colMax: 3, rowMin: 1, rowMax: 5 }];
-  eq('isInRanges: (2,2) in B2:D6 -> true', isInRanges(2, 2, ranges), true);
-  eq('isInRanges: (1,1) in B2:D6 -> true',  isInRanges(1, 1, ranges), true);
-  eq('isInRanges: (2,0) in B2:D6 -> false',  isInRanges(2, 0, ranges), false);
-  eq('isInRanges: (0,2) in B2:D6 -> false',  isInRanges(0, 2, ranges), false);
-})();
-
-(function isIn_unionMembership() {
-  const ranges = [
+(function isInRanges_readsEachCell() {
+  const b2ToD6 = [{ colMin: 1, colMax: 3, rowMin: 1, rowMax: 5 }];
+  const a1ToB2OrF3Down = [
     { colMin: 0, colMax: 1, rowMin: 0, rowMax: 1 },
     { colMin: 5, colMax: 5, rowMin: 2, rowMax: Infinity }
   ];
-  eq('isInRanges: (0,0) in A1:B2 or F3:F -> true', isInRanges(0, 0, ranges), true);
-  eq('isInRanges: (100,5) in A1:B2 or F3:F -> true', isInRanges(100, 5, ranges), true);
-  eq('isInRanges: (2,2) in A1:B2 or F3:F -> false', isInRanges(2, 2, ranges), false);
+  const cases = [
+    // [rowIndex, columnIndex, ranges, where, expected]
+    [5, 5, null, 'with null ranges', true],
+    [2, 2, b2ToD6, 'in B2:D6', true],
+    [1, 1, b2ToD6, 'in B2:D6', true],
+    [2, 0, b2ToD6, 'in B2:D6', false],
+    [0, 2, b2ToD6, 'in B2:D6', false],
+    [0, 0, a1ToB2OrF3Down, 'in A1:B2 or F3:F', true],
+    [100, 5, a1ToB2OrF3Down, 'in A1:B2 or F3:F', true],
+    [2, 2, a1ToB2OrF3Down, 'in A1:B2 or F3:F', false],
+  ];
+  for (const [rowIndex, columnIndex, ranges, where, expected] of cases) {
+    eq(`isInRanges: (${rowIndex},${columnIndex}) ${where} -> ${expected}`,
+      isInRanges(rowIndex, columnIndex, ranges), expected);
+  }
+})();
+
+// --- Column letters in a range expression stand for the same column in either case ---
+
+(function f4g8_lowercase() {
+  const r = parseRangeExpr('f4:g8');
+  eq('parseRangeExpr: "f4:g8" -> no error',
+    typeof r.error, 'undefined');
+  eq('parseRangeExpr: "f4:g8" -> one range',
+    r.ranges && r.ranges.length, 1);
+  const rng = r.ranges && r.ranges[0];
+  eq('parseRangeExpr: "f4:g8" colMin=5', rng && rng.colMin, 5);
+  eq('parseRangeExpr: "f4:g8" colMax=6', rng && rng.colMax, 6);
+  eq('parseRangeExpr: "f4:g8" rowMin=3', rng && rng.rowMin, 3);
+  eq('parseRangeExpr: "f4:g8" rowMax=7', rng && rng.rowMax, 7);
+})();
+
+(function F4G8_uppercase() {
+  const r = parseRangeExpr('F4:G8');
+  eq('parseRangeExpr: "F4:G8" -> no error',
+    typeof r.error, 'undefined');
+  const rng = r.ranges && r.ranges[0];
+  eq('parseRangeExpr: "F4:G8" colMin=5', rng && rng.colMin, 5);
+  eq('parseRangeExpr: "F4:G8" colMax=6', rng && rng.colMax, 6);
+  eq('parseRangeExpr: "F4:G8" rowMin=3', rng && rng.rowMin, 3);
+  eq('parseRangeExpr: "F4:G8" rowMax=7', rng && rng.rowMax, 7);
 })();
 
 // --- Range expressions with a partial endpoint ---
 
-// Lowercase letters read as uppercase
-(function f4g8_lowercase() {
-  const r = parseRangeExpr('f4:g8');
-  eq('partial range: "f4:g8" -> no error',
-    typeof r.error, 'undefined');
-  eq('partial range: "f4:g8" -> one range',
-    r.ranges && r.ranges.length, 1);
-  const rng = r.ranges && r.ranges[0];
-  eq('partial range: "f4:g8" colMin=5', rng && rng.colMin, 5);
-  eq('partial range: "f4:g8" colMax=6', rng && rng.colMax, 6);
-  eq('partial range: "f4:g8" rowMin=3', rng && rng.rowMin, 3);
-  eq('partial range: "f4:g8" rowMax=7', rng && rng.rowMax, 7);
-})();
-
-// Case-insensitive: uppercase F4:G8 must also work
-(function F4G8_uppercase() {
-  const r = parseRangeExpr('F4:G8');
-  eq('partial range: "F4:G8" -> no error',
-    typeof r.error, 'undefined');
-  const rng = r.ranges && r.ranges[0];
-  eq('partial range: "F4:G8" colMin=5', rng && rng.colMin, 5);
-  eq('partial range: "F4:G8" colMax=6', rng && rng.colMax, 6);
-  eq('partial range: "F4:G8" rowMin=3', rng && rng.rowMin, 3);
-  eq('partial range: "F4:G8" rowMax=7', rng && rng.rowMax, 7);
-})();
-
 // B2:D (col+row on left, col-only on right) -> open row end
 (function B2D_partial() {
   const r = parseRangeExpr('B2:D');
-  eq('partial range: "B2:D" -> no error',
+  eq('parseRangeExpr: "B2:D" -> no error',
     typeof r.error, 'undefined');
-  eq('partial range: "B2:D" -> one range',
+  eq('parseRangeExpr: "B2:D" -> one range',
     r.ranges && r.ranges.length, 1);
   const rng = r.ranges && r.ranges[0];
-  eq('partial range: "B2:D" colMin=1', rng && rng.colMin, 1);
-  eq('partial range: "B2:D" colMax=3', rng && rng.colMax, 3);
-  eq('partial range: "B2:D" rowMin=1', rng && rng.rowMin, 1);
-  eq('partial range: "B2:D" rowMax=Infinity', rng && rng.rowMax, Infinity);
+  eq('parseRangeExpr: "B2:D" colMin=1', rng && rng.colMin, 1);
+  eq('parseRangeExpr: "B2:D" colMax=3', rng && rng.colMax, 3);
+  eq('parseRangeExpr: "B2:D" rowMin=1', rng && rng.rowMin, 1);
+  eq('parseRangeExpr: "B2:D" rowMax=Infinity', rng && rng.rowMax, Infinity);
 })();
 
 // B:D5 (col-only on left, col+row on right) -> open row start
 (function BD5_partial() {
   const r = parseRangeExpr('B:D5');
-  eq('partial range: "B:D5" -> no error',
+  eq('parseRangeExpr: "B:D5" -> no error',
     typeof r.error, 'undefined');
-  eq('partial range: "B:D5" -> one range',
+  eq('parseRangeExpr: "B:D5" -> one range',
     r.ranges && r.ranges.length, 1);
   const rng = r.ranges && r.ranges[0];
-  eq('partial range: "B:D5" colMin=1', rng && rng.colMin, 1);
-  eq('partial range: "B:D5" colMax=3', rng && rng.colMax, 3);
-  eq('partial range: "B:D5" rowMin=0', rng && rng.rowMin, 0);
-  eq('partial range: "B:D5" rowMax=4', rng && rng.rowMax, 4);
+  eq('parseRangeExpr: "B:D5" colMin=1', rng && rng.colMin, 1);
+  eq('parseRangeExpr: "B:D5" colMax=3', rng && rng.colMax, 3);
+  eq('parseRangeExpr: "B:D5" rowMin=0', rng && rng.rowMin, 0);
+  eq('parseRangeExpr: "B:D5" rowMax=4', rng && rng.rowMax, 4);
 })();
 
 // A brace union of a rectangle and an open column
@@ -878,46 +797,21 @@ eq('parseRangeExpr: "A5:A2" -> rows 1-4 of column A',
 // Numbers inside quotes
 // ---------------------------------------------------------------------------
 
-// --- getQuoteMaskedRanges unit tests ---
+// --- Each balanced ASCII double-quoted span is one masked range ---
 
 (function quoteMaskedRangesUnit() {
-  // Single quoted span at position 0
-  const r1 = getQuoteMaskedRanges('"3 musketeers"');
-  eq('quoteMasked: "3 musketeers" -> one range',
-    r1.length, 1);
-  eq('quoteMasked: "3 musketeers" start=0',
-    r1[0].start, 0);
-  eq('quoteMasked: "3 musketeers" end=14',
-    r1[0].end, 14);
-
-  // Quoted span mid-string
-  const text2 = 'He said "the answer is 42", but 7 disagreed.';
-  const r2 = getQuoteMaskedRanges(text2);
-  eq('quoteMasked: mid-string span -> one range',
-    r2.length, 1);
-  eq('quoteMasked: mid-string span start=8',
-    r2[0].start, 8);
-  // "the answer is 42" = 18 chars, starts at 8 -> ends at 26
-  eq('quoteMasked: mid-string span end=26',
-    r2[0].end, 26);
-
-  // Two separate quoted spans — must NOT be merged
-  const text3 = 'a "1" and "2" b';
-  const r3 = getQuoteMaskedRanges(text3);
-  eq('quoteMasked: two spans -> two ranges (not merged)',
-    r3.length, 2);
-  eq('quoteMasked: first span start=2', r3[0].start, 2);
-  eq('quoteMasked: first span end=5',   r3[0].end, 5);
-  eq('quoteMasked: second span start=10', r3[1].start, 10);
-  eq('quoteMasked: second span end=13',   r3[1].end, 13);
-
-  // Unbalanced quote -> zero ranges
-  eq('quoteMasked: unbalanced "hi -> zero ranges',
-    getQuoteMaskedRanges('He said "hi').length, 0);
-
-  // Empty string -> zero ranges
-  eq('quoteMasked: empty string -> zero ranges',
-    getQuoteMaskedRanges('').length, 0);
+  const cases = [
+    ['"3 musketeers" in quotes yields one range, 0 to 14', '"3 musketeers"', [{ start: 0, end: 14 }]],
+    ['a mid-string span yields one range, 8 to 26', 'He said "the answer is 42", but 7 disagreed.',
+      [{ start: 8, end: 26 }]],
+    ['two spans yield two ranges, 2 to 5 and 10 to 13, not merged', 'a "1" and "2" b',
+      [{ start: 2, end: 5 }, { start: 10, end: 13 }]],
+    ['unbalanced "hi yields no range', 'He said "hi', []],
+    ['empty string yields no range', '', []],
+  ];
+  for (const [name, text, expected] of cases) {
+    eq('quoteMasked: ' + name, getQuoteMaskedRanges(text), expected);
+  }
 })();
 
 // --- Inline filtering: only 7 remains after quoting "the answer is 42" ---
@@ -929,23 +823,21 @@ eq('parseRangeExpr: "A5:A2" -> rows 1-4 of column A',
   const filtered = matches.filter(m =>
     !overlapsMaskedRange(quoteRanges, m.index, m.index + m.numStr.length)
   );
-  eq('quoteFilter: before filter match count includes 42',
+  eq('quoted number: the text holds 42 as a number',
     matches.some(m => m.num === 42), true);
-  eq('quoteFilter: after filter 42 is dropped',
+  eq('quoted number: 42 inside the quotes is masked',
     filtered.some(m => m.num === 42), false);
-  eq('quoteFilter: after filter 7 remains',
+  eq('quoted number: 7 outside the quotes is not masked',
     filtered.some(m => m.num === 7), true);
-  eq('quoteFilter: after filter only one match remains',
+  eq('quoted number: only 7 stays unmasked',
     filtered.length, 1);
 })();
 
-// --- Scope guards ---
+// --- Only ASCII double quotes mask a number ---
 
 (function quoteScopeGuards() {
-  // Single quotes: numbers inside '...' are not masked (out of scope)
   const singleQuote = "He said '42' and 7.";
   const sqMatches = extractNumbersInText(singleQuote);
-  // getQuoteMaskedRanges only handles ASCII double-quotes — single quotes ignored
   const sqRanges = getQuoteMaskedRanges(singleQuote);
   eq('scope guard: single quotes not masked (zero quote ranges)',
     sqRanges.length, 0);
@@ -953,19 +845,15 @@ eq('parseRangeExpr: "A5:A2" -> rows 1-4 of column A',
     sqMatches.filter(m => !overlapsMaskedRange(sqRanges, m.index, m.index + m.numStr.length))
       .some(m => m.num === 42), true);
 
-  // Typographic quotes: “...” are NOT masked
   const typoQuote = '“the answer is 42” but 7.';
   const tqRanges = getQuoteMaskedRanges(typoQuote);
   eq('scope guard: typographic “...” not masked (zero quote ranges)',
     tqRanges.length, 0);
-  // Both 42 and 7 survive unfiltered
   const tqMatches = extractNumbersInText(typoQuote);
   const tqFiltered = tqMatches.filter(m => !overlapsMaskedRange(tqRanges, m.index, m.index + m.numStr.length));
   eq('scope guard: 42 inside typographic quotes is not masked',
     tqFiltered.some(m => m.num === 42), true);
 
-  // Mixed: one balanced ASCII pair and a bare number
-  // 'he said "foo 5" and 10' -> 5 is masked, 10 is not
   const mixed = 'he said "foo 5" and 10';
   const mxRanges = getQuoteMaskedRanges(mixed);
   const mxMatches = extractNumbersInText(mixed);
@@ -1009,7 +897,7 @@ eq('parseRangeExpr: "A5:A2" -> rows 1-4 of column A',
     isEraYear('Revenue 3,000,000', 'Revenue '.length, '3,000,000'), false);
   eq('era: bare "2898" (no marker) is NOT an era year',
     isEraYear('2898', 0, '2898'), false);
-  eq('era: "ADELAIDE 12" does NOT match (AD inside a word)',
+  eq('era: "ADELAIDE 12" → 12 is NOT an era year (AD inside a word)',
     isEraYear('ADELAIDE 12', 'ADELAIDE '.length, '12'), false);
 
   // Lowercase, period-less marker letters are ordinary words/abbreviations, not
@@ -1027,11 +915,11 @@ eq('parseRangeExpr: "A5:A2" -> rows 1-4 of column A',
 })();
 
 // =============================================================================
-// Date rounding to year display tests
+// A date at year, decade, or century becomes its year, decade, or century
 // =============================================================================
 
 // ---------------------------------------------------------------------------
-// Worked-examples table
+// A named-month date and a bare year at year, decade, and century
 // ---------------------------------------------------------------------------
 (function dateRoundWorkedExamples() {
   const cases = [
@@ -1106,8 +994,7 @@ eq('parseRangeExpr: "A5:A2" -> rows 1-4 of column A',
 })();
 
 // ---------------------------------------------------------------------------
-// roundDateText returns a 4-digit year string for a pure date cell read
-// by the classification pass. The date object is passed in, bypassing text parsing.
+// A date passed in at year, decade, or century becomes a four-digit year
 // ---------------------------------------------------------------------------
 (function dateRoundReturnType() {
   for (const year of [2020, 1975, 2000, 2099]) {
@@ -1136,139 +1023,12 @@ eq('parseRangeExpr: "A5:A2" -> rows 1-4 of column A',
 })();
 
 // ---------------------------------------------------------------------------
-// findDates finds a date in each of these shapes.
-// ---------------------------------------------------------------------------
-(function findDates_dateShapes() {
-  eq('findDates: "2020/07/21" (ISO slash) is a date',  (findDates('2020/07/21') !== null), true);
-  eq('findDates: "2020 June 21" (year-month-day, named month) is a date', (findDates('2020 June 21') !== null), true);
-  eq('findDates: "3/14/24" (two-digit year) is a date', (findDates('3/14/24') !== null), true);
-  eq('findDates: "06/21/2020" (month-day-year slash) is a date',  (findDates('06/21/2020') !== null), true);
-  eq('findDates: "21 June 2020" (day-month-year, named month) is a date', (findDates('21 June 2020') !== null), true);
-})();
-
-// ---------------------------------------------------------------------------
 // Boundary semantics — a date never leaves its own year, decade, or century.
 // ---------------------------------------------------------------------------
 (function dateRoundBoundarySemantics() {
   eq('boundary: Dec 31, 2029 decade -> 2020', roundDateText('Dec 31, 2029', 'decade'), '2020');
   eq('boundary: Jan 1, 2030 decade -> 2030', roundDateText('Jan 1, 2030', 'decade'), '2030');
   eq('boundary: Dec 31, 2099 century -> 2000', roundDateText('Dec 31, 2099', 'century'), '2000');
-})();
-
-// ---------------------------------------------------------------------------
-// Sign-aware half-step, order of magnitude floor, and a fractional offset above 1 in
-// size never returning less than the integer offset nearer zero
-// ---------------------------------------------------------------------------
-(function halfStepFloorCases() {
-  // 27 cases: {87M, 47M, 17M} x {+2, +1.5, +1, +0.5, 0, -0.5, -1, -1.5, -2}
-  const cases = [
-    { v: 87054321, expected: { '2': 10000000, '1.5': 100000000, '1': 100000000,
-      '0.5': 100000000, '0': 90000000, '-0.5': 85000000, '-1': 87000000,
-      '-1.5': 87000000, '-2': 87100000 } },
-    { v: 47054321, expected: { '2': 10000000, '1.5': 10000000, '1': 10000000,
-      '0.5': 50000000, '0': 50000000, '-0.5': 45000000, '-1': 47000000,
-      '-1.5': 47000000, '-2': 47100000 } },
-    { v: 17054321, expected: { '2': 10000000, '1.5': 10000000, '1': 10000000,
-      '0.5': 10000000, '0': 20000000, '-0.5': 15000000, '-1': 17000000,
-      '-1.5': 17000000, '-2': 17100000 } },
-  ];
-  const offsets = [2, 1.5, 1, 0.5, 0, -0.5, -1, -1.5, -2];
-  for (const row of cases) {
-    for (const off of offsets) {
-      const key = String(off);
-      eq(`half-step cases: roundWithOffset(${row.v}, ${off}) returns ${row.expected[key]}`,
-        roundWithOffset(row.v, off), row.expected[key]);
-    }
-  }
-
-  eq('half-step cases: -87054321 at -0.5 returns -85000000',
-    roundWithOffset(-87054321, -0.5), -85000000);
-  eq('half-step cases: 0 at 1.5 returns 0',
-    roundWithOffset(0, 1.5), 0);
-})();
-
-(function quarterStepCases() {
-  // stepForOffset (lib/dr-number/rounding.js) holds the step for a fractional
-  // offset. Quarter-step spot checks across 87M / 47M / 17M.
-  const cases = [
-    [87054321,  0.25,  75000000],
-    [87054321, -0.25,  87500000],
-    [47054321,  0.25,  50000000],
-    [47054321, -0.25,  47500000],
-    [17054321,  0.25,  25000000],
-    [17054321, -0.25,  17500000],
-    // An offset of 1 or more in size also gets the integer offset floor.
-    [87054321,  1.25, 100000000],  // integer offset floor: 87M at 1 is 100M
-    [87054321, -1.25,  87000000],  // integer offset floor: 87M at -1 is 87M
-  ];
-  for (const [v, off, expected] of cases) {
-    eq(`quarter-step cases: roundWithOffset(${v}, ${off}) returns ${expected}`,
-      roundWithOffset(v, off), expected);
-  }
-})();
-
-(function halfStepMonotonicity() {
-  const values = [73, 4591, 63538, 162583, 400000];
-  for (const off of [1, 0.5]) {
-    const out = values.map(v => roundWithOffset(v, off));
-    let monotonic = true;
-    for (let i = 1; i < out.length; i++) {
-      if (out[i] < out[i - 1]) { monotonic = false; break; }
-    }
-    eq(`monotonicity: non-decreasing at offset=${off} (got ${JSON.stringify(out)})`,
-      monotonic, true);
-  }
-})();
-
-// ---------------------------------------------------------------------------
-// findDates with words and marks beside the date
-// ---------------------------------------------------------------------------
-
-(function findDates_wordsAndMarksBesideTheDate() {
-  eq('findDates: "2020-03-14 sales" is a date',
-    (findDates('2020-03-14 sales') !== null), true);
-
-  eq('findDates: "March 14, 2024¹" is a date',
-    (findDates('March 14, 2024¹') !== null), true);
-
-  eq('findDates: "Jun 1st, 2020" is a date',
-    (findDates('Jun 1st, 2020') !== null), true);
-
-  eq('findDates: "21st June 2020" is a date',
-    (findDates('21st June 2020') !== null), true);
-
-  eq('findDates: "Sales: 2020" is no date',
-    (findDates('Sales: 2020') !== null), false);
-
-  eq('findDates: "$2,020.00" is no date',
-    (findDates('$2,020.00') !== null), false);
-
-  eq('findDates: "version 2020.1.3" is no date',
-    (findDates('version 2020.1.3') !== null), false);
-
-  eq('findDates: multiple superscripts "March 14, 2024¹²" is a date',
-    (findDates('March 14, 2024¹²') !== null), true);
-
-  eq('findDates: footnote asterisk "March 14, 2024*" is a date',
-    (findDates('March 14, 2024*') !== null), true);
-
-  eq('findDates: footnote dagger "March 14, 2024†" is a date',
-    (findDates('March 14, 2024†') !== null), true);
-
-  eq('findDates: leading label "Date: 2020-03-14" is a date',
-    (findDates('Date: 2020-03-14') !== null), true);
-
-  eq('findDates: "June 1st 2020" is a date',
-    (findDates('June 1st 2020') !== null), true);
-
-  eq('findDates: bare-year strict "Q4 2020" is no date',
-    (findDates('Q4 2020') !== null), false);
-
-  eq('findDates: bare-year strict "2020 revenue" is no date',
-    (findDates('2020 revenue') !== null), false);
-
-  eq('findDates: whitespace only "   " is no date',
-    (findDates('   ') !== null), false);
 })();
 
 // ---------------------------------------------------------------------------
@@ -1304,7 +1064,7 @@ eq('parseRangeExpr: "A5:A2" -> rows 1-4 of column A',
     DR_DEFAULTS.simplifyFirstColumn, false);
 })();
 
-// --- Unit numbers, currency codes, identifier shapes, and currency signs ---
+// --- A unit number reads as one number, and a currency code holds its number with the currency switch off ---
 
 // A unit number: one number with a magnitude suffix after it, a listed
 // currency code before or after it, or both. The match reports the number's
@@ -1318,20 +1078,25 @@ eq('parseRangeExpr: "A5:A2" -> rows 1-4 of column A',
     const found = matchUnitNumber(text);
     return found && { numStr: found.numStr, index: found.index };
   };
-  eq('matchUnitNumber: a suffix directly after the number', m('4.91tn'), { numStr: '4.91', index: 0 });
-  eq('matchUnitNumber: a one-letter suffix', m('41.31m'), { numStr: '41.31', index: 0 });
-  eq('matchUnitNumber: a suffix after one space, any case', m('5.2 Bn'), { numStr: '5.2', index: 0 });
-  eq('matchUnitNumber: an upper-case suffix', m('10K'), { numStr: '10', index: 0 });
-  eq('matchUnitNumber: a code before the number', m('CAD45.67'), { numStr: '45.67', index: 3 });
-  eq('matchUnitNumber: a code then a symbol', m('CAD$45.67'), { numStr: '45.67', index: 4 });
-  eq('matchUnitNumber: a symbol then a code', m('$CAD45.67'), { numStr: '45.67', index: 4 });
-  eq('matchUnitNumber: a code and one space', m('CAD 45.67'), { numStr: '45.67', index: 4 });
-  eq('matchUnitNumber: a code and a suffix', m('CAD45.67m'), { numStr: '45.67', index: 3 });
-  eq('matchUnitNumber: a code after the number', m('45.67 CAD'), { numStr: '45.67', index: 0 });
-  eq('matchUnitNumber: a grouped number with a code after it', m('1,234 USD'), { numStr: '1,234', index: 0 });
-  eq('matchUnitNumber: a symbol and a suffix', m('$4.91tn'), { numStr: '4.91', index: 1 });
-  eq('matchUnitNumber: a negative number with a suffix', m('-2.5bn'), { numStr: '-2.5', index: 0 });
-  eq('matchUnitNumber: the index counts the text\'s own whitespace', m(' 41.31m '), { numStr: '41.31', index: 1 });
+  const cases = [
+    ['a suffix directly after the number', '4.91tn', '4.91', 0],
+    ['a one-letter suffix', '41.31m', '41.31', 0],
+    ['a suffix after one space, any case', '5.2 Bn', '5.2', 0],
+    ['an upper-case suffix', '10K', '10', 0],
+    ['a code before the number', 'CAD45.67', '45.67', 3],
+    ['a code then a currency sign', 'CAD$45.67', '45.67', 4],
+    ['a currency sign then a code', '$CAD45.67', '45.67', 4],
+    ['a code and one space', 'CAD 45.67', '45.67', 4],
+    ['a code and a suffix', 'CAD45.67m', '45.67', 3],
+    ['a code after the number', '45.67 CAD', '45.67', 0],
+    ['a grouped number with a code after it', '1,234 USD', '1,234', 0],
+    ['a currency sign and a suffix', '$4.91tn', '4.91', 1],
+    ['a negative number with a suffix', '-2.5bn', '-2.5', 0],
+    ['the index counts the text\'s own whitespace', ' 41.31m ', '41.31', 1],
+  ];
+  for (const [name, text, numStr, index] of cases) {
+    eq('matchUnitNumber: ' + name, m(text), { numStr, index });
+  }
   eq('matchUnitNumber: the match carries the number\'s value', matchUnitNumber('41.31m').num, 41.31);
 
   for (const text of ['DT1234', 'cust15', 'XYZ45.67', '45.67kg', '4.91tnx', 'm45', '45.67', '$45.67',
@@ -1349,9 +1114,10 @@ eq('parseRangeExpr: "A5:A2" -> rows 1-4 of column A',
     stretchTexts('usd 12', classifyAt('usd 12', LADDER_OPTS_CURRENCY_OFF)), ['12']);
 })();
 
-// Every span pattern starts only where a shape can start and has no repeat
-// that can match one character two ways, so a long text with many near
-// starts takes time linear in its length.
+// --- A long cell classifies in linear time, a leading-zero run keeps its digits only when it is not one group of a longer number, and a currency sign more than 24 characters before a number does not hold it ---
+
+// A long text with many near starts takes time linear in its length; the
+// header of lib/dr-number/identifiers.js holds the reason.
 (function identifierSpans_runInLinearTime() {
   const texts = [
     '-a'.repeat(50000),
@@ -1422,9 +1188,72 @@ eq('parseRangeExpr: "A5:A2" -> rows 1-4 of column A',
     roundedTexts('12' + ' '.repeat(30) + '- 18 USD'), []);
 })();
 
+// ---------------------------------------------------------------------------
+// Sign-aware half-step, the order of magnitude floor, and the integer offset floor
+// ---------------------------------------------------------------------------
+(function halfStepFloorCases() {
+  const cases = [
+    { v: 87054321, expected: { '2': 10000000, '1.5': 100000000, '1': 100000000,
+      '0.5': 100000000, '0': 90000000, '-0.5': 85000000, '-1': 87000000,
+      '-1.5': 87000000, '-2': 87100000 } },
+    { v: 47054321, expected: { '2': 10000000, '1.5': 10000000, '1': 10000000,
+      '0.5': 50000000, '0': 50000000, '-0.5': 45000000, '-1': 47000000,
+      '-1.5': 47000000, '-2': 47100000 } },
+    { v: 17054321, expected: { '2': 10000000, '1.5': 10000000, '1': 10000000,
+      '0.5': 10000000, '0': 20000000, '-0.5': 15000000, '-1': 17000000,
+      '-1.5': 17000000, '-2': 17100000 } },
+  ];
+  const offsets = [2, 1.5, 1, 0.5, 0, -0.5, -1, -1.5, -2];
+  const rows = [];
+  for (const row of cases) {
+    for (const off of offsets) rows.push([row.v, off, row.expected[String(off)]]);
+  }
+  rows.push(
+    [-87054321, -0.5, -85000000],
+    [0, 1.5, 0],
+  );
+  for (const [v, off, expected] of rows) {
+    eq(`offset cases: roundWithOffset(${v}, ${off}) returns ${expected}`,
+      roundWithOffset(v, off), expected);
+  }
+})();
+
+(function quarterStepCases() {
+  // stepForOffset (lib/dr-number/rounding.js) holds the step for a fractional
+  // offset. Quarter-step spot checks across 87M / 47M / 17M.
+  const cases = [
+    [87054321,  0.25,  75000000],
+    [87054321, -0.25,  87500000],
+    [47054321,  0.25,  50000000],
+    [47054321, -0.25,  47500000],
+    [17054321,  0.25,  25000000],
+    [17054321, -0.25,  17500000],
+    // A fractional offset above 1 in size also gets the integer offset floor.
+    [87054321,  1.25, 100000000],  // integer offset floor: 87M at 1 is 100M
+    [87054321, -1.25,  87000000],  // integer offset floor: 87M at -1 is 87M
+  ];
+  for (const [v, off, expected] of cases) {
+    eq(`quarter-step cases: roundWithOffset(${v}, ${off}) returns ${expected}`,
+      roundWithOffset(v, off), expected);
+  }
+})();
+
+(function halfStepMonotonicity() {
+  const values = [73, 4591, 63538, 162583, 400000];
+  for (const off of [1, 0.5]) {
+    const out = values.map(v => roundWithOffset(v, off));
+    let monotonic = true;
+    for (let i = 1; i < out.length; i++) {
+      if (out[i] < out[i - 1]) { monotonic = false; break; }
+    }
+    eq(`monotonicity: non-decreasing at offset=${off} (got ${JSON.stringify(out)})`,
+      monotonic, true);
+  }
+})();
+
 // --- Shared rounding case table (js/round-dynamic-cases.json) ---
-// js/tests.js and python/tests/ run the same table, so Python's own copy of
-// the rounding stays in agreement with the shared library files.
+// js/tests.js and python/tests/ run the same table; docs/design.md "Python
+// runs its own copy, held to one case table" holds the reason.
 (function sharedCaseTable() {
   const sharedCaseGroups = JSON.parse(
     fs.readFileSync(path.join(__dirname, '..', 'js', 'round-dynamic-cases.json'), 'utf8')
@@ -1718,7 +1547,8 @@ eq('decimal comma: "1,234.56 EUR" is a unit number',
 // Whitespace between two digits is a group mark, and the number shape test
 // tests it as it tests a comma: only in the group shape. The in-text pattern
 // takes a space-grouped run whole, so a pure cell and a number inside words
-// read alike, and the spaced-digit identifier shape keeps its own test.
+// read alike, and the identifier shape for digit groups split by whitespace
+// keeps its own test.
 
 (function groupSpace_numberShapeTest() {
   const marks = numberFormat();
@@ -1821,31 +1651,27 @@ eq('group space: "1 234 USD" is a unit number',
   eq('line break: "1 234 567" on one line holds one number', matchesOf('1 234 567'), ['1 234 567']);
 })();
 
-// --- One write-back path ---
-// Every number is patched in place, digits only, grouped with the marks the
-// number format function returns. A pure cell's number span leaves out its
-// leading format marks and sign characters and its trailing format marks,
-// so those stay where the page put them.
+// --- The write-back: a rounded value comes back grouped, with its own decimals ---
+(function writeBack_aRoundedValueComesBackGroupedWithItsOwnDecimals() {
+  const rows = [
+    [8500000, '8,584,629', '8,500,000'],
+    [300, '286', '300'],
+    [1500, '1.234', '1,500'],
+    [10000, '12345', '10,000'],
+    [1000000, '1 234 567', '1,000,000'],
+    [35, '35.0', '35'],
+    [12, '12', '12'],
+    [1.5, '1.234', '1.5'],
+    [1.75, '1.72', '1.75'],
+  ];
+  for (const [rounded, original, expected] of rows) {
+    eq(`write-back: ${rounded} from "${original}" writes "${expected}"`,
+      formatNumber(rounded, original), expected);
+  }
+})();
 
-eq('write-back: a number with no group mark comes back grouped',
-  formatNumber(10000, '12345'), '10,000');
-
-eq('write-back: a space-grouped original comes back with commas',
-  formatNumber(1000000, '1 234 567'), '1,000,000');
-
-eq('write-back: trailing zeros go',
-  formatNumber(35, '35.0'), '35');
-
-eq('write-back: a whole result from a whole original writes no decimals',
-  formatNumber(12, '12'), '12');
-
-eq('write-back: a result writes its own decimals, not the original\'s count',
-  formatNumber(1.5, '1.234'), '1.5');
-
-eq('write-back: a result keeps every decimal it holds',
-  formatNumber(1.75, '1.72'), '1.75');
-
-(function writeBack_aPaddedResultShowsAtLeastTwoDecimals() {
+// --- Currency padding: a result that keeps a fraction shows at least two decimals, and a whole result shows none ---
+(function currencyPadding_aFractionShowsAtLeastTwoDecimalsAndAWholeResultShowsNone() {
   const rows = [
     [0.1, '0.101', '0.10'],
     [5, '4.80', '5'],
@@ -1854,16 +1680,24 @@ eq('write-back: a result keeps every decimal it holds',
     [-0.1, '-0.101', '-0.10'],
   ];
   for (const [rounded, original, expected] of rows) {
-    eq(`write-back with padding: ${rounded} from "${original}" writes "${expected}"`,
+    eq(`currency padding: ${rounded} from "${original}" writes "${expected}"`,
       formatNumber(rounded, original, true), expected);
   }
 })();
 
-eq('write-back: a negative whose original holds no minus sign writes none',
-  formatNumber(-1000, '1,234'), '1,000');
+// --- The write-back: a minus sign is written only when the original holds one ---
+(function writeBack_aMinusSignIsWrittenOnlyWhenTheOriginalHoldsOne() {
+  const rows = [
+    [-1000, '1,234', '1,000'],
+    [-1000, '-1,234', '-1,000'],
+  ];
+  for (const [rounded, original, expected] of rows) {
+    eq(`write-back: ${rounded} from "${original}" writes "${expected}"`,
+      formatNumber(rounded, original), expected);
+  }
+})();
 
-eq('write-back: a written minus sign stays',
-  formatNumber(-1000, '-1,234'), '-1,000');
+// --- The number span: a pure cell's digits, without its signs and format marks ---
 
 eq('pure number span: a currency sign stays outside the span',
   pureNumberSpan('$12345'), { numStr: '12345', index: 1 });

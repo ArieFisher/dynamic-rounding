@@ -71,9 +71,9 @@ Offset is an order-of-magnitude adjustment. Negative = finer precision, positive
 
 **Sign convention for fractional offsets:** The sign of the offset chooses the direction of the half-step. `+0.5` rounds to half of the *next-larger* OoM, `-0.5` to half of the *current* OoM. More generally, the step is `|frac(offset)| × 10^(OoM + ceil(offset))`.
 
-**Floor at the value's OoM:** After rounding, the magnitude of the result is at least `10^floor(log10(|value|))`. A tens-of-millions value can never collapse to `0`, regardless of the requested offset.
+**Order of magnitude floor:** After rounding, the magnitude of the result is at least `10^floor(log10(|value|))`. A tens-of-millions value can never collapse to `0`, regardless of the requested offset.
 
-**Floor at the integer offset:** At a fractional offset whose integer part is 1 or more in size, the result is never smaller than the integer offset's result. At a coarse offset, this keeps a large step from dropping the value to its own OoM: `ROUND_DYNAMIC(87054321, 1.5)` returns 100,000,000, the `1` result, not 10,000,000. At a fine offset, it lifts the result: `ROUND_DYNAMIC(87054321, -2.5)` returns 87,100,000, the `-2` result, not 87,050,000.
+**Integer offset floor:** At a fractional offset above 1 in size, the result is never smaller than the result at the integer offset nearer zero. At a coarse offset, this keeps a large step from dropping the value to its own OoM: `ROUND_DYNAMIC(87054321, 1.5)` returns 100,000,000, the `1` result, not 10,000,000. At a fine offset, it lifts the result: `ROUND_DYNAMIC(87054321, -2.5)` returns 87,100,000, the `-2` result, not 87,050,000.
 
 **12 significant digits:** Results are trimmed to 12 significant digits, with ties rounding away from zero. This strips floating-point noise from sub-unit steps and is a real precision loss at fine offsets on large or highly precise inputs.
 
