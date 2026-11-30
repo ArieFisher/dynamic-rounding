@@ -2008,15 +2008,16 @@ checkIndexDeclaresOnlyPackageObject('dr-table', 'DR_TABLE');
 //
 // A warn or error row carries the stack trace at the moment it was recorded,
 // so a capture holds it and the application model can store it. Debug and
-// info rows carry none. The
-// comments in lib/dr-log/index.js hold the reasons for both the levels and the
-// row listener.
+// info rows carry none. The comments in lib/dr-log/index.js hold the reasons
+// for both the levels and the row listener.
 
 (function drLogStackTraceAndListener() {
   if (typeof globalThis.DR_LOG !== 'object') return;
   const LOG = globalThis.DR_LOG;
   const origError = console.error;
+  const origInfo = console.info;
   console.error = () => {};
+  console.info = () => {};
   try {
     function stackProbeCaller() { LOG.warn('stack probe'); }
     stackProbeCaller();
@@ -2096,6 +2097,7 @@ checkIndexDeclaresOnlyPackageObject('dr-table', 'DR_TABLE');
       typeof reported === 'string' && /listener failure/.test(reported), true);
   } finally {
     console.error = origError;
+    console.info = origInfo;
   }
 })();
 
