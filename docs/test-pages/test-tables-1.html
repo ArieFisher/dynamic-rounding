@@ -1376,10 +1376,10 @@
       A column carrying evidence for both readings stays unchanged rather than guessed.
 
       Clock times round to the nearest hour or minute, half up, and drop
-      their seconds. The meridiem style and the hour padding stay. A time in
-      the last hour of the clock goes down to that hour at hour, and a time
-      in its last minute goes down to that minute at minute, so no time
-      passes midnight. A time with no seconds stays as written at minute.
+      their seconds. The AM/PM style stays, and a time with no AM/PM keeps
+      its hour padding. A time in the last hour of the clock goes down to
+      that hour at hour, and a time in its last minute goes down to that
+      minute at minute, so no time passes midnight. A time with no seconds stays as written at minute.
                                       hour           minute
         14:29                         -> 14:00       -> 14:29
         14:29:30                      -> 14:00       -> 14:30
@@ -1533,7 +1533,7 @@
           <td>Nothing</td>
         </tr>
         <tr>
-          <th scope="row">Clock, twenty-four hour</th>
+          <th scope="row">Clock, 24-hour</th>
           <td>14:29</td>
           <td>Times</td>
         </tr>
@@ -1548,7 +1548,7 @@
           <td>Times</td>
         </tr>
         <tr>
-          <th scope="row">Clock, dotted meridiem</th>
+          <th scope="row">Clock, dotted AM/PM</th>
           <td>11:58 p.m.</td>
           <td>Times</td>
         </tr>
@@ -1725,8 +1725,8 @@
       Serial XR47182913MKB07               -> digits welded to letters are an
                                               identifier; held
       SKU "8421" ships in 3,500 boxes      -> the quoted span is masked; 3,500 rounds
-      Founded 2898 AD                      -> an era-marked year is a date, never
-                                              offset-rounded; held
+      Founded 2898 AD                      -> an era-marked year is a masked
+                                              range; held
       AD 79 eruption displaced 11,000      -> 79 held (era year), 11,000 rounds
       Minted 500 BC, value 4,250 drachmae  -> 500 held, 4,250 rounds
       Batch BC 12.75 kg                    -> a decimal is never an era year;

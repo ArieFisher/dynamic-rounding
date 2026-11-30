@@ -717,8 +717,9 @@ function takesCurrencyPadding(text, match, padsSuffixed = PAD_SUFFIXED_CURRENCY)
 
 // Copyright (c) 2026 Arie Fisher | SPDX-License-Identifier: MIT
 /**
- * Finding and simplifying the dates and clock times in a cell's text, and the
- * calendar years an era marker binds. Reads no page and calls no Chrome.
+ * Finding and simplifying the dates and clock times in a cell's text, and
+ * finding the calendar years bound to an era marker. Reads no page and calls
+ * no Chrome.
  */
 
 // A month name: the full name, its three-letter short form, or "Sept", with
@@ -730,20 +731,21 @@ const MONTH_NAMES = '(?:january|february|march|april|may|june|july|august|septem
 const MONTH_NUMBERS = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };
 const monthNumber = (name) => MONTH_NUMBERS[name.slice(0, 3).toLowerCase()];
 
-// Date reading. findDates works on the cell's text as written, so the
+// Date reading. findDates reads the text it is given unchanged, so the
 // positions it returns index that same text.
 const SUPERSCRIPT_DIGITS = '⁰¹²³⁴⁵⁶⁷⁸⁹';
 const FOOTNOTE_MARKERS = '*†‡';
 const DATE_NOISE_CLASS = `[\\s${SUPERSCRIPT_DIGITS}${FOOTNOTE_MARKERS}]`;
 // A date may touch any non-word character (a label's colon, a footnote
-// marker, a superscript digit) but never a letter, digit, or underscore.
+// marker, a superscript digit) but never an ASCII letter, digit, or
+// underscore.
 const DATE_START = '(?:^|(?<=[^\\w]))';
 const DATE_END = '(?=$|[^\\w])';
 // Any digit run in a date may carry an ordinal suffix ("21st", "2020th"). A
 // day, month, or year group holds its suffix, so a cut includes the suffix with
 // its digits, and parseInt reads the digits alone. The all-numeric shape's
-// year group holds the digits alone, because the two-digit pivot reads their
-// count.
+// year group holds the digits alone, because the two-digit-year pivot depends
+// on their count.
 const ORDINAL_SUFFIX = '(?:st|nd|rd|th)?';
 const DAY_DIGITS = `\\d{1,2}${ORDINAL_SUFFIX}`;
 const DAY = `(?<day>${DAY_DIGITS})`;
@@ -755,8 +757,8 @@ const isDay = (s) => { const d = parseInt(s, 10); return d >= 1 && d <= 31; };
 const isMonth = (s) => { const n = parseInt(s, 10); return n >= 1 && n <= 12; };
 
 // One date with a known reading: its year, its month (1 to 12), whether the
-// month stands before the year, its bounds in the text, and the span the month
-// granularity removes (null when the date holds no day). The column post-pass
+// month stands before the year, its bounds in the text, and the span removed at
+// month granularity (null when the date holds no day). The column post-pass
 // builds the same shape for an all-numeric date once its column settles.
 function knownDate(year, month, monthBeforeYear, start, end, dayCut) {
   return { year, month, monthBeforeYear, start, end, dayCut };
@@ -766,11 +768,11 @@ const knownDateFromMatch = (m, month, monthBeforeYear, dayCut) =>
 const startOf = (m, group) => m.indices.groups[group][0];
 const endOf = (m, group) => m.indices.groups[group][1];
 
-// The date shapes findDates reads; on two matches at the same position the
-// earlier shape wins. Each regex carries the d flag, so a match holds its
-// groups' positions. `read` returns the date, or null for an impossible date
-// (month 13, day 45). A dayCut is the day with its ordinal suffix and
-// the one separator between it and the rest of the date.
+// The date shapes findDates reads; on two matches at the same position
+// findDates keeps the match of the earlier shape. Each regex carries the d
+// flag, so a match holds its groups' positions. `read` returns the date, or
+// null for an impossible date (month 13, day 45). A dayCut is the day with its
+// ordinal suffix and the one separator between it and the rest of the date.
 const DATE_SHAPES = [
   { // ISO, one separator twice: 2020-07-21 → cut "-21", 2020/07/21 → cut "/21"
     re: new RegExp(`${DATE_START}${YEAR}(?<separator>[-\\/])${MONTH_NUM}\\k<separator>${DAY}${DATE_END}`, 'gid'),
@@ -804,10 +806,10 @@ const DATE_SHAPES = [
     re: new RegExp(`${DATE_START}${MONTH_NAME}\\s+${YEAR}${DATE_END}`, 'gid'),
     read: (m) => knownDateFromMatch(m, monthNumber(m.groups.monthName), true, null),
   },
-  { // All numeric: N1/N2/Y or N1-N2-Y, with a 2- or 4-digit year. Which part
-    // is the day depends on the column (see the column post-pass), so the
-    // date carries both cuts: a part and the separator after it.
-    // 2-digit-year pivot: yy < 50 → 2000+yy, else 1900+yy.
+  { // All numeric: N1 and N2 and a year of two to four digits, each separator
+    // a slash or a hyphen. Which part is the day depends on the column (see
+    // the column post-pass), so the date carries both cuts: a part and the
+    // separator after it.
     re: new RegExp(`${DATE_START}(?<n1>${DAY_DIGITS})[\\/\\-](?<n2>${DAY_DIGITS})[\\/\\-]` +
       `(?<year>\\d{2,4})${ORDINAL_SUFFIX}${DATE_END}`, 'gid'),
     read: (m) => {
@@ -827,9 +829,9 @@ const DATE_SHAPES = [
   },
 ];
 
-// Bare year: 2020 (1900–2099), the whole cell apart from footnote noise.
-// Strict anchors avoid false positives: "Sales: 2020", "$2,020.00", and
-// "version 2020.1.3" are not dates.
+// Bare year: 2020 (1900–2099), the whole cell apart from whitespace,
+// superscript digits, and footnote markers. The anchors to the whole cell keep
+// "Sales: 2020", "$2,020.00", and "version 2020.1.3" from reading as dates.
 const BARE_YEAR_RE = new RegExp(`^${DATE_NOISE_CLASS}*${YEAR}${DATE_NOISE_CLASS}*$`, 'id');
 
 /**
@@ -865,20 +867,22 @@ function findDates(text) {
   return null;
 }
 
-// True for an all-numeric date whose day the column post-pass has yet to pick.
+// True for an all-numeric date whose day the column post-pass has yet to
+// settle.
 function isAmbiguousDate(date) {
   return date.n1 !== undefined;
 }
 
-// The one clock-time shape: HH:MM or HH:MM:SS, with no digit or colon on
-// either side, so "123:45" and "16:9" never read as times.
+// The one clock-time shape: HH:MM or HH:MM:SS, a one- or two-digit hour and
+// two-digit minutes and seconds, with no digit or colon on either side, so
+// "16:9" and "123:45" never read as times.
 const CLOCK_TIME_SOURCE = '(?<![\\d:])(?<hour>\\d{1,2}):(?<minute>\\d{2})(?::(?<second>\\d{2}))?(?![\\d:])';
 // An AM/PM, after optional whitespace, as its own token.
 const MERIDIEM_SOURCE = '\\s*[aApP]\\.?[mM]\\.?(?![A-Za-z])';
-// A clock time takes the AM/PM after it into its own characters.
+// A clock time's span includes the AM/PM after it.
 const CLOCK_TIME_RE = new RegExp(CLOCK_TIME_SOURCE + '(?<meridiem>' + MERIDIEM_SOURCE + ')?', 'g');
 // A clock time followed by a decimal fraction ("Lap 3:43.13") is a race time
-// or a duration in tenths, not a time of day.
+// or another duration with a fraction of a second, not a time of day.
 const FRACTION_AFTER_RE = /^\.\d/;
 // An ISO date-time: a date, "T" or one space, and a clock time, with a
 // fraction of a second after the seconds only and an optional time zone. A
@@ -888,8 +892,8 @@ const ISO_DATE_TIME_RE = new RegExp('(?<!\\w)(?<year>\\d{4})-(?<month>\\d{2})-(?
   CLOCK_TIME_SOURCE + '(?:(?<=:\\d{2}:\\d{2})\\.\\d{1,9})?(?:Z|[+-]\\d{2}:?\\d{2})?' +
   '(?![\\w:]|\\.\\d|' + MERIDIEM_SOURCE + ')', 'gd');
 
-// The one range check for a time's parts: an hour of 1 to 12 with an AM/PM or
-// 0 to 23 without, and minutes and seconds of 0 to 59.
+// The one range check for a time's parts, for every clock time and ISO
+// date-time.
 function isClockTimeInRange(hour, minute, second, hasMeridiem) {
   const hourInRange = hasMeridiem ? hour >= 1 && hour <= 12 : hour >= 0 && hour <= 23;
   return hourInRange && minute <= 59 && second <= 59;
@@ -932,7 +936,7 @@ function findClockTimes(text) {
  * Find every ISO date-time in the text, left to right, as a date and a time.
  * The date spans "YYYY-MM-DD" and is a date with a known reading (see
  * knownDate) or an impossible date. The time spans the separator through the
- * time zone and is a time (see readClockTime) on the twenty-four hour clock
+ * time zone and is a time (see readClockTime) on the 24-hour clock
  * (isTwentyFourHour), or an impossible time.
  * @returns {{date: object, time: object}[]}
  */
@@ -952,8 +956,8 @@ function findISODateTimes(text) {
 /**
  * The new text of one date with a known reading (see knownDate), simplified
  * to the granularity. The date's bounds and its dayCut index text, so the
- * month granularity keeps the date's own characters around the cut. A date
- * the granularity leaves alone (no day at month, no month at quarter) comes
+ * month result holds the date's own characters around the cut. A date with no
+ * part finer than the granularity (no day at month, no month at quarter) comes
  * back as written.
  */
 function roundDate(text, date, granularity) {
@@ -979,16 +983,19 @@ const TIME_STEP_SECONDS = { minute: SECONDS_PER_MINUTE, hour: SECONDS_PER_HOUR }
  * The one rounding rule for a time of day: every clock time and ISO date-time
  * rounds through it.
  *
- * The hour arrives as written: isPm is true or false with an AM/PM and absent
+ * It takes the hour as written: isPm is true or false with an AM/PM and absent
  * without, and isTwentyFourHour is true for an ISO date-time, which is always
- * on the twenty-four hour clock. The result gives the hour in the convention
- * it came in, or null for a part out of range or an unknown granularity.
+ * on the 24-hour clock. The result holds the hour in the convention it came
+ * in, or null for a part out of range or an unknown granularity.
  */
 function roundClockTime({ hour, minute, second, isPm, isTwentyFourHour }, granularity) {
   const step = TIME_STEP_SECONDS[granularity];
   const hasMeridiem = typeof isPm === 'boolean';
   if (!step || !isClockTimeInRange(hour, minute, second, hasMeridiem)) return null;
   const hour24 = hasMeridiem ? (hour % 12) + (isPm ? 12 : 0) : hour;
+  // A clock time with no AM/PM may stand for 11 PM, so its hour 11 is a last
+  // hour like 23 and no time passes midnight. An ISO date-time is on the
+  // 24-hour clock, so only its hour 23 is the last hour.
   const isLastHour = hour24 === 23 || (!hasMeridiem && !isTwentyFourHour && hour === 11);
   const isLastStep = isLastHour && (granularity === 'hour' || minute === 59);
   const total = hour24 * SECONDS_PER_HOUR + minute * SECONDS_PER_MINUTE + second;
@@ -1003,9 +1010,9 @@ function roundClockTime({ hour, minute, second, isPm, isTwentyFourHour }, granul
 /**
  * The new text of one time (see findClockTimes and findISODateTimes), rounded
  * to the granularity through roundClockTime, or null when it cannot round. A
- * clock time keeps its AM/PM style and its hour padding: "11:59:30 a.m."
- * becomes "12:00 p.m." at minute. An ISO date-time's time spans its
- * separator, so it becomes " HH:MM".
+ * clock time keeps its AM/PM style, and a clock time with no AM/PM keeps its
+ * hour padding: "11:59:30 a.m." becomes "12:00 p.m." at minute. An ISO
+ * date-time's time spans its separator, so it becomes " HH:MM".
  */
 function roundTime(time, granularity) {
   const pad = (n) => String(n).padStart(2, '0');
@@ -1025,19 +1032,17 @@ function roundTime(time, granularity) {
 // A number bound to an era marker is a calendar year. Its digits form a masked
 // range, so they stay as written, the cell's other numbers round, and the year
 // stays out of the max magnitude and the lens preview samples.
-// getEraYearMaskedRanges locates such years.
-// A marker with no period must be uppercase: its lowercase forms are ordinary
-// words and abbreviations ("ad hoc", "120 bp" basis points, "ah"). BCE precedes
-// BC so the longer marker wins the alternation.
+// A marker with no dot must be uppercase: its lowercase forms are ordinary
+// words and abbreviations ("ad hoc", "120 bp" basis points, "ah").
 const ERA_MARKER_UPPER = '(?:AD|BCE|BC|CE|AH|BP)';
-// A marker with periods matches in any case ("A.D.", "a.d.", "B.C.E."). Each
-// form requires at least its first period, so a marker with no period matches
+// A marker with dots matches in any case ("A.D.", "a.d.", "B.C.E."). Each
+// form requires at least its first dot, so a marker with no dot matches
 // ERA_MARKER_UPPER alone.
 const ERA_MARKER_DOTTED = '(?:[Aa]\\.[Dd]\\.?|[Bb]\\.[Cc]\\.[Ee]\\.?|[Bb]\\.[Cc]\\.?|[Cc]\\.[Ee]\\.?|[Aa]\\.[Hh]\\.?|[Bb]\\.[Pp]\\.?)';
 const ERA_MARKER = '(?:' + ERA_MARKER_UPPER + '|' + ERA_MARKER_DOTTED + ')';
-// Both orders take the same rules: the space between the year and the era
-// marker is optional, the digits are not part of a larger number (no digit or
-// decimal mark on the side away from the marker), and the era marker is a
+// Both orders match under the same rules: the space between the year and the
+// era marker is optional, the digits are not part of a larger number (no digit
+// or decimal mark on the side away from the marker), and the era marker is a
 // standalone token (no letter on its far side, so "ADELAIDE", "ADD", and
 // "DEAD" never match). No 'i' flag, for ERA_MARKER_UPPER.
 // "<year> <era>": "2898 AD".

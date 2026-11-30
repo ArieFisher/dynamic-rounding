@@ -230,31 +230,52 @@ eq('pure cell write: a whole result from the bracketed number "(2.85)" -> "(3)"'
 
 // --- Finding dates ---
 
-eq('findDates: the bare year "2018" is a date', findDates('2018') !== null, true);
+const FIND_DATES_CASES = [
+  // [input, is a date, test name]
+  ['2018', true, 'the bare year "2018" is a date'],
+  ['1899', false, 'the bare year "1899" is no date'],
+  ['2100', false, 'the bare year "2100" is no date'],
+  ['2024-03-14', true, '"2024-03-14" is a date'],
+  ['3/14/2024', true, '"3/14/2024" is a date'],
+  ['3-14-2024', true, '"3-14-2024" is a date'],
+  ['March 14, 2024', true, '"March 14, 2024" is a date'],
+  ['14 March 2024', true, '"14 March 2024" is a date'],
+  ['Mar 2024', true, '"Mar 2024" is a date'],
+  ['Sept 2024', true, '"Sept 2024" is a date'],
+  ['1234', false, 'plain number "1234" is no date'],
+  ['hello', false, '"hello" is no date'],
+  ['', false, 'empty text is no date'],
+  ['2020/07/21', true, '"2020/07/21" (ISO slash) is a date'],
+  ['2020 June 21', true, '"2020 June 21" (year-month-day, named month) is a date'],
+  ['3/14/24', true, '"3/14/24" (two-digit year) is a date'],
+  ['06/21/2020', true, '"06/21/2020" (month-day-year slash) is a date'],
+  ['21 June 2020', true, '"21 June 2020" (day-month-year, named month) is a date'],
+  ['2020th', true, '"2020th" (ordinal on a bare year) is a date'],
+  ['7/21st/2020', true, '"7/21st/2020" (ordinal on a numeric part) is a date'],
+  ['market 21, 2015', false, '"market 21, 2015" (word starting like a month) is no date'],
+  ['Marching 4, 2015', false, '"Marching 4, 2015" is no date'],
+  ['Sept. 4, 1998', true, '"Sept. 4, 1998" is a date'],
+  ['MAY 4, 1998', true, '"MAY 4, 1998" is a date'],
+  ['2020-03-14 sales', true, '"2020-03-14 sales" is a date'],
+  ['March 14, 2024¹', true, '"March 14, 2024¹" is a date'],
+  ['Jun 1st, 2020', true, '"Jun 1st, 2020" is a date'],
+  ['21st June 2020', true, '"21st June 2020" is a date'],
+  ['Sales: 2020', false, '"Sales: 2020" is no date'],
+  ['$2,020.00', false, '"$2,020.00" is no date'],
+  ['version 2020.1.3', false, '"version 2020.1.3" is no date'],
+  ['March 14, 2024¹²', true, 'multiple superscripts "March 14, 2024¹²" is a date'],
+  ['March 14, 2024*', true, 'footnote asterisk "March 14, 2024*" is a date'],
+  ['March 14, 2024†', true, 'footnote dagger "March 14, 2024†" is a date'],
+  ['Date: 2020-03-14', true, 'leading label "Date: 2020-03-14" is a date'],
+  ['June 1st 2020', true, '"June 1st 2020" is a date'],
+  ['Q4 2020', false, '"Q4 2020" is no date'],
+  ['2020 revenue', false, '"2020 revenue" is no date'],
+  ['   ', false, 'whitespace only "   " is no date'],
+];
 
-eq('findDates: the bare year "1899" is no date', findDates('1899') !== null, false);
-
-eq('findDates: the bare year "2100" is no date', findDates('2100') !== null, false);
-
-eq('findDates: "2024-03-14" is a date', findDates('2024-03-14') !== null, true);
-
-eq('findDates: "3/14/2024" is a date', findDates('3/14/2024') !== null, true);
-
-eq('findDates: "3-14-2024" is a date', findDates('3-14-2024') !== null, true);
-
-eq('findDates: "March 14, 2024" is a date', findDates('March 14, 2024') !== null, true);
-
-eq('findDates: "14 March 2024" is a date', findDates('14 March 2024') !== null, true);
-
-eq('findDates: "Mar 2024" is a date', findDates('Mar 2024') !== null, true);
-
-eq('findDates: "Sept 2024" is a date', findDates('Sept 2024') !== null, true);
-
-eq('findDates: plain number "1234" is no date', findDates('1234') !== null, false);
-
-eq('findDates: "hello" is no date', findDates('hello') !== null, false);
-
-eq('findDates: empty text is no date', findDates('') !== null, false);
+for (const [input, isDate, name] of FIND_DATES_CASES) {
+  eq(`findDates: ${name}`, findDates(input) !== null, isDate);
+}
 
 // --- Exclusions ---
 
@@ -290,48 +311,30 @@ eq('findDates: empty text is no date', findDates('') !== null, false);
 
 // --- Per-type granularity ---
 
-// Date granularity
-// CONTRACT: roundDateText drops the parts of the date finer than the granularity
-// and changes only the date portion of the cell text. For mixed cells (label +
-// date) the surrounding text is preserved.
-eq('roundDateText: year granularity returns a 4-digit year string',
-  roundDateText('2018', 'year'), '2018');
-
-eq('roundDateText: decade cuts bare year 2018 -> 2010',
-  roundDateText('2018', 'decade'), '2010');
-
-eq('roundDateText: century cuts bare year 2018 -> 2000',
-  roundDateText('2018', 'century'), '2000');
-
-eq('roundDateText: decade in "March 14, 2024" returns year string "2020"',
-  roundDateText('March 14, 2024', 'decade'), '2020');
-
-eq('roundDateText: century in "March 14, 2024" returns year string "2000"',
-  roundDateText('March 14, 2024', 'century'), '2000');
-
-eq('roundDateText: decade in ISO date "2024-03-14" returns "2020"',
-  roundDateText('2024-03-14', 'decade'), '2020');
-
-eq('roundDateText: unparseable input returns the original text unchanged',
-  roundDateText('hello world', 'decade'), 'hello world');
-
-eq('roundDateText: 2020 at decade granularity still returns "2020"',
-  roundDateText('2020', 'decade'), '2020');
-
-eq('roundDateText: mixed cell preserves label, replaces date (ISO dash, decade)',
-  roundDateText('Payment Disbursed on: 2025-04-02', 'decade'), 'Payment Disbursed on: 2020');
-
-eq('roundDateText: mixed cell preserves label, replaces date (ISO dash, year)',
-  roundDateText('Due date: 2024-11-15', 'year'), 'Due date: 2024');
-
-eq('roundDateText: mixed cell preserves label, replaces date (named month, decade)',
-  roundDateText('Filed: March 14, 2024', 'decade'), 'Filed: 2020');
-
-eq('roundDateText: mixed cell preserves trailing text after date',
-  roundDateText('2024-03-14 (estimated)', 'decade'), '2020 (estimated)');
-
-eq('roundDateText: mixed cell preserves label at month granularity',
-  roundDateText('Paid on 2025-04-02', 'month'), 'Paid on 2025-04');
+// Date granularity: a date in a cell drops its parts finer than the
+// granularity, and the words around it stay. Text with no date stays as
+// written.
+(function dateTextGranularity() {
+  const cases = [
+    ['2018',                             'year',    '2018'],
+    ['2018',                             'decade',  '2010'],
+    ['2018',                             'century', '2000'],
+    ['March 14, 2024',                   'decade',  '2020'],
+    ['March 14, 2024',                   'century', '2000'],
+    ['2024-03-14',                       'decade',  '2020'],
+    ['hello world',                      'decade',  'hello world'],
+    ['2020',                             'decade',  '2020'],
+    ['Payment Disbursed on: 2025-04-02', 'decade',  'Payment Disbursed on: 2020'],
+    ['Due date: 2024-11-15',             'year',    'Due date: 2024'],
+    ['Filed: March 14, 2024',            'decade',  'Filed: 2020'],
+    ['2024-03-14 (estimated)',           'decade',  '2020 (estimated)'],
+    ['Paid on 2025-04-02',               'month',   'Paid on 2025-04'],
+  ];
+  for (const [input, granularity, expected] of cases) {
+    eq(`roundDateText: "${input}" at ${granularity} -> "${expected}"`,
+      roundDateText(input, granularity), expected);
+  }
+})();
 
 // Month granularity removes the day and keeps the date's own style.
 (function dateMonthGranularity() {
@@ -379,8 +382,6 @@ eq('roundDateText: mixed cell preserves label at month granularity',
 
 // An ordinal suffix on any part of a date keeps the cell a date, and the
 // suffix goes with the part it follows.
-eq('findDates: "2020th" (ordinal on a bare year) is a date', (findDates('2020th') !== null), true);
-eq('findDates: "7/21st/2020" (ordinal on a numeric part) is a date', (findDates('7/21st/2020') !== null), true);
 eq('roundDateText: "Jun 2015th" at decade -> "2010"', roundDateText('Jun 2015th', 'decade'), '2010');
 eq('roundDateText: "2015-07-21st" at month -> "2015-07"', roundDateText('2015-07-21st', 'month'), '2015-07');
 eq('roundDateText: "2015-07-21st" at year -> "2015"', roundDateText('2015-07-21st', 'year'), '2015');
@@ -395,17 +396,10 @@ eq('roundDateText: "June 3, 2021 to Dec 13, 2096" at month -> "June 2021 to Dec 
 eq('roundDateText: "2019-03-02 and 2096-12-13" at decade -> "2010 and 2090"',
   roundDateText('2019-03-02 and 2096-12-13', 'decade'), '2010 and 2090');
 
-// A month word must be a month name or its short form.
-eq('findDates: "market 21, 2015" (word starting like a month) is no date', (findDates('market 21, 2015') !== null), false);
-eq('findDates: "Marching 4, 2015" is no date', (findDates('Marching 4, 2015') !== null), false);
-eq('findDates: "Sept. 4, 1998" is a date', (findDates('Sept. 4, 1998') !== null), true);
-eq('findDates: "MAY 4, 1998" is a date', (findDates('MAY 4, 1998') !== null), true);
-
-// A date that cannot exist is found, and marked so the cell holds.
-eq('findDates: "2020-13-45" is impossible', findDates('2020-13-45')[0].impossible, true);
-eq('findDates: "June 45, 2020" is impossible', findDates('June 45, 2020')[0].impossible, true);
-eq('findDates: "45/12/2020" is impossible', findDates('45/12/2020')[0].impossible, true);
-eq('findDates: "13/13/2020" is impossible', findDates('13/13/2020')[0].impossible, true);
+// A date that cannot exist is found, and marked so the date stays as written.
+for (const input of ['2020-13-45', 'June 45, 2020', '45/12/2020', '13/13/2020']) {
+  eq(`findDates: "${input}" is impossible`, findDates(input)[0].impossible, true);
+}
 eq('roundDateText: "2020-13-45" stays as written', roundDateText('2020-13-45', 'year'), '2020-13-45');
 
 // A worked example: every granularity cuts, none rounds.
@@ -421,13 +415,13 @@ eq('roundDateText: December 13, 2096 at century -> 2000',
 // minute of the clock goes down, so no time passes midnight; seconds drop.
 const CLOCK_TIME_CASES = [
   // [input, granularity, expected, what the case covers]
-  ['14:29:30', 'hour', '14:00', 'minutes and seconds read once, below the half hour'],
+  ['14:29:30', 'hour', '14:00', 'below the half hour rounds down, with seconds'],
   ['14:30:00', 'hour', '15:00', 'the half hour rounds up'],
   ['14:30', 'hour', '15:00', 'the half hour rounds up with no seconds'],
   ['14:31', 'hour', '15:00', 'past the half hour rounds up'],
   ['14:29', 'hour', '14:00', 'below the half hour rounds down'],
-  ['3:45 PM', 'hour', '4:00 PM', 'a twelve-hour time keeps its meridiem'],
-  ['2:45pm', 'hour', '3:00pm', 'a lowercase meridiem keeps its case'],
+  ['3:45 PM', 'hour', '4:00 PM', 'a twelve-hour time keeps its AM/PM'],
+  ['2:45pm', 'hour', '3:00pm', 'a lowercase AM/PM keeps its case'],
   ['11:45 AM', 'hour', '12:00 PM', 'the morning rounds up across noon'],
   ['12:45 PM', 'hour', '1:00 PM', 'noon hour rounds up to one'],
   ['12:45 AM', 'hour', '1:00 AM', 'midnight hour rounds up to one'],
@@ -438,8 +432,8 @@ const CLOCK_TIME_CASES = [
   ['23:45', 'hour', '23:00', 'the last hour goes down'],
   ['23:30', 'hour', '23:00', 'the last hour goes down at the half hour'],
   ['11:45 PM', 'hour', '11:00 PM', 'the last hour goes down with PM'],
-  ['11:58 p.m.', 'hour', '11:00 p.m.', 'the last hour goes down with a dotted meridiem'],
-  ['11:45', 'hour', '11:00', 'an hour of 11 with no meridiem goes down'],
+  ['11:58 p.m.', 'hour', '11:00 p.m.', 'the last hour goes down with a dotted AM/PM'],
+  ['11:45', 'hour', '11:00', 'an hour of 11 with no AM/PM goes down'],
   ['23:59:45', 'hour', '23:00', 'the last minute goes down at hour'],
   ['14:29:30', 'minute', '14:30', 'thirty seconds rounds up'],
   ['14:29:29', 'minute', '14:29', 'below thirty seconds rounds down'],
@@ -449,7 +443,7 @@ const CLOCK_TIME_CASES = [
   ['23:58:45', 'minute', '23:59', 'the last hour still rounds up to its last minute'],
   ['23:59:45', 'minute', '23:59', 'the last minute goes down'],
   ['11:59:45 PM', 'minute', '11:59 PM', 'the last minute goes down with PM'],
-  ['11:59:45', 'minute', '11:59', 'the last minute of an hour of 11 with no meridiem goes down'],
+  ['11:59:45', 'minute', '11:59', 'the last minute of an hour of 11 with no AM/PM goes down'],
   ['09:05:40', 'minute', '09:06', 'a padded hour keeps its padding at minute'],
 ];
 
@@ -502,9 +496,8 @@ eq('roundTimeCell: an ISO date-time with a second past 59 stays as written',
   eq('roundTimeCell: no time in the last hour passes midnight', crossed, []);
 })();
 
-// roundClockTime: the one rounding rule both paths call. It takes the hour as
-// written and returns it in the same convention.
-eq('roundClockTime: twenty-four hour, hour',
+// --- roundClockTime returns the rounded time in the convention it took, or null when it cannot round ---
+eq('roundClockTime: 14:29:30 with no AM/PM at hour -> 14:00',
   roundClockTime({ hour: 14, minute: 29, second: 30 }, 'hour'), { hour: 14, minute: 0, isPm: null });
 eq('roundClockTime: twelve hour carries across noon at minute',
   roundClockTime({ hour: 11, minute: 59, second: 30, isPm: false }, 'minute'), { hour: 12, minute: 0, isPm: true });
@@ -514,10 +507,10 @@ eq('roundClockTime: a twelve-hour hour of 0 -> null',
   roundClockTime({ hour: 0, minute: 15, second: 0, isPm: false }, 'hour'), null);
 eq('roundClockTime: an hour of 11 with no AM/PM goes down',
   roundClockTime({ hour: 11, minute: 45, second: 0 }, 'hour'), { hour: 11, minute: 0, isPm: null });
-eq('roundClockTime: an hour of 11 on the twenty-four hour clock rounds up',
+eq('roundClockTime: an hour of 11 on the 24-hour clock rounds up',
   roundClockTime({ hour: 11, minute: 45, second: 0, isTwentyFourHour: true }, 'hour'),
   { hour: 12, minute: 0, isPm: null });
-eq('roundClockTime: hour 23 on the twenty-four hour clock goes down',
+eq('roundClockTime: hour 23 on the 24-hour clock goes down',
   roundClockTime({ hour: 23, minute: 45, second: 0, isTwentyFourHour: true }, 'hour'),
   { hour: 23, minute: 0, isPm: null });
 
@@ -537,7 +530,7 @@ eq('roundTimeCell: one-digit-hour date-time rounds like a two-digit one',
 
 const ISO_DATE_TIME_CASES = [
   // [input, granularity, expected, what the case covers]
-  ['2026-01-01T14:29:30', 'hour', '2026-01-01 14:00', 'minutes and seconds read once'],
+  ['2026-01-01T14:29:30', 'hour', '2026-01-01 14:00', 'below the half hour rounds down'],
   ['2026-01-01T14:29:30', 'minute', '2026-01-01 14:30', 'thirty seconds rounds up'],
   ['2026-01-01T14:29:29', 'minute', '2026-01-01 14:29', 'below thirty seconds rounds down'],
   ['2026-11-09T23:45', 'hour', '2026-11-09 23:00', 'the last hour goes down'],
@@ -918,7 +911,7 @@ eq('roundTimeCell: an ISO date-time already in the result form is unchanged',
     isEraYear('Revenue 3,000,000', 'Revenue '.length, '3,000,000'), false);
   eq('era: bare "2898" (no marker) is NOT an era year',
     isEraYear('2898', 0, '2898'), false);
-  eq('era: "ADELAIDE 12" does NOT match (AD inside a word)',
+  eq('era: "ADELAIDE 12" → 12 is NOT an era year (AD inside a word)',
     isEraYear('ADELAIDE 12', 'ADELAIDE '.length, '12'), false);
 
   // Lowercase, period-less marker letters are ordinary words/abbreviations, not
@@ -936,11 +929,11 @@ eq('roundTimeCell: an ISO date-time already in the result form is unchanged',
 })();
 
 // =============================================================================
-// Date rounding to year display tests
+// A date at year, decade, or century becomes its year, decade, or century
 // =============================================================================
 
 // ---------------------------------------------------------------------------
-// Worked-examples table
+// A named-month date and a bare year at year, decade, and century
 // ---------------------------------------------------------------------------
 (function dateRoundWorkedExamples() {
   const cases = [
@@ -1015,8 +1008,7 @@ eq('roundTimeCell: an ISO date-time already in the result form is unchanged',
 })();
 
 // ---------------------------------------------------------------------------
-// roundDateText returns a 4-digit year string for a pure date cell read
-// by the classification pass. The date object is passed in, bypassing text parsing.
+// A date passed in at year, decade, or century becomes a four-digit year
 // ---------------------------------------------------------------------------
 (function dateRoundReturnType() {
   for (const year of [2020, 1975, 2000, 2099]) {
@@ -1045,137 +1037,12 @@ eq('roundTimeCell: an ISO date-time already in the result form is unchanged',
 })();
 
 // ---------------------------------------------------------------------------
-// findDates finds a date in each of these shapes.
-// ---------------------------------------------------------------------------
-(function findDates_dateShapes() {
-  eq('findDates: "2020/07/21" (ISO slash) is a date',  (findDates('2020/07/21') !== null), true);
-  eq('findDates: "2020 June 21" (year-month-day, named month) is a date', (findDates('2020 June 21') !== null), true);
-  eq('findDates: "3/14/24" (two-digit year) is a date', (findDates('3/14/24') !== null), true);
-  eq('findDates: "06/21/2020" (month-day-year slash) is a date',  (findDates('06/21/2020') !== null), true);
-  eq('findDates: "21 June 2020" (day-month-year, named month) is a date', (findDates('21 June 2020') !== null), true);
-})();
-
-// ---------------------------------------------------------------------------
 // Boundary semantics — a date never leaves its own year, decade, or century.
 // ---------------------------------------------------------------------------
 (function dateRoundBoundarySemantics() {
   eq('boundary: Dec 31, 2029 decade -> 2020', roundDateText('Dec 31, 2029', 'decade'), '2020');
   eq('boundary: Jan 1, 2030 decade -> 2030', roundDateText('Jan 1, 2030', 'decade'), '2030');
   eq('boundary: Dec 31, 2099 century -> 2000', roundDateText('Dec 31, 2099', 'century'), '2000');
-})();
-
-// ---------------------------------------------------------------------------
-// Sign-aware half-step, the order of magnitude floor, and the integer offset floor
-// ---------------------------------------------------------------------------
-(function halfStepFloorCases() {
-  const cases = [
-    { v: 87054321, expected: { '2': 10000000, '1.5': 100000000, '1': 100000000,
-      '0.5': 100000000, '0': 90000000, '-0.5': 85000000, '-1': 87000000,
-      '-1.5': 87000000, '-2': 87100000 } },
-    { v: 47054321, expected: { '2': 10000000, '1.5': 10000000, '1': 10000000,
-      '0.5': 50000000, '0': 50000000, '-0.5': 45000000, '-1': 47000000,
-      '-1.5': 47000000, '-2': 47100000 } },
-    { v: 17054321, expected: { '2': 10000000, '1.5': 10000000, '1': 10000000,
-      '0.5': 10000000, '0': 20000000, '-0.5': 15000000, '-1': 17000000,
-      '-1.5': 17000000, '-2': 17100000 } },
-  ];
-  const offsets = [2, 1.5, 1, 0.5, 0, -0.5, -1, -1.5, -2];
-  const rows = [];
-  for (const row of cases) {
-    for (const off of offsets) rows.push([row.v, off, row.expected[String(off)]]);
-  }
-  rows.push(
-    [-87054321, -0.5, -85000000],
-    [0, 1.5, 0],
-  );
-  for (const [v, off, expected] of rows) {
-    eq(`offset cases: roundWithOffset(${v}, ${off}) returns ${expected}`,
-      roundWithOffset(v, off), expected);
-  }
-})();
-
-(function quarterStepCases() {
-  // stepForOffset (lib/dr-number/rounding.js) holds the step for a fractional
-  // offset. Quarter-step spot checks across 87M / 47M / 17M.
-  const cases = [
-    [87054321,  0.25,  75000000],
-    [87054321, -0.25,  87500000],
-    [47054321,  0.25,  50000000],
-    [47054321, -0.25,  47500000],
-    [17054321,  0.25,  25000000],
-    [17054321, -0.25,  17500000],
-    // A fractional offset above 1 in size also gets the integer offset floor.
-    [87054321,  1.25, 100000000],  // integer offset floor: 87M at 1 is 100M
-    [87054321, -1.25,  87000000],  // integer offset floor: 87M at -1 is 87M
-  ];
-  for (const [v, off, expected] of cases) {
-    eq(`quarter-step cases: roundWithOffset(${v}, ${off}) returns ${expected}`,
-      roundWithOffset(v, off), expected);
-  }
-})();
-
-(function halfStepMonotonicity() {
-  const values = [73, 4591, 63538, 162583, 400000];
-  for (const off of [1, 0.5]) {
-    const out = values.map(v => roundWithOffset(v, off));
-    let monotonic = true;
-    for (let i = 1; i < out.length; i++) {
-      if (out[i] < out[i - 1]) { monotonic = false; break; }
-    }
-    eq(`monotonicity: non-decreasing at offset=${off} (got ${JSON.stringify(out)})`,
-      monotonic, true);
-  }
-})();
-
-// ---------------------------------------------------------------------------
-// findDates with words and marks beside the date
-// ---------------------------------------------------------------------------
-
-(function findDates_wordsAndMarksBesideTheDate() {
-  eq('findDates: "2020-03-14 sales" is a date',
-    (findDates('2020-03-14 sales') !== null), true);
-
-  eq('findDates: "March 14, 2024¹" is a date',
-    (findDates('March 14, 2024¹') !== null), true);
-
-  eq('findDates: "Jun 1st, 2020" is a date',
-    (findDates('Jun 1st, 2020') !== null), true);
-
-  eq('findDates: "21st June 2020" is a date',
-    (findDates('21st June 2020') !== null), true);
-
-  eq('findDates: "Sales: 2020" is no date',
-    (findDates('Sales: 2020') !== null), false);
-
-  eq('findDates: "$2,020.00" is no date',
-    (findDates('$2,020.00') !== null), false);
-
-  eq('findDates: "version 2020.1.3" is no date',
-    (findDates('version 2020.1.3') !== null), false);
-
-  eq('findDates: multiple superscripts "March 14, 2024¹²" is a date',
-    (findDates('March 14, 2024¹²') !== null), true);
-
-  eq('findDates: footnote asterisk "March 14, 2024*" is a date',
-    (findDates('March 14, 2024*') !== null), true);
-
-  eq('findDates: footnote dagger "March 14, 2024†" is a date',
-    (findDates('March 14, 2024†') !== null), true);
-
-  eq('findDates: leading label "Date: 2020-03-14" is a date',
-    (findDates('Date: 2020-03-14') !== null), true);
-
-  eq('findDates: "June 1st 2020" is a date',
-    (findDates('June 1st 2020') !== null), true);
-
-  eq('findDates: bare-year strict "Q4 2020" is no date',
-    (findDates('Q4 2020') !== null), false);
-
-  eq('findDates: bare-year strict "2020 revenue" is no date',
-    (findDates('2020 revenue') !== null), false);
-
-  eq('findDates: whitespace only "   " is no date',
-    (findDates('   ') !== null), false);
 })();
 
 // ---------------------------------------------------------------------------
@@ -1332,6 +1199,69 @@ eq('roundTimeCell: an ISO date-time already in the result form is unchanged',
     roundedTexts('12 - 18,000,000,000,000 USD'), []);
   eq('currency sign: "12", 30 spaces, and "- 18 USD" holds both numbers with currency off',
     roundedTexts('12' + ' '.repeat(30) + '- 18 USD'), []);
+})();
+
+// ---------------------------------------------------------------------------
+// Sign-aware half-step, the order of magnitude floor, and the integer offset floor
+// ---------------------------------------------------------------------------
+(function halfStepFloorCases() {
+  const cases = [
+    { v: 87054321, expected: { '2': 10000000, '1.5': 100000000, '1': 100000000,
+      '0.5': 100000000, '0': 90000000, '-0.5': 85000000, '-1': 87000000,
+      '-1.5': 87000000, '-2': 87100000 } },
+    { v: 47054321, expected: { '2': 10000000, '1.5': 10000000, '1': 10000000,
+      '0.5': 50000000, '0': 50000000, '-0.5': 45000000, '-1': 47000000,
+      '-1.5': 47000000, '-2': 47100000 } },
+    { v: 17054321, expected: { '2': 10000000, '1.5': 10000000, '1': 10000000,
+      '0.5': 10000000, '0': 20000000, '-0.5': 15000000, '-1': 17000000,
+      '-1.5': 17000000, '-2': 17100000 } },
+  ];
+  const offsets = [2, 1.5, 1, 0.5, 0, -0.5, -1, -1.5, -2];
+  const rows = [];
+  for (const row of cases) {
+    for (const off of offsets) rows.push([row.v, off, row.expected[String(off)]]);
+  }
+  rows.push(
+    [-87054321, -0.5, -85000000],
+    [0, 1.5, 0],
+  );
+  for (const [v, off, expected] of rows) {
+    eq(`offset cases: roundWithOffset(${v}, ${off}) returns ${expected}`,
+      roundWithOffset(v, off), expected);
+  }
+})();
+
+(function quarterStepCases() {
+  // stepForOffset (lib/dr-number/rounding.js) holds the step for a fractional
+  // offset. Quarter-step spot checks across 87M / 47M / 17M.
+  const cases = [
+    [87054321,  0.25,  75000000],
+    [87054321, -0.25,  87500000],
+    [47054321,  0.25,  50000000],
+    [47054321, -0.25,  47500000],
+    [17054321,  0.25,  25000000],
+    [17054321, -0.25,  17500000],
+    // A fractional offset above 1 in size also gets the integer offset floor.
+    [87054321,  1.25, 100000000],  // integer offset floor: 87M at 1 is 100M
+    [87054321, -1.25,  87000000],  // integer offset floor: 87M at -1 is 87M
+  ];
+  for (const [v, off, expected] of cases) {
+    eq(`quarter-step cases: roundWithOffset(${v}, ${off}) returns ${expected}`,
+      roundWithOffset(v, off), expected);
+  }
+})();
+
+(function halfStepMonotonicity() {
+  const values = [73, 4591, 63538, 162583, 400000];
+  for (const off of [1, 0.5]) {
+    const out = values.map(v => roundWithOffset(v, off));
+    let monotonic = true;
+    for (let i = 1; i < out.length; i++) {
+      if (out[i] < out[i - 1]) { monotonic = false; break; }
+    }
+    eq(`monotonicity: non-decreasing at offset=${off} (got ${JSON.stringify(out)})`,
+      monotonic, true);
+  }
 })();
 
 // --- Shared rounding case table (js/round-dynamic-cases.json) ---
