@@ -31,6 +31,9 @@ jobs:
       - name: Self-test the vocabulary gate
         run: bash scripts/check-vocab-test.sh
 
+      - name: Self-test the attribution check
+        run: bash scripts/check-attribution-test.sh
+
       - name: Self-test the version bump script
         run: bash scripts/bump-versions-test.sh
 

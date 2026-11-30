@@ -32,6 +32,14 @@ A blocked commit prints the file, the pattern it matched, and the line. Replace 
 
 The Block pattern column is the whole policy, so a damaged column would let every line through and look the same as clean prose. To stop that, the script tests its pattern list before it reads any change, and exits 2 when it cannot read the vocabulary, when a table has no Block pattern column, when the tables yield no patterns, when a pattern is not a valid expression, or when no pattern matches a fixed sentence that holds a known retired synonym. `bash scripts/check-vocab-test.sh` plants retired synonyms, clean prose, exempt files, and damaged tables in a scratch repository and requires the right result for each. Run it after any change to a pattern or the script; `Repo hygiene` runs it too.
 
+## Pull request checks
+
+### Attribution check
+
+`scripts/check-attribution.sh` blocks a pull request whose title, body, or commit messages hold attribution text, or whose branch holds a commit with an agent's author or committer. The `Attribution` workflow runs it when a pull request opens, on each push, and on each edit of the title or body. [AGENTS.md](AGENTS.md#attribution) holds the rule and the pattern block the script reads. A blocked run prints where the match sits and the pattern it matched: edit the title or body, or rewrite the commit under a person's name and push again.
+
+Run it before opening a pull request with `PR_TITLE='<title>' PR_BODY="$(cat <body file>)" scripts/check-attribution.sh --range origin/main HEAD`. It exits 0 when nothing matches, 1 when a pattern matches, and 2 when it cannot run the check: an unset title or body, a git failure, or a damaged pattern block. `bash scripts/check-attribution-test.sh` plants attribution text, agent identities, and damaged blocks in a scratch repository and requires the right result for each. Run it after any change to a pattern or the script; `Repo hygiene` runs it too.
+
 ## Measuring the extension tests
 
 `scripts/planted-bugs.js` measures which planted bugs each assertion of the extension suite catches. It runs the suite in git worktrees in the operating system's temporary folder and removes them at the end, so the checkout stays untouched. Run with no mode, the script prints its full usage.

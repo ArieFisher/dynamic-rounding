@@ -1,0 +1,36 @@
+name: Attribution
+
+# "edited" runs the check again after a change to the title or the body, which
+# no push accompanies. A workflow of its own keeps each edit from re-running
+# the other checks; the check's self-test runs in Repo hygiene.
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, edited]
+
+permissions:
+  contents: read
+
+# Edits in quick succession leave one run, for the newest title and body.
+concurrency:
+  group: attribution-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  attribution:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      # The title and body reach the script through the environment, never
+      # inside the script text, because anyone who opens a pull request writes
+      # them.
+      - name: Check the pull request text and its commits for attribution
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: scripts/check-attribution.sh --range "$BASE_SHA" "$HEAD_SHA"
