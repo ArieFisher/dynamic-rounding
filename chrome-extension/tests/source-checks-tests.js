@@ -1329,7 +1329,7 @@ checkPackageObjectMatchesDeclarations('dr-number', 'DR_NUMBER',
 
   eq('lib/dr-table/index.js: DR_TABLE exists on the global scope',
     typeof globalThis.DR_TABLE, 'object');
-  eq('lib/dr-table/index.js: DR_TABLE exposes exactly the expected public names',
+  eq('lib/dr-table/index.js: DR_TABLE holds exactly the listed names',
     Object.keys(globalThis.DR_TABLE || {}).sort(), EXPECTED_DR_TABLE_NAMES);
   eq('lib/dr-table/index.js: every DR_TABLE entry is itself a function',
     EXPECTED_DR_TABLE_NAMES.every((n) => typeof (globalThis.DR_TABLE || {})[n] === 'function'),

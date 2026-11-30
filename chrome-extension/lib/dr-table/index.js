@@ -4,8 +4,9 @@
  *
  * Loaded LAST within lib/dr-table. The other files declare their functions as
  * bare top-level names, and their callers call those bare names. This file
- * adds a single DR_TABLE object that groups every public function and class,
- * so a consumer can depend on DR_TABLE.x instead. No file reads DR_TABLE.x yet.
+ * adds a single DR_TABLE object that groups functions and classes from those
+ * files, so a caller can depend on DR_TABLE.x instead. No code outside the
+ * tests reads DR_TABLE.x yet.
  *
  * Do not add behavior.
  */
