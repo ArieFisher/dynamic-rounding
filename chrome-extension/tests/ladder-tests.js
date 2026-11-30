@@ -371,7 +371,7 @@ const IDENTIFIER_SPAN_NEAR_MISSES = [
   ['Call 416 555 1234 about 281,745 units', ['416', '555', '1234', '281,745']],
   ['+1 416 555 1234 ordered 281,745', ['1', '416', '555', '1234', '281,745']],
   ['In 2024 12 stores opened', ['2024', '12']],
-  ['978-0-306-40615-7 sold 90,114 copies', ['978', '306', '40615', '7', '90,114']],
+  ['978-0-306-40615-7 sold 90,114 copies', ['978', '0', '306', '40615', '7', '90,114']],
   ['Call 416-555-12345 about 281,745 units', ['416', '555', '12345', '281,745']],
   ['Range 100-200 of 1,613,245', ['100', '200', '1,613,245']],
   ['Zip 90210 has 93,662 people', ['90210', '93,662']],
@@ -551,6 +551,22 @@ const bracketOpts = Object.assign({}, DR_DEFAULTS, {
   for (const [text, settingsPatch, expected] of rows) {
     const named = Object.keys(settingsPatch).length > 0 ? ` with ${JSON.stringify(settingsPatch)}` : '';
     eq(`mixed cell: "${text}"${named} becomes "${expected}"`, simplifyColumn([text], settingsPatch), [expected]);
+  }
+})();
+
+// --- A zero holds a number in any cell shape and keeps its text ---
+
+(function zeroInAnyCellShape() {
+  eq('zero: "0 units" holds one number stretch',
+    classifyAt('0 units', LADDER_OPTS).stretches, [expectedNumberStretch(0, '0', 0)]);
+  const rows = [
+    ['0 units', '0 units'],
+    ['-0 units', '-0 units'],
+    ['$0m', '$0m'],
+    ['Revenue 0, cost 1,234', 'Revenue 0, cost 1,000'],
+  ];
+  for (const [text, expected] of rows) {
+    eq(`zero: "${text}" becomes "${expected}"`, simplifyColumn([text], {}), [expected]);
   }
 })();
 

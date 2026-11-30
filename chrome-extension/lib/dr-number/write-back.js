@@ -33,7 +33,9 @@ const PADDED_NUMBER_FORMAT = new Intl.NumberFormat('en-US', {
  * would double that sign ("(-1,200)").
  */
 function formatNumber(rounded, originalNumStr, takesPadding = false) {
-  const signed = originalNumStr.startsWith('-') ? rounded : Math.abs(rounded);
+  // The rounding returns a plain 0 for "-0", so the minus sign comes back here.
+  const negative = rounded === 0 ? -0 : rounded;
+  const signed = originalNumStr.startsWith('-') ? negative : Math.abs(rounded);
   const format = takesPadding && !Number.isInteger(signed) ? PADDED_NUMBER_FORMAT : GROUPED_NUMBER_FORMAT;
   return withNumberMarks(format.format(signed));
 }
