@@ -83,7 +83,7 @@ A number right after "@" belongs to an at-name or an address and never rounds, s
 Every number, date, and time in a cell follows its own setting. "Paid $12,345 on November 09 2026" becomes "Paid $10,000 on 2026" under the defaults, "Paid $12,345 on 2026" with the currency switch off, and "Paid $10,000 on November 09 2026" with the dates switch off. The same holds on native tables and grids alike.
 
 - A clock time follows the times switch inside words too: with times on at hour, "Meeting at 19:54" becomes "Meeting at 20:00". A clock time with no AM/PM in a cell that holds one with an AM/PM stays as written, so "12:45 - 1:30 PM" becomes "12:45 - 2:00 PM". A time followed by a decimal fraction, such as the race time "Lap 3:43.13", is not a time of day and stays as written.
-- An ISO date-time is a date and a time, each under its own setting, as a whole cell or inside words. The "T" or space between them becomes a space when either part changes. With times on at hour, "Deployed 2026-11-09T19:54:00Z, 12,345 users" becomes "Deployed 2026 20:00, 10,000 users"; with times off, it becomes "Deployed 2026 19:54:00Z, 10,000 users".
+- An ISO date-time is a date and a time, each under its own switch, as a whole cell or inside words. The "T" or space between them becomes a space when either part changes. With times on at hour, "Deployed 2026-11-09T19:54:00Z, 12,345 users" becomes "Deployed 2026 20:00, 10,000 users"; with times off, it becomes "Deployed 2026 19:54:00Z, 10,000 users".
 - An impossible date or time ("1999-13-45", "24:00") stays as written, and the cell's other values change. A cell whose ambiguous date ("03/04/2026") its column cannot settle keeps its dates as written and still rounds its numbers and times.
 
 ## Links and code

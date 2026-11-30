@@ -1930,7 +1930,8 @@ checkIndexDeclaresOnlyPackageObject('dr-table', 'DR_TABLE');
 // Every capture carries a copy of this buffer, so these tests pin its rows
 // and limits. The buffer is a singleton shared with every test piece in the
 // joined suite, so all assertions here are relative (last row, before/after
-// counts) — and the limit test runs last because it fills it.
+// counts) — and the limit test runs last in this section because it fills
+// it.
 
 (function drLogBuffer() {
   eq('dr-log: DR_LOG loads in the content-script bundle',

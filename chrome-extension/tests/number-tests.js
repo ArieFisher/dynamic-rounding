@@ -1447,8 +1447,8 @@ eq('decimal comma: "1,234.56 EUR" is a unit number',
 })();
 
 // --- Whitespace as a group mark ---
-// SPACED_DIGIT_RUN_PATTERN (numbers-in-text.js) and groupShapePattern
-// (reader.js) hold the reasons.
+// The comments above SPACED_DIGIT_RUN_PATTERN (numbers-in-text.js) and above
+// GROUP_SPACE_CLASS and CLEAN_REGEX (reader.js) hold the reasons.
 
 (function groupSpace_numberShapeTest() {
   const marks = numberFormat();

@@ -2577,7 +2577,7 @@
     <details class="tester-notes">
       <summary>Tester's notes</summary>
       <p>Tab-separated text in a preformatted block, with no rows or cells. A
-        site that draws the same file as an HTML table gets a table pillbox, as in
+        site that draws the same file as a native table gets a table pillbox, as in
         section 1.</p>
       <p class="expect">Expect: no table pillbox.</p>
     </details>
@@ -3307,7 +3307,7 @@ TSLA,75,"248.09","18,606.75"
       "Account number, leading zero", the identifier stays as written and the
       count beside it rounds, on both tables. The last three rows round every number in their
       <span class="col">Text</span> cell. That result follows a design choice still open: digit groups
-      split by spaces count as an identifier only when they fill the whole
+      split by whitespace count as an identifier only when they fill the whole
       cell, and an ISBN inside words needs the word "ISBN".</p>
     <table id="id-text-native">
       <thead></thead>
