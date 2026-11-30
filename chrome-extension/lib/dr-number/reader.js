@@ -3,10 +3,11 @@
  * The number reader: the currency list, the format marks, the group shape,
  * the number shape test, and toNumber, which turns a text into a value.
  *
- * docs/design.md "How the code is shared" lists where this file loads, and
- * its rules "The core and the write-back read no source" and "The plugin
- * library is a built copy" state what it may hold. All symbols land on the
- * top level of whichever script holds this file, so the extension, the
+ * docs/design.md "How the code is shared" lists where this file loads. Two
+ * rules in docs/design.md state what it may hold: "The core and the
+ * write-back read no source", under "The parts", and "The plugin library is
+ * a built copy", under "How the code is shared". Every symbol is a top-level
+ * name in whichever script holds this file, so the extension, the
  * Sheets library, and the plugin share one currency list and one toNumber.
  */
 

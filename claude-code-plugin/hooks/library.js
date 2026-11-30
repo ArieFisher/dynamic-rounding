@@ -7,10 +7,11 @@
 // Copyright (c) 2026 Arie Fisher | SPDX-License-Identifier: MIT
 /**
  * DynamicRounding shared rounding helpers: the one copy of the rounding
- * arithmetic. docs/design.md "How the code is shared" lists where it loads,
- * and its rules "The core and the write-back read no source" and "The plugin
- * library is a built copy" state what it may hold. All symbols land on the
- * global scope of whichever script holds this file.
+ * arithmetic. docs/design.md "How the code is shared" lists where it loads.
+ * Two rules in docs/design.md state what it may hold: "The core and the
+ * write-back read no source", under "The parts", and "The plugin library is
+ * a built copy", under "How the code is shared". Every symbol is a top-level
+ * name in whichever script holds this file.
  */
 
 // Through floating-point error, absnum / step can be just below a value
@@ -63,7 +64,6 @@ function roundValueSetAware(num, max_mag, offset_top, offset_other, num_top) {
   return roundWithOffset(num, offset);
 }
 
-// The step roundWithOffset rounds num to under offset.
 function stepForOffset(num, offset) {
   if (num === 0) return 0;
   const current_mag = magnitudeOf(num);
@@ -111,10 +111,11 @@ function findMaxMagnitude(dataset) {
  * The number reader: the currency list, the format marks, the group shape,
  * the number shape test, and toNumber, which turns a text into a value.
  *
- * docs/design.md "How the code is shared" lists where this file loads, and
- * its rules "The core and the write-back read no source" and "The plugin
- * library is a built copy" state what it may hold. All symbols land on the
- * top level of whichever script holds this file, so the extension, the
+ * docs/design.md "How the code is shared" lists where this file loads. Two
+ * rules in docs/design.md state what it may hold: "The core and the
+ * write-back read no source", under "The parts", and "The plugin library is
+ * a built copy", under "How the code is shared". Every symbol is a top-level
+ * name in whichever script holds this file, so the extension, the
  * Sheets library, and the plugin share one currency list and one toNumber.
  */
 

@@ -660,21 +660,31 @@ eq('resolveNumTop: "2.7" -> 2',
 // --- Steps and their labels ---
 
 (function formatStep_labelsEachStep() {
-  eq('formatStep: 5000 -> "5k"', formatStep(5000), '5k');
-  eq('formatStep: 500 -> "500"', formatStep(500), '500');
-  eq('formatStep: 2_500_000 -> "2.5M"', formatStep(2500000), '2.5M');
-  eq('formatStep: 1e9 -> "1B"', formatStep(1e9), '1B');
-  eq('formatStep: 2.5 -> "2.5"', formatStep(2.5), '2.5');
-  eq('formatStep: 0.25 -> "0.25"', formatStep(0.25), '0.25');
-  eq('formatStep: 1 -> "1"', formatStep(1), '1');
-  eq('formatStep: 0 -> "0"', formatStep(0), '0');
+  const cases = [
+    [5000, '5k'],
+    [500, '500'],
+    [2500000, '2.5M'],
+    [1e9, '1B'],
+    [2.5, '2.5'],
+    [0.25, '0.25'],
+    [1, '1'],
+    [0, '0'],
+  ];
+  for (const [step, expected] of cases) {
+    eq(`formatStep: ${step} -> "${expected}"`, formatStep(step), expected);
+  }
 })();
 
 (function stepForOffset_stepOfEachOffset() {
-  eq('stepForOffset(27136, 0) = 10000', stepForOffset(27136, 0), 10000);
-  eq('stepForOffset(27136, -0.5) = 5000', stepForOffset(27136, -0.5), 5000);
-  eq('stepForOffset(27136, -1) = 1000', stepForOffset(27136, -1), 1000);
-  eq('stepForOffset(0, -0.5) = 0', stepForOffset(0, -0.5), 0);
+  const cases = [
+    [27136, 0, 10000],
+    [27136, -0.5, 5000],
+    [27136, -1, 1000],
+    [0, -0.5, 0],
+  ];
+  for (const [num, offset, expected] of cases) {
+    eq(`stepForOffset(${num}, ${offset}) = ${expected}`, stepForOffset(num, offset), expected);
+  }
 })();
 
 // --- Range expressions ---
@@ -1156,11 +1166,9 @@ eq('parseRangeExpr: "A5:A2" -> rows 1-4 of column A',
 })();
 
 // ---------------------------------------------------------------------------
-// Sign-aware half-step, order of magnitude floor, and a fractional offset above 1 in
-// size never returning less than the integer offset nearer zero
+// Sign-aware half-step, the order of magnitude floor, and the integer offset floor
 // ---------------------------------------------------------------------------
 (function halfStepFloorCases() {
-  // 27 cases: {87M, 47M, 17M} x {+2, +1.5, +1, +0.5, 0, -0.5, -1, -1.5, -2}
   const cases = [
     { v: 87054321, expected: { '2': 10000000, '1.5': 100000000, '1': 100000000,
       '0.5': 100000000, '0': 90000000, '-0.5': 85000000, '-1': 87000000,
@@ -1173,18 +1181,18 @@ eq('parseRangeExpr: "A5:A2" -> rows 1-4 of column A',
       '-1.5': 17000000, '-2': 17100000 } },
   ];
   const offsets = [2, 1.5, 1, 0.5, 0, -0.5, -1, -1.5, -2];
+  const rows = [];
   for (const row of cases) {
-    for (const off of offsets) {
-      const key = String(off);
-      eq(`half-step cases: roundWithOffset(${row.v}, ${off}) returns ${row.expected[key]}`,
-        roundWithOffset(row.v, off), row.expected[key]);
-    }
+    for (const off of offsets) rows.push([row.v, off, row.expected[String(off)]]);
   }
-
-  eq('half-step cases: -87054321 at -0.5 returns -85000000',
-    roundWithOffset(-87054321, -0.5), -85000000);
-  eq('half-step cases: 0 at 1.5 returns 0',
-    roundWithOffset(0, 1.5), 0);
+  rows.push(
+    [-87054321, -0.5, -85000000],
+    [0, 1.5, 0],
+  );
+  for (const [v, off, expected] of rows) {
+    eq(`offset cases: roundWithOffset(${v}, ${off}) returns ${expected}`,
+      roundWithOffset(v, off), expected);
+  }
 })();
 
 (function quarterStepCases() {
@@ -1197,7 +1205,7 @@ eq('parseRangeExpr: "A5:A2" -> rows 1-4 of column A',
     [47054321, -0.25,  47500000],
     [17054321,  0.25,  25000000],
     [17054321, -0.25,  17500000],
-    // An offset of 1 or more in size also gets the integer offset floor.
+    // A fractional offset above 1 in size also gets the integer offset floor.
     [87054321,  1.25, 100000000],  // integer offset floor: 87M at 1 is 100M
     [87054321, -1.25,  87000000],  // integer offset floor: 87M at -1 is 87M
   ];
@@ -1423,8 +1431,8 @@ eq('parseRangeExpr: "A5:A2" -> rows 1-4 of column A',
 })();
 
 // --- Shared rounding case table (js/round-dynamic-cases.json) ---
-// js/tests.js and python/tests/ run the same table, so Python's own copy of
-// the rounding stays in agreement with the shared library files.
+// js/tests.js and python/tests/ run the same table; docs/design.md "Python
+// runs its own copy, held to one case table" holds the reason.
 (function sharedCaseTable() {
   const sharedCaseGroups = JSON.parse(
     fs.readFileSync(path.join(__dirname, '..', 'js', 'round-dynamic-cases.json'), 'utf8')
