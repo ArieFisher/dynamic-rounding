@@ -3637,7 +3637,7 @@ function everyRowRead(kind, largeIn) {
 // target text from its stored originals; a rewritten cell gets its original
 // text back in each piece that still shows written text, drops its record,
 // and simplifies fresh. The restore sorts the same way. One re-apply observer
-// watches every simplified table.
+// watches every table that is on.
 //
 // The page model below: element and text nodes that report each change to
 // the mutation observers watching an ancestor. The observer stand-in queues
