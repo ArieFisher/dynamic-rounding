@@ -351,10 +351,11 @@ function parseRangeToken(token) {
 }
 
 function parseRangeExpr(expr) {
+  // No ranges stands for the whole table, as a blank range expression does.
   if (typeof expr !== 'string') return { ranges: null };
   const stripped = expr.trim().replace(/^\{/, '').replace(/\}$/, '');
   const tokens = stripped.split(/[,;]/).map(t => t.trim()).filter(Boolean);
-  if (tokens.length === 0) return { ranges: null }; // null = whole table
+  if (tokens.length === 0) return { ranges: null };
   const ranges = [];
   for (const token of tokens) {
     const range = parseRangeToken(token);

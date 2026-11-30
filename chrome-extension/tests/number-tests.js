@@ -591,44 +591,47 @@ for (const [input, granularity, expected, covers] of ISO_DATE_TIME_CASES) {
 eq('roundTimeCell: an ISO date-time already in the result form is unchanged',
   roundTimeCell('2025-11-26 16:16', 'minute'), null);
 
-// --- Offsets and num_top read from a setting value ---
+// --- The offset is the setting value when it lies from -20 to 20, else the fallback ---
 
-eq('resolveOffset: null -> fallback', resolveOffset(null, -0.5), -0.5);
+(function resolveOffset_readsEachValue() {
+  const fallback = -0.5;
+  const cases = [
+    [null, fallback],
+    [undefined, fallback],
+    ['', fallback],
+    ['-1.5', -1.5],
+    [-2, -2],
+    ['abc', fallback],
+    ['-99', fallback],
+    ['99', fallback],
+    ['-20', -20],
+    ['20', 20],
+  ];
+  for (const [value, expected] of cases) {
+    eq(`resolveOffset: ${JSON.stringify(value)} -> ${expected === fallback ? 'fallback' : expected}`,
+      resolveOffset(value, fallback), expected);
+  }
+})();
 
-eq('resolveOffset: undefined -> fallback', resolveOffset(undefined, -0.5), -0.5);
+// --- num_top is the setting value rounded down when it is 1 or more, else the fallback ---
 
-eq('resolveOffset: "" -> fallback', resolveOffset('', -0.5), -0.5);
+(function resolveNumTop_readsEachValue() {
+  const fallback = 1;
+  const cases = [
+    [null, fallback],
+    ['', fallback],
+    ['3', 3],
+    [0, fallback],
+    ['-2', fallback],
+    ['2.7', 2],
+  ];
+  for (const [value, expected] of cases) {
+    eq(`resolveNumTop: ${JSON.stringify(value)} -> ${expected === fallback ? 'fallback' : expected}`,
+      resolveNumTop(value, fallback), expected);
+  }
+})();
 
-eq('resolveOffset: "-1.5" -> -1.5', resolveOffset('-1.5', -0.5), -1.5);
-
-eq('resolveOffset: -2 -> -2', resolveOffset(-2, -0.5), -2);
-
-eq('resolveOffset: "abc" -> fallback', resolveOffset('abc', -0.5), -0.5);
-
-eq('resolveOffset: "-99" -> fallback',
-  resolveOffset('-99', -0.5), -0.5);
-
-eq('resolveOffset: "99" -> fallback',
-  resolveOffset('99', -0.5), -0.5);
-
-eq('resolveOffset: "-20" -> -20', resolveOffset('-20', -0.5), -20);
-
-eq('resolveOffset: "20" -> 20', resolveOffset('20', -0.5), 20);
-
-eq('resolveNumTop: null -> fallback', resolveNumTop(null, 1), 1);
-
-eq('resolveNumTop: "" -> fallback', resolveNumTop('', 1), 1);
-
-eq('resolveNumTop: "3" -> 3', resolveNumTop('3', 1), 3);
-
-eq('resolveNumTop: 0 -> fallback',
-  resolveNumTop(0, 1), 1);
-
-eq('resolveNumTop: "-2" -> fallback',
-  resolveNumTop('-2', 1), 1);
-
-eq('resolveNumTop: "2.7" -> 2',
-  resolveNumTop('2.7', 1), 2);
+// --- With every setting value blank, the offsets and num_top hold the DR_DEFAULTS values ---
 
 // A blank offset or top-band count falls back to DR_DEFAULTS, the one
 // defaults record, so an edit there reaches every table.
@@ -674,160 +677,127 @@ eq('resolveNumTop: "2.7" -> 2',
   }
 })();
 
-// --- Range expressions ---
+// --- Column letters stand for a zero-based column index, and other text for null ---
 
-// lettersToColIndex
-eq('lettersToColIndex: A -> 0', lettersToColIndex('A'), 0);
-
-eq('lettersToColIndex: B -> 1', lettersToColIndex('B'), 1);
-
-eq('lettersToColIndex: Z -> 25', lettersToColIndex('Z'), 25);
-
-eq('lettersToColIndex: AA -> 26', lettersToColIndex('AA'), 26);
-
-eq('lettersToColIndex: AB -> 27', lettersToColIndex('AB'), 27);
-
-eq('lettersToColIndex: a -> 0', lettersToColIndex('a'), 0);
-
-eq('lettersToColIndex: A1 -> null', lettersToColIndex('A1'), null);
-
-// parseRangeExpr
-eq('parseRangeExpr: empty -> null ranges (whole table)',
-  parseRangeExpr(''), { ranges: null });
-
-eq('parseRangeExpr: whitespace -> null ranges',
-  parseRangeExpr('   '), { ranges: null });
-
-(function expr_singleColumn() {
-  const r = parseRangeExpr('A');
-  eq('parseRangeExpr: "A" -> whole column A',
-    r, { ranges: [{ colMin: 0, colMax: 0, rowMin: 0, rowMax: Infinity }] });
+(function lettersToColIndex_readsEachValue() {
+  const cases = [
+    ['A', 0],
+    ['B', 1],
+    ['Z', 25],
+    ['AA', 26],
+    ['AB', 27],
+    ['a', 0],
+    ['A1', null],
+  ];
+  for (const [letters, expected] of cases) {
+    eq(`lettersToColIndex: ${letters} -> ${expected}`, lettersToColIndex(letters), expected);
+  }
 })();
 
-(function expr_columnRange() {
-  const r = parseRangeExpr('A:D');
-  eq('parseRangeExpr: "A:D" -> columns 0-3 all rows',
-    r, { ranges: [{ colMin: 0, colMax: 3, rowMin: 0, rowMax: Infinity }] });
+// --- Each range expression stands for its row and column bounds, and a blank one for no ranges ---
+
+// Row numbers in these names are literal row numbers, as the range
+// expression writes them; the bounds hold zero-based indexes.
+(function parseRangeExpr_readsBounds() {
+  const cases = [
+    ['', 'no ranges (whole table)', { ranges: null }],
+    ['   ', 'no ranges (whole table)', { ranges: null }],
+    ['A', 'whole column A',
+      { ranges: [{ colMin: 0, colMax: 0, rowMin: 0, rowMax: Infinity }] }],
+    ['A:D', 'columns A to D, every row',
+      { ranges: [{ colMin: 0, colMax: 3, rowMin: 0, rowMax: Infinity }] }],
+    ['1:10', 'rows 1 to 10, every column',
+      { ranges: [{ colMin: 0, colMax: Infinity, rowMin: 0, rowMax: 9 }] }],
+    ['B2:E8', 'rows 2 to 8 of columns B to E',
+      { ranges: [{ colMin: 1, colMax: 4, rowMin: 1, rowMax: 7 }] }],
+    ['G3:G', 'column G from row 3 down',
+      { ranges: [{ colMin: 6, colMax: 6, rowMin: 2, rowMax: Infinity }] }],
+    ['G:G3', 'column G up to row 3',
+      { ranges: [{ colMin: 6, colMax: 6, rowMin: 0, rowMax: 2 }] }],
+    ['C5', 'the single cell at row 5 of column C',
+      { ranges: [{ colMin: 2, colMax: 2, rowMin: 4, rowMax: 4 }] }],
+    // Swapped endpoints
+    ['A5:A2', 'rows 2 to 5 of column A',
+      { ranges: [{ colMin: 0, colMax: 0, rowMin: 1, rowMax: 4 }] }],
+  ];
+  for (const [expr, readsAs, expected] of cases) {
+    eq(`parseRangeExpr: "${expr}" -> ${readsAs}`, parseRangeExpr(expr), expected);
+  }
 })();
 
-(function expr_rowRange() {
-  const r = parseRangeExpr('1:10');
-  eq('parseRangeExpr: "1:10" -> rows 0-9 all cols',
-    r, { ranges: [{ colMin: 0, colMax: Infinity, rowMin: 0, rowMax: 9 }] });
+// --- A range expression holds one range per part between commas or semicolons ---
+
+(function parseRangeExpr_countsRanges() {
+  const cases = [
+    ['{A1:E8, G3:G, I4:K5}', 3],
+    ['A1:B2, D:D', 2],
+    ['A; B; C', 3],
+  ];
+  for (const [expr, expected] of cases) {
+    eq(`parseRangeExpr: "${expr}" -> ${expected} ranges`, parseRangeExpr(expr).ranges.length, expected);
+  }
 })();
 
-(function expr_rect() {
-  const r = parseRangeExpr('B2:E8');
-  eq('parseRangeExpr: "B2:E8" -> rect (1,1)-(7,4)',
-    r, { ranges: [{ colMin: 1, colMax: 4, rowMin: 1, rowMax: 7 }] });
+// --- The result for a range expression with a part that does not parse holds an error ---
+
+(function parseRangeExpr_errors() {
+  for (const expr of ['A:B:C', '1A', '@#$']) {
+    eq(`parseRangeExpr: "${expr}" -> error`, typeof parseRangeExpr(expr).error, 'string');
+  }
 })();
 
-(function expr_openEnd() {
-  const r = parseRangeExpr('G3:G');
-  eq('parseRangeExpr: "G3:G" -> column G from row 2 down',
-    r, { ranges: [{ colMin: 6, colMax: 6, rowMin: 2, rowMax: Infinity }] });
-})();
+// --- A cell inside any range is in range, and every cell is when there are no ranges ---
 
-(function expr_singleCell() {
-  const r = parseRangeExpr('C5');
-  eq('parseRangeExpr: "C5" -> single cell (4,2)',
-    r, { ranges: [{ colMin: 2, colMax: 2, rowMin: 4, rowMax: 4 }] });
-})();
-
-(function expr_union() {
-  const r = parseRangeExpr('{A1:E8, G3:G, I4:K5}');
-  eq('parseRangeExpr: "{A1:E8, G3:G, I4:K5}" -> 3 ranges',
-    r.ranges.length, 3);
-})();
-
-(function expr_unionNoBraces() {
-  const r = parseRangeExpr('A1:B2, D:D');
-  eq('parseRangeExpr: "A1:B2, D:D" -> 2 ranges',
-    r.ranges.length, 2);
-})();
-
-(function expr_semicolons() {
-  const r = parseRangeExpr('A; B; C');
-  eq('parseRangeExpr: "A; B; C" -> 3 ranges',
-    r.ranges.length, 3);
-})();
-
-(function expr_invalid() {
-  const r = parseRangeExpr('A:B:C');
-  eq('parseRangeExpr: "A:B:C" -> error',
-    typeof r.error, 'string');
-})();
-
-(function expr_invalidGarbage() {
-  const r = parseRangeExpr('1A');
-  eq('parseRangeExpr: "1A" -> error',
-    typeof r.error, 'string');
-  const r2 = parseRangeExpr('@#$');
-  eq('parseRangeExpr: "@#$" -> error',
-    typeof r2.error, 'string');
-})();
-
-// Open-ended in either direction
-eq('parseRangeExpr: "G:G3" -> column G up to row 3',
-  parseRangeExpr('G:G3'),
-  { ranges: [{ colMin: 6, colMax: 6, rowMin: 0, rowMax: 2 }] });
-
-// Swapped endpoints normalize
-eq('parseRangeExpr: "A5:A2" -> rows 1-4 of column A',
-  parseRangeExpr('A5:A2'),
-  { ranges: [{ colMin: 0, colMax: 0, rowMin: 1, rowMax: 4 }] });
-
-// isInRanges
-(function isIn_null() {
-  eq('isInRanges: null ranges -> true',
-    isInRanges(5, 5, null), true);
-})();
-
-(function isIn_inside() {
-  const ranges = [{ colMin: 1, colMax: 3, rowMin: 1, rowMax: 5 }];
-  eq('isInRanges: (2,2) in B2:D6 -> true', isInRanges(2, 2, ranges), true);
-  eq('isInRanges: (1,1) in B2:D6 -> true',  isInRanges(1, 1, ranges), true);
-  eq('isInRanges: (2,0) in B2:D6 -> false',  isInRanges(2, 0, ranges), false);
-  eq('isInRanges: (0,2) in B2:D6 -> false',  isInRanges(0, 2, ranges), false);
-})();
-
-(function isIn_unionMembership() {
-  const ranges = [
+(function isInRanges_readsEachCell() {
+  const b2ToD6 = [{ colMin: 1, colMax: 3, rowMin: 1, rowMax: 5 }];
+  const a1ToB2OrF3Down = [
     { colMin: 0, colMax: 1, rowMin: 0, rowMax: 1 },
     { colMin: 5, colMax: 5, rowMin: 2, rowMax: Infinity }
   ];
-  eq('isInRanges: (0,0) in A1:B2 or F3:F -> true', isInRanges(0, 0, ranges), true);
-  eq('isInRanges: (100,5) in A1:B2 or F3:F -> true', isInRanges(100, 5, ranges), true);
-  eq('isInRanges: (2,2) in A1:B2 or F3:F -> false', isInRanges(2, 2, ranges), false);
+  const cases = [
+    // [rowIndex, columnIndex, ranges, where, expected]
+    [5, 5, null, 'with null ranges', true],
+    [2, 2, b2ToD6, 'in B2:D6', true],
+    [1, 1, b2ToD6, 'in B2:D6', true],
+    [2, 0, b2ToD6, 'in B2:D6', false],
+    [0, 2, b2ToD6, 'in B2:D6', false],
+    [0, 0, a1ToB2OrF3Down, 'in A1:B2 or F3:F', true],
+    [100, 5, a1ToB2OrF3Down, 'in A1:B2 or F3:F', true],
+    [2, 2, a1ToB2OrF3Down, 'in A1:B2 or F3:F', false],
+  ];
+  for (const [rowIndex, columnIndex, ranges, where, expected] of cases) {
+    eq(`isInRanges: (${rowIndex},${columnIndex}) ${where} -> ${expected}`,
+      isInRanges(rowIndex, columnIndex, ranges), expected);
+  }
+})();
+
+// --- Column letters in a range expression stand for the same column in either case ---
+
+(function f4g8_lowercase() {
+  const r = parseRangeExpr('f4:g8');
+  eq('parseRangeExpr: "f4:g8" -> no error',
+    typeof r.error, 'undefined');
+  eq('parseRangeExpr: "f4:g8" -> one range',
+    r.ranges && r.ranges.length, 1);
+  const rng = r.ranges && r.ranges[0];
+  eq('parseRangeExpr: "f4:g8" colMin=5', rng && rng.colMin, 5);
+  eq('parseRangeExpr: "f4:g8" colMax=6', rng && rng.colMax, 6);
+  eq('parseRangeExpr: "f4:g8" rowMin=3', rng && rng.rowMin, 3);
+  eq('parseRangeExpr: "f4:g8" rowMax=7', rng && rng.rowMax, 7);
+})();
+
+(function F4G8_uppercase() {
+  const r = parseRangeExpr('F4:G8');
+  eq('parseRangeExpr: "F4:G8" -> no error',
+    typeof r.error, 'undefined');
+  const rng = r.ranges && r.ranges[0];
+  eq('parseRangeExpr: "F4:G8" colMin=5', rng && rng.colMin, 5);
+  eq('parseRangeExpr: "F4:G8" colMax=6', rng && rng.colMax, 6);
+  eq('parseRangeExpr: "F4:G8" rowMin=3', rng && rng.rowMin, 3);
+  eq('parseRangeExpr: "F4:G8" rowMax=7', rng && rng.rowMax, 7);
 })();
 
 // --- Range expressions with a partial endpoint ---
-
-// Lowercase letters read as uppercase
-(function f4g8_lowercase() {
-  const r = parseRangeExpr('f4:g8');
-  eq('partial range: "f4:g8" -> no error',
-    typeof r.error, 'undefined');
-  eq('partial range: "f4:g8" -> one range',
-    r.ranges && r.ranges.length, 1);
-  const rng = r.ranges && r.ranges[0];
-  eq('partial range: "f4:g8" colMin=5', rng && rng.colMin, 5);
-  eq('partial range: "f4:g8" colMax=6', rng && rng.colMax, 6);
-  eq('partial range: "f4:g8" rowMin=3', rng && rng.rowMin, 3);
-  eq('partial range: "f4:g8" rowMax=7', rng && rng.rowMax, 7);
-})();
-
-// Case-insensitive: uppercase F4:G8 must also work
-(function F4G8_uppercase() {
-  const r = parseRangeExpr('F4:G8');
-  eq('partial range: "F4:G8" -> no error',
-    typeof r.error, 'undefined');
-  const rng = r.ranges && r.ranges[0];
-  eq('partial range: "F4:G8" colMin=5', rng && rng.colMin, 5);
-  eq('partial range: "F4:G8" colMax=6', rng && rng.colMax, 6);
-  eq('partial range: "F4:G8" rowMin=3', rng && rng.rowMin, 3);
-  eq('partial range: "F4:G8" rowMax=7', rng && rng.rowMax, 7);
-})();
 
 // B2:D (col+row on left, col-only on right) -> open row end
 (function B2D_partial() {
