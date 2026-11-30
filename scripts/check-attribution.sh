@@ -28,10 +28,10 @@ TEXT_PATTERNS=()
 IDENTITY_PATTERNS=()
 EXEMPT_PATTERNS=()
 
-# grep exits 0 on a match, 1 on no match, and 2 on a broken pattern. A broken pattern read as
-# "not found" would disable itself without a word, so the status reaches the
-# caller intact. A here-string, not a pipe, so an early grep exit never turns
-# into a pipe failure.
+# grep exits 0 on a match, 1 on no match, and 2 on a broken pattern. A broken
+# pattern read as "not found" would disable itself without a word, so the
+# status reaches the caller intact. A here-string, not a pipe, so an early grep
+# exit never turns into a pipe failure.
 matches() {
   grep -iqE -- "$1" <<< "$2"
 }
