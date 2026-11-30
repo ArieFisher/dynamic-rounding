@@ -1260,7 +1260,7 @@
     'findIdentifiers', 'isWebOrEmailAddressCell', 'matchIdentifierShape', 'getIdentifierMaskedRanges',
   ].sort();
 
-  eq('lib/dr-number/index.js: DR_NUMBER exposes exactly the expected public function names',
+  eq('lib/dr-number/index.js: DR_NUMBER holds exactly the listed top-level function names',
     Object.keys(globalThis.DR_NUMBER || {}).sort(), EXPECTED_DR_NUMBER_NAMES);
   eq('lib/dr-number/index.js: every DR_NUMBER entry is itself a function',
     EXPECTED_DR_NUMBER_NAMES.every((n) => typeof (globalThis.DR_NUMBER || {})[n] === 'function'),

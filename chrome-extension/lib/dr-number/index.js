@@ -6,8 +6,8 @@
  * as this file loads. The other files declare their functions as bare
  * top-level names on the shared global scope, and their callers call those
  * bare names. This file adds a single DR_NUMBER object that groups every
- * top-level function declaration of those files. No file reads DR_NUMBER.x
- * yet.
+ * top-level function declaration of those files. No code outside the tests
+ * reads DR_NUMBER.x yet.
  *
  * Do not add behavior.
  */
