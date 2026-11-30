@@ -42,19 +42,19 @@ Every rounded number is written back one way: its digits alone change, in place,
 
 ## Unit numbers
 
-A unit number is a cell whose whole text is one number with a magnitude suffix after it, a listed currency code before or after it, or both: "4.91tn", "41.31m", "5.2 Bn", "CAD45.67", "CAD$45.67", "$CAD45.67", "45.67 CAD", "CAD45.67m". Only the digits round, so "CAD45.67m" becomes "CAD45m" and "4.91tn" becomes "5tn". A unit number rounds on HTML tables and grids alike.
+A unit number is a cell whose whole text is one number with a magnitude suffix after it, a listed currency code before or after it, or both: "4.91tn", "41.31m", "5.2 Bn", "CAD45.67", "CAD$45.67", "$CAD45.67", "45.67 CAD", "CAD45.67m". Only the digits round, so "CAD45.67m" becomes "CAD45m" and "4.91tn" becomes "5tn". A unit number rounds on native tables and grids alike.
 
 - The suffixes are k, m, b, t, bn, and tn, in any case, directly after the number or after one space.
 - A currency code counts only in upper case and only as its own word, so "CADENCE" and "usd" do not. A currency sign written in letters takes the same rule on whichever end carries the letter, so the rand's "R" counts in "R45" and not in "Revenue". A sign written as a picture counts wherever it sits.
-- Every currency the extension reads — its signs and its code together — is listed once, in `lib/dr-number/reader.js`. Reading a cell as a number, the unit number, the currency setting, currency padding, the bracketed number, and the number span, which leaves the sign out of what the write-back replaces, all read that one list. The magnitude suffixes are listed once, in `lib/dr-number/numbers-in-text.js`.
-- With the currency setting off, a number stays unchanged when a listed code or a currency sign touches its digits, with nothing between them but whitespace, a plus or minus sign, a bracket, or a magnitude suffix: "$12,345", "$-1,234", "12,345 USD", "45.67 m CAD". A currency sign or code too far before the digits touches nothing, so the number rounds; the vocabulary's entry for "exclusion" holds the distance. The percent setting holds a number the same way when a percent sign follows its digits: "5%", "(12.3)%". A range of two numbers shares the sign on one of its ends, so both ends stay: "12–18%", "$12–18", "₹615.71–623.33 crore". The cell's other values still change, and a code that does not touch the digits holds nothing back: "Revenue (USD) 12,345" becomes "Revenue (USD) 10,000" with the currency setting off.
+- Every currency the extension reads — its signs and its code together — is listed once, in `lib/dr-number/reader.js`. The magnitude suffixes are listed once, in `lib/dr-number/numbers-in-text.js`.
+- With the currency switch off, a number stays unchanged when a listed code or a currency sign touches its digits, with nothing between them but whitespace, a plus or minus sign, a bracket, or a magnitude suffix: "$12,345", "$-1,234", "12,345 USD", "45.67 m CAD". A currency sign or code too far before the digits touches nothing, so the number rounds. The percent switch holds a number the same way when a percent sign follows its digits: "5%", "(12.3)%". A range of two numbers shares the sign on one of its ends, so both ends stay: "12–18%", "$12–18", "₹615.71–623.33 crore". The cell's other values still change, and a code that does not touch the digits holds nothing back: "Revenue (USD) 12,345" becomes "Revenue (USD) 10,000" with the currency switch off.
 - A currency amount that keeps a fraction after rounding shows at least two decimals, and a whole result shows none: "$0.101" becomes "$0.10", "$4.80" becomes "$5". A number with a magnitude suffix shows its digits alone: "$1.4m" becomes "$1.5m". The vocabulary's entry for "currency padding" holds the rule.
 - A unit number counts as its shown digits in the max magnitude: "4.91tn" counts as 4.91.
 - Letters that are neither a suffix nor a listed code make the cell something else: "DT1234" and "cust15" are identifiers and never round as unit numbers.
 
 ## Bracketed numbers
 
-A financial statement writes a negative as a bracket pair: "(1,234)" is −1,234. The extension reads that pair as the number's minus sign, so the cell rounds by the value it states and joins the table's max magnitude with the right sign. Only the digits change and the brackets stay where the page put them, so "(1,234)" becomes "(1,000)" and "$(1,234)" becomes "$(1,000)". This holds on HTML tables and grids alike.
+A financial statement writes a negative as a bracket pair: "(1,234)" is −1,234. The extension reads that pair as the number's minus sign, so the cell rounds by the value it states and joins the table's max magnitude with the right sign. Only the digits change and the brackets stay where the page put them, so "(1,234)" becomes "(1,000)" and "$(1,234)" becomes "$(1,000)". This holds on native tables and grids alike.
 
 - The brackets may hold nothing but the number and its own format marks — a currency sign, a percent sign, whitespace — so "($1,234)", "$(1,234)" and "(12.3%)" are bracketed numbers and "(see note 4)" is not.
 - A bracket may sit in its own piece of the page's markup, apart from the digits. Because only the digits are replaced, such a cell rounds like any other.
@@ -64,26 +64,26 @@ A financial statement writes a negative as a bracket pair: "(1,234)" is −1,234
 
 ## Identifier shapes
 
-Some text names a thing instead of counting it. A cell whose whole text matches one of these shapes stays as written, on HTML tables and grids alike. A currency sign, a percent sign, a sign, or brackets around the shape count as part of the cell, so "$ 4165 5512" and "(416-555-1234)" stay as written too:
+Some text names a thing instead of counting it. A cell whose whole text matches one of these shapes stays as written, on native tables and grids alike. A currency sign, a percent sign, a sign, or brackets around the shape count as part of the cell, so "$ 4165 5512" and "(416-555-1234)" stay as written too:
 
 - A phone number with dashes, dots, spaces, or a bracketed area code: "416-555-1234", "416.555.1234", "416 555 1234", "+1 416 555 1234", "(416) 555-1234", "(416)555-1234", "1-800-555-0199".
-- Digit groups split by spaces outside thousands grouping: "4165 5512", "44 20 7946 0958". Thousands grouping (a first group of one to three digits, then groups of exactly three) reads as one number for every shape, so "1 234 567" and "1 234 567 890" round. A comma groups thousands in the same shape, and only before the decimal dot; see [Commas and decimal marks](#commas-and-decimal-marks). A cell whose numbers sit in separate pieces of the markup ("1500" above "1600") rounds number by number, since its joined text is several numbers.
+- Digit groups split by whitespace outside thousands grouping: "4165 5512", "44 20 7946 0958". Thousands grouping (a first group of one to three digits, then groups of exactly three) reads as one number for every shape, so "1 234 567" and "1 234 567 890" round. A comma groups thousands in the same shape, and only before the decimal dot; see [Commas and decimal marks](#commas-and-decimal-marks). A cell whose numbers sit in separate pieces of the markup ("1500" above "1600") rounds number by number, since its joined text is several numbers.
 - An IP address: "192.168.0.1", "2001:db8::1".
 - A web or email address: "https://example.com/item/123", "www.example.com/p/12", "sales@example.com". A date or a time inside one stays as written too: "https://example.com/2020-07-21/post" and "https://example.com/watch?t=10:30" stay.
 - An ISBN: "ISBN 978-0-306-40615-7", "978-0-306-40615-7". Without the word "ISBN" the digits must carry a dash or a space, so a bare "1234567890" still rounds.
 - A postal code: Canadian "M5V 2T6", UK "SW1A 1AA", US nine-digit "90210-1234". A bare five-digit "90210" reads as a count; the range expression is the way to leave such a column out.
-- A digit run with a leading zero: "007", "02134", "0012345678". A quantity is not written with a leading zero, and an account number or a code often is. "0" still rounds, since no digit follows its zero. "0.5" and "0.0625" still round, since a decimal mark follows their zero, and so do "0123.45" and "012,345". The run keeps its digits in any cell where no letter or digit touches it, so "0012 USD" and "007 EUR" stay as written and "0012USD" rounds. A cell that is one number in scientific notation rounds whole, so "1.2E+05" rounds although its exponent starts with a zero.
+- A digit run with a leading zero: "007", "02134", "0012345678". A quantity is not written with a leading zero, and an account number or a ZIP code often is. "0" still rounds, since no digit follows its zero. "0.5" and "0.0625" still round, since a decimal mark follows their zero, and so do "0123.45" and "012,345". The run keeps its digits in any cell where no letter or digit touches it, so "0012 USD" and "007 EUR" stay as written and "0012USD" rounds. A cell that is one number in scientific notation rounds whole, so "1.2E+05" rounds although its exponent starts with a zero.
 
-Inside a cell with words, a shape keeps its digits and every other number in the cell rounds: "Call 416-555-1234 about 1,613,245 units" becomes "Call 416-555-1234 about 1,500,000 units". Two shapes count only as a whole cell. Digit groups split by spaces alone never match inside text, since "in 2024 12 stores opened" holds two numbers side by side; "Call 416 555 1234" still rounds its three numbers, while "Call 416 555-1234" keeps them. An ISBN inside text needs the word "ISBN" before it.
+Inside a cell with words, a shape keeps its digits and every other number in the cell rounds: "Call 416-555-1234 about 1,613,245 units" becomes "Call 416-555-1234 about 1,500,000 units". Two shapes count only as a whole cell. Digit groups split by whitespace alone never match inside text, since "in 2024 12 stores opened" holds two numbers side by side; "Call 416 555 1234" still rounds its three numbers, while "Call 416 555-1234" keeps them. An ISBN inside text needs the word "ISBN" before it.
 
 A number right after "@" belongs to an at-name or an address and never rounds, so "@2020vision" and "Follow @2020vision" stay as written. "@cherry1234" stays already, because digits joined to letters never read as a number. A cell with a superscript skips the whole-cell test, since its text joins base and exponent digits; the shapes inside its text still keep their digits, and a footnote marker right after one ("416-555-1234¹") leaves it whole. The shapes are listed once, in `lib/dr-number/identifiers.js`.
 
 ## Dates, times, and numbers in one cell
 
-Every number, date, and time in a cell follows its own setting. "Paid $12,345 on November 09 2026" becomes "Paid $10,000 on 2026" under the defaults, "Paid $12,345 on 2026" with the currency setting off, and "Paid $10,000 on November 09 2026" with the dates setting off. The same holds on HTML tables and grids alike.
+Every number, date, and time in a cell follows its own setting. "Paid $12,345 on November 09 2026" becomes "Paid $10,000 on 2026" under the defaults, "Paid $12,345 on 2026" with the currency switch off, and "Paid $10,000 on November 09 2026" with the dates switch off. The same holds on native tables and grids alike.
 
-- A clock time follows the times setting inside words too: with times on at hour, "Meeting at 19:54" becomes "Meeting at 20:00". A clock time with no AM/PM in a cell that holds one with an AM/PM stays as written, so "12:45 - 1:30 PM" becomes "12:45 - 2:00 PM". A time followed by a decimal fraction, such as the race time "Lap 3:43.13", is not a time of day and stays as written.
-- An ISO date-time is a date and a time, each under its own setting, as a whole cell or inside words. The "T" or space between them becomes a space when either part changes. With times on at hour, "Deployed 2026-11-09T19:54:00Z, 12,345 users" becomes "Deployed 2026 20:00, 10,000 users"; with times off, it becomes "Deployed 2026 19:54:00Z, 10,000 users".
+- A clock time follows the times switch inside words too: with times on at hour, "Meeting at 19:54" becomes "Meeting at 20:00". A clock time with no AM/PM in a cell that holds one with an AM/PM stays as written, so "12:45 - 1:30 PM" becomes "12:45 - 2:00 PM". A time followed by a decimal fraction, such as the race time "Lap 3:43.13", is not a time of day and stays as written.
+- An ISO date-time is a date and a time, each under its own switch, as a whole cell or inside words. The "T" or space between them becomes a space when either part changes. With times on at hour, "Deployed 2026-11-09T19:54:00Z, 12,345 users" becomes "Deployed 2026 20:00, 10,000 users"; with times off, it becomes "Deployed 2026 19:54:00Z, 10,000 users".
 - An impossible date or time ("1999-13-45", "24:00") stays as written, and the cell's other values change. A cell whose ambiguous date ("03/04/2026") its column cannot settle keeps its dates as written and still rounds its numbers and times.
 
 ## Links and code
@@ -108,7 +108,7 @@ A capture page is exempt from the extension's own detection. The saved file is i
 
 ### Safe DOM Text Replacement (The "Wikipedia Problem")
 
-When updating numbers in an HTML table, a naive approach is to read `cell.innerText`, perform the rounding, and write back `cell.innerText = new_value`. However, this approach destroys any child HTML tags within the `<td>`.
+When updating numbers in a native table, a naive approach is to read `cell.innerText`, perform the rounding, and write back `cell.innerText = new_value`. However, this approach destroys any child HTML tags within the `<td>`.
 
 During the development of this extension, we encountered a specific edge case common on data-heavy sites like Wikipedia. When extracting text and attempting to inject the rounded values back into the DOM, we found that tables often use **multiple invisible blocks or spans** to construct a single visual number. 
 
@@ -128,7 +128,7 @@ The extension never rewrites a cell's markup. Every cell, on a native table or a
 
 A number whose characters cross a piece boundary, such as the decimal-alignment example above, stays unchanged, and the cell's other numbers round. The settings change row counts it under "left as written", on both table kinds.
 
-### Data Grids vs. HTML Tables
+### Data Grids vs. Native Tables
 
 Not every "table" on the modern web is an HTML `<table>`. Many data-heavy apps render results as a **data grid** — a tabular UI built from plain `<div>` containers, usually **virtualized** (only the visible rows exist in the DOM; nodes are recycled as you scroll). Real-world examples:
 
@@ -166,7 +166,7 @@ A cell's flat text is every text piece, joined in page order. Each change is a p
 
 A digit beside a digit across two pieces holds either two numbers on separate lines or one number that inline styling splits ("6,7" plain, "18,245" in bold). The cell's rendered text sorts the two shapes: it holds a line break between pieces on separate lines, and nothing between pieces that inline styling splits. A line break never groups digits, so the number reader reads the two numbers on separate lines as two numbers and the styled number as one number that crosses a piece boundary, a split number. Both table kinds classify the rendered text, so both give the same result. A space between two pieces groups digits as it does inside one piece: "125" and "126" with only a space between them read as the one number 125,126 across two pieces, a split number.
 
-Because virtualized grids recycle rows on scroll and rewrite cells in place on sort, and live pages rewrite values and add rows, a debounced `MutationObserver` (watching both `childList` and `characterData`) watches every simplified table, native or grid, and re-applies rounding after each page change. A cell the page rewrote simplifies from its new text, and a cell the page left alone takes no write. A burst of changes runs one pass, a table that never stops changing gets one pass a second, a pass that runs longer than the 200-millisecond pass target records one debug row with its duration, and a table above 10,000 cells stops following page changes and records one debug row, with no toast.
+Because virtualized grids recycle rows on scroll and rewrite cells in place on sort, and live pages rewrite values and add rows, a debounced `MutationObserver` (watching both `childList` and `characterData`) watches every table that is on, native or grid, and re-applies rounding after each page change. A cell the page rewrote simplifies from its new text, and a cell the page left alone takes no write. A burst of changes runs one pass, a table that never stops changing gets one pass a second, a pass that runs longer than the 200-millisecond pass target records one debug row with its duration, and a table above 10,000 cells stops following page changes and records one debug row, with no toast.
 
 ### Data Grids vs. CSS Layout Grids
 

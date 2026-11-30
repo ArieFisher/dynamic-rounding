@@ -3171,11 +3171,11 @@ function everyRowRead(kind, largeIn) {
   }
 })();
 
-// One write-back path. Every number is patched in place, digits only,
-// grouped with US marks, and the characters around it stay where the page
+// The write-back: every number's digits round in place, on every table kind,
+// grouped with US marks, and the characters around them stay where the page
 // put them: a number inside words gets its group mark ("up 10,000 units"),
 // and a pure cell keeps its own minus sign.
-(function oneWriteBackPath_onEveryTableKind() {
+(function writeBackRoundsDigitsInPlace_onEveryTableKind() {
   const cells = ['up 12345 units', '$12345', '(1,234)', '+5%', '$ 1,234', '1 234 567', '35.0', '−1,234'];
   const expected = ['up 10,000 units', '$10,000', '(1,000)', '+5%', '$ 1,000', '1,000,000', '35', '−1,000'];
   const opts = Object.assign({}, DR_DEFAULTS, { simplifyFirstRow: true, simplifyFirstColumn: true });
@@ -3183,14 +3183,14 @@ function everyRowRead(kind, largeIn) {
   withCreateTreeWalker(function() {
     const table = makeMockTable([cells.map((text) => ({ tag: 'td', text }))]);
     roundTable(table, opts);
-    eq('one write-back path (native table): each number is patched in place with US marks',
+    eq('write-back (native table): each number\'s digits round, grouped with US marks, and the characters around them stay',
       table.rows[0].cells.map((c) => c.textContent), expected);
   });
 
   const grid = makeE2EGridWrapper([cells]);
   try {
     roundTable(grid.wrapperEl, opts);
-    eq('one write-back path (grid): each number is patched in place with US marks',
+    eq('write-back (grid): each number\'s digits round, grouped with US marks, and the characters around them stay',
       grid.cellEls.map((cell) => pieceTextsOf(cell).join('')), expected);
   } finally {
     DR_MODEL.unregisterTable(grid.wrapperEl);
@@ -3637,7 +3637,7 @@ function everyRowRead(kind, largeIn) {
 // target text from its stored originals; a rewritten cell gets its original
 // text back in each piece that still shows written text, drops its record,
 // and simplifies fresh. The restore sorts the same way. One re-apply observer
-// watches every simplified table.
+// watches every table that is on.
 //
 // The page model below: element and text nodes that report each change to
 // the mutation observers watching an ancestor. The observer stand-in queues

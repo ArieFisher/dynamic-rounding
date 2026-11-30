@@ -44,8 +44,8 @@ const DR_DETECTION_SETTINGS = {
   nestingDepth: 1,
   // --- Grid detection ---
   gridMinChildren: 5,
-  // The most ancestors a detection walk climbs. A walk up to the document
-  // root has no cap; the comment on WALK_TO_ROOT in
+  // The most ancestors a detection walk climbs, except a walk up to the
+  // document root, which has no cap; the comment on WALK_TO_ROOT in
   // chrome-extension/lib/dr-table/detect.js holds the reason.
   gridWalkDepthCap: 15,
   gridSampleSize: 10,
@@ -74,14 +74,16 @@ const DR_DETECTION_SETTINGS = {
     },
   ],
   // --- Re-apply observer ---
-  // The observer runs one pass for a burst of page edits inside a simplified
-  // table once the edits stop for this long. The content script waits the
+  // The observer runs one pass for a burst of page edits inside a table that
+  // is on once the edits stop for this long. The content script waits the
   // same before it re-tests a pending table.
   settleDelayMs: 100,
-  // A table the page updates more often than the settle delay never goes
-  // quiet, so the observer runs a pass once a burst has lasted this long.
+  // The page's changes to a table it updates more often than the settle delay
+  // never stop for a whole settle delay, so the observer runs a pass once a
+  // burst has lasted this long.
   reapplyMaxWaitMs: 1000,
-  // In Chrome on the test page, a pass over 10,000 cells took 44 to 57 ms.
+  // In Chrome on the manual test page, a pass over 10,000 cells took 44 to 57
+  // milliseconds.
   reapplyCellCap: 10000,
   // The re-apply observer writes a debug row with a pass's duration when the
   // pass runs longer than this. Such a pass is more than three times slower
@@ -91,8 +93,9 @@ const DR_DETECTION_SETTINGS = {
   // Failed re-tests a pending table takes before the content script drops its
   // subtree observer. A re-test runs only after a subtree change and the
   // settle delay, so the count grows only while the subtree keeps changing,
-  // and each re-test reads at most the data test's cell budget. At the fastest
-  // rate, 100 re-tests take about ten seconds and half a second of processing.
+  // and each re-test reads at most one data test cell budget for each element
+  // of the nest. For a nest of one element at the fastest rate, 100 re-tests
+  // take about ten seconds and half a second of processing.
   // Under a lower cap, a table whose query is slow stays unregistered when its
   // loading state keeps changing the subtree.
   pendingRetestCap: 100,
@@ -104,5 +107,7 @@ const DR_DETECTION_SETTINGS = {
   // data test is not watched.
   pendingTableCap: 50,
   // --- Accessibility artifact check ---
+  // An element whose computed left offset, in pixels, is at or below this
+  // counts as drawn off-screen.
   offscreenLeftPx: -9999,
 };
