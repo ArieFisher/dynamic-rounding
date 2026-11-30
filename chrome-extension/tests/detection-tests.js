@@ -1651,33 +1651,6 @@ const consistentCellCountStepPasses = (children) =>
     cells0[0].el, tableEl.rows[0].cells[0]);
 })();
 
-// TA1b: a native cell writes only through applyPatches, which patches each
-// text piece in place and records the original. A writer that assigns a
-// cell's textContent or innerHTML flattens the markup of a mixed cell and
-// skips that record, so the restore and the sidebar preview read the rounded
-// text as the original. A writer added to this class must patch text pieces
-// in place and record the original, as applyPatches does.
-(function nativeTableAdapter_hasNoSetText() {
-  // Source scan: nothing in the class may assign textContent/innerHTML on a
-  // cell. Catches a setText re-added under a different name.
-  if (detectCode === null) {
-    eq('TA1b: the detection layer\'s source files are in the manifest', false, true);
-    return;
-  }
-  const start = detectCode.indexOf('class NativeTableAdapter');
-  const rest = detectCode.slice(start);
-  const classBody = rest.slice(0, rest.indexOf('\n}\n'));
-
-  eq('TA1b (setup): NativeTableAdapter class body located',
-    start >= 0 && classBody.length > 0, true);
-
-  eq('TA1b: NativeTableAdapter class body has no textContent= assignment',
-    /textContent\s*=[^=]/.test(classBody), false);
-
-  eq('TA1b: NativeTableAdapter class body has no innerHTML= assignment',
-    /innerHTML\s*=[^=]/.test(classBody), false);
-})();
-
 // TA2: NativeTableAdapter — cell count matches table structure
 // A 3-row × 3-column table round-trips with correct row and cell counts.
 (function nativeTableAdapter_3x3() {
@@ -1751,6 +1724,37 @@ const consistentCellCountStepPasses = (children) =>
 
   eq('GridAdapter: a div with no rows: roundTable does not throw',
     threw, false);
+})();
+
+// ---------------------------------------------------------------------------
+// A cell writes only by patching its text pieces in place
+// ---------------------------------------------------------------------------
+
+// TA1b: a native cell writes only through applyPatches, which patches each
+// text piece in place and records the original. A writer that assigns a
+// cell's textContent or innerHTML flattens the markup of a mixed cell and
+// skips that record, so the restore and the sidebar preview read the rounded
+// text as the original. A writer added to this class must patch text pieces
+// in place and record the original, as applyPatches does.
+(function nativeTableAdapter_hasNoSetText() {
+  // Source scan: nothing in the class may assign textContent/innerHTML on a
+  // cell. Catches a setText re-added under a different name.
+  if (detectCode === null) {
+    eq('TA1b: the detection layer\'s source files are in the manifest', false, true);
+    return;
+  }
+  const start = detectCode.indexOf('class NativeTableAdapter');
+  const rest = detectCode.slice(start);
+  const classBody = rest.slice(0, rest.indexOf('\n}\n'));
+
+  eq('TA1b (setup): NativeTableAdapter class body located',
+    start >= 0 && classBody.length > 0, true);
+
+  eq('TA1b: NativeTableAdapter class body has no textContent= assignment',
+    /textContent\s*=[^=]/.test(classBody), false);
+
+  eq('TA1b: NativeTableAdapter class body has no innerHTML= assignment',
+    /innerHTML\s*=[^=]/.test(classBody), false);
 })();
 
 // The writer returns the landed count with each piece's text after the write.
@@ -2419,7 +2423,10 @@ const consistentCellCountStepPasses = (children) =>
     isDataTable(grid), true);
 })();
 
-// Without a rowgroup, bare <tr> rows are still discovered (orphan-tr fallback).
+// ---------------------------------------------------------------------------
+// A grid with no row group gives its bare <tr> rows as orphan rows
+// ---------------------------------------------------------------------------
+
 (function gridOrphanTr_noRowgroup() {
   const dataTrs = [makeTrRow(['a', '10']), makeTrRow(['b', '20'])];
   const wrapper = makeElementNode('grid', dataTrs);
@@ -2656,7 +2663,7 @@ const detectionSandboxCode = [
 // jsdom-style stubs with no browser globals."
 (function detectionRunsWithNoBrowserGlobals() {
   if (detectCode === null || constantsCode === null) {
-    eq('jsdom-less: source files constants.js and lib/dr-table/detect.js present in manifest', false, true);
+    eq('jsdom-less: constants.js and the detection layer\'s source files are in the manifest', false, true);
     return;
   }
   const vm = require('vm');
@@ -2751,7 +2758,7 @@ const EXPECTED_DETECTION_SETTINGS = {
 // sample size) flips at least one outcome below.
 (function detectionSettings_sandboxBehaviorMatchesExpectedValues() {
   if (constantsCode === null || detectCode === null) {
-    eq('detection settings: source files constants.js and lib/dr-table/detect.js present in manifest', false, true);
+    eq('detection settings: constants.js and the detection layer\'s source files are in the manifest', false, true);
     return;
   }
   const vm = require('vm');
@@ -2901,7 +2908,7 @@ const EXPECTED_DETECTION_SETTINGS = {
 // function call the script goes on to make.
 (function detectionSettings_detectionFailsClosedWithNoConfigurationFile() {
   if (detectCode === null) {
-    eq('detection settings: source file lib/dr-table/detect.js present in manifest', false, true);
+    eq('detection settings: the detection layer\'s source files are in the manifest', false, true);
     return;
   }
   const vm = require('vm');
