@@ -1065,32 +1065,41 @@ eq('roundTimeCell: an ISO date-time already in the result form is unchanged',
     Date.now() - wholeCellStarted < 1000, true);
 })();
 
-// --- In a cell of many numbers, a leading-zero run that stands alone is a code, one that is a group of a longer number is not, and the search takes time in step with the cell's length ---
+// --- In a cell of many numbers, a leading-zero run that stands alone is a code, and one that is a group of a longer number is not ---
 
 (function leadingZeroRuns_inALongCell() {
   eq('identifier shape inside text: "a 1,034 b 007 c 1 034 567 d 0012 " three times keeps each "007" and "0012"',
     getIdentifierMaskedRanges('a 1,034 b 007 c 1 034 567 d 0012 '.repeat(3)),
     [0, 33, 66].flatMap((at) => [{ start: at + 10, end: at + 13 }, { start: at + 28, end: at + 32 }]));
-  const text = '2021-06-03 '.repeat(9000);
-  const started = Date.now();
-  const ranges = getIdentifierMaskedRanges(text);
-  eq('identifier shape inside text: a 99,000-character cell of 9,000 dates scans in under a second',
-    Date.now() - started < 1000, true);
   eq('identifier shape inside text: a cell of 9,000 dates holds 18,000 leading-zero runs',
-    ranges.length, 18000);
+    getIdentifierMaskedRanges('2021-06-03 '.repeat(9000)).length, 18000);
 })();
 
-// --- With the currency switch off, a cell of many numbers classifies in time in step with its length, and a sign more than 24 characters before a number does not hold it ---
+// --- The search for leading-zero runs takes time in step with the cell's length ---
+
+(function leadingZeroRuns_scanTime() {
+  const text = '2021-06-03 '.repeat(9000);
+  const started = Date.now();
+  getIdentifierMaskedRanges(text);
+  eq('identifier shape inside text: a 99,000-character cell of 9,000 dates scans in under a second',
+    Date.now() - started < 1000, true);
+})();
+
+// --- With the currency switch off, a cell of many numbers classifies in time in step with its length ---
+
+(function currencySign_classifyTime() {
+  const started = Date.now();
+  classifyAt('$1 - '.repeat(10000), LADDER_OPTS_CURRENCY_OFF);
+  eq('currency sign: a 50,000-character cell of 10,000 "$1 - " reads in under a second with currency off',
+    Date.now() - started < 1000, true);
+})();
+
+// --- With the currency switch off, a sign holds a number only within 24 characters before it ---
 
 (function currencySign_inALongCell() {
   const roundedTexts = (text) => stretchTexts(text, classifyAt(text, LADDER_OPTS_CURRENCY_OFF));
-  const text = '$1 - '.repeat(10000);
-  const started = Date.now();
-  const classification = classifyAt(text, LADDER_OPTS_CURRENCY_OFF);
-  eq('currency sign: a 50,000-character cell of 10,000 "$1 - " reads in under a second with currency off',
-    Date.now() - started < 1000, true);
   eq('currency sign: a cell of 10,000 "$1 - " holds every number with currency off',
-    classification.stretches, []);
+    classifyAt('$1 - '.repeat(10000), LADDER_OPTS_CURRENCY_OFF).stretches, []);
   eq('currency sign: "$" and 23 spaces before "12" holds the number with currency off',
     classifyAt('$' + ' '.repeat(23) + '12', LADDER_OPTS_CURRENCY_OFF).stretches, []);
   eq('currency sign: "$" and 24 spaces before "12" rounds the number with currency off',

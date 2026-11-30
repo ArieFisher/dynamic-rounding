@@ -401,8 +401,9 @@ function resolveNumTop(value, fallback) {
  * pure cell, the test for whether a currency or percent sign touches a
  * number's digits, and currency padding. Reads no source.
  *
- * Loaded after lib/dr-number/reader.js, from whose currency list, format
- * marks, and group shape this file builds its patterns at load time.
+ * Loaded after lib/dr-number/reader.js. The code in this file builds its
+ * patterns at load time from that file's currency list, format marks, and
+ * group shape.
  */
 
 // Whitespace between digit groups is a group mark only in the group shape
