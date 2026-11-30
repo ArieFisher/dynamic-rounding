@@ -1057,7 +1057,7 @@ eq('roundTimeCell: an ISO date-time already in the result form is unchanged',
   ];
   const started = Date.now();
   for (const text of texts) getIdentifierMaskedRanges(text);
-  eq('identifier shape inside text: eleven 100,000-character texts scan in under a second',
+  eq('identifier shape inside text: eleven texts of at least 100,000 characters scan in under a second',
     Date.now() - started < 1000, true);
   const wholeCellStarted = Date.now();
   matchIdentifierShape('ISBN' + ' '.repeat(100000) + 'x');

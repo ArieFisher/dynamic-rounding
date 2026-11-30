@@ -407,10 +407,10 @@ const IDENTIFIER_SPAN_NEAR_MISSES = [
   eq('identifier shape inside text: a footnote marker right after a phone number leaves the phone number whole',
     footnotedNumbers('416-555-12341 about 1,613,245 units', [{ start: 12, end: 13 }]),
     ['1,613,245']);
-  eq('identifier shape inside text: ranges cover each span in the text',
+  eq('identifier shape inside text: "Call 416-555-1234 or sales@example.com" holds a masked range over the phone number and one over the email address',
     getIdentifierMaskedRanges('Call 416-555-1234 or sales@example.com'),
     [{ start: 5, end: 17 }, { start: 21, end: 38 }]);
-  eq('identifier shape inside text: a text with no shape has no ranges',
+  eq('identifier shape inside text: "About 1,613,245 people" holds no masked range',
     getIdentifierMaskedRanges('About 1,613,245 people'), []);
 })();
 

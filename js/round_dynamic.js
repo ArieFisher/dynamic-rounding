@@ -1156,10 +1156,10 @@ const withNumberMarks = (formatted) => {
  * linear in the text's length.
  *
  * Loaded by manifest content_scripts AFTER lib/dr-number/reader.js and
- * lib/dr-number/numbers-in-text.js, whose patterns build the tests here at
- * load time, and BEFORE lib/dr-number/index.js; see its header. The Sheets
- * build joins the files in the same order. All symbols land on the shared
- * global scope, the same convention every other lib/dr-number file uses.
+ * lib/dr-number/numbers-in-text.js, from whose patterns the code in this file
+ * builds its tests at load time, and BEFORE lib/dr-number/index.js; see its
+ * header. The Sheets build joins reader.js, numbers-in-text.js, and this file
+ * in the same order.
  */
 
 // Where a shape inside text may start and end: not right after a letter, a
@@ -1170,7 +1170,7 @@ const withNumberMarks = (formatted) => {
 const SPAN_START = '(?<![\\w.])';
 const SPAN_END = '(?![\\w]|\\.\\w)';
 // A code made of digits, whitespace, and "+" alone, with at least one
-// whitespace, is digit groups split by spaces, which count only when they
+// whitespace, is digit groups split by whitespace, which count only when they
 // fill the cell. A digit run with a leading zero holds no whitespace, so it
 // counts inside text.
 const SPACED_DIGITS_ONLY_RE = /^(?=.*\s)[+\d\s]+$/;
@@ -1195,15 +1195,14 @@ const PHONE_NUMBER_PATTERN = '\\+?(?:1[-.\\s]?)?\\d{3}[-.\\s]\\d{3}[-.\\s]\\d{4}
 
 // --- Digit groups split by whitespace ---
 // A digit run split by whitespace reads as thousands grouping only in the
-// group shape (groupShapePattern, reader.js, the one copy the number shape
-// test reads too), with an optional decimal part right after the last group
-// ("1 234 567", "12 345.67"). Anything else with whitespace between two
-// digits — a first group over 3 digits, a later group not exactly 3 — is not
-// that shape, so it reads as an identifier instead of a quantity. It counts
-// only when it fills the cell, and only when the cell's digits sit in one
-// text piece: the rendered text of a cell with "1500" above "1600" in
-// separate pieces holds whitespace between the pieces, and that text is
-// several numbers, not digit groups split by whitespace.
+// group shape (groupShapePattern, reader.js), with an optional decimal part
+// right after the last group ("1 234 567", "12 345.67"). Anything else with
+// whitespace between two digits — a first group over 3 digits, a later group
+// not exactly 3 — is not that shape, so it reads as an identifier instead of
+// a quantity. It counts only when it fills the cell, and only when the cell's
+// digits sit in one text piece: the rendered text of a cell with "1500" above
+// "1600" in separate pieces holds whitespace between the pieces, and that
+// text is several numbers, not digit groups split by whitespace.
 const GROUPED_DIGITS_RE = fillingRe('\\d+(?:\\s+\\d+)+(?:\\.\\d+)?');
 const GROUPED_DIGITS_QUANTITY_RE = fillingRe(groupShapePattern(GROUP_SPACE_PATTERN) + '(?:\\.\\d+)?');
 
@@ -1252,8 +1251,8 @@ const WEB_OR_EMAIL_PATTERN = `${WEB_PATTERN}|(?<!\\S)(?:${EMAIL_PATTERN})`;
 // (registration-group and publisher-prefix lengths vary by country and
 // imprint) without hardcoding one. Without the "ISBN" word the digits must
 // carry a dash or a space, the way an ISBN is printed: a bare 10- or
-// 13-digit run ("1234567890") is a quantity written without thousands
-// commas, and keeps rounding. An ISBN with the word counts anywhere; one
+// 13-digit run ("1234567890") is a quantity written without group marks,
+// and keeps rounding. An ISBN with the word counts anywhere; one
 // without it counts only when it fills the cell.
 // The colon takes the whitespace before it, so a run of whitespace after the
 // word has one way to match.
@@ -1283,16 +1282,15 @@ const POSTAL_CODE_PATTERN = [
 // or a dot and a digit ("0123.45", "012,345") is not this shape. A
 // sentence's comma or period after the run ("ID 0000123, late") still ends
 // it. A run that is one group of a larger number ("034" in "1,034" or
-// "1 034 567") is not a code either: the shape is groupOfNumber, so
-// findIdentifiers drops a match that sits inside a longer number run.
+// "1 034 567") is not a code either.
 const LEADING_ZERO_PATTERN = '0\\d+(?![.,]\\d)';
 
 // The {start, end} of every run the pattern that finds a number inside text
-// (numbers-in-text.js) takes as one number, in text order. That pattern reads
-// the one copy of a number's digit run (DIGIT_RUN_PATTERN), so a group of a
-// space-grouped or comma-grouped number is never read a second way here. A
-// run's span starts after its minus sign, because the sign is not part of a
-// group ("-0123").
+// (numbers-in-text.js) takes as one number, in text order. That pattern is
+// built from the one copy of a number's digit run (DIGIT_RUN_PATTERN), so a
+// group of a space-grouped or comma-grouped number is never read a second way
+// here. A run's span starts after its minus sign, because the sign is not
+// part of a group ("-0123").
 const numberRunSpans = (text) => Array.from(text.matchAll(NUMBER_IN_TEXT_REGEX_GLOBAL), (run) => ({
   start: run.index + (run[0].startsWith('-') ? 1 : 0),
   end: run.index + run[0].length,
@@ -1325,8 +1323,7 @@ const IDENTIFIER_SHAPES = [
  * Every code in text, in list order: its shape's name, its {start, end} in
  * text, in the positions extractNumbersInText reports, whether it fills the
  * cell, and whether it counts inside a cell with words. Codes from different
- * shapes may overlap. digitsSpanPieces is true when the cell's digits sit in
- * more than one text piece.
+ * shapes may overlap.
  */
 function findIdentifiers(text, digitsSpanPieces = false, shapes = IDENTIFIER_SHAPES) {
   if (typeof text !== 'string') return [];
@@ -1349,7 +1346,6 @@ function findIdentifiers(text, digitsSpanPieces = false, shapes = IDENTIFIER_SHA
       const end = start + match[0].length;
       while (runIndex < runs.length && runs[runIndex].end < end) runIndex += 1;
       const run = runs[runIndex];
-      // A code inside a longer number run is one group of that number.
       if (run !== undefined && run.start <= start && run.end - run.start > end - start) continue;
       const fillsCell = !quantity
         && CELL_LEAD_RE.test(text.slice(0, start)) && CELL_TRAIL_RE.test(text.slice(end));
@@ -1362,7 +1358,6 @@ function findIdentifiers(text, digitsSpanPieces = false, shapes = IDENTIFIER_SHA
   return codes;
 }
 
-// The name of the first code that fills the cell, or null.
 function matchIdentifierShape(text, digitsSpanPieces = false) {
   const code = findIdentifiers(text, digitsSpanPieces).find((c) => c.fillsCell);
   return code ? code.name : null;
@@ -1376,8 +1371,8 @@ function isWebOrEmailAddressCell(text) {
   return findIdentifiers(text, false, WEB_OR_EMAIL_SHAPES).some((code) => code.fillsCell);
 }
 
-// The {start, end} ranges of every code that counts inside a cell with
-// words. classifyCell drops a number that overlaps any.
+// The masked ranges of every code that counts inside a cell with words.
+// classifyCell holds a number that overlaps one.
 function getIdentifierMaskedRanges(text) {
   return findIdentifiers(text).filter((c) => c.inText).map(({ start, end }) => ({ start, end }));
 }
