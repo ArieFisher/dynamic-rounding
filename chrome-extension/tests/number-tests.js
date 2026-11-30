@@ -802,29 +802,29 @@ eq('roundTimeCell: an ISO date-time already in the result form is unchanged',
 // B2:D (col+row on left, col-only on right) -> open row end
 (function B2D_partial() {
   const r = parseRangeExpr('B2:D');
-  eq('partial range: "B2:D" -> no error',
+  eq('parseRangeExpr: "B2:D" -> no error',
     typeof r.error, 'undefined');
-  eq('partial range: "B2:D" -> one range',
+  eq('parseRangeExpr: "B2:D" -> one range',
     r.ranges && r.ranges.length, 1);
   const rng = r.ranges && r.ranges[0];
-  eq('partial range: "B2:D" colMin=1', rng && rng.colMin, 1);
-  eq('partial range: "B2:D" colMax=3', rng && rng.colMax, 3);
-  eq('partial range: "B2:D" rowMin=1', rng && rng.rowMin, 1);
-  eq('partial range: "B2:D" rowMax=Infinity', rng && rng.rowMax, Infinity);
+  eq('parseRangeExpr: "B2:D" colMin=1', rng && rng.colMin, 1);
+  eq('parseRangeExpr: "B2:D" colMax=3', rng && rng.colMax, 3);
+  eq('parseRangeExpr: "B2:D" rowMin=1', rng && rng.rowMin, 1);
+  eq('parseRangeExpr: "B2:D" rowMax=Infinity', rng && rng.rowMax, Infinity);
 })();
 
 // B:D5 (col-only on left, col+row on right) -> open row start
 (function BD5_partial() {
   const r = parseRangeExpr('B:D5');
-  eq('partial range: "B:D5" -> no error',
+  eq('parseRangeExpr: "B:D5" -> no error',
     typeof r.error, 'undefined');
-  eq('partial range: "B:D5" -> one range',
+  eq('parseRangeExpr: "B:D5" -> one range',
     r.ranges && r.ranges.length, 1);
   const rng = r.ranges && r.ranges[0];
-  eq('partial range: "B:D5" colMin=1', rng && rng.colMin, 1);
-  eq('partial range: "B:D5" colMax=3', rng && rng.colMax, 3);
-  eq('partial range: "B:D5" rowMin=0', rng && rng.rowMin, 0);
-  eq('partial range: "B:D5" rowMax=4', rng && rng.rowMax, 4);
+  eq('parseRangeExpr: "B:D5" colMin=1', rng && rng.colMin, 1);
+  eq('parseRangeExpr: "B:D5" colMax=3', rng && rng.colMax, 3);
+  eq('parseRangeExpr: "B:D5" rowMin=0', rng && rng.rowMin, 0);
+  eq('parseRangeExpr: "B:D5" rowMax=4', rng && rng.rowMax, 4);
 })();
 
 // A brace union of a rectangle and an open column
