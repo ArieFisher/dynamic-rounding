@@ -30,9 +30,9 @@ const SIMPLIFIED_CLASS = 'dr-ext-rounded';
  * @property {string[]} original - each piece's original text: the record's
  *   stored text for a cell with a record, else the live text
  * @property {number[]|null} toFlat - for each position of the classified text,
- *   its position in the join of original. A position with no known
- *   counterpart has no entry. Null when the classified text differs from the
- *   pieces in more than whitespace and no single piece holds the value.
+ *   its position in the flat text that original joins to. A position with no
+ *   known counterpart has no entry. Null when the classified text differs from
+ *   the pieces in more than whitespace and no single piece holds the value.
  */
 
 function originalHoverText(value) {
@@ -59,8 +59,8 @@ function isHeaderCellEl(cellEl) {
 /**
  * The cell object for a cell of either table kind. getDisplayedText reads the
  * rendered text, falling back to the raw text where the rendered text is empty
- * or the context lays out nothing. getText returns the record's stored text
- * for a cell with a record, else the same read.
+ * or nothing lays the cell out, as in the test suite. getText returns the
+ * record's stored text for a cell with a record, else the same read.
  * @returns {{getText(): string, getPieceLayout(): PieceLayout|null,
  *            applyPatches(patches: object[], opts: {value: string}): number,
  *            restore(): void,
@@ -82,8 +82,9 @@ function makeCellObj(cellEl, port) {
     getText,
     getDisplayedText: shownText,
     // Null when the cell no longer holds as many pieces as its record. A
-    // caller that runs no sort first, such as the lens preview, can get null;
-    // the pass releases such a cell before it reads a layout.
+    // caller that runs no sort first, such as the lens preview's sample read,
+    // can get null; a pass that writes releases such a cell before it reads a
+    // layout.
     getPieceLayout() {
       const record = recordOf();
       if (record && record.pieces.length !== collectTextPieces(cellEl).length) return null;
@@ -92,9 +93,9 @@ function makeCellObj(cellEl, port) {
       const toFlat = mapRenderedToFlat(text, original.join('')) || mapValueToPiece(text, original);
       return { original, toFlat };
     },
-    // Returns how many patches landed. applyPatches stores no record when no
-    // patch lands: the cell's text stays as it was, and storing the hover text
-    // would record a simplification that never happened.
+    // Returns how many patches landed. A write that lands no patch stores no
+    // record, marker class, or hover text: the cell's text stays as it was,
+    // and each would stand for a simplification that never happened.
     // The caller passes the text it classified as value, because the browser
     // lays out the whole table again when a cell's rendered text is read after
     // another cell's write: once per cell, a 10,000-cell table takes most of a
@@ -119,8 +120,8 @@ function makeCellObj(cellEl, port) {
     restore() {
       const record = recordOf();
       // A cell with no record keeps its marker class, hover text, and text:
-      // clearing them would claim a recovery that did not happen and drop the
-      // original the hover text may still show.
+      // clearing them would stand for a restore that did not happen, and would
+      // drop the original the hover text may still hold.
       if (!record) return;
       restoreTextPieces(cellEl, record.pieces);
       if (cellEl.classList) cellEl.classList.remove(SIMPLIFIED_CLASS);
@@ -134,7 +135,7 @@ function makeCellObj(cellEl, port) {
 /**
  * The cell's text pieces in page order: every Text node under the cell,
  * whitespace-only and empty ones included. collectTextPieces walks the child
- * nodes where no tree walker exists (a plain Node context).
+ * nodes where no tree walker exists, as under Node.js with no document.
  * @returns {Text[]}
  */
 function collectTextPieces(cell) {
@@ -209,20 +210,20 @@ function mapRenderedToFlat(rendered, flat) {
  * qualifies.
  * @returns {number[]|null}
  */
-function mapValueToPiece(rendered, pieces) {
+function mapValueToPiece(rendered, texts) {
   const value = rendered.trim();
   if (value === '') return null;
-  const indexes = pieces.map((_, i) => i);
-  let candidates = indexes.filter((i) => pieces[i].trim() === value);
+  const indexes = texts.map((_, i) => i);
+  let candidates = indexes.filter((i) => texts[i].trim() === value);
   if (candidates.length !== 1) {
     candidates = indexes.filter((i) => {
-      const at = pieces[i].indexOf(value);
-      return at >= 0 && pieces[i].indexOf(value, at + 1) < 0;
+      const at = texts[i].indexOf(value);
+      return at >= 0 && texts[i].indexOf(value, at + 1) < 0;
     });
   }
   if (candidates.length !== 1) return null;
   const i = candidates[0];
-  const flatStart = pieceSpans(pieces)[i].start + pieces[i].indexOf(value);
+  const flatStart = pieceSpans(texts)[i].start + texts[i].indexOf(value);
   const lead = rendered.length - rendered.trimStart().length;
   const toFlat = [];
   for (let k = 0; k < value.length; k++) toFlat[lead + k] = flatStart + k;
@@ -232,9 +233,9 @@ function mapValueToPiece(rendered, pieces) {
 /**
  * The patch writer: applies patches {index, numStr, newNum} to the text pieces
  * of a cell. `original` lists each piece's original text, and each index is a
- * position in their join. A patch is skipped when no piece holds its position
- * or numStr is not at that position. With no patch landed, or with a piece
- * count that differs from `original`, nothing is written.
+ * position in the flat text they join to. A patch is skipped when no piece
+ * holds its position or numStr is not at that position. With no patch landed,
+ * or with a piece count that differs from `original`, nothing is written.
  * @returns {{landed: number, texts: string[]}} the landed count, and each
  *   piece's text after the call
  */
@@ -273,7 +274,7 @@ function patchPieceTexts(texts, patches) {
 }
 
 /**
- * Sort a cell by its record, the first step of every pass:
+ * Sort a cell by its record, the first step of every pass that writes:
  *   'fresh'      the cell holds no record.
  *   'held'       the cell holds as many text pieces as its record, and each
  *                piece shows its original or its written text.

@@ -1841,24 +1841,25 @@ const KEY_STATS_OPTS = Object.assign({}, PATCH_GRID_OPTS, { simplifyDates: true 
     result.samples.other.map((sample) => sample.num), [286]);
 })();
 
-// The grid read is the cell's flat text: every text piece, joined in
-// page order, however deep the pieces sit.
-(function gridRead_isTheFlatText() {
+// The cell read falls back to the raw text where the cell has no rendered
+// text, as these stubs have none (see makeCellObj): every text piece, joined
+// in page order, however deep the pieces sit. Both table kinds make this read.
+(function cellRead_fallsBackToTheRawText() {
   const readOf = (cell) => makeCellObj(cell, new GridAdapter({}).originalsPort).getText();
-  eq('grid read: a piece inside nested elements is read',
+  eq('cell read: a piece inside nested elements is read',
     readOf(makeElementNode('cell', [makeElementNode('inner', [makeTextNode('42')])])), '42');
-  eq('grid read: a cell with no text piece reads as empty',
+  eq('cell read: a cell with no text piece reads as empty',
     readOf(makeElementNode('cell', [makeElementNode('inner', [])])), '');
-  eq('grid read: a whitespace piece is part of the read',
+  eq('cell read: a whitespace piece is part of the read',
     readOf(makeElementNode('cell', [makeTextNode('   ')])), '   ');
-  eq('grid read: every piece joins in page order',
+  eq('cell read: every piece joins in page order',
     readOf(makeElementNode('cell', [makeTextNode('first'), makeElementNode('b', [makeTextNode('42')])])), 'first42');
 })();
 
 // =============================================================================
 // Grid writes through roundTable and resetTable: each change lands in its
-// text node's nodeValue, never through an innerHTML write, which breaks a
-// framework that renders the cell, such as React.
+// text node's nodeValue, never through an innerHTML write (see "Every write
+// is a patch inside one text piece" in docs/design.md).
 // =============================================================================
 
 // The registry original is stored once: a second write against the
@@ -1944,7 +1945,7 @@ const KEY_STATS_OPTS = Object.assign({}, PATCH_GRID_OPTS, { simplifyDates: true 
 })();
 
 // ---------------------------------------------------------------------------
-// A grid cell's write reports whether it landed, and only a confirmed write
+// A grid cell's write returns its landed count, and only a write that lands
 // marks the cell. A grid cell can hold a number yet no text piece for the
 // nodeValue write to patch; such a write skips and leaves no marker.
 // ---------------------------------------------------------------------------

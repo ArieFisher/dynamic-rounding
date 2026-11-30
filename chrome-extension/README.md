@@ -156,7 +156,7 @@ A cell, native or grid, is classified on its rendered text and patched in its fl
 
 #### Why every write is a patch
 
-A framework-managed grid cell **cannot** be rewritten: React (and similar) hold a fiber reference to the cell's text node, so replacing it (`innerHTML =`, `textContent =`, `removeChild`/`appendChild`) crashes the host application's reconciler on the next re-render (observed: a `removeChild NotFoundError` that tore down the results panel on column resize). Writes therefore patch the existing text node **in place** (`textNode.nodeValue = …`), preserving the node identity the framework tracks. Native tables use the same patch writer, so one write rule covers every table kind. One restore covers every table kind too: each text piece that still shows the extension's written text gets back its saved original, and a piece the page rewrote keeps the page's text.
+Writes patch the existing text node **in place** (`textNode.nodeValue = …`), and never add, remove, or replace a node; [Every write is a patch inside one text piece](../docs/design.md#tables-in-the-extension) gives the reason. Native tables use the same patch writer, so one write rule covers every table kind. One restore covers every table kind too: each text piece that still shows the extension's written text gets back its saved original, and a piece the page rewrote keeps the page's text.
 
 A cell's flat text is every text piece, joined in page order. Each change is a patch to the one text piece that holds the changed characters, and the cell's originals hold each patched piece's text, so restore puts every piece back. Three rules follow from the piece layout:
 

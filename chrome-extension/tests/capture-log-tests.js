@@ -3,17 +3,17 @@
 // --- capture: the displayed-text read and the plain-original-text read ---
 //
 // The capture records what the screen shows AND what each cell held before.
-// Two reads serve it. (1) Adapter cells gain getDisplayedText(): the live
-// rendered text, never the originals port — on a rounded grid getText()
-// answers with the ORIGINAL (the engine's contract; see the port-preferring
-// read in makeCellObj), so a capture reading getText() would
-// lie about the screen. (2) The registry stores a cell's original as one
+// Two reads serve it. (1) The cell object's getDisplayedText() reads the live
+// rendered text, never the originals port. On a rounded cell of either table
+// kind, getText() returns the ORIGINAL (see getText in makeCellObj), so a
+// capture reading getText() would record the original in place of what the
+// screen shows. (2) The registry stores a cell's original as one
 // record shape ({ value, pieces, pageTitle }); DR_MODEL.getTableOriginalText()
 // returns its value field, or undefined when nothing is stored.
 
 (function captureDisplayedTextRead() {
-  // Native cell: the displayed text is the live text — the same read
-  // getText() uses, because the native write path never shadows it.
+  // Native cell: the displayed text is the live text, the same read getText()
+  // makes on a cell with no record.
   const nativeCellEl = { tagName: 'TD', innerText: '1,234', textContent: '1,234' };
   const nativeStub = {
     rows: [{ parentElement: { tagName: 'TBODY' }, cells: [nativeCellEl] }],
@@ -38,27 +38,26 @@
   });
   const adapter = new GridAdapter({}, { originalsPort: makePort() });
 
-  // Grid cell, unrounded: displayed text equals the engine's read.
+  // Grid cell, unrounded: the displayed text equals the classified text.
   const fresh = makeCellObj(makeGridCellEl('98,765'), adapter.originalsPort);
-  eq('capture-reads: an unrounded grid cell\'s displayed text equals its engine text',
+  eq('capture-reads: an unrounded grid cell\'s displayed text equals its classified text',
     typeof fresh.getDisplayedText === 'function'
-      ? { displayed: fresh.getDisplayedText(), engine: fresh.getText() } : null,
-    { displayed: '98,765', engine: '98,765' });
+      ? { displayed: fresh.getDisplayedText(), classified: fresh.getText() } : null,
+    { displayed: '98,765', classified: '98,765' });
 
-  // Grid cell, rounded: the engine's read answers with the original through
-  // the port; the displayed read answers with what the screen shows now.
+  // Grid cell, rounded: the classified text is the original, read through the
+  // port; the displayed text is what the screen shows now.
   const rounded = makeCellObj(makeGridCellEl('98,765'), adapter.originalsPort);
   rounded.applyPatches([{ index: 0, numStr: '98,765', newNum: '99,000' }], { value: rounded.getText() });
-  eq('capture-reads: a rounded grid cell keeps engine text = original, displayed text = live',
+  eq('capture-reads: a rounded grid cell keeps classified text = original, displayed text = live',
     typeof rounded.getDisplayedText === 'function'
-      ? { engine: rounded.getText(), displayed: rounded.getDisplayedText() } : null,
-    { engine: '98,765', displayed: '99,000' });
+      ? { classified: rounded.getText(), displayed: rounded.getDisplayedText() } : null,
+    { classified: '98,765', displayed: '99,000' });
 })();
 
-// A grid cell that builds its text from several pieces — a number and a unit
-// in separate nodes — displays all of them. findCellTextNode answers with one
-// deepest text node (the write path's patch target); the displayed-text read
-// answers with the cell's whole text, matching the native read:
+// A grid cell that builds its text from several pieces — a number and a
+// format mark in separate text pieces — displays all of them. The
+// displayed-text read returns the cell's whole text, matching the native read:
 // "1,234<span>%</span>" must not record the text "%".
 (function captureDisplayedTextReadsWholeCell() {
   const makePort = () => {
@@ -75,15 +74,15 @@
     textContent: wholeText,
   });
 
-  const numberThenUnit = makeCellObj(
+  const numberThenMark = makeCellObj(
     makePiecedCellEl([textNode('1,234'), span('%')], '1,234%'), adapter.originalsPort);
-  eq('capture-reads: a grid cell of number-then-unit pieces displays the whole text',
-    numberThenUnit.getDisplayedText(), '1,234%');
+  eq('capture-reads: a grid cell of number-then-format-mark pieces displays the whole text',
+    numberThenMark.getDisplayedText(), '1,234%');
 
-  const unitThenNumber = makeCellObj(
+  const markThenNumber = makeCellObj(
     makePiecedCellEl([span('$'), textNode('1,234')], '$1,234'), adapter.originalsPort);
-  eq('capture-reads: a grid cell of unit-then-number pieces displays the whole text',
-    unitThenNumber.getDisplayedText(), '$1,234');
+  eq('capture-reads: a grid cell of format-mark-then-number pieces displays the whole text',
+    markThenNumber.getDisplayedText(), '$1,234');
 })();
 
 (function capturePlainOriginalTextRead() {
@@ -267,7 +266,8 @@
 })();
 
 // The grid cell's write: it returns how many patches landed, and records the
-// cell on a landed patch. The no-piece case sits with the form honesty tests.
+// cell on a landed patch. The no-piece case sits in rounding-pass-tests.js,
+// under "A grid cell's write returns its landed count".
 (function gridPatch_applyPatchesReturnsAndRecords() {
   const makePort = () => {
     const m = new Map();

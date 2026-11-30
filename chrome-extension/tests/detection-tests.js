@@ -118,8 +118,9 @@
       { index: 2, numStr: '100', newNum: '90' },
       { index: 8, numStr: '999', newNum: '1,000' },
     ], ['A 100 B 200']);
-    eq('patch-honesty: writePatches returns the landed count', landed, 1);
-    eq('patch-honesty: an empty patch list lands zero patches',
+    eq('patch writer: of two patches on "A 100 B 200", one with other characters at its position, 1 lands',
+      landed, 1);
+    eq('patch writer: an empty patch list on "A 100 B 200" lands 0 patches',
       writePatches({}, [], ['A 100 B 200']).landed, 0);
   } finally {
     delete global.document.createTreeWalker;
@@ -811,7 +812,8 @@ const consistentCellCountStepPasses = (children) =>
   withSupCreateTreeWalker(function() {
     const cell = makeExtractedCell([{ text: 'Revenue 1500 USD' }]);
     writePatches(cell, [{ index: 8, numStr: '1500', newNum: '2k' }], ['Revenue 1500 USD']);
-    eq('AP1: single node patch replaces number', cell._textNodes[0].nodeValue, 'Revenue 2k USD');
+    eq('AP1: "1500" patched to "2k" in the one text piece "Revenue 1500 USD": the piece reads "Revenue 2k USD"',
+      cell._textNodes[0].nodeValue, 'Revenue 2k USD');
   });
 
   // AP2: two patches in the same node, right-to-left order preserved
@@ -821,7 +823,8 @@ const consistentCellCountStepPasses = (children) =>
       { index: 0,  numStr: '1500', newNum: '2k' },
       { index: 9,  numStr: '2500', newNum: '3k' },
     ], ['1500 and 2500']);
-    eq('AP2: two patches in same node', cell._textNodes[0].nodeValue, '2k and 3k');
+    eq('AP2: two patches in the one text piece "1500 and 2500": the piece reads "2k and 3k"',
+      cell._textNodes[0].nodeValue, '2k and 3k');
   });
 
   // AP3: patch targets a plain node; sup node is untouched
@@ -835,10 +838,11 @@ const consistentCellCountStepPasses = (children) =>
       { text: '3', inSup: true },
     ]);
     writePatches(cell, [{ index: 0, numStr: '1.5', newNum: '2' }], ['1.5×10', '31', ' m', '3']);
-    eq('AP3: base node updated', cell._textNodes[0].nodeValue, '2×10');
-    eq('AP3: sup "31" node untouched', cell._textNodes[1].nodeValue, '31');
-    eq('AP3: " m" node untouched',     cell._textNodes[2].nodeValue, ' m');
-    eq('AP3: sup "3" node untouched',  cell._textNodes[3].nodeValue, '3');
+    const name = 'AP3: "1.5" patched to "2" in "1.5×10<sup>31</sup> m<sup>3</sup>"';
+    eq(`${name}: the piece "1.5×10" reads "2×10"`, cell._textNodes[0].nodeValue, '2×10');
+    eq(`${name}: the superscript piece "31" keeps its text`, cell._textNodes[1].nodeValue, '31');
+    eq(`${name}: the piece " m" keeps its text`, cell._textNodes[2].nodeValue, ' m');
+    eq(`${name}: the superscript piece "3" keeps its text`, cell._textNodes[3].nodeValue, '3');
   });
 
   // AP4: patch in a later plain node; earlier node untouched
@@ -850,22 +854,25 @@ const consistentCellCountStepPasses = (children) =>
       { text: '1500' },
     ]);
     writePatches(cell, [{ index: 6, numStr: '1500', newNum: '2k' }], ['text, ', '1500']);
-    eq('AP4: first node untouched', cell._textNodes[0].nodeValue, 'text, ');
-    eq('AP4: second node patched',  cell._textNodes[1].nodeValue, '2k');
+    const name = 'AP4: "1500" patched to "2k" in the pieces "text, " and "1500"';
+    eq(`${name}: the first piece keeps "text, "`, cell._textNodes[0].nodeValue, 'text, ');
+    eq(`${name}: the second piece reads "2k"`, cell._textNodes[1].nodeValue, '2k');
   });
 
   // AP5: defensive — wrong numStr at index → node unchanged
   withSupCreateTreeWalker(function() {
     const cell = makeExtractedCell([{ text: 'abc 1500 def' }]);
     writePatches(cell, [{ index: 4, numStr: '9999', newNum: '10k' }], ['abc 1500 def']);
-    eq('AP5: wrong numStr → no change', cell._textNodes[0].nodeValue, 'abc 1500 def');
+    eq('AP5: a patch for "9999" at the position of "1500" in "abc 1500 def": the piece keeps its text',
+      cell._textNodes[0].nodeValue, 'abc 1500 def');
   });
 
   // AP6: empty patches array → no-op
   withSupCreateTreeWalker(function() {
     const cell = makeExtractedCell([{ text: 'abc 1500 def' }]);
     writePatches(cell, [], ['abc 1500 def']);
-    eq('AP6: empty patches → unchanged', cell._textNodes[0].nodeValue, 'abc 1500 def');
+    eq('AP6: an empty patch list on "abc 1500 def": the piece keeps its text',
+      cell._textNodes[0].nodeValue, 'abc 1500 def');
   });
 
 })();
@@ -1875,24 +1882,24 @@ const consistentCellCountStepPasses = (children) =>
 })();
 
 // ---------------------------------------------------------------------------
-// the grid write path does NOT use textContent/innerHTML — source-level
+// the write path does NOT use textContent/innerHTML — source-level
 // guard. Forbidden: cell.textContent=, cell.innerHTML=, removeChild,
-// appendChild on a cell during a grid write. We verify the node reference is
+// appendChild on a cell during a write. We verify the node reference is
 // identical which implies none of those paths ran. Additionally scan
 // source for the critical prohibition: the cell object both kinds share
 // (applyPatches), the patch writer it calls, and the piece restore.
 // ---------------------------------------------------------------------------
 
-(function gr3b_noTextContentWriteInGridPath() {
+(function gr3b_noTextContentWriteInWritePath() {
   const src = allContentSrc;
   const bodies = ['function makeCellObj(', 'function writePatches(', 'function restoreTextPieces(']
     .map((signature) => sourceBodyOf(src, signature));
 
-  eq('the grid write path source is found',
+  eq('the write path source is found',
     bodies.every((body) => body.length > 0), true);
 
-  // No 'textContent =' assignment anywhere on the grid write path.
-  eq('the grid write path contains no textContent= assignment',
+  // No 'textContent =' assignment anywhere on the write path.
+  eq('the write path contains no textContent= assignment',
     bodies.some((body) => /textContent\s*=(?!=)/.test(body)), false);
 
   // The writer and the restore write through nodeValue.
@@ -1928,10 +1935,10 @@ const consistentCellCountStepPasses = (children) =>
     threw = true;
   }
 
-  eq('applyPatches on cell with no text node does not throw',
+  eq('a write to a cell with no text piece does not throw',
     threw, false);
 
-  eq('applyPatches on cell with no text node leaves classList unchanged',
+  eq('a write to a cell with no text piece: the cell carries no marker class',
     emptyCell.classList.contains('dr-ext-rounded'), false);
 })();
 
@@ -1973,22 +1980,20 @@ const consistentCellCountStepPasses = (children) =>
 
   cellObj.applyPatches([{ index: 0, numStr: '9876543', newNum: '9900000' }], { value: cellObj.getText() });
 
-  // getText after the write returns the ORIGINAL so re-rounding uses the right base.
-  eq('getText after applyPatches returns stored original (for re-round safety)',
+  // getText after the write returns the ORIGINAL, so a re-round starts from
+  // the original text.
+  eq('a grid cell of 9876543 written to 9900000: the classified text stays 9876543',
     cellObj.getText(), '9876543');
 })();
 
-// The grid write path is nodeValue-only: the write is a nodeValue patch (GridAdapter's applyPatches →
-// writePatches → nodeValue =), NOT cell.innerHTML = … which destroys
-// React fiber identity.
+// The write path is nodeValue-only (see "Every write is a patch inside one
+// text piece" in docs/design.md): the cell object's applyPatches calls
+// writePatches, which assigns nodeValue, never cell.innerHTML.
 //
 // Source-level assertion: the cell object both kinds share, the patch
 // writer, the piece restore, and the controller's restore hold no
 // innerHTML= assignment. A native restore writes text pieces too, so no
 // write path on either kind assigns markup.
-//
-// This test encodes the hard rule:
-//   "The grid write must be nodeValue-only."
 (function gr6j_gridWrite_sourceGuard_noInnerHTML() {
   const src = allContentSrc;
   const bodies = ['function makeCellObj(', 'function writePatches(', 'function restoreTextPieces(',

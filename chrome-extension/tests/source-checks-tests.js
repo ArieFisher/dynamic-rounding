@@ -618,7 +618,7 @@
 // looksLikeGrid, isDataTable, isAccessibilityArtifact) must never write to the page — no classList.add,
 // createElement, appendChild, or createTablePillbox inside their bodies.
 // Write-layer helpers (writePatches,
-// restoreTextPieces, GridAdapter's applyPatches) legitimately create/mutate nodes and are correctly
+// restoreTextPieces, the cell object's applyPatches) legitimately create/mutate nodes and are correctly
 // excluded from this scan — they are reachable only from explicit write calls
 // (roundTable / reapplyRounding), never from detection.
 // ---------------------------------------------------------------------------

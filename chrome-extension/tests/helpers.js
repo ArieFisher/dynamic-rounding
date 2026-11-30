@@ -1140,8 +1140,9 @@ function makeElementNode(className, childNodes) {
       const join = (node) => (node.nodeType === 3 ? node.nodeValue : (node.childNodes || []).map(join).join(''));
       return join(this);
     },
-    // Real DOM elements expose removeAttribute; restoreTable calls it on
-    // every restored cell (to drop the rounding tooltip). No-op in the stub.
+    // Real DOM elements expose removeAttribute; the cell object's restore
+    // calls it to drop the extension's hover text from a cell whose page set
+    // none. No-op in the stub.
     removeAttribute() {},
     classList: (() => {
       const c = [];
