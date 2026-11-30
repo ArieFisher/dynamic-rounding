@@ -95,8 +95,8 @@
     const classification = classifyCell({ text: original.join(''), rowIndex: 1, columnIndex: 1, ranges: null, markupRanges },
       { simplifyFirstColumn: true, simplifyFirstRow: true, simplifyDates: true, simplifyTimes: true });
     const nums = classification.stretches.map(s => s.num);
-    eq('in "Revenue 3000 <a>5</a>", the linked 5 takes no number stretch', nums.includes(5), false);
-    eq('in "Revenue 3000 <a>5</a>", the unlinked 3000 takes a number stretch', nums.includes(3000), true);
+    eq('in "Revenue 3000 <a>5</a>", the classification holds no number stretch for the linked 5', nums.includes(5), false);
+    eq('in "Revenue 3000 <a>5</a>", the classification holds a number stretch for the unlinked 3000', nums.includes(3000), true);
   });
 })();
 
@@ -692,10 +692,6 @@ const consistentCellCountStepPasses = (children) =>
   eq('placeClassification: "2024-03-15" drawn as "2024-" and "03-15" holds no stretch and is split',
     place(['2024-', '03-15']), { stretches: [], split: true });
 })();
-
-// ---------------------------------------------------------------------------
-// <sup>-aware number masking
-// ---------------------------------------------------------------------------
 
 // ---------------------------------------------------------------------------
 // Superscript ranges: a cell's superscript ranges cover the characters inside a <sup>
