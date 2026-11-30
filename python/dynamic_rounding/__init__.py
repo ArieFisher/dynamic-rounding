@@ -191,10 +191,10 @@ def _round_with_offset(value: float, offset: float) -> float:
         +1.5 -> half-step toward two OoMs larger     (e.g. 87M -> 100M after floor)
 
     Sign-aware: rounding is performed on the absolute value, then the sign is
-    re-applied. A value-OoM floor prevents results from dropping below the
+    re-applied. An order of magnitude floor prevents results from dropping below the
     current order of magnitude, so a positive input never rounds toward zero
     past its own OoM. For fractional offsets with a large integer component
-    (``|trunc(offset)| >= X_FLOOR_THRESHOLD``), an additional x-floor is
+    (``|trunc(offset)| >= X_FLOOR_THRESHOLD``), the integer offset floor is
     applied so that a fractional offset never returns less than the
     corresponding integer offset would.
     """
@@ -214,7 +214,7 @@ def _round_with_offset(value: float, offset: float) -> float:
         step = f * (10 ** target_mag)
 
     raw = round(absval / step + EPSILON) * step
-    floor_oom = 10 ** current_mag  # value-OoM floor
+    floor_oom = 10 ** current_mag  # order of magnitude floor
 
     result = max(raw, floor_oom)
 

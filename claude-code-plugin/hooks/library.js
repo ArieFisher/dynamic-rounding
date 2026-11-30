@@ -298,7 +298,7 @@ function toNumber(value) {
 /**
  * Reading the setting values a user writes (the range expression, the
  * offsets, and num_top) and testing whether a cell lies inside the range
- * expression. Reads no page and calls no Chrome.
+ * expression. Reads no source.
  */
 
 // The largest offset, either way, that a setting value may hold.
@@ -392,7 +392,7 @@ function resolveNumTop(value, fallback) {
  * Finding the numbers in a cell's text: the digit run, the unit number, the
  * exclusion, the masked ranges, the bracketed number, the number span of a
  * pure cell, the test for whether a currency or percent sign touches a
- * number's digits, and currency padding. Reads no page and calls no Chrome.
+ * number's digits, and currency padding. Reads no source.
  *
  * Loaded after lib/dr-number/reader.js, whose currency list, format marks,
  * and group shape build the patterns here at load time.
@@ -718,8 +718,7 @@ function takesCurrencyPadding(text, match, padsSuffixed = PAD_SUFFIXED_CURRENCY)
 // Copyright (c) 2026 Arie Fisher | SPDX-License-Identifier: MIT
 /**
  * Finding and simplifying the dates and clock times in a cell's text, and
- * finding the calendar years bound to an era marker. Reads no page and calls
- * no Chrome.
+ * finding the calendar years bound to an era marker. Reads no source.
  */
 
 // A month name: the full name, its three-letter short form, or "Sept", with

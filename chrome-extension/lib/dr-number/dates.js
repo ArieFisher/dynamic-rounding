@@ -1,8 +1,7 @@
 // Copyright (c) 2026 Arie Fisher | SPDX-License-Identifier: MIT
 /**
  * Finding and simplifying the dates and clock times in a cell's text, and
- * finding the calendar years bound to an era marker. Reads no page and calls
- * no Chrome.
+ * finding the calendar years bound to an era marker. Reads no source.
  */
 
 // A month name: the full name, its three-letter short form, or "Sept", with

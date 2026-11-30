@@ -3,7 +3,7 @@
  * Finding the numbers in a cell's text: the digit run, the unit number, the
  * exclusion, the masked ranges, the bracketed number, the number span of a
  * pure cell, the test for whether a currency or percent sign touches a
- * number's digits, and currency padding. Reads no page and calls no Chrome.
+ * number's digits, and currency padding. Reads no source.
  *
  * Loaded after lib/dr-number/reader.js, whose currency list, format marks,
  * and group shape build the patterns here at load time.

@@ -2,7 +2,7 @@
 /**
  * Reading the setting values a user writes (the range expression, the
  * offsets, and num_top) and testing whether a cell lies inside the range
- * expression. Reads no page and calls no Chrome.
+ * expression. Reads no source.
  */
 
 // The largest offset, either way, that a setting value may hold.
