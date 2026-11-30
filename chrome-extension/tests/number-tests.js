@@ -1,110 +1,83 @@
 // Number reading, rounding, dates and times, and identifier shapes (lib/dr-number).
 
-// --- extractNumbersInText (multi-match) ---
+// --- Each number in a text yields its digits, value, and index ---
 
-eq('extractNumbersInText: "₹615.71–623.33 crore" yields 615.71 and 623.33',
-  extractNumbersInText('₹615.71–623.33 crore'),
-  [
-    { numStr: '615.71', num: 615.71, index: 1 },
-    { numStr: '623.33', num: 623.33, index: 8 }
-  ]);
-
-eq('extractNumbersInText: "between 1,200 and 3,400 units" yields 1,200 and 3,400',
-  extractNumbersInText('between 1,200 and 3,400 units'),
-  [
-    { numStr: '1,200', num: 1200, index: 8 },
-    { numStr: '3,400', num: 3400, index: 18 }
-  ]);
-
-eq('extractNumbersInText: "286k" yields one number',
-  extractNumbersInText('286k'),
-  [{ numStr: '286', num: 286, index: 0 }]);
-
-eq('extractNumbersInText: text with no digits yields no numbers',
-  extractNumbersInText('N/A'),
-  []);
-
-eq('extractNumbersInText: three numbers in a sentence',
-  extractNumbersInText('grew from 10 to 200 in 3,000 days').map(m => m.num),
-  [10, 200, 3000]);
-
-eq('extractNumbersInText: decimal followed by integer',
-  extractNumbersInText('avg 4.5, peak 9'),
-  [
-    { numStr: '4.5', num: 4.5, index: 4 },
-    { numStr: '9', num: 9, index: 14 }
-  ]);
-
-eq('extractNumbersInText: "a 100 b 200 c" yields each number\'s index',
-  extractNumbersInText('a 100 b 200 c').map(m => ({ s: m.numStr, i: m.index })),
-  [{ s: '100', i: 2 }, { s: '200', i: 8 }]);
-
-eq('extractNumbersInText: "range 0 to 500" yields no zero',
-  extractNumbersInText('range 0 to 500').map(m => m.num),
-  [500]);
+(function extractNumbersInText_matches() {
+  const cases = [
+    ['"₹615.71–623.33 crore" yields 615.71 and 623.33', '₹615.71–623.33 crore', [
+      { numStr: '615.71', num: 615.71, index: 1 },
+      { numStr: '623.33', num: 623.33, index: 8 },
+    ]],
+    ['"between 1,200 and 3,400 units" yields 1,200 and 3,400', 'between 1,200 and 3,400 units', [
+      { numStr: '1,200', num: 1200, index: 8 },
+      { numStr: '3,400', num: 3400, index: 18 },
+    ]],
+    ['"286k" yields one number', '286k', [{ numStr: '286', num: 286, index: 0 }]],
+    ['text with no digits yields no numbers', 'N/A', []],
+    ['"grew from 10 to 200 in 3,000 days" yields 10, 200, and 3,000', 'grew from 10 to 200 in 3,000 days', [
+      { numStr: '10', num: 10, index: 10 },
+      { numStr: '200', num: 200, index: 16 },
+      { numStr: '3,000', num: 3000, index: 23 },
+    ]],
+    ['"avg 4.5, peak 9" yields 4.5 at 4 and 9 at 14', 'avg 4.5, peak 9', [
+      { numStr: '4.5', num: 4.5, index: 4 },
+      { numStr: '9', num: 9, index: 14 },
+    ]],
+    ['"a 100 b 200 c" yields each number\'s index', 'a 100 b 200 c', [
+      { numStr: '100', num: 100, index: 2 },
+      { numStr: '200', num: 200, index: 8 },
+    ]],
+    ['"range 0 to 500" yields no zero', 'range 0 to 500', [{ numStr: '500', num: 500, index: 11 }]],
+  ];
+  for (const [name, text, expected] of cases) {
+    eq('extractNumbersInText: ' + name, extractNumbersInText(text), expected);
+  }
+})();
 
 // --- Digits joined to letters yield no number ---
 // NUMBER_IN_TEXT_PATTERN (numbers-in-text.js) holds the reason.
 
-eq('extractNumbersInText: application number "XR47182913MKB07" yields no numbers',
-  numStrs('XR47182913MKB07'),
-  []);
-
-eq('extractNumbersInText: zero-padded code "MKB07" yields no numbers',
-  numStrs('MKB07'),
-  []);
-
-eq('extractNumbersInText: label "Q3" yields no numbers',
-  numStrs('Q3'),
-  []);
-
-eq('extractNumbersInText: "abc1,200" yields no numbers',
-  numStrs('abc1,200'),
-  []);
+(function extractNumbersInText_digitsJoinedToLetters() {
+  const cases = [
+    ['application number "XR47182913MKB07" yields no numbers', 'XR47182913MKB07'],
+    ['zero-padded code "MKB07" yields no numbers', 'MKB07'],
+    ['label "Q3" yields no numbers', 'Q3'],
+    ['"abc1,200" yields no numbers', 'abc1,200'],
+  ];
+  for (const [name, text] of cases) {
+    eq('extractNumbersInText: ' + name, numStrs(text), []);
+  }
+})();
 
 // --- A hyphen after a digit is a separator, not a minus sign ---
 
-eq('extractNumbersInText: phone number yields two positive numbers',
-  numStrs('555-1234'),
-  ['555', '1234']);
-
-eq('extractNumbersInText: ZIP+4 yields two positive numbers',
-  numStrs('12345-6789'),
-  ['12345', '6789']);
-
-eq('extractNumbersInText: hyphen range yields two positive numbers',
-  numStrs('10-20'),
-  ['10', '20']);
-
-eq('extractNumbersInText: hyphen range with a currency sign yields two positive numbers',
-  numStrs('₹1,968-2,054 crore'),
-  ['1,968', '2,054']);
-
-eq('extractNumbersInText: en-dash range with a currency sign yields two positive numbers',
-  numStrs('₹1,968–2,054 crore'),
-  ['1,968', '2,054']);
-
-eq('extractNumbersInText: year-month yields two positive numbers',
-  numStrs('2022-04'),
-  ['2022', '04']);
+(function extractNumbersInText_hyphenAfterDigit() {
+  const cases = [
+    ['phone number yields two positive numbers', '555-1234', ['555', '1234']],
+    ['ZIP+4 yields two positive numbers', '12345-6789', ['12345', '6789']],
+    ['hyphen range yields two positive numbers', '10-20', ['10', '20']],
+    ['hyphen range with a currency sign yields two positive numbers', '₹1,968-2,054 crore', ['1,968', '2,054']],
+    ['en-dash range with a currency sign yields two positive numbers', '₹1,968–2,054 crore', ['1,968', '2,054']],
+    ['year-month yields two positive numbers', '2022-04', ['2022', '04']],
+  ];
+  for (const [name, text, expected] of cases) {
+    eq('extractNumbersInText: ' + name, numStrs(text), expected);
+  }
+})();
 
 // --- Negatives and plain amounts yield their numbers ---
 
-eq('extractNumbersInText: negative after whitespace keeps its minus sign',
-  numStrs('down -1,200 units'),
-  ['-1,200']);
-
-eq('extractNumbersInText: leading negative keeps its minus sign',
-  numStrs('-5.2% change'),
-  ['-5.2']);
-
-eq('extractNumbersInText: currency-prefixed amount yields its digits',
-  numStrs('$48,090.00'),
-  ['48,090.00']);
-
-eq('extractNumbersInText: caret exponent notation yields two numbers',
-  numStrs('10^12'),
-  ['10', '12']);
+(function extractNumbersInText_negativesAndAmounts() {
+  const cases = [
+    ['negative after whitespace keeps its minus sign', 'down -1,200 units', ['-1,200']],
+    ['leading negative keeps its minus sign', '-5.2% change', ['-5.2']],
+    ['currency-prefixed amount yields its digits', '$48,090.00', ['48,090.00']],
+    ['caret exponent notation yields two numbers', '10^12', ['10', '12']],
+  ];
+  for (const [name, text, expected] of cases) {
+    eq('extractNumbersInText: ' + name, numStrs(text), expected);
+  }
+})();
 
 // --- formatNumber: the one write-back ---
 
@@ -845,46 +818,21 @@ eq('roundTimeCell: an ISO date-time already in the result form is unchanged',
 // Numbers inside quotes
 // ---------------------------------------------------------------------------
 
-// --- getQuoteMaskedRanges unit tests ---
+// --- Each balanced ASCII double-quoted span is one masked range ---
 
 (function quoteMaskedRangesUnit() {
-  // Single quoted span at position 0
-  const r1 = getQuoteMaskedRanges('"3 musketeers"');
-  eq('quoteMasked: "3 musketeers" -> one range',
-    r1.length, 1);
-  eq('quoteMasked: "3 musketeers" start=0',
-    r1[0].start, 0);
-  eq('quoteMasked: "3 musketeers" end=14',
-    r1[0].end, 14);
-
-  // Quoted span mid-string
-  const text2 = 'He said "the answer is 42", but 7 disagreed.';
-  const r2 = getQuoteMaskedRanges(text2);
-  eq('quoteMasked: mid-string span -> one range',
-    r2.length, 1);
-  eq('quoteMasked: mid-string span start=8',
-    r2[0].start, 8);
-  // "the answer is 42" = 18 chars, starts at 8 -> ends at 26
-  eq('quoteMasked: mid-string span end=26',
-    r2[0].end, 26);
-
-  // Two separate quoted spans — must NOT be merged
-  const text3 = 'a "1" and "2" b';
-  const r3 = getQuoteMaskedRanges(text3);
-  eq('quoteMasked: two spans -> two ranges (not merged)',
-    r3.length, 2);
-  eq('quoteMasked: first span start=2', r3[0].start, 2);
-  eq('quoteMasked: first span end=5',   r3[0].end, 5);
-  eq('quoteMasked: second span start=10', r3[1].start, 10);
-  eq('quoteMasked: second span end=13',   r3[1].end, 13);
-
-  // Unbalanced quote -> zero ranges
-  eq('quoteMasked: unbalanced "hi -> zero ranges',
-    getQuoteMaskedRanges('He said "hi').length, 0);
-
-  // Empty string -> zero ranges
-  eq('quoteMasked: empty string -> zero ranges',
-    getQuoteMaskedRanges('').length, 0);
+  const cases = [
+    ['"3 musketeers" in quotes yields one range, 0 to 14', '"3 musketeers"', [{ start: 0, end: 14 }]],
+    ['a mid-string span yields one range, 8 to 26', 'He said "the answer is 42", but 7 disagreed.',
+      [{ start: 8, end: 26 }]],
+    ['two spans yield two ranges, 2 to 5 and 10 to 13, not merged', 'a "1" and "2" b',
+      [{ start: 2, end: 5 }, { start: 10, end: 13 }]],
+    ['unbalanced "hi yields no range', 'He said "hi', []],
+    ['empty string yields no range', '', []],
+  ];
+  for (const [name, text, expected] of cases) {
+    eq('quoteMasked: ' + name, getQuoteMaskedRanges(text), expected);
+  }
 })();
 
 // --- Inline filtering: only 7 remains after quoting "the answer is 42" ---
@@ -896,23 +844,21 @@ eq('roundTimeCell: an ISO date-time already in the result form is unchanged',
   const filtered = matches.filter(m =>
     !overlapsMaskedRange(quoteRanges, m.index, m.index + m.numStr.length)
   );
-  eq('quoteFilter: before filter match count includes 42',
+  eq('quoted number: the text holds 42 as a number',
     matches.some(m => m.num === 42), true);
-  eq('quoteFilter: after filter 42 is dropped',
+  eq('quoted number: 42 inside the quotes is masked',
     filtered.some(m => m.num === 42), false);
-  eq('quoteFilter: after filter 7 remains',
+  eq('quoted number: 7 outside the quotes is not masked',
     filtered.some(m => m.num === 7), true);
-  eq('quoteFilter: after filter only one match remains',
+  eq('quoted number: only 7 stays unmasked',
     filtered.length, 1);
 })();
 
-// --- Scope guards ---
+// --- Only ASCII double quotes mask a number ---
 
 (function quoteScopeGuards() {
-  // Single quotes: numbers inside '...' are not masked (out of scope)
   const singleQuote = "He said '42' and 7.";
   const sqMatches = extractNumbersInText(singleQuote);
-  // getQuoteMaskedRanges only handles ASCII double-quotes — single quotes ignored
   const sqRanges = getQuoteMaskedRanges(singleQuote);
   eq('scope guard: single quotes not masked (zero quote ranges)',
     sqRanges.length, 0);
@@ -920,19 +866,15 @@ eq('roundTimeCell: an ISO date-time already in the result form is unchanged',
     sqMatches.filter(m => !overlapsMaskedRange(sqRanges, m.index, m.index + m.numStr.length))
       .some(m => m.num === 42), true);
 
-  // Typographic quotes: “...” are NOT masked
   const typoQuote = '“the answer is 42” but 7.';
   const tqRanges = getQuoteMaskedRanges(typoQuote);
   eq('scope guard: typographic “...” not masked (zero quote ranges)',
     tqRanges.length, 0);
-  // Both 42 and 7 survive unfiltered
   const tqMatches = extractNumbersInText(typoQuote);
   const tqFiltered = tqMatches.filter(m => !overlapsMaskedRange(tqRanges, m.index, m.index + m.numStr.length));
   eq('scope guard: 42 inside typographic quotes is not masked',
     tqFiltered.some(m => m.num === 42), true);
 
-  // Mixed: one balanced ASCII pair and a bare number
-  // 'he said "foo 5" and 10' -> 5 is masked, 10 is not
   const mixed = 'he said "foo 5" and 10';
   const mxRanges = getQuoteMaskedRanges(mixed);
   const mxMatches = extractNumbersInText(mixed);
@@ -1283,20 +1225,25 @@ eq('roundTimeCell: an ISO date-time already in the result form is unchanged',
     const found = matchUnitNumber(text);
     return found && { numStr: found.numStr, index: found.index };
   };
-  eq('matchUnitNumber: a suffix directly after the number', m('4.91tn'), { numStr: '4.91', index: 0 });
-  eq('matchUnitNumber: a one-letter suffix', m('41.31m'), { numStr: '41.31', index: 0 });
-  eq('matchUnitNumber: a suffix after one space, any case', m('5.2 Bn'), { numStr: '5.2', index: 0 });
-  eq('matchUnitNumber: an upper-case suffix', m('10K'), { numStr: '10', index: 0 });
-  eq('matchUnitNumber: a code before the number', m('CAD45.67'), { numStr: '45.67', index: 3 });
-  eq('matchUnitNumber: a code then a symbol', m('CAD$45.67'), { numStr: '45.67', index: 4 });
-  eq('matchUnitNumber: a symbol then a code', m('$CAD45.67'), { numStr: '45.67', index: 4 });
-  eq('matchUnitNumber: a code and one space', m('CAD 45.67'), { numStr: '45.67', index: 4 });
-  eq('matchUnitNumber: a code and a suffix', m('CAD45.67m'), { numStr: '45.67', index: 3 });
-  eq('matchUnitNumber: a code after the number', m('45.67 CAD'), { numStr: '45.67', index: 0 });
-  eq('matchUnitNumber: a grouped number with a code after it', m('1,234 USD'), { numStr: '1,234', index: 0 });
-  eq('matchUnitNumber: a symbol and a suffix', m('$4.91tn'), { numStr: '4.91', index: 1 });
-  eq('matchUnitNumber: a negative number with a suffix', m('-2.5bn'), { numStr: '-2.5', index: 0 });
-  eq('matchUnitNumber: the index counts the text\'s own whitespace', m(' 41.31m '), { numStr: '41.31', index: 1 });
+  const cases = [
+    ['a suffix directly after the number', '4.91tn', '4.91', 0],
+    ['a one-letter suffix', '41.31m', '41.31', 0],
+    ['a suffix after one space, any case', '5.2 Bn', '5.2', 0],
+    ['an upper-case suffix', '10K', '10', 0],
+    ['a code before the number', 'CAD45.67', '45.67', 3],
+    ['a code then a currency sign', 'CAD$45.67', '45.67', 4],
+    ['a currency sign then a code', '$CAD45.67', '45.67', 4],
+    ['a code and one space', 'CAD 45.67', '45.67', 4],
+    ['a code and a suffix', 'CAD45.67m', '45.67', 3],
+    ['a code after the number', '45.67 CAD', '45.67', 0],
+    ['a grouped number with a code after it', '1,234 USD', '1,234', 0],
+    ['a currency sign and a suffix', '$4.91tn', '4.91', 1],
+    ['a negative number with a suffix', '-2.5bn', '-2.5', 0],
+    ['the index counts the text\'s own whitespace', ' 41.31m ', '41.31', 1],
+  ];
+  for (const [name, text, numStr, index] of cases) {
+    eq('matchUnitNumber: ' + name, m(text), { numStr, index });
+  }
   eq('matchUnitNumber: the match carries the number\'s value', matchUnitNumber('41.31m').num, 41.31);
 
   for (const text of ['DT1234', 'cust15', 'XYZ45.67', '45.67kg', '4.91tnx', 'm45', '45.67', '$45.67',
