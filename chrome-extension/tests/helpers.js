@@ -710,6 +710,10 @@ function fireTouchSecondTap(buttonEl) {
   global.clearTimeout = origClearTimeout;
 }
 
+// A mock cell built from segments in page order, each
+// { text, inSup, styledSup }: a segment with inSup sits in a <sup> element, one
+// with styledSup in a span styled vertical-align: super, and any other directly
+// in the cell.
 function makeSuperscriptCell(segments) {
   const hasSup = segments.some(s => s.inSup);
   const fullText = segments.map(s => s.text).join('');
@@ -732,10 +736,6 @@ function makeSuperscriptCell(segments) {
     querySelector: (sel) => sel === 'sup' && hasSup ? { tagName: 'SUP' } : null,
   };
 
-  // Build mock text nodes in document order.
-  // Each node has parentNode whose ancestor chain reaches 'cell'.
-  // For inSup nodes: parentNode is a fake <sup> element whose parentNode is cell.
-  // For plain nodes: parentNode is cell itself (so the ancestor walk stops at the cell).
   const textNodes = segments.map(seg => {
     let parentNode;
     if (seg.inSup) {

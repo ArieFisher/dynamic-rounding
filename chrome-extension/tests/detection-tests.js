@@ -77,7 +77,7 @@
       rangeExpr: '',
     };
     roundTable(table, opts);
-    eq('whole-link numeric cell is NOT rounded (dr-ext-rounded absent)',
+    eq('a cell whose whole text is the linked 8584629 stays as written',
       linkCell.classList.contains('dr-ext-rounded'), false);
   });
 })();
@@ -95,8 +95,8 @@
     const classification = classifyCell({ text: original.join(''), rowIndex: 1, columnIndex: 1, ranges: null, markupRanges },
       { simplifyFirstColumn: true, simplifyFirstRow: true, simplifyDates: true, simplifyTimes: true });
     const nums = classification.stretches.map(s => s.num);
-    eq('linked number 5 is absent from the matches', nums.includes(5), false);
-    eq('non-linked 3000 stays in the matches', nums.includes(3000), true);
+    eq('in "Revenue 3000 <a>5</a>", the linked 5 takes no number stretch', nums.includes(5), false);
+    eq('in "Revenue 3000 <a>5</a>", the unlinked 3000 takes a number stretch', nums.includes(3000), true);
   });
 })();
 
@@ -696,82 +696,27 @@ const consistentCellCountStepPasses = (children) =>
 // ---------------------------------------------------------------------------
 // <sup>-aware number masking
 // ---------------------------------------------------------------------------
-//
-// Helpers for building mock cells that contain <sup> children.
-//
-// makeSuperscriptCell(segments) builds a mock cell where each segment is
-//   { text: string, inSup: boolean, styledSup?: boolean }.
-// The resulting cell:
-//   - cell.innerText / cell.textContent: concatenation of all segment texts
-//   - cell._textNodes: list of mock text nodes; nodes with inSup:true have
-//     parentNode.tagName === 'SUP'; nodes with styledSup:true have a SPAN
-//     parent whose style holds verticalAlign 'super'; others have
-//     parentNode === cell
-//   - cell.querySelector('sup'): returns a truthy object when any inSup:true
-//     segment exists; null otherwise
-//   - cell.querySelectorAll(...): returns [] (no <a> or <code>, so
-//     getMarkupRanges holds nothing)
-// ---------------------------------------------------------------------------
 
 // ---------------------------------------------------------------------------
-// (getSuperscriptRanges direct unit tests)
+// Superscript ranges: a cell's superscript ranges cover the characters inside a <sup>
 // ---------------------------------------------------------------------------
-(function supAC4_directUnitTests() {
-  // cell with NO <sup> — getSuperscriptRanges must return []
-  withSupCreateTreeWalker(function() {
-    const plainCell = makeSuperscriptCell([{ text: '1012', inSup: false }]);
-    const ranges = getSuperscriptRanges(plainCell);
-    eq('sup: getSuperscriptRanges returns [] for cell with no <sup>',
-      ranges, []);
-  });
-
-  // cell built as "10" + <sup>"12"</sup> → range covers indices 2..4
-  // (cursor starts at 0; "10" is 2 chars, so "12" runs from 2 to 4)
-  withSupCreateTreeWalker(function() {
-    const cell = makeSuperscriptCell([
-      { text: '10', inSup: false },
-      { text: '12', inSup: true },
-    ]);
-    const ranges = getSuperscriptRanges(cell);
-    eq('sup: getSuperscriptRanges returns one range for <sup>12</sup>',
-      ranges.length, 1);
-    eq('sup: range start is 2 (after "10")',
-      ranges[0].start, 2);
-    eq('sup: range end is 4 (covers "12")',
-      ranges[0].end, 4);
-  });
-
-  // cell "20 × 10" + <sup>"15"</sup> → range covers indices 7..9
-  withSupCreateTreeWalker(function() {
-    const cell = makeSuperscriptCell([
-      { text: '20 × 10', inSup: false },  // "20 × 10" = 7 chars
-      { text: '15', inSup: true },
-    ]);
-    const ranges = getSuperscriptRanges(cell);
-    eq('sup: getSuperscriptRanges on "20 × 10<sup>15</sup>" returns one range',
-      ranges.length, 1);
-    eq('sup: range start is 7',
-      ranges[0].start, 7);
-    eq('sup: range end is 9',
-      ranges[0].end, 9);
-  });
-
-  // cell with unicode-minus negative exponent "~ 10" + <sup>"−32"</sup> + " sec"
-  // "~ 10" = 4 chars, "−32" (unicode minus U+2212 is 1 char) = 3 chars → range [4, 7)
-  withSupCreateTreeWalker(function() {
-    const cell = makeSuperscriptCell([
-      { text: '~ 10', inSup: false },
-      { text: '−32', inSup: true },   // "−32"
-      { text: ' sec', inSup: false },
-    ]);
-    const ranges = getSuperscriptRanges(cell);
-    eq('sup: getSuperscriptRanges on "~ 10<sup>−32</sup> sec" returns one range',
-      ranges.length, 1);
-    eq('sup: range start is 4',
-      ranges[0].start, 4);
-    eq('sup: range end is 7',
-      ranges[0].end, 7);
-  });
+(function superscriptRanges_coverTheCharactersInsideASup() {
+  for (const [label, segments, expected] of [
+    ['"1012" with no <sup>', [{ text: '1012', inSup: false }], []],
+    ['"10<sup>12</sup>"', [{ text: '10', inSup: false }, { text: '12', inSup: true }], [{ start: 2, end: 4 }]],
+    ['"20 × 10<sup>15</sup>"', [{ text: '20 × 10', inSup: false }, { text: '15', inSup: true }], [{ start: 7, end: 9 }]],
+    // The minus sign is U+2212, one character.
+    ['"~ 10<sup>−32</sup> sec"',
+      [{ text: '~ 10', inSup: false }, { text: '−32', inSup: true }, { text: ' sec', inSup: false }],
+      [{ start: 4, end: 7 }]],
+  ]) {
+    const result = expected.length === 0 ? 'no superscript range'
+      : expected.map(({ start, end }) => `the superscript range [${start}, ${end})`).join(', ');
+    withSupCreateTreeWalker(function() {
+      eq(`superscript ranges: ${label} holds ${result}`,
+        getSuperscriptRanges(makeSuperscriptCell(segments)), expected);
+    });
+  }
 })();
 
 // ---------------------------------------------------------------------------
