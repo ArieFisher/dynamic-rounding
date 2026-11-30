@@ -214,7 +214,7 @@ eq('pure cell write: whole number with currency -> "$2"',
 eq('pure cell write: a whole result from the bracketed number "(2.85)" -> "(3)"',
   writePureCell(-3, '(2.85)'), '(3)');
 
-// --- Finding dates ---
+// --- Text holds a date when it holds a date shape, or a bare year from 1900 to 2099 alone ---
 
 const FIND_DATES_CASES = [
   // [input, is a date, test name]
@@ -285,7 +285,7 @@ for (const [input, isDate, name] of FIND_DATES_CASES) {
   }
 })();
 
-// --- Per-type granularity ---
+// --- A rounded date holds no part finer than the granularity, and a time rounds to the nearest minute or hour without passing midnight ---
 
 // Date granularity: a date in a cell drops its parts finer than the
 // granularity, and the words around it stay. Text with no date stays as
@@ -475,7 +475,7 @@ eq('roundTimeCell: an ISO date-time with a second past 59 stays as written',
 // --- roundClockTime returns the rounded time in the convention it took, or null when it cannot round ---
 eq('roundClockTime: 14:29:30 with no AM/PM at hour -> 14:00',
   roundClockTime({ hour: 14, minute: 29, second: 30 }, 'hour'), { hour: 14, minute: 0, isPm: null });
-eq('roundClockTime: twelve hour carries across noon at minute',
+eq('roundClockTime: 11:59:30 AM at minute -> 12:00 PM',
   roundClockTime({ hour: 11, minute: 59, second: 30, isPm: false }, 'minute'), { hour: 12, minute: 0, isPm: true });
 eq('roundClockTime: an unknown granularity -> null',
   roundClockTime({ hour: 14, minute: 29, second: 30 }, 'second'), null);

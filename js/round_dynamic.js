@@ -742,8 +742,6 @@ const MONTH_NAMES = '(?:january|february|march|april|may|june|july|august|septem
 const MONTH_NUMBERS = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };
 const monthNumber = (name) => MONTH_NUMBERS[name.slice(0, 3).toLowerCase()];
 
-// Date reading. findDates reads the text it is given unchanged, so the
-// positions it returns index that same text.
 const SUPERSCRIPT_DIGITS = '⁰¹²³⁴⁵⁶⁷⁸⁹';
 const FOOTNOTE_MARKERS = '*†‡';
 const DATE_NOISE_CLASS = `[\\s${SUPERSCRIPT_DIGITS}${FOOTNOTE_MARKERS}]`;
@@ -767,10 +765,11 @@ const MONTH_NAME = `(?<monthName>${MONTH_NAMES})`;
 const isDay = (s) => { const d = parseInt(s, 10); return d >= 1 && d <= 31; };
 const isMonth = (s) => { const n = parseInt(s, 10); return n >= 1 && n <= 12; };
 
-// One date with a known reading: its year, its month (1 to 12), whether the
-// month stands before the year, its bounds in the text, and the span removed at
-// month granularity (null when the date holds no day). The column post-pass
-// builds the same shape for an all-numeric date once its column settles.
+// One date with a known reading: its year, its month (1 to 12, or null for a
+// bare year), whether the month stands before the year (undefined for a bare
+// year), its bounds in the text, and the span removed at month granularity
+// (null when the date holds no day). The column post-pass builds the same
+// shape for an all-numeric date once it settles the date's day and month.
 function knownDate(year, month, monthBeforeYear, start, end, dayCut) {
   return { year, month, monthBeforeYear, start, end, dayCut };
 }
@@ -840,17 +839,18 @@ const DATE_SHAPES = [
   },
 ];
 
-// Bare year: 2020 (1900–2099), the whole cell apart from whitespace,
-// superscript digits, and footnote markers. The anchors to the whole cell keep
+// Bare year: 2020 (1900–2099), the whole text apart from whitespace,
+// superscript digits, and footnote markers. The anchors to the whole text keep
 // "Sales: 2020", "$2,020.00", and "version 2020.1.3" from reading as dates.
 const BARE_YEAR_RE = new RegExp(`^${DATE_NOISE_CLASS}*${YEAR}${DATE_NOISE_CLASS}*$`, 'id');
 
 /**
  * Find every date in a cell's text, left to right: each match of a shape
- * in DATE_SHAPES, or else a bare year as the whole cell. Each date is a date
- * with a known reading (see knownDate; a bare year holds month null and no
- * monthBeforeYear), an all-numeric date (see the all-numeric shape), or an
- * impossible date ("2020-13-45"): { impossible: true, start, end }.
+ * in DATE_SHAPES, or else a bare year as the whole text. Each date is a date
+ * with a known reading (see knownDate), an all-numeric date (see the
+ * all-numeric shape), or an impossible date ("2020-13-45"):
+ * { impossible: true, start, end }. findDates reads the text it is given
+ * unchanged, so the positions it returns index that same text.
  * @returns {object[]|null} the dates, or null when the text holds none.
  */
 function findDates(text) {
@@ -890,7 +890,6 @@ function isAmbiguousDate(date) {
 const CLOCK_TIME_SOURCE = '(?<![\\d:])(?<hour>\\d{1,2}):(?<minute>\\d{2})(?::(?<second>\\d{2}))?(?![\\d:])';
 // An AM/PM, after optional whitespace, as its own token.
 const MERIDIEM_SOURCE = '\\s*[aApP]\\.?[mM]\\.?(?![A-Za-z])';
-// A clock time's span includes the AM/PM after it.
 const CLOCK_TIME_RE = new RegExp(CLOCK_TIME_SOURCE + '(?<meridiem>' + MERIDIEM_SOURCE + ')?', 'g');
 // A clock time followed by a decimal fraction ("Lap 3:43.13") is a race time
 // or another duration with a fraction of a second, not a time of day.
