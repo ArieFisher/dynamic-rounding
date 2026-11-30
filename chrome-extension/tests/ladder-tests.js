@@ -57,8 +57,8 @@
   // returns, instead of silently falling through and simplifying the cell.
   // classifyCell calls getExclusionReason as a bare same-scope identifier
   // (not through an overridable namespace), so the override has to live in
-  // its own isolated scope built from the reader, the number library files
-  // numberTextCode joins, and the ladder, with a stub getExclusionReason
+  // its own isolated scope built from the number reader, the number library
+  // files numberTextCode joins, and the ladder, with a stub getExclusionReason
   // declared after the real one (last declaration of a name wins in the same
   // scope).
   const isolatedSrc = readerCode + '\n' + numberTextCode + '\n' +
@@ -418,7 +418,7 @@ const IDENTIFIER_SPAN_NEAR_MISSES = [
 
 // A number with a leading zero is an identifier in any cell where no letter or
 // digit touches it, and the exponent of scientific notation is an identifier
-// only among words.
+// among words and in a cell with a superscript.
 (function leadingZeroIdentifiersAndExponents() {
   eq('leading zero: "0012 USD" holds no stretch',
     classifyAt('0012 USD', LADDER_OPTS), { stretches: [] });
