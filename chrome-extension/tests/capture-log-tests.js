@@ -145,7 +145,7 @@
   eq('capture-wire: the page field exists even where location does not',
     'url' in unboundResponse.page && 'title' in unboundResponse.page, true);
 
-  // With a real stub table registered and selected.
+  // With a real stub table registered and active.
   const table = makeTablePillboxTestTable([
     [{ tag: 'td', text: '8,584,629' }, { tag: 'td', text: '286' }],
   ]);
@@ -213,11 +213,12 @@
     ['warn', lensRow]);
 })();
 
-// --- The capture state records the grid width ---
+// --- The capture state counts columns by grid column ---
 
-(function theCaptureStateRecordsTheGridWidth() {
+(function theCaptureStateCountsColumnsByGridColumn() {
   // Every row holds a merge, so no row's cell count reaches the table's
-  // width: counting the widest row answers 2 where the table is 3 columns.
+  // column count: counting the widest row answers 2 where the table is 3
+  // columns.
   const table = makeMockTable([
     [{ tag: 'th', text: 'Quarters', colSpan: 2 }, { tag: 'th', text: 'Year' }],
     [{ tag: 'td', text: 'West', rowSpan: 2 }, { tag: 'td', text: '1,234', colSpan: 2 }],
@@ -227,7 +228,7 @@
   try {
     const state = collectCaptureState({ model: DR_MODEL, adapterFor: (t) => makeAdapter(t) });
     const record = state.tables[DR_MODEL.getRegisteredTables().indexOf(table)];
-    eq('#330: the capture state counts the grid width, not the widest row read',
+    eq('#330: a table whose every row holds a merged cell records columnCount 3',
       record.columnCount, 3);
     eq('#330: the capture state records each cell at its grid column',
       record.cells.filter((cell) => cell.row === 0).map((cell) => cell.col), [0, 2]);
@@ -323,7 +324,7 @@
   // A fake model: tables and per-cell originals handed in as Maps.
   const makeFakeModel = (tables, opts) => ({
     getRegisteredTables: () => tables,
-    getActiveTable: () => (opts && opts.selected) || null,
+    getActiveTable: () => (opts && opts.active) || null,
     getErrorState: () => (opts && opts.errorState) || { hasError: false, count: 0, rows: [] },
     getTableSettings: (t) => (opts && opts.tableSettings && opts.tableSettings.get(t)) ||
       Object.assign({}, DR_DEFAULTS),
@@ -353,7 +354,8 @@
     })),
   });
 
-  // Table A: native, simplified, one header row + one data row (ragged).
+  // Table A: native, simplified: a header row, a data row of two cells, and a
+  // row marked outside.
   const a1 = makeCellEl(true);
   const tableA = {
     outerHTML: '<table><tr><td>99,000</td></tr></table>',
@@ -366,7 +368,7 @@
       { isOutside: true, cells: [{ el: makeCellEl(false), text: 'Total' }] },
     ],
   };
-  // Table B: virtualized grid, untouched.
+  // Table B: grid, not simplified.
   const tableB = {
     _isGrid: true,
     _rows: [{ cells: [{ el: makeCellEl(false), text: '42' }] }],
@@ -376,7 +378,7 @@
   const tableSettings = new Map([[tableA, { offsetTop: -1, enabled: true }]]);
   const maxMags = new Map([[tableB, 4]]);
   const model = makeFakeModel([tableA, tableB],
-    { selected: tableA, originals, tableSettings, maxMags });
+    { active: tableA, originals, tableSettings, maxMags });
 
   const state = collectCaptureState({ model, adapterFor: fakeAdapterFor });
 
@@ -421,7 +423,7 @@
     recA.cells.filter((cell) => Object.prototype.hasOwnProperty.call(cell, 'isOutside')).length, 0);
 
   const recB = state.tables[1];
-  eq('capture-state: a virtualized grid serializes as kind grid with its frozen max magnitude',
+  eq('capture-state: a grid serializes as kind grid with its frozen max magnitude',
     { kind: recB.kind, maxMagnitude: recB.maxMagnitude }, { kind: 'grid', maxMagnitude: 4 });
 
   // Empty registry: the state holds no table.
@@ -494,7 +496,7 @@
   eq('capture-state: an unmarked cell record carries wearsMarker false',
     { wearsMarker: cells[1].wearsMarker, original: cells[1].original },
     { wearsMarker: false, original: null });
-  eq('capture-state: a lost original keeps the marker and null pairing readable per cell',
+  eq('capture-state: a marked cell with no stored original carries wearsMarker true and original null',
     { wearsMarker: cells[2].wearsMarker, original: cells[2].original },
     { wearsMarker: true, original: null });
 })();
@@ -1069,8 +1071,8 @@
 
 // --- lib/dr-capture: the capture state and the capture file carry the detection settings in force at capture time ---
 //
-// The capture state holds a detectionSettings field: a plain copy of DR_DETECTION_SETTINGS taken at
-// capture time, so a capture shows the detection values that were in force.
+// The header of lib/dr-capture/state.js holds the reason the capture state
+// carries a copy of the detection settings.
 
 // collectCaptureState carries every key of the detection settings, and the
 // copy is plain and detached — a mutation on the returned copy must never
