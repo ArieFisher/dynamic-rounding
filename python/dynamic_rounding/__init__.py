@@ -218,7 +218,7 @@ def _round_with_offset(value: float, offset: float) -> float:
 
     result = max(raw, floor_oom)
 
-    # x-floor for fractional offsets with a large integer part
+    # integer offset floor for fractional offsets with a large integer part
     if not float(offset).is_integer():
         x_int = math.trunc(offset)
         if abs(x_int) >= X_FLOOR_THRESHOLD:
