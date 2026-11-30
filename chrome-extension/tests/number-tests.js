@@ -285,7 +285,7 @@ for (const [input, isDate, name] of FIND_DATES_CASES) {
   }
 })();
 
-// --- A rounded date holds no part finer than the granularity, and a time rounds to the nearest minute or hour without passing midnight ---
+// --- Per-type granularity ---
 
 // Date granularity: a date in a cell drops its parts finer than the
 // granularity, and the words around it stay. Text with no date stays as
