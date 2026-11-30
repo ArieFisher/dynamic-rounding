@@ -1069,15 +1069,15 @@ function getEraYearMaskedRanges(text) {
 
 // Copyright (c) 2026 Arie Fisher | SPDX-License-Identifier: MIT
 /**
- * The write-back: turning a rounded value back into text. Reads no page and
- * calls no Chrome.
+ * The write-back: turning a rounded value back into text. Reads no source.
  */
 
 /**
- * The Intl formatter every rounded value is written with. It is built once,
- * because a toLocaleString call with options builds a new formatter on every
- * call, which took most of a pass's time. useGrouping stays explicit so the
- * grouping does not depend on the engine's default.
+ * Each formatter is built once, because a toLocaleString call with options
+ * builds a new formatter on every call, which took most of a pass's time.
+ * useGrouping stays explicit so the grouping does not depend on the engine's
+ * default. Intl writes every digit of a large value, where String() switches
+ * to exponent form from 1e21 up.
  */
 const GROUPED_NUMBER_FORMAT = new Intl.NumberFormat('en-US', {
   maximumFractionDigits: 10,
@@ -1092,8 +1092,7 @@ const PADDED_NUMBER_FORMAT = new Intl.NumberFormat('en-US', {
 });
 
 /**
- * The result replaces a number's digits in place, for every cell. Its marks
- * are the ones the number format function (reader.js) returns.
+ * The result replaces a number's digits in place, for every cell.
  *
  * The characters around the number stay where the source put them, so a minus
  * sign is written only when originalNumStr itself starts with one. A negative
@@ -1108,11 +1107,7 @@ function formatNumber(rounded, originalNumStr, takesPadding = false) {
   return withNumberMarks(format.format(signed));
 }
 
-/**
- * The one place a number gets its group marks, for the write-back and the
- * sidebar's lens preview. Intl writes every digit of a large value, where
- * String() switches to exponent form from 1e21 up.
- */
+// The grouped text of a value, for the sidebar's lens preview.
 function groupedNumberText(value) {
   return withNumberMarks(GROUPED_NUMBER_FORMAT.format(value));
 }

@@ -79,20 +79,6 @@
   }
 })();
 
-// --- formatNumber: the one write-back ---
-
-eq('format: 8500000 over "8,584,629" writes "8,500,000"',
-  formatNumber(8500000, '8,584,629'),
-  '8,500,000');
-
-eq('format: 300 over "286" writes "300"',
-  formatNumber(300, '286'),
-  '300');
-
-eq('format: a whole result writes no decimals and groups its digits',
-  formatNumber(1500, '1.234'),
-  '1,500');
-
 // --- The number reader: plain, grouped, signed and bracketed text, and texts with no digits ---
 (function plainText_numberReader() {
   const rows = [
@@ -1665,31 +1651,27 @@ eq('group space: "1 234 USD" is a unit number',
   eq('line break: "1 234 567" on one line holds one number', matchesOf('1 234 567'), ['1 234 567']);
 })();
 
-// --- One write-back path ---
-// Every number is patched in place, digits only, grouped with the marks the
-// number format function returns. A pure cell's number span leaves out its
-// leading format marks and sign characters and its trailing format marks,
-// so those stay where the page put them.
+// --- The write-back: a rounded value comes back grouped, with its own decimals ---
+(function writeBack_aRoundedValueComesBackGroupedWithItsOwnDecimals() {
+  const rows = [
+    [8500000, '8,584,629', '8,500,000'],
+    [300, '286', '300'],
+    [1500, '1.234', '1,500'],
+    [10000, '12345', '10,000'],
+    [1000000, '1 234 567', '1,000,000'],
+    [35, '35.0', '35'],
+    [12, '12', '12'],
+    [1.5, '1.234', '1.5'],
+    [1.75, '1.72', '1.75'],
+  ];
+  for (const [rounded, original, expected] of rows) {
+    eq(`write-back: ${rounded} from "${original}" writes "${expected}"`,
+      formatNumber(rounded, original), expected);
+  }
+})();
 
-eq('write-back: a number with no group mark comes back grouped',
-  formatNumber(10000, '12345'), '10,000');
-
-eq('write-back: a space-grouped original comes back with commas',
-  formatNumber(1000000, '1 234 567'), '1,000,000');
-
-eq('write-back: trailing zeros go',
-  formatNumber(35, '35.0'), '35');
-
-eq('write-back: a whole result from a whole original writes no decimals',
-  formatNumber(12, '12'), '12');
-
-eq('write-back: a result writes its own decimals, not the original\'s count',
-  formatNumber(1.5, '1.234'), '1.5');
-
-eq('write-back: a result keeps every decimal it holds',
-  formatNumber(1.75, '1.72'), '1.75');
-
-(function writeBack_aPaddedResultShowsAtLeastTwoDecimals() {
+// --- Currency padding: a result that keeps a fraction shows at least two decimals, and a whole result shows none ---
+(function currencyPadding_aFractionShowsAtLeastTwoDecimalsAndAWholeResultShowsNone() {
   const rows = [
     [0.1, '0.101', '0.10'],
     [5, '4.80', '5'],
@@ -1698,16 +1680,24 @@ eq('write-back: a result keeps every decimal it holds',
     [-0.1, '-0.101', '-0.10'],
   ];
   for (const [rounded, original, expected] of rows) {
-    eq(`write-back with padding: ${rounded} from "${original}" writes "${expected}"`,
+    eq(`currency padding: ${rounded} from "${original}" writes "${expected}"`,
       formatNumber(rounded, original, true), expected);
   }
 })();
 
-eq('write-back: a negative whose original holds no minus sign writes none',
-  formatNumber(-1000, '1,234'), '1,000');
+// --- The write-back: a minus sign is written only when the original holds one ---
+(function writeBack_aMinusSignIsWrittenOnlyWhenTheOriginalHoldsOne() {
+  const rows = [
+    [-1000, '1,234', '1,000'],
+    [-1000, '-1,234', '-1,000'],
+  ];
+  for (const [rounded, original, expected] of rows) {
+    eq(`write-back: ${rounded} from "${original}" writes "${expected}"`,
+      formatNumber(rounded, original), expected);
+  }
+})();
 
-eq('write-back: a written minus sign stays',
-  formatNumber(-1000, '-1,234'), '-1,000');
+// --- The number span: a pure cell's digits, without its signs and format marks ---
 
 eq('pure number span: a currency sign stays outside the span',
   pureNumberSpan('$12345'), { numStr: '12345', index: 1 });
