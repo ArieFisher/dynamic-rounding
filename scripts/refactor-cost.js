@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 /**
  * Cost report for one run of the refactor skill: time and tokens for the
- * orchestrator, find, action, and review agents, split into the first pass
- * and fix passes, with the orchestrator's first pass and the find and action
- * cost also given per file.
+ * orchestrator, find, action, review, and check agents, split into the first
+ * pass and fix passes, with the orchestrator's first pass and the find,
+ * action, and review cost also given per file.
  *
  * Reads the Claude Code session transcript and its subagent transcripts. The
  * figures are estimates: a reply's tokens count where the reply's timestamp
@@ -26,7 +26,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 
-const ROLES = ['orchestrator', 'find', 'action', 'review'];
+const ROLES = ['orchestrator', 'find', 'action', 'review', 'check'];
 
 function readJsonl(file) {
   const records = [];
@@ -137,21 +137,31 @@ function measure({ transcript, since, findings }) {
   const finds = agents.filter((a) => a.role === 'find').sort((a, b) => a.start - b.start);
   if (!finds.length) return null;
 
-  const review = agents.find((a) => a.role === 'review');
+  // A file's fix interval runs from the end of its review's first round to
+  // the next file's find subagent, or to the check subagent after the last
+  // file. The main agent's turns after the check also count as fixes.
+  const check = agents.find((a) => a.role === 'check');
   const lastTime = Math.max(...mainReplies.map((r) => r.time), ...agents.flatMap((a) => a.segs.map((s) => s.end)));
-  const firstEnd = review ? review.segs[0].end : Infinity;
+  const fileEnds = finds.map((a, i) => (i + 1 < finds.length ? finds[i + 1].start : (check ? check.start : Infinity)));
+  const reviewOf = (file) => agents.find((b) => b.role === 'review' && b.file === file);
+  const fixIntervals = finds.map((a, i) => {
+    const review = reviewOf(a.file);
+    return [review ? review.segs[0].end : fileEnds[i], fileEnds[i]];
+  });
+  if (check) fixIntervals.push([check.segs[0].end, Infinity]);
+  const isFix = (time) => fixIntervals.some(([from, to]) => time >= from && time < to);
+  const fixMs = fixIntervals.reduce((t, [from, to]) => t + Math.max(0, Math.min(to, lastTime) - from), 0);
   const subMs = (first) => agents.reduce((acc, a) => acc + a.segs.filter((_, i) => (i === 0) === first).reduce((t, s) => t + s.ms, 0), 0);
 
   const firstRows = [];
   const fixRows = [];
-  const orchFirst = mainReplies.filter((r) => r.time < firstEnd);
-  const orchFixes = mainReplies.filter((r) => r.time >= firstEnd);
-  const firstMs = Math.min(firstEnd, lastTime) - since;
-  firstRows.push({ role: 'orchestrator', pass: 'first', runs: 1, ms: Math.max(0, firstMs - subMs(true)), ...sum(orchFirst) });
+  const orchFirst = mainReplies.filter((r) => !isFix(r.time));
+  const orchFixes = mainReplies.filter((r) => isFix(r.time));
+  firstRows.push({ role: 'orchestrator', pass: 'first', runs: 1, ms: Math.max(0, lastTime - since - fixMs - subMs(true)), ...sum(orchFirst) });
   if (orchFixes.length) {
-    fixRows.push({ role: 'orchestrator', pass: 'fixes', runs: 1, ms: Math.max(0, lastTime - firstEnd - subMs(false)), ...sum(orchFixes) });
+    fixRows.push({ role: 'orchestrator', pass: 'fixes', runs: 1, ms: Math.max(0, fixMs - subMs(false)), ...sum(orchFixes) });
   }
-  for (const role of ['find', 'action', 'review', 'other']) {
+  for (const role of ['find', 'action', 'review', 'check', 'other']) {
     const mine = agents.filter((a) => a.role === role);
     if (!mine.length) continue;
     firstRows.push({ role, pass: 'first', runs: mine.length, ms: mine.reduce((t, a) => t + a.segs[0].ms, 0), ...sum(mine.flatMap((a) => a.segs[0].replies)) });
@@ -163,10 +173,9 @@ function measure({ transcript, since, findings }) {
   }
   const rows = [...firstRows, ...fixRows];
 
+  const firstTokens = (agent) => (agent ? sum(agent.segs[0].replies).tokens : 0);
   const files = finds.map((a, i) => {
-    const to = i + 1 < finds.length ? finds[i + 1].start : (review ? review.start : firstEnd);
-    const window = orchFirst.filter((r) => r.time >= a.start && r.time < to);
-    const action = agents.find((b) => b.role === 'action' && b.file === a.file);
+    const window = orchFirst.filter((r) => r.time >= a.start && r.time < fileEnds[i]);
     return {
       file: a.file,
       lines: countLines(a.file),
@@ -174,8 +183,9 @@ function measure({ transcript, since, findings }) {
       turns: window.length,
       context: window.length ? window[0].context : 0,
       orchestrator: sum(window).tokens,
-      find: sum(a.segs[0].replies).tokens,
-      action: action ? sum(action.segs[0].replies).tokens : 0,
+      find: firstTokens(a),
+      action: firstTokens(agents.find((b) => b.role === 'action' && b.file === a.file)),
+      review: firstTokens(reviewOf(a.file)),
     };
   });
   const setup = orchFirst.filter((r) => r.time < finds[0].start);
@@ -194,7 +204,7 @@ function countLines(file) {
 function countFindings(prefix, file) {
   if (!prefix) return '?';
   try {
-    const lines = fs.readFileSync(`${prefix}${path.basename(file)}.md`, 'utf8').split('\n');
+    const lines = fs.readFileSync(`${prefix}${file.split('/').join('-')}.md`, 'utf8').split('\n');
     const count = (g) => lines.filter((l) => new RegExp(`\\[${g}\\]\\s*$`).test(l)).length;
     return `${count('A')} A / ${count('B')} B`;
   } catch (_) {
@@ -247,9 +257,9 @@ function format(result, label) {
     table(['File', 'Lines', 'Turns', 'Context at start', 'Tokens'],
       files.map((f) => [f.file, f.lines, f.turns, tokens(f.context), tokens(f.orchestrator)])),
     '',
-    'Find and action, by file',
-    table(['File', 'Lines', 'Findings', 'Find', 'Action'],
-      files.map((f) => [f.file, f.lines, f.findings, tokens(f.find), tokens(f.action)])),
+    'Find, action, and review, by file',
+    table(['File', 'Lines', 'Findings', 'Find', 'Action', 'Review'],
+      files.map((f) => [f.file, f.lines, f.findings, tokens(f.find), tokens(f.action), tokens(f.review)])),
   ].join('\n');
 }
 
