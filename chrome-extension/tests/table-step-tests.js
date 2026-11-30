@@ -23,9 +23,9 @@ const TABLE_STEP_LADDER_OPTS = Object.assign({}, DR_DEFAULTS, {
 
 // One table, by row and grid column, with invented values. The dataset is
 // 8,584,629, 1,234, 5,678, 41.31, and 2,468, so the max magnitude is 6:
-//   magnitude 6, top band, step 500,000:  8,584,629 → 8,500,000
-//   magnitude 3, other band, step 100:    1,234 → 1,200, 5,678 → 5,700, 2,468 → 2,500
-//   magnitude 1, other band, step 1:      41.31 → 41
+//   order of magnitude 6, top band, step 500,000:  8,584,629 → 8,500,000
+//   OoM 3, other band, step 100:    1,234 → 1,200, 5,678 → 5,700, 2,468 → 2,500
+//   OoM 1, other band, step 1:      41.31 → 41
 // Column 2 holds 3/4/2024 and 13/4/2024, so the column reads day-first and
 // 3/4/2024 is 3 April. Column 3 holds 3/4/2024 and 3/14/2024, so the column
 // reads month-first and 3/4/2024 is 4 March. Each date takes month
@@ -160,8 +160,10 @@ function tableStepCells(api, rows) {
 
 // --- The column post-pass ---
 //
-// A column of all-numeric dates reads month-first when one date's second
-// number is above 12, and day-first when one date's first number is.
+// The column post-pass reads a column's ambiguous dates month-first or
+// day-first when the column's all-numeric dates leave only one reading. When
+// they leave both readings or neither, each cell holding an ambiguous date
+// holds no date stretch, and every number and time stretch stays.
 
 (function pickDateFormatHint_readsTheColumn() {
   eq('pickDateFormatHint: n1 > 12 only -> day-first', pickDateFormatHint([{ n1: 25, n2: 4 }]), 'day-first');
@@ -196,7 +198,7 @@ function tableStepCells(api, rows) {
 
   const split = column(['03/04/2020 and 7/8/2021', '13/04/2020', '03/14/2020']).map((cell, k) => (k === 0
     ? Object.assign({}, cell, { classification: Object.assign({}, cell.classification, { split: true }) }) : cell));
-  eq('column post-pass: a split cell in a column whose dates read both ways holds no stretch and stays split',
+  eq('column post-pass: a cell holding a split value, in a column whose dates read both ways, holds no stretch and keeps split: true',
     resolveAmbiguousDates(split)[0].classification, { stretches: [], split: true });
 
   const numberCell = { text: '1,234', columnIndex: 0,
@@ -238,11 +240,11 @@ function tableStepCells(api, rows) {
   const cells = tableStepCells(api, TABLE_STEP_ROWS);
   const frozen = api.tablePatches(cells, TABLE_STEP_SETTINGS, 7);
   eq('table step, frozen max magnitude: the step returns the frozen max magnitude', frozen.maxMag, 7);
-  eq('table step, frozen max magnitude: a magnitude-6 number rounds in the other band against it',
+  eq('table step, frozen max magnitude: 8,584,629 rounds in the other band against it',
     frozen.patchedCells[0].patches, [{ index: 1, numStr: '8,584,629', newNum: '8,600,000' }]);
   const frozenZero = api.tablePatches(cells, TABLE_STEP_SETTINGS, 0);
   eq('table step, frozen max magnitude: a frozen max magnitude of 0 stands', frozenZero.maxMag, 0);
-  eq('table step, frozen max magnitude: no frozen max magnitude computes one from the dataset',
+  eq('table step, frozen max magnitude: with no frozen max magnitude, the step computes one from the dataset',
     [api.tablePatches(cells, TABLE_STEP_SETTINGS, null).maxMag,
       api.tablePatches(cells, TABLE_STEP_SETTINGS, undefined).maxMag], [6, 6]);
 })();
@@ -283,7 +285,7 @@ function tableStepCells(api, rows) {
 
 // --- A date across two text pieces stays as written. ---
 //
-// The pass counts the cell as a split value. A date that sits in one piece
+// The pass counts the cell under split value. A date that sits in one piece
 // beside a whitespace piece rounds.
 
 (function tableStep_dateAcrossTwoPiecesStaysUnchanged() {
@@ -297,7 +299,7 @@ function tableStepCells(api, rows) {
     const result = roundTableUnder(t.table, passOpts);
     eq(`table step, date across two pieces (${kind}): each piece keeps its text`,
       t.pieces(0, 0).map((p) => p.nodeValue), ['2024-', '03-15']);
-    eq(`table step, date across two pieces (${kind}): the pass counts one split value`,
+    eq(`table step, date across two pieces (${kind}): the pass counts one cell under split value`,
       result.leftAsWritten.splitValue, 1);
     eq(`table step, date across two pieces (${kind}): a date in one piece rounds`,
       t.text(1, 0), '2024-04');
@@ -324,7 +326,8 @@ function tableStepCells(api, rows) {
   const contentSrc = sourceByName('content.js');
   const DECL = (name) => new RegExp(`^\\s*function\\s+${name}\\s*\\(`, 'm');
   const TABLE_STEP_FUNCTIONS = ['pickDateFormatHint', 'isAmbiguousDateClassification', 'resolveAmbiguousDates',
-    'datasetMaxMagnitude', 'classifiedCellPatches', 'tablePatches', 'applyPatches'];
+    'readAmbiguousDate', 'datasetMaxMagnitude', 'roundStretch', 'classifiedCellPatches', 'tablePatches',
+    'applyPatches'];
   // Every hand-written JavaScript file the extension and the Sheets library
   // ship, outside the tests. The Sheets library itself is skipped: the Sheets
   // build writes it from these files, so it holds a copy of table.js by
@@ -350,7 +353,7 @@ function tableStepCells(api, rows) {
   eq('table step source: each function in lib/dr-simplify/table.js has one declaration in the repository',
     TABLE_STEP_FUNCTIONS.map((name) => [name, declaredIn(name)]),
     TABLE_STEP_FUNCTIONS.map((name) => [name, ['chrome-extension/lib/dr-simplify/table.js']]));
-  eq('table step source: content.js calls no column post-pass or max magnitude rule outside the table step',
+  eq('table step source: content.js calls no column post-pass, max magnitude, date or time rounding, or number span rule outside the table step',
     [...new Set((contentSrc.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '')
       .match(/\b(pickDateFormatHint|resolveAmbiguousDates|findMaxMagnitude|roundDate|roundTime|pureNumberSpan)\s*\(/g) || []))], []);
 })();
