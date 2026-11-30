@@ -10,9 +10,10 @@
  * Core layer: reads no page and calls no Chrome. classifyCell takes the
  * cell's text, its row and column, the range expression, parsed once per
  * table, and the simplification options, and returns its classification as
- * data. In the extension the text is the classified text; in Sheets it is the
- * cell value; in the plugin it is the markdown table cell's text. Four more
- * values come from the cell's source, and the caller derives them: the
+ * data. In the extension the text is the rendered text (the raw text when the
+ * rendered text is empty) or a simplified cell's stored original; in Sheets it
+ * is the cell value; in the plugin it is the markdown table cell's text. Four
+ * more values come from the cell's source, and the caller derives them: the
  * markup ranges, the spans of the text that the source marks as a link or as
  * code (getMarkupRanges in lib/dr-table on a page, the markdown adapter in
  * the plugin); whether the cell holds a superscript; the superscript spans in

@@ -1826,8 +1826,8 @@ const consistentCellCountStepPasses = (children) =>
 // ---------------------------------------------------------------------------
 // the write path does NOT use textContent/innerHTML — source-level
 // guard. Forbidden: cell.textContent=, cell.innerHTML=, removeChild,
-// appendChild on a cell during a write. We verify the node reference is
-// identical which implies none of those paths ran. Additionally scan
+// appendChild on a cell during a write. gr3_nodeIdentityPreservation above
+// checks that the text node keeps its identity; this test scans the
 // source for the critical prohibition: the cell object both kinds share
 // (applyPatches), the patch writer it calls, and the piece restore.
 // ---------------------------------------------------------------------------
@@ -1935,7 +1935,7 @@ const consistentCellCountStepPasses = (children) =>
 // writer, the piece restore, and the controller's restore hold no
 // innerHTML= assignment. A native restore writes text pieces too, so no
 // write path on either kind assigns markup.
-(function gr6j_gridWrite_sourceGuard_noInnerHTML() {
+(function gr6j_writePath_sourceGuard_noInnerHTML() {
   const src = allContentSrc;
   const bodies = ['function makeCellObj(', 'function writePatches(', 'function restoreTextPieces(',
     'function restoreTable(', 'function releaseCell(']

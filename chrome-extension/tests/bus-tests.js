@@ -536,7 +536,7 @@
   eq('one mechanism: every topic name follows the family:name style', allNamed, true);
 })();
 
-// --- No context publishes an intent or request topic it also receives ---
+// --- A cross-context topic is deliverable inside the context that publishes it ---
 //
 // publish() hands the topic to same-context subscribers before it reaches the
 // carrier. Every topic here crosses contexts, so one context publishing an
