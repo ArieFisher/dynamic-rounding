@@ -15,8 +15,8 @@
  *
  * The ladder (lib/dr-simplify/ladder.js) reads the result through
  * isWebOrEmailAddressCell, matchIdentifierShape, and
- * getIdentifierMaskedRanges. The comments beside those calls, in classifyCell
- * and the functions it calls, hold the order and its reasons.
+ * getIdentifierMaskedRanges, and sets the order of those calls: see
+ * classifyCell there.
  *
  * Some codes count only when they fill the cell, because inside a sentence
  * the same characters are as likely to be several numbers: digit groups

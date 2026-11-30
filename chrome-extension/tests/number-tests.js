@@ -1078,7 +1078,7 @@ eq('roundTimeCell: an ISO date-time already in the result form is unchanged',
     DR_DEFAULTS.simplifyFirstColumn, false);
 })();
 
-// --- A unit number reads as one number, a currency code holds its number with the currency switch off, and a long cell classifies in linear time ---
+// --- A unit number reads as one number, and a currency code holds its number with the currency switch off ---
 
 // A unit number: one number with a magnitude suffix after it, a listed
 // currency code before or after it, or both. The match reports the number's
@@ -1127,6 +1127,8 @@ eq('roundTimeCell: an ISO date-time already in the result form is unchanged',
   eq('currency code: "usd 12" rounds its number with currency off',
     stretchTexts('usd 12', classifyAt('usd 12', LADDER_OPTS_CURRENCY_OFF)), ['12']);
 })();
+
+// --- A long cell classifies in linear time, a leading-zero run keeps its digits only when it is not one group of a longer number, and a currency sign more than 24 characters before a number does not hold it ---
 
 // A long text with many near starts takes time linear in its length; the
 // header of lib/dr-number/identifiers.js holds the reason.

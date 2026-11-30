@@ -265,7 +265,7 @@
     [['date', '2021-06-30', 2021], ['date', '2020-01-15', 2020], ['date', 'Mar 2019', 2019]]);
 })();
 
-// --- A cell that is an identifier shape stays as written, and a near miss rounds ---
+// --- A cell that is an identifier shape stays as written, and the ladder reads a cell that matches no shape as any other cell ---
 //
 // The "still rounds" rows hold near misses: texts close to a shape that keep
 // rounding.
@@ -339,7 +339,7 @@ const IDENTIFIER_NEAR_MISSES = [
       .stretches.map((s) => s.kind), ['date']);
 })();
 
-// --- Inside text, an identifier shape, an at-name, or a clock time keeps its digits and the other numbers round ---
+// --- Inside text, an identifier shape, an at-name, or a clock time keeps its digits and the other numbers round, and a scientific-notation exponent is a code only among words ---
 //
 // Some shapes count only when they fill the cell; the header of
 // lib/dr-number/identifiers.js holds the reason.
