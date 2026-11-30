@@ -85,6 +85,7 @@ A cleanup is Group A only if all of these hold. Otherwise it is Group B, a decis
 - If a cleanup raises a question you did not expect, answer it yourself when the answer is trivial or one option is clearly better for a reason you can give in one sentence. Otherwise, revert that cleanup.
 - After each cleanup, run the test suites that cover the changed files. If one fails, revert the cleanup.
 - For every cleanup, also follow the two search rules under "Docs track behavior" in `AGENTS.md`.
+- When a cleanup changes text that another line points to, such as a test group heading a comment names, update the pointer in the same cleanup, in any file.
 - If anything changed, make one `refactor:` commit for the file that names the file and sums up the changes.
 - Write each judgement call you made, in plain language, under a `## Judgement calls` heading at the end of the findings file.
 - Return the Group A and Group B counts and the commit's identifier, and nothing else.
@@ -105,7 +106,7 @@ Use the `general-purpose` agent type on Opus at high effort. Give it this sectio
 The main agent then:
 
 - Fixes each defect in the branch's own changes or reverts the cleanup that caused it. A revert restores the cleanup's lines to their text on the branch the run started from.
-- Makes every Group A finding, in any file.
+- Makes every Group A finding, in any file, by the rules section 2 sets for a cleanup.
 - Files a `[follow-up]` issue for each defect on main, as bucket 3 of "Review findings" in `AGENTS.md` says.
 - Holds each Group B finding for the chat reply in step 5 of the Main agent section, and acts on none of them.
 - In `full` mode, after any fix, reruns the suites and sends the file's commits back to the same reviewer. Each review runs at most three rounds, because each round of fixes outside the diff can surface new findings. After the third round, it reverts every cleanup that still has a defect and reports the Group A findings it did not make in chat.
