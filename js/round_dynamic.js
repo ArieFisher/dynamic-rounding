@@ -1367,16 +1367,15 @@ function getIdentifierMaskedRanges(text) {
  * table step calls it for each markdown table cell.
  *
  * Core layer: reads no page and calls no Chrome. classifyCell takes the
- * cell's text, its row and column, the range list parsed once per table, and
- * the simplification options, and returns its classification as data. In the
- * extension the text is the rendered text (the raw text when the rendered
- * text is empty) or a simplified cell's stored original; in Sheets it is the
+ * cell's text, its row and column, the range expression, parsed once per
+ * table, and the simplification options, and returns its classification as
+ * data. In the extension the text is the classified text; in Sheets it is the
  * cell value; in the plugin it is the markdown table cell's text. Four more
  * values come from the cell's source, and the caller derives them: the
  * markup ranges, the spans of the text that the source marks as a link or as
  * code (getMarkupRanges in lib/dr-table on a page, the markdown adapter in
  * the plugin); whether the cell holds a superscript; the superscript spans in
- * the text classifyCell reads (getSuperscriptRanges); and whether the cell's
+ * the classified text (getSuperscriptRanges); and whether the cell's
  * digits sit in more than one text piece (from the piece layout). The bare
  * names the ladder calls come from the lib/dr-number files, loaded ahead of
  * this file.
@@ -1505,9 +1504,9 @@ function maskedRanges(text, superscriptRanges, markupRanges, dateTimeSpans) {
  * sign, a suffix, or a currency code where the page put it.
  */
 function readNumberCell({ text, trimmedText, hasSuperscript, digitsSpanPieces }) {
-  // In a cell with a superscript, the text classifyCell reads joins base and
-  // exponent digits ("10<sup>12</sup>" reads "1012"), which is not the text
-  // the reader sees. So no whole-cell shape is tested against it, and
+  // In a cell with a superscript, the classified text holds the base and
+  // exponent digits joined ("10<sup>12</sup>" reads "1012"), which is not the
+  // text the page shows. So no whole-cell shape is tested against it, and
   // classifyCell masks each superscript span.
   if (hasSuperscript) return extractNumbersInText(text);
 
@@ -1535,10 +1534,10 @@ function readNumberCell({ text, trimmedText, hasSuperscript, digitsSpanPieces })
 // which is part of the number, though the identifier scan reads "05" as a
 // leading-zero identifier. In a hexadecimal number ("0x1E") the "E" is a digit, and
 // no identifier range starts inside a hexadecimal number, so the cut changes
-// nothing there. Among words and in a cell with a superscript the reader takes
-// "1.2" and "05" as two numbers, so there "05" stays an identifier. Every other
-// masked range (a link over the exponent digits, a superscript) is tested
-// against the whole match.
+// nothing there. Among words and in a cell with a superscript
+// extractNumbersInText takes "1.2" and "05" as two numbers, so there "05" stays
+// an identifier. Every other masked range (a link over the exponent digits, a
+// superscript) is tested against the whole match.
 function isMasked(masked, match) {
   const end = match.index + match.numStr.length;
   const exponentAt = match.numStr.search(/[eE]/);
@@ -1579,9 +1578,9 @@ function classifyCell(input, options) {
   if (!isInRanges(rowIndex, columnIndex, ranges)) return { stretches: [] };
   if (getExclusionReason(columnIndex, options, rowIndex)) return { stretches: [] };
   if (isWholeCellQuoted(trimmedText)) return { stretches: [] };
-  // A web or email address that fills the cell holds before any date or time
-  // is read: its path or query may hold one ("https://example.com/2020-07-21/
-  // post"), and a changed date or time breaks the address.
+  // A cell that is a web or email address stays as written before any date or
+  // time is read: its path or query may hold one ("https://example.com/
+  // 2020-07-21/post"), and a changed date or time breaks the address.
   if (isWebOrEmailAddressCell(trimmedText)) return { stretches: [] };
 
   const read = readDatesAndTimesHoldingMarkup(text, superscriptRanges, markupRanges);
@@ -1593,8 +1592,6 @@ function classifyCell(input, options) {
   const numberStretches = numbers
     .filter((m) => !isMasked(masked, m))
     .filter((m) => !touchesSwitchedOffSign(text, m, options))
-    // With the currency switch off, the filter above has already removed
-    // every number a currency sign touches.
     .map((m) => numberStretch(m, options.simplifyMixedCurrency && takesCurrencyPadding(text, m)));
   const stretches = [...dateTimeStretches(read, options), ...numberStretches]
     .sort((a, b) => a.start - b.start);

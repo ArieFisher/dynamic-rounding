@@ -57,9 +57,10 @@
   // returns, instead of silently falling through and simplifying the cell.
   // classifyCell calls getExclusionReason as a bare same-scope identifier
   // (not through an overridable namespace), so the override has to live in
-  // its own isolated scope built from the same three source files, with a
-  // stub getExclusionReason declared after the real one (last declaration
-  // of a name wins in the same scope).
+  // its own isolated scope built from the reader, the number library files
+  // numberTextCode joins, and the ladder, with a stub getExclusionReason
+  // declared after the real one (last declaration of a name wins in the same
+  // scope).
   const isolatedSrc = readerCode + '\n' + numberTextCode + '\n' +
     'function getExclusionReason() { return "someFutureReason"; }\n' +
     ladderCode + '\nreturn classifyCell;';
@@ -158,8 +159,8 @@
 })();
 
 (function classifyCell_superscript() {
-  // "10<sup>12</sup>" flattens to "1012"; the sole match spans the whole
-  // string and overlaps the superscript mask, so nothing survives.
+  // "10<sup>12</sup>" flattens to "1012", whose sole match overlaps the
+  // superscript's masked range.
   eq('classifyCell: "1012" with "12" in a superscript holds no stretch',
     classifyCell({
       text: '1012', rowIndex: 1, columnIndex: 1, ranges: null,
@@ -167,8 +168,8 @@
     }, LADDER_OPTS),
     { stretches: [] });
 
-  // "20 <sup>15</sup>" flattens to "20 1015": the standalone "20" survives
-  // masking even though the sup-adjacent "1015" match does not. "20 1015" is
+  // "20 <sup>15</sup>" flattens to "20 1015": the "1015" match overlaps the
+  // superscript's masked range, and the standalone "20" does not. "20 1015" is
   // not one number, since its spaced groups are outside the group shape.
   eq('classifyCell: "20 1015" with "15" in a superscript holds one number stretch over "20"',
     classifyCell({
@@ -178,7 +179,8 @@
     { stretches: [expectedNumberStretch(0, '20', 20)] });
 
   // "5 %<sup>1</sup>" flattens to "5 %1", which the number reader reads as
-  // one number; the "5" survives the mask over the footnote marker.
+  // one number; the "5" sits outside the superscript's masked range over the
+  // footnote marker.
   eq('classifyCell: "5 %1" with "1" in a superscript holds one number stretch over "5"',
     classifyCell({
       text: '5 %1', rowIndex: 1, columnIndex: 1, ranges: null,
@@ -234,8 +236,8 @@
 
 // --- Stretch positions and order ---
 //
-// Each stretch's start and end index the text the ladder classified, leading
-// whitespace included, and the stretches come back in text order.
+// Each stretch's start and end index the classified text, leading whitespace
+// included, and the stretches come back in text order.
 
 (function classifyCell_stretchesIndexTheUntrimmedText() {
   const dateTimeOpts = Object.assign({}, LADDER_OPTS, { simplifyTimes: true });
@@ -414,8 +416,9 @@ const IDENTIFIER_SPAN_NEAR_MISSES = [
     getIdentifierMaskedRanges('About 1,613,245 people'), []);
 })();
 
-// A number with a leading zero is an identifier in every cell shape, and the
-// exponent of scientific notation is an identifier only among words.
+// A number with a leading zero is an identifier in any cell where no letter or
+// digit touches it, and the exponent of scientific notation is an identifier
+// only among words.
 (function leadingZeroIdentifiersAndExponents() {
   eq('leading zero: "0012 USD" holds no stretch',
     classifyAt('0012 USD', LADDER_OPTS), { stretches: [] });
