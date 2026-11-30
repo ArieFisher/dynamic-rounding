@@ -12,8 +12,8 @@
 
 // Copyright (c) 2026 Arie Fisher | SPDX-License-Identifier: MIT
 /**
- * DynamicRounding shared rounding helpers: the one copy of the rounding
- * arithmetic. docs/design.md "How the code is shared" lists where it loads.
+ * DynamicRounding shared rounding helpers: the one JavaScript copy of the
+ * rounding arithmetic. docs/design.md "How the code is shared" lists where it loads.
  * Two rules in docs/design.md state what it may hold: "The core and the
  * write-back read no source", under "The parts", and "The plugin library is
  * a built copy", under "How the code is shared". Every symbol is a top-level
@@ -38,6 +38,8 @@ function roundWithOffset(num, offset) {
   const step = stepForOffset(absnum, offset);
 
   const raw = Math.round(absnum / step + EPSILON) * step;
+  // The order of magnitude floor: docs/design.md "A result never falls below
+  // the value's own order of magnitude".
   const floor_oom = Math.pow(10, current_mag);
   let result = Math.max(raw, floor_oom);
 

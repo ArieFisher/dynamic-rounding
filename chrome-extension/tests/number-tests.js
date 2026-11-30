@@ -1219,8 +1219,6 @@ eq('roundTimeCell: an ISO date-time already in the result form is unchanged',
 })();
 
 (function quarterStepCases() {
-  // stepForOffset (lib/dr-number/rounding.js) holds the step for a fractional
-  // offset. Quarter-step spot checks across 87M / 47M / 17M.
   const cases = [
     [87054321,  0.25,  75000000],
     [87054321, -0.25,  87500000],
@@ -1246,7 +1244,7 @@ eq('roundTimeCell: an ISO date-time already in the result form is unchanged',
     for (let i = 1; i < out.length; i++) {
       if (out[i] < out[i - 1]) { monotonic = false; break; }
     }
-    eq(`monotonicity: non-decreasing at offset=${off} (got ${JSON.stringify(out)})`,
+    eq(`${values.join(', ')} at offset ${off} round to a non-decreasing list`,
       monotonic, true);
   }
 })();
