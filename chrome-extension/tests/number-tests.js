@@ -120,19 +120,19 @@ eq('format: a whole result writes no decimals and groups its digits',
   formatNumber(1500, '1.234'),
   '1,500');
 
-// --- The number reader: plain, grouped, signed and bracketed text ---
-
-eq('toNumber: "286" reads as 286', toNumber('286'), 286);
-
-eq('toNumber: "8,584,629" reads as 8584629', toNumber('8,584,629'), 8584629);
-
-eq('toNumber: "$1,234.56" reads as 1234.56', toNumber('$1,234.56'), 1234.56);
-
-eq('toNumber: "(500)" reads as -500', toNumber('(500)'), -500);
-
-eq('toNumber: "286k" reads as no number', toNumber('286k'), null);
-
-eq('toNumber: "N/A" reads as no number', toNumber('N/A'), null);
+// --- The number reader: plain, grouped, signed and bracketed text, and texts with no digits ---
+(function plainText_numberReader() {
+  const rows = [
+    ['286', 286], ['8,584,629', 8584629], ['$1,234.56', 1234.56],
+    ['(500)', -500], ['(1,234)', -1234],
+    ['286k', null], ['N/A', null], ['', null], ['   ', null], ['$', null], ['€', null],
+    [' $ ', null],
+  ];
+  for (const [text, expected] of rows) {
+    eq('number reader: "' + text + '" reads as ' + (expected === null ? 'no number' : expected),
+      toNumber(text), expected);
+  }
+})();
 
 // --- End-to-end magnitude + rounding parity with example table ---
 // 8,584,629           -> 8,500,000
@@ -212,19 +212,6 @@ eq('extractNumbersInText: a list of grouped numbers keeps each number\'s own sep
   eq('two numbers in place: "9,876 then 1,234" rounds to "10,000 then 1,000"',
     out, '10,000 then 1,000');
 })();
-
-// --- The number reader: brackets, and texts with no digits ---
-eq('toNumber: the bracketed number "(1,234)" reads as -1234', toNumber('(1,234)'), -1234);
-
-eq('toNumber: an empty string reads as no number', toNumber(''), null);
-
-eq('toNumber: whitespace only reads as no number', toNumber('   '), null);
-
-eq('toNumber: a dollar sign alone reads as no number', toNumber('$'), null);
-
-eq('toNumber: a euro sign alone reads as no number', toNumber('€'), null);
-
-eq('toNumber: " $ " reads as no number', toNumber(' $ '), null);
 
 // --- Pure cell writes: common shapes, whole and fractional results ---
 eq('pure cell write: pure integer keeps commas',

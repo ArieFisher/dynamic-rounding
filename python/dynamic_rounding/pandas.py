@@ -20,13 +20,14 @@ except ImportError:
 
 from . import _round_with_offset, _validate_offset, _preserve_type, DEFAULT_OFFSET
 
-# Regex for parsing formatted strings (JS-compatible). Matches the chrome
-# extension's lib/dr-number/reader.js, the source of truth for this behavior.
-# Format marks dropped before a text reads as a number: currency signs,
-# percent signs, and whitespace, except whitespace between two digits. That
-# whitespace is a group mark ("1 234 567"), so it stays, as a comma does, for
-# the number shape test to test where it stands. A whitespace run goes when
-# it starts after a non-digit or ends before a non-digit.
+# Regex for parsing formatted strings: a partial copy of the format marks in
+# the Chrome extension's lib/dr-number/reader.js, holding only some of its
+# currency signs. Format marks dropped before a text reads as a number:
+# currency signs, percent signs, and whitespace, except whitespace between
+# two digits. That whitespace is a group mark ("1 234 567"), so it stays, as
+# a comma does, for the number shape test to test where it stands. A
+# whitespace run goes when it starts after a non-digit or ends before a
+# non-digit.
 CLEAN_REGEX = re.compile(r'[$€£¥%]|(?<![0-9])\s+|\s+(?![\s0-9])')
 PARENS_REGEX = re.compile(r'^\((.+)\)$')
 # The group shape: a first group of one to three digits, then groups of
