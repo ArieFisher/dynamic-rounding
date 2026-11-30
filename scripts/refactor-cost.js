@@ -204,7 +204,7 @@ function countLines(file) {
 function countFindings(prefix, file) {
   if (!prefix) return '?';
   try {
-    const lines = fs.readFileSync(`${prefix}${path.basename(file)}.md`, 'utf8').split('\n');
+    const lines = fs.readFileSync(`${prefix}${file.split('/').join('-')}.md`, 'utf8').split('\n');
     const count = (g) => lines.filter((l) => new RegExp(`\\[${g}\\]\\s*$`).test(l)).length;
     return `${count('A')} A / ${count('B')} B`;
   } catch (_) {

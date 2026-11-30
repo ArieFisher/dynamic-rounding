@@ -18,19 +18,19 @@ A run takes at most 10 files, its batch. Each turn of the main agent reads the w
 
 Give every subagent the description `find <input file>`, `action <input file>`, `review <input file>`, or `check`, and send each later review round to the same review subagent as a message. The cost report in step 4 reads both to sort each reply by agent, file, and pass.
 
-1. Note the run's start time in UTC, as `date -u +%Y-%m-%dT%H:%M:%SZ` prints it. Create a branch from the latest main named `refactor/<run label>-<YYYYMMDD>`. Use the run's start date here and in every findings file name. When a branch of that name exists, add `-2`, `-3`, and so on.
+1. Note the run's start time in UTC, as `date -u +%Y-%m-%dT%H:%M:%SZ` prints it. Create a branch from the latest main named `refactor/<run label>-<YYYYMMDD>`, with no upstream, so no push goes to the branch it started from. Use the run's start date here and in every findings file name. When a branch of that name exists, add `-2`, `-3`, and so on.
 2. For each file in the batch, one at a time, skipping `js/round_dynamic.js`, run the find subagent, then the action subagent, then the review subagent. Use the `refactor` agent type for find and action, and give each its section name, the mode, the input file, and the findings file's path. Give the review subagent what section 3 says, with the file's commit. Act on the review's findings as section 3 says before the next file starts.
 3. Run the check subagent on the whole branch, as section 4 says.
 4. Once the check ends, run `node scripts/refactor-cost.js --since <start time> --label "<branch>, mode <mode>" --findings docs/private/<run label>-<YYYYMMDD>-` and keep its output, the cost report. Its figures are estimates. If it exits with an error, keep its message as the cost report instead.
 5. Reply in chat, per file, with the Group B lines from its findings file, the Group A and Group B counts in one line, and each judgement call the action subagent wrote there, in plain language for a product manager. Add each Group B finding a review or the check returned. Then one line of totals.
 6. Delete the findings files.
-7. Push the branch and open a pull request. Put the cost report in the body under `## Cost`, in a `text` code block.
+7. Push the branch to a remote branch of its own name, as `git push -u origin <branch>` does, and open a pull request. Put the cost report in the body under `## Cost`, in a `text` code block.
 8. Reply in chat with the cost report.
 9. When the input held more than the batch, reply with the remaining files, as the input for the next run.
 
 ## 1. Find subagent
 
-Read the input file in full. Edit no files. Write findings to `docs/private/<run label>-<YYYYMMDD>-<input file name>.md`, and create no other file. Return the Group A and Group B counts, and nothing else.
+Read the input file in full. Edit no files. Write findings to `docs/private/<run label>-<YYYYMMDD>-<input file path>.md`, with each `/` in the path written as `-`, and create no other file. Return the Group A and Group B counts, and nothing else.
 
 Give each finding one line: where it is and what it is, ending in `[A]` or `[B]` (see Categorize). When a finding leads to another file, read only the part of that file you need. To find the file's tests, search the test files for names the file defines. Read only the matching test names and group headings, plus a test body when a finding depends on it.
 
@@ -91,7 +91,7 @@ A cleanup is Group A only if all of these hold. Otherwise it is Group B, a decis
 
 ## 3. Review subagent
 
-Use the `code-reviewer` agent type on Opus at high effort. Give it this section, the Categorize rules, the mode, the branch name, and the file's commit, and nothing else. Tell it not to read `docs/private/`.
+Use the `general-purpose` agent type on Opus at high effort. Give it this section, the Categorize rules, the mode, the branch name, and the file's commit, and nothing else. Tell it not to read `docs/private/`.
 
 - Review the file's commit, as `git show <commit>` prints it, and test the claim that every change is Group A. In every mode, look for:
   - comments, test names, test group headings, or docs that are now false, or that break a rule under "Docs track behavior" in `AGENTS.md`
@@ -104,18 +104,18 @@ Use the `code-reviewer` agent type on Opus at high effort. Give it this section,
 
 The main agent then:
 
-- Fixes each defect in the branch's own changes or reverts the cleanup that caused it.
+- Fixes each defect in the branch's own changes or reverts the cleanup that caused it. A revert restores the cleanup's lines to their text on the branch the run started from.
 - Makes every Group A finding, in any file.
 - Files a `[follow-up]` issue for each defect on main, as bucket 3 of "Review findings" in `AGENTS.md` says.
 - Holds each Group B finding for the chat reply in step 5 of the Main agent section, and acts on none of them.
 - In `full` mode, after any fix, reruns the suites and sends the file's commits back to the same reviewer. Each review runs at most three rounds, because each round of fixes outside the diff can surface new findings. After the third round, it reverts every cleanup that still has a defect and reports the Group A findings it did not make in chat.
-- In `vocab-comments` mode, each review runs one round, because fixes to text alone rarely lead to new findings. The main agent reverts each cleanup that has a defect instead of fixing it, so no edit after the review is one the reviewer did not see or state. It then reruns the suites.
+- In `vocab-comments` mode, each review runs one round, because fixes to text alone rarely lead to new findings. The main agent reverts each cleanup that has a defect instead of fixing it. It makes the review's Group A findings with no second round; the check subagent in section 4 reads those edits. It then reruns the suites.
 
 ## 4. Check subagent
 
 A review reads one file's commit, so it does not see a defect that spans files, such as two files that now state one rule in different words. The check reads the branch once for that alone.
 
-Use the `code-reviewer` agent type on Opus at high effort. Give it this section, the mode, and the branch name, and nothing else. Tell it not to read `docs/private/`.
+Use the `general-purpose` agent type on Opus at high effort. Give it this section, the mode, and the branch name, and nothing else. Tell it not to read `docs/private/`.
 
 - Read the branch's full diff against main. Look only for text that is now false or that disagrees with text in another changed file: comments, test names, test group headings, and the living documents "Docs track behavior" in `AGENTS.md` lists.
 - Edit no files. Return each finding with its location and its kind, as section 3 names the kinds.

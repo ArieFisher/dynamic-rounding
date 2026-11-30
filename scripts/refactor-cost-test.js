@@ -82,7 +82,7 @@ subagent('ck', 'check', '10:21:00', [reply('10:24:00', 'ck1', 15000)]);
 fs.mkdirSync(path.join(dir, 'src'));
 fs.writeFileSync(path.join(dir, 'src', 'a.js'), '1\n2\n3\n');
 fs.mkdirSync(path.join(dir, 'private'));
-fs.writeFileSync(path.join(dir, 'private', 'run-a.js.md'), 'one [A]\ntwo [A]\nthree [B]\n');
+fs.writeFileSync(path.join(dir, 'private', 'run-src-a.js.md'), 'one [A]\ntwo [A]\nthree [B]\n');
 
 function run(args) {
   return childProcess.spawnSync(process.execPath, [SCRIPT, ...args], { cwd: dir, encoding: 'utf8' });
