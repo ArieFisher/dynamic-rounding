@@ -1065,7 +1065,7 @@ eq('roundTimeCell: an ISO date-time already in the result form is unchanged',
     Date.now() - wholeCellStarted < 1000, true);
 })();
 
-// --- In a cell of many numbers, a leading-zero run that stands alone is a code, and one that is a group of a longer number is not ---
+// --- In a cell of many numbers, a leading-zero run that stands alone is an identifier, and one that is a group of a longer number is not ---
 
 (function leadingZeroRuns_inALongCell() {
   eq('identifier shape inside text: "a 1,034 b 007 c 1 034 567 d 0012 " three times keeps each "007" and "0012"',
@@ -1519,11 +1519,11 @@ eq('group space: "1 234 USD" is a unit number',
     classifyAt('1 034 567', opts), { stretches: [expectedNumberStretch(0, '1 034 567', 1034567)] });
   eq('group space: "Revenue 1 034 567 units" rounds the same one number',
     classifyAt('Revenue 1 034 567 units', opts).stretches.map((s) => s.num), [1034567]);
-  eq('group space: a three-digit group with a leading zero is a group, not a code',
+  eq('group space: a three-digit group with a leading zero is a group, not an identifier',
     texts('Revenue 1 034 567 units'), ['1 034 567']);
-  eq('group space: a leading-zero run after a lone digit is still a code',
+  eq('group space: a leading-zero run after a lone digit is still an identifier',
     texts('Form 1 0345 holds 918,554 units'), ['1', '918,554']);
-  eq('group space: a leading-zero code alone in text still holds',
+  eq('group space: a leading-zero identifier alone in text still holds',
     texts('Ship to 02134, 440,193 parcels'), ['440,193']);
 })();
 

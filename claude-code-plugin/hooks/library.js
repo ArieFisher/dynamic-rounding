@@ -1098,14 +1098,15 @@ const withNumberMarks = (formatted) => {
 // Copyright (c) 2026 Arie Fisher | SPDX-License-Identifier: MIT
 
 /**
- * Identifier shapes: text shapes that read as a code rather than a quantity —
- * a phone number, an IP address, a web or email address, an ISBN, a postal
- * code, a digit run with a leading zero, or digit groups split by whitespace
- * outside thousands grouping.
+ * Identifier shapes: text shapes that identify a thing rather than state a
+ * quantity — a phone number, an IP address, a web or email address, an
+ * ISBN, a postal code, a digit run with a leading zero, or digit groups split
+ * by whitespace outside thousands grouping.
  *
- * One check finds every code in a cell: findIdentifiers searches the cell's
- * text once for every shape and records, for each code it finds, whether the
- * code fills the cell. A code fills the cell when nothing stands around it
+ * One check finds every identifier in a cell: findIdentifiers searches the
+ * cell's text once for every shape and records, for each identifier it finds,
+ * whether the identifier fills the cell. An identifier fills the cell when
+ * nothing stands around it
  * but the format marks, signs, and brackets a pure cell's number span leaves
  * out (PURE_LEAD_PATTERN and PURE_TRAIL_PATTERN in numbers-in-text.js), so
  * "(416) 555-1234" and "$ 416-555-1234" fill their cells.
@@ -1115,14 +1116,14 @@ const withNumberMarks = (formatted) => {
  * getIdentifierMaskedRanges, and sets the order of those calls: see
  * classifyCell there.
  *
- * Some codes count only when they fill the cell, because inside a sentence
+ * Some identifiers count only when they fill the cell, because inside a sentence
  * the same characters are as likely to be several numbers: digit groups
  * split by whitespace alone ("in 2024 12 stores" holds two numbers), and an ISBN
  * without the word "ISBN".
  *
- * Every repeat in every pattern matches each character one way only, a code
- * inside text starts only where a shape can start, and every test of the
- * text around a code is anchored at both ends, so every test runs in time
+ * Every repeat in every pattern matches each character one way only, an
+ * identifier inside text starts only where a shape can start, and every test
+ * of the text around an identifier is anchored at both ends, so every test runs in time
  * linear in the text's length.
  *
  * Loaded by manifest content_scripts AFTER lib/dr-number/reader.js and
@@ -1139,15 +1140,15 @@ const withNumberMarks = (formatted) => {
 // ("call 416-555-1234.") still ends it.
 const SPAN_START = '(?<![\\w.])';
 const SPAN_END = '(?![\\w]|\\.\\w)';
-// A code made of digits, whitespace, and "+" alone, with at least one
+// An identifier made of digits, whitespace, and "+" alone, with at least one
 // whitespace, is digit groups split by whitespace, which count only when they
 // fill the cell. A digit run with a leading zero holds no whitespace, so it
 // counts inside text.
 const SPACED_DIGITS_ONLY_RE = /^(?=.*\s)[+\d\s]+$/;
 
-// A code found anywhere inside text between the edges above.
+// An identifier found anywhere inside text between the edges above.
 const spanRe = (pattern, flags = '') => new RegExp(`${SPAN_START}(?:${pattern})${SPAN_END}`, `${flags}g`);
-// The text before and after a code that fills its cell, and a pattern that
+// The text before and after an identifier that fills its cell, and a pattern that
 // fills the cell on its own.
 const CELL_LEAD_RE = new RegExp(`^${PURE_LEAD_PATTERN}$`);
 const CELL_TRAIL_RE = new RegExp(`^${PURE_TRAIL_PATTERN}$`);
@@ -1245,14 +1246,13 @@ const POSTAL_CODE_PATTERN = [
 // --- Leading zero ---
 // A digit run that starts with "0" followed by another digit: "007",
 // "01234", "0012345678". A quantity is not written with a leading zero, and
-// a code, an account number, or a US ZIP code in New England ("02134")
-// often is. "0" is not this shape, since no digit follows its zero, and
-// "0.5" and "0.0625" are not, since a decimal mark follows their zero. The
-// run carries no group mark and no decimal mark: a run followed by a comma
-// or a dot and a digit ("0123.45", "012,345") is not this shape. A
-// sentence's comma or period after the run ("ID 0000123, late") still ends
-// it. A run that is one group of a larger number ("034" in "1,034" or
-// "1 034 567") is not a code either.
+// an account number or a US ZIP code in New England ("02134") often is. "0"
+// is not this shape, since no digit follows its zero, and "0.5" and "0.0625"
+// are not, since a decimal mark follows their zero. The run carries no group
+// mark and no decimal mark: a run followed by a comma or a dot and a digit
+// ("0123.45", "012,345") is not this shape. A sentence's comma or period
+// after the run ("ID 0000123, late") still ends it. A run that is one group of a larger number ("034" in "1,034" or
+// "1 034 567") is not an identifier either.
 const LEADING_ZERO_PATTERN = '0\\d+(?![.,]\\d)';
 
 // The {start, end} of every run the pattern that finds a number inside text
@@ -1267,7 +1267,7 @@ const numberRunSpans = (text) => Array.from(text.matchAll(NUMBER_IN_TEXT_REGEX_G
 }));
 
 // The one list of identifier shapes. Each entry holds the shape's name, its
-// pattern, if any, for a code anywhere in the text, and, for a shape with a
+// pattern, if any, for an identifier anywhere in the text, and, for a shape with a
 // form that counts only when it fills the cell, a test of the whole text for
 // that form. The test takes the text and whether the cell's digits span
 // several text pieces. groupOfNumber: true marks a shape whose match
@@ -1290,26 +1290,26 @@ const IDENTIFIER_SHAPES = [
 ];
 
 /**
- * Every code in text, in list order: its shape's name, its {start, end} in
+ * Every identifier in text, in list order: its shape's name, its {start, end} in
  * text, in the positions extractNumbersInText reports, whether it fills the
- * cell, and whether it counts inside a cell with words. Codes from different
- * shapes may overlap.
+ * cell, and whether it counts inside a cell with words. Identifiers from
+ * different shapes may overlap.
  */
 function findIdentifiers(text, digitsSpanPieces = false, shapes = IDENTIFIER_SHAPES) {
   if (typeof text !== 'string') return [];
-  // A text in thousands grouping is a quantity, so no code fills it: a ten-
-  // or thirteen-digit value written "1 234 567 890" never reads as an ISBN.
+  // A text in thousands grouping is a quantity, so no identifier fills it: a
+  // ten- or thirteen-digit value written "1 234 567 890" never reads as an ISBN.
   const quantity = GROUPED_DIGITS_QUANTITY_RE.test(text);
-  const codes = [];
+  const identifiers = [];
   for (const shape of shapes) {
     const matches = shape.span ? Array.from(text.matchAll(shape.span)) : [];
     const runs = shape.groupOfNumber && matches.length > 0 ? numberRunSpans(text) : [];
-    // A shape's codes and the number runs both stand in text order and never
-    // overlap, so the only run that can hold a code is the first run that ends
-    // at or after the code, and the next code's run never lies before it. A
-    // cell of thousands of dates holds thousands of leading-zero codes, and a
-    // walk over every run for each code takes time that grows with the square
-    // of the cell's length.
+    // A shape's identifiers and the number runs both stand in text order and
+    // never overlap, so the only run that can hold an identifier is the first
+    // run that ends at or after the identifier, and the next identifier's run
+    // never lies before it. A cell of thousands of dates holds thousands of
+    // leading-zero identifiers, and a walk over every run for each identifier
+    // takes time that grows with the square of the cell's length.
     let runIndex = 0;
     for (const match of matches) {
       const start = match.index;
@@ -1319,18 +1319,18 @@ function findIdentifiers(text, digitsSpanPieces = false, shapes = IDENTIFIER_SHA
       if (run !== undefined && run.start <= start && run.end - run.start > end - start) continue;
       const fillsCell = !quantity
         && CELL_LEAD_RE.test(text.slice(0, start)) && CELL_TRAIL_RE.test(text.slice(end));
-      codes.push({ name: shape.name, start, end, fillsCell, inText: !SPACED_DIGITS_ONLY_RE.test(match[0]) });
+      identifiers.push({ name: shape.name, start, end, fillsCell, inText: !SPACED_DIGITS_ONLY_RE.test(match[0]) });
     }
     if (shape.fillsOnly && !quantity && shape.fillsOnly(text, digitsSpanPieces)) {
-      codes.push({ name: shape.name, start: 0, end: text.length, fillsCell: true, inText: false });
+      identifiers.push({ name: shape.name, start: 0, end: text.length, fillsCell: true, inText: false });
     }
   }
-  return codes;
+  return identifiers;
 }
 
 function matchIdentifierShape(text, digitsSpanPieces = false) {
-  const code = findIdentifiers(text, digitsSpanPieces).find((c) => c.fillsCell);
-  return code ? code.name : null;
+  const identifier = findIdentifiers(text, digitsSpanPieces).find((found) => found.fillsCell);
+  return identifier ? identifier.name : null;
 }
 
 const WEB_OR_EMAIL_SHAPES = IDENTIFIER_SHAPES.filter((shape) => shape.name === 'web-or-email-address');
@@ -1338,13 +1338,13 @@ const WEB_OR_EMAIL_SHAPES = IDENTIFIER_SHAPES.filter((shape) => shape.name === '
 // True when a web or email address fills the cell. It reads that one shape
 // alone, so the ladder can run it on every cell before any date or time.
 function isWebOrEmailAddressCell(text) {
-  return findIdentifiers(text, false, WEB_OR_EMAIL_SHAPES).some((code) => code.fillsCell);
+  return findIdentifiers(text, false, WEB_OR_EMAIL_SHAPES).some((identifier) => identifier.fillsCell);
 }
 
-// The masked ranges of every code that counts inside a cell with words.
+// The masked ranges of every identifier that counts inside a cell with words.
 // A number that overlaps one stays as written in classifyCell.
 function getIdentifierMaskedRanges(text) {
-  return findIdentifiers(text).filter((c) => c.inText).map(({ start, end }) => ({ start, end }));
+  return findIdentifiers(text).filter((identifier) => identifier.inText).map(({ start, end }) => ({ start, end }));
 }
 
 // ---- chrome-extension/lib/dr-simplify/ladder.js ----
@@ -1503,9 +1503,9 @@ function readNumberCell({ text, trimmedText, hasSuperscript, digitsSpanPieces })
   // classifyCell masks each superscript span.
   if (hasSuperscript) return extractNumbersInText(text);
 
-  // An identifier shape reads as a code, not a quantity, so the whole cell
-  // stays as written. Checked before the number reader, which also reads a
-  // digit run with a leading zero ("0012345678", "(0012345678)") as a number.
+  // An identifier is not a quantity, so the whole cell stays as written.
+  // Checked before the number reader, which also reads a digit run with a
+  // leading zero ("0012345678", "(0012345678)") as a number.
   if (matchIdentifierShape(trimmedText, digitsSpanPieces)) return [];
 
   const num = toNumber(text);
@@ -1525,10 +1525,10 @@ function readNumberCell({ text, trimmedText, hasSuperscript, digitsSpanPieces })
 // only when toNumber reads the whole cell as one number: in scientific
 // notation ("1.2E+05", "1.2E−05", "1.2 E+05") the "E" starts the exponent,
 // which is part of the number, though the identifier scan reads "05" as a
-// leading-zero code. In a hexadecimal number ("0x1E") the "E" is a digit, and
+// leading-zero identifier. In a hexadecimal number ("0x1E") the "E" is a digit, and
 // no identifier range starts inside a hexadecimal number, so the cut changes
 // nothing there. Among words and in a cell with a superscript the reader takes
-// "1.2" and "05" as two numbers, so there "05" stays a code. Every other
+// "1.2" and "05" as two numbers, so there "05" stays an identifier. Every other
 // masked range (a link over the exponent digits, a superscript) is tested
 // against the whole match.
 function isMasked(masked, match) {

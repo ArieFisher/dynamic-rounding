@@ -339,7 +339,7 @@ const IDENTIFIER_NEAR_MISSES = [
       .stretches.map((s) => s.kind), ['date']);
 })();
 
-// --- Inside text, an identifier shape, an at-name, or a clock time keeps its digits and the other numbers round, and a scientific-notation exponent is a code only among words ---
+// --- Inside text, an identifier shape, an at-name, or a clock time keeps its digits and the other numbers round, and a scientific-notation exponent is an identifier only among words ---
 //
 // Some shapes count only when they fill the cell; the header of
 // lib/dr-number/identifiers.js holds the reason.
@@ -414,9 +414,9 @@ const IDENTIFIER_SPAN_NEAR_MISSES = [
     getIdentifierMaskedRanges('About 1,613,245 people'), []);
 })();
 
-// A number with a leading zero is a code in every cell shape, and the
-// exponent of scientific notation is a code only among words.
-(function leadingZeroCodesAndExponents() {
+// A number with a leading zero is an identifier in every cell shape, and the
+// exponent of scientific notation is an identifier only among words.
+(function leadingZeroIdentifiersAndExponents() {
   eq('leading zero: "0012 USD" holds no stretch',
     classifyAt('0012 USD', LADDER_OPTS), { stretches: [] });
   for (const [text, num] of [

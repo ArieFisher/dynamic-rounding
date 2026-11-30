@@ -152,9 +152,9 @@ function readNumberCell({ text, trimmedText, hasSuperscript, digitsSpanPieces })
   // classifyCell masks each superscript span.
   if (hasSuperscript) return extractNumbersInText(text);
 
-  // An identifier shape reads as a code, not a quantity, so the whole cell
-  // stays as written. Checked before the number reader, which also reads a
-  // digit run with a leading zero ("0012345678", "(0012345678)") as a number.
+  // An identifier is not a quantity, so the whole cell stays as written.
+  // Checked before the number reader, which also reads a digit run with a
+  // leading zero ("0012345678", "(0012345678)") as a number.
   if (matchIdentifierShape(trimmedText, digitsSpanPieces)) return [];
 
   const num = toNumber(text);
@@ -174,10 +174,10 @@ function readNumberCell({ text, trimmedText, hasSuperscript, digitsSpanPieces })
 // only when toNumber reads the whole cell as one number: in scientific
 // notation ("1.2E+05", "1.2E−05", "1.2 E+05") the "E" starts the exponent,
 // which is part of the number, though the identifier scan reads "05" as a
-// leading-zero code. In a hexadecimal number ("0x1E") the "E" is a digit, and
+// leading-zero identifier. In a hexadecimal number ("0x1E") the "E" is a digit, and
 // no identifier range starts inside a hexadecimal number, so the cut changes
 // nothing there. Among words and in a cell with a superscript the reader takes
-// "1.2" and "05" as two numbers, so there "05" stays a code. Every other
+// "1.2" and "05" as two numbers, so there "05" stays an identifier. Every other
 // masked range (a link over the exponent digits, a superscript) is tested
 // against the whole match.
 function isMasked(masked, match) {
