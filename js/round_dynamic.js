@@ -616,9 +616,8 @@ const PURE_TRAIL_RE = new RegExp(PURE_TRAIL_PATTERN + '$');
  * marks and sign characters and the trailing run of format marks left out.
  * The write-back patches this span alone, so a minus sign or dash, a
  * bracket, a currency sign and its gap, a percent sign, and a plus stay where
- * the page put them. The span
- * never starts with a minus sign (see formatNumber for why). index counts
- * into `text` as given, untrimmed.
+ * the page put them. The span never starts with a minus sign (see
+ * formatNumber for why). index counts into `text` as given, untrimmed.
  */
 function pureNumberSpan(text) {
   const index = PURE_LEAD_RE.exec(text)[0].length;
