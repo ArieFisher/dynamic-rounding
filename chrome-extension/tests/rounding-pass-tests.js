@@ -3183,14 +3183,14 @@ function everyRowRead(kind, largeIn) {
   withCreateTreeWalker(function() {
     const table = makeMockTable([cells.map((text) => ({ tag: 'td', text }))]);
     roundTable(table, opts);
-    eq('write-back (native table): each number\'s digits round, grouped with a comma, and the characters around them stay',
+    eq('write-back (native table): each number\'s digits round, grouped with US marks, and the characters around them stay',
       table.rows[0].cells.map((c) => c.textContent), expected);
   });
 
   const grid = makeE2EGridWrapper([cells]);
   try {
     roundTable(grid.wrapperEl, opts);
-    eq('write-back (grid): each number\'s digits round, grouped with a comma, and the characters around them stay',
+    eq('write-back (grid): each number\'s digits round, grouped with US marks, and the characters around them stay',
       grid.cellEls.map((cell) => pieceTextsOf(cell).join('')), expected);
   } finally {
     DR_MODEL.unregisterTable(grid.wrapperEl);
