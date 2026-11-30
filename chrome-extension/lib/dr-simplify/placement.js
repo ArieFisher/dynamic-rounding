@@ -11,7 +11,8 @@ function pieceHolding(spans, start, length) {
 }
 
 // A range of the classified text, moved into the flat text where toFlat
-// converts both its ends.
+// converts both its ends. Where it does not, converted is false and the range
+// keeps its positions in the classified text.
 function flatRange(layout, start, length) {
   if (!layout.toFlat) return { start, length, converted: false };
   const first = layout.toFlat[start];
@@ -55,7 +56,8 @@ function flatPatches(patches, layout) {
  * values it holds. This step runs before the table step, so a split number
  * stays out of the max magnitude and a split all-numeric date takes no part
  * in its column's format hint.
- * @returns {object} the classification
+ * @returns {object} the classification, or a copy without its split values
+ *   and with split: true
  */
 function placeClassification(classification, layout) {
   const { stretches } = classification;
