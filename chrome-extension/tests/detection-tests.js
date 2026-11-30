@@ -1601,10 +1601,7 @@ const consistentCellCountStepPasses = (children) =>
 })();
 
 // ---------------------------------------------------------------------------
-// TableAdapter abstraction
-// NativeTableAdapter round-trip test
-// GridAdapter stub no-throw test
-// source scan: no data-row-index literal in content.js
+// Both adapters present a table's rows and cells
 // ---------------------------------------------------------------------------
 
 // TA1: NativeTableAdapter round-trip
@@ -1664,7 +1661,7 @@ const consistentCellCountStepPasses = (children) =>
   // Source scan: nothing in the class may assign textContent/innerHTML on a
   // cell. Catches a setText re-added under a different name.
   if (detectCode === null) {
-    eq('TA1b: source file lib/dr-table/detect.js present in manifest', false, true);
+    eq('TA1b: the detection layer\'s source files are in the manifest', false, true);
     return;
   }
   const start = detectCode.indexOf('class NativeTableAdapter');
@@ -1703,9 +1700,9 @@ const consistentCellCountStepPasses = (children) =>
     rows[2].getCells()[2].getText(), 'z');
 })();
 
-// TA3: GridAdapter stub — makeAdapter on a non-TABLE element returns GridAdapter
-// isGrid() === true, getRows() === [], getElement() returns the element.
-(function gridAdapter_stub_properties() {
+// TA3: a div with no rows — makeAdapter returns a GridAdapter that returns the
+// div from getElement() and gives no rows.
+(function gridAdapter_divWithNoRows() {
   const divEl = {
     tagName: 'DIV',
     dataset: {},
@@ -1726,13 +1723,13 @@ const consistentCellCountStepPasses = (children) =>
   eq('GridAdapter: getElement() returns the div element',
     adapter.getElement(), divEl);
 
-  eq('GridAdapter: getRows() returns empty array (stub)',
+  eq('GridAdapter: a div with no rows gives no rows',
     adapter.getRows().length, 0);
 })();
 
-// TA4: roundTable on a grid element (non-TABLE) — must not throw
-// The stub path: GridAdapter.getRows() → [] causes roundTable to return early.
-(function gridAdapter_stub_noThrow() {
+// TA4: roundTable on a div with no rows does not throw: GridAdapter.getRows()
+// returns [], so roundTable returns early.
+(function gridAdapter_divWithNoRows_noThrow() {
   const divEl = {
     tagName: 'DIV',
     dataset: {},
@@ -1752,7 +1749,7 @@ const consistentCellCountStepPasses = (children) =>
     threw = true;
   }
 
-  eq('GridAdapter stub: roundTable on grid element does not throw',
+  eq('GridAdapter: a div with no rows: roundTable does not throw',
     threw, false);
 })();
 
@@ -2398,9 +2395,9 @@ const consistentCellCountStepPasses = (children) =>
 })();
 
 // ---------------------------------------------------------------------------
-// GridAdapter._getRowEntries handles ARIA grids
-// whose data rows are bare <tr> inside a [role="rowgroup"], with header/summary
-// rows OUTSIDE the rowgroup (e.g. Kaggle's Data Explorer). Standard ARIA only.
+// A grid whose data rows are bare <tr> elements inside a row group, with
+// header and summary rows outside it (e.g. Kaggle's Data Explorer), gives
+// every <tr> row, outside rows included. Standard ARIA only.
 // ---------------------------------------------------------------------------
 
 (function gridRowgroup_selectorFromGroup_universeFromGrid() {
@@ -2442,15 +2439,13 @@ const consistentCellCountStepPasses = (children) =>
 })();
 
 // ---------------------------------------------------------------------------
-// A rowgroup picks the row shape, not the row
+// A row group determines the row shape, not the row
 // set. The rows found inside it determine the winning selector; the row list is
 // then the whole grid's matches for that selector, so header and summary rows
 // outside the group are rows like any other. Only the shipped first-row and
 // first-column defaults hold rows: the header row holds because it is the
 // grid's literal first row, and a Total row below the group rounds with the
-// data. Before this, rowgroup scoping dropped the outside rows entirely and
-// the first-row default held the first DATA row — the grid's second literal
-// row.
+// data.
 // ---------------------------------------------------------------------------
 
 // Row universe: role="row" grid with a header row before the group and a
@@ -4410,9 +4405,8 @@ function cnAdapterCellEls(tableEl) {
 // cell out in — not its position in the row read. A cell merged across
 // advances the cursor by its whole width, and a cell merged down holds its
 // columns on every row it covers, so the cells after a merge keep their real
-// column number. Both table kinds run the same rule: an ordinary table reads
-// the span from the markup, a grid from the accessibility attributes a page
-// declares.
+// column number. Both table kinds run the same rule and read the span the
+// same way.
 // ---------------------------------------------------------------------------
 
 // --- The column number is the grid column ---

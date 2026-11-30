@@ -130,14 +130,14 @@ A number whose characters cross a piece boundary, such as the decimal-alignment 
 
 ### Data Grids vs. Native Tables
 
-Not every "table" on the modern web is an HTML `<table>`. Many data-heavy apps render results as a **data grid** — a tabular UI built from plain `<div>` containers, usually **virtualized** (only the visible rows exist in the DOM; nodes are recycled as you scroll). Real-world examples:
+Not every "table" on the modern web is an HTML `<table>`. Many data-heavy applications render results as a **data grid** — a tabular user interface built from plain `<div>` containers, usually **virtualized** (only the visible rows exist in the DOM; nodes are recycled as you scroll). Real-world examples:
 
 - **Database query result grids** — components prefixed `dg--` (`.dg--virtual-row`, `.dg--cell`).
 - **AG Grid** (financial dashboards) — `.ag-center-cols-viewport` + a pinned `.ag-pinned-left-cols-container`.
 - **AWS Console** — the **Cloudscape** design system (`awsui` / `.awsui-table-wrapper`).
 - **Azure Data Studio / VS Code** — SlickGrid / Monaco grid (`monaco-workbench`).
 
-The extension abstracts both shapes behind a `TableAdapter` interface (`lib/dr-table/adapters.js`), chosen by `makeAdapter(el)`:
+The extension abstracts both shapes behind one adapter interface (`lib/dr-table/adapters.js`), chosen by `makeAdapter(el)`:
 
 - **`NativeTableAdapter`** (`<table>` elements) — reads `.rows`/`.cells` and classifies each cell on its rendered text. Writes go through the patch writer, as on a grid, and restore puts back each patched piece's saved text.
 - **`GridAdapter`** (`<div>`-based grids, `isGrid() === true`) — stitches each row from the pinned pane and the scrollable pane and exposes the same row/cell API.

@@ -1446,9 +1446,8 @@ checkIndexDeclaresOnlyPackageObject('dr-table', 'DR_TABLE');
     vocabularyMd.includes('detection settings'), true);
 })();
 
-// VendorProfiles: a custom list replaces the default, and GridAdapter honors
-// it for scroll-container resolution — proving the port is genuinely
-// pluggable, not just a constant renamed in place.
+// VendorProfiles: a custom list replaces the default, and GridAdapter reads it
+// to find the scroll container.
 (function gridAdapter_customVendorProfilesHonored() {
   const scrollEl = { tagName: 'DIV', className: 'my-lib-scroll' };
   const wrapperEl = {
