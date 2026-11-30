@@ -14,8 +14,9 @@
  * application model, deps.adapterFor builds the table adapter for one table.
  * Tests hand in stand-ins; the production call site (content.js) passes
  * nothing. Cell text reads go only through the adapter's displayed-text
- * read, the model's plain-original-text read, and a check for the marker
- * class, so this file holds no adapter-kind and no storage-shape knowledge.
+ * read and the model's plain-original-text read, and the marker read goes
+ * only through a check for the marker class, so this file holds no
+ * adapter-kind and no storage-shape knowledge.
  *
  * The state records an absence as null: a cell carrying the marker class
  * with no stored original serializes as original: null, and the serializer
@@ -56,9 +57,10 @@
 
 const CAPTURE_FORMAT = 12;
 
-// The page half of a capture state with every page field empty: what the
-// capture holds when the state pull fails. Its key order is the key order of
-// the capture state's JSON.
+// The page half of a capture state with captureFormat set and every other
+// field empty: the base the content script's state pull answer fills, and
+// what the capture holds when the state pull fails. Its key order is the key
+// order of the capture state's JSON.
 function emptyPageHalf() {
   return {
     captureFormat: CAPTURE_FORMAT,
