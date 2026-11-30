@@ -1233,8 +1233,7 @@
 
 // ---------------------------------------------------------------------------
 // lib/dr-number/index.js has one job: to put every top-level function
-// declaration in lib/dr-number onto DR_NUMBER. This test compares DR_NUMBER
-// with a hand-copied list of those names.
+// declaration in lib/dr-number onto DR_NUMBER.
 // ---------------------------------------------------------------------------
 (function drNumberBundleIsPublished() {
   const EXPECTED_DR_NUMBER_NAMES = [
