@@ -1141,7 +1141,7 @@ const withNumberMarks = (formatted) => {
  *
  * Some codes count only when they fill the cell, because inside a sentence
  * the same characters are as likely to be several numbers: digit groups
- * split by spaces alone ("in 2024 12 stores" holds two numbers), and an ISBN
+ * split by whitespace alone ("in 2024 12 stores" holds two numbers), and an ISBN
  * without the word "ISBN".
  *
  * Every repeat in every pattern matches each character one way only, a code
@@ -1366,7 +1366,7 @@ function isWebOrEmailAddressCell(text) {
 }
 
 // The masked ranges of every code that counts inside a cell with words.
-// classifyCell holds a number that overlaps one.
+// A number that overlaps one stays as written in classifyCell.
 function getIdentifierMaskedRanges(text) {
   return findIdentifiers(text).filter((c) => c.inText).map(({ start, end }) => ({ start, end }));
 }
