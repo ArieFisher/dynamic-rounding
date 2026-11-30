@@ -510,7 +510,7 @@
 // reader.
 
 (function captureRenderer() {
-  eq('capture-render: the DR_CAPTURE package loads in the content-script bundle',
+  eq('capture-render: the DR_CAPTURE object loads in the content-script bundle',
     typeof globalThis.DR_CAPTURE, 'object');
   const sidebarHtmlForCapture = fs.readFileSync(path.join(__dirname, 'sidebar.html'), 'utf8');
   eq('capture-render: sidebar.html loads the dr-capture package before sidebar.js',
