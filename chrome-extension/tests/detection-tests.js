@@ -1036,7 +1036,7 @@ const consistentCellCountStepPasses = (children) =>
 })();
 
 // ---------------------------------------------------------------------------
-// An element that fails one rung of the geometry probe fails the probe;
+// An element that fails one step of the geometry probe fails the probe;
 // aligned first cells pass
 // ---------------------------------------------------------------------------
 
@@ -2652,8 +2652,8 @@ const detectionSandboxCode = [
 // `chrome`, no `window`, and no `getComputedStyle` at all, against a minimal
 // fake document holding one plain <table>. Detection must still find the
 // table and must not throw — this is the acceptance bar for "runs under
-// jsdom-style stubs with no Chrome globals."
-(function detectionRunsWithNoChromeGlobals() {
+// jsdom-style stubs with no browser globals."
+(function detectionRunsWithNoBrowserGlobals() {
   if (detectCode === null || constantsCode === null) {
     eq('jsdom-less: source files constants.js and lib/dr-table/detect.js present in manifest', false, true);
     return;
@@ -2954,14 +2954,15 @@ const EXPECTED_DETECTION_SETTINGS = {
 // The rule these assertions pin:
 //   - A qualifying element carries a grid or table role, is not a native
 //     table, and holds no native table the accessibility-artifact guard keeps.
-//   - A chain root is a qualifying element with no qualifying ancestor. A
-//     containment chain is the chain root and the qualifying elements nested
-//     under it that pass the data test, grouped by nesting depth; the root
-//     sits at depth 0.
-//   - The step selects the elements at the configured nesting depth. A depth
-//     that does not hold exactly one element falls back outward to the
-//     nearest shallower depth holding exactly one. A chain shorter than the
-//     configured depth clamps to its innermost element. An empty chain registers nothing.
+//   - A chain root is a qualifying element with no qualifying ancestor below
+//     the nearest element carrying a cell role. A containment chain is the
+//     chain root and the qualifying elements nested under it that pass the
+//     data test, grouped by nesting depth; the root sits at depth 0.
+//   - The step selects the elements at the configured nesting depth. When a
+//     depth does not hold exactly one element, the step moves outward to the
+//     nearest shallower depth holding exactly one. On a chain shorter than
+//     the configured depth, the step clamps to the chain's deepest depth. An
+//     empty chain registers nothing.
 //     A nest holding a registered element registers nothing more.
 //   - The step returns and registers nothing. Both live scanners run it.
 //
@@ -3062,9 +3063,9 @@ const GRID_ARIA_SELECTOR_TEXT = '[role="grid"], [role="table"]';
     rows[0].getCells()[0].getText(), '1');
 })();
 
-// --- two qualifying siblings at the configured depth fall back outward ---
+// --- two qualifying siblings at the configured depth: the step moves outward ---
 
-(function gridNesting_crowdedDepthFallsBackToTheWrapper() {
+(function gridNesting_crowdedDepthMovesOutwardToTheWrapper() {
   const grid = makeDatabaseQueryGrid({ pinnedColumns: 2 });
   const results = scannedHandles(makeNestingHost([grid.wrapperEl]));
   eq('nesting: a depth holding two elements still returns one table', results.length, 1);
@@ -3095,7 +3096,7 @@ const GRID_ARIA_SELECTOR_TEXT = '[role="grid"], [role="table"]';
 // A nesting depth counts qualifying elements, so a role-less div between the
 // wrapper and the two panes leaves both panes at depth 1 and the chain two
 // long. A count of every ancestor instead would file the panes at depth 2,
-// leave the shipped depth empty, and fall back outward to the wrapper.
+// leave the shipped depth empty, and the step would move outward to the wrapper.
 
 (function gridNesting_aPlainElementBetweenQualifyingElementsAddsNoDepth() {
   const grid = makeDatabaseQueryGrid({ plainWrapper: true });
@@ -3275,13 +3276,13 @@ const GRID_ARIA_SELECTOR_TEXT = '[role="grid"], [role="table"]';
 //     enters the registry.
 //   - The column count is the widest row's cell count.
 //   - A grid has a header row where it groups its data rows and its first row
-//     sits outside every group. A native table has one where its first row
-//     sits in the head section or holds header cells alone.
-//   - A table with no header row carries the column count alone, because the
-//     first row of a grid that groups nothing is a data row that every scroll
-//     redraws.
-//   - The row count stays out for the same reason: a virtualized grid changes
-//     its drawn row count on every scroll.
+//     sits outside every group, or where it has a row group and its first
+//     row holds header cells alone. A native table has one where its first
+//     row sits in the head section or holds header cells alone.
+//   - A table with no header row carries the column count alone, and a grid
+//     that groups nothing reads no header row from its first row. The comment
+//     on readTableFingerprint holds the reason.
+//   - The row count stays out, for the reason that comment holds.
 //   - Two fingerprints describe the same shape when the column counts match
 //     and the header texts match element by element. Two readings that found
 //     no header row compare on the column count alone, and a reading that
@@ -4462,9 +4463,9 @@ function cnAdapterCellEls(tableEl) {
 // Column-first grids (issue #511)
 // A column-first grid's children are columns drawn side by side; a
 // row-first grid's children are rows drawn one below another. The direction
-// read takes the boxes of the first two children that draw a box, among at
-// most gridSampleSize children: the same top with a larger left reads
-// column-first, and anything else reads row-first.
+// reader compares the boxes of the first two children that draw a box, among
+// at most gridSampleSize children. When the second box has the same top and
+// a larger left, the grid is column-first; otherwise it is row-first.
 // =============================================================================
 
 // Run fn with the bare getComputedStyle reading each element's own display,

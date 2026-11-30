@@ -914,7 +914,7 @@
   DR_MODEL.setTableFingerprint(table, recorded);
   eq('fingerprint registry: the recorded fingerprint reads back whole',
     DR_MODEL.getTableFingerprint(table), recorded);
-  eq('fingerprint registry: the recorded fingerprint is plain values',
+  eq('fingerprint registry: the recorded fingerprint is plain-value data',
     JSON.parse(JSON.stringify(DR_MODEL.getTableFingerprint(table))), recorded);
 
   DR_MODEL.unregisterTable(table);
@@ -1557,7 +1557,7 @@ function issue328SettingsOf(table) {
   });
 })();
 
-// The settings notice crosses to the sidebar, so it carries plain values
+// The settings notice crosses to the sidebar, so it carries plain-value data
 // alone: which side wrote it and the table's whole settings. A live table
 // element cannot cross.
 (function issue328_theSettingsNoticeReachesTheExtensionPages() {
@@ -1571,7 +1571,7 @@ function issue328SettingsOf(table) {
     const notices = sent.filter((m) => m.topic === 'state:settingsChanged');
     eq('per-table settings: each write sends one notice, marking its source',
       notices.map((n) => n.source), ['page', 'sidebar']);
-    eq('per-table settings: the notice holds no field beyond the two plain values',
+    eq('per-table settings: the notice holds no field beyond the two plain-value fields',
       notices.length > 0 && Object.keys(notices[0]).sort(), ['settings', 'source', 'topic']);
     eq('per-table settings: the notice carries the table\'s whole settings, defaults filled in',
       notices.length > 0 && notices[0].settings, Object.assign({}, DR_DEFAULTS, { offsetTop: 1 }));

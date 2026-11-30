@@ -1298,7 +1298,7 @@ checkPackageObjectMatchesDeclarations('dr-number', 'DR_NUMBER',
 //   1. DR_TABLE is compared against a hand-written list, not against every
 //      top-level function, because the package's files declare private
 //      helpers that DR_TABLE leaves out.
-//   2. The jsdom-less criterion: detection runs with no Chrome globals at all.
+//   2. The jsdom-less criterion: detection runs with no browser globals at all.
 //   3. VendorProfiles: a custom list replaces (not merges with) the default.
 //   4. The table scan's isArtifact: the default drops accessibility artifacts; a
 //      filter that drops nothing keeps it.

@@ -130,7 +130,7 @@ const DR_MODEL = (function () {
   }
 
   // Every write targets the active table. The settings notice crosses to the
-  // sidebar, so it carries plain values alone: the source ('sidebar' for the
+  // sidebar, so it carries plain-value data alone: the source ('sidebar' for the
   // sidebar's apply, 'page' for every other writer) and a copy of the stored
   // settings.
   //
