@@ -1295,8 +1295,8 @@ checkPackageObjectMatchesDeclarations('dr-number', 'DR_NUMBER',
 // index.js) follows the lib/dr-number package structure and checks above.
 // Four groups of tests:
 //   1. DR_TABLE is compared against a hand-written list, not against every
-//      top-level function, because the package's files declare private
-//      helpers that DR_TABLE leaves out.
+//      top-level function, because DR_TABLE leaves out the package's
+//      private helpers and some functions another package calls.
 //   2. The jsdom-less criterion: detection runs with no browser globals at all.
 //   3. VendorProfiles: a custom list replaces (not merges with) the default.
 //   4. The table scan's isArtifact: the default drops accessibility artifacts; a
