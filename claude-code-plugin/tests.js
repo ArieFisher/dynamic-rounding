@@ -178,7 +178,7 @@ const simplify = (text, settings = DR_DEFAULTS) =>
     markdownTables(lines(...table, '', 'Then:', '', ...table)).map((cells) => cells.length), [4, 4]);
 })();
 
-// --- The text table step, under the extension's settings contract. ---
+// --- The text table step simplifies each markdown table as one dataset and leaves the rest of the text as written. ---
 
 (function step_roundsEachValueAndKeepsTheHeaderRowAndFirstColumn() {
   const written = simplify(lines(
@@ -210,16 +210,17 @@ const simplify = (text, settings = DR_DEFAULTS) =>
 
 (function step_leavesFencedTablesAsWritten() {
   const table = ['| Item | Revenue |', '| --- | --- |', '| Item 12 | 4,236,000 |'];
-  const fenced = lines('```', ...table, '```');
-  eq('text table step: a table in a fenced code block stays as written', simplify(fenced), fenced);
-  const unclosed = lines('Before.', '~~~', ...table);
-  eq('text table step: a table under an unclosed fence stays as written', simplify(unclosed), unclosed);
-  const nested = lines('````markdown', '```text', ...table, '```', '````');
-  eq('text table step: a table in a fenced code block inside a longer fence stays as written', simplify(nested), nested);
-  const docstring = lines('```python', 'def report():', '    """', '    ```',
-    ...table.map((row) => '    ' + row), '    ```', '    """', '```');
-  eq('text table step: a table between indented fence lines in a fenced code block stays as written',
-    simplify(docstring), docstring);
+  for (const [name, text] of [
+    ['a table in a fenced code block stays as written', lines('```', ...table, '```')],
+    ['a table under an unclosed fence stays as written', lines('Before.', '~~~', ...table)],
+    ['a table in a fenced code block inside a longer fence stays as written',
+      lines('````markdown', '```text', ...table, '```', '````')],
+    ['a table between indented fence lines in a fenced code block stays as written',
+      lines('```python', 'def report():', '    """', '    ```',
+        ...table.map((row) => '    ' + row), '    ```', '    """', '```')],
+  ]) {
+    eq(`text table step: ${name}`, simplify(text), text);
+  }
 })();
 
 (function step_escapedPipeKeepsTheFirstColumnWhole() {
@@ -265,7 +266,7 @@ const simplify = (text, settings = DR_DEFAULTS) =>
     '| Code | `9,876,543` |',
     '| Plain | 2,345,678 |',
   );
-  eq('step: a number inside a link or a code span stays as written, and the others round', simplify(text), lines(
+  eq('text table step: a number inside a link or a code span stays as written, and the others round', simplify(text), lines(
     '| Item | Value |',
     '| --- | ---: |',
     '| Whole link | [1,234,567](https://x.test) |',
@@ -284,7 +285,7 @@ const simplify = (text, settings = DR_DEFAULTS) =>
     '| Time | `14:30` |',
     '| Plain | 2024-03-15 |',
   );
-  eq('step: a date or a time inside a link or a code span stays as written, and a plain date simplifies', simplify(text), lines(
+  eq('text table step: a date or a time inside a link or a code span stays as written, and a plain date simplifies', simplify(text), lines(
     '| Item | When |',
     '| --- | --- |',
     '| Code | released `2024-01-15` |',
@@ -295,9 +296,12 @@ const simplify = (text, settings = DR_DEFAULTS) =>
 })();
 
 (function step_returnsATextWithNoTableUnchanged() {
-  const prose = 'Revenue was 4,236,000 in 2024, up from 983,321.';
-  eq('text table step: a text with no table returns unchanged', simplify(prose), prose);
-  eq('text table step: an empty text returns unchanged', simplify(''), '');
+  for (const [name, text] of [
+    ['a text with no table returns unchanged', 'Revenue was 4,236,000 in 2024, up from 983,321.'],
+    ['an empty text returns unchanged', ''],
+  ]) {
+    eq(`text table step: ${name}`, simplify(text), text);
+  }
 })();
 
 (function step_leavesTheTextAroundATableAsWritten() {
