@@ -37,4 +37,21 @@ Baseline result: 2,678 planted bugs in 5,059 seconds with 3 workers (other runs 
 ### Summary
 Completed 2 (PRs #871, #873), Blocked 0, Deferred 1, no spike. The run stopped after the two pull requests opened, as the product manager asked.
 
-The product manager asked for the run log's pull request to open after `one-fake-element` runs, so the next run adds to this branch and opens it then.
+The product manager asked for the run log's pull request to open after `one-fake-element` runs, so the next run added to this branch and opened it then.
+
+## Run 2 — 2026-12-01
+
+The product manager merged #871 and #873 and asked the run to start `one-fake-element` on their merge. The run branched from `main` at 7bcba83. The version bump after #873 changed only a version file.
+
+Baseline: a full `measure` of `main` at 7bcba83: 2,678 planted bugs in 3,651 seconds with 3 workers; 1,891 caught by assertions, 271 by a crash, 2 by a timeout, 503 not caught, 11 invalid.
+
+### Completed
+- **one-fake-element** — `refactor/one-fake-element` → PR #879.
+  - Developer: one fake element builder; the sidebar's fake page and the shared pillbox fake page build their elements with it.
+  - Test-writer: no new tests (out of scope). The orchestrator agent compared the per-assertion records at 7bcba83 and at the head: 5,005 entries, identical.
+  - Reviewer: BLOCK, then APPROVE (after 1 retry). The first attempt left the helpers' 3 variants on their own fake pages and three other helpers with their own element builders; the plan required both to change. The retry also fixed a `once` record that outlived a removed listener, and two comments. One trivial finding after APPROVE, a comment that restated its code, is fixed in a `chore(tests)` commit.
+  - Tests: extension suite 5,005 passed; full test command and gate pass; `prove` against the baseline: all 2,164 caught planted bugs still caught.
+  - Follow-up: #880 (build the remaining stand-alone fake controls with the shared builder, and drop the builder's two old field names).
+
+### Summary
+Completed 1 (PR #879), Blocked 0, Deferred 0, no spike. Across both runs: PRs #871, #873, and #879; follow-up issues #872 and #880.
