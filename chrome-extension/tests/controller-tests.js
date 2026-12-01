@@ -698,11 +698,12 @@
 // frozenMaxMag in the pass settings above simplifyTableCells in content.js).
 // offsetTop and offsetOther differ, so a change of band shows in the written
 // text, not just in the stored number. ---
-(function registrySprint_gridMagnitudeFrozenAtFirstSight() {
+(function gridMaxMagnitudeHeldAfterLargerRowScrollsIn() {
   let ctx;
   try {
     const opts = { offsetTop: -1, offsetOther: 0, numTop: 1 };
-    // Sole visible row at first sight: magnitude 2 (555) — freezes max_mag at 2.
+    // The only row on the screen at the first simplification holds 555, of
+    // magnitude 2.
     ctx = setupVirtGrid([['555']], opts);
     const { grid, pendingTimers } = ctx;
     const cell555 = grid.cellEls[0];
@@ -727,7 +728,7 @@
 
     // A max magnitude computed again from the magnitude-9 row would move 555
     // into the other band and round it to "600".
-    eq('magnitude freeze: after a scroll-triggered reapply exposing a magnitude-9 row, 555 KEEPS the magnitude-2 basis ("560"), not a recomputed magnitude-9 basis ("600")',
+    eq('magnitude freeze: after a magnitude-9 row scrolls into view, 555 still shows "560"',
       cell555.childNodes[0].nodeValue, '560');
     eq('magnitude freeze: after the re-apply pass the max magnitude stays 2',
       DR_MODEL.getTableMaxMagnitude(grid.wrapperEl), 2);
@@ -743,7 +744,7 @@
 // --- (f) continued: a toggle off and on computes the max magnitude again
 // from the rows on the screen at the second press (see "magnitude freeze" in
 // docs/vocabulary.md). ---
-(function registrySprint_offAndOnRoundTripReFreezesRatherThanPreserving() {
+(function offAndOnComputesMaxMagnitudeFromRowsOnScreen() {
   let ctx;
   try {
     const opts = { offsetTop: -1, offsetOther: 0, numTop: 1 };
@@ -751,14 +752,13 @@
     const { grid } = ctx;
     const cell555 = grid.cellEls[0];
 
-    eq('toggle round trip: initial freeze is at max_mag=2 ("560")',
+    eq('toggle round trip: before any toggle, 555 shows "560"',
       cell555.childNodes[0].nodeValue, '560');
     eq('toggle round trip: before any toggle the max magnitude is 2',
       DR_MODEL.getTableMaxMagnitude(grid.wrapperEl), 2);
 
-    // Scroll in a magnitude-9 row BEFORE the off press, so the "first sight"
-    // the re-round sees on the second press is the magnitude-9 view, not the
-    // original magnitude-2 view.
+    // A magnitude-9 row scrolls into view before the off press, so the on
+    // press computes the max magnitude from both rows.
     const hugeCell = makeGridCellWithTextNode('5000000000');
     const hugeRow = makeElementNode('row', [hugeCell]);
     hugeRow.dataset = { row: '1' };
@@ -777,13 +777,11 @@
 
     DR_MODEL.setTableSettings(grid.wrapperEl, Object.assign({}, applyOpts, { enabled: true }), 'page');
     applyTableSettings(grid.wrapperEl);
-    eq('round trip: DR_MODEL re-freezes from the now-visible magnitude-9 row (9), not the original magnitude-2 basis',
+    eq('round trip: after the on press with a magnitude-9 row on the screen, the max magnitude is 9',
       DR_MODEL.getTableMaxMagnitude(grid.wrapperEl), 9);
-    // Under the re-frozen (9) basis, current_mag(555)=2, max_mag-current_mag=7
-    // >= numTop(1), so 555 now takes offsetOther ("600") — a DIFFERENT
-    // rendered value than the original round produced ("560"), purely
-    // because of what happened to be visible at the second press.
-    eq('round trip: 555 renders differently after the round trip than its original round ("600", not "560")',
+    // With a max magnitude of 9, 555 sits 7 orders below it, past numTop (1),
+    // so it rounds under offsetOther.
+    eq('round trip: after the on press with a magnitude-9 row on the screen, 555 shows "600"',
       cell555.childNodes[0].nodeValue, '600');
   } finally {
     if (ctx) {

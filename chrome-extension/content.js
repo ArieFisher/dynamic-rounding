@@ -197,9 +197,9 @@ DR_BUS.subscribe('intent:menuClicked', () => {
 //
 // The redraw read takes the settings and the lens preview from one active
 // table in one call. With no table active, the responder answers the shipped
-// defaults, and null samples and max magnitude: the sidebar reads
-// a null samples field as the unbound state, and an unanswered request
-// reaches it as that same unbound state by a different path.
+// defaults with null samples and a null max magnitude: the sidebar reads a
+// null samples field as the unbound state, and an unanswered request reaches
+// it as that same unbound state by a different path.
 DR_BUS.respond('request:activeTable', () => {
   // A table whose shape changed since the last read registers fresh, and the
   // check makes the fresh table active, before the responder reads it.
@@ -326,9 +326,8 @@ function dropPendingTable(chainRoot) {
 // Check a registered table's shape against the fingerprint the registry
 // recorded, and recover when the two differ. The handler of every action on a
 // registered table runs this first, and acts on the element it returns: the
-// same table
-// on a match, the fresh registration on a mismatch, or null when nothing
-// registers. An action on a table the page refilled therefore lands on the
+// same table on a match, the fresh registration on a mismatch, or null when
+// nothing registers. An action on a table the page refilled therefore lands on the
 // fresh registration, never on an entry whose originals and settings belong
 // to cells no longer on the screen.
 //
@@ -405,8 +404,8 @@ if (typeof MutationObserver !== 'undefined' && !IS_CAPTURE_PAGE) {
 
   // The table observer. On a removal, the callback counts the tables it
   // unregisters and the pending tables it drops, and writes one row for each
-  // count, so a page that swaps its view spends at
-  // most two rows of the log buffer.
+  // count, so a page that swaps its view spends at most two rows of the log
+  // buffer.
   const tableObserver = new MutationObserver((mutations) => {
     let unregistered = 0;
     let pendingDropped = 0;
@@ -661,10 +660,9 @@ function buildCaptureStateResponse() {
 // by reason), and ms (its duration). An invalid range expression or a table
 // with no rows returns no cells and no left-as-written counts, and writes
 // nothing; so does a table above cellCap, with overCap true and cellCount
-// set. The pass writes no log row:
-// applyTableSettings writes the counts in its one settings change row, and
-// the re-apply observer writes the duration when a pass runs over the pass
-// target.
+// set. The pass writes no log row: applyTableSettings writes the counts in
+// its one settings change row, and the re-apply observer writes the duration
+// when a pass runs over the pass target.
 //
 // The table step reads only what classification captured, never the page,
 // so a write to one cell leaves the patches of the cells after it unchanged.
