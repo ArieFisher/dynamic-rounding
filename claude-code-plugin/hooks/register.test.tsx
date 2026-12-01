@@ -29,8 +29,8 @@ const REPLY_BLOCK = {
 
 const SURFACES = ['terminal', 'desktop', 'vscode', 'mobile'] as const
 
-// Nothing sits beneath a test's hooks, so each one stands in for the engine's
-// handling of its event. This one replaces the engine's drawing with one Text
+// In a test, the engine runs no handler of its own after a test's hooks, so
+// each one stands in for the engine's handling of its event. This one replaces the engine's drawing with one Text
 // that the test can read.
 const engineDrawing = ($, e) => {
   const { Text } = $.ui.resolve(e)
@@ -40,7 +40,7 @@ const engineDrawing = ($, e) => {
 
 const drawnText = async (ui) => (await ui.find({ type: 'Text' }))?.text
 
-test('a reply block shows simplified after one run of the toggle command and as written after a second, on every surface', async ($, on) => {
+test('a reply block shows simplified after one run of the toggle command and as written after a second, with the output row holding the new on/off value and the status entry shown only while on, on every surface', async ($, on) => {
   const statusEntries: (string | undefined)[] = []
   on('command.register', () => ({ value: { command: 'simplify-data' } }))
   on('session.start', (_, e) => ({ cwd: e.cwd }))
