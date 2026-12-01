@@ -2653,11 +2653,11 @@ function makeIssue251SidebarHarness(opts) {
       hasAttribute(name) { return name in attributes; },
       removeAttribute(name) { delete attributes[name]; },
     };
-    // The text of an element with children is its children's text; a write
-    // replaces the children, as in a page.
+    // The text of an element is the text written to it followed by its
+    // children's text; a write replaces the children, as in a page.
     Object.defineProperty(el, 'textContent', {
       configurable: true,
-      get() { return el.children.length ? el.children.map((c) => c.textContent).join('') : ownText; },
+      get() { return ownText + el.children.map((c) => c.textContent).join(''); },
       set(value) { el.children.length = 0; ownText = String(value); },
     });
     Object.defineProperty(el, 'innerHTML', {
