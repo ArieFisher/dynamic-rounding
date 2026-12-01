@@ -2194,25 +2194,6 @@ const SINGLE_READ_SAMPLES = {
 // the fifth stop.
 // ---------------------------------------------------------------------------
 
-// Run one lens control test on a fresh sidebar whose thumbs rest on the
-// given stops, with the track sized.
-function withSidebarLens(topStop, otherStop, body) {
-  const h = makeIssue251SidebarHarness();
-  if (!h) {
-    eq('lens control: source files (defaults/rounding/reader/bus) present in manifest', false, true);
-    return;
-  }
-  try {
-    eq('lens control: sidebar.js loaded with no stub gaps', h.evalError, null);
-    if (h.evalError !== null) return;
-    const lens = sidebarLens(h);
-    lens.draw(LENS_STOPS[topStop], LENS_STOPS[otherStop]);
-    body(h, lens, h.el('topThumb'), h.el('otherThumb'));
-  } finally {
-    h.restore();
-  }
-}
-
 (function lensDragTopThumbAcrossStops() {
   // Each row: the x of the press as a stop index (or a raw x), and the stop the
   // thumbs rest on. A press left of the track takes the first stop, a press
@@ -2637,23 +2618,6 @@ function withSidebarLens(topStop, otherStop, body) {
 // write without one, a message is cleared by its own source, and a text is
 // cleared only while it shows.
 // ---------------------------------------------------------------------------
-const STATUS_UNBOUND_ANSWER = { settings: DR_DEFAULTS, samples: null, maxMag: null };
-
-function withSidebarStatus(body) {
-  const h = makeIssue251SidebarHarness();
-  if (!h) {
-    eq('status text: source files (defaults/rounding/reader/bus) present in manifest', false, true);
-    return;
-  }
-  try {
-    eq('status text: sidebar.js loaded with no stub gaps', h.evalError, null);
-    if (h.evalError !== null) return;
-    body(h);
-  } finally {
-    h.restore();
-  }
-}
-
 (function statusRangeErrorShowsAndClears() {
   withSidebarStatus((h) => {
     const rangeEl = h.el('rangeExpr');
@@ -2792,11 +2756,6 @@ const CAPTURE_REMARKS_PLACEHOLDERS = {
   'not-sure': 'Suggestions / questions / remarks',
   'looks-wrong': 'expected / observed / cause (if known)',
 };
-
-// The pressed state of the three mark buttons, in page order.
-function capturePressedStates(h) {
-  return h.captureMarkEls.map((el) => el.getAttribute('aria-pressed'));
-}
 
 (function captureMarkButtonsShowTheirPressedState() {
   withSidebarCapture({}, (h) => {

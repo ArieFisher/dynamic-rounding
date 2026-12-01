@@ -2942,6 +2942,47 @@ function withSidebarCapture(opts, body) {
   }
 }
 
+// Run one lens control test on a fresh sidebar whose thumbs rest on the
+// given stops, with the track sized.
+function withSidebarLens(topStop, otherStop, body) {
+  const h = makeIssue251SidebarHarness();
+  if (!h) {
+    eq('lens control: source files (defaults/rounding/reader/bus) present in manifest', false, true);
+    return;
+  }
+  try {
+    eq('lens control: sidebar.js loaded with no stub gaps', h.evalError, null);
+    if (h.evalError !== null) return;
+    const lens = sidebarLens(h);
+    lens.draw(LENS_STOPS[topStop], LENS_STOPS[otherStop]);
+    body(h, lens, h.el('topThumb'), h.el('otherThumb'));
+  } finally {
+    h.restore();
+  }
+}
+
+const STATUS_UNBOUND_ANSWER = { settings: DR_DEFAULTS, samples: null, maxMag: null };
+
+function withSidebarStatus(body) {
+  const h = makeIssue251SidebarHarness();
+  if (!h) {
+    eq('status text: source files (defaults/rounding/reader/bus) present in manifest', false, true);
+    return;
+  }
+  try {
+    eq('status text: sidebar.js loaded with no stub gaps', h.evalError, null);
+    if (h.evalError !== null) return;
+    body(h);
+  } finally {
+    h.restore();
+  }
+}
+
+// The pressed state of the three mark buttons, in page order.
+function capturePressedStates(h) {
+  return h.captureMarkEls.map((el) => el.getAttribute('aria-pressed'));
+}
+
 /**
  * Give an event target the tag a selector test reads. The sidebar harness's
  * elements match no selector, and a listener that sorts clicks by selector
