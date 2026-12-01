@@ -820,7 +820,7 @@
     // innerHTML goes back to '12,345' but innerText stays on the stale
     // rounded string, so the round-trip's re-round misclassifies the cell as
     // already-rounded and skips it — a fixture artifact, not a product bug
-    // (see the identical link in registrySprint_originalsSurviveToggleCycle
+    // (see the identical link in registrySprint_originalsSurviveOffAndOnCycle
     // above, needed for the same reason on the 2-toggle case).
     const dataCell = table._cells[3]; // row1/col1: 'Row' | '12,345'
     let _text = dataCell.innerHTML;

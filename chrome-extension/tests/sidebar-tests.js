@@ -1100,7 +1100,7 @@
     sentMessages.length = 0;
     fireMessage({ topic: 'intent:menuClicked' });
 
-    eq('menu-toggle record: the menu toggle on the connected table writes the table\'s off',
+    eq('menu toggle: after the menu toggle on the active table, its table settings hold off',
       model.getTableSettings(gridEl).enabled, false);
     const notices = sentMessages.filter((m) => m.topic === 'state:settingsChanged');
     eq('menu toggle: after the menu toggle, the settings notice holds the table\'s settings — off, from a page-side writer',

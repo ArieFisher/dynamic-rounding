@@ -139,10 +139,10 @@ function ensureTablePillboxStyleInjected() {
   tablePillboxStyleInjected = true;
 }
 
-// The table pillbox sits in the page body, outside every ancestor of the
-// table, so positionTablePillbox hides it while its spot sits outside an
-// ancestor that cuts off its content. x and y are window coordinates. The
-// walk stops at the page body, whose overflow the window scroll covers.
+// The table pillbox sits in the page body, outside every page area, so
+// positionTablePillbox hides it while its spot is out of a page area's view.
+// x and y are window coordinates. The walk stops at the page body, whose
+// overflow the window scroll covers.
 function isTablePillboxSpotClipped(table, x, y) {
   let el = table.parentElement;
   for (let i = 0; el && el !== document.body && i < TABLE_PILLBOX_CLIP_WALK_CAP; i++) {
