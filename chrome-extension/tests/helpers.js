@@ -1906,9 +1906,7 @@ function makeRealEmbeddedTable() {
   return tbl;
 }
 
-// Shared mock factory for the document.createElement / document.body rig
-// that createTablePillbox requires. Runs fn with the list of children the
-// page body received, then restores the page.
+// The body records its children so a test can reach the table pillbox's button.
 function withTablePillboxDocumentMock(fn) {
   const appendedToBody = [];
   const origCreateEl = global.document.createElement;

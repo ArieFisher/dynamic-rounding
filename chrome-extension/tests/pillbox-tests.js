@@ -251,7 +251,7 @@
 (function tablePillbox_createTablePillbox_domShape() {
   let buttonEl;
   let table;
-  withTablePillboxDocumentMock((appendedChildren) => {
+  withTablePillboxDocumentMock((appendedToBody) => {
     tablePillboxStyleInjected = false;
 
     table = makeTablePillboxTestTable([
@@ -261,7 +261,7 @@
 
     registerDataTable(table);
 
-    buttonEl = appendedChildren.find(e => e._tag === 'button');
+    buttonEl = appendedToBody.find(e => e._tag === 'button');
   });
 
   // The button element should have been created and appended to body
@@ -529,8 +529,6 @@
     table._cells.forEach(c => { c.querySelectorAll = () => []; });
 
     registerDataTable(table);
-
-    // Restore
 
     buttonEl = appendedToBody.find(e => e._tag === 'button');
   });
