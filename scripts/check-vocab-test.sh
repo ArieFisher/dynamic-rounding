@@ -2,24 +2,24 @@
 #
 # Self-test for scripts/check-vocab.sh.
 #
-# The vocabulary gate's whole policy is the Block pattern column of the tables in
-# docs/vocabulary.md. These cases plant a retired synonym and require the gate
-# to catch it, plant clean and exempt content and require the gate to pass it,
-# and damage that table and require the gate to fail. The gate's preflight is
-# what makes the last group possible: without it a broken policy would read as
-# clean prose.
+# The vocabulary check's whole policy is the Block pattern column of the tables
+# in docs/vocabulary.md. These cases plant a retired synonym and require the
+# check to catch it, plant clean and exempt content and require the check to
+# pass it, and damage a table and require the check to fail. The check's
+# preflight is what makes the last group possible: without it a broken policy
+# would read as clean prose.
 #
 # Every case runs in a scratch git repository carrying a copy of the real
 # vocabulary, so the catch and pass cases run against the shipped patterns. Run
-# with no arguments; exits 0 when the gate behaves and 1 when any case fails.
+# with no arguments; exits 0 when every case passes and 1 when any case fails.
 #
 set -uo pipefail
 
 here=$(cd "$(dirname "$0")" && pwd)
-GATE="$here/check-vocab.sh"
+CHECK="$here/check-vocab.sh"
 VOCAB="$here/../docs/vocabulary.md"
 
-[ -x "$GATE" ] || { echo "no executable gate at $GATE" >&2; exit 2; }
+[ -x "$CHECK" ] || { echo "no executable check at $CHECK" >&2; exit 2; }
 [ -r "$VOCAB" ] || { echo "no readable vocabulary at $VOCAB" >&2; exit 2; }
 
 passed=0
@@ -41,12 +41,12 @@ scratch_repo() {
   scratch_dirs+=("$dir")
 
   git init -q "$dir"
-  git -C "$dir" config user.email gate-test@example.invalid
-  git -C "$dir" config user.name 'gate test'
+  git -C "$dir" config user.email check-test@example.invalid
+  git -C "$dir" config user.name 'check test'
   git -C "$dir" config commit.gpgsign false
 
   mkdir -p "$dir/scripts" "$dir/docs/sprint-logs"
-  cp "$GATE" "$dir/scripts/check-vocab.sh"
+  cp "$CHECK" "$dir/scripts/check-vocab.sh"
   cp "$VOCAB" "$dir/docs/vocabulary.md"
   printf '# scratch\n' > "$dir/README.md"
   git -C "$dir" add README.md scripts/check-vocab.sh docs/vocabulary.md
@@ -71,7 +71,7 @@ expect_block() {
   printf '%s\n' "$content" > "$dir/$file"
   git -C "$dir" add "$file"
   if (cd "$dir" && scripts/check-vocab.sh --staged >/dev/null 2>&1); then
-    record fail "$name (gate passed a planted violation)"
+    record fail "$name (check passed a planted violation)"
   else
     record pass "$name"
   fi
@@ -79,9 +79,9 @@ expect_block() {
 
 # expect_refusal <case name> <replacement table rows> <message>
 # Replaces the vocabulary with one term table built from the given
-# rows, stages clean prose, and requires the gate to fail with exit 2. A
+# rows, stages clean prose, and requires the check to fail with exit 2. A
 # damaged policy that exits 0 is the failure these cases exist to catch: the
-# gate would approve every commit while seeing nothing.
+# check would exit 0 on every commit without matching any pattern.
 #
 # The message argument is what keeps the cases independent. Every preflight
 # branch fails with the same exit code, so a case that checked only the code
@@ -100,9 +100,9 @@ expect_refusal() {
   output=$( (cd "$dir" && bash scripts/check-vocab.sh --staged 2>&1 >/dev/null) )
   status=$?
   if [ "$status" -ne 2 ]; then
-    record fail "$name (gate exited $status instead of refusing)"
+    record fail "$name (check exited $status instead of 2)"
   elif ! printf '%s' "$output" | grep -qF "$message"; then
-    record fail "$name (refused, but not for its own reason: $output)"
+    record fail "$name (exited 2 with another message: $output)"
   else
     record pass "$name"
   fi
@@ -110,7 +110,7 @@ expect_refusal() {
 
 # write_vocab <scratch dir> <table rows> [header row]
 # A minimal vocabulary holding one term table. The Block pattern header cell is the
-# contract between the table and the gate, so a case can break it.
+# contract between the table and the check, so a case can break it.
 write_vocab() {
   local dir="$1" rows="$2" header="${3:-| Term | Meaning | Not | Example | Block pattern |}"
   {
@@ -131,15 +131,15 @@ expect_pass() {
   if (cd "$dir" && scripts/check-vocab.sh --staged >/dev/null 2>&1); then
     record pass "$name"
   else
-    record fail "$name (gate blocked clean content)"
+    record fail "$name (check blocked clean content)"
   fi
 }
 
 echo "check-vocab self-test"
 
-expect_block "retired synonym in a living doc"      docs/design.md   'The table toggle turns rounding on.'
-expect_block "narrowed sense caught"                README.md        'This rounds the entire range at once.'
-expect_block "word-boundary pattern caught"         docs/notes.md    'Click the pill to toggle.'
+expect_block "retired synonym in a living document" docs/design.md   'The table toggle turns rounding on.'
+expect_block "'the entire range' is blocked"        README.md        'This rounds the entire range at once.'
+expect_block "'the pill' is blocked"                docs/notes.md    'Click the pill to toggle.'
 expect_pass  "canonical prose passes"               docs/design.md   'The pillbox turns rounding on for the dataset.'
 expect_pass  "allowed sense passes"                 docs/design.md   'A blank range expression covers the whole table; offsets outside the range throw.'
 expect_pass  "record path exempt"                   docs/sprint-logs/old-log.md 'The table toggle was renamed later.'
@@ -148,20 +148,20 @@ expect_block "test name caught"                     chrome-extension/tests/pillb
 expect_block "non-markdown text file caught"        scripts/notes.txt 'the table toggle lives here'
 expect_pass  "self-test exempt"                     scripts/check-vocab-test.sh 'expect_block "x" docs/design.md "The table toggle."'
 
-# Collocations. Each of these four words is banned only in the phrases that
-# can carry the retired sense, so every case comes in a pair: the phrase is
-# caught, the word's legitimate sense passes.
-expect_block "collocation: base as step"            docs/design.md   'Each value snaps to the nearest base.'
+# Each of these four words is banned only in the phrases that can carry the
+# retired sense, so every case comes in a pair: the phrase is caught, the
+# word's legitimate sense passes.
+expect_block "'the nearest base' is blocked"        docs/design.md   'Each value snaps to the nearest base.'
 expect_pass  "base in its own sense passes"         docs/design.md   'Rebase the topic onto the base branch before review.'
 expect_pass  "a longer word is not a match"         docs/design.md   'Measure the pillbox against the nearest baseline.'
 expect_pass  "a word ending in the token passes"    docs/design.md   'A stable toggle order keeps the tests green.'
 expect_block "an inflected synonym is caught"       docs/design.md   'The table toggles were renamed.'
 expect_block "a prefixed synonym is caught"         docs/design.md   'The unselected table keeps its own values.'
-expect_block "collocation: store as app model"      docs/design.md   'The panel store holds every table.'
+expect_block "'the panel store' is blocked"         docs/design.md   'The panel store holds every table.'
 expect_pass  "store in its own sense passes"        docs/design.md   'Store the originals before rounding.'
-expect_block "collocation: linked as bound"         docs/design.md   'The sidebar shows the linked table.'
+expect_block "'the linked table' is blocked"        docs/design.md   'The sidebar shows the linked table.'
 expect_pass  "linked in its own sense passes"       docs/design.md   'The handles sit in a linked list.'
-expect_block "collocation: tied as coupled"         docs/design.md   'The switch is tied together with the pillbox.'
+expect_block "'tied together' is blocked"           docs/design.md   'The switch is tied together with the pillbox.'
 expect_pass  "tied in its own sense passes"         docs/design.md   'The release cadence is tied to the academic calendar.'
 
 # A run from a subfolder still sees the staged retired synonym.
@@ -173,7 +173,7 @@ status=$?
 if [ "$status" -eq 1 ]; then
   record pass "a retired synonym is caught from a subfolder"
 else
-  record fail "a retired synonym is caught from a subfolder (gate exited $status)"
+  record fail "a retired synonym is caught from a subfolder (check exited $status)"
 fi
 
 # Preflight. The Block pattern column is the one input nothing else checks,
@@ -181,26 +181,26 @@ fi
 #
 # The malformed fixture keeps a valid pattern that matches the canary. Without
 # it the case passes for the wrong reason: a lone bad pattern matches nothing,
-# the canary check fires, and the gate fails whether or not it can tell a
-# broken expression from an absent one. The valid pattern satisfies the canary
+# the canary check fires, and the script fails whether or not it can distinguish
+# a broken expression from an absent one. The valid pattern satisfies the canary
 # so only the malformed check is left to produce the failure.
 canary_row='| table pillbox | The on/off control. | table toggle | Only data tables get a table pillbox. | `\btable toggle` |'
 
-expect_refusal "table with no pattern cell refuses" \
+expect_refusal "table with no pattern cell exits 2" \
                '| table settings | The settings of one table. | settings record | The switch writes to the table settings. | — |' \
                'the retired-synonym list is empty'
-expect_refusal "malformed pattern refuses" \
+expect_refusal "malformed pattern exits 2" \
                "$canary_row"$'\n''| lens preview | Sample values. | preview band | The lens preview shows samples. | `toggle(` |' \
                'is not a valid expression'
-expect_refusal "list that misses the canary refuses" \
+expect_refusal "list that misses the canary exits 2" \
                '| dead handle | A handle with no table. | orphaned handle | A dead handle stands for a table no longer in the page. | `a-phrase-no-doc-contains` |' \
                'no pattern matches the canary'
-expect_refusal "renamed Block pattern header refuses" \
+expect_refusal "renamed Block pattern header exits 2" \
                "$canary_row" \
                'has no Block pattern column' \
                '| Term | Meaning | Not | Example | Regex |'
 
-# A second table whose header lost its Block pattern cell must stop the gate,
+# A second table whose header lost its Block pattern cell must stop the check,
 # even while the first table still yields patterns and the canary.
 dir=$(scratch_repo)
 write_vocab "$dir" "$canary_row"
@@ -215,14 +215,14 @@ git -C "$dir" add docs/design.md
 output=$( (cd "$dir" && bash scripts/check-vocab.sh --staged 2>&1 >/dev/null) )
 status=$?
 if [ "$status" -ne 2 ]; then
-  record fail "second table with a renamed header refuses (gate exited $status)"
+  record fail "second table with a renamed header exits 2 (check exited $status)"
 elif ! printf '%s' "$output" | grep -qF 'has no Block pattern column'; then
-  record fail "second table with a renamed header refuses (refused for another reason: $output)"
+  record fail "second table with a renamed header exits 2 (exited 2 with another message: $output)"
 else
-  record pass "second table with a renamed header refuses"
+  record pass "second table with a renamed header exits 2"
 fi
 
-# A missing vocabulary is the loudest way to lose the policy, and the gate must
+# A missing vocabulary is the loudest way to lose the policy, and the check must
 # not read it as nothing to enforce.
 dir=$(scratch_repo)
 rm -f "$dir/docs/vocabulary.md"
@@ -231,15 +231,15 @@ git -C "$dir" add docs/design.md
 output=$( (cd "$dir" && bash scripts/check-vocab.sh --staged 2>&1 >/dev/null) )
 status=$?
 if [ "$status" -ne 2 ]; then
-  record fail "missing vocabulary refuses (gate exited $status)"
+  record fail "missing vocabulary exits 2 (check exited $status)"
 elif ! printf '%s' "$output" | grep -qF 'cannot read'; then
-  record fail "missing vocabulary refuses (refused for another reason: $output)"
+  record fail "missing vocabulary exits 2 (exited 2 with another message: $output)"
 else
-  record pass "missing vocabulary refuses"
+  record pass "missing vocabulary exits 2"
 fi
 
 # A rename-plus-edit must not slip past the filter: git reports it as R, and a
-# renamed living doc is the edit most likely to reintroduce old vocabulary.
+# renamed living document is the edit most likely to reintroduce old vocabulary.
 dir=$(scratch_repo)
 printf 'Clean prose about the pillbox.\n' > "$dir/docs/design.md"
 git -C "$dir" add docs/design.md
@@ -248,7 +248,7 @@ git -C "$dir" mv docs/design.md docs/renamed.md
 printf 'Clean prose about the pillbox.\nThe table toggle turns rounding on.\n' > "$dir/docs/renamed.md"
 git -C "$dir" add docs/renamed.md
 if (cd "$dir" && scripts/check-vocab.sh --staged >/dev/null 2>&1); then
-  record fail "rename-plus-edit is caught (gate passed it)"
+  record fail "rename-plus-edit is caught (check passed it)"
 else
   record pass "rename-plus-edit is caught"
 fi
@@ -264,14 +264,14 @@ git -C "$dir" mv docs/design.md docs/renamed.md
 if (cd "$dir" && scripts/check-vocab.sh --staged >/dev/null 2>&1); then
   record pass "a plain rename passes --staged"
 else
-  record fail "a plain rename passes --staged (gate blocked a line the rename did not add)"
+  record fail "a plain rename passes --staged (check blocked a line the rename did not add)"
 fi
 git -C "$dir" commit -qm rename
 head=$(git -C "$dir" rev-parse HEAD)
 if (cd "$dir" && scripts/check-vocab.sh --range "$base" "$head" >/dev/null 2>&1); then
   record pass "a plain rename passes --range"
 else
-  record fail "a plain rename passes --range (gate blocked a line the rename did not add)"
+  record fail "a plain rename passes --range (check blocked a line the rename did not add)"
 fi
 
 # A file moved out of an exempt path into a living one reads as all-new prose,
@@ -283,14 +283,14 @@ git -C "$dir" commit -qm record
 base=$(git -C "$dir" rev-parse HEAD)
 git -C "$dir" mv docs/sprint-logs/old.md docs/promoted.md
 if (cd "$dir" && scripts/check-vocab.sh --staged >/dev/null 2>&1); then
-  record fail "a rename out of an exempt path is caught by --staged (gate passed it)"
+  record fail "a rename out of an exempt path is caught by --staged (check passed it)"
 else
   record pass "a rename out of an exempt path is caught by --staged"
 fi
 git -C "$dir" commit -qm promote
 head=$(git -C "$dir" rev-parse HEAD)
 if (cd "$dir" && scripts/check-vocab.sh --range "$base" "$head" >/dev/null 2>&1); then
-  record fail "a rename out of an exempt path is caught by --range (gate passed it)"
+  record fail "a rename out of an exempt path is caught by --range (check passed it)"
 else
   record pass "a rename out of an exempt path is caught by --range"
 fi
@@ -303,7 +303,7 @@ git -C "$dir" add docs/design.md
 git -C "$dir" commit -qm violation
 head=$(git -C "$dir" rev-parse HEAD)
 if (cd "$dir" && scripts/check-vocab.sh --range "$base" "$head" >/dev/null 2>&1); then
-  record fail "--range catches a committed violation (gate passed it)"
+  record fail "--range catches a committed violation (check passed it)"
 else
   record pass "--range catches a committed violation"
 fi
@@ -326,13 +326,13 @@ mainhead=$(git -C "$dir" rev-parse HEAD)
 if (cd "$dir" && scripts/check-vocab.sh --range "$mainhead" topic >/dev/null 2>&1); then
   record pass "--range ignores base-branch lines the topic never wrote"
 else
-  record fail "--range ignores base-branch lines the topic never wrote (gate blocked them)"
+  record fail "--range ignores base-branch lines the topic never wrote (check blocked them)"
 fi
 
-# A revision git cannot resolve must fail the gate, not pass it.
+# A revision git cannot resolve must fail the check, not pass it.
 dir=$(scratch_repo)
 if (cd "$dir" && scripts/check-vocab.sh --range deadbeef HEAD >/dev/null 2>&1); then
-  record fail "unresolvable revision fails closed (gate passed without inspecting)"
+  record fail "unresolvable revision fails closed (check passed without inspecting)"
 else
   record pass "unresolvable revision fails closed"
 fi

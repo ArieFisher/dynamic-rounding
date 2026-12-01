@@ -37,9 +37,7 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
-      # A merged PR labeled "minor" raises the minor version and resets the
-      # patch to 0; any other merged PR raises the patch. The script holds the
-      # table of packages and their version files.
+      # The script holds the table of packages and their version files.
       - name: Bump the version of each package the merged PR touched
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

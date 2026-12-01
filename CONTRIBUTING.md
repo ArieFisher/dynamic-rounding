@@ -14,11 +14,11 @@ Enable the repository hooks once per clone: `git config core.hooksPath .githooks
 
 ### Adding files
 
-`scripts/check-files.sh` rejects three things: a file name on its deny list, a path outside its allowed folders and root files, and contents that match a credential pattern. An edit to a file that is already tracked gets the deny list and the credential scan; the path rule applies to added and renamed files. The check stops with exit 2 when git cannot list or read what it checks. The policy block at the top of the script holds each list. Run it yourself any time with `scripts/check-files.sh --staged`, or audit the whole tree with `scripts/check-files.sh --tracked`.
+`scripts/check-files.sh` rejects three things: a file name on its deny list, a path outside its allowed directories and root files, and contents that match a credential pattern. An edit to a file that is already tracked gets the deny list and the credential scan; the path rule applies to added, copied, and renamed files. The check stops with exit 2 when git cannot list or read what it checks. The policy block at the top of the script holds each list. Run it yourself any time with `scripts/check-files.sh --staged`, or audit the whole tree with `scripts/check-files.sh --tracked`.
 
 A new root markdown file also needs a negation in `.gitignore`, which ignores every other markdown file at the root.
 
-The policy block is the whole gate, so a bad edit there makes it pass everything. `bash scripts/check-files-test.sh` plants a violation of each rule in a scratch repository and requires the gate to catch it. Run it after any policy change; `Repo hygiene` runs it too.
+`bash scripts/check-files-test.sh` plants a violation of each rule in a scratch repository and requires the gate to catch it. Run it after any policy change; `Repo hygiene` runs it too.
 
 ### Vocabulary check
 

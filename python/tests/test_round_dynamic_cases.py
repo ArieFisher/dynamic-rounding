@@ -1,16 +1,17 @@
 """Runs the shared rounding case table (js/round-dynamic-cases.json) against
-the Python port, so this copy stays in agreement with the chrome extension
+the Python port, so this copy stays in agreement with the Chrome extension
 (the source of truth) and the Google Sheets custom function.
 
 The table is generated from the extension's own parsing/rounding path, not
 hand-authored; see js/round-dynamic-cases.json and the sprint that added it.
 
-String-formatted inputs (percent signs, currency symbols, thousands
-separators, unicode dashes, accounting parentheses) only get parsed by the
-pandas integration's round_dynamic_series: the core round_dynamic() function
-never parses strings at all, it only accepts already-numeric values and
-passes anything else through unchanged. round_dynamic_series is therefore
-the "matching function" for this table.
+String-formatted inputs (percent signs, currency signs, group marks, Unicode
+dashes, bracketed numbers) only get parsed by the pandas integration's
+round_dynamic_series: the core round_dynamic() function never parses strings
+at all, it only accepts already-numeric values and passes anything else
+through unchanged, or raises ValueError when enforce_numeric is True.
+round_dynamic_series is therefore the "matching function"
+for this table.
 """
 
 import json
@@ -55,8 +56,8 @@ def _assert_matches(actual, expected):
     # Compare numeric results exactly (==), not with a tolerance. The Python,
     # JS, and chrome-extension implementations run the identical formula, so
     # an exact match is the point: a tolerance here would hide float-noise
-    # regressions (e.g. removing the .12g strip in dynamic_rounding's
-    # _round_with_offset) instead of catching them.
+    # regressions (e.g. removing the 12-significant-digit strip,
+    # _strip_noise_12sig in dynamic_rounding) instead of catching them.
     if isinstance(expected, numbers.Real) and not isinstance(expected, bool):
         assert isinstance(actual, numbers.Real) and not isinstance(actual, bool)
         assert float(actual) == float(expected)

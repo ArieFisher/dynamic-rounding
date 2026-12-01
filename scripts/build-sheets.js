@@ -4,8 +4,8 @@
  *
  *   js/round_dynamic.js                  the Sheets library, the one file a
  *                                        user pastes into Apps Script
- *   claude-code-plugin/hooks/library.js  the plugin library, the one file the
- *                                        Claude Code plugin imports
+ *   claude-code-plugin/hooks/library.js  the plugin library, the shared code
+ *                                        the plugin's hooks module imports
  *
  * Apps Script takes the library as one pasted file, and the rounding code,
  * the number reader, the classification ladder, and the table step live
@@ -20,9 +20,7 @@
  *   node scripts/build-sheets.js          write both files and print each path
  *   node scripts/build-sheets.js --check  exit 1 when either file differs from the build
  *
- * Every path below is relative to the repository root, which is the parent
- * of this script's directory. Exits 1 when a source file is missing, and
- * writes neither file then.
+ * Exits 1 when a source file is missing.
  * Node standard library only.
  */
 
@@ -81,9 +79,9 @@ function buildSheetsLibrary() {
 }
 
 // The engine loads ES modules only, and an installed plugin is a copy of its
-// own folder, so the plugin cannot import the shared files where they sit.
-// The extension loads those files as content scripts, which cannot hold an
-// export line, so the build adds it here.
+// own folder, so the plugin cannot import the shared library files where they
+// sit. The extension loads those files as content scripts, which cannot hold
+// an export line, so the build adds it here.
 function buildPluginLibrary() {
   const sources = [...LIBRARY_FILES, SETTINGS_CONTRACT];
   return [

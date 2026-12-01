@@ -2,8 +2,8 @@
 
 // The markdown adapter: presents the markdown tables in a text as cells.
 // markdownTables returns one list of cells per table, in the form the text
-// table step's header states. A cell's markup ranges are its links and code
-// spans.
+// table step's header states. A cell's markup ranges are its links, images,
+// and code spans.
 
 const FENCE = /^(\s*)(`{3,}|~{3,})/;
 // The indentation, in columns, at which markdown reads a line as code.
@@ -33,8 +33,7 @@ function openingFence(line) {
   return parts.fence[0] === '`' && parts.rest.includes('`') ? null : parts;
 }
 
-// A fence line that fails this test is a line of the block, so a block can
-// hold a shorter fence, one of the other character, or an indented one.
+// A fence line that fails this test is a line of the block.
 function isClosingFence(line, opening) {
   const parts = fenceParts(line);
   return parts !== null && parts.fence[0] === opening.fence[0]
@@ -43,7 +42,7 @@ function isClosingFence(line, opening) {
 }
 
 // A link's text may hold brackets one level deep, as a citation such as
-// "[[12]](url)" does; its destination holds no parenthesis and no line break.
+// "[[12]](url)" does; its target holds no parenthesis and no line break.
 // Each search stops at the next unmatched bracket, so the scan stays linear
 // in the cell's length.
 const LINK = /!?\[(?:[^[\]]|\[[^[\]]*\])*\]\([^()\n]*\)/g;
@@ -53,8 +52,6 @@ const BACKTICK_RUN = /`+/g;
 // same length. A run with no such partner is a literal backtick.
 function codeSpanRanges(text) {
   const runs = [...text.matchAll(BACKTICK_RUN)].map((m) => ({ start: m.index, end: m.index + m[0].length }));
-  // For each run, the index of the next run of the same length, found in one
-  // walk from the end.
   const nextOfLength = new Map();
   const partner = runs.map(() => -1);
   for (let i = runs.length - 1; i >= 0; i--) {
@@ -86,24 +83,24 @@ function linesWithStart(text) {
 }
 
 function rowCells({ line, start }, rowIndex) {
-  const pieces = [];
-  let pieceStart = 0;
+  const segments = [];
+  let segmentStart = 0;
   for (let i = 0; i <= line.length; i++) {
     // A backslash keeps the character after it in the cell, so "\|" splits
     // no cell. A backslash that ends the line has no character to keep.
     if (line[i] === '\\' && i + 1 < line.length) {
       i++;
     } else if (i === line.length || line[i] === '|') {
-      pieces.push({ text: line.slice(pieceStart, i), start: start + pieceStart });
-      pieceStart = i + 1;
+      segments.push({ text: line.slice(segmentStart, i), start: start + segmentStart });
+      segmentStart = i + 1;
     }
   }
-  // The outer pipes are optional: a blank piece before the first pipe or
+  // The outer pipes are optional: a blank segment before the first pipe or
   // after the last one is no cell.
-  const isOutside = (piece) => piece.text.trim() === '';
-  return pieces
-    .slice(isOutside(pieces[0]) ? 1 : 0, isOutside(pieces.at(-1)) ? -1 : undefined)
-    .map((piece, columnIndex) => ({ ...piece, rowIndex, columnIndex, markupRanges: markupRanges(piece.text) }));
+  const isOutside = (segment) => segment.text.trim() === '';
+  return segments
+    .slice(isOutside(segments[0]) ? 1 : 0, isOutside(segments.at(-1)) ? -1 : undefined)
+    .map((segment, columnIndex) => ({ ...segment, rowIndex, columnIndex, markupRanges: markupRanges(segment.text) }));
 }
 
 // The header row is row 0 and the separator row presents no cells. A table

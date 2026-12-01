@@ -317,7 +317,7 @@ phrases that can only mean the retired thing. The bare word stays legal: "base
 branch", "store the value", "linked list", "tied to the academic calendar".
 Coverage is partial by design, and a phrasing no pattern lists reaches the human
 sweep. A pattern broad enough to fire on clean prose teaches people to stop
-trusting the gate.
+trusting the check.
 
 Rejected, each for blocking real prose this repo writes: "a base of 10" (number
 bases, next to log10), "the extension store" and "publish to the store" (the

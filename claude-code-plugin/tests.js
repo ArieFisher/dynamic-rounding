@@ -48,20 +48,23 @@ const simplify = (text, settings = DR_DEFAULTS) =>
     Object.keys(cells[0]).sort(), ['columnIndex', 'markupRanges', 'rowIndex', 'start', 'text']);
 })();
 
-(function adapter_marksLinksAndCodeSpans() {
+(function adapter_marksLinksImagesAndCodeSpans() {
   const rangesOf = (cellText) => markdownTables(lines('| a | b |', '| --- | --- |', `| x |${cellText}|`))[0][3].markupRanges;
   const spans = (cellText) => rangesOf(cellText).map((r) => cellText.slice(r.start, r.end));
-  eq('adapter: a link is a markup range, its target included',
-    spans(' see [9,876,543](https://x.test/2024) and 4,236,000 '), ['[9,876,543](https://x.test/2024)']);
-  eq('adapter: a link whose text holds brackets is a markup range',
-    spans(' [[12,345]](https://x.test) and [see [1,234]](x) '), ['[[12,345]](https://x.test)', '[see [1,234]](x)']);
-  eq('adapter: an image is a markup range', spans(' ![chart 12](c.png) '), ['![chart 12](c.png)']);
-  eq('adapter: a code span is a markup range', spans(' set `9,876,543` here '), ['`9,876,543`']);
-  eq('adapter: a code span closes only at a backtick run of its own length',
-    spans(' ``a ` 12`` and 34 '), ['``a ` 12``']);
-  eq('adapter: a backtick with no partner opens no code span', spans(' 1,234` and 5,678 '), []);
-  eq('adapter: brackets with no target are no link', spans(' [12] and 34 '), []);
-  eq('adapter: a cell with no link and no code holds no markup range', spans(' 4,236,000 '), []);
+  for (const [name, cellText, expected] of [
+    ['a link is a markup range, its target included',
+      ' see [9,876,543](https://x.test/2024) and 4,236,000 ', ['[9,876,543](https://x.test/2024)']],
+    ['a link whose text holds brackets is a markup range',
+      ' [[12,345]](https://x.test) and [see [1,234]](x) ', ['[[12,345]](https://x.test)', '[see [1,234]](x)']],
+    ['an image is a markup range', ' ![chart 12](c.png) ', ['![chart 12](c.png)']],
+    ['a code span is a markup range', ' set `9,876,543` here ', ['`9,876,543`']],
+    ['a code span closes only at a backtick run of its own length', ' ``a ` 12`` and 34 ', ['``a ` 12``']],
+    ['a backtick with no partner opens no code span', ' 1,234` and 5,678 ', []],
+    ['brackets with no target are no link', ' [12] and 34 ', []],
+    ['a cell with no link and no code holds no markup range', ' 4,236,000 ', []],
+  ]) {
+    eq(`adapter: ${name}`, spans(cellText), expected);
+  }
 })();
 
 (function adapter_tableEndsAtTheFirstLineWithNoPipe() {
@@ -129,40 +132,37 @@ const simplify = (text, settings = DR_DEFAULTS) =>
     markdownTables(lines('```', ...table, '```', '', ...table)).length, 1);
   eq('adapter: a fence line right under a table ends the table and opens the fenced code block',
     markdownTables(lines(...table, '```', ...table, '```')).map((cells) => cells.length), [4]);
+  eq('adapter: a line that starts with a code span of three backticks opens nothing',
+    markdownTables(lines('```a``` is inline code.', '', ...table)).length, 1);
 })();
 
 (function adapter_closesAFencedCodeBlockOnlyAtItsOwnFence() {
   const table = ['| Item | Revenue |', '| --- | --- |', '| Item 12 | 4,236,000 |'];
-  // Each text below ends with the table, so the one table to present is the
-  // last one. Its first cell starts one character into its header row, after
-  // the outer pipe.
-  const firstCellStarts = (text) => markdownTables(text).map((cells) => cells[0].start);
-  const lastHeaderCell = (text) => text.lastIndexOf(table[0]) + 1;
   eq('adapter: a backtick fence line inside a tilde fence closes nothing',
     markdownTables(lines('~~~', '```', ...table, '~~~')), []);
   eq('adapter: a shorter fence inside a longer fence closes nothing',
     markdownTables(lines('````', '```text', ...table, '```', '````')), []);
-  const afterBlock = lines('```text', 'Prose.', '```python', ...table, '```', '', ...table);
-  eq('adapter: a fence line with text after the fence closes nothing, and the table after the block is a markdown table',
-    firstCellStarts(afterBlock), [lastHeaderCell(afterBlock)]);
-  const longerClose = lines('```', ...table, '`````', '', ...table);
-  eq('adapter: a longer fence of the same character closes the block',
-    firstCellStarts(longerClose), [lastHeaderCell(longerClose)]);
-  const inlineCode = lines('```a``` is inline code.', '', ...table);
-  eq('adapter: a line of inline code that starts with three backticks opens nothing',
-    firstCellStarts(inlineCode), [lastHeaderCell(inlineCode)]);
-  const carriageReturns = lines('```', ...table, '```', '', ...table).replaceAll('\n', '\r\n');
-  eq('adapter: a fence line that ends in a carriage return closes the block',
-    firstCellStarts(carriageReturns), [lastHeaderCell(carriageReturns)]);
-  const indentedFence = lines('```yaml', 'note: |', '    ```', ...table, '```', '', ...table);
-  eq('adapter: a fence line indented four spaces deeper than the opening fence closes nothing',
-    firstCellStarts(indentedFence), [lastHeaderCell(indentedFence)]);
-  const tabbedFence = lines('```yaml', 'note: |', '\t```', ...table, '```', '', ...table);
-  eq('adapter: a fence line indented by a tab closes nothing',
-    firstCellStarts(tabbedFence), [lastHeaderCell(tabbedFence)]);
-  const inListItem = lines('- Item:', '', '    ```', ...table, '    ```', '', ...table);
-  eq('adapter: a fence line indented as deep as the opening fence closes the block',
-    firstCellStarts(inListItem), [lastHeaderCell(inListItem)]);
+  // Each text passed to firstCellStarts ends with the table, so the one table
+  // to present is the last one. Its first cell starts one character into its
+  // header row, after the outer pipe.
+  const firstCellStarts = (text) => markdownTables(text).map((cells) => cells[0].start);
+  const lastHeaderCell = (text) => text.lastIndexOf(table[0]) + 1;
+  for (const [name, text] of [
+    ['a fence line with text after the fence closes nothing, and the table after the block is a markdown table',
+      lines('```text', 'Prose.', '```python', ...table, '```', '', ...table)],
+    ['a longer fence of the same character closes the block',
+      lines('```', ...table, '`````', '', ...table)],
+    ['a fence line that ends in a carriage return closes the block',
+      lines('```', ...table, '```', '', ...table).replaceAll('\n', '\r\n')],
+    ['a fence line indented four spaces deeper than the opening fence closes nothing',
+      lines('```yaml', 'note: |', '    ```', ...table, '```', '', ...table)],
+    ['a fence line indented one tab deeper than the opening fence closes nothing',
+      lines('```yaml', 'note: |', '\t```', ...table, '```', '', ...table)],
+    ['a fence line indented as deep as the opening fence closes the block',
+      lines('- Item:', '', '    ```', ...table, '    ```', '', ...table)],
+  ]) {
+    eq(`adapter: ${name}`, firstCellStarts(text), [lastHeaderCell(text)]);
+  }
 })();
 
 (function adapter_readsAnIndentedTable() {

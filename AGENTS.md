@@ -176,8 +176,8 @@ After every merged pull request, the `Bump package versions on merge` workflow (
  
 - It bumps the patch, or the minor version with the patch reset to 0 when the merged pull request carries the `minor` label. To release a minor version, add the label before merging.
 - For JS, it also runs the Sheets build and turns the `## [Unreleased]` heading in `js/CHANGELOG.md` into the new version's heading.
-- The plugin's version file is its manifest, `claude-code-plugin/.claude-plugin/plugin.json`. No build follows its bump; the plugin library holds no version.
-- A change to a shared library file touches the Sheets file and plugin library through the rebuild, so it bumps the extension, the Sheets library, and the plugin.
+- The plugin's version file is its manifest, `claude-code-plugin/.claude-plugin/plugin.json`. No build follows its bump; the comment on the plugin row of the package table holds the reason.
+- A change to a shared library file touches the Sheets library and the plugin library through the rebuild, so it bumps the extension, the Sheets library, and the plugin.
 - The workflow opens a bump pull request titled `chore(version): bump after #NNN`, with the token [MAINTAINERS.md](MAINTAINERS.md#bump-workflow-token) describes, waits for the required checks, merges it, and deletes the bump branch.
 ## Agents
  

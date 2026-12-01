@@ -11,8 +11,8 @@ const isOn = atom({ plugin: 'dynamic-rounding', key: 'isOn' }, false);
 
 export const register = (on) => {
   // The command name is a literal here and in the `command.run` hook's
-  // matcher: `claude plugin validate` reads both to list the hook as
-  // answering its own command.
+  // matcher: `claude plugin validate` reads both to match the `command.run`
+  // hook to the toggle command.
   on('session.start', async ($, e, next) => {
     await $.command.register({
       name: 'simplify-data',
@@ -29,10 +29,10 @@ export const register = (on) => {
     return { text: valueText };
   });
 
-  // The hook reads the on/off value while the engine draws a reply block, so
-  // the engine draws every reply block again when the value changes. No
-  // failure handler: the engine skips this hook when it throws or runs past
-  // its time limit, and draws the reply block as written.
+  // The drawing hook reads the on/off value while the engine draws a reply
+  // block, so the engine draws every reply block again when the value
+  // changes. No failure handler: the engine skips this hook when it throws or
+  // runs past its time limit, and draws the reply block as written.
   on('ui.render', { component: 'AssistantMessage' }, async ($, e, next) => {
     if (!(await read($, isOn))) return next(e);
     const text = simplifyTables(e.props.text, markdownTables(e.props.text), DR_DEFAULTS);

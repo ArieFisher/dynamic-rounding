@@ -27,13 +27,14 @@ JSON_VERSION = r'^\s*"version"\s*:\s*"(\d+(?:\.\d+)*)"'
 # the pattern whose first group is the version, the parser the written file
 # must still pass (None for a file with no parser), the changelog whose
 # Unreleased heading becomes the new version's heading (None for no changelog),
-# and the build that copies the version file into a generated file (None for
-# no build). A build prints each file it wrote, one per line.
+# and the build the version file feeds (None for no build). A build prints
+# each file it wrote, one per line.
 PACKAGES = (
     ("python/", "python/pyproject.toml",
      r'^version\s*=\s*"(\d+(?:\.\d+)*)"', tomllib.loads, None, None),
     ("chrome-extension/", "chrome-extension/manifest.json",
      JSON_VERSION, json.loads, None, None),
+    # No build: the plugin library holds no version.
     ("claude-code-plugin/", "claude-code-plugin/.claude-plugin/plugin.json",
      JSON_VERSION, json.loads, None, None),
     ("js/", "js/src/entry.js",
@@ -45,7 +46,6 @@ UNRELEASED = "## [Unreleased]\n"
 
 
 def bump(version, minor):
-    # Pad to three parts; a fourth part drops on every bump.
     parts = [int(x) for x in version.split(".")]
     parts += [0] * (3 - len(parts))
     if minor:
@@ -71,8 +71,6 @@ def release(name, version):
 
 
 def run_build(name, command):
-    # Run the build that copies the new version into its generated file, and
-    # return the files it wrote.
     try:
         result = subprocess.run(command, capture_output=True, text=True)
     except OSError as exc:
