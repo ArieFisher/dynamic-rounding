@@ -3,7 +3,8 @@
  * Measures which planted bugs each assertion of the extension suite catches,
  * sorts the assertions by what they catch, and proves that a branch that
  * changes test pieces leaves every caught planted bug caught.
- * docs/sprint-plans/test-dedup.md, section 3, holds the design.
+ * docs/sprint-plans/test-dedup.md, section 3, holds the original design. The
+ * comment above prove holds the reason prove departs from it.
  * Node standard library only.
  */
 
@@ -15,7 +16,11 @@ const os = require('os');
 const path = require('path');
 const { plantBugs } = require('./planted-bugs-lexer.js');
 
+// The script compares the clean runs to find the assertions whose result
+// depends on a timer; sort lists them as flaky.
 const CLEAN_RUNS = 3;
+// A planted bug that loops forever has to end, so the script stops each
+// planted bug run at this multiple of the slowest clean run.
 const TIME_CAP_MULTIPLE = 3;
 // Node takes tens of milliseconds to start, and the start time varies under
 // load by more than a fast suite takes to run. Without a floor, a planted
@@ -24,15 +29,17 @@ const MIN_TIME_CAP_MS = 1000;
 // A clean run of the extension suite takes about 7 seconds. A clean run
 // still going after 10 minutes is stuck, and the script stops with an error.
 const CLEAN_RUN_TIME_CAP_MS = 10 * 60 * 1000;
+// The extension's product code yields a few thousand planted bugs, so more
+// than 10,000 means the list of changes matches too broadly.
 const MAX_PLANTED_BUGS = 10000;
 const PROGRESS_EVERY = 100;
-// One core stays free for the computer.
+// One processor core stays free for the computer's other work.
 const WORKERS = Math.max(1, os.availableParallelism() - 1);
 
-// The suite measure runs by default. A --suite file holds the same three
-// fields for another suite. Paths are from the repository root; a path in a
-// list stands for the file or every file under the folder.
-//   command      runs the suite from the root of a worker copy
+// measure runs this suite unless --suite names another. Paths are from the
+// repository root; a path in a list stands for the file or every file under
+// the folder.
+//   command      the script runs it from the root of a worker copy
 //   productDir   product code: every file under it outside testPaths
 //   testPaths    the runner and the test pieces
 const EXTENSION_SUITE = {
@@ -48,8 +55,8 @@ const USAGE = `Usage, from any directory:
 
 measure  Runs the clean suite ${CLEAN_RUNS} times, then the suite once per planted
          bug, at the commit (default HEAD), and writes the result file.
-         --files holds comma-separated product files to plant bugs in
-         (default: every product file). PLANTED_BUG_CHANGES in
+         --files holds comma-separated JavaScript product files to plant
+         bugs in (default: every one). PLANTED_BUG_CHANGES in
          scripts/planted-bugs-lexer.js lists the changes: to code, and to
          patterns in regular expressions and in string and template text.
 sort     Prints, by piece, the assertions that catch nothing, the ones that
@@ -71,9 +78,9 @@ piece is a path from the repository root.
 
 Exit codes: 0 success, 1 a failed proof, 2 an error.`;
 
-// No assertion gets credit for a 'crash' or a 'timeout'. An 'invalid'
-// planted bug stopped the suite before its first assertion; measure counts
-// it and uses it nowhere.
+// prove reruns the planted bugs with these outcomes. A 'crash' or a
+// 'timeout' counts as caught with no assertion credited. prove does not rerun
+// an 'invalid' planted bug, which stopped the suite before its first assertion.
 const CAUGHT_OUTCOMES = new Set(['assertions', 'crash', 'timeout']);
 
 class ScriptError extends Error {
@@ -274,9 +281,8 @@ async function runPool(copies, items, task) {
 
 // --- Assertion identities and outcomes ---
 
-// An identity is the piece, line, and name; a repeat within one run gets
-// "#2", "#3". The site, the piece and line with a count, finds the clean
-// assertion when a planted bug changes a value the name holds.
+// classify matches a failing assertion to its clean assertion by site when a
+// planted bug changes a value the assertion's name holds.
 function identify(entries) {
   const counts = new Map();
   const next = (key) => { const n = (counts.get(key) || 0) + 1; counts.set(key, n); return n; };
@@ -378,14 +384,16 @@ async function runPlantedBugs(copies, bugs, suite, clean) {
   });
 }
 
+// The clean runs use the same worker copies, so the script makes a copy for
+// each clean run, as far as WORKERS allows, to run them at once.
 function workerCount(taskCount) {
   return Math.min(WORKERS, Math.max(CLEAN_RUNS, taskCount));
 }
 
 // --- The three modes ---
 
-// measure writes the result file after a run of up to an hour, so a path it
-// cannot write fails before the first run.
+// measure writes the result file only after its last suite run, so it checks
+// the path before its first suite run.
 function checkWritable(file) {
   try {
     const stat = fs.statSync(file, { throwIfNoEntry: false });
@@ -438,8 +446,9 @@ function readResult(file) {
 }
 
 // Pieces sort by their first assertion in the record, which follows the
-// order list. Each drop updates the kept set before the next assertion, so of
-// two assertions that only repeat each other, one stays.
+// order list. The loop lowers the counts in keptCatchers for each assertion
+// it moves to 'repeats others' before it reads the next assertion, so of two
+// assertions that only repeat each other, one stays unique.
 function sortAssertions(assertions) {
   const pieceOrder = [...new Set(assertions.map((assertion) => assertion.piece))];
   const ordered = assertions.map((assertion, index) => ({ assertion, index }))
