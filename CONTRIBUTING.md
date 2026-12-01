@@ -36,7 +36,7 @@ The Block pattern column is the whole policy, so a damaged column would let ever
 
 `scripts/planted-bugs.js` measures which planted bugs each assertion of the extension suite catches. It runs the suite in git worktrees in the operating system's temporary folder and removes them at the end, so the checkout stays untouched. Run with no mode, the script prints its full usage.
 
-- `measure --out <file>` runs the clean suite three times, then the suite once per planted bug, at `HEAD` or `--commit <ref>`, and writes the result file. A full run takes about an hour (an estimate from a one-file run); `--files <paths>` limits the planted bugs to the named product files. Keep the result file out of the repository.
+- `measure --out <file>` runs the clean suite three times, then the suite once per planted bug, at `HEAD` or `--commit <ref>`, and writes the result file. A measured full run took 20 to 25 minutes with 7 workers, and takes longer on a computer with fewer processor cores; `--files <paths>` limits the planted bugs to the named product files. Keep the result file out of the repository.
 - `sort --in <file>` prints, by test piece, the assertions that catch nothing, the ones that repeat others, the unique ones, and the flaky ones.
 - `prove --in <file> --branch <ref>` reruns every planted bug the result file holds as caught, at the branch's last commit, and exits 1 when one is no longer caught. It prints each lost planted bug with the assertions that caught it in the result file. The script reads the branch's committed state, not the checkout, so commit a cleanup before its proof. A proof takes 30 to 40 minutes (an estimate). It exits 1 with "measure again" when the branch changes product code, because the planted bugs then differ.
 

@@ -17,8 +17,7 @@ const path = require('path');
 const { plantBugs } = require('./planted-bugs-lexer.js');
 
 // The script compares the clean runs to find the assertions whose result
-// differs across them; sort lists them as flaky. Three clean runs rather
-// than one cost about 20 seconds more.
+// differs across them; sort lists them as flaky.
 const CLEAN_RUNS = 3;
 // A planted bug that loops forever has to end, so the script stops each
 // planted bug run at this multiple of the slowest clean run.

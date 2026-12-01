@@ -136,7 +136,7 @@ function measure({ transcript, since, findings }) {
 
   // A file's fix interval runs from the end of its review's first round to
   // the next file's find subagent, or to the check subagent after the last
-  // file. The orchestrator's turns after the check also count as fixes.
+  // file. The main agent's turns after the check also count as fixes.
   const check = agents.find((a) => a.role === 'check');
   const lastTime = Math.max(...mainReplies.map((r) => r.time), ...agents.flatMap((a) => a.segs.map((s) => s.end)));
   const fileEnds = finds.map((a, i) => (i + 1 < finds.length ? finds[i + 1].start : (check ? check.start : Infinity)));
