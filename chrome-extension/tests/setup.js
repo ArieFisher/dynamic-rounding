@@ -35,7 +35,7 @@ global.document = {
   body: { appendChild: () => {}, observe: () => {} },
   head: { appendChild: () => {} },
   // The toast view draws on the page for every warn row the suite records.
-  createElement: () => ({ setAttribute: () => {}, addEventListener: () => {} }),
+  createElement: () => ({ setAttribute: () => {}, addEventListener: () => {}, remove: () => {} }),
 };
 global.window = {
   addEventListener: () => {},
