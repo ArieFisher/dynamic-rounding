@@ -425,7 +425,7 @@ eq('roundDateText: December 13, 2096 at century -> 2000',
   }
 })();
 
-// --- A date shape accepts more than one space between its parts and an ordinal suffix on its day ---
+// --- A date shape holds more than one space between its parts and an ordinal suffix on its day ---
 
 (function dateShapeGapsAndSuffixes() {
   const cases = [
@@ -472,7 +472,7 @@ eq('roundDateText: December 13, 2096 at century -> 2000',
   }
 })();
 
-// --- An all-numeric date with a day above 12 reads its month from the other part, whichever part comes first ---
+// --- In an all-numeric date with a day above 12, the other part stands for the month, whichever part comes first ---
 
 (function allNumericDateWithADayAbove12() {
   const cases = [
@@ -711,7 +711,8 @@ eq('roundTimeCell: an ISO date-time already in the result form is unchanged',
   }
 })();
 
-// A letter after the AM/PM makes it part of a word, so the time has no AM/PM.
+// --- A letter after the AM/PM makes it part of a word, so the time has no AM/PM ---
+
 (function clockTimeMeridiemInsideAWord() {
   const cases = [
     ['11:45 AMD',    '11:00 AMD'],
@@ -723,7 +724,7 @@ eq('roundTimeCell: an ISO date-time already in the result form is unchanged',
   }
 })();
 
-// --- A time reads hour 0 to 23 on the 24-hour clock, minutes to 59, and seconds to 59 ---
+// --- A clock time holds hour 0 to 23 on the 24-hour clock, minutes to 59, and seconds to 59, and any other time stays as written ---
 
 (function clockTimePartsInRange() {
   const cases = [
@@ -738,20 +739,35 @@ eq('roundTimeCell: an ISO date-time already in the result form is unchanged',
     ['23:60:00',  'minute', null],
   ];
   for (const [text, granularity, expected] of cases) {
-    eq(`clock time: "${text}" at ${granularity} becomes ${JSON.stringify(expected)}`,
+    eq(`clock time: "${text}" at ${granularity} ${expected === null ? 'stays as written' : `becomes "${expected}"`}`,
       roundTimeCell(text, granularity), expected);
   }
 })();
 
-// --- A digit after the minutes or seconds, or a decimal fraction anywhere after the time, decides how the time reads ---
+// --- A digit after the minutes or seconds leaves the text with no clock time ---
 
-(function clockTimeNeighbors() {
-  eq('clock time: "12:345" becomes "10:350"', simplifyColumn(['12:345'], {}), ['10:350']);
-  eq('clock time: "9:456 units" becomes "9:450 units"', simplifyColumn(['9:456 units'], {}), ['9:450 units']);
-  eq('clock time: "14:30 and 2.5" at hour becomes "15:00 and 2.5"',
-    roundTimeCell('14:30 and 2.5', 'hour'), '15:00 and 2.5');
-  eq('clock time: "Lap 3:43.13" at hour stays as written', roundTimeCell('Lap 3:43.13', 'hour'), null);
-  eq('clock time: "Lap 3:43.13" at minute stays as written', roundTimeCell('Lap 3:43.13', 'minute'), null);
+(function clockTimeFollowedByADigit() {
+  const cases = [
+    ['12:345',      '10:350'],
+    ['9:456 units', '9:450 units'],
+  ];
+  for (const [text, expected] of cases) {
+    eq(`"${text}" holds no clock time and becomes "${expected}"`, simplifyColumn([text], {}), [expected]);
+  }
+})();
+
+// --- A decimal fraction directly after a clock time keeps the time as written ---
+
+(function clockTimeFollowedByAFraction() {
+  const cases = [
+    ['Lap 3:43.13',    'hour',   null],
+    ['Lap 3:43.13',    'minute', null],
+    ['14:30 and 2.5',  'hour',   '15:00 and 2.5'],
+  ];
+  for (const [text, granularity, expected] of cases) {
+    eq(`clock time: "${text}" at ${granularity} ${expected === null ? 'stays as written' : `becomes "${expected}"`}`,
+      roundTimeCell(text, granularity), expected);
+  }
 })();
 
 // --- A letter after an ISO date-time makes it no ISO date-time ---
@@ -1173,8 +1189,23 @@ eq('roundTimeCell: an ISO date-time already in the result form is unchanged',
   }
 })();
 
-// A letter after an uppercase marker makes it part of a word, so the year
-// before it rounds.
+// --- At offset 1, a one-digit era year stays as written and the cell's other numbers round ---
+
+(function oneDigitEraYearAtPositiveOffset() {
+  const cases = [
+    ['5 BC and 12,345',   '5 BC and 10,000'],
+    ['9 B.C. and 12,345', '9 B.C. and 10,000'],
+    ['AD 7 and 12,345',   'AD 7 and 10,000'],
+    ['A.D. 5 and 12,345', 'A.D. 5 and 10,000'],
+  ];
+  for (const [text, expected] of cases) {
+    eq(`era-marked year at offset 1: "${text}" becomes "${expected}"`,
+      simplifyColumn([text], { offsetTop: 1, offsetOther: 1 }), [expected]);
+  }
+})();
+
+// --- A letter after an uppercase marker makes it part of a word, so the year before it rounds ---
+
 (function eraMarkerInsideAWordLeavesTheYear() {
   const cases = [
     ['1066 ADD and 12,345', '1,000 ADD and 10,000'],
