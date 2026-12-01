@@ -187,7 +187,7 @@
 // The CSS string injected by ensureTablePillboxStyleInjected contains a
 //       :focus-visible rule with `outline` and `!important`.
 
-(function accessibilityAC2_focusVisibleCSS() {
+(function accessibility_focusVisibleCSS() {
   const src = allContentSrc; // table pillbox CSS lives in table-pillbox-view.js
 
   eq('accessibility: content.js CSS contains :focus-visible selector',
@@ -214,7 +214,7 @@
 // geometry literals must only appear as constant declarations.
 // Soft check: the constant names TABLE_PILLBOX_DOT_PX etc. appear in the CSS template block.
 
-(function tablePillboxAC_constantsUsedInCSS() {
+(function tablePillbox_constantsUsedInCSS() {
   const src = allContentSrc; // table pillbox geometry lives in table-pillbox-view.js
 
   // The CSS function body should contain interpolations of the constants, not bare literals.
@@ -227,10 +227,10 @@
     fnBody.includes('TABLE_PILLBOX_HIT_PAD_PX'), true);
   eq('expanding-table-pillbox: TABLE_PILLBOX_DOT_PX referenced in ensureTablePillboxStyleInjected',
     fnBody.includes('TABLE_PILLBOX_DOT_PX'), true);
-  eq('expanding-table-pillbox: TABLE_PILLBOX_PILL_WIDTH_PX referenced in ensureTablePillboxStyleInjected',
-    fnBody.includes('TABLE_PILLBOX_PILL_WIDTH_PX'), true);
-  eq('expanding-table-pillbox: TABLE_PILLBOX_PILL_HEIGHT_PX referenced in ensureTablePillboxStyleInjected',
-    fnBody.includes('TABLE_PILLBOX_PILL_HEIGHT_PX'), true);
+  eq('expanding-table-pillbox: TABLE_PILLBOX_EXPANDED_WIDTH_PX referenced in ensureTablePillboxStyleInjected',
+    fnBody.includes('TABLE_PILLBOX_EXPANDED_WIDTH_PX'), true);
+  eq('expanding-table-pillbox: TABLE_PILLBOX_EXPANDED_HEIGHT_PX referenced in ensureTablePillboxStyleInjected',
+    fnBody.includes('TABLE_PILLBOX_EXPANDED_HEIGHT_PX'), true);
   eq('expanding-table-pillbox: TABLE_PILLBOX_KNOB_PX referenced in ensureTablePillboxStyleInjected',
     fnBody.includes('TABLE_PILLBOX_KNOB_PX'), true);
   eq('expanding-table-pillbox: TABLE_PILLBOX_COLOR_ON referenced in ensureTablePillboxStyleInjected',

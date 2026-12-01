@@ -1,6 +1,6 @@
 // The table pillbox on each data table (table-pillbox-view.js).
 
-// --- Animation parameters and dispatch ---
+// --- The pulse's animation, and the whole-table outline when no cell matches ---
 
 // CSS string: capture style.textContent from ensureHighlightStyleInjected().
 // We patch document.createElement to intercept the style element before injection.
@@ -44,10 +44,9 @@
   eq('rangePulse CSS: .dr-ext-active-flash class still present (no regression)',
     capturedCss !== null && capturedCss.includes('dr-ext-active-flash'), true);
 
-  // The whole-table pulse draws its outline inside the table's edge, so a box
-  // around the table that cuts off its content at the table's edge never cuts
-  // the outline off. Every outline offset in the whole-table keyframes is
-  // negative.
+  // The comment in ensureHighlightStyleInjected in table-pillbox-view.js holds
+  // the reason the whole-table outline sits inside the table's edge. Every
+  // outline offset in the whole-table keyframes is negative.
   const flashKeyframes = capturedCss &&
     (capturedCss.match(/@keyframes drExtActiveFlash\s*\{[\s\S]*?\n\s*\}/) || [])[0];
   const flashOffsets = flashKeyframes
@@ -57,8 +56,6 @@
     flashOffsets.length > 0 && flashOffsets.every((px) => px < 0), true);
 })();
 
-// Dispatch: flashRangePulse(table, null) must delegate to flashActiveTable,
-// which adds 'dr-ext-active-flash' to table.classList.
 (function rangePulseNullRangesDispatch() {
   const classes = new Set();
   const mockTable = {
@@ -72,12 +69,10 @@
 
   flashRangePulse(mockTable, null);
 
-  eq('rangePulse dispatch: null ranges adds dr-ext-active-flash (whole-table path)',
+  eq('pulse: a blank range expression outlines the whole table',
     classes.has('dr-ext-active-flash'), true);
 })();
 
-// Dispatch: flashRangePulse(table, ranges) with zero matching cells falls back
-// to flashActiveTable (same class added).
 (function rangePulseEmptyCellsFallback() {
   const classes = new Set();
   const mockTable = {
@@ -93,7 +88,7 @@
   const ranges = [{ colMin: 0, colMax: 2, rowMin: 0, rowMax: 5 }];
   flashRangePulse(mockTable, ranges);
 
-  eq('rangePulse dispatch: non-null ranges with no matching cells falls back to whole-table flash',
+  eq('pulse: a range expression that matches no cell outlines the whole table',
     classes.has('dr-ext-active-flash'), true);
 })();
 
@@ -461,7 +456,7 @@
     top, expectedTop);
 })();
 
-// --- /: the two directions of a press ---
+// --- The two directions of a press ---
 // A press on a table showing the original simplifies it; a press on a simplified table resets
 // it. Each direction is driven here through the call the press path makes.
 // We verify the outcome on the table rather than inspecting private calls.
@@ -593,7 +588,7 @@
 // We use createTablePillbox (with DOM stubs) to get real event listeners,
 // then simulate pointerdown→click on a table that has rounded cells.
 
-(function accessibilityAC3_buttonClickTogglesState() {
+(function accessibility_buttonClickTogglesState() {
   const appendedToBody = [];
   const origCreateEl = global.document.createElement;
   const origDocBody = global.document.body;
@@ -794,7 +789,7 @@
 
   global.window.getComputedStyle = origGetComputedStyle;
 
-  eq('visGate: visibility:hidden table → buttonEl.style.display is "none"',
+  eq('a table with visibility hidden hides its table pillbox',
     buttonEl.style.display, 'none');
 })();
 
@@ -808,7 +803,7 @@
 
   positionTablePillbox(table, buttonEl);
 
-  eq('visGate: zero-area rect table → buttonEl.style.display is "none"',
+  eq('a table with a zero-area box hides its table pillbox',
     buttonEl.style.display, 'none');
 })();
 
@@ -830,7 +825,7 @@
   global.window.scrollX = origScrollX;
   global.window.scrollY = origScrollY;
 
-  eq('visGate: normal visible table → buttonEl.style.display is "" (shown)',
+  eq('a visible table shows its table pillbox',
     buttonEl.style.display, '');
 })();
 
@@ -838,12 +833,10 @@
 // A table inside a scrolling page area: the table pillbox hides while its spot is cut off
 // ---------------------------------------------------------------------------
 //
-// A web application such as a chat page scrolls a page area, not the window.
-// The table pillbox sits in the page body, so the area's edges never cut it off.
-// positionTablePillbox hides the table pillbox while the dot's centre sits outside the box
-// of any ancestor whose overflow cuts off its content, on the axis that
-// ancestor cuts. The dot's centre sits TABLE_PILLBOX_DOT_PX / 2 inside the table's
-// top-right corner, less the overhang and overlap.
+// The comment on isTablePillboxSpotClipped in table-pillbox-view.js holds the
+// reason the table pillbox hides while its spot is cut off. The dot's centre
+// sits TABLE_PILLBOX_DOT_PX / 2 inside the table's top-right corner, less the
+// overhang and overlap.
 
 // Builds table → ancestors[0] → ancestors[1] → … → body. Each ancestor spec
 // holds its overflow on both axes and its box.
@@ -1012,9 +1005,8 @@ const CLIP_PANEL_BOX = { top: 100, bottom: 700, left: 0, right: 1000, width: 100
 // Scroll wiring: a scroll inside a page area moves every table pillbox
 // ---------------------------------------------------------------------------
 //
-// A scroll event fires on the element that scrolled and does not bubble, so a
-// plain window listener runs on the window's own scroll alone. The capture
-// phase on the window runs on every scroll on the page.
+// The comment on ensureScrollResizeListeners in table-pillbox-view.js holds
+// the reason the scroll listener runs in the capture phase.
 
 (function scrollWiring_captureListenerRepositionsEveryTablePillbox() {
   const listeners = [];
@@ -1054,13 +1046,13 @@ const CLIP_PANEL_BOX = { top: 100, bottom: 700, left: 0, right: 1000, width: 100
 })();
 
 // =============================================================================
-// New AC tests
+// The expanded table pillbox: presses by pointer kind and collapse
 // =============================================================================
 
 // --- Knob travel with the default geometry ---
-// TABLE_PILLBOX_KNOB_TRAVEL_PX === TABLE_PILLBOX_PILL_WIDTH_PX - TABLE_PILLBOX_KNOB_PX - 2*TABLE_PILLBOX_KNOB_INSET_PX === 12
+// TABLE_PILLBOX_KNOB_TRAVEL_PX === TABLE_PILLBOX_EXPANDED_WIDTH_PX - TABLE_PILLBOX_KNOB_PX - 2*TABLE_PILLBOX_KNOB_INSET_PX === 12
 
-(function tablePillboxAC_knobTravelDerivation() {
+(function tablePillbox_knobTravelDerivation() {
   eq('expanding-table-pillbox: a 28 px expanded width, a 12 px knob, and 2 px insets give a 12 px knob travel',
     TABLE_PILLBOX_KNOB_TRAVEL_PX, 12);
 })();
@@ -1069,7 +1061,7 @@ const CLIP_PANEL_BOX = { top: 100, bottom: 700, left: 0, right: 1000, width: 100
 // pointerType 'mouse'/'': intent:toggleTable published, aria-pressed updates.
 // We create a real button via createTablePillbox (with DOM stubs).
 
-(function tablePillboxAC_mouseClick_togglesState() {
+(function tablePillbox_mouseClick_togglesState() {
   const appendedToBody = [];
   const origCreateEl = global.document.createElement;
   const origDocBody = global.document.body;
@@ -1149,7 +1141,7 @@ const CLIP_PANEL_BOX = { top: 100, bottom: 700, left: 0, right: 1000, width: 100
 // --- Touch first tap expands, does NOT toggle ---
 // pointerType 'touch' first tap → adds .expanded, aria-pressed unchanged
 
-(function tablePillboxAC_touchFirstTap_expandsOnly() {
+(function tablePillbox_touchFirstTap_expandsOnly() {
   const table = makeTablePillboxTestTable([{ tag: 'td', text: '1,000' }]);
   const appendedToBody = [];
   const origCreateEl = global.document.createElement;
@@ -1235,7 +1227,7 @@ const CLIP_PANEL_BOX = { top: 100, bottom: 700, left: 0, right: 1000, width: 100
 // --- Touch second tap toggles and refreshes expansion ---
 // second tap on already-expanded → publishes intent:toggleTable, updates aria-pressed
 
-(function tablePillboxAC_touchSecondTap_togglesState() {
+(function tablePillbox_touchSecondTap_togglesState() {
   const appendedToBody = [];
   const origCreateEl = global.document.createElement;
   const origDocBody = global.document.body;
@@ -1325,7 +1317,7 @@ const CLIP_PANEL_BOX = { top: 100, bottom: 700, left: 0, right: 1000, width: 100
 // --- Pen pointer behaves like touch (two-tap flow) ---
 // pointerType 'pen' uses same expand-then-toggle path as 'touch'
 
-(function tablePillboxAC_penPointer_behavesLikeTouch() {
+(function tablePillbox_penPointer_behavesLikeTouch() {
   const appendedToBody = [];
   const origCreateEl = global.document.createElement;
   const origDocBody = global.document.body;
@@ -1404,7 +1396,7 @@ const CLIP_PANEL_BOX = { top: 100, bottom: 700, left: 0, right: 1000, width: 100
 // after .expanded is added, TABLE_PILLBOX_AUTO_COLLAPSE_MS ms later .expanded is removed.
 // We fake setTimeout to capture and drain the queued callback synchronously.
 
-(function tablePillboxAC_autoCollapse_timer() {
+(function tablePillbox_autoCollapse_timer() {
   const appendedToBody = [];
   const origCreateEl = global.document.createElement;
   const origDocBody = global.document.body;
@@ -1496,7 +1488,7 @@ const CLIP_PANEL_BOX = { top: 100, bottom: 700, left: 0, right: 1000, width: 100
 //            pointerdown inside preserves .expanded.
 // We test via the global document pointerdown listener that createTablePillbox registers.
 
-(function tablePillboxAC_tapOutside_collapses() {
+(function tablePillbox_tapOutside_collapses() {
   // We need to capture the global 'pointerdown' listener added to document.
   // Reset globalTapCollapseAdded so createTablePillbox re-registers it on our stub.
   const origTapCollapseAdded = globalTapCollapseAdded;
@@ -1598,7 +1590,7 @@ const CLIP_PANEL_BOX = { top: 100, bottom: 700, left: 0, right: 1000, width: 100
     buttonEl.classList.contains('expanded'), false);
 })();
 
-(function tablePillboxAC_tapInside_preservesExpanded() {
+(function tablePillbox_tapInside_preservesExpanded() {
   // Reset so the listener gets re-registered on our stubbed document.addEventListener
   const origTapCollapseAdded2 = globalTapCollapseAdded;
   globalTapCollapseAdded = false;
@@ -1694,12 +1686,8 @@ const CLIP_PANEL_BOX = { top: 100, bottom: 700, left: 0, right: 1000, width: 100
 })();
 
 // =============================================================================
-// createTablePillbox click rebind logic
+// A press on another table's table pillbox moves the active table
 // =============================================================================
-//
-// Helper: create a real table pillbox via createTablePillbox with DOM stubs,
-// then return { buttonEl, sentMessages } so callers can dispatch events and
-// inspect chrome.runtime.sendMessage calls.
 //
 // The caller is responsible for resetting lastRightClickedTable before and
 // after each sub-test, and for restoring chrome.runtime.sendMessage.
@@ -1765,7 +1753,8 @@ const CLIP_PANEL_BOX = { top: 100, bottom: 700, left: 0, right: 1000, width: 100
 })();
 
 // ---------------------------------------------------------------------------
-// same assertions as mouse
+// A second touch tap on a different table's table pillbox → that table becomes
+// active, one state:tableSwitched, and the table rounds
 // ---------------------------------------------------------------------------
 
 (function sidebarRebind_touch_differentTable() {
@@ -2299,13 +2288,13 @@ const CLIP_PANEL_BOX = { top: 100, bottom: 700, left: 0, right: 1000, width: 100
 // and then firing the actual captured 'intent:menuClicked' onMessage listener
 // against that same target, builds exactly one table pillbox.
 // ---------------------------------------------------------------------------
-(function doubleInvocation_contextmenuAndMenuClicked_noDuplicateWidget() {
+(function doubleInvocation_contextmenuAndMenuClicked_noDuplicateTablePillbox() {
   // A minimal div-based "grid" using the same ARIA-free, querySelectorAll-less
   // fallback shape GridAdapter already supports (repetitive children). Each
   // cell holds one text piece, the way a page element holds its text, so the
   // data test reads it. The values sit on their own step, so a pass writes
-  // nothing. This fixture only needs to prove marker/widget bookkeeping, not
-  // actual cell rewriting (covered elsewhere).
+  // nothing. This fixture only needs to prove marker/table pillbox
+  // bookkeeping, not actual cell rewriting (covered elsewhere).
   function makeCell(text) { return withTextPiece({ nodeType: 1, textContent: text, children: [] }); }
   function makeRow(texts) { return { nodeType: 1, className: 'row', children: texts.map(makeCell) }; }
   const rows = [
@@ -2390,7 +2379,7 @@ const CLIP_PANEL_BOX = { top: 100, bottom: 700, left: 0, right: 1000, width: 100
     eq('double-invocation: the bus registered its message listener', messageListeners.length, 1);
     if (typeof contextmenuHandler !== 'function' || messageListeners.length === 0) return;
 
-    // --- First right-click: new grid discovered via walk-up -> registered + widget built ---
+    // --- First right-click: new grid discovered via walk-up -> registered + table pillbox built ---
     contextmenuHandler({ target: clickTarget });
 
     eq('double-invocation: first contextmenu builds exactly one table pillbox',
@@ -2400,15 +2389,15 @@ const CLIP_PANEL_BOX = { top: 100, bottom: 700, left: 0, right: 1000, width: 100
     // ends at this grid, since opts.isRegistered reports it. ---
     contextmenuHandler({ target: clickTarget });
 
-    eq('double-invocation: second contextmenu on the same grid builds NO second widget',
+    eq('double-invocation: second contextmenu on the same grid builds NO second table pillbox',
       buttonCreateCount, 1);
 
     // --- intent:menuClicked dispatch against the same last-right-clicked element:
-    // must reuse the existing widget too, not build another. ---
+    // must reuse the existing table pillbox too, not build another. ---
     const beforeMenuClick = sentMessages.length;
     fireMessage({ topic: 'intent:menuClicked' });
 
-    eq('double-invocation: intent:menuClicked on an already registered grid builds NO widget',
+    eq('double-invocation: intent:menuClicked on an already registered grid builds NO table pillbox',
       buttonCreateCount, 1);
     // Exact sequence, not presence. The right-click above CONNECTED this
     // grid, and the press path, which reads nothing about the sidebar, makes a

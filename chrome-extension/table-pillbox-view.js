@@ -13,11 +13,11 @@
  */
 
 const TABLE_PILLBOX_DOT_PX = 10;
-const TABLE_PILLBOX_PILL_WIDTH_PX = 28;
-const TABLE_PILLBOX_PILL_HEIGHT_PX = 16;
+const TABLE_PILLBOX_EXPANDED_WIDTH_PX = 28;
+const TABLE_PILLBOX_EXPANDED_HEIGHT_PX = 16;
 const TABLE_PILLBOX_KNOB_PX = 12;
 const TABLE_PILLBOX_KNOB_INSET_PX = 2;
-const TABLE_PILLBOX_KNOB_TRAVEL_PX = TABLE_PILLBOX_PILL_WIDTH_PX - TABLE_PILLBOX_KNOB_PX - 2 * TABLE_PILLBOX_KNOB_INSET_PX;
+const TABLE_PILLBOX_KNOB_TRAVEL_PX = TABLE_PILLBOX_EXPANDED_WIDTH_PX - TABLE_PILLBOX_KNOB_PX - 2 * TABLE_PILLBOX_KNOB_INSET_PX;
 const TABLE_PILLBOX_HIT_PAD_PX = 7;
 const TABLE_PILLBOX_DOT_OVERLAP_PX = 8;
 const TABLE_PILLBOX_DOT_OVERHANG_PX = 2;
@@ -34,7 +34,7 @@ const TABLE_PILLBOX_CLIP_WALK_CAP = 100;
 // The view places the table pillbox after this wait, so the page's entrance
 // animations and centering have run before it measures the table's box.
 const TABLE_PILLBOX_POSITION_DELAY_MS = 150;
-// Must stay longer than the pulse animation (0.6 s, run twice), so the
+// Must stay longer than both runs of the drExtRangePulse animation, so the
 // animation ends first.
 const PULSE_CLEANUP_MS = 1500;
 // Overflow values that cut off an element's content at its box.
@@ -80,8 +80,8 @@ function ensureTablePillboxStyleInjected() {
     const select = (suffix) => buttons.map((b) => b + suffix).join(',\n');
     return `
     ${select(' .dr-ext-table-pillbox-dot')} {
-      width: ${TABLE_PILLBOX_PILL_WIDTH_PX}px;
-      height: ${TABLE_PILLBOX_PILL_HEIGHT_PX}px;
+      width: ${TABLE_PILLBOX_EXPANDED_WIDTH_PX}px;
+      height: ${TABLE_PILLBOX_EXPANDED_HEIGHT_PX}px;
       border-radius: 999px;
     }
     ${select(' .dr-ext-table-pillbox-knob')} {
@@ -139,10 +139,10 @@ function ensureTablePillboxStyleInjected() {
   tablePillboxStyleInjected = true;
 }
 
-// The table pillbox sits in the page body, outside every page area, so
-// positionTablePillbox hides it while its spot is out of a page area's view.
-// x and y are window coordinates. The walk stops at the page body, whose
-// overflow the window scroll covers.
+// The table pillbox sits in the page body, outside every ancestor of the
+// table, so positionTablePillbox hides it while its spot sits outside an
+// ancestor that cuts off its content. x and y are window coordinates. The
+// walk stops at the page body, whose overflow the window scroll covers.
 function isTablePillboxSpotClipped(table, x, y) {
   let el = table.parentElement;
   for (let i = 0; el && el !== document.body && i < TABLE_PILLBOX_CLIP_WALK_CAP; i++) {
@@ -334,7 +334,7 @@ function flashActiveTable(table) {
 }
 
 /**
- * Pulse a faint blue-and-white border around the range expression's cells.
+ * Pulses a border around the range expression's cells.
  * The overlay goes in the page body so it never wraps or alters the page's
  * cells. Cells come from the table adapter, because table.rows and row.cells
  * exist only on native tables.
@@ -351,8 +351,9 @@ function flashRangePulse(table, ranges) {
     const cells = adapterRows[r].getCells();
     for (let c = 0; c < cells.length; c++) {
       // The cell's grid column, the same number the rounding pass gates on,
-      // so the pulse frames the cells the range actually rounds even where a
-      // merge moves a cell away from its position in the row read.
+      // so the pulse frames the cells the range expression actually rounds
+      // even where a merged cell moves a cell away from its position in the
+      // row read.
       if (isInRanges(r, cells[c].columnIndex, ranges)) {
         matchedCells.push(cells[c].el);
       }
@@ -360,7 +361,7 @@ function flashRangePulse(table, ranges) {
   }
 
   if (matchedCells.length === 0) {
-    // A range outside the table matches no cells.
+    // A range expression outside the table matches no cells.
     flashActiveTable(table);
     return;
   }
