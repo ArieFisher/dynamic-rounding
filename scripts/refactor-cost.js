@@ -153,11 +153,11 @@ function measure({ transcript, since, findings }) {
 
   const firstRows = [];
   const fixRows = [];
-  const orchFirst = mainReplies.filter((r) => !isFix(r.time));
-  const orchFixes = mainReplies.filter((r) => isFix(r.time));
-  firstRows.push({ role: 'orchestrator agent', pass: 'first', runs: 1, ms: Math.max(0, lastTime - since - fixMs - subMs(true)), ...sum(orchFirst) });
-  if (orchFixes.length) {
-    fixRows.push({ role: 'orchestrator agent', pass: 'fixes', runs: 1, ms: Math.max(0, fixMs - subMs(false)), ...sum(orchFixes) });
+  const orchestratorAgentFirst = mainReplies.filter((r) => !isFix(r.time));
+  const orchestratorAgentFixes = mainReplies.filter((r) => isFix(r.time));
+  firstRows.push({ role: 'orchestrator agent', pass: 'first', runs: 1, ms: Math.max(0, lastTime - since - fixMs - subMs(true)), ...sum(orchestratorAgentFirst) });
+  if (orchestratorAgentFixes.length) {
+    fixRows.push({ role: 'orchestrator agent', pass: 'fixes', runs: 1, ms: Math.max(0, fixMs - subMs(false)), ...sum(orchestratorAgentFixes) });
   }
   for (const role of [...ROLES, 'other']) {
     const mine = agents.filter((a) => a.role === role);
@@ -173,20 +173,20 @@ function measure({ transcript, since, findings }) {
 
   const firstTokens = (agent) => (agent ? sum(agent.segs[0].replies).tokens : 0);
   const files = finds.map((a, i) => {
-    const window = orchFirst.filter((r) => r.time >= a.start && r.time < fileEnds[i]);
+    const window = orchestratorAgentFirst.filter((r) => r.time >= a.start && r.time < fileEnds[i]);
     return {
       file: a.file,
       lines: countLines(a.file),
       findings: countFindings(findings, a.file),
       turns: window.length,
       context: window.length ? window[0].context : 0,
-      orchestrator: sum(window).tokens,
+      orchestratorAgent: sum(window).tokens,
       find: firstTokens(a),
       action: firstTokens(agents.find((b) => b.role === 'action' && b.file === a.file)),
       review: firstTokens(reviewOf(a.file)),
     };
   });
-  const setup = orchFirst.filter((r) => r.time < finds[0].start);
+  const setup = orchestratorAgentFirst.filter((r) => r.time < finds[0].start);
   return { rows, files, setup: { turns: setup.length, tokens: sum(setup).tokens }, elapsed: lastTime - since };
 }
 
@@ -253,7 +253,7 @@ function format(result, label) {
     '',
     `Orchestrator agent, first pass, by file (setup before the first file: ${setup.turns} turns, ${tokens(setup.tokens)})`,
     table(['File', 'Lines', 'Turns', 'Context at start', 'Tokens'],
-      files.map((f) => [f.file, f.lines, f.turns, tokens(f.context), tokens(f.orchestrator)])),
+      files.map((f) => [f.file, f.lines, f.turns, tokens(f.context), tokens(f.orchestratorAgent)])),
     '',
     'Find, action, and review, by file',
     table(['File', 'Lines', 'Findings', 'Find', 'Action', 'Review'],
