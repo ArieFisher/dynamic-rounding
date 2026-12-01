@@ -2563,7 +2563,7 @@ function recordAppendedChildren(el) {
 // to the model.
 // ---------------------------------------------------------------------------
 /**
- * @param {{captureMarks?: string[], pageAnswers?: boolean}} [opts] captureMarks: the mark word of each capture mark element the page holds. pageAnswers: false makes the tab answer no request, which shows the sidebar's state before any answer arrives.
+ * @param {{captureMarks?: string[], pageAnswers?: boolean, holdTopics?: string[], noTabs?: boolean, windowId?: number, fakeTimers?: boolean, recordSaves?: boolean}} [opts] captureMarks: the mark word of each capture mark element the page holds. pageAnswers: false makes the tab answer no request, which shows the sidebar's state before any answer arrives. holdTopics: the request topics whose answer waits until the test calls answerHeld. noTabs: the page has no tabs interface. windowId: the window the tab lookup reports. fakeTimers: timers wait until the test calls runTimers. recordSaves: a saved capture file lands in saves, and a revoked file address in revokedUrls.
  */
 function makeIssue251SidebarHarness(opts) {
   const roundingSrc = sourceByName('lib/dr-number/rounding.js');
@@ -2572,18 +2572,36 @@ function makeIssue251SidebarHarness(opts) {
     return null;
   }
 
-  function makeEl() {
+  // A fake element: it keeps what the sidebar writes (attributes, classes,
+  // children with a parent link, listeners, dataset values) and a box size a
+  // test sets with setBox. A body or the document shares the builder, so one
+  // listener and child rule serves all three.
+  function makeEl(tagName, sharedClasses) {
     const listeners = {};
-    const classes = new Set();
-    return {
-      addEventListener(type, fn) {
+    const classes = sharedClasses || new Set();
+    const attributes = {};
+    const queried = {};
+    let ownText = '';
+    let html = '';
+    let box = { left: 0, top: 0, width: 0, height: 0 };
+    const el = {
+      tagName: tagName ? tagName.toUpperCase() : 'DIV',
+      addEventListener(type, fn, options) {
         if (!listeners[type]) listeners[type] = [];
-        listeners[type].push(fn);
+        listeners[type].push({ fn, once: !!(options && options.once) });
       },
       // fire: drive a captured listener the way a real control event would —
       // lets a test trigger sidebar.js's applyNow path.
-      fire(type, evt) { (listeners[type] || []).forEach((fn) => fn(evt)); },
-      removeEventListener() {},
+      fire(type, evt) {
+        (listeners[type] || []).slice().forEach((entry) => {
+          if (entry.once) el.removeEventListener(type, entry.fn);
+          entry.fn(evt);
+        });
+      },
+      removeEventListener(type, fn) {
+        listeners[type] = (listeners[type] || []).filter((entry) => entry.fn !== fn);
+      },
+      listenerCount(type) { return (listeners[type] || []).length; },
       classList: {
         add(cls) { classes.add(cls); },
         remove(cls) { classes.delete(cls); },
@@ -2593,37 +2611,71 @@ function makeIssue251SidebarHarness(opts) {
           if (shouldHave) classes.add(cls); else classes.delete(cls);
         },
       },
-      style: {}, value: '', checked: false, disabled: false, textContent: '', innerHTML: '',
-      children: [], appendChild() {}, querySelector() { return makeEl(); }, querySelectorAll() { return []; },
-      getBoundingClientRect() { return { top: 0, left: 0, width: 0, height: 0, bottom: 0, right: 0 }; },
-      matches() { return false; }, closest() { return null; }, dataset: {},
-      setAttribute() {}, getAttribute() { return null; }, removeAttribute() {},
+      style: {}, value: '', checked: false, disabled: false,
+      children: [], parentElement: null, parentNode: null, dataset: {},
+      appendChild(child) {
+        if (child.parentElement) child.parentElement.removeChild(child);
+        el.children.push(child);
+        child.parentElement = el;
+        child.parentNode = el;
+        return child;
+      },
+      removeChild(child) {
+        const at = el.children.indexOf(child);
+        if (at !== -1) el.children.splice(at, 1);
+        child.parentElement = null;
+        child.parentNode = null;
+        return child;
+      },
+      remove() { if (el.parentElement) el.parentElement.removeChild(el); },
+      // One child per selector, so a test reaches the element the sidebar
+      // grabbed.
+      querySelector(selector) {
+        if (!queried[selector]) {
+          queried[selector] = makeEl();
+          el.appendChild(queried[selector]);
+        }
+        return queried[selector];
+      },
+      querySelectorAll() { return []; },
+      // A click on an anchor with a download name is a saved file.
+      click() {
+        el.fire('click', {});
+        if (el.tagName === 'A') downloads.push({ download: el.download, href: el.href });
+      },
+      setBox(next) { box = Object.assign({}, box, next); },
+      getBoundingClientRect() {
+        return Object.assign({}, box, { right: box.left + box.width, bottom: box.top + box.height });
+      },
+      matches() { return false; }, closest() { return null; },
+      setAttribute(name, value) { attributes[name] = String(value); },
+      getAttribute(name) { return name in attributes ? attributes[name] : null; },
+      hasAttribute(name) { return name in attributes; },
+      removeAttribute(name) { delete attributes[name]; },
     };
+    // The text of an element with children is its children's text; a write
+    // replaces the children, as in a page.
+    Object.defineProperty(el, 'textContent', {
+      configurable: true,
+      get() { return el.children.length ? el.children.map((c) => c.textContent).join('') : ownText; },
+      set(value) { el.children.length = 0; ownText = String(value); },
+    });
+    Object.defineProperty(el, 'innerHTML', {
+      configurable: true,
+      get() { return html; },
+      set(value) { html = value; el.children.length = 0; ownText = ''; },
+    });
+    return el;
   }
 
+  const downloads = [];
   const statusEl = makeEl();
   const enabledEl = makeEl();
   const rangeExprEl = makeEl();
 
   const bodyClasses = new Set();
-  const bodyListeners = {};
-  const captureBody = {
-    classList: {
-      add(cls) { bodyClasses.add(cls); },
-      remove(cls) { bodyClasses.delete(cls); },
-      contains(cls) { return bodyClasses.has(cls); },
-      toggle(cls, force) {
-        if (force === undefined) {
-          if (bodyClasses.has(cls)) bodyClasses.delete(cls); else bodyClasses.add(cls);
-        } else if (force) bodyClasses.add(cls); else bodyClasses.delete(cls);
-      },
-    },
-    addEventListener(type, fn) {
-      if (!bodyListeners[type]) bodyListeners[type] = [];
-      bodyListeners[type].push(fn);
-    },
-    get offsetWidth() { return 0; },
-  };
+  const captureBody = makeEl('BODY', bodyClasses);
+  Object.defineProperty(captureBody, 'offsetWidth', { get() { return 0; } });
 
   // Memoized: sidebar.js grabs each control once at module level and attaches
   // listeners to it; a test must be able to reach that SAME element (via
@@ -2634,8 +2686,7 @@ function makeIssue251SidebarHarness(opts) {
     markEl.dataset.mark = mark;
     return markEl;
   });
-  const captureDoc = {
-    addEventListener() {},
+  const captureDoc = Object.assign(makeEl('DOCUMENT'), {
     querySelectorAll: (selector) => (selector === '.capture-mark' ? captureMarkEls : []),
     readyState: 'complete',
     body: captureBody,
@@ -2643,8 +2694,8 @@ function makeIssue251SidebarHarness(opts) {
       if (!elsById[id]) elsById[id] = makeEl();
       return elsById[id];
     },
-    createElement() { return makeEl(); },
-  };
+    createElement(tag) { return makeEl(tag); },
+  });
 
   // The model's settings differ from the shipped defaults on two controls,
   // so a handler that pulls is distinguishable from one that resets: after
@@ -2652,18 +2703,32 @@ function makeIssue251SidebarHarness(opts) {
   const modelSettings = Object.assign({}, DR_DEFAULTS, { enabled: false, rangeExpr: 'B2:E8' });
   let onMessageHandler = null;
   const tabMessages = [];
+  // The answers a request gets: holdTopics keep the answer until the test
+  // releases it; answers[topic] (a value, or a function of the request)
+  // replaces the default answer.
+  const holdTopics = (opts && opts.holdTopics) || [];
+  const held = [];
+  const answers = {};
   const captureChrome = {
     runtime: {
       onMessage: { addListener(fn) { onMessageHandler = fn; } },
       sendMessage() {},
+      getManifest: () => ({ version: '0.0.0' }),
       lastError: null,
     },
     tabs: {
-      query(q, cb) { cb([{ id: SIDEBAR_HARNESS_TAB }]); },
+      query(q, cb) { cb([{ id: SIDEBAR_HARNESS_TAB, windowId: opts && opts.windowId }]); },
       sendMessage(tabId, msg, cb) {
         tabMessages.push(msg);
         if (opts && opts.pageAnswers === false) return;
-        if (msg.topic === 'request:activeTable') {
+        if (holdTopics.includes(msg.topic)) {
+          held.push({ topic: msg.topic, msg, answer: cb });
+          return;
+        }
+        if (Object.prototype.hasOwnProperty.call(answers, msg.topic)) {
+          const answer = answers[msg.topic];
+          cb(typeof answer === 'function' ? answer(msg) : answer);
+        } else if (msg.topic === 'request:activeTable') {
           cb({ settings: modelSettings, samples: { top: [], other: [] }, maxMag: 0 });
         } else {
           // The settings apply. Chrome hands back the responder's value on
@@ -2675,12 +2740,30 @@ function makeIssue251SidebarHarness(opts) {
     },
   };
 
+  if (opts && opts.noTabs) delete captureChrome.tabs;
+
+  const timers = [];
+  const saves = [];
+  const revokedUrls = [];
   const savedDoc = global.document;
   const savedChrome = global.chrome;
   const savedWindow = global.window;
+  const savedSetTimeout = global.setTimeout;
+  const savedCreateObjectURL = URL.createObjectURL;
+  const savedRevokeObjectURL = URL.revokeObjectURL;
   global.document = captureDoc;
   global.chrome = captureChrome;
-  global.window = { addEventListener() {}, close() {}, getComputedStyle: () => ({ display: 'block' }) };
+  let windowCloses = 0;
+  global.window = {
+    addEventListener() {}, close() { windowCloses++; }, getComputedStyle: () => ({ display: 'block' }),
+  };
+  if (opts && opts.fakeTimers) {
+    global.setTimeout = (fn, ms) => { timers.push({ fn, ms }); return timers.length; };
+  }
+  if (opts && opts.recordSaves) {
+    URL.createObjectURL = (blob) => { saves.push(blob); return 'blob:sidebar-harness-' + saves.length; };
+    URL.revokeObjectURL = (url) => { revokedUrls.push(url); };
+  }
 
   let evalError = null;
   try {
@@ -2697,12 +2780,43 @@ function makeIssue251SidebarHarness(opts) {
 
   return {
     statusEl, enabledEl, rangeExprEl, bodyClasses, evalError, tabMessages, captureMarkEls,
+    // The page body, for the nodes the sidebar appends to it and the listeners
+    // it registers there.
+    body: captureBody,
+    // Each anchor the sidebar clicked, as { download, href }.
+    downloads,
+    // Requests held by holdTopics, oldest first, as { topic, msg, answer }.
+    held,
+    // Per-topic answers: set answers[topic] to a value, or a function of the
+    // request, to replace the default answer; delete the key to restore it.
+    answers,
+    // The blobs a saved capture file was made from (recordSaves) and the file
+    // addresses revoked.
+    saves, revokedUrls,
+    // The timers the sidebar set under fakeTimers, as { fn, ms }.
+    timers,
+    windowCloses() { return windowCloses; },
+    // Fake the track's size before the press: the drag handler reads the
+    // track's box once, at pointer down.
+    track: captureDoc.getElementById('dualWrap').querySelector('.dual-track'),
     // The settings the redraw read answers with; a test that changes a field
     // changes the next answer.
     modelSettings,
     chromeMock: captureChrome,
     el(id) { return elsById[id]; },
-    dispatch(msg) { onMessageHandler(msg, FROM_SIDEBAR_TAB, () => {}); },
+    // sender: the message's sender; the bound tab's content script when absent.
+    dispatch(msg, sender) { onMessageHandler(msg, sender || FROM_SIDEBAR_TAB, () => {}); },
+    // Answer the oldest held request of a topic with a value, as the page would.
+    answerHeld(topic, value) {
+      const at = held.findIndex((request) => request.topic === topic);
+      const request = held.splice(at, 1)[0];
+      request.answer(value);
+    },
+    // Run every timer set under fakeTimers, in order, and clear the list.
+    runTimers() { timers.splice(0).forEach((timer) => timer.fn()); },
+    // Drive the listeners the sidebar registered on the document.
+    fireDocument(type, evt) { captureDoc.fire(type, evt); },
+    documentListenerCount(type) { return captureDoc.listenerCount(type); },
     hasHandler() { return typeof onMessageHandler === 'function'; },
     /**
      * Run every listener the sidebar registered on the page body for one
@@ -2710,8 +2824,11 @@ function makeIssue251SidebarHarness(opts) {
      * @param {string} type - The event type, e.g. 'click'.
      * @param {object} evt - The event object the listeners receive.
      */
-    fireBody(type, evt) { (bodyListeners[type] || []).forEach((fn) => fn(evt)); },
+    fireBody(type, evt) { captureBody.fire(type, evt); },
     restore() {
+      global.setTimeout = savedSetTimeout;
+      URL.createObjectURL = savedCreateObjectURL;
+      URL.revokeObjectURL = savedRevokeObjectURL;
       global.document = savedDoc;
       global.chrome = savedChrome;
       global.window = savedWindow;
