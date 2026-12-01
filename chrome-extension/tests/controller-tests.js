@@ -377,10 +377,10 @@
 
 // ---------------------------------------------------------------------------
 // Settings live in DR_MODEL, one set per table: a table with none
-// reads as the shipped defaults, setTableSettings merges its patch onto the
-// stored settings (the defaults when none are stored) and publishes the whole
-// new value, and
-// getTableSettings reads back a copy.
+// reads as the shipped defaults, setTableSettings writes the keys it is given
+// over the stored settings (the defaults when none are stored), keeps every
+// other key, and publishes the whole new value, and getTableSettings reads
+// back a copy.
 // ---------------------------------------------------------------------------
 (function appModelSettings_storeTableSettings() {
   const table = { tagName: 'TABLE' };
@@ -400,12 +400,10 @@
     DR_MODEL.getTableSettings(table).offsetTop, 0.25);
   eq('DR_MODEL.setTableSettings: the stored settings carry the shipped defaults for every key not written',
     DR_MODEL.getTableSettings(table).simplifyDates, DR_DEFAULTS.simplifyDates);
-  eq('DR_MODEL.setTableSettings: the resulting state-change carries the whole new value, not a delta',
+  eq('DR_MODEL.setTableSettings: the settings notice carries the whole stored settings, not only the written keys',
     stateChangePayload && stateChangePayload.settings,
     Object.assign({}, DR_DEFAULTS, { offsetTop: 0.25, rangeExpr: 'A1:C9' }));
 
-  // getTableSettings returns a copy — mutating what a caller read must not
-  // corrupt the application model's own value (immutability convention).
   const read = DR_MODEL.getTableSettings(table);
   read.offsetTop = 999;
   eq('DR_MODEL.getTableSettings: mutating the settings it returns does not affect the application model',
@@ -2262,7 +2260,7 @@ function issue328SettingsOf(table) {
   bus.subscribe('state:errorRecorded', (payload) => { published.push(payload); });
   const row = { at: '2026-09-17T16:00:00.000Z', level: 'warn', text: 'probe row', stack: 'at probe' };
   model.recordError(row);
-  eq('error state: recording a row sets the indicator and the count',
+  eq('error state: one recorded row reads as an error, with a count of 1',
     { hasError: model.getErrorState().hasError, count: model.getErrorState().count },
     { hasError: true, count: 1 });
   eq('error state: the recorded row keeps its time, level, text, and stack trace',
@@ -2273,7 +2271,8 @@ function issue328SettingsOf(table) {
   const read = model.getErrorState();
   read.rows[0].text = 'mutated';
   read.rows.push({});
-  eq('error state: the getter returns copies', model.getErrorState().rows, [row]);
+  eq('error state: a change to the rows a read returned leaves the stored rows unchanged',
+    model.getErrorState().rows, [row]);
 
   for (let i = 0; i < 60; i++) {
     model.recordError({ at: 'x', level: 'warn', text: 'row ' + i, stack: null });
@@ -2281,7 +2280,7 @@ function issue328SettingsOf(table) {
   eq('error state: the rows hold at most 50 while the count keeps counting',
     { rows: model.getErrorState().rows.length, count: model.getErrorState().count },
     { rows: 50, count: 61 });
-  eq('error state: the newest row survives the cap',
+  eq('error state: the newest row survives the limit',
     model.getErrorState().rows[49].text, 'row 59');
 
   eq('bus: state:errorRecorded is a same-context state-change topic',
