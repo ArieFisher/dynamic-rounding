@@ -1,0 +1,84 @@
+{
+  "title": "The test gaps in the date reader, the table adapters, and the identifier reader",
+  "base_branch": "main",
+  "created": "2026-12-01",
+  "source_markdown": "docs/sprint-plans/reader-and-adapter-gaps.md",
+  "repo_conventions": {
+    "version_files": [
+      {
+        "path": "chrome-extension/manifest.json",
+        "format": "semver in `version` key"
+      },
+      {
+        "path": "claude-code-plugin/.claude-plugin/plugin.json",
+        "format": "semver in `version` key"
+      },
+      {
+        "path": "js/src/entry.js",
+        "format": "` * [VERSION] x.y.z` comment line, carried into js/round_dynamic.js by the build"
+      },
+      {
+        "path": "python/pyproject.toml",
+        "format": "`version = \"x.y.z\"`"
+      }
+    ],
+    "version_bump_policy": "merge-workflow",
+    "test_command": "node chrome-extension/tests.js && (cd js && node tests.js) && node js/doc-tests.js && node claude-code-plugin/tests.js && node scripts/build-sheets.js --check",
+    "gate_command": "scripts/check-files.sh --staged && scripts/check-vocab.sh --staged",
+    "build_command": "node scripts/build-sheets.js",
+    "branch_naming": "<type>/<label>, type one of feature, fix, refactor, docs, chore, plan; each sprint names its branch",
+    "dependent_policy": "after-merge",
+    "base_branch_writes": "pull-request",
+    "commit_convention": "Conventional Commits",
+    "pr_template": "AGENTS.md, section \"Text on GitHub\""
+  },
+  "sprints": [
+    {
+      "label": "date-reader-gap-tests",
+      "branch": "fix/date-reader-gap-tests",
+      "goal": "Tests catch the date reader's 87 uncaught planted bugs.",
+      "scope": "Number test piece, new case tables under the date and time sections, by area. Era-marked years: each dotted marker with and without its last dot, in both letter cases (\"500 B.C.\", \"500 b.c\", \"A.D. 1066\", \"300 B.C.E.\", \"1400 A.H.\", \"10,000 B.P.\"); each capital marker, including \"AH\" and \"BP\"; a marker with no space before or after the year; a year with a comma group. Each year stays as written, and a number elsewhere in the cell rounds. Months: every full and short month name, including \"April\", \"July\", \"September\", \"October\", \"Aug\", \"Oct\", and \"Nov\", at month and quarter granularity, so each month's number shows in the written quarter or month; month numbers 12 and 13 in an all-numeric date. Date shapes: each named-month and all-numeric shape with a multi-space gap; the \"2nd\" and \"3rd\" suffixes; a date at the end of the text; day 31 and day 32; the bare years 1900, 1899, 2099, and 2100 alone in a cell; a cell that holds no text. Clock times and ISO date-times: \"a.m.\", \"AM\", \"pm\", and \"P.M.\" with and without a space; an ISO date-time with a \"T\" and with a space; minute 59 and second 59; hour 0; a time followed by a decimal fraction (\"Lap 3:43.13\") left as written; a time whose rounded value equals its written value.",
+      "out_of_scope": "Any change to the date reader; the identifier reader; the column post-pass for ambiguous dates, which another file holds.",
+      "acceptance_criteria": [
+        "`measure --files chrome-extension/lib/dr-number/dates.js` at the branch head catches each of the 87 planted bugs, or the pull request lists it with the reason no test can tell it apart.",
+        "The test command and the gate command pass."
+      ],
+      "depends_on": [],
+      "version_bump": "patch",
+      "complexity": "M",
+      "dev_notes": "Enter through the column helpers (`simplifyColumn`, `roundDateColumn`, `roundTimeCell`) and check written text. A month's number shows only at a granularity that writes it: quarter shows January against April, and month on an all-numeric date shows the month digits. Era-marked years reach the user as a year that stays as written while the cell's other numbers round; put a second number in each era cell, so a lost mask shows as a rounded year. Some changes may write the same text, e.g. a quantifier removed from an optional dot that the next part also accepts. List those in the pull request with the input that shows no difference. Tests send a cell's text and check its written text, never a reader's inner pattern (plan section 3.1)."
+    },
+    {
+      "label": "identifier-reader-gap-tests",
+      "branch": "fix/identifier-reader-gap-tests",
+      "goal": "Tests catch the identifier reader's 50 uncaught planted bugs.",
+      "scope": "Number test piece, new case tables under the identifier section, by area. IP addresses: IPv4 octets at 0, 9, 10, 99, 100, 199, 200, 249, 250, 255, and 256; every IPv6 form, full and with \"::\" in each placement, with groups that start with \"0\". Other shapes: phone numbers with and without the \"1\", \"+1\", and \"+\" leads and with each separator; digit groups split by more than one space; email addresses with a one-letter name and domain label; \"ISBN:\" with and without whitespace; Canadian and UK postal codes with and without the space; a web address with \"http\" and \"https\"; a leading-zero run followed by a dot that ends a sentence. Finding identifiers: a leading-zero run inside a longer comma-grouped and space-grouped number, after a minus sign, and alone; an identifier with a sentence period after it; a cell that holds no text; a web or email address that fills the cell beside one that does not. Each case sends a cell's text and checks its written text: an identifier stays as written, and the numbers around it round.",
+      "out_of_scope": "Any change to the identifier reader; the allow list, which is not built.",
+      "acceptance_criteria": [
+        "`measure --files chrome-extension/lib/dr-number/identifiers.js` at the branch head catches each of the 50 planted bugs, or the pull request lists it with the reason no test can tell it apart.",
+        "The test command and the gate command pass."
+      ],
+      "depends_on": [],
+      "version_bump": "patch",
+      "complexity": "S",
+      "dev_notes": "An identifier counts in two ways: when it fills the cell, the whole cell stays as written; inside words, only the identifier stays. Cover both for each shape the measurement lists. The IPv6 class-member changes remove \"0\" from the hex digit class; a group that holds \"0\" in each of its positions shows the change. The date sprint also adds to the number test piece, in other sections; whichever merges second merges `main` into its branch."
+    },
+    {
+      "label": "table-adapter-gap-tests",
+      "branch": "fix/table-adapter-gap-tests",
+      "goal": "The table page builder gains boxes and attributes, and tests catch the table adapters' 58 uncaught planted bugs.",
+      "scope": "Helpers: one box helper holds the box rule; the fake element and the table page builder both call it, and a test sets any element's box. The table page builder's elements answer `hasAttribute`, and a native cell carries `colSpan` and `rowSpan` properties of 1 when it has no attribute. Tests, by area, in the detection tests. Merge spans and grid columns, on both kinds: spans of 0, 1, 2, 1000, 1001, a negative value, text that is not a number, and a native cell with an ARIA span and no HTML span; a rowspan of 0 holding its column to the table's end; a merge above that ends one row before the next merge; each checks, under the first-column exclusion or a range expression, which cells round. Reading a grid: a grid with no row groups, with row groups, and with a row outside every group; cells by role, by vendor class, and by children; a grid inside a cell of another grid; a pinned pane whose rows pair with the main rows by `data-row`, by `data-index`, and by position. Column-first grids and the own-children scope: a div layout whose children stand side by side, with one, two, and three boxed children; children with different child counts; a column longer than the cell budget. The style probe's defaults: an element with no box, a zero box, and a box of width or height alone; an element with no offset width; each checks whether the element registers as a table and which cells round.",
+      "out_of_scope": "Any change to the adapters; merging the table page builder into the fake element (plan section 7); the older table stubs in the helpers.",
+      "acceptance_criteria": [
+        "`measure --files chrome-extension/lib/dr-table/adapters.js` at the branch head catches each of the 58 planted bugs, or the pull request lists it with the reason no test can tell it apart.",
+        "`prove` against a `measure` of the branch's base passes, so the helper change loses no catch.",
+        "The test command and the gate command pass.",
+        "The helpers hold one copy of the box rule."
+      ],
+      "depends_on": [],
+      "version_bump": "patch",
+      "complexity": "M",
+      "dev_notes": "Starts after the `refactor/one-fake-element` pull request merges, branched from `main`. Every adapter test that a native table can express draws both kinds with `rwDrawTable` and checks the same written text on each (plan section 3.2). Commit the helper change first and run the suite on it alone, so a failure points at the helper, not a new test. The default style probe tests run with no `getComputedStyle` in the suite's scope; a planted bug that only matters where a page supplies one is a candidate for the equivalent list. An unknown read scope throws, and no caller sends one; the planted bug that skips the throw has no reader a user meets; list it if no test reaches it."
+    }
+  ]
+}
