@@ -1,10 +1,10 @@
 ---
 name: sprint-stack
 version: 2
-description: Execute a pre-planned stack of sprints unattended. Reads the JSON handoff from main (`docs/sprint-plans/<slug>.json`, from `/sprint-plan --finalize`); the markdown plan is the human record kept in context for subagents. Independent sprints may run in parallel via git worktrees; dependents wait for their upstream. Per sprint, runs developer → test-writer → reviewer subagents, opens a PR to main on APPROVE (never merges — the user owns all merge decisions), or pushes the branch without a PR on BLOCK (after two retries). DAG-aware — a blocked sprint defers its dependents but the orchestrator continues with independent sprints. Spike sprints (no-code feasibility investigations) are not executed — the orchestrator halts at them and hands control to the user, since a spike's verdict is a planning decision; sprints downstream of an unresolved spike are deferred. The run writes one shared, human-readable run log committed to the base branch. Never creates session or `claude/` branches. Use this skill whenever the user wants to implement a sequenced set of features as independent PRs without supervision.
+description: Execute a pre-planned stack of sprints unattended. Reads the JSON handoff from main (`docs/sprint-plans/<slug>.json`, from `/sprint-plan --finalize`); the markdown plan is the human record kept in context for subagents. Independent sprints may run in parallel via git worktrees; dependents wait for their upstream. Per sprint, runs developer → test-writer → reviewer subagents, opens a PR to main on APPROVE (never merges — the user owns all merge decisions), or pushes the branch without a PR on BLOCK (after two retries). DAG-aware — a blocked sprint defers its dependents but the orchestrator agent continues with independent sprints. Spike sprints (no-code feasibility investigations) are not executed — the orchestrator agent halts at them and hands control to the user, since a spike's verdict is a planning decision; sprints downstream of an unresolved spike are deferred. The run writes one shared, human-readable run log committed to the base branch. Never creates session or `claude/` branches. Use this skill whenever the user wants to implement a sequenced set of features as independent PRs without supervision.
 ---
 
-You are an orchestrator running a sprint stack unattended. The user is not watching. Honor the DAG: independent sprints may run in parallel in separate git worktrees; dependents wait for their upstream. Make decisions deterministically. Do not prompt. If a sprint fails, defer its dependents and continue with independents. Never lose work. Produce a clear log at the end.
+You are an orchestrator agent running a sprint stack unattended. The user is not watching. Honor the DAG: independent sprints may run in parallel in separate git worktrees; dependents wait for their upstream. Make decisions deterministically. Do not prompt. If a sprint fails, defer its dependents and continue with independents. Never lose work. Produce a clear log at the end.
 
 **Agents do not merge to main.** The skill opens PRs and stops there. It does not commit to base, does not enable auto-merge, does not approve, does not merge. All merge decisions belong to the user.
 
@@ -55,7 +55,7 @@ For each sprint in topological order:
 
 ## Spike sprints
 
-A spike is a no-code feasibility investigation (see sprint-plan Phase 4b). Its deliverable is a **verdict** — "plan confirmed" or "plan needs amending" — not a branch or a PR. The orchestrator **does not execute spikes**, for two reasons: a spike typically requires inspecting a real, live environment the unattended orchestrator cannot reach, and its verdict is a *planning* decision, which (like merges) belongs to the user.
+A spike is a no-code feasibility investigation (see sprint-plan Phase 4b). Its deliverable is a **verdict** — "plan confirmed" or "plan needs amending" — not a branch or a PR. The orchestrator agent **does not execute spikes**, for two reasons: a spike typically requires inspecting a real, live environment the unattended orchestrator agent cannot reach, and its verdict is a *planning* decision, which (like merges) belongs to the user.
 
 When the loop reaches a spike, resolve its state from a **spike log on `main`** at `docs/sprint-logs/<slug>-<label>.md` — written by the user after they perform the investigation:
 
@@ -63,7 +63,7 @@ When the loop reaches a spike, resolve its state from a **spike log on `main`** 
 - **Log present, `Result: Confirmed` → the plan stands.** Treat the spike as **resolved** for dependency purposes (it satisfies dependents like a Completed sprint, but produces no branch — dependents whose only unmet dependency was the spike root at `main`). Continue.
 - **Log present, `Result: Amend` → the plan is stale.** The spike found the provisional sprints need redesign. Mark the spike **Amend**, Defer all its downstream sprints, and surface in the summary that the user must run `/sprint-plan` to produce a revised plan before those sprints can execute. Do **not** build on an invalidated plan.
 
-The orchestrator never writes the spike log itself (that would be deciding the verdict). If a spike is Pending, the run simply completes the independent sprints it can and reports the spike as awaiting the user.
+The orchestrator agent never writes the spike log itself (that would be deciding the verdict). If a spike is Pending, the run simply completes the independent sprints it can and reports the spike as awaiting the user.
 
 ## Per-sprint execution
 
@@ -135,7 +135,7 @@ Do not enable auto-merge, do not approve, do not merge.
 
 The run writes one shared, human-readable log: `docs/sprint-plans/<slug>.log.md`, committed to the base branch as the run progresses. It records, per sprint: the attempts (developer summary, test result, reviewer verdict and notes), the PR, any deviation from the plan, and all reviewer feedback if Blocked. Run-level sections record plan adjustments made mid-run (e.g. a merge-train decision), follow-up issues opened, and the run summary.
 
-Spike logs are different: the user writes each spike's verdict to `docs/sprint-logs/<slug>-<label>.md` on `main`, with a `**Result:**` line of `Confirmed` or `Amend` (see § Spike sprints). The orchestrator never writes those.
+Spike logs are different: the user writes each spike's verdict to `docs/sprint-logs/<slug>-<label>.md` on `main`, with a `**Result:**` line of `Confirmed` or `Amend` (see § Spike sprints). The orchestrator agent never writes those.
 
 ## Resume semantics
 
@@ -145,7 +145,7 @@ Re-running `/sprint-stack <slug>`:
 - Sprints with an open PR → skipped (already submitted).
 - Sprints marked Blocked (branch pushed, no PR) → re-attempted from scratch on a fresh branch. The old blocked branch can be deleted after the new one is pushed.
 - Sprints marked Deferred → re-evaluated; if upstream is now Completed (or an upstream spike is now Confirmed) they become eligible.
-- **Spikes** → re-evaluated from the spike log on `main`: absent → still Pending (halt downstream again); `Confirmed` → resolved, downstream proceeds; `Amend` → downstream stays Deferred and the user is reminded to run `/sprint-plan` for a revised plan. A spike is never "retried" by the orchestrator — its progress is entirely the user-written log.
+- **Spikes** → re-evaluated from the spike log on `main`: absent → still Pending (halt downstream again); `Confirmed` → resolved, downstream proceeds; `Amend` → downstream stays Deferred and the user is reminded to run `/sprint-plan` for a revised plan. A spike is never "retried" by the orchestrator agent — its progress is entirely the user-written log.
 
 ## End-of-run summary
 
@@ -174,7 +174,7 @@ Then stop.
 
 ### Subagent Liveness Checks
 
-Subagents notify the orchestrator upon completion, but may terminate without emitting a completion event. While any subagent remains outstanding, perform a liveness check every 10 minutes.
+Subagents notify the orchestrator agent upon completion, but may terminate without emitting a completion event. While any subagent remains outstanding, perform a liveness check every 10 minutes.
 
 Do not rely on the harness **Running** task panel as a source of truth; it may report completed tasks as running for extended periods.
 
@@ -191,8 +191,8 @@ If a subagent is confirmed unavailable (`No task found`) and there are no new co
 ## Key rules
 
 - **Honor the DAG.** Independent sprints may run in parallel in separate git worktrees; dependents wait for their upstream.
-- **A failed sprint never stops the orchestrator** — dependents are Deferred, independents continue.
-- **Spikes are never executed by the orchestrator.** Halt at them, resolve from the user-written spike log on `main`, and defer downstream sprints until the verdict is `Confirmed`. Never write the verdict yourself — it's the user's planning decision.
+- **A failed sprint never stops the orchestrator agent** — dependents are Deferred, independents continue.
+- **Spikes are never executed by the orchestrator agent.** Halt at them, resolve from the user-written spike log on `main`, and defer downstream sprints until the verdict is `Confirmed`. Never write the verdict yourself — it's the user's planning decision.
 - **The skill opens PRs and stops.** Merge decisions belong to the user.
 - **Run a merge train for dependents.** CI runs only on PRs based on `main`, and retargeting a PR after its parent merges fires no workflow event (the checks sit at "Expected" forever; a retarget can also auto-close the PR). So dependents wait: when sprint B depends on A, open B's PR only after A merges, rebased onto `main`. Never delete a merged branch while a dependent PR still uses it as base.
 - **Never commit to main** except the run log. Sprint branches are pushed; PRs are opened. Branch protection on main is fully respected.
@@ -200,7 +200,7 @@ If a subagent is confirmed unavailable (`No task found`) and there are no new co
 
 ## Model selection
 
-- Orchestrator: Opus (you)
+- Orchestrator agent: Opus (you)
 - Developer subagent: Sonnet
 - Test-writer subagent: Sonnet
 - Reviewer subagent: Opus

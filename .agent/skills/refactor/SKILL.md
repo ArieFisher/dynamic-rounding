@@ -10,11 +10,11 @@ The skill that starts the run sets the mode. The `refactor` skill runs `full`; t
 - `full`: the find subagent runs every find section. The run label is `asx`.
 - `vocab-comments`: the find subagent skips the Technical Debt and Architecture sections. The Architecture principles still apply wherever another section or Categorize refers to them. Each review subagent runs a shorter checklist, for one round; section 3 holds the checklist and the round limit. The run label is `vocab-comments`.
 
-## Main agent
+## Orchestrator agent
 
 Run to the end without stopping to ask questions. File an issue only for a defect on main, as section 3 says. Write no memory, and keep no record of anything not done: a Group B finding reaches the product manager only through chat, and is lost on purpose when no one reads it, because a later pass may resolve it. In chat, write no preamble and no summary of the groups, except the lines steps 5, 8, and 9 name.
 
-A run takes at most 10 files, its batch. Each turn of the main agent reads the whole conversation again, so its cost per file rises as the run goes on; 10 files is an estimate of the size that ends before the conversation is compacted. When the input holds more, take the first 10 in the input's order. Step 9 lists the rest for the next run, which the product manager starts in a new session.
+A run takes at most 10 files, its batch. Each turn of the orchestrator agent reads the whole conversation again, so its cost per file rises as the run goes on; 10 files is an estimate of the size that ends before the conversation is compacted. When the input holds more, take the first 10 in the input's order. Step 9 lists the rest for the next run, which the product manager starts in a new session.
 
 Give every subagent the description `find <input file>`, `action <input file>`, `review <input file>`, or `check`, and send each later review round to the same review subagent as a message. The script that step 4 runs reads both to sort each reply by agent, file, and pass.
 
@@ -103,14 +103,14 @@ Use the `general-purpose` agent type on Opus at high effort. Give it this sectio
 - Run the test suites that cover the changed files.
 - Edit no files. Return APPROVE or BLOCK, and each finding with its location, its severity, and its kind: a defect in the branch's own changes, a defect on main (wrong behavior a user can hit today), Group A, or Group B. A defect in the branch's own changes forces BLOCK.
 
-The main agent then:
+The orchestrator agent then:
 
 - Fixes each defect in the branch's own changes or reverts the cleanup that caused it. A revert restores the cleanup's lines to their text on the branch the run started from.
 - Makes every Group A finding, in any file, by the rules section 2 sets for a cleanup.
 - Files a `[follow-up]` issue for each defect on main, as bucket 3 of "Review findings" in `AGENTS.md` says.
-- Holds each Group B finding for the chat reply in step 5 of the Main agent section, and acts on none of them.
+- Holds each Group B finding for the chat reply in step 5 of the Orchestrator agent section, and acts on none of them.
 - In `full` mode, after any fix, reruns the suites and sends the file's commits back to the same reviewer. Each review runs at most three rounds, because each round of fixes outside the diff can surface new findings. After the third round, it reverts every cleanup that still has a defect and reports the Group A findings it did not make in chat.
-- In `vocab-comments` mode, each review runs one round, because fixes to text alone rarely lead to new findings. The main agent reverts each cleanup that has a defect instead of fixing it. It makes the review's Group A findings with no second round; the check subagent in section 4 reads those edits. It then reruns the suites.
+- In `vocab-comments` mode, each review runs one round, because fixes to text alone rarely lead to new findings. The orchestrator agent reverts each cleanup that has a defect instead of fixing it. It makes the review's Group A findings with no second round; the check subagent in section 4 reads those edits. It then reruns the suites.
 
 ## 4. Check subagent
 
@@ -121,4 +121,4 @@ Use the `general-purpose` agent type on Opus at high effort. Give it this sectio
 - Read the branch's full diff against main. Look only for text that is now false or that disagrees with text in another changed file: comments, test names, test group headings, and the living documents "Docs track behavior" in `AGENTS.md` lists.
 - Edit no files. Return each finding with its location and its kind, as section 3 names the kinds.
 
-The main agent acts on each finding as section 3 says, for one round, in every mode, and then reruns the suites.
+The orchestrator agent acts on each finding as section 3 says, for one round, in every mode, and then reruns the suites.
