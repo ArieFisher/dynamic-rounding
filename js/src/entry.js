@@ -1,7 +1,6 @@
 // The Sheets entry source: the code only the Google Sheets library holds.
 // scripts/build-sheets.js joins it after the shared library files it lists,
-// so every other name here (the number reader, the classification ladder,
-// the table step, the rounding) comes from chrome-extension/lib.
+// which declare every other name here.
 
 const DEFAULT_OFFSET_TOP = -0.5;
 const DEFAULT_NUM_TOP = 1;
@@ -13,9 +12,9 @@ const DEFAULT_NUM_TOP = 1;
 // A cell with words or a unit number returns text under both values.
 const RESULT_KIND = 'text';
 
-// The classification ladder's options, fixed: the Sheets function takes no
-// switches. Mixed currency and mixed percent round, as the extension's
-// defaults do. Dates and times stay as written, so the table
+// The classification ladder's options, fixed: no formula parameter changes
+// them. Numbers beside a currency sign or a percent sign round, as under the
+// extension's defaults. Dates and times stay as written, so the table
 // step never receives a date or a time stretch. The first row and the first
 // column round, so the whole dataset rounds.
 const SHEETS_LADDER_OPTIONS = Object.freeze({
@@ -52,8 +51,9 @@ function orDefault(value, fallback) {
 }
 
 /**
- * Single mode: rounds one value against its own order of magnitude. A text
- * value takes the same path as a one-cell dataset, rounded at the one offset.
+ * Single mode: rounds one value against its own order of magnitude. Every
+ * value takes the one-cell dataset path, so a single value and a one-cell
+ * dataset return the same result.
  */
 function singleValueMode(value, offset) {
   offset = orDefault(offset, DEFAULT_OFFSET_TOP);
@@ -85,8 +85,9 @@ function datasetMode(dataset, offset_top, offset_other, num_top) {
  *   number      a finite one rounds and returns a number; one that is not
  *               finite returns unchanged
  *   text        the classification ladder reads it, the table step rounds
- *               it, and the text returns with its patches applied, or as
- *               a number under the result kind 'number' (see RESULT_KIND)
+ *               it, and the text returns with its patches applied, or, for
+ *               a pure cell or a bracketed number under the result kind
+ *               'number', the rounded value (see textResult)
  *   "" or null  returns ""
  *   anything else (a date, a boolean) returns unchanged
  * The max magnitude spans every number in the dataset: the number cells and
@@ -119,7 +120,11 @@ function roundValues(dataset, settings) {
   return results;
 }
 
-// A text cell's result under the result kind (see RESULT_KIND).
+// Under the result kind 'number', only a pure cell or a bracketed number
+// returns the rounded value: toNumber reads no number in a cell with words
+// or a unit number. The number stretch check keeps a cell the classification
+// ladder leaves as written, such as the bare year "2020" or the identifier
+// "0012345678", though toNumber reads a number in it.
 function textResult(classifiedCell, patches, roundNumber) {
   if (RESULT_KIND === "number" && classifiedCell.classification.stretches.some((stretch) => stretch.kind === "number")) {
     const bracketed = matchBracketedNumber(classifiedCell.text);
