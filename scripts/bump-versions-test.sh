@@ -131,8 +131,8 @@ else
   record_pass "a missing version file fails"
 fi
 
-# The plugin's version file is its manifest. No build follows the bump,
-# because the plugin library holds no version.
+# The plugin's version file is its manifest. The comment on the plugin row
+# in PACKAGES, in scripts/bump-versions.py, holds why no build follows the bump.
 dir=$(scratch_tree 0.2.5 2.2.13)
 edit_in_place "$dir/claude-code-plugin/.claude-plugin/plugin.json" \
   -E 's/^  "version": "[0-9.]+"/  "version": "0.4.1"/'
@@ -149,8 +149,8 @@ else
   record_pass "$name"
 fi
 
-# The JSDoc version line lives in the Sheets entry source; the bump rebuilds
-# the Sheets file from it, so the built file carries the new version and the
+# The [VERSION] line lives in the Sheets entry source; the bump rebuilds the
+# Sheets library from it, so the Sheets library carries the new version and the
 # build's check passes. The build writes the plugin library as well.
 dir=$(scratch_tree 0.2.5 2.2.13)
 edit_in_place "$dir/js/src/entry.js" -E 's/^ \* \[VERSION\] [0-9.]+$/ * [VERSION] 0.3.0/'
@@ -158,13 +158,13 @@ edit_in_place "$dir/js/src/entry.js" -E 's/^ \* \[VERSION\] [0-9.]+$/ * [VERSION
 before=$(cat "$dir/js/CHANGELOG.md")
 out=$(cd "$dir" && printf 'js/README.md\n' | "$BUMP" true 2>/dev/null | tr '\n' ' ')
 today=$(date -u +%Y-%m-%d)
-name="a js change raises the JSDoc version, rebuilds the Sheets file, and releases the changelog"
+name="a js change raises the [VERSION] line in the Sheets entry source and the Sheets library, and releases the changelog"
 if [ "$out" != "js/src/entry.js js/round_dynamic.js claude-code-plugin/hooks/library.js js/CHANGELOG.md " ]; then
   record_fail "$name" "wrote [$out]"
 elif ! grep -qx ' \* \[VERSION\] 0.4.0' "$dir/js/src/entry.js"; then
-  record_fail "$name" "entry source JSDoc version not 0.4.0"
+  record_fail "$name" "Sheets entry source [VERSION] line not 0.4.0"
 elif ! grep -qx ' \* \[VERSION\] 0.4.0' "$dir/js/round_dynamic.js"; then
-  record_fail "$name" "built file JSDoc version not 0.4.0"
+  record_fail "$name" "Sheets library [VERSION] line not 0.4.0"
 elif ! (cd "$dir" && node scripts/build-sheets.js --check 2>/dev/null); then
   record_fail "$name" "the build check fails after the bump"
 elif [ "$(cat "$dir/js/CHANGELOG.md")" != "${before/\#\# \[Unreleased\]/## [Unreleased]
