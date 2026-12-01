@@ -172,7 +172,7 @@ const dateGranularityEl = document.getElementById('dateGranularity');
 const timeGranularityEl = document.getElementById('timeGranularity');
 const rangeExprEl = document.getElementById('rangeExpr');
 
-// ----- Coupled lens control -----
+// ----- Lens control -----
 // Stops are ordered so the *step* changes monotonically across the
 // track (finest step on the left, coarsest on the right), NOT by offset value.
 // stepForOffset is non-monotonic in the offset because half-step offsets

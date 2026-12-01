@@ -477,7 +477,7 @@
 // harness in helpers.js.
 // ---------------------------------------------------------------------------
 
-(function sidebarNoTableState() {
+(function sidebarUnboundState() {
   const sidebarHtml = fs.readFileSync(path.join(__dirname, 'sidebar.html'), 'utf8');
 
   // -------------------------------------------------------------------------

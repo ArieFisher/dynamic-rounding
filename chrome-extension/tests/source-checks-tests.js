@@ -92,7 +92,7 @@
   }
 
   // The shipped defaults live in constants.js, which content.js reads too. A
-  // checked or selected attribute in the HTML would show a value other than
+  // checked or selected attribute in the HTML can show a value other than
   // the shipped default before sidebar.js draws the controls.
   eq('sidebar-defaults: sidebar.html does not hard-code "checked" attributes',
     /<input[^>]*checked/i.test(sidebarHtml), false);
@@ -277,7 +277,7 @@
 })();
 
 // ---------------------------------------------------------------------------
-// Switch order, shipped defaults, switch wrappers, and time granularity order
+// Switch order, retired option phrases, shipped defaults, switch wrappers, and time granularity order
 // ---------------------------------------------------------------------------
 
 (function sidebarTidyup() {
@@ -331,7 +331,7 @@
       sidebarHtml.includes(phrase), false);
   }
 
-  // ──: DR_DEFAULTS has the eight expected values ──
+  // ──: DR_DEFAULTS holds the expected option switch and granularity defaults ──
 
   eq('sidebar options: DR_DEFAULTS.simplifyMixedCurrency is true',
     DR_DEFAULTS.simplifyMixedCurrency, true);
