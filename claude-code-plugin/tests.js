@@ -23,7 +23,7 @@ const lines = (...rows) => rows.join('\n');
 const simplify = (text, settings = DR_DEFAULTS) =>
   simplifyTables(text, markdownTables(text), settings);
 
-// --- The markdown adapter. ---
+// --- The markdown adapter presents each markdown table in a text as one list of cells. ---
 
 (function adapter_presentsEachCellWithItsPosition() {
   const text = lines(
@@ -326,7 +326,7 @@ const simplify = (text, settings = DR_DEFAULTS) =>
     ));
 })();
 
-// --- The plugin test prompt in the README. ---
+// --- The written text under the plugin test prompt in the README is what the text table step writes for its table. ---
 
 // The README states the table to send and the written text to expect. This
 // case runs the first through the step and compares, so the README cannot
