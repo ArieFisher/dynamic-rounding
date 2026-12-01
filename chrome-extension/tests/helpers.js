@@ -2536,8 +2536,8 @@ function answerActiveTableRead(h, answer) {
 
 /**
  * Record the children a sidebar harness element receives. The harness's
- * element now keeps its children, so this helper remains only for the two
- * lens preview tests that count rows; a follow-up issue folds them in.
+ * element keeps its children; this helper remains for the two tests that
+ * count lens preview rows.
  * @param {object} el - A harness element.
  * @returns {object[]} The children appended since the element's last innerHTML reset.
  */
