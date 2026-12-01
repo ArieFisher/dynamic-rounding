@@ -162,7 +162,7 @@ class TestTrailingZeros:
         assert result == expected
         assert isinstance(result, expected_type)
 
-    def test_whole_number_in_list(self):
+    def test_list_of_1_13_and_1_42_returns_int_1_and_float_1_5(self):
         result = round_dynamic([1.13, 1.42], offset_top=-0.5)
         assert result[0] == 1
         assert isinstance(result[0], int)
@@ -224,7 +224,7 @@ class TestMonotonicity:
 
 
 class TestIntegerOffsetFloorThreshold:
-    """X_FLOOR_THRESHOLD holds the smallest integer part at which the integer offset floor applies."""
+    """X_FLOOR_THRESHOLD holds the smallest integer part in size at which the integer offset floor applies."""
 
     def test_threshold_default_is_one(self):
         import dynamic_rounding

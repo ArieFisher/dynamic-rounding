@@ -17,9 +17,6 @@ except PackageNotFoundError:
 DEFAULT_OFFSET = -0.5
 X_FLOOR_THRESHOLD: float = 1
 VALIDATION_LIMIT = 20
-# Through floating-point error, absval / step can be just below a value
-# ending in .5 (1.15 / 0.1 is 11.499999999999998). The addition also makes
-# round(), which rounds ties to even, round an exact tie up.
 EPSILON = 1e-9
 
 
