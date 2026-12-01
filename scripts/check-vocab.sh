@@ -1,13 +1,10 @@
 #!/usr/bin/env bash
 #
-# Gate new prose on retired synonyms.
+# Block retired synonyms in new prose.
 #
-# docs/vocabulary.md retires one synonym per concept; this check stops a
-# retired synonym from entering new prose: a living document, a code comment,
-# a test name. It reads only the ADDED lines of every file, so historical text
-# is never re-litigated, and it skips the records (sprint plans, sprint logs,
-# research notes, the changelog), the vocabulary itself, which must name the
-# retired words, and this check and its self-test, which spell them out.
+# docs/vocabulary.md retires synonyms; this check blocks a retired synonym in
+# new prose: a living document, a code comment, a test name. It reads only the
+# ADDED lines of every file, so text already committed is never re-checked.
 #
 # Modes:
 #   --staged            check lines staged for the next commit (pre-commit hook)
@@ -19,15 +16,9 @@ set -uo pipefail
 # Policy
 # --------------------------------------------------------------------------
 
-# The policy is the Block pattern column of docs/vocabulary.md: every table
-# contributes the column whose header cell is named Block pattern. The column is
-# the repository's only list of retired synonyms, and this script keeps no
-# second copy. A row whose Block pattern cell is not a backtick-wrapped expression
-# carries no pattern, and that row is left to the human sweep.
-#
-# How to write a pattern — word boundaries per edge, the collocation rule, and
-# the patterns already rejected — sits in the vocabulary's Writing a pattern
-# section.
+# The patterns come from the Block pattern column of docs/vocabulary.md, the
+# check's only list; this script keeps no second copy. The vocabulary's Writing
+# a pattern section states how to write one.
 
 repo_root=$(git rev-parse --show-toplevel) || {
   echo "check-vocab: not inside a git repository — refusing to pass without inspecting" >&2
@@ -97,37 +88,35 @@ while IFS= read -r loaded; do
   RETIRED_PATTERNS+=("$loaded")
 done <<< "$patterns_text"
 
-# Paths the sweep never touches: point-in-time records, the canon itself, and
-# this check and its self-test, whose canary and cases spell out retired
-# synonyms on purpose.
-# Note on renames: a file moved OUT of an exempt path re-reads as all-new
-# prose. A historical record is never rewritten to satisfy this gate — extend
-# this list to cover the record's new home instead.
+# Paths the check skips: historical records (sprint plans, sprint logs, research
+# notes, the changelog), the vocabulary itself, which names the retired
+# synonyms, and this check and its self-test, whose canary and cases spell them
+# out on purpose. When a historical record moves out of these paths, extend this
+# list to cover its new path instead of rewriting the record.
 EXEMPT_PATHS='^docs/sprint-logs/|^docs/sprint-plans/|^docs/research/|^js/CHANGELOG\.md$|^docs/vocabulary\.md$|^scripts/check-vocab(-test)?\.sh$'
 
 # --------------------------------------------------------------------------
 # Preflight
 # --------------------------------------------------------------------------
 
-# The pattern list is the whole policy, and an empty or broken list reports the
-# same silence as clean prose. These checks turn that silence into a failure,
-# on every run of the gate rather than only when the self-test runs in CI. The
-# loader already stops on a table with no Block pattern header; tables that
-# yield no patterns at all still read as an empty list here, and the gate fails.
+# The pattern list is the whole policy. Without preflight, the check would exit
+# 0 for an empty or broken list, the same as for clean prose. Preflight exits 2
+# for that case on every run, not only when the self-test runs in CI. Tables
+# that yield no patterns at all read as an empty list here.
 
-# A sentence the gate must be able to see. It sits in an exempt file, so a
-# real change never carries it. When the pattern it matches retires, point the
-# canary at another one.
+# A sentence the check must match. It sits in an exempt file, so a real change
+# never carries it. When the pattern it matches is removed, point the canary at
+# another one.
 #
 # It matches exactly one pattern, and that pattern opens with \b. So the canary
-# also proves the search command honors word boundaries — the one feature these
-# patterns depend on that differs between grep implementations. A grep that
-# read \b as a literal would fail preflight instead of quietly under-blocking.
+# also detects a grep that reads \b as a literal: word boundaries are the one
+# feature these patterns depend on that differs between grep implementations.
+# Such a grep fails preflight instead of missing retired synonyms with no error.
 CANARY='The table toggle turns rounding on.'
 
-# grep answers three ways: 0 found, 1 not found, 2 the pattern is broken.
-# Reading 2 as "not found" is how a malformed pattern disables itself without a
-# word, so the status travels back to every caller intact.
+# grep exits 0 on a match, 1 on no match, and 2 on a malformed pattern. This
+# function returns that status unchanged, so preflight can distinguish 2 from 1.
+# Read as no match, a 2 would drop a malformed pattern with no error.
 match_pattern() {
   local pattern="$1" text="$2"
   printf '%s\n' "$text" | grep -iE "$pattern"
@@ -194,15 +183,8 @@ check_added_lines() {
   done
 }
 
-# Prove the policy works before trusting a verdict from it.
 preflight
 
-# The file list is captured in the main shell so a git failure is observable:
-# a gate that cannot diff must not report success. Renames count (R): a
-# renamed-and-edited living document is the edit most likely to reintroduce old
-# vocabulary; the destination path is the one to scan, and the source path
-# stays beside it so only the edited lines count as added.
-# A binary file's diff holds no added lines, so every path goes to the sweep.
 mode="${1:-}"
 case "$mode" in
   --staged)
@@ -222,6 +204,12 @@ case "$mode" in
     ;;
 esac
 
+# The file list is captured in the main shell so a git failure is observable:
+# a check that cannot diff must not report success. Renames count (R): a
+# renamed-and-edited living document is the edit most likely to reintroduce old
+# vocabulary, and the destination path is the one to scan. A binary file's diff
+# holds no added lines, so every listed path goes to check_added_lines.
+#
 # Every diff runs from the repository root: the listed paths are root-relative,
 # and a pathspec read from a subfolder would match nothing and pass the change.
 changed=$(git -C "$repo_root" diff --name-status -M --diff-filter=ACMR "${diff_args[@]}") || {
@@ -229,8 +217,6 @@ changed=$(git -C "$repo_root" diff --name-status -M --diff-filter=ACMR "${diff_a
   exit 2
 }
 
-# Prefixes pinned so the '+++ b/…' header filter holds under any local git
-# config (diff.noprefix, diff.mnemonicPrefix).
 while IFS=$'\t' read -r status path destination; do
   [[ -n "$status" ]] || continue
   if [[ "$status" == R* ]]; then
@@ -238,6 +224,8 @@ while IFS=$'\t' read -r status path destination; do
   else
     file="$path" source=""
   fi
+  # Prefixes pinned so the '+++ b/…' header filter holds under any local git
+  # config (diff.noprefix, diff.mnemonicPrefix).
   check_added_lines "$file" "$source" git -C "$repo_root" diff -M --unified=0 --src-prefix=a/ --dst-prefix=b/ "${diff_args[@]}"
 done <<< "$changed"
 
