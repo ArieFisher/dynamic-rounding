@@ -1907,8 +1907,10 @@ function makeRealEmbeddedTable() {
 }
 
 // Shared mock factory for the document.createElement / document.body rig
-// that createTablePillbox requires.  Returns { restore } to undo.
+// that createTablePillbox requires. Runs fn with the list of children the
+// page body received, then restores the page.
 function withTablePillboxDocumentMock(fn) {
+  const appendedToBody = [];
   const origCreateEl = global.document.createElement;
   const origBody     = global.document.body;
   const origDocEl    = global.document.documentElement;
@@ -1929,6 +1931,7 @@ function withTablePillboxDocumentMock(fn) {
       className: '',
       style: {},
       _children: [],
+      _listeners: listeners,
       dataset: {},
       parentElement: null,
       textContent: '',
@@ -1946,6 +1949,7 @@ function withTablePillboxDocumentMock(fn) {
         return Object.prototype.hasOwnProperty.call(attrs, name) ? attrs[name] : null;
       },
       removeAttribute(name) { delete attrs[name]; },
+      dispatchEvent(evt) { (listeners[evt.type] || []).forEach((fn2) => fn2(evt)); },
       classList: (() => {
         const c = [];
         return {
@@ -1962,20 +1966,20 @@ function withTablePillboxDocumentMock(fn) {
           },
         };
       })(),
-      contains() { return false; },
+      contains(node) { return node === this || this._children.includes(node); },
     };
     return el;
   };
 
   global.document.body = {
-    appendChild(child) { child.parentElement = global.document.body; },
+    appendChild(child) { appendedToBody.push(child); child.parentElement = global.document.body; },
     // The registry teardown detaches a table pillbox through its parent, so the
     // body stub answers the other half of the pair.
     removeChild(child) { child.parentElement = null; },
   };
 
   try {
-    fn();
+    fn(appendedToBody);
   } finally {
     global.document.createElement   = origCreateEl;
     global.document.body            = origBody;
