@@ -2868,6 +2868,80 @@ function sidebarLens(h) {
   };
 }
 
+const CAPTURE_MARK_TOKENS = ['looks-right', 'not-sure', 'looks-wrong'];
+const CAPTURE_SHOT_DATA_URL = 'data:image/jpeg;base64,QUJDREVGRw==';
+const CAPTURE_PAGE_ANSWER = {
+  page: { url: 'https://example.test/report', title: 'Quarterly report' },
+  tables: [],
+  log: { rows: ['page row'], dropped: 0, limit: 100 },
+};
+
+/**
+ * A promise stand-in that answers at once, so a test finishes a capture
+ * without waiting on the microtask queue.
+ * @param {boolean} resolves - true to answer with the value, false to fail with it.
+ * @param {*} value - The answer or the reason.
+ * @returns {{then: Function}} The stand-in.
+ */
+function settledThenable(resolves, value) {
+  return { then(ok, fail) { (resolves ? ok : fail)(value); } };
+}
+
+/**
+ * A promise stand-in the test answers later, once the sidebar has asked.
+ * @returns {{then: Function, resolve: Function, reject: Function}} The stand-in.
+ */
+function deferredThenable() {
+  let onOk = null;
+  let onFail = null;
+  return {
+    then(ok, fail) { onOk = ok; onFail = fail; },
+    resolve(value) { onOk(value); },
+    reject(reason) { onFail(reason); },
+  };
+}
+
+/**
+ * Run a test on a sidebar harness set up to save captures: a fake page that
+ * records saved files and holds timers, a state pull that answers
+ * CAPTURE_PAGE_ANSWER, a screenshot that answers CAPTURE_SHOT_DATA_URL, and a
+ * file builder that records its input and answers a short stand-in document.
+ * @param {object} opts - Options for makeIssue251SidebarHarness, added to the capture setup.
+ * @param {Function} body - Called with the harness and { built, shots, tabIds }: the builder's inputs, the screenshot call arguments, and the tab ID each message was sent to.
+ */
+function withSidebarCapture(opts, body) {
+  const h = makeIssue251SidebarHarness(Object.assign({
+    captureMarks: CAPTURE_MARK_TOKENS, fakeTimers: true, recordSaves: true,
+  }, opts));
+  if (!h) {
+    eq('capture: source files (defaults/rounding/reader/bus) present in manifest', false, true);
+    return;
+  }
+  const savedBuild = DR_CAPTURE.buildCaptureDocument;
+  try {
+    eq('capture: sidebar.js loaded with no stub gaps', h.evalError, null);
+    if (h.evalError !== null) return;
+    const seen = { built: [], shots: [], tabIds: [] };
+    DR_CAPTURE.buildCaptureDocument = (input) => {
+      seen.built.push(input);
+      return '<html>capture ' + seen.built.length + '</html>';
+    };
+    h.answers['request:captureState'] = CAPTURE_PAGE_ANSWER;
+    if (h.chromeMock.tabs) {
+      const send = h.chromeMock.tabs.sendMessage;
+      h.chromeMock.tabs.sendMessage = (tabId, msg, cb) => { seen.tabIds.push([msg.topic, tabId]); send(tabId, msg, cb); };
+      h.chromeMock.tabs.captureVisibleTab = (...args) => {
+        seen.shots.push(args);
+        return settledThenable(true, CAPTURE_SHOT_DATA_URL);
+      };
+    }
+    body(h, seen);
+  } finally {
+    DR_CAPTURE.buildCaptureDocument = savedBuild;
+    h.restore();
+  }
+}
+
 /**
  * Give an event target the tag a selector test reads. The sidebar harness's
  * elements match no selector, and a listener that sorts clicks by selector

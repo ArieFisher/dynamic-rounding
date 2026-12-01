@@ -2783,3 +2783,307 @@ function withSidebarStatus(body) {
       h.tabMessages.map((m) => m.topic), ['request:activeTable']);
   });
 })();
+
+// ---------------------------------------------------------------------------
+// Capture form: the three mark buttons, the remarks form, and the size warning.
+// ---------------------------------------------------------------------------
+const CAPTURE_REMARKS_PLACEHOLDERS = {
+  'looks-right': 'Remarks',
+  'not-sure': 'Suggestions / questions / remarks',
+  'looks-wrong': 'expected / observed / cause (if known)',
+};
+
+// The pressed state of the three mark buttons, in page order.
+function capturePressedStates(h) {
+  return h.captureMarkEls.map((el) => el.getAttribute('aria-pressed'));
+}
+
+(function captureMarkButtonsShowTheirPressedState() {
+  withSidebarCapture({}, (h) => {
+    const form = h.el('captureForm');
+    const remarks = h.el('captureRemarks');
+    eq('capture marks: a sidebar at load shows no button pressed and the form folded',
+      [capturePressedStates(h), form.hidden], [['false', 'false', 'false'], true]);
+
+    CAPTURE_MARK_TOKENS.forEach((token, i) => {
+      h.captureMarkEls[i].fire('click');
+      const pressed = ['false', 'false', 'false'];
+      pressed[i] = 'true';
+      eq('capture marks: one press on ' + token + ' presses it alone, opens the form, and sets its remarks hint',
+        [capturePressedStates(h), form.hidden, remarks.placeholder],
+        [pressed, false, CAPTURE_REMARKS_PLACEHOLDERS[token]]);
+      h.captureMarkEls[i].fire('click');
+      eq('capture marks: a second press on ' + token + ' releases it and folds the form',
+        [capturePressedStates(h), form.hidden], [['false', 'false', 'false'], true]);
+    });
+
+    h.captureMarkEls[0].fire('click');
+    h.captureMarkEls[2].fire('click');
+    eq('capture marks: a press on another mark moves the pressed state and the remarks hint to it',
+      [capturePressedStates(h), form.hidden, remarks.placeholder],
+      [['false', 'false', 'true'], false, CAPTURE_REMARKS_PLACEHOLDERS['looks-wrong']]);
+    h.captureMarkEls[1].fire('click');
+    eq('capture marks: a press on the middle mark moves the pressed state and the remarks hint to it',
+      [capturePressedStates(h), remarks.placeholder],
+      [['false', 'true', 'false'], CAPTURE_REMARKS_PLACEHOLDERS['not-sure']]);
+
+    remarks.value = 'typed before cancel';
+    h.el('captureCancel').fire('click');
+    eq('capture marks: the cancel button folds the form and releases every button',
+      [capturePressedStates(h), form.hidden], [['false', 'false', 'false'], true]);
+    eq('capture marks: the cancel button keeps the typed remarks', remarks.value, 'typed before cancel');
+    h.captureMarkEls[0].fire('click');
+    eq('capture marks: reopening the form shows the kept remarks', remarks.value, 'typed before cancel');
+  });
+})();
+
+(function captureSizeWarningFollowsTheAnswer() {
+  const LARGE_STATE = { tables: ['x'.repeat(1100000)] };
+  const LARGE_WARNING = 'This capture will be large: about 4 MB.';
+  const stateRequests = (h) => h.tabMessages.filter((m) => m.topic === 'request:captureState').length;
+
+  withSidebarCapture({ holdTopics: ['request:captureState'] }, (h, seen) => {
+    const warning = h.el('captureSizeWarning');
+    h.captureMarkEls[0].fire('click');
+    eq('capture warning: a press that opens the form sends one state pull to the bound tab and shows no warning yet',
+      [stateRequests(h), seen.tabIds.filter((m) => m[0] === 'request:captureState'), warning.hidden],
+      [1, [['request:captureState', SIDEBAR_HARNESS_TAB]], true]);
+    h.answerHeld('request:captureState', LARGE_STATE);
+    eq('capture warning: a large answer shows the warning with its text',
+      [warning.hidden, warning.textContent], [false, LARGE_WARNING]);
+
+    h.captureMarkEls[1].fire('click');
+    eq('capture warning: a press on another mark hides the warning while the new state pull is out',
+      [warning.hidden, stateRequests(h)], [true, 2]);
+    h.answerHeld('request:captureState', { tables: [] });
+    eq('capture warning: a small answer leaves the warning hidden', warning.hidden, true);
+
+    h.captureMarkEls[2].fire('click');
+    h.answerHeld('request:captureState', null);
+    eq('capture warning: a failed state pull shows no warning', warning.hidden, true);
+
+    h.captureMarkEls[2].fire('click');
+    eq('capture warning: a press that folds the form sends no state pull', stateRequests(h), 3);
+    h.captureMarkEls[0].fire('click');
+    h.captureMarkEls[0].fire('click');
+    h.answerHeld('request:captureState', LARGE_STATE);
+    eq('capture warning: an answer that arrives after the form folded does not show the warning',
+      warning.hidden, true);
+  });
+
+  withSidebarCapture({ holdTopics: ['request:captureState'] }, (h) => {
+    const warning = h.el('captureSizeWarning');
+    h.captureMarkEls[0].fire('click');
+    h.el('captureCancel').fire('click');
+    h.answerHeld('request:captureState', LARGE_STATE);
+    eq('capture warning: an answer that arrives after the cancel button folded the form does not show the warning',
+      warning.hidden, true);
+  });
+
+  withSidebarCapture({}, (h) => {
+    h.answers['request:captureState'] = LARGE_STATE;
+    h.captureMarkEls[0].fire('click');
+    eq('capture warning: a large answer that arrives at once shows the warning',
+      [h.el('captureSizeWarning').hidden, h.el('captureSizeWarning').textContent], [false, LARGE_WARNING]);
+  });
+})();
+
+// ---------------------------------------------------------------------------
+// Saving a capture: the finish press hands the renderer the mark, the
+// remarks, the page's state, and the screenshot, then saves one file.
+// ---------------------------------------------------------------------------
+(function captureSaveHandsTheRendererTheCapture() {
+  CAPTURE_MARK_TOKENS.forEach((token, i) => {
+    withSidebarCapture({ windowId: 7 }, (h, seen) => {
+      h.captureMarkEls[i].fire('click');
+      h.el('captureRemarks').value = 'remark for ' + token;
+      h.tabMessages.length = 0;
+      h.el('captureSave').fire('click');
+
+      eq('capture save: a finish on ' + token + ' builds one file',
+        seen.built.length, 1);
+      const input = seen.built[0];
+      eq('capture save: a finish on ' + token + ' records its mark and the typed remarks',
+        [input.state.mark, input.state.remarks], [token, 'remark for ' + token]);
+      eq('capture save: a finish on ' + token + ' records the screenshot and passes its image beside the state',
+        [input.state.screenshot, input.screenshotDataUrl, 'screenshotDataUrl' in input.state],
+        [{ taken: true, format: 'jpeg', chars: CAPTURE_SHOT_DATA_URL.length }, CAPTURE_SHOT_DATA_URL, false]);
+      eq('capture save: a finish on ' + token + ' saves one file named for the page and the mark',
+        [seen.built.length, h.downloads.length, /^dr-capture-\d{8}-example-test-\d{6}-/.test(h.downloads[0].download),
+          h.downloads[0].download.endsWith('-' + token + '.html')],
+        [1, 1, true, true]);
+    });
+  });
+
+  withSidebarCapture({ windowId: 7 }, (h, seen) => {
+    h.captureMarkEls[2].fire('click');
+    h.el('captureRemarks').value = 'it rounds 4.2M to 4M';
+    h.tabMessages.length = 0;
+    seen.tabIds.length = 0;
+    h.el('captureSave').fire('click');
+    const input = seen.built[0];
+    eq('capture save: a finish sends one state pull to the bound tab and one screenshot take of the bound tab\'s window',
+      [h.tabMessages.filter((m) => m.topic === 'request:captureState').length,
+        seen.tabIds, seen.shots],
+      [1, [['request:captureState', SIDEBAR_HARNESS_TAB]], [[7, { format: 'jpeg', quality: 85 }]]]);
+    eq('capture save: the capture holds the page\'s state and its page and title in the meta record',
+      [input.state.page, input.state.tables, input.state.meta.url, input.state.meta.title],
+      [CAPTURE_PAGE_ANSWER.page, [], 'https://example.test/report', 'Quarterly report']);
+    eq('capture save: the meta record holds the extension version, the browser, and the time of the finish',
+      [input.state.meta.version, input.state.meta.platform, Math.abs(Date.parse(input.state.meta.at) - Date.now()) < 60000],
+      ['0.0.0', navigator.userAgent, true]);
+    eq('capture save: the two contexts\' log rows travel in separate lists',
+      [input.state.log.content, Array.isArray(input.state.log.sidebar.rows), input.state.log.sidebar.limit > 0],
+      [CAPTURE_PAGE_ANSWER.log, true, true]);
+    eq('capture save: the capture holds the sidebar\'s snapshot',
+      [input.state.sidebarSnapshot.rangeExpr, input.state.sidebarSnapshot.bound], ['B2:E8', true]);
+
+    const file = h.saves[0];
+    eq('capture save: the file is an HTML blob holding the renderer\'s document',
+      [h.saves.length, file.type, file.size], [1, 'text/html', '<html>capture 1</html>'.length]);
+    eq('capture save: the download link carries the blob\'s address and the file\'s name',
+      [h.downloads[0].href, h.downloads[0].download.startsWith('dr-capture-')], ['blob:sidebar-harness-1', true]);
+    eq('capture save: the download link leaves the page after the click', h.body.children.length, 0);
+    eq('capture save: the blob\'s address is revoked 5 seconds after the save, not before',
+      [h.revokedUrls.length, h.timers.filter((t) => t.ms === 5000).length], [0, 1]);
+    h.runTimers();
+    eq('capture save: running the delayed revoke revokes the saved file\'s address',
+      h.revokedUrls, ['blob:sidebar-harness-1']);
+  });
+
+  withSidebarCapture({}, (h, seen) => {
+    h.captureMarkEls[0].fire('click');
+    h.el('captureRemarks').value = 'kept until saved';
+    h.el('captureSave').fire('click');
+    eq('capture save: a window-less tab sends the screenshot take with its options alone',
+      seen.shots, [[{ format: 'jpeg', quality: 85 }]]);
+    eq('capture save: a saved capture folds the form, releases every button, and clears the remarks',
+      [h.el('captureForm').hidden, capturePressedStates(h), h.el('captureRemarks').value],
+      [true, ['false', 'false', 'false'], '']);
+    eq('capture save: a saved capture shows the saved text, which clears 2.5 seconds later',
+      [h.statusEl.textContent, h.timers.map((t) => t.ms)], ['Capture saved.', [5000, 2500]]);
+    h.runTimers();
+    eq('capture save: the saved text is gone after its timer', h.statusEl.textContent, '');
+  });
+})();
+
+(function captureSaveWithAFailedScreenshot() {
+  const FAILURES = [
+    ['a rejection with an error', (h) => { h.chromeMock.tabs.captureVisibleTab = () => settledThenable(false, new Error('Cannot access contents of the page')); }, 'Cannot access contents of the page'],
+    ['a rejection with a message object', (h) => { h.chromeMock.tabs.captureVisibleTab = () => settledThenable(false, { message: 'denied' }); }, 'denied'],
+    ['a rejection with a string', (h) => { h.chromeMock.tabs.captureVisibleTab = () => settledThenable(false, 'quota exceeded'); }, 'quota exceeded'],
+    ['an answer of an empty string', (h) => { h.chromeMock.tabs.captureVisibleTab = () => settledThenable(true, ''); }, 'the capture returned no image'],
+    ['an answer that is not a string', (h) => { h.chromeMock.tabs.captureVisibleTab = () => settledThenable(true, 42); }, 'the capture returned no image'],
+    ['a take that throws', (h) => { h.chromeMock.tabs.captureVisibleTab = () => { throw new Error('boom'); }; }, 'boom'],
+    ['a take that returns no promise', (h) => { h.chromeMock.tabs.captureVisibleTab = () => undefined; }, 'the capture returned no promise'],
+    ['a take that returns a value with no then', (h) => { h.chromeMock.tabs.captureVisibleTab = () => ({}); }, 'the capture returned no promise'],
+    ['a tabs interface with no capture', (h) => { delete h.chromeMock.tabs.captureVisibleTab; }, 'the tabs interface offers no capture'],
+    ['a capture that is not a function', (h) => { h.chromeMock.tabs.captureVisibleTab = 'no'; }, 'the tabs interface offers no capture'],
+  ];
+  for (const [label, arrange, reason] of FAILURES) {
+    withSidebarCapture({}, (h, seen) => {
+      arrange(h);
+      h.captureMarkEls[1].fire('click');
+      h.el('captureRemarks').value = 'the screenshot failed';
+      h.el('captureSave').fire('click');
+      eq('capture save: ' + label + ' still saves the capture, recording the reason and no image',
+        [seen.built.length, seen.built[0].state.screenshot, seen.built[0].screenshotDataUrl, h.downloads.length],
+        [1, { taken: false, reason }, null, 1]);
+      eq('capture save: ' + label + ' keeps the mark and remarks in the capture',
+        [seen.built[0].state.mark, seen.built[0].state.remarks], ['not-sure', 'the screenshot failed']);
+    });
+  }
+
+  withSidebarCapture({ noTabs: true }, (h, seen) => {
+    h.captureMarkEls[0].fire('click');
+    h.el('captureSave').fire('click');
+    eq('capture save: a page with no tabs interface saves a capture with no state and no screenshot',
+      [seen.built.length, seen.built[0].state.screenshot, seen.built[0].state.page, h.downloads.length],
+      [1, { taken: false, reason: 'the tabs interface offers no capture' }, null, 1]);
+  });
+})();
+
+(function captureSaveWithAFailedStatePull() {
+  withSidebarCapture({}, (h, seen) => {
+    h.answers['request:captureState'] = null;
+    h.captureMarkEls[0].fire('click');
+    h.el('captureSave').fire('click');
+    const state = seen.built[0].state;
+    eq('capture save: a failed state pull still saves a capture whose page half is empty',
+      [h.downloads.length, state.page, state.tables, state.meta.url, state.meta.title, state.log.content],
+      [1, null, [], null, null, null]);
+    eq('capture save: a failed state pull still records the mark and the screenshot',
+      [state.mark, state.screenshot.taken], ['looks-right', true]);
+  });
+})();
+
+(function captureSaveWaitsForBothAnswers() {
+  const ORDERS = [
+    ['the state pull before the screenshot', true],
+    ['the screenshot before the state pull', false],
+  ];
+  for (const [label, stateFirst] of ORDERS) {
+    withSidebarCapture({ holdTopics: ['request:captureState'] }, (h, seen) => {
+      const shot = deferredThenable();
+      h.chromeMock.tabs.captureVisibleTab = () => shot;
+      h.captureMarkEls[2].fire('click');
+      h.answerHeld('request:captureState', null);
+      h.el('captureRemarks').value = 'typed at finish';
+      h.el('captureSave').fire('click');
+      h.el('captureRemarks').value = 'typed after finish';
+      eq('capture save: before either answer arrives nothing is built or saved',
+        [seen.built.length, h.downloads.length], [0, 0]);
+      const answerState = () => h.answerHeld('request:captureState', CAPTURE_PAGE_ANSWER);
+      const answerShot = () => shot.resolve(CAPTURE_SHOT_DATA_URL);
+      (stateFirst ? answerState : answerShot)();
+      eq('capture save: with ' + label + ', one answer builds nothing',
+        [seen.built.length, h.downloads.length], [0, 0]);
+      (stateFirst ? answerShot : answerState)();
+      eq('capture save: with ' + label + ', the second answer builds and saves one file, holding the remarks typed at the finish',
+        [seen.built.length, h.downloads.length, seen.built[0].state.remarks, seen.built[0].state.page],
+        [1, 1, 'typed at finish', CAPTURE_PAGE_ANSWER.page]);
+    });
+  }
+
+  withSidebarCapture({}, (h, seen) => {
+    h.tabMessages.length = 0;
+    h.el('captureSave').fire('click');
+    eq('capture save: a finish press with no mark pressed sends nothing and saves nothing',
+      [h.tabMessages.length, seen.shots.length, seen.built.length, h.downloads.length], [0, 0, 0, 0]);
+  });
+})();
+
+(function captureSaveFailureKeepsTheForm() {
+  withSidebarCapture({}, (h, seen) => {
+    DR_CAPTURE.buildCaptureDocument = () => { throw new Error('render failed'); };
+    h.captureMarkEls[1].fire('click');
+    h.el('captureRemarks').value = 'retry me';
+    h.el('captureSave').fire('click');
+    eq('capture save: a failed build saves nothing and shows the failure on the status line',
+      [h.downloads.length, h.statusEl.textContent], [0, 'Capture failed; nothing was saved.']);
+    eq('capture save: a failed build leaves the form open with its mark and remarks',
+      [h.el('captureForm').hidden, capturePressedStates(h), h.el('captureRemarks').value],
+      [false, ['false', 'true', 'false'], 'retry me']);
+    eq('capture save: a failed build sets no timer to clear the failure text, which stays', h.timers.filter((t) => t.ms === 2500).length, 0);
+  });
+})();
+
+(function captureSavedTextYieldsToOtherStatusText() {
+  withSidebarCapture({}, (h) => {
+    h.dispatch({ topic: 'state:rangeError', error: 'Row 9 is outside the table.' });
+    h.captureMarkEls[0].fire('click');
+    h.el('captureSave').fire('click');
+    eq('capture saved text: a save while a range error shows leaves the range error and sets no clearing timer',
+      [h.statusEl.textContent, h.downloads.length, h.timers.map((t) => t.ms)],
+      ['Row 9 is outside the table.', 1, [5000]]);
+  });
+
+  withSidebarCapture({}, (h) => {
+    h.captureMarkEls[0].fire('click');
+    h.el('captureSave').fire('click');
+    h.dispatch({ topic: 'state:rangeError', error: 'Column Z is outside the table.' });
+    h.runTimers();
+    eq('capture saved text: the saved text\'s timer leaves a range error that replaced it',
+      h.statusEl.textContent, 'Column Z is outside the table.');
+  });
+})();
