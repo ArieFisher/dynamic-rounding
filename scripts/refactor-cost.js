@@ -10,10 +10,6 @@
  * falls, and the orchestrator's time is the run's elapsed time less the time
  * its subagents ran.
  *
- * Usage:
- *   node scripts/refactor-cost.js --since <UTC start time> [--label <text>]
- *     [--findings <findings file path prefix>] [--transcript <session .jsonl>]
- *
  * The refactor skill's Main agent section states the subagent descriptions
  * this script reads. Exits 0 after printing the report, 1 on a usage error,
  * and 2 when it finds no transcript or no find subagent since the start time.
@@ -35,16 +31,16 @@ function readJsonl(file) {
     try {
       records.push(JSON.parse(line));
     } catch (_) {
-      // A transcript the session is still writing can end in a partial line.
+      // A transcript Claude Code is still writing can end in a partial line.
     }
   }
   return records;
 }
 
-// A reply split over several records repeats the same usage on each, so a
-// reply counts once, by its request. The usage of one reply covers that
-// request alone; a subagent's own running total would count its whole
-// conversation again on every turn.
+// A reply split over several records holds the same usage on each, so the
+// script counts each reply once, by its request. A reply's usage covers that
+// request alone, so the script sums replies; summing a subagent's own running
+// total instead would count its whole conversation again on every turn.
 function replies(records, since) {
   const seen = new Set();
   const out = [];
@@ -112,7 +108,8 @@ function segments(start, sendTimes, list) {
 
 function measure({ transcript, since, findings }) {
   const main = readJsonl(transcript);
-  // Side-chain records belong to subagents, whose own files count them.
+  // Side-chain records belong to subagents, and the script counts them from
+  // each subagent's own file.
   const mainReplies = replies(main.filter((r) => r.isSidechain !== true), since);
   const spawnNames = new Map(toolUses(main, since, 'Agent').map((u) => [u.id, u.input.name]));
   const sends = toolUses(main, since, 'SendMessage');
@@ -139,7 +136,7 @@ function measure({ transcript, since, findings }) {
 
   // A file's fix interval runs from the end of its review's first round to
   // the next file's find subagent, or to the check subagent after the last
-  // file. The main agent's turns after the check also count as fixes.
+  // file. The orchestrator's turns after the check also count as fixes.
   const check = agents.find((a) => a.role === 'check');
   const lastTime = Math.max(...mainReplies.map((r) => r.time), ...agents.flatMap((a) => a.segs.map((s) => s.end)));
   const fileEnds = finds.map((a, i) => (i + 1 < finds.length ? finds[i + 1].start : (check ? check.start : Infinity)));

@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 /**
- * Self-test for scripts/refactor-cost.js, the refactor skill's cost report.
+ * Self-test for scripts/refactor-cost.js, the script that writes the refactor
+ * skill's cost report.
  *
  * Builds an invented session transcript with two files, a review per file,
  * one of which runs two rounds, a check, and a subagent from before the run, then compares the report
@@ -97,8 +98,8 @@ function check(name, actual, expected) {
 const squeeze = (text) => text.split('\n').map((l) => l.replace(/ {2,}/g, ' ').trimEnd()).join('\n');
 
 const report = run(['--since', at('10:00:00'), '--label', 'test run', '--findings', 'private/run-', '--transcript', transcript]);
-check('report exit code', report.status, 0);
-check('report text', squeeze(report.stdout), [
+check('a run with two files exits 0', report.status, 0);
+check('a run with two files prints the report worked out by hand', squeeze(report.stdout), [
   'Refactor cost: test run, 2 files (estimates)',
   'Elapsed 25 min · 201k tokens · 95% cached',
   '',
