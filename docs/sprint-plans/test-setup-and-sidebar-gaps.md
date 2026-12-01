@@ -1,6 +1,6 @@
 # Sprint Plan: One fake page for the pillbox tests, and the sidebar's test gaps
 
-**Status:** PROPOSED
+**Status:** APPROVED
 **Created:** 2026-12-01
 **Base branch:** main (f60e281)
 **Slug:** test-setup-and-sidebar-gaps
