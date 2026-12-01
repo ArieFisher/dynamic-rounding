@@ -14,10 +14,12 @@ try:
 except PackageNotFoundError:
     __version__ = "0.0.0+unknown"
 
-# Constants
 DEFAULT_OFFSET = -0.5
 X_FLOOR_THRESHOLD: float = 1
 VALIDATION_LIMIT = 20
+# Through floating-point error, absval / step can be just below a value
+# ending in .5 (1.15 / 0.1 is 11.499999999999998). The addition also makes
+# round(), which rounds ties to even, round an exact tie up.
 EPSILON = 1e-9
 
 
@@ -39,16 +41,19 @@ def round_dynamic(
     Args:
         data: A single number or list of numbers to round.
         offset: OoM offset for single mode (default: -0.5).
-        offset_top: OoM offset for top magnitude(s) in dataset mode (default: -0.5).
-        offset_other: OoM offset for other magnitudes in dataset mode (default: -0.5).
-        num_top: How many top orders of magnitude get offset_top (default: 1).
+        offset_top: OoM offset for the top band in dataset mode (default: -0.5).
+        offset_other: OoM offset for the other band in dataset mode
+            (default: offset_top).
+        num_top: How many orders of magnitude, counting down from the max
+            magnitude and including it, form the top band (default: 1).
         enforce_numeric: If True, raise ValueError for non-numeric values.
             If False (default), non-numeric values pass through unchanged.
     
     Returns:
-        Rounded value(s). Returns int if input was int and result is whole number,
-        otherwise returns float. Non-numeric values pass through unchanged unless
-        enforce_numeric=True.
+        Rounded value(s). Returns None for None. Returns int when the result is
+        a whole number and either the input was an int or the result is under
+        10 in size, otherwise returns float. Non-numeric values pass through
+        unchanged unless enforce_numeric=True.
     
     Examples:
         >>> round_dynamic(87654321)
@@ -71,7 +76,7 @@ def _single_mode(
     offset: Optional[float],
     enforce_numeric: bool,
 ) -> Union[int, float, None, Any]:
-    """Round a single value based on its own magnitude."""
+    """Round a single value based on its own order of magnitude."""
     if offset is None:
         offset = DEFAULT_OFFSET
     _validate_offset(offset, "offset")
@@ -85,7 +90,7 @@ def _single_mode(
     if not isinstance(value, (int, float)) or not math.isfinite(value):
         if enforce_numeric:
             raise ValueError(f"Cannot round non-numeric value: {value}")
-        return value  # pass-through
+        return value
     
     result = _round_with_offset(value, offset)
     return _preserve_type(result, value)
@@ -98,7 +103,7 @@ def _dataset_mode(
     num_top: int,
     enforce_numeric: bool,
 ) -> List[Any]:
-    """Round a list with dataset-aware heuristic."""
+    """Round a list set-aware, against the list's max magnitude."""
     if offset_top is None:
         offset_top = DEFAULT_OFFSET
     if offset_other is None:
@@ -107,10 +112,8 @@ def _dataset_mode(
     _validate_offset(offset_top, "offset_top")
     _validate_offset(offset_other, "offset_other")
     
-    # Find max magnitude
     max_mag = _find_max_magnitude(values)
     
-    # Round each value
     result = []
     for value in values:
         if value is None:
@@ -120,7 +123,7 @@ def _dataset_mode(
         elif not isinstance(value, (int, float)) or not math.isfinite(value):
             if enforce_numeric:
                 raise ValueError(f"Cannot round non-numeric value: {value}")
-            result.append(value)  # pass-through
+            result.append(value)
         else:
             current_mag = math.floor(math.log10(abs(value)))
             if max_mag is not None and (max_mag - current_mag) < num_top:
@@ -179,7 +182,7 @@ def _round_with_offset(value: float, offset: float) -> float:
     Round a number using the offset model.
 
     Integer offsets:
-        0  -> current OoM
+        0  -> the value's own order of magnitude (OoM)
         -1 -> one OoM finer
         1  -> one OoM coarser
 
@@ -188,15 +191,10 @@ def _round_with_offset(value: float, offset: float) -> float:
         -0.5 -> half-step within the current OoM    (e.g. 87M -> 85M)
         +0.5 -> half-step toward the next-larger OoM (e.g. 87M -> 100M)
         -1.5 -> half-step within one OoM finer       (e.g. 87M -> 87M)
-        +1.5 -> half-step toward two OoMs larger     (e.g. 87M -> 100M after floor)
+        +1.5 -> half-step toward two OoMs larger     (e.g. 87M -> 100M after
+                the integer offset floor)
 
-    Sign-aware: rounding is performed on the absolute value, then the sign is
-    re-applied. An order of magnitude floor prevents results from dropping below the
-    current order of magnitude, so a positive input never rounds toward zero
-    past its own OoM. For fractional offsets with a large integer component
-    (``|trunc(offset)| >= X_FLOOR_THRESHOLD``), the integer offset floor is
-    applied so that a fractional offset never returns less than the
-    corresponding integer offset would.
+    Rounding runs on the absolute value, and the sign is re-applied after.
     """
     if value == 0:
         return 0
@@ -208,24 +206,28 @@ def _round_with_offset(value: float, offset: float) -> float:
     if float(offset).is_integer():
         target_mag = current_mag + int(offset)
         step = 10 ** target_mag
-    else:  # general fractional offset
+    else:
         target_mag = current_mag + math.ceil(offset)
-        f = abs(offset - math.trunc(offset))  # fractional magnitude in (0, 1)
-        step = f * (10 ** target_mag)
+        fraction = abs(offset - math.trunc(offset))
+        step = fraction * (10 ** target_mag)
 
     raw = round(absval / step + EPSILON) * step
-    floor_oom = 10 ** current_mag  # order of magnitude floor
+    # The order of magnitude floor: docs/design.md "A result never falls below
+    # the value's own order of magnitude".
+    floor_oom = 10 ** current_mag
 
     result = max(raw, floor_oom)
 
-    # integer offset floor for fractional offsets with a large integer part
+    # The integer offset floor: docs/design.md "At a fractional offset above 1
+    # in size, the result is never smaller than the result at the integer
+    # offset nearer zero".
     if not float(offset).is_integer():
-        x_int = math.trunc(offset)
-        if abs(x_int) >= X_FLOOR_THRESHOLD:
-            floor_x = _round_with_offset(absval, x_int)
-            result = max(result, abs(floor_x))
+        int_offset = math.trunc(offset)
+        if abs(int_offset) >= X_FLOOR_THRESHOLD:
+            int_offset_result = _round_with_offset(absval, int_offset)
+            result = max(result, abs(int_offset_result))
 
-    # Strip IEEE-754 float noise from sub-unit steps (e.g. 11 * 0.1 = 1.1000...01).
+    # docs/design.md "Results hold at most 12 significant digits".
     result = _strip_noise_12sig(result)
 
     return sign * result

@@ -55,8 +55,8 @@ def _assert_matches(actual, expected):
     # Compare numeric results exactly (==), not with a tolerance. The Python,
     # JS, and chrome-extension implementations run the identical formula, so
     # an exact match is the point: a tolerance here would hide float-noise
-    # regressions (e.g. removing the .12g strip in dynamic_rounding's
-    # _round_with_offset) instead of catching them.
+    # regressions (e.g. removing the 12-significant-digit strip,
+    # _strip_noise_12sig in dynamic_rounding) instead of catching them.
     if isinstance(expected, numbers.Real) and not isinstance(expected, bool):
         assert isinstance(actual, numbers.Real) and not isinstance(actual, bool)
         assert float(actual) == float(expected)

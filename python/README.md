@@ -29,7 +29,7 @@ round_dynamic(87054321, offset=0)     # → 90000000 (nearest 10M)
 round_dynamic(87054321, offset=-1)    # → 87000000 (nearest 1M)
 round_dynamic(87054321, offset=-1.5)  # → 87000000 (nearest 500K)
 
-# Dataset — larger values get finer precision
+# Dataset — the top band takes offset_top and the other band offset_other, both -0.5 by default
 round_dynamic([4428910, 983321, 42109])
 # → [4500000, 1000000, 40000]
 ```
@@ -70,9 +70,9 @@ round_dynamic_series(s)  # → [1000.0, -500.0, 4500000.0]
 
 **Dataset mode** (when `data` is a list or tuple):
 - `data`: List of numbers to round
-- `offset_top`: OoM adjustment for top magnitude(s) (default: -0.5)
-- `offset_other`: OoM adjustment for other magnitudes (defaults to matching `offset_top`)
-- `num_top`: How many top orders get `offset_top` (default: 1)
+- `offset_top`: OoM adjustment for the top band (default: -0.5)
+- `offset_other`: OoM adjustment for the other band (defaults to matching `offset_top`)
+- `num_top`: How many orders of magnitude, counting down from the max magnitude and including it, form the top band (default: 1)
 - `enforce_numeric`: If `True`, raises `ValueError` for non-numeric values in list
 
 ### `round_dynamic_series(series, offset=None, offset_top=None, offset_other=None, num_top=1, enforce_numeric=False)`
