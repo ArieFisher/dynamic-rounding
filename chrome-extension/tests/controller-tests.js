@@ -177,7 +177,7 @@
   }
 
   // --- (a) discipline: one top-level declaration per file, like the lib
-  // packages' index.js bundles. ---
+  // packages' index.js package objects. ---
   const topLevelDecls = (src) => src.match(/^(const|let|var|function\b|class\b)/gm) || [];
   eq('app/bus.js: exactly one top-level declaration in the file',
     topLevelDecls(busSrc).length, 1);

@@ -1235,7 +1235,7 @@
 // lib/dr-number/index.js has one job: to put every top-level function
 // declaration in lib/dr-number onto DR_NUMBER.
 // ---------------------------------------------------------------------------
-(function drNumberBundleIsPublished() {
+(function drNumberPackageObjectIsPublished() {
   const EXPECTED_DR_NUMBER_NAMES = [
     // rounding.js
     'magnitudeOf', 'roundWithOffset', 'roundValueSetAware', 'stepForOffset', 'formatStep',
@@ -1284,7 +1284,7 @@
 
 checkIndexDeclaresOnlyPackageObject('dr-number', 'DR_NUMBER');
 
-// drNumberBundleIsPublished above checks a hand-copied list, kept explicit
+// drNumberPackageObjectIsPublished above checks a hand-copied list, kept explicit
 // on purpose. This check derives the list from the source files instead.
 checkPackageObjectMatchesDeclarations('dr-number', 'DR_NUMBER',
   ['rounding.js', 'reader.js', 'settings.js', 'numbers-in-text.js', 'dates.js', 'write-back.js',
@@ -1302,7 +1302,7 @@ checkPackageObjectMatchesDeclarations('dr-number', 'DR_NUMBER',
 //   4. The table scan's isArtifact: the default drops accessibility artifacts; a
 //      filter that drops nothing keeps it.
 // ---------------------------------------------------------------------------
-(function drTableBundleIsPublished() {
+(function drTablePackageObjectIsPublished() {
   const EXPECTED_DR_TABLE_NAMES = [
     'NativeTableAdapter',
     'GridAdapter',

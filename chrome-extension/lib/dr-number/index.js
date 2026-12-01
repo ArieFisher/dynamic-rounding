@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Arie Fisher | SPDX-License-Identifier: MIT
 /**
- * DynamicRounding lib/dr-number package bundle.
+ * DynamicRounding lib/dr-number package object.
  *
  * Loaded LAST within lib/dr-number, because this script reads each name below
  * as it loads. The other files declare their functions as bare

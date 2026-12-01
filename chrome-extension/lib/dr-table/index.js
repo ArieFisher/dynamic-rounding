@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Arie Fisher | SPDX-License-Identifier: MIT
 /**
- * DynamicRounding lib/dr-table package bundle.
+ * DynamicRounding lib/dr-table package object.
  *
  * Loaded LAST within lib/dr-table. The other files declare their functions as
  * bare top-level names, and their callers call those bare names. This file

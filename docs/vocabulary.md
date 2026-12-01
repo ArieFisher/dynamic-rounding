@@ -221,6 +221,7 @@ Figures that describe what one lens does to one dataset. Each one reads a list o
 | toast view | The view that draws the toast. It subscribes to the error state's state-change topic and never logs. The header comment in `chrome-extension/toast-view.js` holds the reason. | — | The toast view draws the toast for the newest row. | `\btoast view(s\|es)?\b` | — |
 | row listener | A function the log buffer calls with a copy of each log row as it lands. The controller registers one to write warn and error rows into the error state. Not a subscriber. The header comment in `chrome-extension/lib/dr-log/index.js` holds the reason. | — | The controller's row listener writes each warn row into the error state. | `\brow listener(s\|es)?\b` | — |
 | stack trace | The list of calls active when a log row was recorded, starting at the caller of the log call. Warn and error rows carry one; debug and info rows carry none. Cut at the same bound as row text. | — | A warn row carries a stack trace that starts at the caller of the log call. | `\bstack trace(s\|es)?\b` | — |
+| package object | The one global object a lib package's index file declares, e.g. DR_TABLE, grouping functions and classes from the package's other files under one name. The index file declares nothing else. | package bundle, bundle | DR_NUMBER is the package object of the number library. | `\bpackage object(s\|es)?\b` | `\bpackage bundle` |
 
 ## Capture
 

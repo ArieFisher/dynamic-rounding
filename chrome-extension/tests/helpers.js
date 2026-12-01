@@ -3869,12 +3869,12 @@ function checkPackageObjectMatchesDeclarations(packageDir, objectName, sourceFil
     return code === null ? [] : [...code.matchAll(FUNCTION_DECL_RE)].map((m) => m[1]);
   }).sort();
   const packageObject = globalThis[objectName] || {};
-  eq(`lib/${packageDir} bundle: source files declared at least one top-level function`,
+  eq(`lib/${packageDir} package object: source files declared at least one top-level function`,
     declaredNames.length > 0, true);
   eq(`lib/${packageDir}/index.js: ${objectName} exists on the global scope`,
     typeof globalThis[objectName], 'object');
-  eq(`lib/${packageDir} bundle: ${objectName} keys are exactly the top-level functions declared in ${sourceFiles.join(', ')}`,
+  eq(`lib/${packageDir} package object: ${objectName} keys are exactly the top-level functions declared in ${sourceFiles.join(', ')}`,
     Object.keys(packageObject).sort(), declaredNames);
-  eq(`lib/${packageDir} bundle: every ${objectName} entry is itself a function`,
+  eq(`lib/${packageDir} package object: every ${objectName} entry is itself a function`,
     declaredNames.every((n) => typeof packageObject[n] === 'function'), true);
 }
