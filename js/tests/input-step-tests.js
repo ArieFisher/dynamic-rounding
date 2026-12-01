@@ -193,8 +193,8 @@ module.exports = function runSheetsLadder(h) {
     // --- the currency list ------------------------------------
     // "R47" is a pure cell with a currency sign written in letters; "CAD45.67"
     // is a unit number, so it returns text under both values.
-    bothModes('text', 'a currency sign written in letters "R47" rounds', 'R47', 'R45');
-    bothModes('number', 'a currency sign written in letters "R47" rounds', 'R47', 45);
+    bothModes('text', 'a currency sign written in letters, "R47", returns "R45"', 'R47', 'R45');
+    bothModes('number', 'a currency sign written in letters, "R47", returns 45', 'R47', 45);
     everyKind('a currency code "CAD45.67" returns "CAD45"', 'CAD45.67', 'CAD45');
     everyKind('a word that starts with a currency sign, "Revenue 47", returns "Revenue 45"', 'Revenue 47', 'Revenue 45');
 

@@ -1803,7 +1803,7 @@ function orDefault(value, fallback) {
 /**
  * Single mode: rounds one value against its own order of magnitude. Every
  * value takes the one-cell dataset path, so a single value and a one-cell
- * dataset return the same result.
+ * dataset at the same offset return the same result.
  */
 function singleValueMode(value, offset) {
   offset = orDefault(offset, DEFAULT_OFFSET_TOP);

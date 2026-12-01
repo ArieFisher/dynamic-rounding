@@ -382,7 +382,7 @@ test('9.5e-11 returns 1e-10', ROUND_DYNAMIC(9.5e-11), 1e-10);
 test('9007199254740991 returns 9000000000000000', ROUND_DYNAMIC(9007199254740991), 9000000000000000);
 
 // Empty array
-testArray('an empty array returns one empty row', ROUND_DYNAMIC([]), [[]]);
+testArray('an empty array returns no values', ROUND_DYNAMIC([]), [[]]);
 
 // =============================================================================
 // TRAILING ZEROS TESTS
@@ -422,7 +422,7 @@ testArray('a dataset of "Cloud CDN", "BigQuery", and an empty cell returns it un
 
 // 1D array (row vector) - Sheets can pass this way
 const rowVector = [4428910.41, 983321.11, 42.66];
-testArray('one-dimensional row 4428910.41, 983321.11, 42.66 returns one row of 4500000, 1000000, 45', ROUND_DYNAMIC(rowVector), [[4500000, 1000000, 45]]);
+testArray('one-dimensional row 4428910.41, 983321.11, 42.66 returns 4500000, 1000000, 45', ROUND_DYNAMIC(rowVector), [[4500000, 1000000, 45]]);
 
 // 2D single row
 const singleRow = [[4428910.41, 983321.11, 42.66]];
