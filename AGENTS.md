@@ -217,7 +217,7 @@ Route every review finding to exactly one place. Never leave an actionable item 
 4. **FYI, no action: one line** in the sprint log or the pull request notes.
 Behavior-changing pull requests get an independent code-reviewer pass before I merge; re-review through the same reviewer so it keeps its context. When a finding forces a product fork, put the options to me.
  
-For sprint-stack: the reviewer subagent returns APPROVE or BLOCK and edits no files. A bucket-2 finding forces BLOCK; the orchestrator applies the fix and the test, then re-runs review. After APPROVE, the orchestrator commits bucket-1 fixes as a small `chore(...)` or `refactor(...)` commit, opens bucket-3 issues, writes the log, and opens the pull request.
+For sprint-stack: the reviewer subagent returns APPROVE or BLOCK and edits no files. A bucket-2 finding forces BLOCK; the orchestrator agent applies the fix and the test, then re-runs review. After APPROVE, the orchestrator agent commits bucket-1 fixes as a small `chore(...)` or `refactor(...)` commit, opens bucket-3 issues, writes the log, and opens the pull request.
  
 ### Issues
  

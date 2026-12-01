@@ -151,6 +151,12 @@ const RUNNER = [
   '',
 ].join('\n');
 
+// The html-page branch adds this file, and the html suite takes its folder as
+// the product folder, which then holds no JavaScript file.
+const HTML_FILE = 'app/static/page.html';
+// The always-fails branch adds this line as line 7 of piece A.
+const ALWAYS_FAILS = "eq('isSmall 9 is false', product.isSmall(9), false);";
+
 const FIXTURE_FILES = {
   [PRODUCT_FILE]: PRODUCT,
   'app/tests.js': RUNNER,
@@ -396,6 +402,8 @@ function buildFixture(temp) {
   commitBranch(repo, 'delete-crash-trigger', { 'app/tests/b-tests.js': withoutLine(PIECE_B, "'labelFor zz is none'") });
   commitBranch(repo, 'change-product', { [PRODUCT_FILE]: PRODUCT.replace('n >= 5', 'n >= 7') });
   moveBranch(repo, 'move-product-out', PRODUCT_FILE, 'lib/product.js');
+  commitBranch(repo, 'html-page', { [HTML_FILE]: '<p>A page.</p>\n' });
+  commitBranch(repo, 'always-fails', { 'app/tests/a-tests.js': `${PIECE_A}${ALWAYS_FAILS}\n` });
   const crossRepo = path.join(temp, 'cross-repo');
   initRepo(crossRepo, CROSS_FILES);
   commitBranch(crossRepo, 'shrink-list', { 'app/tests/a-tests.js': CROSS_PIECE_A.replace('[9, 10]', '[9]') });
@@ -408,12 +416,18 @@ function buildFixture(temp) {
     productDir: 'app',
     testPaths: ['app/tests.js', 'app/tests'],
   }));
+  const htmlSuite = path.join(temp, 'html-suite.json');
+  fs.writeFileSync(htmlSuite, JSON.stringify({
+    command: [process.execPath, 'app/tests.js'],
+    productDir: path.dirname(HTML_FILE),
+    testPaths: ['app/tests.js', 'app/tests'],
+  }));
   const scriptTemp = path.join(temp, 'script-temp');
   fs.mkdirSync(scriptTemp);
   const flaky = path.join(temp, 'flaky');
   fs.mkdirSync(flaky);
   return {
-    temp, repo, suite, scriptTemp, flaky, result: path.join(temp, 'result.json'),
+    temp, repo, suite, htmlSuite, scriptTemp, flaky, result: path.join(temp, 'result.json'),
     cross: { repo: crossRepo, suite, scriptTemp, result: path.join(temp, 'cross-result.json') },
     pattern: { repo: patternRepo, suite, scriptTemp, result: path.join(temp, 'pattern-result.json') },
   };
@@ -602,6 +616,29 @@ async function measureFailureCases(fixture) {
   });
 }
 
+// Each row holds the branch measure runs at and the error measure prints,
+// given that branch's commit.
+const MEASURE_ERROR_CASES = [
+  { input: '--files naming an HTML file in the product folder', branch: 'html-page', args: ['--files', HTML_FILE],
+    error: (commit) => `not a JavaScript product file at ${commit}: ${HTML_FILE}` },
+  { input: 'a product folder that holds only an HTML file', branch: 'html-page', htmlSuite: true,
+    error: (commit) => `no JavaScript product files under ${path.dirname(HTML_FILE)} at ${commit}` },
+  { input: 'an assertion that fails in every clean run', branch: 'always-fails',
+    error: () => 'these assertions fail in every clean run:\n  app/tests/a-tests.js:7 isSmall 9 is false' },
+];
+
+async function measureErrorCases(fixture) {
+  for (const row of MEASURE_ERROR_CASES) {
+    await check(`measure on ${row.input}: exits 2 and prints the error for that input`, () => {
+      const out = path.join(fixture.temp, `${row.branch}-result.json`);
+      const run = runScript(fixture, ['measure', '--out', out, '--root', fixture.repo, '--commit', row.branch,
+        '--suite', row.htmlSuite ? fixture.htmlSuite : fixture.suite, ...(row.args || [])]);
+      const expected = `planted-bugs: ${row.error(git(fixture.repo, 'rev-parse', row.branch).trim())}\n`;
+      return run.status === 2 && run.stderr === expected ? leftovers(fixture) : `expected stderr: ${expected}${exitDetail(run)}`;
+    });
+  }
+}
+
 async function crossPieceCases(fixture) {
   const { cross } = fixture;
   const run = runScript(cross, measureArgs(cross, cross.result));
@@ -725,7 +762,7 @@ function clearLeftovers(fixture) {
 }
 
 async function badRecordCase(fixture) {
-  await check('measure on a suite that writes {} as its record in one planted bug run while other runs go on: exits 2 naming the record, and no suite run, worker copy, or temporary folder is left', async () => {
+  await check('measure on a suite that writes {} as its record in one planted bug run while other runs go on: exits 2 and prints an error about the record, and no suite run, worker copy, or temporary folder is left', async () => {
     const runsDir = freshDir(fixture, 'bad-record-runs');
     const out = path.join(fixture.temp, 'bad-record-result.json');
     try {
@@ -783,6 +820,7 @@ async function main() {
       await proveCases(fixture);
     }
     await measureFailureCases(fixture);
+    await measureErrorCases(fixture);
     await crossPieceCases(fixture);
     await patternFormCases(fixture.pattern);
     await signalCase(fixture);

@@ -93,8 +93,7 @@ function mapToPieces(stack, startLines) {
 
 // scripts/planted-bugs.js sets TEST_RECORD_PATH. With it set, the runner
 // writes one entry per assertion to that file at process exit, so an
-// assertion that runs after a timer is in the record. A piece is a path from
-// the repository root.
+// assertion that runs after a timer is in the record.
 function assertionRecorder(recordPath, startLines) {
   if (!recordPath) return () => {};
   const repositoryRoot = path.join(__dirname, '..');

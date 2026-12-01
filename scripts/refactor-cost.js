@@ -1,22 +1,19 @@
 #!/usr/bin/env node
 /**
  * Cost report for one run of the refactor skill: time and tokens for the
- * orchestrator, find, action, review, and check agents, split into the first
- * pass and fix passes, with the orchestrator's first pass and the find,
- * action, and review cost also given per file.
+ * orchestrator agent and the find, action, review, and check agents, split
+ * into the first pass and fix passes, with the orchestrator agent's first
+ * pass and the find, action, and review cost also given per file.
  *
  * Reads the Claude Code session transcript and its subagent transcripts. The
  * figures are estimates: a reply's tokens count where the reply's timestamp
- * falls, and the orchestrator's time is the run's elapsed time less the time
- * its subagents ran.
+ * falls, and the orchestrator agent's time is the run's elapsed time less the
+ * time its subagents ran.
  *
- * Usage:
- *   node scripts/refactor-cost.js --since <UTC start time> [--label <text>]
- *     [--findings <findings file path prefix>] [--transcript <session .jsonl>]
- *
- * The refactor skill's Main agent section states the subagent descriptions
- * this script reads. Exits 0 after printing the report, 1 on a usage error,
- * and 2 when it finds no transcript or no find subagent since the start time.
+ * The refactor skill's Orchestrator agent section states the subagent
+ * descriptions this script reads. Exits 0 after printing the report, 1 on a
+ * usage error, and 2 when it finds no transcript or no find subagent since the
+ * start time.
  * Node standard library only.
  */
 
@@ -26,7 +23,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 
-const ROLES = ['orchestrator', 'find', 'action', 'review', 'check'];
+const ROLES = ['find', 'action', 'review', 'check'];
 
 function readJsonl(file) {
   const records = [];
@@ -35,16 +32,16 @@ function readJsonl(file) {
     try {
       records.push(JSON.parse(line));
     } catch (_) {
-      // A transcript the session is still writing can end in a partial line.
+      // A transcript Claude Code is still writing can end in a partial line.
     }
   }
   return records;
 }
 
-// A reply split over several records repeats the same usage on each, so a
-// reply counts once, by its request. The usage of one reply covers that
-// request alone; a subagent's own running total would count its whole
-// conversation again on every turn.
+// A reply split over several records holds the same usage on each, so the
+// script counts each reply once, by its request. A reply's usage covers that
+// request alone, so the script sums replies; summing a subagent's own running
+// total instead would count its whole conversation again on every turn.
 function replies(records, since) {
   const seen = new Set();
   const out = [];
@@ -112,7 +109,8 @@ function segments(start, sendTimes, list) {
 
 function measure({ transcript, since, findings }) {
   const main = readJsonl(transcript);
-  // Side-chain records belong to subagents, whose own files count them.
+  // Side-chain records belong to subagents, and the script counts them from
+  // each subagent's own file.
   const mainReplies = replies(main.filter((r) => r.isSidechain !== true), since);
   const spawnNames = new Map(toolUses(main, since, 'Agent').map((u) => [u.id, u.input.name]));
   const sends = toolUses(main, since, 'SendMessage');
@@ -127,7 +125,7 @@ function measure({ transcript, since, findings }) {
     const start = Math.min(...records.map((r) => Date.parse(r.timestamp)).filter((t) => !Number.isNaN(t)));
     if (!(start >= since)) continue;
     const [word, ...rest] = (meta.description || '').trim().split(/\s+/);
-    const role = ROLES.includes(word) && word !== 'orchestrator' ? word : 'other';
+    const role = ROLES.includes(word) ? word : 'other';
     const name = spawnNames.get(meta.toolUseId);
     const sendTimes = sends
       .filter((s) => [id, name].includes(String(s.input.to || '').split(' ')[0]))
@@ -139,7 +137,7 @@ function measure({ transcript, since, findings }) {
 
   // A file's fix interval runs from the end of its review's first round to
   // the next file's find subagent, or to the check subagent after the last
-  // file. The main agent's turns after the check also count as fixes.
+  // file. The orchestrator agent's turns after the check also count as fixes.
   const check = agents.find((a) => a.role === 'check');
   const lastTime = Math.max(...mainReplies.map((r) => r.time), ...agents.flatMap((a) => a.segs.map((s) => s.end)));
   const fileEnds = finds.map((a, i) => (i + 1 < finds.length ? finds[i + 1].start : (check ? check.start : Infinity)));
@@ -155,13 +153,13 @@ function measure({ transcript, since, findings }) {
 
   const firstRows = [];
   const fixRows = [];
-  const orchFirst = mainReplies.filter((r) => !isFix(r.time));
-  const orchFixes = mainReplies.filter((r) => isFix(r.time));
-  firstRows.push({ role: 'orchestrator', pass: 'first', runs: 1, ms: Math.max(0, lastTime - since - fixMs - subMs(true)), ...sum(orchFirst) });
-  if (orchFixes.length) {
-    fixRows.push({ role: 'orchestrator', pass: 'fixes', runs: 1, ms: Math.max(0, fixMs - subMs(false)), ...sum(orchFixes) });
+  const orchestratorAgentFirst = mainReplies.filter((r) => !isFix(r.time));
+  const orchestratorAgentFixes = mainReplies.filter((r) => isFix(r.time));
+  firstRows.push({ role: 'orchestrator agent', pass: 'first', runs: 1, ms: Math.max(0, lastTime - since - fixMs - subMs(true)), ...sum(orchestratorAgentFirst) });
+  if (orchestratorAgentFixes.length) {
+    fixRows.push({ role: 'orchestrator agent', pass: 'fixes', runs: 1, ms: Math.max(0, fixMs - subMs(false)), ...sum(orchestratorAgentFixes) });
   }
-  for (const role of ['find', 'action', 'review', 'check', 'other']) {
+  for (const role of [...ROLES, 'other']) {
     const mine = agents.filter((a) => a.role === role);
     if (!mine.length) continue;
     firstRows.push({ role, pass: 'first', runs: mine.length, ms: mine.reduce((t, a) => t + a.segs[0].ms, 0), ...sum(mine.flatMap((a) => a.segs[0].replies)) });
@@ -175,20 +173,20 @@ function measure({ transcript, since, findings }) {
 
   const firstTokens = (agent) => (agent ? sum(agent.segs[0].replies).tokens : 0);
   const files = finds.map((a, i) => {
-    const window = orchFirst.filter((r) => r.time >= a.start && r.time < fileEnds[i]);
+    const window = orchestratorAgentFirst.filter((r) => r.time >= a.start && r.time < fileEnds[i]);
     return {
       file: a.file,
       lines: countLines(a.file),
       findings: countFindings(findings, a.file),
       turns: window.length,
       context: window.length ? window[0].context : 0,
-      orchestrator: sum(window).tokens,
+      orchestratorAgent: sum(window).tokens,
       find: firstTokens(a),
       action: firstTokens(agents.find((b) => b.role === 'action' && b.file === a.file)),
       review: firstTokens(reviewOf(a.file)),
     };
   });
-  const setup = orchFirst.filter((r) => r.time < finds[0].start);
+  const setup = orchestratorAgentFirst.filter((r) => r.time < finds[0].start);
   return { rows, files, setup: { turns: setup.length, tokens: sum(setup).tokens }, elapsed: lastTime - since };
 }
 
@@ -253,9 +251,9 @@ function format(result, label) {
     'By pass',
     table(header, byPass),
     '',
-    `Orchestrator, first pass, by file (setup before the first file: ${setup.turns} turns, ${tokens(setup.tokens)})`,
+    `Orchestrator agent, first pass, by file (setup before the first file: ${setup.turns} turns, ${tokens(setup.tokens)})`,
     table(['File', 'Lines', 'Turns', 'Context at start', 'Tokens'],
-      files.map((f) => [f.file, f.lines, f.turns, tokens(f.context), tokens(f.orchestrator)])),
+      files.map((f) => [f.file, f.lines, f.turns, tokens(f.context), tokens(f.orchestratorAgent)])),
     '',
     'Find, action, and review, by file',
     table(['File', 'Lines', 'Findings', 'Find', 'Action', 'Review'],

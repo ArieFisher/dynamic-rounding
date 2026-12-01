@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 /**
- * Self-test for scripts/refactor-cost.js, the refactor skill's cost report.
+ * Self-test for scripts/refactor-cost.js, the script that writes the refactor
+ * skill's cost report.
  *
  * Builds an invented session transcript with two files, a review per file,
  * one of which runs two rounds, a check, and a subagent from before the run, then compares the report
@@ -97,19 +98,19 @@ function check(name, actual, expected) {
 const squeeze = (text) => text.split('\n').map((l) => l.replace(/ {2,}/g, ' ').trimEnd()).join('\n');
 
 const report = run(['--since', at('10:00:00'), '--label', 'test run', '--findings', 'private/run-', '--transcript', transcript]);
-check('report exit code', report.status, 0);
-check('report text', squeeze(report.stdout), [
+check('a run with two files exits 0', report.status, 0);
+check('a run with two files prints the report worked out by hand', squeeze(report.stdout), [
   'Refactor cost: test run, 2 files (estimates)',
   'Elapsed 25 min · 201k tokens · 95% cached',
   '',
   'By agent and pass',
   'Agent Pass Runs Time Tokens Cached',
-  'orchestrator first 1 5 min 8k 100%',
+  'orchestrator agent first 1 5 min 8k 100%',
   'find first 2 5 min 50k 80%',
   'action first 2 3 min 48k 100%',
   'review first 2 4 min 50k 100%',
   'check first 1 3 min 15k 100%',
-  'orchestrator fixes 1 3 min 9k 97%',
+  'orchestrator agent fixes 1 3 min 9k 97%',
   'review fixes 1 2 min 21k 100%',
   '',
   'By pass',
@@ -117,7 +118,7 @@ check('report text', squeeze(report.stdout), [
   'first - - 20 min 171k 94%',
   'fixes - - 5 min 30k 99%',
   '',
-  'Orchestrator, first pass, by file (setup before the first file: 1 turns, 1k)',
+  'Orchestrator agent, first pass, by file (setup before the first file: 1 turns, 1k)',
   'File Lines Turns Context at start Tokens',
   'src/a.js 3 2 2k 3k',
   'src/b.js ? 2 2k 4k',
