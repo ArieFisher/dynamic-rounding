@@ -2836,6 +2836,13 @@ function makeIssue251SidebarHarness(opts) {
   };
 }
 
+// The nine stops of the sidebar's lens control, left to right, and the stop
+// the default offsets rest on.
+const LENS_STOPS = [-2, -1.5, -1, -0.25, -0.5, 0, 0.25, 0.5, 1];
+const LENS_DEFAULT_STOP = 4;
+// What the status line shows while no table is bound.
+const SIDEBAR_UNBOUND_PROMPT = 'Right-click a table to connect it here.';
+
 /**
  * Read a sidebar harness through its lens control: where each thumb stands,
  * as a stop index from the left, and the settings the sidebar wrote. The fake

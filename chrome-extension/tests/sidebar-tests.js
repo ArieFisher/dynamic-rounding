@@ -1852,6 +1852,129 @@ const SINGLE_READ_SAMPLES = {
       seen, ['message']);
   })();
 
+  // --- The lookup's failure paths ---
+  (function resolveWithoutATabsInterface() {
+    const NO_QUERY_CASES = [['no tabs interface', undefined], ['a tabs interface with no query', {}],
+      ['a tabs interface whose query is not a function', { query: 'nope' }]];
+    for (const [label, tabsApi] of NO_QUERY_CASES) {
+      const boundTab = createBoundTab(tabsApi, makeBus());
+      let ran = 0;
+      boundTab.resolve(() => { ran++; });
+      eq('bound tab: ' + label + ' runs the opening read once, with no tab recorded',
+        [ran, boundTab.tabId(), boundTab.windowId()], [1, null, null]);
+    }
+
+    const noId = createBoundTab({ query: (q, cb) => cb([{ windowId: OWN_WINDOW }]) }, makeBus());
+    let ran = 0;
+    noId.resolve(() => { ran++; });
+    eq('bound tab: a tab with no numeric ID runs the opening read once and records neither tab nor window',
+      [ran, noId.tabId(), noId.windowId()], [1, null, null]);
+
+    const stringId = createBoundTab({ query: (q, cb) => cb([{ id: '7', windowId: OWN_WINDOW }]) }, makeBus());
+    stringId.resolve(() => {});
+    eq('bound tab: a tab ID that is not a number is not recorded', stringId.tabId(), null);
+
+    const noAnswer = createBoundTab({ query: (q, cb) => cb(undefined) }, makeBus());
+    ran = 0;
+    noAnswer.resolve(() => { ran++; });
+    eq('bound tab: a lookup answering no tab list runs the opening read once', [ran, noAnswer.tabId()], [1, null]);
+  })();
+
+  (function resolveWhenTheLookupOrTheOpeningReadThrows() {
+    // A lookup that throws before it answers: the extension context is not
+    // available, and the opening read still runs, once.
+    const throwing = createBoundTab({ query() { throw new Error('no extension context'); } }, makeBus());
+    let ran = 0;
+    throwing.resolve(() => { ran++; });
+    eq('bound tab: a lookup that throws before answering still runs the opening read once', ran, 1);
+
+    // An opening read that throws after the lookup answered is thrown again,
+    // and not run a second time.
+    const answering = createBoundTab(makeTabs([{ id: OWN_TAB, windowId: OWN_WINDOW }]), makeBus());
+    ran = 0;
+    let thrown = null;
+    try {
+      answering.resolve(() => { ran++; throw new Error('opening read failed'); });
+    } catch (e) { thrown = e; }
+    eq('bound tab: an opening read that throws is thrown again and runs once',
+      [thrown && thrown.message, ran], ['opening read failed', 1]);
+  })();
+
+  // --- The sidebar page ignores a message that is not from its tab ---
+  (function sidebarPageIgnoresOtherSenders() {
+    const h = makeIssue251SidebarHarness();
+    if (!h) {
+      eq('bound tab page: source files (defaults/rounding/reader/bus) present in manifest', false, true);
+      return;
+    }
+    try {
+      eq('bound tab page: sidebar.js loaded with no stub gaps', h.evalError, null);
+      if (h.evalError !== null) return;
+      const FLASH = 'dr-sidebar-flash';
+      const rangeEl = h.el('rangeExpr');
+      // Each topic with the effect a message from the bound tab has on the page.
+      const seen = () => JSON.stringify([
+        h.tabMessages.length, h.statusEl.textContent, h.bodyClasses.has(FLASH), rangeEl.classList.contains('invalid'),
+      ]);
+      const TOPIC_CASES = [
+        [{ topic: 'state:tableActivated' }],
+        [{ topic: 'state:settingsChanged', source: 'page', settings: DR_DEFAULTS }],
+        [{ topic: 'state:rangeError', error: 'Row 9 is outside the table.' }],
+        [{ topic: 'state:rangeOk' }, { topic: 'state:rangeError', error: 'Row 9 is outside the table.' }],
+        [{ topic: 'state:previewSamplesChanged' }],
+        [{ topic: 'state:tableSwitched' }],
+      ];
+      const SENDERS = [
+        ['another tab', { tab: { id: SIDEBAR_HARNESS_TAB + 1 } }],
+        ['no tab', {}],
+        ['a sender with a tab record holding no ID', { tab: {} }],
+        ['no sender record', undefined],
+      ];
+      for (const [message, setup] of TOPIC_CASES) {
+        if (setup) h.dispatch(setup);
+        const before = seen();
+        for (const [label, sender] of SENDERS) {
+          h.fireBody('animationend', {});
+          h.dispatch(message, sender === undefined ? { tab: null } : sender);
+          eq('bound tab page: ' + message.topic + ' from ' + label + ' changes nothing on the page',
+            seen(), before);
+        }
+        h.dispatch(message);
+        eq('bound tab page: ' + message.topic + ' from the bound tab changes the page',
+          seen() !== before, true);
+        h.fireBody('animationend', {});
+        h.dispatch({ topic: 'state:rangeOk' });
+        h.tabMessages.length = 0;
+      }
+    } finally {
+      h.restore();
+    }
+  })();
+
+  // A page with no tabs interface still draws from its opening read, which
+  // finds nothing answering and shows the unbound state.
+  (function sidebarPageWithNoTabsInterface() {
+    const h = makeIssue251SidebarHarness({ noTabs: true });
+    if (!h) {
+      eq('bound tab page: source files (defaults/rounding/reader/bus) present in manifest', false, true);
+      return;
+    }
+    try {
+      eq('bound tab page: a page with no tabs interface loads with no stub gaps', h.evalError, null);
+      if (h.evalError !== null) return;
+      const lens = sidebarLens(h);
+      eq('bound tab page: a page with no tabs interface runs its opening read, which draws the defaults',
+        [lens.indexOf(h.el('topThumb')), lens.indexOf(h.el('otherThumb'))],
+        [DR_DEFAULTS.offsetTop, DR_DEFAULTS.offsetOther].map((offset) => LENS_STOPS.indexOf(offset)));
+      eq('bound tab page: a page with no tabs interface shows the unbound state',
+        [h.bodyClasses.has('unbound'), h.statusEl.textContent], [true, SIDEBAR_UNBOUND_PROMPT]);
+      eq('bound tab page: a page with no tabs interface sends no message',
+        h.tabMessages.length, 0);
+    } finally {
+      h.restore();
+    }
+  })();
+
   // --- Every content-script message goes through the gate ---
   //
   // The list is derived, never restated: a topic qualifies when the bus lists
@@ -1952,7 +2075,6 @@ const SINGLE_READ_SAMPLES = {
 // the body with the label as its target, then dispatches a second click on
 // the input and fires the input's change; the change alone carries the write.
 // ---------------------------------------------------------------------------
-const SIDEBAR_UNBOUND_PROMPT = 'Right-click a table to connect it here.';
 
 (function sidebarBodyClickSendsNoSettingsWrite() {
   const h = makeIssue251SidebarHarness();
@@ -2071,8 +2193,6 @@ const SIDEBAR_UNBOUND_PROMPT = 'Right-click a table to connect it here.';
 // -2, -1.5, -1, -0.25, -0.5, 0, 0.25, 0.5, 1. The default offsets rest on
 // the fifth stop.
 // ---------------------------------------------------------------------------
-const LENS_STOPS = [-2, -1.5, -1, -0.25, -0.5, 0, 0.25, 0.5, 1];
-const LENS_DEFAULT_STOP = 4;
 
 // Run one lens control test on a fresh sidebar whose thumbs rest on the
 // given stops, with the track sized.
@@ -2425,4 +2545,241 @@ function withSidebarLens(topStop, otherStop, body) {
   } finally {
     h.restore();
   }
+})();
+
+// ---------------------------------------------------------------------------
+// The lens preview: the top band shows the top thumb's offset, and each other
+// row shows the other thumb's offset.
+// ---------------------------------------------------------------------------
+(function lensPreviewShowsEachThumbsOffset() {
+  const h = makeIssue251SidebarHarness();
+  if (!h) {
+    eq('lens preview: source files (defaults/rounding/reader/bus) present in manifest', false, true);
+    return;
+  }
+  try {
+    eq('lens preview: sidebar.js loaded with no stub gaps', h.evalError, null);
+    if (h.evalError !== null) return;
+    answerActiveTableRead(h, {
+      settings: DR_DEFAULTS,
+      samples: { top: [{ original: '4,236,000', num: 4236000 }], other: [{ original: '8,120', num: 8120 }] },
+      maxMag: 6,
+    });
+    const cellTexts = (row) => row.children.map((cell) => cell.textContent);
+    const previews = () => [h.el('topPreview').children, h.el('otherPreview').children];
+
+    // Each row: the top thumb's stop and the other thumb's stop, then the top
+    // band's step and example, then the other row's number and step.
+    const PREVIEW_CASES = [
+      [0, 8, 'nearest 10k', '4,240,000', '10,000', '10k'],
+      [1, 7, 'nearest 50k', '4,250,000', '10,000', '5k'],
+      [2, 6, 'nearest 100k', '4,200,000', '7,500', '2.5k'],
+      [3, 5, 'nearest 250k', '4,250,000', '8,000', '1k'],
+      [4, 4, 'nearest 500k', '4,000,000', '8,000', '500'],
+      [5, 3, 'nearest 1M', '4,000,000', '8,000', '250'],
+      [6, 2, 'nearest 2.5M', '5,000,000', '8,100', '100'],
+      [7, 1, 'nearest 5M', '5,000,000', '8,100', '50'],
+      [8, 0, 'nearest 10M', '1,000,000', '8,120', '10'],
+    ];
+    for (const [topStop, otherStop, header, example, rounded, step] of PREVIEW_CASES) {
+      answerActiveTableRead(h, {
+        settings: Object.assign({}, DR_DEFAULTS, { offsetTop: LENS_STOPS[topStop], offsetOther: LENS_STOPS[otherStop] }),
+        samples: { top: [{ original: '4,236,000', num: 4236000 }], other: [{ original: '8,120', num: 8120 }] },
+        maxMag: 6,
+      });
+      h.dispatch({ topic: 'state:tableSwitched' });
+      const [topRows, otherRows] = previews();
+      eq('lens preview: thumbs on stops ' + topStop + ' and ' + otherStop + ' draw the top band header and example',
+        [topRows.length, cellTexts(topRows[0]), cellTexts(topRows[1])],
+        [2, ['1M+', '→', header], ['e.g. 4,236,000', '→', example]]);
+      eq('lens preview: thumbs on stops ' + topStop + ' and ' + otherStop + ' draw one other row',
+        [otherRows.length, cellTexts(otherRows[0])],
+        [1, ['8,120 (1k+)', '→', rounded + ' (' + step + ')']]);
+    }
+
+    const [topRows, otherRows] = previews();
+    eq('lens preview: the top band\'s two rows carry the header and example classes',
+      topRows.map((row) => row.className), ['row step-header', 'row example']);
+    eq('lens preview: the other row carries the row class, and its cells carry the label classes',
+      [otherRows[0].className, otherRows[0].children[0].children[0].className,
+        otherRows[0].children[2].children[0].className],
+      ['row', 'oom-label', 'step-label']);
+    eq('lens preview: each row holds a from cell, an arrow cell, and a number cell',
+      otherRows[0].children.map((cell) => cell.className), ['from', 'arrow', 'num']);
+
+    // Dragging a thumb redraws the preview on the thumb's new offset.
+    answerActiveTableRead(h, {
+      settings: Object.assign({}, DR_DEFAULTS, { offsetTop: LENS_STOPS[4], offsetOther: LENS_STOPS[4] }),
+      samples: { top: [{ original: '4,236,000', num: 4236000 }], other: [{ original: '8,120', num: 8120 }] },
+      maxMag: 6,
+    });
+    h.dispatch({ topic: 'state:tableSwitched' });
+    h.el('topThumb').fire('keydown', { key: 'ArrowRight', preventDefault() {} });
+    eq('lens preview: moving the top thumb one stop right redraws the top band and the other rows on the new offset',
+      [cellTexts(previews()[0][0])[2], cellTexts(previews()[1][0])[2]],
+      ['nearest 1M', '8,000 (1k)']);
+
+    answerActiveTableRead(h, {
+      settings: DR_DEFAULTS, samples: { top: [], other: [] }, maxMag: 6,
+    });
+    h.dispatch({ topic: 'state:tableSwitched' });
+    eq('lens preview: samples with no rows draw no preview rows',
+      [previews()[0].length, previews()[1].length], [0, 0]);
+    eq('lens preview: samples with no rows leave the preview text empty',
+      [h.el('topPreview').textContent, h.el('otherPreview').textContent], ['', '']);
+  } finally {
+    h.restore();
+  }
+})();
+
+// ---------------------------------------------------------------------------
+// Status text: a message with a source holds the status line against every
+// write without one, a message is cleared by its own source, and a text is
+// cleared only while it shows.
+// ---------------------------------------------------------------------------
+const STATUS_UNBOUND_ANSWER = { settings: DR_DEFAULTS, samples: null, maxMag: null };
+
+function withSidebarStatus(body) {
+  const h = makeIssue251SidebarHarness();
+  if (!h) {
+    eq('status text: source files (defaults/rounding/reader/bus) present in manifest', false, true);
+    return;
+  }
+  try {
+    eq('status text: sidebar.js loaded with no stub gaps', h.evalError, null);
+    if (h.evalError !== null) return;
+    body(h);
+  } finally {
+    h.restore();
+  }
+}
+
+(function statusRangeErrorShowsAndClears() {
+  withSidebarStatus((h) => {
+    const rangeEl = h.el('rangeExpr');
+    eq('status text: a sidebar bound at load shows no status text',
+      [h.statusEl.textContent, rangeEl.classList.contains('invalid')], ['', false]);
+    h.dispatch({ topic: 'state:rangeError', error: 'Row 9 is outside the table.' });
+    eq('status text: a range error shows its text and marks the range expression invalid',
+      [h.statusEl.textContent, rangeEl.classList.contains('invalid')],
+      ['Row 9 is outside the table.', true]);
+    h.dispatch({ topic: 'state:rangeError', error: '' });
+    eq('status text: a range error with no text shows the generic text',
+      h.statusEl.textContent, 'Invalid range expression.');
+    h.dispatch({ topic: 'state:rangeError' });
+    eq('status text: a range error carrying no error field shows the generic text',
+      h.statusEl.textContent, 'Invalid range expression.');
+    h.dispatch({ topic: 'state:rangeError', error: 'Column Z is outside the table.' });
+    eq('status text: a later range error replaces an earlier one',
+      h.statusEl.textContent, 'Column Z is outside the table.');
+    h.dispatch({ topic: 'state:rangeOk' });
+    eq('status text: a range expression that parses clears the range error and the invalid mark',
+      [h.statusEl.textContent, rangeEl.classList.contains('invalid')], ['', false]);
+  });
+})();
+
+(function statusRangeErrorHeldAgainstWritesWithNoSource() {
+  withSidebarStatus((h) => {
+    h.dispatch({ topic: 'state:rangeError', error: 'Row 9 is outside the table.' });
+    h.enabledEl.fire('change');
+    eq('status text: a settings write answered after a range error leaves the range error showing',
+      h.statusEl.textContent, 'Row 9 is outside the table.');
+    h.dispatch({ topic: 'state:settingsChanged', source: 'page', settings: DR_DEFAULTS });
+    eq('status text: a redraw of a bound table leaves the range error showing',
+      h.statusEl.textContent, 'Row 9 is outside the table.');
+    h.rangeExprEl.fire('input');
+    eq('status text: a typed range expression\'s write leaves the range error showing',
+      h.statusEl.textContent, 'Row 9 is outside the table.');
+  });
+
+  withSidebarStatus((h) => {
+    h.dispatch({ topic: 'state:rangeError', error: 'Row 9 is outside the table.' });
+    h.chromeMock.tabs.sendMessage = (tabId, msg, cb) => { cb(undefined); };
+    h.enabledEl.fire('change');
+    eq('status text: a settings write that nothing answers replaces the range error with the unbound prompt',
+      h.statusEl.textContent, SIDEBAR_UNBOUND_PROMPT);
+  });
+})();
+
+(function statusMessageClearedOnlyByItsOwnSource() {
+  withSidebarStatus((h) => {
+    h.answers['request:activeTable'] = STATUS_UNBOUND_ANSWER;
+    h.dispatch({ topic: 'state:tableSwitched' });
+    eq('status text: precondition — an unbound sidebar shows the prompt',
+      h.statusEl.textContent, SIDEBAR_UNBOUND_PROMPT);
+    h.dispatch({ topic: 'state:rangeOk' });
+    eq('status text: a range expression that parses leaves the prompt, which has no source',
+      h.statusEl.textContent, SIDEBAR_UNBOUND_PROMPT);
+    h.dispatch({ topic: 'state:rangeError', error: 'Row 9 is outside the table.' });
+    eq('status text: a range error replaces the prompt',
+      h.statusEl.textContent, 'Row 9 is outside the table.');
+  });
+
+  withSidebarStatus((h) => {
+    h.dispatch({ topic: 'state:rangeError', error: 'Row 9 is outside the table.' });
+    h.answers['request:activeTable'] = STATUS_UNBOUND_ANSWER;
+    h.dispatch({ topic: 'state:tableSwitched' });
+    eq('status text: an unbound redraw replaces a range error with the prompt',
+      h.statusEl.textContent, SIDEBAR_UNBOUND_PROMPT);
+    h.dispatch({ topic: 'state:rangeOk' });
+    eq('status text: after the prompt replaces a range error, a range expression that parses leaves the prompt',
+      h.statusEl.textContent, SIDEBAR_UNBOUND_PROMPT);
+  });
+})();
+
+(function statusTextClearedOnlyWhileItShows() {
+  withSidebarStatus((h) => {
+    h.answers['request:activeTable'] = STATUS_UNBOUND_ANSWER;
+    h.dispatch({ topic: 'state:tableSwitched' });
+    delete h.answers['request:activeTable'];
+    h.dispatch({ topic: 'state:tableSwitched' });
+    eq('status text: binding a table clears the unbound prompt',
+      [h.statusEl.textContent, h.bodyClasses.has('unbound')], ['', false]);
+  });
+
+  withSidebarStatus((h) => {
+    h.dispatch({ topic: 'state:rangeError', error: 'Row 9 is outside the table.' });
+    h.dispatch({ topic: 'state:tableSwitched' });
+    eq('status text: binding a table leaves a range error showing',
+      h.statusEl.textContent, 'Row 9 is outside the table.');
+  });
+
+  withSidebarStatus((h) => {
+    h.answers['request:activeTable'] = STATUS_UNBOUND_ANSWER;
+    h.dispatch({ topic: 'state:tableSwitched' });
+    eq('status text: an unbound sidebar shows its pillbox off, and the options disabled',
+      [h.enabledEl.checked, h.el('optionsSection').classList.contains('disabled')], [false, true]);
+    h.answers['request:applySettings'] = { ok: true };
+    h.enabledEl.checked = true;
+    h.enabledEl.fire('change');
+    eq('status text: a settings write that something answers clears the unbound prompt',
+      h.statusEl.textContent, '');
+  });
+})();
+
+// ---------------------------------------------------------------------------
+// The flash: a table activation flashes the sidebar until the flash's
+// animation ends.
+// ---------------------------------------------------------------------------
+(function flashEndsWithItsAnimation() {
+  withSidebarStatus((h) => {
+    const FLASH = 'dr-sidebar-flash';
+    eq('flash: a sidebar at load shows no flash', h.bodyClasses.has(FLASH), false);
+    h.dispatch({ topic: 'state:tableActivated' });
+    eq('flash: a table activation flashes the sidebar', h.bodyClasses.has(FLASH), true);
+    eq('flash: the flash registers one end listener on the page body',
+      h.body.listenerCount('animationend'), 1);
+    h.fireBody('animationend', {});
+    eq('flash: the end of the animation removes the flash and its end listener',
+      [h.bodyClasses.has(FLASH), h.body.listenerCount('animationend')], [false, 0]);
+    h.dispatch({ topic: 'state:tableActivated' });
+    eq('flash: a second activation flashes again', h.bodyClasses.has(FLASH), true);
+    h.fireBody('animationend', {});
+    eq('flash: the second flash ends with its animation too', h.bodyClasses.has(FLASH), false);
+
+    h.tabMessages.length = 0;
+    h.dispatch({ topic: 'state:tableActivated' });
+    eq('flash: a table activation also reads the active table',
+      h.tabMessages.map((m) => m.topic), ['request:activeTable']);
+  });
 })();
