@@ -2,7 +2,7 @@
 
 // --- Manifest invariants ---
 // NOTE: These are static-analysis proxies only. Whether Chrome grants the tab
-// permission on a toolbar icon click, and whether the context menu visually
+// permission on a toolbar icon click, and whether the right-click menu visually
 // works, cannot be verified in this Node harness — those require a live browser.
 
 (function toolbarIconOpensSidebar() {
@@ -602,7 +602,7 @@
 
 // --- The settings notice reaches the sidebar exactly once ---
 //
-// The content script broadcasts the settings notice to every extension page,
+// The application model publishes the settings notice to every extension page,
 // which already includes the open sidebar. A worker relay would deliver it
 // twice, so the sidebar would redraw twice.
 (function settingsNoticeDeliveredOnce() {
@@ -974,7 +974,7 @@
 // ---------------------------------------------------------------------------
 // Service worker routing: the menu items the worker creates, what each click
 // opens or sends to the tab, and that the worker registers no tab listener and
-// relays no activation topic into the tab.
+// relays no state:tableActivated into the tab.
 // ---------------------------------------------------------------------------
 
 (function backgroundMessageRouting() {
@@ -1068,7 +1068,7 @@
   })();
 
   // --- A toolbar icon click sends no toggle to the tab. ---
-  (function iconClickOpensWithoutToggle() {
+  (function iconClickSendsNoToggle() {
     const ctx = loadBackground();
     ctx.listeners.iconClicked({ id: PANEL_TAB });
     eq('toolbar icon: the click sends nothing to the tab',
@@ -1118,7 +1118,7 @@
     }
   })();
 
-  // --- The activation topic is not relayed into the tab ---
+  // --- state:tableActivated is not relayed into the tab ---
   //
   // content.js publishes state:tableActivated on the extension-pages route,
   // which the sidebar receives directly. A relay into the tab delivers it to a
@@ -1130,7 +1130,7 @@
 
     ctx.listeners.message({ topic: 'state:tableActivated' }, {});
 
-    eq('worker routing: the activation topic is not relayed to the content script',
+    eq('worker routing: state:tableActivated is not relayed to the content script',
       ctx.tabSends.filter(s => s.msg.topic === 'state:tableActivated').length, 0);
   })();
 })();
