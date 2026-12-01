@@ -153,7 +153,7 @@ repo_root=$(git rev-parse --show-toplevel) || cannot_inspect "not inside a git r
 
 # Each line of $entries is "<status><TAB><path>"; a rename's or copy's line also
 # holds the old path, and the last field is the new one. Every git call runs
-# from the repository root, so the paths do not depend on the current folder.
+# from the repository root, so the paths do not depend on the current directory.
 case ${1:-} in
   --staged)
     rev=""

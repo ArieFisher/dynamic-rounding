@@ -119,7 +119,7 @@ assert_usage() {
 
 # A credential the gate must catch, assembled at runtime so this file does not
 # carry the literal pattern and need an exemption of its own.
-planted_secret() {
+planted_credential() {
   printf 'token = "gh%s%s"\n' 'p_' '0123456789abcdefghijklmnopqrstuvwxyz'
 }
 
@@ -162,13 +162,13 @@ assert_blocked 'denied name rejected at depth' "$repo" 'docs/research/nested_bas
 
 # A credential in the contents is rejected even where the path and name pass.
 repo=$(scratch_repo)
-planted_secret > "$repo/docs/setup.md"
+planted_credential > "$repo/docs/setup.md"
 git -C "$repo" add docs/setup.md
 assert_blocked 'credential rejected on contents' "$repo" 'docs/setup.md' --staged
 
 # The credential scan reads the staged blob, not the working tree.
 repo=$(scratch_repo)
-planted_secret > "$repo/docs/setup.md"
+planted_credential > "$repo/docs/setup.md"
 git -C "$repo" add docs/setup.md
 printf 'clean now\n' > "$repo/docs/setup.md"
 assert_blocked 'credential staged, then removed from the working tree, rejected' "$repo" 'docs/setup.md' --staged
@@ -178,7 +178,7 @@ assert_blocked 'credential staged, then removed from the working tree, rejected'
 # early.
 repo=$(scratch_repo)
 {
-  planted_secret
+  planted_credential
   awk 'BEGIN { for (i = 0; i < 20000; i++) print "filler line of ordinary prose for the scan to read" }'
 } > "$repo/docs/large.md"
 git -C "$repo" add docs/large.md
@@ -252,7 +252,7 @@ assert_blocked '--range rejects a stray added in the range' "$repo" 'stray.md' -
 # --range reads contents at HEAD, so a committed credential is caught.
 repo=$(scratch_repo)
 base=$(git -C "$repo" rev-parse HEAD)
-planted_secret > "$repo/docs/setup.md"
+planted_credential > "$repo/docs/setup.md"
 git -C "$repo" add docs/setup.md
 git -C "$repo" commit -qm 'add setup'
 head=$(git -C "$repo" rev-parse HEAD)
@@ -276,13 +276,13 @@ assert_passes '--range passes a clean edit to a tracked file' "$repo" --range "$
 
 # A credential appended to a file that is already tracked is caught.
 repo=$(scratch_repo)
-planted_secret >> "$repo/README.md"
+planted_credential >> "$repo/README.md"
 git -C "$repo" add README.md
 assert_blocked 'credential appended to a tracked file rejected' "$repo" 'README.md' --staged
 
 repo=$(scratch_repo)
 base=$(git -C "$repo" rev-parse HEAD)
-planted_secret >> "$repo/README.md"
+planted_credential >> "$repo/README.md"
 git -C "$repo" commit -qam 'edit readme'
 head=$(git -C "$repo" rev-parse HEAD)
 assert_blocked '--range rejects a credential appended to a tracked file' "$repo" 'README.md' --range "$base" "$head"
