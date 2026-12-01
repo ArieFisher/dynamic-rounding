@@ -604,9 +604,8 @@
 //
 // The content script broadcasts the settings notice to every extension page,
 // which already includes the open sidebar. A worker relay would deliver it
-// twice, so the sidebar would redraw twice on one fact: one publisher, one
-// delivery.
-(function onOffReportDeliveredOnce() {
+// twice, so the sidebar would redraw twice.
+(function settingsNoticeDeliveredOnce() {
   const bgSrc = fs.readFileSync(path.join(__dirname, 'background.js'), 'utf8');
   eq('one delivery: the worker source holds no send of its own to extension pages',
     bgSrc.includes('chrome.runtime.sendMessage'), false);
@@ -973,16 +972,9 @@
 })();
 
 // ---------------------------------------------------------------------------
-// Background message routing.
-//
-// chrome.runtime.sendMessage from the service worker reaches extension pages
-// such as the side panel, and never reaches content scripts. A content script
-// is reachable only through chrome.tabs.sendMessage(tabId, ...). One rule
-// follows, asserted at runtime rather than by source regex:
-// state:tableActivated must not be relayed into the tab. content.js publishes
-// it on the extension-pages route, which the sidebar receives directly.
-// Relaying it into the tab delivers it to a content script that has no
-// subscriber for that topic.
+// Service worker routing: the menu items the worker creates, what each click
+// opens or sends to the tab, and that the worker registers no tab listener and
+// relays no activation topic into the tab.
 // ---------------------------------------------------------------------------
 
 (function backgroundMessageRouting() {
@@ -1075,8 +1067,7 @@
       []);
   })();
 
-  // --- The toolbar icon click opens the sidebar on the clicked tab, with no
-  // toggle. ---
+  // --- A toolbar icon click sends no toggle to the tab. ---
   (function iconClickOpensWithoutToggle() {
     const ctx = loadBackground();
     ctx.listeners.iconClicked({ id: PANEL_TAB });
@@ -1096,7 +1087,7 @@
     }
     eq('toolbar icon: the click opens the sidebar for that tab before any await',
       opensFor((ctx) => ctx.listeners.iconClicked({ id: PANEL_TAB })), [{ tabId: PANEL_TAB }]);
-    eq('bg routing: the menu toggle with sidebar opens the sidebar for that tab before any await',
+    eq('worker routing: the menu toggle with sidebar opens the sidebar for that tab before any await',
       opensFor(openPanel), [{ tabId: PANEL_TAB }]);
   })();
 
@@ -1105,7 +1096,7 @@
   (function toggleAndOpenSidebarToggles() {
     const ctx = loadBackground();
     openPanel(ctx);
-    eq('bg routing: the menu toggle with sidebar sends the toggle to that tab',
+    eq('worker routing: the menu toggle with sidebar sends the toggle to that tab',
       ctx.tabSends.filter((s) => s.tabId === PANEL_TAB).map((s) => s.msg.topic),
       ['intent:menuClicked']);
   })();
@@ -1114,20 +1105,24 @@
   // one path: the sidebar's own listeners on its bound tab. ---
   (function noSecondClosePath() {
     const ctx = loadBackground();
-    eq('bg routing: the worker registers no tab listener',
+    eq('worker routing: the worker registers no tab listener',
       [ctx.listeners.activated, ctx.listeners.updated, ctx.listeners.removed],
       [undefined, undefined, undefined]);
-    eq('bg routing: the worker source names no tab listener',
+    eq('worker routing: the worker source names no tab listener',
       /onActivated|onUpdated|onRemoved/.test(bgSrc), false);
     const sidebarSrc = fs.readFileSync(path.join(__dirname, 'sidebar.js'), 'utf8');
     for (const [name, src] of [['worker', bgSrc], ['sidebar', sidebarSrc],
         ['content script bundle', contentScriptBundle]]) {
-      eq('bg routing: the ' + name + ' source mentions no page-unload topic',
+      eq('worker routing: the ' + name + ' source mentions no page-unload topic',
         src.includes('state:pageUnloaded'), false);
     }
   })();
 
-  // --- The activation report is not relayed into the tab ---
+  // --- The activation topic is not relayed into the tab ---
+  //
+  // content.js publishes state:tableActivated on the extension-pages route,
+  // which the sidebar receives directly. A relay into the tab delivers it to a
+  // content script that has no subscriber for that topic.
   (function activatedNotRelayedToTab() {
     const ctx = loadBackground();
     openPanel(ctx);
@@ -1135,7 +1130,7 @@
 
     ctx.listeners.message({ topic: 'state:tableActivated' }, {});
 
-    eq('bg routing: the activation report is not relayed to the content script',
+    eq('worker routing: the activation topic is not relayed to the content script',
       ctx.tabSends.filter(s => s.msg.topic === 'state:tableActivated').length, 0);
   })();
 })();
@@ -2200,7 +2195,7 @@ checkIndexDeclaresOnlyPackageObject('dr-table', 'DR_TABLE');
     /console\.debug\(/.test(detectCode || ''), false);
 })();
 
-// --- The service worker runs on the bus ---
+// --- The service worker runs on the bus and writes rows through the log module ---
 (function workerRunsOnBus() {
   const bgSrc = fs.readFileSync(path.join(__dirname, 'background.js'), 'utf8');
   eq('worker on bus: importScripts loads the event bus',

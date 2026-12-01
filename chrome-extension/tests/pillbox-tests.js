@@ -2142,9 +2142,9 @@ const CLIP_PANEL_BOX = { top: 100, bottom: 700, left: 0, right: 1000, width: 100
 //       the handler uses actually works.
 //   (b) a second eval with a capturing stub exercises the contextmenu handler
 //       end-to-end for those two results.
-// The sidebar flash and the worker's silence on the activation report hold in
-// the sidebar flash test in source-checks-tests.js and in the scans of
-// background.js and content.js below.
+// The sidebar flash, and that the worker neither publishes nor subscribes to
+// the activation topic, hold in the sidebar flash test in
+// source-checks-tests.js and in the scans of background.js and content.js below.
 // ---------------------------------------------------------------------------
 
 (function tableContextmenuActivation_sourceLevel() {
@@ -2158,14 +2158,14 @@ const CLIP_PANEL_BOX = { top: 100, bottom: 700, left: 0, right: 1000, width: 100
   // the worker neither publishes nor subscribes to the activation
   // topic. The sidebar receives it straight from the content script over the
   // extension-pages route. Runtime coverage lives in backgroundMessageRouting.
-  eq('active table source: the worker does not publish the activation report',
+  eq('active table source: the worker does not publish the activation topic',
     /publish\(\s*'state:tableActivated'/.test(bgSrc), false);
   eq('active table source: the worker does not subscribe to it either',
     /subscribe\(\s*'state:tableActivated'/.test(bgSrc), false);
 
   // content.js reaches the sidebar directly, without the worker.
-  // The topic's route is what decides that, so the route is the thing to pin.
-  eq('active table source: content.js publishes the activation report',
+  // The topic's route determines that, so the route is the thing to pin.
+  eq('active table source: content.js publishes the activation topic',
     /DR_BUS\.publish\(\s*'state:tableActivated'/.test(contentSrc), true);
   eq('active table source: and its route reaches every extension page, the sidebar included',
     DR_BUS.TOPICS['state:tableActivated'].route, 'extension-pages');

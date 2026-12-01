@@ -1,6 +1,6 @@
 # Dynamic Rounding - Chrome Extension
 
-This extension applies the `ROUND_DYNAMIC` algorithm to tables on any website. Every data table it finds gets an on-page on/off control (the table pillbox); a right-click context menu toggles the active table; and a side panel (the sidebar) holds the full settings — offsets, date and time handling, exclusions, a range expression — with a lens preview showing sample values before and after. Dates simplify to the year by default; times are opt-in.
+This extension applies the `ROUND_DYNAMIC` algorithm to tables on any website. Every data table it finds gets an on-page on/off control (the table pillbox); a right-click menu toggles the active table; and a side panel (the sidebar) holds the full settings — offsets, date and time handling, exclusions, a range expression — with a lens preview showing sample values before and after. Dates simplify to the year by default; times are opt-in.
 
 ## What a table pillbox press does
 

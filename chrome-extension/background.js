@@ -19,8 +19,8 @@ chrome.runtime.onInstalled.addListener(() => {
   });
 });
 
-// Chrome accepts the open only as a direct response to the user's click, so a
-// caller runs this before any await of its own.
+// Chrome opens the sidebar only when this call runs in direct response to the
+// user's click, so a caller runs this before any await of its own.
 async function openSidebarOnTab(tabId) {
   try {
     await chrome.sidePanel.open({ tabId });
