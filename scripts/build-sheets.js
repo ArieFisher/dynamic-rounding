@@ -1,7 +1,6 @@
 #!/usr/bin/env node
 /**
- * The Sheets build: writes two files from the shared library files and each
- * platform's own sources.
+ * The Sheets build: writes two files from the extension's library.
  *
  *   js/round_dynamic.js                  the Sheets library, the one file a
  *                                        user pastes into Apps Script
@@ -10,8 +9,12 @@
  *
  * Apps Script takes the library as one pasted file, and the rounding code,
  * the number reader, the classification ladder, and the table step live
- * once, in the shared library files. LIBRARY_FILES is the one list of shared
- * library files both hold.
+ * once, in the extension's library. For the Sheets library this script
+ * joins, in order, the license header, the shared library files in
+ * LIBRARY_FILES, and the Sheets entry source. For the plugin library it
+ * joins the same shared library files, the extension's settings contract,
+ * and one export line. LIBRARY_FILES is the one list of shared files both
+ * hold.
  *
  * Usage, from any directory:
  *   node scripts/build-sheets.js          write both files and print each path
