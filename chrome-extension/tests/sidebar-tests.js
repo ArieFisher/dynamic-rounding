@@ -1911,53 +1911,44 @@ const SINGLE_READ_SAMPLES = {
 
   // --- The sidebar page ignores a message that is not from its tab ---
   (function sidebarPageIgnoresOtherSenders() {
-    const h = makeIssue251SidebarHarness();
-    if (!h) {
-      eq('bound tab page: source files (defaults/rounding/reader/bus) present in manifest', false, true);
-      return;
-    }
-    try {
-      eq('bound tab page: sidebar.js loaded with no stub gaps', h.evalError, null);
-      if (h.evalError !== null) return;
-      const FLASH = 'dr-sidebar-flash';
-      const rangeEl = h.el('rangeExpr');
-      // Each topic with the effect a message from the bound tab has on the page.
-      const seen = () => JSON.stringify([
-        h.tabMessages.length, h.statusEl.textContent, h.bodyClasses.has(FLASH), rangeEl.classList.contains('invalid'),
-      ]);
-      const TOPIC_CASES = [
-        [{ topic: 'state:tableActivated' }],
-        [{ topic: 'state:settingsChanged', source: 'page', settings: DR_DEFAULTS }],
-        [{ topic: 'state:rangeError', error: 'Row 9 is outside the table.' }],
-        [{ topic: 'state:rangeOk' }, { topic: 'state:rangeError', error: 'Row 9 is outside the table.' }],
-        [{ topic: 'state:previewSamplesChanged' }],
-        [{ topic: 'state:tableSwitched' }],
-      ];
-      const SENDERS = [
-        ['another tab', { tab: { id: SIDEBAR_HARNESS_TAB + 1 } }],
-        ['no tab', {}],
-        ['a sender with a tab record holding no ID', { tab: {} }],
-        ['no sender record', undefined],
-      ];
-      for (const [message, setup] of TOPIC_CASES) {
-        if (setup) h.dispatch(setup);
-        const before = seen();
-        for (const [label, sender] of SENDERS) {
-          h.fireBody('animationend', {});
-          h.dispatch(message, sender === undefined ? { tab: null } : sender);
-          eq('bound tab page: ' + message.topic + ' from ' + label + ' changes nothing on the page',
-            seen(), before);
-        }
-        h.dispatch(message);
-        eq('bound tab page: ' + message.topic + ' from the bound tab changes the page',
-          seen() !== before, true);
+    withSidebarHarness('bound tab page', {}, (h) => {
+    const FLASH = 'dr-sidebar-flash';
+    const rangeEl = h.el('rangeExpr');
+    // Each topic with the effect a message from the bound tab has on the page.
+    const seen = () => JSON.stringify([
+      h.tabMessages.length, h.statusEl.textContent, h.bodyClasses.has(FLASH), rangeEl.classList.contains('invalid'),
+    ]);
+    const TOPIC_CASES = [
+      [{ topic: 'state:tableActivated' }],
+      [{ topic: 'state:settingsChanged', source: 'page', settings: DR_DEFAULTS }],
+      [{ topic: 'state:rangeError', error: 'Row 9 is outside the table.' }],
+      [{ topic: 'state:rangeOk' }, { topic: 'state:rangeError', error: 'Row 9 is outside the table.' }],
+      [{ topic: 'state:previewSamplesChanged' }],
+      [{ topic: 'state:tableSwitched' }],
+    ];
+    const SENDERS = [
+      ['another tab', { tab: { id: SIDEBAR_HARNESS_TAB + 1 } }],
+      ['no tab', {}],
+      ['a sender with a tab record holding no ID', { tab: {} }],
+      ['no sender record', undefined],
+    ];
+    for (const [message, setup] of TOPIC_CASES) {
+      if (setup) h.dispatch(setup);
+      const before = seen();
+      for (const [label, sender] of SENDERS) {
         h.fireBody('animationend', {});
-        h.dispatch({ topic: 'state:rangeOk' });
-        h.tabMessages.length = 0;
+        h.dispatch(message, sender === undefined ? { tab: null } : sender);
+        eq('bound tab page: ' + message.topic + ' from ' + label + ' changes nothing on the page',
+          seen(), before);
       }
-    } finally {
-      h.restore();
+      h.dispatch(message);
+      eq('bound tab page: ' + message.topic + ' from the bound tab changes the page',
+        seen() !== before, true);
+      h.fireBody('animationend', {});
+      h.dispatch({ topic: 'state:rangeOk' });
+      h.tabMessages.length = 0;
     }
+    });
   })();
 
   // A page with no tabs interface still draws from its opening read, which
@@ -2158,42 +2149,33 @@ const SINGLE_READ_SAMPLES = {
 })();
 
 (function lensControlKeyboardRecoupling() {
-  const h = makeIssue251SidebarHarness();
-  if (!h) {
-    eq('lens keyboard: source files (defaults/rounding/reader/bus) present in manifest', false, true);
-    return;
-  }
-  try {
-    eq('lens keyboard: sidebar.js loaded with no stub gaps', h.evalError, null);
-    if (h.evalError !== null) return;
+  withSidebarHarness('lens keyboard', {}, (h) => {
 
-    const topThumb = h.el('topThumb');
-    const otherThumb = h.el('otherThumb');
-    const press = (thumb, key) => thumb.fire('keydown', { key, preventDefault() {} });
-    const writeCount = () => h.tabMessages.filter((m) => m.topic === 'request:applySettings').length;
+  const topThumb = h.el('topThumb');
+  const otherThumb = h.el('otherThumb');
+  const press = (thumb, key) => thumb.fire('keydown', { key, preventDefault() {} });
+  const writeCount = () => h.tabMessages.filter((m) => m.topic === 'request:applySettings').length;
 
-    for (let i = 0; i < 12; i++) press(topThumb, 'ArrowLeft');
-    eq('lens keyboard: both thumbs rest at the low end after the top thumb is pressed left',
-      otherThumb.style.left, topThumb.style.left);
-    eq('lens keyboard: the thumbs rest on the first stop after the top thumb is pressed left',
-      topThumb.style.left, (0.5 / 9 * 100) + '%');
+  for (let i = 0; i < 12; i++) press(topThumb, 'ArrowLeft');
+  eq('lens keyboard: both thumbs rest at the low end after the top thumb is pressed left',
+    otherThumb.style.left, topThumb.style.left);
+  eq('lens keyboard: the thumbs rest on the first stop after the top thumb is pressed left',
+    topThumb.style.left, (0.5 / 9 * 100) + '%');
 
-    press(otherThumb, 'ArrowLeft');
-    press(topThumb, 'ArrowRight');
-    eq('lens keyboard: after the other thumb is pressed left at the low end, the top thumb moves it too',
-      otherThumb.style.left, topThumb.style.left);
+  press(otherThumb, 'ArrowLeft');
+  press(topThumb, 'ArrowRight');
+  eq('lens keyboard: after the other thumb is pressed left at the low end, the top thumb moves it too',
+    otherThumb.style.left, topThumb.style.left);
 
-    const before = writeCount();
-    press(otherThumb, 'ArrowLeft');
-    const beforeRematch = writeCount();
-    press(otherThumb, 'ArrowRight');
-    eq('lens keyboard: one press of the other thumb sends one settings write',
-      beforeRematch - before, 1);
-    eq('lens keyboard: a press that brings the other thumb level with the top thumb sends one settings write',
-      writeCount() - beforeRematch, 1);
-  } finally {
-    h.restore();
-  }
+  const before = writeCount();
+  press(otherThumb, 'ArrowLeft');
+  const beforeRematch = writeCount();
+  press(otherThumb, 'ArrowRight');
+  eq('lens keyboard: one press of the other thumb sends one settings write',
+    beforeRematch - before, 1);
+  eq('lens keyboard: a press that brings the other thumb level with the top thumb sends one settings write',
+    writeCount() - beforeRematch, 1);
+  });
 })();
 
 // ---------------------------------------------------------------------------
@@ -2212,6 +2194,7 @@ const SINGLE_READ_SAMPLES = {
     ['at the second stop', (lens) => lens.xOfStop(1), 1],
     ['at the third stop', (lens) => lens.xOfStop(2), 2],
     ['at the fourth stop', (lens) => lens.xOfStop(3), 3],
+    ['at the fifth stop', (lens) => lens.xOfStop(4), 4],
     ['at the sixth stop', (lens) => lens.xOfStop(5), 5],
     ['at the seventh stop', (lens) => lens.xOfStop(6), 6],
     ['at the eighth stop', (lens) => lens.xOfStop(7), 7],
@@ -2350,8 +2333,7 @@ const SINGLE_READ_SAMPLES = {
 })();
 
 (function lensArrowKeys() {
-  // Each row: the key, the stop it moves a thumb to from the fifth stop, and
-  // the stops at each end. An arrow to the right or up moves one stop right;
+  // Each row: the key and the step it moves a thumb from the fifth stop. An arrow to the right or up moves one stop right;
   // an arrow to the left or down moves one stop left.
   const KEY_CASES = [
     ['ArrowRight', 1], ['ArrowUp', 1], ['ArrowLeft', -1], ['ArrowDown', -1],
@@ -2364,7 +2346,8 @@ const SINGLE_READ_SAMPLES = {
         thumb.fire('keydown', { key, preventDefault() { prevented++; } });
         const expectTop = which === 'top' ? LENS_DEFAULT_STOP + delta : LENS_DEFAULT_STOP;
         eq('lens keys: ' + key + ' on the ' + which + ' thumb moves it one stop ' +
-          (delta > 0 ? 'right' : 'left') + ', and the top thumb takes the other along',
+          (delta > 0 ? 'right' : 'left') +
+          (which === 'top' ? ', and takes the other thumb along' : ', and the top thumb stays'),
           [lens.indexOf(topThumb), lens.indexOf(otherThumb)],
           which === 'top' ? [expectTop, expectTop] : [LENS_DEFAULT_STOP, LENS_DEFAULT_STOP + delta]);
         eq('lens keys: ' + key + ' on the ' + which + ' thumb is cancelled and sends one write',
@@ -2423,8 +2406,7 @@ const SINGLE_READ_SAMPLES = {
       [lens.indexOf(topThumb), lens.indexOf(otherThumb)], [6, 6]);
   });
 
-  // The other thumb at the top thumb's stop is coupled, and a press toward the
-  // end it already holds breaks nothing.
+  // With the thumbs uncoupled, a top thumb press moves the top thumb alone.
   withSidebarLens(2, 6, (h, lens, topThumb, otherThumb) => {
     topThumb.fire('keydown', { key: 'ArrowRight', preventDefault() {} });
     eq('lens keys: with the thumbs uncoupled, a top thumb press moves the top thumb alone',
@@ -2452,89 +2434,80 @@ const SINGLE_READ_SAMPLES = {
 // setting, and a setting the object lacks shows the shipped default.
 // ---------------------------------------------------------------------------
 (function drawControlsFromSettings() {
-  const h = makeIssue251SidebarHarness();
-  if (!h) {
-    eq('draw controls: source files (defaults/rounding/reader/bus) present in manifest', false, true);
-    return;
-  }
-  try {
-    eq('draw controls: sidebar.js loaded with no stub gaps', h.evalError, null);
-    if (h.evalError !== null) return;
-    const lens = sidebarLens(h);
-    const topThumb = h.el('topThumb');
-    const otherThumb = h.el('otherThumb');
-    const switchNames = Object.keys(DR_DEFAULTS).filter((key) => key.startsWith('simplify'));
-    eq('draw controls: the shipped defaults hold switches to draw (fails closed on an empty list)',
-      switchNames.length > 0, true);
+  withSidebarHarness('draw controls', {}, (h) => {
+  const lens = sidebarLens(h);
+  const topThumb = h.el('topThumb');
+  const otherThumb = h.el('otherThumb');
+  const switchNames = Object.keys(DR_DEFAULTS).filter((key) => key.startsWith('simplify'));
+  eq('draw controls: the shipped defaults hold switches to draw (fails closed on an empty list)',
+    switchNames.length > 0, true);
 
-    // Alternate the switches against their defaults, so a control that keeps
-    // its default fails.
-    const drawn = Object.assign({}, DR_DEFAULTS, {
-      enabled: !DR_DEFAULTS.enabled,
-      dateGranularity: 'drawn-date-step',
-      timeGranularity: 'drawn-time-step',
-      rangeExpr: 'F4:H9',
-      offsetTop: 0.5,
-      offsetOther: -1,
+  // Alternate the switches against their defaults, so a control that keeps
+  // its default fails.
+  const drawn = Object.assign({}, DR_DEFAULTS, {
+    enabled: !DR_DEFAULTS.enabled,
+    dateGranularity: 'drawn-date-step',
+    timeGranularity: 'drawn-time-step',
+    rangeExpr: 'F4:H9',
+    offsetTop: 0.5,
+    offsetOther: -1,
+  });
+  switchNames.forEach((name) => { drawn[name] = !DR_DEFAULTS[name]; });
+  answerActiveTableRead(h, { settings: drawn, samples: { top: [], other: [] }, maxMag: 0 });
+  h.dispatch({ topic: 'state:tableSwitched' });
+  eq('draw controls: the pillbox, both steps, and the range expression show the settings',
+    [h.enabledEl.checked, h.el('dateGranularity').value, h.el('timeGranularity').value, h.rangeExprEl.value],
+    [drawn.enabled, 'drawn-date-step', 'drawn-time-step', 'F4:H9']);
+  eq('draw controls: each switch shows its setting',
+    switchNames.map((name) => h.el(name).checked), switchNames.map((name) => drawn[name]));
+  eq('draw controls: the thumbs show the settings\' offsets, uncoupled',
+    [lens.indexOf(topThumb), lens.indexOf(otherThumb), otherThumb.classList.contains('coupled')],
+    [7, 2, false]);
+
+  // A switch holding a number draws as on or off.
+  const truthy = Object.assign({}, DR_DEFAULTS);
+  switchNames.forEach((name, i) => { truthy[name] = i % 2 === 0 ? 1 : 0; });
+  answerActiveTableRead(h, { settings: truthy, samples: { top: [], other: [] }, maxMag: 0 });
+  h.dispatch({ topic: 'state:tableSwitched' });
+  eq('draw controls: a switch setting of 1 draws on and 0 draws off',
+    switchNames.map((name) => h.el(name).checked), switchNames.map((name, i) => i % 2 === 0));
+
+  // A setting the object lacks takes the shipped default.
+  answerActiveTableRead(h, { settings: { enabled: true }, samples: { top: [], other: [] }, maxMag: 0 });
+  h.dispatch({ topic: 'state:tableSwitched' });
+  eq('draw controls: settings holding only the pillbox draw every other control at its default',
+    [h.enabledEl.checked, h.el('dateGranularity').value, h.el('timeGranularity').value, h.rangeExprEl.value,
+      lens.indexOf(topThumb), lens.indexOf(otherThumb), otherThumb.classList.contains('coupled')],
+    [true, DR_DEFAULTS.dateGranularity, DR_DEFAULTS.timeGranularity, DR_DEFAULTS.rangeExpr,
+      LENS_STOPS.indexOf(DR_DEFAULTS.offsetTop), LENS_STOPS.indexOf(DR_DEFAULTS.offsetOther),
+      DR_DEFAULTS.offsetTop === DR_DEFAULTS.offsetOther]);
+  eq('draw controls: settings holding only the pillbox draw each switch at its default',
+    switchNames.map((name) => h.el(name).checked), switchNames.map((name) => !!DR_DEFAULTS[name]));
+
+  answerActiveTableRead(h, { settings: null, samples: { top: [], other: [] }, maxMag: 0 });
+  h.dispatch({ topic: 'state:tableSwitched' });
+  eq('draw controls: a null settings object draws the defaults',
+    [h.enabledEl.checked, h.rangeExprEl.value], [DR_DEFAULTS.enabled, DR_DEFAULTS.rangeExpr]);
+
+  // Offsets: a value on a stop takes that stop, a value off the stops takes
+  // the nearest one, and equal stops draw coupled.
+  const OFFSET_CASES = [
+    [-2, -2, 0, 0], [-1.5, -1.5, 1, 1], [-1, -1, 2, 2], [-0.25, -0.25, 3, 3], [-0.5, -0.5, 4, 4],
+    [0, 0, 5, 5], [0.25, 0.25, 6, 6], [0.5, 0.5, 7, 7], [1, 1, 8, 8],
+    [-9, 9, 0, 8], [0.3, 0.2, 6, 6], [0.6, -0.4, 7, 4], [-0.1, 0.1, 5, 5],
+  ];
+  for (const [top, other, topStop, otherStop] of OFFSET_CASES) {
+    answerActiveTableRead(h, {
+      settings: Object.assign({}, DR_DEFAULTS, { offsetTop: top, offsetOther: other }),
+      samples: { top: [], other: [] }, maxMag: 0,
     });
-    switchNames.forEach((name) => { drawn[name] = !DR_DEFAULTS[name]; });
-    answerActiveTableRead(h, { settings: drawn, samples: { top: [], other: [] }, maxMag: 0 });
     h.dispatch({ topic: 'state:tableSwitched' });
-    eq('draw controls: the pillbox, both steps, and the range expression show the settings',
-      [h.enabledEl.checked, h.el('dateGranularity').value, h.el('timeGranularity').value, h.rangeExprEl.value],
-      [drawn.enabled, 'drawn-date-step', 'drawn-time-step', 'F4:H9']);
-    eq('draw controls: each switch shows its setting',
-      switchNames.map((name) => h.el(name).checked), switchNames.map((name) => drawn[name]));
-    eq('draw controls: the thumbs show the settings\' offsets, uncoupled',
+    eq('draw controls: offsets ' + top + ' and ' + other + ' draw the thumbs on stops ' + topStop +
+      ' and ' + otherStop + ', ' + (topStop === otherStop ? 'coupled' : 'uncoupled'),
       [lens.indexOf(topThumb), lens.indexOf(otherThumb), otherThumb.classList.contains('coupled')],
-      [7, 2, false]);
-
-    // A switch holding a number draws as on or off.
-    const truthy = Object.assign({}, DR_DEFAULTS);
-    switchNames.forEach((name, i) => { truthy[name] = i % 2 === 0 ? 1 : 0; });
-    answerActiveTableRead(h, { settings: truthy, samples: { top: [], other: [] }, maxMag: 0 });
-    h.dispatch({ topic: 'state:tableSwitched' });
-    eq('draw controls: a switch setting of 1 draws on and 0 draws off',
-      switchNames.map((name) => h.el(name).checked), switchNames.map((name, i) => i % 2 === 0));
-
-    // A setting the object lacks takes the shipped default.
-    answerActiveTableRead(h, { settings: { enabled: true }, samples: { top: [], other: [] }, maxMag: 0 });
-    h.dispatch({ topic: 'state:tableSwitched' });
-    eq('draw controls: settings holding only the pillbox draw every other control at its default',
-      [h.enabledEl.checked, h.el('dateGranularity').value, h.el('timeGranularity').value, h.rangeExprEl.value,
-        lens.indexOf(topThumb), lens.indexOf(otherThumb), otherThumb.classList.contains('coupled')],
-      [true, DR_DEFAULTS.dateGranularity, DR_DEFAULTS.timeGranularity, DR_DEFAULTS.rangeExpr,
-        LENS_STOPS.indexOf(DR_DEFAULTS.offsetTop), LENS_STOPS.indexOf(DR_DEFAULTS.offsetOther),
-        DR_DEFAULTS.offsetTop === DR_DEFAULTS.offsetOther]);
-    eq('draw controls: settings holding only the pillbox draw each switch at its default',
-      switchNames.map((name) => h.el(name).checked), switchNames.map((name) => !!DR_DEFAULTS[name]));
-
-    answerActiveTableRead(h, { settings: null, samples: { top: [], other: [] }, maxMag: 0 });
-    h.dispatch({ topic: 'state:tableSwitched' });
-    eq('draw controls: a null settings object draws the defaults',
-      [h.enabledEl.checked, h.rangeExprEl.value], [DR_DEFAULTS.enabled, DR_DEFAULTS.rangeExpr]);
-
-    // Offsets: a value on a stop takes that stop, a value off the stops takes
-    // the nearest one, and equal stops draw coupled.
-    const OFFSET_CASES = [
-      [-2, -2, 0, 0], [-1.5, -1.5, 1, 1], [-1, -1, 2, 2], [-0.25, -0.25, 3, 3], [-0.5, -0.5, 4, 4],
-      [0, 0, 5, 5], [0.25, 0.25, 6, 6], [0.5, 0.5, 7, 7], [1, 1, 8, 8],
-      [-9, 9, 0, 8], [0.3, 0.2, 6, 6], [0.6, -0.4, 7, 4], [-0.1, 0.1, 5, 5],
-    ];
-    for (const [top, other, topStop, otherStop] of OFFSET_CASES) {
-      answerActiveTableRead(h, {
-        settings: Object.assign({}, DR_DEFAULTS, { offsetTop: top, offsetOther: other }),
-        samples: { top: [], other: [] }, maxMag: 0,
-      });
-      h.dispatch({ topic: 'state:tableSwitched' });
-      eq('draw controls: offsets ' + top + ' and ' + other + ' draw the thumbs on stops ' + topStop +
-        ' and ' + otherStop + ', ' + (topStop === otherStop ? 'coupled' : 'uncoupled'),
-        [lens.indexOf(topThumb), lens.indexOf(otherThumb), otherThumb.classList.contains('coupled')],
-        [topStop, otherStop, topStop === otherStop]);
-    }
-  } finally {
-    h.restore();
+      [topStop, otherStop, topStop === otherStop]);
   }
+  });
 })();
 
 // ---------------------------------------------------------------------------
@@ -2542,84 +2515,75 @@ const SINGLE_READ_SAMPLES = {
 // row shows the other thumb's offset.
 // ---------------------------------------------------------------------------
 (function lensPreviewShowsEachThumbsOffset() {
-  const h = makeIssue251SidebarHarness();
-  if (!h) {
-    eq('lens preview: source files (defaults/rounding/reader/bus) present in manifest', false, true);
-    return;
-  }
-  try {
-    eq('lens preview: sidebar.js loaded with no stub gaps', h.evalError, null);
-    if (h.evalError !== null) return;
+  withSidebarHarness('lens preview', {}, (h) => {
+  answerActiveTableRead(h, {
+    settings: DR_DEFAULTS,
+    samples: { top: [{ original: '4,236,000', num: 4236000 }], other: [{ original: '8,120', num: 8120 }] },
+    maxMag: 6,
+  });
+  const cellTexts = (row) => row.children.map((cell) => cell.textContent);
+  const previews = () => [h.el('topPreview').children, h.el('otherPreview').children];
+
+  // Each row: the top thumb's stop and the other thumb's stop, then the top
+  // band's step and example, then the other row's number and step.
+  const PREVIEW_CASES = [
+    [0, 8, 'nearest 10k', '4,240,000', '10,000', '10k'],
+    [1, 7, 'nearest 50k', '4,250,000', '10,000', '5k'],
+    [2, 6, 'nearest 100k', '4,200,000', '7,500', '2.5k'],
+    [3, 5, 'nearest 250k', '4,250,000', '8,000', '1k'],
+    [4, 4, 'nearest 500k', '4,000,000', '8,000', '500'],
+    [5, 3, 'nearest 1M', '4,000,000', '8,000', '250'],
+    [6, 2, 'nearest 2.5M', '5,000,000', '8,100', '100'],
+    [7, 1, 'nearest 5M', '5,000,000', '8,100', '50'],
+    [8, 0, 'nearest 10M', '1,000,000', '8,120', '10'],
+  ];
+  for (const [topStop, otherStop, header, example, rounded, step] of PREVIEW_CASES) {
     answerActiveTableRead(h, {
-      settings: DR_DEFAULTS,
+      settings: Object.assign({}, DR_DEFAULTS, { offsetTop: LENS_STOPS[topStop], offsetOther: LENS_STOPS[otherStop] }),
       samples: { top: [{ original: '4,236,000', num: 4236000 }], other: [{ original: '8,120', num: 8120 }] },
       maxMag: 6,
     });
-    const cellTexts = (row) => row.children.map((cell) => cell.textContent);
-    const previews = () => [h.el('topPreview').children, h.el('otherPreview').children];
-
-    // Each row: the top thumb's stop and the other thumb's stop, then the top
-    // band's step and example, then the other row's number and step.
-    const PREVIEW_CASES = [
-      [0, 8, 'nearest 10k', '4,240,000', '10,000', '10k'],
-      [1, 7, 'nearest 50k', '4,250,000', '10,000', '5k'],
-      [2, 6, 'nearest 100k', '4,200,000', '7,500', '2.5k'],
-      [3, 5, 'nearest 250k', '4,250,000', '8,000', '1k'],
-      [4, 4, 'nearest 500k', '4,000,000', '8,000', '500'],
-      [5, 3, 'nearest 1M', '4,000,000', '8,000', '250'],
-      [6, 2, 'nearest 2.5M', '5,000,000', '8,100', '100'],
-      [7, 1, 'nearest 5M', '5,000,000', '8,100', '50'],
-      [8, 0, 'nearest 10M', '1,000,000', '8,120', '10'],
-    ];
-    for (const [topStop, otherStop, header, example, rounded, step] of PREVIEW_CASES) {
-      answerActiveTableRead(h, {
-        settings: Object.assign({}, DR_DEFAULTS, { offsetTop: LENS_STOPS[topStop], offsetOther: LENS_STOPS[otherStop] }),
-        samples: { top: [{ original: '4,236,000', num: 4236000 }], other: [{ original: '8,120', num: 8120 }] },
-        maxMag: 6,
-      });
-      h.dispatch({ topic: 'state:tableSwitched' });
-      const [topRows, otherRows] = previews();
-      eq('lens preview: thumbs on stops ' + topStop + ' and ' + otherStop + ' draw the top band header and example',
-        [topRows.length, cellTexts(topRows[0]), cellTexts(topRows[1])],
-        [2, ['1M+', '→', header], ['e.g. 4,236,000', '→', example]]);
-      eq('lens preview: thumbs on stops ' + topStop + ' and ' + otherStop + ' draw one other row',
-        [otherRows.length, cellTexts(otherRows[0])],
-        [1, ['8,120 (1k+)', '→', rounded + ' (' + step + ')']]);
-    }
-
+    h.dispatch({ topic: 'state:tableSwitched' });
     const [topRows, otherRows] = previews();
-    eq('lens preview: the top band\'s two rows carry the header and example classes',
-      topRows.map((row) => row.className), ['row step-header', 'row example']);
-    eq('lens preview: the other row carries the row class, and its cells carry the label classes',
-      [otherRows[0].className, otherRows[0].children[0].children[0].className,
-        otherRows[0].children[2].children[0].className],
-      ['row', 'oom-label', 'step-label']);
-    eq('lens preview: each row holds a from cell, an arrow cell, and a number cell',
-      otherRows[0].children.map((cell) => cell.className), ['from', 'arrow', 'num']);
-
-    // Dragging a thumb redraws the preview on the thumb's new offset.
-    answerActiveTableRead(h, {
-      settings: Object.assign({}, DR_DEFAULTS, { offsetTop: LENS_STOPS[4], offsetOther: LENS_STOPS[4] }),
-      samples: { top: [{ original: '4,236,000', num: 4236000 }], other: [{ original: '8,120', num: 8120 }] },
-      maxMag: 6,
-    });
-    h.dispatch({ topic: 'state:tableSwitched' });
-    h.el('topThumb').fire('keydown', { key: 'ArrowRight', preventDefault() {} });
-    eq('lens preview: moving the top thumb one stop right redraws the top band and the other rows on the new offset',
-      [cellTexts(previews()[0][0])[2], cellTexts(previews()[1][0])[2]],
-      ['nearest 1M', '8,000 (1k)']);
-
-    answerActiveTableRead(h, {
-      settings: DR_DEFAULTS, samples: { top: [], other: [] }, maxMag: 6,
-    });
-    h.dispatch({ topic: 'state:tableSwitched' });
-    eq('lens preview: samples with no rows draw no preview rows',
-      [previews()[0].length, previews()[1].length], [0, 0]);
-    eq('lens preview: samples with no rows leave the preview text empty',
-      [h.el('topPreview').textContent, h.el('otherPreview').textContent], ['', '']);
-  } finally {
-    h.restore();
+    eq('lens preview: thumbs on stops ' + topStop + ' and ' + otherStop + ' draw the top band header and example',
+      [topRows.length, cellTexts(topRows[0]), cellTexts(topRows[1])],
+      [2, ['1M+', '→', header], ['e.g. 4,236,000', '→', example]]);
+    eq('lens preview: thumbs on stops ' + topStop + ' and ' + otherStop + ' draw one other row',
+      [otherRows.length, cellTexts(otherRows[0])],
+      [1, ['8,120 (1k+)', '→', rounded + ' (' + step + ')']]);
   }
+
+  const [topRows, otherRows] = previews();
+  eq('lens preview: the top band\'s two rows carry the header and example classes',
+    topRows.map((row) => row.className), ['row step-header', 'row example']);
+  eq('lens preview: the other row carries the row class, and its cells carry the label classes',
+    [otherRows[0].className, otherRows[0].children[0].children[0].className,
+      otherRows[0].children[2].children[0].className],
+    ['row', 'oom-label', 'step-label']);
+  eq('lens preview: each row holds a from cell, an arrow cell, and a number cell',
+    otherRows[0].children.map((cell) => cell.className), ['from', 'arrow', 'num']);
+
+  // Dragging a thumb redraws the preview on the thumb's new offset.
+  answerActiveTableRead(h, {
+    settings: Object.assign({}, DR_DEFAULTS, { offsetTop: LENS_STOPS[4], offsetOther: LENS_STOPS[4] }),
+    samples: { top: [{ original: '4,236,000', num: 4236000 }], other: [{ original: '8,120', num: 8120 }] },
+    maxMag: 6,
+  });
+  h.dispatch({ topic: 'state:tableSwitched' });
+  h.el('topThumb').fire('keydown', { key: 'ArrowRight', preventDefault() {} });
+  eq('lens preview: moving the top thumb one stop right redraws the top band and the other rows on the new offset',
+    [cellTexts(previews()[0][0])[2], cellTexts(previews()[1][0])[2]],
+    ['nearest 1M', '8,000 (1k)']);
+
+  answerActiveTableRead(h, {
+    settings: DR_DEFAULTS, samples: { top: [], other: [] }, maxMag: 6,
+  });
+  h.dispatch({ topic: 'state:tableSwitched' });
+  eq('lens preview: samples with no rows draw no preview rows',
+    [previews()[0].length, previews()[1].length], [0, 0]);
+  eq('lens preview: samples with no rows leave the preview text empty',
+    [h.el('topPreview').textContent, h.el('otherPreview').textContent], ['', '']);
+  });
 })();
 
 // ---------------------------------------------------------------------------
@@ -2628,7 +2592,7 @@ const SINGLE_READ_SAMPLES = {
 // cleared only while it shows.
 // ---------------------------------------------------------------------------
 (function statusRangeErrorShowsAndClears() {
-  withSidebarStatus((h) => {
+  withSidebarHarness('status text', {}, (h) => {
     const rangeEl = h.el('rangeExpr');
     eq('status text: a sidebar bound at load shows no status text',
       [h.statusEl.textContent, rangeEl.classList.contains('invalid')], ['', false]);
@@ -2652,7 +2616,7 @@ const SINGLE_READ_SAMPLES = {
 })();
 
 (function statusRangeErrorHeldAgainstWritesWithNoSource() {
-  withSidebarStatus((h) => {
+  withSidebarHarness('status text', {}, (h) => {
     h.dispatch({ topic: 'state:rangeError', error: 'Row 9 is outside the table.' });
     h.enabledEl.fire('change');
     eq('status text: a settings write answered after a range error leaves the range error showing',
@@ -2665,7 +2629,7 @@ const SINGLE_READ_SAMPLES = {
       h.statusEl.textContent, 'Row 9 is outside the table.');
   });
 
-  withSidebarStatus((h) => {
+  withSidebarHarness('status text', {}, (h) => {
     h.dispatch({ topic: 'state:rangeError', error: 'Row 9 is outside the table.' });
     h.chromeMock.tabs.sendMessage = (tabId, msg, cb) => { cb(undefined); };
     h.enabledEl.fire('change');
@@ -2675,7 +2639,7 @@ const SINGLE_READ_SAMPLES = {
 })();
 
 (function statusMessageClearedOnlyByItsOwnSource() {
-  withSidebarStatus((h) => {
+  withSidebarHarness('status text', {}, (h) => {
     h.answers['request:activeTable'] = STATUS_UNBOUND_ANSWER;
     h.dispatch({ topic: 'state:tableSwitched' });
     eq('status text: precondition — an unbound sidebar shows the prompt',
@@ -2688,7 +2652,7 @@ const SINGLE_READ_SAMPLES = {
       h.statusEl.textContent, 'Row 9 is outside the table.');
   });
 
-  withSidebarStatus((h) => {
+  withSidebarHarness('status text', {}, (h) => {
     h.dispatch({ topic: 'state:rangeError', error: 'Row 9 is outside the table.' });
     h.answers['request:activeTable'] = STATUS_UNBOUND_ANSWER;
     h.dispatch({ topic: 'state:tableSwitched' });
@@ -2701,7 +2665,7 @@ const SINGLE_READ_SAMPLES = {
 })();
 
 (function statusTextClearedOnlyWhileItShows() {
-  withSidebarStatus((h) => {
+  withSidebarHarness('status text', {}, (h) => {
     h.answers['request:activeTable'] = STATUS_UNBOUND_ANSWER;
     h.dispatch({ topic: 'state:tableSwitched' });
     delete h.answers['request:activeTable'];
@@ -2710,14 +2674,14 @@ const SINGLE_READ_SAMPLES = {
       [h.statusEl.textContent, h.bodyClasses.has('unbound')], ['', false]);
   });
 
-  withSidebarStatus((h) => {
+  withSidebarHarness('status text', {}, (h) => {
     h.dispatch({ topic: 'state:rangeError', error: 'Row 9 is outside the table.' });
     h.dispatch({ topic: 'state:tableSwitched' });
     eq('status text: binding a table leaves a range error showing',
       h.statusEl.textContent, 'Row 9 is outside the table.');
   });
 
-  withSidebarStatus((h) => {
+  withSidebarHarness('status text', {}, (h) => {
     h.answers['request:activeTable'] = STATUS_UNBOUND_ANSWER;
     h.dispatch({ topic: 'state:tableSwitched' });
     eq('status text: an unbound sidebar shows its pillbox off, and the options disabled',
@@ -2735,7 +2699,7 @@ const SINGLE_READ_SAMPLES = {
 // animation ends.
 // ---------------------------------------------------------------------------
 (function flashEndsWithItsAnimation() {
-  withSidebarStatus((h) => {
+  withSidebarHarness('status text', {}, (h) => {
     const FLASH = 'dr-sidebar-flash';
     eq('flash: a sidebar at load shows no flash', h.bodyClasses.has(FLASH), false);
     h.dispatch({ topic: 'state:tableActivated' });
@@ -3032,7 +2996,9 @@ const CAPTURE_REMARKS_PLACEHOLDERS = {
     eq('capture save: a failed build leaves the form open with its mark and remarks',
       [h.el('captureForm').hidden, capturePressedStates(h), h.el('captureRemarks').value],
       [false, ['false', 'true', 'false'], 'retry me']);
-    eq('capture save: a failed build sets no timer to clear the failure text, which stays', h.timers.filter((t) => t.ms === 2500).length, 0);
+    h.runTimers();
+    eq('capture save: the failure text stays after every timer has run',
+      h.statusEl.textContent, 'Capture failed; nothing was saved.');
   });
 })();
 
@@ -3041,9 +3007,10 @@ const CAPTURE_REMARKS_PLACEHOLDERS = {
     h.dispatch({ topic: 'state:rangeError', error: 'Row 9 is outside the table.' });
     h.captureMarkEls[0].fire('click');
     h.el('captureSave').fire('click');
-    eq('capture saved text: a save while a range error shows leaves the range error and sets no clearing timer',
-      [h.statusEl.textContent, h.downloads.length, h.timers.map((t) => t.ms)],
-      ['Row 9 is outside the table.', 1, [5000]]);
+    h.runTimers();
+    eq('capture saved text: a save while a range error shows saves the file, and the range error stays',
+      [h.statusEl.textContent, h.downloads.length],
+      ['Row 9 is outside the table.', 1]);
   });
 
   withSidebarCapture({}, (h) => {
@@ -3074,26 +3041,17 @@ const CAPTURE_REMARKS_PLACEHOLDERS = {
 })();
 
 (function lensThumbsStartCoupled() {
-  const h = makeIssue251SidebarHarness({ pageAnswers: false });
-  if (!h) {
-    eq('lens start: source files (defaults/rounding/reader/bus) present in manifest', false, true);
-    return;
-  }
-  try {
-    eq('lens start: sidebar.js loaded with no stub gaps', h.evalError, null);
-    if (h.evalError !== null) return;
-    const lens = sidebarLens(h);
-    h.el('topThumb').fire('keydown', { key: 'ArrowRight', preventDefault() {} });
-    eq('lens start: a sidebar no page has answered moves the other thumb with the top thumb',
-      [lens.indexOf(h.el('topThumb')), lens.indexOf(h.el('otherThumb'))],
-      [LENS_DEFAULT_STOP + 1, LENS_DEFAULT_STOP + 1]);
-  } finally {
-    h.restore();
-  }
+  withSidebarHarness('lens start', { pageAnswers: false }, (h) => {
+  const lens = sidebarLens(h);
+  h.el('topThumb').fire('keydown', { key: 'ArrowRight', preventDefault() {} });
+  eq('lens start: a sidebar no page has answered moves the other thumb with the top thumb',
+    [lens.indexOf(h.el('topThumb')), lens.indexOf(h.el('otherThumb'))],
+    [LENS_DEFAULT_STOP + 1, LENS_DEFAULT_STOP + 1]);
+  });
 })();
 
 (function lensSettingWithNoOffsetDrawsTheFirstStop() {
-  withSidebarStatus((h) => {
+  withSidebarHarness('lens control', {}, (h) => {
     const lens = sidebarLens(h);
     answerActiveTableRead(h, {
       settings: Object.assign({}, DR_DEFAULTS, { offsetTop: undefined, offsetOther: undefined }),
@@ -3107,7 +3065,7 @@ const CAPTURE_REMARKS_PLACEHOLDERS = {
 })();
 
 (function lensPreviewOfAMagnitudeBelowOne() {
-  withSidebarStatus((h) => {
+  withSidebarHarness('lens preview', {}, (h) => {
     answerActiveTableRead(h, {
       settings: Object.assign({}, DR_DEFAULTS, { offsetTop: 0, offsetOther: 0 }),
       samples: { top: [{ original: '0.34', num: 0.34 }], other: [] }, maxMag: -1,
@@ -3138,7 +3096,7 @@ const CAPTURE_REMARKS_PLACEHOLDERS = {
 (function drawControlsOffsetHalfwayBetweenStops() {
   // A value halfway between two stops takes the one that comes first on the track.
   const TIE_CASES = [[-1.75, 0], [-1.25, 1], [-0.375, 3], [0.125, 5], [0.375, 6], [0.75, 7]];
-  withSidebarStatus((h) => {
+  withSidebarHarness('draw controls', {}, (h) => {
     const lens = sidebarLens(h);
     for (const [offset, stop] of TIE_CASES) {
       answerActiveTableRead(h, {

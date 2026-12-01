@@ -2536,8 +2536,8 @@ function answerActiveTableRead(h, answer) {
 
 /**
  * Record the children a sidebar harness element receives. The harness's
- * elements drop an appended child, so a test that counts lens preview rows
- * reads this list instead.
+ * element now keeps its children, so this helper remains only for the two
+ * lens preview tests that count rows; a follow-up issue folds them in.
  * @param {object} el - A harness element.
  * @returns {object[]} The children appended since the element's last innerHTML reset.
  */
@@ -2904,6 +2904,29 @@ function deferredThenable() {
 }
 
 /**
+ * Run a test on a fresh sidebar harness. A harness that did not load, or that
+ * loaded sidebar.js with a stub gap, fails one assertion under the area label
+ * and runs no body.
+ * @param {string} area - The label of the behavior under test, which opens the load-failure assertion names.
+ * @param {object} opts - Options for makeIssue251SidebarHarness.
+ * @param {Function} body - Called with the harness.
+ */
+function withSidebarHarness(area, opts, body) {
+  const h = makeIssue251SidebarHarness(opts);
+  if (!h) {
+    eq(area + ': source files (defaults/rounding/reader/bus) present in manifest', false, true);
+    return;
+  }
+  try {
+    eq(area + ': sidebar.js loaded with no stub gaps', h.evalError, null);
+    if (h.evalError !== null) return;
+    body(h);
+  } finally {
+    h.restore();
+  }
+}
+
+/**
  * Run a test on a sidebar harness set up to save captures: a fake page that
  * records saved files and holds timers, a state pull that answers
  * CAPTURE_PAGE_ANSWER, a screenshot that answers CAPTURE_SHOT_DATA_URL, and a
@@ -2912,73 +2935,43 @@ function deferredThenable() {
  * @param {Function} body - Called with the harness and { built, shots, tabIds }: the builder's inputs, the screenshot call arguments, and the tab ID each message was sent to.
  */
 function withSidebarCapture(opts, body) {
-  const h = makeIssue251SidebarHarness(Object.assign({
+  withSidebarHarness('capture', Object.assign({
     captureMarks: CAPTURE_MARK_TOKENS, fakeTimers: true, recordSaves: true,
-  }, opts));
-  if (!h) {
-    eq('capture: source files (defaults/rounding/reader/bus) present in manifest', false, true);
-    return;
-  }
-  const savedBuild = DR_CAPTURE.buildCaptureDocument;
-  try {
-    eq('capture: sidebar.js loaded with no stub gaps', h.evalError, null);
-    if (h.evalError !== null) return;
-    const seen = { built: [], shots: [], tabIds: [] };
-    DR_CAPTURE.buildCaptureDocument = (input) => {
-      seen.built.push(input);
-      return '<html>capture ' + seen.built.length + '</html>';
-    };
-    h.answers['request:captureState'] = CAPTURE_PAGE_ANSWER;
-    if (h.chromeMock.tabs) {
-      const send = h.chromeMock.tabs.sendMessage;
-      h.chromeMock.tabs.sendMessage = (tabId, msg, cb) => { seen.tabIds.push([msg.topic, tabId]); send(tabId, msg, cb); };
-      h.chromeMock.tabs.captureVisibleTab = (...args) => {
-        seen.shots.push(args);
-        return settledThenable(true, CAPTURE_SHOT_DATA_URL);
+  }, opts), (h) => {
+    const savedBuild = DR_CAPTURE.buildCaptureDocument;
+    try {
+      const seen = { built: [], shots: [], tabIds: [] };
+      DR_CAPTURE.buildCaptureDocument = (input) => {
+        seen.built.push(input);
+        return '<html>capture ' + seen.built.length + '</html>';
       };
+      h.answers['request:captureState'] = CAPTURE_PAGE_ANSWER;
+      if (h.chromeMock.tabs) {
+        const send = h.chromeMock.tabs.sendMessage;
+        h.chromeMock.tabs.sendMessage = (tabId, msg, cb) => { seen.tabIds.push([msg.topic, tabId]); send(tabId, msg, cb); };
+        h.chromeMock.tabs.captureVisibleTab = (...args) => {
+          seen.shots.push(args);
+          return settledThenable(true, CAPTURE_SHOT_DATA_URL);
+        };
+      }
+      body(h, seen);
+    } finally {
+      DR_CAPTURE.buildCaptureDocument = savedBuild;
     }
-    body(h, seen);
-  } finally {
-    DR_CAPTURE.buildCaptureDocument = savedBuild;
-    h.restore();
-  }
+  });
 }
 
 // Run one lens control test on a fresh sidebar whose thumbs rest on the
 // given stops, with the track sized.
 function withSidebarLens(topStop, otherStop, body) {
-  const h = makeIssue251SidebarHarness();
-  if (!h) {
-    eq('lens control: source files (defaults/rounding/reader/bus) present in manifest', false, true);
-    return;
-  }
-  try {
-    eq('lens control: sidebar.js loaded with no stub gaps', h.evalError, null);
-    if (h.evalError !== null) return;
+  withSidebarHarness('lens control', {}, (h) => {
     const lens = sidebarLens(h);
     lens.draw(LENS_STOPS[topStop], LENS_STOPS[otherStop]);
     body(h, lens, h.el('topThumb'), h.el('otherThumb'));
-  } finally {
-    h.restore();
-  }
+  });
 }
 
 const STATUS_UNBOUND_ANSWER = { settings: DR_DEFAULTS, samples: null, maxMag: null };
-
-function withSidebarStatus(body) {
-  const h = makeIssue251SidebarHarness();
-  if (!h) {
-    eq('status text: source files (defaults/rounding/reader/bus) present in manifest', false, true);
-    return;
-  }
-  try {
-    eq('status text: sidebar.js loaded with no stub gaps', h.evalError, null);
-    if (h.evalError !== null) return;
-    body(h);
-  } finally {
-    h.restore();
-  }
-}
 
 // The pressed state of the three mark buttons, in page order.
 function capturePressedStates(h) {
