@@ -10,7 +10,7 @@
  *   - 'intent'       A gesture: the user did something. The publisher only
  *                     publishes it. The controller, the one subscriber to
  *                     intent topics, determines what changes.
- *   - 'state-change' A fact: the application model, a tab, or the sidebar
+ *   - 'state-change' A fact: the application model or a table on the page
  *                     changed. The component that made or detected the
  *                     change publishes it after the change.
  *   - 'request'      A question: the topic's one responder returns an answer
@@ -26,9 +26,9 @@
  *   - 'tab'             chrome.tabs.sendMessage, reaching one tab's content
  *                        script.
  *
- * The bus keeps no state: no last-value cache, no history. A subscriber that
- * attaches after a publish never receives it, so a view that opens or
- * reconnects reads the current value from the application model.
+ * The bus keeps no message state: no last-value cache, no history. A
+ * subscriber that attaches after a publish never receives it, so a view that
+ * opens or reconnects reads the current value from the application model.
  *
  * All three contexts load this file. In the content script it loads after the
  * lib/ packages and before app/model.js, because the application model
@@ -105,8 +105,7 @@ const DR_BUS = (function () {
   // Chrome attaches a sender record to every arriving message. The bus passes
   // on one fact from it, the tab ID of the tab a content script sent from,
   // and keeps the rest of Chrome's record out of its own contract.
-  // The sidebar compares it with its bound tab's tab ID. publish() passes
-  // null for a same-context publish.
+  // The sidebar compares it with its bound tab's tab ID.
   function senderTabId(sender) {
     return sender && sender.tab && typeof sender.tab.id === 'number' ? sender.tab.id : null;
   }

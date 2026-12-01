@@ -1361,16 +1361,16 @@ function getIdentifierMaskedRanges(text) {
  * table step calls it for each markdown table cell.
  *
  * Core layer: reads no page and calls no Chrome. classifyCell takes the
- * cell's text, its row and column, the range list parsed once per table, and
- * the simplification options, and returns its classification as data. In the
- * extension the text is the rendered text (the raw text when the rendered
- * text is empty) or a simplified cell's stored original; in Sheets it is the
- * cell value; in the plugin it is the markdown table cell's text. Four more
- * values come from the cell's source, and the caller derives them: the
+ * cell's text, its row and column, the range expression, parsed once per
+ * table, and the simplification options, and returns its classification as
+ * data. In the extension the text is the rendered text (the raw text when the
+ * rendered text is empty) or a simplified cell's stored original; in Sheets it
+ * is the cell value; in the plugin it is the markdown table cell's text. Four
+ * more values come from the cell's source, and the caller derives them: the
  * markup ranges, the spans of the text that the source marks as a link or as
  * code (getMarkupRanges in lib/dr-table on a page, the markdown adapter in
  * the plugin); whether the cell holds a superscript; the superscript spans in
- * the text classifyCell reads (getSuperscriptRanges); and whether the cell's
+ * the classified text (getSuperscriptRanges); and whether the cell's
  * digits sit in more than one text piece (from the piece layout). The bare
  * names the ladder calls come from the lib/dr-number files, loaded ahead of
  * this file.
@@ -1499,9 +1499,9 @@ function maskedRanges(text, superscriptRanges, markupRanges, dateTimeSpans) {
  * sign, a suffix, or a currency code where the page put it.
  */
 function readNumberCell({ text, trimmedText, hasSuperscript, digitsSpanPieces }) {
-  // In a cell with a superscript, the text classifyCell reads joins base and
-  // exponent digits ("10<sup>12</sup>" reads "1012"), which is not the text
-  // the reader sees. So no whole-cell shape is tested against it, and
+  // In a cell with a superscript, the classified text holds the base and
+  // exponent digits joined ("10<sup>12</sup>" reads "1012"), which is not the
+  // text the page shows. So no whole-cell shape is tested against it, and
   // classifyCell masks each superscript span.
   if (hasSuperscript) return extractNumbersInText(text);
 
@@ -1529,10 +1529,10 @@ function readNumberCell({ text, trimmedText, hasSuperscript, digitsSpanPieces })
 // which is part of the number, though the identifier scan reads "05" as a
 // leading-zero identifier. In a hexadecimal number ("0x1E") the "E" is a digit, and
 // no identifier range starts inside a hexadecimal number, so the cut changes
-// nothing there. Among words and in a cell with a superscript the reader takes
-// "1.2" and "05" as two numbers, so there "05" stays an identifier. Every other
-// masked range (a link over the exponent digits, a superscript) is tested
-// against the whole match.
+// nothing there. Among words and in a cell with a superscript
+// extractNumbersInText takes "1.2" and "05" as two numbers, so there "05" stays
+// an identifier. Every other masked range (a link over the exponent digits, a
+// superscript) is tested against the whole match.
 function isMasked(masked, match) {
   const end = match.index + match.numStr.length;
   const exponentAt = match.numStr.search(/[eE]/);
@@ -1562,7 +1562,7 @@ function numberStretch(match, takesPadding) {
  * rules that hold a date or a time, and the filters below hold a number. The
  * column post-pass settles the day and month of an ambiguous date stretch
  * (isAmbiguousDate). The placement step adds split: true to a classification
- * whose split stretches it removes.
+ * whose split values it removes.
  */
 function classifyCell(input, options) {
   const {
@@ -1573,9 +1573,9 @@ function classifyCell(input, options) {
   if (!isInRanges(rowIndex, columnIndex, ranges)) return { stretches: [] };
   if (getExclusionReason(columnIndex, options, rowIndex)) return { stretches: [] };
   if (isWholeCellQuoted(trimmedText)) return { stretches: [] };
-  // A web or email address that fills the cell holds before any date or time
-  // is read: its path or query may hold one ("https://example.com/2020-07-21/
-  // post"), and a changed date or time breaks the address.
+  // A cell that is a web or email address stays as written before any date or
+  // time is read: its path or query may hold one ("https://example.com/
+  // 2020-07-21/post"), and a changed date or time breaks the address.
   if (isWebOrEmailAddressCell(trimmedText)) return { stretches: [] };
 
   const read = readDatesAndTimesHoldingMarkup(text, superscriptRanges, markupRanges);
@@ -1587,8 +1587,6 @@ function classifyCell(input, options) {
   const numberStretches = numbers
     .filter((m) => !isMasked(masked, m))
     .filter((m) => !touchesSwitchedOffSign(text, m, options))
-    // With the currency switch off, the filter above has already removed
-    // every number a currency sign touches.
     .map((m) => numberStretch(m, options.simplifyMixedCurrency && takesCurrencyPadding(text, m)));
   const stretches = [...dateTimeStretches(read, options), ...numberStretches]
     .sort((a, b) => a.start - b.start);
@@ -1603,8 +1601,8 @@ function classifyCell(input, options) {
  * The table step: the three steps that run over a whole table after the
  * classification ladder has read every cell, and before any write.
  *
- *   1. The column post-pass settles each ambiguous date against its
- *      column's format hint.
+ *   1. The column post-pass reads each ambiguous date against its column's
+ *      format hint.
  *   2. The max magnitude is the one the caller passes, or else the largest
  *      order of magnitude among the number stretches; the step counts no
  *      date or time.
@@ -1615,23 +1613,22 @@ function classifyCell(input, options) {
  *
  * The step reads one classified cell per cell. A classified cell is any
  * object carrying:
- *   text            the text the ladder classified
+ *   text            the classified text
  *   classification  the ladder's classification (classifyCell)
  *   columnIndex     the cell's grid column
  * The step copies every other field through untouched, so a caller can carry
  * its own per-cell data beside them.
  */
 
-// A classification that waits for the column post-pass: the data test reads
-// it too, to hold such a cell until the post-pass settles its column.
+// True when a classification holds an ambiguous date stretch, which only the
+// column post-pass can read. The data test also calls it, to set such a cell
+// aside until the post-pass reads its column.
 function isAmbiguousDateClassification(classification) {
   return classification.stretches.some((stretch) => stretch.kind === 'date' && isAmbiguousDate(stretch));
 }
 
 // The format hint for a column's ambiguous dates (e.g. "03/04/2020"), from
-// each date's n1 and n2. A number above 12 cannot be a month, so the hint is
-// day-first when only n1 is above 12 somewhere in the column, month-first when
-// only n2 is, mixed when both are, and ambiguous when neither is.
+// each date's n1 and n2: a number above 12 cannot be a month.
 function pickDateFormatHint(ambiguousList) {
   let hasN1gt12 = false;
   let hasN2gt12 = false;
@@ -1686,23 +1683,23 @@ function datasetMaxMagnitude(classifiedCells, passedMaxMag) {
 
 // One stretch's new text: a number rounds against the max magnitude, and a
 // date or a time to its granularity. null for a time the step cannot round.
-// A date stretch that covers an ISO date-time's separator writes a space in
-// its place.
-function roundStretch(text, stretch, written, maxMag, settings) {
+// For a date stretch that covers an ISO date-time's separator, the new text
+// ends in a space in the separator's place.
+function roundStretch(text, stretch, stretchText, maxMag, settings) {
   if (stretch.kind === 'date' && stretch.separator) {
     return roundDate(text, { ...stretch, end: stretch.separator.start }, settings.dateGranularity) + ' ';
   }
   if (stretch.kind === 'date') return roundDate(text, stretch, settings.dateGranularity);
   if (stretch.kind === 'time') return roundTime(stretch, settings.timeGranularity);
   const { offsetTop, offsetOther, numTop } = settings;
-  return formatNumber(roundValueSetAware(stretch.num, maxMag, offsetTop, offsetOther, numTop), written,
+  return formatNumber(roundValueSetAware(stretch.num, maxMag, offsetTop, offsetOther, numTop), stretchText,
     stretch.takesPadding);
 }
 
 // One cell's patches, positioned in the classified text: one patch per
-// stretch whose new text differs from its written text, so a cell with no
-// stretch takes none. The comparison also catches a number that is unchanged
-// but whose display simplifies (e.g. "35.0" to "35").
+// stretch whose new text differs from the stretch's text, so a cell with no
+// stretch takes none. A number whose value stays but whose display simplifies
+// (e.g. "35.0" to "35") still takes a patch, because its new text differs.
 function classifiedCellPatches(classifiedCell, maxMag, settings) {
   const { text, classification } = classifiedCell;
   return classification.stretches.flatMap((stretch) => {
@@ -1717,7 +1714,7 @@ function classifiedCellPatches(classifiedCell, maxMag, settings) {
  * offsetTop, offsetOther, and numTop, and the dateGranularity and
  * timeGranularity. When passedMaxMag is neither null nor undefined, the step
  * rounds against it and computes none: the extension passes the table's
- * magnitude freeze, and Sheets the max magnitude over the dataset, number
+ * frozen max magnitude, and Sheets the max magnitude over the dataset, number
  * cells included.
  *
  * @returns {{maxMag: number|null,

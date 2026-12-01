@@ -395,7 +395,7 @@ function _depthInChain(el, chainRoot, isArtifact, opts) {
   if (el === chainRoot) return 0;
   let count = 0;
   const reached = walkUp(parentOf(el), DR_DETECTION_SETTINGS.gridWalkDepthCap,
-    (node) => node !== chainRoot && _isCellAncestor(node), (node) => {
+    (node) => node !== chainRoot && _carriesCellRole(node), (node) => {
       if (node === chainRoot) return true;
       if (_isQualifyingElement(node, isArtifact, opts)) count++;
       return false;
@@ -453,7 +453,7 @@ function chainRootOf(el, opts = {}, isQualifying = false) {
   const nearest = isQualifying ? el : walkUp(el, cap, (node) => node === docBody, qualifies);
   let chainRoot = nearest;
   if (nearest) {
-    walkUp(parentOf(nearest), cap, (node) => node === docBody || _isCellAncestor(node), (node) => {
+    walkUp(parentOf(nearest), cap, (node) => node === docBody || _carriesCellRole(node), (node) => {
       if (qualifies(node)) chainRoot = node;
       return false;
     });

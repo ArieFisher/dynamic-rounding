@@ -137,7 +137,7 @@ globalThis.buildCaptureStateResponse = buildCaptureStateResponse;
 // Expose the capture format version so the capture-settings tests can pin the
 // state's captureFormat against the source of truth instead of a literal.
 globalThis.CAPTURE_FORMAT = CAPTURE_FORMAT;
-// Expose the lib/dr-capture package bundle, mirroring DR_NUMBER above.
+// Expose the lib/dr-capture package object, mirroring DR_NUMBER above.
 globalThis.DR_CAPTURE = DR_CAPTURE;
 // Expose the renderer's glyph map so the glyph pin can compare it against
 // the sidebar's buttons.
@@ -216,12 +216,12 @@ globalThis.readTableFingerprint = readTableFingerprint;
 globalThis.sameTableFingerprint = sameTableFingerprint;
 globalThis.teardownTableEntry = teardownTableEntry;
 globalThis.revalidateTableShape = revalidateTableShape;
-// Expose TableAdapter abstraction for the grid-adapter test suite.
+// Expose both adapters and makeAdapter for the adapter tests.
 globalThis.makeAdapter = makeAdapter;
 globalThis.NativeTableAdapter = NativeTableAdapter;
 globalThis.GridAdapter = GridAdapter;
 globalThis.GRID_CELL_SELECTOR = GRID_CELL_SELECTOR;
-// Expose the lib/dr-table package bundle, mirroring DR_NUMBER above.
+// Expose the lib/dr-table package object, mirroring DR_NUMBER above.
 globalThis.DR_TABLE = DR_TABLE;
 globalThis.classifyCell = classifyCell;
 globalThis.pickDateFormatHint = pickDateFormatHint;

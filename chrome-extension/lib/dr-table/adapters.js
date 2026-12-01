@@ -15,9 +15,10 @@ function parentOf(node) {
 }
 
 /**
- * The ancestor walk: the first node from `start` upward that `found` reports,
- * or null. The walk ends before a node `stopAt` reports (a null `stopAt` stops
- * nowhere), at the tree's top, and after `cap` nodes, where it returns null.
+ * The ancestor walk: the first node from `start` upward for which `found`
+ * returns true, or null. The walk ends before a node for which `stopAt`
+ * returns true (a null `stopAt` stops nowhere), at the tree's top, and after
+ * `cap` nodes, where it returns null.
  * @returns {Node|null}
  */
 function walkUp(start, cap, stopAt, found) {
@@ -31,8 +32,8 @@ function walkUp(start, cap, stopAt, found) {
 
 /**
  * The style probe: every guarded style, offsetWidth, and box read goes here.
- * With no real getComputedStyle it reports a statically-positioned block
- * element, so detection runs in a context with no styles.
+ * With no real getComputedStyle it returns the style of a statically-positioned
+ * block element, so detection runs where no styles exist, as in the test suite.
  * getBox returns null when the element draws no box (hidden, or a
  * `display: contents` row).
  */
@@ -114,7 +115,7 @@ const GRID_VENDOR_PROFILES = DR_DETECTION_SETTINGS.vendorProfiles;
 /**
  * Read one span value. A missing or unreadable value is 1. An explicit zero
  * is the "to the end" form, which HTML and ARIA define for rowspan and
- * neither honours for colspan, so the caller passes what zero means. The cap
+ * not for colspan, so the caller passes what zero means. The cap
  * of 1000, the most HTML allows for colspan, keeps a malformed value from
  * stretching the column cursor.
  *
@@ -144,12 +145,9 @@ function cellSpans(cellEl) {
 }
 
 /**
- * Number every cell by the column the browser lays it out in (issue #330).
- * Both table kinds reach it through buildRows, so one rule numbers the
- * columns. Without it, a merge in the data area shifts every later cell
- * off its column, and the code for every rule that gates a cell by grid
- * column (the exclusions, the range expression, the dataset, the column
- * post-pass, the capture state) gets the wrong column.
+ * Number every cell by its grid column (issue #330). Both table kinds reach
+ * it through buildRows, so one rule numbers the columns. The rule "Every
+ * column rule reads the grid column" in docs/design.md holds the reason.
  *
  * @returns {{columnIndex: number, columnSpan: number}[][]}
  */
@@ -182,7 +180,7 @@ function assignGridColumns(rowSpans) {
  * only the cells within the budget, so one very wide row ends there too.
  * `readCellEls` returns a row's cells as a list or a live collection, which
  * this function copies only up to the budget. Every row of the own-children
- * read holds at least one cell, so the rows read are no more than the budget.
+ * scope holds at least one cell, so the rows read are no more than the budget.
  * assignGridColumns places a cell from the cells before it alone, so the
  * cells read get the same grid columns as in a read of every row.
  * @returns {Element[][]}
@@ -238,16 +236,15 @@ class NativeTableAdapter {
  *
  * @returns {boolean}
  */
-function _isCellAncestor(el) {
+function _carriesCellRole(el) {
   if (!el || typeof el.matches !== 'function') return false;
   try { return !!el.matches(GRID_CELL_SELECTOR); } catch (e) { return false; }
 }
 
 /**
  * The descendants of `root` matching `selector` with no cell-role ancestor
- * between them and `root`: a match inside a cell belongs to a table nested
- * in that cell. Each ancestor is resolved once, so the work grows with the
- * tree under `root`, not with matches times depth.
+ * between them and `root`. Each ancestor is resolved once, so the work grows
+ * with the tree under `root`, not with matches times depth.
  *
  * @returns {Element[]}
  */
@@ -262,7 +259,7 @@ function _ownDescendants(root, selector) {
     while (at && at !== root) {
       if (insideCell.has(at)) { answer = insideCell.get(at); break; }
       passed.push(at);
-      if (_isCellAncestor(at)) { answer = true; break; }
+      if (_carriesCellRole(at)) { answer = true; break; }
       at = parentOf(at);
     }
     for (const el of passed) insideCell.set(el, answer);
@@ -274,7 +271,8 @@ function _ownDescendants(root, selector) {
 
 /**
  * The first of `root`'s own descendants to match a selector, trying the
- * selectors in order and passing over `skip`.
+ * selectors in order; a selector whose first match is `skip` counts as no
+ * match.
  *
  * @returns {Element|null}
  */
@@ -323,7 +321,7 @@ class GridAdapter {
    * cannot change the choice. The result is the container-wide match list in
    * document order, so a row's position is its literal row number.
    *
-   * isOutside marks a row in no row group. Its only reader is _hasHeaderRow,
+   * isOutside marks an outside row. Its only reader is _hasHeaderRow,
    * in the shape fingerprint code.
    *
    * A row from the children fallback on a column-first grid has no row
@@ -359,7 +357,7 @@ class GridAdapter {
    * common item count count, so every row holds one cell per column. On a
    * row-first grid `isRepeatedOnly` keeps the children with the most common
    * child count, the rows the geometry probe measures. With a `cellBudget`,
-   * a column-first grid turns only the rows whose cells fit in it, so a
+   * a column-first grid turns no more rows than the budget reaches, so a
    * column of many items is read no further than the budget.
    *
    * @returns {{el: Element|null, isOutside: boolean, isGrouped: boolean, cellEls?: Element[]}[]}
@@ -447,8 +445,8 @@ class GridAdapter {
 
 /**
  * A NativeTableAdapter for a <table> element, a GridAdapter otherwise. Plain
- * objects with a `rows` property (test stubs) count as native tables. Adapters
- * are never cached, because a grid's row count changes on scroll.
+ * objects with a `rows` property and no tag name (test stubs) count as native
+ * tables.
  */
 function makeAdapter(el, opts = {}) {
   if (el.tagName === 'TABLE' || (el.tagName === undefined && el.rows)) {

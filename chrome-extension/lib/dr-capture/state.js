@@ -9,13 +9,14 @@
  * capture time, verbatim — the fixture seed, the one piece of markup a
  * capture carries.
  *
- * Dependencies arrive as parameters with working defaults, the same pattern
- * as the table adapters' originals port: deps.model is the application
- * model, deps.adapterFor builds the table adapter for one table. Tests hand
- * in stand-ins; the production call site (content.js) passes nothing. Cell
- * reads go only through the adapter's displayed-text read, the model's
- * plain-original-text read, and a check for the marker class, so this file
- * holds no adapter-kind and no storage-shape knowledge.
+ * Dependencies arrive in one deps object, with working defaults, the same
+ * pattern as the table adapters' originals port: deps.model is the
+ * application model, deps.adapterFor builds the table adapter for one table.
+ * Tests hand in stand-ins; the production call site (content.js) passes
+ * nothing. Cell text reads go only through the adapter's displayed-text
+ * read and the model's plain-original-text read, and the marker read goes
+ * only through a check for the marker class, so this file holds no
+ * adapter-kind and no storage-shape knowledge.
  *
  * The state records an absence as null: a cell carrying the marker class
  * with no stored original serializes as original: null, and the serializer
@@ -56,26 +57,10 @@
 
 const CAPTURE_FORMAT = 12;
 
-// The page half of a capture state with every field empty: what the capture
-// holds when the state pull has no answer. Its key order is the key order of
-// the capture state's JSON.
-function emptyPageHalf() {
-  return {
-    captureFormat: CAPTURE_FORMAT,
-    page: null,
-    detectionSettings: null,
-    activeTableIndex: null,
-    tables: [],
-    lensPreview: null,
-    fixtureSeed: null,
-    errorState: null,
-    log: null,
-  };
-}
-
-// The page half of a capture state with every field empty: what the capture
-// holds when the state pull has no answer. Its key order is the key order of
-// the capture state's JSON.
+// The page half of a capture state with captureFormat set and every other
+// field empty: the base the content script's state pull answer fills, and
+// what the capture holds when the state pull fails. Its key order is the key
+// order of the capture state's JSON.
 function emptyPageHalf() {
   return {
     captureFormat: CAPTURE_FORMAT,
@@ -108,7 +93,7 @@ function collectCaptureState(deps) {
       const rowCells = rows[r].getCells();
       for (let c = 0; c < rowCells.length; c++) {
         const cellObj = rowCells[c];
-        // The table's width is the rightmost grid column any cell reaches,
+        // The column count is the rightmost grid column any cell reaches,
         // not the widest row's cell count: a row whose cells are merged holds
         // fewer cells than the table has columns.
         const rightEdge = cellObj.columnIndex + cellObj.columnSpan;
@@ -124,8 +109,8 @@ function collectCaptureState(deps) {
           text: cellObj.getDisplayedText(),
           original,
           // Per cell, so the renderer can tell a lost original (marker,
-          // original: null) from a cell that was never rounded (no marker,
-          // original: null) without repeating the pairing logic.
+          // original: null) from a cell that was never simplified (no marker,
+          // original: null).
           wearsMarker,
         });
       }
@@ -144,8 +129,9 @@ function collectCaptureState(deps) {
     try {
       return serializeTable(table);
     } catch (e) {
-      // A capture is a bug report; one table whose walk throws must not take
-      // the whole capture down. The failure itself is evidence — record it.
+      // A capture is a bug report; one table whose walk throws must not stop
+      // the other tables from serializing. The failure itself is evidence —
+      // record it.
       return {
         kind: 'unknown',
         settings: null,

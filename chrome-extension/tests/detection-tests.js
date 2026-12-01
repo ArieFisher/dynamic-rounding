@@ -77,7 +77,7 @@
       rangeExpr: '',
     };
     roundTable(table, opts);
-    eq('whole-link numeric cell is NOT rounded (dr-ext-rounded absent)',
+    eq('a cell whose whole text is the linked 8584629 stays as written',
       linkCell.classList.contains('dr-ext-rounded'), false);
   });
 })();
@@ -95,8 +95,8 @@
     const classification = classifyCell({ text: original.join(''), rowIndex: 1, columnIndex: 1, ranges: null, markupRanges },
       { simplifyFirstColumn: true, simplifyFirstRow: true, simplifyDates: true, simplifyTimes: true });
     const nums = classification.stretches.map(s => s.num);
-    eq('linked number 5 is absent from the matches', nums.includes(5), false);
-    eq('non-linked 3000 stays in the matches', nums.includes(3000), true);
+    eq('in "Revenue 3000 <a>5</a>", the classification holds no number stretch for the linked 5', nums.includes(5), false);
+    eq('in "Revenue 3000 <a>5</a>", the classification holds a number stretch for the unlinked 3000', nums.includes(3000), true);
   });
 })();
 
@@ -118,8 +118,9 @@
       { index: 2, numStr: '100', newNum: '90' },
       { index: 8, numStr: '999', newNum: '1,000' },
     ], ['A 100 B 200']);
-    eq('patch-honesty: writePatches returns the landed count', landed, 1);
-    eq('patch-honesty: an empty patch list lands zero patches',
+    eq('patch writer: of two patches on "A 100 B 200", one with other characters at its position, 1 lands',
+      landed, 1);
+    eq('patch writer: an empty patch list on "A 100 B 200" lands 0 patches',
       writePatches({}, [], ['A 100 B 200']).landed, 0);
   } finally {
     delete global.document.createTreeWalker;
@@ -693,84 +694,25 @@ const consistentCellCountStepPasses = (children) =>
 })();
 
 // ---------------------------------------------------------------------------
-// <sup>-aware number masking
+// Superscript ranges: a cell's superscript ranges cover the characters inside a <sup>
 // ---------------------------------------------------------------------------
-//
-// Helpers for building mock cells that contain <sup> children.
-//
-// makeSuperscriptCell(segments) builds a mock cell where each segment is
-//   { text: string, inSup: boolean, styledSup?: boolean }.
-// The resulting cell:
-//   - cell.innerText / cell.textContent: concatenation of all segment texts
-//   - cell._textNodes: list of mock text nodes; nodes with inSup:true have
-//     parentNode.tagName === 'SUP'; nodes with styledSup:true have a SPAN
-//     parent whose style holds verticalAlign 'super'; others have
-//     parentNode === cell
-//   - cell.querySelector('sup'): returns a truthy object when any inSup:true
-//     segment exists; null otherwise
-//   - cell.querySelectorAll(...): returns [] (no <a> or <code>, so
-//     getMarkupRanges holds nothing)
-// ---------------------------------------------------------------------------
-
-// ---------------------------------------------------------------------------
-// (getSuperscriptRanges direct unit tests)
-// ---------------------------------------------------------------------------
-(function supAC4_directUnitTests() {
-  // cell with NO <sup> — getSuperscriptRanges must return []
-  withSupCreateTreeWalker(function() {
-    const plainCell = makeSuperscriptCell([{ text: '1012', inSup: false }]);
-    const ranges = getSuperscriptRanges(plainCell);
-    eq('sup: getSuperscriptRanges returns [] for cell with no <sup>',
-      ranges, []);
-  });
-
-  // cell built as "10" + <sup>"12"</sup> → range covers indices 2..4
-  // (cursor starts at 0; "10" is 2 chars, so "12" runs from 2 to 4)
-  withSupCreateTreeWalker(function() {
-    const cell = makeSuperscriptCell([
-      { text: '10', inSup: false },
-      { text: '12', inSup: true },
-    ]);
-    const ranges = getSuperscriptRanges(cell);
-    eq('sup: getSuperscriptRanges returns one range for <sup>12</sup>',
-      ranges.length, 1);
-    eq('sup: range start is 2 (after "10")',
-      ranges[0].start, 2);
-    eq('sup: range end is 4 (covers "12")',
-      ranges[0].end, 4);
-  });
-
-  // cell "20 × 10" + <sup>"15"</sup> → range covers indices 7..9
-  withSupCreateTreeWalker(function() {
-    const cell = makeSuperscriptCell([
-      { text: '20 × 10', inSup: false },  // "20 × 10" = 7 chars
-      { text: '15', inSup: true },
-    ]);
-    const ranges = getSuperscriptRanges(cell);
-    eq('sup: getSuperscriptRanges on "20 × 10<sup>15</sup>" returns one range',
-      ranges.length, 1);
-    eq('sup: range start is 7',
-      ranges[0].start, 7);
-    eq('sup: range end is 9',
-      ranges[0].end, 9);
-  });
-
-  // cell with unicode-minus negative exponent "~ 10" + <sup>"−32"</sup> + " sec"
-  // "~ 10" = 4 chars, "−32" (unicode minus U+2212 is 1 char) = 3 chars → range [4, 7)
-  withSupCreateTreeWalker(function() {
-    const cell = makeSuperscriptCell([
-      { text: '~ 10', inSup: false },
-      { text: '−32', inSup: true },   // "−32"
-      { text: ' sec', inSup: false },
-    ]);
-    const ranges = getSuperscriptRanges(cell);
-    eq('sup: getSuperscriptRanges on "~ 10<sup>−32</sup> sec" returns one range',
-      ranges.length, 1);
-    eq('sup: range start is 4',
-      ranges[0].start, 4);
-    eq('sup: range end is 7',
-      ranges[0].end, 7);
-  });
+(function superscriptRanges_coverTheCharactersInsideASup() {
+  for (const [label, segments, expected] of [
+    ['"1012" with no <sup>', [{ text: '1012', inSup: false }], []],
+    ['"10<sup>12</sup>"', [{ text: '10', inSup: false }, { text: '12', inSup: true }], [{ start: 2, end: 4 }]],
+    ['"20 × 10<sup>15</sup>"', [{ text: '20 × 10', inSup: false }, { text: '15', inSup: true }], [{ start: 7, end: 9 }]],
+    // The minus sign is U+2212, one character.
+    ['"~ 10<sup>−32</sup> sec"',
+      [{ text: '~ 10', inSup: false }, { text: '−32', inSup: true }, { text: ' sec', inSup: false }],
+      [{ start: 4, end: 7 }]],
+  ]) {
+    const result = expected.length === 0 ? 'no superscript range'
+      : expected.map(({ start, end }) => `the superscript range [${start}, ${end})`).join(', ');
+    withSupCreateTreeWalker(function() {
+      eq(`superscript ranges: ${label} holds ${result}`,
+        getSuperscriptRanges(makeSuperscriptCell(segments)), expected);
+    });
+  }
 })();
 
 // ---------------------------------------------------------------------------
@@ -811,7 +753,8 @@ const consistentCellCountStepPasses = (children) =>
   withSupCreateTreeWalker(function() {
     const cell = makeExtractedCell([{ text: 'Revenue 1500 USD' }]);
     writePatches(cell, [{ index: 8, numStr: '1500', newNum: '2k' }], ['Revenue 1500 USD']);
-    eq('AP1: single node patch replaces number', cell._textNodes[0].nodeValue, 'Revenue 2k USD');
+    eq('AP1: "1500" patched to "2k" in the one text piece "Revenue 1500 USD": the piece reads "Revenue 2k USD"',
+      cell._textNodes[0].nodeValue, 'Revenue 2k USD');
   });
 
   // AP2: two patches in the same node, right-to-left order preserved
@@ -821,7 +764,8 @@ const consistentCellCountStepPasses = (children) =>
       { index: 0,  numStr: '1500', newNum: '2k' },
       { index: 9,  numStr: '2500', newNum: '3k' },
     ], ['1500 and 2500']);
-    eq('AP2: two patches in same node', cell._textNodes[0].nodeValue, '2k and 3k');
+    eq('AP2: two patches in the one text piece "1500 and 2500": the piece reads "2k and 3k"',
+      cell._textNodes[0].nodeValue, '2k and 3k');
   });
 
   // AP3: patch targets a plain node; sup node is untouched
@@ -835,10 +779,11 @@ const consistentCellCountStepPasses = (children) =>
       { text: '3', inSup: true },
     ]);
     writePatches(cell, [{ index: 0, numStr: '1.5', newNum: '2' }], ['1.5×10', '31', ' m', '3']);
-    eq('AP3: base node updated', cell._textNodes[0].nodeValue, '2×10');
-    eq('AP3: sup "31" node untouched', cell._textNodes[1].nodeValue, '31');
-    eq('AP3: " m" node untouched',     cell._textNodes[2].nodeValue, ' m');
-    eq('AP3: sup "3" node untouched',  cell._textNodes[3].nodeValue, '3');
+    const name = 'AP3: "1.5" patched to "2" in "1.5×10<sup>31</sup> m<sup>3</sup>"';
+    eq(`${name}: the piece "1.5×10" reads "2×10"`, cell._textNodes[0].nodeValue, '2×10');
+    eq(`${name}: the superscript piece "31" keeps its text`, cell._textNodes[1].nodeValue, '31');
+    eq(`${name}: the piece " m" keeps its text`, cell._textNodes[2].nodeValue, ' m');
+    eq(`${name}: the superscript piece "3" keeps its text`, cell._textNodes[3].nodeValue, '3');
   });
 
   // AP4: patch in a later plain node; earlier node untouched
@@ -850,22 +795,25 @@ const consistentCellCountStepPasses = (children) =>
       { text: '1500' },
     ]);
     writePatches(cell, [{ index: 6, numStr: '1500', newNum: '2k' }], ['text, ', '1500']);
-    eq('AP4: first node untouched', cell._textNodes[0].nodeValue, 'text, ');
-    eq('AP4: second node patched',  cell._textNodes[1].nodeValue, '2k');
+    const name = 'AP4: "1500" patched to "2k" in the pieces "text, " and "1500"';
+    eq(`${name}: the first piece keeps "text, "`, cell._textNodes[0].nodeValue, 'text, ');
+    eq(`${name}: the second piece reads "2k"`, cell._textNodes[1].nodeValue, '2k');
   });
 
   // AP5: defensive — wrong numStr at index → node unchanged
   withSupCreateTreeWalker(function() {
     const cell = makeExtractedCell([{ text: 'abc 1500 def' }]);
     writePatches(cell, [{ index: 4, numStr: '9999', newNum: '10k' }], ['abc 1500 def']);
-    eq('AP5: wrong numStr → no change', cell._textNodes[0].nodeValue, 'abc 1500 def');
+    eq('AP5: a patch for "9999" at the position of "1500" in "abc 1500 def": the piece keeps its text',
+      cell._textNodes[0].nodeValue, 'abc 1500 def');
   });
 
   // AP6: empty patches array → no-op
   withSupCreateTreeWalker(function() {
     const cell = makeExtractedCell([{ text: 'abc 1500 def' }]);
     writePatches(cell, [], ['abc 1500 def']);
-    eq('AP6: empty patches → unchanged', cell._textNodes[0].nodeValue, 'abc 1500 def');
+    eq('AP6: an empty patch list on "abc 1500 def": the piece keeps its text',
+      cell._textNodes[0].nodeValue, 'abc 1500 def');
   });
 
 })();
@@ -1594,10 +1542,7 @@ const consistentCellCountStepPasses = (children) =>
 })();
 
 // ---------------------------------------------------------------------------
-// TableAdapter abstraction
-// NativeTableAdapter round-trip test
-// GridAdapter stub no-throw test
-// source scan: no data-row-index literal in content.js
+// Both adapters present a table's rows and cells
 // ---------------------------------------------------------------------------
 
 // TA1: NativeTableAdapter round-trip
@@ -1647,33 +1592,6 @@ const consistentCellCountStepPasses = (children) =>
     cells0[0].el, tableEl.rows[0].cells[0]);
 })();
 
-// TA1b: a native cell writes only through applyPatches, which patches each
-// text piece in place and records the original. A writer that assigns a
-// cell's textContent or innerHTML flattens the markup of a mixed cell and
-// skips that record, so the restore and the sidebar preview read the rounded
-// text as the original. A writer added to this class must patch text pieces
-// in place and record the original, as applyPatches does.
-(function nativeTableAdapter_hasNoSetText() {
-  // Source scan: nothing in the class may assign textContent/innerHTML on a
-  // cell. Catches a setText re-added under a different name.
-  if (detectCode === null) {
-    eq('TA1b: source file lib/dr-table/detect.js present in manifest', false, true);
-    return;
-  }
-  const start = detectCode.indexOf('class NativeTableAdapter');
-  const rest = detectCode.slice(start);
-  const classBody = rest.slice(0, rest.indexOf('\n}\n'));
-
-  eq('TA1b (setup): NativeTableAdapter class body located',
-    start >= 0 && classBody.length > 0, true);
-
-  eq('TA1b: NativeTableAdapter class body has no textContent= assignment',
-    /textContent\s*=[^=]/.test(classBody), false);
-
-  eq('TA1b: NativeTableAdapter class body has no innerHTML= assignment',
-    /innerHTML\s*=[^=]/.test(classBody), false);
-})();
-
 // TA2: NativeTableAdapter — cell count matches table structure
 // A 3-row × 3-column table round-trips with correct row and cell counts.
 (function nativeTableAdapter_3x3() {
@@ -1696,9 +1614,9 @@ const consistentCellCountStepPasses = (children) =>
     rows[2].getCells()[2].getText(), 'z');
 })();
 
-// TA3: GridAdapter stub — makeAdapter on a non-TABLE element returns GridAdapter
-// isGrid() === true, getRows() === [], getElement() returns the element.
-(function gridAdapter_stub_properties() {
+// TA3: a div with no rows — makeAdapter returns a GridAdapter that returns the
+// div from getElement() and gives no rows.
+(function gridAdapter_divWithNoRows() {
   const divEl = {
     tagName: 'DIV',
     dataset: {},
@@ -1719,13 +1637,13 @@ const consistentCellCountStepPasses = (children) =>
   eq('GridAdapter: getElement() returns the div element',
     adapter.getElement(), divEl);
 
-  eq('GridAdapter: getRows() returns empty array (stub)',
+  eq('GridAdapter: a div with no rows gives no rows',
     adapter.getRows().length, 0);
 })();
 
-// TA4: roundTable on a grid element (non-TABLE) — must not throw
-// The stub path: GridAdapter.getRows() → [] causes roundTable to return early.
-(function gridAdapter_stub_noThrow() {
+// TA4: roundTable on a div with no rows does not throw: GridAdapter.getRows()
+// returns [], so roundTable returns early.
+(function gridAdapter_divWithNoRows_noThrow() {
   const divEl = {
     tagName: 'DIV',
     dataset: {},
@@ -1745,8 +1663,39 @@ const consistentCellCountStepPasses = (children) =>
     threw = true;
   }
 
-  eq('GridAdapter stub: roundTable on grid element does not throw',
+  eq('GridAdapter: a div with no rows: roundTable does not throw',
     threw, false);
+})();
+
+// ---------------------------------------------------------------------------
+// A cell writes only by patching its text pieces in place
+// ---------------------------------------------------------------------------
+
+// TA1b: a native cell writes only through applyPatches, which patches each
+// text piece in place and records the original. A writer that assigns a
+// cell's textContent or innerHTML flattens the markup of a mixed cell and
+// skips that record, so the restore and the sidebar preview read the rounded
+// text as the original. A writer added to this class must patch text pieces
+// in place and record the original, as applyPatches does.
+(function nativeTableAdapter_hasNoSetText() {
+  // Source scan: nothing in the class may assign textContent/innerHTML on a
+  // cell. Catches a setText re-added under a different name.
+  if (detectCode === null) {
+    eq('TA1b: the detection layer\'s source files are in the manifest', false, true);
+    return;
+  }
+  const start = detectCode.indexOf('class NativeTableAdapter');
+  const rest = detectCode.slice(start);
+  const classBody = rest.slice(0, rest.indexOf('\n}\n'));
+
+  eq('TA1b (setup): NativeTableAdapter class body located',
+    start >= 0 && classBody.length > 0, true);
+
+  eq('TA1b: NativeTableAdapter class body has no textContent= assignment',
+    /textContent\s*=[^=]/.test(classBody), false);
+
+  eq('TA1b: NativeTableAdapter class body has no innerHTML= assignment',
+    /innerHTML\s*=[^=]/.test(classBody), false);
 })();
 
 // The writer returns the landed count with each piece's text after the write.
@@ -1875,24 +1824,24 @@ const consistentCellCountStepPasses = (children) =>
 })();
 
 // ---------------------------------------------------------------------------
-// the grid write path does NOT use textContent/innerHTML — source-level
+// the write path does NOT use textContent/innerHTML — source-level
 // guard. Forbidden: cell.textContent=, cell.innerHTML=, removeChild,
-// appendChild on a cell during a grid write. We verify the node reference is
-// identical which implies none of those paths ran. Additionally scan
+// appendChild on a cell during a write. gr3_nodeIdentityPreservation above
+// checks that the text node keeps its identity; this test scans the
 // source for the critical prohibition: the cell object both kinds share
 // (applyPatches), the patch writer it calls, and the piece restore.
 // ---------------------------------------------------------------------------
 
-(function gr3b_noTextContentWriteInGridPath() {
+(function gr3b_noTextContentWriteInWritePath() {
   const src = allContentSrc;
   const bodies = ['function makeCellObj(', 'function writePatches(', 'function restoreTextPieces(']
     .map((signature) => sourceBodyOf(src, signature));
 
-  eq('the grid write path source is found',
+  eq('the write path source is found',
     bodies.every((body) => body.length > 0), true);
 
-  // No 'textContent =' assignment anywhere on the grid write path.
-  eq('the grid write path contains no textContent= assignment',
+  // No 'textContent =' assignment anywhere on the write path.
+  eq('the write path contains no textContent= assignment',
     bodies.some((body) => /textContent\s*=(?!=)/.test(body)), false);
 
   // The writer and the restore write through nodeValue.
@@ -1928,10 +1877,10 @@ const consistentCellCountStepPasses = (children) =>
     threw = true;
   }
 
-  eq('applyPatches on cell with no text node does not throw',
+  eq('a write to a cell with no text piece does not throw',
     threw, false);
 
-  eq('applyPatches on cell with no text node leaves classList unchanged',
+  eq('a write to a cell with no text piece: the cell carries no marker class',
     emptyCell.classList.contains('dr-ext-rounded'), false);
 })();
 
@@ -1961,8 +1910,7 @@ const consistentCellCountStepPasses = (children) =>
     isDataTable(grid.wrapperEl), false);
 })();
 
-// GridAdapter write sequence — getText after applyPatches returns the
-// stored original
+// A grid cell's write: getText after applyPatches returns the stored original
 (function gr6i_applyPatches_getTextRoundTrip() {
   const grid = makeGridWrapper([['9876543']]);
   const adapter = makeAdapter(grid.wrapperEl);
@@ -1973,23 +1921,21 @@ const consistentCellCountStepPasses = (children) =>
 
   cellObj.applyPatches([{ index: 0, numStr: '9876543', newNum: '9900000' }], { value: cellObj.getText() });
 
-  // getText after the write returns the ORIGINAL so re-rounding uses the right base.
-  eq('getText after applyPatches returns stored original (for re-round safety)',
+  // getText after the write returns the ORIGINAL, so a re-round starts from
+  // the original text.
+  eq('a grid cell of 9876543 written to 9900000: the classified text stays 9876543',
     cellObj.getText(), '9876543');
 })();
 
-// The grid write path is nodeValue-only: the write is a nodeValue patch (GridAdapter's applyPatches →
-// writePatches → nodeValue =), NOT cell.innerHTML = … which destroys
-// React fiber identity.
+// The write path is nodeValue-only (see "Every write is a patch inside one
+// text piece" in docs/design.md): the cell object's applyPatches calls
+// writePatches, which assigns nodeValue, never cell.innerHTML.
 //
 // Source-level assertion: the cell object both kinds share, the patch
 // writer, the piece restore, and the controller's restore hold no
 // innerHTML= assignment. A native restore writes text pieces too, so no
 // write path on either kind assigns markup.
-//
-// This test encodes the hard rule:
-//   "The grid write must be nodeValue-only."
-(function gr6j_gridWrite_sourceGuard_noInnerHTML() {
+(function gr6j_writePath_sourceGuard_noInnerHTML() {
   const src = allContentSrc;
   const bodies = ['function makeCellObj(', 'function writePatches(', 'function restoreTextPieces(',
     'function restoreTable(', 'function releaseCell(']
@@ -2394,9 +2340,9 @@ const consistentCellCountStepPasses = (children) =>
 })();
 
 // ---------------------------------------------------------------------------
-// GridAdapter._getRowEntries handles ARIA grids
-// whose data rows are bare <tr> inside a [role="rowgroup"], with header/summary
-// rows OUTSIDE the rowgroup (e.g. Kaggle's Data Explorer). Standard ARIA only.
+// A grid whose data rows are bare <tr> elements inside a row group, with
+// header and summary rows outside it (e.g. Kaggle's Data Explorer), gives
+// every <tr> row, outside rows included. Standard ARIA only.
 // ---------------------------------------------------------------------------
 
 (function gridRowgroup_selectorFromGroup_universeFromGrid() {
@@ -2418,7 +2364,10 @@ const consistentCellCountStepPasses = (children) =>
     isDataTable(grid), true);
 })();
 
-// Without a rowgroup, bare <tr> rows are still discovered (orphan-tr fallback).
+// ---------------------------------------------------------------------------
+// A grid with no row group gives its bare <tr> rows as orphan rows
+// ---------------------------------------------------------------------------
+
 (function gridOrphanTr_noRowgroup() {
   const dataTrs = [makeTrRow(['a', '10']), makeTrRow(['b', '20'])];
   const wrapper = makeElementNode('grid', dataTrs);
@@ -2438,15 +2387,13 @@ const consistentCellCountStepPasses = (children) =>
 })();
 
 // ---------------------------------------------------------------------------
-// A rowgroup picks the row shape, not the row
+// A row group determines the row shape, not the row
 // set. The rows found inside it determine the winning selector; the row list is
 // then the whole grid's matches for that selector, so header and summary rows
 // outside the group are rows like any other. Only the shipped first-row and
 // first-column defaults hold rows: the header row holds because it is the
 // grid's literal first row, and a Total row below the group rounds with the
-// data. Before this, rowgroup scoping dropped the outside rows entirely and
-// the first-row default held the first DATA row — the grid's second literal
-// row.
+// data.
 // ---------------------------------------------------------------------------
 
 // Row universe: role="row" grid with a header row before the group and a
@@ -2657,7 +2604,7 @@ const detectionSandboxCode = [
 // jsdom-style stubs with no browser globals."
 (function detectionRunsWithNoBrowserGlobals() {
   if (detectCode === null || constantsCode === null) {
-    eq('jsdom-less: source files constants.js and lib/dr-table/detect.js present in manifest', false, true);
+    eq('jsdom-less: constants.js and the detection layer\'s source files are in the manifest', false, true);
     return;
   }
   const vm = require('vm');
@@ -2752,7 +2699,7 @@ const EXPECTED_DETECTION_SETTINGS = {
 // sample size) flips at least one outcome below.
 (function detectionSettings_sandboxBehaviorMatchesExpectedValues() {
   if (constantsCode === null || detectCode === null) {
-    eq('detection settings: source files constants.js and lib/dr-table/detect.js present in manifest', false, true);
+    eq('detection settings: constants.js and the detection layer\'s source files are in the manifest', false, true);
     return;
   }
   const vm = require('vm');
@@ -2902,7 +2849,7 @@ const EXPECTED_DETECTION_SETTINGS = {
 // function call the script goes on to make.
 (function detectionSettings_detectionFailsClosedWithNoConfigurationFile() {
   if (detectCode === null) {
-    eq('detection settings: source file lib/dr-table/detect.js present in manifest', false, true);
+    eq('detection settings: the detection layer\'s source files are in the manifest', false, true);
     return;
   }
   const vm = require('vm');
@@ -4406,9 +4353,8 @@ function cnAdapterCellEls(tableEl) {
 // cell out in — not its position in the row read. A cell merged across
 // advances the cursor by its whole width, and a cell merged down holds its
 // columns on every row it covers, so the cells after a merge keep their real
-// column number. Both table kinds run the same rule: an ordinary table reads
-// the span from the markup, a grid from the accessibility attributes a page
-// declares.
+// column number. Both table kinds run the same rule and read the span the
+// same way.
 // ---------------------------------------------------------------------------
 
 // --- The column number is the grid column ---

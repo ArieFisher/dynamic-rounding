@@ -2,19 +2,19 @@
 
 /**
  * The classification layer of the lib/dr-table package: the read that turns a
- * cell object into the ladder's input and its classification
- * (classifyTableCell).
+ * cell object into a classified cell (classifyTableCell).
  * Page reads go to the page directly; only the vertical-align check of
  * getSuperscriptRanges reads opts.styleProbe.
  */
 
 /**
  * The {start, end} half-open ranges of the classified text whose text pieces
- * pass isInside. Spans come from the layout's original text pieces, so the
- * ranges hold on a simplified cell, whose current text pieces hold the
- * written text. The layout's text pieces match the cell's current text pieces
- * one for one. With no layout, the cell's current text pieces stand for the
- * original.
+ * pass isInside. With no layout, or a layout whose toFlat is null, the ranges
+ * count in the flat text instead. Spans come from the layout's original text
+ * pieces, so the ranges hold on a simplified cell, whose current text pieces
+ * hold the written text. The layout's text pieces match the cell's current
+ * text pieces one for one. With no layout, the cell's current text pieces
+ * stand for the original.
  * @returns {{start: number, end: number}[]}
  */
 function pieceRanges(cell, layout, isInside) {
@@ -46,6 +46,8 @@ const SUPERSCRIPT_TAG = 'SUP';
 function getSuperscriptRanges(cell, opts = {}) {
   const styleProbe = opts.styleProbe || DEFAULT_STYLE_PROBE;
   if (!cell) return [];
+  // No count cap: the walk ends at the cell, so the page's depth bounds it,
+  // as the comment on WALK_TO_ROOT in detect.js states for a walk to the root.
   return pieceRanges(cell, opts.layout, (piece) =>
     walkUp(parentOf(piece), Infinity, (ancestor) => ancestor === cell, (ancestor) => {
       if (ancestor.tagName === SUPERSCRIPT_TAG) return true;
@@ -88,7 +90,7 @@ function classifyTableCell(cellObj, rowIndex, opts, ranges) {
   const markupRanges = getMarkupRanges(cell, layout);
   const hasSuperscript = superscriptRanges.length > 0 || !!(cell.querySelector && cell.querySelector('sup'));
   // With digits in more than one text piece, matchIdentifierShape does not
-  // count the cell's digit groups as one identifier shape.
+  // count the cell's digit groups as one identifier.
   const digitsSpanPieces = layout.original.filter((piece) => /\d/.test(piece)).length > 1;
   const classified = classifyCell({
     text,

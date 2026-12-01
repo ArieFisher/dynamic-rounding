@@ -4,8 +4,8 @@
  * The table step: the three steps that run over a whole table after the
  * classification ladder has read every cell, and before any write.
  *
- *   1. The column post-pass settles each ambiguous date against its
- *      column's format hint.
+ *   1. The column post-pass reads each ambiguous date against its column's
+ *      format hint.
  *   2. The max magnitude is the one the caller passes, or else the largest
  *      order of magnitude among the number stretches; the step counts no
  *      date or time.
@@ -16,23 +16,22 @@
  *
  * The step reads one classified cell per cell. A classified cell is any
  * object carrying:
- *   text            the text the ladder classified
+ *   text            the classified text
  *   classification  the ladder's classification (classifyCell)
  *   columnIndex     the cell's grid column
  * The step copies every other field through untouched, so a caller can carry
  * its own per-cell data beside them.
  */
 
-// A classification that waits for the column post-pass: the data test reads
-// it too, to hold such a cell until the post-pass settles its column.
+// True when a classification holds an ambiguous date stretch, which only the
+// column post-pass can read. The data test also calls it, to set such a cell
+// aside until the post-pass reads its column.
 function isAmbiguousDateClassification(classification) {
   return classification.stretches.some((stretch) => stretch.kind === 'date' && isAmbiguousDate(stretch));
 }
 
 // The format hint for a column's ambiguous dates (e.g. "03/04/2020"), from
-// each date's n1 and n2. A number above 12 cannot be a month, so the hint is
-// day-first when only n1 is above 12 somewhere in the column, month-first when
-// only n2 is, mixed when both are, and ambiguous when neither is.
+// each date's n1 and n2: a number above 12 cannot be a month.
 function pickDateFormatHint(ambiguousList) {
   let hasN1gt12 = false;
   let hasN2gt12 = false;
@@ -87,23 +86,23 @@ function datasetMaxMagnitude(classifiedCells, passedMaxMag) {
 
 // One stretch's new text: a number rounds against the max magnitude, and a
 // date or a time to its granularity. null for a time the step cannot round.
-// A date stretch that covers an ISO date-time's separator writes a space in
-// its place.
-function roundStretch(text, stretch, written, maxMag, settings) {
+// For a date stretch that covers an ISO date-time's separator, the new text
+// ends in a space in the separator's place.
+function roundStretch(text, stretch, stretchText, maxMag, settings) {
   if (stretch.kind === 'date' && stretch.separator) {
     return roundDate(text, { ...stretch, end: stretch.separator.start }, settings.dateGranularity) + ' ';
   }
   if (stretch.kind === 'date') return roundDate(text, stretch, settings.dateGranularity);
   if (stretch.kind === 'time') return roundTime(stretch, settings.timeGranularity);
   const { offsetTop, offsetOther, numTop } = settings;
-  return formatNumber(roundValueSetAware(stretch.num, maxMag, offsetTop, offsetOther, numTop), written,
+  return formatNumber(roundValueSetAware(stretch.num, maxMag, offsetTop, offsetOther, numTop), stretchText,
     stretch.takesPadding);
 }
 
 // One cell's patches, positioned in the classified text: one patch per
-// stretch whose new text differs from its written text, so a cell with no
-// stretch takes none. The comparison also catches a number that is unchanged
-// but whose display simplifies (e.g. "35.0" to "35").
+// stretch whose new text differs from the stretch's text, so a cell with no
+// stretch takes none. A number whose value stays but whose display simplifies
+// (e.g. "35.0" to "35") still takes a patch, because its new text differs.
 function classifiedCellPatches(classifiedCell, maxMag, settings) {
   const { text, classification } = classifiedCell;
   return classification.stretches.flatMap((stretch) => {
@@ -118,7 +117,7 @@ function classifiedCellPatches(classifiedCell, maxMag, settings) {
  * offsetTop, offsetOther, and numTop, and the dateGranularity and
  * timeGranularity. When passedMaxMag is neither null nor undefined, the step
  * rounds against it and computes none: the extension passes the table's
- * magnitude freeze, and Sheets the max magnitude over the dataset, number
+ * frozen max magnitude, and Sheets the max magnitude over the dataset, number
  * cells included.
  *
  * @returns {{maxMag: number|null,

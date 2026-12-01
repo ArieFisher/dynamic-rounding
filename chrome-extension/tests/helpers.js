@@ -710,6 +710,10 @@ function fireTouchSecondTap(buttonEl) {
   global.clearTimeout = origClearTimeout;
 }
 
+// A mock cell built from segments in page order, each
+// { text, inSup, styledSup }: a segment with inSup sits in a <sup> element, one
+// with styledSup in a span styled vertical-align: super, and any other directly
+// in the cell.
 function makeSuperscriptCell(segments) {
   const hasSup = segments.some(s => s.inSup);
   const fullText = segments.map(s => s.text).join('');
@@ -732,10 +736,6 @@ function makeSuperscriptCell(segments) {
     querySelector: (sel) => sel === 'sup' && hasSup ? { tagName: 'SUP' } : null,
   };
 
-  // Build mock text nodes in document order.
-  // Each node has parentNode whose ancestor chain reaches 'cell'.
-  // For inSup nodes: parentNode is a fake <sup> element whose parentNode is cell.
-  // For plain nodes: parentNode is cell itself (so the ancestor walk stops at the cell).
   const textNodes = segments.map(seg => {
     let parentNode;
     if (seg.inSup) {
@@ -1140,8 +1140,9 @@ function makeElementNode(className, childNodes) {
       const join = (node) => (node.nodeType === 3 ? node.nodeValue : (node.childNodes || []).map(join).join(''));
       return join(this);
     },
-    // Real DOM elements expose removeAttribute; restoreTable calls it on
-    // every restored cell (to drop the rounding tooltip). No-op in the stub.
+    // Real DOM elements expose removeAttribute; the cell object's restore
+    // calls it to drop the extension's hover text from a cell whose page set
+    // none. No-op in the stub.
     removeAttribute() {},
     classList: (() => {
       const c = [];
@@ -1295,8 +1296,8 @@ function makeDgNode(tagName, className, role, childNodes) {
   return node;
 }
 
-// One dg--cell wrapping a single text node, the shape the grid write path
-// patches in place.
+// One dg--cell wrapping a single text node, the shape a write patches in
+// place.
 function makeDgCell(text) {
   const cell = makeDgNode('DIV', 'dg--cell', null, [makeTextNode(text)]);
   cell.textContent = text;
@@ -3868,12 +3869,12 @@ function checkPackageObjectMatchesDeclarations(packageDir, objectName, sourceFil
     return code === null ? [] : [...code.matchAll(FUNCTION_DECL_RE)].map((m) => m[1]);
   }).sort();
   const packageObject = globalThis[objectName] || {};
-  eq(`lib/${packageDir} bundle: source files declared at least one top-level function`,
+  eq(`lib/${packageDir} package object: source files declared at least one top-level function`,
     declaredNames.length > 0, true);
   eq(`lib/${packageDir}/index.js: ${objectName} exists on the global scope`,
     typeof globalThis[objectName], 'object');
-  eq(`lib/${packageDir} bundle: ${objectName} keys are exactly the top-level functions declared in ${sourceFiles.join(', ')}`,
+  eq(`lib/${packageDir} package object: ${objectName} keys are exactly the top-level functions declared in ${sourceFiles.join(', ')}`,
     Object.keys(packageObject).sort(), declaredNames);
-  eq(`lib/${packageDir} bundle: every ${objectName} entry is itself a function`,
+  eq(`lib/${packageDir} package object: every ${objectName} entry is itself a function`,
     declaredNames.every((n) => typeof packageObject[n] === 'function'), true);
 }

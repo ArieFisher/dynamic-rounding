@@ -618,7 +618,7 @@
 // looksLikeGrid, isDataTable, isAccessibilityArtifact) must never write to the page — no classList.add,
 // createElement, appendChild, or createTablePillbox inside their bodies.
 // Write-layer helpers (writePatches,
-// restoreTextPieces, GridAdapter's applyPatches) legitimately create/mutate nodes and are correctly
+// restoreTextPieces, the cell object's applyPatches) legitimately create/mutate nodes and are correctly
 // excluded from this scan — they are reachable only from explicit write calls
 // (roundTable / reapplyRounding), never from detection.
 // ---------------------------------------------------------------------------
@@ -1235,7 +1235,7 @@
 // lib/dr-number/index.js has one job: to put every top-level function
 // declaration in lib/dr-number onto DR_NUMBER.
 // ---------------------------------------------------------------------------
-(function drNumberBundleIsPublished() {
+(function drNumberPackageObjectIsPublished() {
   const EXPECTED_DR_NUMBER_NAMES = [
     // rounding.js
     'magnitudeOf', 'roundWithOffset', 'roundValueSetAware', 'stepForOffset', 'formatStep',
@@ -1284,7 +1284,7 @@
 
 checkIndexDeclaresOnlyPackageObject('dr-number', 'DR_NUMBER');
 
-// drNumberBundleIsPublished above checks a hand-copied list, kept explicit
+// drNumberPackageObjectIsPublished above checks a hand-copied list, kept explicit
 // on purpose. This check derives the list from the source files instead.
 checkPackageObjectMatchesDeclarations('dr-number', 'DR_NUMBER',
   ['rounding.js', 'reader.js', 'settings.js', 'numbers-in-text.js', 'dates.js', 'write-back.js',
@@ -1295,14 +1295,14 @@ checkPackageObjectMatchesDeclarations('dr-number', 'DR_NUMBER',
 // index.js) follows the lib/dr-number package structure and checks above.
 // Four groups of tests:
 //   1. DR_TABLE is compared against a hand-written list, not against every
-//      top-level function, because the package's files declare private
-//      helpers that DR_TABLE leaves out.
+//      top-level function, because DR_TABLE leaves out the package's
+//      private helpers and some functions another package calls.
 //   2. The jsdom-less criterion: detection runs with no browser globals at all.
 //   3. VendorProfiles: a custom list replaces (not merges with) the default.
 //   4. The table scan's isArtifact: the default drops accessibility artifacts; a
 //      filter that drops nothing keeps it.
 // ---------------------------------------------------------------------------
-(function drTableBundleIsPublished() {
+(function drTablePackageObjectIsPublished() {
   const EXPECTED_DR_TABLE_NAMES = [
     'NativeTableAdapter',
     'GridAdapter',
@@ -1329,7 +1329,7 @@ checkPackageObjectMatchesDeclarations('dr-number', 'DR_NUMBER',
 
   eq('lib/dr-table/index.js: DR_TABLE exists on the global scope',
     typeof globalThis.DR_TABLE, 'object');
-  eq('lib/dr-table/index.js: DR_TABLE exposes exactly the expected public names',
+  eq('lib/dr-table/index.js: DR_TABLE holds exactly the listed names',
     Object.keys(globalThis.DR_TABLE || {}).sort(), EXPECTED_DR_TABLE_NAMES);
   eq('lib/dr-table/index.js: every DR_TABLE entry is itself a function',
     EXPECTED_DR_TABLE_NAMES.every((n) => typeof (globalThis.DR_TABLE || {})[n] === 'function'),
@@ -1446,9 +1446,8 @@ checkIndexDeclaresOnlyPackageObject('dr-table', 'DR_TABLE');
     vocabularyMd.includes('detection settings'), true);
 })();
 
-// VendorProfiles: a custom list replaces the default, and GridAdapter honors
-// it for scroll-container resolution — proving the port is genuinely
-// pluggable, not just a constant renamed in place.
+// VendorProfiles: a custom list replaces the default, and GridAdapter reads it
+// to find the scroll container.
 (function gridAdapter_customVendorProfilesHonored() {
   const scrollEl = { tagName: 'DIV', className: 'my-lib-scroll' };
   const wrapperEl = {

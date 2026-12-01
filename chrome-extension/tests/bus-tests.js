@@ -1,10 +1,8 @@
-// The event bus: its topic table, routes, carriers, requests, and replies (app/bus.js).
+// The event bus: its topic table, routes, carriers, requests, and answers (app/bus.js).
 
 // ---------------------------------------------------------------------------
-// Statelessness. The bus
-// keeps no last-value cache and no delivery history (see app/bus.js
-// header) — a subscriber that attaches AFTER a publish must never see that
-// publish, unlike an EventEmitter with replay or a BehaviorSubject.
+// Statelessness. A subscriber that attaches after a publish never receives
+// that publish. The app/bus.js header holds the rule.
 // ---------------------------------------------------------------------------
 (function busLateSubscriberMissesPastPublish() {
   const topic = 'state:rangeOk';
@@ -31,9 +29,10 @@
 // must settle without an infinite loop or a stack overflow.
 // ---------------------------------------------------------------------------
 (function busGuardedTwoTopicCycleSettles() {
-  // The second topic is state:settingsChanged: the content script holds no
-  // subscriber of its own for it, so only the fixture's handlers run here.
-  // The test measures the bus's own delivery under a nested publish.
+  // The second topic is state:settingsChanged. The table pillbox view's
+  // subscriber to it also runs, but it publishes nothing, so the cycle holds
+  // only the fixture's handlers. The test measures the bus's own delivery
+  // under a nested publish.
   const TOPIC_A = 'state:rangeOk';
   const TOPIC_B = 'state:settingsChanged';
   let counter = 0;
@@ -58,9 +57,9 @@
     unsubB();
   }
 
-  eq('DR_BUS reentrancy: a guarded two-topic publish cycle completes without throwing (no infinite loop/stack overflow)',
+  eq('DR_BUS reentrancy: a guarded two-topic publish cycle completes without throwing',
     threw, null);
-  eq('DR_BUS reentrancy: B fires exactly twice (initial A->B hop, then one guarded bounce back through A)',
+  eq('DR_BUS reentrancy: B fires exactly twice',
     counter, 2);
 })();
 
@@ -111,10 +110,11 @@
 // ---------------------------------------------------------------------------
 // The bus's topic table is the one declaration of every topic name.
 //
-// A name written out again at a call site risks a mistyped character, which
+// The bus throws on a name missing from its table. A message a context file
+// builds itself, with its own topic field, skips that check: a mistyped name
 // produces a message no listener matches, with no error and no log row. The
-// bus builds every message itself from its table, so no context file
-// needs a name of its own. These pin both halves.
+// first check finds such a message, and the second finds a name in the table
+// that no context file uses.
 // ---------------------------------------------------------------------------
 
 (function theBusHoldsEveryTopicName() {
@@ -165,13 +165,12 @@
   // The carrier never follows from which Chrome interface the publishing
   // context holds.
 
-  // A tab-routed topic with no explicit tab ID: the bus runs the active-tab
-  // lookup. The payload
-  // here is the bus's contract under test, not the topic's production payload —
-  // the menu click carries none.
+  // A tab-routed topic with no explicit tab ID: the bus runs the tab-in-front
+  // lookup. The payload here is the bus's contract under test, not the topic's
+  // production payload — the menu click carries none.
   const b = makeBusSandbox();
   b.bus.publish('intent:menuClicked', { probe: 1 });
-  eq('bus route: a tab topic queries the active tab once', b.sent.queries, 1);
+  eq('bus route: a tab topic queries the tab in front once', b.sent.queries, 1);
   eq('bus route: and sends to that tab', b.sent.tabs.length, 1);
   eq('bus route: aimed at the tab the query answered with',
     b.sent.tabs.length === 1 ? b.sent.tabs[0].tabId : null, 7);
@@ -182,10 +181,10 @@
     'probe,topic');
 
   // An explicit tab ID skips the lookup. The service worker passes the
-  // tab the user clicked in, which may not be the active one.
+  // tab the user clicked in, which may not be the tab in front.
   const c = makeBusSandbox();
   c.bus.publish('intent:menuClicked', {}, { tabId: 42 });
-  eq('bus route: an explicit tab ID skips the active-tab lookup', c.sent.queries, 0);
+  eq('bus route: an explicit tab ID skips the tab-in-front lookup', c.sent.queries, 0);
   eq('bus route: and addresses the tab the caller named',
     c.sent.tabs.length === 1 ? c.sent.tabs[0].tabId : null, 42);
 
@@ -197,12 +196,12 @@
 
   // The extension-pages route takes the other carrier: the broadcast that
   // reaches the service worker and the open sidebar, and never a content
-  // script. It needs no tab ID, so it runs no active-tab lookup.
+  // script. It needs no tab ID, so it runs no tab-in-front lookup.
   const f = makeBusSandbox();
   f.bus.publish('state:rangeOk', {});
   eq('bus route: an extension-pages topic broadcasts once', f.sent.pages.length, 1);
   eq('bus route: and sends into no tab', f.sent.tabs.length, 0);
-  eq('bus route: and runs no active-tab lookup', f.sent.queries, 0);
+  eq('bus route: and runs no tab-in-front lookup', f.sent.queries, 0);
   eq('bus route: the broadcast message carries the topic name',
     f.sent.pages.length === 1 ? f.sent.pages[0].topic : null, 'state:rangeOk');
 
@@ -223,8 +222,7 @@
 
 // --- publish() throws on a request topic rather than dropping its answer ---
 //
-// request() and respond() throw on a topic outside the request family.
-// publish() throws on a request topic too: it would send the message, the
+// publish() throws on a request topic: it would send the message, the
 // responder would answer, and the answer would go nowhere, with nothing logged
 // and nothing failed.
 (function busPublishOnRequestTopicThrows() {
@@ -240,14 +238,6 @@
     message.includes('request:applySettings') && message.includes('request()'), true);
   eq('one-way guard: and nothing goes out on either carrier',
     a.sent.pages.length + a.sent.tabs.length, 0);
-
-  const b = makeBusSandbox();
-  let requestThrew = false;
-  try { b.bus.request('intent:menuClicked', {}, () => {}); } catch (e) { requestThrew = true; }
-  eq('one-way guard: request() on a one-way topic throws', requestThrew, true);
-  let respondThrew = false;
-  try { b.bus.respond('intent:menuClicked', () => {}); } catch (e) { respondThrew = true; }
-  eq('one-way guard: respond() on a one-way topic throws', respondThrew, true);
 })();
 
 // --- A subscriber learns the sending tab ---
@@ -322,7 +312,7 @@
   let a = 'untouched';
   let aCalled = false;
   noTab.bus.request('request:applySettings', {}, (x) => { aCalled = true; a = x; });
-  eq('bus request: no active tab answers undefined', aCalled && a === undefined, true);
+  eq('bus request: no tab in front answers undefined', aCalled && a === undefined, true);
 
   const throwingSend = makeBusSandbox({ throwOnSend: true });
   let b = 'untouched';
@@ -359,7 +349,7 @@
   const t = makeBusSandbox();
   let answered = false;
   t.fire({ topic: 'request:applySettings' }, { tab: { id: 1 } }, () => { answered = true; });
-  eq('bus request: an arriving request with no local responder sends no reply',
+  eq('bus request: an arriving request with no local responder sends no answer',
     answered, false);
 })();
 
@@ -369,7 +359,7 @@
   const s = makeBusSandbox({ reply: { ok: true } });
   let answer = null;
   s.bus.request('request:activeTable', {}, (x) => { answer = x; }, { tabId: 42 });
-  eq('bus request: an explicit tab ID skips the active-tab lookup', s.sent.queries, 0);
+  eq('bus request: an explicit tab ID skips the tab-in-front lookup', s.sent.queries, 0);
   eq('bus request: and addresses the tab the caller named',
     s.sent.tabs.length === 1 ? s.sent.tabs[0].tabId : null, 42);
   eq('bus request: and hands the callback that tab\'s answer',
@@ -379,7 +369,7 @@
   // falls back to the lookup.
   const t = makeBusSandbox();
   t.bus.request('request:activeTable', {}, () => {}, { tabId: null });
-  eq('bus request: a null tab ID falls back to the active-tab lookup',
+  eq('bus request: a null tab ID falls back to the tab-in-front lookup',
     [t.sent.queries, t.sent.tabs.length === 1 ? t.sent.tabs[0].tabId : null], [1, 7]);
 })();
 
@@ -391,19 +381,33 @@
   eq('bus request: a second responder for one topic throws', threw, true);
 })();
 
+// --- request() and respond() throw on a topic outside the request family ---
 (function busRequestFamilyGuards() {
-  const s = makeBusSandbox();
-  let respondThrew = false;
-  try { s.bus.respond('state:settingsChanged', () => 1); } catch (e) { respondThrew = true; }
-  eq('bus request: respond on a non-request topic throws', respondThrew, true);
+  const throwsOn = (call) => {
+    try { call(makeBusSandbox().bus); } catch (e) { return true; }
+    return false;
+  };
 
-  let requestThrew = false;
-  try { s.bus.request('state:settingsChanged', {}, () => {}); } catch (e) { requestThrew = true; }
-  eq('bus request: request on a non-request topic throws', requestThrew, true);
+  const REQUEST_CASES = [
+    // [topic, what the topic is]
+    ['intent:menuClicked', 'an intent topic'],
+    ['state:settingsChanged', 'a state-change topic'],
+  ];
+  for (const [topic, kind] of REQUEST_CASES) {
+    eq('bus request: request() on ' + kind + ' throws',
+      throwsOn((bus) => bus.request(topic, {}, () => {})), true);
+  }
 
-  let unknownThrew = false;
-  try { s.bus.respond('not:a:topic', () => 1); } catch (e) { unknownThrew = true; }
-  eq('bus request: respond on an unknown topic throws', unknownThrew, true);
+  const RESPOND_CASES = [
+    // [topic, what the topic is]
+    ['intent:menuClicked', 'an intent topic'],
+    ['state:settingsChanged', 'a state-change topic'],
+    ['not:a:topic', 'an unknown topic'],
+  ];
+  for (const [topic, kind] of RESPOND_CASES) {
+    eq('bus request: respond() on ' + kind + ' throws',
+      throwsOn((bus) => bus.respond(topic, () => 1)), true);
+  }
 })();
 
 (function busRequestFamilyImpliesTabRoute() {
@@ -417,8 +421,8 @@
     requestCount++;
     if (entry.route !== 'tab') allTabRouted = false;
   }
-  eq('bus table: at least one request topic exists (fails closed on a lost table)',
-    requestCount > 0, true);
+  // With no request topic, the route check below passes on nothing.
+  eq('bus table: at least one request topic exists', requestCount > 0, true);
   eq('bus table: every request-family topic carries route "tab"', allTabRouted, true);
 })();
 
@@ -461,8 +465,8 @@
 
 // --- The settings apply is a request, not a publish ---
 //
-// The sidebar never reads the reply's value, only whether anyone answered,
-// and the bus serves that through its one reply path.
+// The sidebar never reads the answer's value, only whether anyone answered,
+// and the bus serves that through its one answer path.
 (function settingsApplyUsesRequestPath() {
   const sidebarSrc = fs.readFileSync(path.join(__dirname, 'sidebar.js'), 'utf8');
   const contentSrc = sourceByName('content.js');
@@ -482,7 +486,7 @@
   s.bus.request('request:applySettings', { settings: {} }, (answer) => {
     sawNothing = answer === undefined;
   });
-  eq('settings apply: an unanswered apply reaches the publisher with nothing, which is what unbinds the sidebar',
+  eq('settings apply: an unanswered apply reaches the publisher with nothing',
     sawNothing, true);
 
   // And the answered case stays distinguishable from it.
@@ -498,8 +502,8 @@
 // --- One mechanism, one topic list ---
 //
 // One delivery mechanism carries every cross-context topic. These pin the
-// four facts that make that true, so a new raw send or a second listener
-// fails here.
+// facts that make that true, so a new raw send or a second listener fails
+// here.
 (function oneMechanismRemains() {
   const contentSrc = sourceByName('content.js');
   const sidebarSrc = fs.readFileSync(path.join(__dirname, 'sidebar.js'), 'utf8');
@@ -512,7 +516,7 @@
     contentSrc.includes('chrome.runtime.onMessage.addListener'), false);
   eq('one mechanism: the sidebar makes no raw tab send',
     sidebarSrc.includes('chrome.tabs.sendMessage'), false);
-  eq('one mechanism: the sidebar runs no active-tab lookup of its own',
+  eq('one mechanism: the sidebar runs no tab-in-front lookup of its own',
     sidebarSrc.includes('chrome.tabs.query'), false);
   eq('one mechanism: the worker holds no Chrome message listener',
     bgSrc.includes('chrome.runtime.onMessage.addListener'), false);
@@ -532,15 +536,16 @@
   eq('one mechanism: every topic name follows the family:name style', allNamed, true);
 })();
 
-// --- A cross-context topic is deliverable inside the context that publishes it ---
+// --- No context publishes a cross-context intent topic it also subscribes to ---
 //
 // publish() hands the topic to same-context subscribers before it reaches the
-// carrier. Every topic here crosses contexts, so one context publishing an
-// intent or a request it also receives would run its own handler on the way
-// out. No such topic pairs that way today, and this fails at the commit if
-// one starts to. State-change topics stay out of the scan: the model publishes
-// a state change, and every view redraws from it, including a view in the
-// model's own context, such as the table pillbox.
+// carrier, so one context publishing a crossing intent it also subscribes to
+// would run its own handler on the way out. No such topic pairs that way
+// today, and this fails at the commit if one starts to. Request topics stay
+// out of the scan: request() sends only to a tab, never to its own context,
+// and publish() throws on a request topic. State-change topics stay out too:
+// the model publishes a state change, and every view redraws from it,
+// including a view in the model's own context, such as the table pillbox view.
 (function noContextPublishesWhatItSubscribes() {
   // Keyed by context, not by file: the content script's context loads
   // table-pillbox-view.js and app/model.js into the same scope as content.js, so a
@@ -552,19 +557,18 @@
     'the service worker': fs.readFileSync(path.join(__dirname, 'background.js'), 'utf8'),
   };
   const CROSSING = Object.keys(DR_BUS.TOPICS).filter((t) =>
-    DR_BUS.TOPICS[t].route !== null && DR_BUS.TOPICS[t].family !== 'state-change');
-  eq('one direction: the scan has cross-context topics to check (fails closed on an empty table)',
-    CROSSING.length > 0, true);
+    DR_BUS.TOPICS[t].route !== null && DR_BUS.TOPICS[t].family === 'intent');
+  // With no topic to scan, the check below passes on nothing.
+  eq('one direction: the scan has cross-context intent topics to check', CROSSING.length > 0, true);
   const bothEnds = [];
   const callsWith = (verb, topic) => new RegExp(verb + "\\(\\s*'" + topic + "'");
   for (const [context, src] of Object.entries(SOURCES)) {
     for (const topic of CROSSING) {
       const publishes = callsWith('publish', topic).test(src);
-      const receives = callsWith('subscribe', topic).test(src) ||
-        callsWith('respond', topic).test(src);
-      if (publishes && receives) bothEnds.push(context + ' -> ' + topic);
+      const subscribes = callsWith('subscribe', topic).test(src);
+      if (publishes && subscribes) bothEnds.push(context + ' -> ' + topic);
     }
   }
-  eq('one direction: no context both publishes and receives the same crossing intent or request',
+  eq('one direction: no context both publishes and subscribes to the same crossing intent',
     bothEnds, []);
 })();
