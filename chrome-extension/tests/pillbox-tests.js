@@ -249,94 +249,22 @@
 // The button must have type="button", aria-pressed="false", and an aria-label.
 
 (function tablePillbox_createTablePillbox_domShape() {
-  const createdElements = [];
-  const appendedChildren = [];
+  let buttonEl;
+  let table;
+  withTablePillboxDocumentMock((appendedToBody) => {
+    tablePillboxStyleInjected = false;
 
-  const origCreateEl = global.document.createElement;
-  const origDocBody = global.document.body;
-  const origDocEl = global.document.documentElement;
+    table = makeTablePillboxTestTable([
+      [{ tag: 'td', text: '50000' }, { tag: 'td', text: '100' }],
+      [{ tag: 'td', text: '200' },  { tag: 'td', text: '300' }],
+    ]);
 
-  global.document.createElement = (tag) => {
-    const attrs = {};
-    const listeners = {};
-    const el = {
-      _tag: tag,
-      type: '',
-      className: '',
-      style: {},
-      _children: [],
-      _listeners: listeners,
-      dataset: {},
-      parentElement: null,
-      textContent: '',
-      appendChild(child) {
-        this._children.push(child);
-        child.parentElement = this;
-        return child;
-      },
-      addEventListener(evt, fn) {
-        if (!listeners[evt]) listeners[evt] = [];
-        listeners[evt].push(fn);
-      },
-      setAttribute(name, value) { attrs[name] = value; },
-      getAttribute(name) {
-        return Object.prototype.hasOwnProperty.call(attrs, name) ? attrs[name] : null;
-      },
-      removeAttribute(name) { delete attrs[name]; },
-      classList: (() => {
-        const c = [];
-        return {
-          _c: c,
-          add(x)     { if (!c.includes(x)) c.push(x); },
-          remove(x)  { const i = c.indexOf(x); if (i >= 0) c.splice(i, 1); },
-          contains(x){ return c.includes(x); },
-          toggle(x, f) {
-            const has = c.includes(x);
-            const want = f === undefined ? !has : f;
-            if (want && !has) c.push(x);
-            else if (!want && has) c.splice(c.indexOf(x), 1);
-            return want;
-          },
-        };
-      })(),
-      contains() { return false; },
-    };
-    createdElements.push(el);
-    return el;
-  };
+    registerDataTable(table);
 
-  global.document.body = {
-    appendChild(child) {
-      appendedChildren.push(child);
-      child.parentElement = global.document.body;
-    }
-  };
-  global.document.documentElement = { appendChild() {} };
-
-  // Reset the module-level flag so injection runs
-  tablePillboxStyleInjected = false;
-  const origScrollX = global.window.scrollX;
-  const origScrollY = global.window.scrollY;
-  global.window.scrollX = 0;
-  global.window.scrollY = 0;
-
-  const table = makeTablePillboxTestTable([
-    [{ tag: 'td', text: '50000' }, { tag: 'td', text: '100' }],
-    [{ tag: 'td', text: '200' },  { tag: 'td', text: '300' }],
-  ]);
-
-  registerDataTable(table);
-
-  // Restore
-  global.document.createElement = origCreateEl;
-  global.document.body = origDocBody;
-  global.document.documentElement = origDocEl;
-  global.window.scrollX = origScrollX;
-  global.window.scrollY = origScrollY;
-  tablePillboxStyleInjected = true;
+    buttonEl = appendedToBody.find(e => e._tag === 'button');
+  });
 
   // The button element should have been created and appended to body
-  const buttonEl = appendedChildren.find(e => e._tag === 'button');
   eq('table-pillbox: a registered data table gets a <button> appended to document.body',
     buttonEl !== undefined, true);
 
@@ -589,62 +517,21 @@
 // then simulate pointerdown→click on a table that has rounded cells.
 
 (function accessibility_buttonClickTogglesState() {
-  const appendedToBody = [];
-  const origCreateEl = global.document.createElement;
-  const origDocBody = global.document.body;
-  const origDocEl = global.document.documentElement;
+  let buttonEl;
+  let table;
+  withTablePillboxDocumentMock((appendedToBody) => {
+    tablePillboxStyleInjected = false;
 
-  global.document.createElement = (tag) => {
-    const attrs = {};
-    const listeners = {};
-    const el = {
-      _tag: tag, type: '', className: '', style: {}, _children: [], _listeners: listeners,
-      dataset: {}, parentElement: null, textContent: '',
-      classList: (() => {
-        const c = [];
-        return {
-          _c: c, add(x){if(!c.includes(x))c.push(x);}, remove(x){const i=c.indexOf(x);if(i>=0)c.splice(i,1);},
-          contains(x){return c.includes(x);},
-          toggle(x,f){const has=c.includes(x);const want=f===undefined?!has:f;if(want&&!has)c.push(x);else if(!want&&has)c.splice(c.indexOf(x),1);return want;},
-        };
-      })(),
-      appendChild(ch){this._children.push(ch);ch.parentElement=this;return ch;},
-      addEventListener(evt,fn){if(!listeners[evt])listeners[evt]=[];listeners[evt].push(fn);},
-      setAttribute(n,v){attrs[n]=v;}, getAttribute(n){return Object.prototype.hasOwnProperty.call(attrs,n)?attrs[n]:null;}, removeAttribute(n){delete attrs[n];},
-      contains(){return false;},
-      dispatchEvent(evt){(listeners[evt.type]||[]).forEach(fn=>fn(evt));},
-    };
-    return el;
-  };
+    table = makeTablePillboxTestTable([
+      [{ tag: 'td', text: '50000' }, { tag: 'td', text: '100' }],
+      [{ tag: 'td', text: '200' },   { tag: 'td', text: '300' }],
+    ]);
+    table._cells.forEach(c => { c.querySelectorAll = () => []; });
 
-  global.document.body = {
-    appendChild(child) { appendedToBody.push(child); child.parentElement = global.document.body; }
-  };
-  global.document.documentElement = { appendChild() {} };
-  tablePillboxStyleInjected = false;
+    registerDataTable(table);
 
-  const origScrollX = global.window.scrollX;
-  const origScrollY = global.window.scrollY;
-  global.window.scrollX = 0;
-  global.window.scrollY = 0;
-
-  const table = makeTablePillboxTestTable([
-    [{ tag: 'td', text: '50000' }, { tag: 'td', text: '100' }],
-    [{ tag: 'td', text: '200' },   { tag: 'td', text: '300' }],
-  ]);
-  table._cells.forEach(c => { c.querySelectorAll = () => []; });
-
-  registerDataTable(table);
-
-  // Restore
-  global.document.createElement = origCreateEl;
-  global.document.body = origDocBody;
-  global.document.documentElement = origDocEl;
-  global.window.scrollX = origScrollX;
-  global.window.scrollY = origScrollY;
-  tablePillboxStyleInjected = true;
-
-  const buttonEl = appendedToBody.find(e => e._tag === 'button');
+    buttonEl = appendedToBody.find(e => e._tag === 'button');
+  });
 
   // Simulate pointerdown with mouse type
   buttonEl.dispatchEvent({ type: 'pointerdown', pointerType: 'mouse', stopPropagation() {} });
@@ -681,61 +568,29 @@
 // COST in content.js) gets a table pillbox like any other table: a press publishes
 // the toggle intent.
 (function unrestorableCellTablePillboxTakesPresses() {
-  const appendedToBody = [];
-  const origCreateEl = global.document.createElement;
-  const origDocBody = global.document.body;
-  const origDocEl = global.document.documentElement;
-  global.document.createElement = (tag) => {
-    const attrs = {};
-    const listeners = {};
-    const classes = [];
-    return {
-      _tag: tag, type: '', className: '', style: {}, _children: [], _listeners: listeners,
-      dataset: {}, parentElement: null, textContent: '',
-      classList: {
-        add(x) { if (!classes.includes(x)) classes.push(x); },
-        remove(x) { const i = classes.indexOf(x); if (i >= 0) classes.splice(i, 1); },
-        contains(x) { return classes.includes(x); },
-        toggle(x) { return classes.includes(x); },
-      },
-      appendChild(ch) { this._children.push(ch); ch.parentElement = this; return ch; },
-      addEventListener(evt, fn) { (listeners[evt] = listeners[evt] || []).push(fn); },
-      setAttribute(n, v) { attrs[n] = v; },
-      getAttribute(n) { return Object.prototype.hasOwnProperty.call(attrs, n) ? attrs[n] : null; },
-      removeAttribute(n) { delete attrs[n]; },
-      contains() { return false; },
-      dispatchEvent(evt) { (listeners[evt.type] || []).forEach((fn) => fn(evt)); },
-    };
-  };
-  global.document.body = {
-    appendChild(child) { appendedToBody.push(child); child.parentElement = global.document.body; },
-  };
-  global.document.documentElement = { appendChild() {} };
-  tablePillboxStyleInjected = false;
-
   const published = [];
   const unsubscribe = DR_BUS.subscribe('intent:toggleTable', ({ table: pressed }) => { published.push(pressed); });
   try {
-    const table = makeTablePillboxTestTable([
-      [{ tag: 'td', text: '50,000' }, { tag: 'td', text: '100' }],
-      [{ tag: 'td', text: '200' },    { tag: 'td', text: '300' }],
-    ]);
-    table._cells.forEach((c) => { c.querySelectorAll = () => []; });
-    // The marker with no stored original: the unrestorable pairing.
-    table._cells[0].classList.add('dr-ext-rounded');
+    withTablePillboxDocumentMock((appendedToBody) => {
+      tablePillboxStyleInjected = false;
 
-    registerDataTable(table);
-    const buttonEl = appendedToBody.find((e) => e._tag === 'button');
-    buttonEl.dispatchEvent({ type: 'pointerdown', pointerType: 'mouse', stopPropagation() {} });
-    (buttonEl._listeners.click || []).forEach((fn) => fn({ stopPropagation() {}, type: 'click' }));
-    eq('unrestorable cell table pillbox: a press publishes intent:toggleTable for the table',
-      published.length === 1 && published[0] === table, true);
+      const table = makeTablePillboxTestTable([
+        [{ tag: 'td', text: '50,000' }, { tag: 'td', text: '100' }],
+        [{ tag: 'td', text: '200' },    { tag: 'td', text: '300' }],
+      ]);
+      table._cells.forEach((c) => { c.querySelectorAll = () => []; });
+      // The marker with no stored original: the unrestorable pairing.
+      table._cells[0].classList.add('dr-ext-rounded');
+
+      registerDataTable(table);
+      const buttonEl = appendedToBody.find((e) => e._tag === 'button');
+      buttonEl.dispatchEvent({ type: 'pointerdown', pointerType: 'mouse', stopPropagation() {} });
+      (buttonEl._listeners.click || []).forEach((fn) => fn({ stopPropagation() {}, type: 'click' }));
+      eq('unrestorable cell table pillbox: a press publishes intent:toggleTable for the table',
+        published.length === 1 && published[0] === table, true);
+    });
   } finally {
     unsubscribe();
-    global.document.createElement = origCreateEl;
-    global.document.body = origDocBody;
-    global.document.documentElement = origDocEl;
-    tablePillboxStyleInjected = true;
   }
 })();
 
@@ -1062,62 +917,22 @@ const CLIP_PANEL_BOX = { top: 100, bottom: 700, left: 0, right: 1000, width: 100
 // We create a real button via createTablePillbox (with DOM stubs).
 
 (function tablePillbox_mouseClick_togglesState() {
-  const appendedToBody = [];
-  const origCreateEl = global.document.createElement;
-  const origDocBody = global.document.body;
-  const origDocEl = global.document.documentElement;
+  let buttonEl;
+  let table;
+  withTablePillboxDocumentMock((appendedToBody) => {
+    tablePillboxStyleInjected = false;
 
-  global.document.createElement = (tag) => {
-    const attrs = {};
-    const listeners = {};
-    const el = {
-      _tag: tag, type: '', className: '', style: {}, _children: [], _listeners: listeners,
-      dataset: {}, parentElement: null, textContent: '',
-      classList: (() => {
-        const c = [];
-        return {
-          _c: c, add(x){if(!c.includes(x))c.push(x);}, remove(x){const i=c.indexOf(x);if(i>=0)c.splice(i,1);},
-          contains(x){return c.includes(x);},
-          toggle(x,f){const has=c.includes(x);const want=f===undefined?!has:f;if(want&&!has)c.push(x);else if(!want&&has)c.splice(c.indexOf(x),1);return want;},
-        };
-      })(),
-      appendChild(ch){this._children.push(ch);ch.parentElement=this;return ch;},
-      addEventListener(evt,fn){if(!listeners[evt])listeners[evt]=[];listeners[evt].push(fn);},
-      setAttribute(n,v){attrs[n]=v;}, getAttribute(n){return Object.prototype.hasOwnProperty.call(attrs,n)?attrs[n]:null;}, removeAttribute(n){delete attrs[n];},
-      contains(){return false;},
-      dispatchEvent(evt){(listeners[evt.type]||[]).forEach(fn=>fn(evt));},
-    };
-    return el;
-  };
+    // Fresh (not rounded) table — a mouse click publishes intent:toggleTable → rounds it
+    table = makeTablePillboxTestTable([
+      [{ tag: 'td', text: 'H1' }, { tag: 'td', text: 'H2' }],
+      [{ tag: 'td', text: '8,584,629' }, { tag: 'td', text: '286' }],
+    ]);
+    table._cells.forEach(c => { c.querySelectorAll = () => []; });
 
-  global.document.body = {
-    appendChild(child) { appendedToBody.push(child); child.parentElement = global.document.body; }
-  };
-  global.document.documentElement = { appendChild() {} };
-  tablePillboxStyleInjected = false;
+    registerDataTable(table);
 
-  const origScrollX = global.window.scrollX;
-  const origScrollY = global.window.scrollY;
-  global.window.scrollX = 0;
-  global.window.scrollY = 0;
-
-  // Fresh (not rounded) table — a mouse click publishes intent:toggleTable → rounds it
-  const table = makeTablePillboxTestTable([
-    [{ tag: 'td', text: 'H1' }, { tag: 'td', text: 'H2' }],
-    [{ tag: 'td', text: '8,584,629' }, { tag: 'td', text: '286' }],
-  ]);
-  table._cells.forEach(c => { c.querySelectorAll = () => []; });
-
-  registerDataTable(table);
-
-  global.document.createElement = origCreateEl;
-  global.document.body = origDocBody;
-  global.document.documentElement = origDocEl;
-  global.window.scrollX = origScrollX;
-  global.window.scrollY = origScrollY;
-  tablePillboxStyleInjected = true;
-
-  const buttonEl = appendedToBody.find(e => e._tag === 'button');
+    buttonEl = appendedToBody.find(e => e._tag === 'button');
+  });
 
   // Initial state: aria-pressed='false'
   eq('expanding-table-pillbox: mouse click (before): aria-pressed is "false"',
@@ -1143,59 +958,18 @@ const CLIP_PANEL_BOX = { top: 100, bottom: 700, left: 0, right: 1000, width: 100
 
 (function tablePillbox_touchFirstTap_expandsOnly() {
   const table = makeTablePillboxTestTable([{ tag: 'td', text: '1,000' }]);
-  const appendedToBody = [];
-  const origCreateEl = global.document.createElement;
-  const origDocBody = global.document.body;
-  const origDocEl = global.document.documentElement;
+  let buttonEl;
+  withTablePillboxDocumentMock((appendedToBody) => {
+    tablePillboxStyleInjected = false;
 
-  global.document.createElement = (tag) => {
-    const attrs = {};
-    const listeners = {};
-    const el = {
-      _tag: tag, type: '', className: '', style: {}, _children: [], _listeners: listeners,
-      dataset: {}, parentElement: null, textContent: '',
-      classList: (() => {
-        const c = [];
-        return {
-          _c: c, add(x){if(!c.includes(x))c.push(x);}, remove(x){const i=c.indexOf(x);if(i>=0)c.splice(i,1);},
-          contains(x){return c.includes(x);},
-          toggle(x,f){const has=c.includes(x);const want=f===undefined?!has:f;if(want&&!has)c.push(x);else if(!want&&has)c.splice(c.indexOf(x),1);return want;},
-        };
-      })(),
-      appendChild(ch){this._children.push(ch);ch.parentElement=this;return ch;},
-      addEventListener(evt,fn){if(!listeners[evt])listeners[evt]=[];listeners[evt].push(fn);},
-      setAttribute(n,v){attrs[n]=v;}, getAttribute(n){return Object.prototype.hasOwnProperty.call(attrs,n)?attrs[n]:null;}, removeAttribute(n){delete attrs[n];},
-      contains(){return false;},
-      dispatchEvent(evt){(listeners[evt.type]||[]).forEach(fn=>fn(evt));},
-    };
-    return el;
-  };
+    const t = makeTablePillboxTestTable([
+      [{ tag: 'td', text: '50000' }, { tag: 'td', text: '100' }],
+      [{ tag: 'td', text: '200' },   { tag: 'td', text: '300' }],
+    ]);
+    registerDataTable(t);
 
-  global.document.body = {
-    appendChild(child) { appendedToBody.push(child); child.parentElement = global.document.body; }
-  };
-  global.document.documentElement = { appendChild() {} };
-  tablePillboxStyleInjected = false;
-
-  const origScrollX = global.window.scrollX;
-  const origScrollY = global.window.scrollY;
-  global.window.scrollX = 0;
-  global.window.scrollY = 0;
-
-  const t = makeTablePillboxTestTable([
-    [{ tag: 'td', text: '50000' }, { tag: 'td', text: '100' }],
-    [{ tag: 'td', text: '200' },   { tag: 'td', text: '300' }],
-  ]);
-  registerDataTable(t);
-
-  global.document.createElement = origCreateEl;
-  global.document.body = origDocBody;
-  global.document.documentElement = origDocEl;
-  global.window.scrollX = origScrollX;
-  global.window.scrollY = origScrollY;
-  tablePillboxStyleInjected = true;
-
-  const buttonEl = appendedToBody.find(e => e._tag === 'button');
+    buttonEl = appendedToBody.find(e => e._tag === 'button');
+  });
 
   // Pre-condition: not expanded, aria-pressed='false'
   eq('expanding-table-pillbox: touch first tap (before): aria-pressed is "false"',
@@ -1228,61 +1002,21 @@ const CLIP_PANEL_BOX = { top: 100, bottom: 700, left: 0, right: 1000, width: 100
 // second tap on already-expanded → publishes intent:toggleTable, updates aria-pressed
 
 (function tablePillbox_touchSecondTap_togglesState() {
-  const appendedToBody = [];
-  const origCreateEl = global.document.createElement;
-  const origDocBody = global.document.body;
-  const origDocEl = global.document.documentElement;
+  let buttonEl;
+  let t;
+  withTablePillboxDocumentMock((appendedToBody) => {
+    tablePillboxStyleInjected = false;
 
-  global.document.createElement = (tag) => {
-    const attrs = {};
-    const listeners = {};
-    const el = {
-      _tag: tag, type: '', className: '', style: {}, _children: [], _listeners: listeners,
-      dataset: {}, parentElement: null, textContent: '',
-      classList: (() => {
-        const c = [];
-        return {
-          _c: c, add(x){if(!c.includes(x))c.push(x);}, remove(x){const i=c.indexOf(x);if(i>=0)c.splice(i,1);},
-          contains(x){return c.includes(x);},
-          toggle(x,f){const has=c.includes(x);const want=f===undefined?!has:f;if(want&&!has)c.push(x);else if(!want&&has)c.splice(c.indexOf(x),1);return want;},
-        };
-      })(),
-      appendChild(ch){this._children.push(ch);ch.parentElement=this;return ch;},
-      addEventListener(evt,fn){if(!listeners[evt])listeners[evt]=[];listeners[evt].push(fn);},
-      setAttribute(n,v){attrs[n]=v;}, getAttribute(n){return Object.prototype.hasOwnProperty.call(attrs,n)?attrs[n]:null;}, removeAttribute(n){delete attrs[n];},
-      contains(){return false;},
-      dispatchEvent(evt){(listeners[evt.type]||[]).forEach(fn=>fn(evt));},
-    };
-    return el;
-  };
+    t = makeTablePillboxTestTable([
+      [{ tag: 'td', text: 'H1' }, { tag: 'td', text: 'H2' }],
+      [{ tag: 'td', text: '8,584,629' }, { tag: 'td', text: '286' }],
+    ]);
+    t._cells.forEach(c => { c.querySelectorAll = () => []; });
 
-  global.document.body = {
-    appendChild(child) { appendedToBody.push(child); child.parentElement = global.document.body; }
-  };
-  global.document.documentElement = { appendChild() {} };
-  tablePillboxStyleInjected = false;
+    registerDataTable(t);
 
-  const origScrollX = global.window.scrollX;
-  const origScrollY = global.window.scrollY;
-  global.window.scrollX = 0;
-  global.window.scrollY = 0;
-
-  const t = makeTablePillboxTestTable([
-    [{ tag: 'td', text: 'H1' }, { tag: 'td', text: 'H2' }],
-    [{ tag: 'td', text: '8,584,629' }, { tag: 'td', text: '286' }],
-  ]);
-  t._cells.forEach(c => { c.querySelectorAll = () => []; });
-
-  registerDataTable(t);
-
-  global.document.createElement = origCreateEl;
-  global.document.body = origDocBody;
-  global.document.documentElement = origDocEl;
-  global.window.scrollX = origScrollX;
-  global.window.scrollY = origScrollY;
-  tablePillboxStyleInjected = true;
-
-  const buttonEl = appendedToBody.find(e => e._tag === 'button');
+    buttonEl = appendedToBody.find(e => e._tag === 'button');
+  });
 
   // Suppress timers
   const origSetTimeout = global.setTimeout;
@@ -1318,60 +1052,19 @@ const CLIP_PANEL_BOX = { top: 100, bottom: 700, left: 0, right: 1000, width: 100
 // pointerType 'pen' uses same expand-then-toggle path as 'touch'
 
 (function tablePillbox_penPointer_behavesLikeTouch() {
-  const appendedToBody = [];
-  const origCreateEl = global.document.createElement;
-  const origDocBody = global.document.body;
-  const origDocEl = global.document.documentElement;
+  let buttonEl;
+  withTablePillboxDocumentMock((appendedToBody) => {
+    tablePillboxStyleInjected = false;
 
-  global.document.createElement = (tag) => {
-    const attrs = {};
-    const listeners = {};
-    const el = {
-      _tag: tag, type: '', className: '', style: {}, _children: [], _listeners: listeners,
-      dataset: {}, parentElement: null, textContent: '',
-      classList: (() => {
-        const c = [];
-        return {
-          _c: c, add(x){if(!c.includes(x))c.push(x);}, remove(x){const i=c.indexOf(x);if(i>=0)c.splice(i,1);},
-          contains(x){return c.includes(x);},
-          toggle(x,f){const has=c.includes(x);const want=f===undefined?!has:f;if(want&&!has)c.push(x);else if(!want&&has)c.splice(c.indexOf(x),1);return want;},
-        };
-      })(),
-      appendChild(ch){this._children.push(ch);ch.parentElement=this;return ch;},
-      addEventListener(evt,fn){if(!listeners[evt])listeners[evt]=[];listeners[evt].push(fn);},
-      setAttribute(n,v){attrs[n]=v;}, getAttribute(n){return Object.prototype.hasOwnProperty.call(attrs,n)?attrs[n]:null;}, removeAttribute(n){delete attrs[n];},
-      contains(){return false;},
-      dispatchEvent(evt){(listeners[evt.type]||[]).forEach(fn=>fn(evt));},
-    };
-    return el;
-  };
+    const t = makeTablePillboxTestTable([
+      [{ tag: 'td', text: '50000' }, { tag: 'td', text: '100' }],
+      [{ tag: 'td', text: '200' },   { tag: 'td', text: '300' }],
+    ]);
 
-  global.document.body = {
-    appendChild(child) { appendedToBody.push(child); child.parentElement = global.document.body; }
-  };
-  global.document.documentElement = { appendChild() {} };
-  tablePillboxStyleInjected = false;
+    registerDataTable(t);
 
-  const origScrollX = global.window.scrollX;
-  const origScrollY = global.window.scrollY;
-  global.window.scrollX = 0;
-  global.window.scrollY = 0;
-
-  const t = makeTablePillboxTestTable([
-    [{ tag: 'td', text: '50000' }, { tag: 'td', text: '100' }],
-    [{ tag: 'td', text: '200' },   { tag: 'td', text: '300' }],
-  ]);
-
-  registerDataTable(t);
-
-  global.document.createElement = origCreateEl;
-  global.document.body = origDocBody;
-  global.document.documentElement = origDocEl;
-  global.window.scrollX = origScrollX;
-  global.window.scrollY = origScrollY;
-  tablePillboxStyleInjected = true;
-
-  const buttonEl = appendedToBody.find(e => e._tag === 'button');
+    buttonEl = appendedToBody.find(e => e._tag === 'button');
+  });
 
   const origSetTimeout = global.setTimeout;
   global.setTimeout = () => 99;
@@ -1397,60 +1090,19 @@ const CLIP_PANEL_BOX = { top: 100, bottom: 700, left: 0, right: 1000, width: 100
 // We fake setTimeout to capture and drain the queued callback synchronously.
 
 (function tablePillbox_autoCollapse_timer() {
-  const appendedToBody = [];
-  const origCreateEl = global.document.createElement;
-  const origDocBody = global.document.body;
-  const origDocEl = global.document.documentElement;
+  let buttonEl;
+  withTablePillboxDocumentMock((appendedToBody) => {
+    tablePillboxStyleInjected = false;
 
-  global.document.createElement = (tag) => {
-    const attrs = {};
-    const listeners = {};
-    const el = {
-      _tag: tag, type: '', className: '', style: {}, _children: [], _listeners: listeners,
-      dataset: {}, parentElement: null, textContent: '',
-      classList: (() => {
-        const c = [];
-        return {
-          _c: c, add(x){if(!c.includes(x))c.push(x);}, remove(x){const i=c.indexOf(x);if(i>=0)c.splice(i,1);},
-          contains(x){return c.includes(x);},
-          toggle(x,f){const has=c.includes(x);const want=f===undefined?!has:f;if(want&&!has)c.push(x);else if(!want&&has)c.splice(c.indexOf(x),1);return want;},
-        };
-      })(),
-      appendChild(ch){this._children.push(ch);ch.parentElement=this;return ch;},
-      addEventListener(evt,fn){if(!listeners[evt])listeners[evt]=[];listeners[evt].push(fn);},
-      setAttribute(n,v){attrs[n]=v;}, getAttribute(n){return Object.prototype.hasOwnProperty.call(attrs,n)?attrs[n]:null;}, removeAttribute(n){delete attrs[n];},
-      contains(){return false;},
-      dispatchEvent(evt){(listeners[evt.type]||[]).forEach(fn=>fn(evt));},
-    };
-    return el;
-  };
+    const t = makeTablePillboxTestTable([
+      [{ tag: 'td', text: '50000' }, { tag: 'td', text: '100' }],
+      [{ tag: 'td', text: '200' },   { tag: 'td', text: '300' }],
+    ]);
 
-  global.document.body = {
-    appendChild(child) { appendedToBody.push(child); child.parentElement = global.document.body; }
-  };
-  global.document.documentElement = { appendChild() {} };
-  tablePillboxStyleInjected = false;
+    registerDataTable(t);
 
-  const origScrollX = global.window.scrollX;
-  const origScrollY = global.window.scrollY;
-  global.window.scrollX = 0;
-  global.window.scrollY = 0;
-
-  const t = makeTablePillboxTestTable([
-    [{ tag: 'td', text: '50000' }, { tag: 'td', text: '100' }],
-    [{ tag: 'td', text: '200' },   { tag: 'td', text: '300' }],
-  ]);
-
-  registerDataTable(t);
-
-  global.document.createElement = origCreateEl;
-  global.document.body = origDocBody;
-  global.document.documentElement = origDocEl;
-  global.window.scrollX = origScrollX;
-  global.window.scrollY = origScrollY;
-  tablePillboxStyleInjected = true;
-
-  const buttonEl = appendedToBody.find(e => e._tag === 'button');
+    buttonEl = appendedToBody.find(e => e._tag === 'button');
+  });
 
   // Capture the scheduled timeout callback
   const pendingTimers = [];
@@ -1501,61 +1153,20 @@ const CLIP_PANEL_BOX = { top: 100, bottom: 700, left: 0, right: 1000, width: 100
     docListeners[evt].push(fn);
   };
 
-  const appendedToBody = [];
-  const origCreateEl = global.document.createElement;
-  const origDocBody = global.document.body;
-  const origDocEl = global.document.documentElement;
+  let buttonEl;
+  withTablePillboxDocumentMock((appendedToBody) => {
+    tablePillboxStyleInjected = false;
 
-  global.document.createElement = (tag) => {
-    const attrs = {};
-    const listeners = {};
-    const el = {
-      _tag: tag, type: '', className: '', style: {}, _children: [], _listeners: listeners,
-      dataset: {}, parentElement: null, textContent: '',
-      classList: (() => {
-        const c = [];
-        return {
-          _c: c, add(x){if(!c.includes(x))c.push(x);}, remove(x){const i=c.indexOf(x);if(i>=0)c.splice(i,1);},
-          contains(x){return c.includes(x);},
-          toggle(x,f){const has=c.includes(x);const want=f===undefined?!has:f;if(want&&!has)c.push(x);else if(!want&&has)c.splice(c.indexOf(x),1);return want;},
-        };
-      })(),
-      appendChild(ch){this._children.push(ch);ch.parentElement=this;return ch;},
-      addEventListener(evt,fn){if(!listeners[evt])listeners[evt]=[];listeners[evt].push(fn);},
-      setAttribute(n,v){attrs[n]=v;}, getAttribute(n){return Object.prototype.hasOwnProperty.call(attrs,n)?attrs[n]:null;}, removeAttribute(n){delete attrs[n];},
-      contains(node){return false;},
-      dispatchEvent(evt){(listeners[evt.type]||[]).forEach(fn=>fn(evt));},
-    };
-    return el;
-  };
+    const t = makeTablePillboxTestTable([
+      [{ tag: 'td', text: '50000' }, { tag: 'td', text: '100' }],
+      [{ tag: 'td', text: '200' },   { tag: 'td', text: '300' }],
+    ]);
 
-  global.document.body = {
-    appendChild(child) { appendedToBody.push(child); child.parentElement = global.document.body; }
-  };
-  global.document.documentElement = { appendChild() {} };
-  tablePillboxStyleInjected = false;
+    registerDataTable(t);
 
-  const origScrollX = global.window.scrollX;
-  const origScrollY = global.window.scrollY;
-  global.window.scrollX = 0;
-  global.window.scrollY = 0;
-
-  const t = makeTablePillboxTestTable([
-    [{ tag: 'td', text: '50000' }, { tag: 'td', text: '100' }],
-    [{ tag: 'td', text: '200' },   { tag: 'td', text: '300' }],
-  ]);
-
-  registerDataTable(t);
-
-  global.document.createElement = origCreateEl;
-  global.document.body = origDocBody;
-  global.document.documentElement = origDocEl;
+    buttonEl = appendedToBody.find(e => e._tag === 'button');
+  });
   global.document.addEventListener = origDocAddListener;
-  global.window.scrollX = origScrollX;
-  global.window.scrollY = origScrollY;
-  tablePillboxStyleInjected = true;
-
-  const buttonEl = appendedToBody.find(e => e._tag === 'button');
 
   // Manually mark as expanded
   buttonEl.classList.add('expanded');
@@ -1602,61 +1213,20 @@ const CLIP_PANEL_BOX = { top: 100, bottom: 700, left: 0, right: 1000, width: 100
     docListeners[evt].push(fn);
   };
 
-  const appendedToBody = [];
-  const origCreateEl = global.document.createElement;
-  const origDocBody = global.document.body;
-  const origDocEl = global.document.documentElement;
+  let buttonEl;
+  withTablePillboxDocumentMock((appendedToBody) => {
+    tablePillboxStyleInjected = false;
 
-  global.document.createElement = (tag) => {
-    const attrs = {};
-    const listeners = {};
-    const el = {
-      _tag: tag, type: '', className: '', style: {}, _children: [], _listeners: listeners,
-      dataset: {}, parentElement: null, textContent: '',
-      classList: (() => {
-        const c = [];
-        return {
-          _c: c, add(x){if(!c.includes(x))c.push(x);}, remove(x){const i=c.indexOf(x);if(i>=0)c.splice(i,1);},
-          contains(x){return c.includes(x);},
-          toggle(x,f){const has=c.includes(x);const want=f===undefined?!has:f;if(want&&!has)c.push(x);else if(!want&&has)c.splice(c.indexOf(x),1);return want;},
-        };
-      })(),
-      appendChild(ch){this._children.push(ch);ch.parentElement=this;return ch;},
-      addEventListener(evt,fn){if(!listeners[evt])listeners[evt]=[];listeners[evt].push(fn);},
-      setAttribute(n,v){attrs[n]=v;}, getAttribute(n){return Object.prototype.hasOwnProperty.call(attrs,n)?attrs[n]:null;}, removeAttribute(n){delete attrs[n];},
-      contains(node){return node === this || (this._children && this._children.includes(node));},
-      dispatchEvent(evt){(listeners[evt.type]||[]).forEach(fn=>fn(evt));},
-    };
-    return el;
-  };
+    const t = makeTablePillboxTestTable([
+      [{ tag: 'td', text: '50000' }, { tag: 'td', text: '100' }],
+      [{ tag: 'td', text: '200' },   { tag: 'td', text: '300' }],
+    ]);
 
-  global.document.body = {
-    appendChild(child) { appendedToBody.push(child); child.parentElement = global.document.body; }
-  };
-  global.document.documentElement = { appendChild() {} };
-  tablePillboxStyleInjected = false;
+    registerDataTable(t);
 
-  const origScrollX = global.window.scrollX;
-  const origScrollY = global.window.scrollY;
-  global.window.scrollX = 0;
-  global.window.scrollY = 0;
-
-  const t = makeTablePillboxTestTable([
-    [{ tag: 'td', text: '50000' }, { tag: 'td', text: '100' }],
-    [{ tag: 'td', text: '200' },   { tag: 'td', text: '300' }],
-  ]);
-
-  registerDataTable(t);
-
-  global.document.createElement = origCreateEl;
-  global.document.body = origDocBody;
-  global.document.documentElement = origDocEl;
+    buttonEl = appendedToBody.find(e => e._tag === 'button');
+  });
   global.document.addEventListener = origDocAddListener;
-  global.window.scrollX = origScrollX;
-  global.window.scrollY = origScrollY;
-  tablePillboxStyleInjected = true;
-
-  const buttonEl = appendedToBody.find(e => e._tag === 'button');
   buttonEl.classList.add('expanded');
 
   const origQSA = global.document.querySelectorAll;
