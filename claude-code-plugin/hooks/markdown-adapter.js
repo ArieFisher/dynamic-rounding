@@ -24,7 +24,7 @@ function fenceParts(line) {
   return { fence, columns, rest: line.slice(whole.length) };
 }
 
-// A line with a backtick after its backtick fence holds a code span, not an
+// A line with a backtick after its backtick fence is inline code, and holds no
 // opening fence. The indentation has no limit here, because a fence inside a
 // list item sits as deep as the item's text.
 function openingFence(line) {
