@@ -1801,7 +1801,6 @@ function runPass1WithTables(tables) {
 
   try {
     withTablePillboxDocumentMock(() => {
-      // 'table' → our tables; GRID_ARIA_SELECTOR → []
       global.document.querySelectorAll = (sel) => (sel === 'table' ? tables : []);
       scanAndRegisterTables();
     });
