@@ -36,7 +36,7 @@ The extension's folder names predate the groups. The library folder holds core, 
 ## How the code is shared
 
 - **The core has one copy.** The extension loads the shared library files as they are. The Sheets build joins them with the Sheets entry source into the one file a user pastes into Apps Script. The same build writes the plugin library: the same files and the settings contract, with one export line. CI fails when a committed built file differs from the build. Why: a rule fixed once is fixed on three platforms.
-- **The plugin library is a built copy.** The engine loads ES modules only, and an installed plugin holds a copy of its own folder alone. The shared files are content scripts, which cannot hold an export line, so the build writes a module copy into the plugin's folder.
+- **The plugin library is a built copy.** The build writes a module copy of the shared library files into the plugin's folder. The comment on `buildPluginLibrary` in `scripts/build-sheets.js` holds the reason.
 - **Python runs its own copy, held to one case table.** Python is a different language, so it shares a specification, not code. The shared case table is that specification. The Sheets, extension, and Python suites each run it, so the suites fail on a rounding change made on one platform until all three give the same results. The plugin runs the extension's files unchanged, so the extension suite's run covers the plugin. Each row holds what the number reader returns, and a row with text input also holds what Sheets returns under each result kind. Python reads a string only as one whole number, and that gap is a refactor target in the capability map.
 
 ## Rounding
