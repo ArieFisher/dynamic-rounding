@@ -1852,6 +1852,15 @@ const SINGLE_READ_SAMPLES = {
       seen, ['message']);
   })();
 
+  // --- The lookup asks for the active tab of the current window ---
+  (function resolveAsksForTheActiveTabInTheCurrentWindow() {
+    const asked = [];
+    const boundTab = createBoundTab({ query(q, cb) { asked.push(q); cb([{ id: OWN_TAB }]); } }, makeBus());
+    boundTab.resolve(() => {});
+    eq('bound tab: the lookup asks for the active tab of the current window',
+      asked, [{ active: true, currentWindow: true }]);
+  })();
+
   // --- The lookup's failure paths ---
   (function resolveWithoutATabsInterface() {
     const NO_QUERY_CASES = [['no tabs interface', undefined], ['a tabs interface with no query', {}],
@@ -3044,5 +3053,84 @@ const CAPTURE_REMARKS_PLACEHOLDERS = {
     h.runTimers();
     eq('capture saved text: the saved text\'s timer leaves a range error that replaced it',
       h.statusEl.textContent, 'Column Z is outside the table.');
+  });
+})();
+
+// ---------------------------------------------------------------------------
+// Lens control: more cases of a thumb already at its stop, the first state of
+// the thumbs, a setting with no offset, and a preview of a magnitude below 1.
+// ---------------------------------------------------------------------------
+(function lensThumbAtItsStopSendsNoWriteWhileUncoupled() {
+  withSidebarLens(7, 1, (h, lens, topThumb, otherThumb) => {
+    topThumb.fire('pointerdown', { clientX: lens.xOfStop(7), cancelable: true, preventDefault() {} });
+    h.fireDocument('pointerup', {});
+    eq('lens drag: with the thumbs uncoupled, a press on the top thumb at its own stop sends no write',
+      [lens.writes().length, lens.indexOf(topThumb), lens.indexOf(otherThumb)], [0, 7, 1]);
+    otherThumb.fire('pointerdown', { clientX: lens.xOfStop(1), cancelable: true, preventDefault() {} });
+    h.fireDocument('pointerup', {});
+    eq('lens drag: with the thumbs uncoupled, a press on the other thumb at its own stop sends no write',
+      [lens.writes().length, lens.indexOf(topThumb), lens.indexOf(otherThumb)], [0, 7, 1]);
+  });
+})();
+
+(function lensThumbsStartCoupled() {
+  const h = makeIssue251SidebarHarness({ pageAnswers: false });
+  if (!h) {
+    eq('lens start: source files (defaults/rounding/reader/bus) present in manifest', false, true);
+    return;
+  }
+  try {
+    eq('lens start: sidebar.js loaded with no stub gaps', h.evalError, null);
+    if (h.evalError !== null) return;
+    const lens = sidebarLens(h);
+    h.el('topThumb').fire('keydown', { key: 'ArrowRight', preventDefault() {} });
+    eq('lens start: a sidebar no page has answered moves the other thumb with the top thumb',
+      [lens.indexOf(h.el('topThumb')), lens.indexOf(h.el('otherThumb'))],
+      [LENS_DEFAULT_STOP + 1, LENS_DEFAULT_STOP + 1]);
+  } finally {
+    h.restore();
+  }
+})();
+
+(function lensSettingWithNoOffsetDrawsTheFirstStop() {
+  withSidebarStatus((h) => {
+    const lens = sidebarLens(h);
+    answerActiveTableRead(h, {
+      settings: Object.assign({}, DR_DEFAULTS, { offsetTop: undefined, offsetOther: undefined }),
+      samples: { top: [], other: [] }, maxMag: 0,
+    });
+    h.dispatch({ topic: 'state:tableSwitched' });
+    eq('draw controls: settings with no offset draw both thumbs on the first stop, coupled',
+      [lens.indexOf(h.el('topThumb')), lens.indexOf(h.el('otherThumb')), h.el('otherThumb').classList.contains('coupled')],
+      [0, 0, true]);
+  });
+})();
+
+(function lensPreviewOfAMagnitudeBelowOne() {
+  withSidebarStatus((h) => {
+    answerActiveTableRead(h, {
+      settings: Object.assign({}, DR_DEFAULTS, { offsetTop: 0, offsetOther: 0 }),
+      samples: { top: [{ original: '0.34', num: 0.34 }], other: [] }, maxMag: -1,
+    });
+    h.dispatch({ topic: 'state:tableSwitched' });
+    eq('lens preview: a top band for magnitude -1 at offset 0 shows its label and the step 0.1',
+      h.el('topPreview').children[0].children.map((cell) => cell.textContent), ['0.1+', '→', 'nearest 0.1']);
+  });
+})();
+
+(function statusTextOfOtherSourcesIsKept() {
+  withSidebarCapture({}, (h) => {
+    h.captureMarkEls[0].fire('click');
+    h.el('captureSave').fire('click');
+    h.dispatch({ topic: 'state:tableSwitched' });
+    eq('status text: binding a table leaves the saved text showing',
+      h.statusEl.textContent, 'Capture saved.');
+    h.answers['request:activeTable'] = STATUS_UNBOUND_ANSWER;
+    h.dispatch({ topic: 'state:tableSwitched' });
+    eq('status text: an unbound redraw replaces the saved text with the prompt',
+      h.statusEl.textContent, SIDEBAR_UNBOUND_PROMPT);
+    h.runTimers();
+    eq('status text: the saved text\'s timer leaves the prompt that replaced it',
+      h.statusEl.textContent, SIDEBAR_UNBOUND_PROMPT);
   });
 })();

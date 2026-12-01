@@ -2612,7 +2612,9 @@ function makeIssue251SidebarHarness(opts) {
         },
       },
       style: {}, value: '', checked: false, disabled: false,
-      children: [], parentElement: null, parentNode: null, dataset: {},
+      children: [], parentElement: null, parentNode: null,
+      // A page stores a dataset value as text, so a write of undefined reads back as "undefined".
+      dataset: new Proxy({}, { set(target, key, value) { target[key] = String(value); return true; } }),
       appendChild(child) {
         if (child.parentElement) child.parentElement.removeChild(child);
         el.children.push(child);
