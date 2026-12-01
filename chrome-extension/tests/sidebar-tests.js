@@ -775,7 +775,7 @@
       // runs, so we only need it captured.
     }
 
-    eq('settings publish delivery: sidebar\'s enabled-checkbox change handler was captured',
+    eq('settings publish delivery: the sidebar pillbox\'s change handler was captured',
       typeof enabledChangeHandler, 'function');
     if (typeof enabledChangeHandler !== 'function') return;
 
@@ -791,7 +791,7 @@
       sentTabMessages.length, 1);
     eq('settings publish delivery: failed delivery adds the unbound class',
       bodyClasses.has('unbound'), true);
-    eq('settings publish delivery: failed delivery flips the enabled checkbox off',
+    eq('settings publish delivery: a failed delivery turns the sidebar pillbox off',
       enabledEl.checked, false);
     eq('settings publish delivery: failed delivery sets #status to the unbound message',
       statusEl.textContent, 'Right-click a table to connect it here.');
@@ -1012,7 +1012,7 @@
 // reopen or switch would re-impose the stale settings. Fresh-eval fixture modeled on the
 // double-invocation test above; same minimal grid, real captured handlers.
 // ---------------------------------------------------------------------------
-(function issue275_menuToggleOnConnectedTableWritesRecord() {
+(function issue275_menuToggleOnActiveTableWritesTableSettings() {
   function makeCell(text) { return withTextPiece({ nodeType: 1, textContent: text, children: [] }); }
   function makeRow(texts) { return { nodeType: 1, className: 'row', children: texts.map(makeCell) }; }
   const rows = [
@@ -1085,28 +1085,28 @@
     `);
     const model = global.__i275_DR_MODEL;
 
-    eq('menu-toggle record: contextmenu handler was captured', typeof contextmenuHandler, 'function');
-    eq('menu-toggle record: the bus registered its message listener', messageListeners.length, 1);
+    eq('menu toggle: contextmenu handler was captured', typeof contextmenuHandler, 'function');
+    eq('menu toggle: the bus registered its message listener', messageListeners.length, 1);
     if (typeof contextmenuHandler !== 'function' || messageListeners.length === 0) return;
 
-    // The right-click that opens the menu: discovers, marks, and CONNECTS
+    // The right-click that opens the menu: discovers, marks, and activates
     // the grid — exactly what a real menu use does before intent:menuClicked.
     contextmenuHandler({ target: clickTarget });
-    eq('menu-toggle record: the right-click connected the grid',
+    eq('menu toggle: the right-click activated the grid',
       model.getActiveTable(), gridEl);
 
     // The table's settings start at on.
     model.setTableSettings(gridEl, { enabled: true }, 'page');
-    eq('menu-toggle record: precondition — the table\'s settings start enabled',
+    eq('menu toggle: precondition — the table\'s settings start enabled',
       model.getTableSettings(gridEl).enabled, true);
 
     sentMessages.length = 0;
     fireMessage({ topic: 'intent:menuClicked' });
 
-    eq('menu-toggle record: the menu toggle on the connected table writes the table\'s off',
+    eq('menu toggle: the menu toggle on the active table writes off to its table settings',
       model.getTableSettings(gridEl).enabled, false);
     const notices = sentMessages.filter((m) => m.topic === 'state:settingsChanged');
-    eq('menu-toggle record: the menu toggle sends the table\'s settings to the sidebar — off, from a page-side writer',
+    eq('menu toggle: the menu toggle sends the table\'s settings to the sidebar — off, from a page-side writer',
       notices.map((m) => [m.settings.enabled, m.source]), [[false, 'page']]);
   } finally {
     delete global.__i275_DR_MODEL;
@@ -1145,14 +1145,14 @@ const ISSUE328_PAGE_SETTINGS = Object.assign({}, DR_DEFAULTS,
     h.dispatch({ topic: 'state:settingsChanged', source: 'page',
       settings: ISSUE328_PAGE_SETTINGS });
     eq('settings notice: the range expression redraws from the model', h.rangeExprEl.value, 'C3');
-    eq('settings notice: the switch redraws from the model', h.enabledEl.checked, true);
+    eq('settings notice: the sidebar pillbox redraws from the model', h.enabledEl.checked, true);
     eq('settings notice: the lens preview refreshes from the same read',
       h.tabMessages.map((m) => m.topic), ['request:activeTable']);
 
     h.tabMessages.length = 0;
     h.el('dateGranularity').fire('change');
     const applyMsg = h.tabMessages.find((m) => m.topic === 'request:applySettings');
-    eq('settings notice: the next save carries the redrawn lens control',
+    eq('settings notice: the next apply carries the redrawn lens control',
       applyMsg && [applyMsg.settings.offsetTop, applyMsg.settings.offsetOther], [1, 1]);
   } finally {
     h.restore();
