@@ -91,9 +91,9 @@
     return;
   }
 
-  // Sidebar UI defaults live in constants.js (single source of
-  // truth shared with content.js). The HTML must NOT hard-code checked /
-  // selected attributes — they would shadow the JS-applied defaults.
+  // The shipped defaults live in constants.js, which content.js reads too. A
+  // checked or selected attribute in the HTML would show a value other than
+  // the shipped default before sidebar.js draws the controls.
   eq('sidebar-defaults: sidebar.html does not hard-code "checked" attributes',
     /<input[^>]*checked/i.test(sidebarHtml), false);
   eq('sidebar-defaults: sidebar.html does not hard-code "selected" options',
@@ -252,9 +252,8 @@
 })();
 
 (function layerLoadOrderAcrossEntryPoints() {
-  // The sidebar deliberately does NOT load the content-only layers — it only
-  // needs the pure domain (defaults, rounding, the number reader) and the
-  // write-back's grouping function, which the lens preview shares.
+  // The sidebar loads none of the content-only files. It loads the write-back
+  // for its grouping function, which the lens preview shares.
   const sidebarHtml = fs.readFileSync(path.join(__dirname, 'sidebar.html'), 'utf8');
   eq('sidebar.html loads lib/dr-number/reader.js after lib/dr-number/rounding.js and before sidebar.js',
     /lib\/dr-number\/rounding\.js[\s\S]*lib\/dr-number\/reader\.js[\s\S]*sidebar\.js/.test(sidebarHtml), true);
@@ -278,18 +277,14 @@
 })();
 
 // ---------------------------------------------------------------------------
-// Flat switch list, new defaults, switch wrappers
+// Switch order, shipped defaults, switch wrappers, and time granularity order
 // ---------------------------------------------------------------------------
 
 (function sidebarTidyup() {
   const sidebarHtml = fs.readFileSync(path.join(__dirname, 'sidebar.html'), 'utf8');
 
   // ──: options section has exactly six switch rows in the canonical order ──
-  // Parse all switch-label texts inside #optionsSection.
-  // Strategy: extract the optionsSection fragment, then collect every
-  // class="switch-label" span's text content via a simple regex.
-  const optionsSectionMatch = sidebarHtml.match(/<div[^>]*id="optionsSection"[^>]*>([\s\S]*?)<\/div>\s*\n\s*<div/);
-  // Fallback: grab everything between id="optionsSection"> and the next sibling div
+  // Take the options section's contents by walking its nested divs.
   const optsSectionRaw = (() => {
     const start = sidebarHtml.indexOf('id="optionsSection"');
     if (start === -1) return '';
@@ -336,7 +331,7 @@
       sidebarHtml.includes(phrase), false);
   }
 
-  // ──: DR_DEFAULTS has the seven expected values ──
+  // ──: DR_DEFAULTS has the eight expected values ──
 
   eq('sidebar options: DR_DEFAULTS.simplifyMixedCurrency is true',
     DR_DEFAULTS.simplifyMixedCurrency, true);

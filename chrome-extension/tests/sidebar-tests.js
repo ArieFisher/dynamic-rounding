@@ -470,14 +470,11 @@
 
 // ---------------------------------------------------------------------------
 // Sidebar unbound state
-// Tests for the "no table bound" state in sidebar.js.
+// Tests for the unbound sidebar, on the sidebar.html source.
 //
 // The static assertions here read sidebar.html source, which no running test
 // reaches; the live tests further down load sidebar.js whole through the
 // harness in helpers.js.
-//
-// – sidebar.html CSS does not dim optionsSection or advancedSection under the
-//        unbound class.
 // ---------------------------------------------------------------------------
 
 (function sidebarNoTableState() {
@@ -1515,10 +1512,9 @@ const SINGLE_READ_SAMPLES = {
       !/state\.screenshotDataUrl/.test(sidebarJsSrc), true);
 })();
 
-// The mark glyphs live in two machine copies — the sidebar's buttons
-// and the renderer's map — and one copy cannot read the other (static
-// markup against a content-script constant). This pin holds them together:
-// a glyph change that lands in one place fails here, naming the other.
+// The mark glyphs sit in two copies, the sidebar's button markup and the
+// renderer's map, and static markup cannot read a script constant. This test
+// fails when a glyph differs between the two.
 (function captureGlyphCopiesMatch() {
   const sidebarHtmlSrc = fs.readFileSync(path.join(__dirname, 'sidebar.html'), 'utf8');
   const buttonGlyphs = {};
@@ -1531,7 +1527,8 @@ const SINGLE_READ_SAMPLES = {
   eq('capture-glyphs: the sidebar buttons and the renderer map carry the same three glyphs',
     buttonGlyphs, CAPTURE_MARK_GLYPHS);
   // The button title is the mark's word for the sidebar; the renderer derives
-  // the same word from the token, so the two surfaces stay in step.
+  // the same word from the token, so the sidebar button and the capture file
+  // show the same word.
   const buttonTitles = {};
   const titleRe = /data-mark="([a-z-]+)"[^>]*title="([^"]+)"/g;
   while ((m = titleRe.exec(sidebarHtmlSrc)) !== null) buttonTitles[m[1]] = m[2];
