@@ -4,7 +4,7 @@
 #
 # docs/vocabulary.md retires synonyms; this check blocks a retired synonym in
 # new prose: a living document, a code comment, a test name. It reads only the
-# ADDED lines of every file, so text already committed is never re-checked.
+# ADDED lines of every file, so historical text is never re-litigated.
 #
 # Modes:
 #   --staged            check lines staged for the next commit (pre-commit hook)

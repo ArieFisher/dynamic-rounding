@@ -148,9 +148,9 @@ expect_block "test name caught"                     chrome-extension/tests/pillb
 expect_block "non-markdown text file caught"        scripts/notes.txt 'the table toggle lives here'
 expect_pass  "self-test exempt"                     scripts/check-vocab-test.sh 'expect_block "x" docs/design.md "The table toggle."'
 
-# A retired word is blocked only in its retired sense. Each of these four words
-# is banned only in the phrases that can carry the retired sense, so every case
-# comes in a pair: the phrase is caught, the word's legitimate sense passes.
+# Each of these four words is banned only in the phrases that can carry the
+# retired sense, so every case comes in a pair: the phrase is caught, the
+# word's legitimate sense passes.
 expect_block "'the nearest base' is blocked"        docs/design.md   'Each value snaps to the nearest base.'
 expect_pass  "base in its own sense passes"         docs/design.md   'Rebase the topic onto the base branch before review.'
 expect_pass  "a longer word is not a match"         docs/design.md   'Measure the pillbox against the nearest baseline.'
@@ -181,7 +181,7 @@ fi
 #
 # The malformed fixture keeps a valid pattern that matches the canary. Without
 # it the case passes for the wrong reason: a lone bad pattern matches nothing,
-# the canary check fires, and the check fails whether or not it can distinguish
+# the canary check fires, and the script fails whether or not it can distinguish
 # a broken expression from an absent one. The valid pattern satisfies the canary
 # so only the malformed check is left to produce the failure.
 canary_row='| table pillbox | The on/off control. | table toggle | Only data tables get a table pillbox. | `\btable toggle` |'
