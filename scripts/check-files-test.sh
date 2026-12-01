@@ -4,8 +4,8 @@
 #
 # The gate is the only thing between a stray file and a public commit, and its
 # whole policy sits in one editable block. A broken policy block fails open:
-# the gate exits 0 on everything and both the hook and CI report green. These
-# cases plant a violation of each rule and require the gate to catch it.
+# the gate exits 0 on everything and both the hook and CI pass. These cases
+# plant a violation of each rule and require the gate to catch it.
 #
 # Every case runs in a scratch git repository, so nothing touches the real
 # index or working tree. Run it with no arguments; it exits 0 when the gate
@@ -72,7 +72,7 @@ run_gate() {
 }
 
 # assert_blocked NAME REPO OFFENDER [gate args...]
-# The gate must exit 1 and name the offending path in its output.
+# The gate must exit 1 and print the offending path.
 assert_blocked() {
   local name=$1 repo=$2 offender=$3; shift 3
   local out status
@@ -141,8 +141,7 @@ policy_array() {
 
 echo 'check-files.sh self-test'
 
-# A stray at the repository root is rejected on path. This is the species that
-# already reached main once.
+# A stray at the repository root is rejected on path.
 repo=$(scratch_repo)
 printf 'notes\n' > "$repo/security-audit.md"
 git -C "$repo" add security-audit.md
@@ -152,7 +151,7 @@ assert_blocked 'root stray rejected on path' "$repo" 'security-audit.md' --stage
 repo=$(scratch_repo)
 printf 'scan output\n' > "$repo/docs/toolchain-report.md"
 git -C "$repo" add docs/toolchain-report.md
-assert_blocked 'denied name rejected under an allowed dir' "$repo" 'docs/toolchain-report.md' --staged
+assert_blocked 'denied name rejected under an allowed directory' "$repo" 'docs/toolchain-report.md' --staged
 
 # Denied names are matched on the basename, at any depth.
 repo=$(scratch_repo)
@@ -167,12 +166,12 @@ planted_secret > "$repo/docs/setup.md"
 git -C "$repo" add docs/setup.md
 assert_blocked 'credential rejected on contents' "$repo" 'docs/setup.md' --staged
 
-# The secret scan reads the staged blob, not the working tree.
+# The credential scan reads the staged blob, not the working tree.
 repo=$(scratch_repo)
 planted_secret > "$repo/docs/setup.md"
 git -C "$repo" add docs/setup.md
 printf 'clean now\n' > "$repo/docs/setup.md"
-assert_blocked 'credential rejected from the staged blob' "$repo" 'docs/setup.md' --staged
+assert_blocked 'credential staged, then removed from the working tree, rejected' "$repo" 'docs/setup.md' --staged
 
 # A credential on the first line of a large file is caught. The scan stops
 # reading at the first match, so the file is large enough that the read stops
@@ -193,19 +192,18 @@ blob=$(git -C "$repo" rev-parse :docs/lost.md)
 rm -f "$repo/.git/objects/${blob:0:2}/${blob:2}"
 assert_usage 'unreadable staged contents exit 2' "$repo" --staged
 
-# The exemption covers the gate itself, which carries the patterns by trade.
+# The gate script itself is exempt from the credential scan.
 repo=$(scratch_repo)
 git -C "$repo" -c core.fileMode=false add scripts/check-files.sh
 printf '\n# touched\n' >> "$repo/scripts/check-files.sh"
 git -C "$repo" add scripts/check-files.sh
-assert_passes 'exempt file passes the secret scan' "$repo" --staged
+assert_passes 'edit to the gate script passes the credential scan' "$repo" --staged
 
-# The exemption is one path, not a neighbourhood: the same content elsewhere
-# under scripts/ is still rejected.
+# A copy of the gate script under another path is still rejected on contents.
 repo=$(scratch_repo)
 cp "$GATE" "$repo/scripts/check-files-copy.sh"
 git -C "$repo" add scripts/check-files-copy.sh
-assert_blocked 'exemption does not extend to a neighbour' "$repo" 'scripts/check-files-copy.sh' --staged
+assert_blocked 'copy of the gate script under scripts/ rejected on contents' "$repo" 'scripts/check-files-copy.sh' --staged
 
 # A legitimate file under every entry in ALLOWED_DIRS passes, in one run.
 repo=$(scratch_repo)
@@ -217,10 +215,10 @@ while IFS= read -r dir; do
   staged+=("${dir}sample.md")
 done < <(policy_array ALLOWED_DIRS)
 if [ "${#staged[@]}" -eq 0 ]; then
-  record_fail 'allowed dirs parsed from policy' 'ALLOWED_DIRS read out of the gate is empty'
+  record_fail 'allowed directories parsed from policy' 'ALLOWED_DIRS read out of the gate is empty'
 else
   git -C "$repo" add -- "${staged[@]}"
-  assert_passes "legitimate file passes under each of ${#staged[@]} allowed dirs" "$repo" --staged
+  assert_passes "legitimate file passes under each of ${#staged[@]} allowed directories" "$repo" --staged
 fi
 
 # Every entry in ALLOWED_ROOT_FILES passes at the root.

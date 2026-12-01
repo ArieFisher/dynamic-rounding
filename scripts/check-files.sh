@@ -2,14 +2,15 @@
 #
 # Gate on files entering the repository.
 #
-# Two checks: the file belongs to this project, and it carries no credentials.
-# Nothing here checks file size — that is a repository-weight question, not a
-# relevancy one, and it is tracked separately.
+# Three rules: the file's name matches no denied pattern, its path is under an
+# allowed directory or is an allowed root file, and its contents match no
+# credential pattern. Nothing here checks file size: size is a question of
+# repository weight, not of whether a file belongs to this project.
 #
 # Modes:
 #   --staged            check what is staged for the next commit (pre-commit hook)
 #   --range BASE HEAD   check files changed between two revisions (CI)
-#   --tracked           audit every file committed in HEAD (manual sweep)
+#   --tracked           audit every file committed in HEAD (CI on main, manual sweep)
 #
 set -uo pipefail
 
@@ -18,7 +19,7 @@ set -uo pipefail
 # --------------------------------------------------------------------------
 
 # Directories a new file may live in. A path under none of these is rejected,
-# which is what stops a stray report or scratch doc at the repository root.
+# which is what stops a stray report or scratch document at the repository root.
 ALLOWED_DIRS=(
   chrome-extension/
   claude-code-plugin/
@@ -45,8 +46,8 @@ ALLOWED_ROOT_FILES=(
   .gitignore
 )
 
-# Names that never belong, wherever they appear. The first two entries are the
-# species that already reached main once: a tool's scan output.
+# Names that never belong, wherever they appear. The baseline names match a
+# tool's scan output, which reached main once.
 DENY_GLOBS=(
   '*-baseline.md'
   '*_baseline.md'
@@ -64,11 +65,11 @@ DENY_GLOBS=(
   '*.log'
 )
 
-SECRET_REGEX='sk-ant-|ghp_|gho_|ghu_|ghs_|github_pat_|AKIA[0-9A-Z]{16}|xox[baprs]-|-----BEGIN [A-Z ]*PRIVATE KEY|AIza[0-9A-Za-z_-]{35}'
+CREDENTIAL_REGEX='sk-ant-|ghp_|gho_|ghu_|ghs_|github_pat_|AKIA[0-9A-Z]{16}|xox[baprs]-|-----BEGIN [A-Z ]*PRIVATE KEY|AIza[0-9A-Za-z_-]{35}'
 
 # Files exempt from the credential scan because describing a credential pattern
 # is their job. Keep this list to files whose whole purpose is the pattern.
-SECRET_SCAN_EXEMPT=(
+CREDENTIAL_SCAN_EXEMPT=(
   'scripts/check-files.sh'
 )
 
@@ -113,9 +114,10 @@ cannot_inspect() {
   exit 2
 }
 
-# The deny list and the credential scan apply to every file the change touches.
-# The path rule applies only to added, copied, and renamed files (status A, C,
-# or R), so an edit to a file that is already tracked does not need a move.
+# The deny list and the credential scan apply to every added, copied, edited, or
+# renamed file. The path rule applies only to added, copied, and renamed files
+# (status A, C, or R), so an edit to a file that is already tracked does not
+# need a move.
 check_file() {
   local file=$1 rev=$2 status=$3
 
@@ -130,7 +132,7 @@ check_file() {
   fi
 
   local exempt
-  for exempt in "${SECRET_SCAN_EXEMPT[@]}"; do
+  for exempt in "${CREDENTIAL_SCAN_EXEMPT[@]}"; do
     [ "$file" = "$exempt" ] && return
   done
 
@@ -138,7 +140,7 @@ check_file() {
   git -C "$repo_root" cat-file -e "$blob" 2>/dev/null || cannot_inspect "cannot read $blob"
   # Process substitution, not a pipe: under pipefail, grep -q closing the pipe
   # early would turn a match into a failed pipeline and hide the credential.
-  if grep -IqE "$SECRET_REGEX" < <(git -C "$repo_root" cat-file blob "$blob"); then
+  if grep -IqE "$CREDENTIAL_REGEX" < <(git -C "$repo_root" cat-file blob "$blob"); then
     fail "$file" "contents match a credential pattern"
   fi
 }
