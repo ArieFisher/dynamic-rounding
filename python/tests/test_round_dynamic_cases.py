@@ -1,16 +1,16 @@
 """Runs the shared rounding case table (js/round-dynamic-cases.json) against
-the Python port, so this copy stays in agreement with the chrome extension
+the Python port, so this copy stays in agreement with the Chrome extension
 (the source of truth) and the Google Sheets custom function.
 
 The table is generated from the extension's own parsing/rounding path, not
 hand-authored; see js/round-dynamic-cases.json and the sprint that added it.
 
-String-formatted inputs (percent signs, currency symbols, thousands
-separators, unicode dashes, accounting parentheses) only get parsed by the
-pandas integration's round_dynamic_series: the core round_dynamic() function
-never parses strings at all, it only accepts already-numeric values and
-passes anything else through unchanged. round_dynamic_series is therefore
-the "matching function" for this table.
+String-formatted inputs (percent signs, currency signs, group marks, Unicode
+dashes, bracketed numbers) only get parsed by the pandas integration's
+round_dynamic_series: the core round_dynamic() function never parses strings
+at all, it only accepts already-numeric values and passes anything else
+through unchanged. round_dynamic_series is therefore the "matching function"
+for this table.
 """
 
 import json

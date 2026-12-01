@@ -1,7 +1,7 @@
 """
 Pandas integration for DynamicRounding.
 
-Optional module - only import if pandas is available.
+round_dynamic_series needs pandas, from the `pandas` extra.
 
 Usage:
     from dynamic_rounding.pandas import round_dynamic_series
@@ -20,31 +20,29 @@ except ImportError:
 
 from . import _round_with_offset, _validate_offset, _preserve_type, DEFAULT_OFFSET
 
-# Regex for parsing formatted strings: a partial copy of the format marks in
-# the Chrome extension's lib/dr-number/reader.js, holding only some of its
-# currency signs. Whitespace between two digits stays; the comment above
-# CLEAN_REGEX in reader.js gives the reason. A whitespace run goes when it
-# starts after a non-digit or ends before a non-digit.
+# A partial copy of the format marks in the Chrome extension's
+# lib/dr-number/reader.js, holding only some of its currency signs.
+# Whitespace between two digits stays; the comment above CLEAN_REGEX in
+# reader.js gives the reason. A whitespace run goes when it starts after a
+# non-digit or ends before a non-digit.
 CLEAN_REGEX = re.compile(r'[$€£¥%]|(?<![0-9])\s+|\s+(?![\s0-9])')
 PARENS_REGEX = re.compile(r'^\((.+)\)$')
 # The group shape: a first group of one to three digits, then groups of
-# exactly three, each after one group mark, a comma in US style or
-# whitespace. A group mark counts only in this shape and only before the
-# decimal dot, so "13,63", "1.234,56" and "416 555 1234" are not numbers. A
-# run with no group mark goes to float(). [0-9] rather than \d, because \d
-# matches non-ASCII digits in Python.
+# exactly three, each after one group mark: a comma in US style, or a run of
+# whitespace other than a line break, because a line break never groups
+# digits. [0-9] rather than \d, because \d matches non-ASCII digits in Python.
 GROUP_SHAPE_REGEX = re.compile(r'^[+-]?[0-9]{1,3}(?:,[0-9]{3})+$')
 GROUP_SPACE_SHAPE_REGEX = re.compile(r'^[+-]?[0-9]{1,3}(?:[^\S\r\n]+[0-9]{3})+$')
 WHITESPACE_REGEX = re.compile(r'\s+')
 # Unicode dash/minus variants normalized to an ASCII "-" before parsing, so a
 # leading unusual dash (e.g. a pasted en dash or minus sign) reads as a
-# negative sign instead of failing to parse.
+# minus sign instead of failing to parse.
 DASH_REGEX = re.compile(r'[‐-―−﹘﹣－]')
 
 
 def _is_number_shape(run: str) -> bool:
     """The number shape test: True when every group mark in the run, a comma
-    or whitespace, sits in the group shape before the decimal dot, and the
+    or whitespace, sits in the group shape before the decimal mark, and the
     run holds one kind of group mark, or the run holds no group mark."""
     whole, _, fraction = run.partition('.')
     if ',' in fraction or WHITESPACE_REGEX.search(fraction):
@@ -61,16 +59,15 @@ def _is_number_shape(run: str) -> bool:
 
 def _parse_number(value) -> Optional[float]:
     """
-    Parse formatted string to number (JS-compatible).
+    Parse an int, a float, or a formatted string to a number (JS-compatible).
 
     Handles:
-        - Currency symbols: $, €, £, ¥
-        - Thousands separators: commas and spaces, each in the group shape
-          ("1,234", "1 234 567"); "13,63", "1.234,56" and "416 555 1234"
-          are not numbers
+        - Currency signs: $, €, £, ¥
+        - Group marks: commas and spaces ("1,234", "1 234 567"), under
+          the number shape test
         - Percent signs: 50% → 50
         - Unicode dash/minus variants normalized to "-"
-        - Accounting negatives: (500) → -500
+        - Bracketed numbers: (500) → -500
 
     Returns:
         Parsed float, or None if parsing fails.
@@ -84,12 +81,8 @@ def _parse_number(value) -> Optional[float]:
         cleaned = value.strip()
         if not cleaned:
             return None
-        # Normalize unusual dash/minus characters to ASCII "-" first so they
-        # parse as a sign.
         cleaned = DASH_REGEX.sub('-', cleaned)
-        # Remove the format marks; whitespace between digits stays.
         cleaned = CLEAN_REGEX.sub('', cleaned)
-        # Handle accounting parentheses: (100) → -100
         match = PARENS_REGEX.match(cleaned)
         if match:
             cleaned = '-' + match.group(1)
@@ -101,7 +94,7 @@ def _parse_number(value) -> Optional[float]:
         # float() normalizes non-ASCII digits (e.g. fullwidth "５０") to their
         # numeric value, but JS's Number() does not. Reject non-ASCII strings
         # here so this parser passes them through unchanged, matching the
-        # chrome extension (the source of truth) and js/round_dynamic.js.
+        # Chrome extension (the source of truth) and js/round_dynamic.js.
         if not plain.isascii():
             return None
         try:
@@ -123,22 +116,26 @@ def round_dynamic_series(
     """
     Round a pandas Series dynamically based on order of magnitude.
     
-    If only `offset` is provided, each value is rounded based on its own magnitude.
-    If `offset_top` and/or `offset_other` are provided, dataset-aware rounding is used.
-    
+    If neither `offset_top` nor `offset_other` is provided, single mode rounds
+    each value against its own order of magnitude. If either is provided,
+    dataset mode rounds set-aware, against the Series' max magnitude.
+
     Args:
         series: A pandas Series of numbers to round.
-        offset: OoM offset for simple mode (default: -0.5).
-        offset_top: OoM offset for top magnitude(s) in dataset mode.
-        offset_other: OoM offset for other magnitudes in dataset mode (default: -0.5).
-        num_top: How many top orders of magnitude get offset_top (default: 1).
+        offset: OoM offset for single mode (default: -0.5).
+        offset_top: OoM offset for the top band in dataset mode (default: -0.5).
+        offset_other: OoM offset for the other band in dataset mode
+            (default: offset_top).
+        num_top: How many orders of magnitude, counting down from the max
+            magnitude and including it, form the top band (default: 1).
         enforce_numeric: If True, raise ValueError for unparseable non-numeric values.
             If False (default), unparseable values pass through unchanged.
     
     Returns:
         A new Series with rounded values. Strings like "$1,200" or "(500)" are
-        parsed before rounding. Returns int if input was int and result is whole
-        number, otherwise returns float.
+        parsed before rounding. A value returns int when the result is a whole
+        number and either the input was an int or the result is under 10 in
+        size, otherwise float.
     
     Examples:
         >>> import pandas as pd
@@ -159,7 +156,6 @@ def round_dynamic_series(
     if not PANDAS_AVAILABLE:
         raise ImportError("pandas is required for this function. Install with: pip install pandas")
     
-    # Determine mode based on arguments
     dataset_mode = offset_top is not None or offset_other is not None
     
     if dataset_mode:
@@ -173,7 +169,7 @@ def _single_mode_series(
     offset: Optional[float],
     enforce_numeric: bool,
 ) -> "pd.Series":
-    """Round each value based on its own magnitude."""
+    """Round each value against its own order of magnitude."""
     if offset is None:
         offset = DEFAULT_OFFSET
     _validate_offset(offset, "offset")
@@ -181,11 +177,9 @@ def _single_mode_series(
     def round_value(val):
         original_val = val
         
-        # Handle NaN/None
         if pd.isna(val):
             return val
         
-        # Try to parse if not already numeric
         parsed = _parse_number(val)
         
         if parsed is None:
@@ -209,7 +203,7 @@ def _dataset_mode_series(
     num_top: int,
     enforce_numeric: bool,
 ) -> "pd.Series":
-    """Round with dataset-aware heuristic."""
+    """Round a Series set-aware, against the Series' max magnitude."""
     if offset_top is None:
         offset_top = DEFAULT_OFFSET
     if offset_other is None:
@@ -218,17 +212,14 @@ def _dataset_mode_series(
     _validate_offset(offset_top, "offset_top")
     _validate_offset(offset_other, "offset_other")
     
-    # Find max magnitude from non-null, non-zero numeric values
     max_mag = _find_max_magnitude_series(series)
     
     def round_value(val):
         original_val = val
         
-        # Handle NaN/None
         if pd.isna(val):
             return val
         
-        # Try to parse if not already numeric
         parsed = _parse_number(val)
         
         if parsed is None:
@@ -252,7 +243,7 @@ def _dataset_mode_series(
 
 
 def _find_max_magnitude_series(series: "pd.Series") -> Optional[int]:
-    """Find the maximum order of magnitude in a Series."""
+    """Find the max magnitude of a Series, parsed strings included."""
     max_mag = None
     for val in series:
         if pd.isna(val):

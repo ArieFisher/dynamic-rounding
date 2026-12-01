@@ -2,16 +2,15 @@
 
 import pytest
 
-# Skip all tests if pandas not installed
 pd = pytest.importorskip("pandas")
 
 from dynamic_rounding.pandas import round_dynamic_series
 
 
 class TestSingleModeSeries:
-    """Tests for single mode with pandas Series."""
+    """Single mode rounds each value against its own order of magnitude and keeps the index, NaN, and zero."""
 
-    def test_custom_offset(self):
+    def test_offset_minus_1_rounds_87654321_to_88000000(self):
         s = pd.Series([87654321])
         result = round_dynamic_series(s, offset=-1)
         assert result[0] == 88000000
@@ -21,85 +20,55 @@ class TestSingleModeSeries:
         result = round_dynamic_series(s)
         assert list(result.index) == ['a', 'b']
     
-    def test_handles_nan(self):
+    def test_nan_stays_nan_and_its_neighbors_round(self):
         s = pd.Series([87654321, float('nan'), 4321])
         result = round_dynamic_series(s)
         assert result[0] == 90000000
         assert pd.isna(result[1])
         assert result[2] == 4500
     
-    def test_handles_zero(self):
+    def test_zero_returns_zero(self):
         s = pd.Series([87654321, 0, 4321])
         result = round_dynamic_series(s)
         assert result[1] == 0
 
 
 class TestTypePreservation:
-    """Tests for type preservation in pandas."""
+    """A float Series returns float results."""
 
     def test_float_series_returns_float(self):
         s = pd.Series([87654321.0, 4321.0])
         result = round_dynamic_series(s)
         assert result[0] == 90000000.0
+        assert isinstance(result[0], float)
 
 
-class TestStringParsing:
-    """Tests for JS-compatible string parsing in pandas."""
-    
-    def test_parses_currency_dollar(self):
-        s = pd.Series(["$1,200"])
-        result = round_dynamic_series(s)
-        # 1200 rounds to 1000 with default offset -0.5
-        assert result[0] == 1000.0
-    
-    def test_parses_currency_euro(self):
-        s = pd.Series(["€1,200"])
-        result = round_dynamic_series(s)
-        # 1200 rounds to 1000 with default offset -0.5
-        assert result[0] == 1000.0
-    
-    def test_parses_accounting_parentheses(self):
-        s = pd.Series(["(500)"])
-        result = round_dynamic_series(s)
-        assert result[0] == -500.0
-    
-    def test_parses_mixed_formats(self):
-        s = pd.Series(["$1,200", "(500)", "4,428,910.41"])
-        result = round_dynamic_series(s)
-        # Values get rounded with default offset -0.5
-        assert result[0] == 1000.0   # 1200 → 1000
-        assert result[1] == -500.0   # 500 → 500
-        assert result[2] == 4500000.0
-    
-    def test_unparseable_passes_through(self):
-        s = pd.Series(["hello", 1000])
-        result = round_dynamic_series(s)
-        assert result[0] == "hello"
-        assert result[1] == 1000
+class TestStringRounding:
+    """A formatted string rounds as the number it holds, and a value that is not a number passes through unchanged."""
 
-    def test_parses_space_grouped_thousands(self):
-        s = pd.Series(["1 034 567", "1 034 567", "$ 1 234.56"])
-        result = round_dynamic_series(s)
-        assert result[0] == 1000000.0
-        assert result[1] == 1000000.0
-        assert result[2] == 1000.0
-
-    def test_a_line_break_never_groups_digits(self):
-        s = pd.Series(["1 234\n567", "1 234 567"])
-        result = round_dynamic_series(s)
-        assert result[0] == "1 234\n567"
-        assert result[1] == 1000000.0
-
-    def test_spaced_digits_outside_the_group_shape_pass_through(self):
-        s = pd.Series(["416 555 1234", "2024 12", "1 234,56"])
-        result = round_dynamic_series(s)
-        assert result[0] == "416 555 1234"
-        assert result[1] == "2024 12"
-        assert result[2] == "1 234,56"
+    @pytest.mark.parametrize("value,expected", [
+        ("$1,200", 1000.0),
+        ("€1,200", 1000.0),
+        ("(500)", -500.0),
+        ("4,428,910.41", 4500000.0),
+        ("1 034 567", 1000000.0),
+        ("1 234 567", 1000000.0),
+        ("$ 1 234.56", 1000.0),
+        ("hello", "hello"),
+        (1000, 1000),
+        # A line break never groups digits.
+        ("1 234\n567", "1 234\n567"),
+        ("416 555 1234", "416 555 1234"),
+        ("2024 12", "2024 12"),
+        ("1 234,56", "1 234,56"),
+    ])
+    def test_value_returns_its_rounded_number_or_itself(self, value, expected):
+        result = round_dynamic_series(pd.Series([value]))
+        assert result[0] == expected
 
 
 class TestEnforceNumeric:
-    """Tests for enforce_numeric parameter in pandas."""
+    """With enforce_numeric, a value that is not a number raises ValueError, and a formatted string still rounds."""
     
     def test_enforce_numeric_raises_on_unparseable(self):
         s = pd.Series(["hello"])
@@ -109,36 +78,33 @@ class TestEnforceNumeric:
     def test_enforce_numeric_allows_parseable_strings(self):
         s = pd.Series(["$1,200", "(500)"])
         result = round_dynamic_series(s, enforce_numeric=True)
-        # Values get rounded with default offset -0.5
-        assert result[0] == 1000.0  # 1200 → 1000
+        assert result[0] == 1000.0
         assert result[1] == -500.0
 
 
 class TestDatasetModeSeries:
-    """Tests for dataset mode with pandas Series."""
+    """Dataset mode gives the top band offset_top and the other band offset_other."""
 
-    def test_triggers_on_offset_top(self):
-        # Just providing offset_top should trigger dataset mode
+    def test_offset_top_alone_rounds_both_bands_at_minus_1(self):
         s = pd.Series([4428910, 983321])
         result = round_dynamic_series(s, offset_top=-1)
         assert result[0] == 4400000
         assert result[1] == 980000
     
-    def test_triggers_on_offset_other(self):
-        # Just providing offset_other should trigger dataset mode
+    def test_offset_other_alone_rounds_the_other_band_at_minus_1(self):
         s = pd.Series([4428910, 983321])
         result = round_dynamic_series(s, offset_other=-1)
         assert result[0] == 4500000
         assert result[1] == 980000
     
-    def test_num_top(self):
+    def test_num_top_2_puts_two_orders_of_magnitude_in_top_band(self):
         s = pd.Series([4428910, 983321, 42109])
         result = round_dynamic_series(s, offset_top=-0.5, offset_other=0, num_top=2)
-        assert result[0] == 4500000  # top
-        assert result[1] == 1000000  # also top with num_top=2
-        assert result[2] == 40000    # not top
+        assert result[0] == 4500000  # top band
+        assert result[1] == 1000000  # top band
+        assert result[2] == 40000    # other band
     
-    def test_string_parsing_in_dataset_mode(self):
+    def test_currency_strings_round_as_their_numbers(self):
         s = pd.Series(["$4,428,910", "$983,321", "$42,109"])
         result = round_dynamic_series(s, offset_top=-0.5)
         assert result[0] == 4500000.0
@@ -147,7 +113,7 @@ class TestDatasetModeSeries:
 
 
 class TestEdgeCases:
-    """Tests for edge cases with pandas."""
+    """An empty or all-NaN Series returns its values unchanged, and a negative value rounds by its size."""
     
     def test_empty_series(self):
         s = pd.Series([], dtype=float)
@@ -160,7 +126,7 @@ class TestEdgeCases:
         assert pd.isna(result[0])
         assert pd.isna(result[1])
     
-    def test_negative_values(self):
+    def test_minus_4428910_rounds_to_minus_4500000(self):
         s = pd.Series([-4428910, 983321])
         result = round_dynamic_series(s, offset_top=-0.5)
         assert result[0] == -4500000
@@ -168,7 +134,7 @@ class TestEdgeCases:
 
 
 class TestReturnType:
-    """Tests for return type behavior."""
+    """round_dynamic_series returns a new Series and leaves the input unchanged."""
     
     def test_returns_series(self):
         s = pd.Series([1000, 2000])
