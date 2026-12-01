@@ -17,7 +17,8 @@ const path = require('path');
 const { plantBugs } = require('./planted-bugs-lexer.js');
 
 // The script compares the clean runs to find the assertions whose result
-// depends on a timer; sort lists them as flaky.
+// differs across them; sort lists them as flaky. Three clean runs rather
+// than one cost about 20 seconds more.
 const CLEAN_RUNS = 3;
 // A planted bug that loops forever has to end, so the script stops each
 // planted bug run at this multiple of the slowest clean run.
@@ -446,9 +447,9 @@ function readResult(file) {
 }
 
 // Pieces sort by their first assertion in the record, which follows the
-// order list. The loop lowers the counts in keptCatchers for each assertion
-// it moves to 'repeats others' before it reads the next assertion, so of two
-// assertions that only repeat each other, one stays unique.
+// order list. Of two assertions that only repeat each other, the first goes
+// to 'repeats others' and the second stays unique, so removing every
+// assertion in 'repeats others' loses no planted bug.
 function sortAssertions(assertions) {
   const pieceOrder = [...new Set(assertions.map((assertion) => assertion.piece))];
   const ordered = assertions.map((assertion, index) => ({ assertion, index }))
