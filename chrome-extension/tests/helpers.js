@@ -635,9 +635,8 @@ function makeSortKeyCell(segments, rendered) {
 
 // One fake element for every fake page: it keeps what a control under test
 // writes (attributes, classes, children with a parent link, listeners, dataset
-// values) and a box size a test sets with setBox. A page, a body, and each
-// element a fake document builds share this builder, so one listener and child
-// rule serves all of them.
+// values) and a box size a test sets with setBox. Every fake page builds its
+// elements here, so one listener and child rule serves them all.
 function makeFakeElement(tagName, opts) {
   const options = opts || {};
   const listeners = {};
@@ -662,9 +661,10 @@ function makeFakeElement(tagName, opts) {
     },
     removeEventListener(type, fn) {
       listeners[type] = (listeners[type] || []).filter((registered) => registered !== fn);
+      onceFns.delete(fn);
     },
     // fire drives a captured listener the way a real control event would; a
-    // listener added with once leaves before it runs.
+    // listener added with once is removed before it runs.
     fire(type, evt) {
       (listeners[type] || []).slice().forEach((fn) => {
         if (onceFns.has(fn)) el.removeEventListener(type, fn);
@@ -742,34 +742,12 @@ function makeFakeElement(tagName, opts) {
 }
 
 function createTablePillboxWithSpies(table) {
-  const appendedToBody = [];
-  const origCreateEl = global.document.createElement;
-  const origDocBody = global.document.body;
-  const origDocEl = global.document.documentElement;
-
-  global.document.createElement = (tag) => makeFakeElement(tag);
-
-  global.document.body = {
-    appendChild(child) { appendedToBody.push(child); child.parentElement = global.document.body; }
-  };
-  global.document.documentElement = { appendChild() {} };
-  tablePillboxStyleInjected = false;
-
-  const origScrollX = global.window.scrollX;
-  const origScrollY = global.window.scrollY;
-  global.window.scrollX = 0;
-  global.window.scrollY = 0;
-
-  registerDataTable(table);
-
-  global.document.createElement = origCreateEl;
-  global.document.body = origDocBody;
-  global.document.documentElement = origDocEl;
-  global.window.scrollX = origScrollX;
-  global.window.scrollY = origScrollY;
-  tablePillboxStyleInjected = true;
-
-  const buttonEl = appendedToBody.find(e => e._tag === 'button');
+  let buttonEl;
+  withTablePillboxDocumentMock((appendedToBody) => {
+    tablePillboxStyleInjected = false;
+    registerDataTable(table);
+    buttonEl = appendedToBody.find(e => e._tag === 'button');
+  });
   return buttonEl;
 }
 
@@ -1061,26 +1039,8 @@ function withFindTargetEnv(elements, fn) {
   };
   global.window.getComputedStyle = global.getComputedStyle;
 
-  // Patch document to support createElement (needed by createTablePillbox)
-  const mockButtonEl = {
-    type: '',
-    className: '',
-    style: {},
-    dataset: {},
-    setAttribute: () => {},
-    getAttribute: () => null,
-    removeAttribute: () => {},
-    addEventListener: () => {},
-    classList: { _c: [], add(c){ this._c.push(c); }, remove(c){ this._c=this._c.filter(x=>x!==c); }, contains(c){ return this._c.includes(c); } },
-    appendChild: () => {},
-    parentElement: null,
-  };
-  const mockSpanEl = { className: '', appendChild: () => {} };
   global.document = Object.assign({}, origDocument, {
-    createElement: (tag) => {
-      if (tag === 'button') return Object.assign({}, mockButtonEl, { style: {}, dataset: {}, classList: { _c: [], add(c){ this._c.push(c); }, remove(c){ this._c=this._c.filter(x=>x!==c); }, contains(c){ return this._c.includes(c); } } });
-      return Object.assign({}, mockSpanEl);
-    },
+    createElement: (tag) => makeFakeElement(tag),
     body: {
       appendChild: () => {},
       observe: () => {},
@@ -1831,40 +1791,23 @@ function makePass1DataTable(opts) {
 // document.body.appendChild so createTablePillbox does not throw in Node.
 // Restores all globals afterwards. Returns { tables } (same array for inspection).
 function runPass1WithTables(tables) {
-  const origQSA      = global.document.querySelectorAll;
-  const origCreateEl = global.document.createElement;
-  const origBody     = global.document.body;
-  const origDocEl    = global.document.documentElement;
-
-  // Stub querySelectorAll: 'table' → our tables; GRID_ARIA_SELECTOR → []
-  global.document.querySelectorAll = function(sel) {
-    if (sel === 'table') return tables;
-    return [];
-  };
-
-  global.document.createElement = (tag) => makeFakeElement(tag);
-
-  // Stub body so button is appended without errors
-  global.document.body = { appendChild() {} };
-  global.document.documentElement = { appendChild() {} };
-
   // The pass reads each table's style through the global getComputedStyle.
   const origComputedStyle = global.getComputedStyle;
   global.getComputedStyle = inlineStyleProbe.getComputedStyle;
 
-  // Reset tablePillboxStyleInjected so ensureTablePillboxStyleInjected does not try document.head
+  // Skip style injection, which would need document.head.
   const origTablePillboxStyleInjected = tablePillboxStyleInjected;
-  tablePillboxStyleInjected = true; // skip style injection (would need document.head)
+  tablePillboxStyleInjected = true;
 
   try {
-    scanAndRegisterTables();
+    withTablePillboxDocumentMock(() => {
+      // 'table' → our tables; GRID_ARIA_SELECTOR → []
+      global.document.querySelectorAll = (sel) => (sel === 'table' ? tables : []);
+      scanAndRegisterTables();
+    });
   } finally {
-    global.document.querySelectorAll  = origQSA;
-    global.document.createElement     = origCreateEl;
-    global.document.body              = origBody;
-    global.document.documentElement   = origDocEl;
-    tablePillboxStyleInjected               = origTablePillboxStyleInjected;
-    global.getComputedStyle            = origComputedStyle;
+    tablePillboxStyleInjected = origTablePillboxStyleInjected;
+    global.getComputedStyle = origComputedStyle;
   }
 
   return { tables };
@@ -2197,41 +2140,21 @@ function buildBudgetTableRowsSpec(rows, cols, numberPosition) {
 // Returns { table, buttonEl }.
 // ---------------------------------------------------------------------------
 function makeRealTablePillbox(tableSpec, docMock) {
-  const appendedToBody = [];
-  const origCreateEl = global.document.createElement;
-  const origDocBody = global.document.body;
-  const origDocEl = global.document.documentElement;
-  const origScrollX = global.window.scrollX;
-  const origScrollY = global.window.scrollY;
-
-  global.document.createElement = (tag) => {
-    const el = makeFakeElement(tag);
-    if (docMock && docMock.onCreateElement) docMock.onCreateElement(el, tag);
-    return el;
-  };
-
-  global.document.body = {
-    appendChild(child) { appendedToBody.push(child); child.parentElement = global.document.body; }
-  };
-  global.document.documentElement = { appendChild() {} };
-  tablePillboxStyleInjected = false;
-  global.window.scrollX = 0;
-  global.window.scrollY = 0;
-
-  const table = makeTablePillboxTestTable(tableSpec);
-  table._cells.forEach(c => { c.querySelectorAll = () => []; });
-
-  registerDataTable(table);
-
-  // Restore globals
-  global.document.createElement   = origCreateEl;
-  global.document.body             = origDocBody;
-  global.document.documentElement  = origDocEl;
-  global.window.scrollX            = origScrollX;
-  global.window.scrollY            = origScrollY;
-  tablePillboxStyleInjected = true;
-
-  const buttonEl = appendedToBody.find(e => e._tag === 'button');
+  let table;
+  let buttonEl;
+  withTablePillboxDocumentMock((appendedToBody) => {
+    const createFakeElement = global.document.createElement;
+    global.document.createElement = (tag) => {
+      const el = createFakeElement(tag);
+      if (docMock && docMock.onCreateElement) docMock.onCreateElement(el, tag);
+      return el;
+    };
+    tablePillboxStyleInjected = false;
+    table = makeTablePillboxTestTable(tableSpec);
+    table._cells.forEach(c => { c.querySelectorAll = () => []; });
+    registerDataTable(table);
+    buttonEl = appendedToBody.find(e => e._tag === 'button');
+  });
   return { table, buttonEl };
 }
 
@@ -2257,22 +2180,6 @@ function withRightClickSandbox(run) {
     disconnect() {}
   }
 
-  function makeMockElement(tag) {
-    const classes = [];
-    return {
-      tagName: String(tag).toUpperCase(),
-      type: '', className: '', textContent: '',
-      style: {}, dataset: {},
-      classList: {
-        add(c) { if (!classes.includes(c)) classes.push(c); },
-        remove(c) { const i = classes.indexOf(c); if (i >= 0) classes.splice(i, 1); },
-        contains(c) { return classes.includes(c); },
-      },
-      setAttribute() {}, getAttribute() { return null; }, removeAttribute() {},
-      addEventListener() {}, appendChild() {}, parentElement: null,
-    };
-  }
-
   const captureDoc = {
     addEventListener(type, handler) { if (type === 'contextmenu') contextmenuHandler = handler; },
     querySelectorAll: () => [],
@@ -2280,7 +2187,7 @@ function withRightClickSandbox(run) {
     body: { appendChild() {} },
     head: { appendChild() {} },
     documentElement: { appendChild() {} },
-    createElement: makeMockElement,
+    createElement: (tag) => makeFakeElement(tag),
   };
   const sentMessages = [];
   const captureChrome = {
@@ -2941,11 +2848,7 @@ function runPressFixture(setup) {
   // builds overlay elements. The suite's shared document stub has no
   // createElement; supply one for the length of the press.
   const origCreateElement = global.document.createElement;
-  global.document.createElement = () => ({
-    style: {}, classList: { add() {}, remove() {} },
-    appendChild() {}, remove() {}, setAttribute() {},
-    addEventListener() {}, removeEventListener() {},
-  });
+  global.document.createElement = (tag) => makeFakeElement(tag);
   // The first apply injects the highlight style into the document head.
   const origHead = global.document.head;
   if (origHead === undefined) global.document.head = { appendChild() {} };
