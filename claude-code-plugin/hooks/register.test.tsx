@@ -29,8 +29,8 @@ const REPLY_BLOCK = {
 
 const SURFACES = ['terminal', 'desktop', 'vscode', 'mobile'] as const
 
-// In a test, the engine runs no handler of its own after a test's hooks, so
-// each one stands in for the engine's handling of its event. This one replaces the engine's drawing with one Text
+// Nothing sits beneath a test's hooks, so each one stands in for the engine's
+// handling of its event. This one replaces the engine's drawing with one Text
 // that the test can read.
 const engineDrawing = ($, e) => {
   const { Text } = $.ui.resolve(e)
