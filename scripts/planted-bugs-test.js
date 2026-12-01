@@ -616,7 +616,7 @@ async function measureFailureCases(fixture) {
   });
 }
 
-// Each row names the branch measure runs at and the error measure prints,
+// Each row holds the branch measure runs at and the error measure prints,
 // given that branch's commit.
 const MEASURE_ERROR_CASES = [
   { input: '--files naming an HTML file in the product folder', branch: 'html-page', args: ['--files', HTML_FILE],
@@ -629,7 +629,7 @@ const MEASURE_ERROR_CASES = [
 
 async function measureErrorCases(fixture) {
   for (const row of MEASURE_ERROR_CASES) {
-    await check(`measure on ${row.input}: exits 2 with the error naming it`, () => {
+    await check(`measure on ${row.input}: exits 2 and prints the error for that input`, () => {
       const out = path.join(fixture.temp, `${row.branch}-result.json`);
       const run = runScript(fixture, ['measure', '--out', out, '--root', fixture.repo, '--commit', row.branch,
         '--suite', row.htmlSuite ? fixture.htmlSuite : fixture.suite, ...(row.args || [])]);
@@ -762,7 +762,7 @@ function clearLeftovers(fixture) {
 }
 
 async function badRecordCase(fixture) {
-  await check('measure on a suite that writes {} as its record in one planted bug run while other runs go on: exits 2 naming the record, and no suite run, worker copy, or temporary folder is left', async () => {
+  await check('measure on a suite that writes {} as its record in one planted bug run while other runs go on: exits 2 and prints the record's error, and no suite run, worker copy, or temporary folder is left', async () => {
     const runsDir = freshDir(fixture, 'bad-record-runs');
     const out = path.join(fixture.temp, 'bad-record-result.json');
     try {
