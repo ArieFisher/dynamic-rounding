@@ -1,6 +1,7 @@
 /**
- * The lexer and the planted bug table of scripts/planted-bugs.js: reads a
- * product file and lists the planted bugs the table makes in it.
+ * The lexer and the planted bug table of scripts/planted-bugs.js. plantBugs
+ * lexes the text of a product file and lists each planted bug that the table
+ * holds for that text.
  * docs/sprint-plans/test-dedup.md, section 3.2 and the Decisions Log entry on
  * patterns, holds the design.
  * Node standard library only.
@@ -32,8 +33,6 @@ function skipQuoted(text, index) {
   return i + 1;
 }
 
-// Returns the index after the closing backtick, or after a "${" with
-// `opensExpression` set.
 function skipTemplateText(text, index) {
   let i = index;
   while (i < text.length) {
@@ -67,10 +66,10 @@ function regexAllowedAfter(token) {
   return false;
 }
 
-// Comments yield no token, so no planted bug lands in them. Each regular
-// expression, string, and piece of template text yields one 'literal' token
-// holding the range of its text, which only the pattern changes edit, and the
-// lexer treats a slash after it as division.
+// The lexer makes no token for a comment, so no planted bug lands in one. For
+// each regular expression, string, and piece of template text it makes one
+// 'literal' token holding the range of its text; only the pattern changes edit
+// that range, and the lexer treats a slash after the token as division.
 function lexCode(text) {
   const tokens = [];
   const templateBraces = [];
@@ -109,6 +108,7 @@ function lexCode(text) {
       if (ch === '}' && templateBraces[depth] === 0) { templateBraces.pop(); i = resumeTemplate(i + 1); continue; }
       templateBraces[depth] += ch === '{' ? 1 : -1;
     }
+    // A JavaScript parser reads "?." before a digit as "?" and a decimal number, as in `a ?.5 : b`.
     const punct = PUNCTUATORS.find((p) => text.startsWith(p, i) && !(p === '?.' && /\d/.test(text[i + 2] || ''))) || ch;
     push('punct', punct, i);
     i += punct.length;
@@ -184,8 +184,10 @@ function patternUnits(text, token) {
 }
 
 // A planted bug that leaves a regular expression literal invalid would stop
-// its file from loading. String text gets no such check, because its escapes
-// differ from the pattern's; there an invalid pattern counts as invalid.
+// its file from loading. String and template text get no such check, because
+// their escapes differ from the pattern's; there a planted bug that leaves an
+// invalid pattern takes the outcome of its suite run, like any other planted
+// bug.
 function leavesValidRegex(text, token, { start, end, after }) {
   try {
     new RegExp(text.slice(token.textStart, start) + after + text.slice(end, token.textEnd), token.flags);
@@ -213,7 +215,7 @@ function eachUnit(change, test, after) {
     .map((unit) => edit(unit.start, unit.end, after)));
 }
 
-// The text after "(" and any group syntax: "?:", "?=", "?!", "?<=", "?<!",
+// The position after "(" and any group syntax: "?:", "?=", "?!", "?<=", "?<!",
 // or "?<name>".
 function groupBodyStart(units, k) {
   const at = (n) => (units[k + n] || {}).ch;
@@ -225,11 +227,12 @@ function groupBodyStart(units, k) {
   return nameEnd < 0 ? units[k].end : units[nameEnd].end;
 }
 
-// Each alternative of a "|" list goes with the "|" before it, and the first
-// with the "|" after it. In string and template text, text before the first
-// "|" outside any group may continue a pattern begun in other text, so it
-// stays, and so does a last alternative that holds a group the text leaves
-// open, because removing it would leave the parentheses unbalanced.
+// The edit that removes an alternative also removes the "|" before it; for the
+// first alternative, the "|" after it. In string and template text, text
+// before the first "|" outside any group may continue a pattern begun in other
+// text, so it stays, and so does a last alternative that holds a group the
+// text leaves open, because removing it would leave the parentheses
+// unbalanced.
 function alternativeEdits(units, token) {
   const edits = [];
   const close = (frame, end) => {
@@ -262,7 +265,7 @@ function classFirstEdits(units) {
 
 // A "?" after "(" opens group syntax, and one after a quantifier makes that
 // quantifier lazy.
-const NOT_BEFORE_OPTIONAL = ['(', '*', '+', '?', '}'];
+const NOT_BEFORE_QUESTION_QUANTIFIER = ['(', '*', '+', '?', '}'];
 
 const PLANTED_BUG_CHANGES = [
   swap('<', '<='), swap('<=', '<'), swap('>', '>='), swap('>=', '>'),
@@ -284,7 +287,7 @@ const PLANTED_BUG_CHANGES = [
   },
   forceIfCondition('true'),
   forceIfCondition('false'),
-  eachUnit('? quantifier removed', (unit, before) => unit.ch === '?' && !NOT_BEFORE_OPTIONAL.includes(before.ch), ''),
+  eachUnit('? quantifier removed', (unit, before) => unit.ch === '?' && !NOT_BEFORE_QUESTION_QUANTIFIER.includes(before.ch), ''),
   eachUnit('* to +', (unit) => unit.ch === '*', '+'),
   eachUnit('+ quantifier removed', (unit) => unit.ch === '+', ''),
   eachUnit('anchor removed', (unit) => unit.ch === '^' || unit.ch === '$', ''),
