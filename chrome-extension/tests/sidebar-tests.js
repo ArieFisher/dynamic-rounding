@@ -791,7 +791,7 @@
       sentTabMessages.length, 1);
     eq('settings publish delivery: failed delivery adds the unbound class',
       bodyClasses.has('unbound'), true);
-    eq('settings publish delivery: a failed delivery turns the sidebar pillbox off',
+    eq('settings publish delivery: failed delivery flips the enabled checkbox off',
       enabledEl.checked, false);
     eq('settings publish delivery: failed delivery sets #status to the unbound message',
       statusEl.textContent, 'Right-click a table to connect it here.');
@@ -1089,7 +1089,7 @@
     eq('menu toggle: the bus registered its message listener', messageListeners.length, 1);
     if (typeof contextmenuHandler !== 'function' || messageListeners.length === 0) return;
 
-    // The right-click that opens the menu: discovers, marks, and activates
+    // The right-click that opens the menu: finds, registers, and activates
     // the grid — exactly what a real menu use does before intent:menuClicked.
     contextmenuHandler({ target: clickTarget });
     eq('menu toggle: the right-click activated the grid',
@@ -1103,10 +1103,10 @@
     sentMessages.length = 0;
     fireMessage({ topic: 'intent:menuClicked' });
 
-    eq('menu toggle: the menu toggle on the active table writes off to its table settings',
+    eq('menu-toggle record: the menu toggle on the connected table writes the table\'s off',
       model.getTableSettings(gridEl).enabled, false);
     const notices = sentMessages.filter((m) => m.topic === 'state:settingsChanged');
-    eq('menu toggle: the menu toggle sends the table\'s settings to the sidebar — off, from a page-side writer',
+    eq('menu toggle: after the menu toggle, the settings notice holds the table\'s settings — off, from a page-side writer',
       notices.map((m) => [m.settings.enabled, m.source]), [[false, 'page']]);
   } finally {
     delete global.__i275_DR_MODEL;

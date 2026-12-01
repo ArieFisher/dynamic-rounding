@@ -287,7 +287,7 @@ function appendSampleRow(el, className, fromText, numText) {
   return cells;
 }
 
-// The step header on the first row, and one worked example on the second.
+// The step header on the first line, and one worked example on the second.
 // The content script sends a max magnitude whenever it sends a sample.
 function renderTopPreview(el, rows, offset, maxMag) {
   el.innerHTML = '';
@@ -301,7 +301,7 @@ function renderTopPreview(el, rows, offset, maxMag) {
     'e.g. ' + formatSample(num), formatSample(roundWithOffset(num, offset)));
 }
 
-// One row per sample: the sample with its order of magnitude label, then the
+// One line per sample: the sample with its order of magnitude label, then the
 // rounded value with the step it rounds to, e.g. "5,234 (1k+) → 5,000 (500)".
 function renderOtherPreview(el, rows, offset) {
   el.innerHTML = '';
