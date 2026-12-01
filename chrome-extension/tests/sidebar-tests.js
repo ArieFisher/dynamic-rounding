@@ -3134,3 +3134,20 @@ const CAPTURE_REMARKS_PLACEHOLDERS = {
       h.statusEl.textContent, SIDEBAR_UNBOUND_PROMPT);
   });
 })();
+
+(function drawControlsOffsetHalfwayBetweenStops() {
+  // A value halfway between two stops takes the one that comes first on the track.
+  const TIE_CASES = [[-1.75, 0], [-1.25, 1], [-0.375, 3], [0.125, 5], [0.375, 6], [0.75, 7]];
+  withSidebarStatus((h) => {
+    const lens = sidebarLens(h);
+    for (const [offset, stop] of TIE_CASES) {
+      answerActiveTableRead(h, {
+        settings: Object.assign({}, DR_DEFAULTS, { offsetTop: offset, offsetOther: offset }),
+        samples: { top: [], other: [] }, maxMag: 0,
+      });
+      h.dispatch({ topic: 'state:tableSwitched' });
+      eq('draw controls: an offset of ' + offset + ', halfway between two stops, draws the thumbs on stop ' + stop,
+        [lens.indexOf(h.el('topThumb')), lens.indexOf(h.el('otherThumb'))], [stop, stop]);
+    }
+  });
+})();
