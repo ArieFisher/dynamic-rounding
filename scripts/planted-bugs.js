@@ -172,8 +172,8 @@ function listPlantedBugs(root, commit, suite, filesOption) {
     .split('\0').filter((file) => file.endsWith('.js') && isProductPath(suite, file));
   const files = filesOption ? filesOption.split(',').map((file) => file.trim()) : productFiles;
   const outside = files.filter((file) => !productFiles.includes(file));
-  if (outside.length) throw new ScriptError(`not a product file at ${commit}: ${outside.join(', ')}`);
-  if (!files.length) throw new ScriptError(`no product files under ${suite.productDir} at ${commit}`);
+  if (outside.length) throw new ScriptError(`not a JavaScript product file at ${commit}: ${outside.join(', ')}`);
+  if (!files.length) throw new ScriptError(`no JavaScript product files under ${suite.productDir} at ${commit}`);
   const bugs = files.flatMap((file) => plantBugs(file, git(root, 'show', `${commit}:${file}`)));
   return bugs.map((bug, id) => ({ id, ...bug }));
 }
@@ -320,7 +320,7 @@ function summarizeCleanRuns(runs, command) {
   }));
   const broken = assertions.filter((assertion) => assertion.broken);
   if (broken.length) {
-    throw new ScriptError(`the clean suite fails in every run:\n  ${broken.map((assertion) => assertion.id).join('\n  ')}`);
+    throw new ScriptError(`these assertions fail in every clean run:\n  ${broken.map((assertion) => assertion.id).join('\n  ')}`);
   }
   const stable = assertions.filter((assertion) => !assertion.flaky);
   const slowestMs = Math.max(...runs.map((run) => run.elapsedMs));
