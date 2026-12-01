@@ -762,7 +762,7 @@ function clearLeftovers(fixture) {
 }
 
 async function badRecordCase(fixture) {
-  await check('measure on a suite that writes {} as its record in one planted bug run while other runs go on: exits 2 and prints the record's error, and no suite run, worker copy, or temporary folder is left', async () => {
+  await check('measure on a suite that writes {} as its record in one planted bug run while other runs go on: exits 2 and prints an error about the record, and no suite run, worker copy, or temporary folder is left', async () => {
     const runsDir = freshDir(fixture, 'bad-record-runs');
     const out = path.join(fixture.temp, 'bad-record-result.json');
     try {
