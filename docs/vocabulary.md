@@ -58,7 +58,7 @@ Figures that describe what one lens does to one dataset. Each one reads a list o
 | lens control | The control at the top of the sidebar, under the title, where the user changes `offset_top` and `offset_other`. | — | The user sets `offset_top` to -1 in the lens control. | `\blens control(s\|es)?\b` | — |
 | lens preview | Sample values from several orders of magnitude, before and after simplification. | preview band | The lens preview shows samples from several orders of magnitude, before and after simplification. | `\blens preview(s\|es)?\b` | `\bpreview band` |
 | sample | One value shown in the lens preview. | — | One sample in the lens preview shows 266,453 beside 270,000. | `\bsample(s\|es)?\b` | — |
-| toast | The on-page notice for the newest extension error: one element at the page's bottom right holding the log row's text, removed by a click or after five seconds. For a second row, the toast view replaces the text and restarts the delay, so the page holds one toast while a warning repeats. | — | A toast at the page's bottom right shows the newest extension error. | `\btoast(s\|es)?\b` | — |
+| toast | The on-page notice for the newest extension error: one element at the page's bottom right holding the log row's text, removed by a click or after five seconds. For a second row, the toast view replaces the text and restarts the delay; the comment in the `show` function of `chrome-extension/toast-view.js` holds the reason. | — | A toast at the page's bottom right shows the newest extension error. | `\btoast(s\|es)?\b` | — |
 
 ## Reading a cell
 

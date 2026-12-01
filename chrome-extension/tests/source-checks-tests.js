@@ -2157,16 +2157,16 @@ checkIndexDeclaresOnlyPackageObject('dr-table', 'DR_TABLE');
     toast ? toast.textContent : null, 'Dynamic Rounding: toast probe one');
   eq('toast: the toast is a status region for assistive technology',
     toast ? toast.getAttribute('role') : null, 'status');
-  eq('toast: the view injects its stylesheet once',
+  eq('toast: after one error row, the page holds one toast stylesheet',
     appended.filter((el) => el._tag === 'style' && el.textContent.includes(view.TOAST_CLASS)).length, 1);
-  eq('toast: after one error row, the view sets one timer for the hide delay',
+  eq('toast: after one error row, the hide delay starts',
     timers.length === 1 && timers[0].ms === view.TOAST_HIDE_MS, true);
 
   model.recordError({ at: 'x', level: 'warn', text: 'toast probe two', stack: null });
   eq('toast: after a second error row, the page holds one toast with the second row\'s text',
     { count: appended.filter(isToast).length, text: toast ? toast.textContent : null },
     { count: 1, text: 'toast probe two' });
-  eq('toast: after a second error row, the view clears the first timer and sets a second',
+  eq('toast: after a second error row, the hide delay restarts',
     { firstTimerCleared: cleared.includes(1), timers: timers.length },
     { firstTimerCleared: true, timers: 2 });
 
@@ -2179,7 +2179,7 @@ checkIndexDeclaresOnlyPackageObject('dr-table', 'DR_TABLE');
     !!second && second !== toast && second.textContent === 'toast probe three', true);
   if (second) second._listeners.click[0]();
   eq('toast: after a click on the toast, the page holds no toast', appended.some(isToast), false);
-  eq('toast: the stylesheet is injected once for the page\'s life',
+  eq('toast: after a toast that follows the hide, the page still holds one stylesheet',
     appended.filter((el) => el._tag === 'style').length, 1);
   eq('toast: the view logs nothing', /DR_LOG\./.test(toastViewCode), false);
 })();
