@@ -693,13 +693,11 @@
   });
 })();
 
-// --- (f) Grid magnitude basis freeze: roundTable
-// freezes max_mag on first sight into DR_MODEL.setTableMaxMagnitude and every
-// later reapplyRounding reuses that frozen value (see the frozenMaxMag
-// entry in the pass settings header above simplifyTableCells in content.js).
-// offsetTop/offsetOther are
-// deliberately set apart so a magnitude-driven bucket flip is visible in the
-// formatted output, not just in the stored number. ---
+// --- (f) The magnitude freeze: roundTable stores the max magnitude at the
+// first simplification, and every later re-apply pass reads it (see
+// frozenMaxMag in the pass settings above simplifyTableCells in content.js).
+// offsetTop and offsetOther differ, so a change of band shows in the written
+// text, not just in the stored number. ---
 (function registrySprint_gridMagnitudeFrozenAtFirstSight() {
   let ctx;
   try {
@@ -711,7 +709,7 @@
 
     eq('magnitude freeze: 555 rounds via offsetTop (max_mag=2, within numTop of itself)',
       cell555.childNodes[0].nodeValue, '560');
-    eq('magnitude freeze: DR_MODEL freezes maxMagnitude at 2 on first sight',
+    eq('magnitude freeze: after the first simplification the max magnitude is 2',
       DR_MODEL.getTableMaxMagnitude(grid.wrapperEl), 2);
 
     // Simulate scroll bringing a magnitude-9 row into view alongside the
@@ -727,12 +725,11 @@
     obs.trigger([{ type: 'characterData', target: cell555.childNodes[0] }]);
     flushTimers(pendingTimers);
 
-    // If the basis recomputed from the now-visible magnitude-9 row (the
-    // parent's behavior), 555 would fall out of the top bucket and round to
-    // "600" (offsetOther) instead. HEAD must keep "560".
+    // A max magnitude computed again from the magnitude-9 row would move 555
+    // into the other band and round it to "600".
     eq('magnitude freeze: after a scroll-triggered reapply exposing a magnitude-9 row, 555 KEEPS the magnitude-2 basis ("560"), not a recomputed magnitude-9 basis ("600")',
       cell555.childNodes[0].nodeValue, '560');
-    eq('magnitude freeze: DR_MODEL.getTableMaxMagnitude never shifts off the frozen value',
+    eq('magnitude freeze: after the re-apply pass the max magnitude stays 2',
       DR_MODEL.getTableMaxMagnitude(grid.wrapperEl), 2);
   } finally {
     if (ctx) {
@@ -743,14 +740,9 @@
   }
 })();
 
-// --- (f) continued: an off-and-back-on round trip clears the frozen basis
-// (resetTable sets maxMagnitude back to null) and re-freezes fresh from
-// whatever is visible at the moment of the second press — it does NOT
-// preserve the basis established by the first round. This is the registry's
-// actual behavior, documented here so a reviewer can judge whether
-// "frozen at first sight" was meant to survive a round trip.
-//
-// The round trip runs through a reset, which clears the frozen basis. ---
+// --- (f) continued: a toggle off and on computes the max magnitude again
+// from the rows on the screen at the second press (see "magnitude freeze" in
+// docs/vocabulary.md). ---
 (function registrySprint_offAndOnRoundTripReFreezesRatherThanPreserving() {
   let ctx;
   try {
@@ -761,7 +753,7 @@
 
     eq('toggle round trip: initial freeze is at max_mag=2 ("560")',
       cell555.childNodes[0].nodeValue, '560');
-    eq('toggle round trip: DR_MODEL holds the frozen basis before any toggle',
+    eq('toggle round trip: before any toggle the max magnitude is 2',
       DR_MODEL.getTableMaxMagnitude(grid.wrapperEl), 2);
 
     // Scroll in a magnitude-9 row BEFORE the off press, so the "first sight"
@@ -780,7 +772,7 @@
     applyTableSettings(grid.wrapperEl);
     eq('round trip: the off press clears the display back to "555"',
       cell555.childNodes[0].nodeValue, '555');
-    eq('round trip: the off press clears the frozen basis',
+    eq('round trip: after the off press the table holds no max magnitude',
       DR_MODEL.getTableMaxMagnitude(grid.wrapperEl), null);
 
     DR_MODEL.setTableSettings(grid.wrapperEl, Object.assign({}, applyOpts, { enabled: true }), 'page');
@@ -2098,7 +2090,7 @@ function issue328SettingsOf(table) {
       [false, false, false]);
     eq('fingerprint recovery: the discarded table was active, so the active table clears',
       DR_MODEL.getActiveTable() === null, true);
-    eq('fingerprint recovery: the sidebar is told to re-read, so it shows the no-table state (#506)',
+    eq('fingerprint recovery: the sidebar is told to re-read, so it shows the unbound state (#506)',
       sent.filter((m) => m.topic === 'state:previewSamplesChanged').length, 1);
     eq('fingerprint recovery: the press stops, so it makes no settings write', writes(), 0);
   });
