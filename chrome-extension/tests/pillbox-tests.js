@@ -1,6 +1,6 @@
 // The table pillbox on each data table (table-pillbox-view.js).
 
-// --- The pulse's animation, and the whole-table outline when no cell matches ---
+// --- Animation parameters and dispatch ---
 
 // CSS string: capture style.textContent from ensureHighlightStyleInjected().
 // We patch document.createElement to intercept the style element before injection.
@@ -1688,6 +1688,10 @@ const CLIP_PANEL_BOX = { top: 100, bottom: 700, left: 0, right: 1000, width: 100
 // =============================================================================
 // A press on another table's table pillbox moves the active table
 // =============================================================================
+//
+// Helper: create a real table pillbox via createTablePillbox with DOM stubs,
+// then return { buttonEl, sentMessages } so callers can dispatch events and
+// inspect chrome.runtime.sendMessage calls.
 //
 // The caller is responsible for resetting lastRightClickedTable before and
 // after each sub-test, and for restoring chrome.runtime.sendMessage.
