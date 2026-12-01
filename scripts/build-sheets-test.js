@@ -5,7 +5,7 @@
  * The committed Sheets library and plugin library are the build's outputs, so
  * these cases check the build and its check from outside: each committed file
  * matches a build of the committed sources, the check fails on every kind of
- * stale file and prints the build command, the Sheets file runs as one Apps
+ * stale file and prints the build command, the Sheets library runs as one Apps
  * Script file, and the plugin library loads as one ES module.
  *
  * Cases that edit a source run in a scratch copy of the build script and its
@@ -74,7 +74,7 @@ function sectionFiles(built) {
 }
 
 // The shared library files the build includes, read from the section markers
-// in the built Sheets file. Every marker but the entry source's holds one.
+// in the built Sheets library. Every marker but the entry source's holds one.
 function libraryFiles(built) {
   const files = sectionFiles(built);
   if (files.length === 0 || files[files.length - 1] !== ENTRY) {
@@ -87,7 +87,7 @@ function libraryFiles(built) {
   return library;
 }
 
-// The plugin library's sources that the Sheets file does not hold, read from
+// The plugin library's sources that the Sheets library does not hold, read from
 // the plugin library's section markers.
 function pluginOnlySources(read) {
   const library = libraryFiles(read(OUTPUT));
@@ -404,7 +404,7 @@ function staleCases() {
     (dir) => appendLine(path.join(dir, ENTRY), '// an edit with no rebuild'));
   expectStale('an edit to the license header without a rebuild fails the check',
     (dir) => appendLine(path.join(dir, HEADER), '// an edit with no rebuild'));
-  expectStale('a hand edit to the Sheets file fails the check',
+  expectStale('a hand edit to the Sheets library fails the check',
     (dir) => appendLine(path.join(dir, OUTPUT), '// a hand edit'));
   expectStale('a version change in the Sheets entry source without a rebuild fails the check', (dir) => {
     const file = path.join(dir, ENTRY);
@@ -413,7 +413,7 @@ function staleCases() {
     if (changed === text) throw new Error('the Sheets entry source holds no [VERSION] line');
     fs.writeFileSync(file, changed);
   });
-  expectStale('a missing Sheets file fails the check',
+  expectStale('a missing Sheets library fails the check',
     (dir) => fs.rmSync(path.join(dir, OUTPUT)));
 
   check('a rebuild after a source edit passes the check again', () => {
@@ -502,7 +502,7 @@ function declarationReadCases() {
 function builtFileCases() {
   const built = readRoot(OUTPUT);
 
-  check('the Sheets file declares each top-level name once', () => {
+  check('the Sheets library declares each top-level name once', () => {
     const names = topLevelNames(built);
     for (const name of ['ROUND_DYNAMIC', 'roundWithOffset', 'roundValueSetAware', 'EPSILON']) {
       if (!names.includes(name)) return 'the read found no top-level ' + name;
@@ -518,19 +518,19 @@ function builtFileCases() {
       ? null : lines.length + ' declaration lines, ' + names.length + ' names read';
   });
 
-  check('the Sheets file references no require, import, export, module, or process', () => {
+  check('the Sheets library references no require, import, export, module, or process', () => {
     const found = tokenize(built)
       .filter((t) => t.type === 'word' && FORBIDDEN_IDENTIFIERS.includes(t.value))
       .map((t) => t.value);
     return found.length === 0 ? null : 'references ' + [...new Set(found)].join(', ');
   });
 
-  check('the Sheets file compiles as one classic script', () => {
+  check('the Sheets library compiles as one classic script', () => {
     new vm.Script(built, { filename: OUTPUT });
     return null;
   });
 
-  check('the Sheets file runs by eval with no Node globals and ROUND_DYNAMIC returns a value', () => {
+  check('the Sheets library runs by eval with no Node globals and ROUND_DYNAMIC returns a value', () => {
     const context = vm.createContext({});
     vm.runInContext(built, context, { filename: OUTPUT });
     const single = vm.runInContext('ROUND_DYNAMIC(1234)', context);
@@ -548,12 +548,12 @@ function builtFileCases() {
     return null;
   });
 
-  check('the Sheets file carries the version line of the Sheets entry source', () => {
+  check('the Sheets library carries the version line of the Sheets entry source', () => {
     const line = /^ \* \[VERSION\] .*$/m;
     const entry = readRoot(ENTRY).match(line);
     const output = built.match(line);
     if (!entry) return 'the Sheets entry source holds no [VERSION] line';
-    if (!output || output[0] !== entry[0]) return 'the Sheets file holds ' + (output && output[0]);
+    if (!output || output[0] !== entry[0]) return 'the Sheets library holds ' + (output && output[0]);
     return null;
   });
 
