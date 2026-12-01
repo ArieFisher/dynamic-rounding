@@ -536,15 +536,16 @@
   eq('one mechanism: every topic name follows the family:name style', allNamed, true);
 })();
 
-// --- A cross-context topic is deliverable inside the context that publishes it ---
+// --- No context publishes a cross-context intent topic it also subscribes to ---
 //
 // publish() hands the topic to same-context subscribers before it reaches the
-// carrier. Every topic here crosses contexts, so one context publishing an
-// intent or a request it also receives would run its own handler on the way
-// out. No such topic pairs that way today, and this fails at the commit if
-// one starts to. State-change topics stay out of the scan: the model publishes
-// a state change, and every view redraws from it, including a view in the
-// model's own context, such as the table pillbox view.
+// carrier, so one context publishing a crossing intent it also subscribes to
+// would run its own handler on the way out. No such topic pairs that way
+// today, and this fails at the commit if one starts to. Request topics stay
+// out of the scan: request() sends only to a tab, never to its own context,
+// and publish() throws on a request topic. State-change topics stay out too:
+// the model publishes a state change, and every view redraws from it,
+// including a view in the model's own context, such as the table pillbox view.
 (function noContextPublishesWhatItSubscribes() {
   // Keyed by context, not by file: the content script's context loads
   // table-pillbox-view.js and app/model.js into the same scope as content.js, so a
@@ -556,19 +557,18 @@
     'the service worker': fs.readFileSync(path.join(__dirname, 'background.js'), 'utf8'),
   };
   const CROSSING = Object.keys(DR_BUS.TOPICS).filter((t) =>
-    DR_BUS.TOPICS[t].route !== null && DR_BUS.TOPICS[t].family !== 'state-change');
+    DR_BUS.TOPICS[t].route !== null && DR_BUS.TOPICS[t].family === 'intent');
   // With no topic to scan, the check below passes on nothing.
-  eq('one direction: the scan has cross-context topics to check', CROSSING.length > 0, true);
+  eq('one direction: the scan has cross-context intent topics to check', CROSSING.length > 0, true);
   const bothEnds = [];
   const callsWith = (verb, topic) => new RegExp(verb + "\\(\\s*'" + topic + "'");
   for (const [context, src] of Object.entries(SOURCES)) {
     for (const topic of CROSSING) {
       const publishes = callsWith('publish', topic).test(src);
-      const receives = callsWith('subscribe', topic).test(src) ||
-        callsWith('respond', topic).test(src);
-      if (publishes && receives) bothEnds.push(context + ' -> ' + topic);
+      const subscribes = callsWith('subscribe', topic).test(src);
+      if (publishes && subscribes) bothEnds.push(context + ' -> ' + topic);
     }
   }
-  eq('one direction: no context both publishes and receives the same crossing intent or request',
+  eq('one direction: no context both publishes and subscribes to the same crossing intent',
     bothEnds, []);
 })();
