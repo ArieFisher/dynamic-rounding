@@ -179,6 +179,29 @@
   // Adversarial fp-noise: 49.99995 must NOT round to '50'.
   eq('regression-trunc: formatSample(49.99995) -> "49.9999" (fp-noise, not "50")',
      fmtSample(49.99995), '49.9999');
+
+  // -----------------------------------------------------------------
+  // The decimal threshold: a value of 100 or more shows no decimals, a
+  // smaller one shows its decimals with trailing zeros dropped.
+  // -----------------------------------------------------------------
+  const THRESHOLD_CASES = [
+    [100.5, '100'],
+    [100.0001, '100'],
+    [-100.5, '-100'],
+    [101.25, '101'],
+    [99.5, '99.5'],
+    [-99.5, '-99.5'],
+    [50.25, '50.25'],
+    [1.50000001, '1.5'],
+    [1.0001, '1.0001'],
+    [0.5, '0.5'],
+    [1.5e-7, '0'],
+    [-1.5e-7, '0'],
+  ];
+  for (const [input, expected] of THRESHOLD_CASES) {
+    eq('formatSample decimal threshold: formatSample(' + input + ') -> "' + expected + '"',
+      fmtSample(input), expected);
+  }
 })();
 
 // ---------------------------------------------------------------------------
@@ -2037,6 +2060,368 @@ const SIDEBAR_UNBOUND_PROMPT = 'Right-click a table to connect it here.';
       beforeRematch - before, 1);
     eq('lens keyboard: a press that brings the other thumb level with the top thumb sends one settings write',
       writeCount() - beforeRematch, 1);
+  } finally {
+    h.restore();
+  }
+})();
+
+// ---------------------------------------------------------------------------
+// Lens control: a drag, an arrow key, and the coupling of the two thumbs.
+// The nine stops run from the track's left end to its right end, in the order
+// -2, -1.5, -1, -0.25, -0.5, 0, 0.25, 0.5, 1. The default offsets rest on
+// the fifth stop.
+// ---------------------------------------------------------------------------
+const LENS_STOPS = [-2, -1.5, -1, -0.25, -0.5, 0, 0.25, 0.5, 1];
+const LENS_DEFAULT_STOP = 4;
+
+// Run one lens control test on a fresh sidebar whose thumbs rest on the
+// given stops, with the track sized.
+function withSidebarLens(topStop, otherStop, body) {
+  const h = makeIssue251SidebarHarness();
+  if (!h) {
+    eq('lens control: source files (defaults/rounding/reader/bus) present in manifest', false, true);
+    return;
+  }
+  try {
+    eq('lens control: sidebar.js loaded with no stub gaps', h.evalError, null);
+    if (h.evalError !== null) return;
+    const lens = sidebarLens(h);
+    lens.draw(LENS_STOPS[topStop], LENS_STOPS[otherStop]);
+    body(h, lens, h.el('topThumb'), h.el('otherThumb'));
+  } finally {
+    h.restore();
+  }
+}
+
+(function lensDragTopThumbAcrossStops() {
+  // Each row: the x of the press as a stop index (or a raw x), and the stop the
+  // thumbs rest on. A press left of the track takes the first stop, a press
+  // right of it takes the last.
+  const DRAG_CASES = [
+    ['at the first stop', (lens) => lens.xOfStop(0), 0],
+    ['at the second stop', (lens) => lens.xOfStop(1), 1],
+    ['at the third stop', (lens) => lens.xOfStop(2), 2],
+    ['at the fourth stop', (lens) => lens.xOfStop(3), 3],
+    ['at the sixth stop', (lens) => lens.xOfStop(5), 5],
+    ['at the seventh stop', (lens) => lens.xOfStop(6), 6],
+    ['at the eighth stop', (lens) => lens.xOfStop(7), 7],
+    ['at the last stop', (lens) => lens.xOfStop(8), 8],
+    ['on the first column\'s left edge', () => 100, 0],
+    ['on the column edge between the third and fourth stops', () => 100 + 3 * 100, 3],
+    ['just before the column edge between the third and fourth stops', () => 100 + 3 * 100 - 1, 2],
+    ['on the last column\'s right edge', () => 1000, 8],
+    ['left of the track', () => 20, 0],
+    ['right of the track', () => 2500, 8],
+  ];
+  for (const [label, xOf, stop] of DRAG_CASES) {
+    withSidebarLens(LENS_DEFAULT_STOP, LENS_DEFAULT_STOP, (h, lens, topThumb, otherThumb) => {
+      topThumb.fire('pointerdown', { clientX: xOf(lens), cancelable: true, preventDefault() {} });
+      eq('lens drag: a press on the top thumb ' + label + ' moves both thumbs to stop ' + stop,
+        [lens.indexOf(topThumb), lens.indexOf(otherThumb)], [stop, stop]);
+      const writes = lens.writes();
+      eq('lens drag: a press on the top thumb ' + label + ' sends one write of the stop to both offsets',
+        stop === LENS_DEFAULT_STOP ? writes.length : writes.map((w) => [w.offsetTop, w.offsetOther]),
+        stop === LENS_DEFAULT_STOP ? 0 : [[LENS_STOPS[stop], LENS_STOPS[stop]]]);
+    });
+  }
+})();
+
+(function lensDragFollowsThePointerAndEnds() {
+  withSidebarLens(LENS_DEFAULT_STOP, LENS_DEFAULT_STOP, (h, lens, topThumb, otherThumb) => {
+    let prevented = 0;
+    topThumb.fire('pointerdown', { clientX: lens.xOfStop(6), cancelable: true,
+      preventDefault() { prevented++; } });
+    eq('lens drag: a cancelable press is cancelled', prevented, 1);
+    topThumb.fire('pointerdown', { clientX: lens.xOfStop(6), cancelable: false,
+      preventDefault() { prevented++; } });
+    eq('lens drag: a press that cannot be cancelled is not cancelled', prevented, 1);
+    h.fireDocument('pointerup', {});
+
+    h.tabMessages.length = 0;
+    topThumb.fire('pointerdown', { clientX: lens.xOfStop(1), cancelable: true, preventDefault() {} });
+    h.fireDocument('pointermove', { clientX: lens.xOfStop(7) });
+    eq('lens drag: moving the pointer to the eighth stop moves both thumbs there',
+      [lens.indexOf(topThumb), lens.indexOf(otherThumb)], [7, 7]);
+    h.fireDocument('pointermove', { clientX: lens.xOfStop(2) });
+    eq('lens drag: moving the pointer back to the third stop moves both thumbs there',
+      [lens.indexOf(topThumb), lens.indexOf(otherThumb)], [2, 2]);
+    eq('lens drag: each stop change sends a write, and the last write holds the stop reached',
+      [lens.writes().length, lens.writes().pop().offsetTop], [3, LENS_STOPS[2]]);
+
+    h.fireDocument('pointerup', {});
+    h.fireDocument('pointermove', { clientX: lens.xOfStop(8) });
+    eq('lens drag: after the pointer is released, moving it leaves the thumbs where they are',
+      [lens.indexOf(topThumb), lens.indexOf(otherThumb)], [2, 2]);
+    eq('lens drag: after a release no drag listener remains on the document',
+      ['pointermove', 'pointerup', 'pointercancel'].map((type) => h.documentListenerCount(type)),
+      [0, 0, 0]);
+
+    topThumb.fire('pointerdown', { clientX: lens.xOfStop(3), cancelable: true, preventDefault() {} });
+    h.fireDocument('pointercancel', {});
+    h.fireDocument('pointermove', { clientX: lens.xOfStop(8) });
+    eq('lens drag: after the pointer is cancelled, moving it leaves the thumbs where they are',
+      [lens.indexOf(topThumb), lens.indexOf(otherThumb)], [3, 3]);
+    eq('lens drag: after a cancel no drag listener remains on the document',
+      ['pointermove', 'pointerup', 'pointercancel'].map((type) => h.documentListenerCount(type)),
+      [0, 0, 0]);
+  });
+
+  withSidebarLens(LENS_DEFAULT_STOP, LENS_DEFAULT_STOP, (h, lens, topThumb) => {
+    const captured = [];
+    topThumb.setPointerCapture = (id) => { captured.push(id); };
+    topThumb.fire('pointerdown', { clientX: lens.xOfStop(6), pointerId: 7, cancelable: true, preventDefault() {} });
+    h.fireDocument('pointerup', {});
+    topThumb.fire('pointerdown', { clientX: lens.xOfStop(2), cancelable: true, preventDefault() {} });
+    h.fireDocument('pointerup', {});
+    eq('lens drag: a press with a pointer ID captures the pointer on the thumb, and one without does not',
+      captured, [7]);
+  });
+
+  withSidebarLens(LENS_DEFAULT_STOP, LENS_DEFAULT_STOP, (h, lens, topThumb, otherThumb) => {
+    topThumb.setPointerCapture = () => { throw new Error('no such pointer'); };
+    topThumb.fire('pointerdown', { clientX: lens.xOfStop(6), pointerId: 7, cancelable: true, preventDefault() {} });
+    eq('lens drag: a pointer that cannot be captured still drags the thumbs',
+      [lens.indexOf(topThumb), lens.indexOf(otherThumb)], [6, 6]);
+  });
+})();
+
+(function lensDragOtherThumbUncouples() {
+  withSidebarLens(LENS_DEFAULT_STOP, LENS_DEFAULT_STOP, (h, lens, topThumb, otherThumb) => {
+    const lensEl = h.el('lensControl');
+    eq('lens coupling: thumbs on the same stop show as coupled',
+      [otherThumb.classList.contains('coupled'), lensEl.classList.contains('coupled')], [true, true]);
+
+    otherThumb.fire('pointerdown', { clientX: lens.xOfStop(1), cancelable: true, preventDefault() {} });
+    eq('lens coupling: a press on the other thumb moves that thumb alone',
+      [lens.indexOf(topThumb), lens.indexOf(otherThumb)], [LENS_DEFAULT_STOP, 1]);
+    eq('lens coupling: the other thumb\'s write changes the other offset alone',
+      lens.writes().map((w) => [w.offsetTop, w.offsetOther]),
+      [[LENS_STOPS[LENS_DEFAULT_STOP], LENS_STOPS[1]]]);
+    eq('lens coupling: a press on the other thumb shows the thumbs as uncoupled',
+      [otherThumb.classList.contains('coupled'), lensEl.classList.contains('coupled')], [false, false]);
+    h.fireDocument('pointerup', {});
+    eq('lens coupling: releasing the other thumb on another stop leaves the thumbs uncoupled',
+      [otherThumb.classList.contains('coupled'), lensEl.classList.contains('coupled')], [false, false]);
+
+    topThumb.fire('pointerdown', { clientX: lens.xOfStop(7), cancelable: true, preventDefault() {} });
+    eq('lens coupling: with the thumbs uncoupled, the top thumb moves alone',
+      [lens.indexOf(topThumb), lens.indexOf(otherThumb)], [7, 1]);
+    h.fireDocument('pointerup', {});
+    eq('lens coupling: releasing the top thumb on another stop leaves the thumbs uncoupled',
+      otherThumb.classList.contains('coupled'), false);
+
+    otherThumb.fire('pointerdown', { clientX: lens.xOfStop(7), cancelable: true, preventDefault() {} });
+    h.fireDocument('pointerup', {});
+    eq('lens coupling: dragging the other thumb back to the top thumb\'s stop couples them again',
+      [otherThumb.classList.contains('coupled'), lensEl.classList.contains('coupled')], [true, true]);
+    topThumb.fire('pointerdown', { clientX: lens.xOfStop(3), cancelable: true, preventDefault() {} });
+    eq('lens coupling: after recoupling, the top thumb moves the other thumb along',
+      [lens.indexOf(topThumb), lens.indexOf(otherThumb)], [3, 3]);
+    h.fireDocument('pointerup', {});
+
+    otherThumb.fire('pointerdown', { clientX: lens.xOfStop(0), cancelable: true, preventDefault() {} });
+    h.fireDocument('pointerup', {});
+    topThumb.fire('pointerdown', { clientX: lens.xOfStop(0), cancelable: true, preventDefault() {} });
+    h.fireDocument('pointerup', {});
+    eq('lens coupling: dragging the top thumb onto the other thumb\'s stop couples them again',
+      otherThumb.classList.contains('coupled'), true);
+  });
+
+  withSidebarLens(2, 6, (h, lens, topThumb, otherThumb) => {
+    eq('lens coupling: a sidebar drawn with different offsets shows the thumbs as uncoupled',
+      otherThumb.classList.contains('coupled'), false);
+    otherThumb.fire('pointerdown', { clientX: lens.xOfStop(2), cancelable: true, preventDefault() {} });
+    eq('lens coupling: a press on the other thumb at the top thumb\'s stop writes that stop',
+      lens.writes().map((w) => [w.offsetTop, w.offsetOther]), [[LENS_STOPS[2], LENS_STOPS[2]]]);
+    h.fireDocument('pointerup', {});
+    eq('lens coupling: releasing the other thumb at the top thumb\'s stop couples them',
+      otherThumb.classList.contains('coupled'), true);
+  });
+})();
+
+(function lensArrowKeys() {
+  // Each row: the key, the stop it moves a thumb to from the fifth stop, and
+  // the stops at each end. An arrow to the right or up moves one stop right;
+  // an arrow to the left or down moves one stop left.
+  const KEY_CASES = [
+    ['ArrowRight', 1], ['ArrowUp', 1], ['ArrowLeft', -1], ['ArrowDown', -1],
+  ];
+  for (const [key, delta] of KEY_CASES) {
+    for (const which of ['top', 'other']) {
+      withSidebarLens(LENS_DEFAULT_STOP, LENS_DEFAULT_STOP, (h, lens, topThumb, otherThumb) => {
+        let prevented = 0;
+        const thumb = which === 'top' ? topThumb : otherThumb;
+        thumb.fire('keydown', { key, preventDefault() { prevented++; } });
+        const expectTop = which === 'top' ? LENS_DEFAULT_STOP + delta : LENS_DEFAULT_STOP;
+        eq('lens keys: ' + key + ' on the ' + which + ' thumb moves it one stop ' +
+          (delta > 0 ? 'right' : 'left') + ', and the top thumb takes the other along',
+          [lens.indexOf(topThumb), lens.indexOf(otherThumb)],
+          which === 'top' ? [expectTop, expectTop] : [LENS_DEFAULT_STOP, LENS_DEFAULT_STOP + delta]);
+        eq('lens keys: ' + key + ' on the ' + which + ' thumb is cancelled and sends one write',
+          [prevented, lens.writes().length], [1, 1]);
+        eq('lens keys: ' + key + ' on the ' + which + ' thumb writes the new stop',
+          lens.writes().map((w) => [w.offsetTop, w.offsetOther])[0],
+          which === 'top'
+            ? [LENS_STOPS[LENS_DEFAULT_STOP + delta], LENS_STOPS[LENS_DEFAULT_STOP + delta]]
+            : [LENS_STOPS[LENS_DEFAULT_STOP], LENS_STOPS[LENS_DEFAULT_STOP + delta]]);
+        eq('lens keys: ' + key + ' on the ' + which + ' thumb shows the coupling as ' +
+          (which === 'top' ? 'kept' : 'broken'),
+          otherThumb.classList.contains('coupled'), which === 'top');
+      });
+    }
+  }
+
+  // At an end, a press toward it holds the thumb and sends no write.
+  const END_CASES = [
+    ['ArrowLeft', 0], ['ArrowDown', 0], ['ArrowRight', 8], ['ArrowUp', 8],
+  ];
+  for (const [key, end] of END_CASES) {
+    for (const which of ['top', 'other']) {
+      withSidebarLens(end, end, (h, lens, topThumb, otherThumb) => {
+        const thumb = which === 'top' ? topThumb : otherThumb;
+        thumb.fire('keydown', { key, preventDefault() {} });
+        eq('lens keys: ' + key + ' on the ' + which + ' thumb at stop ' + end + ' keeps both thumbs there',
+          [lens.indexOf(topThumb), lens.indexOf(otherThumb)], [end, end]);
+        eq('lens keys: ' + key + ' on the ' + which + ' thumb at stop ' + end + ' sends no write',
+          lens.writes().length, 0);
+        eq('lens keys: ' + key + ' on the ' + which + ' thumb at stop ' + end + ' leaves the thumbs coupled',
+          otherThumb.classList.contains('coupled'), true);
+      });
+    }
+  }
+
+  // A key that is not an arrow does nothing, and is not cancelled.
+  for (const key of ['Enter', ' ', 'a', 'Home', 'Tab', 'PageUp']) {
+    withSidebarLens(LENS_DEFAULT_STOP, LENS_DEFAULT_STOP, (h, lens, topThumb, otherThumb) => {
+      let prevented = 0;
+      topThumb.fire('keydown', { key, preventDefault() { prevented++; } });
+      otherThumb.fire('keydown', { key, preventDefault() { prevented++; } });
+      eq('lens keys: the "' + key + '" key moves no thumb, sends no write, and is not cancelled',
+        [lens.indexOf(topThumb), lens.indexOf(otherThumb), lens.writes().length, prevented],
+        [LENS_DEFAULT_STOP, LENS_DEFAULT_STOP, 0, 0]);
+    });
+  }
+
+  // The other thumb, pressed toward the top thumb, recouples; the next top
+  // press moves both.
+  withSidebarLens(5, 4, (h, lens, topThumb, otherThumb) => {
+    otherThumb.fire('keydown', { key: 'ArrowRight', preventDefault() {} });
+    eq('lens keys: a press that brings the other thumb to the top thumb\'s stop couples them',
+      [lens.indexOf(otherThumb), otherThumb.classList.contains('coupled')], [5, true]);
+    topThumb.fire('keydown', { key: 'ArrowRight', preventDefault() {} });
+    eq('lens keys: after recoupling, a top thumb press moves both thumbs',
+      [lens.indexOf(topThumb), lens.indexOf(otherThumb)], [6, 6]);
+  });
+
+  // The other thumb at the top thumb's stop is coupled, and a press toward the
+  // end it already holds breaks nothing.
+  withSidebarLens(2, 6, (h, lens, topThumb, otherThumb) => {
+    topThumb.fire('keydown', { key: 'ArrowRight', preventDefault() {} });
+    eq('lens keys: with the thumbs uncoupled, a top thumb press moves the top thumb alone',
+      [lens.indexOf(topThumb), lens.indexOf(otherThumb), otherThumb.classList.contains('coupled')],
+      [3, 6, false]);
+  });
+})();
+
+(function lensThumbsShowTheirValue() {
+  withSidebarLens(1, 7, (h, lens, topThumb, otherThumb) => {
+    eq('lens control: each thumb\'s value reads as its offset',
+      [topThumb.getAttribute('aria-valuenow'), otherThumb.getAttribute('aria-valuenow')],
+      [String(LENS_STOPS[1]), String(LENS_STOPS[7])]);
+    eq('lens control: each thumb sits at the centre of its stop\'s column, as a percentage of the track',
+      [topThumb.style.left, otherThumb.style.left],
+      [(1.5 / 9 * 100) + '%', (7.5 / 9 * 100) + '%']);
+    topThumb.fire('keydown', { key: 'ArrowRight', preventDefault() {} });
+    eq('lens control: a key press updates the moved thumb\'s value',
+      topThumb.getAttribute('aria-valuenow'), String(LENS_STOPS[2]));
+  });
+})();
+
+// ---------------------------------------------------------------------------
+// Drawing the controls from a settings object: every control shows its
+// setting, and a setting the object lacks shows the shipped default.
+// ---------------------------------------------------------------------------
+(function drawControlsFromSettings() {
+  const h = makeIssue251SidebarHarness();
+  if (!h) {
+    eq('draw controls: source files (defaults/rounding/reader/bus) present in manifest', false, true);
+    return;
+  }
+  try {
+    eq('draw controls: sidebar.js loaded with no stub gaps', h.evalError, null);
+    if (h.evalError !== null) return;
+    const lens = sidebarLens(h);
+    const topThumb = h.el('topThumb');
+    const otherThumb = h.el('otherThumb');
+    const switchNames = Object.keys(DR_DEFAULTS).filter((key) => key.startsWith('simplify'));
+    eq('draw controls: the shipped defaults hold switches to draw (fails closed on an empty list)',
+      switchNames.length > 0, true);
+
+    // Alternate the switches against their defaults, so a control that keeps
+    // its default fails.
+    const drawn = Object.assign({}, DR_DEFAULTS, {
+      enabled: !DR_DEFAULTS.enabled,
+      dateGranularity: 'drawn-date-step',
+      timeGranularity: 'drawn-time-step',
+      rangeExpr: 'F4:H9',
+      offsetTop: 0.5,
+      offsetOther: -1,
+    });
+    switchNames.forEach((name) => { drawn[name] = !DR_DEFAULTS[name]; });
+    answerActiveTableRead(h, { settings: drawn, samples: { top: [], other: [] }, maxMag: 0 });
+    h.dispatch({ topic: 'state:tableSwitched' });
+    eq('draw controls: the pillbox, both steps, and the range expression show the settings',
+      [h.enabledEl.checked, h.el('dateGranularity').value, h.el('timeGranularity').value, h.rangeExprEl.value],
+      [drawn.enabled, 'drawn-date-step', 'drawn-time-step', 'F4:H9']);
+    eq('draw controls: each switch shows its setting',
+      switchNames.map((name) => h.el(name).checked), switchNames.map((name) => drawn[name]));
+    eq('draw controls: the thumbs show the settings\' offsets, uncoupled',
+      [lens.indexOf(topThumb), lens.indexOf(otherThumb), otherThumb.classList.contains('coupled')],
+      [7, 2, false]);
+
+    // A switch holding a number draws as on or off.
+    const truthy = Object.assign({}, DR_DEFAULTS);
+    switchNames.forEach((name, i) => { truthy[name] = i % 2 === 0 ? 1 : 0; });
+    answerActiveTableRead(h, { settings: truthy, samples: { top: [], other: [] }, maxMag: 0 });
+    h.dispatch({ topic: 'state:tableSwitched' });
+    eq('draw controls: a switch setting of 1 draws on and 0 draws off',
+      switchNames.map((name) => h.el(name).checked), switchNames.map((name, i) => i % 2 === 0));
+
+    // A setting the object lacks takes the shipped default.
+    answerActiveTableRead(h, { settings: { enabled: true }, samples: { top: [], other: [] }, maxMag: 0 });
+    h.dispatch({ topic: 'state:tableSwitched' });
+    eq('draw controls: settings holding only the pillbox draw every other control at its default',
+      [h.enabledEl.checked, h.el('dateGranularity').value, h.el('timeGranularity').value, h.rangeExprEl.value,
+        lens.indexOf(topThumb), lens.indexOf(otherThumb), otherThumb.classList.contains('coupled')],
+      [true, DR_DEFAULTS.dateGranularity, DR_DEFAULTS.timeGranularity, DR_DEFAULTS.rangeExpr,
+        LENS_STOPS.indexOf(DR_DEFAULTS.offsetTop), LENS_STOPS.indexOf(DR_DEFAULTS.offsetOther),
+        DR_DEFAULTS.offsetTop === DR_DEFAULTS.offsetOther]);
+    eq('draw controls: settings holding only the pillbox draw each switch at its default',
+      switchNames.map((name) => h.el(name).checked), switchNames.map((name) => !!DR_DEFAULTS[name]));
+
+    answerActiveTableRead(h, { settings: null, samples: { top: [], other: [] }, maxMag: 0 });
+    h.dispatch({ topic: 'state:tableSwitched' });
+    eq('draw controls: a null settings object draws the defaults',
+      [h.enabledEl.checked, h.rangeExprEl.value], [DR_DEFAULTS.enabled, DR_DEFAULTS.rangeExpr]);
+
+    // Offsets: a value on a stop takes that stop, a value off the stops takes
+    // the nearest one, and equal stops draw coupled.
+    const OFFSET_CASES = [
+      [-2, -2, 0, 0], [-1.5, -1.5, 1, 1], [-1, -1, 2, 2], [-0.25, -0.25, 3, 3], [-0.5, -0.5, 4, 4],
+      [0, 0, 5, 5], [0.25, 0.25, 6, 6], [0.5, 0.5, 7, 7], [1, 1, 8, 8],
+      [-9, 9, 0, 8], [0.3, 0.2, 6, 6], [0.6, -0.4, 7, 4], [-0.1, 0.1, 5, 5],
+    ];
+    for (const [top, other, topStop, otherStop] of OFFSET_CASES) {
+      answerActiveTableRead(h, {
+        settings: Object.assign({}, DR_DEFAULTS, { offsetTop: top, offsetOther: other }),
+        samples: { top: [], other: [] }, maxMag: 0,
+      });
+      h.dispatch({ topic: 'state:tableSwitched' });
+      eq('draw controls: offsets ' + top + ' and ' + other + ' draw the thumbs on stops ' + topStop +
+        ' and ' + otherStop + ', ' + (topStop === otherStop ? 'coupled' : 'uncoupled'),
+        [lens.indexOf(topThumb), lens.indexOf(otherThumb), otherThumb.classList.contains('coupled')],
+        [topStop, otherStop, topStop === otherStop]);
+    }
   } finally {
     h.restore();
   }

@@ -2837,6 +2837,31 @@ function makeIssue251SidebarHarness(opts) {
 }
 
 /**
+ * Read a sidebar harness through its lens control: where each thumb stands,
+ * as a stop index from the left, and the settings the sidebar wrote. The fake
+ * track spans 900 pixels from x = 100, so each of the nine stop columns is
+ * 100 pixels wide.
+ * @param {object} h - A harness from makeIssue251SidebarHarness.
+ * @returns {object} indexOf(thumb): a thumb's stop index; xOfStop(k): the x of the centre of stop k's column; draw(top, other): redraw the controls from a model whose offsets are these; writes(): the settings of every write sent.
+ */
+function sidebarLens(h) {
+  h.track.setBox({ left: 100, width: 900 });
+  const settingsWrites = () => h.tabMessages
+    .filter((m) => m.topic === 'request:applySettings').map((m) => m.settings);
+  return {
+    indexOf(thumb) { return Math.round(parseFloat(thumb.style.left) * 9 / 100 - 0.5); },
+    xOfStop(k) { return 100 + k * 100 + 50; },
+    draw(top, other) {
+      h.modelSettings.offsetTop = top;
+      h.modelSettings.offsetOther = other;
+      h.dispatch({ topic: 'state:tableSwitched' });
+      h.tabMessages.length = 0;
+    },
+    writes: settingsWrites,
+  };
+}
+
+/**
  * Give an event target the tag a selector test reads. The sidebar harness's
  * elements match no selector, and a listener that sorts clicks by selector
  * needs a target that answers as its tag would. Only tag-name selectors
