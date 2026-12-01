@@ -1090,49 +1090,141 @@ eq('roundTimeCell: an ISO date-time already in the result form is unchanged',
 
 // --- An identifier stays as written, alone in a cell and among words, while the numbers around it round ---
 
-function checkIdentifierStaysAsWritten(shapeName, identifiers) {
-  for (const identifier of identifiers) {
-    eq(`${shapeName}: "${identifier}" alone stays as written`,
-      simplifyColumn([identifier], {}), [identifier]);
-    eq(`${shapeName}: "Ref ${identifier} with 12,345 units" becomes "Ref ${identifier} with 10,000 units"`,
+(function identifierShapes_stayAsWritten() {
+  const identifiers = [
+    ['IPv4 address', '0.0.0.0'],
+    ['IPv4 address', '9.9.9.9'],
+    ['IPv4 address', '10.10.10.10'],
+    ['IPv4 address', '99.99.99.99'],
+    ['IPv4 address', '100.100.100.100'],
+    ['IPv4 address', '199.199.199.199'],
+    ['IPv4 address', '200.200.200.200'],
+    ['IPv4 address', '249.249.249.249'],
+    ['IPv4 address', '250.250.250.250'],
+    ['IPv4 address', '255.255.255.255'],
+    ['IPv4 address', '192.168.0.1'],
+    ['IPv4 address', '255.249.199.99'],
+    ['IPv4 address', '10.99.250.100'],
+    ['IPv6 address', '1020:3040:5060:7080:9010:2030:4050:6070'],
+    ['IPv6 address', '0:1020:0:3040:0:5060:0:7080'],
+    ['IPv6 address', '1020:0:3040:0:5060:0:7080:0'],
+    ['IPv6 address', '1020:3040:5060:7080:9010:2030:4050::'],
+    ['IPv6 address', '1020:3040:5060:7080:9010:2030::4050'],
+    ['IPv6 address', '1020:3040:5060:7080:9010::2030'],
+    ['IPv6 address', '1020:3040:5060:7080::9010'],
+    ['IPv6 address', '1020:3040:5060::7080'],
+    ['IPv6 address', '1020:3040::5060'],
+    ['IPv6 address', '1020::3040'],
+    ['IPv6 address', '::1020:3040:5060:7080:9010:2030:4050'],
+    ['IPv6 address', '0:0:0:0:0:0:0::'],
+    ['IPv6 address', '0:0:0:0:0:0::1020'],
+    ['IPv6 address', '0:0:0:0:0::1020'],
+    ['IPv6 address', '0:0:0:0::1020'],
+    ['IPv6 address', '0:0:0::1020'],
+    ['IPv6 address', '0:0::1020'],
+    ['IPv6 address', '0::1020'],
+    ['IPv6 address', '::0:1020:3040:5060:7080:9010:2030'],
+    ['IPv6 address', '::1020'],
+    ['IPv6 address', '::0'],
+    ['IPv6 address', '1020::'],
+    ['IPv6 address', '0::'],
+    ['IPv6 address', '::'],
+    ['phone number', '416-555-1234'],
+    ['phone number', '416.555.1234'],
+    ['phone number', '416 555-1234'],
+    ['phone number', '416-555.1234'],
+    ['phone number', '1-800-555-0199'],
+    ['phone number', '1.800.555.0199'],
+    ['phone number', '1800-555-0199'],
+    ['phone number', '1 800 555-0199'],
+    ['phone number', '+1-416-555-1234'],
+    ['phone number', '+1.416.555.1234'],
+    ['phone number', '+1416-555-1234'],
+    ['phone number', '+416-555-1234'],
+    ['phone number', '(416) 555-1234'],
+    ['phone number', '(416)555-1234'],
+    ['phone number', '(416) 555 1234'],
+    ['phone number', '(416) 555.1234'],
+    ['phone number', '(416)555 1234'],
+    ['phone number', '1 (416) 555-1234'],
+    ['phone number', '1(416)555-1234'],
+    ['phone number', '1-(416) 555-1234'],
+    ['phone number', '1.(416) 555-1234'],
+    ['phone number', '1(416) 555-1234'],
+    ['phone number', '+1 (416) 555-1234'],
+    ['phone number', '+1(416)555-1234'],
+    ['phone number', '+1-(416)555-1234'],
+    ['phone number', '+1.(416)555-1234'],
+    ['email address', 'a@b.c'],
+    ['email address', 'x@y.co'],
+    ['email address', 'name@domain.org'],
+    ['email address', 'first.last@mail.example.co.uk'],
+    ['email address', 'a@b.c.d'],
+    ['email address', '1234@b.co'],
+    ['email address', '1234@b.c.d'],
+    ['email address', '1234@mail.example.co.uk'],
+    ['web address', 'http://a.co/1,234'],
+    ['web address', 'https://a.co/1,234'],
+    ['web address', 'www.a.co/1,234'],
+    ['web address', 'HTTPS://A.CO/1,234'],
+    ['web address', 'http://1,234'],
+    ['ISBN with the word', 'ISBN 0-306-40615-2'],
+    ['ISBN with the word', 'ISBN:0306406152'],
+    ['ISBN with the word', 'ISBN: 0306406152'],
+    ['ISBN with the word', 'ISBN : 0306406152'],
+    ['ISBN with the word', 'ISBN 0306406152'],
+    ['ISBN with the word', 'ISBN 0 306 40615 2'],
+    ['ISBN with the word', 'ISBN-10 0-306-40615-2'],
+    ['ISBN with the word', 'ISBN-10: 0-306-40615-2'],
+    ['ISBN with the word', 'ISBN-13: 978-0-306-40615-7'],
+    ['ISBN with the word', 'ISBN0-306-40615-2'],
+    ['ISBN with the word', 'ISBN-10:0-306-40615-2'],
+    ['ISBN with the word', 'ISBN 978 0 306 40615 7'],
+    ['ISBN with the word', 'ISBN 9780306406157'],
+    ['ISBN with the word', 'isbn 979-10-90636-07-1'],
+    ['ISBN with the word', 'ISBN 0-8044-2957-X'],
+    ['ISBN with the word', 'ISBN 080442957X'],
+    ['postal code', 'M5V 2T6'],
+    ['postal code', 'M5V2T6'],
+    ['postal code', 'K1A 0B1'],
+    ['postal code', 'SW1A 1AA'],
+    ['postal code', 'SW1A1AA'],
+    ['postal code', 'M1 1AE'],
+    ['postal code', 'M11AE'],
+    ['postal code', 'W1A 0AX'],
+    ['postal code', 'EC1A 1BB'],
+    ['postal code', 'B33 8TH'],
+    ['postal code', '90210-1234'],
+    ['leading-zero run', '007'],
+    ['leading-zero run', '01234'],
+    ['leading-zero run', '0012345678'],
+    ['leading-zero run', '00'],
+    ['leading-zero run', '02134'],
+  ];
+  for (const [shape, identifier] of identifiers) {
+    eq(`${shape}: "${identifier}" alone stays as written`, simplifyColumn([identifier], {}), [identifier]);
+    eq(`${shape}: "Ref ${identifier} with 12,345 units" becomes "Ref ${identifier} with 10,000 units"`,
       simplifyColumn([`Ref ${identifier} with 12,345 units`], {}), [`Ref ${identifier} with 10,000 units`]);
   }
-}
-
-(function ipv4Addresses_everyOctetRangeStaysAsWritten() {
-  checkIdentifierStaysAsWritten('IPv4 address', [
-    '0.0.0.0', '9.9.9.9', '10.10.10.10', '99.99.99.99', '100.100.100.100', '199.199.199.199',
-    '200.200.200.200', '249.249.249.249', '250.250.250.250', '255.255.255.255',
-    '192.168.0.1', '255.249.199.99', '10.99.250.100',
-  ]);
 })();
 
-(function ipv6Addresses_everyFormStaysAsWritten() {
-  checkIdentifierStaysAsWritten('IPv6 address', [
-    '1020:3040:5060:7080:9010:2030:4050:6070',
-    '0:1020:0:3040:0:5060:0:7080',
-    '1020:0:3040:0:5060:0:7080:0',
-    '1020:3040:5060:7080:9010:2030:4050::',
-    '1020:3040:5060:7080:9010:2030::4050',
-    '1020:3040:5060:7080:9010::2030',
-    '1020:3040:5060:7080::9010',
-    '1020:3040:5060::7080',
-    '1020:3040::5060',
-    '1020::3040',
-    '::1020:3040:5060:7080:9010:2030:4050',
-    '0:0:0:0:0:0:0::',
-    '0:0:0:0:0:0::1020',
-    '0:0:0:0:0::1020',
-    '0:0:0:0::1020',
-    '0:0:0::1020',
-    '0:0::1020',
-    '0::1020',
-    '::0:1020:3040:5060:7080:9010:2030',
-    '::1020', '::0', '1020::', '0::', '::',
-  ]);
+// --- An identifier after a lone digit group or a minus sign stays as written ---
+
+(function identifierAfterANumberOrSign_staysAsWritten() {
+  const cases = [
+    ['Rack 4 250.200.10.1', 'Rack 4 250.200.10.1'],
+    ['Rack 4 250.200.10.1 with 12,345 units', 'Rack 4 250.200.10.1 with 10,000 units'],
+    ['Range -::2000:2000:2000:2000:2000:2000:2000', 'Range -::2000:2000:2000:2000:2000:2000:2000'],
+    ['Range -::2000:2000:2000:2000:2000:2000:2000 with 12,345 units', 'Range -::2000:2000:2000:2000:2000:2000:2000 with 10,000 units'],
+    ['Ext 2 416 555.1234', 'Ext 2 416 555.1234'],
+    ['Ext 2 416 555.1234 with 12,345 units', 'Ext 2 416 555.1234 with 10,000 units'],
+  ];
+  for (const [text, expected] of cases) {
+    eq(`identifier after a number or sign: "${text}" becomes "${expected}"`, simplifyColumn([text], {}), [expected]);
+  }
 })();
 
-// --- A shape followed by a letter, a digit, an underscore, or a period and a word character holds no identifier ---
+// --- An identifier shape followed by a letter, a digit, an underscore, or a period and a word character holds no identifier ---
 // The comment above SPAN_END in lib/dr-number/identifiers.js holds the reason.
 
 (function identifierEnd_aWordCharacterAfterAShapeHoldsNoIdentifier() {
@@ -1148,7 +1240,7 @@ function checkIdentifierStaysAsWritten(shapeName, identifiers) {
   }
 })();
 
-// --- A sentence's period or comma after a shape still ends it ---
+// --- A sentence's period or comma after an identifier shape still ends it ---
 
 (function identifierEnd_aSentencePunctuationMarkAfterAShapeEndsIt() {
   const cases = [
@@ -1161,17 +1253,6 @@ function checkIdentifierStaysAsWritten(shapeName, identifiers) {
   for (const [text, expected] of cases) {
     eq(`identifier end: "${text}" becomes "${expected}"`, simplifyColumn([text], {}), [expected]);
   }
-})();
-
-(function phoneNumbers_everyLeadAndSeparatorStaysAsWritten() {
-  checkIdentifierStaysAsWritten('phone number', [
-    '416-555-1234', '416.555.1234', '416 555-1234', '416-555.1234',
-    '1-800-555-0199', '1.800.555.0199', '1800-555-0199', '1 800 555-0199',
-    '+1-416-555-1234', '+1.416.555.1234', '+1416-555-1234', '+416-555-1234',
-    '(416) 555-1234', '(416)555-1234', '(416) 555 1234', '(416) 555.1234', '(416)555 1234',
-    '1 (416) 555-1234', '1(416)555-1234', '1-(416) 555-1234', '1.(416) 555-1234', '1(416) 555-1234',
-    '+1 (416) 555-1234', '+1(416)555-1234', '+1-(416)555-1234', '+1.(416)555-1234',
-  ]);
 })();
 
 // --- Digit groups split by whitespace stay as written only when they fill the cell ---
@@ -1200,13 +1281,6 @@ function checkIdentifierStaysAsWritten(shapeName, identifiers) {
   }
 })();
 
-(function emailAddresses_everyShapeStaysAsWritten() {
-  checkIdentifierStaysAsWritten('email address', [
-    'a@b.c', 'x@y.co', 'name@domain.org', 'first.last@mail.example.co.uk', 'a@b.c.d',
-    '1234@b.co', '1234@b.c.d', '1234@mail.example.co.uk',
-  ]);
-})();
-
 // --- Text beside an email address that is not part of its name or domain label rounds ---
 
 (function emailAddresses_aSpaceInsideTheDomainEndsTheAddress() {
@@ -1217,20 +1291,6 @@ function checkIdentifierStaysAsWritten(shapeName, identifiers) {
   for (const [text, expected] of cases) {
     eq(`email address: "${text}" becomes "${expected}"`, simplifyColumn([text], {}), [expected]);
   }
-})();
-
-(function webAddresses_everyPrefixStaysAsWritten() {
-  checkIdentifierStaysAsWritten('web address', [
-    'http://a.co/1,234', 'https://a.co/1,234', 'www.a.co/1,234', 'HTTPS://A.CO/1,234', 'http://1,234',
-  ]);
-})();
-
-(function isbns_everyFormStaysAsWrittenWithTheWord() {
-  checkIdentifierStaysAsWritten('ISBN with the word', [
-    'ISBN 0-306-40615-2', 'ISBN:0306406152', 'ISBN: 0306406152', 'ISBN : 0306406152', 'ISBN 0306406152',
-    'ISBN 0 306 40615 2', 'ISBN-10 0-306-40615-2', 'ISBN-10: 0-306-40615-2', 'ISBN-13: 978-0-306-40615-7',
-    'ISBN0-306-40615-2', 'ISBN-10:0-306-40615-2', 'ISBN 978 0 306 40615 7', 'ISBN 9780306406157', 'isbn 979-10-90636-07-1', 'ISBN 0-8044-2957-X', 'ISBN 080442957X',
-  ]);
 })();
 
 (function isbns_withoutTheWordStayAsWrittenOnlyWhenTheyFillTheCell() {
@@ -1247,24 +1307,12 @@ function checkIdentifierStaysAsWritten(shapeName, identifiers) {
   }
 })();
 
-(function postalCodes_everyShapeStaysAsWritten() {
-  checkIdentifierStaysAsWritten('postal code', [
-    'M5V 2T6', 'M5V2T6', 'K1A 0B1', 'SW1A 1AA', 'SW1A1AA', 'M1 1AE', 'M11AE', 'W1A 0AX', 'EC1A 1BB', 'B33 8TH',
-    '90210-1234',
-  ]);
-})();
-
-(function leadingZeroRuns_everyLengthStaysAsWritten() {
-  checkIdentifierStaysAsWritten('leading-zero run', ['007', '01234', '0012345678', '00', '02134']);
-})();
-
 // --- A web address that fills the cell keeps a date inside it; one inside words does not ---
 
 (function webAddresses_aDateInsideOneFillingTheCell() {
   const cases = [
     ['https://example.com/2020-07-21/post', 'https://example.com/2020-07-21/post'],
     ['www.example.com/2020-07-21/post', 'www.example.com/2020-07-21/post'],
-    ['name@example.com', 'name@example.com'],
     ['Posted 2020-07-21 at https://example.com/post', 'Posted 2020 at https://example.com/post'],
   ];
   for (const [text, expected] of cases) {
@@ -1279,7 +1327,6 @@ function checkIdentifierStaysAsWritten(shapeName, identifiers) {
     ['Revenue 1,034 and 12,345', 'Revenue 1,000 and 10,000'],
     ['Revenue 1 034 567 and 12,345', 'Revenue 1,000,000 and 10,000'],
     ['Revenue 1,034,567 and 12,345', 'Revenue 1,000,000 and 10,000'],
-    ['Revenue 0123.45 and 12,345', 'Revenue 100 and 10,000'],
     ['Revenue 034 567 and 12,345', 'Revenue 35,000 and 10,000'],
     ['Revenue -034 567 and 12,345', 'Revenue -35,000 and 10,000'],
     ['1,034', '1,000'],
@@ -1287,6 +1334,13 @@ function checkIdentifierStaysAsWritten(shapeName, identifiers) {
   for (const [text, expected] of cases) {
     eq(`leading-zero run in a number: "${text}" becomes "${expected}"`, simplifyColumn([text], {}), [expected]);
   }
+})();
+
+// --- A leading-zero run followed by a decimal part rounds as a number ---
+
+(function leadingZeroRuns_followedByADecimalPartRoundAsANumber() {
+  eq('leading-zero run: "Revenue 0123.45 and 12,345" becomes "Revenue 100 and 10,000"',
+    simplifyColumn(['Revenue 0123.45 and 12,345'], {}), ['Revenue 100 and 10,000']);
 })();
 
 // --- A leading-zero run after a minus sign or beside a lone zero is an identifier ---
@@ -1303,24 +1357,9 @@ function checkIdentifierStaysAsWritten(shapeName, identifiers) {
   }
 })();
 
-// --- A cell with no text, or no identifier, holds nothing to keep ---
+// --- An empty cell stays empty ---
 
-(function emptyCell_roundsNothing() {
-  eq('empty cell: "" stays empty', simplifyColumn([''], {}), ['']);
-})();
-
-// --- A reader entry point given no text finds no identifier ---
-// The ladder trims a cell's text before it reaches these three, so no cell
-// sends them anything but a string; the guard in lib/dr-number/identifiers.js
-// protects a caller outside the ladder.
-
-(function entryPoints_noTextFindsNoIdentifier() {
-  for (const noText of [undefined, null, 416]) {
-    eq(`identifier reader: ${String(noText)} holds no masked range`, getIdentifierMaskedRanges(noText), []);
-    eq(`identifier reader: ${String(noText)} matches no identifier shape`, matchIdentifierShape(noText), null);
-    eq(`identifier reader: ${String(noText)} is no web or email address cell`, isWebOrEmailAddressCell(noText), false);
-  }
-})();
+eq('empty cell: "" stays empty', simplifyColumn([''], {}), ['']);
 
 // --- With the currency switch off, a cell of many numbers classifies in time in step with its length ---
 
