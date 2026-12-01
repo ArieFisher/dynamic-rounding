@@ -9,7 +9,8 @@ String-formatted inputs (percent signs, currency signs, group marks, Unicode
 dashes, bracketed numbers) only get parsed by the pandas integration's
 round_dynamic_series: the core round_dynamic() function never parses strings
 at all, it only accepts already-numeric values and passes anything else
-through unchanged. round_dynamic_series is therefore the "matching function"
+through unchanged, or raises ValueError when enforce_numeric is True.
+round_dynamic_series is therefore the "matching function"
 for this table.
 """
 

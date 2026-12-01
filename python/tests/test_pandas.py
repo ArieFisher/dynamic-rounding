@@ -43,28 +43,59 @@ class TestTypePreservation:
         assert isinstance(result[0], float)
 
 
-class TestStringRounding:
-    """A formatted string rounds as the number it holds, and a value that is not a number passes through unchanged."""
+class TestStringParsing:
+    """Tests for JS-compatible string parsing in pandas."""
+    
+    def test_parses_currency_dollar(self):
+        s = pd.Series(["$1,200"])
+        result = round_dynamic_series(s)
+        # 1200 rounds to 1000 with default offset -0.5
+        assert result[0] == 1000.0
+    
+    def test_parses_currency_euro(self):
+        s = pd.Series(["€1,200"])
+        result = round_dynamic_series(s)
+        # 1200 rounds to 1000 with default offset -0.5
+        assert result[0] == 1000.0
+    
+    def test_parses_accounting_parentheses(self):
+        s = pd.Series(["(500)"])
+        result = round_dynamic_series(s)
+        assert result[0] == -500.0
+    
+    def test_parses_mixed_formats(self):
+        s = pd.Series(["$1,200", "(500)", "4,428,910.41"])
+        result = round_dynamic_series(s)
+        # Values get rounded with default offset -0.5
+        assert result[0] == 1000.0   # 1200 → 1000
+        assert result[1] == -500.0   # 500 → 500
+        assert result[2] == 4500000.0
+    
+    def test_unparseable_passes_through(self):
+        s = pd.Series(["hello", 1000])
+        result = round_dynamic_series(s)
+        assert result[0] == "hello"
+        assert result[1] == 1000
 
-    @pytest.mark.parametrize("value,expected", [
-        ("$1,200", 1000.0),
-        ("€1,200", 1000.0),
-        ("(500)", -500.0),
-        ("4,428,910.41", 4500000.0),
-        ("1 034 567", 1000000.0),
-        ("1 234 567", 1000000.0),
-        ("$ 1 234.56", 1000.0),
-        ("hello", "hello"),
-        (1000, 1000),
-        # A line break never groups digits.
-        ("1 234\n567", "1 234\n567"),
-        ("416 555 1234", "416 555 1234"),
-        ("2024 12", "2024 12"),
-        ("1 234,56", "1 234,56"),
-    ])
-    def test_value_returns_its_rounded_number_or_itself(self, value, expected):
-        result = round_dynamic_series(pd.Series([value]))
-        assert result[0] == expected
+    def test_parses_space_grouped_thousands(self):
+        s = pd.Series(["1 034 567", "1 034 567", "$ 1 234.56"])
+        result = round_dynamic_series(s)
+        assert result[0] == 1000000.0
+        assert result[1] == 1000000.0
+        assert result[2] == 1000.0
+
+    def test_a_line_break_never_groups_digits(self):
+        s = pd.Series(["1 234\n567", "1 234 567"])
+        result = round_dynamic_series(s)
+        assert result[0] == "1 234\n567"
+        assert result[1] == 1000000.0
+
+    def test_spaced_digits_outside_the_group_shape_pass_through(self):
+        s = pd.Series(["416 555 1234", "2024 12", "1 234,56"])
+        result = round_dynamic_series(s)
+        assert result[0] == "416 555 1234"
+        assert result[1] == "2024 12"
+        assert result[2] == "1 234,56"
 
 
 class TestEnforceNumeric:

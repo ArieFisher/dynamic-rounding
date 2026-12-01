@@ -28,9 +28,11 @@ from . import _round_with_offset, _validate_offset, _preserve_type, DEFAULT_OFFS
 CLEAN_REGEX = re.compile(r'[$€£¥%]|(?<![0-9])\s+|\s+(?![\s0-9])')
 PARENS_REGEX = re.compile(r'^\((.+)\)$')
 # The group shape: a first group of one to three digits, then groups of
-# exactly three, each after one group mark: a comma in US style, or a run of
-# whitespace other than a line break, because a line break never groups
-# digits. [0-9] rather than \d, because \d matches non-ASCII digits in Python.
+# exactly three, each after one group mark, a comma in US style or
+# whitespace. A group mark counts only in this shape and only before the
+# decimal dot, so "13,63", "1.234,56" and "416 555 1234" are not numbers. A
+# run with no group mark goes to float(). [0-9] rather than \d, because \d
+# matches non-ASCII digits in Python.
 GROUP_SHAPE_REGEX = re.compile(r'^[+-]?[0-9]{1,3}(?:,[0-9]{3})+$')
 GROUP_SPACE_SHAPE_REGEX = re.compile(r'^[+-]?[0-9]{1,3}(?:[^\S\r\n]+[0-9]{3})+$')
 WHITESPACE_REGEX = re.compile(r'\s+')
