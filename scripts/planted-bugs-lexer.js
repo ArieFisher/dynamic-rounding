@@ -1,7 +1,7 @@
 /**
  * The lexer and the planted bug table of scripts/planted-bugs.js. plantBugs
- * lexes the text of a product file and lists each planted bug that the table
- * holds for that text.
+ * lexes the text of a product file and lists each planted bug that the
+ * table's changes produce in that text.
  * docs/sprint-plans/test-dedup.md, section 3.2 and the Decisions Log entry on
  * patterns, holds the design.
  * Node standard library only.
@@ -68,8 +68,8 @@ function regexAllowedAfter(token) {
 
 // The lexer makes no token for a comment, so no planted bug lands in one. For
 // each regular expression, string, and piece of template text it makes one
-// 'literal' token holding the range of its text; only the pattern changes edit
-// that range, and the lexer treats a slash after the token as division.
+// 'literal' token holding the range of its text; only the pattern changes apply
+// to that range, and the lexer treats a slash after the token as division.
 function lexCode(text) {
   const tokens = [];
   const templateBraces = [];
@@ -227,7 +227,7 @@ function groupBodyStart(units, k) {
   return nameEnd < 0 ? units[k].end : units[nameEnd].end;
 }
 
-// The edit that removes an alternative also removes the "|" before it; for the
+// The edit that removes an alternative also spans the "|" before it; for the
 // first alternative, the "|" after it. In string and template text, text
 // before the first "|" outside any group may continue a pattern begun in other
 // text, so it stays, and so does a last alternative that holds a group the
