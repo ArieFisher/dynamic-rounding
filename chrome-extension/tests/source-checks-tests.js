@@ -2,7 +2,7 @@
 
 // --- Manifest invariants ---
 // NOTE: These are static-analysis proxies only. Whether Chrome grants the tab
-// permission on a toolbar icon click, and whether the context menu visually
+// permission on a toolbar icon click, and whether the right-click menu visually
 // works, cannot be verified in this Node harness — those require a live browser.
 
 (function toolbarIconOpensSidebar() {
@@ -91,9 +91,9 @@
     return;
   }
 
-  // Sidebar UI defaults live in constants.js (single source of
-  // truth shared with content.js). The HTML must NOT hard-code checked /
-  // selected attributes — they would shadow the JS-applied defaults.
+  // The shipped defaults live in constants.js, which content.js reads too. A
+  // checked or selected attribute in the HTML can show a value other than
+  // the shipped default before sidebar.js draws the controls.
   eq('sidebar-defaults: sidebar.html does not hard-code "checked" attributes',
     /<input[^>]*checked/i.test(sidebarHtml), false);
   eq('sidebar-defaults: sidebar.html does not hard-code "selected" options',
@@ -187,7 +187,7 @@
 // The CSS string injected by ensureTablePillboxStyleInjected contains a
 //       :focus-visible rule with `outline` and `!important`.
 
-(function accessibilityAC2_focusVisibleCSS() {
+(function accessibility_focusVisibleCSS() {
   const src = allContentSrc; // table pillbox CSS lives in table-pillbox-view.js
 
   eq('accessibility: content.js CSS contains :focus-visible selector',
@@ -214,7 +214,7 @@
 // geometry literals must only appear as constant declarations.
 // Soft check: the constant names TABLE_PILLBOX_DOT_PX etc. appear in the CSS template block.
 
-(function tablePillboxAC_constantsUsedInCSS() {
+(function tablePillbox_constantsUsedInCSS() {
   const src = allContentSrc; // table pillbox geometry lives in table-pillbox-view.js
 
   // The CSS function body should contain interpolations of the constants, not bare literals.
@@ -227,10 +227,10 @@
     fnBody.includes('TABLE_PILLBOX_HIT_PAD_PX'), true);
   eq('expanding-table-pillbox: TABLE_PILLBOX_DOT_PX referenced in ensureTablePillboxStyleInjected',
     fnBody.includes('TABLE_PILLBOX_DOT_PX'), true);
-  eq('expanding-table-pillbox: TABLE_PILLBOX_PILL_WIDTH_PX referenced in ensureTablePillboxStyleInjected',
-    fnBody.includes('TABLE_PILLBOX_PILL_WIDTH_PX'), true);
-  eq('expanding-table-pillbox: TABLE_PILLBOX_PILL_HEIGHT_PX referenced in ensureTablePillboxStyleInjected',
-    fnBody.includes('TABLE_PILLBOX_PILL_HEIGHT_PX'), true);
+  eq('expanding-table-pillbox: TABLE_PILLBOX_EXPANDED_WIDTH_PX referenced in ensureTablePillboxStyleInjected',
+    fnBody.includes('TABLE_PILLBOX_EXPANDED_WIDTH_PX'), true);
+  eq('expanding-table-pillbox: TABLE_PILLBOX_EXPANDED_HEIGHT_PX referenced in ensureTablePillboxStyleInjected',
+    fnBody.includes('TABLE_PILLBOX_EXPANDED_HEIGHT_PX'), true);
   eq('expanding-table-pillbox: TABLE_PILLBOX_KNOB_PX referenced in ensureTablePillboxStyleInjected',
     fnBody.includes('TABLE_PILLBOX_KNOB_PX'), true);
   eq('expanding-table-pillbox: TABLE_PILLBOX_COLOR_ON referenced in ensureTablePillboxStyleInjected',
@@ -252,9 +252,8 @@
 })();
 
 (function layerLoadOrderAcrossEntryPoints() {
-  // The sidebar deliberately does NOT load the content-only layers — it only
-  // needs the pure domain (defaults, rounding, the number reader) and the
-  // write-back's grouping function, which the lens preview shares.
+  // The sidebar loads none of the content-only files. It loads the write-back
+  // for its grouping function, which the lens preview shares.
   const sidebarHtml = fs.readFileSync(path.join(__dirname, 'sidebar.html'), 'utf8');
   eq('sidebar.html loads lib/dr-number/reader.js after lib/dr-number/rounding.js and before sidebar.js',
     /lib\/dr-number\/rounding\.js[\s\S]*lib\/dr-number\/reader\.js[\s\S]*sidebar\.js/.test(sidebarHtml), true);
@@ -278,18 +277,14 @@
 })();
 
 // ---------------------------------------------------------------------------
-// Flat switch list, new defaults, switch wrappers
+// Switch order, retired option phrases, shipped defaults, switch wrappers, and time granularity order
 // ---------------------------------------------------------------------------
 
 (function sidebarTidyup() {
   const sidebarHtml = fs.readFileSync(path.join(__dirname, 'sidebar.html'), 'utf8');
 
   // ──: options section has exactly six switch rows in the canonical order ──
-  // Parse all switch-label texts inside #optionsSection.
-  // Strategy: extract the optionsSection fragment, then collect every
-  // class="switch-label" span's text content via a simple regex.
-  const optionsSectionMatch = sidebarHtml.match(/<div[^>]*id="optionsSection"[^>]*>([\s\S]*?)<\/div>\s*\n\s*<div/);
-  // Fallback: grab everything between id="optionsSection"> and the next sibling div
+  // Take the options section's contents by walking its nested divs.
   const optsSectionRaw = (() => {
     const start = sidebarHtml.indexOf('id="optionsSection"');
     if (start === -1) return '';
@@ -336,7 +331,7 @@
       sidebarHtml.includes(phrase), false);
   }
 
-  // ──: DR_DEFAULTS has the seven expected values ──
+  // ──: DR_DEFAULTS holds the expected option switch and granularity defaults ──
 
   eq('sidebar options: DR_DEFAULTS.simplifyMixedCurrency is true',
     DR_DEFAULTS.simplifyMixedCurrency, true);
@@ -602,11 +597,10 @@
 
 // --- The settings notice reaches the sidebar exactly once ---
 //
-// The content script broadcasts the settings notice to every extension page,
+// The application model publishes the settings notice to every extension page,
 // which already includes the open sidebar. A worker relay would deliver it
-// twice, so the sidebar would redraw twice on one fact: one publisher, one
-// delivery.
-(function onOffReportDeliveredOnce() {
+// twice, so the sidebar would redraw twice.
+(function settingsNoticeDeliveredOnce() {
   const bgSrc = fs.readFileSync(path.join(__dirname, 'background.js'), 'utf8');
   eq('one delivery: the worker source holds no send of its own to extension pages',
     bgSrc.includes('chrome.runtime.sendMessage'), false);
@@ -973,16 +967,9 @@
 })();
 
 // ---------------------------------------------------------------------------
-// Background message routing.
-//
-// chrome.runtime.sendMessage from the service worker reaches extension pages
-// such as the side panel, and never reaches content scripts. A content script
-// is reachable only through chrome.tabs.sendMessage(tabId, ...). One rule
-// follows, asserted at runtime rather than by source regex:
-// state:tableActivated must not be relayed into the tab. content.js publishes
-// it on the extension-pages route, which the sidebar receives directly.
-// Relaying it into the tab delivers it to a content script that has no
-// subscriber for that topic.
+// Service worker routing: the menu items the worker creates, what each click
+// opens or sends to the tab, and that the worker registers no tab listener and
+// relays no state:tableActivated into the tab.
 // ---------------------------------------------------------------------------
 
 (function backgroundMessageRouting() {
@@ -1075,9 +1062,8 @@
       []);
   })();
 
-  // --- The toolbar icon click opens the sidebar on the clicked tab, with no
-  // toggle. ---
-  (function iconClickOpensWithoutToggle() {
+  // --- A toolbar icon click sends no toggle to the tab. ---
+  (function iconClickSendsNoToggle() {
     const ctx = loadBackground();
     ctx.listeners.iconClicked({ id: PANEL_TAB });
     eq('toolbar icon: the click sends nothing to the tab',
@@ -1096,7 +1082,7 @@
     }
     eq('toolbar icon: the click opens the sidebar for that tab before any await',
       opensFor((ctx) => ctx.listeners.iconClicked({ id: PANEL_TAB })), [{ tabId: PANEL_TAB }]);
-    eq('bg routing: the menu toggle with sidebar opens the sidebar for that tab before any await',
+    eq('worker routing: the menu toggle with sidebar opens the sidebar for that tab before any await',
       opensFor(openPanel), [{ tabId: PANEL_TAB }]);
   })();
 
@@ -1105,7 +1091,7 @@
   (function toggleAndOpenSidebarToggles() {
     const ctx = loadBackground();
     openPanel(ctx);
-    eq('bg routing: the menu toggle with sidebar sends the toggle to that tab',
+    eq('worker routing: the menu toggle with sidebar sends the toggle to that tab',
       ctx.tabSends.filter((s) => s.tabId === PANEL_TAB).map((s) => s.msg.topic),
       ['intent:menuClicked']);
   })();
@@ -1114,20 +1100,24 @@
   // one path: the sidebar's own listeners on its bound tab. ---
   (function noSecondClosePath() {
     const ctx = loadBackground();
-    eq('bg routing: the worker registers no tab listener',
+    eq('worker routing: the worker registers no tab listener',
       [ctx.listeners.activated, ctx.listeners.updated, ctx.listeners.removed],
       [undefined, undefined, undefined]);
-    eq('bg routing: the worker source names no tab listener',
+    eq('worker routing: the worker source names no tab listener',
       /onActivated|onUpdated|onRemoved/.test(bgSrc), false);
     const sidebarSrc = fs.readFileSync(path.join(__dirname, 'sidebar.js'), 'utf8');
     for (const [name, src] of [['worker', bgSrc], ['sidebar', sidebarSrc],
         ['content script bundle', contentScriptBundle]]) {
-      eq('bg routing: the ' + name + ' source mentions no page-unload topic',
+      eq('worker routing: the ' + name + ' source mentions no page-unload topic',
         src.includes('state:pageUnloaded'), false);
     }
   })();
 
-  // --- The activation report is not relayed into the tab ---
+  // --- state:tableActivated is not relayed into the tab ---
+  //
+  // content.js publishes state:tableActivated on the extension-pages route,
+  // which the sidebar receives directly. A relay into the tab delivers it to a
+  // content script that has no subscriber for that topic.
   (function activatedNotRelayedToTab() {
     const ctx = loadBackground();
     openPanel(ctx);
@@ -1135,7 +1125,7 @@
 
     ctx.listeners.message({ topic: 'state:tableActivated' }, {});
 
-    eq('bg routing: the activation report is not relayed to the content script',
+    eq('worker routing: state:tableActivated is not relayed to the content script',
       ctx.tabSends.filter(s => s.msg.topic === 'state:tableActivated').length, 0);
   })();
 })();
@@ -2157,16 +2147,16 @@ checkIndexDeclaresOnlyPackageObject('dr-table', 'DR_TABLE');
     toast ? toast.textContent : null, 'Dynamic Rounding: toast probe one');
   eq('toast: the toast is a status region for assistive technology',
     toast ? toast.getAttribute('role') : null, 'status');
-  eq('toast: the view injects its stylesheet once',
+  eq('toast: after one error row, the page holds one toast stylesheet',
     appended.filter((el) => el._tag === 'style' && el.textContent.includes(view.TOAST_CLASS)).length, 1);
-  eq('toast: after one error row, the view sets one timer for the hide delay',
+  eq('toast: after one error row, the hide delay starts',
     timers.length === 1 && timers[0].ms === view.TOAST_HIDE_MS, true);
 
   model.recordError({ at: 'x', level: 'warn', text: 'toast probe two', stack: null });
   eq('toast: after a second error row, the page holds one toast with the second row\'s text',
     { count: appended.filter(isToast).length, text: toast ? toast.textContent : null },
     { count: 1, text: 'toast probe two' });
-  eq('toast: after a second error row, the view clears the first timer and sets a second',
+  eq('toast: after a second error row, the hide delay restarts',
     { firstTimerCleared: cleared.includes(1), timers: timers.length },
     { firstTimerCleared: true, timers: 2 });
 
@@ -2179,7 +2169,7 @@ checkIndexDeclaresOnlyPackageObject('dr-table', 'DR_TABLE');
     !!second && second !== toast && second.textContent === 'toast probe three', true);
   if (second) second._listeners.click[0]();
   eq('toast: after a click on the toast, the page holds no toast', appended.some(isToast), false);
-  eq('toast: the stylesheet is injected once for the page\'s life',
+  eq('toast: after a toast that follows the hide, the page still holds one stylesheet',
     appended.filter((el) => el._tag === 'style').length, 1);
   eq('toast: the view logs nothing', /DR_LOG\./.test(toastViewCode), false);
 })();
@@ -2200,7 +2190,7 @@ checkIndexDeclaresOnlyPackageObject('dr-table', 'DR_TABLE');
     /console\.debug\(/.test(detectCode || ''), false);
 })();
 
-// --- The service worker runs on the bus ---
+// --- The service worker runs on the bus and writes rows through the log module ---
 (function workerRunsOnBus() {
   const bgSrc = fs.readFileSync(path.join(__dirname, 'background.js'), 'utf8');
   eq('worker on bus: importScripts loads the event bus',

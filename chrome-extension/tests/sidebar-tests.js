@@ -470,17 +470,14 @@
 
 // ---------------------------------------------------------------------------
 // Sidebar unbound state
-// Tests for the "no table bound" state in sidebar.js.
+// Tests for the unbound sidebar, on the sidebar.html source.
 //
 // The static assertions here read sidebar.html source, which no running test
 // reaches; the live tests further down load sidebar.js whole through the
 // harness in helpers.js.
-//
-// – sidebar.html CSS does not dim optionsSection or advancedSection under the
-//        unbound class.
 // ---------------------------------------------------------------------------
 
-(function sidebarNoTableState() {
+(function sidebarUnboundState() {
   const sidebarHtml = fs.readFileSync(path.join(__dirname, 'sidebar.html'), 'utf8');
 
   // -------------------------------------------------------------------------
@@ -775,7 +772,7 @@
       // runs, so we only need it captured.
     }
 
-    eq('settings publish delivery: sidebar\'s enabled-checkbox change handler was captured',
+    eq('settings publish delivery: the sidebar pillbox\'s change handler was captured',
       typeof enabledChangeHandler, 'function');
     if (typeof enabledChangeHandler !== 'function') return;
 
@@ -1012,7 +1009,7 @@
 // reopen or switch would re-impose the stale settings. Fresh-eval fixture modeled on the
 // double-invocation test above; same minimal grid, real captured handlers.
 // ---------------------------------------------------------------------------
-(function issue275_menuToggleOnConnectedTableWritesRecord() {
+(function issue275_menuToggleOnActiveTableWritesTableSettings() {
   function makeCell(text) { return withTextPiece({ nodeType: 1, textContent: text, children: [] }); }
   function makeRow(texts) { return { nodeType: 1, className: 'row', children: texts.map(makeCell) }; }
   const rows = [
@@ -1085,28 +1082,28 @@
     `);
     const model = global.__i275_DR_MODEL;
 
-    eq('menu-toggle record: contextmenu handler was captured', typeof contextmenuHandler, 'function');
-    eq('menu-toggle record: the bus registered its message listener', messageListeners.length, 1);
+    eq('menu toggle: contextmenu handler was captured', typeof contextmenuHandler, 'function');
+    eq('menu toggle: the bus registered its message listener', messageListeners.length, 1);
     if (typeof contextmenuHandler !== 'function' || messageListeners.length === 0) return;
 
-    // The right-click that opens the menu: discovers, marks, and CONNECTS
+    // The right-click that opens the menu: finds, registers, and activates
     // the grid — exactly what a real menu use does before intent:menuClicked.
     contextmenuHandler({ target: clickTarget });
-    eq('menu-toggle record: the right-click connected the grid',
+    eq('menu toggle: the right-click activated the grid',
       model.getActiveTable(), gridEl);
 
     // The table's settings start at on.
     model.setTableSettings(gridEl, { enabled: true }, 'page');
-    eq('menu-toggle record: precondition — the table\'s settings start enabled',
+    eq('menu toggle: precondition — the table\'s settings start enabled',
       model.getTableSettings(gridEl).enabled, true);
 
     sentMessages.length = 0;
     fireMessage({ topic: 'intent:menuClicked' });
 
-    eq('menu-toggle record: the menu toggle on the connected table writes the table\'s off',
+    eq('menu toggle: after the menu toggle on the active table, its table settings hold off',
       model.getTableSettings(gridEl).enabled, false);
     const notices = sentMessages.filter((m) => m.topic === 'state:settingsChanged');
-    eq('menu-toggle record: the menu toggle sends the table\'s settings to the sidebar — off, from a page-side writer',
+    eq('menu toggle: after the menu toggle, the settings notice holds the table\'s settings — off, from a page-side writer',
       notices.map((m) => [m.settings.enabled, m.source]), [[false, 'page']]);
   } finally {
     delete global.__i275_DR_MODEL;
@@ -1145,14 +1142,14 @@ const ISSUE328_PAGE_SETTINGS = Object.assign({}, DR_DEFAULTS,
     h.dispatch({ topic: 'state:settingsChanged', source: 'page',
       settings: ISSUE328_PAGE_SETTINGS });
     eq('settings notice: the range expression redraws from the model', h.rangeExprEl.value, 'C3');
-    eq('settings notice: the switch redraws from the model', h.enabledEl.checked, true);
+    eq('settings notice: the sidebar pillbox redraws from the model', h.enabledEl.checked, true);
     eq('settings notice: the lens preview refreshes from the same read',
       h.tabMessages.map((m) => m.topic), ['request:activeTable']);
 
     h.tabMessages.length = 0;
     h.el('dateGranularity').fire('change');
     const applyMsg = h.tabMessages.find((m) => m.topic === 'request:applySettings');
-    eq('settings notice: the next save carries the redrawn lens control',
+    eq('settings notice: the next apply carries the redrawn lens control',
       applyMsg && [applyMsg.settings.offsetTop, applyMsg.settings.offsetOther], [1, 1]);
   } finally {
     h.restore();
@@ -1515,10 +1512,9 @@ const SINGLE_READ_SAMPLES = {
       !/state\.screenshotDataUrl/.test(sidebarJsSrc), true);
 })();
 
-// The mark glyphs live in two machine copies — the sidebar's buttons
-// and the renderer's map — and one copy cannot read the other (static
-// markup against a content-script constant). This pin holds them together:
-// a glyph change that lands in one place fails here, naming the other.
+// The mark glyphs sit in two copies, the sidebar's button markup and the
+// renderer's map, and static markup cannot read a script constant. This test
+// fails when a glyph differs between the two.
 (function captureGlyphCopiesMatch() {
   const sidebarHtmlSrc = fs.readFileSync(path.join(__dirname, 'sidebar.html'), 'utf8');
   const buttonGlyphs = {};
@@ -1531,7 +1527,8 @@ const SINGLE_READ_SAMPLES = {
   eq('capture-glyphs: the sidebar buttons and the renderer map carry the same three glyphs',
     buttonGlyphs, CAPTURE_MARK_GLYPHS);
   // The button title is the mark's word for the sidebar; the renderer derives
-  // the same word from the token, so the two surfaces stay in step.
+  // the same word from the token, so the sidebar button and the capture file
+  // show the same word.
   const buttonTitles = {};
   const titleRe = /data-mark="([a-z-]+)"[^>]*title="([^"]+)"/g;
   while ((m = titleRe.exec(sidebarHtmlSrc)) !== null) buttonTitles[m[1]] = m[2];

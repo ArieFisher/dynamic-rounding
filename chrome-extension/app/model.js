@@ -25,7 +25,7 @@ const DR_MODEL = (function () {
   // --- Error state ---
   //
   // The rows are bounded so a warning logged on every scroll cannot grow the
-  // model for the life of the page; errorCount still increments past the cap
+  // model for the life of the page; errorCount still increments past the limit
   // so the total stays readable. The model copies each row on the way in and
   // on the way out, so a caller cannot change the stored rows through a row
   // it passed in or read back.
@@ -118,7 +118,6 @@ const DR_MODEL = (function () {
     return !!entry && entry.originals.has(cellEl);
   }
 
-  // Reads CellRecord.value.
   function getTableOriginalText(table, cellEl) {
     const original = getTableOriginal(table, cellEl);
     return original === undefined ? undefined : original.value;
@@ -134,8 +133,8 @@ const DR_MODEL = (function () {
   // sidebar's apply, 'page' for every other writer) and a copy of the stored
   // settings.
   //
-  // The one place the shipped defaults fill in on a write. settings is a
-  // patch: a key it leaves out keeps its stored value.
+  // The one place the shipped defaults fill in on a write. settings may hold
+  // only some keys: a key it leaves out keeps its stored value.
   function setTableSettings(table, settings, source) {
     const stored = Object.assign(getTableSettings(table), settings);
     _ensureEntry(table).settings = stored;

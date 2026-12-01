@@ -377,10 +377,10 @@
 
 // ---------------------------------------------------------------------------
 // Settings live in DR_MODEL, one set per table: a table with none
-// reads as the shipped defaults, setTableSettings merges its patch onto the
-// stored settings (the defaults when none are stored) and publishes the whole
-// new value, and
-// getTableSettings reads back a copy.
+// reads as the shipped defaults, setTableSettings writes the keys it is given
+// over the stored settings (the defaults when none are stored), keeps every
+// other key, and publishes the whole new value, and getTableSettings reads
+// back a copy.
 // ---------------------------------------------------------------------------
 (function appModelSettings_storeTableSettings() {
   const table = { tagName: 'TABLE' };
@@ -400,12 +400,10 @@
     DR_MODEL.getTableSettings(table).offsetTop, 0.25);
   eq('DR_MODEL.setTableSettings: the stored settings carry the shipped defaults for every key not written',
     DR_MODEL.getTableSettings(table).simplifyDates, DR_DEFAULTS.simplifyDates);
-  eq('DR_MODEL.setTableSettings: the resulting state-change carries the whole new value, not a delta',
+  eq('DR_MODEL.setTableSettings: the settings notice carries the whole stored settings, not only the written keys',
     stateChangePayload && stateChangePayload.settings,
     Object.assign({}, DR_DEFAULTS, { offsetTop: 0.25, rangeExpr: 'A1:C9' }));
 
-  // getTableSettings returns a copy — mutating what a caller read must not
-  // corrupt the application model's own value (immutability convention).
   const read = DR_MODEL.getTableSettings(table);
   read.offsetTop = 999;
   eq('DR_MODEL.getTableSettings: mutating the settings it returns does not affect the application model',
@@ -695,25 +693,24 @@
   });
 })();
 
-// --- (f) Grid magnitude basis freeze: roundTable
-// freezes max_mag on first sight into DR_MODEL.setTableMaxMagnitude and every
-// later reapplyRounding reuses that frozen value (see the frozenMaxMag
-// entry in the pass settings header above simplifyTableCells in content.js).
-// offsetTop/offsetOther are
-// deliberately set apart so a magnitude-driven bucket flip is visible in the
-// formatted output, not just in the stored number. ---
-(function registrySprint_gridMagnitudeFrozenAtFirstSight() {
+// --- (f) The magnitude freeze: roundTable stores the max magnitude at the
+// first simplification, and every later re-apply pass reads it (see
+// frozenMaxMag in the pass settings above simplifyTableCells in content.js).
+// offsetTop and offsetOther differ, so a change of band shows in the written
+// text, not just in the stored number. ---
+(function gridMaxMagnitudeHeldAfterLargerRowScrollsIn() {
   let ctx;
   try {
     const opts = { offsetTop: -1, offsetOther: 0, numTop: 1 };
-    // Sole visible row at first sight: magnitude 2 (555) — freezes max_mag at 2.
+    // The only row on the screen at the first simplification holds 555, of
+    // magnitude 2.
     ctx = setupVirtGrid([['555']], opts);
     const { grid, pendingTimers } = ctx;
     const cell555 = grid.cellEls[0];
 
     eq('magnitude freeze: 555 rounds via offsetTop (max_mag=2, within numTop of itself)',
       cell555.childNodes[0].nodeValue, '560');
-    eq('magnitude freeze: DR_MODEL freezes maxMagnitude at 2 on first sight',
+    eq('magnitude freeze: after the first simplification the max magnitude is 2',
       DR_MODEL.getTableMaxMagnitude(grid.wrapperEl), 2);
 
     // Simulate scroll bringing a magnitude-9 row into view alongside the
@@ -729,12 +726,11 @@
     obs.trigger([{ type: 'characterData', target: cell555.childNodes[0] }]);
     flushTimers(pendingTimers);
 
-    // If the basis recomputed from the now-visible magnitude-9 row (the
-    // parent's behavior), 555 would fall out of the top bucket and round to
-    // "600" (offsetOther) instead. HEAD must keep "560".
-    eq('magnitude freeze: after a scroll-triggered reapply exposing a magnitude-9 row, 555 KEEPS the magnitude-2 basis ("560"), not a recomputed magnitude-9 basis ("600")',
+    // A max magnitude computed again from the magnitude-9 row would move 555
+    // into the other band and round it to "600".
+    eq('magnitude freeze: after a magnitude-9 row scrolls into view, 555 still shows "560"',
       cell555.childNodes[0].nodeValue, '560');
-    eq('magnitude freeze: DR_MODEL.getTableMaxMagnitude never shifts off the frozen value',
+    eq('magnitude freeze: after the re-apply pass the max magnitude stays 2',
       DR_MODEL.getTableMaxMagnitude(grid.wrapperEl), 2);
   } finally {
     if (ctx) {
@@ -745,15 +741,10 @@
   }
 })();
 
-// --- (f) continued: an off-and-back-on round trip clears the frozen basis
-// (resetTable sets maxMagnitude back to null) and re-freezes fresh from
-// whatever is visible at the moment of the second press — it does NOT
-// preserve the basis established by the first round. This is the registry's
-// actual behavior, documented here so a reviewer can judge whether
-// "frozen at first sight" was meant to survive a round trip.
-//
-// The round trip runs through a reset, which clears the frozen basis. ---
-(function registrySprint_offAndOnRoundTripReFreezesRatherThanPreserving() {
+// --- (f) continued: a toggle off and on computes the max magnitude again
+// from the rows on the screen at the second press (see "magnitude freeze" in
+// docs/vocabulary.md). ---
+(function offAndOnComputesMaxMagnitudeFromRowsOnScreen() {
   let ctx;
   try {
     const opts = { offsetTop: -1, offsetOther: 0, numTop: 1 };
@@ -761,14 +752,13 @@
     const { grid } = ctx;
     const cell555 = grid.cellEls[0];
 
-    eq('toggle round trip: initial freeze is at max_mag=2 ("560")',
+    eq('toggle round trip: before any toggle, 555 shows "560"',
       cell555.childNodes[0].nodeValue, '560');
-    eq('toggle round trip: DR_MODEL holds the frozen basis before any toggle',
+    eq('toggle round trip: before any toggle the max magnitude is 2',
       DR_MODEL.getTableMaxMagnitude(grid.wrapperEl), 2);
 
-    // Scroll in a magnitude-9 row BEFORE the off press, so the "first sight"
-    // the re-round sees on the second press is the magnitude-9 view, not the
-    // original magnitude-2 view.
+    // A magnitude-9 row scrolls into view before the off press, so the on
+    // press computes the max magnitude from both rows.
     const hugeCell = makeGridCellWithTextNode('5000000000');
     const hugeRow = makeElementNode('row', [hugeCell]);
     hugeRow.dataset = { row: '1' };
@@ -782,18 +772,16 @@
     applyTableSettings(grid.wrapperEl);
     eq('round trip: the off press clears the display back to "555"',
       cell555.childNodes[0].nodeValue, '555');
-    eq('round trip: the off press clears the frozen basis',
+    eq('round trip: after the off press the table holds no max magnitude',
       DR_MODEL.getTableMaxMagnitude(grid.wrapperEl), null);
 
     DR_MODEL.setTableSettings(grid.wrapperEl, Object.assign({}, applyOpts, { enabled: true }), 'page');
     applyTableSettings(grid.wrapperEl);
-    eq('round trip: DR_MODEL re-freezes from the now-visible magnitude-9 row (9), not the original magnitude-2 basis',
+    eq('round trip: after the on press with a magnitude-9 row on the screen, the max magnitude is 9',
       DR_MODEL.getTableMaxMagnitude(grid.wrapperEl), 9);
-    // Under the re-frozen (9) basis, current_mag(555)=2, max_mag-current_mag=7
-    // >= numTop(1), so 555 now takes offsetOther ("600") — a DIFFERENT
-    // rendered value than the original round produced ("560"), purely
-    // because of what happened to be visible at the second press.
-    eq('round trip: 555 renders differently after the round trip than its original round ("600", not "560")',
+    // With a max magnitude of 9, 555 sits 7 orders below it, past numTop (1),
+    // so it rounds under offsetOther.
+    eq('round trip: after the on press with a magnitude-9 row on the screen, 555 shows "600"',
       cell555.childNodes[0].nodeValue, '600');
   } finally {
     if (ctx) {
@@ -832,7 +820,7 @@
     // innerHTML goes back to '12,345' but innerText stays on the stale
     // rounded string, so the round-trip's re-round misclassifies the cell as
     // already-rounded and skips it — a fixture artifact, not a product bug
-    // (see the identical link in registrySprint_originalsSurviveToggleCycle
+    // (see the identical link in registrySprint_originalsSurviveOffAndOnCycle
     // above, needed for the same reason on the 2-toggle case).
     const dataCell = table._cells[3]; // row1/col1: 'Row' | '12,345'
     let _text = dataCell.innerHTML;
@@ -2100,7 +2088,7 @@ function issue328SettingsOf(table) {
       [false, false, false]);
     eq('fingerprint recovery: the discarded table was active, so the active table clears',
       DR_MODEL.getActiveTable() === null, true);
-    eq('fingerprint recovery: the sidebar is told to re-read, so it shows the no-table state (#506)',
+    eq('fingerprint recovery: the sidebar is told to re-read, so it shows the unbound state (#506)',
       sent.filter((m) => m.topic === 'state:previewSamplesChanged').length, 1);
     eq('fingerprint recovery: the press stops, so it makes no settings write', writes(), 0);
   });
@@ -2262,7 +2250,7 @@ function issue328SettingsOf(table) {
   bus.subscribe('state:errorRecorded', (payload) => { published.push(payload); });
   const row = { at: '2026-09-17T16:00:00.000Z', level: 'warn', text: 'probe row', stack: 'at probe' };
   model.recordError(row);
-  eq('error state: recording a row sets the indicator and the count',
+  eq('error state: one recorded row reads as an error, with a count of 1',
     { hasError: model.getErrorState().hasError, count: model.getErrorState().count },
     { hasError: true, count: 1 });
   eq('error state: the recorded row keeps its time, level, text, and stack trace',
@@ -2273,7 +2261,8 @@ function issue328SettingsOf(table) {
   const read = model.getErrorState();
   read.rows[0].text = 'mutated';
   read.rows.push({});
-  eq('error state: the getter returns copies', model.getErrorState().rows, [row]);
+  eq('error state: a change to the rows a read returned leaves the stored rows unchanged',
+    model.getErrorState().rows, [row]);
 
   for (let i = 0; i < 60; i++) {
     model.recordError({ at: 'x', level: 'warn', text: 'row ' + i, stack: null });
@@ -2281,7 +2270,7 @@ function issue328SettingsOf(table) {
   eq('error state: the rows hold at most 50 while the count keeps counting',
     { rows: model.getErrorState().rows.length, count: model.getErrorState().count },
     { rows: 50, count: 61 });
-  eq('error state: the newest row survives the cap',
+  eq('error state: the newest row survives the limit',
     model.getErrorState().rows[49].text, 'row 59');
 
   eq('bus: state:errorRecorded is a same-context state-change topic',

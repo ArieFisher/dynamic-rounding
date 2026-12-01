@@ -23,7 +23,7 @@
       font-weight: 600;
       margin: 0;
     }
-    /* iOS-style switch */
+    /* ----- Sidebar pillbox and switches ----- */
     .switch {
       position: relative;
       display: inline-block;
@@ -117,7 +117,7 @@
       padding: 6px 0;
       user-select: none;
     }
-    /* ----- Coupled lens control ----- */
+    /* ----- Lens control ----- */
     .lens-control {
       display: flex;
       flex-direction: column;
@@ -149,13 +149,13 @@
       position: absolute; left: 0; right: 0; top: 20px;
       display: grid; grid-template-columns: repeat(9, 1fr);
       pointer-events: none;
-      /* top: 20px centres each 12px tick (top + 6px) on the thumb centre at 26px */
+      /* top: 20px centres each 12px tick (top + 6px) on the top thumb's centre at 26px */
     }
     .dual-ticks .t {
       height: 12px; width: 2px; background: #b5b9c0;
       justify-self: center; border-radius: 1px;
     }
-    /* Distinguish the zero tick (offset = 0), the 6th of 9 stops. */
+    /* The zero tick: 0 is the 6th of the 9 stops in the sidebar script's STOPS. */
     .dual-ticks .t:nth-child(6) {
       background: #7a8089;
       height: 14px;
@@ -178,9 +178,8 @@
     }
     .dual-thumb.other.coupled { background: #c48a6a; }
     .dual-thumb:focus-visible { outline: 2px solid #1a73e8; outline-offset: 2px; }
-    /* Lens preview: grid + display:contents rows so the "→" column aligns
-       vertically and the whole lens preview is centered horizontally under
-       the lens control. */
+    /* Lens preview: each row uses display: contents, so every row shares the
+       grid's columns and the "→" column lines up. */
     .lens-preview {
       display: grid;
       grid-template-columns: auto auto auto;
@@ -203,8 +202,6 @@
     .lens-preview .num { color: #202124; text-align: right; }
     .lens-preview .oom-label { color: #b3623d; }
     .lens-preview .step-label { color: #b3623d; }
-    /* Top preview: step header on the first line, worked example on the
-       second. */
     #topPreview .step-header { font-style: italic; }
     #topPreview .step-header .from,
     #topPreview .step-header .arrow,

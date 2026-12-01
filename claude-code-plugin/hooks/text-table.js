@@ -4,9 +4,9 @@
 // table is one dataset. A cell is { text, rowIndex, columnIndex, start,
 // markupRanges }, where start is the position of the cell's text in the whole
 // text, and markupRanges holds the cell's markup ranges as positions in its
-// text. A cell carries no kind flag, and the step holds no engine code and no
-// markdown code, so a caller can add a second adapter's tables to the same
-// list.
+// text. The step holds no engine code and no markdown code, and a cell holds
+// no field for its adapter, so a caller can add a second adapter's tables to
+// the same list.
 
 import { classifyCell, tablePatches, applyPatches } from './library.js';
 
@@ -16,9 +16,9 @@ export function simplifyTables(text, tables, settings) {
       ({ ...cell, classification: classifyCell(cell, settings) }));
     return tablePatches(classifiedCells, settings).patchedCells.flatMap(
       ({ classifiedCell, patches }) =>
-        // A patch's index is a position in the cell's text. That index plus
-        // the cell's start is its position in the whole text, so applyPatches
-        // applies every patch in one call.
+        // tablePatches positions each patch in the classified text. Moved
+        // into the whole text, every table's patches go to one applyPatches
+        // call.
         patches.map((patch) => ({ ...patch, index: patch.index + classifiedCell.start })));
   }));
 }

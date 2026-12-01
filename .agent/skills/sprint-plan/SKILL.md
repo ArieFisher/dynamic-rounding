@@ -154,7 +154,7 @@ Per sprint, in the markdown structure shown below. The execution skill parses th
 - **Dev notes:** <pitfalls, patterns to follow, libraries to use>
 ```
 
-When a sprint introduces a new named constant or consolidates an existing literal, list the constant(s) and their home file in **Dev notes**. No need to inventory every call site — the executing sprint will find them. Example: `TOGGLE_WIDTH_PX`, `TOGGLE_HEIGHT_PX`, `TOGGLE_EDGE_GAP_PX` in `chrome-extension/content.js`.
+When a sprint introduces a new named constant or consolidates an existing literal, list the constant(s) and their home file in **Dev notes**. No need to inventory every call site — the executing sprint will find them. Example: `TABLE_PILLBOX_EXPANDED_WIDTH_PX`, `TABLE_PILLBOX_EXPANDED_HEIGHT_PX`, `TABLE_PILLBOX_HIT_PAD_PX` in `chrome-extension/table-pillbox-view.js`.
 
 **Spike sprints** (from Phase 4b) use a variant of this structure — their deliverable is a verdict, not code:
 

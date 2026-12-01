@@ -6,7 +6,7 @@
  * Draws the newest extension error on the page. It subscribes to the error
  * state's state-change topic (state:errorRecorded, which the application
  * model publishes after every log row the controller records). Its variables
- * hold drawing state only: the element, its timer, and the stylesheet flag.
+ * hold drawing state only.
  *
  * The view never logs. If it logged, the controller would record the row in
  * the error state, the application model would publish that row to this view,

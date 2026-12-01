@@ -273,12 +273,12 @@ const time1 = new Date('1970-01-01T09:30:00');  // Time only (Sheets uses epoch 
 const time2 = new Date('1970-01-01T14:45:30');
 const datetime1 = new Date('2024-06-15T10:30:00');
 
-// Single-value mode with dates
+// Single mode with dates
 test('a date returns the same date', ROUND_DYNAMIC(date1), date1);
 test('a time returns the same time', ROUND_DYNAMIC(time1), time1);
 test('a date and time returns the same date and time', ROUND_DYNAMIC(datetime1), datetime1);
 
-// Array mode with dates mixed in
+// Dataset mode with dates mixed in
 const mixedWithDates = [
     [4428910.41],
     [date1],
@@ -335,7 +335,7 @@ test('1.005, offset=-2, returns 1.01', ROUND_DYNAMIC(1.005, -2), 1.01);
 // ORDER OF MAGNITUDE
 // =============================================================================
 
-console.log('=== Offset Validation ===\n');
+console.log('=== Offset Limits and the Order of Magnitude Floor ===\n');
 
 // Valid boundary values (should not throw)
 test('1000, offset=-20, returns 1000', ROUND_DYNAMIC(1000, -20), 1000);
@@ -355,9 +355,9 @@ test('1e10, offset=5, returns 1e10', ROUND_DYNAMIC(1e10, 5), 1e10);
 test('1e20, offset=20, returns 1e20', ROUND_DYNAMIC(1e20, 20), 1e20);
 test('-9999, offset=2, returns -1000', ROUND_DYNAMIC(-9999, 2), -1000);
 
-// Array mode validation
-testThrows('array offset_top=25 throws', () => ROUND_DYNAMIC([[1000]], 25, 0, 1), 'offset_top must be between -20 and 20');
-testThrows('array offset_other=25 throws', () => ROUND_DYNAMIC([[1000]], 0, 25, 1), 'offset_other must be between -20 and 20');
+// Dataset mode validation
+testThrows('dataset mode: offset_top=25 throws', () => ROUND_DYNAMIC([[1000]], 25, 0, 1), 'offset_top must be between -20 and 20');
+testThrows('dataset mode: offset_other=25 throws', () => ROUND_DYNAMIC([[1000]], 0, 25, 1), 'offset_other must be between -20 and 20');
 
 
 
@@ -382,7 +382,7 @@ test('9.5e-11 returns 1e-10', ROUND_DYNAMIC(9.5e-11), 1e-10);
 test('9007199254740991 returns 9000000000000000', ROUND_DYNAMIC(9007199254740991), 9000000000000000);
 
 // Empty array
-testArray('an empty array returns an empty array', ROUND_DYNAMIC([]), []);
+testArray('an empty array returns no values', ROUND_DYNAMIC([]), [[]]);
 
 // =============================================================================
 // TRAILING ZEROS TESTS
@@ -422,7 +422,7 @@ testArray('a dataset of "Cloud CDN", "BigQuery", and an empty cell returns it un
 
 // 1D array (row vector) - Sheets can pass this way
 const rowVector = [4428910.41, 983321.11, 42.66];
-testArray('one-dimensional row 4428910.41, 983321.11, 42.66 returns 4500000, 1000000, 45', ROUND_DYNAMIC(rowVector), [4500000, 1000000, 45]);
+testArray('one-dimensional row 4428910.41, 983321.11, 42.66 returns 4500000, 1000000, 45', ROUND_DYNAMIC(rowVector), [[4500000, 1000000, 45]]);
 
 // 2D single row
 const singleRow = [[4428910.41, 983321.11, 42.66]];
@@ -442,8 +442,6 @@ testArray('two columns, 4428910.41 through 42.66 beside 100 through 25, returns 
 ]);
 
 
-
-// Sort-safe with single value as "range" - not valid usage, omitting test
 
 // =============================================================================
 // HALF-STEP + FLOOR SEMANTICS

@@ -1100,7 +1100,7 @@ function makePlainBox(child) {
 })();
 
 // The page removing the active table clears the active table and
-// tells the sidebar to re-read, so the sidebar shows the no-table state
+// tells the sidebar to re-read, so the sidebar shows the unbound state
 // instead of describing a table that is gone. Removing any other table leaves
 // the active table where it is. Same fixture as the removal test above: the
 // real table observer, from a fresh evaluation of the content script.

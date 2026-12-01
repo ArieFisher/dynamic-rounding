@@ -12,9 +12,9 @@ const UNBOUND_STATUS_MSG = 'Right-click a table to connect it here.';
 //
 // A content script publishes by broadcast, because the sidebar is an
 // extension page and a broadcast is what reaches one. A broadcast holds no
-// tab ID, so without a filter a background tab re-simplifying its rows would
-// redraw the sidebar against a table the user cannot see. The sidebar serves
-// its bound tab alone.
+// tab ID, so without a filter, a content script in a background tab that
+// simplifies its rows again would make the sidebar redraw against a table
+// the user cannot see. The sidebar serves its bound tab alone.
 //
 // The tabs interface and the event bus arrive as parameters so the whole
 // concern runs in the suite with stubs, without the sidebar's page elements.
@@ -28,12 +28,12 @@ function createBoundTab(tabsApi, bus) {
   }
 
   return {
-    // Record the tab the sidebar was opened for, and the window holding it,
-    // then run onReady. The order is load-bearing: the read reaches the page,
-    // the page publishes back, and a message arriving before the tab ID
-    // exists has nothing to be compared against. No tab to bind to leaves the
-    // tab ID unset and still runs the read, which falls to the unbound state
-    // on its own when nothing answers it.
+    // The tab ID is recorded before onReady runs, because the redraw read
+    // reaches the content script, the content script publishes back, and a
+    // message that arrives before the tab ID exists has nothing to be
+    // compared against. With no tab to bind to, the tab ID stays unset and
+    // the redraw read still runs; the sidebar shows the unbound state when
+    // nothing answers it.
     resolve(onReady) {
       if (!tabsApi || typeof tabsApi.query !== 'function') {
         onReady();
@@ -50,11 +50,11 @@ function createBoundTab(tabsApi, bus) {
           onReady();
         });
       } catch (e) {
-        // A throw after the query answered came from the read, so it is thrown
-        // again: running the read a second time would send its messages
-        // twice, and swallowing the throw would hide a broken read behind a
+        // A throw after the query answered came from onReady, so it is thrown
+        // again: running onReady a second time would send its messages twice,
+        // and swallowing the throw would hide a broken onReady behind a
         // working tab lookup. A throw before the answer means the extension
-        // context is not available, and the read still runs.
+        // context is not available, and onReady still runs.
         if (answered) throw e;
         onReady();
       }
@@ -87,8 +87,8 @@ function createBoundTab(tabsApi, bus) {
     // reloads or navigates, or closes. Each sidebar listens for its own tab's
     // events, so a sidebar in another window stays open. The service worker
     // holds no tab listener: Chrome empties its variables after an idle spell,
-    // and a sidebar opened from Chrome's own side-panel control never reaches
-    // it.
+    // and the service worker runs no code when the user opens the sidebar
+    // from Chrome's own side-panel control.
     //
     // The activation event fires for every window, and an activation in
     // another window leaves the bound tab in front of its own. A tabs
@@ -116,10 +116,11 @@ function createBoundTab(tabsApi, bus) {
 const boundTab = createBoundTab(chrome.tabs, DR_BUS);
 
 // Write the status line, or clear it with ''. A message with a source holds
-// the line against every write without one until clearStatus() runs for that
-// source, because Chrome does not order the content script's range message
-// against the answer to a settings apply. The one source is 'range', for a
-// range error. Returns whether the line now holds the text.
+// the line against every write without one until clearStatus runs for that
+// source or with no source, because Chrome does not order the content
+// script's range message against the answer to a settings apply. The one
+// source is 'range', for a range error. Returns whether the line now holds
+// the text.
 function writeStatus(text, source) {
   if (source === undefined && statusEl.dataset.source) return false;
   statusEl.textContent = text;
@@ -171,7 +172,7 @@ const dateGranularityEl = document.getElementById('dateGranularity');
 const timeGranularityEl = document.getElementById('timeGranularity');
 const rangeExprEl = document.getElementById('rangeExpr');
 
-// ----- Coupled lens control -----
+// ----- Lens control -----
 // Stops are ordered so the *step* changes monotonically across the
 // track (finest step on the left, coarsest on the right), NOT by offset value.
 // stepForOffset is non-monotonic in the offset because half-step offsets
@@ -240,7 +241,8 @@ const PREVIEW_DECIMAL_THRESHOLD = 100;
 const PREVIEW_MAX_DECIMALS = 4;
 
 // A value at or above PREVIEW_DECIMAL_THRESHOLD shows no decimals; a smaller
-// one shows at most PREVIEW_MAX_DECIMALS. Both cut digits off, never round.
+// one shows at most PREVIEW_MAX_DECIMALS. In both cases the digits past the
+// limit are cut off, never rounded.
 function formatSample(num) {
   const abs = Math.abs(num);
   const marks = numberFormat();
@@ -268,7 +270,8 @@ function formatOomLabel(mag) {
 }
 
 // Append one row to a lens preview element: a from cell, an arrow cell, and a
-// num cell. Returns the from and num cells, for a label to go inside.
+// num cell. Returns the three cells by class name, so a caller can add a
+// label inside one.
 function appendSampleRow(el, className, fromText, numText) {
   const row = document.createElement('div');
   row.className = className;
@@ -325,11 +328,11 @@ function renderLensPreview() {
   renderOtherPreview(otherPreviewEl, cachedSamples && cachedSamples.other, otherVal);
 }
 
-// Redraw the sidebar from one read of the active table. With no answer, which
-// means no content script on the tab, the sidebar shows the shipped defaults,
-// unbound. The bound state follows the samples alone, and it is set after the
-// controls, because an unbound sidebar shows its sidebar pillbox off whatever
-// the settings hold.
+// Send one redraw read and redraw the sidebar from its answer. With no
+// answer, which means no content script on the tab, the sidebar shows the
+// shipped defaults, unbound. The bound state follows the samples alone, and
+// it is set after the controls, because an unbound sidebar shows its sidebar
+// pillbox off whatever the settings hold.
 //
 // keepControls leaves the controls as they stand. It is set for the echo of
 // the sidebar's own write, whose settings are older than a keystroke or lens
@@ -358,8 +361,8 @@ function recoupleIfMatched() {
 }
 
 // Move the 'top' or 'other' thumb to a stop, then redraw and apply. While the
-// lens control is coupled, a move of the top thumb moves the other thumb with
-// it.
+// lens control is coupled, this function moves the other thumb with the top
+// thumb.
 function setThumbValue(which, stop) {
   if (which === 'top') {
     if (topVal === stop && (!coupled || otherVal === stop)) return;
@@ -422,8 +425,8 @@ for (const [which, thumb] of [['top', topThumb], ['other', otherThumb]]) {
   thumb.addEventListener('keydown', thumbKeyHandler(which));
 }
 
-// The values the controls hold. The settings payload and the capture's
-// sidebar snapshot both read them here.
+// The values the controls hold. currentSettings and collectSidebarSnapshot
+// both read them here.
 function readControls() {
   const switches = {};
   forEachSwitch((name, el) => { switches[name] = el.checked; });
@@ -438,9 +441,10 @@ function readControls() {
 
 function currentSettings() {
   const controls = readControls();
-  // Always emit concrete numbers — never null/blank — so content.js never falls
-  // back to the "offset_other inherits from offset_top" branch. numTop has no
-  // sidebar control; it carries the shipped default.
+  // Always send concrete numbers, never null, undefined, or '', so
+  // resolveRoundingSettings in content.js never falls back from offsetOther
+  // to offsetTop. numTop has no sidebar control; it carries the shipped
+  // default.
   return Object.assign({ enabled: controls.enabled }, controls.switches, {
     dateGranularity: controls.dateGranularity,
     timeGranularity: controls.timeGranularity,
@@ -460,8 +464,8 @@ function updateDisabledState() {
 
 // Cross-context: this page and content.js are separate extension contexts, so
 // the settings change travels as a request rather than a direct write to the
-// model. The content script writes it to the active table's settings and
-// answers.
+// model. The content script writes it to the active table's table settings
+// and answers.
 //
 // The answer's value is never read — only whether one arrived. Nothing
 // answering means no content script on the tab, which is exactly the unbound
@@ -545,9 +549,10 @@ function drawControls(settings) {
 }
 
 // ----- Capture (the bug-report file) -----
-// Three marks; pressing one unfolds the remarks form; the finish press alone
-// writes the capture file. The capture stays available with no table bound —
-// an empty registry is exactly what a "found no table" report must show.
+// Three marks: a press on one unfolds the remarks form, and saveCapture,
+// which only the finish press runs, writes the capture file. The capture
+// stays available with no table bound — an empty registry is exactly what a
+// "found no table" report must show.
 
 const captureFormEl = document.getElementById('captureForm');
 const captureMarkEls = Array.from(document.querySelectorAll('.capture-mark'));
@@ -562,7 +567,7 @@ const CAPTURE_REMARKS_HINTS = {
   'looks-wrong': 'expected / observed / cause (if known)',
 };
 
-// The pressed mark, as its bare word — null while the form is folded.
+// The pressed mark, as its token — null while the form is folded.
 let captureMark = null;
 
 function renderCaptureMarks() {
@@ -575,18 +580,19 @@ function renderCaptureMarks() {
   }
 }
 
-// Typed remarks survive a fold, so an accidental cancel loses nothing; a
-// completed save clears them.
+// Typed remarks survive a fold, so an accidental cancel loses nothing;
+// assembleAndSaveCapture clears them after a completed save.
 function foldCaptureForm() {
   captureMark = null;
   renderCaptureMarks();
 }
 
-// Each mark press that leaves the form open pulls the capture state, only to
-// measure it: a heavy page renders a file in the tens of megabytes, and the
-// person about to press finish reads the size estimate before the save, not
-// after. The finish press pulls fresh; this response is never reused. A
-// failed pull here shows no warning — finish logs its own pull failure.
+// The sidebar sends a state pull on each mark press that leaves the form
+// open, only to measure the capture: a heavy page gives a file in the tens of
+// megabytes, and the person about to press finish reads the size estimate
+// before the save, not after. saveCapture sends its own state pull and never
+// reuses this answer. A failed state pull here shows no warning; saveCapture
+// logs its own state pull failure.
 function refreshCaptureSizeWarning() {
   captureSizeWarningEl.hidden = true;
   DR_BUS.request('request:captureState', {}, (answer) => {
@@ -685,8 +691,8 @@ function takeCaptureScreenshot(tabsApi, windowId, done) {
 
 const CAPTURE_SAVED_STATUS_MSG = 'Capture saved.';
 
-// One capture state from the page's half (the request:captureState answer,
-// or null when the pull failed), this page's half, and the screenshot take's
+// One capture state from the page half (the state pull's answer, or null
+// when the state pull failed), the sidebar half, and the screenshot take's
 // answer. The image passes to the renderer beside the state, never inside
 // it (see renderScreenshotSection in lib/dr-capture/render.js).
 function assembleAndSaveCapture(mark, remarks, pageState, shot) {
@@ -730,11 +736,10 @@ function assembleAndSaveCapture(mark, remarks, pageState, shot) {
   }
 }
 
-// The state pull and the screenshot take run side by side; the save runs
-// once both have answered, whichever answers first. A failure of either never
-// blocks the save; each answer is a fact the capture holds: a pull with no
-// answer saves with the page half as an absence, a take that fails saves with
-// the reason in the record.
+// The state pull and the screenshot take run side by side, and the save runs
+// once both have answered. A failure of either never blocks the save, and the
+// capture records each answer: with no state pull answer, the page half saves
+// as an absence; after a failed take, the screenshot record holds the reason.
 function saveCapture() {
   if (captureMark === null) return;
   const mark = captureMark;
