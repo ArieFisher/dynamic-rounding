@@ -36,3 +36,5 @@ Baseline result: 2,678 planted bugs in 5,059 seconds with 3 workers (other runs 
 
 ### Summary
 Completed 2 (PRs #871, #873), Blocked 0, Deferred 1, no spike. The run stopped after the two pull requests opened, as the product manager asked.
+
+The product manager asked for the run log's pull request to open after `one-fake-element` runs, so the next run adds to this branch and opens it then.
