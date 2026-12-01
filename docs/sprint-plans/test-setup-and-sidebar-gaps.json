@@ -1,0 +1,87 @@
+{
+  "title": "One fake page for the pillbox tests, and the sidebar's test gaps",
+  "base_branch": "main",
+  "created": "2026-12-01",
+  "source_markdown": "docs/sprint-plans/test-setup-and-sidebar-gaps.md",
+  "repo_conventions": {
+    "version_files": [
+      {
+        "path": "chrome-extension/manifest.json",
+        "format": "semver in `version` key"
+      },
+      {
+        "path": "claude-code-plugin/.claude-plugin/plugin.json",
+        "format": "semver in `version` key"
+      },
+      {
+        "path": "js/src/entry.js",
+        "format": "` * [VERSION] x.y.z` comment line, carried into js/round_dynamic.js by the build"
+      },
+      {
+        "path": "python/pyproject.toml",
+        "format": "`version = \"x.y.z\"`"
+      }
+    ],
+    "version_bump_policy": "merge-workflow",
+    "test_command": "node chrome-extension/tests.js && (cd js && node tests.js) && node js/doc-tests.js && node claude-code-plugin/tests.js && node scripts/build-sheets.js --check",
+    "gate_command": "scripts/check-files.sh --staged && scripts/check-vocab.sh --staged",
+    "build_command": "node scripts/build-sheets.js",
+    "branch_naming": "<type>/<label>, type one of feature, fix, refactor, docs, chore, plan; each sprint names its branch",
+    "dependent_policy": "after-merge",
+    "base_branch_writes": "pull-request",
+    "commit_convention": "Conventional Commits",
+    "pr_template": "AGENTS.md, section \"Text on GitHub\""
+  },
+  "sprints": [
+    {
+      "label": "pillbox-shared-fake-page",
+      "branch": "refactor/pillbox-shared-fake-page",
+      "goal": "The pillbox tests call `withTablePillboxDocumentMock` instead of building their own fake page.",
+      "scope": "Helpers: the shared fake page records the body's children and passes them to its callback. Pillbox piece: the 10 inline copies call it.",
+      "out_of_scope": "The helpers' 3 variants (sprint one-fake-element); the sidebar; any new assertion or change to what an assertion checks.",
+      "acceptance_criteria": [
+        "The extension suite reports 4,568 assertions, all passing.",
+        "`prove` against a `measure` of the branch's base passes.",
+        "The pillbox piece holds no replacement of `document.createElement`."
+      ],
+      "depends_on": [],
+      "version_bump": "patch",
+      "complexity": "S",
+      "dev_notes": "The copies restore the page before they dispatch events on the button; the shared fake page restores at the end of its callback, so the dispatches move inside the callback or run on the button the callback hands back. A copy that sets a flag the shared fake page does not keeps that line beside its call. The comment above the shared fake page says it returns `{ restore }`; it runs a callback. Correct the comment."
+    },
+    {
+      "label": "sidebar-gap-tests",
+      "branch": "fix/sidebar-gap-tests",
+      "goal": "Tests catch the sidebar's 96 uncaught planted bugs.",
+      "scope": "Helpers: the sidebar's fake element keeps attributes, children, and a box size a test can set. Sidebar piece: new tests, by area. Lens control: dragging either thumb across stops and past either end; dragging the other thumb uncouples the thumbs, and a drag back to the top thumb's stop recouples them; arrow keys in all four directions and at both ends; a key that is not an arrow; a thumb already at its target stop sends no settings write. Capture form: each mark button's pressed state after one and two presses; the form's visibility and remarks placeholder per mark; the capture size warning shown, hidden, and dropped when the form folds before the answer; the saved capture's mark, remarks, and screenshot, including a failed screenshot; remarks cleared after a save. Status text: a range error kept against a later message with no source; a message cleared only by its own source; a text cleared only while it shows. Bound tab: a message from another tab or with no tab ID ignored; a sidebar with no tabs interface still runs its redraw read. The rest: sample formatting at its decimal threshold; the top band's offset; drawing the controls from settings; the flash's end listener. Docs (`docs:` commit): \"fake element\" in docs/vocabulary.md, under \"Working terms\".",
+      "out_of_scope": "Any change to the sidebar's code; the capture file's rendering, which the capture log piece covers.",
+      "acceptance_criteria": [
+        "`measure --files chrome-extension/sidebar.js` at the branch head catches each of the 96 planted bugs, or the pull request lists it with the reason no test can tell it apart.",
+        "The extension suite passes."
+      ],
+      "depends_on": [],
+      "version_bump": "patch",
+      "complexity": "M",
+      "dev_notes": "The drag handler reads the track's box once at pointer down; set the fake track's width before the press. The size warning's answer arrives through a bus request; hold the answer to test the fold-before-answer order. The bound tab tests extend the existing bound tab section. Each gap test sends what a user or the page sends and checks what the user sees or what the sidebar sends, never the sidebar's internal variables (plan section 3.2)."
+    },
+    {
+      "label": "one-fake-element",
+      "branch": "refactor/one-fake-element",
+      "goal": "One fake element builder serves the shared pillbox fake page and the sidebar's fake page.",
+      "scope": "Helpers: one fake element builder; both fake pages build their elements with it. Helpers: the 3 inline variants of the pillbox fake page call the shared one.",
+      "out_of_scope": "The cell builders in the helpers, which build table shapes, not controls; any new assertion.",
+      "acceptance_criteria": [
+        "The assertion count holds, and every test passes.",
+        "`prove` against a `measure` of the branch's base passes.",
+        "The helpers hold one element builder for fake pages."
+      ],
+      "depends_on": [
+        "pillbox-shared-fake-page",
+        "sidebar-gap-tests"
+      ],
+      "version_bump": "patch",
+      "complexity": "S",
+      "dev_notes": "The sidebar's gap tests read what the widened sidebar element keeps; the merged builder keeps the same fields under the same names."
+    }
+  ]
+}
