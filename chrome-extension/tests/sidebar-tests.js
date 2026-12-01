@@ -3007,10 +3007,12 @@ const CAPTURE_REMARKS_PLACEHOLDERS = {
     h.dispatch({ topic: 'state:rangeError', error: 'Row 9 is outside the table.' });
     h.captureMarkEls[0].fire('click');
     h.el('captureSave').fire('click');
+    eq('capture saved text: a save while a range error shows saves the file, leaves the range error, and holds only the file address release',
+      [h.statusEl.textContent, h.downloads.length, h.timers.map((t) => t.ms)],
+      ['Row 9 is outside the table.', 1, [5000]]);
     h.runTimers();
-    eq('capture saved text: a save while a range error shows saves the file, and the range error stays',
-      [h.statusEl.textContent, h.downloads.length],
-      ['Row 9 is outside the table.', 1]);
+    eq('capture saved text: the range error stays after every timer has run',
+      h.statusEl.textContent, 'Row 9 is outside the table.');
   });
 
   withSidebarCapture({}, (h) => {
