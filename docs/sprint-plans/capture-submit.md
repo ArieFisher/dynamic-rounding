@@ -19,6 +19,8 @@ The product manager set these requirements on 2026-12-02:
 
 ## 1. Repo Survey
 
+**Status:** describes `main` at d1eca8a, before sprint `placement-record`. That sprint merged in ArieFisher/dynamic-rounding#909, so the capture now holds placement data and `CAPTURE_FORMAT` is 13.
+
 **Languages and shape.** The extension is plain browser JavaScript under Manifest V3 with no build step. The manifest lists the content scripts in load order, and every file declares globals into one shared scope. Three contexts run: the content script, the sidebar, and the service worker. `docs/design.md` holds the rules; `docs/vocabulary.md` holds the terms.
 
 **Tests.** `node chrome-extension/tests.js` joins the test pieces and runs them as one script. Baseline on `main` at d1eca8a, run for this plan: 5,738 passing, 0 failing.
@@ -140,7 +142,7 @@ The product manager's choices from 2026-12-02, which this plan implements:
 ## 3b. Simplicity
 
 1. **Size.** The code grows. Additions, each against its requirement: the placement record and its rendering (evidence for a placement fault); the redaction function and the redaction shape (no page content leaves; no instruction reaches the agent); the local configuration read (on for one machine, no control); one request topic and its responder (the pull); the inbox sink (the hand steps end); one menu item (the manual submit); the redacted seed (a fixture can be rebuilt); the placement checks and one state-change topic (the automatic submit). Nothing comes out.
-2. **Duplicates.** The positioning and the placement record would each compute the spot and the clip result. The `placement-record` sprint moves that computation into one function both call, in the same branch. The file capture and the redacted capture read one capture state. The menu submit and the placement checks share one pull and one sink.
+2. **Duplicates.** The positioning and the placement record would each compute the spot and the clip result. The `placement-record` sprint moves that computation into one function both call, in the same branch. The capture tests build the same fake cell, fake model, and fake adapter four times; a `refactor/` pull request merges them ahead of `menu-submit` (its dev notes hold the step). The file capture and the redacted capture read one capture state. The menu submit and the placement checks share one pull and one sink.
 3. **Removals.** The redacted seed can come out and leave placement faults covered; it stays for a table the extension did not register, where the markup is the evidence, and it sits in its own sprint so the stack ships without it. The `left-behind` check can come out if `removeTablePillbox` proves complete; it stays until a capture shows it. A submit from the finish gesture is not added: the menu item covers the manual case with one gesture (open question 4).
 4. **Orphans.** None. Each sprint ships a reader for what it adds: the capture renderer reads the placement record; the service worker reads the redacted capture; the redaction shape reads the seed field.
 5. **Bounds.**
@@ -189,6 +191,8 @@ flowchart TD
 ## 5. Sprint Definitions
 
 ### placement-record
+
+**Status:** done, merged in ArieFisher/dynamic-rounding#909.
 
 - **Branch:** `feature/placement-record`
 - **Goal:** Every capture holds, for each registered table, the placement record of 3.3.
@@ -243,13 +247,14 @@ flowchart TD
 - **Depends on:** `placement-record`.
 - **Complexity:** L.
 - **Dev notes:**
-  - Check the upload by hand before writing the sink. If Chrome blocks the call, stop and put the host permission to the product manager.
+  - Check the upload by hand before writing the sink, with the steps in section 8. If Chrome blocks the call, stop and put the host permission to the product manager.
   - Never list the local configuration file under `web_accessible_resources`. Put the reason in a guard comment beside the read.
   - Constants, in the redaction file: `REDACTED_TEXT_LIMIT`, `REDACTED_CELL_CAP`, `REDACTED_CAPTURE_CHAR_CAP`. In `content.js`: `REDACTED_CAPTURE_ANSWERS_PER_PAGE`.
   - The redaction shape is data, in a form a script outside the extension can parse without running extension code.
   - The service worker reads the file on each click and holds no copy between events.
   - Follow "Public repository, security disclosure" in `AGENTS.md` for every text this sprint writes.
-  - The item's title: open question 1.
+  - Before this sprint, merge the duplicated capture test helpers in a behavior-preserving `refactor/capture-test-helpers` pull request, so the existing suite proves the merge. `chrome-extension/tests/capture-log-tests.js` builds the same three stand-ins four times, in the capture state serializer tests, the marker flag tests, the detection settings tests, and the placement record tests: a cell with a marker class, a fake application model, and a fake table adapter. Move one of each into `chrome-extension/tests/helpers.js`, with options for what the copies vary (the tables, the active table, the originals, the settings, the max magnitudes), and call it from all four places. The fake cell reads `SIMPLIFIED_CLASS`, not the class name written out. This sprint's redaction tests then use the same helpers.
+  - The item's title: "Submit snapshot" (open question 1, decided 2026-12-02).
 
 ### redacted-seed
 
@@ -295,10 +300,11 @@ flowchart TD
   - Constants, in the view: `PLACEMENT_CHECK_TOLERANCE_PX`, `PLACEMENT_CHECKS_PER_TABLE`. The delay reads `settleDelayMs` from the detection settings.
   - The check for the element at a point is valid only inside the window; skip it elsewhere.
   - The placement fault message holds the code and the table's index alone, so it needs no redaction.
+  - Spot timing: the placement record reads the spot at capture time, but the drawn box comes from the last reposition. When the table moves between the two, a gap between them can be a defect or only a reposition not yet run, and the record cannot tell which. At each reposition, store the spot the view computed beside the box it drew, on the table's entry in the view, and add it to the placement record as `lastSpot`. The `spot-mismatch` check compares the drawn box against `lastSpot`, so both values come from one moment. The capture-time `spot` stays, as a second reading that shows whether the table moved since the last reposition. The new field raises `CAPTURE_FORMAT` and updates the placement record entry in `docs/vocabulary.md` and the capture file's placement section.
 
 ## 6. Open Questions
 
-1. **The menu item's title.** Recommended: "Send table problem". The two existing items read "Simplify" and "Simplify and open sidebar".
+1. **The menu item's title.** Decided 2026-12-02: "Submit snapshot". The two existing items read "Simplify" and "Simplify and open sidebar".
 2. **Placement checks run at every feedback mode.** The content script never reads the mode (3.5), so at mode 0 a check still reads a few boxes per table, capped, and a failed check sends one small message that the service worker drops. Nothing is built and nothing leaves the browser. The alternative gates the checks on the mode and costs a request route the bus lacks plus one message per page load for every user. Recommended: as planned.
 3. **Digit redaction.** Every digit becomes `1`, as chosen. Keeping `0` as `0` would keep leading zeros and round numbers, at the cost of showing where zeros sit. It would not restore month names or currency codes. Recommended: `1` for every digit while the goal is placement.
 4. **A submit from the finish gesture.** Not planned. It would send a redacted capture each time the product manager saves a file capture, with the mark. Recommended: leave out until the menu item proves insufficient.
@@ -312,6 +318,65 @@ flowchart TD
 - **Uncaught exceptions.** The log buffer never holds one, so a submit of one needs its own design.
 - **A relay service** between the extension and the inbox, for users other than the product manager.
 
+## 8. Upload hand check
+
+The `menu-submit` sprint writes no sink until this check passes. The check shows whether the extension's service worker can write one file to a private repository through GitHub's contents interface while the manifest holds no host permission. The product manager runs it once, by hand.
+
+**Checked against:** not checked. The session that wrote these steps could not reach docs.github.com or developer.chrome.com. Before running them, confirm the token steps and the request against GitHub's pages on [fine-grained personal access tokens](https://docs.github.com/en/authenticating-with-your-github-account/keeping-your-account-and-data-secure/managing-your-personal-access-tokens) and [creating or updating file contents](https://docs.github.com/en/rest/repos/contents#create-or-update-file-contents).
+
+### Set up
+
+1. Create a private repository to serve as the inbox. Create it with a README, so it has a default branch.
+2. Create a fine-grained personal access token. In GitHub, open Settings, then Developer settings, then Personal access tokens, then Fine-grained tokens, and generate a new token.
+   - Repository access: only the inbox repository.
+   - Repository permissions: Contents, read and write. Nothing else.
+   - Expiry: a few days. This token exists for the check alone.
+   - Copy the token. It goes into the console in step 5 and nowhere else: no file, no chat, no commit.
+3. Load the extension unpacked from a checkout of `main`, with the manifest unchanged. If it is already loaded, reload it on `chrome://extensions`.
+
+### Run
+
+4. On `chrome://extensions`, find the DynamicRounding card and open DevTools for its service worker, through the service worker link under "Inspect views". Open the Console tab.
+5. Paste the snippet below. Replace `OWNER` and `REPO` with the inbox repository's owner and name, and `PASTE_TOKEN_HERE` with the token, then press Enter.
+
+```js
+const token = 'PASTE_TOKEN_HERE';
+const owner = 'OWNER';
+const repo = 'REPO';
+const path = 'captures/hand-check/' + Date.now() + '.json';
+const res = await fetch(`https://api.github.com/repos/${owner}/${repo}/contents/${path}`, {
+  method: 'PUT',
+  headers: {
+    Authorization: `Bearer ${token}`,
+    Accept: 'application/vnd.github+json',
+    'X-GitHub-Api-Version': '2022-11-28',
+    'Content-Type': 'application/json',
+  },
+  body: JSON.stringify({
+    message: 'Upload hand check',
+    content: btoa(JSON.stringify({ check: 'upload', at: new Date().toISOString() })),
+  }),
+});
+console.log(res.status, (await res.json()).content?.path);
+```
+
+6. Open the Network tab of the same DevTools window and select the request to `api.github.com`. Note its status and any error the console shows.
+
+### Read the result
+
+| What the console shows | Meaning | Next step |
+| --- | --- | --- |
+| `201` and a path under `captures/hand-check/`, and the file shows in the repository | The upload works with the manifest unchanged. | Record "upload hand check passed" in the decisions log. Sprint 2 starts. |
+| `TypeError: Failed to fetch`, with a console error that names CORS or a blocked request | Chrome blocked the call. | Sprint 2 waits. Sprint 2 needs a host permission for `api.github.com`, and that permission is the product manager's decision. |
+| `401` | GitHub did not accept the token: a typing error, or an expired token. | Fix the token and run step 5 again. The result says nothing about Chrome. |
+| `403` or `404` | The token lacks Contents write on the inbox repository, or the owner or name is wrong. | Fix the token's repository access or the names, and run step 5 again. The result says nothing about Chrome. |
+
+### Clean up
+
+7. Revoke the token on the Fine-grained tokens page. Sprint 2's local configuration file gets a token of its own.
+8. Close the DevTools window. The token stays in its console history until then.
+9. Keep the inbox repository if sprint 2 will use it. Delete the `captures/hand-check/` file whenever you like.
+
 ## Verification
 
 - **Every sprint** runs the test command and the gate command.
@@ -323,3 +388,6 @@ flowchart TD
 
 - 2026-12-02: Initial draft generated by the sprint-plan skill, from the product manager's requirements and choices of the same day (Context, 3.8).
 - 2026-12-02: The repo survey changed three points of the brief the plan started from. The capture already exists as a file with a mark and remarks, so the submit is a second destination for it, not a new record. The content script cannot read the local configuration file safely, so the service worker pulls. This repository is public, so the inbox side moved to section 7.
+- 2026-12-02: Open question 1 decided: the menu item's title is "Submit snapshot". Sprint `placement-record` merged in ArieFisher/dynamic-rounding#909.
+- 2026-12-02: Added the `refactor/capture-test-helpers` step ahead of `menu-submit`, for the capture test helpers that sprint `placement-record` left duplicated.
+- 2026-12-02: Added the spot timing step to sprint `placement-checks`: the placement record stores the spot from the last reposition beside the drawn box, so the checks compare one moment.
