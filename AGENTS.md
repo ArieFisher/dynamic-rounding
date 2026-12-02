@@ -226,7 +226,7 @@ These rules govern all prose: chat, documents, and GitHub text.
 
 - **TL;DR first:** Conclusion, then support.
 - **Answer only what was asked:** A narrow question gets the answer and stops: no options, offers, framing, detail lists, or restated reasoning.
-- **Brief replies:** Keep replies short; cut what I can ask for. A status report states the result and any decision for me, never how the work ran. Report a choice I did not specify only when I might want to reverse it, in one line.
+- **Brief replies:** Keep replies short. A status report states the result and any decision for me, never how the work ran. Report a choice I did not specify only when I might want to reverse it, in one line.
 - **Explain ideas, not instructions:** State the problem, the change, and why the change removes the problem. Define or drop every term of art.
 - **Discuss before building:** When I state an understanding or an expectation, confirm or correct it, lay out the design choice, and stop. Build only on an explicit verb ("make", "fix", "go ahead").
 - **Flag only decision-changing consequences:** Raise a consequence that breaks working behavior, changes what a user sees on a page or a cell type I did not name, or needs a product choice, before implementing, never after. Skip a consequence that follows directly from the change I asked for.
