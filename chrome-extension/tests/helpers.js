@@ -3250,8 +3250,8 @@ function rwDrawTable(kind, sections, opts) {
     const tag = isNative ? (cell.header ? 'th' : 'td') : 'div';
     const nested = cell.nested ? [rwDrawTable(kind, cell.nested.sections, cell.nested.opts).table] : [];
     const el = rwEl(tag, attrs, rwPieces(cell.pieces).concat(nested));
-    // A native cell answers its spans as properties: the value the spec
-    // gives, copied as written, or 1 with none.
+    // A native cell answers its spans as properties: the value the drawn
+    // cell gives, copied as written (a browser would clamp it), or 1 with none.
     if (isNative) {
       el.colSpan = cell.colSpan === undefined ? 1 : cell.colSpan;
       el.rowSpan = cell.rowSpan === undefined ? 1 : cell.rowSpan;

@@ -5295,24 +5295,27 @@ function rowspanRoundedPositions(kind, firstCell) {
   }
 })();
 
-(function readingAGrid_aRowReadsItsMostSpecificCellFormAlone() {
+(function readingAGrid_onlyTheCellsOfTheMostSpecificFormCountInARow() {
   const roleCell = (text) => rwEl('div', { role: 'cell' }, [rwText(text)]);
   const vendorCell = (text) => { const cell = rwEl('div', {}, [rwText(text)]); cell.classList.add('dg--cell'); return cell; };
   const plain = (text) => rwEl('div', {}, [rwText(text)]);
   const cases = [
     { name: 'a vendor class cell beside role cells, and vendor class cells alone',
       rows: [[vendorCell('4,555,666'), roleCell('North'), roleCell('2,345,678')], [vendorCell('South'), vendorCell('3,111,222'), vendorCell('1,482,391')]],
+      result: 'rounds the second cell of that form in each row',
       expected: [['4,555,666', 'North', '2,500,000'], ['South', '3,000,000', '1,482,391']] },
     { name: 'one cell role beside one unmarked child',
       rows: [[roleCell('2,345,678'), plain('3,111,222')], [roleCell('4,555,666'), plain('1,482,391')]],
+      result: 'rounds no cell, since each row holds one cell of that form',
       expected: [['2,345,678', '3,111,222'], ['4,555,666', '1,482,391']] },
     { name: 'one vendor class cell beside one unmarked child',
       rows: [[vendorCell('2,345,678'), plain('3,111,222')], [vendorCell('4,555,666'), plain('1,482,391')]],
+      result: 'rounds no cell, since each row holds one cell of that form',
       expected: [['2,345,678', '3,111,222'], ['4,555,666', '1,482,391']] },
   ];
-  for (const { name, rows, expected } of cases) {
+  for (const { name, rows, result, expected } of cases) {
     const grid = rwEl('div', { role: 'grid' }, rows.map((cells) => rwEl('div', { role: 'row' }, cells)));
-    eq(`grid reading, ${name}: a range naming column B rounds only the cells of the most specific form`,
+    eq(`grid reading, ${name}: a range naming column B ${result}`,
       writtenRowsAfterPass(grid, { rangeExpr: 'B1:B2', simplifyFirstRow: true }), expected);
   }
 })();
