@@ -399,8 +399,8 @@ const SIGN_LOOKBACK_CHARS = 24;
 const SPACED_DIGIT_RUN_PATTERN = '(?<!\\d' + GROUP_SPACE_PATTERN + ')' + groupShapePattern(GROUP_SPACE_PATTERN) +
   '(?!' + GROUP_SPACE_CLASS + '*\\d)(?:[.,]\\d+)?';
 // The one copy of a number's digit run: every number pattern in this file is
-// built from it, and the identifier code (identifiers.js) reads the pattern
-// that finds a number inside text.
+// built from it, and the identifier reader (identifiers.js) reads the
+// pattern that finds a number inside text.
 //
 // The spaced run comes first in the alternation, so the first group of a
 // spaced run never matches as a plain run. The plain run takes every comma
@@ -589,8 +589,8 @@ function matchBracketedNumber(text) {
 // plus and minus, the dash class toNumber reads as a minus sign, and the
 // opening bracket of a bracketed number. The trailing run: format marks and
 // the closing bracket. Both are built from the one format-mark list. The
-// identifier check (identifiers.js) reads the same two runs to test whether a
-// code fills its cell.
+// identifier reader (identifiers.js) reads the same two runs to test whether
+// an identifier fills its cell.
 const PURE_LEAD_PATTERN = '(?:' + FORMAT_MARK_ALTERNATION + '|[+\\-(]|' + DASH_CLASS + ')*';
 const PURE_TRAIL_PATTERN = '(?:' + FORMAT_MARK_ALTERNATION + '|\\))*';
 const PURE_LEAD_RE = new RegExp('^' + PURE_LEAD_PATTERN);
@@ -699,18 +699,21 @@ function takesCurrencyPadding(text, match, padsSuffixed = PAD_SUFFIXED_CURRENCY)
 
 // Copyright (c) 2026 Arie Fisher | SPDX-License-Identifier: MIT
 /**
- * Finding and simplifying the dates and clock times in a cell's text, and
- * finding the calendar years bound to an era marker. Reads no source.
+ * The date reader (findDates, findClockTimes, findISODateTimes,
+ * getEraYearMaskedRanges), and the rounding of dates and times. Reads no
+ * source.
  */
 
 // A month name: the full name, its three-letter short form, or "Sept", with
 // an optional dot. Each date shape bounds the name with whitespace or the
 // date's own edge, so a word that only starts like a month ("market") is not
 // one.
-const MONTH_NAMES = '(?:january|february|march|april|may|june|july|august|september|october|november|december' +
+const MONTH_NAME_PATTERN = '(?:january|february|march|april|may|june|july|august|september|october|november|december' +
   '|jan|feb|mar|apr|jun|jul|aug|sept|sep|oct|nov|dec)\\.?';
-const MONTH_NUMBERS = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };
-const monthNumber = (name) => MONTH_NUMBERS[name.slice(0, 3).toLowerCase()];
+const MONTH_NUMBER_BY_ABBREVIATION = {
+  jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12,
+};
+const monthNumber = (name) => MONTH_NUMBER_BY_ABBREVIATION[name.slice(0, 3).toLowerCase()];
 
 const SUPERSCRIPT_DIGITS = '⁰¹²³⁴⁵⁶⁷⁸⁹';
 const FOOTNOTE_MARKERS = '*†‡';
@@ -718,8 +721,8 @@ const DATE_NOISE_CLASS = `[\\s${SUPERSCRIPT_DIGITS}${FOOTNOTE_MARKERS}]`;
 // A date may touch any non-word character (a label's colon, a footnote
 // marker, a superscript digit) but never an ASCII letter, digit, or
 // underscore.
-const DATE_START = '(?:^|(?<=[^\\w]))';
-const DATE_END = '(?=$|[^\\w])';
+const DATE_START = '(?<!\\w)';
+const DATE_END = '(?!\\w)';
 // Any digit run in a date may carry an ordinal suffix ("21st", "2020th"). A
 // day, month, or year group holds its suffix, so a cut includes the suffix with
 // its digits, and parseInt reads the digits alone. The all-numeric shape's
@@ -730,7 +733,7 @@ const DAY_DIGITS = `\\d{1,2}${ORDINAL_SUFFIX}`;
 const DAY = `(?<day>${DAY_DIGITS})`;
 const MONTH_NUM = `(?<month>\\d{2}${ORDINAL_SUFFIX})`;
 const YEAR = `(?<year>\\d{4}${ORDINAL_SUFFIX})`;
-const MONTH_NAME = `(?<monthName>${MONTH_NAMES})`;
+const MONTH_NAME = `(?<monthName>${MONTH_NAME_PATTERN})`;
 
 const isDay = (s) => { const d = parseInt(s, 10); return d >= 1 && d <= 31; };
 const isMonth = (s) => { const n = parseInt(s, 10); return n >= 1 && n <= 12; };
@@ -747,6 +750,15 @@ const knownDateFromMatch = (m, month, monthBeforeYear, dayCut) =>
   knownDate(parseInt(m.groups.year, 10), month, monthBeforeYear, m.index, m.index + m[0].length, dayCut);
 const startOf = (m, group) => m.indices.groups[group][0];
 const endOf = (m, group) => m.indices.groups[group][1];
+// The date of a match of the ISO shape or of ISO_DATE_TIME_RE, or null for an
+// impossible date. The date ends at its day, so it leaves out a time after it.
+const readISODate = (m) => (isMonth(m.groups.month) && isDay(m.groups.day)
+  ? knownDate(parseInt(m.groups.year, 10), parseInt(m.groups.month, 10), false, m.index, endOf(m, 'day'),
+    { start: endOf(m, 'month'), end: endOf(m, 'day') })
+  : null);
+const namedMonthDate = (m, monthBeforeYear, dayCut) => (isDay(m.groups.day)
+  ? knownDateFromMatch(m, monthNumber(m.groups.monthName), monthBeforeYear, dayCut)
+  : null);
 
 // The date shapes findDates reads; on two matches at the same position
 // findDates keeps the match of the earlier shape. Each regex carries the d
@@ -756,31 +768,19 @@ const endOf = (m, group) => m.indices.groups[group][1];
 const DATE_SHAPES = [
   { // ISO, one separator twice: 2020-07-21 → cut "-21", 2020/07/21 → cut "/21"
     re: new RegExp(`${DATE_START}${YEAR}(?<separator>[-\\/])${MONTH_NUM}\\k<separator>${DAY}${DATE_END}`, 'gid'),
-    read: (m) => (isMonth(m.groups.month) && isDay(m.groups.day)
-      ? knownDateFromMatch(m, parseInt(m.groups.month, 10), false,
-        { start: endOf(m, 'month'), end: endOf(m, 'day') })
-      : null),
+    read: readISODate,
   },
   { // Month DD, YYYY: June 21, 2020 → cut "21, "
     re: new RegExp(`${DATE_START}${MONTH_NAME}\\s+${DAY},?\\s+${YEAR}${DATE_END}`, 'gid'),
-    read: (m) => (isDay(m.groups.day)
-      ? knownDateFromMatch(m, monthNumber(m.groups.monthName), true,
-        { start: startOf(m, 'day'), end: startOf(m, 'year') })
-      : null),
+    read: (m) => namedMonthDate(m, true, { start: startOf(m, 'day'), end: startOf(m, 'year') }),
   },
   { // DD Month YYYY: 21 June 2020 → cut "21 "
     re: new RegExp(`${DATE_START}${DAY}\\s+${MONTH_NAME}\\s+${YEAR}${DATE_END}`, 'gid'),
-    read: (m) => (isDay(m.groups.day)
-      ? knownDateFromMatch(m, monthNumber(m.groups.monthName), true,
-        { start: startOf(m, 'day'), end: startOf(m, 'monthName') })
-      : null),
+    read: (m) => namedMonthDate(m, true, { start: startOf(m, 'day'), end: startOf(m, 'monthName') }),
   },
   { // YYYY Month DD: 2020 June 21 → cut " 21"
     re: new RegExp(`${DATE_START}${YEAR}\\s+${MONTH_NAME}\\s+${DAY}${DATE_END}`, 'gid'),
-    read: (m) => (isDay(m.groups.day)
-      ? knownDateFromMatch(m, monthNumber(m.groups.monthName), false,
-        { start: endOf(m, 'monthName'), end: endOf(m, 'day') })
-      : null),
+    read: (m) => namedMonthDate(m, false, { start: endOf(m, 'monthName'), end: endOf(m, 'day') }),
   },
   { // Month YYYY: Jun 2020
     re: new RegExp(`${DATE_START}${MONTH_NAME}\\s+${YEAR}${DATE_END}`, 'gid'),
@@ -884,11 +884,13 @@ function isClockTimeInRange(hour, minute, second, hasMeridiem) {
   return hourInRange && minute <= 59 && second <= 59;
 }
 
-// One time from a match of a pattern holding CLOCK_TIME_SOURCE, over
+// One time from the groups of a match of a pattern holding CLOCK_TIME_SOURCE
+// and, when the pattern has one, a meridiem group for an AM/PM, over
 // [start, end): its hour as written (hourText), hour, minute, second, and its
 // AM/PM as written (meridiem, '' for none). A time with a part out of range
 // ("24:00", "10:00:75") is { impossible: true, start, end }.
-function readClockTime(groups, start, end, meridiem) {
+function readClockTime(groups, start, end) {
+  const meridiem = groups.meridiem || '';
   const time = {
     start,
     end,
@@ -905,15 +907,16 @@ function readClockTime(groups, start, end, meridiem) {
 /**
  * Find every clock time in the text, left to right ("9:45 - 11:45 AM" holds
  * two). Each is a time (see readClockTime), an impossible time, or
- * { continuesANumber: true, start, end } for a time that a decimal
- * fraction or a comma and a three-digit group follow. Each span covers the time's digits and colons and its AM/PM.
+ * { continuesANumber: true, start, end } for a time that a decimal fraction or
+ * a comma and a three-digit group follow. Each span covers the time's digits
+ * and colons and its AM/PM.
  */
 function findClockTimes(text) {
   return Array.from(text.matchAll(CLOCK_TIME_RE), (m) => {
     const start = m.index;
     const end = start + m[0].length;
     if (NUMBER_CONTINUES_AFTER_RE.test(text.slice(end))) return { continuesANumber: true, start, end };
-    return readClockTime(m.groups, start, end, m.groups.meridiem || '');
+    return readClockTime(m.groups, start, end);
   });
 }
 
@@ -927,13 +930,9 @@ function findClockTimes(text) {
  */
 function findISODateTimes(text) {
   return Array.from(text.matchAll(ISO_DATE_TIME_RE), (m) => {
-    const { year, month, day } = m.groups;
     const dateEnd = endOf(m, 'day');
-    const date = isMonth(month) && isDay(day)
-      ? knownDate(parseInt(year, 10), parseInt(month, 10), false, m.index, dateEnd,
-        { start: endOf(m, 'month'), end: dateEnd })
-      : { impossible: true, start: m.index, end: dateEnd };
-    const time = readClockTime(m.groups, dateEnd, m.index + m[0].length, '');
+    const date = readISODate(m) || { impossible: true, start: m.index, end: dateEnd };
+    const time = readClockTime(m.groups, dateEnd, m.index + m[0].length);
     return { date, time: time.impossible ? time : { ...time, isTwentyFourHour: true } };
   });
 }
@@ -1014,9 +1013,8 @@ function roundTime(time, granularity) {
 }
 
 // --- Era-marked calendar years (e.g. "2898 AD", "500 BC", "AD 79", "1200 CE") ---
-// A number bound to an era marker is a calendar year. Its digits form a masked
-// range, so they stay as written, the cell's other numbers round, and the year
-// stays out of the max magnitude and the lens preview samples.
+// A number bound to an era marker is a calendar year, a masked range (see
+// maskedRanges in ladder.js).
 // A marker with no dot must be uppercase: its lowercase forms are ordinary
 // words and abbreviations ("ad hoc", "120 bp" basis points, "ah").
 const ERA_MARKER_UPPER = '(?:AD|BCE|BC|CE|AH|BP)';
@@ -1036,8 +1034,8 @@ const ERA_YEAR_AFTER_RE = new RegExp('(?<![\\d.])(?<year>\\d[\\d,]*)\\s*' + ERA_
 const ERA_YEAR_BEFORE_RE = new RegExp('(?<![A-Za-z])' + ERA_MARKER + '\\s*(?<year>\\d[\\d,]*)(?![\\d,]*(?:\\d|\\.\\d))', 'gd');
 
 /**
- * Return {start, end} ranges (offsets into `text`) of every digit run that
- * forms a calendar year bound to an era marker, in either order ("2898 AD" or
+ * Return {start, end} ranges (positions in `text`) of every year, digits and
+ * group commas, bound to an era marker, in either order ("2898 AD" or
  * "AD 79").
  */
 function getEraYearMaskedRanges(text) {
@@ -1111,33 +1109,32 @@ const withNumberMarks = (formatted) => {
  * an ISBN, a postal code, a digit run with a leading zero, or digit groups
  * split by whitespace outside thousands grouping.
  *
- * One check finds every identifier in a cell: findIdentifiers searches the
- * cell's text once for every shape and records, for each identifier it finds,
- * whether the identifier fills the cell. An identifier fills the cell when
- * nothing stands around it
- * but the format marks, signs, and brackets a pure cell's number span leaves
- * out (PURE_LEAD_PATTERN and PURE_TRAIL_PATTERN in numbers-in-text.js), so
- * "(416) 555-1234" and "$ 416-555-1234" fill their cells.
+ * The identifier reader, findIdentifiers, searches a cell's text once for
+ * every shape and records, for each identifier it finds, whether the
+ * identifier fills the cell. An identifier fills the cell when nothing stands
+ * around it but the format marks, signs, and brackets a pure cell's number
+ * span leaves out (PURE_LEAD_PATTERN and PURE_TRAIL_PATTERN in
+ * numbers-in-text.js), so "(416) 555-1234" and "$ 416-555-1234" fill their
+ * cells.
  *
  * The ladder (lib/dr-simplify/ladder.js) reads the result through
  * getAddressRanges, matchIdentifierShape, and getIdentifierMaskedRanges, and
  * sets the order of those calls: see classifyCell there.
  *
- * Some identifiers count only when they fill the cell, because inside a sentence
- * the same characters are as likely to be several numbers: digit groups
- * split by whitespace alone ("in 2024 12 stores" holds two numbers), and an ISBN
- * without the word "ISBN".
+ * Some identifiers count only when they fill the cell, because inside a
+ * sentence the same characters are as likely to be several numbers: digit
+ * groups split by whitespace alone ("in 2024 12 stores" holds two numbers),
+ * and an ISBN without the word "ISBN".
  *
  * Every repeat in every pattern matches each character one way only, an
  * identifier inside text starts only where a shape can start, and every test
- * of the text around an identifier is anchored at both ends, so every test runs in time
- * linear in the text's length.
+ * of the text around an identifier is anchored at both ends, so every test
+ * runs in time linear in the text's length.
  *
- * Loaded by manifest content_scripts AFTER lib/dr-number/reader.js and
- * lib/dr-number/numbers-in-text.js, from whose patterns the code in this file
- * builds its tests at load time, and BEFORE lib/dr-number/index.js; see its
- * header. The Sheets build joins reader.js, numbers-in-text.js, and this file
- * in the same order.
+ * Loaded after lib/dr-number/reader.js and lib/dr-number/numbers-in-text.js.
+ * The code in this file builds its patterns at load time from names those
+ * files declare; the comment on LIBRARY_FILES in scripts/build-sheets.js
+ * holds the load-order rule.
  */
 
 // Where a shape inside text may start and end: not right after a letter, a
@@ -1146,11 +1143,11 @@ const withNumberMarks = (formatted) => {
 // "192.168.0.1.5" hold no shape, and a sentence's closing period after one
 // ("call 416-555-1234.") still ends it.
 const SPAN_START = '(?<![\\w.])';
-const SPAN_END = '(?![\\w]|\\.\\w)';
+const SPAN_END = '(?!\\w|\\.\\w)';
 // An identifier made of digits, whitespace, and "+" alone, with at least one
 // whitespace, is digit groups split by whitespace, which count only when they
-// fill the cell. A digit run with a leading zero holds no whitespace, so it
-// counts inside text.
+// fill the cell. So a phone number split by whitespace alone ("416 555 1234",
+// "+1 416 555 1234") counts only when it fills the cell.
 const SPACED_DIGITS_ONLY_RE = /^(?=.*\s)[+\d\s]+$/;
 // A digit run followed by a comma or a dot and a digit is part of a larger
 // number ("012,345", "0123.45", the 12 of "10.0.0.1:12,345"), so no digit
@@ -1165,8 +1162,8 @@ const RUN_START = '(?<=^|[\\s(\\[])';
 
 // An identifier found anywhere inside text between the edges above.
 const spanRe = (pattern, flags = '') => new RegExp(`${SPAN_START}(?:${pattern})${SPAN_END}`, `${flags}g`);
-// The text before and after an identifier that fills its cell, and a pattern that
-// fills the cell on its own.
+// The text before and after an identifier that fills its cell, and a pattern
+// that fills the cell on its own.
 const CELL_LEAD_RE = new RegExp(`^${PURE_LEAD_PATTERN}$`);
 const CELL_TRAIL_RE = new RegExp(`^${PURE_TRAIL_PATTERN}$`);
 const fillingRe = (pattern, flags = '') => new RegExp(`^${PURE_LEAD_PATTERN}(?:${pattern})${PURE_TRAIL_PATTERN}$`, flags);
@@ -1187,25 +1184,26 @@ const PHONE_NUMBER_PATTERN = '\\+?(?:1[-.\\s]?)?\\d{3}[-.\\s]\\d{3}[-.\\s]\\d{4}
 // right after the last group ("1 234 567", "12 345.67"). Anything else with
 // whitespace between two digits — a first group over 3 digits, a later group
 // not exactly 3 — is not that shape, so it reads as an identifier instead of
-// a quantity. It counts only when it fills the cell, and only when the cell's
-// digits sit in one text piece: the rendered text of a cell with "1500" above
-// "1600" in separate pieces holds whitespace between the pieces, and that
-// text is several numbers, not digit groups split by whitespace.
+// a quantity. It counts only when the cell's digits sit in one text piece:
+// the rendered text of a cell with "1500" above "1600" in separate pieces
+// holds whitespace between the pieces, and that text is several numbers, not
+// digit groups split by whitespace.
 const GROUPED_DIGITS_RE = fillingRe('\\d+(?:\\s+\\d+)+(?:\\.\\d+)?');
 const GROUPED_DIGITS_QUANTITY_RE = fillingRe(groupShapePattern(GROUP_SPACE_PATTERN) + '(?:\\.\\d+)?');
 
 // --- IP addresses ---
 // IPv4: four dot-separated groups, each 0-255. "192.5" and "1.5" are two
-// groups, not four, so they are not this shape and keep rounding as plain
-// numbers. IPv6: hex groups joined by colons, with "::" standing for one run
-// of zero groups, and optionally an IPv4 address in place of the last two
-// groups ("64:ff9b::192.0.2.33", "::ffff:192.0.2.128"). Every form short of
-// eight groups needs a "::", so no clock time ("12:30:45") matches. A port
-// number belongs to the address: after an IPv4 address ("0.0.0.0:8080"), and
-// after an IPv6 address in square brackets ("[2001:db8::1]:8080"). A bare
-// IPv6 address takes no port number, since a colon also joins its groups.
+// groups, not four, so they are not this shape and keep rounding. IPv6: hex
+// groups joined by colons, with "::" standing for one run of zero groups,
+// and optionally an IPv4 address in place of the last two groups
+// ("64:ff9b::192.0.2.33", "::ffff:192.0.2.128"). Every form short of eight
+// groups needs a "::", so no clock time ("12:30:45") matches. A port number
+// belongs to the address: after an IPv4 address ("0.0.0.0:8080"), and after
+// an IPv6 address in square brackets ("[2001:db8::1]:8080"). A bare IPv6
+// address takes no port number, since a colon also joins its groups.
 const IPV4_OCTET = '(?:25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)';
-const IPV4_PATTERN = `${IPV4_OCTET}\\.${IPV4_OCTET}\\.${IPV4_OCTET}\\.${IPV4_OCTET}`;
+const HEX_GROUP = '[0-9a-fA-F]{1,4}';
+const IPV4_PATTERN = `(?:${IPV4_OCTET}\\.){3}${IPV4_OCTET}`;
 const PORT_NUMBER_PATTERN = `:\\d{1,5}${NOT_PART_OF_A_LARGER_NUMBER}`;
 // The IPv6 group shapes (the full form, and every placement of one "::"
 // run), each built from bounded repeats of a fixed hex-group-plus-colon
@@ -1216,22 +1214,22 @@ const PORT_NUMBER_PATTERN = `:\\d{1,5}${NOT_PART_OF_A_LARGER_NUMBER}`;
 // form from matching only a prefix of a longer address ("1020::3040" of
 // "1020::3040:5060").
 const IPV6_PATTERN = '(?:' + [
-  `(?:[0-9a-fA-F]{1,4}:){6}${IPV4_PATTERN}`,
-  `(?:[0-9a-fA-F]{1,4}:){1,5}:${IPV4_PATTERN}`,
-  `(?:[0-9a-fA-F]{1,4}:){1,4}:[0-9a-fA-F]{1,4}:${IPV4_PATTERN}`,
-  `(?:[0-9a-fA-F]{1,4}:){1,3}(?::[0-9a-fA-F]{1,4}){1,2}:${IPV4_PATTERN}`,
-  `(?:[0-9a-fA-F]{1,4}:){1,2}(?::[0-9a-fA-F]{1,4}){1,3}:${IPV4_PATTERN}`,
-  `[0-9a-fA-F]{1,4}:(?::[0-9a-fA-F]{1,4}){1,4}:${IPV4_PATTERN}`,
-  `:(?::[0-9a-fA-F]{1,4}){0,5}:${IPV4_PATTERN}`,
-  '(?:[0-9a-fA-F]{1,4}:){7}[0-9a-fA-F]{1,4}',
-  '(?:[0-9a-fA-F]{1,4}:){1,7}:',
-  '(?:[0-9a-fA-F]{1,4}:){1,6}:[0-9a-fA-F]{1,4}',
-  '(?:[0-9a-fA-F]{1,4}:){1,5}(?::[0-9a-fA-F]{1,4}){1,2}',
-  '(?:[0-9a-fA-F]{1,4}:){1,4}(?::[0-9a-fA-F]{1,4}){1,3}',
-  '(?:[0-9a-fA-F]{1,4}:){1,3}(?::[0-9a-fA-F]{1,4}){1,4}',
-  '(?:[0-9a-fA-F]{1,4}:){1,2}(?::[0-9a-fA-F]{1,4}){1,5}',
-  '[0-9a-fA-F]{1,4}:(?::[0-9a-fA-F]{1,4}){1,6}',
-  ':(?:(?::[0-9a-fA-F]{1,4}){1,7}|:)',
+  `(?:${HEX_GROUP}:){6}${IPV4_PATTERN}`,
+  `(?:${HEX_GROUP}:){1,5}:${IPV4_PATTERN}`,
+  `(?:${HEX_GROUP}:){1,4}:${HEX_GROUP}:${IPV4_PATTERN}`,
+  `(?:${HEX_GROUP}:){1,3}(?::${HEX_GROUP}){1,2}:${IPV4_PATTERN}`,
+  `(?:${HEX_GROUP}:){1,2}(?::${HEX_GROUP}){1,3}:${IPV4_PATTERN}`,
+  `${HEX_GROUP}:(?::${HEX_GROUP}){1,4}:${IPV4_PATTERN}`,
+  `:(?::${HEX_GROUP}){0,5}:${IPV4_PATTERN}`,
+  `(?:${HEX_GROUP}:){7}${HEX_GROUP}`,
+  `(?:${HEX_GROUP}:){1,7}:`,
+  `(?:${HEX_GROUP}:){1,6}:${HEX_GROUP}`,
+  `(?:${HEX_GROUP}:){1,5}(?::${HEX_GROUP}){1,2}`,
+  `(?:${HEX_GROUP}:){1,4}(?::${HEX_GROUP}){1,3}`,
+  `(?:${HEX_GROUP}:){1,3}(?::${HEX_GROUP}){1,4}`,
+  `(?:${HEX_GROUP}:){1,2}(?::${HEX_GROUP}){1,5}`,
+  `${HEX_GROUP}:(?::${HEX_GROUP}){1,6}`,
+  `:(?:(?::${HEX_GROUP}){1,7}|:)`,
 ].join('|') + ')(?!:[0-9a-fA-F])';
 // A shape made of groups joined by colons starts at the run's first group: a
 // start at each later group of a long run (a key fingerprint) would read the
@@ -1252,7 +1250,7 @@ const COLON_RUN_START = '(?<!(?:^|[^\\w.])[0-9a-fA-F]+:)';
 // a run never starts or ends inside one. The hex form comes first, so a
 // fingerprint is one run, not its first digits.
 const COLON_RUN_DIGIT_GROUP = `(?:${groupShapePattern(',')}(?!\\d)|\\d+)`;
-const COLON_JOINED_RUN_PATTERN = `${COLON_RUN_START}(?<!\\d,)(?:[0-9a-fA-F]{1,4}(?::[0-9a-fA-F]{1,4}){2,}|${COLON_RUN_DIGIT_GROUP}(?::${COLON_RUN_DIGIT_GROUP})+)${NOT_PART_OF_A_LARGER_NUMBER}`;
+const COLON_JOINED_RUN_PATTERN = `${COLON_RUN_START}(?<!\\d,)(?:${HEX_GROUP}(?::${HEX_GROUP}){2,}|${COLON_RUN_DIGIT_GROUP}(?::${COLON_RUN_DIGIT_GROUP})+)${NOT_PART_OF_A_LARGER_NUMBER}`;
 
 // --- Host names ---
 // One word is not a host name, so "Total:12345" keeps rounding. A file name
@@ -1263,15 +1261,14 @@ const COLON_JOINED_RUN_PATTERN = `${COLON_RUN_START}(?<!\\d,)(?:[0-9a-fA-F]{1,4}
 const HOST_NAME_PATTERN = 'localhost|(?:[a-z0-9-]+\\.)+[a-z]{2,}';
 
 // --- Addresses ---
-// An address runs to the next whitespace: a URL prefix (http://, https://,
-// www.) followed by anything non-blank; a bare name@domain.tld shape; a host
-// name, an IPv4 address, or an IPv6 address in square brackets, with an
-// optional port number and then an optional path, query, or fragment
-// ("example.com/users/4217", "localhost:3000?q=12"); or a bare IPv6 address
-// with an optional path, query, or fragment ("fe80::1/64"). Every character
-// of an address stays as written, a date or a time included, wherever the
-// address sits: the ladder holds each date and time inside one
-// (classifyCell). An email address comes before a host name, so
+// An address runs to the next whitespace: a web address ("http://…",
+// "https://…", "www.…"); an email address; a host name, an IPv4 address, or
+// an IPv6 address in square brackets, with an optional port number and then
+// an optional path, query, or fragment ("example.com/users/4217",
+// "localhost:3000?q=12"); or a bare IPv6 address with an optional path,
+// query, or fragment ("fe80::1/64"). Every character of an address stays as
+// written, a date or a time included, wherever the address sits: see
+// classifyCell. An email address comes before a host name, so
 // "first.last@example.com" is one address, not the host name "first.last".
 // An email address and a host name start at a run start: the first part of
 // each takes a long unbroken run. The domain's labels exclude the dot that
@@ -1297,10 +1294,8 @@ const ADDRESS_PATTERN = [
 // imprint) without hardcoding one. Without the "ISBN" word the digits must
 // carry a dash or a space, the way an ISBN is printed: a bare 10- or
 // 13-digit run ("1234567890") is a quantity written without group marks,
-// and keeps rounding. An ISBN with the word counts anywhere; one
-// without it counts only when it fills the cell.
-// The colon takes the whitespace before it, so a run of whitespace after the
-// word has one way to match.
+// and keeps rounding. The colon takes the whitespace before it, so a run of
+// whitespace after the word has one way to match.
 const ISBN_PREFIX_PATTERN = 'isbn(?:-1[03])?(?:\\s*:)?\\s*';
 const ISBN_BODY_PATTERN = '97[89](?:[- ]?\\d){10}|\\d(?:[- ]?\\d){8}[- ]?[\\dX]';
 const ISBN_WITHOUT_WORD_RE = fillingRe(`(${ISBN_BODY_PATTERN})`, 'i');
@@ -1310,7 +1305,7 @@ const ISBN_WITHOUT_WORD_RE = fillingRe(`(${ISBN_BODY_PATTERN})`, 'i');
 // two letters, a digit, an optional letter or digit, digit, two letters:
 // "SW1A 1AA", "M1 1AE"), and US ZIP+4 (five digits, a dash, four digits:
 // "90210-1234"). A bare five-digit ZIP ("90210") matches none of these and
-// keeps rounding as a plain number.
+// keeps rounding.
 const POSTAL_CODE_PATTERN = [
   '[A-Za-z]\\d[A-Za-z]\\s?\\d[A-Za-z]\\d',
   '[A-Za-z]{1,2}\\d[A-Za-z\\d]?\\s?\\d[A-Za-z]{2}',
@@ -1323,9 +1318,9 @@ const POSTAL_CODE_PATTERN = [
 // an account number or a US ZIP code in New England ("02134") often is. "0"
 // is not this shape, since no digit follows its zero, and "0.5" and "0.0625"
 // are not, since a decimal mark follows their zero. The run carries no group
-// mark and no decimal mark. A sentence's comma or period
-// after the run ("ID 0000123, late") still ends it. A run that is one group of a larger number ("034" in "1,034" or
-// "1 034 567") is not an identifier either.
+// mark and no decimal mark. A sentence's comma or period after the run ("ID
+// 0000123, late") still ends it. A run that is one group of a larger number
+// ("034" in "1,034" or "1 034 567") is not an identifier either.
 const LEADING_ZERO_PATTERN = `0\\d+${NOT_PART_OF_A_LARGER_NUMBER}`;
 
 // The {start, end} of every run the pattern that finds a number inside text
@@ -1339,15 +1334,13 @@ const numberRunSpans = (text) => Array.from(text.matchAll(NUMBER_IN_TEXT_REGEX_G
   end: run.index + run[0].length,
 }));
 
-// The one list of identifier shapes. Each entry holds the shape's name, its
-// pattern, if any, for an identifier anywhere in the text, and, for a shape with a
-// form that counts only when it fills the cell, a test of the whole text for
-// that form. The test takes the text and whether the cell's digits span
-// several text pieces. groupOfNumber: true marks a shape whose match
-// findIdentifiers drops when it is one group of a longer number run.
-// findIdentifiers reads the list alone, and a new shape is one more entry
-// here. Phone numbers come before digit groups split by whitespace so
-// "416 555 1234" takes the phone name.
+// The one list of identifier shapes; a new shape is one more entry. Each
+// entry holds the shape's name; span, if any, the pattern for an identifier
+// inside text; fillsOnly, for a form that counts only when it fills the cell,
+// a test of the text and whether the cell's digits span several text pieces;
+// and groupOfNumber, set for a shape whose identifier findIdentifiers drops
+// when it is one group of a longer number run. Phone numbers come before digit
+// groups split by whitespace so "416 555 1234" takes the phone name.
 const IDENTIFIER_SHAPES = [
   { name: 'phone-number', span: spanRe(PHONE_NUMBER_PATTERN) },
   { name: 'grouped-digits', fillsOnly: (text, digitsSpanPieces) => !digitsSpanPieces && GROUPED_DIGITS_RE.test(text) },
@@ -1356,17 +1349,20 @@ const IDENTIFIER_SHAPES = [
   {
     name: 'isbn',
     span: spanRe(`${ISBN_PREFIX_PATTERN}(?:${ISBN_BODY_PATTERN})`, 'i'),
-    fillsOnly: (text) => /[- ]/.test((ISBN_WITHOUT_WORD_RE.exec(text) || [])[1] || ''),
+    fillsOnly: (text) => {
+      const match = ISBN_WITHOUT_WORD_RE.exec(text);
+      return match !== null && /[- ]/.test(match[1]);
+    },
   },
   { name: 'postal-code', span: spanRe(POSTAL_CODE_PATTERN) },
   { name: 'leading-zero', span: spanRe(LEADING_ZERO_PATTERN), groupOfNumber: true },
 ];
 
 /**
- * Every identifier in text, in list order: its shape's name, its {start, end} in
- * text, in the positions extractNumbersInText reports, whether it fills the
- * cell, and whether it counts inside a cell with words. Identifiers from
- * different shapes may overlap.
+ * Every identifier in text, in list order: its shape's name, its
+ * {start, end} in text, in the positions extractNumbersInText reports,
+ * whether it fills the cell, and whether it counts inside a cell with words.
+ * Identifiers from different shapes may overlap.
  */
 function findIdentifiers(text, digitsSpanPieces = false, shapes = IDENTIFIER_SHAPES) {
   if (typeof text !== 'string') return [];
@@ -1408,15 +1404,13 @@ function matchIdentifierShape(text, digitsSpanPieces = false) {
 
 const ADDRESS_SHAPES = IDENTIFIER_SHAPES.filter((shape) => shape.name === 'address');
 
-// The {start, end} of every address in text. It reads that one shape alone,
-// so the ladder can find the addresses before it reads any date or time, and
-// then hold each date and time inside one.
+// The {start, end} of every address in text, read from that one shape alone:
+// see classifyCell.
 function getAddressRanges(text) {
   return findIdentifiers(text, false, ADDRESS_SHAPES).map(({ start, end }) => ({ start, end }));
 }
 
 // The masked ranges of every identifier that counts inside a cell with words.
-// A number that overlaps one stays as written in classifyCell.
 function getIdentifierMaskedRanges(text) {
   return findIdentifiers(text).filter((identifier) => identifier.inText).map(({ start, end }) => ({ start, end }));
 }
@@ -1433,19 +1427,15 @@ function getIdentifierMaskedRanges(text) {
  * table step calls it for each markdown table cell.
  *
  * Core layer: reads no page and calls no Chrome. classifyCell takes the
- * cell's text, its row and column, the range expression, parsed once per
- * table, and the simplification options, and returns its classification as
- * data. In the extension the text is the rendered text (the raw text when the
- * rendered text is empty) or a simplified cell's stored original; in Sheets it
- * is the cell value; in the plugin it is the markdown table cell's text. Four
- * more values come from the cell's source, and the caller derives them: the
- * markup ranges, the spans of the text that the source marks as a link or as
- * code (getMarkupRanges in lib/dr-table on a page, the markdown adapter in
- * the plugin); whether the cell holds a superscript; the superscript spans in
- * the classified text (getSuperscriptRanges); and whether the cell's
- * digits sit in more than one text piece (from the piece layout). The bare
- * names the ladder calls come from the lib/dr-number files, loaded ahead of
- * this file.
+ * cell's classified text, its row and column, the range expression, parsed
+ * once per table, and the simplification options, and returns its
+ * classification as data. Four more values come from the cell's source, and
+ * the caller derives them: the markup ranges (getMarkupRanges in lib/dr-table
+ * on a page, the markdown adapter in the plugin); whether the cell holds a
+ * superscript; the superscript spans in the classified text
+ * (getSuperscriptRanges); and whether the cell's digits sit in more than one
+ * text piece (from the piece layout). The bare names the ladder calls come
+ * from the lib/dr-number files, loaded ahead of this file.
  */
 
 // A quoted cell stays as written: the quotes mark the text as a direct quote,
@@ -1519,9 +1509,10 @@ function readDatesAndTimesHoldingRanges(text, superscriptRanges, heldRanges) {
 /**
  * The date and time stretches among the values read, each under its own
  * switch. A value in a markup range or an address, an impossible date or
- * time, a time followed by a decimal fraction, and a clock time with no AM/PM
- * in a cell that holds a clock time with one ("12:45" in "12:45 - 1:30 PM")
- * are held. A held clock time with an AM/PM still counts for that last rule.
+ * time, a time that continues a number (see findClockTimes), and a clock time
+ * with no AM/PM in a cell that holds a clock time with one ("12:45" in
+ * "12:45 - 1:30 PM") are held. A held clock time with an AM/PM still counts
+ * for that last rule.
  * When an ISO date-time's date changes and its time is held, the date stretch
  * covers the separator too, and its separator field holds the separator's
  * span, so the table step writes a space in its place.
@@ -1550,8 +1541,7 @@ function dateTimeStretches({ isoPairs, dates, times }, options) {
  * here, and classifyCell holds every number that overlaps an entry. The
  * identifier scan reads the text with each superscript span blanked, so a
  * footnote marker right after a phone number ("416-555-1234<sup>1</sup>")
- * never joins its digits. Each identifier entry holds isIdentifier: true
- * (see isMasked).
+ * never joins its digits.
  */
 function maskedRanges(text, superscriptRanges, markupRanges, dateTimeSpans) {
   return [
@@ -1600,12 +1590,12 @@ function readNumberCell({ text, trimmedText, hasSuperscript, digitsSpanPieces })
 // only when toNumber reads the whole cell as one number: in scientific
 // notation ("1.2E+05", "1.2E−05", "1.2 E+05") the "E" starts the exponent,
 // which is part of the number, though the identifier scan reads "05" as a
-// leading-zero identifier. In a hexadecimal number ("0x1E") the "E" is a digit, and
-// no identifier range starts inside a hexadecimal number, so the cut changes
-// nothing there. Among words and in a cell with a superscript
-// extractNumbersInText takes "1.2" and "05" as two numbers, so there "05" stays
-// an identifier. Every other masked range (a link over the exponent digits, a
-// superscript) is tested against the whole match.
+// leading-zero identifier. In a hexadecimal number ("0x1E") the "E" is a
+// digit, and no identifier range starts inside a hexadecimal number, so the
+// cut changes nothing there. Among words and in a cell with a superscript,
+// extractNumbersInText takes "1.2" and "05" as two numbers, so there "05"
+// stays an identifier. Every other masked range (a link over the exponent
+// digits, a superscript) is tested against the whole match.
 function isMasked(masked, match) {
   const end = match.index + match.numStr.length;
   const exponentAt = match.numStr.search(/[eE]/);
@@ -1661,7 +1651,7 @@ function classifyCell(input, options) {
   const numberStretches = numbers
     .filter((m) => !isMasked(masked, m))
     .filter((m) => !touchesSwitchedOffSign(text, m, options))
-    .map((m) => numberStretch(m, options.simplifyMixedCurrency && takesCurrencyPadding(text, m)));
+    .map((m) => numberStretch(m, takesCurrencyPadding(text, m)));
   const stretches = [...dateTimeStretches(read, options), ...numberStretches]
     .sort((a, b) => a.start - b.start);
   return { stretches };

@@ -1,17 +1,20 @@
 // Copyright (c) 2026 Arie Fisher | SPDX-License-Identifier: MIT
 /**
- * Finding and simplifying the dates and clock times in a cell's text, and
- * finding the calendar years bound to an era marker. Reads no source.
+ * The date reader (findDates, findClockTimes, findISODateTimes,
+ * getEraYearMaskedRanges), and the rounding of dates and times. Reads no
+ * source.
  */
 
 // A month name: the full name, its three-letter short form, or "Sept", with
 // an optional dot. Each date shape bounds the name with whitespace or the
 // date's own edge, so a word that only starts like a month ("market") is not
 // one.
-const MONTH_NAMES = '(?:january|february|march|april|may|june|july|august|september|october|november|december' +
+const MONTH_NAME_PATTERN = '(?:january|february|march|april|may|june|july|august|september|october|november|december' +
   '|jan|feb|mar|apr|jun|jul|aug|sept|sep|oct|nov|dec)\\.?';
-const MONTH_NUMBERS = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };
-const monthNumber = (name) => MONTH_NUMBERS[name.slice(0, 3).toLowerCase()];
+const MONTH_NUMBER_BY_ABBREVIATION = {
+  jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12,
+};
+const monthNumber = (name) => MONTH_NUMBER_BY_ABBREVIATION[name.slice(0, 3).toLowerCase()];
 
 const SUPERSCRIPT_DIGITS = '⁰¹²³⁴⁵⁶⁷⁸⁹';
 const FOOTNOTE_MARKERS = '*†‡';
@@ -19,8 +22,8 @@ const DATE_NOISE_CLASS = `[\\s${SUPERSCRIPT_DIGITS}${FOOTNOTE_MARKERS}]`;
 // A date may touch any non-word character (a label's colon, a footnote
 // marker, a superscript digit) but never an ASCII letter, digit, or
 // underscore.
-const DATE_START = '(?:^|(?<=[^\\w]))';
-const DATE_END = '(?=$|[^\\w])';
+const DATE_START = '(?<!\\w)';
+const DATE_END = '(?!\\w)';
 // Any digit run in a date may carry an ordinal suffix ("21st", "2020th"). A
 // day, month, or year group holds its suffix, so a cut includes the suffix with
 // its digits, and parseInt reads the digits alone. The all-numeric shape's
@@ -31,7 +34,7 @@ const DAY_DIGITS = `\\d{1,2}${ORDINAL_SUFFIX}`;
 const DAY = `(?<day>${DAY_DIGITS})`;
 const MONTH_NUM = `(?<month>\\d{2}${ORDINAL_SUFFIX})`;
 const YEAR = `(?<year>\\d{4}${ORDINAL_SUFFIX})`;
-const MONTH_NAME = `(?<monthName>${MONTH_NAMES})`;
+const MONTH_NAME = `(?<monthName>${MONTH_NAME_PATTERN})`;
 
 const isDay = (s) => { const d = parseInt(s, 10); return d >= 1 && d <= 31; };
 const isMonth = (s) => { const n = parseInt(s, 10); return n >= 1 && n <= 12; };
@@ -48,6 +51,15 @@ const knownDateFromMatch = (m, month, monthBeforeYear, dayCut) =>
   knownDate(parseInt(m.groups.year, 10), month, monthBeforeYear, m.index, m.index + m[0].length, dayCut);
 const startOf = (m, group) => m.indices.groups[group][0];
 const endOf = (m, group) => m.indices.groups[group][1];
+// The date of a match of the ISO shape or of ISO_DATE_TIME_RE, or null for an
+// impossible date. The date ends at its day, so it leaves out a time after it.
+const readISODate = (m) => (isMonth(m.groups.month) && isDay(m.groups.day)
+  ? knownDate(parseInt(m.groups.year, 10), parseInt(m.groups.month, 10), false, m.index, endOf(m, 'day'),
+    { start: endOf(m, 'month'), end: endOf(m, 'day') })
+  : null);
+const namedMonthDate = (m, monthBeforeYear, dayCut) => (isDay(m.groups.day)
+  ? knownDateFromMatch(m, monthNumber(m.groups.monthName), monthBeforeYear, dayCut)
+  : null);
 
 // The date shapes findDates reads; on two matches at the same position
 // findDates keeps the match of the earlier shape. Each regex carries the d
@@ -57,31 +69,19 @@ const endOf = (m, group) => m.indices.groups[group][1];
 const DATE_SHAPES = [
   { // ISO, one separator twice: 2020-07-21 → cut "-21", 2020/07/21 → cut "/21"
     re: new RegExp(`${DATE_START}${YEAR}(?<separator>[-\\/])${MONTH_NUM}\\k<separator>${DAY}${DATE_END}`, 'gid'),
-    read: (m) => (isMonth(m.groups.month) && isDay(m.groups.day)
-      ? knownDateFromMatch(m, parseInt(m.groups.month, 10), false,
-        { start: endOf(m, 'month'), end: endOf(m, 'day') })
-      : null),
+    read: readISODate,
   },
   { // Month DD, YYYY: June 21, 2020 → cut "21, "
     re: new RegExp(`${DATE_START}${MONTH_NAME}\\s+${DAY},?\\s+${YEAR}${DATE_END}`, 'gid'),
-    read: (m) => (isDay(m.groups.day)
-      ? knownDateFromMatch(m, monthNumber(m.groups.monthName), true,
-        { start: startOf(m, 'day'), end: startOf(m, 'year') })
-      : null),
+    read: (m) => namedMonthDate(m, true, { start: startOf(m, 'day'), end: startOf(m, 'year') }),
   },
   { // DD Month YYYY: 21 June 2020 → cut "21 "
     re: new RegExp(`${DATE_START}${DAY}\\s+${MONTH_NAME}\\s+${YEAR}${DATE_END}`, 'gid'),
-    read: (m) => (isDay(m.groups.day)
-      ? knownDateFromMatch(m, monthNumber(m.groups.monthName), true,
-        { start: startOf(m, 'day'), end: startOf(m, 'monthName') })
-      : null),
+    read: (m) => namedMonthDate(m, true, { start: startOf(m, 'day'), end: startOf(m, 'monthName') }),
   },
   { // YYYY Month DD: 2020 June 21 → cut " 21"
     re: new RegExp(`${DATE_START}${YEAR}\\s+${MONTH_NAME}\\s+${DAY}${DATE_END}`, 'gid'),
-    read: (m) => (isDay(m.groups.day)
-      ? knownDateFromMatch(m, monthNumber(m.groups.monthName), false,
-        { start: endOf(m, 'monthName'), end: endOf(m, 'day') })
-      : null),
+    read: (m) => namedMonthDate(m, false, { start: endOf(m, 'monthName'), end: endOf(m, 'day') }),
   },
   { // Month YYYY: Jun 2020
     re: new RegExp(`${DATE_START}${MONTH_NAME}\\s+${YEAR}${DATE_END}`, 'gid'),
@@ -185,11 +185,13 @@ function isClockTimeInRange(hour, minute, second, hasMeridiem) {
   return hourInRange && minute <= 59 && second <= 59;
 }
 
-// One time from a match of a pattern holding CLOCK_TIME_SOURCE, over
+// One time from the groups of a match of a pattern holding CLOCK_TIME_SOURCE
+// and, when the pattern has one, a meridiem group for an AM/PM, over
 // [start, end): its hour as written (hourText), hour, minute, second, and its
 // AM/PM as written (meridiem, '' for none). A time with a part out of range
 // ("24:00", "10:00:75") is { impossible: true, start, end }.
-function readClockTime(groups, start, end, meridiem) {
+function readClockTime(groups, start, end) {
+  const meridiem = groups.meridiem || '';
   const time = {
     start,
     end,
@@ -206,15 +208,16 @@ function readClockTime(groups, start, end, meridiem) {
 /**
  * Find every clock time in the text, left to right ("9:45 - 11:45 AM" holds
  * two). Each is a time (see readClockTime), an impossible time, or
- * { continuesANumber: true, start, end } for a time that a decimal
- * fraction or a comma and a three-digit group follow. Each span covers the time's digits and colons and its AM/PM.
+ * { continuesANumber: true, start, end } for a time that a decimal fraction or
+ * a comma and a three-digit group follow. Each span covers the time's digits
+ * and colons and its AM/PM.
  */
 function findClockTimes(text) {
   return Array.from(text.matchAll(CLOCK_TIME_RE), (m) => {
     const start = m.index;
     const end = start + m[0].length;
     if (NUMBER_CONTINUES_AFTER_RE.test(text.slice(end))) return { continuesANumber: true, start, end };
-    return readClockTime(m.groups, start, end, m.groups.meridiem || '');
+    return readClockTime(m.groups, start, end);
   });
 }
 
@@ -228,13 +231,9 @@ function findClockTimes(text) {
  */
 function findISODateTimes(text) {
   return Array.from(text.matchAll(ISO_DATE_TIME_RE), (m) => {
-    const { year, month, day } = m.groups;
     const dateEnd = endOf(m, 'day');
-    const date = isMonth(month) && isDay(day)
-      ? knownDate(parseInt(year, 10), parseInt(month, 10), false, m.index, dateEnd,
-        { start: endOf(m, 'month'), end: dateEnd })
-      : { impossible: true, start: m.index, end: dateEnd };
-    const time = readClockTime(m.groups, dateEnd, m.index + m[0].length, '');
+    const date = readISODate(m) || { impossible: true, start: m.index, end: dateEnd };
+    const time = readClockTime(m.groups, dateEnd, m.index + m[0].length);
     return { date, time: time.impossible ? time : { ...time, isTwentyFourHour: true } };
   });
 }
@@ -315,9 +314,8 @@ function roundTime(time, granularity) {
 }
 
 // --- Era-marked calendar years (e.g. "2898 AD", "500 BC", "AD 79", "1200 CE") ---
-// A number bound to an era marker is a calendar year. Its digits form a masked
-// range, so they stay as written, the cell's other numbers round, and the year
-// stays out of the max magnitude and the lens preview samples.
+// A number bound to an era marker is a calendar year, a masked range (see
+// maskedRanges in ladder.js).
 // A marker with no dot must be uppercase: its lowercase forms are ordinary
 // words and abbreviations ("ad hoc", "120 bp" basis points, "ah").
 const ERA_MARKER_UPPER = '(?:AD|BCE|BC|CE|AH|BP)';
@@ -337,8 +335,8 @@ const ERA_YEAR_AFTER_RE = new RegExp('(?<![\\d.])(?<year>\\d[\\d,]*)\\s*' + ERA_
 const ERA_YEAR_BEFORE_RE = new RegExp('(?<![A-Za-z])' + ERA_MARKER + '\\s*(?<year>\\d[\\d,]*)(?![\\d,]*(?:\\d|\\.\\d))', 'gd');
 
 /**
- * Return {start, end} ranges (offsets into `text`) of every digit run that
- * forms a calendar year bound to an era marker, in either order ("2898 AD" or
+ * Return {start, end} ranges (positions in `text`) of every year, digits and
+ * group commas, bound to an era marker, in either order ("2898 AD" or
  * "AD 79").
  */
 function getEraYearMaskedRanges(text) {

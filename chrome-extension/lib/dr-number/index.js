@@ -3,11 +3,9 @@
  * DynamicRounding lib/dr-number package object.
  *
  * Loaded LAST within lib/dr-number, because this script reads each name below
- * as it loads. The other files declare their functions as bare
- * top-level names on the shared global scope, and their callers call those
- * bare names. This file adds a single DR_NUMBER object that groups every
- * top-level function declaration of those files. No code outside the tests
- * reads DR_NUMBER.x yet.
+ * as it loads. DR_NUMBER groups every top-level function declaration of the
+ * package's other files. Callers still call the bare names; only the package
+ * checks in the tests read DR_NUMBER.
  *
  * Do not add behavior.
  */

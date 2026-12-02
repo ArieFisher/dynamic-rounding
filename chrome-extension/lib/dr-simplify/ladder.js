@@ -8,19 +8,15 @@
  * table step calls it for each markdown table cell.
  *
  * Core layer: reads no page and calls no Chrome. classifyCell takes the
- * cell's text, its row and column, the range expression, parsed once per
- * table, and the simplification options, and returns its classification as
- * data. In the extension the text is the rendered text (the raw text when the
- * rendered text is empty) or a simplified cell's stored original; in Sheets it
- * is the cell value; in the plugin it is the markdown table cell's text. Four
- * more values come from the cell's source, and the caller derives them: the
- * markup ranges, the spans of the text that the source marks as a link or as
- * code (getMarkupRanges in lib/dr-table on a page, the markdown adapter in
- * the plugin); whether the cell holds a superscript; the superscript spans in
- * the classified text (getSuperscriptRanges); and whether the cell's
- * digits sit in more than one text piece (from the piece layout). The bare
- * names the ladder calls come from the lib/dr-number files, loaded ahead of
- * this file.
+ * cell's classified text, its row and column, the range expression, parsed
+ * once per table, and the simplification options, and returns its
+ * classification as data. Four more values come from the cell's source, and
+ * the caller derives them: the markup ranges (getMarkupRanges in lib/dr-table
+ * on a page, the markdown adapter in the plugin); whether the cell holds a
+ * superscript; the superscript spans in the classified text
+ * (getSuperscriptRanges); and whether the cell's digits sit in more than one
+ * text piece (from the piece layout). The bare names the ladder calls come
+ * from the lib/dr-number files, loaded ahead of this file.
  */
 
 // A quoted cell stays as written: the quotes mark the text as a direct quote,
@@ -94,9 +90,10 @@ function readDatesAndTimesHoldingRanges(text, superscriptRanges, heldRanges) {
 /**
  * The date and time stretches among the values read, each under its own
  * switch. A value in a markup range or an address, an impossible date or
- * time, a time followed by a decimal fraction, and a clock time with no AM/PM
- * in a cell that holds a clock time with one ("12:45" in "12:45 - 1:30 PM")
- * are held. A held clock time with an AM/PM still counts for that last rule.
+ * time, a time that continues a number (see findClockTimes), and a clock time
+ * with no AM/PM in a cell that holds a clock time with one ("12:45" in
+ * "12:45 - 1:30 PM") are held. A held clock time with an AM/PM still counts
+ * for that last rule.
  * When an ISO date-time's date changes and its time is held, the date stretch
  * covers the separator too, and its separator field holds the separator's
  * span, so the table step writes a space in its place.
@@ -125,8 +122,7 @@ function dateTimeStretches({ isoPairs, dates, times }, options) {
  * here, and classifyCell holds every number that overlaps an entry. The
  * identifier scan reads the text with each superscript span blanked, so a
  * footnote marker right after a phone number ("416-555-1234<sup>1</sup>")
- * never joins its digits. Each identifier entry holds isIdentifier: true
- * (see isMasked).
+ * never joins its digits.
  */
 function maskedRanges(text, superscriptRanges, markupRanges, dateTimeSpans) {
   return [
@@ -175,12 +171,12 @@ function readNumberCell({ text, trimmedText, hasSuperscript, digitsSpanPieces })
 // only when toNumber reads the whole cell as one number: in scientific
 // notation ("1.2E+05", "1.2E−05", "1.2 E+05") the "E" starts the exponent,
 // which is part of the number, though the identifier scan reads "05" as a
-// leading-zero identifier. In a hexadecimal number ("0x1E") the "E" is a digit, and
-// no identifier range starts inside a hexadecimal number, so the cut changes
-// nothing there. Among words and in a cell with a superscript
-// extractNumbersInText takes "1.2" and "05" as two numbers, so there "05" stays
-// an identifier. Every other masked range (a link over the exponent digits, a
-// superscript) is tested against the whole match.
+// leading-zero identifier. In a hexadecimal number ("0x1E") the "E" is a
+// digit, and no identifier range starts inside a hexadecimal number, so the
+// cut changes nothing there. Among words and in a cell with a superscript,
+// extractNumbersInText takes "1.2" and "05" as two numbers, so there "05"
+// stays an identifier. Every other masked range (a link over the exponent
+// digits, a superscript) is tested against the whole match.
 function isMasked(masked, match) {
   const end = match.index + match.numStr.length;
   const exponentAt = match.numStr.search(/[eE]/);
@@ -236,7 +232,7 @@ function classifyCell(input, options) {
   const numberStretches = numbers
     .filter((m) => !isMasked(masked, m))
     .filter((m) => !touchesSwitchedOffSign(text, m, options))
-    .map((m) => numberStretch(m, options.simplifyMixedCurrency && takesCurrencyPadding(text, m)));
+    .map((m) => numberStretch(m, takesCurrencyPadding(text, m)));
   const stretches = [...dateTimeStretches(read, options), ...numberStretches]
     .sort((a, b) => a.start - b.start);
   return { stretches };
