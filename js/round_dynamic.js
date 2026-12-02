@@ -1273,22 +1273,24 @@ const HOST_NAME_PATTERN = 'localhost|(?:[a-z0-9-]+\\.)+[a-z]{2,}';
 // www.) followed by anything non-blank; a bare name@domain.tld shape; a host
 // name, an IPv4 address, or an IPv6 address in square brackets, with an
 // optional port number and then an optional path, query, or fragment
-// ("example.com/users/4217", "localhost:3000?q=12"); or a bare IPv6 address.
-// Every character of an address stays as written, a date or a time
-// included, wherever the address sits: the ladder holds the dates and times
-// inside one (classifyCell). An email address comes before a host name, so
+// ("example.com/users/4217", "localhost:3000?q=12"); or a bare IPv6 address
+// with an optional path, query, or fragment ("fe80::1/64"). Every character
+// of an address stays as written, a date or a time included, wherever the
+// address sits: the ladder holds each date and time inside one
+// (classifyCell). An email address comes before a host name, so
 // "first.last@example.com" is one address, not the host name "first.last".
 // An email address and a host name start at a run start: the first part of
 // each takes a long unbroken run. The domain's labels exclude the dot that
 // joins them, so each character has one place to match.
 const EMAIL_PATTERN = '[^\\s@]+@[^\\s@.]+(?:\\.[^\\s@.]+)+';
 const HOST_PATTERN = `${RUN_START}(?:${HOST_NAME_PATTERN})|${IPV4_PATTERN}|\\[${IPV6_PATTERN}\\]`;
+const PATH_QUERY_OR_FRAGMENT_PATTERN = '[/?#]\\S*';
 const ADDRESS_PATTERN = [
   'https?:\\/\\/\\S+',
   'www\\.\\S+',
   `${RUN_START}(?:${EMAIL_PATTERN})`,
-  `(?:${HOST_PATTERN})(?:${PORT_NUMBER_PATTERN})?(?:[/?#]\\S*)?`,
-  `${COLON_RUN_START}${IPV6_PATTERN}`,
+  `(?:${HOST_PATTERN})(?:${PORT_NUMBER_PATTERN})?(?:${PATH_QUERY_OR_FRAGMENT_PATTERN})?`,
+  `${COLON_RUN_START}${IPV6_PATTERN}(?:${PATH_QUERY_OR_FRAGMENT_PATTERN})?`,
 ].join('|');
 
 // --- ISBN-10 and ISBN-13 ---
@@ -1413,8 +1415,8 @@ function matchIdentifierShape(text, digitsSpanPieces = false) {
 const ADDRESS_SHAPES = IDENTIFIER_SHAPES.filter((shape) => shape.name === 'address');
 
 // The {start, end} of every address in text. It reads that one shape alone,
-// so the ladder can hold the dates and times inside an address before it
-// reads them.
+// so the ladder can find the addresses before it reads any date or time, and
+// then hold each date and time inside one.
 function getAddressRanges(text) {
   return findIdentifiers(text, false, ADDRESS_SHAPES).map(({ start, end }) => ({ start, end }));
 }

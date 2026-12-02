@@ -1553,6 +1553,11 @@ eq('roundTimeCell: an ISO date-time already in the result form is unchanged',
     ['host name with a port number and a query', 'localhost:3000?q=12'],
     ['IPv4 address with a port number and a path', '10.0.0.1:8080/item/123'],
     ['IPv6 address in brackets with a port number and a path', '[2001:db8::1]:8080/item/123'],
+    ['IPv4 address with a prefix length', '10.0.0.0/8'],
+    ['IPv6 address with a prefix length', 'fe80::1/64'],
+    ['IPv6 address with a prefix length', '2001:db8::/32'],
+    ['IPv6 address ending in an IPv4 address, with a prefix length', '::ffff:192.0.2.128/96'],
+    ['IPv6 address with a query', '2001:db8::1?x=12'],
     ['colon-joined run', '16:9:4'],
     ['colon-joined run', '100:250:375'],
     ['colon-joined run', '12345:678:9'],
@@ -1759,13 +1764,13 @@ eq('roundTimeCell: an ISO date-time already in the result form is unchanged',
     ['Posted 2020-07-21 at https://example.com/post', 'Posted 2020 at https://example.com/post'],
   ];
   for (const [text, expected] of cases) {
-    eq(`address: "${text}" becomes "${expected}"`, simplifyColumn([text], { simplifyTimes: true }), [expected]);
+    eq(`address: "${text}" becomes "${expected}"`, simplifyColumn([text], {}), [expected]);
   }
 })();
 
-// --- A token that is not a host name rounds: a dot followed by a space, or a last label that is not letters alone ---
+// --- A number outside a host name rounds: after a dot and a space, before a last label that is not letters alone, or after the comma that ends a host name ---
 
-(function hostNames_aTokenThatIsNotOneRounds() {
+(function hostNames_aNumberOutsideOneRounds() {
   const cases = [
     ['approx. 12.5m', 'approx. 15m'],
     ['Total 12.5k', 'Total 15k'],
