@@ -615,9 +615,10 @@ function readViewport() {
 // the page's own address and title, the window's size and scroll offset, the
 // lens preview for the active table, and this context's log rows. Composed in
 // a named function so the suite drives it directly (the bus's own message
-// listener is a no-op stub there); the responder above only returns it.
-function buildCaptureStateResponse() {
-  const state = collectCaptureState();
+// listener is a no-op stub there); the responder above only returns it. deps
+// reach the serializer, after the placement read this context supplies.
+function buildCaptureStateResponse(deps) {
+  const state = collectCaptureState(Object.assign({ placementFor: readTablePillboxPlacement }, deps));
   const active = DR_MODEL.getActiveTable();
   // The serializer guards per table; this walk of the active table is the one
   // step after it that can throw, and an unguarded throw here would discard

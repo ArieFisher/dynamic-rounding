@@ -140,34 +140,38 @@ function ensureTablePillboxStyleInjected() {
   tablePillboxStyleInjected = true;
 }
 
-// The ancestors the clip walk reads, from the table's parent up: at most
-// TABLE_PILLBOX_CLIP_WALK_CAP, stopping at the page body, whose overflow the
-// window scroll covers. cut is true when the cap left ancestors unread.
-function clipWalkAncestors(table) {
-  const ancestors = [];
+// Calls visit on each ancestor the clip walk reads, from the table's parent
+// up, and stops when visit returns true. The walk follows parentElement alone,
+// so it ends at a shadow root, and it stops at the page body, whose overflow
+// the window scroll covers. Returns true when the cap left ancestors unread.
+// It builds no list, because the positioning runs it on every scroll.
+function walkClipAncestors(table, visit) {
   let el = table.parentElement;
-  while (el && el !== document.body && ancestors.length < TABLE_PILLBOX_CLIP_WALK_CAP) {
-    ancestors.push(el);
+  for (let i = 0; el && el !== document.body; i++) {
+    if (i === TABLE_PILLBOX_CLIP_WALK_CAP) return true;
+    if (visit(el)) return false;
     el = el.parentElement;
   }
-  return { ancestors, cut: !!el && el !== document.body };
+  return false;
 }
 
 // The table pillbox sits in the page body, outside every page area, so
 // positionTablePillbox hides it while its spot is out of a page area's view.
 // x and y are window coordinates.
 function isTablePillboxSpotClipped(table, x, y) {
-  for (const el of clipWalkAncestors(table).ancestors) {
+  let clipped = false;
+  walkClipAncestors(table, (el) => {
     const style = window.getComputedStyle(el);
     const clipsX = CLIPPING_OVERFLOW.has(style.overflowX);
     const clipsY = CLIPPING_OVERFLOW.has(style.overflowY);
     if (clipsX || clipsY) {
       const box = el.getBoundingClientRect();
-      if (clipsX && (x < box.left || x > box.right)) return true;
-      if (clipsY && (y < box.top || y > box.bottom)) return true;
+      clipped = (clipsX && (x < box.left || x > box.right)) ||
+        (clipsY && (y < box.top || y > box.bottom));
     }
-  }
-  return false;
+    return clipped;
+  });
+  return clipped;
 }
 
 function windowScrollOffset() {
@@ -226,16 +230,17 @@ function readTablePillboxPlacement(table) {
   const view = tablePillboxViews.get(table);
   const button = view ? view.button : null;
   const shown = !!button && !!button.parentElement && button.style.display !== 'none';
-  const { ancestors, cut } = clipWalkAncestors(table);
-  const chain = ancestors.map((el) => {
+  const chain = [];
+  const chainCut = walkClipAncestors(table, (el) => {
     const style = window.getComputedStyle(el);
-    return {
+    chain.push({
       overflowX: style.overflowX || null,
       overflowY: style.overflowY || null,
       position: style.position || null,
       transformed: !!style.transform && style.transform !== 'none',
       box: plainBox(el.getBoundingClientRect()),
-    };
+    });
+    return false;
   });
   return {
     shown,
@@ -244,7 +249,7 @@ function readTablePillboxPlacement(table) {
     drawnBox: shown ? plainBox(button.getBoundingClientRect()) : null,
     tableBox: plainBox(rect),
     chain,
-    chainCut: cut,
+    chainCut,
   };
 }
 

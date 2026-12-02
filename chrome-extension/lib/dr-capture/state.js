@@ -29,7 +29,8 @@
  * values detection ran under.
  *
  * Each table entry also carries placement, the placement record that
- * readTablePillboxPlacement (table-pillbox-view.js) returns: where the view
+ * deps.placementFor returns; content.js passes readTablePillboxPlacement
+ * (table-pillbox-view.js): where the view
  * computes the table pillbox goes, the box the browser drew it in, the
  * table's box, and the boxes around the table that can cut it off. A table
  * whose placement read throws holds placement: null and adds a warn row.
@@ -86,7 +87,10 @@ function emptyPageHalf() {
 function collectCaptureState(deps) {
   const model = (deps && deps.model) || DR_MODEL;
   const adapterFor = (deps && deps.adapterFor) || makeAdapter;
-  const placementFor = (deps && deps.placementFor) || readTablePillboxPlacement;
+  // The placement read lives in the table pillbox view, which the sidebar
+  // does not load, so the content script passes it in; with none, every
+  // table records no placement.
+  const placementFor = (deps && deps.placementFor) || (() => null);
 
   // Read apart from the cell walk, so a table whose placement read throws
   // keeps its cells, and a table whose cell walk throws keeps its placement.

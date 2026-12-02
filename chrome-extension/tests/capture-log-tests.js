@@ -113,19 +113,10 @@
 
 // The shared DR_MODEL holds stand-in tables from earlier sections that draw
 // no box, so their placement read throws and writes a warn row. The tests
-// that count rows over the whole registry read placement through this
-// stand-in; the placement record tests further down read the real one.
-function withPlacementStandIn(fn) {
-  const original = globalThis.readTablePillboxPlacement;
-  globalThis.readTablePillboxPlacement = () => null;
-  try {
-    return fn();
-  } finally {
-    globalThis.readTablePillboxPlacement = original;
-  }
-}
+// that count rows over the whole registry pass this placement read instead.
+const NO_PLACEMENT = { placementFor: () => null };
 
-(function captureStatePull() { withPlacementStandIn(() => {
+(function captureStatePull() {
   eq('capture-wire: buildCaptureStateResponse loads in the content-script bundle',
     typeof globalThis.buildCaptureStateResponse, 'function');
   eq('capture-wire: the responder answers request:captureState through buildCaptureStateResponse',
@@ -143,7 +134,7 @@ function withPlacementStandIn(fn) {
   // field and log buffer copy still present.
   DR_MODEL.setActiveTable(null);
   let unboundResponse = null;
-  const collectRows = logRowsDuring(() => { unboundResponse = buildCaptureStateResponse(); });
+  const collectRows = logRowsDuring(() => { unboundResponse = buildCaptureStateResponse(NO_PLACEMENT); });
   eq('capture-wire: no table bound still answers with an unbound state',
     {
       captureFormat: unboundResponse.captureFormat,
@@ -167,8 +158,13 @@ function withPlacementStandIn(fn) {
   DR_MODEL.registerTable(table);
   DR_MODEL.setActiveTable(table);
   try {
+    // The content script's own placement read runs here; the stand-in
+    // tables from earlier sections leave warn rows, which this test reads
+    // past.
     const response = buildCaptureStateResponse();
     const mine = response.tables[response.activeTableIndex];
+    eq('capture-wire: the content script passes its placement read, so the bound table holds its placement record',
+      mine.placement && mine.placement.tableBox.top, 100);
     eq('capture-wire: the bound table serializes in full and is the focus',
       {
         bound: response.activeTableIndex !== null,
@@ -184,7 +180,7 @@ function withPlacementStandIn(fn) {
     DR_MODEL.setActiveTable(prevActive);
     DR_MODEL.unregisterTable(table);
   }
-}); })();
+})();
 
 // --- capture follow-ups: the pull guard, the glyph pin, the header line ---
 
@@ -192,7 +188,7 @@ function withPlacementStandIn(fn) {
 // lens-preview step is the one step after it that walks the bound table.
 // Unguarded, a throw there discards the whole page-side half — the
 // serialized registry, the fixture seed, and the log rows.
-(function capturePullSurvivesThrowingPreview() { withPlacementStandIn(() => {
+(function capturePullSurvivesThrowingPreview() {
   if (typeof globalThis.buildCaptureStateResponse !== 'function') return;
   const prevActive = DR_MODEL.getActiveTable();
   const throwing = {
@@ -204,7 +200,7 @@ function withPlacementStandIn(fn) {
   let threw = false;
   let rows = [];
   try {
-    rows = logRowsDuring(() => { response = buildCaptureStateResponse(); });
+    rows = logRowsDuring(() => { response = buildCaptureStateResponse(NO_PLACEMENT); });
   } catch (e) {
     threw = true;
   } finally {
@@ -225,7 +221,7 @@ function withPlacementStandIn(fn) {
   eq('capture-wire: the lens preview row is a warn row, the error state\'s newest, which the toast shows',
     [DR_LOG.copyBuffer().rows.slice(-1)[0].level, DR_MODEL.getErrorState().rows.slice(-1)[0].text],
     ['warn', lensRow]);
-}); })();
+})();
 
 // --- The capture state counts columns by grid column ---
 
@@ -263,7 +259,7 @@ function withPlacementStandIn(fn) {
       cellRec.original, ' 8,584,629 ');
     const html = DR_CAPTURE.buildCaptureDocument({
       state: {
-        captureFormat: 13,
+        captureFormat: CAPTURE_FORMAT,
         meta: { url: 'https://www.example.com/grid', title: 'G', version: '2.1.70',
           platform: 'test', at: '2026-09-22T16:00:00.000Z' },
         mark: 'looks-right', remarks: '', detectionSettings: null,
@@ -538,7 +534,7 @@ function withPlacementStandIn(fn) {
   const filenameFor = DR_CAPTURE.filenameFor;
 
   const makeState = (over) => Object.assign({
-    captureFormat: 13,
+    captureFormat: CAPTURE_FORMAT,
     meta: {
       url: 'https://www.example.com/prices', title: 'Prices',
       version: '2.1.50', platform: 'test-platform', at: '2026-09-09T18:00:00.000Z',
@@ -821,7 +817,7 @@ function withPlacementStandIn(fn) {
   if (typeof globalThis.DR_CAPTURE !== 'object') return;
   const buildCaptureDocument = DR_CAPTURE.buildCaptureDocument;
   const makeState = (over) => Object.assign({
-    captureFormat: 13,
+    captureFormat: CAPTURE_FORMAT,
     meta: { url: 'https://www.example.com/prices', title: 'Prices',
       version: '2.1.50', platform: 'test-platform', at: '2026-09-09T18:00:00.000Z' },
     mark: 'looks-wrong',
@@ -899,7 +895,7 @@ function withPlacementStandIn(fn) {
   if (typeof globalThis.DR_CAPTURE !== 'object') return;
   const buildCaptureDocument = DR_CAPTURE.buildCaptureDocument;
   const makeState = (over) => Object.assign({
-    captureFormat: 13,
+    captureFormat: CAPTURE_FORMAT,
     meta: { url: 'https://www.example.com/prices', title: 'Prices',
       version: '2.1.50', platform: 'test-platform', at: '2026-09-09T18:00:00.000Z' },
     mark: 'looks-wrong', remarks: '', detectionSettings: null,
@@ -976,7 +972,7 @@ function withPlacementStandIn(fn) {
   const buildCaptureDocument = DR_CAPTURE.buildCaptureDocument;
 
   const makeState = (over) => Object.assign({
-    captureFormat: 13,
+    captureFormat: CAPTURE_FORMAT,
     meta: { url: 'https://www.example.com/prices', title: 'Prices',
       version: '2.1.50', platform: 'test-platform', at: '2026-09-09T18:00:00.000Z' },
     mark: 'looks-wrong',
@@ -1144,7 +1140,7 @@ function withPlacementStandIn(fn) {
   const buildCaptureDocument = DR_CAPTURE.buildCaptureDocument;
 
   const baseState = (detectionSettings) => ({
-    captureFormat: 13,
+    captureFormat: CAPTURE_FORMAT,
     meta: { url: 'https://www.example.com/x', title: 'X', version: 'v', platform: 'p', at: 't' },
     mark: 'looks-right', remarks: '', settings: {}, activeTableIndex: null,
     tables: [], lensPreview: null, sidebarSnapshot: null,
@@ -1210,7 +1206,7 @@ function withPlacementStandIn(fn) {
   const buildCaptureDocument = DR_CAPTURE.buildCaptureDocument;
 
   const baseState = (over) => Object.assign({
-    captureFormat: 13,
+    captureFormat: CAPTURE_FORMAT,
     meta: { url: 'https://www.example.com/x', title: 'X', version: 'v', platform: 'p', at: 't' },
     mark: 'looks-right', remarks: '', settings: {}, activeTableIndex: null,
     tables: [], lensPreview: null, sidebarSnapshot: null,
@@ -1245,7 +1241,7 @@ function withPlacementStandIn(fn) {
   eq('capture-settings: an absent detectionSettings field renders the absence placeholder in the detection settings section',
     /<h2>Detection settings<\/h2>[\s\S]{0,80}—/.test(visibleHalf(htmlWithAbsent)), true);
   eq('capture-settings: the format version still prints in the header when detectionSettings is absent',
-    /<dt>Capture format<\/dt><dd>13<\/dd>/.test(visibleHalf(htmlWithAbsent)), true);
+    visibleHalf(htmlWithAbsent).includes('<dt>Capture format</dt><dd>' + CAPTURE_FORMAT + '</dd>'), true);
 
   eq('capture-settings: the empty page half carries detectionSettings: null',
     DR_CAPTURE.emptyPageHalf().detectionSettings, null);
@@ -1258,7 +1254,7 @@ function withPlacementStandIn(fn) {
   if (typeof globalThis.DR_CAPTURE !== 'object') return;
   const html = DR_CAPTURE.buildCaptureDocument({
     state: {
-      captureFormat: 13,
+      captureFormat: CAPTURE_FORMAT,
       meta: { url: 'https://www.example.com/x', title: 'X', version: 'v', platform: 'p', at: 't' },
       mark: 'looks-right', remarks: '', settings: {}, activeTableIndex: null,
       tables: [], lensPreview: null, sidebarSnapshot: null,
@@ -1298,7 +1294,7 @@ function withPlacementStandIn(fn) {
   eq('capture-state: the state carries the model\'s error state', state.errorState, errorState);
 
   const renderState = {
-    captureFormat: 13,
+    captureFormat: CAPTURE_FORMAT,
     meta: { url: 'https://www.example.com/p', title: 'P', version: '2.1.70',
       platform: 'test', at: '2026-09-17T16:00:00.000Z' },
     mark: 'looks-wrong', remarks: '', detectionSettings: null,
@@ -1446,7 +1442,7 @@ function withPlacementStandIn(fn) {
   global.document.body = body;
   let state;
   try {
-    state = collectCaptureState({ model: makeModel([native, grid]), adapterFor });
+    state = collectCaptureState({ model: makeModel([native, grid]), adapterFor, placementFor: readTablePillboxPlacement });
   } finally {
     global.document.body = origBody;
   }
@@ -1456,6 +1452,8 @@ function withPlacementStandIn(fn) {
      ['shown', 'hiddenReason', 'spot', 'drawnBox', 'tableBox', 'chain', 'chainCut']]);
   eq('capture-state: each placement record holds its own table\'s box',
     state.tables.map((t) => t.placement.tableBox.top), [50, 300]);
+  eq('capture-state: with no placement read passed in, every table records no placement',
+    collectCaptureState({ model: makeModel([native]), adapterFor }).tables[0].placement, null);
 
   // A placement read that throws for the first table: that table holds a
   // null record and a warn row; its cells and the second table still
@@ -1492,18 +1490,18 @@ function withPlacementStandIn(fn) {
 
 // --- The page entry holds the window's size and scroll offset ---
 
-(function captureWire_pageHoldsTheWindow() { withPlacementStandIn(() => {
+(function captureWire_pageHoldsTheWindow() {
   if (typeof globalThis.buildCaptureStateResponse !== 'function') return;
   const saved = ['innerWidth', 'innerHeight', 'scrollX', 'scrollY'].map((k) => global.window[k]);
   Object.assign(global.window, { innerWidth: 1280, innerHeight: 720, scrollX: 15, scrollY: 2400 });
   try {
     eq('capture-wire: the page entry holds the window\'s size and scroll offset',
-      buildCaptureStateResponse().page.viewport,
+      buildCaptureStateResponse(NO_PLACEMENT).page.viewport,
       { width: 1280, height: 720, scrollX: 15, scrollY: 2400 });
   } finally {
     ['innerWidth', 'innerHeight', 'scrollX', 'scrollY'].forEach((k, i) => { global.window[k] = saved[i]; });
   }
-}); })();
+})();
 
 // --- The capture file shows each placement record ---
 
@@ -1520,19 +1518,18 @@ function withPlacementStandIn(fn) {
   };
   const table = (p) => ({ kind: 'native', settings: {}, maxMagnitude: null, rowCount: 1, columnCount: 1,
     cells: [{ row: 0, col: 0, role: 'td', text: '1', original: null }], placement: p });
-  const html = DR_CAPTURE.buildCaptureDocument({
-    state: {
-      captureFormat: CAPTURE_FORMAT,
-      meta: { url: 'https://www.example.com/p', title: 'P', version: '2.1.80',
-        platform: 'test', at: '2026-12-02T16:00:00.000Z' },
-      mark: 'looks-wrong', remarks: '', detectionSettings: null,
-      page: { url: 'https://www.example.com/p', title: 'P',
-        viewport: { width: 1280, height: 720, scrollX: 0, scrollY: 2400 } },
-      activeTableIndex: 0, tables: [table(placement), table(null)], lensPreview: null, fixtureSeed: null,
-      sidebarSnapshot: null, errorState: { hasError: false, count: 0, rows: [] },
-      log: { content: { rows: [], dropped: 0, limit: 50 }, sidebar: { rows: [], dropped: 0, limit: 50 } },
-    },
-  });
+  const makeState = (over) => Object.assign({
+    captureFormat: CAPTURE_FORMAT,
+    meta: { url: 'https://www.example.com/p', title: 'P', version: '2.1.80',
+      platform: 'test', at: '2026-12-02T16:00:00.000Z' },
+    mark: 'looks-wrong', remarks: '', detectionSettings: null,
+    page: { url: 'https://www.example.com/p', title: 'P',
+      viewport: { width: 1280, height: 720, scrollX: 0, scrollY: 2400 } },
+    activeTableIndex: 0, tables: [table(placement), table(null)], lensPreview: null, fixtureSeed: null,
+    sidebarSnapshot: null, errorState: { hasError: false, count: 0, rows: [] },
+    log: { content: { rows: [], dropped: 0, limit: 50 }, sidebar: { rows: [], dropped: 0, limit: 50 } },
+  }, over);
+  const html = DR_CAPTURE.buildCaptureDocument({ state: makeState({}) });
   const section = (html.split('<h2>Table pillbox placement</h2>')[1] || '').split('</section>')[0];
   eq('capture-render: the placement section shows the window size and scroll offset',
     section.includes('1280 × 720, scrolled to x 0, y 2400'), true);
@@ -1547,13 +1544,9 @@ function withPlacementStandIn(fn) {
     section.includes('#1 overflow hidden / auto, position sticky, transformed, left 0, top 100, 1000 × 600'), true);
   eq('capture-render: the placement section shows a chain cut at the walk cap',
     section.includes('Cut at the walk cap.'), true);
-  const noSize = DR_CAPTURE.buildCaptureDocument({ state: {
-    captureFormat: CAPTURE_FORMAT, meta: {}, mark: 'not-sure', remarks: '', detectionSettings: null,
+  const noSize = DR_CAPTURE.buildCaptureDocument({ state: makeState({
     page: { viewport: { width: null, height: null, scrollX: 0, scrollY: 0 } },
-    activeTableIndex: null, tables: [table(null)], lensPreview: null, fixtureSeed: null,
-    sidebarSnapshot: null, errorState: { hasError: false, count: 0, rows: [] },
-    log: { content: { rows: [], dropped: 0, limit: 50 }, sidebar: { rows: [], dropped: 0, limit: 50 } },
-  } });
+  }) });
   eq('capture-render: a window with no recorded size renders each absent dimension as the absence glyph',
     noSize.includes('— × —, scrolled to x 0, y 0'), true);
   eq('capture-render: a table with no placement record renders the absence',

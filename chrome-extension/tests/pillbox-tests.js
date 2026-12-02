@@ -842,6 +842,20 @@ const CLIP_PANEL_BOX = { top: 100, bottom: 700, left: 0, right: 1000, width: 100
     });
 })();
 
+(function clipGate_walkStopsAtTheFirstBoxThatCutsOffTheSpot() {
+  withClipChain(
+    [
+      { overflowX: 'hidden', overflowY: 'auto', box: CLIP_PANEL_BOX },
+      { overflowX: 'hidden', overflowY: 'auto', box: CLIP_PANEL_BOX },
+    ],
+    { top: 40, bottom: 400, left: 100, right: 900, width: 800, height: 360 },
+    ({ table, ancestors, styleReads }) => {
+      positionTablePillbox(table, { style: {} });
+      eq('clipGate: the walk reads no ancestor past the first box that cuts off the spot',
+        styleReads.includes(ancestors[1]), false);
+    });
+})();
+
 (function clipGate_walkCap() {
   // TABLE_PILLBOX_CLIP_WALK_CAP plain ancestors, then one that would hide the
   // table pillbox. The walk stops at the cap and never reaches it.
@@ -880,6 +894,19 @@ function makeDrawnButton() {
   return button;
 }
 
+// Positions a drawn button for the table, reads the table's placement record,
+// and removes the button's view entry again.
+function positionAndReadPlacement(table) {
+  const button = makeDrawnButton();
+  tablePillboxes.set(table, button);
+  try {
+    positionTablePillbox(table, button);
+    return { button, record: readTablePillboxPlacement(table) };
+  } finally {
+    tablePillboxes.delete(table);
+  }
+}
+
 function dotCentreOf(box) {
   return {
     x: box.left + TABLE_PILLBOX_HIT_PAD_PX + TABLE_PILLBOX_DOT_PX / 2,
@@ -897,34 +924,27 @@ const PLACEMENT_TABLE_RECT = { top: 200, bottom: 500, left: 100, right: 900, wid
     ],
     PLACEMENT_TABLE_RECT,
     ({ table }) => {
-      const button = makeDrawnButton();
-      tablePillboxes.set(table, button);
-      try {
-        positionTablePillbox(table, button);
-        const spot = {
-          x: PLACEMENT_TABLE_RECT.right + TABLE_PILLBOX_DOT_OVERHANG_PX - TABLE_PILLBOX_DOT_PX / 2,
-          y: PLACEMENT_TABLE_RECT.top + TABLE_PILLBOX_DOT_OVERLAP_PX - TABLE_PILLBOX_DOT_PX / 2,
-        };
-        const side = TABLE_PILLBOX_DOT_PX + 2 * TABLE_PILLBOX_HIT_PAD_PX;
-        eq('placement record: a shown table pillbox inside a page area records its state, spot, drawn box, table box, and chain',
-          readTablePillboxPlacement(table),
-          {
-            shown: true,
-            hiddenReason: null,
-            spot,
-            drawnBox: { top: spot.y - side / 2, left: spot.x - side / 2, width: side, height: side },
-            tableBox: { top: 200, left: 100, width: 800, height: 300 },
-            chain: [
-              { overflowX: 'hidden', overflowY: 'auto', position: 'relative', transformed: true,
-                box: { top: 100, left: 0, width: 1000, height: 600 } },
-              { overflowX: 'visible', overflowY: 'visible', position: 'static', transformed: false,
-                box: { top: 0, left: 0, width: 1200, height: 900 } },
-            ],
-            chainCut: false,
-          });
-      } finally {
-        tablePillboxes.delete(table);
-      }
+      const spot = {
+        x: PLACEMENT_TABLE_RECT.right + TABLE_PILLBOX_DOT_OVERHANG_PX - TABLE_PILLBOX_DOT_PX / 2,
+        y: PLACEMENT_TABLE_RECT.top + TABLE_PILLBOX_DOT_OVERLAP_PX - TABLE_PILLBOX_DOT_PX / 2,
+      };
+      const side = TABLE_PILLBOX_DOT_PX + 2 * TABLE_PILLBOX_HIT_PAD_PX;
+      eq('placement record: a shown table pillbox inside a page area records its state, spot, drawn box, table box, and chain',
+        positionAndReadPlacement(table).record,
+        {
+          shown: true,
+          hiddenReason: null,
+          spot,
+          drawnBox: { top: spot.y - side / 2, left: spot.x - side / 2, width: side, height: side },
+          tableBox: { top: 200, left: 100, width: 800, height: 300 },
+          chain: [
+            { overflowX: 'hidden', overflowY: 'auto', position: 'relative', transformed: true,
+              box: { top: 100, left: 0, width: 1000, height: 600 } },
+            { overflowX: 'visible', overflowY: 'visible', position: 'static', transformed: false,
+              box: { top: 0, left: 0, width: 1200, height: 900 } },
+          ],
+          chainCut: false,
+        });
     });
 })();
 
@@ -948,19 +968,12 @@ const PLACEMENT_TABLE_RECT = { top: 200, bottom: 500, left: 100, right: 900, wid
     testCase.tableRect,
     ({ table }) => {
       table._spec = testCase.tableSpec;
-      const button = makeDrawnButton();
-      tablePillboxes.set(table, button);
-      try {
-        positionTablePillbox(table, button);
-        const record = readTablePillboxPlacement(table);
-        eq('placement record: ' + testCase.name,
-          { display: button.style.display, hiddenReason: record.hiddenReason, shown: record.shown },
-          { display: testCase.display, hiddenReason: testCase.reason, shown: testCase.reason === null });
-        if (testCase.reason !== null) {
-          eq('placement record: ' + testCase.name + ', with no drawn box', record.drawnBox, null);
-        }
-      } finally {
-        tablePillboxes.delete(table);
+      const { button, record } = positionAndReadPlacement(table);
+      eq('placement record: ' + testCase.name,
+        { display: button.style.display, hiddenReason: record.hiddenReason, shown: record.shown },
+        { display: testCase.display, hiddenReason: testCase.reason, shown: testCase.reason === null });
+      if (testCase.reason !== null) {
+        eq('placement record: ' + testCase.name + ', with no drawn box', record.drawnBox, null);
       }
     });
 });
@@ -976,17 +989,10 @@ const PLACEMENT_TABLE_RECT = { top: 200, bottom: 500, left: 100, right: 900, wid
   withClipChain([], tableRect, ({ table }) => {
     global.window.scrollX = scroll[0];
     global.window.scrollY = scroll[1];
-    const button = makeDrawnButton();
-    tablePillboxes.set(table, button);
-    try {
-      positionTablePillbox(table, button);
-      const record = readTablePillboxPlacement(table);
-      eq('placement record: the drawn dot\'s centre sits on the recorded spot, table at ' +
-        tableRect.left + ',' + tableRect.top + ', scroll ' + scroll.join(','),
-        dotCentreOf(record.drawnBox), record.spot);
-    } finally {
-      tablePillboxes.delete(table);
-    }
+    const { record } = positionAndReadPlacement(table);
+    eq('placement record: the drawn dot\'s centre sits on the recorded spot, table at ' +
+      tableRect.left + ',' + tableRect.top + ', scroll ' + scroll.join(','),
+      dotCentreOf(record.drawnBox), record.spot);
   });
 });
 
@@ -1043,14 +1049,7 @@ const PLACEMENT_TABLE_RECT = { top: 200, bottom: 500, left: 100, right: 900, wid
         el.parentElement = table.parentElement;
         el.getBoundingClientRect = table.getBoundingClientRect;
         el._spec = {};
-        const button = makeDrawnButton();
-        tablePillboxes.set(el, button);
-        try {
-          positionTablePillbox(el, button);
-          return readTablePillboxPlacement(el);
-        } finally {
-          tablePillboxes.delete(el);
-        }
+        return positionAndReadPlacement(el).record;
       });
       eq('placement record: a native table and a grid in the same layout give the same record',
         records[1], records[0]);

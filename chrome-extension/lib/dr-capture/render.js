@@ -346,6 +346,12 @@ function tableSummary(table) {
     shownValues(table);
 }
 
+// The Registry section and the placement section number tables alike, so a
+// reader matches a table's entries across the two.
+function tableNumberLabel(index) {
+  return '#' + (index + 1);
+}
+
 // Every table the registry held, one line each, the bound one marked. The
 // full per-cell detail sits in the JSON island; this list shows at a glance
 // what was found.
@@ -355,7 +361,7 @@ function renderRegistrySection(state) {
     const label = table.kind === 'unknown'
       ? 'serialization failed: ' + (table.error || '')
       : table.kind + ', ' + tableSummary(table);
-    return renderLabeledRow('#' + (index + 1) + ' — ' + label, bound ? 'bound' : '');
+    return renderLabeledRow(tableNumberLabel(index) + ' — ' + label, bound ? 'bound' : '');
   }).join('');
   const body = rows || renderAbsence('The registry held no tables.');
   return renderSection('Registry', body);
@@ -376,13 +382,16 @@ function placementDetail(placement) {
       link.overflowY + ', position ' + link.position +
       (link.transformed ? ', transformed' : '') + ', ' + formatBox(link.box)) + '</li>';
   }).join('');
-  return '<dl>' +
-    '<dt>Table pillbox</dt><dd>' + escapeHtml(status) + '</dd>' +
-    '<dt>Computed now</dt><dd>' + escapeHtml(placement.hiddenReason
-      ? 'hide (' + placement.hiddenReason + ')' : 'show') + '</dd>' +
-    '<dt>Spot</dt><dd>' + escapeHtml('x ' + placement.spot.x + ', y ' + placement.spot.y) + '</dd>' +
-    '<dt>Drawn box</dt><dd>' + escapeHtml(formatBox(placement.drawnBox)) + '</dd>' +
-    '<dt>Table box</dt><dd>' + escapeHtml(formatBox(placement.tableBox)) + '</dd>' +
+  const rows = [
+    ['Table pillbox', status],
+    ['Computed now', placement.hiddenReason ? 'hide (' + placement.hiddenReason + ')' : 'show'],
+    ['Spot', 'x ' + placement.spot.x + ', y ' + placement.spot.y],
+    ['Drawn box', formatBox(placement.drawnBox)],
+    ['Table box', formatBox(placement.tableBox)],
+  ].map(function (pair) {
+    return '<dt>' + escapeHtml(pair[0]) + '</dt><dd>' + escapeHtml(pair[1]) + '</dd>';
+  }).join('');
+  return '<dl>' + rows +
     '<dt>Boxes around the table</dt><dd>' +
     (chain ? '<ol class="cap-log">' + chain + '</ol>' : escapeHtml(displayValue(null))) +
     (placement.chainCut ? escapeHtml('Cut at the walk cap.') : '') + '</dd>' +
@@ -394,15 +403,12 @@ function placementDetail(placement) {
 // is in window coordinates, against the window line at the top.
 function renderPlacementSection(state) {
   const viewport = state.page && state.page.viewport;
-  const windowLine = viewport
-    ? renderLabeledRow('Window', displayValue(viewport.width) + ' × ' +
-      displayValue(viewport.height) + ', scrolled to x ' + viewport.scrollX +
-      ', y ' + viewport.scrollY)
-    : renderLabeledRow('Window', displayValue(null));
-  // Numbered as in the Registry section, with the kind and the bound marker,
-  // so a reader finds a table's entry without the Registry beside it.
+  const windowLine = renderLabeledRow('Window', viewport
+    ? displayValue(viewport.width) + ' × ' + displayValue(viewport.height) +
+      ', scrolled to x ' + viewport.scrollX + ', y ' + viewport.scrollY
+    : displayValue(null));
   const tables = (state.tables || []).map(function (table, index) {
-    const heading = '#' + (index + 1) + ' — ' + table.kind +
+    const heading = tableNumberLabel(index) + ' — ' + table.kind +
       (index === state.activeTableIndex ? ', bound' : '');
     return '<h3>' + escapeHtml(heading) + '</h3>' + placementDetail(table.placement);
   }).join('');
