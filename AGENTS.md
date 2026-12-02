@@ -2,7 +2,15 @@
 
 These conventions apply to every contributor, person or agent, whatever tool runs the agent. Before your first tool call, read three files in full: this file, `CONTRIBUTING.md` (the conventions for every contributor, the test suites, setup, and commit checks), and `MAINTAINERS.md` (merges, version bumps, release steps, and the changelog).
 
-**Each rule has one copy.** Rules group by reader: `CONTRIBUTING.md` for everyone, `MAINTAINERS.md` for whoever merges and releases, and this file for agents only. A new rule goes in the file for the reader it governs. Claude Code reads this file through `CLAUDE.md`, and Antigravity through `.agent/rules/`. Never restate a rule in another file; see [Group like concepts into a single location](CONTRIBUTING.md#group-like-concepts-into-a-single-location). In all three files, "I" and "me" stand for the repository owner.
+**Each rule has one copy.** Rules group by reader: `CONTRIBUTING.md` for everyone, `MAINTAINERS.md` for whoever merges and releases, and this file for agents only. A new rule goes in the file for the reader it governs. The one exception is the vocabulary rule: it governs every contributor, and it sits here because Claude Code loads this file at the start of every session. Claude Code reads this file through `CLAUDE.md`, and Antigravity through `.agent/rules/`. Never restate a rule in another file; see [Group like concepts into a single location](CONTRIBUTING.md#group-like-concepts-into-a-single-location). In all three files, "I" and "me" stand for the repository owner.
+
+## Vocabulary
+
+`docs/vocabulary.md` is the term canon: one term per concept, across every platform and document.
+
+- Read it in full when starting a branch. Use its terms in everything you write, from code to pull request text. Never vary word choice for style.
+- **At every commit**, sweep the change's **new** lines: replace each retired synonym with its canonical term, and define each new concept in `docs/vocabulary.md` on the same branch. The [vocabulary check](CONTRIBUTING.md#vocabulary-check) blocks each retired synonym that has a block pattern.
+- Before adding a term, check whether an existing term can widen to cover the concept. When a vendor names a concept, use the vendor's term.
 
 ## My role
 

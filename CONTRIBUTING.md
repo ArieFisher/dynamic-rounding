@@ -12,11 +12,7 @@ Enable the repository hooks once per clone: `git config core.hooksPath .githooks
 
 ### Vocabulary
 
-`docs/vocabulary.md` is the term canon: one term per concept, across every platform and document.
-
-- Read it in full when starting a branch. Use its terms in everything you write, from code to pull request text. Never vary word choice for style.
-- **At every commit**, sweep the change's **new** lines: replace each retired synonym with its canonical term, and define each new concept in `docs/vocabulary.md` on the same branch. The [vocabulary check](#vocabulary-check) blocks each retired synonym that has a block pattern.
-- Before adding a term, check whether an existing term can widen to cover the concept. When a vendor names a concept, use the vendor's term.
+[AGENTS.md](AGENTS.md#vocabulary) holds the vocabulary rule. It applies to every contributor, person or agent.
 
 ### Group like concepts into a single location
 
