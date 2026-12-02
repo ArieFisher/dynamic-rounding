@@ -113,7 +113,7 @@ These rules cover commit messages, pull request titles and bodies, issues, comme
 - **No local toolchain:** Never describe a machine's setup, paths, or commands unless I confirm them.
 - **State facts once:** Link to the pull request, issue, or commit that already states the fact.
 - **The diff test:** A pull request body holds only what the diff cannot show: intent, reason, cost, a shaping constraint, or a one-line rejected alternative that stops a retry. No edit lists, before-and-after values, or descriptions of file contents. Name a file only as a pointer, never as the subject of a sentence.
-- **No review history:** A pull request body never describes the review: no findings fixed or left alone, no FYI notes, no cleanup passes, no notes for later work. The commits show what changed after review. The body holds the line `Review: approved`, and a `Follow-ups:` line of issue links when the review opened an issue.
+- **No review history:** A pull request body never describes the review: no findings fixed or left alone, no FYI notes, no cleanup passes. The commits show what changed after review. The body holds the line `Review: approved`, and a `Follow-ups:` line of issue links when the review opened an issue.
 - **Test plan:** Always two sections: `## Tested` (what ran, results inline, no checkboxes) and `## Manual tests` (unchecked boxes for what a human must still do).
 - **Product section:** In order: the underlying issue (the flaw in the code that let the defect exist, such as two rules for one question that drifted apart), the root cause (the lost state), the implications (including what the user now wrongly believes), the new behavior as a rule, and the recovery path. Product vocabulary and an analytic register, without dramatization.
 
@@ -226,7 +226,7 @@ These rules govern all prose: chat, documents, and GitHub text.
 
 - **TL;DR first:** Conclusion, then support.
 - **Answer only what was asked:** A narrow question gets the answer and stops: no options, offers, framing, detail lists, or restated reasoning.
-- **Fewest words:** Use the fewest words that carry the content. A status report states the result and any decision for me, never how the work ran. Report a choice I did not specify only when I might want to reverse it, in one line.
+- **Brief replies:** Keep replies short; cut what I can ask for. A status report states the result and any decision for me, never how the work ran. Report a choice I did not specify only when I might want to reverse it, in one line.
 - **Explain ideas, not instructions:** State the problem, the change, and why the change removes the problem. Define or drop every term of art.
 - **Discuss before building:** When I state an understanding or an expectation, confirm or correct it, lay out the design choice, and stop. Build only on an explicit verb ("make", "fix", "go ahead").
 - **Flag only decision-changing consequences:** Raise a consequence that breaks working behavior, changes what a user sees on a page or a cell type I did not name, or needs a product choice, before implementing, never after. Skip a consequence that follows directly from the change I asked for.
