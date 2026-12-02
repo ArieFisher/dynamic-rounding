@@ -389,6 +389,150 @@ eq('roundDateText: December 13, 2096 at decade -> 2090',
 eq('roundDateText: December 13, 2096 at century -> 2000',
   roundDateText('December 13, 2096', 'century'), '2000');
 
+// --- A month name stands for its quarter at quarter granularity ---
+
+(function monthNameQuarter() {
+  const cases = [
+    ['January 15, 2025',   'Q1 2025'],
+    ['February 15, 2025',  'Q1 2025'],
+    ['March 15, 2025',     'Q1 2025'],
+    ['April 15, 2025',     'Q2 2025'],
+    ['May 15, 2025',       'Q2 2025'],
+    ['June 15, 2025',      'Q2 2025'],
+    ['July 15, 2025',      'Q3 2025'],
+    ['August 15, 2025',    'Q3 2025'],
+    ['September 15, 2025', 'Q3 2025'],
+    ['October 15, 2025',   'Q4 2025'],
+    ['November 15, 2025',  'Q4 2025'],
+    ['December 15, 2025',  'Q4 2025'],
+    ['Jan 15, 2025',       'Q1 2025'],
+    ['Feb 15, 2025',       'Q1 2025'],
+    ['Mar 15, 2025',       'Q1 2025'],
+    ['Apr 15, 2025',       'Q2 2025'],
+    ['Jun 15, 2025',       'Q2 2025'],
+    ['Jul 15, 2025',       'Q3 2025'],
+    ['Aug 15, 2025',       'Q3 2025'],
+    ['Sep 15, 2025',       'Q3 2025'],
+    ['Sept 15, 2025',      'Q3 2025'],
+    ['Oct 15, 2025',       'Q4 2025'],
+    ['Nov 15, 2025',       'Q4 2025'],
+    ['Dec 15, 2025',       'Q4 2025'],
+    ['Aug. 15, 2025',      'Q3 2025'],
+  ];
+  for (const [text, expected] of cases) {
+    eq(`month name: "${text}" at quarter becomes "${expected}"`,
+      simplifyColumn([text], { dateGranularity: 'quarter' }), [expected]);
+  }
+})();
+
+// --- A date shape holds more than one space between its parts and an ordinal suffix on its day ---
+
+(function dateShapeGapsAndSuffixes() {
+  const cases = [
+    ['Jun  21, 2020',    'Q2 2020'],
+    ['Jun 21,  2020',    'Q2 2020'],
+    ['21  Jun 2020',     'Q2 2020'],
+    ['21 Jun  2020',     'Q2 2020'],
+    ['2020  Jun 21',     '2020 Q2'],
+    ['2020 Jun  21',     '2020 Q2'],
+    ['Jun  2020',        'Q2 2020'],
+    ['Jun 2nd, 2020',    'Q2 2020'],
+    ['Jun 3rd, 2020',    'Q2 2020'],
+    ['2nd Jun 2020',     'Q2 2020'],
+    ['3rd Jun 2020',     'Q2 2020'],
+    ['2020-06-02nd',     '2020 Q2'],
+    ['2020-06-03rd',     '2020 Q2'],
+  ];
+  for (const [text, expected] of cases) {
+    eq(`date shape: "${text}" at quarter becomes "${expected}"`,
+      simplifyColumn([text], { dateGranularity: 'quarter' }), [expected]);
+  }
+})();
+
+// --- A day from 1 to 31 and a month from 1 to 12 make a date; any other day or month leaves the text as written ---
+
+(function dateWithAPartOutOfRange() {
+  const cases = [
+    ['Jun 31, 2020',  'Q2 2020'],
+    ['31 Jun 2020',   'Q2 2020'],
+    ['2020 Jun 31',   '2020 Q2'],
+    ['2020-12-31',    '2020 Q4'],
+    ['12/31/2020',    'Q4 2020'],
+    ['Jun 32, 2020',  'Jun 32, 2020'],
+    ['32 Jun 2020',   '32 Jun 2020'],
+    ['2020 Jun 32',   '2020 Jun 32'],
+    ['2020-12-32',    '2020-12-32'],
+    ['2020-13-15',    '2020-13-15'],
+    ['2020-00-15',    '2020-00-15'],
+    ['13/13/2020',    '13/13/2020'],
+  ];
+  for (const [text, expected] of cases) {
+    eq(`date part range: "${text}" at quarter becomes "${expected}"`,
+      simplifyColumn([text], { dateGranularity: 'quarter' }), [expected]);
+  }
+})();
+
+// --- In an all-numeric date with a day above 12, the other part stands for the month, whichever part comes first ---
+
+(function allNumericDateWithADayAbove12() {
+  const cases = [
+    ['25/12/2020', 'Q4 2020'],
+    ['30/12/2020', 'Q4 2020'],
+    ['12/25/2020', 'Q4 2020'],
+    ['12/30/2020', 'Q4 2020'],
+    ['25/11/2020', 'Q4 2020'],
+    ['25/10/2020', 'Q4 2020'],
+  ];
+  for (const [text, expected] of cases) {
+    eq(`all-numeric date: "${text}" at quarter becomes "${expected}"`,
+      simplifyColumn([text], { dateGranularity: 'quarter' }), [expected]);
+  }
+})();
+
+// --- A date that a letter or a digit follows is no date ---
+
+(function dateFollowedByAWordCharacter() {
+  const cases = [
+    ['Jun 21, 2020x',  'Jun 20, 2,000x'],
+    ['2020-07-215',    '2,000-07-200'],
+    ['Jun 21, 2020 sold', 'Q2 2020 sold'],
+  ];
+  for (const [text, expected] of cases) {
+    eq(`date end: "${text}" at quarter becomes "${expected}"`,
+      simplifyColumn([text], { dateGranularity: 'quarter' }), [expected]);
+  }
+})();
+
+// --- A two-digit year before 50 is in the 2000s and from 50 on is in the 1900s ---
+
+(function twoDigitYearPivot() {
+  const cases = [
+    ['3/14/49', 'Q1 2049'],
+    ['3/14/50', 'Q1 1950'],
+    ['3/14/99', 'Q1 1999'],
+    ['3/14/00', 'Q1 2000'],
+  ];
+  for (const [text, expected] of cases) {
+    eq(`two-digit year: "${text}" at quarter becomes "${expected}"`,
+      simplifyColumn([text], { dateGranularity: 'quarter' }), [expected]);
+  }
+})();
+
+// --- A bare year from 1900 to 2099 alone in a cell is a date, and a bare number outside that span rounds ---
+
+(function bareYearBounds() {
+  const cases = [
+    ['1900', '1900'],
+    ['1899', '2,000'],
+    ['2099', '2090'],
+    ['2100', '2,000'],
+  ];
+  for (const [text, expected] of cases) {
+    eq(`bare year: "${text}" at decade becomes "${expected}"`,
+      simplifyColumn([text], { dateGranularity: 'decade' }), [expected]);
+  }
+})();
+
 // Time granularity: one rule for a clock time and an ISO date-time. A time
 // rounds to the nearest hour or minute; a time in the last hour or the last
 // minute of the clock goes down, so no time passes midnight; seconds drop.
@@ -526,6 +670,12 @@ const ISO_DATE_TIME_CASES = [
   ['2025-11-26T23:15:00Z', 'hour', '2025-11-26 23:00', 'the last hour goes down below the half hour'],
   ['2024-11-03T08:15:29.999-05:00', 'minute', '2024-11-03 08:15', 'a fraction of a second never rounds up'],
   ['2024-11-03T08:15:30.250-05:00', 'hour', '2024-11-03 08:00', 'the fraction and offset drop at hour'],
+  ['2026-01-01T14:29:30+05:30', 'hour', '2026-01-01 14:00', 'a positive offset with a colon drops'],
+  ['2026-01-01T14:29:30+0530', 'hour', '2026-01-01 14:00', 'a positive offset with no colon drops'],
+  ['2026-01-01T14:29:30-0530', 'minute', '2026-01-01 14:30', 'a negative offset with no colon drops'],
+  ['2026-01-01 14:29:30', 'minute', '2026-01-01 14:30', 'a space separates the date and the time'],
+  ['2026-01-01T00:15:40', 'hour', '2026-01-01 00:00', 'hour 0 rounds down'],
+  ['2026-01-01T00:45', 'hour', '2026-01-01 01:00', 'hour 0 rounds up'],
 ];
 
 for (const [input, granularity, expected, covers] of ISO_DATE_TIME_CASES) {
@@ -535,6 +685,132 @@ for (const [input, granularity, expected, covers] of ISO_DATE_TIME_CASES) {
 
 eq('roundTimeCell: an ISO date-time already in the result form is unchanged',
   roundTimeCell('2025-11-26 16:16', 'minute'), null);
+
+// --- A time with an AM/PM in any case, dotted or not, with or without a space, keeps its AM/PM style ---
+
+(function clockTimeMeridiemStyles() {
+  const cases = [
+    ['11:45am',     'hour', '12:00pm'],
+    ['11:45 am',    'hour', '12:00 pm'],
+    ['11:45AM',     'hour', '12:00PM'],
+    ['11:45 AM',    'hour', '12:00 PM'],
+    ['11:45a.m.',   'hour', '12:00p.m.'],
+    ['11:45 a.m.',  'hour', '12:00 p.m.'],
+    ['11:45 A.M.',  'hour', '12:00 P.M.'],
+    ['11:45 a.m',   'hour', '12:00 p.m'],
+    ['3:45pm',      'hour', '4:00pm'],
+    ['3:45 pm',     'hour', '4:00 pm'],
+    ['3:45PM',      'hour', '4:00PM'],
+    ['3:45 P.M.',   'hour', '4:00 P.M.'],
+    ['3:45 p.m',    'hour', '4:00 p.m'],
+    ['11:59:30 am', 'minute', '12:00 pm'],
+  ];
+  for (const [text, granularity, expected] of cases) {
+    eq(`clock time: "${text}" at ${granularity} becomes "${expected}"`,
+      roundTimeCell(text, granularity), expected);
+  }
+})();
+
+// --- A letter after the AM/PM makes it part of a word, so the time has no AM/PM ---
+
+(function clockTimeMeridiemInsideAWord() {
+  const cases = [
+    ['11:45 AMD',    '11:00 AMD'],
+    ['11:45 Amazon', '11:00 Amazon'],
+    ['11:45 PMX',    '11:00 PMX'],
+  ];
+  for (const [text, expected] of cases) {
+    eq(`clock time: "${text}" at hour becomes "${expected}"`, roundTimeCell(text, 'hour'), expected);
+  }
+})();
+
+// --- A clock time holds hour 0 to 23 on the 24-hour clock, minutes to 59, and seconds to 59, and any other time stays as written ---
+
+(function clockTimePartsInRange() {
+  const cases = [
+    ['00:15:40',  'hour',   '00:00'],
+    ['00:15:40',  'minute', '00:16'],
+    ['0:45',      'hour',   '1:00'],
+    ['14:29:59',  'minute', '14:30'],
+    ['14:59',     'hour',   '15:00'],
+    ['14:60',     'hour',   null],
+    ['14:60',     'minute', null],
+    ['11:60',     'hour',   null],
+    ['23:60:00',  'minute', null],
+  ];
+  for (const [text, granularity, expected] of cases) {
+    eq(`clock time: "${text}" at ${granularity} ${expected === null ? 'stays as written' : `becomes "${expected}"`}`,
+      roundTimeCell(text, granularity), expected);
+  }
+})();
+
+// --- A digit after the minutes or seconds leaves the text with no clock time ---
+
+(function clockTimeFollowedByADigit() {
+  const cases = [
+    ['12:345',      '10:350'],
+    ['9:456 units', '9:450 units'],
+  ];
+  for (const [text, expected] of cases) {
+    eq(`"${text}" holds no clock time and becomes "${expected}"`, simplifyColumn([text], {}), [expected]);
+  }
+})();
+
+// --- A decimal fraction directly after a clock time keeps the time as written ---
+
+(function clockTimeFollowedByAFraction() {
+  const cases = [
+    ['Lap 3:43.13',    'hour',   null],
+    ['Lap 3:43.13',    'minute', null],
+    ['14:30 and 2.5',  'hour',   '15:00 and 2.5'],
+  ];
+  for (const [text, granularity, expected] of cases) {
+    eq(`clock time: "${text}" at ${granularity} ${expected === null ? 'stays as written' : `becomes "${expected}"`}`,
+      roundTimeCell(text, granularity), expected);
+  }
+})();
+
+// --- A letter after an ISO date-time makes it no ISO date-time ---
+
+(function isoDateTimeFollowedByALetter() {
+  const cases = [
+    ['2026-01-01T14:29:30x',    '2,000-01-1T14:00x'],
+    ['2026-01-01T14:29:30Zulu', '2,000-01-1T14:00Zulu'],
+  ];
+  for (const [text, expected] of cases) {
+    eq(`ISO date-time: "${text}" at hour becomes "${expected}"`, roundTimeCell(text, 'hour'), expected);
+  }
+})();
+
+// --- A time at a granularity other than hour or minute stays as written ---
+
+(function clockTimeAtAnUnknownGranularity() {
+  const cases = [
+    ['14:29:30', '14:29:30'],
+    ['2:45:10 PM', '2:45:10 PM'],
+    ['Meeting at 14:29:30', 'Meeting at 14:29:30'],
+  ];
+  for (const [text, expected] of cases) {
+    eq(`clock time: "${text}" at second becomes "${expected}"`,
+      simplifyColumn([text], { timeGranularity: 'second' }), [expected]);
+  }
+})();
+
+// --- An ISO date-time whose date has a month or a day out of range holds its date and rounds its time ---
+
+(function isoDateTimeWithAnImpossibleDate() {
+  const cases = [
+    ['2026-12-31T14:29:30', '2026 14:00'],
+    ['2026-13-01T14:29:30', '2026-13-01 14:00'],
+    ['2026-00-10T14:29:30', '2026-00-10 14:00'],
+    ['2026-01-32T14:29:30', '2026-01-32 14:00'],
+    ['2026-01-00T14:29:30', '2026-01-00 14:00'],
+  ];
+  for (const [text, expected] of cases) {
+    eq(`ISO date-time: "${text}" at year and hour becomes "${expected}"`,
+      simplifyColumn([text], { dateGranularity: 'year', timeGranularity: 'hour' }), [expected]);
+  }
+})();
 
 // --- The offset is the setting value when it lies from -20 to 20, else the fallback ---
 
@@ -858,6 +1134,89 @@ eq('roundTimeCell: an ISO date-time already in the result form is unchanged',
     isEraYear('79 a.d.', 0, '79'), true);
 })();
 
+// --- An era marker binds the year beside it, and the cell's other numbers round ---
+
+// Each cell holds a second number, so a year that loses its mask shows as a
+// rounded year.
+(function eraMarkedYearStaysAsWritten() {
+  const cases = [
+    ['1066 A.D. and 12,345',   '1066 A.D. and 10,000'],
+    ['1066 B.C.E. and 12,345', '1066 B.C.E. and 10,000'],
+    ['1066 B.C. and 12,345',   '1066 B.C. and 10,000'],
+    ['1066 C.E. and 12,345',   '1066 C.E. and 10,000'],
+    ['1066 A.H. and 12,345',   '1066 A.H. and 10,000'],
+    ['1066 B.P. and 12,345',   '1066 B.P. and 10,000'],
+    ['1066 A.D and 12,345',    '1066 A.D and 10,000'],
+    ['1066 B.C.E and 12,345',  '1066 B.C.E and 10,000'],
+    ['1066 B.C and 12,345',    '1066 B.C and 10,000'],
+    ['1066 C.E and 12,345',    '1066 C.E and 10,000'],
+    ['1066 A.H and 12,345',    '1066 A.H and 10,000'],
+    ['1066 B.P and 12,345',    '1066 B.P and 10,000'],
+    ['1066 a.d. and 12,345',   '1066 a.d. and 10,000'],
+    ['1066 b.c.e. and 12,345', '1066 b.c.e. and 10,000'],
+    ['1066 b.c. and 12,345',   '1066 b.c. and 10,000'],
+    ['1066 c.e. and 12,345',   '1066 c.e. and 10,000'],
+    ['1066 a.h. and 12,345',   '1066 a.h. and 10,000'],
+    ['1066 b.p. and 12,345',   '1066 b.p. and 10,000'],
+    ['1066 a.d and 12,345',    '1066 a.d and 10,000'],
+    ['1066 b.c.e and 12,345',  '1066 b.c.e and 10,000'],
+    ['1066 b.c and 12,345',    '1066 b.c and 10,000'],
+    ['1066 c.e and 12,345',    '1066 c.e and 10,000'],
+    ['1066 a.h and 12,345',    '1066 a.h and 10,000'],
+    ['1066 b.p and 12,345',    '1066 b.p and 10,000'],
+    ['1066 AD and 12,345',     '1066 AD and 10,000'],
+    ['1066 BCE and 12,345',    '1066 BCE and 10,000'],
+    ['1066 BC and 12,345',     '1066 BC and 10,000'],
+    ['1066 CE and 12,345',     '1066 CE and 10,000'],
+    ['1066 AH and 12,345',     '1066 AH and 10,000'],
+    ['1066 BP and 12,345',     '1066 BP and 10,000'],
+    ['A.D. 1066 and 12,345',   'A.D. 1066 and 10,000'],
+    ['B.C.E. 1066 and 12,345', 'B.C.E. 1066 and 10,000'],
+    ['B.C. 1066 and 12,345',   'B.C. 1066 and 10,000'],
+    ['C.E. 1066 and 12,345',   'C.E. 1066 and 10,000'],
+    ['A.H. 1066 and 12,345',   'A.H. 1066 and 10,000'],
+    ['B.P. 1066 and 12,345',   'B.P. 1066 and 10,000'],
+    ['AH 1066 and 12,345',     'AH 1066 and 10,000'],
+    ['BP 1066 and 12,345',     'BP 1066 and 10,000'],
+    ['1,066 B.C. and 12,345',  '1,066 B.C. and 10,000'],
+    ['1066B.C. and 12,345',    '1066B.C. and 10,000'],
+    ['B.C.1066 and 12,345',    'B.C.1066 and 10,000'],
+    ['10,000 B.P. and 12,345', '10,000 B.P. and 10,000'],
+    ['1400 A.H. and 12,345',   '1400 A.H. and 10,000'],
+  ];
+  for (const [text, expected] of cases) {
+    eq(`era-marked year: "${text}" becomes "${expected}"`, simplifyColumn([text], {}), [expected]);
+  }
+})();
+
+// --- At offset 1, a one-digit era year stays as written and the cell's other numbers round ---
+
+(function oneDigitEraYearAtPositiveOffset() {
+  const cases = [
+    ['5 BC and 12,345',   '5 BC and 10,000'],
+    ['9 B.C. and 12,345', '9 B.C. and 10,000'],
+    ['AD 7 and 12,345',   'AD 7 and 10,000'],
+    ['A.D. 5 and 12,345', 'A.D. 5 and 10,000'],
+  ];
+  for (const [text, expected] of cases) {
+    eq(`era-marked year at offset 1: "${text}" becomes "${expected}"`,
+      simplifyColumn([text], { offsetTop: 1, offsetOther: 1 }), [expected]);
+  }
+})();
+
+// --- A letter after an uppercase marker makes it part of a word, so the year before it rounds ---
+
+(function eraMarkerInsideAWordLeavesTheYear() {
+  const cases = [
+    ['1066 ADD and 12,345', '1,000 ADD and 10,000'],
+    ['1066 BCD and 12,345', '1,000 BCD and 10,000'],
+    ['1066 ADX and 12,345', '1,000 ADX and 10,000'],
+  ];
+  for (const [text, expected] of cases) {
+    eq(`era-marked year: "${text}" becomes "${expected}"`, simplifyColumn([text], {}), [expected]);
+  }
+})();
+
 // =============================================================================
 // A date at year, decade, or century becomes its year, decade, or century
 // =============================================================================
@@ -1087,6 +1446,279 @@ eq('roundTimeCell: an ISO date-time already in the result form is unchanged',
   eq('identifier shape inside text: a 99,000-character cell of 9,000 dates scans in under a second',
     Date.now() - started < 1000, true);
 })();
+
+// --- An identifier stays as written, alone in a cell and among words, while the numbers around it round ---
+
+(function identifierShapes_stayAsWritten() {
+  const identifiers = [
+    ['IPv4 address', '0.0.0.0'],
+    ['IPv4 address', '9.9.9.9'],
+    ['IPv4 address', '10.10.10.10'],
+    ['IPv4 address', '99.99.99.99'],
+    ['IPv4 address', '100.100.100.100'],
+    ['IPv4 address', '199.199.199.199'],
+    ['IPv4 address', '200.200.200.200'],
+    ['IPv4 address', '249.249.249.249'],
+    ['IPv4 address', '250.250.250.250'],
+    ['IPv4 address', '255.255.255.255'],
+    ['IPv4 address', '192.168.0.1'],
+    ['IPv4 address', '255.249.199.99'],
+    ['IPv4 address', '10.99.250.100'],
+    ['IPv6 address', '1020:3040:5060:7080:9010:2030:4050:6070'],
+    ['IPv6 address', '0:1020:0:3040:0:5060:0:7080'],
+    ['IPv6 address', '1020:0:3040:0:5060:0:7080:0'],
+    ['IPv6 address', '1020:3040:5060:7080:9010:2030:4050::'],
+    ['IPv6 address', '1020:3040:5060:7080:9010:2030::4050'],
+    ['IPv6 address', '1020:3040:5060:7080:9010::2030'],
+    ['IPv6 address', '1020:3040:5060:7080::9010'],
+    ['IPv6 address', '1020:3040:5060::7080'],
+    ['IPv6 address', '1020:3040::5060'],
+    ['IPv6 address', '1020::3040'],
+    ['IPv6 address', '::1020:3040:5060:7080:9010:2030:4050'],
+    ['IPv6 address', '0:0:0:0:0:0:0::'],
+    ['IPv6 address', '0:0:0:0:0:0::1020'],
+    ['IPv6 address', '0:0:0:0:0::1020'],
+    ['IPv6 address', '0:0:0:0::1020'],
+    ['IPv6 address', '0:0:0::1020'],
+    ['IPv6 address', '0:0::1020'],
+    ['IPv6 address', '0::1020'],
+    ['IPv6 address', '::0:1020:3040:5060:7080:9010:2030'],
+    ['IPv6 address', '::1020'],
+    ['IPv6 address', '::0'],
+    ['IPv6 address', '1020::'],
+    ['IPv6 address', '0::'],
+    ['IPv6 address', '::'],
+    ['phone number', '416-555-1234'],
+    ['phone number', '416.555.1234'],
+    ['phone number', '416 555-1234'],
+    ['phone number', '416-555.1234'],
+    ['phone number', '1-800-555-0199'],
+    ['phone number', '1.800.555.0199'],
+    ['phone number', '1800-555-0199'],
+    ['phone number', '1 800 555-0199'],
+    ['phone number', '+1-416-555-1234'],
+    ['phone number', '+1.416.555.1234'],
+    ['phone number', '+1416-555-1234'],
+    ['phone number', '+416-555-1234'],
+    ['phone number', '(416) 555-1234'],
+    ['phone number', '(416)555-1234'],
+    ['phone number', '(416) 555 1234'],
+    ['phone number', '(416) 555.1234'],
+    ['phone number', '(416)555 1234'],
+    ['phone number', '1 (416) 555-1234'],
+    ['phone number', '1(416)555-1234'],
+    ['phone number', '1-(416) 555-1234'],
+    ['phone number', '1.(416) 555-1234'],
+    ['phone number', '1(416) 555-1234'],
+    ['phone number', '+1 (416) 555-1234'],
+    ['phone number', '+1(416)555-1234'],
+    ['phone number', '+1-(416)555-1234'],
+    ['phone number', '+1.(416)555-1234'],
+    ['email address', 'a@b.c'],
+    ['email address', 'x@y.co'],
+    ['email address', 'name@domain.org'],
+    ['email address', 'first.last@mail.example.co.uk'],
+    ['email address', 'a@b.c.d'],
+    ['email address', '1234@b.co'],
+    ['email address', '1234@b.c.d'],
+    ['email address', '1234@mail.example.co.uk'],
+    ['web address', 'http://a.co/1,234'],
+    ['web address', 'https://a.co/1,234'],
+    ['web address', 'www.a.co/1,234'],
+    ['web address', 'HTTPS://A.CO/1,234'],
+    ['web address', 'http://1,234'],
+    ['ISBN with the word', 'ISBN 0-306-40615-2'],
+    ['ISBN with the word', 'ISBN:0306406152'],
+    ['ISBN with the word', 'ISBN: 0306406152'],
+    ['ISBN with the word', 'ISBN : 0306406152'],
+    ['ISBN with the word', 'ISBN 0306406152'],
+    ['ISBN with the word', 'ISBN 0 306 40615 2'],
+    ['ISBN with the word', 'ISBN-10 0-306-40615-2'],
+    ['ISBN with the word', 'ISBN-10: 0-306-40615-2'],
+    ['ISBN with the word', 'ISBN-13: 978-0-306-40615-7'],
+    ['ISBN with the word', 'ISBN0-306-40615-2'],
+    ['ISBN with the word', 'ISBN-10:0-306-40615-2'],
+    ['ISBN with the word', 'ISBN 978 0 306 40615 7'],
+    ['ISBN with the word', 'ISBN 9780306406157'],
+    ['ISBN with the word', 'isbn 979-10-90636-07-1'],
+    ['ISBN with the word', 'ISBN 0-8044-2957-X'],
+    ['ISBN with the word', 'ISBN 080442957X'],
+    ['postal code', 'M5V 2T6'],
+    ['postal code', 'M5V2T6'],
+    ['postal code', 'K1A 0B1'],
+    ['postal code', 'SW1A 1AA'],
+    ['postal code', 'SW1A1AA'],
+    ['postal code', 'M1 1AE'],
+    ['postal code', 'M11AE'],
+    ['postal code', 'W1A 0AX'],
+    ['postal code', 'EC1A 1BB'],
+    ['postal code', 'B33 8TH'],
+    ['postal code', '90210-1234'],
+    ['leading-zero run', '007'],
+    ['leading-zero run', '01234'],
+    ['leading-zero run', '0012345678'],
+    ['leading-zero run', '00'],
+    ['leading-zero run', '02134'],
+  ];
+  for (const [shape, identifier] of identifiers) {
+    eq(`${shape}: "${identifier}" alone stays as written`, simplifyColumn([identifier], {}), [identifier]);
+    eq(`${shape}: "Ref ${identifier} with 12,345 units" becomes "Ref ${identifier} with 10,000 units"`,
+      simplifyColumn([`Ref ${identifier} with 12,345 units`], {}), [`Ref ${identifier} with 10,000 units`]);
+  }
+})();
+
+// --- An identifier after a lone digit group or a minus sign stays as written ---
+
+(function identifierAfterANumberOrSign_staysAsWritten() {
+  const cases = [
+    ['Rack 4 250.200.10.1', 'Rack 4 250.200.10.1'],
+    ['Rack 4 250.200.10.1 with 12,345 units', 'Rack 4 250.200.10.1 with 10,000 units'],
+    ['Range -::2000:2000:2000:2000:2000:2000:2000', 'Range -::2000:2000:2000:2000:2000:2000:2000'],
+    ['Range -::2000:2000:2000:2000:2000:2000:2000 with 12,345 units', 'Range -::2000:2000:2000:2000:2000:2000:2000 with 10,000 units'],
+    ['Ext 2 416 555.1234', 'Ext 2 416 555.1234'],
+    ['Ext 2 416 555.1234 with 12,345 units', 'Ext 2 416 555.1234 with 10,000 units'],
+  ];
+  for (const [text, expected] of cases) {
+    eq(`identifier after a number or sign: "${text}" becomes "${expected}"`, simplifyColumn([text], {}), [expected]);
+  }
+})();
+
+// --- An identifier shape followed by a letter, a digit, an underscore, or a period and a word character holds no identifier ---
+// The comment above SPAN_END in lib/dr-number/identifiers.js holds the reason.
+
+(function identifierEnd_aWordCharacterAfterAShapeHoldsNoIdentifier() {
+  const cases = [
+    ['Rate 416-555-1234.5 and 12,345', 'Rate 400-550-1,000 and 10,000'],
+    ['Rate 416-555-1234.a and 12,345', 'Rate 400-550-1,000.a and 10,000'],
+    ['Rate 416-555-1234x and 12,345', 'Rate 400-550-1,000x and 10,000'],
+    ['Rate 416-555-1234_ and 12,345', 'Rate 400-550-1,000_ and 10,000'],
+    ['416-555-12345', '400-550-10,000'],
+  ];
+  for (const [text, expected] of cases) {
+    eq(`identifier end: "${text}" becomes "${expected}"`, simplifyColumn([text], {}), [expected]);
+  }
+})();
+
+// --- A sentence's period or comma after an identifier shape still ends it ---
+
+(function identifierEnd_aSentencePunctuationMarkAfterAShapeEndsIt() {
+  const cases = [
+    ['Call 416-555-1234. Then 12,345', 'Call 416-555-1234. Then 10,000'],
+    ['Call 416-555-1234, then 12,345', 'Call 416-555-1234, then 10,000'],
+    ['Host 192.168.0.1. Then 12,345', 'Host 192.168.0.1. Then 10,000'],
+    ['Ship 0123. And 12,345', 'Ship 0123. And 10,000'],
+    ['416-555-1234.', '416-555-1234.'],
+  ];
+  for (const [text, expected] of cases) {
+    eq(`identifier end: "${text}" becomes "${expected}"`, simplifyColumn([text], {}), [expected]);
+  }
+})();
+
+// --- Digit groups split by whitespace stay as written only when they fill the cell ---
+
+(function digitGroups_fillingTheCellStayAsWritten() {
+  const cases = [
+    ['12  345  6789', '12  345  6789'],
+    ['1   2345', '1   2345'],
+    ['12 345 6789', '12 345 6789'],
+    ['416 555 1234', '416 555 1234'],
+    ['1 800 555 0199', '1 800 555 0199'],
+    ['1800 555 0199', '1800 555 0199'],
+    ['+1 416 555 1234', '+1 416 555 1234'],
+    ['+416 555 1234', '+416 555 1234'],
+    ['1 2345', '1 2345'],
+    ['$ 4165 5512', '$ 4165 5512'],
+    ['(4165 5512)', '(4165 5512)'],
+    ['12  55.1234', '12  55.1234'],
+    ['1 2345.678', '1 2345.678'],
+    ['x 416 555 1234', 'x 400 550 1,000'],
+    ['Ref 416 555 1234 with 12,345 units', 'Ref 400 550 1,000 with 10,000 units'],
+    ['Ref 12  345  6789 with 12,345 units', 'Ref 10  350  7,000 with 10,000 units'],
+  ];
+  for (const [text, expected] of cases) {
+    eq(`digit groups split by whitespace: "${text}" becomes "${expected}"`, simplifyColumn([text], {}), [expected]);
+  }
+})();
+
+// --- Text beside an email address that is not part of its name or domain label rounds ---
+
+(function emailAddresses_aSpaceInsideTheDomainEndsTheAddress() {
+  const cases = [
+    ['a@b 1234.co', 'a@b 1,000.co'],
+    ['Mail a@b 1234.co now 12,345', 'Mail a@b 1,000.co now 10,000'],
+  ];
+  for (const [text, expected] of cases) {
+    eq(`email address: "${text}" becomes "${expected}"`, simplifyColumn([text], {}), [expected]);
+  }
+})();
+
+(function isbns_withoutTheWordStayAsWrittenOnlyWhenTheyFillTheCell() {
+  const cases = [
+    ['978-0-306-40615-7', '978-0-306-40615-7'],
+    ['978 0 306 40615 7', '978 0 306 40615 7'],
+    ['0-306-40615-2', '0-306-40615-2'],
+    ['0 306 40615 2', '0 306 40615 2'],
+    ['0-8044-2957-X', '0-8044-2957-X'],
+    ['Ref 0-306-40615-2 with 12,345 units', 'Ref 0-300-40,000-2 with 10,000 units'],
+  ];
+  for (const [text, expected] of cases) {
+    eq(`ISBN without the word: "${text}" becomes "${expected}"`, simplifyColumn([text], {}), [expected]);
+  }
+})();
+
+// --- A web address that fills the cell keeps a date inside it; one inside words does not ---
+
+(function webAddresses_aDateInsideOneFillingTheCell() {
+  const cases = [
+    ['https://example.com/2020-07-21/post', 'https://example.com/2020-07-21/post'],
+    ['www.example.com/2020-07-21/post', 'www.example.com/2020-07-21/post'],
+    ['Posted 2020-07-21 at https://example.com/post', 'Posted 2020 at https://example.com/post'],
+  ];
+  for (const [text, expected] of cases) {
+    eq(`web address: "${text}" becomes "${expected}"`, simplifyColumn([text], {}), [expected]);
+  }
+})();
+
+// --- A leading-zero run that is one group of a longer number rounds with it ---
+
+(function leadingZeroRuns_aGroupOfALongerNumberRoundsWithIt() {
+  const cases = [
+    ['Revenue 1,034 and 12,345', 'Revenue 1,000 and 10,000'],
+    ['Revenue 1 034 567 and 12,345', 'Revenue 1,000,000 and 10,000'],
+    ['Revenue 1,034,567 and 12,345', 'Revenue 1,000,000 and 10,000'],
+    ['Revenue 034 567 and 12,345', 'Revenue 35,000 and 10,000'],
+    ['Revenue -034 567 and 12,345', 'Revenue -35,000 and 10,000'],
+    ['1,034', '1,000'],
+  ];
+  for (const [text, expected] of cases) {
+    eq(`leading-zero run in a number: "${text}" becomes "${expected}"`, simplifyColumn([text], {}), [expected]);
+  }
+})();
+
+// --- A leading-zero run followed by a decimal part rounds as a number ---
+
+(function leadingZeroRuns_followedByADecimalPartRoundAsANumber() {
+  eq('leading-zero run: "Revenue 0123.45 and 12,345" becomes "Revenue 100 and 10,000"',
+    simplifyColumn(['Revenue 0123.45 and 12,345'], {}), ['Revenue 100 and 10,000']);
+})();
+
+// --- A leading-zero run after a minus sign or beside a lone zero is an identifier ---
+
+(function leadingZeroRuns_afterAMinusSignOrBesideAZero() {
+  const cases = [
+    ['-0123', '-0123'],
+    ['Note -0123 and 12,345', 'Note -0123 and 10,000'],
+    ['0123', '0123'],
+    ['Note 0 and 0123 and 12,345', 'Note 0 and 0123 and 10,000'],
+  ];
+  for (const [text, expected] of cases) {
+    eq(`leading-zero run: "${text}" becomes "${expected}"`, simplifyColumn([text], {}), [expected]);
+  }
+})();
+
+// --- An empty cell stays empty ---
+
+eq('empty cell: "" stays empty', simplifyColumn([''], {}), ['']);
 
 // --- With the currency switch off, a cell of many numbers classifies in time in step with its length ---
 
