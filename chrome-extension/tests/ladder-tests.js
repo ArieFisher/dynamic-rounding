@@ -430,9 +430,9 @@ const IDENTIFIER_SPAN_NEAR_MISSES = [
     getIdentifierMaskedRanges('About 1,613,245 people'), []);
 })();
 
-// A number with a leading zero is an identifier in any cell where no letter or
-// digit touches it, and the exponent of scientific notation is an identifier
-// among words and in a cell with a superscript.
+// A digit run with a leading zero is an identifier in any cell where no letter
+// or digit touches it, and the exponent of scientific notation is an
+// identifier among words and in a cell with a superscript.
 (function leadingZeroIdentifiersAndExponents() {
   eq('leading zero: "0012 USD" holds no stretch',
     classifyAt('0012 USD', LADDER_OPTS), { stretches: [] });

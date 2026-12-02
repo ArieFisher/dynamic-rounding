@@ -34,8 +34,8 @@ const SIGN_LOOKBACK_CHARS = 24;
 const SPACED_DIGIT_RUN_PATTERN = '(?<!\\d' + GROUP_SPACE_PATTERN + ')' + groupShapePattern(GROUP_SPACE_PATTERN) +
   '(?!' + GROUP_SPACE_CLASS + '*\\d)(?:[.,]\\d+)?';
 // The one copy of a number's digit run: every number pattern in this file is
-// built from it, and the identifier code (identifiers.js) reads the pattern
-// that finds a number inside text.
+// built from it, and the identifier reader (identifiers.js) reads the
+// pattern that finds a number inside text.
 //
 // The spaced run comes first in the alternation, so the first group of a
 // spaced run never matches as a plain run. The plain run takes every comma
@@ -224,8 +224,8 @@ function matchBracketedNumber(text) {
 // plus and minus, the dash class toNumber reads as a minus sign, and the
 // opening bracket of a bracketed number. The trailing run: format marks and
 // the closing bracket. Both are built from the one format-mark list. The
-// identifier check (identifiers.js) reads the same two runs to test whether a
-// code fills its cell.
+// identifier reader (identifiers.js) reads the same two runs to test whether
+// an identifier fills its cell.
 const PURE_LEAD_PATTERN = '(?:' + FORMAT_MARK_ALTERNATION + '|[+\\-(]|' + DASH_CLASS + ')*';
 const PURE_TRAIL_PATTERN = '(?:' + FORMAT_MARK_ALTERNATION + '|\\))*';
 const PURE_LEAD_RE = new RegExp('^' + PURE_LEAD_PATTERN);
