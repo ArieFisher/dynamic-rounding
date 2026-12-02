@@ -79,28 +79,28 @@ expect() {
 
 echo "bump-versions self-test"
 
-dir=$(scratch_tree 0.2.5 2.2.13)
+dir=$(scratch_tree 0.2.5 2.2.13) || exit 2
 expect "a python change raises the python patch" "$dir" false \
   $'python/README.md\n' "python/pyproject.toml" 0.2.6 2.2.13
 
-dir=$(scratch_tree 0.2.5 2.2.13)
+dir=$(scratch_tree 0.2.5 2.2.13) || exit 2
 expect "the minor label raises the minor and resets the patch" "$dir" true \
   $'chrome-extension/content.js\n' "chrome-extension/manifest.json" 0.2.5 2.3.0
 
-dir=$(scratch_tree 0.2.5 2.2.13)
+dir=$(scratch_tree 0.2.5 2.2.13) || exit 2
 expect "a change to both packages raises both" "$dir" false \
   $'python/x.py\nchrome-extension/x.js\n' \
   "python/pyproject.toml chrome-extension/manifest.json" 0.2.6 2.2.14
 
-dir=$(scratch_tree 0.2.5 2.2.13)
+dir=$(scratch_tree 0.2.5 2.2.13) || exit 2
 expect "a change outside every package writes nothing" "$dir" false \
   $'docs/design.md\npython-notes.md\n' "" 0.2.5 2.2.13
 
-dir=$(scratch_tree 0.2.5 2.2.13.4)
+dir=$(scratch_tree 0.2.5 2.2.13.4) || exit 2
 expect "a fourth version part drops" "$dir" false \
   $'chrome-extension/x.js\n' "chrome-extension/manifest.json" 0.2.5 2.2.14
 
-dir=$(scratch_tree 0.2.5 2.2.13)
+dir=$(scratch_tree 0.2.5 2.2.13) || exit 2
 before=$(cat "$dir/chrome-extension/manifest.json")
 (cd "$dir" && printf 'chrome-extension/x.js\n' | "$BUMP" false >/dev/null 2>&1)
 if [ "$(cat "$dir/chrome-extension/manifest.json")" = "${before/\"2.2.13\"/\"2.2.14\"}" ]; then
@@ -109,7 +109,7 @@ else
   record_fail "the bump changes the version and nothing else" "other bytes changed"
 fi
 
-dir=$(scratch_tree 0.2.5 2.2.13)
+dir=$(scratch_tree 0.2.5 2.2.13) || exit 2
 edit_in_place "$dir/python/pyproject.toml" '/^version = /d'
 if (cd "$dir" && printf 'python/x.py\n' | "$BUMP" false >/dev/null 2>&1); then
   record_fail "a version file with no version line fails" "script exited 0"
@@ -117,7 +117,7 @@ else
   record_pass "a version file with no version line fails"
 fi
 
-dir=$(scratch_tree 0.2.5 2.2.13)
+dir=$(scratch_tree 0.2.5 2.2.13) || exit 2
 rm "$dir/chrome-extension/manifest.json"
 if (cd "$dir" && printf 'chrome-extension/x.js\n' | "$BUMP" false >/dev/null 2>&1); then
   record_fail "a missing version file fails" "script exited 0"
@@ -127,7 +127,7 @@ fi
 
 # The plugin's version file is its manifest. The comment on the plugin row
 # in PACKAGES, in scripts/bump-versions.py, holds why no build follows the bump.
-dir=$(scratch_tree 0.2.5 2.2.13)
+dir=$(scratch_tree 0.2.5 2.2.13) || exit 2
 edit_in_place "$dir/claude-code-plugin/.claude-plugin/plugin.json" \
   -E 's/^  "version": "[0-9.]+"/  "version": "0.4.1"/'
 before=$(cat "$dir/claude-code-plugin/.claude-plugin/plugin.json")
@@ -146,7 +146,7 @@ fi
 # The [VERSION] line lives in the Sheets entry source; the bump rebuilds the
 # Sheets library from it, so the Sheets library carries the new version and the
 # build's check passes. The build writes the plugin library as well.
-dir=$(scratch_tree 0.2.5 2.2.13)
+dir=$(scratch_tree 0.2.5 2.2.13) || exit 2
 edit_in_place "$dir/js/src/entry.js" -E 's/^ \* \[VERSION\] [0-9.]+$/ * [VERSION] 0.3.0/'
 (cd "$dir" && node scripts/build-sheets.js >/dev/null)
 before=$(cat "$dir/js/CHANGELOG.md")
@@ -169,7 +169,7 @@ else
   record_pass "$name"
 fi
 
-dir=$(scratch_tree 0.2.5 2.2.13)
+dir=$(scratch_tree 0.2.5 2.2.13) || exit 2
 rm "$dir/scripts/build-sheets.js"
 if (cd "$dir" && printf 'js/x.js\n' | "$BUMP" false >/dev/null 2>&1); then
   record_fail "a failed Sheets build after a js bump fails" "script exited 0"
@@ -177,7 +177,7 @@ else
   record_pass "a failed Sheets build after a js bump fails"
 fi
 
-dir=$(scratch_tree 0.2.5 2.2.13)
+dir=$(scratch_tree 0.2.5 2.2.13) || exit 2
 edit_in_place "$dir/js/CHANGELOG.md" 's/^## \[Unreleased\]$/## Unreleased/'
 if (cd "$dir" && printf 'js/x.js\n' | "$BUMP" false >/dev/null 2>&1); then
   record_fail "a changelog with no Unreleased heading fails" "script exited 0"

@@ -60,7 +60,7 @@ record() {
 # expect_block <case name> <relative path> <content>
 expect_block() {
   local name="$1" file="$2" content="$3" dir
-  dir=$(scratch_repo)
+  dir=$(scratch_repo) || exit 2
   mkdir -p "$dir/$(dirname "$file")"
   printf '%s\n' "$content" > "$dir/$file"
   git -C "$dir" add "$file"
@@ -87,7 +87,7 @@ expect_block() {
 # backspace and quietly stop matching.
 expect_refusal() {
   local name="$1" rows="$2" message="$3" header="${4:-| Term | Meaning | Not | Example | Block pattern |}" dir status output
-  dir=$(scratch_repo)
+  dir=$(scratch_repo) || exit 2
   write_vocab "$dir" "$rows" "$header"
   printf 'Clean prose about the pillbox.\n' > "$dir/docs/design.md"
   git -C "$dir" add docs/design.md
@@ -118,7 +118,7 @@ write_vocab() {
 # expect_pass <case name> <relative path> <content>
 expect_pass() {
   local name="$1" file="$2" content="$3" dir
-  dir=$(scratch_repo)
+  dir=$(scratch_repo) || exit 2
   mkdir -p "$dir/$(dirname "$file")"
   printf '%s\n' "$content" > "$dir/$file"
   git -C "$dir" add "$file"
@@ -159,7 +159,7 @@ expect_block "'tied together' is blocked"           docs/design.md   'The switch
 expect_pass  "tied in its own sense passes"         docs/design.md   'The release cadence is tied to the academic calendar.'
 
 # A run from a subfolder still sees the staged retired synonym.
-dir=$(scratch_repo)
+dir=$(scratch_repo) || exit 2
 printf 'The table toggle turns rounding on.\n' > "$dir/docs/design.md"
 git -C "$dir" add docs/design.md
 (cd "$dir/docs" && bash ../scripts/check-vocab.sh --staged >/dev/null 2>&1)
@@ -196,7 +196,7 @@ expect_refusal "renamed Block pattern header exits 2" \
 
 # A second table whose header lost its Block pattern cell must stop the check,
 # even while the first table still yields patterns and the canary.
-dir=$(scratch_repo)
+dir=$(scratch_repo) || exit 2
 write_vocab "$dir" "$canary_row"
 {
   printf '\n## More terms\n\n'
@@ -218,7 +218,7 @@ fi
 
 # A missing vocabulary is the loudest way to lose the policy, and the check must
 # not read it as nothing to enforce.
-dir=$(scratch_repo)
+dir=$(scratch_repo) || exit 2
 rm -f "$dir/docs/vocabulary.md"
 printf 'Clean prose about the pillbox.\n' > "$dir/docs/design.md"
 git -C "$dir" add docs/design.md
@@ -234,7 +234,7 @@ fi
 
 # A rename-plus-edit must not slip past the filter: git reports it as R, and a
 # renamed living document is the edit most likely to reintroduce old vocabulary.
-dir=$(scratch_repo)
+dir=$(scratch_repo) || exit 2
 printf 'Clean prose about the pillbox.\n' > "$dir/docs/design.md"
 git -C "$dir" add docs/design.md
 git -C "$dir" commit -qm seed-doc
@@ -249,7 +249,7 @@ fi
 
 # A rename with no edit adds no line, so an old line that still holds a retired
 # synonym must not block it, in either mode.
-dir=$(scratch_repo)
+dir=$(scratch_repo) || exit 2
 printf 'The table toggle turns rounding on.\n' > "$dir/docs/design.md"
 git -C "$dir" add docs/design.md
 git -C "$dir" commit -qm base-owns-synonym
@@ -270,7 +270,7 @@ fi
 
 # A file moved out of an exempt path into a living one reads as all-new prose,
 # so a retired synonym the record held blocks the move, in either mode.
-dir=$(scratch_repo)
+dir=$(scratch_repo) || exit 2
 printf 'The table toggle turns rounding on.\n' > "$dir/docs/sprint-logs/old.md"
 git -C "$dir" add docs/sprint-logs/old.md
 git -C "$dir" commit -qm record
@@ -290,7 +290,7 @@ else
 fi
 
 # --range mode: a committed violation between two revisions is caught.
-dir=$(scratch_repo)
+dir=$(scratch_repo) || exit 2
 base=$(git -C "$dir" rev-parse HEAD)
 printf 'The undo state is kept.\n' > "$dir/docs/design.md"
 git -C "$dir" add docs/design.md
@@ -304,7 +304,7 @@ fi
 
 # --range with only the base branch containing a synonym: lines this branch
 # never wrote must not block it (three-dot semantics).
-dir=$(scratch_repo)
+dir=$(scratch_repo) || exit 2
 printf 'The table toggle turns rounding on.\n' > "$dir/docs/design.md"
 git -C "$dir" add docs/design.md
 git -C "$dir" commit -qm base-owns-synonym
@@ -324,7 +324,7 @@ else
 fi
 
 # A revision git cannot resolve must fail the check, not pass it.
-dir=$(scratch_repo)
+dir=$(scratch_repo) || exit 2
 if (cd "$dir" && scripts/check-vocab.sh --range deadbeef HEAD >/dev/null 2>&1); then
   record fail "unresolvable revision fails closed (check passed without inspecting)"
 else
