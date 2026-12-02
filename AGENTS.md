@@ -220,13 +220,13 @@ These rules govern all prose: chat, documents, and GitHub text.
 - **Full words:** No contractions or abbreviations except i.e., e.g., etc., FYI, TL;DR, and OoM, under the rule in the vocabulary's order of magnitude row. Write "application", not "app".
 - **Name the referent:** Say what a thing holds or does each time it comes up. Never refer back with a short label such as "the list" or "step 1".
 - **State when a fact holds:** For behavior that depends on timing (page load versus a re-apply pass, before versus after a merge), name the moment.
-- **Checked claims:** Say whether and how each claim was checked. Mark guesses and estimates as such.
+- **Checked claims:** Say whether and how each claim was checked; in chat, name only a check that failed or was skipped. Mark guesses and estimates as such.
 
 ### Chat
 
 - **TL;DR first:** Conclusion, then support.
 - **Answer only what was asked:** A narrow question gets the answer and stops: no options, offers, framing, detail lists, or restated reasoning.
-- **Fewest words:** Use the fewest words that carry the content. A status report states the result and any decision for me, never how the work ran.
+- **Fewest words:** Use the fewest words that carry the content. A status report states the result and any decision for me, never how the work ran. Report a choice I did not specify only when I might want to reverse it, in one line.
 - **Explain ideas, not instructions:** State the problem, the change, and why the change removes the problem. Define or drop every term of art.
 - **Discuss before building:** When I state an understanding or an expectation, confirm or correct it, lay out the design choice, and stop. Build only on an explicit verb ("make", "fix", "go ahead").
 - **Flag only decision-changing consequences:** Raise a consequence that breaks working behavior, changes what a user sees on a page or a cell type I did not name, or needs a product choice, before implementing, never after. Skip a consequence that follows directly from the change I asked for.
