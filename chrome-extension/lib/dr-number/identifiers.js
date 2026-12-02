@@ -85,12 +85,21 @@ const GROUPED_DIGITS_QUANTITY_RE = fillingRe(groupShapePattern(GROUP_SPACE_PATTE
 // groups, not four, so they are not this shape and keep rounding as plain
 // numbers. IPv6: hex groups joined by colons, with "::" standing for one run
 // of zero groups. Every form short of eight groups needs a "::", so no clock
-// time ("12:30:45") matches.
+// time ("12:30:45") matches. A port number belongs to the address: after an
+// IPv4 address ("0.0.0.0:8080"), and after an IPv6 address in square
+// brackets ("[2001:db8::1]:8080"), the form in which a bracket stands
+// between the address's last group and the port number.
 const IPV4_OCTET = '(?:25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)';
 const IPV4_PATTERN = `${IPV4_OCTET}\\.${IPV4_OCTET}\\.${IPV4_OCTET}\\.${IPV4_OCTET}`;
+const PORT_NUMBER_PATTERN = '(?::\\d{1,5})?';
 // The IPv6 group shapes (the full form, and every placement of one "::"
 // run), each built from bounded repeats of a fixed hex-group-plus-colon
 // atom — no group repeats another repeating group, so matching stays linear.
+// A regular expression takes the first form that matches, and an early form
+// matches a prefix of a longer address ("1020::3040" of "1020::3040:5060"),
+// so the closing lookahead fails a match that a colon and a hex digit follow,
+// and the regular expression engine tries the next form, up to the one that
+// takes every group.
 const IPV6_PATTERN = '(?:' + [
   '(?:[0-9a-fA-F]{1,4}:){7}[0-9a-fA-F]{1,4}',
   '(?:[0-9a-fA-F]{1,4}:){1,7}:',
@@ -101,8 +110,8 @@ const IPV6_PATTERN = '(?:' + [
   '(?:[0-9a-fA-F]{1,4}:){1,2}(?::[0-9a-fA-F]{1,4}){1,5}',
   '[0-9a-fA-F]{1,4}:(?::[0-9a-fA-F]{1,4}){1,6}',
   ':(?:(?::[0-9a-fA-F]{1,4}){1,7}|:)',
-].join('|') + ')';
-const IP_ADDRESS_PATTERN = `${IPV4_PATTERN}|${IPV6_PATTERN}`;
+].join('|') + ')(?!:[0-9a-fA-F])';
+const IP_ADDRESS_PATTERN = `${IPV4_PATTERN}${PORT_NUMBER_PATTERN}|\\[${IPV6_PATTERN}\\]${PORT_NUMBER_PATTERN}|${IPV6_PATTERN}`;
 
 // --- Web and email addresses ---
 // A URL prefix (http://, https://, www.) followed by anything non-blank, or
