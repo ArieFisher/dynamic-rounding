@@ -744,29 +744,61 @@ eq('roundTimeCell: an ISO date-time already in the result form is unchanged',
   }
 })();
 
-// --- A digit after the minutes or seconds leaves the text with no clock time ---
+// --- Digits joined by colons stay as written, and a clock time among them follows the times switch ---
 
-(function clockTimeFollowedByADigit() {
+(function colonJoinedDigits() {
   const cases = [
-    ['12:345',      '10:350'],
-    ['9:456 units', '9:450 units'],
+    ['12:345', {}, '12:345'],
+    ['9:456 units', {}, '9:456 units'],
+    ['John 3:16', { simplifyTimes: false }, 'John 3:16'],
+    ['John 3:16', {}, 'John 3:00'],
+    ['Total:12345', {}, 'Total:10,000'],
+    ['Grade B:8512', {}, 'Grade B:8,500'],
+    ['Face:12345', {}, 'Face:10,000'],
+    ['Score 3:1,234 fans', {}, 'Score 3:1,234 fans'],
+    ['Total 12,345:6', {}, 'Total 12,345:6'],
+    ['2024:1,234,567', {}, '2024:1,234,567'],
+    ['Scale 1:50,000 and 12,345 roads', {}, 'Scale 1:50,000 and 10,000 roads'],
+    ['Won 21:19, 12,345 fans', { simplifyTimes: false }, 'Won 21:19, 10,000 fans'],
   ];
-  for (const [text, expected] of cases) {
-    eq(`"${text}" holds no clock time and becomes "${expected}"`, simplifyColumn([text], {}), [expected]);
+  for (const [text, settingsPatch, expected] of cases) {
+    const named = Object.keys(settingsPatch).length > 0 ? ` with ${JSON.stringify(settingsPatch)}` : '';
+    eq(`digits joined by colons: "${text}"${named} becomes "${expected}"`, simplifyColumn([text], settingsPatch), [expected]);
   }
 })();
 
-// --- A decimal fraction directly after a clock time keeps the time as written ---
+// --- A decimal fraction or a comma and a three-digit group directly after a clock time keeps the time as written ---
 
-(function clockTimeFollowedByAFraction() {
+(function clockTimeFollowedByANumberContinuation() {
   const cases = [
     ['Lap 3:43.13',    'hour',   null],
     ['Lap 3:43.13',    'minute', null],
     ['14:30 and 2.5',  'hour',   '15:00 and 2.5'],
+    ['Scale 1:50,000', 'hour',   null],
+    ['Slots 9:45,10:30,11:15', 'hour', 'Slots 10:00,11:00,11:00'],
+    ['3:45 PM,4:00 PM', 'hour', '4:00 PM,4:00 PM'],
+    ['Doors 18:30,2,734 seats', 'hour', 'Doors 19:00,2,734 seats'],
   ];
   for (const [text, granularity, expected] of cases) {
     eq(`clock time: "${text}" at ${granularity} ${expected === null ? 'stays as written' : `becomes "${expected}"`}`,
       roundTimeCell(text, granularity), expected);
+  }
+})();
+
+// --- A clock time after a dotted number is read, except after the first three groups of an IPv4 address ---
+
+(function clockTimeAfterADottedNumber() {
+  const cases = [
+    ['Duration 3.04:15:00', { simplifyTimes: false }, 'Duration 3.04:15:00'],
+    ['Uptime 12.05:44:10, 1,234 users', { simplifyTimes: false }, 'Uptime 12.05:44:10, 1,000 users'],
+    ['Duration 3.04:15:00', {}, 'Duration 3.04:00'],
+    ['Uptime 12.05:44:10, 1,234 users', {}, 'Uptime 12.06:00, 1,000 users'],
+    ['Host 192.168.1.1:53, 1,234 users', {}, 'Host 192.168.1.1:53, 1,000 users'],
+  ];
+  for (const [text, settingsPatch, expected] of cases) {
+    const named = Object.keys(settingsPatch).length > 0 ? ` with ${JSON.stringify(settingsPatch)}` : '';
+    eq(`clock time after a dotted number: "${text}"${named} becomes "${expected}"`,
+      simplifyColumn([text], settingsPatch), [expected]);
   }
 })();
 
@@ -1464,6 +1496,17 @@ eq('roundTimeCell: an ISO date-time already in the result form is unchanged',
     ['IPv4 address', '192.168.0.1'],
     ['IPv4 address', '255.249.199.99'],
     ['IPv4 address', '10.99.250.100'],
+    ['IPv4 address with a port number', '0.0.0.0:8080'],
+    ['IPv4 address with a port number', '192.168.0.1:443'],
+    ['IPv4 address with a port number', '10.0.0.1:65535'],
+    ['IPv4 address with a port number', '192.168.1.1:53'],
+    ['IPv4 address with a port number', '10.0.0.12:53'],
+    ['host name with a port number', 'localhost:8080'],
+    ['host name with a port number', 'LOCALHOST:3000'],
+    ['host name with a port number', 'example.com:8080'],
+    ['host name with a port number', 'db-1.prod.example.com:5432'],
+    ['host name with a port number', 'API.Example.COM:443'],
+    ['file name with a line number', 'entry.js:148'],
     ['IPv6 address', '1020:3040:5060:7080:9010:2030:4050:6070'],
     ['IPv6 address', '0:1020:0:3040:0:5060:0:7080'],
     ['IPv6 address', '1020:0:3040:0:5060:0:7080:0'],
@@ -1488,6 +1531,24 @@ eq('roundTimeCell: an ISO date-time already in the result form is unchanged',
     ['IPv6 address', '1020::'],
     ['IPv6 address', '0::'],
     ['IPv6 address', '::'],
+    ['IPv6 address', '1020::3040:5060'],
+    ['IPv6 address', '1020:3040::5060:7080'],
+    ['IPv6 address', '1020::3040:5060:7080:9010:2030:4050'],
+    ['IPv6 address', '2001:db8::8a2e:370:7334'],
+    ['IPv6 address after a label', 'IPv6:2001:db8::1'],
+    ['colon-joined run', '16:9:4'],
+    ['colon-joined run', '100:250:375'],
+    ['colon-joined run', '12345:678:9'],
+    ['colon-joined run', '125:30:00'],
+    ['colon-joined run', '1250:300'],
+    ['key fingerprint', 'MD5:43:51:43:a1:b5:fc:8b:b7:0a:3a:a9:b1:0f:66:73:a8'],
+    ['key fingerprint', '12:34:56:78:90:12:34:56:78'],
+    ['key fingerprint', 'fc:12:ab:cd'],
+    ['IPv6 address in brackets', '[2001:db8::1]'],
+    ['IPv6 address in brackets with a port number', '[2001:db8::1]:8080'],
+    ['IPv6 address in brackets with a port number', '[::]:8080'],
+    ['IPv6 address with a port number, netstat style', ':::8080'],
+    ['IPv6 address in brackets with a port number', '[2001:db8::8a2e:370:7334]:443'],
     ['phone number', '416-555-1234'],
     ['phone number', '416.555.1234'],
     ['phone number', '416 555-1234'],

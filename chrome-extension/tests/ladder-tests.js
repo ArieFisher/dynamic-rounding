@@ -286,6 +286,14 @@ const IDENTIFIER_SHAPE_CELLS = [
   ['1-800-555-0199', 'phone-number'],
   ['192.168.0.1', 'ip-address'],
   ['2001:db8::1', 'ip-address'],
+  ['0.0.0.0:8080', 'ip-address'],
+  ['[2001:db8::1]:8080', 'ip-address'],
+  ['localhost:8080', 'host-name-with-port-number'],
+  ['example.com:8080', 'host-name-with-port-number'],
+  ['(example.com:8080)', 'host-name-with-port-number'],
+  ['100:250:375', 'colon-joined-run'],
+  ['12345:678:9', 'colon-joined-run'],
+  ['00:1A:2B:3C:4D:5E', 'colon-joined-run'],
   ['https://example.com/item/123', 'web-or-email-address'],
   ['www.example.com/p/12', 'web-or-email-address'],
   ['sales@example.com', 'web-or-email-address'],
@@ -319,6 +327,8 @@ const IDENTIFIER_NEAR_MISSES = [
   '$1,613,245', '4.91tn', 'About 1,613,245 people',
   '$ 1234567890', '(1 234 567)', '$1 234 567', '-1 234 567',
   '0', '0.5', '0.0625', '0123.45', '012,345', '-0.5',
+  'Total:12345', 'example.com: 8080', 'example.c:8080', 'U.S:12',
+  'mylocalhost:8080', 'example.com:123456', 'example.com:12,345', '10.0.0.1:123456', 'Face:12345', 'Grade B:8512',
 ];
 
 (function identifierShapes_matchTheWholeCell() {
@@ -462,9 +472,11 @@ const CLOCK_TIME_SPAN_CELLS = [
   ['Opens 9:15am, 4,821 tickets', ['4,821']],
 ];
 
+// Near misses: digits joined by a colon that are no clock time. They stay as
+// written as a colon-joined run, so only the quantity rounds.
 const CLOCK_TIME_SPAN_NEAR_MISSES = [
-  ['Ratio 16:9 on 4,821 screens', ['16', '9', '4,821']],
-  ['Score 123:45 after 2,734 games', ['123', '45', '2,734']],
+  ['Ratio 16:9 on 4,821 screens', ['4,821']],
+  ['Score 123:45 after 2,734 games', ['2,734']],
 ];
 
 (function clockTimes_holdTheirDigitsInsideText() {
@@ -479,7 +491,9 @@ const CLOCK_TIME_SPAN_NEAR_MISSES = [
       extractedNumbers(text, timesOn), expected);
   }
   for (const [text, expected] of CLOCK_TIME_SPAN_NEAR_MISSES) {
-    eq(`clock time inside text: "${text}" rounds every number`, extractedNumbers(text, LADDER_OPTS), expected);
+    eq(`clock time inside text: "${text}" holds no clock time and rounds only its quantity`,
+      [classifyAt(text, timesOn).stretches.some((s) => s.kind === 'time'), extractedNumbers(text, LADDER_OPTS)],
+      [false, expected]);
   }
   eq('clock time inside text: a footnote marker right after a clock time leaves the time whole',
     extractedNumbers('18:302 departs, 1,234 seats', LADDER_OPTS,

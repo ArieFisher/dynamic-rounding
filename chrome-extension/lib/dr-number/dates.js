@@ -157,14 +157,19 @@ function isAmbiguousDate(date) {
 
 // The one clock-time shape: HH:MM or HH:MM:SS, a one- or two-digit hour and
 // two-digit minutes and seconds, with no digit or colon on either side, so
-// "16:9" and "123:45" never read as times.
-const CLOCK_TIME_SOURCE = '(?<![\\d:])(?<hour>\\d{1,2}):(?<minute>\\d{2})(?::(?<second>\\d{2}))?(?![\\d:])';
+// "16:9" and "123:45" never read as times. No hour starts after the first
+// three groups of an IPv4 address, so the last group and port number of
+// "192.168.1.1:22" never read as a time.
+const CLOCK_TIME_SOURCE = '(?<![\\d:]|\\d\\.\\d{1,3}\\.\\d{1,3}\\.)(?<hour>\\d{1,2}):(?<minute>\\d{2})(?::(?<second>\\d{2}))?(?![\\d:])';
 // An AM/PM, after optional whitespace, as its own token.
 const MERIDIEM_SOURCE = '\\s*[aApP]\\.?[mM]\\.?(?![A-Za-z])';
 const CLOCK_TIME_RE = new RegExp(CLOCK_TIME_SOURCE + '(?<meridiem>' + MERIDIEM_SOURCE + ')?', 'g');
 // A clock time followed by a decimal fraction ("Lap 3:43.13") is a race time
-// or another duration with a fraction of a second, not a time of day.
-const FRACTION_AFTER_RE = /^\.\d/;
+// or another duration with a fraction of a second, and one followed by a
+// comma and a three-digit group ("Scale 1:50,000") ends in the first group of
+// a larger number: neither is a time of day. A comma before any other digits
+// separates a list of times ("9:45,10:30").
+const NUMBER_CONTINUES_AFTER_RE = /^(?:\.\d|,\d{3}(?![\d:]))/;
 // An ISO date-time: a date, "T" or one space, and a clock time, with a
 // fraction of a second after the seconds only and an optional time zone. A
 // date followed by a twelve-hour time ("2026-11-09 7:30 PM") is a date and a
@@ -201,14 +206,14 @@ function readClockTime(groups, start, end, meridiem) {
 /**
  * Find every clock time in the text, left to right ("9:45 - 11:45 AM" holds
  * two). Each is a time (see readClockTime), an impossible time, or
- * { hasFraction: true, start, end } for a time followed by a decimal
- * fraction. Each span covers the time's digits and colons and its AM/PM.
+ * { continuesANumber: true, start, end } for a time that a decimal
+ * fraction or a comma and a three-digit group follow. Each span covers the time's digits and colons and its AM/PM.
  */
 function findClockTimes(text) {
   return Array.from(text.matchAll(CLOCK_TIME_RE), (m) => {
     const start = m.index;
     const end = start + m[0].length;
-    if (FRACTION_AFTER_RE.test(text.slice(end))) return { hasFraction: true, start, end };
+    if (NUMBER_CONTINUES_AFTER_RE.test(text.slice(end))) return { continuesANumber: true, start, end };
     return readClockTime(m.groups, start, end, m.groups.meridiem || '');
   });
 }

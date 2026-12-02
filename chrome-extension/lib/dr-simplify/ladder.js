@@ -102,7 +102,7 @@ function readDatesAndTimesHoldingMarkup(text, superscriptRanges, markupRanges) {
  */
 function dateTimeStretches({ isoPairs, dates, times }, options) {
   const isDateChanged = (d) => options.simplifyDates && !d.isHeld && !d.impossible;
-  const isTimeChanged = (t) => options.simplifyTimes && !t.isHeld && !t.impossible && !t.hasFraction;
+  const isTimeChanged = (t) => options.simplifyTimes && !t.isHeld && !t.impossible && !t.continuesANumber;
   const hasMeridiemTime = times.some((t) => t.meridiem);
   const isoStretches = isoPairs.flatMap(({ date, time }) => {
     const timeStretches = isTimeChanged(time) ? [{ kind: 'time', ...time }] : [];

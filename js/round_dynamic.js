@@ -862,14 +862,19 @@ function isAmbiguousDate(date) {
 
 // The one clock-time shape: HH:MM or HH:MM:SS, a one- or two-digit hour and
 // two-digit minutes and seconds, with no digit or colon on either side, so
-// "16:9" and "123:45" never read as times.
-const CLOCK_TIME_SOURCE = '(?<![\\d:])(?<hour>\\d{1,2}):(?<minute>\\d{2})(?::(?<second>\\d{2}))?(?![\\d:])';
+// "16:9" and "123:45" never read as times. No hour starts after the first
+// three groups of an IPv4 address, so the last group and port number of
+// "192.168.1.1:22" never read as a time.
+const CLOCK_TIME_SOURCE = '(?<![\\d:]|\\d\\.\\d{1,3}\\.\\d{1,3}\\.)(?<hour>\\d{1,2}):(?<minute>\\d{2})(?::(?<second>\\d{2}))?(?![\\d:])';
 // An AM/PM, after optional whitespace, as its own token.
 const MERIDIEM_SOURCE = '\\s*[aApP]\\.?[mM]\\.?(?![A-Za-z])';
 const CLOCK_TIME_RE = new RegExp(CLOCK_TIME_SOURCE + '(?<meridiem>' + MERIDIEM_SOURCE + ')?', 'g');
 // A clock time followed by a decimal fraction ("Lap 3:43.13") is a race time
-// or another duration with a fraction of a second, not a time of day.
-const FRACTION_AFTER_RE = /^\.\d/;
+// or another duration with a fraction of a second, and one followed by a
+// comma and a three-digit group ("Scale 1:50,000") ends in the first group of
+// a larger number: neither is a time of day. A comma before any other digits
+// separates a list of times ("9:45,10:30").
+const NUMBER_CONTINUES_AFTER_RE = /^(?:\.\d|,\d{3}(?![\d:]))/;
 // An ISO date-time: a date, "T" or one space, and a clock time, with a
 // fraction of a second after the seconds only and an optional time zone. A
 // date followed by a twelve-hour time ("2026-11-09 7:30 PM") is a date and a
@@ -906,14 +911,14 @@ function readClockTime(groups, start, end, meridiem) {
 /**
  * Find every clock time in the text, left to right ("9:45 - 11:45 AM" holds
  * two). Each is a time (see readClockTime), an impossible time, or
- * { hasFraction: true, start, end } for a time followed by a decimal
- * fraction. Each span covers the time's digits and colons and its AM/PM.
+ * { continuesANumber: true, start, end } for a time that a decimal
+ * fraction or a comma and a three-digit group follow. Each span covers the time's digits and colons and its AM/PM.
  */
 function findClockTimes(text) {
   return Array.from(text.matchAll(CLOCK_TIME_RE), (m) => {
     const start = m.index;
     const end = start + m[0].length;
-    if (FRACTION_AFTER_RE.test(text.slice(end))) return { hasFraction: true, start, end };
+    if (NUMBER_CONTINUES_AFTER_RE.test(text.slice(end))) return { continuesANumber: true, start, end };
     return readClockTime(m.groups, start, end, m.groups.meridiem || '');
   });
 }
@@ -1107,9 +1112,10 @@ const withNumberMarks = (formatted) => {
 
 /**
  * Identifier shapes: text shapes that identify a thing rather than state a
- * quantity — a phone number, an IP address, a web or email address, an
- * ISBN, a postal code, a digit run with a leading zero, or digit groups split
- * by whitespace outside thousands grouping.
+ * quantity — a phone number, an IP address, a host name with a port number, a
+ * colon-joined run, a web or email address, an ISBN, a postal code, a digit
+ * run with a leading zero, or digit groups split by whitespace outside
+ * thousands grouping.
  *
  * One check finds every identifier in a cell: findIdentifiers searches the
  * cell's text once for every shape and records, for each identifier it finds,
@@ -1153,6 +1159,16 @@ const SPAN_END = '(?![\\w]|\\.\\w)';
 // fill the cell. A digit run with a leading zero holds no whitespace, so it
 // counts inside text.
 const SPACED_DIGITS_ONLY_RE = /^(?=.*\s)[+\d\s]+$/;
+// A digit run followed by a comma or a dot and a digit is part of a larger
+// number ("012,345", "0123.45", the 12 of "10.0.0.1:12,345"), so no digit
+// shape ends there.
+const NOT_PART_OF_A_LARGER_NUMBER = '(?![.,]\\d)';
+// Where a shape whose first part takes a long unbroken run may start inside
+// text: after whitespace, an opening bracket, or at the text's start. A start
+// after every punctuation mark of a long unbroken string would read that
+// string again from each mark. A whole cell starts at the text's start, so
+// this edge never narrows it.
+const RUN_START = '(?<=^|[\\s(\\[])';
 
 // An identifier found anywhere inside text between the edges above.
 const spanRe = (pattern, flags = '') => new RegExp(`${SPAN_START}(?:${pattern})${SPAN_END}`, `${flags}g`);
@@ -1190,12 +1206,18 @@ const GROUPED_DIGITS_QUANTITY_RE = fillingRe(groupShapePattern(GROUP_SPACE_PATTE
 // groups, not four, so they are not this shape and keep rounding as plain
 // numbers. IPv6: hex groups joined by colons, with "::" standing for one run
 // of zero groups. Every form short of eight groups needs a "::", so no clock
-// time ("12:30:45") matches.
+// time ("12:30:45") matches. A port number belongs to the address: after an
+// IPv4 address ("0.0.0.0:8080"), and after an IPv6 address in square brackets
+// ("[2001:db8::1]:8080"). A bare IPv6 address takes no port number, since a
+// colon also joins its groups.
 const IPV4_OCTET = '(?:25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)';
 const IPV4_PATTERN = `${IPV4_OCTET}\\.${IPV4_OCTET}\\.${IPV4_OCTET}\\.${IPV4_OCTET}`;
+const PORT_NUMBER_PATTERN = `:\\d{1,5}${NOT_PART_OF_A_LARGER_NUMBER}`;
 // The IPv6 group shapes (the full form, and every placement of one "::"
 // run), each built from bounded repeats of a fixed hex-group-plus-colon
 // atom — no group repeats another repeating group, so matching stays linear.
+// The closing lookahead stops an early form from matching only a prefix of a
+// longer address ("1020::3040" of "1020::3040:5060").
 const IPV6_PATTERN = '(?:' + [
   '(?:[0-9a-fA-F]{1,4}:){7}[0-9a-fA-F]{1,4}',
   '(?:[0-9a-fA-F]{1,4}:){1,7}:',
@@ -1206,20 +1228,45 @@ const IPV6_PATTERN = '(?:' + [
   '(?:[0-9a-fA-F]{1,4}:){1,2}(?::[0-9a-fA-F]{1,4}){1,5}',
   '[0-9a-fA-F]{1,4}:(?::[0-9a-fA-F]{1,4}){1,6}',
   ':(?:(?::[0-9a-fA-F]{1,4}){1,7}|:)',
-].join('|') + ')';
-const IP_ADDRESS_PATTERN = `${IPV4_PATTERN}|${IPV6_PATTERN}`;
+].join('|') + ')(?!:[0-9a-fA-F])';
+// A shape made of groups joined by colons starts at the run's first group: a
+// start at each later group of a long run (a key fingerprint) would read the
+// run again from there. A label before the run ("IPv6:2001:db8::1",
+// "MD5:43:51:...") is no group of it, since a letter or digit touches the
+// label's last hex characters.
+const COLON_RUN_START = '(?<!(?:^|[^\\w.])[0-9a-fA-F]+:)';
+const IP_ADDRESS_PATTERN = `(?:${IPV4_PATTERN}|\\[${IPV6_PATTERN}\\])(?:${PORT_NUMBER_PATTERN})?|${COLON_RUN_START}${IPV6_PATTERN}`;
+
+// --- Colon-joined runs ---
+// Digit groups joined by colons with no space name a thing or a proportion,
+// not one quantity: a verse ("John 3:16"), a ratio ("16:9", "100:250:375"), a
+// timestamp past 99 hours ("125:30:00"). A clock time is read before any
+// identifier, so it follows the times switch. Three or more hex groups joined
+// by colons are a key fingerprint or a MAC address, whose digit groups sit
+// between letter groups ("43:a1:12:b5"). A word or a single letter before a
+// colon is no group, so "Total:12345" and "Grade B:8512" keep rounding. A
+// comma-grouped number is one group ("Score 3:1,234", "Scale 1:50,000"), so
+// a run never starts or ends inside one. The hex form comes first, so a
+// fingerprint is one run, not its first digits.
+const COLON_RUN_DIGIT_GROUP = `(?:${groupShapePattern(',')}(?!\\d)|\\d+)`;
+const COLON_JOINED_RUN_PATTERN = `${COLON_RUN_START}(?<!\\d,)(?:[0-9a-fA-F]{1,4}(?::[0-9a-fA-F]{1,4}){2,}|${COLON_RUN_DIGIT_GROUP}(?::${COLON_RUN_DIGIT_GROUP})+)${NOT_PART_OF_A_LARGER_NUMBER}`;
+
+// --- Host names with a port number ---
+// One word before a colon is not a host name, so "Total:12345" keeps
+// rounding. A file name has the same shape, so a line number after it
+// ("entry.js:148") stays as written too. Labels exclude the dot that joins
+// them, so a failed match reads each label at most twice more.
+const HOST_NAME_PATTERN = 'localhost|(?:[a-z0-9-]+\\.)+[a-z]{2,}';
+const HOST_NAME_WITH_PORT_NUMBER_PATTERN = `${RUN_START}(?:${HOST_NAME_PATTERN})${PORT_NUMBER_PATTERN}`;
 
 // --- Web and email addresses ---
 // A URL prefix (http://, https://, www.) followed by anything non-blank, or
 // a bare name@domain.tld shape. The domain's labels exclude the dot that
 // joins them, so each character has one place to match. An email address
-// starts only after whitespace or at the text's start: its name part takes
-// any non-blank character, so inside text a start at every punctuation mark
-// of a long unbroken string would read that string again from each one. A
-// whole cell starts at the text's start, so that edge never narrows it.
+// starts at a run start: its name part takes any non-blank character.
 const WEB_PATTERN = 'https?:\\/\\/\\S+|www\\.\\S+';
 const EMAIL_PATTERN = '[^\\s@]+@[^\\s@.]+(?:\\.[^\\s@.]+)+';
-const WEB_OR_EMAIL_PATTERN = `${WEB_PATTERN}|(?<!\\S)(?:${EMAIL_PATTERN})`;
+const WEB_OR_EMAIL_PATTERN = `${WEB_PATTERN}|${RUN_START}(?:${EMAIL_PATTERN})`;
 
 // --- ISBN-10 and ISBN-13 ---
 // An optional "ISBN" word (with an optional "-10"/"-13" and an optional
@@ -1257,11 +1304,10 @@ const POSTAL_CODE_PATTERN = [
 // an account number or a US ZIP code in New England ("02134") often is. "0"
 // is not this shape, since no digit follows its zero, and "0.5" and "0.0625"
 // are not, since a decimal mark follows their zero. The run carries no group
-// mark and no decimal mark: a run followed by a comma or a dot and a digit
-// ("0123.45", "012,345") is not this shape. A sentence's comma or period
+// mark and no decimal mark. A sentence's comma or period
 // after the run ("ID 0000123, late") still ends it. A run that is one group of a larger number ("034" in "1,034" or
 // "1 034 567") is not an identifier either.
-const LEADING_ZERO_PATTERN = '0\\d+(?![.,]\\d)';
+const LEADING_ZERO_PATTERN = `0\\d+${NOT_PART_OF_A_LARGER_NUMBER}`;
 
 // The {start, end} of every run the pattern that finds a number inside text
 // (numbers-in-text.js) takes as one number, in text order. That pattern is
@@ -1287,6 +1333,8 @@ const IDENTIFIER_SHAPES = [
   { name: 'phone-number', span: spanRe(PHONE_NUMBER_PATTERN) },
   { name: 'grouped-digits', fillsOnly: (text, digitsSpanPieces) => !digitsSpanPieces && GROUPED_DIGITS_RE.test(text) },
   { name: 'ip-address', span: spanRe(IP_ADDRESS_PATTERN) },
+  { name: 'host-name-with-port-number', span: spanRe(HOST_NAME_WITH_PORT_NUMBER_PATTERN, 'i') },
+  { name: 'colon-joined-run', span: spanRe(COLON_JOINED_RUN_PATTERN) },
   { name: 'web-or-email-address', span: spanRe(WEB_OR_EMAIL_PATTERN, 'i') },
   {
     name: 'isbn',
@@ -1461,7 +1509,7 @@ function readDatesAndTimesHoldingMarkup(text, superscriptRanges, markupRanges) {
  */
 function dateTimeStretches({ isoPairs, dates, times }, options) {
   const isDateChanged = (d) => options.simplifyDates && !d.isHeld && !d.impossible;
-  const isTimeChanged = (t) => options.simplifyTimes && !t.isHeld && !t.impossible && !t.hasFraction;
+  const isTimeChanged = (t) => options.simplifyTimes && !t.isHeld && !t.impossible && !t.continuesANumber;
   const hasMeridiemTime = times.some((t) => t.meridiem);
   const isoStretches = isoPairs.flatMap(({ date, time }) => {
     const timeStretches = isTimeChanged(time) ? [{ kind: 'time', ...time }] : [];
