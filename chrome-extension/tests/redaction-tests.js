@@ -287,6 +287,21 @@ function redactionStringsOf(value) {
   withRightClickSandbox((ctx) => {
     const built = rwBuildTable('native', [['Tami', '4,236,000']], { header: ['Name', 'Sales'] });
     ctx.contextmenuHandler({ target: built.cell(0, 1) });
+    const other = rwBuildTable('grid', [['Ravi', '81,200'], ['Ana', '9,100']]);
+    ctx.contextmenuHandler({ target: other.cell(0, 1) });
+    // The table pillbox sits in the page body, outside its table.
+    const pillbox = ctx.tablePillboxes.get(built.table);
+    ctx.contextmenuHandler({ target: pillbox });
+    const answer = ctx.ask({ topic: 'request:redactedCapture' });
+    eq('redacted capture responder: a right-click on a table pillbox answers its table as the subject and leaves the active table as it was',
+      answer && [answer.subject && answer.subject.kind, answer.subject && answer.subject.rowCount, answer.elementChain,
+        ctx.model.getActiveTable() === other.table],
+      ['native', 2, null, true]);
+  });
+
+  withRightClickSandbox((ctx) => {
+    const built = rwBuildTable('native', [['Tami', '4,236,000']], { header: ['Name', 'Sales'] });
+    ctx.contextmenuHandler({ target: built.cell(0, 1) });
     const word = rwEl('span', {}, [rwText('Overview')]);
     word.parentNode = global.document.body;
     word.parentElement = global.document.body;
@@ -393,11 +408,16 @@ const submitConfig = (fields) => JSON.stringify(Object.assign(
   eq('menu submit: the token appears in no tab message and no log row',
     JSON.stringify([answered.tabSends, answered.consoleCalls]).includes('TOKEN-SENTINEL-4417'), false);
 
-  for (const [label, answer] of [['a null answer from the per-page cap', null], ['no answer', undefined]]) {
+  const CASES = [
+    ['a null answer from the per-page cap', null, 'cap'],
+    ['no answer', undefined, 'none'],
+  ];
+  for (const [label, answer, word] of CASES) {
     const ctx = loadBackground({ localConfig: submitConfig({ feedbackMode: 1 }), answerTab: () => answer });
     ctx.listeners.menuClicked(SUBMIT_CLICK, { id: WORKER_HARNESS_TAB });
-    eq(`menu submit: ${label} ends the pull with no row and no remote call`,
-      [debugRows(ctx).length, ctx.remoteCalls], [0, []]);
+    eq(`menu submit: ${label} ends the pull in one row naming it, with no remote call`,
+      [ctx.consoleCalls.filter((c) => c.level === 'debug').map((c) => c.text), ctx.remoteCalls],
+      [['Dynamic Rounding: no redacted capture · answer: ' + word], []]);
   }
 })();
 

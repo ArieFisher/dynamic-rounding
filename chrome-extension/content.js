@@ -14,10 +14,11 @@ const IS_CAPTURE_PAGE = !!(typeof document !== 'undefined' && document.documentE
 const DETECT_OPTS = { isRegistered: DR_MODEL.hasTable };
 
 let lastRightClickedElement = null;
-// The table the last right-click found, or null: the redacted capture's
+// The table under the last right-click, or null: the redacted capture's
 // subject. Kept apart from the active table, because a right-click on a spot
-// with no table leaves an older table active, and because a vendor grid's
-// pinned pane and header sit outside the scrolling pane that registers.
+// with no table leaves an older table active, because a vendor grid's pinned
+// pane and header sit outside the scrolling pane that registers, and because a
+// table pillbox sits outside its table.
 let lastRightClickSubject = null;
 
 // The active table can be any registered element, of either table kind, so
@@ -162,7 +163,9 @@ function registerIfNew(found) {
 document.addEventListener('contextmenu', (event) => {
   if (IS_CAPTURE_PAGE) return;
   lastRightClickedElement = event.target;
-  lastRightClickSubject = null;
+  // A right-click on a table pillbox makes its table the subject of a
+  // redacted capture and activates nothing.
+  lastRightClickSubject = tableOfTablePillbox(event.target);
   const found = findTargetTable(event.target, DETECT_OPTS);
   if (found) {
     const table = registerIfNew(found);
@@ -219,10 +222,10 @@ DR_BUS.respond('request:activeTable', () => {
 
 DR_BUS.respond('request:captureState', () => buildCaptureStateResponse());
 
-// The service worker's pull for a submit. A page that redraws in a loop cannot
-// fill the inbox: past the cap the responder answers null, and the service
-// worker sends nothing. The first answer past the cap writes one debug row, so
-// a capped submit reads apart from a broken one.
+// The service worker's pull for a submit. The cap keeps a page that redraws in
+// a loop from filling the inbox. The one debug row past the cap lands in this
+// page's log buffer, so a person reading it can tell a capped submit from a
+// broken one.
 const REDACTED_CAPTURE_ANSWERS_PER_PAGE = 10;
 let redactedCaptureAnswers = 0;
 DR_BUS.respond('request:redactedCapture', () => {
@@ -685,8 +688,6 @@ function buildRedactedCaptureResponse() {
   return DR_CAPTURE.redactCapture(state, Object.assign({ subjectIndex: null }, readElementChain(lastRightClickedElement)));
 }
 
-// The element under a right-click and the elements above it, up to the clip
-// walk's cap.
 function readElementChain(target) {
   if (!target) return { elementChain: null, elementChainCut: null };
   const elementChain = [];

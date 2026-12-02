@@ -111,11 +111,8 @@ const REDACTION_SHAPE = /* redaction-shape:begin */ {
   } }
 } /* redaction-shape:end */;
 
-// A letter of any script becomes A or a by its case, a digit of any script
-// becomes 1, the kept characters stay, and every other character becomes #.
-// The text keeps the length and shape layout depends on, and holds no word.
-// A character is one code point, so a letter outside the basic plane counts
-// once.
+// docs/vocabulary.md, "redacted text", holds the rule. A character is one
+// code point, so a letter outside the basic plane counts once.
 function redactedText(text) {
   if (typeof text !== 'string') return null;
   const chars = Array.from(text);

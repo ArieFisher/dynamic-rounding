@@ -8,17 +8,14 @@ const PAGE_MENU_CONTEXTS = ["page", "frame", "selection", "link", "editable", "i
 
 const SUBMIT_MENU_ITEM = "dr-menu-submit";
 
-// The local configuration file sits beside the manifest on one machine alone;
-// docs/design.md ("Feedback mode") holds the rules.
+// The local configuration file: docs/design.md, "Feedback mode".
 // Guard: never list this file under web_accessible_resources in the manifest.
-// A page can read a web-accessible file, and this file holds the inbox token.
+// A page can read a web-accessible file, and the inbox token goes in this file.
 const LOCAL_CONFIGURATION_FILE = "config.local.json";
 
-// The feedback mode: 1 or 2 from the local configuration file, or 0 when the
-// file is missing, unreadable, or holds another value. The worker reads it on
-// each use and holds no copy between events. Written as a then chain with no
-// await: the test suite reads the result within the call, through a fetch
-// stand-in that settles at once.
+// Read on each use, never held: docs/design.md, "Feedback mode". Written as a
+// then chain with no await: the test suite reads the result within the call,
+// through a fetch stand-in that settles at once.
 function readFeedbackMode() {
   return fetch(chrome.runtime.getURL(LOCAL_CONFIGURATION_FILE))
     .then((response) => (response.ok ? response.json() : null))
@@ -57,14 +54,16 @@ async function openSidebarOnTab(tabId) {
   }
 }
 
-// The pull for a menu submit: the worker requests a redacted capture from the
-// tab the right-click happened in. A null answer, from the content script's
-// per-page cap, and an unanswered request both end the pull.
+// A null answer comes from the content script's per-page cap; no answer
+// means no content script answered in that tab.
 function pullRedactedCapture(tabId) {
   readFeedbackMode().then((mode) => {
     if (mode === 0) return;
     DR_BUS.request('request:redactedCapture', {}, (capture) => {
-      if (!capture) return;
+      if (!capture) {
+        DR_LOG.debug(DR_LOG.formatRow('no redacted capture', { answer: capture === null ? 'cap' : 'none' }));
+        return;
+      }
       // The inbox sink is not built yet, so the pull ends in this row.
       DR_LOG.debug(DR_LOG.formatRow('redacted capture', { chars: JSON.stringify(capture).length }));
     }, { tabId });
