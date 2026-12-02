@@ -216,7 +216,7 @@ These rules govern all prose: chat, documents, and GitHub text.
 
 - **Form:** Short, plain, declarative sentences in active voice. Not epigrammatic, not aphoristic.
 - **No personification:** An action verb names an operation (holds, determines, skips, detects, flags, stands for, contains, parses, publishes, reads), never a stance (owns, knows, decides, refuses, notices, warns, names, picks, rides, waits, speaks). The subject of an action verb (runs, reads, writes, checks, sends) is the part that performs it (the script, the build, the hook, the content script, the press handler, the person), never a measure, score, result, document, label, term, or event. A state verb such as holds, contains, or stands for takes any subject. "The script reads the file" passes; "the check refuses" and "a press reads the setting" fail. Similes are fine; replace a metaphor with its plain meaning: "the press handler reads the table's on/off value and writes the opposite value", never "a press picks its direction".
-- **Full words:** No contractions or abbreviations except i.e., e.g., etc., FYI, and TL;DR. Write "application", not "app".
+- **Full words:** No contractions or abbreviations except i.e., e.g., etc., FYI, TL;DR, and OoM, under the rule in the vocabulary's order of magnitude row. Write "application", not "app".
 - **Name the referent:** Say what a thing holds or does each time it comes up. Never refer back with a short label such as "the list" or "step 1".
 - **State when a fact holds:** For behavior that depends on timing (page load versus a re-apply pass, before versus after a merge), name the moment.
 - **Checked claims:** Say whether and how each claim was checked. Mark guesses and estimates as such.

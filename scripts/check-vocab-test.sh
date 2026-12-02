@@ -90,7 +90,7 @@ expect_refusal() {
   local name="$1" rows="$2" message="$3" header="${4:-| Term | Meaning | Not | Example | Block pattern |}" dir status output
   scratch_repo dir
   write_vocab "$dir" "$rows" "$header"
-  printf 'Clean prose about the pillbox.\n' > "$dir/docs/design.md"
+  printf 'Clean prose about the table pillbox.\n' > "$dir/docs/design.md"
   git -C "$dir" add docs/design.md
   output=$( (cd "$dir" && bash scripts/check-vocab.sh --staged 2>&1 >/dev/null) )
   status=$?
@@ -135,7 +135,7 @@ echo "check-vocab self-test"
 expect_block "retired synonym in a living document" docs/design.md   'The table toggle turns rounding on.'
 expect_block "'the entire range' is blocked"        README.md        'This rounds the entire range at once.'
 expect_block "'the pill' is blocked"                docs/notes.md    'Click the pill to toggle.'
-expect_pass  "canonical prose passes"               docs/design.md   'The pillbox turns rounding on for the dataset.'
+expect_pass  "canonical prose passes"               docs/design.md   'The table pillbox turns rounding on for the dataset.'
 expect_pass  "allowed sense passes"                 docs/design.md   'A blank range expression covers the whole table; offsets outside the range throw.'
 expect_pass  "record path exempt"                   docs/sprint-logs/old-log.md 'The table toggle was renamed later.'
 expect_block "code comment caught"                  chrome-extension/sidebar.js '// The main switch turns the table off.'
@@ -148,7 +148,7 @@ expect_pass  "self-test exempt"                     scripts/check-vocab-test.sh 
 # word's legitimate sense passes.
 expect_block "'the nearest base' is blocked"        docs/design.md   'Each value snaps to the nearest base.'
 expect_pass  "base in its own sense passes"         docs/design.md   'Rebase the topic onto the base branch before review.'
-expect_pass  "a longer word is not a match"         docs/design.md   'Measure the pillbox against the nearest baseline.'
+expect_pass  "a longer word is not a match"         docs/design.md   'Measure the table pillbox against the nearest baseline.'
 expect_pass  "a word ending in the token passes"    docs/design.md   'A stable toggle order keeps the tests green.'
 expect_block "an inflected synonym is caught"       docs/design.md   'The table toggles were renamed.'
 expect_block "a prefixed synonym is caught"         docs/design.md   'The unselected table keeps its own values.'
@@ -156,7 +156,7 @@ expect_block "'the panel store' is blocked"         docs/design.md   'The panel 
 expect_pass  "store in its own sense passes"        docs/design.md   'Store the originals before rounding.'
 expect_block "'the linked table' is blocked"        docs/design.md   'The sidebar shows the linked table.'
 expect_pass  "linked in its own sense passes"       docs/design.md   'The handles sit in a linked list.'
-expect_block "'tied together' is blocked"           docs/design.md   'The switch is tied together with the pillbox.'
+expect_block "'tied together' is blocked"           docs/design.md   'The switch is tied together with the table pillbox.'
 expect_pass  "tied in its own sense passes"         docs/design.md   'The release cadence is tied to the academic calendar.'
 
 # A run from a subfolder still sees the staged retired synonym.
@@ -221,7 +221,7 @@ fi
 # not read it as nothing to enforce.
 scratch_repo dir
 rm -f "$dir/docs/vocabulary.md"
-printf 'Clean prose about the pillbox.\n' > "$dir/docs/design.md"
+printf 'Clean prose about the table pillbox.\n' > "$dir/docs/design.md"
 git -C "$dir" add docs/design.md
 output=$( (cd "$dir" && bash scripts/check-vocab.sh --staged 2>&1 >/dev/null) )
 status=$?
@@ -236,11 +236,11 @@ fi
 # A rename-plus-edit must not slip past the filter: git reports it as R, and a
 # renamed living document is the edit most likely to reintroduce old vocabulary.
 scratch_repo dir
-printf 'Clean prose about the pillbox.\n' > "$dir/docs/design.md"
+printf 'Clean prose about the table pillbox.\n' > "$dir/docs/design.md"
 git -C "$dir" add docs/design.md
 git -C "$dir" commit -qm seed-doc
 git -C "$dir" mv docs/design.md docs/renamed.md
-printf 'Clean prose about the pillbox.\nThe table toggle turns rounding on.\n' > "$dir/docs/renamed.md"
+printf 'Clean prose about the table pillbox.\nThe table toggle turns rounding on.\n' > "$dir/docs/renamed.md"
 git -C "$dir" add docs/renamed.md
 if (cd "$dir" && scripts/check-vocab.sh --staged >/dev/null 2>&1); then
   record fail "rename-plus-edit is caught (check passed it)"
@@ -310,11 +310,11 @@ printf 'The table toggle turns rounding on.\n' > "$dir/docs/design.md"
 git -C "$dir" add docs/design.md
 git -C "$dir" commit -qm base-owns-synonym
 git -C "$dir" checkout -qb topic
-printf 'A clean line about the pillbox.\n' > "$dir/docs/other.md"
+printf 'A clean line about the table pillbox.\n' > "$dir/docs/other.md"
 git -C "$dir" add docs/other.md
 git -C "$dir" commit -qm clean-topic
 git -C "$dir" checkout -q -
-printf 'The pillbox turns rounding on.\n' > "$dir/docs/design.md"
+printf 'The table pillbox turns rounding on.\n' > "$dir/docs/design.md"
 git -C "$dir" add docs/design.md
 git -C "$dir" commit -qm base-cleans-itself
 mainhead=$(git -C "$dir" rev-parse HEAD)
