@@ -245,10 +245,15 @@
     ptBody.includes('TABLE_PILLBOX_HIT_PAD_PX'), true);
   eq('expanding-table-pillbox: TABLE_PILLBOX_DOT_PX referenced in positionTablePillbox',
     ptBody.includes('TABLE_PILLBOX_DOT_PX'), true);
-  eq('expanding-table-pillbox: TABLE_PILLBOX_DOT_OVERLAP_PX referenced in positionTablePillbox',
-    ptBody.includes('TABLE_PILLBOX_DOT_OVERLAP_PX'), true);
-  eq('expanding-table-pillbox: TABLE_PILLBOX_DOT_OVERHANG_PX referenced in positionTablePillbox',
-    ptBody.includes('TABLE_PILLBOX_DOT_OVERHANG_PX'), true);
+  // The spot comes from computeTablePillboxPlacement, which the positioning
+  // and the placement record share.
+  const cpStart = src.indexOf('function computeTablePillboxPlacement');
+  const cpEnd = src.indexOf('\nfunction ', cpStart + 1);
+  const cpBody = cpStart !== -1 ? src.slice(cpStart, cpEnd !== -1 ? cpEnd : cpStart + 1000) : '';
+  eq('expanding-table-pillbox: TABLE_PILLBOX_DOT_OVERLAP_PX referenced in computeTablePillboxPlacement',
+    cpBody.includes('TABLE_PILLBOX_DOT_OVERLAP_PX'), true);
+  eq('expanding-table-pillbox: TABLE_PILLBOX_DOT_OVERHANG_PX referenced in computeTablePillboxPlacement',
+    cpBody.includes('TABLE_PILLBOX_DOT_OVERHANG_PX'), true);
 })();
 
 (function layerLoadOrderAcrossEntryPoints() {
