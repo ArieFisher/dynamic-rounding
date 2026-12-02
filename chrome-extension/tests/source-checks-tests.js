@@ -115,7 +115,7 @@
       'lib/dr-table/classify.js', 'lib/dr-table/detect.js', 'lib/dr-table/index.js',
       'lib/dr-simplify/placement.js', 'lib/dr-simplify/ladder.js', 'lib/dr-simplify/table.js',
       'lib/dr-capture/state.js', 'lib/dr-capture/render.js',
-      'lib/dr-capture/index.js',
+      'lib/dr-capture/redact.js', 'lib/dr-capture/index.js',
       'app/bus.js', 'app/model.js',
       'table-pillbox-view.js', 'toast-view.js', 'content.js',
     ]), true);
