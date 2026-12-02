@@ -125,7 +125,7 @@ Prompt:
 - **Body:**
   - `Plan: docs/sprint-plans/<slug>.md`
   - `## Acceptance criteria` — the criteria as a checklist (all checked)
-  - `## Reviewer notes` — any non-blocking observations
+  - the review lines that "No review history" in `AGENTS.md` holds
 
 Do not enable auto-merge, do not approve, do not merge.
 
