@@ -3984,3 +3984,57 @@ function captureAdapterFor(table) {
     })),
   };
 }
+
+// ---------------------------------------------------------------------------
+// The service worker: background.js evaluated against a capturing stub
+// ---------------------------------------------------------------------------
+
+// The tab every worker harness click and tab-in-front lookup names.
+const WORKER_HARNESS_TAB = 7;
+
+// The worker runs on the bus, so the bus source goes into the same function
+// scope ahead of it, standing in for the importScripts the browser runs. The
+// stub's chrome interfaces follow Chrome's callback contract, which is the one
+// the bus calls: chrome.tabs.query must exist even though every publish here
+// names its tab, because a tab-routed send with no query interface throws.
+//
+// sidePanel, when given, stands in for chrome.sidePanel; by default the open
+// succeeds. The result holds each tab send, each listener the worker
+// registered (listeners.installed among them), and each menu item the install
+// listener created.
+function loadBackground({ sidePanel = { open: () => Promise.resolve() } } = {}) {
+  const bgSrc = fs.readFileSync(path.join(__dirname, 'background.js'), 'utf8');
+  const tabSends = [];
+  const listeners = {};
+  const created = [];
+  const chromeStub = {
+    runtime: {
+      lastError: null,
+      onInstalled: { addListener: (fn) => { listeners.installed = fn; } },
+      onMessage: { addListener: (fn) => { listeners.message = fn; } },
+      sendMessage: (msg, cb) => { if (cb) cb(undefined); },
+    },
+    contextMenus: {
+      create: (item) => { created.push({ id: item.id, title: item.title, contexts: item.contexts }); },
+      onClicked: { addListener: (fn) => { listeners.menuClicked = fn; } },
+    },
+    action: { onClicked: { addListener: (fn) => { listeners.iconClicked = fn; } } },
+    sidePanel,
+    tabs: {
+      query: (q, cb) => { cb([{ id: WORKER_HARNESS_TAB }]); },
+      sendMessage: (tabId, msg, cb) => {
+        tabSends.push({ tabId, msg });
+        if (cb) cb(undefined);
+      },
+      onUpdated:   { addListener: (fn) => { listeners.updated = fn; } },
+      onRemoved:   { addListener: (fn) => { listeners.removed = fn; } },
+      onActivated: { addListener: (fn) => { listeners.activated = fn; } },
+    },
+  };
+  isolatedFunction('chrome', 'console', 'importScripts', busCode + '\n' + bgSrc)(
+    chromeStub,
+    { warn: () => {}, debug: () => {}, log: () => {} },
+    importScripts
+  );
+  return { tabSends, listeners, created };
+}

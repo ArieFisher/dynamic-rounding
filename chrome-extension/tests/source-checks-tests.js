@@ -1024,53 +1024,7 @@
 (function backgroundMessageRouting() {
   const bgSrc = fs.readFileSync(path.join(__dirname, 'background.js'), 'utf8');
 
-  // Evaluate background.js against a capturing stub.
-  //
-  // The worker runs on the bus, so the bus source goes into the same
-  // function scope ahead of it, standing in for the importScripts the browser
-  // runs. The stub's chrome interfaces follow Chrome's callback contract, which
-  // is the one the bus calls: chrome.tabs.query must exist even though every
-  // publish here names its tab, because a tab-routed send with no query
-  // interface throws.
-  //
-  // sidePanel, when given, stands in for chrome.sidePanel; by default the
-  // open succeeds.
-  function loadBackground({ sidePanel = { open: () => Promise.resolve() } } = {}) {
-    const tabSends = [];
-    const listeners = {};
-    const chromeStub = {
-      runtime: {
-        lastError: null,
-        onInstalled: { addListener: () => {} },
-        onMessage: { addListener: (fn) => { listeners.message = fn; } },
-        sendMessage: (msg, cb) => { if (cb) cb(undefined); },
-      },
-      contextMenus: {
-        create: () => {},
-        onClicked: { addListener: (fn) => { listeners.menuClicked = fn; } },
-      },
-      action: { onClicked: { addListener: (fn) => { listeners.iconClicked = fn; } } },
-      sidePanel,
-      tabs: {
-        query: (q, cb) => { cb([{ id: PANEL_TAB }]); },
-        sendMessage: (tabId, msg, cb) => {
-          tabSends.push({ tabId, msg });
-          if (cb) cb(undefined);
-        },
-        onUpdated:   { addListener: (fn) => { listeners.updated = fn; } },
-        onRemoved:   { addListener: (fn) => { listeners.removed = fn; } },
-        onActivated: { addListener: (fn) => { listeners.activated = fn; } },
-      },
-    };
-    isolatedFunction('chrome', 'console', 'importScripts', busCode + '\n' + bgSrc)(
-      chromeStub,
-      { warn: () => {}, debug: () => {}, log: () => {} },
-      importScripts
-    );
-    return { tabSends, listeners };
-  }
-
-  const PANEL_TAB = 7;
+  const PANEL_TAB = WORKER_HARNESS_TAB;
 
   function openPanel(ctx) {
     ctx.listeners.menuClicked({ menuItemId: 'dr-menu-toggle-sidebar' }, { id: PANEL_TAB });
@@ -1078,28 +1032,8 @@
 
   // --- The menu holds two fixed labels. ---
   (function menuItemsCarryFixedLabels() {
-    const created = [];
-    let installed = null;
-    const chromeStub = {
-      runtime: {
-        lastError: null,
-        onInstalled: { addListener: (fn) => { installed = fn; } },
-        onMessage: { addListener: () => {} },
-        sendMessage: (msg, cb) => { if (cb) cb(undefined); },
-      },
-      contextMenus: {
-        create: (item) => { created.push({ id: item.id, title: item.title, contexts: item.contexts }); },
-        onClicked: { addListener: () => {} },
-      },
-      action: { onClicked: { addListener: () => {} } },
-      tabs: {
-        query: (q, cb) => { cb([]); },
-        sendMessage: (tabId, msg, cb) => { if (cb) cb(undefined); },
-      },
-    };
-    isolatedFunction('chrome', 'console', 'importScripts', busCode + '\n' + bgSrc)(
-      chromeStub, { warn: () => {}, debug: () => {}, log: () => {} }, importScripts);
-    if (installed) installed();
+    const { listeners, created } = loadBackground();
+    if (listeners.installed) listeners.installed();
     eq('menu items: the menu toggle and the menu toggle with sidebar carry fixed labels',
       created.map(({ id, title }) => ({ id, title })), [
         { id: 'dr-menu-toggle', title: 'Simplify' },
