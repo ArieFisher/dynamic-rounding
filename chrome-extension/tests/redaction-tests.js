@@ -272,6 +272,32 @@ function redactionStringsOf(value) {
   eq('redacted capture responder: the grid\'s subject is a grid', grid && grid.subject.kind, 'grid');
 })();
 
+(function redactedCaptureResponderSubjectIsTheTableTheRightClickFound() {
+  withRightClickSandbox((ctx) => {
+    // At nesting depth 1 the scrolling pane registers, and the pinned pane
+    // sits outside it.
+    const grid = makeDatabaseQueryGrid();
+    ctx.contextmenuHandler({ target: grid.pinnedRowEls[2].children[0] });
+    const answer = ctx.ask({ topic: 'request:redactedCapture' });
+    eq('redacted capture responder: a right-click on a vendor grid\'s pinned pane answers the registered scrolling pane as the subject',
+      answer && [answer.subject && answer.subject.kind, answer.subject && answer.subject.columnCount, answer.elementChain],
+      ['grid', 3, null]);
+  });
+
+  withRightClickSandbox((ctx) => {
+    const built = rwBuildTable('native', [['Tami', '4,236,000']], { header: ['Name', 'Sales'] });
+    ctx.contextmenuHandler({ target: built.cell(0, 1) });
+    const word = rwEl('span', {}, [rwText('Overview')]);
+    word.parentNode = global.document.body;
+    word.parentElement = global.document.body;
+    ctx.contextmenuHandler({ target: word });
+    const answer = ctx.ask({ topic: 'request:redactedCapture' });
+    eq('redacted capture responder: a right-click on a table, then on a spot with no table, answers a null subject and that spot\'s element chain while the table stays active',
+      answer && [answer.subject, answer.elementChain.map((el) => el.tag), ctx.model.getActiveTable() === built.table],
+      [null, ['span'], true]);
+  });
+})();
+
 (function redactedCaptureResponderAnswersTheElementChain() {
   withRightClickSandbox((ctx) => {
     const word = rwEl('span', {}, [rwText('Zebra')]);
@@ -302,10 +328,15 @@ function redactionStringsOf(value) {
 (function redactedCaptureResponderCapsItsAnswers() {
   withRightClickSandbox((ctx) => {
     const answers = [];
-    for (let i = 0; i <= REDACTED_CAPTURE_ANSWERS_PER_PAGE; i++) answers.push(ctx.ask({ topic: 'request:redactedCapture' }));
+    for (let i = 0; i < REDACTED_CAPTURE_ANSWERS_PER_PAGE; i++) answers.push(ctx.ask({ topic: 'request:redactedCapture' }));
+    const capRows = logRowsDuring(() => answers.push(ctx.ask({ topic: 'request:redactedCapture' })), ctx.log);
+    eq('redacted capture responder: the first answer past the cap writes one debug row',
+      capRows, ['Dynamic Rounding: redacted capture cap · answers: ' + REDACTED_CAPTURE_ANSWERS_PER_PAGE]);
     eq('redacted capture responder: the answers up to the per-page cap are redacted captures, and the next answer is null',
       answers.map((a) => (a === null ? null : typeof a)),
       Array(REDACTED_CAPTURE_ANSWERS_PER_PAGE).fill('object').concat([null]));
+    eq('redacted capture responder: past the cap one more request answers null and writes no second row',
+      logRowsDuring(() => ctx.ask({ topic: 'request:redactedCapture' }), ctx.log), []);
   });
 })();
 

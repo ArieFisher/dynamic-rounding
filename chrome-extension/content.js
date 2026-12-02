@@ -14,6 +14,11 @@ const IS_CAPTURE_PAGE = !!(typeof document !== 'undefined' && document.documentE
 const DETECT_OPTS = { isRegistered: DR_MODEL.hasTable };
 
 let lastRightClickedElement = null;
+// The table the last right-click found, or null: the redacted capture's
+// subject. Kept apart from the active table, because a right-click on a spot
+// with no table leaves an older table active, and because a vendor grid's
+// pinned pane and header sit outside the scrolling pane that registers.
+let lastRightClickSubject = null;
 
 // The active table can be any registered element, of either table kind, so
 // every reader of it accepts any Element.
@@ -157,9 +162,11 @@ function registerIfNew(found) {
 document.addEventListener('contextmenu', (event) => {
   if (IS_CAPTURE_PAGE) return;
   lastRightClickedElement = event.target;
+  lastRightClickSubject = null;
   const found = findTargetTable(event.target, DETECT_OPTS);
   if (found) {
     const table = registerIfNew(found);
+    lastRightClickSubject = table;
     DR_BUS.publish('intent:activateTable', { table });
     DR_LOG.debug(DR_LOG.formatRow('activate'));
     flashActiveTable(table);
@@ -214,13 +221,21 @@ DR_BUS.respond('request:captureState', () => buildCaptureStateResponse());
 
 // The service worker's pull for a submit. A page that redraws in a loop cannot
 // fill the inbox: past the cap the responder answers null, and the service
-// worker sends nothing.
+// worker sends nothing. The first answer past the cap writes one debug row, so
+// a capped submit reads apart from a broken one.
 const REDACTED_CAPTURE_ANSWERS_PER_PAGE = 10;
 let redactedCaptureAnswers = 0;
 DR_BUS.respond('request:redactedCapture', () => {
-  if (redactedCaptureAnswers >= REDACTED_CAPTURE_ANSWERS_PER_PAGE) return null;
+  if (redactedCaptureAnswers >= REDACTED_CAPTURE_ANSWERS_PER_PAGE) {
+    if (redactedCaptureAnswers === REDACTED_CAPTURE_ANSWERS_PER_PAGE) {
+      DR_LOG.debug(DR_LOG.formatRow('redacted capture cap', { answers: redactedCaptureAnswers }));
+      redactedCaptureAnswers++;
+    }
+    return null;
+  }
+  const capture = buildRedactedCaptureResponse();
   redactedCaptureAnswers++;
-  return buildRedactedCaptureResponse();
+  return capture;
 });
 
 // An unrestorable cell keeps its simplified text through the reset (see
@@ -657,19 +672,17 @@ function buildCaptureStateResponse(deps) {
   }, state);
 }
 
-// The redacted capture's subject is the table under the last right-click,
-// which that right-click made active. A right-click on a spot with no
-// registered table leaves an older table active, so the subject is the active
-// table only when it holds the spot; otherwise the capture holds the elements
-// above the spot.
+// The capture state lists the registered tables in registry order, so the
+// subject's place in the registry is its index there. A subject the page
+// removed, or one that never passed the data test, holds no place, and the
+// capture holds the elements above the spot instead.
 function buildRedactedCaptureResponse() {
   const state = buildCaptureStateResponse();
-  const target = lastRightClickedElement;
-  const active = DR_MODEL.getActiveTable();
-  if (state.activeTableIndex !== null && target && active.contains(target)) {
-    return redactCapture(state, { subjectIndex: state.activeTableIndex, elementChain: null, elementChainCut: null });
+  const subjectIndex = DR_MODEL.getRegisteredTables().indexOf(lastRightClickSubject);
+  if (subjectIndex !== -1) {
+    return DR_CAPTURE.redactCapture(state, { subjectIndex, elementChain: null, elementChainCut: null });
   }
-  return redactCapture(state, Object.assign({ subjectIndex: null }, readElementChain(target)));
+  return DR_CAPTURE.redactCapture(state, Object.assign({ subjectIndex: null }, readElementChain(lastRightClickedElement)));
 }
 
 // The element under a right-click and the elements above it, up to the clip
