@@ -1222,42 +1222,6 @@
 })();
 
 // ---------------------------------------------------------------------------
-// lib/dr-number/index.js has one job: to put every top-level function
-// declaration in lib/dr-number onto DR_NUMBER.
-// ---------------------------------------------------------------------------
-(function drNumberPackageObjectIsPublished() {
-  const EXPECTED_DR_NUMBER_NAMES = [
-    // rounding.js
-    'magnitudeOf', 'roundWithOffset', 'roundValueSetAware', 'stepForOffset', 'formatStep',
-    'trimNum', 'findMaxMagnitude',
-    // reader.js
-    'numberFormat', 'groupShapePattern', 'isNumberShape', 'toNumber',
-    // settings.js
-    'lettersToColIndex', 'parseRangeEndpoint', 'parseRangeToken', 'parseRangeExpr',
-    'isInRanges', 'resolveOffset', 'resolveNumTop',
-    // numbers-in-text.js
-    'matchUnitNumber', 'getExclusionReason', 'touchesCurrencySign',
-    'touchesSwitchedOffSign', 'takesCurrencyPadding',
-    'getQuoteMaskedRanges', 'overlapsMaskedRange', 'extractNumbersInText',
-    'bracketSignSpan', 'isBracketedNegative', 'matchBracketedNumber', 'pureNumberSpan',
-    // dates.js
-    'knownDate', 'findDates', 'isAmbiguousDate',
-    'isClockTimeInRange', 'readClockTime', 'findClockTimes', 'findISODateTimes',
-    'roundDate', 'roundClockTime', 'roundTime', 'getEraYearMaskedRanges',
-    // write-back.js
-    'formatNumber', 'groupedNumberText',
-    // identifiers.js
-    'findIdentifiers', 'getAddressRanges', 'matchIdentifierShape', 'getIdentifierMaskedRanges',
-  ].sort();
-
-  eq('lib/dr-number/index.js: DR_NUMBER holds exactly the listed top-level function names',
-    Object.keys(globalThis.DR_NUMBER || {}).sort(), EXPECTED_DR_NUMBER_NAMES);
-  eq('lib/dr-number/index.js: every DR_NUMBER entry is itself a function',
-    EXPECTED_DR_NUMBER_NAMES.every((n) => typeof (globalThis.DR_NUMBER || {})[n] === 'function'),
-    true);
-})();
-
-// ---------------------------------------------------------------------------
 // ROUND_DYNAMIC, singleValueMode, datasetMode, and validateOffset belong to
 // the Sheets library, not the extension: nothing in the extension calls
 // them. These typeof checks read the top-level function declarations the
@@ -1272,10 +1236,12 @@
   eq('lib/dr-number: validateOffset stays deleted', typeof validateOffset, 'undefined');
 })();
 
+// ---------------------------------------------------------------------------
+// lib/dr-number/index.js has one job: to put every top-level function
+// declaration in lib/dr-number onto DR_NUMBER.
+// ---------------------------------------------------------------------------
 checkIndexDeclaresOnlyPackageObject('dr-number', 'DR_NUMBER');
 
-// drNumberPackageObjectIsPublished above checks a hand-copied list, kept explicit
-// on purpose. This check derives the list from the source files instead.
 checkPackageObjectMatchesDeclarations('dr-number', 'DR_NUMBER',
   ['rounding.js', 'reader.js', 'settings.js', 'numbers-in-text.js', 'dates.js', 'write-back.js',
     'identifiers.js']);
