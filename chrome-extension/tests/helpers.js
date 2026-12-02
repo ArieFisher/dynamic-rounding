@@ -3289,6 +3289,23 @@ function rwDrawTable(kind, sections, opts) {
 }
 
 /**
+ * Simplify a drawn table under the default settings with `patch` on top, and
+ * return the text each row's cells hold afterwards, row by row.
+ *
+ * @param {object} table
+ * @param {object} [patch]
+ * @returns {string[][]}
+ */
+function writtenRowsAfterPass(table, patch) {
+  try {
+    roundTableUnder(table, Object.assign({}, DR_DEFAULTS, patch));
+    return table.querySelectorAll('tr, [role="row"], .dg--virtual-row').map((row) => row.children.map((cell) => cell.textContent));
+  } finally {
+    DR_MODEL.unregisterTable(table);
+  }
+}
+
+/**
  * Draw one table of either kind from the same rows. A native table holds a
  * head section for the header and a body for the rows; a grid holds its
  * header row outside a row group and its data rows inside it, or its data

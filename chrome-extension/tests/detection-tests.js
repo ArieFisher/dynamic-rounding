@@ -3375,7 +3375,6 @@ const GRID_ARIA_SELECTOR_TEXT = '[role="grid"], [role="table"]';
   const cellOf = (props, attrs) => {
     const el = rwEl('div', attrs, [rwText('x')]);
     Object.assign(el, props);
-    el.hasAttribute = (name) => el.getAttribute(name) !== null;
     return el;
   };
   const rowOf = (cellEls) => rwEl('div', { role: 'row' }, cellEls);
@@ -5134,4 +5133,506 @@ function makeSparselyBoxedGrid(boxed) {
     eq(`artifact filter, right-click, ${kind} artifact in a native table cell: resolves the outer table`,
       resolved !== null && resolved.handle === outer, true);
   }
+})();
+
+// --- Merge spans and grid columns ---
+
+// Four numbers per row, written one under another. The first cell of the
+// first row carries the span under test; a range expression names the one grid
+// column that rounds, so the written text shows which column each cell sits in.
+const SPAN_ROW_VALUES = ['1,482,391', '2,345,678', '3,111,222', '4,555,666'];
+const SPAN_ROUNDED = { '1,482,391': '1,500,000', '2,345,678': '2,500,000', '3,111,222': '3,000,000', '4,555,666': '4,500,000' };
+
+// The row's written texts when only the cell at `roundedAt` rounds.
+function spanRowWhere(values, roundedAt) {
+  return values.map((text, c) => (c === roundedAt ? SPAN_ROUNDED[text] : text));
+}
+
+// Draw rows of numbers whose first cell of row 0 carries `firstCell`'s span
+// fields, simplify the table under `rangeExpr`, and return each row's texts.
+function spanRowsAfterPass(kind, firstCell, rangeExpr) {
+  const { table } = rwDrawTable(kind, [{ part: 'body', grouped: true, rows: [
+    [Object.assign({ pieces: SPAN_ROW_VALUES[0] }, firstCell)].concat(SPAN_ROW_VALUES.slice(1)),
+    SPAN_ROW_VALUES,
+  ] }]);
+  return writtenRowsAfterPass(table, { rangeExpr, simplifyFirstRow: true });
+}
+
+(function mergeSpans_aColspanValueMovesTheCellsAfterIt() {
+  // `rounded` is the position, in the first row, of the one cell the range rounds.
+  const cases = [
+    { name: 'no colspan', span: undefined, range: 'B1:B2', rounded: 1 },
+    { name: 'colspan 0', span: 0, range: 'B1:B2', rounded: 1 },
+    { name: 'colspan 1', span: 1, range: 'B1:B2', rounded: 1 },
+    { name: 'colspan ""', span: '', range: 'B1:B2', rounded: 1 },
+    { name: 'colspan -1', span: -1, range: 'B1:B2', rounded: 1 },
+    { name: 'colspan "abc"', span: 'abc', range: 'B1:B2', rounded: 1 },
+    { name: 'colspan "Infinity"', span: 'Infinity', range: 'B1:B2', rounded: 1 },
+    { name: 'colspan 2 against column B', span: 2, range: 'B1:B2', rounded: null },
+    { name: 'colspan 2 against column C', span: 2, range: 'C1:C2', rounded: 1 },
+    { name: 'colspan "2.7" against column C', span: '2.7', range: 'C1:C2', rounded: 1 },
+    { name: 'colspan 3 against column D', span: 3, range: 'D1:D2', rounded: 1 },
+    { name: 'colspan 999 against column ALL', span: 999, range: 'ALL1:ALL2', rounded: 1 },
+    { name: 'colspan 1000 against column ALM', span: 1000, range: 'ALM1:ALM2', rounded: 1 },
+    { name: 'colspan 1001 against column ALM', span: 1001, range: 'ALM1:ALM2', rounded: 1 },
+    { name: 'colspan 5000 against column ALM', span: 5000, range: 'ALM1:ALM2', rounded: 1 },
+  ];
+  for (const kind of ['native', 'grid']) {
+    for (const { name, span, range, rounded } of cases) {
+      eq(`merge spans (${kind}), ${name}: the first row rounds ${rounded === null ? 'no cell' : 'the cell after the merged cell'}`,
+        spanRowsAfterPass(kind, span === undefined ? {} : { colSpan: span }, range)[0],
+        spanRowWhere(SPAN_ROW_VALUES, rounded));
+    }
+  }
+})();
+
+// Rows of numbers under a range expression naming column B: each row's one
+// rounded cell shows which cell of the row sits in grid column 1. The first
+// cell of row 0 carries `firstCell`'s span fields.
+function rowspanRoundedPositions(kind, firstCell) {
+  const values = ['1,482,391', '2,345,678', '3,111,222'];
+  const { table } = rwDrawTable(kind, [{ part: 'body', grouped: true, rows: [
+    [Object.assign({ pieces: values[0] }, firstCell), values[1], values[2]],
+    [values[0], values[1]],
+    [values[1], values[2]],
+    [values[2], values[0]],
+  ] }]);
+  const rows = writtenRowsAfterPass(table, { rangeExpr: 'B1:B4', simplifyFirstRow: true });
+  const originals = [values, [values[0], values[1]], [values[1], values[2]], [values[2], values[0]]];
+  return rows.map((row, r) => row.findIndex((text, c) => text !== originals[r][c]));
+}
+
+(function mergeSpans_aRowspanValueHoldsItsColumnForTheRowsBelow() {
+  // Per row, the position of the cell that sits in column B.
+  const cases = [
+    { name: 'no rowspan', span: undefined, positions: [1, 1, 1, 1] },
+    { name: 'rowspan 1', span: 1, positions: [1, 1, 1, 1] },
+    { name: 'rowspan 2', span: 2, positions: [1, 0, 1, 1] },
+    { name: 'rowspan 3', span: 3, positions: [1, 0, 0, 1] },
+    { name: 'rowspan 0, held to the table\'s end', span: 0, positions: [1, 0, 0, 0] },
+    { name: 'rowspan 1000', span: 1000, positions: [1, 0, 0, 0] },
+    { name: 'rowspan 1001', span: 1001, positions: [1, 0, 0, 0] },
+    { name: 'rowspan ""', span: '', positions: [1, 1, 1, 1] },
+    { name: 'rowspan -1', span: -1, positions: [1, 1, 1, 1] },
+    { name: 'rowspan "abc"', span: 'abc', positions: [1, 1, 1, 1] },
+  ];
+  for (const kind of ['native', 'grid']) {
+    for (const { name, span, positions } of cases) {
+      eq(`merge spans (${kind}), ${name}: the cell in column B sits at these positions, row by row`,
+        rowspanRoundedPositions(kind, span === undefined ? {} : { rowSpan: span }), positions);
+    }
+  }
+})();
+
+(function mergeSpans_aCellMergedAcrossAHeldColumnKeepsTheLongerHold() {
+  // Row 1's wide cell spans columns A and B, and column B is held for two
+  // more rows by the cell above it.
+  const rows = [
+    ['1,482,391', { pieces: '2,345,678', rowSpan: 3 }, '3,111,222'],
+    [{ pieces: '4,555,666', colSpan: 2 }, '1,482,391'],
+    ['2,345,678', '3,111,222'],
+    ['4,555,666', '1,482,391'],
+  ];
+  for (const kind of ['native', 'grid']) {
+    const { table } = rwDrawTable(kind, [{ part: 'body', grouped: true, rows }]);
+    const written = writtenRowsAfterPass(table, { rangeExpr: 'C1:C4', simplifyFirstRow: true });
+    eq(`merge spans (${kind}), a wide cell across a held column: column C rounds the third cell of row 0, the second of row 1, and the second of row 2`,
+      written, [['1,482,391', '2,345,678', '3,000,000'], ['4,555,666', '1,500,000'],
+        ['2,345,678', '3,000,000'], ['4,555,666', '1,482,391']]);
+  }
+})();
+
+
+// --- Reading a grid ---
+
+(function readingAGrid_everyRowOfEveryGroupingRoundsOnBothKinds() {
+  const head = { part: 'head', rows: [[{ pieces: 'Region', header: 'col' }, { pieces: '1,482,391', header: 'col' }]] };
+  const body = { part: 'body', grouped: true, rows: [['North', '2,345,678'], ['South', '3,111,222']] };
+  const foot = { part: 'foot', rows: [['Total', '4,555,666']] };
+  const bare = { part: 'bare', rows: [['North', '2,345,678'], ['South', '3,111,222']] };
+  const cases = [
+    { name: 'a head row, grouped body rows, and a foot row', sections: [head, body, foot],
+      expected: [['Region', '1,500,000'], ['North', '2,500,000'], ['South', '3,000,000'], ['Total', '4,500,000']] },
+    { name: 'grouped body rows alone', sections: [body],
+      expected: [['North', '2,500,000'], ['South', '3,000,000']] },
+    { name: 'rows with no row group', sections: [bare],
+      expected: [['North', '2,500,000'], ['South', '3,000,000']] },
+    { name: 'a foot row outside the group after grouped rows', sections: [body, foot],
+      expected: [['North', '2,500,000'], ['South', '3,000,000'], ['Total', '4,500,000']] },
+  ];
+  for (const kind of ['native', 'grid']) {
+    for (const { name, sections, expected } of cases) {
+      eq(`grid reading (${kind}), ${name}: every row rounds its number`,
+        writtenRowsAfterPass(rwDrawTable(kind, sections).table, { simplifyFirstRow: true }), expected);
+    }
+  }
+})();
+
+(function readingAGrid_eachRoleAndVendorClassAndChildFormReadsAsACell() {
+  const rowForms = {
+    'role row': (cells) => rwEl('div', { role: 'row' }, cells),
+    'vendor class row': (cells) => { const row = rwEl('div', {}, cells); row.classList.add('dg--virtual-row'); return row; },
+    'bare tr': (cells) => rwEl('tr', {}, cells),
+  };
+  const cellForms = {
+    'cell role': (text) => rwEl('div', { role: 'cell' }, [rwText(text)]),
+    'gridcell role': (text) => rwEl('div', { role: 'gridcell' }, [rwText(text)]),
+    'rowheader role': (text) => rwEl('div', { role: 'rowheader' }, [rwText(text)]),
+    'columnheader role': (text) => rwEl('div', { role: 'columnheader' }, [rwText(text)]),
+    'vendor class cell': (text) => { const cell = rwEl('div', {}, [rwText(text)]); cell.classList.add('dg--cell'); return cell; },
+    'bare child': (text) => rwEl('div', {}, [rwText(text)]),
+  };
+  for (const [rowName, makeRow] of Object.entries(rowForms)) {
+    for (const [cellName, makeCell] of Object.entries(cellForms)) {
+      const grid = rwEl('div', { role: 'grid' }, [
+        makeRow([makeCell('North'), makeCell('2,345,678'), makeCell('3,111,222')]),
+        makeRow([makeCell('South'), makeCell('4,555,666'), makeCell('1,482,391')]),
+      ]);
+      eq(`grid reading, ${rowName} of ${cellName}s: a range naming column B rounds the second cell of each row`,
+        writtenRowsAfterPass(grid, { rangeExpr: 'B1:B2', simplifyFirstRow: true }),
+        [['North', '2,500,000', '3,111,222'], ['South', '4,500,000', '1,482,391']]);
+    }
+  }
+})();
+
+(function readingAGrid_aRowHoldingRoleCellsReadsTheRoleCellsAlone() {
+  const makeRow = (cells) => rwEl('div', { role: 'row' }, cells);
+  const vendorCell = (text) => { const cell = rwEl('div', {}, [rwText(text)]); cell.classList.add('dg--cell'); return cell; };
+  const roleCell = (text) => rwEl('div', { role: 'cell' }, [rwText(text)]);
+  const grid = rwEl('div', { role: 'grid' }, [
+    makeRow([vendorCell('4,555,666'), roleCell('North'), roleCell('2,345,678')]),
+    makeRow([vendorCell('South'), vendorCell('3,111,222'), vendorCell('1,482,391')]),
+  ]);
+  eq('grid reading, a row holding a vendor class cell beside role cells: the role cells alone count, a row of vendor class cells alone counts them all',
+    writtenRowsAfterPass(grid, { rangeExpr: 'B1:B2', simplifyFirstRow: true }),
+    [['4,555,666', 'North', '2,500,000'], ['South', '3,000,000', '1,482,391']]);
+})();
+
+// A scrolling pane beside a pinned pane. The main pane holds three rows of
+// three numbers, keyed a, b, and c. A key's pinned row holds as many numbers
+// as its pinned count, so which pinned row joins which main row shows in the
+// grid column each cell takes.
+const PINNED_COUNTS = { a: 1, b: 2, c: 3 };
+const PINNED_NUMBERS = ['4,555,666', '1,482,391', '2,345,678'];
+const MAIN_NUMBERS = ['3,111,222', '2,345,678', '4,555,666'];
+
+// `keyRow(row, key, position, isPinned)` marks each row with its key and its
+// position in its own pane; `pinnedKeys` lists the keys in the order the pinned pane draws them.
+function drawPinnedPair(classes, pinnedKeys, keyRow) {
+  const makeRow = (texts) => rwEl('div', { role: 'row' }, texts.map((text) => rwEl('div', { role: 'cell' }, [rwText(text)])));
+  const mainRows = ['a', 'b', 'c'].map((key, position) => keyRow(makeRow(MAIN_NUMBERS), key, position, false));
+  const pinnedRows = pinnedKeys.map((key, position) =>
+    keyRow(makeRow(PINNED_NUMBERS.slice(0, PINNED_COUNTS[key])), key, position, true));
+  const pane = (className, rows) => { const el = rwEl('div', {}, rows); el.classList.add(className); return el; };
+  return { wrapper: rwEl('div', {}, [pane(classes.pinned, pinnedRows), pane(classes.scroll, mainRows)]), mainRows, pinnedRows };
+}
+
+(function readingAGrid_aPinnedPaneRowJoinsTheMainRowItPairsWith() {
+  const vendors = {
+    'the dg classes': { scroll: 'dg--grid-scroll-container', pinned: 'dg--pinned-grid' },
+    'the ag classes': { scroll: 'ag-center-cols-viewport', pinned: 'ag-pinned-left-cols-container' },
+  };
+  const joinedByKey = {
+    main: [['3,000,000', '2,345,678', '4,555,666'], ['3,111,222', '2,345,678', '4,555,666'], ['3,111,222', '2,345,678', '4,555,666']],
+    pinned: [['4,555,666', '1,500,000', '2,345,678'], ['4,555,666', '1,500,000'], ['4,555,666']],
+  };
+  const cases = [
+    { name: 'data-row keys, pinned rows in reverse order', pinnedKeys: ['c', 'b', 'a'],
+      keyRow: (row, key) => { row.dataset.row = key; return row; }, expected: joinedByKey },
+    { name: 'data-index keys, pinned rows in reverse order', pinnedKeys: ['c', 'b', 'a'],
+      keyRow: (row, key) => { row.dataset.index = key; return row; }, expected: joinedByKey },
+    { name: 'data-row keys beside data-index positions, pinned rows in reverse order', pinnedKeys: ['c', 'b', 'a'],
+      keyRow: (row, key, position) => { row.dataset.row = key; row.dataset.index = String(position); return row; },
+      expected: joinedByKey },
+    { name: 'no keys, pinned rows in the main rows\' order', pinnedKeys: ['a', 'b', 'c'],
+      keyRow: (row) => row, expected: {
+        main: joinedByKey.main,
+        pinned: [['4,555,666'], ['4,555,666', '1,500,000'], ['4,555,666', '1,500,000', '2,345,678']],
+      } },
+    { name: 'data-row keys on the main rows and none on the pinned rows, pinned rows in reverse order', pinnedKeys: ['c', 'b', 'a'],
+      keyRow: (row, key, position, isPinned) => { if (!isPinned) row.dataset.row = key; return row; },
+      expected: {
+        main: [['3,111,222', '2,345,678', '4,555,666'], ['3,111,222', '2,345,678', '4,555,666'], ['3,000,000', '2,345,678', '4,555,666']],
+        pinned: [['4,555,666', '1,500,000', '2,345,678'], ['4,555,666', '1,500,000'], ['4,555,666']],
+      } },
+  ];
+  for (const [vendorName, classes] of Object.entries(vendors)) {
+    for (const { name, pinnedKeys, keyRow, expected } of cases) {
+      const { wrapper, mainRows, pinnedRows } = drawPinnedPair(classes, pinnedKeys, keyRow);
+      roundTableUnder(wrapper, Object.assign({}, DR_DEFAULTS, { rangeExpr: 'B1:B9', simplifyFirstRow: true }));
+      const texts = (rows) => rows.map((row) => row.children.map((cell) => cell.textContent));
+      eq(`pinned pane (${vendorName}), ${name}: column B rounds the cell that follows the paired pinned cells`,
+        { main: texts(mainRows), pinned: texts(pinnedRows) }, expected);
+      DR_MODEL.unregisterTable(wrapper);
+    }
+  }
+})();
+
+(function readingAGrid_aPaneThatIsBothScrollContainerAndPinnedPaneJoinsNoCellsToThemselves() {
+  const makeRow = (texts) => rwEl('div', { role: 'row' }, texts.map((text) => rwEl('div', { role: 'cell' }, [rwText(text)])));
+  const pane = rwEl('div', {}, [makeRow(['North', '2,345,678', '3,111,222']), makeRow(['South', '4,555,666', '1,482,391'])]);
+  pane.classList.add('dg--grid-scroll-container');
+  pane.classList.add('dg--pinned-grid');
+  eq('pinned pane, one pane holding both classes: a range naming column D rounds no cell',
+    writtenRowsAfterPass(rwEl('div', {}, [pane]), { rangeExpr: 'D1:D2', simplifyFirstRow: true }),
+    [['North', '2,345,678', '3,111,222'], ['South', '4,555,666', '1,482,391']]);
+})();
+
+(function readingAGrid_aRowGroupChoosesTheRowFormAndLeavesStrayRowsAlone() {
+  const vendorRow = (texts) => {
+    const row = rwEl('div', {}, texts.map((text) => rwEl('div', { role: 'cell' }, [rwText(text)])));
+    row.classList.add('dg--virtual-row');
+    return row;
+  };
+  const roleRow = (texts) => rwEl('div', { role: 'row' }, texts.map((text) => rwEl('div', { role: 'cell' }, [rwText(text)])));
+  const stray = roleRow(['Note', '4,555,666']);
+  const group = rwEl('div', { role: 'rowgroup' }, [vendorRow(['North', '2,345,678']), vendorRow(['South', '3,111,222'])]);
+  const grid = rwEl('div', { role: 'grid' }, [stray, group]);
+  eq('grid reading, a role row outside the only row group and vendor class rows inside it: the group\'s rows round and the stray row stays',
+    writtenRowsAfterPass(grid, { simplifyFirstRow: true }),
+    [['Note', '4,555,666'], ['North', '2,500,000'], ['South', '3,000,000']]);
+})();
+
+(function readingAGrid_rowGroupsHoldingNoRowElementsReadTheFirstGroupsChildrenAsRows() {
+  const bareRow = (texts) => rwEl('div', {}, texts.map((text) => rwEl('div', {}, [rwText(text)])));
+  const rows = [bareRow(['North', '2,345,678']), bareRow(['South', '3,111,222']), bareRow(['East', '4,555,666'])];
+  const grid = rwEl('div', { role: 'grid' }, [
+    rwEl('div', { role: 'rowgroup' }, rows.slice(0, 2)),
+    rwEl('div', { role: 'rowgroup' }, rows.slice(2)),
+  ]);
+  roundTableUnder(grid, Object.assign({}, DR_DEFAULTS, { simplifyFirstRow: true }));
+  eq('grid reading, two row groups of unmarked rows: the first group\'s rows round and the second group stays',
+    rows.map((row) => row.children.map((cell) => cell.textContent)),
+    [['North', '2,500,000'], ['South', '3,000,000'], ['East', '4,555,666']]);
+  DR_MODEL.unregisterTable(grid);
+})();
+
+(function readingAGrid_aTableInsideACellReadsAsItsOwnTable() {
+  const outerRows = [
+    ['North', { pieces: '2,345,678', nested: { sections: [{ part: 'body', grouped: true, rows: [['Q1', '1,482,391'], ['Q2', '3,111,222']] }] } }],
+    ['South', '4,555,666'],
+  ];
+  const keepParentNodeAlone = (el) => {
+    for (const child of el.children) { child.parentElement = null; keepParentNodeAlone(child); }
+  };
+  const links = {
+    'parent elements and parent nodes': () => {},
+    'parent nodes alone': keepParentNodeAlone,
+  };
+  for (const kind of ['native', 'grid']) {
+    for (const [linkName, link] of Object.entries(links)) {
+      const outer = rwDrawTable(kind, [{ part: 'body', grouped: true, rows: outerRows }]).table;
+      link(outer);
+      eq(`grid reading (${kind}), a table inside a cell, tree linked by ${linkName}: the outer pass rounds the outer cells and leaves the inner table's numbers as written`,
+        writtenRowsAfterPass(outer, { simplifyFirstRow: true }),
+        [['North', '2,500,000Q11,482,391Q23,111,222'], ['Q1', '1,482,391'], ['Q2', '3,111,222'], ['South', '4,500,000']]);
+    }
+  }
+})();
+
+
+// --- Column-first grids and the own-children scope ---
+
+// A grid with no role on its rows or cells: each child of the grid is a
+// column, each child of a column an item. `boxes[c]` is the box column c
+// draws, or null for a column that draws none.
+const COLUMN_FIRST_ITEMS = [
+  ['1,482,391', '2,345,678', '3,111,222'],
+  ['2,345,678', '3,111,222', '4,555,666'],
+  ['3,111,222', '4,555,666', '1,482,391'],
+];
+
+function drawColumnsOfItems(columns, boxes) {
+  const columnEls = columns.map((items, c) => {
+    const column = rwEl('div', {}, items.map((text) => rwEl('div', {}, [rwText(text)])));
+    if (boxes[c]) column.setBox(boxes[c]);
+    else column.setBox({ left: 0, top: 0, width: 0, height: 0 });
+    return column;
+  });
+  return { grid: rwEl('div', { role: 'grid' }, columnEls), columnEls };
+}
+
+// Each column's items as written after a pass that simplifies the first row
+// and holds the first column: a column-first read holds the first column's
+// items; a row-first read holds each column's first item.
+function columnsAfterPass(boxes, patch, columns) {
+  const { grid, columnEls } = drawColumnsOfItems(columns || COLUMN_FIRST_ITEMS, boxes);
+  roundTableUnder(grid, Object.assign({}, DR_DEFAULTS, { simplifyFirstRow: true }, patch));
+  DR_MODEL.unregisterTable(grid);
+  return columnEls.map((column) => column.children.map((item) => item.textContent));
+}
+
+(function columnFirst_theBoxesOfTheFirstTwoDrawnChildrenDecideTheDirection() {
+  const side = (c, extra) => Object.assign({ top: 100, left: 100 * c, width: 100, height: 40 }, extra);
+  const columnFirst = COLUMN_FIRST_ITEMS.map((items, c) => items.map((text) => (c === 0 ? text : SPAN_ROUNDED[text])));
+  const rowFirst = COLUMN_FIRST_ITEMS.map((items) => items.map((text, r) => (r === 0 ? text : SPAN_ROUNDED[text])));
+  const cases = [
+    { name: 'three columns drawn side by side', boxes: [side(0), side(1), side(2)], expected: columnFirst },
+    { name: 'a first column with no box before two side by side', boxes: [null, side(1), side(2)], expected: columnFirst },
+    { name: 'boxes of width alone', boxes: [side(0, { height: 0 }), side(1, { height: 0 }), side(2, { height: 0 })], expected: columnFirst },
+    { name: 'boxes of height alone', boxes: [side(0, { width: 0 }), side(1, { width: 0 }), side(2, { width: 0 })], expected: columnFirst },
+    { name: 'boxes of width 1 alone', boxes: [side(0, { width: 1, height: 0 }), side(1, { width: 1, height: 0 }), side(2, { width: 1, height: 0 })], expected: columnFirst },
+    { name: 'boxes of height 1 alone', boxes: [side(0, { width: 0, height: 1 }), side(1, { width: 0, height: 1 }), side(2, { width: 0, height: 1 })], expected: columnFirst },
+    { name: 'one box and two columns with none', boxes: [side(0), null, null], expected: rowFirst },
+    { name: 'no box on any column', boxes: [null, null, null], expected: rowFirst },
+    { name: 'columns stacked on one left edge', boxes: [side(0, { left: 0 }), side(0, { top: 200, left: 0 }), side(0, { top: 300, left: 0 })], expected: rowFirst },
+    { name: 'columns on one left edge at the same top', boxes: [side(0, { left: 0 }), side(0, { left: 0 }), side(0, { left: 0 })], expected: rowFirst },
+    { name: 'rows stepped to the right as they step down', boxes: [side(0, { top: 100, left: 0 }), side(0, { top: 150, left: 20 }), side(0, { top: 200, left: 40 })], expected: rowFirst },
+  ];
+  for (const { name, boxes, expected } of cases) {
+    eq(`column-first read, ${name}: a pass holding the first column leaves ${expected === columnFirst ? 'the first column' : 'the first item of each column'} as written`,
+      columnsAfterPass(boxes, {}), expected);
+  }
+})();
+
+(function columnFirst_theDirectionReadMeasuresTwoChildrenAtMost() {
+  const { grid } = drawColumnsOfItems(
+    [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map(() => COLUMN_FIRST_ITEMS[0]),
+    [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map((c) => ({ top: 100, left: 100 * c, width: 100, height: 40 })));
+  const probe = makeCountingBoxProbe();
+  eq('column-first read: twelve columns drawn side by side hold a number',
+    isDataTable(grid, { styleProbe: probe }), true);
+  eq('column-first read: the read measures the first two columns and no more',
+    probe.boxReads.length, 2);
+})();
+
+(function columnFirst_aGridWithEveryColumnAtADifferentItemCountReadsTheFirstColumnAlone() {
+  const columns = [COLUMN_FIRST_ITEMS[0].slice(0, 2), COLUMN_FIRST_ITEMS[1], COLUMN_FIRST_ITEMS[2].concat(['1,482,391'])];
+  const boxes = columns.map((_, c) => ({ top: 100, left: 100 * c, width: 100, height: 40 }));
+  eq('column-first read, columns of two, three, and four items: a pass that simplifies the first column rounds the first column and leaves the others as written',
+    columnsAfterPass(boxes, { simplifyFirstColumn: true }, columns),
+    [['1,500,000', '2,500,000'], columns[1], columns[2]]);
+})();
+
+(function geometryProbe_aTieBetweenTwoChildCountsKeepsTheCountOfTheFirstChild() {
+  const textRow = () => ['alpha', 'beta', 'gamma'].map((word) => rwEl('div', {}, [rwText(word)]));
+  const numberRow = () => ['Anvils', '1,482,391'].map((word) => rwEl('div', {}, [rwText(word)]));
+  const gridOf = (first, second) => {
+    const grid = rwEl('div', {}, [first(), first(), first(), second(), second(), second()].map((cells) => rwEl('div', {}, cells)));
+    grid._display = 'flex';
+    return grid;
+  };
+  withElementDisplays(() => {
+    eq('geometry probe: three rows of two cells with a number, then three rows of three words, pass the probe',
+      looksLikeGrid(gridOf(numberRow, textRow)), true);
+    eq('geometry probe: three rows of three words, then three rows of two cells with a number, fail the probe',
+      looksLikeGrid(gridOf(textRow, numberRow)), false);
+  });
+})();
+
+(function geometryProbe_aFirstCellsOffsetWidthDecidesTheAlignmentOnlyWhenItIsANumber() {
+  const gridWith = (widths) => {
+    const rows = widths.map((width, r) => {
+      const cells = [`Item ${r}`, String(1000 + r)].map((text) => rwEl('div', {}, [rwText(text)]));
+      cells[0].offsetWidth = width;
+      return rwEl('div', {}, cells);
+    });
+    const grid = rwEl('div', {}, rows);
+    grid._display = 'flex';
+    return grid;
+  };
+  const cases = [
+    { name: 'the same width', widths: [120, 120, 120, 120, 120], expected: true },
+    { name: 'a width in every row that differs', widths: [120, 240, 120, 80, 300], expected: false },
+    { name: 'a width of 0', widths: [0, 0, 0, 0, 0], expected: true },
+    { name: 'no width', widths: [undefined, undefined, undefined, undefined, undefined], expected: true },
+    { name: 'a width that is not a number', widths: ['120', '240', '120', '80', '300'], expected: true },
+  ];
+  for (const { name, widths, expected } of cases) {
+    withElementDisplays(() => {
+      eq(`geometry probe, rows of two cells with ${name} on each first cell: ${expected ? 'passes' : 'fails'} the probe`,
+        looksLikeGrid(gridWith(widths)), expected);
+    });
+  }
+})();
+
+
+(function readingAGrid_aSingleMarkedCellBesideUnmarkedChildrenIsTheRowsOnlyCell() {
+  const roleCell = (text) => rwEl('div', { role: 'cell' }, [rwText(text)]);
+  const vendorCell = (text) => { const cell = rwEl('div', {}, [rwText(text)]); cell.classList.add('dg--cell'); return cell; };
+  const plain = (text) => rwEl('div', {}, [rwText(text)]);
+  const cases = [
+    { name: 'one cell role beside one unmarked child', makeCell: roleCell },
+    { name: 'one vendor class cell beside one unmarked child', makeCell: vendorCell },
+  ];
+  for (const { name, makeCell } of cases) {
+    const grid = rwEl('div', { role: 'grid' }, [
+      rwEl('div', { role: 'row' }, [makeCell('2,345,678'), plain('3,111,222')]),
+      rwEl('div', { role: 'row' }, [makeCell('4,555,666'), plain('1,482,391')]),
+    ]);
+    eq(`grid reading, ${name} in each row: a range naming column B rounds no cell`,
+      writtenRowsAfterPass(grid, { rangeExpr: 'B1:B2', simplifyFirstRow: true }),
+      [['2,345,678', '3,111,222'], ['4,555,666', '1,482,391']]);
+  }
+})();
+
+(function readingAGrid_vendorClassCellsInsideAnUnmarkedChildOfTheRowAreItsCells() {
+  const vendorCell = (text) => { const cell = rwEl('div', {}, [rwText(text)]); cell.classList.add('dg--cell'); return cell; };
+  const row = (texts) => rwEl('div', { role: 'row' }, [rwEl('div', {}, texts.map(vendorCell))]);
+  const grid = rwEl('div', { role: 'grid' }, [row(['North', '2,345,678']), row(['South', '3,111,222'])]);
+  roundTableUnder(grid, Object.assign({}, DR_DEFAULTS, { rangeExpr: 'B1:B2', simplifyFirstRow: true }));
+  eq('grid reading, two vendor class cells inside one unmarked child of each row: a range naming column B rounds the second cell',
+    grid.querySelectorAll('.dg--cell').map((cell) => cell.textContent),
+    ['North', '2,500,000', 'South', '3,000,000']);
+  DR_MODEL.unregisterTable(grid);
+})();
+
+
+(function readingAGrid_anElementBetweenAGridAndItsRowsThatCannotMatchASelectorIsNoCell() {
+  const cases = [
+    { name: 'no matches function', disable: (el) => { el.matches = undefined; } },
+    { name: 'a matches function that throws', disable: (el) => { el.matches = () => { throw new Error('unsupported selector'); }; } },
+  ];
+  for (const { name, disable } of cases) {
+    const row = (texts) => rwEl('div', { role: 'row' }, texts.map((text) => rwEl('div', { role: 'cell' }, [rwText(text)])));
+    const wrapper = rwEl('div', {}, [row(['North', '2,345,678']), row(['South', '3,111,222'])]);
+    disable(wrapper);
+    eq(`grid reading, rows inside a wrapper with ${name}: a range naming column B rounds the second cell of each row`,
+      writtenRowsAfterPass(rwEl('div', { role: 'grid' }, [wrapper]), { rangeExpr: 'B1:B2', simplifyFirstRow: true }),
+      [['North', '2,500,000'], ['South', '3,000,000']]);
+  }
+})();
+
+(function readingAGrid_aGridElementThatAnswersNoDescendantQueryReadsItsChildrenAsRows() {
+  const row = (texts) => rwEl('div', { role: 'row' }, texts.map((text) => rwEl('div', { role: 'cell' }, [rwText(text)])));
+  const rows = [
+    row(['North', '2,345,678', '3,111,222']), row(['South', '4,555,666', '1,482,391']),
+    row(['East', '3,111,222', '2,345,678']), row(['Total', '4,555,666']),
+  ];
+  const grid = rwEl('div', { role: 'grid' }, rows);
+  grid.querySelectorAll = undefined;
+  roundTableUnder(grid, Object.assign({}, DR_DEFAULTS, { rangeExpr: 'B1:B4', simplifyFirstRow: true }));
+  eq('grid reading, a grid element with no descendant query and a short last row: a range naming column B rounds the second cell of every row',
+    rows.map((r) => r.children.map((cell) => cell.textContent)),
+    [['North', '2,500,000', '3,111,222'], ['South', '4,500,000', '1,482,391'],
+      ['East', '3,000,000', '2,345,678'], ['Total', '4,500,000']]);
+  DR_MODEL.unregisterTable(grid);
+})();
+
+(function readingAGrid_aGridThatGroupsNothingHoldsNoHeaderTexts() {
+  const row = (texts, role) => rwEl('div', {}, texts.map((text) => rwEl('div', { role }, [rwText(text)])));
+  const rowFirst = rwEl('div', { role: 'grid' }, [
+    row(['Region', 'Q1'], 'columnheader'), row(['North', '2,345,678'], 'cell'), row(['South', '3,111,222'], 'cell'),
+  ]);
+  eq('fingerprint, unmarked rows whose first row holds column headers: the grid groups nothing, so it holds no header texts',
+    readTableFingerprint(rowFirst), { columnCount: 2, headerTexts: null });
+  const { grid, columnEls } = drawColumnsOfItems([['Region', 'North', 'South'], ['Q1', '2,345,678', '3,111,222']],
+    [{ top: 100, left: 0, width: 100, height: 40 }, { top: 100, left: 100, width: 100, height: 40 }]);
+  columnEls.forEach((column) => column.children[0].setAttribute('role', 'columnheader'));
+  eq('fingerprint, unmarked columns drawn side by side whose first items are column headers: the grid groups nothing, so it holds no header texts',
+    readTableFingerprint(grid), { columnCount: 2, headerTexts: null });
+})();
+
+(function readingAGrid_aRowElementThatHoldsNoChildrenListHoldsNoCells() {
+  const row = rwEl('div', { role: 'row' }, []);
+  Object.defineProperty(row, 'children', { value: undefined });
+  row.querySelectorAll = () => [];
+  const grid = rwEl('div', { role: 'grid' }, []);
+  grid.querySelectorAll = (selector) => (selector === '[role="row"]' ? [row] : []);
+  row.parentElement = grid;
+  row.parentNode = grid;
+  let outcome = 'no exception';
+  try { roundTableUnder(grid, Object.assign({}, DR_DEFAULTS, { simplifyFirstRow: true })); } catch (e) { outcome = String(e); }
+  eq('grid reading, a row element with no children list: the pass holds the row as a row of no cells', outcome, 'no exception');
+  DR_MODEL.unregisterTable(grid);
 })();
