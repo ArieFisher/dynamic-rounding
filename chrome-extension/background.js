@@ -56,7 +56,6 @@ async function openSidebarOnTab(tabId) {
 
 // A capture is absent on a null answer, from the content script's per-page cap,
 // and on no answer: no content script in that tab, or a responder that failed.
-// The content script's own log buffer holds a row for the cap.
 function pullRedactedCapture(tabId) {
   readFeedbackMode().then((mode) => {
     if (mode === 0) return;
