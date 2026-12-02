@@ -106,7 +106,7 @@ A capture page is exempt from the extension's own detection. The saved file is i
 
 ## Feedback mode
 
-A local configuration file beside the manifest turns on the menu submit: a third right-click item, "Submit snapshot". Without the file the menu holds two items and the extension sends nothing. A click on the item requests a redacted capture of the spot under the right-click from the tab and toggles nothing. The redacted capture holds the page's host, the subject table's shape and placement record with every text replaced by its character classes (`A`, `a`, `1`, `#`), and no remarks, title, screenshot, or markup. `docs/design.md`, "Feedback mode", holds the rules. The upload to the inbox is not built yet: the click ends in a debug row, holding the capture's size, in the service worker's log.
+With a local configuration file beside the manifest, the service worker adds the menu submit: a third right-click item, "Submit snapshot". Without the file the menu holds two items and the extension sends nothing. On a click on the item, the service worker requests a redacted capture of the spot under the right-click from the tab and toggles nothing. A right-click on a table pillbox makes its table the capture's subject. The redacted capture holds the page's host, the subject table's shape and placement record with every text replaced by its character classes (`A`, `a`, `1`, `#`), and no remarks, title, screenshot, or markup. `docs/design.md`, "Feedback mode", holds the rules. The upload to the inbox is not built yet: the pull ends in a debug row, holding the capture's size, in the service worker's log.
 
 The file holds `feedbackMode`: 0 off, 1 the menu submit, 2 the menu submit and placement checks (not built yet). Any other value, or a file the extension cannot read, counts as 0.
 
@@ -119,8 +119,9 @@ To turn it on:
    ```
 
 2. On `chrome://extensions`, reload the extension. The right-click menu now holds "Submit snapshot".
+3. Reload the page you submit from.
 
-To turn it off, set `feedbackMode` to 0 or delete the file, and reload the extension. Git ignores the file. Never list it under `web_accessible_resources` in the manifest: a page can read a web-accessible file, and the upload will add the inbox token to this file.
+To turn it off, set `feedbackMode` to 0 or delete the file, and reload the extension. Git ignores the file. The guard comment beside the file's read in `background.js` holds the rule for the manifest.
 
 ## Architecture Notes
 
