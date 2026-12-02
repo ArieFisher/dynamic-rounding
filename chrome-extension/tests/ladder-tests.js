@@ -325,7 +325,7 @@ const IDENTIFIER_NEAR_MISSES = [
   '$ 1234567890', '(1 234 567)', '$1 234 567', '-1 234 567',
   '0', '0.5', '0.0625', '0123.45', '012,345', '-0.5',
   'Total:12345', 'example.com: 8080', 'example.c:8080', 'U.S:12',
-  'mylocalhost:8080', 'example.com:123456', 'example.com:12,345',
+  'mylocalhost:8080', 'example.com:123456', 'example.com:12,345', '10.0.0.1:123456',
 ];
 
 (function identifierShapes_matchTheWholeCell() {
