@@ -111,7 +111,7 @@ Prompt:
 
 ### 5. Verdict handling
 
-**APPROVE** → route the reviewer's non-blocking findings per the repo convention (CLAUDE.md "Review findings"): apply bucket-1 (trivial, in-scope) fixes as a small `chore(...)`/`refactor(...)` commit and re-run tests; open a `[follow-up]`-titled, `follow-up`-labeled issue per bucket-3 item, after searching open issues for an existing `[follow-up]` on the same subject; put FYI notes in the run log. (A bucket-2 finding — an in-scope behavior bug — is a BLOCK, not an APPROVE.) Then update the run log (§ Log), push, open a PR (§ 6), mark sprint **Completed**. Do not merge.
+**APPROVE** → route the reviewer's non-blocking findings per the repository convention ("Review findings" in `AGENTS.md`): apply bucket-1 (trivial, in-scope) fixes as a small `chore(...)`/`refactor(...)` commit and re-run tests; open a `[follow-up]`-titled, `follow-up`-labeled issue per bucket-3 item, after searching open issues for an existing `[follow-up]` on the same subject; put FYI notes in the run log. (A bucket-2 finding — an in-scope behavior bug — is a BLOCK, not an APPROVE.) Then update the run log (§ Log), push, open a PR (§ 6), mark sprint **Completed**. Do not merge.
 
 **BLOCK** → up to 2 retries:
 1. Respawn developer with reviewer feedback. Respawn test-writer. Respawn reviewer.
