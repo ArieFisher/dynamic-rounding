@@ -112,18 +112,15 @@ The file holds `feedbackMode`: 0 off, 1 the menu submit, 2 the menu submit and p
 
 To turn it on:
 
-1. Create a private repository to serve as the inbox. Create it with a README, so it has a default branch.
-2. In GitHub, open your account settings (not the repository's), then Developer settings, then Personal access tokens, then Fine-grained tokens, and generate a new token.
-3. Under Repository access choose Only select repositories and pick the inbox repository. Under Repository permissions, set Contents to Read and write. GitHub adds Metadata as Read-only on its own. Leave every other permission at No access.
-4. In your checkout, create `chrome-extension/config.local.json` with the inbox repository's owner and name and the token:
+1. In your checkout, create `chrome-extension/config.local.json`:
 
    ```json
-   { "feedbackMode": 1, "inboxRepo": "OWNER/REPO", "inboxToken": "PASTE_TOKEN_HERE" }
+   { "feedbackMode": 1 }
    ```
 
-5. On `chrome://extensions`, reload the extension. The right-click menu now holds "Submit snapshot".
+2. On `chrome://extensions`, reload the extension. The right-click menu now holds "Submit snapshot".
 
-To turn it off, set `feedbackMode` to 0 or delete the file, and reload the extension. Git ignores the file. Never commit it, and never list it under `web_accessible_resources` in the manifest: a page can read a web-accessible file. When the token expires, generate a new one the same way and replace it in the file.
+To turn it off, set `feedbackMode` to 0 or delete the file, and reload the extension. Git ignores the file. Never list it under `web_accessible_resources` in the manifest: a page can read a web-accessible file, and the upload will add the inbox token to this file.
 
 ## Architecture Notes
 
