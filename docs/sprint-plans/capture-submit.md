@@ -243,7 +243,7 @@ flowchart TD
 - **Depends on:** `placement-record`.
 - **Complexity:** L.
 - **Dev notes:**
-  - Check the upload by hand before writing the sink. If Chrome blocks the call, stop and put the host permission to the product manager.
+  - Check the upload by hand before writing the sink, with the steps in section 8. If Chrome blocks the call, stop and put the host permission to the product manager.
   - Never list the local configuration file under `web_accessible_resources`. Put the reason in a guard comment beside the read.
   - Constants, in the redaction file: `REDACTED_TEXT_LIMIT`, `REDACTED_CELL_CAP`, `REDACTED_CAPTURE_CHAR_CAP`. In `content.js`: `REDACTED_CAPTURE_ANSWERS_PER_PAGE`.
   - The redaction shape is data, in a form a script outside the extension can parse without running extension code.
@@ -311,6 +311,65 @@ flowchart TD
 - **A check for a table the extension did not register.** `docs/design.md`, "Detection stays narrow": the menu submit covers this case by gesture.
 - **Uncaught exceptions.** The log buffer never holds one, so a submit of one needs its own design.
 - **A relay service** between the extension and the inbox, for users other than the product manager.
+
+## 8. Upload hand check
+
+The `menu-submit` sprint writes no sink until this check passes. The check shows whether the extension's service worker can write one file to a private repository through GitHub's contents interface while the manifest holds no host permission. The product manager runs it once, by hand.
+
+**Checked against:** not checked. The session that wrote these steps could not reach docs.github.com or developer.chrome.com. Before running them, confirm the token steps and the request against GitHub's pages on [fine-grained personal access tokens](https://docs.github.com/en/authenticating-with-your-github-account/keeping-your-account-and-data-secure/managing-your-personal-access-tokens) and [creating or updating file contents](https://docs.github.com/en/rest/repos/contents#create-or-update-file-contents).
+
+### Set up
+
+1. Create a private repository to serve as the inbox. Create it with a README, so it has a default branch.
+2. Create a fine-grained personal access token. In GitHub, open Settings, then Developer settings, then Personal access tokens, then Fine-grained tokens, and generate a new token.
+   - Repository access: only the inbox repository.
+   - Repository permissions: Contents, read and write. Nothing else.
+   - Expiry: a few days. This token exists for the check alone.
+   - Copy the token. It goes into the console in step 5 and nowhere else: no file, no chat, no commit.
+3. Load the extension unpacked from a checkout of `main`, with the manifest unchanged. If it is already loaded, reload it on `chrome://extensions`.
+
+### Run
+
+4. On `chrome://extensions`, find the DynamicRounding card and open DevTools for its service worker, through the service worker link under "Inspect views". Open the Console tab.
+5. Paste the snippet below. Replace `OWNER` and `REPO` with the inbox repository's owner and name, and `PASTE_TOKEN_HERE` with the token, then press Enter.
+
+```js
+const token = 'PASTE_TOKEN_HERE';
+const owner = 'OWNER';
+const repo = 'REPO';
+const path = 'captures/hand-check/' + Date.now() + '.json';
+const res = await fetch(`https://api.github.com/repos/${owner}/${repo}/contents/${path}`, {
+  method: 'PUT',
+  headers: {
+    Authorization: `Bearer ${token}`,
+    Accept: 'application/vnd.github+json',
+    'X-GitHub-Api-Version': '2022-11-28',
+    'Content-Type': 'application/json',
+  },
+  body: JSON.stringify({
+    message: 'Upload hand check',
+    content: btoa(JSON.stringify({ check: 'upload', at: new Date().toISOString() })),
+  }),
+});
+console.log(res.status, (await res.json()).content?.path);
+```
+
+6. Open the Network tab of the same DevTools window and select the request to `api.github.com`. Note its status and any error the console shows.
+
+### Read the result
+
+| What the console shows | Meaning | Next step |
+| --- | --- | --- |
+| `201` and a path under `captures/hand-check/`, and the file shows in the repository | The upload works with the manifest unchanged. | Record "upload hand check passed" in the decisions log. Sprint 2 starts. |
+| `TypeError: Failed to fetch`, with a console error that names CORS or a blocked request | Chrome blocked the call. | Sprint 2 waits. Sprint 2 needs a host permission for `api.github.com`, and that permission is the product manager's decision. |
+| `401` | GitHub did not accept the token: a typing error, or an expired token. | Fix the token and run step 5 again. The result says nothing about Chrome. |
+| `403` or `404` | The token lacks Contents write on the inbox repository, or the owner or name is wrong. | Fix the token's repository access or the names, and run step 5 again. The result says nothing about Chrome. |
+
+### Clean up
+
+7. Revoke the token on the Fine-grained tokens page. Sprint 2's local configuration file gets a token of its own.
+8. Close the DevTools window. The token stays in its console history until then.
+9. Keep the inbox repository if sprint 2 will use it. Delete the `captures/hand-check/` file whenever you like.
 
 ## Verification
 
