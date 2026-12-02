@@ -13,9 +13,9 @@ const SUBMIT_MENU_ITEM = "dr-menu-submit";
 // A page can read a web-accessible file, and the inbox token goes in this file.
 const LOCAL_CONFIGURATION_FILE = "config.local.json";
 
-// Read on each use, never held: docs/design.md, "Feedback mode". Written as a
-// then chain with no await: the test suite reads the result within the call,
-// through a fetch stand-in that settles at once.
+// Read on each use, because the service worker holds no state (docs/design.md).
+// Written as a then chain with no await: the test suite reads the result
+// within the call, through a fetch stand-in that settles at once.
 function readFeedbackMode() {
   return fetch(chrome.runtime.getURL(LOCAL_CONFIGURATION_FILE))
     .then((response) => (response.ok ? response.json() : null))
@@ -54,14 +54,15 @@ async function openSidebarOnTab(tabId) {
   }
 }
 
-// A null answer comes from the content script's per-page cap; no answer
-// means no content script answered in that tab.
+// A capture is absent on a null answer, from the content script's per-page cap,
+// and on no answer: no content script in that tab, or a responder that failed.
+// The content script's own log buffer holds a row for the cap.
 function pullRedactedCapture(tabId) {
   readFeedbackMode().then((mode) => {
     if (mode === 0) return;
     DR_BUS.request('request:redactedCapture', {}, (capture) => {
       if (!capture) {
-        DR_LOG.debug(DR_LOG.formatRow('no redacted capture', { answer: capture === null ? 'cap' : 'none' }));
+        DR_LOG.debug(DR_LOG.formatRow('no redacted capture'));
         return;
       }
       // The inbox sink is not built yet, so the pull ends in this row.

@@ -709,7 +709,10 @@ function makeFakeElement(tagName, opts) {
       return child;
     },
     remove() { if (el.parentElement) el.parentElement.removeChild(el); },
-    contains(node) { return node === el || el.children.includes(node); },
+    contains(node) {
+      return node === el ||
+        el.children.some((child) => child === node || (typeof child.contains === 'function' && child.contains(node)));
+    },
     // One child per selector, so a test reaches the element the page grabbed.
     querySelector(selector) {
       if (!queried[selector]) {

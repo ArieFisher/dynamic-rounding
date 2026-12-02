@@ -284,20 +284,26 @@ function redactionStringsOf(value) {
       ['grid', 3, null]);
   });
 
-  withRightClickSandbox((ctx) => {
-    const built = rwBuildTable('native', [['Tami', '4,236,000']], { header: ['Name', 'Sales'] });
-    ctx.contextmenuHandler({ target: built.cell(0, 1) });
-    const other = rwBuildTable('grid', [['Ravi', '81,200'], ['Ana', '9,100']]);
-    ctx.contextmenuHandler({ target: other.cell(0, 1) });
-    // The table pillbox sits in the page body, outside its table.
-    const pillbox = ctx.tablePillboxes.get(built.table);
-    ctx.contextmenuHandler({ target: pillbox });
-    const answer = ctx.ask({ topic: 'request:redactedCapture' });
-    eq('redacted capture responder: a right-click on a table pillbox answers its table as the subject and leaves the active table as it was',
-      answer && [answer.subject && answer.subject.kind, answer.subject && answer.subject.rowCount, answer.elementChain,
-        ctx.model.getActiveTable() === other.table],
-      ['native', 2, null, true]);
-  });
+  // The table pillbox sits in the page body, outside its table. Its button
+  // holds the dot, and the dot holds the knob.
+  const PILLBOX_PARTS = [
+    ['the button', (button) => button],
+    ['the knob', (button) => button.children[0].children[0]],
+  ];
+  for (const [part, partOf] of PILLBOX_PARTS) {
+    withRightClickSandbox((ctx) => {
+      const built = rwBuildTable('native', [['Tami', '4,236,000']], { header: ['Name', 'Sales'] });
+      ctx.contextmenuHandler({ target: built.cell(0, 1) });
+      const other = rwBuildTable('grid', [['Ravi', '81,200'], ['Ana', '9,100']]);
+      ctx.contextmenuHandler({ target: other.cell(0, 1) });
+      ctx.contextmenuHandler({ target: partOf(ctx.tablePillboxes.get(built.table)) });
+      const answer = ctx.ask({ topic: 'request:redactedCapture' });
+      eq(`redacted capture responder: a right-click on ${part} of a table pillbox answers its table as the subject and leaves the active table as it was`,
+        answer && [answer.subject && answer.subject.kind, answer.subject && answer.subject.rowCount, answer.elementChain,
+          ctx.model.getActiveTable() === other.table],
+        ['native', 2, null, true]);
+    });
+  }
 
   withRightClickSandbox((ctx) => {
     const built = rwBuildTable('native', [['Tami', '4,236,000']], { header: ['Name', 'Sales'] });
@@ -408,16 +414,12 @@ const submitConfig = (fields) => JSON.stringify(Object.assign(
   eq('menu submit: the token appears in no tab message and no log row',
     JSON.stringify([answered.tabSends, answered.consoleCalls]).includes('TOKEN-SENTINEL-4417'), false);
 
-  const CASES = [
-    ['a null answer from the per-page cap', null, 'cap'],
-    ['no answer', undefined, 'none'],
-  ];
-  for (const [label, answer, word] of CASES) {
+  for (const [label, answer] of [['a null answer from the per-page cap', null], ['no answer', undefined]]) {
     const ctx = loadBackground({ localConfig: submitConfig({ feedbackMode: 1 }), answerTab: () => answer });
     ctx.listeners.menuClicked(SUBMIT_CLICK, { id: WORKER_HARNESS_TAB });
-    eq(`menu submit: ${label} ends the pull in one row naming it, with no remote call`,
+    eq(`menu submit: ${label} ends the pull in one no redacted capture row, with no remote call`,
       [ctx.consoleCalls.filter((c) => c.level === 'debug').map((c) => c.text), ctx.remoteCalls],
-      [['Dynamic Rounding: no redacted capture · answer: ' + word], []]);
+      [['Dynamic Rounding: no redacted capture'], []]);
   }
 })();
 
