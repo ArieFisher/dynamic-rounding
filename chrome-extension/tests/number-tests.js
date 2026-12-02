@@ -770,6 +770,23 @@ eq('roundTimeCell: an ISO date-time already in the result form is unchanged',
   }
 })();
 
+// --- A clock time after a dotted number is read, except after the first three groups of an IPv4 address ---
+
+(function clockTimeAfterADottedNumber() {
+  const cases = [
+    ['Duration 3.04:15:00', { simplifyTimes: false }, 'Duration 3.04:15:00'],
+    ['Uptime 12.05:44:10, 1,234 users', { simplifyTimes: false }, 'Uptime 12.05:44:10, 1,000 users'],
+    ['Duration 3.04:15:00', {}, 'Duration 3.04:00'],
+    ['Uptime 12.05:44:10, 1,234 users', {}, 'Uptime 12.06:00, 1,000 users'],
+    ['Host 192.168.1.1:53, 1,234 users', {}, 'Host 192.168.1.1:53, 1,000 users'],
+  ];
+  for (const [text, settingsPatch, expected] of cases) {
+    const named = Object.keys(settingsPatch).length > 0 ? ` with ${JSON.stringify(settingsPatch)}` : '';
+    eq(`clock time after a dotted number: "${text}"${named} becomes "${expected}"`,
+      simplifyColumn([text], settingsPatch), [expected]);
+  }
+})();
+
 // --- A letter after an ISO date-time makes it no ISO date-time ---
 
 (function isoDateTimeFollowedByALetter() {
@@ -1467,7 +1484,6 @@ eq('roundTimeCell: an ISO date-time already in the result form is unchanged',
     ['IPv4 address with a port number', '0.0.0.0:8080'],
     ['IPv4 address with a port number', '192.168.0.1:443'],
     ['IPv4 address with a port number', '10.0.0.1:65535'],
-    ['IPv4 address with a port number', '192.168.0.1:22'],
     ['IPv4 address with a port number', '192.168.1.1:53'],
     ['IPv4 address with a port number', '10.0.0.12:53'],
     ['host name with a port number', 'localhost:8080'],
@@ -1504,6 +1520,7 @@ eq('roundTimeCell: an ISO date-time already in the result form is unchanged',
     ['IPv6 address', '1020:3040::5060:7080'],
     ['IPv6 address', '1020::3040:5060:7080:9010:2030:4050'],
     ['IPv6 address', '2001:db8::8a2e:370:7334'],
+    ['IPv6 address after a label', 'IPv6:2001:db8::1'],
     ['IPv6 address in brackets', '[2001:db8::1]'],
     ['IPv6 address in brackets with a port number', '[2001:db8::1]:8080'],
     ['IPv6 address in brackets with a port number', '[2001:db8::8a2e:370:7334]:443'],

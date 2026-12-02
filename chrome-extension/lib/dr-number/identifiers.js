@@ -2,9 +2,9 @@
 
 /**
  * Identifier shapes: text shapes that identify a thing rather than state a
- * quantity — a phone number, an IP address, a web or email address, an
- * ISBN, a postal code, a digit run with a leading zero, or digit groups split
- * by whitespace outside thousands grouping.
+ * quantity — a phone number, an IP address, a host name with a port number, a
+ * web or email address, an ISBN, a postal code, a digit run with a leading
+ * zero, or digit groups split by whitespace outside thousands grouping.
  *
  * One check finds every identifier in a cell: findIdentifiers searches the
  * cell's text once for every shape and records, for each identifier it finds,
@@ -48,6 +48,16 @@ const SPAN_END = '(?![\\w]|\\.\\w)';
 // fill the cell. A digit run with a leading zero holds no whitespace, so it
 // counts inside text.
 const SPACED_DIGITS_ONLY_RE = /^(?=.*\s)[+\d\s]+$/;
+// A digit run followed by a comma or a dot and a digit is part of a larger
+// number ("012,345", "0123.45", the 12 of "10.0.0.1:12,345"), so no digit
+// shape ends there.
+const NOT_PART_OF_A_LARGER_NUMBER = '(?![.,]\\d)';
+// Where a shape whose first part takes a long unbroken run may start inside
+// text: after whitespace, an opening bracket, or at the text's start. A start
+// after every punctuation mark of a long unbroken string would read that
+// string again from each mark. A whole cell starts at the text's start, so
+// this edge never narrows it.
+const RUN_START = '(?<=^|[\\s(\\[])';
 
 // An identifier found anywhere inside text between the edges above.
 const spanRe = (pattern, flags = '') => new RegExp(`${SPAN_START}(?:${pattern})${SPAN_END}`, `${flags}g`);
@@ -86,22 +96,17 @@ const GROUPED_DIGITS_QUANTITY_RE = fillingRe(groupShapePattern(GROUP_SPACE_PATTE
 // numbers. IPv6: hex groups joined by colons, with "::" standing for one run
 // of zero groups. Every form short of eight groups needs a "::", so no clock
 // time ("12:30:45") matches. A port number belongs to the address: after an
-// IPv4 address ("0.0.0.0:8080"), and after an IPv6 address in square
-// brackets ("[2001:db8::1]:8080"), the form in which a bracket stands
-// between the address's last group and the port number.
+// IPv4 address ("0.0.0.0:8080"), and after an IPv6 address in square brackets
+// ("[2001:db8::1]:8080"). A bare IPv6 address takes no port number, since a
+// colon also joins its groups.
 const IPV4_OCTET = '(?:25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)';
 const IPV4_PATTERN = `${IPV4_OCTET}\\.${IPV4_OCTET}\\.${IPV4_OCTET}\\.${IPV4_OCTET}`;
-// A run followed by a comma and a digit is the first group of a larger number
-// ("10.0.0.1:12,345"), not a port number.
-const PORT_NUMBER_PATTERN = ':\\d{1,5}(?!,\\d)';
+const PORT_NUMBER_PATTERN = `:\\d{1,5}${NOT_PART_OF_A_LARGER_NUMBER}`;
 // The IPv6 group shapes (the full form, and every placement of one "::"
 // run), each built from bounded repeats of a fixed hex-group-plus-colon
 // atom — no group repeats another repeating group, so matching stays linear.
-// The regular expression engine takes the first form that matches, and an
-// early form matches a prefix of a longer address ("1020::3040" of
-// "1020::3040:5060"), so the closing lookahead fails a match that a colon and
-// a hex digit follow, and the engine tries the next form, up to the one that
-// takes every group.
+// The closing lookahead stops an early form from matching only a prefix of a
+// longer address ("1020::3040" of "1020::3040:5060").
 const IPV6_PATTERN = '(?:' + [
   '(?:[0-9a-fA-F]{1,4}:){7}[0-9a-fA-F]{1,4}',
   '(?:[0-9a-fA-F]{1,4}:){1,7}:',
@@ -113,33 +118,29 @@ const IPV6_PATTERN = '(?:' + [
   '[0-9a-fA-F]{1,4}:(?::[0-9a-fA-F]{1,4}){1,6}',
   ':(?:(?::[0-9a-fA-F]{1,4}){1,7}|:)',
 ].join('|') + ')(?!:[0-9a-fA-F])';
-const IP_ADDRESS_PATTERN = `${IPV4_PATTERN}(?:${PORT_NUMBER_PATTERN})?|\\[${IPV6_PATTERN}\\](?:${PORT_NUMBER_PATTERN})?|${IPV6_PATTERN}`;
+// A bare IPv6 address starts at a run's first group: a start at each later
+// group of a long run of hex groups joined by colons (a key fingerprint) would
+// try every form again there. A label before the address ("IPv6:2001:db8::1")
+// is no group of the run.
+const IPV6_RUN_START = '(?<!(?:^|[^\\w.])[0-9a-fA-F]{1,4}:)';
+const IP_ADDRESS_PATTERN = `(?:${IPV4_PATTERN}|\\[${IPV6_PATTERN}\\])(?:${PORT_NUMBER_PATTERN})?|${IPV6_RUN_START}${IPV6_PATTERN}`;
 
 // --- Host names with a port number ---
-// "localhost", or labels joined by dots whose last label is two or more
-// letters ("example.com", "db-1.prod.example.com"), then a colon and a port
-// number with nothing between them: "example.com:8080". The port number is
-// required: a host name alone holds no digit to keep. One word before a colon
-// is not a host name, so "Total:12345" keeps rounding. A file name has the
-// same shape, so a line number after it ("entry.js:148") stays as written too.
-// A host name starts only after whitespace, an opening bracket, or at the
-// text's start: a start after every dash of a long dashed string would read
-// that string again from each dash. Labels exclude the dot that joins them,
-// so a failed match reads each label at most twice more.
-const HOST_NAME_PATTERN = 'localhost|[a-z0-9-]+(?:\\.[a-z0-9-]+)*\\.[a-z]{2,}';
-const HOST_NAME_WITH_PORT_NUMBER_PATTERN = `(?<![^\\s(\\[])(?:${HOST_NAME_PATTERN})${PORT_NUMBER_PATTERN}`;
+// One word before a colon is not a host name, so "Total:12345" keeps
+// rounding. A file name has the same shape, so a line number after it
+// ("entry.js:148") stays as written too. Labels exclude the dot that joins
+// them, so a failed match reads each label at most twice more.
+const HOST_NAME_PATTERN = 'localhost|(?:[a-z0-9-]+\\.)+[a-z]{2,}';
+const HOST_NAME_WITH_PORT_NUMBER_PATTERN = `${RUN_START}(?:${HOST_NAME_PATTERN})${PORT_NUMBER_PATTERN}`;
 
 // --- Web and email addresses ---
 // A URL prefix (http://, https://, www.) followed by anything non-blank, or
 // a bare name@domain.tld shape. The domain's labels exclude the dot that
 // joins them, so each character has one place to match. An email address
-// starts only after whitespace or at the text's start: its name part takes
-// any non-blank character, so inside text a start at every punctuation mark
-// of a long unbroken string would read that string again from each one. A
-// whole cell starts at the text's start, so that edge never narrows it.
+// starts at a run start: its name part takes any non-blank character.
 const WEB_PATTERN = 'https?:\\/\\/\\S+|www\\.\\S+';
 const EMAIL_PATTERN = '[^\\s@]+@[^\\s@.]+(?:\\.[^\\s@.]+)+';
-const WEB_OR_EMAIL_PATTERN = `${WEB_PATTERN}|(?<!\\S)(?:${EMAIL_PATTERN})`;
+const WEB_OR_EMAIL_PATTERN = `${WEB_PATTERN}|${RUN_START}(?:${EMAIL_PATTERN})`;
 
 // --- ISBN-10 and ISBN-13 ---
 // An optional "ISBN" word (with an optional "-10"/"-13" and an optional
@@ -177,11 +178,10 @@ const POSTAL_CODE_PATTERN = [
 // an account number or a US ZIP code in New England ("02134") often is. "0"
 // is not this shape, since no digit follows its zero, and "0.5" and "0.0625"
 // are not, since a decimal mark follows their zero. The run carries no group
-// mark and no decimal mark: a run followed by a comma or a dot and a digit
-// ("0123.45", "012,345") is not this shape. A sentence's comma or period
+// mark and no decimal mark. A sentence's comma or period
 // after the run ("ID 0000123, late") still ends it. A run that is one group of a larger number ("034" in "1,034" or
 // "1 034 567") is not an identifier either.
-const LEADING_ZERO_PATTERN = '0\\d+(?![.,]\\d)';
+const LEADING_ZERO_PATTERN = `0\\d+${NOT_PART_OF_A_LARGER_NUMBER}`;
 
 // The {start, end} of every run the pattern that finds a number inside text
 // (numbers-in-text.js) takes as one number, in text order. That pattern is

@@ -157,10 +157,10 @@ function isAmbiguousDate(date) {
 
 // The one clock-time shape: HH:MM or HH:MM:SS, a one- or two-digit hour and
 // two-digit minutes and seconds, with no digit or colon on either side, so
-// "16:9" and "123:45" never read as times. No hour starts right after a digit
-// and a dot either: there it is the last part of a dotted number, so the last
-// octet and port number of "192.168.1.1:22" never read as a time.
-const CLOCK_TIME_SOURCE = '(?<![\\d:]|\\d\\.)(?<hour>\\d{1,2}):(?<minute>\\d{2})(?::(?<second>\\d{2}))?(?![\\d:])';
+// "16:9" and "123:45" never read as times. No hour starts after the first
+// three groups of an IPv4 address, so the last group and port number of
+// "192.168.1.1:22" never read as a time.
+const CLOCK_TIME_SOURCE = '(?<![\\d:]|\\d\\.\\d{1,3}\\.\\d{1,3}\\.)(?<hour>\\d{1,2}):(?<minute>\\d{2})(?::(?<second>\\d{2}))?(?![\\d:])';
 // An AM/PM, after optional whitespace, as its own token.
 const MERIDIEM_SOURCE = '\\s*[aApP]\\.?[mM]\\.?(?![A-Za-z])';
 const CLOCK_TIME_RE = new RegExp(CLOCK_TIME_SOURCE + '(?<meridiem>' + MERIDIEM_SOURCE + ')?', 'g');
