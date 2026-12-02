@@ -227,13 +227,11 @@ DR_BUS.respond('request:captureState', () => buildCaptureStateResponse());
 const REDACTED_CAPTURE_ANSWERS_PER_PAGE = 10;
 let redactedCaptureAnswers = 0;
 DR_BUS.respond('request:redactedCapture', () => {
-  if (redactedCaptureAnswers >= REDACTED_CAPTURE_ANSWERS_PER_PAGE) {
-    if (redactedCaptureAnswers === REDACTED_CAPTURE_ANSWERS_PER_PAGE) {
-      DR_LOG.debug(DR_LOG.formatRow('redacted capture cap', { answers: redactedCaptureAnswers }));
-      redactedCaptureAnswers++;
-    }
-    return null;
+  if (redactedCaptureAnswers === REDACTED_CAPTURE_ANSWERS_PER_PAGE) {
+    DR_LOG.debug(DR_LOG.formatRow('redacted capture cap', { answers: redactedCaptureAnswers }));
+    redactedCaptureAnswers++;
   }
+  if (redactedCaptureAnswers > REDACTED_CAPTURE_ANSWERS_PER_PAGE) return null;
   const capture = buildRedactedCaptureResponse();
   redactedCaptureAnswers++;
   return capture;
@@ -678,8 +676,13 @@ function buildCaptureStateResponse(deps) {
 // removed, or one that never passed the data test, holds no place, and the
 // capture holds the elements above the spot instead.
 function buildRedactedCaptureResponse() {
-  const state = buildCaptureStateResponse();
-  const subjectIndex = DR_MODEL.getRegisteredTables().indexOf(lastRightClickSubject);
+  const subject = lastRightClickSubject;
+  // A redacted capture keeps the subject's placement record alone, so the
+  // other tables' placement reads would walk the page for nothing.
+  const state = buildCaptureStateResponse({
+    placementFor: (table) => (table === subject ? readTablePillboxPlacement(table) : null),
+  });
+  const subjectIndex = DR_MODEL.getRegisteredTables().indexOf(subject);
   if (subjectIndex !== -1) {
     return DR_CAPTURE.redactCapture(state, { subjectIndex, elementChain: null, elementChainCut: null });
   }

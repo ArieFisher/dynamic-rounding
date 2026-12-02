@@ -2684,14 +2684,28 @@ const CAPTURE_PAGE_ANSWER = {
 };
 
 /**
- * A promise stand-in that answers at once, so a test finishes a capture
- * without waiting on the microtask queue.
+ * A promise stand-in that has already settled and runs each handler within
+ * the then call. The suite reads every result before its report prints, and a
+ * real promise would run the handlers after the report. Like a promise, then
+ * returns a settled stand-in, so calls chain, and a missing handler passes the
+ * value through.
  * @param {boolean} resolves - true to answer with the value, false to fail with it.
  * @param {*} value - The answer or the reason.
  * @returns {{then: Function}} The stand-in.
  */
 function settledThenable(resolves, value) {
-  return { then(ok, fail) { (resolves ? ok : fail)(value); } };
+  return {
+    then(onOk, onFail) {
+      const handler = resolves ? onOk : onFail;
+      if (!handler) return settledThenable(resolves, value);
+      try {
+        const result = handler(value);
+        return result && typeof result.then === 'function' ? result : settledThenable(true, result);
+      } catch (e) {
+        return settledThenable(false, e);
+      }
+    },
+  };
 }
 
 /**
@@ -4004,24 +4018,6 @@ function captureAdapterFor(table) {
 const WORKER_HARNESS_TAB = 7;
 const WORKER_HARNESS_ORIGIN = 'chrome-extension://worker-harness/';
 
-// A promise stand-in that has already settled and runs each handler within
-// the then call. The suite reads every result before its report prints, and a
-// real promise would run the handlers after the report.
-function settledAtOnce(ok, value) {
-  return {
-    then(onOk, onFail) {
-      const handler = ok ? onOk : onFail;
-      if (!handler) return settledAtOnce(ok, value);
-      try {
-        const result = handler(value);
-        return result && typeof result.then === 'function' ? result : settledAtOnce(true, result);
-      } catch (e) {
-        return settledAtOnce(false, e);
-      }
-    },
-  };
-}
-
 // The worker runs on the bus and the log module, so their sources go into the
 // same function scope ahead of it, standing in for the importScripts the
 // browser runs. The stub's chrome interfaces follow Chrome's callback
@@ -4051,14 +4047,14 @@ function loadBackground({
   const fetchStub = (url) => {
     if (!String(url).startsWith(WORKER_HARNESS_ORIGIN)) {
       remoteCalls.push(url);
-      return settledAtOnce(false, new TypeError('remote call in the worker harness'));
+      return settledThenable(false, new TypeError('remote call in the worker harness'));
     }
     if (url !== WORKER_HARNESS_ORIGIN + 'config.local.json' || localConfig === null) {
-      return settledAtOnce(false, new TypeError('Failed to fetch'));
+      return settledThenable(false, new TypeError('Failed to fetch'));
     }
-    return settledAtOnce(true, {
+    return settledThenable(true, {
       ok: true,
-      json: () => settledAtOnce(true, null).then(() => JSON.parse(localConfig)),
+      json: () => settledThenable(true, null).then(() => JSON.parse(localConfig)),
     });
   };
   const chromeStub = {
