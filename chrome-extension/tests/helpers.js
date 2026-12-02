@@ -635,11 +635,11 @@ function makeSortKeyCell(segments, rendered) {
 
 // The one box rule: an element's box starts at `initial` (zero where a field
 // is missing), a test changes it with setBox, and getBoundingClientRect
-// reports it with its right and bottom edges, as a page does.
+// reports it as makeBoxRect does.
 function giveBox(el, initial) {
   let box = Object.assign({ left: 0, top: 0, width: 0, height: 0 }, initial);
   el.setBox = (next) => { box = Object.assign({}, box, next); };
-  el.getBoundingClientRect = () => Object.assign({}, box, { right: box.left + box.width, bottom: box.top + box.height });
+  el.getBoundingClientRect = () => makeBoxRect(box.top, box.left, box.width, box.height);
   return el;
 }
 
@@ -3250,8 +3250,8 @@ function rwDrawTable(kind, sections, opts) {
     const tag = isNative ? (cell.header ? 'th' : 'td') : 'div';
     const nested = cell.nested ? [rwDrawTable(kind, cell.nested.sections, cell.nested.opts).table] : [];
     const el = rwEl(tag, attrs, rwPieces(cell.pieces).concat(nested));
-    // A native cell answers its spans as properties, the way the browser
-    // reflects the attributes: 1 with no attribute.
+    // A native cell answers its spans as properties: the value the spec
+    // gives, copied as written, or 1 with none.
     if (isNative) {
       el.colSpan = cell.colSpan === undefined ? 1 : cell.colSpan;
       el.rowSpan = cell.rowSpan === undefined ? 1 : cell.rowSpan;
@@ -3288,14 +3288,7 @@ function rwDrawTable(kind, sections, opts) {
   return { table, sectionEls: wrappers.map((wrapper) => wrapper || table) };
 }
 
-/**
- * Simplify a drawn table under the default settings with `patch` on top, and
- * return the text each row's cells hold afterwards, row by row.
- *
- * @param {object} table
- * @param {object} [patch]
- * @returns {string[][]}
- */
+// Rows are found by tag, role, or vendor class, so a row with none of them is not read.
 function writtenRowsAfterPass(table, patch) {
   try {
     roundTableUnder(table, Object.assign({}, DR_DEFAULTS, patch));

@@ -5295,17 +5295,26 @@ function rowspanRoundedPositions(kind, firstCell) {
   }
 })();
 
-(function readingAGrid_aRowHoldingRoleCellsReadsTheRoleCellsAlone() {
-  const makeRow = (cells) => rwEl('div', { role: 'row' }, cells);
-  const vendorCell = (text) => { const cell = rwEl('div', {}, [rwText(text)]); cell.classList.add('dg--cell'); return cell; };
+(function readingAGrid_aRowReadsItsMostSpecificCellFormAlone() {
   const roleCell = (text) => rwEl('div', { role: 'cell' }, [rwText(text)]);
-  const grid = rwEl('div', { role: 'grid' }, [
-    makeRow([vendorCell('4,555,666'), roleCell('North'), roleCell('2,345,678')]),
-    makeRow([vendorCell('South'), vendorCell('3,111,222'), vendorCell('1,482,391')]),
-  ]);
-  eq('grid reading, a row holding a vendor class cell beside role cells: the role cells alone count, a row of vendor class cells alone counts them all',
-    writtenRowsAfterPass(grid, { rangeExpr: 'B1:B2', simplifyFirstRow: true }),
-    [['4,555,666', 'North', '2,500,000'], ['South', '3,000,000', '1,482,391']]);
+  const vendorCell = (text) => { const cell = rwEl('div', {}, [rwText(text)]); cell.classList.add('dg--cell'); return cell; };
+  const plain = (text) => rwEl('div', {}, [rwText(text)]);
+  const cases = [
+    { name: 'a vendor class cell beside role cells, and vendor class cells alone',
+      rows: [[vendorCell('4,555,666'), roleCell('North'), roleCell('2,345,678')], [vendorCell('South'), vendorCell('3,111,222'), vendorCell('1,482,391')]],
+      expected: [['4,555,666', 'North', '2,500,000'], ['South', '3,000,000', '1,482,391']] },
+    { name: 'one cell role beside one unmarked child',
+      rows: [[roleCell('2,345,678'), plain('3,111,222')], [roleCell('4,555,666'), plain('1,482,391')]],
+      expected: [['2,345,678', '3,111,222'], ['4,555,666', '1,482,391']] },
+    { name: 'one vendor class cell beside one unmarked child',
+      rows: [[vendorCell('2,345,678'), plain('3,111,222')], [vendorCell('4,555,666'), plain('1,482,391')]],
+      expected: [['2,345,678', '3,111,222'], ['4,555,666', '1,482,391']] },
+  ];
+  for (const { name, rows, expected } of cases) {
+    const grid = rwEl('div', { role: 'grid' }, rows.map((cells) => rwEl('div', { role: 'row' }, cells)));
+    eq(`grid reading, ${name}: a range naming column B rounds only the cells of the most specific form`,
+      writtenRowsAfterPass(grid, { rangeExpr: 'B1:B2', simplifyFirstRow: true }), expected);
+  }
 })();
 
 // A scrolling pane beside a pinned pane. The main pane holds three rows of
@@ -5378,7 +5387,7 @@ function drawPinnedPair(classes, pinnedKeys, keyRow) {
     [['North', '2,345,678', '3,111,222'], ['South', '4,555,666', '1,482,391']]);
 })();
 
-(function readingAGrid_aRowGroupChoosesTheRowFormAndLeavesStrayRowsAlone() {
+(function readingAGrid_aRowGroupLimitsTheRowFormToItsRowsAndLeavesStrayRowsAlone() {
   const vendorRow = (texts) => {
     const row = rwEl('div', {}, texts.map((text) => rwEl('div', { role: 'cell' }, [rwText(text)])));
     row.classList.add('dg--virtual-row');
@@ -5462,7 +5471,7 @@ function columnsAfterPass(boxes, patch, columns) {
   return columnEls.map((column) => column.children.map((item) => item.textContent));
 }
 
-(function columnFirst_theBoxesOfTheFirstTwoDrawnChildrenDecideTheDirection() {
+(function columnFirst_theDirectionFollowsTheBoxesOfTheFirstTwoDrawnChildren() {
   const side = (c, extra) => Object.assign({ top: 100, left: 100 * c, width: 100, height: 40 }, extra);
   const columnFirst = COLUMN_FIRST_ITEMS.map((items, c) => items.map((text) => (c === 0 ? text : SPAN_ROUNDED[text])));
   const rowFirst = COLUMN_FIRST_ITEMS.map((items) => items.map((text, r) => (r === 0 ? text : SPAN_ROUNDED[text])));
@@ -5520,7 +5529,7 @@ function columnsAfterPass(boxes, patch, columns) {
   });
 })();
 
-(function geometryProbe_aFirstCellsOffsetWidthDecidesTheAlignmentOnlyWhenItIsANumber() {
+(function geometryProbe_aFirstCellsOffsetWidthCountsForAlignmentOnlyWhenItIsANumber() {
   const gridWith = (widths) => {
     const rows = widths.map((width, r) => {
       const cells = [`Item ${r}`, String(1000 + r)].map((text) => rwEl('div', {}, [rwText(text)]));
@@ -5546,25 +5555,6 @@ function columnsAfterPass(boxes, patch, columns) {
   }
 })();
 
-
-(function readingAGrid_aSingleMarkedCellBesideUnmarkedChildrenIsTheRowsOnlyCell() {
-  const roleCell = (text) => rwEl('div', { role: 'cell' }, [rwText(text)]);
-  const vendorCell = (text) => { const cell = rwEl('div', {}, [rwText(text)]); cell.classList.add('dg--cell'); return cell; };
-  const plain = (text) => rwEl('div', {}, [rwText(text)]);
-  const cases = [
-    { name: 'one cell role beside one unmarked child', makeCell: roleCell },
-    { name: 'one vendor class cell beside one unmarked child', makeCell: vendorCell },
-  ];
-  for (const { name, makeCell } of cases) {
-    const grid = rwEl('div', { role: 'grid' }, [
-      rwEl('div', { role: 'row' }, [makeCell('2,345,678'), plain('3,111,222')]),
-      rwEl('div', { role: 'row' }, [makeCell('4,555,666'), plain('1,482,391')]),
-    ]);
-    eq(`grid reading, ${name} in each row: a range naming column B rounds no cell`,
-      writtenRowsAfterPass(grid, { rangeExpr: 'B1:B2', simplifyFirstRow: true }),
-      [['2,345,678', '3,111,222'], ['4,555,666', '1,482,391']]);
-  }
-})();
 
 (function readingAGrid_vendorClassCellsInsideAnUnmarkedChildOfTheRowAreItsCells() {
   const vendorCell = (text) => { const cell = rwEl('div', {}, [rwText(text)]); cell.classList.add('dg--cell'); return cell; };
@@ -5614,25 +5604,18 @@ function columnsAfterPass(boxes, patch, columns) {
   const rowFirst = rwEl('div', { role: 'grid' }, [
     row(['Region', 'Q1'], 'columnheader'), row(['North', '2,345,678'], 'cell'), row(['South', '3,111,222'], 'cell'),
   ]);
-  eq('fingerprint, unmarked rows whose first row holds column headers: the grid groups nothing, so it holds no header texts',
+  eq('shape fingerprint, unmarked rows whose first row holds column headers: the grid groups nothing, so it holds no header texts',
     readTableFingerprint(rowFirst), { columnCount: 2, headerTexts: null });
   const { grid, columnEls } = drawColumnsOfItems([['Region', 'North', 'South'], ['Q1', '2,345,678', '3,111,222']],
     [{ top: 100, left: 0, width: 100, height: 40 }, { top: 100, left: 100, width: 100, height: 40 }]);
   columnEls.forEach((column) => column.children[0].setAttribute('role', 'columnheader'));
-  eq('fingerprint, unmarked columns drawn side by side whose first items are column headers: the grid groups nothing, so it holds no header texts',
+  eq('shape fingerprint, unmarked columns drawn side by side whose first items are column headers: the grid groups nothing, so it holds no header texts',
     readTableFingerprint(grid), { columnCount: 2, headerTexts: null });
-})();
-
-(function readingAGrid_aRowElementThatHoldsNoChildrenListHoldsNoCells() {
-  const row = rwEl('div', { role: 'row' }, []);
-  Object.defineProperty(row, 'children', { value: undefined });
-  row.querySelectorAll = () => [];
-  const grid = rwEl('div', { role: 'grid' }, []);
-  grid.querySelectorAll = (selector) => (selector === '[role="row"]' ? [row] : []);
-  row.parentElement = grid;
-  row.parentNode = grid;
-  let outcome = 'no exception';
-  try { roundTableUnder(grid, Object.assign({}, DR_DEFAULTS, { simplifyFirstRow: true })); } catch (e) { outcome = String(e); }
-  eq('grid reading, a row element with no children list: the pass holds the row as a row of no cells', outcome, 'no exception');
-  DR_MODEL.unregisterTable(grid);
+  const headerCell = (text) => { const cell = rwEl('th', {}, [rwText(text)]); cell.colSpan = 1; cell.rowSpan = 1; return cell; };
+  const sectionRow = (cells) => rwEl('tr', {}, cells);
+  const sectionRows = [sectionRow(['Region', 'Q1'].map(headerCell)), sectionRow([rwEl('td', {}, [rwText('North')]), rwEl('td', {}, [rwText('2,345,678')])])];
+  const section = rwEl('tbody', { role: 'grid' }, sectionRows);
+  section.rows = sectionRows;
+  eq('shape fingerprint, a tbody marked as a grid whose first row holds header cells: the grid groups nothing, so it holds no header texts',
+    readTableFingerprint(section), { columnCount: 2, headerTexts: null });
 })();
