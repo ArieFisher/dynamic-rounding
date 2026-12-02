@@ -5128,6 +5128,16 @@ TSLA,75,"248.09","18,606.75"
           Press it again to move them back.</li>
         <li><b>Scroll the page itself.</b> Expect: the table pillboxes in view move
           with the area.</li>
+        <li><b>Scroll the area until the native table's top is in view and the grid
+          sits below the area's bottom edge. Right-click the native table, open the
+          sidebar, and save a capture.</b> Expect: the capture's "Table pillbox
+          placement" section shows the window's size and scroll offset, and one
+          entry for each table the page registered. The native table's entry reads
+          "shown", with a drawn box whose left and top sit 12 px left of and above
+          its spot, and the area among the boxes around the table, with overflow
+          "auto / auto". The grid's entry reads "hidden (clipped)", with no drawn
+          box. A failure shows a registered table with no entry, or a drawn box
+          away from its spot while the table pillbox sits on its table.</li>
       </ol>
     </details>
 
