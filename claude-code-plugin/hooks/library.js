@@ -1104,8 +1104,9 @@ const withNumberMarks = (formatted) => {
 /**
  * Identifier shapes: text shapes that identify a thing rather than state a
  * quantity — a phone number, an IP address, a host name with a port number, a
- * web or email address, an ISBN, a postal code, a digit run with a leading
- * zero, or digit groups split by whitespace outside thousands grouping.
+ * colon-joined run, a web or email address, an ISBN, a postal code, a digit
+ * run with a leading zero, or digit groups split by whitespace outside
+ * thousands grouping.
  *
  * One check finds every identifier in a cell: findIdentifiers searches the
  * cell's text once for every shape and records, for each identifier it finds,
@@ -1219,12 +1220,24 @@ const IPV6_PATTERN = '(?:' + [
   '[0-9a-fA-F]{1,4}:(?::[0-9a-fA-F]{1,4}){1,6}',
   ':(?:(?::[0-9a-fA-F]{1,4}){1,7}|:)',
 ].join('|') + ')(?!:[0-9a-fA-F])';
-// A bare IPv6 address starts at a run's first group: a start at each later
-// group of a long run of hex groups joined by colons (a key fingerprint) would
-// try every form again there. A label before the address ("IPv6:2001:db8::1")
-// is no group of the run.
-const IPV6_RUN_START = '(?<!(?:^|[^\\w.])[0-9a-fA-F]{1,4}:)';
-const IP_ADDRESS_PATTERN = `(?:${IPV4_PATTERN}|\\[${IPV6_PATTERN}\\])(?:${PORT_NUMBER_PATTERN})?|${IPV6_RUN_START}${IPV6_PATTERN}`;
+// A shape made of groups joined by colons starts at the run's first group: a
+// start at each later group of a long run (a key fingerprint) would read the
+// run again from there. A label before the run ("IPv6:2001:db8::1",
+// "MD5:43:51:...") is no group of it, since a letter or digit touches the
+// label's last hex characters.
+const COLON_RUN_START = '(?<!(?:^|[^\\w.])[0-9a-fA-F]+:)';
+const IP_ADDRESS_PATTERN = `(?:${IPV4_PATTERN}|\\[${IPV6_PATTERN}\\])(?:${PORT_NUMBER_PATTERN})?|${COLON_RUN_START}${IPV6_PATTERN}`;
+
+// --- Colon-joined runs ---
+// Digit groups joined by colons with no space name a thing or a proportion,
+// not one quantity: a verse ("John 3:16"), a ratio ("16:9", "100:250:375"), a
+// timestamp past 99 hours ("125:30:00"). A clock time is read before any
+// identifier, so it follows the times switch. Three or more hex groups joined
+// by colons are a key fingerprint or a MAC address, whose digit groups sit
+// between letter groups ("43:a1:12:b5"). A word or a single letter before a
+// colon is no group, so "Total:12345" and "Grade B:85" keep rounding. The
+// hex form comes first, so a fingerprint is one run, not its first digits.
+const COLON_JOINED_RUN_PATTERN = `${COLON_RUN_START}(?:[0-9a-fA-F]{1,4}(?::[0-9a-fA-F]{1,4}){2,}|\\d+(?::\\d+)+)`;
 
 // --- Host names with a port number ---
 // One word before a colon is not a host name, so "Total:12345" keeps
@@ -1309,6 +1322,7 @@ const IDENTIFIER_SHAPES = [
   { name: 'grouped-digits', fillsOnly: (text, digitsSpanPieces) => !digitsSpanPieces && GROUPED_DIGITS_RE.test(text) },
   { name: 'ip-address', span: spanRe(IP_ADDRESS_PATTERN) },
   { name: 'host-name-with-port-number', span: spanRe(HOST_NAME_WITH_PORT_NUMBER_PATTERN, 'i') },
+  { name: 'colon-joined-run', span: spanRe(COLON_JOINED_RUN_PATTERN) },
   { name: 'web-or-email-address', span: spanRe(WEB_OR_EMAIL_PATTERN, 'i') },
   {
     name: 'isbn',

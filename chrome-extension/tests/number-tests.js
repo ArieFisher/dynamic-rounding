@@ -744,15 +744,21 @@ eq('roundTimeCell: an ISO date-time already in the result form is unchanged',
   }
 })();
 
-// --- A digit after the minutes or seconds leaves the text with no clock time ---
+// --- Digits joined by colons stay as written, and a clock time among them follows the times switch ---
 
-(function clockTimeFollowedByADigit() {
+(function colonJoinedDigits() {
   const cases = [
-    ['12:345',      '10:350'],
-    ['9:456 units', '9:450 units'],
+    ['12:345', {}, '12:345'],
+    ['9:456 units', {}, '9:456 units'],
+    ['John 3:16', { simplifyTimes: false }, 'John 3:16'],
+    ['John 3:16', {}, 'John 3:00'],
+    ['Total:12345', {}, 'Total:10,000'],
+    ['Grade B:8512', {}, 'Grade B:8,500'],
+    ['Face:12345', {}, 'Face:10,000'],
   ];
-  for (const [text, expected] of cases) {
-    eq(`"${text}" holds no clock time and becomes "${expected}"`, simplifyColumn([text], {}), [expected]);
+  for (const [text, settingsPatch, expected] of cases) {
+    const named = Object.keys(settingsPatch).length > 0 ? ` with ${JSON.stringify(settingsPatch)}` : '';
+    eq(`digits joined by colons: "${text}"${named} becomes "${expected}"`, simplifyColumn([text], settingsPatch), [expected]);
   }
 })();
 
@@ -1521,6 +1527,14 @@ eq('roundTimeCell: an ISO date-time already in the result form is unchanged',
     ['IPv6 address', '1020::3040:5060:7080:9010:2030:4050'],
     ['IPv6 address', '2001:db8::8a2e:370:7334'],
     ['IPv6 address after a label', 'IPv6:2001:db8::1'],
+    ['colon-joined run', '16:9:4'],
+    ['colon-joined run', '100:250:375'],
+    ['colon-joined run', '12345:678:9'],
+    ['colon-joined run', '125:30:00'],
+    ['colon-joined run', '1250:300'],
+    ['key fingerprint', 'MD5:43:51:43:a1:b5:fc:8b:b7:0a:3a:a9:b1:0f:66:73:a8'],
+    ['key fingerprint', '12:34:56:78:90:12:34:56:78'],
+    ['key fingerprint', 'fc:12:ab:cd'],
     ['IPv6 address in brackets', '[2001:db8::1]'],
     ['IPv6 address in brackets with a port number', '[2001:db8::1]:8080'],
     ['IPv6 address in brackets with a port number', '[2001:db8::8a2e:370:7334]:443'],
