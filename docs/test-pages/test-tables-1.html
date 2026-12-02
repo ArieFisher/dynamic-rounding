@@ -3258,7 +3258,8 @@ TSLA,75,"248.09","18,606.75"
         notation. The lens preview holds samples from the <span class="col">Count</span>
         column and none from the identifiers. The web address with a date and
         a time stays whole whatever the date and time switches hold; a failure
-        shows 2025 in place of its date.</p>
+        shows 2025 in place of its date. The host name with a date in its path
+        stays whole too; a failure shows 2020 in place of its date.</p>
     </details>
 
     <!--
@@ -3305,7 +3306,9 @@ TSLA,75,"248.09","18,606.75"
       identifier beside a count.</p>
     <p class="expect tester-note">Press each table pillbox on. Expect: in each <span class="col">Text</span> cell down to
       "Account number, leading zero", the identifier stays as written and the
-      count beside it rounds, on both tables. The last three rows round every number in their
+      count beside it rounds, on both tables. The date in the path of
+      "example.com:8080/2020-07-21/post" stays whatever the dates switch holds;
+      a failure shows 2020 in place of its date. The last three rows round every number in their
       <span class="col">Text</span> cell. That result follows a design choice still open: digit groups
       split by whitespace count as an identifier only when they fill the whole
       cell, and an ISBN inside words needs the word "ISBN".</p>
@@ -3377,6 +3380,13 @@ TSLA,75,"248.09","18,606.75"
           ['IP address, v6, with a port number', '[2001:db8::1]:8080', '127,406'],
           ['Host name with a port number', 'example.com:8080', '715,382'],
           ['localhost with a port number', 'localhost:8080', '264,019'],
+          ['Host name with digits', 'db-12.prod.example.com', '529,184'],
+          ['Host name with a path', 'example.com/users/4217', '803,617'],
+          ['localhost with a port number and a query', 'localhost:3000?q=12', '146,925'],
+          ['Host name with a port number, a date in its path', 'example.com:8080/2020-07-21/post', '372,058'],
+          ['IP address with a port number and a path', '10.0.0.1:8080/item/123', '691,443'],
+          ['IP address, v6, ending in v4', '64:ff9b::192.0.2.33', '458,270'],
+          ['File name', 'report-2024.pdf', '217,836'],
           ['File name with a line number', 'entry.js:148', '39,875'],
           ['Ratio', '100:250:375', '512,734'],
           ['Key fingerprint', 'MD5:43:51:43:a1:b5:fc:8b:b7:0a:3a:a9:b1:0f:66:73:a8', '61,208'],
@@ -3410,6 +3420,12 @@ TSLA,75,"248.09","18,606.75"
           ['IP address, v6, with a port number', 'Host [2001:db8::1]:8080 served 127,406 requests', '127,953'],
           ['Host name with a port number', 'Host example.com:8080 served 715,382 requests', '715,904'],
           ['localhost with a port number', 'Host localhost:8080 served 264,019 requests', '264,553'],
+          ['Host name with digits', 'Host db-12.prod.example.com served 529,184 requests', '529,610'],
+          ['Host name with a path', 'Endpoint example.com/users/4217 served 803,617 requests', '803,240'],
+          ['localhost with a port number and a query', 'Endpoint localhost:3000?q=12 served 146,925 requests', '146,380'],
+          ['Host name with a port number, a date in its path', 'See example.com:8080/2020-07-21/post for 372,058 views', '372,914'],
+          ['IP address with a port number and a path', 'Endpoint 10.0.0.1:8080/item/123 served 691,443 requests', '691,107'],
+          ['IP address, v6, ending in v4', 'Host 64:ff9b::192.0.2.33 served 458,270 requests', '458,822'],
           ['Ratio', 'Mixed 100:250:375 for 512,734 batches', '512,190'],
           ['Key fingerprint', 'Key MD5:43:51:43:a1:b5:fc:8b:b7:0a:3a:a9:b1:0f:66:73:a8 signs 61,208 files', '61,977'],
           ['Web address', 'See https://example.com/item/123 for 431,552 rows', '431,017'],

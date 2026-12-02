@@ -1247,7 +1247,7 @@
     // write-back.js
     'formatNumber', 'groupedNumberText',
     // identifiers.js
-    'findIdentifiers', 'isWebOrEmailAddressCell', 'matchIdentifierShape', 'getIdentifierMaskedRanges',
+    'findIdentifiers', 'getAddressRanges', 'matchIdentifierShape', 'getIdentifierMaskedRanges',
   ].sort();
 
   eq('lib/dr-number/index.js: DR_NUMBER holds exactly the listed top-level function names',

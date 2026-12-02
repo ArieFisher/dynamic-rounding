@@ -65,22 +65,23 @@ const valuesRead = ({ isoPairs, dates, times }) =>
 
 /**
  * Every date and time in the text (readDatesAndTimes), with isHeld: true on
- * each one that overlaps a markup range. A value only partly inside a link
- * ("<a>Jan 15</a>, 2024") is held whole. A held value keeps its place in its
- * ISO date-time and among the cell's clock times, so the rules that read the
- * values together still see it (dateTimeStretches).
+ * each one that overlaps a held range: a markup range or an address. A value
+ * only partly inside a link ("<a>Jan 15</a>, 2024") is held whole. A held
+ * value keeps its place in its ISO date-time and among the cell's clock times,
+ * so the rules that read the values together still see it
+ * (dateTimeStretches).
  *
  * findDates reads a bare year only when the text holds nothing else, so a
  * year beside a held date ("<a>2023-01-01</a> 2024") reads only once the held
  * values are blanked. That second read runs once: a bare year fills the text,
  * so no third value can follow it.
  */
-function readDatesAndTimesHoldingMarkup(text, superscriptRanges, markupRanges) {
-  const isInMarkup = (v) => overlapsMaskedRange(markupRanges, v.start, v.end);
-  const mark = (v) => (isInMarkup(v) ? { ...v, isHeld: true } : v);
+function readDatesAndTimesHoldingRanges(text, superscriptRanges, heldRanges) {
+  const isInHeldRange = (v) => overlapsMaskedRange(heldRanges, v.start, v.end);
+  const mark = (v) => (isInHeldRange(v) ? { ...v, isHeld: true } : v);
   const read = readDatesAndTimes(text, superscriptRanges);
   const values = valuesRead(read);
-  const heldValues = values.filter(isInMarkup);
+  const heldValues = values.filter(isInHeldRange);
   const datesBesideHeld = heldValues.length === 0 ? [] : (findDates(blankRanges(text, heldValues)) || [])
     .filter((d) => !overlapsMaskedRange(values, d.start, d.end));
   return {
@@ -92,13 +93,13 @@ function readDatesAndTimesHoldingMarkup(text, superscriptRanges, markupRanges) {
 
 /**
  * The date and time stretches among the values read, each under its own
- * switch. A value in a markup range, an impossible date or time, a time
- * followed by a decimal fraction, and a clock time with no AM/PM in a cell
- * that holds a clock time with one ("12:45" in "12:45 - 1:30 PM") are held. A
- * held clock time with an AM/PM still counts for that last rule. When an ISO
- * date-time's date changes and its time is held, the date stretch covers the
- * separator too, and its separator field holds the separator's span, so the
- * table step writes a space in its place.
+ * switch. A value in a markup range or an address, an impossible date or
+ * time, a time followed by a decimal fraction, and a clock time with no AM/PM
+ * in a cell that holds a clock time with one ("12:45" in "12:45 - 1:30 PM")
+ * are held. A held clock time with an AM/PM still counts for that last rule.
+ * When an ISO date-time's date changes and its time is held, the date stretch
+ * covers the separator too, and its separator field holds the separator's
+ * span, so the table step writes a space in its place.
  */
 function dateTimeStretches({ isoPairs, dates, times }, options) {
   const isDateChanged = (d) => options.simplifyDates && !d.isHeld && !d.impossible;
@@ -220,12 +221,13 @@ function classifyCell(input, options) {
   if (!isInRanges(rowIndex, columnIndex, ranges)) return { stretches: [] };
   if (getExclusionReason(columnIndex, options, rowIndex)) return { stretches: [] };
   if (isWholeCellQuoted(trimmedText)) return { stretches: [] };
-  // A cell that is a web or email address stays as written before any date or
-  // time is read: its path or query may hold one ("https://example.com/
-  // 2020-07-21/post"), and a changed date or time breaks the address.
-  if (isWebOrEmailAddressCell(trimmedText)) return { stretches: [] };
 
-  const read = readDatesAndTimesHoldingMarkup(text, superscriptRanges, markupRanges);
+  // An address may hold a date or a time in its path or query
+  // ("https://example.com/2020-07-21/post"), and a changed date or time breaks
+  // the address, so the dates and times inside one are held like those inside
+  // a link. Its numbers stay as written through the identifier masked ranges.
+  const addressRanges = getAddressRanges(blankRanges(text, superscriptRanges));
+  const read = readDatesAndTimesHoldingRanges(text, superscriptRanges, [...markupRanges, ...addressRanges]);
   const dateTimeSpans = valuesRead(read);
   const masked = maskedRanges(text, superscriptRanges, markupRanges, dateTimeSpans);
   const numbers = dateTimeSpans.length > 0
