@@ -1343,10 +1343,10 @@ const numberRunSpans = (text) => Array.from(text.matchAll(NUMBER_IN_TEXT_REGEX_G
 }));
 
 // The one list of identifier shapes; a new shape is one more entry. Each
-// entry holds the shape's name; span, the pattern for an identifier inside
-// text; fillsOnly, for a form that counts only when it fills the cell, a test
-// of the text and whether the cell's digits span several text pieces; and
-// groupOfNumber, set for a shape whose identifier findIdentifiers drops when
+// entry holds the shape's name; span, if any, the pattern for an identifier
+// inside text; fillsOnly, for a form that counts only when it fills the cell,
+// a test of the text and whether the cell's digits span several text pieces;
+// and groupOfNumber, set for a shape whose identifier findIdentifiers drops when
 // it is one group of a longer number run. Phone numbers come before digit
 // groups split by whitespace so "416 555 1234" takes the phone name.
 const IDENTIFIER_SHAPES = [
@@ -1369,8 +1369,8 @@ const IDENTIFIER_SHAPES = [
 /**
  * Every identifier in text, in list order: its shape's name, its
  * {start, end} in text, in the positions extractNumbersInText reports,
- * whether it fills the cell, and whether it counts inside text. Identifiers
- * from different shapes may overlap.
+ * whether it fills the cell, and whether it counts inside a cell with words.
+ * Identifiers from different shapes may overlap.
  */
 function findIdentifiers(text, digitsSpanPieces = false, shapes = IDENTIFIER_SHAPES) {
   if (typeof text !== 'string') return [];
@@ -1418,7 +1418,7 @@ function getAddressRanges(text) {
   return findIdentifiers(text, false, ADDRESS_SHAPES).map(({ start, end }) => ({ start, end }));
 }
 
-// The masked ranges of every identifier that counts inside text.
+// The masked ranges of every identifier that counts inside a cell with words.
 function getIdentifierMaskedRanges(text) {
   return findIdentifiers(text).filter((identifier) => identifier.inText).map(({ start, end }) => ({ start, end }));
 }
