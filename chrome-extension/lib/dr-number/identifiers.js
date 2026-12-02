@@ -2,10 +2,10 @@
 
 /**
  * Identifier shapes: text shapes that identify a thing rather than state a
- * quantity — a phone number, an IP address, a host name with a port number, a
- * colon-joined run, a web or email address, an ISBN, a postal code, a digit
- * run with a leading zero, or digit groups split by whitespace outside
- * thousands grouping.
+ * quantity — a phone number, an address (a web address, a host name or an IP
+ * address with what may follow it, or an email address), a colon-joined run,
+ * an ISBN, a postal code, a digit run with a leading zero, or digit groups
+ * split by whitespace outside thousands grouping.
  *
  * One check finds every identifier in a cell: findIdentifiers searches the
  * cell's text once for every shape and records, for each identifier it finds,
@@ -16,9 +16,8 @@
  * "(416) 555-1234" and "$ 416-555-1234" fill their cells.
  *
  * The ladder (lib/dr-simplify/ladder.js) reads the result through
- * isWebOrEmailAddressCell, matchIdentifierShape, and
- * getIdentifierMaskedRanges, and sets the order of those calls: see
- * classifyCell there.
+ * getAddressRanges, matchIdentifierShape, and getIdentifierMaskedRanges, and
+ * sets the order of those calls: see classifyCell there.
  *
  * Some identifiers count only when they fill the cell, because inside a sentence
  * the same characters are as likely to be several numbers: digit groups
@@ -95,20 +94,31 @@ const GROUPED_DIGITS_QUANTITY_RE = fillingRe(groupShapePattern(GROUP_SPACE_PATTE
 // IPv4: four dot-separated groups, each 0-255. "192.5" and "1.5" are two
 // groups, not four, so they are not this shape and keep rounding as plain
 // numbers. IPv6: hex groups joined by colons, with "::" standing for one run
-// of zero groups. Every form short of eight groups needs a "::", so no clock
-// time ("12:30:45") matches. A port number belongs to the address: after an
-// IPv4 address ("0.0.0.0:8080"), and after an IPv6 address in square brackets
-// ("[2001:db8::1]:8080"). A bare IPv6 address takes no port number, since a
-// colon also joins its groups.
+// of zero groups, and optionally an IPv4 address in place of the last two
+// groups ("64:ff9b::192.0.2.33", "::ffff:192.0.2.128"). Every form short of
+// eight groups needs a "::", so no clock time ("12:30:45") matches. A port
+// number belongs to the address: after an IPv4 address ("0.0.0.0:8080"), and
+// after an IPv6 address in square brackets ("[2001:db8::1]:8080"). A bare
+// IPv6 address takes no port number, since a colon also joins its groups.
 const IPV4_OCTET = '(?:25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)';
 const IPV4_PATTERN = `${IPV4_OCTET}\\.${IPV4_OCTET}\\.${IPV4_OCTET}\\.${IPV4_OCTET}`;
 const PORT_NUMBER_PATTERN = `:\\d{1,5}${NOT_PART_OF_A_LARGER_NUMBER}`;
 // The IPv6 group shapes (the full form, and every placement of one "::"
 // run), each built from bounded repeats of a fixed hex-group-plus-colon
 // atom — no group repeats another repeating group, so matching stays linear.
-// The closing lookahead stops an early form from matching only a prefix of a
-// longer address ("1020::3040" of "1020::3040:5060").
+// The forms that end in an IPv4 address come first: a hex group can also be
+// an IPv4 address's first group, so a form of hex groups alone would match
+// "64:ff9b::192" and leave the rest. The closing lookahead stops an early
+// form from matching only a prefix of a longer address ("1020::3040" of
+// "1020::3040:5060").
 const IPV6_PATTERN = '(?:' + [
+  `(?:[0-9a-fA-F]{1,4}:){6}${IPV4_PATTERN}`,
+  `(?:[0-9a-fA-F]{1,4}:){1,5}:${IPV4_PATTERN}`,
+  `(?:[0-9a-fA-F]{1,4}:){1,4}:[0-9a-fA-F]{1,4}:${IPV4_PATTERN}`,
+  `(?:[0-9a-fA-F]{1,4}:){1,3}(?::[0-9a-fA-F]{1,4}){1,2}:${IPV4_PATTERN}`,
+  `(?:[0-9a-fA-F]{1,4}:){1,2}(?::[0-9a-fA-F]{1,4}){1,3}:${IPV4_PATTERN}`,
+  `[0-9a-fA-F]{1,4}:(?::[0-9a-fA-F]{1,4}){1,4}:${IPV4_PATTERN}`,
+  `:(?::[0-9a-fA-F]{1,4}){0,5}:${IPV4_PATTERN}`,
   '(?:[0-9a-fA-F]{1,4}:){7}[0-9a-fA-F]{1,4}',
   '(?:[0-9a-fA-F]{1,4}:){1,7}:',
   '(?:[0-9a-fA-F]{1,4}:){1,6}:[0-9a-fA-F]{1,4}',
@@ -125,7 +135,6 @@ const IPV6_PATTERN = '(?:' + [
 // "MD5:43:51:...") is no group of it, since a letter or digit touches the
 // label's last hex characters.
 const COLON_RUN_START = '(?<!(?:^|[^\\w.])[0-9a-fA-F]+:)';
-const IP_ADDRESS_PATTERN = `(?:${IPV4_PATTERN}|\\[${IPV6_PATTERN}\\])(?:${PORT_NUMBER_PATTERN})?|${COLON_RUN_START}${IPV6_PATTERN}`;
 
 // --- Colon-joined runs ---
 // Digit groups joined by colons with no space name a thing or a proportion,
@@ -141,22 +150,36 @@ const IP_ADDRESS_PATTERN = `(?:${IPV4_PATTERN}|\\[${IPV6_PATTERN}\\])(?:${PORT_N
 const COLON_RUN_DIGIT_GROUP = `(?:${groupShapePattern(',')}(?!\\d)|\\d+)`;
 const COLON_JOINED_RUN_PATTERN = `${COLON_RUN_START}(?<!\\d,)(?:[0-9a-fA-F]{1,4}(?::[0-9a-fA-F]{1,4}){2,}|${COLON_RUN_DIGIT_GROUP}(?::${COLON_RUN_DIGIT_GROUP})+)${NOT_PART_OF_A_LARGER_NUMBER}`;
 
-// --- Host names with a port number ---
-// One word before a colon is not a host name, so "Total:12345" keeps
-// rounding. A file name has the same shape, so a line number after it
-// ("entry.js:148") stays as written too. Labels exclude the dot that joins
-// them, so a failed match reads each label at most twice more.
+// --- Host names ---
+// One word is not a host name, so "Total:12345" keeps rounding. A file name
+// has the same shape, so "report-2024.pdf" and a line number after one
+// ("entry.js:148") stay as written too. The last label is letters alone, so
+// "approx. 12.5m" and "12.5km" hold no host name. Labels exclude the dot
+// that joins them, so a failed match reads each label at most twice more.
 const HOST_NAME_PATTERN = 'localhost|(?:[a-z0-9-]+\\.)+[a-z]{2,}';
-const HOST_NAME_WITH_PORT_NUMBER_PATTERN = `${RUN_START}(?:${HOST_NAME_PATTERN})${PORT_NUMBER_PATTERN}`;
 
-// --- Web and email addresses ---
-// A URL prefix (http://, https://, www.) followed by anything non-blank, or
-// a bare name@domain.tld shape. The domain's labels exclude the dot that
-// joins them, so each character has one place to match. An email address
-// starts at a run start: its name part takes any non-blank character.
-const WEB_PATTERN = 'https?:\\/\\/\\S+|www\\.\\S+';
+// --- Addresses ---
+// An address runs to the next whitespace: a URL prefix (http://, https://,
+// www.) followed by anything non-blank; a bare name@domain.tld shape; a host
+// name, an IPv4 address, or an IPv6 address in square brackets, with an
+// optional port number and then an optional path, query, or fragment
+// ("example.com/users/4217", "localhost:3000?q=12"); or a bare IPv6 address.
+// Every character of an address stays as written, a date or a time
+// included, wherever the address sits: the ladder holds the dates and times
+// inside one (classifyCell). An email address comes before a host name, so
+// "first.last@example.com" is one address, not the host name "first.last".
+// An email address and a host name start at a run start: the first part of
+// each takes a long unbroken run. The domain's labels exclude the dot that
+// joins them, so each character has one place to match.
 const EMAIL_PATTERN = '[^\\s@]+@[^\\s@.]+(?:\\.[^\\s@.]+)+';
-const WEB_OR_EMAIL_PATTERN = `${WEB_PATTERN}|${RUN_START}(?:${EMAIL_PATTERN})`;
+const HOST_PATTERN = `${RUN_START}(?:${HOST_NAME_PATTERN})|${IPV4_PATTERN}|\\[${IPV6_PATTERN}\\]`;
+const ADDRESS_PATTERN = [
+  'https?:\\/\\/\\S+',
+  'www\\.\\S+',
+  `${RUN_START}(?:${EMAIL_PATTERN})`,
+  `(?:${HOST_PATTERN})(?:${PORT_NUMBER_PATTERN})?(?:[/?#]\\S*)?`,
+  `${COLON_RUN_START}${IPV6_PATTERN}`,
+].join('|');
 
 // --- ISBN-10 and ISBN-13 ---
 // An optional "ISBN" word (with an optional "-10"/"-13" and an optional
@@ -222,10 +245,8 @@ const numberRunSpans = (text) => Array.from(text.matchAll(NUMBER_IN_TEXT_REGEX_G
 const IDENTIFIER_SHAPES = [
   { name: 'phone-number', span: spanRe(PHONE_NUMBER_PATTERN) },
   { name: 'grouped-digits', fillsOnly: (text, digitsSpanPieces) => !digitsSpanPieces && GROUPED_DIGITS_RE.test(text) },
-  { name: 'ip-address', span: spanRe(IP_ADDRESS_PATTERN) },
-  { name: 'host-name-with-port-number', span: spanRe(HOST_NAME_WITH_PORT_NUMBER_PATTERN, 'i') },
+  { name: 'address', span: spanRe(ADDRESS_PATTERN, 'i') },
   { name: 'colon-joined-run', span: spanRe(COLON_JOINED_RUN_PATTERN) },
-  { name: 'web-or-email-address', span: spanRe(WEB_OR_EMAIL_PATTERN, 'i') },
   {
     name: 'isbn',
     span: spanRe(`${ISBN_PREFIX_PATTERN}(?:${ISBN_BODY_PATTERN})`, 'i'),
@@ -279,12 +300,13 @@ function matchIdentifierShape(text, digitsSpanPieces = false) {
   return identifier ? identifier.name : null;
 }
 
-const WEB_OR_EMAIL_SHAPES = IDENTIFIER_SHAPES.filter((shape) => shape.name === 'web-or-email-address');
+const ADDRESS_SHAPES = IDENTIFIER_SHAPES.filter((shape) => shape.name === 'address');
 
-// True when a web or email address fills the cell. It reads that one shape
-// alone, so the ladder can run it on every cell before any date or time.
-function isWebOrEmailAddressCell(text) {
-  return findIdentifiers(text, false, WEB_OR_EMAIL_SHAPES).some((identifier) => identifier.fillsCell);
+// The {start, end} of every address in text. It reads that one shape alone,
+// so the ladder can hold the dates and times inside an address before it
+// reads them.
+function getAddressRanges(text) {
+  return findIdentifiers(text, false, ADDRESS_SHAPES).map(({ start, end }) => ({ start, end }));
 }
 
 // The masked ranges of every identifier that counts inside a cell with words.

@@ -785,7 +785,7 @@ eq('roundTimeCell: an ISO date-time already in the result form is unchanged',
   }
 })();
 
-// --- A clock time after a dotted number is read, except after the first three groups of an IPv4 address ---
+// --- A clock time after a dotted number is read, and the last group and port number of an IPv4 address stay as written ---
 
 (function clockTimeAfterADottedNumber() {
   const cases = [
@@ -1448,10 +1448,13 @@ eq('roundTimeCell: an ISO date-time already in the result form is unchanged',
     '1 '.repeat(50000) + 'x',
     '416-555-1234' + ' '.repeat(100000) + 'x',
     '0'.repeat(100000) + '.1',
+    'ab.'.repeat(50000),
+    '1:'.repeat(50000) + '192.0.2.1',
+    ' a.co:80/'.repeat(20000),
   ];
   const started = Date.now();
   for (const text of texts) getIdentifierMaskedRanges(text);
-  eq('identifier shape inside text: eleven texts of at least 100,000 characters scan in under a second',
+  eq('identifier shape inside text: fourteen texts of at least 100,000 characters scan in under a second',
     Date.now() - started < 1000, true);
   const wholeCellStarted = Date.now();
   matchIdentifierShape('ISBN' + ' '.repeat(100000) + 'x');
@@ -1536,6 +1539,20 @@ eq('roundTimeCell: an ISO date-time already in the result form is unchanged',
     ['IPv6 address', '1020::3040:5060:7080:9010:2030:4050'],
     ['IPv6 address', '2001:db8::8a2e:370:7334'],
     ['IPv6 address after a label', 'IPv6:2001:db8::1'],
+    ['IPv6 address ending in an IPv4 address', '64:ff9b::192.0.2.33'],
+    ['IPv6 address ending in an IPv4 address', '::ffff:192.0.2.128'],
+    ['IPv6 address ending in an IPv4 address', '2001:db8:1:2:3:4:192.0.2.1'],
+    ['IPv6 address ending in an IPv4 address', '1::2:192.0.2.1'],
+    ['IPv6 address ending in an IPv4 address, in brackets with a port number', '[64:ff9b::192.0.2.33]:8080'],
+    ['host name', 'db-12.prod.example.com'],
+    ['host name', '1234.co'],
+    ['file name', 'report-2024.pdf'],
+    ['host name with a path', 'example.com/users/4217'],
+    ['host name with a fragment', 'example.com#sec-12'],
+    ['host name with a port number and a path', 'localhost:3000/api/users/4217'],
+    ['host name with a port number and a query', 'localhost:3000?q=12'],
+    ['IPv4 address with a port number and a path', '10.0.0.1:8080/item/123'],
+    ['IPv6 address in brackets with a port number and a path', '[2001:db8::1]:8080/item/123'],
     ['colon-joined run', '16:9:4'],
     ['colon-joined run', '100:250:375'],
     ['colon-joined run', '12345:678:9'],
@@ -1701,12 +1718,12 @@ eq('roundTimeCell: an ISO date-time already in the result form is unchanged',
   }
 })();
 
-// --- Text beside an email address that is not part of its name or domain label rounds ---
+// --- A number after an email address, or after an "@" with no dot after it, rounds ---
 
-(function emailAddresses_aSpaceInsideTheDomainEndsTheAddress() {
+(function emailAddresses_aNumberAfterOneRounds() {
   const cases = [
-    ['a@b 1234.co', 'a@b 1,000.co'],
-    ['Mail a@b 1234.co now 12,345', 'Mail a@b 1,000.co now 10,000'],
+    ['a@b 1234', 'a@b 1,000'],
+    ['Mail a@b.co 1234 now', 'Mail a@b.co 1,000 now'],
   ];
   for (const [text, expected] of cases) {
     eq(`email address: "${text}" becomes "${expected}"`, simplifyColumn([text], {}), [expected]);
@@ -1727,16 +1744,36 @@ eq('roundTimeCell: an ISO date-time already in the result form is unchanged',
   }
 })();
 
-// --- A web address that fills the cell keeps a date inside it; one inside words does not ---
+// --- An address keeps a date or a time inside it, alone in a cell or among words; a date or a time outside it changes ---
 
-(function webAddresses_aDateInsideOneFillingTheCell() {
+(function addresses_aDateOrTimeInsideOneStaysAsWritten() {
   const cases = [
     ['https://example.com/2020-07-21/post', 'https://example.com/2020-07-21/post'],
     ['www.example.com/2020-07-21/post', 'www.example.com/2020-07-21/post'],
+    ['example.com:8080/2020-07-21/post', 'example.com:8080/2020-07-21/post'],
+    ['See example.com:8080/2020-07-21/post for 12,345', 'See example.com:8080/2020-07-21/post for 10,000'],
+    ['See https://example.com/2020-07-21/post for 12,345', 'See https://example.com/2020-07-21/post for 10,000'],
+    ['Mail ops-2024-07-21@example.com about 12,345', 'Mail ops-2024-07-21@example.com about 10,000'],
+    ['Log https://example.com/log?at=2025-03-14T16:38:00Z at 19:54', 'Log https://example.com/log?at=2025-03-14T16:38:00Z at 20:00'],
+    ['Host 192.168.1.1:22 at 19:54', 'Host 192.168.1.1:22 at 20:00'],
     ['Posted 2020-07-21 at https://example.com/post', 'Posted 2020 at https://example.com/post'],
   ];
   for (const [text, expected] of cases) {
-    eq(`web address: "${text}" becomes "${expected}"`, simplifyColumn([text], {}), [expected]);
+    eq(`address: "${text}" becomes "${expected}"`, simplifyColumn([text], { simplifyTimes: true }), [expected]);
+  }
+})();
+
+// --- A token that is not a host name rounds: a dot followed by a space, or a last label that is not letters alone ---
+
+(function hostNames_aTokenThatIsNotOneRounds() {
+  const cases = [
+    ['approx. 12.5m', 'approx. 15m'],
+    ['Total 12.5k', 'Total 15k'],
+    ['12.5km', '15km'],
+    ['Visit example.com, then 12,345', 'Visit example.com, then 10,000'],
+  ];
+  for (const [text, expected] of cases) {
+    eq(`host name: "${text}" becomes "${expected}"`, simplifyColumn([text], {}), [expected]);
   }
 })();
 
