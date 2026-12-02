@@ -1536,8 +1536,11 @@ function withPlacementStandIn(fn) {
   const section = (html.split('<h2>Table pillbox placement</h2>')[1] || '').split('</section>')[0];
   eq('capture-render: the placement section shows the window size and scroll offset',
     section.includes('1280 × 720, scrolled to x 0, y 2400'), true);
-  eq('capture-render: the placement section shows a hidden table pillbox with its reason',
-    section.includes('hidden (clipped)'), true);
+  eq('capture-render: the placement section shows a hidden table pillbox, and the reason computed at capture time on its own row',
+    section.includes('<dt>Table pillbox</dt><dd>hidden</dd>') &&
+      section.includes('<dt>Computed now</dt><dd>hide (clipped)</dd>'), true);
+  eq('capture-render: each placement entry carries its number, kind, and bound marker',
+    section.includes('<h3>#1 — native, bound</h3>') && section.includes('<h3>#2 — native</h3>'), true);
   eq('capture-render: the placement section shows the spot and the table box',
     section.includes('x 893, y 37') && section.includes('left 100, top 34, 800 × 300'), true);
   eq('capture-render: the placement section shows each box around the table with its overflow, position, and transform',

@@ -598,12 +598,6 @@ function extractPreviewSamples(table) {
 
 // --- Capture state (consumed by the sidebar over request:captureState) ---
 
-// The whole page-side half of a capture, in one response: the serialized
-// registry (lib/dr-capture/state.js), plus what only this context holds —
-// the page's own address and title, the lens preview for the active table,
-// and this context's log rows. Composed in a named function so the suite
-// drives it directly (the bus's own message listener is a no-op stub there);
-// the responder above only returns it.
 // The window's size and scroll offset, the frame the placement records'
 // window coordinates sit in.
 function readViewport() {
@@ -616,6 +610,12 @@ function readViewport() {
   };
 }
 
+// The whole page-side half of a capture, in one response: the serialized
+// registry (lib/dr-capture/state.js), plus what only this context holds —
+// the page's own address and title, the window's size and scroll offset, the
+// lens preview for the active table, and this context's log rows. Composed in
+// a named function so the suite drives it directly (the bus's own message
+// listener is a no-op stub there); the responder above only returns it.
 function buildCaptureStateResponse() {
   const state = collectCaptureState();
   const active = DR_MODEL.getActiveTable();

@@ -368,9 +368,9 @@ function formatBox(box) {
 
 function placementDetail(placement) {
   if (!placement) return renderAbsence('No placement record: the read failed.');
-  const status = placement.shown
-    ? 'shown'
-    : 'hidden' + (placement.hiddenReason ? ' (' + placement.hiddenReason + ')' : '');
+  // shown holds the drawn state at the last reposition; the reason is the
+  // computation at capture time, so it goes on its own row.
+  const status = placement.shown ? 'shown' : 'hidden';
   const chain = placement.chain.map(function (link, i) {
     return '<li>' + escapeHtml('#' + (i + 1) + ' overflow ' + link.overflowX + ' / ' +
       link.overflowY + ', position ' + link.position +
@@ -395,11 +395,16 @@ function placementDetail(placement) {
 function renderPlacementSection(state) {
   const viewport = state.page && state.page.viewport;
   const windowLine = viewport
-    ? renderLabeledRow('Window', viewport.width + ' × ' + viewport.height +
-      ', scrolled to x ' + viewport.scrollX + ', y ' + viewport.scrollY)
+    ? renderLabeledRow('Window', displayValue(viewport.width) + ' × ' +
+      displayValue(viewport.height) + ', scrolled to x ' + viewport.scrollX +
+      ', y ' + viewport.scrollY)
     : renderLabeledRow('Window', displayValue(null));
+  // Numbered as in the Registry section, with the kind and the bound marker,
+  // so a reader finds a table's entry without the Registry beside it.
   const tables = (state.tables || []).map(function (table, index) {
-    return '<h3>' + escapeHtml('#' + (index + 1)) + '</h3>' + placementDetail(table.placement);
+    const heading = '#' + (index + 1) + ' — ' + table.kind +
+      (index === state.activeTableIndex ? ', bound' : '');
+    return '<h3>' + escapeHtml(heading) + '</h3>' + placementDetail(table.placement);
   }).join('');
   if (!tables) {
     return renderSection('Table pillbox placement',
