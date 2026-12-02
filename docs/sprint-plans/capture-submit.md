@@ -19,6 +19,8 @@ The product manager set these requirements on 2026-12-02:
 
 ## 1. Repo Survey
 
+**Status:** describes `main` at d1eca8a, before sprint `placement-record`. That sprint merged in ArieFisher/dynamic-rounding#909, so the capture now holds placement data and `CAPTURE_FORMAT` is 13.
+
 **Languages and shape.** The extension is plain browser JavaScript under Manifest V3 with no build step. The manifest lists the content scripts in load order, and every file declares globals into one shared scope. Three contexts run: the content script, the sidebar, and the service worker. `docs/design.md` holds the rules; `docs/vocabulary.md` holds the terms.
 
 **Tests.** `node chrome-extension/tests.js` joins the test pieces and runs them as one script. Baseline on `main` at d1eca8a, run for this plan: 5,738 passing, 0 failing.
@@ -189,6 +191,8 @@ flowchart TD
 ## 5. Sprint Definitions
 
 ### placement-record
+
+**Status:** done, merged in ArieFisher/dynamic-rounding#909.
 
 - **Branch:** `feature/placement-record`
 - **Goal:** Every capture holds, for each registered table, the placement record of 3.3.
