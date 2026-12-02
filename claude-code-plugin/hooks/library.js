@@ -864,8 +864,10 @@ const CLOCK_TIME_SOURCE = '(?<![\\d:]|\\d\\.\\d{1,3}\\.\\d{1,3}\\.)(?<hour>\\d{1
 const MERIDIEM_SOURCE = '\\s*[aApP]\\.?[mM]\\.?(?![A-Za-z])';
 const CLOCK_TIME_RE = new RegExp(CLOCK_TIME_SOURCE + '(?<meridiem>' + MERIDIEM_SOURCE + ')?', 'g');
 // A clock time followed by a decimal fraction ("Lap 3:43.13") is a race time
-// or another duration with a fraction of a second, not a time of day.
-const FRACTION_AFTER_RE = /^\.\d/;
+// or another duration with a fraction of a second, and one followed by a
+// comma and a digit ("Scale 1:50,000") ends in a group of a larger number:
+// neither is a time of day.
+const NUMBER_CONTINUES_AFTER_RE = /^[.,]\d/;
 // An ISO date-time: a date, "T" or one space, and a clock time, with a
 // fraction of a second after the seconds only and an optional time zone. A
 // date followed by a twelve-hour time ("2026-11-09 7:30 PM") is a date and a
@@ -902,14 +904,14 @@ function readClockTime(groups, start, end, meridiem) {
 /**
  * Find every clock time in the text, left to right ("9:45 - 11:45 AM" holds
  * two). Each is a time (see readClockTime), an impossible time, or
- * { hasFraction: true, start, end } for a time followed by a decimal
- * fraction. Each span covers the time's digits and colons and its AM/PM.
+ * { continuesANumber: true, start, end } for a time that a decimal
+ * fraction or a comma and a digit follow. Each span covers the time's digits and colons and its AM/PM.
  */
 function findClockTimes(text) {
   return Array.from(text.matchAll(CLOCK_TIME_RE), (m) => {
     const start = m.index;
     const end = start + m[0].length;
-    if (FRACTION_AFTER_RE.test(text.slice(end))) return { hasFraction: true, start, end };
+    if (NUMBER_CONTINUES_AFTER_RE.test(text.slice(end))) return { continuesANumber: true, start, end };
     return readClockTime(m.groups, start, end, m.groups.meridiem || '');
   });
 }
@@ -1235,11 +1237,12 @@ const IP_ADDRESS_PATTERN = `(?:${IPV4_PATTERN}|\\[${IPV6_PATTERN}\\])(?:${PORT_N
 // identifier, so it follows the times switch. Three or more hex groups joined
 // by colons are a key fingerprint or a MAC address, whose digit groups sit
 // between letter groups ("43:a1:12:b5"). A word or a single letter before a
-// colon is no group, so "Total:12345" and "Grade B:8512" keep rounding, and
-// neither is a group of a comma-grouped number, so "Score 3:1,234" and
-// "12,345:6" round theirs. The hex form comes first, so a fingerprint is one
-// run, not its first digits.
-const COLON_JOINED_RUN_PATTERN = `${COLON_RUN_START}(?<!\\d,)(?:[0-9a-fA-F]{1,4}(?::[0-9a-fA-F]{1,4}){2,}|\\d+(?::\\d+)+)${NOT_PART_OF_A_LARGER_NUMBER}`;
+// colon is no group, so "Total:12345" and "Grade B:8512" keep rounding. A
+// comma-grouped number is one group ("Score 3:1,234", "Scale 1:50,000"), so
+// a run never starts or ends inside one. The hex form comes first, so a
+// fingerprint is one run, not its first digits.
+const COLON_RUN_DIGIT_GROUP = `(?:${groupShapePattern(',')}(?!\\d)|\\d+)`;
+const COLON_JOINED_RUN_PATTERN = `${COLON_RUN_START}(?<!\\d,)(?:[0-9a-fA-F]{1,4}(?::[0-9a-fA-F]{1,4}){2,}|${COLON_RUN_DIGIT_GROUP}(?::${COLON_RUN_DIGIT_GROUP})+)${NOT_PART_OF_A_LARGER_NUMBER}`;
 
 // --- Host names with a port number ---
 // One word before a colon is not a host name, so "Total:12345" keeps
@@ -1499,7 +1502,7 @@ function readDatesAndTimesHoldingMarkup(text, superscriptRanges, markupRanges) {
  */
 function dateTimeStretches({ isoPairs, dates, times }, options) {
   const isDateChanged = (d) => options.simplifyDates && !d.isHeld && !d.impossible;
-  const isTimeChanged = (t) => options.simplifyTimes && !t.isHeld && !t.impossible && !t.hasFraction;
+  const isTimeChanged = (t) => options.simplifyTimes && !t.isHeld && !t.impossible && !t.continuesANumber;
   const hasMeridiemTime = times.some((t) => t.meridiem);
   const isoStretches = isoPairs.flatMap(({ date, time }) => {
     const timeStretches = isTimeChanged(time) ? [{ kind: 'time', ...time }] : [];

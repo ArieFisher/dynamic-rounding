@@ -755,9 +755,11 @@ eq('roundTimeCell: an ISO date-time already in the result form is unchanged',
     ['Total:12345', {}, 'Total:10,000'],
     ['Grade B:8512', {}, 'Grade B:8,500'],
     ['Face:12345', {}, 'Face:10,000'],
-    ['Score 3:1,234 fans', {}, 'Score 3:1,000 fans'],
-    ['Total 12,345:6', {}, 'Total 10,000:6'],
-    ['2024:1,234,567', {}, '2,000:1,000,000'],
+    ['Score 3:1,234 fans', {}, 'Score 3:1,234 fans'],
+    ['Total 12,345:6', {}, 'Total 12,345:6'],
+    ['2024:1,234,567', {}, '2024:1,234,567'],
+    ['Scale 1:50,000 and 12,345 roads', {}, 'Scale 1:50,000 and 10,000 roads'],
+    ['Won 21:19, 12,345 fans', { simplifyTimes: false }, 'Won 21:19, 10,000 fans'],
   ];
   for (const [text, settingsPatch, expected] of cases) {
     const named = Object.keys(settingsPatch).length > 0 ? ` with ${JSON.stringify(settingsPatch)}` : '';
