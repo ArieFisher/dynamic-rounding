@@ -3940,3 +3940,51 @@ function checkPackageObjectMatchesDeclarations(packageDir, objectName, sourceFil
   eq(`lib/${packageDir} package object: every ${objectName} entry is itself a function`,
     declaredNames.every((n) => typeof packageObject[n] === 'function'), true);
 }
+
+// ---------------------------------------------------------------------------
+// collectCaptureState: stand-ins for its deps object
+// ---------------------------------------------------------------------------
+
+// A cell element whose class list holds the marker class when marked is true.
+function makeCaptureCellEl(marked) {
+  return { classList: { contains: (c) => marked && c === SIMPLIFIED_CLASS } };
+}
+
+// An application model holding the given tables. Each option is optional:
+// active (the active table), errorState, and three Maps: tableSettings and
+// maxMags keyed by table, originals keyed by cell element. A table with no
+// settings of its own reads the shipped defaults, as in the real model.
+function makeCaptureModel(tables, opts = {}) {
+  return {
+    getRegisteredTables: () => tables,
+    getActiveTable: () => opts.active || null,
+    getErrorState: () => opts.errorState || { hasError: false, count: 0, rows: [] },
+    getTableSettings: (t) => (opts.tableSettings && opts.tableSettings.get(t)) ||
+      Object.assign({}, DR_DEFAULTS),
+    getTableMaxMagnitude: (t) => {
+      const m = opts.maxMags && opts.maxMags.get(t);
+      return m === undefined ? null : m;
+    },
+    getTableOriginalText: (t, cellEl) => (opts.originals ? opts.originals.get(cellEl) : undefined),
+  };
+}
+
+// The table adapter for a table object that carries its own row spec:
+// _isGrid, and _rows, each row { isOutside, cells: [{ el, text, isHeaderCell }] }.
+// The spec declares no merge, so each cell sits at its read position and
+// covers one column (see assignGridColumns).
+function captureAdapterFor(table) {
+  return {
+    isGrid: () => !!table._isGrid,
+    getRows: () => table._rows.map((row) => ({
+      isOutside: !!row.isOutside,
+      getCells: () => row.cells.map((cell, c) => ({
+        el: cell.el,
+        isHeaderCell: cell.isHeaderCell === true,
+        columnIndex: c,
+        columnSpan: 1,
+        getDisplayedText: () => cell.text,
+      })),
+    })),
+  };
+}
