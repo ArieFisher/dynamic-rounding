@@ -887,8 +887,8 @@ function isClockTimeInRange(hour, minute, second, hasMeridiem) {
 // One time from the groups of a match of a pattern holding CLOCK_TIME_SOURCE
 // and, when the pattern has one, a meridiem group for an AM/PM, over
 // [start, end): its hour as written (hourText), hour, minute, second, and its
-// AM/PM as written (meridiem, '' for none). A time with a part out of range ("24:00", "10:00:75") is
-// { impossible: true, start, end }.
+// AM/PM as written (meridiem, '' for none). A time with a part out of range
+// ("24:00", "10:00:75") is { impossible: true, start, end }.
 function readClockTime(groups, start, end) {
   const meridiem = groups.meridiem || '';
   const time = {
