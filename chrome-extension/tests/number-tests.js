@@ -769,7 +769,7 @@ eq('roundTimeCell: an ISO date-time already in the result form is unchanged',
 
 // --- A decimal fraction or a comma and a three-digit group directly after a clock time keeps the time as written ---
 
-(function clockTimeFollowedByAFraction() {
+(function clockTimeFollowedByANumberContinuation() {
   const cases = [
     ['Lap 3:43.13',    'hour',   null],
     ['Lap 3:43.13',    'minute', null],
