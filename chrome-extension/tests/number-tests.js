@@ -37,10 +37,10 @@
   }
 })();
 
-// --- Digits joined to letters yield no number ---
+// --- Digits right after a letter yield no number ---
 // NUMBER_IN_TEXT_PATTERN (numbers-in-text.js) holds the reason.
 
-(function extractNumbersInText_digitsJoinedToLetters() {
+(function extractNumbersInText_digitsRightAfterALetter() {
   const cases = [
     ['application number "XR47182913MKB07" yields no numbers', 'XR47182913MKB07'],
     ['zero-padded code "MKB07" yields no numbers', 'MKB07'],
