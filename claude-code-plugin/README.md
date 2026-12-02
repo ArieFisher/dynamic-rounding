@@ -33,7 +33,7 @@ The table in the plugin test prompt below holds a currency amount, a bracketed n
 
 ## Known limits
 
-- A number that identifies a thing rounds when it has no identifier shape: a line number, an issue number, a port number after a host name. The transcript shows "entry.js:148" as "entry.js:150", "#718" as "#700", and "localhost:8080" as "localhost:8,000". A port number after an IP address keeps its digits.
+- A number that identifies a thing rounds when it has no identifier shape: a line number, an issue number, a port number after a host name. The transcript shows "entry.js:148" as "entry.js:150", "#718" as "#700", and "example.com:8080" as "example.com:8,000". A port number after an IP address or "localhost" keeps its digits.
 - A path written outside a link and outside inline code rounds its numbers: the transcript shows docs/sprint-12/plan.md as docs/sprint-10/plan.md.
 
 Turn the plugin off to read such a table as written.

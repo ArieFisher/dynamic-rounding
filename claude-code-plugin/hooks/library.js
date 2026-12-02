@@ -1187,7 +1187,9 @@ const GROUPED_DIGITS_QUANTITY_RE = fillingRe(groupShapePattern(GROUP_SPACE_PATTE
 // time ("12:30:45") matches. A port number belongs to the address: after an
 // IPv4 address ("0.0.0.0:8080"), and after an IPv6 address in square
 // brackets ("[2001:db8::1]:8080"), the form in which a bracket stands
-// between the address's last group and the port number.
+// between the address's last group and the port number. "localhost" stands
+// for the machine's own address, so a port number after it belongs to it too
+// ("localhost:8080"); any other host name with a port number is not this shape.
 const IPV4_OCTET = '(?:25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)';
 const IPV4_PATTERN = `${IPV4_OCTET}\\.${IPV4_OCTET}\\.${IPV4_OCTET}\\.${IPV4_OCTET}`;
 const PORT_NUMBER_PATTERN = '(?::\\d{1,5})?';
@@ -1210,7 +1212,7 @@ const IPV6_PATTERN = '(?:' + [
   '[0-9a-fA-F]{1,4}:(?::[0-9a-fA-F]{1,4}){1,6}',
   ':(?:(?::[0-9a-fA-F]{1,4}){1,7}|:)',
 ].join('|') + ')(?!:[0-9a-fA-F])';
-const IP_ADDRESS_PATTERN = `${IPV4_PATTERN}${PORT_NUMBER_PATTERN}|\\[${IPV6_PATTERN}\\]${PORT_NUMBER_PATTERN}|${IPV6_PATTERN}`;
+const IP_ADDRESS_PATTERN = `${IPV4_PATTERN}${PORT_NUMBER_PATTERN}|localhost${PORT_NUMBER_PATTERN}|\\[${IPV6_PATTERN}\\]${PORT_NUMBER_PATTERN}|${IPV6_PATTERN}`;
 
 // --- Web and email addresses ---
 // A URL prefix (http://, https://, www.) followed by anything non-blank, or
@@ -1289,7 +1291,7 @@ const numberRunSpans = (text) => Array.from(text.matchAll(NUMBER_IN_TEXT_REGEX_G
 const IDENTIFIER_SHAPES = [
   { name: 'phone-number', span: spanRe(PHONE_NUMBER_PATTERN) },
   { name: 'grouped-digits', fillsOnly: (text, digitsSpanPieces) => !digitsSpanPieces && GROUPED_DIGITS_RE.test(text) },
-  { name: 'ip-address', span: spanRe(IP_ADDRESS_PATTERN) },
+  { name: 'ip-address', span: spanRe(IP_ADDRESS_PATTERN, 'i') },
   { name: 'web-or-email-address', span: spanRe(WEB_OR_EMAIL_PATTERN, 'i') },
   {
     name: 'isbn',
