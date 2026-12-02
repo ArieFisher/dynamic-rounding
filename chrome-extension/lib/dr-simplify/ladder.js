@@ -44,15 +44,13 @@ function blankRanges(text, ranges) {
  * Every date and time in the text. Each reader reads the text with the spans
  * of the readers before it blanked, so a reader earlier in the list keeps
  * the characters it reads: an ISO date-time first, so a date-time written
- * with a space or a "T" stays one pair; then findDates; then clock times, on
- * the text with each superscript span blanked too, so a footnote marker right
- * after a time ("18:30<sup>2</sup>") never joins its digits.
+ * with a space or a "T" stays one pair; then findDates; then clock times.
  */
-function readDatesAndTimes(text, superscriptRanges) {
+function readDatesAndTimes(text) {
   const isoPairs = findISODateTimes(text);
   const dateText = blankRanges(text, isoPairs.map(({ date, time }) => ({ start: date.start, end: time.end })));
   const dates = findDates(dateText) || [];
-  const times = findClockTimes(blankRanges(dateText, [...dates, ...superscriptRanges]));
+  const times = findClockTimes(blankRanges(dateText, dates));
   return { isoPairs, dates, times };
 }
 
@@ -72,10 +70,10 @@ const valuesRead = ({ isoPairs, dates, times }) =>
  * values are blanked. That second read runs once: a bare year fills the text,
  * so no third value can follow it.
  */
-function readDatesAndTimesHoldingRanges(text, superscriptRanges, heldRanges) {
+function readDatesAndTimesHoldingRanges(text, heldRanges) {
   const isInHeldRange = (v) => overlapsMaskedRange(heldRanges, v.start, v.end);
   const mark = (v) => (isInHeldRange(v) ? { ...v, isHeld: true } : v);
-  const read = readDatesAndTimes(text, superscriptRanges);
+  const read = readDatesAndTimes(text);
   const values = valuesRead(read);
   const heldValues = values.filter(isInHeldRange);
   const datesBesideHeld = heldValues.length === 0 ? [] : (findDates(blankRanges(text, heldValues)) || [])
@@ -120,16 +118,14 @@ function dateTimeStretches({ isoPairs, dates, times }, options) {
  * The cell's masked ranges, with the spans of its dates and times: one list,
  * so a new kind of text whose numbers stay as written is one more source
  * here, and classifyCell holds every number that overlaps an entry. The
- * identifier scan reads the text with each superscript span blanked, so a
- * footnote marker right after a phone number ("416-555-1234<sup>1</sup>")
- * never joins its digits.
+ * identifier scan reads the unmarked text (see classifyCell).
  */
-function maskedRanges(text, superscriptRanges, markupRanges, dateTimeSpans) {
+function maskedRanges(text, unmarkedText, superscriptRanges, markupRanges, dateTimeSpans) {
   return [
     ...markupRanges,
     ...dateTimeSpans,
     ...getQuoteMaskedRanges(text),
-    ...getIdentifierMaskedRanges(blankRanges(text, superscriptRanges)).map((r) => ({ ...r, isIdentifier: true })),
+    ...getIdentifierMaskedRanges(unmarkedText).map((r) => ({ ...r, isIdentifier: true })),
     ...superscriptRanges,
     ...getEraYearMaskedRanges(text),
   ];
@@ -218,14 +214,21 @@ function classifyCell(input, options) {
   if (getExclusionReason(columnIndex, options, rowIndex)) return { stretches: [] };
   if (isWholeCellQuoted(trimmedText)) return { stretches: [] };
 
+  // The address, date, time, and identifier readers read the text with each
+  // superscript span blanked, so a footnote marker right after a value
+  // ("2024-01-15<sup>2</sup>", "18:30<sup>2</sup>",
+  // "416-555-1234<sup>1</sup>") never joins its digits. A superscript ordinal
+  // suffix ("January 1<sup>st</sup>, 2024") is part of its date and stays.
+  const markerRanges = superscriptRanges.filter((r) => !isOrdinalSuffix(text.slice(r.start, r.end)));
+  const unmarkedText = blankRanges(text, markerRanges);
   // An address may hold a date or a time in its path or query
   // ("https://example.com/2020-07-21/post"), and a changed date or time breaks
   // the address, so the dates and times inside one are held like those inside
   // a link. Its numbers stay as written through the identifier masked ranges.
-  const addressRanges = getAddressRanges(blankRanges(text, superscriptRanges));
-  const read = readDatesAndTimesHoldingRanges(text, superscriptRanges, [...markupRanges, ...addressRanges]);
+  const addressRanges = getAddressRanges(unmarkedText);
+  const read = readDatesAndTimesHoldingRanges(unmarkedText, [...markupRanges, ...addressRanges]);
   const dateTimeSpans = valuesRead(read);
-  const masked = maskedRanges(text, superscriptRanges, markupRanges, dateTimeSpans);
+  const masked = maskedRanges(text, unmarkedText, superscriptRanges, markupRanges, dateTimeSpans);
   const numbers = dateTimeSpans.length > 0
     ? extractNumbersInText(text)
     : readNumberCell({ text, trimmedText, hasSuperscript, digitsSpanPieces });
