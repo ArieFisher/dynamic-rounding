@@ -40,7 +40,27 @@
   try { parsed = JSON.parse(match[1]); } catch (e) { parsed = null; }
   eq('redaction shape: the text between the markers parses as JSON equal to the shape the extension reads',
     parsed, REDACTION_SHAPE);
-  eq('redaction shape: the parsed shape holds shapeVersion 1', parsed && parsed.shapeVersion, 1);
+
+  // One row per shape version, with the digest of the shape at that version.
+  // The digest reads object keys in sorted order, so a reorder of keys alone
+  // is no change; a word list keeps its order. A change to a field or a kind
+  // fails the first check below. Add a row for the next version and raise
+  // shapeVersion to it; never edit a row, because an edited row passes the
+  // check with the old version, and only the review of the diff catches it.
+  const SHAPE_VERSIONS = [
+    [1, '35ff370d5c85bb819d5fdef8d00f6de33a22a22abbbbb8044feb499da4aacae1'],
+  ];
+  const sortedKeys = (value) => (value && typeof value === 'object' && !Array.isArray(value)
+    ? Object.fromEntries(Object.keys(value).sort().map((key) => [key, sortedKeys(value[key])]))
+    : Array.isArray(value) ? value.map(sortedKeys) : value);
+  const { shapeVersion, ...fieldsAndKinds } = REDACTION_SHAPE;
+  const digest = require('crypto').createHash('sha256')
+    .update(JSON.stringify(sortedKeys(fieldsAndKinds))).digest('hex');
+  eq('redaction shape: the shape as it stands has the digest of the newest version row, and its shapeVersion is that row\'s version',
+    [shapeVersion, digest], SHAPE_VERSIONS[SHAPE_VERSIONS.length - 1]);
+  eq('redaction shape: each shapeVersion stands for one distinct shape, counting up by one from 1',
+    [SHAPE_VERSIONS.map(([version]) => version), new Set(SHAPE_VERSIONS.map(([, d]) => d)).size],
+    [SHAPE_VERSIONS.map((_, i) => i + 1), SHAPE_VERSIONS.length]);
 
   // Every kind is one the redaction function reads, so no value passes
   // through unchecked.

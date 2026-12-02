@@ -11,7 +11,8 @@
  *
  * The redaction shape is JSON between the two marker comments below, so a
  * script outside the extension parses it without running extension code.
- * Its shapeVersion goes up by one with every change to a field or a kind.
+ * Its shapeVersion goes up by one with every change to a field or a kind; the
+ * redaction tests hold the digest of the shape at each version.
  * Its kinds:
  *   "number", "boolean"  a value of that type
  *   "host"               a host name or an IP address, in lower case
