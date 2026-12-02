@@ -11,6 +11,7 @@
  *
  * The redaction shape is JSON between the two marker comments below, so a
  * script outside the extension parses it without running extension code.
+ * Its shapeVersion goes up by one with every change to a field or a kind.
  * Its kinds:
  *   "number", "boolean"  a value of that type
  *   "host"               a host name or an IP address, in lower case
@@ -36,6 +37,7 @@ const REDACTED_HOST_PATTERN = /^(?:[a-z0-9-]+\.)*[a-z0-9-]+$|^\[[0-9a-f:.]+\]$/;
 const REDACTED_TEXT_KEPT = new Set(['.', ',', '-', '+', '(', ')', '%', '/', ':', '$', ' ']);
 
 const REDACTION_SHAPE = /* redaction-shape:begin */ {
+  "shapeVersion": 1,
   "records": {
     "box": { "fields": {
       "top": "number", "left": "number", "width": "number", "height": "number"
@@ -90,6 +92,7 @@ const REDACTION_SHAPE = /* redaction-shape:begin */ {
     } }
   },
   "capture": { "fields": {
+    "shapeVersion": "number",
     "captureFormat": "number",
     "page": { "fields": {
       "host": "host",
@@ -174,6 +177,7 @@ function redactCapture(captureState, spot) {
   });
   const page = captureState.page || {};
   const redacted = redactByShape(REDACTION_SHAPE.capture, {
+    shapeVersion: REDACTION_SHAPE.shapeVersion,
     captureFormat: captureState.captureFormat,
     page: { host: hostOf(page.url), viewport: page.viewport },
     subject,

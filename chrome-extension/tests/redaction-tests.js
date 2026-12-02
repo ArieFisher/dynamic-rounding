@@ -40,6 +40,7 @@
   try { parsed = JSON.parse(match[1]); } catch (e) { parsed = null; }
   eq('redaction shape: the text between the markers parses as JSON equal to the shape the extension reads',
     parsed, REDACTION_SHAPE);
+  eq('redaction shape: the parsed shape holds shapeVersion 1', parsed && parsed.shapeVersion, 1);
 
   // Every kind is one the redaction function reads, so no value passes
   // through unchecked.
@@ -141,6 +142,8 @@ function redactionStringsOf(value) {
     Object.keys(redacted), Object.keys(REDACTION_SHAPE.capture.fields));
   eq('redacted capture: the subject holds exactly the subject fields the redaction shape lists',
     Object.keys(redacted.subject), Object.keys(REDACTION_SHAPE.capture.fields.subject.fields));
+  eq('redacted capture: the record carries the redaction shape\'s version',
+    redacted.shapeVersion, REDACTION_SHAPE.shapeVersion);
   eq('redacted capture: the page entry holds the host and the window size and scroll offset',
     redacted.page, { host: 'shop.example.com', viewport: { width: 1200, height: 800, scrollX: 0, scrollY: 40 } });
   eq('redacted capture: the subject holds the table kind, its row and column counts, and its placement record',
