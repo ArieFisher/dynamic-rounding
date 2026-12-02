@@ -32,21 +32,21 @@
 
 (function classifyCell_percent() {
   eq('classifyCell: "50%" holds one number stretch over "50" when simplifyMixedPercent is true',
-    classifyCell({ text: '50%', rowIndex: 1, columnIndex: 1, ranges: null }, LADDER_OPTS),
+    classifyAt('50%', LADDER_OPTS),
     { stretches: [expectedNumberStretch(0, '50', 50)] });
   eq('classifyCell: "50%" holds no stretch when simplifyMixedPercent is false',
-    classifyCell({ text: '50%', rowIndex: 1, columnIndex: 1, ranges: null },
+    classifyAt('50%',
       Object.assign({}, LADDER_OPTS, { simplifyMixedPercent: false })),
     { stretches: [] });
 })();
 
 (function classifyCell_currency() {
   eq('classifyCell: "$100" holds one number stretch over "100" when simplifyMixedCurrency is true',
-    classifyCell({ text: '$100', rowIndex: 1, columnIndex: 1, ranges: null }, LADDER_OPTS),
+    classifyAt('$100', LADDER_OPTS),
     { stretches: [expectedCurrencyStretch(1, '100', 100)] });
   eq('classifyCell: "$100" holds no stretch when simplifyMixedCurrency is false',
-    classifyCell({ text: '$100', rowIndex: 1, columnIndex: 1, ranges: null },
-      Object.assign({}, LADDER_OPTS, { simplifyMixedCurrency: false })),
+    classifyAt('$100',
+      LADDER_OPTS_CURRENCY_OFF),
     { stretches: [] });
 })();
 
@@ -72,37 +72,37 @@
 
 (function classifyCell_quoted() {
   eq('classifyCell: "\\"12345\\"" holds no stretch',
-    classifyCell({ text: '"12345"', rowIndex: 1, columnIndex: 1, ranges: null }, LADDER_OPTS),
+    classifyAt('"12345"', LADDER_OPTS),
     { stretches: [] });
   eq('classifyCell: "12345" with no quotes holds one number stretch',
-    classifyCell({ text: '12345', rowIndex: 1, columnIndex: 1, ranges: null }, LADDER_OPTS),
+    classifyAt('12345', LADDER_OPTS),
     { stretches: [expectedNumberStretch(0, '12345', 12345)] });
 })();
 
 (function classifyCell_dates() {
   eq('classifyCell: "2020-01-01" holds no stretch when simplifyDates is false',
-    classifyCell({ text: '2020-01-01', rowIndex: 1, columnIndex: 1, ranges: null },
+    classifyAt('2020-01-01',
       Object.assign({}, LADDER_OPTS, { simplifyDates: false })),
     { stretches: [] });
   eq('classifyCell: "2020-01-01" holds one date stretch with its month and day when simplifyDates is true',
-    classifyCell({ text: '2020-01-01', rowIndex: 1, columnIndex: 1, ranges: null }, LADDER_OPTS),
+    classifyAt('2020-01-01', LADDER_OPTS),
     { stretches: [{
       kind: 'date', year: 2020, month: 1, monthBeforeYear: false, start: 0, end: 10, dayCut: { start: 7, end: 10 } }] });
   eq('classifyCell: "03/04/2020" holds one ambiguous date stretch with both numbers unread',
-    classifyCell({ text: '03/04/2020', rowIndex: 1, columnIndex: 1, ranges: null }, LADDER_OPTS),
+    classifyAt('03/04/2020', LADDER_OPTS),
     { stretches: [{
       kind: 'date', year: 2020, n1: 3, n2: 4, start: 0, end: 10, n1Cut: { start: 0, end: 3 }, n2Cut: { start: 3, end: 6 } }] });
   eq('classifyCell: "2020-13-45", an impossible date, holds no stretch',
-    classifyCell({ text: '2020-13-45', rowIndex: 1, columnIndex: 1, ranges: null }, LADDER_OPTS),
+    classifyAt('2020-13-45', LADDER_OPTS),
     { stretches: [] });
 })();
 
 (function classifyCell_times() {
   eq('classifyCell: "3:45 PM" holds no stretch when simplifyTimes is false',
-    classifyCell({ text: '3:45 PM', rowIndex: 1, columnIndex: 1, ranges: null }, LADDER_OPTS),
+    classifyAt('3:45 PM', LADDER_OPTS),
     { stretches: [] });
   eq('classifyCell: "3:45 PM" holds one time stretch over the whole text when simplifyTimes is true',
-    classifyCell({ text: '3:45 PM', rowIndex: 1, columnIndex: 1, ranges: null },
+    classifyAt('3:45 PM',
       Object.assign({}, LADDER_OPTS, { simplifyTimes: true })),
     { stretches: [{
       kind: 'time', start: 0, end: 7, hourText: '3', hour: 3, minute: 45, second: 0, meridiem: ' PM' }] });
@@ -112,10 +112,10 @@
   const timesOn = Object.assign({}, LADDER_OPTS, { simplifyTimes: true });
   eq('classifyCell: a cell holding an impossible time holds no time or number stretch',
     ['24:00', '10:00:75', '0:30 AM', '2025-01-01T10:00:60', '2025-11-26T24:00'].map((text) =>
-      classifyCell({ text, rowIndex: 1, columnIndex: 1, ranges: null }, timesOn).stretches.map((s) => s.kind)),
+      classifyAt(text, timesOn).stretches.map((s) => s.kind)),
     [[], [], [], ['date'], ['date']]);
   eq('classifyCell: "2025-11-26T24:00" holds one date stretch over the date and the "T" when simplifyTimes is false',
-    classifyCell({ text: '2025-11-26T24:00', rowIndex: 1, columnIndex: 1, ranges: null }, LADDER_OPTS),
+    classifyAt('2025-11-26T24:00', LADDER_OPTS),
     { stretches: [{ kind: 'date', year: 2025, month: 11, monthBeforeYear: false, start: 0, end: 11,
       dayCut: { start: 7, end: 10 }, separator: { start: 10, end: 11 } }] });
 })();
@@ -123,38 +123,33 @@
 (function classifyCell_markup() {
   const whole = [{ start: 0, end: 2 }];
   eq('classifyCell: "42" whose number is a markup range holds no stretch',
-    classifyCell({ text: '42', rowIndex: 1, columnIndex: 1, ranges: null, markupRanges: whole }, LADDER_OPTS),
+    classifyAt('42', LADDER_OPTS, { markupRanges: whole }),
     { stretches: [] });
   const twoNumbers = 'see 9,876,543 and 4,236,000';
   eq('classifyCell: "see 9,876,543 and 4,236,000" with the first number in a markup range holds a stretch over the second alone',
-    stretchTexts(twoNumbers, classifyCell({ text: twoNumbers, rowIndex: 1, columnIndex: 1, ranges: null,
-      markupRanges: [{ start: 4, end: 13 }] }, LADDER_OPTS)),
+    stretchTexts(twoNumbers, classifyAt(twoNumbers, LADDER_OPTS, { markupRanges: [{ start: 4, end: 13 }] })),
     ['4,236,000']);
   eq('classifyCell: a cell whose every number sits in markup ranges holds no stretch',
-    classifyCell({ text: '[1,234,567](https://x.test)', rowIndex: 1, columnIndex: 1, ranges: null,
-      markupRanges: [{ start: 0, end: 27 }] }, LADDER_OPTS),
+    classifyAt('[1,234,567](https://x.test)', LADDER_OPTS, { markupRanges: [{ start: 0, end: 27 }] }),
     { stretches: [] });
   const dateOpts = Object.assign({}, LADDER_OPTS, { simplifyDates: true, simplifyTimes: true });
   eq('classifyCell: "2024-01-15" inside a markup range holds no stretch',
-    classifyCell({ text: '2024-01-15', rowIndex: 1, columnIndex: 1, ranges: null,
-      markupRanges: [{ start: 0, end: 10 }] }, dateOpts), { stretches: [] });
+    classifyAt('2024-01-15', dateOpts, { markupRanges: [{ start: 0, end: 10 }] }), { stretches: [] });
   eq('classifyCell: " 14:30 " with the time inside a markup range holds no stretch',
-    classifyCell({ text: ' 14:30 ', rowIndex: 1, columnIndex: 1, ranges: null,
-      markupRanges: [{ start: 1, end: 6 }] }, dateOpts), { stretches: [] });
+    classifyAt(' 14:30 ', dateOpts, { markupRanges: [{ start: 1, end: 6 }] }), { stretches: [] });
   eq('classifyCell: " x 2023-01-01 then 2024-03-15" with the first date in a markup range holds one date stretch at 19 to 29',
-    classifyCell({ text: ' x 2023-01-01 then 2024-03-15', rowIndex: 1, columnIndex: 1, ranges: null,
-      markupRanges: [{ start: 3, end: 13 }] }, dateOpts).stretches.map((s) => [s.kind, s.start, s.end]),
+    classifyAt(' x 2023-01-01 then 2024-03-15', dateOpts,
+      { markupRanges: [{ start: 3, end: 13 }] }).stretches.map((s) => [s.kind, s.start, s.end]),
     [['date', 19, 29]]);
   eq('classifyCell: "Jan 15, 2024" with "Jan 15" in a markup range holds no stretch',
-    classifyCell({ text: 'Jan 15, 2024', rowIndex: 1, columnIndex: 1, ranges: null,
-      markupRanges: [{ start: 0, end: 6 }] }, dateOpts), { stretches: [] });
+    classifyAt('Jan 15, 2024', dateOpts, { markupRanges: [{ start: 0, end: 6 }] }), { stretches: [] });
   eq('classifyCell: "2023-01-01 2024" with the first date in a markup range holds one date stretch over the year 2024',
-    classifyCell({ text: '2023-01-01 2024', rowIndex: 1, columnIndex: 1, ranges: null,
-      markupRanges: [{ start: 0, end: 10 }] }, dateOpts).stretches.map((s) => [s.kind, s.year, s.start]),
+    classifyAt('2023-01-01 2024', dateOpts,
+      { markupRanges: [{ start: 0, end: 10 }] }).stretches.map((s) => [s.kind, s.year, s.start]),
     [['date', 2024, 11]]);
   eq('classifyCell: a superscript cell inside a markup range holds no stretch',
-    classifyCell({ text: '1012', rowIndex: 1, columnIndex: 1, ranges: null, hasSuperscript: true,
-      superscriptRanges: [{ start: 2, end: 4 }], markupRanges: [{ start: 0, end: 4 }] }, LADDER_OPTS),
+    classifyAt('1012', LADDER_OPTS,
+      { hasSuperscript: true, superscriptRanges: [{ start: 2, end: 4 }], markupRanges: [{ start: 0, end: 4 }] }),
     { stretches: [] });
 })();
 
@@ -162,75 +157,62 @@
   // "10<sup>12</sup>" flattens to "1012", whose sole match overlaps the
   // superscript's masked range.
   eq('classifyCell: "1012" with "12" in a superscript holds no stretch',
-    classifyCell({
-      text: '1012', rowIndex: 1, columnIndex: 1, ranges: null,
-      hasSuperscript: true, superscriptRanges: [{ start: 2, end: 4 }],
-    }, LADDER_OPTS),
+    classifyAt('1012', LADDER_OPTS,
+      { hasSuperscript: true, superscriptRanges: [{ start: 2, end: 4 }] }),
     { stretches: [] });
 
   // "20 <sup>15</sup>" flattens to "20 1015": the "1015" match overlaps the
   // superscript's masked range, and the standalone "20" does not. "20 1015" is
   // not one number, since its spaced groups are outside the group shape.
   eq('classifyCell: "20 1015" with "15" in a superscript holds one number stretch over "20"',
-    classifyCell({
-      text: '20 1015', rowIndex: 1, columnIndex: 1, ranges: null,
-      hasSuperscript: true, superscriptRanges: [{ start: 5, end: 7 }],
-    }, LADDER_OPTS),
+    classifyAt('20 1015', LADDER_OPTS,
+      { hasSuperscript: true, superscriptRanges: [{ start: 5, end: 7 }] }),
     { stretches: [expectedNumberStretch(0, '20', 20)] });
 
   // "5 %<sup>1</sup>" flattens to "5 %1", which the number reader reads as
   // one number; the "5" sits outside the superscript's masked range over the
   // footnote marker.
   eq('classifyCell: "5 %1" with "1" in a superscript holds one number stretch over "5"',
-    classifyCell({
-      text: '5 %1', rowIndex: 1, columnIndex: 1, ranges: null,
-      hasSuperscript: true, superscriptRanges: [{ start: 3, end: 4 }],
-    }, LADDER_OPTS),
+    classifyAt('5 %1', LADDER_OPTS,
+      { hasSuperscript: true, superscriptRanges: [{ start: 3, end: 4 }] }),
     { stretches: [expectedNumberStretch(0, '5', 5)] });
 })();
 
 (function classifyCell_mixedText() {
-  eq('classifyCell: "Revenue 500 units" holds one number stretch over "500"',
-    classifyCell({ text: 'Revenue 500 units', rowIndex: 1, columnIndex: 1, ranges: null }, LADDER_OPTS),
-    { stretches: [expectedNumberStretch(8, '500', 500)] });
-  eq('classifyCell: "Kalki 2898 AD and 500 more" holds a number stretch for 500 alone',
-    classifyCell({ text: 'Kalki 2898 AD and 500 more', rowIndex: 1, columnIndex: 1, ranges: null }, LADDER_OPTS)
-      .stretches.map((s) => s.num),
-    [500]);
-  const quoted = 'Product "42" ships in 10 days';
-  eq('classifyCell: "Product \\"42\\" ships in 10 days" holds a number stretch over "10" alone',
-    stretchTexts(quoted, classifyCell({ text: quoted, rowIndex: 1, columnIndex: 1, ranges: null }, LADDER_OPTS)),
-    ['10']);
-  eq('classifyCell: "hello world" holds no stretch',
-    classifyCell({ text: 'hello world', rowIndex: 1, columnIndex: 1, ranges: null }, LADDER_OPTS),
-    { stretches: [] });
+  const rows = [
+    ['Revenue 500 units', [expectedNumberStretch(8, '500', 500)]],
+    ['Kalki 2898 AD and 500 more', [expectedNumberStretch(18, '500', 500)]],
+    ['Product "42" ships in 10 days', [expectedNumberStretch(22, '10', 10)]],
+    ['hello world', []],
+  ];
+  for (const [text, stretches] of rows) {
+    const result = stretches.length === 0 ? 'no stretch' : `one number stretch, over "${stretchTexts(text, { stretches })[0]}"`;
+    eq(`classifyCell: ${JSON.stringify(text)} holds ${result}`, classifyAt(text, LADDER_OPTS), { stretches });
+  }
 })();
 
 (function classifyCell_unitNumbers() {
-  const currencyOff = Object.assign({}, LADDER_OPTS, { simplifyMixedCurrency: false });
-  const at = (text, extra) => Object.assign({ text, rowIndex: 1, columnIndex: 1, ranges: null }, extra || {});
-  eq('classifyCell: "4.91tn" holds one number stretch over "4.91"',
-    classifyCell(at('4.91tn'), LADDER_OPTS),
-    { stretches: [expectedNumberStretch(0, '4.91', 4.91)] });
-  eq('classifyCell: "CAD45.67" holds one number stretch over "45.67"',
-    classifyCell(at('CAD45.67'), LADDER_OPTS),
-    { stretches: [expectedCurrencyStretch(3, '45.67', 45.67)] });
+  const rows = [
+    ['4.91tn', expectedNumberStretch(0, '4.91', 4.91)],
+    ['CAD45.67', expectedCurrencyStretch(3, '45.67', 45.67)],
+    ['45.67 USD', expectedCurrencyStretch(0, '45.67', 45.67)],
+    ['7.5m', expectedNumberStretch(0, '7.5', 7.5)],
+    ['$45.67', expectedCurrencyStretch(1, '45.67', 45.67)],
+  ];
+  for (const [text, stretch] of rows) {
+    eq(`classifyCell: "${text}" holds one number stretch over "${stretchTexts(text, { stretches: [stretch] })[0]}"`,
+      classifyAt(text, LADDER_OPTS), { stretches: [stretch] });
+  }
   eq('classifyCell: "CAD45.67" holds no stretch with the currency switch off',
-    classifyCell(at('CAD45.67'), currencyOff), { stretches: [] });
+    classifyAt('CAD45.67', LADDER_OPTS_CURRENCY_OFF), { stretches: [] });
   eq('classifyCell: "45.67 USD" holds no stretch with the currency switch off',
-    classifyCell(at('45.67 USD'), currencyOff), { stretches: [] });
-  eq('classifyCell: "45.67 USD" holds one number stretch over "45.67" with the currency switch on',
-    classifyCell(at('45.67 USD'), LADDER_OPTS), { stretches: [expectedCurrencyStretch(0, '45.67', 45.67)] });
+    classifyAt('45.67 USD', LADDER_OPTS_CURRENCY_OFF), { stretches: [] });
   eq('classifyCell: "7.5m" inside a markup range holds no stretch',
-    classifyCell(at('7.5m', { markupRanges: [{ start: 0, end: 4 }] }), LADDER_OPTS), { stretches: [] });
-  eq('classifyCell: "7.5m" with no markup range holds one number stretch over "7.5"',
-    classifyCell(at('7.5m'), LADDER_OPTS), { stretches: [expectedNumberStretch(0, '7.5', 7.5)] });
-  eq('classifyCell: "$45.67" holds one number stretch over "45.67"',
-    classifyCell(at('$45.67'), LADDER_OPTS), { stretches: [expectedCurrencyStretch(1, '45.67', 45.67)] });
+    classifyAt('7.5m', LADDER_OPTS, { markupRanges: [{ start: 0, end: 4 }] }), { stretches: [] });
   // "4.91<sup>1</sup>tn" flattens to "4.911tn": the footnote digit must not
   // join the unit number.
   eq('classifyCell: "4.911tn" with "1" in a superscript holds no stretch',
-    classifyCell(at('4.911tn', { hasSuperscript: true, superscriptRanges: [{ start: 4, end: 5 }] }), LADDER_OPTS),
+    classifyAt('4.911tn', LADDER_OPTS, { hasSuperscript: true, superscriptRanges: [{ start: 4, end: 5 }] }),
     { stretches: [] });
 })();
 
@@ -339,23 +321,23 @@ const IDENTIFIER_NEAR_MISSES = [
   for (const [text, name] of IDENTIFIER_SHAPE_CELLS) {
     eq(`identifier shape: "${text}" matches ${name}`, matchIdentifierShape(text), name);
     eq(`identifier shape: "${text}" holds no stretch`,
-      classifyCell({ text, rowIndex: 1, columnIndex: 1, ranges: null }, LADDER_OPTS),
+      classifyAt(text, LADDER_OPTS),
       { stretches: [] });
   }
   for (const text of IDENTIFIER_NEAR_MISSES) {
     eq(`identifier shape: "${text}" matches no shape`, matchIdentifierShape(text), null);
     eq(`identifier shape: "${text}" still rounds`,
-      classifyCell({ text, rowIndex: 1, columnIndex: 1, ranges: null }, LADDER_OPTS).stretches.length > 0, true);
+      classifyAt(text, LADDER_OPTS).stretches.length > 0, true);
   }
   eq('identifier shape: "DT1234" matches no shape and holds no stretch',
-    [matchIdentifierShape('DT1234'), classifyCell({ text: 'DT1234', rowIndex: 1, columnIndex: 1, ranges: null }, LADDER_OPTS)],
+    [matchIdentifierShape('DT1234'), classifyAt('DT1234', LADDER_OPTS)],
     [null, { stretches: [] }]);
   eq('identifier shape: "21 June 2020" holds one date stretch',
-    classifyCell({ text: '21 June 2020', rowIndex: 1, columnIndex: 1, ranges: null }, LADDER_OPTS)
+    classifyAt('21 June 2020', LADDER_OPTS)
       .stretches.map((s) => s.kind), ['date']);
 })();
 
-// --- Inside text, an identifier shape, an at-name, or a clock time keeps its digits and the other numbers round, and a scientific-notation exponent is an identifier only among words ---
+// --- Inside text, an identifier shape, an at-name, or a clock time keeps its digits and the other numbers round, and a scientific-notation exponent is an identifier among words and in a cell with a superscript ---
 //
 // Some shapes count only when they fill the cell; the header of
 // lib/dr-number/identifiers.js holds the reason.
@@ -400,7 +382,7 @@ const IDENTIFIER_SPAN_NEAR_MISSES = [
 
 (function identifierShapes_holdTheirDigitsInsideText() {
   const extractedNumbers = (text) => {
-    const classification = classifyCell({ text, rowIndex: 1, columnIndex: 1, ranges: null }, LADDER_OPTS);
+    const classification = classifyAt(text, LADDER_OPTS);
     return classification.stretches.every((s) => s.kind === 'number') ? stretchTexts(text, classification) : classification;
   };
   for (const [text, expected] of IDENTIFIER_SPAN_CELLS) {
@@ -412,11 +394,10 @@ const IDENTIFIER_SPAN_NEAR_MISSES = [
   eq('identifier shape inside text: "Call 416-555-1234" matches no whole-cell shape',
     matchIdentifierShape('Call 416-555-1234'), null);
   eq('identifier shape inside text: "Call 416-555-1234" holds no stretch',
-    classifyCell({ text: 'Call 416-555-1234', rowIndex: 1, columnIndex: 1, ranges: null }, LADDER_OPTS),
+    classifyAt('Call 416-555-1234', LADDER_OPTS),
     { stretches: [] });
-  const footnotedNumbers = (text, superscriptRanges) => stretchTexts(text, classifyCell({
-    text, rowIndex: 1, columnIndex: 1, ranges: null, superscriptRanges, hasSuperscript: true,
-  }, LADDER_OPTS));
+  const footnotedNumbers = (text, superscriptRanges) =>
+    stretchTexts(text, classifyAt(text, LADDER_OPTS, { superscriptRanges, hasSuperscript: true }));
   eq('identifier shape inside text: a footnote cell holds its phone number and rounds its quantity',
     footnotedNumbers('Call 416-555-1234 about 1,613,245 units1', [{ start: 39, end: 40 }]),
     ['1,613,245']);
@@ -458,7 +439,7 @@ const IDENTIFIER_SPAN_NEAR_MISSES = [
 (function atNameNumbersNeverRound() {
   for (const text of ['@1234', '@2020vision', '@cherry1234', 'Follow @2020vision on X']) {
     eq(`at-name: "${text}" holds no stretch`,
-      classifyCell({ text, rowIndex: 1, columnIndex: 1, ranges: null }, LADDER_OPTS),
+      classifyAt(text, LADDER_OPTS),
       { stretches: [] });
   }
   eq('at-name: a count beside an at-name still rounds, and the at-name stays',
@@ -519,29 +500,29 @@ const bracketOpts = Object.assign({}, DR_DEFAULTS, {
   simplifyFirstColumn: true,
 });
 
-// --- Classification ---
+// --- A bracketed number holds one number stretch over its digits with a negative value, and a markup range or quotes around it hold it as written ---
 
-(function bracketedCellClassifiesAsExtracted() {
+(function bracketedNumberHoldsANegativeNumberStretch() {
   eq('bracketed: "(1,234)" holds one number stretch over "1,234" with the value -1234',
-    classifyCell({ text: '(1,234)', rowIndex: 1, columnIndex: 1, ranges: null }, bracketOpts),
+    classifyAt('(1,234)', bracketOpts),
     { stretches: [expectedNumberStretch(1, '1,234', -1234)] });
 })();
 
 (function plainNumberKeepsItsSign() {
   eq('bracketed: "1,234" holds one number stretch with the value 1234',
-    classifyCell({ text: '1,234', rowIndex: 1, columnIndex: 1, ranges: null }, bracketOpts).stretches,
+    classifyAt('1,234', bracketOpts).stretches,
     [expectedNumberStretch(0, '1,234', 1234)]);
 })();
 
 (function bracketedWholeLinkStaysUnchanged() {
   eq('bracketed: "(1,234)" that is one markup range holds no stretch',
-    classifyCell({ text: '(1,234)', rowIndex: 1, columnIndex: 1, ranges: null, markupRanges: [{ start: 0, end: 7 }] }, bracketOpts),
+    classifyAt('(1,234)', bracketOpts, { markupRanges: [{ start: 0, end: 7 }] }),
     { stretches: [] });
 })();
 
 (function bracketedQuotedCellStaysUnchanged() {
   eq('bracketed: "\\"(1,234)\\"" holds no stretch',
-    classifyCell({ text: '"(1,234)"', rowIndex: 1, columnIndex: 1, ranges: null }, bracketOpts),
+    classifyAt('"(1,234)"', bracketOpts),
     { stretches: [] });
 })();
 
