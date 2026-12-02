@@ -92,7 +92,7 @@
 // Header cells follow the switches
 //
 // A header cell rounds like any other cell: the first-row and first-column
-// switches govern by position, whatever tag the page gave the cell. A grid
+// switches apply by position, whatever tag the page gave the cell. A grid
 // already reads every cell as a data cell, so these assertions hold the
 // native table to the same rule.
 // ---------------------------------------------------------------------------

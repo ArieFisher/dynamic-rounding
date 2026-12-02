@@ -1243,7 +1243,7 @@
   });
 })();
 
-// --- Turning off resets: the press clears the simplified markers and the
+// --- Turning off resets: the press clears the marker class and the
 // stored originals along with turning the settings off. ---
 (function partOne_pressOffResetsTheTable() {
   runPressFixture(() => {
