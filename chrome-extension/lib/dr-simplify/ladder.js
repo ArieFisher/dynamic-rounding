@@ -94,9 +94,10 @@ function readDatesAndTimesHoldingRanges(text, superscriptRanges, heldRanges) {
 /**
  * The date and time stretches among the values read, each under its own
  * switch. A value in a markup range or an address, an impossible date or
- * time, a time followed by a decimal fraction, and a clock time with no AM/PM
- * in a cell that holds a clock time with one ("12:45" in "12:45 - 1:30 PM")
- * are held. A held clock time with an AM/PM still counts for that last rule.
+ * time, a time that continues a number (see findClockTimes), and a clock time
+ * with no AM/PM in a cell that holds a clock time with one ("12:45" in
+ * "12:45 - 1:30 PM") are held. A held clock time with an AM/PM still counts
+ * for that last rule.
  * When an ISO date-time's date changes and its time is held, the date stretch
  * covers the separator too, and its separator field holds the separator's
  * span, so the table step writes a space in its place.

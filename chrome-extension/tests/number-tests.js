@@ -381,14 +381,6 @@ for (const input of ['2020-13-45', 'June 45, 2020', '45/12/2020', '13/13/2020'])
 }
 eq('roundDateText: "2020-13-45" stays as written', roundDateText('2020-13-45', 'year'), '2020-13-45');
 
-// A worked example: every granularity cuts, none rounds.
-eq('roundDateText: December 13, 2096 at year -> 2096',
-  roundDateText('December 13, 2096', 'year'), '2096');
-eq('roundDateText: December 13, 2096 at decade -> 2090',
-  roundDateText('December 13, 2096', 'decade'), '2090');
-eq('roundDateText: December 13, 2096 at century -> 2000',
-  roundDateText('December 13, 2096', 'century'), '2000');
-
 // --- A month name stands for its quarter at quarter granularity ---
 
 (function monthNameQuarter() {
@@ -575,26 +567,34 @@ for (const [input, granularity, expected, covers] of CLOCK_TIME_CASES) {
     roundTimeCell(input, granularity), expected);
 }
 
-eq('roundTimeCell: a time with no seconds is unchanged at minute',
-  roundTimeCell('14:30', 'minute'), null);
-eq('roundTimeCell: a twelve-hour time with no seconds is unchanged at minute',
-  roundTimeCell('3:45 PM', 'minute'), null);
-eq('roundTimeCell: a time already on the hour is unchanged at hour',
-  roundTimeCell('14:00', 'hour'), null);
-eq('roundTimeCell: invalid input -> null',
-  roundTimeCell('not a time', 'hour'), null);
-eq('roundTimeCell: an hour past 23 stays as written',
-  roundTimeCell('25:30', 'hour'), null);
-eq('roundTimeCell: a minute past 59 stays as written',
-  roundTimeCell('14:75', 'hour'), null);
-eq('roundTimeCell: a second past 59 stays as written',
-  roundTimeCell('14:29:75', 'minute'), null);
-eq('roundTimeCell: a twelve-hour hour of 0 stays as written',
-  roundTimeCell('0:15 AM', 'hour'), null);
-eq('roundTimeCell: a twelve-hour hour past 12 stays as written',
-  roundTimeCell('13:15 PM', 'hour'), null);
-eq('roundTimeCell: an ISO date-time with a second past 59 stays as written',
-  roundTimeCell('2026-01-01T14:29:75', 'minute'), null);
+// --- A time already at the granularity, an impossible time, a time that continues a number, and text with no time stay as written ---
+
+(function timeStaysAsWritten() {
+  const cases = [
+    // [input, granularity, what the case covers]
+    ['14:30', 'minute', 'a time with no seconds'],
+    ['3:45 PM', 'minute', 'a twelve-hour time with no seconds'],
+    ['14:00', 'hour', 'a time already on the hour'],
+    ['2025-11-26 16:16', 'minute', 'an ISO date-time already in the result form'],
+    ['not a time', 'hour', 'no time'],
+    ['24:00', 'hour', 'an hour of 24'],
+    ['25:30', 'hour', 'an hour past 23'],
+    ['14:75', 'hour', 'a minute past 59'],
+    ['10:00:75', 'hour', 'a second past 59 at hour'],
+    ['14:29:75', 'minute', 'a second past 59 at minute'],
+    ['0:15 AM', 'hour', 'a twelve-hour hour of 0'],
+    ['13:00 PM', 'hour', 'a twelve-hour hour of 13'],
+    ['13:15 PM', 'hour', 'a twelve-hour hour past 12'],
+    ['2025-11-26T24:00', 'hour', 'an ISO date-time with an hour of 24'],
+    ['2025-01-01T10:00:60', 'hour', 'an ISO date-time with a second of 60'],
+    ['2026-01-01T14:29:75', 'minute', 'an ISO date-time with a second past 59'],
+    ['2025-11-26 09:30.5', 'hour', 'a date and a time with a fraction after the minutes'],
+  ];
+  for (const [input, granularity, covers] of cases) {
+    eq(`roundTimeCell: "${input}" at ${granularity} stays as written (${covers})`,
+      roundTimeCell(input, granularity), null);
+  }
+})();
 
 // No time passes midnight: every second of the last hour, at either
 // granularity, stays inside it.
@@ -620,33 +620,32 @@ eq('roundTimeCell: an ISO date-time with a second past 59 stays as written',
 })();
 
 // --- roundClockTime returns the rounded time in the convention it took, or null when it cannot round ---
-eq('roundClockTime: 14:29:30 with no AM/PM at hour -> 14:00',
-  roundClockTime({ hour: 14, minute: 29, second: 30 }, 'hour'), { hour: 14, minute: 0, isPm: null });
-eq('roundClockTime: 11:59:30 AM at minute -> 12:00 PM',
-  roundClockTime({ hour: 11, minute: 59, second: 30, isPm: false }, 'minute'), { hour: 12, minute: 0, isPm: true });
-eq('roundClockTime: an unknown granularity -> null',
-  roundClockTime({ hour: 14, minute: 29, second: 30 }, 'second'), null);
-eq('roundClockTime: a twelve-hour hour of 0 -> null',
-  roundClockTime({ hour: 0, minute: 15, second: 0, isPm: false }, 'hour'), null);
-eq('roundClockTime: an hour of 11 with no AM/PM goes down',
-  roundClockTime({ hour: 11, minute: 45, second: 0 }, 'hour'), { hour: 11, minute: 0, isPm: null });
-eq('roundClockTime: an hour of 11 on the 24-hour clock rounds up',
-  roundClockTime({ hour: 11, minute: 45, second: 0, isTwentyFourHour: true }, 'hour'),
-  { hour: 12, minute: 0, isPm: null });
-eq('roundClockTime: hour 23 on the 24-hour clock goes down',
-  roundClockTime({ hour: 23, minute: 45, second: 0, isTwentyFourHour: true }, 'hour'),
-  { hour: 23, minute: 0, isPm: null });
+(function roundClockTimeCases() {
+  const cases = [
+    // [name, time, granularity, expected]
+    ['14:29:30 with no AM/PM at hour -> 14:00',
+      { hour: 14, minute: 29, second: 30 }, 'hour', { hour: 14, minute: 0, isPm: null }],
+    ['11:59:30 AM at minute -> 12:00 PM',
+      { hour: 11, minute: 59, second: 30, isPm: false }, 'minute', { hour: 12, minute: 0, isPm: true }],
+    ['an unknown granularity -> null',
+      { hour: 14, minute: 29, second: 30 }, 'second', null],
+    ['a twelve-hour hour of 0 -> null',
+      { hour: 0, minute: 15, second: 0, isPm: false }, 'hour', null],
+    ['an hour of 11 with no AM/PM goes down',
+      { hour: 11, minute: 45, second: 0 }, 'hour', { hour: 11, minute: 0, isPm: null }],
+    ['an hour of 11 on the 24-hour clock rounds up',
+      { hour: 11, minute: 45, second: 0, isTwentyFourHour: true }, 'hour', { hour: 12, minute: 0, isPm: null }],
+    ['hour 23 on the 24-hour clock goes down',
+      { hour: 23, minute: 45, second: 0, isTwentyFourHour: true }, 'hour', { hour: 23, minute: 0, isPm: null }],
+  ];
+  for (const [name, time, granularity, expected] of cases) {
+    eq(`roundClockTime: ${name}`, roundClockTime(time, granularity), expected);
+  }
+})();
 
-// --- ISO 8601 date-time: follows the time rule, date preserved ---
+// --- An ISO date-time's time rounds on the 24-hour clock, and its date stays with the dates switch off ---
 // The time part is the one clock-time shape, so a one-digit hour reads the
 // same as a two-digit hour.
-eq('roundTimeCell: "2025-11-26 09:30.5" (a fraction with no seconds) stays as written',
-  roundTimeCell('2025-11-26 09:30.5', 'hour'), null);
-eq('roundTimeCell: "2025-01-01T10:00:60" (out-of-range seconds) stays as written',
-  roundTimeCell('2025-01-01T10:00:60', 'hour'), null);
-eq('roundTimeCell: a time with a part out of range stays as written',
-  ['24:00', '10:00:75', '13:00 PM', '2025-11-26T24:00'].map((t) => roundTimeCell(t, 'hour')),
-  [null, null, null, null]);
 eq('roundTimeCell: one-digit-hour date-time rounds like a two-digit one',
   [roundTimeCell('2025-11-26 9:30', 'hour'), roundTimeCell('2025-11-26 09:30', 'hour')],
   ['2025-11-26 10:00', '2025-11-26 10:00']);
@@ -664,15 +663,15 @@ const ISO_DATE_TIME_CASES = [
   ['2026-11-09T11:30', 'hour', '2026-11-09 12:00', 'an hour of 11 rounds up at the half hour'],
   ['2026-11-09T11:59:45', 'minute', '2026-11-09 12:00', 'minute 11:59 carries into 12:00 on the 24-hour clock'],
   ['2026-11-09T14:59:30', 'minute', '2026-11-09 15:00', 'the minute carries into the hour'],
-  ['2025-11-26T16:16:00.000-05:00', 'minute', '2025-11-26 16:16', 'the fraction and offset drop'],
+  ['2025-11-26T16:16:00.000-05:00', 'minute', '2025-11-26 16:16', 'the fraction and time zone drop'],
   ['2025-11-26T16:16:00.000-05:00', 'hour', '2025-11-26 16:00', 'below the half hour rounds down'],
   ['2025-11-26T16:30:00Z', 'hour', '2025-11-26 17:00', 'the half hour rounds up'],
   ['2025-11-26T23:15:00Z', 'hour', '2025-11-26 23:00', 'the last hour goes down below the half hour'],
   ['2024-11-03T08:15:29.999-05:00', 'minute', '2024-11-03 08:15', 'a fraction of a second never rounds up'],
-  ['2024-11-03T08:15:30.250-05:00', 'hour', '2024-11-03 08:00', 'the fraction and offset drop at hour'],
-  ['2026-01-01T14:29:30+05:30', 'hour', '2026-01-01 14:00', 'a positive offset with a colon drops'],
-  ['2026-01-01T14:29:30+0530', 'hour', '2026-01-01 14:00', 'a positive offset with no colon drops'],
-  ['2026-01-01T14:29:30-0530', 'minute', '2026-01-01 14:30', 'a negative offset with no colon drops'],
+  ['2024-11-03T08:15:30.250-05:00', 'hour', '2024-11-03 08:00', 'the fraction and time zone drop at hour'],
+  ['2026-01-01T14:29:30+05:30', 'hour', '2026-01-01 14:00', 'a positive time zone with a colon drops'],
+  ['2026-01-01T14:29:30+0530', 'hour', '2026-01-01 14:00', 'a positive time zone with no colon drops'],
+  ['2026-01-01T14:29:30-0530', 'minute', '2026-01-01 14:30', 'a negative time zone with no colon drops'],
   ['2026-01-01 14:29:30', 'minute', '2026-01-01 14:30', 'a space separates the date and the time'],
   ['2026-01-01T00:15:40', 'hour', '2026-01-01 00:00', 'hour 0 rounds down'],
   ['2026-01-01T00:45', 'hour', '2026-01-01 01:00', 'hour 0 rounds up'],
@@ -682,9 +681,6 @@ for (const [input, granularity, expected, covers] of ISO_DATE_TIME_CASES) {
   eq(`roundTimeCell: ${input} at ${granularity} -> ${expected} (${covers})`,
     roundTimeCell(input, granularity), expected);
 }
-
-eq('roundTimeCell: an ISO date-time already in the result form is unchanged',
-  roundTimeCell('2025-11-26 16:16', 'minute'), null);
 
 // --- A time with an AM/PM in any case, dotted or not, with or without a space, keeps its AM/PM style ---
 
@@ -1117,53 +1113,36 @@ eq('roundTimeCell: an ISO date-time already in the result form is unchanged',
 })();
 
 // ---------------------------------------------------------------------------
-// Era-marked years: getEraYearMaskedRanges locates each year token bound to
-// an era marker.
+// A number bound to an era marker in either order is an era year; a decimal,
+// a number with no marker, and a number beside an undotted lowercase marker
+// or marker letters inside a word are not.
 // ---------------------------------------------------------------------------
 (function eraYearMaskedRanges() {
-  // The number at [index, index + numStr.length) sits in an era-year range.
-  const isEraYear = (text, index, numStr) =>
-    overlapsMaskedRange(getEraYearMaskedRanges(text), index, index + numStr.length);
-
-  // The digit token bound to a marker (either order) is an era year.
-  eq('era: "Kalki 2898 AD" → 2898 is an era year',
-    isEraYear('Kalki 2898 AD', 'Kalki '.length, '2898'), true);
-  eq('era: "500 BC" → 500 is an era year',
-    isEraYear('500 BC', 0, '500'), true);
-  eq('era: "AD 79" → 79 is an era year',
-    isEraYear('AD 79', 'AD '.length, '79'), true);
-  // Both orders take the same spacing and the same larger-number guard.
-  eq('era: "AD79" (no space) → 79 is an era year, like "2898AD"',
-    [isEraYear('AD79', 'AD'.length, '79'), isEraYear('2898AD', 0, '2898')], [true, true]);
-  eq('era: "AD 79.5" and "1.2898 AD" → a decimal is NOT an era year',
-    [isEraYear('AD 79.5', 'AD '.length, '79.5'), isEraYear('1.2898 AD', 0, '1.2898')], [false, false]);
-  eq('era: "Founded AD 79." → a sentence-ending period keeps 79 an era year',
-    isEraYear('Founded AD 79.', 'Founded AD '.length, '79'), true);
-  eq('era: "1200 CE" → 1200 is an era year',
-    isEraYear('1200 CE', 0, '1200'), true);
-  eq('era: "2,898 BCE" → comma year is an era year',
-    isEraYear('2,898 BCE', 0, '2,898'), true);
-
-  // Negatives: plain numbers, and marker letters embedded in a word.
-  eq('era: plain "Revenue 3,000,000" is NOT an era year',
-    isEraYear('Revenue 3,000,000', 'Revenue '.length, '3,000,000'), false);
-  eq('era: bare "2898" (no marker) is NOT an era year',
-    isEraYear('2898', 0, '2898'), false);
-  eq('era: "ADELAIDE 12" → 12 is NOT an era year (AD inside a word)',
-    isEraYear('ADELAIDE 12', 'ADELAIDE '.length, '12'), false);
-
-  // Lowercase, period-less marker letters are ordinary words/abbreviations, not
-  // eras: "3,420 ad hoc", "120 bp" (basis points), "5 ah", "12 ce", "9 bc".
-  // These must NOT be read as years, which would keep them from rounding.
-  eq('era: "3,420 ad hoc" → "ad" is a word, NOT an era year',
-    isEraYear('3,420 ad hoc', 0, '3,420'), false);
-  eq('era: "120 bp" (basis points) is NOT an era year',
-    isEraYear('120 bp', 0, '120'), false);
-  eq('era: "5 ah" is NOT an era year',
-    isEraYear('5 ah', 0, '5'), false);
-  // Period-punctuated lowercase forms stay unambiguous and DO match.
-  eq('era: "79 a.d." (dotted, lowercase) is still an era year',
-    isEraYear('79 a.d.', 0, '79'), true);
+  const cases = [
+    // [text, the number, is an era year]
+    ['Kalki 2898 AD', '2898', true],
+    ['500 BC', '500', true],
+    ['AD 79', '79', true],
+    ['AD79', '79', true],
+    ['2898AD', '2898', true],
+    ['1200 CE', '1200', true],
+    ['2,898 BCE', '2,898', true],
+    ['Founded AD 79.', '79', true],
+    ['79 a.d.', '79', true],
+    ['AD 79.5', '79.5', false],
+    ['1.2898 AD', '1.2898', false],
+    ['Revenue 3,000,000', '3,000,000', false],
+    ['2898', '2898', false],
+    ['ADELAIDE 12', '12', false],
+    ['3,420 ad hoc', '3,420', false],
+    ['120 bp', '120', false],
+    ['5 ah', '5', false],
+  ];
+  for (const [text, numStr, expected] of cases) {
+    const index = text.indexOf(numStr);
+    eq(`era: "${text}" -> ${numStr} ${expected ? 'is' : 'is not'} an era year`,
+      overlapsMaskedRange(getEraYearMaskedRanges(text), index, index + numStr.length), expected);
+  }
 })();
 
 // --- An era marker binds the year beside it, and the cell's other numbers round ---
@@ -1280,6 +1259,12 @@ eq('roundTimeCell: an ISO date-time already in the result form is unchanged',
     ['Jul 1, 2024',       'year',      '2024'],
     ['Jul 1, 2024',       'decade',    '2020'],
     ['Jul 1, 2024',       'century',   '2000'],
+    ['December 13, 2096', 'year',      '2096'],
+    ['December 13, 2096', 'decade',    '2090'],
+    ['December 13, 2096', 'century',   '2000'],
+    ['Dec 31, 2029',      'decade',    '2020'],
+    ['Jan 1, 2030',       'decade',    '2030'],
+    ['Dec 31, 2099',      'century',   '2000'],
     ['1975',              'year',      '1975'],
     ['1975',              'decade',    '1970'],
     ['1975',              'century',   '1900'],
@@ -1355,15 +1340,6 @@ eq('roundTimeCell: an ISO date-time already in the result form is unchanged',
     eq('bare-year no-op: "2020" at decade not marked as rounded',
       tbl.rows[0].cells[0].classList.contains('dr-ext-rounded'), false);
   });
-})();
-
-// ---------------------------------------------------------------------------
-// Boundary semantics — a date never leaves its own year, decade, or century.
-// ---------------------------------------------------------------------------
-(function dateRoundBoundarySemantics() {
-  eq('boundary: Dec 31, 2029 decade -> 2020', roundDateText('Dec 31, 2029', 'decade'), '2020');
-  eq('boundary: Jan 1, 2030 decade -> 2030', roundDateText('Jan 1, 2030', 'decade'), '2030');
-  eq('boundary: Dec 31, 2099 century -> 2000', roundDateText('Dec 31, 2099', 'century'), '2000');
 })();
 
 // --- Each switch holds its default value ---
