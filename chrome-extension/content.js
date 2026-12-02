@@ -212,6 +212,17 @@ DR_BUS.respond('request:activeTable', () => {
 
 DR_BUS.respond('request:captureState', () => buildCaptureStateResponse());
 
+// The service worker's pull for a submit. A page that redraws in a loop cannot
+// fill the inbox: past the cap the responder answers null, and the service
+// worker sends nothing.
+const REDACTED_CAPTURE_ANSWERS_PER_PAGE = 10;
+let redactedCaptureAnswers = 0;
+DR_BUS.respond('request:redactedCapture', () => {
+  if (redactedCaptureAnswers >= REDACTED_CAPTURE_ANSWERS_PER_PAGE) return null;
+  redactedCaptureAnswers++;
+  return buildRedactedCaptureResponse();
+});
+
 // An unrestorable cell keeps its simplified text through the reset (see
 // restoreTable's KNOWN ACCEPTED COST).
 function applyTableSettings(table) {
@@ -596,7 +607,8 @@ function extractPreviewSamples(table) {
   };
 }
 
-// --- Capture state (consumed by the sidebar over request:captureState) ---
+// --- Capture state (read by the sidebar over request:captureState, and by the
+// service worker, redacted, over request:redactedCapture) ---
 
 // The window's size and scroll offset, the frame the placement records'
 // window coordinates sit in.
@@ -643,6 +655,41 @@ function buildCaptureStateResponse(deps) {
     lensPreview: lensPreview,
     log: DR_LOG.copyBuffer(),
   }, state);
+}
+
+// The redacted capture's subject is the table under the last right-click,
+// which that right-click made active. A right-click on a spot with no
+// registered table leaves an older table active, so the subject is the active
+// table only when it holds the spot; otherwise the capture holds the elements
+// above the spot.
+function buildRedactedCaptureResponse() {
+  const state = buildCaptureStateResponse();
+  const target = lastRightClickedElement;
+  const active = DR_MODEL.getActiveTable();
+  if (state.activeTableIndex !== null && target && active.contains(target)) {
+    return redactCapture(state, { subjectIndex: state.activeTableIndex, elementChain: null, elementChainCut: null });
+  }
+  return redactCapture(state, Object.assign({ subjectIndex: null }, readElementChain(target)));
+}
+
+// The element under a right-click and the elements above it, up to the clip
+// walk's cap.
+function readElementChain(target) {
+  if (!target) return { elementChain: null, elementChainCut: null };
+  const elementChain = [];
+  const visit = (el) => {
+    elementChain.push({
+      tag: String(el.tagName).toLowerCase(),
+      role: el.getAttribute('role'),
+      childCount: el.children.length,
+      display: window.getComputedStyle(el).display,
+      box: plainBox(el.getBoundingClientRect()),
+    });
+    return false;
+  };
+  visit(target);
+  const elementChainCut = walkClipAncestors(target, visit);
+  return { elementChain, elementChainCut };
 }
 
 // --- The one simplification pass ---

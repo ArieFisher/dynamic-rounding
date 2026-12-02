@@ -2194,11 +2194,19 @@ function withRightClickSandbox(run) {
     createElement: (tag) => makeFakeElement(tag),
   };
   const sentMessages = [];
+  let messageListener = null;
   const captureChrome = {
     runtime: {
-      onMessage: { addListener() {} },
+      onMessage: { addListener(fn) { messageListener = fn; } },
       sendMessage(msg) { sentMessages.push(msg); },
     },
+  };
+  // Delivers one message to the sandbox's content script the way Chrome hands
+  // a request to it, and returns the responder's answer.
+  const ask = (message) => {
+    let answer;
+    messageListener(message, {}, (reply) => { answer = reply; });
+    return answer;
   };
 
   const saved = {
@@ -2240,7 +2248,7 @@ function withRightClickSandbox(run) {
       log: global.__rcr_DR_LOG,
       bus: global.__rcr_DR_BUS,
       holdPendingTable: global.__rcr_holdPendingTable,
-      observeCalls, constructedObservers, sentMessages, pendingTimers,
+      observeCalls, constructedObservers, sentMessages, pendingTimers, ask,
     });
   } finally {
     global.document = saved.document; global.chrome = saved.chrome; global.window = saved.window;
@@ -3991,25 +3999,69 @@ function captureAdapterFor(table) {
 
 // The tab every worker harness click and tab-in-front lookup names.
 const WORKER_HARNESS_TAB = 7;
+const WORKER_HARNESS_ORIGIN = 'chrome-extension://worker-harness/';
 
-// The worker runs on the bus, so the bus source goes into the same function
-// scope ahead of it, standing in for the importScripts the browser runs. The
-// stub's chrome interfaces follow Chrome's callback contract, which is the one
-// the bus calls: chrome.tabs.query must exist even though every publish here
-// names its tab, because a tab-routed send with no query interface throws.
+// A promise stand-in that has already settled and runs each handler within
+// the then call. The suite reads every result before its report prints, and a
+// real promise would run the handlers after the report.
+function settledAtOnce(ok, value) {
+  return {
+    then(onOk, onFail) {
+      const handler = ok ? onOk : onFail;
+      if (!handler) return settledAtOnce(ok, value);
+      try {
+        const result = handler(value);
+        return result && typeof result.then === 'function' ? result : settledAtOnce(true, result);
+      } catch (e) {
+        return settledAtOnce(false, e);
+      }
+    },
+  };
+}
+
+// The worker runs on the bus and the log module, so their sources go into the
+// same function scope ahead of it, standing in for the importScripts the
+// browser runs. The stub's chrome interfaces follow Chrome's callback
+// contract, which is the one the bus calls: chrome.tabs.query must exist even
+// though every publish here names its tab, because a tab-routed send with no
+// query interface throws.
 //
 // sidePanel, when given, stands in for chrome.sidePanel; by default the open
-// succeeds. The result holds each tab send, each listener the worker
-// registered (listeners.installed among them), and each menu item the install
-// listener created.
-function loadBackground({ sidePanel = { open: () => Promise.resolve() } } = {}) {
+// succeeds. localConfig is the text of the local configuration file, or null
+// for no file. answerTab returns the content script's answer to one tab
+// message; by default nothing answers. The fetch stand-in serves the
+// extension's own files and records any other address in remoteCalls, then
+// fails the call. The result holds each tab send, each listener the worker
+// registered (listeners.installed among them), each menu item the install
+// listener created, each remote call, and each console call.
+function loadBackground({
+  sidePanel = { open: () => Promise.resolve() },
+  localConfig = null,
+  answerTab = () => undefined,
+} = {}) {
   const bgSrc = fs.readFileSync(path.join(__dirname, 'background.js'), 'utf8');
   const tabSends = [];
   const listeners = {};
   const created = [];
+  const remoteCalls = [];
+  const consoleCalls = [];
+  const fetchStub = (url) => {
+    if (!String(url).startsWith(WORKER_HARNESS_ORIGIN)) {
+      remoteCalls.push(url);
+      return settledAtOnce(false, new TypeError('remote call in the worker harness'));
+    }
+    if (url !== WORKER_HARNESS_ORIGIN + 'config.local.json' || localConfig === null) {
+      return settledAtOnce(false, new TypeError('Failed to fetch'));
+    }
+    return settledAtOnce(true, {
+      ok: true,
+      json: () => settledAtOnce(true, null).then(() => JSON.parse(localConfig)),
+    });
+  };
   const chromeStub = {
     runtime: {
       lastError: null,
+      getURL: (file) => WORKER_HARNESS_ORIGIN + file,
       onInstalled: { addListener: (fn) => { listeners.installed = fn; } },
       onMessage: { addListener: (fn) => { listeners.message = fn; } },
       sendMessage: (msg, cb) => { if (cb) cb(undefined); },
@@ -4024,17 +4076,18 @@ function loadBackground({ sidePanel = { open: () => Promise.resolve() } } = {}) 
       query: (q, cb) => { cb([{ id: WORKER_HARNESS_TAB }]); },
       sendMessage: (tabId, msg, cb) => {
         tabSends.push({ tabId, msg });
-        if (cb) cb(undefined);
+        if (cb) cb(answerTab(msg));
       },
       onUpdated:   { addListener: (fn) => { listeners.updated = fn; } },
       onRemoved:   { addListener: (fn) => { listeners.removed = fn; } },
       onActivated: { addListener: (fn) => { listeners.activated = fn; } },
     },
   };
-  isolatedFunction('chrome', 'console', 'importScripts', busCode + '\n' + bgSrc)(
-    chromeStub,
-    { warn: () => {}, debug: () => {}, log: () => {} },
-    importScripts
-  );
-  return { tabSends, listeners, created };
+  const record = (level) => (...args) => { consoleCalls.push({ level, text: args.join(' ') }); };
+  const consoleStub = { warn: record('warn'), debug: record('debug'), info: record('info'),
+    error: record('error'), log: record('log') };
+  isolatedFunction('chrome', 'console', 'importScripts', 'fetch',
+    sourceByName('lib/dr-log/index.js') + '\n' + busCode + '\n' + bgSrc)(
+    chromeStub, consoleStub, importScripts, fetchStub);
+  return { tabSends, listeners, created, remoteCalls, consoleCalls };
 }

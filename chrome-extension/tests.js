@@ -32,6 +32,7 @@ const PIECES = [
   'bus-tests.js',
   'table-registration-tests.js',
   'capture-log-tests.js',
+  'redaction-tests.js',
   'source-checks-tests.js',
   'report.js',
 ];

@@ -206,8 +206,9 @@
      'state:errorRecorded',
      // The sidebar's three requests, each answered by the tab's content script.
      'request:applySettings', 'request:activeTable', 'request:captureState',
-     // The service worker's one.
-     'intent:menuClicked',
+     // The service worker's two: the menu toggle's click, and the pull of a
+     // redacted capture, answered by the tab's content script.
+     'intent:menuClicked', 'request:redactedCapture',
      // The content script's six reports to the sidebar, the settings
      // notice among them.
      'state:settingsChanged', 'state:tableActivated', 'state:tableSwitched',
@@ -219,6 +220,7 @@
   // so a wrong one here delivers to the wrong audience in silence.
   const WORKER_TOPICS = {
     'intent:menuClicked': ['intent', 'tab'],
+    'request:redactedCapture': ['request', 'tab'],
     // The content script's six reports. Every one broadcasts: the content
     // script holds no tabs interface, and the sidebar is an extension page.
     'state:settingsChanged': ['state-change', 'extension-pages'],

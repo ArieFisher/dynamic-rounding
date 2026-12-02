@@ -55,8 +55,10 @@ const DR_BUS = (function () {
     'request:applySettings': { family: REQUEST, route: ROUTE_TAB },
     'request:activeTable': { family: REQUEST, route: ROUTE_TAB },
     'request:captureState': { family: REQUEST, route: ROUTE_TAB },
-    // The service worker's one topic.
+    // The service worker's topics: a click on the menu toggle, and the pull
+    // of a redacted capture, which the content script answers.
     'intent:menuClicked': { family: INTENT, route: ROUTE_TAB },
+    'request:redactedCapture': { family: REQUEST, route: ROUTE_TAB },
     // The content script's topics for the sidebar. The content script has no
     // chrome.tabs, and the sidebar is an extension page.
     'state:settingsChanged': { family: STATE_CHANGE, route: ROUTE_EXTENSION_PAGES },
