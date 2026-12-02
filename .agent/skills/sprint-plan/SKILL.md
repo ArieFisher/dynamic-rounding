@@ -13,7 +13,7 @@ Required:
 - The target repo — by default, the one this session is connected to or operating in. If the user has multiple repos or it's ambiguous, ask which one.
 
 Optional:
-- Existing PRD / design docs / architecture notes
+- Existing PRD / design documents / architecture notes
 - A previous sprint plan this one extends
 
 If the feature list is missing, ask. If it's vague, proceed but flag underspecified items in the Open Questions section.
@@ -25,7 +25,7 @@ Don't design in a vacuum.
 - `git log --oneline -20`
 - Shallow directory tree
 - Read `README.md`, `CONTRIBUTING.md`, `docs/design.md` if present
-- Read `docs/vocabulary.md` in full, including the Retired synonyms table — the plan's prose must use the canonical terms
+- Read `docs/vocabulary.md` in full, including the Not column of every table — the plan's prose must use the canonical terms
 - Identify languages, frameworks
 - Note existing `CLAUDE.md`, `.agent/` content
 - Note visible design patterns (layered, hexagonal, service-oriented, etc.)
