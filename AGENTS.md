@@ -220,7 +220,7 @@ These rules govern all prose: chat, documents, and GitHub text.
 - **Full words:** No contractions or abbreviations except i.e., e.g., etc., FYI, TL;DR, and OoM, under the rule in the vocabulary's order of magnitude row. Write "application", not "app".
 - **Name the referent:** Say what a thing holds or does each time it comes up. Never refer back with a short label such as "the list" or "step 1".
 - **State when a fact holds:** For behavior that depends on timing (page load versus a re-apply pass, before versus after a merge), name the moment.
-- **Checked claims:** Say whether and how each claim was checked; in chat, name only a check that failed or was skipped. Mark guesses and estimates as such.
+- **Checked claims:** Say how each claim was arrived at, in 10 words or fewer. Mark guesses and estimates as such.
 
 ### Chat
 
