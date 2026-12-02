@@ -633,58 +633,121 @@ function makeSortKeyCell(segments, rendered) {
   return cell;
 }
 
+// One fake element for every fake page: it keeps what a control under test
+// writes (attributes, classes, children with a parent link, listeners, dataset
+// values) and a box size a test sets with setBox. Every fake page builds its
+// elements here, so one listener and child rule serves them all.
+function makeFakeElement(tagName, opts) {
+  const options = opts || {};
+  const listeners = {};
+  const onceFns = new Set();
+  const classes = options.classes || new Set();
+  const attributes = {};
+  const queried = {};
+  let ownText = '';
+  let html = '';
+  let box = { left: 0, top: 0, width: 0, height: 0 };
+  const el = {
+    _tag: tagName,
+    tagName: tagName ? tagName.toUpperCase() : 'DIV',
+    type: '', className: '',
+    style: {}, value: '', checked: false, disabled: false,
+    children: [], parentElement: null, parentNode: null,
+    _listeners: listeners,
+    addEventListener(type, fn, listenerOptions) {
+      if (!listeners[type]) listeners[type] = [];
+      listeners[type].push(fn);
+      if (listenerOptions && listenerOptions.once) onceFns.add(fn);
+    },
+    removeEventListener(type, fn) {
+      listeners[type] = (listeners[type] || []).filter((registered) => registered !== fn);
+      onceFns.delete(fn);
+    },
+    // fire drives a captured listener the way a real control event would; a
+    // listener added with once is removed before it runs.
+    fire(type, evt) {
+      (listeners[type] || []).slice().forEach((fn) => {
+        if (onceFns.has(fn)) el.removeEventListener(type, fn);
+        fn(evt);
+      });
+    },
+    dispatchEvent(evt) { el.fire(evt.type, evt); },
+    listenerCount(type) { return (listeners[type] || []).length; },
+    classList: {
+      add(cls) { classes.add(cls); },
+      remove(cls) { classes.delete(cls); },
+      contains(cls) { return classes.has(cls); },
+      toggle(cls, force) {
+        const shouldHave = force === undefined ? !classes.has(cls) : !!force;
+        if (shouldHave) classes.add(cls); else classes.delete(cls);
+        return shouldHave;
+      },
+    },
+    // A page stores a dataset value as text, so a write of undefined reads back as "undefined".
+    dataset: new Proxy({}, { set(target, key, value) { target[key] = String(value); return true; } }),
+    appendChild(child) {
+      if (child.parentElement && child.parentElement.removeChild) child.parentElement.removeChild(child);
+      el.children.push(child);
+      child.parentElement = el;
+      child.parentNode = el;
+      return child;
+    },
+    removeChild(child) {
+      const at = el.children.indexOf(child);
+      if (at !== -1) el.children.splice(at, 1);
+      child.parentElement = null;
+      child.parentNode = null;
+      return child;
+    },
+    remove() { if (el.parentElement) el.parentElement.removeChild(el); },
+    contains(node) { return node === el || el.children.includes(node); },
+    // One child per selector, so a test reaches the element the page grabbed.
+    querySelector(selector) {
+      if (!queried[selector]) {
+        queried[selector] = makeFakeElement();
+        el.appendChild(queried[selector]);
+      }
+      return queried[selector];
+    },
+    querySelectorAll() { return []; },
+    // A click on an anchor with a download name is a saved file; onClick records it.
+    click() {
+      el.fire('click', {});
+      if (options.onClick) options.onClick(el);
+    },
+    setBox(next) { box = Object.assign({}, box, next); },
+    getBoundingClientRect() {
+      return Object.assign({}, box, { right: box.left + box.width, bottom: box.top + box.height });
+    },
+    matches() { return false; }, closest() { return null; },
+    setAttribute(name, value) { attributes[name] = String(value); },
+    getAttribute(name) { return name in attributes ? attributes[name] : null; },
+    hasAttribute(name) { return name in attributes; },
+    removeAttribute(name) { delete attributes[name]; },
+  };
+  // The text of an element is the text written to it followed by its
+  // children's text; a write replaces the children, as in a page.
+  Object.defineProperty(el, 'textContent', {
+    configurable: true,
+    get() { return ownText + el.children.map((c) => c.textContent).join(''); },
+    set(value) { el.children.length = 0; ownText = String(value); },
+  });
+  Object.defineProperty(el, 'innerHTML', {
+    configurable: true,
+    get() { return html; },
+    set(value) { html = value; el.children.length = 0; ownText = ''; },
+  });
+  el._children = el.children;
+  return el;
+}
+
 function createTablePillboxWithSpies(table) {
-  const appendedToBody = [];
-  const origCreateEl = global.document.createElement;
-  const origDocBody = global.document.body;
-  const origDocEl = global.document.documentElement;
-
-  global.document.createElement = (tag) => {
-    const attrs = {};
-    const listeners = {};
-    const el = {
-      _tag: tag, type: '', className: '', style: {}, _children: [], _listeners: listeners,
-      dataset: {}, parentElement: null, textContent: '',
-      classList: (() => {
-        const c = [];
-        return {
-          _c: c, add(x){if(!c.includes(x))c.push(x);}, remove(x){const i=c.indexOf(x);if(i>=0)c.splice(i,1);},
-          contains(x){return c.includes(x);},
-          toggle(x,f){const has=c.includes(x);const want=f===undefined?!has:f;if(want&&!has)c.push(x);else if(!want&&has)c.splice(c.indexOf(x),1);return want;},
-        };
-      })(),
-      appendChild(ch){this._children.push(ch);ch.parentElement=this;return ch;},
-      addEventListener(evt,fn){if(!listeners[evt])listeners[evt]=[];listeners[evt].push(fn);},
-      setAttribute(n,v){attrs[n]=v;},
-      getAttribute(n){return Object.prototype.hasOwnProperty.call(attrs,n)?attrs[n]:null;},
-      removeAttribute(n){delete attrs[n];},
-      contains(){return false;},
-      dispatchEvent(evt){(listeners[evt.type]||[]).forEach(fn=>fn(evt));},
-    };
-    return el;
-  };
-
-  global.document.body = {
-    appendChild(child) { appendedToBody.push(child); child.parentElement = global.document.body; }
-  };
-  global.document.documentElement = { appendChild() {} };
-  tablePillboxStyleInjected = false;
-
-  const origScrollX = global.window.scrollX;
-  const origScrollY = global.window.scrollY;
-  global.window.scrollX = 0;
-  global.window.scrollY = 0;
-
-  registerDataTable(table);
-
-  global.document.createElement = origCreateEl;
-  global.document.body = origDocBody;
-  global.document.documentElement = origDocEl;
-  global.window.scrollX = origScrollX;
-  global.window.scrollY = origScrollY;
-  tablePillboxStyleInjected = true;
-
-  const buttonEl = appendedToBody.find(e => e._tag === 'button');
+  let buttonEl;
+  withTablePillboxDocumentMock((appendedToBody) => {
+    tablePillboxStyleInjected = false;
+    registerDataTable(table);
+    buttonEl = appendedToBody.find(e => e._tag === 'button');
+  });
   return buttonEl;
 }
 
@@ -976,26 +1039,8 @@ function withFindTargetEnv(elements, fn) {
   };
   global.window.getComputedStyle = global.getComputedStyle;
 
-  // Patch document to support createElement (needed by createTablePillbox)
-  const mockButtonEl = {
-    type: '',
-    className: '',
-    style: {},
-    dataset: {},
-    setAttribute: () => {},
-    getAttribute: () => null,
-    removeAttribute: () => {},
-    addEventListener: () => {},
-    classList: { _c: [], add(c){ this._c.push(c); }, remove(c){ this._c=this._c.filter(x=>x!==c); }, contains(c){ return this._c.includes(c); } },
-    appendChild: () => {},
-    parentElement: null,
-  };
-  const mockSpanEl = { className: '', appendChild: () => {} };
   global.document = Object.assign({}, origDocument, {
-    createElement: (tag) => {
-      if (tag === 'button') return Object.assign({}, mockButtonEl, { style: {}, dataset: {}, classList: { _c: [], add(c){ this._c.push(c); }, remove(c){ this._c=this._c.filter(x=>x!==c); }, contains(c){ return this._c.includes(c); } } });
-      return Object.assign({}, mockSpanEl);
-    },
+    createElement: (tag) => makeFakeElement(tag),
     body: {
       appendChild: () => {},
       observe: () => {},
@@ -1746,73 +1791,22 @@ function makePass1DataTable(opts) {
 // document.body.appendChild so createTablePillbox does not throw in Node.
 // Restores all globals afterwards. Returns { tables } (same array for inspection).
 function runPass1WithTables(tables) {
-  const origQSA      = global.document.querySelectorAll;
-  const origCreateEl = global.document.createElement;
-  const origBody     = global.document.body;
-  const origDocEl    = global.document.documentElement;
-
-  // Stub querySelectorAll: 'table' → our tables; GRID_ARIA_SELECTOR → []
-  global.document.querySelectorAll = function(sel) {
-    if (sel === 'table') return tables;
-    return [];
-  };
-
-  // Stub createElement so createTablePillbox can build its button tree
-  global.document.createElement = function(tag) {
-    const attrs = {};
-    const listeners = {};
-    return {
-      _tag: tag,
-      type: '',
-      className: '',
-      style: {},
-      _children: [],
-      dataset: {},
-      parentElement: null,
-      textContent: '',
-      classList: {
-        _c: [],
-        add(c)     { if (!this._c.includes(c)) this._c.push(c); },
-        remove(c)  { this._c = this._c.filter(x => x !== c); },
-        contains(c){ return this._c.includes(c); },
-        toggle(c, f) {
-          const has = this._c.includes(c);
-          const want = f === undefined ? !has : f;
-          if (want && !has) this._c.push(c);
-          else if (!want && has) this._c = this._c.filter(x => x !== c);
-          return want;
-        },
-      },
-      contains() { return false; },
-      appendChild(child) { this._children.push(child); child.parentElement = this; return child; },
-      addEventListener(evt, fn) { if (!listeners[evt]) listeners[evt]=[]; listeners[evt].push(fn); },
-      setAttribute(name, val) { attrs[name] = val; },
-      getAttribute(name) { return Object.prototype.hasOwnProperty.call(attrs, name) ? attrs[name] : null; },
-      removeAttribute(name) { delete attrs[name]; },
-    };
-  };
-
-  // Stub body so button is appended without errors
-  global.document.body = { appendChild() {} };
-  global.document.documentElement = { appendChild() {} };
-
   // The pass reads each table's style through the global getComputedStyle.
   const origComputedStyle = global.getComputedStyle;
   global.getComputedStyle = inlineStyleProbe.getComputedStyle;
 
-  // Reset tablePillboxStyleInjected so ensureTablePillboxStyleInjected does not try document.head
+  // Skip style injection, which would need document.head.
   const origTablePillboxStyleInjected = tablePillboxStyleInjected;
-  tablePillboxStyleInjected = true; // skip style injection (would need document.head)
+  tablePillboxStyleInjected = true;
 
   try {
-    scanAndRegisterTables();
+    withTablePillboxDocumentMock(() => {
+      global.document.querySelectorAll = (sel) => (sel === 'table' ? tables : []);
+      scanAndRegisterTables();
+    });
   } finally {
-    global.document.querySelectorAll  = origQSA;
-    global.document.createElement     = origCreateEl;
-    global.document.body              = origBody;
-    global.document.documentElement   = origDocEl;
-    tablePillboxStyleInjected               = origTablePillboxStyleInjected;
-    global.getComputedStyle            = origComputedStyle;
+    tablePillboxStyleInjected = origTablePillboxStyleInjected;
+    global.getComputedStyle = origComputedStyle;
   }
 
   return { tables };
@@ -1920,54 +1914,7 @@ function withTablePillboxDocumentMock(fn) {
   global.window.scrollY = 0;
   global.document.documentElement = { appendChild() {} };
 
-  global.document.createElement = (tag) => {
-    const attrs = {};
-    const listeners = {};
-    const el = {
-      _tag: tag,
-      type: '',
-      className: '',
-      style: {},
-      _children: [],
-      _listeners: listeners,
-      dataset: {},
-      parentElement: null,
-      textContent: '',
-      appendChild(child) {
-        this._children.push(child);
-        child.parentElement = this;
-        return child;
-      },
-      addEventListener(evt, fn2) {
-        if (!listeners[evt]) listeners[evt] = [];
-        listeners[evt].push(fn2);
-      },
-      setAttribute(name, value) { attrs[name] = value; },
-      getAttribute(name) {
-        return Object.prototype.hasOwnProperty.call(attrs, name) ? attrs[name] : null;
-      },
-      removeAttribute(name) { delete attrs[name]; },
-      dispatchEvent(evt) { (listeners[evt.type] || []).forEach((fn2) => fn2(evt)); },
-      classList: (() => {
-        const c = [];
-        return {
-          _c: c,
-          add(x)       { if (!c.includes(x)) c.push(x); },
-          remove(x)    { const i = c.indexOf(x); if (i >= 0) c.splice(i, 1); },
-          contains(x)  { return c.includes(x); },
-          toggle(x, f) {
-            const has = c.includes(x);
-            const want = f === undefined ? !has : f;
-            if (want && !has) c.push(x);
-            else if (!want && has) c.splice(c.indexOf(x), 1);
-            return want;
-          },
-        };
-      })(),
-      contains(node) { return node === this || this._children.includes(node); },
-    };
-    return el;
-  };
+  global.document.createElement = (tag) => makeFakeElement(tag);
 
   global.document.body = {
     appendChild(child) { appendedToBody.push(child); child.parentElement = global.document.body; },
@@ -2192,74 +2139,21 @@ function buildBudgetTableRowsSpec(rows, cols, numberPosition) {
 // Returns { table, buttonEl }.
 // ---------------------------------------------------------------------------
 function makeRealTablePillbox(tableSpec, docMock) {
-  const appendedToBody = [];
-  const origCreateEl = global.document.createElement;
-  const origDocBody = global.document.body;
-  const origDocEl = global.document.documentElement;
-  const origScrollX = global.window.scrollX;
-  const origScrollY = global.window.scrollY;
-
-  // Minimal createElement stub that produces event-capable elements.
-  global.document.createElement = (tag) => {
-    const attrs = {};
-    const listeners = {};
-    const el = {
-      _tag: tag, type: '', className: '', style: {}, _children: [],
-      _listeners: listeners, dataset: {}, parentElement: null, textContent: '',
-      classList: (() => {
-        const c = [];
-        return {
-          _c: c,
-          add(x)      { if (!c.includes(x)) c.push(x); },
-          remove(x)   { const i = c.indexOf(x); if (i >= 0) c.splice(i, 1); },
-          contains(x) { return c.includes(x); },
-          toggle(x, f){
-            const has = c.includes(x);
-            const want = f === undefined ? !has : f;
-            if (want && !has) c.push(x); else if (!want && has) c.splice(c.indexOf(x), 1);
-            return want;
-          },
-        };
-      })(),
-      appendChild(ch) { this._children.push(ch); ch.parentElement = this; return ch; },
-      addEventListener(evt, fn) {
-        if (!listeners[evt]) listeners[evt] = [];
-        listeners[evt].push(fn);
-      },
-      setAttribute(n, v) { attrs[n] = v; },
-      getAttribute(n) {
-        return Object.prototype.hasOwnProperty.call(attrs, n) ? attrs[n] : null;
-      },
-      removeAttribute(n) { delete attrs[n]; },
-      contains() { return false; },
-      dispatchEvent(evt) { (listeners[evt.type] || []).forEach(fn => fn(evt)); },
+  let table;
+  let buttonEl;
+  withTablePillboxDocumentMock((appendedToBody) => {
+    const createFakeElement = global.document.createElement;
+    global.document.createElement = (tag) => {
+      const el = createFakeElement(tag);
+      if (docMock && docMock.onCreateElement) docMock.onCreateElement(el, tag);
+      return el;
     };
-    if (docMock && docMock.onCreateElement) docMock.onCreateElement(el, tag);
-    return el;
-  };
-
-  global.document.body = {
-    appendChild(child) { appendedToBody.push(child); child.parentElement = global.document.body; }
-  };
-  global.document.documentElement = { appendChild() {} };
-  tablePillboxStyleInjected = false;
-  global.window.scrollX = 0;
-  global.window.scrollY = 0;
-
-  const table = makeTablePillboxTestTable(tableSpec);
-  table._cells.forEach(c => { c.querySelectorAll = () => []; });
-
-  registerDataTable(table);
-
-  // Restore globals
-  global.document.createElement   = origCreateEl;
-  global.document.body             = origDocBody;
-  global.document.documentElement  = origDocEl;
-  global.window.scrollX            = origScrollX;
-  global.window.scrollY            = origScrollY;
-  tablePillboxStyleInjected = true;
-
-  const buttonEl = appendedToBody.find(e => e._tag === 'button');
+    tablePillboxStyleInjected = false;
+    table = makeTablePillboxTestTable(tableSpec);
+    table._cells.forEach(c => { c.querySelectorAll = () => []; });
+    registerDataTable(table);
+    buttonEl = appendedToBody.find(e => e._tag === 'button');
+  });
   return { table, buttonEl };
 }
 
@@ -2285,22 +2179,6 @@ function withRightClickSandbox(run) {
     disconnect() {}
   }
 
-  function makeMockElement(tag) {
-    const classes = [];
-    return {
-      tagName: String(tag).toUpperCase(),
-      type: '', className: '', textContent: '',
-      style: {}, dataset: {},
-      classList: {
-        add(c) { if (!classes.includes(c)) classes.push(c); },
-        remove(c) { const i = classes.indexOf(c); if (i >= 0) classes.splice(i, 1); },
-        contains(c) { return classes.includes(c); },
-      },
-      setAttribute() {}, getAttribute() { return null; }, removeAttribute() {},
-      addEventListener() {}, appendChild() {}, parentElement: null,
-    };
-  }
-
   const captureDoc = {
     addEventListener(type, handler) { if (type === 'contextmenu') contextmenuHandler = handler; },
     querySelectorAll: () => [],
@@ -2308,7 +2186,7 @@ function withRightClickSandbox(run) {
     body: { appendChild() {} },
     head: { appendChild() {} },
     documentElement: { appendChild() {} },
-    createElement: makeMockElement,
+    createElement: (tag) => makeFakeElement(tag),
   };
   const sentMessages = [];
   const captureChrome = {
@@ -2574,103 +2452,12 @@ function makeIssue251SidebarHarness(opts) {
     return null;
   }
 
-  // A fake element: it keeps what the sidebar writes (attributes, classes,
-  // children with a parent link, listeners, dataset values) and a box size a
-  // test sets with setBox. A body or the document shares the builder, so one
-  // listener and child rule serves all three.
-  function makeEl(tagName, sharedClasses) {
-    const listeners = {};
-    const classes = sharedClasses || new Set();
-    const attributes = {};
-    const queried = {};
-    let ownText = '';
-    let html = '';
-    let box = { left: 0, top: 0, width: 0, height: 0 };
-    const el = {
-      tagName: tagName ? tagName.toUpperCase() : 'DIV',
-      addEventListener(type, fn, options) {
-        if (!listeners[type]) listeners[type] = [];
-        listeners[type].push({ fn, once: !!(options && options.once) });
-      },
-      // fire: drive a captured listener the way a real control event would —
-      // lets a test trigger sidebar.js's applyNow path.
-      fire(type, evt) {
-        (listeners[type] || []).slice().forEach((entry) => {
-          if (entry.once) el.removeEventListener(type, entry.fn);
-          entry.fn(evt);
-        });
-      },
-      removeEventListener(type, fn) {
-        listeners[type] = (listeners[type] || []).filter((entry) => entry.fn !== fn);
-      },
-      listenerCount(type) { return (listeners[type] || []).length; },
-      classList: {
-        add(cls) { classes.add(cls); },
-        remove(cls) { classes.delete(cls); },
-        contains(cls) { return classes.has(cls); },
-        toggle(cls, force) {
-          const shouldHave = force === undefined ? !classes.has(cls) : !!force;
-          if (shouldHave) classes.add(cls); else classes.delete(cls);
-        },
-      },
-      style: {}, value: '', checked: false, disabled: false,
-      children: [], parentElement: null, parentNode: null,
-      // A page stores a dataset value as text, so a write of undefined reads back as "undefined".
-      dataset: new Proxy({}, { set(target, key, value) { target[key] = String(value); return true; } }),
-      appendChild(child) {
-        if (child.parentElement) child.parentElement.removeChild(child);
-        el.children.push(child);
-        child.parentElement = el;
-        child.parentNode = el;
-        return child;
-      },
-      removeChild(child) {
-        const at = el.children.indexOf(child);
-        if (at !== -1) el.children.splice(at, 1);
-        child.parentElement = null;
-        child.parentNode = null;
-        return child;
-      },
-      remove() { if (el.parentElement) el.parentElement.removeChild(el); },
-      // One child per selector, so a test reaches the element the sidebar
-      // grabbed.
-      querySelector(selector) {
-        if (!queried[selector]) {
-          queried[selector] = makeEl();
-          el.appendChild(queried[selector]);
-        }
-        return queried[selector];
-      },
-      querySelectorAll() { return []; },
-      // A click on an anchor with a download name is a saved file.
-      click() {
-        el.fire('click', {});
-        if (el.tagName === 'A') downloads.push({ download: el.download, href: el.href });
-      },
-      setBox(next) { box = Object.assign({}, box, next); },
-      getBoundingClientRect() {
-        return Object.assign({}, box, { right: box.left + box.width, bottom: box.top + box.height });
-      },
-      matches() { return false; }, closest() { return null; },
-      setAttribute(name, value) { attributes[name] = String(value); },
-      getAttribute(name) { return name in attributes ? attributes[name] : null; },
-      hasAttribute(name) { return name in attributes; },
-      removeAttribute(name) { delete attributes[name]; },
-    };
-    // The text of an element is the text written to it followed by its
-    // children's text; a write replaces the children, as in a page.
-    Object.defineProperty(el, 'textContent', {
-      configurable: true,
-      get() { return ownText + el.children.map((c) => c.textContent).join(''); },
-      set(value) { el.children.length = 0; ownText = String(value); },
-    });
-    Object.defineProperty(el, 'innerHTML', {
-      configurable: true,
-      get() { return html; },
-      set(value) { html = value; el.children.length = 0; ownText = ''; },
-    });
-    return el;
-  }
+  const makeEl = (tagName, sharedClasses) => makeFakeElement(tagName, {
+    classes: sharedClasses,
+    onClick: (el) => {
+      if (el.tagName === 'A') downloads.push({ download: el.download, href: el.href });
+    },
+  });
 
   const downloads = [];
   const statusEl = makeEl();
@@ -3060,11 +2847,7 @@ function runPressFixture(setup) {
   // builds overlay elements. The suite's shared document stub has no
   // createElement; supply one for the length of the press.
   const origCreateElement = global.document.createElement;
-  global.document.createElement = () => ({
-    style: {}, classList: { add() {}, remove() {} },
-    appendChild() {}, remove() {}, setAttribute() {},
-    addEventListener() {}, removeEventListener() {},
-  });
+  global.document.createElement = (tag) => makeFakeElement(tag);
   // The first apply injects the highlight style into the document head.
   const origHead = global.document.head;
   if (origHead === undefined) global.document.head = { appendChild() {} };
