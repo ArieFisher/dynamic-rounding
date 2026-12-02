@@ -296,6 +296,7 @@ flowchart TD
   - Constants, in the view: `PLACEMENT_CHECK_TOLERANCE_PX`, `PLACEMENT_CHECKS_PER_TABLE`. The delay reads `settleDelayMs` from the detection settings.
   - The check for the element at a point is valid only inside the window; skip it elsewhere.
   - The placement fault message holds the code and the table's index alone, so it needs no redaction.
+  - Spot timing: the placement record reads the spot at capture time, but the drawn box comes from the last reposition. When the table moves between the two, a gap between them can be a defect or only a reposition not yet run, and the record cannot tell which. At each reposition, store the spot the view computed beside the box it drew, on the table's entry in the view, and add it to the placement record as `lastSpot`. The `spot-mismatch` check compares the drawn box against `lastSpot`, so both values come from one moment. The capture-time `spot` stays, as a second reading that shows whether the table moved since the last reposition. The new field raises `CAPTURE_FORMAT` and updates the placement record entry in `docs/vocabulary.md` and the capture file's placement section.
 
 ## 6. Open Questions
 
@@ -385,3 +386,4 @@ console.log(res.status, (await res.json()).content?.path);
 - 2026-12-02: The repo survey changed three points of the brief the plan started from. The capture already exists as a file with a mark and remarks, so the submit is a second destination for it, not a new record. The content script cannot read the local configuration file safely, so the service worker pulls. This repository is public, so the inbox side moved to section 7.
 - 2026-12-02: Open question 1 decided: the menu item's title is "Submit snapshot". Sprint `placement-record` merged in ArieFisher/dynamic-rounding#909.
 - 2026-12-02: Added the `refactor/capture-test-helpers` step ahead of `menu-submit`, for the capture test helpers that sprint `placement-record` left duplicated.
+- 2026-12-02: Added the spot timing step to sprint `placement-checks`: the placement record stores the spot from the last reposition beside the drawn box, so the checks compare one moment.
