@@ -1547,6 +1547,15 @@ function withPlacementStandIn(fn) {
     section.includes('#1 overflow hidden / auto, position sticky, transformed, left 0, top 100, 1000 × 600'), true);
   eq('capture-render: the placement section shows a chain cut at the walk cap',
     section.includes('Cut at the walk cap.'), true);
+  const noSize = DR_CAPTURE.buildCaptureDocument({ state: {
+    captureFormat: CAPTURE_FORMAT, meta: {}, mark: 'not-sure', remarks: '', detectionSettings: null,
+    page: { viewport: { width: null, height: null, scrollX: 0, scrollY: 0 } },
+    activeTableIndex: null, tables: [table(null)], lensPreview: null, fixtureSeed: null,
+    sidebarSnapshot: null, errorState: { hasError: false, count: 0, rows: [] },
+    log: { content: { rows: [], dropped: 0, limit: 50 }, sidebar: { rows: [], dropped: 0, limit: 50 } },
+  } });
+  eq('capture-render: a window with no recorded size renders each absent dimension as the absence glyph',
+    noSize.includes('— × —, scrolled to x 0, y 0'), true);
   eq('capture-render: a table with no placement record renders the absence',
     section.includes('<p class="cap-empty">No placement record: the read failed.</p>'), true);
 })();
