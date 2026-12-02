@@ -20,15 +20,13 @@ GATE="$here/check-files.sh"
 
 passed=0
 failed=0
-scratch_dirs=()
 
-cleanup() {
-  local dir
-  for dir in ${scratch_dirs+"${scratch_dirs[@]}"}; do
-    rm -rf "$dir"
-  done
-}
-trap cleanup EXIT
+# One folder holds every scratch repository. scratch_repo runs in a command
+# substitution, so a list of repositories it kept would be lost with its
+# subshell.
+scratch_root=$(mktemp -d "${TMPDIR:-/tmp}/check-files-test.XXXXXX") || exit 2
+[ -n "$scratch_root" ] || exit 2
+trap 'rm -rf "$scratch_root"' EXIT
 
 # --------------------------------------------------------------------------
 # Harness
@@ -38,8 +36,7 @@ trap cleanup EXIT
 # seed commit so --range has a base to diff against.
 scratch_repo() {
   local dir
-  dir=$(mktemp -d "${TMPDIR:-/tmp}/check-files-test.XXXXXX")
-  scratch_dirs+=("$dir")
+  dir=$(mktemp -d "$scratch_root/repo.XXXXXX") || exit 2
 
   git init -q "$dir"
   git -C "$dir" config user.email gate-test@example.invalid

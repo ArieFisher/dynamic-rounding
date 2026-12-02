@@ -17,24 +17,19 @@ ROOT="$here/.."
 
 passed=0
 failed=0
-scratch_dirs=()
 
-cleanup() {
-  local dir
-  for dir in ${scratch_dirs+"${scratch_dirs[@]}"}; do
-    rm -rf "$dir"
-  done
-}
-trap cleanup EXIT
+# One folder holds every scratch tree. scratch_tree runs in a command
+# substitution, so a list of trees it kept would be lost with its subshell.
+scratch_root=$(mktemp -d "${TMPDIR:-/tmp}/bump-versions-test.XXXXXX") || exit 2
+[ -n "$scratch_root" ] || exit 2
+trap 'rm -rf "$scratch_root"' EXIT
 
 # Creates a scratch tree with the real version files and the Sheets build's
 # script, sources, and built files, then sets the given versions on the
 # python and chrome files: scratch_tree PYTHON_VERSION CHROME_VERSION.
 scratch_tree() {
   local dir
-  dir=$(mktemp -d "${TMPDIR:-/tmp}/bump-versions-test.XXXXXX") || exit 2
-  [ -n "$dir" ] || exit 2
-  scratch_dirs+=("$dir")
+  dir=$(mktemp -d "$scratch_root/tree.XXXXXX") || exit 2
   mkdir -p "$dir/python" "$dir/chrome-extension" "$dir/js" "$dir/scripts" \
     "$dir/claude-code-plugin/.claude-plugin" "$dir/claude-code-plugin/hooks"
   cp "$ROOT/js/round_dynamic.js" "$ROOT/js/CHANGELOG.md" "$dir/js/"
