@@ -4,7 +4,7 @@ These conventions apply to every contributor, person or agent, whatever tool run
 
 **This file is the only copy.** Claude Code reads it and the vocabulary through `CLAUDE.md`, and Antigravity through `.agent/rules/`. Never restate a rule from here in another file; see [Group like concepts into a single location](#group-like-concepts-into-a-single-location).
 
-Rules group by reader: the contributor guide for everyone, the maintainer guide for whoever merges and releases, and the agents section for agents only. A new rule goes in the section for the reader it governs. In this file, "I" and "me" stand for the product manager; [My role](#my-role) holds that role.
+Rules group by reader: the contributor guide for everyone, the maintainer guide for whoever merges and releases, and the agents section for agents only. A new rule goes in the section for the reader it governs. In this file, "I" and "me" stand for the product manager; [My role](#my-role) describes that role.
 
 ## Contributor guide
 
@@ -59,7 +59,7 @@ Always adopt the newest release of an action, tool, or runtime. Read its breakin
 
 ### Adding files
 
-This repository is public. Stage a file only if it serves someone using or building DynamicRounding, never a local toolchain report, agent scan, session journal, or scratch note. The [file check](CONTRIBUTING.md#file-check) blocks a file by its path, by a denied name, or by a credential in its contents.
+This repository is public. Stage a file only if it serves someone using or building DynamicRounding, never a local toolchain report, agent scan, session journal, or scratch note. The [file check](CONTRIBUTING.md#file-check) enforces some of these rules.
 
 - **Stage by name:** Never run `git add .` or `git add -A`.
 - **Use the scratch folder:** Write drafts and working files to `docs/private/scratch/<YYYY-MM-DD>-<label>/` in the main checkout, even from a worktree, so removing the worktree does not delete them. `docs/private/` is git-ignored. Ask before deleting an old scratch folder.
@@ -81,7 +81,7 @@ A capture from the extension holds real page content. Never commit a raw capture
 
 ### The manual test page
 
-`docs/test-pages/test-tables-1.html` holds one table per shape the extension handles, each with its expected result. It is the page I load to check a change by hand, and the only page to name in a manual test of the extension.
+`docs/test-pages/test-tables-1.html` holds one table per shape the extension handles, each with its expected result. It is the page I load to check a change by hand, and the only place to name in a manual test of the extension.
 
 - **For every change that adds a kind of test, name the table to test it on.** Run every test that can run automatically, in the suites or on the page in a headless browser, and report it under `## Tested`. Give me the section number, in the pull request's manual tests and in chat, only for a test that cannot.
 - **Shapes:** When a change touches a shape the page holds, point to its section. When a change turns on a shape the page lacks, such as merged cells, add a section in the same branch. The measure is whether the shape matters to someone using the extension, not the size of the change.
@@ -121,7 +121,7 @@ These rules cover commit messages, pull request titles and bodies, issues, comme
 
 Never edit `main`. Work on a branch and merge it through a pull request; external contributors fork first.
 
-- **Prefixes,** each with a short kebab-case label: `feature/` (new behavior), `fix/` (bug fixes), `chore/` (tooling, configuration, dependencies), `refactor/` (no behavior change), `plan/` (sprint plans from the sprint-plan skill), `docs/` (documentation only). Never `claude/` or `session/`; rename a branch the tool that runs the agent created before its first push.
+- **Prefixes,** each with a short kebab-case label: `feature/` (new behavior), `fix/` (bug fixes), `chore/` (tooling, configuration, dependencies), `refactor/` (no behavior change), `plan/` (sprint plans from the sprint-plan skill), `docs/` (documentation only). Never `claude/` or `session/`; before its first push, rename a branch that the tool running the agent created.
 - Stash before switching branches with a dirty tree. When another session shares the checkout, use a separate worktree, and check the current branch before every commit.
 
 ### Attribution
@@ -259,7 +259,7 @@ Route every review finding to exactly one place. Never leave an actionable item 
 
 1. **Trivial and in-scope: fix now.** Trivial means no behavior change, and the green existing suite proves it. Three kinds qualify: an edit to lines already in the diff; a correction to a false comment, test name, or test group heading in any file, checked against the code (delete it only when the code no longer needs it); and a documentation-only fix, as a `docs:` commit on the nearest open pull request. Apply the fix, re-run the tests, and mention it in one line in chat, never in the pull request body.
 2. **In-scope behavior bug: fix now,** with a test that fails without the fix. Deferring it ships it.
-3. **Actionable and out-of-scope: a GitHub issue.** An unattended run opens it; an attended session drafts it and asks me first. Neither opens one for a weakness under [Security disclosure](#security-disclosure). This covers behavior changes outside the diff, untouched files (except a correction the first route covers), judgement calls, and diff growth. Search open issues first and comment on a match rather than refiling. Use the title prefix `[follow-up]` and the label `follow-up`, plus `tech-debt` if apt; link the pull request, quote the finding, and add the issue to the pull request's `Follow-ups:` line.
+3. **Actionable and out-of-scope: a GitHub issue.** An unattended run opens it; an attended session drafts it and asks me first. Neither opens one for a weakness under [Security disclosure](#security-disclosure). This covers behavior changes outside the diff, untouched files (except a bucket 1 correction), judgement calls, and diff growth. Search open issues first and comment on a match rather than refiling. Use the title prefix `[follow-up]` and the label `follow-up`, plus `tech-debt` if apt; link the pull request, quote the finding, and add the issue to the pull request's `Follow-ups:` line.
 4. **FYI, no action: one line** in the sprint log; outside a sprint run, nowhere.
 
 Behavior-changing pull requests get an independent code-reviewer pass before the pull request opens: commit, review, fix, re-review through the same reviewer, then push and open the pull request with the review line from [Text on GitHub](#text-on-github) in the body. Put product forks to me. The sprint-stack skill holds how a sprint run applies these rules: verdicts, models, and the run log.
