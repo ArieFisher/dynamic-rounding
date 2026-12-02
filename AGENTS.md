@@ -113,6 +113,7 @@ These rules cover commit messages, pull request titles and bodies, issues, comme
 - **No local toolchain:** Never describe a machine's setup, paths, or commands unless I confirm them.
 - **State facts once:** Link to the pull request, issue, or commit that already states the fact.
 - **The diff test:** A pull request body holds only what the diff cannot show: intent, reason, cost, a shaping constraint, or a one-line rejected alternative that stops a retry. No edit lists, before-and-after values, or descriptions of file contents. Name a file only as a pointer, never as the subject of a sentence.
+- **No review history:** A pull request body never describes the review: no findings fixed or left alone, no FYI notes, no cleanup passes. The commits show what changed after review. The body holds the line `Review: approved`, and a `Follow-ups:` line of issue links when the review opened an issue.
 - **Test plan:** Always two sections: `## Tested` (what ran, results inline, no checkboxes) and `## Manual tests` (unchecked boxes for what a human must still do).
 - **Product section:** In order: the underlying issue (the flaw in the code that let the defect exist, such as two rules for one question that drifted apart), the root cause (the lost state), the implications (including what the user now wrongly believes), the new behavior as a rule, and the recovery path. Product vocabulary and an analytic register, without dramatization.
 
@@ -219,12 +220,13 @@ These rules govern all prose: chat, documents, and GitHub text.
 - **Full words:** No contractions or abbreviations except i.e., e.g., etc., FYI, TL;DR, and OoM, under the rule in the vocabulary's order of magnitude row. Write "application", not "app".
 - **Name the referent:** Say what a thing holds or does each time it comes up. Never refer back with a short label such as "the list" or "step 1".
 - **State when a fact holds:** For behavior that depends on timing (page load versus a re-apply pass, before versus after a merge), name the moment.
-- **Checked claims:** Say whether and how each claim was checked. Mark guesses and estimates as such.
+- **Checked claims:** Say how each claim was arrived at, in 10 words or fewer. Mark guesses and estimates as such.
 
 ### Chat
 
 - **TL;DR first:** Conclusion, then support.
 - **Answer only what was asked:** A narrow question gets the answer and stops: no options, offers, framing, detail lists, or restated reasoning.
+- **Brief replies:** Keep replies short. A status report states the result and any decision for me, never how the work ran. Report a choice I did not specify only when I might want to reverse it, in one line.
 - **Explain ideas, not instructions:** State the problem, the change, and why the change removes the problem. Define or drop every term of art.
 - **Discuss before building:** When I state an understanding or an expectation, confirm or correct it, lay out the design choice, and stop. Build only on an explicit verb ("make", "fix", "go ahead").
 - **Flag only decision-changing consequences:** Raise a consequence that breaks working behavior, changes what a user sees on a page or a cell type I did not name, or needs a product choice, before implementing, never after. Skip a consequence that follows directly from the change I asked for.
@@ -255,12 +257,12 @@ Never assert how a third-party platform behaves (Google Sheets, Chrome, Claude C
 
 Route every review finding to exactly one place. Never leave an actionable item as a note for me to remember and re-instruct.
 
-1. **Trivial and in-scope: fix now.** Trivial means no behavior change, and the green existing suite proves it. Three kinds qualify: an edit to lines already in the diff; a correction to a false comment, test name, or test group heading in any file, checked against the code (delete it only when the code no longer needs it); and a documentation-only fix, as a `docs:` commit on the nearest open pull request. Apply the fix, re-run the tests, and mention it in one line.
+1. **Trivial and in-scope: fix now.** Trivial means no behavior change, and the green existing suite proves it. Three kinds qualify: an edit to lines already in the diff; a correction to a false comment, test name, or test group heading in any file, checked against the code (delete it only when the code no longer needs it); and a documentation-only fix, as a `docs:` commit on the nearest open pull request. Apply the fix, re-run the tests, and mention it in one line in chat, never in the pull request body.
 2. **In-scope behavior bug: fix now,** with a test that fails without the fix. Deferring it ships it.
-3. **Actionable and out-of-scope: a GitHub issue.** An unattended run opens it; an attended session drafts it and asks me first. Neither opens one for a weakness under [Security disclosure](#security-disclosure). This covers behavior changes outside the diff, untouched files (except a bucket 1 correction), judgement calls, and diff growth. Search open issues first and comment on a match rather than refiling. Use the title prefix `[follow-up]` and the label `follow-up`, plus `tech-debt` if apt; link the pull request, quote the finding, and link the issue in the pull request's Reviewer notes.
-4. **FYI, no action: one line** in the sprint log or the pull request notes.
+3. **Actionable and out-of-scope: a GitHub issue.** An unattended run opens it; an attended session drafts it and asks me first. Neither opens one for a weakness under [Security disclosure](#security-disclosure). This covers behavior changes outside the diff, untouched files (except a bucket 1 correction), judgement calls, and diff growth. Search open issues first and comment on a match rather than refiling. Use the title prefix `[follow-up]` and the label `follow-up`, plus `tech-debt` if apt; link the pull request, quote the finding, and add the issue to the pull request's `Follow-ups:` line.
+4. **FYI, no action: one line** in the sprint log; outside a sprint run, nowhere.
 
-Behavior-changing pull requests get an independent code-reviewer pass before the pull request opens: commit, review, fix, re-review through the same reviewer, then push and open the pull request with the verdict in the body. Put product forks to me. The sprint-stack skill holds how a sprint run applies these rules: verdicts, models, and the run log.
+Behavior-changing pull requests get an independent code-reviewer pass before the pull request opens: commit, review, fix, re-review through the same reviewer, then push and open the pull request with the one-line verdict in the body. Put product forks to me. The sprint-stack skill holds how a sprint run applies these rules: verdicts, models, and the run log.
 
 ### Issues
 
