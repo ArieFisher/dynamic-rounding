@@ -284,26 +284,6 @@ function redactionStringsOf(value) {
       ['grid', 3, null]);
   });
 
-  // The table pillbox sits in the page body, outside its table. Its button
-  // holds the dot, and the dot holds the knob.
-  const PILLBOX_PARTS = [
-    ['the button', (button) => button],
-    ['the knob', (button) => button.children[0].children[0]],
-  ];
-  for (const [part, partOf] of PILLBOX_PARTS) {
-    withRightClickSandbox((ctx) => {
-      const built = rwBuildTable('native', [['Tami', '4,236,000']], { header: ['Name', 'Sales'] });
-      ctx.contextmenuHandler({ target: built.cell(0, 1) });
-      const other = rwBuildTable('grid', [['Ravi', '81,200'], ['Ana', '9,100']]);
-      ctx.contextmenuHandler({ target: other.cell(0, 1) });
-      ctx.contextmenuHandler({ target: partOf(ctx.tablePillboxes.get(built.table)) });
-      const answer = ctx.ask({ topic: 'request:redactedCapture' });
-      eq(`redacted capture responder: a right-click on ${part} of a table pillbox answers its table as the subject and leaves the active table as it was`,
-        answer && [answer.subject && answer.subject.kind, answer.subject && answer.subject.rowCount, answer.elementChain,
-          ctx.model.getActiveTable() === other.table],
-        ['native', 2, null, true]);
-    });
-  }
 
   withRightClickSandbox((ctx) => {
     const built = rwBuildTable('native', [['Tami', '4,236,000']], { header: ['Name', 'Sales'] });

@@ -16,9 +16,7 @@ const DETECT_OPTS = { isRegistered: DR_MODEL.hasTable };
 let lastRightClickedElement = null;
 // The table under the last right-click, or null: the redacted capture's
 // subject. Kept apart from the active table, because a right-click on a spot
-// with no table leaves an older table active, because a vendor grid's pinned
-// pane and header sit outside the scrolling pane that registers, and because a
-// table pillbox sits outside its table.
+// with no table leaves an older table active.
 let lastRightClickSubject = null;
 
 // The active table can be any registered element, of either table kind, so
@@ -160,13 +158,13 @@ function registerIfNew(found) {
   return found.handle;
 }
 
+// A right-click on a table pillbox stands for a right-click on its table, so
+// every menu item reads the same table from it.
 document.addEventListener('contextmenu', (event) => {
   if (IS_CAPTURE_PAGE) return;
-  lastRightClickedElement = event.target;
-  // A right-click on a table pillbox makes its table the subject of a
-  // redacted capture and activates nothing.
-  lastRightClickSubject = tableOfTablePillbox(event.target);
-  const found = findTargetTable(event.target, DETECT_OPTS);
+  lastRightClickedElement = tableOfTablePillbox(event.target) || event.target;
+  lastRightClickSubject = null;
+  const found = findTargetTable(lastRightClickedElement, DETECT_OPTS);
   if (found) {
     const table = registerIfNew(found);
     lastRightClickSubject = table;
