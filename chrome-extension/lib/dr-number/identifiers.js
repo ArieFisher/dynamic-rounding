@@ -134,9 +134,11 @@ const IP_ADDRESS_PATTERN = `(?:${IPV4_PATTERN}|\\[${IPV6_PATTERN}\\])(?:${PORT_N
 // identifier, so it follows the times switch. Three or more hex groups joined
 // by colons are a key fingerprint or a MAC address, whose digit groups sit
 // between letter groups ("43:a1:12:b5"). A word or a single letter before a
-// colon is no group, so "Total:12345" and "Grade B:85" keep rounding. The
-// hex form comes first, so a fingerprint is one run, not its first digits.
-const COLON_JOINED_RUN_PATTERN = `${COLON_RUN_START}(?:[0-9a-fA-F]{1,4}(?::[0-9a-fA-F]{1,4}){2,}|\\d+(?::\\d+)+)`;
+// colon is no group, so "Total:12345" and "Grade B:8512" keep rounding, and
+// neither is a group of a comma-grouped number, so "Score 3:1,234" and
+// "12,345:6" round theirs. The hex form comes first, so a fingerprint is one
+// run, not its first digits.
+const COLON_JOINED_RUN_PATTERN = `${COLON_RUN_START}(?<!\\d,)(?:[0-9a-fA-F]{1,4}(?::[0-9a-fA-F]{1,4}){2,}|\\d+(?::\\d+)+)${NOT_PART_OF_A_LARGER_NUMBER}`;
 
 // --- Host names with a port number ---
 // One word before a colon is not a host name, so "Total:12345" keeps
