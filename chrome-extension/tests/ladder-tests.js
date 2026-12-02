@@ -186,7 +186,7 @@
     ['hello world', []],
   ];
   for (const [text, stretches] of rows) {
-    const result = stretches.length === 0 ? 'no stretch' : `one number stretch, over "${stretchTexts(text, { stretches })[0]}"`;
+    const result = stretches.length === 0 ? 'no stretch' : `one number stretch over "${stretchTexts(text, { stretches })[0]}"`;
     eq(`classifyCell: ${JSON.stringify(text)} holds ${result}`, classifyAt(text, LADDER_OPTS), { stretches });
   }
 })();
@@ -500,7 +500,7 @@ const bracketOpts = Object.assign({}, DR_DEFAULTS, {
   simplifyFirstColumn: true,
 });
 
-// --- A bracketed number holds one number stretch over its digits with a negative value, and a markup range or quotes around it hold it as written ---
+// --- A bracketed number holds one number stretch over its digits with a negative value, a number with no brackets keeps its sign, and a markup range or quotes around it hold it as written ---
 
 (function bracketedNumberHoldsANegativeNumberStretch() {
   eq('bracketed: "(1,234)" holds one number stretch over "1,234" with the value -1234',
