@@ -70,8 +70,30 @@ function pullRedactedCapture(tabId) {
   });
 }
 
+// The content script runs in the top frame alone, so after a right-click in an
+// embedded frame its last right-click sits on another spot, and a submit would
+// describe the wrong table. Chrome's documentation, read 2026-12-02:
+//   contextMenus, OnClickData.frameId: "The ID of the frame of the element
+//   where the context menu was clicked, if it was in a frame." frameUrl has
+//   the same wording. That page does not state the top frame's value.
+//   runtime, MessageSender.frameId: "0 for top-level frames, positive for
+//   child frames."
+//   content_scripts, all_frames: "Defaults to false, meaning that only the
+//   top frame is matched."
+//   tabs.sendMessage, options.frameId: "Send a message to a specific frame
+//   identified by frameId instead of all frames in the tab."
+// An absent frameId and a frameId of 0 both read as the top frame, which
+// covers both readings of the contextMenus page.
+function isFromEmbeddedFrame(info) {
+  return info.frameId !== undefined && info.frameId !== 0;
+}
+
 chrome.contextMenus.onClicked.addListener((info, tab) => {
   if (info.menuItemId === SUBMIT_MENU_ITEM) {
+    if (isFromEmbeddedFrame(info)) {
+      DR_LOG.debug(DR_LOG.formatRow('submit dropped', { reason: 'embedded-frame' }));
+      return;
+    }
     pullRedactedCapture(tab.id);
     return;
   }

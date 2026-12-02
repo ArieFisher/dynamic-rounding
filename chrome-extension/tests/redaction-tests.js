@@ -403,6 +403,25 @@ const submitConfig = (fields) => JSON.stringify(Object.assign(
   }
 })();
 
+// The comment beside the frame check in background.js holds the reason and
+// Chrome's wording.
+(function menuSubmitFromAnEmbeddedFrameSendsNothing() {
+  const CASES = [
+    ['no frameId', {}, true],
+    ['a frameId of 0', { frameId: 0 }, true],
+    ['a frameId of 3', { frameId: 3 }, false],
+  ];
+  for (const [label, frame, pulls] of CASES) {
+    const ctx = loadBackground({ localConfig: submitConfig({ feedbackMode: 1 }) });
+    ctx.listeners.menuClicked(Object.assign({}, SUBMIT_CLICK, frame), { id: WORKER_HARNESS_TAB });
+    eq(`menu submit: a submit click with ${label} ${pulls ? 'requests a redacted capture' : 'sends nothing and writes one submit dropped row'}`,
+      [ctx.tabSends.map((s) => s.msg.topic),
+        ctx.consoleCalls.filter((c) => c.text.includes('submit dropped')).map((c) => [c.level, c.text])],
+      pulls ? [['request:redactedCapture'], []]
+        : [[], [['debug', 'Dynamic Rounding: submit dropped · reason: embedded-frame']]]);
+  }
+})();
+
 // The guard comment beside the configuration read in background.js holds the
 // reason.
 (function localConfigurationFileStaysPrivate() {
