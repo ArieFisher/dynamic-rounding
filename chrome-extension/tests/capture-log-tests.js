@@ -328,69 +328,33 @@ const NO_PLACEMENT = { placementFor: () => null };
     typeof globalThis.collectCaptureState, 'function');
   if (typeof globalThis.collectCaptureState !== 'function') return;
 
-  const markerClassList = (marked) => ({ contains: (c) => marked && c === 'dr-ext-rounded' });
-  const makeCellEl = (marked) => ({ classList: markerClassList(marked) });
-
-  // A fake model: tables and per-cell originals handed in as Maps.
-  const makeFakeModel = (tables, opts) => ({
-    getRegisteredTables: () => tables,
-    getActiveTable: () => (opts && opts.active) || null,
-    getErrorState: () => (opts && opts.errorState) || { hasError: false, count: 0, rows: [] },
-    getTableSettings: (t) => (opts && opts.tableSettings && opts.tableSettings.get(t)) ||
-      Object.assign({}, DR_DEFAULTS),
-    getTableMaxMagnitude: (t) => {
-      const m = opts && opts.maxMags && opts.maxMags.get(t);
-      return m === undefined ? null : m;
-    },
-    getTableOriginalText: (t, cellEl) =>
-      opts && opts.originals ? opts.originals.get(cellEl) : undefined,
-  });
-
-  // A fake adapter factory: each table object carries its own row spec.
-  const fakeAdapterFor = (table) => ({
-    isGrid: () => !!table._isGrid,
-    getRows: () => table._rows.map((row) => ({
-      isOutside: !!row.isOutside,
-      // columnIndex and columnSpan are part of the adapter's cell contract
-      // (see assignGridColumns); this spec declares no merge, so each cell
-      // sits at its read position and covers one column.
-      getCells: () => row.cells.map((cell, c) => ({
-        el: cell.el,
-        isHeaderCell: cell.isHeaderCell === true,
-        columnIndex: c,
-        columnSpan: 1,
-        getDisplayedText: () => cell.text,
-      })),
-    })),
-  });
-
   // Table A: native, simplified: a header row, a data row of two cells, and a
   // row marked outside.
-  const a1 = makeCellEl(true);
+  const a1 = makeCaptureCellEl(true);
   const tableA = {
     outerHTML: '<table><tr><td>99,000</td></tr></table>',
     _rows: [
-      { cells: [{ el: makeCellEl(false), isHeaderCell: true, text: 'Amount' }] },
+      { cells: [{ el: makeCaptureCellEl(false), isHeaderCell: true, text: 'Amount' }] },
       { cells: [
         { el: a1, text: '99,000' },
-        { el: makeCellEl(false), text: 'n/a' },
+        { el: makeCaptureCellEl(false), text: 'n/a' },
       ] },
-      { isOutside: true, cells: [{ el: makeCellEl(false), text: 'Total' }] },
+      { isOutside: true, cells: [{ el: makeCaptureCellEl(false), text: 'Total' }] },
     ],
   };
   // Table B: grid, not simplified.
   const tableB = {
     _isGrid: true,
-    _rows: [{ cells: [{ el: makeCellEl(false), text: '42' }] }],
+    _rows: [{ cells: [{ el: makeCaptureCellEl(false), text: '42' }] }],
   };
 
   const originals = new Map([[a1, '98,765']]);
   const tableSettings = new Map([[tableA, { offsetTop: -1, enabled: true }]]);
   const maxMags = new Map([[tableB, 4]]);
-  const model = makeFakeModel([tableA, tableB],
+  const model = makeCaptureModel([tableA, tableB],
     { active: tableA, originals, tableSettings, maxMags });
 
-  const state = collectCaptureState({ model, adapterFor: fakeAdapterFor });
+  const state = collectCaptureState({ model, adapterFor: captureAdapterFor });
 
   eq('capture-state: the state carries its format version', state.captureFormat, 13);
   eq('capture-state: the state holds no page-wide settings; each table carries its own',
@@ -438,8 +402,8 @@ const NO_PLACEMENT = { placementFor: () => null };
 
   // Empty registry: the state holds no table.
   const emptyState = collectCaptureState({
-    model: makeFakeModel([], {}),
-    adapterFor: fakeAdapterFor,
+    model: makeCaptureModel([]),
+    adapterFor: captureAdapterFor,
   });
   eq('capture-state: an empty registry serializes as no tables, no active table index, no seed',
     { tables: emptyState.tables, activeTableIndex: emptyState.activeTableIndex, fixtureSeed: emptyState.fixtureSeed },
@@ -450,8 +414,8 @@ const NO_PLACEMENT = { placementFor: () => null };
     getRows: () => { throw new Error('hostile walk'); },
   });
   const errState = collectCaptureState({
-    model: makeFakeModel([{}, tableB], {}),
-    adapterFor: (t) => (t === tableB ? fakeAdapterFor(t) : throwingAdapterFor()),
+    model: makeCaptureModel([{}, tableB]),
+    adapterFor: (t) => (t === tableB ? captureAdapterFor(t) : throwingAdapterFor()),
   });
   eq('capture-state: a table whose walk throws serializes as an error record',
     {
@@ -469,37 +433,17 @@ const NO_PLACEMENT = { placementFor: () => null };
 (function captureStateCarriesMarkerFlag() {
   if (typeof globalThis.collectCaptureState !== 'function') return;
 
-  const markerClassList = (marked) => ({ contains: (c) => marked && c === 'dr-ext-rounded' });
-  const makeCellEl = (marked) => ({ classList: markerClassList(marked) });
-
-  const marked = makeCellEl(true);
-  const unmarked = makeCellEl(false);
-  const lost = makeCellEl(true);
+  const marked = makeCaptureCellEl(true);
+  const unmarked = makeCaptureCellEl(false);
+  const lost = makeCaptureCellEl(true);
   const table = { _rows: [{ cells: [
     { el: marked, text: '99,000' },
     { el: unmarked, text: 'Amount' },
     { el: lost, text: '99,000' },
   ] }] };
-  const model = {
-    getRegisteredTables: () => [table],
-    getActiveTable: () => null,
-    getErrorState: () => ({ hasError: false, count: 0, rows: [] }),
-    getTableSettings: () => null,
-    getTableMaxMagnitude: () => null,
-    getTableOriginalText: (t, cellEl) => (cellEl === marked ? '98,765' : undefined),
-  };
-  const adapterFor = () => ({
-    isGrid: () => false,
-    getRows: () => table._rows.map((row) => ({
-      getCells: () => row.cells.map((cell) => ({
-        el: cell.el,
-        isHeaderCell: false,
-        getDisplayedText: () => cell.text,
-      })),
-    })),
-  });
+  const model = makeCaptureModel([table], { originals: new Map([[marked, '98,765']]) });
 
-  const cells = collectCaptureState({ model, adapterFor }).tables[0].cells;
+  const cells = collectCaptureState({ model, adapterFor: captureAdapterFor }).tables[0].cells;
   eq('capture-state: a marked cell record carries wearsMarker true beside its original',
     { wearsMarker: cells[0].wearsMarker, original: cells[0].original },
     { wearsMarker: true, original: '98,765' });
@@ -1093,17 +1037,7 @@ const NO_PLACEMENT = { placementFor: () => null };
     typeof globalThis.collectCaptureState, 'function');
   if (typeof globalThis.collectCaptureState !== 'function') return;
 
-  const makeFakeModel = () => ({
-    getRegisteredTables: () => [],
-    getActiveTable: () => null,
-    getErrorState: () => ({ hasError: false, count: 0, rows: [] }),
-    getTableSettings: () => null,
-    getTableMaxMagnitude: () => null,
-    getTableOriginalText: () => undefined,
-  });
-  const fakeAdapterFor = () => ({ isGrid: () => false, getRows: () => [] });
-
-  const state = collectCaptureState({ model: makeFakeModel(), adapterFor: fakeAdapterFor });
+  const state = collectCaptureState({ model: makeCaptureModel([]), adapterFor: captureAdapterFor });
 
   eq('capture-settings: the capture state carries every key of the detection settings, with the values in force',
     state.detectionSettings, DR_DETECTION_SETTINGS);
@@ -1410,27 +1344,7 @@ const NO_PLACEMENT = { placementFor: () => null };
 // --- The capture state holds a placement record for each table ---
 
 (function captureState_placementRecordPerTable() {
-  const makeTable = (name, isGrid) => ({ _name: name, _isGrid: isGrid, _rows: [{ cells: [{ el: makeCellEl(false), text: '42' }] }] });
-  function makeCellEl(marked) {
-    return { classList: { contains: (c) => marked && c === SIMPLIFIED_CLASS } };
-  }
-  const adapterFor = (table) => ({
-    isGrid: () => table._isGrid,
-    getRows: () => table._rows.map((row) => ({
-      getCells: () => row.cells.map((cell, c) => ({
-        el: cell.el, isHeaderCell: false, columnIndex: c, columnSpan: 1,
-        getDisplayedText: () => cell.text,
-      })),
-    })),
-  });
-  const makeModel = (tables) => ({
-    getRegisteredTables: () => tables,
-    getActiveTable: () => null,
-    getErrorState: () => ({ hasError: false, count: 0, rows: [] }),
-    getTableSettings: () => Object.assign({}, DR_DEFAULTS),
-    getTableMaxMagnitude: () => null,
-    getTableOriginalText: () => undefined,
-  });
+  const makeTable = (name, isGrid) => ({ _name: name, _isGrid: isGrid, _rows: [{ cells: [{ el: makeCaptureCellEl(false), text: '42' }] }] });
 
   // Two tables, each with a box inside the page body: the default placement
   // read runs on both.
@@ -1442,7 +1356,7 @@ const NO_PLACEMENT = { placementFor: () => null };
   global.document.body = body;
   let state;
   try {
-    state = collectCaptureState({ model: makeModel([native, grid]), adapterFor, placementFor: readTablePillboxPlacement });
+    state = collectCaptureState({ model: makeCaptureModel([native, grid]), adapterFor: captureAdapterFor, placementFor: readTablePillboxPlacement });
   } finally {
     global.document.body = origBody;
   }
@@ -1453,7 +1367,7 @@ const NO_PLACEMENT = { placementFor: () => null };
   eq('capture-state: each placement record holds its own table\'s box',
     state.tables.map((t) => t.placement.tableBox.top), [50, 300]);
   eq('capture-state: with no placement read passed in, every table records no placement',
-    collectCaptureState({ model: makeModel([native]), adapterFor }).tables[0].placement, null);
+    collectCaptureState({ model: makeCaptureModel([native]), adapterFor: captureAdapterFor }).tables[0].placement, null);
 
   // A placement read that throws for the first table: that table holds a
   // null record and a warn row; its cells and the second table still
@@ -1461,8 +1375,8 @@ const NO_PLACEMENT = { placementFor: () => null };
   let thrownState;
   const rows = logRowsDuring(() => {
     thrownState = collectCaptureState({
-      model: makeModel([native, grid]),
-      adapterFor,
+      model: makeCaptureModel([native, grid]),
+      adapterFor: captureAdapterFor,
       placementFor: (table) => {
         if (table === native) throw new TypeError('no box');
         return { shown: false };
@@ -1480,7 +1394,7 @@ const NO_PLACEMENT = { placementFor: () => null };
   // A table whose cell walk throws still carries its placement record.
   const broken = { _name: 'broken' };
   const brokenState = collectCaptureState({
-    model: makeModel([broken]),
+    model: makeCaptureModel([broken]),
     adapterFor: () => { throw new Error('walk failed'); },
     placementFor: () => ({ shown: true }),
   });
