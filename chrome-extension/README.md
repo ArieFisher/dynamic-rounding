@@ -50,7 +50,7 @@ A unit number is a cell whose whole text is one number with a magnitude suffix a
 - With the currency switch off, a number stays unchanged when a listed code or a currency sign touches its digits, with nothing between them but whitespace, a plus or minus sign, a bracket, or a magnitude suffix: "$12,345", "$-1,234", "12,345 USD", "45.67 m CAD". A currency sign or code too far before the digits touches nothing, so the number rounds. The percent switch holds a number the same way when a percent sign follows its digits: "5%", "(12.3)%". A range of two numbers shares the sign on one of its ends, so both ends stay: "12–18%", "$12–18", "₹615.71–623.33 crore". The cell's other values still change, and a code that does not touch the digits holds nothing back: "Revenue (USD) 12,345" becomes "Revenue (USD) 10,000" with the currency switch off.
 - A currency amount that keeps a fraction after rounding shows at least two decimals, and a whole result shows none: "$0.101" becomes "$0.10", "$4.80" becomes "$5". A number with a magnitude suffix shows its digits alone: "$1.4m" becomes "$1.5m". The vocabulary's entry for "currency padding" holds the rule.
 - A unit number counts as its shown digits in the max magnitude: "4.91tn" counts as 4.91.
-- Letters that are neither a suffix nor a listed code make the cell something else: "DT1234" and "cust15" never round as unit numbers, and they stay as written, because digits joined to letters never read as a number.
+- Letters that are neither a suffix nor a listed code make the cell something else: "DT1234" and "cust15" never round as unit numbers, and they stay as written, because digits right after a letter never read as a number.
 
 ## Bracketed numbers
 
@@ -76,7 +76,7 @@ Some text names a thing instead of counting it. A cell whose whole text matches 
 
 Inside a cell with words, a shape keeps its digits and every other number in the cell rounds: "Call 416-555-1234 about 1,613,245 units" becomes "Call 416-555-1234 about 1,500,000 units". Two shapes count only as a whole cell. Digit groups split by whitespace alone never match inside text, since "in 2024 12 stores opened" holds two numbers side by side; "Call 416 555 1234" still rounds its three numbers, while "Call 416 555-1234" keeps them. An ISBN inside text needs the word "ISBN" before it.
 
-A number right after "@" belongs to an at-name or an address and never rounds, so "@2020vision" and "Follow @2020vision" stay as written. "@cherry1234" stays already, because digits joined to letters never read as a number. A cell with a superscript skips the whole-cell test, since its text joins base and exponent digits; the shapes inside its text still keep their digits, and a footnote marker right after one ("416-555-1234¹") leaves it whole. The shapes are listed once, in `lib/dr-number/identifiers.js`.
+A number right after "@" belongs to an at-name or an address and never rounds, so "@2020vision" and "Follow @2020vision" stay as written. "@cherry1234" stays already, because digits right after a letter never read as a number. A cell with a superscript skips the whole-cell test, since its text joins base and exponent digits; the shapes inside its text still keep their digits, and a footnote marker right after one ("416-555-1234¹") leaves it whole. The shapes are listed once, in `lib/dr-number/identifiers.js`.
 
 ## Dates, times, and numbers in one cell
 
@@ -141,7 +141,7 @@ Writing a cell's `innerText` removes these spans. [Every write is a patch inside
 The extension never rewrites a cell's markup. Every cell, on a native table or a grid, goes through four steps:
 1. **Classify.** The classification ladder reads the cell's text and finds each number, date, and time in it.
 2. **Place.** The placement step checks each value against the cell's text pieces. A value whose characters sit in one text piece stands.
-3. **Build patches.** Once every cell is classified, the table step computes the max magnitude and builds each cell's patches.
+3. **Build patches.** Once every cell is classified, the table step computes the max magnitude, or takes the frozen one, and builds each cell's patches.
 4. **Patch.** The patch writer replaces each patch's characters inside its one text piece, through `nodeValue`. No element is added, removed, or replaced.
 
 A number whose characters cross a piece boundary, such as the decimal-alignment example above, stays unchanged, and the cell's other numbers round. On both table kinds, the pass counts it under "left as written", and the settings change row holds the count.
@@ -170,7 +170,7 @@ On native tables and grids alike, the max magnitude freezes when simplification 
 
 On a native table and a grid alike, the data test and rounding share one cell read: the cell's rendered text, falling back to its raw text when the rendered text is empty. A hidden cell rounds like any other cell, and its raw text counts toward the test; a hidden fragment inside a visible cell — the hidden sort key above — stays out, because that cell's rendered text is not empty and the fallback never runs.
 
-A cell, native or grid, is classified on its rendered text and patched in its flat text. The two differ on a pretty-printed page: the browser collapses the line breaks and indentation of the markup to one space in the rendered text, and the flat text keeps them. The placement step converts each value position, number position, and superscript position between the two texts, so "Grew 1,200 units" or "4,523,789" written across several lines of markup rounds and keeps its line breaks. When the two texts differ in more than whitespace, such as a cell holding a hidden sort key, the value goes to the one text piece whose trimmed text equals it, or else the one piece that holds it exactly once, so the visible "7,002,300" rounds and the hidden sort key keeps its text. With no such piece the cell keeps its rendered positions; a patch that misses there does not land, so the cell stays unchanged. The pass counts the cell under "left as written" as a text mismatch, and the settings change row holds the count.
+A cell, native or grid, is classified on its rendered text and patched in its flat text. The two differ on a pretty-printed page: the browser collapses the line breaks and indentation of the markup to one space in the rendered text, and the flat text keeps them. The extension converts each value position, number position, and superscript position between the two texts, so "Grew 1,200 units" or "4,523,789" written across several lines of markup rounds and keeps its line breaks. When the two texts differ in more than whitespace, such as a cell holding a hidden sort key, the value goes to the one text piece whose trimmed text equals it, or else the one piece that holds it exactly once, so the visible "7,002,300" rounds and the hidden sort key keeps its text. With no such piece the cell keeps its rendered positions; a patch that misses there does not land, so the cell stays unchanged. The pass counts the cell under "left as written" as a text mismatch, and the settings change row holds the count.
 
 #### Why every write is a patch
 
