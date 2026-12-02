@@ -1,6 +1,6 @@
 # Sprint Plan: The test gaps in the date reader, the table adapters, and the identifier reader
 
-**Status:** APPROVED
+**Status:** COMPLETED
 **Created:** 2026-12-01
 **Base branch:** main (5ce02ba)
 **Slug:** reader-and-adapter-gaps
