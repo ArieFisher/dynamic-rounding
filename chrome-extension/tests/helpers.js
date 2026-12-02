@@ -633,6 +633,16 @@ function makeSortKeyCell(segments, rendered) {
   return cell;
 }
 
+// The one box rule: an element's box starts at `initial` (zero where a field
+// is missing), a test changes it with setBox, and getBoundingClientRect
+// reports it with its right and bottom edges, as a page does.
+function giveBox(el, initial) {
+  let box = Object.assign({ left: 0, top: 0, width: 0, height: 0 }, initial);
+  el.setBox = (next) => { box = Object.assign({}, box, next); };
+  el.getBoundingClientRect = () => Object.assign({}, box, { right: box.left + box.width, bottom: box.top + box.height });
+  return el;
+}
+
 // One fake element for every fake page: it keeps what a control under test
 // writes (attributes, classes, children with a parent link, listeners, dataset
 // values) and a box size a test sets with setBox. Every fake page builds its
@@ -646,7 +656,6 @@ function makeFakeElement(tagName, opts) {
   const queried = {};
   let ownText = '';
   let html = '';
-  let box = { left: 0, top: 0, width: 0, height: 0 };
   const el = {
     _tag: tagName,
     tagName: tagName ? tagName.toUpperCase() : 'DIV',
@@ -715,10 +724,6 @@ function makeFakeElement(tagName, opts) {
       el.fire('click', {});
       if (options.onClick) options.onClick(el);
     },
-    setBox(next) { box = Object.assign({}, box, next); },
-    getBoundingClientRect() {
-      return Object.assign({}, box, { right: box.left + box.width, bottom: box.top + box.height });
-    },
     matches() { return false; }, closest() { return null; },
     setAttribute(name, value) { attributes[name] = String(value); },
     getAttribute(name) { return name in attributes ? attributes[name] : null; },
@@ -738,7 +743,7 @@ function makeFakeElement(tagName, opts) {
     set(value) { html = value; el.children.length = 0; ownText = ''; },
   });
   el._children = el.children;
-  return el;
+  return giveBox(el);
 }
 
 function createTablePillboxWithSpies(table) {
@@ -3152,6 +3157,7 @@ function rwEl(tagName, attrs, children) {
       rwSetChildren(el, nodes ? nodes.map(rwClone) : [rwText(markup)]);
     },
     getAttribute(name) { return Object.prototype.hasOwnProperty.call(el._attrs, name) ? el._attrs[name] : null; },
+    hasAttribute(name) { return Object.prototype.hasOwnProperty.call(el._attrs, name); },
     setAttribute(name, value) { el._attrs[name] = String(value); },
     removeAttribute(name) { delete el._attrs[name]; if (name === 'title') el.title = ''; },
     matches(selector) { return dgNodeMatches(el, selector); },
@@ -3165,8 +3171,8 @@ function rwEl(tagName, attrs, children) {
       for (let at = el; at && at.nodeType === 1; at = at.parentNode) if (dgNodeMatches(at, selector)) return at;
       return null;
     },
-    getBoundingClientRect() { return { top: 10, left: 10, right: 410, bottom: 210, width: 400, height: 200 }; },
   };
+  giveBox(el, { top: 10, left: 10, width: 400, height: 200 });
   if (el.tagName === 'TABLE') {
     // The table's own rows, as the browser orders them: the head section's
     // first, the footer section's last. A table nested in a cell keeps its
@@ -3231,23 +3237,25 @@ function rwDrawTable(kind, sections, opts) {
     const attrs = {};
     if (isNative) {
       if (cell.header === 'row') attrs.scope = 'row';
-      if (cell.colSpan) attrs.colspan = String(cell.colSpan);
-      if (cell.rowSpan) attrs.rowspan = String(cell.rowSpan);
+      if (cell.colSpan !== undefined) attrs.colspan = String(cell.colSpan);
+      if (cell.rowSpan !== undefined) attrs.rowspan = String(cell.rowSpan);
     } else {
       attrs.role = cell.header === 'col' ? 'columnheader'
         : cell.header === 'row' ? 'rowheader'
           : (options.cellRole || 'cell');
-      if (cell.colSpan) attrs['aria-colspan'] = String(cell.colSpan);
-      if (cell.rowSpan) attrs['aria-rowspan'] = String(cell.rowSpan);
+      if (cell.colSpan !== undefined) attrs['aria-colspan'] = String(cell.colSpan);
+      if (cell.rowSpan !== undefined) attrs['aria-rowspan'] = String(cell.rowSpan);
     }
     if (cell.hidden) attrs.hidden = '';
     const tag = isNative ? (cell.header ? 'th' : 'td') : 'div';
     const nested = cell.nested ? [rwDrawTable(kind, cell.nested.sections, cell.nested.opts).table] : [];
     const el = rwEl(tag, attrs, rwPieces(cell.pieces).concat(nested));
     // A native cell answers its spans as properties, the way the browser
-    // reflects the attributes.
-    if (isNative && cell.colSpan) el.colSpan = cell.colSpan;
-    if (isNative && cell.rowSpan) el.rowSpan = cell.rowSpan;
+    // reflects the attributes: 1 with no attribute.
+    if (isNative) {
+      el.colSpan = cell.colSpan === undefined ? 1 : cell.colSpan;
+      el.rowSpan = cell.rowSpan === undefined ? 1 : cell.rowSpan;
+    }
     return el;
   };
   const makeRow = (row) => {
