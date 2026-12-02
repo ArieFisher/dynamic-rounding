@@ -286,6 +286,11 @@ const IDENTIFIER_SHAPE_CELLS = [
   ['1-800-555-0199', 'phone-number'],
   ['192.168.0.1', 'ip-address'],
   ['2001:db8::1', 'ip-address'],
+  ['0.0.0.0:8080', 'ip-address'],
+  ['[2001:db8::1]:8080', 'ip-address'],
+  ['localhost:8080', 'host-name-with-port-number'],
+  ['example.com:8080', 'host-name-with-port-number'],
+  ['(example.com:8080)', 'host-name-with-port-number'],
   ['https://example.com/item/123', 'web-or-email-address'],
   ['www.example.com/p/12', 'web-or-email-address'],
   ['sales@example.com', 'web-or-email-address'],
@@ -319,6 +324,8 @@ const IDENTIFIER_NEAR_MISSES = [
   '$1,613,245', '4.91tn', 'About 1,613,245 people',
   '$ 1234567890', '(1 234 567)', '$1 234 567', '-1 234 567',
   '0', '0.5', '0.0625', '0123.45', '012,345', '-0.5',
+  'Total:12345', 'example.com: 8080', 'example.c:8080', 'U.S:12',
+  'mylocalhost:8080', 'example.com:123456', 'example.com:12,345',
 ];
 
 (function identifierShapes_matchTheWholeCell() {

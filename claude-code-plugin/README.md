@@ -29,11 +29,11 @@ The plugin reads each cell of a markdown table the way the Chrome extension read
 - An identifier shape, such as a phone number, an IP address, or a web address, stays as written.
 - A number, a date, or a time inside a link or an image, its target included, or inside inline code stays as written, and the cell's other numbers round.
 
-The table in the plugin test prompt below holds a currency amount, a bracketed number, a percentage, a unit number, a date, a date beside a number, a link, inline code, and two IP addresses, one with a port number.
+The table in the plugin test prompt below holds a currency amount, a bracketed number, a percentage, a unit number, a date, a date beside a number, a link, inline code, two IP addresses, one with a port number, and a host name with a port number.
 
 ## Known limits
 
-- A number that identifies a thing rounds when it has no identifier shape: a line number, an issue number, a port number after a host name. The transcript shows "entry.js:148" as "entry.js:150", "#718" as "#700", and "example.com:8080" as "example.com:8,000". A port number after an IP address or "localhost" keeps its digits.
+- A number that identifies a thing rounds when it has no identifier shape: an issue number, or a line number written after a word. The transcript shows "#718" as "#700" and "line 148" as "line 150". A port number after an IP address or a host name keeps its digits ("example.com:8080"), and so does a line number after a file name ("entry.js:148"), which has the same shape.
 - A path written outside a link and outside inline code rounds its numbers: the transcript shows docs/sprint-12/plan.md as docs/sprint-10/plan.md.
 
 Turn the plugin off to read such a table as written.
@@ -49,21 +49,21 @@ Write this markdown table exactly as it is, with no other text:
 | --- | ---: | ---: | ---: | ---: | --- | --- |
 | North 12 | $4,236,000 | 412,300 | 41.3% | 3.31m | 2024-03-15 | [report 4,236,000](reports/north-12.md) |
 | South 7 | $983,321 | (18,250) | 9.6% | 0.82m | 2024-03-18 | `983,321` from 10.0.0.1:8080 |
-| East | $1,268,450 | 96,400 | 12.4% | 1.14m | 2024-04-02 | 1,268,450 per [plan 96,400](plans/east-7.md) |
+| East | $1,268,450 | 96,400 | 12.4% | 1.14m | 2024-04-02 | 1,268,450 per [plan 96,400](plans/east-7.md) via api.example.com:8443 |
 | West | $3,710,900 | (204,700) | 36.2% | 2.37m | 2024-04-09 | `run 204,700` on Apr 9 2024, then 3,710,900 |
 | Online | $52,480 | 8,120 | 0.5% | 0.04m | 2024-04-11 | since `2024-04-11`, 52,480 at 2001:db8::8a2e:370:7334 |
 ```
 
-The table holds five revenue figures, with a number in the header row and in two cells of the first column. The Notes column holds numbers and a date inside links and inside inline code, beside plain numbers, a date beside a number in one cell, and two IP addresses.
+The table holds five revenue figures, with a number in the header row and in two cells of the first column. The Notes column holds numbers and a date inside links and inside inline code, beside plain numbers, a date beside a number in one cell, two IP addresses, and a host name with a port number.
 
-Run `/simplify-data`. Expect the status entry to show, the columns to stay aligned, and the table to hold these values. Every number and date inside a link or inline code keeps its digits, and so does each IP address:
+Run `/simplify-data`. Expect the status entry to show, the columns to stay aligned, and the table to hold these values. Every number and date inside a link or inline code keeps its digits, and so does each IP address and host name:
 
 ```text
 | Region | Revenue 2024 | Change | Share | Costs | Updated | Notes |
 | --- | ---: | ---: | ---: | ---: | --- | --- |
 | North 12 | $4,000,000 | 400,000 | 40% | 3.5m | 2024 | [report 4,236,000](reports/north-12.md) |
 | South 7 | $1,000,000 | (20,000) | 9.5% | 0.8m | 2024 | `983,321` from 10.0.0.1:8080 |
-| East | $1,500,000 | 95,000 | 10% | 1m | 2024 | 1,500,000 per [plan 96,400](plans/east-7.md) |
+| East | $1,500,000 | 95,000 | 10% | 1m | 2024 | 1,500,000 per [plan 96,400](plans/east-7.md) via api.example.com:8443 |
 | West | $3,500,000 | (200,000) | 35% | 2.5m | 2024 | `run 204,700` on 2024, then 3,500,000 |
 | Online | $50,000 | 8,000 | 0.5% | 0.04m | 2024 | since `2024-04-11`, 50,000 at 2001:db8::8a2e:370:7334 |
 ```
