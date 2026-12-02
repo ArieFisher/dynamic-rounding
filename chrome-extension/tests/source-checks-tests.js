@@ -1024,10 +1024,8 @@
 (function backgroundMessageRouting() {
   const bgSrc = fs.readFileSync(path.join(__dirname, 'background.js'), 'utf8');
 
-  const PANEL_TAB = WORKER_HARNESS_TAB;
-
   function openPanel(ctx) {
-    ctx.listeners.menuClicked({ menuItemId: 'dr-menu-toggle-sidebar' }, { id: PANEL_TAB });
+    ctx.listeners.menuClicked({ menuItemId: 'dr-menu-toggle-sidebar' }, { id: WORKER_HARNESS_TAB });
   }
 
   // --- The menu holds two fixed labels. ---
@@ -1048,7 +1046,7 @@
   // --- A toolbar icon click sends no toggle to the tab. ---
   (function iconClickSendsNoToggle() {
     const ctx = loadBackground();
-    ctx.listeners.iconClicked({ id: PANEL_TAB });
+    ctx.listeners.iconClicked({ id: WORKER_HARNESS_TAB });
     eq('toolbar icon: the click sends nothing to the tab',
       ctx.tabSends.map((s) => s.msg.topic), []);
   })();
@@ -1064,9 +1062,9 @@
       return opens;
     }
     eq('toolbar icon: the click opens the sidebar for that tab before any await',
-      opensFor((ctx) => ctx.listeners.iconClicked({ id: PANEL_TAB })), [{ tabId: PANEL_TAB }]);
+      opensFor((ctx) => ctx.listeners.iconClicked({ id: WORKER_HARNESS_TAB })), [{ tabId: WORKER_HARNESS_TAB }]);
     eq('worker routing: the menu toggle with sidebar opens the sidebar for that tab before any await',
-      opensFor(openPanel), [{ tabId: PANEL_TAB }]);
+      opensFor(openPanel), [{ tabId: WORKER_HARNESS_TAB }]);
   })();
 
   // --- The menu toggle with sidebar sends the same toggle the menu toggle
@@ -1075,7 +1073,7 @@
     const ctx = loadBackground();
     openPanel(ctx);
     eq('worker routing: the menu toggle with sidebar sends the toggle to that tab',
-      ctx.tabSends.filter((s) => s.tabId === PANEL_TAB).map((s) => s.msg.topic),
+      ctx.tabSends.filter((s) => s.tabId === WORKER_HARNESS_TAB).map((s) => s.msg.topic),
       ['intent:menuClicked']);
   })();
 
