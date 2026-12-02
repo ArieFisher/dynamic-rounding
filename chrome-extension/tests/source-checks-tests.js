@@ -576,7 +576,7 @@
 })();
 
 // the two living documents each state the data test's cell budget, per
-// CONTRIBUTING.md's rule that a behavior-invalidating change updates every living
+// AGENTS.md's rule that a behavior-invalidating change updates every living
 // document it invalidates in the same branch. The budget comes from the
 // detection settings, so a change to the setting fails here until both
 // documents state the new value.
@@ -1394,7 +1394,7 @@ checkIndexDeclaresOnlyPackageObject('dr-table', 'DR_TABLE');
 })();
 
 // Living documents: docs/vocabulary.md defines the detection settings, per
-// CONTRIBUTING.md's rule that a behavior-invalidating change updates every living
+// AGENTS.md's rule that a behavior-invalidating change updates every living
 // document it invalidates in the same branch.
 (function detectionSettings_livingDocumentsCarryTheTerm() {
   const vocabularyMd = fs.readFileSync(path.join(__dirname, '..', 'docs', 'vocabulary.md'), 'utf8');

@@ -1,22 +1,216 @@
 # Repository conventions for agents
 
-These conventions apply to every contributor, person or agent, whatever tool runs the agent. Before your first tool call, read three files in full: this file, `CONTRIBUTING.md` (the conventions for every contributor, the test suites, setup, and commit checks), and `MAINTAINERS.md` (merges, version bumps, release steps, and the changelog).
+These conventions apply to every contributor, person or agent, whatever tool runs the agent. Read this file and `docs/vocabulary.md` in full before your first tool call. Open `CONTRIBUTING.md` (setup, commit checks, and measuring the extension tests) and `MAINTAINERS.md` (release steps, the bump workflow token, and the changelog) when a task needs them.
 
-**Each rule has one copy.** Rules group by reader: `CONTRIBUTING.md` for everyone, `MAINTAINERS.md` for whoever merges and releases, and this file for agents only. A new rule goes in the file for the reader it governs. The one exception is the vocabulary rule: it governs every contributor, and it sits here because Claude Code loads this file at the start of every session. Claude Code reads this file through `CLAUDE.md`, and Antigravity through `.agent/rules/`. Never restate a rule in another file; see [Group like concepts into a single location](CONTRIBUTING.md#group-like-concepts-into-a-single-location). In all three files, "I" and "me" stand for the repository owner.
+**This file is the only copy.** Claude Code reads it and the vocabulary through `CLAUDE.md`, and Antigravity through `.agent/rules/`. Never restate a rule from here in another file; see [Group like concepts into a single location](#group-like-concepts-into-a-single-location).
 
-## Vocabulary
+Rules group by reader: the contributor guide for everyone, the maintainer guide for whoever merges and releases, and the agents section for agents only. A new rule goes in the section for the reader it governs.
+
+## Contributor guide
+
+### Vocabulary
 
 `docs/vocabulary.md` is the term canon: one term per concept, across every platform and document.
 
-- Read it in full when starting a branch. Use its terms in everything you write, from code to pull request text. Never vary word choice for style.
+- Read it in full before your first tool call. Use its terms in everything you write, from code to pull request text. Never vary word choice for style.
 - **At every commit**, sweep the change's **new** lines: replace each retired synonym with its canonical term, and define each new concept in `docs/vocabulary.md` on the same branch. The [vocabulary check](CONTRIBUTING.md#vocabulary-check) blocks each retired synonym that has a block pattern.
 - Before adding a term, check whether an existing term can widen to cover the concept. When a vendor names a concept, use the vendor's term.
 
-## My role
+### Group like concepts into a single location
+
+Every list, rule, or explanation belongs in one place: allowlists, error codes, version tables, feature flags, code reasons, and these conventions. Duplicates drift apart silently: whoever edits one copy does not know the other exists, nothing fails, and enforcement falls behind the canon.
+
+- **Parse the document directly:** Code that enforces a documented rule must parse that document. Keep the machine form beside the human form: a column, a fenced block, or a front-matter key.
+- **Fail closed:** Exit with an error when parsing returns nothing (a missing file, a renamed heading, a reshaped row). Never treat "found nothing" as "nothing to enforce."
+- **Remove duplicates:** Never add a "keep in step with X" comment. Remove the duplicate instead.
+- **Keep the reason beside the code:** Write reasons, review findings, test warnings, and change constraints once, in a comment next to the code. Everywhere else, only point to that comment.
+
+### Collapse a path before opening a second one
+
+Before adding a new code path (an adapter, a branch for a new surface, a writer), widen the existing path to cover both cases. That refactor is the default.
+
+- **Share the implementation:** When paths cannot collapse, call the same function, never a second one that behaves alike, and ship the rule to every path in the same change.
+- **Ship to every path at once:** When one path cannot run the rule yet, hold the rule back from every path. Avoid pull requests whose only purpose is bringing paths into parity.
+- **Keep behavior uniform:** Prefer one rule over edge-case exceptions. Every path yields the same user-facing result; put any edge-case alternative or real capability difference to me with its reason. [Table kinds behave alike](#table-kinds-behave-alike) holds this rule for tables.
+
+### Table kinds behave alike
+
+A native table and a grid are one product: a reader never learns which markup drew a table. Every rule reaches both kinds with the same result, unless one kind's code can do something the other's cannot. [docs/table-kind-pairs.md](docs/table-kind-pairs.md) lists each table feature in its two forms.
+
+- **No report for parity:** A change reaching both kinds is this rule holding. Never report it to me as a consequence.
+- **Report a forced difference:** A change that leaves the kinds behaving differently goes to me with the reason it is forced, under [Flag only decision-changing consequences](#chat).
+
+### Test a plan for simplicity before it is final
+
+Every plan (sprint plan, scope document, or plan written in chat) is final only after a section titled "Simplicity" answers these questions from the code, not from the plan's account of it:
+
+1. **Size:** Is the code simpler after the change? Name additions and removals; when the code grows, map each addition to a requirement. Count code lines and comment lines separately.
+2. **Duplicates:** Which duplicated code does the change pass through? Each is a candidate to merge first, under [Collapse a path before opening a second one](#collapse-a-path-before-opening-a-second-one), in its own behavior-preserving `refactor/` pull request ahead of the change, so the existing suite proves it.
+3. **Removals:** Can any added step, field, setting, or branch come out without losing a requirement?
+4. **Orphans:** Does the change leave a function, field, or path with no reader? Remove it in the same change, even outside the planned scope.
+5. **Bounds:** Cap every unbounded walk over page content, wait, retry, count, or queue with a stated value, a reason for the value, and the behavior at the cap.
+6. **Current behavior:** Check every claim about current behavior against the code, not its comments. A defect the plan describes must reproduce on `main`.
+
+Update the plan for any resulting change, and put product choices to me. A cleanup belongs on a "needs no decision" list only when all five hold: nothing visible changes, failure paths included; no state or logic moves between layers; no departure from `docs/design.md`; no exported function loses an input or output; and the code shrinks, or every addition serves a stated requirement. Put everything else to me with a question and a recommendation.
+
+### Versions
+
+Always adopt the newest release of an action, tool, or runtime. Read its breaking-change notes to confirm the jump, not to avoid it. Report anything left behind, including a runtime whose newest line is ahead of the newest long-term-support line. Recommend only current, officially maintained packages, never deprecated ones, and on macOS lead with the Homebrew install when one exists.
+
+### Adding files
+
+This repository is public. Stage a file only if it serves someone using or building DynamicRounding, never a local toolchain report, agent scan, session journal, or scratch note. The [file check](CONTRIBUTING.md#file-check) enforces the path and name rules.
+
+- **Stage by name:** Never run `git add .` or `git add -A`.
+- **Use the scratch folder:** Write drafts and working files to `docs/private/scratch/<YYYY-MM-DD>-<label>/` in the main checkout, even from a worktree, so removing the worktree does not delete them. `docs/private/` is git-ignored. Ask before deleting an old scratch folder.
+- **Never bypass guards:** Never pass `-f` to `git add` or `--no-verify` to `git commit`. If a check blocks a file that belongs, change the check's policy in the same change and say why in the pull request.
+- **Naming:** Name standard repository metadata files in capitals (README, LICENSE, CHANGELOG, CONTRIBUTING, MAINTAINERS, AGENTS, CLAUDE) and every other file in lowercase.
+
+### Code style
+
+- Keep code simple and readable.
+- **Types and doc comments:** Type-hint every new Python parameter and return value. Write no JavaScript per-parameter doc comments; use clear names instead. The one exception is `ROUND_DYNAMIC`, whose JSDoc Google Sheets reads to build the help card.
+- **Comments:** Comment only what the code cannot show (a reason, a constraint, or a fact about the page or an outside caller), never what the code does; the restatement goes false when the code changes. First judge whether a clearer name or a smaller function removes the need.
+- **No declined-finding comments:** Never comment why a review finding was left alone. When a cheap change settles a finding that keeps returning, recommend the change.
+- **Tests:** Name a test for its input and expected result, never its mechanism; name a test group for the behavior it checks. A mechanism in a name goes false when the mechanism changes, and the test still passes. Tests that check one behavior of one function under one setup share one case table, one row per case, under that behavior's test group heading. Tests of event order, a sequence of steps, or code text stay separate.
+- **Security basics:** Read secrets from environment variables, never from files. Validate input at each boundary, use parameterized database queries, and escape text written into HTML.
+
+### Regression fixtures
+
+A capture from the extension holds real page content. Never commit a raw capture. Commit only a minimized synthetic copy: the failing structure rebuilt with invented values that still reproduce the defect.
+
+### The manual test page
+
+`docs/test-pages/test-tables-1.html` holds one table per shape the extension handles, each with its expected result. It is the page I load to check a change by hand, and the only place a manual test of the extension may name.
+
+- **Every change that adds a kind of test names the table to test it on.** Run every test that can run automatically, in the suites or on the page in a headless browser, and report it under `## Tested`. Give me the section number, in the pull request's manual tests and in chat, only for a test that cannot.
+- **Shapes:** When a change touches a shape the page holds, point to its section. When a change turns on a shape the page lacks, such as merged cells, add a section in the same branch. The measure is whether the shape matters to someone using the extension, not the size of the change.
+- **Tester's notes:** A section's tester's notes, closed by default, state what the table holds and what to expect. Where a pass looks like nothing happened, they state what a failure looks like, in the present tense. They never state what a setting does to the table, what the extension did before a change, or the issue behind a fixture. A row whose result waits on an open design decision links to that decision's issue. A row label carries "rounds" or "held" only when that row is the exception to the section's expectation.
+- **Puzzles:** A section can also be a puzzle: a question for any reader about the story the table tells once simplified, with panels for the data patterns and the story that the reader opens or hides at will. The puzzle never states what a setting does to the table.
+- **The Claude Code plugin:** A manual test of the plugin runs on the plugin test prompt in `claude-code-plugin/README.md`, on the table the prompt makes the model write, with the expected text under it. When a change turns on a shape that table lacks, add the shape in the same branch.
+
+### Docs track behavior
+
+**Living documents:** `README.md`, `AGENTS.md`, `CONTRIBUTING.md`, `MAINTAINERS.md`, `chrome-extension/README.md`, `claude-code-plugin/README.md`, `docs/capability-map.md`, `docs/design.md`, `docs/table-kind-pairs.md`, `docs/test-pages/test-tables-1.html`, `docs/vocabulary.md`, `js/README.md`, `js/tests-googlesheets-tab.md`, `python/README.md`, and the `.agent/` instruction files.
+
+**Historical records:** sprint plans and logs, research notes, and released `js/CHANGELOG.md` entries. Mark them; never rewrite them.
+
+- Every behavior-changing pull request updates each living document it invalidates in the same branch, or states "No doc impact" in the body.
+- When changing code (a name, a value, a condition, or what it does), a rule in these guides or the design document, or a vocabulary term, search the repository in the same commit for the old name or term and for text describing the old behavior. Correct every outdated reference in code, comments, test names, test group headings, and living documents.
+
+### Security disclosure
+
+Text that explains an exposure is itself a disclosure, worse than the artifact because it summarizes and points, and it persists in GitHub history and in git objects.
+
+- Describe what changed and why in neutral terms: no counts, no inventory of the exposure, no severity, no commit identifier pointing at the artifact.
+- Fix a weakness in this repository's own code with no explanation beyond the diff and no public issue diagnosing it.
+- Never run a secret-listing or secret-reading command, even its `--help` form. When unsure whether a command touches secrets, skip it and say why.
+
+### Text on GitHub
+
+These rules cover commit messages, pull request titles and bodies, issues, comments, and sprint logs.
+
+- **No local toolchain:** Never describe a machine's setup, paths, or commands unless I confirm them.
+- **State facts once:** Link to the pull request, issue, or commit that already states the fact.
+- **The diff test:** A pull request body holds only what the diff cannot show: intent, reason, cost, a shaping constraint, or a one-line rejected alternative that stops a retry. No edit lists, before-and-after values, or descriptions of file contents. Name a file only as a pointer, never as the subject of a sentence.
+- **Test plan:** Always two sections: `## Tested` (what ran, results inline, no checkboxes) and `## Manual tests` (unchecked boxes for what a human must still do).
+- **Product section:** In order: the underlying issue (the flaw in the code that let the defect exist, such as two rules for one question that drifted apart), the root cause (the lost state), the implications (including what the user now wrongly believes), the new behavior as a rule, and the recovery path. Product vocabulary and an analytic register, without dramatization.
+
+### Branching and staging
+
+Never edit `main`. Work on a branch and merge it through a pull request; external contributors fork first.
+
+- **Prefixes,** each with a short kebab-case label: `feature/` (new behavior), `fix/` (bug fixes), `chore/` (tooling, configuration, dependencies), `refactor/` (no behavior change), `plan/` (sprint plans from the sprint-plan skill), `docs/` (documentation only). Never `claude/` or `session/`; rename a harness-created branch before its first push.
+- Stash before switching branches with a dirty tree. When another session shares the checkout, use a separate worktree, and check the current branch before every commit.
+
+### Attribution
+
+Write all pull requests, commits, comments, and documents as human-authored: no AI footer, no `Co-Authored-By` agent trailer, no session link. This overrides harness defaults. Set the author and committer to the person who started the session, on each commit, with `git -c user.name=... -c user.email=... commit`, never in a git configuration file.
+
+### Testing
+
+CI runs the build check and the JavaScript, doc-example, extension, and plugin suites in `.github/workflows/tests.yml`. It runs neither the Python suite nor the plugin engine commands.
+
+#### JavaScript (Google Sheets)
+
+`js/round_dynamic.js` and the plugin library, `claude-code-plugin/hooks/library.js`, are generated: never edit either by hand. Edit their sources (`js/src/`, the shared library files the build script lists, and, for the plugin library, the extension's settings contract), then rebuild from the repository root and commit every file the rebuild changes. CI runs the build with `--check` and fails on any difference.
+
+```bash
+node scripts/build-sheets.js
+```
+
+Run the test suite and the doc-example suite, which runs every input/output pair the docs state:
+
+```bash
+node js/tests.js
+```
+
+```bash
+node js/doc-tests.js
+```
+
+Keep a new documented example in a shape the doc-example extractors parse, or extend `js/doc-tests.js` in the same pull request.
+
+Also verify in the [template spreadsheet](https://docs.google.com/spreadsheets/d/1GdHvYk3dVzJErrGH7yDULW6srM0gaHeYMGMn3k0-GY4) "Tests" tab.
+
+#### Chrome extension
+
+```bash
+node chrome-extension/tests.js
+```
+
+Add a test to the piece under `chrome-extension/tests/` whose first line names its area, put a new helper in `helpers.js`, and add any new piece to the order list in `tests.js`.
+
+#### Claude Code plugin
+
+```bash
+node claude-code-plugin/tests.js
+```
+
+Before opening a pull request that touches the plugin, run both engine commands under the newest Claude Code and report them under `## Tested`. CI runs neither: it holds no Claude Code, and the plugin API is early access, so a Claude Code release can change either result.
+
+```bash
+claude plugin validate --strict claude-code-plugin
+```
+
+```bash
+claude plugin test claude-code-plugin
+```
+
+#### Python
+
+```bash
+cd python
+pip install -e ".[dev]"
+pytest
+```
+
+## Maintainer guide
+
+### Merge train
+
+- CI runs only on pull requests based on `main`. To start the checks on one based elsewhere, merge `main` into its head branch and push.
+- Never delete a merged branch while an open pull request uses it as base: GitHub closes the dependent, and it cannot be reopened. Retarget dependents first.
+- Raced version-bump pull requests carry identical diffs. Merge the oldest and close the rest with a comment.
+- Never enable auto-merge. I own every merge decision.
+
+### How versions move
+
+After each merged pull request, the `Bump package versions on merge` workflow (`.github/workflows/bump-version.yml`) reads the package table in `scripts/bump-versions.py` and bumps each package the pull request touched, documentation included. Never edit version lines or release headings by hand.
+
+- **Patch or minor:** The workflow bumps the patch version, or the minor version with the patch reset to 0 when the merged pull request carries the `minor` label. To release a minor version, add the label before merging.
+- **JavaScript:** The workflow also runs the Sheets build and turns the `## [Unreleased]` heading in `js/CHANGELOG.md` into the new version's heading.
+- **Claude Code plugin:** The plugin's version file is its manifest, `claude-code-plugin/.claude-plugin/plugin.json`. No build follows its bump; the comment on the plugin row of the package table holds the reason.
+- **Shared library files:** A change to a shared library file touches the Sheets library and the plugin library through the rebuild, so it bumps the extension, the Sheets library, and the plugin.
+- **The bump pull request:** The workflow opens a pull request titled `chore(version): bump after #NNN` with the [bump workflow token](MAINTAINERS.md#bump-workflow-token), waits for the required checks, merges it, and deletes the bump branch.
+
+## Agents
+
+### My role
 
 I am the product manager and do not write the code. Lead with the mechanism in plain words, name the trade-off, and give a recommendation. Keep file names, commands, and symbol names out of chat unless I ask; full deliverables such as pull request bodies still name them where that helps the reader.
 
-## Writing style
+### Writing style
 
 These rules govern all prose: chat, documents, and GitHub text.
 
@@ -27,7 +221,7 @@ These rules govern all prose: chat, documents, and GitHub text.
 - **State when a fact holds:** For behavior that depends on timing (page load versus a re-apply pass, before versus after a merge), name the moment.
 - **Checked claims:** Say whether and how each claim was checked. Mark guesses and estimates as such.
 
-## Chat
+### Chat
 
 - **TL;DR first:** Conclusion, then support.
 - **Answer only what was asked:** A narrow question gets the answer and stops: no options, offers, framing, detail lists, or restated reasoning.
@@ -37,7 +231,7 @@ These rules govern all prose: chat, documents, and GitHub text.
 - **No unrequested scope:** Build only the rule I asked for. A related concern becomes a draft issue.
 - **Check a subagent's report:** Compare it with its durable output and open each code claim before relaying it. Leave out what you could not check, or ask me whether to check it.
 
-## Ask first
+### Ask first
 
 Put the exact change to me and wait for a yes before any of these:
 
@@ -50,25 +244,25 @@ Put the exact change to me and wait for a yes before any of these:
 
 Never assert how a third-party platform behaves (Google Sheets, Chrome, Claude Code, a grid library) without first reading its documentation; if the documentation is missing or unclear, say so.
 
-## Shell commands
+### Shell commands
 
 - Use absolute paths in place of `cd`. Never combine `cd` with output redirection.
 - Run each read-only inspection as its own command, not joined with `;`, `&&`, `|`, or `$(…)`.
 - Write a commit message to a file and run `git commit -F <file>`; no heredoc and no multi-line `-m`.
 - Inspect JSON and text with `jq`, `grep`, `rg`, `sed`, `sort`, `uniq`, `comm`, `cut`, `wc`, and `find` before writing a Python one-liner.
 
-## Review findings
+### Review findings
 
 Route every review finding to exactly one place. Never leave an actionable item as a note for me to remember and re-instruct.
 
 1. **Trivial and in-scope: fix now.** Trivial means no behavior change, and the green existing suite proves it. Three kinds qualify: an edit to lines already in the diff; a correction to a false comment, test name, or test group heading in any file, checked against the code (delete it only when the code no longer needs it); and a documentation-only fix, as a `docs:` commit on the nearest open pull request. Apply the fix, re-run the tests, and mention it in one line.
 2. **In-scope behavior bug: fix now,** with a test that fails without the fix. Deferring it ships it.
-3. **Actionable and out-of-scope: a GitHub issue.** An unattended run opens it; an attended session drafts it and asks me first. Neither opens one for a weakness under [Security disclosure](CONTRIBUTING.md#security-disclosure). This covers behavior changes outside the diff, untouched files (except a bucket 1 correction), judgement calls, and diff growth. Search open issues first and comment on a match rather than refiling. Use the title prefix `[follow-up]` and the label `follow-up`, plus `tech-debt` if apt; link the pull request, quote the finding, and link the issue in the pull request's Reviewer notes.
+3. **Actionable and out-of-scope: a GitHub issue.** An unattended run opens it; an attended session drafts it and asks me first. Neither opens one for a weakness under [Security disclosure](#security-disclosure). This covers behavior changes outside the diff, untouched files (except a bucket 1 correction), judgement calls, and diff growth. Search open issues first and comment on a match rather than refiling. Use the title prefix `[follow-up]` and the label `follow-up`, plus `tech-debt` if apt; link the pull request, quote the finding, and link the issue in the pull request's Reviewer notes.
 4. **FYI, no action: one line** in the sprint log or the pull request notes.
 
 Behavior-changing pull requests get an independent code-reviewer pass before the pull request opens: commit, review, fix, re-review through the same reviewer, then push and open the pull request with the verdict in the body. Put product forks to me. The sprint-stack skill holds how a sprint run applies these rules: verdicts, models, and the run log.
 
-## Issues
+### Issues
 
 Explain any issue, defect, or review finding in this order:
 
@@ -81,7 +275,7 @@ Explain any issue, defect, or review finding in this order:
 
 In a GitHub issue this goes on top, above an "Original finding" divider that holds the engineering finding. When merging one issue into another, write the finding into the target's sections as native text, with no history of the merge; the closed issue's only comment is "Merged into #N."
 
-## GitHub access model
+### GitHub access model
 
 github.com is the source of truth. Below, `API` stands for `https://api.github.com/repos/<owner>/<repo>`.
 

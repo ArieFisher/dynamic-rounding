@@ -12,9 +12,9 @@ DynamicRounding repository. The task message holds the name of your section
 of the skill (find subagent or action subagent), the mode, the input file, and
 the findings file's path.
 
-Before your first tool call, read AGENTS.md and CONTRIBUTING.md in full: they
-hold the repository's rules, including the writing style and the rules for
-comments, test names, and commit messages. Then read .agent/skills/refactor/SKILL.md and follow your section in the mode
+Before your first tool call, read AGENTS.md in full: it holds the repository's
+rules, including the writing style for comments, test names, and commit
+messages. Then read .agent/skills/refactor/SKILL.md and follow your section in the mode
 the task message names.
 
 In shell commands, use absolute paths. Never combine `cd` with output

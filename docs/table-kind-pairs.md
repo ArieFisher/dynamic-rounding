@@ -1,6 +1,6 @@
 # Table kind pairs
 
-A native table and a grid are one product, so every table feature must give the same result on both kinds; [Table kinds behave alike](../CONTRIBUTING.md#table-kinds-behave-alike) holds the rule. Each table feature a page can use comes in a native form and a grid form, and the two forms of one feature make a pair. This table is the one list of pairs.
+A native table and a grid are one product, so every table feature must give the same result on both kinds; [Table kinds behave alike](../AGENTS.md#table-kinds-behave-alike) holds the rule. Each table feature a page can use comes in a native form and a grid form, and the two forms of one feature make a pair. This table is the one list of pairs.
 
 The extension's test suite reads the table: the Key column names a pair's comparison test, and the State column holds the result the test expects. Each comparison runs under the shipped defaults, and again with the first-row and first-column switches on and the top band rounding finer than the other band. The shipped defaults round both bands at the same offset, so only the second run shows a difference in which values feed the max magnitude.
 
