@@ -527,6 +527,10 @@
     eq('one mechanism: the sidebar requests ' + topic,
       sidebarSrc.includes("request('" + topic + "'"), true);
   }
+  eq('one mechanism: the content script answers request:redactedCapture',
+    contentSrc.includes("respond('request:redactedCapture'"), true);
+  eq('one mechanism: the worker requests request:redactedCapture',
+    bgSrc.includes("request('request:redactedCapture'"), true);
 
   // Every topic name follows the bus's one naming style.
   let allNamed = true;

@@ -14,6 +14,10 @@ const IS_CAPTURE_PAGE = !!(typeof document !== 'undefined' && document.documentE
 const DETECT_OPTS = { isRegistered: DR_MODEL.hasTable };
 
 let lastRightClickedElement = null;
+// The table under the last right-click, or null: the redacted capture's
+// subject. Kept apart from the active table, because a right-click on a spot
+// with no table leaves an older table active.
+let lastRightClickSubject = null;
 
 // The active table can be any registered element, of either table kind, so
 // every reader of it accepts any Element.
@@ -154,12 +158,16 @@ function registerIfNew(found) {
   return found.handle;
 }
 
+// A right-click on a table pillbox stands for a right-click on its table, so
+// every menu item reads the same table from it.
 document.addEventListener('contextmenu', (event) => {
   if (IS_CAPTURE_PAGE) return;
-  lastRightClickedElement = event.target;
-  const found = findTargetTable(event.target, DETECT_OPTS);
+  lastRightClickedElement = tableOfTablePillbox(event.target) || event.target;
+  lastRightClickSubject = null;
+  const found = findTargetTable(lastRightClickedElement, DETECT_OPTS);
   if (found) {
     const table = registerIfNew(found);
+    lastRightClickSubject = table;
     DR_BUS.publish('intent:activateTable', { table });
     DR_LOG.debug(DR_LOG.formatRow('activate'));
     flashActiveTable(table);
@@ -211,6 +219,23 @@ DR_BUS.respond('request:activeTable', () => {
 });
 
 DR_BUS.respond('request:captureState', () => buildCaptureStateResponse());
+
+// The service worker's pull for a submit. The responder answers null past the
+// cap, so a page that redraws in a loop cannot fill the inbox. The one debug
+// row past the cap lands in this page's log buffer, so a person reading it can
+// tell a capped submit from a broken one.
+const REDACTED_CAPTURE_ANSWERS_PER_PAGE = 10;
+let redactedCaptureAnswers = 0;
+DR_BUS.respond('request:redactedCapture', () => {
+  if (redactedCaptureAnswers === REDACTED_CAPTURE_ANSWERS_PER_PAGE) {
+    DR_LOG.debug(DR_LOG.formatRow('redacted capture cap', { answers: redactedCaptureAnswers }));
+    redactedCaptureAnswers++;
+  }
+  if (redactedCaptureAnswers > REDACTED_CAPTURE_ANSWERS_PER_PAGE) return null;
+  const capture = buildRedactedCaptureResponse();
+  redactedCaptureAnswers++;
+  return capture;
+});
 
 // An unrestorable cell keeps its simplified text through the reset (see
 // restoreTable's KNOWN ACCEPTED COST).
@@ -596,7 +621,8 @@ function extractPreviewSamples(table) {
   };
 }
 
-// --- Capture state (consumed by the sidebar over request:captureState) ---
+// --- Capture state (read by the sidebar over request:captureState, and by the
+// service worker, redacted, over request:redactedCapture) ---
 
 // The window's size and scroll offset, the frame the placement records'
 // window coordinates sit in.
@@ -643,6 +669,42 @@ function buildCaptureStateResponse(deps) {
     lensPreview: lensPreview,
     log: DR_LOG.copyBuffer(),
   }, state);
+}
+
+// The capture state lists the registered tables in registry order, so the
+// subject's place in the registry is its index there. A subject the page
+// removed, or one that never passed the data test, holds no place, and the
+// capture holds the elements above the spot instead.
+function buildRedactedCaptureResponse() {
+  const subject = lastRightClickSubject;
+  // A redacted capture keeps the subject's placement record alone, so the
+  // other tables' placement reads would walk the page for nothing.
+  const state = buildCaptureStateResponse({
+    placementFor: (table) => (table === subject ? readTablePillboxPlacement(table) : null),
+  });
+  const subjectIndex = DR_MODEL.getRegisteredTables().indexOf(subject);
+  if (subjectIndex !== -1) {
+    return DR_CAPTURE.redactCapture(state, { subjectIndex, elementChain: null, elementChainCut: null });
+  }
+  return DR_CAPTURE.redactCapture(state, Object.assign({ subjectIndex: null }, readElementChain(lastRightClickedElement)));
+}
+
+function readElementChain(target) {
+  if (!target) return { elementChain: null, elementChainCut: null };
+  const elementChain = [];
+  const visit = (el) => {
+    elementChain.push({
+      tag: String(el.tagName).toLowerCase(),
+      role: el.getAttribute('role'),
+      childCount: el.children.length,
+      display: window.getComputedStyle(el).display,
+      box: plainBox(el.getBoundingClientRect()),
+    });
+    return false;
+  };
+  visit(target);
+  const elementChainCut = walkClipAncestors(target, visit);
+  return { elementChain, elementChainCut };
 }
 
 // --- The one simplification pass ---

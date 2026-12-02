@@ -51,6 +51,8 @@ docs/private/
 claude-code-plugin/tsconfig.json
 
 # Credentials
+# The extension's local configuration file: docs/design.md, "Feedback mode".
+chrome-extension/config.local.json
 .env
 .env.*
 *.env

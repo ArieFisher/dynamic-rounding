@@ -316,7 +316,7 @@ flowchart TD
 - **A fix for placement.** For example, a reposition trigger for a table that moves without changing size. The captures come first, then the fix.
 - **A check for a table the extension did not register.** `docs/design.md`, "Detection stays narrow": the menu submit covers this case by gesture.
 - **Uncaught exceptions.** The log buffer never holds one, so a submit of one needs its own design.
-- **A relay service** between the extension and the inbox, for users other than the product manager.
+- **A relay service** between the extension and the inbox, for users other than the product manager. Before any other user turns submits on, the redaction of the page's host is revisited: the redacted capture keeps the host as written.
 
 ## 8. Upload hand check
 
@@ -391,3 +391,4 @@ console.log(res.status, (await res.json()).content?.path);
 - 2026-12-02: Open question 1 decided: the menu item's title is "Submit snapshot". Sprint `placement-record` merged in ArieFisher/dynamic-rounding#909.
 - 2026-12-02: Added the `refactor/capture-test-helpers` step ahead of `menu-submit`, for the capture test helpers that sprint `placement-record` left duplicated.
 - 2026-12-02: Added the spot timing step to sprint `placement-checks`: the placement record stores the spot from the last reposition beside the drawn box, so the checks compare one moment.
+- 2026-12-02: The redacted capture keeps the page's host as written while the product manager is the only user who turns submits on. Section 7 holds when the choice is revisited.

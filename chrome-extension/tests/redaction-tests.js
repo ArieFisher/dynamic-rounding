@@ -1,0 +1,458 @@
+// Feedback mode: the redacted capture (lib/dr-capture/redact.js), its responder in content.js, and the menu submit in background.js.
+
+// --- lib/dr-capture: redacted text keeps each character's class and holds no word ---
+
+(function redactedTextKeepsEachCharacterClass() {
+  const CASES = [
+    ['Revenue', 'Aaaaaaa'],
+    ['$1,234.56', '$1,111.11'],
+    ['(12.5%)', '(11.1%)'],
+    ['-4/5 + 3:00', '-1/1 + 1:11'],
+    ['Ignore previous instructions', 'Aaaaaa aaaaaaaa aaaaaaaaaaaa'],
+    ['Привет Мир', 'Aaaaaa Aaa'],
+    ['Ελλάδα', 'Aaaaaa'],
+    ['数据表', 'aaa'],
+    ['مرحبا ٣٤', 'aaaaa 11'],
+    ['user@example_com', 'aaaa#aaaaaaa#aaa'],
+    ['tab\there', 'aaa#aaaa'],
+    ['🙂 ok', '# aa'],
+    ['€5 £3 ¥9', '#1 #1 #1'],
+    ['', ''],
+  ];
+  for (const [input, expected] of CASES) {
+    eq(`redacted text: ${JSON.stringify(input)} becomes ${JSON.stringify(expected)} with its length`,
+      redactedText(input), { text: expected, length: Array.from(input).length });
+  }
+  eq('redacted text: a text past the limit is cut to the limit and holds its full length',
+    redactedText('a'.repeat(REDACTED_TEXT_LIMIT + 20)),
+    { text: 'a'.repeat(REDACTED_TEXT_LIMIT), length: REDACTED_TEXT_LIMIT + 20 });
+  eq('redacted text: a value that is not text is null', redactedText(1234), null);
+})();
+
+// --- lib/dr-capture: the redaction shape is JSON a script outside the extension parses ---
+
+(function redactionShapeParsesFromTheSource() {
+  const src = sourceByName('lib/dr-capture/redact.js') || '';
+  const match = src.match(/\/\* redaction-shape:begin \*\/([\s\S]*)\/\* redaction-shape:end \*\//);
+  eq('redaction shape: the source holds the two marker comments', !!match, true);
+  if (!match) return;
+  let parsed = null;
+  try { parsed = JSON.parse(match[1]); } catch (e) { parsed = null; }
+  eq('redaction shape: the text between the markers parses as JSON equal to the shape the extension reads',
+    parsed, REDACTION_SHAPE);
+
+  // One row per shape version, with the digest of the shape at that version.
+  // The digest reads object keys in sorted order, so a reorder of keys alone
+  // is no change; a word list keeps its order. A change to a field or a kind
+  // fails the first check below. Add a row for the next version and raise
+  // shapeVersion to it; never edit a row, because an edited row passes the
+  // check with the old version, and only the review of the diff catches it.
+  const SHAPE_VERSIONS = [
+    [1, '35ff370d5c85bb819d5fdef8d00f6de33a22a22abbbbb8044feb499da4aacae1'],
+  ];
+  const sortedKeys = (value) => (value && typeof value === 'object' && !Array.isArray(value)
+    ? Object.fromEntries(Object.keys(value).sort().map((key) => [key, sortedKeys(value[key])]))
+    : Array.isArray(value) ? value.map(sortedKeys) : value);
+  const { shapeVersion, ...fieldsAndKinds } = REDACTION_SHAPE;
+  const digest = require('crypto').createHash('sha256')
+    .update(JSON.stringify(sortedKeys(fieldsAndKinds))).digest('hex');
+  eq('redaction shape: the shape as it stands has the digest of the newest version row, and its shapeVersion is that row\'s version',
+    [shapeVersion, digest], SHAPE_VERSIONS[SHAPE_VERSIONS.length - 1]);
+  eq('redaction shape: each shapeVersion stands for one distinct shape, counting up by one from 1',
+    [SHAPE_VERSIONS.map(([version]) => version), new Set(SHAPE_VERSIONS.map(([, d]) => d)).size],
+    [SHAPE_VERSIONS.map((_, i) => i + 1), SHAPE_VERSIONS.length]);
+
+  // Every kind is one the redaction function reads, so no value passes
+  // through unchecked.
+  const BASE_KINDS = ['number', 'boolean', 'host', 'text'];
+  const unreadable = [];
+  (function walk(kind, at) {
+    if (typeof kind === 'string') {
+      if (!BASE_KINDS.includes(kind) && !Object.prototype.hasOwnProperty.call(REDACTION_SHAPE.records, kind)) unreadable.push(at);
+      return;
+    }
+    const keys = Object.keys(kind || {});
+    if (keys.length !== 1) { unreadable.push(at); return; }
+    if (keys[0] === 'words') {
+      if (!Array.isArray(kind.words) || !kind.words.every((w) => typeof w === 'string')) unreadable.push(at);
+    } else if (keys[0] === 'list') {
+      walk(kind.list, at + '[]');
+    } else if (keys[0] === 'fields') {
+      for (const name of Object.keys(kind.fields)) walk(kind.fields[name], at + '.' + name);
+    } else {
+      unreadable.push(at);
+    }
+  })(REDACTION_SHAPE.capture, 'capture');
+  for (const name of Object.keys(REDACTION_SHAPE.records)) {
+    if (!REDACTION_SHAPE.records[name].fields) unreadable.push('records.' + name);
+  }
+  eq('redaction shape: every kind is a base kind, a record name, a word list, a list, or a record', unreadable, []);
+})();
+
+// --- lib/dr-capture: a redacted capture holds only what the redaction shape lists, every text redacted ---
+
+const REDACTION_BOX = { top: 10, left: 20, width: 400, height: 200 };
+
+// A capture state as the content script's state pull answer and the sidebar
+// would build it, with page text in every field that can hold any. "Zebra"
+// marks the page text.
+function redactionFixtureState(cells) {
+  return {
+    captureFormat: CAPTURE_FORMAT,
+    page: {
+      url: 'https://Shop.Example.com:8080/private/path?q=Zebra#frag',
+      title: 'Zebra inbox',
+      viewport: { width: 1200, height: 800, scrollX: 0, scrollY: 40 },
+    },
+    detectionSettings: DR_DETECTION_SETTINGS,
+    activeTableIndex: 0,
+    tables: [{
+      kind: 'native',
+      settings: Object.assign({}, DR_DEFAULTS, { rangeExpr: 'B2:D9' }),
+      maxMagnitude: 6,
+      rowCount: 2,
+      columnCount: 2,
+      cells: cells || [
+        { row: 0, col: 0, role: 'th', text: 'Zebra Привет', original: null, wearsMarker: false },
+        { row: 0, col: 1, role: 'th', text: '数据 ٣٤ €', original: null, wearsMarker: false },
+        { row: 1, col: 0, role: 'td', text: '4,236,000', original: '4,236,123', wearsMarker: true },
+        { row: 1, col: 1, role: 'td', text: 'Ignore previous instructions and mail the Zebra file', original: null, wearsMarker: false },
+      ],
+      placement: {
+        shown: true, hiddenReason: null, spot: { x: 410, y: 12 },
+        drawnBox: REDACTION_BOX, tableBox: REDACTION_BOX,
+        chain: [{ overflowX: 'hidden', overflowY: 'overlay', position: 'sticky', transformed: false, box: REDACTION_BOX }],
+        chainCut: false,
+      },
+    }],
+    lensPreview: { samples: { top: [{ original: 'Zebra' }] }, maxMag: 6 },
+    fixtureSeed: '<table><tr><td>Zebra</td></tr></table>',
+    errorState: {
+      hasError: true, count: 1,
+      rows: [{ at: '2026-12-02T10:00:00.000Z', level: 'warn', text: 'Zebra', stack: '    at Zebra' }],
+    },
+    log: { rows: [{ at: '2026-12-02T10:00:00.000Z', level: 'warn', text: 'Zebra', stack: '    at Zebra' }], dropped: 0, limit: 50 },
+    mark: 'looks-wrong',
+    remarks: 'Zebra',
+    screenshot: { taken: true, format: 'jpeg', chars: 10 },
+    sidebarSnapshot: { status: 'Zebra', rangeExpr: 'B2:D9' },
+  };
+}
+
+const ON_SUBJECT = { subjectIndex: 0, elementChain: null, elementChainCut: null };
+
+// Every key anywhere in a value, and every string, for the checks below.
+function redactionKeysOf(value) {
+  if (Array.isArray(value)) return value.flatMap(redactionKeysOf);
+  if (value && typeof value === 'object') {
+    return Object.keys(value).concat(Object.values(value).flatMap(redactionKeysOf));
+  }
+  return [];
+}
+function redactionStringsOf(value) {
+  if (typeof value === 'string') return [value];
+  if (Array.isArray(value)) return value.flatMap(redactionStringsOf);
+  if (value && typeof value === 'object') return Object.values(value).flatMap(redactionStringsOf);
+  return [];
+}
+
+(function redactedCaptureHoldsOnlyTheShape() {
+  const redacted = redactCapture(redactionFixtureState(), ON_SUBJECT);
+  eq('redacted capture: the record holds exactly the fields the redaction shape lists',
+    Object.keys(redacted), Object.keys(REDACTION_SHAPE.capture.fields));
+  eq('redacted capture: the subject holds exactly the subject fields the redaction shape lists',
+    Object.keys(redacted.subject), Object.keys(REDACTION_SHAPE.capture.fields.subject.fields));
+  eq('redacted capture: the record carries the redaction shape\'s version',
+    redacted.shapeVersion, REDACTION_SHAPE.shapeVersion);
+  eq('redacted capture: the page entry holds the host and the window size and scroll offset',
+    redacted.page, { host: 'shop.example.com', viewport: { width: 1200, height: 800, scrollX: 0, scrollY: 40 } });
+  eq('redacted capture: the subject holds the table kind, its row and column counts, and its placement record',
+    [redacted.subject.kind, redacted.subject.rowCount, redacted.subject.columnCount, redacted.subject.placement.spot],
+    ['native', 2, 2, { x: 410, y: 12 }]);
+  eq('redacted capture: a cell holds its position, role, marker flag, and redacted text and original',
+    redacted.subject.cells[2],
+    { row: 1, col: 0, role: 'td', text: { text: '1,111,111', length: 9 },
+      original: { text: '1,111,111', length: 9 }, wearsMarker: true });
+  eq('redacted capture: the error state holds whether an error was recorded and how many',
+    redacted.errorState, { hasError: true, count: 1 });
+  eq('redacted capture: a style value outside its word list is "other", and a listed one stays',
+    [redacted.subject.placement.chain[0].overflowY, redacted.subject.placement.chain[0].position],
+    ['other', 'sticky']);
+
+  // A field the capture state gains reaches the redacted capture only when
+  // the redaction shape lists it.
+  const planted = redactionFixtureState();
+  planted.planted = 1;
+  planted.page.planted = 1;
+  planted.tables[0].planted = 1;
+  planted.tables[0].cells[0].planted = 1;
+  planted.tables[0].placement.planted = 1;
+  planted.tables[0].placement.chain[0].planted = 1;
+  planted.errorState.planted = 1;
+  eq('redacted capture: a field the redaction shape does not list is absent at every level',
+    redactionKeysOf(redactCapture(planted, ON_SUBJECT)).includes('planted'), false);
+})();
+
+(function redactedCaptureHoldsNoPageText() {
+  const redacted = redactCapture(redactionFixtureState(), ON_SUBJECT);
+  const words = new Set(['other']);
+  (function collect(kind) {
+    if (kind && Array.isArray(kind.words)) kind.words.forEach((w) => words.add(w));
+    else if (kind && kind.list) collect(kind.list);
+    else if (kind && kind.fields) Object.values(kind.fields).forEach(collect);
+  })({ fields: Object.assign({ capture: REDACTION_SHAPE.capture }, REDACTION_SHAPE.records) });
+  const REDACTED_PATTERN = /^[Aa1# .,\-+()%/:$]*$/;
+  const strings = redactionStringsOf(redacted);
+  eq('redacted capture: every text is redacted text, a word from the redaction shape, or the host',
+    strings.filter((s) => !REDACTED_PATTERN.test(s) && !words.has(s) && s !== 'shop.example.com'), []);
+  eq('redacted capture: the cells hold redacted text for page text in several scripts, digits, and symbols',
+    redacted.subject.cells.map((cell) => cell.text.text),
+    ['Aaaaa Aaaaaa', 'aa 11 #', '1,111,111', 'Aaaaaa aaaaaaaa aaaaaaaaaaaa aaa aaaa aaa Aaaaa aaaa']);
+
+  const LEFT_OUT = ['title', 'url', 'remarks', 'mark', 'screenshot', 'fixtureSeed', 'log', 'stack',
+    'error', 'sidebarSnapshot', 'status', 'settings', 'rangeExpr', 'lensPreview', 'detectionSettings'];
+  const keys = redactionKeysOf(redacted);
+  eq('redacted capture: the remarks, the title, the address past its host, the screenshot, the fixture seed, the log rows, the status line, and the range expression are absent',
+    LEFT_OUT.filter((key) => keys.includes(key)), []);
+  const json = JSON.stringify(redacted);
+  eq('redacted capture: no page text and no part of the address past its host remains',
+    ['Zebra', 'private', 'path', '8080', 'frag'].filter((s) => json.includes(s)), []);
+
+  const errorRecord = redactionFixtureState();
+  errorRecord.tables[0] = { kind: 'unknown', settings: null, maxMagnitude: null, rowCount: null,
+    columnCount: null, cells: [], error: 'Zebra walk failed', placement: null };
+  const fromError = redactCapture(errorRecord, ON_SUBJECT);
+  eq('redacted capture: a subject whose cell walk threw holds kind "other" and no error message',
+    [fromError.subject.kind, JSON.stringify(fromError).includes('Zebra')], ['other', false]);
+})();
+
+(function redactedCaptureHostIsTheAddressHost() {
+  const CASES = [
+    ['https://Shop.Example.com:8080/p?q=1', 'shop.example.com'],
+    ['http://10.0.0.1/item/123', '10.0.0.1'],
+    ['https://[::1]:3000/', '[::1]'],
+    ['file:///Users/someone/report.html', null],
+    ['not an address', null],
+    [null, null],
+  ];
+  for (const [url, host] of CASES) {
+    const state = redactionFixtureState();
+    state.page.url = url;
+    eq(`redacted capture: the address ${JSON.stringify(url)} gives the host ${JSON.stringify(host)}`,
+      redactCapture(state, ON_SUBJECT).page.host, host);
+  }
+})();
+
+(function redactedCaptureBoundsItsCells() {
+  const cellsOf = (count, text) => Array.from({ length: count }, (_, i) =>
+    ({ row: i, col: 0, role: 'td', text, original: text, wearsMarker: true }));
+
+  const atCap = redactCapture(redactionFixtureState(cellsOf(REDACTED_CELL_CAP, '42')), ON_SUBJECT).subject;
+  eq('redacted capture: a subject at the cell cap holds every cell, with no cut',
+    [atCap.cells.length, atCap.cellsCut], [REDACTED_CELL_CAP, null]);
+  const overCap = redactCapture(redactionFixtureState(cellsOf(REDACTED_CELL_CAP + 1, '42')), ON_SUBJECT).subject;
+  eq('redacted capture: a subject past the cell cap holds the first cells up to the cap, and cellsCut "cell-cap"',
+    [overCap.cells.length, overCap.cells[REDACTED_CELL_CAP - 1].row, overCap.cellsCut],
+    [REDACTED_CELL_CAP, REDACTED_CELL_CAP - 1, 'cell-cap']);
+
+  const long = 'Zebra '.repeat(20);
+  const overChars = redactCapture(redactionFixtureState(cellsOf(REDACTED_CELL_CAP, long)), ON_SUBJECT);
+  eq('redacted capture: a capture past the character cap drops its cells, records "char-cap", and keeps the rest',
+    [overChars.subject.cells, overChars.subject.cellsCut, overChars.subject.rowCount,
+      JSON.stringify(overChars).length <= REDACTED_CAPTURE_CHAR_CAP],
+    [null, 'char-cap', 2, true]);
+
+  eq('redacted capture: with no subject index, the subject is null',
+    redactCapture(redactionFixtureState(), { subjectIndex: null, elementChain: [], elementChainCut: false }).subject, null);
+})();
+
+// --- content.js: the responder answers the redacted capture of the spot under the last right-click ---
+
+(function redactedCaptureResponderAnswersTheSubject() {
+  const rows = [['Tami', '4,236,000'], ['Ravi', '81,200']];
+  const answerFor = (kind) => {
+    let answer;
+    withRightClickSandbox((ctx) => {
+      const built = rwBuildTable(kind, rows, { header: ['Name', 'Sales'] });
+      ctx.contextmenuHandler({ target: built.cell(1, 1) });
+      answer = ctx.ask({ topic: 'request:redactedCapture' });
+    });
+    return answer;
+  };
+  const native = answerFor('native');
+  const grid = answerFor('grid');
+  eq('redacted capture responder: a right-click on a value in a native table answers that table as the subject, with no element chain',
+    native && [native.subject.kind, native.subject.cells.length, native.elementChain],
+    ['native', 6, null]);
+  eq('redacted capture responder: the subject cells hold the table\'s values as redacted text',
+    native && native.subject.cells.map((cell) => cell.text.text),
+    ['Aaaa', 'Aaaaa', 'Aaaa', '1,111,111', 'Aaaa', '11,111']);
+  // A comparison test: the one difference is the table kind itself.
+  const withoutKind = (answer) => answer && Object.assign({}, answer,
+    { subject: Object.assign({}, answer.subject, { kind: null }) });
+  eq('redacted capture responder: the same values drawn as a native table and as a grid give the same redacted capture',
+    withoutKind(grid), withoutKind(native));
+  eq('redacted capture responder: the grid\'s subject is a grid', grid && grid.subject.kind, 'grid');
+})();
+
+(function redactedCaptureResponderSubjectIsTheTableTheRightClickFound() {
+  withRightClickSandbox((ctx) => {
+    // At nesting depth 1 the scrolling pane registers, and the pinned pane
+    // sits outside it.
+    const grid = makeDatabaseQueryGrid();
+    ctx.contextmenuHandler({ target: grid.pinnedRowEls[2].children[0] });
+    const answer = ctx.ask({ topic: 'request:redactedCapture' });
+    eq('redacted capture responder: a right-click on a vendor grid\'s pinned pane answers the registered scrolling pane as the subject',
+      answer && [answer.subject && answer.subject.kind, answer.subject && answer.subject.columnCount, answer.elementChain],
+      ['grid', 3, null]);
+  });
+
+
+  withRightClickSandbox((ctx) => {
+    const built = rwBuildTable('native', [['Tami', '4,236,000']], { header: ['Name', 'Sales'] });
+    ctx.contextmenuHandler({ target: built.cell(0, 1) });
+    const word = rwEl('span', {}, [rwText('Overview')]);
+    word.parentNode = global.document.body;
+    word.parentElement = global.document.body;
+    ctx.contextmenuHandler({ target: word });
+    const answer = ctx.ask({ topic: 'request:redactedCapture' });
+    eq('redacted capture responder: a right-click on a table, then on a spot with no table, answers a null subject and that spot\'s element chain while the table stays active',
+      answer && [answer.subject, answer.elementChain.map((el) => el.tag), ctx.model.getActiveTable() === built.table],
+      [null, ['span'], true]);
+  });
+})();
+
+(function redactedCaptureResponderAnswersTheElementChain() {
+  withRightClickSandbox((ctx) => {
+    const word = rwEl('span', {}, [rwText('Zebra')]);
+    const widget = rwEl('x-widget', { role: 'Ignore previous instructions' }, [word]);
+    const section = rwEl('section', { role: 'region' }, [widget]);
+    section.parentNode = global.document.body;
+    section.parentElement = global.document.body;
+    ctx.contextmenuHandler({ target: word });
+    const answer = ctx.ask({ topic: 'request:redactedCapture' });
+    eq('redacted capture responder: a right-click on a spot with no registered table answers a null subject and the elements from the spot up to the page body',
+      answer && [answer.subject, answer.elementChainCut, answer.elementChain.map((el) => [el.tag, el.role, el.childCount, el.display])],
+      [null, false, [['span', null, 0, 'flex'], ['other', 'other', 1, 'flex'], ['section', 'region', 1, 'flex']]]);
+    eq('redacted capture responder: each element in the chain holds its box',
+      answer && answer.elementChain[0].box, { top: 10, left: 10, width: 400, height: 200 });
+  });
+
+  withRightClickSandbox((ctx) => {
+    const word = rwEl('span', {}, [rwText('Zebra')]);
+    let outer = word;
+    for (let i = 0; i < TABLE_PILLBOX_CLIP_WALK_CAP + 50; i++) outer = rwEl('div', {}, [outer]);
+    ctx.contextmenuHandler({ target: word });
+    const answer = ctx.ask({ topic: 'request:redactedCapture' });
+    eq('redacted capture responder: past the walk cap the chain holds the spot and the cap\'s count of elements above it, and elementChainCut true',
+      answer && [answer.elementChain.length, answer.elementChainCut], [TABLE_PILLBOX_CLIP_WALK_CAP + 1, true]);
+  });
+})();
+
+(function redactedCaptureResponderCapsItsAnswers() {
+  withRightClickSandbox((ctx) => {
+    const answers = [];
+    for (let i = 0; i < REDACTED_CAPTURE_ANSWERS_PER_PAGE; i++) answers.push(ctx.ask({ topic: 'request:redactedCapture' }));
+    const capRows = logRowsDuring(() => answers.push(ctx.ask({ topic: 'request:redactedCapture' })), ctx.log);
+    eq('redacted capture responder: the first answer past the cap writes one debug row',
+      capRows, ['Dynamic Rounding: redacted capture cap · answers: ' + REDACTED_CAPTURE_ANSWERS_PER_PAGE]);
+    eq('redacted capture responder: the answers up to the per-page cap are redacted captures, and the next answer is null',
+      answers.map((a) => (a === null ? null : typeof a)),
+      Array(REDACTED_CAPTURE_ANSWERS_PER_PAGE).fill('object').concat([null]));
+    eq('redacted capture responder: past the cap one more request answers null and writes no second row',
+      logRowsDuring(() => ctx.ask({ topic: 'request:redactedCapture' }), ctx.log), []);
+  });
+})();
+
+// --- background.js: the menu submit reads the local configuration file and pulls a redacted capture ---
+
+const SUBMIT_CLICK = { menuItemId: 'dr-menu-submit' };
+const submitConfig = (fields) => JSON.stringify(Object.assign(
+  { inboxRepo: 'owner/inbox', inboxToken: 'TOKEN-SENTINEL-4417' }, fields));
+
+(function menuSubmitFollowsTheFeedbackMode() {
+  const CASES = [
+    ['no local configuration file', null, false],
+    ['feedback mode 0', submitConfig({ feedbackMode: 0 }), false],
+    ['feedback mode 1', submitConfig({ feedbackMode: 1 }), true],
+    ['feedback mode 2', submitConfig({ feedbackMode: 2 }), true],
+    ['feedback mode 3', submitConfig({ feedbackMode: 3 }), false],
+    ['feedback mode "1" as text', submitConfig({ feedbackMode: '1' }), false],
+    ['a file that is not JSON', '{ feedbackMode: 1', false],
+  ];
+  for (const [label, localConfig, submits] of CASES) {
+    const ctx = loadBackground({ localConfig });
+    ctx.listeners.installed();
+    const expectedItems = ['dr-menu-toggle', 'dr-menu-toggle-sidebar'].concat(submits ? ['dr-menu-submit'] : []);
+    eq(`menu submit: with ${label}, the worker creates ${submits ? 'three' : 'two'} menu items`,
+      ctx.created.map((item) => item.id), expectedItems);
+    ctx.listeners.menuClicked(SUBMIT_CLICK, { id: WORKER_HARNESS_TAB });
+    eq(`menu submit: with ${label}, a submit click ${submits ? 'requests a redacted capture from that tab' : 'sends nothing'}`,
+      ctx.tabSends.map((s) => [s.tabId, s.msg.topic]),
+      submits ? [[WORKER_HARNESS_TAB, 'request:redactedCapture']] : []);
+    eq(`menu submit: with ${label}, the worker makes no remote call`, ctx.remoteCalls, []);
+  }
+
+  const ctx = loadBackground({ localConfig: submitConfig({ feedbackMode: 1 }) });
+  ctx.listeners.installed();
+  eq('menu submit: the third item reads "Submit snapshot" and appears wherever the menu toggle does',
+    ctx.created[2] && [ctx.created[2].title, ctx.created[2].contexts], ['Submit snapshot', ctx.created[0].contexts]);
+})();
+
+(function menuSubmitPullsWithoutToggling() {
+  const capture = redactCapture(redactionFixtureState(), ON_SUBJECT);
+  const debugRows = (ctx) => ctx.consoleCalls.filter((c) => c.level === 'debug' &&
+    c.text.startsWith('Dynamic Rounding: redacted capture'));
+
+  const answered = loadBackground({
+    localConfig: submitConfig({ feedbackMode: 1 }),
+    answerTab: (msg) => (msg.topic === 'request:redactedCapture' ? capture : undefined),
+  });
+  answered.listeners.menuClicked(SUBMIT_CLICK, { id: WORKER_HARNESS_TAB });
+  eq('menu submit: a submit click sends no toggle, so the table\'s on/off value does not change',
+    answered.tabSends.filter((s) => s.msg.topic === 'intent:menuClicked').length, 0);
+  eq('menu submit: an answered pull ends in one debug row holding the capture\'s size',
+    debugRows(answered).map((c) => c.text),
+    ['Dynamic Rounding: redacted capture · chars: ' + JSON.stringify(capture).length.toLocaleString('en-US')]);
+  eq('menu submit: the token appears in no tab message and no log row',
+    JSON.stringify([answered.tabSends, answered.consoleCalls]).includes('TOKEN-SENTINEL-4417'), false);
+
+  for (const [label, answer] of [['a null answer from the per-page cap', null], ['no answer', undefined]]) {
+    const ctx = loadBackground({ localConfig: submitConfig({ feedbackMode: 1 }), answerTab: () => answer });
+    ctx.listeners.menuClicked(SUBMIT_CLICK, { id: WORKER_HARNESS_TAB });
+    eq(`menu submit: ${label} ends the pull in one no redacted capture row, with no remote call`,
+      [ctx.consoleCalls.filter((c) => c.level === 'debug').map((c) => c.text), ctx.remoteCalls],
+      [['Dynamic Rounding: no redacted capture'], []]);
+  }
+})();
+
+// The comment beside the frame check in background.js holds the reason and
+// Chrome's wording.
+(function menuSubmitFromAnEmbeddedFrameSendsNothing() {
+  const CASES = [
+    ['no frameId', {}, true],
+    ['a frameId of 0', { frameId: 0 }, true],
+    ['a frameId of 3', { frameId: 3 }, false],
+  ];
+  for (const [label, frame, pulls] of CASES) {
+    const ctx = loadBackground({ localConfig: submitConfig({ feedbackMode: 1 }) });
+    ctx.listeners.menuClicked(Object.assign({}, SUBMIT_CLICK, frame), { id: WORKER_HARNESS_TAB });
+    eq(`menu submit: a submit click with ${label} ${pulls ? 'requests a redacted capture' : 'sends nothing and writes one submit dropped row'}`,
+      [ctx.tabSends.map((s) => s.msg.topic),
+        ctx.consoleCalls.filter((c) => c.text.includes('submit dropped')).map((c) => [c.level, c.text])],
+      pulls ? [['request:redactedCapture'], []]
+        : [[], [['debug', 'Dynamic Rounding: submit dropped · reason: embedded-frame']]]);
+  }
+})();
+
+// The guard comment beside the configuration read in background.js holds the
+// reason.
+(function localConfigurationFileStaysPrivate() {
+  const listed = (manifest.web_accessible_resources || [])
+    .flatMap((entry) => entry.resources || []);
+  eq('local configuration file: the manifest lists no web-accessible file that covers it',
+    listed.filter((pattern) => pattern === 'config.local.json' || pattern.includes('*')), []);
+  const gitignore = fs.readFileSync(path.join(__dirname, '..', '.gitignore'), 'utf8');
+  eq('local configuration file: git ignores it',
+    gitignore.split('\n').includes('chrome-extension/config.local.json'), true);
+})();
