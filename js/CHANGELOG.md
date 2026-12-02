@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.6.15] - 2026-12-02
+
 ### Changed
 
 - **An address stays as written, wherever it sits**: a web address, an email address, or a host name or an IP address with what follows it up to the next space (a port number, a path, a query, or a fragment) keeps every character, a date or a time included, alone in a cell or inside text. A host name without a port number ("db-12.prod.example.com") and an IPv6 address that ends in an IPv4 address ("64:ff9b::192.0.2.33") count too.
