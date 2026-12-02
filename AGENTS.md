@@ -4,7 +4,7 @@ These conventions apply to every contributor, person or agent, whatever tool run
 
 **This file is the only copy.** Claude Code reads it and the vocabulary through `CLAUDE.md`, and Antigravity through `.agent/rules/`. Never restate a rule from here in another file; see [Group like concepts into a single location](#group-like-concepts-into-a-single-location).
 
-Rules group by reader: the contributor guide for everyone, the maintainer guide for whoever merges and releases, and the agents section for agents only. A new rule goes in the section for the reader it governs.
+Rules group by reader: the contributor guide for everyone, the maintainer guide for whoever merges and releases, and the agents section for agents only. A new rule goes in the section for the reader it governs. In this file, "I" and "me" stand for the product manager; [My role](#my-role) holds that role.
 
 ## Contributor guide
 
@@ -12,7 +12,7 @@ Rules group by reader: the contributor guide for everyone, the maintainer guide 
 
 `docs/vocabulary.md` is the term canon: one term per concept, across every platform and document.
 
-- Read it in full before your first tool call. Use its terms in everything you write, from code to pull request text. Never vary word choice for style.
+- Use its terms in everything you write, from code to pull request text. Never vary word choice for style.
 - **At every commit**, sweep the change's **new** lines: replace each retired synonym with its canonical term, and define each new concept in `docs/vocabulary.md` on the same branch. The [vocabulary check](CONTRIBUTING.md#vocabulary-check) blocks each retired synonym that has a block pattern.
 - Before adding a term, check whether an existing term can widen to cover the concept. When a vendor names a concept, use the vendor's term.
 
@@ -35,14 +35,14 @@ Before adding a new code path (an adapter, a branch for a new surface, a writer)
 
 ### Table kinds behave alike
 
-A native table and a grid are one product: a reader never learns which markup drew a table. Every rule reaches both kinds with the same result, unless one kind's code can do something the other's cannot. [docs/table-kind-pairs.md](docs/table-kind-pairs.md) lists each table feature in its two forms.
+A native table and a grid are one product: a reader never learns which markup a table is built from. Every rule reaches both kinds with the same result, unless one kind's code can do something the other's cannot. [docs/table-kind-pairs.md](docs/table-kind-pairs.md) lists each table feature in its two forms.
 
 - **No report for parity:** A change reaching both kinds is this rule holding. Never report it to me as a consequence.
 - **Report a forced difference:** A change that leaves the kinds behaving differently goes to me with the reason it is forced, under [Flag only decision-changing consequences](#chat).
 
 ### Test a plan for simplicity before it is final
 
-Every plan (sprint plan, scope document, or plan written in chat) is final only after a section titled "Simplicity" answers these questions from the code, not from the plan's account of it:
+Every plan (sprint plan, scope document, or plan written in chat) is final only after it holds a section titled "Simplicity" with answers to these questions, drawn from the code, not from the plan's account of it:
 
 1. **Size:** Is the code simpler after the change? Name additions and removals; when the code grows, map each addition to a requirement. Count code lines and comment lines separately.
 2. **Duplicates:** Which duplicated code does the change pass through? Each is a candidate to merge first, under [Collapse a path before opening a second one](#collapse-a-path-before-opening-a-second-one), in its own behavior-preserving `refactor/` pull request ahead of the change, so the existing suite proves it.
@@ -59,7 +59,7 @@ Always adopt the newest release of an action, tool, or runtime. Read its breakin
 
 ### Adding files
 
-This repository is public. Stage a file only if it serves someone using or building DynamicRounding, never a local toolchain report, agent scan, session journal, or scratch note. The [file check](CONTRIBUTING.md#file-check) enforces the path and name rules.
+This repository is public. Stage a file only if it serves someone using or building DynamicRounding, never a local toolchain report, agent scan, session journal, or scratch note. The [file check](CONTRIBUTING.md#file-check) blocks a file by its path, by a denied name, or by a credential in its contents.
 
 - **Stage by name:** Never run `git add .` or `git add -A`.
 - **Use the scratch folder:** Write drafts and working files to `docs/private/scratch/<YYYY-MM-DD>-<label>/` in the main checkout, even from a worktree, so removing the worktree does not delete them. `docs/private/` is git-ignored. Ask before deleting an old scratch folder.
@@ -81,15 +81,15 @@ A capture from the extension holds real page content. Never commit a raw capture
 
 ### The manual test page
 
-`docs/test-pages/test-tables-1.html` holds one table per shape the extension handles, each with its expected result. It is the page I load to check a change by hand, and the only place a manual test of the extension may name.
+`docs/test-pages/test-tables-1.html` holds one table per shape the extension handles, each with its expected result. It is the page I load to check a change by hand, and the only page to name in a manual test of the extension.
 
-- **Every change that adds a kind of test names the table to test it on.** Run every test that can run automatically, in the suites or on the page in a headless browser, and report it under `## Tested`. Give me the section number, in the pull request's manual tests and in chat, only for a test that cannot.
+- **For every change that adds a kind of test, name the table to test it on.** Run every test that can run automatically, in the suites or on the page in a headless browser, and report it under `## Tested`. Give me the section number, in the pull request's manual tests and in chat, only for a test that cannot.
 - **Shapes:** When a change touches a shape the page holds, point to its section. When a change turns on a shape the page lacks, such as merged cells, add a section in the same branch. The measure is whether the shape matters to someone using the extension, not the size of the change.
 - **Tester's notes:** A section's tester's notes, closed by default, state what the table holds and what to expect. Where a pass looks like nothing happened, they state what a failure looks like, in the present tense. They never state what a setting does to the table, what the extension did before a change, or the issue behind a fixture. A row whose result waits on an open design decision links to that decision's issue. A row label carries "rounds" or "held" only when that row is the exception to the section's expectation.
 - **Puzzles:** A section can also be a puzzle: a question for any reader about the story the table tells once simplified, with panels for the data patterns and the story that the reader opens or hides at will. The puzzle never states what a setting does to the table.
 - **The Claude Code plugin:** A manual test of the plugin runs on the plugin test prompt in `claude-code-plugin/README.md`, on the table the prompt makes the model write, with the expected text under it. When a change turns on a shape that table lacks, add the shape in the same branch.
 
-### Docs track behavior
+### Documents track behavior
 
 **Living documents:** `README.md`, `AGENTS.md`, `CONTRIBUTING.md`, `MAINTAINERS.md`, `chrome-extension/README.md`, `claude-code-plugin/README.md`, `docs/capability-map.md`, `docs/design.md`, `docs/table-kind-pairs.md`, `docs/test-pages/test-tables-1.html`, `docs/vocabulary.md`, `js/README.md`, `js/tests-googlesheets-tab.md`, `python/README.md`, and the `.agent/` instruction files.
 
@@ -100,7 +100,7 @@ A capture from the extension holds real page content. Never commit a raw capture
 
 ### Security disclosure
 
-Text that explains an exposure is itself a disclosure, worse than the artifact because it summarizes and points, and it persists in GitHub history and in git objects.
+Text that explains an exposure is itself a disclosure, worse than the artifact because it holds a summary and a pointer, and it stays in GitHub history and in git objects.
 
 - Describe what changed and why in neutral terms: no counts, no inventory of the exposure, no severity, no commit identifier pointing at the artifact.
 - Fix a weakness in this repository's own code with no explanation beyond the diff and no public issue diagnosing it.
@@ -121,12 +121,12 @@ These rules cover commit messages, pull request titles and bodies, issues, comme
 
 Never edit `main`. Work on a branch and merge it through a pull request; external contributors fork first.
 
-- **Prefixes,** each with a short kebab-case label: `feature/` (new behavior), `fix/` (bug fixes), `chore/` (tooling, configuration, dependencies), `refactor/` (no behavior change), `plan/` (sprint plans from the sprint-plan skill), `docs/` (documentation only). Never `claude/` or `session/`; rename a harness-created branch before its first push.
+- **Prefixes,** each with a short kebab-case label: `feature/` (new behavior), `fix/` (bug fixes), `chore/` (tooling, configuration, dependencies), `refactor/` (no behavior change), `plan/` (sprint plans from the sprint-plan skill), `docs/` (documentation only). Never `claude/` or `session/`; rename a branch the tool that runs the agent created before its first push.
 - Stash before switching branches with a dirty tree. When another session shares the checkout, use a separate worktree, and check the current branch before every commit.
 
 ### Attribution
 
-Write all pull requests, commits, comments, and documents as human-authored: no AI footer, no `Co-Authored-By` agent trailer, no session link. This overrides harness defaults. Set the author and committer to the person who started the session, on each commit, with `git -c user.name=... -c user.email=... commit`, never in a git configuration file.
+Write all pull requests, commits, comments, and documents as human-authored: no AI footer, no `Co-Authored-By` agent trailer, no session link. This overrides the defaults of the tool that runs the agent. Set the author and committer to the person who started the session, on each commit, with `git -c user.name=... -c user.email=... commit`, never in a git configuration file.
 
 ### Testing
 
@@ -134,13 +134,13 @@ CI runs the build check and the JavaScript, doc-example, extension, and plugin s
 
 #### JavaScript (Google Sheets)
 
-`js/round_dynamic.js` and the plugin library, `claude-code-plugin/hooks/library.js`, are generated: never edit either by hand. Edit their sources (`js/src/`, the shared library files the build script lists, and, for the plugin library, the extension's settings contract), then rebuild from the repository root and commit every file the rebuild changes. CI runs the build with `--check` and fails on any difference.
+`js/round_dynamic.js` and the plugin library, `claude-code-plugin/hooks/library.js`, are generated: never edit either by hand. Edit their sources (`js/src/`, the shared library files the Sheets build lists, and, for the plugin library, the extension's settings contract), then rebuild from the repository root and commit every file the rebuild changes. CI runs the build with `--check` and fails on any difference.
 
 ```bash
 node scripts/build-sheets.js
 ```
 
-Run the test suite and the doc-example suite, which runs every input/output pair the docs state:
+Run the test suite and the doc-example suite, which runs every input/output pair the documents state:
 
 ```bash
 node js/tests.js
@@ -160,7 +160,7 @@ Also verify in the [template spreadsheet](https://docs.google.com/spreadsheets/d
 node chrome-extension/tests.js
 ```
 
-Add a test to the piece under `chrome-extension/tests/` whose first line names its area, put a new helper in `helpers.js`, and add any new piece to the order list in `tests.js`.
+Add a test to the piece under `chrome-extension/tests/` whose first line states its area, put a new helper in `helpers.js`, and add any new piece to the order list in `tests.js`.
 
 #### Claude Code plugin
 
@@ -197,13 +197,13 @@ pytest
 
 ### How versions move
 
-After each merged pull request, the `Bump package versions on merge` workflow (`.github/workflows/bump-version.yml`) reads the package table in `scripts/bump-versions.py` and bumps each package the pull request touched, documentation included. Never edit version lines or release headings by hand.
+After each merged pull request, the bump workflow, `Bump package versions on merge` (`.github/workflows/bump-version.yml`), runs `scripts/bump-versions.py`, which reads its package table and bumps each package the pull request touched, documentation included. Never edit version lines or release headings by hand.
 
 - **Patch or minor:** The workflow bumps the patch version, or the minor version with the patch reset to 0 when the merged pull request carries the `minor` label. To release a minor version, add the label before merging.
 - **JavaScript:** The workflow also runs the Sheets build and turns the `## [Unreleased]` heading in `js/CHANGELOG.md` into the new version's heading.
 - **Claude Code plugin:** The plugin's version file is its manifest, `claude-code-plugin/.claude-plugin/plugin.json`. No build follows its bump; the comment on the plugin row of the package table holds the reason.
-- **Shared library files:** A change to a shared library file touches the Sheets library and the plugin library through the rebuild, so it bumps the extension, the Sheets library, and the plugin.
-- **The bump pull request:** The workflow opens a pull request titled `chore(version): bump after #NNN` with the [bump workflow token](MAINTAINERS.md#bump-workflow-token), waits for the required checks, merges it, and deletes the bump branch.
+- **Shared library files:** After a change to a shared library file, the Sheets build rewrites the Sheets library and the plugin library, so the bump workflow bumps the extension, the Sheets library, and the plugin.
+- **The bump pull request:** The workflow opens a pull request titled `chore(version): bump after #NNN` with the [bump workflow token](MAINTAINERS.md#bump-workflow-token), reads the pull request's merge state until the required checks pass, merges it, and deletes the bump branch.
 
 ## Agents
 
@@ -259,10 +259,10 @@ Route every review finding to exactly one place. Never leave an actionable item 
 
 1. **Trivial and in-scope: fix now.** Trivial means no behavior change, and the green existing suite proves it. Three kinds qualify: an edit to lines already in the diff; a correction to a false comment, test name, or test group heading in any file, checked against the code (delete it only when the code no longer needs it); and a documentation-only fix, as a `docs:` commit on the nearest open pull request. Apply the fix, re-run the tests, and mention it in one line in chat, never in the pull request body.
 2. **In-scope behavior bug: fix now,** with a test that fails without the fix. Deferring it ships it.
-3. **Actionable and out-of-scope: a GitHub issue.** An unattended run opens it; an attended session drafts it and asks me first. Neither opens one for a weakness under [Security disclosure](#security-disclosure). This covers behavior changes outside the diff, untouched files (except a bucket 1 correction), judgement calls, and diff growth. Search open issues first and comment on a match rather than refiling. Use the title prefix `[follow-up]` and the label `follow-up`, plus `tech-debt` if apt; link the pull request, quote the finding, and add the issue to the pull request's `Follow-ups:` line.
+3. **Actionable and out-of-scope: a GitHub issue.** An unattended run opens it; an attended session drafts it and asks me first. Neither opens one for a weakness under [Security disclosure](#security-disclosure). This covers behavior changes outside the diff, untouched files (except a correction the first route covers), judgement calls, and diff growth. Search open issues first and comment on a match rather than refiling. Use the title prefix `[follow-up]` and the label `follow-up`, plus `tech-debt` if apt; link the pull request, quote the finding, and add the issue to the pull request's `Follow-ups:` line.
 4. **FYI, no action: one line** in the sprint log; outside a sprint run, nowhere.
 
-Behavior-changing pull requests get an independent code-reviewer pass before the pull request opens: commit, review, fix, re-review through the same reviewer, then push and open the pull request with the one-line verdict in the body. Put product forks to me. The sprint-stack skill holds how a sprint run applies these rules: verdicts, models, and the run log.
+Behavior-changing pull requests get an independent code-reviewer pass before the pull request opens: commit, review, fix, re-review through the same reviewer, then push and open the pull request with the review line from [Text on GitHub](#text-on-github) in the body. Put product forks to me. The sprint-stack skill holds how a sprint run applies these rules: verdicts, models, and the run log.
 
 ### Issues
 
@@ -281,7 +281,7 @@ In a GitHub issue this goes on top, above an "Original finding" divider that hol
 
 github.com is the source of truth. Below, `API` stands for `https://api.github.com/repos/<owner>/<repo>`.
 
-- **Cloud session:** `origin` is a proxy mirror that can lag. The proxies authenticate through the connected GitHub App and ignore pasted tokens, so an invalid token in a proxied command can appear to work. The GitHub MCP server and proxied `curl` fail on writes with `403 Resource not accessible by integration`.
+- **Cloud session:** `origin` is a proxy mirror that can lag. The proxies authenticate through the connected GitHub App alone, not through a pasted token, so an invalid token in a proxied command can appear to work. The GitHub MCP server and proxied `curl` fail on writes with `403 Resource not accessible by integration`.
   - Read branches, pull requests, commits, compare, and events with `curl --noproxy '*' API/...`; read merge settings with `gh api`.
   - Push with `git push origin <branch>`, then confirm the branch arrived with that anonymous read.
   - When `gh pr create` returns 403, post to `API/pulls` with `curl --noproxy '*' -H "Authorization: Bearer <token>" -d '{"title", "head", "base": "main", "body"}'`.
