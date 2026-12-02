@@ -111,7 +111,21 @@
 // here (the established equivalent-path pattern). A source assertion pins
 // that the responder exists and routes through it.
 
-(function captureStatePull() {
+// The shared DR_MODEL holds stand-in tables from earlier sections that draw
+// no box, so their placement read throws and writes a warn row. The tests
+// that count rows over the whole registry read placement through this
+// stand-in; the placement record tests further down read the real one.
+function withPlacementStandIn(fn) {
+  const original = globalThis.readTablePillboxPlacement;
+  globalThis.readTablePillboxPlacement = () => null;
+  try {
+    return fn();
+  } finally {
+    globalThis.readTablePillboxPlacement = original;
+  }
+}
+
+(function captureStatePull() { withPlacementStandIn(() => {
   eq('capture-wire: buildCaptureStateResponse loads in the content-script bundle',
     typeof globalThis.buildCaptureStateResponse, 'function');
   eq('capture-wire: the responder answers request:captureState through buildCaptureStateResponse',
@@ -138,7 +152,7 @@
       lensPreview: unboundResponse.lensPreview,
       tablesIsArray: Array.isArray(unboundResponse.tables),
     },
-    { captureFormat: 12, activeTableIndex: null, fixtureSeed: null, lensPreview: null, tablesIsArray: true });
+    { captureFormat: CAPTURE_FORMAT, activeTableIndex: null, fixtureSeed: null, lensPreview: null, tablesIsArray: true });
   eq('capture-wire: the response carries this context\'s log buffer copy',
     Array.isArray(unboundResponse.log.rows) && unboundResponse.log.limit, 50);
   eq('capture-wire: collecting the capture state writes no row', collectRows, []);
@@ -170,7 +184,7 @@
     DR_MODEL.setActiveTable(prevActive);
     DR_MODEL.unregisterTable(table);
   }
-})();
+}); })();
 
 // --- capture follow-ups: the pull guard, the glyph pin, the header line ---
 
@@ -178,7 +192,7 @@
 // lens-preview step is the one step after it that walks the bound table.
 // Unguarded, a throw there discards the whole page-side half — the
 // serialized registry, the fixture seed, and the log rows.
-(function capturePullSurvivesThrowingPreview() {
+(function capturePullSurvivesThrowingPreview() { withPlacementStandIn(() => {
   if (typeof globalThis.buildCaptureStateResponse !== 'function') return;
   const prevActive = DR_MODEL.getActiveTable();
   const throwing = {
@@ -211,7 +225,7 @@
   eq('capture-wire: the lens preview row is a warn row, the error state\'s newest, which the toast shows',
     [DR_LOG.copyBuffer().rows.slice(-1)[0].level, DR_MODEL.getErrorState().rows.slice(-1)[0].text],
     ['warn', lensRow]);
-})();
+}); })();
 
 // --- The capture state counts columns by grid column ---
 
@@ -249,7 +263,7 @@
       cellRec.original, ' 8,584,629 ');
     const html = DR_CAPTURE.buildCaptureDocument({
       state: {
-        captureFormat: 12,
+        captureFormat: 13,
         meta: { url: 'https://www.example.com/grid', title: 'G', version: '2.1.70',
           platform: 'test', at: '2026-09-22T16:00:00.000Z' },
         mark: 'looks-right', remarks: '', detectionSettings: null,
@@ -382,7 +396,7 @@
 
   const state = collectCaptureState({ model, adapterFor: fakeAdapterFor });
 
-  eq('capture-state: the state carries its format version', state.captureFormat, 12);
+  eq('capture-state: the state carries its format version', state.captureFormat, 13);
   eq('capture-state: the state holds no page-wide settings; each table carries its own',
     Object.prototype.hasOwnProperty.call(state, 'settings'), false);
   eq('capture-state: a table with no settings of its own carries the shipped defaults',
@@ -524,7 +538,7 @@
   const filenameFor = DR_CAPTURE.filenameFor;
 
   const makeState = (over) => Object.assign({
-    captureFormat: 12,
+    captureFormat: 13,
     meta: {
       url: 'https://www.example.com/prices', title: 'Prices',
       version: '2.1.50', platform: 'test-platform', at: '2026-09-09T18:00:00.000Z',
@@ -807,7 +821,7 @@
   if (typeof globalThis.DR_CAPTURE !== 'object') return;
   const buildCaptureDocument = DR_CAPTURE.buildCaptureDocument;
   const makeState = (over) => Object.assign({
-    captureFormat: 12,
+    captureFormat: 13,
     meta: { url: 'https://www.example.com/prices', title: 'Prices',
       version: '2.1.50', platform: 'test-platform', at: '2026-09-09T18:00:00.000Z' },
     mark: 'looks-wrong',
@@ -850,9 +864,10 @@
   eq('capture-render: the mark renders its glyph and word in the remarks section',
     /<section class="cap-remarks"><p class="cap-mark">\u{1F44E} <span>Looks wrong<\/span>/u.test(html), true);
   const order = ['<h2>Sidebar</h2>', '<h2>Bound table</h2>', '<h2>Registry</h2>',
-    '<h2>Detection settings</h2>', '<h2>Extension logs</h2>', '<h2>Fixture seed</h2>']
+    '<h2>Table pillbox placement</h2>', '<h2>Detection settings</h2>',
+    '<h2>Extension logs</h2>', '<h2>Fixture seed</h2>']
     .map((h) => html.indexOf(h));
-  eq('capture-render: the file reads sidebar, bound table, registry, detection settings, logs, seed',
+  eq('capture-render: the file reads sidebar, bound table, registry, table pillbox placement, detection settings, logs, seed',
     order.every((i, n) => i !== -1 && (n === 0 || i > order[n - 1])), true);
   eq('capture-render: a thin line separates each top-level section',
     html.includes('main > section { border-top: 1px solid #ddd'), true);
@@ -860,7 +875,7 @@
     html.includes('.cap-note { font-size: 13px; font-style: italic') &&
       html.includes('<p class="cap-note">Note: Hover a dotted cell to see its original.</p>'), true);
   eq('capture-render: every reader hint renders as a note',
-    (html.match(/<p class="cap-note">Note: /g) || []).length, 4);
+    (html.match(/<p class="cap-note">Note: /g) || []).length, 5);
   const unbound = buildCaptureDocument({
     state: makeState({ activeTableIndex: null, tables: [], fixtureSeed: null }),
   });
@@ -884,7 +899,7 @@
   if (typeof globalThis.DR_CAPTURE !== 'object') return;
   const buildCaptureDocument = DR_CAPTURE.buildCaptureDocument;
   const makeState = (over) => Object.assign({
-    captureFormat: 12,
+    captureFormat: 13,
     meta: { url: 'https://www.example.com/prices', title: 'Prices',
       version: '2.1.50', platform: 'test-platform', at: '2026-09-09T18:00:00.000Z' },
     mark: 'looks-wrong', remarks: '', detectionSettings: null,
@@ -961,7 +976,7 @@
   const buildCaptureDocument = DR_CAPTURE.buildCaptureDocument;
 
   const makeState = (over) => Object.assign({
-    captureFormat: 12,
+    captureFormat: 13,
     meta: { url: 'https://www.example.com/prices', title: 'Prices',
       version: '2.1.50', platform: 'test-platform', at: '2026-09-09T18:00:00.000Z' },
     mark: 'looks-wrong',
@@ -1098,8 +1113,8 @@
     state.detectionSettings, DR_DETECTION_SETTINGS);
   eq('capture-settings: the state\'s captureFormat equals CAPTURE_FORMAT',
     state.captureFormat, CAPTURE_FORMAT);
-  eq('capture-settings: CAPTURE_FORMAT is 12',
-    CAPTURE_FORMAT, 12);
+  eq('capture-settings: CAPTURE_FORMAT is 13',
+    CAPTURE_FORMAT, 13);
   eq('capture-settings: the returned copy is not the same object as DR_DETECTION_SETTINGS',
     state.detectionSettings !== DR_DETECTION_SETTINGS, true);
 
@@ -1129,7 +1144,7 @@
   const buildCaptureDocument = DR_CAPTURE.buildCaptureDocument;
 
   const baseState = (detectionSettings) => ({
-    captureFormat: 12,
+    captureFormat: 13,
     meta: { url: 'https://www.example.com/x', title: 'X', version: 'v', platform: 'p', at: 't' },
     mark: 'looks-right', remarks: '', settings: {}, activeTableIndex: null,
     tables: [], lensPreview: null, sidebarSnapshot: null,
@@ -1195,7 +1210,7 @@
   const buildCaptureDocument = DR_CAPTURE.buildCaptureDocument;
 
   const baseState = (over) => Object.assign({
-    captureFormat: 12,
+    captureFormat: 13,
     meta: { url: 'https://www.example.com/x', title: 'X', version: 'v', platform: 'p', at: 't' },
     mark: 'looks-right', remarks: '', settings: {}, activeTableIndex: null,
     tables: [], lensPreview: null, sidebarSnapshot: null,
@@ -1230,7 +1245,7 @@
   eq('capture-settings: an absent detectionSettings field renders the absence placeholder in the detection settings section',
     /<h2>Detection settings<\/h2>[\s\S]{0,80}—/.test(visibleHalf(htmlWithAbsent)), true);
   eq('capture-settings: the format version still prints in the header when detectionSettings is absent',
-    /<dt>Capture format<\/dt><dd>12<\/dd>/.test(visibleHalf(htmlWithAbsent)), true);
+    /<dt>Capture format<\/dt><dd>13<\/dd>/.test(visibleHalf(htmlWithAbsent)), true);
 
   eq('capture-settings: the empty page half carries detectionSettings: null',
     DR_CAPTURE.emptyPageHalf().detectionSettings, null);
@@ -1243,7 +1258,7 @@
   if (typeof globalThis.DR_CAPTURE !== 'object') return;
   const html = DR_CAPTURE.buildCaptureDocument({
     state: {
-      captureFormat: 12,
+      captureFormat: 13,
       meta: { url: 'https://www.example.com/x', title: 'X', version: 'v', platform: 'p', at: 't' },
       mark: 'looks-right', remarks: '', settings: {}, activeTableIndex: null,
       tables: [], lensPreview: null, sidebarSnapshot: null,
@@ -1283,7 +1298,7 @@
   eq('capture-state: the state carries the model\'s error state', state.errorState, errorState);
 
   const renderState = {
-    captureFormat: 12,
+    captureFormat: 13,
     meta: { url: 'https://www.example.com/p', title: 'P', version: '2.1.70',
       platform: 'test', at: '2026-09-17T16:00:00.000Z' },
     mark: 'looks-wrong', remarks: '', detectionSettings: null,
@@ -1394,4 +1409,141 @@
   eq('log format: errorType holds the type name of an Error and null for any other thrown value',
     [DR_LOG.errorType(new TypeError('x')), DR_LOG.errorType('boom'), DR_LOG.errorType(undefined)],
     ['TypeError', null, null]);
+})();
+
+// --- The capture state holds a placement record for each table ---
+
+(function captureState_placementRecordPerTable() {
+  const makeTable = (name, isGrid) => ({ _name: name, _isGrid: isGrid, _rows: [{ cells: [{ el: makeCellEl(false), text: '42' }] }] });
+  function makeCellEl(marked) {
+    return { classList: { contains: (c) => marked && c === SIMPLIFIED_CLASS } };
+  }
+  const adapterFor = (table) => ({
+    isGrid: () => table._isGrid,
+    getRows: () => table._rows.map((row) => ({
+      getCells: () => row.cells.map((cell, c) => ({
+        el: cell.el, isHeaderCell: false, columnIndex: c, columnSpan: 1,
+        getDisplayedText: () => cell.text,
+      })),
+    })),
+  });
+  const makeModel = (tables) => ({
+    getRegisteredTables: () => tables,
+    getActiveTable: () => null,
+    getErrorState: () => ({ hasError: false, count: 0, rows: [] }),
+    getTableSettings: () => Object.assign({}, DR_DEFAULTS),
+    getTableMaxMagnitude: () => null,
+    getTableOriginalText: () => undefined,
+  });
+
+  // Two tables, each with a box inside the page body: the default placement
+  // read runs on both.
+  const body = { _name: 'body', parentElement: null };
+  const boxOf = (top) => () => ({ top, left: 10, right: 410, bottom: top + 100, width: 400, height: 100 });
+  const native = Object.assign(makeTable('native', false), { parentElement: body, getBoundingClientRect: boxOf(50) });
+  const grid = Object.assign(makeTable('grid', true), { parentElement: body, getBoundingClientRect: boxOf(300) });
+  const origBody = global.document.body;
+  global.document.body = body;
+  let state;
+  try {
+    state = collectCaptureState({ model: makeModel([native, grid]), adapterFor });
+  } finally {
+    global.document.body = origBody;
+  }
+  eq('capture-state: a capture of two registered tables holds a placement record for each, with every field',
+    state.tables.map((t) => t.placement && Object.keys(t.placement)),
+    [['shown', 'hiddenReason', 'spot', 'drawnBox', 'tableBox', 'chain', 'chainCut'],
+     ['shown', 'hiddenReason', 'spot', 'drawnBox', 'tableBox', 'chain', 'chainCut']]);
+  eq('capture-state: each placement record holds its own table\'s box',
+    state.tables.map((t) => t.placement.tableBox.top), [50, 300]);
+
+  // A placement read that throws for the first table: that table holds a
+  // null record and a warn row; its cells and the second table still
+  // serialize.
+  let thrownState;
+  const rows = logRowsDuring(() => {
+    thrownState = collectCaptureState({
+      model: makeModel([native, grid]),
+      adapterFor,
+      placementFor: (table) => {
+        if (table === native) throw new TypeError('no box');
+        return { shown: false };
+      },
+    });
+  });
+  eq('capture-state: a table whose placement read throws holds a null placement record and keeps its cells',
+    [thrownState.tables[0].placement, thrownState.tables[0].cells.length, thrownState.tables[0].kind],
+    [null, 1, 'native']);
+  eq('capture-state: the other table still serializes with its placement record',
+    [thrownState.tables[1].kind, thrownState.tables[1].placement], ['grid', { shown: false }]);
+  eq('capture-state: the thrown placement read writes one warn row naming the step and the error type',
+    rows, ['Dynamic Rounding: error · step: placement record · error: TypeError']);
+
+  // A table whose cell walk throws still carries its placement record.
+  const broken = { _name: 'broken' };
+  const brokenState = collectCaptureState({
+    model: makeModel([broken]),
+    adapterFor: () => { throw new Error('walk failed'); },
+    placementFor: () => ({ shown: true }),
+  });
+  eq('capture-state: a table whose cell walk throws keeps its placement record beside the error',
+    [brokenState.tables[0].kind, brokenState.tables[0].placement], ['unknown', { shown: true }]);
+})();
+
+// --- The page entry holds the window's size and scroll offset ---
+
+(function captureWire_pageHoldsTheWindow() { withPlacementStandIn(() => {
+  if (typeof globalThis.buildCaptureStateResponse !== 'function') return;
+  const saved = ['innerWidth', 'innerHeight', 'scrollX', 'scrollY'].map((k) => global.window[k]);
+  Object.assign(global.window, { innerWidth: 1280, innerHeight: 720, scrollX: 15, scrollY: 2400 });
+  try {
+    eq('capture-wire: the page entry holds the window\'s size and scroll offset',
+      buildCaptureStateResponse().page.viewport,
+      { width: 1280, height: 720, scrollX: 15, scrollY: 2400 });
+  } finally {
+    ['innerWidth', 'innerHeight', 'scrollX', 'scrollY'].forEach((k, i) => { global.window[k] = saved[i]; });
+  }
+}); })();
+
+// --- The capture file shows each placement record ---
+
+(function captureRender_placementSection() {
+  if (typeof globalThis.DR_CAPTURE !== 'object') return;
+  const placement = {
+    shown: false, hiddenReason: 'clipped',
+    spot: { x: 893, y: 37 },
+    drawnBox: null,
+    tableBox: { top: 34, left: 100, width: 800, height: 300 },
+    chain: [{ overflowX: 'hidden', overflowY: 'auto', position: 'sticky', transformed: true,
+      box: { top: 100, left: 0, width: 1000, height: 600 } }],
+    chainCut: true,
+  };
+  const table = (p) => ({ kind: 'native', settings: {}, maxMagnitude: null, rowCount: 1, columnCount: 1,
+    cells: [{ row: 0, col: 0, role: 'td', text: '1', original: null }], placement: p });
+  const html = DR_CAPTURE.buildCaptureDocument({
+    state: {
+      captureFormat: CAPTURE_FORMAT,
+      meta: { url: 'https://www.example.com/p', title: 'P', version: '2.1.80',
+        platform: 'test', at: '2026-12-02T16:00:00.000Z' },
+      mark: 'looks-wrong', remarks: '', detectionSettings: null,
+      page: { url: 'https://www.example.com/p', title: 'P',
+        viewport: { width: 1280, height: 720, scrollX: 0, scrollY: 2400 } },
+      activeTableIndex: 0, tables: [table(placement), table(null)], lensPreview: null, fixtureSeed: null,
+      sidebarSnapshot: null, errorState: { hasError: false, count: 0, rows: [] },
+      log: { content: { rows: [], dropped: 0, limit: 50 }, sidebar: { rows: [], dropped: 0, limit: 50 } },
+    },
+  });
+  const section = (html.split('<h2>Table pillbox placement</h2>')[1] || '').split('</section>')[0];
+  eq('capture-render: the placement section shows the window size and scroll offset',
+    section.includes('1280 × 720, scrolled to x 0, y 2400'), true);
+  eq('capture-render: the placement section shows a hidden table pillbox with its reason',
+    section.includes('hidden (clipped)'), true);
+  eq('capture-render: the placement section shows the spot and the table box',
+    section.includes('x 893, y 37') && section.includes('left 100, top 34, 800 × 300'), true);
+  eq('capture-render: the placement section shows each box around the table with its overflow, position, and transform',
+    section.includes('#1 overflow hidden / auto, position sticky, transformed, left 0, top 100, 1000 × 600'), true);
+  eq('capture-render: the placement section shows a chain cut at the walk cap',
+    section.includes('Cut at the walk cap.'), true);
+  eq('capture-render: a table with no placement record renders the absence',
+    section.includes('<p class="cap-empty">No placement record: the read failed.</p>'), true);
 })();

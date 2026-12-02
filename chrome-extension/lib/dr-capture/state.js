@@ -28,6 +28,12 @@
  * settings in force at capture time, so a looks-wrong capture shows the
  * values detection ran under.
  *
+ * Each table entry also carries placement, the placement record that
+ * readTablePillboxPlacement (table-pillbox-view.js) returns: where the view
+ * computes the table pillbox goes, the box the browser drew it in, the
+ * table's box, and the boxes around the table that can cut it off. A table
+ * whose placement read throws holds placement: null and adds a warn row.
+ *
  * The state also carries errorState, the model's error state at capture
  * time: whether an extension error was recorded on this page, how many, and
  * the last rows with their stack traces.
@@ -53,9 +59,11 @@
  * lensPreview.bottom to lensPreview.other, replaces its noTable with bound
  * (the opposite value), renames the lens preview samples' bottom to other,
  * and holds one top-band sample in place of up to two.
+ * Format 13 adds each table's placement field, the placement record, and the
+ * page field's viewport: the window's size and scroll offset.
  */
 
-const CAPTURE_FORMAT = 12;
+const CAPTURE_FORMAT = 13;
 
 // The page half of a capture state with captureFormat set and every other
 // field empty: the base the content script's state pull answer fills, and
@@ -78,6 +86,18 @@ function emptyPageHalf() {
 function collectCaptureState(deps) {
   const model = (deps && deps.model) || DR_MODEL;
   const adapterFor = (deps && deps.adapterFor) || makeAdapter;
+  const placementFor = (deps && deps.placementFor) || readTablePillboxPlacement;
+
+  // Read apart from the cell walk, so a table whose placement read throws
+  // keeps its cells, and a table whose cell walk throws keeps its placement.
+  function readPlacement(table) {
+    try {
+      return placementFor(table);
+    } catch (e) {
+      DR_LOG.warnError('placement record', e);
+      return null;
+    }
+  }
 
   const registered = model.getRegisteredTables();
   const active = model.getActiveTable();
@@ -126,13 +146,14 @@ function collectCaptureState(deps) {
   }
 
   const tables = registered.map(function (table) {
+    let record;
     try {
-      return serializeTable(table);
+      record = serializeTable(table);
     } catch (e) {
       // A capture is a bug report; one table whose walk throws must not stop
       // the other tables from serializing. The failure itself is evidence —
       // record it.
-      return {
+      record = {
         kind: 'unknown',
         settings: null,
         maxMagnitude: null,
@@ -142,6 +163,8 @@ function collectCaptureState(deps) {
         error: String(e && e.message ? e.message : e),
       };
     }
+    record.placement = readPlacement(table);
+    return record;
   });
 
   return {

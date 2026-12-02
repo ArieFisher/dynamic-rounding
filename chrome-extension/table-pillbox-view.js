@@ -29,7 +29,8 @@ const TABLE_PILLBOX_COLOR_OFF = '#cccccc';
 const TABLE_PILLBOX_AUTO_COLLAPSE_MS = 3000;
 // isTablePillboxSpotClipped reads one style per ancestor on every reposition,
 // so this cap bounds that cost per table. Real pages nest a table well under
-// 100 ancestors deep. Ancestors past the cap count as cutting off nothing.
+// 100 ancestors deep. Ancestors past the cap count as cutting off nothing, and
+// the placement record leaves them out of its chain.
 const TABLE_PILLBOX_CLIP_WALK_CAP = 100;
 // The view places the table pillbox after this wait, so the page's entrance
 // animations and centering have run before it measures the table's box.
@@ -139,13 +140,24 @@ function ensureTablePillboxStyleInjected() {
   tablePillboxStyleInjected = true;
 }
 
+// The ancestors the clip walk reads, from the table's parent up: at most
+// TABLE_PILLBOX_CLIP_WALK_CAP, stopping at the page body, whose overflow the
+// window scroll covers. cut is true when the cap left ancestors unread.
+function clipWalkAncestors(table) {
+  const ancestors = [];
+  let el = table.parentElement;
+  while (el && el !== document.body && ancestors.length < TABLE_PILLBOX_CLIP_WALK_CAP) {
+    ancestors.push(el);
+    el = el.parentElement;
+  }
+  return { ancestors, cut: !!el && el !== document.body };
+}
+
 // The table pillbox sits in the page body, outside every page area, so
 // positionTablePillbox hides it while its spot is out of a page area's view.
-// x and y are window coordinates. The walk stops at the page body, whose
-// overflow the window scroll covers.
+// x and y are window coordinates.
 function isTablePillboxSpotClipped(table, x, y) {
-  let el = table.parentElement;
-  for (let i = 0; el && el !== document.body && i < TABLE_PILLBOX_CLIP_WALK_CAP; i++) {
+  for (const el of clipWalkAncestors(table).ancestors) {
     const style = window.getComputedStyle(el);
     const clipsX = CLIPPING_OVERFLOW.has(style.overflowX);
     const clipsY = CLIPPING_OVERFLOW.has(style.overflowY);
@@ -154,7 +166,6 @@ function isTablePillboxSpotClipped(table, x, y) {
       if (clipsX && (x < box.left || x > box.right)) return true;
       if (clipsY && (y < box.top || y > box.bottom)) return true;
     }
-    el = el.parentElement;
   }
   return false;
 }
@@ -166,17 +177,29 @@ function windowScrollOffset() {
   };
 }
 
-function positionTablePillbox(table, button) {
+// The one computation of where the table pillbox goes and whether it hides.
+// The positioning and the placement record both read it, so the record states
+// what the view computed, never a second estimate of it. spotX and spotY are
+// the centre of the dot, over the table's top-right corner, in window
+// coordinates. hiddenReason is null when the table pillbox shows.
+function computeTablePillboxPlacement(table) {
   const rect = table.getBoundingClientRect();
-  const computedStyle = window.getComputedStyle(table);
-  // The centre of the dot, which sits over the table's top-right corner.
   const spotX = rect.right + TABLE_PILLBOX_DOT_OVERHANG_PX - TABLE_PILLBOX_DOT_PX / 2;
   const spotY = rect.top + TABLE_PILLBOX_DOT_OVERLAP_PX - TABLE_PILLBOX_DOT_PX / 2;
-  if (
-    (rect.width === 0 && rect.height === 0) ||
-    computedStyle.visibility === 'hidden' ||
-    isTablePillboxSpotClipped(table, spotX, spotY)
-  ) {
+  let hiddenReason = null;
+  if (rect.width === 0 && rect.height === 0) {
+    hiddenReason = 'zero-size';
+  } else if (window.getComputedStyle(table).visibility === 'hidden') {
+    hiddenReason = 'hidden-style';
+  } else if (isTablePillboxSpotClipped(table, spotX, spotY)) {
+    hiddenReason = 'clipped';
+  }
+  return { rect, spotX, spotY, hiddenReason };
+}
+
+function positionTablePillbox(table, button) {
+  const { spotX, spotY, hiddenReason } = computeTablePillboxPlacement(table);
+  if (hiddenReason) {
     button.style.display = 'none';
     return;
   }
@@ -187,6 +210,42 @@ function positionTablePillbox(table, button) {
   const buttonTop  = spotY + scrollY - TABLE_PILLBOX_DOT_PX / 2 - TABLE_PILLBOX_HIT_PAD_PX;
   button.style.left = buttonLeft + 'px';
   button.style.top  = buttonTop  + 'px';
+}
+
+function plainBox(rect) {
+  return { top: rect.top, left: rect.left, width: rect.width, height: rect.height };
+}
+
+// The placement record of one table, read at capture time: the view's
+// computation now, beside the box the browser drew the button in when the
+// view last positioned it. A table that moved with no reposition shows here
+// as a drawn box away from the spot. The chain's position values and
+// transform flags are read here alone, never on the scroll path.
+function readTablePillboxPlacement(table) {
+  const { rect, spotX, spotY, hiddenReason } = computeTablePillboxPlacement(table);
+  const view = tablePillboxViews.get(table);
+  const button = view ? view.button : null;
+  const shown = !!button && !!button.parentElement && button.style.display !== 'none';
+  const { ancestors, cut } = clipWalkAncestors(table);
+  const chain = ancestors.map((el) => {
+    const style = window.getComputedStyle(el);
+    return {
+      overflowX: style.overflowX || null,
+      overflowY: style.overflowY || null,
+      position: style.position || null,
+      transformed: !!style.transform && style.transform !== 'none',
+      box: plainBox(el.getBoundingClientRect()),
+    };
+  });
+  return {
+    shown,
+    hiddenReason,
+    spot: { x: spotX, y: spotY },
+    drawnBox: shown ? plainBox(button.getBoundingClientRect()) : null,
+    tableBox: plainBox(rect),
+    chain,
+    chainCut: cut,
+  };
 }
 
 let globalTapCollapseAdded = false;

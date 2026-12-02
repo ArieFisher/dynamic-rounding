@@ -361,6 +361,56 @@ function renderRegistrySection(state) {
   return renderSection('Registry', body);
 }
 
+function formatBox(box) {
+  if (!box) return displayValue(null);
+  return 'left ' + box.left + ', top ' + box.top + ', ' + box.width + ' × ' + box.height;
+}
+
+function placementDetail(placement) {
+  if (!placement) return renderAbsence('No placement record: the read failed.');
+  const status = placement.shown
+    ? 'shown'
+    : 'hidden' + (placement.hiddenReason ? ' (' + placement.hiddenReason + ')' : '');
+  const chain = placement.chain.map(function (link, i) {
+    return '<li>' + escapeHtml('#' + (i + 1) + ' overflow ' + link.overflowX + ' / ' +
+      link.overflowY + ', position ' + link.position +
+      (link.transformed ? ', transformed' : '') + ', ' + formatBox(link.box)) + '</li>';
+  }).join('');
+  return '<dl>' +
+    '<dt>Table pillbox</dt><dd>' + escapeHtml(status) + '</dd>' +
+    '<dt>Computed now</dt><dd>' + escapeHtml(placement.hiddenReason
+      ? 'hide (' + placement.hiddenReason + ')' : 'show') + '</dd>' +
+    '<dt>Spot</dt><dd>' + escapeHtml('x ' + placement.spot.x + ', y ' + placement.spot.y) + '</dd>' +
+    '<dt>Drawn box</dt><dd>' + escapeHtml(formatBox(placement.drawnBox)) + '</dd>' +
+    '<dt>Table box</dt><dd>' + escapeHtml(formatBox(placement.tableBox)) + '</dd>' +
+    '<dt>Boxes around the table</dt><dd>' +
+    (chain ? '<ol class="cap-log">' + chain + '</ol>' : escapeHtml(displayValue(null))) +
+    (placement.chainCut ? escapeHtml('Cut at the walk cap.') : '') + '</dd>' +
+    '</dl>';
+}
+
+// Each table's placement record: what the view computes for its table
+// pillbox at capture time beside the box the browser drew it in. Every box
+// is in window coordinates, against the window line at the top.
+function renderPlacementSection(state) {
+  const viewport = state.page && state.page.viewport;
+  const windowLine = viewport
+    ? renderLabeledRow('Window', viewport.width + ' × ' + viewport.height +
+      ', scrolled to x ' + viewport.scrollX + ', y ' + viewport.scrollY)
+    : renderLabeledRow('Window', displayValue(null));
+  const tables = (state.tables || []).map(function (table, index) {
+    return '<h3>' + escapeHtml('#' + (index + 1)) + '</h3>' + placementDetail(table.placement);
+  }).join('');
+  if (!tables) {
+    return renderSection('Table pillbox placement',
+      windowLine + renderAbsence('The registry held no tables.'));
+  }
+  return renderSection('Table pillbox placement',
+    windowLine + tables +
+    renderNote('Spot is the centre of the dot the view computes at capture time. ' +
+      'Drawn box is the button as the browser drew it at the last reposition.'));
+}
+
 function renderSettingValue(value) {
   if (Array.isArray(value)) {
     if (value.length === 0) return escapeHtml(displayValue(null));
@@ -577,6 +627,7 @@ function buildCaptureDocument(input) {
     renderScreenshotSection(state, screenshotDataUrl) +
     renderSection('Bound table', renderBoundTable(state)) +
     renderRegistrySection(state) +
+    renderPlacementSection(state) +
     renderDetectionSettingsSection(state) +
     renderCaptureLogs(state) +
     renderFixtureSeed(state) +

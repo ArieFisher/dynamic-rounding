@@ -604,6 +604,18 @@ function extractPreviewSamples(table) {
 // and this context's log rows. Composed in a named function so the suite
 // drives it directly (the bus's own message listener is a no-op stub there);
 // the responder above only returns it.
+// The window's size and scroll offset, the frame the placement records'
+// window coordinates sit in.
+function readViewport() {
+  const scroll = windowScrollOffset();
+  return {
+    width: typeof window.innerWidth === 'number' ? window.innerWidth : null,
+    height: typeof window.innerHeight === 'number' ? window.innerHeight : null,
+    scrollX: scroll.x,
+    scrollY: scroll.y,
+  };
+}
+
 function buildCaptureStateResponse() {
   const state = collectCaptureState();
   const active = DR_MODEL.getActiveTable();
@@ -625,6 +637,7 @@ function buildCaptureStateResponse() {
       url: typeof location !== 'undefined' ? location.href : null,
       title: (typeof document !== 'undefined' && typeof document.title === 'string')
         ? document.title : null,
+      viewport: readViewport(),
     },
     lensPreview: lensPreview,
     log: DR_LOG.copyBuffer(),
