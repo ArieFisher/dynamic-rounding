@@ -166,9 +166,10 @@ const MERIDIEM_SOURCE = '\\s*[aApP]\\.?[mM]\\.?(?![A-Za-z])';
 const CLOCK_TIME_RE = new RegExp(CLOCK_TIME_SOURCE + '(?<meridiem>' + MERIDIEM_SOURCE + ')?', 'g');
 // A clock time followed by a decimal fraction ("Lap 3:43.13") is a race time
 // or another duration with a fraction of a second, and one followed by a
-// comma and a digit ("Scale 1:50,000") ends in a group of a larger number:
-// neither is a time of day.
-const NUMBER_CONTINUES_AFTER_RE = /^[.,]\d/;
+// comma and a three-digit group ("Scale 1:50,000") ends in the first group of
+// a larger number: neither is a time of day. A comma before any other digits
+// separates a list of times ("9:45,10:30").
+const NUMBER_CONTINUES_AFTER_RE = /^(?:\.\d|,\d{3}(?![\d:]))/;
 // An ISO date-time: a date, "T" or one space, and a clock time, with a
 // fraction of a second after the seconds only and an optional time zone. A
 // date followed by a twelve-hour time ("2026-11-09 7:30 PM") is a date and a
@@ -206,7 +207,7 @@ function readClockTime(groups, start, end, meridiem) {
  * Find every clock time in the text, left to right ("9:45 - 11:45 AM" holds
  * two). Each is a time (see readClockTime), an impossible time, or
  * { continuesANumber: true, start, end } for a time that a decimal
- * fraction or a comma and a digit follow. Each span covers the time's digits and colons and its AM/PM.
+ * fraction or a comma and a three-digit group follow. Each span covers the time's digits and colons and its AM/PM.
  */
 function findClockTimes(text) {
   return Array.from(text.matchAll(CLOCK_TIME_RE), (m) => {

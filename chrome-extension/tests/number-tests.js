@@ -767,13 +767,17 @@ eq('roundTimeCell: an ISO date-time already in the result form is unchanged',
   }
 })();
 
-// --- A decimal fraction directly after a clock time keeps the time as written ---
+// --- A decimal fraction or a comma and a three-digit group directly after a clock time keeps the time as written ---
 
 (function clockTimeFollowedByAFraction() {
   const cases = [
     ['Lap 3:43.13',    'hour',   null],
     ['Lap 3:43.13',    'minute', null],
     ['14:30 and 2.5',  'hour',   '15:00 and 2.5'],
+    ['Scale 1:50,000', 'hour',   null],
+    ['Slots 9:45,10:30,11:15', 'hour', 'Slots 10:00,11:00,11:00'],
+    ['3:45 PM,4:00 PM', 'hour', '4:00 PM,4:00 PM'],
+    ['Doors 18:30,2,734 seats', 'hour', 'Doors 19:00,2,734 seats'],
   ];
   for (const [text, granularity, expected] of cases) {
     eq(`clock time: "${text}" at ${granularity} ${expected === null ? 'stays as written' : `becomes "${expected}"`}`,
