@@ -18,10 +18,9 @@ ROOT="$here/.."
 passed=0
 failed=0
 
-# One folder holds every scratch tree. scratch_tree runs in a command
-# substitution, so a list of trees it kept would be lost with its subshell.
+# scratch_tree runs in a command substitution, so a list of trees it kept
+# would be lost with its subshell.
 scratch_root=$(mktemp -d "${TMPDIR:-/tmp}/bump-versions-test.XXXXXX") || exit 2
-[ -n "$scratch_root" ] || exit 2
 trap 'rm -rf "$scratch_root"' EXIT
 
 # Creates a scratch tree with the real version files and the Sheets build's

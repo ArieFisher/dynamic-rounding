@@ -21,11 +21,9 @@ GATE="$here/check-files.sh"
 passed=0
 failed=0
 
-# One folder holds every scratch repository. scratch_repo runs in a command
-# substitution, so a list of repositories it kept would be lost with its
-# subshell.
+# scratch_repo runs in a command substitution, so a list of repositories it
+# kept would be lost with its subshell.
 scratch_root=$(mktemp -d "${TMPDIR:-/tmp}/check-files-test.XXXXXX") || exit 2
-[ -n "$scratch_root" ] || exit 2
 trap 'rm -rf "$scratch_root"' EXIT
 
 # --------------------------------------------------------------------------
