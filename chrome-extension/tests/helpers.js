@@ -3959,13 +3959,9 @@ function makeCaptureModel(tables, opts = {}) {
     getRegisteredTables: () => tables,
     getActiveTable: () => opts.active || null,
     getErrorState: () => opts.errorState || { hasError: false, count: 0, rows: [] },
-    getTableSettings: (t) => (opts.tableSettings && opts.tableSettings.get(t)) ||
-      Object.assign({}, DR_DEFAULTS),
-    getTableMaxMagnitude: (t) => {
-      const m = opts.maxMags && opts.maxMags.get(t);
-      return m === undefined ? null : m;
-    },
-    getTableOriginalText: (t, cellEl) => (opts.originals ? opts.originals.get(cellEl) : undefined),
+    getTableSettings: (t) => opts.tableSettings?.get(t) || Object.assign({}, DR_DEFAULTS),
+    getTableMaxMagnitude: (t) => opts.maxMags?.get(t) ?? null,
+    getTableOriginalText: (t, cellEl) => opts.originals?.get(cellEl),
   };
 }
 
