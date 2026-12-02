@@ -1088,6 +1088,279 @@ eq('roundTimeCell: an ISO date-time already in the result form is unchanged',
     Date.now() - started < 1000, true);
 })();
 
+// --- An identifier stays as written, alone in a cell and among words, while the numbers around it round ---
+
+(function identifierShapes_stayAsWritten() {
+  const identifiers = [
+    ['IPv4 address', '0.0.0.0'],
+    ['IPv4 address', '9.9.9.9'],
+    ['IPv4 address', '10.10.10.10'],
+    ['IPv4 address', '99.99.99.99'],
+    ['IPv4 address', '100.100.100.100'],
+    ['IPv4 address', '199.199.199.199'],
+    ['IPv4 address', '200.200.200.200'],
+    ['IPv4 address', '249.249.249.249'],
+    ['IPv4 address', '250.250.250.250'],
+    ['IPv4 address', '255.255.255.255'],
+    ['IPv4 address', '192.168.0.1'],
+    ['IPv4 address', '255.249.199.99'],
+    ['IPv4 address', '10.99.250.100'],
+    ['IPv6 address', '1020:3040:5060:7080:9010:2030:4050:6070'],
+    ['IPv6 address', '0:1020:0:3040:0:5060:0:7080'],
+    ['IPv6 address', '1020:0:3040:0:5060:0:7080:0'],
+    ['IPv6 address', '1020:3040:5060:7080:9010:2030:4050::'],
+    ['IPv6 address', '1020:3040:5060:7080:9010:2030::4050'],
+    ['IPv6 address', '1020:3040:5060:7080:9010::2030'],
+    ['IPv6 address', '1020:3040:5060:7080::9010'],
+    ['IPv6 address', '1020:3040:5060::7080'],
+    ['IPv6 address', '1020:3040::5060'],
+    ['IPv6 address', '1020::3040'],
+    ['IPv6 address', '::1020:3040:5060:7080:9010:2030:4050'],
+    ['IPv6 address', '0:0:0:0:0:0:0::'],
+    ['IPv6 address', '0:0:0:0:0:0::1020'],
+    ['IPv6 address', '0:0:0:0:0::1020'],
+    ['IPv6 address', '0:0:0:0::1020'],
+    ['IPv6 address', '0:0:0::1020'],
+    ['IPv6 address', '0:0::1020'],
+    ['IPv6 address', '0::1020'],
+    ['IPv6 address', '::0:1020:3040:5060:7080:9010:2030'],
+    ['IPv6 address', '::1020'],
+    ['IPv6 address', '::0'],
+    ['IPv6 address', '1020::'],
+    ['IPv6 address', '0::'],
+    ['IPv6 address', '::'],
+    ['phone number', '416-555-1234'],
+    ['phone number', '416.555.1234'],
+    ['phone number', '416 555-1234'],
+    ['phone number', '416-555.1234'],
+    ['phone number', '1-800-555-0199'],
+    ['phone number', '1.800.555.0199'],
+    ['phone number', '1800-555-0199'],
+    ['phone number', '1 800 555-0199'],
+    ['phone number', '+1-416-555-1234'],
+    ['phone number', '+1.416.555.1234'],
+    ['phone number', '+1416-555-1234'],
+    ['phone number', '+416-555-1234'],
+    ['phone number', '(416) 555-1234'],
+    ['phone number', '(416)555-1234'],
+    ['phone number', '(416) 555 1234'],
+    ['phone number', '(416) 555.1234'],
+    ['phone number', '(416)555 1234'],
+    ['phone number', '1 (416) 555-1234'],
+    ['phone number', '1(416)555-1234'],
+    ['phone number', '1-(416) 555-1234'],
+    ['phone number', '1.(416) 555-1234'],
+    ['phone number', '1(416) 555-1234'],
+    ['phone number', '+1 (416) 555-1234'],
+    ['phone number', '+1(416)555-1234'],
+    ['phone number', '+1-(416)555-1234'],
+    ['phone number', '+1.(416)555-1234'],
+    ['email address', 'a@b.c'],
+    ['email address', 'x@y.co'],
+    ['email address', 'name@domain.org'],
+    ['email address', 'first.last@mail.example.co.uk'],
+    ['email address', 'a@b.c.d'],
+    ['email address', '1234@b.co'],
+    ['email address', '1234@b.c.d'],
+    ['email address', '1234@mail.example.co.uk'],
+    ['web address', 'http://a.co/1,234'],
+    ['web address', 'https://a.co/1,234'],
+    ['web address', 'www.a.co/1,234'],
+    ['web address', 'HTTPS://A.CO/1,234'],
+    ['web address', 'http://1,234'],
+    ['ISBN with the word', 'ISBN 0-306-40615-2'],
+    ['ISBN with the word', 'ISBN:0306406152'],
+    ['ISBN with the word', 'ISBN: 0306406152'],
+    ['ISBN with the word', 'ISBN : 0306406152'],
+    ['ISBN with the word', 'ISBN 0306406152'],
+    ['ISBN with the word', 'ISBN 0 306 40615 2'],
+    ['ISBN with the word', 'ISBN-10 0-306-40615-2'],
+    ['ISBN with the word', 'ISBN-10: 0-306-40615-2'],
+    ['ISBN with the word', 'ISBN-13: 978-0-306-40615-7'],
+    ['ISBN with the word', 'ISBN0-306-40615-2'],
+    ['ISBN with the word', 'ISBN-10:0-306-40615-2'],
+    ['ISBN with the word', 'ISBN 978 0 306 40615 7'],
+    ['ISBN with the word', 'ISBN 9780306406157'],
+    ['ISBN with the word', 'isbn 979-10-90636-07-1'],
+    ['ISBN with the word', 'ISBN 0-8044-2957-X'],
+    ['ISBN with the word', 'ISBN 080442957X'],
+    ['postal code', 'M5V 2T6'],
+    ['postal code', 'M5V2T6'],
+    ['postal code', 'K1A 0B1'],
+    ['postal code', 'SW1A 1AA'],
+    ['postal code', 'SW1A1AA'],
+    ['postal code', 'M1 1AE'],
+    ['postal code', 'M11AE'],
+    ['postal code', 'W1A 0AX'],
+    ['postal code', 'EC1A 1BB'],
+    ['postal code', 'B33 8TH'],
+    ['postal code', '90210-1234'],
+    ['leading-zero run', '007'],
+    ['leading-zero run', '01234'],
+    ['leading-zero run', '0012345678'],
+    ['leading-zero run', '00'],
+    ['leading-zero run', '02134'],
+  ];
+  for (const [shape, identifier] of identifiers) {
+    eq(`${shape}: "${identifier}" alone stays as written`, simplifyColumn([identifier], {}), [identifier]);
+    eq(`${shape}: "Ref ${identifier} with 12,345 units" becomes "Ref ${identifier} with 10,000 units"`,
+      simplifyColumn([`Ref ${identifier} with 12,345 units`], {}), [`Ref ${identifier} with 10,000 units`]);
+  }
+})();
+
+// --- An identifier after a lone digit group or a minus sign stays as written ---
+
+(function identifierAfterANumberOrSign_staysAsWritten() {
+  const cases = [
+    ['Rack 4 250.200.10.1', 'Rack 4 250.200.10.1'],
+    ['Rack 4 250.200.10.1 with 12,345 units', 'Rack 4 250.200.10.1 with 10,000 units'],
+    ['Range -::2000:2000:2000:2000:2000:2000:2000', 'Range -::2000:2000:2000:2000:2000:2000:2000'],
+    ['Range -::2000:2000:2000:2000:2000:2000:2000 with 12,345 units', 'Range -::2000:2000:2000:2000:2000:2000:2000 with 10,000 units'],
+    ['Ext 2 416 555.1234', 'Ext 2 416 555.1234'],
+    ['Ext 2 416 555.1234 with 12,345 units', 'Ext 2 416 555.1234 with 10,000 units'],
+  ];
+  for (const [text, expected] of cases) {
+    eq(`identifier after a number or sign: "${text}" becomes "${expected}"`, simplifyColumn([text], {}), [expected]);
+  }
+})();
+
+// --- An identifier shape followed by a letter, a digit, an underscore, or a period and a word character holds no identifier ---
+// The comment above SPAN_END in lib/dr-number/identifiers.js holds the reason.
+
+(function identifierEnd_aWordCharacterAfterAShapeHoldsNoIdentifier() {
+  const cases = [
+    ['Rate 416-555-1234.5 and 12,345', 'Rate 400-550-1,000 and 10,000'],
+    ['Rate 416-555-1234.a and 12,345', 'Rate 400-550-1,000.a and 10,000'],
+    ['Rate 416-555-1234x and 12,345', 'Rate 400-550-1,000x and 10,000'],
+    ['Rate 416-555-1234_ and 12,345', 'Rate 400-550-1,000_ and 10,000'],
+    ['416-555-12345', '400-550-10,000'],
+  ];
+  for (const [text, expected] of cases) {
+    eq(`identifier end: "${text}" becomes "${expected}"`, simplifyColumn([text], {}), [expected]);
+  }
+})();
+
+// --- A sentence's period or comma after an identifier shape still ends it ---
+
+(function identifierEnd_aSentencePunctuationMarkAfterAShapeEndsIt() {
+  const cases = [
+    ['Call 416-555-1234. Then 12,345', 'Call 416-555-1234. Then 10,000'],
+    ['Call 416-555-1234, then 12,345', 'Call 416-555-1234, then 10,000'],
+    ['Host 192.168.0.1. Then 12,345', 'Host 192.168.0.1. Then 10,000'],
+    ['Ship 0123. And 12,345', 'Ship 0123. And 10,000'],
+    ['416-555-1234.', '416-555-1234.'],
+  ];
+  for (const [text, expected] of cases) {
+    eq(`identifier end: "${text}" becomes "${expected}"`, simplifyColumn([text], {}), [expected]);
+  }
+})();
+
+// --- Digit groups split by whitespace stay as written only when they fill the cell ---
+
+(function digitGroups_fillingTheCellStayAsWritten() {
+  const cases = [
+    ['12  345  6789', '12  345  6789'],
+    ['1   2345', '1   2345'],
+    ['12 345 6789', '12 345 6789'],
+    ['416 555 1234', '416 555 1234'],
+    ['1 800 555 0199', '1 800 555 0199'],
+    ['1800 555 0199', '1800 555 0199'],
+    ['+1 416 555 1234', '+1 416 555 1234'],
+    ['+416 555 1234', '+416 555 1234'],
+    ['1 2345', '1 2345'],
+    ['$ 4165 5512', '$ 4165 5512'],
+    ['(4165 5512)', '(4165 5512)'],
+    ['12  55.1234', '12  55.1234'],
+    ['1 2345.678', '1 2345.678'],
+    ['x 416 555 1234', 'x 400 550 1,000'],
+    ['Ref 416 555 1234 with 12,345 units', 'Ref 400 550 1,000 with 10,000 units'],
+    ['Ref 12  345  6789 with 12,345 units', 'Ref 10  350  7,000 with 10,000 units'],
+  ];
+  for (const [text, expected] of cases) {
+    eq(`digit groups split by whitespace: "${text}" becomes "${expected}"`, simplifyColumn([text], {}), [expected]);
+  }
+})();
+
+// --- Text beside an email address that is not part of its name or domain label rounds ---
+
+(function emailAddresses_aSpaceInsideTheDomainEndsTheAddress() {
+  const cases = [
+    ['a@b 1234.co', 'a@b 1,000.co'],
+    ['Mail a@b 1234.co now 12,345', 'Mail a@b 1,000.co now 10,000'],
+  ];
+  for (const [text, expected] of cases) {
+    eq(`email address: "${text}" becomes "${expected}"`, simplifyColumn([text], {}), [expected]);
+  }
+})();
+
+(function isbns_withoutTheWordStayAsWrittenOnlyWhenTheyFillTheCell() {
+  const cases = [
+    ['978-0-306-40615-7', '978-0-306-40615-7'],
+    ['978 0 306 40615 7', '978 0 306 40615 7'],
+    ['0-306-40615-2', '0-306-40615-2'],
+    ['0 306 40615 2', '0 306 40615 2'],
+    ['0-8044-2957-X', '0-8044-2957-X'],
+    ['Ref 0-306-40615-2 with 12,345 units', 'Ref 0-300-40,000-2 with 10,000 units'],
+  ];
+  for (const [text, expected] of cases) {
+    eq(`ISBN without the word: "${text}" becomes "${expected}"`, simplifyColumn([text], {}), [expected]);
+  }
+})();
+
+// --- A web address that fills the cell keeps a date inside it; one inside words does not ---
+
+(function webAddresses_aDateInsideOneFillingTheCell() {
+  const cases = [
+    ['https://example.com/2020-07-21/post', 'https://example.com/2020-07-21/post'],
+    ['www.example.com/2020-07-21/post', 'www.example.com/2020-07-21/post'],
+    ['Posted 2020-07-21 at https://example.com/post', 'Posted 2020 at https://example.com/post'],
+  ];
+  for (const [text, expected] of cases) {
+    eq(`web address: "${text}" becomes "${expected}"`, simplifyColumn([text], {}), [expected]);
+  }
+})();
+
+// --- A leading-zero run that is one group of a longer number rounds with it ---
+
+(function leadingZeroRuns_aGroupOfALongerNumberRoundsWithIt() {
+  const cases = [
+    ['Revenue 1,034 and 12,345', 'Revenue 1,000 and 10,000'],
+    ['Revenue 1 034 567 and 12,345', 'Revenue 1,000,000 and 10,000'],
+    ['Revenue 1,034,567 and 12,345', 'Revenue 1,000,000 and 10,000'],
+    ['Revenue 034 567 and 12,345', 'Revenue 35,000 and 10,000'],
+    ['Revenue -034 567 and 12,345', 'Revenue -35,000 and 10,000'],
+    ['1,034', '1,000'],
+  ];
+  for (const [text, expected] of cases) {
+    eq(`leading-zero run in a number: "${text}" becomes "${expected}"`, simplifyColumn([text], {}), [expected]);
+  }
+})();
+
+// --- A leading-zero run followed by a decimal part rounds as a number ---
+
+(function leadingZeroRuns_followedByADecimalPartRoundAsANumber() {
+  eq('leading-zero run: "Revenue 0123.45 and 12,345" becomes "Revenue 100 and 10,000"',
+    simplifyColumn(['Revenue 0123.45 and 12,345'], {}), ['Revenue 100 and 10,000']);
+})();
+
+// --- A leading-zero run after a minus sign or beside a lone zero is an identifier ---
+
+(function leadingZeroRuns_afterAMinusSignOrBesideAZero() {
+  const cases = [
+    ['-0123', '-0123'],
+    ['Note -0123 and 12,345', 'Note -0123 and 10,000'],
+    ['0123', '0123'],
+    ['Note 0 and 0123 and 12,345', 'Note 0 and 0123 and 10,000'],
+  ];
+  for (const [text, expected] of cases) {
+    eq(`leading-zero run: "${text}" becomes "${expected}"`, simplifyColumn([text], {}), [expected]);
+  }
+})();
+
+// --- An empty cell stays empty ---
+
+eq('empty cell: "" stays empty', simplifyColumn([''], {}), ['']);
+
 // --- With the currency switch off, a cell of many numbers classifies in time in step with its length ---
 
 (function currencySign_classifyTime() {
