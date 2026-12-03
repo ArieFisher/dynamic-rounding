@@ -165,10 +165,10 @@ The plugin simplifies the numbers in the markdown tables of a Claude Code sessio
 
 | Platform | Simplify | Install | Code |
 | :---- | :---- | :---- | :---- |
-| Claude Code | \* tables in the terminal or App | `claude plugin install dynamic-rounding --marketplace ArieFisher/dynamic-rounding` | [claude-code-plugin/](https://vscode-vfs+github-002b7b2276223a312c22726566223a7b2274797065223a342c226964223a22646f63732f726561646d65227d7d.vscode-resource.vscode-cdn.net/ArieFisher/dynamic-rounding/claude-code-plugin/) |
-| Chrome Extension | \* while browsing (vs. pasting into a spreadsheet or LLM) <br>\* dates and times | [Load unpacked](https://developer.chrome.com/docs/extensions/mv3/getstarted/development-basics/#load-unpacked) | [chrome-extension/](https://vscode-vfs+github-002b7b2276223a312c22726566223a7b2274797065223a342c226964223a22646f63732f726561646d65227d7d.vscode-resource.vscode-cdn.net/ArieFisher/dynamic-rounding/chrome-extension/) |
-| Google Sheets | \* entire datasets <br>\* mixed number/text cells <br>\* cells containing multiple numbers | [Copy template](https://docs.google.com/spreadsheets/d/1GdHvYk3dVzJErrGH7yDULW6srM0gaHeYMGMn3k0-GY4) | [js/](https://vscode-vfs+github-002b7b2276223a312c22726566223a7b2274797065223a342c226964223a22646f63732f726561646d65227d7d.vscode-resource.vscode-cdn.net/ArieFisher/dynamic-rounding/js/) |
-| Python | \* dataframes (native or pandas) | `pip install dynamic-rounding` | [python/](https://vscode-vfs+github-002b7b2276223a312c22726566223a7b2274797065223a342c226964223a22646f63732f726561646d65227d7d.vscode-resource.vscode-cdn.net/ArieFisher/dynamic-rounding/python/) |
+| Claude Code | \* tables in the terminal or App | `claude plugin install dynamic-rounding --marketplace ArieFisher/dynamic-rounding` | [claude-code-plugin/](claude-code-plugin/) |
+| Chrome Extension | \* while browsing (vs. pasting into a spreadsheet or LLM) <br>\* dates and times | [Load unpacked](https://developer.chrome.com/docs/extensions/mv3/getstarted/development-basics/#load-unpacked) | [chrome-extension/](chrome-extension/) |
+| Google Sheets | \* entire datasets <br>\* mixed number/text cells <br>\* cells containing multiple numbers | [Copy template](https://docs.google.com/spreadsheets/d/1GdHvYk3dVzJErrGH7yDULW6srM0gaHeYMGMn3k0-GY4) | [js/](js/) |
+| Python | \* dataframes (native or pandas) | `pip install dynamic-rounding` | [python/](python/) |
 
 
 
