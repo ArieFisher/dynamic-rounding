@@ -601,26 +601,18 @@
   }
 
   // --- The drawn ticks: the stopPosition formula assumes N equal columns ---
-  const h = makeIssue251SidebarHarness();
-  if (!h) {
-    eq('dots-tick: source files (constants/rounding/reader/bus) present in manifest', false, true);
-  } else {
-    try {
-      eq('dots-tick: sidebar.js loaded with no stub gaps', h.evalError, null);
-      const ticksEl = h.el('dualWrap').querySelector('.dual-ticks');
-      eq('dots-tick: the nine stops draw nine ticks, the sixth (0) marked zero',
-        ticksEl.children.map((tick) => tick.className),
-        ['t', 't', 't', 't', 't', 't zero', 't', 't', 't']);
-      eq('dots-tick: the nine stops draw a grid of nine equal columns',
-        ticksEl.style.gridTemplateColumns, 'repeat(9, 1fr)');
-      eq('dots-tick: the stops from -2 to 1 give each thumb the range -2 to 1',
-        ['topThumb', 'otherThumb'].map((id) =>
-          [h.el(id).getAttribute('aria-valuemin'), h.el(id).getAttribute('aria-valuemax')]),
-        [['-2', '1'], ['-2', '1']]);
-    } finally {
-      h.restore();
-    }
-  }
+  withSidebarHarness('dots-tick', {}, (h) => {
+    const ticksEl = h.el('dualWrap').querySelector('.dual-ticks');
+    eq('dots-tick: the nine stops draw nine ticks, the sixth (0) marked zero',
+      ticksEl.children.map((tick) => tick.className),
+      ['t', 't', 't', 't', 't', 't zero', 't', 't', 't']);
+    eq('dots-tick: the nine stops draw a grid of nine equal columns',
+      ticksEl.style.gridTemplateColumns, 'repeat(9, 1fr)');
+    eq('dots-tick: the stops from -2 to 1 give each thumb the range -2 to 1',
+      ['topThumb', 'otherThumb'].map((id) =>
+        [h.el(id).getAttribute('aria-valuemin'), h.el(id).getAttribute('aria-valuemax')]),
+      [['-2', '1'], ['-2', '1']]);
+  });
 
   // --- Vertical CSS — .dual-ticks uses top: 20px ---
   eq('dots-tick: .dual-ticks CSS top is 20px',
