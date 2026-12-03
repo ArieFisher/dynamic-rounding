@@ -526,7 +526,7 @@
 })();
 
 // ---------------------------------------------------------------------------
-// stopPosition() mapping and CSS vertical alignment
+// stopPosition() mapping, the drawn lens scale, and CSS vertical alignment
 // ---------------------------------------------------------------------------
 
 (function dotsTickAlignment() {
@@ -600,15 +600,27 @@
     eq('dots-tick: adjacent stops are one equal column (100/N %) apart', equalCols, true);
   }
 
-  // --- 9-column grid assumption — verify tick markup matches formula ---
-  // The stopPosition formula assumes N equal columns. Adversarial check: count the actual
-  // tick spans and verify the CSS declares exactly repeat(9, 1fr).
-  const tickSpans = (sidebarHtmlSrc.match(/class="t"/g) || []).length;
-  eq('dots-tick: .dual-ticks contains exactly 9 tick spans (matches stopPosition() formula)',
-    tickSpans, 9);
-
-  eq('dots-tick: .dual-ticks CSS uses repeat(9, 1fr) grid',
-    /\.dual-ticks\s*\{[^}]*grid-template-columns\s*:\s*repeat\(9,\s*1fr\)/.test(sidebarHtmlSrc), true);
+  // --- The drawn ticks: the stopPosition formula assumes N equal columns ---
+  const h = makeIssue251SidebarHarness();
+  if (!h) {
+    eq('dots-tick: source files (constants/rounding/reader/bus) present in manifest', false, true);
+  } else {
+    try {
+      eq('dots-tick: sidebar.js loaded with no stub gaps', h.evalError, null);
+      const ticksEl = h.el('dualWrap').querySelector('.dual-ticks');
+      eq('dots-tick: the nine stops draw nine ticks, the sixth (0) marked zero',
+        ticksEl.children.map((tick) => tick.className),
+        ['t', 't', 't', 't', 't', 't zero', 't', 't', 't']);
+      eq('dots-tick: the nine stops draw a grid of nine equal columns',
+        ticksEl.style.gridTemplateColumns, 'repeat(9, 1fr)');
+      eq('dots-tick: the stops from -2 to 1 give each thumb the range -2 to 1',
+        ['topThumb', 'otherThumb'].map((id) =>
+          [h.el(id).getAttribute('aria-valuemin'), h.el(id).getAttribute('aria-valuemax')]),
+        [['-2', '1'], ['-2', '1']]);
+    } finally {
+      h.restore();
+    }
+  }
 
   // --- Vertical CSS — .dual-ticks uses top: 20px ---
   eq('dots-tick: .dual-ticks CSS top is 20px',
@@ -700,6 +712,7 @@
       appendChild() {}, querySelector() { return makeEl(); }, querySelectorAll() { return []; },
       getBoundingClientRect() { return { top: 0, left: 0, width: 0, height: 0, bottom: 0, right: 0 }; },
       matches() { return false; }, closest() { return null; }, dataset: {},
+      setAttribute() {},
     };
   }
 
