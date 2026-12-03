@@ -134,14 +134,15 @@ function extractOffsetTable(doc, text) {
   return found;
 }
 
-// --- Extractor 3: text-cell bullets ---------------------------------------
+// --- Extractor 3: text-cell pairs -----------------------------------------
 // - `"<string>"` → `"<string>"`   ROUND_DYNAMIC at the default offset returns
 //   that text.
 // - `"<string>"` → <number>   ROUND_DYNAMIC at the default offset returns
 //   that number.
-function extractTextCellBullets(doc, text) {
+// | `"<string>"` | `"<string>"` |   the same pair as a table row.
+function extractTextCellPairs(doc, text) {
   let found = 0;
-  const re = /^- `"([^"]*)"` (?:→|->) (?:(-?[\d.,]+)|`"([^"]*)"`)/gm;
+  const re = /^(?:-|\|) `"([^"]*)"` (?:→|->|\|) (?:(-?[\d.,]+)|`"([^"]*)"`)/gm;
   for (const m of text.matchAll(re)) {
     const input = m[1];
     const expected = m[3] !== undefined ? m[3] : parseNumber(m[2]);
@@ -290,10 +291,12 @@ const jsReadme = read('js/README.md');
 const pyReadme = read('python/README.md');
 const rootReadme = read('README.md');
 const sheetsTab = read('js/tests-googlesheets-tab.md');
+const capabilityMap = read('docs/capability-map.md');
 
 assertMinCount('js/README.md (formulas)', extractFormulaPairs('js/README.md', jsReadme), 5);
 assertMinCount('js/README.md (offset table)', extractOffsetTable('js/README.md', jsReadme), 5);
-assertMinCount('js/README.md (text cells)', extractTextCellBullets('js/README.md', jsReadme), 5);
+assertMinCount('js/README.md (text cells)', extractTextCellPairs('js/README.md', jsReadme), 5);
+assertMinCount('docs/capability-map.md (write-back)', extractTextCellPairs('docs/capability-map.md', capabilityMap), 5);
 assertMinCount('python/README.md', extractPythonPairs('python/README.md', pyReadme), 7);
 assertMinCount('python/README.md (offset table)', extractOffsetTable('python/README.md', pyReadme), 5);
 assertMinCount('README.md', extractFormulaPairs('README.md', rootReadme) + extractPythonPairs('README.md', rootReadme), 2);

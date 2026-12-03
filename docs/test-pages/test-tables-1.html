@@ -14,6 +14,7 @@
       --card-edge: #e4e0d5;
       --display: "Fraunces", Georgia, "Times New Roman", serif;
       --ink: #1f2328;
+      --ink-soft: #3b3a36;
       --muted: #59636e;
       --rule: #d0d7de;
       --rule-soft: #e6e9ed;
@@ -105,6 +106,8 @@
 
     section .expect {
       max-width: none;
+      font-size: 0.9em;
+      color: var(--muted);
       background: #f6f8fa;
       border-left: 3px solid #afb8c1;
       border-radius: 0 8px 8px 0;
@@ -123,7 +126,7 @@
     .hero-lede {
       font-size: 1.15em;
       line-height: 1.5;
-      color: #3b3a36;
+      color: var(--ink-soft);
       max-width: 52ch;
       margin: 0;
     }
@@ -241,7 +244,7 @@
 
     .page-notes > p {
       max-width: 68ch;
-      color: var(--ink-soft, #3b3a36);
+      color: var(--ink-soft);
     }
 
     /* Column names in a note, set like the header cells they stand for. */
@@ -383,11 +386,6 @@
       }
     }
 
-    .expect {
-      font-size: 0.9em;
-      color: var(--muted);
-    }
-
     .expect li {
       margin-bottom: 8px;
     }
@@ -401,7 +399,6 @@
     .puzzle-card {
       --paper: #fbf9f4;
       --paper-edge: #e7e2d6;
-      --ink-soft: #3b3a36;
       --series-1: #2a78d6;
       --series-2: #eb6834;
       --serif: "Fraunces", Georgia, "Times New Roman", serif;
@@ -794,6 +791,8 @@
     .aria-grid [role="columnheader"],
     .aria-grid [role="rowheader"],
     .aria-grid [role="cell"],
+    .aria-grid [role="gridcell"],
+    .aria-grid [role="caption"],
     .aria-grid .g-cell {
       border-right: 1px solid var(--rule);
       border-bottom: 1px solid var(--rule);
@@ -913,8 +912,6 @@
     }
 
     #tr-grid td {
-      border: 1px solid var(--rule);
-      padding: 6px 10px;
       min-width: 100px;
     }
 
@@ -970,13 +967,6 @@
     #pairs .aria-grid .g-row {
       grid-template-columns: 120px;
       grid-auto-columns: 110px;
-    }
-
-    #pairs .aria-grid [role="gridcell"],
-    #pairs .aria-grid [role="caption"] {
-      border-right: 1px solid var(--rule);
-      border-bottom: 1px solid var(--rule);
-      padding: 6px 10px;
     }
 
     #pairs .aria-grid [hidden] {
@@ -1220,7 +1210,7 @@
   </section>
 
   <section>
-    <h2>3. Set-aware precision across magnitudes</h2>
+    <h2>3. Set-aware precision across orders of magnitude</h2>
     <details class="tester-notes">
       <summary>Tester's notes</summary>
       <p>The values in this table span about ten orders of magnitude.</p>
@@ -1230,17 +1220,17 @@
     <!--
       Set-aware precision is computed across the whole table, not per column.
       The max magnitude comes from the largest in-range value, and a cell takes
-      the "top" offset when the max magnitude minus its own magnitude is under
-      num_top. At the default
-      num_top of one, that is the three Users cells in the ten-million band; every
-      other cell takes the "other" offset. Pull the two offsets apart in the
+      the "top" offset when the max magnitude minus its own order of magnitude
+      is under num_top. At the default num_top of one, the top band holds the
+      three Users cells in the ten millions; every other cell takes the "other"
+      offset. Pull the two offsets apart in the
       sidebar and the Users column should move while the rest of the table holds.
 
       Also covered: a zero, which comes back unchanged; negatives; and a sub-unit
       column that exercises fractional steps and float-noise trimming.
 
-      The Region column is a row header, so it is excluded while "simplify first
-      column" stays off.
+      The Region column is the first column, so it stays as written while the
+      first-column switch is off.
     -->
     <table>
       <thead>
@@ -1314,15 +1304,15 @@
   </section>
 
   <section>
-    <h2>4. Dates, times, timestamps</h2>
+    <h2>4. Dates, times, ISO date-times</h2>
     <details class="tester-notes">
       <summary>Tester's notes</summary>
-      <p>Each row holds a date, a time, or a timestamp, alone or inside words,
+      <p>Each row holds a date, a time, or an ISO date-time, alone or inside words,
         apart from three rows shaped like a date or a time that are not one. The
         <span class="col">Sidebar settings</span> column holds the sidebar
         settings that cover the row.</p>
       <p class="expect">Expect: table pillbox at load. Each date shows its own year, and
-        each timestamp shows its year with a space after it. Each time stays as
+        each ISO date-time shows its year with a space after it. Each time stays as
         written until the times switch is on. With the times switch on, a
         time in the last hour of the clock stays in that hour at hour and at
         minute; a failure shows 00:00, 12:00 a.m., 12:00 AM, or the next day's
@@ -1402,7 +1392,7 @@
       of day, and stays as written with Times on or off:
         Lap 3:43.13                   -> Lap 3:43.13
 
-      A timestamp is a date and a time. The date follows Dates and the time
+      An ISO date-time is a date and a time. The date follows Dates and the time
       follows Times, as a whole cell or inside words, and the T or space
       between them becomes a space when either part changes. The time rounds
       by the same rule as clock times, on the 24-hour clock, so only hour 23
@@ -1589,42 +1579,42 @@
           <td>Nothing</td>
         </tr>
         <tr>
-          <th scope="row">Timestamp, T separator</th>
+          <th scope="row">ISO date-time, T separator</th>
           <td>2024-11-03T14:29:00</td>
           <td>Dates and Times</td>
         </tr>
         <tr>
-          <th scope="row">Timestamp, space separator</th>
+          <th scope="row">ISO date-time, space separator</th>
           <td>2024-11-03 14:31:00</td>
           <td>Dates and Times</td>
         </tr>
         <tr>
-          <th scope="row">Timestamp, UTC marker</th>
+          <th scope="row">ISO date-time, UTC marker</th>
           <td>2024-11-03T23:45:00Z</td>
           <td>Dates and Times</td>
         </tr>
         <tr>
-          <th scope="row">Timestamp, hour 11</th>
+          <th scope="row">ISO date-time, hour 11</th>
           <td>2024-11-03T11:45:00</td>
           <td>Dates and Times</td>
         </tr>
         <tr>
-          <th scope="row">Timestamp, offset and milliseconds</th>
+          <th scope="row">ISO date-time, offset and milliseconds</th>
           <td>2024-11-03T08:15:30.250-05:00</td>
           <td>Dates and Times</td>
         </tr>
         <tr>
-          <th scope="row">Timestamp, one-digit hour</th>
+          <th scope="row">ISO date-time, one-digit hour</th>
           <td>2024-11-03 9:29:00</td>
           <td>Dates and Times</td>
         </tr>
         <tr>
-          <th scope="row">Timestamp inside a sentence</th>
+          <th scope="row">ISO date-time inside a sentence</th>
           <td>Built 2024-11-03T14:29:00</td>
           <td>Dates and Times</td>
         </tr>
         <tr>
-          <th scope="row">Timestamp, impossible time</th>
+          <th scope="row">ISO date-time, impossible time</th>
           <td>2024-11-03T24:00</td>
           <td>Dates</td>
         </tr>
@@ -1637,21 +1627,18 @@
     <details class="tester-notes">
       <summary>Tester's notes</summary>
       <p class="expect">Expect: table pillbox at load. Each number rounds and keeps its
-        sign and its currency or percent symbol: the accounting negative keeps
-        its brackets, the plus stays on a positive result, and the Unicode minus
-        comes back as a hyphen. The quoted number stays as written, and 35.0
+        sign and its currency sign or percent sign: the accounting negative
+        keeps its brackets, the plus stays on a positive result, and the Unicode
+        minus stays. The quoted number stays as written, and 35.0
         drops its trailing zero.</p>
     </details>
 
     <!--
       Accounting negative   (1,234,567)  -> reads as a negative, comes back in brackets
-      Unicode minus         −8,700       -> reads as a negative; the rounded value
-                                            comes back with an ASCII hyphen
+      Unicode minus         −8,700       -> reads as a negative; the Unicode minus stays
       Explicit plus         +12.5%       -> the plus survives on a positive result
-      Rupee                 ₹1,234,567   -> ₹ is not stripped by the pure-number
-                                            parser, so the number is pulled out of
-                                            the text and the symbol stays in place
-      Yen / pound / euro                 -> stripped, rounded, restored
+      Rupee                 ₹1,234,567   -> the digits round and the currency sign stays
+      Yen / pound / euro                 -> the digits round and the currency sign stays
       Quoted number         "12,345"     -> a fully quoted cell is literal text;
                                             held back
       Trailing zeros        35.0         -> numerically unchanged, displayed as 35
@@ -1820,15 +1807,15 @@
     <!--
       1,234 with letter footnote     -> rounds; the sup element survives
       6,789 with star footnote       -> rounds
-      2,345 with numeric footnote    -> held: in the flattened text the footnote
-                                        digit welds onto the number, and the mask
-                                        drops the whole overlapping run rather
-                                        than round a corrupted value
+      2,345 with numeric footnote    -> held: in the flat text the footnote digit
+                                        joins the number, and a number that
+                                        overlaps a masked range (the superscript)
+                                        stays as written
       Ten to the twelfth             -> held: the only digit run overlaps the exponent
       3.5 times ten to the sixth     -> 3.5 rounds; the power of ten holds
       5,432, a space, a styled 12    -> 5,432 rounds; the raised 12 holds
       2024-01-15 with footnote 2     -> 2024 with the raised 2
-      January 1st, 2024, raised st   -> held: the date sits across text pieces
+      January 1st, 2024, raised st   -> held: the date is a split value
     -->
     <table>
       <thead>
@@ -1905,7 +1892,7 @@
       </thead>
       <tbody>
         <tr>
-          <th scope="row">Whole-cell link, held</th>
+          <th scope="row">Whole-cell link</th>
           <td><a href="#8">4,127</a></td>
         </tr>
         <tr>
@@ -2015,17 +2002,18 @@
       <p class="expect">Expect: table pillbox at load. The header row and the <span class="col">Region</span>
         column stay as written. Every other row rounds, the Total row below the
         row group included, and its values appear in the lens preview. The
-        Total values share magnitude 6 with the body values, so every value
-        rounds as it does in a table without a Total row.</p>
+        Total values sit in order of magnitude 6, as the largest body values
+        do, so every value rounds as it does in a table without a Total row.</p>
     </details>
 
     <!--
-      The load-time scan picks up any role="grid" or role="table" element that
-      passes the data test. The row group picks the row shape: the rows found
-      inside it determine the selector, and every match across the whole grid
-      counts as a row, so the header and Total rows are rows like any other.
-      Grid cells have no th concept: every cell is data. The header row holds
-      because it is the grid's literal first row. The Total row is an outside
+      The load-time scan finds any role="grid" or role="table" element that
+      passes the data test. The grid adapter reads the row shape from the row
+      group: the rows inside it determine the selector, and every match across
+      the whole grid counts as a row, so the header and Total rows are rows
+      like any other. The column-header cells are header cells and round like
+      any other cell. The header row holds because it is the grid's literal
+      first row. The Total row is an outside
       row, and every row joins the dataset, so its values feed the max
       magnitude and the lens preview like any other row's. The shape
       fingerprint is the one reader of the outside-row mark.
@@ -2093,9 +2081,9 @@
     </details>
 
     <!--
-      role="table" is accepted the same way role="grid" is. With no rowgroup,
-      every role="row" child is a candidate row, so only the shipped first-row
-      and first-column defaults protect the labels.
+      role="table" is accepted the same way role="grid" is. With no row group,
+      every role="row" child is a candidate row, so only the first-row and
+      first-column exclusions keep the labels as written.
     -->
     <div class="aria-grid" role="table" aria-label="Storage by bucket">
       <div class="g-row" role="row">
@@ -2148,11 +2136,12 @@
     <!--
       No table element, no ARIA role, no known vendor class. The load-time scan
       covers native tables and ARIA roots only, so this grid stays undiscovered
-      until a right-click walks up from the clicked cell: five or more repetitive
-      children, consistent cell counts, a grid or flex display, at least one
-      cell the data test counts, and aligned first-column widths make it a grid. The walk
-      keeps climbing while the parent also qualifies and returns the outermost
-      match, so the table pillbox lands on the whole grid, not the clicked row.
+      until, on a right-click, the content script walks up from the clicked
+      cell: five or more repetitive children, consistent cell counts, a grid or
+      flex display, at least one cell the data test counts, and first cells
+      that line up make it a grid. The content script keeps climbing while the
+      parent also qualifies and takes the outermost match, so the table
+      pillbox lands on the whole grid, not the clicked row.
     -->
     <div class="plain-grid">
       <div class="plain-row">
@@ -2214,11 +2203,12 @@
       Database-query-shaped DOM: a role="table" wrapper holding a pinned pane of row
       numbers next to a scrolling data pane, all in dg-prefixed classes with no
       role="row" on the rows. Row discovery falls through to the vendor row
-      class, cells to the vendor cell class, and rows pair across panes by their
-      data-row key, pinned cells first. The wrapper and the scrolling pane form
-      a containment chain: the pinned pane alone is a single column and fails
-      the data test, so it drops out, and the configured nesting depth of 1
-      takes the scrolling pane.
+      class, and cells to the vendor cell class. Only at nesting depth 0, where
+      the wrapper registers, do rows pair across panes by their data-row key,
+      pinned cells first. The wrapper and the scrolling pane form a
+      containment chain: the pinned pane alone is a single column and fails
+      the data test, so it drops out, and at the configured nesting depth of 1
+      the scrolling pane registers.
     -->
     <div class="dg--table-wrapper" role="table" aria-label="Query results">
       <div class="dg--grid-container dg--pinned-grid" role="grid">
@@ -2330,9 +2320,9 @@
     </details>
 
     <!--
-      Exercises the mutation observer: nodes added after the initial scan are
-      re-checked with the same native-table pass and nomination step as the
-      load-time scan, including the accessibility artifact filter.
+      Exercises the table observer: the content script runs each node added
+      after the load-time scan through the same scan function as the load-time
+      scan, including the accessibility artifact filter.
     -->
     <button type="button" id="add-table-btn">Add a table</button>
     <div id="dynamic-slot"></div>
@@ -2671,8 +2661,8 @@ TSLA,75,"248.09","18,606.75"
 
     <!--
       West / East      -> merged down over two rows each; first column, shows the original
-      1,250,000        -> rounds; sets the top band for the whole table
-      every other cell -> rounds against that band
+      1,250,000        -> rounds; sets the max magnitude for the whole table
+      every other cell -> rounds in the other band
     -->
     <table>
       <thead>
@@ -2822,7 +2812,7 @@ TSLA,75,"248.09","18,606.75"
       Both tables come from one list below, so they always hold the same
       values. West, Q3 holds two numbers in two tagged parts, so a page edit
       can reach one text piece of a cell with several. The grid's header row
-      sits outside its row group, so the grid's shape record carries the
+      sits outside its row group, so the grid's shape fingerprint holds the
       header texts and the swap reads as a shape change on both kinds.
     -->
     <table id="rw-native">
@@ -2917,8 +2907,9 @@ TSLA,75,"248.09","18,606.75"
         }
 
         // The table pillbox is the extension's own control, outside every table, so
-        // an armed press picks the section 23a table whose top right corner
-        // sits nearest the pressed table pillbox.
+        // after an armed press the capture listener below rewrites a cell in the
+        // section 23a table whose top right corner sits nearest the pressed
+        // table pillbox.
         var armed = false;
         function nearestTable(tablePillbox) {
           var box = tablePillbox.getBoundingClientRect();
@@ -2932,8 +2923,8 @@ TSLA,75,"248.09","18,606.75"
           return best;
         }
         // A capture listener on the document runs before the table pillbox's own
-        // click listener, so the rewrite lands first and the restore that
-        // the press starts reads it.
+        // click listener, so the rewrite lands first, and the press handler
+        // reads it when it restores the table.
         document.addEventListener('click', function (event) {
           var tablePillbox = event.target.closest && event.target.closest('.dr-ext-table-pillbox');
           if (!armed || !tablePillbox) return;
@@ -3134,7 +3125,7 @@ TSLA,75,"248.09","18,606.75"
         start its updates.</b> The page writes a value into a random cell
         every 50 milliseconds. Expect: each updated value outside the first column
         shows simplified, one pass a second at most, and the extension's log holds
-        no row for the updates while each pass stays under 200 ms. A
+        no row for the updates while each pass stays under 200 milliseconds. A
         failure shows a <code>re-apply pass</code> row with the pass's
         duration.</li>
       <li><b>Press the table pillbox of the 1,001-row table on.</b> Expect: it simplifies
@@ -3275,12 +3266,7 @@ TSLA,75,"248.09","18,606.75"
         stays whole too; a failure shows 2020 in place of its date.</p>
     </details>
 
-    <!--
-      Both tables come from one list below, so they always hold the same
-      values. The Shape column holds under the shipped first-column default;
-      the Count column gives each table numbers to round beside the
-      identifiers.
-    -->
+    <h3>24a. Identifier shapes</h3>
     <table id="id-native">
       <thead></thead>
       <tbody></tbody>
@@ -3292,7 +3278,7 @@ TSLA,75,"248.09","18,606.75"
       pieces. Their joined text ("1500 1600") looks like digit groups split by
       a space.</p>
     <p class="expect tester-note">Expect: every number rounds.</p>
-    <div class="aria-grid" role="grid" aria-label="Numbers one above the other beside identifiers">
+    <div class="aria-grid" role="grid" aria-label="Numbers one above the other">
       <div class="g-row" role="row">
         <span role="columnheader">Metric</span>
         <span role="columnheader">Low</span>
@@ -3990,7 +3976,7 @@ TSLA,75,"248.09","18,606.75"
   </section>
 
   <section id="pairs">
-    <h2>30. Demonstrating the same behaviour for native tables and grids</h2>
+    <h2>30. Demonstrating the same behavior for native tables and grids</h2>
     <details class="tester-notes">
       <summary>Tester's notes</summary>
       <p class="expect">Expect the two tables of each subsection to show the
@@ -5147,7 +5133,7 @@ TSLA,75,"248.09","18,606.75"
           placement" section shows the window's size and scroll offset, and one
           entry for each table the page registered. The native table's entry,
           marked "bound", reads "shown", with a drawn box whose left and top sit
-          12 px left of and above its spot, and the area among the boxes around
+          12 pixels left of and above its spot, and the area among the boxes around
           the table, with overflow "auto / auto". The grid's entry reads "hidden",
           computed now as "hide (clipped)", with no drawn box. A failure shows a
           registered table with no entry, or a drawn box away from its spot while
@@ -5613,7 +5599,7 @@ TSLA,75,"248.09","18,606.75"
       <summary>Tester's notes</summary>
       <p>A native table and a grid holding the same rows. Each
         <span class="col">Value</span> cell holds more than one value: a
-        number beside a date, a time beside a date or a number, a timestamp
+        number beside a date, a time beside a date or a number, an ISO date-time
         beside a number, two clock times, or a value shaped like a date or a
         time that is not one beside values that are. The
         <span class="col">Sidebar settings</span> column holds the sidebar
@@ -5640,9 +5626,9 @@ TSLA,75,"248.09","18,606.75"
         Revenue (EUR) 48,210                     -> Revenue (EUR) 50,000
         Lap 2:51.07                              -> Lap 2:51.07
         Gate closes at 24:00                     -> Gate closes at 24:00
-      With times off, the times stay, and the timestamp row shows
+      With times off, the times stay, and the ISO date-time row shows
       Synced 2025 16:38:00Z, 50,000 rows.
-      With dates off, the dates stay, and the timestamp row shows
+      With dates off, the dates stay, and the ISO date-time row shows
       Synced 2025-03-14 17:00, 50,000 rows.
       With currency off, the first row shows Paid $48,210 on 2025, and
       Revenue (EUR) 48,210 still shows 50,000.
@@ -5683,7 +5669,7 @@ TSLA,75,"248.09","18,606.75"
           <td>Times</td>
         </tr>
         <tr>
-          <th scope="row">Timestamp beside a number</th>
+          <th scope="row">ISO date-time beside a number</th>
           <td>Synced 2025-03-14T16:38:00Z, 48,210 rows</td>
           <td>Dates and Times</td>
         </tr>
@@ -5747,7 +5733,7 @@ TSLA,75,"248.09","18,606.75"
           <span role="cell">Times</span>
         </div>
         <div class="g-row" role="row">
-          <span role="rowheader">Timestamp beside a number</span>
+          <span role="rowheader">ISO date-time beside a number</span>
           <span role="cell">Synced 2025-03-14T16:38:00Z, 48,210 rows</span>
           <span role="cell">Dates and Times</span>
         </div>

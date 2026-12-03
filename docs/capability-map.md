@@ -8,15 +8,15 @@ What DynamicRounding does, grouped by kind, and how each platform does it. The [
 | --- | --- | --- | --- | --- | --- | --- |
 | Core | Settings contract | Setting names and default values | shared | shared | own, fixed | own |
 | | Classification ladder | One cell at a time: number shapes, format and group marks, identifier shapes, dates and times | shared | shared | shared | own, pandas module only: a whole string read as one number ⚑ |
-| | Table step | The whole table at once: the max magnitude, and the column post-pass for ambiguous dates | shared | shared | shared | own, max magnitude only ⚑ |
+| | Table step | The whole table at once: the column post-pass for ambiguous dates, the max magnitude, and each cell's patches | shared | shared | shared; under the fixed settings the column post-pass reads no date | own, max magnitude only ⚑ |
 | | Simplify numbers | Round a plain number against its order of magnitude | shared | shared | shared | own ⚑ |
-| | Simplify dates and times | Drop the parts of a date or time finer than the granularity, e.g. day to year | shared ⚑ | shared ⚑ | shared ⚑ | — ⚑ |
+| | Simplify dates and times | Drop the parts of a date finer than the granularity, e.g. day to year, and round a time to the nearest minute or hour | shared ⚑ | shared ⚑ | shared, off under the fixed settings ⚑ | — ⚑ |
 | Output format | Write-back | Turn a rounded value back into text: US group marks, trailing zeros trimmed, currency padding, the characters around the digits left as written | shared ⚑ | shared ⚑ | shared ⚑ | — (returns numbers) |
 | Adapters | Input adapter | Find the table and list its cells, each with its position, its value, and the facts its text does not show (e.g. a footnote mark, a link) | detection, then the native-table adapter or the grid adapter | markdown adapter | Sheets input step: the cell range passed to the formula | a value, a list, or a pandas series |
 | | Output writer | Apply each cell's patches at the cell's place in the source | patch writer: edits the page's text pieces | text table step: rewrites the markdown text | returns cell values | returns values or a series |
 | Application | Interaction | How the user starts, stops, and adjusts simplification | right-click, table pillbox, sidebar | toggle command, status entry | formula call | function call |
-| | Visual feedback | Show the user what changed | pulse | — | — | — |
-| | State | What is true now, kept between user actions | application model: each table's table settings, the bound table | on/off value, held by the engine | none | none |
+| | Visual feedback | Show the user which cells a toggle or apply covers, and each simplified cell's original | pulse, hover text | — | — | — |
+| | State | What is true now, kept between user actions | application model: each table's table settings, the active table | on/off value, held by the engine | none | none |
 | | Inter-component communication | How parts exchange events and requests, e.g. an event bus | event bus over Chrome messaging: intent, state-change, and request topics | — | — | — |
 | Support | Diagnostics | Record what happened, for a bug report | capture, redacted capture, log buffer | — | — | — |
 | | Build and packaging | Turn the source into what each platform installs or loads | loaded as is, no build step | plugin library, written by the Sheets build | Sheets library, written by the Sheets build | Python package |
@@ -25,7 +25,7 @@ What DynamicRounding does, grouped by kind, and how each platform does it. The [
 
 ⚑ marks a place where the code does not match the decoupled design. Every ⚑ sits in the core or the output format group. The adapters and the application group differ by platform by design.
 
-**Python runs its own copy of the core.** The shared case table runs in the Python suite, so Python must give the same rounding results; see [How the code is shared](design.md#how-the-code-is-shared). Python is a different language, so sharing the core means one specification and one set of test cases that both copies pass.
+**Python runs its own copy of the core.** The shared case table runs in the Python suite, so Python must give the same rounding results; see [How the code is shared](design.md#how-the-code-is-shared).
 
 - Classification ladder: the pandas module reads a whole string as one number, so "today I ate 1,234 hotdogs" stays as written.
 - Simplify numbers: Python holds its own rounding.
@@ -34,7 +34,7 @@ What DynamicRounding does, grouped by kind, and how each platform does it. The [
 
 **Two jobs sit in one function in the shared code.**
 
-- Simplify dates and times: one function rounds a date and writes its text. A time keeps the two jobs apart, as a number does: the clock-time rule returns the rounded hour and minute, and a second function writes the text. As with the write-back, no platform can replace that second function.
+- Simplify dates and times: one function rounds a date and writes its text. For a time, two functions do the two jobs, as for a number: the clock-time rule returns the rounded hour and minute, and a second function writes the text. As with the write-back, no platform can replace that second function.
 - Write-back: the table step calls the write-back directly, so no platform can supply its own. Proposed: the rounding returns the number and how the original was written, and the write-back becomes a default that each platform can replace.
 
 ## How a cell moves through the core
@@ -53,7 +53,7 @@ Each cell holds:
 - its row and its column
 - the facts its text does not show
 
-The core needs the full text for two reasons. The classification ladder tells a number from an identifier by the characters around the digits: in "call 416-555-1234" the digits are a phone number and stay as written. And each patch holds a position in the text, so the output writer changes only the digits.
+The core needs the full text for two reasons. The classification ladder tells a number from an identifier by the characters around the digits: in "call 416-555-1234" the digits are a phone number and stay as written. And each patch holds a position in the text, so the output writer changes only the characters each patch covers.
 
 The code for three rules reads the row and column: the range expression, the first-row and first-column exclusions, and the column post-pass.
 
@@ -71,12 +71,12 @@ With them, the core keeps a number inside a link or code as written, keeps a foo
 | --- | --- |
 | Extension | Detection finds the table. The adapter reads each cell's rendered text and counts its row and column. |
 | Plugin | The markdown adapter splits each row at its pipes and records each cell's position in the text. |
-| Sheets | The cell range arrives as a grid. The Sheets input step sends a number cell straight to the rounding, past the classification ladder. |
+| Sheets | The cell range arrives as rows of values. The Sheets input step sends a number cell straight to the rounding, past the classification ladder. |
 | Python | The values arrive as a value, a list, or a pandas series. |
 
 ### The column post-pass
 
-A date such as 03/04/2025 reads as March 4 or April 3, and one cell cannot settle it. The column post-pass reads the other dates in the same column. When one of them has only one reading, e.g. 25/04/2025, the column post-pass applies that reading to the whole column. It is the only column-level rule today.
+A date such as 03/04/2025 reads as March 4 or April 3, and one cell cannot settle it. The column post-pass reads the other dates in the same column. When one of them has only one reading, e.g. 25/04/2025, the column post-pass applies that reading to the whole column. When the column also holds a date with only the other reading, e.g. 04/26/2025, or no date in the column has only one reading, the column post-pass reads none of the column's ambiguous dates: every date in a cell that holds one stays as written, and the cell's numbers and times still change. It is the only column-level rule today.
 
 ### What the write-back writes
 
@@ -85,10 +85,10 @@ A number goes in and a number comes out, so the platform formats it. Text goes i
 | Input | Output |
 | --- | --- |
 | a number cell in Sheets | a number; the spreadsheet's cell format displays it |
-| 1234 | 1,000 |
-| $1234 | $1,000 |
-| $1,234.00 | $1,000 |
-| $0.101 | $0.10 |
-| today I ate 1,234 hotdogs | today I ate 1,000 hotdogs |
+| `"1234"` | `"1,000"` |
+| `"$1234"` | `"$1,000"` |
+| `"$1,234.00"` | `"$1,000"` |
+| `"$0.101"` | `"$0.10"` |
+| `"today I ate 1,234 hotdogs"` | `"today I ate 1,000 hotdogs"` |
 
 The write-back applies one style to every number. It always adds US group marks, so "1234" gains a comma it never had, and it trims trailing zeros, except that a currency amount that keeps a fraction shows at least two decimals (currency padding).
