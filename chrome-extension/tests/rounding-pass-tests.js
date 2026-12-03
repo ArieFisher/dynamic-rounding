@@ -2276,7 +2276,7 @@ const KEY_STATS_OPTS = Object.assign({}, PATCH_GRID_OPTS, { simplifyDates: true 
 
 // ---------------------------------------------------------------------------
 // A grid the page removes: the teardown disconnects its re-apply observer
-// and cancels its pending timer.
+// and cancels its settle wait.
 // ---------------------------------------------------------------------------
 (function reapplyObserver_aRemovedGridTearsDown() {
   let ctx;
@@ -2307,7 +2307,7 @@ const KEY_STATS_OPTS = Object.assign({}, PATCH_GRID_OPTS, { simplifyDates: true 
       reapplyObservers.has(grid.wrapperEl), false);
     eq('re-apply observer removed grid: the teardown deletes the timer entry',
       reapplyTimers.has(grid.wrapperEl), false);
-    eq('re-apply observer removed grid: the teardown cancels the pending timer',
+    eq('re-apply observer removed grid: the teardown cancels the settle wait',
       pendingTimers.filter(function(t) { return !t.cancelled; }).length, 0);
   } finally {
     restoreVirtGridGlobals(ctx);

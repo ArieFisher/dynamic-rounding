@@ -1,9 +1,9 @@
-// Table registration: the load-time scan, the added-element pass, pending tables, and the removal sweep (content.js).
+// Table registration: the load-time scan, the added-node pass, pending tables, and the removal sweep (content.js).
 
 // ---------------------------------------------------------------------------
-// content.js registerIfNew — the right-click call-site
-// wrapper. It registers the table and builds the table pillbox, but only for
-// a first-time (isNew) discovery.
+// A table the right-click finds for the first time registers and gets a
+// table pillbox; a table the right-click finds as registered does not
+// register again.
 // ---------------------------------------------------------------------------
 (function registerIfNew_newGridRegistersWithTablePillbox() {
   withFindTargetEnv([], function() {
@@ -1270,7 +1270,7 @@ function makePlainBox(child) {
       timers.filter((t) => !t.cancelled).length, 0);
     eq('pending: removing the pending root itself drops the pending root',
       freshPendingRoots.has(rootItself), false);
-    eq('pending: the pending timer map holds nothing for either root',
+    eq('pending: the settle wait map holds nothing for either root',
       [global.__pending_pendingRetestTimers.has(root),
         global.__pending_pendingRetestTimers.has(rootItself)], [false, false]);
   } finally {
