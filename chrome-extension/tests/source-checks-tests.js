@@ -1028,7 +1028,7 @@
     ctx.listeners.menuClicked({ menuItemId: 'dr-menu-toggle-sidebar' }, { id: WORKER_HARNESS_TAB });
   }
 
-  // --- The menu holds two fixed labels. ---
+  // --- The menu toggle and the menu toggle with sidebar carry fixed labels. ---
   (function menuItemsCarryFixedLabels() {
     const { listeners, created } = loadBackground();
     if (listeners.installed) listeners.installed();

@@ -3947,7 +3947,7 @@ function captureAdapterFor(table) {
 // The service worker: background.js evaluated against a capturing stub
 // ---------------------------------------------------------------------------
 
-// The tab every worker harness click and tab-in-front lookup names.
+// The tab ID of every worker harness click and of the stub's tab-in-front lookup.
 const WORKER_HARNESS_TAB = 7;
 const WORKER_HARNESS_ORIGIN = 'chrome-extension://worker-harness/';
 

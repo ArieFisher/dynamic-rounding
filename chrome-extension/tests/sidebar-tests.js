@@ -25,15 +25,15 @@
   // just the content script.
   const SIDEBAR_STATE_NAMES = /sidebarOpen|isSidebarOpen|setSidebarOpen|state:sidebarOpenChanged/;
   const namesSidebarState = (src) => SIDEBAR_STATE_NAMES.test(src);
-  eq('sidebar-state removal: app/model.js declares no sidebar-open field',
+  eq('no sidebar-open value: app/model.js declares no sidebar-open field',
     namesSidebarState(modelSrc), false);
-  eq('sidebar-state removal: the content-script stack names no sidebar-open value',
+  eq('no sidebar-open value: the content-script stack holds no sidebar-open value',
     namesSidebarState(contentSrc), false);
-  eq('sidebar-state removal: sidebar.js names no sidebar-open value',
+  eq('no sidebar-open value: sidebar.js holds no sidebar-open value',
     namesSidebarState(sidebarSrc), false);
-  eq('sidebar-state removal: background.js names no sidebar-open value',
+  eq('no sidebar-open value: background.js holds no sidebar-open value',
     namesSidebarState(fs.readFileSync(path.join(__dirname, 'background.js'), 'utf8')), false);
-  eq('sidebar-state removal: a reintroduced sidebarOpened field still fails the scan',
+  eq('no sidebar-open value: a reintroduced sidebarOpened field still fails the scan',
     namesSidebarState('let sidebarOpened = false;'), true);
 })();
 
