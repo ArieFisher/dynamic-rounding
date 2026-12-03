@@ -2,7 +2,8 @@
 
 /**
  * The table pillbox view: the table pillbox's geometry, styles, creation and
- * positioning, and the flash and pulse highlights.
+ * positioning, the placement record read, the ancestor walk that content.js
+ * also calls, and the flash and pulse highlights.
  *
  * Module-level state here is drawing state only: button elements, resize
  * observers, and once-only flags. The registry and the active table are held
@@ -32,8 +33,9 @@ const TABLE_PILLBOX_AUTO_COLLAPSE_MS = 3000;
 // 100 ancestors deep. Ancestors past the cap count as cutting off nothing, and
 // the placement record leaves them out of its chain.
 const TABLE_PILLBOX_CLIP_WALK_CAP = 100;
-// The view places the table pillbox after this wait, so the page's entrance
-// animations and centering have run before it measures the table's box.
+// The view places the table pillbox again after this wait, so the page's
+// entrance animations and centering have run before it measures the table's
+// box.
 const TABLE_PILLBOX_POSITION_DELAY_MS = 150;
 // Must stay longer than both runs of the drExtRangePulse animation, so the
 // animation ends first.
@@ -140,13 +142,16 @@ function ensureTablePillboxStyleInjected() {
   tablePillboxStyleInjected = true;
 }
 
-// Calls visit on each ancestor the clip walk reads, from the table's parent
-// up, and stops when visit returns true. The walk follows parentElement alone,
-// so it ends at a shadow root, and it stops at the page body, whose overflow
-// the window scroll covers. Returns true when the cap left ancestors unread.
-// It builds no list, because the positioning runs it on every scroll.
-function walkClipAncestors(table, visit) {
-  let el = table.parentElement;
+// Calls visit on each ancestor of start, from its parent up, and stops when
+// visit returns true. isTablePillboxSpotClipped and readTablePillboxPlacement
+// pass a table; readElementChain in content.js, which builds the redacted
+// capture's element chain, passes the right-clicked element. The walk follows
+// parentElement alone, so it ends at a shadow root, and it stops at the page
+// body, whose overflow the window scroll covers. Returns true when the cap left
+// ancestors unread. It builds no list, because the positioning runs it on
+// every scroll.
+function walkClipAncestors(start, visit) {
+  let el = start.parentElement;
   for (let i = 0; el && el !== document.body; i++) {
     if (i === TABLE_PILLBOX_CLIP_WALK_CAP) return true;
     if (visit(el)) return false;
@@ -155,9 +160,10 @@ function walkClipAncestors(table, visit) {
   return false;
 }
 
-// The table pillbox sits in the page body, outside every page area, so
-// positionTablePillbox hides it while its spot is out of a page area's view.
-// x and y are window coordinates.
+// The table pillbox sits in the page body, outside every page area, so no box
+// around the table cuts it off. positionTablePillbox shows it only while its
+// spot sits inside every box around the table that cuts off its content, every
+// page area included. x and y are window coordinates.
 function isTablePillboxSpotClipped(table, x, y) {
   let clipped = false;
   walkClipAncestors(table, (el) => {
@@ -181,11 +187,12 @@ function windowScrollOffset() {
   };
 }
 
-// The one computation of where the table pillbox goes and whether it hides.
-// The positioning and the placement record both read it, so the record states
-// what the view computed, never a second estimate of it. spotX and spotY are
-// the centre of the dot, over the table's top-right corner, in window
-// coordinates. hiddenReason is null when the table pillbox shows.
+// The one computation of where the table pillbox goes and whether it hides,
+// for the positioning and the placement record alike; docs/design.md ("A
+// capture records where each table pillbox goes and where the browser drew
+// it") holds the reason. spotX and spotY are the centre of the dot, over the
+// table's top-right corner, in window coordinates. hiddenReason is null when
+// the table pillbox shows.
 function computeTablePillboxPlacement(table) {
   const rect = table.getBoundingClientRect();
   const spotX = rect.right + TABLE_PILLBOX_DOT_OVERHANG_PX - TABLE_PILLBOX_DOT_PX / 2;
@@ -331,8 +338,6 @@ function createTablePillbox(table) {
       });
     });
   }
-
-  return button;
 }
 
 // A settings write can register a table that has no table pillbox, so the
@@ -423,10 +428,7 @@ function flashRangePulse(table, ranges) {
   for (let r = 0; r < adapterRows.length; r++) {
     const cells = adapterRows[r].getCells();
     for (let c = 0; c < cells.length; c++) {
-      // The cell's grid column, the same number the rounding pass gates on,
-      // so the pulse frames the cells the range expression actually rounds
-      // even where a merged cell moves a cell away from its position in the
-      // row read.
+      // The grid column, the same number the rounding pass gates on.
       if (isInRanges(r, cells[c].columnIndex, ranges)) {
         matchedCells.push(cells[c].el);
       }

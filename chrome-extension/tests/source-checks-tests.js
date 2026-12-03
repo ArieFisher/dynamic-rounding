@@ -139,7 +139,7 @@
     /chrome\.storage/.test(sidebarJsSource), false);
 })();
 
-// --- Static analysis: all new functions are defined ---
+// --- Static analysis: the functions the table pillbox calls are defined ---
 
 (function tablePillbox_staticAnalysis() {
   eq('table-pillbox: DR_MODEL.isTableOn is defined',
@@ -158,9 +158,10 @@
     typeof removeTablePillbox, 'function');
 })();
 
-// --- Regression guard: content.js declares the new infrastructure ---
+// --- Regression guard: the content-script source declares the table pillbox's
+// functions, view map, and CSS class ---
 
-(function tablePillbox_contentJsDeclarations() {
+(function tablePillbox_contentScriptDeclarations() {
   // Table pillbox infrastructure lives in table-pillbox-view.js;
   // scan the combined content-script source so the contract is location-agnostic.
   const src = allContentSrc;
@@ -188,13 +189,14 @@
 (function accessibility_focusVisibleCSS() {
   const src = allContentSrc; // table pillbox CSS lives in table-pillbox-view.js
 
-  eq('accessibility: content.js CSS contains :focus-visible selector',
+  eq('accessibility: the content-script source contains a :focus-visible selector',
     src.includes(':focus-visible'), true);
 
   // Verify that some :focus-visible rule contains outline and !important.
-  // The CSS template in content.js uses ${…} interpolation, so we search
-  // for a line that contains both ':focus-visible' and 'outline' and '!important'
-  // (they may be on the same line in the source, possibly spanning a template expression).
+  // The CSS template in table-pillbox-view.js uses ${…} interpolation, so we
+  // search for a line that contains both ':focus-visible' and 'outline' and
+  // '!important' (they may be on the same line in the source, possibly
+  // spanning a template expression).
   const lines = src.split('\n');
   const focusOutlineLine = lines.find(l =>
     l.includes(':focus-visible') && l.includes('outline'));

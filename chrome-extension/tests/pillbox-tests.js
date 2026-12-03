@@ -190,46 +190,32 @@
 
 // --- A table pillbox redraw sets aria-pressed to the table's on/off value ---
 
-(function tablePillbox_syncTablePillbox_ariaFalseWhenNotRounded() {
-  const table = makeTablePillboxTestTable([{ tag: 'td', text: '1,000' }]);
-  const button = injectTablePillboxEntry(table);
-  button.setAttribute('aria-pressed', 'true'); // pre-set to true to confirm it gets corrected
+// A registry record accompanies the simplified marker: production rounded and
+// showing-original states always carry one (roundTable writes it; the
+// keepEntry restore preserves it). A marker with no record is the
+// unrestorable re-injection state, tested in the re-injection suite. Each
+// button starts at the opposite aria-pressed value, so the redraw must change
+// it.
+(function tablePillboxRedraw_ariaPressedMatchesOnOffValue() {
+  const cases = [
+    { name: 'a redraw on a fresh table', marked: false, on: false, expected: 'false' },
+    { name: 'a redraw on a table that is on', marked: true, on: true, expected: 'true' },
+    { name: 'a redraw on a marked table that is off', marked: true, on: false, expected: 'false' },
+  ];
+  for (const { name, marked, on, expected } of cases) {
+    const table = makeTablePillboxTestTable([{ tag: 'td', text: '1,000' }]);
+    const button = injectTablePillboxEntry(table);
+    button.setAttribute('aria-pressed', expected === 'true' ? 'false' : 'true');
+    if (marked) {
+      table._cells[0].classList.add('dr-ext-rounded');
+      DR_MODEL.setTableOriginal(table, table._cells[0], { value: '1,000', pieces: [{ text: '1,000', written: '1,000' }] });
+    }
+    if (on) DR_MODEL.setTableSettings(table, { enabled: true }, 'page');
 
-  syncTablePillbox(table);
-  eq('table-pillbox: a redraw on a fresh table sets aria-pressed="false"',
-    button.getAttribute('aria-pressed'), 'false');
-})();
-
-(function tablePillbox_syncTablePillbox_ariaTrueWhenRounded() {
-  const table = makeTablePillboxTestTable([{ tag: 'td', text: '1,000' }]);
-  const button = injectTablePillboxEntry(table);
-  button.setAttribute('aria-pressed', 'false'); // pre-set to false to confirm it gets corrected
-
-  // Mark table as rounded. A registry record accompanies the marker:
-  // production rounded/showing-original states always carry one (roundTable
-  // writes it; the keepEntry restore preserves it). A marker WITHOUT a
-  // record is the unrestorable re-injection state, tested in the
-  // re-injection suite.
-  table._cells[0].classList.add('dr-ext-rounded');
-  DR_MODEL.setTableOriginal(table, table._cells[0], { value: '1,000', pieces: [{ text: '1,000', written: '1,000' }] });
-  DR_MODEL.setTableSettings(table, { enabled: true }, 'page');
-
-  syncTablePillbox(table);
-  eq('table-pillbox: a redraw on a table that is on sets aria-pressed="true"',
-    button.getAttribute('aria-pressed'), 'true');
-})();
-
-(function tablePillbox_syncTablePillbox_ariaFalseWhenShowingOriginal() {
-  const table = makeTablePillboxTestTable([{ tag: 'td', text: '1,000' }]);
-  const button = injectTablePillboxEntry(table);
-  table._cells[0].classList.add('dr-ext-rounded');
-  // Registry record present — see tablePillbox_syncTablePillbox_ariaTrueWhenRounded.
-  DR_MODEL.setTableOriginal(table, table._cells[0], { value: '1,000', pieces: [{ text: '1,000', written: '1,000' }] });
-  button.setAttribute('aria-pressed', 'true');
-
-  syncTablePillbox(table);
-  eq('table-pillbox: a redraw on a marked table that is off sets aria-pressed="false"',
-    button.getAttribute('aria-pressed'), 'false');
+    syncTablePillbox(table);
+    eq(`table-pillbox: ${name} sets aria-pressed="${expected}"`,
+      button.getAttribute('aria-pressed'), expected);
+  }
 })();
 
 // --- A redraw of a table with no table pillbox ---
@@ -558,7 +544,7 @@
   clickHandlers.forEach(fn => fn({ stopPropagation() {}, type: 'click' }));
 
   // After click: table shows originals, aria-pressed='false'
-  eq('accessibility: button click (mouse, was-rounded) sets aria-pressed="false"',
+  eq('accessibility: a mouse click on the table pillbox of a table that is on sets aria-pressed="false"',
     buttonEl.getAttribute('aria-pressed'), 'false');
 })();
 
@@ -615,73 +601,42 @@
   } finally {
     unsubscribe();
   }
-  eq('table pillbox: the Enter key handler publishes no toggle', published.length, 0);
-  eq('table pillbox: the Enter key handler calls no click', clickCalls, 0);
-  eq('table pillbox: the Enter key handler keeps the key event off the page', stopCalls, 1);
+  eq('table pillbox: an Enter keydown publishes no toggle intent', published.length, 0);
+  eq('table pillbox: an Enter keydown triggers no click', clickCalls, 0);
+  eq('table pillbox: an Enter keydown does not reach the page', stopCalls, 1);
 })();
 
 // ---------------------------------------------------------------------------
 // A hidden table hides its table pillbox
 // ---------------------------------------------------------------------------
-//
-// positionTablePillbox sets the button's display to 'none' when the table has
-// no box or is invisible, and to '' when the table is visible.
-//
-// All three tests stub window.getComputedStyle (and/or the rect) then restore
-// the original before returning, so surrounding tests are unaffected.
-
-// visibility:hidden (computed style) → buttonEl.style.display === 'none'
-(function visGate_visibilityHidden() {
-  const origGetComputedStyle = global.window.getComputedStyle;
-  global.window.getComputedStyle = () => ({ display: 'block', visibility: 'hidden' });
-
-  const table = {
-    getBoundingClientRect() { return { width: 400, height: 200, top: 100, right: 500, bottom: 300, left: 100 }; },
-  };
-  const buttonEl = { style: {} };
-
-  positionTablePillbox(table, buttonEl);
-
-  global.window.getComputedStyle = origGetComputedStyle;
-
-  eq('a table with visibility hidden hides its table pillbox',
-    buttonEl.style.display, 'none');
-})();
-
-// zero-area bounding rect → buttonEl.style.display === 'none'
-(function visGate_zeroAreaRect() {
-  // No need to override getComputedStyle — default stub returns visible style.
-  const table = {
-    getBoundingClientRect() { return { width: 0, height: 0, top: 0, right: 0, bottom: 0, left: 0 }; },
-  };
-  const buttonEl = { style: {} };
-
-  positionTablePillbox(table, buttonEl);
-
-  eq('a table with a zero-area box hides its table pillbox',
-    buttonEl.style.display, 'none');
-})();
-
-// normal rect + no hiding → buttonEl.style.display === '' (visible)
-(function visGate_normalVisible() {
-  // Default getComputedStyle stub returns display:block / visibility:visible.
-  const origScrollX = global.window.scrollX;
-  const origScrollY = global.window.scrollY;
-  global.window.scrollX = 0;
-  global.window.scrollY = 0;
-
-  const table = {
-    getBoundingClientRect() { return { width: 400, height: 200, top: 100, right: 500, bottom: 300, left: 100 }; },
-  };
-  const buttonEl = { style: {} };
-
-  positionTablePillbox(table, buttonEl);
-
-  global.window.scrollX = origScrollX;
-  global.window.scrollY = origScrollY;
-
-  eq('a visible table shows its table pillbox',
-    buttonEl.style.display, '');
+(function hiddenTable_tablePillboxDisplayMatchesVisibility() {
+  const SHOWN_BOX = { width: 400, height: 200, top: 100, right: 500, bottom: 300, left: 100 };
+  const cases = [
+    { name: 'a table with visibility hidden hides its table pillbox',
+      box: SHOWN_BOX, visibility: 'hidden', expected: 'none' },
+    { name: 'a table with a zero-area box hides its table pillbox',
+      box: { width: 0, height: 0, top: 0, right: 0, bottom: 0, left: 0 }, visibility: null, expected: 'none' },
+    { name: 'a visible table shows its table pillbox',
+      box: SHOWN_BOX, visibility: null, expected: '' },
+  ];
+  for (const { name, box, visibility, expected } of cases) {
+    const origGetComputedStyle = global.window.getComputedStyle;
+    const origScrollX = global.window.scrollX;
+    const origScrollY = global.window.scrollY;
+    if (visibility) global.window.getComputedStyle = () => ({ display: 'block', visibility });
+    global.window.scrollX = 0;
+    global.window.scrollY = 0;
+    const table = { getBoundingClientRect() { return box; } };
+    const buttonEl = { style: {} };
+    try {
+      positionTablePillbox(table, buttonEl);
+    } finally {
+      global.window.getComputedStyle = origGetComputedStyle;
+      global.window.scrollX = origScrollX;
+      global.window.scrollY = origScrollY;
+    }
+    eq(name, buttonEl.style.display, expected);
+  }
 })();
 
 // ---------------------------------------------------------------------------
@@ -1459,12 +1414,11 @@ const PLACEMENT_TABLE_RECT = { top: 200, bottom: 500, left: 100, right: 900, wid
 // A press on another table's table pillbox moves the active table
 // =============================================================================
 //
-// Helper: create a real table pillbox via createTablePillbox with DOM stubs,
-// then return { buttonEl, sentMessages } so callers can dispatch events and
-// inspect chrome.runtime.sendMessage calls.
-//
-// The caller is responsible for resetting lastRightClickedTable before and
-// after each sub-test, and for restoring chrome.runtime.sendMessage.
+// Each test builds a real table pillbox with createTablePillboxWithSpies
+// (helpers.js), which returns the button, and captures
+// chrome.runtime.sendMessage itself. Each test sets lastRightClickedTable
+// before the press, and resets it and restores chrome.runtime.sendMessage
+// after.
 
 // ---------------------------------------------------------------------------
 // A click on a different table's table pillbox → that table becomes active,
@@ -1702,18 +1656,16 @@ const PLACEMENT_TABLE_RECT = { top: 200, bottom: 500, left: 100, right: 900, wid
 })();
 
 // ---------------------------------------------------------------------------
-// Clicking the table pillbox while the sidebar is open sends the
-//      settings notice for the active table, and the sidebar's
-//      handler for it redraws the switch from the notice's settings.
+// Clicking the table pillbox while the sidebar is open sends the settings
+// notice for the active table, and the sidebar's handler for it redraws the
+// sidebar pillbox from the notice's settings.
 //
-// Unit test strategy:
-//   Part A — the press: verify the settings notice goes out, marking the
-//     active table and carrying the new on/off value.
-//   The sidebar suite drives the sidebar's handler for the notice through its
-//   harness.
+// This test checks the press: the settings notice goes out, marks a page-side
+// writer, and carries the new on/off value. The sidebar suite drives the
+// sidebar's handler for the notice through its harness.
 // ---------------------------------------------------------------------------
 
-(function tablePillbox_partA_settingsNoticeOnActiveTable() {
+(function tablePillbox_clickOnActiveTable_sendsSettingsNoticeWithNewOnOffValue() {
   // Capture sendMessage calls.
   const sent = [];
   const origSend = global.chrome.runtime.sendMessage;
@@ -1739,12 +1691,12 @@ const PLACEMENT_TABLE_RECT = { top: 200, bottom: 500, left: 100, right: 900, wid
   lastRightClickedTable = null;
 
   const notice = sent.find(m => m.topic === 'state:settingsChanged');
-  eq('part-A: the settings notice is sent when the pressed table is the active one',
+  eq('the settings notice is sent when the pressed table is the active one',
     notice !== undefined, true);
-  eq('part-A: the notice marks a page-side writer',
+  eq('the notice marks a page-side writer',
     notice && notice.source, 'page');
   // After click on a fresh table, it becomes rounded → enabled should be true.
-  eq('part-A: the notice carries the new on/off value (true after first click)',
+  eq('the notice carries the new on/off value (true after first click)',
     notice && notice.settings.enabled, true);
 })();
 
@@ -2446,13 +2398,12 @@ const PLACEMENT_TABLE_RECT = { top: 200, bottom: 500, left: 100, right: 900, wid
 })();
 
 // ---------------------------------------------------------------------------
-// The range pulse numbers rows the same way
-// the engine gates them — by literal row number — so on a rowgroup grid the
-// pulse frames the rows the engine actually touches, not the rows one slot
-// below them.
+// The range pulse numbers rows the same way the rounding pass gates them, by
+// literal row number, so on a grid with a row group the pulse frames the rows
+// the rounding pass rounds, not the rows one slot below them.
 // ---------------------------------------------------------------------------
-(function gridLiteralNumbering_rangePulseFramesEngineRows() {
-  // Table-10 shape: header row outside the rowgroup, two data rows inside.
+(function gridWithRowGroup_rangeOverFirstDataRow_pulseFramesThatRow() {
+  // Table-10 shape: header row outside the row group, two data rows inside.
   // The data rows are literal rows 2 and 3 (indices 1 and 2).
   const g = makeRowgroupRoleGrid(
     ['Region', 'Q1'],
@@ -2485,19 +2436,19 @@ const PLACEMENT_TABLE_RECT = { top: 200, bottom: 500, left: 100, right: 900, wid
   global.setTimeout = () => 0;
 
   // Range naming literal row 2 only (index 1) — the first data row, the one
-  // the engine rounds first under the shipped defaults.
+  // the rounding pass rounds first under the shipped defaults.
   flashRangePulse(g.wrapperEl, [{ rowMin: 1, rowMax: 1, colMin: 0, colMax: 1 }]);
 
   global.document.createElement = origCreateElement;
   global.document.body = origBody;
   global.setTimeout = origSetTimeout;
 
-  eq('range-pulse literal: the overlay frames the FIRST data row (literal row 2), matching the engine',
+  eq('range-pulse literal: the overlay frames the FIRST data row (literal row 2), matching the rounding pass',
     overlay && { top: overlay.style.top, height: overlay.style.height },
     { top: '0px', height: '20px' });
 })();
 
-// --- The range pulse frames the cells the engine rounds ---
+// --- The range pulse frames the cells the rounding pass rounds ---
 
 (function theRangePulseFramesTheGridColumn() {
   const table = makeMergedSpanTable();
@@ -2521,7 +2472,7 @@ const PLACEMENT_TABLE_RECT = { top: 200, bottom: 500, left: 100, right: 900, wid
   global.setTimeout = () => 0;
 
   try {
-    // Column B of the third row alone: the cell the engine rounds there.
+    // Column B of the third row alone: the cell the rounding pass rounds there.
     flashRangePulse(table, [{ rowMin: 2, rowMax: 2, colMin: 1, colMax: 1 }]);
   } finally {
     global.document.createElement = origCreateElement;
@@ -2539,7 +2490,7 @@ const PLACEMENT_TABLE_RECT = { top: 200, bottom: 500, left: 100, right: 900, wid
 // The reason the pulse reads cells through the table adapter sits on
 // flashRangePulse in table-pillbox-view.js.
 // ---------------------------------------------------------------------------
-(function tablePillboxSplit_rangeFlashWorksOnGrids() {
+(function divGrid_pulseOverOneColumn_framesThatColumnsCells() {
   // 2x2 div-based grid (no ARIA roles, no vendor classes — the plain
   // fallback shape GridAdapter already supports elsewhere in this suite).
   const grid = makeGridWrapper([
