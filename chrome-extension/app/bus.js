@@ -55,8 +55,9 @@ const DR_BUS = (function () {
     'request:applySettings': { family: REQUEST, route: ROUTE_TAB },
     'request:activeTable': { family: REQUEST, route: ROUTE_TAB },
     'request:captureState': { family: REQUEST, route: ROUTE_TAB },
-    // The service worker's topics: a click on the menu toggle, and the pull
-    // of a redacted capture, which the content script answers.
+    // The service worker's topics: a click on the menu toggle or the menu
+    // toggle with sidebar, and the pull of a redacted capture, which the
+    // content script answers.
     'intent:menuClicked': { family: INTENT, route: ROUTE_TAB },
     'request:redactedCapture': { family: REQUEST, route: ROUTE_TAB },
     // The content script's topics for the sidebar. The content script has no
@@ -106,8 +107,9 @@ const DR_BUS = (function () {
 
   // Chrome attaches a sender record to every arriving message. The bus passes
   // on one fact from it, the tab ID of the tab a content script sent from,
-  // and keeps the rest of Chrome's record out of its own contract.
-  // The sidebar compares it with its bound tab's tab ID.
+  // and keeps the rest of Chrome's record out of its own contract. The sidebar
+  // compares it with its bound tab's tab ID. A payload cannot carry that tab
+  // ID, because a content script does not hold its own.
   function senderTabId(sender) {
     return sender && sender.tab && typeof sender.tab.id === 'number' ? sender.tab.id : null;
   }
@@ -152,18 +154,9 @@ const DR_BUS = (function () {
     }
   }
 
-  function relay(topic, payload, route, opts) {
-    if (route === ROUTE_EXTENSION_PAGES) {
-      sendToExtensionPages(encodeMessage(topic, payload));
-      return;
-    }
-    sendToTab(topic, payload, opts, null);
-  }
-
-  function sendToExtensionPages(message) {
-    if (typeof chrome.runtime.sendMessage !== 'function') return;
+  function sendToExtensionPages(topic, payload) {
     try {
-      chrome.runtime.sendMessage(message, () => {
+      chrome.runtime.sendMessage(encodeMessage(topic, payload), () => {
         // Read lastError only to consume it: with no extension page open
         // there is no receiver, and an unread lastError logs Chrome's
         // "Unchecked runtime.lastError" warning.
@@ -182,8 +175,8 @@ const DR_BUS = (function () {
 
   // A tab-routed send needs a tab ID. A caller holding one passes it as
   // opts.tabId: the service worker does, for the right-clicked tab, and the
-  // sidebar does, for its bound tab. Otherwise the bus
-  // queries the tab in front of the current window.
+  // sidebar does, for its bound tab. Otherwise the bus queries the tab in
+  // front of the current window.
   //
   // onAnswer, when given, receives the responder's answer, or undefined on
   // every failure path after the chrome.tabs check.
@@ -242,7 +235,11 @@ const DR_BUS = (function () {
       deliverLocally(topic, payload, null);
       const route = TOPICS[topic].route;
       if (!route || typeof chrome === 'undefined' || !chrome.runtime) return;
-      relay(topic, payload, route, opts);
+      if (route === ROUTE_EXTENSION_PAGES) {
+        sendToExtensionPages(topic, payload);
+      } else {
+        sendToTab(topic, payload, opts, null);
+      }
     });
   }
 
@@ -276,9 +273,7 @@ const DR_BUS = (function () {
   //
   // The callback receives the responder's answer, or undefined when nothing
   // answered: no tab, no content script on it, or no responder registered
-  // there. The absence arrives immediately, with no waiting period. The
-  // sidebar falls back to the shipped defaults and to the unbound state on
-  // that absence.
+  // there. The absence arrives immediately, with no waiting period.
   //
   // In a context with no chrome.tabs, request() passes undefined to the
   // callback rather than throwing the way a tab-routed publish does. A lost
@@ -312,9 +307,8 @@ const DR_BUS = (function () {
       // close the publisher's callback on behalf of a context holding no
       // answer.
       if (!responder) return;
-      // The responder counts as one level of the publish depth, so a publish
-      // nested under it counts from there. The one-way branch above counts no
-      // level: a publish from a subscriber it reaches starts at depth 1.
+      // A cycle from one responder to another never passes through publish(),
+      // so this guard alone limits it.
       withDepthGuard('responding to', topic, () => {
         sendResponse(responder(payload, { tabId }));
       });

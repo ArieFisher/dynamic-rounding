@@ -164,7 +164,7 @@
 // ---------------------------------------------------------------------------
 // The application model (app/model.js, DR_MODEL)
 // and the typed event bus (app/bus.js, DR_BUS): one declaration per file, the
-// topic table, an intent publish that sets the active table, the active table
+// topic list, an intent publish that sets the active table, the active table
 // surviving a sidebar reconnect, and no file writing another file's variables
 // or the model's fields.
 // ---------------------------------------------------------------------------
@@ -206,8 +206,9 @@
      'state:errorRecorded',
      // The sidebar's three requests, each answered by the tab's content script.
      'request:applySettings', 'request:activeTable', 'request:captureState',
-     // The service worker's two: the menu toggle's click, and the pull of a
-     // redacted capture, answered by the tab's content script.
+     // The service worker's two: a click on the menu toggle or the menu
+     // toggle with sidebar, and the pull of a redacted capture, answered by
+     // the tab's content script.
      'intent:menuClicked', 'request:redactedCapture',
      // The content script's six reports to the sidebar, the settings
      // notice among them.
@@ -215,7 +216,7 @@
      'state:rangeError', 'state:rangeOk',
      'state:previewSamplesChanged'].sort());
 
-  // Every moved topic, each with the family and route the topic table states.
+  // Every moved topic, each with the family and route the topic list states.
   // A route is the one fact that determines which contexts a publish reaches,
   // so a wrong one here delivers to the wrong audience in silence.
   const WORKER_TOPICS = {
