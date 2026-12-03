@@ -685,7 +685,7 @@
   const roundingSrc = sourceByName('lib/dr-number/rounding.js');
   const readerSrc = sourceByName('lib/dr-number/reader.js');
   if (constantsCode === null || roundingSrc === null || readerSrc === null || busCode === null) {
-    eq('settings publish delivery: source files (defaults/rounding/reader/bus) present in manifest',
+    eq('settings publish delivery: source files (constants/rounding/reader/bus) present in manifest',
       false, true);
     return;
   }
@@ -847,7 +847,7 @@
   const roundingSrc = sourceByName('lib/dr-number/rounding.js');
   const readerSrc = sourceByName('lib/dr-number/reader.js');
   if (constantsCode === null || roundingSrc === null || readerSrc === null || busCode === null) {
-    eq('reopen-bound: source files (defaults/rounding/reader/bus) present in manifest',
+    eq('reopen-bound: source files (constants/rounding/reader/bus) present in manifest',
       false, true);
     return;
   }
@@ -964,7 +964,7 @@
 (function issue251_tableSwitchMirrorsModelSettings() {
   const h = makeIssue251SidebarHarness();
   if (!h) {
-    eq('switch-pull: source files (defaults/rounding/reader/bus) present in manifest',
+    eq('switch-pull: source files (constants/rounding/reader/bus) present in manifest',
       false, true);
     return;
   }
@@ -1001,7 +1001,7 @@
 (function issue251_previewRefreshMirrorsModelSettings() {
   const h = makeIssue251SidebarHarness();
   if (!h) {
-    eq('refresh-pull: source files (defaults/rounding/reader/bus) present in manifest',
+    eq('refresh-pull: source files (constants/rounding/reader/bus) present in manifest',
       false, true);
     return;
   }
@@ -1151,7 +1151,7 @@ const ISSUE328_PAGE_SETTINGS = Object.assign({}, DR_DEFAULTS,
 (function issue328_aPageNoticeForTheActiveTableRedrawsTheSidebar() {
   const h = makeIssue251SidebarHarness();
   if (!h) {
-    eq('settings notice: source files (defaults/rounding/reader/bus) present in manifest', false, true);
+    eq('settings notice: source files (constants/rounding/reader/bus) present in manifest', false, true);
     return;
   }
   try {
@@ -1182,7 +1182,7 @@ const ISSUE328_PAGE_SETTINGS = Object.assign({}, DR_DEFAULTS,
 (function issue328_theSidebarSkipsItsOwnNotices() {
   const h = makeIssue251SidebarHarness();
   if (!h) {
-    eq('settings notice skip: source files (defaults/rounding/reader/bus) present in manifest', false, true);
+    eq('settings notice skip: source files (constants/rounding/reader/bus) present in manifest', false, true);
     return;
   }
   try {
@@ -1206,7 +1206,7 @@ const ISSUE328_PAGE_SETTINGS = Object.assign({}, DR_DEFAULTS,
 (function issue328_rightClickActivationPullsTheSettings() {
   const h = makeIssue251SidebarHarness();
   if (!h) {
-    eq('activation pull: source files (defaults/rounding/reader/bus) present in manifest', false, true);
+    eq('activation pull: source files (constants/rounding/reader/bus) present in manifest', false, true);
     return;
   }
   try {
@@ -1238,7 +1238,7 @@ const SINGLE_READ_SAMPLES = {
 (function singleRead_aRedrawSendsOneRequestAndDrawsFromItsAnswer() {
   const h = makeIssue251SidebarHarness();
   if (!h) {
-    eq('single read: source files (defaults/rounding/reader/bus) present in manifest', false, true);
+    eq('single read: source files (constants/rounding/reader/bus) present in manifest', false, true);
     return;
   }
   try {
@@ -1275,7 +1275,7 @@ const SINGLE_READ_SAMPLES = {
 (function singleRead_anEchoKeepsANewerControlAndRefreshesTheLensPreview() {
   const h = makeIssue251SidebarHarness();
   if (!h) {
-    eq('echo keeps control: source files (defaults/rounding/reader/bus) present in manifest', false, true);
+    eq('echo keeps control: source files (constants/rounding/reader/bus) present in manifest', false, true);
     return;
   }
   try {
@@ -1313,7 +1313,7 @@ const SINGLE_READ_SAMPLES = {
 (function unbound_aSidebarThatNoPageAnswersShowsThePromptWithOptionsDisabled() {
   const h = makeIssue251SidebarHarness({ pageAnswers: false });
   if (!h) {
-    eq('unbound: source files (defaults/rounding/reader/bus) present in manifest', false, true);
+    eq('unbound: source files (constants/rounding/reader/bus) present in manifest', false, true);
     return;
   }
   try {
@@ -1357,7 +1357,7 @@ const SINGLE_READ_SAMPLES = {
 (function lensControl_anAnswerWithOffsetsPlacesEachThumbAtItsStopColumn() {
   const h = makeIssue251SidebarHarness();
   if (!h) {
-    eq('lens thumbs: source files (defaults/rounding/reader/bus) present in manifest', false, true);
+    eq('lens thumbs: source files (constants/rounding/reader/bus) present in manifest', false, true);
     return;
   }
   try {
@@ -1956,7 +1956,7 @@ const SINGLE_READ_SAMPLES = {
   (function sidebarPageWithNoTabsInterface() {
     const h = makeIssue251SidebarHarness({ noTabs: true });
     if (!h) {
-      eq('bound tab page: source files (defaults/rounding/reader/bus) present in manifest', false, true);
+      eq('bound tab page: source files (constants/rounding/reader/bus) present in manifest', false, true);
       return;
     }
     try {
@@ -2079,7 +2079,7 @@ const SINGLE_READ_SAMPLES = {
 (function sidebarBodyClickSendsNoSettingsWrite() {
   const h = makeIssue251SidebarHarness();
   if (!h) {
-    eq('body click: source files (defaults/rounding/reader/bus) present in manifest', false, true);
+    eq('body click: source files (constants/rounding/reader/bus) present in manifest', false, true);
     return;
   }
   try {
@@ -2098,7 +2098,7 @@ const SINGLE_READ_SAMPLES = {
 (function sidebarSwitchLabelClickSendsOneSettingsWrite() {
   const h = makeIssue251SidebarHarness();
   if (!h) {
-    eq('label click: source files (defaults/rounding/reader/bus) present in manifest', false, true);
+    eq('label click: source files (constants/rounding/reader/bus) present in manifest', false, true);
     return;
   }
   try {
@@ -2121,7 +2121,7 @@ const SINGLE_READ_SAMPLES = {
 (function sidebarBodyClickKeepsTheUnboundPrompt() {
   const h = makeIssue251SidebarHarness();
   if (!h) {
-    eq('unbound body click: source files (defaults/rounding/reader/bus) present in manifest', false, true);
+    eq('unbound body click: source files (constants/rounding/reader/bus) present in manifest', false, true);
     return;
   }
   try {

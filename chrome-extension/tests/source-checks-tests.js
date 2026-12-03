@@ -1,11 +1,12 @@
 // Checks that read source files, the manifest, bundles, or the living documents as text.
 
 // --- Manifest invariants ---
-// NOTE: These are static-analysis proxies only. Whether Chrome grants the tab
-// permission on a toolbar icon click, and whether the right-click menu visually
-// works, cannot be verified in this Node harness — those require a live browser.
+// NOTE: These are static-analysis proxies only. Whether Chrome gives the
+// activeTab grant on a toolbar icon click, and whether the right-click menu
+// visually works, cannot be verified in this Node harness — those require a
+// live browser.
 
-(function toolbarIconOpensSidebar() {
+(function manifestInvariants() {
   const manifestPath = path.join(__dirname, 'manifest.json');
   const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
 
@@ -17,6 +18,27 @@
 
   eq('manifest: "contextMenus" in permissions (the right-click menu needs it)',
     Array.isArray(manifest.permissions) && manifest.permissions.includes('contextMenus'), true);
+
+  eq('manifest: content_scripts load order is constants, log buffer, dr-number package, dr-table package, dr-simplify package, dr-capture package, event bus, application model, table pillbox view, toast view, content',
+    JSON.stringify(manifest.content_scripts[0].js) === JSON.stringify([
+      'constants.js',
+      'lib/dr-log/index.js',
+      'lib/dr-number/rounding.js', 'lib/dr-number/reader.js',
+      'lib/dr-number/settings.js', 'lib/dr-number/numbers-in-text.js',
+      'lib/dr-number/dates.js', 'lib/dr-number/write-back.js',
+      'lib/dr-number/identifiers.js',
+      'lib/dr-number/index.js',
+      'lib/dr-table/cells.js', 'lib/dr-table/adapters.js',
+      'lib/dr-table/classify.js', 'lib/dr-table/detect.js', 'lib/dr-table/index.js',
+      'lib/dr-simplify/placement.js', 'lib/dr-simplify/ladder.js', 'lib/dr-simplify/table.js',
+      'lib/dr-capture/state.js', 'lib/dr-capture/render.js',
+      'lib/dr-capture/redact.js', 'lib/dr-capture/index.js',
+      'app/bus.js', 'app/model.js',
+      'table-pillbox-view.js', 'toast-view.js', 'content.js',
+    ]), true);
+
+  eq('manifest: permissions do not include "storage"',
+    Array.isArray(manifest.permissions) && manifest.permissions.includes('storage'), false);
 })();
 
 // --- manifest.json has a valid N.N.N version string ---
@@ -79,9 +101,6 @@
   const sidebarPath = path.join(__dirname, 'sidebar.html');
   const sidebarHtml = fs.readFileSync(sidebarPath, 'utf8');
 
-  const manifestPath = path.join(__dirname, 'manifest.json');
-  const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
-
   const sidebarJsPath = path.join(__dirname, 'sidebar.js');
   const sidebarJsSource = fs.readFileSync(sidebarJsPath, 'utf8');
 
@@ -102,23 +121,6 @@
     /constants\.js[\s\S]*sidebar\.js/.test(sidebarHtml), true);
   eq('sidebar-defaults: sidebar.js fills every control unset by the settings from DR_DEFAULTS',
     /function drawControls\(settings\)\s*\{\s*const s = Object\.assign\(\{\}, DR_DEFAULTS, settings \|\| \{\}\)/.test(sidebarJsSource), true);
-  eq('sidebar-defaults: manifest content_scripts load order is defaults, log buffer, dr-number package, dr-table package, dr-simplify package, dr-capture package, event bus, application model, table pillbox view, toast view, content',
-    JSON.stringify(manifest.content_scripts[0].js) === JSON.stringify([
-      'constants.js',
-      'lib/dr-log/index.js',
-      'lib/dr-number/rounding.js', 'lib/dr-number/reader.js',
-      'lib/dr-number/settings.js', 'lib/dr-number/numbers-in-text.js',
-      'lib/dr-number/dates.js', 'lib/dr-number/write-back.js',
-      'lib/dr-number/identifiers.js',
-      'lib/dr-number/index.js',
-      'lib/dr-table/cells.js', 'lib/dr-table/adapters.js',
-      'lib/dr-table/classify.js', 'lib/dr-table/detect.js', 'lib/dr-table/index.js',
-      'lib/dr-simplify/placement.js', 'lib/dr-simplify/ladder.js', 'lib/dr-simplify/table.js',
-      'lib/dr-capture/state.js', 'lib/dr-capture/render.js',
-      'lib/dr-capture/redact.js', 'lib/dr-capture/index.js',
-      'app/bus.js', 'app/model.js',
-      'table-pillbox-view.js', 'toast-view.js', 'content.js',
-    ]), true);
 
   // rangeSection div has "hidden" attribute.
   eq('sidebar-defaults: rangeSection has hidden attribute',
@@ -131,10 +133,6 @@
 
   eq('sidebar-defaults: content scripts still define parseRangeExpr',
     /function parseRangeExpr\b/.test(allContentSrc), true);
-
-  // manifest permissions do NOT include "storage".
-  eq('sidebar-defaults: manifest permissions does not include "storage"',
-    Array.isArray(manifest.permissions) && manifest.permissions.includes('storage'), false);
 
   // sidebar.js does not reference chrome.storage.sync.
   eq('sidebar-defaults: sidebar.js does not import chrome.storage',
@@ -805,7 +803,7 @@
   const roundingSrcForFlash = sourceByName('lib/dr-number/rounding.js');
   const readerSrcForFlash = sourceByName('lib/dr-number/reader.js');
   if (constantsCode === null || roundingSrcForFlash === null || readerSrcForFlash === null) {
-    eq('active table live: source files (defaults/rounding/reader) present in manifest',
+    eq('active table live: source files (constants/rounding/reader) present in manifest',
       false, true);
     global.document = savedDoc;
     global.chrome   = savedChrome;

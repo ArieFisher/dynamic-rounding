@@ -2693,7 +2693,7 @@ function deferredThenable() {
 function withSidebarHarness(area, opts, body) {
   const h = makeIssue251SidebarHarness(opts);
   if (!h) {
-    eq(area + ': source files (defaults/rounding/reader/bus) present in manifest', false, true);
+    eq(area + ': source files (constants/rounding/reader/bus) present in manifest', false, true);
     return;
   }
   try {

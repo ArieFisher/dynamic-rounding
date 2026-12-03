@@ -64,11 +64,10 @@ global.Node = { ELEMENT_NODE: 1 };
 
 // In a browser/extension the content scripts share a single top-level scope,
 // loaded in the order manifest.json lists them under content_scripts[0].js.
-// Read that list from the manifest instead of hardcoding filenames, so
-// renaming a content script only requires a manifest update. After the
-// content scripts run below, one more script copies DR_DEFAULTS and the
-// per-table pillbox infrastructure, declared with const/let, onto globalThis
-// for the test pieces that read them.
+// Read that list from the manifest, so the suite loads the files Chrome loads,
+// in the same order. After the content scripts run below, one more script
+// copies DR_DEFAULTS and the per-table pillbox infrastructure, declared with
+// const/let, onto globalThis for the test pieces that read them.
 const manifest = JSON.parse(fs.readFileSync(path.join(__dirname, 'manifest.json'), 'utf8'));
 const contentScriptFiles = manifest.content_scripts[0].js;
 // Map from manifest filename to its individual source text, built FROM the
