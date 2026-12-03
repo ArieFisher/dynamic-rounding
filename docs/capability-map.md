@@ -15,7 +15,7 @@ What DynamicRounding does, grouped by kind, and how each platform does it. The [
 | Adapters | Input adapter | Find the table and list its cells, each with its position, its value, and the facts its text does not show (e.g. a footnote mark, a link) | detection, then the native-table adapter or the grid adapter | markdown adapter | Sheets input step: the cell range passed to the formula | a value, a list, or a pandas series |
 | | Output writer | Apply each cell's patches at the cell's place in the source | patch writer: edits the page's text pieces | text table step: rewrites the markdown text | returns cell values | returns values or a series |
 | Application | Interaction | How the user starts, stops, and adjusts simplification | right-click, table pillbox, sidebar | toggle command, status entry | formula call | function call |
-| | Visual feedback | Show the user which cells a toggle or apply covers, and each cell's original | pulse, hover text | — | — | — |
+| | Visual feedback | Show the user which cells a toggle or apply covers, and each simplified cell's original | pulse, hover text | — | — | — |
 | | State | What is true now, kept between user actions | application model: each table's table settings, the active table | on/off value, held by the engine | none | none |
 | | Inter-component communication | How parts exchange events and requests, e.g. an event bus | event bus over Chrome messaging: intent, state-change, and request topics | — | — | — |
 | Support | Diagnostics | Record what happened, for a bug report | capture, redacted capture, log buffer | — | — | — |
