@@ -559,8 +559,8 @@ test('quarter -47054321, offset=-0.25, returns -47500000', ROUND_DYNAMIC(-470543
 // =============================================================================
 // The table also runs against chrome-extension/tests.js and python/tests/.
 // It exists so the three platforms stay in agreement instead of drifting
-// silently. Every row's `expected` holds what the number reader alone
-// returns: the rounded number, or the input when it reads no number. A row
+// silently. Every row's `expected` holds the rounded value of what the
+// number reader reads, or the input when it reads no number. A row
 // whose input holds text also holds two Sheets fields: `expected_text`, what
 // ROUND_DYNAMIC returns under the result kind 'text', and `expected_number`,
 // what it returns under 'number'. For a text row this suite reads the field
