@@ -146,8 +146,9 @@ function cellSpans(cellEl) {
 
 /**
  * Number every cell by its grid column (issue #330). Both table kinds reach
- * it through buildRows, so one rule numbers the columns. The rule "Every
- * column rule reads the grid column" in docs/design.md holds the reason.
+ * it through buildRows, so one rule numbers the columns. The rule "The code
+ * for every column rule reads the grid column" in docs/design.md holds the
+ * reason.
  *
  * @returns {{columnIndex: number, columnSpan: number}[][]}
  */
