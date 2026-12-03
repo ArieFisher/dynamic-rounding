@@ -33,9 +33,8 @@ const TABLE_PILLBOX_AUTO_COLLAPSE_MS = 3000;
 // 100 ancestors deep. Ancestors past the cap count as cutting off nothing, and
 // the placement record leaves them out of its chain.
 const TABLE_PILLBOX_CLIP_WALK_CAP = 100;
-// The view places the table pillbox again after this wait, so the page's
-// entrance animations and centering have run before it measures the table's
-// box.
+// The view places the table pillbox after this wait, so the page's entrance
+// animations and centering have run before it measures the table's box.
 const TABLE_PILLBOX_POSITION_DELAY_MS = 150;
 // Must stay longer than both runs of the drExtRangePulse animation, so the
 // animation ends first.
