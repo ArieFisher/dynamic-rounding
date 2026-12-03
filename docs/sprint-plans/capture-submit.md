@@ -19,7 +19,7 @@ The product manager set these requirements on 2026-12-02:
 
 ## 1. Repo Survey
 
-**Status:** describes `main` at d1eca8a, before sprint `placement-record`. That sprint merged in ArieFisher/dynamic-rounding#909, so the capture now holds placement data and `CAPTURE_FORMAT` is 13.
+**Status:** describes `main` at d1eca8a, before sprint `placement-record`. That sprint merged in ArieFisher/dynamic-rounding#909, so the capture now holds placement data and `CAPTURE_FORMAT` is 13. Sprint `menu-submit` merged in ArieFisher/dynamic-rounding#917 without the inbox sink, so at feedback mode 1 or 2 the right-click menu holds a third item, and the event bus holds `request:redactedCapture`.
 
 **Languages and shape.** The extension is plain browser JavaScript under Manifest V3 with no build step. The manifest lists the content scripts in load order, and every file declares globals into one shared scope. Three contexts run: the content script, the sidebar, and the service worker. `docs/design.md` holds the rules; `docs/vocabulary.md` holds the terms.
 
@@ -220,6 +220,8 @@ flowchart TD
 
 ### menu-submit
 
+**Status:** partly done, merged in ArieFisher/dynamic-rounding#917 without the inbox sink. The sink is built once the upload hand check (section 8) passes.
+
 - **Branch:** `feature/menu-submit`
 - **Goal:** With feedback mode 1 or 2, one right-click item sends a redacted capture of the table under the pointer to the inbox; with no local configuration file, the extension shows no item and sends nothing.
 - **Scope:**
@@ -392,3 +394,4 @@ console.log(res.status, (await res.json()).content?.path);
 - 2026-12-02: Added the `refactor/capture-test-helpers` step ahead of `menu-submit`, for the capture test helpers that sprint `placement-record` left duplicated.
 - 2026-12-02: Added the spot timing step to sprint `placement-checks`: the placement record stores the spot from the last reposition beside the drawn box, so the checks compare one moment.
 - 2026-12-02: The redacted capture keeps the page's host as written while the product manager is the only user who turns submits on. Section 7 holds when the choice is revisited.
+- 2026-12-02: The capture test helpers step ahead of `menu-submit` merged in ArieFisher/dynamic-rounding#912. Sprint `menu-submit` merged in ArieFisher/dynamic-rounding#917 without the inbox sink: the service worker pulls the redacted capture and writes one debug row. The sink is built once the upload hand check (section 8) passes.
