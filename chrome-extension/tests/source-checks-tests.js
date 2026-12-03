@@ -1474,9 +1474,7 @@ checkIndexDeclaresOnlyPackageObject('dr-capture', 'DR_CAPTURE');
 
 // --- The living documents state the field ---
 //
-// Two doc-pin blocks already stand in this suite (the nesting rule's and the
-// data-test budget's); this one follows them. The vocabulary defines the term
-// and the registry row lists it.
+// The vocabulary defines the term and the registry row lists it.
 
 (function shapeFingerprint_theLivingDocumentsStateTheField() {
   const vocabularyMd = fs.readFileSync(path.join(__dirname, '..', 'docs', 'vocabulary.md'), 'utf8');
