@@ -178,3 +178,8 @@ Third-party facts to read from documentation before building pull request 2:
 2. **Attribution.** Recommendation: each session sets the person as commit author, as `AGENTS.md` requires, and the GitHub App pushes and opens pull requests. Pull requests then show the App as their author.
 3. **Bump pull request auto-merge.** Recommendation: yes, as a `refactor/` pull request ahead of pull request 2.
 4. **Cap values** in section 5.6. Recommendation: accept them for the dry run and adjust after the first real sprint.
+
+## Decisions Log
+
+- 2026-12-03: The four recommendations in section 9 are accepted.
+- 2026-12-03: The check that fails a pull request adding a second sprint folder while another sprint is active moves from pull request 1 to pull request 2, because it reads pull request state from GitHub, which the controller script reads and the validator does not.

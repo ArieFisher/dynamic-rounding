@@ -30,6 +30,10 @@ A blocked commit prints the file, the pattern it matched, and the line. Replace 
 
 The Block pattern column is the whole policy, so a damaged column would let every line through and look the same as clean prose. To stop that, the script tests its pattern list before it reads any change, and exits 2 when it cannot read the vocabulary, when a table has no Block pattern column, when the tables yield no patterns, when a pattern is not a valid expression, or when no pattern matches a fixed sentence that holds a known retired synonym. `bash scripts/check-vocab-test.sh` plants retired synonyms, clean prose, exempt files, and damaged tables in a scratch repository and requires the right result for each. Run it after any change to a pattern or the script; `Repo hygiene` runs it too.
 
+### Sprint plan check
+
+`scripts/sprint-plan.js` validates every sprint folder a pull request changes; its header comment holds the format and the rules. `Repo hygiene` runs it on every pull request. Run it yourself with `node scripts/sprint-plan.js --range origin/main HEAD`. It exits 0 when every changed sprint folder is valid, 1 when one is not, and 2 when it cannot run the check. `node scripts/sprint-plan-test.js` runs it on invented sprint folders and a scratch repository; `Repo hygiene` runs that too.
+
 ## Measuring the extension tests
 
 `scripts/planted-bugs.js` measures which planted bugs each assertion of the extension suite catches. It runs the suite in git worktrees in the operating system's temporary folder and removes them at the end, so the checkout stays untouched. Run with no mode, the script prints its full usage.

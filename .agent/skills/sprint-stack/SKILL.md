@@ -1,7 +1,7 @@
 ---
 name: sprint-stack
 version: 2
-description: Execute a pre-planned stack of sprints unattended. Reads the JSON handoff from main (`docs/sprint-plans/<slug>.json`, from `/sprint-plan --finalize`); the markdown plan is the human record kept in context for subagents. Independent sprints may run in parallel via git worktrees; dependents wait for their upstream. Per sprint, runs developer → test-writer → reviewer subagents, opens a PR to main on APPROVE (never merges — the user owns all merge decisions), or pushes the branch without a PR on BLOCK (after two retries). DAG-aware — a blocked sprint defers its dependents but the orchestrator agent continues with independent sprints. Spike sprints (no-code feasibility investigations) are not executed — the orchestrator agent halts at them and hands control to the user, since a spike's verdict is a planning decision; sprints downstream of an unresolved spike are deferred. The run writes one shared, human-readable run log committed to the base branch. Never creates session or `claude/` branches. Use this skill whenever the user wants to implement a sequenced set of features as independent PRs without supervision.
+description: Execute a pre-planned stack of sprints unattended. Reads the JSON handoff from main (`docs/sprint-plans/<slug>.json`, written by sprint-plan version 2 or earlier); the markdown plan is the human record kept in context for subagents. Independent sprints may run in parallel via git worktrees; dependents wait for their upstream. Per sprint, runs developer → test-writer → reviewer subagents, opens a PR to main on APPROVE (never merges — the user owns all merge decisions), or pushes the branch without a PR on BLOCK (after two retries). DAG-aware — a blocked sprint defers its dependents but the orchestrator agent continues with independent sprints. Spike sprints (no-code feasibility investigations) are not executed — the orchestrator agent halts at them and hands control to the user, since a spike's verdict is a planning decision; sprints downstream of an unresolved spike are deferred. The run writes one shared, human-readable run log committed to the base branch. Never creates session or `claude/` branches. Use this skill whenever the user wants to implement a sequenced set of features as independent PRs without supervision.
 ---
 
 You are an orchestrator agent running a sprint stack unattended. The user is not watching. Honor the DAG: independent sprints may run in parallel in separate git worktrees; dependents wait for their upstream. Make decisions deterministically. Do not prompt. If a sprint fails, defer its dependents and continue with independents. Never lose work. Produce a clear log at the end.
@@ -15,7 +15,7 @@ You are an orchestrator agent running a sprint stack unattended. The user is not
 One argument: the slug of a sprint plan, e.g. `add-export-features`.
 
 The skill resolves:
-- Sprint definitions: `docs/sprint-plans/<slug>.json` on `main` (from `/sprint-plan --finalize`)
+- Sprint definitions: `docs/sprint-plans/<slug>.json` on `main` (written by sprint-plan version 2 or earlier)
 - Plan markdown: `docs/sprint-plans/<slug>.md` on `main` — the human record, kept in context for subagents
 - Run log: `docs/sprint-plans/<slug>.log.md`, committed to the base branch
 - Spike logs (user-written): `docs/sprint-logs/<slug>-<label>.md` on `main`
@@ -24,7 +24,7 @@ No other flags. Resume behavior is automatic: re-invoking with the same slug che
 
 ## Startup
 
-1. **Read the JSON** from `main:docs/sprint-plans/<slug>.json`. If not present → abort, tell user to run `/sprint-plan <slug>`, merge the plan PR, then `/sprint-plan --finalize <slug>`. Read the markdown plan too — its Design section goes to subagents.
+1. **Read the JSON** from `main:docs/sprint-plans/<slug>.json`. If not present → abort, and tell the user this skill runs only plans that already hold a JSON handoff; a sprint folder from sprint-plan version 3 has no runner yet. Read the markdown plan too — its Design section goes to subagents.
 
 2. **Validate the JSON:**
    - Repo conventions are populated, with at least version files, test command, and branch naming.
