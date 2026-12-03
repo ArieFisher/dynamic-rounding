@@ -64,6 +64,17 @@ const CASES = [
   ['file name not kebab-case: error', { 'sprint.md': sprint(), 'tasks/A_b.md': task('A_b') }, null, ['not a kebab-case id']],
   ['unknown branch prefix: error', { 'sprint.md': sprint(), 'tasks/a.md': task('a', { branch_prefix: 'claude' }) }, null, ['branch_prefix is not one of']],
   ['missing branch prefix: error', { 'sprint.md': sprint(), 'tasks/a.md': task('a', { branch_prefix: undefined }) }, null, ['branch_prefix']],
+  ['misspelled depends_on key: unknown key error',
+    { 'sprint.md': sprint(), 'tasks/a.md': task('a', { depend_on: ['b'] }), 'tasks/b.md': task('b', { depends_on: ['a'] }) }, null, ['unknown front matter key: depend_on']],
+  ['depends_on written twice: repeated key error',
+    { 'sprint.md': sprint(), 'tasks/a.md': '---\nid: a\nbranch_prefix: feature\ndepends_on: [b]\ndepends_on: []\nplan_version: 1\n---\n## Goal\n\nDo.\n\n## Acceptance tests\n\n- Passes.\n', 'tasks/b.md': task('b') },
+    null, ['repeated front matter key: depends_on']],
+  ['unknown key in sprint.md: error', { 'sprint.md': sprint().replace('plan_version: 1', 'plan_version: 1\nowner: x'), 'tasks/a.md': task('a') }, null, ['sprint.md: unknown front matter key: owner']],
+  ['plan_version written as a list: error', { 'sprint.md': sprint(), 'tasks/a.md': task('a', { plan_version: [1] }) }, null, ['plan_version is a list']],
+  ['plan branch prefix on a task: error', { 'sprint.md': sprint(), 'tasks/a.md': task('a', { branch_prefix: 'plan' }) }, null, ['branch_prefix is not one of']],
+  ['front matter closed by ----: no front matter', { 'sprint.md': sprint(), 'tasks/a.md': '---\nid: a\n----\n' }, null, ['no front matter']],
+  ['Goal and Acceptance tests only inside a code fence: both missing',
+    { 'sprint.md': sprint(), 'tasks/a.md': task('a', {}, '```\n## Goal\n\nDo.\n\n## Acceptance tests\n\n- Passes.\n```\n') }, null, ['no text under ## Goal', 'no - item under ## Acceptance tests']],
   ['depends_on not a list: error', { 'sprint.md': sprint(), 'tasks/a.md': task('a', { depends_on: 'b' }) }, null, ['depends_on is not a list']],
   ['empty goal: error', { 'sprint.md': sprint(), 'tasks/a.md': task('a', {}, '## Goal\n\n## Acceptance tests\n\n- Passes.\n') }, null, ['no text under ## Goal']],
   ['no acceptance test item: error', { 'sprint.md': sprint(), 'tasks/a.md': task('a', {}, '## Goal\n\nDo it.\n\n## Acceptance tests\n\nSee above.\n') }, null, ['no - item under ## Acceptance tests']],
@@ -122,45 +133,68 @@ if (!live.includes('feature') || live.includes('claude')) fail('this repository\
 // ## Exit codes on a scratch repository
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sprint-plan-test-'));
 function git(...args) {
-  childProcess.execFileSync('git', ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@example.com', ...args], { stdio: 'ignore' });
+  childProcess.execFileSync('git', ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', ...args], { stdio: 'ignore' });
 }
 function write(rel, text) {
   fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true });
   fs.writeFileSync(path.join(dir, rel), text);
 }
-function run(...args) {
-  return childProcess.spawnSync('node', [SCRIPT, ...args], { cwd: dir, encoding: 'utf8' }).status;
+function run(cwd, ...args) {
+  return childProcess.spawnSync('node', [SCRIPT, ...args], { cwd, encoding: 'utf8' }).status;
 }
-function commitOn(branch, files) {
-  git('checkout', '-q', '-b', branch, 'main');
+function commitOn(branch, from, files, removed = []) {
+  git('checkout', '-q', '-B', branch, from);
   for (const [rel, text] of Object.entries(files)) write(rel, text);
+  for (const rel of removed) git('rm', '-q', '-r', rel);
   git('add', '-A');
   git('commit', '-q', '-m', branch);
 }
 
-git('init', '-q', '-b', 'main');
-write('AGENTS.md', '- **Prefixes,** `feature/` (x). Never `claude/`.\n');
-write('docs/sprint-plans/old.md', '# A historical plan\n');
-git('add', '-A');
-git('commit', '-q', '-m', 'base');
-commitOn('valid', { 'docs/sprint-plans/s/sprint.md': sprint(), 'docs/sprint-plans/s/tasks/a.md': task('a') });
-commitOn('invalid', { 'docs/sprint-plans/s/sprint.md': sprint(), 'docs/sprint-plans/s/tasks/a.md': task('a', { depends_on: ['z'] }) });
-commitOn('flat', { 'docs/sprint-plans/old.md': '# Edited\n', 'README.md': 'x\n' });
-commitOn('no-prefixes', { 'AGENTS.md': 'none\n', 'docs/sprint-plans/s/sprint.md': sprint(), 'docs/sprint-plans/s/tasks/a.md': task('a') });
+const S = 'docs/sprint-plans/s/';
+try {
+  git('init', '-q', '-b', 'main');
+  write('AGENTS.md', '- **Prefixes,** `feature/` (x), `plan/` (y). Never `claude/`.\n');
+  write('docs/sprint-plans/old.md', '# A historical plan\n');
+  git('add', '-A');
+  git('commit', '-q', '-m', 'root');
+  git('tag', 'root');
+  commitOn('valid', 'main', { [`${S}sprint.md`]: sprint(), [`${S}tasks/a.md`]: task('a') });
+  commitOn('invalid', 'main', { [`${S}sprint.md`]: sprint(), [`${S}tasks/a.md`]: task('a', { depends_on: ['z'] }) });
+  commitOn('flat', 'main', { 'docs/sprint-plans/old.md': '# Edited\n', 'README.md': 'x\n' });
+  commitOn('no-prefixes', 'main', { 'AGENTS.md': 'none\n', [`${S}sprint.md`]: sprint(), [`${S}tasks/a.md`]: task('a') });
+  commitOn('stray-non-ascii', 'valid', { [`${S}notés.md`]: 'x\n' });
+  // The sprint at version 1 becomes the merge base of the replan branches.
+  git('branch', '-f', 'main', 'valid');
+  commitOn('replan-ok', 'main', { [`${S}sprint.md`]: sprint(2), [`${S}tasks/a.md`]: task('a', { plan_version: 2, area: 'x' }) });
+  commitOn('replan-bad', 'main', { [`${S}tasks/a.md`]: task('a', { area: 'x' }) });
+  commitOn('removed', 'main', {}, [S]);
+  commitOn('broken-base', 'main', { [`${S}sprint.md`]: '---\n---\n## Simplicity\n' });
+  commitOn('on-broken', 'broken-base', { [`${S}sprint.md`]: sprint(2), [`${S}tasks/a.md`]: task('a', { plan_version: 2, area: 'x' }) });
+  // main moves after the replan branches start, so the merge base differs
+  // from main's tip.
+  commitOn('main', 'main', { [`${S}sprint.md`]: sprint(2), [`${S}tasks/a.md`]: task('a', { plan_version: 2, area: 'y' }) });
 
-const EXIT_CASES = [
-  ['valid new sprint folder: exit 0', ['--range', 'main', 'valid'], 0],
-  ['invalid sprint folder: exit 1', ['--range', 'main', 'invalid'], 1],
-  ['change outside any sprint folder: exit 0', ['--range', 'main', 'flat'], 0],
-  ['AGENTS.md with no prefixes: exit 2', ['--range', 'main', 'no-prefixes'], 2],
-  ['unknown revision: exit 2', ['--range', 'main', 'nowhere'], 2],
-  ['no arguments: exit 2', [], 2],
-];
-for (const [name, args, expected] of EXIT_CASES) {
-  const status = run(...args);
-  if (status !== expected) fail(name, `expected exit ${expected}, got ${status}`);
+  const EXIT_CASES = [
+    ['valid new sprint folder: exit 0', dir, ['--range', 'main', 'valid'], 0],
+    ['invalid sprint folder: exit 1', dir, ['--range', 'main', 'invalid'], 1],
+    ['change outside any sprint folder: exit 0', dir, ['--range', 'main', 'flat'], 0],
+    ['stray file with a non-ASCII name: exit 1', dir, ['--range', 'root', 'stray-non-ascii'], 1],
+    ['replan raising the version from the merge base while main moved on: exit 0', dir, ['--range', 'main', 'replan-ok'], 0],
+    ['replan keeping the version: exit 1', dir, ['--range', 'main', 'replan-bad'], 1],
+    ['replan keeping the version, run from a subfolder: exit 1', path.join(dir, 'docs'), ['--range', 'main', 'replan-bad'], 1],
+    ['sprint folder removed: exit 0', dir, ['--range', 'main', 'removed'], 0],
+    ['merge base with an unreadable sprint.md: exit 1', dir, ['--range', 'broken-base', 'on-broken'], 1],
+    ['AGENTS.md with no prefixes: exit 2', dir, ['--range', 'main', 'no-prefixes'], 2],
+    ['unknown revision: exit 2', dir, ['--range', 'main', 'nowhere'], 2],
+    ['no arguments: exit 2', dir, [], 2],
+  ];
+  for (const [name, cwd, args, expected] of EXIT_CASES) {
+    const status = run(cwd, ...args);
+    if (status !== expected) fail(name, `expected exit ${expected}, got ${status}`);
+  }
+} finally {
+  fs.rmSync(dir, { recursive: true, force: true });
 }
-fs.rmSync(dir, { recursive: true, force: true });
 
 if (failures) {
   console.error(`${failures} case(s) failed`);

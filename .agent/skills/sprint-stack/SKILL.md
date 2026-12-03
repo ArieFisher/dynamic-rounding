@@ -55,13 +55,13 @@ For each sprint in topological order:
 
 ## Spike sprints
 
-A spike is a no-code feasibility investigation (see sprint-plan Phase 4b). Its deliverable is a **verdict** — "plan confirmed" or "plan needs amending" — not a branch or a PR. The orchestrator agent **does not execute spikes**, for two reasons: a spike typically requires inspecting a real, live environment the unattended orchestrator agent cannot reach, and its verdict is a *planning* decision, which (like merges) belongs to the user.
+A spike is a no-code feasibility investigation. Its deliverable is a **verdict** — "plan confirmed" or "plan needs amending" — not a branch or a PR. The orchestrator agent **does not execute spikes**, for two reasons: a spike typically requires inspecting a real, live environment the unattended orchestrator agent cannot reach, and its verdict is a *planning* decision, which (like merges) belongs to the user.
 
 When the loop reaches a spike, resolve its state from a **spike log on `main`** at `docs/sprint-logs/<slug>-<label>.md` — written by the user after they perform the investigation:
 
 - **Log absent → Pending.** Do not execute. Mark the spike **Pending** and halt progression into its downstream sprints (they Defer via step 3). Surface it in the end-of-run summary with explicit next steps (below). This is not a failure — it is a designed hand-off.
 - **Log present, `Result: Confirmed` → the plan stands.** Treat the spike as **resolved** for dependency purposes (it satisfies dependents like a Completed sprint, but produces no branch — dependents whose only unmet dependency was the spike root at `main`). Continue.
-- **Log present, `Result: Amend` → the plan is stale.** The spike found the provisional sprints need redesign. Mark the spike **Amend**, Defer all its downstream sprints, and surface in the summary that the user must run `/sprint-plan` to produce a revised plan before those sprints can execute. Do **not** build on an invalidated plan.
+- **Log present, `Result: Amend` → the plan is stale.** The spike found the provisional sprints need redesign. Mark the spike **Amend**, Defer all its downstream sprints, and surface in the summary that the user must revise the plan before those sprints can execute. Do **not** build on an invalidated plan.
 
 The orchestrator agent never writes the spike log itself (that would be deciding the verdict). If a spike is Pending, the run simply completes the independent sprints it can and reports the spike as awaiting the user.
 
@@ -81,7 +81,7 @@ Inputs:
 - `git diff <parent>..HEAD`
 - The Design section from the plan
 
-Instruction: implement per scope, stay out of `out_of_scope`, run lint/format if specified, commit per the commit convention. **Do not write tests** — that's the next subagent's job. **Do not modify version files.** Prefer named constants over inline literals for any value carrying semantic meaning, consistent with the sprint-plan "Named constants over magic numbers" principle, even when the plan's Dev notes do not call this out explicitly.
+Instruction: implement per scope, stay out of `out_of_scope`, run lint/format if specified, commit per the commit convention. **Do not write tests** — that's the next subagent's job. **Do not modify version files.** Prefer named constants over inline literals for any value carrying semantic meaning, even when the plan's Dev notes do not call this out explicitly.
 
 ### 3. Test-writer subagent (Sonnet) — adversarial
 
@@ -145,7 +145,7 @@ Re-running `/sprint-stack <slug>`:
 - Sprints with an open PR → skipped (already submitted).
 - Sprints marked Blocked (branch pushed, no PR) → re-attempted from scratch on a fresh branch. The old blocked branch can be deleted after the new one is pushed.
 - Sprints marked Deferred → re-evaluated; if upstream is now Completed (or an upstream spike is now Confirmed) they become eligible.
-- **Spikes** → re-evaluated from the spike log on `main`: absent → still Pending (halt downstream again); `Confirmed` → resolved, downstream proceeds; `Amend` → downstream stays Deferred and the user is reminded to run `/sprint-plan` for a revised plan. A spike is never "retried" by the orchestrator agent — its progress is entirely the user-written log.
+- **Spikes** → re-evaluated from the spike log on `main`: absent → still Pending (halt downstream again); `Confirmed` → resolved, downstream proceeds; `Amend` → downstream stays Deferred and the user is reminded to revise the plan. A spike is never "retried" by the orchestrator agent — its progress is entirely the user-written log.
 
 ## End-of-run summary
 
@@ -166,7 +166,7 @@ If any spike is **Pending**, include its hand-off block:
 
 > **Spike `<label>` needs you.** It's a no-code investigation I can't run unattended. Do the investigation in § Goal of the spike, then write `docs/sprint-logs/<slug>-<label>.md` on `main` with a `**Result:**` line of either:
 > - `Confirmed` — the plan stands; re-run `/sprint-stack <slug>` and the provisional sprints (<list>) will proceed.
-> - `Amend` — the plan needs changes; run `/sprint-plan` to produce a revised plan, then execute that.
+> - `Amend` — the plan needs changes; revise the plan, then execute that.
 
 If any spike is **Amend**, state plainly that the downstream sprints (<list>) are on hold pending a revised plan, and do not attempt them.
 

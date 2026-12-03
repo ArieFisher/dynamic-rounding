@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 /**
  * Parser and validator for sprint folders, and the one definition of their
- * format. The sprint-plan skill writes this format and points here.
+ * format. A session running the sprint-plan skill writes this format, and
+ * the skill points here.
  *
  * A sprint folder, docs/sprint-plans/<slug>/, holds exactly these files:
  *
@@ -10,7 +11,8 @@
  *                   plan ("Test a plan for simplicity before it is final").
  *   tasks/<id>.md   One file per task. Front matter:
  *                     id: <kebab-case, the file name without .md>
- *                     branch_prefix: <a prefix AGENTS.md lists under "Prefixes">
+ *                     branch_prefix: <a prefix AGENTS.md lists under "Prefixes",
+ *                                     other than plan>
  *                     depends_on: [<id>, ...]   (optional; none when absent)
  *                     area: <name>              (optional)
  *                     plan_version: <integer>
@@ -18,7 +20,8 @@
  *                   `## Acceptance tests` with at least one `- ` item.
  *
  * Front matter sits between two `---` lines, one `key: value` per line; a
- * list is written `[a, b]`.
+ * list is written `[a, b]`. It holds no other key and no key twice. A
+ * heading inside a fenced code block is not a section.
  *
  * Dependencies name tasks of the same sprint and form no cycle.
  *
@@ -49,27 +52,47 @@ const INTEGER = /^[1-9][0-9]*$/;
 
 class CannotRun extends Error {}
 
-function readFrontMatter(text) {
-  const match = /^---\n([\s\S]*?)\n---\n?/.exec(text);
-  if (!match) return { error: 'no front matter between two --- lines' };
+// Each file kind's front matter keys, with whether a key holds a list. A
+// key outside its file kind's list is an error, so a misspelled key never
+// reads as an absent one.
+const SPRINT_KEYS = { plan_version: false };
+const TASK_KEYS = { id: false, branch_prefix: false, depends_on: true, area: false, plan_version: false };
+
+// `plan/` names a branch that changes a plan, so no task branch uses it.
+const PLAN_PREFIX = 'plan';
+
+function readFrontMatter(text, keys, where, errors) {
+  const match = /^---\n([\s\S]*?)\n---(?:\n|$)/.exec(text);
+  if (!match) {
+    errors.push(`${where}: no front matter between two --- lines`);
+    return null;
+  }
   const fields = {};
   for (const line of match[1].split('\n')) {
     if (!line.trim()) continue;
     const pair = /^([a-z_]+):[ \t]*(.*)$/.exec(line);
-    if (!pair) return { error: `front matter line is not "key: value": ${line}` };
-    const list = /^\[(.*)\]$/.exec(pair[2].trim());
-    fields[pair[1]] = list
-      ? list[1].split(',').map((item) => item.trim()).filter(Boolean)
-      : pair[2].trim();
+    if (!pair) {
+      errors.push(`${where}: front matter line is not "key: value": ${line}`);
+      continue;
+    }
+    const [, key, raw] = pair;
+    const list = /^\[(.*)\]$/.exec(raw.trim());
+    if (!(key in keys)) errors.push(`${where}: unknown front matter key: ${key}`);
+    else if (key in fields) errors.push(`${where}: repeated front matter key: ${key}`);
+    else if (Boolean(list) !== keys[key]) errors.push(`${where}: ${key} ${keys[key] ? 'is not' : 'is'} a list`);
+    else fields[key] = list ? list[1].split(',').map((item) => item.trim()).filter(Boolean) : raw.trim();
   }
   return { fields, body: text.slice(match[0].length) };
 }
 
+// A heading inside a fenced code block is example text, not a section.
 function readSections(body) {
   const sections = {};
   let current = null;
+  let fenced = false;
   for (const line of body.split('\n')) {
-    const heading = /^## (.+?)\s*$/.exec(line);
+    if (/^\s*(```|~~~)/.test(line)) fenced = !fenced;
+    const heading = !fenced && /^## (.+?)\s*$/.exec(line);
     if (heading) {
       current = heading[1];
       sections[current] = [];
@@ -88,21 +111,16 @@ function readVersion(fields, where, errors) {
   return Number(fields.plan_version);
 }
 
-function readTask(file, id, text, prefixes, errors) {
-  const where = `tasks/${file}`;
-  const front = readFrontMatter(text);
-  if (front.error) {
-    errors.push(`${where}: ${front.error}`);
-    return null;
-  }
+function readTask(id, text, prefixes, errors) {
+  const where = `tasks/${id}.md`;
+  const front = readFrontMatter(text, TASK_KEYS, where, errors);
+  if (!front) return null;
   const f = front.fields;
+  const taskPrefixes = prefixes.filter((p) => p !== PLAN_PREFIX);
   if (!ID.test(id)) errors.push(`${where}: the file name is not a kebab-case id`);
   if (f.id !== id) errors.push(`${where}: id does not match the file name`);
-  if (!prefixes.includes(f.branch_prefix)) {
-    errors.push(`${where}: branch_prefix is not one of ${prefixes.join(', ')}`);
-  }
-  if (f.depends_on !== undefined && !Array.isArray(f.depends_on)) {
-    errors.push(`${where}: depends_on is not a list`);
+  if (!taskPrefixes.includes(f.branch_prefix)) {
+    errors.push(`${where}: branch_prefix is not one of ${taskPrefixes.join(', ')}`);
   }
   const sections = readSections(front.body);
   const goal = (sections.Goal || []).join('\n').trim();
@@ -112,7 +130,7 @@ function readTask(file, id, text, prefixes, errors) {
   return {
     id,
     branchPrefix: f.branch_prefix,
-    dependsOn: Array.isArray(f.depends_on) ? f.depends_on : [],
+    dependsOn: f.depends_on || [],
     area: f.area || null,
     planVersion: readVersion(f, where, errors),
     goal,
@@ -152,17 +170,14 @@ function parseSprint(files, prefixes) {
     const text = raw.replace(/\r\n/g, '\n');
     const task = TASK_FILE.exec(file);
     if (file === SPRINT_FILE) {
-      const front = readFrontMatter(text);
-      if (front.error) {
-        errors.push(`${SPRINT_FILE}: ${front.error}`);
-        continue;
-      }
+      const front = readFrontMatter(text, SPRINT_KEYS, SPRINT_FILE, errors);
+      if (!front) continue;
       planVersion = readVersion(front.fields, SPRINT_FILE, errors);
       if (!('Simplicity' in readSections(front.body))) {
         errors.push(`${SPRINT_FILE}: no ## Simplicity section`);
       }
     } else if (task) {
-      const parsed = readTask(task[1] + '.md', task[1], text, prefixes, errors);
+      const parsed = readTask(task[1], text, prefixes, errors);
       if (parsed) tasks.push(parsed);
     } else {
       errors.push(`${file}: not sprint.md or tasks/<id>.md`);
@@ -224,17 +239,27 @@ function branchPrefixes(agentsText) {
   return prefixes;
 }
 
+// Git reads pathspecs relative to the current folder, so every call runs
+// from the repository root.
+let topLevel = null;
+
 function git(args) {
+  const prefix = topLevel ? ['-C', topLevel] : [];
   try {
-    return childProcess.execFileSync('git', args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] });
+    return childProcess.execFileSync('git', [...prefix, ...args], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] });
   } catch (err) {
     throw new CannotRun(`git ${args.join(' ')} failed: ${(err.stderr || err.message).trim()}`);
   }
 }
 
+// -z keeps a path with non-ASCII characters unquoted.
+function gitPaths(args) {
+  return git([...args.slice(0, 1), '-z', ...args.slice(1)]).split('\0').filter(Boolean);
+}
+
 function readFolder(rev, slug) {
   const prefix = `${ROOT}${slug}/`;
-  const paths = git(['ls-tree', '-r', '--name-only', rev, '--', prefix]).split('\n').filter(Boolean);
+  const paths = gitPaths(['ls-tree', '-r', '--name-only', rev, '--', prefix]);
   if (!paths.length) return null;
   return new Map(paths.map((p) => [p.slice(prefix.length), git(['show', `${rev}:${p}`])]));
 }
@@ -243,10 +268,11 @@ function main(argv) {
   if (argv.length !== 3 || argv[0] !== '--range') {
     throw new CannotRun('usage: sprint-plan.js --range BASE HEAD');
   }
+  topLevel = git(['rev-parse', '--show-toplevel']).trim();
   const head = argv[2];
   const base = git(['merge-base', argv[1], head]).trim();
   const slugs = new Set();
-  for (const p of git(['diff', '--name-only', '--no-renames', base, head, '--', ROOT]).split('\n')) {
+  for (const p of gitPaths(['diff', '--name-only', '--no-renames', base, head, '--', ROOT])) {
     const parts = p.slice(ROOT.length).split('/');
     if (p.startsWith(ROOT) && parts.length > 1) slugs.add(parts[0]);
   }
