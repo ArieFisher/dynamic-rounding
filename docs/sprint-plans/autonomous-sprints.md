@@ -146,7 +146,7 @@ Vocabulary: the rows in section 2, and the `orchestrator agent` row's example dr
 
 Three pull requests, in order. This plan cannot run on the system it builds.
 
-1. **`feature/sprint-task-format`:** the parser, the validator step, its self-test, the new planning skill, the vocabulary rows for the plan format. Usable alone: new plans use the new format, and the existing sprint-stack skill stays until pull request 2.
+1. **`feature/sprint-task-format`:** the parser, the validator step, its self-test, the new planning skill, which replaces the sprint-plan skill in place, and the vocabulary rows for the plan format. Usable alone: new plans use the new format. The sprint-stack skill reads only the old format, so between pull requests 1 and 2 no skill runs a new plan.
 2. **`feature/sprint-controller`:** the controller workflow and script, the task session workflow, the three session skills, the plan version check, the bump workflow change, the rule changes, and the removal of the sprint-stack skill and its orphans.
 3. **`chore/sprint-dry-run`:** a two-task sprint whose tasks touch only a scratch-safe document, to prove dispatch, auto-merge, update-branch, the end bump, and one forced plan-change issue end to end. Deleted after it passes.
 
