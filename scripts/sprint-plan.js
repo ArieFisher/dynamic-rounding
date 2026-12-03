@@ -58,7 +58,7 @@ class CannotRun extends Error {}
 const SPRINT_KEYS = { plan_version: false };
 const TASK_KEYS = { id: false, branch_prefix: false, depends_on: true, area: false, plan_version: false };
 
-// `plan/` names a branch that changes a plan, so no task branch uses it.
+// `plan/` is the prefix of a branch that changes a plan, so no task branch uses it.
 const PLAN_PREFIX = 'plan';
 
 function readFrontMatter(text, keys, where, errors) {
@@ -68,6 +68,7 @@ function readFrontMatter(text, keys, where, errors) {
     return null;
   }
   const fields = {};
+  const seen = new Set();
   for (const line of match[1].split('\n')) {
     if (!line.trim()) continue;
     const pair = /^([a-z_]+):[ \t]*(.*)$/.exec(line);
@@ -77,8 +78,10 @@ function readFrontMatter(text, keys, where, errors) {
     }
     const [, key, raw] = pair;
     const list = /^\[(.*)\]$/.exec(raw.trim());
-    if (!(key in keys)) errors.push(`${where}: unknown front matter key: ${key}`);
-    else if (key in fields) errors.push(`${where}: repeated front matter key: ${key}`);
+    const repeated = seen.has(key);
+    seen.add(key);
+    if (!Object.hasOwn(keys, key)) errors.push(`${where}: unknown front matter key: ${key}`);
+    else if (repeated) errors.push(`${where}: repeated front matter key: ${key}`);
     else if (Boolean(list) !== keys[key]) errors.push(`${where}: ${key} ${keys[key] ? 'is not' : 'is'} a list`);
     else fields[key] = list ? list[1].split(',').map((item) => item.trim()).filter(Boolean) : raw.trim();
   }
@@ -89,10 +92,12 @@ function readFrontMatter(text, keys, where, errors) {
 function readSections(body) {
   const sections = {};
   let current = null;
-  let fenced = false;
+  let fence = null;
   for (const line of body.split('\n')) {
-    if (/^\s*(```|~~~)/.test(line)) fenced = !fenced;
-    const heading = !fenced && /^## (.+?)\s*$/.exec(line);
+    const marker = /^\s*(```|~~~)/.exec(line);
+    if (marker && !fence) fence = marker[1];
+    else if (marker && marker[1] === fence) fence = null;
+    const heading = !fence && /^## (.+?)\s*$/.exec(line);
     if (heading) {
       current = heading[1];
       sections[current] = [];
