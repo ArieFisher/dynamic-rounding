@@ -76,7 +76,7 @@ With them, the core keeps a number inside a link or code as written, keeps a foo
 
 ### The column post-pass
 
-A date such as 03/04/2025 reads as March 4 or April 3, and one cell cannot settle it. The column post-pass reads the other dates in the same column. When one of them has only one reading, e.g. 25/04/2025, the column post-pass applies that reading to the whole column. When the column also holds a date with only the other reading, e.g. 04/26/2025, or no date in the column has only one reading, the column's all-numeric dates stay as written. It is the only column-level rule today.
+A date such as 03/04/2025 reads as March 4 or April 3, and one cell cannot settle it. The column post-pass reads the other dates in the same column. When one of them has only one reading, e.g. 25/04/2025, the column post-pass applies that reading to the whole column. When the column also holds a date with only the other reading, e.g. 04/26/2025, or no date in the column has only one reading, the column post-pass reads none of the column's ambiguous dates: every date in a cell that holds one stays as written, and the cell's numbers and times still change. It is the only column-level rule today.
 
 ### What the write-back writes
 
