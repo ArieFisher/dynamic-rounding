@@ -6,8 +6,6 @@
  * as it loads. DR_NUMBER groups every top-level function declaration of the
  * package's other files. Callers still call the bare names; only the package
  * checks in the tests read DR_NUMBER.
- *
- * Do not add behavior.
  */
 
 const DR_NUMBER = {

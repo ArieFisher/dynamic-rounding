@@ -1,11 +1,12 @@
 // Checks that read source files, the manifest, bundles, or the living documents as text.
 
 // --- Manifest invariants ---
-// NOTE: These are static-analysis proxies only. Whether Chrome grants the tab
-// permission on a toolbar icon click, and whether the right-click menu visually
-// works, cannot be verified in this Node harness — those require a live browser.
+// NOTE: These are static-analysis proxies only. Whether Chrome gives the
+// activeTab grant on a toolbar icon click, and whether the right-click menu
+// visually works, cannot be verified in this Node harness — those require a
+// live browser.
 
-(function toolbarIconOpensSidebar() {
+(function manifestInvariants() {
   const manifestPath = path.join(__dirname, 'manifest.json');
   const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
 
@@ -17,6 +18,27 @@
 
   eq('manifest: "contextMenus" in permissions (the right-click menu needs it)',
     Array.isArray(manifest.permissions) && manifest.permissions.includes('contextMenus'), true);
+
+  eq('manifest: content_scripts load order is constants, log buffer, dr-number package, dr-table package, dr-simplify package, dr-capture package, event bus, application model, table pillbox view, toast view, content',
+    JSON.stringify(manifest.content_scripts[0].js) === JSON.stringify([
+      'constants.js',
+      'lib/dr-log/index.js',
+      'lib/dr-number/rounding.js', 'lib/dr-number/reader.js',
+      'lib/dr-number/settings.js', 'lib/dr-number/numbers-in-text.js',
+      'lib/dr-number/dates.js', 'lib/dr-number/write-back.js',
+      'lib/dr-number/identifiers.js',
+      'lib/dr-number/index.js',
+      'lib/dr-table/cells.js', 'lib/dr-table/adapters.js',
+      'lib/dr-table/classify.js', 'lib/dr-table/detect.js', 'lib/dr-table/index.js',
+      'lib/dr-simplify/placement.js', 'lib/dr-simplify/ladder.js', 'lib/dr-simplify/table.js',
+      'lib/dr-capture/state.js', 'lib/dr-capture/render.js',
+      'lib/dr-capture/redact.js', 'lib/dr-capture/index.js',
+      'app/bus.js', 'app/model.js',
+      'table-pillbox-view.js', 'toast-view.js', 'content.js',
+    ]), true);
+
+  eq('manifest: permissions do not include "storage"',
+    Array.isArray(manifest.permissions) && manifest.permissions.includes('storage'), false);
 })();
 
 // --- manifest.json has a valid N.N.N version string ---
@@ -79,9 +101,6 @@
   const sidebarPath = path.join(__dirname, 'sidebar.html');
   const sidebarHtml = fs.readFileSync(sidebarPath, 'utf8');
 
-  const manifestPath = path.join(__dirname, 'manifest.json');
-  const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
-
   const sidebarJsPath = path.join(__dirname, 'sidebar.js');
   const sidebarJsSource = fs.readFileSync(sidebarJsPath, 'utf8');
 
@@ -102,23 +121,6 @@
     /constants\.js[\s\S]*sidebar\.js/.test(sidebarHtml), true);
   eq('sidebar-defaults: sidebar.js fills every control unset by the settings from DR_DEFAULTS',
     /function drawControls\(settings\)\s*\{\s*const s = Object\.assign\(\{\}, DR_DEFAULTS, settings \|\| \{\}\)/.test(sidebarJsSource), true);
-  eq('sidebar-defaults: manifest content_scripts load order is defaults, log buffer, dr-number package, dr-table package, dr-simplify package, dr-capture package, event bus, application model, table pillbox view, toast view, content',
-    JSON.stringify(manifest.content_scripts[0].js) === JSON.stringify([
-      'constants.js',
-      'lib/dr-log/index.js',
-      'lib/dr-number/rounding.js', 'lib/dr-number/reader.js',
-      'lib/dr-number/settings.js', 'lib/dr-number/numbers-in-text.js',
-      'lib/dr-number/dates.js', 'lib/dr-number/write-back.js',
-      'lib/dr-number/identifiers.js',
-      'lib/dr-number/index.js',
-      'lib/dr-table/cells.js', 'lib/dr-table/adapters.js',
-      'lib/dr-table/classify.js', 'lib/dr-table/detect.js', 'lib/dr-table/index.js',
-      'lib/dr-simplify/placement.js', 'lib/dr-simplify/ladder.js', 'lib/dr-simplify/table.js',
-      'lib/dr-capture/state.js', 'lib/dr-capture/render.js',
-      'lib/dr-capture/index.js',
-      'app/bus.js', 'app/model.js',
-      'table-pillbox-view.js', 'toast-view.js', 'content.js',
-    ]), true);
 
   // rangeSection div has "hidden" attribute.
   eq('sidebar-defaults: rangeSection has hidden attribute',
@@ -131,10 +133,6 @@
 
   eq('sidebar-defaults: content scripts still define parseRangeExpr',
     /function parseRangeExpr\b/.test(allContentSrc), true);
-
-  // manifest permissions do NOT include "storage".
-  eq('sidebar-defaults: manifest permissions does not include "storage"',
-    Array.isArray(manifest.permissions) && manifest.permissions.includes('storage'), false);
 
   // sidebar.js does not reference chrome.storage.sync.
   eq('sidebar-defaults: sidebar.js does not import chrome.storage',
@@ -245,10 +243,15 @@
     ptBody.includes('TABLE_PILLBOX_HIT_PAD_PX'), true);
   eq('expanding-table-pillbox: TABLE_PILLBOX_DOT_PX referenced in positionTablePillbox',
     ptBody.includes('TABLE_PILLBOX_DOT_PX'), true);
-  eq('expanding-table-pillbox: TABLE_PILLBOX_DOT_OVERLAP_PX referenced in positionTablePillbox',
-    ptBody.includes('TABLE_PILLBOX_DOT_OVERLAP_PX'), true);
-  eq('expanding-table-pillbox: TABLE_PILLBOX_DOT_OVERHANG_PX referenced in positionTablePillbox',
-    ptBody.includes('TABLE_PILLBOX_DOT_OVERHANG_PX'), true);
+  // The spot comes from computeTablePillboxPlacement, which the positioning
+  // and the placement record share.
+  const cpStart = src.indexOf('function computeTablePillboxPlacement');
+  const cpEnd = src.indexOf('\nfunction ', cpStart + 1);
+  const cpBody = cpStart !== -1 ? src.slice(cpStart, cpEnd !== -1 ? cpEnd : cpStart + 1000) : '';
+  eq('expanding-table-pillbox: TABLE_PILLBOX_DOT_OVERLAP_PX referenced in computeTablePillboxPlacement',
+    cpBody.includes('TABLE_PILLBOX_DOT_OVERLAP_PX'), true);
+  eq('expanding-table-pillbox: TABLE_PILLBOX_DOT_OVERHANG_PX referenced in computeTablePillboxPlacement',
+    cpBody.includes('TABLE_PILLBOX_DOT_OVERHANG_PX'), true);
 })();
 
 (function layerLoadOrderAcrossEntryPoints() {
@@ -575,14 +578,14 @@
       /chain root/i.test(readmeDetectionPoint), true);
 })();
 
-// the two living documents each state the data test's cell budget, per
+// chrome-extension/README.md states the data test's cell budget, per
 // AGENTS.md's rule that a behavior-invalidating change updates every living
 // document it invalidates in the same branch. The budget comes from the
-// detection settings, so a change to the setting fails here until both
-// documents state the new value.
-(function dataTestBudget_livingDocumentsStateTheBudget() {
+// detection settings, so a change to the setting fails here until the
+// document states the new value. The case table below holds the vocabulary's
+// row for the same budget.
+(function dataTestBudget_theExtensionReadmeStatesTheBudget() {
   const readmeMd = fs.readFileSync(path.join(__dirname, 'README.md'), 'utf8');
-  const vocabularyMd = fs.readFileSync(path.join(__dirname, '..', 'docs', 'vocabulary.md'), 'utf8');
   const budget = String(DR_DETECTION_SETTINGS.dataTestCellBudget);
   // The pattern matches a reworded sentence and fails on a sentence with no
   // budget: the budget's digits must sit within 80 characters of either
@@ -591,8 +594,52 @@
     `${budget}[\\s\\S]{0,80}(data test|cell reads?)|(data test|cell reads?)[\\s\\S]{0,80}${budget}`, 'i').test(text);
   eq(`living documents: chrome-extension/README.md states the ${budget}-cell budget`,
     statesBudget(readmeMd), true);
-  eq(`living documents: docs/vocabulary.md states the ${budget}-cell budget`,
-    statesBudget(vocabularyMd), true);
+})();
+
+// --- The vocabulary states each setting's value ---
+//
+// docs/vocabulary.md restates the value of each setting below, in the row for
+// the term the setting belongs to. Each case holds the row's term, the
+// setting's value, and the words that follow the value in that row, so a
+// change to a setting fails here until the row states the new value. A case
+// passes on a reworded row and on either spelling of a large number (1000 or
+// 1,000). It fails on a missing row and on a constant the source no longer
+// declares.
+(function vocabulary_eachRowStatesItsSettingsValue() {
+  const vocabularyMd = fs.readFileSync(path.join(__dirname, '..', 'docs', 'vocabulary.md'), 'utf8');
+  const rowFor = (term) =>
+    vocabularyMd.split('\n').find((line) => line.startsWith(`| ${term} |`)) || '';
+  const declaredNumber = (source, name) => {
+    const match = new RegExp(`const ${name} = (\\d+);`).exec(source || '');
+    return match ? Number(match[1]) : NaN;
+  };
+  const settings = DR_DETECTION_SETTINGS;
+  const toastHideSeconds = declaredNumber(sourceByName('toast-view.js'), 'TOAST_HIDE_MS') / 1000;
+  const errorRowLimit = declaredNumber(modelCode, 'ERROR_ROW_LIMIT');
+
+  const cases = [
+    ['nesting depth', settings.nestingDepth, ' today'],
+    ['direction reader', settings.gridSampleSize, ' today'],
+    ['geometry probe', settings.gridMinChildren, ' or more children'],
+    ['geometry probe', Math.round(settings.gridRepetitionShare * 100), '% of them'],
+    ['data test', settings.dataTestCellBudget, ' cell reads'],
+    ['pending table', settings.pendingRetestCap, ' failed re-tests'],
+    ['pending table cap', settings.pendingTableCap, ' today'],
+    ['settle delay', settings.settleDelayMs, ' milliseconds'],
+    ['settle delay', settings.reapplyMaxWaitMs / 1000, ' second'],
+    ['cell cap', settings.reapplyCellCap, ' today'],
+    ['pass target', settings.passTargetMs, ' milliseconds'],
+    ['toast', toastHideSeconds, ' second'],
+    ['log buffer', DR_LOG.copyBuffer().limit, ' log rows'],
+    ['error state', errorRowLimit, ' rows'],
+  ];
+  for (const [term, value, following] of cases) {
+    const spellings = [String(value), value.toLocaleString('en-US')].join('|');
+    // No digit, comma, or dot before the value, so 100 does not match inside
+    // 2,100 or 0.100.
+    const statesValue = new RegExp(`(?<![\\d,.])(${spellings})${following}`).test(rowFor(term));
+    eq(`vocabulary: the ${term} row states ${value}${following}`, statesValue, true);
+  }
 })();
 
 // --- The settings notice reaches the sidebar exactly once ---
@@ -756,7 +803,7 @@
   const roundingSrcForFlash = sourceByName('lib/dr-number/rounding.js');
   const readerSrcForFlash = sourceByName('lib/dr-number/reader.js');
   if (constantsCode === null || roundingSrcForFlash === null || readerSrcForFlash === null) {
-    eq('active table live: source files (defaults/rounding/reader) present in manifest',
+    eq('active table live: source files (constants/rounding/reader) present in manifest',
       false, true);
     global.document = savedDoc;
     global.chrome   = savedChrome;
@@ -975,82 +1022,14 @@
 (function backgroundMessageRouting() {
   const bgSrc = fs.readFileSync(path.join(__dirname, 'background.js'), 'utf8');
 
-  // Evaluate background.js against a capturing stub.
-  //
-  // The worker runs on the bus, so the bus source goes into the same
-  // function scope ahead of it, standing in for the importScripts the browser
-  // runs. The stub's chrome interfaces follow Chrome's callback contract, which
-  // is the one the bus calls: chrome.tabs.query must exist even though every
-  // publish here names its tab, because a tab-routed send with no query
-  // interface throws.
-  //
-  // sidePanel, when given, stands in for chrome.sidePanel; by default the
-  // open succeeds.
-  function loadBackground({ sidePanel = { open: () => Promise.resolve() } } = {}) {
-    const tabSends = [];
-    const listeners = {};
-    const chromeStub = {
-      runtime: {
-        lastError: null,
-        onInstalled: { addListener: () => {} },
-        onMessage: { addListener: (fn) => { listeners.message = fn; } },
-        sendMessage: (msg, cb) => { if (cb) cb(undefined); },
-      },
-      contextMenus: {
-        create: () => {},
-        onClicked: { addListener: (fn) => { listeners.menuClicked = fn; } },
-      },
-      action: { onClicked: { addListener: (fn) => { listeners.iconClicked = fn; } } },
-      sidePanel,
-      tabs: {
-        query: (q, cb) => { cb([{ id: PANEL_TAB }]); },
-        sendMessage: (tabId, msg, cb) => {
-          tabSends.push({ tabId, msg });
-          if (cb) cb(undefined);
-        },
-        onUpdated:   { addListener: (fn) => { listeners.updated = fn; } },
-        onRemoved:   { addListener: (fn) => { listeners.removed = fn; } },
-        onActivated: { addListener: (fn) => { listeners.activated = fn; } },
-      },
-    };
-    isolatedFunction('chrome', 'console', 'importScripts', busCode + '\n' + bgSrc)(
-      chromeStub,
-      { warn: () => {}, debug: () => {}, log: () => {} },
-      importScripts
-    );
-    return { tabSends, listeners };
-  }
-
-  const PANEL_TAB = 7;
-
   function openPanel(ctx) {
-    ctx.listeners.menuClicked({ menuItemId: 'dr-menu-toggle-sidebar' }, { id: PANEL_TAB });
+    ctx.listeners.menuClicked({ menuItemId: 'dr-menu-toggle-sidebar' }, { id: WORKER_HARNESS_TAB });
   }
 
-  // --- The menu holds two fixed labels. ---
+  // --- The menu toggle and the menu toggle with sidebar carry fixed labels. ---
   (function menuItemsCarryFixedLabels() {
-    const created = [];
-    let installed = null;
-    const chromeStub = {
-      runtime: {
-        lastError: null,
-        onInstalled: { addListener: (fn) => { installed = fn; } },
-        onMessage: { addListener: () => {} },
-        sendMessage: (msg, cb) => { if (cb) cb(undefined); },
-      },
-      contextMenus: {
-        create: (item) => { created.push({ id: item.id, title: item.title, contexts: item.contexts }); },
-        onClicked: { addListener: () => {} },
-      },
-      action: { onClicked: { addListener: () => {} } },
-      tabs: {
-        query: (q, cb) => { cb([]); },
-        sendMessage: (tabId, msg, cb) => { if (cb) cb(undefined); },
-      },
-    };
-    isolatedFunction('chrome', 'console', 'importScripts', busCode + '\n' + bgSrc)(
-      chromeStub, { warn: () => {}, debug: () => {}, log: () => {} }, importScripts);
-    if (installed) installed();
+    const { listeners, created } = loadBackground();
+    if (listeners.installed) listeners.installed();
     eq('menu items: the menu toggle and the menu toggle with sidebar carry fixed labels',
       created.map(({ id, title }) => ({ id, title })), [
         { id: 'dr-menu-toggle', title: 'Simplify' },
@@ -1065,7 +1044,7 @@
   // --- A toolbar icon click sends no toggle to the tab. ---
   (function iconClickSendsNoToggle() {
     const ctx = loadBackground();
-    ctx.listeners.iconClicked({ id: PANEL_TAB });
+    ctx.listeners.iconClicked({ id: WORKER_HARNESS_TAB });
     eq('toolbar icon: the click sends nothing to the tab',
       ctx.tabSends.map((s) => s.msg.topic), []);
   })();
@@ -1081,9 +1060,9 @@
       return opens;
     }
     eq('toolbar icon: the click opens the sidebar for that tab before any await',
-      opensFor((ctx) => ctx.listeners.iconClicked({ id: PANEL_TAB })), [{ tabId: PANEL_TAB }]);
+      opensFor((ctx) => ctx.listeners.iconClicked({ id: WORKER_HARNESS_TAB })), [{ tabId: WORKER_HARNESS_TAB }]);
     eq('worker routing: the menu toggle with sidebar opens the sidebar for that tab before any await',
-      opensFor(openPanel), [{ tabId: PANEL_TAB }]);
+      opensFor(openPanel), [{ tabId: WORKER_HARNESS_TAB }]);
   })();
 
   // --- The menu toggle with sidebar sends the same toggle the menu toggle
@@ -1092,7 +1071,7 @@
     const ctx = loadBackground();
     openPanel(ctx);
     eq('worker routing: the menu toggle with sidebar sends the toggle to that tab',
-      ctx.tabSends.filter((s) => s.tabId === PANEL_TAB).map((s) => s.msg.topic),
+      ctx.tabSends.filter((s) => s.tabId === WORKER_HARNESS_TAB).map((s) => s.msg.topic),
       ['intent:menuClicked']);
   })();
 
@@ -1293,6 +1272,8 @@ checkPackageObjectMatchesDeclarations('dr-number', 'DR_NUMBER',
 })();
 
 checkIndexDeclaresOnlyPackageObject('dr-table', 'DR_TABLE');
+
+checkIndexDeclaresOnlyPackageObject('dr-capture', 'DR_CAPTURE');
 
 // ---------------------------------------------------------------------------
 // Every detection setting and both lookup

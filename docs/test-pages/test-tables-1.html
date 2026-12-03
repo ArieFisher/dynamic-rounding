@@ -5141,6 +5141,17 @@ TSLA,75,"248.09","18,606.75"
           Press it again to move them back.</li>
         <li><b>Scroll the page itself.</b> Expect: the table pillboxes in view move
           with the area.</li>
+        <li><b>Scroll the area until the native table's top is in view and the grid
+          sits below the area's bottom edge. Right-click the native table, open the
+          sidebar, and save a capture.</b> Expect: the capture's "Table pillbox
+          placement" section shows the window's size and scroll offset, and one
+          entry for each table the page registered. The native table's entry,
+          marked "bound", reads "shown", with a drawn box whose left and top sit
+          12 px left of and above its spot, and the area among the boxes around
+          the table, with overflow "auto / auto". The grid's entry reads "hidden",
+          computed now as "hide (clipped)", with no drawn box. A failure shows a
+          registered table with no entry, or a drawn box away from its spot while
+          the table pillbox sits on its table.</li>
       </ol>
     </details>
 
@@ -5821,6 +5832,31 @@ TSLA,75,"248.09","18,606.75"
         </tr>
       </tbody>
     </table>
+  </section>
+
+  <section>
+    <h2>41. A table inside an embedded frame</h2>
+    <details class="tester-notes">
+      <summary>Tester's notes</summary>
+      <p>A native table of containers by port, drawn in an embedded frame: a
+        page inside this page.</p>
+      <p class="expect">Expect: no table pillbox on the table inside the
+        frame at load. A failure shows a table pillbox at the table's
+        top-right corner inside the frame.</p>
+      <p>Setup for the step below: feedback mode 1, set as the Feedback mode
+        section of the extension's README states, with the extension
+        reloaded, and the service worker's console open with debug rows
+        shown.</p>
+      <ol class="expect">
+        <li><b>Right-click 14,382,117 and choose "Submit snapshot".</b>
+          Expect: the service worker's console holds the row
+          "Dynamic Rounding: submit dropped · reason: embedded-frame". A
+          failure shows a "redacted capture" or "no redacted capture" row
+          instead.</li>
+      </ol>
+    </details>
+    <iframe title="Containers by port" style="width: 100%; height: 11rem; border: 1px solid #ccc;"
+      srcdoc="<table><thead><tr><th>Port</th><th>Containers</th></tr></thead><tbody><tr><td>Rotterdam</td><td>14,382,117</td></tr><tr><td>Antwerp</td><td>12,016,540</td></tr><tr><td>Hamburg</td><td>8,733,291</td></tr></tbody></table>"></iframe>
   </section>
 
   <footer class="site-footer">DynamicRounding ·

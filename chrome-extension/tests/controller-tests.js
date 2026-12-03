@@ -164,7 +164,7 @@
 // ---------------------------------------------------------------------------
 // The application model (app/model.js, DR_MODEL)
 // and the typed event bus (app/bus.js, DR_BUS): one declaration per file, the
-// topic table, an intent publish that sets the active table, the active table
+// topic list, an intent publish that sets the active table, the active table
 // surviving a sidebar reconnect, and no file writing another file's variables
 // or the model's fields.
 // ---------------------------------------------------------------------------
@@ -206,19 +206,22 @@
      'state:errorRecorded',
      // The sidebar's three requests, each answered by the tab's content script.
      'request:applySettings', 'request:activeTable', 'request:captureState',
-     // The service worker's one.
-     'intent:menuClicked',
+     // The service worker's two: a click on the menu toggle or the menu
+     // toggle with sidebar, and the pull of a redacted capture, answered by
+     // the tab's content script.
+     'intent:menuClicked', 'request:redactedCapture',
      // The content script's six reports to the sidebar, the settings
      // notice among them.
      'state:settingsChanged', 'state:tableActivated', 'state:tableSwitched',
      'state:rangeError', 'state:rangeOk',
      'state:previewSamplesChanged'].sort());
 
-  // Every moved topic, each with the family and route the topic table states.
+  // Every moved topic, each with the family and route the topic list states.
   // A route is the one fact that determines which contexts a publish reaches,
   // so a wrong one here delivers to the wrong audience in silence.
   const WORKER_TOPICS = {
     'intent:menuClicked': ['intent', 'tab'],
+    'request:redactedCapture': ['request', 'tab'],
     // The content script's six reports. Every one broadcasts: the content
     // script holds no tabs interface, and the sidebar is an extension page.
     'state:settingsChanged': ['state-change', 'extension-pages'],
@@ -948,7 +951,7 @@
 // --- The teardown both the table observer and the
 // mismatch path run. One function discards a table's registration and every
 // per-table resource the extension holds beside it: the table pillbox, the resize
-// observer, a virtualized grid's re-apply observer and its pending timer, and
+// observer, a virtualized grid's re-apply observer and its settle wait, and
 // the registry entry. The teardown writes no
 // row: each caller writes its own. ---
 
@@ -982,7 +985,7 @@
     eq('fingerprint teardown: the table pillbox comes off the page', removedTablePillboxes.length, 1);
     eq('fingerprint teardown: the resize observer disconnects',
       resizeObservers.length === 1 && resizeObservers[0].disconnected, true);
-    eq('fingerprint teardown: the pending re-apply timer is cleared',
+    eq('fingerprint teardown: the re-apply settle wait is cleared',
       clearedTimers.includes(pendingTimer), true);
     eq('fingerprint teardown: the timer record goes with it',
       reapplyTimers.has(grid.scrollPaneEl), false);
@@ -999,6 +1002,35 @@
     global.ResizeObserver = savedResizeObserver;
     global.clearTimeout = savedClearTimeout;
     forgetRegisteredTable(grid.scrollPaneEl);
+  }
+})();
+
+// --- A right-click on a table pillbox stands for a right-click on its table,
+// for every menu item. The table pillbox sits in the page body, outside its
+// table; its button holds the dot, and the dot holds the knob. ---
+(function rightClickOnATablePillboxActsOnItsTable() {
+  const CASES = [
+    ['native', 'the button', (button) => button],
+    ['native', 'the knob', (button) => button.children[0].children[0]],
+    ['grid', 'the button', (button) => button],
+    ['grid', 'the knob', (button) => button.children[0].children[0]],
+  ];
+  for (const [kind, part, partOf] of CASES) {
+    withRightClickSandbox((ctx) => {
+      const built = rwBuildTable(kind, [['Tami', '4,236,000']], { header: ['Name', 'Sales'] });
+      ctx.contextmenuHandler({ target: built.cell(0, 1) });
+      const other = rwBuildTable(kind, [['Ravi', '81,200'], ['Ana', '9,100']]);
+      ctx.contextmenuHandler({ target: other.cell(0, 1) });
+      ctx.contextmenuHandler({ target: partOf(ctx.tablePillboxes.get(built.table)) });
+      const capture = ctx.ask({ topic: 'request:redactedCapture' });
+      // The menu topic also relays to the tab, which this evaluation lacks.
+      global.chrome.tabs = { sendMessage() {}, query() {} };
+      ctx.bus.publish('intent:menuClicked', {});
+      eq(`right-click on a table pillbox: ${part} of the table pillbox on a ${kind === 'native' ? 'native table' : 'grid'} makes that table active, the menu toggle turns it on, and the redacted capture's subject is that table`,
+        [ctx.model.getActiveTable() === built.table, ctx.model.isTableOn(built.table), ctx.model.isTableOn(other.table),
+          capture && capture.subject && capture.subject.kind, capture && capture.subject && capture.subject.rowCount],
+        [true, true, false, kind, 2]);
+    });
   }
 })();
 
@@ -1212,7 +1244,7 @@
   });
 })();
 
-// --- Turning off resets: the press clears the simplified markers and the
+// --- Turning off resets: the press clears the marker class and the
 // stored originals along with turning the settings off. ---
 (function partOne_pressOffResetsTheTable() {
   runPressFixture(() => {

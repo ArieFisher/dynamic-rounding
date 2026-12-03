@@ -53,7 +53,6 @@ DENY_GLOBS=(
   '*_baseline.md'
   '*-report.md'
   '*_report.md'
-  '.env'
   '.env.*'
   '*.env'
   '*.pem'

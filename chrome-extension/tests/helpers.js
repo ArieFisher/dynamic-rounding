@@ -358,14 +358,6 @@ function withLinkCreateTreeWalker(fn) {
   try { fn(); } finally { delete global.document.createTreeWalker; }
 }
 
-/**
- * Build a minimal table DOM stub that showsSimplified, restoreTable, and
- * roundTable can consume. Returns an object that looks like a real HTMLTableElement
- * for the purposes of these functions.
- *
- * @param {Array<{tag:string, text:string}>} cellSpecs  — cells for a single row
- * @param {Object} [extra] — additional properties to merge onto the table stub
- */
 function makeTablePillboxTestCell(s) {
   const cell = {
     tagName: s.tag.toUpperCase(),
@@ -387,11 +379,9 @@ function makeTablePillboxTestCell(s) {
 }
 
 /**
- * Build a minimal table DOM stub.
- *
- * @param {Array<{tag:string, text:string}>|Array<Array<{tag:string, text:string}>>} rowsOrCells
- *   Either a flat array of cell specs (one row) or an array of row arrays.
- * @param {Object} [extra] — additional properties to merge onto the table stub
+ * Build a minimal table DOM stub that showsSimplified, restoreTable, and
+ * roundTable can consume, from one row of { tag, text } cell specs or an
+ * array of such rows.
  */
 function makeTablePillboxTestTable(rowsOrCells, extra) {
   // Detect whether caller passed flat [{tag,text}] or nested [[{tag,text}]].
@@ -437,7 +427,7 @@ function makeTablePillboxTestTable(rowsOrCells, extra) {
 
 // A planted record gets an observer stub, so the view's teardown runs on it
 // unchanged.
-/** @param {WeakMap} views The view's map from table to { button, resizeObserver }. */
+// views is the view's map from table to { button, resizeObserver }.
 function tablePillboxButtons(views) {
   return {
     has: (table) => views.has(table),
@@ -455,9 +445,6 @@ const tablePillboxes = tablePillboxButtons(tablePillboxViews);
  *
  * Returns a minimal button stub that supports setAttribute/getAttribute/classList
  * and addEventListener, matching the new dr-ext-table-pillbox button shape.
- *
- * @param {object} table — the table stub
- * @returns {object} the mock button element
  */
 function injectTablePillboxEntry(table) {
   const button = makeMockButton();
@@ -709,7 +696,10 @@ function makeFakeElement(tagName, opts) {
       return child;
     },
     remove() { if (el.parentElement) el.parentElement.removeChild(el); },
-    contains(node) { return node === el || el.children.includes(node); },
+    contains(node) {
+      return node === el ||
+        el.children.some((child) => child === node || (typeof child.contains === 'function' && child.contains(node)));
+    },
     // One child per selector, so a test reaches the element the page grabbed.
     querySelector(selector) {
       if (!queried[selector]) {
@@ -889,11 +879,7 @@ function makeExtractedCell(segments) {
   return cell;
 }
 
-/**
- * Build a minimal mock cell element.
- * @param {string} text   — textContent of the cell
- * @param {number} [width=100] — offsetWidth of the cell (for column-0 width probe)
- */
+// Build a minimal mock cell element. The column-0 width probe reads its width.
 function makeGridCell(text, width) {
   return withTextPiece({
     textContent: text,
@@ -903,12 +889,9 @@ function makeGridCell(text, width) {
   });
 }
 
-/**
- * Build a minimal mock row element.
- * @param {Array<{text:string, width?:number}>} cellSpecs
- * @param {string} [className='row']  — className of the row
- * @param {number} [height=20]        — offsetHeight (not tested by looksLikeGrid; present only to prove it is ignored)
- */
+// Build a minimal mock row element from { text, width } cell specs. looksLikeGrid
+// does not read the row's height; the height is present only to prove it is
+// ignored.
 function makeGridRow(cellSpecs, className, height) {
   const cls = (className === undefined ? 'row' : className);
   const cells = cellSpecs.map(s => makeGridCell(s.text, s.width));
@@ -922,14 +905,8 @@ function makeGridRow(cellSpecs, className, height) {
   };
 }
 
-/**
- * Build a minimal mock container element that can be passed to looksLikeGrid.
- *
- * @param {Array} rows       — array of row mocks (from makeGridRow)
- * @param {string} [display='flex']
- * @param {string} [role=null]
- * @param {string} [className='']
- */
+// Build a minimal mock container element, holding rows from makeGridRow, that
+// can be passed to looksLikeGrid.
 function makeGridContainer(rows, display, role, className) {
   const disp = (display === undefined ? 'flex' : display);
   const cls  = (className === undefined ? '' : className);
@@ -1172,11 +1149,7 @@ function makeTextNode(value) {
   };
 }
 
-/**
- * Create a plain-object Element node (nodeType 1) that can contain childNodes.
- * @param {string} [className='']
- * @param {Array}  [childNodes=[]]
- */
+// Create a plain-object Element node (nodeType 1) that can contain childNodes.
 function makeElementNode(className, childNodes) {
   const cls = className || '';
   const kids = childNodes || [];
@@ -1209,7 +1182,6 @@ function makeElementNode(className, childNodes) {
 /**
  * Create a div-grid cell element that wraps a single Text node.
  * The text node is accessible via cell.childNodes[0].
- * @param {string} text  — the cell's text content
  */
 function makeGridCellWithTextNode(text) {
   const tn = makeTextNode(text);
@@ -1221,9 +1193,7 @@ function makeGridCellWithTextNode(text) {
  * Build a complete div-based grid suitable for GridAdapter consumption.
  *
  * Returns { wrapperEl, rowEls, cellEls } so tests can inspect individual rows/cells.
- *
- * @param {Array<Array<string>>} rowData  — 2D array of cell text values
- * @param {{className?: string, useDataRow?: boolean, useDgClasses?: boolean}} [opts]
+ * rowData holds each row's cell texts.
  */
 function makeGridWrapper(rowData, opts) {
   const options = opts || {};
@@ -1376,9 +1346,8 @@ function makeDgRow(rowIndex, cellTexts) {
  *     leaves both panes at depth 1. `paneParentEl` in the result is that div,
  *     and null when the flag is false.
  *
- * @param {{pinnedColumns?: number, rows?: number, plainWrapper?: boolean}} [opts]
- * @returns {{wrapperEl: object, paneParentEl: object|null, pinnedPaneEl: object,
- *            scrollPaneEl: object, pinnedRowEls: object[], scrollRowEls: object[]}}
+ * Returns { wrapperEl, paneParentEl, pinnedPaneEl, scrollPaneEl, pinnedRowEls,
+ * scrollRowEls }.
  */
 function makeDatabaseQueryGrid(opts) {
   const options = opts || {};
@@ -1545,12 +1514,9 @@ function sourceBodyOf(src, signature) {
  * Build a self-contained div-grid wrapper whose querySelectorAll('.dr-ext-rounded')
  * dynamically reflects which cells currently carry that class.
  *
- * Uses makeGridWrapper (existing helper, ~L6821) for the DOM stub, then
- * overwrites the querySelectorAll stub on the wrapper so resetTable can find
- * rounded cells after roundTable has run.
- *
- * @param {Array<Array<string>>} rowData  — 2D array of cell text values
- * @returns {{ wrapperEl, rowEls, cellEls }}
+ * Uses makeGridWrapper for the DOM stub, then overwrites the querySelectorAll
+ * stub on the wrapper so resetTable can find rounded cells after roundTable
+ * has run.
  */
 function makeE2EGridWrapper(rowData) {
   const grid = makeGridWrapper(rowData);
@@ -1591,9 +1557,6 @@ function makeE2EGridWrapper(rowData) {
  * Returns { grid, capturedObserver, capturedTimers, origMO, origSetTimeout, origClearTimeout }.
  *
  * The caller puts the globals back with restoreVirtGridGlobals in a finally block.
- *
- * @param {Array<Array<string>>} rowData
- * @param {object} [roundOpts]   — merged with DR_DEFAULTS for roundTable
  */
 function setupVirtGrid(rowData, roundOpts) {
   const pendingTimers = [];
@@ -2194,11 +2157,19 @@ function withRightClickSandbox(run) {
     createElement: (tag) => makeFakeElement(tag),
   };
   const sentMessages = [];
+  let messageListener = null;
   const captureChrome = {
     runtime: {
-      onMessage: { addListener() {} },
+      onMessage: { addListener(fn) { messageListener = fn; } },
       sendMessage(msg) { sentMessages.push(msg); },
     },
+  };
+  // Delivers one message to the sandbox's content script the way Chrome hands
+  // a request to it, and returns the responder's answer.
+  const ask = (message) => {
+    let answer;
+    messageListener(message, {}, (reply) => { answer = reply; });
+    return answer;
   };
 
   const saved = {
@@ -2240,7 +2211,7 @@ function withRightClickSandbox(run) {
       log: global.__rcr_DR_LOG,
       bus: global.__rcr_DR_BUS,
       holdPendingTable: global.__rcr_holdPendingTable,
-      observeCalls, constructedObservers, sentMessages, pendingTimers,
+      observeCalls, constructedObservers, sentMessages, pendingTimers, ask,
     });
   } finally {
     global.document = saved.document; global.chrome = saved.chrome; global.window = saved.window;
@@ -2403,10 +2374,9 @@ function makeCrowdedNest() {
 }
 
 /**
- * Answer the sidebar harness's redraw read with a fixed answer from now on.
- * Every other message keeps the harness's own answer.
- * @param {object} h - A harness from makeIssue251SidebarHarness.
- * @param {object} answer - The answer to request:activeTable: settings, samples, and maxMag.
+ * Answer the sidebar harness's redraw read with a fixed answer from now on:
+ * settings, samples, and maxMag. Every other message keeps the harness's own
+ * answer.
  */
 function answerActiveTableRead(h, answer) {
   const tabs = h.chromeMock.tabs;
@@ -2422,9 +2392,8 @@ function answerActiveTableRead(h, answer) {
 /**
  * Record the children a sidebar harness element receives. The harness's
  * element keeps its children; this helper remains for the two tests that
- * count lens preview rows.
- * @param {object} el - A harness element.
- * @returns {object[]} The children appended since the element's last innerHTML reset.
+ * count lens preview rows. Returns the children appended since the element's
+ * last innerHTML reset.
  */
 function recordAppendedChildren(el) {
   const children = [];
@@ -2447,9 +2416,17 @@ function recordAppendedChildren(el) {
 // then delivers the message under test and asserts the sidebar snapped back
 // to the model.
 // ---------------------------------------------------------------------------
-/**
- * @param {{captureMarks?: string[], pageAnswers?: boolean, holdTopics?: string[], noTabs?: boolean, windowId?: number, fakeTimers?: boolean, recordSaves?: boolean}} [opts] captureMarks: the mark word of each capture mark element the page holds. pageAnswers: false makes the tab answer no request, which shows the sidebar's state before any answer arrives. holdTopics: the request topics whose answer waits until the test calls answerHeld. noTabs: the page has no tabs interface. windowId: the window the tab lookup reports. fakeTimers: timers wait until the test calls runTimers. recordSaves: a saved capture file lands in saves, and a revoked file address in revokedUrls.
- */
+// Options:
+//   - captureMarks: the mark word of each capture mark element the page holds.
+//   - pageAnswers: false makes the tab answer no request, which shows the
+//     sidebar's state before any answer arrives.
+//   - holdTopics: the request topics whose answer waits until the test calls
+//     answerHeld.
+//   - noTabs: the page has no tabs interface.
+//   - windowId: the window the tab lookup reports.
+//   - fakeTimers: timers wait until the test calls runTimers.
+//   - recordSaves: a saved capture file lands in saves, and a revoked file
+//     address in revokedUrls.
 function makeIssue251SidebarHarness(opts) {
   const roundingSrc = sourceByName('lib/dr-number/rounding.js');
   const readerSrc = sourceByName('lib/dr-number/reader.js');
@@ -2614,12 +2591,8 @@ function makeIssue251SidebarHarness(opts) {
     fireDocument(type, evt) { captureDoc.fire(type, evt); },
     documentListenerCount(type) { return captureDoc.listenerCount(type); },
     hasHandler() { return typeof onMessageHandler === 'function'; },
-    /**
-     * Run every listener the sidebar registered on the page body for one
-     * event type, as an event that bubbled up from a page element would.
-     * @param {string} type - The event type, e.g. 'click'.
-     * @param {object} evt - The event object the listeners receive.
-     */
+    // Run every listener the sidebar registered on the page body for one
+    // event type, as an event that bubbled up from a page element would.
     fireBody(type, evt) { captureBody.fire(type, evt); },
     restore() {
       global.setTimeout = savedSetTimeout;
@@ -2644,8 +2617,13 @@ const SIDEBAR_UNBOUND_PROMPT = 'Right-click a table to connect it here.';
  * as a stop index from the left, and the settings the sidebar wrote. The fake
  * track spans 900 pixels from x = 100, so each of the nine stop columns is
  * 100 pixels wide.
- * @param {object} h - A harness from makeIssue251SidebarHarness.
- * @returns {object} indexOf(thumb): a thumb's stop index; xOfStop(k): the x of the centre of stop k's column; draw(top, other): redraw the controls from a model whose offsets are these; writes(): the settings of every write sent.
+ *
+ * Returns:
+ *   - indexOf(thumb): a thumb's stop index.
+ *   - xOfStop(k): the x of the centre of stop k's column.
+ *   - draw(top, other): redraw the controls from a model whose offsets are
+ *     these.
+ *   - writes(): the settings of every write sent.
  */
 function sidebarLens(h) {
   h.track.setBox({ left: 100, width: 900 });
@@ -2673,20 +2651,29 @@ const CAPTURE_PAGE_ANSWER = {
 };
 
 /**
- * A promise stand-in that answers at once, so a test finishes a capture
- * without waiting on the microtask queue.
- * @param {boolean} resolves - true to answer with the value, false to fail with it.
- * @param {*} value - The answer or the reason.
- * @returns {{then: Function}} The stand-in.
+ * A promise stand-in that has already settled and runs each handler within
+ * the then call. The suite reads every result before its report prints, and a
+ * real promise would run the handlers after the report. Like a promise, then
+ * returns a settled stand-in, so calls chain, and a missing handler passes the
+ * value through. With resolves true it answers with the value; with resolves
+ * false it fails with the value as the reason.
  */
 function settledThenable(resolves, value) {
-  return { then(ok, fail) { (resolves ? ok : fail)(value); } };
+  return {
+    then(onOk, onFail) {
+      const handler = resolves ? onOk : onFail;
+      if (!handler) return settledThenable(resolves, value);
+      try {
+        const result = handler(value);
+        return result && typeof result.then === 'function' ? result : settledThenable(true, result);
+      } catch (e) {
+        return settledThenable(false, e);
+      }
+    },
+  };
 }
 
-/**
- * A promise stand-in the test answers later, once the sidebar has asked.
- * @returns {{then: Function, resolve: Function, reject: Function}} The stand-in.
- */
+// A promise stand-in the test answers later, once the sidebar has asked.
 function deferredThenable() {
   let onOk = null;
   let onFail = null;
@@ -2700,15 +2687,13 @@ function deferredThenable() {
 /**
  * Run a test on a fresh sidebar harness. A harness that did not load, or that
  * loaded sidebar.js with a stub gap, fails one assertion under the area label
- * and runs no body.
- * @param {string} area - The label of the behavior under test, which opens the load-failure assertion names.
- * @param {object} opts - Options for makeIssue251SidebarHarness.
- * @param {Function} body - Called with the harness.
+ * and runs no body. The area label is the behavior under test, and each
+ * load-failure assertion name starts with it.
  */
 function withSidebarHarness(area, opts, body) {
   const h = makeIssue251SidebarHarness(opts);
   if (!h) {
-    eq(area + ': source files (defaults/rounding/reader/bus) present in manifest', false, true);
+    eq(area + ': source files (constants/rounding/reader/bus) present in manifest', false, true);
     return;
   }
   try {
@@ -2725,8 +2710,9 @@ function withSidebarHarness(area, opts, body) {
  * records saved files and holds timers, a state pull that answers
  * CAPTURE_PAGE_ANSWER, a screenshot that answers CAPTURE_SHOT_DATA_URL, and a
  * file builder that records its input and answers a short stand-in document.
- * @param {object} opts - Options for makeIssue251SidebarHarness, added to the capture setup.
- * @param {Function} body - Called with the harness and { built, shots, tabIds }: the builder's inputs, the screenshot call arguments, and the tab ID each message was sent to.
+ * The body receives the harness and { built, shots, tabIds }: the builder's
+ * inputs, the screenshot call arguments, and the tab ID each message was sent
+ * to.
  */
 function withSidebarCapture(opts, body) {
   withSidebarHarness('capture', Object.assign({
@@ -2776,10 +2762,8 @@ function capturePressedStates(h) {
  * Give an event target the tag a selector test reads. The sidebar harness's
  * elements match no selector, and a listener that sorts clicks by selector
  * needs a target that answers as its tag would. Only tag-name selectors
- * match; closest() finds no ancestor.
- * @param {string} tagName - The element's tag name in upper case, e.g. 'LABEL'.
- * @param {object} [el] - An existing harness element to give the tag to; omitted for a new bare target.
- * @returns {object} The target.
+ * match; closest() finds no ancestor. The tag name is in upper case, e.g.
+ * 'LABEL'. With no harness element given, the tag goes on a new bare target.
  */
 function sidebarEventTarget(tagName, el) {
   const target = el || {};
@@ -2811,12 +2795,8 @@ function trackTablePillboxDetach(table) {
   return removedTablePillboxes;
 }
 
-/**
- * The text of every row a function writes to a log buffer while it runs.
- * @param {Function} fn The function to run.
- * @param {object} [log] The log buffer to read; DR_LOG when absent.
- * @returns {string[]} Each row's text, in the order written.
- */
+// The text of every row a function writes to a log buffer while it runs, in
+// the order written.
 function logRowsDuring(fn, log = DR_LOG) {
   const rows = [];
   const offRow = log.onRow((row) => rows.push(row.text));
@@ -3222,11 +3202,8 @@ function rwPieces(spec) {
  * hidden cell; nested, { sections, opts }, draws a table of the same kind
  * inside the cell, after its pieces.
  *
- * @param {'native'|'grid'} kind
- * @param {Array<{part: string, rows: Array, grouped?: boolean}>} sections
- * @param {{caption?: string, gridRole?: string, cellRole?: string}} [opts]
- * @returns {{table: object, sectionEls: object[]}} sectionEls holds each
- *   section's wrapper, or the table itself for a section with none.
+ * Returns { table, sectionEls }: sectionEls holds each section's wrapper, or
+ * the table itself for a section with none.
  */
 function rwDrawTable(kind, sections, opts) {
   const options = opts || {};
@@ -3303,10 +3280,6 @@ function writtenRowsAfterPass(table, patch) {
  * head section for the header and a body for the rows; a grid holds its
  * header row outside a row group and its data rows inside it, or its data
  * rows alone with no header.
- *
- * @param {'native'|'grid'} kind
- * @param {Array<Array<string|Array>>} rows
- * @param {{header?: string[]}} [opts]
  */
 function rwBuildTable(kind, rows, opts) {
   const header = (opts && opts.header) || null;
@@ -3626,10 +3599,6 @@ function planGridColumns() {
  * opts.itemHeight: every item's height in pixels (40).
  * opts.firstItemHeights: each column's first item height, by column position.
  * opts.hiddenColumns: positions of columns that draw no box.
- *
- * @returns {{gridEl: object, columnEls: object[], itemEls: object[][],
- *            spanAt: (c: number, r: number) => object,
- *            textAt: (c: number, r: number) => string}}
  */
 function makeColumnFirstGrid(columns, opts = {}) {
   const labelWidth = opts.labelWidth === undefined ? 240 : opts.labelWidth;
@@ -3676,8 +3645,6 @@ function makeColumnFirstGrid(columns, opts = {}) {
  * rows[r][c] is cell c of row r. opts.contentsRows draws every row with
  * `display: contents`, so a row draws no box and its cells sit straight in
  * the grid's layout.
- *
- * @returns {{gridEl: object, rowEls: object[], cellAt: (r: number, c: number) => object}}
  */
 function makeRowFirstGrid(rows, opts = {}) {
   const cellWidth = 120;
@@ -3746,10 +3713,6 @@ function makeCountingBoxProbe() {
  * kind, a role="grid" container with no table element for the grid kind. The
  * markup is the same on both. A cell answers its span properties the way the
  * browser reflects the attributes.
- *
- * @param {'native'|'grid'} kind
- * @param {Array<Array<{text: string, tag?: string, colSpan?: number, rowSpan?: number}>>} rows
- * @returns {object} the container element
  */
 function drawBareMarkupTable(kind, rows) {
   const rowEls = rows.map((cells) => rwEl('tr', {}, cells.map((spec) => {
@@ -3764,13 +3727,8 @@ function drawBareMarkupTable(kind, rows) {
   return kind === 'native' ? rwEl('table', {}, rowEls) : rwEl('div', { role: 'grid' }, rowEls);
 }
 
-/**
- * Each cell's grid column and column span, by row, as the table's adapter
- * reads them.
- *
- * @param {object} table
- * @returns {Array<Array<[number, number]>>}
- */
+// Each cell's grid column and column span, by row, as the table's adapter
+// reads them.
 function readColumnPlacement(table) {
   return makeAdapter(table).getRows()
     .map((row) => row.getCells().map((cell) => [cell.columnIndex, cell.columnSpan]));
@@ -3939,4 +3897,129 @@ function checkPackageObjectMatchesDeclarations(packageDir, objectName, sourceFil
     Object.keys(packageObject).sort(), declaredNames);
   eq(`lib/${packageDir} package object: every ${objectName} entry is itself a function`,
     declaredNames.every((n) => typeof packageObject[n] === 'function'), true);
+}
+
+// ---------------------------------------------------------------------------
+// collectCaptureState: stand-ins for its deps object
+// ---------------------------------------------------------------------------
+
+// A cell element whose class list holds the marker class when marked is true.
+function makeCaptureCellEl(marked) {
+  return { classList: { contains: (c) => marked && c === SIMPLIFIED_CLASS } };
+}
+
+// An application model holding the given tables. Each option is optional:
+// active (the active table), errorState, and three Maps: tableSettings and
+// maxMags keyed by table, originals keyed by cell element. A table with no
+// settings of its own reads the shipped defaults, as in the real model.
+function makeCaptureModel(tables, opts = {}) {
+  return {
+    getRegisteredTables: () => tables,
+    getActiveTable: () => opts.active || null,
+    getErrorState: () => opts.errorState || { hasError: false, count: 0, rows: [] },
+    getTableSettings: (t) => opts.tableSettings?.get(t) || Object.assign({}, DR_DEFAULTS),
+    getTableMaxMagnitude: (t) => opts.maxMags?.get(t) ?? null,
+    getTableOriginalText: (t, cellEl) => opts.originals?.get(cellEl),
+  };
+}
+
+// The table adapter for a table object that carries its own row spec:
+// _isGrid, and _rows, each row { isOutside, cells: [{ el, text, isHeaderCell }] }.
+// The spec declares no merge, so each cell sits at its read position and
+// covers one column (see assignGridColumns).
+function captureAdapterFor(table) {
+  return {
+    isGrid: () => !!table._isGrid,
+    getRows: () => table._rows.map((row) => ({
+      isOutside: !!row.isOutside,
+      getCells: () => row.cells.map((cell, c) => ({
+        el: cell.el,
+        isHeaderCell: cell.isHeaderCell === true,
+        columnIndex: c,
+        columnSpan: 1,
+        getDisplayedText: () => cell.text,
+      })),
+    })),
+  };
+}
+
+// ---------------------------------------------------------------------------
+// The service worker: background.js evaluated against a capturing stub
+// ---------------------------------------------------------------------------
+
+// The tab ID of every worker harness click and of the stub's tab-in-front lookup.
+const WORKER_HARNESS_TAB = 7;
+const WORKER_HARNESS_ORIGIN = 'chrome-extension://worker-harness/';
+
+// The worker runs on the bus and the log module, so their sources go into the
+// same function scope ahead of it, standing in for the importScripts the
+// browser runs. The stub's chrome interfaces follow Chrome's callback
+// contract, which is the one the bus calls: chrome.tabs.query must exist even
+// though every publish here names its tab, because a tab-routed send with no
+// query interface throws.
+//
+// sidePanel, when given, stands in for chrome.sidePanel; by default the open
+// succeeds. localConfig is the text of the local configuration file, or null
+// for no file. answerTab returns the content script's answer to one tab
+// message; by default nothing answers. The fetch stand-in serves the
+// extension's own files and records any other address in remoteCalls, then
+// fails the call. The result holds each tab send, each listener the worker
+// registered (listeners.installed among them), each menu item the install
+// listener created, each remote call, and each console call.
+function loadBackground({
+  sidePanel = { open: () => Promise.resolve() },
+  localConfig = null,
+  answerTab = () => undefined,
+} = {}) {
+  const bgSrc = fs.readFileSync(path.join(__dirname, 'background.js'), 'utf8');
+  const tabSends = [];
+  const listeners = {};
+  const created = [];
+  const remoteCalls = [];
+  const consoleCalls = [];
+  const fetchStub = (url) => {
+    if (!String(url).startsWith(WORKER_HARNESS_ORIGIN)) {
+      remoteCalls.push(url);
+      return settledThenable(false, new TypeError('remote call in the worker harness'));
+    }
+    if (url !== WORKER_HARNESS_ORIGIN + 'config.local.json' || localConfig === null) {
+      return settledThenable(false, new TypeError('Failed to fetch'));
+    }
+    return settledThenable(true, {
+      ok: true,
+      json: () => settledThenable(true, null).then(() => JSON.parse(localConfig)),
+    });
+  };
+  const chromeStub = {
+    runtime: {
+      lastError: null,
+      getURL: (file) => WORKER_HARNESS_ORIGIN + file,
+      onInstalled: { addListener: (fn) => { listeners.installed = fn; } },
+      onMessage: { addListener: (fn) => { listeners.message = fn; } },
+      sendMessage: (msg, cb) => { if (cb) cb(undefined); },
+    },
+    contextMenus: {
+      create: (item) => { created.push({ id: item.id, title: item.title, contexts: item.contexts }); },
+      onClicked: { addListener: (fn) => { listeners.menuClicked = fn; } },
+    },
+    action: { onClicked: { addListener: (fn) => { listeners.iconClicked = fn; } } },
+    sidePanel,
+    tabs: {
+      query: (q, cb) => { cb([{ id: WORKER_HARNESS_TAB }]); },
+      sendMessage: (tabId, msg, cb) => {
+        tabSends.push({ tabId, msg });
+        if (cb) cb(answerTab(msg));
+      },
+      onUpdated:   { addListener: (fn) => { listeners.updated = fn; } },
+      onRemoved:   { addListener: (fn) => { listeners.removed = fn; } },
+      onActivated: { addListener: (fn) => { listeners.activated = fn; } },
+    },
+  };
+  const record = (level) => (...args) => { consoleCalls.push({ level, text: args.join(' ') }); };
+  const consoleStub = { warn: record('warn'), debug: record('debug'), info: record('info'),
+    error: record('error'), log: record('log') };
+  isolatedFunction('chrome', 'console', 'importScripts', 'fetch',
+    sourceByName('lib/dr-log/index.js') + '\n' + busCode + '\n' + bgSrc)(
+    chromeStub, consoleStub, importScripts, fetchStub);
+  return { tabSends, listeners, created, remoteCalls, consoleCalls };
 }

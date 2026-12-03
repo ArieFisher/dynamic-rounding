@@ -63,7 +63,6 @@
     }
     .section {
       margin-bottom: 20px;
-      transition: opacity 0.15s;
     }
     #optionsSection {
       transition: opacity 0.15s;
@@ -89,7 +88,6 @@
     .switch-row .switch-label {
       flex-grow: 1;
       font-size: 13px;
-      color: #202124;
     }
     .switch-row select {
       font-size: 12px;
@@ -105,7 +103,6 @@
     }
     details.advanced {
       margin-top: 4px;
-      transition: opacity 0.15s;
     }
     details.advanced summary {
       cursor: pointer;
@@ -132,7 +129,6 @@
       color: #5f6368;
       font-variant-numeric: tabular-nums;
     }
-    .label-row .lbl { color: #5f6368; }
     .label-row .lbl.top { color: #1a73e8; }
     .label-row .lbl.other { color: #b3623d; }
     #lensControl.coupled .label-row .lbl.other { color: #c48a6a; }
@@ -147,7 +143,7 @@
     }
     .dual-ticks {
       position: absolute; left: 0; right: 0; top: 20px;
-      display: grid; grid-template-columns: repeat(9, 1fr);
+      display: grid;
       pointer-events: none;
       /* top: 20px centres each 12px tick (top + 6px) on the top thumb's centre at 26px */
     }
@@ -155,8 +151,7 @@
       height: 12px; width: 2px; background: #b5b9c0;
       justify-self: center; border-radius: 1px;
     }
-    /* The zero tick: 0 is the 6th of the 9 stops in the sidebar script's STOPS. */
-    .dual-ticks .t:nth-child(6) {
+    .dual-ticks .t.zero {
       background: #7a8089;
       height: 14px;
     }
@@ -173,7 +168,7 @@
     .dual-thumb.other {
       background: #b3623d; z-index: 1;
       border-radius: 0 0 12px 12px;
-      width: 18px; height: 14px;
+      height: 14px;
       top: 42px;
     }
     .dual-thumb.other.coupled { background: #c48a6a; }
@@ -196,11 +191,10 @@
     .lens-preview .from {
       color: #5f6368;
       text-align: right;
-      white-space: normal;
     }
     .lens-preview .arrow { color: #5f6368; text-align: center; }
     .lens-preview .num { color: #202124; text-align: right; }
-    .lens-preview .oom-label { color: #b3623d; }
+    .lens-preview .oom-label,
     .lens-preview .step-label { color: #b3623d; }
     #topPreview .step-header { font-style: italic; }
     #topPreview .step-header .from,
@@ -221,13 +215,13 @@
       border-color: #d93025;
       background: #fce8e6;
     }
-    .range-help {
+    .help-text {
       font-size: 11px;
       color: #5f6368;
       margin-top: 4px;
       line-height: 1.5;
     }
-    .range-help code {
+    .help-text code {
       background: #f1f3f4;
       padding: 0 4px;
       border-radius: 3px;
@@ -241,7 +235,6 @@
     body.unbound #status {
       font-size: 13px;
       font-weight: 500;
-      color: #5f6368;
     }
     .divider {
       border: none;
@@ -343,15 +336,11 @@
       <div class="lens-preview" id="topPreview"></div>
       <div class="dual-wrap" id="dualWrap">
         <div class="dual-track"></div>
-        <div class="dual-ticks" aria-hidden="true">
-          <span class="t"></span><span class="t"></span><span class="t"></span>
-          <span class="t"></span><span class="t"></span><span class="t"></span>
-          <span class="t"></span><span class="t"></span><span class="t"></span>
-        </div>
+        <div class="dual-ticks" aria-hidden="true"></div>
         <div class="dual-thumb other coupled" id="otherThumb" tabindex="0" role="slider"
-             aria-label="all other numbers offset" aria-valuemin="-2" aria-valuemax="1" aria-valuenow="-0.5"></div>
+             aria-label="all other numbers offset"></div>
         <div class="dual-thumb top" id="topThumb" tabindex="0" role="slider"
-             aria-label="largest numbers offset" aria-valuemin="-2" aria-valuemax="1" aria-valuenow="-0.5"></div>
+             aria-label="largest numbers offset"></div>
       </div>
       <div class="label-row">
         <span class="lbl other" id="otherLabel">all other numbers</span>
@@ -423,7 +412,7 @@
   <div class="section" id="rangeSection" hidden>
     <div class="section-title">Range</div>
     <input type="text" id="rangeExpr" placeholder="(blank = whole table)" autocomplete="off">
-    <div class="range-help">
+    <div class="help-text">
       <code>A</code>, <code>A:D</code>, <code>1:10</code>, <code>B2:E8</code>,
       or <code>{A1:E8, G3:G}</code>
     </div>
@@ -441,7 +430,7 @@
       <label class="capture-field">Remarks
         <textarea id="captureRemarks" rows="3"></textarea>
       </label>
-      <div id="captureSizeWarning" class="range-help" hidden></div>
+      <div id="captureSizeWarning" class="help-text" hidden></div>
       <div class="capture-actions">
         <button type="button" id="captureSave">Save capture</button>
         <button type="button" id="captureCancel">Cancel</button>
@@ -456,6 +445,7 @@
   <script src="lib/dr-number/write-back.js"></script>
   <script src="lib/dr-capture/state.js"></script>
   <script src="lib/dr-capture/render.js"></script>
+  <script src="lib/dr-capture/redact.js"></script>
   <script src="lib/dr-capture/index.js"></script>
   <script src="app/bus.js"></script>
   <script src="sidebar.js"></script>

@@ -10,11 +10,10 @@ __pycache__/
 dist/
 build/
 
-# Local private docs (not committed)
+# Local private documents
 docs/private/
 
-# Claude Code local config / instructions
-# CLAUDE.md is tracked (shared repo conventions for Claude sessions).
+# Claude Code local configuration and instructions
 # Agent types are tracked: the refactor skill's subagents run with the refactor agent type.
 .claude/*
 !.claude/agents/
@@ -24,9 +23,9 @@ docs/private/
 !.agent/rules/
 !.agent/skills/
 
-# Root-level markdown is an allowlist. Every stray that reached this repo was a
-# root .md: a scan report, a scratch design document, a generated pull request message. To add
-# a root document on purpose, add a negation below.
+# Root-level markdown is an allowlist. Every stray that reached this repository
+# was a root .md: a scan report, a scratch design document, a generated pull
+# request message.
 /*.md
 !/README.md
 !/CLAUDE.md
@@ -34,8 +33,7 @@ docs/private/
 !/CONTRIBUTING.md
 !/MAINTAINERS.md
 
-# Agent and tool output. Reports about the local toolchain describe the
-# developer's machine, not this project, and belong nowhere near a public repository.
+# Agent and tool output: AGENTS.md, "Adding files".
 *-baseline.md
 *_baseline.md
 *-report.md
@@ -47,11 +45,12 @@ docs/private/
 .sprint-stack/
 
 # Claude Code writes this file into the plugin's folder when a session starts
-# with `--plugin-dir claude-code-plugin`. An editor's type check reads it.
+# with `--plugin-dir claude-code-plugin`. An editor's type checker reads it.
 claude-code-plugin/tsconfig.json
 
 # Credentials
-.env
+# The extension's local configuration file: docs/design.md, "Feedback mode".
+chrome-extension/config.local.json
 .env.*
 *.env
 *.pem

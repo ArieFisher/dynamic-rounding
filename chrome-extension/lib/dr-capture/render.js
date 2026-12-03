@@ -346,6 +346,12 @@ function tableSummary(table) {
     shownValues(table);
 }
 
+// The Registry section and the placement section number tables alike, so a
+// reader matches a table's entries across the two.
+function tableNumberLabel(index) {
+  return '#' + (index + 1);
+}
+
 // Every table the registry held, one line each, the bound one marked. The
 // full per-cell detail sits in the JSON island; this list shows at a glance
 // what was found.
@@ -355,10 +361,65 @@ function renderRegistrySection(state) {
     const label = table.kind === 'unknown'
       ? 'serialization failed: ' + (table.error || '')
       : table.kind + ', ' + tableSummary(table);
-    return renderLabeledRow('#' + (index + 1) + ' — ' + label, bound ? 'bound' : '');
+    return renderLabeledRow(tableNumberLabel(index) + ' — ' + label, bound ? 'bound' : '');
   }).join('');
   const body = rows || renderAbsence('The registry held no tables.');
   return renderSection('Registry', body);
+}
+
+function formatBox(box) {
+  if (!box) return displayValue(null);
+  return 'left ' + box.left + ', top ' + box.top + ', ' + box.width + ' × ' + box.height;
+}
+
+function placementDetail(placement) {
+  if (!placement) return renderAbsence('No placement record: the read failed.');
+  // shown holds the drawn state at the last reposition; the reason is the
+  // computation at capture time, so it goes on its own row.
+  const status = placement.shown ? 'shown' : 'hidden';
+  const chain = placement.chain.map(function (link, i) {
+    return '<li>' + escapeHtml('#' + (i + 1) + ' overflow ' + link.overflowX + ' / ' +
+      link.overflowY + ', position ' + link.position +
+      (link.transformed ? ', transformed' : '') + ', ' + formatBox(link.box)) + '</li>';
+  }).join('');
+  const rows = [
+    ['Table pillbox', status],
+    ['Computed now', placement.hiddenReason ? 'hide (' + placement.hiddenReason + ')' : 'show'],
+    ['Spot', 'x ' + placement.spot.x + ', y ' + placement.spot.y],
+    ['Drawn box', formatBox(placement.drawnBox)],
+    ['Table box', formatBox(placement.tableBox)],
+  ].map(function (pair) {
+    return '<dt>' + escapeHtml(pair[0]) + '</dt><dd>' + escapeHtml(pair[1]) + '</dd>';
+  }).join('');
+  return '<dl>' + rows +
+    '<dt>Boxes around the table</dt><dd>' +
+    (chain ? '<ol class="cap-log">' + chain + '</ol>' : escapeHtml(displayValue(null))) +
+    (placement.chainCut ? escapeHtml('Cut at the walk cap.') : '') + '</dd>' +
+    '</dl>';
+}
+
+// Each table's placement record: what the view computes for its table
+// pillbox at capture time beside the box the browser drew it in. Every box
+// is in window coordinates, against the window line at the top.
+function renderPlacementSection(state) {
+  const viewport = state.page && state.page.viewport;
+  const windowLine = renderLabeledRow('Window', viewport
+    ? displayValue(viewport.width) + ' × ' + displayValue(viewport.height) +
+      ', scrolled to x ' + viewport.scrollX + ', y ' + viewport.scrollY
+    : displayValue(null));
+  const tables = (state.tables || []).map(function (table, index) {
+    const heading = tableNumberLabel(index) + ' — ' + table.kind +
+      (index === state.activeTableIndex ? ', bound' : '');
+    return '<h3>' + escapeHtml(heading) + '</h3>' + placementDetail(table.placement);
+  }).join('');
+  if (!tables) {
+    return renderSection('Table pillbox placement',
+      windowLine + renderAbsence('The registry held no tables.'));
+  }
+  return renderSection('Table pillbox placement',
+    windowLine + tables +
+    renderNote('Spot is the centre of the dot the view computes at capture time. ' +
+      'Drawn box is the button as the browser drew it at the last reposition.'));
 }
 
 function renderSettingValue(value) {
@@ -577,6 +638,7 @@ function buildCaptureDocument(input) {
     renderScreenshotSection(state, screenshotDataUrl) +
     renderSection('Bound table', renderBoundTable(state)) +
     renderRegistrySection(state) +
+    renderPlacementSection(state) +
     renderDetectionSettingsSection(state) +
     renderCaptureLogs(state) +
     renderFixtureSeed(state) +

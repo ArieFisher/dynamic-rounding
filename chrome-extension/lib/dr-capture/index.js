@@ -3,12 +3,10 @@
  * DynamicRounding lib/dr-capture package object.
  *
  * Loaded LAST within lib/dr-capture, because this script reads each name below
- * as it loads. state.js and render.js declare their functions as bare
- * top-level names on the shared global scope. This file adds a single
- * DR_CAPTURE object that groups every function that a file outside the
- * package calls.
- *
- * Do not add behavior.
+ * as it loads. state.js, render.js, and redact.js declare their functions as
+ * bare top-level names on the shared global scope. This file adds a single
+ * DR_CAPTURE object that groups every function the content script, the
+ * sidebar, and the tests call.
  */
 
 const DR_CAPTURE = {
@@ -21,4 +19,6 @@ const DR_CAPTURE = {
   markLabel: captureMarkLabel,
   formatStackFrame,
   sizeWarning: captureSizeWarning,
+  // redact.js
+  redactCapture,
 };

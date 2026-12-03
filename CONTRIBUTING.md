@@ -2,17 +2,15 @@
 
 Thanks for your interest in contributing to DynamicRounding.
 
-[AGENTS.md](AGENTS.md) holds the conventions for every contributor, person or agent: branches, pull requests, file hygiene, writing style, vocabulary, code style, and review. This guide holds what is specific to this repository: its setup and its commit checks.
+[AGENTS.md](AGENTS.md) holds the conventions for every contributor, person or agent: vocabulary, branches, pull requests, file hygiene, writing style, code style, the test suites, and review. This guide holds this repository's setup, its commit checks, and how to measure the extension tests.
 
 ## Setup
 
-Enable the repository hooks once per clone: `git config core.hooksPath .githooks`. The `pre-commit` hook then runs the two commit checks below on what you stage, and the `Repo hygiene` workflow runs both again on every pull request.
-
-`docs/private/` is git-ignored, for scratch work that has to sit inside the repository.
+Enable the repository hooks once per clone: `git config core.hooksPath .githooks`. The `pre-commit` hook then runs the two [commit checks](#commit-checks) on what you stage, and the `Repo hygiene` workflow runs both again on every pull request.
 
 ## Commit checks
 
-### Adding files
+### File check
 
 `scripts/check-files.sh` rejects three things: a file name on its deny list, a path outside its allowed directories and root files, and contents that match a credential pattern. An edit to a file that is already tracked gets the deny list and the credential scan; the path rule applies to added, copied, and renamed files. The check stops with exit 2 when git cannot list or read what it checks. The policy block at the top of the script holds each list. Run it yourself any time with `scripts/check-files.sh --staged`, or audit the whole tree with `scripts/check-files.sh --tracked`.
 

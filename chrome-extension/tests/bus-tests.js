@@ -1,4 +1,4 @@
-// The event bus: its topic table, routes, carriers, requests, and answers (app/bus.js).
+// The event bus: its topic list, routes, carriers, requests, and answers (app/bus.js).
 
 // ---------------------------------------------------------------------------
 // Statelessness. A subscriber that attaches after a publish never receives
@@ -21,12 +21,11 @@
 })();
 
 // ---------------------------------------------------------------------------
-// Reentrancy. Same-context
-// delivery is synchronous (see deliverLocally in app/bus.js), so a subscribed
-// handler may itself call DR_BUS.publish() for a different topic before
-// returning. A two-topic cycle — A's handler publishes B; B's handler
-// increments a counter and, guarded to do so only once, publishes A back —
-// must settle without an infinite loop or a stack overflow.
+// Reentrancy. Same-context delivery is synchronous (see deliverLocally in
+// app/bus.js), so a subscribed handler may itself call DR_BUS.publish() for a
+// different topic before returning. A two-topic cycle — A's handler publishes
+// B; B's handler increments a counter and, guarded to do so only once,
+// publishes A back — must settle without an infinite loop or a stack overflow.
 // ---------------------------------------------------------------------------
 (function busGuardedTwoTopicCycleSettles() {
   // The second topic is state:settingsChanged. The table pillbox view's
@@ -64,10 +63,10 @@
 })();
 
 // ---------------------------------------------------------------------------
-// The depth guard itself. The guarded cycle
-// above is self-limiting (a caller-side counter stops it after one bounce);
-// this one is NOT — neither handler has a stop condition, so without the
-// bus's own guard this would recurse until the real call stack overflows.
+// The depth guard itself. The guarded cycle above is self-limiting (a
+// caller-side counter stops it after one bounce); this one is NOT — neither
+// handler has a stop condition, so without the bus's own guard this would
+// recurse until the real call stack overflows.
 // ---------------------------------------------------------------------------
 (function busUnguardedCycleTerminatesSafely() {
   const TOPIC_A = 'state:rangeOk';
@@ -108,13 +107,13 @@
 })();
 
 // ---------------------------------------------------------------------------
-// The bus's topic table is the one declaration of every topic name.
+// The bus's topic list is the one declaration of every topic name.
 //
-// The bus throws on a name missing from its table. A message a context file
-// builds itself, with its own topic field, skips that check: a mistyped name
-// produces a message no listener matches, with no error and no log row. The
-// first check finds such a message, and the second finds a name in the table
-// that no context file uses.
+// The bus throws on a name missing from its topic list. A message a context
+// file builds itself, with its own topic field, skips that check: a mistyped
+// name produces a message no listener matches, with no error and no log row.
+// The first check finds such a message, and the second finds a name in the
+// topic list that no context file uses.
 // ---------------------------------------------------------------------------
 
 (function theBusHoldsEveryTopicName() {
@@ -128,15 +127,15 @@
   };
 
   // The bus is the only file that puts a topic field on a message. A
-  // context file writing one is reaching around the topic table.
+  // context file writing one is reaching around the topic list.
   for (const [name, src] of Object.entries(contextFiles)) {
     const literals = (src.match(/topic(?::|\s*===)\s*['"][A-Za-z][A-Za-z0-9_:]*['"]/g) || []);
     eq(`one topic list: ${name} builds no message of its own`, literals, []);
   }
 
-  // Every name in the table is reachable: it appears in at least one context
-  // file. A name left behind after its last use is clutter the next reader
-  // has to rule out.
+  // Every name in the topic list is reachable: it appears in at least one
+  // context file. A name left behind after its last use is clutter the next
+  // reader has to rule out.
   const allContextSrc = Object.values(contextFiles).join('\n');
   const declared = Object.keys(DR_BUS.TOPICS);
   const unused = declared.filter((topic) => !allContextSrc.includes("'" + topic + "'"));
@@ -144,8 +143,8 @@
     unused, []);
 })();
 
-// --- The topic table carries a route ---
-(function busTableCarriesRoute() {
+// --- The topic list gives every topic a family and a route ---
+(function busTopicListGivesFamilyAndRoute() {
   const VALID_ROUTES = [null, 'extension-pages', 'tab'];
   let allHaveFamily = true;
   let allHaveValidRoute = true;
@@ -155,8 +154,8 @@
     if (!Object.prototype.hasOwnProperty.call(entry, 'route')) { allHaveValidRoute = false; }
     else if (VALID_ROUTES.indexOf(entry.route) === -1) { allHaveValidRoute = false; }
   }
-  eq('bus table: every topic carries a non-empty family', allHaveFamily, true);
-  eq('bus table: every topic carries a route drawn from the three valid values',
+  eq('topic list: every topic carries a non-empty family', allHaveFamily, true);
+  eq('topic list: every topic carries a route drawn from the three valid values',
     allHaveValidRoute, true);
 })();
 
@@ -242,10 +241,8 @@
 
 // --- A subscriber learns the sending tab ---
 //
-// The bus reads the tab ID of the sending tab off Chrome's sender record and
-// hands it to each subscriber as meta.tabId. The sidebar acts only on a
-// message whose meta.tabId matches its bound tab's tab ID. A payload cannot
-// carry the number — a content script does not hold its own.
+// The bus hands each subscriber the sending tab's tab ID as meta.tabId. The
+// reason sits on senderTabId in app/bus.js.
 (function busSubscriberReceivesSenderTab() {
   const a = makeBusSandbox();
   const sameContext = [];
@@ -306,34 +303,23 @@
 })();
 
 (function busRequestAbsentResponder() {
-  // Three ways nothing answers. Each must reach the callback with undefined,
-  // immediately. The reason sits above request() in app/bus.js.
-  const noTab = makeBusSandbox({ noActiveTab: true });
-  let a = 'untouched';
-  let aCalled = false;
-  noTab.bus.request('request:applySettings', {}, (x) => { aCalled = true; a = x; });
-  eq('bus request: no tab in front answers undefined', aCalled && a === undefined, true);
-
-  const throwingSend = makeBusSandbox({ throwOnSend: true });
-  let b = 'untouched';
-  let bCalled = false;
-  throwingSend.bus.request('request:applySettings', {}, (x) => { bCalled = true; b = x; });
-  eq('bus request: a tab send that throws answers undefined',
-    bCalled && b === undefined, true);
-
-  const noResponder = makeBusSandbox();
-  let c = 'untouched';
-  let cCalled = false;
-  noResponder.bus.request('request:applySettings', {}, (x) => { cCalled = true; c = x; });
-  eq('bus request: no responder registered answers undefined',
-    cCalled && c === undefined, true);
-
-  // A context with no chrome.tabs cannot send a request at all. The reason
-  // request() answers undefined there sits above request() in app/bus.js.
-  const noTabs = makeBusSandbox({ noTabs: true });
-  let d = 'untouched';
-  noTabs.bus.request('request:applySettings', {}, (x) => { d = x; });
-  eq('bus request: a context with no chrome.tabs answers undefined', d, undefined);
+  // Four ways nothing answers. Each must reach the callback with undefined,
+  // immediately. The reasons sit above request() and above sendToTab() in
+  // app/bus.js.
+  const ABSENT_CASES = [
+    // [sandbox options, test name]
+    [{ noActiveTab: true }, 'no tab in front answers undefined'],
+    [{ throwOnSend: true }, 'a tab send that throws answers undefined'],
+    [{}, 'no responder registered answers undefined'],
+    [{ noTabs: true }, 'a context with no chrome.tabs answers undefined'],
+  ];
+  for (const [options, name] of ABSENT_CASES) {
+    const sandbox = makeBusSandbox(options);
+    let answer = 'untouched';
+    let called = false;
+    sandbox.bus.request('request:applySettings', {}, (x) => { called = true; answer = x; });
+    eq('bus request: ' + name, called && answer === undefined, true);
+  }
 })();
 
 (function busRequestDeliversToOneContextOnly() {
@@ -412,7 +398,7 @@
 
 (function busRequestFamilyImpliesTabRoute() {
   // A request addresses exactly one context. Any other route on a request
-  // entry is a table mistake, and this fails closed on it.
+  // entry is a topic-list mistake, and this fails closed on it.
   let allTabRouted = true;
   let requestCount = 0;
   for (const topic in DR_BUS.TOPICS) {
@@ -422,18 +408,14 @@
     if (entry.route !== 'tab') allTabRouted = false;
   }
   // With no request topic, the route check below passes on nothing.
-  eq('bus table: at least one request topic exists', requestCount > 0, true);
-  eq('bus table: every request-family topic carries route "tab"', allTabRouted, true);
+  eq('topic list: at least one request topic exists', requestCount > 0, true);
+  eq('topic list: every request-family topic carries route "tab"', allTabRouted, true);
 })();
 
 (function busDepthGuardCoversResponders() {
-  // A responder runs on the same depth counter a subscriber does, so an
-  // unguarded cycle reached through a responder becomes a clear error rather
-  // than a real stack overflow.
-  //
-  // The cycle goes responder -> responder, never through publish(). A cycle
-  // that passed through a subscriber would be caught by publish()'s own
-  // counter, and this test would stay green with the listener's guard deleted.
+  // The reason for the responder's depth guard sits at its call in the
+  // onMessage listener in app/bus.js. The cycle here goes from one responder
+  // to another, so the test fails with that guard deleted.
   const s = makeBusSandbox();
   s.bus.respond('request:applySettings', () => {
     s.fire({ topic: 'request:applySettings' }, { tab: { id: 1 } }, () => {});
@@ -527,6 +509,10 @@
     eq('one mechanism: the sidebar requests ' + topic,
       sidebarSrc.includes("request('" + topic + "'"), true);
   }
+  eq('one mechanism: the content script answers request:redactedCapture',
+    contentSrc.includes("respond('request:redactedCapture'"), true);
+  eq('one mechanism: the worker requests request:redactedCapture',
+    bgSrc.includes("request('request:redactedCapture'"), true);
 
   // Every topic name follows the bus's one naming style.
   let allNamed = true;
