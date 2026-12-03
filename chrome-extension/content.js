@@ -61,7 +61,7 @@ DR_BUS.respond('request:applySettings', ({ settings }) => {
 // table-pillbox-view.js's click handler publishes every table pillbox press
 // as this one intent; the comment on that handler holds which clicks count
 // as a press. The intent:menuClicked subscriber below publishes the same
-// intent for the menu toggle.
+// intent for the menu toggle and the menu toggle with sidebar.
 DR_BUS.subscribe('intent:toggleTable', ({ table: pressedTable }) => {
   // The shape check runs before the on/off read below (see
   // revalidateTableShape).
@@ -178,7 +178,8 @@ function publishRangeStatus(result) {
 
 // The right-click that opened the menu already made the table active (the
 // contextmenu handler's activate intent), so the subscriber below handles the
-// menu toggle as an unmoved press: it flips the table's on/off value.
+// menu toggle and the menu toggle with sidebar as an unmoved press: it
+// flips the table's on/off value.
 DR_BUS.subscribe('intent:menuClicked', () => {
   if (!lastRightClickedElement) return;
   const found = findTargetTable(lastRightClickedElement, DETECT_OPTS);

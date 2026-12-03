@@ -201,4 +201,4 @@ A `display: grid` / `flex` container is not necessarily a table — it might be 
 
 Even past detection, rounding only writes values the classification ladder admits: cells whose text parses as a number, unit numbers, dates (on by default, simplified to the year), times (opt-in), and numbers inside surrounding words, on native tables and grids alike. A non-numeric layout grid contains none of these, so it produces no changes regardless.
 
-**Caveat (by design):** a CSS layout grid that genuinely contains aligned numeric columns *will* qualify — at that point it is functionally a grid, which is exactly the content a user would want rounded.
+**Caveat (by design):** a CSS layout grid that genuinely contains aligned numeric columns *will* qualify — at that point it is functionally a data table, which is exactly the content a user would want rounded.
