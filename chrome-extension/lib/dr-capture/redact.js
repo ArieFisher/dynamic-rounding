@@ -24,8 +24,9 @@
  * Every field holds null for an absence.
  */
 
+// Layout needs a cell's length, not a paragraph.
 const REDACTED_TEXT_LIMIT = 80;
-// An estimate: enough rows to show a table's shape. The row and column counts
+// An estimate: enough cells to show a table's shape. The row and column counts
 // hold the table's full size.
 const REDACTED_CELL_CAP = 2000;
 // An estimate: one upload stays under one megabyte once encoded.
@@ -132,7 +133,7 @@ function redactedText(text) {
 function redactByShape(kind, value) {
   if (value === null || value === undefined) return null;
   switch (kind) {
-    case 'number': return typeof value === 'number' && Number.isFinite(value) ? value : null;
+    case 'number': return Number.isFinite(value) ? value : null;
     case 'boolean': return typeof value === 'boolean' ? value : null;
     case 'host':
       return typeof value === 'string' && value.length <= REDACTED_HOST_LIMIT &&
@@ -152,8 +153,9 @@ function redactByShape(kind, value) {
     for (const name of Object.keys(kind.fields)) record[name] = redactByShape(kind.fields[name], value[name]);
     return record;
   }
-  // A kind the walk cannot read would otherwise pass its value through
-  // unchecked.
+  // A kind the redaction function cannot read is a fault in the redaction
+  // shape. The function throws, so no redacted capture goes out without that
+  // field.
   throw new Error('redaction shape: unknown kind ' + JSON.stringify(kind));
 }
 
@@ -165,12 +167,8 @@ function hostOf(url) {
   }
 }
 
-// spot describes where the right-click landed: subjectIndex is the index in
-// captureState.tables of the table under it, or null; elementChain and
-// elementChainCut describe the elements above it when no registered table
-// sits there.
-function redactCapture(captureState, spot) {
-  const table = typeof spot.subjectIndex === 'number' ? captureState.tables[spot.subjectIndex] || null : null;
+function redactCapture(captureState, { subjectIndex, elementChain, elementChainCut }) {
+  const table = typeof subjectIndex === 'number' ? captureState.tables[subjectIndex] || null : null;
   const cells = table && Array.isArray(table.cells) ? table.cells : null;
   const subject = table && Object.assign({}, table, {
     cells: cells && cells.slice(0, REDACTED_CELL_CAP),
@@ -182,12 +180,13 @@ function redactCapture(captureState, spot) {
     captureFormat: captureState.captureFormat,
     page: { host: hostOf(page.url), viewport: page.viewport },
     subject,
-    elementChain: spot.elementChain,
-    elementChainCut: spot.elementChainCut,
+    elementChain,
+    elementChainCut,
     errorState: captureState.errorState,
   });
-  // Both chains stop at the walk cap, so the cells are the one part of a
-  // redacted capture that can pass the character cap.
+  // The placement record's chain and the element chain stop at the clip walk's
+  // cap, so the cells are the one part of a redacted capture that can pass the
+  // character cap.
   if (redacted.subject && JSON.stringify(redacted).length > REDACTED_CAPTURE_CHAR_CAP) {
     redacted.subject.cells = null;
     redacted.subject.cellsCut = 'char-cap';

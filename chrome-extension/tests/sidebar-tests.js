@@ -25,15 +25,15 @@
   // just the content script.
   const SIDEBAR_STATE_NAMES = /sidebarOpen|isSidebarOpen|setSidebarOpen|state:sidebarOpenChanged/;
   const namesSidebarState = (src) => SIDEBAR_STATE_NAMES.test(src);
-  eq('sidebar-state removal: app/model.js declares no sidebar-open field',
+  eq('no sidebar-open value: app/model.js declares no sidebar-open field',
     namesSidebarState(modelSrc), false);
-  eq('sidebar-state removal: the content-script stack names no sidebar-open value',
+  eq('no sidebar-open value: the content-script stack holds no sidebar-open value',
     namesSidebarState(contentSrc), false);
-  eq('sidebar-state removal: sidebar.js names no sidebar-open value',
+  eq('no sidebar-open value: sidebar.js holds no sidebar-open value',
     namesSidebarState(sidebarSrc), false);
-  eq('sidebar-state removal: background.js names no sidebar-open value',
+  eq('no sidebar-open value: background.js holds no sidebar-open value',
     namesSidebarState(fs.readFileSync(path.join(__dirname, 'background.js'), 'utf8')), false);
-  eq('sidebar-state removal: a reintroduced sidebarOpened field still fails the scan',
+  eq('no sidebar-open value: a reintroduced sidebarOpened field still fails the scan',
     namesSidebarState('let sidebarOpened = false;'), true);
 })();
 
@@ -526,7 +526,7 @@
 })();
 
 // ---------------------------------------------------------------------------
-// stopPosition() mapping and CSS vertical alignment
+// stopPosition() mapping, the drawn lens scale, and CSS vertical alignment
 // ---------------------------------------------------------------------------
 
 (function dotsTickAlignment() {
@@ -600,15 +600,19 @@
     eq('dots-tick: adjacent stops are one equal column (100/N %) apart', equalCols, true);
   }
 
-  // --- 9-column grid assumption — verify tick markup matches formula ---
-  // The stopPosition formula assumes N equal columns. Adversarial check: count the actual
-  // tick spans and verify the CSS declares exactly repeat(9, 1fr).
-  const tickSpans = (sidebarHtmlSrc.match(/class="t"/g) || []).length;
-  eq('dots-tick: .dual-ticks contains exactly 9 tick spans (matches stopPosition() formula)',
-    tickSpans, 9);
-
-  eq('dots-tick: .dual-ticks CSS uses repeat(9, 1fr) grid',
-    /\.dual-ticks\s*\{[^}]*grid-template-columns\s*:\s*repeat\(9,\s*1fr\)/.test(sidebarHtmlSrc), true);
+  // --- The drawn ticks: the stopPosition formula assumes N equal columns ---
+  withSidebarHarness('dots-tick', {}, (h) => {
+    const ticksEl = h.el('dualWrap').querySelector('.dual-ticks');
+    eq('dots-tick: the nine stops draw nine ticks, the sixth (0) marked zero',
+      ticksEl.children.map((tick) => tick.className),
+      ['t', 't', 't', 't', 't', 't zero', 't', 't', 't']);
+    eq('dots-tick: the nine stops draw a grid of nine equal columns',
+      ticksEl.style.gridTemplateColumns, 'repeat(9, 1fr)');
+    eq('dots-tick: the stops from -2 to 1 give each thumb the range -2 to 1',
+      ['topThumb', 'otherThumb'].map((id) =>
+        [h.el(id).getAttribute('aria-valuemin'), h.el(id).getAttribute('aria-valuemax')]),
+      [['-2', '1'], ['-2', '1']]);
+  });
 
   // --- Vertical CSS — .dual-ticks uses top: 20px ---
   eq('dots-tick: .dual-ticks CSS top is 20px',
@@ -685,7 +689,7 @@
   const roundingSrc = sourceByName('lib/dr-number/rounding.js');
   const readerSrc = sourceByName('lib/dr-number/reader.js');
   if (constantsCode === null || roundingSrc === null || readerSrc === null || busCode === null) {
-    eq('settings publish delivery: source files (defaults/rounding/reader/bus) present in manifest',
+    eq('settings publish delivery: source files (constants/rounding/reader/bus) present in manifest',
       false, true);
     return;
   }
@@ -700,6 +704,7 @@
       appendChild() {}, querySelector() { return makeEl(); }, querySelectorAll() { return []; },
       getBoundingClientRect() { return { top: 0, left: 0, width: 0, height: 0, bottom: 0, right: 0 }; },
       matches() { return false; }, closest() { return null; }, dataset: {},
+      setAttribute() {},
     };
   }
 
@@ -847,7 +852,7 @@
   const roundingSrc = sourceByName('lib/dr-number/rounding.js');
   const readerSrc = sourceByName('lib/dr-number/reader.js');
   if (constantsCode === null || roundingSrc === null || readerSrc === null || busCode === null) {
-    eq('reopen-bound: source files (defaults/rounding/reader/bus) present in manifest',
+    eq('reopen-bound: source files (constants/rounding/reader/bus) present in manifest',
       false, true);
     return;
   }
@@ -964,7 +969,7 @@
 (function issue251_tableSwitchMirrorsModelSettings() {
   const h = makeIssue251SidebarHarness();
   if (!h) {
-    eq('switch-pull: source files (defaults/rounding/reader/bus) present in manifest',
+    eq('switch-pull: source files (constants/rounding/reader/bus) present in manifest',
       false, true);
     return;
   }
@@ -1001,7 +1006,7 @@
 (function issue251_previewRefreshMirrorsModelSettings() {
   const h = makeIssue251SidebarHarness();
   if (!h) {
-    eq('refresh-pull: source files (defaults/rounding/reader/bus) present in manifest',
+    eq('refresh-pull: source files (constants/rounding/reader/bus) present in manifest',
       false, true);
     return;
   }
@@ -1151,7 +1156,7 @@ const ISSUE328_PAGE_SETTINGS = Object.assign({}, DR_DEFAULTS,
 (function issue328_aPageNoticeForTheActiveTableRedrawsTheSidebar() {
   const h = makeIssue251SidebarHarness();
   if (!h) {
-    eq('settings notice: source files (defaults/rounding/reader/bus) present in manifest', false, true);
+    eq('settings notice: source files (constants/rounding/reader/bus) present in manifest', false, true);
     return;
   }
   try {
@@ -1182,7 +1187,7 @@ const ISSUE328_PAGE_SETTINGS = Object.assign({}, DR_DEFAULTS,
 (function issue328_theSidebarSkipsItsOwnNotices() {
   const h = makeIssue251SidebarHarness();
   if (!h) {
-    eq('settings notice skip: source files (defaults/rounding/reader/bus) present in manifest', false, true);
+    eq('settings notice skip: source files (constants/rounding/reader/bus) present in manifest', false, true);
     return;
   }
   try {
@@ -1206,7 +1211,7 @@ const ISSUE328_PAGE_SETTINGS = Object.assign({}, DR_DEFAULTS,
 (function issue328_rightClickActivationPullsTheSettings() {
   const h = makeIssue251SidebarHarness();
   if (!h) {
-    eq('activation pull: source files (defaults/rounding/reader/bus) present in manifest', false, true);
+    eq('activation pull: source files (constants/rounding/reader/bus) present in manifest', false, true);
     return;
   }
   try {
@@ -1238,7 +1243,7 @@ const SINGLE_READ_SAMPLES = {
 (function singleRead_aRedrawSendsOneRequestAndDrawsFromItsAnswer() {
   const h = makeIssue251SidebarHarness();
   if (!h) {
-    eq('single read: source files (defaults/rounding/reader/bus) present in manifest', false, true);
+    eq('single read: source files (constants/rounding/reader/bus) present in manifest', false, true);
     return;
   }
   try {
@@ -1275,7 +1280,7 @@ const SINGLE_READ_SAMPLES = {
 (function singleRead_anEchoKeepsANewerControlAndRefreshesTheLensPreview() {
   const h = makeIssue251SidebarHarness();
   if (!h) {
-    eq('echo keeps control: source files (defaults/rounding/reader/bus) present in manifest', false, true);
+    eq('echo keeps control: source files (constants/rounding/reader/bus) present in manifest', false, true);
     return;
   }
   try {
@@ -1313,7 +1318,7 @@ const SINGLE_READ_SAMPLES = {
 (function unbound_aSidebarThatNoPageAnswersShowsThePromptWithOptionsDisabled() {
   const h = makeIssue251SidebarHarness({ pageAnswers: false });
   if (!h) {
-    eq('unbound: source files (defaults/rounding/reader/bus) present in manifest', false, true);
+    eq('unbound: source files (constants/rounding/reader/bus) present in manifest', false, true);
     return;
   }
   try {
@@ -1357,7 +1362,7 @@ const SINGLE_READ_SAMPLES = {
 (function lensControl_anAnswerWithOffsetsPlacesEachThumbAtItsStopColumn() {
   const h = makeIssue251SidebarHarness();
   if (!h) {
-    eq('lens thumbs: source files (defaults/rounding/reader/bus) present in manifest', false, true);
+    eq('lens thumbs: source files (constants/rounding/reader/bus) present in manifest', false, true);
     return;
   }
   try {
@@ -1956,7 +1961,7 @@ const SINGLE_READ_SAMPLES = {
   (function sidebarPageWithNoTabsInterface() {
     const h = makeIssue251SidebarHarness({ noTabs: true });
     if (!h) {
-      eq('bound tab page: source files (defaults/rounding/reader/bus) present in manifest', false, true);
+      eq('bound tab page: source files (constants/rounding/reader/bus) present in manifest', false, true);
       return;
     }
     try {
@@ -2079,7 +2084,7 @@ const SINGLE_READ_SAMPLES = {
 (function sidebarBodyClickSendsNoSettingsWrite() {
   const h = makeIssue251SidebarHarness();
   if (!h) {
-    eq('body click: source files (defaults/rounding/reader/bus) present in manifest', false, true);
+    eq('body click: source files (constants/rounding/reader/bus) present in manifest', false, true);
     return;
   }
   try {
@@ -2098,7 +2103,7 @@ const SINGLE_READ_SAMPLES = {
 (function sidebarSwitchLabelClickSendsOneSettingsWrite() {
   const h = makeIssue251SidebarHarness();
   if (!h) {
-    eq('label click: source files (defaults/rounding/reader/bus) present in manifest', false, true);
+    eq('label click: source files (constants/rounding/reader/bus) present in manifest', false, true);
     return;
   }
   try {
@@ -2121,7 +2126,7 @@ const SINGLE_READ_SAMPLES = {
 (function sidebarBodyClickKeepsTheUnboundPrompt() {
   const h = makeIssue251SidebarHarness();
   if (!h) {
-    eq('unbound body click: source files (defaults/rounding/reader/bus) present in manifest', false, true);
+    eq('unbound body click: source files (constants/rounding/reader/bus) present in manifest', false, true);
     return;
   }
   try {

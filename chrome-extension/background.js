@@ -6,6 +6,7 @@ importScripts('lib/dr-log/index.js', 'app/bus.js');
 // sits under the pointer.
 const PAGE_MENU_CONTEXTS = ["page", "frame", "selection", "link", "editable", "image", "video", "audio"];
 
+const TOGGLE_WITH_SIDEBAR_MENU_ITEM = "dr-menu-toggle-sidebar";
 const SUBMIT_MENU_ITEM = "dr-menu-submit";
 
 // The local configuration file: docs/design.md, "Feedback mode".
@@ -23,24 +24,16 @@ function readFeedbackMode() {
       () => 0);
 }
 
+function createMenuItem(id, title) {
+  chrome.contextMenus.create({ id, title, contexts: PAGE_MENU_CONTEXTS });
+}
+
 chrome.runtime.onInstalled.addListener(() => {
-  chrome.contextMenus.create({
-    id: "dr-menu-toggle",
-    title: "Simplify",
-    contexts: PAGE_MENU_CONTEXTS
-  });
-  chrome.contextMenus.create({
-    id: "dr-menu-toggle-sidebar",
-    title: "Simplify and open sidebar",
-    contexts: PAGE_MENU_CONTEXTS
-  });
+  createMenuItem("dr-menu-toggle", "Simplify");
+  createMenuItem(TOGGLE_WITH_SIDEBAR_MENU_ITEM, "Simplify and open sidebar");
   readFeedbackMode().then((mode) => {
     if (mode === 0) return;
-    chrome.contextMenus.create({
-      id: SUBMIT_MENU_ITEM,
-      title: "Submit snapshot",
-      contexts: PAGE_MENU_CONTEXTS
-    });
+    createMenuItem(SUBMIT_MENU_ITEM, "Submit snapshot");
   });
 });
 
@@ -54,8 +47,9 @@ async function openSidebarOnTab(tabId) {
   }
 }
 
-// A capture is absent on a null answer, from the content script's per-page cap,
-// and on no answer: no content script in that tab, or a responder that failed.
+// A redacted capture is absent on a null answer, from the content script's
+// per-page cap, and on no answer: no content script in that tab, or a responder
+// that failed.
 function pullRedactedCapture(tabId) {
   readFeedbackMode().then((mode) => {
     if (mode === 0) return;
@@ -64,15 +58,16 @@ function pullRedactedCapture(tabId) {
         DR_LOG.debug(DR_LOG.formatRow('no redacted capture'));
         return;
       }
-      // The inbox sink is not built yet, so the pull ends in this row.
+      // The upload to the inbox is not built yet, so the pull ends in this row.
       DR_LOG.debug(DR_LOG.formatRow('redacted capture', { chars: JSON.stringify(capture).length }));
     }, { tabId });
   });
 }
 
 // The content script runs in the top frame alone, so after a right-click in an
-// embedded frame its last right-click sits on another spot, and a submit would
-// describe the wrong table. Chrome's documentation, read 2026-12-02:
+// embedded frame, the right-click the content script last recorded sits on
+// another spot, and the redacted capture would hold the wrong table. Chrome's
+// documentation, read 2026-12-02:
 //   contextMenus, OnClickData.frameId: "The ID of the frame of the element
 //   where the context menu was clicked, if it was in a frame." frameUrl has
 //   the same wording. That page does not state the top frame's value.
@@ -98,7 +93,7 @@ chrome.contextMenus.onClicked.addListener((info, tab) => {
     return;
   }
   DR_BUS.publish('intent:menuClicked', {}, { tabId: tab.id });
-  if (info.menuItemId === "dr-menu-toggle-sidebar") openSidebarOnTab(tab.id);
+  if (info.menuItemId === TOGGLE_WITH_SIDEBAR_MENU_ITEM) openSidebarOnTab(tab.id);
 });
 
 chrome.action.onClicked.addListener((tab) => {

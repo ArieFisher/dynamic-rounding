@@ -40,7 +40,7 @@ Search the file, its tests, and the docs that describe it for:
 
 - Terms that differ from the vocabulary (`docs/vocabulary.md`), including old terms in a term's "Not" column.
 - A comment and its code that use different words for the same thing.
-- Code, comments, test names, and living documents that break a rule in `AGENTS.md` or `docs/design.md`. See "Docs track behavior" in `AGENTS.md`.
+- Code, comments, test names, and living documents that break a rule in `AGENTS.md` or `docs/design.md`. See "Documents track behavior" in `AGENTS.md`.
 - Test names or group headings that break the test-name rule under "Code style" in `AGENTS.md`.
 
 ### Comments
@@ -84,7 +84,7 @@ A cleanup is Group A only if all of these hold. Otherwise it is Group B, a decis
 - Make each Group A cleanup in the findings file, one at a time.
 - If a cleanup raises a question you did not expect, answer it yourself when the answer is trivial or one option is clearly better for a reason you can give in one sentence. Otherwise, revert that cleanup.
 - After each cleanup, run the test suites that cover the changed files. If one fails, revert the cleanup.
-- For every cleanup, also follow the two search rules under "Docs track behavior" in `AGENTS.md`.
+- For every cleanup, also follow the two search rules under "Documents track behavior" in `AGENTS.md`.
 - When a cleanup changes text that another line points to, such as a test group heading a comment names, update the pointer in the same cleanup, in any file.
 - If anything changed, make one `refactor:` commit for the file that names the file and sums up the changes.
 - Write each judgement call you made, in plain language, under a `## Judgement calls` heading at the end of the findings file.
@@ -95,7 +95,7 @@ A cleanup is Group A only if all of these hold. Otherwise it is Group B, a decis
 Use the `general-purpose` agent type on Opus at high effort. Give it this section, the Categorize rules, the mode, the branch name, and the file's commit, and nothing else. Tell it not to read `docs/private/`.
 
 - Review the file's commit, as `git show <commit>` prints it, and test the claim that every change is Group A. In every mode, look for:
-  - comments, test names, test group headings, or docs that are now false, or that break a rule under "Docs track behavior" in `AGENTS.md`
+  - comments, test names, test group headings, or docs that are now false, or that break a rule under "Documents track behavior" in `AGENTS.md`
   - changed names, signatures, or return values whose callers were not all updated, including a caller outside the repository that Categorize rule 1 lists
 - In `full` mode, also look for:
   - behavior changes on real page paths
@@ -118,7 +118,7 @@ A review reads one file's commit, so it does not see a defect that spans files, 
 
 Use the `general-purpose` agent type on Opus at high effort. Give it this section, the mode, and the branch name, and nothing else. Tell it not to read `docs/private/`.
 
-- Read the branch's full diff against main. Look only for text that is now false or that disagrees with text in another changed file: comments, test names, test group headings, and the living documents "Docs track behavior" in `AGENTS.md` lists.
+- Read the branch's full diff against main. Look only for text that is now false or that disagrees with text in another changed file: comments, test names, test group headings, and the living documents "Documents track behavior" in `AGENTS.md` lists.
 - Edit no files. Return each finding with its location and its kind, as section 3 names the kinds.
 
 The orchestrator agent acts on each finding as section 3 says, for one round, in every mode, and then reruns the suites.

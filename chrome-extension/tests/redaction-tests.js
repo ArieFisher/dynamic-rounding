@@ -445,8 +445,8 @@ const submitConfig = (fields) => JSON.stringify(Object.assign(
   }
 })();
 
-// The guard comment beside the configuration read in background.js holds the
-// reason.
+// The guard comment on the local configuration file's constant in background.js
+// holds the reason.
 (function localConfigurationFileStaysPrivate() {
   const listed = (manifest.web_accessible_resources || [])
     .flatMap((entry) => entry.resources || []);

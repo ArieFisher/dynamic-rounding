@@ -187,6 +187,21 @@ const lensControlEl = document.getElementById('lensControl');
 const topThumb = document.getElementById('topThumb');
 const otherThumb = document.getElementById('otherThumb');
 const trackEl = document.getElementById('dualWrap').querySelector('.dual-track');
+const ticksEl = document.getElementById('dualWrap').querySelector('.dual-ticks');
+
+function drawLensScale() {
+  ticksEl.style.gridTemplateColumns = `repeat(${STOPS.length}, 1fr)`;
+  for (const stop of STOPS) {
+    const tick = document.createElement('span');
+    tick.className = stop === 0 ? 't zero' : 't';
+    ticksEl.appendChild(tick);
+  }
+  for (const [thumb, value] of [[topThumb, topVal], [otherThumb, otherVal]]) {
+    thumb.setAttribute('aria-valuemin', String(Math.min(...STOPS)));
+    thumb.setAttribute('aria-valuemax', String(Math.max(...STOPS)));
+    thumb.setAttribute('aria-valuenow', String(value));
+  }
+}
 
 let topVal = DR_DEFAULTS.offsetTop;
 let otherVal = DR_DEFAULTS.offsetOther;
@@ -764,6 +779,7 @@ function saveCapture() {
 
 captureSaveEl.addEventListener('click', saveCapture);
 renderCaptureMarks();
+drawLensScale();
 
 setTableBound(false);
 
