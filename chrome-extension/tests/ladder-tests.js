@@ -498,6 +498,8 @@ const DATES_BESIDE_SUPERSCRIPTS = [
   ['Shipped 2024-01-15<sup>2</sup>', 'year', 'Shipped 2024<sup>2</sup>'],
   ['January 1<sup>st</sup>, 2024', 'off', 'January 1<sup>st</sup>, 2024'],
   ['January 1<sup>st</sup>, 2024', 'year', 'January 1<sup>st</sup>, 2024'],
+  ['January 1<sup>ST</sup>, 2024', 'year', 'January 1<sup>ST</sup>, 2024'],
+  ['Updated <sup>2024-01-15</sup>', 'year', 'Updated <sup>2024-01-15</sup>'],
 ];
 
 (function dates_aFootnoteMarkerAfterADateLeavesTheDateWhole() {
