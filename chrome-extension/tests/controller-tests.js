@@ -206,8 +206,9 @@
      'state:errorRecorded',
      // The sidebar's three requests, each answered by the tab's content script.
      'request:applySettings', 'request:activeTable', 'request:captureState',
-     // The service worker's one.
-     'intent:menuClicked',
+     // The service worker's two: the menu toggle's click, and the pull of a
+     // redacted capture, answered by the tab's content script.
+     'intent:menuClicked', 'request:redactedCapture',
      // The content script's six reports to the sidebar, the settings
      // notice among them.
      'state:settingsChanged', 'state:tableActivated', 'state:tableSwitched',
@@ -219,6 +220,7 @@
   // so a wrong one here delivers to the wrong audience in silence.
   const WORKER_TOPICS = {
     'intent:menuClicked': ['intent', 'tab'],
+    'request:redactedCapture': ['request', 'tab'],
     // The content script's six reports. Every one broadcasts: the content
     // script holds no tabs interface, and the sidebar is an extension page.
     'state:settingsChanged': ['state-change', 'extension-pages'],
@@ -999,6 +1001,35 @@
     global.ResizeObserver = savedResizeObserver;
     global.clearTimeout = savedClearTimeout;
     forgetRegisteredTable(grid.scrollPaneEl);
+  }
+})();
+
+// --- A right-click on a table pillbox stands for a right-click on its table,
+// for every menu item. The table pillbox sits in the page body, outside its
+// table; its button holds the dot, and the dot holds the knob. ---
+(function rightClickOnATablePillboxActsOnItsTable() {
+  const CASES = [
+    ['native', 'the button', (button) => button],
+    ['native', 'the knob', (button) => button.children[0].children[0]],
+    ['grid', 'the button', (button) => button],
+    ['grid', 'the knob', (button) => button.children[0].children[0]],
+  ];
+  for (const [kind, part, partOf] of CASES) {
+    withRightClickSandbox((ctx) => {
+      const built = rwBuildTable(kind, [['Tami', '4,236,000']], { header: ['Name', 'Sales'] });
+      ctx.contextmenuHandler({ target: built.cell(0, 1) });
+      const other = rwBuildTable(kind, [['Ravi', '81,200'], ['Ana', '9,100']]);
+      ctx.contextmenuHandler({ target: other.cell(0, 1) });
+      ctx.contextmenuHandler({ target: partOf(ctx.tablePillboxes.get(built.table)) });
+      const capture = ctx.ask({ topic: 'request:redactedCapture' });
+      // The menu topic also relays to the tab, which this evaluation lacks.
+      global.chrome.tabs = { sendMessage() {}, query() {} };
+      ctx.bus.publish('intent:menuClicked', {});
+      eq(`right-click on a table pillbox: ${part} of the table pillbox on a ${kind === 'native' ? 'native table' : 'grid'} makes that table active, the menu toggle turns it on, and the redacted capture's subject is that table`,
+        [ctx.model.getActiveTable() === built.table, ctx.model.isTableOn(built.table), ctx.model.isTableOn(other.table),
+          capture && capture.subject && capture.subject.kind, capture && capture.subject && capture.subject.rowCount],
+        [true, true, false, kind, 2]);
+    });
   }
 })();
 

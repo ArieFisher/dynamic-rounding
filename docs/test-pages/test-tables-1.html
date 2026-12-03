@@ -5821,6 +5821,31 @@ TSLA,75,"248.09","18,606.75"
     </table>
   </section>
 
+  <section>
+    <h2>41. A table inside an embedded frame</h2>
+    <details class="tester-notes">
+      <summary>Tester's notes</summary>
+      <p>A native table of containers by port, drawn in an embedded frame: a
+        page inside this page.</p>
+      <p class="expect">Expect: no table pillbox on the table inside the
+        frame at load. A failure shows a table pillbox at the table's
+        top-right corner inside the frame.</p>
+      <p>Setup for the step below: feedback mode 1, set as the Feedback mode
+        section of the extension's README states, with the extension
+        reloaded, and the service worker's console open with debug rows
+        shown.</p>
+      <ol class="expect">
+        <li><b>Right-click 14,382,117 and choose "Submit snapshot".</b>
+          Expect: the service worker's console holds the row
+          "Dynamic Rounding: submit dropped · reason: embedded-frame". A
+          failure shows a "redacted capture" or "no redacted capture" row
+          instead.</li>
+      </ol>
+    </details>
+    <iframe title="Containers by port" style="width: 100%; height: 11rem; border: 1px solid #ccc;"
+      srcdoc="<table><thead><tr><th>Port</th><th>Containers</th></tr></thead><tbody><tr><td>Rotterdam</td><td>14,382,117</td></tr><tr><td>Antwerp</td><td>12,016,540</td></tr><tr><td>Hamburg</td><td>8,733,291</td></tr></tbody></table>"></iframe>
+  </section>
+
   <footer class="site-footer">DynamicRounding ·
     <a href="https://github.com/ArieFisher/dynamic-rounding">Source on GitHub</a></footer>
 

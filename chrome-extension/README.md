@@ -10,7 +10,7 @@ Two consequences follow. Turning simplification on uses the table's own settings
 
 Each table holds its own settings, the range expression included. A press changes the table's on/off value alone, so moving the active table leaves every table's range expression in place, and the sidebar shows the settings of whichever table is active.
 
-A table no one has turned on reads off, so the sidebar pillbox shows off over a table showing the original, and opening the sidebar on its own changes nothing on the page. The right-click menu holds two items. "Simplify" makes the same press on the table right-clicked. "Simplify and open sidebar" makes that press, then opens the sidebar. Both labels stay the same whatever the table's on/off value. A click on the extension's toolbar icon opens the sidebar with no press.
+A table no one has turned on reads off, so the sidebar pillbox shows off over a table showing the original, and opening the sidebar on its own changes nothing on the page. The right-click menu holds two items, and a third under [Feedback mode](#feedback-mode). "Simplify" makes the same press on the table right-clicked. "Simplify and open sidebar" makes that press, then opens the sidebar. Both labels stay the same whatever the table's on/off value. A right-click on a table pillbox counts as a right-click on its table, for every item. A click on the extension's toolbar icon opens the sidebar with no press.
 
 A table loses its original values when a content script re-injection empties the registry while the table shows simplified values. The extension then reads the simplified values on the screen as the originals: turning the table on simplifies them again, and the hover text shows a simplified value as the original. A page reload clears it.
 
@@ -103,6 +103,25 @@ One capture holds, in reading order: the mark and remarks; a likeness of the sid
 A capture holds each absence as an absence. With no table bound, the file holds an absence sentence in place of the table, and the capture still saves. A cell whose original was lost to a re-injection records no original — values are never reconstructed. A virtualized grid contributes the rows present at capture time. Each table's frozen max magnitude is part of the evidence.
 
 A capture page is exempt from the extension's own detection. The saved file is itself a page with a real table, and with file access enabled the content script runs on it; the file therefore carries a capture marker (a page attribute on its document element), and the content script does nothing on any page carrying it — no controls, no activation, no rounding. A capture shows what was captured, never what the extension would do to it.
+
+## Feedback mode
+
+With a local configuration file beside the manifest, the service worker adds the menu submit: a third right-click item, "Submit snapshot". Without the file the menu holds two items and the extension sends nothing. On a click on the item, the service worker requests a redacted capture of the spot under the right-click from the tab and toggles nothing. After a right-click inside an embedded frame, the service worker sends nothing. The redacted capture holds the page's host, the subject table's shape and placement record with every text replaced by its character classes (`A`, `a`, `1`, `#`), and no remarks, title, screenshot, or markup. `docs/design.md`, "Feedback mode", holds the rules. The upload to the inbox is not built yet: once the service worker sends the request, the pull ends in one debug row in its log, holding the capture's size or stating that no capture came back. Past 10 requests for a redacted capture on one page, the content script answers every later request on that page with no capture, and the page's own log holds one row for the cap.
+
+The file holds `feedbackMode`: 0 off, 1 the menu submit, 2 the menu submit and placement checks (not built yet). Any other value, or a file the extension cannot read, counts as 0.
+
+To turn it on:
+
+1. In your checkout, create `chrome-extension/config.local.json`:
+
+   ```json
+   { "feedbackMode": 1 }
+   ```
+
+2. On `chrome://extensions`, reload the extension. The right-click menu now holds "Submit snapshot".
+3. Reload the page you submit from.
+
+To turn it off, set `feedbackMode` to 0 or delete the file, and reload the extension. Git ignores the file. The guard comment on the file's constant in `background.js` holds the rule for the manifest.
 
 ## Architecture Notes
 

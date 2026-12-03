@@ -18,7 +18,7 @@ What DynamicRounding does, grouped by kind, and how each platform does it. The [
 | | Visual feedback | Show the user what changed | pulse | — | — | — |
 | | State | What is true now, kept between user actions | application model: each table's table settings, the bound table | on/off value, held by the engine | none | none |
 | | Inter-component communication | How parts exchange events and requests, e.g. an event bus | event bus over Chrome messaging: intent, state-change, and request topics | — | — | — |
-| Support | Diagnostics | Record what happened, for a bug report | capture, log buffer | — | — | — |
+| Support | Diagnostics | Record what happened, for a bug report | capture, redacted capture, log buffer | — | — | — |
 | | Build and packaging | Turn the source into what each platform installs or loads | loaded as is, no build step | plugin library, written by the Sheets build | Sheets library, written by the Sheets build | Python package |
 
 ## Refactor targets

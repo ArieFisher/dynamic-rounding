@@ -2108,6 +2108,7 @@ const PLACEMENT_TABLE_RECT = { top: 200, bottom: 500, left: 100, right: 900, wid
         classList: { add() {}, remove() {}, contains() { return false; } },
         setAttribute() {}, getAttribute() { return null; }, removeAttribute() {},
         addEventListener() {}, appendChild() {}, parentElement: null,
+        contains(node) { return node === this; },
       };
     }
     return { className: '', style: {}, textContent: '', appendChild() {} };

@@ -73,7 +73,7 @@ This repository is public. Stage a file only if it serves someone using or build
 - **Comments:** Comment only what the code cannot show (a reason, a constraint, or a fact about the page or an outside caller), never what the code does; the restatement goes false when the code changes. First judge whether a clearer name or a smaller function removes the need.
 - **No declined-finding comments:** Never comment why a review finding was left alone. When a cheap change settles a finding that keeps returning, recommend the change.
 - **Tests:** Name a test for its input and expected result, never its mechanism; name a test group for the behavior it checks. A mechanism in a name goes false when the mechanism changes, and the test still passes. Tests that check one behavior of one function under one setup share one case table, one row per case, under that behavior's test group heading. Tests of event order, a sequence of steps, or code text stay separate.
-- **Security basics:** Read secrets from environment variables, never from files. Validate input at each boundary, use parameterized database queries, and escape text written into HTML.
+- **Security basics:** Read secrets from environment variables, never from files. The one exception is the extension's inbox token, which lives in the git-ignored local configuration file because an extension cannot read environment variables. Validate input at each boundary, use parameterized database queries, and escape text written into HTML.
 
 ### Regression fixtures
 

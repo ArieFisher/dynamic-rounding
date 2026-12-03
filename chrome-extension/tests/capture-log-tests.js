@@ -468,7 +468,8 @@ const NO_PLACEMENT = { placementFor: () => null };
     typeof globalThis.DR_CAPTURE, 'object');
   const sidebarHtmlForCapture = fs.readFileSync(path.join(__dirname, 'sidebar.html'), 'utf8');
   eq('capture-render: sidebar.html loads the dr-capture package before sidebar.js',
-    ['lib/dr-capture/state.js', 'lib/dr-capture/render.js', 'lib/dr-capture/index.js']
+    ['lib/dr-capture/state.js', 'lib/dr-capture/render.js', 'lib/dr-capture/redact.js',
+      'lib/dr-capture/index.js']
       .every((f) => sidebarHtmlForCapture.indexOf(f) !== -1 &&
         sidebarHtmlForCapture.indexOf(f) < sidebarHtmlForCapture.indexOf('"sidebar.js"')),
     true);

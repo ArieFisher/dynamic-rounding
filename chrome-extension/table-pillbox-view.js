@@ -346,6 +346,15 @@ function repositionAllTablePillboxes() {
   }
 }
 
+// The view appends each table pillbox to the page body, outside its table, so
+// a walk up from an element inside one finds no table; this lookup does.
+function tableOfTablePillbox(el) {
+  return DR_MODEL.getRegisteredTables().find((table) => {
+    const view = tablePillboxViews.get(table);
+    return !!view && view.button.contains(el);
+  }) || null;
+}
+
 // A scroll event fires on the element that scrolled and does not bubble, so
 // the scroll listener runs in the capture phase: it runs on a page area's
 // scroll as well as the window's.
