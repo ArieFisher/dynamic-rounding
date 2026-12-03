@@ -139,7 +139,8 @@
     /chrome\.storage/.test(sidebarJsSource), false);
 })();
 
-// --- Static analysis: the table pillbox functions and resetTable are defined ---
+// --- Static analysis: the table pillbox functions, its view map, and resetTable
+// are defined ---
 
 (function tablePillbox_staticAnalysis() {
   eq('table-pillbox: DR_MODEL.isTableOn is defined',
