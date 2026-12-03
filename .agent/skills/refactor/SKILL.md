@@ -1,11 +1,11 @@
 ---
 name: refactor
-description: Run a refactor pass over a file, a list of files, or a directory. For each file, a find subagent sorts cleanups into Group A (no decision needed) and Group B (decisions for the product manager), an action subagent makes the Group A cleanups, and a review subagent checks that file's commit. A check subagent then reads the whole branch once, and the run opens a pull request with a report of the run's time and token cost. Runs in one of two modes, `full` or `vocab-comments`; the skill that starts the run sets the mode. Use when the user asks for a refactor pass or names this skill.
+description: Run a refactor pass over a file, a list of files, or a directory. For each file, a find subagent sorts cleanups into Group A (no decision needed) and Group B (decisions for the product manager), an action subagent makes the Group A cleanups, and a review subagent checks that file's commit. A check subagent then reads the whole branch once, and the run opens a pull request with a report of the run's time and token cost. Runs in one of two modes, `full` or `vocab-comments`; the request sets the mode, `full` by default. Use when the user asks for a refactor pass, a vocabulary and comments pass, or names this skill.
 ---
 
 ## Mode
 
-The skill that starts the run sets the mode. The `refactor` skill runs `full`; the `refactor-vocab-comments` skill runs `vocab-comments`.
+The request sets the mode. A request limited to comments and vocabulary, in any words, runs `vocab-comments`. Every other request runs `full`.
 
 - `full`: the find subagent runs every find section. The run label is `asx`.
 - `vocab-comments`: the find subagent skips the Technical Debt and Architecture sections. The Architecture principles still apply wherever another section or Categorize refers to them. Each review subagent runs a shorter checklist, for one round; section 3 holds the checklist and the round limit. The run label is `vocab-comments`.
