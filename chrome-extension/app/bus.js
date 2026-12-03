@@ -164,7 +164,8 @@ const DR_BUS = (function () {
       });
     } catch (e) {
       // Chrome throws here when this context has lost its connection to the
-      // rest of the extension. Nothing can be sent, so the send ends quietly.
+      // rest of the extension, and the call throws in a test context with no
+      // sendMessage. Nothing can be sent, so the send ends quietly.
     }
   }
 

@@ -304,7 +304,8 @@
 
 (function busRequestAbsentResponder() {
   // Four ways nothing answers. Each must reach the callback with undefined,
-  // immediately. The reasons sit above request() in app/bus.js.
+  // immediately. The reasons sit above request() and above sendToTab() in
+  // app/bus.js.
   const ABSENT_CASES = [
     // [sandbox options, test name]
     [{ noActiveTab: true }, 'no tab in front answers undefined'],
