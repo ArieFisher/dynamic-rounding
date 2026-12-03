@@ -92,6 +92,16 @@ DR_BUS.subscribe('intent:toggleTable', ({ table: pressedTable }) => {
   writeTableSettings(target, { enabled: nextEnabled }, 'page');
 });
 
+// Re-apply observer state, one entry per table that is on and at or under the
+// cell cap, of either kind (see watchTable). Declared above the load-time scan,
+// which runs synchronously once the document has been parsed.
+// reapplyObservers: table → { observer, target }: the MutationObserver and
+//                   the element it watches, a native table itself or a grid's
+//                   scroll container.
+// reapplyTimers:    table → its settle wait (see restartSettleWait).
+const reapplyObservers = new WeakMap();
+const reapplyTimers = new WeakMap();
+
 // Pending table state, keyed by chain root.
 // pendingRoots:        chainRootEl → { observer, retests }: the
 //                      MutationObserver watching the whole subtree, and the
@@ -342,7 +352,8 @@ function dropPendingTable(chainRoot) {
 // the active table's settings on that topic.
 //
 // A table with no recorded fingerprint returns as a match (see the
-// fingerprint field in app/model.js).
+// fingerprint field in app/model.js): discarding an entry over a reading
+// that never happened would throw away originals for no finding.
 //
 // opts.activates false leaves the active table where it stands: the
 // re-apply observer passes it for a table that is not the active one, so a
@@ -822,12 +833,6 @@ function registryAdapter(table) {
 // the detection settings). A table above the cell cap (reapplyCellCap) takes
 // no observer, and a pass that finds its table above the cap stops the
 // observer.
-
-// reapplyObservers: table → { observer, target }: the MutationObserver and
-//                   the element it watches.
-// reapplyTimers:    table → its settle wait (see restartSettleWait).
-const reapplyObservers = new WeakMap();
-const reapplyTimers = new WeakMap();
 
 // Start watching a table after its first simplification. The first
 // simplification's own writes are done by then, so they run no pass.
