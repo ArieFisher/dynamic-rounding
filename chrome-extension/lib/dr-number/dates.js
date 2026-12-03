@@ -29,7 +29,10 @@ const DATE_END = '(?!\\w)';
 // its digits, and parseInt reads the digits alone. The all-numeric shape's
 // year group holds the digits alone, because the two-digit-year pivot depends
 // on their count.
-const ORDINAL_SUFFIX = '(?:st|nd|rd|th)?';
+const ORDINAL_SUFFIXES = '(?:st|nd|rd|th)';
+const ORDINAL_SUFFIX = `${ORDINAL_SUFFIXES}?`;
+const ORDINAL_SUFFIX_ALONE = new RegExp(`^${ORDINAL_SUFFIXES}$`, 'i');
+const isOrdinalSuffix = (s) => ORDINAL_SUFFIX_ALONE.test(s);
 const DAY_DIGITS = `\\d{1,2}${ORDINAL_SUFFIX}`;
 const DAY = `(?<day>${DAY_DIGITS})`;
 const MONTH_NUM = `(?<month>\\d{2}${ORDINAL_SUFFIX})`;

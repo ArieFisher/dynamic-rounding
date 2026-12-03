@@ -486,6 +486,38 @@ const CLOCK_TIME_SPAN_NEAR_MISSES = [
     ['1,234']);
 })();
 
+// [cell as the page writes it, Dates, result as the page shows it]. Each
+// superscript sits in its own text piece, as on a page.
+const DATES_BESIDE_SUPERSCRIPTS = [
+  ['2024-01-15<sup>2</sup>', 'off', '2024-01-15<sup>2</sup>'],
+  ['2024-01-15<sup>2</sup>', 'year', '2024<sup>2</sup>'],
+  ['March 4, 1999<sup>2</sup>', 'year', '1999<sup>2</sup>'],
+  ['15/01/2024<sup>2</sup>', 'month', '01/2024<sup>2</sup>'],
+  ['2024-01-15T10:30<sup>2</sup>', 'off', '2024-01-15T10:30<sup>2</sup>'],
+  ['2024-01-15T10:30<sup>2</sup>', 'year', '2024 10:30<sup>2</sup>'],
+  ['Shipped 2024-01-15<sup>2</sup>', 'year', 'Shipped 2024<sup>2</sup>'],
+  ['January 1<sup>st</sup>, 2024', 'off', 'January 1<sup>st</sup>, 2024'],
+  ['January 1<sup>st</sup>, 2024', 'year', 'January 1<sup>st</sup>, 2024'],
+  ['January 1<sup>ST</sup>, 2024', 'year', 'January 1<sup>ST</sup>, 2024'],
+  ['Updated <sup>2024-01-15</sup>', 'year', 'Updated <sup>2024-01-15</sup>'],
+];
+
+(function dates_aFootnoteMarkerAfterADateLeavesTheDateWhole() {
+  const flattened = (cell) => cell.replace(/<\/?sup>/g, '');
+  const textPieces = (cell) => cell.split(/<\/?sup>/).filter((piece) => piece.length > 0);
+  const superscriptRange = (cell) => {
+    const start = cell.indexOf('<sup>');
+    return { start, end: cell.indexOf('</sup>') - '<sup>'.length };
+  };
+  for (const [cell, dates, expected] of DATES_BESIDE_SUPERSCRIPTS) {
+    const settingsPatch = Object.assign(
+      { simplifyTimes: false }, dates === 'off' ? { simplifyDates: false } : { dateGranularity: dates });
+    const ladder = { hasSuperscript: true, superscriptRanges: [superscriptRange(cell)] };
+    eq(`date beside a superscript: "${cell}" with Dates ${dates} becomes "${expected}"`,
+      simplifyColumn([flattened(cell)], settingsPatch, [{ ladder, pieces: textPieces(cell) }]), [flattened(expected)]);
+  }
+})();
+
 // =============================================================================
 // Bracketed numbers — the accounting minus sign
 // =============================================================================
