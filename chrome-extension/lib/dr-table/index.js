@@ -7,8 +7,6 @@
  * adds a single DR_TABLE object that groups functions and classes from those
  * files, so a caller can depend on DR_TABLE.x instead. No code outside the
  * tests reads DR_TABLE.x yet.
- *
- * Do not add behavior.
  */
 
 const DR_TABLE = {

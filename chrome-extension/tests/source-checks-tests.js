@@ -1275,6 +1275,8 @@ checkPackageObjectMatchesDeclarations('dr-number', 'DR_NUMBER',
 
 checkIndexDeclaresOnlyPackageObject('dr-table', 'DR_TABLE');
 
+checkIndexDeclaresOnlyPackageObject('dr-capture', 'DR_CAPTURE');
+
 // ---------------------------------------------------------------------------
 // Every detection setting and both lookup
 // lists have one home, the detection settings (DR_DETECTION_SETTINGS, in

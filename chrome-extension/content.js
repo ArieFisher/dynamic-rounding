@@ -626,7 +626,7 @@ function readViewport() {
 // lens preview for the active table, and this context's log rows. deps reach
 // the serializer, after the placement read this context supplies.
 function buildCaptureStateResponse(deps) {
-  const state = collectCaptureState(Object.assign({ placementFor: readTablePillboxPlacement }, deps));
+  const state = DR_CAPTURE.collectCaptureState(Object.assign({ placementFor: readTablePillboxPlacement }, deps));
   const active = DR_MODEL.getActiveTable();
   // The serializer guards per table; this walk of the active table is the one
   // step after it that can throw, and an unguarded throw here would discard
@@ -641,7 +641,7 @@ function buildCaptureStateResponse(deps) {
       DR_LOG.warnError('lens preview', e);
     }
   }
-  return Object.assign(emptyPageHalf(), {
+  return Object.assign(DR_CAPTURE.emptyPageHalf(), {
     page: {
       url: typeof location !== 'undefined' ? location.href : null,
       title: (typeof document !== 'undefined' && typeof document.title === 'string')
