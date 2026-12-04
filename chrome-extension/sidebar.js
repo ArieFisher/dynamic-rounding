@@ -678,8 +678,8 @@ function finishSubmit(outcome) {
     DR_LOG.debug(DR_LOG.formatRow('submit failed',
       { outcome: SUBMIT_FAILURES.includes(outcome) ? outcome : 'no-answer' }));
     // The failure text takes the line from a range error too: the person's
-    // remarks are still in the form, and the next range message writes the
-    // range error again.
+    // remarks are still in the form, and the sidebar writes the range error
+    // again on the next range error message.
     clearStatus();
     writeStatus(SUBMIT_FAILED_STATUS_MSG);
     return;

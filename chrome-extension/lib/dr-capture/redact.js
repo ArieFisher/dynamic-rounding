@@ -6,7 +6,8 @@
  * redactCapture() builds the redacted capture a submit sends, from the
  * capture state and the submit's request. It builds a new object from the
  * redaction shape alone: a field the shape does not list never leaves the
- * content script, and each field holds a value of its kind or null. docs/design.md ("Feedback mode") holds the reasons.
+ * content script, and each field holds a value of its kind or null.
+ * docs/design.md ("Feedback mode") holds the reasons.
  *
  * The redaction shape is JSON between the two marker comments below, so a
  * script outside the extension parses it without running extension code.

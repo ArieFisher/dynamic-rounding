@@ -204,9 +204,8 @@ DR_BUS.respond('request:activeTable', () => {
 
 // The service worker's pull for a submit, whatever its trigger. The responder
 // answers null past the cap, so a page that redraws in a loop cannot fill the
-// inbox. The one debug
-// row past the cap lands in this page's log buffer, so a person reading it can
-// tell a capped submit from a broken one.
+// inbox. The one debug row past the cap lands in this page's log buffer, so a
+// person reading it can tell a capped submit from a broken one.
 const REDACTED_CAPTURE_ANSWERS_PER_PAGE = 10;
 let redactedCaptureAnswers = 0;
 DR_BUS.respond('request:redactedCapture', (request) => {
