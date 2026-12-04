@@ -33,7 +33,7 @@ jobs:
       contains(github.event.issue.labels.*.name, 'sprint-halt')
     runs-on: ubuntu-latest
     # The comment on the session job in sprint-session.yml holds the reason
-    # for the environment.
+    # for the environments.
     environment: sprint
     timeout-minutes: 10
     steps:

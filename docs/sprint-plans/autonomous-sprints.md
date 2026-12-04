@@ -189,7 +189,7 @@ Third-party facts to read from documentation before building pull request 2:
   - The sprint controller reads only pull requests whose head branch is in this repository.
   - A task or replan pull request that can merge at once merges directly, and auto-merge covers one whose checks still run. A replan pull request that fails a check or conflicts closes, and a new replan runs.
   - The bump workflow skips a pull request merged while a sprint was active, judged at the merge time.
-  - The publish job opens a plan-change issue in place of a session commit that changes a file under `.github/`, so a session never reaches the repository's secrets through a pull request's own workflow files.
+  - The publish job opens a plan-change issue in place of a session commit that changes a file under `.github/` or a script that runs with the sprint secrets, so a session never reaches a secret through a pull request's own workflow files or through unreviewed code on `main`.
   - One sprint-session skill holds the four modes, in place of three skills.
   - A conflict session merges `main` into the branch, so no open pull request takes a force push.
   - Sessions authenticate with a Claude subscription token, as the person chose. The App token step reads the App's Client ID, because the App ID input is deprecated.
@@ -197,4 +197,4 @@ Third-party facts to read from documentation before building pull request 2:
   - Closing a halt issue restarts the counts behind the session and replan caps, so a sprint halted at a cap can resume.
   - An open pull request holds its task's area as well as a running session does.
   - The commit author of a session is the repository owner, with GitHub's no-reply address.
-  - The App holds no Workflows permission, and the sprint secrets sit in a `sprint` environment that serves only runs on `main`, so code that runs with the App token cannot reach a secret through a new workflow file.
+  - The App holds no Workflows permission, and the sprint secrets sit in environments that serve only runs on `main`, so code that runs with the App token cannot reach a secret through a new workflow file. The session job's environment holds the Claude token alone.

@@ -54,20 +54,20 @@ The repository carries tags through `js-v0.2.4`, `py-v0.1.2`, and `v0.1.0`. Rele
 A sprint runs unattended from the merge of its plan to the merge of its last task. The [design](docs/sprint-plans/autonomous-sprints.md) holds the reasoning; the header comment of `scripts/sprint-controller.js` holds what each pass of the sprint controller reads and does.
 
 - **Start:** Merge a pull request that adds a sprint folder, written with the sprint-plan skill. One sprint runs at a time; `Repo hygiene` fails a pull request that adds a second.
-- **Merges:** A task or replan pull request merges with no review once its checks pass: the sprint session workflow turns on auto-merge, and the sprint controller merges one that can merge at once. The workflow publishes no session commit that changes a file under `.github/`, because GitHub runs a pull request's own workflow files with the repository's secrets; it opens a plan-change issue instead, and a person makes the change.
+- **Merges:** A task or replan pull request merges with no review once its checks pass: the sprint session workflow turns on auto-merge, and the sprint controller merges one that can merge at once. The workflow publishes no session commit that changes a protected path, a file under `.github/` or a script that runs with the sprint secrets; it opens a plan-change issue instead, and a person makes the change. The comment above the list of protected paths in `.github/workflows/sprint-session.yml` holds the reason.
 - **Stop:** Open an issue with the `sprint-halt` label. The sprint controller does nothing while one is open, and running sessions finish.
 - **Resume:** Close every open `sprint-halt` issue. Closing a `Sprint halted: <slug>` issue also restarts the count behind the session and replan caps.
 - **End:** The sprint controller opens a `Sprint complete: <slug>` issue listing every unchecked manual test of the sprint's task pull requests, and starts the end-of-sprint bump.
 
 ### Sprint setup
 
-The `plan-change`, `sprint-halt`, and `sprint-complete` labels exist. The workflows read three secrets from the `sprint` environment, set in Settings, then Environments:
+The `plan-change`, `sprint-halt`, and `sprint-complete` labels exist. The workflows read three secrets from two environments, set in Settings, then Environments:
 
 1. Create a GitHub App at https://github.com/settings/apps/new: any name, this repository's address as the homepage, the webhook's Active box cleared, and Read and write on Actions, Contents, Issues, and Pull requests. Leave Workflows at No access, so code run with the App token cannot add or change a workflow file. Install it on this repository alone.
-2. Create the `sprint` environment, with Deployment branches and tags set to Selected branches and tags and one rule, `main`. Add the three secrets below to it, not to the repository.
-3. `SPRINT_APP_CLIENT_ID`: the Client ID on the App's settings page.
-4. `SPRINT_APP_PRIVATE_KEY`: the whole text of a private key generated on the App's settings page.
-5. `CLAUDE_CODE_OAUTH_TOKEN`: the output of `claude setup-token`, which bills sessions to the subscription of the person who runs it. The token lasts one year; when it expires, sessions fail at the start until the secret holds a new one.
+2. Create the `sprint` and `sprint-session` environments, each with Deployment branches and tags set to Selected branches and tags and one rule, `main`. Add each secret below to its environment, not to the repository.
+3. `SPRINT_APP_CLIENT_ID`, in `sprint`: the Client ID on the App's settings page.
+4. `SPRINT_APP_PRIVATE_KEY`, in `sprint`: the whole text of a private key generated on the App's settings page.
+5. `CLAUDE_CODE_OAUTH_TOKEN`, in `sprint-session`: the output of `claude setup-token`, which bills sessions to the subscription of the person who runs it. The token lasts one year; when it expires, sessions fail at the start until the secret holds a new one.
 
 ## Changelog
 

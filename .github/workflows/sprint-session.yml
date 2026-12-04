@@ -35,16 +35,17 @@ env:
   BRANCH: ${{ inputs.branch }}
 
 jobs:
-  # The session job holds one secret, the Claude token. The session can run
-  # any command on its runner, so the App token and key stay in the publish
-  # job, on another runner, which reads the session's work as data.
+  # The session can run any command on its runner, so the App token and key
+  # stay in the publish job, on another runner, which reads the session's
+  # work as data. The session job reads the sprint-session environment,
+  # which holds the Claude token alone, so the session's runner receives no
+  # other sprint secret.
   #
-  # The sprint secrets sit in the sprint environment, which serves only runs
-  # on main. A workflow file on any other branch, one pushed with the App
-  # token included, then reads none of them.
+  # The sprint secrets sit in environments that serve only runs on main. A
+  # workflow file on any other branch then reads none of them.
   session:
     runs-on: ubuntu-latest
-    environment: sprint
+    environment: sprint-session
     # The design document's guardrail table holds the reason for 60 minutes.
     timeout-minutes: 60
     outputs:
@@ -193,12 +194,15 @@ jobs:
             echo "The session's commits do not start from the branch it was given."
             exit 1
           fi
-          # GitHub runs a pull request's own workflow files with the
-          # repository's secrets, so a session's change under .github/ would
-          # reach every secret. A person makes such a change.
-          if ! git diff --quiet --no-renames "origin/main...$WORK" -- .github/; then
+          # A sprint session publishes no change to these paths; a person
+          # makes it. A pull request's own workflow files run with the
+          # repository's secrets, and the scripts run from main, unreviewed
+          # once merged, in jobs that hold the App key or the bump token.
+          PROTECTED=(.github/ scripts/sprint-controller.js scripts/sprint-plan.js
+            scripts/bump-versions.py scripts/build-sheets.js)
+          if ! git diff --quiet --no-renames "origin/main...$WORK" -- "${PROTECTED[@]}"; then
             gh issue create --label plan-change --title "Plan change: $SPRINT/$TASK needs a person" \
-              --body "The sprint session changed files under .github/, which a sprint session cannot publish. A person makes that change, or a replan removes the need for it."
+              --body "The sprint session changed a file a sprint session cannot publish: one under .github/ or a script that runs with the sprint secrets. A person makes that change, or a replan removes the need for it."
             exit 0
           fi
           AUTH=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
