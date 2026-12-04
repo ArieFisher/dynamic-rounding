@@ -47,15 +47,17 @@ jobs:
         with:
           node-version: '26'
 
-      # While a sprint is active, the bump that ends the sprint covers this
-      # pull request.
+      # When a sprint was active at the merge, the bump that ends the sprint
+      # covers this pull request. The merge time, not the current time,
+      # matters: the sprint controller can end the sprint before this step.
       - name: Skip while a sprint is active
         id: sprint
         if: github.event_name == 'pull_request'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          MERGED_AT: ${{ github.event.pull_request.merged_at }}
         run: |
-          ACTIVE=$(node scripts/sprint-controller.js --active)
+          ACTIVE=$(node scripts/sprint-controller.js --active "$MERGED_AT")
           if [ -n "$ACTIVE" ]; then echo "Sprint $ACTIVE is active; no bump."; fi
           echo "active=$ACTIVE" >> "$GITHUB_OUTPUT"
 

@@ -185,7 +185,10 @@ Third-party facts to read from documentation before building pull request 2:
 - 2026-12-03: The check that fails a pull request adding a second sprint folder while another sprint is active moves from pull request 1 to pull request 2, because it reads pull request state from GitHub, which the controller script reads and the validator does not.
 - 2026-12-04: Pull request 2 departs from sections 4 and 5 in these ways, each simpler or forced by documentation read on 2026-12-04:
   - GitHub's dispatch call returns the new run, so a running session marks a task as running, and the sprint controller creates no branch at dispatch. A session's workflow pushes its branch at the end.
-  - Sessions run the Claude Code command line, not the Claude Code GitHub Action, and hold no GitHub credential. The session workflow publishes their commits, pull request text, plan-change issues, and follow-up issues with the App token.
+  - Sessions run the Claude Code command line, not the Claude Code GitHub Action, and hold no GitHub credential. A second job of the session workflow, on another runner, publishes their commits, pull request text, plan-change issues, and follow-up issues with the App token.
+  - The sprint controller reads only pull requests whose head branch is in this repository.
+  - A task or replan pull request that can merge at once merges directly, and auto-merge covers one whose checks still run. A replan pull request that fails a check or conflicts closes, and a new replan runs.
+  - The bump workflow skips a pull request merged while a sprint was active, judged at the merge time.
   - One sprint-session skill holds the four modes, in place of three skills.
   - A conflict session merges `main` into the branch, so no open pull request takes a force push.
   - Sessions authenticate with a Claude subscription token, as the person chose. The App token step reads the App's Client ID, because the App ID input is deprecated.

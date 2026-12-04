@@ -17,14 +17,14 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 
-const { decide, act, checkNewSprint, manualTests, parseRunTitle, mergedSince, PageFull } = require('./sprint-controller.js');
+const { decide, act, activeSprints, checkNewSprint, manualTests, parseRunTitle, mergedSince, readOpen, PageFull } = require('./sprint-controller.js');
 
 const WORKFLOWS = path.join(__dirname, '..', '.github', 'workflows');
 let failures = 0;
 
 function fail(name, detail) {
   failures++;
-  console.error(`FAIL ${name}\n  ${detail}`);
+  process.stderr.write(`FAIL ${name}\n  ${detail}\n`);
 }
 
 function expectEqual(name, got, expected) {
@@ -35,7 +35,7 @@ function expectEqual(name, got, expected) {
 
 const task = (id, fields = {}) => ({ id, branchPrefix: 'feature', dependsOn: [], area: null, planVersion: 1, ...fields });
 const merged = (head, fields = {}) => ({ number: 1, head, body: '', labels: [], ...fields });
-const pull = (head, fields = {}) => ({ number: 7, head, nodeId: 'N7', draft: false, autoMerge: true, mergeableState: 'clean', failed: false, ...fields });
+const pull = (head, fields = {}) => ({ number: 7, head, created: 5, nodeId: 'N7', draft: false, autoMerge: true, mergeableState: 'blocked', failed: false, ...fields });
 const run = (taskId, mode = 'run', fields = {}) => ({ mode, task: taskId, planVersion: 1, active: false, created: 10, ...fields });
 const runs = (n, taskId, mode) => Array.from({ length: n }, () => run(taskId, mode));
 
@@ -49,7 +49,7 @@ function state(fields = {}) {
 function show(a) {
   switch (a.kind) {
     case 'dispatch': return `dispatch ${a.mode} ${a.task || '-'} ${a.branch}`;
-    case 'close': case 'update': case 'auto-merge': return `${a.kind} #${a.number}`;
+    case 'close': case 'update': case 'merge': case 'auto-merge': return `${a.kind} #${a.number}`;
     case 'delete-branch': return `delete ${a.branch}`;
     case 'plan-change': return `plan-change ${a.title}`;
     case 'complete': return `complete minor=${a.minor} tests=${a.manualTests.length}`;
@@ -97,13 +97,17 @@ const PASS_CASES = [
   ['conflict after a conflict session at three attempts: closed, plan-change issue',
     state({ open: [pull(A1, { mergeableState: 'dirty' })], runs: [...runs(3, 'a', 'run'), run('a', 'conflict')] }), ['close #7', 'plan-change Plan change: s/a']],
   ['failed check: retry session', state({ open: [pull(A1, { failed: true })] }), [`dispatch retry a ${A1}`]],
-  ['failed check after a retry session: closed, plan-change issue',
+  ['failed check after a retry session on this pull request: closed, plan-change issue',
     state({ open: [pull(A1, { failed: true })], runs: [run('a'), run('a', 'retry')] }), ['close #7', 'plan-change Plan change: s/a']],
+  ['failed check after a retry session on an earlier pull request: retry session',
+    state({ open: [pull(A1, { failed: true, created: 20 })], runs: [run('a'), run('a', 'retry')] }), [`dispatch retry a ${A1}`]],
   ['failed check while a session runs: nothing',
     state({ open: [pull(A1, { failed: true })], runs: [run('a', 'retry', { active: true })] }), []],
-  ['behind main: branch updated', state({ open: [pull(A1, { mergeableState: 'behind' })] }), ['update #7']],
-  ['auto-merge off: turned on', state({ open: [pull(A1, { autoMerge: false })] }), ['auto-merge #7']],
-  ['draft with auto-merge off: nothing', state({ open: [pull(A1, { autoMerge: false, draft: true })] }), []],
+  ['behind main with auto-merge on: branch updated', state({ open: [pull(A1, { mergeableState: 'behind' })] }), ['update #7']],
+  ['checks pending with auto-merge on: nothing', state({ open: [pull(A1)] }), []],
+  ['checks pending with auto-merge off: auto-merge turned on', state({ open: [pull(A1, { autoMerge: false })] }), ['auto-merge #7']],
+  ['mergeable with auto-merge off: merged', state({ open: [pull(A1, { autoMerge: false, mergeableState: 'clean' })] }), ['merge #7']],
+  ['draft with auto-merge off: nothing', state({ open: [pull(A1, { autoMerge: false, draft: true, mergeableState: 'clean' })] }), []],
   ['plan-change issue open: replan dispatched, no task',
     state({ planChangeOpen: true, tasks: [task('a'), task('b')], open: [pull(A1, { failed: true })] }),
     ['dispatch replan - plan/s-v2', `dispatch retry a ${A1}`]],
@@ -111,6 +115,16 @@ const PASS_CASES = [
     state({ planChangeOpen: true, runs: [run('-', 'replan', { active: true })] }), []],
   ['plan-change issue open with a replan pull request open: nothing',
     state({ planChangeOpen: true, open: [pull('plan/s-v2')] }), []],
+  ['replan pull request behind main: branch updated, no second replan',
+    state({ planChangeOpen: true, open: [pull('plan/s-v2', { mergeableState: 'behind' })] }), ['update #7']],
+  ['replan pull request with a failed check: closed, new replan dispatched',
+    state({ planChangeOpen: true, open: [pull('plan/s-v2', { failed: true })] }), ['close #7', 'dispatch replan - plan/s-v2']],
+  ['replan pull request in conflict: closed, new replan dispatched',
+    state({ planChangeOpen: true, open: [pull('plan/s-v2', { mergeableState: 'dirty' })] }), ['close #7', 'dispatch replan - plan/s-v2']],
+  ['replan pull request from an older sprint plan version: closed',
+    state({ planVersion: 2, open: [pull('plan/s-v2')] }), ['close #7', `dispatch run a ${A1}`]],
+  ['replan pull request with a failed check while a replan runs: nothing',
+    state({ planChangeOpen: true, open: [pull('plan/s-v2', { failed: true })], runs: [run('-', 'replan', { active: true })] }), []],
   ['plan-change issue open after three replans: halt',
     state({ planChangeOpen: true, runs: runs(3, '-', 'replan') }), ['halt']],
   ['task at its attempt cap before another ready task: plan-change issue, no dispatch',
@@ -164,9 +178,9 @@ function fakeGitHub(pages = {}) {
   const calls = [];
   const record = (method) => async (p, body) => {
     calls.push([method, p, body]);
-    return pages[p] ?? {};
+    return pages[p] ?? (method === 'GET' ? [] : {});
   };
-  return { calls, get: record('GET'), post: record('POST'), patch: record('PATCH'), put: record('PUT'), delete: record('DELETE') };
+  return { repo: 'o/r', calls, get: record('GET'), post: record('POST'), patch: record('PATCH'), put: record('PUT'), delete: record('DELETE') };
 }
 
 // The keys under a workflow's workflow_dispatch inputs.
@@ -179,6 +193,7 @@ function workflowInputs(file) {
 (async () => {
   const gh = fakeGitHub();
   const log = console.log;
+  const error = console.error;
   console.log = () => {};
   await act(gh, { slug: 's' }, [
     { kind: 'dispatch', mode: 'run', task: 'a', planVersion: 1, branch: A1 },
@@ -197,18 +212,33 @@ function workflowInputs(file) {
     gh.calls.filter(([m, p]) => m === 'POST' && p === 'issues').map(([, , b]) => [b.title, b.labels]),
     [['Sprint complete: s', ['sprint-complete']]]);
 
+  const rejecting = fakeGitHub();
+  rejecting.put = async () => { throw new Error('rejected'); };
+  console.log = () => {};
+  console.error = () => {};
+  const failedCount = await act(rejecting, { slug: 's' }, [
+    { kind: 'update', number: 7 },
+    { kind: 'delete-branch', branch: B1 },
+  ]);
+  console.log = log;
+  console.error = error;
+  expectEqual('rejected action: counted, and the next action still runs',
+    [failedCount, rejecting.calls.map(([m, p]) => `${m} ${p}`)], [1, [`DELETE git/refs/heads/${B1}`]]);
+
   // ## Merged pull requests read since the sprint start
   const at = (iso) => Date.parse(iso);
-  const closed = (number, mergedAt, updatedAt) => ({ number, merged_at: mergedAt, updated_at: updatedAt, head: { ref: `h${number}` }, body: '', labels: [] });
+  const closed = (number, mergedAt, updatedAt, repo = 'o/r') => ({ number, merged_at: mergedAt, updated_at: updatedAt, head: { ref: `h${number}`, repo: repo && { full_name: repo } }, body: '', labels: [] });
   const full = (n, updatedAt) => Array.from({ length: 100 }, (_, i) => closed(n + i, updatedAt, updatedAt));
   const page = (n) => `pulls?state=closed&sort=updated&direction=desc&per_page=100&page=${n}`;
+  const NEW = '2026-12-04T00:00:00Z';
   const since = at('2026-12-03T00:00:00Z');
-  const short = fakeGitHub({ [page(1)]: [closed(1, '2026-12-04T00:00:00Z', '2026-12-04T00:00:00Z'), closed(2, '2026-12-01T00:00:00Z', '2026-12-05T00:00:00Z'), closed(3, null, '2026-12-04T00:00:00Z')] });
-  expectEqual('merged after the start: kept; merged before or closed unmerged: dropped',
+  const short = fakeGitHub({ [page(1)]: [closed(1, NEW, NEW), closed(2, '2026-12-01T00:00:00Z', '2026-12-05T00:00:00Z'), closed(3, null, NEW), closed(4, NEW, NEW, 'outsider/r'), closed(5, NEW, NEW, null)] });
+  expectEqual('merged after the start: kept; merged before, closed unmerged, or from a fork: dropped',
     (await mergedSince(short, since)).map((p) => p.number), [1]);
-  const twoPages = fakeGitHub({ [page(1)]: full(1, '2026-12-04T00:00:00Z'), [page(2)]: [closed(500, '2026-12-03T01:00:00Z', '2026-12-03T01:00:00Z'), closed(501, '2026-11-01T00:00:00Z', '2026-11-01T00:00:00Z')] });
-  expectEqual('second page reached the start: both pages read', (await mergedSince(twoPages, since)).length, 101);
-  expectEqual('second page reached the start: no third page read', twoPages.calls.length, 2);
+  const reachesStart = [...full(200, '2026-12-03T01:00:00Z').slice(0, 99), closed(501, '2026-11-01T00:00:00Z', '2026-11-01T00:00:00Z')];
+  const twoPages = fakeGitHub({ [page(1)]: full(1, NEW), [page(2)]: reachesStart, [page(3)]: full(600, NEW) });
+  expectEqual('full second page ending before the start: both pages read', (await mergedSince(twoPages, since)).length, 199);
+  expectEqual('full second page ending before the start: no third page read', twoPages.calls.length, 2);
   const endless = fakeGitHub(Object.fromEntries(Array.from({ length: 10 }, (_, i) => [page(i + 1), full(i * 100, '2026-12-04T00:00:00Z')])));
   let threw = null;
   try {
@@ -217,6 +247,21 @@ function workflowInputs(file) {
     threw = err;
   }
   if (!(threw instanceof PageFull)) fail('ten full pages after the start: page cap reached', String(threw));
+
+  // ## Open pull requests read for a sprint
+  const head = (ref, repo) => ({ ref, sha: `sha-${ref}`, repo: repo && { full_name: repo } });
+  const openGh = fakeGitHub({
+    'pulls?state=open&per_page=100&page=1': [
+      { number: 1, head: head(A1, 'o/r') },
+      { number: 2, head: head(B1, 'outsider/r') },
+      { number: 3, head: head('docs/other', 'o/r') },
+    ],
+    'pulls/1': { node_id: 'N1', draft: false, auto_merge: null, mergeable_state: 'clean', created_at: '2026-12-04T00:00:00Z', head: head(A1, 'o/r') },
+    [`commits/sha-${A1}/check-runs?per_page=100&page=1`]: { check_runs: [{ conclusion: 'success' }, { conclusion: 'timed_out' }] },
+  });
+  const open = await readOpen(openGh, 's', new Set(['a', 'b']));
+  expectEqual('fork pull request on a task branch name: dropped; own task and other pull requests: kept', open.map((p) => p.number), [1, 3]);
+  expectEqual('task pull request with a timed-out check: failed', open[0].failed, true);
 
   // ## The one-active-sprint check on a scratch repository
   // The check reads git from the current folder, so it runs last.
@@ -235,8 +280,11 @@ function workflowInputs(file) {
     git('add', '-A');
     git('commit', '-q', '-m', branch);
   };
-  const issues = 'issues?labels=sprint-complete&state=all&per_page=100';
-  const error = console.error;
+  const issues = 'issues?labels=sprint-complete&state=all&per_page=100&page=1';
+  // The sprint-complete issue opens a minute after the scratch commits.
+  const completedAt = Date.now() + 60000;
+  const complete = [{ title: 'Sprint complete: one', created_at: new Date(completedAt).toISOString() }];
+  const completeBefore = [{ title: 'Sprint complete: one', created_at: new Date(Date.now() - 1000).toISOString() }];
   try {
     git('init', '-q', '-b', 'main');
     commitOn('main', null, ['one']);
@@ -247,12 +295,22 @@ function workflowInputs(file) {
     console.error = () => {};
     const NEW_SPRINT_CASES = [
       ['new sprint while one is active: fails', 'add-two', [], 1],
-      ['new sprint after the active one completed: passes', 'add-two', [{ title: 'Sprint complete: one' }], 0],
-      ['two new sprints: fails', 'add-both', [{ title: 'Sprint complete: one' }], 1],
+      ['new sprint after the active one completed: passes', 'add-two', completeBefore, 0],
+      ['two new sprints: fails', 'add-both', completeBefore, 1],
       ['no new sprint while one is active: passes', 'no-sprint', [], 0],
     ];
-    for (const [name, head, complete, expected] of NEW_SPRINT_CASES) {
-      expectEqual(name, await checkNewSprint(fakeGitHub({ [issues]: complete }), 'main', head), expected);
+    for (const [name, head, issuesNow, expected] of NEW_SPRINT_CASES) {
+      expectEqual(name, await checkNewSprint(fakeGitHub({ [issues]: issuesNow }), 'main', head), expected);
+    }
+    // ## Sprints active at a time
+    const ACTIVE_CASES = [
+      ['no sprint-complete issue: active now', [], Date.now(), ['one']],
+      ['sprint-complete issue opened before the time: not active', complete, completedAt + 1000, []],
+      ['sprint-complete issue opened after the time: active at that time', complete, Date.now(), ['one']],
+      ['time before the sprint started: not active', [], 0, []],
+    ];
+    for (const [name, issuesNow, at, expected] of ACTIVE_CASES) {
+      expectEqual(name, (await activeSprints(fakeGitHub({ [issues]: issuesNow }), 'main', at)).map((f) => f.slug), expected);
     }
   } finally {
     console.error = error;
