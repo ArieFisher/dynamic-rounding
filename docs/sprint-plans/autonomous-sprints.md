@@ -189,6 +189,7 @@ Third-party facts to read from documentation before building pull request 2:
   - The sprint controller reads only pull requests whose head branch is in this repository.
   - A task or replan pull request that can merge at once merges directly, and auto-merge covers one whose checks still run. A replan pull request that fails a check or conflicts closes, and a new replan runs.
   - The bump workflow skips a pull request merged while a sprint was active, judged at the merge time.
+  - The publish job opens a plan-change issue in place of a session commit that changes a file under `.github/`, so a session never reaches the repository's secrets through a pull request's own workflow files.
   - One sprint-session skill holds the four modes, in place of three skills.
   - A conflict session merges `main` into the branch, so no open pull request takes a force push.
   - Sessions authenticate with a Claude subscription token, as the person chose. The App token step reads the App's Client ID, because the App ID input is deprecated.

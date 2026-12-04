@@ -152,7 +152,7 @@ function planPass(s, caps, actions) {
   const replanBranch = plan.replanBranch(s.slug, s.planVersion + 1);
   const replanRunning = s.runs.some((r) => r.active && r.mode === 'replan');
   let replanOpen = false;
-  for (const pull of s.open.filter((p) => p.head.startsWith(plan.replanBranch(s.slug, '')))) {
+  for (const pull of s.open.filter((p) => plan.readReplanBranch(p.head, s.slug) !== null)) {
     if (pull.head !== replanBranch) close(pull, `Built from an older sprint plan version than ${s.planVersion}.`);
     else if (replanRunning) replanOpen = true;
     else if (pull.failed || pull.mergeableState === 'dirty') close(pull, 'A check failed or the replan conflicts with main, so a new replan runs.');
@@ -291,7 +291,9 @@ async function listIssues(gh, label, state, since = null) {
 
 function startOf(rev, slug) {
   const [sha, date] = plan.git(['log', '--diff-filter=A', '-1', '--format=%H %cI', rev, '--', `${plan.ROOT}${slug}/sprint.md`]).trim().split(' ');
-  return { sha, time: Date.parse(date) };
+  const time = Date.parse(date);
+  if (Number.isNaN(time)) throw new plan.CannotRun(`no commit on ${rev} adds ${plan.ROOT}${slug}/sprint.md`);
+  return { sha, time };
 }
 
 async function activeSprints(gh, rev, at = Date.now()) {
@@ -320,7 +322,7 @@ async function readOpen(gh, slug, ids) {
   for (const p of await readPages(gh, 'pulls?state=open', 'open pull requests')) {
     const head = p.head.ref;
     if (!ownHead(gh, p)) continue;
-    if (!plan.readTaskBranch(head, slug, ids) && !head.startsWith(plan.replanBranch(slug, ''))) {
+    if (!plan.readTaskBranch(head, slug, ids) && plan.readReplanBranch(head, slug) === null) {
       open.push({ number: p.number, head });
       continue;
     }
@@ -344,9 +346,11 @@ async function readState(gh, slug, files) {
   const parsed = plan.parseSprint(files, plan.prefixesAt('HEAD'));
   const { sha: startSha, time: startTime } = startOf('HEAD', slug);
   const ids = new Set(parsed.tasks.map((t) => t.id));
-  const halts = await listIssues(gh, LABELS.halt, 'all', startTime);
-  const resumed = halts
-    .filter((i) => i.state === 'closed' && i.title === haltTitle(slug))
+  // An open halt issue counts however old it is; GitHub's since reads the
+  // update time, so only the closed list takes it.
+  const haltOpen = (await listIssues(gh, LABELS.halt, 'open')).length > 0;
+  const resumed = (await listIssues(gh, LABELS.halt, 'closed', startTime))
+    .filter((i) => i.title === haltTitle(slug))
     .map((i) => Date.parse(i.closed_at));
   const created = encodeURIComponent(`>=${new Date(startTime).toISOString()}`);
   const runs = await readPages(gh, `actions/workflows/${SESSION_WORKFLOW}/runs?created=${created}`, 'session runs', 'workflow_runs');
@@ -357,7 +361,7 @@ async function readState(gh, slug, files) {
     errors: parsed.errors,
     startSha,
     budgetStart: Math.max(startTime, ...resumed),
-    haltOpen: halts.some((i) => i.state === 'open'),
+    haltOpen,
     planChangeOpen: (await listIssues(gh, LABELS.planChange, 'open')).length > 0,
     merged: await mergedSince(gh, startTime),
     open: await readOpen(gh, slug, ids),
@@ -370,16 +374,26 @@ async function readState(gh, slug, files) {
   };
 }
 
-// An action GitHub rejects does not stop the actions after it. The pass
-// still exits 2, so the failed run shows in the Actions tab.
+// An action GitHub rejects does not stop the actions after it, except the
+// ones on the same branch or pull request: a dispatch onto a branch whose
+// close failed would push onto the open pull request. The pass still exits
+// 2, so the failed run shows in the Actions tab.
 async function act(gh, s, actions) {
   let failed = 0;
+  const blocked = new Set();
+  const targets = (a) => [a.branch, a.number && `#${a.number}`].filter(Boolean);
   for (const a of actions) {
     console.log(JSON.stringify(a));
+    if (targets(a).some((t) => blocked.has(t))) {
+      failed += 1;
+      console.error(`${a.kind} skipped: an earlier action on the same branch or pull request failed`);
+      continue;
+    }
     try {
       await actOne(gh, s, a);
     } catch (err) {
       failed += 1;
+      targets(a).forEach((t) => blocked.add(t));
       console.error(`${a.kind} failed: ${err.message}`);
     }
   }
@@ -413,12 +427,14 @@ async function actOne(gh, s, a) {
   } else if (a.kind === 'plan-change') {
     await gh.post('issues', { title: a.title, body: a.body, labels: [LABELS.planChange] });
   } else if (a.kind === 'complete') {
-    const tests = a.manualTests.length ? a.manualTests.join('\n') : 'None.';
-    await gh.post('issues', { title: completeTitle(s.slug), body: `## Manual tests\n\n${tests}\n`, labels: [LABELS.complete] });
+    // The issue ends the sprint, so it opens after the bump starts: a pass
+    // after a failed dispatch still sees the sprint and tries again.
     await gh.post(`actions/workflows/${BUMP_WORKFLOW}/dispatches`, {
       ref: 'main',
       inputs: { sprint: s.slug, since: a.since, minor: String(a.minor) },
     });
+    const tests = a.manualTests.length ? a.manualTests.join('\n') : 'None.';
+    await gh.post('issues', { title: completeTitle(s.slug), body: `## Manual tests\n\n${tests}\n`, labels: [LABELS.complete] });
   }
 }
 

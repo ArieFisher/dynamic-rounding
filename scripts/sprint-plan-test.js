@@ -16,7 +16,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 
-const { checkSprint, branchPrefixes, taskBranch, readTaskBranch } = require('./sprint-plan.js');
+const { checkSprint, branchPrefixes, taskBranch, readTaskBranch, replanBranch, readReplanBranch } = require('./sprint-plan.js');
 
 const SCRIPT = path.join(__dirname, 'sprint-plan.js');
 const PREFIXES = ['feature', 'fix', 'chore', 'refactor', 'plan', 'docs'];
@@ -25,6 +25,10 @@ let failures = 0;
 function fail(name, detail) {
   failures++;
   console.error(`FAIL ${name}\n  ${detail}`);
+}
+
+function expectEqualPlain(name, got, expected) {
+  if (JSON.stringify(got) !== JSON.stringify(expected)) fail(name, `expected ${JSON.stringify(expected)}, got ${JSON.stringify(got)}`);
 }
 
 function sprint(version = 1) {
@@ -147,6 +151,15 @@ for (const [name, branch, ids, expected] of BRANCH_CASES) {
   const got = readTaskBranch(branch, 's', new Set(ids));
   if (JSON.stringify(got) !== JSON.stringify(expected)) fail(name, `expected ${JSON.stringify(expected)}, got ${JSON.stringify(got)}`);
 }
+// ## Replan branch names read back
+const REPLAN_CASES = [
+  ['replan branch: version', 'plan/s-v3', 3],
+  ['plan branch of a sprint whose slug starts with s-v: null', 'plan/s-visual-v1', null],
+  ['task branch: null', 'feature/s-a-v1', null],
+  ['written replan branch: reads back', replanBranch('s', 4), 4],
+];
+for (const [name, branch, expected] of REPLAN_CASES) expectEqualPlain(name, readReplanBranch(branch, 's'), expected);
+
 const written = taskBranch('s', { id: 'a', branchPrefix: 'docs', planVersion: 4 });
 if (JSON.stringify(readTaskBranch(written, 's', new Set(['a']))) !== '{"id":"a","planVersion":4}') fail('written task branch: reads back', written);
 

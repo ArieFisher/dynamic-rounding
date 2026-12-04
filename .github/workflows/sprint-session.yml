@@ -139,6 +139,8 @@ jobs:
     timeout-minutes: 10
     env:
       START: ${{ needs.session.outputs.start }}
+      SPRINT: ${{ inputs.sprint }}
+      TASK: ${{ inputs.task || 'replan' }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -184,6 +186,14 @@ jobs:
           if ! git merge-base --is-ancestor "$START" "$WORK"; then
             echo "The session's commits do not start from the branch it was given."
             exit 1
+          fi
+          # GitHub runs a pull request's own workflow files with the
+          # repository's secrets, so a session's change under .github/ would
+          # reach every secret. A person makes such a change.
+          if git diff --name-only "origin/main...$WORK" | grep -q '^\.github/'; then
+            gh issue create --label plan-change --title "Plan change: $SPRINT/$TASK needs a person" \
+              --body "The sprint session changed files under .github/, which a sprint session cannot publish. A person makes that change, or a replan removes the need for it."
+            exit 0
           fi
           AUTH=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
           push() { git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $AUTH" push "$@"; }

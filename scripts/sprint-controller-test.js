@@ -121,6 +121,8 @@ const PASS_CASES = [
     state({ planChangeOpen: true, open: [pull('plan/s-v2', { failed: true })] }), ['close #7', 'dispatch replan - plan/s-v2']],
   ['replan pull request in conflict: closed, new replan dispatched',
     state({ planChangeOpen: true, open: [pull('plan/s-v2', { mergeableState: 'dirty' })] }), ['close #7', 'dispatch replan - plan/s-v2']],
+  ['plan branch of another sprint whose slug starts with s-v: left alone',
+    state({ open: [pull('plan/s-visual-v1')] }), [`dispatch run a ${A1}`]],
   ['replan pull request from an older sprint plan version: closed',
     state({ planVersion: 2, open: [pull('plan/s-v2')] }), ['close #7', `dispatch run a ${A1}`]],
   ['replan pull request with a failed check while a replan runs: nothing',
@@ -208,6 +210,9 @@ function workflowInputs(file) {
   expectEqual('close: comment, close, delete the branch',
     gh.calls.filter(([, p]) => /issues\/7|pulls\/7|refs/.test(p)).map(([m, p]) => `${m} ${p}`),
     ['POST issues/7/comments', 'PATCH pulls/7', `DELETE git/refs/heads/${A1}`]);
+  const order = gh.calls.map(([, p]) => p);
+  expectEqual('complete: the bump starts before the sprint-complete issue opens',
+    order.lastIndexOf('actions/workflows/bump-version.yml/dispatches') < order.lastIndexOf('issues'), true);
   expectEqual('complete: one sprint-complete issue',
     gh.calls.filter(([m, p]) => m === 'POST' && p === 'issues').map(([, , b]) => [b.title, b.labels]),
     [['Sprint complete: s', ['sprint-complete']]]);
@@ -222,6 +227,19 @@ function workflowInputs(file) {
   ]);
   console.log = log;
   console.error = error;
+  const closeFails = fakeGitHub();
+  closeFails.patch = async () => { throw new Error('rejected'); };
+  console.log = () => {};
+  console.error = () => {};
+  const closeFailures = await act(closeFails, { slug: 's' }, [
+    { kind: 'close', number: 7, branch: A1, comment: 'c' },
+    { kind: 'dispatch', mode: 'run', task: 'a', planVersion: 1, branch: A1 },
+    { kind: 'dispatch', mode: 'run', task: 'b', planVersion: 1, branch: B1 },
+  ]);
+  console.log = log;
+  console.error = error;
+  expectEqual('failed close: the dispatch on its branch skipped, the other dispatch runs',
+    [closeFailures, closeFails.calls.filter(([, p]) => p.endsWith('/dispatches')).map(([, , b]) => b.inputs.branch)], [2, [B1]]);
   expectEqual('rejected action: counted, and the next action still runs',
     [failedCount, rejecting.calls.map(([m, p]) => `${m} ${p}`)], [1, [`DELETE git/refs/heads/${B1}`]]);
 

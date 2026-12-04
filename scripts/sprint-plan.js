@@ -251,6 +251,11 @@ function replanBranch(slug, planVersion) {
   return `${PLAN_PREFIX}/${slug}-v${planVersion}`;
 }
 
+function readReplanBranch(name, slug) {
+  const match = new RegExp(`^${PLAN_PREFIX}/${slug}-v([1-9][0-9]*)$`).exec(name);
+  return match ? Number(match[1]) : null;
+}
+
 // The regular expression takes the last `-v<digits>`, so an id that itself
 // ends in `-v<digits>` still reads back whole.
 function readTaskBranch(name, slug, ids) {
@@ -365,5 +370,5 @@ if (require.main === module) {
 
 module.exports = {
   ROOT, CannotRun, git, parseSprint, checkSprint, branchPrefixes, prefixesAt,
-  readSprintFolders, taskBranch, replanBranch, readTaskBranch,
+  readSprintFolders, taskBranch, replanBranch, readReplanBranch, readTaskBranch,
 };
