@@ -35,8 +35,9 @@ ALLOWED_DIRS=(
   .claude/agents/
 )
 
-# Files that may sit at the repository root, where nothing else may.
-ALLOWED_ROOT_FILES=(
+# Single files allowed by exact path, outside every allowed directory: the
+# root files, where nothing else may sit, and the agent tools' settings files.
+ALLOWED_FILES=(
   README.md
   CLAUDE.md
   AGENTS.md
@@ -44,6 +45,8 @@ ALLOWED_ROOT_FILES=(
   MAINTAINERS.md
   LICENSE
   .gitignore
+  .claude/settings.json
+  .agents/hooks.json
 )
 
 # Names that never belong, wherever they appear. The baseline names match a
@@ -84,14 +87,14 @@ fail() {
 }
 
 path_is_allowed() {
-  local file=$1 dir root
+  local file=$1 dir allowed
 
   for dir in "${ALLOWED_DIRS[@]}"; do
     case $file in "$dir"*) return 0 ;; esac
   done
 
-  for root in "${ALLOWED_ROOT_FILES[@]}"; do
-    [ "$file" = "$root" ] && return 0
+  for allowed in "${ALLOWED_FILES[@]}"; do
+    [ "$file" = "$allowed" ] && return 0
   done
 
   return 1
@@ -126,7 +129,7 @@ check_file() {
   fi
 
   if [ "$status" != M ] && ! path_is_allowed "$file"; then
-    fail "$file" "path is outside every project directory; move it under one, or add it to ALLOWED_DIRS / ALLOWED_ROOT_FILES in scripts/check-files.sh"
+    fail "$file" "path is outside every project directory; move it under one, or add it to ALLOWED_DIRS / ALLOWED_FILES in scripts/check-files.sh"
     return
   fi
 

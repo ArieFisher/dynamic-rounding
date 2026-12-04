@@ -33,6 +33,9 @@ jobs:
       - name: Self-test the vocabulary gate
         run: bash scripts/check-vocab-test.sh
 
+      - name: Self-test the secret command guard
+        run: bash scripts/secret-command-guard-test.sh
+
       - name: Self-test the version bump script
         run: bash scripts/bump-versions-test.sh
 

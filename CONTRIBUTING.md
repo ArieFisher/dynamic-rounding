@@ -8,11 +8,13 @@ Thanks for your interest in contributing to DynamicRounding.
 
 Enable the repository hooks once per clone: `git config core.hooksPath .githooks`. The `pre-commit` hook then runs the two [commit checks](#commit-checks) on what you stage, and the `Repo hygiene` workflow runs both again on every pull request.
 
+Claude Code and Antigravity run a hook before each shell command an agent runs in this repository, and the hook needs [jq](https://jqlang.github.io/jq/). On macOS, install it with `brew install jq`; elsewhere, use the system's package manager. Without jq the hook blocks every shell command.
+
 ## Commit checks
 
 ### File check
 
-`scripts/check-files.sh` rejects three things: a file name on its deny list, a path outside its allowed directories and root files, and contents that match a credential pattern. An edit to a file that is already tracked gets the deny list and the credential scan; the path rule applies to added, copied, and renamed files. The check stops with exit 2 when git cannot list or read what it checks. The policy block at the top of the script holds each list. Run it yourself any time with `scripts/check-files.sh --staged`, or audit the whole tree with `scripts/check-files.sh --tracked`.
+`scripts/check-files.sh` rejects three things: a file name on its deny list, a path outside its allowed directories and allowed files, and contents that match a credential pattern. An edit to a file that is already tracked gets the deny list and the credential scan; the path rule applies to added, copied, and renamed files. The check stops with exit 2 when git cannot list or read what it checks. The policy block at the top of the script holds each list. Run it yourself any time with `scripts/check-files.sh --staged`, or audit the whole tree with `scripts/check-files.sh --tracked`.
 
 A new root markdown file also needs a negation in `.gitignore`, which ignores every other markdown file at the root.
 
