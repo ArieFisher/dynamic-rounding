@@ -185,11 +185,11 @@ const REDACTION_SHAPE = /* redaction-shape:begin */ {
 // lists: one pattern for the words the library writes in lower case and reads
 // in any case (the month names, the "ISBN" word, "localhost", and the starts
 // of a web address), and one for the rest. Three single letters have no list,
-// so each stays only in the position the ladder reads it in: an exponent's
-// "E", which the number reader's conversion reads; an ISO date-time's "Z"
-// (ISO_DATE_TIME_RE in the date file); and an ISBN-10's check letter
-// (ISBN_BODY_PATTERN in the identifier file). An ISO date-time's "T" stays
-// as a magnitude suffix. Built on the first call, because the sidebar loads
+// so each stays only in the shape the ladder reads it in: an exponent's "E"
+// between a number's digits, which the number reader's conversion reads; an
+// ISO date-time's "Z" after a clock time (ISO_DATE_TIME_RE in the date file);
+// and an ISBN-10's check letter after nine digits (ISBN_BODY_PATTERN in the
+// identifier file). An ISO date-time's "T" stays as a magnitude suffix. Built on the first call, because the sidebar loads
 // this file without the number library's date, in-text, and identifier files.
 let keptWordPatterns = null;
 function keptWords() {

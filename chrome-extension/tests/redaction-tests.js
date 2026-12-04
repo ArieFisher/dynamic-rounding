@@ -53,6 +53,13 @@
     ['0-306-40615-x and 030640615X', '0-306-40615-x aaa 030640615X'],
     ['ISBNs', 'AAAAa'],
     ['LOCALHOST:3000 and localhostel', 'LOCALHOST:3000 aaa aaaaaaaaaaa'],
+    ['a.E5 and 1..E5', 'a.A5 aaa 1..A5'],
+    ['1E+-5', '1A+-5'],
+    ['195400Z, 19:5Z and 19:54z', '195400A, 19:5A aaa 19:54a'],
+    ['19:54:00.1234567890Z', '19:54:00.1234567890A'],
+    ['123456789XL and 12345678X', '123456789AA aaa 12345678A'],
+    ['0-306-40615--X', '0-306-40615--A'],
+    ['xISBN and mylocalhost', 'aAAAA aaa aaaaaaaaaaa'],
     ['', ''],
   ];
   for (const [input, expected] of CASES) {
