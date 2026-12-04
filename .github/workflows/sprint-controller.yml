@@ -32,6 +32,9 @@ jobs:
       contains(github.event.issue.labels.*.name, 'plan-change') ||
       contains(github.event.issue.labels.*.name, 'sprint-halt')
     runs-on: ubuntu-latest
+    # The comment on the session job in sprint-session.yml holds the reason
+    # for the environment.
+    environment: sprint
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7

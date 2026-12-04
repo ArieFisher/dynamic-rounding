@@ -38,8 +38,13 @@ jobs:
   # The session job holds one secret, the Claude token. The session can run
   # any command on its runner, so the App token and key stay in the publish
   # job, on another runner, which reads the session's work as data.
+  #
+  # The sprint secrets sit in the sprint environment, which serves only runs
+  # on main. A workflow file on any other branch, one pushed with the App
+  # token included, then reads none of them.
   session:
     runs-on: ubuntu-latest
+    environment: sprint
     # The design document's guardrail table holds the reason for 60 minutes.
     timeout-minutes: 60
     outputs:
@@ -136,6 +141,7 @@ jobs:
     needs: session
     if: ${{ !cancelled() && needs.session.outputs.start != '' }}
     runs-on: ubuntu-latest
+    environment: sprint
     timeout-minutes: 10
     env:
       START: ${{ needs.session.outputs.start }}

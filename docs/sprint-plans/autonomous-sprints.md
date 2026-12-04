@@ -197,3 +197,4 @@ Third-party facts to read from documentation before building pull request 2:
   - Closing a halt issue restarts the counts behind the session and replan caps, so a sprint halted at a cap can resume.
   - An open pull request holds its task's area as well as a running session does.
   - The commit author of a session is the repository owner, with GitHub's no-reply address.
+  - The App holds no Workflows permission, and the sprint secrets sit in a `sprint` environment that serves only runs on `main`, so code that runs with the App token cannot reach a secret through a new workflow file.

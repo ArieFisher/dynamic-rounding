@@ -61,12 +61,13 @@ A sprint runs unattended from the merge of its plan to the merge of its last tas
 
 ### Sprint setup
 
-The `plan-change`, `sprint-halt`, and `sprint-complete` labels exist. The workflows read three repository secrets, set in Settings, then Secrets and variables, then Actions:
+The `plan-change`, `sprint-halt`, and `sprint-complete` labels exist. The workflows read three secrets from the `sprint` environment, set in Settings, then Environments:
 
-1. Create a GitHub App at https://github.com/settings/apps/new: any name, this repository's address as the homepage, the webhook's Active box cleared, and Read and write on Actions, Contents, Issues, Pull requests, and Workflows. Install it on this repository alone.
-2. `SPRINT_APP_CLIENT_ID`: the Client ID on the App's settings page.
-3. `SPRINT_APP_PRIVATE_KEY`: the whole text of a private key generated on the App's settings page.
-4. `CLAUDE_CODE_OAUTH_TOKEN`: the output of `claude setup-token`, which bills sessions to the subscription of the person who runs it. The token lasts one year; when it expires, sessions fail at the start until the secret holds a new one.
+1. Create a GitHub App at https://github.com/settings/apps/new: any name, this repository's address as the homepage, the webhook's Active box cleared, and Read and write on Actions, Contents, Issues, and Pull requests. Leave Workflows at No access, so code run with the App token cannot add or change a workflow file. Install it on this repository alone.
+2. Create the `sprint` environment, with Deployment branches and tags set to Selected branches and tags and one rule, `main`. Add the three secrets below to it, not to the repository.
+3. `SPRINT_APP_CLIENT_ID`: the Client ID on the App's settings page.
+4. `SPRINT_APP_PRIVATE_KEY`: the whole text of a private key generated on the App's settings page.
+5. `CLAUDE_CODE_OAUTH_TOKEN`: the output of `claude setup-token`, which bills sessions to the subscription of the person who runs it. The token lasts one year; when it expires, sessions fail at the start until the secret holds a new one.
 
 ## Changelog
 
