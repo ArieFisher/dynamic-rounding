@@ -4,10 +4,24 @@ on:
   pull_request:
     types: [closed]
     branches: [main]
+  # The sprint controller starts one bump when a sprint ends, covering every
+  # pull request the sprint merged.
+  workflow_dispatch:
+    inputs:
+      sprint:
+        description: The sprint folder name
+        required: true
+      since:
+        description: The commit on main that started the sprint
+        required: true
+      minor:
+        description: true when a pull request the sprint merged carries the minor label
+        required: true
 
 permissions:
   contents: write
   pull-requests: write
+  issues: read
 
 jobs:
   bump:
@@ -16,8 +30,9 @@ jobs:
     # from other pull requests. The guard skips it so that no bump follows a
     # bump.
     if: >
+      github.event_name == 'workflow_dispatch' || (
       github.event.pull_request.merged == true &&
-      !startsWith(github.event.pull_request.head.ref, 'chore/version-bump-pr-')
+      !startsWith(github.event.pull_request.head.ref, 'chore/version-bump-'))
     runs-on: ubuntu-latest
     steps:
       - name: Check out main
@@ -32,20 +47,39 @@ jobs:
         with:
           node-version: '26'
 
+      # While a sprint is active, the bump that ends the sprint covers this
+      # pull request.
+      - name: Skip while a sprint is active
+        id: sprint
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          ACTIVE=$(node scripts/sprint-controller.js --active)
+          if [ -n "$ACTIVE" ]; then echo "Sprint $ACTIVE is active; no bump."; fi
+          echo "active=$ACTIVE" >> "$GITHUB_OUTPUT"
+
       - name: Configure git identity
+        if: steps.sprint.outputs.active == ''
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
       # The script holds the table of packages and their version files.
-      - name: Bump the version of each package the merged PR touched
+      - name: Bump the version of each package the merged PR or sprint touched
+        if: steps.sprint.outputs.active == ''
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          MINOR: ${{ contains(github.event.pull_request.labels.*.name, 'minor') }}
+          MINOR: ${{ inputs.minor || contains(github.event.pull_request.labels.*.name, 'minor') }}
+          SINCE: ${{ inputs.since }}
         run: |
-          gh api --paginate \
-            "repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/files" \
-            --jq '.[].filename' > "$RUNNER_TEMP/changed-files"
+          if [ -n "$SINCE" ]; then
+            git diff --name-only "$SINCE" HEAD > "$RUNNER_TEMP/changed-files"
+          else
+            gh api --paginate \
+              "repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/files" \
+              --jq '.[].filename' > "$RUNNER_TEMP/changed-files"
+          fi
           python3 scripts/bump-versions.py "$MINOR" \
             < "$RUNNER_TEMP/changed-files" > "$RUNNER_TEMP/bumped-files"
 
@@ -53,23 +87,30 @@ jobs:
       # workflow token in an approval-required state. GitHub runs the checks
       # of a pull request opened with BUMP_PR_TOKEN at once.
       - name: Open version-bump PR if anything changed
+        if: steps.sprint.outputs.active == ''
         env:
           GH_TOKEN: ${{ secrets.BUMP_PR_TOKEN || secrets.GITHUB_TOKEN }}
+          SPRINT: ${{ inputs.sprint }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
         run: |
           xargs --no-run-if-empty git add -- < "$RUNNER_TEMP/bumped-files"
           if git diff --cached --quiet; then
             echo "No version files changed; nothing to commit."
             exit 0
           fi
-          BUMP_BRANCH="chore/version-bump-pr-${{ github.event.pull_request.number }}"
+          if [ -n "$SPRINT" ]; then
+            BUMP_BRANCH="chore/version-bump-sprint-$SPRINT"
+            TITLE="chore(version): bump after sprint $SPRINT"
+            BODY="Automated version bump covering the pull requests sprint $SPRINT merged."
+          else
+            BUMP_BRANCH="chore/version-bump-pr-$PR_NUMBER"
+            TITLE="chore(version): bump after #$PR_NUMBER"
+            BODY="Automated version bump triggered by merge of PR #$PR_NUMBER."
+          fi
           git checkout -b "$BUMP_BRANCH"
-          git commit -m "chore(version): bump after #${{ github.event.pull_request.number }}"
+          git commit -m "$TITLE"
           git push origin "$BUMP_BRANCH"
-          PR_URL=$(gh pr create \
-            --title "chore(version): bump after #${{ github.event.pull_request.number }}" \
-            --body "Automated version bump triggered by merge of PR #${{ github.event.pull_request.number }}." \
-            --base main \
-            --head "$BUMP_BRANCH")
+          PR_URL=$(gh pr create --title "$TITLE" --body "$BODY" --base main --head "$BUMP_BRANCH")
           # Auto-merge merges the pull request once main's required checks
           # pass, so the run ends here. A pull request that cannot merge (a
           # conflict, a failed check, or main moving past it) stays open for

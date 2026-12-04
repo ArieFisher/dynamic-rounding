@@ -1,0 +1,271 @@
+#!/usr/bin/env node
+/**
+ * Self-test for scripts/sprint-controller.js.
+ *
+ * Checks one controller pass's actions on invented sprint states against
+ * hand-worked results, and checks the GitHub calls and workflow inputs the
+ * controller writes against the workflow files that read them.
+ *
+ * Run with no arguments; exits 0 when every case passes and 1 when any case
+ * fails. Node standard library only.
+ */
+
+'use strict';
+
+const childProcess = require('child_process');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+
+const { decide, act, checkNewSprint, manualTests, parseRunTitle, mergedSince, PageFull } = require('./sprint-controller.js');
+
+const WORKFLOWS = path.join(__dirname, '..', '.github', 'workflows');
+let failures = 0;
+
+function fail(name, detail) {
+  failures++;
+  console.error(`FAIL ${name}\n  ${detail}`);
+}
+
+function expectEqual(name, got, expected) {
+  if (JSON.stringify(got) !== JSON.stringify(expected)) {
+    fail(name, `expected ${JSON.stringify(expected)}, got ${JSON.stringify(got)}`);
+  }
+}
+
+const task = (id, fields = {}) => ({ id, branchPrefix: 'feature', dependsOn: [], area: null, planVersion: 1, ...fields });
+const merged = (head, fields = {}) => ({ number: 1, head, body: '', labels: [], ...fields });
+const pull = (head, fields = {}) => ({ number: 7, head, nodeId: 'N7', draft: false, autoMerge: true, mergeableState: 'clean', failed: false, ...fields });
+const run = (taskId, mode = 'run', fields = {}) => ({ mode, task: taskId, planVersion: 1, active: false, created: 10, ...fields });
+const runs = (n, taskId, mode) => Array.from({ length: n }, () => run(taskId, mode));
+
+function state(fields = {}) {
+  return {
+    slug: 's', planVersion: 1, tasks: [task('a')], errors: [], startSha: 'abc123', budgetStart: 0,
+    haltOpen: false, planChangeOpen: false, merged: [], open: [], runs: [], branches: [], ...fields,
+  };
+}
+
+function show(a) {
+  switch (a.kind) {
+    case 'dispatch': return `dispatch ${a.mode} ${a.task || '-'} ${a.branch}`;
+    case 'close': case 'update': case 'auto-merge': return `${a.kind} #${a.number}`;
+    case 'delete-branch': return `delete ${a.branch}`;
+    case 'plan-change': return `plan-change ${a.title}`;
+    case 'complete': return `complete minor=${a.minor} tests=${a.manualTests.length}`;
+    default: return a.kind;
+  }
+}
+
+const A1 = 'feature/s-a-v1';
+const B1 = 'feature/s-b-v1';
+
+// ## Actions of one controller pass
+// Each row: a sprint state and the pass's actions, in order.
+const PASS_CASES = [
+  ['one ready task: run dispatched', state(), [`dispatch run a ${A1}`]],
+  ['halt issue open: nothing', state({ haltOpen: true }), []],
+  ['sprint folder does not parse: halt', state({ errors: ['no task file'] }), ['halt']],
+  ['dependency not done: dependent waits',
+    state({ tasks: [task('a'), task('b', { dependsOn: ['a'] })] }), [`dispatch run a ${A1}`]],
+  ['dependency done: dependent dispatched',
+    state({ tasks: [task('a'), task('b', { dependsOn: ['a'] })], merged: [merged(A1)] }), [`dispatch run b ${B1}`]],
+  ['two ready tasks of one area: first dispatched alone',
+    state({ tasks: [task('a', { area: 'x' }), task('b', { area: 'x' })] }), [`dispatch run a ${A1}`]],
+  ['area held by an open pull request: other task of the area waits',
+    state({ tasks: [task('a', { area: 'x' }), task('b', { area: 'x' })], open: [pull(A1)] }), []],
+  ['five ready tasks: four dispatched, the per-pass cap',
+    state({ tasks: ['a', 'b', 'c', 'd', 'e'].map((id) => task(id)) }),
+    ['a', 'b', 'c', 'd'].map((id) => `dispatch run ${id} feature/s-${id}-v1`)],
+  ['task sessions at three per task: halt',
+    state({ runs: runs(3, 'a', 'conflict') }), ['halt']],
+  ['task sessions at the cap before a closed halt issue: dispatched',
+    state({ runs: runs(3, 'a', 'conflict'), budgetStart: 20 }), [`dispatch run a ${A1}`]],
+  ['task at three attempts: plan-change issue',
+    state({ runs: [...runs(2, 'a', 'run'), run('a', 'retry')] }), ['plan-change Plan change: s/a']],
+  ['attempts at an older plan version: dispatched',
+    state({ tasks: [task('a', { planVersion: 2 }), task('b')], planVersion: 2, merged: [merged(B1)], runs: runs(3, 'a', 'run') }),
+    ['dispatch run a feature/s-a-v2']],
+  ['task with a running session: nothing', state({ runs: [run('a', 'run', { active: true })], branches: [A1] }), []],
+  ['dead branch: deleted, then the task dispatched', state({ branches: [A1, 'main', 'feature/other'] }), [`delete ${A1}`, `dispatch run a ${A1}`]],
+  ['open pull request from an older plan version: closed, task dispatched',
+    state({ tasks: [task('a', { planVersion: 2 })], planVersion: 2, open: [pull(A1)] }), ['close #7', 'dispatch run a feature/s-a-v2']],
+  ['conflict: conflict session',
+    state({ open: [pull(A1, { mergeableState: 'dirty' })] }), [`dispatch conflict a ${A1}`]],
+  ['conflict after a conflict session: closed, task runs again',
+    state({ open: [pull(A1, { mergeableState: 'dirty' })], runs: [run('a'), run('a', 'conflict')] }), ['close #7', `dispatch run a ${A1}`]],
+  ['conflict after a conflict session at three attempts: closed, plan-change issue',
+    state({ open: [pull(A1, { mergeableState: 'dirty' })], runs: [...runs(3, 'a', 'run'), run('a', 'conflict')] }), ['close #7', 'plan-change Plan change: s/a']],
+  ['failed check: retry session', state({ open: [pull(A1, { failed: true })] }), [`dispatch retry a ${A1}`]],
+  ['failed check after a retry session: closed, plan-change issue',
+    state({ open: [pull(A1, { failed: true })], runs: [run('a'), run('a', 'retry')] }), ['close #7', 'plan-change Plan change: s/a']],
+  ['failed check while a session runs: nothing',
+    state({ open: [pull(A1, { failed: true })], runs: [run('a', 'retry', { active: true })] }), []],
+  ['behind main: branch updated', state({ open: [pull(A1, { mergeableState: 'behind' })] }), ['update #7']],
+  ['auto-merge off: turned on', state({ open: [pull(A1, { autoMerge: false })] }), ['auto-merge #7']],
+  ['draft with auto-merge off: nothing', state({ open: [pull(A1, { autoMerge: false, draft: true })] }), []],
+  ['plan-change issue open: replan dispatched, no task',
+    state({ planChangeOpen: true, tasks: [task('a'), task('b')], open: [pull(A1, { failed: true })] }),
+    ['dispatch replan - plan/s-v2', `dispatch retry a ${A1}`]],
+  ['plan-change issue open while a replan runs: nothing',
+    state({ planChangeOpen: true, runs: [run('-', 'replan', { active: true })] }), []],
+  ['plan-change issue open with a replan pull request open: nothing',
+    state({ planChangeOpen: true, open: [pull('plan/s-v2')] }), []],
+  ['plan-change issue open after three replans: halt',
+    state({ planChangeOpen: true, runs: runs(3, '-', 'replan') }), ['halt']],
+  ['task at its attempt cap before another ready task: plan-change issue, no dispatch',
+    state({ tasks: [task('a'), task('b')], runs: runs(3, 'a', 'run') }), ['plan-change Plan change: s/a']],
+  ['every task done: sprint complete with its manual tests and the minor label',
+    state({
+      tasks: [task('a'), task('b')],
+      merged: [
+        merged(A1, { body: '## Tested\n\n- x\n\n## Manual tests\n\n- [ ] Check one.\n- [x] Done.\n' }),
+        merged(B1, { body: '## Manual tests\n\n- [ ] Check two.\n' }),
+        merged('docs/other', { labels: ['minor'], body: '## Manual tests\n\n- [ ] Not a task.\n' }),
+      ],
+    }),
+    ['complete minor=true tests=2']],
+];
+
+for (const [name, s, expected] of PASS_CASES) {
+  expectEqual(name, decide(s).map(show), expected);
+}
+
+// ## Manual tests read from a pull request body
+const MANUAL_CASES = [
+  ['two unchecked boxes and a checked one: two', '## Manual tests\n\n- [ ] One.\n- [x] Done.\n- [ ] Two.\n', ['- [ ] One.', '- [ ] Two.']],
+  ['boxes under another heading: none', '## Tested\n\n- [ ] Not this.\n', []],
+  ['section ended by the next heading: the boxes before it', '## Manual tests\n- [ ] One.\n## Notes\n- [ ] Not this.\n', ['- [ ] One.']],
+  ['subheading inside the section: boxes under it kept', '## Manual tests\n### Chrome\n- [ ] One.\n', ['- [ ] One.']],
+  ['CRLF line ends: read', '## Manual tests\r\n\r\n- [ ] One.\r\n', ['- [ ] One.']],
+  ['no body: none', null, []],
+];
+for (const [name, body, expected] of MANUAL_CASES) expectEqual(name, manualTests(body), expected);
+
+// ## Run titles the session workflow writes
+// The run-name line of the session workflow, filled in, reads back.
+const session = fs.readFileSync(path.join(WORKFLOWS, 'sprint-session.yml'), 'utf8');
+const runName = /^run-name: (.+)$/m.exec(session);
+if (!runName) {
+  fail('session workflow run-name: found', 'no run-name line');
+} else {
+  const fill = (inputs) => runName[1].replace(/\$\{\{ inputs\.(\w+)( \|\| '-')? \}\}/g, (_, key, dash) => inputs[key] || (dash ? '-' : ''));
+  const TITLE_CASES = [
+    ['task run: mode, task, version', fill({ sprint: 's', mode: 'retry', task: 'a-b', plan_version: '2' }), 's', { mode: 'retry', task: 'a-b', planVersion: 2 }],
+    ['replan run with no task: dash', fill({ sprint: 's', mode: 'replan', task: '', plan_version: '3' }), 's', { mode: 'replan', task: '-', planVersion: 3 }],
+    ['other sprint: null', fill({ sprint: 't', mode: 'run', task: 'a', plan_version: '1' }), 's', null],
+    ['unknown mode: null', 'sprint s fix a v1', 's', null],
+  ];
+  for (const [name, title, slug, expected] of TITLE_CASES) expectEqual(name, parseRunTitle(title, slug), expected);
+}
+
+// ## GitHub calls of each action
+function fakeGitHub(pages = {}) {
+  const calls = [];
+  const record = (method) => async (p, body) => {
+    calls.push([method, p, body]);
+    return pages[p] ?? {};
+  };
+  return { calls, get: record('GET'), post: record('POST'), patch: record('PATCH'), put: record('PUT'), delete: record('DELETE') };
+}
+
+// The keys under a workflow's workflow_dispatch inputs.
+function workflowInputs(file) {
+  const text = fs.readFileSync(path.join(WORKFLOWS, file), 'utf8');
+  const block = /\n {4}inputs:\n((?: {6}.*\n)+)/.exec(text);
+  return block ? [...block[1].matchAll(/^ {6}(\w+):$/gm)].map((m) => m[1]).sort() : [];
+}
+
+(async () => {
+  const gh = fakeGitHub();
+  const log = console.log;
+  console.log = () => {};
+  await act(gh, { slug: 's' }, [
+    { kind: 'dispatch', mode: 'run', task: 'a', planVersion: 1, branch: A1 },
+    { kind: 'close', number: 7, branch: A1, comment: 'c' },
+    { kind: 'complete', manualTests: [], minor: false, since: 'abc123' },
+  ]);
+  console.log = log;
+  const dispatches = gh.calls.filter(([m, p]) => m === 'POST' && p.endsWith('/dispatches'));
+  expectEqual('session dispatch: the session workflow\'s inputs', Object.keys(dispatches[0][2].inputs).sort(), workflowInputs('sprint-session.yml'));
+  expectEqual('end bump dispatch: the bump workflow\'s inputs', Object.keys(dispatches[1][2].inputs).sort(), workflowInputs('bump-version.yml'));
+  if (!workflowInputs('sprint-session.yml').length) fail('session workflow inputs: found', 'none read');
+  expectEqual('close: comment, close, delete the branch',
+    gh.calls.filter(([, p]) => /issues\/7|pulls\/7|refs/.test(p)).map(([m, p]) => `${m} ${p}`),
+    ['POST issues/7/comments', 'PATCH pulls/7', `DELETE git/refs/heads/${A1}`]);
+  expectEqual('complete: one sprint-complete issue',
+    gh.calls.filter(([m, p]) => m === 'POST' && p === 'issues').map(([, , b]) => [b.title, b.labels]),
+    [['Sprint complete: s', ['sprint-complete']]]);
+
+  // ## Merged pull requests read since the sprint start
+  const at = (iso) => Date.parse(iso);
+  const closed = (number, mergedAt, updatedAt) => ({ number, merged_at: mergedAt, updated_at: updatedAt, head: { ref: `h${number}` }, body: '', labels: [] });
+  const full = (n, updatedAt) => Array.from({ length: 100 }, (_, i) => closed(n + i, updatedAt, updatedAt));
+  const page = (n) => `pulls?state=closed&sort=updated&direction=desc&per_page=100&page=${n}`;
+  const since = at('2026-12-03T00:00:00Z');
+  const short = fakeGitHub({ [page(1)]: [closed(1, '2026-12-04T00:00:00Z', '2026-12-04T00:00:00Z'), closed(2, '2026-12-01T00:00:00Z', '2026-12-05T00:00:00Z'), closed(3, null, '2026-12-04T00:00:00Z')] });
+  expectEqual('merged after the start: kept; merged before or closed unmerged: dropped',
+    (await mergedSince(short, since)).map((p) => p.number), [1]);
+  const twoPages = fakeGitHub({ [page(1)]: full(1, '2026-12-04T00:00:00Z'), [page(2)]: [closed(500, '2026-12-03T01:00:00Z', '2026-12-03T01:00:00Z'), closed(501, '2026-11-01T00:00:00Z', '2026-11-01T00:00:00Z')] });
+  expectEqual('second page reached the start: both pages read', (await mergedSince(twoPages, since)).length, 101);
+  expectEqual('second page reached the start: no third page read', twoPages.calls.length, 2);
+  const endless = fakeGitHub(Object.fromEntries(Array.from({ length: 10 }, (_, i) => [page(i + 1), full(i * 100, '2026-12-04T00:00:00Z')])));
+  let threw = null;
+  try {
+    await mergedSince(endless, since);
+  } catch (err) {
+    threw = err;
+  }
+  if (!(threw instanceof PageFull)) fail('ten full pages after the start: page cap reached', String(threw));
+
+  // ## The one-active-sprint check on a scratch repository
+  // The check reads git from the current folder, so it runs last.
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sprint-controller-test-'));
+  const git = (...args) => childProcess.execFileSync('git', ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', ...args], { stdio: 'ignore' });
+  const folder = (slug) => {
+    const base = path.join(dir, 'docs', 'sprint-plans', slug);
+    fs.mkdirSync(path.join(base, 'tasks'), { recursive: true });
+    fs.writeFileSync(path.join(base, 'sprint.md'), '---\nplan_version: 1\n---\n');
+    fs.writeFileSync(path.join(base, 'tasks', 'a.md'), '---\nid: a\n---\n');
+  };
+  const commitOn = (branch, from, slugs) => {
+    if (from) git('checkout', '-q', '-B', branch, from);
+    slugs.forEach(folder);
+    fs.writeFileSync(path.join(dir, `${branch}.txt`), branch);
+    git('add', '-A');
+    git('commit', '-q', '-m', branch);
+  };
+  const issues = 'issues?labels=sprint-complete&state=all&per_page=100';
+  const error = console.error;
+  try {
+    git('init', '-q', '-b', 'main');
+    commitOn('main', null, ['one']);
+    commitOn('add-two', 'main', ['two']);
+    commitOn('add-both', 'main', ['two', 'three']);
+    commitOn('no-sprint', 'main', []);
+    process.chdir(dir);
+    console.error = () => {};
+    const NEW_SPRINT_CASES = [
+      ['new sprint while one is active: fails', 'add-two', [], 1],
+      ['new sprint after the active one completed: passes', 'add-two', [{ title: 'Sprint complete: one' }], 0],
+      ['two new sprints: fails', 'add-both', [{ title: 'Sprint complete: one' }], 1],
+      ['no new sprint while one is active: passes', 'no-sprint', [], 0],
+    ];
+    for (const [name, head, complete, expected] of NEW_SPRINT_CASES) {
+      expectEqual(name, await checkNewSprint(fakeGitHub({ [issues]: complete }), 'main', head), expected);
+    }
+  } finally {
+    console.error = error;
+    process.chdir(__dirname);
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+
+  if (failures) {
+    console.error(`${failures} case(s) failed`);
+    process.exit(1);
+  }
+  console.log('sprint-controller self-test: all cases pass');
+})().catch((err) => {
+  console.error(err.stack);
+  process.exit(1);
+});

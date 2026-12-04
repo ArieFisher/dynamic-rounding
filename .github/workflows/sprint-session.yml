@@ -1,0 +1,161 @@
+name: Sprint session
+
+# One headless Claude Code session for one task or one replan of a sprint.
+# Only the sprint controller starts it. The sprint controller reads each run's
+# run-name back, so the run-name format and the sprint controller's parseRunTitle
+# change together; the sprint controller self-test reads this line.
+run-name: sprint ${{ inputs.sprint }} ${{ inputs.mode }} ${{ inputs.task || '-' }} v${{ inputs.plan_version }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      sprint:
+        description: Sprint folder name under docs/sprint-plans/
+        required: true
+      mode:
+        description: run, retry, conflict, or replan
+        required: true
+      task:
+        description: Task id; empty for a replan
+        required: false
+        default: ''
+      plan_version:
+        description: The task's plan version, or the new sprint plan version for a replan
+        required: true
+      branch:
+        description: The branch the session works on
+        required: true
+
+permissions:
+  contents: read
+  actions: read
+  issues: read
+
+jobs:
+  session:
+    runs-on: ubuntu-latest
+    # The design document's guardrail table holds the reason for 60 minutes.
+    timeout-minutes: 60
+    env:
+      OUT: ${{ runner.temp }}/sprint-out
+      MODE: ${{ inputs.mode }}
+      BRANCH: ${{ inputs.branch }}
+    steps:
+      # The session holds no GitHub write credential: the checkout keeps no
+      # token, and only the publish step below holds the App token.
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '26'
+
+      # AGENTS.md sets the person as the author of every commit. The person
+      # is the repository owner, with GitHub's no-reply address, so no email
+      # address sits in the repository.
+      - name: Prepare the branch and the commit author
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          OWNER_ID=$(gh api "users/$OWNER" --jq .id)
+          git config user.name "$OWNER"
+          git config user.email "$OWNER_ID+$OWNER@users.noreply.github.com"
+          case "$MODE" in
+            run|replan) git checkout -B "$BRANCH" origin/main ;;
+            retry|conflict) git checkout -B "$BRANCH" "origin/$BRANCH" ;;
+            *) echo "Unknown mode: $MODE"; exit 1 ;;
+          esac
+          echo "START_SHA=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
+          mkdir -p "$OUT"
+
+      # The session reads no GitHub, so this step writes what it needs into
+      # its output folder: failed check logs for a retry, and the open
+      # plan-change issues for a replan.
+      - name: Gather GitHub context
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "$MODE" = retry ]; then
+            gh run list --branch "$BRANCH" --status failure --limit 5 --json databaseId --jq '.[].databaseId' |
+              while read -r id; do gh run view "$id" --log-failed | tail -n 400 > "$OUT/failed-run-$id.log"; done
+          fi
+          if [ "$MODE" = replan ]; then
+            gh issue list --label plan-change --state open --json number,title,body > "$OUT/plan-change-issues.json"
+          fi
+
+      - name: Install Claude Code
+        run: |
+          curl -fsSL https://claude.ai/install.sh | bash
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      # The runner holds no GitHub write credential and is discarded after
+      # the job, so the session runs without permission prompts. The design
+      # document's guardrail table holds the reason for 80 turns. The empty
+      # attribution keeps Claude Code's own trailer and pull request line
+      # out, under "Attribution" in AGENTS.md.
+      - name: Run the session
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          PROMPT: |
+            Read .agent/skills/sprint-session/SKILL.md and follow it.
+            Sprint: ${{ inputs.sprint }}
+            Mode: ${{ inputs.mode }}
+            Task: ${{ inputs.task }}
+            Plan version: ${{ inputs.plan_version }}
+            Branch: ${{ inputs.branch }}
+            Output folder: ${{ runner.temp }}/sprint-out
+        run: >
+          claude -p "$PROMPT" --max-turns 80 --permission-mode bypassPermissions
+          --settings '{"attribution": {"commit": "", "pr": ""}}'
+
+      - name: Create the App token
+        if: ${{ !cancelled() }}
+        id: app
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ secrets.SPRINT_APP_CLIENT_ID }}
+          private-key: ${{ secrets.SPRINT_APP_PRIVATE_KEY }}
+
+      # Pushes and pull requests made with the App token start workflows;
+      # ones made with the workflow token start none.
+      - name: Publish the session's work
+        if: ${{ !cancelled() }}
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+        run: |
+          if [ -f "$OUT/plan-change.md" ]; then
+            gh issue create --label plan-change --title "$(head -n 1 "$OUT/plan-change.md")" \
+              --body "$(tail -n +2 "$OUT/plan-change.md")"
+          fi
+          FOLLOW_UPS=""
+          for f in "$OUT"/follow-up-*.md; do
+            [ -f "$f" ] || continue
+            FOLLOW_UPS="$FOLLOW_UPS $(gh issue create --label follow-up --title "$(head -n 1 "$f")" --body "$(tail -n +2 "$f")")"
+          done
+          if [ "$(git rev-parse HEAD)" = "$START_SHA" ]; then
+            echo "The session made no commit."
+            exit 0
+          fi
+          AUTH=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
+          push() { git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $AUTH" push "$@"; }
+          case "$MODE" in
+            retry|conflict)
+              push origin "HEAD:refs/heads/$BRANCH" ;;
+            run|replan)
+              if [ ! -f "$OUT/pull-request.md" ]; then
+                echo "The session wrote no pull request text, so nothing is published."
+                exit 0
+              fi
+              # The branch starts from main, so it replaces any branch an
+              # earlier attempt left.
+              push --force origin "HEAD:refs/heads/$BRANCH"
+              BODY=$(tail -n +2 "$OUT/pull-request.md")
+              if [ -n "$FOLLOW_UPS" ]; then BODY=$(printf '%s\n\nFollow-ups:%s\n' "$BODY" "$FOLLOW_UPS"); fi
+              URL=$(gh pr create --base main --head "$BRANCH" \
+                --title "$(head -n 1 "$OUT/pull-request.md")" --body "$BODY")
+              gh pr merge "$URL" --auto --squash ;;
+          esac

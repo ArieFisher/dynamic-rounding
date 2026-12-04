@@ -49,6 +49,24 @@ When the token expires, the bump workflow fails at the pull request step. Genera
 
 The repository carries tags through `js-v0.2.4`, `py-v0.1.2`, and `v0.1.0`. Releases since the bump automation are untagged; create a tag only when cutting a GitHub Release.
 
+## Sprints
+
+A sprint runs unattended from the merge of its plan to the merge of its last task. The [design](docs/sprint-plans/autonomous-sprints.md) holds the reasoning; the header comment of `scripts/sprint-controller.js` holds what each pass of the sprint controller reads and does.
+
+- **Start:** Merge a pull request that adds a sprint folder, written with the sprint-plan skill. One sprint runs at a time; `Repo hygiene` fails a pull request that adds a second.
+- **Stop:** Open an issue with the `sprint-halt` label. The sprint controller does nothing while one is open, and running sessions finish.
+- **Resume:** Close every open `sprint-halt` issue. Closing a `Sprint halted: <slug>` issue also restarts the count behind the session and replan caps.
+- **End:** The sprint controller opens a `Sprint complete: <slug>` issue listing every unchecked manual test of the sprint's task pull requests, and starts the end-of-sprint bump.
+
+### Sprint setup
+
+The `plan-change`, `sprint-halt`, and `sprint-complete` labels exist. The workflows read three repository secrets, set in Settings, then Secrets and variables, then Actions:
+
+1. Create a GitHub App at https://github.com/settings/apps/new: any name, this repository's address as the homepage, the webhook's Active box cleared, and Read and write on Actions, Contents, Issues, Pull requests, and Workflows. Install it on this repository alone.
+2. `SPRINT_APP_CLIENT_ID`: the Client ID on the App's settings page.
+3. `SPRINT_APP_PRIVATE_KEY`: the whole text of a private key generated on the App's settings page.
+4. `CLAUDE_CODE_OAUTH_TOKEN`: the output of `claude setup-token`, which bills sessions to the subscription of the person who runs it. The token lasts one year; when it expires, sessions fail at the start until the secret holds a new one.
+
 ## Changelog
 
 - `js/CHANGELOG.md` is the only changelog, in [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) format.

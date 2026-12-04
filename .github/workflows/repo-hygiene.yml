@@ -7,8 +7,10 @@ on:
     branches: [main]
   workflow_dispatch:
 
+# The one-active-sprint check reads the sprint-complete issues.
 permissions:
   contents: read
+  issues: read
 
 jobs:
   file-gate:
@@ -19,8 +21,8 @@ jobs:
           fetch-depth: 0
 
       # The version bump self-test and the Sheets build self-test run the
-      # Sheets build. The planted bug, lexer, refactor cost, and sprint plan
-      # self-tests and the sprint plan validator run Node.
+      # Sheets build. The planted bug, lexer, refactor cost, sprint plan, and
+      # sprint controller self-tests and the sprint checks run Node.
       - uses: actions/setup-node@v7
         with:
           node-version: '26'
@@ -49,6 +51,9 @@ jobs:
       - name: Self-test the sprint plan validator
         run: node scripts/sprint-plan-test.js
 
+      - name: Self-test the sprint controller
+        run: node scripts/sprint-controller-test.js
+
       - name: Gate files changed by this pull request
         if: github.event_name == 'pull_request'
         env:
@@ -69,6 +74,21 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: node scripts/sprint-plan.js --range "$BASE_SHA" "$HEAD_SHA"
+
+      - name: Check that a task branch matches the plan version on main
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+        run: node scripts/sprint-plan.js --branch "$HEAD_REF" "$BASE_SHA"
+
+      - name: Check that no second sprint starts while one is active
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/sprint-controller.js --new-sprint "$BASE_SHA" "$HEAD_SHA"
 
       - name: Audit every tracked file
         if: github.event_name != 'pull_request'

@@ -34,6 +34,8 @@ The Block pattern column is the whole policy, so a damaged column would let ever
 
 `scripts/sprint-plan.js` validates every sprint folder a pull request changes; its header comment holds the format and the rules. `Repo hygiene` runs it on every pull request. Run it yourself with `node scripts/sprint-plan.js --range origin/main HEAD`. It exits 0 when every changed sprint folder is valid, 1 when one is not, and 2 when it cannot run the check. `node scripts/sprint-plan-test.js` runs it on invented sprint folders and a scratch repository; `Repo hygiene` runs that too.
 
+`Repo hygiene` runs two more sprint checks on every pull request. The plan version check, `node scripts/sprint-plan.js --branch <branch> origin/main`, fails a task branch built from a plan version the task file on `main` no longer carries. The one-active-sprint check, `node scripts/sprint-controller.js --new-sprint origin/main HEAD`, fails a pull request that adds a sprint folder while another sprint is active; it reads GitHub, so it needs `GH_TOKEN` and `GITHUB_REPOSITORY` set. `node scripts/sprint-controller-test.js` checks the sprint controller's decisions on invented sprint states.
+
 ## Measuring the extension tests
 
 `scripts/planted-bugs.js` measures which planted bugs each assertion of the extension suite catches. It runs the suite in git worktrees in the operating system's temporary folder and removes them at the end, so the checkout stays untouched. Run with no mode, the script prints its full usage.

@@ -41,9 +41,6 @@ docs/private/
 .remember/
 .security/
 
-# Sprint-stack runtime worktrees
-.sprint-stack/
-
 # Claude Code writes this file into the plugin's folder when a session starts
 # with `--plugin-dir claude-code-plugin`. An editor's type checker reads it.
 claude-code-plugin/tsconfig.json
