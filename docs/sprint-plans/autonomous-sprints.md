@@ -198,3 +198,4 @@ Third-party facts to read from documentation before building pull request 2:
   - An open pull request holds its task's area as well as a running session does.
   - The commit author of a session is the repository owner, with GitHub's no-reply address.
   - The App holds no Workflows permission, and the sprint secrets sit in environments that serve only runs on `main`, so code that runs with the App token cannot reach a secret through a new workflow file. The session job's environment holds the Claude token alone.
+- 2026-12-04: The dry run passed in about eight minutes, with no halt: the sprint controller started the three sessions at once, updated the branch of the task pull request that fell behind `main`, ran a replan after the plan-change issue, opened the sprint-complete issue, and started the end bump. The session wrote the plan-change issue itself, so the publish step's protected-path check did not act. Its folder and scratch files are removed.
