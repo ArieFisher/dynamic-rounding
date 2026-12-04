@@ -82,7 +82,10 @@ jobs:
               "repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/files" \
               --jq '.[].filename' > "$RUNNER_TEMP/changed-files"
           fi
-          python3 scripts/bump-versions.py "$MINOR" \
+          # Isolated mode keeps the script's folder off the module search
+          # path, so a file merged into scripts/ under a standard module's
+          # name never loads in this job.
+          python3 -I scripts/bump-versions.py "$MINOR" \
             < "$RUNNER_TEMP/changed-files" > "$RUNNER_TEMP/bumped-files"
 
       # GitHub creates the check runs of a pull request opened with the
