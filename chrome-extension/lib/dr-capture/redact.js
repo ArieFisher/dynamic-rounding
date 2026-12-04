@@ -182,8 +182,11 @@ const REDACTION_SHAPE = /* redaction-shape:begin */ {
 } /* redaction-shape:end */;
 
 // The words the classification ladder reads, from the number library's own
-// lists: one pattern for the month names, which the library writes in lower
-// case and reads in any case, and one for the rest. Built on the first call,
+// lists: one pattern for the month names and the "ISBN" word, which the
+// library writes in lower case and reads in any case, and one for the rest.
+// Three single letters have no list: the exponent's "E" between digits, which
+// the number reader's conversion reads, and the "T" and "Z" of an ISO
+// date-time, which the date reader's pattern holds. Built on the first call,
 // because the sidebar loads this file without the number library's date and
 // in-text files.
 let keptWordPatterns = null;
@@ -197,8 +200,12 @@ function keptWords() {
   const suffixes = [MAGNITUDE_SUFFIX_ALTERNATION, anyCaseSource(ORDINAL_SUFFIXES),
     MERIDIEM_SOURCE.replace('\\s*', '')];
   keptWordPatterns = [
-    new RegExp(wholeWord(MONTH_NAME_PATTERN), 'giu'),
-    new RegExp(wholeWord([ERA_MARKER].concat(CURRENCY_CODES, letterSigns).join('|')) +
+    new RegExp(wholeWord(MONTH_NAME_PATTERN + '|' + ISBN_PREFIX_PATTERN) +
+      '|(?<!\\p{L})(?:' + WEB_ADDRESS_STARTS.join('|') + ')', 'giu'),
+    new RegExp(wholeWord([ERA_MARKER, LOCAL_HOST_NAME].concat(CURRENCY_CODES, letterSigns).join('|')) +
+      '|(?<=\\p{Nd})[eE](?=[+-]?\\p{Nd})|(?<=\\p{Nd})T(?=\\p{Nd})|(?<=\\p{Nd})Z(?!\\p{L})' +
+      // An ISBN-10's check character after its last digit.
+      '|(?<=\\p{Nd}[- ]?)X(?!\\p{L})' +
       '|(?<=\\p{Nd} ?)(?:' + suffixes.join('|') + ')(?!\\p{L})' +
       // The quarter's "Q" before its digit.
       '|(?<!\\p{L})[Qq](?=[1-4](?!\\p{Nd}))', 'gu'),

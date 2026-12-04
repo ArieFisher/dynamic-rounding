@@ -36,6 +36,12 @@
     ['I am at 9am', 'A aa aa 9am'],
     ['500 BC, 1066 A.D.', '500 BC, 1066 A.D.'],
     ['Q3 1999 Quarter', 'Q3 1999 Aaaaaaa'],
+    ['1.2E+05 and 3e7', '1.2E+05 aaa 3e7'],
+    ['2026-11-09T19:54:00Z', '2026-11-09T19:54:00Z'],
+    ['ISBN-13: 978-0-306-40615-7, isbn 0-306-40615-X', 'ISBN-13: 978-0-306-40615-7, isbn 0-306-40615-X'],
+    ['localhost:3000 and Localhostel', 'localhost:3000 aaa Aaaaaaaaaaa'],
+    ['see https://example.com/item/123 or www.shop.com', 'aaa https://aaaaaaa.aaa/aaaa/123 aa www.aaaa.aaa'],
+    ['HTTPS://A.io', 'HTTPS://A.aa'],
     ['', ''],
   ];
   for (const [input, expected] of CASES) {

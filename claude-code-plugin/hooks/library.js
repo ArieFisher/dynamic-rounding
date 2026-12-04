@@ -1268,7 +1268,8 @@ const COLON_JOINED_RUN_PATTERN = `${COLON_RUN_START}(?<!\\d,)(?:${HEX_GROUP}(?::
 // ("entry.js:148") stay as written too. The last label is letters alone, so
 // "approx. 12.5m" and "12.5km" hold no host name. Labels exclude the dot
 // that joins them, so a failed match reads each label at most twice more.
-const HOST_NAME_PATTERN = 'localhost|(?:[a-z0-9-]+\\.)+[a-z]{2,}';
+const LOCAL_HOST_NAME = 'localhost';
+const HOST_NAME_PATTERN = LOCAL_HOST_NAME + '|(?:[a-z0-9-]+\\.)+[a-z]{2,}';
 
 // --- Addresses ---
 // An address runs to the next whitespace: a web address ("http://…",
@@ -1286,9 +1287,10 @@ const HOST_NAME_PATTERN = 'localhost|(?:[a-z0-9-]+\\.)+[a-z]{2,}';
 const EMAIL_PATTERN = '[^\\s@]+@[^\\s@.]+(?:\\.[^\\s@.]+)+';
 const HOST_PATTERN = `${RUN_START}(?:${HOST_NAME_PATTERN})|${IPV4_PATTERN}|\\[${IPV6_PATTERN}\\]`;
 const PATH_QUERY_OR_FRAGMENT_PATTERN = '[/?#]\\S*';
+// The starts of a web address: "http://", "https://", and "www.".
+const WEB_ADDRESS_STARTS = ['https?:\\/\\/', 'www\\.'];
 const ADDRESS_PATTERN = [
-  'https?:\\/\\/\\S+',
-  'www\\.\\S+',
+  ...WEB_ADDRESS_STARTS.map((start) => start + '\\S+'),
   `${RUN_START}(?:${EMAIL_PATTERN})`,
   `(?:${HOST_PATTERN})(?:${PORT_NUMBER_PATTERN})?(?:${PATH_QUERY_OR_FRAGMENT_PATTERN})?`,
   `${COLON_RUN_START}${IPV6_PATTERN}(?:${PATH_QUERY_OR_FRAGMENT_PATTERN})?`,
