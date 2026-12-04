@@ -50,10 +50,14 @@ async function openSidebarOnTab(tabId) {
 // A redacted capture is absent on a null answer, from the content script's
 // per-page cap, and on no answer: no content script in that tab, or a responder
 // that failed.
-function pullRedactedCapture(tabId) {
+//
+// The request holds the table's place and the fault code for a placement
+// fault, and nothing for a menu submit. minMode is the lowest feedback mode
+// that runs the pull.
+function pullRedactedCapture(tabId, request, minMode) {
   readFeedbackMode().then((mode) => {
-    if (mode === 0) return;
-    DR_BUS.request('request:redactedCapture', {}, (capture) => {
+    if (mode < minMode) return;
+    DR_BUS.request('request:redactedCapture', request, (capture) => {
       if (!capture) {
         DR_LOG.debug(DR_LOG.formatRow('no redacted capture'));
         return;
@@ -63,6 +67,14 @@ function pullRedactedCapture(tabId) {
     }, { tabId });
   });
 }
+
+// The content script publishes a placement fault at every feedback mode, so it
+// never reads the mode (docs/design.md, "Feedback mode"); this subscriber drops
+// the message below mode 2.
+DR_BUS.subscribe('state:placementFault', (fault, meta) => {
+  if (meta.tabId === null) return;
+  pullRedactedCapture(meta.tabId, { place: fault.place, code: fault.code }, 2);
+});
 
 // The content script runs in the top frame alone, so after a right-click in an
 // embedded frame, the right-click the content script last recorded sits on
@@ -89,7 +101,7 @@ chrome.contextMenus.onClicked.addListener((info, tab) => {
       DR_LOG.debug(DR_LOG.formatRow('submit dropped', { reason: 'embedded-frame' }));
       return;
     }
-    pullRedactedCapture(tab.id);
+    pullRedactedCapture(tab.id, {}, 1);
     return;
   }
   DR_BUS.publish('intent:menuClicked', {}, { tabId: tab.id });

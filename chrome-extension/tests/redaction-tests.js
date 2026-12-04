@@ -51,6 +51,7 @@
     [1, '35ff370d5c85bb819d5fdef8d00f6de33a22a22abbbbb8044feb499da4aacae1'],
     [2, '491d1e216108cbf67ba5effe58c1878c40ce569b6d3dea4210e51201bcd2c325'],
     [3, '4e35a021701ae805c24f9f0eb2d00936232e08b0868e3c3bc6f59072e5b59623'],
+    [4, '2c098b6f3fece956e6d3087fc0c2e259c2b387eb38556502b6806de5b99fb4f8'],
   ];
   const sortedKeys = (value) => (value && typeof value === 'object' && !Array.isArray(value)
     ? Object.fromEntries(Object.keys(value).sort().map((key) => [key, sortedKeys(value[key])]))
@@ -599,4 +600,50 @@ function rebuildSeed(nodes, kind) {
     eq('redacted seed: a right-click with no table above it gives a null seed',
       answer && [answer.seed, answer.seedCut], [null, null]);
   });
+})();
+
+// --- Placement faults: the worker pulls at feedback mode 2 alone, and the
+// responder names the faulted table ---
+
+(function placementFaultPullsAtFeedbackModeTwoAlone() {
+  const FAULT = { topic: 'state:placementFault', code: 'covered', place: 2 };
+  const FROM_TAB = { tab: { id: WORKER_HARNESS_TAB } };
+  const CASES = [
+    ['no local configuration file', null, false],
+    ['feedback mode 0', submitConfig({ feedbackMode: 0 }), false],
+    ['feedback mode 1', submitConfig({ feedbackMode: 1 }), false],
+    ['feedback mode 2', submitConfig({ feedbackMode: 2 }), true],
+  ];
+  for (const [label, localConfig, pulls] of CASES) {
+    const ctx = loadBackground({ localConfig });
+    ctx.listeners.message(FAULT, FROM_TAB, () => {});
+    eq(`placement fault: with ${label}, a fault ${pulls ? 'requests a redacted capture holding the place and the code' : 'starts no request'}`,
+      ctx.tabSends.map((s) => [s.tabId, s.msg]),
+      pulls ? [[WORKER_HARNESS_TAB, { topic: 'request:redactedCapture', place: 2, code: 'covered' }]] : []);
+  }
+  const noTab = loadBackground({ localConfig: submitConfig({ feedbackMode: 2 }) });
+  noTab.listeners.message(FAULT, {}, () => {});
+  eq('placement fault: a fault from no tab starts no request', noTab.tabSends, []);
+  const menu = loadBackground({ localConfig: submitConfig({ feedbackMode: 2 }) });
+  menu.listeners.menuClicked(SUBMIT_CLICK, { id: WORKER_HARNESS_TAB });
+  eq('placement fault: a menu submit\'s request holds no place and no code',
+    menu.tabSends.map((s) => s.msg), [{ topic: 'request:redactedCapture' }]);
+})();
+
+(function redactedCaptureNamesTheFaultedTableAndTheTrigger() {
+  for (const kind of ['native', 'grid']) {
+    withRightClickSandbox((ctx) => {
+      const clicked = rwBuildTable(kind, [['Tami', '4,236,000']], { header: ['Name', 'Sales'] });
+      const faulted = rwBuildTable(kind, [['Ravi', '81,200'], ['Ana', '9,100'], ['Li', '700']]);
+      ctx.contextmenuHandler({ target: clicked.cell(0, 1) });
+      ctx.contextmenuHandler({ target: faulted.cell(0, 1) });
+      ctx.contextmenuHandler({ target: clicked.cell(0, 1) });
+      const place = ctx.model.getRegisteredTables().indexOf(faulted.table);
+      const placed = ctx.ask({ topic: 'request:redactedCapture', place, code: 'covered' });
+      const menu = ctx.ask({ topic: 'request:redactedCapture' });
+      eq(`placement fault: on a ${kind === 'grid' ? 'grid' : 'native table'}, the redacted capture's subject is the faulted table and its trigger is the code, and a menu request's subject is the table under the last right-click with the trigger menu`,
+        [placed.subject.rowCount, placed.trigger, menu.subject.rowCount, menu.trigger],
+        [3, 'covered', 2, 'menu']);
+    });
+  }
 })();

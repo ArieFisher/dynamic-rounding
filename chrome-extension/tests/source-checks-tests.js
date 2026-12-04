@@ -1362,15 +1362,16 @@ checkIndexDeclaresOnlyPackageObject('dr-capture', 'DR_CAPTURE');
   }
 })();
 
-// The table pillbox view holds no detection setting: its touch auto-collapse
-// delay is its own constant, so the view reads the detection settings
-// nowhere and the settings carry no delay the view alone reads.
+// The table pillbox view holds no detection setting of its own: its touch
+// auto-collapse delay is its own constant, so the view reads the detection
+// settings for the settle delay alone (the wait before its placement checks)
+// and the settings carry no delay the view alone reads.
 (function detectionSettings_pillboxViewHoldsItsOwnDelay() {
   const src = tablePillboxViewCode || '';
   eq('detection settings: table-pillbox-view.js defines TABLE_PILLBOX_AUTO_COLLAPSE_MS as its own constant',
     /^const TABLE_PILLBOX_AUTO_COLLAPSE_MS = 3000;/m.test(src), true);
-  eq('detection settings: table-pillbox-view.js reads DR_DETECTION_SETTINGS nowhere',
-    /DR_DETECTION_SETTINGS/.test(src), false);
+  eq('detection settings: table-pillbox-view.js reads no DR_DETECTION_SETTINGS key but settleDelayMs',
+    src.replace(/DR_DETECTION_SETTINGS\.settleDelayMs/g, '').includes('DR_DETECTION_SETTINGS'), false);
   eq('detection settings: the auto-collapse timer takes the view\'s own constant',
     /},\s*TABLE_PILLBOX_AUTO_COLLAPSE_MS\);/.test(src), true);
   eq('detection settings: the settings carry no pillboxAutoCollapseMs key',

@@ -41,9 +41,16 @@ const TABLE_PILLBOX_POSITION_DELAY_MS = 150;
 const PULSE_CLEANUP_MS = 1500;
 // Overflow values that cut off an element's content at its box.
 const CLIPPING_OVERFLOW = new Set(['hidden', 'scroll', 'auto', 'clip']);
+// Subpixel layout and rounding in the browser keep the drawn dot within a pixel
+// or so of its computed spot; a gap past this many pixels is a placement fault.
+const PLACEMENT_CHECK_TOLERANCE_PX = 2;
+// A page that redraws in a loop would otherwise run checks without end. After
+// this many runs for one table, the view runs no further check for it.
+const PLACEMENT_CHECKS_PER_TABLE = 20;
 
-// A table (native or grid) → { button, resizeObserver, lastSpot }. lastSpot is
-// the spot of the last reposition, absent before the first.
+// A table (native or grid) → { button, resizeObserver, lastSpot, checksRun,
+// faultCodes, checkTimer }. lastSpot is the spot of the last reposition, absent
+// before the first. faultCodes holds the codes already published for the table.
 const tablePillboxViews = new WeakMap();
 
 function syncTablePillbox(table) {
@@ -59,6 +66,7 @@ function removeTablePillbox(table) {
     view.button.parentElement.removeChild(view.button);
   }
   view.resizeObserver.disconnect();
+  clearTimeout(view.checkTimer);
   tablePillboxViews.delete(table);
 }
 
@@ -212,6 +220,7 @@ function positionTablePillbox(table, button) {
   const { spotX, spotY, hiddenReason } = computeTablePillboxPlacement(table);
   const view = tablePillboxViews.get(table);
   if (view) view.lastSpot = { x: spotX, y: spotY };
+  schedulePlacementChecks(table);
   if (hiddenReason) {
     button.style.display = 'none';
     return;
@@ -223,6 +232,68 @@ function positionTablePillbox(table, button) {
   const buttonTop  = spotY + scrollY - TABLE_PILLBOX_DOT_PX / 2 - TABLE_PILLBOX_HIT_PAD_PX;
   button.style.left = buttonLeft + 'px';
   button.style.top  = buttonTop  + 'px';
+}
+
+// The placement checks (docs/design.md, "Feedback mode"). They change nothing
+// on the page. A burst of positioning restarts one wait per table, so a scroll
+// adds that wait and no other work.
+function schedulePlacementChecks(table) {
+  const view = tablePillboxViews.get(table);
+  if (!view || view.checksRun >= PLACEMENT_CHECKS_PER_TABLE) return;
+  clearTimeout(view.checkTimer);
+  view.checkTimer = setTimeout(() => runPlacementChecks(table), DR_DETECTION_SETTINGS.settleDelayMs);
+}
+
+// document.elementFromPoint reads inside the window alone: outside it, the
+// browser returns null, which would read as nothing covering the spot.
+function isInsideWindow(x, y) {
+  return x >= 0 && y >= 0 && x < window.innerWidth && y < window.innerHeight;
+}
+
+function elementAtPoint(x, y) {
+  return isInsideWindow(x, y) && typeof document.elementFromPoint === 'function'
+    ? document.elementFromPoint(x, y) : null;
+}
+
+function findPlacementFaultCodes(table, view) {
+  const { button } = view;
+  if (!button.parentElement) return [];
+  if (table.isConnected === false) return ['left-behind'];
+  const { spotX, spotY, hiddenReason } = computeTablePillboxPlacement(table);
+  const codes = [];
+  if (hiddenReason === 'clipped') {
+    const atSpot = elementAtPoint(spotX, spotY);
+    if (atSpot && table.contains(atSpot)) codes.push('hidden-on-visible-spot');
+    return codes;
+  }
+  if (hiddenReason || button.style.display === 'none') return codes;
+  // The dot sits at the top-left of the button's padding, so its centre is
+  // fixed whether or not the button is expanded.
+  const box = button.getBoundingClientRect();
+  const dotX = box.left + TABLE_PILLBOX_HIT_PAD_PX + TABLE_PILLBOX_DOT_PX / 2;
+  const dotY = box.top + TABLE_PILLBOX_HIT_PAD_PX + TABLE_PILLBOX_DOT_PX / 2;
+  const last = view.lastSpot;
+  if (last && Math.hypot(dotX - last.x, dotY - last.y) > PLACEMENT_CHECK_TOLERANCE_PX) {
+    codes.push('spot-mismatch');
+  }
+  const atDot = elementAtPoint(dotX, dotY);
+  if (atDot && atDot !== button && !button.contains(atDot)) codes.push('covered');
+  return codes;
+}
+
+function runPlacementChecks(table) {
+  const view = tablePillboxViews.get(table);
+  if (!view) return;
+  view.checkTimer = null;
+  view.checksRun++;
+  for (const code of findPlacementFaultCodes(table, view)) {
+    if (view.faultCodes.has(code)) continue;
+    view.faultCodes.add(code);
+    // A table outside the registry has no place, and the capture would name
+    // the table under the last right-click instead.
+    const place = DR_MODEL.getRegisteredTables().indexOf(table);
+    if (place !== -1) DR_BUS.publish('state:placementFault', { code, place });
+  }
 }
 
 function plainBox(rect) {
@@ -329,7 +400,7 @@ function createTablePillbox(table) {
   });
   resizeObserver.observe(table);
 
-  tablePillboxViews.set(table, { button, resizeObserver });
+  tablePillboxViews.set(table, { button, resizeObserver, checksRun: 0, faultCodes: new Set(), checkTimer: null });
 
   if (!globalTapCollapseAdded) {
     globalTapCollapseAdded = true;

@@ -211,7 +211,8 @@
      // the tab's content script.
      'intent:menuClicked', 'request:redactedCapture',
      // The content script's six reports to the sidebar, the settings
-     // notice among them.
+     // notice among them, and its placement fault for the service worker.
+     'state:placementFault',
      'state:settingsChanged', 'state:tableActivated', 'state:tableSwitched',
      'state:rangeError', 'state:rangeOk',
      'state:previewSamplesChanged'].sort());
