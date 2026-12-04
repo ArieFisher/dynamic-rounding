@@ -193,7 +193,7 @@ pytest
 - CI runs only on pull requests based on `main`. To start the checks on one based elsewhere, merge `main` into its head branch and push.
 - Never delete a merged branch while an open pull request uses it as base: GitHub closes the dependent, and it cannot be reopened. Retarget dependents first.
 - Raced version-bump pull requests carry identical diffs. Merge the oldest and close the rest with a comment.
-- Never enable auto-merge. I own every merge decision.
+- Never enable auto-merge. The one exception is the version-bump pull request, under [How versions move](#how-versions-move). I own every other merge decision.
 
 ### How versions move
 
@@ -203,7 +203,7 @@ After each merged pull request, the bump workflow, `Bump package versions on mer
 - **JavaScript:** The workflow also runs the Sheets build and turns the `## [Unreleased]` heading in `js/CHANGELOG.md` into the new version's heading.
 - **Claude Code plugin:** The plugin's version file is its manifest, `claude-code-plugin/.claude-plugin/plugin.json`. No build follows its bump; the comment on the plugin row of the package table holds the reason.
 - **Shared library files:** After a change to a shared library file, the Sheets build rewrites the Sheets library and the plugin library, so the bump workflow bumps the extension, the Sheets library, and the plugin.
-- **The bump pull request:** The workflow opens a pull request titled `chore(version): bump after #NNN` with the [bump workflow token](MAINTAINERS.md#bump-workflow-token), reads the pull request's merge state until the required checks pass, merges it, and deletes the bump branch.
+- **The bump pull request:** The workflow opens a pull request titled `chore(version): bump after #NNN` with the [bump workflow token](MAINTAINERS.md#bump-workflow-token), and turns on auto-merge, so GitHub merges it once the required checks pass. A bump pull request that cannot merge stays open for me.
 
 ## Agents
 
