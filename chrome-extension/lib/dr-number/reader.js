@@ -136,7 +136,7 @@ function isNumberShape(run, marks) {
   const hasGroupSpace = GROUP_SPACE_RE.test(whole);
   if (!hasGroupMark && !hasGroupSpace) return true;
   if (hasGroupMark && hasGroupSpace) return false;
-  const mark = hasGroupMark ? marks.group.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') : GROUP_SPACE_PATTERN;
+  const mark = hasGroupMark ? escapeRegexSource(marks.group) : GROUP_SPACE_PATTERN;
   if (!GROUP_SHAPE_CACHE.has(mark)) {
     GROUP_SHAPE_CACHE.set(mark, new RegExp('^[+-]?' + groupShapePattern(mark) + '$'));
   }

@@ -287,14 +287,8 @@ function redactionStringsOf(value) {
     else if (kind && kind.list) collect(kind.list);
     else if (kind && kind.fields) Object.values(kind.fields).forEach(collect);
   })({ fields: Object.assign({ capture: REDACTION_SHAPE.capture }, REDACTION_SHAPE.records) });
-  const redactedTexts = [];
-  (function collectTexts(value) {
-    if (Array.isArray(value)) value.forEach(collectTexts);
-    else if (value && typeof value === 'object') {
-      if (typeof value.text === 'string' && typeof value.length === 'number') redactedTexts.push(value.text);
-      else Object.values(value).forEach(collectTexts);
-    }
-  })(redacted.subject.cells);
+  const redactedTexts = redacted.subject.cells
+    .flatMap((cell) => [cell.text, cell.original]).filter(Boolean).map((text) => text.text);
   eq('redacted capture: every redacted text holds no letter but A and a, since the fixture holds no word the ladder reads',
     redactedTexts.filter((text) => /[^\P{L}Aa]/u.test(text)), []);
   const fixture = redactionFixtureState();

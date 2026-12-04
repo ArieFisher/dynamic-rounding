@@ -53,19 +53,14 @@ const REDACTED_PLAIN_LIMIT = DR_LOG.TEXT_LIMIT;
 // A text option other than the range expression holds one word from a sidebar
 // list, such as a granularity. An estimate: no such word runs past 20 letters.
 const REDACTED_SETTING_WORD_PATTERN = /^[a-z]{1,20}$/;
-// Past the 80 characters a redacted text keeps, enough characters to read the
+// Past the characters a redacted text keeps, enough characters to read the
 // longest kept word that starts inside them ("September." and the letter
 // after it).
 const REDACTED_TEXT_MARGIN = 12;
 // The Unicode ranges of squared letters and words and of regional-indicator
-// letters, which hold symbols, not letters, and keep their shape under NFKC
-// normalization.
+// letters, which hold symbols, not letters. NFKC normalization turns only
+// some of them into letters.
 const REDACTED_LETTER_SYMBOL_PATTERN = /[\u{1F130}-\u{1F1AD}\u{1F1E6}-\u{1F1FF}]/u;
-// Characters that can carry text a reader does not see or that a model reads
-// as words: combining marks, invisible format characters (the tag characters
-// among them), private-use, unassigned, and lone surrogate code points, and
-// Braille patterns.
-const REDACTED_HIDDEN_PATTERN = /[\p{M}\p{Cf}\p{Co}\p{Cn}\p{Cs}\u{2800}-\u{28FF}]/u;
 const REDACTED_VERSION_PATTERN = /^\d+(?:\.\d+){0,3}$/;
 
 // The longest host name DNS allows.
@@ -189,19 +184,19 @@ const REDACTION_SHAPE = /* redaction-shape:begin */ {
 // between a number's digits, which the number reader's conversion reads; an
 // ISO date-time's "Z" after a clock time (ISO_DATE_TIME_RE in the date file);
 // and an ISBN-10's check letter after nine digits (ISBN_BODY_PATTERN in the
-// identifier file). An ISO date-time's "T" stays as a magnitude suffix. Built
-// on the first call, because the sidebar loads this file without the number
-// library's date, in-text, and identifier files.
+// identifier file). An ISO date-time's "T" stays as a magnitude suffix.
+//
+// Built on the first call. The build takes about a millisecond, which a page
+// that submits nothing never spends. The sidebar also loads this file without
+// the number library's date, in-text, and identifier files.
 let keptWordPatterns = null;
 function keptWords() {
   if (keptWordPatterns) return keptWordPatterns;
   const letterSigns = CURRENCY_SIGNS.filter((sign) => /\p{L}/u.test(sign)).map(escapeRegexSource);
-  // A whole word, with no letter on either side.
   const wholeWord = (source) => '(?<!\\p{L})(?:' + source + ')(?!\\p{L})';
   // A suffix right after a digit, with one space at most between them. An
   // AM/PM goes here too, so the word "am" in a sentence stays redacted.
-  const suffixes = [MAGNITUDE_SUFFIX_ALTERNATION, anyCaseSource(ORDINAL_SUFFIXES),
-    MERIDIEM_SOURCE.replace('\\s*', '')];
+  const suffixes = [MAGNITUDE_SUFFIX_ALTERNATION, anyCaseSource(ORDINAL_SUFFIXES), MERIDIEM_WORD];
   const decimalMark = escapeRegexSource(numberFormat().decimal);
   keptWordPatterns = [
     new RegExp(wholeWord([MONTH_NAME_PATTERN, ISBN_PREFIX_PATTERN, LOCAL_HOST_NAME].join('|')) +
@@ -210,9 +205,8 @@ function keptWords() {
       // After a digit or the decimal mark, before the exponent's sign and digits.
       '|(?<=\\p{Nd}' + decimalMark + '?)[eE](?=(?:[+-]|' + DASH_CLASS + ')?\\p{Nd})' +
       // After a clock time and its fraction of a second.
-      '|(?<=:\\p{Nd}{2}(?:\\.\\p{Nd}{1,9})?)Z(?!\\p{L})' +
-      // After an ISBN-10's nine digits.
-      '|(?<=\\p{Nd}(?:[- ]?\\p{Nd}){8}[- ]?)[xX](?!\\p{L})' +
+      '|(?<=:\\d{2}(?:' + ISO_FRACTION_SOURCE + ')?)Z(?!\\p{L})' +
+      '|(?<=' + ISBN_10_DIGITS_PATTERN + ')[xX](?!\\p{L})' +
       '|(?<=\\p{Nd} ?)(?:' + suffixes.join('|') + ')(?!\\p{L})' +
       // The quarter's "Q" before its digit.
       '|(?<!\\p{L})[Qq](?=[1-4](?!\\p{Nd}))', 'gu'),
@@ -220,16 +214,20 @@ function keptWords() {
   return keptWordPatterns;
 }
 
-// The class a redacted character takes, or null for a character that stays
-// as written. A symbol whose NFKC form holds a letter (a circled or
-// parenthesized letter, "™"), or a squared or regional-indicator letter,
-// reads as a letter.
-function redactedClassOf(ch) {
-  if (REDACTED_HIDDEN_PATTERN.test(ch)) return '#';
+// The character a redacted text holds in place of ch: ch itself for a
+// character that stays as written. A symbol whose NFKC form holds a letter (a
+// circled or parenthesized letter, "™"), or a squared or regional-indicator
+// letter, reads as a letter.
+function redactedChar(ch) {
+  // Characters that can carry text a reader does not see or that a model
+  // reads as words: combining marks, invisible format characters (the tag
+  // characters among them), private-use, unassigned, and lone surrogate code
+  // points, and Braille patterns. The pattern sits here, not at the top of
+  // the file, so a page that submits nothing never builds it.
+  if (/[\p{M}\p{Cf}\p{Co}\p{Cn}\p{Cs}\u{2800}-\u{28FF}]/u.test(ch)) return '#';
   const plain = ch.normalize('NFKC');
   if (/[\p{Lu}\p{Lt}]/u.test(plain) || REDACTED_LETTER_SYMBOL_PATTERN.test(ch)) return 'A';
-  if (/\p{L}/u.test(plain)) return 'a';
-  return null;
+  return /\p{L}/u.test(plain) ? 'a' : ch;
 }
 
 // docs/vocabulary.md, "redacted text", holds the rule. A character is one
@@ -245,16 +243,10 @@ function redactedText(text) {
       for (let i = match.index; i < match.index + match[0].length; i++) kept.add(i);
     }
   }
-  const chars = [];
-  let at = 0;
-  for (const ch of head) {
-    if (chars.length === REDACTED_TEXT_LIMIT) break;
-    chars.push(kept.has(at) ? ch : redactedClassOf(ch) || ch);
-    at += ch.length;
-  }
+  const redacted = head.replace(/./gsu, (ch, at) => (kept.has(at) ? ch : redactedChar(ch)));
   let length = 0;
   for (const _ of text) length++;
-  return { text: chars.join(''), length };
+  return { text: Array.from(redacted).slice(0, REDACTED_TEXT_LIMIT).join(''), length };
 }
 
 // docs/design.md ("Feedback mode") holds the reason the settings are kept.
