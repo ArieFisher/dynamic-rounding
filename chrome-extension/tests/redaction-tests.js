@@ -42,6 +42,17 @@
     ['localhost:3000 and Localhostel', 'localhost:3000 aaa Aaaaaaaaaaa'],
     ['see https://example.com/item/123 or www.shop.com', 'aaa https://aaaaaaa.aaa/aaaa/123 aa www.aaaa.aaa'],
     ['HTTPS://A.io', 'HTTPS://A.aa'],
+    ['http://a.io', 'http://a.aa'],
+    ['awww.x and xhttp://y', 'aaaa.a aaa aaaaa://a'],
+    ['E5, 1e and 1ee5', 'A5, 1a aaa 1aa5'],
+    ['1.E5 and 1.2E\u221205', '1.E5 aaa 1.2E\u221205'],
+    ['T1 and 1Tx', 'A1 aaa 1Aa'],
+    ['19:54ZULU, Z5 and 9Z', '19:54AAAA, A5 aaa 9A'],
+    ['19:54:00.123Z', '19:54:00.123Z'],
+    ['Size 2XL and 3X17', 'Aaaa 2AA aaa 3A17'],
+    ['0-306-40615-x and 030640615X', '0-306-40615-x aaa 030640615X'],
+    ['ISBNs', 'AAAAa'],
+    ['LOCALHOST:3000 and localhostel', 'LOCALHOST:3000 aaa aaaaaaaaaaa'],
     ['', ''],
   ];
   for (const [input, expected] of CASES) {

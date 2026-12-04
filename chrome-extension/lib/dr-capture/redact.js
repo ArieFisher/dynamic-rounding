@@ -182,13 +182,15 @@ const REDACTION_SHAPE = /* redaction-shape:begin */ {
 } /* redaction-shape:end */;
 
 // The words the classification ladder reads, from the number library's own
-// lists: one pattern for the month names and the "ISBN" word, which the
-// library writes in lower case and reads in any case, and one for the rest.
-// Three single letters have no list: the exponent's "E" between digits, which
-// the number reader's conversion reads, and the "T" and "Z" of an ISO
-// date-time, which the date reader's pattern holds. Built on the first call,
-// because the sidebar loads this file without the number library's date and
-// in-text files.
+// lists: one pattern for the words the library writes in lower case and reads
+// in any case (the month names, the "ISBN" word, "localhost", and the starts
+// of a web address), and one for the rest. Three single letters have no list,
+// so each stays only in the position the ladder reads it in: an exponent's
+// "E", which the number reader's conversion reads; an ISO date-time's "Z"
+// (ISO_DATE_TIME_RE in the date file); and an ISBN-10's check letter
+// (ISBN_BODY_PATTERN in the identifier file). An ISO date-time's "T" stays
+// as a magnitude suffix. Built on the first call, because the sidebar loads
+// this file without the number library's date, in-text, and identifier files.
 let keptWordPatterns = null;
 function keptWords() {
   if (keptWordPatterns) return keptWordPatterns;
@@ -199,13 +201,17 @@ function keptWords() {
   // AM/PM goes here too, so the word "am" in a sentence stays redacted.
   const suffixes = [MAGNITUDE_SUFFIX_ALTERNATION, anyCaseSource(ORDINAL_SUFFIXES),
     MERIDIEM_SOURCE.replace('\\s*', '')];
+  const decimalMark = escapeRegexSource(numberFormat().decimal);
   keptWordPatterns = [
-    new RegExp(wholeWord(MONTH_NAME_PATTERN + '|' + ISBN_PREFIX_PATTERN) +
+    new RegExp(wholeWord([MONTH_NAME_PATTERN, ISBN_PREFIX_PATTERN, LOCAL_HOST_NAME].join('|')) +
       '|(?<!\\p{L})(?:' + WEB_ADDRESS_STARTS.join('|') + ')', 'giu'),
-    new RegExp(wholeWord([ERA_MARKER, LOCAL_HOST_NAME].concat(CURRENCY_CODES, letterSigns).join('|')) +
-      '|(?<=\\p{Nd})[eE](?=[+-]?\\p{Nd})|(?<=\\p{Nd})T(?=\\p{Nd})|(?<=\\p{Nd})Z(?!\\p{L})' +
-      // An ISBN-10's check character after its last digit.
-      '|(?<=\\p{Nd}[- ]?)X(?!\\p{L})' +
+    new RegExp(wholeWord([ERA_MARKER].concat(CURRENCY_CODES, letterSigns).join('|')) +
+      // After a digit or the decimal mark, before the exponent's sign and digits.
+      '|(?<=\\p{Nd}' + decimalMark + '?)[eE](?=(?:[+-]|' + DASH_CLASS + ')?\\p{Nd})' +
+      // After a clock time and its fraction of a second.
+      '|(?<=:\\p{Nd}{2}(?:\\.\\p{Nd}{1,9})?)Z(?!\\p{L})' +
+      // After an ISBN-10's nine digits.
+      '|(?<=\\p{Nd}(?:[- ]?\\p{Nd}){8}[- ]?)[xX](?!\\p{L})' +
       '|(?<=\\p{Nd} ?)(?:' + suffixes.join('|') + ')(?!\\p{L})' +
       // The quarter's "Q" before its digit.
       '|(?<!\\p{L})[Qq](?=[1-4](?!\\p{Nd}))', 'gu'),
