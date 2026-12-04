@@ -3965,10 +3965,12 @@ const WORKER_HARNESS_ORIGIN = 'chrome-extension://worker-harness/';
 // for no file. answerTab returns the content script's answer to one tab
 // message; by default nothing answers. The fetch stand-in serves the
 // extension's own files and records any other call in remoteCalls, with its
-// address and options. remoteAnswer returns the response to one remote call;
-// by default, and whenever it returns undefined, the call fails. The result holds each tab send, each listener the worker
-// registered (listeners.installed among them), each menu item the install
-// listener created, each remote call, and each console call.
+// address and options. remoteAnswer returns the response to one remote call,
+// or the name of an error to fail the call with; by default, and whenever it
+// returns undefined, the call fails with a TypeError. The result holds each
+// tab send, each listener the worker registered (listeners.installed among
+// them), each menu item the install listener created, each remote call, and
+// each console call.
 function loadBackground({
   sidePanel = { open: () => Promise.resolve() },
   localConfig = null,
@@ -3985,16 +3987,18 @@ function loadBackground({
   // TypeError, which the log module's error type check reads, as in Chrome.
   const realm = vm.createContext({});
   const RealmTypeError = vm.runInContext('TypeError', realm);
+  const RealmError = vm.runInContext('Error', realm);
+  const namedError = (name) => Object.assign(new RealmError('remote call in the worker harness'), { name });
   const fetchStub = (url, init) => {
     if (!String(url).startsWith(WORKER_HARNESS_ORIGIN)) {
       remoteCalls.push({ url, init });
       const response = remoteAnswer(url, init);
-      return response === undefined
-        ? settledThenable(false, new RealmTypeError('remote call in the worker harness'))
-        : settledThenable(true, response);
+      if (response === undefined) return settledThenable(false, new RealmTypeError('remote call in the worker harness'));
+      if (typeof response === 'string') return settledThenable(false, namedError(response));
+      return settledThenable(true, response);
     }
     if (url !== WORKER_HARNESS_ORIGIN + 'config.local.json' || localConfig === null) {
-      return settledThenable(false, new TypeError('Failed to fetch'));
+      return settledThenable(false, new RealmTypeError('Failed to fetch'));
     }
     return settledThenable(true, {
       ok: true,

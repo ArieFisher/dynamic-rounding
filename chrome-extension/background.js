@@ -61,22 +61,41 @@ async function openSidebarOnTab(tabId) {
 function pullRedactedCapture(tabId, request, minMode) {
   readLocalConfiguration().then((config) => {
     if (feedbackModeOf(config) < minMode) return;
+    // Checked before the pull, so a capture that cannot upload spends none of
+    // the content script's answers on the page.
+    const inbox = inboxOf(config);
+    if (!inbox) {
+      DR_LOG.warn(DR_LOG.formatRow('upload skipped', { reason: 'no-inbox' }));
+      return;
+    }
     DR_BUS.request('request:redactedCapture', request, (capture) => {
       if (!capture) {
         DR_LOG.debug(DR_LOG.formatRow('no redacted capture'));
         return;
       }
-      uploadRedactedCapture(config, capture);
+      uploadRedactedCapture(inbox, capture);
     }, { tabId });
   });
 }
 
 // GitHub's names for an owner and a repository: letters, digits, hyphens,
-// and, in a repository name, dots and underscores.
-const INBOX_REPO_PATTERN = /^[A-Za-z0-9-]+\/[A-Za-z0-9._-]+$/;
+// and, in a repository name, dots and underscores, but never "." or "..",
+// which would turn the call's address into another one.
+const INBOX_REPO_PATTERN = /^[A-Za-z0-9-]+\/(?!\.\.?$)[A-Za-z0-9._-]+$/;
 // An estimate: a redacted capture stays under one megabyte, which GitHub
 // takes well within this time. At the limit the call fails with a warn row.
 const INBOX_UPLOAD_TIMEOUT_MS = 30000;
+
+// The inbox repository and token from the local configuration file, or null
+// when either is missing or malformed.
+function inboxOf(config) {
+  const repo = config.inboxRepo;
+  const token = config.inboxToken;
+  if (typeof repo !== 'string' || !INBOX_REPO_PATTERN.test(repo) || typeof token !== 'string' || !token) {
+    return null;
+  }
+  return { repo, token };
+}
 
 // The file's name in the inbox: captures/YYYY-MM-DD/HHMMSS-<8 hex>.json, in
 // UTC. The random part keeps two captures in one second apart, since GitHub
@@ -98,32 +117,31 @@ function base64Utf8(text) {
 
 // One call per capture: no retry, no queue, nothing stored (docs/design.md,
 // "Feedback mode"). The token goes into this call's header alone, never into
-// a message or a log row.
-function uploadRedactedCapture(config, capture) {
-  const body = JSON.stringify(capture);
-  const repo = config.inboxRepo;
-  const token = config.inboxToken;
-  if (typeof repo !== 'string' || !INBOX_REPO_PATTERN.test(repo) || typeof token !== 'string' || !token) {
-    DR_LOG.warn(DR_LOG.formatRow('upload skipped', { reason: 'no-inbox' }));
-    return;
+// a message or a log row. The try covers the steps before the call, so a
+// throw there writes the same warn row as a failed call.
+function uploadRedactedCapture(inbox, capture) {
+  try {
+    const body = JSON.stringify(capture);
+    fetch('https://api.github.com/repos/' + inbox.repo + '/contents/' + inboxPath(new Date()), {
+      method: 'PUT',
+      headers: {
+        Authorization: 'Bearer ' + inbox.token,
+        Accept: 'application/vnd.github+json',
+        'X-GitHub-Api-Version': '2022-11-28',
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ message: 'Add a redacted capture', content: base64Utf8(body) }),
+      signal: AbortSignal.timeout(INBOX_UPLOAD_TIMEOUT_MS),
+    }).then((response) => {
+      if (response.status === 201) {
+        DR_LOG.debug(DR_LOG.formatRow('redacted capture uploaded', { chars: body.length }));
+      } else {
+        DR_LOG.warn(DR_LOG.formatRow('upload failed', { status: response.status }));
+      }
+    }, (e) => DR_LOG.warnError('upload', e));
+  } catch (e) {
+    DR_LOG.warnError('upload', e);
   }
-  fetch('https://api.github.com/repos/' + repo + '/contents/' + inboxPath(new Date()), {
-    method: 'PUT',
-    headers: {
-      Authorization: 'Bearer ' + token,
-      Accept: 'application/vnd.github+json',
-      'X-GitHub-Api-Version': '2022-11-28',
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({ message: 'Add a redacted capture', content: base64Utf8(body) }),
-    signal: AbortSignal.timeout(INBOX_UPLOAD_TIMEOUT_MS),
-  }).then((response) => {
-    if (response.status === 201) {
-      DR_LOG.debug(DR_LOG.formatRow('redacted capture uploaded', { chars: body.length }));
-    } else {
-      DR_LOG.warn(DR_LOG.formatRow('upload failed', { status: response.status }));
-    }
-  }, (e) => DR_LOG.warnError('upload', e));
 }
 
 // The content script publishes a placement fault at every feedback mode, so it

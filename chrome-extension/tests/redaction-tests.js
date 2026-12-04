@@ -411,13 +411,10 @@ const submitConfig = (fields) => JSON.stringify(Object.assign(
   const answered = loadBackground({
     localConfig: submitConfig({ feedbackMode: 1 }),
     answerTab: (msg) => (msg.topic === 'request:redactedCapture' ? capture : undefined),
-    remoteAnswer: () => ({ status: 201 }),
   });
   answered.listeners.menuClicked(SUBMIT_CLICK, { id: WORKER_HARNESS_TAB });
   eq('menu submit: a submit click sends no toggle, so the table\'s on/off value does not change',
     answered.tabSends.filter((s) => s.msg.topic === 'intent:menuClicked').length, 0);
-  eq('menu submit: the token appears in no tab message and no log row',
-    JSON.stringify([answered.tabSends, answered.consoleCalls]).includes('TOKEN-SENTINEL-4417'), false);
 
   for (const [label, answer] of [['a null answer from the per-page cap', null], ['no answer', undefined]]) {
     const ctx = loadBackground({ localConfig: submitConfig({ feedbackMode: 1 }), answerTab: () => answer });
@@ -459,6 +456,10 @@ const decodedUpload = (call) => JSON.parse(Buffer.from(JSON.parse(call.init.body
     [['debug', 'Dynamic Rounding: redacted capture uploaded · chars: ' + JSON.stringify(capture).length.toLocaleString('en-US')]]);
   eq('upload: the token appears in no tab message and no log row',
     JSON.stringify([ctx.tabSends, ctx.consoleCalls]).includes('TOKEN-SENTINEL-4417'), false);
+  eq('upload: the call stops waiting at a time limit', call.init.signal instanceof AbortSignal, true);
+  ctx.listeners.menuClicked(SUBMIT_CLICK, { id: WORKER_HARNESS_TAB });
+  eq('upload: two submits in one second write two different files',
+    ctx.remoteCalls.length === 2 && ctx.remoteCalls[0].url !== ctx.remoteCalls[1].url, true);
 
   const fault = loadBackground({
     localConfig: submitConfig({ feedbackMode: 2 }),
@@ -477,6 +478,7 @@ const decodedUpload = (call) => JSON.parse(Buffer.from(JSON.parse(call.init.body
     ['a 404 answer', () => ({ status: 404 }), 'Dynamic Rounding: upload failed · status: 404'],
     ['a 422 answer', () => ({ status: 422 }), 'Dynamic Rounding: upload failed · status: 422'],
     ['a failed call', () => undefined, 'Dynamic Rounding: error · step: upload · error: TypeError'],
+    ['a call past the time limit', () => 'TimeoutError', 'Dynamic Rounding: error · step: upload · error: TimeoutError'],
   ];
   for (const [label, remoteAnswer, row] of CASES) {
     const ctx = loadBackground({
@@ -493,6 +495,8 @@ const decodedUpload = (call) => JSON.parse(Buffer.from(JSON.parse(call.init.body
     ['no inbox repository', { inboxRepo: undefined }],
     ['an inbox repository with a path in it', { inboxRepo: 'owner/inbox/../other' }],
     ['an inbox repository with no owner', { inboxRepo: 'inbox' }],
+    ['an inbox repository named ..', { inboxRepo: 'owner/..' }],
+    ['an inbox repository named .', { inboxRepo: 'owner/.' }],
     ['no inbox token', { inboxToken: undefined }],
     ['an empty inbox token', { inboxToken: '' }],
   ];
@@ -503,9 +507,9 @@ const decodedUpload = (call) => JSON.parse(Buffer.from(JSON.parse(call.init.body
       remoteAnswer: () => ({ status: 201 }),
     });
     ctx.listeners.menuClicked(SUBMIT_CLICK, { id: WORKER_HARNESS_TAB });
-    eq(`upload: with ${label}, the worker makes no call and writes one upload skipped row`,
-      [ctx.remoteCalls, workerRows(ctx)],
-      [[], [['warn', 'Dynamic Rounding: upload skipped · reason: no-inbox']]]);
+    eq(`upload: with ${label}, the worker requests nothing from the tab, makes no call, and writes one upload skipped row`,
+      [ctx.tabSends, ctx.remoteCalls, workerRows(ctx)],
+      [[], [], [['warn', 'Dynamic Rounding: upload skipped · reason: no-inbox']]]);
   }
 })();
 
