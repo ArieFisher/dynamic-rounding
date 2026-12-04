@@ -1,0 +1,61 @@
+name: Sprint controller
+
+# Runs one controller pass on every event that can change a sprint's state.
+# scripts/sprint-controller.js holds what a pass reads and does.
+on:
+  push:
+    branches: [main]
+  issues:
+    types: [opened, closed, reopened, labeled]
+  workflow_run:
+    workflows: [Tests, Repo hygiene, Sprint session]
+    types: [completed]
+  # A backstop for an event GitHub did not deliver.
+  schedule:
+    - cron: '17 * * * *'
+  workflow_dispatch:
+
+# One pass at a time. GitHub holds at most one pass pending and cancels an
+# older pending one; a cancelled pass loses nothing, because each pass reads
+# the whole state again.
+concurrency:
+  group: sprint-controller
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  pass:
+    if: >
+      github.event_name != 'issues' ||
+      contains(github.event.issue.labels.*.name, 'plan-change') ||
+      contains(github.event.issue.labels.*.name, 'sprint-halt')
+    runs-on: ubuntu-latest
+    # The comment on the session job in sprint-session.yml holds the reason
+    # for the environments.
+    environment: sprint
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '26'
+
+      # Pull request updates and merges made with the App token start
+      # workflows; ones made with the workflow token start none.
+      - name: Create the App token
+        id: app
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ secrets.SPRINT_APP_CLIENT_ID }}
+          private-key: ${{ secrets.SPRINT_APP_PRIVATE_KEY }}
+
+      - name: Run one controller pass
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+        run: node scripts/sprint-controller.js

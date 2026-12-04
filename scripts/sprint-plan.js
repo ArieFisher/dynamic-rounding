@@ -31,12 +31,20 @@
  * carries the new plan_version. No task carries a plan_version above the
  * sprint's.
  *
- * Usage: sprint-plan.js --range BASE HEAD
+ * Branch names: a task's branch is `<branch_prefix>/<slug>-<id>-v<plan_version>`,
+ * with the task's own plan_version. A replan's branch is
+ * `plan/<slug>-v<plan_version>`, with the sprint's new plan_version.
  *
- * Checks every sprint folder that HEAD changes since its merge base with
- * BASE. A sprint folder HEAD removes is not checked. Exits 0 when every
- * changed sprint folder is valid or none changed, 1 when one is not, and 2
- * when it cannot run the check.
+ * Usage:
+ *   sprint-plan.js --range BASE HEAD
+ *     Checks every sprint folder that HEAD changes since its merge base with
+ *     BASE. A sprint folder HEAD removes is not checked.
+ *   sprint-plan.js --branch NAME BASE
+ *     The plan version check: when NAME is a task branch of a sprint folder
+ *     at BASE, checks that the task file at BASE carries the plan_version
+ *     the branch name holds.
+ * Exits 0 when the check passes or has nothing to check, 1 when it fails,
+ * and 2 when it cannot run.
  * Node standard library only.
  */
 
@@ -235,6 +243,28 @@ function checkSprint(headFiles, baseFiles, prefixes) {
   return errors;
 }
 
+function taskBranch(slug, task) {
+  return `${task.branchPrefix}/${slug}-${task.id}-v${task.planVersion}`;
+}
+
+function replanBranch(slug, planVersion) {
+  return `${PLAN_PREFIX}/${slug}-v${planVersion}`;
+}
+
+function readReplanBranch(name, slug) {
+  const match = new RegExp(`^${PLAN_PREFIX}/${slug}-v([1-9][0-9]*)$`).exec(name);
+  return match ? Number(match[1]) : null;
+}
+
+// The regular expression takes the last `-v<digits>`, so an id that itself
+// ends in `-v<digits>` still reads back whole.
+function readTaskBranch(name, slug, ids) {
+  const match = /^([a-z]+)\/(.+)-v([1-9][0-9]*)$/.exec(name);
+  if (!match || match[1] === PLAN_PREFIX || !match[2].startsWith(`${slug}-`)) return null;
+  const id = match[2].slice(slug.length + 1);
+  return ids.has(id) ? { id, planVersion: Number(match[3]) } : null;
+}
+
 // The allowed prefixes are the ones AGENTS.md lists before its "Never" clause.
 function branchPrefixes(agentsText) {
   const line = agentsText.split('\n').find((l) => l.includes('**Prefixes,**'));
@@ -269,11 +299,45 @@ function readFolder(rev, slug) {
   return new Map(paths.map((p) => [p.slice(prefix.length), git(['show', `${rev}:${p}`])]));
 }
 
-function main(argv) {
-  if (argv.length !== 3 || argv[0] !== '--range') {
-    throw new CannotRun('usage: sprint-plan.js --range BASE HEAD');
+function findTopLevel() {
+  topLevel = topLevel || git(['rev-parse', '--show-toplevel']).trim();
+}
+
+// Every sprint folder at rev: a folder under ROOT that holds sprint.md.
+function readSprintFolders(rev) {
+  findTopLevel();
+  const slugs = gitPaths(['ls-tree', '-r', '--name-only', rev, '--', ROOT])
+    .map((p) => p.slice(ROOT.length).split('/'))
+    .filter((parts) => parts.length === 2 && parts[1] === SPRINT_FILE)
+    .map((parts) => parts[0]);
+  return slugs.map((slug) => ({ slug, files: readFolder(rev, slug) }));
+}
+
+function prefixesAt(rev) {
+  findTopLevel();
+  return branchPrefixes(git(['show', `${rev}:AGENTS.md`]));
+}
+
+function checkBranch(name, base) {
+  const prefixes = prefixesAt(base);
+  for (const { slug, files } of readSprintFolders(base)) {
+    const { tasks } = parseSprint(files, prefixes);
+    const branch = readTaskBranch(name, slug, new Set(tasks.map((t) => t.id)));
+    if (!branch) continue;
+    const task = tasks.find((t) => t.id === branch.id);
+    if (task.planVersion === branch.planVersion) return 0;
+    console.error(`${name}: built from plan_version ${branch.planVersion}, but ${ROOT}${slug}/tasks/${task.id}.md carries ${task.planVersion}`);
+    return 1;
   }
-  topLevel = git(['rev-parse', '--show-toplevel']).trim();
+  return 0;
+}
+
+function main(argv) {
+  if (argv.length === 3 && argv[0] === '--branch') return checkBranch(argv[1], argv[2]);
+  if (argv.length !== 3 || argv[0] !== '--range') {
+    throw new CannotRun('usage: sprint-plan.js --range BASE HEAD | --branch NAME BASE');
+  }
+  findTopLevel();
   const head = argv[2];
   const base = git(['merge-base', argv[1], head]).trim();
   const slugs = new Set();
@@ -282,7 +346,7 @@ function main(argv) {
     if (p.startsWith(ROOT) && parts.length > 1) slugs.add(parts[0]);
   }
   if (!slugs.size) return 0;
-  const prefixes = branchPrefixes(git(['show', `${head}:AGENTS.md`]));
+  const prefixes = prefixesAt(head);
   let failed = false;
   for (const slug of slugs) {
     const headFiles = readFolder(head, slug);
@@ -304,4 +368,7 @@ if (require.main === module) {
   }
 }
 
-module.exports = { parseSprint, checkSprint, branchPrefixes };
+module.exports = {
+  ROOT, CannotRun, git, parseSprint, checkSprint, branchPrefixes, prefixesAt,
+  readSprintFolders, taskBranch, replanBranch, readReplanBranch, readTaskBranch,
+};

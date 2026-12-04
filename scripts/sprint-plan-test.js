@@ -16,7 +16,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 
-const { checkSprint, branchPrefixes } = require('./sprint-plan.js');
+const { checkSprint, branchPrefixes, taskBranch, readTaskBranch, replanBranch, readReplanBranch } = require('./sprint-plan.js');
 
 const SCRIPT = path.join(__dirname, 'sprint-plan.js');
 const PREFIXES = ['feature', 'fix', 'chore', 'refactor', 'plan', 'docs'];
@@ -25,6 +25,10 @@ let failures = 0;
 function fail(name, detail) {
   failures++;
   console.error(`FAIL ${name}\n  ${detail}`);
+}
+
+function expectEqualPlain(name, got, expected) {
+  if (JSON.stringify(got) !== JSON.stringify(expected)) fail(name, `expected ${JSON.stringify(expected)}, got ${JSON.stringify(got)}`);
 }
 
 function sprint(version = 1) {
@@ -131,6 +135,34 @@ for (const [name, text, expected] of PREFIX_CASES) {
   }
   if (JSON.stringify(got) !== JSON.stringify(expected)) fail(name, `expected ${JSON.stringify(expected)}, got ${JSON.stringify(got)}`);
 }
+// ## Task branch names read back
+// Each row: a branch name, the sprint's task ids, and the expected task id
+// and plan version, or null for a branch that is not one of its tasks.
+const BRANCH_CASES = [
+  ['task branch: id and version', 'feature/s-a-v2', ['a'], { id: 'a', planVersion: 2 }],
+  ['id with a hyphen: whole id', 'fix/s-two-words-v1', ['two-words'], { id: 'two-words', planVersion: 1 }],
+  ['id ending in -v and digits: whole id', 'feature/s-b-v2-v3', ['b', 'b-v2'], { id: 'b-v2', planVersion: 3 }],
+  ['other sprint: null', 'feature/t-a-v1', ['a'], null],
+  ['unknown id: null', 'feature/s-z-v1', ['a'], null],
+  ['replan branch: null', 'plan/s-v2', ['a'], null],
+  ['no version: null', 'feature/s-a', ['a'], null],
+];
+for (const [name, branch, ids, expected] of BRANCH_CASES) {
+  const got = readTaskBranch(branch, 's', new Set(ids));
+  if (JSON.stringify(got) !== JSON.stringify(expected)) fail(name, `expected ${JSON.stringify(expected)}, got ${JSON.stringify(got)}`);
+}
+// ## Replan branch names read back
+const REPLAN_CASES = [
+  ['replan branch: version', 'plan/s-v3', 3],
+  ['plan branch of a sprint whose slug starts with s-v: null', 'plan/s-visual-v1', null],
+  ['task branch: null', 'feature/s-a-v1', null],
+  ['written replan branch: reads back', replanBranch('s', 4), 4],
+];
+for (const [name, branch, expected] of REPLAN_CASES) expectEqualPlain(name, readReplanBranch(branch, 's'), expected);
+
+const written = taskBranch('s', { id: 'a', branchPrefix: 'docs', planVersion: 4 });
+if (JSON.stringify(readTaskBranch(written, 's', new Set(['a']))) !== '{"id":"a","planVersion":4}') fail('written task branch: reads back', written);
+
 const agents = fs.readFileSync(path.join(__dirname, '..', 'AGENTS.md'), 'utf8');
 const live = branchPrefixes(agents);
 if (!live.includes('feature') || live.includes('claude')) fail('this repository\'s AGENTS.md: feature listed, claude not', JSON.stringify(live));
@@ -192,6 +224,10 @@ try {
     ['AGENTS.md with no prefixes: exit 2', dir, ['--range', 'main', 'no-prefixes'], 2],
     ['unknown revision: exit 2', dir, ['--range', 'main', 'nowhere'], 2],
     ['no arguments: exit 2', dir, [], 2],
+    ['task branch at the task\'s plan version on main: exit 0', dir, ['--branch', 'feature/s-a-v2', 'main'], 0],
+    ['task branch from an older plan version: exit 1', dir, ['--branch', 'feature/s-a-v1', 'main'], 1],
+    ['branch of no task: exit 0', dir, ['--branch', 'feature/unrelated', 'main'], 0],
+    ['replan branch: exit 0', dir, ['--branch', 'plan/s-v3', 'main'], 0],
   ];
   for (const [name, cwd, args, expected] of EXIT_CASES) {
     const status = run(cwd, ...args);

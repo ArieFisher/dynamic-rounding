@@ -1,0 +1,228 @@
+name: Sprint session
+
+# One headless Claude Code session for one task or one replan of a sprint.
+# Only the sprint controller starts it. scripts/sprint-controller-test.js
+# checks that the sprint controller reads this run-name back.
+run-name: sprint ${{ inputs.sprint }} ${{ inputs.mode }} ${{ inputs.task || '-' }} v${{ inputs.plan_version }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      sprint:
+        description: Sprint folder name under docs/sprint-plans/
+        required: true
+      mode:
+        description: run, retry, conflict, or replan
+        required: true
+      task:
+        description: Task id; empty for a replan
+        required: false
+        default: ''
+      plan_version:
+        description: The task's plan version, or the new sprint plan version for a replan
+        required: true
+      branch:
+        description: The branch the session works on
+        required: true
+
+permissions:
+  contents: read
+  actions: read
+  issues: read
+
+env:
+  MODE: ${{ inputs.mode }}
+  BRANCH: ${{ inputs.branch }}
+
+jobs:
+  # The session can run any command on its runner, so the App token and key
+  # stay in the publish job, on another runner, which reads the session's
+  # work as data. The session job reads the sprint-session environment,
+  # which holds the Claude token alone, so the session's runner receives no
+  # other sprint secret.
+  #
+  # The sprint secrets sit in environments that serve only runs on main. A
+  # workflow file on any other branch then reads none of them.
+  session:
+    runs-on: ubuntu-latest
+    environment: sprint-session
+    # The design document's guardrail table holds the reason for 60 minutes.
+    timeout-minutes: 60
+    outputs:
+      start: ${{ steps.prepare.outputs.start }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '26'
+
+      # AGENTS.md sets the person as the author of every commit. The person
+      # is the repository owner, with GitHub's no-reply address, so no email
+      # address sits in the repository.
+      - name: Prepare the branch and the commit author
+        id: prepare
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          OWNER_ID=$(gh api "users/$OWNER" --jq .id)
+          git config user.name "$OWNER"
+          git config user.email "$OWNER_ID+$OWNER@users.noreply.github.com"
+          case "$MODE" in
+            run|replan) git checkout -B "$BRANCH" origin/main ;;
+            retry|conflict) git checkout -B "$BRANCH" "origin/$BRANCH" ;;
+            *) echo "Unknown mode: $MODE"; exit 1 ;;
+          esac
+          mkdir -p "$RUNNER_TEMP/sprint-out"
+          echo "start=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      # The session reads no GitHub, so this step writes what it needs into
+      # its output folder: the failed check logs of the branch's head commit
+      # for a retry, and the open plan-change issues for a replan.
+      - name: Gather GitHub context
+        env:
+          GH_TOKEN: ${{ github.token }}
+          START: ${{ steps.prepare.outputs.start }}
+        run: |
+          OUT="$RUNNER_TEMP/sprint-out"
+          if [ "$MODE" = retry ]; then
+            gh run list --commit "$START" --status failure --limit 5 --json databaseId --jq '.[].databaseId' |
+              while read -r id; do gh run view "$id" --log-failed | tail -n 400 > "$OUT/failed-run-$id.log" || true; done
+          fi
+          if [ "$MODE" = replan ]; then
+            gh issue list --label plan-change --state open --json number,title,body > "$OUT/plan-change-issues.json"
+          fi
+
+      - name: Install Claude Code
+        run: |
+          curl -fsSL https://claude.ai/install.sh | bash
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      # The runner holds no GitHub write credential, so the session runs
+      # without permission prompts. The design document's guardrail table
+      # holds the reason for 80 turns. The empty attribution keeps Claude
+      # Code's own trailer and pull request line out, under "Attribution" in
+      # AGENTS.md.
+      - name: Run the session
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          PROMPT: |
+            Read .agent/skills/sprint-session/SKILL.md and follow it.
+            Sprint: ${{ inputs.sprint }}
+            Mode: ${{ inputs.mode }}
+            Task: ${{ inputs.task }}
+            Plan version: ${{ inputs.plan_version }}
+            Branch: ${{ inputs.branch }}
+            Output folder: ${{ runner.temp }}/sprint-out
+        run: >
+          claude -p "$PROMPT" --max-turns 80 --permission-mode bypassPermissions
+          --settings '{"attribution": {"commit": "", "pr": ""}}'
+
+      - name: Bundle the session's commits
+        if: ${{ !cancelled() }}
+        env:
+          START: ${{ steps.prepare.outputs.start }}
+        run: |
+          if [ "$(git rev-parse HEAD)" != "$START" ]; then
+            git bundle create "$RUNNER_TEMP/sprint-out/work.bundle" "$START..HEAD"
+          fi
+
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: sprint-out
+          path: ${{ runner.temp }}/sprint-out
+
+  publish:
+    needs: session
+    if: ${{ !cancelled() && needs.session.outputs.start != '' }}
+    runs-on: ubuntu-latest
+    environment: sprint
+    timeout-minutes: 10
+    env:
+      START: ${{ needs.session.outputs.start }}
+      SPRINT: ${{ inputs.sprint }}
+      TASK: ${{ inputs.task || 'replan' }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: sprint-out
+          path: ${{ runner.temp }}/sprint-out
+
+      - name: Create the App token
+        id: app
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ secrets.SPRINT_APP_CLIENT_ID }}
+          private-key: ${{ secrets.SPRINT_APP_PRIVATE_KEY }}
+
+      # Pushes and pull requests made with the App token start workflows;
+      # ones made with the workflow token start none. At most 5 follow-up
+      # issues open per session (estimate: a review rarely routes more), so
+      # a runaway session cannot flood the issue list.
+      - name: Publish the session's work
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+        run: |
+          OUT="$RUNNER_TEMP/sprint-out"
+          if [ -f "$OUT/plan-change.md" ]; then
+            gh issue create --label plan-change --title "$(head -n 1 "$OUT/plan-change.md")" \
+              --body "$(tail -n +2 "$OUT/plan-change.md")"
+          fi
+          FOLLOW_UPS=""
+          while IFS= read -r -d '' f; do
+            FOLLOW_UPS="$FOLLOW_UPS $(gh issue create --label follow-up --title "$(head -n 1 "$f")" --body "$(tail -n +2 "$f")")"
+          done < <(find "$OUT" -maxdepth 1 -name 'follow-up-*.md' -print0 | sort -z | head -z -n 5)
+          if [ ! -f "$OUT/work.bundle" ]; then
+            echo "The session made no commit."
+            exit 0
+          fi
+          git fetch -q "$OUT/work.bundle" HEAD
+          WORK=$(git rev-parse FETCH_HEAD)
+          if ! git merge-base --is-ancestor "$START" "$WORK"; then
+            echo "The session's commits do not start from the branch it was given."
+            exit 1
+          fi
+          # A sprint session publishes no change to these paths; a person
+          # makes it. A pull request's own workflow files run with the
+          # repository's secrets, and the scripts run from main, unreviewed
+          # once merged, in jobs that hold the App key or the bump token. The
+          # comment on the bump script's command in bump-version.yml holds
+          # how that job keeps other files in scripts/ from loading.
+          PROTECTED=(.github/ scripts/sprint-controller.js scripts/sprint-plan.js
+            scripts/bump-versions.py scripts/build-sheets.js)
+          if ! git diff --quiet --no-renames "origin/main...$WORK" -- "${PROTECTED[@]}"; then
+            gh issue create --label plan-change --title "Plan change: $SPRINT/$TASK needs a person" \
+              --body "The sprint session changed a file a sprint session cannot publish: one under .github/ or a script that runs with the sprint secrets. A person makes that change, or a replan removes the need for it."
+            exit 0
+          fi
+          AUTH=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
+          push() { git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $AUTH" push "$@"; }
+          case "$MODE" in
+            retry|conflict)
+              push origin "$WORK:refs/heads/$BRANCH" ;;
+            run|replan)
+              if [ ! -f "$OUT/pull-request.md" ]; then
+                echo "The session wrote no pull request text, so nothing is published."
+                exit 0
+              fi
+              # The branch starts from main, so it replaces any branch an
+              # earlier attempt left.
+              push --force origin "$WORK:refs/heads/$BRANCH"
+              BODY=$(tail -n +2 "$OUT/pull-request.md")
+              if [ -n "$FOLLOW_UPS" ]; then BODY=$(printf '%s\n\nFollow-ups:%s\n' "$BODY" "$FOLLOW_UPS"); fi
+              URL=$(gh pr create --base main --head "$BRANCH" \
+                --title "$(head -n 1 "$OUT/pull-request.md")" --body "$BODY")
+              gh pr merge "$URL" --auto --squash ;;
+          esac

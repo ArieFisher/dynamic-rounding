@@ -93,7 +93,7 @@ A capture from the extension holds real page content. Never commit a raw capture
 
 **Living documents:** `README.md`, `AGENTS.md`, `CONTRIBUTING.md`, `MAINTAINERS.md`, `chrome-extension/README.md`, `claude-code-plugin/README.md`, `docs/capability-map.md`, `docs/design.md`, `docs/table-kind-pairs.md`, `docs/test-pages/test-tables-1.html`, `docs/vocabulary.md`, `js/README.md`, `js/tests-googlesheets-tab.md`, `python/README.md`, and the `.agent/` instruction files.
 
-**Historical records:** sprint plans and logs, research notes, and released `js/CHANGELOG.md` entries. Mark them; never rewrite them.
+**Historical records:** sprint plans and logs, research notes, and released `js/CHANGELOG.md` entries. Mark them; never rewrite them. A sprint folder is the exception until its sprint ends: a replan rewrites its task files.
 
 - Every behavior-changing pull request updates each living document it invalidates in the same branch, or states "No doc impact" in the body.
 - When changing code (a name, a value, a condition, or what it does), a rule in these guides or the design document, or a vocabulary term, search the repository in the same commit for the old name or term and for text describing the old behavior. Correct every outdated reference in code, comments, test names, test group headings, and living documents.
@@ -121,12 +121,12 @@ These rules cover commit messages, pull request titles and bodies, issues, comme
 
 Never edit `main`. Work on a branch and merge it through a pull request; external contributors fork first.
 
-- **Prefixes,** each with a short kebab-case label: `feature/` (new behavior), `fix/` (bug fixes), `chore/` (tooling, configuration, dependencies), `refactor/` (no behavior change), `plan/` (sprint plans from the sprint-plan skill), `docs/` (documentation only). Never `claude/` or `session/`; before its first push, rename a branch that the tool running the agent created.
+- **Prefixes,** each with a short kebab-case label: `feature/` (new behavior), `fix/` (bug fixes), `chore/` (tooling, configuration, dependencies), `refactor/` (no behavior change), `plan/` (sprint plans from the sprint-plan skill, and replans), `docs/` (documentation only). Never `claude/` or `session/`; before its first push, rename a branch that the tool running the agent created.
 - Stash before switching branches with a dirty tree. When another session shares the checkout, use a separate worktree, and check the current branch before every commit.
 
 ### Attribution
 
-Write all pull requests, commits, comments, and documents as human-authored: no AI footer, no `Co-Authored-By` agent trailer, no session link. This overrides the defaults of the tool that runs the agent. Set the author and committer to the person who started the session, on each commit, with `git -c user.name=... -c user.email=... commit`, never in a git configuration file.
+Write all pull requests, commits, comments, and documents as human-authored: no AI footer, no `Co-Authored-By` agent trailer, no session link. This overrides the defaults of the tool that runs the agent. Set the author and committer to the person who started the session, on each commit, with `git -c user.name=... -c user.email=... commit`, never in a git configuration file. A sprint session is the exception: its workflow sets the repository owner, with GitHub's no-reply address, in the runner's git configuration, and the sprint GitHub App pushes and opens the pull request.
 
 ### Testing
 
@@ -193,17 +193,18 @@ pytest
 - CI runs only on pull requests based on `main`. To start the checks on one based elsewhere, merge `main` into its head branch and push.
 - Never delete a merged branch while an open pull request uses it as base: GitHub closes the dependent, and it cannot be reopened. Retarget dependents first.
 - Raced version-bump pull requests carry identical diffs. The first to pass its checks merges; close the rest with a comment.
-- Never enable auto-merge. The one exception is the version-bump pull request, under [How versions move](#how-versions-move). I own every other merge decision.
+- Never enable auto-merge. The exceptions are the version-bump pull request, under [How versions move](#how-versions-move), and the task and replan pull requests of a sprint, which the sprint workflows and the sprint controller merge once their checks pass, under [Sprints](MAINTAINERS.md#sprints). I own every other merge decision.
 
 ### How versions move
 
-After each merged pull request, the bump workflow, `Bump package versions on merge` (`.github/workflows/bump-version.yml`), runs `scripts/bump-versions.py`, which reads its package table and bumps each package the pull request touched, documentation included. Never edit version lines or release headings by hand.
+After each merged pull request outside a sprint, the bump workflow, `Bump package versions on merge` (`.github/workflows/bump-version.yml`), runs `scripts/bump-versions.py`, which reads its package table and bumps each package the pull request touched, documentation included. Never edit version lines or release headings by hand.
 
 - **Patch or minor:** The workflow bumps the patch version, or the minor version with the patch reset to 0 when the merged pull request carries the `minor` label. To release a minor version, add the label before merging.
 - **JavaScript:** The workflow also runs the Sheets build and turns the `## [Unreleased]` heading in `js/CHANGELOG.md` into the new version's heading.
 - **Claude Code plugin:** The plugin's version file is its manifest, `claude-code-plugin/.claude-plugin/plugin.json`. No build follows its bump; the comment on the plugin row of the package table holds the reason.
 - **Shared library files:** After a change to a shared library file, the Sheets build rewrites the Sheets library and the plugin library, so the bump workflow bumps the extension, the Sheets library, and the plugin.
-- **The bump pull request:** The workflow opens a pull request titled `chore(version): bump after #NNN` with the [bump workflow token](MAINTAINERS.md#bump-workflow-token), and turns on auto-merge, so GitHub merges it once the required checks pass. A bump pull request that cannot merge stays open for me.
+- **During a sprint:** While a sprint is active, the workflow skips the bump. When the sprint ends, the sprint controller starts one bump covering every file changed on `main` since the sprint started, as a minor bump when any pull request merged in that time carries the `minor` label.
+- **The bump pull request:** The workflow opens a pull request titled `chore(version): bump after #NNN`, or `chore(version): bump after sprint <slug>`, with the [bump workflow token](MAINTAINERS.md#bump-workflow-token), and turns on auto-merge, so GitHub merges it once the required checks pass. A bump pull request that cannot merge stays open for me.
 
 ## Agents
 
@@ -240,7 +241,7 @@ Put the exact change to me and wait for a yes before any of these:
 - installing software (a package manager, a tool, a long-lived clone, a scheduled job), or writing outside the project folder;
 - adding configuration (a setting, a server entry, a hook, a file). "Re-enable X" means find out why X is off and propose the fix;
 - opening a GitHub issue in an attended session: draft it and show it first. An unattended run opens the issue without asking;
-- merging: list every choice I did not specify (file names and places, wording, lines kept or dropped) and every typo in the diff, then wait for a yes, even after "merge it";
+- merging, in an attended session: list every choice I did not specify (file names and places, wording, lines kept or dropped) and every typo in the diff, then wait for a yes, even after "merge it";
 - adding any toast, pop-up, banner, badge, sound, or focus change a user would see: give its exact text and trigger. The default for a diagnostic is a debug log line;
 - `sudo`, `rm -rf`, `chmod 777`, or any command that is hard to reverse.
 
@@ -260,9 +261,9 @@ Route every review finding to exactly one place. Never leave an actionable item 
 1. **Trivial and in-scope: fix now.** Trivial means no behavior change, and the green existing suite proves it. Three kinds qualify: an edit to lines already in the diff; a correction to a false comment, test name, or test group heading in any file, checked against the code (delete it only when the code no longer needs it); and a documentation-only fix, as a `docs:` commit on the nearest open pull request. Apply the fix, re-run the tests, and mention it in one line in chat, never in the pull request body.
 2. **In-scope behavior bug: fix now,** with a test that fails without the fix. Deferring it ships it.
 3. **Actionable and out-of-scope: a GitHub issue.** An unattended run opens it; an attended session drafts it and asks me first. Neither opens one for a weakness under [Security disclosure](#security-disclosure). This covers behavior changes outside the diff, untouched files (except a bucket 1 correction), judgement calls, and diff growth. Search open issues first and comment on a match rather than refiling. Use the title prefix `[follow-up]` and the label `follow-up`, plus `tech-debt` if apt; link the pull request, quote the finding, and add the issue to the pull request's `Follow-ups:` line.
-4. **FYI, no action: one line** in the sprint log; outside a sprint run, nowhere.
+4. **FYI, no action:** nowhere.
 
-Behavior-changing pull requests get an independent code-reviewer pass before the pull request opens: commit, review, fix, re-review through the same reviewer, then push and open the pull request with the review line from [Text on GitHub](#text-on-github) in the body. Put product forks to me. The sprint-stack skill holds how a sprint run applies these rules: verdicts, models, and the run log.
+Behavior-changing pull requests get an independent code-reviewer pass before the pull request opens: commit, review, fix, re-review through the same reviewer, then push and open the pull request with the review line from [Text on GitHub](#text-on-github) in the body. Put product forks to me. A sprint session runs the same pass inside the session; the sprint-session skill holds where its findings go.
 
 ### Issues
 
