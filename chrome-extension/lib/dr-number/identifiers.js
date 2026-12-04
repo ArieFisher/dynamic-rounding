@@ -196,7 +196,8 @@ const ADDRESS_PATTERN = [
 // and keeps rounding. The colon takes the whitespace before it, so a run of
 // whitespace after the word has one way to match.
 const ISBN_PREFIX_PATTERN = 'isbn(?:-1[03])?(?:\\s*:)?\\s*';
-const ISBN_BODY_PATTERN = '97[89](?:[- ]?\\d){10}|\\d(?:[- ]?\\d){8}[- ]?[\\dX]';
+const ISBN_10_DIGITS_PATTERN = '\\d(?:[- ]?\\d){8}[- ]?';
+const ISBN_BODY_PATTERN = '97[89](?:[- ]?\\d){10}|' + ISBN_10_DIGITS_PATTERN + '[\\dX]';
 const ISBN_WITHOUT_WORD_RE = fillingRe(`(${ISBN_BODY_PATTERN})`, 'i');
 
 // --- Postal codes ---
