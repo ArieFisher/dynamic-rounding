@@ -1287,7 +1287,6 @@ const HOST_NAME_PATTERN = LOCAL_HOST_NAME + '|(?:[a-z0-9-]+\\.)+[a-z]{2,}';
 const EMAIL_PATTERN = '[^\\s@]+@[^\\s@.]+(?:\\.[^\\s@.]+)+';
 const HOST_PATTERN = `${RUN_START}(?:${HOST_NAME_PATTERN})|${IPV4_PATTERN}|\\[${IPV6_PATTERN}\\]`;
 const PATH_QUERY_OR_FRAGMENT_PATTERN = '[/?#]\\S*';
-// The starts of a web address: "http://", "https://", and "www.".
 const WEB_ADDRESS_STARTS = ['https?:\\/\\/', 'www\\.'];
 const ADDRESS_PATTERN = [
   ...WEB_ADDRESS_STARTS.map((start) => start + '\\S+'),
