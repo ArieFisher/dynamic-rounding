@@ -17,7 +17,13 @@
  *   "number", "boolean"  a value of that type
  *   "host"               a host name or an IP address, in lower case
  *   "text"               redacted text: { text, length }
+ *   "plain"              text that holds no page text, cut to its limit
  *   "class"              a class name the extension itself writes or reads
+ *   "version"            the extension's version, as the manifest writes it
+ *   "settings"           table settings: each option of the settings
+ *                        contract (DR_DEFAULTS), kept when its value has the
+ *                        type of the option's default; a text option is kept
+ *                        only in the characters a range expression uses
  *   a name in records    the kind the records object holds under that name
  *   { "words": [...] }   one of the listed words; any other value is "other"
  *   { "list": kind }     a list of values of that kind
@@ -40,14 +46,21 @@ const REDACTED_SEED_ELEMENT_CAP = 2000;
 // which the element cap does not count.
 const REDACTED_SEED_TEXT_CAP = 4000;
 
+// The log buffer cuts a row's text and stack trace at this length, and a
+// person's remarks are cut at it too.
+const REDACTED_PLAIN_LIMIT = 2000;
+// A range expression's characters: column letters, row digits, and the
+// marks between ranges. The granularity words pass too. An estimate: a
+// range expression of 100 characters lists many ranges.
+const REDACTED_SETTING_TEXT_PATTERN = /^[A-Za-z0-9:,;{} ]{0,100}$/;
+const REDACTED_VERSION_PATTERN = /^\d+(?:\.\d+){0,3}$/;
+
 // The longest host name DNS allows.
 const REDACTED_HOST_LIMIT = 253;
 const REDACTED_HOST_PATTERN = /^(?:[a-z0-9-]+\.)*[a-z0-9-]+$|^\[[0-9a-f:.]+\]$/;
 
-const REDACTED_TEXT_KEPT = new Set(['.', ',', '-', '+', '(', ')', '%', '/', ':', '$', ' ']);
-
 const REDACTION_SHAPE = /* redaction-shape:begin */ {
-  "shapeVersion": 4,
+  "shapeVersion": 5,
   "records": {
     "box": { "fields": {
       "top": "number", "left": "number", "width": "number", "height": "number"
@@ -59,6 +72,12 @@ const REDACTION_SHAPE = /* redaction-shape:begin */ {
       "text": "text",
       "original": "text",
       "wearsMarker": "boolean"
+    } },
+    "logRow": { "fields": {
+      "at": "plain",
+      "level": { "words": ["debug", "info", "warn", "error"] },
+      "text": "plain",
+      "stack": "plain"
     } },
     "clipBox": { "fields": {
       "overflowX": { "words": ["visible", "hidden", "clip", "scroll", "auto"] },
@@ -121,6 +140,7 @@ const REDACTION_SHAPE = /* redaction-shape:begin */ {
   "capture": { "fields": {
     "shapeVersion": "number",
     "captureFormat": "number",
+    "version": "version",
     "page": { "fields": {
       "host": "host",
       "viewport": { "fields": {
@@ -129,6 +149,8 @@ const REDACTION_SHAPE = /* redaction-shape:begin */ {
     } },
     "subject": { "fields": {
       "kind": { "words": ["native", "grid"] },
+      "settings": "settings",
+      "maxMagnitude": "number",
       "rowCount": "number",
       "columnCount": "number",
       "cells": { "list": "cell" },
@@ -140,22 +162,72 @@ const REDACTION_SHAPE = /* redaction-shape:begin */ {
     "seedCut": { "words": ["element-cap", "text-cap", "char-cap"] },
     "elementChain": { "list": "element" },
     "elementChainCut": "boolean",
-    "errorState": { "fields": { "hasError": "boolean", "count": "number" } }
+    "errorState": { "fields": {
+      "hasError": "boolean", "count": "number", "rows": { "list": "logRow" }
+    } }
   } }
 } /* redaction-shape:end */;
+
+// Each letter of a word matches either case.
+function anyCaseSource(word) {
+  return word.replace(/[A-Za-z]/g, (ch) => '[' + ch.toLowerCase() + ch.toUpperCase() + ']');
+}
+
+// The words the classification ladder reads, from the number library's own
+// lists. Built on the first call, because the sidebar loads this file without
+// the number library's date and in-text files.
+let keptWordPattern = null;
+function keptWords() {
+  if (keptWordPattern) return keptWordPattern;
+  const escape = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const letterSigns = CURRENCY_SIGNS.filter((sign) => /\p{L}/u.test(sign)).map(escape);
+  // A whole word, with no letter on either side.
+  const words = [MONTH_NAME_PATTERN.replace(/[a-z]+/g, anyCaseSource), ERA_MARKER]
+    .concat(CURRENCY_CODES, letterSigns);
+  // A suffix right after a digit, with one space at most between them. An
+  // AM/PM goes here too, so the word "am" in a sentence stays redacted.
+  const suffixes = [MAGNITUDE_SUFFIX_ALTERNATION, anyCaseSource(ORDINAL_SUFFIXES),
+    MERIDIEM_SOURCE.replace('\\s*', '')];
+  keptWordPattern = new RegExp(
+    '(?<!\\p{L})(?:' + words.join('|') + ')(?!\\p{L})' +
+    '|(?<=\\p{Nd} ?)(?:' + suffixes.join('|') + ')(?!\\p{L})' +
+    // The quarter's "Q" before its digit.
+    '|(?<!\\p{L})[Qq](?=[1-4](?!\\p{Nd}))', 'gu');
+  return keptWordPattern;
+}
 
 // docs/vocabulary.md, "redacted text", holds the rule. A character is one
 // code point, so a letter outside the basic plane counts once.
 function redactedText(text) {
   if (typeof text !== 'string') return null;
-  const chars = Array.from(text);
-  const redacted = chars.slice(0, REDACTED_TEXT_LIMIT).map((ch) => {
-    if (/[\p{Lu}\p{Lt}]/u.test(ch)) return 'A';
-    if (/\p{L}/u.test(ch)) return 'a';
-    if (/\p{Nd}/u.test(ch)) return '1';
-    return REDACTED_TEXT_KEPT.has(ch) ? ch : '#';
-  }).join('');
-  return { text: redacted, length: chars.length };
+  const kept = new Set();
+  for (const match of text.matchAll(keptWords())) {
+    for (let i = match.index; i < match.index + match[0].length; i++) kept.add(i);
+  }
+  const chars = [];
+  let at = 0;
+  for (const ch of text) {
+    if (kept.has(at) || !/[\p{L}\p{M}]/u.test(ch)) chars.push(ch);
+    else if (/[\p{Lu}\p{Lt}]/u.test(ch)) chars.push('A');
+    else if (/\p{L}/u.test(ch)) chars.push('a');
+    else chars.push('#');
+    at += ch.length;
+  }
+  return { text: chars.slice(0, REDACTED_TEXT_LIMIT).join(''), length: chars.length };
+}
+
+// docs/design.md ("Feedback mode") holds the reason the settings are kept.
+function redactedSettings(settings) {
+  if (typeof settings !== 'object' || Array.isArray(settings)) return null;
+  const record = {};
+  for (const name of Object.keys(DR_DEFAULTS)) {
+    const value = settings[name];
+    const kept = typeof value === typeof DR_DEFAULTS[name] &&
+      (typeof value !== 'number' || Number.isFinite(value)) &&
+      (typeof value !== 'string' || REDACTED_SETTING_TEXT_PATTERN.test(value));
+    record[name] = kept ? value : null;
+  }
+  return record;
 }
 
 function redactByShape(kind, value) {
@@ -167,6 +239,9 @@ function redactByShape(kind, value) {
       return typeof value === 'string' && value.length <= REDACTED_HOST_LIMIT &&
         REDACTED_HOST_PATTERN.test(value) ? value : null;
     case 'text': return redactedText(value);
+    case 'plain': return typeof value === 'string' ? value.slice(0, REDACTED_PLAIN_LIMIT) : null;
+    case 'version': return typeof value === 'string' && REDACTED_VERSION_PATTERN.test(value) ? value : null;
+    case 'settings': return redactedSettings(value);
     case 'class': return typeof value === 'string' && isRedactedSeedClass(value) ? value : null;
   }
   if (typeof kind === 'string' && Object.prototype.hasOwnProperty.call(REDACTION_SHAPE.records, kind)) {
@@ -261,7 +336,7 @@ function hostOf(url) {
   }
 }
 
-function redactCapture(captureState, { subjectIndex, trigger, elementChain, elementChainCut, seed }) {
+function redactCapture(captureState, { subjectIndex, trigger, version, elementChain, elementChainCut, seed }) {
   const table = typeof subjectIndex === 'number' ? captureState.tables[subjectIndex] || null : null;
   const cells = table && Array.isArray(table.cells) ? table.cells : null;
   const subject = table && Object.assign({}, table, {
@@ -272,6 +347,7 @@ function redactCapture(captureState, { subjectIndex, trigger, elementChain, elem
   const redacted = redactByShape(REDACTION_SHAPE.capture, {
     shapeVersion: REDACTION_SHAPE.shapeVersion,
     captureFormat: captureState.captureFormat,
+    version,
     page: { host: hostOf(page.url), viewport: page.viewport },
     subject,
     trigger,

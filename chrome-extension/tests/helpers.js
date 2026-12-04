@@ -4000,6 +4000,7 @@ function loadBackground({
     runtime: {
       lastError: null,
       getURL: (file) => WORKER_HARNESS_ORIGIN + file,
+      getManifest: () => ({ version: '1.2.3' }),
       onInstalled: { addListener: (fn) => { listeners.installed = fn; } },
       onMessage: { addListener: (fn) => { listeners.message = fn; } },
       sendMessage: (msg, cb) => { if (cb) cb(undefined); },

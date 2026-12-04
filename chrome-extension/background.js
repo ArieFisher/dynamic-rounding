@@ -54,8 +54,8 @@ async function openSidebarOnTab(tabId) {
 // per-page cap, and on no answer: no content script in that tab, or a responder
 // that failed.
 //
-// The request holds the table's place and the fault code for a placement
-// fault, and nothing for a menu submit. minMode is the lowest feedback mode
+// The request holds the extension's version, and the table's place and the
+// fault code for a placement fault. minMode is the lowest feedback mode
 // that runs the pull.
 function pullRedactedCapture(tabId, request, minMode) {
   readLocalConfiguration().then((config) => {
@@ -67,7 +67,8 @@ function pullRedactedCapture(tabId, request, minMode) {
       DR_LOG.warn(DR_LOG.formatRow('upload skipped', { reason: 'no-inbox' }));
       return;
     }
-    DR_BUS.request('request:redactedCapture', request, (capture) => {
+    const withVersion = Object.assign({ version: chrome.runtime.getManifest().version }, request);
+    DR_BUS.request('request:redactedCapture', withVersion, (capture) => {
       if (!capture) {
         DR_LOG.debug(DR_LOG.formatRow('no redacted capture'));
         return;

@@ -659,13 +659,16 @@ function buildCaptureStateResponse(deps) {
 // removed, or one that never passed the data test, holds no place, and the
 // capture holds the elements above the spot instead.
 //
+// Every request holds the extension's version, which the service worker reads
+// from the manifest.
+//
 // The request from a menu submit holds no place, so the subject is the table
 // under the last right-click and the trigger is 'menu'. The request from a
 // placement fault holds the table's place and the fault code. The registry can
 // change between the fault and the request, so the place can name another
 // table; the code shows the trigger, and a recurring fault gets a later capture.
 function buildRedactedCaptureResponse(request) {
-  const { place, code } = request || {};
+  const { place, code, version } = request || {};
   const placed = Number.isInteger(place) ? DR_MODEL.getRegisteredTables()[place] : null;
   const subject = placed || lastRightClickSubject;
   const trigger = typeof code === 'string' ? code : 'menu';
@@ -677,12 +680,12 @@ function buildRedactedCaptureResponse(request) {
   const subjectIndex = DR_MODEL.getRegisteredTables().indexOf(subject);
   if (subjectIndex !== -1) {
     return DR_CAPTURE.redactCapture(state, {
-      subjectIndex, trigger, elementChain: null, elementChainCut: null, seed: DR_CAPTURE.readSeedNodes(subject),
+      subjectIndex, trigger, version, elementChain: null, elementChainCut: null, seed: DR_CAPTURE.readSeedNodes(subject),
     });
   }
   const seedSubject = nearestTableElementAround(lastRightClickedElement);
   return DR_CAPTURE.redactCapture(state, Object.assign(
-    { subjectIndex: null, trigger, seed: seedSubject && DR_CAPTURE.readSeedNodes(seedSubject) },
+    { subjectIndex: null, trigger, version, seed: seedSubject && DR_CAPTURE.readSeedNodes(seedSubject) },
     readElementChain(lastRightClickedElement)));
 }
 
