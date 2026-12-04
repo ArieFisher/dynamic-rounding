@@ -81,6 +81,16 @@
   eq('plain kind: a text past the limit is cut to the limit',
     redactByShape('plain', 'x'.repeat(REDACTED_PLAIN_LIMIT + 5)).length, REDACTED_PLAIN_LIMIT);
   eq('plain kind: a value that is not text is null', redactByShape('plain', 12), null);
+  const REMARKS = [
+    ['remarks as typed, page words and line breaks included', 'It rounds 4.2M to 4M.\nExpected Zebra.', 'It rounds 4.2M to 4M.\nExpected Zebra.'],
+    ['blank remarks', '', ''],
+    ['remarks past 2,000 characters', 'x'.repeat(2005), 'x'.repeat(2000)],
+    ['a value that is not text', 12, null],
+  ];
+  for (const [label, value, expected] of REMARKS) {
+    eq(`remarks kind: ${label} ${expected === value ? 'stay as typed' : expected === null ? 'is null' : 'are cut to 2,000 characters'}`,
+      redactByShape('remarks', value), expected);
+  }
 })();
 
 // --- lib/dr-capture: the redaction shape is JSON a script outside the extension parses ---
@@ -107,6 +117,7 @@
     [3, '4e35a021701ae805c24f9f0eb2d00936232e08b0868e3c3bc6f59072e5b59623'],
     [4, '2c098b6f3fece956e6d3087fc0c2e259c2b387eb38556502b6806de5b99fb4f8'],
     [5, 'ebc312f2222397d337d7b46bc7304a0b2bac16699dc8f1d6ea4494bb925e0011'],
+    [6, '77e15939d49696942b8b56247d2f754b3e451b88742ad3bb3b1b978d8d5478c2'],
   ];
   const sortedKeys = (value) => (value && typeof value === 'object' && !Array.isArray(value)
     ? Object.fromEntries(Object.keys(value).sort().map((key) => [key, sortedKeys(value[key])]))
@@ -122,7 +133,7 @@
 
   // Every kind is one the redaction function reads, so no value passes
   // through unchecked.
-  const BASE_KINDS = ['number', 'boolean', 'host', 'text', 'plain', 'class', 'version', 'settings'];
+  const BASE_KINDS = ['number', 'boolean', 'host', 'text', 'plain', 'remarks', 'class', 'version', 'settings'];
   const unreadable = [];
   const walk = (kind, at) => {
     if (typeof kind === 'string') {
@@ -152,19 +163,14 @@
 
 const REDACTION_BOX = { top: 10, left: 20, width: 400, height: 200 };
 
-// A capture state as the content script's state pull answer and the sidebar
-// would build it, with page text in every field that can hold any. "Zebra"
-// marks the page text.
+// A capture state as the content script builds it, with page text in every
+// field that can hold any. "Zebra" marks the page text.
 function redactionFixtureState(cells) {
   return {
-    captureFormat: CAPTURE_FORMAT,
     page: {
       url: 'https://Shop.Example.com:8080/private/path?q=Zebra#frag',
-      title: 'Zebra inbox',
       viewport: { width: 1200, height: 800, scrollX: 0, scrollY: 40 },
     },
-    detectionSettings: DR_DETECTION_SETTINGS,
-    activeTableIndex: 0,
     tables: [{
       kind: 'native',
       settings: Object.assign({}, DR_DEFAULTS, { rangeExpr: 'B2:D9' }),
@@ -184,19 +190,12 @@ function redactionFixtureState(cells) {
         chainCut: false,
       },
     }],
-    lensPreview: { samples: { top: [{ original: 'Zebra' }] }, maxMag: 6 },
-    fixtureSeed: '<table><tr><td>Zebra</td></tr></table>',
     errorState: {
       hasError: true, count: 1,
       rows: [{ at: '2026-12-02T10:00:00.000Z', level: 'warn',
         text: 'Dynamic Rounding: placement record · error: TypeError',
         stack: '    at readPlacement (chrome-extension://abc/table-pillbox-view.js:12:3)' }],
     },
-    log: { rows: [{ at: '2026-12-02T10:00:00.000Z', level: 'warn', text: 'Zebra', stack: '    at Zebra' }], dropped: 0, limit: 50 },
-    mark: 'looks-wrong',
-    remarks: 'Zebra',
-    screenshot: { taken: true, format: 'jpeg', chars: 10 },
-    sidebarSnapshot: { status: 'Zebra', rangeExpr: 'B2:D9' },
   };
 }
 
@@ -288,21 +287,35 @@ function redactionStringsOf(value) {
     redacted.subject.cells.map((cell) => cell.text.text),
     ['Aaaaa Aaaaaa', 'aa ٣٤ €', '4,236,000', 'Aaaaaa aaaaaaaa aaaaaaaaaaaa aaa aaaa aaa Aaaaa aaaa']);
 
-  const LEFT_OUT = ['title', 'url', 'remarks', 'mark', 'screenshot', 'fixtureSeed', 'log',
-    'error', 'sidebarSnapshot', 'status', 'lensPreview', 'detectionSettings'];
-  const keys = redactionKeysOf(redacted);
-  eq('redacted capture: the remarks, the title, the address past its host, the screenshot, the fixture seed, the log buffer, and the status line are absent',
-    LEFT_OUT.filter((key) => keys.includes(key)), []);
   const json = JSON.stringify(redacted);
   eq('redacted capture: no page text and no part of the address past its host remains',
     ['Zebra', 'private', 'path', '8080', 'frag'].filter((s) => json.includes(s)), []);
 
   const errorRecord = redactionFixtureState();
   errorRecord.tables[0] = { kind: 'unknown', settings: null, maxMagnitude: null, rowCount: null,
-    columnCount: null, cells: [], error: 'Zebra walk failed', placement: null };
-  const fromError = redactCapture(errorRecord, ON_SUBJECT);
-  eq('redacted capture: a subject whose cell walk threw holds kind "other" and no error message',
-    [fromError.subject.kind, JSON.stringify(fromError).includes('Zebra')], ['other', false]);
+    columnCount: null, cells: [], placement: null };
+  eq('redacted capture: a subject whose cell walk threw holds kind "other" and no cells',
+    [redactCapture(errorRecord, ON_SUBJECT).subject.kind, redactCapture(errorRecord, ON_SUBJECT).subject.cells], ['other', []]);
+})();
+
+(function redactedCaptureHoldsTheSidebarSubmitFields() {
+  const fromSidebar = redactCapture(redactionFixtureState(), Object.assign({}, ON_SUBJECT, {
+    trigger: 'sidebar',
+    mark: 'looks-wrong',
+    remarks: 'It rounds 4.2M to 4M. Expected Zebra.',
+    screenshot: { taken: true, format: 'jpeg', chars: 31, dataUrl: 'data:image/jpeg;base64,QUJD', reason: 'Zebra' },
+  }));
+  eq('redacted capture: a sidebar submit\'s capture holds its trigger, its mark, its remarks as typed, and the screenshot record with no image',
+    [fromSidebar.trigger, fromSidebar.mark, fromSidebar.remarks, fromSidebar.screenshot],
+    ['sidebar', 'looks-wrong', 'It rounds 4.2M to 4M. Expected Zebra.', { taken: true, format: 'jpeg', chars: 31 }]);
+  eq('redacted capture: a failed take\'s record holds taken false alone',
+    redactCapture(redactionFixtureState(), Object.assign({}, ON_SUBJECT, { screenshot: { taken: false } })).screenshot,
+    { taken: false, format: null, chars: null });
+  eq('redacted capture: a mark outside the three tokens is "other"',
+    redactCapture(redactionFixtureState(), Object.assign({}, ON_SUBJECT, { mark: 'Zebra' })).mark, 'other');
+  const fromMenu = redactCapture(redactionFixtureState(), Object.assign({}, ON_SUBJECT, { trigger: 'menu' }));
+  eq('redacted capture: a capture from another trigger holds a null mark, null remarks, and a null screenshot record',
+    [fromMenu.trigger, fromMenu.mark, fromMenu.remarks, fromMenu.screenshot], ['menu', null, null, null]);
 })();
 
 (function redactedCaptureHostIsTheAddressHost() {
@@ -354,13 +367,13 @@ function redactionStringsOf(value) {
     withRightClickSandbox((ctx) => {
       const built = rwBuildTable(kind, rows, { header: ['Name', 'Sales'] });
       ctx.contextmenuHandler({ target: built.cell(1, 1) });
-      answer = ctx.ask({ topic: 'request:redactedCapture', version: '4.12.0' });
+      answer = ctx.ask({ topic: 'request:redactedCapture', trigger: 'menu', version: '4.12.0' });
     });
     return answer;
   };
   const native = answerFor('native');
-  eq('redacted capture responder: the capture holds the version the request holds',
-    native && native.version, '4.12.0');
+  eq('redacted capture responder: the capture holds the version and the trigger the request holds',
+    native && [native.version, native.trigger], ['4.12.0', 'menu']);
   const grid = answerFor('grid');
   eq('redacted capture responder: a right-click on a value in a native table answers that table as the subject, with no element chain',
     native && [native.subject.kind, native.subject.cells.length, native.elementChain],
@@ -403,6 +416,43 @@ function redactionStringsOf(value) {
   });
 })();
 
+// A sidebar submit's subject is the active table, not the spot under the last
+// right-click.
+(function redactedCaptureResponderAnswersTheActiveTableForASidebarSubmit() {
+  const SIDEBAR_REQUEST = { topic: 'request:redactedCapture', trigger: 'sidebar', mark: 'not-sure', remarks: 'Why 4M?' };
+  for (const kind of ['native', 'grid']) {
+    withRightClickSandbox((ctx) => {
+      const built = rwBuildTable(kind, [['Tami', '4,236,000']], { header: ['Name', 'Sales'] });
+      ctx.contextmenuHandler({ target: built.cell(0, 1) });
+      const word = rwEl('span', {}, [rwText('Overview')]);
+      word.parentNode = global.document.body;
+      word.parentElement = global.document.body;
+      ctx.contextmenuHandler({ target: word });
+      const answer = ctx.ask(SIDEBAR_REQUEST);
+      eq(`redacted capture responder: a sidebar request after a right-click on a ${kind === 'grid' ? 'grid' : 'native table'}, then on a spot with no table, answers the active table as the subject, with no element chain, and holds the mark and the remarks`,
+        answer && [answer.subject && answer.subject.kind, answer.subject && answer.subject.cells.length, answer.elementChain,
+          Array.isArray(answer.seed), answer.trigger, answer.mark, answer.remarks],
+        [kind, 4, null, true, 'sidebar', 'not-sure', 'Why 4M?']);
+    });
+  }
+
+  withRightClickSandbox((ctx) => {
+    const word = rwEl('span', {}, [rwText('Overview')]);
+    const holder = rwEl('div', { role: 'grid' }, [word]);
+    holder.parentNode = global.document.body;
+    holder.parentElement = global.document.body;
+    ctx.contextmenuHandler({ target: word });
+    const answer = ctx.ask(SIDEBAR_REQUEST);
+    eq('redacted capture responder: a sidebar request with no active table answers a null subject, no element chain, and no seed, whatever the last right-click was on',
+      answer && [answer.subject, answer.elementChain, answer.elementChainCut, answer.seed, answer.trigger, answer.remarks],
+      [null, null, null, null, 'sidebar', 'Why 4M?']);
+    eq('redacted capture responder: the same right-click gives a menu request that spot\'s element chain and seed',
+      (({ subject, elementChain, seed }) => [subject, elementChain.map((el) => el.tag), Array.isArray(seed)])(
+        ctx.ask({ topic: 'request:redactedCapture', trigger: 'menu' })),
+      [null, ['span', 'div'], true]);
+  });
+})();
+
 (function redactedCaptureResponderAnswersTheElementChain() {
   withRightClickSandbox((ctx) => {
     const word = rwEl('span', {}, [rwText('Zebra')]);
@@ -433,11 +483,14 @@ function redactionStringsOf(value) {
 (function redactedCaptureResponderCapsItsAnswers() {
   withRightClickSandbox((ctx) => {
     const answers = [];
-    for (let i = 0; i < REDACTED_CAPTURE_ANSWERS_PER_PAGE; i++) answers.push(ctx.ask({ topic: 'request:redactedCapture' }));
+    // One cap for every trigger: the requests alternate between two.
+    for (let i = 0; i < REDACTED_CAPTURE_ANSWERS_PER_PAGE; i++) {
+      answers.push(ctx.ask({ topic: 'request:redactedCapture', trigger: i % 2 ? 'sidebar' : 'menu' }));
+    }
     const capRows = logRowsDuring(() => answers.push(ctx.ask({ topic: 'request:redactedCapture' })), ctx.log);
     eq('redacted capture responder: the first answer past the cap writes one debug row',
       capRows, ['Dynamic Rounding: redacted capture cap · answers: ' + REDACTED_CAPTURE_ANSWERS_PER_PAGE]);
-    eq('redacted capture responder: the answers up to the per-page cap are redacted captures, and the next answer is null',
+    eq('redacted capture responder: the answers up to the per-page cap, from two triggers, are redacted captures, and the next answer is null',
       answers.map((a) => (a === null ? null : typeof a)),
       Array(REDACTED_CAPTURE_ANSWERS_PER_PAGE).fill('object').concat([null]));
     eq('redacted capture responder: past the cap one more request answers null and writes no second row',
@@ -585,6 +638,105 @@ const decodedUpload = (call) => JSON.parse(Buffer.from(JSON.parse(call.init.body
     eq(`upload: with ${label}, the worker requests nothing from the tab, makes no call, and writes one upload skipped row`,
       [ctx.tabSends, ctx.remoteCalls, workerRows(ctx)],
       [[], [], [['warn', 'Dynamic Rounding: upload skipped · reason: no-inbox']]]);
+  }
+})();
+
+// --- background.js: the sidebar's two requests ---
+
+const FROM_TAB_SENDER = { tab: { id: WORKER_HARNESS_TAB } };
+// The tab a sidebar submit holds, apart from the worker harness's own tab.
+const SIDEBAR_SUBMIT_TAB = 31;
+const SIDEBAR_SUBMIT = {
+  topic: 'request:submitCapture', tabId: SIDEBAR_SUBMIT_TAB, mark: 'looks-wrong', remarks: 'It rounds 4.2M to 4M.', screenshot: null,
+};
+
+(function submitsOnFollowsTheFeedbackMode() {
+  const CASES = [
+    ['no local configuration file', null, false],
+    ['feedback mode 0', submitConfig({ feedbackMode: 0 }), false],
+    ['feedback mode 1', submitConfig({ feedbackMode: 1 }), true],
+    ['feedback mode 2', submitConfig({ feedbackMode: 2 }), true],
+    ['feedback mode 3', submitConfig({ feedbackMode: 3 }), false],
+  ];
+  for (const [label, localConfig, on] of CASES) {
+    eq(`submits on: with ${label}, the worker answers the sidebar ${on}`,
+      loadBackground({ localConfig }).askFromSidebar({ topic: 'request:submitsOn' }), on);
+  }
+  eq('submits on: at feedback mode 1, the worker answers a tab false',
+    loadBackground({ localConfig: submitConfig({ feedbackMode: 1 }) })
+      .askFromSidebar({ topic: 'request:submitsOn' }, FROM_TAB_SENDER), false);
+})();
+
+(function sidebarSubmitPullsAndUploads() {
+  const ctx = loadBackground({
+    localConfig: submitConfig({ feedbackMode: 1 }),
+    answerTab: () => ({ trigger: 'sidebar' }),
+    remoteAnswer: () => ({ status: 201 }),
+  });
+  eq('sidebar submit: a submit whose file the inbox creates answers "uploaded"',
+    ctx.askFromSidebar(SIDEBAR_SUBMIT), 'uploaded');
+  eq('sidebar submit: the worker requests a redacted capture from the tab the submit holds, with the trigger sidebar, the version, the mark, and the remarks',
+    ctx.tabSends.map((s) => [s.tabId, s.msg]),
+    [[SIDEBAR_SUBMIT_TAB, { topic: 'request:redactedCapture', version: '1.2.3', trigger: 'sidebar',
+      mark: 'looks-wrong', remarks: 'It rounds 4.2M to 4M.', screenshot: undefined }]]);
+  eq('sidebar submit: the worker writes one file to the inbox', ctx.remoteCalls.map((c) => INBOX_PATH.test(c.url)), [true]);
+
+  const CASES = [
+    ['at feedback mode 0', { localConfig: submitConfig({ feedbackMode: 0 }) }, SIDEBAR_SUBMIT, {}, 'off', 0, 0],
+    ['with no local configuration file', { localConfig: null }, SIDEBAR_SUBMIT, {}, 'off', 0, 0],
+    ['with no inbox token', { localConfig: submitConfig({ feedbackMode: 1, inboxToken: '' }) }, SIDEBAR_SUBMIT, {}, 'no-inbox', 0, 0],
+    ['when the tab answers null', { answerTab: () => null }, SIDEBAR_SUBMIT, {}, 'no-capture', 1, 0],
+    ['when no tab answers', {}, SIDEBAR_SUBMIT, {}, 'no-capture', 1, 0],
+    ['when the inbox answers 401', { answerTab: () => ({}), remoteAnswer: () => ({ status: 401 }) }, SIDEBAR_SUBMIT, {}, 'failed', 1, 1],
+    ['when the call to the inbox fails', { answerTab: () => ({}) }, SIDEBAR_SUBMIT, {}, 'failed', 1, 1],
+    ['from a tab', { answerTab: () => ({}), remoteAnswer: () => ({ status: 201 }) }, SIDEBAR_SUBMIT, FROM_TAB_SENDER, 'no-capture', 0, 0],
+    ['that holds no tab', { answerTab: () => ({}), remoteAnswer: () => ({ status: 201 }) },
+      Object.assign({}, SIDEBAR_SUBMIT, { tabId: null }), {}, 'no-capture', 0, 0],
+  ];
+  for (const [label, options, submit, sender, outcome, tabSends, remoteCalls] of CASES) {
+    const worker = loadBackground(Object.assign({ localConfig: submitConfig({ feedbackMode: 1 }) }, options));
+    eq(`sidebar submit: a submit ${label} answers "${outcome}", after ${tabSends} tab requests and ${remoteCalls} calls to the inbox`,
+      [worker.askFromSidebar(submit, sender), worker.tabSends.length, worker.remoteCalls.length],
+      [outcome, tabSends, remoteCalls]);
+  }
+})();
+
+(function sidebarSubmitWithAScreenshotWritesASecondFile() {
+  const record = { taken: true, format: 'jpeg', chars: CAPTURE_SHOT_DATA_URL.length };
+  const withShot = (dataUrl) => Object.assign({}, SIDEBAR_SUBMIT, { screenshot: { dataUrl, record } });
+  const stemOf = (call) => call.url.replace(/\.[a-z]+$/, '');
+  const extensionOf = (call) => call.url.slice(call.url.lastIndexOf('.'));
+
+  const ctx = loadBackground({
+    localConfig: submitConfig({ feedbackMode: 1 }), answerTab: () => ({}), remoteAnswer: () => ({ status: 201 }),
+  });
+  eq('sidebar screenshot: a submit with a JPEG image whose two files the inbox creates answers "uploaded"',
+    ctx.askFromSidebar(withShot(CAPTURE_SHOT_DATA_URL)), 'uploaded');
+  eq('sidebar screenshot: the request to the tab holds the record of the take and no image',
+    ctx.tabSends.map((s) => s.msg.screenshot), [record]);
+  eq('sidebar screenshot: the worker writes the capture, then the image beside it under the same name',
+    [ctx.remoteCalls.map(extensionOf), ctx.remoteCalls.length === 2 && stemOf(ctx.remoteCalls[0]) === stemOf(ctx.remoteCalls[1]),
+      INBOX_PATH.test(ctx.remoteCalls[0].url)],
+    [['.json', '.jpg'], true, true]);
+  eq('sidebar screenshot: the image file holds the Base64 text of the data URL',
+    ctx.remoteCalls[1] && JSON.parse(ctx.remoteCalls[1].init.body).content, 'QUJDREVGRw==');
+  eq('sidebar screenshot: each created file ends in one debug row holding its size',
+    workerRows(ctx),
+    [['debug', 'Dynamic Rounding: redacted capture uploaded · chars: 2'],
+     ['debug', 'Dynamic Rounding: screenshot uploaded · chars: 12']]);
+
+  const CASES = [
+    ['an image the inbox answers 500 for', CAPTURE_SHOT_DATA_URL, (url) => ({ status: url.endsWith('.jpg') ? 500 : 201 }), 'failed', ['.json', '.jpg']],
+    ['a capture the inbox answers 500 for', CAPTURE_SHOT_DATA_URL, () => ({ status: 500 }), 'failed', ['.json']],
+    ['a data URL of another image type', 'data:image/png;base64,QUJD', () => ({ status: 201 }), 'uploaded', ['.json']],
+    ['a data URL with text after the image', CAPTURE_SHOT_DATA_URL + '\nZebra', () => ({ status: 201 }), 'uploaded', ['.json']],
+    ['an image that is not text', 42, () => ({ status: 201 }), 'uploaded', ['.json']],
+  ];
+  for (const [label, dataUrl, remoteAnswer, outcome, files] of CASES) {
+    const worker = loadBackground({ localConfig: submitConfig({ feedbackMode: 1 }), answerTab: () => ({}), remoteAnswer });
+    eq(`sidebar screenshot: a submit with ${label} answers "${outcome}" and calls the inbox for ${files.join(' and ')}`,
+      [worker.askFromSidebar(withShot(dataUrl)), worker.remoteCalls.map(extensionOf)],
+      [outcome, files]);
   }
 })();
 
@@ -773,17 +925,17 @@ function rebuildSeed(nodes, kind) {
   for (const [label, localConfig, pulls] of CASES) {
     const ctx = loadBackground({ localConfig });
     ctx.listeners.message(FAULT, FROM_TAB, () => {});
-    eq(`placement fault: with ${label}, a fault ${pulls ? 'requests a redacted capture holding the place and the code' : 'starts no request'}`,
+    eq(`placement fault: with ${label}, a fault ${pulls ? 'requests a redacted capture holding the place, and the code as its trigger' : 'starts no request'}`,
       ctx.tabSends.map((s) => [s.tabId, s.msg]),
-      pulls ? [[WORKER_HARNESS_TAB, { topic: 'request:redactedCapture', version: '1.2.3', place: 2, code: 'covered' }]] : []);
+      pulls ? [[WORKER_HARNESS_TAB, { topic: 'request:redactedCapture', version: '1.2.3', trigger: 'covered', place: 2 }]] : []);
   }
   const noTab = loadBackground({ localConfig: submitConfig({ feedbackMode: 2 }) });
   noTab.listeners.message(FAULT, {}, () => {});
   eq('placement fault: a fault from no tab starts no request', noTab.tabSends, []);
   const menu = loadBackground({ localConfig: submitConfig({ feedbackMode: 2 }) });
   menu.listeners.menuClicked(SUBMIT_CLICK, { id: WORKER_HARNESS_TAB });
-  eq('placement fault: a menu submit\'s request holds the version, and no place and no code',
-    menu.tabSends.map((s) => s.msg), [{ topic: 'request:redactedCapture', version: '1.2.3' }]);
+  eq('placement fault: a menu submit\'s request holds the version and the trigger menu, and no place',
+    menu.tabSends.map((s) => s.msg), [{ topic: 'request:redactedCapture', version: '1.2.3', trigger: 'menu' }]);
 })();
 
 (function redactedCaptureNamesTheFaultedTableAndTheTrigger() {
@@ -795,8 +947,8 @@ function rebuildSeed(nodes, kind) {
       ctx.contextmenuHandler({ target: faulted.cell(0, 1) });
       ctx.contextmenuHandler({ target: clicked.cell(0, 1) });
       const place = ctx.model.getRegisteredTables().indexOf(faulted.table);
-      const placed = ctx.ask({ topic: 'request:redactedCapture', place, code: 'covered' });
-      const menu = ctx.ask({ topic: 'request:redactedCapture' });
+      const placed = ctx.ask({ topic: 'request:redactedCapture', place, trigger: 'covered' });
+      const menu = ctx.ask({ topic: 'request:redactedCapture', trigger: 'menu' });
       eq(`placement fault: on a ${kind === 'grid' ? 'grid' : 'native table'}, the redacted capture's subject is the faulted table and its trigger is the code, and a menu request's subject is the table under the last right-click with the trigger menu`,
         [placed.subject.rowCount, placed.trigger, menu.subject.rowCount, menu.trigger],
         [3, 'covered', 2, 'menu']);

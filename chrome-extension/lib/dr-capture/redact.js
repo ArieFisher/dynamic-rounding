@@ -4,8 +4,7 @@
  * DynamicRounding lib/dr-capture package: the redacted capture.
  *
  * redactCapture() builds the redacted capture a submit sends, from the
- * capture state that the content script's state pull answer holds. It builds
- * a new object from the redaction shape alone: a field the shape does not
+ * capture state and the submit's request. It builds a new object from the redaction shape alone: a field the shape does not
  * list never leaves the content script, and each field holds a value of its
  * kind or null. docs/design.md ("Feedback mode") holds the reasons.
  *
@@ -18,6 +17,8 @@
  *   "host"               a host name or an IP address, in lower case
  *   "text"               redacted text: { text, length }
  *   "plain"              text that holds no page text, cut to its limit
+ *   "remarks"            the remarks as the person typed them, cut to their
+ *                        limit
  *   "class"              a class name the extension itself writes or reads
  *   "version"            the extension's version, as the manifest writes it
  *   "settings"           table settings: each option of the settings
@@ -50,6 +51,8 @@ const REDACTED_SEED_TEXT_CAP = 4000;
 
 // The log buffer cuts a row's text and stack trace at this length.
 const REDACTED_PLAIN_LIMIT = DR_LOG.TEXT_LIMIT;
+// The product manager's choice of 2026-12-04.
+const REDACTED_REMARKS_LIMIT = 2000;
 // A text option other than the range expression holds one word from a sidebar
 // list, such as a granularity. An estimate: no such word runs past 20 letters.
 const REDACTED_SETTING_WORD_PATTERN = /^[a-z]{1,20}$/;
@@ -73,7 +76,7 @@ const REDACTED_HOST_LIMIT = 253;
 const REDACTED_HOST_PATTERN = /^(?:[a-z0-9-]+\.)*[a-z0-9-]+$|^\[[0-9a-f:.]+\]$/;
 
 const REDACTION_SHAPE = /* redaction-shape:begin */ {
-  "shapeVersion": 5,
+  "shapeVersion": 6,
   "records": {
     "box": { "fields": {
       "top": "number", "left": "number", "width": "number", "height": "number"
@@ -152,7 +155,6 @@ const REDACTION_SHAPE = /* redaction-shape:begin */ {
   },
   "capture": { "fields": {
     "shapeVersion": "number",
-    "captureFormat": "number",
     "version": "version",
     "page": { "fields": {
       "host": "host",
@@ -170,7 +172,12 @@ const REDACTION_SHAPE = /* redaction-shape:begin */ {
       "cellsCut": { "words": ["cell-cap", "char-cap"] },
       "placement": "placement"
     } },
-    "trigger": { "words": ["menu", "spot-mismatch", "covered", "hidden-on-visible-spot", "left-behind"] },
+    "trigger": { "words": ["menu", "sidebar", "spot-mismatch", "covered", "hidden-on-visible-spot", "left-behind"] },
+    "mark": { "words": ["looks-right", "not-sure", "looks-wrong"] },
+    "remarks": "remarks",
+    "screenshot": { "fields": {
+      "taken": "boolean", "format": { "words": ["jpeg"] }, "chars": "number"
+    } },
     "seed": { "list": "seedNode" },
     "seedCut": { "words": ["element-cap", "text-cap", "char-cap"] },
     "elementChain": { "list": "element" },
@@ -186,12 +193,8 @@ const REDACTION_SHAPE = /* redaction-shape:begin */ {
 // library writes in lower case and reads in any case, and one for the rest.
 // Three single letters have no list: the exponent's "E" between digits, which
 // the number reader's conversion reads, and the "T" and "Z" of an ISO
-// date-time, which the date reader's pattern holds. Built on the first call,
-// because the sidebar loads this file without the number library's date and
-// in-text files.
-let keptWordPatterns = null;
-function keptWords() {
-  if (keptWordPatterns) return keptWordPatterns;
+// date-time, which the date reader's pattern holds.
+const KEPT_WORD_PATTERNS = (function () {
   const letterSigns = CURRENCY_SIGNS.filter((sign) => /\p{L}/u.test(sign)).map(escapeRegexSource);
   // A whole word, with no letter on either side.
   const wholeWord = (source) => '(?<!\\p{L})(?:' + source + ')(?!\\p{L})';
@@ -199,7 +202,7 @@ function keptWords() {
   // AM/PM goes here too, so the word "am" in a sentence stays redacted.
   const suffixes = [MAGNITUDE_SUFFIX_ALTERNATION, anyCaseSource(ORDINAL_SUFFIXES),
     MERIDIEM_SOURCE.replace('\\s*', '')];
-  keptWordPatterns = [
+  return [
     new RegExp(wholeWord(MONTH_NAME_PATTERN + '|' + ISBN_PREFIX_PATTERN) +
       '|(?<!\\p{L})(?:' + WEB_ADDRESS_STARTS.join('|') + ')', 'giu'),
     new RegExp(wholeWord([ERA_MARKER, LOCAL_HOST_NAME].concat(CURRENCY_CODES, letterSigns).join('|')) +
@@ -210,8 +213,7 @@ function keptWords() {
       // The quarter's "Q" before its digit.
       '|(?<!\\p{L})[Qq](?=[1-4](?!\\p{Nd}))', 'gu'),
   ];
-  return keptWordPatterns;
-}
+})();
 
 // The class a redacted character takes, or null for a character that stays
 // as written. A symbol whose NFKC form holds a letter (a circled or
@@ -233,7 +235,7 @@ function redactedText(text) {
   const head = Array.from(text.slice(0, 2 * (REDACTED_TEXT_LIMIT + REDACTED_TEXT_MARGIN)))
     .slice(0, REDACTED_TEXT_LIMIT + REDACTED_TEXT_MARGIN).join('');
   const kept = new Set();
-  for (const pattern of keptWords()) {
+  for (const pattern of KEPT_WORD_PATTERNS) {
     for (const match of head.matchAll(pattern)) {
       for (let i = match.index; i < match.index + match[0].length; i++) kept.add(i);
     }
@@ -281,6 +283,7 @@ function redactByShape(kind, value) {
         REDACTED_HOST_PATTERN.test(value) ? value : null;
     case 'text': return redactedText(value);
     case 'plain': return typeof value === 'string' ? value.slice(0, REDACTED_PLAIN_LIMIT) : null;
+    case 'remarks': return typeof value === 'string' ? value.slice(0, REDACTED_REMARKS_LIMIT) : null;
     case 'version': return typeof value === 'string' && REDACTED_VERSION_PATTERN.test(value) ? value : null;
     case 'settings': return redactedSettings(value);
     case 'class': return typeof value === 'string' && isRedactedSeedClass(value) ? value : null;
@@ -377,7 +380,9 @@ function hostOf(url) {
   }
 }
 
-function redactCapture(captureState, { subjectIndex, trigger, version, elementChain, elementChainCut, seed }) {
+function redactCapture(captureState, {
+  subjectIndex, trigger, version, mark, remarks, screenshot, elementChain, elementChainCut, seed,
+}) {
   const table = typeof subjectIndex === 'number' ? captureState.tables[subjectIndex] || null : null;
   const cells = table && Array.isArray(table.cells) ? table.cells : null;
   const subject = table && Object.assign({}, table, {
@@ -387,11 +392,13 @@ function redactCapture(captureState, { subjectIndex, trigger, version, elementCh
   const page = captureState.page || {};
   const redacted = redactByShape(REDACTION_SHAPE.capture, {
     shapeVersion: REDACTION_SHAPE.shapeVersion,
-    captureFormat: captureState.captureFormat,
     version,
     page: { host: hostOf(page.url), viewport: page.viewport },
     subject,
     trigger,
+    mark,
+    remarks,
+    screenshot,
     seed: seed ? seed.nodes : null,
     seedCut: seed ? seed.cut : null,
     elementChain,

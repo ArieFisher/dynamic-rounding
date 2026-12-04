@@ -312,7 +312,7 @@
       background: #fff;
       cursor: pointer;
     }
-    .capture-actions #captureSave {
+    .capture-actions #captureSubmit {
       background: #1a73e8;
       border-color: #1a73e8;
       color: #fff;
@@ -420,7 +420,7 @@
 
   <div class="status" id="status">Right-click a table to connect it here.</div>
 
-  <div class="section" id="captureSection">
+  <div class="section" id="captureSection" hidden>
     <div class="capture-marks" aria-label="Capture mark">
       <button type="button" class="capture-mark" data-mark="looks-right" aria-pressed="false" title="Looks right">&#128077;</button>
       <button type="button" class="capture-mark" data-mark="not-sure" aria-pressed="false" title="Not sure">&#129300;</button>
@@ -430,9 +430,8 @@
       <label class="capture-field">Remarks
         <textarea id="captureRemarks" rows="3"></textarea>
       </label>
-      <div id="captureSizeWarning" class="help-text" hidden></div>
       <div class="capture-actions">
-        <button type="button" id="captureSave">Save capture</button>
+        <button type="button" id="captureSubmit">Submit</button>
         <button type="button" id="captureCancel">Cancel</button>
       </div>
     </div>
@@ -443,10 +442,6 @@
   <script src="lib/dr-number/rounding.js"></script>
   <script src="lib/dr-number/reader.js"></script>
   <script src="lib/dr-number/write-back.js"></script>
-  <script src="lib/dr-capture/state.js"></script>
-  <script src="lib/dr-capture/render.js"></script>
-  <script src="lib/dr-capture/redact.js"></script>
-  <script src="lib/dr-capture/index.js"></script>
   <script src="app/bus.js"></script>
   <script src="sidebar.js"></script>
 </body>

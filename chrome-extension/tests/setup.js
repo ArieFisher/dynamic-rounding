@@ -130,17 +130,11 @@ globalThis.DR_NUMBER = DR_NUMBER;
 // Expose the log buffer (lib/dr-log) for the dr-log test suite.
 globalThis.DR_LOG = DR_LOG;
 // Expose the capture state serializer (lib/dr-capture) and content.js's
-// answer to request:captureState for the capture test suites.
+// read of the capture state for the capture test suites.
 globalThis.collectCaptureState = collectCaptureState;
-globalThis.buildCaptureStateResponse = buildCaptureStateResponse;
-// Expose the capture format version so the capture-settings tests can pin the
-// state's captureFormat against the source of truth instead of a literal.
-globalThis.CAPTURE_FORMAT = CAPTURE_FORMAT;
+globalThis.readCaptureState = readCaptureState;
 // Expose the lib/dr-capture package object, mirroring DR_NUMBER above.
 globalThis.DR_CAPTURE = DR_CAPTURE;
-// Expose the renderer's glyph map so the glyph pin can compare it against
-// the sidebar's buttons.
-globalThis.CAPTURE_MARK_GLYPHS = CAPTURE_MARK_GLYPHS;
 // Expose table pillbox infrastructure for tests
 globalThis.tablePillboxViews = tablePillboxViews;
 // tablePillboxStyleInjected is a let; expose a getter/setter so tests can reset it.

@@ -5127,17 +5127,18 @@ TSLA,75,"248.09","18,606.75"
           Press it again to move them back.</li>
         <li><b>Scroll the page itself.</b> Expect: the table pillboxes in view move
           with the area.</li>
-        <li><b>Scroll the area until the native table's top is in view and the grid
-          sits below the area's bottom edge. Right-click the native table, open the
-          sidebar, and save a capture.</b> Expect: the capture's "Table pillbox
-          placement" section shows the window's size and scroll offset, and one
-          entry for each table the page registered. The native table's entry,
-          marked "bound", reads "shown", with a drawn box whose left and top sit
-          12 pixels left of and above its spot, and the area among the boxes around
-          the table, with overflow "auto / auto". The grid's entry reads "hidden",
-          computed now as "hide (clipped)", with no drawn box. A failure shows a
-          registered table with no entry, or a drawn box away from its spot while
-          the table pillbox sits on its table.</li>
+        <li><b>With feedback mode 1 set, as the Feedback mode section of the
+          extension's README states, scroll the area until the native table's top
+          is in view. Right-click the native table, open the sidebar, press a mark
+          button, and press "Submit".</b> Expect: the status line shows
+          "Submitted.", and the newest file in the inbox holds the trigger
+          "sidebar", the mark, and, under "page", the window's size and scroll
+          offset. Its subject is the native table, and the subject's placement
+          record holds "shown" as true, a drawn box whose left and top sit 12
+          pixels left of and above its spot, and the area among the boxes around
+          the table, with both overflow values "auto". A failure shows a null
+          placement record, or a drawn box away from its spot while the table
+          pillbox sits on its table.</li>
       </ol>
     </details>
 
