@@ -3966,16 +3966,15 @@ const WORKER_HARNESS_ORIGIN = 'chrome-extension://worker-harness/';
 // message; by default nothing answers. The fetch stand-in serves the
 // extension's own files and records any other call in remoteCalls, with its
 // address and options. remoteAnswer returns the response to one remote call,
-// or the name of an error to fail the call with; by default, and whenever it
-// returns undefined, the call fails with a TypeError. The result holds each
-// tab send, each listener the worker registered (listeners.installed among
-// them), each menu item the install listener created, each remote call, and
-// each console call.
+// or an error to fail the call with; by default the call fails with a
+// TypeError. The result holds each tab send, each listener the worker
+// registered (listeners.installed among them), each menu item the install
+// listener created, each remote call, and each console call.
 function loadBackground({
   sidePanel = { open: () => Promise.resolve() },
   localConfig = null,
   answerTab = () => undefined,
-  remoteAnswer = () => undefined,
+  remoteAnswer = () => new TypeError('remote call in the worker harness'),
 } = {}) {
   const bgSrc = fs.readFileSync(path.join(__dirname, 'background.js'), 'utf8');
   const tabSends = [];
@@ -3983,22 +3982,14 @@ function loadBackground({
   const created = [];
   const remoteCalls = [];
   const consoleCalls = [];
-  // The worker's own realm, so a failed call fails with that realm's
-  // TypeError, which the log module's error type check reads, as in Chrome.
-  const realm = vm.createContext({});
-  const RealmTypeError = vm.runInContext('TypeError', realm);
-  const RealmError = vm.runInContext('Error', realm);
-  const namedError = (name) => Object.assign(new RealmError('remote call in the worker harness'), { name });
   const fetchStub = (url, init) => {
     if (!String(url).startsWith(WORKER_HARNESS_ORIGIN)) {
       remoteCalls.push({ url, init });
       const response = remoteAnswer(url, init);
-      if (response === undefined) return settledThenable(false, new RealmTypeError('remote call in the worker harness'));
-      if (typeof response === 'string') return settledThenable(false, namedError(response));
-      return settledThenable(true, response);
+      return settledThenable(!(response instanceof Error), response);
     }
     if (url !== WORKER_HARNESS_ORIGIN + 'config.local.json' || localConfig === null) {
-      return settledThenable(false, new RealmTypeError('Failed to fetch'));
+      return settledThenable(false, new TypeError('Failed to fetch'));
     }
     return settledThenable(true, {
       ok: true,
@@ -4034,10 +4025,10 @@ function loadBackground({
   const consoleStub = { warn: record('warn'), debug: record('debug'), info: record('info'),
     error: record('error'), log: record('log') };
   // The sandbox starts empty, so Node's own versions stand in for the browser
-  // globals the upload reads.
-  vm.compileFunction(sourceByName('lib/dr-log/index.js') + '\n' + busCode + '\n' + bgSrc,
-    ['chrome', 'console', 'importScripts', 'fetch', 'crypto', 'TextEncoder', 'btoa', 'AbortSignal'],
-    { parsingContext: realm })(
-    chromeStub, consoleStub, importScripts, fetchStub, crypto, TextEncoder, btoa, AbortSignal);
+  // globals the upload reads. The suite's own Error goes in too, so the log
+  // module's instanceof check matches the errors the fetch stand-in fails with.
+  isolatedFunction('chrome', 'console', 'importScripts', 'fetch', 'crypto', 'TextEncoder', 'btoa',
+    'AbortSignal', 'Error', sourceByName('lib/dr-log/index.js') + '\n' + busCode + '\n' + bgSrc)(
+    chromeStub, consoleStub, importScripts, fetchStub, crypto, TextEncoder, btoa, AbortSignal, Error);
   return { tabSends, listeners, created, remoteCalls, consoleCalls };
 }

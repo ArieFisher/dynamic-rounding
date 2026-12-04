@@ -406,11 +406,9 @@ const submitConfig = (fields) => JSON.stringify(Object.assign(
 })();
 
 (function menuSubmitPullsWithoutToggling() {
-  const capture = redactCapture(redactionFixtureState(), ON_SUBJECT);
-
   const answered = loadBackground({
     localConfig: submitConfig({ feedbackMode: 1 }),
-    answerTab: (msg) => (msg.topic === 'request:redactedCapture' ? capture : undefined),
+    answerTab: () => ({ trigger: 'menu' }),
   });
   answered.listeners.menuClicked(SUBMIT_CLICK, { id: WORKER_HARNESS_TAB });
   eq('menu submit: a submit click sends no toggle, so the table\'s on/off value does not change',
@@ -441,8 +439,9 @@ const decodedUpload = (call) => JSON.parse(Buffer.from(JSON.parse(call.init.body
     remoteAnswer: () => ({ status: 201 }),
   });
   ctx.listeners.menuClicked(SUBMIT_CLICK, { id: WORKER_HARNESS_TAB });
-  const call = ctx.remoteCalls[0] || { url: '', init: { headers: {}, body: '{}' } };
   eq('upload: a menu submit makes one call', ctx.remoteCalls.length, 1);
+  if (ctx.remoteCalls.length !== 1) return;
+  const call = ctx.remoteCalls[0];
   eq('upload: the call puts one new file under captures/<date>/<time>-<8 hex>.json in the inbox repository',
     [call.init.method, INBOX_PATH.test(call.url)], ['PUT', true]);
   eq('upload: the call carries the token in its Authorization header alone',
@@ -477,8 +476,9 @@ const decodedUpload = (call) => JSON.parse(Buffer.from(JSON.parse(call.init.body
     ['a 401 answer', () => ({ status: 401 }), 'Dynamic Rounding: upload failed · status: 401'],
     ['a 404 answer', () => ({ status: 404 }), 'Dynamic Rounding: upload failed · status: 404'],
     ['a 422 answer', () => ({ status: 422 }), 'Dynamic Rounding: upload failed · status: 422'],
-    ['a failed call', () => undefined, 'Dynamic Rounding: error · step: upload · error: TypeError'],
-    ['a call past the time limit', () => 'TimeoutError', 'Dynamic Rounding: error · step: upload · error: TimeoutError'],
+    ['a failed call', () => new TypeError('failed'), 'Dynamic Rounding: error · step: upload · error: TypeError'],
+    ['a call past the time limit', () => Object.assign(new Error('timeout'), { name: 'TimeoutError' }),
+      'Dynamic Rounding: error · step: upload · error: TimeoutError'],
   ];
   for (const [label, remoteAnswer, row] of CASES) {
     const ctx = loadBackground({
@@ -526,7 +526,7 @@ const decodedUpload = (call) => JSON.parse(Buffer.from(JSON.parse(call.init.body
     ctx.listeners.menuClicked(Object.assign({}, SUBMIT_CLICK, frame), { id: WORKER_HARNESS_TAB });
     eq(`menu submit: a submit click with ${label} ${pulls ? 'requests a redacted capture' : 'sends nothing and writes one submit dropped row'}`,
       [ctx.tabSends.map((s) => s.msg.topic),
-        ctx.consoleCalls.filter((c) => c.text.includes('submit dropped')).map((c) => [c.level, c.text])],
+        workerRows(ctx).filter(([, text]) => text.includes('submit dropped'))],
       pulls ? [['request:redactedCapture'], []]
         : [[], [['debug', 'Dynamic Rounding: submit dropped · reason: embedded-frame']]]);
   }

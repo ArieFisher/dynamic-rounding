@@ -16,12 +16,11 @@ const LOCAL_CONFIGURATION_FILE = "config.local.json";
 
 // Read on each use, because the service worker holds no state (docs/design.md).
 // Written as a then chain with no await: the test suite reads the result
-// within the call, through a fetch stand-in that settles at once. Answers the
-// parsed file, or null for a missing or unreadable file.
+// within the call, through a fetch stand-in that settles at once.
 function readLocalConfiguration() {
   return fetch(chrome.runtime.getURL(LOCAL_CONFIGURATION_FILE))
     .then((response) => (response.ok ? response.json() : null))
-    .then((config) => (config && typeof config === 'object' ? config : null), () => null);
+    .then((config) => config, () => null);
 }
 
 function feedbackModeOf(config) {
@@ -83,11 +82,9 @@ function pullRedactedCapture(tabId, request, minMode) {
 // which would turn the call's address into another one.
 const INBOX_REPO_PATTERN = /^[A-Za-z0-9-]+\/(?!\.\.?$)[A-Za-z0-9._-]+$/;
 // An estimate: a redacted capture stays under one megabyte, which GitHub
-// takes well within this time. At the limit the call fails with a warn row.
+// takes well within this time.
 const INBOX_UPLOAD_TIMEOUT_MS = 30000;
 
-// The inbox repository and token from the local configuration file, or null
-// when either is missing or malformed.
 function inboxOf(config) {
   const repo = config.inboxRepo;
   const token = config.inboxToken;
@@ -97,8 +94,7 @@ function inboxOf(config) {
   return { repo, token };
 }
 
-// The file's name in the inbox: captures/YYYY-MM-DD/HHMMSS-<8 hex>.json, in
-// UTC. The random part keeps two captures in one second apart, since GitHub
+// The random part keeps two captures in one second apart, since GitHub
 // refuses to create a file whose path exists.
 function inboxPath(now) {
   const iso = now.toISOString();
@@ -115,33 +111,27 @@ function base64Utf8(text) {
   return btoa(binary);
 }
 
-// One call per capture: no retry, no queue, nothing stored (docs/design.md,
-// "Feedback mode"). The token goes into this call's header alone, never into
-// a message or a log row. The try covers the steps before the call, so a
-// throw there writes the same warn row as a failed call.
+// docs/design.md, "Feedback mode", holds the rules for this call.
 function uploadRedactedCapture(inbox, capture) {
-  try {
-    const body = JSON.stringify(capture);
-    fetch('https://api.github.com/repos/' + inbox.repo + '/contents/' + inboxPath(new Date()), {
-      method: 'PUT',
-      headers: {
-        Authorization: 'Bearer ' + inbox.token,
-        Accept: 'application/vnd.github+json',
-        'X-GitHub-Api-Version': '2022-11-28',
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({ message: 'Add a redacted capture', content: base64Utf8(body) }),
-      signal: AbortSignal.timeout(INBOX_UPLOAD_TIMEOUT_MS),
-    }).then((response) => {
-      if (response.status === 201) {
-        DR_LOG.debug(DR_LOG.formatRow('redacted capture uploaded', { chars: body.length }));
-      } else {
-        DR_LOG.warn(DR_LOG.formatRow('upload failed', { status: response.status }));
-      }
-    }, (e) => DR_LOG.warnError('upload', e));
-  } catch (e) {
-    DR_LOG.warnError('upload', e);
-  }
+  const body = JSON.stringify(capture);
+  const chars = body.length;
+  fetch('https://api.github.com/repos/' + inbox.repo + '/contents/' + inboxPath(new Date()), {
+    method: 'PUT',
+    headers: {
+      Authorization: 'Bearer ' + inbox.token,
+      Accept: 'application/vnd.github+json',
+      'X-GitHub-Api-Version': '2022-11-28',
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ message: 'Add a redacted capture', content: base64Utf8(body) }),
+    signal: AbortSignal.timeout(INBOX_UPLOAD_TIMEOUT_MS),
+  }).then((response) => {
+    if (response.status === 201) {
+      DR_LOG.debug(DR_LOG.formatRow('redacted capture uploaded', { chars }));
+    } else {
+      DR_LOG.warn(DR_LOG.formatRow('upload failed', { status: response.status }));
+    }
+  }, (e) => DR_LOG.warnError('upload', e));
 }
 
 // The content script publishes a placement fault at every feedback mode, so it
