@@ -427,12 +427,14 @@ function makeTablePillboxTestTable(rowsOrCells, extra) {
 
 // A planted record gets an observer stub, so the view's teardown runs on it
 // unchanged.
-// views is the view's map from table to { button, resizeObserver }.
+// views is the view's map from table to its view record.
 function tablePillboxButtons(views) {
   return {
     has: (table) => views.has(table),
     get: (table) => (views.has(table) ? views.get(table).button : undefined),
-    set: (table, button) => views.set(table, { button, resizeObserver: { disconnect() {} } }),
+    set: (table, button) => views.set(table, {
+      button, resizeObserver: { disconnect() {} }, checksRun: 0, faultCodes: new Set(), checkTimer: null,
+    }),
     delete: (table) => views.delete(table),
   };
 }

@@ -2612,3 +2612,149 @@ const PLACEMENT_TABLE_RECT = { top: 200, bottom: 500, left: 100, right: 900, wid
   eq('settings notice: the controller holds no direct table pillbox redraw',
     /syncTablePillbox\(/.test(sourceByName('content.js') || 'syncTablePillbox('), false);
 })();
+
+// ---------------------------------------------------------------------------
+// The placement checks
+// ---------------------------------------------------------------------------
+//
+// The comment on schedulePlacementChecks in table-pillbox-view.js holds what
+// the checks share. Each layout below is drawn once for a native table and once
+// for a grid, and both must give the same codes.
+
+// Runs fn with a table pillbox positioned for a table, a window of 1200 by
+// 900, and these stand-ins: elementFromPoint answers atPoint(x, y), the drawn
+// button sits driftPx away from where the view put it, and the timers collect
+// in `timers`. faults collects every state:placementFault payload.
+function withPlacementCheckLayout({ kind, ancestorSpecs = [], tableRect = PLACEMENT_TABLE_RECT, driftPx = 0,
+  connected = true, atPoint = () => null }, fn) {
+  withClipChain(ancestorSpecs, tableRect, ({ table }) => {
+    table.tagName = kind === 'grid' ? 'DIV' : 'TABLE';
+    table.getAttribute = (name) => (name === 'role' && kind === 'grid' ? 'grid' : null);
+    table.isConnected = connected;
+    const tableParts = [];
+    table.contains = (el) => el === table || tableParts.includes(el);
+    const button = makeDrawnButton();
+    const drawn = button.getBoundingClientRect;
+    button.getBoundingClientRect = () => {
+      const box = drawn();
+      return Object.assign(box, { left: box.left + driftPx });
+    };
+    button.contains = (el) => el === button;
+    const faults = [];
+    const unsubscribe = DR_BUS.subscribe('state:placementFault', (fault) => faults.push(fault));
+    const timers = [];
+    const saved = {
+      setTimeout: global.setTimeout, clearTimeout: global.clearTimeout,
+      elementFromPoint: global.document.elementFromPoint,
+      innerWidth: global.window.innerWidth, innerHeight: global.window.innerHeight,
+    };
+    global.setTimeout = (callback, ms) => { timers.push({ callback, ms, live: true }); return timers.length - 1; };
+    global.clearTimeout = (id) => { if (timers[id]) timers[id].live = false; };
+    global.document.elementFromPoint = atPoint;
+    global.window.innerWidth = 1200;
+    global.window.innerHeight = 900;
+    tablePillboxes.set(table, button);
+    try {
+      positionTablePillbox(table, button);
+      fn({ table, button, tableParts, faults, timers });
+    } finally {
+      tablePillboxes.delete(table);
+      unsubscribe();
+      Object.assign(global, { setTimeout: saved.setTimeout, clearTimeout: saved.clearTimeout });
+      global.document.elementFromPoint = saved.elementFromPoint;
+      global.window.innerWidth = saved.innerWidth;
+      global.window.innerHeight = saved.innerHeight;
+    }
+  });
+}
+
+(function placementChecks_eachCodeHasALayoutThatFailsAndOneThatPasses() {
+  const OTHER = { _name: 'a banner the page draws' };
+  const CLIPPED_RECT = { top: 40, bottom: 400, left: 100, right: 900, width: 800, height: 360 };
+  const OFF_WINDOW_RECT = { top: 200, bottom: 500, left: 1300, right: 2000, width: 700, height: 300 };
+  const PAGE_AREA = [{ overflowX: 'hidden', overflowY: 'auto', box: CLIP_PANEL_BOX }];
+  // elementAt receives the layout's button and the table's one part.
+  const CASES = [
+    ['spot-mismatch', 'a drawn dot 10 px from the spot', { driftPx: 10 }, null, true],
+    ['spot-mismatch', 'a drawn dot 1 px from the spot', { driftPx: 1 }, null, false],
+    ['covered', 'another element at the dot', {}, () => OTHER, true],
+    ['covered', 'the button itself at the dot', {}, (button) => button, false],
+    ['covered', 'another element at a dot outside the window', { tableRect: OFF_WINDOW_RECT }, () => OTHER, false],
+    ['hidden-on-visible-spot', 'a hidden button over the table', { ancestorSpecs: PAGE_AREA, tableRect: CLIPPED_RECT }, (button, part) => part, true],
+    ['hidden-on-visible-spot', 'a hidden button over another element', { ancestorSpecs: PAGE_AREA, tableRect: CLIPPED_RECT }, () => OTHER, false],
+    ['left-behind', 'a button for a table out of the page', { connected: false }, null, true],
+    ['left-behind', 'a button for a table in the page', { connected: true }, null, false],
+  ];
+  for (const kind of ['native', 'grid']) {
+    for (const [code, name, layout, elementAt, fails] of CASES) {
+      let answer = () => null;
+      withPlacementCheckLayout(Object.assign({ kind, atPoint: (x, y) => answer(x, y) }, layout), (ctx) => {
+        const part = { _name: 'a table cell' };
+        ctx.tableParts.push(part);
+        if (elementAt) answer = () => elementAt(ctx.button, part);
+        runPlacementChecks(ctx.table);
+        eq(`placement checks: ${name} on a ${kind === 'grid' ? 'grid' : 'native table'} ${fails ? 'publishes' : 'does not publish'} ${code}`,
+          ctx.faults.map((fault) => fault.code).includes(code), fails);
+      });
+    }
+  }
+})();
+
+(function placementChecks_aFaultHoldsTheCodeAndTheTablesPlaceAndNothingElse() {
+  withPlacementCheckLayout({ kind: 'native', driftPx: 10 }, (ctx) => {
+    const other = { getBoundingClientRect: () => PLACEMENT_TABLE_RECT };
+    DR_MODEL.registerTable(other);
+    DR_MODEL.registerTable(ctx.table);
+    try {
+      runPlacementChecks(ctx.table);
+      eq('placement checks: a fault holds the code and the table\'s place in the registry, and no other field',
+        ctx.faults, [{ code: 'spot-mismatch', place: DR_MODEL.getRegisteredTables().indexOf(ctx.table) }]);
+    } finally {
+      DR_MODEL.unregisterTable(ctx.table);
+      DR_MODEL.unregisterTable(other);
+    }
+  });
+})();
+
+(function placementChecks_boundsPerTable() {
+  withPlacementCheckLayout({ kind: 'native', driftPx: 10 }, (ctx) => {
+    runPlacementChecks(ctx.table);
+    runPlacementChecks(ctx.table);
+    eq('placement checks: one table publishes one fault per code, however often the check runs',
+      ctx.faults.length, 1);
+  });
+  withPlacementCheckLayout({ kind: 'native' }, (ctx) => {
+    let runs = 0;
+    for (let i = 0; i < PLACEMENT_CHECKS_PER_TABLE + 5; i++) {
+      const live = ctx.timers.filter((t) => t.live);
+      if (live.length === 0) break;
+      live[live.length - 1].live = false;
+      live[live.length - 1].callback();
+      runs++;
+      positionTablePillbox(ctx.table, ctx.button);
+    }
+    eq('placement checks: no check runs for a table past 20 checks', runs, PLACEMENT_CHECKS_PER_TABLE);
+  });
+})();
+
+(function placementChecks_aScrollAddsOneSettleWaitAndNoOtherWork() {
+  withPlacementCheckLayout({ kind: 'native' }, (ctx) => {
+    let reads = 0;
+    const read = global.document.elementFromPoint;
+    global.document.elementFromPoint = (...args) => { reads++; return read(...args); };
+    positionTablePillbox(ctx.table, ctx.button);
+    positionTablePillbox(ctx.table, ctx.button);
+    eq('placement checks: a burst of positioning holds one wait of the settle delay, and reads no element at a point',
+      [ctx.timers.filter((t) => t.live).length, ctx.timers[0].ms, reads],
+      [1, DR_DETECTION_SETTINGS.settleDelayMs, 0]);
+  });
+})();
+
+(function placementChecks_changeNothingOnThePage() {
+  withPlacementCheckLayout({ kind: 'native', driftPx: 10, atPoint: () => ({}) }, (ctx) => {
+    const before = JSON.stringify([ctx.button.style, ctx.button.parentElement]);
+    runPlacementChecks(ctx.table);
+    eq('placement checks: a failed check leaves the button\'s style and place unchanged',
+      JSON.stringify([ctx.button.style, ctx.button.parentElement]), before);
+  });
+})();

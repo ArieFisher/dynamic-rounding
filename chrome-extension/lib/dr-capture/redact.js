@@ -47,7 +47,7 @@ const REDACTED_HOST_PATTERN = /^(?:[a-z0-9-]+\.)*[a-z0-9-]+$|^\[[0-9a-f:.]+\]$/;
 const REDACTED_TEXT_KEPT = new Set(['.', ',', '-', '+', '(', ')', '%', '/', ':', '$', ' ']);
 
 const REDACTION_SHAPE = /* redaction-shape:begin */ {
-  "shapeVersion": 3,
+  "shapeVersion": 4,
   "records": {
     "box": { "fields": {
       "top": "number", "left": "number", "width": "number", "height": "number"
@@ -135,6 +135,7 @@ const REDACTION_SHAPE = /* redaction-shape:begin */ {
       "cellsCut": { "words": ["cell-cap", "char-cap"] },
       "placement": "placement"
     } },
+    "trigger": { "words": ["menu", "spot-mismatch", "covered", "hidden-on-visible-spot", "left-behind"] },
     "seed": { "list": "seedNode" },
     "seedCut": { "words": ["element-cap", "text-cap", "char-cap"] },
     "elementChain": { "list": "element" },
@@ -260,7 +261,7 @@ function hostOf(url) {
   }
 }
 
-function redactCapture(captureState, { subjectIndex, elementChain, elementChainCut, seed }) {
+function redactCapture(captureState, { subjectIndex, trigger, elementChain, elementChainCut, seed }) {
   const table = typeof subjectIndex === 'number' ? captureState.tables[subjectIndex] || null : null;
   const cells = table && Array.isArray(table.cells) ? table.cells : null;
   const subject = table && Object.assign({}, table, {
@@ -273,6 +274,7 @@ function redactCapture(captureState, { subjectIndex, elementChain, elementChainC
     captureFormat: captureState.captureFormat,
     page: { host: hostOf(page.url), viewport: page.viewport },
     subject,
+    trigger,
     seed: seed ? seed.nodes : null,
     seedCut: seed ? seed.cut : null,
     elementChain,

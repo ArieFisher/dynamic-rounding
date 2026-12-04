@@ -217,13 +217,13 @@ DR_BUS.respond('request:captureState', () => buildCaptureStateResponse());
 // tell a capped submit from a broken one.
 const REDACTED_CAPTURE_ANSWERS_PER_PAGE = 10;
 let redactedCaptureAnswers = 0;
-DR_BUS.respond('request:redactedCapture', () => {
+DR_BUS.respond('request:redactedCapture', (request) => {
   if (redactedCaptureAnswers === REDACTED_CAPTURE_ANSWERS_PER_PAGE) {
     DR_LOG.debug(DR_LOG.formatRow('redacted capture cap', { answers: redactedCaptureAnswers }));
     redactedCaptureAnswers++;
   }
   if (redactedCaptureAnswers > REDACTED_CAPTURE_ANSWERS_PER_PAGE) return null;
-  const capture = buildRedactedCaptureResponse();
+  const capture = buildRedactedCaptureResponse(request);
   redactedCaptureAnswers++;
   return capture;
 });
@@ -658,8 +658,17 @@ function buildCaptureStateResponse(deps) {
 // subject's place in the registry is its index there. A subject the page
 // removed, or one that never passed the data test, holds no place, and the
 // capture holds the elements above the spot instead.
-function buildRedactedCaptureResponse() {
-  const subject = lastRightClickSubject;
+//
+// The request from a menu submit holds no place, so the subject is the table
+// under the last right-click and the trigger is 'menu'. The request from a
+// placement fault holds the table's place and the fault code. The registry can
+// change between the fault and the request, so the place can name another
+// table; the code shows the trigger, and a recurring fault gets a later capture.
+function buildRedactedCaptureResponse(request) {
+  const { place, code } = request || {};
+  const placed = Number.isInteger(place) ? DR_MODEL.getRegisteredTables()[place] : null;
+  const subject = placed || lastRightClickSubject;
+  const trigger = typeof code === 'string' ? code : 'menu';
   // A redacted capture keeps the subject's placement record alone, so the
   // other tables' placement reads would walk the page for nothing.
   const state = buildCaptureStateResponse({
@@ -668,12 +677,12 @@ function buildRedactedCaptureResponse() {
   const subjectIndex = DR_MODEL.getRegisteredTables().indexOf(subject);
   if (subjectIndex !== -1) {
     return DR_CAPTURE.redactCapture(state, {
-      subjectIndex, elementChain: null, elementChainCut: null, seed: DR_CAPTURE.readSeedNodes(subject),
+      subjectIndex, trigger, elementChain: null, elementChainCut: null, seed: DR_CAPTURE.readSeedNodes(subject),
     });
   }
   const seedSubject = nearestTableElementAround(lastRightClickedElement);
   return DR_CAPTURE.redactCapture(state, Object.assign(
-    { subjectIndex: null, seed: seedSubject && DR_CAPTURE.readSeedNodes(seedSubject) },
+    { subjectIndex: null, trigger, seed: seedSubject && DR_CAPTURE.readSeedNodes(seedSubject) },
     readElementChain(lastRightClickedElement)));
 }
 
