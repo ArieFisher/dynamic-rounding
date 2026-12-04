@@ -289,8 +289,10 @@ function runPlacementChecks(table) {
   for (const code of findPlacementFaultCodes(table, view)) {
     if (view.faultCodes.has(code)) continue;
     view.faultCodes.add(code);
+    // A table outside the registry has no place, and the capture would name
+    // the table under the last right-click instead.
     const place = DR_MODEL.getRegisteredTables().indexOf(table);
-    DR_BUS.publish('state:placementFault', { code, place: place === -1 ? null : place });
+    if (place !== -1) DR_BUS.publish('state:placementFault', { code, place });
   }
 }
 

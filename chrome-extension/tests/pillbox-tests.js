@@ -2654,10 +2654,12 @@ function withPlacementCheckLayout({ kind, ancestorSpecs = [], tableRect = PLACEM
     global.window.innerWidth = 1200;
     global.window.innerHeight = 900;
     tablePillboxes.set(table, button);
+    DR_MODEL.registerTable(table);
     try {
       positionTablePillbox(table, button);
       fn({ table, button, tableParts, faults, timers });
     } finally {
+      DR_MODEL.unregisterTable(table);
       tablePillboxes.delete(table);
       unsubscribe();
       Object.assign(global, { setTimeout: saved.setTimeout, clearTimeout: saved.clearTimeout });
@@ -2704,15 +2706,22 @@ function withPlacementCheckLayout({ kind, ancestorSpecs = [], tableRect = PLACEM
   withPlacementCheckLayout({ kind: 'native', driftPx: 10 }, (ctx) => {
     const other = { getBoundingClientRect: () => PLACEMENT_TABLE_RECT };
     DR_MODEL.registerTable(other);
-    DR_MODEL.registerTable(ctx.table);
     try {
       runPlacementChecks(ctx.table);
       eq('placement checks: a fault holds the code and the table\'s place in the registry, and no other field',
         ctx.faults, [{ code: 'spot-mismatch', place: DR_MODEL.getRegisteredTables().indexOf(ctx.table) }]);
     } finally {
-      DR_MODEL.unregisterTable(ctx.table);
       DR_MODEL.unregisterTable(other);
     }
+  });
+})();
+
+(function placementChecks_aTableOutsideTheRegistryPublishesNothing() {
+  withPlacementCheckLayout({ kind: 'native', driftPx: 10 }, (ctx) => {
+    DR_MODEL.unregisterTable(ctx.table);
+    runPlacementChecks(ctx.table);
+    eq('placement checks: a table outside the registry publishes no fault', ctx.faults, []);
+    DR_MODEL.registerTable(ctx.table);
   });
 })();
 
