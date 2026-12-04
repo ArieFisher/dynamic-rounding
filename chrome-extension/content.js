@@ -667,9 +667,29 @@ function buildRedactedCaptureResponse() {
   });
   const subjectIndex = DR_MODEL.getRegisteredTables().indexOf(subject);
   if (subjectIndex !== -1) {
-    return DR_CAPTURE.redactCapture(state, { subjectIndex, elementChain: null, elementChainCut: null });
+    return DR_CAPTURE.redactCapture(state, {
+      subjectIndex, elementChain: null, elementChainCut: null, seed: DR_CAPTURE.readSeedNodes(subject),
+    });
   }
-  return DR_CAPTURE.redactCapture(state, Object.assign({ subjectIndex: null }, readElementChain(lastRightClickedElement)));
+  const seedSubject = nearestTableElementAround(lastRightClickedElement);
+  return DR_CAPTURE.redactCapture(state, Object.assign(
+    { subjectIndex: null, seed: seedSubject && DR_CAPTURE.readSeedNodes(seedSubject) },
+    readElementChain(lastRightClickedElement)));
+}
+
+// The seed's subject for a spot with no registered table: the element itself
+// or the nearest element above it that is a native table or carries a grid or
+// table role, within the clip walk's cap. Null when none.
+function nearestTableElementAround(target) {
+  if (!target) return null;
+  const isTable = (el) => String(el.tagName).toLowerCase() === 'table' || _carriesGridRole(el);
+  if (isTable(target)) return target;
+  let found = null;
+  walkClipAncestors(target, (el) => {
+    if (isTable(el)) found = el;
+    return !!found;
+  });
+  return found;
 }
 
 function readElementChain(target) {

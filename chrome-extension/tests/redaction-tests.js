@@ -49,6 +49,7 @@
   // check with the old version, and only the review of the diff catches it.
   const SHAPE_VERSIONS = [
     [1, '35ff370d5c85bb819d5fdef8d00f6de33a22a22abbbbb8044feb499da4aacae1'],
+    [2, '491d1e216108cbf67ba5effe58c1878c40ce569b6d3dea4210e51201bcd2c325'],
   ];
   const sortedKeys = (value) => (value && typeof value === 'object' && !Array.isArray(value)
     ? Object.fromEntries(Object.keys(value).sort().map((key) => [key, sortedKeys(value[key])]))
@@ -64,9 +65,9 @@
 
   // Every kind is one the redaction function reads, so no value passes
   // through unchecked.
-  const BASE_KINDS = ['number', 'boolean', 'host', 'text'];
+  const BASE_KINDS = ['number', 'boolean', 'host', 'text', 'class'];
   const unreadable = [];
-  (function walk(kind, at) {
+  const walk = (kind, at) => {
     if (typeof kind === 'string') {
       if (!BASE_KINDS.includes(kind) && !Object.prototype.hasOwnProperty.call(REDACTION_SHAPE.records, kind)) unreadable.push(at);
       return;
@@ -82,9 +83,10 @@
     } else {
       unreadable.push(at);
     }
-  })(REDACTION_SHAPE.capture, 'capture');
+  };
+  walk(REDACTION_SHAPE.capture, 'capture');
   for (const name of Object.keys(REDACTION_SHAPE.records)) {
-    if (!REDACTION_SHAPE.records[name].fields) unreadable.push('records.' + name);
+    walk(REDACTION_SHAPE.records[name], 'records.' + name);
   }
   eq('redaction shape: every kind is a base kind, a record name, a word list, a list, or a record', unreadable, []);
 })();
@@ -289,7 +291,7 @@ function redactionStringsOf(value) {
     ['Aaaa', 'Aaaaa', 'Aaaa', '1,111,111', 'Aaaa', '11,111']);
   // A comparison test: the one difference is the table kind itself.
   const withoutKind = (answer) => answer && Object.assign({}, answer,
-    { subject: Object.assign({}, answer.subject, { kind: null }) });
+    { subject: Object.assign({}, answer.subject, { kind: null }), seed: null });
   eq('redacted capture responder: the same values drawn as a native table and as a grid give the same redacted capture',
     withoutKind(grid), withoutKind(native));
   eq('redacted capture responder: the grid\'s subject is a grid', grid && grid.subject.kind, 'grid');
@@ -455,4 +457,143 @@ const submitConfig = (fields) => JSON.stringify(Object.assign(
   const gitignore = fs.readFileSync(path.join(__dirname, '..', '.gitignore'), 'utf8');
   eq('local configuration file: git ignores it',
     gitignore.split('\n').includes('chrome-extension/config.local.json'), true);
+})();
+
+// --- lib/dr-capture: the redacted seed is built by a bounded walk and copies no page string ---
+
+// The seed's nodes as a fake page, each element a div or the tag the seed
+// holds: the way a person rebuilds a regression fixture from a capture.
+function rebuildSeed(nodes, kind) {
+  const built = nodes.map((node) => {
+    if (node.tag === null) return rwText(node.text.text);
+    const attrs = {};
+    if (node.role) attrs.role = node.role;
+    if (node.scope) attrs.scope = node.scope;
+    if (node.colspan !== null) attrs.colspan = String(node.colspan);
+    if (node.rowspan !== null) attrs.rowspan = String(node.rowspan);
+    if (node.ariaColspan !== null) attrs['aria-colspan'] = String(node.ariaColspan);
+    if (node.ariaRowspan !== null) attrs['aria-rowspan'] = String(node.ariaRowspan);
+    const el = rwEl(node.tag === 'other' ? 'div' : node.tag, attrs, []);
+    for (const name of node.classes) el.classList.add(name);
+    if (kind === 'native') {
+      el.colSpan = node.colspan === null ? 1 : node.colspan;
+      el.rowSpan = node.rowspan === null ? 1 : node.rowspan;
+    }
+    return el;
+  });
+  built.forEach((el, i) => {
+    if (nodes[i].parent !== null) {
+      const parent = built[nodes[i].parent];
+      parent.childNodes.push(el);
+      el.parentNode = parent;
+      el.parentElement = parent;
+    }
+  });
+  return built[0];
+}
+
+(function redactedSeedCopiesNoPageString() {
+  const MARKER = 'zebra9';
+  const comment = { nodeType: 8, nodeValue: MARKER, childNodes: null };
+  const inner = rwEl(MARKER + '-item', {
+    role: MARKER, scope: MARKER, colspan: MARKER, 'aria-rowspan': MARKER, title: MARKER, id: MARKER,
+    'data-x': MARKER, class: MARKER,
+  }, [rwText(MARKER), comment]);
+  inner.classList.add(MARKER + '-class');
+  inner.classList.add(SIMPLIFIED_CLASS);
+  const root = rwEl('table', { 'aria-label': MARKER }, [inner]);
+  const { nodes, cut } = readSeedNodes(root);
+  const redacted = redactCapture(redactionFixtureState(), { subjectIndex: 0, elementChain: null, elementChainCut: null, seed: { nodes, cut } });
+  const json = JSON.stringify(redacted.seed);
+  eq('redacted seed: a marker string in a text, an attribute value, a class name, a tag name, and a comment appears nowhere in the seed',
+    json.toLowerCase().includes(MARKER), false);
+  eq('redacted seed: the seed keeps the extension\'s marker class and the placeholder tag, and the text as redacted text',
+    redacted.seed.map((node) => [node.tag, node.classes, node.text && node.text.text]),
+    [['table', [], null], ['other', [SIMPLIFIED_CLASS], null], [null, null, 'aaaaa1']]);
+})();
+
+(function redactedSeedReadsNoDigitsOfThePagesChoice() {
+  const cell = rwEl('td', { colspan: '72101108108111', rowspan: '70000', 'aria-colspan': '2', 'aria-rowspan': '0' }, []);
+  const read = readSeedNodes(cell).nodes[0];
+  eq('redacted seed: a span outside the HTML limits reads as null and a span inside them stays',
+    [read.colspan, read.rowspan, read.ariaColspan, read.ariaRowspan], [null, null, 2, 0]);
+  eq('redacted seed: a class name the extension does not write or read is null in the shape',
+    redactByShape('class', 'page-chosen'), null);
+})();
+
+(function redactedSeedStopsAtItsCaps() {
+  const build = (count) => rwEl('div', {}, Array.from({ length: count }, () => rwEl('span', {}, [])));
+  const atCap = readSeedNodes(build(REDACTED_SEED_ELEMENT_CAP - 1));
+  eq('redacted seed: a walk over exactly the element cap holds every element',
+    [atCap.nodes.length, atCap.cut], [REDACTED_SEED_ELEMENT_CAP, null]);
+  eq('redacted seed: a walk over more than the element cap holds no nodes and records element-cap',
+    readSeedNodes(build(REDACTED_SEED_ELEMENT_CAP)), { nodes: null, cut: 'element-cap' });
+  const texts = rwEl('div', {}, Array.from({ length: REDACTED_SEED_TEXT_CAP + 1 }, () => rwText('x')));
+  eq('redacted seed: a walk over more than the text piece cap holds no nodes and records text-cap',
+    readSeedNodes(texts), { nodes: null, cut: 'text-cap' });
+  const redacted = redactCapture(redactionFixtureState(), {
+    subjectIndex: 0, elementChain: null, elementChainCut: null, seed: { nodes: null, cut: 'element-cap' },
+  });
+  eq('redacted seed: a seed past the element cap is null in the redacted capture with its reason',
+    [redacted.seed, redacted.seedCut], [null, 'element-cap']);
+})();
+
+(function redactedSeedDropsBeforeTheCells() {
+  const big = rwEl('div', {}, Array.from({ length: 1500 }, () => rwEl('p', {}, [rwText('x'.repeat(200))])));
+  const seed = readSeedNodes(big);
+  const redacted = redactCapture(redactionFixtureState(), { subjectIndex: 0, elementChain: null, elementChainCut: null, seed });
+  eq('redacted seed: a capture past the character cap drops its seed, keeps its cells, and records the absence',
+    [redacted.seed, redacted.seedCut, redacted.subject.cells.length > 0, redacted.subject.cellsCut,
+      JSON.stringify(redacted).length <= REDACTED_CAPTURE_CHAR_CAP],
+    [null, 'char-cap', true, null, true]);
+})();
+
+(function redactedSeedRebuildsTheSameTable() {
+  const rows = [['Tami', '4,236,000'], ['Ravi', '81,200']];
+  const shapeOf = (answer) => answer && answer.subject && [answer.subject.kind, answer.subject.rowCount, answer.subject.columnCount];
+  for (const kind of ['native', 'grid']) {
+    let seed = null;
+    let original = null;
+    withRightClickSandbox((ctx) => {
+      const built = rwBuildTable(kind, rows, { header: ['Name', 'Sales'] });
+      ctx.contextmenuHandler({ target: built.cell(1, 1) });
+      const answer = ctx.ask({ topic: 'request:redactedCapture' });
+      seed = answer.seed;
+      original = shapeOf(answer);
+    });
+    let rebuilt = null;
+    withRightClickSandbox((ctx) => {
+      const root = rebuildSeed(seed, kind);
+      const cell = rwTextNodesOf(root).filter((node) => node.nodeValue === '11,111')[0].parentNode;
+      ctx.contextmenuHandler({ target: cell });
+      rebuilt = shapeOf(ctx.ask({ topic: 'request:redactedCapture' }));
+    });
+    eq(`redacted seed: a seed built from a registered ${kind} table registers as the same kind with the same row and column counts`,
+      rebuilt, original);
+  }
+})();
+
+(function redactedSeedSubjectForASpotWithNoRegisteredTable() {
+  withRightClickSandbox((ctx) => {
+    const word = rwEl('span', {}, [rwText('Zebra')]);
+    const row = rwEl('div', { role: 'row' }, [word]);
+    const grid = rwEl('div', { role: 'grid', class: 'page-chosen' }, [row]);
+    grid.parentNode = global.document.body;
+    grid.parentElement = global.document.body;
+    ctx.contextmenuHandler({ target: word });
+    const answer = ctx.ask({ topic: 'request:redactedCapture' });
+    eq('redacted seed: a right-click inside a grid that is no registered table gives a seed rooted at that grid',
+      answer && [answer.subject, answer.seed.map((node) => [node.tag, node.role, node.parent])],
+      [null, [['div', 'grid', null], ['div', 'row', 0], ['span', null, 1], [null, null, 2]]]);
+  });
+  withRightClickSandbox((ctx) => {
+    const word = rwEl('span', {}, [rwText('Zebra')]);
+    const section = rwEl('section', {}, [word]);
+    section.parentNode = global.document.body;
+    section.parentElement = global.document.body;
+    ctx.contextmenuHandler({ target: word });
+    const answer = ctx.ask({ topic: 'request:redactedCapture' });
+    eq('redacted seed: a right-click with no table above it gives a null seed',
+      answer && [answer.seed, answer.seedCut], [null, null]);
+  });
 })();
