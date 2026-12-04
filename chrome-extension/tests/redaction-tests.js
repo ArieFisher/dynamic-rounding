@@ -407,19 +407,15 @@ const submitConfig = (fields) => JSON.stringify(Object.assign(
 
 (function menuSubmitPullsWithoutToggling() {
   const capture = redactCapture(redactionFixtureState(), ON_SUBJECT);
-  const debugRows = (ctx) => ctx.consoleCalls.filter((c) => c.level === 'debug' &&
-    c.text.startsWith('Dynamic Rounding: redacted capture'));
 
   const answered = loadBackground({
     localConfig: submitConfig({ feedbackMode: 1 }),
     answerTab: (msg) => (msg.topic === 'request:redactedCapture' ? capture : undefined),
+    remoteAnswer: () => ({ status: 201 }),
   });
   answered.listeners.menuClicked(SUBMIT_CLICK, { id: WORKER_HARNESS_TAB });
   eq('menu submit: a submit click sends no toggle, so the table\'s on/off value does not change',
     answered.tabSends.filter((s) => s.msg.topic === 'intent:menuClicked').length, 0);
-  eq('menu submit: an answered pull ends in one debug row holding the capture\'s size',
-    debugRows(answered).map((c) => c.text),
-    ['Dynamic Rounding: redacted capture · chars: ' + JSON.stringify(capture).length.toLocaleString('en-US')]);
   eq('menu submit: the token appears in no tab message and no log row',
     JSON.stringify([answered.tabSends, answered.consoleCalls]).includes('TOKEN-SENTINEL-4417'), false);
 
@@ -429,6 +425,87 @@ const submitConfig = (fields) => JSON.stringify(Object.assign(
     eq(`menu submit: ${label} ends the pull in one no redacted capture row, with no remote call`,
       [ctx.consoleCalls.filter((c) => c.level === 'debug').map((c) => c.text), ctx.remoteCalls],
       [['Dynamic Rounding: no redacted capture'], []]);
+  }
+})();
+
+// --- background.js: the upload writes one redacted capture to the inbox ---
+
+const INBOX_PATH = /^https:\/\/api\.github\.com\/repos\/owner\/inbox\/contents\/captures\/\d{4}-\d{2}-\d{2}\/\d{6}-[0-9a-f]{8}\.json$/;
+const workerRows = (ctx) => ctx.consoleCalls
+  .filter((c) => c.level === 'debug' || c.level === 'warn').map((c) => [c.level, c.text]);
+const decodedUpload = (call) => JSON.parse(Buffer.from(JSON.parse(call.init.body).content, 'base64').toString('utf8'));
+
+(function uploadWritesOneFileToTheInbox() {
+  // Text outside ASCII checks the encoding; no redacted capture holds any today.
+  const capture = { shapeVersion: 4, trigger: 'menu', probe: 'é ✓ 漢' };
+  const ctx = loadBackground({
+    localConfig: submitConfig({ feedbackMode: 1 }),
+    answerTab: () => capture,
+    remoteAnswer: () => ({ status: 201 }),
+  });
+  ctx.listeners.menuClicked(SUBMIT_CLICK, { id: WORKER_HARNESS_TAB });
+  const call = ctx.remoteCalls[0] || { url: '', init: { headers: {}, body: '{}' } };
+  eq('upload: a menu submit makes one call', ctx.remoteCalls.length, 1);
+  eq('upload: the call puts one new file under captures/<date>/<time>-<8 hex>.json in the inbox repository',
+    [call.init.method, INBOX_PATH.test(call.url)], ['PUT', true]);
+  eq('upload: the call carries the token in its Authorization header alone',
+    [call.init.headers.Authorization, call.url.includes('TOKEN-SENTINEL-4417'),
+      call.init.body.includes('TOKEN-SENTINEL-4417')],
+    ['Bearer TOKEN-SENTINEL-4417', false, false]);
+  eq('upload: the file holds the redacted capture as JSON, text outside ASCII included',
+    decodedUpload(call), capture);
+  eq('upload: a created file ends in one debug row holding the capture\'s size',
+    workerRows(ctx),
+    [['debug', 'Dynamic Rounding: redacted capture uploaded · chars: ' + JSON.stringify(capture).length.toLocaleString('en-US')]]);
+  eq('upload: the token appears in no tab message and no log row',
+    JSON.stringify([ctx.tabSends, ctx.consoleCalls]).includes('TOKEN-SENTINEL-4417'), false);
+
+  const fault = loadBackground({
+    localConfig: submitConfig({ feedbackMode: 2 }),
+    answerTab: () => capture,
+    remoteAnswer: () => ({ status: 201 }),
+  });
+  fault.listeners.message({ topic: 'state:placementFault', code: 'covered', place: 0 },
+    { tab: { id: WORKER_HARNESS_TAB } }, () => {});
+  eq('upload: a placement fault at feedback mode 2 makes one call to the inbox',
+    fault.remoteCalls.map((c) => INBOX_PATH.test(c.url)), [true]);
+})();
+
+(function uploadFailureWritesOneWarnRowAndNoRetry() {
+  const CASES = [
+    ['a 401 answer', () => ({ status: 401 }), 'Dynamic Rounding: upload failed · status: 401'],
+    ['a 404 answer', () => ({ status: 404 }), 'Dynamic Rounding: upload failed · status: 404'],
+    ['a 422 answer', () => ({ status: 422 }), 'Dynamic Rounding: upload failed · status: 422'],
+    ['a failed call', () => undefined, 'Dynamic Rounding: error · step: upload · error: TypeError'],
+  ];
+  for (const [label, remoteAnswer, row] of CASES) {
+    const ctx = loadBackground({
+      localConfig: submitConfig({ feedbackMode: 1 }), answerTab: () => ({ trigger: 'menu' }), remoteAnswer,
+    });
+    ctx.listeners.menuClicked(SUBMIT_CLICK, { id: WORKER_HARNESS_TAB });
+    eq(`upload: ${label} makes one call and writes one warn row`,
+      [ctx.remoteCalls.length, workerRows(ctx)], [1, [['warn', row]]]);
+  }
+})();
+
+(function uploadWithNoInboxSendsNothing() {
+  const CASES = [
+    ['no inbox repository', { inboxRepo: undefined }],
+    ['an inbox repository with a path in it', { inboxRepo: 'owner/inbox/../other' }],
+    ['an inbox repository with no owner', { inboxRepo: 'inbox' }],
+    ['no inbox token', { inboxToken: undefined }],
+    ['an empty inbox token', { inboxToken: '' }],
+  ];
+  for (const [label, fields] of CASES) {
+    const ctx = loadBackground({
+      localConfig: submitConfig(Object.assign({ feedbackMode: 1 }, fields)),
+      answerTab: () => ({ trigger: 'menu' }),
+      remoteAnswer: () => ({ status: 201 }),
+    });
+    ctx.listeners.menuClicked(SUBMIT_CLICK, { id: WORKER_HARNESS_TAB });
+    eq(`upload: with ${label}, the worker makes no call and writes one upload skipped row`,
+      [ctx.remoteCalls, workerRows(ctx)],
+      [[], [['warn', 'Dynamic Rounding: upload skipped · reason: no-inbox']]]);
   }
 })();
 
