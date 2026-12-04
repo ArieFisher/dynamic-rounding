@@ -159,6 +159,8 @@ const REPLAN_CASES = [
   ['written replan branch: reads back', replanBranch('s', 4), 4],
 ];
 for (const [name, branch, expected] of REPLAN_CASES) expectEqualPlain(name, readReplanBranch(branch, 's'), expected);
+expectEqualPlain('slug a.b, branch plan/aXb-v2: null', readReplanBranch('plan/aXb-v2', 'a.b'), null);
+expectEqualPlain('slug a.b, branch plan/a.b-v2: version', readReplanBranch('plan/a.b-v2', 'a.b'), 2);
 
 const written = taskBranch('s', { id: 'a', branchPrefix: 'docs', planVersion: 4 });
 if (JSON.stringify(readTaskBranch(written, 's', new Set(['a']))) !== '{"id":"a","planVersion":4}') fail('written task branch: reads back', written);
@@ -210,10 +212,12 @@ try {
   // main moves after the replan branches start, so the merge base differs
   // from main's tip.
   commitOn('main', 'main', { [`${S}sprint.md`]: sprint(2), [`${S}tasks/a.md`]: task('a', { plan_version: 2, area: 'y' }) });
+  commitOn('bad-slug', 'main', { 'docs/sprint-plans/Bad.Slug/sprint.md': sprint(), 'docs/sprint-plans/Bad.Slug/tasks/a.md': task('a') });
 
   const EXIT_CASES = [
     ['valid new sprint folder: exit 0', dir, ['--range', 'main', 'valid'], 0],
     ['invalid sprint folder: exit 1', dir, ['--range', 'main', 'invalid'], 1],
+    ['sprint folder name not kebab-case: exit 1', dir, ['--range', 'main', 'bad-slug'], 1],
     ['change outside any sprint folder: exit 0', dir, ['--range', 'main', 'flat'], 0],
     ['stray file with a non-ASCII name: exit 1', dir, ['--range', 'valid', 'stray-non-ascii'], 1],
     ['replan raising the version from the merge base while main moved on: exit 0', dir, ['--range', 'main', 'replan-ok'], 0],
@@ -233,6 +237,15 @@ try {
     const status = run(cwd, ...args);
     if (status !== expected) fail(name, `expected exit ${expected}, got ${status}`);
   }
+
+  // ## Git calls from a subfolder
+  const listFrom = (cwd) => childProcess.spawnSync('node', ['-e',
+    `const p = require(${JSON.stringify(SCRIPT)}); process.stdout.write(p.git(['ls-tree', '-r', '--name-only', 'main', '--', p.ROOT]));`,
+  ], { cwd, encoding: 'utf8' }).stdout;
+  const fromRoot = listFrom(dir);
+  if (!fromRoot) fail('first git call from the root, sprint plans folder at main: files listed', 'none');
+  expectEqualPlain('first git call from a subfolder, sprint plans folder at main: the files listed from the root',
+    listFrom(path.join(dir, 'docs')), fromRoot);
 } finally {
   fs.rmSync(dir, { recursive: true, force: true });
 }

@@ -4,7 +4,8 @@
  * format. A session running the sprint-plan skill writes this format, and
  * the skill points here.
  *
- * A sprint folder, docs/sprint-plans/<slug>/, holds exactly these files:
+ * A sprint folder, docs/sprint-plans/<slug>/ with a kebab-case slug, holds
+ * exactly these files:
  *
  *   sprint.md       Front matter `plan_version: <integer>`. A body holding a
  *                   `## Simplicity` section, which AGENTS.md requires of every
@@ -251,8 +252,10 @@ function replanBranch(slug, planVersion) {
   return `${PLAN_PREFIX}/${slug}-v${planVersion}`;
 }
 
+// A sprint folder merged before the kebab-case check can hold any character.
 function readReplanBranch(name, slug) {
-  const match = new RegExp(`^${PLAN_PREFIX}/${slug}-v([1-9][0-9]*)$`).exec(name);
+  const literal = slug.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const match = new RegExp(`^${PLAN_PREFIX}/${literal}-v([1-9][0-9]*)$`).exec(name);
   return match ? Number(match[1]) : null;
 }
 
@@ -274,17 +277,21 @@ function branchPrefixes(agentsText) {
   return prefixes;
 }
 
+function runGit(args) {
+  try {
+    return childProcess.execFileSync('git', args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] });
+  } catch (err) {
+    throw new CannotRun(`git ${args.join(' ')} failed: ${(err.stderr || err.message).trim()}`);
+  }
+}
+
 // Git reads pathspecs relative to the current folder, so every call runs
 // from the repository root.
 let topLevel = null;
 
 function git(args) {
-  const prefix = topLevel ? ['-C', topLevel] : [];
-  try {
-    return childProcess.execFileSync('git', [...prefix, ...args], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] });
-  } catch (err) {
-    throw new CannotRun(`git ${args.join(' ')} failed: ${(err.stderr || err.message).trim()}`);
-  }
+  topLevel = topLevel || runGit(['rev-parse', '--show-toplevel']).trim();
+  return runGit(['-C', topLevel, ...args]);
 }
 
 // -z keeps a path with non-ASCII characters unquoted.
@@ -299,13 +306,8 @@ function readFolder(rev, slug) {
   return new Map(paths.map((p) => [p.slice(prefix.length), git(['show', `${rev}:${p}`])]));
 }
 
-function findTopLevel() {
-  topLevel = topLevel || git(['rev-parse', '--show-toplevel']).trim();
-}
-
 // Every sprint folder at rev: a folder under ROOT that holds sprint.md.
 function readSprintFolders(rev) {
-  findTopLevel();
   const slugs = gitPaths(['ls-tree', '-r', '--name-only', rev, '--', ROOT])
     .map((p) => p.slice(ROOT.length).split('/'))
     .filter((parts) => parts.length === 2 && parts[1] === SPRINT_FILE)
@@ -314,7 +316,6 @@ function readSprintFolders(rev) {
 }
 
 function prefixesAt(rev) {
-  findTopLevel();
   return branchPrefixes(git(['show', `${rev}:AGENTS.md`]));
 }
 
@@ -337,13 +338,12 @@ function main(argv) {
   if (argv.length !== 3 || argv[0] !== '--range') {
     throw new CannotRun('usage: sprint-plan.js --range BASE HEAD | --branch NAME BASE');
   }
-  findTopLevel();
   const head = argv[2];
   const base = git(['merge-base', argv[1], head]).trim();
   const slugs = new Set();
   for (const p of gitPaths(['diff', '--name-only', '--no-renames', base, head, '--', ROOT])) {
     const parts = p.slice(ROOT.length).split('/');
-    if (p.startsWith(ROOT) && parts.length > 1) slugs.add(parts[0]);
+    if (parts.length > 1) slugs.add(parts[0]);
   }
   if (!slugs.size) return 0;
   const prefixes = prefixesAt(head);
@@ -352,6 +352,7 @@ function main(argv) {
     const headFiles = readFolder(head, slug);
     if (!headFiles) continue;
     const errors = checkSprint(headFiles, readFolder(base, slug), prefixes);
+    if (!ID.test(slug)) errors.push('the folder name is not a kebab-case slug');
     for (const error of errors) console.error(`${ROOT}${slug}/ ${error}`);
     failed = failed || errors.length > 0;
   }
