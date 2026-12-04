@@ -49,9 +49,9 @@ jobs:
           python3 scripts/bump-versions.py "$MINOR" \
             < "$RUNNER_TEMP/changed-files" > "$RUNNER_TEMP/bumped-files"
 
-      # GitHub can hold the checks of a pull request opened with the workflow
-      # token until someone approves them. GitHub runs the checks of a pull
-      # request opened with BUMP_PR_TOKEN at once.
+      # GitHub creates the check runs of a pull request opened with the
+      # workflow token in an approval-required state. GitHub runs the checks
+      # of a pull request opened with BUMP_PR_TOKEN at once.
       - name: Open version-bump PR if anything changed
         env:
           GH_TOKEN: ${{ secrets.BUMP_PR_TOKEN || secrets.GITHUB_TOKEN }}
@@ -73,5 +73,6 @@ jobs:
           # Auto-merge merges the pull request once main's required checks
           # pass, so the run ends here. A pull request that cannot merge (a
           # conflict, a failed check, or main moving past it) stays open for
-          # a person, as a failed merge did before.
+          # a person. The repository's automatic head-branch deletion is the
+          # only step that removes the bump branch after the merge.
           gh pr merge "$PR_URL" --auto --squash
