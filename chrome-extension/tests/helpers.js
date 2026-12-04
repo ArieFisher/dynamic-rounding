@@ -3964,14 +3964,17 @@ const WORKER_HARNESS_ORIGIN = 'chrome-extension://worker-harness/';
 // succeeds. localConfig is the text of the local configuration file, or null
 // for no file. answerTab returns the content script's answer to one tab
 // message; by default nothing answers. The fetch stand-in serves the
-// extension's own files and records any other address in remoteCalls, then
-// fails the call. The result holds each tab send, each listener the worker
+// extension's own files and records any other call in remoteCalls, with its
+// address and options. remoteAnswer returns the response to one remote call,
+// or an error to fail the call with; by default the call fails with a
+// TypeError. The result holds each tab send, each listener the worker
 // registered (listeners.installed among them), each menu item the install
 // listener created, each remote call, and each console call.
 function loadBackground({
   sidePanel = { open: () => Promise.resolve() },
   localConfig = null,
   answerTab = () => undefined,
+  remoteAnswer = () => new TypeError('remote call in the worker harness'),
 } = {}) {
   const bgSrc = fs.readFileSync(path.join(__dirname, 'background.js'), 'utf8');
   const tabSends = [];
@@ -3979,10 +3982,11 @@ function loadBackground({
   const created = [];
   const remoteCalls = [];
   const consoleCalls = [];
-  const fetchStub = (url) => {
+  const fetchStub = (url, init) => {
     if (!String(url).startsWith(WORKER_HARNESS_ORIGIN)) {
-      remoteCalls.push(url);
-      return settledThenable(false, new TypeError('remote call in the worker harness'));
+      remoteCalls.push({ url, init });
+      const response = remoteAnswer(url, init);
+      return settledThenable(!(response instanceof Error), response);
     }
     if (url !== WORKER_HARNESS_ORIGIN + 'config.local.json' || localConfig === null) {
       return settledThenable(false, new TypeError('Failed to fetch'));
@@ -4020,8 +4024,11 @@ function loadBackground({
   const record = (level) => (...args) => { consoleCalls.push({ level, text: args.join(' ') }); };
   const consoleStub = { warn: record('warn'), debug: record('debug'), info: record('info'),
     error: record('error'), log: record('log') };
-  isolatedFunction('chrome', 'console', 'importScripts', 'fetch',
-    sourceByName('lib/dr-log/index.js') + '\n' + busCode + '\n' + bgSrc)(
-    chromeStub, consoleStub, importScripts, fetchStub);
+  // The sandbox starts empty, so Node's own versions stand in for the browser
+  // globals the upload reads. The suite's own Error goes in too, so the log
+  // module's instanceof check matches the errors the fetch stand-in fails with.
+  isolatedFunction('chrome', 'console', 'importScripts', 'fetch', 'crypto', 'TextEncoder', 'btoa',
+    'AbortSignal', 'Error', sourceByName('lib/dr-log/index.js') + '\n' + busCode + '\n' + bgSrc)(
+    chromeStub, consoleStub, importScripts, fetchStub, crypto, TextEncoder, btoa, AbortSignal, Error);
   return { tabSends, listeners, created, remoteCalls, consoleCalls };
 }
