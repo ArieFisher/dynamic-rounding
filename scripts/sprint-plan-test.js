@@ -210,10 +210,12 @@ try {
   // main moves after the replan branches start, so the merge base differs
   // from main's tip.
   commitOn('main', 'main', { [`${S}sprint.md`]: sprint(2), [`${S}tasks/a.md`]: task('a', { plan_version: 2, area: 'y' }) });
+  commitOn('bad-slug', 'main', { 'docs/sprint-plans/Bad.Slug/sprint.md': sprint(), 'docs/sprint-plans/Bad.Slug/tasks/a.md': task('a') });
 
   const EXIT_CASES = [
     ['valid new sprint folder: exit 0', dir, ['--range', 'main', 'valid'], 0],
     ['invalid sprint folder: exit 1', dir, ['--range', 'main', 'invalid'], 1],
+    ['sprint folder name not kebab-case: exit 1', dir, ['--range', 'main', 'bad-slug'], 1],
     ['change outside any sprint folder: exit 0', dir, ['--range', 'main', 'flat'], 0],
     ['stray file with a non-ASCII name: exit 1', dir, ['--range', 'valid', 'stray-non-ascii'], 1],
     ['replan raising the version from the merge base while main moved on: exit 0', dir, ['--range', 'main', 'replan-ok'], 0],
@@ -233,6 +235,12 @@ try {
     const status = run(cwd, ...args);
     if (status !== expected) fail(name, `expected exit ${expected}, got ${status}`);
   }
+
+  // ## Git calls from a subfolder
+  const listFromSubfolder = `const p = require(${JSON.stringify(SCRIPT)}); process.stdout.write(p.git(['ls-tree', '-r', '--name-only', 'main', '--', p.ROOT]));`;
+  const listed = childProcess.spawnSync('node', ['-e', listFromSubfolder], { cwd: path.join(dir, 'docs'), encoding: 'utf8' }).stdout;
+  expectEqualPlain('first git call from a subfolder, sprint plans folder at main: its 3 files',
+    listed.split('\n').filter(Boolean).length, 3);
 } finally {
   fs.rmSync(dir, { recursive: true, force: true });
 }
