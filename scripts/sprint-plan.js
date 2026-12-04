@@ -252,8 +252,10 @@ function replanBranch(slug, planVersion) {
   return `${PLAN_PREFIX}/${slug}-v${planVersion}`;
 }
 
+// A sprint folder merged before the kebab-case check can hold any character.
 function readReplanBranch(name, slug) {
-  const match = new RegExp(`^${PLAN_PREFIX}/${slug}-v([1-9][0-9]*)$`).exec(name);
+  const literal = slug.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const match = new RegExp(`^${PLAN_PREFIX}/${literal}-v([1-9][0-9]*)$`).exec(name);
   return match ? Number(match[1]) : null;
 }
 

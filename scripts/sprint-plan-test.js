@@ -159,6 +159,8 @@ const REPLAN_CASES = [
   ['written replan branch: reads back', replanBranch('s', 4), 4],
 ];
 for (const [name, branch, expected] of REPLAN_CASES) expectEqualPlain(name, readReplanBranch(branch, 's'), expected);
+expectEqualPlain('slug a.b, branch plan/aXb-v2: null', readReplanBranch('plan/aXb-v2', 'a.b'), null);
+expectEqualPlain('slug a.b, branch plan/a.b-v2: version', readReplanBranch('plan/a.b-v2', 'a.b'), 2);
 
 const written = taskBranch('s', { id: 'a', branchPrefix: 'docs', planVersion: 4 });
 if (JSON.stringify(readTaskBranch(written, 's', new Set(['a']))) !== '{"id":"a","planVersion":4}') fail('written task branch: reads back', written);
@@ -237,10 +239,13 @@ try {
   }
 
   // ## Git calls from a subfolder
-  const listFromSubfolder = `const p = require(${JSON.stringify(SCRIPT)}); process.stdout.write(p.git(['ls-tree', '-r', '--name-only', 'main', '--', p.ROOT]));`;
-  const listed = childProcess.spawnSync('node', ['-e', listFromSubfolder], { cwd: path.join(dir, 'docs'), encoding: 'utf8' }).stdout;
-  expectEqualPlain('first git call from a subfolder, sprint plans folder at main: its 3 files',
-    listed.split('\n').filter(Boolean).length, 3);
+  const listFrom = (cwd) => childProcess.spawnSync('node', ['-e',
+    `const p = require(${JSON.stringify(SCRIPT)}); process.stdout.write(p.git(['ls-tree', '-r', '--name-only', 'main', '--', p.ROOT]));`,
+  ], { cwd, encoding: 'utf8' }).stdout;
+  const fromRoot = listFrom(dir);
+  if (!fromRoot) fail('first git call from the root, sprint plans folder at main: files listed', 'none');
+  expectEqualPlain('first git call from a subfolder, sprint plans folder at main: the files listed from the root',
+    listFrom(path.join(dir, 'docs')), fromRoot);
 } finally {
   fs.rmSync(dir, { recursive: true, force: true });
 }
