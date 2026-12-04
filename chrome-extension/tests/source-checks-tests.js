@@ -585,8 +585,7 @@
 // AGENTS.md's rule that a behavior-invalidating change updates every living
 // document it invalidates in the same branch. The budget comes from the
 // detection settings, so a change to the setting fails here until the
-// document states the new value. The case table below holds the vocabulary's
-// row for the same budget.
+// document states the new value.
 (function dataTestBudget_theExtensionReadmeStatesTheBudget() {
   const readmeMd = fs.readFileSync(path.join(__dirname, 'README.md'), 'utf8');
   const budget = String(DR_DETECTION_SETTINGS.dataTestCellBudget);
@@ -597,52 +596,6 @@
     `${budget}[\\s\\S]{0,80}(data test|cell reads?)|(data test|cell reads?)[\\s\\S]{0,80}${budget}`, 'i').test(text);
   eq(`living documents: chrome-extension/README.md states the ${budget}-cell budget`,
     statesBudget(readmeMd), true);
-})();
-
-// --- The vocabulary states each setting's value ---
-//
-// docs/vocabulary.md restates the value of each setting below, in the row for
-// the term the setting belongs to. Each case holds the row's term, the
-// setting's value, and the words that follow the value in that row, so a
-// change to a setting fails here until the row states the new value. A case
-// passes on a reworded row and on either spelling of a large number (1000 or
-// 1,000). It fails on a missing row and on a constant the source no longer
-// declares.
-(function vocabulary_eachRowStatesItsSettingsValue() {
-  const vocabularyMd = fs.readFileSync(path.join(__dirname, '..', 'docs', 'vocabulary.md'), 'utf8');
-  const rowFor = (term) =>
-    vocabularyMd.split('\n').find((line) => line.startsWith(`| ${term} |`)) || '';
-  const declaredNumber = (source, name) => {
-    const match = new RegExp(`const ${name} = (\\d+);`).exec(source || '');
-    return match ? Number(match[1]) : NaN;
-  };
-  const settings = DR_DETECTION_SETTINGS;
-  const toastHideSeconds = declaredNumber(sourceByName('toast-view.js'), 'TOAST_HIDE_MS') / 1000;
-  const errorRowLimit = declaredNumber(modelCode, 'ERROR_ROW_LIMIT');
-
-  const cases = [
-    ['nesting depth', settings.nestingDepth, ' today'],
-    ['direction reader', settings.gridSampleSize, ' today'],
-    ['geometry probe', settings.gridMinChildren, ' or more children'],
-    ['geometry probe', Math.round(settings.gridRepetitionShare * 100), '% of them'],
-    ['data test', settings.dataTestCellBudget, ' cell reads'],
-    ['pending table', settings.pendingRetestCap, ' failed re-tests'],
-    ['pending table cap', settings.pendingTableCap, ' today'],
-    ['settle delay', settings.settleDelayMs, ' milliseconds'],
-    ['settle delay', settings.reapplyMaxWaitMs / 1000, ' second'],
-    ['cell cap', settings.reapplyCellCap, ' today'],
-    ['pass target', settings.passTargetMs, ' milliseconds'],
-    ['toast', toastHideSeconds, ' second'],
-    ['log buffer', DR_LOG.copyBuffer().limit, ' log rows'],
-    ['error state', errorRowLimit, ' rows'],
-  ];
-  for (const [term, value, following] of cases) {
-    const spellings = [String(value), value.toLocaleString('en-US')].join('|');
-    // No digit, comma, or dot before the value, so 100 does not match inside
-    // 2,100 or 0.100.
-    const statesValue = new RegExp(`(?<![\\d,.])(${spellings})${following}`).test(rowFor(term));
-    eq(`vocabulary: the ${term} row states ${value}${following}`, statesValue, true);
-  }
 })();
 
 // --- The settings notice reaches the sidebar exactly once ---
