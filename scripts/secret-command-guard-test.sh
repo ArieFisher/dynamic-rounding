@@ -47,8 +47,10 @@ block|echo $GH_PAT
 block|printf '%s' "${API_KEY}"
 block|cat <<< "$GH_TOKEN"
 block|
-block|
+block|   
 allow|git status --short
+allow|echo $PATH
+allow|echo "$PYTHONPATH"
 allow|gh auth status
 allow|set -euo pipefail
 allow|export FOO=1
@@ -99,8 +101,9 @@ done <<< "$CASES"
 check "claude-code, input not JSON" block "$(printf 'not json' | claude_result)"
 check "antigravity, input not JSON" block "$(printf 'not json' | antigravity_result)"
 BASH_PATH=$(command -v bash)
-check "claude-code, no jq" block "$(printf '{}' | PATH=/nonexistent "$BASH_PATH" "$GUARD" claude-code > /dev/null 2>&1; [ $? = 2 ] && echo block || echo allow)"
-check "antigravity, no jq" block "$(printf '{}' | PATH=/nonexistent "$BASH_PATH" "$GUARD" antigravity 2>/dev/null | jq -r .decision | sed 's/^deny$/block/')"
+reason=$(printf '{}' | PATH=/nonexistent "$BASH_PATH" "$GUARD" claude-code 2>&1 > /dev/null)
+check "claude-code, no jq" "jq reason" "$(grep -q 'jq is not installed' <<< "$reason" && echo 'jq reason')"
+check "antigravity, no jq" "jq reason" "$(printf '{}' | PATH=/nonexistent "$BASH_PATH" "$GUARD" antigravity 2>/dev/null | grep -q '"deny".*jq is not installed' && echo 'jq reason')"
 check "no tool named" block "$(printf '{}' | bash "$GUARD" > /dev/null 2>&1; [ $? = 2 ] && echo block || echo allow)"
 
 echo "secret-command-guard self-test: $pass passed, $fail failed"

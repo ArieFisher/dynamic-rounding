@@ -47,8 +47,10 @@ case $MODE in
 esac
 
 # One extended regular expression per line. A pattern names a command or a
-# file, not the options of a read, so a --help form blocks as well.
-PATTERNS=$(cat <<'LIST'
+# file, not the options of a read, so a --help form blocks as well. The list
+# is read with a builtin, so the missing-jq check runs on a machine whose PATH
+# holds no other tool.
+IFS= read -r -d '' PATTERNS <<'LIST'
 gh[[:space:]]+auth[[:space:]]+token
 --show-token
 gh[[:space:]]+auth[[:space:]]+status[^|;&]*[[:space:]]-[[:alpha:]]*t([[:space:]]|$)
@@ -75,10 +77,9 @@ gh/hosts\.yml
 \.docker/config\.json
 config\.local\.json
 (^|[/[:space:]"'])\.env(rc)?([.[:space:]"']|$)
-(echo|printf|<<<)[^|;&]*\$\{?[A-Za-z_]*(TOKEN|SECRET|PASSWORD|KEY|PAT)
+(echo|printf|<<<)[^|;&]*\$\{?[A-Za-z_]*(TOKEN|SECRET|PASSWORD|KEY|PAT)([^A-Za-z0-9_]|$)
 LIST
-)
-[ -n "$PATTERNS" ] || block "the pattern list is empty."
+[ -n "${PATTERNS//[[:space:]]/}" ] || block "the pattern list is empty."
 
 command -v jq > /dev/null || block "jq is not installed, so the guard cannot read the command."
 COMMAND=$(jq -r "$FIELD // empty") || block "the hook input is not the JSON the guard reads."
@@ -87,6 +88,7 @@ COMMAND=$(jq -r "$FIELD // empty") || block "the hook input is not the JSON the 
 # A here-string, not a pipe: under pipefail an early match can end the
 # writer with SIGPIPE, and the status would then read as an invalid pattern.
 while IFS= read -r pattern; do
+  [ -n "$pattern" ] || continue
   grep -Eq -- "$pattern" <<< "$COMMAND"
   case $? in
     0) block "blocked, the command matches '$pattern', which reads or lists a secret. AGENTS.md, \"Security disclosure\", holds the rule." ;;
