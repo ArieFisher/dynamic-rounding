@@ -57,9 +57,15 @@ const REDACTED_SETTING_WORD_PATTERN = /^[a-z]{1,20}$/;
 // longest kept word that starts inside them ("September." and the letter
 // after it).
 const REDACTED_TEXT_MARGIN = 12;
-// The Unicode blocks of squared and regional-indicator letters, which hold
-// symbols, not letters, and keep their shape under NFKC normalization.
-const REDACTED_LETTER_SYMBOL_PATTERN = /[\u{1F130}-\u{1F189}\u{1F1E6}-\u{1F1FF}]/u;
+// The Unicode ranges of squared letters and words and of regional-indicator
+// letters, which hold symbols, not letters, and keep their shape under NFKC
+// normalization.
+const REDACTED_LETTER_SYMBOL_PATTERN = /[\u{1F130}-\u{1F1AD}\u{1F1E6}-\u{1F1FF}]/u;
+// Characters that can carry text a reader does not see or that a model reads
+// as words: combining marks, invisible format characters (the tag characters
+// among them), private-use, unassigned, and lone surrogate code points, and
+// Braille patterns.
+const REDACTED_HIDDEN_PATTERN = /[\p{M}\p{Cf}\p{Co}\p{Cn}\p{Cs}\u{2800}-\u{28FF}]/u;
 const REDACTED_VERSION_PATTERN = /^\d+(?:\.\d+){0,3}$/;
 
 // The longest host name DNS allows.
@@ -200,14 +206,15 @@ function keptWords() {
   return keptWordPatterns;
 }
 
-// A character that reads as a letter: a letter, a combining mark, a symbol
-// whose NFKC form holds a letter (a circled or parenthesized letter, "™"),
-// or a squared or regional-indicator letter.
-function letterClassOf(ch) {
+// The class a redacted character takes, or null for a character that stays
+// as written. A symbol whose NFKC form holds a letter (a circled or
+// parenthesized letter, "™"), or a squared or regional-indicator letter,
+// reads as a letter.
+function redactedClassOf(ch) {
+  if (REDACTED_HIDDEN_PATTERN.test(ch)) return '#';
   const plain = ch.normalize('NFKC');
   if (/[\p{Lu}\p{Lt}]/u.test(plain) || REDACTED_LETTER_SYMBOL_PATTERN.test(ch)) return 'A';
   if (/\p{L}/u.test(plain)) return 'a';
-  if (/\p{M}/u.test(ch)) return '#';
   return null;
 }
 
@@ -228,7 +235,7 @@ function redactedText(text) {
   let at = 0;
   for (const ch of head) {
     if (chars.length === REDACTED_TEXT_LIMIT) break;
-    chars.push(kept.has(at) ? ch : letterClassOf(ch) || ch);
+    chars.push(kept.has(at) ? ch : redactedClassOf(ch) || ch);
     at += ch.length;
   }
   let length = 0;
