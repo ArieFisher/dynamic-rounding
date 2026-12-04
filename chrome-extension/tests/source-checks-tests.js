@@ -1777,10 +1777,10 @@ checkIndexDeclaresOnlyPackageObject('dr-capture', 'DR_CAPTURE');
 //
 // DR_LOG holds the last 50 rows the extension records, one instance per
 // context; the header comment in lib/dr-log/index.js lists the contexts.
-// These tests pin its rows and limits. The buffer is a singleton shared with every test piece in the
-// joined suite, so all assertions here are relative (last row, before/after
-// counts) — and the limit test runs last in this section because it fills
-// it.
+// These tests pin its rows and limits. The buffer is a singleton shared with
+// every test piece in the joined suite, so all assertions here are relative
+// (last row, before/after counts) — and the limit test runs last in this
+// section because it fills it.
 
 (function drLogBuffer() {
   eq('dr-log: DR_LOG loads in the content-script bundle',

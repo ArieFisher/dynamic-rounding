@@ -2677,16 +2677,16 @@ const SUBMIT_FAILED_TEXT = 'Submit failed; your remarks are kept.';
     h.el('captureRemarks').value = 'typed at the press';
     h.el('captureSubmit').fire('click');
     h.el('captureRemarks').value = 'typed after the press';
-    eq('capture submit: while the answer is out the status line shows "Submitting…", the "Submit" button is disabled, and the form stays open',
-      [h.statusEl.textContent, h.el('captureSubmit').disabled, h.el('captureForm').hidden],
-      ['Submitting…', true, false]);
+    eq('capture submit: while the answer is out the status line shows "Submitting…", the "Submit" button and the remarks box are disabled, and the form stays open',
+      [h.statusEl.textContent, h.el('captureSubmit').disabled, h.el('captureRemarks').disabled, h.el('captureForm').hidden],
+      ['Submitting…', true, true, false]);
     h.el('captureSubmit').fire('click');
     eq('capture submit: a second press while the answer is out sends no second submit, and the one sent holds the remarks typed at the press',
       captureSubmits(h).map((m) => m.remarks), ['typed at the press']);
     h.answerHeld('request:submitCapture', 'uploaded');
-    eq('capture submit: the answer, arriving later, ends the wait and enables the button',
-      [h.statusEl.textContent, h.el('captureSubmit').disabled, h.el('captureForm').hidden],
-      ['Submitted.', false, true]);
+    eq('capture submit: the answer, arriving later, ends the wait and enables the button and the remarks box',
+      [h.statusEl.textContent, h.el('captureSubmit').disabled, h.el('captureRemarks').disabled, h.el('captureForm').hidden],
+      ['Submitted.', false, false, true]);
   });
 })();
 
@@ -2707,9 +2707,10 @@ const SUBMIT_FAILED_TEXT = 'Submit failed; your remarks are kept.';
       eq('capture submit: ' + label + ' writes one debug row holding the outcome ' + outcome,
         [logRowsDuring(() => h.el('captureSubmit').fire('click')), DR_LOG.copyBuffer().rows.slice(-1)[0].level],
         [['Dynamic Rounding: submit failed · outcome: ' + outcome], 'debug']);
-      eq('capture submit: ' + label + ' shows the failure on the status line and leaves the form open with its mark, its remarks, and its button enabled',
-        [h.statusEl.textContent, h.el('captureForm').hidden, capturePressedStates(h), h.el('captureRemarks').value, h.el('captureSubmit').disabled],
-        [SUBMIT_FAILED_TEXT, false, ['false', 'true', 'false'], 'retry me', false]);
+      eq('capture submit: ' + label + ' shows the failure on the status line and leaves the form open with its mark, its remarks, and its button and remarks box enabled',
+        [h.statusEl.textContent, h.el('captureForm').hidden, capturePressedStates(h), h.el('captureRemarks').value,
+          h.el('captureSubmit').disabled, h.el('captureRemarks').disabled],
+        [SUBMIT_FAILED_TEXT, false, ['false', 'true', 'false'], 'retry me', false, false]);
       h.runTimers();
       eq('capture submit: after ' + label + ', the failure text stays after every timer has run',
         h.statusEl.textContent, SUBMIT_FAILED_TEXT);
@@ -2738,6 +2739,36 @@ const SUBMIT_FAILED_TEXT = 'Submit failed; your remarks are kept.';
     eq('capture submit: an answer that arrives after the wait ended changes nothing',
       [h.statusEl.textContent, h.el('captureRemarks').value, h.el('captureForm').hidden],
       [SUBMIT_FAILED_TEXT, 'slow inbox', false]);
+  });
+})();
+
+(function captureSubmitFailureShowsOverARangeError() {
+  withSidebarCapture({}, (h) => {
+    h.dispatch({ topic: 'state:rangeError', error: 'Row 9 is outside the table.' });
+    h.answers['request:submitCapture'] = 'failed';
+    h.captureMarkEls[0].fire('click');
+    h.el('captureSubmit').fire('click');
+    eq('capture submit: a failed submit while a range error shows replaces the range error with the failure text',
+      h.statusEl.textContent, SUBMIT_FAILED_TEXT);
+    h.dispatch({ topic: 'state:rangeOk' });
+    eq('capture submit: a range message that clears the range error leaves the failure text',
+      h.statusEl.textContent, SUBMIT_FAILED_TEXT);
+    h.dispatch({ topic: 'state:rangeError', error: 'Row 9 is outside the table.' });
+    eq('capture submit: the next range error replaces the failure text',
+      h.statusEl.textContent, 'Row 9 is outside the table.');
+  });
+})();
+
+(function captureSubmitOnAnUnboundSidebarReturnsToThePrompt() {
+  withSidebarCapture({}, (h) => {
+    h.answers['request:activeTable'] = STATUS_UNBOUND_ANSWER;
+    h.dispatch({ topic: 'state:tableSwitched' });
+    h.captureMarkEls[0].fire('click');
+    h.el('captureSubmit').fire('click');
+    const afterSubmit = h.statusEl.textContent;
+    h.runTimers();
+    eq('capture submit: an uploaded submit on an unbound sidebar shows "Submitted.", then the unbound prompt again',
+      [afterSubmit, h.statusEl.textContent], ['Submitted.', SIDEBAR_UNBOUND_PROMPT]);
   });
 })();
 
@@ -2805,7 +2836,8 @@ const SUBMIT_FAILED_TEXT = 'Submit failed; your remarks are kept.';
     h.chromeMock.tabs.captureVisibleTab = () => shot;
     h.captureMarkEls[0].fire('click');
     h.el('captureSubmit').fire('click');
-    eq('capture screenshot: before the take answers the sidebar sends no submit', captureSubmits(h), []);
+    eq('capture screenshot: before the take answers the sidebar sends no submit, and the 40-second wait runs from the press',
+      [captureSubmits(h), h.timers.map((t) => t.ms)], [[], [40000]]);
     shot.resolve(CAPTURE_SHOT_DATA_URL);
     eq('capture screenshot: the take\'s answer sends the submit', captureSubmits(h).map((m) => m.screenshot), [TAKEN]);
   });

@@ -136,10 +136,12 @@ function clearStatus(source) {
   delete statusEl.dataset.source;
 }
 
-// Clear the status line when it shows the text. Each caller's text is written
+// Clear the status line when it shows the text: back to the unbound message on
+// an unbound sidebar, and to nothing otherwise. Each caller's text is written
 // with no source, so the line holds no source while it shows that text.
 function clearStatusShowing(text) {
-  if (statusEl.textContent === text) writeStatus('');
+  if (statusEl.textContent !== text) return;
+  writeStatus(document.body.classList.contains(UNBOUND_CLASS) ? UNBOUND_STATUS_MSG : '');
 }
 
 function setTableBound(isBound) {
@@ -440,31 +442,20 @@ for (const [which, thumb] of [['top', topThumb], ['other', otherThumb]]) {
   thumb.addEventListener('keydown', thumbKeyHandler(which));
 }
 
-function readControls() {
+function currentSettings() {
   const switches = {};
   forEachSwitch((name, el) => { switches[name] = el.checked; });
-  return {
-    enabled: enabledEl.checked,
-    switches: switches,
-    dateGranularity: dateGranularityEl.value,
-    timeGranularity: timeGranularityEl.value,
-    rangeExpr: rangeExprEl.value,
-  };
-}
-
-function currentSettings() {
-  const controls = readControls();
   // Always send concrete numbers, never null, undefined, or '', so
   // resolveRoundingSettings in content.js never falls back from offsetOther
   // to offsetTop. numTop has no sidebar control; it carries the shipped
   // default.
-  return Object.assign({ enabled: controls.enabled }, controls.switches, {
-    dateGranularity: controls.dateGranularity,
-    timeGranularity: controls.timeGranularity,
+  return Object.assign({ enabled: enabledEl.checked }, switches, {
+    dateGranularity: dateGranularityEl.value,
+    timeGranularity: timeGranularityEl.value,
     offsetTop: topVal,
     offsetOther: otherVal,
     numTop: DR_DEFAULTS.numTop,
-    rangeExpr: controls.rangeExpr,
+    rangeExpr: rangeExprEl.value,
   });
 }
 
@@ -670,20 +661,26 @@ const SUBMIT_WAIT_MS = 40000;
 // in background.js), and the sidebar's own for the end of the wait.
 const SUBMIT_FAILURES = ['off', 'no-inbox', 'no-capture', 'failed', 'timeout'];
 
-// True from a "Submit" press until its answer or the end of the wait, so one
-// press sends one capture.
-let submitPending = false;
+// From a "Submit" press until its answer or the end of the wait, the button
+// and the remarks box are disabled, so one press sends one capture, and the
+// remarks an uploaded submit clears are the remarks it sent.
+function setSubmitPending(pending) {
+  captureSubmitEl.disabled = pending;
+  captureRemarksEl.disabled = pending;
+}
 
 // The answer is the service worker's outcome word, 'timeout' past the wait,
 // or undefined when nothing answered. A failed submit leaves the form open
 // with the typed remarks, so another press costs nothing.
 function finishSubmit(outcome) {
-  submitPending = false;
-  captureSubmitEl.disabled = false;
-  clearStatusShowing(SUBMITTING_STATUS_MSG);
+  setSubmitPending(false);
   if (outcome !== 'uploaded') {
     DR_LOG.debug(DR_LOG.formatRow('submit failed',
       { outcome: SUBMIT_FAILURES.includes(outcome) ? outcome : 'no-answer' }));
+    // The failure text takes the line from a range error too: the person's
+    // remarks are still in the form, and the next range message writes the
+    // range error again.
+    clearStatus();
     writeStatus(SUBMIT_FAILED_STATUS_MSG);
     return;
   }
@@ -695,10 +692,8 @@ function finishSubmit(outcome) {
 }
 
 function submitCapture() {
-  if (captureMark === null || submitPending) return;
-  submitPending = true;
-  captureSubmitEl.disabled = true;
-  clearStatusShowing(SUBMIT_FAILED_STATUS_MSG);
+  if (captureMark === null || captureSubmitEl.disabled) return;
+  setSubmitPending(true);
   writeStatus(SUBMITTING_STATUS_MSG);
   const mark = captureMark;
   const remarks = captureRemarksEl.value;
@@ -706,10 +701,9 @@ function submitCapture() {
   const settle = (outcome) => {
     if (answered) return;
     answered = true;
-    clearTimeout(wait);
     finishSubmit(outcome);
   };
-  const wait = setTimeout(() => settle('timeout'), SUBMIT_WAIT_MS);
+  setTimeout(() => settle('timeout'), SUBMIT_WAIT_MS);
   const send = (screenshot) => {
     DR_BUS.request('request:submitCapture',
       { tabId: boundTab.tabId(), mark, remarks, screenshot }, settle);

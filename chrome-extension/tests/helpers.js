@@ -711,11 +711,7 @@ function makeFakeElement(tagName, opts) {
       return queried[selector];
     },
     querySelectorAll() { return []; },
-    // A click on an anchor with a download name is a saved file; onClick records it.
-    click() {
-      el.fire('click', {});
-      if (options.onClick) options.onClick(el);
-    },
+    click() { el.fire('click', {}); },
     matches() { return false; }, closest() { return null; },
     setAttribute(name, value) { attributes[name] = String(value); },
     getAttribute(name) { return name in attributes ? attributes[name] : null; },
@@ -2515,7 +2511,7 @@ function makeIssue251SidebarHarness(opts) {
           } else {
             // The settings apply. Chrome hands back the responder's value on
             // success and nothing when nobody answered, which is the fact the
-            // sidebar reads to decide bound versus unbound.
+            // sidebar reads for bound versus unbound.
             cb(captureChrome.runtime.lastError ? undefined : { ok: true });
           }
         });
@@ -2557,8 +2553,7 @@ function makeIssue251SidebarHarness(opts) {
     statusEl, enabledEl, rangeExprEl, bodyClasses, evalError, tabMessages, captureMarkEls,
     // The requests the sidebar sent to the service worker.
     pageMessages,
-    // The page body, for the nodes the sidebar appends to it and the listeners
-    // it registers there.
+    // The page body, for the listeners the sidebar registers there.
     body: captureBody,
     // Requests held by holdTopics, oldest first, as { topic, msg, answer }.
     held,
@@ -3899,13 +3894,12 @@ function makeCaptureCellEl(marked) {
 }
 
 // An application model holding the given tables. Each option is optional:
-// active (the active table), errorState, and three Maps: tableSettings and
-// maxMags keyed by table, originals keyed by cell element. A table with no
+// errorState, and three Maps: tableSettings and maxMags keyed by table,
+// originals keyed by cell element. A table with no
 // settings of its own reads the shipped defaults, as in the real model.
 function makeCaptureModel(tables, opts = {}) {
   return {
     getRegisteredTables: () => tables,
-    getActiveTable: () => opts.active || null,
     getErrorState: () => opts.errorState || { hasError: false, count: 0, rows: [] },
     getTableSettings: (t) => opts.tableSettings?.get(t) || Object.assign({}, DR_DEFAULTS),
     getTableMaxMagnitude: (t) => opts.maxMags?.get(t) ?? null,

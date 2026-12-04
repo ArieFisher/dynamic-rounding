@@ -457,7 +457,7 @@
   }
 })();
 
-(function busRequestFamilyImpliesTabRoute() {
+(function busRequestFamilyNeedsARoute() {
   // A request addresses the one context that holds its responder, so it
   // needs a carrier. A request entry with no route is a topic-list mistake,
   // and this fails closed on it.

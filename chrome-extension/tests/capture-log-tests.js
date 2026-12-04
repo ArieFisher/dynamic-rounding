@@ -248,7 +248,7 @@ const NO_PLACEMENT = { placementFor: () => null };
   const tableSettings = new Map([[tableA, { offsetTop: -1, enabled: true }]]);
   const maxMags = new Map([[tableB, 4]]);
   const model = makeCaptureModel([tableA, tableB],
-    { active: tableA, originals, tableSettings, maxMags });
+    { originals, tableSettings, maxMags });
 
   const state = collectCaptureState({ model, adapterFor: captureAdapterFor });
 
@@ -436,7 +436,7 @@ const NO_PLACEMENT = { placementFor: () => null };
     adapterFor: () => { throw new Error('walk failed'); },
     placementFor: () => ({ shown: true }),
   });
-  eq('capture-state: a table whose cell walk throws keeps its placement record beside the error',
+  eq('capture-state: a table whose cell walk throws keeps its placement record',
     [brokenState.tables[0].kind, brokenState.tables[0].placement], ['unknown', { shown: true }]);
 })();
 

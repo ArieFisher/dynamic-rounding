@@ -640,8 +640,8 @@ function readCaptureState(deps) {
 // the last right-click is not what the person submits. The request from a
 // menu submit reads the last right-click. The request from a placement fault
 // holds the table's place. The registry can change between the fault and the
-// request, so the place can name another table; the trigger shows the cause,
-// and a recurring fault gets a later capture.
+// request, so the place can stand for another table; the trigger shows the
+// cause, and a recurring fault gets a later capture.
 function buildRedactedCaptureResponse(request) {
   const { trigger, place, version, mark, remarks, screenshot } = request || {};
   const fromSidebar = trigger === 'sidebar';

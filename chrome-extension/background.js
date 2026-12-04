@@ -103,8 +103,8 @@ function inboxOf(config) {
 }
 
 // One submit's path in the inbox, with no file extension. The random part
-// keeps two submits in one second apart, since GitHub refuses to create a
-// file whose path exists.
+// keeps two submits in one second apart, since GitHub creates no file at a
+// path that exists.
 function inboxPath(now) {
   const iso = now.toISOString();
   const random = Array.from(crypto.getRandomValues(new Uint8Array(4)),
