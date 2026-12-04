@@ -1,6 +1,6 @@
 # Sprint Plan: Capture submit
 
-**Status:** APPROVED
+**Status:** SUPERSEDED for the sprints not yet built by `docs/sprint-plans/capture-submit-rest/` (2026-12-04). Sprints `placement-record` and `menu-submit` merged under this plan.
 **Created:** 2026-12-02
 **Base branch:** main (d1eca8a)
 **Slug:** capture-submit
