@@ -15,8 +15,11 @@ docs/private/
 
 # Claude Code local configuration and instructions
 # Agent types are tracked: the refactor skill's subagents run with the refactor agent type.
+# The project settings hold the hook that runs scripts/secret-command-guard.sh;
+# .agents/hooks.json holds Antigravity's.
 .claude/*
 !.claude/agents/
+!.claude/settings.json
 
 # Antigravity Agent
 .agent/*

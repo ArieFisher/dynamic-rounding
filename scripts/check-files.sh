@@ -33,6 +33,8 @@ ALLOWED_DIRS=(
   .agent/rules/
   .agent/skills/
   .claude/agents/
+  .claude/settings.json
+  .agents/hooks.json
 )
 
 # Files that may sit at the repository root, where nothing else may.
