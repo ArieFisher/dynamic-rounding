@@ -21,4 +21,5 @@ const DR_CAPTURE = {
   sizeWarning: captureSizeWarning,
   // redact.js
   redactCapture,
+  readSeedNodes,
 };
