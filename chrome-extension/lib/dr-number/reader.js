@@ -73,6 +73,9 @@ const FORMAT_MARK_ALTERNATION = '(?:' + CURRENCY_SIGN_ALTERNATION + '|[\\s%])';
 // the number shape test below to test where it stands.
 const CLEAN_REGEX = new RegExp('(?!(?<=\\d\\s*)\\s(?=\\s*\\d))' + FORMAT_MARK_ALTERNATION, 'g');
 const PARENS_REGEX = /^\((.+)\)$/;
+// A text from its first digit to its last. A format mark stripped from inside
+// it would join two parts that the page wrote apart ("1 E5", "1$5").
+const FIRST_TO_LAST_DIGIT_REGEX = /\d.*\d/s;
 // The characters toNumber reads as a minus sign, each normalized to an ASCII
 // "-" before the conversion. The code in lib/dr-number/numbers-in-text.js
 // reads the same class to find a pure cell's number span and to join the two
@@ -149,6 +152,8 @@ function toNumber(value) {
   }
   if (typeof value === "string") {
     const marks = numberFormat();
+    const digits = FIRST_TO_LAST_DIGIT_REGEX.exec(value);
+    if (digits && digits[0].replace(CLEAN_REGEX, "") !== digits[0]) return null;
     const cleaned = value
       .replace(DASH_REGEX, "-")
       .replace(CLEAN_REGEX, "")

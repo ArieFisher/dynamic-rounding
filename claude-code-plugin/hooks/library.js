@@ -183,6 +183,9 @@ const FORMAT_MARK_ALTERNATION = '(?:' + CURRENCY_SIGN_ALTERNATION + '|[\\s%])';
 // the number shape test below to test where it stands.
 const CLEAN_REGEX = new RegExp('(?!(?<=\\d\\s*)\\s(?=\\s*\\d))' + FORMAT_MARK_ALTERNATION, 'g');
 const PARENS_REGEX = /^\((.+)\)$/;
+// A text from its first digit to its last. A format mark stripped from inside
+// it would join two parts that the page wrote apart ("1 E5", "1$5").
+const FIRST_TO_LAST_DIGIT_REGEX = /\d.*\d/s;
 // The characters toNumber reads as a minus sign, each normalized to an ASCII
 // "-" before the conversion. The code in lib/dr-number/numbers-in-text.js
 // reads the same class to find a pure cell's number span and to join the two
@@ -259,6 +262,8 @@ function toNumber(value) {
   }
   if (typeof value === "string") {
     const marks = numberFormat();
+    const digits = FIRST_TO_LAST_DIGIT_REGEX.exec(value);
+    if (digits && digits[0].replace(CLEAN_REGEX, "") !== digits[0]) return null;
     const cleaned = value
       .replace(DASH_REGEX, "-")
       .replace(CLEAN_REGEX, "")
@@ -1337,6 +1342,13 @@ const POSTAL_CODE_PATTERN = [
 // ("034" in "1,034" or "1 034 567") is not an identifier either.
 const LEADING_ZERO_PATTERN = `0\\d+${NOT_PART_OF_A_LARGER_NUMBER}`;
 
+// --- Numbers in base 16, 8, and 2 ---
+// A number written with its base prefix ("0x1E5", "0o17", "0b101") stands
+// for a value a machine reads, and its digits are not decimal digits. The
+// number reader's conversion reads the prefix, so without this shape a cell
+// of "0x1E5" would read as 485.
+const BASE_PREFIX_NUMBER_PATTERN = '0(?:[xX][0-9a-fA-F]+|[oO][0-7]+|[bB][01]+)';
+
 // The {start, end} of every run the pattern that finds a number inside text
 // (numbers-in-text.js) takes as one number, in text order. That pattern is
 // built from the one copy of a number's digit run (DIGIT_RUN_PATTERN), so a
@@ -1370,6 +1382,7 @@ const IDENTIFIER_SHAPES = [
   },
   { name: 'postal-code', span: spanRe(POSTAL_CODE_PATTERN) },
   { name: 'leading-zero', span: spanRe(LEADING_ZERO_PATTERN), groupOfNumber: true },
+  { name: 'base-prefix-number', span: spanRe(BASE_PREFIX_NUMBER_PATTERN) },
 ];
 
 /**

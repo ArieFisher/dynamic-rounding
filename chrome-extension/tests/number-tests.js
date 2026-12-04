@@ -89,6 +89,9 @@
     ['(500)', -500], ['(1,234)', -1234],
     ['286k', null], ['N/A', null], ['', null], ['   ', null], ['$', null], ['€', null],
     [' $ ', null],
+    // A format mark between the first digit and the last joins nothing.
+    ['1 234 567', 1234567], ['$ 1,234', 1234], ['(12.3%)', -12.3], ['1.2E+05', 120000],
+    ['1 E5', null], ['1.2 E+05', null], ['1.2E +05', null], ['1E$5', null], ['1$5', null], ['5%3', null],
   ];
   for (const [text, expected] of rows) {
     eq('number reader: "' + text + '" reads as ' + (expected === null ? 'no number' : expected),
@@ -1618,6 +1621,9 @@ for (const [input, granularity, expected, covers] of ISO_DATE_TIME_CASES) {
     ['leading-zero run', '0012345678'],
     ['leading-zero run', '00'],
     ['leading-zero run', '02134'],
+    ['number with a base prefix', '0x1E5'],
+    ['number with a base prefix', '0o17'],
+    ['number with a base prefix', '0b101'],
   ];
   for (const [shape, identifier] of identifiers) {
     eq(`${shape}: "${identifier}" alone stays as written`, simplifyColumn([identifier], {}), [identifier]);

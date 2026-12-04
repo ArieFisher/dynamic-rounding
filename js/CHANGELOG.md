@@ -6,6 +6,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed
+
+- **A number with a base prefix stays as written**: a number in base 16, 8, or 2, written with its prefix, is an identifier shape, and its digits are not decimal digits.
+  Before: `ROUND_DYNAMIC("0x1E5")` → `"500"`
+  After: `ROUND_DYNAMIC("0x1E5")` → `"0x1E5"`
+- **A format mark inside a number joins nothing**: a space, a currency sign, or a percent sign between a text's first digit and its last no longer disappears before the text is read, so the two parts read apart.
+  Before: `ROUND_DYNAMIC("1$5")` → `"15"`
+  After: `ROUND_DYNAMIC("1$5")` → `"1$5"`
+
 ## [0.6.18] - 2026-12-03
 
 ## [0.6.17] - 2026-12-03

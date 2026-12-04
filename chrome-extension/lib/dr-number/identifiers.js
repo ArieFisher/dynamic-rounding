@@ -223,6 +223,13 @@ const POSTAL_CODE_PATTERN = [
 // ("034" in "1,034" or "1 034 567") is not an identifier either.
 const LEADING_ZERO_PATTERN = `0\\d+${NOT_PART_OF_A_LARGER_NUMBER}`;
 
+// --- Numbers in base 16, 8, and 2 ---
+// A number written with its base prefix ("0x1E5", "0o17", "0b101") stands
+// for a value a machine reads, and its digits are not decimal digits. The
+// number reader's conversion reads the prefix, so without this shape a cell
+// of "0x1E5" would read as 485.
+const BASE_PREFIX_NUMBER_PATTERN = '0(?:[xX][0-9a-fA-F]+|[oO][0-7]+|[bB][01]+)';
+
 // The {start, end} of every run the pattern that finds a number inside text
 // (numbers-in-text.js) takes as one number, in text order. That pattern is
 // built from the one copy of a number's digit run (DIGIT_RUN_PATTERN), so a
@@ -256,6 +263,7 @@ const IDENTIFIER_SHAPES = [
   },
   { name: 'postal-code', span: spanRe(POSTAL_CODE_PATTERN) },
   { name: 'leading-zero', span: spanRe(LEADING_ZERO_PATTERN), groupOfNumber: true },
+  { name: 'base-prefix-number', span: spanRe(BASE_PREFIX_NUMBER_PATTERN) },
 ];
 
 /**

@@ -109,6 +109,8 @@ Offset is an order-of-magnitude adjustment. Negative = finer precision, positive
 - `"0012345678"` → `"0012345678"` (a digit run with a leading zero is an identifier shape)
 - `"Endpoint localhost:3000/api/users/4217 served 12,345 requests"` → `"Endpoint localhost:3000/api/users/4217 served 10,000 requests"` (inside text, an address keeps its digits, its path included)
 - `"Doors at 11:45, 1,613,245 seats"` → `"Doors at 11:45, 1,500,000 seats"` (inside text, a clock time keeps its digits)
+- `"0x1E5"` → `"0x1E5"` (a number with a base prefix is an identifier shape)
+- `"1$5"` → `"1$5"` (a format mark between the first digit and the last joins nothing)
 - `"13,63"` → `"13,63"` (a comma counts only in the group shape, so a European decimal comma is not read)
 - `"1.234,56"` → `"1.234,56"` (a comma after the decimal dot is not read)
 

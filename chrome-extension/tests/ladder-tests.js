@@ -304,6 +304,13 @@ const IDENTIFIER_SHAPE_CELLS = [
   ['\u22120123', 'leading-zero'],
   ['(0123)', 'leading-zero'],
   ['$0123', 'leading-zero'],
+  ['0x1E5', 'base-prefix-number'],
+  ['0X1e5', 'base-prefix-number'],
+  ['0o17', 'base-prefix-number'],
+  ['0b101', 'base-prefix-number'],
+  ['-0x1E5', 'base-prefix-number'],
+  ['$0x10', 'base-prefix-number'],
+  ['(0x1F)', 'base-prefix-number'],
 ];
 
 const IDENTIFIER_NEAR_MISSES = [
@@ -315,6 +322,7 @@ const IDENTIFIER_NEAR_MISSES = [
   '0', '0.5', '0.0625', '0123.45', '012,345', '-0.5',
   'Total:12345', 'example.com: 8080', 'example.c:8080', 'U.S:12',
   'mylocalhost:8080', 'example.com:123456', 'example.com:12,345', '10.0.0.1:123456', 'Face:12345', 'Grade B:8512',
+  '0x', '0b2', '0o8', '0x1G', '10x20', '0b101.5',
 ];
 
 (function identifierShapes_matchTheWholeCell() {
@@ -419,10 +427,13 @@ const IDENTIFIER_SPAN_NEAR_MISSES = [
     classifyAt('0012 USD', LADDER_OPTS), { stretches: [] });
   for (const [text, num] of [
     ['1.2E+05', 120000], ['1.2E−05', 0.000012], ['1.2E–05', 0.000012],
-    ['1.2 E+05', 120000], ['1.2E+ 05', 120000], ['1.2E +05', 120000],
   ]) {
     eq(`scientific notation: "${text}" gives one number stretch over the whole cell`,
       classifyAt(text, LADDER_OPTS), { stretches: [expectedNumberStretch(0, text, num)] });
+  }
+  for (const text of ['1.2 E+05', '1.2E+ 05', '1.2E +05']) {
+    eq(`scientific notation: "${text}", with a space inside it, gives one stretch over "1.2"`,
+      stretchTexts(text, classifyAt(text, LADDER_OPTS)), ['1.2']);
   }
   eq('scientific notation: "1.2E+05" with "05" a markup range holds no stretch',
     classifyAt('1.2E+05', LADDER_OPTS, { markupRanges: [{ start: 5, end: 7 }] }), { stretches: [] });
