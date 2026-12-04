@@ -33,7 +33,7 @@ An installed copy takes a new version when its user runs `claude plugin update d
 
 ### Bump workflow token
 
-The bump workflow opens each version-bump pull request with the `BUMP_PR_TOKEN` repository secret when one is set. GitHub then runs the pull request's checks at once, and the pull request appears as created by the token's owner. Without the secret, the workflow opens the pull request with its own token, and GitHub can hold the checks until someone approves them in the Actions tab.
+The bump workflow opens each version-bump pull request with the `BUMP_PR_TOKEN` repository secret when one is set. GitHub then runs the pull request's checks at once, and the pull request appears as created by the token's owner. Without the secret, the workflow opens the pull request with its own token, and GitHub holds the checks until someone approves them in the Actions tab.
 
 To set the secret:
 
