@@ -62,9 +62,11 @@
  * and holds one top-band sample in place of up to two.
  * Format 13 adds each table's placement field, the placement record, and the
  * page field's viewport: the window's size and scroll offset.
+ * Format 14 adds the placement record's lastSpot: the spot of the view's last
+ * reposition, or null.
  */
 
-const CAPTURE_FORMAT = 13;
+const CAPTURE_FORMAT = 14;
 
 // The page half of a capture state with captureFormat set and every other
 // field empty: the base the content script's state pull answer fills, and

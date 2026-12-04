@@ -47,7 +47,7 @@ const REDACTED_HOST_PATTERN = /^(?:[a-z0-9-]+\.)*[a-z0-9-]+$|^\[[0-9a-f:.]+\]$/;
 const REDACTED_TEXT_KEPT = new Set(['.', ',', '-', '+', '(', ')', '%', '/', ':', '$', ' ']);
 
 const REDACTION_SHAPE = /* redaction-shape:begin */ {
-  "shapeVersion": 2,
+  "shapeVersion": 3,
   "records": {
     "box": { "fields": {
       "top": "number", "left": "number", "width": "number", "height": "number"
@@ -71,6 +71,7 @@ const REDACTION_SHAPE = /* redaction-shape:begin */ {
       "shown": "boolean",
       "hiddenReason": { "words": ["zero-size", "hidden-style", "clipped"] },
       "spot": { "fields": { "x": "number", "y": "number" } },
+      "lastSpot": { "fields": { "x": "number", "y": "number" } },
       "drawnBox": "box",
       "tableBox": "box",
       "chain": { "list": "clipBox" },
