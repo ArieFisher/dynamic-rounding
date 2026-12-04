@@ -9,11 +9,15 @@ GUARD="$(dirname "$0")/secret-command-guard.sh"
 CASES=$(cat <<'LIST'
 block|gh auth token
 block|gh auth token --help
+block|gh  auth token
 block|gh auth status --show-token
+block|gh auth status -t
 block|gh secret list
 block|gh api repos/o/r/actions/secrets
+block|curl https://api.github.com/repos/o/r/actions/secrets
 block|git credential fill
 block|security find-generic-password -s github
+block|security dump-keychain -d
 block|gcloud auth print-access-token
 block|aws configure get aws_secret_access_key
 block|printenv
@@ -21,8 +25,14 @@ block|printenv GH_TOKEN
 block|env
 block|env | sort
 block|ls; env
+block|/usr/bin/env
+block|env -0
+block|export
+block|set
 block|export -p
 block|declare -x
+block|declare -p GH_TOKEN
+block|cat /proc/self/environ
 block|cat ~/.git-credentials
 block|cat ~/.netrc
 block|cat ~/.ssh/id_ed25519
@@ -31,11 +41,18 @@ block|cat ~/.config/gh/hosts.yml
 block|cat chrome-extension/config.local.json
 block|cat .env
 block|source ./.env.local
+block|cat .envrc
 block|echo $GH_TOKEN
+block|echo $GH_PAT
 block|printf '%s' "${API_KEY}"
+block|cat <<< "$GH_TOKEN"
 block|
 block|
 allow|git status --short
+allow|gh auth status
+allow|set -euo pipefail
+allow|export FOO=1
+allow|envsubst < template.txt
 allow|env FOO=1 node js/tests.js
 allow|node scripts/sprint-controller.js
 allow|grep -rn environment docs/
@@ -77,9 +94,13 @@ while IFS='|' read -r want command; do
     "$(jq -n --arg c "$command" '{toolCall: {name: "run_command", args: {CommandLine: $c}}}' | antigravity_result)"
 done <<< "$CASES"
 
-# Input the guard cannot read, and a call that names no tool.
+# Input the guard cannot read, a machine without jq, and a call that names
+# no tool.
 check "claude-code, input not JSON" block "$(printf 'not json' | claude_result)"
 check "antigravity, input not JSON" block "$(printf 'not json' | antigravity_result)"
+BASH_PATH=$(command -v bash)
+check "claude-code, no jq" block "$(printf '{}' | PATH=/nonexistent "$BASH_PATH" "$GUARD" claude-code > /dev/null 2>&1; [ $? = 2 ] && echo block || echo allow)"
+check "antigravity, no jq" block "$(printf '{}' | PATH=/nonexistent "$BASH_PATH" "$GUARD" antigravity 2>/dev/null | jq -r .decision | sed 's/^deny$/block/')"
 check "no tool named" block "$(printf '{}' | bash "$GUARD" > /dev/null 2>&1; [ $? = 2 ] && echo block || echo allow)"
 
 echo "secret-command-guard self-test: $pass passed, $fail failed"

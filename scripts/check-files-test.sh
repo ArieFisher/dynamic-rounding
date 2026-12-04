@@ -216,19 +216,20 @@ else
   assert_passes "legitimate file passes under each of ${#staged[@]} allowed directories" "$repo" --staged
 fi
 
-# Every entry in ALLOWED_ROOT_FILES passes at the root.
+# Every entry in ALLOWED_FILES passes at its path.
 scratch_repo repo
 staged=()
-while IFS= read -r root; do
-  [ -n "$root" ] || continue
-  printf 'content\n' > "$repo/$root"
-  staged+=("$root")
-done < <(policy_array ALLOWED_ROOT_FILES)
+while IFS= read -r allowed; do
+  [ -n "$allowed" ] || continue
+  mkdir -p "$repo/$(dirname "$allowed")"
+  printf 'content\n' > "$repo/$allowed"
+  staged+=("$allowed")
+done < <(policy_array ALLOWED_FILES)
 if [ "${#staged[@]}" -eq 0 ]; then
-  record_fail 'allowed root files parsed from policy' 'ALLOWED_ROOT_FILES read out of the gate is empty'
+  record_fail 'allowed files parsed from policy' 'ALLOWED_FILES read out of the gate is empty'
 else
   git -C "$repo" add -f -- "${staged[@]}"
-  assert_passes "allowed root file passes for each of ${#staged[@]} entries" "$repo" --staged
+  assert_passes "allowed file passes for each of ${#staged[@]} entries" "$repo" --staged
 fi
 
 # Nothing staged is not a failure.

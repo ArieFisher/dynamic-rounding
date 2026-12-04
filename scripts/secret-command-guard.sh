@@ -9,14 +9,17 @@
 #                "deny" with a reason or "allow", as Antigravity's hooks
 #                documentation states.
 #
-# Every failure blocks: an unknown argument, a missing jq, input it cannot
-# read, an empty command, an empty pattern list, or an invalid pattern.
+# Every failure blocks, because a guard that lets a command through when it
+# cannot run gives no protection.
 set -uo pipefail
 
 MODE=${1:-}
 
+# Builds the JSON string without jq, so the missing-jq failure can still
+# answer Antigravity.
 json_text() {
-  local text=${1//\\/\\\\}
+  local text=${1//[[:cntrl:]]/ }
+  text=${text//\\/\\\\}
   printf '"%s"' "${text//\"/\\\"}"
 }
 
@@ -43,21 +46,25 @@ case $MODE in
   *) block "the argument names no tool: use claude-code or antigravity." ;;
 esac
 
-# One extended regular expression per line. A pattern names the command, not
-# its options, so its --help form blocks as well.
+# One extended regular expression per line. A pattern names a command or a
+# file, not the options of a read, so a --help form blocks as well.
 PATTERNS=$(cat <<'LIST'
-gh auth token
+gh[[:space:]]+auth[[:space:]]+token
 --show-token
-gh secret
-gh api [^|;&]*secrets
-git credential
-security (find|dump)-[a-z-]*password
-gcloud auth [a-z-]*print-[a-z-]*token
-aws configure get
+gh[[:space:]]+auth[[:space:]]+status[^|;&]*[[:space:]]-[[:alpha:]]*t([[:space:]]|$)
+gh[[:space:]]+secret
+gh[[:space:]]+api[^|;&]*secrets
+api\.github\.com[^|;&[:space:]]*/secrets
+git[[:space:]]+credential
+security[[:space:]]+(find-[a-z-]*password|dump-keychain)
+gcloud[[:space:]]+auth[[:space:]]+[a-z-]*print-[a-z-]*token
+aws[[:space:]]+configure[[:space:]]+get
 (^|[^[:alnum:]_-])printenv
-(^|[;&|(][[:space:]]*)env[[:space:]]*($|[;&|)>])
-export -p
-declare -x
+(^|[;&|(`][[:space:]]*)([^[:space:];&|`]*/)?env([[:space:]]+-[-[:alnum:]]*)*[[:space:]]*($|[;&|)>`])
+(^|[;&|(`][[:space:]]*)(export|set)[[:space:]]*($|[;&|)>`])
+export[[:space:]]+-p
+(declare|typeset)[[:space:]]+-[[:alpha:]]*[px]
+/proc/[^/[:space:]]+/environ
 \.git-credentials
 \.netrc
 \.npmrc
@@ -67,8 +74,8 @@ declare -x
 gh/hosts\.yml
 \.docker/config\.json
 config\.local\.json
-(^|[/[:space:]"'])\.env([.[:space:]"']|$)
-(echo|printf)[^|;&]*\$\{?[A-Za-z_]*(TOKEN|SECRET|PASSWORD|KEY)
+(^|[/[:space:]"'])\.env(rc)?([.[:space:]"']|$)
+(echo|printf|<<<)[^|;&]*\$\{?[A-Za-z_]*(TOKEN|SECRET|PASSWORD|KEY|PAT)
 LIST
 )
 [ -n "$PATTERNS" ] || block "the pattern list is empty."
@@ -77,8 +84,10 @@ command -v jq > /dev/null || block "jq is not installed, so the guard cannot rea
 COMMAND=$(jq -r "$FIELD // empty") || block "the hook input is not the JSON the guard reads."
 [ -n "${COMMAND//[[:space:]]/}" ] || block "no command text reached the guard."
 
+# A here-string, not a pipe: under pipefail an early match can end the
+# writer with SIGPIPE, and the status would then read as an invalid pattern.
 while IFS= read -r pattern; do
-  printf '%s\n' "$COMMAND" | grep -Eq -- "$pattern"
+  grep -Eq -- "$pattern" <<< "$COMMAND"
   case $? in
     0) block "blocked, the command matches '$pattern', which reads or lists a secret. AGENTS.md, \"Security disclosure\", holds the rule." ;;
     1) ;;
