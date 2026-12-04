@@ -190,7 +190,7 @@ jobs:
           # GitHub runs a pull request's own workflow files with the
           # repository's secrets, so a session's change under .github/ would
           # reach every secret. A person makes such a change.
-          if git diff --name-only "origin/main...$WORK" | grep -q '^\.github/'; then
+          if ! git diff --quiet --no-renames "origin/main...$WORK" -- .github/; then
             gh issue create --label plan-change --title "Plan change: $SPRINT/$TASK needs a person" \
               --body "The sprint session changed files under .github/, which a sprint session cannot publish. A person makes that change, or a replan removes the need for it."
             exit 0
