@@ -72,10 +72,12 @@ const NUMBER_IN_TEXT_REGEX_GLOBAL = new RegExp(NUMBER_IN_TEXT_PATTERN, 'g');
 const MAGNITUDE_SUFFIXES = ['bn', 'tn', 'k', 'm', 'b', 't'];
 const CURRENCY_CODE_ALTERNATION = CURRENCY_CODES.join('|');
 const CURRENCY_CODE_TOKEN = '(?<![A-Za-z])(?:' + CURRENCY_CODE_ALTERNATION + ')(?![A-Za-z])';
+// A regex source of literal letters, with each letter matching either case.
+function anyCaseSource(source) {
+  return source.replace(/[A-Za-z]/g, (ch) => '[' + ch.toLowerCase() + ch.toUpperCase() + ']');
+}
 // Each suffix letter matches either case ("m", "M", "Bn", "TN").
-const MAGNITUDE_SUFFIX_ALTERNATION = MAGNITUDE_SUFFIXES
-  .map((suffix) => suffix.split('').map((ch) => '[' + ch.toLowerCase() + ch.toUpperCase() + ']').join(''))
-  .join('|');
+const MAGNITUDE_SUFFIX_ALTERNATION = MAGNITUDE_SUFFIXES.map(anyCaseSource).join('|');
 // A whole trimmed text of: an optional prefix (a code with a currency sign
 // before it, after it, both, or neither, then one optional space; or a
 // currency sign alone), the number, an optional suffix after one optional

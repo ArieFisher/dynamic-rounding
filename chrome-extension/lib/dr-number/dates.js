@@ -164,8 +164,9 @@ function isAmbiguousDate(date) {
 // "192.168.1.1:22" read as a time here, and the ladder holds it as part of an
 // address.
 const CLOCK_TIME_SOURCE = '(?<![\\d:])(?<hour>\\d{1,2}):(?<minute>\\d{2})(?::(?<second>\\d{2}))?(?![\\d:])';
-// An AM/PM, after optional whitespace, as its own token.
-const MERIDIEM_SOURCE = '\\s*[aApP]\\.?[mM]\\.?(?![A-Za-z])';
+// An AM/PM as its own token, and the same after optional whitespace.
+const MERIDIEM_WORD = '[aApP]\\.?[mM]\\.?(?![A-Za-z])';
+const MERIDIEM_SOURCE = '\\s*' + MERIDIEM_WORD;
 const CLOCK_TIME_RE = new RegExp(CLOCK_TIME_SOURCE + '(?<meridiem>' + MERIDIEM_SOURCE + ')?', 'g');
 // A clock time followed by a decimal fraction ("Lap 3:43.13") is a race time
 // or another duration with a fraction of a second, and one followed by a
@@ -177,8 +178,9 @@ const NUMBER_CONTINUES_AFTER_RE = /^(?:\.\d|,\d{3}(?![\d:]))/;
 // fraction of a second after the seconds only and an optional time zone. A
 // date followed by a twelve-hour time ("2026-11-09 7:30 PM") is a date and a
 // clock time, not an ISO date-time.
+const ISO_FRACTION_SOURCE = '\\.\\d{1,9}';
 const ISO_DATE_TIME_RE = new RegExp('(?<!\\w)(?<year>\\d{4})-(?<month>\\d{2})-(?<day>\\d{2})[T ]' +
-  CLOCK_TIME_SOURCE + '(?:(?<=:\\d{2}:\\d{2})\\.\\d{1,9})?(?:Z|[+-]\\d{2}:?\\d{2})?' +
+  CLOCK_TIME_SOURCE + '(?:(?<=:\\d{2}:\\d{2})' + ISO_FRACTION_SOURCE + ')?(?:Z|[+-]\\d{2}:?\\d{2})?' +
   '(?![\\w:]|\\.\\d|' + MERIDIEM_SOURCE + ')', 'gd');
 
 // The one range check for a time's parts, for every clock time and ISO

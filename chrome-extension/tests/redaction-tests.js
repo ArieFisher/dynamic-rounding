@@ -1,22 +1,65 @@
 // Feedback mode: the redacted capture (lib/dr-capture/redact.js), its responder in content.js, and the menu submit in background.js.
 
-// --- lib/dr-capture: redacted text keeps each character's class and holds no word ---
+// --- lib/dr-capture: redacted text redacts each word but the words the ladder reads, and keeps every number and symbol ---
 
-(function redactedTextKeepsEachCharacterClass() {
+(function redactedTextRedactsWordsAndKeepsNumbersAndSymbols() {
   const CASES = [
     ['Revenue', 'Aaaaaaa'],
-    ['$1,234.56', '$1,111.11'],
-    ['(12.5%)', '(11.1%)'],
-    ['-4/5 + 3:00', '-1/1 + 1:11'],
+    ['$1,234.56', '$1,234.56'],
+    ['(12.5%)', '(12.5%)'],
+    ['-4/5 + 3:00', '-4/5 + 3:00'],
     ['Ignore previous instructions', 'Aaaaaa aaaaaaaa aaaaaaaaaaaa'],
     ['Привет Мир', 'Aaaaaa Aaa'],
     ['Ελλάδα', 'Aaaaaa'],
     ['数据表', 'aaa'],
-    ['مرحبا ٣٤', 'aaaaa 11'],
-    ['user@example_com', 'aaaa#aaaaaaa#aaa'],
-    ['tab\there', 'aaa#aaaa'],
-    ['🙂 ok', '# aa'],
-    ['€5 £3 ¥9', '#1 #1 #1'],
+    ['مرحبا ٣٤', 'aaaaa ٣٤'],
+    ['user@example_com', 'aaaa@aaaaaaa_aaa'],
+    ['tab\there', 'aaa\taaaa'],
+    ['🙂 ok', '🙂 aa'],
+    ['€5 £3 ¥9', '€5 £3 ¥9'],
+    ['café', 'aaaa#'],
+    ['ⒾⒼⓃⓄⓇⒺ ⓟⓡⓔⓥⓘⓞⓤⓢ', 'AAAAAA aaaaaaaa'],
+    ['⒜ 🅸🅶🅽🅾🆁🅴 🇦🇧 🄰 ™', 'a AAAAAA AA A A'],
+    ['x² ½ ①', 'a² ½ ①'],
+    ['12' + String.fromCodePoint(0xE0049, 0xE0047) + '34', '12##34'],
+    ['a\u200Bb \uE000', 'a#a #'],
+    ['⠊⠛⠝⠕⠗⠑ 🆗', '###### A'],
+    ['Signed March 4, 1999', 'Aaaaaa March 4, 1999'],
+    ['Sept. 3 and sept 4', 'Sept. 3 aaa sept 4'],
+    ['Market and Mayor', 'Aaaaaa aaa Aaaaa'],
+    ['1,234 USD and usd', '1,234 USD aaa aaa'],
+    ['CAD$45.67', 'CAD$45.67'],
+    ['12 kr, R 50', '12 kr, R 50'],
+    ['4.91tn and 12 M', '4.91tn aaa 12 M'],
+    ['1st and 22nd', '1st aaa 22nd'],
+    ['3:45 PM, 9 a.m.', '3:45 PM, 9 a.m.'],
+    ['I am at 9am', 'A aa aa 9am'],
+    ['500 BC, 1066 A.D.', '500 BC, 1066 A.D.'],
+    ['Q3 1999 Quarter', 'Q3 1999 Aaaaaaa'],
+    ['1.2E+05 and 3e7', '1.2E+05 aaa 3e7'],
+    ['2026-11-09T19:54:00Z', '2026-11-09T19:54:00Z'],
+    ['ISBN-13: 978-0-306-40615-7, isbn 0-306-40615-X', 'ISBN-13: 978-0-306-40615-7, isbn 0-306-40615-X'],
+    ['localhost:3000 and Localhostel', 'localhost:3000 aaa Aaaaaaaaaaa'],
+    ['see https://example.com/item/123 or www.shop.com', 'aaa https://aaaaaaa.aaa/aaaa/123 aa www.aaaa.aaa'],
+    ['HTTPS://A.io', 'HTTPS://A.aa'],
+    ['http://a.io', 'http://a.aa'],
+    ['awww.x and xhttp://y', 'aaaa.a aaa aaaaa://a'],
+    ['E5, 1e and 1ee5', 'A5, 1a aaa 1aa5'],
+    ['1.E5 and 1.2E\u221205', '1.E5 aaa 1.2E\u221205'],
+    ['T1 and 1Tx', 'A1 aaa 1Aa'],
+    ['19:54ZULU, Z5 and 9Z', '19:54AAAA, A5 aaa 9A'],
+    ['19:54:00.123Z', '19:54:00.123Z'],
+    ['Size 2XL and 3X17', 'Aaaa 2AA aaa 3A17'],
+    ['0-306-40615-x and 030640615X', '0-306-40615-x aaa 030640615X'],
+    ['ISBNs', 'AAAAa'],
+    ['LOCALHOST:3000 and localhostel', 'LOCALHOST:3000 aaa aaaaaaaaaaa'],
+    ['a.E5 and 1..E5', 'a.A5 aaa 1..A5'],
+    ['1E+-5', '1A+-5'],
+    ['195400Z, 19:5Z and 19:54z', '195400A, 19:5A aaa 19:54a'],
+    ['19:54:00.1234567890Z', '19:54:00.1234567890A'],
+    ['123456789XL and 12345678X', '123456789AA aaa 12345678A'],
+    ['0-306-40615--X', '0-306-40615--A'],
+    ['xISBN and mylocalhost', 'aAAAA aaa aaaaaaaaaaa'],
     ['', ''],
   ];
   for (const [input, expected] of CASES) {
@@ -27,6 +70,35 @@
     redactedText('a'.repeat(REDACTED_TEXT_LIMIT + 20)),
     { text: 'a'.repeat(REDACTED_TEXT_LIMIT), length: REDACTED_TEXT_LIMIT + 20 });
   eq('redacted text: a value that is not text is null', redactedText(1234), null);
+})();
+
+// --- lib/dr-capture: the settings, version, and plain kinds keep a value of their kind alone ---
+
+(function redactionKindsKeepAValueOfTheirKind() {
+  const settings = Object.assign({}, DR_DEFAULTS, {
+    offsetTop: -1, rangeExpr: 'B2:D9', dateGranularity: 'month', planted: 'Zebra',
+  });
+  eq('settings kind: each option of the settings contract keeps its value, and a field outside the contract is absent',
+    redactByShape('settings', settings), Object.assign({}, DR_DEFAULTS, { offsetTop: -1, rangeExpr: 'B2:D9', dateGranularity: 'month' }));
+  const CASES = [
+    ['a value of another type', { enabled: 'yes' }, 'enabled'],
+    ['a number that is not finite', { offsetTop: Infinity }, 'offsetTop'],
+    ['a range expression that does not parse', { rangeExpr: 'B2:D9 Zebra' }, 'rangeExpr'],
+    ['a range expression past the plain limit', { rangeExpr: 'A1,'.repeat(REDACTED_PLAIN_LIMIT) }, 'rangeExpr'],
+    ['a text option that is not one word', { dateGranularity: 'mail Zebra' }, 'dateGranularity'],
+  ];
+  for (const [label, value, name] of CASES) {
+    eq(`settings kind: ${label} is null`,
+      redactByShape('settings', Object.assign({}, DR_DEFAULTS, value))[name], null);
+  }
+  eq('settings kind: a value that is not a record is null', redactByShape('settings', 'Zebra'), null);
+  const VERSIONS = [['4.12.0', '4.12.0'], ['4', '4'], ['4.12.0-Zebra', null], [4, null]];
+  for (const [value, expected] of VERSIONS) {
+    eq(`version kind: ${JSON.stringify(value)} gives ${JSON.stringify(expected)}`, redactByShape('version', value), expected);
+  }
+  eq('plain kind: a text past the limit is cut to the limit',
+    redactByShape('plain', 'x'.repeat(REDACTED_PLAIN_LIMIT + 5)).length, REDACTED_PLAIN_LIMIT);
+  eq('plain kind: a value that is not text is null', redactByShape('plain', 12), null);
 })();
 
 // --- lib/dr-capture: the redaction shape is JSON a script outside the extension parses ---
@@ -52,6 +124,7 @@
     [2, '491d1e216108cbf67ba5effe58c1878c40ce569b6d3dea4210e51201bcd2c325'],
     [3, '4e35a021701ae805c24f9f0eb2d00936232e08b0868e3c3bc6f59072e5b59623'],
     [4, '2c098b6f3fece956e6d3087fc0c2e259c2b387eb38556502b6806de5b99fb4f8'],
+    [5, 'ebc312f2222397d337d7b46bc7304a0b2bac16699dc8f1d6ea4494bb925e0011'],
   ];
   const sortedKeys = (value) => (value && typeof value === 'object' && !Array.isArray(value)
     ? Object.fromEntries(Object.keys(value).sort().map((key) => [key, sortedKeys(value[key])]))
@@ -67,7 +140,7 @@
 
   // Every kind is one the redaction function reads, so no value passes
   // through unchecked.
-  const BASE_KINDS = ['number', 'boolean', 'host', 'text', 'class'];
+  const BASE_KINDS = ['number', 'boolean', 'host', 'text', 'plain', 'class', 'version', 'settings'];
   const unreadable = [];
   const walk = (kind, at) => {
     if (typeof kind === 'string') {
@@ -133,7 +206,9 @@ function redactionFixtureState(cells) {
     fixtureSeed: '<table><tr><td>Zebra</td></tr></table>',
     errorState: {
       hasError: true, count: 1,
-      rows: [{ at: '2026-12-02T10:00:00.000Z', level: 'warn', text: 'Zebra', stack: '    at Zebra' }],
+      rows: [{ at: '2026-12-02T10:00:00.000Z', level: 'warn',
+        text: 'Dynamic Rounding: placement record · error: TypeError',
+        stack: '    at readPlacement (chrome-extension://abc/table-pillbox-view.js:12:3)' }],
     },
     log: { rows: [{ at: '2026-12-02T10:00:00.000Z', level: 'warn', text: 'Zebra', stack: '    at Zebra' }], dropped: 0, limit: 50 },
     mark: 'looks-wrong',
@@ -143,7 +218,7 @@ function redactionFixtureState(cells) {
   };
 }
 
-const ON_SUBJECT = { subjectIndex: 0, elementChain: null, elementChainCut: null };
+const ON_SUBJECT = { subjectIndex: 0, version: '4.12.0', elementChain: null, elementChainCut: null };
 
 // Every key anywhere in a value, and every string, for the checks below.
 function redactionKeysOf(value) {
@@ -177,10 +252,15 @@ function redactionStringsOf(value) {
     redacted.subject.placement.lastSpot, { x: 410, y: 10 });
   eq('redacted capture: a cell holds its position, role, marker flag, and redacted text and original',
     redacted.subject.cells[2],
-    { row: 1, col: 0, role: 'td', text: { text: '1,111,111', length: 9 },
-      original: { text: '1,111,111', length: 9 }, wearsMarker: true });
-  eq('redacted capture: the error state holds whether an error was recorded and how many',
-    redacted.errorState, { hasError: true, count: 1 });
+    { row: 1, col: 0, role: 'td', text: { text: '4,236,000', length: 9 },
+      original: { text: '4,236,123', length: 9 }, wearsMarker: true });
+  eq('redacted capture: the error state holds whether an error was recorded, how many, and the rows with their stack traces',
+    redacted.errorState, redactionFixtureState().errorState);
+  eq('redacted capture: a log row\'s level outside its word list is "other"',
+    redactByShape('logRow', { at: 'x', level: 'loud', text: 'x', stack: null }).level, 'other');
+  eq('redacted capture: the record holds the extension\'s version, and the subject its table settings and max magnitude',
+    [redacted.version, redacted.subject.settings, redacted.subject.maxMagnitude],
+    ['4.12.0', Object.assign({}, DR_DEFAULTS, { rangeExpr: 'B2:D9' }), 6]);
   eq('redacted capture: a style value outside its word list is "other", and a listed one stays',
     [redacted.subject.placement.chain[0].overflowY, redacted.subject.placement.chain[0].position],
     ['other', 'sticky']);
@@ -207,18 +287,23 @@ function redactionStringsOf(value) {
     else if (kind && kind.list) collect(kind.list);
     else if (kind && kind.fields) Object.values(kind.fields).forEach(collect);
   })({ fields: Object.assign({ capture: REDACTION_SHAPE.capture }, REDACTION_SHAPE.records) });
-  const REDACTED_PATTERN = /^[Aa1# .,\-+()%/:$]*$/;
-  const strings = redactionStringsOf(redacted);
-  eq('redacted capture: every text is redacted text, a word from the redaction shape, or the host',
-    strings.filter((s) => !REDACTED_PATTERN.test(s) && !words.has(s) && s !== 'shop.example.com'), []);
-  eq('redacted capture: the cells hold redacted text for page text in several scripts, digits, and symbols',
+  const redactedTexts = redacted.subject.cells
+    .flatMap((cell) => [cell.text, cell.original]).filter(Boolean).map((text) => text.text);
+  eq('redacted capture: every redacted text holds no letter but A and a, since the fixture holds no word the ladder reads',
+    redactedTexts.filter((text) => /[^\P{L}Aa]/u.test(text)), []);
+  const fixture = redactionFixtureState();
+  const allowed = new Set(['shop.example.com', '4.12.0']
+    .concat(redactionStringsOf(fixture.tables[0].settings), redactionStringsOf(fixture.errorState.rows)));
+  eq('redacted capture: every string is a redacted text, a word from the redaction shape, the host, the version, a table setting, or a log row field',
+    redactionStringsOf(redacted).filter((text) => !words.has(text) && !allowed.has(text) && !redactedTexts.includes(text)), []);
+  eq('redacted capture: the cells hold redacted text for words in several scripts, and keep digits and symbols as written',
     redacted.subject.cells.map((cell) => cell.text.text),
-    ['Aaaaa Aaaaaa', 'aa 11 #', '1,111,111', 'Aaaaaa aaaaaaaa aaaaaaaaaaaa aaa aaaa aaa Aaaaa aaaa']);
+    ['Aaaaa Aaaaaa', 'aa ٣٤ €', '4,236,000', 'Aaaaaa aaaaaaaa aaaaaaaaaaaa aaa aaaa aaa Aaaaa aaaa']);
 
-  const LEFT_OUT = ['title', 'url', 'remarks', 'mark', 'screenshot', 'fixtureSeed', 'log', 'stack',
-    'error', 'sidebarSnapshot', 'status', 'settings', 'rangeExpr', 'lensPreview', 'detectionSettings'];
+  const LEFT_OUT = ['title', 'url', 'remarks', 'mark', 'screenshot', 'fixtureSeed', 'log',
+    'error', 'sidebarSnapshot', 'status', 'lensPreview', 'detectionSettings'];
   const keys = redactionKeysOf(redacted);
-  eq('redacted capture: the remarks, the title, the address past its host, the screenshot, the fixture seed, the log rows, the status line, and the range expression are absent',
+  eq('redacted capture: the remarks, the title, the address past its host, the screenshot, the fixture seed, the log buffer, and the status line are absent',
     LEFT_OUT.filter((key) => keys.includes(key)), []);
   const json = JSON.stringify(redacted);
   eq('redacted capture: no page text and no part of the address past its host remains',
@@ -281,18 +366,20 @@ function redactionStringsOf(value) {
     withRightClickSandbox((ctx) => {
       const built = rwBuildTable(kind, rows, { header: ['Name', 'Sales'] });
       ctx.contextmenuHandler({ target: built.cell(1, 1) });
-      answer = ctx.ask({ topic: 'request:redactedCapture' });
+      answer = ctx.ask({ topic: 'request:redactedCapture', version: '4.12.0' });
     });
     return answer;
   };
   const native = answerFor('native');
+  eq('redacted capture responder: the capture holds the version the request holds',
+    native && native.version, '4.12.0');
   const grid = answerFor('grid');
   eq('redacted capture responder: a right-click on a value in a native table answers that table as the subject, with no element chain',
     native && [native.subject.kind, native.subject.cells.length, native.elementChain],
     ['native', 6, null]);
   eq('redacted capture responder: the subject cells hold the table\'s values as redacted text',
     native && native.subject.cells.map((cell) => cell.text.text),
-    ['Aaaa', 'Aaaaa', 'Aaaa', '1,111,111', 'Aaaa', '11,111']);
+    ['Aaaa', 'Aaaaa', 'Aaaa', '4,236,000', 'Aaaa', '81,200']);
   // A comparison test: the one difference is the table kind itself.
   const withoutKind = (answer) => answer && Object.assign({}, answer,
     { subject: Object.assign({}, answer.subject, { kind: null }), seed: null });
@@ -594,7 +681,7 @@ function rebuildSeed(nodes, kind) {
     json.toLowerCase().includes(MARKER), false);
   eq('redacted seed: the seed keeps the extension\'s marker class and the placeholder tag, and the text as redacted text',
     redacted.seed.map((node) => [node.tag, node.classes, node.text && node.text.text]),
-    [['table', [], null], ['other', [SIMPLIFIED_CLASS], null], [null, null, 'aaaaa1']]);
+    [['table', [], null], ['other', [SIMPLIFIED_CLASS], null], [null, null, 'aaaaa9']]);
 })();
 
 (function redactedSeedReadsNoDigitsOfThePagesChoice() {
@@ -649,7 +736,7 @@ function rebuildSeed(nodes, kind) {
     let rebuilt = null;
     withRightClickSandbox((ctx) => {
       const root = rebuildSeed(seed, kind);
-      const cell = rwTextNodesOf(root).filter((node) => node.nodeValue === '11,111')[0].parentNode;
+      const cell = rwTextNodesOf(root).filter((node) => node.nodeValue === '81,200')[0].parentNode;
       ctx.contextmenuHandler({ target: cell });
       rebuilt = shapeOf(ctx.ask({ topic: 'request:redactedCapture' }));
     });
@@ -700,15 +787,15 @@ function rebuildSeed(nodes, kind) {
     ctx.listeners.message(FAULT, FROM_TAB, () => {});
     eq(`placement fault: with ${label}, a fault ${pulls ? 'requests a redacted capture holding the place and the code' : 'starts no request'}`,
       ctx.tabSends.map((s) => [s.tabId, s.msg]),
-      pulls ? [[WORKER_HARNESS_TAB, { topic: 'request:redactedCapture', place: 2, code: 'covered' }]] : []);
+      pulls ? [[WORKER_HARNESS_TAB, { topic: 'request:redactedCapture', version: '1.2.3', place: 2, code: 'covered' }]] : []);
   }
   const noTab = loadBackground({ localConfig: submitConfig({ feedbackMode: 2 }) });
   noTab.listeners.message(FAULT, {}, () => {});
   eq('placement fault: a fault from no tab starts no request', noTab.tabSends, []);
   const menu = loadBackground({ localConfig: submitConfig({ feedbackMode: 2 }) });
   menu.listeners.menuClicked(SUBMIT_CLICK, { id: WORKER_HARNESS_TAB });
-  eq('placement fault: a menu submit\'s request holds no place and no code',
-    menu.tabSends.map((s) => s.msg), [{ topic: 'request:redactedCapture' }]);
+  eq('placement fault: a menu submit\'s request holds the version, and no place and no code',
+    menu.tabSends.map((s) => s.msg), [{ topic: 'request:redactedCapture', version: '1.2.3' }]);
 })();
 
 (function redactedCaptureNamesTheFaultedTableAndTheTrigger() {

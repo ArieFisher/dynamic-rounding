@@ -17,7 +17,13 @@
  *   "number", "boolean"  a value of that type
  *   "host"               a host name or an IP address, in lower case
  *   "text"               redacted text: { text, length }
+ *   "plain"              text that holds no page text, cut to its limit
  *   "class"              a class name the extension itself writes or reads
+ *   "version"            the extension's version, as the manifest writes it
+ *   "settings"           table settings: each option of the settings
+ *                        contract (DR_DEFAULTS), kept when its value has the
+ *                        type of the option's default; a text option is kept
+ *                        only when the extension reads it
  *   a name in records    the kind the records object holds under that name
  *   { "words": [...] }   one of the listed words; any other value is "other"
  *   { "list": kind }     a list of values of that kind
@@ -30,7 +36,9 @@ const REDACTED_TEXT_LIMIT = 80;
 // An estimate: enough cells to show a table's shape. The row and column counts
 // hold the table's full size.
 const REDACTED_CELL_CAP = 2000;
-// An estimate: one upload stays under one megabyte once encoded.
+// An estimate: a capture of mostly Latin text stays near one megabyte once
+// encoded. A character outside ASCII takes up to three bytes, so a capture of
+// symbols and digits from other scripts can reach about two megabytes.
 const REDACTED_CAPTURE_CHAR_CAP = 500000;
 // An estimate: a table of 2,000 elements shows its shape, and the walk stops
 // there on a page that holds more. The character cap can drop a seed sooner.
@@ -40,14 +48,27 @@ const REDACTED_SEED_ELEMENT_CAP = 2000;
 // which the element cap does not count.
 const REDACTED_SEED_TEXT_CAP = 4000;
 
+// The log buffer cuts a row's text and stack trace at this length.
+const REDACTED_PLAIN_LIMIT = DR_LOG.TEXT_LIMIT;
+// A text option other than the range expression holds one word from a sidebar
+// list, such as a granularity. An estimate: no such word runs past 20 letters.
+const REDACTED_SETTING_WORD_PATTERN = /^[a-z]{1,20}$/;
+// Past the characters a redacted text keeps, enough characters to read the
+// longest kept word that starts inside them ("September." and the letter
+// after it).
+const REDACTED_TEXT_MARGIN = 12;
+// The Unicode ranges of squared letters and words and of regional-indicator
+// letters, which hold symbols, not letters. NFKC normalization turns only
+// some of them into letters.
+const REDACTED_LETTER_SYMBOL_PATTERN = /[\u{1F130}-\u{1F1AD}\u{1F1E6}-\u{1F1FF}]/u;
+const REDACTED_VERSION_PATTERN = /^\d+(?:\.\d+){0,3}$/;
+
 // The longest host name DNS allows.
 const REDACTED_HOST_LIMIT = 253;
 const REDACTED_HOST_PATTERN = /^(?:[a-z0-9-]+\.)*[a-z0-9-]+$|^\[[0-9a-f:.]+\]$/;
 
-const REDACTED_TEXT_KEPT = new Set(['.', ',', '-', '+', '(', ')', '%', '/', ':', '$', ' ']);
-
 const REDACTION_SHAPE = /* redaction-shape:begin */ {
-  "shapeVersion": 4,
+  "shapeVersion": 5,
   "records": {
     "box": { "fields": {
       "top": "number", "left": "number", "width": "number", "height": "number"
@@ -59,6 +80,12 @@ const REDACTION_SHAPE = /* redaction-shape:begin */ {
       "text": "text",
       "original": "text",
       "wearsMarker": "boolean"
+    } },
+    "logRow": { "fields": {
+      "at": "plain",
+      "level": { "words": ["debug", "info", "warn", "error"] },
+      "text": "plain",
+      "stack": "plain"
     } },
     "clipBox": { "fields": {
       "overflowX": { "words": ["visible", "hidden", "clip", "scroll", "auto"] },
@@ -121,6 +148,7 @@ const REDACTION_SHAPE = /* redaction-shape:begin */ {
   "capture": { "fields": {
     "shapeVersion": "number",
     "captureFormat": "number",
+    "version": "version",
     "page": { "fields": {
       "host": "host",
       "viewport": { "fields": {
@@ -129,6 +157,8 @@ const REDACTION_SHAPE = /* redaction-shape:begin */ {
     } },
     "subject": { "fields": {
       "kind": { "words": ["native", "grid"] },
+      "settings": "settings",
+      "maxMagnitude": "number",
       "rowCount": "number",
       "columnCount": "number",
       "cells": { "list": "cell" },
@@ -140,22 +170,104 @@ const REDACTION_SHAPE = /* redaction-shape:begin */ {
     "seedCut": { "words": ["element-cap", "text-cap", "char-cap"] },
     "elementChain": { "list": "element" },
     "elementChainCut": "boolean",
-    "errorState": { "fields": { "hasError": "boolean", "count": "number" } }
+    "errorState": { "fields": {
+      "hasError": "boolean", "count": "number", "rows": { "list": "logRow" }
+    } }
   } }
 } /* redaction-shape:end */;
 
+// The words the classification ladder reads, from the number library's own
+// lists: one pattern for the words the library writes in lower case and reads
+// in any case (the month names, the "ISBN" word, "localhost", and the starts
+// of a web address), and one for the rest. Three single letters have no list,
+// so each stays only in the shape the ladder reads it in: an exponent's "E"
+// between a number's digits, which the number reader's conversion reads; an
+// ISO date-time's "Z" after a clock time (ISO_DATE_TIME_RE in the date file);
+// and an ISBN-10's check letter after nine digits (ISBN_BODY_PATTERN in the
+// identifier file). An ISO date-time's "T" stays as a magnitude suffix.
+//
+// Built on the first call. The build takes about a millisecond, which a page
+// that submits nothing never spends. The sidebar also loads this file without
+// the number library's date, in-text, and identifier files.
+let keptWordPatterns = null;
+function keptWords() {
+  if (keptWordPatterns) return keptWordPatterns;
+  const letterSigns = CURRENCY_SIGNS.filter((sign) => /\p{L}/u.test(sign)).map(escapeRegexSource);
+  const wholeWord = (source) => '(?<!\\p{L})(?:' + source + ')(?!\\p{L})';
+  // A suffix right after a digit, with one space at most between them. An
+  // AM/PM goes here too, so the word "am" in a sentence stays redacted.
+  const suffixes = [MAGNITUDE_SUFFIX_ALTERNATION, anyCaseSource(ORDINAL_SUFFIXES), MERIDIEM_WORD];
+  const decimalMark = escapeRegexSource(numberFormat().decimal);
+  keptWordPatterns = [
+    new RegExp(wholeWord([MONTH_NAME_PATTERN, ISBN_PREFIX_PATTERN, LOCAL_HOST_NAME].join('|')) +
+      '|(?<!\\p{L})(?:' + WEB_ADDRESS_STARTS.join('|') + ')', 'giu'),
+    new RegExp(wholeWord([ERA_MARKER].concat(CURRENCY_CODES, letterSigns).join('|')) +
+      // After a digit or the decimal mark, before the exponent's sign and digits.
+      '|(?<=\\p{Nd}' + decimalMark + '?)[eE](?=(?:[+-]|' + DASH_CLASS + ')?\\p{Nd})' +
+      // After a clock time and its fraction of a second.
+      '|(?<=:\\d{2}(?:' + ISO_FRACTION_SOURCE + ')?)Z(?!\\p{L})' +
+      '|(?<=' + ISBN_10_DIGITS_PATTERN + ')[xX](?!\\p{L})' +
+      '|(?<=\\p{Nd} ?)(?:' + suffixes.join('|') + ')(?!\\p{L})' +
+      // The quarter's "Q" before its digit.
+      '|(?<!\\p{L})[Qq](?=[1-4](?!\\p{Nd}))', 'gu'),
+  ];
+  return keptWordPatterns;
+}
+
+// The character a redacted text holds in place of ch: ch itself for a
+// character that stays as written. A symbol whose NFKC form holds a letter (a
+// circled or parenthesized letter, "™"), or a squared or regional-indicator
+// letter, reads as a letter.
+function redactedChar(ch) {
+  // Characters that can carry text a reader does not see or that a model
+  // reads as words: combining marks, invisible format characters (the tag
+  // characters among them), private-use, unassigned, and lone surrogate code
+  // points, and Braille patterns. The pattern sits here, not at the top of
+  // the file, so a page that submits nothing never builds it.
+  if (/[\p{M}\p{Cf}\p{Co}\p{Cn}\p{Cs}\u{2800}-\u{28FF}]/u.test(ch)) return '#';
+  const plain = ch.normalize('NFKC');
+  if (/[\p{Lu}\p{Lt}]/u.test(plain) || REDACTED_LETTER_SYMBOL_PATTERN.test(ch)) return 'A';
+  return /\p{L}/u.test(plain) ? 'a' : ch;
+}
+
 // docs/vocabulary.md, "redacted text", holds the rule. A character is one
-// code point, so a letter outside the basic plane counts once.
+// code point, so a letter outside the basic plane counts once. Only the head
+// of a long text is read; the rest is counted.
 function redactedText(text) {
   if (typeof text !== 'string') return null;
-  const chars = Array.from(text);
-  const redacted = chars.slice(0, REDACTED_TEXT_LIMIT).map((ch) => {
-    if (/[\p{Lu}\p{Lt}]/u.test(ch)) return 'A';
-    if (/\p{L}/u.test(ch)) return 'a';
-    if (/\p{Nd}/u.test(ch)) return '1';
-    return REDACTED_TEXT_KEPT.has(ch) ? ch : '#';
-  }).join('');
-  return { text: redacted, length: chars.length };
+  const head = Array.from(text.slice(0, 2 * (REDACTED_TEXT_LIMIT + REDACTED_TEXT_MARGIN)))
+    .slice(0, REDACTED_TEXT_LIMIT + REDACTED_TEXT_MARGIN).join('');
+  const kept = new Set();
+  for (const pattern of keptWords()) {
+    for (const match of head.matchAll(pattern)) {
+      for (let i = match.index; i < match.index + match[0].length; i++) kept.add(i);
+    }
+  }
+  const redacted = head.replace(/./gsu, (ch, at) => (kept.has(at) ? ch : redactedChar(ch)));
+  let length = 0;
+  for (const _ of text) length++;
+  return { text: Array.from(redacted).slice(0, REDACTED_TEXT_LIMIT).join(''), length };
+}
+
+// docs/design.md ("Feedback mode") holds the reason the settings are kept.
+// A text option is kept only when the extension reads it: the range
+// expression when it parses, and any other text option when it is one word.
+function isKeptSettingText(name, value) {
+  if (name === 'rangeExpr') return value.length <= REDACTED_PLAIN_LIMIT && !parseRangeExpr(value).error;
+  return REDACTED_SETTING_WORD_PATTERN.test(value);
+}
+
+function redactedSettings(settings) {
+  if (typeof settings !== 'object' || Array.isArray(settings)) return null;
+  const record = {};
+  for (const name of Object.keys(DR_DEFAULTS)) {
+    const value = settings[name];
+    const kept = typeof value === typeof DR_DEFAULTS[name] &&
+      (typeof value !== 'number' || Number.isFinite(value)) &&
+      (typeof value !== 'string' || isKeptSettingText(name, value));
+    record[name] = kept ? value : null;
+  }
+  return record;
 }
 
 function redactByShape(kind, value) {
@@ -167,6 +279,9 @@ function redactByShape(kind, value) {
       return typeof value === 'string' && value.length <= REDACTED_HOST_LIMIT &&
         REDACTED_HOST_PATTERN.test(value) ? value : null;
     case 'text': return redactedText(value);
+    case 'plain': return typeof value === 'string' ? value.slice(0, REDACTED_PLAIN_LIMIT) : null;
+    case 'version': return typeof value === 'string' && REDACTED_VERSION_PATTERN.test(value) ? value : null;
+    case 'settings': return redactedSettings(value);
     case 'class': return typeof value === 'string' && isRedactedSeedClass(value) ? value : null;
   }
   if (typeof kind === 'string' && Object.prototype.hasOwnProperty.call(REDACTION_SHAPE.records, kind)) {
@@ -261,7 +376,7 @@ function hostOf(url) {
   }
 }
 
-function redactCapture(captureState, { subjectIndex, trigger, elementChain, elementChainCut, seed }) {
+function redactCapture(captureState, { subjectIndex, trigger, version, elementChain, elementChainCut, seed }) {
   const table = typeof subjectIndex === 'number' ? captureState.tables[subjectIndex] || null : null;
   const cells = table && Array.isArray(table.cells) ? table.cells : null;
   const subject = table && Object.assign({}, table, {
@@ -272,6 +387,7 @@ function redactCapture(captureState, { subjectIndex, trigger, elementChain, elem
   const redacted = redactByShape(REDACTION_SHAPE.capture, {
     shapeVersion: REDACTION_SHAPE.shapeVersion,
     captureFormat: captureState.captureFormat,
+    version,
     page: { host: hostOf(page.url), viewport: page.viewport },
     subject,
     trigger,
