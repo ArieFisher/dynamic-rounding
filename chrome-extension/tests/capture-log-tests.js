@@ -356,7 +356,7 @@ const NO_PLACEMENT = { placementFor: () => null };
 
   const state = collectCaptureState({ model, adapterFor: captureAdapterFor });
 
-  eq('capture-state: the state carries its format version', state.captureFormat, 13);
+  eq('capture-state: the state carries its format version', state.captureFormat, 14);
   eq('capture-state: the state holds no page-wide settings; each table carries its own',
     Object.prototype.hasOwnProperty.call(state, 'settings'), false);
   eq('capture-state: a table with no settings of its own carries the shipped defaults',
@@ -1044,8 +1044,8 @@ const NO_PLACEMENT = { placementFor: () => null };
     state.detectionSettings, DR_DETECTION_SETTINGS);
   eq('capture-settings: the state\'s captureFormat equals CAPTURE_FORMAT',
     state.captureFormat, CAPTURE_FORMAT);
-  eq('capture-settings: CAPTURE_FORMAT is 13',
-    CAPTURE_FORMAT, 13);
+  eq('capture-settings: CAPTURE_FORMAT is 14',
+    CAPTURE_FORMAT, 14);
   eq('capture-settings: the returned copy is not the same object as DR_DETECTION_SETTINGS',
     state.detectionSettings !== DR_DETECTION_SETTINGS, true);
 
@@ -1363,8 +1363,8 @@ const NO_PLACEMENT = { placementFor: () => null };
   }
   eq('capture-state: a capture of two registered tables holds a placement record for each, with every field',
     state.tables.map((t) => t.placement && Object.keys(t.placement)),
-    [['shown', 'hiddenReason', 'spot', 'drawnBox', 'tableBox', 'chain', 'chainCut'],
-     ['shown', 'hiddenReason', 'spot', 'drawnBox', 'tableBox', 'chain', 'chainCut']]);
+    [['shown', 'hiddenReason', 'spot', 'lastSpot', 'drawnBox', 'tableBox', 'chain', 'chainCut'],
+     ['shown', 'hiddenReason', 'spot', 'lastSpot', 'drawnBox', 'tableBox', 'chain', 'chainCut']]);
   eq('capture-state: each placement record holds its own table\'s box',
     state.tables.map((t) => t.placement.tableBox.top), [50, 300]);
   eq('capture-state: with no placement read passed in, every table records no placement',
@@ -1425,6 +1425,7 @@ const NO_PLACEMENT = { placementFor: () => null };
   const placement = {
     shown: false, hiddenReason: 'clipped',
     spot: { x: 893, y: 37 },
+    lastSpot: { x: 893, y: 35 },
     drawnBox: null,
     tableBox: { top: 34, left: 100, width: 800, height: 300 },
     chain: [{ overflowX: 'hidden', overflowY: 'auto', position: 'sticky', transformed: true,
@@ -1455,6 +1456,11 @@ const NO_PLACEMENT = { placementFor: () => null };
     section.includes('<h3>#1 — native, bound</h3>') && section.includes('<h3>#2 — native</h3>'), true);
   eq('capture-render: the placement section shows the spot and the table box',
     section.includes('x 893, y 37') && section.includes('left 100, top 34, 800 × 300'), true);
+  eq('capture-render: the placement section shows lastSpot beside spot, and the absence glyph for a null lastSpot',
+    [section.includes('<dt>Spot at last reposition</dt><dd>x 893, y 35</dd>'),
+     DR_CAPTURE.buildCaptureDocument({ state: makeState({ tables: [table(Object.assign({}, placement, { lastSpot: null }))] }) })
+       .includes('<dt>Spot at last reposition</dt><dd>—</dd>')],
+    [true, true]);
   eq('capture-render: the placement section shows each box around the table with its overflow, position, and transform',
     section.includes('#1 overflow hidden / auto, position sticky, transformed, left 0, top 100, 1000 × 600'), true);
   eq('capture-render: the placement section shows a chain cut at the walk cap',

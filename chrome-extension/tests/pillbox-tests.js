@@ -890,6 +890,7 @@ const PLACEMENT_TABLE_RECT = { top: 200, bottom: 500, left: 100, right: 900, wid
           shown: true,
           hiddenReason: null,
           spot,
+          lastSpot: spot,
           drawnBox: { top: spot.y - side / 2, left: spot.x - side / 2, width: side, height: side },
           tableBox: { top: 200, left: 100, width: 800, height: 300 },
           chain: [
@@ -962,6 +963,50 @@ const PLACEMENT_TABLE_RECT = { top: 200, bottom: 500, left: 100, right: 900, wid
       const record = readTablePillboxPlacement(table);
       eq('placement record: a table that moved 40 px down with no reposition records a drawn dot 40 px above the spot',
         record.spot.y - dotCentreOf(record.drawnBox).y, 40);
+    } finally {
+      tablePillboxes.delete(table);
+    }
+  });
+})();
+
+(function placementRecord_tableMovedWithNoReposition_lastSpotHoldsTheSpotBeforeTheMove() {
+  const tableRect = Object.assign({}, PLACEMENT_TABLE_RECT);
+  withClipChain([], tableRect, ({ table }) => {
+    const button = makeDrawnButton();
+    tablePillboxes.set(table, button);
+    try {
+      positionTablePillbox(table, button);
+      const before = readTablePillboxPlacement(table).spot;
+      tableRect.top += 40;
+      const record = readTablePillboxPlacement(table);
+      eq('placement record: a table that moved 40 px down with no reposition records lastSpot before the move and spot after it',
+        [record.lastSpot, record.spot.y - record.lastSpot.y], [before, 40]);
+    } finally {
+      tablePillboxes.delete(table);
+    }
+  });
+})();
+
+(function placementRecord_nativeTableAndGridOfOneLayout_holdTheSameLastSpot() {
+  const lastSpotOf = (tagName, role) => {
+    let lastSpot;
+    withClipChain([], PLACEMENT_TABLE_RECT, ({ table }) => {
+      table.tagName = tagName;
+      table.getAttribute = (name) => (name === 'role' ? role : null);
+      lastSpot = positionAndReadPlacement(table).record.lastSpot;
+    });
+    return lastSpot;
+  };
+  eq('placement record: a native table and a grid of the same layout hold the same lastSpot',
+    lastSpotOf('DIV', 'grid'), lastSpotOf('TABLE', null));
+})();
+
+(function placementRecord_tableNeverPositioned_lastSpotIsNull() {
+  withClipChain([], PLACEMENT_TABLE_RECT, ({ table }) => {
+    tablePillboxes.set(table, makeDrawnButton());
+    try {
+      eq('placement record: a table pillbox the view never positioned records a null lastSpot',
+        readTablePillboxPlacement(table).lastSpot, null);
     } finally {
       tablePillboxes.delete(table);
     }

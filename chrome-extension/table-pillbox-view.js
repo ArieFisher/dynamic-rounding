@@ -42,7 +42,8 @@ const PULSE_CLEANUP_MS = 1500;
 // Overflow values that cut off an element's content at its box.
 const CLIPPING_OVERFLOW = new Set(['hidden', 'scroll', 'auto', 'clip']);
 
-// A table (native or grid) → { button, resizeObserver }.
+// A table (native or grid) → { button, resizeObserver, lastSpot }. lastSpot is
+// the spot of the last reposition, absent before the first.
 const tablePillboxViews = new WeakMap();
 
 function syncTablePillbox(table) {
@@ -209,6 +210,8 @@ function computeTablePillboxPlacement(table) {
 
 function positionTablePillbox(table, button) {
   const { spotX, spotY, hiddenReason } = computeTablePillboxPlacement(table);
+  const view = tablePillboxViews.get(table);
+  if (view) view.lastSpot = { x: spotX, y: spotY };
   if (hiddenReason) {
     button.style.display = 'none';
     return;
@@ -227,9 +230,9 @@ function plainBox(rect) {
 }
 
 // The placement record of one table, read at capture time: the view's
-// computation now, beside the box the browser drew the button in when the
-// view last positioned it. A table that moved with no reposition shows here
-// as a drawn box away from the spot. The chain's position values and
+// computation now, beside the spot and the drawn box of the view's last
+// reposition. A table that moved with no reposition shows here as a spot
+// away from lastSpot. The chain's position values and
 // transform flags are read here alone, never on the scroll path.
 function readTablePillboxPlacement(table) {
   const { rect, spotX, spotY, hiddenReason } = computeTablePillboxPlacement(table);
@@ -252,6 +255,7 @@ function readTablePillboxPlacement(table) {
     shown,
     hiddenReason,
     spot: { x: spotX, y: spotY },
+    lastSpot: view && view.lastSpot ? { x: view.lastSpot.x, y: view.lastSpot.y } : null,
     drawnBox: shown ? plainBox(button.getBoundingClientRect()) : null,
     tableBox: plainBox(rect),
     chain,

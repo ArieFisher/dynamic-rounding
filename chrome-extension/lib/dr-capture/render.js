@@ -386,6 +386,7 @@ function placementDetail(placement) {
     ['Table pillbox', status],
     ['Computed now', placement.hiddenReason ? 'hide (' + placement.hiddenReason + ')' : 'show'],
     ['Spot', 'x ' + placement.spot.x + ', y ' + placement.spot.y],
+    ['Spot at last reposition', placement.lastSpot ? 'x ' + placement.lastSpot.x + ', y ' + placement.lastSpot.y : displayValue(null)],
     ['Drawn box', formatBox(placement.drawnBox)],
     ['Table box', formatBox(placement.tableBox)],
   ].map(function (pair) {
@@ -419,7 +420,7 @@ function renderPlacementSection(state) {
   return renderSection('Table pillbox placement',
     windowLine + tables +
     renderNote('Spot is the centre of the dot the view computes at capture time. ' +
-      'Drawn box is the button as the browser drew it at the last reposition.'));
+      'Spot at last reposition and Drawn box are the view\'s spot and the button as the browser drew it at the last reposition.'));
 }
 
 function renderSettingValue(value) {
