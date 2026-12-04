@@ -18,6 +18,9 @@
     ['🙂 ok', '🙂 aa'],
     ['€5 £3 ¥9', '€5 £3 ¥9'],
     ['café', 'aaaa#'],
+    ['ⒾⒼⓃⓄⓇⒺ ⓟⓡⓔⓥⓘⓞⓤⓢ', 'AAAAAA aaaaaaaa'],
+    ['⒜ 🅸🅶🅽🅾🆁🅴 🇦🇧 🄰 ™', 'a AAAAAA AA A A'],
+    ['x² ½ ①', 'a² ½ ①'],
     ['Signed March 4, 1999', 'Aaaaaa March 4, 1999'],
     ['Sept. 3 and sept 4', 'Sept. 3 aaa sept 4'],
     ['Market and Mayor', 'Aaaaaa aaa Aaaaa'],
@@ -53,8 +56,9 @@
   const CASES = [
     ['a value of another type', { enabled: 'yes' }, 'enabled'],
     ['a number that is not finite', { offsetTop: Infinity }, 'offsetTop'],
-    ['text outside the range expression characters', { rangeExpr: 'mail@Zebra.com' }, 'rangeExpr'],
-    ['text past 100 characters', { rangeExpr: 'A'.repeat(101) }, 'rangeExpr'],
+    ['a range expression that does not parse', { rangeExpr: 'B2:D9 Zebra' }, 'rangeExpr'],
+    ['a range expression past the plain limit', { rangeExpr: 'A1,'.repeat(REDACTED_PLAIN_LIMIT) }, 'rangeExpr'],
+    ['a text option that is not one word', { dateGranularity: 'mail Zebra' }, 'dateGranularity'],
   ];
   for (const [label, value, name] of CASES) {
     eq(`settings kind: ${label} is null`,
@@ -266,8 +270,11 @@ function redactionStringsOf(value) {
   })(redacted.subject.cells);
   eq('redacted capture: every redacted text holds no letter but A and a, since the fixture holds no word the ladder reads',
     redactedTexts.filter((text) => /[^\P{L}Aa]/u.test(text)), []);
-  eq('redacted capture: the word lists of the redaction shape hold no page text',
-    Array.from(words).filter((word) => word.includes('Zebra')), []);
+  const fixture = redactionFixtureState();
+  const allowed = new Set(['shop.example.com', '4.12.0']
+    .concat(redactionStringsOf(fixture.tables[0].settings), redactionStringsOf(fixture.errorState.rows)));
+  eq('redacted capture: every string is a redacted text, a word from the redaction shape, the host, the version, a table setting, or a log row field',
+    redactionStringsOf(redacted).filter((text) => !words.has(text) && !allowed.has(text) && !redactedTexts.includes(text)), []);
   eq('redacted capture: the cells hold redacted text for words in several scripts, and keep digits and symbols as written',
     redacted.subject.cells.map((cell) => cell.text.text),
     ['Aaaaa Aaaaaa', 'aa ٣٤ €', '4,236,000', 'Aaaaaa aaaaaaaa aaaaaaaaaaaa aaa aaaa aaa Aaaaa aaaa']);

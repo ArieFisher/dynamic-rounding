@@ -23,6 +23,7 @@ const DR_NUMBER = {
   groupShapePattern,
   isNumberShape,
   toNumber,
+  escapeRegexSource,
 
   // settings.js
   lettersToColIndex,
@@ -34,6 +35,7 @@ const DR_NUMBER = {
   resolveNumTop,
 
   // numbers-in-text.js
+  anyCaseSource,
   matchUnitNumber,
   getExclusionReason,
   touchesCurrencySign,

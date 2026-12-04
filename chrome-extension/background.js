@@ -82,8 +82,8 @@ function pullRedactedCapture(tabId, request, minMode) {
 // and, in a repository name, dots and underscores, but never "." or "..",
 // which would turn the call's address into another one.
 const INBOX_REPO_PATTERN = /^[A-Za-z0-9-]+\/(?!\.\.?$)[A-Za-z0-9._-]+$/;
-// An estimate: a redacted capture stays under one megabyte, which GitHub
-// takes well within this time.
+// An estimate: a redacted capture stays near one megabyte and under about two
+// (see REDACTED_CAPTURE_CHAR_CAP), which GitHub takes well within this time.
 const INBOX_UPLOAD_TIMEOUT_MS = 30000;
 
 function inboxOf(config) {

@@ -166,9 +166,14 @@ const CURRENCY_CODES = Array.from(new Set(CURRENCIES.map((c) => c.code)));
 // matches, so "F.CFA" must be offered before "F".
 const CURRENCY_SIGNS = Array.from(new Set(CURRENCIES.flatMap((c) => c.signs)))
   .sort((a, b) => b.length - a.length);
+// A text as a regex source that matches the text itself.
+function escapeRegexSource(text) {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
 const CURRENCY_SIGN_ALTERNATION = CURRENCY_SIGNS
   .map((sign) => {
-    const escaped = sign.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const escaped = escapeRegexSource(sign);
     const before = /^[A-Za-z]/.test(sign) ? '(?<![A-Za-z])' : '';
     const after = /[A-Za-z]$/.test(sign) ? '(?![A-Za-z])' : '';
     return before + escaped + after;
@@ -443,10 +448,12 @@ const NUMBER_IN_TEXT_REGEX_GLOBAL = new RegExp(NUMBER_IN_TEXT_PATTERN, 'g');
 const MAGNITUDE_SUFFIXES = ['bn', 'tn', 'k', 'm', 'b', 't'];
 const CURRENCY_CODE_ALTERNATION = CURRENCY_CODES.join('|');
 const CURRENCY_CODE_TOKEN = '(?<![A-Za-z])(?:' + CURRENCY_CODE_ALTERNATION + ')(?![A-Za-z])';
+// A word as a regex source in which each letter matches either case.
+function anyCaseSource(word) {
+  return word.replace(/[A-Za-z]/g, (ch) => '[' + ch.toLowerCase() + ch.toUpperCase() + ']');
+}
 // Each suffix letter matches either case ("m", "M", "Bn", "TN").
-const MAGNITUDE_SUFFIX_ALTERNATION = MAGNITUDE_SUFFIXES
-  .map((suffix) => suffix.split('').map((ch) => '[' + ch.toLowerCase() + ch.toUpperCase() + ']').join(''))
-  .join('|');
+const MAGNITUDE_SUFFIX_ALTERNATION = MAGNITUDE_SUFFIXES.map(anyCaseSource).join('|');
 // A whole trimmed text of: an optional prefix (a code with a currency sign
 // before it, after it, both, or neither, then one optional space; or a
 // currency sign alone), the number, an optional suffix after one optional

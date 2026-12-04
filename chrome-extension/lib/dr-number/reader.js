@@ -50,9 +50,14 @@ const CURRENCY_CODES = Array.from(new Set(CURRENCIES.map((c) => c.code)));
 // matches, so "F.CFA" must be offered before "F".
 const CURRENCY_SIGNS = Array.from(new Set(CURRENCIES.flatMap((c) => c.signs)))
   .sort((a, b) => b.length - a.length);
+// A text as a regex source that matches the text itself.
+function escapeRegexSource(text) {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
 const CURRENCY_SIGN_ALTERNATION = CURRENCY_SIGNS
   .map((sign) => {
-    const escaped = sign.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const escaped = escapeRegexSource(sign);
     const before = /^[A-Za-z]/.test(sign) ? '(?<![A-Za-z])' : '';
     const after = /[A-Za-z]$/.test(sign) ? '(?![A-Za-z])' : '';
     return before + escaped + after;

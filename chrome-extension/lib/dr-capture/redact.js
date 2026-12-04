@@ -23,7 +23,7 @@
  *   "settings"           table settings: each option of the settings
  *                        contract (DR_DEFAULTS), kept when its value has the
  *                        type of the option's default; a text option is kept
- *                        only in the characters a range expression uses
+ *                        only when the extension reads it
  *   a name in records    the kind the records object holds under that name
  *   { "words": [...] }   one of the listed words; any other value is "other"
  *   { "list": kind }     a list of values of that kind
@@ -36,7 +36,9 @@ const REDACTED_TEXT_LIMIT = 80;
 // An estimate: enough cells to show a table's shape. The row and column counts
 // hold the table's full size.
 const REDACTED_CELL_CAP = 2000;
-// An estimate: one upload stays under one megabyte once encoded.
+// An estimate: a capture of mostly Latin text stays near one megabyte once
+// encoded. A character outside ASCII takes up to three bytes, so a capture of
+// symbols and digits from other scripts can reach about two megabytes.
 const REDACTED_CAPTURE_CHAR_CAP = 500000;
 // An estimate: a table of 2,000 elements shows its shape, and the walk stops
 // there on a page that holds more. The character cap can drop a seed sooner.
@@ -46,13 +48,18 @@ const REDACTED_SEED_ELEMENT_CAP = 2000;
 // which the element cap does not count.
 const REDACTED_SEED_TEXT_CAP = 4000;
 
-// The log buffer cuts a row's text and stack trace at this length, and a
-// person's remarks are cut at it too.
-const REDACTED_PLAIN_LIMIT = 2000;
-// A range expression's characters: column letters, row digits, and the
-// marks between ranges. The granularity words pass too. An estimate: a
-// range expression of 100 characters lists many ranges.
-const REDACTED_SETTING_TEXT_PATTERN = /^[A-Za-z0-9:,;{} ]{0,100}$/;
+// The log buffer cuts a row's text and stack trace at this length.
+const REDACTED_PLAIN_LIMIT = DR_LOG.TEXT_LIMIT;
+// A text option other than the range expression holds one word from a sidebar
+// list, such as a granularity. An estimate: no such word runs past 20 letters.
+const REDACTED_SETTING_WORD_PATTERN = /^[a-z]{1,20}$/;
+// Past the 80 characters a redacted text keeps, enough characters to read the
+// longest kept word that starts inside them ("September." and the letter
+// after it).
+const REDACTED_TEXT_MARGIN = 12;
+// The Unicode blocks of squared and regional-indicator letters, which hold
+// symbols, not letters, and keep their shape under NFKC normalization.
+const REDACTED_LETTER_SYMBOL_PATTERN = /[\u{1F130}-\u{1F189}\u{1F1E6}-\u{1F1FF}]/u;
 const REDACTED_VERSION_PATTERN = /^\d+(?:\.\d+){0,3}$/;
 
 // The longest host name DNS allows.
@@ -168,55 +175,75 @@ const REDACTION_SHAPE = /* redaction-shape:begin */ {
   } }
 } /* redaction-shape:end */;
 
-// Each letter of a word matches either case.
-function anyCaseSource(word) {
-  return word.replace(/[A-Za-z]/g, (ch) => '[' + ch.toLowerCase() + ch.toUpperCase() + ']');
-}
-
 // The words the classification ladder reads, from the number library's own
-// lists. Built on the first call, because the sidebar loads this file without
-// the number library's date and in-text files.
-let keptWordPattern = null;
+// lists: one pattern for the month names, which the library writes in lower
+// case and reads in any case, and one for the rest. Built on the first call,
+// because the sidebar loads this file without the number library's date and
+// in-text files.
+let keptWordPatterns = null;
 function keptWords() {
-  if (keptWordPattern) return keptWordPattern;
-  const escape = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const letterSigns = CURRENCY_SIGNS.filter((sign) => /\p{L}/u.test(sign)).map(escape);
+  if (keptWordPatterns) return keptWordPatterns;
+  const letterSigns = CURRENCY_SIGNS.filter((sign) => /\p{L}/u.test(sign)).map(escapeRegexSource);
   // A whole word, with no letter on either side.
-  const words = [MONTH_NAME_PATTERN.replace(/[a-z]+/g, anyCaseSource), ERA_MARKER]
-    .concat(CURRENCY_CODES, letterSigns);
+  const wholeWord = (source) => '(?<!\\p{L})(?:' + source + ')(?!\\p{L})';
   // A suffix right after a digit, with one space at most between them. An
   // AM/PM goes here too, so the word "am" in a sentence stays redacted.
   const suffixes = [MAGNITUDE_SUFFIX_ALTERNATION, anyCaseSource(ORDINAL_SUFFIXES),
     MERIDIEM_SOURCE.replace('\\s*', '')];
-  keptWordPattern = new RegExp(
-    '(?<!\\p{L})(?:' + words.join('|') + ')(?!\\p{L})' +
-    '|(?<=\\p{Nd} ?)(?:' + suffixes.join('|') + ')(?!\\p{L})' +
-    // The quarter's "Q" before its digit.
-    '|(?<!\\p{L})[Qq](?=[1-4](?!\\p{Nd}))', 'gu');
-  return keptWordPattern;
+  keptWordPatterns = [
+    new RegExp(wholeWord(MONTH_NAME_PATTERN), 'giu'),
+    new RegExp(wholeWord([ERA_MARKER].concat(CURRENCY_CODES, letterSigns).join('|')) +
+      '|(?<=\\p{Nd} ?)(?:' + suffixes.join('|') + ')(?!\\p{L})' +
+      // The quarter's "Q" before its digit.
+      '|(?<!\\p{L})[Qq](?=[1-4](?!\\p{Nd}))', 'gu'),
+  ];
+  return keptWordPatterns;
+}
+
+// A character that reads as a letter: a letter, a combining mark, a symbol
+// whose NFKC form holds a letter (a circled or parenthesized letter, "™"),
+// or a squared or regional-indicator letter.
+function letterClassOf(ch) {
+  const plain = ch.normalize('NFKC');
+  if (/[\p{Lu}\p{Lt}]/u.test(plain) || REDACTED_LETTER_SYMBOL_PATTERN.test(ch)) return 'A';
+  if (/\p{L}/u.test(plain)) return 'a';
+  if (/\p{M}/u.test(ch)) return '#';
+  return null;
 }
 
 // docs/vocabulary.md, "redacted text", holds the rule. A character is one
-// code point, so a letter outside the basic plane counts once.
+// code point, so a letter outside the basic plane counts once. Only the head
+// of a long text is read; the rest is counted.
 function redactedText(text) {
   if (typeof text !== 'string') return null;
+  const head = Array.from(text.slice(0, 2 * (REDACTED_TEXT_LIMIT + REDACTED_TEXT_MARGIN)))
+    .slice(0, REDACTED_TEXT_LIMIT + REDACTED_TEXT_MARGIN).join('');
   const kept = new Set();
-  for (const match of text.matchAll(keptWords())) {
-    for (let i = match.index; i < match.index + match[0].length; i++) kept.add(i);
+  for (const pattern of keptWords()) {
+    for (const match of head.matchAll(pattern)) {
+      for (let i = match.index; i < match.index + match[0].length; i++) kept.add(i);
+    }
   }
   const chars = [];
   let at = 0;
-  for (const ch of text) {
-    if (kept.has(at) || !/[\p{L}\p{M}]/u.test(ch)) chars.push(ch);
-    else if (/[\p{Lu}\p{Lt}]/u.test(ch)) chars.push('A');
-    else if (/\p{L}/u.test(ch)) chars.push('a');
-    else chars.push('#');
+  for (const ch of head) {
+    if (chars.length === REDACTED_TEXT_LIMIT) break;
+    chars.push(kept.has(at) ? ch : letterClassOf(ch) || ch);
     at += ch.length;
   }
-  return { text: chars.slice(0, REDACTED_TEXT_LIMIT).join(''), length: chars.length };
+  let length = 0;
+  for (const _ of text) length++;
+  return { text: chars.join(''), length };
 }
 
 // docs/design.md ("Feedback mode") holds the reason the settings are kept.
+// A text option is kept only when the extension reads it: the range
+// expression when it parses, and any other text option when it is one word.
+function isKeptSettingText(name, value) {
+  if (name === 'rangeExpr') return value.length <= REDACTED_PLAIN_LIMIT && !parseRangeExpr(value).error;
+  return REDACTED_SETTING_WORD_PATTERN.test(value);
+}
+
 function redactedSettings(settings) {
   if (typeof settings !== 'object' || Array.isArray(settings)) return null;
   const record = {};
@@ -224,7 +251,7 @@ function redactedSettings(settings) {
     const value = settings[name];
     const kept = typeof value === typeof DR_DEFAULTS[name] &&
       (typeof value !== 'number' || Number.isFinite(value)) &&
-      (typeof value !== 'string' || REDACTED_SETTING_TEXT_PATTERN.test(value));
+      (typeof value !== 'string' || isKeptSettingText(name, value));
     record[name] = kept ? value : null;
   }
   return record;
