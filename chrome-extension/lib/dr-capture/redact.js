@@ -189,8 +189,9 @@ const REDACTION_SHAPE = /* redaction-shape:begin */ {
 // between a number's digits, which the number reader's conversion reads; an
 // ISO date-time's "Z" after a clock time (ISO_DATE_TIME_RE in the date file);
 // and an ISBN-10's check letter after nine digits (ISBN_BODY_PATTERN in the
-// identifier file). An ISO date-time's "T" stays as a magnitude suffix. Built on the first call, because the sidebar loads
-// this file without the number library's date, in-text, and identifier files.
+// identifier file). An ISO date-time's "T" stays as a magnitude suffix. Built
+// on the first call, because the sidebar loads this file without the number
+// library's date, in-text, and identifier files.
 let keptWordPatterns = null;
 function keptWords() {
   if (keptWordPatterns) return keptWordPatterns;
