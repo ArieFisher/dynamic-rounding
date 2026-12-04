@@ -1,5 +1,5 @@
 ---
-plan_version: 1
+plan_version: 2
 ---
 
 # Sprint: dry run
