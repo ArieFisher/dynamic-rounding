@@ -2318,8 +2318,9 @@ function issue328SettingsOf(table) {
 //
 // Every warn or error row the content script records is an extension error:
 // the controller's row listener writes it into the model's error state, and
-// debug rows, info rows, and quiet rows stay out. Every failure the extension records today is
-// a warn row, and the extension error page lists warn output beside errors.
+// debug rows, info rows, and quiet rows stay out. Every failure the
+// extension records today is a warn row, and the extension error page lists
+// warn output beside errors.
 // These run against the live model and log buffer, so every count is
 // relative.
 

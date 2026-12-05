@@ -27,8 +27,9 @@ const DR_LOG = (function () {
   // The levels whose rows are extension errors. A row at one of these levels
   // carries a stack trace, and the controller records it in the application
   // model's error state unless the row is quiet (see warnErrorQuietly). The
-  // controller reads this list rather than holding its own. Debug and info rows carry no stack trace: they are frequent, and
-  // a trace costs a stack walk per row.
+  // controller reads this list rather than holding its own. Debug and info
+  // rows carry no stack trace: they are frequent, and a trace costs a stack
+  // walk per row.
   const ERROR_LEVELS = ['warn', 'error'];
   const rows = [];
   const listeners = new Set();
