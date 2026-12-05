@@ -1430,11 +1430,10 @@ const SINGLE_READ_SAMPLES = {
 
 (function captureSidebarSection() {
   const sidebarHtmlSrc = fs.readFileSync(path.join(__dirname, 'sidebar.html'), 'utf8');
-  eq('capture-ui: sidebar.html holds the capture section, hidden, with three mark buttons',
-    /<div[^>]*id="captureSection"[^>]*hidden/.test(sidebarHtmlSrc) &&
-      ['data-mark="looks-right"', 'data-mark="not-sure"', 'data-mark="looks-wrong"']
-        .every((m) => sidebarHtmlSrc.includes(m)),
-    true);
+  eq('capture-ui: sidebar.html holds the capture section, hidden',
+    /<div[^>]*id="captureSection"[^>]*hidden/.test(sidebarHtmlSrc), true);
+  eq('capture-ui: the mark buttons hold the mark words of the redaction shape, in its order',
+    Array.from(sidebarHtmlSrc.matchAll(/data-mark="([^"]+)"/g), (m) => m[1]), CAPTURE_MARK_TOKENS);
   eq('capture-ui: the remarks form starts hidden and holds one remarks field, a "Submit" button, and a "Cancel" button',
     /<div[^>]*id="captureForm"[^>]*hidden/.test(sidebarHtmlSrc) &&
       ['id="captureRemarks"', '<button type="button" id="captureSubmit">Submit</button>',
@@ -2842,25 +2841,28 @@ const SUBMIT_FAILED_TEXT = 'Submit failed; your remarks are kept.';
     eq('capture screenshot: the take\'s answer sends the submit', captureSubmits(h).map((m) => m.screenshot), [TAKEN]);
   });
 
+  const ROW = 'Dynamic Rounding: error · step: screenshot';
+  const ROW_WITH_TYPE = ROW + ' · error: Error';
   const FAILURES = [
-    ['a rejection with an error', (h) => { h.chromeMock.tabs.captureVisibleTab = () => settledThenable(false, new Error('Cannot access contents of the page')); }],
-    ['a rejection with a string', (h) => { h.chromeMock.tabs.captureVisibleTab = () => settledThenable(false, 'quota exceeded'); }],
-    ['an answer of an empty string', (h) => { h.chromeMock.tabs.captureVisibleTab = () => settledThenable(true, ''); }],
-    ['an answer that is not a string', (h) => { h.chromeMock.tabs.captureVisibleTab = () => settledThenable(true, 42); }],
-    ['a take that throws', (h) => { h.chromeMock.tabs.captureVisibleTab = () => { throw new Error('boom'); }; }],
-    ['a take that returns no promise', (h) => { h.chromeMock.tabs.captureVisibleTab = () => undefined; }],
-    ['a take that returns a value with no then', (h) => { h.chromeMock.tabs.captureVisibleTab = () => ({}); }],
-    ['a tabs interface with no capture', (h) => { delete h.chromeMock.tabs.captureVisibleTab; }],
-    ['a capture that is not a function', (h) => { h.chromeMock.tabs.captureVisibleTab = 'no'; }],
+    ['a rejection with an error', ROW_WITH_TYPE, (h) => { h.chromeMock.tabs.captureVisibleTab = () => settledThenable(false, new Error('Cannot access contents of the page')); }],
+    ['a rejection with a string', ROW, (h) => { h.chromeMock.tabs.captureVisibleTab = () => settledThenable(false, 'quota exceeded'); }],
+    ['an answer of an empty string', ROW, (h) => { h.chromeMock.tabs.captureVisibleTab = () => settledThenable(true, ''); }],
+    ['an answer that is not a string', ROW, (h) => { h.chromeMock.tabs.captureVisibleTab = () => settledThenable(true, 42); }],
+    ['a take that throws', ROW_WITH_TYPE, (h) => { h.chromeMock.tabs.captureVisibleTab = () => { throw new Error('boom'); }; }],
+    ['a take that returns no promise', ROW, (h) => { h.chromeMock.tabs.captureVisibleTab = () => undefined; }],
+    ['a take that returns a value with no then', ROW, (h) => { h.chromeMock.tabs.captureVisibleTab = () => ({}); }],
+    ['a tabs interface with no capture', ROW, (h) => { delete h.chromeMock.tabs.captureVisibleTab; }],
+    ['a capture that is not a function', ROW, (h) => { h.chromeMock.tabs.captureVisibleTab = 'no'; }],
   ];
-  for (const [label, arrange] of FAILURES) {
+  for (const [label, row, arrange] of FAILURES) {
     withSidebarCapture({ screenshotOn: true }, (h) => {
       arrange(h);
       h.captureMarkEls[1].fire('click');
       h.el('captureRemarks').value = 'the screenshot failed';
-      h.el('captureSubmit').fire('click');
+      const rows = logRowsDuring(() => h.el('captureSubmit').fire('click'));
       eq('capture screenshot: ' + label + ' still sends the submit, with its mark and remarks, no image, and a record of a take that failed',
         captureSubmits(h).map((m) => [m.mark, m.remarks, m.screenshot]), [['not-sure', 'the screenshot failed', NOT_TAKEN]]);
+      eq('capture screenshot: ' + label + ' writes the row "' + row + '"', rows, [row]);
     });
   }
 
