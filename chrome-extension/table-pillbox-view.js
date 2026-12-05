@@ -197,8 +197,8 @@ function windowScrollOffset() {
 
 // The one computation of where the table pillbox goes and whether it hides,
 // for the positioning and the placement record alike; docs/design.md ("A
-// capture holds where each table pillbox goes and where the browser drew
-// it") holds the reason. spotX and spotY are the centre of the dot, over the
+// capture holds where its subject's table pillbox goes and where the browser
+// drew it") holds the reason. spotX and spotY are the centre of the dot, over the
 // table's top-right corner, in window coordinates. hiddenReason is null when
 // the table pillbox shows.
 function computeTablePillboxPlacement(table) {

@@ -37,7 +37,6 @@
         "lib/dr-simplify/ladder.js",
         "lib/dr-simplify/table.js",
         "lib/dr-capture/state.js",
-        "lib/dr-capture/render.js",
         "lib/dr-capture/redact.js",
         "lib/dr-capture/index.js",
         "app/bus.js",

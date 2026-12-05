@@ -1,11 +1,5 @@
 // Copyright (c) 2026 Arie Fisher | SPDX-License-Identifier: MIT
 
-// The capture marker: lib/dr-capture/render.js stamps data-dr-capture on a
-// saved capture's document element. docs/design.md ("The content script does
-// nothing on a capture") holds the reason for the guard.
-const IS_CAPTURE_PAGE = typeof document !== 'undefined' &&
-  document.documentElement?.dataset?.drCapture !== undefined;
-
 // Every detection call that checks the registry passes DR_MODEL.hasTable as
 // isRegistered: detection stays decoupled from the model (see
 // lib/dr-table/detect.js), and DR_MODEL.hasTable reads the registry.
@@ -154,7 +148,6 @@ function registerIfNew(found) {
 // A right-click on a table pillbox stands for a right-click on its table, so
 // every menu item reads the same table from it.
 document.addEventListener('contextmenu', (event) => {
-  if (IS_CAPTURE_PAGE) return;
   lastRightClickedElement = tableOfTablePillbox(event.target) || event.target;
   lastRightClickSubject = null;
   const found = findTargetTable(lastRightClickedElement, DETECT_OPTS);
@@ -190,9 +183,9 @@ DR_BUS.subscribe('intent:menuClicked', () => {
   DR_BUS.publish('intent:toggleTable', { table: registerIfNew(found) });
 });
 
-// The sidebar's two reads of the model: the redraw read here and the capture
-// state pull below. Each answers from the tab's own copy — the sidebar holds
-// none of its own, so a close and reopen loses nothing.
+// The sidebar's read of the model, the redraw read. It answers from the tab's
+// own copy — the sidebar holds none of its own, so a close and reopen loses
+// nothing.
 //
 // The redraw read takes the settings and the lens preview from one active
 // table in one call. With no table active, the responder answers the shipped
@@ -209,12 +202,10 @@ DR_BUS.respond('request:activeTable', () => {
   return Object.assign({ settings }, extractPreviewSamples(active));
 });
 
-DR_BUS.respond('request:captureState', () => buildCaptureStateResponse());
-
-// The service worker's pull for a submit. The responder answers null past the
-// cap, so a page that redraws in a loop cannot fill the inbox. The one debug
-// row past the cap lands in this page's log buffer, so a person reading it can
-// tell a capped submit from a broken one.
+// The service worker's pull for a submit, whatever its trigger. The responder
+// answers null past the cap, so a page that redraws in a loop cannot fill the
+// inbox. The one debug row past the cap lands in this page's log buffer, so a
+// person reading it can tell a capped submit from a broken one.
 const REDACTED_CAPTURE_ANSWERS_PER_PAGE = 10;
 let redactedCaptureAnswers = 0;
 DR_BUS.respond('request:redactedCapture', (request) => {
@@ -408,7 +399,7 @@ function teardownTableEntry(table) {
   }
 }
 
-if (typeof MutationObserver !== 'undefined' && !IS_CAPTURE_PAGE) {
+if (typeof MutationObserver !== 'undefined') {
   ensureScrollResizeListeners();
 
   const subtreeHolds = (node, el) => el === node ||
@@ -606,8 +597,8 @@ function extractPreviewSamples(table) {
   };
 }
 
-// --- Capture state (read by the sidebar over request:captureState, and by the
-// service worker, redacted, over request:redactedCapture) ---
+// --- Capture state (read by the service worker, redacted, over
+// request:redactedCapture) ---
 
 // The window's size and scroll offset, the frame the placement records'
 // window coordinates sit in.
@@ -621,37 +612,17 @@ function readViewport() {
   };
 }
 
-// The whole page-side half of a capture, in one response: the serialized
-// registry (lib/dr-capture/state.js), plus what only this context holds —
-// the page's own address and title, the window's size and scroll offset, the
-// lens preview for the active table, and this context's log rows. deps reach
-// the serializer, after the placement read this context supplies.
-function buildCaptureStateResponse(deps) {
-  const state = DR_CAPTURE.collectCaptureState(Object.assign({ placementFor: readTablePillboxPlacement }, deps));
-  const active = DR_MODEL.getActiveTable();
-  // The serializer guards per table; this walk of the active table is the one
-  // step after it that can throw, and an unguarded throw here would discard
-  // the whole page-side half — the serialized registry, the fixture seed,
-  // and the log rows. On a throw: null, a warn row (taken into the buffer copy
-  // below), and the rest of the response stands.
-  let lensPreview = null;
-  if (active) {
-    try {
-      lensPreview = extractPreviewSamples(active);
-    } catch (e) {
-      DR_LOG.warnError('lens preview', e);
-    }
-  }
-  return Object.assign(DR_CAPTURE.emptyPageHalf(), {
+// The serialized registry (lib/dr-capture/state.js), plus what only this
+// context holds: the page's own address and the window's size and scroll
+// offset. deps reach the serializer, after the placement read this context
+// supplies.
+function readCaptureState(deps) {
+  return Object.assign({
     page: {
       url: typeof location !== 'undefined' ? location.href : null,
-      title: (typeof document !== 'undefined' && typeof document.title === 'string')
-        ? document.title : null,
       viewport: readViewport(),
     },
-    lensPreview,
-    log: DR_LOG.copyBuffer(),
-  }, state);
+  }, DR_CAPTURE.collectCaptureState(Object.assign({ placementFor: readTablePillboxPlacement }, deps)));
 }
 
 // The capture state lists the registered tables in registry order, so the
@@ -659,34 +630,39 @@ function buildCaptureStateResponse(deps) {
 // removed, or one that never passed the data test, holds no place, and the
 // capture holds the elements above the spot instead.
 //
-// Every request holds the extension's version, which the service worker reads
-// from the manifest.
+// Every request holds its trigger and the extension's version, which the
+// service worker reads from the manifest.
 //
-// The request from a menu submit holds no place, so the subject is the table
-// under the last right-click and the trigger is 'menu'. The request from a
-// placement fault holds the table's place and the fault code. The registry can
-// change between the fault and the request, so the place can name another
-// table; the code shows the trigger, and a recurring fault gets a later capture.
+// The request from a sidebar submit holds the mark, the remarks, and the
+// screenshot record; its subject is the active table, and with no active
+// table the capture holds no subject, no element chain, and no seed, because
+// the last right-click is not what the person submits. The request from a
+// menu submit reads the last right-click. The request from a placement fault
+// holds the table's place. The registry can change between the fault and the
+// request, so the place can stand for another table; the trigger shows the
+// cause, and a recurring fault gets a later capture.
 function buildRedactedCaptureResponse(request) {
-  const { place, code, version } = request || {};
+  const { trigger, place, version, mark, remarks, screenshot } = request || {};
+  const fromSidebar = trigger === 'sidebar';
   const placed = Number.isInteger(place) ? DR_MODEL.getRegisteredTables()[place] : null;
-  const subject = placed || lastRightClickSubject;
-  const trigger = typeof code === 'string' ? code : 'menu';
+  const subject = fromSidebar ? DR_MODEL.getActiveTable() : placed || lastRightClickSubject;
+  const spot = fromSidebar ? null : lastRightClickedElement;
   // A redacted capture keeps the subject's placement record alone, so the
   // other tables' placement reads would walk the page for nothing.
-  const state = buildCaptureStateResponse({
+  const state = readCaptureState({
     placementFor: (table) => (table === subject ? readTablePillboxPlacement(table) : null),
   });
+  const fromRequest = { trigger, version, mark, remarks, screenshot };
   const subjectIndex = DR_MODEL.getRegisteredTables().indexOf(subject);
   if (subjectIndex !== -1) {
-    return DR_CAPTURE.redactCapture(state, {
-      subjectIndex, trigger, version, elementChain: null, elementChainCut: null, seed: DR_CAPTURE.readSeedNodes(subject),
-    });
+    return DR_CAPTURE.redactCapture(state, Object.assign(fromRequest, {
+      subjectIndex, elementChain: null, elementChainCut: null, seed: DR_CAPTURE.readSeedNodes(subject),
+    }));
   }
-  const seedSubject = nearestTableElementAround(lastRightClickedElement);
-  return DR_CAPTURE.redactCapture(state, Object.assign(
-    { subjectIndex: null, trigger, version, seed: seedSubject && DR_CAPTURE.readSeedNodes(seedSubject) },
-    readElementChain(lastRightClickedElement)));
+  const seedSubject = nearestTableElementAround(spot);
+  return DR_CAPTURE.redactCapture(state, Object.assign(fromRequest,
+    { subjectIndex: null, seed: seedSubject && DR_CAPTURE.readSeedNodes(seedSubject) },
+    readElementChain(spot)));
 }
 
 // The seed's subject for a spot with no registered table: the element itself

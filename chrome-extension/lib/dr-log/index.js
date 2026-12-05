@@ -7,14 +7,13 @@
  * Each context evaluates this file separately, so each holds its own buffer.
  * The content script loads it from the manifest, directly after constants.js,
  * so every later file can log. The sidebar loads it from a script tag, and the
- * service worker imports it. A capture carries the content script's and the
- * sidebar's buffer copies, each labeled by its context.
+ * service worker imports it. No capture carries a buffer copy: a redacted
+ * capture holds the error state's rows, which the controller records through
+ * a row listener, and the test suites read the buffer.
  *
- * record() also writes each row's full, uncut text to the console. The buffer
- * exists because nothing in a capture comes from the console: the rows a
- * capture carries are exactly the ones recorded here.
+ * record() also writes each row's full, uncut text to the console.
  *
- * Row text and stack traces are cut to bound the capture's size.
+ * Row text and stack traces are cut to bound a redacted capture's size.
  *
  * A row listener receives a copy of each row after it is recorded. The
  * application model and the event bus load after this module, so the
