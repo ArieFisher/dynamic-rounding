@@ -743,11 +743,12 @@ const bracketOpts = Object.assign({}, DR_DEFAULTS, {
   const percentOff = { simplifyMixedPercent: false };
   for (const text of ['$-1,234', '$−1,234', '£-1,234', '$ -1,234', '$+1,234', '45.67 m CAD', '$12–18', '$12 to 18',
     '₹615.71–623.33 crore', '$12m–18m', '12m–18m USD', '$1.2bn–1.7bn', '€12k–18k', '12 – $18',
-    '1,234 €.', '1,234 kr.']) {
+    '12 USD to 18', '12 kr to 18', '12 € to 18', '12 to € 18', '12 to USD 18', '12 to R 18', '12 to CAD$18',
+    '12m USD to 18m', '1,234 €.', '1,234 kr.']) {
     eq(`sign beside a number: "${text}" with the currency switch off stays "${text}"`,
       simplifyColumn([text], currencyOff), [text]);
   }
-  for (const text of ['(12.3)%', '12–18%', '12-18%', '-12 to -18%', '−12 to −18%', '(12) to (18)%', '45%.']) {
+  for (const text of ['(12.3)%', '12–18%', '12-18%', '-12 to -18%', '−12 to −18%', '(12) to (18)%', '12  to  18%', '45%.']) {
     eq(`sign beside a number: "${text}" with the percent switch off stays "${text}"`,
       simplifyColumn([text], percentOff), [text]);
   }

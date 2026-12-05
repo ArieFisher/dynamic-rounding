@@ -602,9 +602,7 @@ captureCancelEl.addEventListener('click', foldCaptureForm);
 
 // The screenshot is off, by the product manager's choice of 2026-12-04. With
 // it on, the sidebar takes one image at each submit and the service worker
-// writes it to the inbox beside the capture. Before turning it on, raise
-// SUBMIT_WAIT_MS: the two uploads together can take twice the upload's time
-// limit.
+// writes it to the inbox beside the capture.
 const CAPTURE_SCREENSHOT_ON = false;
 
 // JPEG at this quality keeps table text legible and holds a laptop viewport

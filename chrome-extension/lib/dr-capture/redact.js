@@ -35,9 +35,6 @@
 
 // Layout needs a cell's length, not a paragraph.
 const REDACTED_TEXT_LIMIT = 80;
-// An estimate: enough cells to show a table's shape. The row and column counts
-// hold the table's full size.
-const REDACTED_CELL_CAP = 2000;
 // An estimate: a capture of mostly Latin text stays near one megabyte once
 // encoded. A character outside ASCII takes up to three bytes, so a capture of
 // symbols and digits from other scripts can reach about two megabytes.
@@ -59,12 +56,18 @@ const REDACTED_REMARKS_LIMIT = 2000;
 const REDACTED_SETTING_WORD_PATTERN = /^[a-z]{1,20}$/;
 // Past the characters a redacted text keeps, enough characters to read the
 // longest kept word that starts inside them ("September." and the letter
-// after it).
+// after it). A base prefix's letter is the exception: its number can run
+// past the margin, so the letter stays when the part read is a number of its
+// base.
 const REDACTED_TEXT_MARGIN = 12;
 // The Unicode ranges of squared letters and words and of regional-indicator
 // letters, which hold symbols, not letters. NFKC normalization turns only
 // some of them into letters.
 const REDACTED_LETTER_SYMBOL_PATTERN = /[\u{1F130}-\u{1F1AD}\u{1F1E6}-\u{1F1FF}]/u;
+// An estimate: a range's number carries a space, a sign or a code, and a
+// bracket before its range word, and seldom a mark more. Past the limit the
+// range word is redacted like any other word.
+const RANGE_MARK_LIMIT = 6;
 const REDACTED_VERSION_PATTERN = /^\d+(?:\.\d+){0,3}$/;
 
 // The longest host name DNS allows.
@@ -72,7 +75,7 @@ const REDACTED_HOST_LIMIT = 253;
 const REDACTED_HOST_PATTERN = /^(?:[a-z0-9-]+\.)*[a-z0-9-]+$|^\[[0-9a-f:.]+\]$/;
 
 const REDACTION_SHAPE = /* redaction-shape:begin */ {
-  "shapeVersion": 6,
+  "shapeVersion": 7,
   "records": {
     "box": { "fields": {
       "top": "number", "left": "number", "width": "number", "height": "number"
@@ -180,6 +183,9 @@ const REDACTION_SHAPE = /* redaction-shape:begin */ {
     "elementChainCut": "boolean",
     "errorState": { "fields": {
       "hasError": "boolean", "count": "number", "rows": { "list": "logRow" }
+    } },
+    "log": { "fields": {
+      "rows": { "list": "logRow" }, "dropped": "number", "limit": "number"
     } }
   } }
 } /* redaction-shape:end */;
@@ -192,7 +198,9 @@ const REDACTION_SHAPE = /* redaction-shape:begin */ {
 // between a number's digits, which the number reader's conversion reads; an
 // ISO date-time's "Z" after a clock time (ISO_DATE_TIME_RE in the date file);
 // and an ISBN-10's check letter after nine digits (ISBN_BODY_PATTERN in the
-// identifier file). An ISO date-time's "T" stays as a magnitude suffix.
+// identifier file). An ISO date-time's "T" stays as a magnitude suffix. The
+// redaction tests' group "the ladder reads a redacted text as it reads the
+// original" checks this list against the ladder.
 //
 // Built on the first call. The build takes about a millisecond, which a page
 // that submits nothing never spends.
@@ -205,6 +213,13 @@ function keptWords() {
   // AM/PM goes here too, so the word "am" in a sentence stays redacted.
   const suffixes = [MAGNITUDE_SUFFIX_ALTERNATION, anyCaseSource(ORDINAL_SUFFIXES), MERIDIEM_WORD];
   const decimalMark = escapeRegexSource(numberFormat().decimal);
+  // The marks between a range's number and its range word: the format marks,
+  // a currency code, and the sign or bracket characters of that side. At most
+  // RANGE_MARK_LIMIT of them: a mark can match in more than one way ("XCG" is
+  // a sign and a code), and a repeat with no limit tries every combination
+  // over a long run.
+  const rangeMarks = (signs) => '(?:' + FORMAT_MARK_ALTERNATION + '|' + CURRENCY_CODE_TOKEN + '|' + signs + '){0,' +
+    RANGE_MARK_LIMIT + '}';
   keptWordPatterns = [
     new RegExp(wholeWord([MONTH_NAME_PATTERN, ISBN_PREFIX_PATTERN, LOCAL_HOST_NAME].join('|')) +
       '|(?<!\\p{L})(?:' + WEB_ADDRESS_STARTS.join('|') + ')', 'giu'),
@@ -214,6 +229,15 @@ function keptWords() {
       // After a clock time and its fraction of a second.
       '|(?<=:\\d{2}(?:' + ISO_FRACTION_SOURCE + ')?)Z(?!\\p{L})' +
       '|(?<=' + ISBN_10_DIGITS_PATTERN + ')[xX](?!\\p{L})' +
+      // The letter of a base prefix, in a number of that base ("0x1E5"). A
+      // redacted hex letter is "A" or "a", which is a hex digit too.
+      BASE_PREFIX_FORMS.map(([letter, digits]) =>
+        '|(?<=' + SPAN_START + '0)' + letter + '(?=' + digits + SPAN_END + ')').join('') +
+      // The range word between two numbers, each with the marks and the
+      // currency sign or code it carries ("$12m to 18m", "(12) to (18)%",
+      // "12 USD to 18").
+      '|(?<=\\p{Nd}' + SUFFIX_AFTER_DIGITS + rangeMarks(TRAIL_SIGN_ALTERNATION) + '\\s)' + RANGE_WORD +
+        '(?=\\s' + rangeMarks(LEAD_SIGN_ALTERNATION) + '\\p{Nd})' +
       '|(?<=\\p{Nd} ?)(?:' + suffixes.join('|') + ')(?!\\p{L})' +
       // The quarter's "Q" before its digit.
       '|(?<!\\p{L})[Qq](?=[1-4](?!\\p{Nd}))', 'gu'),
@@ -385,20 +409,14 @@ function hostOf(url) {
 }
 
 function redactCapture(captureState, {
-  subjectIndex, trigger, version, mark, remarks, screenshot, elementChain, elementChainCut, seed,
+  trigger, version, mark, remarks, screenshot, elementChain, elementChainCut, seed,
 }) {
-  const table = typeof subjectIndex === 'number' ? captureState.tables[subjectIndex] || null : null;
-  const cells = table && Array.isArray(table.cells) ? table.cells : null;
-  const subject = table && Object.assign({}, table, {
-    cells: cells && cells.slice(0, REDACTED_CELL_CAP),
-    cellsCut: cells && cells.length > REDACTED_CELL_CAP ? 'cell-cap' : null,
-  });
   const page = captureState.page || {};
   const redacted = redactByShape(REDACTION_SHAPE.capture, {
     shapeVersion: REDACTION_SHAPE.shapeVersion,
     version,
     page: { host: hostOf(page.url), viewport: page.viewport },
-    subject,
+    subject: captureState.subject,
     trigger,
     mark,
     remarks,
@@ -408,9 +426,11 @@ function redactCapture(captureState, {
     elementChain,
     elementChainCut,
     errorState: captureState.errorState,
+    log: captureState.log,
   });
   // The placement record's chain and the element chain stop at the clip walk's
-  // cap, so the seed and the cells are the parts of a redacted capture that
+  // cap, and the error state and the log buffer each stop at their row limit,
+  // so the seed and the cells are the parts of a redacted capture that
   // can pass the character cap. The seed drops first: the cells show the
   // table's shape in less room.
   const overCap = () => JSON.stringify(redacted).length > REDACTED_CAPTURE_CHAR_CAP;

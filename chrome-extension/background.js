@@ -89,9 +89,15 @@ function submitCapture(tabId, request, minMode, screenshotDataUrl) {
 // and, in a repository name, dots and underscores, but never "." or "..",
 // which would turn the call's address into another one.
 const INBOX_REPO_PATTERN = /^[A-Za-z0-9-]+\/(?!\.\.?$)[A-Za-z0-9._-]+$/;
-// An estimate: a redacted capture stays near one megabyte and under about two
+// Below the 30 seconds Chrome gives a service worker's fetch to answer before
+// it stops the worker (Chrome's service worker lifecycle page, read
+// 2026-12-04: "When a fetch() response takes more than 30 seconds to
+// arrive"), so a slow inbox ends in the failed outcome, not in a stopped
+// worker. One submit's calls share the limit, so the sidebar's wait
+// (SUBMIT_WAIT_MS in sidebar.js) covers a submit with a screenshot too. An
+// estimate: a redacted capture stays near one megabyte and under about two
 // (see REDACTED_CAPTURE_CHAR_CAP), which GitHub takes well within this time.
-const INBOX_UPLOAD_TIMEOUT_MS = 30000;
+const INBOX_UPLOAD_TIMEOUT_MS = 25000;
 
 function inboxOf(config) {
   const repo = config.inboxRepo;
@@ -130,7 +136,7 @@ function base64Utf8(text) {
 
 // docs/design.md, "Feedback mode", holds the rules for this call. Settles
 // with 'uploaded' or 'failed'.
-function uploadInboxFile(inbox, path, contentBase64, uploadedEvent, chars) {
+function uploadInboxFile(inbox, signal, path, contentBase64, uploadedEvent, chars) {
   return fetch('https://api.github.com/repos/' + inbox.repo + '/contents/' + path, {
     method: 'PUT',
     headers: {
@@ -140,7 +146,7 @@ function uploadInboxFile(inbox, path, contentBase64, uploadedEvent, chars) {
       'Content-Type': 'application/json',
     },
     body: JSON.stringify({ message: 'Add a redacted capture', content: contentBase64 }),
-    signal: AbortSignal.timeout(INBOX_UPLOAD_TIMEOUT_MS),
+    signal,
   }).then((response) => {
     if (response.status === 201) {
       DR_LOG.debug(DR_LOG.formatRow(uploadedEvent, { chars }));
@@ -160,9 +166,10 @@ function uploadSubmit(inbox, capture, screenshotDataUrl) {
   const path = inboxPath(new Date());
   const body = JSON.stringify(capture);
   const image = jpegBase64Of(screenshotDataUrl);
-  return uploadInboxFile(inbox, path + '.json', base64Utf8(body), 'redacted capture uploaded', body.length)
+  const limit = AbortSignal.timeout(INBOX_UPLOAD_TIMEOUT_MS);
+  return uploadInboxFile(inbox, limit, path + '.json', base64Utf8(body), 'redacted capture uploaded', body.length)
     .then((outcome) => (outcome === 'uploaded' && image
-      ? uploadInboxFile(inbox, path + '.jpg', image, 'screenshot uploaded', image.length)
+      ? uploadInboxFile(inbox, limit, path + '.jpg', image, 'screenshot uploaded', image.length)
       : outcome));
 }
 

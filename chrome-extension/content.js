@@ -37,9 +37,10 @@ function writeTableSettings(table, patch, source) {
 
 // Every row at one of the log module's error levels is an extension error.
 // The log module (lib/dr-log/index.js) holds the level list, with the reason
-// for one list, and its header comment holds the reason for the row listener.
+// for one list, the reason for a quiet row, and, in its header comment, the
+// reason for the row listener.
 DR_LOG.onRow((row) => {
-  if (DR_LOG.ERROR_LEVELS.includes(row.level)) DR_MODEL.recordError(row);
+  if (DR_LOG.ERROR_LEVELS.includes(row.level) && !row.quiet) DR_MODEL.recordError(row);
 });
 
 // The sidebar's settings apply, written to the table the shape check returns
@@ -612,23 +613,21 @@ function readViewport() {
   };
 }
 
-// The serialized registry (lib/dr-capture/state.js), plus what only this
-// context holds: the page's own address and the window's size and scroll
-// offset. deps reach the serializer, after the placement read this context
-// supplies.
-function readCaptureState(deps) {
+// The subject as the serializer reads it (lib/dr-capture/state.js), plus what
+// only this context holds: the page's own address and the window's size and
+// scroll offset.
+function readCaptureState(subject) {
   return Object.assign({
     page: {
       url: typeof location !== 'undefined' ? location.href : null,
       viewport: readViewport(),
     },
-  }, DR_CAPTURE.collectCaptureState(Object.assign({ placementFor: readTablePillboxPlacement }, deps)));
+  }, DR_CAPTURE.collectCaptureState(subject, { placementFor: readTablePillboxPlacement }));
 }
 
-// The capture state lists the registered tables in registry order, so the
-// subject's place in the registry is its index there. A subject the page
-// removed, or one that never passed the data test, holds no place, and the
-// capture holds the elements above the spot instead.
+// A capture's subject is a registered table. For a table the page removed,
+// or one that never passed the data test, the capture holds no subject and
+// the elements above the spot instead.
 //
 // Every request holds its trigger and the extension's version, which the
 // service worker reads from the manifest.
@@ -647,21 +646,15 @@ function buildRedactedCaptureResponse(request) {
   const placed = Number.isInteger(place) ? DR_MODEL.getRegisteredTables()[place] : null;
   const subject = fromSidebar ? DR_MODEL.getActiveTable() : placed || lastRightClickSubject;
   const spot = fromSidebar ? null : lastRightClickedElement;
-  // A redacted capture keeps the subject's placement record alone, so the
-  // other tables' placement reads would walk the page for nothing.
-  const state = readCaptureState({
-    placementFor: (table) => (table === subject ? readTablePillboxPlacement(table) : null),
-  });
   const fromRequest = { trigger, version, mark, remarks, screenshot };
-  const subjectIndex = DR_MODEL.getRegisteredTables().indexOf(subject);
-  if (subjectIndex !== -1) {
-    return DR_CAPTURE.redactCapture(state, Object.assign(fromRequest, {
-      subjectIndex, elementChain: null, elementChainCut: null, seed: DR_CAPTURE.readSeedNodes(subject),
+  if (DR_MODEL.hasTable(subject)) {
+    return DR_CAPTURE.redactCapture(readCaptureState(subject), Object.assign(fromRequest, {
+      elementChain: null, elementChainCut: null, seed: DR_CAPTURE.readSeedNodes(subject),
     }));
   }
   const seedSubject = nearestTableElementAround(spot);
-  return DR_CAPTURE.redactCapture(state, Object.assign(fromRequest,
-    { subjectIndex: null, seed: seedSubject && DR_CAPTURE.readSeedNodes(seedSubject) },
+  return DR_CAPTURE.redactCapture(readCaptureState(null), Object.assign(fromRequest,
+    { seed: seedSubject && DR_CAPTURE.readSeedNodes(seedSubject) },
     readElementChain(spot)));
 }
 

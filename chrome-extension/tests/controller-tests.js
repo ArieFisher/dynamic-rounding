@@ -2318,8 +2318,9 @@ function issue328SettingsOf(table) {
 //
 // Every warn or error row the content script records is an extension error:
 // the controller's row listener writes it into the model's error state, and
-// debug and info rows stay out. Every failure the extension records today is
-// a warn row, and the extension error page lists warn output beside errors.
+// debug rows, info rows, and quiet rows stay out. Every failure the
+// extension records today is a warn row, and the extension error page lists
+// warn output beside errors.
 // These run against the live model and log buffer, so every count is
 // relative.
 
@@ -2343,6 +2344,12 @@ function issue328SettingsOf(table) {
     DR_LOG.info('controller info probe');
     eq('controller: debug and info rows stay out of the error state',
       DR_MODEL.getErrorState().count, before + 2);
+    const published = [];
+    const off = DR_BUS.subscribe('state:errorRecorded', (payload) => { published.push(payload); });
+    DR_LOG.warnErrorQuietly('controller quiet probe', new Error('x'));
+    off();
+    eq('controller: a quiet warn row stays out of the error state, and the model publishes no error state',
+      [DR_MODEL.getErrorState().count, published.length], [before + 2, 0]);
   } finally {
     console.error = origError;
   }

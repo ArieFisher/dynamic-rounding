@@ -60,6 +60,15 @@
     ['123456789XL and 12345678X', '123456789AA aaa 12345678A'],
     ['0-306-40615--X', '0-306-40615--A'],
     ['xISBN and mylocalhost', 'aAAAA aaa aaaaaaaaaaa'],
+    ['0x1E5, 0xCAFE and 0o17', '0x1E5, 0xAAAA aaa 0o17'],
+    ['0x1G, 0o19 and a0x10', '0a1A, 0a19 aaa a0a10'],
+    ['0X1D and 0O17', '0X1A aaa 0O17'],
+    ['$12m to 18m and (12) to (18)%', '$12m to 18m aaa (12) to (18)%'],
+    ['12 USD to 18, 12  to  18% and 12 to CAD$18', '12 USD to 18, 12  to  18% aaa 12 to CAD$18'],
+    ['5 to go, go to 5 and A1 to B2', '5 aa aa, aa aa 5 aaa A1 aa A2'],
+    ['5 TO 7, 5 to7 and 12 USDX to 18', '5 AA 7, 5 aa7 aaa 12 AAAA aa 18'],
+    ['5. to 7 and 12 USDEUR to 18', '5. aa 7 aaa 12 AAAAAA aa 18'],
+    ['5 %%%%% to 7 and 5 %%%%%% to 7', '5 %%%%% to 7 aaa 5 %%%%%% aa 7'],
     ['', ''],
   ];
   for (const [input, expected] of CASES) {
@@ -70,6 +79,20 @@
     redactedText('a'.repeat(REDACTED_TEXT_LIMIT + 20)),
     { text: 'a'.repeat(REDACTED_TEXT_LIMIT), length: REDACTED_TEXT_LIMIT + 20 });
   eq('redacted text: a value that is not text is null', redactedText(1234), null);
+})();
+
+// "XCG" is a currency sign and a currency code, so each one in a run of
+// marks matches two ways. With no limit on the marks read before the range
+// word, the time to redact the text below doubles with each "XCG".
+(function redactedTextTimeOnARunOfMarks() {
+  const head = 'XCG '.repeat(23);
+  const started = Date.now();
+  let redactedCount = 0;
+  while (redactedCount < 100 && Date.now() - started < 1000) {
+    redactedText(head);
+    redactedCount++;
+  }
+  eq('redacted text: 100 texts of "XCG " repeated to 92 characters redact in under a second', redactedCount, 100);
 })();
 
 // --- lib/dr-capture: the settings, version, and plain kinds keep a value of their kind alone ---
@@ -136,6 +159,7 @@
     [4, '2c098b6f3fece956e6d3087fc0c2e259c2b387eb38556502b6806de5b99fb4f8'],
     [5, 'ebc312f2222397d337d7b46bc7304a0b2bac16699dc8f1d6ea4494bb925e0011'],
     [6, '77e15939d49696942b8b56247d2f754b3e451b88742ad3bb3b1b978d8d5478c2'],
+    [7, 'f1d8ab7f6a2d24962884e6f03dd953fe250d67a6a95c586143a5bbfed5110941'],
   ];
   const sortedKeys = (value) => (value && typeof value === 'object' && !Array.isArray(value)
     ? Object.fromEntries(Object.keys(value).sort().map((key) => [key, sortedKeys(value[key])]))
@@ -189,7 +213,7 @@ function redactionFixtureState(cells) {
       url: 'https://Shop.Example.com:8080/private/path?q=Zebra#frag',
       viewport: { width: 1200, height: 800, scrollX: 0, scrollY: 40 },
     },
-    tables: [{
+    subject: {
       kind: 'native',
       settings: Object.assign({}, DR_DEFAULTS, { rangeExpr: 'B2:D9' }),
       maxMagnitude: 6,
@@ -207,17 +231,28 @@ function redactionFixtureState(cells) {
         chain: [{ overflowX: 'hidden', overflowY: 'overlay', position: 'sticky', transformed: false, box: REDACTION_BOX }],
         chainCut: false,
       },
-    }],
+      cellsCut: null,
+    },
     errorState: {
       hasError: true, count: 1,
       rows: [{ at: '2026-12-02T10:00:00.000Z', level: 'warn',
-        text: 'Dynamic Rounding: placement record · error: TypeError',
-        stack: '    at readPlacement (chrome-extension://abc/table-pillbox-view.js:12:3)' }],
+        text: 'Dynamic Rounding: error · step: probe · error: TypeError',
+        stack: '    at probe (chrome-extension://abc/content.js:12:3)' }],
+    },
+    log: {
+      rows: [
+        { at: '2026-12-02T09:59:58.000Z', level: 'debug', text: 'Dynamic Rounding: activate', stack: null, quiet: false },
+        { at: '2026-12-02T10:00:00.000Z', level: 'warn',
+          text: 'Dynamic Rounding: error · step: capture cells · error: TypeError',
+          stack: '    at readCells (chrome-extension://abc/lib/dr-capture/state.js:41:21)', quiet: true },
+      ],
+      dropped: 3,
+      limit: 50,
     },
   };
 }
 
-const ON_SUBJECT = { subjectIndex: 0, version: '4.12.0', elementChain: null, elementChainCut: null };
+const ON_SUBJECT = { version: '4.12.0', elementChain: null, elementChainCut: null };
 
 // Every key anywhere in a value, and every string, for the checks below.
 function redactionKeysOf(value) {
@@ -255,6 +290,9 @@ function redactionStringsOf(value) {
       original: { text: '4,236,123', length: 9 }, wearsMarker: true });
   eq('redacted capture: the error state holds whether an error was recorded, how many, and the rows with their stack traces',
     redacted.errorState, redactionFixtureState().errorState);
+  eq('redacted capture: the log buffer holds its dropped count, its row limit, and each row\'s time, level, text, and stack trace, and no other field of a row',
+    redacted.log,
+    { rows: redactionFixtureState().log.rows.map(({ at, level, text, stack }) => ({ at, level, text, stack })), dropped: 3, limit: 50 });
   eq('redacted capture: a log row\'s level outside its word list is "other"',
     redactByShape('logRow', { at: 'x', level: 'loud', text: 'x', stack: null }).level, 'other');
   eq('redacted capture: the record holds the extension\'s version, and the subject its table settings and max magnitude',
@@ -269,10 +307,10 @@ function redactionStringsOf(value) {
   const planted = redactionFixtureState();
   planted.planted = 1;
   planted.page.planted = 1;
-  planted.tables[0].planted = 1;
-  planted.tables[0].cells[0].planted = 1;
-  planted.tables[0].placement.planted = 1;
-  planted.tables[0].placement.chain[0].planted = 1;
+  planted.subject.planted = 1;
+  planted.subject.cells[0].planted = 1;
+  planted.subject.placement.planted = 1;
+  planted.subject.placement.chain[0].planted = 1;
   planted.errorState.planted = 1;
   eq('redacted capture: a field the redaction shape does not list is absent at every level',
     redactionKeysOf(redactCapture(planted, ON_SUBJECT)).includes('planted'), false);
@@ -292,7 +330,7 @@ function redactionStringsOf(value) {
     redactedTexts.filter((text) => /[^\P{L}Aa]/u.test(text)), []);
   const fixture = redactionFixtureState();
   const allowed = new Set(['shop.example.com', '4.12.0']
-    .concat(redactionStringsOf(fixture.tables[0].settings), redactionStringsOf(fixture.errorState.rows)));
+    .concat(redactionStringsOf(fixture.subject.settings), redactionStringsOf(fixture.errorState.rows), redactionStringsOf(fixture.log.rows)));
   eq('redacted capture: every string is a redacted text, a word from the redaction shape, the host, the version, a table setting, or a log row field',
     redactionStringsOf(redacted).filter((text) => !words.has(text) && !allowed.has(text) && !redactedTexts.includes(text)), []);
   eq('redacted capture: the cells hold redacted text for words in several scripts, and keep digits and symbols as written',
@@ -304,8 +342,8 @@ function redactionStringsOf(value) {
     ['Zebra', 'private', 'path', '8080', 'frag'].filter((s) => json.includes(s)), []);
 
   const errorRecord = redactionFixtureState();
-  errorRecord.tables[0] = { kind: 'unknown', settings: null, maxMagnitude: null, rowCount: null,
-    columnCount: null, cells: [], placement: null };
+  errorRecord.subject = { kind: 'unknown', settings: null, maxMagnitude: null, rowCount: null,
+    columnCount: null, cells: [], cellsCut: null, placement: null };
   eq('redacted capture: a subject whose cell walk threw holds kind "other" and no cells',
     [redactCapture(errorRecord, ON_SUBJECT).subject.kind, redactCapture(errorRecord, ON_SUBJECT).subject.cells], ['other', []]);
 })();
@@ -347,27 +385,40 @@ function redactionStringsOf(value) {
   }
 })();
 
-(function redactedCaptureBoundsItsCells() {
-  const cellsOf = (count, text) => Array.from({ length: count }, (_, i) =>
-    ({ row: i, col: 0, role: 'td', text, original: text, wearsMarker: true }));
-
-  const atCap = redactCapture(redactionFixtureState(cellsOf(REDACTED_CELL_CAP, '42')), ON_SUBJECT).subject;
-  eq('redacted capture: a subject at the cell cap holds every cell, with no cut',
-    [atCap.cells.length, atCap.cellsCut], [REDACTED_CELL_CAP, null]);
-  const overCap = redactCapture(redactionFixtureState(cellsOf(REDACTED_CELL_CAP + 1, '42')), ON_SUBJECT).subject;
-  eq('redacted capture: a subject past the cell cap holds the first cells up to the cap, and cellsCut "cell-cap"',
-    [overCap.cells.length, overCap.cells[REDACTED_CELL_CAP - 1].row, overCap.cellsCut],
-    [REDACTED_CELL_CAP, REDACTED_CELL_CAP - 1, 'cell-cap']);
-
-  const long = 'Zebra '.repeat(20);
-  const overChars = redactCapture(redactionFixtureState(cellsOf(REDACTED_CELL_CAP, long)), ON_SUBJECT);
+(function redactedCaptureDropsItsCellsPastTheCharacterCap() {
+  const cells = Array.from({ length: CAPTURE_CELL_CAP }, (_, i) =>
+    ({ row: i, col: 0, role: 'td', text: 'Zebra '.repeat(20), original: 'Zebra '.repeat(20), wearsMarker: true }));
+  const overChars = redactCapture(redactionFixtureState(cells), ON_SUBJECT);
   eq('redacted capture: a capture past the character cap drops its cells, records "char-cap", and keeps the rest',
     [overChars.subject.cells, overChars.subject.cellsCut, overChars.subject.rowCount,
       JSON.stringify(overChars).length <= REDACTED_CAPTURE_CHAR_CAP],
     [null, 'char-cap', 2, true]);
 
-  eq('redacted capture: with no subject index, the subject is null',
-    redactCapture(redactionFixtureState(), { subjectIndex: null, elementChain: [], elementChainCut: false }).subject, null);
+  // The error state and the log buffer cannot drop, so their row limits and
+  // the log module's text limit must leave them under the cap together.
+  const longText = 'x'.repeat(DR_LOG.TEXT_LIMIT);
+  const longRow = { at: '2026-12-02T10:00:00.000Z', level: 'warn', text: longText, stack: longText.replace(/x{79}/g, '$&\n') };
+  const { model } = makeIsolatedModel();
+  const logLimit = DR_LOG.copyBuffer().limit;
+  for (let i = 0; i < logLimit * 2; i++) model.recordError(longRow);
+  const full = redactionFixtureState(cells);
+  full.errorState = model.getErrorState();
+  full.log = { rows: Array(logLimit).fill(longRow), dropped: 0, limit: logLimit };
+  const fullCapture = redactCapture(full, Object.assign({ remarks: 'r'.repeat(5000) }, ON_SUBJECT));
+  eq('redacted capture: an error state and a log buffer full of rows at the text limit, with remarks at their limit, stay under the character cap once the cells drop',
+    [fullCapture.errorState.rows.length + fullCapture.log.rows.length >= logLimit * 2, fullCapture.subject.cells,
+      JSON.stringify(fullCapture).length <= REDACTED_CAPTURE_CHAR_CAP],
+    [true, null, true]);
+
+  const cut = redactionFixtureState();
+  cut.subject.cellsCut = 'cell-cap';
+  eq('redacted capture: a subject whose cell read stopped at its cap keeps its cells and holds cellsCut "cell-cap"',
+    [redactCapture(cut, ON_SUBJECT).subject.cells.length, redactCapture(cut, ON_SUBJECT).subject.cellsCut], [4, 'cell-cap']);
+
+  const noSubject = redactionFixtureState();
+  noSubject.subject = null;
+  eq('redacted capture: a capture state with no subject gives a null subject',
+    redactCapture(noSubject, { elementChain: [], elementChainCut: false }).subject, null);
 })();
 
 // --- content.js: the responder answers the redacted capture of the spot under the last right-click ---
@@ -394,8 +445,9 @@ function redactionStringsOf(value) {
     native && native.subject.cells.map((cell) => cell.text.text),
     ['Aaaa', 'Aaaaa', 'Aaaa', '4,236,000', 'Aaaa', '81,200']);
   // A comparison test: the one difference is the table kind itself.
+  // Each capture's log rows hold the times of its own run.
   const withoutKind = (answer) => answer && Object.assign({}, answer,
-    { subject: Object.assign({}, answer.subject, { kind: null }), seed: null });
+    { subject: Object.assign({}, answer.subject, { kind: null }), seed: null, log: null });
   eq('redacted capture responder: the same values drawn as a native table and as a grid give the same redacted capture',
     withoutKind(grid), withoutKind(native));
   eq('redacted capture responder: the grid\'s subject is a grid', grid && grid.subject.kind, 'grid');
@@ -463,6 +515,19 @@ function redactionStringsOf(value) {
         ctx.ask({ topic: 'request:redactedCapture', trigger: 'menu' })),
       [null, ['span', 'div'], true]);
   });
+})();
+
+(function redactedCaptureResponderHoldsNoSubjectTheRegistryLacks() {
+  for (const trigger of ['menu', 'sidebar']) {
+    withRightClickSandbox((ctx) => {
+      const built = rwBuildTable('native', [['Tami', '4,236,000']], { header: ['Name', 'Sales'] });
+      ctx.contextmenuHandler({ target: built.cell(0, 1) });
+      ctx.model.unregisterTable(built.table);
+      const answer = ctx.ask({ topic: 'request:redactedCapture', trigger });
+      eq(`redacted capture responder: a ${trigger} request after the right-clicked table left the registry answers a null subject`,
+        answer && answer.subject, null);
+    });
+  }
 })();
 
 (function redactedCaptureResponderAnswersTheElementChain() {
@@ -595,7 +660,9 @@ const decodedUpload = (call) => JSON.parse(Buffer.from(JSON.parse(call.init.body
     [['debug', 'Dynamic Rounding: redacted capture uploaded · chars: ' + JSON.stringify(capture).length.toLocaleString('en-US')]]);
   eq('upload: the token appears in no tab message and no log row',
     JSON.stringify([ctx.tabSends, ctx.consoleCalls]).includes('TOKEN-SENTINEL-4417'), false);
-  eq('upload: the call stops waiting at a time limit', call.init.signal instanceof AbortSignal, true);
+  eq('upload: the call stops at a time limit below the 30 seconds Chrome gives a service worker\'s fetch',
+    [call.init.signal instanceof AbortSignal, ctx.uploadTimeLimits.length, ctx.uploadTimeLimits.every((ms) => ms > 0 && ms < 30000)],
+    [true, 1, true]);
   ctx.listeners.menuClicked(SUBMIT_CLICK, { id: WORKER_HARNESS_TAB });
   eq('upload: two submits in one second write two different files',
     ctx.remoteCalls.length === 2 && ctx.remoteCalls[0].url !== ctx.remoteCalls[1].url, true);
@@ -730,6 +797,9 @@ const SIDEBAR_SUBMIT = {
     [ctx.remoteCalls.map(extensionOf), ctx.remoteCalls.length === 2 && stemOf(ctx.remoteCalls[0]) === stemOf(ctx.remoteCalls[1]),
       INBOX_PATH.test(ctx.remoteCalls[0].url)],
     [['.json', '.jpg'], true, true]);
+  eq('sidebar screenshot: the two calls share one time limit',
+    [ctx.uploadTimeLimits.length, ctx.remoteCalls.every((call) => call.init.signal === ctx.remoteCalls[0].init.signal)],
+    [1, true]);
   eq('sidebar screenshot: the image file holds the Base64 text of the data URL',
     ctx.remoteCalls[1] && JSON.parse(ctx.remoteCalls[1].init.body).content, 'QUJDREVGRw==');
   eq('sidebar screenshot: each created file ends in one debug row holding its size',
@@ -827,7 +897,7 @@ function rebuildSeed(nodes, kind) {
   inner.classList.add(SIMPLIFIED_CLASS);
   const root = rwEl('table', { 'aria-label': MARKER }, [inner]);
   const { nodes, cut } = readSeedNodes(root);
-  const redacted = redactCapture(redactionFixtureState(), { subjectIndex: 0, elementChain: null, elementChainCut: null, seed: { nodes, cut } });
+  const redacted = redactCapture(redactionFixtureState(), { elementChain: null, elementChainCut: null, seed: { nodes, cut } });
   const json = JSON.stringify(redacted.seed);
   eq('redacted seed: a marker string in a text, an attribute value, a class name, a tag name, and a comment appears nowhere in the seed',
     json.toLowerCase().includes(MARKER), false);
@@ -856,7 +926,7 @@ function rebuildSeed(nodes, kind) {
   eq('redacted seed: a walk over more than the text piece cap holds no nodes and records text-cap',
     readSeedNodes(texts), { nodes: null, cut: 'text-cap' });
   const redacted = redactCapture(redactionFixtureState(), {
-    subjectIndex: 0, elementChain: null, elementChainCut: null, seed: { nodes: null, cut: 'element-cap' },
+    elementChain: null, elementChainCut: null, seed: { nodes: null, cut: 'element-cap' },
   });
   eq('redacted seed: a seed past the element cap is null in the redacted capture with its reason',
     [redacted.seed, redacted.seedCut], [null, 'element-cap']);
@@ -865,7 +935,7 @@ function rebuildSeed(nodes, kind) {
 (function redactedSeedDropsBeforeTheCells() {
   const big = rwEl('div', {}, Array.from({ length: 1500 }, () => rwEl('p', {}, [rwText('x'.repeat(200))])));
   const seed = readSeedNodes(big);
-  const redacted = redactCapture(redactionFixtureState(), { subjectIndex: 0, elementChain: null, elementChainCut: null, seed });
+  const redacted = redactCapture(redactionFixtureState(), { elementChain: null, elementChainCut: null, seed });
   eq('redacted seed: a capture past the character cap drops its seed, keeps its cells, and records the absence',
     [redacted.seed, redacted.seedCut, redacted.subject.cells.length > 0, redacted.subject.cellsCut,
       JSON.stringify(redacted).length <= REDACTED_CAPTURE_CHAR_CAP],
@@ -964,5 +1034,43 @@ function rebuildSeed(nodes, kind) {
         [placed.subject.rowCount, placed.trigger, menu.subject.rowCount, menu.trigger],
         [3, 'covered', 2, 'menu']);
     });
+  }
+})();
+
+// --- lib/dr-capture: the ladder reads a redacted text as it reads the original ---
+//
+// A rounding fault is rebuilt from a redacted capture, so the classification
+// ladder must give a cell's redacted text the classification it gave the
+// original. The corpus is every text with a digit in the case tables of the
+// ladder tests and the number tests, so a shape those tests gain is checked
+// here with no edit. A text past the redacted text limit is cut, and a
+// redacted text of another length holds a letter outside the basic plane;
+// both stand outside the comparison.
+(function ladderReadsRedactedTextAsTheOriginal() {
+  const literals = new Set();
+  for (const piece of ['ladder-tests.js', 'number-tests.js']) {
+    const src = fs.readFileSync(path.join(__dirname, 'tests', piece), 'utf8');
+    // Each quoted literal, read as the suite reads it. A template literal is
+    // left out: its substitutions hold no value outside their own scope.
+    for (const match of src.matchAll(/'(?:[^'\\\n]|\\.)*'|"(?:[^"\\\n]|\\.)*"/g)) {
+      const text = new Function('return ' + match[0])();
+      if (/\d/.test(text) && text.length <= REDACTED_TEXT_LIMIT) literals.add(text);
+    }
+  }
+  const SWITCHES = [
+    ['every switch on', { simplifyMixedCurrency: true, simplifyMixedPercent: true }],
+    ['currencies and percentages off', { simplifyMixedCurrency: false, simplifyMixedPercent: false }],
+  ];
+  eq('redacted text agreement: the corpus holds at least 1,600 texts with a digit', literals.size >= 1600, true);
+  for (const [label, switches] of SWITCHES) {
+    const opts = Object.assign({}, LADDER_OPTS, { simplifyTimes: true }, switches);
+    const differing = [];
+    for (const text of literals) {
+      const redacted = redactedText(text).text;
+      if (redacted.length !== text.length) continue;
+      if (JSON.stringify(classifyAt(text, opts)) !== JSON.stringify(classifyAt(redacted, opts))) differing.push([text, redacted]);
+    }
+    eq(`redacted text agreement: with ${label}, the ladder gives every redacted text its original's classification`,
+      differing, []);
   }
 })();

@@ -3892,13 +3892,12 @@ function makeCaptureCellEl(marked) {
   return { classList: { contains: (c) => marked && c === SIMPLIFIED_CLASS } };
 }
 
-// An application model holding the given tables. Each option is optional:
-// errorState, and three Maps: tableSettings and maxMags keyed by table,
-// originals keyed by cell element. A table with no
-// settings of its own reads the shipped defaults, as in the real model.
-function makeCaptureModel(tables, opts = {}) {
+// An application model for the capture state serializer. Each option is
+// optional: errorState, and three Maps: tableSettings and maxMags keyed by
+// table, originals keyed by cell element. A table with no settings of its
+// own reads the shipped defaults, as in the real model.
+function makeCaptureModel(opts = {}) {
   return {
-    getRegisteredTables: () => tables,
     getErrorState: () => opts.errorState || { hasError: false, count: 0, rows: [] },
     getTableSettings: (t) => opts.tableSettings?.get(t) || Object.assign({}, DR_DEFAULTS),
     getTableMaxMagnitude: (t) => opts.maxMags?.get(t) ?? null,
@@ -4010,17 +4009,22 @@ function loadBackground({
   const record = (level) => (...args) => { consoleCalls.push({ level, text: args.join(' ') }); };
   const consoleStub = { warn: record('warn'), debug: record('debug'), info: record('info'),
     error: record('error'), log: record('log') };
-  // The sandbox starts empty, so Node's own versions stand in for the browser
-  // globals the upload reads. The suite's own Error goes in too, so the log
-  // module's instanceof check matches the errors the fetch stand-in fails with.
+  // The delay of each time limit the worker sets on a call to the inbox.
+  const uploadTimeLimits = [];
+  const abortSignal = Object.assign(Object.create(AbortSignal), {
+    timeout: (ms) => { uploadTimeLimits.push(ms); return AbortSignal.timeout(ms); },
+  });
   const settledPromise = function (executor) {
     let value;
     executor((resolved) => { value = resolved; });
     return settledThenable(true, value);
   };
+  // The sandbox starts empty, so Node's own versions stand in for the browser
+  // globals the upload reads. The suite's own Error goes in too, so the log
+  // module's instanceof check matches the errors the fetch stand-in fails with.
   isolatedFunction('chrome', 'console', 'importScripts', 'fetch', 'crypto', 'TextEncoder', 'btoa',
     'AbortSignal', 'Error', 'Promise', sourceByName('lib/dr-log/index.js') + '\n' + busCode + '\n' + bgSrc)(
-    chromeStub, consoleStub, importScripts, fetchStub, crypto, TextEncoder, btoa, AbortSignal, Error, settledPromise);
+    chromeStub, consoleStub, importScripts, fetchStub, crypto, TextEncoder, btoa, abortSignal, Error, settledPromise);
   // Send the worker one request from the sidebar, as Chrome would, and
   // return its answer: undefined when the worker answers nothing in the call.
   const askFromSidebar = (message, sender) => {
@@ -4028,5 +4032,5 @@ function loadBackground({
     listeners.message(message, sender || {}, (value) => { answer = value; });
     return answer;
   };
-  return { tabSends, listeners, created, remoteCalls, consoleCalls, askFromSidebar };
+  return { tabSends, listeners, created, remoteCalls, consoleCalls, askFromSidebar, uploadTimeLimits };
 }
