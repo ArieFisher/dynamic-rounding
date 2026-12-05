@@ -95,11 +95,11 @@
     ['1 234 567', 1234567], ['1  234', 1234], ['$ 1,234', 1234], ['(12.3%)', -12.3], ['1.2E+05', 120000],
     ['1 E5', null], ['1.2 E+05', null], ['1.2E +05', null], ['1E$5', null], ['1$5', null], ['5%3', null],
     ['$5\n$6', null], ['12%\n3', null],
-    ['0x1E5', null], ['kr0x1E5', null], ['R0x10', null], ['0x10kr', null], ['-0b101', null], ['0o17', null],
-    ['0', 0], ['0.5', 0.5], ['1e5', 100000],
+    ['0x1E5', null], ['kr0x1E5', null], ['R0x10', null], ['0x10kr', null], ['R0B11', null], ['0o17', null],
+    ['0', 0], ['0.5', 0.5], ['1e5', 100000], ['0E07', 0],
   ];
   for (const [text, expected] of rows) {
-    eq('number reader: "' + text + '" reads as ' + (expected === null ? 'no number' : expected),
+    eq('number reader: ' + JSON.stringify(text) + ' reads as ' + (expected === null ? 'no number' : expected),
       toNumber(text), expected);
   }
 })();
