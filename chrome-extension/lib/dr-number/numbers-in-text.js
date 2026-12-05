@@ -227,9 +227,12 @@ function matchBracketedNumber(text) {
 // opening bracket of a bracketed number. The trailing run: format marks and
 // the closing bracket. Both are built from the one format-mark list. The
 // identifier reader (identifiers.js) reads the same two runs to test whether
-// an identifier fills its cell.
-const PURE_LEAD_PATTERN = '(?:' + FORMAT_MARK_ALTERNATION + '|[+\\-(]|' + DASH_CLASS + ')*';
-const PURE_TRAIL_PATTERN = '(?:' + FORMAT_MARK_ALTERNATION + '|\\))*';
+// an identifier fills its cell, and the redaction function (redact.js) reads
+// the two sign lists for the marks around a range word.
+const LEAD_SIGN_ALTERNATION = '[+\\-(]|' + DASH_CLASS;
+const TRAIL_SIGN_ALTERNATION = '\\)';
+const PURE_LEAD_PATTERN = '(?:' + FORMAT_MARK_ALTERNATION + '|' + LEAD_SIGN_ALTERNATION + ')*';
+const PURE_TRAIL_PATTERN = '(?:' + FORMAT_MARK_ALTERNATION + '|' + TRAIL_SIGN_ALTERNATION + ')*';
 const PURE_LEAD_RE = new RegExp('^' + PURE_LEAD_PATTERN);
 const PURE_TRAIL_RE = new RegExp(PURE_TRAIL_PATTERN + '$');
 
@@ -269,7 +272,8 @@ const MARKED_NUMBER = PURE_LEAD_PATTERN + DIGIT_RUN_PATTERN + SUFFIX_AFTER_DIGIT
 // sets "to" apart as a word. With a second place for the same whitespace,
 // the regular expression engine tests every split of the run on a failed
 // match, in time that grows with the cube of the run's length.
-const RANGE_JOIN = '(?:-|' + DASH_CLASS + '|\\sto(?=\\s))';
+const RANGE_WORD = 'to';
+const RANGE_JOIN = '(?:-|' + DASH_CLASS + '|\\s' + RANGE_WORD + '(?=\\s))';
 // The sign before the digits: in the number's own leading run, or before the
 // range's far end, or after it (that end's trailing run then holds the sign).
 const signBeforeDigitsRe = (sign) => new RegExp(sign +
