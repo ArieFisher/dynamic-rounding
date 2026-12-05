@@ -127,5 +127,6 @@ const DR_LOG = (function () {
   return {
     debug, info, warn, error, copyBuffer, onRow, formatRow, errorType, warnError,
     ERROR_LEVELS: ERROR_LEVELS.slice(),
+    TEXT_LIMIT,
   };
 })();

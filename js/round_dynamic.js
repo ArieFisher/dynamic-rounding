@@ -166,9 +166,14 @@ const CURRENCY_CODES = Array.from(new Set(CURRENCIES.map((c) => c.code)));
 // matches, so "F.CFA" must be offered before "F".
 const CURRENCY_SIGNS = Array.from(new Set(CURRENCIES.flatMap((c) => c.signs)))
   .sort((a, b) => b.length - a.length);
+// A text as a regex source that matches the text itself.
+function escapeRegexSource(text) {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
 const CURRENCY_SIGN_ALTERNATION = CURRENCY_SIGNS
   .map((sign) => {
-    const escaped = sign.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const escaped = escapeRegexSource(sign);
     const before = /^[A-Za-z]/.test(sign) ? '(?<![A-Za-z])' : '';
     const after = /[A-Za-z]$/.test(sign) ? '(?![A-Za-z])' : '';
     return before + escaped + after;
@@ -247,7 +252,7 @@ function isNumberShape(run, marks) {
   const hasGroupSpace = GROUP_SPACE_RE.test(whole);
   if (!hasGroupMark && !hasGroupSpace) return true;
   if (hasGroupMark && hasGroupSpace) return false;
-  const mark = hasGroupMark ? marks.group.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') : GROUP_SPACE_PATTERN;
+  const mark = hasGroupMark ? escapeRegexSource(marks.group) : GROUP_SPACE_PATTERN;
   if (!GROUP_SHAPE_CACHE.has(mark)) {
     GROUP_SHAPE_CACHE.set(mark, new RegExp('^[+-]?' + groupShapePattern(mark) + '$'));
   }
@@ -443,10 +448,12 @@ const NUMBER_IN_TEXT_REGEX_GLOBAL = new RegExp(NUMBER_IN_TEXT_PATTERN, 'g');
 const MAGNITUDE_SUFFIXES = ['bn', 'tn', 'k', 'm', 'b', 't'];
 const CURRENCY_CODE_ALTERNATION = CURRENCY_CODES.join('|');
 const CURRENCY_CODE_TOKEN = '(?<![A-Za-z])(?:' + CURRENCY_CODE_ALTERNATION + ')(?![A-Za-z])';
+// A regex source of literal letters, with each letter matching either case.
+function anyCaseSource(source) {
+  return source.replace(/[A-Za-z]/g, (ch) => '[' + ch.toLowerCase() + ch.toUpperCase() + ']');
+}
 // Each suffix letter matches either case ("m", "M", "Bn", "TN").
-const MAGNITUDE_SUFFIX_ALTERNATION = MAGNITUDE_SUFFIXES
-  .map((suffix) => suffix.split('').map((ch) => '[' + ch.toLowerCase() + ch.toUpperCase() + ']').join(''))
-  .join('|');
+const MAGNITUDE_SUFFIX_ALTERNATION = MAGNITUDE_SUFFIXES.map(anyCaseSource).join('|');
 // A whole trimmed text of: an optional prefix (a code with a currency sign
 // before it, after it, both, or neither, then one optional space; or a
 // currency sign alone), the number, an optional suffix after one optional
@@ -869,8 +876,9 @@ function isAmbiguousDate(date) {
 // "192.168.1.1:22" read as a time here, and the ladder holds it as part of an
 // address.
 const CLOCK_TIME_SOURCE = '(?<![\\d:])(?<hour>\\d{1,2}):(?<minute>\\d{2})(?::(?<second>\\d{2}))?(?![\\d:])';
-// An AM/PM, after optional whitespace, as its own token.
-const MERIDIEM_SOURCE = '\\s*[aApP]\\.?[mM]\\.?(?![A-Za-z])';
+// An AM/PM as its own token, and the same after optional whitespace.
+const MERIDIEM_WORD = '[aApP]\\.?[mM]\\.?(?![A-Za-z])';
+const MERIDIEM_SOURCE = '\\s*' + MERIDIEM_WORD;
 const CLOCK_TIME_RE = new RegExp(CLOCK_TIME_SOURCE + '(?<meridiem>' + MERIDIEM_SOURCE + ')?', 'g');
 // A clock time followed by a decimal fraction ("Lap 3:43.13") is a race time
 // or another duration with a fraction of a second, and one followed by a
@@ -882,8 +890,9 @@ const NUMBER_CONTINUES_AFTER_RE = /^(?:\.\d|,\d{3}(?![\d:]))/;
 // fraction of a second after the seconds only and an optional time zone. A
 // date followed by a twelve-hour time ("2026-11-09 7:30 PM") is a date and a
 // clock time, not an ISO date-time.
+const ISO_FRACTION_SOURCE = '\\.\\d{1,9}';
 const ISO_DATE_TIME_RE = new RegExp('(?<!\\w)(?<year>\\d{4})-(?<month>\\d{2})-(?<day>\\d{2})[T ]' +
-  CLOCK_TIME_SOURCE + '(?:(?<=:\\d{2}:\\d{2})\\.\\d{1,9})?(?:Z|[+-]\\d{2}:?\\d{2})?' +
+  CLOCK_TIME_SOURCE + '(?:(?<=:\\d{2}:\\d{2})' + ISO_FRACTION_SOURCE + ')?(?:Z|[+-]\\d{2}:?\\d{2})?' +
   '(?![\\w:]|\\.\\d|' + MERIDIEM_SOURCE + ')', 'gd');
 
 // The one range check for a time's parts, for every clock time and ISO
@@ -1267,7 +1276,8 @@ const COLON_JOINED_RUN_PATTERN = `${COLON_RUN_START}(?<!\\d,)(?:${HEX_GROUP}(?::
 // ("entry.js:148") stay as written too. The last label is letters alone, so
 // "approx. 12.5m" and "12.5km" hold no host name. Labels exclude the dot
 // that joins them, so a failed match reads each label at most twice more.
-const HOST_NAME_PATTERN = 'localhost|(?:[a-z0-9-]+\\.)+[a-z]{2,}';
+const LOCAL_HOST_NAME = 'localhost';
+const HOST_NAME_PATTERN = LOCAL_HOST_NAME + '|(?:[a-z0-9-]+\\.)+[a-z]{2,}';
 
 // --- Addresses ---
 // An address runs to the next whitespace: a web address ("http://…",
@@ -1285,9 +1295,9 @@ const HOST_NAME_PATTERN = 'localhost|(?:[a-z0-9-]+\\.)+[a-z]{2,}';
 const EMAIL_PATTERN = '[^\\s@]+@[^\\s@.]+(?:\\.[^\\s@.]+)+';
 const HOST_PATTERN = `${RUN_START}(?:${HOST_NAME_PATTERN})|${IPV4_PATTERN}|\\[${IPV6_PATTERN}\\]`;
 const PATH_QUERY_OR_FRAGMENT_PATTERN = '[/?#]\\S*';
+const WEB_ADDRESS_STARTS = ['https?:\\/\\/', 'www\\.'];
 const ADDRESS_PATTERN = [
-  'https?:\\/\\/\\S+',
-  'www\\.\\S+',
+  ...WEB_ADDRESS_STARTS.map((start) => start + '\\S+'),
   `${RUN_START}(?:${EMAIL_PATTERN})`,
   `(?:${HOST_PATTERN})(?:${PORT_NUMBER_PATTERN})?(?:${PATH_QUERY_OR_FRAGMENT_PATTERN})?`,
   `${COLON_RUN_START}${IPV6_PATTERN}(?:${PATH_QUERY_OR_FRAGMENT_PATTERN})?`,
@@ -1306,7 +1316,8 @@ const ADDRESS_PATTERN = [
 // and keeps rounding. The colon takes the whitespace before it, so a run of
 // whitespace after the word has one way to match.
 const ISBN_PREFIX_PATTERN = 'isbn(?:-1[03])?(?:\\s*:)?\\s*';
-const ISBN_BODY_PATTERN = '97[89](?:[- ]?\\d){10}|\\d(?:[- ]?\\d){8}[- ]?[\\dX]';
+const ISBN_10_DIGITS_PATTERN = '\\d(?:[- ]?\\d){8}[- ]?';
+const ISBN_BODY_PATTERN = '97[89](?:[- ]?\\d){10}|' + ISBN_10_DIGITS_PATTERN + '[\\dX]';
 const ISBN_WITHOUT_WORD_RE = fillingRe(`(${ISBN_BODY_PATTERN})`, 'i');
 
 // --- Postal codes ---
