@@ -110,13 +110,13 @@ Offset is an order-of-magnitude adjustment. Negative = finer precision, positive
 - `"Endpoint localhost:3000/api/users/4217 served 12,345 requests"` → `"Endpoint localhost:3000/api/users/4217 served 10,000 requests"` (inside text, an address keeps its digits, its path included)
 - `"Doors at 11:45, 1,613,245 seats"` → `"Doors at 11:45, 1,500,000 seats"` (inside text, a clock time keeps its digits)
 - `"0x1E5"` → `"0x1E5"` (a number with a base prefix is an identifier shape)
-- `"1$5"` → `"1$5"` (a format mark between the first digit and the last joins nothing)
+- `"1$5"` → `"1$5"` (a format mark between the first digit and the last gives no number)
 - `"13,63"` → `"13,63"` (a comma counts only in the group shape, so a European decimal comma is not read)
 - `"1.234,56"` → `"1.234,56"` (a comma after the decimal dot is not read)
 
 **Currency signs:** Every sign and code in the currency list (`CURRENCIES` in [`lib/dr-number/reader.js`](../chrome-extension/lib/dr-number/reader.js)), letter signs included. A sign written in letters counts only as its own token, so the rand's "R" counts in "R47" and not in "Revenue". A currency code beside a number makes a unit number, so "CAD45.67" and "1,234 USD" round.
 
-**Identifier shapes:** A phone number, an address (a web address, an email address, or a host name or an IP address with an optional port number and then an optional path, query, or fragment, such as "example.com:8080/item/123"), digit groups joined by colons ("16:9", "100:250:375") or a key fingerprint, an ISBN, a postal code, a digit run with a leading zero ("02134"), and digit groups split by whitespace outside thousands grouping stay as written.
+**Identifier shapes:** A phone number, an address (a web address, an email address, or a host name or an IP address with an optional port number and then an optional path, query, or fragment, such as "example.com:8080/item/123"), digit groups joined by colons ("16:9", "100:250:375") or a key fingerprint, an ISBN, a postal code, a digit run with a leading zero ("02134"), a number with a base prefix ("0x1E5"), and digit groups split by whitespace outside thousands grouping stay as written.
 
 **Result kind:** A text cell that holds one number returns text: a pure cell such as `"$1,011"` or `"12.5%"`, and a bracketed number such as `"(1,234)"`. The sign the user typed stays, as it does in the Chrome extension. A text result stays text in every cell format: `ISNUMBER` returns FALSE, and `SUM` over a range and charts skip it. The `+` operator and `VALUE` read `"$10,000"` when the sign matches the sheet's locale and return `#VALUE!` when it does not. To get a number back, enter the value as a number. The constant `RESULT_KIND` in the Sheets library holds this choice. Its other value, `'number'`, returns the rounded value (1000, 15, -1000) and drops the sign. A cell with words or a unit number returns text under both values.
 

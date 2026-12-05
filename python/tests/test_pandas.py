@@ -97,12 +97,13 @@ class TestStringParsing:
         assert result[1] == "2024 12"
         assert result[2] == "1 234,56"
 
-    @pytest.mark.parametrize("text", ["1 E5", "1.2 E+05", "1E$5", "1$5", "5%3", "0x1E5"])
+    @pytest.mark.parametrize("text", ["1 E5", "1.2 E+05", "1E$5", "1$5", "5%3", "$5\n$6", "0x1E5"])
     def test_a_format_mark_inside_a_number_or_a_base_prefix_passes_through(self, text):
         assert round_dynamic_series(pd.Series([text]))[0] == text
 
-    def test_scientific_notation_with_no_mark_inside_still_parses(self):
-        assert round_dynamic_series(pd.Series(["1.2E+05"]))[0] == 100000.0
+    @pytest.mark.parametrize("text, expected", [("1.2E+05", 100000.0), ("1  234", 1000.0), ("(1  234 567)", -1000000.0)])
+    def test_a_number_with_no_format_mark_inside_still_parses(self, text, expected):
+        assert round_dynamic_series(pd.Series([text]))[0] == expected
 
 
 class TestEnforceNumeric:

@@ -350,6 +350,7 @@ const IDENTIFIER_NEAR_MISSES = [
 // Some shapes count only when they fill the cell; the header of
 // lib/dr-number/identifiers.js holds the reason.
 const IDENTIFIER_SPAN_CELLS = [
+  ['Ref 0x1E5 for 918,554 units', ['918,554']],
   ['Call 416-555-1234 about 1,613,245 units', ['1,613,245']],
   ['(416) 555-1234 ordered 918,554', ['918,554']],
   ['Dial +1 (416) 555-1234 for 263,114 refunds', ['263,114']],

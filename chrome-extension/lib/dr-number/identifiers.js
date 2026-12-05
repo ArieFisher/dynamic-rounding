@@ -4,8 +4,8 @@
  * Identifier shapes: text shapes that identify a thing rather than state a
  * quantity — a phone number, an address (a web address, a host name or an IP
  * address with what may follow it, or an email address), a colon-joined run,
- * an ISBN, a postal code, a digit run with a leading zero, or digit groups
- * split by whitespace outside thousands grouping.
+ * an ISBN, a postal code, a digit run with a leading zero, a number with a
+ * base prefix, or digit groups split by whitespace outside thousands grouping.
  *
  * The identifier reader, findIdentifiers, searches a cell's text once for
  * every shape and records, for each identifier it finds, whether the
@@ -225,9 +225,8 @@ const LEADING_ZERO_PATTERN = `0\\d+${NOT_PART_OF_A_LARGER_NUMBER}`;
 
 // --- Numbers in base 16, 8, and 2 ---
 // A number written with its base prefix ("0x1E5", "0o17", "0b101") stands
-// for a value a machine reads, and its digits are not decimal digits. The
-// number reader's conversion reads the prefix, so without this shape a cell
-// of "0x1E5" would read as 485.
+// for a value a machine reads, and its digits are not decimal digits. Without
+// this shape the zero of the prefix would read as a number of its own.
 const BASE_PREFIX_NUMBER_PATTERN = '0(?:[xX][0-9a-fA-F]+|[oO][0-7]+|[bB][01]+)';
 
 // The {start, end} of every run the pattern that finds a number inside text
