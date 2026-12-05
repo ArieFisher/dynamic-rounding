@@ -6,7 +6,7 @@
 const DETECT_OPTS = { isRegistered: DR_MODEL.hasTable };
 
 let lastRightClickedElement = null;
-// The table under the last right-click, or null: the redacted capture's
+// The table under the last right-click, or null: the capture's
 // subject. Kept apart from the active table, because a right-click on a spot
 // with no table leaves an older table active.
 let lastRightClickSubject = null;
@@ -207,16 +207,16 @@ DR_BUS.respond('request:activeTable', () => {
 // answers null past the cap, so a page that redraws in a loop cannot fill the
 // inbox. The one debug row past the cap lands in this page's log buffer, so a
 // person reading it can tell a capped submit from a broken one.
-const REDACTED_CAPTURE_ANSWERS_PER_PAGE = 10;
-let redactedCaptureAnswers = 0;
-DR_BUS.respond('request:redactedCapture', (request) => {
-  if (redactedCaptureAnswers === REDACTED_CAPTURE_ANSWERS_PER_PAGE) {
-    DR_LOG.debug(DR_LOG.formatRow('redacted capture cap', { answers: redactedCaptureAnswers }));
-    redactedCaptureAnswers++;
+const CAPTURE_ANSWERS_PER_PAGE = 10;
+let captureAnswers = 0;
+DR_BUS.respond('request:capture', (request) => {
+  if (captureAnswers === CAPTURE_ANSWERS_PER_PAGE) {
+    DR_LOG.debug(DR_LOG.formatRow('capture cap', { answers: captureAnswers }));
+    captureAnswers++;
   }
-  if (redactedCaptureAnswers > REDACTED_CAPTURE_ANSWERS_PER_PAGE) return null;
-  const capture = buildRedactedCaptureResponse(request);
-  redactedCaptureAnswers++;
+  if (captureAnswers > CAPTURE_ANSWERS_PER_PAGE) return null;
+  const capture = buildCaptureResponse(request);
+  captureAnswers++;
   return capture;
 });
 
@@ -599,7 +599,7 @@ function extractPreviewSamples(table) {
 }
 
 // --- Capture state (read by the service worker, redacted, over
-// request:redactedCapture) ---
+// request:capture) ---
 
 // The window's size and scroll offset, the frame the placement records'
 // window coordinates sit in.
@@ -640,7 +640,7 @@ function readCaptureState(subject) {
 // holds the table's place. The registry can change between the fault and the
 // request, so the place can stand for another table; the trigger shows the
 // cause, and a recurring fault gets a later capture.
-function buildRedactedCaptureResponse(request) {
+function buildCaptureResponse(request) {
   const { trigger, place, version, mark, remarks, screenshot } = request || {};
   const fromSidebar = trigger === 'sidebar';
   const placed = Number.isInteger(place) ? DR_MODEL.getRegisteredTables()[place] : null;

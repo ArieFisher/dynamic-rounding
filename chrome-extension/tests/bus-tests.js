@@ -577,10 +577,10 @@
   }
   eq('one mechanism: the sidebar makes no raw send to the extension\'s pages',
     sidebarSrc.includes('chrome.runtime.sendMessage'), false);
-  eq('one mechanism: the content script answers request:redactedCapture',
-    contentSrc.includes("respond('request:redactedCapture'"), true);
-  eq('one mechanism: the worker requests request:redactedCapture',
-    bgSrc.includes("request('request:redactedCapture'"), true);
+  eq('one mechanism: the content script answers request:capture',
+    contentSrc.includes("respond('request:capture'"), true);
+  eq('one mechanism: the worker requests request:capture',
+    bgSrc.includes("request('request:capture'"), true);
 
   // Every topic name follows the bus's one naming style.
   let allNamed = true;

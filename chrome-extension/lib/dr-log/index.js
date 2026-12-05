@@ -13,7 +13,7 @@
  *
  * record() also writes each row's full, uncut text to the console.
  *
- * Row text and stack traces are cut to bound a redacted capture's size.
+ * Row text and stack traces are cut to bound a capture's size.
  *
  * A row listener receives a copy of each row after it is recorded. The
  * application model and the event bus load after this module, so the

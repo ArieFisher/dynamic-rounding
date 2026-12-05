@@ -1,9 +1,9 @@
 // Copyright (c) 2026 Arie Fisher | SPDX-License-Identifier: MIT
 
 /**
- * DynamicRounding lib/dr-capture package: the redacted capture.
+ * DynamicRounding lib/dr-capture package: the redaction function.
  *
- * redactCapture() builds the redacted capture a submit sends, from the
+ * redactCapture() builds the capture a submit sends, from the
  * capture state and the submit's request. It builds a new object from the
  * redaction shape alone: a field the shape does not list never leaves the
  * content script, and each field holds a value of its kind or null.
@@ -38,7 +38,7 @@ const REDACTED_TEXT_LIMIT = 80;
 // An estimate: a capture of mostly Latin text stays near one megabyte once
 // encoded. A character outside ASCII takes up to three bytes, so a capture of
 // symbols and digits from other scripts can reach about two megabytes.
-const REDACTED_CAPTURE_CHAR_CAP = 500000;
+const CAPTURE_CHAR_CAP = 500000;
 // An estimate: a table of 2,000 elements shows its shape, and the walk stops
 // there on a page that holds more. The character cap can drop a seed sooner.
 const REDACTED_SEED_ELEMENT_CAP = 2000;
@@ -330,7 +330,7 @@ function redactByShape(kind, value) {
     return record;
   }
   // A kind the redaction function cannot read is a fault in the redaction
-  // shape. The function throws, so no redacted capture goes out without that
+  // shape. The function throws, so no capture goes out without that
   // field.
   throw new Error('redaction shape: unknown kind ' + JSON.stringify(kind));
 }
@@ -430,10 +430,10 @@ function redactCapture(captureState, {
   });
   // The placement record's chain and the element chain stop at the clip walk's
   // cap, and the error state and the log buffer each stop at their row limit,
-  // so the seed and the cells are the parts of a redacted capture that
+  // so the seed and the cells are the parts of a capture that
   // can pass the character cap. The seed drops first: the cells show the
   // table's shape in less room.
-  const overCap = () => JSON.stringify(redacted).length > REDACTED_CAPTURE_CHAR_CAP;
+  const overCap = () => JSON.stringify(redacted).length > CAPTURE_CHAR_CAP;
   if (redacted.seed && overCap()) {
     redacted.seed = null;
     redacted.seedCut = 'char-cap';

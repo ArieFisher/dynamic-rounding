@@ -209,9 +209,9 @@
      'request:applySettings', 'request:activeTable',
      'request:submitsOn', 'request:submitCapture',
      // The service worker's two: a click on the menu toggle or the menu
-     // toggle with sidebar, and the pull of a redacted capture, answered by
+     // toggle with sidebar, and the pull of a capture, answered by
      // the tab's content script.
-     'intent:menuClicked', 'request:redactedCapture',
+     'intent:menuClicked', 'request:capture',
      // The content script's six reports to the sidebar, the settings
      // notice among them, and its placement fault for the service worker.
      'state:placementFault',
@@ -224,7 +224,7 @@
   // so a wrong one here delivers to the wrong audience in silence.
   const WORKER_TOPICS = {
     'intent:menuClicked': ['intent', 'tab'],
-    'request:redactedCapture': ['request', 'tab'],
+    'request:capture': ['request', 'tab'],
     'request:submitsOn': ['request', 'extension-pages'],
     'request:submitCapture': ['request', 'extension-pages'],
     // The content script's six reports. Every one broadcasts: the content
@@ -1027,11 +1027,11 @@
       const other = rwBuildTable(kind, [['Ravi', '81,200'], ['Ana', '9,100']]);
       ctx.contextmenuHandler({ target: other.cell(0, 1) });
       ctx.contextmenuHandler({ target: partOf(ctx.tablePillboxes.get(built.table)) });
-      const capture = ctx.ask({ topic: 'request:redactedCapture' });
+      const capture = ctx.ask({ topic: 'request:capture' });
       // The menu topic also relays to the tab, which this evaluation lacks.
       global.chrome.tabs = { sendMessage() {}, query() {} };
       ctx.bus.publish('intent:menuClicked', {});
-      eq(`right-click on a table pillbox: ${part} of the table pillbox on a ${kind === 'native' ? 'native table' : 'grid'} makes that table active, the menu toggle turns it on, and the redacted capture's subject is that table`,
+      eq(`right-click on a table pillbox: ${part} of the table pillbox on a ${kind === 'native' ? 'native table' : 'grid'} makes that table active, the menu toggle turns it on, and the capture's subject is that table`,
         [ctx.model.getActiveTable() === built.table, ctx.model.isTableOn(built.table), ctx.model.isTableOn(other.table),
           capture && capture.subject && capture.subject.kind, capture && capture.subject && capture.subject.rowCount],
         [true, true, false, kind, 2]);
