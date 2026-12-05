@@ -294,9 +294,9 @@
   eq('capture-state: a subject whose walk throws writes one quiet warn row holding the step and the error type',
     [walkRows, lastRow.level, lastRow.quiet, typeof lastRow.stack],
     [[WALK_ROW], 'warn', true, 'string']);
-  eq('capture-state: the quiet warn row adds nothing to the error state, so no toast shows it',
+  eq('capture-state: a subject whose walk throws leaves the error state\'s count unchanged',
     DR_MODEL.getErrorState().count - errorsBefore, 0);
-  eq('capture-state: the state\'s log buffer copy holds the row the subject\'s own read wrote, as its last row',
+  eq('capture-state: a subject whose walk throws has the walk\'s warn row as the last row of the state\'s log buffer copy',
     errState.log.rows.slice(-1)[0].text, WALK_ROW);
 })();
 

@@ -109,7 +109,7 @@ function collectCaptureState(subject, deps) {
   }
 
   // The subject is read first, so the error state and the log buffer hold
-  // the rows its read wrote.
+  // the rows this function wrote while it read the subject.
   return {
     subject: subject ? readSubject() : null,
     errorState: model.getErrorState(),

@@ -290,7 +290,7 @@ function redactionStringsOf(value) {
       original: { text: '4,236,123', length: 9 }, wearsMarker: true });
   eq('redacted capture: the error state holds whether an error was recorded, how many, and the rows with their stack traces',
     redacted.errorState, redactionFixtureState().errorState);
-  eq('redacted capture: the log buffer holds its dropped count, its row limit, and each row\'s time, level, text, and stack trace',
+  eq('redacted capture: the log buffer holds its dropped count, its row limit, and each row\'s time, level, text, and stack trace, and no other field of a row',
     redacted.log,
     { rows: redactionFixtureState().log.rows.map(({ at, level, text, stack }) => ({ at, level, text, stack })), dropped: 3, limit: 50 });
   eq('redacted capture: a log row\'s level outside its word list is "other"',
@@ -393,6 +393,22 @@ function redactionStringsOf(value) {
     [overChars.subject.cells, overChars.subject.cellsCut, overChars.subject.rowCount,
       JSON.stringify(overChars).length <= REDACTED_CAPTURE_CHAR_CAP],
     [null, 'char-cap', 2, true]);
+
+  // The error state and the log buffer cannot drop, so their row limits and
+  // the log module's text limit must leave them under the cap together.
+  const longText = 'x'.repeat(DR_LOG.TEXT_LIMIT);
+  const longRow = { at: '2026-12-02T10:00:00.000Z', level: 'warn', text: longText, stack: longText.replace(/x{79}/g, '$&\n') };
+  const { model } = makeIsolatedModel();
+  const logLimit = DR_LOG.copyBuffer().limit;
+  for (let i = 0; i < logLimit * 2; i++) model.recordError(longRow);
+  const full = redactionFixtureState(cells);
+  full.errorState = model.getErrorState();
+  full.log = { rows: Array(logLimit).fill(longRow), dropped: 0, limit: logLimit };
+  const fullCapture = redactCapture(full, Object.assign({ remarks: 'r'.repeat(5000) }, ON_SUBJECT));
+  eq('redacted capture: an error state and a log buffer full of rows at the text limit, with remarks at their limit, stay under the character cap once the cells drop',
+    [fullCapture.errorState.rows.length + fullCapture.log.rows.length >= logLimit * 2, fullCapture.subject.cells,
+      JSON.stringify(fullCapture).length <= REDACTED_CAPTURE_CHAR_CAP],
+    [true, null, true]);
 
   const cut = redactionFixtureState();
   cut.subject.cellsCut = 'cell-cap';
