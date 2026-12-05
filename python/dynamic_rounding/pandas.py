@@ -25,7 +25,7 @@ from . import _round_with_offset, _validate_offset, _preserve_type, DEFAULT_OFFS
 # Whitespace between two digits stays; the comment above CLEAN_REGEX in
 # reader.js gives the reason. A whitespace run goes when it starts after a
 # non-digit or ends before a non-digit.
-CLEAN_REGEX = re.compile(r'[$€£¥%]|(?<![0-9\s])\s+|\s+(?![\s0-9])')
+CLEAN_REGEX = re.compile(r'[$€£¥%]|(?<![0-9\s])\s+|(?<=[0-9])\s+(?![\s0-9])')
 PARENS_REGEX = re.compile(r'^\((.+)\)$')
 # A string from its first digit to its last. A format mark removed from inside
 # it would join two parts that were written apart ("1 E5", "1$5").
@@ -87,7 +87,7 @@ def _parse_number(value) -> Optional[float]:
         if not cleaned:
             return None
         digits = FIRST_TO_LAST_DIGIT_REGEX.search(cleaned)
-        if digits and CLEAN_REGEX.sub('', digits.group(0)) != digits.group(0):
+        if digits and CLEAN_REGEX.search(digits.group(0)):
             return None
         cleaned = DASH_REGEX.sub('-', cleaned)
         cleaned = CLEAN_REGEX.sub('', cleaned)

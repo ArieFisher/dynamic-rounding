@@ -963,7 +963,6 @@ function rebuildSeed(nodes, kind) {
 
 (function placementFaultPullsAtFeedbackModeTwoAlone() {
   const FAULT = { topic: 'state:placementFault', code: 'covered', place: 2 };
-  const FROM_TAB = { tab: { id: WORKER_HARNESS_TAB } };
   const CASES = [
     ['no local configuration file', null, false],
     ['feedback mode 0', submitConfig({ feedbackMode: 0 }), false],
@@ -972,7 +971,7 @@ function rebuildSeed(nodes, kind) {
   ];
   for (const [label, localConfig, pulls] of CASES) {
     const ctx = loadBackground({ localConfig });
-    ctx.listeners.message(FAULT, FROM_TAB, () => {});
+    ctx.listeners.message(FAULT, FROM_TAB_SENDER, () => {});
     eq(`placement fault: with ${label}, a fault ${pulls ? 'requests a redacted capture holding the place, and the code as its trigger' : 'starts no request'}`,
       ctx.tabSends.map((s) => [s.tabId, s.msg]),
       pulls ? [[WORKER_HARNESS_TAB, { topic: 'request:redactedCapture', version: '1.2.3', trigger: 'covered', place: 2 }]] : []);

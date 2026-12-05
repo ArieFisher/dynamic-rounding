@@ -1,4 +1,4 @@
-// The capture state, the log buffer, and the toast (lib/dr-capture, lib/dr-log, toast-view.js).
+// The capture state and the log row format (lib/dr-capture, lib/dr-log).
 
 // --- capture: the displayed-text read and the plain-original-text read ---
 //

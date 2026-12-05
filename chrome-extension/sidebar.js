@@ -618,12 +618,12 @@ const CAPTURE_SCREENSHOT_QUALITY = 85;
 // extension pages, and Chrome settles its promise on every documented failure
 // (no grant, quota, protected page), so no timer guards it.
 function takeCaptureScreenshot(tabsApi, windowId, done) {
-  const fail = (reason) => {
-    DR_LOG.warnError('screenshot', reason);
+  const fail = (thrown) => {
+    DR_LOG.warnError('screenshot', thrown);
     done({ dataUrl: null, record: { taken: false } });
   };
   if (!tabsApi || typeof tabsApi.captureVisibleTab !== 'function') {
-    fail('the tabs interface offers no capture');
+    fail();
     return;
   }
   const options = { format: 'jpeg', quality: CAPTURE_SCREENSHOT_QUALITY };
@@ -636,12 +636,12 @@ function takeCaptureScreenshot(tabsApi, windowId, done) {
     return;
   }
   if (!pending || typeof pending.then !== 'function') {
-    fail('the capture returned no promise');
+    fail();
     return;
   }
   pending.then((dataUrl) => {
     if (typeof dataUrl !== 'string' || dataUrl === '') {
-      fail('the capture returned no image');
+      fail();
       return;
     }
     done({ dataUrl: dataUrl, record: { taken: true, format: 'jpeg', chars: dataUrl.length } });

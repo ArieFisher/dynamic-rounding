@@ -133,8 +133,6 @@ globalThis.DR_LOG = DR_LOG;
 // read of the capture state for the capture test suites.
 globalThis.collectCaptureState = collectCaptureState;
 globalThis.readCaptureState = readCaptureState;
-// Expose the lib/dr-capture package object, mirroring DR_NUMBER above.
-globalThis.DR_CAPTURE = DR_CAPTURE;
 // Expose table pillbox infrastructure for tests
 globalThis.tablePillboxViews = tablePillboxViews;
 // tablePillboxStyleInjected is a let; expose a getter/setter so tests can reset it.
