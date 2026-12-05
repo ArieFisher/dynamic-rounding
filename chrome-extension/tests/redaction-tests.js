@@ -766,6 +766,9 @@ const SIDEBAR_SUBMIT = {
     [ctx.remoteCalls.map(extensionOf), ctx.remoteCalls.length === 2 && stemOf(ctx.remoteCalls[0]) === stemOf(ctx.remoteCalls[1]),
       INBOX_PATH.test(ctx.remoteCalls[0].url)],
     [['.json', '.jpg'], true, true]);
+  eq('sidebar screenshot: the two calls share one time limit',
+    [ctx.uploadTimeLimits.length, ctx.remoteCalls.every((call) => call.init.signal === ctx.remoteCalls[0].init.signal)],
+    [1, true]);
   eq('sidebar screenshot: the image file holds the Base64 text of the data URL',
     ctx.remoteCalls[1] && JSON.parse(ctx.remoteCalls[1].init.body).content, 'QUJDREVGRw==');
   eq('sidebar screenshot: each created file ends in one debug row holding its size',

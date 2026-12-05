@@ -620,9 +620,12 @@ function matchBracketedNumber(text) {
 // opening bracket of a bracketed number. The trailing run: format marks and
 // the closing bracket. Both are built from the one format-mark list. The
 // identifier reader (identifiers.js) reads the same two runs to test whether
-// an identifier fills its cell.
-const PURE_LEAD_PATTERN = '(?:' + FORMAT_MARK_ALTERNATION + '|[+\\-(]|' + DASH_CLASS + ')*';
-const PURE_TRAIL_PATTERN = '(?:' + FORMAT_MARK_ALTERNATION + '|\\))*';
+// an identifier fills its cell, and the redaction function (redact.js) reads
+// the two sign lists for the marks around a range word.
+const LEAD_SIGN_ALTERNATION = '[+\\-(]|' + DASH_CLASS;
+const TRAIL_SIGN_ALTERNATION = '\\)';
+const PURE_LEAD_PATTERN = '(?:' + FORMAT_MARK_ALTERNATION + '|' + LEAD_SIGN_ALTERNATION + ')*';
+const PURE_TRAIL_PATTERN = '(?:' + FORMAT_MARK_ALTERNATION + '|' + TRAIL_SIGN_ALTERNATION + ')*';
 const PURE_LEAD_RE = new RegExp('^' + PURE_LEAD_PATTERN);
 const PURE_TRAIL_RE = new RegExp(PURE_TRAIL_PATTERN + '$');
 

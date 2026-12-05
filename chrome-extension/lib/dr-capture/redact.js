@@ -233,8 +233,8 @@ function keptWords() {
       // The range word between two numbers, each with the marks and the
       // currency sign or code it carries ("$12m to 18m", "(12) to (18)%",
       // "12 USD to 18").
-      '|(?<=\\p{Nd}' + SUFFIX_AFTER_DIGITS + rangeMarks('\\)') + '\\s)' + RANGE_WORD +
-        '(?=\\s' + rangeMarks('[+\\-(]|' + DASH_CLASS) + '\\p{Nd})' +
+      '|(?<=\\p{Nd}' + SUFFIX_AFTER_DIGITS + rangeMarks(TRAIL_SIGN_ALTERNATION) + '\\s)' + RANGE_WORD +
+        '(?=\\s' + rangeMarks(LEAD_SIGN_ALTERNATION) + '\\p{Nd})' +
       '|(?<=\\p{Nd} ?)(?:' + suffixes.join('|') + ')(?!\\p{L})' +
       // The quarter's "Q" before its digit.
       '|(?<!\\p{L})[Qq](?=[1-4](?!\\p{Nd}))', 'gu'),
