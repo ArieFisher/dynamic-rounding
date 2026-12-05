@@ -304,8 +304,8 @@
 
 (function busRequestAbsentResponder() {
   // Four ways nothing answers. Each must reach the callback with undefined,
-  // immediately. The reasons sit above request() and above sendToTab() in
-  // app/bus.js.
+  // immediately. The reasons sit above request() and in sendThenAnswer() and
+  // sendToTab() in app/bus.js.
   const ABSENT_CASES = [
     // [sandbox options, test name]
     [{ noActiveTab: true }, 'no tab in front answers undefined'],
@@ -359,6 +359,67 @@
     [t.sent.queries, t.sent.tabs.length === 1 ? t.sent.tabs[0].tabId : null], [1, 7]);
 })();
 
+// The topic's route determines a request's carrier, as it does for a publish.
+(function busRequestOnTheExtensionPagesRoute() {
+  const s = makeBusSandbox({ pageReply: 'uploaded' });
+  let answer = 'untouched';
+  s.bus.request('request:submitCapture', { mark: 'not-sure' }, (x) => { answer = x; });
+  eq('bus request: a request on an extension-pages topic broadcasts once, with its payload beside the topic name',
+    s.sent.pages, [{ topic: 'request:submitCapture', mark: 'not-sure' }]);
+  eq('bus request: and sends into no tab and runs no tab-in-front lookup',
+    [s.sent.tabs.length, s.sent.queries], [0, 0]);
+  eq('bus request: and hands the callback the responder\'s answer', answer, 'uploaded');
+
+  const ABSENT_CASES = [
+    [{}, 'on an extension-pages topic, no responder answers undefined'],
+    [{ throwOnPageSend: true }, 'on an extension-pages topic, a send that throws answers undefined'],
+  ];
+  for (const [options, name] of ABSENT_CASES) {
+    const sandbox = makeBusSandbox(options);
+    const answers = [];
+    sandbox.bus.request('request:submitsOn', {}, (x) => { answers.push(x); });
+    eq('bus request: ' + name, answers, [undefined]);
+  }
+
+  const t = makeBusSandbox({ noTabs: true, pageReply: true });
+  let fromNoTabs = 'untouched';
+  t.bus.request('request:submitsOn', {}, (x) => { fromNoTabs = x; });
+  eq('bus request: an extension-pages request sends from a context with no chrome.tabs',
+    [t.sent.pages.length, fromNoTabs], [1, true]);
+})();
+
+// A responder answers in the call, or returns a thenable and answers when it
+// settles. The comment in the onMessage listener in app/bus.js holds Chrome's
+// rule for the listener's return value.
+(function busResponderAnswersLater() {
+  const a = makeBusSandbox();
+  a.bus.respond('request:submitsOn', () => true);
+  const now = [];
+  const nowReturn = a.fire({ topic: 'request:submitsOn' }, {}, (r) => { now.push(r); });
+  eq('bus responder: a responder that returns a value answers in the call, and the listener does not hold the reply channel open',
+    [now, nowReturn], [[true], undefined]);
+
+  const b = makeBusSandbox();
+  const later = deferredThenable();
+  b.bus.respond('request:submitCapture', () => later);
+  const answers = [];
+  const laterReturn = b.fire({ topic: 'request:submitCapture' }, {}, (r) => { answers.push(r); });
+  eq('bus responder: a responder that returns a thenable sends no answer in the call, and the listener returns true',
+    [answers, laterReturn], [[], true]);
+  later.resolve('uploaded');
+  eq('bus responder: the thenable\'s value is the answer, sent once it settles', answers, ['uploaded']);
+
+  const c = makeBusSandbox();
+  const failing = deferredThenable();
+  c.bus.respond('request:submitCapture', () => failing);
+  const failedAnswers = [];
+  c.fire({ topic: 'request:submitCapture' }, {}, (r) => { failedAnswers.push(r); });
+  let thrown = null;
+  try { failing.reject(new Error('responder failed')); } catch (e) { thrown = e; }
+  eq('bus responder: a thenable that fails answers undefined and throws its failure again',
+    [failedAnswers, thrown && thrown.message], [[undefined], 'responder failed']);
+})();
+
 (function busOneResponderPerTopic() {
   const s = makeBusSandbox();
   s.bus.respond('request:applySettings', () => 1);
@@ -396,20 +457,21 @@
   }
 })();
 
-(function busRequestFamilyImpliesTabRoute() {
-  // A request addresses exactly one context. Any other route on a request
-  // entry is a topic-list mistake, and this fails closed on it.
-  let allTabRouted = true;
+(function busRequestFamilyNeedsARoute() {
+  // A request addresses the one context that holds its responder, so it
+  // needs a carrier. A request entry with no route is a topic-list mistake,
+  // and this fails closed on it.
+  let allRouted = true;
   let requestCount = 0;
   for (const topic in DR_BUS.TOPICS) {
     const entry = DR_BUS.TOPICS[topic];
     if (entry.family !== 'request') continue;
     requestCount++;
-    if (entry.route !== 'tab') allTabRouted = false;
+    if (entry.route !== 'tab' && entry.route !== 'extension-pages') allRouted = false;
   }
   // With no request topic, the route check below passes on nothing.
   eq('topic list: at least one request topic exists', requestCount > 0, true);
-  eq('topic list: every request-family topic carries route "tab"', allTabRouted, true);
+  eq('topic list: every request-family topic carries the route "tab" or "extension-pages"', allRouted, true);
 })();
 
 (function busDepthGuardCoversResponders() {
@@ -503,12 +565,18 @@
   eq('one mechanism: the worker holds no Chrome message listener',
     bgSrc.includes('chrome.runtime.onMessage.addListener'), false);
 
-  for (const topic of ['request:activeTable', 'request:captureState']) {
-    eq('one mechanism: the content script answers ' + topic,
-      contentSrc.includes("respond('" + topic + "'"), true);
+  for (const [topic, responderSrc, responder] of [
+    ['request:activeTable', contentSrc, 'the content script'],
+    ['request:submitsOn', bgSrc, 'the worker'],
+    ['request:submitCapture', bgSrc, 'the worker'],
+  ]) {
+    eq('one mechanism: ' + responder + ' answers ' + topic,
+      responderSrc.includes("respond('" + topic + "'"), true);
     eq('one mechanism: the sidebar requests ' + topic,
       sidebarSrc.includes("request('" + topic + "'"), true);
   }
+  eq('one mechanism: the sidebar makes no raw send to the extension\'s pages',
+    sidebarSrc.includes('chrome.runtime.sendMessage'), false);
   eq('one mechanism: the content script answers request:redactedCapture',
     contentSrc.includes("respond('request:redactedCapture'"), true);
   eq('one mechanism: the worker requests request:redactedCapture',

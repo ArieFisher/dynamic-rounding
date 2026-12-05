@@ -1384,72 +1384,6 @@ const SINGLE_READ_SAMPLES = {
   }
 })();
 
-(function captureSizeWarningGlue() {
-  const sidebarHtmlSrc = fs.readFileSync(path.join(__dirname, 'sidebar.html'), 'utf8');
-  const sidebarJsSrc = fs.readFileSync(path.join(__dirname, 'sidebar.js'), 'utf8');
-
-  eq('capture-size: the form holds a hidden size warning',
-    /<div[^>]*id="captureSizeWarning"[^>]*hidden/.test(sidebarHtmlSrc), true);
-  eq('capture-size: opening the form measures the pulled state',
-    sidebarJsSrc.includes('DR_CAPTURE.sizeWarning(') &&
-      sidebarJsSrc.includes('captureSizeWarning'), true);
-  eq('capture-size: a failed save reports on the status line',
-    sidebarJsSrc.includes('Capture failed'), true);
-})();
-
-// --- sidebar: the capture's log rows ---
-//
-// Opening the form, pressing finish, and a save that completes write no row:
-// the capture they produce holds its mark, its state, and itself. A failed
-// step writes one warn row naming the step and, for a thrown Error, its type.
-// Every step here settles at once, so each press runs to its end in the call.
-(function captureLogRows() {
-  const h = makeIssue251SidebarHarness({ captureMarks: ['looks-wrong'] });
-  if (!h) {
-    eq('capture rows: source files present in manifest', false, true);
-    return;
-  }
-  const lastLevel = () => DR_LOG.copyBuffer().rows.slice(-1)[0].level;
-  try {
-    eq('capture rows: sidebar.js loaded with no stub gaps', h.evalError, null);
-    if (h.evalError !== null) return;
-    eq('capture rows: a table switch writes one row',
-      logRowsDuring(() => h.dispatch({ topic: 'state:tableSwitched' })),
-      ['Dynamic Rounding: table switch']);
-    eq('capture rows: opening the form writes no row',
-      logRowsDuring(() => h.captureMarkEls[0].fire('click')), []);
-
-    // The page answers the state pull, the tab takes the screenshot, and the
-    // page body takes the download link. The suite's log buffer also feeds
-    // the toast view, which draws a warn row's toast on this document.
-    h.chromeMock.runtime.getManifest = () => ({ version: '0.0.0' });
-    global.document.head = { appendChild() {} };
-    h.chromeMock.tabs.captureVisibleTab = () => ({ then(ok) { ok('data:image/jpeg;base64,AAAA'); } });
-    global.document.body.appendChild = () => {};
-    global.document.createElement = () => ({ click() {}, remove() {}, setAttribute() {}, addEventListener() {} });
-    eq('capture rows: pressing finish and a completed save write no row',
-      logRowsDuring(() => h.el('captureSave').fire('click')), []);
-
-    h.captureMarkEls[0].fire('click');
-    const answerTab = h.chromeMock.tabs.sendMessage;
-    h.chromeMock.tabs.sendMessage = (tabId, msg, cb) =>
-      (msg.topic === 'request:captureState' ? cb(undefined) : answerTab(tabId, msg, cb));
-    eq('capture rows: an unanswered state pull writes one warn row naming the step',
-      [logRowsDuring(() => h.el('captureSave').fire('click')), lastLevel()],
-      [['Dynamic Rounding: error · step: state pull'], 'warn']);
-    h.chromeMock.tabs.sendMessage = answerTab;
-
-    // A page body with no append makes the save throw a TypeError.
-    h.captureMarkEls[0].fire('click');
-    delete global.document.body.appendChild;
-    eq('capture rows: a save that throws writes one warn row naming the step and the error type',
-      [logRowsDuring(() => h.el('captureSave').fire('click')), lastLevel()],
-      [['Dynamic Rounding: error · step: capture save · error: TypeError'], 'warn']);
-  } finally {
-    h.restore();
-  }
-})();
-
 // --- sidebar: section order ---
 //
 // The lens control sits first, under the title. The switches sit inside the
@@ -1492,82 +1426,22 @@ const SINGLE_READ_SAMPLES = {
   }
 })();
 
-// --- sidebar: the capture section and its glue ---
-//
-// These tests pin the markup and the glue's load-bearing seams: the three
-// mark buttons, the form that nothing saves without, the one save path, and
-// the state pull.
+// --- sidebar: the capture section's markup ---
 
 (function captureSidebarSection() {
   const sidebarHtmlSrc = fs.readFileSync(path.join(__dirname, 'sidebar.html'), 'utf8');
-  const sidebarJsSrc = fs.readFileSync(path.join(__dirname, 'sidebar.js'), 'utf8');
-
-  eq('capture-ui: sidebar.html carries the capture section with three mark buttons',
-    sidebarHtmlSrc.includes('id="captureSection"') &&
-      ['data-mark="looks-right"', 'data-mark="not-sure"', 'data-mark="looks-wrong"']
-        .every((m) => sidebarHtmlSrc.includes(m)),
-    true);
-  eq('capture-ui: the remarks form starts hidden and holds one remarks field and both buttons',
+  eq('capture-ui: sidebar.html holds the capture section, hidden',
+    /<div[^>]*id="captureSection"[^>]*hidden/.test(sidebarHtmlSrc), true);
+  eq('capture-ui: the mark buttons hold the mark words of the redaction shape, in its order',
+    Array.from(sidebarHtmlSrc.matchAll(/data-mark="([^"]+)"/g), (m) => m[1]), CAPTURE_MARK_TOKENS);
+  eq('capture-ui: the remarks form starts hidden and holds one remarks field, a "Submit" button, and a "Cancel" button',
     /<div[^>]*id="captureForm"[^>]*hidden/.test(sidebarHtmlSrc) &&
-      ['id="captureRemarks"', 'id="captureSave"', 'id="captureCancel"']
-        .every((id) => sidebarHtmlSrc.includes(id)) &&
-      !sidebarHtmlSrc.includes('id="captureExpected"'),
+      ['id="captureRemarks"', '<button type="button" id="captureSubmit">Submit</button>',
+        '<button type="button" id="captureCancel">Cancel</button>']
+        .every((part) => sidebarHtmlSrc.includes(part)),
     true);
-  eq('capture-ui: the remarks placeholder text follows the mark',
-    ['Suggestions / questions / remarks', 'expected / observed / cause (if known)']
-      .every((hint) => sidebarJsSrc.includes(hint)) &&
-      /placeholder/.test(sidebarJsSrc),
-    true);
-  eq('capture-ui: the glue asks for the capture state over request:captureState',
-    sidebarJsSrc.includes("DR_BUS.request('request:captureState'"), true);
-  eq('capture-ui: exactly one save path creates the blob URL',
-    (sidebarJsSrc.match(/createObjectURL/g) || []).length, 1);
-  eq('capture-ui: nothing saves without a pressed mark',
-    /function saveCapture\(\)[\s\S]{0,200}if \(captureMark === null\) return;/.test(sidebarJsSrc),
-    true);
-  eq('capture-ui: the filename carries the mark',
-    /DR_CAPTURE\.filenameFor\(\{[^}]*mark: mark/.test(sidebarJsSrc), true);
-  eq('capture-ui: the sidebar\'s own log buffer copy travels beside the content script\'s',
-    /sidebar: DR_LOG\.copyBuffer\(\)/.test(sidebarJsSrc), true);
-  const saveBody = (sidebarJsSrc.match(/function saveCapture\(\)[\s\S]*?\n\}/) || [''])[0];
-  eq('capture-ui: finish takes the screenshot beside the state pull and the save waits for both',
-    saveBody.includes("DR_BUS.request('request:captureState'") &&
-      saveBody.includes('takeCaptureScreenshot(chrome.tabs, boundTab.windowId()') &&
-      (saveBody.match(/assembleAndSaveCapture\(/g) || []).length === 1, true);
-  eq('capture-ui: the renderer receives the image beside the state, never inside it',
-    /buildCaptureDocument\(\{[\s\S]{0,200}screenshotDataUrl:/.test(sidebarJsSrc) &&
-      /state\.screenshot = /.test(sidebarJsSrc) &&
-      !/state\.screenshotDataUrl/.test(sidebarJsSrc), true);
-})();
-
-// The mark glyphs sit in two copies, the sidebar's button markup and the
-// renderer's map, and static markup cannot read a script constant. This test
-// fails when a glyph differs between the two.
-(function captureGlyphCopiesMatch() {
-  const sidebarHtmlSrc = fs.readFileSync(path.join(__dirname, 'sidebar.html'), 'utf8');
-  const buttonGlyphs = {};
-  const buttonRe = /data-mark="([a-z-]+)"[^>]*>([^<]+)</g;
-  let m;
-  while ((m = buttonRe.exec(sidebarHtmlSrc)) !== null) {
-    buttonGlyphs[m[1]] = m[2].replace(/&#(\d+);/g,
-      (_, code) => String.fromCodePoint(Number(code)));
-  }
-  eq('capture-glyphs: the sidebar buttons and the renderer map carry the same three glyphs',
-    buttonGlyphs, CAPTURE_MARK_GLYPHS);
-  // The button title is the mark's word for the sidebar; the renderer derives
-  // the same word from the token, so the sidebar button and the capture file
-  // show the same word.
-  const buttonTitles = {};
-  const titleRe = /data-mark="([a-z-]+)"[^>]*title="([^"]+)"/g;
-  while ((m = titleRe.exec(sidebarHtmlSrc)) !== null) buttonTitles[m[1]] = m[2];
-  const rendererLabels = {};
-  Object.keys(CAPTURE_MARK_GLYPHS).forEach((token) => {
-    rendererLabels[token] = DR_CAPTURE.markLabel(token);
-  });
-  eq('capture-glyphs: the sidebar button titles match the renderer\'s mark words',
-    buttonTitles, rendererLabels);
-  eq('capture-glyphs: a token outside the three renders as itself',
-    DR_CAPTURE.markLabel('constructor'), 'constructor');
+  eq('capture-ui: the sidebar page loads no capture package file',
+    sidebarHtmlSrc.includes('lib/dr-capture/'), false);
 })();
 
 // --- The sidebar serves one tab --------------------------------
@@ -1683,13 +1557,16 @@ const SINGLE_READ_SAMPLES = {
     eq('bound tab: tabId() stays null when there is no tab to bind to',
       noTab.tabId(), null);
 
-    // Every request the sidebar sends addresses the bound tab.
+    // Every request the sidebar sends to a tab addresses the bound tab.
+    const tabTopics = Object.keys(DR_BUS.TOPICS).filter((topic) =>
+      DR_BUS.TOPICS[topic].family === 'request' && DR_BUS.TOPICS[topic].route === 'tab' &&
+      sidebarSrc.includes("DR_BUS.request('" + topic + "'"));
     const calls = sidebarSrc.match(/DR_BUS\.request\('[^']+'[\s\S]*?\n  \}[^\n]*\);/g) || [];
-    eq('bound tab: the sidebar sends at least one request (fails closed on a lost match)',
-      calls.length > 0, true);
-    eq('bound tab: every sidebar request passes the bound tab ID',
-      calls.length === (sidebarSrc.match(/DR_BUS\.request\(/g) || []).length &&
-        calls.every((call) => call.endsWith('}, { tabId: boundTab.tabId() });')), true);
+    const tabCalls = calls.filter((call) => tabTopics.some((topic) => call.startsWith("DR_BUS.request('" + topic + "'")));
+    eq('bound tab: the sidebar sends at least one request to a tab (fails closed on a lost match)',
+      tabTopics.length > 0 && tabCalls.length === tabTopics.length, true);
+    eq('bound tab: every sidebar request to a tab passes the bound tab ID',
+      tabCalls.every((call) => call.endsWith('}, { tabId: boundTab.tabId() });')), true);
   })();
 
   // No tab to bind to: the sidebar still runs its opening read, which falls
@@ -2007,71 +1884,19 @@ const SINGLE_READ_SAMPLES = {
 })();
 
 // ---------------------------------------------------------------------------
-// Two key lists leave the sidebar and have readers elsewhere: the settings the
-// sidebar sends, read against the settings contract, and the capture's sidebar
-// snapshot, read by the capture renderer. Each expected list is derived from its
-// reader, so a renamed key fails here and a new key needs no edit here.
+// The settings the sidebar sends are read against the settings contract. The
+// expected list is derived from the contract, so a renamed key fails here and
+// a new key needs no edit here.
 // ---------------------------------------------------------------------------
-(function sidebarKeysMatchTheirReaders() {
-  const h = makeIssue251SidebarHarness({ captureMarks: ['looks-wrong'] });
-  const renderSrc = sourceByName('lib/dr-capture/render.js');
-  if (!h || typeof renderSrc !== 'string') {
-    eq('sidebar snapshot keys: the sidebar harness and the capture renderer source are available', false, true);
-    return;
-  }
-  const savedBuild = DR_CAPTURE.buildCaptureDocument;
-  const savedWarn = DR_LOG.warn;
-  try {
-    eq('sidebar snapshot keys: sidebar.js loaded with no stub gaps', h.evalError, null);
-    if (h.evalError !== null) return;
-
+(function sidebarSettingsKeysMatchTheContract() {
+  withSidebarHarness('settings keys', {}, (h) => {
     h.enabledEl.fire('change');
     const applies = h.tabMessages.filter((msg) => msg.topic === 'request:applySettings');
     eq('settings keys: a sidebar pillbox change sends one settings request', applies.length, 1);
     if (applies.length !== 1) return;
     eq('settings keys: the sent settings hold exactly the settings contract\'s keys',
       Object.keys(applies[0].settings).sort(), Object.keys(DR_DEFAULTS).sort());
-
-    let sidebarSnapshot = null;
-    DR_CAPTURE.buildCaptureDocument = (input) => {
-      sidebarSnapshot = input.state.sidebarSnapshot;
-      throw new Error('stop before the file save');
-    };
-    h.chromeMock.runtime.getManifest = () => ({ version: '0' });
-    // The stub tab takes no screenshot and the stub renderer throws, and each
-    // writes a warn row the suite's row listener would draw as a toast.
-    DR_LOG.warn = () => {};
-    h.captureMarkEls[0].fire('click');
-    h.el('captureSave').fire('click');
-    eq('sidebar snapshot keys: the finish press hands the renderer a sidebar snapshot',
-      sidebarSnapshot !== null && typeof sidebarSnapshot === 'object', true);
-    if (!sidebarSnapshot) return;
-
-    const readKeys = (pattern) => Array.from(new Set(
-      Array.from(renderSrc.matchAll(pattern), (match) => match[1]))).sort();
-    const snapshotKeysRead = readKeys(/\bsidebarSnapshot\.(\w+)/g);
-    const lensKeysRead = readKeys(/\blens\.(\w+)/g);
-    eq('sidebar snapshot keys: the scan found keys the renderer reads (fails closed on an empty list)',
-      snapshotKeysRead.length > 0 && lensKeysRead.length > 0, true);
-    eq('sidebar snapshot keys: the sidebar snapshot holds every key the renderer reads',
-      snapshotKeysRead.filter((key) => !(key in sidebarSnapshot)), []);
-    eq('sidebar snapshot keys: the sidebar snapshot\'s lens preview holds every key the renderer reads',
-      lensKeysRead.filter((key) => !(key in (sidebarSnapshot.lensPreview || {}))), []);
-    eq('sidebar snapshot: a finish on a sidebar bound to a table records bound as true',
-      sidebarSnapshot.bound, true);
-
-    answerActiveTableRead(h, { settings: DR_DEFAULTS, samples: null, maxMag: null });
-    h.dispatch({ topic: 'state:tableSwitched' });
-    sidebarSnapshot = null;
-    // The stub renderer's throw leaves the form open with its mark set.
-    h.el('captureSave').fire('click');
-    eq('sidebar snapshot: a finish on an unbound sidebar records bound as false',
-      sidebarSnapshot && sidebarSnapshot.bound, false);
-  } finally {
-    DR_CAPTURE.buildCaptureDocument = savedBuild;
-    DR_LOG.warn = savedWarn;
-    h.restore();
-  }
+  });
 })();
 
 // ---------------------------------------------------------------------------
@@ -2727,7 +2552,7 @@ const SINGLE_READ_SAMPLES = {
 })();
 
 // ---------------------------------------------------------------------------
-// Capture form: the three mark buttons, the remarks form, and the size warning.
+// Capture form: the three mark buttons and the remarks form.
 // ---------------------------------------------------------------------------
 const CAPTURE_REMARKS_PLACEHOLDERS = {
   'looks-right': 'Remarks',
@@ -2774,270 +2599,278 @@ const CAPTURE_REMARKS_PLACEHOLDERS = {
   });
 })();
 
-(function captureSizeWarningFollowsTheAnswer() {
-  const LARGE_STATE = { tables: ['x'.repeat(1100000)] };
-  const LARGE_WARNING = 'This capture will be large: about 4 MB.';
-  const stateRequests = (h) => h.tabMessages.filter((m) => m.topic === 'request:captureState').length;
-
-  withSidebarCapture({ holdTopics: ['request:captureState'] }, (h, seen) => {
-    const warning = h.el('captureSizeWarning');
-    h.captureMarkEls[0].fire('click');
-    eq('capture warning: a press that opens the form sends one state pull to the bound tab and shows no warning yet',
-      [stateRequests(h), seen.tabIds.filter((m) => m[0] === 'request:captureState'), warning.hidden],
-      [1, [['request:captureState', SIDEBAR_HARNESS_TAB]], true]);
-    h.answerHeld('request:captureState', LARGE_STATE);
-    eq('capture warning: a large answer shows the warning with its text',
-      [warning.hidden, warning.textContent], [false, LARGE_WARNING]);
-
-    h.captureMarkEls[1].fire('click');
-    eq('capture warning: a press on another mark hides the warning while the new state pull is out',
-      [warning.hidden, stateRequests(h)], [true, 2]);
-    h.answerHeld('request:captureState', { tables: [] });
-    eq('capture warning: a small answer leaves the warning hidden', warning.hidden, true);
-
-    h.captureMarkEls[2].fire('click');
-    h.answerHeld('request:captureState', null);
-    eq('capture warning: a failed state pull shows no warning', warning.hidden, true);
-
-    h.captureMarkEls[2].fire('click');
-    eq('capture warning: a press that folds the form sends no state pull', stateRequests(h), 3);
-    h.captureMarkEls[0].fire('click');
-    h.captureMarkEls[0].fire('click');
-    h.answerHeld('request:captureState', LARGE_STATE);
-    eq('capture warning: an answer that arrives after the form folded does not show the warning',
-      warning.hidden, true);
-  });
-
-  withSidebarCapture({ holdTopics: ['request:captureState'] }, (h) => {
-    const warning = h.el('captureSizeWarning');
-    h.captureMarkEls[0].fire('click');
-    h.el('captureCancel').fire('click');
-    h.answerHeld('request:captureState', LARGE_STATE);
-    eq('capture warning: an answer that arrives after the cancel button folded the form does not show the warning',
-      warning.hidden, true);
-  });
-
-  withSidebarCapture({}, (h) => {
-    h.answers['request:captureState'] = LARGE_STATE;
-    h.captureMarkEls[0].fire('click');
-    eq('capture warning: a large answer that arrives at once shows the warning',
-      [h.el('captureSizeWarning').hidden, h.el('captureSizeWarning').textContent], [false, LARGE_WARNING]);
+// ---------------------------------------------------------------------------
+// The capture section shows only while the service worker answers that submits
+// are on.
+// ---------------------------------------------------------------------------
+(function captureSectionFollowsTheSubmitsOnAnswer() {
+  const CASES = [
+    ['an answer of true', true, false],
+    ['an answer of false', false, true],
+    ['no answer', undefined, true],
+    ['an answer that is not a boolean', { on: true }, true],
+  ];
+  for (const [label, answer, hidden] of CASES) {
+    withSidebarCapture({ answers: { 'request:submitsOn': answer } }, (h) => {
+      eq('capture section: with ' + label + ', the section is ' + (hidden ? 'hidden' : 'shown'),
+        h.el('captureSection').hidden, hidden);
+    });
+  }
+  withSidebarCapture({ holdTopics: ['request:submitsOn'] }, (h) => {
+    eq('capture section: a sidebar at load sends one request for whether submits are on, to the service worker',
+      [h.pageMessages.map((m) => m.topic), h.tabMessages.filter((m) => m.topic === 'request:submitsOn')],
+      [['request:submitsOn'], []]);
+    eq('capture section: before the answer arrives the sidebar has not shown the section',
+      h.el('captureSection').hidden === false, false);
+    h.answerHeld('request:submitsOn', true);
+    eq('capture section: the answer true, arriving later, shows the section', h.el('captureSection').hidden, false);
   });
 })();
 
 // ---------------------------------------------------------------------------
-// Saving a capture: the finish press hands the renderer the mark, the
-// remarks, the page's state, and the screenshot, then saves one file.
+// Submitting a capture: the "Submit" press sends the service worker the bound
+// tab, the mark, and the remarks, and the status line shows the outcome.
 // ---------------------------------------------------------------------------
-(function captureSaveHandsTheRendererTheCapture() {
+const SUBMIT_FAILED_TEXT = 'Submit failed; your remarks are kept.';
+
+(function captureSubmitSendsTheMarkAndRemarks() {
   CAPTURE_MARK_TOKENS.forEach((token, i) => {
     withSidebarCapture({ windowId: 7 }, (h, seen) => {
       h.captureMarkEls[i].fire('click');
       h.el('captureRemarks').value = 'remark for ' + token;
       h.tabMessages.length = 0;
-      h.el('captureSave').fire('click');
-
-      eq('capture save: a finish on ' + token + ' builds one file',
-        seen.built.length, 1);
-      const input = seen.built[0];
-      eq('capture save: a finish on ' + token + ' records its mark and the typed remarks',
-        [input.state.mark, input.state.remarks], [token, 'remark for ' + token]);
-      eq('capture save: a finish on ' + token + ' records the screenshot and passes its image beside the state',
-        [input.state.screenshot, input.screenshotDataUrl, 'screenshotDataUrl' in input.state],
-        [{ taken: true, format: 'jpeg', chars: CAPTURE_SHOT_DATA_URL.length }, CAPTURE_SHOT_DATA_URL, false]);
-      eq('capture save: a finish on ' + token + ' saves one file named for the page and the mark',
-        [seen.built.length, h.downloads.length, /^dr-capture-\d{8}-example-test-\d{6}-/.test(h.downloads[0].download),
-          h.downloads[0].download.endsWith('-' + token + '.html')],
-        [1, 1, true, true]);
+      h.el('captureSubmit').fire('click');
+      eq('capture submit: a press on ' + token + ' sends the service worker one submit holding the bound tab, the mark, the typed remarks, and no screenshot',
+        captureSubmits(h),
+        [{ topic: 'request:submitCapture', tabId: SIDEBAR_HARNESS_TAB, mark: token, remarks: 'remark for ' + token, screenshot: null }]);
+      eq('capture submit: a press on ' + token + ' sends the tab nothing and takes no screenshot',
+        [h.tabMessages, seen.shots], [[], []]);
     });
   });
 
-  withSidebarCapture({ windowId: 7 }, (h, seen) => {
-    h.captureMarkEls[2].fire('click');
-    h.el('captureRemarks').value = 'it rounds 4.2M to 4M';
-    h.tabMessages.length = 0;
-    seen.tabIds.length = 0;
-    h.el('captureSave').fire('click');
-    const input = seen.built[0];
-    eq('capture save: a finish sends one state pull to the bound tab and one screenshot take of the bound tab\'s window',
-      [h.tabMessages.filter((m) => m.topic === 'request:captureState').length,
-        seen.tabIds, seen.shots],
-      [1, [['request:captureState', SIDEBAR_HARNESS_TAB]], [[7, { format: 'jpeg', quality: 85 }]]]);
-    eq('capture save: the capture holds the page\'s state and its page and title in the meta record',
-      [input.state.page, input.state.tables, input.state.meta.url, input.state.meta.title],
-      [CAPTURE_PAGE_ANSWER.page, [], 'https://example.test/report', 'Quarterly report']);
-    eq('capture save: the meta record holds the extension version, the browser, and the time of the finish',
-      [input.state.meta.version, input.state.meta.platform, Math.abs(Date.parse(input.state.meta.at) - Date.now()) < 60000],
-      ['0.0.0', navigator.userAgent, true]);
-    eq('capture save: the two contexts\' log rows travel in separate lists',
-      [input.state.log.content, Array.isArray(input.state.log.sidebar.rows), input.state.log.sidebar.limit > 0],
-      [CAPTURE_PAGE_ANSWER.log, true, true]);
-    eq('capture save: the capture holds the sidebar\'s snapshot',
-      [input.state.sidebarSnapshot.rangeExpr, input.state.sidebarSnapshot.bound], ['B2:E8', true]);
-
-    const file = h.saves[0];
-    eq('capture save: the file is an HTML blob holding the renderer\'s document',
-      [h.saves.length, file.type, file.size], [1, 'text/html', '<html>capture 1</html>'.length]);
-    eq('capture save: the download link carries the blob\'s address and the file\'s name',
-      [h.downloads[0].href, h.downloads[0].download.startsWith('dr-capture-')], ['blob:sidebar-harness-1', true]);
-    eq('capture save: the download link leaves the page after the click', h.body.children.length, 0);
-    eq('capture save: the blob\'s address is revoked 5 seconds after the save, not before',
-      [h.revokedUrls.length, h.timers.filter((t) => t.ms === 5000).length], [0, 1]);
-    h.runTimers();
-    eq('capture save: running the delayed revoke revokes the saved file\'s address',
-      h.revokedUrls, ['blob:sidebar-harness-1']);
+  withSidebarCapture({}, (h) => {
+    h.el('captureSubmit').fire('click');
+    eq('capture submit: a press with no mark pressed sends nothing', captureSubmits(h), []);
   });
+})();
 
-  withSidebarCapture({}, (h, seen) => {
+(function captureSubmitUploaded() {
+  withSidebarCapture({}, (h) => {
     h.captureMarkEls[0].fire('click');
-    h.el('captureRemarks').value = 'kept until saved';
-    h.el('captureSave').fire('click');
-    eq('capture save: a window-less tab sends the screenshot take with its options alone',
-      seen.shots, [[{ format: 'jpeg', quality: 85 }]]);
-    eq('capture save: a saved capture folds the form, releases every button, and clears the remarks',
+    h.el('captureRemarks').value = 'kept until submitted';
+    eq('capture submit: an uploaded submit writes no log row',
+      logRowsDuring(() => h.el('captureSubmit').fire('click')), []);
+    eq('capture submit: an uploaded submit folds the form, releases every button, and clears the remarks',
       [h.el('captureForm').hidden, capturePressedStates(h), h.el('captureRemarks').value],
       [true, ['false', 'false', 'false'], '']);
-    eq('capture save: a saved capture shows the saved text, which clears 2.5 seconds later',
-      [h.statusEl.textContent, h.timers.map((t) => t.ms)], ['Capture saved.', [5000, 2500]]);
+    eq('capture submit: an uploaded submit shows "Submitted.", which clears 2.5 seconds later',
+      [h.statusEl.textContent, h.timers.map((t) => t.ms)], ['Submitted.', [40000, 2500]]);
     h.runTimers();
-    eq('capture save: the saved text is gone after its timer', h.statusEl.textContent, '');
+    eq('capture submit: the submitted text is gone after its timer', h.statusEl.textContent, '');
   });
 })();
 
-(function captureSaveWithAFailedScreenshot() {
+(function captureSubmitWaitsForItsAnswer() {
+  withSidebarCapture({ holdTopics: ['request:submitCapture'] }, (h) => {
+    h.captureMarkEls[2].fire('click');
+    h.el('captureRemarks').value = 'typed at the press';
+    h.el('captureSubmit').fire('click');
+    h.el('captureRemarks').value = 'typed after the press';
+    eq('capture submit: while the answer is out the status line shows "Submitting…", the "Submit" button and the remarks box are disabled, and the form stays open',
+      [h.statusEl.textContent, h.el('captureSubmit').disabled, h.el('captureRemarks').disabled, h.el('captureForm').hidden],
+      ['Submitting…', true, true, false]);
+    h.el('captureSubmit').fire('click');
+    eq('capture submit: a second press while the answer is out sends no second submit, and the one sent holds the remarks typed at the press',
+      captureSubmits(h).map((m) => m.remarks), ['typed at the press']);
+    h.answerHeld('request:submitCapture', 'uploaded');
+    eq('capture submit: the answer, arriving later, ends the wait and enables the button and the remarks box',
+      [h.statusEl.textContent, h.el('captureSubmit').disabled, h.el('captureRemarks').disabled, h.el('captureForm').hidden],
+      ['Submitted.', false, false, true]);
+  });
+})();
+
+(function captureSubmitFailureKeepsTheRemarks() {
   const FAILURES = [
-    ['a rejection with an error', (h) => { h.chromeMock.tabs.captureVisibleTab = () => settledThenable(false, new Error('Cannot access contents of the page')); }, 'Cannot access contents of the page'],
-    ['a rejection with a message object', (h) => { h.chromeMock.tabs.captureVisibleTab = () => settledThenable(false, { message: 'denied' }); }, 'denied'],
-    ['a rejection with a string', (h) => { h.chromeMock.tabs.captureVisibleTab = () => settledThenable(false, 'quota exceeded'); }, 'quota exceeded'],
-    ['an answer of an empty string', (h) => { h.chromeMock.tabs.captureVisibleTab = () => settledThenable(true, ''); }, 'the capture returned no image'],
-    ['an answer that is not a string', (h) => { h.chromeMock.tabs.captureVisibleTab = () => settledThenable(true, 42); }, 'the capture returned no image'],
-    ['a take that throws', (h) => { h.chromeMock.tabs.captureVisibleTab = () => { throw new Error('boom'); }; }, 'boom'],
-    ['a take that returns no promise', (h) => { h.chromeMock.tabs.captureVisibleTab = () => undefined; }, 'the capture returned no promise'],
-    ['a take that returns a value with no then', (h) => { h.chromeMock.tabs.captureVisibleTab = () => ({}); }, 'the capture returned no promise'],
-    ['a tabs interface with no capture', (h) => { delete h.chromeMock.tabs.captureVisibleTab; }, 'the tabs interface offers no capture'],
-    ['a capture that is not a function', (h) => { h.chromeMock.tabs.captureVisibleTab = 'no'; }, 'the tabs interface offers no capture'],
+    ['the answer "failed"', 'failed', 'failed'],
+    ['the answer "no-inbox"', 'no-inbox', 'no-inbox'],
+    ['the answer "no-capture"', 'no-capture', 'no-capture'],
+    ['the answer "off"', 'off', 'off'],
+    ['no answer', undefined, 'no-answer'],
+    ['an answer outside the outcome words', 'Zebra', 'no-answer'],
   ];
-  for (const [label, arrange, reason] of FAILURES) {
-    withSidebarCapture({}, (h, seen) => {
-      arrange(h);
+  for (const [label, answer, outcome] of FAILURES) {
+    withSidebarCapture({}, (h) => {
+      h.answers['request:submitCapture'] = answer;
       h.captureMarkEls[1].fire('click');
-      h.el('captureRemarks').value = 'the screenshot failed';
-      h.el('captureSave').fire('click');
-      eq('capture save: ' + label + ' still saves the capture, recording the reason and no image',
-        [seen.built.length, seen.built[0].state.screenshot, seen.built[0].screenshotDataUrl, h.downloads.length],
-        [1, { taken: false, reason }, null, 1]);
-      eq('capture save: ' + label + ' keeps the mark and remarks in the capture',
-        [seen.built[0].state.mark, seen.built[0].state.remarks], ['not-sure', 'the screenshot failed']);
+      h.el('captureRemarks').value = 'retry me';
+      eq('capture submit: ' + label + ' writes one debug row holding the outcome ' + outcome,
+        [logRowsDuring(() => h.el('captureSubmit').fire('click')), DR_LOG.copyBuffer().rows.slice(-1)[0].level],
+        [['Dynamic Rounding: submit failed · outcome: ' + outcome], 'debug']);
+      eq('capture submit: ' + label + ' shows the failure on the status line and leaves the form open with its mark, its remarks, and its button and remarks box enabled',
+        [h.statusEl.textContent, h.el('captureForm').hidden, capturePressedStates(h), h.el('captureRemarks').value,
+          h.el('captureSubmit').disabled, h.el('captureRemarks').disabled],
+        [SUBMIT_FAILED_TEXT, false, ['false', 'true', 'false'], 'retry me', false, false]);
+      h.runTimers();
+      eq('capture submit: after ' + label + ', the failure text stays after every timer has run',
+        h.statusEl.textContent, SUBMIT_FAILED_TEXT);
+      h.answers['request:submitCapture'] = 'uploaded';
+      h.el('captureSubmit').fire('click');
+      eq('capture submit: after ' + label + ', another press sends the kept remarks again and shows "Submitted."',
+        [captureSubmits(h).map((m) => m.remarks), h.statusEl.textContent],
+        [['retry me', 'retry me'], 'Submitted.']);
     });
   }
+})();
 
-  withSidebarCapture({ noTabs: true }, (h, seen) => {
+(function captureSubmitStopsWaitingAfter40Seconds() {
+  withSidebarCapture({ holdTopics: ['request:submitCapture'] }, (h) => {
     h.captureMarkEls[0].fire('click');
-    h.el('captureSave').fire('click');
-    eq('capture save: a page with no tabs interface saves a capture with no state and no screenshot',
-      [seen.built.length, seen.built[0].state.screenshot, seen.built[0].state.page, h.downloads.length],
-      [1, { taken: false, reason: 'the tabs interface offers no capture' }, null, 1]);
+    h.el('captureRemarks').value = 'slow inbox';
+    h.el('captureSubmit').fire('click');
+    eq('capture submit: a press starts one wait of 40 seconds', h.timers.map((t) => t.ms), [40000]);
+    eq('capture submit: a wait that ends with no answer writes one debug row holding the outcome timeout',
+      logRowsDuring(() => h.runTimers()), ['Dynamic Rounding: submit failed · outcome: timeout']);
+    eq('capture submit: a wait that ends with no answer shows the failure and keeps the remarks, with the button enabled',
+      [h.statusEl.textContent, h.el('captureRemarks').value, h.el('captureSubmit').disabled],
+      [SUBMIT_FAILED_TEXT, 'slow inbox', false]);
+    eq('capture submit: an answer that arrives after the wait ended writes no row',
+      logRowsDuring(() => h.answerHeld('request:submitCapture', 'uploaded')), []);
+    eq('capture submit: an answer that arrives after the wait ended changes nothing',
+      [h.statusEl.textContent, h.el('captureRemarks').value, h.el('captureForm').hidden],
+      [SUBMIT_FAILED_TEXT, 'slow inbox', false]);
   });
 })();
 
-(function captureSaveWithAFailedStatePull() {
-  withSidebarCapture({}, (h, seen) => {
-    h.answers['request:captureState'] = null;
+(function captureSubmitFailureShowsOverARangeError() {
+  withSidebarCapture({}, (h) => {
+    h.dispatch({ topic: 'state:rangeError', error: 'Row 9 is outside the table.' });
+    h.answers['request:submitCapture'] = 'failed';
     h.captureMarkEls[0].fire('click');
-    h.el('captureSave').fire('click');
-    const state = seen.built[0].state;
-    eq('capture save: a failed state pull still saves a capture whose page half is empty',
-      [h.downloads.length, state.page, state.tables, state.meta.url, state.meta.title, state.log.content],
-      [1, null, [], null, null, null]);
-    eq('capture save: a failed state pull still records the mark and the screenshot',
-      [state.mark, state.screenshot.taken], ['looks-right', true]);
+    h.el('captureSubmit').fire('click');
+    eq('capture submit: a failed submit while a range error shows replaces the range error with the failure text',
+      h.statusEl.textContent, SUBMIT_FAILED_TEXT);
+    h.dispatch({ topic: 'state:rangeOk' });
+    eq('capture submit: a range message that clears the range error leaves the failure text',
+      h.statusEl.textContent, SUBMIT_FAILED_TEXT);
+    h.dispatch({ topic: 'state:rangeError', error: 'Row 9 is outside the table.' });
+    eq('capture submit: the next range error replaces the failure text',
+      h.statusEl.textContent, 'Row 9 is outside the table.');
   });
 })();
 
-(function captureSaveWaitsForBothAnswers() {
-  const ORDERS = [
-    ['the state pull before the screenshot', true],
-    ['the screenshot before the state pull', false],
-  ];
-  for (const [label, stateFirst] of ORDERS) {
-    withSidebarCapture({ holdTopics: ['request:captureState'] }, (h, seen) => {
-      const shot = deferredThenable();
-      h.chromeMock.tabs.captureVisibleTab = () => shot;
-      h.captureMarkEls[2].fire('click');
-      h.answerHeld('request:captureState', null);
-      h.el('captureRemarks').value = 'typed at finish';
-      h.el('captureSave').fire('click');
-      h.el('captureRemarks').value = 'typed after finish';
-      eq('capture save: before either answer arrives nothing is built or saved',
-        [seen.built.length, h.downloads.length], [0, 0]);
-      const answerState = () => h.answerHeld('request:captureState', CAPTURE_PAGE_ANSWER);
-      const answerShot = () => shot.resolve(CAPTURE_SHOT_DATA_URL);
-      (stateFirst ? answerState : answerShot)();
-      eq('capture save: with ' + label + ', one answer builds nothing',
-        [seen.built.length, h.downloads.length], [0, 0]);
-      (stateFirst ? answerShot : answerState)();
-      eq('capture save: with ' + label + ', the second answer builds and saves one file, holding the remarks typed at the finish',
-        [seen.built.length, h.downloads.length, seen.built[0].state.remarks, seen.built[0].state.page],
-        [1, 1, 'typed at finish', CAPTURE_PAGE_ANSWER.page]);
-    });
-  }
-
-  withSidebarCapture({}, (h, seen) => {
-    h.tabMessages.length = 0;
-    h.el('captureSave').fire('click');
-    eq('capture save: a finish press with no mark pressed sends nothing and saves nothing',
-      [h.tabMessages.length, seen.shots.length, seen.built.length, h.downloads.length], [0, 0, 0, 0]);
-  });
-})();
-
-(function captureSaveFailureKeepsTheForm() {
-  withSidebarCapture({}, (h, seen) => {
-    DR_CAPTURE.buildCaptureDocument = () => { throw new Error('render failed'); };
-    h.captureMarkEls[1].fire('click');
-    h.el('captureRemarks').value = 'retry me';
-    h.el('captureSave').fire('click');
-    eq('capture save: a failed build saves nothing and shows the failure on the status line',
-      [h.downloads.length, h.statusEl.textContent], [0, 'Capture failed; nothing was saved.']);
-    eq('capture save: a failed build leaves the form open with its mark and remarks',
-      [h.el('captureForm').hidden, capturePressedStates(h), h.el('captureRemarks').value],
-      [false, ['false', 'true', 'false'], 'retry me']);
+(function captureSubmitOnAnUnboundSidebarReturnsToThePrompt() {
+  withSidebarCapture({}, (h) => {
+    h.answers['request:activeTable'] = STATUS_UNBOUND_ANSWER;
+    h.dispatch({ topic: 'state:tableSwitched' });
+    h.captureMarkEls[0].fire('click');
+    h.el('captureSubmit').fire('click');
+    const afterSubmit = h.statusEl.textContent;
     h.runTimers();
-    eq('capture save: the failure text stays after every timer has run',
-      h.statusEl.textContent, 'Capture failed; nothing was saved.');
+    eq('capture submit: an uploaded submit on an unbound sidebar shows "Submitted.", then the unbound prompt again',
+      [afterSubmit, h.statusEl.textContent], ['Submitted.', SIDEBAR_UNBOUND_PROMPT]);
   });
 })();
 
-(function captureSavedTextYieldsToOtherStatusText() {
+(function captureSubmittedTextYieldsToOtherStatusText() {
   withSidebarCapture({}, (h) => {
     h.dispatch({ topic: 'state:rangeError', error: 'Row 9 is outside the table.' });
     h.captureMarkEls[0].fire('click');
-    h.el('captureSave').fire('click');
-    eq('capture saved text: a save while a range error shows saves the file and leaves the range error',
-      [h.statusEl.textContent, h.downloads.length], ['Row 9 is outside the table.', 1]);
-    eq('capture saved text: the range error stays after every timer has run',
+    h.el('captureSubmit').fire('click');
+    eq('capture submitted text: a submit while a range error shows sends the capture and leaves the range error',
+      [h.statusEl.textContent, captureSubmits(h).length], ['Row 9 is outside the table.', 1]);
+    h.runTimers();
+    eq('capture submitted text: the range error stays after every timer has run',
       h.statusEl.textContent, 'Row 9 is outside the table.');
   });
 
   withSidebarCapture({}, (h) => {
     h.dispatch({ topic: 'state:rangeError', error: 'Row 9 is outside the table.' });
     h.captureMarkEls[0].fire('click');
-    h.el('captureSave').fire('click');
+    h.el('captureSubmit').fire('click');
     const first = h.timers.splice(0);
     h.dispatch({ topic: 'state:rangeOk' });
     h.captureMarkEls[0].fire('click');
-    h.el('captureSave').fire('click');
+    h.el('captureSubmit').fire('click');
     first.forEach((timer) => timer.fn());
-    eq('capture saved text: a save during a range error leaves a later save\'s text showing until that save\'s own clear runs',
-      h.statusEl.textContent, 'Capture saved.');
+    eq('capture submitted text: a submit during a range error leaves a later submit\'s text showing until that submit\'s own clear runs',
+      h.statusEl.textContent, 'Submitted.');
   });
 
   withSidebarCapture({}, (h) => {
     h.captureMarkEls[0].fire('click');
-    h.el('captureSave').fire('click');
+    h.el('captureSubmit').fire('click');
     h.dispatch({ topic: 'state:rangeError', error: 'Column Z is outside the table.' });
     h.runTimers();
-    eq('capture saved text: the saved text\'s timer leaves a range error that replaced it',
+    eq('capture submitted text: the submitted text\'s timer leaves a range error that replaced it',
       h.statusEl.textContent, 'Column Z is outside the table.');
+  });
+})();
+
+// ---------------------------------------------------------------------------
+// With the screenshot constant on, the sidebar sends a submit after one
+// screenshot take, with the take's image and record.
+// ---------------------------------------------------------------------------
+(function captureSubmitWithTheScreenshotOn() {
+  const TAKEN = { dataUrl: CAPTURE_SHOT_DATA_URL, record: { taken: true, format: 'jpeg', chars: CAPTURE_SHOT_DATA_URL.length } };
+  const NOT_TAKEN = { dataUrl: null, record: { taken: false } };
+
+  withSidebarCapture({ screenshotOn: true, windowId: 7 }, (h, seen) => {
+    h.captureMarkEls[0].fire('click');
+    h.el('captureSubmit').fire('click');
+    eq('capture screenshot: a submit takes one screenshot of the bound tab\'s window, as JPEG at quality 85',
+      seen.shots, [[7, { format: 'jpeg', quality: 85 }]]);
+    eq('capture screenshot: the submit holds the image and the record of the take',
+      captureSubmits(h).map((m) => m.screenshot), [TAKEN]);
+  });
+
+  withSidebarCapture({ screenshotOn: true }, (h, seen) => {
+    h.captureMarkEls[0].fire('click');
+    h.el('captureSubmit').fire('click');
+    eq('capture screenshot: a window-less tab sends the screenshot take with its options alone',
+      seen.shots, [[{ format: 'jpeg', quality: 85 }]]);
+  });
+
+  withSidebarCapture({ screenshotOn: true }, (h) => {
+    const shot = deferredThenable();
+    h.chromeMock.tabs.captureVisibleTab = () => shot;
+    h.captureMarkEls[0].fire('click');
+    h.el('captureSubmit').fire('click');
+    eq('capture screenshot: before the take answers the sidebar sends no submit, and the 40-second wait runs from the press',
+      [captureSubmits(h), h.timers.map((t) => t.ms)], [[], [40000]]);
+    shot.resolve(CAPTURE_SHOT_DATA_URL);
+    eq('capture screenshot: the take\'s answer sends the submit', captureSubmits(h).map((m) => m.screenshot), [TAKEN]);
+  });
+
+  const ROW = 'Dynamic Rounding: error · step: screenshot';
+  const ROW_WITH_TYPE = ROW + ' · error: Error';
+  const FAILURES = [
+    ['a rejection with an error', ROW_WITH_TYPE, (h) => { h.chromeMock.tabs.captureVisibleTab = () => settledThenable(false, new Error('Cannot access contents of the page')); }],
+    ['a rejection with a string', ROW, (h) => { h.chromeMock.tabs.captureVisibleTab = () => settledThenable(false, 'quota exceeded'); }],
+    ['an answer of an empty string', ROW, (h) => { h.chromeMock.tabs.captureVisibleTab = () => settledThenable(true, ''); }],
+    ['an answer that is not a string', ROW, (h) => { h.chromeMock.tabs.captureVisibleTab = () => settledThenable(true, 42); }],
+    ['a take that throws', ROW_WITH_TYPE, (h) => { h.chromeMock.tabs.captureVisibleTab = () => { throw new Error('boom'); }; }],
+    ['a take that returns no promise', ROW, (h) => { h.chromeMock.tabs.captureVisibleTab = () => undefined; }],
+    ['a take that returns a value with no then', ROW, (h) => { h.chromeMock.tabs.captureVisibleTab = () => ({}); }],
+    ['a tabs interface with no capture', ROW, (h) => { delete h.chromeMock.tabs.captureVisibleTab; }],
+    ['a capture that is not a function', ROW, (h) => { h.chromeMock.tabs.captureVisibleTab = 'no'; }],
+  ];
+  for (const [label, row, arrange] of FAILURES) {
+    withSidebarCapture({ screenshotOn: true }, (h) => {
+      arrange(h);
+      h.captureMarkEls[1].fire('click');
+      h.el('captureRemarks').value = 'the screenshot failed';
+      const rows = logRowsDuring(() => h.el('captureSubmit').fire('click'));
+      eq('capture screenshot: ' + label + ' still sends the submit, with its mark and remarks, no image, and a record of a take that failed',
+        captureSubmits(h).map((m) => [m.mark, m.remarks, m.screenshot]), [['not-sure', 'the screenshot failed', NOT_TAKEN]]);
+      eq('capture screenshot: ' + label + ' writes the row "' + row + '"', rows, [row]);
+    });
+  }
+
+  withSidebarCapture({ screenshotOn: true, noTabs: true }, (h) => {
+    h.captureMarkEls[0].fire('click');
+    h.el('captureSubmit').fire('click');
+    eq('capture screenshot: a page with no tabs interface sends the submit with no bound tab and a record of a take that failed',
+      captureSubmits(h).map((m) => [m.tabId, m.screenshot]), [[null, NOT_TAKEN]]);
   });
 })();
 
@@ -3097,16 +2930,16 @@ const CAPTURE_REMARKS_PLACEHOLDERS = {
 (function statusTextOfOtherSourcesIsKept() {
   withSidebarCapture({}, (h) => {
     h.captureMarkEls[0].fire('click');
-    h.el('captureSave').fire('click');
+    h.el('captureSubmit').fire('click');
     h.dispatch({ topic: 'state:tableSwitched' });
-    eq('status text: binding a table leaves the saved text showing',
-      h.statusEl.textContent, 'Capture saved.');
+    eq('status text: binding a table leaves the submitted text showing',
+      h.statusEl.textContent, 'Submitted.');
     h.answers['request:activeTable'] = STATUS_UNBOUND_ANSWER;
     h.dispatch({ topic: 'state:tableSwitched' });
-    eq('status text: an unbound redraw replaces the saved text with the prompt',
+    eq('status text: an unbound redraw replaces the submitted text with the prompt',
       h.statusEl.textContent, SIDEBAR_UNBOUND_PROMPT);
     h.runTimers();
-    eq('status text: the saved text\'s timer leaves the prompt that replaced it',
+    eq('status text: the submitted text\'s timer leaves the prompt that replaced it',
       h.statusEl.textContent, SIDEBAR_UNBOUND_PROMPT);
   });
 })();

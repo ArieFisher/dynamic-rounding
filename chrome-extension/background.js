@@ -50,31 +50,38 @@ async function openSidebarOnTab(tabId) {
   }
 }
 
+// One submit, for every trigger: pulls a redacted capture from the tab and
+// writes it to the inbox. Returns a thenable that settles with the outcome:
+// 'off' below minMode, the lowest feedback mode that runs the pull;
+// 'no-inbox'; 'no-capture'; 'uploaded'; or 'failed'.
+//
 // A redacted capture is absent on a null answer, from the content script's
 // per-page cap, and on no answer: no content script in that tab, or a responder
 // that failed.
 //
-// The request holds the extension's version, and the table's place and the
-// fault code for a placement fault. minMode is the lowest feedback mode
-// that runs the pull.
-function pullRedactedCapture(tabId, request, minMode) {
-  readLocalConfiguration().then((config) => {
-    if (feedbackModeOf(config) < minMode) return;
+// The request holds the trigger, the extension's version, the table's place
+// for a placement fault, and the mark, the remarks, and the screenshot record
+// for a sidebar submit. screenshotDataUrl is the sidebar's image, or null.
+function submitCapture(tabId, request, minMode, screenshotDataUrl) {
+  return readLocalConfiguration().then((config) => {
+    if (feedbackModeOf(config) < minMode) return 'off';
     // Checked before the pull, so a capture that cannot upload spends none of
     // the content script's answers on the page.
     const inbox = inboxOf(config);
     if (!inbox) {
       DR_LOG.warn(DR_LOG.formatRow('upload skipped', { reason: 'no-inbox' }));
-      return;
+      return 'no-inbox';
     }
     const withVersion = Object.assign({ version: chrome.runtime.getManifest().version }, request);
-    DR_BUS.request('request:redactedCapture', withVersion, (capture) => {
+    return new Promise((resolve) => {
+      DR_BUS.request('request:redactedCapture', withVersion, resolve, { tabId });
+    }).then((capture) => {
       if (!capture) {
         DR_LOG.debug(DR_LOG.formatRow('no redacted capture'));
-        return;
+        return 'no-capture';
       }
-      uploadRedactedCapture(inbox, capture);
-    }, { tabId });
+      return uploadSubmit(inbox, capture, screenshotDataUrl);
+    });
   });
 }
 
@@ -95,13 +102,22 @@ function inboxOf(config) {
   return { repo, token };
 }
 
-// The random part keeps two captures in one second apart, since GitHub
-// refuses to create a file whose path exists.
+// One submit's path in the inbox, with no file extension. The random part
+// keeps two submits in one second apart, since GitHub creates no file at a
+// path that exists.
 function inboxPath(now) {
   const iso = now.toISOString();
   const random = Array.from(crypto.getRandomValues(new Uint8Array(4)),
     (byte) => byte.toString(16).padStart(2, '0')).join('');
-  return 'captures/' + iso.slice(0, 10) + '/' + iso.slice(11, 19).replace(/:/g, '') + '-' + random + '.json';
+  return 'captures/' + iso.slice(0, 10) + '/' + iso.slice(11, 19).replace(/:/g, '') + '-' + random;
+}
+
+// The Base64 text of a JPEG data URL, which is what GitHub's contents
+// interface takes, or null for any other text.
+const JPEG_DATA_URL_PATTERN = /^data:image\/jpeg;base64,([A-Za-z0-9+/]+={0,2})$/;
+function jpegBase64Of(dataUrl) {
+  const match = typeof dataUrl === 'string' && JPEG_DATA_URL_PATTERN.exec(dataUrl);
+  return match ? match[1] : null;
 }
 
 // GitHub's contents interface takes the file as Base64, and btoa reads one
@@ -112,11 +128,10 @@ function base64Utf8(text) {
   return btoa(binary);
 }
 
-// docs/design.md, "Feedback mode", holds the rules for this call.
-function uploadRedactedCapture(inbox, capture) {
-  const body = JSON.stringify(capture);
-  const chars = body.length;
-  fetch('https://api.github.com/repos/' + inbox.repo + '/contents/' + inboxPath(new Date()), {
+// docs/design.md, "Feedback mode", holds the rules for this call. Settles
+// with 'uploaded' or 'failed'.
+function uploadInboxFile(inbox, path, contentBase64, uploadedEvent, chars) {
+  return fetch('https://api.github.com/repos/' + inbox.repo + '/contents/' + path, {
     method: 'PUT',
     headers: {
       Authorization: 'Bearer ' + inbox.token,
@@ -124,23 +139,50 @@ function uploadRedactedCapture(inbox, capture) {
       'X-GitHub-Api-Version': '2022-11-28',
       'Content-Type': 'application/json',
     },
-    body: JSON.stringify({ message: 'Add a redacted capture', content: base64Utf8(body) }),
+    body: JSON.stringify({ message: 'Add a redacted capture', content: contentBase64 }),
     signal: AbortSignal.timeout(INBOX_UPLOAD_TIMEOUT_MS),
   }).then((response) => {
     if (response.status === 201) {
-      DR_LOG.debug(DR_LOG.formatRow('redacted capture uploaded', { chars }));
-    } else {
-      DR_LOG.warn(DR_LOG.formatRow('upload failed', { status: response.status }));
+      DR_LOG.debug(DR_LOG.formatRow(uploadedEvent, { chars }));
+      return 'uploaded';
     }
-  }, (e) => DR_LOG.warnError('upload', e));
+    DR_LOG.warn(DR_LOG.formatRow('upload failed', { status: response.status }));
+    return 'failed';
+  }, (e) => {
+    DR_LOG.warnError('upload', e);
+    return 'failed';
+  });
 }
+
+// The redacted capture goes first, and the screenshot, when the sidebar sent
+// one, goes beside it under the same name. The outcome is the last call's.
+function uploadSubmit(inbox, capture, screenshotDataUrl) {
+  const path = inboxPath(new Date());
+  const body = JSON.stringify(capture);
+  const image = jpegBase64Of(screenshotDataUrl);
+  return uploadInboxFile(inbox, path + '.json', base64Utf8(body), 'redacted capture uploaded', body.length)
+    .then((outcome) => (outcome === 'uploaded' && image
+      ? uploadInboxFile(inbox, path + '.jpg', image, 'screenshot uploaded', image.length)
+      : outcome));
+}
+
+// The sidebar's two requests. The sidebar, an extension page, is the one
+// requester, so a message from a tab gets no submit.
+DR_BUS.respond('request:submitsOn', (payload, meta) => meta.tabId === null &&
+  readLocalConfiguration().then((config) => feedbackModeOf(config) !== 0));
+
+DR_BUS.respond('request:submitCapture', ({ tabId, mark, remarks, screenshot }, meta) => {
+  if (meta.tabId !== null || typeof tabId !== 'number') return 'no-capture';
+  const shot = screenshot || {};
+  return submitCapture(tabId, { trigger: 'sidebar', mark, remarks, screenshot: shot.record }, 1, shot.dataUrl);
+});
 
 // The content script publishes a placement fault at every feedback mode, so it
 // never reads the mode (docs/design.md, "Feedback mode"); this subscriber drops
 // the message below mode 2.
 DR_BUS.subscribe('state:placementFault', (fault, meta) => {
   if (meta.tabId === null) return;
-  pullRedactedCapture(meta.tabId, { place: fault.place, code: fault.code }, 2);
+  submitCapture(meta.tabId, { trigger: fault.code, place: fault.place }, 2, null);
 });
 
 // The content script runs in the top frame alone, so after a right-click in an
@@ -168,7 +210,7 @@ chrome.contextMenus.onClicked.addListener((info, tab) => {
       DR_LOG.debug(DR_LOG.formatRow('submit dropped', { reason: 'embedded-frame' }));
       return;
     }
-    pullRedactedCapture(tab.id, {}, 1);
+    submitCapture(tab.id, { trigger: 'menu' }, 1, null);
     return;
   }
   DR_BUS.publish('intent:menuClicked', {}, { tabId: tab.id });

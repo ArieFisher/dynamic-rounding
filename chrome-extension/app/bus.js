@@ -48,13 +48,16 @@ const DR_BUS = (function () {
   const TOPICS = {
     'intent:activateTable': { family: INTENT, route: null },
     'intent:toggleTable': { family: INTENT, route: null },
-    // The sidebar reads the error state through request:captureState, so
-    // this topic needs no route.
+    // The toast view, the one subscriber, runs in the publishing context.
     'state:errorRecorded': { family: STATE_CHANGE, route: null },
-    // The sidebar's requests. The content script holds the application model.
+    // The sidebar's requests to the tab. The content script holds the
+    // application model.
     'request:applySettings': { family: REQUEST, route: ROUTE_TAB },
     'request:activeTable': { family: REQUEST, route: ROUTE_TAB },
-    'request:captureState': { family: REQUEST, route: ROUTE_TAB },
+    // The sidebar's requests to the service worker, which alone reads the
+    // local configuration file: whether submits are on, and one submit.
+    'request:submitsOn': { family: REQUEST, route: ROUTE_EXTENSION_PAGES },
+    'request:submitCapture': { family: REQUEST, route: ROUTE_EXTENSION_PAGES },
     // The service worker's topics: a click on the menu toggle or the menu
     // toggle with sidebar, and the pull of a redacted capture, which the
     // content script answers.
@@ -158,19 +161,30 @@ const DR_BUS = (function () {
     }
   }
 
-  function sendToExtensionPages(topic, payload) {
+  // One Chrome send. onAnswer, when given, receives the responder's answer, or
+  // undefined when nothing answered or nothing could be sent.
+  function sendThenAnswer(send, onAnswer) {
     try {
-      chrome.runtime.sendMessage(encodeMessage(topic, payload), () => {
-        // Read lastError only to consume it: with no extension page open
-        // there is no receiver, and an unread lastError logs Chrome's
-        // "Unchecked runtime.lastError" warning.
+      send((answer) => {
+        // Read lastError only to consume it, on a one-way publish too: with no
+        // receiver (no extension page open, no content script in the tab),
+        // an unread lastError logs Chrome's "Unchecked runtime.lastError"
+        // warning.
         void chrome.runtime.lastError;
+        if (onAnswer) onAnswer(answer);
       });
     } catch (e) {
       // Chrome throws here when this context has lost its connection to the
       // rest of the extension, and the call throws in a test context with no
-      // sendMessage. Nothing can be sent, so the send ends quietly.
+      // send function. Nothing can be sent, so a request's callback receives
+      // undefined and a publish ends quietly.
+      if (onAnswer) onAnswer(undefined);
     }
+  }
+
+  function sendToExtensionPages(topic, payload, opts, onAnswer) {
+    const message = encodeMessage(topic, payload);
+    sendThenAnswer((answered) => chrome.runtime.sendMessage(message, answered), onAnswer);
   }
 
   function hasTabCarrier() {
@@ -182,53 +196,36 @@ const DR_BUS = (function () {
   // opts.tabId: the service worker does, for the right-clicked tab, and the
   // sidebar does, for its bound tab. Otherwise the bus queries the tab in
   // front of the current window.
-  //
-  // onAnswer, when given, receives the responder's answer, or undefined on
-  // every failure path after the chrome.tabs check.
   function sendToTab(topic, payload, opts, onAnswer) {
     if (!hasTabCarrier()) {
-      // A tab-routed topic published from a context with no chrome.tabs (a
-      // content script) cannot reach its audience. Returning quietly here
-      // would leave a silent miss: a message sent that no context receives,
-      // with no error and no log row.
+      // A context with no chrome.tabs (a content script) cannot reach a tab.
+      // A request's callback receives undefined, a case every requester
+      // already handles. A one-way publish throws: returning quietly would
+      // leave a silent miss, a message sent that no context receives, with no
+      // error and no log row.
+      if (onAnswer) {
+        onAnswer(undefined);
+        return;
+      }
       throw new Error('DR_BUS: tab-routed topic "' + topic +
         '" published from a context with no chrome.tabs');
     }
     const message = encodeMessage(topic, payload);
     const deliver = (tabId) => {
-      try {
-        chrome.tabs.sendMessage(tabId, message, (answer) => {
-          // Read on one-way publishes too, not only on requests, for the
-          // reason in sendToExtensionPages.
-          void chrome.runtime.lastError;
-          if (onAnswer) onAnswer(answer);
-        });
-      } catch (e) {
-        // Chrome reports a failed connection to the tab through lastError in
-        // the callback above. This catch covers a synchronous throw from the
-        // call itself.
-        if (onAnswer) onAnswer(undefined);
-      }
+      sendThenAnswer((answered) => chrome.tabs.sendMessage(tabId, message, answered), onAnswer);
     };
-    const explicitTabId = opts && typeof opts.tabId === 'number' ? opts.tabId : null;
-    if (explicitTabId !== null) {
-      deliver(explicitTabId);
+    if (opts && typeof opts.tabId === 'number') {
+      deliver(opts.tabId);
       return;
     }
-    try {
-      chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
-        if (!tabs || !tabs[0]) {
-          if (onAnswer) onAnswer(undefined);
-          return;
-        }
-        deliver(tabs[0].id);
+    sendThenAnswer((answered) => chrome.tabs.query({ active: true, currentWindow: true }, answered),
+      (tabs) => {
+        if (tabs && tabs[0]) deliver(tabs[0].id);
+        else if (onAnswer) onAnswer(undefined);
       });
-    } catch (e) {
-      // The same lost connection as in sendToExtensionPages. Nothing can be
-      // sent, so a request's callback receives undefined.
-      if (onAnswer) onAnswer(undefined);
-    }
   }
+
+  const CARRIERS = { [ROUTE_EXTENSION_PAGES]: sendToExtensionPages, [ROUTE_TAB]: sendToTab };
 
   function publish(topic, payload, opts) {
     assertKnownTopic(topic);
@@ -240,11 +237,7 @@ const DR_BUS = (function () {
       deliverLocally(topic, payload, null);
       const route = TOPICS[topic].route;
       if (!route || typeof chrome === 'undefined' || !chrome.runtime) return;
-      if (route === ROUTE_EXTENSION_PAGES) {
-        sendToExtensionPages(topic, payload);
-      } else {
-        sendToTab(topic, payload, opts, null);
-      }
+      CARRIERS[route](topic, payload, opts, null);
     });
   }
 
@@ -252,9 +245,8 @@ const DR_BUS = (function () {
   // second registration throws where it is made, rather than later when two
   // answers race.
   //
-  // A responder returns its answer synchronously. Every responder in the
-  // extension does, and an asynchronous one needs a design that does not
-  // exist yet.
+  // A responder returns its answer, or a thenable that settles with the
+  // answer later (see the onMessage listener below).
   const responders = new Map();
 
   function assertRequestFamily(topic, verb) {
@@ -273,25 +265,24 @@ const DR_BUS = (function () {
     responders.set(topic, handler);
   }
 
-  // A request addresses exactly one context, the tab's, so it never delivers
-  // to same-context subscribers the way publish() does.
+  // A request addresses exactly one context, the one that holds the topic's
+  // responder, so it never delivers to same-context subscribers the way
+  // publish() does. The topic's route determines the carrier, as it does for
+  // a publish.
   //
   // The callback receives the responder's answer, or undefined when nothing
-  // answered: no tab, no content script on it, or no responder registered
-  // there. The absence arrives immediately, with no waiting period.
-  //
-  // In a context with no chrome.tabs, request() passes undefined to the
-  // callback rather than throwing the way a tab-routed publish does. A lost
-  // one-way publish is a silent miss; an unanswered request is a case every
-  // publisher already handles.
+  // answered: no tab, no content script on it, or no responder registered in
+  // any context the carrier reaches. That absence arrives with no waiting
+  // period. A responder that answers later has no time limit here, so its
+  // requester holds its own longest wait.
   function request(topic, payload, callback, opts) {
     assertKnownTopic(topic);
     assertRequestFamily(topic, 'request');
-    if (typeof chrome === 'undefined' || !chrome.runtime || !hasTabCarrier()) {
+    if (typeof chrome === 'undefined' || !chrome.runtime) {
       callback(undefined);
-      return;
+    } else {
+      CARRIERS[TOPICS[topic].route](topic, payload, opts, callback);
     }
-    sendToTab(topic, payload, opts, callback);
   }
 
   // The one Chrome message listener in each context. No other file registers
@@ -314,9 +305,24 @@ const DR_BUS = (function () {
       if (!responder) return;
       // A cycle from one responder to another never passes through publish(),
       // so this guard alone limits it.
+      let answer;
       withDepthGuard('responding to', topic, () => {
-        sendResponse(responder(payload, { tabId }));
+        answer = responder(payload, { tabId });
       });
+      if (!answer || typeof answer.then !== 'function') {
+        sendResponse(answer);
+        return;
+      }
+      // Chrome closes the reply channel when the listener returns, unless the
+      // listener returns a literal true (Chrome's messaging guide, read
+      // 2026-12-04: "By default, the sendResponse callback must be called
+      // synchronously"). A thenable that fails answers undefined, and the
+      // failure is thrown again so the browser still reports it.
+      answer.then(sendResponse, (e) => {
+        sendResponse(undefined);
+        throw e;
+      });
+      return true;
     });
   }
 

@@ -204,8 +204,10 @@
     ['intent:activateTable', 'intent:toggleTable',
      // The model's error state, published to the toast view in the same context.
      'state:errorRecorded',
-     // The sidebar's three requests, each answered by the tab's content script.
-     'request:applySettings', 'request:activeTable', 'request:captureState',
+     // The sidebar's two requests to the tab's content script, and its two
+     // to the service worker.
+     'request:applySettings', 'request:activeTable',
+     'request:submitsOn', 'request:submitCapture',
      // The service worker's two: a click on the menu toggle or the menu
      // toggle with sidebar, and the pull of a redacted capture, answered by
      // the tab's content script.
@@ -223,6 +225,8 @@
   const WORKER_TOPICS = {
     'intent:menuClicked': ['intent', 'tab'],
     'request:redactedCapture': ['request', 'tab'],
+    'request:submitsOn': ['request', 'extension-pages'],
+    'request:submitCapture': ['request', 'extension-pages'],
     // The content script's six reports. Every one broadcasts: the content
     // script holds no tabs interface, and the sidebar is an extension page.
     'state:settingsChanged': ['state-change', 'extension-pages'],
@@ -2395,10 +2399,6 @@ function issue328SettingsOf(table) {
   eq('moved responders: no active table answers the shipped defaults and a pair of nulls, not nothing',
     fire({ topic: 'request:activeTable' }),
     { settings: Object.assign({}, DR_DEFAULTS), samples: null, maxMag: null });
-
-  const captureAnswer = fire({ topic: 'request:captureState' });
-  eq('moved responders: the capture state answers an object',
-    captureAnswer !== null && typeof captureAnswer === 'object', true);
 })();
 
 // The redraw read takes the settings and the lens preview from one active

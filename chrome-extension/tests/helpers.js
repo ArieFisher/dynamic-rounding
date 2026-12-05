@@ -711,11 +711,6 @@ function makeFakeElement(tagName, opts) {
       return queried[selector];
     },
     querySelectorAll() { return []; },
-    // A click on an anchor with a download name is a saved file; onClick records it.
-    click() {
-      el.fire('click', {});
-      if (options.onClick) options.onClick(el);
-    },
     matches() { return false; }, closest() { return null; },
     setAttribute(name, value) { attributes[name] = String(value); },
     getAttribute(name) { return name in attributes ? attributes[name] : null; },
@@ -2424,11 +2419,12 @@ function recordAppendedChildren(el) {
 //     sidebar's state before any answer arrives.
 //   - holdTopics: the request topics whose answer waits until the test calls
 //     answerHeld.
+//   - answers: the first per-topic answers, for a request the sidebar sends
+//     while it loads.
 //   - noTabs: the page has no tabs interface.
 //   - windowId: the window the tab lookup reports.
 //   - fakeTimers: timers wait until the test calls runTimers.
-//   - recordSaves: a saved capture file lands in saves, and a revoked file
-//     address in revokedUrls.
+//   - screenshotOn: the sidebar loads with its screenshot constant on.
 function makeIssue251SidebarHarness(opts) {
   const roundingSrc = sourceByName('lib/dr-number/rounding.js');
   const readerSrc = sourceByName('lib/dr-number/reader.js');
@@ -2436,14 +2432,8 @@ function makeIssue251SidebarHarness(opts) {
     return null;
   }
 
-  const makeEl = (tagName, sharedClasses) => makeFakeElement(tagName, {
-    classes: sharedClasses,
-    onClick: (el) => {
-      if (el.tagName === 'A') downloads.push({ download: el.download, href: el.href });
-    },
-  });
+  const makeEl = (tagName, sharedClasses) => makeFakeElement(tagName, { classes: sharedClasses });
 
-  const downloads = [];
   const statusEl = makeEl();
   const enabledEl = makeEl();
   const rangeExprEl = makeEl();
@@ -2465,6 +2455,9 @@ function makeIssue251SidebarHarness(opts) {
     querySelectorAll: (selector) => (selector === '.capture-mark' ? captureMarkEls : []),
     readyState: 'complete',
     body: captureBody,
+    // The suite's log module also feeds the toast view, which draws a warn
+    // row's toast on this document.
+    head: makeEl('HEAD'),
     getElementById(id) {
       if (!elsById[id]) elsById[id] = makeEl();
       return elsById[id];
@@ -2478,17 +2471,32 @@ function makeIssue251SidebarHarness(opts) {
   const modelSettings = Object.assign({}, DR_DEFAULTS, { enabled: false, rangeExpr: 'B2:E8' });
   let onMessageHandler = null;
   const tabMessages = [];
+  const pageMessages = [];
   // The answers a request gets: holdTopics keep the answer until the test
   // releases it; answers[topic] (a value, or a function of the request)
-  // replaces the default answer.
+  // replaces the default answer, which answerDefault gives.
   const holdTopics = (opts && opts.holdTopics) || [];
   const held = [];
-  const answers = {};
+  const answers = Object.assign({}, opts && opts.answers);
+  const answerRequest = (msg, cb, answerDefault) => {
+    if (holdTopics.includes(msg.topic)) {
+      held.push({ topic: msg.topic, msg, answer: cb });
+    } else if (Object.prototype.hasOwnProperty.call(answers, msg.topic)) {
+      const answer = answers[msg.topic];
+      cb(typeof answer === 'function' ? answer(msg) : answer);
+    } else {
+      answerDefault();
+    }
+  };
   const captureChrome = {
     runtime: {
       onMessage: { addListener(fn) { onMessageHandler = fn; } },
-      sendMessage() {},
-      getManifest: () => ({ version: '0.0.0' }),
+      // A request to the service worker. By default nothing answers, as with
+      // no responder registered.
+      sendMessage(msg, cb) {
+        pageMessages.push(msg);
+        answerRequest(msg, cb, () => cb(undefined));
+      },
       lastError: null,
     },
     tabs: {
@@ -2496,21 +2504,16 @@ function makeIssue251SidebarHarness(opts) {
       sendMessage(tabId, msg, cb) {
         tabMessages.push(msg);
         if (opts && opts.pageAnswers === false) return;
-        if (holdTopics.includes(msg.topic)) {
-          held.push({ topic: msg.topic, msg, answer: cb });
-          return;
-        }
-        if (Object.prototype.hasOwnProperty.call(answers, msg.topic)) {
-          const answer = answers[msg.topic];
-          cb(typeof answer === 'function' ? answer(msg) : answer);
-        } else if (msg.topic === 'request:activeTable') {
-          cb({ settings: modelSettings, samples: { top: [], other: [] }, maxMag: 0 });
-        } else {
-          // The settings apply. Chrome hands back the responder's value on
-          // success and nothing when nobody answered, which is the fact the
-          // sidebar reads to decide bound versus unbound.
-          cb(captureChrome.runtime.lastError ? undefined : { ok: true });
-        }
+        answerRequest(msg, cb, () => {
+          if (msg.topic === 'request:activeTable') {
+            cb({ settings: modelSettings, samples: { top: [], other: [] }, maxMag: 0 });
+          } else {
+            // The settings apply. Chrome hands back the responder's value on
+            // success and nothing when nobody answered, which is the fact the
+            // sidebar reads for bound versus unbound.
+            cb(captureChrome.runtime.lastError ? undefined : { ok: true });
+          }
+        });
       },
     },
   };
@@ -2518,14 +2521,10 @@ function makeIssue251SidebarHarness(opts) {
   if (opts && opts.noTabs) delete captureChrome.tabs;
 
   const timers = [];
-  const saves = [];
-  const revokedUrls = [];
   const savedDoc = global.document;
   const savedChrome = global.chrome;
   const savedWindow = global.window;
   const savedSetTimeout = global.setTimeout;
-  const savedCreateObjectURL = URL.createObjectURL;
-  const savedRevokeObjectURL = URL.revokeObjectURL;
   global.document = captureDoc;
   global.chrome = captureChrome;
   let windowCloses = 0;
@@ -2535,39 +2534,31 @@ function makeIssue251SidebarHarness(opts) {
   if (opts && opts.fakeTimers) {
     global.setTimeout = (fn, ms) => { timers.push({ fn, ms }); return timers.length; };
   }
-  if (opts && opts.recordSaves) {
-    URL.createObjectURL = (blob) => { saves.push(blob); return 'blob:sidebar-harness-' + saves.length; };
-    URL.revokeObjectURL = (url) => { revokedUrls.push(url); };
-  }
 
+  let sidebarSrc = fs.readFileSync(path.join(__dirname, 'sidebar.js'), 'utf8');
   let evalError = null;
+  if (opts && opts.screenshotOn) {
+    const off = 'const CAPTURE_SCREENSHOT_ON = false;';
+    if (!sidebarSrc.includes(off)) evalError = new Error('sidebar.js holds no screenshot constant set to off');
+    sidebarSrc = sidebarSrc.replace(off, 'const CAPTURE_SCREENSHOT_ON = true;');
+  }
   try {
-    eval(
-      constantsCode + '\n' +
-      roundingSrc + '\n' +
-      readerSrc + '\n' +
-      busCode + '\n' +
-      fs.readFileSync(path.join(__dirname, 'sidebar.js'), 'utf8')
-    );
+    eval(constantsCode + '\n' + roundingSrc + '\n' + readerSrc + '\n' + busCode + '\n' + sidebarSrc);
   } catch (e) {
     evalError = e;
   }
 
   return {
     statusEl, enabledEl, rangeExprEl, bodyClasses, evalError, tabMessages, captureMarkEls,
-    // The page body, for the nodes the sidebar appends to it and the listeners
-    // it registers there.
+    // The requests the sidebar sent to the service worker.
+    pageMessages,
+    // The page body, for the listeners the sidebar registers there.
     body: captureBody,
-    // Each anchor the sidebar clicked, as { download, href }.
-    downloads,
     // Requests held by holdTopics, oldest first, as { topic, msg, answer }.
     held,
     // Per-topic answers: set answers[topic] to a value, or a function of the
     // request, to replace the default answer; delete the key to restore it.
     answers,
-    // The blobs a saved capture file was made from (recordSaves) and the file
-    // addresses revoked.
-    saves, revokedUrls,
     // The timers the sidebar set under fakeTimers, as { fn, ms }.
     timers,
     windowCloses() { return windowCloses; },
@@ -2598,8 +2589,6 @@ function makeIssue251SidebarHarness(opts) {
     fireBody(type, evt) { captureBody.fire(type, evt); },
     restore() {
       global.setTimeout = savedSetTimeout;
-      URL.createObjectURL = savedCreateObjectURL;
-      URL.revokeObjectURL = savedRevokeObjectURL;
       global.document = savedDoc;
       global.chrome = savedChrome;
       global.window = savedWindow;
@@ -2644,13 +2633,8 @@ function sidebarLens(h) {
   };
 }
 
-const CAPTURE_MARK_TOKENS = ['looks-right', 'not-sure', 'looks-wrong'];
+const CAPTURE_MARK_TOKENS = REDACTION_SHAPE.capture.fields.mark.words;
 const CAPTURE_SHOT_DATA_URL = 'data:image/jpeg;base64,QUJDREVGRw==';
-const CAPTURE_PAGE_ANSWER = {
-  page: { url: 'https://example.test/report', title: 'Quarterly report' },
-  tables: [],
-  log: { rows: ['page row'], dropped: 0, limit: 100 },
-};
 
 /**
  * A promise stand-in that has already settled and runs each handler within
@@ -2708,39 +2692,31 @@ function withSidebarHarness(area, opts, body) {
 }
 
 /**
- * Run a test on a sidebar harness set up to save captures: a fake page that
- * records saved files and holds timers, a state pull that answers
- * CAPTURE_PAGE_ANSWER, a screenshot that answers CAPTURE_SHOT_DATA_URL, and a
- * file builder that records its input and answers a short stand-in document.
- * The body receives the harness and { built, shots, tabIds }: the builder's
- * inputs, the screenshot call arguments, and the tab ID each message was sent
- * to.
+ * Run a test on a sidebar harness set up to submit captures: a fake page that
+ * holds timers, a service worker that answers that submits are on and that
+ * each submit uploaded, and a screenshot take that answers
+ * CAPTURE_SHOT_DATA_URL. opts.answers replaces an answer the sidebar gets
+ * while it loads. The body receives the harness and { shots }, the arguments
+ * of each screenshot take.
  */
 function withSidebarCapture(opts, body) {
-  withSidebarHarness('capture', Object.assign({
-    captureMarks: CAPTURE_MARK_TOKENS, fakeTimers: true, recordSaves: true,
-  }, opts), (h) => {
-    const savedBuild = DR_CAPTURE.buildCaptureDocument;
-    try {
-      const seen = { built: [], shots: [], tabIds: [] };
-      DR_CAPTURE.buildCaptureDocument = (input) => {
-        seen.built.push(input);
-        return '<html>capture ' + seen.built.length + '</html>';
+  withSidebarHarness('capture', Object.assign({ captureMarks: CAPTURE_MARK_TOKENS, fakeTimers: true }, opts, {
+    answers: Object.assign({ 'request:submitsOn': true, 'request:submitCapture': 'uploaded' }, opts.answers),
+  }), (h) => {
+    const seen = { shots: [] };
+    if (h.chromeMock.tabs) {
+      h.chromeMock.tabs.captureVisibleTab = (...args) => {
+        seen.shots.push(args);
+        return settledThenable(true, CAPTURE_SHOT_DATA_URL);
       };
-      h.answers['request:captureState'] = CAPTURE_PAGE_ANSWER;
-      if (h.chromeMock.tabs) {
-        const send = h.chromeMock.tabs.sendMessage;
-        h.chromeMock.tabs.sendMessage = (tabId, msg, cb) => { seen.tabIds.push([msg.topic, tabId]); send(tabId, msg, cb); };
-        h.chromeMock.tabs.captureVisibleTab = (...args) => {
-          seen.shots.push(args);
-          return settledThenable(true, CAPTURE_SHOT_DATA_URL);
-        };
-      }
-      body(h, seen);
-    } finally {
-      DR_CAPTURE.buildCaptureDocument = savedBuild;
     }
+    body(h, seen);
   });
+}
+
+// The submits a sidebar harness sent to the service worker.
+function captureSubmits(h) {
+  return h.pageMessages.filter((m) => m.topic === 'request:submitCapture');
 }
 
 // Run one lens control test on a fresh sidebar whose thumbs rest on the
@@ -2896,6 +2872,8 @@ function makeIsolatedModel() {
 // opts.noActiveTab   chrome.tabs.query answers with no tabs.
 // opts.throwOnSend   chrome.tabs.sendMessage throws from the call itself.
 // opts.reply         the value chrome.tabs.sendMessage hands its callback.
+// opts.pageReply     the value chrome.runtime.sendMessage hands its callback.
+// opts.throwOnPageSend  chrome.runtime.sendMessage throws from the call itself.
 // ---------------------------------------------------------------------------
 function makeBusSandbox(opts) {
   const options = opts || {};
@@ -2914,7 +2892,11 @@ function makeBusSandbox(opts) {
     chrome: {
       runtime: {
         lastError: null,
-        sendMessage(msg, cb) { sent.pages.push(msg); if (cb) cb(undefined); },
+        sendMessage(msg, cb) {
+          sent.pages.push(msg);
+          if (options.throwOnPageSend) throw new Error('send threw');
+          if (cb) cb(options.pageReply);
+        },
         onMessage: { addListener(fn) { captured = fn; } },
       },
     },
@@ -3911,13 +3893,12 @@ function makeCaptureCellEl(marked) {
 }
 
 // An application model holding the given tables. Each option is optional:
-// active (the active table), errorState, and three Maps: tableSettings and
-// maxMags keyed by table, originals keyed by cell element. A table with no
+// errorState, and three Maps: tableSettings and maxMags keyed by table,
+// originals keyed by cell element. A table with no
 // settings of its own reads the shipped defaults, as in the real model.
 function makeCaptureModel(tables, opts = {}) {
   return {
     getRegisteredTables: () => tables,
-    getActiveTable: () => opts.active || null,
     getErrorState: () => opts.errorState || { hasError: false, count: 0, rows: [] },
     getTableSettings: (t) => opts.tableSettings?.get(t) || Object.assign({}, DR_DEFAULTS),
     getTableMaxMagnitude: (t) => opts.maxMags?.get(t) ?? null,
@@ -3970,6 +3951,10 @@ const WORKER_HARNESS_ORIGIN = 'chrome-extension://worker-harness/';
 // TypeError. The result holds each tab send, each listener the worker
 // registered (listeners.installed among them), each menu item the install
 // listener created, each remote call, and each console call.
+//
+// The Promise stand-in runs its executor at once and holds the value the
+// executor resolves with in the call, so the suite reads a submit's outcome
+// in the call, as it does through the fetch stand-in.
 function loadBackground({
   sidePanel = { open: () => Promise.resolve() },
   localConfig = null,
@@ -4028,8 +4013,20 @@ function loadBackground({
   // The sandbox starts empty, so Node's own versions stand in for the browser
   // globals the upload reads. The suite's own Error goes in too, so the log
   // module's instanceof check matches the errors the fetch stand-in fails with.
+  const settledPromise = function (executor) {
+    let value;
+    executor((resolved) => { value = resolved; });
+    return settledThenable(true, value);
+  };
   isolatedFunction('chrome', 'console', 'importScripts', 'fetch', 'crypto', 'TextEncoder', 'btoa',
-    'AbortSignal', 'Error', sourceByName('lib/dr-log/index.js') + '\n' + busCode + '\n' + bgSrc)(
-    chromeStub, consoleStub, importScripts, fetchStub, crypto, TextEncoder, btoa, AbortSignal, Error);
-  return { tabSends, listeners, created, remoteCalls, consoleCalls };
+    'AbortSignal', 'Error', 'Promise', sourceByName('lib/dr-log/index.js') + '\n' + busCode + '\n' + bgSrc)(
+    chromeStub, consoleStub, importScripts, fetchStub, crypto, TextEncoder, btoa, AbortSignal, Error, settledPromise);
+  // Send the worker one request from the sidebar, as Chrome would, and
+  // return its answer: undefined when the worker answers nothing in the call.
+  const askFromSidebar = (message, sender) => {
+    let answer;
+    listeners.message(message, sender || {}, (value) => { answer = value; });
+    return answer;
+  };
+  return { tabSends, listeners, created, remoteCalls, consoleCalls, askFromSidebar };
 }

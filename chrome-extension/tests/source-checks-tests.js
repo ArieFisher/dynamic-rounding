@@ -31,8 +31,7 @@
       'lib/dr-table/cells.js', 'lib/dr-table/adapters.js',
       'lib/dr-table/classify.js', 'lib/dr-table/detect.js', 'lib/dr-table/index.js',
       'lib/dr-simplify/placement.js', 'lib/dr-simplify/ladder.js', 'lib/dr-simplify/table.js',
-      'lib/dr-capture/state.js', 'lib/dr-capture/render.js',
-      'lib/dr-capture/redact.js', 'lib/dr-capture/index.js',
+      'lib/dr-capture/state.js', 'lib/dr-capture/redact.js', 'lib/dr-capture/index.js',
       'app/bus.js', 'app/model.js',
       'table-pillbox-view.js', 'toast-view.js', 'content.js',
     ]), true);
@@ -1706,123 +1705,14 @@ checkIndexDeclaresOnlyPackageObject('dr-capture', 'DR_CAPTURE');
     /DR_BUS\.publish\(\s*'intent:toggleTable'/.test(tablePillboxViewSrc), true);
 })();
 
-// --- sidebar: the screenshot take never blocks the save ---
-//
-// takeCaptureScreenshot takes its tabs interface as a parameter and answers
-// through one callback, so the suite drives the real source with a stub
-// that settles at once. Every path — a resolved take, a rejected one, a
-// throw before the promise exists, a tabs interface with no capture — calls
-// the callback exactly once, with the image or with a not-taken record that
-// holds the reason.
-(function captureScreenshotTake() {
-  const sidebarSrc = fs.readFileSync(path.join(__dirname, 'sidebar.js'), 'utf8');
-  const source = sidebarSrc.match(/function takeCaptureScreenshot\([\s\S]*?\n\}/);
-  eq('capture-shot: takeCaptureScreenshot extracted from sidebar.js', !!source, true);
-  if (!source) return;
-  // A separate instance of the log module, writing to a console stub, so the
-  // take's rows stay out of the suite's shared log buffer. It receives the
-  // suite's Error so its instanceof check matches the errors the tests throw.
-  const warned = [];
-  const logStub = (isolatedFunction('console', 'Error', sourceByName('lib/dr-log/index.js') + '\nreturn DR_LOG;'))(
-    { warn: (text) => { warned.push(text); }, debug: () => {}, log: () => {}, error: () => {} }, Error);
-  // The quality constant sits beside the take in the source; the take reads
-  // it as a bare name, so the extracted function receives it the same way.
-  const quality = sidebarSrc.match(/const CAPTURE_SCREENSHOT_QUALITY = (\d+);/);
-  eq('capture-shot: the quality constant sits beside the take', !!quality, true);
-  const take = (isolatedFunction('DR_LOG', 'CAPTURE_SCREENSHOT_QUALITY', 'return ' + source[0] + ';'))(
-    logStub, quality ? Number(quality[1]) : 0);
-
-  const drive = (tabsApi, windowId) => {
-    const results = [];
-    take(tabsApi, windowId, (result) => { results.push(result); });
-    return results;
-  };
-  const settled = (value) => ({ then(ok) { ok(value); } });
-  const rejected = (error) => ({ then(ok, fail) { fail(error); } });
-
-  const okArgs = [];
-  const ok = drive({ captureVisibleTab: (...args) => { okArgs.push(args); return settled('data:image/jpeg;base64,AAAA'); } }, 7);
-  eq('capture-shot: a resolved take yields the data URL and a taken record with its char count',
-    ok, [{ dataUrl: 'data:image/jpeg;base64,AAAA',
-      record: { taken: true, format: 'jpeg', chars: 'data:image/jpeg;base64,AAAA'.length } }]);
-  eq('capture-shot: the take passes jpeg at quality 85 and the window it was given',
-    okArgs, [[7, { format: 'jpeg', quality: 85 }]]);
-
-  const noWindowArgs = [];
-  drive({ captureVisibleTab: (...args) => { noWindowArgs.push(args); return settled('data:image/jpeg;base64,AAAA'); } }, null);
-  eq('capture-shot: with no window the take omits the window argument',
-    noWindowArgs, [[{ format: 'jpeg', quality: 85 }]]);
-
-  const failed = drive({ captureVisibleTab: () => rejected(new Error('activeTab missing')) }, 7);
-  eq('capture-shot: a rejected take yields a not-taken record with the reason and no data URL',
-    failed, [{ dataUrl: null, record: { taken: false, reason: 'activeTab missing' } }]);
-  eq('capture-shot: a rejected take writes one warn row naming the step and the error type',
-    warned, ['Dynamic Rounding: error · step: screenshot · error: Error']);
-
-  const threw = drive({ captureVisibleTab: () => { throw new Error('no permission'); } }, 7);
-  eq('capture-shot: a take that throws before returning yields a not-taken record',
-    threw, [{ dataUrl: null, record: { taken: false, reason: 'no permission' } }]);
-
-  warned.length = 0;
-  const missing = drive({}, 7);
-  eq('capture-shot: a failure with a text reason writes one warn row naming the step alone',
-    warned, ['Dynamic Rounding: error · step: screenshot']);
-  eq('capture-shot: a missing capture function yields a not-taken record',
-    missing.length === 1 && missing[0].dataUrl === null && missing[0].record.taken === false &&
-      typeof missing[0].record.reason === 'string' && missing[0].record.reason.length > 0, true);
-
-  const empty = drive({ captureVisibleTab: () => settled('') }, 7);
-  eq('capture-shot: a take that answers with no image yields a not-taken record',
-    empty.length === 1 && empty[0].dataUrl === null && empty[0].record.taken === false, true);
-})();
-
-// the living documents name the detection settings in the capture
-// paragraph or row a reader would consult — the README's capture section and
-// the vocabulary's capture state row — loose enough to survive rewording, tight enough to fail if the
-// mention is dropped.
-(function captureDetectionSettingsLivingDocumentsNameTheTerm() {
-  const readmeMd = fs.readFileSync(path.join(__dirname, 'README.md'), 'utf8');
-  const vocabularyMd = fs.readFileSync(path.join(__dirname, '..', 'docs', 'vocabulary.md'), 'utf8');
-
-  const readmeCaptureSection = (readmeMd.split('\n## Capture\n')[1] || '').split('\n## ')[0];
-  eq('living documents: chrome-extension/README.md\'s capture paragraph names the detection settings',
-    readmeCaptureSection.includes('detection settings'), true);
-
-  const vocabularyCaptureStateRow = vocabularyMd.split('\n').find((line) => line.startsWith('| capture state |')) || '';
-  eq('living documents: docs/vocabulary.md\'s capture state row names the detection settings',
-    vocabularyCaptureStateRow.includes('detection settings'), true);
-})();
-
-// --- content.js: the extension stands down on capture pages ---
-//
-// A saved capture holds a real table; opened with file access enabled, the
-// content script runs on it like on any page. The renderer stamps
-// data-dr-capture on the document element, and the controller gates its two
-// entry points on that marker — the contextmenu handler (activation and the
-// menu path) and the load-time scan with its added-node observer (table pillboxes
-// and registration). With neither, no table on a capture page is ever
-// activated, registered, or rounded. Source-text assertions, matching the
-// suite's style for load-time wiring the harness cannot re-run.
-
-(function captureMarkerStandDown() {
-  const src = sourceByName('content.js') || '';
-  eq('capture-marker: the controller reads the capture marker once',
-    /const IS_CAPTURE_PAGE = [\s\S]{0,220}drCapture/.test(src), true);
-  eq('capture-marker: the contextmenu handler stands down on a capture page',
-    /contextmenu[\s\S]{0,120}if \(IS_CAPTURE_PAGE\) return;/.test(src), true);
-  eq('capture-marker: the load-time scan and observer stand down on a capture page',
-    /typeof MutationObserver !== 'undefined' && !IS_CAPTURE_PAGE/.test(src), true);
-})();
-
 // --- lib/dr-log: the log buffer ---
 //
 // DR_LOG holds the last 50 rows the extension records, one instance per
 // context; the header comment in lib/dr-log/index.js lists the contexts.
-// Every capture carries a copy of this buffer, so these tests pin its rows
-// and limits. The buffer is a singleton shared with every test piece in the
-// joined suite, so all assertions here are relative (last row, before/after
-// counts) — and the limit test runs last in this section because it fills
-// it.
+// These tests pin its rows and limits. The buffer is a singleton shared with
+// every test piece in the joined suite, so all assertions here are relative
+// (last row, before/after counts) — and the limit test runs last in this
+// section because it fills it.
 
 (function drLogBuffer() {
   eq('dr-log: DR_LOG loads in the content-script bundle',

@@ -76,7 +76,7 @@ function createBoundTab(tabsApi, bus) {
     },
 
     // The window the bound tab sits in: null before the lookup answers, and
-    // null when the tabs interface reports no window. saveCapture passes this
+    // null when the tabs interface reports no window. submitCapture passes this
     // window to the screenshot take, and its front tab is the bound tab by
     // construction — the sidebar closes when that tab leaves the front.
     windowId() {
@@ -136,10 +136,12 @@ function clearStatus(source) {
   delete statusEl.dataset.source;
 }
 
-// Clear the status line when it shows the text. Each caller's text is written
+// Clear the status line when it shows the text: back to the unbound message on
+// an unbound sidebar, and to nothing otherwise. Each caller's text is written
 // with no source, so the line holds no source while it shows that text.
 function clearStatusShowing(text) {
-  if (statusEl.textContent === text) writeStatus('');
+  if (statusEl.textContent !== text) return;
+  writeStatus(document.body.classList.contains(UNBOUND_CLASS) ? UNBOUND_STATUS_MSG : '');
 }
 
 function setTableBound(isBound) {
@@ -440,33 +442,20 @@ for (const [which, thumb] of [['top', topThumb], ['other', otherThumb]]) {
   thumb.addEventListener('keydown', thumbKeyHandler(which));
 }
 
-// The values the controls hold. currentSettings and collectSidebarSnapshot
-// both read them here.
-function readControls() {
+function currentSettings() {
   const switches = {};
   forEachSwitch((name, el) => { switches[name] = el.checked; });
-  return {
-    enabled: enabledEl.checked,
-    switches: switches,
-    dateGranularity: dateGranularityEl.value,
-    timeGranularity: timeGranularityEl.value,
-    rangeExpr: rangeExprEl.value,
-  };
-}
-
-function currentSettings() {
-  const controls = readControls();
   // Always send concrete numbers, never null, undefined, or '', so
   // resolveRoundingSettings in content.js never falls back from offsetOther
   // to offsetTop. numTop has no sidebar control; it carries the shipped
   // default.
-  return Object.assign({ enabled: controls.enabled }, controls.switches, {
-    dateGranularity: controls.dateGranularity,
-    timeGranularity: controls.timeGranularity,
+  return Object.assign({ enabled: enabledEl.checked }, switches, {
+    dateGranularity: dateGranularityEl.value,
+    timeGranularity: timeGranularityEl.value,
     offsetTop: topVal,
     offsetOther: otherVal,
     numTop: DR_DEFAULTS.numTop,
-    rangeExpr: controls.rangeExpr,
+    rangeExpr: rangeExprEl.value,
   });
 }
 
@@ -563,18 +552,18 @@ function drawControls(settings) {
   rangeExprEl.value = s.rangeExpr;
 }
 
-// ----- Capture (the bug-report file) -----
-// Three marks: a press on one unfolds the remarks form, and saveCapture,
-// which only the finish press runs, writes the capture file. The capture
-// stays available with no table bound — an empty registry is exactly what a
-// "found no table" report must show.
+// ----- Capture (the bug report a submit sends to the inbox) -----
+// Three marks: a press on one unfolds the remarks form, and submitCapture,
+// which only the "Submit" press runs, sends the capture. The section shows
+// only while submits are on, and it stays available with no table bound: a
+// capture with no subject is what a "found no table" report holds.
 
+const captureSectionEl = document.getElementById('captureSection');
 const captureFormEl = document.getElementById('captureForm');
 const captureMarkEls = Array.from(document.querySelectorAll('.capture-mark'));
 const captureRemarksEl = document.getElementById('captureRemarks');
-const captureSaveEl = document.getElementById('captureSave');
+const captureSubmitEl = document.getElementById('captureSubmit');
 const captureCancelEl = document.getElementById('captureCancel');
-const captureSizeWarningEl = document.getElementById('captureSizeWarning');
 
 const CAPTURE_REMARKS_HINTS = {
   'looks-right': 'Remarks',
@@ -596,90 +585,45 @@ function renderCaptureMarks() {
 }
 
 // Typed remarks survive a fold, so an accidental cancel loses nothing;
-// assembleAndSaveCapture clears them after a completed save.
+// finishSubmit clears them after an uploaded submit.
 function foldCaptureForm() {
   captureMark = null;
   renderCaptureMarks();
 }
 
-// The sidebar sends a state pull on each mark press that leaves the form
-// open, only to measure the capture: a heavy page gives a file in the tens of
-// megabytes, and the person about to press finish reads the size estimate
-// before the save, not after. saveCapture sends its own state pull and never
-// reuses this answer. A failed state pull here shows no warning; saveCapture
-// logs its own state pull failure.
-function refreshCaptureSizeWarning() {
-  captureSizeWarningEl.hidden = true;
-  DR_BUS.request('request:captureState', {}, (answer) => {
-    if (!answer) return;
-    const warning = DR_CAPTURE.sizeWarning(answer);
-    // The mark re-check drops an answer that lands after the form folded.
-    if (warning !== null && captureMark !== null) {
-      captureSizeWarningEl.textContent = warning;
-      captureSizeWarningEl.hidden = false;
-    }
-  }, { tabId: boundTab.tabId() });
-}
-
 for (const el of captureMarkEls) {
   el.addEventListener('click', () => {
     captureMark = el.dataset.mark === captureMark ? null : el.dataset.mark;
-    if (captureMark !== null) refreshCaptureSizeWarning();
     renderCaptureMarks();
   });
 }
 
 captureCancelEl.addEventListener('click', foldCaptureForm);
 
-// An anchor, not chrome.downloads: that permission gates the API, and the
-// download attribute is honored for a blob made on an extension page. The
-// delayed revoke gives the browser time to read the blob.
-function saveCaptureFile(filename, html) {
-  const url = URL.createObjectURL(new Blob([html], { type: 'text/html' }));
-  const anchor = document.createElement('a');
-  anchor.href = url;
-  anchor.download = filename;
-  document.body.appendChild(anchor);
-  anchor.click();
-  anchor.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 5000);
-}
-
-// The sidebar snapshot: what the sidebar view showed at finish, read from this
-// page's controls and variables.
-function collectSidebarSnapshot() {
-  return Object.assign(readControls(), {
-    stops: STOPS.slice(),
-    topVal: topVal,
-    otherVal: otherVal,
-    coupled: coupled,
-    status: statusEl.textContent,
-    bound: !document.body.classList.contains(UNBOUND_CLASS),
-    lensPreview: {
-      top: Array.from(topPreviewEl.children).map((n) => n.textContent),
-      other: Array.from(otherPreviewEl.children).map((n) => n.textContent),
-    },
-  });
-}
+// The screenshot is off, by the product manager's choice of 2026-12-04. With
+// it on, the sidebar takes one image at each submit and the service worker
+// writes it to the inbox beside the capture. Before turning it on, raise
+// SUBMIT_WAIT_MS: the two uploads together can take twice the upload's time
+// limit.
+const CAPTURE_SCREENSHOT_ON = false;
 
 // JPEG at this quality keeps table text legible and holds a laptop viewport
 // near a few hundred kilobytes; PNG runs three to six times larger on a
 // text-heavy page.
 const CAPTURE_SCREENSHOT_QUALITY = 85;
 
-// The bound tab's visible area as one image data URL, for the capture. The
-// tabs interface arrives as a parameter so the suite drives this with a
-// stub. chrome.tabs.captureVisibleTab runs from extension pages, and Chrome
-// settles its promise on every documented failure (no grant, quota,
-// protected page), so no timer guards it.
+// The bound tab's visible area as one image data URL, with the record of the
+// take the capture holds. The tabs interface arrives as a parameter so the
+// suite drives this with a stub. chrome.tabs.captureVisibleTab runs from
+// extension pages, and Chrome settles its promise on every documented failure
+// (no grant, quota, protected page), so no timer guards it.
 function takeCaptureScreenshot(tabsApi, windowId, done) {
-  const fail = (reason) => {
-    const text = reason && reason.message ? reason.message : String(reason);
-    DR_LOG.warnError('screenshot', reason);
-    done({ dataUrl: null, record: { taken: false, reason: text } });
+  const fail = (thrown) => {
+    DR_LOG.warnError('screenshot', thrown);
+    done({ dataUrl: null, record: { taken: false } });
   };
   if (!tabsApi || typeof tabsApi.captureVisibleTab !== 'function') {
-    fail('the tabs interface offers no capture');
+    fail();
     return;
   }
   const options = { format: 'jpeg', quality: CAPTURE_SCREENSHOT_QUALITY };
@@ -692,93 +636,89 @@ function takeCaptureScreenshot(tabsApi, windowId, done) {
     return;
   }
   if (!pending || typeof pending.then !== 'function') {
-    fail('the capture returned no promise');
+    fail();
     return;
   }
   pending.then((dataUrl) => {
     if (typeof dataUrl !== 'string' || dataUrl === '') {
-      fail('the capture returned no image');
+      fail();
       return;
     }
     done({ dataUrl: dataUrl, record: { taken: true, format: 'jpeg', chars: dataUrl.length } });
   }, fail);
 }
 
-const CAPTURE_SAVED_STATUS_MSG = 'Capture saved.';
+const SUBMITTING_STATUS_MSG = 'Submitting…';
+const SUBMITTED_STATUS_MSG = 'Submitted.';
+const SUBMIT_FAILED_STATUS_MSG = 'Submit failed; your remarks are kept.';
+// The longest time a submit stays without the service worker's answer, by
+// the product manager's choice of 2026-12-04: above the upload's time limit
+// (INBOX_UPLOAD_TIMEOUT_MS in background.js), with room for the pull. Past
+// it the submit counts as failed, and a later answer changes nothing.
+const SUBMIT_WAIT_MS = 40000;
 
-// One capture state from the page half (the state pull's answer, or null
-// when the state pull failed), the sidebar half, and the screenshot take's
-// answer. The image passes to the renderer beside the state, never inside
-// it (see renderScreenshotSection in lib/dr-capture/render.js).
-function assembleAndSaveCapture(mark, remarks, pageState, shot) {
-  const at = new Date();
-  const state = Object.assign(DR_CAPTURE.emptyPageHalf(), pageState || {});
-  state.meta = {
-    url: state.page ? state.page.url : null,
-    title: state.page ? state.page.title : null,
-    version: chrome.runtime.getManifest().version,
-    platform: navigator.userAgent,
-    at: at.toISOString(),
-  };
-  state.mark = mark;
-  state.remarks = remarks;
-  state.screenshot = shot.record;
-  state.sidebarSnapshot = collectSidebarSnapshot();
-  // The two contexts' rows stay in separate lists, so a reader sees which
-  // context wrote each row.
-  state.log = {
-    content: pageState ? pageState.log || null : null,
-    sidebar: DR_LOG.copyBuffer(),
-  };
-  // A failure while building or saving the file shows on the status line
-  // and is logged; the form stays open with the typed remarks, so a retry
-  // costs nothing.
-  try {
-    const html = DR_CAPTURE.buildCaptureDocument({
-      state: state,
-      screenshotDataUrl: shot.dataUrl,
-    });
-    saveCaptureFile(DR_CAPTURE.filenameFor({ at: at, url: state.meta.url, mark: mark }), html);
-  } catch (e) {
-    DR_LOG.warnError('capture save', e);
-    writeStatus('Capture failed; nothing was saved.');
+// The outcome words of a failed submit: the service worker's (submitCapture
+// in background.js), and the sidebar's own for the end of the wait.
+const SUBMIT_FAILURES = ['off', 'no-inbox', 'no-capture', 'failed', 'timeout'];
+
+// From a "Submit" press until its answer or the end of the wait, the button
+// and the remarks box are disabled, so one press sends one capture, and the
+// remarks an uploaded submit clears are the remarks it sent.
+function setSubmitPending(pending) {
+  captureSubmitEl.disabled = pending;
+  captureRemarksEl.disabled = pending;
+}
+
+// The answer is the service worker's outcome word, 'timeout' past the wait,
+// or undefined when nothing answered. A failed submit leaves the form open
+// with the typed remarks, so another press costs nothing.
+function finishSubmit(outcome) {
+  setSubmitPending(false);
+  if (outcome !== 'uploaded') {
+    DR_LOG.debug(DR_LOG.formatRow('submit failed',
+      { outcome: SUBMIT_FAILURES.includes(outcome) ? outcome : 'no-answer' }));
+    // The failure text takes the line from a range error too: the person's
+    // remarks are still in the form, and the sidebar writes the range error
+    // again on the next range error message.
+    clearStatus();
+    writeStatus(SUBMIT_FAILED_STATUS_MSG);
     return;
   }
   foldCaptureForm();
   captureRemarksEl.value = '';
-  if (writeStatus(CAPTURE_SAVED_STATUS_MSG)) {
-    setTimeout(() => clearStatusShowing(CAPTURE_SAVED_STATUS_MSG), 2500);
+  if (writeStatus(SUBMITTED_STATUS_MSG)) {
+    setTimeout(() => clearStatusShowing(SUBMITTED_STATUS_MSG), 2500);
   }
 }
 
-// The state pull and the screenshot take run side by side, and the save runs
-// once both have answered. A failure of either never blocks the save, and the
-// capture records each answer: with no state pull answer, the page half saves
-// as an absence; after a failed take, the screenshot record holds the reason.
-function saveCapture() {
-  if (captureMark === null) return;
+function submitCapture() {
+  if (captureMark === null || captureSubmitEl.disabled) return;
+  setSubmitPending(true);
+  writeStatus(SUBMITTING_STATUS_MSG);
   const mark = captureMark;
   const remarks = captureRemarksEl.value;
-  let pageAnswer = null;
-  let shot = null;
-  let pending = 2;
-  const settle = () => {
-    pending -= 1;
-    if (pending === 0) assembleAndSaveCapture(mark, remarks, pageAnswer, shot);
+  let answered = false;
+  const settle = (outcome) => {
+    if (answered) return;
+    answered = true;
+    finishSubmit(outcome);
   };
-  DR_BUS.request('request:captureState', {}, (answer) => {
-    if (!answer) DR_LOG.warnError('state pull');
-    pageAnswer = answer || null;
-    settle();
-  }, { tabId: boundTab.tabId() });
-  takeCaptureScreenshot(chrome.tabs, boundTab.windowId(), (result) => {
-    shot = result;
-    settle();
-  });
+  setTimeout(() => settle('timeout'), SUBMIT_WAIT_MS);
+  const send = (screenshot) => {
+    DR_BUS.request('request:submitCapture',
+      { tabId: boundTab.tabId(), mark, remarks, screenshot }, settle);
+  };
+  if (CAPTURE_SCREENSHOT_ON) takeCaptureScreenshot(chrome.tabs, boundTab.windowId(), send);
+  else send(null);
 }
 
-captureSaveEl.addEventListener('click', saveCapture);
+captureSubmitEl.addEventListener('click', submitCapture);
 renderCaptureMarks();
+// The service worker alone reads the feedback mode, so the section starts
+// hidden and shows once the service worker answers that submits are on.
+DR_BUS.request('request:submitsOn', {}, (on) => {
+  captureSectionEl.hidden = on !== true;
+});
 drawLensScale();
 
 setTableBound(false);
