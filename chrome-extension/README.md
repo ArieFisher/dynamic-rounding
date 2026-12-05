@@ -93,7 +93,7 @@ A number inside a link (`<a>`) or a code element (`<code>`) stays as written, an
 
 ## Extension errors
 
-Every warning or error the extension records on a page, except a quiet row (a failed read of a table's cells during a capture), shows as a toast at the page's bottom right: the row's text, for five seconds or until a click. For a second row, the toast view restarts the five-second delay and replaces the text, so the page holds one toast. The comment in the toast view's `show` function holds the reason. The tab keeps its error state for the life of the page: whether an error was recorded, how many, and the last 50 rows with their stack traces. A reload starts clean. A capture carries that state, each warning or error row with its stack trace, and the content script's latest 50 log rows.
+Every warning or error the extension records on a page, except a quiet row (a failed read of a table's cells or of its placement record during a capture), shows as a toast at the page's bottom right: the row's text, for five seconds or until a click. For a second row, the toast view restarts the five-second delay and replaces the text, so the page holds one toast. The comment in the toast view's `show` function holds the reason. The tab keeps its error state for the life of the page: whether an error was recorded, how many, and the last 50 rows with their stack traces. A reload starts clean. A capture carries that state, each warning or error row with its stack trace, and the content script's latest 50 log rows.
 
 ## Capture
 

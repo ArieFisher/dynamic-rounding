@@ -425,14 +425,19 @@
     collectCaptureState(makeTable(false), deps).subject.placement, null);
 
   let thrown;
+  const errorsBeforePlacement = DR_MODEL.getErrorState().count;
   const rows = logRowsDuring(() => {
     thrown = collectCaptureState(makeTable(false),
       Object.assign({ placementFor: () => { throw new TypeError('no box'); } }, deps)).subject;
   });
   eq('capture-state: a subject whose placement read throws holds a null placement record and keeps its cells',
     [thrown.placement, thrown.cells.length, thrown.kind], [null, 1, 'native']);
-  eq('capture-state: the thrown placement read writes one warn row naming the step and the error type',
-    rows, ['Dynamic Rounding: error · step: placement record · error: TypeError']);
+  const placementRow = DR_LOG.copyBuffer().rows.slice(-1)[0];
+  eq('capture-state: a subject whose placement read throws writes one quiet warn row holding the step and the error type',
+    [rows, placementRow.level, placementRow.quiet],
+    [['Dynamic Rounding: error · step: placement record · error: TypeError'], 'warn', true]);
+  eq('capture-state: a subject whose placement read throws leaves the error state\'s count unchanged',
+    DR_MODEL.getErrorState().count - errorsBeforePlacement, 0);
 
   const broken = collectCaptureState({}, {
     model: makeCaptureModel(),

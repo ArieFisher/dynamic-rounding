@@ -34,7 +34,8 @@ global.document = {
   readyState: 'complete',       // prevents DOMContentLoaded deferral
   body: { appendChild: () => {}, observe: () => {} },
   head: { appendChild: () => {} },
-  // The toast view draws on the page for every warn row the suite records.
+  // The toast view draws on the page for every warn row the suite records
+  // that is not quiet.
   createElement: () => ({ setAttribute: () => {}, addEventListener: () => {}, remove: () => {} }),
 };
 global.window = {
