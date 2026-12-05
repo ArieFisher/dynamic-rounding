@@ -4013,6 +4013,11 @@ function loadBackground({
   // The sandbox starts empty, so Node's own versions stand in for the browser
   // globals the upload reads. The suite's own Error goes in too, so the log
   // module's instanceof check matches the errors the fetch stand-in fails with.
+  // The delay of each time limit the worker sets on a call to the inbox.
+  const uploadTimeLimits = [];
+  const abortSignal = Object.assign(Object.create(AbortSignal), {
+    timeout: (ms) => { uploadTimeLimits.push(ms); return AbortSignal.timeout(ms); },
+  });
   const settledPromise = function (executor) {
     let value;
     executor((resolved) => { value = resolved; });
@@ -4020,7 +4025,7 @@ function loadBackground({
   };
   isolatedFunction('chrome', 'console', 'importScripts', 'fetch', 'crypto', 'TextEncoder', 'btoa',
     'AbortSignal', 'Error', 'Promise', sourceByName('lib/dr-log/index.js') + '\n' + busCode + '\n' + bgSrc)(
-    chromeStub, consoleStub, importScripts, fetchStub, crypto, TextEncoder, btoa, AbortSignal, Error, settledPromise);
+    chromeStub, consoleStub, importScripts, fetchStub, crypto, TextEncoder, btoa, abortSignal, Error, settledPromise);
   // Send the worker one request from the sidebar, as Chrome would, and
   // return its answer: undefined when the worker answers nothing in the call.
   const askFromSidebar = (message, sender) => {
@@ -4028,5 +4033,5 @@ function loadBackground({
     listeners.message(message, sender || {}, (value) => { answer = value; });
     return answer;
   };
-  return { tabSends, listeners, created, remoteCalls, consoleCalls, askFromSidebar };
+  return { tabSends, listeners, created, remoteCalls, consoleCalls, askFromSidebar, uploadTimeLimits };
 }

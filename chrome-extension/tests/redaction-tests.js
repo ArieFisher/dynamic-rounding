@@ -62,8 +62,11 @@
     ['xISBN and mylocalhost', 'aAAAA aaa aaaaaaaaaaa'],
     ['0x1E5, 0xCAFE and 0o17', '0x1E5, 0xAAAA aaa 0o17'],
     ['0x1G, 0o19 and a0x10', '0a1A, 0a19 aaa a0a10'],
+    ['0X1D and 0O17', '0X1A aaa 0O17'],
     ['$12m to 18m and (12) to (18)%', '$12m to 18m aaa (12) to (18)%'],
+    ['12 USD to 18, 12  to  18% and 12 to CAD$18', '12 USD to 18, 12  to  18% aaa 12 to CAD$18'],
     ['5 to go, go to 5 and A1 to B2', '5 aa aa, aa aa 5 aaa A1 aa A2'],
+    ['5 TO 7, 5 to7 and 12 USDX to 18', '5 AA 7, 5 aa7 aaa 12 AAAA aa 18'],
     ['', ''],
   ];
   for (const [input, expected] of CASES) {
@@ -352,14 +355,6 @@ function redactionStringsOf(value) {
   }
 })();
 
-// The upload's time limit: the comment on the constant in background.js holds
-// Chrome's rule.
-(function uploadTimeLimitSitsBelowChromesFetchLimit() {
-  const match = /const INBOX_UPLOAD_TIMEOUT_MS = (\d+);/.exec(fs.readFileSync(path.join(__dirname, 'background.js'), 'utf8'));
-  eq('upload: the time limit sits below the 30 seconds after which Chrome stops a service worker that awaits a fetch',
-    match !== null && Number(match[1]) > 0 && Number(match[1]) < 30000, true);
-})();
-
 (function redactedCaptureDropsItsCellsPastTheCharacterCap() {
   const cells = Array.from({ length: CAPTURE_CELL_CAP }, (_, i) =>
     ({ row: i, col: 0, role: 'td', text: 'Zebra '.repeat(20), original: 'Zebra '.repeat(20), wearsMarker: true }));
@@ -371,7 +366,7 @@ function redactionStringsOf(value) {
 
   const cut = redactionFixtureState();
   cut.subject.cellsCut = 'cell-cap';
-  eq('redacted capture: a subject the cell walk cut at the capture\'s cell cap keeps its cells and holds cellsCut "cell-cap"',
+  eq('redacted capture: a subject whose cell read stopped at its cap keeps its cells and holds cellsCut "cell-cap"',
     [redactCapture(cut, ON_SUBJECT).subject.cells.length, redactCapture(cut, ON_SUBJECT).subject.cellsCut], [4, 'cell-cap']);
 
   const noSubject = redactionFixtureState();
@@ -473,6 +468,19 @@ function redactionStringsOf(value) {
         ctx.ask({ topic: 'request:redactedCapture', trigger: 'menu' })),
       [null, ['span', 'div'], true]);
   });
+})();
+
+(function redactedCaptureResponderHoldsNoSubjectTheRegistryLacks() {
+  for (const trigger of ['menu', 'sidebar']) {
+    withRightClickSandbox((ctx) => {
+      const built = rwBuildTable('native', [['Tami', '4,236,000']], { header: ['Name', 'Sales'] });
+      ctx.contextmenuHandler({ target: built.cell(0, 1) });
+      ctx.model.unregisterTable(built.table);
+      const answer = ctx.ask({ topic: 'request:redactedCapture', trigger });
+      eq(`redacted capture responder: a ${trigger} request after the right-clicked table left the registry answers a null subject`,
+        answer && answer.subject, null);
+    });
+  }
 })();
 
 (function redactedCaptureResponderAnswersTheElementChain() {
@@ -605,7 +613,9 @@ const decodedUpload = (call) => JSON.parse(Buffer.from(JSON.parse(call.init.body
     [['debug', 'Dynamic Rounding: redacted capture uploaded · chars: ' + JSON.stringify(capture).length.toLocaleString('en-US')]]);
   eq('upload: the token appears in no tab message and no log row',
     JSON.stringify([ctx.tabSends, ctx.consoleCalls]).includes('TOKEN-SENTINEL-4417'), false);
-  eq('upload: the call stops waiting at a time limit', call.init.signal instanceof AbortSignal, true);
+  eq('upload: the call stops at a time limit below the 30 seconds Chrome gives a service worker\'s fetch',
+    [call.init.signal instanceof AbortSignal, ctx.uploadTimeLimits.length, ctx.uploadTimeLimits.every((ms) => ms > 0 && ms < 30000)],
+    [true, 1, true]);
   ctx.listeners.menuClicked(SUBMIT_CLICK, { id: WORKER_HARNESS_TAB });
   eq('upload: two submits in one second write two different files',
     ctx.remoteCalls.length === 2 && ctx.remoteCalls[0].url !== ctx.remoteCalls[1].url, true);
@@ -991,9 +1001,10 @@ function rebuildSeed(nodes, kind) {
   const literals = new Set();
   for (const piece of ['ladder-tests.js', 'number-tests.js']) {
     const src = fs.readFileSync(path.join(__dirname, 'tests', piece), 'utf8');
+    // Each quoted literal, read as the suite reads it. A template literal is
+    // left out: its backticks cannot be paired by a pattern.
     for (const match of src.matchAll(/'(?:[^'\\\n]|\\.)*'|"(?:[^"\\\n]|\\.)*"/g)) {
-      let text;
-      try { text = JSON.parse('"' + match[0].slice(1, -1).replace(/\\'/g, "'").replace(/(?<!\\)"/g, '\\"') + '"'); } catch (e) { continue; }
+      const text = new Function('return ' + match[0])();
       if (/\d/.test(text) && text.length <= REDACTED_TEXT_LIMIT) literals.add(text);
     }
   }
@@ -1001,7 +1012,7 @@ function rebuildSeed(nodes, kind) {
     ['every switch on', { simplifyMixedCurrency: true, simplifyMixedPercent: true }],
     ['currencies and percentages off', { simplifyMixedCurrency: false, simplifyMixedPercent: false }],
   ];
-  eq('redacted text agreement: the corpus holds at least 1,000 texts with a digit', literals.size >= 1000, true);
+  eq('redacted text agreement: the corpus holds at least 1,600 texts with a digit', literals.size >= 1600, true);
   for (const [label, switches] of SWITCHES) {
     const opts = Object.assign({}, LADDER_OPTS, { simplifyTimes: true }, switches);
     const differing = [];

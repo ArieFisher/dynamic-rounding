@@ -132,9 +132,9 @@
 (function theCaptureStateCountsColumnsByGridColumn() {
   // Every row holds a merge, so no row's cell count reaches the table's
   // column count: counting the widest row answers 2 where the table is 3
-  // columns.
+  // columns. A merged cell alone reaches the third column.
   const table = makeMockTable([
-    [{ tag: 'th', text: 'Quarters', colSpan: 2 }, { tag: 'th', text: 'Year' }],
+    [{ tag: 'th', text: 'Region' }, { tag: 'th', text: 'Quarters', colSpan: 2 }],
     [{ tag: 'td', text: 'West', rowSpan: 2 }, { tag: 'td', text: '1,234', colSpan: 2 }],
     [{ tag: 'td', text: '3,210', colSpan: 2 }],
   ]);
@@ -144,7 +144,7 @@
     eq('#330: a table whose every row holds a merged cell records columnCount 3',
       record.columnCount, 3);
     eq('#330: the capture state records each cell at its grid column',
-      record.cells.filter((cell) => cell.row === 0).map((cell) => cell.col), [0, 2]);
+      record.cells.map((cell) => [cell.row, cell.col]), [[0, 0], [0, 1], [1, 0], [1, 1], [2, 1]]);
   } finally {
     DR_MODEL.unregisterTable(table);
   }
@@ -293,30 +293,38 @@
     [['Dynamic Rounding: error · step: capture cells · error: Error'], 'debug']);
 })();
 
-// The cell walk stops at the capture's cell cap, so one capture reads a
-// bounded part of the page.
-(function captureStateStopsItsCellWalkAtTheCap() {
-  const subjectOf = (rowCount, cellsPerRow) => {
-    const reads = { cells: 0 };
-    const table = { _rows: Array.from({ length: rowCount }, () => ({
-      cells: Array.from({ length: cellsPerRow }, () => ({
-        el: makeCaptureCellEl(false),
-        get text() { reads.cells++; return '42'; },
-      })),
+// The comment on CAPTURE_CELL_CAP in lib/dr-capture/state.js holds the reason
+// for the cap.
+(function captureStateReadsCellTextsUpToTheCap() {
+  const subjectOf = (rowWidths) => {
+    const reads = { texts: 0, rows: 0 };
+    const table = { _rows: rowWidths.map((width) => ({
+      get cells() {
+        reads.rows++;
+        return Array.from({ length: width }, () => ({
+          el: makeCaptureCellEl(false),
+          get text() { reads.texts++; return '42'; },
+        }));
+      },
     })) };
     const record = collectCaptureState(table, { model: makeCaptureModel(), adapterFor: captureAdapterFor }).subject;
-    return [record.cells.length, record.cellsCut, record.rowCount, record.columnCount, reads.cells];
+    return [record.cells.length, record.cellsCut, record.rowCount, record.columnCount, reads.texts, reads.rows];
   };
+  const rowsOf = (count, width) => Array(count).fill(width);
+  const CAP = CAPTURE_CELL_CAP;
   const CASES = [
-    ['at the capture\'s cell cap', CAPTURE_CELL_CAP / 4, 4, [CAPTURE_CELL_CAP, null, CAPTURE_CELL_CAP / 4, 4, CAPTURE_CELL_CAP]],
-    ['one row past the capture\'s cell cap', CAPTURE_CELL_CAP / 4 + 1, 4,
-      [CAPTURE_CELL_CAP, 'cell-cap', CAPTURE_CELL_CAP / 4 + 1, 4, CAPTURE_CELL_CAP]],
-    ['of 100 rows, each 3 cells wider than the capture\'s cell cap', 100, CAPTURE_CELL_CAP + 3,
-      [CAPTURE_CELL_CAP, 'cell-cap', 100, CAPTURE_CELL_CAP, CAPTURE_CELL_CAP]],
+    [`${CAP / 4} rows of 4 cells`, rowsOf(CAP / 4, 4), [CAP, null, CAP / 4, 4, CAP, CAP / 4]],
+    [`${CAP / 4 + 1} rows of 4 cells`, rowsOf(CAP / 4 + 1, 4), [CAP, 'cell-cap', CAP / 4 + 1, 4, CAP, CAP / 4 + 1]],
+    [`one row of ${CAP} cells`, [CAP], [CAP, null, 1, CAP, CAP, 1]],
+    [`one row of ${CAP + 3} cells and 99 rows after it`, [CAP + 3].concat(rowsOf(99, 4)), [CAP, 'cell-cap', 100, CAP, CAP, 1]],
+    [`3 rows of ${CAP / 2 - 1} cells`, rowsOf(3, CAP / 2 - 1), [CAP, 'cell-cap', 3, CAP / 2 - 1, CAP, 3]],
+    [`${CAP / 4} rows of 4 cells and 10 rows of no cells`, rowsOf(CAP / 4, 4).concat(rowsOf(10, 0)), [CAP, null, CAP / 4 + 10, 4, CAP, CAP / 4 + 10]],
+    ['no rows', [], [0, null, 0, 0, 0, 0]],
   ];
-  for (const [label, rowCount, cellsPerRow, expected] of CASES) {
-    eq(`capture-state: a subject ${label} gives its cells, its cut, its row count, its column count, and its count of cell texts read`,
-      subjectOf(rowCount, cellsPerRow), expected);
+  for (const [label, rowWidths, expected] of CASES) {
+    const [cells, cut, rowCount, columnCount, texts, rows] = expected;
+    eq(`capture-state: a subject of ${label} holds ${cells} cells, cellsCut ${cut}, ${rowCount} rows, and ${columnCount} columns, after ${texts} cell texts and ${rows} rows read`,
+      subjectOf(rowWidths), expected);
   }
 })();
 

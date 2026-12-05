@@ -89,10 +89,11 @@ function submitCapture(tabId, request, minMode, screenshotDataUrl) {
 // and, in a repository name, dots and underscores, but never "." or "..",
 // which would turn the call's address into another one.
 const INBOX_REPO_PATTERN = /^[A-Za-z0-9-]+\/(?!\.\.?$)[A-Za-z0-9._-]+$/;
-// Below the 30 seconds after which Chrome stops a service worker that awaits
-// a fetch (Chrome's service worker lifecycle page, read 2026-12-04: "When a
-// fetch() response takes more than 30 seconds to arrive"), so a slow inbox
-// ends in the failed outcome, not in a stopped worker. An estimate: a
+// Below the 30 seconds Chrome gives a service worker's fetch to answer before
+// it stops the worker (Chrome's service worker lifecycle page, read
+// 2026-12-04: "When a fetch() response takes more than 30 seconds to
+// arrive"), so a slow inbox ends in the failed outcome, not in a stopped
+// worker. An estimate: a
 // redacted capture stays near one megabyte and under about two (see
 // REDACTED_CAPTURE_CHAR_CAP), which GitHub takes well within this time.
 const INBOX_UPLOAD_TIMEOUT_MS = 25000;

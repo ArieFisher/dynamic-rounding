@@ -26,10 +26,10 @@
  * max magnitude as part of the evidence.
  */
 
-// An estimate: enough cells to show a table's shape. The cell walk stops
-// here, so one capture reads a bounded part of the page. Past it the row
-// count still holds every row, and the column count holds the rightmost
-// column among the cells read.
+// An estimate: enough cells to show a table's shape. One capture reads the
+// text of this many cells at most; the adapter still lists every row. Past
+// it the row count still holds every row, and the column count holds the
+// rightmost column among the cells read.
 const CAPTURE_CELL_CAP = 2000;
 
 function collectCaptureState(subject, deps) {

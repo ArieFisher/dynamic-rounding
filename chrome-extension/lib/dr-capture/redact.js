@@ -56,7 +56,9 @@ const REDACTED_REMARKS_LIMIT = 2000;
 const REDACTED_SETTING_WORD_PATTERN = /^[a-z]{1,20}$/;
 // Past the characters a redacted text keeps, enough characters to read the
 // longest kept word that starts inside them ("September." and the letter
-// after it).
+// after it). A base prefix's letter is the exception: its number can run
+// past the margin, so the letter stays when the part read is a number of its
+// base.
 const REDACTED_TEXT_MARGIN = 12;
 // The Unicode ranges of squared letters and words and of regional-indicator
 // letters, which hold symbols, not letters. NFKC normalization turns only
@@ -184,15 +186,14 @@ const REDACTION_SHAPE = /* redaction-shape:begin */ {
 // The words the classification ladder reads, from the number library's own
 // lists: one pattern for the words the library writes in lower case and reads
 // in any case (the month names, the "ISBN" word, "localhost", and the starts
-// of a web address), and one for the rest. Four single letters have no list,
+// of a web address), and one for the rest. Three single letters have no list,
 // so each stays only in the shape the ladder reads it in: an exponent's "E"
 // between a number's digits, which the number reader's conversion reads; an
 // ISO date-time's "Z" after a clock time (ISO_DATE_TIME_RE in the date file);
-// an ISBN-10's check letter after nine digits (ISBN_BODY_PATTERN in the
-// identifier file); and the letter of a base prefix (BASE_PREFIX_FORMS in
-// the identifier file). An ISO date-time's "T" stays as a magnitude suffix.
-// The last test group of the redaction tests checks this list against the
-// ladder.
+// and an ISBN-10's check letter after nine digits (ISBN_BODY_PATTERN in the
+// identifier file). An ISO date-time's "T" stays as a magnitude suffix. The
+// redaction tests' group "the ladder reads a redacted text as it reads the
+// original" checks this list against the ladder.
 //
 // Built on the first call. The build takes about a millisecond, which a page
 // that submits nothing never spends.
@@ -205,6 +206,9 @@ function keptWords() {
   // AM/PM goes here too, so the word "am" in a sentence stays redacted.
   const suffixes = [MAGNITUDE_SUFFIX_ALTERNATION, anyCaseSource(ORDINAL_SUFFIXES), MERIDIEM_WORD];
   const decimalMark = escapeRegexSource(numberFormat().decimal);
+  // The marks between a range's number and its range word: the format marks,
+  // a currency code, and the sign or bracket characters of that side.
+  const rangeMarks = (signs) => '(?:' + FORMAT_MARK_ALTERNATION + '|' + CURRENCY_CODE_TOKEN + '|' + signs + ')*';
   keptWordPatterns = [
     new RegExp(wholeWord([MONTH_NAME_PATTERN, ISBN_PREFIX_PATTERN, LOCAL_HOST_NAME].join('|')) +
       '|(?<!\\p{L})(?:' + WEB_ADDRESS_STARTS.join('|') + ')', 'giu'),
@@ -218,10 +222,11 @@ function keptWords() {
       // redacted hex letter is "A" or "a", which is a hex digit too.
       BASE_PREFIX_FORMS.map(([letter, digits]) =>
         '|(?<=' + SPAN_START + '0)' + letter + '(?=' + digits + SPAN_END + ')').join('') +
-      // The range word between two numbers, each with the marks it carries
-      // ("$12m to 18m", "(12) to (18)%").
-      '|(?<=\\p{Nd}' + SUFFIX_AFTER_DIGITS + '[^\\p{L}\\p{Nd}\\s]{0,3}\\s)' + RANGE_WORD +
-        '(?=\\s[^\\p{L}\\p{Nd}\\s]{0,3}\\p{Nd})' +
+      // The range word between two numbers, each with the marks and the
+      // currency sign or code it carries ("$12m to 18m", "(12) to (18)%",
+      // "12 USD to 18").
+      '|(?<=\\p{Nd}' + SUFFIX_AFTER_DIGITS + rangeMarks('\\)') + '\\s)' + RANGE_WORD +
+        '(?=\\s' + rangeMarks('[+\\-(]|' + DASH_CLASS) + '\\p{Nd})' +
       '|(?<=\\p{Nd} ?)(?:' + suffixes.join('|') + ')(?!\\p{L})' +
       // The quarter's "Q" before its digit.
       '|(?<!\\p{L})[Qq](?=[1-4](?!\\p{Nd}))', 'gu'),
