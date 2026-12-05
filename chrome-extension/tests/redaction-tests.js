@@ -67,6 +67,7 @@
     ['12 USD to 18, 12  to  18% and 12 to CAD$18', '12 USD to 18, 12  to  18% aaa 12 to CAD$18'],
     ['5 to go, go to 5 and A1 to B2', '5 aa aa, aa aa 5 aaa A1 aa A2'],
     ['5 TO 7, 5 to7 and 12 USDX to 18', '5 AA 7, 5 aa7 aaa 12 AAAA aa 18'],
+    ['5. to 7 and 12 USDEUR to 18', '5. aa 7 aaa 12 AAAAAA aa 18'],
     ['', ''],
   ];
   for (const [input, expected] of CASES) {
@@ -77,6 +78,20 @@
     redactedText('a'.repeat(REDACTED_TEXT_LIMIT + 20)),
     { text: 'a'.repeat(REDACTED_TEXT_LIMIT), length: REDACTED_TEXT_LIMIT + 20 });
   eq('redacted text: a value that is not text is null', redactedText(1234), null);
+})();
+
+// A run of marks before the range word can split into marks in more than one
+// way, so each head below would take a time that doubles with each mark if
+// the kept-word patterns read a run of any length.
+(function redactedTextTimeOnRunsOfMarks() {
+  const HEADS = [['"XCG "', 'XCG '], ['"R$ "', 'R$ '], ['a space', ' '], ['"% "', '% ']];
+  for (const [label, unit] of HEADS) {
+    const head = unit.repeat(Math.ceil(92 / unit.length));
+    const started = Date.now();
+    for (let i = 0; i < 100; i++) redactedText(head);
+    eq(`redacted text: 100 texts of ${label} repeated to 92 characters redact in under a second`,
+      Date.now() - started < 1000, true);
+  }
 })();
 
 // --- lib/dr-capture: the settings, version, and plain kinds keep a value of their kind alone ---
@@ -1002,7 +1017,7 @@ function rebuildSeed(nodes, kind) {
   for (const piece of ['ladder-tests.js', 'number-tests.js']) {
     const src = fs.readFileSync(path.join(__dirname, 'tests', piece), 'utf8');
     // Each quoted literal, read as the suite reads it. A template literal is
-    // left out: its backticks cannot be paired by a pattern.
+    // left out: its substitutions hold no value outside their own scope.
     for (const match of src.matchAll(/'(?:[^'\\\n]|\\.)*'|"(?:[^"\\\n]|\\.)*"/g)) {
       const text = new Function('return ' + match[0])();
       if (/\d/.test(text) && text.length <= REDACTED_TEXT_LIMIT) literals.add(text);

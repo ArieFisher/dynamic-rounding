@@ -4010,9 +4010,6 @@ function loadBackground({
   const record = (level) => (...args) => { consoleCalls.push({ level, text: args.join(' ') }); };
   const consoleStub = { warn: record('warn'), debug: record('debug'), info: record('info'),
     error: record('error'), log: record('log') };
-  // The sandbox starts empty, so Node's own versions stand in for the browser
-  // globals the upload reads. The suite's own Error goes in too, so the log
-  // module's instanceof check matches the errors the fetch stand-in fails with.
   // The delay of each time limit the worker sets on a call to the inbox.
   const uploadTimeLimits = [];
   const abortSignal = Object.assign(Object.create(AbortSignal), {
@@ -4023,6 +4020,9 @@ function loadBackground({
     executor((resolved) => { value = resolved; });
     return settledThenable(true, value);
   };
+  // The sandbox starts empty, so Node's own versions stand in for the browser
+  // globals the upload reads. The suite's own Error goes in too, so the log
+  // module's instanceof check matches the errors the fetch stand-in fails with.
   isolatedFunction('chrome', 'console', 'importScripts', 'fetch', 'crypto', 'TextEncoder', 'btoa',
     'AbortSignal', 'Error', 'Promise', sourceByName('lib/dr-log/index.js') + '\n' + busCode + '\n' + bgSrc)(
     chromeStub, consoleStub, importScripts, fetchStub, crypto, TextEncoder, btoa, abortSignal, Error, settledPromise);

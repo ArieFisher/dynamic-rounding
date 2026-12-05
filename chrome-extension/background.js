@@ -93,9 +93,9 @@ const INBOX_REPO_PATTERN = /^[A-Za-z0-9-]+\/(?!\.\.?$)[A-Za-z0-9._-]+$/;
 // it stops the worker (Chrome's service worker lifecycle page, read
 // 2026-12-04: "When a fetch() response takes more than 30 seconds to
 // arrive"), so a slow inbox ends in the failed outcome, not in a stopped
-// worker. An estimate: a
-// redacted capture stays near one megabyte and under about two (see
-// REDACTED_CAPTURE_CHAR_CAP), which GitHub takes well within this time.
+// worker. An estimate: a redacted capture stays near one megabyte and under
+// about two (see REDACTED_CAPTURE_CHAR_CAP), which GitHub takes well within
+// this time.
 const INBOX_UPLOAD_TIMEOUT_MS = 25000;
 
 function inboxOf(config) {

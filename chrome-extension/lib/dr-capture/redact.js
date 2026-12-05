@@ -64,6 +64,9 @@ const REDACTED_TEXT_MARGIN = 12;
 // letters, which hold symbols, not letters. NFKC normalization turns only
 // some of them into letters.
 const REDACTED_LETTER_SYMBOL_PATTERN = /[\u{1F130}-\u{1F1AD}\u{1F1E6}-\u{1F1FF}]/u;
+// An estimate: a range's number carries a space, a sign or a code, and a
+// bracket before its range word, and seldom a mark more.
+const RANGE_MARK_LIMIT = 6;
 const REDACTED_VERSION_PATTERN = /^\d+(?:\.\d+){0,3}$/;
 
 // The longest host name DNS allows.
@@ -207,8 +210,12 @@ function keptWords() {
   const suffixes = [MAGNITUDE_SUFFIX_ALTERNATION, anyCaseSource(ORDINAL_SUFFIXES), MERIDIEM_WORD];
   const decimalMark = escapeRegexSource(numberFormat().decimal);
   // The marks between a range's number and its range word: the format marks,
-  // a currency code, and the sign or bracket characters of that side.
-  const rangeMarks = (signs) => '(?:' + FORMAT_MARK_ALTERNATION + '|' + CURRENCY_CODE_TOKEN + '|' + signs + ')*';
+  // a currency code, and the sign or bracket characters of that side. At most
+  // RANGE_MARK_LIMIT of them: a run of marks can split into marks in more
+  // than one way ("R$" is one sign, and "R" and "$" are two), and a repeat
+  // with no limit tries every split of a long run.
+  const rangeMarks = (signs) => '(?:' + FORMAT_MARK_ALTERNATION + '|' + CURRENCY_CODE_TOKEN + '|' + signs + '){0,' +
+    RANGE_MARK_LIMIT + '}';
   keptWordPatterns = [
     new RegExp(wholeWord([MONTH_NAME_PATTERN, ISBN_PREFIX_PATTERN, LOCAL_HOST_NAME].join('|')) +
       '|(?<!\\p{L})(?:' + WEB_ADDRESS_STARTS.join('|') + ')', 'giu'),
