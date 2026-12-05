@@ -4,8 +4,8 @@
  * Identifier shapes: text shapes that identify a thing rather than state a
  * quantity — a phone number, an address (a web address, a host name or an IP
  * address with what may follow it, or an email address), a colon-joined run,
- * an ISBN, a postal code, a digit run with a leading zero, or digit groups
- * split by whitespace outside thousands grouping.
+ * an ISBN, a postal code, a digit run with a leading zero, a number with a
+ * base prefix, or digit groups split by whitespace outside thousands grouping.
  *
  * The identifier reader, findIdentifiers, searches a cell's text once for
  * every shape and records, for each identifier it finds, whether the
@@ -256,6 +256,10 @@ const IDENTIFIER_SHAPES = [
   },
   { name: 'postal-code', span: spanRe(POSTAL_CODE_PATTERN) },
   { name: 'leading-zero', span: spanRe(LEADING_ZERO_PATTERN), groupOfNumber: true },
+  // A number written with its base prefix stands for a value a machine
+  // reads. Without this shape the zero of the prefix would read as a number
+  // of its own.
+  { name: 'base-prefix-number', span: spanRe(BASE_PREFIX_NUMBER_PATTERN) },
 ];
 
 /**

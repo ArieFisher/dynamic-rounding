@@ -596,6 +596,46 @@
     ]
   },
   {
+    "description": "A format mark between a text's first digit and its last gives no number, a base prefix gives none, and whitespace in the group shape still groups",
+    "cases": [
+      {
+        "input": "1 E5",
+        "params": {},
+        "expected": "1 E5",
+        "expected_text": "1 E5",
+        "expected_number": "1 E5"
+      },
+      {
+        "input": "1$5",
+        "params": {},
+        "expected": "1$5",
+        "expected_text": "1$5",
+        "expected_number": "1$5"
+      },
+      {
+        "input": "5%3",
+        "params": {},
+        "expected": "5%3",
+        "expected_text": "5%3",
+        "expected_number": "5%3"
+      },
+      {
+        "input": "0x1E5",
+        "params": {},
+        "expected": "0x1E5",
+        "expected_text": "0x1E5",
+        "expected_number": "0x1E5"
+      },
+      {
+        "input": "1  234",
+        "params": {},
+        "expected": 1000,
+        "expected_text": "1,000",
+        "expected_number": 1000
+      }
+    ]
+  },
+  {
     "description": "Dataset mode: num_top=1 applies offset_top only to the single largest magnitude",
     "cases": [
       {

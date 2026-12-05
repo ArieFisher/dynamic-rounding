@@ -73,6 +73,17 @@ const FORMAT_MARK_ALTERNATION = '(?:' + CURRENCY_SIGN_ALTERNATION + '|[\\s%])';
 // the number shape test below to test where it stands.
 const CLEAN_REGEX = new RegExp('(?!(?<=\\d\\s*)\\s(?=\\s*\\d))' + FORMAT_MARK_ALTERNATION, 'g');
 const PARENS_REGEX = /^\((.+)\)$/;
+// A text from its first digit to its last. A format mark stripped from inside
+// it would join two parts that were written apart ("1 E5", "1$5").
+const FIRST_TO_LAST_DIGIT_REGEX = /\d.*\d/s;
+// A number written with a base prefix ("0x1E5", "0o17", "0b101"): each
+// form's prefix letter and its digits. The conversion below reads the
+// prefix, and the digits after it are not decimal digits, so toNumber reads
+// no number there. The identifier reader (identifiers.js) lists the same
+// pattern as an identifier shape.
+const BASE_PREFIX_FORMS = [['[xX]', '[0-9a-fA-F]+'], ['[oO]', '[0-7]+'], ['[bB]', '[01]+']];
+const BASE_PREFIX_NUMBER_PATTERN = '0(?:' + BASE_PREFIX_FORMS.map(([letter, digits]) => letter + digits).join('|') + ')';
+const BASE_PREFIX_NUMBER_REGEX = new RegExp('^' + BASE_PREFIX_NUMBER_PATTERN + '$');
 // The characters toNumber reads as a minus sign, each normalized to an ASCII
 // "-" before the conversion. The code in lib/dr-number/numbers-in-text.js
 // reads the same class to find a pure cell's number span and to join the two
@@ -149,14 +160,20 @@ function toNumber(value) {
   }
   if (typeof value === "string") {
     const marks = numberFormat();
-    const cleaned = value
-      .replace(DASH_REGEX, "-")
-      .replace(CLEAN_REGEX, "")
-      .replace(PARENS_REGEX, "-$1");
+    const dashed = value.replace(DASH_REGEX, "-");
+    const stripped = dashed.replace(CLEAN_REGEX, "");
+    // Asked only of a text that lost a format mark, so a text with none is
+    // scanned once.
+    if (stripped.length !== dashed.length) {
+      const digits = FIRST_TO_LAST_DIGIT_REGEX.exec(value);
+      if (digits && digits[0].search(CLEAN_REGEX) !== -1) return null;
+    }
+    const cleaned = stripped.replace(PARENS_REGEX, "-$1");
     if (cleaned === "") return null;
     if (!isNumberShape(cleaned, marks)) return null;
     const ungrouped = cleaned.split(marks.group).join("").replace(/\s+/g, "");
     const plain = ungrouped.split(marks.decimal).join(".");
+    if (BASE_PREFIX_NUMBER_REGEX.test(plain)) return null;
     const parsed = Number(plain);
     return isFinite(parsed) ? parsed : null;
   }
