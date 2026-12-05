@@ -15,6 +15,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   Before: `ROUND_DYNAMIC("1$5")` → `"15"`
   After: `ROUND_DYNAMIC("1$5")` → `"1$5"`
 
+## [0.6.19] - 2026-12-05
+
 ## [0.6.18] - 2026-12-03
 
 ## [0.6.17] - 2026-12-03
