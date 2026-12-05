@@ -711,7 +711,6 @@ function makeFakeElement(tagName, opts) {
       return queried[selector];
     },
     querySelectorAll() { return []; },
-    click() { el.fire('click', {}); },
     matches() { return false; }, closest() { return null; },
     setAttribute(name, value) { attributes[name] = String(value); },
     getAttribute(name) { return name in attributes ? attributes[name] : null; },
@@ -2634,7 +2633,7 @@ function sidebarLens(h) {
   };
 }
 
-const CAPTURE_MARK_TOKENS = ['looks-right', 'not-sure', 'looks-wrong'];
+const CAPTURE_MARK_TOKENS = REDACTION_SHAPE.capture.fields.mark.words;
 const CAPTURE_SHOT_DATA_URL = 'data:image/jpeg;base64,QUJDREVGRw==';
 
 /**
