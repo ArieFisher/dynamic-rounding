@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.6.19] - 2026-12-05
+
 ## [0.6.18] - 2026-12-03
 
 ## [0.6.17] - 2026-12-03
