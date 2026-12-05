@@ -65,7 +65,8 @@ const REDACTED_TEXT_MARGIN = 12;
 // some of them into letters.
 const REDACTED_LETTER_SYMBOL_PATTERN = /[\u{1F130}-\u{1F1AD}\u{1F1E6}-\u{1F1FF}]/u;
 // An estimate: a range's number carries a space, a sign or a code, and a
-// bracket before its range word, and seldom a mark more.
+// bracket before its range word, and seldom a mark more. Past the limit the
+// range word is redacted like any other word.
 const RANGE_MARK_LIMIT = 6;
 const REDACTED_VERSION_PATTERN = /^\d+(?:\.\d+){0,3}$/;
 
@@ -211,9 +212,9 @@ function keptWords() {
   const decimalMark = escapeRegexSource(numberFormat().decimal);
   // The marks between a range's number and its range word: the format marks,
   // a currency code, and the sign or bracket characters of that side. At most
-  // RANGE_MARK_LIMIT of them: a run of marks can split into marks in more
-  // than one way ("R$" is one sign, and "R" and "$" are two), and a repeat
-  // with no limit tries every split of a long run.
+  // RANGE_MARK_LIMIT of them: a mark can match in more than one way ("XCG" is
+  // a sign and a code), and a repeat with no limit tries every combination
+  // over a long run.
   const rangeMarks = (signs) => '(?:' + FORMAT_MARK_ALTERNATION + '|' + CURRENCY_CODE_TOKEN + '|' + signs + '){0,' +
     RANGE_MARK_LIMIT + '}';
   keptWordPatterns = [

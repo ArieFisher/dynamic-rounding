@@ -68,6 +68,7 @@
     ['5 to go, go to 5 and A1 to B2', '5 aa aa, aa aa 5 aaa A1 aa A2'],
     ['5 TO 7, 5 to7 and 12 USDX to 18', '5 AA 7, 5 aa7 aaa 12 AAAA aa 18'],
     ['5. to 7 and 12 USDEUR to 18', '5. aa 7 aaa 12 AAAAAA aa 18'],
+    ['5 %%%%% to 7 and 5 %%%%%% to 7', '5 %%%%% to 7 aaa 5 %%%%%% aa 7'],
     ['', ''],
   ];
   for (const [input, expected] of CASES) {
@@ -80,18 +81,18 @@
   eq('redacted text: a value that is not text is null', redactedText(1234), null);
 })();
 
-// A run of marks before the range word can split into marks in more than one
-// way, so each head below would take a time that doubles with each mark if
-// the kept-word patterns read a run of any length.
-(function redactedTextTimeOnRunsOfMarks() {
-  const HEADS = [['"XCG "', 'XCG '], ['"R$ "', 'R$ '], ['a space', ' '], ['"% "', '% ']];
-  for (const [label, unit] of HEADS) {
-    const head = unit.repeat(Math.ceil(92 / unit.length));
-    const started = Date.now();
-    for (let i = 0; i < 100; i++) redactedText(head);
-    eq(`redacted text: 100 texts of ${label} repeated to 92 characters redact in under a second`,
-      Date.now() - started < 1000, true);
+// "XCG" is a currency sign and a currency code, so each one in a run of
+// marks matches two ways. With no limit on the marks read before the range
+// word, the time to redact the text below doubles with each "XCG".
+(function redactedTextTimeOnARunOfMarks() {
+  const head = 'XCG '.repeat(23);
+  const started = Date.now();
+  let redactedCount = 0;
+  while (redactedCount < 100 && Date.now() - started < 1000) {
+    redactedText(head);
+    redactedCount++;
   }
+  eq('redacted text: 100 texts of "XCG " repeated to 92 characters redact in under a second', redactedCount, 100);
 })();
 
 // --- lib/dr-capture: the settings, version, and plain kinds keep a value of their kind alone ---
