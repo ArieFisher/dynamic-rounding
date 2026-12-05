@@ -236,8 +236,8 @@ function redactionFixtureState(cells) {
     errorState: {
       hasError: true, count: 1,
       rows: [{ at: '2026-12-02T10:00:00.000Z', level: 'warn',
-        text: 'Dynamic Rounding: placement record · error: TypeError',
-        stack: '    at readPlacement (chrome-extension://abc/table-pillbox-view.js:12:3)' }],
+        text: 'Dynamic Rounding: error · step: probe · error: TypeError',
+        stack: '    at probe (chrome-extension://abc/content.js:12:3)' }],
     },
     log: {
       rows: [
