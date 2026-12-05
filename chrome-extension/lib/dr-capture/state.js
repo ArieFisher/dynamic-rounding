@@ -102,7 +102,7 @@ function collectCaptureState(subject, deps) {
     try {
       record.placement = placementFor(subject);
     } catch (e) {
-      DR_LOG.warnError('placement record', e);
+      DR_LOG.warnErrorQuietly('placement record', e);
       record.placement = null;
     }
     return record;
