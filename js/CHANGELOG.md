@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.6.20] - 2026-12-05
+
 ### Changed
 
 - **A number with a base prefix stays as written**: a number in base 16, 8, or 2, written with its prefix, is an identifier shape, and its digits are not decimal digits.
