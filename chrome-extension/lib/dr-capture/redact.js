@@ -35,9 +35,6 @@
 
 // Layout needs a cell's length, not a paragraph.
 const REDACTED_TEXT_LIMIT = 80;
-// An estimate: enough cells to show a table's shape. The row and column counts
-// hold the table's full size.
-const REDACTED_CELL_CAP = 2000;
 // An estimate: a capture of mostly Latin text stays near one megabyte once
 // encoded. A character outside ASCII takes up to three bytes, so a capture of
 // symbols and digits from other scripts can reach about two megabytes.
@@ -187,12 +184,15 @@ const REDACTION_SHAPE = /* redaction-shape:begin */ {
 // The words the classification ladder reads, from the number library's own
 // lists: one pattern for the words the library writes in lower case and reads
 // in any case (the month names, the "ISBN" word, "localhost", and the starts
-// of a web address), and one for the rest. Three single letters have no list,
+// of a web address), and one for the rest. Four single letters have no list,
 // so each stays only in the shape the ladder reads it in: an exponent's "E"
 // between a number's digits, which the number reader's conversion reads; an
 // ISO date-time's "Z" after a clock time (ISO_DATE_TIME_RE in the date file);
-// and an ISBN-10's check letter after nine digits (ISBN_BODY_PATTERN in the
-// identifier file). An ISO date-time's "T" stays as a magnitude suffix.
+// an ISBN-10's check letter after nine digits (ISBN_BODY_PATTERN in the
+// identifier file); and the letter of a base prefix (BASE_PREFIX_FORMS in
+// the identifier file). An ISO date-time's "T" stays as a magnitude suffix.
+// The last test group of the redaction tests checks this list against the
+// ladder.
 //
 // Built on the first call. The build takes about a millisecond, which a page
 // that submits nothing never spends.
@@ -214,6 +214,14 @@ function keptWords() {
       // After a clock time and its fraction of a second.
       '|(?<=:\\d{2}(?:' + ISO_FRACTION_SOURCE + ')?)Z(?!\\p{L})' +
       '|(?<=' + ISBN_10_DIGITS_PATTERN + ')[xX](?!\\p{L})' +
+      // The letter of a base prefix, in a number of that base ("0x1E5"). A
+      // redacted hex letter is "A" or "a", which is a hex digit too.
+      BASE_PREFIX_FORMS.map(([letter, digits]) =>
+        '|(?<=' + SPAN_START + '0)' + letter + '(?=' + digits + SPAN_END + ')').join('') +
+      // The range word between two numbers, each with the marks it carries
+      // ("$12m to 18m", "(12) to (18)%").
+      '|(?<=\\p{Nd}' + SUFFIX_AFTER_DIGITS + '[^\\p{L}\\p{Nd}\\s]{0,3}\\s)' + RANGE_WORD +
+        '(?=\\s[^\\p{L}\\p{Nd}\\s]{0,3}\\p{Nd})' +
       '|(?<=\\p{Nd} ?)(?:' + suffixes.join('|') + ')(?!\\p{L})' +
       // The quarter's "Q" before its digit.
       '|(?<!\\p{L})[Qq](?=[1-4](?!\\p{Nd}))', 'gu'),
@@ -385,20 +393,14 @@ function hostOf(url) {
 }
 
 function redactCapture(captureState, {
-  subjectIndex, trigger, version, mark, remarks, screenshot, elementChain, elementChainCut, seed,
+  trigger, version, mark, remarks, screenshot, elementChain, elementChainCut, seed,
 }) {
-  const table = typeof subjectIndex === 'number' ? captureState.tables[subjectIndex] || null : null;
-  const cells = table && Array.isArray(table.cells) ? table.cells : null;
-  const subject = table && Object.assign({}, table, {
-    cells: cells && cells.slice(0, REDACTED_CELL_CAP),
-    cellsCut: cells && cells.length > REDACTED_CELL_CAP ? 'cell-cap' : null,
-  });
   const page = captureState.page || {};
   const redacted = redactByShape(REDACTION_SHAPE.capture, {
     shapeVersion: REDACTION_SHAPE.shapeVersion,
     version,
     page: { host: hostOf(page.url), viewport: page.viewport },
-    subject,
+    subject: captureState.subject,
     trigger,
     mark,
     remarks,

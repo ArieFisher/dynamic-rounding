@@ -103,34 +103,23 @@
   DR_MODEL.unregisterTable(table);
 })();
 
-// --- content.js: the capture state holds the page's address and the registry ---
-
-// The shared DR_MODEL holds stand-in tables from earlier sections that draw
-// no box, so their placement read throws and writes a warn row. The tests
-// that count rows over the whole registry pass this placement read instead.
-const NO_PLACEMENT = { placementFor: () => null };
+// --- content.js: the capture state holds the page's address and the subject ---
 
 (function contentScriptCaptureState() {
-  // The shared DR_MODEL still holds stub tables registered by earlier test
-  // sections (the suite never unregisters them), so these assertions hold no
-  // absolute table count.
-  const state = readCaptureState(NO_PLACEMENT);
-  eq('capture state: the content script\'s capture state holds the page, the tables, and the error state',
-    [Object.keys(state).sort(), Object.keys(state.page).sort(), Array.isArray(state.tables)],
-    [['errorState', 'page', 'tables'], ['url', 'viewport'], true]);
+  const noSubject = readCaptureState(null);
+  eq('capture state: with no subject, the content script\'s capture state holds the page, a null subject, and the error state',
+    [Object.keys(noSubject).sort(), Object.keys(noSubject.page).sort(), noSubject.subject],
+    [['errorState', 'page', 'subject'], ['url', 'viewport'], null]);
 
   const table = makeTablePillboxTestTable([
     [{ tag: 'td', text: '8,584,629' }, { tag: 'td', text: '286' }],
   ]);
   DR_MODEL.registerTable(table);
   try {
-    // The content script's own placement read runs here; the stand-in
-    // tables from earlier sections leave warn rows, which this test reads
-    // past.
-    const mine = readCaptureState().tables[DR_MODEL.getRegisteredTables().indexOf(table)];
-    eq('capture state: the content script passes its placement read, so a registered table holds its placement record',
+    const mine = readCaptureState(table).subject;
+    eq('capture state: the content script passes its placement read, so the subject holds its placement record',
       mine.placement && mine.placement.tableBox.top, 100);
-    eq('capture state: a registered native table serializes with its kind and its cells',
+    eq('capture state: a native table as the subject serializes with its kind and its cells',
       { kind: mine.kind, cellTexts: mine.cells.map((c) => c.text) },
       { kind: 'native', cellTexts: ['8,584,629', '286'] });
   } finally {
@@ -151,8 +140,7 @@ const NO_PLACEMENT = { placementFor: () => null };
   ]);
   DR_MODEL.registerTable(table);
   try {
-    const state = collectCaptureState({ model: DR_MODEL, adapterFor: (t) => makeAdapter(t) });
-    const record = state.tables[DR_MODEL.getRegisteredTables().indexOf(table)];
+    const record = collectCaptureState(table).subject;
     eq('#330: a table whose every row holds a merged cell records columnCount 3',
       record.columnCount, 3);
     eq('#330: the capture state records each cell at its grid column',
@@ -167,8 +155,7 @@ const NO_PLACEMENT = { placementFor: () => null };
   const [a] = grid.cellEls;
   try {
     roundTable(grid.wrapperEl, PATCH_GRID_OPTS);
-    const state = collectCaptureState({ model: DR_MODEL, adapterFor: (t) => makeAdapter(t) });
-    const tableRec = state.tables[DR_MODEL.getRegisteredTables().indexOf(grid.wrapperEl)];
+    const tableRec = collectCaptureState(grid.wrapperEl).subject;
     const cellRec = tableRec.cells.find((cell) => cell.row === 0 && cell.col === 0);
     eq('grid patch capture: a patched grid cell carries its original text',
       cellRec.original, ' 8,584,629 ');
@@ -247,18 +234,17 @@ const NO_PLACEMENT = { placementFor: () => null };
   const originals = new Map([[a1, '98,765']]);
   const tableSettings = new Map([[tableA, { offsetTop: -1, enabled: true }]]);
   const maxMags = new Map([[tableB, 4]]);
-  const model = makeCaptureModel([tableA, tableB],
-    { originals, tableSettings, maxMags });
+  const deps = { model: makeCaptureModel({ originals, tableSettings, maxMags }), adapterFor: captureAdapterFor };
 
-  const state = collectCaptureState({ model, adapterFor: captureAdapterFor });
+  const state = collectCaptureState(tableA, deps);
+  const recB = collectCaptureState(tableB, deps).subject;
 
-  eq('capture-state: the state holds the tables and the error state alone',
-    Object.keys(state).sort(), ['errorState', 'tables']);
-  eq('capture-state: a table with no settings of its own carries the shipped defaults',
-    state.tables[1].settings, Object.assign({}, DR_DEFAULTS));
-  eq('capture-state: every registered table is serialized', state.tables.length, 2);
+  eq('capture-state: the state holds the subject and the error state alone',
+    Object.keys(state).sort(), ['errorState', 'subject']);
+  eq('capture-state: a subject with no settings of its own carries the shipped defaults',
+    recB.settings, Object.assign({}, DR_DEFAULTS));
 
-  const recA = state.tables[0];
+  const recA = state.subject;
   eq('capture-state: a simplified native table of three rows and two columns serializes as kind native with its own settings and counts 3 and 2',
     {
       kind: recA.kind,
@@ -286,36 +272,52 @@ const NO_PLACEMENT = { placementFor: () => null };
   eq('capture-state: no cell record carries an outside field',
     recA.cells.filter((cell) => Object.prototype.hasOwnProperty.call(cell, 'isOutside')).length, 0);
 
-  const recB = state.tables[1];
   eq('capture-state: a grid serializes as kind grid with its frozen max magnitude',
     { kind: recB.kind, maxMagnitude: recB.maxMagnitude }, { kind: 'grid', maxMagnitude: 4 });
 
-  // Empty registry: the state holds no table.
-  const emptyState = collectCaptureState({
-    model: makeCaptureModel([]),
-    adapterFor: captureAdapterFor,
-  });
-  eq('capture-state: an empty registry serializes as no tables', emptyState.tables, []);
+  eq('capture-state: with no subject, the state holds a null subject',
+    collectCaptureState(null, deps).subject, null);
 
-  const throwingAdapterFor = () => ({
-    isGrid: () => false,
-    getRows: () => { throw new Error('hostile walk'); },
-  });
-  let errState = null;
+  let errSubject = null;
   const walkRows = logRowsDuring(() => {
-    errState = collectCaptureState({
-      model: makeCaptureModel([{}, tableB]),
-      adapterFor: (t) => (t === tableB ? captureAdapterFor(t) : throwingAdapterFor()),
-    });
+    errSubject = collectCaptureState({}, {
+      model: makeCaptureModel(),
+      adapterFor: () => ({ isGrid: () => false, getRows: () => { throw new Error('hostile walk'); } }),
+    }).subject;
   });
-  eq('capture-state: a table whose walk throws serializes as a record of kind unknown with no cells and no counts',
-    errState.tables[0],
-    { kind: 'unknown', settings: null, maxMagnitude: null, rowCount: null, columnCount: null, cells: [], placement: null });
-  eq('capture-state: a table whose walk throws writes one debug row holding the step and the error type',
+  eq('capture-state: a subject whose walk throws serializes as a record of kind unknown with no cells and no counts',
+    errSubject,
+    { kind: 'unknown', settings: null, maxMagnitude: null, rowCount: null, columnCount: null, cells: [], cellsCut: null, placement: null });
+  eq('capture-state: a subject whose walk throws writes one debug row holding the step and the error type',
     [walkRows, DR_LOG.copyBuffer().rows.slice(-1)[0].level],
     [['Dynamic Rounding: error · step: capture cells · error: Error'], 'debug']);
-  eq('capture-state: the tables after a throwing one still serialize in full',
-    errState.tables[1].cells.length, 1);
+})();
+
+// The cell walk stops at the capture's cell cap, so one capture reads a
+// bounded part of the page.
+(function captureStateStopsItsCellWalkAtTheCap() {
+  const subjectOf = (rowCount, cellsPerRow) => {
+    const reads = { cells: 0 };
+    const table = { _rows: Array.from({ length: rowCount }, () => ({
+      cells: Array.from({ length: cellsPerRow }, () => ({
+        el: makeCaptureCellEl(false),
+        get text() { reads.cells++; return '42'; },
+      })),
+    })) };
+    const record = collectCaptureState(table, { model: makeCaptureModel(), adapterFor: captureAdapterFor }).subject;
+    return [record.cells.length, record.cellsCut, record.rowCount, record.columnCount, reads.cells];
+  };
+  const CASES = [
+    ['at the capture\'s cell cap', CAPTURE_CELL_CAP / 4, 4, [CAPTURE_CELL_CAP, null, CAPTURE_CELL_CAP / 4, 4, CAPTURE_CELL_CAP]],
+    ['one row past the capture\'s cell cap', CAPTURE_CELL_CAP / 4 + 1, 4,
+      [CAPTURE_CELL_CAP, 'cell-cap', CAPTURE_CELL_CAP / 4 + 1, 4, CAPTURE_CELL_CAP]],
+    ['of 100 rows, each 3 cells wider than the capture\'s cell cap', 100, CAPTURE_CELL_CAP + 3,
+      [CAPTURE_CELL_CAP, 'cell-cap', 100, CAPTURE_CELL_CAP, CAPTURE_CELL_CAP]],
+  ];
+  for (const [label, rowCount, cellsPerRow, expected] of CASES) {
+    eq(`capture-state: a subject ${label} gives its cells, its cut, its row count, its column count, and its count of cell texts read`,
+      subjectOf(rowCount, cellsPerRow), expected);
+  }
 })();
 
 // Each cell record carries its marker class flag. The comment beside the
@@ -329,9 +331,9 @@ const NO_PLACEMENT = { placementFor: () => null };
     { el: unmarked, text: 'Amount' },
     { el: lost, text: '99,000' },
   ] }] };
-  const model = makeCaptureModel([table], { originals: new Map([[marked, '98,765']]) });
+  const model = makeCaptureModel({ originals: new Map([[marked, '98,765']]) });
 
-  const cells = collectCaptureState({ model, adapterFor: captureAdapterFor }).tables[0].cells;
+  const cells = collectCaptureState(table, { model, adapterFor: captureAdapterFor }).subject.cells;
   eq('capture-state: a marked cell record carries wearsMarker true beside its original',
     { wearsMarker: cells[0].wearsMarker, original: cells[0].original },
     { wearsMarker: true, original: '98,765' });
@@ -350,7 +352,7 @@ const NO_PLACEMENT = { placementFor: () => null };
     hasError: true, count: 1,
     rows: [{ at: '2026-09-17T16:00:00.000Z', level: 'warn', text: 'probe', stack: '    at roundTable' }],
   };
-  const state = collectCaptureState({ model: makeCaptureModel([], { errorState }), adapterFor: () => null });
+  const state = collectCaptureState(null, { model: makeCaptureModel({ errorState }) });
   eq('capture-state: the state carries the model\'s error state', state.errorState, errorState);
 })();
 
@@ -379,65 +381,49 @@ const NO_PLACEMENT = { placementFor: () => null };
     ['TypeError', null, null]);
 })();
 
-// --- The capture state holds a placement record for each table ---
+// --- The capture state holds the subject's placement record ---
 
-(function captureState_placementRecordPerTable() {
-  const makeTable = (name, isGrid) => ({ _name: name, _isGrid: isGrid, _rows: [{ cells: [{ el: makeCaptureCellEl(false), text: '42' }] }] });
+(function captureState_subjectPlacementRecord() {
+  const makeTable = (isGrid) => ({ _isGrid: isGrid, _rows: [{ cells: [{ el: makeCaptureCellEl(false), text: '42' }] }] });
+  const deps = { model: makeCaptureModel(), adapterFor: captureAdapterFor };
 
-  // Two tables, each with a box inside the page body: the default placement
-  // read runs on both.
-  const body = { _name: 'body', parentElement: null };
+  // A subject of each table kind, each with a box inside the page body, so
+  // the view's own placement read runs on it.
+  const body = { parentElement: null };
   const boxOf = (top) => () => ({ top, left: 10, right: 410, bottom: top + 100, width: 400, height: 100 });
-  const native = Object.assign(makeTable('native', false), { parentElement: body, getBoundingClientRect: boxOf(50) });
-  const grid = Object.assign(makeTable('grid', true), { parentElement: body, getBoundingClientRect: boxOf(300) });
   const origBody = global.document.body;
   global.document.body = body;
-  let state;
   try {
-    state = collectCaptureState({ model: makeCaptureModel([native, grid]), adapterFor: captureAdapterFor, placementFor: readTablePillboxPlacement });
+    for (const [kind, isGrid, top] of [['native table', false, 50], ['grid', true, 300]]) {
+      const table = Object.assign(makeTable(isGrid), { parentElement: body, getBoundingClientRect: boxOf(top) });
+      const placement = collectCaptureState(table, Object.assign({ placementFor: readTablePillboxPlacement }, deps)).subject.placement;
+      eq(`capture-state: a ${kind} as the subject holds a placement record with every field, and its own box`,
+        [placement && Object.keys(placement), placement && placement.tableBox.top],
+        [['shown', 'hiddenReason', 'spot', 'lastSpot', 'drawnBox', 'tableBox', 'chain', 'chainCut'], top]);
+    }
   } finally {
     global.document.body = origBody;
   }
-  eq('capture-state: a capture of two registered tables holds a placement record for each, with every field',
-    state.tables.map((t) => t.placement && Object.keys(t.placement)),
-    [['shown', 'hiddenReason', 'spot', 'lastSpot', 'drawnBox', 'tableBox', 'chain', 'chainCut'],
-     ['shown', 'hiddenReason', 'spot', 'lastSpot', 'drawnBox', 'tableBox', 'chain', 'chainCut']]);
-  eq('capture-state: each placement record holds its own table\'s box',
-    state.tables.map((t) => t.placement.tableBox.top), [50, 300]);
-  eq('capture-state: with no placement read passed in, every table records no placement',
-    collectCaptureState({ model: makeCaptureModel([native]), adapterFor: captureAdapterFor }).tables[0].placement, null);
+  eq('capture-state: with no placement read passed in, the subject records no placement',
+    collectCaptureState(makeTable(false), deps).subject.placement, null);
 
-  // A placement read that throws for the first table: that table holds a
-  // null record and a warn row; its cells and the second table still
-  // serialize.
-  let thrownState;
+  let thrown;
   const rows = logRowsDuring(() => {
-    thrownState = collectCaptureState({
-      model: makeCaptureModel([native, grid]),
-      adapterFor: captureAdapterFor,
-      placementFor: (table) => {
-        if (table === native) throw new TypeError('no box');
-        return { shown: false };
-      },
-    });
+    thrown = collectCaptureState(makeTable(false),
+      Object.assign({ placementFor: () => { throw new TypeError('no box'); } }, deps)).subject;
   });
-  eq('capture-state: a table whose placement read throws holds a null placement record and keeps its cells',
-    [thrownState.tables[0].placement, thrownState.tables[0].cells.length, thrownState.tables[0].kind],
-    [null, 1, 'native']);
-  eq('capture-state: the other table still serializes with its placement record',
-    [thrownState.tables[1].kind, thrownState.tables[1].placement], ['grid', { shown: false }]);
+  eq('capture-state: a subject whose placement read throws holds a null placement record and keeps its cells',
+    [thrown.placement, thrown.cells.length, thrown.kind], [null, 1, 'native']);
   eq('capture-state: the thrown placement read writes one warn row naming the step and the error type',
     rows, ['Dynamic Rounding: error · step: placement record · error: TypeError']);
 
-  // A table whose cell walk throws still carries its placement record.
-  const broken = { _name: 'broken' };
-  const brokenState = collectCaptureState({
-    model: makeCaptureModel([broken]),
+  const broken = collectCaptureState({}, {
+    model: makeCaptureModel(),
     adapterFor: () => { throw new Error('walk failed'); },
     placementFor: () => ({ shown: true }),
-  });
-  eq('capture-state: a table whose cell walk throws keeps its placement record',
-    [brokenState.tables[0].kind, brokenState.tables[0].placement], ['unknown', { shown: true }]);
+  }).subject;
+  eq('capture-state: a subject whose cell walk throws keeps its placement record',
+    [broken.kind, broken.placement], ['unknown', { shown: true }]);
 })();
 
 // --- The page entry holds the window's size and scroll offset ---
@@ -447,7 +433,7 @@ const NO_PLACEMENT = { placementFor: () => null };
   Object.assign(global.window, { innerWidth: 1280, innerHeight: 720, scrollX: 15, scrollY: 2400 });
   try {
     eq('capture state: the page entry holds the window\'s size and scroll offset',
-      readCaptureState(NO_PLACEMENT).page.viewport,
+      readCaptureState(null).page.viewport,
       { width: 1280, height: 720, scrollX: 15, scrollY: 2400 });
   } finally {
     ['innerWidth', 'innerHeight', 'scrollX', 'scrollY'].forEach((k, i) => { global.window[k] = saved[i]; });

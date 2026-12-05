@@ -3893,13 +3893,12 @@ function makeCaptureCellEl(marked) {
   return { classList: { contains: (c) => marked && c === SIMPLIFIED_CLASS } };
 }
 
-// An application model holding the given tables. Each option is optional:
-// errorState, and three Maps: tableSettings and maxMags keyed by table,
-// originals keyed by cell element. A table with no
-// settings of its own reads the shipped defaults, as in the real model.
-function makeCaptureModel(tables, opts = {}) {
+// An application model for the capture state serializer. Each option is
+// optional: errorState, and three Maps: tableSettings and maxMags keyed by
+// table, originals keyed by cell element. A table with no settings of its
+// own reads the shipped defaults, as in the real model.
+function makeCaptureModel(opts = {}) {
   return {
-    getRegisteredTables: () => tables,
     getErrorState: () => opts.errorState || { hasError: false, count: 0, rows: [] },
     getTableSettings: (t) => opts.tableSettings?.get(t) || Object.assign({}, DR_DEFAULTS),
     getTableMaxMagnitude: (t) => opts.maxMags?.get(t) ?? null,

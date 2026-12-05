@@ -650,7 +650,8 @@ const MARKED_NUMBER = PURE_LEAD_PATTERN + DIGIT_RUN_PATTERN + SUFFIX_AFTER_DIGIT
 // sets "to" apart as a word. With a second place for the same whitespace,
 // the regular expression engine tests every split of the run on a failed
 // match, in time that grows with the cube of the run's length.
-const RANGE_JOIN = '(?:-|' + DASH_CLASS + '|\\sto(?=\\s))';
+const RANGE_WORD = 'to';
+const RANGE_JOIN = '(?:-|' + DASH_CLASS + '|\\s' + RANGE_WORD + '(?=\\s))';
 // The sign before the digits: in the number's own leading run, or before the
 // range's far end, or after it (that end's trailing run then holds the sign).
 const signBeforeDigitsRe = (sign) => new RegExp(sign +
@@ -1353,7 +1354,8 @@ const LEADING_ZERO_PATTERN = `0\\d+${NOT_PART_OF_A_LARGER_NUMBER}`;
 // for a value a machine reads, and its digits are not decimal digits. The
 // number reader's conversion reads the prefix, so without this shape a cell
 // of "0x1E5" would read as 485.
-const BASE_PREFIX_NUMBER_PATTERN = '0(?:[xX][0-9a-fA-F]+|[oO][0-7]+|[bB][01]+)';
+const BASE_PREFIX_FORMS = [['[xX]', '[0-9a-fA-F]+'], ['[oO]', '[0-7]+'], ['[bB]', '[01]+']];
+const BASE_PREFIX_NUMBER_PATTERN = '0(?:' + BASE_PREFIX_FORMS.map(([letter, digits]) => letter + digits).join('|') + ')';
 
 // The {start, end} of every run the pattern that finds a number inside text
 // (numbers-in-text.js) takes as one number, in text order. That pattern is

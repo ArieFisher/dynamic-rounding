@@ -269,7 +269,8 @@ const MARKED_NUMBER = PURE_LEAD_PATTERN + DIGIT_RUN_PATTERN + SUFFIX_AFTER_DIGIT
 // sets "to" apart as a word. With a second place for the same whitespace,
 // the regular expression engine tests every split of the run on a failed
 // match, in time that grows with the cube of the run's length.
-const RANGE_JOIN = '(?:-|' + DASH_CLASS + '|\\sto(?=\\s))';
+const RANGE_WORD = 'to';
+const RANGE_JOIN = '(?:-|' + DASH_CLASS + '|\\s' + RANGE_WORD + '(?=\\s))';
 // The sign before the digits: in the number's own leading run, or before the
 // range's far end, or after it (that end's trailing run then holds the sign).
 const signBeforeDigitsRe = (sign) => new RegExp(sign +

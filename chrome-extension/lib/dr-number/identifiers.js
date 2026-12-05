@@ -228,7 +228,8 @@ const LEADING_ZERO_PATTERN = `0\\d+${NOT_PART_OF_A_LARGER_NUMBER}`;
 // for a value a machine reads, and its digits are not decimal digits. The
 // number reader's conversion reads the prefix, so without this shape a cell
 // of "0x1E5" would read as 485.
-const BASE_PREFIX_NUMBER_PATTERN = '0(?:[xX][0-9a-fA-F]+|[oO][0-7]+|[bB][01]+)';
+const BASE_PREFIX_FORMS = [['[xX]', '[0-9a-fA-F]+'], ['[oO]', '[0-7]+'], ['[bB]', '[01]+']];
+const BASE_PREFIX_NUMBER_PATTERN = '0(?:' + BASE_PREFIX_FORMS.map(([letter, digits]) => letter + digits).join('|') + ')';
 
 // The {start, end} of every run the pattern that finds a number inside text
 // (numbers-in-text.js) takes as one number, in text order. That pattern is
