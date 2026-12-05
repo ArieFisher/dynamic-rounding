@@ -50,12 +50,12 @@ async function openSidebarOnTab(tabId) {
   }
 }
 
-// One submit, for every trigger: pulls a redacted capture from the tab and
+// One submit, for every trigger: pulls a capture from the tab and
 // writes it to the inbox. Returns a thenable that settles with the outcome:
 // 'off' below minMode, the lowest feedback mode that runs the pull;
 // 'no-inbox'; 'no-capture'; 'uploaded'; or 'failed'.
 //
-// A redacted capture is absent on a null answer, from the content script's
+// A capture is absent on a null answer, from the content script's
 // per-page cap, and on no answer: no content script in that tab, or a responder
 // that failed.
 //
@@ -74,10 +74,10 @@ function submitCapture(tabId, request, minMode, screenshotDataUrl) {
     }
     const withVersion = Object.assign({ version: chrome.runtime.getManifest().version }, request);
     return new Promise((resolve) => {
-      DR_BUS.request('request:redactedCapture', withVersion, resolve, { tabId });
+      DR_BUS.request('request:capture', withVersion, resolve, { tabId });
     }).then((capture) => {
       if (!capture) {
-        DR_LOG.debug(DR_LOG.formatRow('no redacted capture'));
+        DR_LOG.debug(DR_LOG.formatRow('no capture'));
         return 'no-capture';
       }
       return uploadSubmit(inbox, capture, screenshotDataUrl);
@@ -95,8 +95,8 @@ const INBOX_REPO_PATTERN = /^[A-Za-z0-9-]+\/(?!\.\.?$)[A-Za-z0-9._-]+$/;
 // arrive"), so a slow inbox ends in the failed outcome, not in a stopped
 // worker. One submit's calls share the limit, so the sidebar's wait
 // (SUBMIT_WAIT_MS in sidebar.js) covers a submit with a screenshot too. An
-// estimate: a redacted capture stays near one megabyte and under about two
-// (see REDACTED_CAPTURE_CHAR_CAP), which GitHub takes well within this time.
+// estimate: a capture stays near one megabyte and under about two
+// (see CAPTURE_CHAR_CAP), which GitHub takes well within this time.
 const INBOX_UPLOAD_TIMEOUT_MS = 25000;
 
 function inboxOf(config) {
@@ -145,7 +145,7 @@ function uploadInboxFile(inbox, signal, path, contentBase64, uploadedEvent, char
       'X-GitHub-Api-Version': '2022-11-28',
       'Content-Type': 'application/json',
     },
-    body: JSON.stringify({ message: 'Add a redacted capture', content: contentBase64 }),
+    body: JSON.stringify({ message: 'Add a capture', content: contentBase64 }),
     signal,
   }).then((response) => {
     if (response.status === 201) {
@@ -160,14 +160,14 @@ function uploadInboxFile(inbox, signal, path, contentBase64, uploadedEvent, char
   });
 }
 
-// The redacted capture goes first, and the screenshot, when the sidebar sent
+// The capture goes first, and the screenshot, when the sidebar sent
 // one, goes beside it under the same name. The outcome is the last call's.
 function uploadSubmit(inbox, capture, screenshotDataUrl) {
   const path = inboxPath(new Date());
   const body = JSON.stringify(capture);
   const image = jpegBase64Of(screenshotDataUrl);
   const limit = AbortSignal.timeout(INBOX_UPLOAD_TIMEOUT_MS);
-  return uploadInboxFile(inbox, limit, path + '.json', base64Utf8(body), 'redacted capture uploaded', body.length)
+  return uploadInboxFile(inbox, limit, path + '.json', base64Utf8(body), 'capture uploaded', body.length)
     .then((outcome) => (outcome === 'uploaded' && image
       ? uploadInboxFile(inbox, limit, path + '.jpg', image, 'screenshot uploaded', image.length)
       : outcome));
@@ -194,7 +194,7 @@ DR_BUS.subscribe('state:placementFault', (fault, meta) => {
 
 // The content script runs in the top frame alone, so after a right-click in an
 // embedded frame, the right-click the content script last recorded sits on
-// another spot, and the redacted capture would hold the wrong table. Chrome's
+// another spot, and the capture would hold the wrong table. Chrome's
 // documentation, read 2026-12-02:
 //   contextMenus, OnClickData.frameId: "The ID of the frame of the element
 //   where the context menu was clicked, if it was in a frame." frameUrl has

@@ -152,8 +152,8 @@ function ensureTablePillboxStyleInjected() {
 
 // Calls visit on each ancestor of start, from its parent up, and stops when
 // visit returns true. isTablePillboxSpotClipped and readTablePillboxPlacement
-// pass a table; readElementChain in content.js, which builds the redacted
-// capture's element chain, passes the right-clicked element. The walk follows
+// pass a table; readElementChain in content.js, which builds the capture's
+// element chain, passes the right-clicked element. The walk follows
 // parentElement alone, so it ends at a shadow root, and it stops at the page
 // body, whose overflow the window scroll covers. Returns true when the cap left
 // ancestors unread. It builds no list, because the positioning runs it on

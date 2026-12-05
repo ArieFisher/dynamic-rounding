@@ -75,7 +75,7 @@ Search for code that breaks these principles:
 
 A cleanup is Group A only if all of these hold. Otherwise it is Group B, a decision for the product manager.
 
-1. Nothing visible changes. This includes redacted captures, debug rows, behavior when an operation fails, and how code outside the repo calls a function, such as a Sheets formula or a Python script.
+1. Nothing visible changes. This includes captures, debug rows, behavior when an operation fails, and how code outside the repo calls a function, such as a Sheets formula or a Python script.
 2. No architecture question: no state or logic moves between the view, the controller, and the model, and no change to which part writes to which.
 3. No design question: nothing departs from a rule in `docs/design.md`. Fixing a sentence to match the code is allowed.
 
