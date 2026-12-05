@@ -276,12 +276,15 @@ function toNumber(value) {
   }
   if (typeof value === "string") {
     const marks = numberFormat();
-    const digits = FIRST_TO_LAST_DIGIT_REGEX.exec(value);
-    if (digits && digits[0].search(CLEAN_REGEX) !== -1) return null;
-    const cleaned = value
-      .replace(DASH_REGEX, "-")
-      .replace(CLEAN_REGEX, "")
-      .replace(PARENS_REGEX, "-$1");
+    const dashed = value.replace(DASH_REGEX, "-");
+    const stripped = dashed.replace(CLEAN_REGEX, "");
+    // Asked only of a text that lost a format mark, so a text with none is
+    // scanned once.
+    if (stripped.length !== dashed.length) {
+      const digits = FIRST_TO_LAST_DIGIT_REGEX.exec(value);
+      if (digits && digits[0].search(CLEAN_REGEX) !== -1) return null;
+    }
+    const cleaned = stripped.replace(PARENS_REGEX, "-$1");
     if (cleaned === "") return null;
     if (!isNumberShape(cleaned, marks)) return null;
     const ungrouped = cleaned.split(marks.group).join("").replace(/\s+/g, "");
