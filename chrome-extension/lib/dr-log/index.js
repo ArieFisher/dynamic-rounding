@@ -7,9 +7,9 @@
  * Each context evaluates this file separately, so each holds its own buffer.
  * The content script loads it from the manifest, directly after constants.js,
  * so every later file can log. The sidebar loads it from a script tag, and the
- * service worker imports it. No capture carries a buffer copy: a redacted
- * capture holds the error state's rows, which the controller records through
- * a row listener, and the test suites read the buffer.
+ * service worker imports it. A capture holds a copy of the content script's
+ * buffer (lib/dr-capture/state.js), beside the error state's rows, which the
+ * controller records through a row listener.
  *
  * record() also writes each row's full, uncut text to the console.
  *
@@ -49,16 +49,17 @@ const DR_LOG = (function () {
   }
 
   function copyRow(row) {
-    return { at: row.at, level: row.level, text: row.text, stack: row.stack };
+    return { at: row.at, level: row.level, text: row.text, stack: row.stack, quiet: row.quiet };
   }
 
-  function record(level, text, logCall) {
+  function record(level, text, logCall, quiet) {
     const asString = String(text);
     const row = {
       at: new Date().toISOString(),
       level,
       text: cutToLimit(asString),
       stack: ERROR_LEVELS.includes(level) ? stackTraceFrom(logCall) : null,
+      quiet: quiet === true,
     };
     rows.push(row);
     if (rows.length > ROW_LIMIT) {
@@ -117,14 +118,26 @@ const DR_LOG = (function () {
     return thrown instanceof Error ? thrown.name : null;
   }
 
+  function errorRow(step, thrown) {
+    return formatRow('error', { step, error: errorType(thrown) });
+  }
+
   // Calls record() rather than warn(), so the stack trace starts at this
   // function's caller and not at this function.
   function warnError(step, thrown) {
-    record('warn', formatRow('error', { step, error: errorType(thrown) }), warnError);
+    record('warn', errorRow(step, thrown), warnError);
+  }
+
+  // A quiet row is an extension error the person can do nothing about, by
+  // the product manager's choice of 2026-12-05. The controller's row
+  // listener leaves it out of the error state, so no toast shows it, and a
+  // capture holds it among the buffer's rows.
+  function warnErrorQuietly(step, thrown) {
+    record('warn', errorRow(step, thrown), warnErrorQuietly, true);
   }
 
   return {
-    debug, info, warn, error, copyBuffer, onRow, formatRow, errorType, warnError,
+    debug, info, warn, error, copyBuffer, onRow, formatRow, errorType, warnError, warnErrorQuietly,
     ERROR_LEVELS: ERROR_LEVELS.slice(),
     TEXT_LIMIT,
   };

@@ -1814,14 +1814,16 @@ checkIndexDeclaresOnlyPackageObject('dr-capture', 'DR_CAPTURE');
     eq('dr-log: an error row carries the stack trace',
       /errorStackProbeCaller/.test(LOG.copyBuffer().rows.slice(-1)[0].stack || ''), true);
 
-    function failedStepProbeCaller() { LOG.warnError('probe step', new TypeError('x')); }
-    failedStepProbeCaller();
-    const failedStepRow = LOG.copyBuffer().rows.slice(-1)[0];
-    eq('dr-log: warnError writes a warn row naming the step and the error type',
-      [failedStepRow.level, failedStepRow.text],
-      ['warn', 'Dynamic Rounding: error · step: probe step · error: TypeError']);
-    eq('dr-log: the stack trace of a warnError row starts at its caller',
-      /failedStepProbeCaller/.test(String(failedStepRow.stack).split('\n')[0]), true);
+    for (const [name, quiet] of [['warnError', false], ['warnErrorQuietly', true]]) {
+      function failedStepProbeCaller() { LOG[name]('probe step', new TypeError('x')); }
+      failedStepProbeCaller();
+      const failedStepRow = LOG.copyBuffer().rows.slice(-1)[0];
+      eq('dr-log: ' + name + ' writes a warn row holding the step and the error type, with quiet ' + quiet,
+        [failedStepRow.level, failedStepRow.text, failedStepRow.quiet],
+        ['warn', 'Dynamic Rounding: error · step: probe step · error: TypeError', quiet]);
+      eq('dr-log: the stack trace of a ' + name + ' row starts at its caller',
+        /failedStepProbeCaller/.test(String(failedStepRow.stack).split('\n')[0]), true);
+    }
     LOG.warnError('probe step');
     eq('dr-log: warnError with no thrown value leaves the error label out',
       LOG.copyBuffer().rows.slice(-1)[0].text, 'Dynamic Rounding: error · step: probe step');

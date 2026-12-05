@@ -107,9 +107,9 @@
 
 (function contentScriptCaptureState() {
   const noSubject = readCaptureState(null);
-  eq('capture state: with no subject, the content script\'s capture state holds the page, a null subject, and the error state',
+  eq('capture state: with no subject, the content script\'s capture state holds the page, a null subject, the error state, and the log buffer',
     [Object.keys(noSubject).sort(), Object.keys(noSubject.page).sort(), noSubject.subject],
-    [['errorState', 'page', 'subject'], ['url', 'viewport'], null]);
+    [['errorState', 'log', 'page', 'subject'], ['url', 'viewport'], null]);
 
   const table = makeTablePillboxTestTable([
     [{ tag: 'td', text: '8,584,629' }, { tag: 'td', text: '286' }],
@@ -239,8 +239,8 @@
   const state = collectCaptureState(tableA, deps);
   const recB = collectCaptureState(tableB, deps).subject;
 
-  eq('capture-state: the state holds the subject and the error state alone',
-    Object.keys(state).sort(), ['errorState', 'subject']);
+  eq('capture-state: the state holds the subject, the error state, and the log buffer alone',
+    Object.keys(state).sort(), ['errorState', 'log', 'subject']);
   eq('capture-state: a subject with no settings of its own carries the shipped defaults',
     recB.settings, Object.assign({}, DR_DEFAULTS));
 
@@ -278,19 +278,26 @@
   eq('capture-state: with no subject, the state holds a null subject',
     collectCaptureState(null, deps).subject, null);
 
-  let errSubject = null;
+  let errState = null;
+  const errorsBefore = DR_MODEL.getErrorState().count;
   const walkRows = logRowsDuring(() => {
-    errSubject = collectCaptureState({}, {
+    errState = collectCaptureState({}, {
       model: makeCaptureModel(),
       adapterFor: () => ({ isGrid: () => false, getRows: () => { throw new Error('hostile walk'); } }),
-    }).subject;
+    });
   });
+  const WALK_ROW = 'Dynamic Rounding: error · step: capture cells · error: Error';
   eq('capture-state: a subject whose walk throws serializes as a record of kind unknown with no cells and no counts',
-    errSubject,
+    errState.subject,
     { kind: 'unknown', settings: null, maxMagnitude: null, rowCount: null, columnCount: null, cells: [], cellsCut: null, placement: null });
-  eq('capture-state: a subject whose walk throws writes one debug row holding the step and the error type',
-    [walkRows, DR_LOG.copyBuffer().rows.slice(-1)[0].level],
-    [['Dynamic Rounding: error · step: capture cells · error: Error'], 'debug']);
+  const lastRow = DR_LOG.copyBuffer().rows.slice(-1)[0];
+  eq('capture-state: a subject whose walk throws writes one quiet warn row holding the step and the error type',
+    [walkRows, lastRow.level, lastRow.quiet, typeof lastRow.stack],
+    [[WALK_ROW], 'warn', true, 'string']);
+  eq('capture-state: the quiet warn row adds nothing to the error state, so no toast shows it',
+    DR_MODEL.getErrorState().count - errorsBefore, 0);
+  eq('capture-state: the state\'s log buffer copy holds the row the subject\'s own read wrote, as its last row',
+    errState.log.rows.slice(-1)[0].text, WALK_ROW);
 })();
 
 // The comment on CAPTURE_CELL_CAP in lib/dr-capture/state.js holds the reason
@@ -362,6 +369,8 @@
   };
   const state = collectCaptureState(null, { model: makeCaptureModel({ errorState }) });
   eq('capture-state: the state carries the model\'s error state', state.errorState, errorState);
+  eq('capture-state: the state carries a copy of the log buffer: its rows, its dropped count, and its row limit',
+    state.log, DR_LOG.copyBuffer());
 })();
 
 // --- lib/dr-log: the row format ---

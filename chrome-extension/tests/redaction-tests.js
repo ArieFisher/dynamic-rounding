@@ -159,6 +159,7 @@
     [4, '2c098b6f3fece956e6d3087fc0c2e259c2b387eb38556502b6806de5b99fb4f8'],
     [5, 'ebc312f2222397d337d7b46bc7304a0b2bac16699dc8f1d6ea4494bb925e0011'],
     [6, '77e15939d49696942b8b56247d2f754b3e451b88742ad3bb3b1b978d8d5478c2'],
+    [7, 'f1d8ab7f6a2d24962884e6f03dd953fe250d67a6a95c586143a5bbfed5110941'],
   ];
   const sortedKeys = (value) => (value && typeof value === 'object' && !Array.isArray(value)
     ? Object.fromEntries(Object.keys(value).sort().map((key) => [key, sortedKeys(value[key])]))
@@ -238,6 +239,16 @@ function redactionFixtureState(cells) {
         text: 'Dynamic Rounding: placement record · error: TypeError',
         stack: '    at readPlacement (chrome-extension://abc/table-pillbox-view.js:12:3)' }],
     },
+    log: {
+      rows: [
+        { at: '2026-12-02T09:59:58.000Z', level: 'debug', text: 'Dynamic Rounding: activate', stack: null, quiet: false },
+        { at: '2026-12-02T10:00:00.000Z', level: 'warn',
+          text: 'Dynamic Rounding: error · step: capture cells · error: TypeError',
+          stack: '    at readCells (chrome-extension://abc/lib/dr-capture/state.js:41:21)', quiet: true },
+      ],
+      dropped: 3,
+      limit: 50,
+    },
   };
 }
 
@@ -279,6 +290,9 @@ function redactionStringsOf(value) {
       original: { text: '4,236,123', length: 9 }, wearsMarker: true });
   eq('redacted capture: the error state holds whether an error was recorded, how many, and the rows with their stack traces',
     redacted.errorState, redactionFixtureState().errorState);
+  eq('redacted capture: the log buffer holds its dropped count, its row limit, and each row\'s time, level, text, and stack trace',
+    redacted.log,
+    { rows: redactionFixtureState().log.rows.map(({ at, level, text, stack }) => ({ at, level, text, stack })), dropped: 3, limit: 50 });
   eq('redacted capture: a log row\'s level outside its word list is "other"',
     redactByShape('logRow', { at: 'x', level: 'loud', text: 'x', stack: null }).level, 'other');
   eq('redacted capture: the record holds the extension\'s version, and the subject its table settings and max magnitude',
@@ -316,7 +330,7 @@ function redactionStringsOf(value) {
     redactedTexts.filter((text) => /[^\P{L}Aa]/u.test(text)), []);
   const fixture = redactionFixtureState();
   const allowed = new Set(['shop.example.com', '4.12.0']
-    .concat(redactionStringsOf(fixture.subject.settings), redactionStringsOf(fixture.errorState.rows)));
+    .concat(redactionStringsOf(fixture.subject.settings), redactionStringsOf(fixture.errorState.rows), redactionStringsOf(fixture.log.rows)));
   eq('redacted capture: every string is a redacted text, a word from the redaction shape, the host, the version, a table setting, or a log row field',
     redactionStringsOf(redacted).filter((text) => !words.has(text) && !allowed.has(text) && !redactedTexts.includes(text)), []);
   eq('redacted capture: the cells hold redacted text for words in several scripts, and keep digits and symbols as written',
@@ -415,8 +429,9 @@ function redactionStringsOf(value) {
     native && native.subject.cells.map((cell) => cell.text.text),
     ['Aaaa', 'Aaaaa', 'Aaaa', '4,236,000', 'Aaaa', '81,200']);
   // A comparison test: the one difference is the table kind itself.
+  // Each capture's log rows hold the times of its own run.
   const withoutKind = (answer) => answer && Object.assign({}, answer,
-    { subject: Object.assign({}, answer.subject, { kind: null }), seed: null });
+    { subject: Object.assign({}, answer.subject, { kind: null }), seed: null, log: null });
   eq('redacted capture responder: the same values drawn as a native table and as a grid give the same redacted capture',
     withoutKind(grid), withoutKind(native));
   eq('redacted capture responder: the grid\'s subject is a grid', grid && grid.subject.kind, 'grid');

@@ -75,7 +75,7 @@ const REDACTED_HOST_LIMIT = 253;
 const REDACTED_HOST_PATTERN = /^(?:[a-z0-9-]+\.)*[a-z0-9-]+$|^\[[0-9a-f:.]+\]$/;
 
 const REDACTION_SHAPE = /* redaction-shape:begin */ {
-  "shapeVersion": 6,
+  "shapeVersion": 7,
   "records": {
     "box": { "fields": {
       "top": "number", "left": "number", "width": "number", "height": "number"
@@ -183,6 +183,9 @@ const REDACTION_SHAPE = /* redaction-shape:begin */ {
     "elementChainCut": "boolean",
     "errorState": { "fields": {
       "hasError": "boolean", "count": "number", "rows": { "list": "logRow" }
+    } },
+    "log": { "fields": {
+      "rows": { "list": "logRow" }, "dropped": "number", "limit": "number"
     } }
   } }
 } /* redaction-shape:end */;
@@ -423,9 +426,11 @@ function redactCapture(captureState, {
     elementChain,
     elementChainCut,
     errorState: captureState.errorState,
+    log: captureState.log,
   });
   // The placement record's chain and the element chain stop at the clip walk's
-  // cap, so the seed and the cells are the parts of a redacted capture that
+  // cap, and the error state and the log buffer each stop at their row limit,
+  // so the seed and the cells are the parts of a redacted capture that
   // can pass the character cap. The seed drops first: the cells show the
   // table's shape in less room.
   const overCap = () => JSON.stringify(redacted).length > REDACTED_CAPTURE_CHAR_CAP;

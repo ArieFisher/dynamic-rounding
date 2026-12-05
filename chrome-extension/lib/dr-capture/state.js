@@ -5,9 +5,10 @@
  *
  * collectCaptureState() reads one table, the capture's subject, into the
  * plain-value capture state: the subject's kind, settings, max magnitude,
- * cells, and placement record, and the application model's error state. The
- * redaction function (redact.js) reads the capture state, and nothing else
- * does: a field goes to the inbox only when the redaction shape lists it.
+ * cells, and placement record, the application model's error state, and a
+ * copy of this context's log buffer. The redaction function (redact.js)
+ * reads the capture state, and nothing else does: a field goes to the inbox
+ * only when the redaction shape lists it.
  *
  * Dependencies arrive in one deps object, with working defaults, the same
  * pattern as the table adapters' originals port: deps.model is the
@@ -87,8 +88,7 @@ function collectCaptureState(subject, deps) {
     try {
       record = readCells();
     } catch (e) {
-      // The record's kind shows the failure.
-      DR_LOG.debug(DR_LOG.formatRow('error', { step: 'capture cells', error: DR_LOG.errorType(e) }));
+      DR_LOG.warnErrorQuietly('capture cells', e);
       record = {
         kind: 'unknown',
         settings: null,
@@ -108,5 +108,11 @@ function collectCaptureState(subject, deps) {
     return record;
   }
 
-  return { subject: subject ? readSubject() : null, errorState: model.getErrorState() };
+  // The subject is read first, so the error state and the log buffer hold
+  // the rows its read wrote.
+  return {
+    subject: subject ? readSubject() : null,
+    errorState: model.getErrorState(),
+    log: DR_LOG.copyBuffer(),
+  };
 }

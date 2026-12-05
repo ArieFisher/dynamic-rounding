@@ -37,9 +37,10 @@ function writeTableSettings(table, patch, source) {
 
 // Every row at one of the log module's error levels is an extension error.
 // The log module (lib/dr-log/index.js) holds the level list, with the reason
-// for one list, and its header comment holds the reason for the row listener.
+// for one list, the reason for a quiet row, and, in its header comment, the
+// reason for the row listener.
 DR_LOG.onRow((row) => {
-  if (DR_LOG.ERROR_LEVELS.includes(row.level)) DR_MODEL.recordError(row);
+  if (DR_LOG.ERROR_LEVELS.includes(row.level) && !row.quiet) DR_MODEL.recordError(row);
 });
 
 // The sidebar's settings apply, written to the table the shape check returns
