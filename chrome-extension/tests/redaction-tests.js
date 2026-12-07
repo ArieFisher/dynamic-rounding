@@ -82,9 +82,8 @@
   eq('redacted text: a value that is not text is null', redactedText(1234), null);
 })();
 
-// "XCG" is a currency sign and a currency code, so each one in a run of
-// marks matches two ways. With no limit on the marks read before the range
-// word, the time to redact the text below doubles with each "XCG".
+// The comment on RANGE_MARK_LIMIT in lib/dr-capture/redact.js holds the
+// reason for the limit a run of "XCG" marks tests.
 (function redactedTextTimeOnARunOfMarks() {
   const head = 'XCG '.repeat(23);
   const started = Date.now();
@@ -176,11 +175,10 @@
 
   // Every kind is one the redaction function reads, so no value passes
   // through unchecked.
-  const BASE_KINDS = ['number', 'boolean', 'host', 'text', 'plain', 'remarks', 'class', 'version', 'settings'];
   const unreadable = [];
   const walk = (kind, at) => {
     if (typeof kind === 'string') {
-      if (!BASE_KINDS.includes(kind) && !Object.prototype.hasOwnProperty.call(REDACTION_SHAPE.records, kind)) unreadable.push(at);
+      try { redactByShape(kind, 0); } catch (e) { unreadable.push(at); }
       return;
     }
     const keys = Object.keys(kind || {});

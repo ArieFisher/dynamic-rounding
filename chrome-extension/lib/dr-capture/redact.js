@@ -3,10 +3,12 @@
 /**
  * DynamicRounding lib/dr-capture package: the redaction function.
  *
- * redactCapture() builds the capture a submit sends, from the
- * capture state and the submit's request. It builds a new object from the
- * redaction shape alone: a field the shape does not list never leaves the
- * content script, and each field holds a value of its kind or null.
+ * redactCapture() builds the capture a submit sends, from the capture state,
+ * the submit's request, and the element chain and seed nodes the content
+ * script reads from the page. It builds a new object from the redaction
+ * shape alone: a field the shape does not list never leaves the content
+ * script, and each field holds a value of its kind or null.
+ * readSeedNodes() walks the subject's markup for the redacted seed.
  * docs/design.md ("Feedback mode") holds the reasons.
  *
  * The redaction shape is JSON between the two marker comments below, so a
@@ -24,8 +26,9 @@
  *   "version"            the extension's version, as the manifest writes it
  *   "settings"           table settings: each option of the settings
  *                        contract (DR_DEFAULTS), kept when its value has the
- *                        type of the option's default; a text option is kept
- *                        only when the extension reads it
+ *                        type of the option's default; a number option is
+ *                        kept only when finite, and a text option only when
+ *                        the extension reads it
  *   a name in records    the kind the records object holds under that name
  *   { "words": [...] }   one of the listed words; any other value is "other"
  *   { "list": kind }     a list of values of that kind
@@ -39,8 +42,8 @@ const REDACTED_TEXT_LIMIT = 80;
 // encoded. A character outside ASCII takes up to three bytes, so a capture of
 // symbols and digits from other scripts can reach about two megabytes.
 const CAPTURE_CHAR_CAP = 500000;
-// An estimate: a table of 2,000 elements shows its shape, and the walk stops
-// there on a page that holds more. The character cap can drop a seed sooner.
+// An estimate: a table of 2,000 elements shows its shape. Past the cap the
+// capture holds no seed. The character cap can drop a seed sooner.
 const REDACTED_SEED_ELEMENT_CAP = 2000;
 // An estimate: two text pieces for each element at the element cap. The cap
 // stops a walk over an element that holds a very long run of text pieces,
@@ -49,7 +52,6 @@ const REDACTED_SEED_TEXT_CAP = 4000;
 
 // The log buffer cuts a row's text and stack trace at this length.
 const REDACTED_PLAIN_LIMIT = DR_LOG.TEXT_LIMIT;
-// The product manager's choice of 2026-12-04.
 const REDACTED_REMARKS_LIMIT = 2000;
 // A text option other than the range expression holds one word from a sidebar
 // list, such as a granularity. An estimate: no such word runs past 20 letters.
@@ -66,7 +68,9 @@ const REDACTED_TEXT_MARGIN = 12;
 const REDACTED_LETTER_SYMBOL_PATTERN = /[\u{1F130}-\u{1F1AD}\u{1F1E6}-\u{1F1FF}]/u;
 // An estimate: a range's number carries a space, a sign or a code, and a
 // bracket before its range word, and seldom a mark more. Past the limit the
-// range word is redacted like any other word.
+// range word is redacted like any other word. A mark can match in more than
+// one way ("XCG" is a sign and a code), so a repeat with no limit tries every
+// combination over a long run of marks.
 const RANGE_MARK_LIMIT = 6;
 const REDACTED_VERSION_PATTERN = /^\d+(?:\.\d+){0,3}$/;
 
@@ -193,17 +197,19 @@ const REDACTION_SHAPE = /* redaction-shape:begin */ {
 // The words the classification ladder reads, from the number library's own
 // lists: one pattern for the words the library writes in lower case and reads
 // in any case (the month names, the "ISBN" word, "localhost", and the starts
-// of a web address), and one for the rest. Three single letters have no list,
-// so each stays only in the shape the ladder reads it in: an exponent's "E"
-// between a number's digits, which the number reader's conversion reads; an
-// ISO date-time's "Z" after a clock time (ISO_DATE_TIME_RE in the date file);
-// and an ISBN-10's check letter after nine digits (ISBN_BODY_PATTERN in the
-// identifier file). An ISO date-time's "T" stays as a magnitude suffix. The
-// redaction tests' group "the ladder reads a redacted text as it reads the
-// original" checks this list against the ladder.
+// of a web address), and one for the rest. Four single letters have no list,
+// so each stays only in one shape. Three stay in the shape the ladder reads
+// them in: an exponent's "E" between a number's digits, which the number
+// reader's conversion reads; an ISO date-time's "Z" after a clock time
+// (ISO_DATE_TIME_RE in the date file); and an ISBN-10's check letter after
+// nine digits (ISBN_BODY_PATTERN in the identifier file). The quarter's "Q"
+// stays before its digit, in either case, the shape the date rounding writes
+// at quarter granularity (roundDate in the date file). An ISO date-time's "T"
+// stays as a magnitude suffix. The redaction tests' group "the ladder reads a redacted
+// text as it reads the original" checks this list against the ladder.
 //
 // Built on the first call. The build takes about a millisecond, which a page
-// that submits nothing never spends.
+// with no submit never spends.
 let keptWordPatterns = null;
 function keptWords() {
   if (keptWordPatterns) return keptWordPatterns;
@@ -215,10 +221,8 @@ function keptWords() {
   const suffixes = [MAGNITUDE_SUFFIX_ALTERNATION, anyCaseSource(ORDINAL_SUFFIXES), MERIDIEM_WORD];
   const decimalMark = escapeRegexSource(numberFormat().decimal);
   // The marks between a range's number and its range word: the format marks,
-  // a currency code, and the sign or bracket characters of that side. At most
-  // RANGE_MARK_LIMIT of them: a mark can match in more than one way ("XCG" is
-  // a sign and a code), and a repeat with no limit tries every combination
-  // over a long run.
+  // a currency code, and the sign or bracket characters of that side, at most
+  // RANGE_MARK_LIMIT of them.
   const rangeMarks = (signs) => '(?:' + FORMAT_MARK_ALTERNATION + '|' + CURRENCY_CODE_TOKEN + '|' + signs + '){0,' +
     RANGE_MARK_LIMIT + '}';
   keptWordPatterns = [
@@ -240,7 +244,6 @@ function keptWords() {
       '|(?<=\\p{Nd}' + SUFFIX_AFTER_DIGITS + rangeMarks(TRAIL_SIGN_ALTERNATION) + '\\s)' + RANGE_WORD +
         '(?=\\s' + rangeMarks(LEAD_SIGN_ALTERNATION) + '\\p{Nd})' +
       '|(?<=\\p{Nd}\\p{Zs}?)(?:' + suffixes.join('|') + ')(?!\\p{L})' +
-      // The quarter's "Q" before its digit.
       '|(?<!\\p{L})[Qq](?=[1-4](?!\\p{Nd}))', 'gu'),
   ];
   return keptWordPatterns;
@@ -254,8 +257,7 @@ function redactedChar(ch) {
   // Characters that can carry text a reader does not see or that a model
   // reads as words: combining marks, invisible format characters (the tag
   // characters among them), private-use, unassigned, and lone surrogate code
-  // points, and Braille patterns. The pattern sits here, not at the top of
-  // the file, so a page that submits nothing never builds it.
+  // points, and Braille patterns.
   if (/[\p{M}\p{Cf}\p{Co}\p{Cn}\p{Cs}\u{2800}-\u{28FF}]/u.test(ch)) return '#';
   const plain = ch.normalize('NFKC');
   if (/[\p{Lu}\p{Lt}]/u.test(plain) || REDACTED_LETTER_SYMBOL_PATTERN.test(ch)) return 'A';
@@ -264,7 +266,8 @@ function redactedChar(ch) {
 
 // docs/vocabulary.md, "redacted text", holds the rule. A character is one
 // code point, so a letter outside the basic plane counts once. Only the head
-// of a long text is read; the rest is counted.
+// of a long text is read; the rest is counted. A code point takes at most two
+// UTF-16 code units, so twice the head's length in code units holds the head.
 function redactedText(text) {
   if (typeof text !== 'string') return null;
   const head = Array.from(text.slice(0, 2 * (REDACTED_TEXT_LIMIT + REDACTED_TEXT_MARGIN)))
@@ -281,9 +284,10 @@ function redactedText(text) {
   return { text: Array.from(redacted).slice(0, REDACTED_TEXT_LIMIT).join(''), length };
 }
 
-// docs/design.md ("Feedback mode") holds the reason the settings are kept.
-// A text option is kept only when the extension reads it: the range
-// expression when it parses, and any other text option when it is one word.
+// The text options the extension reads: the range expression when it parses,
+// and any other text option when it is one word. A range expression is text
+// that holds no page text, so it takes the plain kind's limit. A longer one
+// is null, not cut, since a cut expression can parse as another range.
 function isKeptSettingText(name, value) {
   if (name === 'rangeExpr') return value.length <= REDACTED_PLAIN_LIMIT && !parseRangeExpr(value).error;
   return REDACTED_SETTING_WORD_PATTERN.test(value);
@@ -331,8 +335,7 @@ function redactByShape(kind, value) {
     return record;
   }
   // A kind the redaction function cannot read is a fault in the redaction
-  // shape. The function throws, so no capture goes out without that
-  // field.
+  // shape, so no capture goes out rather than one without that field.
   throw new Error('redaction shape: unknown kind ' + JSON.stringify(kind));
 }
 
@@ -358,9 +361,11 @@ function seedSpan(value, min, max) {
 
 // Reads the markup under root as a list of nodes in document order, each with
 // the index of its parent: the elements and text pieces alone, so a comment
-// never enters the list. It copies attribute values the redaction shape then
-// reduces to numbers, words, and booleans; redactCapture is the one caller
-// that sends the list out. Returns { nodes: null, cut } past either cap.
+// never enters the list. The walk reads each span as a number within the HTML
+// limits, aria-hidden and hidden as booleans, and only the classes a seed
+// keeps. It lowercases the tag. The role, scope, and text stay as the page
+// wrote them until redactCapture reduces them to words and redacted text.
+// Returns { nodes: null, cut } past either cap.
 function readSeedNodes(root) {
   const nodes = [];
   let elements = 0;
@@ -368,7 +373,7 @@ function readSeedNodes(root) {
   const stack = [[root, null]];
   while (stack.length) {
     const [el, parent] = stack.pop();
-    const attr = (name) => (el.getAttribute ? el.getAttribute(name) : null);
+    const attr = (name) => el.getAttribute(name);
     if (el.nodeType === 3) {
       if (++texts > REDACTED_SEED_TEXT_CAP) return { nodes: null, cut: 'text-cap' };
       nodes.push({ parent, tag: null, text: el.nodeValue });
@@ -387,7 +392,7 @@ function readSeedNodes(root) {
       ariaRowspan: seedSpan(attr('aria-rowspan'), 0, 65534),
       scope: attr('scope'),
       ariaHidden: attr('aria-hidden') === 'true',
-      hidden: attr('hidden') !== null && attr('hidden') !== undefined,
+      hidden: attr('hidden') !== null,
       classes: className.split(/\s+/).filter((name) => name && isRedactedSeedClass(name)),
     });
     const self = nodes.length - 1;
@@ -431,9 +436,8 @@ function redactCapture(captureState, {
   });
   // The placement record's chain and the element chain stop at the clip walk's
   // cap, and the error state and the log buffer each stop at their row limit,
-  // so the seed and the cells are the parts of a capture that
-  // can pass the character cap. The seed drops first: the cells show the
-  // table's shape in less room.
+  // so the seed and the cells are the parts of a capture that can pass the
+  // character cap.
   const overCap = () => JSON.stringify(redacted).length > CAPTURE_CHAR_CAP;
   if (redacted.seed && overCap()) {
     redacted.seed = null;
