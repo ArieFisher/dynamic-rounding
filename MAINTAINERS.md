@@ -54,12 +54,12 @@ The repository carries tags through `js-v0.2.4`, `py-v0.1.2`, and `v0.1.0`. Rele
 A sprint runs unattended from the merge of its plan to the merge of its last task. The [design](docs/sprint-plans/autonomous-sprints.md) holds the reasoning; the header comment of `scripts/sprint-controller.js` holds what each pass of the sprint controller reads and does.
 
 - **Start:** Merge a pull request that adds a sprint folder, written with the sprint-plan skill. One sprint runs at a time; `Repo hygiene` fails a pull request that adds a second.
-- **Dashboard:** The sprint controller opens a `Sprint dashboard: <slug>` issue on its first pass after the merge. It holds the sprint's dependency graph, each task filled by its state: merged, in progress, ready, or waiting on a dependency. Each pass rewrites it, except while a `sprint-halt` issue is open.
+- **Dashboard:** The `Sprint dashboard: <slug>` issue shows each task's state on the sprint's dependency graph. The header comment of `scripts/sprint-controller.js` holds when it opens, changes, and closes.
 - **Merges:** A task or replan pull request merges with no review once its checks pass: the sprint session workflow turns on auto-merge, and the sprint controller merges one that can merge at once. The workflow publishes no session commit that changes a protected path, a file under `.github/` or a script that runs with the sprint secrets; it opens a plan-change issue instead, and a person makes the change. The comment above the list of protected paths in `.github/workflows/sprint-session.yml` holds the reason.
 - **Stop:** Open an issue with the `sprint-halt` label. The sprint controller does nothing while one is open, and running sessions finish.
 - **Usage limit:** A sprint session that stops on the Claude usage limit opens a `Sprint halted: <slug>` issue holding the limit message and its reset time. Close it after the reset.
 - **Resume:** Close every open `sprint-halt` issue. Closing a `Sprint halted: <slug>` issue also restarts the counts behind the session and replan caps and each task's attempt count.
-- **End:** The sprint controller closes the sprint dashboard, opens a `Sprint complete: <slug>` issue listing every unchecked manual test of the sprint's task pull requests, and starts the end-of-sprint bump.
+- **End:** The sprint controller opens a `Sprint complete: <slug>` issue listing every unchecked manual test of the sprint's task pull requests, and starts the end-of-sprint bump.
 
 ### Sprint setup
 

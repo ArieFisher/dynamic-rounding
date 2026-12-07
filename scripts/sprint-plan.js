@@ -62,6 +62,8 @@ const GRAPH_SECTION = 'Dependency graph';
 const TASK_FILE = /^tasks\/([^/]+)\.md$/;
 const ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const INTEGER = /^[1-9][0-9]*$/;
+// A fence line: its marker, then its info string.
+const FENCE = /^\s*(```|~~~)(.*)$/;
 
 class CannotRun extends Error {}
 
@@ -107,7 +109,7 @@ function readSections(body) {
   let current = null;
   let fence = null;
   for (const line of body.split('\n')) {
-    const marker = /^\s*(```|~~~)/.exec(line);
+    const marker = FENCE.exec(line);
     if (marker && !fence) fence = marker[1];
     else if (marker && marker[1] === fence) fence = null;
     const heading = !fence && /^## (.+?)\s*$/.exec(line);
@@ -156,28 +158,36 @@ function readTask(id, text, prefixes, errors) {
   };
 }
 
-// A node id carries a prefix, so a task id Mermaid reserves, such as `end`,
-// still reads as a node.
-const graphNode = (id) => `t_${id.replace(/-/g, '_')}`;
+const mermaidFence = (lines) => ['```mermaid', ...lines, '```'].join('\n');
 
-// The tasks' depends_on as a Mermaid flowchart: an arrow runs from each
-// dependency to the task that waits on it.
-function dependencyGraph(tasks) {
+// The tasks' depends_on as a fenced Mermaid flowchart: an arrow runs from
+// each dependency to the task that waits on it. fills, when given, maps a
+// class name to its style, and classOf maps a task id to its class name. A
+// node id carries a prefix, so a task id Mermaid reserves, such as `end`,
+// still reads as a node.
+function dependencyGraph(tasks, fills = {}, classOf = new Map()) {
+  const node = (id) => `t_${id.replace(/-/g, '_')}`;
   const sorted = [...tasks].sort((a, b) => (a.id < b.id ? -1 : 1));
-  return [
+  return mermaidFence([
     'flowchart TD',
-    ...sorted.map((t) => `  ${graphNode(t.id)}["${t.id}"]`),
-    ...sorted.flatMap((t) => [...t.dependsOn].sort().map((dep) => `  ${graphNode(dep)} --> ${graphNode(t.id)}`)),
-  ].join('\n');
+    ...sorted.map((t) => `  ${node(t.id)}["${t.id}"]`),
+    ...sorted.flatMap((t) => [...t.dependsOn].sort().map((dep) => `  ${node(dep)} --> ${node(t.id)}`)),
+    ...Object.entries(fills).flatMap(([name, style]) => {
+      const ids = sorted.filter((t) => classOf.get(t.id) === name).map((t) => node(t.id));
+      return [`  classDef ${name} ${style}`, ...(ids.length ? [`  class ${ids.join(',')} ${name}`] : [])];
+    }),
+  ]);
 }
 
-// The text of the first ```mermaid block in a section's lines, or null.
+// The first Mermaid block in a section's lines, fenced as dependencyGraph
+// fences it, or null.
 function mermaidBlock(lines) {
-  const start = lines.findIndex((line) => /^\s*```mermaid\s*$/.test(line));
+  const fences = lines.map((line) => FENCE.exec(line));
+  const start = fences.findIndex((f) => f && f[2].trim() === 'mermaid');
   if (start < 0) return null;
-  const end = lines.findIndex((line, i) => i > start && /^\s*```\s*$/.test(line));
+  const end = fences.findIndex((f, i) => i > start && f && f[1] === fences[start][1] && !f[2].trim());
   if (end < 0) return null;
-  return lines.slice(start + 1, end).map((line) => line.trimEnd()).join('\n').trim();
+  return mermaidFence(lines.slice(start + 1, end).map((line) => line.trimEnd()).join('\n').trim().split('\n'));
 }
 
 // The cycle walk visits each task once, so it is bounded by the task count.
@@ -249,7 +259,7 @@ function checkSprint(headFiles, baseFiles, prefixes) {
   // runs a sprint folder on main written before the graph section existed.
   const graph = dependencyGraph(head.tasks);
   if (headFiles.has(SPRINT_FILE) && head.graph !== graph) {
-    errors.push(`${SPRINT_FILE}: the ## ${GRAPH_SECTION} section does not hold the task files' graph. Write this block under it:\n\`\`\`mermaid\n${graph}\n\`\`\``);
+    errors.push(`${SPRINT_FILE}: the ## ${GRAPH_SECTION} section does not hold the task files' graph. Write this block under it:\n${graph}`);
   }
   if (head.planVersion === null) return errors;
 
@@ -405,6 +415,6 @@ if (require.main === module) {
 }
 
 module.exports = {
-  ROOT, CannotRun, git, parseSprint, checkSprint, dependencyGraph, graphNode, branchPrefixes, prefixesAt,
+  ROOT, CannotRun, git, parseSprint, checkSprint, dependencyGraph, branchPrefixes, prefixesAt,
   readSprintFolders, taskBranch, replanBranch, readReplanBranch, readTaskBranch,
 };

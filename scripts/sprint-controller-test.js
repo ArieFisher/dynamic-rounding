@@ -61,8 +61,8 @@ const A1 = 'feature/s-a-v1';
 const B1 = 'feature/s-b-v1';
 
 // ## Actions of one controller pass
-// Each row: a sprint state and the pass's actions, in order. The dashboard
-// action comes in every pass that is not halted; its own cases follow.
+// Each row: a sprint state and the pass's actions, in order. The sprint
+// dashboard actions have their own cases below.
 const PASS_CASES = [
   ['one ready task: run dispatched', state(), [`dispatch run a ${A1}`]],
   ['halt issue open: nothing', state({ haltOpen: true }), []],
@@ -147,30 +147,37 @@ const PASS_CASES = [
 ];
 
 for (const [name, s, expected] of PASS_CASES) {
-  expectEqual(name, decide(s).filter((a) => a.kind !== 'dashboard').map(show), expected);
+  expectEqual(name, decide(s).filter((a) => !a.kind.endsWith('-dashboard')).map(show), expected);
 }
 
-// ## Task states on the sprint dashboard
+// ## Sprint dashboard actions of one controller pass
 // Each row: a sprint state, each task's state on the dashboard after the
-// pass, and whether the dashboard closes.
+// pass, the dashboard issue GitHub holds, and the dashboard action.
 const chain = [task('a'), task('b', { dependsOn: ['a'] }), task('c', { dependsOn: ['b'] })];
-const dashboardOf = (s) => decide(s).find((a) => a.kind === 'dashboard');
-const statesIn = (body) => Object.fromEntries([...body.matchAll(/^ {2}class (\S+) (\w+)$/gm)]
-  .flatMap(([, ids, st]) => ids.split(',').map((id) => [id.slice(2), st])));
+const bodyOf = (states) => dashboardBody('s', chain, new Map(Object.entries(states)));
+const issue = (states, fields = {}) => ({ number: 9, body: bodyOf(states), state: 'open', ...fields });
+const START = { a: 'progress', b: 'waiting', c: 'waiting' };
+const B_RUNS = { a: 'done', b: 'progress', c: 'waiting' };
+const B_READY = { a: 'done', b: 'ready', c: 'waiting' };
+const ALL_DONE = { a: 'done', b: 'done', c: 'done' };
 const DASHBOARD_CASES = [
-  ['chain at the start: first dispatched in progress, the rest waiting', state({ tasks: chain }), { a: 'progress' }, false],
-  ['first merged, second with an open pull request: done, in progress, waiting',
-    state({ tasks: chain, merged: [merged(A1)], open: [pull(B1)] }), { a: 'done', b: 'progress' }, false],
-  ['first merged while a plan-change issue is open: second ready', state({ tasks: chain, merged: [merged(A1)], planChangeOpen: true }), { a: 'done', b: 'ready' }, false],
-  ['second task with a running session: in progress', state({ tasks: chain, merged: [merged(A1)], runs: [run('b', 'run', { active: true })] }), { a: 'done', b: 'progress' }, false],
-  ['every task merged: all done, closed',
-    state({ tasks: chain, merged: ['a', 'b', 'c'].map((id) => merged(`feature/s-${id}-v1`)) }), { a: 'done', b: 'done', c: 'done' }, true],
+  ['chain at the start, no dashboard: opened, first task in progress', state({ tasks: chain }), START, null, 'open'],
+  ['first merged, second with an open pull request: in progress', state({ tasks: chain, merged: [merged(A1)], open: [pull(B1)] }), B_RUNS, issue(START), 'patch open'],
+  ['second task with a running session: in progress', state({ tasks: chain, merged: [merged(A1)], runs: [run('b', 'run', { active: true })] }), B_RUNS, issue(START), 'patch open'],
+  ['first merged while a plan-change issue is open: second ready', state({ tasks: chain, merged: [merged(A1)], planChangeOpen: true }), B_READY, issue(START), 'patch open'],
+  ['same states: nothing written', state({ tasks: chain, merged: [merged(A1)], open: [pull(B1)] }), B_RUNS, issue(B_RUNS), null],
+  ['same states, body stored with CRLF line ends: nothing written',
+    state({ tasks: chain, merged: [merged(A1)], open: [pull(B1)] }), B_RUNS, issue(B_RUNS, { body: bodyOf(B_RUNS).replace(/\n/g, '\r\n') }), null],
+  ['same states, dashboard closed by hand: reopened', state({ tasks: chain, merged: [merged(A1)], open: [pull(B1)] }), B_RUNS, issue(B_RUNS, { state: 'closed' }), 'patch open'],
+  ['every task merged: closed', state({ tasks: chain, merged: ['a', 'b', 'c'].map((id) => merged(`feature/s-${id}-v1`)) }), ALL_DONE, issue(B_RUNS), 'patch closed'],
 ];
-for (const [name, s, expected, closed] of DASHBOARD_CASES) {
-  const action = dashboardOf(s);
-  expectEqual(name, [statesIn(action.body), action.closed], [expected, closed]);
+const showDashboard = (a) => (a.kind === 'open-dashboard' ? 'open' : `patch ${a.state}`);
+for (const [name, s, states, dashboard, expected] of DASHBOARD_CASES) {
+  const action = decide({ ...s, dashboard }).find((a) => a.kind.endsWith('-dashboard'));
+  expectEqual(name, action ? [showDashboard(action), action.body] : null, expected && [expected, bodyOf(states)]);
 }
-expectEqual('halt issue open: no dashboard action', dashboardOf(state({ haltOpen: true })), undefined);
+expectEqual('halt issue open: no dashboard action',
+  decide(state({ haltOpen: true })).filter((a) => a.kind.endsWith('-dashboard')), []);
 
 // ## Sprint dashboard text
 expectEqual('two tasks, one merged and one ready: the graph, the fills, and the legend',
@@ -294,44 +301,36 @@ function workflowInputs(file) {
     [failedCount, rejecting.calls.map(([m, p]) => `${m} ${p}`)], [1, [`DELETE git/refs/heads/${B1}`]]);
 
   // ## Sprint dashboard issue written
-  // Each row: the dashboard issues GitHub holds, the action, and the calls
-  // that write the dashboard.
-  const dashboards = 'issues?labels=sprint-dashboard&state=all&per_page=100&page=1';
-  const existing = (fields) => [{ number: 9, title: 'Sprint dashboard: s', body: 'b', state: 'open', ...fields }];
+  // Each row: whether the sprint-dashboard label exists, the action, the
+  // calls that write the dashboard, and the count of failed actions.
   const DASHBOARD_ACT_CASES = [
-    ['no dashboard: label read, issue opened', [], { body: 'b', closed: false },
-      ['GET labels/sprint-dashboard', 'POST issues Sprint dashboard: s sprint-dashboard']],
-    ['dashboard of another sprint only: issue opened', existing({ title: 'Sprint dashboard: t' }), { body: 'b', closed: false },
-      ['GET labels/sprint-dashboard', 'POST issues Sprint dashboard: s sprint-dashboard']],
-    ['same body: nothing written', existing(), { body: 'b', closed: false }, []],
-    ['same body with CRLF line ends: nothing written', existing({ body: 'x\r\ny' }), { body: 'x\ny', closed: false }, []],
-    ['new body: body written', existing(), { body: 'c', closed: false }, ['PATCH issues/9 open']],
-    ['every task done: closed', existing(), { body: 'b', closed: true }, ['PATCH issues/9 closed']],
+    ['open, label exists: label read, issue opened', true, { kind: 'open-dashboard', body: 'b', closed: false },
+      ['GET labels/sprint-dashboard', 'POST issues Sprint dashboard: s sprint-dashboard'], 0],
+    ['open, no label: action fails, no issue opened', false, { kind: 'open-dashboard', body: 'b', closed: false },
+      ['GET labels/sprint-dashboard'], 1],
+    ['patch to closed: one write', true, { kind: 'patch-dashboard', number: 9, body: 'b', state: 'closed' }, ['PATCH issues/9 closed'], 0],
   ];
-  for (const [name, issuesNow, action, expected] of DASHBOARD_ACT_CASES) {
-    const dashGh = fakeGitHub({ [dashboards]: issuesNow });
+  for (const [name, labelExists, action, expected, failuresExpected] of DASHBOARD_ACT_CASES) {
+    const dashGh = fakeGitHub();
+    const get = dashGh.get;
+    dashGh.get = async (p, body) => {
+      if (!labelExists && p.startsWith('labels/')) {
+        dashGh.calls.push(['GET', p]);
+        throw new Error('404');
+      }
+      return get(p, body);
+    };
     console.log = () => {};
-    await act(dashGh, { slug: 's' }, [{ kind: 'dashboard', ...action }]);
+    console.error = () => {};
+    const failed = await act(dashGh, { slug: 's' }, [action]);
     console.log = log;
-    expectEqual(name, dashGh.calls.filter(([m, p]) => p !== dashboards || m !== 'GET').map(([m, p, b]) => {
+    console.error = error;
+    expectEqual(name, [dashGh.calls.map(([m, p, b]) => {
       if (m === 'POST') return `${m} ${p} ${b.title} ${b.labels.join(',')}`;
       if (m === 'PATCH') return `${m} ${p} ${b.state}`;
       return `${m} ${p}`;
-    }), expected);
+    }), failed], [expected, failuresExpected]);
   }
-  const noLabel = fakeGitHub({ [dashboards]: [] });
-  noLabel.get = async (p) => {
-    noLabel.calls.push(['GET', p]);
-    if (p.startsWith('labels/')) throw new Error('404');
-    return [];
-  };
-  console.log = () => {};
-  console.error = () => {};
-  const noLabelFailures = await act(noLabel, { slug: 's' }, [{ kind: 'dashboard', body: 'b', closed: false }]);
-  console.log = log;
-  console.error = error;
-  expectEqual('no sprint-dashboard label: action fails, no issue opened',
-    [noLabelFailures, noLabel.calls.filter(([m]) => m === 'POST').length], [1, 0]);
 
   // ## Halt issues opened outside a pass
   const haltIssues = 'issues?labels=sprint-halt&state=open&per_page=100&page=1';

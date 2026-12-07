@@ -28,4 +28,4 @@ The format of a sprint folder is defined once, in the header comment of `scripts
 2. Commit, then run `node scripts/sprint-plan.js --range origin/main HEAD` and fix every error it prints.
 3. Push the branch `plan/<slug>` and open a pull request to `main`, as "GitHub access model" in `AGENTS.md` describes.
 
-The person approves the plan by merging the pull request. The sprint controller then opens the sprint dashboard, an issue holding the dependency graph with each task's state, and rewrites it after each pass until the last task merges.
+The person approves the plan by merging the pull request. The sprint controller then opens the sprint dashboard, an issue that shows each task's state on the dependency graph.

@@ -31,9 +31,9 @@ function expectEqualPlain(name, got, expected) {
   if (JSON.stringify(got) !== JSON.stringify(expected)) fail(name, `expected ${JSON.stringify(expected)}, got ${JSON.stringify(got)}`);
 }
 
-// The graph of the one task `a`, worked by hand.
+// Dependency graphs worked by hand: task `a` alone, task `b` depending on
+// task `a`, and tasks `a` and `b` with no dependency.
 const GRAPH_A = 'flowchart TD\n  t_a["a"]';
-// The graph of task `b` depending on task `a`, worked by hand.
 const GRAPH_AB = 'flowchart TD\n  t_a["a"]\n  t_b["b"]\n  t_a --> t_b';
 const GRAPH_A_B = 'flowchart TD\n  t_a["a"]\n  t_b["b"]';
 
@@ -70,6 +70,7 @@ const CASES = [
     { 'sprint.md': '---\nplan_version: 1\n---\n## Simplicity\n', 'tasks/a.md': task('a') }, null, [`Write this block under it:\n\`\`\`mermaid\n${GRAPH_A}\n\`\`\``]],
   ['graph missing a dependency arrow: error',
     { 'sprint.md': sprint(1, GRAPH_A_B), 'tasks/a.md': task('a'), 'tasks/b.md': task('b', { depends_on: ['a'] }) }, null, ['## Dependency graph section does not hold']],
+  ['graph fenced with tildes: valid', { 'sprint.md': sprint().replace(/```/g, '~~~'), 'tasks/a.md': task('a') }, null, []],
   ['graph block with no mermaid tag: error', { 'sprint.md': sprint().replace('```mermaid', '```'), 'tasks/a.md': task('a') }, null, ['## Dependency graph section does not hold']],
   ['graph with trailing spaces and the block indented: valid',
     { 'sprint.md': sprint(1, GRAPH_A.replace('\n', '   \n')).replace(/```/g, '  ```'), 'tasks/a.md': task('a') }, null, []],

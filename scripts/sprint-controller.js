@@ -25,6 +25,7 @@
  *                   issue last closed
  *   replan pending  an open plan-change issue
  *   halted          an open sprint-halt issue
+ *   dashboard       the issue titled `Sprint dashboard: <slug>`, if any
  *
  * Each pass also rewrites the sprint dashboard: an issue titled
  * `Sprint dashboard: <slug>`, labeled `sprint-dashboard`, that holds the
@@ -78,29 +79,24 @@ const completeTitle = (slug) => `Sprint complete: ${slug}`;
 const haltTitle = (slug) => `Sprint halted: ${slug}`;
 const dashboardTitle = (slug) => `Sprint dashboard: ${slug}`;
 
-// Each task state's fill on the sprint dashboard, with its legend line. A
-// task waiting on a dependency keeps Mermaid's own fill.
-const DASHBOARD_STATES = {
-  done: ['fill:#1a7f37,stroke:#1a7f37,color:#ffffff', 'Green: merged.'],
-  progress: ['fill:#9a6700,stroke:#9a6700,color:#ffffff', 'Amber: a sprint session runs, or a pull request is open.'],
-  ready: ['fill:#0969da,stroke:#0969da,color:#ffffff', 'Blue: every dependency merged; the task has not started.'],
-  waiting: [null, 'No fill: waiting on a dependency.'],
+// Each task state's fill on the sprint dashboard. A task waiting on a
+// dependency keeps Mermaid's own fill.
+const DASHBOARD_FILLS = {
+  done: 'fill:#1a7f37,stroke:#1a7f37,color:#ffffff',
+  progress: 'fill:#9a6700,stroke:#9a6700,color:#ffffff',
+  ready: 'fill:#0969da,stroke:#0969da,color:#ffffff',
 };
 
 function dashboardBody(slug, tasks, states) {
-  const styles = Object.entries(DASHBOARD_STATES).filter(([, [style]]) => style).flatMap(([state, [style]]) => {
-    const ids = tasks.filter((t) => states.get(t.id) === state).map((t) => plan.graphNode(t.id)).sort();
-    return [`  classDef ${state} ${style}`, ...(ids.length ? [`  class ${ids.join(',')} ${state}`] : [])];
-  });
   return [
     `The sprint controller rewrites this issue after each pass. The plan is in \`${plan.ROOT}${slug}/\`.`,
     '',
-    '```mermaid',
-    plan.dependencyGraph(tasks),
-    ...styles,
-    '```',
+    plan.dependencyGraph(tasks, DASHBOARD_FILLS, states),
     '',
-    ...Object.values(DASHBOARD_STATES).map(([, legend]) => `- ${legend}`),
+    '- Green: merged.',
+    '- Amber: a sprint session runs, or a pull request is open.',
+    '- Blue: every dependency merged; the task has not started.',
+    '- No fill: waiting on a dependency.',
     '',
   ].join('\n');
 }
@@ -153,9 +149,9 @@ function planPass(s, caps, actions) {
   let sessions = counted.filter((r) => r.mode !== 'replan').length;
   const replans = counted.filter((r) => r.mode === 'replan').length;
   const runsOf = (task, mode, runs = s.runs) => runs.filter((r) => r.task === task.id && r.planVersion === task.planVersion && r.mode === mode).length;
+  const dependenciesDone = (task) => task.dependsOn.every((id) => done.has(id));
   const attempts = (task) => runsOf(task, 'run', counted) + runsOf(task, 'retry', counted);
   let dispatched = 0;
-  const started = new Set();
   let replanPending = s.planChangeOpen;
 
   function dispatch(mode, task, planVersion, branch) {
@@ -164,7 +160,6 @@ function planPass(s, caps, actions) {
       throw new Halt(`Sprint sessions in run, retry, or conflict mode: ${sessions}, the cap for ${s.tasks.length} tasks. Close this issue to allow ${caps.sessionsPerTask * s.tasks.length} more.`);
     }
     actions.push({ kind: 'dispatch', mode, task: task ? task.id : '', planVersion, branch });
-    if (task) started.add(task.id);
     dispatched += 1;
     if (mode !== 'replan') sessions += 1;
     return true;
@@ -257,7 +252,7 @@ function planPass(s, caps, actions) {
     const busy = new Set([...holding, ...running].map((id) => taskOf(id)?.area).filter(Boolean));
     for (const task of s.tasks) {
       if (done.has(task.id) || holding.has(task.id) || running.has(task.id)) continue;
-      if (!task.dependsOn.every((id) => done.has(id))) continue;
+      if (!dependenciesDone(task)) continue;
       if (task.area && busy.has(task.area)) continue;
       if (attempts(task) >= caps.attempts) {
         planChange(task, `Task ${task.id} ended without a merged pull request in ${attempts(task)} attempts at plan version ${task.planVersion}.`);
@@ -269,19 +264,23 @@ function planPass(s, caps, actions) {
   }
 
   // 4. The sprint dashboard shows each task's state after this pass, and
-  // closes when every task is done.
+  // closes when every task is done. GitHub may store an issue body with CRLF
+  // line ends, so the comparison ignores them.
+  const started = actions.filter((a) => a.kind === 'dispatch').map((a) => a.task);
   const inProgress = new Set([...holding, ...running, ...started]);
   const stateOf = (t) => {
     if (done.has(t.id)) return 'done';
     if (inProgress.has(t.id)) return 'progress';
-    return t.dependsOn.every((id) => done.has(id)) ? 'ready' : 'waiting';
+    return dependenciesDone(t) ? 'ready' : 'waiting';
   };
   const complete = s.tasks.every((t) => done.has(t.id));
-  actions.push({
-    kind: 'dashboard',
-    body: dashboardBody(s.slug, s.tasks, new Map(s.tasks.map((t) => [t.id, stateOf(t)]))),
-    closed: complete,
-  });
+  const body = dashboardBody(s.slug, s.tasks, new Map(s.tasks.map((t) => [t.id, stateOf(t)])));
+  const state = complete ? 'closed' : 'open';
+  if (!s.dashboard) {
+    actions.push({ kind: 'open-dashboard', body, closed: complete });
+  } else if ((s.dashboard.body || '').replace(/\r\n/g, '\n') !== body || s.dashboard.state !== state) {
+    actions.push({ kind: 'patch-dashboard', number: s.dashboard.number, body, state });
+  }
 
   // 5. The sprint ends when every task is done.
   if (complete) {
@@ -419,6 +418,11 @@ async function readState(gh, slug, files) {
     startSha,
     budgetStart: Math.max(startTime, ...resumed),
     haltOpen,
+    // A dashboard is updated after the sprint started, and every closed
+    // dashboard of an earlier sprint before it, so since bounds the read.
+    dashboard: (await listIssues(gh, LABELS.dashboard, 'all', startTime))
+      .filter((i) => i.title === dashboardTitle(slug))
+      .map((i) => ({ number: i.number, body: i.body, state: i.state }))[0] || null,
     planChangeOpen: (await listIssues(gh, LABELS.planChange, 'open')).length > 0,
     merged: await mergedSince(gh, startTime),
     open: await readOpen(gh, slug, ids),
@@ -483,8 +487,18 @@ async function actOne(gh, s, a) {
     });
   } else if (a.kind === 'plan-change') {
     await gh.post('issues', { title: a.title, body: a.body, labels: [LABELS.planChange] });
-  } else if (a.kind === 'dashboard') {
-    await writeDashboard(gh, s.slug, a);
+  } else if (a.kind === 'open-dashboard') {
+    // The label check comes first: an issue opened without the label would
+    // not be found by the next pass, which would then open another.
+    try {
+      await gh.get(`labels/${LABELS.dashboard}`);
+    } catch (err) {
+      throw new plan.CannotRun(`the ${LABELS.dashboard} label does not exist, so no dashboard opens: ${err.message}`);
+    }
+    const opened = await gh.post('issues', { title: dashboardTitle(s.slug), body: a.body, labels: [LABELS.dashboard] });
+    if (a.closed) await gh.patch(`issues/${opened.number}`, { state: 'closed' });
+  } else if (a.kind === 'patch-dashboard') {
+    await gh.patch(`issues/${a.number}`, { body: a.body, state: a.state });
   } else if (a.kind === 'complete') {
     // The issue ends the sprint, so it opens after the bump starts: a pass
     // after a failed dispatch still sees the sprint and tries again.
@@ -495,29 +509,6 @@ async function actOne(gh, s, a) {
     const tests = a.manualTests.length ? a.manualTests.join('\n') : 'None.';
     await gh.post('issues', { title: completeTitle(s.slug), body: `## Manual tests\n\n${tests}\n`, labels: [LABELS.complete] });
   }
-}
-
-// GitHub may store an issue body with CRLF line ends, so the comparison
-// ignores them; a body that differs otherwise is written again.
-async function writeDashboard(gh, slug, a) {
-  const title = dashboardTitle(slug);
-  const state = a.closed ? 'closed' : 'open';
-  const issue = (await listIssues(gh, LABELS.dashboard, 'all')).find((i) => i.title === title);
-  if (issue) {
-    if ((issue.body || '').replace(/\r\n/g, '\n') !== a.body || issue.state !== state) {
-      await gh.patch(`issues/${issue.number}`, { body: a.body, state });
-    }
-    return;
-  }
-  // The label check comes first: an issue opened without the label would not
-  // be found by the next pass, which would then open another.
-  try {
-    await gh.get(`labels/${LABELS.dashboard}`);
-  } catch (err) {
-    throw new plan.CannotRun(`the ${LABELS.dashboard} label does not exist, so no dashboard opens: ${err.message}`);
-  }
-  const opened = await gh.post('issues', { title, body: a.body, labels: [LABELS.dashboard] });
-  if (a.closed) await gh.patch(`issues/${opened.number}`, { state });
 }
 
 async function pass(gh) {
