@@ -290,3 +290,14 @@ const TK_SETTINGS = [
       tkCompare(native, tkRead('grid', pair, DR_DEFAULTS)), []);
   }
 })();
+
+// A named-month date written with hyphens reads as a date on both kinds, so
+// its year never rounds as a number: the cell becomes its year.
+(function tablekinds_aHyphenatedNamedMonthDateReadsTheSameOnBothKinds() {
+  const pair = { sections: [{ part: 'body', rows: [['Name', 'Sent'], ['Tami', '8-Dec-2026 9:00:00 AM'], ['Oren', '1,234']], grouped: true }] };
+  const native = tkRead('native', pair, DR_DEFAULTS);
+  eq('hyphenated date: the native table is a data table', native.found, true);
+  eq('hyphenated date: the native table writes the year and keeps the time',
+    native.tables[0].find((cell) => cell.at === '1:1').text, '2026 9:00:00 AM');
+  eq('hyphenated date: the grid gives the native result', tkCompare(native, tkRead('grid', pair, DR_DEFAULTS)), []);
+})();
