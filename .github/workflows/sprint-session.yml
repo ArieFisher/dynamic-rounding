@@ -109,6 +109,7 @@ jobs:
       # Code's own trailer and pull request line out, under "Attribution" in
       # AGENTS.md.
       - name: Run the session
+        id: session
         env:
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           PROMPT: |
@@ -119,9 +120,22 @@ jobs:
             Plan version: ${{ inputs.plan_version }}
             Branch: ${{ inputs.branch }}
             Output folder: ${{ runner.temp }}/sprint-out
-        run: >
-          claude -p "$PROMPT" --max-turns 80 --permission-mode bypassPermissions
-          --settings '{"attribution": {"commit": "", "pr": ""}}'
+        run: |
+          set -o pipefail
+          claude -p "$PROMPT" --max-turns 80 --permission-mode bypassPermissions \
+            --settings '{"attribution": {"commit": "", "pr": ""}}' 2>&1 | tee "$RUNNER_TEMP/session.log"
+
+      # A session stopped by the Claude usage limit did no work, and every
+      # session started before the reset stops the same way, so the publish
+      # job halts the sprint. Claude Code's headless documentation, read on
+      # 2026-12-07, holds no exit code or output field for the limit, so this
+      # step matches the message text; on a text that no longer matches, the
+      # run counts as an attempt.
+      - name: Detect the usage limit
+        if: ${{ !cancelled() && steps.session.outcome == 'failure' }}
+        run: |
+          grep -m 1 -E "^You.ve hit your .*limit" "$RUNNER_TEMP/session.log" > "$RUNNER_TEMP/sprint-out/usage-limit.txt" ||
+            rm -f "$RUNNER_TEMP/sprint-out/usage-limit.txt"
 
       - name: Bundle the session's commits
         if: ${{ !cancelled() }}
@@ -160,6 +174,10 @@ jobs:
           name: sprint-out
           path: ${{ runner.temp }}/sprint-out
 
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '26'
+
       - name: Create the App token
         id: app
         uses: actions/create-github-app-token@v3
@@ -176,6 +194,11 @@ jobs:
           GH_TOKEN: ${{ steps.app.outputs.token }}
         run: |
           OUT="$RUNNER_TEMP/sprint-out"
+          if [ -f "$OUT/usage-limit.txt" ]; then
+            node scripts/sprint-controller.js --halt "$SPRINT" \
+              "A sprint session stopped on the Claude usage limit: $(head -c 200 "$OUT/usage-limit.txt"). Close this issue after the reset to resume."
+            exit 0
+          fi
           if [ -f "$OUT/plan-change.md" ]; then
             gh issue create --label plan-change --title "$(head -n 1 "$OUT/plan-change.md")" \
               --body "$(tail -n +2 "$OUT/plan-change.md")"
