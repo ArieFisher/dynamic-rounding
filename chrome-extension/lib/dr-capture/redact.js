@@ -203,7 +203,7 @@ const REDACTION_SHAPE = /* redaction-shape:begin */ {
 // reader's conversion reads; an ISO date-time's "Z" after a clock time
 // (ISO_DATE_TIME_RE in the date file); and an ISBN-10's check letter after
 // nine digits (ISBN_BODY_PATTERN in the identifier file). The quarter's "Q"
-// stays before its digit, the shape the date write-back writes at quarter
+// stays before its digit, the shape the date rounding writes at quarter
 // granularity (roundDate in the date file). An ISO date-time's "T" stays as a
 // magnitude suffix. The redaction tests' group "the ladder reads a redacted
 // text as it reads the original" checks this list against the ladder.
@@ -363,9 +363,9 @@ function seedSpan(value, min, max) {
 // the index of its parent: the elements and text pieces alone, so a comment
 // never enters the list. The walk reads each span as a number within the HTML
 // limits, aria-hidden and hidden as booleans, and only the classes a seed
-// keeps. The tag, role, scope, and text stay as the page wrote them until
-// redactCapture reduces them to words and redacted text. Returns
-// { nodes: null, cut } past either cap.
+// keeps. It lowercases the tag. The role, scope, and text stay as the page
+// wrote them until redactCapture reduces them to words and redacted text.
+// Returns { nodes: null, cut } past either cap.
 function readSeedNodes(root) {
   const nodes = [];
   let elements = 0;
