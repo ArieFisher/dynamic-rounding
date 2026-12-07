@@ -63,7 +63,7 @@ A sprint runs unattended from the merge of its plan to the merge of its last tas
 
 ### Sprint setup
 
-The `plan-change`, `sprint-halt`, `sprint-complete`, and `sprint-dashboard` labels exist; without `sprint-dashboard`, the sprint controller opens no dashboard and each pass fails. The workflows read three secrets from two environments, set in Settings, then Environments:
+The `plan-change`, `sprint-halt`, `sprint-complete`, and `sprint-dashboard` labels exist; without `sprint-dashboard`, the sprint controller opens no dashboard, each pass fails, and the sprint never completes. The workflows read three secrets from two environments, set in Settings, then Environments:
 
 1. Create a GitHub App at https://github.com/settings/apps/new: any name, this repository's address as the homepage, the webhook's Active box cleared, and Read and write on Actions, Contents, Issues, and Pull requests. Leave Workflows at No access, so code run with the App token cannot add or change a workflow file. Install it on this repository alone.
 2. Create the `sprint` and `sprint-session` environments, each with Deployment branches and tags set to Selected branches and tags and one rule, `main`. Add each secret below to its environment, not to the repository.

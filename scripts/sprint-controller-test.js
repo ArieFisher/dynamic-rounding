@@ -320,7 +320,7 @@ function workflowInputs(file) {
   ]);
   console.log = log;
   console.error = error;
-  expectEqual('failed dashboard close: the sprint-complete issue and the bump wait for the next pass',
+  expectEqual('failed dashboard close: no sprint-complete issue and no bump in this pass',
     [lastPassFailures, lastPass.calls.filter(([m]) => m === 'POST').length], [2, 0]);
 
   for (const [name, labelExists, action, expected, failuresExpected] of DASHBOARD_ACT_CASES) {
