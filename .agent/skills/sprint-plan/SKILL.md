@@ -1,6 +1,6 @@
 ---
 name: sprint-plan
-version: 3
+version: 4
 description: Plan a body of work as a sprint folder, one file per task, for sessions that run each task unattended on its own branch and pull request. Use when the user wants to break work into tasks, design before implementing, or plan a sprint. Triggers on phrases like "plan how to build X", "what order should we ship these in", "plan some work".
 ---
 
@@ -10,7 +10,7 @@ You write a sprint folder: a short plan and one task file per task. Later, one s
 
 The format of a sprint folder is defined once, in the header comment of `scripts/sprint-plan.js`. Read it before writing. The script validates the folder; CI runs it on every pull request.
 
-`sprint.md` holds the intent, the design reasoning with the alternatives rejected, and the Simplicity section `AGENTS.md` requires of every plan. Each task file holds a goal, acceptance tests, dependencies, an optional area, and the plan version.
+`sprint.md` holds the intent, the design reasoning with the alternatives rejected, the dependency graph, and the Simplicity section `AGENTS.md` requires of every plan. The dependency graph is a Mermaid block under `## Dependency graph` that the sprint plan check writes from the task files' `depends_on`: run the check and copy the block its error prints. Never draw the graph by hand. Each task file holds a goal, acceptance tests, dependencies, an optional area, and the plan version.
 
 ## What a good plan holds
 
@@ -28,4 +28,4 @@ The format of a sprint folder is defined once, in the header comment of `scripts
 2. Commit, then run `node scripts/sprint-plan.js --range origin/main HEAD` and fix every error it prints.
 3. Push the branch `plan/<slug>` and open a pull request to `main`, as "GitHub access model" in `AGENTS.md` describes.
 
-The person approves the plan by merging the pull request.
+The person approves the plan by merging the pull request. The sprint controller then opens the sprint dashboard, an issue holding the dependency graph with each task's state, and rewrites it after each pass until the last task merges.

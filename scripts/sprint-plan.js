@@ -9,7 +9,10 @@
  *
  *   sprint.md       Front matter `plan_version: <integer>`. A body holding a
  *                   `## Simplicity` section, which AGENTS.md requires of every
- *                   plan ("Test a plan for simplicity before it is final").
+ *                   plan ("Test a plan for simplicity before it is final"),
+ *                   and a `## Dependency graph` section holding one
+ *                   ```mermaid block: the text dependencyGraph() writes from
+ *                   the task files. The check prints the block it expects.
  *   tasks/<id>.md   One file per task. Front matter:
  *                     id: <kebab-case, the file name without .md>
  *                     branch_prefix: <a prefix AGENTS.md lists under "Prefixes",
@@ -55,6 +58,7 @@ const childProcess = require('child_process');
 
 const ROOT = 'docs/sprint-plans/';
 const SPRINT_FILE = 'sprint.md';
+const GRAPH_SECTION = 'Dependency graph';
 const TASK_FILE = /^tasks\/([^/]+)\.md$/;
 const ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const INTEGER = /^[1-9][0-9]*$/;
@@ -152,6 +156,30 @@ function readTask(id, text, prefixes, errors) {
   };
 }
 
+// A node id carries a prefix, so a task id Mermaid reserves, such as `end`,
+// still reads as a node.
+const graphNode = (id) => `t_${id.replace(/-/g, '_')}`;
+
+// The tasks' depends_on as a Mermaid flowchart: an arrow runs from each
+// dependency to the task that waits on it.
+function dependencyGraph(tasks) {
+  const sorted = [...tasks].sort((a, b) => (a.id < b.id ? -1 : 1));
+  return [
+    'flowchart TD',
+    ...sorted.map((t) => `  ${graphNode(t.id)}["${t.id}"]`),
+    ...sorted.flatMap((t) => [...t.dependsOn].sort().map((dep) => `  ${graphNode(dep)} --> ${graphNode(t.id)}`)),
+  ].join('\n');
+}
+
+// The text of the first ```mermaid block in a section's lines, or null.
+function mermaidBlock(lines) {
+  const start = lines.findIndex((line) => /^\s*```mermaid\s*$/.test(line));
+  if (start < 0) return null;
+  const end = lines.findIndex((line, i) => i > start && /^\s*```\s*$/.test(line));
+  if (end < 0) return null;
+  return lines.slice(start + 1, end).map((line) => line.trimEnd()).join('\n').trim();
+}
+
 // The cycle walk visits each task once, so it is bounded by the task count.
 function findCycle(tasks) {
   const byId = new Map(tasks.map((t) => [t.id, t]));
@@ -180,6 +208,7 @@ function parseSprint(files, prefixes) {
   const errors = [];
   const tasks = [];
   let planVersion = null;
+  let graph = null;
   for (const [file, raw] of files) {
     const text = raw.replace(/\r\n/g, '\n');
     const task = TASK_FILE.exec(file);
@@ -187,9 +216,9 @@ function parseSprint(files, prefixes) {
       const front = readFrontMatter(text, SPRINT_KEYS, SPRINT_FILE, errors);
       if (!front) continue;
       planVersion = readVersion(front.fields, SPRINT_FILE, errors);
-      if (!('Simplicity' in readSections(front.body))) {
-        errors.push(`${SPRINT_FILE}: no ## Simplicity section`);
-      }
+      const sections = readSections(front.body);
+      if (!('Simplicity' in sections)) errors.push(`${SPRINT_FILE}: no ## Simplicity section`);
+      graph = mermaidBlock(sections[GRAPH_SECTION] || []);
     } else if (task) {
       const parsed = readTask(task[1], text, prefixes, errors);
       if (parsed) tasks.push(parsed);
@@ -199,7 +228,7 @@ function parseSprint(files, prefixes) {
   }
   if (!files.has(SPRINT_FILE)) errors.push(`no ${SPRINT_FILE}`);
   if (!tasks.length) errors.push('no task file');
-  return { planVersion, tasks, errors };
+  return { planVersion, tasks, graph, errors };
 }
 
 function checkSprint(headFiles, baseFiles, prefixes) {
@@ -216,6 +245,12 @@ function checkSprint(headFiles, baseFiles, prefixes) {
   }
   const cycle = findCycle(head.tasks);
   if (cycle) errors.push(`depends_on holds a cycle: ${cycle.join(' -> ')}`);
+  // The graph check sits here, not in parseSprint, so the controller still
+  // runs a sprint folder on main written before the graph section existed.
+  const graph = dependencyGraph(head.tasks);
+  if (headFiles.has(SPRINT_FILE) && head.graph !== graph) {
+    errors.push(`${SPRINT_FILE}: the ## ${GRAPH_SECTION} section does not hold the task files' graph. Write this block under it:\n\`\`\`mermaid\n${graph}\n\`\`\``);
+  }
   if (head.planVersion === null) return errors;
 
   const changed = [...headFiles.keys()].filter((f) => !baseFiles || baseFiles.get(f) !== headFiles.get(f));
@@ -370,6 +405,6 @@ if (require.main === module) {
 }
 
 module.exports = {
-  ROOT, CannotRun, git, parseSprint, checkSprint, branchPrefixes, prefixesAt,
+  ROOT, CannotRun, git, parseSprint, checkSprint, dependencyGraph, graphNode, branchPrefixes, prefixesAt,
   readSprintFolders, taskBranch, replanBranch, readReplanBranch, readTaskBranch,
 };
