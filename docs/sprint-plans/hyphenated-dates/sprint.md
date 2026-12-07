@@ -1,5 +1,5 @@
 ---
-plan_version: 1
+plan_version: 2
 ---
 
 # Sprint: dates written with a named month and punctuation
@@ -44,15 +44,21 @@ The date shapes "DD Month YYYY" and "Month DD, YYYY" differ from the new forms o
 
 The all-numeric shape turns a two-digit year into a full year inline. The task moves that rule into one function, which both the all-numeric shape and the widened shapes call.
 
-### One task
+### Three tasks
 
-The change sits in one file of the shared library, and every platform reads it through the Sheets build. The documents and the test page change with it. Splitting it would leave a platform, or a document, behind the code.
+The first attempt at one task covering the reader, every platform's tests, the documents, and the test page ended without a merged pull request in 3 attempts (the cause is not recorded in the issue; the size is the likely one). The plan now cuts along what can fail alone:
+
+1. **`named-month-punctuation`:** the reader, the pivot, and their tests. The Sheets build rebuilds both generated libraries in the same task, so the build check passes at every merge.
+2. **`named-month-punctuation-surfaces`:** the extension, Sheets, and plugin tests, the changelog, and the living documents. It depends on the first.
+3. **`named-month-punctuation-test-page`:** the manual test page section and its browser check. It depends on the second.
+
+Each task leaves `main` consistent: the reader's change reaches every platform at the first merge, and the later tasks add proof and documents. This weakens "Ship to every path at once" only for tests and documents, not for behavior.
 
 ## Simplicity
 
 Counts are estimates from reading `chrome-extension/lib/dr-number/dates.js` at `main` b9f64a5, not measured.
 
-1. **Size.** The code grows by about 6 code lines and 2 comment lines in the date reader: the punctuated separator inside two shapes, the two-digit year group, and the pivot function. The pivot moves out of the all-numeric read, which shrinks by 1 line. The two generated libraries change by the same lines. The requirement is the dates the Intent lists. Tests add about 40 lines; the test page adds one table.
+1. **Size.** The code grows by about 6 code lines and 2 comment lines in the date reader: the punctuated separator inside two shapes, the two-digit year group, and the pivot function. The pivot moves out of the all-numeric read, which shrinks by 1 line. The two generated libraries change by the same lines. The requirement is the dates the Intent lists. Tests add about 40 lines; the test page adds one table. The totals do not change with the split.
 2. **Duplicates.** The two-digit-year pivot sits inline in the all-numeric shape's read; the task makes it the one function both shapes call (Design). The named-month shapes take the new separator inside the existing entries, not in copies (Design). Neither is large enough to need a `refactor/` pull request first: the pivot moves in the same change, and the existing all-numeric tests cover it.
 3. **Removals.** The slash and the dot can come out without losing the reported case, which uses a hyphen. They stay because the product manager approved the three marks, and each costs one character in one character class.
 4. **Orphans.** None. The all-numeric read calls the moved pivot.
