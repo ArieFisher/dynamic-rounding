@@ -4,7 +4,7 @@
  * DynamicRounding lib/dr-capture package: the redaction function.
  *
  * redactCapture() builds the capture a submit sends, from the capture state,
- * the submit's request, and the element chain and redacted seed the content
+ * the submit's request, and the element chain and seed nodes the content
  * script reads from the page. It builds a new object from the redaction
  * shape alone: a field the shape does not list never leaves the content
  * script, and each field holds a value of its kind or null.
@@ -203,9 +203,9 @@ const REDACTION_SHAPE = /* redaction-shape:begin */ {
 // reader's conversion reads; an ISO date-time's "Z" after a clock time
 // (ISO_DATE_TIME_RE in the date file); and an ISBN-10's check letter after
 // nine digits (ISBN_BODY_PATTERN in the identifier file). The quarter's "Q"
-// stays before its digit, the shape the date rounding writes at quarter
-// granularity (roundDate in the date file). An ISO date-time's "T" stays as a
-// magnitude suffix. The redaction tests' group "the ladder reads a redacted
+// stays before its digit, in either case, the shape the date rounding writes
+// at quarter granularity (roundDate in the date file). An ISO date-time's "T"
+// stays as a magnitude suffix. The redaction tests' group "the ladder reads a redacted
 // text as it reads the original" checks this list against the ladder.
 //
 // Built on the first call. The build takes about a millisecond, which a page
