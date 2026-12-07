@@ -383,6 +383,31 @@ eq('roundDateText: "June 3, 2021 to Dec 13, 2096" at month -> "June 2021 to Dec 
 eq('roundDateText: "2019-03-02 and 2096-12-13" at decade -> "2010 and 2090"',
   roundDateText('2019-03-02 and 2096-12-13', 'decade'), '2010 and 2090');
 
+// A named-month date written with one punctuation mark twice: both orders, a
+// four-digit or a two-digit year. Mixed marks, a month and year alone, and a
+// spaced two-digit year are no date.
+const PUNCTUATED_DATE_CASES = [
+  ['8-Dec-2026', 2026, 12], ['8/Dec/2026', 2026, 12], ['8.Dec.2026', 2026, 12],
+  ['Dec-8-2026', 2026, 12], ['Dec/8/2026', 2026, 12], ['Dec.8.2026', 2026, 12],
+  ['8-Dec-26', 2026, 12], ['Dec-8-26', 2026, 12], ['8-Dec-50', 1950, 12],
+  ['8-Dec-2026 9:00:00 AM', 2026, 12],
+];
+for (const [input, year, month] of PUNCTUATED_DATE_CASES) {
+  const date = (findDates(input) || [{}])[0];
+  eq(`findDates: "${input}" reads year ${year}, month ${month}`, [date.year, date.month], [year, month]);
+}
+for (const input of ['8-Dec/2026', 'Dec-2026', '8 Dec 26', '8-Dec.2026']) {
+  eq(`findDates: "${input}" is no date`, findDates(input), null);
+}
+eq('findDates: "45-Dec-2026" is impossible', findDates('45-Dec-2026')[0].impossible, true);
+for (const [input, granularity, expected] of [
+  ['8-Dec-2026', 'month', 'Dec-2026'], ['8-Dec-2026', 'quarter', 'Q4 2026'], ['8-Dec-2026', 'year', '2026'],
+  ['8-Dec-26', 'year', '2026'], ['Dec-8-1999', 'month', 'Dec-1999'], ['Dec.8.2026', 'month', 'Dec.2026'],
+  ['8-Dec-2026 9:00:00 AM', 'year', '2026 9:00:00 AM'],
+]) {
+  eq(`roundDateText: "${input}" at ${granularity} -> "${expected}"`, roundDateText(input, granularity), expected);
+}
+
 // A date that cannot exist is found, and marked so the date stays as written.
 for (const input of ['2020-13-45', 'June 45, 2020', '45/12/2020', '13/13/2020']) {
   eq(`findDates: "${input}" is impossible`, findDates(input)[0].impossible, true);
