@@ -17,7 +17,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 
-const { decide, act, activeSprints, checkNewSprint, manualTests, parseRunTitle, mergedSince, readOpen, PageFull } = require('./sprint-controller.js');
+const { decide, act, halt, activeSprints, checkNewSprint, manualTests, parseRunTitle, mergedSince, readOpen, PageFull } = require('./sprint-controller.js');
 
 const WORKFLOWS = path.join(__dirname, '..', '.github', 'workflows');
 let failures = 0;
@@ -83,6 +83,8 @@ const PASS_CASES = [
     state({ runs: runs(3, 'a', 'conflict'), budgetStart: 20 }), [`dispatch run a ${A1}`]],
   ['task at three attempts: plan-change issue',
     state({ runs: [...runs(2, 'a', 'run'), run('a', 'retry')] }), ['plan-change Plan change: s/a']],
+  ['task at three attempts before a closed halt issue: dispatched',
+    state({ runs: [...runs(2, 'a', 'run'), run('a', 'retry')], budgetStart: 20 }), [`dispatch run a ${A1}`]],
   ['attempts at an older plan version: dispatched',
     state({ tasks: [task('a', { planVersion: 2 }), task('b')], planVersion: 2, merged: [merged(B1)], runs: runs(3, 'a', 'run') }),
     ['dispatch run a feature/s-a-v2']],
@@ -242,6 +244,20 @@ function workflowInputs(file) {
     [closeFailures, closeFails.calls.filter(([, p]) => p.endsWith('/dispatches')).map(([, , b]) => b.inputs.branch)], [2, [B1]]);
   expectEqual('rejected action: counted, and the next action still runs',
     [failedCount, rejecting.calls.map(([m, p]) => `${m} ${p}`)], [1, [`DELETE git/refs/heads/${B1}`]]);
+
+  // ## Halt issues opened outside a pass
+  const haltIssues = 'issues?labels=sprint-halt&state=open&per_page=100&page=1';
+  const HALT_CASES = [
+    ['no halt issue open: one halt issue opened', [], [['Sprint halted: s', 'r', ['sprint-halt']]]],
+    ['halt issue open: none opened', [{ title: 'Sprint halted: s' }], []],
+  ];
+  for (const [name, openNow, expected] of HALT_CASES) {
+    const haltGh = fakeGitHub({ [haltIssues]: openNow });
+    console.log = () => {};
+    await halt(haltGh, 's', 'r');
+    console.log = log;
+    expectEqual(name, haltGh.calls.filter(([m]) => m === 'POST').map(([, , b]) => [b.title, b.body, b.labels]), expected);
+  }
 
   // ## Merged pull requests read since the sprint start
   const at = (iso) => Date.parse(iso);
