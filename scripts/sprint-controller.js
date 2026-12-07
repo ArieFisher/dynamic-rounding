@@ -21,6 +21,8 @@
  *                   dependency done, no other task of its area running or
  *                   holding an open pull request
  *   attempts        run and retry sessions for the task at its plan version
+ *                   since the sprint started or its `Sprint halted: <slug>`
+ *                   issue last closed
  *   replan pending  an open plan-change issue
  *   halted          an open sprint-halt issue
  *
@@ -34,6 +36,9 @@
  *   sprint-controller.js --new-sprint BASE HEAD
  *     The one-active-sprint check: fails when HEAD adds two sprint folders,
  *     or adds one while a sprint is active at BASE.
+ *   sprint-controller.js --halt SLUG REASON
+ *     Opens a halt issue for sprint SLUG holding REASON, unless a halt issue
+ *     is open.
  * Exits 0 on success, 1 when the one-active-sprint check fails, and 2 when
  * it cannot run.
  * Node standard library only.
@@ -112,8 +117,8 @@ function planPass(s, caps, actions) {
   const counted = s.runs.filter((r) => r.created >= s.budgetStart);
   let sessions = counted.filter((r) => r.mode !== 'replan').length;
   const replans = counted.filter((r) => r.mode === 'replan').length;
-  const runsOf = (task, mode) => s.runs.filter((r) => r.task === task.id && r.planVersion === task.planVersion && r.mode === mode).length;
-  const attempts = (task) => runsOf(task, 'run') + runsOf(task, 'retry');
+  const runsOf = (task, mode, runs = s.runs) => runs.filter((r) => r.task === task.id && r.planVersion === task.planVersion && r.mode === mode).length;
+  const attempts = (task) => runsOf(task, 'run', counted) + runsOf(task, 'retry', counted);
   let dispatched = 0;
   let replanPending = s.planChangeOpen;
 
@@ -448,10 +453,14 @@ async function pass(gh) {
     actions = decide(await readState(gh, slug, active[0].files));
   } catch (err) {
     if (!(err instanceof Halt || err instanceof PageFull)) throw err;
-    const halts = await listIssues(gh, LABELS.halt, 'open');
-    actions = halts.length ? [] : [{ kind: 'halt', reason: err.message }];
+    return halt(gh, slug, err.message);
   }
   return (await act(gh, { slug }, actions)) ? 2 : 0;
+}
+
+async function halt(gh, slug, reason) {
+  if ((await listIssues(gh, LABELS.halt, 'open')).length) return 0;
+  return (await act(gh, { slug }, [{ kind: 'halt', reason }])) ? 2 : 0;
 }
 
 async function checkNewSprint(gh, base, head) {
@@ -481,7 +490,8 @@ async function main(argv) {
     return 0;
   }
   if (argv.length === 3 && argv[0] === '--new-sprint') return checkNewSprint(gh, argv[1], argv[2]);
-  throw new plan.CannotRun('usage: sprint-controller.js [--active [TIME] | --new-sprint BASE HEAD]');
+  if (argv.length === 3 && argv[0] === '--halt') return halt(gh, argv[1], argv[2]);
+  throw new plan.CannotRun('usage: sprint-controller.js [--active [TIME] | --new-sprint BASE HEAD | --halt SLUG REASON]');
 }
 
 if (require.main === module) {
@@ -494,4 +504,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { decide, act, activeSprints, checkNewSprint, manualTests, parseRunTitle, mergedSince, readOpen, PageFull, CAPS };
+module.exports = { decide, act, halt, activeSprints, checkNewSprint, manualTests, parseRunTitle, mergedSince, readOpen, PageFull, CAPS };
