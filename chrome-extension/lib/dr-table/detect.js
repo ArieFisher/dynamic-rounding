@@ -76,7 +76,7 @@ function looksLikeGrid(el, opts = {}) {
   const display = styleProbe.getComputedStyle(el)?.display || '';
   if (!DR_DETECTION_SETTINGS.gridDisplayValues.includes(display)) return false;
   const rows = new GridAdapter(el, opts).getRows({ scope: 'ownChildren', cellBudget });
-  if (!holdsRoundableCell(rows)) return false;
+  if (!holdsDataCells(rows)) return false;
   return carriesGridMark(el, opts.vendorProfiles || GRID_VENDOR_PROFILES)
     || firstCellsAlign(children, candidateRows, styleProbe);
 }
@@ -239,9 +239,9 @@ function sitsOffscreen(el, styleProbe) {
 }
 
 /**
- * Whether the rows hold a cell the extension can round: the cell read of the
- * data test (isDataTable) and of the geometry probe's numeric step
- * (looksLikeGrid). The data test reads the rows the rounding pass reads; the
+ * Whether the rows hold a cell the extension can round, for holdsDataCells,
+ * the cell read of the data test (isDataTable) and of the geometry probe's
+ * numeric step (looksLikeGrid). The data test reads the rows the rounding pass reads; the
  * probe reads the grid adapter's own-children scope (see GridAdapter.getRows).
  * classifyTableCell is the function the rounding pass calls for every cell.
  *
@@ -269,9 +269,62 @@ function holdsRoundableCell(rows) {
   return resolveAmbiguousDates(ambiguousCells).some((classifiedCell) => classifiedCell.classification.stretches.length > 0);
 }
 
+const CALENDAR_COLUMNS = 7;
+// A title row, a weekday row, and six weeks: the most rows a month needs. The
+// cap also bounds the rule's read to a few dozen cells on any table.
+const CALENDAR_MAX_ROWS = 8;
+// Two weeks of consecutive days, so a short run of small numbers in a
+// seven-column data table does not read as a calendar.
+const CALENDAR_MIN_DAYS = 14;
+const DAY_NUMBER_CELL = /^\s*(\d{1,2})\s*$/;
+
+/**
+ * Whether the rows form a month calendar, such as a date picker: seven
+ * columns, at most CALENDAR_MAX_ROWS rows, and cells whose whole text is a
+ * day number that runs up by one in reading order, back to 1 after day 28 or
+ * later, for at least CALENDAR_MIN_DAYS days. A blank cell or a cell holding
+ * other text, such as a weekday or the month's title, is skipped. A cell that
+ * holds a day number and more, such as a fare calendar's price, is skipped
+ * too, so a fare calendar whose day cells hold prices is no calendar here.
+ * @returns {boolean}
+ */
+function isCalendarShape(rows) {
+  if (rows.length > CALENDAR_MAX_ROWS) return false;
+  if (Math.max(...rows.map((row) => row.getCells().length)) !== CALENDAR_COLUMNS) return false;
+  let previous = null;
+  let days = 0;
+  for (const row of rows) {
+    for (const cellObj of row.getCells()) {
+      const match = DAY_NUMBER_CELL.exec(cellObj.getText());
+      if (!match) continue;
+      const day = Number(match[1]);
+      const next = previous === null || day === previous + 1 || (day === 1 && previous >= 28);
+      if (day < 1 || day > 31 || !next) return false;
+      previous = day;
+      days++;
+    }
+  }
+  return days >= CALENDAR_MIN_DAYS;
+}
+
+// The exclude rules: shapes that hold values the extension can round but that
+// are not data tables. Each one reads the rows and returns true on a match.
+const EXCLUDE_RULES = [isCalendarShape];
+
+/**
+ * The cell read of the data test and of the geometry probe: a cell the
+ * extension can round (see holdsRoundableCell), in rows that match no
+ * exclude rule.
+ * @returns {boolean}
+ */
+function holdsDataCells(rows) {
+  return holdsRoundableCell(rows) && !EXCLUDE_RULES.some((rule) => rule(rows));
+}
+
 /**
  * The data test: whether `table` has at least two rows, a row with two or
- * more cells, and a cell the extension can round (see holdsRoundableCell).
+ * more cells, and a cell the extension can round, and matches no exclude
+ * rule (see holdsDataCells).
  *
  * @returns {boolean}
  */
@@ -280,7 +333,7 @@ function isDataTable(table, opts = {}) {
   const rows = adapter.getRows();
   if (rows.length < 2) return false;
   if (!rows.some((row) => row.getCells().length >= 2)) return false;
-  return holdsRoundableCell(rows);
+  return holdsDataCells(rows);
 }
 
 /**
