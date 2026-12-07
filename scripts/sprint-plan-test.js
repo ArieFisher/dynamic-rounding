@@ -31,8 +31,14 @@ function expectEqualPlain(name, got, expected) {
   if (JSON.stringify(got) !== JSON.stringify(expected)) fail(name, `expected ${JSON.stringify(expected)}, got ${JSON.stringify(got)}`);
 }
 
-function sprint(version = 1) {
-  return `---\nplan_version: ${version}\n---\n# Sprint\n\n## Simplicity\n\n1. Size: smaller.\n`;
+// Dependency graphs worked by hand: task `a` alone, task `b` depending on
+// task `a`, and tasks `a` and `b` with no dependency.
+const GRAPH_A = 'flowchart TD\n  t_a["a"]';
+const GRAPH_AB = 'flowchart TD\n  t_a["a"]\n  t_b["b"]\n  t_a --> t_b';
+const GRAPH_A_B = 'flowchart TD\n  t_a["a"]\n  t_b["b"]';
+
+function sprint(version = 1, graph = GRAPH_A) {
+  return `---\nplan_version: ${version}\n---\n# Sprint\n\n## Dependency graph\n\n\`\`\`mermaid\n${graph}\n\`\`\`\n\n## Simplicity\n\n1. Size: smaller.\n`;
 }
 
 function task(id, fields = {}, body = null) {
@@ -56,10 +62,20 @@ const ONE_TASK = { 'sprint.md': sprint(), 'tasks/a.md': task('a') };
 const CASES = [
   ['new sprint with one task at version 1: valid', ONE_TASK, null, []],
   ['dependency on an existing task, area set: valid',
-    { 'sprint.md': sprint(), 'tasks/a.md': task('a', { area: 'core' }), 'tasks/b.md': task('b', { depends_on: ['a'], area: 'core' }) }, null, []],
+    { 'sprint.md': sprint(1, GRAPH_AB), 'tasks/a.md': task('a', { area: 'core' }), 'tasks/b.md': task('b', { depends_on: ['a'], area: 'core' }) }, null, []],
   ['CRLF line ends: valid', { 'sprint.md': sprint().replace(/\n/g, '\r\n'), 'tasks/a.md': task('a').replace(/\n/g, '\r\n') }, null, []],
   ['no sprint.md: missing sprint file', { 'tasks/a.md': task('a') }, null, ['no sprint.md']],
   ['no task file: no task error', { 'sprint.md': sprint() }, null, ['no task file']],
+  ['no Dependency graph section: error printing the expected block',
+    { 'sprint.md': '---\nplan_version: 1\n---\n## Simplicity\n', 'tasks/a.md': task('a') }, null, [`Write this block under it:\n\`\`\`mermaid\n${GRAPH_A}\n\`\`\``]],
+  ['graph missing a dependency arrow: error',
+    { 'sprint.md': sprint(1, GRAPH_A_B), 'tasks/a.md': task('a'), 'tasks/b.md': task('b', { depends_on: ['a'] }) }, null, ['## Dependency graph section does not hold']],
+  ['graph fenced with tildes: valid', { 'sprint.md': sprint().replace(/```/g, '~~~'), 'tasks/a.md': task('a') }, null, []],
+  ['graph block with no mermaid tag: error', { 'sprint.md': sprint().replace('```mermaid', '```'), 'tasks/a.md': task('a') }, null, ['## Dependency graph section does not hold']],
+  ['graph with trailing spaces and the block indented: valid',
+    { 'sprint.md': sprint(1, GRAPH_A.replace('\n', '   \n')).replace(/```/g, '  ```'), 'tasks/a.md': task('a') }, null, []],
+  ['task ids end and x-y, x-y depending on end: valid',
+    { 'sprint.md': sprint(1, 'flowchart TD\n  t_end["end"]\n  t_x_y["x-y"]\n  t_end --> t_x_y'), 'tasks/end.md': task('end'), 'tasks/x-y.md': task('x-y', { depends_on: ['end'] }) }, null, []],
   ['sprint.md with no Simplicity section: error', { 'sprint.md': '---\nplan_version: 1\n---\n# Sprint\n', 'tasks/a.md': task('a') }, null, ['no ## Simplicity']],
   ['sprint.md with no front matter: error', { 'sprint.md': '# Sprint\n## Simplicity\n', 'tasks/a.md': task('a') }, null, ['sprint.md: no front matter']],
   ['front matter line without a colon: error', { 'sprint.md': sprint(), 'tasks/a.md': '---\nid a\n---\n' }, null, ['not "key: value"']],
@@ -95,8 +111,8 @@ const CASES = [
   ['new sprint at version 2: error', { 'sprint.md': sprint(2), 'tasks/a.md': task('a') }, null, ['plan_version is 2, expected 1']],
   ['task above the sprint version: error', { 'sprint.md': sprint(1), 'tasks/a.md': task('a', { plan_version: 2 }) }, null, ['above the sprint', 'must be 1']],
   ['replan changing one task to version 2: valid',
-    { 'sprint.md': sprint(2), 'tasks/a.md': task('a'), 'tasks/b.md': task('b', { plan_version: 2, area: 'new' }) },
-    { 'sprint.md': sprint(1), 'tasks/a.md': task('a'), 'tasks/b.md': task('b') }, []],
+    { 'sprint.md': sprint(2, GRAPH_A_B), 'tasks/a.md': task('a'), 'tasks/b.md': task('b', { plan_version: 2, area: 'new' }) },
+    { 'sprint.md': sprint(1, GRAPH_A_B), 'tasks/a.md': task('a'), 'tasks/b.md': task('b') }, []],
   ['replan that removes a task and raises the version: valid',
     { 'sprint.md': sprint(2), 'tasks/a.md': task('a') },
     { 'sprint.md': sprint(1), 'tasks/a.md': task('a'), 'tasks/b.md': task('b') }, []],

@@ -25,6 +25,14 @@
  *                   issue last closed
  *   replan pending  an open plan-change issue
  *   halted          an open sprint-halt issue
+ *   dashboard       the issue titled `Sprint dashboard: <slug>`, if any
+ *
+ * Each pass also rewrites the sprint dashboard: an issue titled
+ * `Sprint dashboard: <slug>`, labeled `sprint-dashboard`, that holds the
+ * sprint's dependency graph with each task's state after the pass. The first
+ * pass after the plan merges opens it, and the pass that completes the
+ * sprint closes it. A pass while a halt issue is open, or one that halts,
+ * leaves it as it stands.
  *
  * Usage, from a checkout of main with full history, with GH_TOKEN and
  * GITHUB_REPOSITORY set:
@@ -48,7 +56,7 @@
 
 const plan = require('./sprint-plan.js');
 
-const LABELS = { halt: 'sprint-halt', planChange: 'plan-change', complete: 'sprint-complete' };
+const LABELS = { halt: 'sprint-halt', planChange: 'plan-change', complete: 'sprint-complete', dashboard: 'sprint-dashboard' };
 const SESSION_WORKFLOW = 'sprint-session.yml';
 const BUMP_WORKFLOW = 'bump-version.yml';
 const MODES = ['run', 'retry', 'conflict', 'replan'];
@@ -69,6 +77,29 @@ class Halt extends Error {}
 
 const completeTitle = (slug) => `Sprint complete: ${slug}`;
 const haltTitle = (slug) => `Sprint halted: ${slug}`;
+const dashboardTitle = (slug) => `Sprint dashboard: ${slug}`;
+
+// Each task state's fill on the sprint dashboard. A task waiting on a
+// dependency keeps Mermaid's own fill.
+const DASHBOARD_FILLS = {
+  done: 'fill:#1a7f37,stroke:#1a7f37,color:#ffffff',
+  progress: 'fill:#9a6700,stroke:#9a6700,color:#ffffff',
+  ready: 'fill:#0969da,stroke:#0969da,color:#ffffff',
+};
+
+function dashboardBody(slug, tasks, states) {
+  return [
+    `The sprint controller rewrites this issue after each pass. The plan is in \`${plan.ROOT}${slug}/\`.`,
+    '',
+    plan.dependencyGraph(tasks, DASHBOARD_FILLS, states),
+    '',
+    '- Green: merged.',
+    '- Amber: a sprint session runs, or a pull request is open.',
+    '- Blue: every dependency merged; the task has not started.',
+    '- No fill: waiting on a dependency.',
+    '',
+  ].join('\n');
+}
 
 // Reads the run-name the session workflow gives each run. A replan run
 // carries `-` for its task.
@@ -118,6 +149,7 @@ function planPass(s, caps, actions) {
   let sessions = counted.filter((r) => r.mode !== 'replan').length;
   const replans = counted.filter((r) => r.mode === 'replan').length;
   const runsOf = (task, mode, runs = s.runs) => runs.filter((r) => r.task === task.id && r.planVersion === task.planVersion && r.mode === mode).length;
+  const dependenciesDone = (task) => task.dependsOn.every((id) => done.has(id));
   const attempts = (task) => runsOf(task, 'run', counted) + runsOf(task, 'retry', counted);
   let dispatched = 0;
   let replanPending = s.planChangeOpen;
@@ -220,7 +252,7 @@ function planPass(s, caps, actions) {
     const busy = new Set([...holding, ...running].map((id) => taskOf(id)?.area).filter(Boolean));
     for (const task of s.tasks) {
       if (done.has(task.id) || holding.has(task.id) || running.has(task.id)) continue;
-      if (!task.dependsOn.every((id) => done.has(id))) continue;
+      if (!dependenciesDone(task)) continue;
       if (task.area && busy.has(task.area)) continue;
       if (attempts(task) >= caps.attempts) {
         planChange(task, `Task ${task.id} ended without a merged pull request in ${attempts(task)} attempts at plan version ${task.planVersion}.`);
@@ -231,8 +263,27 @@ function planPass(s, caps, actions) {
     }
   }
 
-  // 4. The sprint ends when every task is done.
-  if (s.tasks.every((t) => done.has(t.id))) {
+  // 4. The sprint dashboard shows each task's state after this pass, and
+  // closes when every task is done. GitHub may store an issue body with CRLF
+  // line ends, so the comparison ignores them.
+  const started = actions.filter((a) => a.kind === 'dispatch').map((a) => a.task);
+  const inProgress = new Set([...holding, ...running, ...started]);
+  const stateOf = (t) => {
+    if (done.has(t.id)) return 'done';
+    if (inProgress.has(t.id)) return 'progress';
+    return dependenciesDone(t) ? 'ready' : 'waiting';
+  };
+  const complete = s.tasks.every((t) => done.has(t.id));
+  const body = dashboardBody(s.slug, s.tasks, new Map(s.tasks.map((t) => [t.id, stateOf(t)])));
+  const state = complete ? 'closed' : 'open';
+  if (!s.dashboard) {
+    actions.push({ kind: 'open-dashboard', body, closed: complete });
+  } else if ((s.dashboard.body || '').replace(/\r\n/g, '\n') !== body || s.dashboard.state !== state) {
+    actions.push({ kind: 'patch-dashboard', number: s.dashboard.number, body, state });
+  }
+
+  // 5. The sprint ends when every task is done.
+  if (complete) {
     const tasks = s.merged.filter((p) => readBranch(p.head));
     actions.push({
       kind: 'complete',
@@ -367,6 +418,11 @@ async function readState(gh, slug, files) {
     startSha,
     budgetStart: Math.max(startTime, ...resumed),
     haltOpen,
+    // A dashboard is updated after the sprint started, and every closed
+    // dashboard of an earlier sprint before it, so since bounds the read.
+    dashboard: (await listIssues(gh, LABELS.dashboard, 'all', startTime))
+      .filter((i) => i.title === dashboardTitle(slug))
+      .map((i) => ({ number: i.number, body: i.body, state: i.state }))[0] || null,
     planChangeOpen: (await listIssues(gh, LABELS.planChange, 'open')).length > 0,
     merged: await mergedSince(gh, startTime),
     open: await readOpen(gh, slug, ids),
@@ -380,13 +436,16 @@ async function readState(gh, slug, files) {
 }
 
 // An action GitHub rejects does not stop the actions after it, except the
-// ones on the same branch or pull request: a dispatch onto a branch whose
-// close failed would push onto the open pull request. The pass still exits
-// 2, so the failed run shows in the Actions tab.
+// ones on the same target. A dispatch onto a branch whose close failed would
+// push onto the open pull request. The sprint-complete issue ends the passes
+// for its sprint, so after a failed dashboard write the pass skips it, and
+// the next pass writes the dashboard and opens it. The pass still exits 2, so the failed run shows in
+// the Actions tab.
 async function act(gh, s, actions) {
   let failed = 0;
   const blocked = new Set();
-  const targets = (a) => [a.branch, a.number && `#${a.number}`].filter(Boolean);
+  const sprintEnd = (a) => a.kind === 'complete' || a.kind.endsWith('-dashboard');
+  const targets = (a) => [a.branch, a.number && `#${a.number}`, sprintEnd(a) && 'sprint end'].filter(Boolean);
   for (const a of actions) {
     console.log(JSON.stringify(a));
     if (targets(a).some((t) => blocked.has(t))) {
@@ -431,6 +490,18 @@ async function actOne(gh, s, a) {
     });
   } else if (a.kind === 'plan-change') {
     await gh.post('issues', { title: a.title, body: a.body, labels: [LABELS.planChange] });
+  } else if (a.kind === 'open-dashboard') {
+    // The label check comes first: an issue opened without the label would
+    // not be found by the next pass, which would then open another.
+    try {
+      await gh.get(`labels/${LABELS.dashboard}`);
+    } catch (err) {
+      throw new plan.CannotRun(`the ${LABELS.dashboard} label does not exist, so no dashboard opens: ${err.message}`);
+    }
+    const opened = await gh.post('issues', { title: dashboardTitle(s.slug), body: a.body, labels: [LABELS.dashboard] });
+    if (a.closed) await gh.patch(`issues/${opened.number}`, { state: 'closed' });
+  } else if (a.kind === 'patch-dashboard') {
+    await gh.patch(`issues/${a.number}`, { body: a.body, state: a.state });
   } else if (a.kind === 'complete') {
     // The issue ends the sprint, so it opens after the bump starts: a pass
     // after a failed dispatch still sees the sprint and tries again.
@@ -504,4 +575,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { decide, act, halt, activeSprints, checkNewSprint, manualTests, parseRunTitle, mergedSince, readOpen, PageFull, CAPS };
+module.exports = { decide, act, dashboardBody, halt, activeSprints, checkNewSprint, manualTests, parseRunTitle, mergedSince, readOpen, PageFull, CAPS };
