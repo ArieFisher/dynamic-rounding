@@ -4169,53 +4169,48 @@ function cnAdapterCellEls(tableEl) {
 })();
 
 // ---------------------------------------------------------------------------
-// Hidden cells: the data test and the engine read a hidden cell's raw
-// text, and a hidden fragment inside a visible cell stays out of the read.
+// Hidden cells: the data test and the engine read a cell's rendered text
+// alone, so text the browser does not show stays out of the read.
 //
-// A hidden native cell is modeled as a mock cell whose rendered text
-// (innerText) is empty and whose raw text (textContent) holds a number.
-// A cell that is itself not rendered, such as a cell in a display:none row,
-// still returns its descendant text through innerText. The rendered read
-// comes back empty for a cell in a visibility:hidden row and for a cell in
-// a closed details element; textContent holds every text node in both
-// cases. The NativeTableAdapter read (getText() in lib/dr-table/detect.js)
-// falls back to the raw text only when the rendered text is empty, which
-// covers those two cases. Every assertion below drives the real adapter,
-// the real data test, or the real engine (isDataTable, roundTable,
-// resetTable, collectNumericCells, scanTables); none pins the source text
-// of detect.js or content.js.
+// A hidden cell is modeled as a mock cell whose rendered text (innerText) is
+// empty and whose raw text (textContent) holds a value. In Chromium the
+// rendered read comes back empty for a cell under visibility:hidden and for a
+// cell whose only text is a shadow host's fallback text, such as GitHub's
+// relative time element; textContent holds that text in both cases. A cell in
+// a display:none row still returns its text through innerText. Every
+// assertion below drives the real adapter, the real data test, or the real
+// engine (isDataTable, roundTable, resetTable, collectNumericCells,
+// scanTables).
 // ---------------------------------------------------------------------------
 
-// (a) The data test passes on a table whose only number sits in a hidden
-// cell's raw text, and fails when that same raw text holds no number either
-// — isolating the pass to the hidden cell's raw text, not to some other cell.
-(function hiddenCells_dataTestReadsHiddenCellRawText() {
-  function hiddenNumericCell(rawText) {
-    return withTextPiece({ tagName: 'TD', innerText: '', textContent: rawText });
-  }
-  function labelCell(text) {
-    return withTextPiece({ tagName: 'TD', innerText: text, textContent: text });
-  }
-  const table = {
-    rows: [
-      { cells: [labelCell('Metric'), labelCell('Value')] },
-      { cells: [labelCell('Revenue'), hiddenNumericCell('45230')] },
-    ],
-  };
-  eq('hidden cells: the data test passes when the table\'s only number sits in a hidden cell\'s raw text',
-    isDataTable(table), true);
+function hiddenValueCell(rawText) {
+  return withTextPiece({ tagName: 'TD', innerText: '', textContent: rawText });
+}
+function shownCell(text) {
+  return withTextPiece({ tagName: 'TD', innerText: text, textContent: text });
+}
 
-  const noNumberTable = {
-    rows: [
-      { cells: [labelCell('Metric'), labelCell('Value')] },
-      { cells: [labelCell('Revenue'), hiddenNumericCell('')] },
-    ],
-  };
-  eq('hidden cells: the data test fails when the hidden cell\'s raw text holds no number either',
-    isDataTable(noNumberTable), false);
+// (a) The data test counts only a value the browser shows.
+(function hiddenCells_dataTestCountsShownValuesAlone() {
+  const CASES = [
+    ['a number in a hidden cell', hiddenValueCell('45230'), false],
+    ['a shadow host\'s fallback date', hiddenValueCell('Dec 7, 2026'), false],
+    ['a number in a shown cell', shownCell('45230'), true],
+  ];
+  for (const [label, valueCell, expected] of CASES) {
+    const table = {
+      rows: [
+        { cells: [shownCell('Metric'), shownCell('Value')] },
+        { cells: [shownCell('Revenue'), valueCell] },
+      ],
+    };
+    eq(`hidden cells: a table whose only value is ${label} passes the data test: ${expected}`,
+      isDataTable(table), expected);
+  }
 })();
 
-(function hiddenCells_roundTableAndResetRestoreHiddenCell() {
+// (b) roundTable leaves a hidden cell as written.
+(function hiddenCells_roundTableLeavesHiddenCellAsWritten() {
   const headerCell = { tagName: 'TD', innerText: 'Header', textContent: 'Header',
     classList: { _c: [], add(c) { this._c.push(c); }, remove(c) { this._c = this._c.filter(x => x !== c); },
       contains(c) { return this._c.includes(c); } },
@@ -4240,42 +4235,22 @@ function cnAdapterCellEls(tableEl) {
     roundTable(table, opts);
   });
 
-  eq('hidden cells: roundTable rounds the hidden cell\'s raw text away from the original',
-    cell.textContent !== '4523789', true);
-  eq('hidden cells: roundTable marks the hidden cell rounded',
-    cell.classList.contains('dr-ext-rounded'), true);
-  eq('hidden cells: the hidden cell\'s rendered text stays empty after rounding',
-    cell.innerText, '');
-
-  // The restore writes the cell's text pieces, so it reads them through the
-  // same walker as the write.
-  withHiddenCellTreeWalker(cell, function() {
-    resetTable(table);
-  });
-
-  eq('hidden cells: resetTable restores the hidden cell\'s exact raw text',
+  eq('hidden cells: roundTable leaves the hidden cell\'s raw text as written',
     cell.textContent, '4523789');
-  eq('hidden cells: resetTable clears the rounded marker',
+  eq('hidden cells: roundTable leaves the hidden cell unmarked',
     cell.classList.contains('dr-ext-rounded'), false);
 })();
 
-// (c) The lens preview pool (collectNumericCells) holds the hidden cell.
-(function hiddenCells_lensPreviewPoolHoldsHiddenCell() {
-  function hiddenNumericCell(rawText) {
-    return withTextPiece({ tagName: 'TD', innerText: '', textContent: rawText });
-  }
-  function labelCell(text) {
-    return withTextPiece({ tagName: 'TD', innerText: text, textContent: text });
-  }
+// (c) The lens preview pool (collectNumericCells) leaves out the hidden cell.
+(function hiddenCells_lensPreviewPoolLeavesOutHiddenCell() {
   const table = {
     rows: [
-      { cells: [labelCell('Metric'), labelCell('Value')] },
-      { cells: [labelCell('Revenue'), hiddenNumericCell('45230')] },
+      { cells: [shownCell('Metric'), shownCell('Value')] },
+      { cells: [shownCell('Revenue'), hiddenValueCell('45230')] },
     ],
   };
-  const cells = collectNumericCells(table);
-  eq('hidden cells: the lens preview pool holds the hidden cell\'s number',
-    cells.some(c => c.num === 45230), true);
+  eq('hidden cells: the lens preview pool leaves out the hidden cell\'s number',
+    collectNumericCells(table).some(c => c.num === 45230), false);
 })();
 
 // (d) A visible cell whose rendered text is "+2.3%" and whose raw text is
@@ -4299,26 +4274,24 @@ function cnAdapterCellEls(tableEl) {
     collectNumericCells(table).map(c => c.num), [2.3]);
 })();
 
-// (e) An accessibility artifact stays excluded, even though its hidden
-// numeric cells would otherwise pass the data test under D6.
+// (e) An accessibility artifact stays excluded, even though its shown
+// numeric cells pass the data test. aria-hidden hides a table from screen
+// readers alone, so the browser still shows its cells.
 (function hiddenCells_accessibilityArtifactStaysExcluded() {
-  function hiddenNumericCell(rawText) {
-    return withTextPiece({ tagName: 'TD', innerText: '', textContent: rawText });
-  }
   const artifactTable = makeStubEl({ tagName: 'TABLE', attrs: { 'aria-hidden': 'true' } });
   artifactTable.rows = [
-    { cells: [hiddenNumericCell('1'), hiddenNumericCell('2')] },
-    { cells: [hiddenNumericCell('3'), hiddenNumericCell('45230')] },
+    { cells: [shownCell('1'), shownCell('2')] },
+    { cells: [shownCell('3'), shownCell('45230')] },
   ];
 
-  eq('hidden cells: the accessibility artifact\'s hidden numeric cells would otherwise pass the data test',
+  eq('hidden cells: the accessibility artifact\'s shown numeric cells pass the data test',
     isDataTable(artifactTable), true);
 
   // The table scan is where detection combines the two: its default isArtifact
   // is isAccessibilityArtifact, applied before any candidate is kept.
   const root = makeStubEl({ tagName: 'DIV' });
   root.querySelectorAll = (sel) => (sel === 'table' ? [artifactTable] : []);
-  eq('hidden cells: detection skips the accessibility artifact despite its hidden numeric cells',
+  eq('hidden cells: detection skips the accessibility artifact despite its numeric cells',
     scannedHandles(root).length, 0);
 
   // Control: the identical row shape, minus the accessibility signal, is a

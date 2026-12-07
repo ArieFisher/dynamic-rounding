@@ -2914,14 +2914,11 @@ function makeBusSandbox(opts) {
   };
 }
 
-// (b) roundTable simplifies a hidden cell and resetTable restores it.
-//
-// A hidden cell's raw text is the one real text node under it; its rendered
-// text stays empty throughout, because rounding a hidden cell does not
-// unhide it. textContent and innerHTML share one backing value (the raw
-// text, exactly as a real <td> keeps them in sync); innerText is a fixed
-// empty string, unrelated to that backing value, modeling the rendered read
-// a hidden row keeps regardless of what the underlying text node holds.
+// A hidden cell: its raw text is the one real text node under it, and its
+// rendered text stays empty. textContent and innerHTML share one backing
+// value (the raw text, exactly as a real <td> keeps them in sync); innerText
+// is a fixed empty string, unrelated to that backing value, modeling the
+// rendered read a hidden row keeps regardless of what the text node holds.
 function makeHiddenNumericCell(rawText) {
   let raw = rawText;
   return {
