@@ -5960,6 +5960,145 @@ TSLA,75,"248.09","18,606.75"
     </div>
   </section>
 
+  <section>
+    <h2>44. Named-month dates written with punctuation</h2>
+    <details class="tester-notes">
+      <summary>Tester's notes</summary>
+      <p>A native table and a grid holding the same rows. Each
+        <span class="col">Value</span> cell holds a date with a month name,
+        written with a hyphen, a slash, or a dot between its parts, in day-first
+        or month-first order, with a four-digit or a two-digit year. The last
+        two rows put a date beside a number.</p>
+      <p class="expect">Expect: table pillbox at load on both tables. With
+        dates at year, both tables show the values the comment above the native
+        table lists. A failure shows a year as 2,000, or a date as written.
+        The impossible day stays as written while the cell's other values
+        change. With dates at month, "8-Dec-2026" shows Dec-2026 and
+        "Dec-8-2026" shows Dec-2026, each in its own style.</p>
+    </details>
+
+    <!--
+      Dates at year, currency on:
+        8-Dec-2026                         -> 2026
+        8/Dec/2026                         -> 2026
+        8.Dec.2026                         -> 2026
+        Dec-8-2026                         -> 2026
+        Dec/8/2026                         -> 2026
+        Dec.8.2026                         -> 2026
+        8-Dec-26                           -> 2026
+        Dec-8-26                           -> 2026
+        8-Dec-50                           -> 1950
+        Sent 8-Dec-2026, 48,210 rows       -> Sent 2026, 50,000 rows
+        45-Dec-2026 and Mar 2025, 48,210   -> 45-Dec-2026 and 2025, 50,000
+    -->
+    <table>
+      <thead>
+        <tr>
+          <th scope="col">Case</th>
+          <th scope="col">Value</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <th scope="row">Day first, hyphens</th>
+          <td>8-Dec-2026</td>
+        </tr>
+        <tr>
+          <th scope="row">Day first, slashes</th>
+          <td>8/Dec/2026</td>
+        </tr>
+        <tr>
+          <th scope="row">Day first, dots</th>
+          <td>8.Dec.2026</td>
+        </tr>
+        <tr>
+          <th scope="row">Month first, hyphens</th>
+          <td>Dec-8-2026</td>
+        </tr>
+        <tr>
+          <th scope="row">Month first, slashes</th>
+          <td>Dec/8/2026</td>
+        </tr>
+        <tr>
+          <th scope="row">Month first, dots</th>
+          <td>Dec.8.2026</td>
+        </tr>
+        <tr>
+          <th scope="row">Two-digit year, day first</th>
+          <td>8-Dec-26</td>
+        </tr>
+        <tr>
+          <th scope="row">Two-digit year, month first</th>
+          <td>Dec-8-26</td>
+        </tr>
+        <tr>
+          <th scope="row">Two-digit year in the 1900s</th>
+          <td>8-Dec-50</td>
+        </tr>
+        <tr>
+          <th scope="row">Date beside a number</th>
+          <td>Sent 8-Dec-2026, 48,210 rows</td>
+        </tr>
+        <tr>
+          <th scope="row">Impossible day beside a date and a number</th>
+          <td>45-Dec-2026 and Mar 2025, 48,210</td>
+        </tr>
+      </tbody>
+    </table>
+    <div class="aria-grid" role="grid" aria-label="Named-month dates written with punctuation">
+      <div class="g-row" role="row">
+        <span role="columnheader">Case</span>
+        <span role="columnheader">Value</span>
+      </div>
+      <div role="rowgroup">
+        <div class="g-row" role="row">
+          <span role="rowheader">Day first, hyphens</span>
+          <span role="cell">8-Dec-2026</span>
+        </div>
+        <div class="g-row" role="row">
+          <span role="rowheader">Day first, slashes</span>
+          <span role="cell">8/Dec/2026</span>
+        </div>
+        <div class="g-row" role="row">
+          <span role="rowheader">Day first, dots</span>
+          <span role="cell">8.Dec.2026</span>
+        </div>
+        <div class="g-row" role="row">
+          <span role="rowheader">Month first, hyphens</span>
+          <span role="cell">Dec-8-2026</span>
+        </div>
+        <div class="g-row" role="row">
+          <span role="rowheader">Month first, slashes</span>
+          <span role="cell">Dec/8/2026</span>
+        </div>
+        <div class="g-row" role="row">
+          <span role="rowheader">Month first, dots</span>
+          <span role="cell">Dec.8.2026</span>
+        </div>
+        <div class="g-row" role="row">
+          <span role="rowheader">Two-digit year, day first</span>
+          <span role="cell">8-Dec-26</span>
+        </div>
+        <div class="g-row" role="row">
+          <span role="rowheader">Two-digit year, month first</span>
+          <span role="cell">Dec-8-26</span>
+        </div>
+        <div class="g-row" role="row">
+          <span role="rowheader">Two-digit year in the 1900s</span>
+          <span role="cell">8-Dec-50</span>
+        </div>
+        <div class="g-row" role="row">
+          <span role="rowheader">Date beside a number</span>
+          <span role="cell">Sent 8-Dec-2026, 48,210 rows</span>
+        </div>
+        <div class="g-row" role="row">
+          <span role="rowheader">Impossible day beside a date and a number</span>
+          <span role="cell">45-Dec-2026 and Mar 2025, 48,210</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
   <footer class="site-footer">DynamicRounding ·
     <a href="https://github.com/ArieFisher/dynamic-rounding">Source on GitHub</a></footer>
 
