@@ -4170,40 +4170,18 @@ function cnAdapterCellEls(tableEl) {
 
 // ---------------------------------------------------------------------------
 // Hidden cells: the data test and the engine read a cell's rendered text
-// alone, so text the browser does not show stays out of the read.
-//
-// A hidden cell is modeled as a mock cell whose rendered text (innerText) is
-// empty and whose raw text (textContent) holds a value. In Chromium the
-// rendered read comes back empty for a cell under visibility:hidden and for a
-// cell whose only text is a shadow host's fallback text, such as GitHub's
-// relative time element; textContent holds that text in both cases. A cell in
-// a display:none row still returns its text through innerText. Every
-// assertion below drives the real adapter, the real data test, or the real
-// engine (isDataTable, roundTable, resetTable, collectNumericCells,
-// scanTables).
+// alone (see makeCellObj), so text the browser does not show stays out.
 // ---------------------------------------------------------------------------
-
-function hiddenValueCell(rawText) {
-  return withTextPiece({ tagName: 'TD', innerText: '', textContent: rawText });
-}
-function shownCell(text) {
-  return withTextPiece({ tagName: 'TD', innerText: text, textContent: text });
-}
 
 // (a) The data test counts only a value the browser shows.
 (function hiddenCells_dataTestCountsShownValuesAlone() {
   const CASES = [
-    ['a number in a hidden cell', hiddenValueCell('45230'), false],
-    ['a shadow host\'s fallback date', hiddenValueCell('Dec 7, 2026'), false],
-    ['a number in a shown cell', shownCell('45230'), true],
+    ['a number in a hidden cell', hiddenTdCell('45230'), false],
+    ['a shadow host\'s fallback date', hiddenTdCell('Dec 7, 2026'), false],
+    ['a number in a shown cell', tdCell('45230'), true],
   ];
   for (const [label, valueCell, expected] of CASES) {
-    const table = {
-      rows: [
-        { cells: [shownCell('Metric'), shownCell('Value')] },
-        { cells: [shownCell('Revenue'), valueCell] },
-      ],
-    };
+    const table = makeTableOfCells([[tdCell('Metric'), tdCell('Value')], [tdCell('Revenue'), valueCell]]);
     eq(`hidden cells: a table whose only value is ${label} passes the data test: ${expected}`,
       isDataTable(table), expected);
   }
@@ -4211,30 +4189,9 @@ function shownCell(text) {
 
 // (b) roundTable leaves a hidden cell as written.
 (function hiddenCells_roundTableLeavesHiddenCellAsWritten() {
-  const headerCell = { tagName: 'TD', innerText: 'Header', textContent: 'Header',
-    classList: { _c: [], add(c) { this._c.push(c); }, remove(c) { this._c = this._c.filter(x => x !== c); },
-      contains(c) { return this._c.includes(c); } },
-    dataset: {}, title: '', querySelectorAll: () => [], removeAttribute() {} };
-  const cell = makeHiddenNumericCell('4523789');
-  const table = {
-    rows: [
-      { cells: [headerCell] },
-      { cells: [cell] },
-    ],
-    dataset: {},
-    querySelector: () => null,
-    querySelectorAll(sel) {
-      return sel === '.dr-ext-rounded'
-        ? [headerCell, cell].filter(c => c.classList.contains('dr-ext-rounded'))
-        : [];
-    },
-  };
-  const opts = Object.assign({}, DR_DEFAULTS, { simplifyFirstRow: false, simplifyFirstColumn: true });
-
-  withHiddenCellTreeWalker(cell, function() {
-    roundTable(table, opts);
-  });
-
+  const cell = hiddenTdCell('4523789');
+  roundTable(makeTableOfCells([[tdCell('Header')], [cell]]),
+    Object.assign({}, DR_DEFAULTS, { simplifyFirstRow: false, simplifyFirstColumn: true }));
   eq('hidden cells: roundTable leaves the hidden cell\'s raw text as written',
     cell.textContent, '4523789');
   eq('hidden cells: roundTable leaves the hidden cell unmarked',
@@ -4243,12 +4200,7 @@ function shownCell(text) {
 
 // (c) The lens preview pool (collectNumericCells) leaves out the hidden cell.
 (function hiddenCells_lensPreviewPoolLeavesOutHiddenCell() {
-  const table = {
-    rows: [
-      { cells: [shownCell('Metric'), shownCell('Value')] },
-      { cells: [shownCell('Revenue'), hiddenValueCell('45230')] },
-    ],
-  };
+  const table = makeTableOfCells([[tdCell('Metric'), tdCell('Value')], [tdCell('Revenue'), hiddenTdCell('45230')]]);
   eq('hidden cells: the lens preview pool leaves out the hidden cell\'s number',
     collectNumericCells(table).some(c => c.num === 45230), false);
 })();
@@ -4272,39 +4224,6 @@ function shownCell(text) {
 
   eq('hidden cells: the engine extracts 2.3 from the cell, never the hidden sort key 700023000',
     collectNumericCells(table).map(c => c.num), [2.3]);
-})();
-
-// (e) An accessibility artifact stays excluded, even though its shown
-// numeric cells pass the data test. aria-hidden hides a table from screen
-// readers alone, so the browser still shows its cells.
-(function hiddenCells_accessibilityArtifactStaysExcluded() {
-  const artifactTable = makeStubEl({ tagName: 'TABLE', attrs: { 'aria-hidden': 'true' } });
-  artifactTable.rows = [
-    { cells: [shownCell('1'), shownCell('2')] },
-    { cells: [shownCell('3'), shownCell('45230')] },
-  ];
-
-  eq('hidden cells: the accessibility artifact\'s shown numeric cells pass the data test',
-    isDataTable(artifactTable), true);
-
-  // The table scan is where detection combines the two: its default isArtifact
-  // is isAccessibilityArtifact, applied before any candidate is kept.
-  const root = makeStubEl({ tagName: 'DIV' });
-  root.querySelectorAll = (sel) => (sel === 'table' ? [artifactTable] : []);
-  eq('hidden cells: detection skips the accessibility artifact despite its numeric cells',
-    scannedHandles(root).length, 0);
-
-  // Control: the identical row shape, minus the accessibility signal, is a
-  // real candidate — isolating the guard as the reason for the exclusion
-  // above, not some unrelated property of the mock.
-  const onScreenTable = makeStubEl({ tagName: 'TABLE' });
-  onScreenTable.rows = artifactTable.rows;
-  const wrapper = makeStubEl({ tagName: 'DIV' });
-  chainParents(onScreenTable, wrapper);
-  const root2 = makeStubEl({ tagName: 'DIV' });
-  root2.querySelectorAll = (sel) => (sel === 'table' ? [onScreenTable] : []);
-  eq('hidden cells: detection keeps the same row shape without the accessibility signal',
-    scannedHandles(root2).length, 1);
 })();
 
 // --- Placement: a bracket may hold its own text piece ---

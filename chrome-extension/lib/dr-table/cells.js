@@ -58,9 +58,11 @@ function isHeaderCellEl(cellEl) {
 
 /**
  * The cell object for a cell of either table kind. getDisplayedText reads the
- * rendered text alone, so text the browser does not show never counts toward
- * the data test and never takes a patch: a shadow tree's fallback text, a
- * cell under visibility: hidden. It reads the raw text only where the cell
+ * rendered text alone, so in a cell the browser lays out, text the browser
+ * does not show never counts toward the data test and never takes a patch: a
+ * shadow tree's fallback text, a cell under visibility: hidden. A cell the
+ * browser does not lay out (a display: none row) returns all of its text as
+ * rendered text. It reads the raw text only where the cell
  * holds no rendered read at all, as in the test suite. getText returns the
  * record's stored text for a cell with a record, else the same read.
  * @returns {{getText(): string, getPieceLayout(): PieceLayout|null,
@@ -69,7 +71,10 @@ function isHeaderCellEl(cellEl) {
  *            getDisplayedText(): string, el: Element, isHeaderCell: boolean}}
  */
 function makeCellObj(cellEl, port) {
-  const shownText = () => (typeof cellEl.innerText === 'string' ? cellEl.innerText : cellEl.textContent || '');
+  const shownText = () => {
+    const rendered = cellEl.innerText;
+    return typeof rendered === 'string' ? rendered : cellEl.textContent || '';
+  };
   const recordOf = () => port.get(cellEl) || null;
   const getText = () => {
     const record = recordOf();
