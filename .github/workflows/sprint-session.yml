@@ -134,7 +134,7 @@ jobs:
       - name: Detect the usage limit
         if: ${{ !cancelled() && steps.session.outcome == 'failure' }}
         run: |
-          grep -m 1 -E "hit your .*limit" "$RUNNER_TEMP/session.log" > "$RUNNER_TEMP/sprint-out/usage-limit.txt" ||
+          grep -m 1 -E "^You.ve hit your .*limit" "$RUNNER_TEMP/session.log" > "$RUNNER_TEMP/sprint-out/usage-limit.txt" ||
             rm -f "$RUNNER_TEMP/sprint-out/usage-limit.txt"
 
       - name: Bundle the session's commits

@@ -21,7 +21,8 @@
  *                   dependency done, no other task of its area running or
  *                   holding an open pull request
  *   attempts        run and retry sessions for the task at its plan version
- *                   since the sprint started or a halt issue last closed
+ *                   since the sprint started or its `Sprint halted: <slug>`
+ *                   issue last closed
  *   replan pending  an open plan-change issue
  *   halted          an open sprint-halt issue
  *
