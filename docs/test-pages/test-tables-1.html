@@ -5849,6 +5849,71 @@ TSLA,75,"248.09","18,606.75"
   </section>
 
   <section>
+    <h2>42. Dates the page draws in a shadow tree</h2>
+    <details class="tester-notes">
+      <summary>Tester's notes</summary>
+      <p>A native table and a grid of files by last change. Each date cell
+        shows "5 hours ago", drawn in a shadow tree. The cell's own text,
+        which the browser does not show, holds "Dec 7, 2026". No cell shows a
+        number, date, or time.</p>
+      <p class="expect">Expect: no table pillbox on either table at load or
+        after a right-click on a date. A failure shows a table pillbox at a
+        table's top-right corner.</p>
+    </details>
+    <div class="pair">
+      <figure>
+        <figcaption>Native table</figcaption>
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">File</th>
+              <th scope="col">Last change</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Readme</td>
+              <td><shadow-relative-date>Dec 7, 2026</shadow-relative-date></td>
+            </tr>
+            <tr>
+              <td>License</td>
+              <td><shadow-relative-date>Dec 7, 2026</shadow-relative-date></td>
+            </tr>
+          </tbody>
+        </table>
+      </figure>
+      <figure>
+        <figcaption>Grid</figcaption>
+        <div class="aria-grid" role="table" aria-label="Files by last change">
+          <div class="g-row" role="row">
+            <span role="columnheader">File</span>
+            <span role="columnheader">Last change</span>
+          </div>
+          <div role="rowgroup">
+            <div class="g-row" role="row">
+              <span role="cell">Readme</span>
+              <span role="cell"><shadow-relative-date>Dec 7, 2026</shadow-relative-date></span>
+            </div>
+            <div class="g-row" role="row">
+              <span role="cell">License</span>
+              <span role="cell"><shadow-relative-date>Dec 7, 2026</shadow-relative-date></span>
+            </div>
+          </div>
+        </div>
+      </figure>
+    </div>
+    <script>
+      /* Draws "5 hours ago" in a shadow tree with no slot, so the element's
+         own text stays in the page and the browser does not show it. */
+      customElements.define('shadow-relative-date', class extends HTMLElement {
+        connectedCallback() {
+          if (!this.shadowRoot) this.attachShadow({ mode: 'open' }).textContent = '5 hours ago';
+        }
+      });
+    </script>
+  </section>
+
+  <section>
     <h2>43. A month calendar</h2>
     <details class="tester-notes">
       <summary>Tester's notes</summary>
