@@ -239,10 +239,8 @@ function sitsOffscreen(el, styleProbe) {
 }
 
 /**
- * Whether the rows hold a cell the extension can round, for holdsDataCells,
- * the cell read of the data test (isDataTable) and of the geometry probe's
- * numeric step (looksLikeGrid). The data test reads the rows the rounding pass reads; the
- * probe reads the grid adapter's own-children scope (see GridAdapter.getRows).
+ * Whether the rows hold a cell the extension can round. The data test reads
+ * the rows the rounding pass reads; the geometry probe reads the grid adapter's own-children scope (see GridAdapter.getRows).
  * classifyTableCell is the function the rounding pass calls for every cell.
  *
  * The walk spends one budget of DR_DETECTION_SETTINGS.dataTestCellBudget cell
@@ -269,6 +267,11 @@ function holdsRoundableCell(rows) {
   return resolveAmbiguousDates(ambiguousCells).some((classifiedCell) => classifiedCell.classification.stretches.length > 0);
 }
 
+// The column count of a table: its widest row's cell count, 0 with no rows.
+function widestRowLength(cellRows) {
+  return cellRows.reduce((widest, cells) => Math.max(widest, cells.length), 0);
+}
+
 const CALENDAR_COLUMNS = 7;
 // A title row, a weekday row, and six weeks: the most rows a month needs. The
 // cap also bounds the rule's read to a few dozen cells on any table.
@@ -291,7 +294,7 @@ const DAY_NUMBER_CELL = /^\s*(\d{1,2})\s*$/;
 function isCalendarShape(rows) {
   if (rows.length > CALENDAR_MAX_ROWS) return false;
   const cellRows = rows.map((row) => row.getCells());
-  if (Math.max(...cellRows.map((cells) => cells.length)) !== CALENDAR_COLUMNS) return false;
+  if (widestRowLength(cellRows) !== CALENDAR_COLUMNS) return false;
   let previous = null;
   let days = 0;
   for (const cells of cellRows) {
@@ -300,7 +303,7 @@ function isCalendarShape(rows) {
       if (!match) continue;
       const day = Number(match[1]);
       const next = previous === null || day === previous + 1 || (day === 1 && previous >= 28);
-      if (day < 1 || day > 31 || !next) return false;
+      if (!isDay(match[1]) || !next) return false;
       previous = day;
       days++;
     }
@@ -362,7 +365,7 @@ function isDataTable(table, opts = {}) {
  */
 function readTableFingerprint(el, opts = {}) {
   const rows = makeAdapter(el, opts).getRows();
-  const columnCount = rows.reduce((widest, row) => Math.max(widest, row.getCells().length), 0);
+  const columnCount = widestRowLength(rows.map((row) => row.getCells()));
   const headerTexts = rows.length > 0 && _hasHeaderRow(rows[0])
     ? rows[0].getCells().map((cellObj) => _fingerprintCellText(cellObj, opts))
     : null;

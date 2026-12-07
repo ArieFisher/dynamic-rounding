@@ -515,21 +515,21 @@ function makeMockButton() {
 //
 // isDataTable(table) runs the data test; docs/vocabulary.md states the rule.
 //
-// Helper: build a minimal table stub for isDataTable.
-// rowsSpec: array of arrays of textContent strings.
 // The cell texts of a month calendar: a title row, a weekday row, and six
-// weeks. The month opens on its third weekday, after the previous month's 29
-// and 30; days outside the month read as their number, or as blank with
-// blankOutside. dayText writes each day's cell text.
-function calendarMonthRows({ daysInMonth = 31, blankOutside = false, dayText = String } = {}) {
+// weeks. The 31-day month opens on its third weekday, after the previous
+// month's 29 and 30; days outside the month read as their number, or as blank
+// with blankOutside. dayText writes each day's cell text.
+function calendarMonthRows({ blankOutside = false, dayText = String } = {}) {
   const outside = (day) => (blankOutside ? '' : dayText(day));
   const days = [outside(29), outside(30)];
-  for (let day = 1; day <= daysInMonth; day++) days.push(dayText(day));
+  for (let day = 1; day <= 31; day++) days.push(dayText(day));
   for (let day = 1; days.length < 42; day++) days.push(outside(day));
   const weeks = Array.from({ length: 6 }, (_, w) => days.slice(w * 7, w * 7 + 7));
   return [['', 'December 2026', ''], ['S', 'M', 'T', 'W', 'T', 'F', 'S'], ...weeks];
 }
 
+// Helper: build a minimal table stub for isDataTable.
+// rowsSpec: array of arrays of textContent strings.
 function makeIsDataTable(rowsSpec) {
   return {
     rows: rowsSpec.map(rowTexts => ({
