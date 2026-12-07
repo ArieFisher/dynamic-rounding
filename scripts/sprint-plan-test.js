@@ -74,7 +74,7 @@ const CASES = [
   ['graph block with no mermaid tag: error', { 'sprint.md': sprint().replace('```mermaid', '```'), 'tasks/a.md': task('a') }, null, ['## Dependency graph section does not hold']],
   ['graph with trailing spaces and the block indented: valid',
     { 'sprint.md': sprint(1, GRAPH_A.replace('\n', '   \n')).replace(/```/g, '  ```'), 'tasks/a.md': task('a') }, null, []],
-  ['task id end with a hyphenated dependent: prefixed node ids',
+  ['task ids end and x-y, x-y depending on end: valid',
     { 'sprint.md': sprint(1, 'flowchart TD\n  t_end["end"]\n  t_x_y["x-y"]\n  t_end --> t_x_y'), 'tasks/end.md': task('end'), 'tasks/x-y.md': task('x-y', { depends_on: ['end'] }) }, null, []],
   ['sprint.md with no Simplicity section: error', { 'sprint.md': '---\nplan_version: 1\n---\n# Sprint\n', 'tasks/a.md': task('a') }, null, ['no ## Simplicity']],
   ['sprint.md with no front matter: error', { 'sprint.md': '# Sprint\n## Simplicity\n', 'tasks/a.md': task('a') }, null, ['sprint.md: no front matter']],

@@ -436,13 +436,16 @@ async function readState(gh, slug, files) {
 }
 
 // An action GitHub rejects does not stop the actions after it, except the
-// ones on the same branch or pull request: a dispatch onto a branch whose
-// close failed would push onto the open pull request. The pass still exits
-// 2, so the failed run shows in the Actions tab.
+// ones on the same target. A dispatch onto a branch whose close failed would
+// push onto the open pull request. The sprint-complete issue ends the passes
+// for its sprint, so after a failed dashboard write it waits for a pass that
+// writes the dashboard. The pass still exits 2, so the failed run shows in
+// the Actions tab.
 async function act(gh, s, actions) {
   let failed = 0;
   const blocked = new Set();
-  const targets = (a) => [a.branch, a.number && `#${a.number}`].filter(Boolean);
+  const sprintEnd = (a) => a.kind === 'complete' || a.kind.endsWith('-dashboard');
+  const targets = (a) => [a.branch, a.number && `#${a.number}`, sprintEnd(a) && 'sprint end'].filter(Boolean);
   for (const a of actions) {
     console.log(JSON.stringify(a));
     if (targets(a).some((t) => blocked.has(t))) {

@@ -310,6 +310,19 @@ function workflowInputs(file) {
       ['GET labels/sprint-dashboard'], 1],
     ['patch to closed: one write', true, { kind: 'patch-dashboard', number: 9, body: 'b', state: 'closed' }, ['PATCH issues/9 closed'], 0],
   ];
+  const lastPass = fakeGitHub();
+  lastPass.patch = async () => { throw new Error('rejected'); };
+  console.log = () => {};
+  console.error = () => {};
+  const lastPassFailures = await act(lastPass, { slug: 's' }, [
+    { kind: 'patch-dashboard', number: 9, body: 'b', state: 'closed' },
+    { kind: 'complete', manualTests: [], minor: false, since: 'abc123' },
+  ]);
+  console.log = log;
+  console.error = error;
+  expectEqual('failed dashboard close: the sprint-complete issue and the bump wait for the next pass',
+    [lastPassFailures, lastPass.calls.filter(([m]) => m === 'POST').length], [2, 0]);
+
   for (const [name, labelExists, action, expected, failuresExpected] of DASHBOARD_ACT_CASES) {
     const dashGh = fakeGitHub();
     const get = dashGh.get;
