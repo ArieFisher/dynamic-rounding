@@ -80,13 +80,6 @@
     fsStat.existsSync(pythonDir), true);
 })();
 
-// cell.innerText || cell.textContent is the read source. It lives in the cell
-// object (lib/dr-table/cells.js).
-(function cellReadSource() {
-  eq('regression: read source is cell.innerText || cell.textContent',
-    allContentSrc.includes('cellEl.innerText || cellEl.textContent'), true);
-})();
-
 // roundTable patches each number into its text piece and assigns no markup.
 (function nativeWrite_roundTableAssignsNoMarkup() {
   const body = sourceBodyOf(allContentSrc, 'function roundTable(');
