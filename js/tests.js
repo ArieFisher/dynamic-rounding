@@ -278,6 +278,9 @@ test('a date returns the same date', ROUND_DYNAMIC(date1), date1);
 test('a time returns the same time', ROUND_DYNAMIC(time1), time1);
 test('a date and time returns the same date and time', ROUND_DYNAMIC(datetime1), datetime1);
 
+// A named-month date written with a hyphen reads as a date, so its year never rounds as a number
+test('a day, a month name, and a year joined by hyphens, with a time, stay as written', ROUND_DYNAMIC('8-Dec-2026 9:00:00 AM'), '8-Dec-2026 9:00:00 AM');
+
 // Dataset mode with dates mixed in
 const mixedWithDates = [
     [4428910.41],

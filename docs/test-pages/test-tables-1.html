@@ -5848,6 +5848,118 @@ TSLA,75,"248.09","18,606.75"
       srcdoc="<table><thead><tr><th>Port</th><th>Containers</th></tr></thead><tbody><tr><td>Rotterdam</td><td>14,382,117</td></tr><tr><td>Antwerp</td><td>12,016,540</td></tr><tr><td>Hamburg</td><td>8,733,291</td></tr></tbody></table>"></iframe>
   </section>
 
+  <section>
+    <h2>42. Dates the page draws in a shadow tree</h2>
+    <details class="tester-notes">
+      <summary>Tester's notes</summary>
+      <p>A native table and a grid of files by last change. Each date cell
+        shows "5 hours ago", drawn in a shadow tree. The cell's own text,
+        which the browser does not show, holds "Dec 7, 2026". No cell shows a
+        number, date, or time.</p>
+      <p class="expect">Expect: no table pillbox on either table at load or
+        after a right-click on a date. A failure shows a table pillbox at a
+        table's top-right corner.</p>
+    </details>
+    <div class="pair">
+      <figure>
+        <figcaption>Native table</figcaption>
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">File</th>
+              <th scope="col">Last change</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Readme</td>
+              <td><shadow-relative-date>Dec 7, 2026</shadow-relative-date></td>
+            </tr>
+            <tr>
+              <td>License</td>
+              <td><shadow-relative-date>Dec 7, 2026</shadow-relative-date></td>
+            </tr>
+          </tbody>
+        </table>
+      </figure>
+      <figure>
+        <figcaption>Grid</figcaption>
+        <div class="aria-grid" role="table" aria-label="Files by last change">
+          <div class="g-row" role="row">
+            <span role="columnheader">File</span>
+            <span role="columnheader">Last change</span>
+          </div>
+          <div role="rowgroup">
+            <div class="g-row" role="row">
+              <span role="cell">Readme</span>
+              <span role="cell"><shadow-relative-date>Dec 7, 2026</shadow-relative-date></span>
+            </div>
+            <div class="g-row" role="row">
+              <span role="cell">License</span>
+              <span role="cell"><shadow-relative-date>Dec 7, 2026</shadow-relative-date></span>
+            </div>
+          </div>
+        </div>
+      </figure>
+    </div>
+    <script>
+      /* Draws "5 hours ago" in a shadow tree with no slot, so the element's
+         own text stays in the page and the browser does not show it. */
+      customElements.define('shadow-relative-date', class extends HTMLElement {
+        connectedCallback() {
+          if (!this.shadowRoot) this.attachShadow({ mode: 'open' }).textContent = '5 hours ago';
+        }
+      });
+    </script>
+  </section>
+
+  <section>
+    <h2>43. A month calendar</h2>
+    <details class="tester-notes">
+      <summary>Tester's notes</summary>
+      <p>A native table and a grid of the same month, laid out like a date
+        picker: the month's title, a row of weekday letters, and six weeks of
+        day numbers.</p>
+      <p class="expect">Expect: no table pillbox on either calendar at load or
+        after a right-click on a day. A failure shows a table pillbox at a
+        calendar's top-right corner, or a day number such as 29 changing
+        to 30.</p>
+    </details>
+    <div class="pair">
+      <figure>
+        <figcaption>Native table</figcaption>
+        <table>
+          <thead>
+            <tr><th colspan="7">December 2026</th></tr>
+            <tr><th scope="col">S</th><th scope="col">M</th><th scope="col">T</th><th scope="col">W</th><th scope="col">T</th><th scope="col">F</th><th scope="col">S</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>29</td><td>30</td><td>1</td><td>2</td><td>3</td><td>4</td><td>5</td></tr>
+            <tr><td>6</td><td>7</td><td>8</td><td>9</td><td>10</td><td>11</td><td>12</td></tr>
+            <tr><td>13</td><td>14</td><td>15</td><td>16</td><td>17</td><td>18</td><td>19</td></tr>
+            <tr><td>20</td><td>21</td><td>22</td><td>23</td><td>24</td><td>25</td><td>26</td></tr>
+            <tr><td>27</td><td>28</td><td>29</td><td>30</td><td>31</td><td>1</td><td>2</td></tr>
+            <tr><td>3</td><td>4</td><td>5</td><td>6</td><td>7</td><td>8</td><td>9</td></tr>
+          </tbody>
+        </table>
+      </figure>
+      <figure>
+        <figcaption>Grid</figcaption>
+        <div class="aria-grid" role="grid" aria-label="December 2026">
+          <div class="g-row" role="row"><span role="columnheader">S</span><span role="columnheader">M</span><span role="columnheader">T</span><span role="columnheader">W</span><span role="columnheader">T</span><span role="columnheader">F</span><span role="columnheader">S</span></div>
+          <div role="rowgroup">
+            <div class="g-row" role="row"><span role="gridcell">29</span><span role="gridcell">30</span><span role="gridcell">1</span><span role="gridcell">2</span><span role="gridcell">3</span><span role="gridcell">4</span><span role="gridcell">5</span></div>
+            <div class="g-row" role="row"><span role="gridcell">6</span><span role="gridcell">7</span><span role="gridcell">8</span><span role="gridcell">9</span><span role="gridcell">10</span><span role="gridcell">11</span><span role="gridcell">12</span></div>
+            <div class="g-row" role="row"><span role="gridcell">13</span><span role="gridcell">14</span><span role="gridcell">15</span><span role="gridcell">16</span><span role="gridcell">17</span><span role="gridcell">18</span><span role="gridcell">19</span></div>
+            <div class="g-row" role="row"><span role="gridcell">20</span><span role="gridcell">21</span><span role="gridcell">22</span><span role="gridcell">23</span><span role="gridcell">24</span><span role="gridcell">25</span><span role="gridcell">26</span></div>
+            <div class="g-row" role="row"><span role="gridcell">27</span><span role="gridcell">28</span><span role="gridcell">29</span><span role="gridcell">30</span><span role="gridcell">31</span><span role="gridcell">1</span><span role="gridcell">2</span></div>
+            <div class="g-row" role="row"><span role="gridcell">3</span><span role="gridcell">4</span><span role="gridcell">5</span><span role="gridcell">6</span><span role="gridcell">7</span><span role="gridcell">8</span><span role="gridcell">9</span></div>
+          </div>
+        </div>
+      </figure>
+    </div>
+  </section>
+
   <footer class="site-footer">DynamicRounding ·
     <a href="https://github.com/ArieFisher/dynamic-rounding">Source on GitHub</a></footer>
 

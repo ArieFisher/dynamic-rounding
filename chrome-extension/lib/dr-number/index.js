@@ -51,6 +51,7 @@ const DR_NUMBER = {
 
   // dates.js
   knownDate,
+  fullYear,
   findDates,
   isAmbiguousDate,
   isClockTimeInRange,

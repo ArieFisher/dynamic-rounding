@@ -176,6 +176,12 @@ function thCell(text) {
   return withTextPiece({ tagName: 'TH', innerText: text, textContent: text });
 }
 
+// A data cell the browser does not show: its rendered text is empty and its
+// raw text holds the value.
+function hiddenTdCell(rawText) {
+  return Object.assign(makeMockCell('td', rawText), { innerText: '' });
+}
+
 // The pass's plan for a table under the given settings, with no write and
 // no frozen max magnitude: { cells, maxMag }, one entry per cell, row-major.
 function planTablePass(table, opts) {
@@ -515,6 +521,19 @@ function makeMockButton() {
 //
 // isDataTable(table) runs the data test; docs/vocabulary.md states the rule.
 //
+// The cell texts of a month calendar: a title row, a weekday row, and six
+// weeks. The 31-day month opens on its third weekday, after the previous
+// month's 29 and 30; days outside the month read as their number, or as blank
+// with blankOutside. dayText writes each day's cell text.
+function calendarMonthRows({ blankOutside = false, dayText = String } = {}) {
+  const outside = (day) => (blankOutside ? '' : dayText(day));
+  const days = [outside(29), outside(30)];
+  for (let day = 1; day <= 31; day++) days.push(dayText(day));
+  for (let day = 1; days.length < 42; day++) days.push(outside(day));
+  const weeks = Array.from({ length: 6 }, (_, w) => days.slice(w * 7, w * 7 + 7));
+  return [['', 'December 2026', ''], ['S', 'M', 'T', 'W', 'T', 'F', 'S'], ...weeks];
+}
+
 // Helper: build a minimal table stub for isDataTable.
 // rowsSpec: array of arrays of textContent strings.
 function makeIsDataTable(rowsSpec) {
@@ -2912,55 +2931,6 @@ function makeBusSandbox(opts) {
       return captured(request, sender || {}, sendResponse || function () {});
     },
   };
-}
-
-// (b) roundTable simplifies a hidden cell and resetTable restores it.
-//
-// A hidden cell's raw text is the one real text node under it; its rendered
-// text stays empty throughout, because rounding a hidden cell does not
-// unhide it. textContent and innerHTML share one backing value (the raw
-// text, exactly as a real <td> keeps them in sync); innerText is a fixed
-// empty string, unrelated to that backing value, modeling the rendered read
-// a hidden row keeps regardless of what the underlying text node holds.
-function makeHiddenNumericCell(rawText) {
-  let raw = rawText;
-  return {
-    tagName: 'TD',
-    innerText: '',
-    get textContent() { return raw; },
-    set textContent(v) { raw = v; },
-    get innerHTML() { return raw; },
-    set innerHTML(v) { raw = v; },
-    classList: {
-      _c: [],
-      add(c) { if (!this._c.includes(c)) this._c.push(c); },
-      remove(c) { this._c = this._c.filter(x => x !== c); },
-      contains(c) { return this._c.includes(c); },
-    },
-    dataset: {},
-    title: '',
-    querySelectorAll: () => [],
-    removeAttribute() {},
-  };
-}
-
-// A tree walker over the hidden cell's one real text node: its nodeValue is
-// the raw text (textContent), never the (unrelated) rendered read.
-function withHiddenCellTreeWalker(cell, fn) {
-  global.document.createTreeWalker = function() {
-    let done = false;
-    return {
-      nextNode() {
-        if (done) return null;
-        done = true;
-        return {
-          get nodeValue() { return cell.textContent; },
-          set nodeValue(v) { cell.textContent = v; },
-        };
-      },
-    };
-  };
-  try { fn(); } finally { delete global.document.createTreeWalker; }
 }
 
 // A label column merged down over two rows,

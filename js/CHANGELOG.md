@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed
+
+- **A named-month date written with a hyphen, a slash, or a dot reads as a date**: a year inside "8-Dec-2026", "8/Dec/2026", or "Dec.8.2026" no longer rounds as a number.
+  Before: `ROUND_DYNAMIC("8-Dec-2026")` → `"8-Dec-2,000"`
+  After: `ROUND_DYNAMIC("8-Dec-2026")` → `"8-Dec-2026"`
+
 ## [0.6.21] - 2026-12-05
 
 ## [0.6.20] - 2026-12-05

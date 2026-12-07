@@ -742,8 +742,9 @@ function takesCurrencyPadding(text, match, padsSuffixed = PAD_SUFFIXED_CURRENCY)
 // an optional dot. Each date shape bounds the name with whitespace or the
 // date's own edge, so a word that only starts like a month ("market") is not
 // one.
-const MONTH_NAME_PATTERN = '(?:january|february|march|april|may|june|july|august|september|october|november|december' +
-  '|jan|feb|mar|apr|jun|jul|aug|sept|sep|oct|nov|dec)\\.?';
+const MONTH_WORDS = '(?:january|february|march|april|may|june|july|august|september|october|november|december' +
+  '|jan|feb|mar|apr|jun|jul|aug|sept|sep|oct|nov|dec)';
+const MONTH_NAME_PATTERN = MONTH_WORDS + '\\.?';
 const MONTH_NUMBER_BY_ABBREVIATION = {
   jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12,
 };
@@ -772,6 +773,25 @@ const MONTH_NUM = `(?<month>\\d{2}${ORDINAL_SUFFIX})`;
 const YEAR = `(?<year>\\d{4}${ORDINAL_SUFFIX})`;
 const MONTH_NAME = `(?<monthName>${MONTH_NAME_PATTERN})`;
 
+// A named-month date may also hold one punctuation mark twice between its
+// parts ("8-Dec-2026", "Dec.8.26"), with a two- or four-digit year. Its
+// groups carry a P suffix, because a regex cannot name one group twice; the
+// month name takes no dot of its own, so the mark is never read as one. A
+// mixed pair of marks ("8-Dec/2026") matches nothing.
+const PUNCTUATION_MARK = '(?<separator>[-\\/.])';
+const PUNCTUATED_YEAR = '(?<yearP>\\d{4}|\\d{2})';
+const PUNCTUATED_DAY = '(?<dayP>\\d{1,2})';
+const PUNCTUATED_MONTH_NAME = `(?<monthNameP>${MONTH_WORDS})`;
+const groupOf = (m, name) => (m.indices.groups[name] ? name : `${name}P`);
+
+// A two-digit year is in 2000 to 2049 below 50 and in 1900 to 1999 from 50;
+// any other year reads as written.
+function fullYear(yearText) {
+  const year = parseInt(yearText, 10);
+  if (!/^\d{2}$/.test(yearText)) return year;
+  return year < 50 ? 2000 + year : 1900 + year;
+}
+
 const isDay = (s) => { const d = parseInt(s, 10); return d >= 1 && d <= 31; };
 const isMonth = (s) => { const n = parseInt(s, 10); return n >= 1 && n <= 12; };
 
@@ -784,7 +804,7 @@ function knownDate(year, month, monthBeforeYear, start, end, dayCut) {
   return { year, month, monthBeforeYear, start, end, dayCut };
 }
 const knownDateFromMatch = (m, month, monthBeforeYear, dayCut) =>
-  knownDate(parseInt(m.groups.year, 10), month, monthBeforeYear, m.index, m.index + m[0].length, dayCut);
+  knownDate(fullYear(m.groups[groupOf(m, 'year')]), month, monthBeforeYear, m.index, m.index + m[0].length, dayCut);
 const startOf = (m, group) => m.indices.groups[group][0];
 const endOf = (m, group) => m.indices.groups[group][1];
 // The date of a match of the ISO shape or of ISO_DATE_TIME_RE, or null for an
@@ -793,9 +813,13 @@ const readISODate = (m) => (isMonth(m.groups.month) && isDay(m.groups.day)
   ? knownDate(parseInt(m.groups.year, 10), parseInt(m.groups.month, 10), false, m.index, endOf(m, 'day'),
     { start: endOf(m, 'month'), end: endOf(m, 'day') })
   : null);
-const namedMonthDate = (m, monthBeforeYear, dayCut) => (isDay(m.groups.day)
-  ? knownDateFromMatch(m, monthNumber(m.groups.monthName), monthBeforeYear, dayCut)
-  : null);
+// A named-month date, from a match of a shape that holds a day group and a
+// month name group, each with a P form.
+const namedMonthDate = (m, monthBeforeYear, dayCut) => {
+  const day = groupOf(m, 'day');
+  if (!isDay(m.groups[day])) return null;
+  return knownDateFromMatch(m, monthNumber(m.groups[groupOf(m, 'monthName')]), monthBeforeYear, dayCut);
+};
 
 // The date shapes findDates reads; on two matches at the same position
 // findDates keeps the match of the earlier shape. Each regex carries the d
@@ -807,13 +831,15 @@ const DATE_SHAPES = [
     re: new RegExp(`${DATE_START}${YEAR}(?<separator>[-\\/])${MONTH_NUM}\\k<separator>${DAY}${DATE_END}`, 'gid'),
     read: readISODate,
   },
-  { // Month DD, YYYY: June 21, 2020 → cut "21, "
-    re: new RegExp(`${DATE_START}${MONTH_NAME}\\s+${DAY},?\\s+${YEAR}${DATE_END}`, 'gid'),
-    read: (m) => namedMonthDate(m, true, { start: startOf(m, 'day'), end: startOf(m, 'year') }),
+  { // Month DD, YYYY: June 21, 2020 → cut "21, "; Dec-8-26 → cut "8-"
+    re: new RegExp(`${DATE_START}(?:${MONTH_NAME}\\s+${DAY},?\\s+${YEAR}` +
+      `|${PUNCTUATED_MONTH_NAME}${PUNCTUATION_MARK}${PUNCTUATED_DAY}\\k<separator>${PUNCTUATED_YEAR})${DATE_END}`, 'gid'),
+    read: (m) => namedMonthDate(m, true, { start: startOf(m, groupOf(m, 'day')), end: startOf(m, groupOf(m, 'year')) }),
   },
-  { // DD Month YYYY: 21 June 2020 → cut "21 "
-    re: new RegExp(`${DATE_START}${DAY}\\s+${MONTH_NAME}\\s+${YEAR}${DATE_END}`, 'gid'),
-    read: (m) => namedMonthDate(m, true, { start: startOf(m, 'day'), end: startOf(m, 'monthName') }),
+  { // DD Month YYYY: 21 June 2020 → cut "21 "; 8-Dec-26 → cut "8-"
+    re: new RegExp(`${DATE_START}(?:${DAY}\\s+${MONTH_NAME}\\s+${YEAR}` +
+      `|${PUNCTUATED_DAY}${PUNCTUATION_MARK}${PUNCTUATED_MONTH_NAME}\\k<separator>${PUNCTUATED_YEAR})${DATE_END}`, 'gid'),
+    read: (m) => namedMonthDate(m, true, { start: startOf(m, groupOf(m, 'day')), end: startOf(m, groupOf(m, 'monthName')) }),
   },
   { // YYYY Month DD: 2020 June 21 → cut " 21"
     re: new RegExp(`${DATE_START}${YEAR}\\s+${MONTH_NAME}\\s+${DAY}${DATE_END}`, 'gid'),
@@ -833,10 +859,8 @@ const DATE_SHAPES = [
       const n1 = parseInt(m.groups.n1, 10);
       const n2 = parseInt(m.groups.n2, 10);
       if (!isDay(m.groups.n1) || !isDay(m.groups.n2) || Math.min(n1, n2) > 12) return null;
-      let year = parseInt(m.groups.year, 10);
-      if (m.groups.year.length === 2) year = year < 50 ? 2000 + year : 1900 + year;
       return {
-        year, n1, n2,
+        year: fullYear(m.groups.year), n1, n2,
         start: m.index,
         end: m.index + m[0].length,
         n1Cut: { start: startOf(m, 'n1'), end: startOf(m, 'n2') },

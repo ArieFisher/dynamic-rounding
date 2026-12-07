@@ -1841,8 +1841,8 @@ const KEY_STATS_OPTS = Object.assign({}, PATCH_GRID_OPTS, { simplifyDates: true 
     result.samples.other.map((sample) => sample.num), [286]);
 })();
 
-// The cell read falls back to the raw text where the cell has no rendered
-// text, as these stubs have none (see makeCellObj): every text piece, joined
+// The cell read falls back to the raw text where the cell holds no rendered
+// read at all, as these stubs hold none (see makeCellObj): every text piece, joined
 // in page order, however deep the pieces sit. Both table kinds make this read.
 (function cellRead_fallsBackToTheRawText() {
   const readOf = (cell) => makeCellObj(cell, new GridAdapter({}).originalsPort).getText();
