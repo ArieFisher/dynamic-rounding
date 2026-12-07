@@ -339,6 +339,42 @@
     looksLikeGrid(makeEl(Array(5).fill('416-555-1234')), { styleProbe: gridProbe }), false);
 })();
 
+// --- Exclude rules: a month calendar fails the data test ---
+
+(function excludeRules_aMonthCalendarFailsTheDataTest() {
+  const weekdays = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
+  const CASES = [
+    ['a month whose days run 29, 30, 1 to 31, then 1 to 9', calendarMonthRows(), false],
+    ['a month whose days outside the month are blank', calendarMonthRows({ blankOutside: true }), false],
+    ['a fare calendar whose day cells hold a price', calendarMonthRows({ dayText: (day) => `${day}\n$120` }), true],
+    ['seven columns of 13 consecutive days',
+      [weekdays, ['1', '2', '3', '4', '5', '6', '7'], ['8', '9', '10', '11', '12', '13', '']], true],
+    ['a month whose days skip from 3 to 5', calendarMonthRows().map((row) => row.map((t) => (t === '4' ? '5' : t))), true],
+    ['a month with a ninth row', [...calendarMonthRows(), ['Today', '', '', '', '', '', '']], true],
+    ['a seven-column table of figures', [weekdays, ['12', '40', '7', '19', '3', '88', '51'],
+      ['14', '2', '33', '9', '27', '61', '5']], true],
+  ];
+  for (const [label, rows, expected] of CASES) {
+    eq(`exclude rules: ${label} passes the data test as a native table: ${expected}`,
+      isDataTable(makeIsDataTable(rows)), expected);
+    eq(`exclude rules: ${label} passes the data test as a grid: ${expected}`,
+      isDataTable(makeGridWrapper(rows).wrapperEl), expected);
+  }
+})();
+
+(function excludeRules_theGeometryProbeReadsTheSameRules() {
+  const gridProbe = { getComputedStyle: () => ({ display: 'grid' }), getOffsetWidth: () => 100 };
+  const gridOf = (rows) => ({
+    className: '',
+    getAttribute: (name) => (name === 'role' ? 'grid' : null),
+    children: rows.map((texts) => ({ className: 'row', children: texts.map((text) => withTextPiece({ textContent: text })) })),
+  });
+  eq('exclude rules: the geometry probe fails six weeks of a month calendar',
+    looksLikeGrid(gridOf(calendarMonthRows().slice(2)), { styleProbe: gridProbe }), false);
+  eq('exclude rules: the geometry probe passes six rows of seven figures',
+    looksLikeGrid(gridOf(Array(6).fill(['12', '40', '7', '19', '3', '88', '51'])), { styleProbe: gridProbe }), true);
+})();
+
 // The numeric step reads each cell through the rounding pass's per-cell
 // read, so a number inside a link inside words and a number split across
 // text pieces count for nothing there, the way they count for nothing in
