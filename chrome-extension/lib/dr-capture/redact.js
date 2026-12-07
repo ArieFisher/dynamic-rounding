@@ -210,7 +210,7 @@ function keptWords() {
   const letterSigns = CURRENCY_SIGNS.filter((sign) => /\p{L}/u.test(sign)).map(escapeRegexSource);
   const wholeWord = (source) => '(?<!\\p{L})(?:' + source + ')(?!\\p{L})';
   // A suffix right after a digit, with one space character at most between
-  // them: Chrome writes a narrow no-break space before an AM/PM ("1:46 AM").
+  // them: Chrome writes a narrow no-break space before an AM/PM ("1:46 AM").
   // An AM/PM goes here too, so the word "am" in a sentence stays redacted.
   const suffixes = [MAGNITUDE_SUFFIX_ALTERNATION, anyCaseSource(ORDINAL_SUFFIXES), MERIDIEM_WORD];
   const decimalMark = escapeRegexSource(numberFormat().decimal);
