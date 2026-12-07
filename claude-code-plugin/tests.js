@@ -205,6 +205,9 @@ const simplify = (text, settings = DR_DEFAULTS) =>
   eq('text table step: a unit number rounds its digits and keeps its suffix', written[0], '| Assets | 5tn |');
   eq('text table step: a bracketed number rounds its digits and keeps its brackets', written[1], '| Loss | (1,000) |');
   eq('text table step: a date simplifies to the year', written[2], '| Start | 2096 |');
+  eq('text table step: a named-month date written with hyphens simplifies to the year',
+    simplify(lines('| Item | Sent |', '| --- | --- |', '| Mail | 8-Dec-2026 9:00:00 AM |')).split('\n')[2],
+    '| Mail | 2026 9:00:00 AM |');
   eq('text table step: a cell with no number stays as written', written[3], '| Note | pending |');
 })();
 
