@@ -738,9 +738,13 @@ const LATE_FILL_EMPTY_ROWS = [['North', ''], ['South', '']];
       const heldBeforeFill = pendingRoots.has(t.table);
       weeks.forEach((week, r) => week.forEach((day, c) => t.write(r, c, day)));
       page.settle();
+      const heldAfterFill = pendingRoots.has(t.table);
+      // A second scan finds the calendar already drawn, as a load-time scan does.
+      scanAndRegisterTables(t.table);
       results[kind] = {
         heldBeforeFill,
-        heldAfterFill: pendingRoots.has(t.table),
+        heldAfterFill,
+        heldAfterScanOfTheDrawnCalendar: pendingRoots.has(t.table),
         registered: DR_MODEL.hasTable(t.table),
       };
       dropPendingTable(t.table);
@@ -748,8 +752,8 @@ const LATE_FILL_EMPTY_ROWS = [['North', ''], ['South', '']];
   });
 
   for (const kind of RW_KINDS) {
-    eq(`calendar fill (${kind}): the blank table is watched, and the filled calendar is dropped unregistered`,
-      results[kind], { heldBeforeFill: true, heldAfterFill: false, registered: false });
+    eq(`calendar fill (${kind}): the blank table is watched, and the drawn calendar is never watched or registered`,
+      results[kind], { heldBeforeFill: true, heldAfterFill: false, heldAfterScanOfTheDrawnCalendar: false, registered: false });
   }
 })();
 

@@ -122,10 +122,10 @@ function firstCellsAlign(children, candidateRows, styleProbe) {
  *
  * The walk passes over a nest the step selects nothing in and goes on to the
  * table around it: a native table that is an accessibility artifact or fails
- * the data test, a grid nest whose outcome is 'empty', 'excluded', or 'crowded', and a nest
- * that holds a registered element off the walk's path, as after a click in a
- * sibling pane of a registered scrolling pane. When the walk ends with no
- * table, the result comes from the geometry probe, through
+ * the data test, a grid nest whose outcome is 'empty', 'excluded', or
+ * 'crowded', and a nest that holds a registered element off the walk's path,
+ * as after a click in a sibling pane of a registered scrolling pane. When the
+ * walk ends with no table, the result comes from the geometry probe, through
  * outermostGridAbove.
  *
  * `isNew` is true when the caller still has to register the element and build
