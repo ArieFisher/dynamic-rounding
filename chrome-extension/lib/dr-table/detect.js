@@ -290,11 +290,12 @@ const DAY_NUMBER_CELL = /^\s*(\d{1,2})\s*$/;
  */
 function isCalendarShape(rows) {
   if (rows.length > CALENDAR_MAX_ROWS) return false;
-  if (Math.max(...rows.map((row) => row.getCells().length)) !== CALENDAR_COLUMNS) return false;
+  const cellRows = rows.map((row) => row.getCells());
+  if (Math.max(...cellRows.map((cells) => cells.length)) !== CALENDAR_COLUMNS) return false;
   let previous = null;
   let days = 0;
-  for (const row of rows) {
-    for (const cellObj of row.getCells()) {
+  for (const cells of cellRows) {
+    for (const cellObj of cells) {
       const match = DAY_NUMBER_CELL.exec(cellObj.getText());
       if (!match) continue;
       const day = Number(match[1]);
