@@ -209,8 +209,9 @@ function keptWords() {
   if (keptWordPatterns) return keptWordPatterns;
   const letterSigns = CURRENCY_SIGNS.filter((sign) => /\p{L}/u.test(sign)).map(escapeRegexSource);
   const wholeWord = (source) => '(?<!\\p{L})(?:' + source + ')(?!\\p{L})';
-  // A suffix right after a digit, with one space at most between them. An
-  // AM/PM goes here too, so the word "am" in a sentence stays redacted.
+  // A suffix right after a digit, with one space character at most between
+  // them: Chrome writes a narrow no-break space before an AM/PM ("1:46 AM").
+  // An AM/PM goes here too, so the word "am" in a sentence stays redacted.
   const suffixes = [MAGNITUDE_SUFFIX_ALTERNATION, anyCaseSource(ORDINAL_SUFFIXES), MERIDIEM_WORD];
   const decimalMark = escapeRegexSource(numberFormat().decimal);
   // The marks between a range's number and its range word: the format marks,
@@ -238,7 +239,7 @@ function keptWords() {
       // "12 USD to 18").
       '|(?<=\\p{Nd}' + SUFFIX_AFTER_DIGITS + rangeMarks(TRAIL_SIGN_ALTERNATION) + '\\s)' + RANGE_WORD +
         '(?=\\s' + rangeMarks(LEAD_SIGN_ALTERNATION) + '\\p{Nd})' +
-      '|(?<=\\p{Nd} ?)(?:' + suffixes.join('|') + ')(?!\\p{L})' +
+      '|(?<=\\p{Nd}\\p{Zs}?)(?:' + suffixes.join('|') + ')(?!\\p{L})' +
       // The quarter's "Q" before its digit.
       '|(?<!\\p{L})[Qq](?=[1-4](?!\\p{Nd}))', 'gu'),
   ];
