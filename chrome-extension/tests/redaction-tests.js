@@ -33,6 +33,7 @@
     ['4.91tn and 12 M', '4.91tn aaa 12 M'],
     ['1st and 22nd', '1st aaa 22nd'],
     ['3:45 PM, 9 a.m.', '3:45 PM, 9 a.m.'],
+    ['1:46 AM and 12 M', '1:46 AM aaa 12 M'],
     ['I am at 9am', 'A aa aa 9am'],
     ['500 BC, 1066 A.D.', '500 BC, 1066 A.D.'],
     ['Q3 1999 Quarter', 'Q3 1999 Aaaaaaa'],
