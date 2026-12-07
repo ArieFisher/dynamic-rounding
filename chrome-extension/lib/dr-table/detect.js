@@ -122,7 +122,7 @@ function firstCellsAlign(children, candidateRows, styleProbe) {
  *
  * The walk passes over a nest the step selects nothing in and goes on to the
  * table around it: a native table that is an accessibility artifact or fails
- * the data test, a grid nest whose outcome is 'empty' or 'crowded', and a nest
+ * the data test, a grid nest whose outcome is 'empty', 'excluded', or 'crowded', and a nest
  * that holds a registered element off the walk's path, as after a click in a
  * sibling pane of a registered scrolling pane. When the walk ends with no
  * table, the result comes from the geometry probe, through
@@ -315,6 +315,10 @@ function isCalendarShape(rows) {
 // are not data tables. Each one reads the rows and returns true on a match.
 const EXCLUDE_RULES = [isCalendarShape];
 
+function matchesExcludeRule(rows) {
+  return EXCLUDE_RULES.some((rule) => rule(rows));
+}
+
 /**
  * The cell read of the data test and of the geometry probe: a cell the
  * extension can round (see holdsRoundableCell), in rows that match no
@@ -322,22 +326,32 @@ const EXCLUDE_RULES = [isCalendarShape];
  * @returns {boolean}
  */
 function holdsDataCells(rows) {
-  return holdsRoundableCell(rows) && !EXCLUDE_RULES.some((rule) => rule(rows));
+  return holdsRoundableCell(rows) && !matchesExcludeRule(rows);
 }
 
 /**
- * The data test: whether `table` has at least two rows, a row with two or
- * more cells, and a cell the extension can round, and matches no exclude
- * rule (see holdsDataCells).
+ * The data test's result for `table`: 'data' when it has at least two rows,
+ * a row with two or more cells, and a cell the extension can round, and
+ * matches no exclude rule; 'excluded' when it passes all of that but matches
+ * an exclude rule; 'none' otherwise. The nomination step reads 'excluded' to
+ * end a pending table.
  *
+ * @returns {'data'|'excluded'|'none'}
+ */
+function readDataTest(table, opts = {}) {
+  const rows = makeAdapter(table, opts).getRows();
+  if (rows.length < 2) return 'none';
+  if (!rows.some((row) => row.getCells().length >= 2)) return 'none';
+  if (!holdsRoundableCell(rows)) return 'none';
+  return matchesExcludeRule(rows) ? 'excluded' : 'data';
+}
+
+/**
+ * The data test (see readDataTest).
  * @returns {boolean}
  */
 function isDataTable(table, opts = {}) {
-  const adapter = makeAdapter(table, opts);
-  const rows = adapter.getRows();
-  if (rows.length < 2) return false;
-  if (!rows.some((row) => row.getCells().length >= 2)) return false;
-  return holdsDataCells(rows);
+  return readDataTest(table, opts) === 'data';
 }
 
 /**
@@ -528,6 +542,10 @@ function chainRootOf(el, opts = {}, isQualifying = false) {
  *   - 'selected'   — `selected` holds the element to register.
  *   - 'empty'      — no element of the nest passes the data test. This is the
  *                    pending-table case: the nest's rows may arrive later.
+ *   - 'excluded'   — no element of the nest passes the data test, and one
+ *                    matches an exclude rule, so a pending table for it ends:
+ *                    a date picker redraws on every month the user steps to,
+ *                    and each re-test would match the rule again.
  *   - 'crowded'    — some element of the nest passes the data test, but no
  *                    depth from the configured one outward holds exactly
  *                    one, so the nest registers nothing (the product
@@ -569,15 +587,19 @@ function nominateNest(chainRoot, opts = {}) {
   }
 
   const byDepth = new Map();
+  let excluded = false;
   for (const { el, depth } of nest) {
-    if (!isDataTable(el, opts)) continue;
+    const result = readDataTest(el, opts);
+    if (result === 'excluded') excluded = true;
+    if (result !== 'data') continue;
     if (!byDepth.has(depth)) byDepth.set(depth, []);
     byDepth.get(depth).push(el);
   }
 
   const selected = _selectAtNestingDepth(byDepth, configuredDepth);
   if (selected) return { chainRoot, selected, outcome: 'selected' };
-  return { chainRoot, selected: null, outcome: byDepth.size === 0 ? 'empty' : 'crowded' };
+  if (byDepth.size > 0) return { chainRoot, selected: null, outcome: 'crowded' };
+  return { chainRoot, selected: null, outcome: excluded ? 'excluded' : 'empty' };
 }
 
 /**
