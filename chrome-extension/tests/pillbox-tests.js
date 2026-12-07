@@ -41,7 +41,7 @@
   eq('rangePulse CSS: iteration count is 2 (two cycles = ~1.2s total)',
     !!(animLine && /\s2\s*;$/.test(animLine.trim())), true);
 
-  eq('rangePulse CSS: .dr-ext-active-flash class still present (no regression)',
+  eq('rangePulse CSS: highlight styles define .dr-ext-active-flash',
     capturedCss !== null && capturedCss.includes('dr-ext-active-flash'), true);
 
   // The comment in ensureHighlightStyleInjected in table-pillbox-view.js holds
@@ -696,28 +696,54 @@ function withClipChain(ancestorSpecs, tableRect, fn) {
 // sits 3 px below the table's top edge.
 const CLIP_PANEL_BOX = { top: 100, bottom: 700, left: 0, right: 1000, width: 1000, height: 600 };
 
-(function clipGate_tableTopScrolledAboveAreaTop_hidden() {
-  withClipChain(
-    [{ overflowX: 'hidden', overflowY: 'auto', box: CLIP_PANEL_BOX }],
-    { top: 40, bottom: 400, left: 100, right: 900, width: 800, height: 360 },
-    ({ table }) => {
+(function clipGate_hidesWhenSpotOutsideClippingAncestor() {
+  const cases = [
+    {
+      name: 'clipGate: a table whose top scrolled above its scrolling area hides its table pillbox',
+      ancestors: [{ overflowX: 'hidden', overflowY: 'auto', box: CLIP_PANEL_BOX }],
+      tableRect: { top: 40, bottom: 400, left: 100, right: 900, width: 800, height: 360 },
+      expectedDisplay: 'none',
+    },
+    {
+      name: 'clipGate: a table below its scrolling area\'s bottom edge hides its table pillbox',
+      ancestors: [{ overflowX: 'hidden', overflowY: 'auto', box: CLIP_PANEL_BOX }],
+      tableRect: { top: 900, bottom: 1300, left: 100, right: 900, width: 800, height: 400 },
+      expectedDisplay: 'none',
+    },
+    {
+      // A box that scrolls sideways around a table wider than it, inside a page
+      // area that scrolls down. The table's top is in view; its right edge is not.
+      name: 'clipGate: a wide table whose right edge sits past its sideways-scrolling box hides its table pillbox',
+      ancestors: [
+        { overflowX: 'auto', overflowY: 'hidden', box: { top: 150, bottom: 450, left: 50, right: 650, width: 600, height: 300 } },
+        { overflowX: 'hidden', overflowY: 'auto', box: CLIP_PANEL_BOX },
+      ],
+      tableRect: { top: 150, bottom: 450, left: 50, right: 1250, width: 1200, height: 300 },
+      expectedDisplay: 'none',
+    },
+    {
+      // The ancestor cuts off sideways only; the table's top sits above it, on
+      // the axis the ancestor leaves open. A browser keeps one axis visible only
+      // beside clip: it computes visible beside hidden, scroll, or auto as auto.
+      name: 'clipGate: an ancestor that cuts off one axis never hides the table pillbox on the other',
+      ancestors: [{ overflowX: 'clip', overflowY: 'visible', box: CLIP_PANEL_BOX }],
+      tableRect: { top: 40, bottom: 400, left: 100, right: 900, width: 800, height: 360 },
+      expectedDisplay: '',
+    },
+    {
+      name: 'clipGate: an ancestor that cuts off nothing never hides the table pillbox',
+      ancestors: [{ overflowX: 'visible', overflowY: 'visible', box: CLIP_PANEL_BOX }],
+      tableRect: { top: 40, bottom: 400, left: 100, right: 900, width: 800, height: 360 },
+      expectedDisplay: '',
+    },
+  ];
+  for (const { name, ancestors, tableRect, expectedDisplay } of cases) {
+    withClipChain(ancestors, tableRect, ({ table }) => {
       const buttonEl = { style: {} };
       positionTablePillbox(table, buttonEl);
-      eq('clipGate: a table whose top scrolled above its scrolling area hides its table pillbox',
-        buttonEl.style.display, 'none');
+      eq(name, buttonEl.style.display, expectedDisplay);
     });
-})();
-
-(function clipGate_tableBelowAreaBottom_hidden() {
-  withClipChain(
-    [{ overflowX: 'hidden', overflowY: 'auto', box: CLIP_PANEL_BOX }],
-    { top: 900, bottom: 1300, left: 100, right: 900, width: 800, height: 400 },
-    ({ table }) => {
-      const buttonEl = { style: {} };
-      positionTablePillbox(table, buttonEl);
-      eq('clipGate: a table below its scrolling area\'s bottom edge hides its table pillbox',
-        buttonEl.style.display, 'none');
-    });
+  }
 })();
 
 (function clipGate_tableTopInsideArea_shownAndPlaced() {
@@ -734,50 +760,6 @@ const CLIP_PANEL_BOX = { top: 100, bottom: 700, left: 0, right: 1000, width: 100
         [parseFloat(buttonEl.style.left), parseFloat(buttonEl.style.top)],
         [tableRect.right + TABLE_PILLBOX_DOT_OVERHANG_PX - TABLE_PILLBOX_DOT_PX - TABLE_PILLBOX_HIT_PAD_PX,
          tableRect.top + TABLE_PILLBOX_DOT_OVERLAP_PX - TABLE_PILLBOX_DOT_PX - TABLE_PILLBOX_HIT_PAD_PX]);
-    });
-})();
-
-(function clipGate_wideTableRightEdgePastSidewaysBox_hidden() {
-  // A box that scrolls sideways around a table wider than it, inside a page
-  // area that scrolls down. The table's top is in view; its right edge is not.
-  withClipChain(
-    [
-      { overflowX: 'auto', overflowY: 'hidden', box: { top: 150, bottom: 450, left: 50, right: 650, width: 600, height: 300 } },
-      { overflowX: 'hidden', overflowY: 'auto', box: CLIP_PANEL_BOX },
-    ],
-    { top: 150, bottom: 450, left: 50, right: 1250, width: 1200, height: 300 },
-    ({ table }) => {
-      const buttonEl = { style: {} };
-      positionTablePillbox(table, buttonEl);
-      eq('clipGate: a wide table whose right edge sits past its sideways-scrolling box hides its table pillbox',
-        buttonEl.style.display, 'none');
-    });
-})();
-
-(function clipGate_axisWithVisibleOverflow_neverHides() {
-  // The ancestor cuts off sideways only; the table's top sits above it, on
-  // the axis the ancestor leaves open. A browser keeps one axis visible only
-  // beside clip: it computes visible beside hidden, scroll, or auto as auto.
-  withClipChain(
-    [{ overflowX: 'clip', overflowY: 'visible', box: CLIP_PANEL_BOX }],
-    { top: 40, bottom: 400, left: 100, right: 900, width: 800, height: 360 },
-    ({ table }) => {
-      const buttonEl = { style: {} };
-      positionTablePillbox(table, buttonEl);
-      eq('clipGate: an ancestor that cuts off one axis never hides the table pillbox on the other',
-        buttonEl.style.display, '');
-    });
-})();
-
-(function clipGate_visibleOverflowAncestor_neverHides() {
-  withClipChain(
-    [{ overflowX: 'visible', overflowY: 'visible', box: CLIP_PANEL_BOX }],
-    { top: 40, bottom: 400, left: 100, right: 900, width: 800, height: 360 },
-    ({ table }) => {
-      const buttonEl = { style: {} };
-      positionTablePillbox(table, buttonEl);
-      eq('clipGate: an ancestor that cuts off nothing never hides the table pillbox',
-        buttonEl.style.display, '');
     });
 })();
 
@@ -1662,7 +1644,7 @@ const PLACEMENT_TABLE_RECT = { top: 200, bottom: 500, left: 100, right: 900, wid
   lastRightClickedTable = null;
 
   const switchCalls = sentMessages.filter(m => m.topic === 'state:tableSwitched');
-  eq('press on a different table reports the switch with the sidebar closed (part one: nothing reads that state)',
+  eq('press on a different table publishes one state:tableSwitched with the sidebar closed',
     switchCalls.length, 1);
 })();
 
@@ -1696,7 +1678,7 @@ const PLACEMENT_TABLE_RECT = { top: 200, bottom: 500, left: 100, right: 900, wid
   lastRightClickedTable = null;
 
   const switchCalls = sentMessages.filter(m => m.topic === 'state:tableSwitched');
-  eq('second tap on a different table reports the switch with the sidebar closed (part one: nothing reads that state)',
+  eq('second tap on a different table publishes one state:tableSwitched with the sidebar closed',
     switchCalls.length, 1);
 })();
 
@@ -2525,7 +2507,7 @@ const PLACEMENT_TABLE_RECT = { top: 200, bottom: 500, left: 100, right: 900, wid
     global.setTimeout = origSetTimeout;
   }
 
-  eq('#330: the range pulse frames the cell at the grid column, not at the read position',
+  eq('pulse on a table with merged cells: frames the cell at the grid column, not at the read position',
     overlay && { left: overlay.style.left, width: overlay.style.width },
     { left: '100px', width: '100px' });
 })();
@@ -2577,11 +2559,11 @@ const PLACEMENT_TABLE_RECT = { top: 200, bottom: 500, left: 100, right: 900, wid
   global.document.body = origBody;
   global.setTimeout = origSetTimeout;
 
-  eq('range-flash grid: an overlay is appended to document.body (not silently skipped)',
+  eq('pulse on a grid: appends one overlay to the page body',
     appended.length, 1);
-  eq('range-flash grid: the overlay carries the range-pulse class',
+  eq('pulse on a grid: the overlay carries the dr-ext-range-pulse class',
     overlay && overlay.className, 'dr-ext-range-pulse');
-  eq('range-flash grid: the overlay is sized/positioned to the union of the matched grid cells (col 1 only), not the whole grid or nothing',
+  eq('pulse on a grid: the overlay frames the union of the matched column 1 cells alone',
     overlay && { top: overlay.style.top, left: overlay.style.left, width: overlay.style.width, height: overlay.style.height },
     { top: '0px', left: '100px', width: '100px', height: '40px' });
 })();

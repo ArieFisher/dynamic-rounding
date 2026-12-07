@@ -238,8 +238,8 @@
     ptBody.includes('TABLE_PILLBOX_HIT_PAD_PX'), true);
   eq('expanding-table-pillbox: TABLE_PILLBOX_DOT_PX referenced in positionTablePillbox',
     ptBody.includes('TABLE_PILLBOX_DOT_PX'), true);
-  // The spot comes from computeTablePillboxPlacement, which the positioning
-  // and the placement record share.
+  // The spot comes from computeTablePillboxPlacement, which positioning, the
+  // placement checks, and the placement record share.
   const cpStart = src.indexOf('function computeTablePillboxPlacement');
   const cpEnd = src.indexOf('\nfunction ', cpStart + 1);
   const cpBody = cpStart !== -1 ? src.slice(cpStart, cpEnd !== -1 ? cpEnd : cpStart + 1000) : '';
@@ -1237,7 +1237,8 @@ checkIndexDeclaresOnlyPackageObject('dr-capture', 'DR_CAPTURE');
 //      the detection layer (lib/dr-table/detect.js).
 //   2. Source scan: the detection layer and the controller (content.js)
 //      read DR_DETECTION_SETTINGS as a bare global — no typeof guard, no
-//      OR-fallback, no reassignment — and the table pillbox view reads none of it.
+//      OR-fallback, no reassignment — and the table pillbox view reads only
+//      settleDelayMs from it.
 //   3. Behavior: a sandbox that evaluates the configuration file and then
 //      the detection layer holds the expected values, and looksLikeGrid,
 //      findTargetTable, isAccessibilityArtifact, and isDataTable give the
