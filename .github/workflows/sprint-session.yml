@@ -61,6 +61,14 @@ jobs:
         with:
           node-version: '26'
 
+      # The session runs the test page check; the header comment of
+      # scripts/check-test-page.js holds why it needs Playwright's own
+      # Chromium.
+      - name: Install Playwright and its Chromium
+        run: |
+          npm install --no-save playwright@1
+          npx playwright install --with-deps chromium
+
       # AGENTS.md sets the person as the author of every commit. The person
       # is the repository owner, with GitHub's no-reply address, so no email
       # address sits in the repository.

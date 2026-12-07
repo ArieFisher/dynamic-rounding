@@ -162,6 +162,12 @@ node chrome-extension/tests.js
 
 Add a test to the piece under `chrome-extension/tests/` whose first line states its area, put a new helper in `helpers.js`, and add any new piece to the order list in `tests.js`.
 
+Run the test page check on each section a change touches. The script loads the extension in headless Chromium and, for every table in the section, checks the table pillbox at load and the result of a press against the section's `<input> -> <output>` comment. The script's header comment holds what it needs and its limits.
+
+```bash
+node scripts/check-test-page.js <section number>
+```
+
 #### Claude Code plugin
 
 ```bash

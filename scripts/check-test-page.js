@@ -1,0 +1,213 @@
+#!/usr/bin/env node
+/**
+ * Runs the extension on sections of the manual test page in headless
+ * Chromium, and checks two things for every table in each section:
+ *
+ *   1. A table pillbox shows at the table's top-right corner after page load.
+ *   2. After a press on that table pillbox, each cell that holds an input
+ *      listed in the section's expected-value comment shows the listed output.
+ *
+ * Usage: node scripts/check-test-page.js <section number> [...]
+ *
+ * The expected-value comment is an HTML comment in the section whose lines read
+ * `<input> -> <output>`. The script changes no setting, so the extension
+ * simplifies under the shipped defaults, and the check holds only for a
+ * section whose comment expects them.
+ *
+ * Needs Playwright and its own Chromium: Google Chrome and Microsoft Edge
+ * removed the command-line flags that load an unpacked extension, and
+ * Playwright's Chromium loads one headless only through a persistent context
+ * on the `chromium` channel (Playwright's Chrome extensions guide, read
+ * 2026-12-07). Exits 0 when every check passes, 1 when one fails, and 2 when
+ * it cannot run the checks.
+ */
+
+'use strict';
+
+const fs = require('fs');
+const http = require('http');
+const os = require('os');
+const path = require('path');
+
+const REPO = path.join(__dirname, '..');
+const EXTENSION_DIR = path.join(REPO, 'chrome-extension');
+const PAGE_DIR = path.join(REPO, 'docs', 'test-pages');
+const PAGE_FILE = 'test-tables-1.html';
+
+// The table pillbox view places each table pillbox 150 ms after it creates it,
+// and detection runs at page load; 5 seconds leaves wide room on a slow runner.
+// At the cap the table counts as having no table pillbox.
+const PILLBOX_WAIT_MS = 5000;
+// The table pillbox's center sits a few pixels inside the table's top-right
+// corner. 20 pixels holds that offset and excludes a neighboring table's
+// table pillbox.
+const PILLBOX_CORNER_TOLERANCE_PX = 20;
+// The content script writes the on/off value and simplifies the table in one
+// synchronous call after a press, so once the table pillbox shows on, the
+// cells hold the simplified text. At the cap the toggle check fails for that
+// table.
+const PRESS_WAIT_MS = 5000;
+
+const sections = process.argv.slice(2);
+if (sections.length === 0 || sections.some((s) => !/^\d+$/.test(s))) {
+  console.error('Usage: node scripts/check-test-page.js <section number> [...]');
+  process.exit(2);
+}
+
+let chromium;
+try {
+  ({ chromium } = require('playwright'));
+} catch (e) {
+  console.error('Playwright is not installed. Install it with: npm install --no-save playwright@1 && npx playwright install --with-deps chromium');
+  process.exit(2);
+}
+
+// An unpacked extension runs on a file page only after the user allows file
+// access on the extensions page, so the page is served over HTTP instead.
+function servePageDir() {
+  const server = http.createServer((req, res) => {
+    const file = path.join(PAGE_DIR, path.normalize(decodeURIComponent(req.url.split('?')[0])));
+    if (!file.startsWith(PAGE_DIR + path.sep) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) {
+      res.writeHead(404);
+      res.end();
+      return;
+    }
+    res.writeHead(200, { 'Content-Type': file.endsWith('.html') ? 'text/html; charset=utf-8' : 'application/octet-stream' });
+    fs.createReadStream(file).pipe(res);
+  });
+  return new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve(server)));
+}
+
+// Runs in the page. The page's own script rewrites each heading's number, so
+// the heading matches on its leading digits alone.
+function readSection(number) {
+  const heading = [...document.querySelectorAll('h2')]
+    .find((h) => new RegExp('^' + number + '\\D').test(h.textContent.trim()));
+  if (!heading) return null;
+  const section = heading.closest('section');
+  const TABLE_SELECTOR = 'table, [role="grid"], [role="table"]';
+  const tables = [...section.querySelectorAll(TABLE_SELECTOR)]
+    .filter((t) => !t.parentElement.closest(TABLE_SELECTOR));
+  const expected = [];
+  const walker = document.createTreeWalker(section, NodeFilter.SHOW_COMMENT);
+  while (walker.nextNode()) {
+    for (const line of walker.currentNode.textContent.split('\n')) {
+      const match = line.match(/^\s*(.+?)\s+->\s+(.+?)\s*$/);
+      if (match) expected.push({ input: match[1], output: match[2] });
+    }
+  }
+  tables.forEach((t, i) => t.setAttribute('data-page-check', number + '-' + i));
+  return {
+    heading: heading.textContent.trim(),
+    tables: tables.map((t, i) => ({ id: number + '-' + i, kind: t.tagName === 'TABLE' ? 'native table' : 'grid' })),
+    expected,
+  };
+}
+
+// Runs in the page. Returns the index of the table pillbox at the table's
+// top-right corner, or -1.
+function findPillbox({ id, tolerance }) {
+  const table = document.querySelector('[data-page-check="' + id + '"]');
+  const rect = table.getBoundingClientRect();
+  return [...document.querySelectorAll('.dr-ext-table-pillbox')].findIndex((button) => {
+    const box = button.getBoundingClientRect();
+    const style = getComputedStyle(button);
+    return style.display !== 'none' && style.visibility !== 'hidden' &&
+      Math.abs(box.left + box.width / 2 - rect.right) < tolerance &&
+      Math.abs(box.top + box.height / 2 - rect.top) < tolerance;
+  });
+}
+
+// Runs in the page.
+function readCellTexts(id) {
+  const table = document.querySelector('[data-page-check="' + id + '"]');
+  const cells = table.tagName === 'TABLE'
+    ? [...table.rows].flatMap((row) => [...row.cells])
+    : [...table.querySelectorAll('[role="cell"], [role="gridcell"], [role="rowheader"], [role="columnheader"]')];
+  return cells.map((cell) => cell.innerText.replace(/\s+/g, ' ').trim());
+}
+
+async function checkTable(page, table, expected) {
+  const failures = [];
+  await page.locator('[data-page-check="' + table.id + '"]').scrollIntoViewIfNeeded();
+  const found = await page.waitForFunction(findPillbox, { id: table.id, tolerance: PILLBOX_CORNER_TOLERANCE_PX },
+    { timeout: PILLBOX_WAIT_MS }).then((handle) => handle.jsonValue(), () => -1);
+  if (found < 0) {
+    failures.push('no table pillbox at its top-right corner after ' + PILLBOX_WAIT_MS + ' ms');
+    return failures;
+  }
+
+  const before = await page.evaluate(readCellTexts, table.id);
+  const pillbox = page.locator('.dr-ext-table-pillbox').nth(found);
+  await pillbox.click();
+  const pressed = await page.waitForFunction((i) =>
+    document.querySelectorAll('.dr-ext-table-pillbox')[i].getAttribute('aria-pressed') === 'true',
+  found, { timeout: PRESS_WAIT_MS }).then(() => true, () => false);
+  if (!pressed) {
+    failures.push('the table pillbox did not show on within ' + PRESS_WAIT_MS + ' ms of a press');
+    return failures;
+  }
+  const after = await page.evaluate(readCellTexts, table.id);
+
+  for (const { input, output } of expected) {
+    const indexes = before.map((text, i) => (text === input ? i : -1)).filter((i) => i >= 0);
+    if (indexes.length === 0) failures.push('no cell holds "' + input + '"');
+    for (const i of indexes) {
+      if (after[i] !== output) failures.push('"' + input + '" shows "' + after[i] + '", expected "' + output + '"');
+    }
+  }
+  return failures;
+}
+
+async function main() {
+  const server = await servePageDir();
+  const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'dr-page-check-'));
+  const context = await chromium.launchPersistentContext(profile, {
+    channel: 'chromium',
+    args: ['--disable-extensions-except=' + EXTENSION_DIR, '--load-extension=' + EXTENSION_DIR],
+  });
+  let status = 0;
+  try {
+    const page = await context.newPage();
+    const pageErrors = [];
+    page.on('pageerror', (e) => pageErrors.push(e.message));
+    await page.goto('http://127.0.0.1:' + server.address().port + '/' + PAGE_FILE);
+
+    for (const number of sections) {
+      const section = await page.evaluate(readSection, number);
+      if (!section) {
+        console.error('Section ' + number + ': no heading with that number.');
+        status = 2;
+        continue;
+      }
+      if (section.tables.length === 0 || section.expected.length === 0) {
+        console.error('Section ' + number + ': found ' + section.tables.length + ' tables and ' +
+          section.expected.length + ' expected values; the check needs at least one of each.');
+        status = 2;
+        continue;
+      }
+      console.log(section.heading);
+      for (const table of section.tables) {
+        const failures = await checkTable(page, table, section.expected);
+        console.log('  ' + table.kind + ': ' + (failures.length ? 'FAIL' : 'pass'));
+        for (const f of failures) console.log('    ' + f);
+        if (failures.length && status === 0) status = 1;
+      }
+    }
+    if (pageErrors.length) {
+      console.log('Page errors:');
+      for (const e of pageErrors) console.log('  ' + e);
+      if (status === 0) status = 1;
+    }
+  } finally {
+    await context.close();
+    server.close();
+    fs.rmSync(profile, { recursive: true, force: true });
+  }
+  return status;
+}
+
+main().then((status) => process.exit(status), (e) => {
+  console.error(e);
+  process.exit(2);
+});
