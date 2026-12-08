@@ -713,10 +713,11 @@ function touchesSwitchedOffSign(text, match, options) {
 // and "1.2 bn", not the "m" of "1.2 months".
 const SUFFIX_FOLLOWS_RE = new RegExp('^' + SUFFIX_TOKEN + '(?![A-Za-z])');
 
-// On: a currency amount with a magnitude suffix ("$1.2m") takes currency
-// padding too ("$1.20m"). It is a constant in the number library, not a
-// setting in the settings contract, because no control sets it and the
-// extension, the Sheets library, and the plugin all read this file.
+// Off: a currency amount with a magnitude suffix ("$1.2m") takes no currency
+// padding. On, it takes padding too ("$1.20m"). The switch is a constant in
+// the number library, not a setting in the settings contract, because no
+// control sets it and the extension, the Sheets library, and the plugin all
+// read this file.
 const PAD_SUFFIXED_CURRENCY = false;
 
 /**
@@ -1909,7 +1910,7 @@ const SHEETS_LADDER_OPTIONS = Object.freeze({
  * [MODE 1] single value: =ROUND_DYNAMIC(value, [offset])
  * [MODE 2] dataset: =ROUND_DYNAMIC(range, [offset_top], [offset_other], [num_top])
  * [INSTRUCTIONS] HTTPS://github.com/ArieFisher/dynamic-rounding
- * [VERSION] 0.6.22
+ * [VERSION] 0.6.23
  *
  * @param {number|Array} values The value or range of values to round.
  * @param {number} offset_top The OoM offset for the single value, or, the numbers in the largest order of magnitude of a dataset (default -0.5).

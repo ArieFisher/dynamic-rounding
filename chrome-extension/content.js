@@ -394,7 +394,7 @@ function teardownTableEntry(table) {
   }
 }
 
-ensureScrollResizeListeners();
+addScrollResizeListeners();
 
 const subtreeHolds = (node, el) => el === node ||
   (typeof node.contains === 'function' && node.contains(el));

@@ -148,7 +148,7 @@ Object.defineProperty(globalThis, 'highlightStyleInjected', {
   set(v) { highlightStyleInjected = v; },
   configurable: true,
 });
-globalThis.syncTablePillbox = syncTablePillbox;
+globalThis.redrawTablePillbox = redrawTablePillbox;
 globalThis.positionTablePillbox = positionTablePillbox;
 globalThis.createTablePillbox = createTablePillbox;
 globalThis.registerDataTable = registerDataTable;
@@ -178,7 +178,7 @@ globalThis.TABLE_PILLBOX_DOT_OVERHANG_PX = TABLE_PILLBOX_DOT_OVERHANG_PX;
 globalThis.TABLE_PILLBOX_COLOR_ON = TABLE_PILLBOX_COLOR_ON;
 globalThis.TABLE_PILLBOX_AUTO_COLLAPSE_MS = TABLE_PILLBOX_AUTO_COLLAPSE_MS;
 globalThis.TABLE_PILLBOX_CLIP_WALK_CAP = TABLE_PILLBOX_CLIP_WALK_CAP;
-globalThis.ensureScrollResizeListeners = ensureScrollResizeListeners;
+globalThis.addScrollResizeListeners = addScrollResizeListeners;
 // globalTapCollapseAdded is a let; expose getter/setter so tests can reset it.
 Object.defineProperty(globalThis, 'globalTapCollapseAdded', {
   get() { return globalTapCollapseAdded; },

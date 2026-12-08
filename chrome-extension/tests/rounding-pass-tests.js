@@ -3454,7 +3454,7 @@ function everyRowRead(kind, largeIn) {
       globalThis.__ri2_resetTable = resetTable;
       globalThis.__ri2_DR_MODEL = DR_MODEL;
       globalThis.__ri2_roundTable = roundTable;
-      globalThis.__ri2_syncTablePillbox = syncTablePillbox;
+      globalThis.__ri2_redrawTablePillbox = redrawTablePillbox;
       globalThis.__ri2_tablePillboxes = tablePillboxButtons(tablePillboxViews);
     `);
 
@@ -3499,16 +3499,16 @@ function everyRowRead(kind, largeIn) {
     eq('re-injection sidebar apply: the apply runs the simplification pass, which sends the range status',
       sentMessages.some((m) => m.topic === 'state:rangeOk' || m.topic === 'state:rangeError'), true);
 
-    // --- Scenario C: the table pillbox sync on fresh and simplified tables. ---
+    // --- Scenario C: the table pillbox redraw on fresh and simplified tables. ---
     const pillboxStub = makeMockButton();
     global.__ri2_tablePillboxes.set(pillboxCaseTable, pillboxStub);
-    global.__ri2_syncTablePillbox(pillboxCaseTable);
+    global.__ri2_redrawTablePillbox(pillboxCaseTable);
     eq('re-injection table pillbox: an unrounded table renders off',
       pillboxStub.getAttribute('aria-pressed'), 'false');
 
     global.__ri2_DR_MODEL.setTableSettings(pillboxCaseTable, { enabled: true }, 'page');
     global.__ri2_roundTable(pillboxCaseTable, DR_DEFAULTS);
-    global.__ri2_syncTablePillbox(pillboxCaseTable);
+    global.__ri2_redrawTablePillbox(pillboxCaseTable);
     eq('re-injection table pillbox: a table THIS instance rounded renders on',
       pillboxStub.getAttribute('aria-pressed'), 'true');
   } finally {

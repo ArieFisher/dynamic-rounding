@@ -135,8 +135,8 @@
 (function tablePillbox_staticAnalysis() {
   eq('table-pillbox: DR_MODEL.isTableOn is defined',
     typeof DR_MODEL.isTableOn, 'function');
-  eq('table-pillbox: syncTablePillbox is defined',
-    typeof syncTablePillbox, 'function');
+  eq('table-pillbox: redrawTablePillbox is defined',
+    typeof redrawTablePillbox, 'function');
   eq('table-pillbox: positionTablePillbox is defined',
     typeof positionTablePillbox, 'function');
   eq('table-pillbox: createTablePillbox is defined',
@@ -160,8 +160,8 @@
     /const\s+tablePillboxViews\s*=\s*new\s+WeakMap/.test(src), true);
   eq('table-pillbox: defines isTableOn',
     /function\s+isTableOn\b/.test(src), true);
-  eq('table-pillbox: defines syncTablePillbox',
-    /function\s+syncTablePillbox\b/.test(src), true);
+  eq('table-pillbox: defines redrawTablePillbox',
+    /function\s+redrawTablePillbox\b/.test(src), true);
   eq('table-pillbox: defines positionTablePillbox',
     /function\s+positionTablePillbox\b/.test(src), true);
   eq('table-pillbox: defines createTablePillbox',
