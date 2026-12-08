@@ -527,8 +527,6 @@
     h.dispatch({ topic: 'state:tableSwitched' });
     eq('table switch: the sidebar pillbox mirrors the model\'s enabled:false after a switch',
       h.enabledEl.checked, false);
-    // The sidebar mirrors the application model: the range expression it
-    // shows after a switch is the model fixture's, not a reset to defaults.
     eq('table switch: the range expression mirrors the model after a switch (redraw read, not defaults reset)',
       h.rangeExprEl.value, 'B2:E8');
   } finally {
