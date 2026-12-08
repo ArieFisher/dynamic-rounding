@@ -527,15 +527,8 @@
     h.dispatch({ topic: 'state:tableSwitched' });
     eq('table switch: the sidebar pillbox mirrors the model\'s enabled:false after a switch',
       h.enabledEl.checked, false);
-    // The claim here is that the sidebar MIRRORS the application model. A
-    // press that moves the active table sends state:tableSwitched and then clears
-    // the range expression in its one settings write (2026-09-14 sidebar-
-    // state-removal, part one). The send goes out first, and Chrome delivers
-    // it after the content script's handler returns, so the redraw read it triggers
-    // reads the cleared expression. What reaches the sidebar through this
-    // path after such a press is therefore blank. This test still holds,
-    // because it asserts the mirroring and the model fixture above is what
-    // it mirrors.
+    // The sidebar mirrors the application model: the range expression it
+    // shows after a switch is the model fixture's, not a reset to defaults.
     eq('table switch: the range expression mirrors the model after a switch (redraw read, not defaults reset)',
       h.rangeExprEl.value, 'B2:E8');
   } finally {
