@@ -6,9 +6,9 @@
  * The dependencies arrive in one object with working defaults, the same
  * pattern as the table adapters' originals port, so tests hand in stand-ins.
  * content.js passes readTablePillboxPlacement (table-pillbox-view.js) as the
- * placement read. Every cell read goes through the table adapter and the
- * application model, so this file reads no table kind's markup and no
- * storage shape.
+ * placement read. Each cell's text goes through the table adapter and the
+ * application model, and the marker read checks the marker class alone, so
+ * this file reads no table kind's markup and no storage shape.
  */
 
 // An estimate: enough cells to show a table's shape.
