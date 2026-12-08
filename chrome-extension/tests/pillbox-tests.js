@@ -290,7 +290,7 @@
     tablePillboxes.has(table), true);
 })();
 
-// --- Table pillbox position under a window scroll ---
+// --- Table pillbox position, with and without a window scroll ---
 // button left/top place the dot's bottom-right at
 //   dot.bottom = rect.top  + scrollY + TABLE_PILLBOX_DOT_OVERLAP_PX
 //   dot.right  = rect.right + scrollX + TABLE_PILLBOX_DOT_OVERHANG_PX
