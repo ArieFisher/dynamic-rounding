@@ -3920,16 +3920,14 @@ const WORKER_HARNESS_ORIGIN = 'chrome-extension://worker-harness/';
 // though every publish here names its tab, because a tab-routed send with no
 // query interface throws.
 //
-// sidePanel, when given, stands in for chrome.sidePanel; by default the open
-// succeeds. localConfig is the text of the local configuration file, or null
-// for no file. answerTab returns the content script's answer to one tab
-// message; by default nothing answers. The fetch stand-in serves the
+// sidePanel stands in for chrome.sidePanel. localConfig is the text of the
+// local configuration file, or null for no file. answerTab returns the content
+// script's answer to one tab message. The fetch stand-in serves the
 // extension's own files and records any other call in remoteCalls, with its
 // address and options. remoteAnswer returns the response to one remote call,
-// or an error to fail the call with; by default the call fails with a
-// TypeError. The result holds each tab send, each listener the worker
-// registered (listeners.installed among them), each menu item the install
-// listener created, each remote call, and each console call.
+// or an error to fail the call with. The result holds each tab send, each
+// listener the worker registered (listeners.installed among them), each menu
+// item the install listener created, each remote call, and each console call.
 //
 // The Promise stand-in runs its executor at once and holds the value the
 // executor resolves with in the call, so the suite reads a submit's outcome
