@@ -3927,7 +3927,8 @@ const WORKER_HARNESS_ORIGIN = 'chrome-extension://worker-harness/';
 // address and options. remoteAnswer returns the response to one remote call,
 // or an error to fail the call with. The result holds each tab send, each
 // listener the worker registered (listeners.installed among them), each menu
-// item the install listener created, each remote call, and each console call.
+// item the install listener created, each remote call, each console call, each
+// upload time limit, and askFromSidebar, which sends the worker a sidebar message.
 //
 // The Promise stand-in runs its executor at once and holds the value the
 // executor resolves with in the call, so the suite reads a submit's outcome
