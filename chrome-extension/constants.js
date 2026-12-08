@@ -76,7 +76,8 @@ const DR_DETECTION_SETTINGS = {
   // --- Re-apply observer ---
   // The observer runs one pass for a burst of page edits inside a table that
   // is on once the edits stop for this long. The content script waits the
-  // same before it re-tests a pending table.
+  // same before it re-tests a pending table, and the table pillbox view waits
+  // the same after a burst of positioning before it runs its placement checks.
   settleDelayMs: 100,
   // The page's changes to a table it updates more often than the settle delay
   // never stop for a whole settle delay, so the observer runs a pass once a
