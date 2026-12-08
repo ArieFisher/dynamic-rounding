@@ -2212,7 +2212,7 @@ function withRightClickSandbox(run) {
 
   try {
     // The evaluation's own DR_MODEL and tablePillboxes bindings, exposed the way
-    // the registry and parent-equivalence harnesses above expose theirs.
+    // the other harnesses expose theirs.
     eval(contentScriptBundle + `
       globalThis.__rcr_DR_MODEL = DR_MODEL;
       globalThis.__rcr_tablePillboxes = tablePillboxButtons(tablePillboxViews);

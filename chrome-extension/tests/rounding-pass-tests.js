@@ -3207,8 +3207,8 @@ function everyRowRead(kind, largeIn) {
 // here would throw ReferenceError: chrome is not defined.
 // ---------------------------------------------------------------------------
 (function roundingPassRunsWithNoChromeGlobal() {
-  // Sandbox has NO `chrome` property whatsoever — only the DOM/browser
-  // primitives the content scripts touch at load and in the rounding pass
+  // Sandbox has NO `chrome` property whatsoever — e.g. the DOM/browser
+  // primitives the content scripts touch
   // (document.createTreeWalker via collectTextPieces, NodeFilter,
   // MutationObserver).
   const sandbox = {

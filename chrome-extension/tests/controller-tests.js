@@ -444,7 +444,7 @@
   ]);
   injectTablePillboxEntry(table);
 
-  // The press writes the table's settings and moves the active table. The active table is shared model
+  // The press writes the table's settings. The active table is shared model
   // state, so this test saves and restores it rather than leaving it for
   // whatever runs next.
   const savedActive = DR_MODEL.getActiveTable();
