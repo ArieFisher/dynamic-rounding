@@ -127,61 +127,6 @@
   }
 })();
 
-// 1×1 table with a numeric cell → false (< 2 rows AND < 2 columns)
-(function isDataTable_1x1_numeric() {
-  const table = makeIsDataTable([['42']]);
-  eq('isDataTable: 1×1 table with numeric cell -> false (too few rows)',
-    isDataTable(table), false);
-})();
-
-// 2×2 table with no numeric cells → false
-(function isDataTable_2x2_noNumeric() {
-  const table = makeIsDataTable([
-    ['foo', 'bar'],
-    ['baz', 'qux'],
-  ]);
-  eq('isDataTable: 2×2 table with no numeric cells -> false',
-    isDataTable(table), false);
-})();
-
-// 2×2 table with one numeric cell → true
-(function isDataTable_2x2_oneNumeric() {
-  const table = makeIsDataTable([
-    ['label', 'other'],
-    ['row2',  '1,234'],
-  ]);
-  eq('isDataTable: 2×2 table with one numeric cell -> true',
-    isDataTable(table), true);
-})();
-
-// 3×3 table with all-text cells → false
-(function isDataTable_3x3_allText() {
-  const table = makeIsDataTable([
-    ['Name',  'Role',   'Dept'],
-    ['Alice', 'Eng',    'R&D'],
-    ['Bob',   'Design', 'UX'],
-  ]);
-  eq('isDataTable: 3×3 table with all-text cells -> false',
-    isDataTable(table), false);
-})();
-
-// 1-row table with numeric cells → false (< 2 rows)
-(function isDataTable_1row_numeric() {
-  const table = makeIsDataTable([['100', '200', '300']]);
-  eq('isDataTable: 1-row table with numeric cells -> false (< 2 rows)',
-    isDataTable(table), false);
-})();
-
-// 2-row, 1-column table with numeric cells → false (< 2 columns in every row)
-(function isDataTable_2row_1col_numeric() {
-  const table = makeIsDataTable([
-    ['1000'],
-    ['2000'],
-  ]);
-  eq('isDataTable: 2-row 1-column table with numeric cells -> false (< 2 columns)',
-    isDataTable(table), false);
-})();
-
 // ---------------------------------------------------------------------------
 // The data test counts a cell when the classification ladder rounds it with
 // every switch on and no range expression: a date, a time, a unit number, a
@@ -191,106 +136,36 @@
 // its switches hold.
 // ---------------------------------------------------------------------------
 
-(function isDataTable_dateOnlyColumn() {
-  const table = makeIsDataTable([
-    ['Date',       'Owner'],
-    ['2024-01-15', 'Alice'],
-  ]);
-  eq('isDataTable: date-only column ("2024-01-15") -> true (a date rounds)',
-    isDataTable(table), true);
-})();
-
-(function isDataTable_slashDateColumn() {
-  const table = makeIsDataTable([
-    ['Date',        'Owner'],
-    ['15/03/2024',  'Bob'],
-  ]);
-  eq('isDataTable: slash date column ("15/03/2024") -> true (a date rounds)',
-    isDataTable(table), true);
-})();
-
-(function isDataTable_timeOnlyColumn() {
-  const table = makeIsDataTable([
-    ['Time',  'Event'],
-    ['09:30', 'Standup'],
-  ]);
-  eq('isDataTable: time-only column ("09:30") -> true (a time rounds)',
-    isDataTable(table), true);
-})();
-
-(function isDataTable_unitSuffixColumn() {
-  const table = makeIsDataTable([
-    ['Weight', 'Item'],
-    ['3.5 kg', 'Box'],
-  ]);
-  eq('isDataTable: unit-suffix column ("3.5 kg") -> true (the number beside the word rounds)',
-    isDataTable(table), true);
-})();
-
-(function isDataTable_allTextColumn() {
-  const table = makeIsDataTable([
-    ['Status', 'Owner'],
-    ['Open',   'Alice'],
-  ]);
-  eq('isDataTable: all-text table -> false (no cell holds a value the extension can round)',
-    isDataTable(table), false);
-})();
-
-(function isDataTable_accountingNegativeColumn() {
-  const table = makeIsDataTable([
-    ['Amount',   'Item'],
-    ['(1,234)',  'Refund'],
-  ]);
-  eq('isDataTable: accounting-negative cell ("(1,234)") -> true (a bracketed number rounds)',
-    isDataTable(table), true);
-})();
-
-(function dataTest_aNumberBesideWordsCounts() {
-  for (const note of ['I am 68.5 years old', '0 units']) {
-    const table = makeIsDataTable([
-      ['Name', 'Note'],
-      ['Tami', note],
-    ]);
-    eq(`data test: a table whose only number sits beside words ("${note}") passes`,
-      isDataTable(table), true);
+(function dataTest_tableShapesAndCellValues() {
+  const cases = [
+    ['a 1×1 table holding "42" fails', [['42']], false],
+    ['a 2×2 table of words alone fails', [['foo', 'bar'], ['baz', 'qux']], false],
+    ['a 2×2 table holding one number ("1,234") passes', [['label', 'other'], ['row2', '1,234']], true],
+    ['a 3×3 table of words alone fails',
+      [['Name', 'Role', 'Dept'], ['Alice', 'Eng', 'R&D'], ['Bob', 'Design', 'UX']], false],
+    ['a 1-row table of numbers fails', [['100', '200', '300']], false],
+    ['a 2-row 1-column table of numbers fails', [['1000'], ['2000']], false],
+    ['a table whose only value is a date ("2024-01-15") passes', [['Date', 'Owner'], ['2024-01-15', 'Alice']], true],
+    ['a table whose only value is a slash date ("15/03/2024") passes', [['Date', 'Owner'], ['15/03/2024', 'Bob']], true],
+    ['a table whose only value is a time ("09:30") passes', [['Time', 'Event'], ['09:30', 'Standup']], true],
+    ['a table whose only number sits beside a unit ("3.5 kg") passes', [['Weight', 'Item'], ['3.5 kg', 'Box']], true],
+    ['a 2×2 table of status words alone fails', [['Status', 'Owner'], ['Open', 'Alice']], false],
+    ['a table whose only number is a bracketed number ("(1,234)") passes', [['Amount', 'Item'], ['(1,234)', 'Refund']], true],
+    ['a table whose only number sits beside words ("I am 68.5 years old") passes', [['Name', 'Note'], ['Tami', 'I am 68.5 years old']], true],
+    ['a table whose only number sits beside words ("0 units") passes', [['Name', 'Note'], ['Tami', '0 units']], true],
+    ['a table whose cell holds a clock time and "37 minutes ago" passes',
+      [['Name', 'Seen'], ['Tami', 'Seen 3:44 PM (37 minutes ago)']], true],
+    ['a table whose only digits form a phone number fails',
+      [['Name', 'Phone'], ['Tami', '416-555-1234'], ['Oren', '(647) 555-0198']], false],
+    ['a table whose only number sits in a date ("Nov 3") passes', [['Name', 'Joined'], ['Tami', 'Nov 3']], true],
+    ['a table holding a pure cell ("$1,234") passes', [['Name', 'Sales'], ['Tami', '$1,234']], true],
+    // The shipped defaults hold the Times switch off. The data test reads
+    // every switch as on, so a clock time still counts.
+    ['a table whose only number sits in a clock time passes', [['Name', 'Seen'], ['Tami', '3:44 PM']], true],
+  ];
+  for (const [name, rows, expected] of cases) {
+    eq('data test: ' + name, isDataTable(makeIsDataTable(rows)), expected);
   }
-})();
-
-(function dataTest_aClockTimeBesideWordsCountsByItsOtherNumber() {
-  const table = makeIsDataTable([
-    ['Name', 'Seen'],
-    ['Tami', 'Seen 3:44 PM (37 minutes ago)'],
-  ]);
-  eq('data test: a table whose cell holds a clock time and "37 minutes ago" passes',
-    isDataTable(table), true);
-})();
-
-(function dataTest_aPhoneNumberAloneFails() {
-  const table = makeIsDataTable([
-    ['Name', 'Phone'],
-    ['Tami', '416-555-1234'],
-    ['Oren', '(647) 555-0198'],
-  ]);
-  eq('data test: a table whose only digits form a phone number fails',
-    isDataTable(table), false);
-})();
-
-(function dataTest_aDateAloneCounts() {
-  const table = makeIsDataTable([
-    ['Name', 'Joined'],
-    ['Tami', 'Nov 3'],
-  ]);
-  eq('data test: a table whose only number sits in a date ("Nov 3") passes',
-    isDataTable(table), true);
-})();
-
-(function dataTest_aPureNumberCounts() {
-  const table = makeIsDataTable([
-    ['Name', 'Sales'],
-    ['Tami', '$1,234'],
-  ]);
-  eq('data test: a table holding a pure cell ("$1,234") passes',
-    isDataTable(table), true);
 })();
 
 (function dataTest_aWholeLinkCellFails() {
@@ -308,14 +183,6 @@
   ] };
   eq('data test: a table whose only number is a whole-link cell fails',
     isDataTable(table), false);
-})();
-
-(function dataTest_readsNoTableSettings() {
-  // The shipped defaults hold the Times switch off. The data test reads
-  // every switch as on, so a clock time still counts.
-  const times = makeIsDataTable([['Name', 'Seen'], ['Tami', '3:44 PM']]);
-  eq('data test: a table whose only number sits in a clock time passes',
-    isDataTable(times), true);
 })();
 
 (function dataTest_aGridGivesTheSameResult() {
@@ -1392,10 +1259,11 @@ const consistentCellCountStepPasses = (children) =>
 //
 // A right-click inside the grid lands on whatever sits under the pointer, and
 // the gaps between the panes belong to the nest's plain layers. The geometry
-// probe walks ancestors of the clicked element and stops at the first one that
-// fails its row-count gate, so a click on a layer whose only child is another
-// layer resolves nothing through it. The nomination step runs from the chain
-// root instead, which covers every layer of the nest.
+// probe tests only the clicked element's ancestors: it passes over each one
+// that fails until one passes, then stops at the first failure above that one.
+// Here every layer above the clicked one holds a single child, too few for the
+// probe, so the probe resolves nothing. The nomination step runs from the
+// chain root instead, which covers every layer of the nest.
 
 (function rightClickRegisters_aClickOnTheNestsOwnLayersResolvesTheScrollingPane() {
   const plain = makeDatabaseQueryGrid({ plainWrapper: true });
@@ -1449,11 +1317,11 @@ const consistentCellCountStepPasses = (children) =>
     makeDgRow(1, ['south', 'bravo']),
   ]);
 
-  eq('findTargetTable: one row of one cell fails the data test',
+  eq('data test: a role-bearing element of one row of one cell fails',
     isDataTable(oneCell), false);
-  eq('findTargetTable: two rows with no number fail the data test',
+  eq('data test: a role-bearing element of two rows with no number fails',
     isDataTable(noNumber), false);
-  eq('findTargetTable: the one-row-one-cell element is a chain root (sanity)',
+  eq('chainRootOf: a cell of the one-row-one-cell element has that element as its chain root',
     chainRootOf(oneCell.children[0].children[0]) === oneCell, true);
 
   eq('findTargetTable: a click inside the one-row-one-cell element resolves nothing',
@@ -1468,9 +1336,9 @@ const consistentCellCountStepPasses = (children) =>
 // as well, so they say nothing about which step produced the null. This case
 // separates the two steps: six rows of one numeric cell each fail the data
 // test at the two-cell gate, which leaves the nomination empty, and clear the
-// geometry probe's ladder (six repeated children sharing a class, a flex
-// display, a numeric cell, and a grid role short-circuiting the column-width
-// sample). The route therefore has to hand the element on rather than end the
+// geometry probe's steps (six children holding the same count of children, a
+// flex display, a numeric cell, and a grid role that skips the alignment
+// step). The route therefore has to hand the element on rather than end the
 // resolution, and the layout counter records the probe producing the answer.
 
 (function rightClickRegisters_anEmptyNominationFallsThroughToTheGeometryProbe() {
@@ -2148,7 +2016,7 @@ const consistentCellCountStepPasses = (children) =>
   const artifacts = [makeAriaHiddenArtifact(), makeAriaHiddenArtifact(), makeAriaHiddenArtifact()];
 
   // Sanity: each artifact is a valid data table (isDataTable guard is NOT the cause of skip)
-  eq('load-time scan: aria-hidden accessibility artifact satisfies isDataTable (sanity)',
+  eq('data test: an aria-hidden accessibility artifact holding numbers passes',
     isDataTable(artifacts[0]), true);
 
   runPass1WithTables(artifacts);
@@ -2184,7 +2052,7 @@ const consistentCellCountStepPasses = (children) =>
   const artifacts = [makeOffscreenArtifact(), makeOffscreenArtifact()];
 
   // Sanity check
-  eq('load-time scan: off-screen accessibility artifact satisfies isDataTable (sanity)',
+  eq('data test: an off-screen accessibility artifact holding numbers passes',
     isDataTable(artifacts[0]), true);
 
   runPass1WithTables(artifacts);
@@ -2212,9 +2080,9 @@ const consistentCellCountStepPasses = (children) =>
   realTable.parentNode    = null;
 
   // Sanity checks
-  eq('load-time scan: real on-screen table satisfies isDataTable (sanity)',
+  eq('data test: an on-screen table holding numbers passes',
     isDataTable(realTable), true);
-  eq('load-time scan: real on-screen table isAccessibilityArtifact is false (sanity)',
+  eq('isAccessibilityArtifact: an on-screen table with no aria-hidden gives false',
     isAccessibilityArtifact(realTable, { styleProbe: inlineStyleProbe }), false);
 
   runPass1WithTables([realTable]);
@@ -2331,10 +2199,10 @@ const consistentCellCountStepPasses = (children) =>
   };
 
   // Confirm isAccessibilityArtifact is false (skip is NOT from the artifact guard)
-  eq('load-time scan: non-data real table isAccessibilityArtifact is false (sanity)',
+  eq('isAccessibilityArtifact: an on-screen one-row table gives false',
     isAccessibilityArtifact(nonDataTable), false);
   // Confirm isDataTable is false
-  eq('load-time scan: non-data real table isDataTable is false (sanity)',
+  eq('data test: an on-screen one-row table of numbers fails',
     isDataTable(nonDataTable), false);
 
   runPass1WithTables([nonDataTable]);
@@ -3224,7 +3092,7 @@ const GRID_ARIA_SELECTOR_TEXT = '[role="grid"], [role="table"]';
     },
   };
 
-  eq('nesting: the plain native table is no accessibility artifact (sanity)',
+  eq('nesting: the plain native table is no accessibility artifact',
     isAccessibilityArtifact(nativeTable), false);
   const results = scannedHandles(root);
   eq('nesting: a root holding one native table and one nest returns two tables',
@@ -3712,9 +3580,9 @@ function cnAdapterCellEls(tableEl) {
 (function cellNest_aGridInsideACellRegistersBesideTheGridAroundIt() {
   const page = cnGridInCell();
 
-  eq('cell nest: the fixture puts the inner grid inside a cell of the outer grid (sanity)',
+  eq('cell nest: the fixture puts the inner grid inside a cell of the outer grid',
     page.inner.parentElement === page.holdingCell && page.holdingCell.getAttribute('role') === 'cell', true);
-  eq('cell nest: both grids pass the data test (sanity)',
+  eq('cell nest: both grids pass the data test',
     [isDataTable(page.outer), isDataTable(page.inner)], [true, true]);
 
   const handles = scannedHandles(page.host);
@@ -3886,7 +3754,7 @@ function cnAdapterCellEls(tableEl) {
   const rowsOf = (gridEl) => dgDescendantsMatching(gridEl, '[role="row"]');
   const ownRows = (gridEl, nestedEl) => rowsOf(gridEl).filter((row) => !nestedEl || !nestedEl.contains(row));
 
-  eq('cell nest: the fixture nests three grids, each inside a cell of the one around it (sanity)',
+  eq('cell nest: the fixture nests three grids, each inside a cell of the one around it',
     [middle.parentElement.getAttribute('role'), innermost.parentElement.getAttribute('role')], ['cell', 'cell']);
 
   const handles = scannedHandles(host);
@@ -3970,7 +3838,7 @@ function cnAdapterCellEls(tableEl) {
   const inner = outer.querySelectorAll(GRID_ARIA_SELECTOR_TEXT)[0];
   const innerCell = dgDescendantsMatching(inner, '[role="row"]')[1].children[1];
 
-  eq('cell nest: the inner grid fails the data test and the outer grid passes it (sanity)',
+  eq('cell nest: the inner grid fails the data test and the outer grid passes it',
     [isDataTable(inner), isDataTable(outer)], [false, true]);
   const result = findTargetTable(innerCell, { isRegistered: () => false });
   eq('cell nest: a click in a grid with nothing to simplify, inside a data grid\'s cell, resolves the data grid',
@@ -3988,7 +3856,7 @@ function cnAdapterCellEls(tableEl) {
   const inner = outer.querySelectorAll(GRID_ARIA_SELECTOR_TEXT)[0];
   const outerCell = dgDescendantsMatching(outer, '[role="row"]').filter((row) => !inner.contains(row))[1].children[1];
 
-  eq('cell nest: the outer grid fails the data test and the inner grid passes it (sanity)',
+  eq('cell nest: the outer grid fails the data test and the inner grid passes it',
     [isDataTable(outer), isDataTable(inner)], [false, true]);
   eq('cell nest: a click in a grid with nothing to simplify, holding a data grid in another cell, resolves nothing',
     findTargetTable(outerCell, { isRegistered: () => false }) === null, true);

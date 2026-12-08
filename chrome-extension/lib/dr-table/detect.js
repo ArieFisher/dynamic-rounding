@@ -4,8 +4,9 @@
  * The detection layer of the lib/dr-table package. Detection reads the page
  * and returns findings. It builds no table pillbox and keeps no registry:
  * "is this element registered" is the injected opts.isRegistered check. The
- * controller (content.js) checks the registry in DR_MODEL and, for a first
- * match, registers the table and builds the table pillbox.
+ * controller (content.js) checks the registry in DR_MODEL and, for a result
+ * whose isNew is true or whose outcome is 'selected', registers the table and
+ * builds the table pillbox.
  *
  * The style probe is the port for every computed style and box read, so
  * detection runs in a plain Node context with no browser globals. `document`
@@ -57,10 +58,8 @@ function _registeredCheck(opts) {
  * An accessibility artifact fails before the first layout read. The
  * direction reader reads boxes, in the row read and again in firstCellsAlign.
  *
- * The probe reads at most as many children as the data test's cell budget,
- * so a page element with millions of children costs no more than one with as
- * many children as the budget; every step, the repetition share included,
- * reads only those children.
+ * The probe reads at most as many children as the data test's cell budget;
+ * every step, the repetition share included, reads only those children.
  *
  * @returns {boolean}
  */
@@ -76,7 +75,7 @@ function looksLikeGrid(el, opts = {}) {
   const display = styleProbe.getComputedStyle(el)?.display || '';
   if (!DR_DETECTION_SETTINGS.gridDisplayValues.includes(display)) return false;
   const rows = new GridAdapter(el, opts).getRows({ scope: 'ownChildren', cellBudget });
-  if (!holdsDataCells(rows)) return false;
+  if (!holdsRoundableCell(rows) || matchesExcludeRule(rows)) return false;
   return carriesGridMark(el, opts.vendorProfiles || GRID_VENDOR_PROFILES)
     || firstCellsAlign(children, candidateRows, styleProbe);
 }
@@ -194,8 +193,7 @@ const POSITIONED_VALUES = new Set(['relative', 'absolute', 'fixed', 'sticky']);
  *
  * @returns {Element|null}
  */
-function _nearestPositionedAncestor(el, opts = {}) {
-  const styleProbe = _styleProbeOf(opts);
+function _nearestPositionedAncestor(el, styleProbe) {
   return walkUp(el, WALK_TO_ROOT, null, (node) => {
     if (typeof node.getAttribute !== 'function') return false;
     const style = styleProbe.getComputedStyle(node);
@@ -215,7 +213,8 @@ function _nearestPositionedAncestor(el, opts = {}) {
 function isAccessibilityArtifact(el, opts = {}) {
   if (!el || typeof el.getAttribute !== 'function') return false;
   if (carriesHiddenMark(el)) return true;
-  return sitsOffscreen(_nearestPositionedAncestor(el, opts) || el, _styleProbeOf(opts));
+  const styleProbe = _styleProbeOf(opts);
+  return sitsOffscreen(_nearestPositionedAncestor(el, styleProbe) || el, styleProbe);
 }
 
 /**
@@ -240,8 +239,9 @@ function sitsOffscreen(el, styleProbe) {
 
 /**
  * Whether the rows hold a cell the extension can round. The data test reads
- * the rows the rounding pass reads; the geometry probe reads the grid adapter's own-children scope (see GridAdapter.getRows).
- * classifyTableCell is the function the rounding pass calls for every cell.
+ * the rows the rounding pass reads; the geometry probe reads the grid
+ * adapter's own-children scope (see GridAdapter.getRows). classifyTableCell
+ * is the function the rounding pass calls for every cell.
  *
  * The walk spends one budget of DR_DETECTION_SETTINGS.dataTestCellBudget cell
  * reads across every row, and an empty cell counts as a read. The walk holds
@@ -267,7 +267,7 @@ function holdsRoundableCell(rows) {
   return resolveAmbiguousDates(ambiguousCells).some((classifiedCell) => classifiedCell.classification.stretches.length > 0);
 }
 
-// The column count of a table: its widest row's cell count, 0 with no rows.
+// The widest row's cell count, 0 with no rows.
 function widestRowLength(cellRows) {
   return cellRows.reduce((widest, cells) => Math.max(widest, cells.length), 0);
 }
@@ -302,8 +302,8 @@ function isCalendarShape(rows) {
       const match = DAY_NUMBER_CELL.exec(cellObj.getText());
       if (!match) continue;
       const day = Number(match[1]);
-      const next = previous === null || day === previous + 1 || (day === 1 && previous >= 28);
-      if (!isDay(match[1]) || !next) return false;
+      const followsPrevious = previous === null || day === previous + 1 || (day === 1 && previous >= 28);
+      if (!isDay(match[1]) || !followsPrevious) return false;
       previous = day;
       days++;
     }
@@ -320,21 +320,11 @@ function matchesExcludeRule(rows) {
 }
 
 /**
- * The cell read of the data test and of the geometry probe: a cell the
- * extension can round (see holdsRoundableCell), in rows that match no
- * exclude rule.
- * @returns {boolean}
- */
-function holdsDataCells(rows) {
-  return holdsRoundableCell(rows) && !matchesExcludeRule(rows);
-}
-
-/**
  * The data test's result for `table`: 'data' when it has at least two rows,
  * a row with two or more cells, and a cell the extension can round, and
  * matches no exclude rule; 'excluded' when it passes all of that but matches
- * an exclude rule; 'none' otherwise. The nomination step reads 'excluded' to
- * end a pending table.
+ * an exclude rule; 'none' otherwise. nominateNest reads 'excluded' for its
+ * 'excluded' outcome, which ends a pending table.
  *
  * @returns {'data'|'excluded'|'none'}
  */
@@ -357,9 +347,7 @@ function isDataTable(table, opts = {}) {
 /**
  * Read one table's shape fingerprint through the adapter: the column count
  * (the widest row's cell count) and, where the table has a header row, that
- * row's cell texts. The controller records it in the registry when the table
- * registers, and compares the current shape against it before every action on
- * a registered table.
+ * row's cell texts.
  *
  * The row count stays out: a virtualized grid creates and destroys rows on
  * every scroll, so with a row count the controller would read a scroll as a
@@ -372,16 +360,14 @@ function isDataTable(table, opts = {}) {
  * read through it stays the same while the extension simplifies the table's
  * header cells, so the extension's writes do not read as a page change.
  *
- * The return holds plain-value data only, so a registry entry holding one
- * stays serializable.
- *
  * @returns {{columnCount: number, headerTexts: string[]|null}}
  */
 function readTableFingerprint(el, opts = {}) {
   const rows = makeAdapter(el, opts).getRows();
-  const columnCount = widestRowLength(rows.map((row) => row.getCells()));
-  const headerTexts = rows.length > 0 && _hasHeaderRow(rows[0])
-    ? rows[0].getCells().map((cellObj) => _fingerprintCellText(cellObj, opts))
+  const cellRows = rows.map((row) => row.getCells());
+  const columnCount = widestRowLength(cellRows);
+  const headerTexts = rows.length > 0 && _hasHeaderRow(rows[0], cellRows[0])
+    ? cellRows[0].map((cellObj) => _fingerprintCellText(cellObj, opts))
     : null;
   return { columnCount, headerTexts };
 }
@@ -390,12 +376,11 @@ function readTableFingerprint(el, opts = {}) {
  * Whether the first row the adapter returns is a header row.
  * @returns {boolean}
  */
-function _hasHeaderRow(firstRow) {
+function _hasHeaderRow(firstRow, firstRowCells) {
   if (firstRow.isOutside === true) return true;
   // readTableFingerprint's comment holds the reason for this test.
   if (firstRow.isGrouped !== true) return false;
-  const cells = firstRow.getCells();
-  return cells.length > 0 && cells.every((cellObj) => cellObj.isHeaderCell);
+  return firstRowCells.length > 0 && firstRowCells.every((cellObj) => cellObj.isHeaderCell);
 }
 
 /**
@@ -444,7 +429,7 @@ function _passesQualifyingGuards(el, isArtifact, opts) {
 }
 
 function _isQualifyingElement(el, isArtifact, opts) {
-  return !!el && carriesGridRole(el) && _passesQualifyingGuards(el, isArtifact, opts);
+  return carriesGridRole(el) && _passesQualifyingGuards(el, isArtifact, opts);
 }
 
 function _qualifyingDescendants(root, isArtifact, opts) {
