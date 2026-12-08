@@ -17,7 +17,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 
-const { decide, act, dashboardBody, halt, activeSprints, checkNewSprint, manualTests, parseRunTitle, mergedSince, readOpen, PageFull } = require('./sprint-controller.js');
+const { decide, act, dashboardBody, easternMinute, elapsedText, pullOf, halt, activeSprints, checkNewSprint, manualTests, parseRunTitle, mergedSince, readOpen, PageFull } = require('./sprint-controller.js');
 
 const WORKFLOWS = path.join(__dirname, '..', '.github', 'workflows');
 let failures = 0;
@@ -34,14 +34,18 @@ function expectEqual(name, got, expected) {
 }
 
 const task = (id, fields = {}) => ({ id, branchPrefix: 'feature', dependsOn: [], area: null, planVersion: 1, ...fields });
-const merged = (head, fields = {}) => ({ number: 1, head, body: '', labels: [], ...fields });
+// 09:00 Eastern on 2026-12-07; the invented sprint started then, and a pass
+// runs an hour later.
+const T = Date.parse('2026-12-07T14:00:00Z');
+const MINUTE = 60000;
+const merged = (head, fields = {}) => ({ number: 1, head, body: '', labels: [], mergedAt: T + 30 * MINUTE, ...fields });
 const pull = (head, fields = {}) => ({ number: 7, head, created: 5, nodeId: 'N7', draft: false, autoMerge: true, mergeableState: 'blocked', failed: false, ...fields });
 const run = (taskId, mode = 'run', fields = {}) => ({ mode, task: taskId, planVersion: 1, active: false, created: 10, ...fields });
 const runs = (n, taskId, mode) => Array.from({ length: n }, () => run(taskId, mode));
 
 function state(fields = {}) {
   return {
-    slug: 's', planVersion: 1, tasks: [task('a')], errors: [], startSha: 'abc123', budgetStart: 0,
+    slug: 's', planVersion: 1, tasks: [task('a')], errors: [], startSha: 'abc123', startTime: T, planPull: 5, now: T + 60 * MINUTE, budgetStart: 0,
     haltOpen: false, planChangeOpen: false, merged: [], open: [], runs: [], branches: [], ...fields,
   };
 }
@@ -154,40 +158,77 @@ for (const [name, s, expected] of PASS_CASES) {
 // Each row: a sprint state, each task's state on the dashboard after the
 // pass, the dashboard issue GitHub holds, and the dashboard action.
 const chain = [task('a'), task('b', { dependsOn: ['a'] }), task('c', { dependsOn: ['b'] })];
-const bodyOf = (states) => dashboardBody('s', chain, new Map(Object.entries(states)));
-const issue = (states, fields = {}) => ({ number: 9, body: bodyOf(states), state: 'open', ...fields });
+const NO_FACTS = { start: null, end: null, modes: [], pull: null };
+const factsOf = (byTask = {}, elapsedMs = 60 * MINUTE) => ({
+  tasks: new Map(chain.map((t) => [t.id, { ...NO_FACTS, ...byTask[t.id] }])), planPull: 5, elapsedMs,
+});
+const bodyOf = (states, facts) => dashboardBody('s', chain, new Map(Object.entries(states)), facts);
+const issue = (states, facts, fields = {}) => ({ number: 9, body: bodyOf(states, facts), state: 'open', ...fields });
 const START = { a: 'progress', b: 'waiting', c: 'waiting' };
 const B_RUNS = { a: 'done', b: 'progress', c: 'waiting' };
 const B_READY = { a: 'done', b: 'ready', c: 'waiting' };
 const ALL_DONE = { a: 'done', b: 'done', c: 'done' };
+const A_MERGED = factsOf({ a: { end: T + 30 * MINUTE, pull: 1 } });
+const A_MERGED_B_OPEN = factsOf({ a: { end: T + 30 * MINUTE, pull: 1 }, b: { pull: 7 } });
+const ALL_MERGED = factsOf({
+  a: { end: T + 30 * MINUTE, pull: 1 }, b: { end: T + 60 * MINUTE, pull: 2 }, c: { end: T + 120 * MINUTE, pull: 3 },
+}, 120 * MINUTE);
+const mergedAll = ['a', 'b', 'c'].map((id, i) => merged(`feature/s-${id}-v1`, { number: i + 1, mergedAt: T + [30, 60, 120][i] * MINUTE }));
+// Each row: a name, a sprint state, each task's state on the dashboard after
+// the pass, the facts the dashboard shows, the dashboard issue GitHub holds,
+// and the dashboard action.
 const DASHBOARD_CASES = [
-  ['chain at the start, no dashboard: opened, first task in progress', state({ tasks: chain }), START, null, 'open'],
-  ['first merged, second with an open pull request: in progress', state({ tasks: chain, merged: [merged(A1)], open: [pull(B1)] }), B_RUNS, issue(START), 'patch open'],
-  ['second task with a running session: in progress', state({ tasks: chain, merged: [merged(A1)], runs: [run('b', 'run', { active: true })] }), B_RUNS, issue(START), 'patch open'],
-  ['first merged while a plan-change issue is open: second ready', state({ tasks: chain, merged: [merged(A1)], planChangeOpen: true }), B_READY, issue(START), 'patch open'],
-  ['same states: nothing written', state({ tasks: chain, merged: [merged(A1)], open: [pull(B1)] }), B_RUNS, issue(B_RUNS), null],
+  ['chain at the start, no dashboard: opened, first task in progress', state({ tasks: chain }), START, factsOf(), null, 'open'],
+  ['first merged, second with an open pull request: in progress', state({ tasks: chain, merged: [merged(A1)], open: [pull(B1)] }), B_RUNS, A_MERGED_B_OPEN, issue(START, factsOf()), 'patch open'],
+  ['second task with a running session: in progress, start and mode shown',
+    state({ tasks: chain, merged: [merged(A1)], runs: [run('b', 'run', { active: true, created: T + 40 * MINUTE })] }), B_RUNS,
+    factsOf({ a: { end: T + 30 * MINUTE, pull: 1 }, b: { start: T + 40 * MINUTE, modes: ['run'] } }), issue(START, factsOf()), 'patch open'],
+  ['first merged while a plan-change issue is open: second ready', state({ tasks: chain, merged: [merged(A1)], planChangeOpen: true }), B_READY, A_MERGED, issue(START, factsOf()), 'patch open'],
+  ['first task with a retry listed before its run, and a merge: first run starts it, modes in start order',
+    state({ tasks: chain, merged: [merged(A1, { number: 3, mergedAt: T + 60 * MINUTE })], planChangeOpen: true,
+      runs: [run('a', 'retry', { created: T + 20 * MINUTE }), run('a', 'run', { created: T + 10 * MINUTE })] }), B_READY,
+    factsOf({ a: { start: T + 10 * MINUTE, end: T + 60 * MINUTE, modes: ['run', 'retry'], pull: 3 } }), issue(START, factsOf()), 'patch open'],
+  ['same states: nothing written', state({ tasks: chain, merged: [merged(A1)], open: [pull(B1)] }), B_RUNS, A_MERGED_B_OPEN, issue(B_RUNS, A_MERGED_B_OPEN), null],
   ['same states, body stored with CRLF line ends: nothing written',
-    state({ tasks: chain, merged: [merged(A1)], open: [pull(B1)] }), B_RUNS, issue(B_RUNS, { body: bodyOf(B_RUNS).replace(/\n/g, '\r\n') }), null],
-  ['same states, dashboard closed by hand: reopened', state({ tasks: chain, merged: [merged(A1)], open: [pull(B1)] }), B_RUNS, issue(B_RUNS, { state: 'closed' }), 'patch open'],
-  ['every task merged: closed', state({ tasks: chain, merged: ['a', 'b', 'c'].map((id) => merged(`feature/s-${id}-v1`)) }), ALL_DONE, issue(B_RUNS), 'patch closed'],
+    state({ tasks: chain, merged: [merged(A1)], open: [pull(B1)] }), B_RUNS, A_MERGED_B_OPEN,
+    issue(B_RUNS, A_MERGED_B_OPEN, { body: bodyOf(B_RUNS, A_MERGED_B_OPEN).replace(/\n/g, '\r\n') }), null],
+  ['same states, dashboard closed by hand: reopened', state({ tasks: chain, merged: [merged(A1)], open: [pull(B1)] }), B_RUNS, A_MERGED_B_OPEN, issue(B_RUNS, A_MERGED_B_OPEN, { state: 'closed' }), 'patch open'],
+  ['every task merged: closed, elapsed time ends at the last merge, not at the pass', state({ tasks: chain, merged: mergedAll }), ALL_DONE, ALL_MERGED, issue(B_RUNS, A_MERGED_B_OPEN), 'patch closed'],
+  ['pass clock before the sprint start: elapsed time 0, not negative', state({ tasks: chain, now: T - 90000 }), START, factsOf({}, 0), null, 'open'],
+  ['open replan pull request beside the tasks: no task pull request listed', state({ tasks: chain, open: [pull('plan/s-v2')] }), START, factsOf(), null, 'open'],
+  ['no plan pull request number: the plan line is absent', state({ tasks: chain, planPull: null }), START, { ...factsOf(), planPull: null }, null, 'open'],
 ];
 const showDashboard = (a) => (a.kind === 'open-dashboard' ? 'open' : `patch ${a.state}`);
-for (const [name, s, states, dashboard, expected] of DASHBOARD_CASES) {
+for (const [name, s, states, facts, dashboard, expected] of DASHBOARD_CASES) {
   const action = decide({ ...s, dashboard }).find((a) => a.kind.endsWith('-dashboard'));
-  expectEqual(name, action ? [showDashboard(action), action.body] : null, expected && [expected, bodyOf(states)]);
+  expectEqual(name, action ? [showDashboard(action), action.body] : null, expected && [expected, bodyOf(states, facts)]);
 }
 expectEqual('halt issue open: no dashboard action',
   decide(state({ haltOpen: true })).filter((a) => a.kind.endsWith('-dashboard')), []);
 
 // ## Sprint dashboard text
-expectEqual('two tasks, one merged and one ready: the graph, the fills, and the legend',
-  dashboardBody('s', [task('a'), task('b-c', { dependsOn: ['a'] })], new Map([['a', 'done'], ['b-c', 'ready']])),
+const TWO = [task('a'), task('b-c', { dependsOn: ['a'] })];
+const LEGEND = [
+  '- Green: merged.',
+  '- Amber: a sprint session runs, or a pull request is open.',
+  '- Blue: every dependency merged; the task has not started.',
+  '- No fill: waiting on a dependency.',
+  '',
+  'Times are Eastern Time. A task shows the start of its first session, the merge of its pull request, and the mode of each session.',
+  '',
+];
+expectEqual('two tasks, one merged after a retry and one ready: the graph with notes, the fills, the legend, and the last lines',
+  dashboardBody('s', TWO, new Map([['a', 'done'], ['b-c', 'ready']]), {
+    tasks: new Map([['a', { start: T, end: T + 90 * MINUTE, modes: ['run', 'retry'], pull: 11 }], ['b-c', NO_FACTS]]),
+    planPull: 5,
+    elapsedMs: 192 * MINUTE,
+  }),
   [
     'The sprint controller rewrites this issue after each pass. The plan is in `docs/sprint-plans/s/`.',
     '',
     '```mermaid',
     'flowchart TD',
-    '  t_a["a"]',
+    '  t_a["a<br/>start 2026-12-07 09:00<br/>end 2026-12-07 10:30<br/>run, retry"]',
     '  t_b_c["b-c"]',
     '  t_a --> t_b_c',
     '  classDef done fill:#1a7f37,stroke:#1a7f37,color:#ffffff',
@@ -197,12 +238,70 @@ expectEqual('two tasks, one merged and one ready: the graph, the fills, and the 
     '  class t_b_c ready',
     '```',
     '',
-    '- Green: merged.',
-    '- Amber: a sprint session runs, or a pull request is open.',
-    '- Blue: every dependency merged; the task has not started.',
-    '- No fill: waiting on a dependency.',
+    ...LEGEND,
+    'Task pull requests:',
+    '- a: #11',
+    '',
+    'Total elapsed: 3 hours 12 minutes.',
+    'Plan pull request: #5.',
     '',
   ].join('\n'));
+expectEqual('a running task with no pull request, and no plan pull request: no end line, no pull request list, no plan line',
+  dashboardBody('s', [task('a')], new Map([['a', 'progress']]), {
+    tasks: new Map([['a', { start: T + 5 * MINUTE, end: null, modes: ['run'], pull: null }]]), planPull: null, elapsedMs: MINUTE,
+  }),
+  [
+    'The sprint controller rewrites this issue after each pass. The plan is in `docs/sprint-plans/s/`.',
+    '',
+    '```mermaid',
+    'flowchart TD',
+    '  t_a["a<br/>start 2026-12-07 09:05<br/>run"]',
+    '  classDef done fill:#1a7f37,stroke:#1a7f37,color:#ffffff',
+    '  classDef progress fill:#9a6700,stroke:#9a6700,color:#ffffff',
+    '  class t_a progress',
+    '  classDef ready fill:#0969da,stroke:#0969da,color:#ffffff',
+    '```',
+    '',
+    ...LEGEND,
+    'Total elapsed: 1 minute.',
+    '',
+  ].join('\n'));
+
+// ## Times written in Eastern Time to the nearest minute
+const TIME_CASES = [
+  ['winter, seconds past half a minute: rounds up', '2026-12-07T21:41:32Z', '2026-12-07 16:42'],
+  ['winter, seconds before half a minute: rounds down', '2026-12-07T21:41:29Z', '2026-12-07 16:41'],
+  ['summer: Eastern Daylight Time offset', '2026-07-01T16:05:00Z', '2026-07-01 12:05'],
+  ['midnight Eastern: hour 00, never 24', '2026-12-08T05:00:00Z', '2026-12-08 00:00'],
+  ['rounds across midnight into the next day', '2026-12-08T04:59:45Z', '2026-12-08 00:00'],
+  ['last minute before the spring clock change', '2026-03-08T06:59:00Z', '2026-03-08 01:59'],
+  ['first minute after the spring clock change', '2026-03-08T07:00:00Z', '2026-03-08 03:00'],
+];
+for (const [name, iso, expected] of TIME_CASES) expectEqual(name, easternMinute(Date.parse(iso)), expected);
+
+// ## Elapsed time written in hours and minutes
+const ELAPSED_CASES = [
+  ['zero', 0, '0 minutes'],
+  ['one minute: singular', MINUTE, '1 minute'],
+  ['89 seconds: rounds down to one minute', 89000, '1 minute'],
+  ['90 seconds: rounds up to two minutes', 90000, '2 minutes'],
+  ['59 minutes: minutes alone', 59 * MINUTE, '59 minutes'],
+  ['one hour: singular hour, zero minutes', 60 * MINUTE, '1 hour 0 minutes'],
+  ['one hour one minute', 61 * MINUTE, '1 hour 1 minute'],
+  ['3 hours 12 minutes', 192 * MINUTE, '3 hours 12 minutes'],
+  ['more than a day: hours keep counting', 26 * 60 * MINUTE + 5 * MINUTE, '26 hours 5 minutes'],
+];
+for (const [name, ms, expected] of ELAPSED_CASES) expectEqual(name, elapsedText(ms), expected);
+
+// ## Plan pull request number read from the plan commit's subject
+const PULL_CASES = [
+  ['squash merge subject: the number', 'plan: a refactor pass over ten extension files (#986)', 986],
+  ['no number: null', 'plan: a refactor pass', null],
+  ['number before the end: null', 'plan (#986) and more', null],
+  ['two numbers: the last', 'revert (#3) of (#4)', 4],
+  ['empty subject: null', '', null],
+];
+for (const [name, subject, expected] of PULL_CASES) expectEqual(name, pullOf(subject), expected);
 
 // ## Manual tests read from a pull request body
 const MANUAL_CASES = [
@@ -369,6 +468,7 @@ function workflowInputs(file) {
   const short = fakeGitHub({ [page(1)]: [closed(1, NEW, NEW), closed(2, '2026-12-01T00:00:00Z', '2026-12-05T00:00:00Z'), closed(3, null, NEW), closed(4, NEW, NEW, 'outsider/r'), closed(5, NEW, NEW, null)] });
   expectEqual('merged after the start: kept; merged before, closed unmerged, or from a fork: dropped',
     (await mergedSince(short, since)).map((p) => p.number), [1]);
+  expectEqual('merged after the start: merge time kept', (await mergedSince(short, since)).map((p) => p.mergedAt), [at(NEW)]);
   const reachesStart = [...full(200, '2026-12-03T01:00:00Z').slice(0, 99), closed(501, '2026-11-01T00:00:00Z', '2026-11-01T00:00:00Z')];
   const twoPages = fakeGitHub({ [page(1)]: full(1, NEW), [page(2)]: reachesStart, [page(3)]: full(600, NEW) });
   expectEqual('full second page ending before the start: both pages read', (await mergedSince(twoPages, since)).length, 199);

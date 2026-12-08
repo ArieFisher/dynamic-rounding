@@ -162,15 +162,16 @@ const mermaidFence = (lines) => ['```mermaid', ...lines, '```'].join('\n');
 
 // The tasks' depends_on as a fenced Mermaid flowchart: an arrow runs from
 // each dependency to the task that waits on it. fills, when given, maps a
-// class name to its style, and classOf maps a task id to its class name. A
-// node id carries a prefix, so a task id Mermaid reserves, such as `end`,
-// still reads as a node.
-function dependencyGraph(tasks, fills = {}, classOf = new Map()) {
+// class name to its style, and classOf maps a task id to its class name.
+// notes maps a task id to the lines of text under its name. A node id carries
+// a prefix, so a task id Mermaid reserves, such as `end`, still reads as a
+// node.
+function dependencyGraph(tasks, fills = {}, classOf = new Map(), notes = new Map()) {
   const node = (id) => `t_${id.replace(/-/g, '_')}`;
   const sorted = [...tasks].sort((a, b) => (a.id < b.id ? -1 : 1));
   return mermaidFence([
     'flowchart TD',
-    ...sorted.map((t) => `  ${node(t.id)}["${t.id}"]`),
+    ...sorted.map((t) => `  ${node(t.id)}["${[t.id, ...(notes.get(t.id) || [])].join('<br/>')}"]`),
     ...sorted.flatMap((t) => [...t.dependsOn].sort().map((dep) => `  ${node(dep)} --> ${node(t.id)}`)),
     ...Object.entries(fills).flatMap(([name, style]) => {
       const ids = sorted.filter((t) => classOf.get(t.id) === name).map((t) => node(t.id));
