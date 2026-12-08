@@ -1,13 +1,13 @@
 // The controller and the application model it writes.
 
 // ---------------------------------------------------------------------------
-// Sidebar settings pull and unified toggle
+// Settings read from the application model, and one simplification path
 // ---------------------------------------------------------------------------
 
-(function sidebarPullAndUnifiedToggle() {
+(function settingsFromTheModelAndOneSimplificationPath() {
   const contentSrc = sourceByName('content.js');
   if (contentSrc === null) {
-    eq('sidebar pull: source file content.js present in manifest', false, true);
+    eq('settings source: source file content.js present in manifest', false, true);
     return;
   }
 
@@ -15,11 +15,11 @@
   // applies from its own model, and the sidebar asks content.js for the
   // current value. ---
 
-  eq('pull (inverted): the apply reads the table\'s own settings',
+  eq('settings source: the apply reads the table\'s own settings',
     /function applyTableSettings\(table\)\s*\{\s*const opts = DR_MODEL\.getTableSettings\(table\)/.test(contentSrc),
     true);
 
-  eq('pull (inverted): content.js answers request:activeTable with the active table\'s settings',
+  eq('settings source: content.js answers request:activeTable with the active table\'s settings',
     /respond\('request:activeTable'[\s\S]{0,400}const active = current && revalidateTableShape\(current\)\.table;\s*const settings = DR_MODEL\.getTableSettings\(active\)/.test(contentSrc), true);
 
   // --- Unified rounding path ---
@@ -112,7 +112,7 @@
   const origSendMessage = global.chrome.runtime.sendMessage;
   global.chrome.runtime.sendMessage = () => {};
 
-  lastRightClickedTable = tableA;
+  activeTable = tableA;
 
   const buttonB = createTablePillboxWithSpies(tableB);
   fireMouseClick(buttonB);
@@ -121,7 +121,7 @@
   const roundedText = tableB._cells[3].innerText;
 
   global.chrome.runtime.sendMessage = origSendMessage;
-  lastRightClickedTable = null;
+  activeTable = null;
 
   eq('sync-on-switch: the clicked table is rounded (its settings hold enabled on)',
     rounded, true);
@@ -148,7 +148,7 @@
   const origSendMessage = global.chrome.runtime.sendMessage;
   global.chrome.runtime.sendMessage = () => {};
 
-  lastRightClickedTable = tableA;
+  activeTable = tableA;
 
   const buttonB = createTablePillboxWithSpies(tableB);
   fireMouseClick(buttonB);
@@ -156,7 +156,7 @@
   const rounded = tableB._cells.some(c => c.classList.contains('dr-ext-rounded'));
 
   global.chrome.runtime.sendMessage = origSendMessage;
-  lastRightClickedTable = null;
+  activeTable = null;
 
   eq('press on a different table simplifies it even where its settings stand at off (part one: the flip reads the screen)',
     rounded, true);
@@ -433,11 +433,9 @@
 })();
 
 // ---------------------------------------------------------------------------
-// Publishing intent:toggleTable is content.js's only
-// path to running a press — prove the wiring end to end (mirrors the
-// intent:activateTable behavioral pin in the application model and bus block above).
+// A published intent:toggleTable runs the press, end to end.
 // ---------------------------------------------------------------------------
-(function tablePillboxSplit_intentToggleTableRunsThePress() {
+(function intentToggleTableRunsThePress() {
   // DR_DEFAULTS excludes row 0 (firstRow) and col 0 (firstColumn) — use a
   // 2x2 table so [row1, col1] is processed.
   const table = makeTablePillboxTestTable([
@@ -460,7 +458,7 @@
     });
     const isNowRounded = showsSimplified(table);
 
-    eq('table-pillbox-split: publishing intent:toggleTable runs the press (table becomes simplified)',
+    eq('toggle intent: publishing intent:toggleTable on a table that is off simplifies the table',
       !wasRounded && isNowRounded, true);
 
     // A second press takes it back off, through the same path and the same
@@ -468,7 +466,7 @@
     withCreateTreeWalker(function () {
       DR_BUS.publish('intent:toggleTable', { table });
     });
-    eq('table-pillbox-split: publishing intent:toggleTable again takes the table back to its original values',
+    eq('toggle intent: publishing intent:toggleTable again takes the table back to its original values',
       showsSimplified(table), false);
   } finally {
     DR_MODEL.setActiveTable(null);
@@ -477,22 +475,22 @@
 })();
 
 // ---------------------------------------------------------------------------
-// CLICK-HANDLER PARENT-EQUIVALENCE
-// PIN across the full guard matrix. table-pillbox-view.js sends mouse/keyboard
-// clicks and touch second-taps through one else branch that calls
+// The messages a table pillbox click sends, in order, for a press on the
+// active table and on a table that is not active, by mouse and by touch.
+// table-pillbox-view.js sends mouse and keyboard clicks and touch second-taps
+// through one else branch that calls
 // `DR_BUS.publish('intent:toggleTable', { table })`, and content.js's
-// intent:toggleTable subscriber runs the press. This pin checks
-// {same table, different table} for both input modes — not just that a
-// guard's boolean outcome matches (the rebind tests above already
-// cover that), but the ORDER and full contents of every dispatched message.
+// intent:toggleTable subscriber runs the press. The rebind tests above check
+// which table ends up active; these check the order and full contents of
+// every message sent.
 //
-// The expected sequences below are LITERALS, so the pin holds in a shallow
+// The expected sequences below are literals, so they hold in a shallow
 // checkout or CI runner.
 // ---------------------------------------------------------------------------
-(function tablePillboxSplit_parentEquivalence_tablePillboxClickSequences() {
+(function tablePillboxClickSequences() {
   // Keyed by sameTable — mouse and touch second-tap produce the identical
   // sequence per cell, since both reach the same publish call. That
-  // equality is itself part of what this pin proves: see the per-mode
+  // equality is itself part of what this case checks: see the per-mode
   // assertions below, which check mouse and touch against the same literal.
   //
   // A press reads nothing about the sidebar, so these two cells are the
@@ -522,7 +520,7 @@
   };
 
   // sameTable=true reuses the SAME table object for both "which table is
-  // active" and "which table gets pressed" — the unmoved press. sameTable=
+  // active" and "which table gets pressed" — a press on the active table. sameTable=
   // false makes a different table active than the one pressed — the press
   // that moves the active table, which must publish the switch.
   function runTablePillboxClickFixture(mode, sameTable) {
@@ -545,14 +543,14 @@
     const origSendMessage = global.chrome.runtime.sendMessage;
     global.chrome.runtime.sendMessage = (msg) => { sentMessages.push(msg); };
 
-    lastRightClickedTable = selected;
+    activeTable = selected;
 
     const buttonEl = createTablePillboxWithSpies(clicked);
     if (mode === 'mouse') fireMouseClick(buttonEl);
     else fireTouchSecondTap(buttonEl);
 
     global.chrome.runtime.sendMessage = origSendMessage;
-    lastRightClickedTable = null;
+    activeTable = null;
 
     return sentMessages;
   }
@@ -1272,10 +1270,10 @@
 })();
 
 // --- A range expression the parser rejects stops the apply before any cell
-// changes. Each table holds its own expression, so a moved press
-// applies the pressed table's own, and an unparsable expression on another
-// table never reaches it. ---
-(function partOne_aMovedPressIgnoresAnotherTablesUnparsableRangeExpression() {
+// changes. Each table holds its own expression, so a press on a table that
+// is not active applies the pressed table's own, and an unparsable expression
+// on another table never reaches it. ---
+(function partOne_aPressOnAnInactiveTableIgnoresAnotherTablesUnparsableRangeExpression() {
   runPressFixture(() => {
     const active = makePressTable('1,000,000');
     const pressed = makePressTable('12,345');
@@ -1291,7 +1289,7 @@
   });
 })();
 
-(function partOne_unmovedPressKeepsTheRangeExpression() {
+(function partOne_aPressOnTheActiveTableKeepsTheRangeExpression() {
   runPressFixture(() => {
     const table = makePressTable('12,345');
     DR_MODEL.setTableSettings(table, { enabled: false, rangeExpr: 'B2' }, 'page');
@@ -1412,7 +1410,7 @@ function issue328SettingsOf(table) {
 
 // Each table keeps its own range expression, so a press that makes a
 // different table active clears neither.
-(function issue328_aMovedPressKeepsBothRangeExpressions() {
+(function issue328_aPressOnAnInactiveTableKeepsBothRangeExpressions() {
   runPressFixture(() => {
     const active = makePressTable('1,000,000');
     const pressed = makePressTable('12,345');
@@ -1422,11 +1420,11 @@ function issue328SettingsOf(table) {
 
     withCreateTreeWalker(() => { DR_BUS.publish('intent:toggleTable', { table: pressed }); });
 
-    eq('per-table settings: a moved press keeps the pressed table\'s range expression',
+    eq('per-table settings: a press on a table that is not active keeps the pressed table\'s range expression',
       issue328SettingsOf(pressed).rangeExpr, 'B2');
-    eq('per-table settings: a moved press keeps the previous table\'s range expression',
+    eq('per-table settings: a press on a table that is not active keeps the previous table\'s range expression',
       issue328SettingsOf(active).rangeExpr, 'B2');
-    eq('per-table settings: a moved press flips the pressed table\'s on/off value alone',
+    eq('per-table settings: a press on a table that is not active flips the pressed table\'s on/off value alone',
       [issue328SettingsOf(pressed).enabled, issue328SettingsOf(active).enabled],
       [true, false]);
   });
@@ -1603,7 +1601,7 @@ function issue328SettingsOf(table) {
 })();
 
 // ---------------------------------------------------------------------------
-// The comparison at the two controller entry points
+// The shape check before every action on a registered table
 // ---------------------------------------------------------------------------
 //
 // The rule these assertions pin:
@@ -1611,15 +1609,16 @@ function issue328SettingsOf(table) {
 //     against the fingerprint the registry recorded, before it acts.
 //   - A match changes nothing.
 //   - A mismatch discards the entry whole, re-runs the nomination step from
-//     the nest's chain root, registers the result, makes it active, and
-//     publishes the table-switched topic. The fresh registration can land on
-//     a different element than the one the action named.
+//     the nest's chain root, and registers the result. Unless a re-apply pass
+//     found the mismatch on a table that is not active, it makes the result
+//     active and publishes the table-switched topic. The fresh registration
+//     can land on a different element than the one the action named.
 //   - Nothing registering stops the action. The active table clears when the
 //     discarded table was the active one.
 //   - A table with no recorded fingerprint compares against nothing and
 //     counts as a match.
 //   - The fresh table is a new table: it reads the shipped defaults and shows
-//     raw.
+//     the original.
 //
 // Every expected value below comes from that statement, never from the
 // controller's source.

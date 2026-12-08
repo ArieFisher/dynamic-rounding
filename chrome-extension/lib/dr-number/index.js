@@ -12,6 +12,7 @@ const DR_NUMBER = {
   // rounding.js
   magnitudeOf,
   roundWithOffset,
+  inTopBand,
   roundValueSetAware,
   stepForOffset,
   formatStep,

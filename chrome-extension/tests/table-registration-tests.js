@@ -49,13 +49,13 @@
     registerDataTable(emptyGrid);
     registerDataTable(nativeTable);
 
-    eq('registerDataTable: a grid that fails the data test does not register',
+    eq('registration: a grid that fails the data test does not register',
       DR_MODEL.hasTable(emptyGrid), false);
-    eq('registerDataTable: a grid that fails the data test gets no table pillbox',
+    eq('registration: a grid that fails the data test gets no table pillbox',
       tablePillboxes.has(emptyGrid), false);
-    eq('registerDataTable: a native table gets a table pillbox',
+    eq('registration: a native table that passes the data test gets a table pillbox',
       tablePillboxes.has(nativeTable), true);
-    eq('registerDataTable: a native table registers',
+    eq('registration: a native table that passes the data test registers',
       DR_MODEL.hasTable(nativeTable), true);
 
     cleanupPass1Tables([emptyGrid, nativeTable]);
@@ -326,9 +326,9 @@
 //
 // The rule these assertions pin:
 //   - A chain root whose containment chain is empty — no qualifying element of
-//     its nest passes the data test — becomes a pending table: one debounced
-//     subtree observer on the chain root, watching childList, characterData,
-//     and subtree.
+//     its nest passes the data test — becomes a pending table: one subtree
+//     observer on the chain root, with a settle wait, watching childList,
+//     characterData, and subtree.
 //   - A change to the subtree runs the nomination step from the root again. A
 //     registration clears the pending record and disconnects the observer.
 //   - A re-test that still finds the chain empty counts against
@@ -480,8 +480,8 @@ const PENDING_FILL_ROWS = [
 // --- the re-test cap bounds a container that never passes ---
 //
 // The container holds rows of text and no number, so every re-test finds the
-// chain empty. The debounce is driven once per re-test, the way a subtree that
-// churns without loading data drives it.
+// chain empty. The settle wait is driven once per re-test, the way a subtree
+// that churns without loading data drives it.
 
 (function pendingRetest_aContainerThatNeverPassesStopsAtTheCap() {
   const neverEl = makeDgNode('DIV', 'never-a-data-grid', 'grid', [
@@ -534,7 +534,7 @@ const PENDING_FILL_ROWS = [
       observer && observer.disconnectCount, 1);
     eq('pending: reaching the cap drops the pending root',
       pendingRoots.has(neverEl), false);
-    eq('pending: reaching the cap drops the debounce timer',
+    eq('pending: reaching the cap drops the settle wait',
       pendingRetestTimers.has(neverEl), false);
     eq('pending: the dropped container registers nothing',
       DR_MODEL.hasTable(neverEl), false);
@@ -642,7 +642,7 @@ const PENDING_FILL_ROWS = [
       pendingRoots.has(grid.wrapperEl), false);
     eq('pending registered: a re-test over a registered nest disconnects the observer',
       observers[0] && observers[0].disconnectCount, 1);
-    eq('pending registered: the debounce timer map holds nothing for the wrapper',
+    eq('pending registered: a re-test over a registered nest leaves the wrapper no settle wait',
       pendingRetestTimers.has(grid.wrapperEl), false);
     eq('pending registered: the nest holds one registry entry in all',
       DR_MODEL.getRegisteredTables().length - before, 1);
@@ -869,7 +869,7 @@ const LATE_FILL_EMPTY_ROWS = [['North', ''], ['South', '']];
       pendingRoots.has(rootEl), false);
     eq('pending crowded: a crowded re-test disconnects the observer',
       observers[0] && observers[0].disconnectCount, 1);
-    eq('pending crowded: the debounce timer map holds nothing for the root',
+    eq('pending crowded: a crowded re-test leaves the root no settle wait',
       pendingRetestTimers.has(rootEl), false);
     eq('pending crowded: a crowded nest registers no element',
       [rootEl, nest.paneAEl, nest.paneBEl].map((el) => DR_MODEL.hasTable(el)),
@@ -883,7 +883,7 @@ const LATE_FILL_EMPTY_ROWS = [['North', ''], ['South', '']];
   });
 })();
 
-// --- Adversarial: the debounce collapses a burst of mutations into one re-test ---
+// --- Adversarial: a burst of mutations inside the settle delay runs one re-test ---
 
 (function pendingRetest_twoMutationsInsideTheDelayScheduleOneRetest() {
   const grid = makeDatabaseQueryGrid({ rows: 0 });
@@ -898,23 +898,23 @@ const LATE_FILL_EMPTY_ROWS = [['North', ''], ['South', '']];
     if (observer) observer.trigger();
 
     const scheduled = timers.filter((t) => t.ms === DR_DETECTION_SETTINGS.settleDelayMs);
-    eq('pending debounce: two mutations schedule two timers and cancel the first',
+    eq('pending burst: two mutations schedule two timers and cancel the first',
       scheduled.map((t) => t.cancelled), [true, false]);
-    eq('pending debounce: the delay is the settle delay',
+    eq('pending burst: the wait lasts the settle delay',
       scheduled.every((t) => t.ms === DR_DETECTION_SETTINGS.settleDelayMs), true);
 
     fillDatabaseQueryGrid(grid);
     withTablePillboxDocumentMock(function () {
-      eq('pending debounce: two mutations inside the delay run one re-test',
+      eq('pending burst: two mutations inside the delay run one re-test',
         runPendingRetestTimers(timers), 1);
     });
 
-    eq('pending debounce: the one re-test registers the scrolling pane',
+    eq('pending burst: the one re-test registers the scrolling pane',
       DR_MODEL.hasTable(grid.scrollPaneEl), true);
   });
 
   forgetRegisteredTable(grid.scrollPaneEl);
-  eq('pending debounce: the case leaves no pending table behind', pendingRoots.size, 0);
+  eq('pending burst: the case leaves no pending table behind', pendingRoots.size, 0);
 })();
 
 // --- A pending table and the accessibility artifact filter ---
@@ -1019,7 +1019,7 @@ function makePlainBox(child) {
 
         eq(`pending artifact turn, ${label}: the re-test drops the pending table`, pendingRoots.has(grid), false);
         eq(`pending artifact turn, ${label}: the re-test disconnects the observer`, observers[0].disconnectCount, 1);
-        eq(`pending artifact turn, ${label}: the debounce timer map holds nothing for the grid`,
+        eq(`pending artifact turn, ${label}: the re-test leaves the grid no settle wait`,
           pendingRetestTimers.has(grid), false);
         eq(`pending artifact turn, ${label}: the grid registers nothing and gains no table pillbox`,
           [DR_MODEL.hasTable(grid), tablePillboxes.has(grid), DR_MODEL.getRegisteredTables().length - before], [false, false, 0]);
@@ -1267,7 +1267,7 @@ function makePlainBox(child) {
       capturedInstances.length, 2);
     const pendingObserver = capturedInstances[1];
 
-    // One mutation on the subtree schedules the debounced re-test.
+    // One mutation on the subtree starts the re-test's settle wait.
     pendingObserver._cb([], pendingObserver);
     eq('pending (pre): the mutation schedules one re-test timer',
       timers.filter((t) => !t.cancelled).length, 1);

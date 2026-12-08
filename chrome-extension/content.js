@@ -17,26 +17,23 @@ DR_BUS.subscribe('intent:activateTable', ({ table }) => {
   DR_MODEL.setActiveTable(table);
 });
 
-// A moved press and a shape change both make a table active this way: the
-// table-switched topic carries the move to the sidebar.
+// A press on a table that is not active and a shape change both make a table
+// active this way: the table-switched topic carries the move to the sidebar.
 function activateSwitchedTable(table) {
   DR_BUS.publish('intent:activateTable', { table });
   DR_BUS.publish('state:tableSwitched', {});
 }
 
-// The controller's one write of a table's settings, followed by
-// applyTableSettings, which resets the table and simplifies it again when it
-// is on. The sidebar's apply and the table pillbox press both write through
-// it, each with the settings notice's source (see setTableSettings in
-// app/model.js). The caller passes the table the shape check returns (see
-// revalidateTableShape).
-function writeTableSettings(table, patch, source) {
-  DR_MODEL.setTableSettings(table, patch, source);
+// The controller's one write of a table's settings: the sidebar's apply and
+// the table pillbox press both write through it, each with the settings
+// notice's source (see setTableSettings in app/model.js). The caller passes
+// the table the shape check returns (see revalidateTableShape).
+function writeTableSettings(table, settings, source) {
+  DR_MODEL.setTableSettings(table, settings, source);
   applyTableSettings(table);
 }
 
-// Every row at one of the log module's error levels is an extension error.
-// The log module (lib/dr-log/index.js) holds the level list, with the reason
+// The log module (lib/dr-log/index.js) holds the error levels, with the reason
 // for one list, the reason for a quiet row, and, in its header comment, the
 // reason for the row listener.
 DR_LOG.onRow((row) => {
@@ -58,8 +55,6 @@ DR_BUS.respond('request:applySettings', ({ settings }) => {
 // as a press. The intent:menuClicked subscriber below publishes the same
 // intent for the menu toggle and the menu toggle with sidebar.
 DR_BUS.subscribe('intent:toggleTable', ({ table: pressedTable }) => {
-  // The shape check runs before the on/off read below (see
-  // revalidateTableShape).
   const revalidated = revalidateTableShape(pressedTable);
   if (!revalidated.table) return;
   const target = revalidated.table;
@@ -74,9 +69,9 @@ DR_BUS.subscribe('intent:toggleTable', ({ table: pressedTable }) => {
   // Activation precedes the write, so the sidebar receives the new active
   // table before the settings notice for it. A shape change already
   // activated the fresh table inside the shape check, so the handler
-  // activates only an ordinary moved press. It publishes the activate intent
-  // rather than writing the model, so that intent stays the single place a
-  // table becomes active.
+  // activates only a pressed table that is not active. It publishes the
+  // activate intent rather than writing the model, so that intent stays the
+  // single place a table becomes active.
   if (!revalidated.switched && target !== DR_MODEL.getActiveTable()) {
     activateSwitchedTable(target);
   }
@@ -114,7 +109,7 @@ let pendingTableCapLogged = false;
 // alone.
 const OBSERVED_CHANGES = { childList: true, characterData: true, subtree: true };
 
-// Restart key's settle delay; action(key) runs when it ends. waits holds
+// Restart key's settle wait; action(key) runs when it ends. waits holds
 // key → { id, burstStartMs }: the pending setTimeout id, and the time the
 // current burst of page changes began. maxWaitMs bounds the wait from the
 // burst's start, and a call without it sets no longest wait.
@@ -172,8 +167,8 @@ function publishRangeStatus(result) {
 
 // The right-click that opened the menu already made the table active (the
 // contextmenu handler's activate intent), so the subscriber below handles the
-// menu toggle and the menu toggle with sidebar as an unmoved press: it
-// flips the table's on/off value.
+// menu toggle and the menu toggle with sidebar as a press on the active
+// table: it flips the table's on/off value.
 DR_BUS.subscribe('intent:menuClicked', () => {
   if (!lastRightClickedElement) return;
   const found = findTargetTable(lastRightClickedElement, DETECT_OPTS);
@@ -300,7 +295,6 @@ function holdPendingTable(chainRoot) {
     }
     return;
   }
-  if (typeof MutationObserver === 'undefined') return;
   if (pendingRoots.size >= DR_DETECTION_SETTINGS.pendingTableCap) {
     if (!pendingTableCapLogged) {
       pendingTableCapLogged = true;
@@ -400,60 +394,58 @@ function teardownTableEntry(table) {
   }
 }
 
-if (typeof MutationObserver !== 'undefined') {
-  ensureScrollResizeListeners();
+ensureScrollResizeListeners();
 
-  const subtreeHolds = (node, el) => el === node ||
-    (typeof node.contains === 'function' && node.contains(el));
+const subtreeHolds = (node, el) => el === node ||
+  (typeof node.contains === 'function' && node.contains(el));
 
-  // The table observer. On a removal, the callback counts the tables it
-  // unregisters and the pending tables it drops, and writes one row for each
-  // count, so a page that swaps its view spends at most two rows of the log
-  // buffer.
-  const tableObserver = new MutationObserver((mutations) => {
-    let unregistered = 0;
-    let pendingDropped = 0;
-    for (const mutation of mutations) {
-      for (const node of mutation.addedNodes) {
-        if (node.nodeType !== Node.ELEMENT_NODE) continue;
-        scanAndRegisterTables(node);
+// The table observer. On a removal, the callback counts the tables it
+// unregisters and the pending tables it drops, and writes one row for each
+// count, so a page that swaps its view spends at most two rows of the log
+// buffer.
+const tableObserver = new MutationObserver((mutations) => {
+  let unregistered = 0;
+  let pendingDropped = 0;
+  for (const mutation of mutations) {
+    for (const node of mutation.addedNodes) {
+      if (node.nodeType !== Node.ELEMENT_NODE) continue;
+      scanAndRegisterTables(node);
+    }
+    for (const node of mutation.removedNodes) {
+      if (node.nodeType !== Node.ELEMENT_NODE) continue;
+      for (const table of DR_MODEL.getRegisteredTables()) {
+        if (!subtreeHolds(node, table)) continue;
+        teardownTableEntry(table);
+        unregistered++;
       }
-      for (const node of mutation.removedNodes) {
-        if (node.nodeType !== Node.ELEMENT_NODE) continue;
-        for (const table of DR_MODEL.getRegisteredTables()) {
-          if (!subtreeHolds(node, table)) continue;
-          teardownTableEntry(table);
-          unregistered++;
-        }
-        // The same sweep over the pending roots. A pending table holds no
-        // registry entry, so the loop above passes over it; without this one
-        // its subtree observer and settle wait would outlive the element.
-        for (const chainRoot of pendingRoots.keys()) {
-          if (!subtreeHolds(node, chainRoot)) continue;
-          dropPendingTable(chainRoot);
-          pendingDropped++;
-        }
+      // The same sweep over the pending roots. A pending table holds no
+      // registry entry, so the loop above passes over it; without this one
+      // its subtree observer and settle wait would outlive the element.
+      for (const chainRoot of pendingRoots.keys()) {
+        if (!subtreeHolds(node, chainRoot)) continue;
+        dropPendingTable(chainRoot);
+        pendingDropped++;
       }
     }
-    if (unregistered > 0) {
-      DR_LOG.debug(DR_LOG.formatRow('unregister', { tables: unregistered }));
-    }
-    if (pendingDropped > 0) {
-      DR_LOG.debug(DR_LOG.formatRow('pending table drop', { reason: 'removed', tables: pendingDropped }));
-    }
-  });
-
-  const startLoadTimeScan = () => {
-    scanAndRegisterTables();
-    if (document.body) {
-      tableObserver.observe(document.body, { childList: true, subtree: true });
-    }
-  };
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', startLoadTimeScan);
-  } else {
-    startLoadTimeScan();
   }
+  if (unregistered > 0) {
+    DR_LOG.debug(DR_LOG.formatRow('unregister', { tables: unregistered }));
+  }
+  if (pendingDropped > 0) {
+    DR_LOG.debug(DR_LOG.formatRow('pending table drop', { reason: 'removed', tables: pendingDropped }));
+  }
+});
+
+const startLoadTimeScan = () => {
+  scanAndRegisterTables();
+  if (document.body) {
+    tableObserver.observe(document.body, { childList: true, subtree: true });
+  }
+};
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', startLoadTimeScan);
+} else {
+  startLoadTimeScan();
 }
 
 // The OriginalsPort both adapters expect (see lib/dr-table/adapters.js): the
@@ -554,8 +546,7 @@ function extractPreviewSamples(table) {
     return { samples: { top: [], other: [] }, maxMag: null };
   }
   const maxMag = planned.maxMag;
-  const { offsetTop: topOffset, offsetOther: otherOffset, numTop } =
-    resolveRoundingSettings(liveSettings);
+  const { offsetTop, offsetOther, numTop } = resolveRoundingSettings(liveSettings);
 
   // Cells whose value changes under the band's offset come first, each group
   // in document order. Picking the raw document-order cell can land on an
@@ -573,13 +564,12 @@ function extractPreviewSamples(table) {
     byMag.get(mag).push(c);
   }
 
-  // Top band: cells in the numTop largest orders of magnitude, counting down
-  // from maxMag (the cells roundValueSetAware routes to offset_top). The one
-  // sample comes from the largest order of magnitude present, which a frozen
-  // maxMag can sit above or below.
-  const inTopBand = (m) => (maxMag - m) < numTop;
+  // Top band (see inTopBand in lib/dr-number/rounding.js): the one sample
+  // comes from the largest order of magnitude present, which a frozen maxMag
+  // can sit above or below.
   const largestMag = Math.max(...byMag.keys());
-  const top = inTopBand(largestMag) ? [demoFirst(byMag.get(largestMag), topOffset)[0]] : [];
+  const top = inTopBand(largestMag, maxMag, numTop)
+    ? [demoFirst(byMag.get(largestMag), offsetTop)[0]] : [];
 
   // Other band: one sample per remaining order of magnitude, descending.
   // Every other-band order of magnitude present gets its own sample, with no
@@ -587,9 +577,9 @@ function extractPreviewSamples(table) {
   // plus other-band 100+ and 10+ lines. A negative value buckets by its
   // absolute value.
   const otherMags = Array.from(byMag.keys())
-    .filter((m) => !inTopBand(m))
+    .filter((m) => !inTopBand(m, maxMag, numTop))
     .sort((a, b) => b - a);
-  const other = otherMags.map((m) => demoFirst(byMag.get(m), otherOffset)[0]);
+  const other = otherMags.map((m) => demoFirst(byMag.get(m), offsetOther)[0]);
 
   const toRow = c => ({ original: c.text, num: c.num });
   return {
@@ -639,7 +629,9 @@ function readCaptureState(subject) {
 // menu submit reads the last right-click. The request from a placement fault
 // holds the table's place. The registry can change between the fault and the
 // request, so the place can stand for another table; the trigger shows the
-// cause, and a recurring fault gets a later capture.
+// cause, and a recurring fault gets a later capture. A table identifier
+// stable across contexts would remove the mismatch, and no other topic needs
+// one.
 function buildCaptureResponse(request) {
   const { trigger, place, version, mark, remarks, screenshot } = request || {};
   const fromSidebar = trigger === 'sidebar';
@@ -663,7 +655,7 @@ function buildCaptureResponse(request) {
 // table role, within the clip walk's cap. Null when none.
 function nearestTableElementAround(target) {
   if (!target) return null;
-  const isTable = (el) => String(el.tagName).toLowerCase() === 'table' || _carriesGridRole(el);
+  const isTable = (el) => String(el.tagName).toLowerCase() === 'table' || carriesGridRole(el);
   if (isTable(target)) return target;
   let found = null;
   walkClipAncestors(target, (el) => {
@@ -840,7 +832,6 @@ function registryAdapter(table) {
 // simplification's own writes are done by then, so they run no pass.
 function watchTable(table, adapter, cellCount) {
   unwatchTable(table);
-  if (typeof MutationObserver === 'undefined') return;
   if (cellCount > DR_DETECTION_SETTINGS.reapplyCellCap) {
     logAboveCellCap(cellCount);
     return;

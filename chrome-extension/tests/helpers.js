@@ -1929,7 +1929,7 @@ function asAddedGridNode(grid) {
   return grid;
 }
 
-// Drive the pending table's observer and its debounce the way the re-apply
+// Drive the pending table's observer and its settle wait the way the re-apply
 // observer tests drive theirs. The capturing MutationObserver records every
 // instance and every observe call, so a test can count the observers a nest
 // produced; the setTimeout stub stores each scheduled callback for the test to
@@ -1971,7 +1971,7 @@ function withPendingHarness(fn) {
   }
 }
 
-// Run the debounce timers a pending observer scheduled, and only those: the
+// Run the settle waits a pending observer scheduled, and only those: the
 // table pillbox builder schedules its own positioning timer at another delay, and
 // running that one here would test nothing about the re-test. Returns how many
 // ran.

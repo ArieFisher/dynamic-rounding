@@ -1699,7 +1699,7 @@ const consistentCellCountStepPasses = (children) =>
     threw = true;
   }
 
-  eq('GridAdapter: a div with no rows: roundTable does not throw',
+  eq('GridAdapter: simplifying a div with no rows does not throw',
     threw, false);
 })();
 
@@ -4228,9 +4228,9 @@ function cnAdapterCellEls(tableEl) {
   const cell = hiddenTdCell('4523789');
   roundTable(makeTableOfCells([[tdCell('Header')], [cell]]),
     Object.assign({}, DR_DEFAULTS, { simplifyFirstRow: false, simplifyFirstColumn: true }));
-  eq('hidden cells: roundTable leaves the hidden cell\'s raw text as written',
+  eq('hidden cells: simplifying the table leaves the hidden cell\'s text as written',
     cell.textContent, '4523789');
-  eq('hidden cells: roundTable leaves the hidden cell unmarked',
+  eq('hidden cells: simplifying the table leaves the hidden cell unmarked',
     cell.classList.contains('dr-ext-rounded'), false);
 })();
 
