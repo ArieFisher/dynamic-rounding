@@ -359,6 +359,14 @@
     [t.sent.queries, t.sent.tabs.length === 1 ? t.sent.tabs[0].tabId : null], [1, 7]);
 })();
 
+(function busRequestToATabCarriesItsPayload() {
+  const s = makeBusSandbox();
+  s.bus.request('request:applySettings', { settings: { offsetTop: -2, rangeExpr: 'A1:B2' } }, () => {});
+  eq('bus request: a request on a tab topic sends one message, with its payload unchanged beside the topic name and no other field',
+    s.sent.tabs.map((sent) => sent.msg),
+    [{ topic: 'request:applySettings', settings: { offsetTop: -2, rangeExpr: 'A1:B2' } }]);
+})();
+
 // The topic's route determines a request's carrier, as it does for a publish.
 (function busRequestOnTheExtensionPagesRoute() {
   const s = makeBusSandbox({ pageReply: 'uploaded' });

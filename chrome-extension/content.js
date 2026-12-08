@@ -396,7 +396,7 @@ function teardownTableEntry(table) {
   DR_MODEL.unregisterTable(table);
   if (DR_MODEL.getActiveTable() === table) {
     DR_BUS.publish('intent:activateTable', { table: null });
-    DR_BUS.publish('state:previewSamplesChanged', {});
+    DR_BUS.publish('state:activeTableDiscarded', {});
   }
 }
 

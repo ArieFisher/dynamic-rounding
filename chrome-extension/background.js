@@ -93,8 +93,8 @@ const INBOX_REPO_PATTERN = /^[A-Za-z0-9-]+\/(?!\.\.?$)[A-Za-z0-9._-]+$/;
 // it stops the worker (Chrome's service worker lifecycle page, read
 // 2026-12-04: "When a fetch() response takes more than 30 seconds to
 // arrive"), so a slow inbox ends in the failed outcome, not in a stopped
-// worker. One submit's calls share the limit, so the sidebar's wait
-// (SUBMIT_WAIT_MS in sidebar.js) covers a submit with a screenshot too. An
+// worker. One submit's calls share the limit; the comment on SUBMIT_WAIT_MS
+// in sidebar.js holds how the sidebar's wait relates to it. An
 // estimate: a capture stays near one megabyte and under about two
 // (see CAPTURE_CHAR_CAP), which GitHub takes well within this time.
 const INBOX_UPLOAD_TIMEOUT_MS = 25000;

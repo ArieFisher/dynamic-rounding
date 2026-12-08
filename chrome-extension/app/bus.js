@@ -70,7 +70,7 @@ const DR_BUS = (function () {
     'state:tableSwitched': { family: STATE_CHANGE, route: ROUTE_EXTENSION_PAGES },
     'state:rangeError': { family: STATE_CHANGE, route: ROUTE_EXTENSION_PAGES },
     'state:rangeOk': { family: STATE_CHANGE, route: ROUTE_EXTENSION_PAGES },
-    'state:previewSamplesChanged': { family: STATE_CHANGE, route: ROUTE_EXTENSION_PAGES },
+    'state:activeTableDiscarded': { family: STATE_CHANGE, route: ROUTE_EXTENSION_PAGES },
     // A table pillbox the view drew wrong: { code, place }, the fault code and
     // the table's index in the registry. The service worker answers it at
     // feedback mode 2 alone.

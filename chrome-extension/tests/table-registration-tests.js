@@ -1183,13 +1183,13 @@ function makePlainBox(child) {
     eq('removed table: removing another table leaves the active table in place',
       model.getActiveTable(), active);
     eq('removed table: removing another table sends the sidebar nothing',
-      sent.some((m) => m.topic === 'state:previewSamplesChanged'), false);
+      sent.some((m) => m.topic === 'state:activeTableDiscarded'), false);
 
     tableObserver._cb([{ addedNodes: [], removedNodes: [active] }]);
     eq('removed table: removing the active table clears the active table',
       model.getActiveTable(), null);
     eq('removed table: removing the active table tells the sidebar to re-read',
-      sent.some((m) => m.topic === 'state:previewSamplesChanged'), true);
+      sent.some((m) => m.topic === 'state:activeTableDiscarded'), true);
   } finally {
     delete global.__rt506_DR_MODEL;
     global.document = saved.document; global.chrome = saved.chrome; global.window = saved.window;

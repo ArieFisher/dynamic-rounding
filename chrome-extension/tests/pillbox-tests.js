@@ -1490,17 +1490,15 @@ const PLACEMENT_TABLE_RECT = { top: 200, bottom: 500, left: 100, right: 900, wid
     reboundToB_mouse, true);
 
   // 1b. state:tableSwitched dispatched exactly once. The sidebar's handler
-  // pulls the model's settings.
+  // sends a redraw read.
   const switchCalls = sentMessages.filter(m => m.topic === 'state:tableSwitched');
   eq('rebind mouse: state:tableSwitched dispatched exactly once',
     switchCalls.length, 1);
 
-  // 1c. state:previewSamplesChanged NOT dispatched — the state:tableSwitched pull
-  // chain already ends in the preview fetch; a second trigger would be a
-  // duplicate round-trip.
-  const previewCalls = sentMessages.filter(m => m.topic === 'state:previewSamplesChanged');
-  eq('rebind mouse: state:previewSamplesChanged not dispatched on a switch',
-    previewCalls.length, 0);
+  // 1c. state:activeTableDiscarded NOT dispatched: a switch discards no table.
+  const discardCalls = sentMessages.filter(m => m.topic === 'state:activeTableDiscarded');
+  eq('rebind mouse: state:activeTableDiscarded not dispatched on a switch',
+    discardCalls.length, 0);
 
   // 1d. The switch apply rounds tableB (the model's enabled is on)
   eq('rebind mouse: the switch apply rounded tableB',
@@ -1548,9 +1546,9 @@ const PLACEMENT_TABLE_RECT = { top: 200, bottom: 500, left: 100, right: 900, wid
   eq('rebind touch: state:tableSwitched dispatched exactly once',
     switchCalls.length, 1);
 
-  const previewCalls = sentMessages.filter(m => m.topic === 'state:previewSamplesChanged');
-  eq('rebind touch: state:previewSamplesChanged not dispatched on a switch',
-    previewCalls.length, 0);
+  const discardCalls = sentMessages.filter(m => m.topic === 'state:activeTableDiscarded');
+  eq('rebind touch: state:activeTableDiscarded not dispatched on a switch',
+    discardCalls.length, 0);
 
   eq('rebind touch: the switch apply rounded tableB',
     hasRounded_touch, true);
