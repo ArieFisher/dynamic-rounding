@@ -115,12 +115,13 @@ function elapsedText(ms) {
 // null, and facts.elapsedMs the sprint's time so far.
 // A label sits inside double quotes in the Mermaid text, so its HTML
 // attributes take single quotes. An issue sits outside the repository's
-// files, so a link holds the full address.
+// files, so a link holds the full address. GitHub's link blue is hard to read
+// on the fills, so a link takes its node's text color and an underline.
 function dashboardBody(repo, slug, tasks, states, facts) {
   const timeLine = (word, ms) => (ms === null ? `${word}:` : `${word}: ${easternMinute(ms)}`);
   const labels = new Map(tasks.map((t) => {
     const f = facts.tasks.get(t.id);
-    const name = `<a href='https://github.com/${repo}/blob/main/${plan.ROOT}${slug}/tasks/${t.id}.md'>${t.id}</a>`;
+    const name = `<a style='color:inherit;text-decoration:underline' href='https://github.com/${repo}/blob/main/${plan.ROOT}${slug}/tasks/${t.id}.md'>${t.id}</a>`;
     if (f.start === null && f.end === null && !f.modes.length) return [t.id, name];
     const lines = [timeLine('start', f.start), timeLine('end', f.end), ...(f.modes.length ? [f.modes.join(', ')] : [])];
     return [t.id, `<div style='text-align:center'>${name}</div><div style='text-align:left;font-size:10px'>${lines.join('<br/>')}</div>`];
