@@ -27,13 +27,13 @@ function at(clock) {
   return `2026-11-29T${clock}Z`;
 }
 
-function reply(clock, request, cacheRead, output = 0, tools = []) {
+function reply(clock, request, cacheRead, output = 0, tools = [], cacheWrite = 0) {
   return {
     type: 'assistant',
     timestamp: at(clock),
     requestId: request,
     message: {
-      usage: { input_tokens: 0, cache_creation_input_tokens: 0, cache_read_input_tokens: cacheRead, output_tokens: output },
+      usage: { input_tokens: 0, cache_creation_input_tokens: cacheWrite, cache_read_input_tokens: cacheRead, output_tokens: output },
       content: tools.map(([name, id, input]) => ({ type: 'tool_use', name, id, input })),
     },
   };
@@ -56,7 +56,8 @@ fs.mkdirSync(subDir, { recursive: true });
 // The run starts at 10:00:00. The 09:59 reply and the 09:58 subagent sit
 // before it, and the duplicate m2 record repeats one reply's usage. Fix
 // intervals: 10:11-10:12 after file a's review, 10:18-10:21 after file b's
-// review's first round, and 10:24 to the end after the check.
+// review's first round, and 10:24 to the end after the check. Reply fa1
+// holds the run's one cache write.
 writeJsonl(transcript, [
   reply('09:59:00', 'm0', 1000),
   reply('10:00:30', 'm1', 1000),
@@ -72,7 +73,7 @@ writeJsonl(transcript, [
 ], '{"type":"assist');
 
 subagent('old', 'find old.js', '09:58:00', [reply('09:58:30', 'o1', 9000)]);
-subagent('fa', 'find src/a.js', '10:01:00', [reply('10:02:00', 'fa1', 10000), reply('10:05:00', 'fa2', 25000, 10000)]);
+subagent('fa', 'find src/a.js', '10:01:00', [reply('10:02:00', 'fa1', 5000, 0, [], 5000), reply('10:05:00', 'fa2', 25000, 10000)]);
 subagent('aa', 'action src/a.js', '10:06:00', [reply('10:08:00', 'aa1', 40000)]);
 subagent('rva', 'review src/a.js', '10:09:00', [reply('10:11:00', 'rva1', 30000)]);
 subagent('fb', 'find src/b.js', '10:12:00', [reply('10:13:00', 'fb1', 5000)]);
@@ -101,22 +102,22 @@ const report = run(['--since', at('10:00:00'), '--label', 'test run', '--finding
 check('a run with two files exits 0', report.status, 0);
 check('a run with two files prints the report worked out by hand', squeeze(report.stdout), [
   'Refactor cost: test run, 2 files (estimates)',
-  'Elapsed 25 min · 201k tokens · 95% cached',
+  'Elapsed 25 min · 201k tokens · 92% cached · 2% written',
   '',
   'By agent and pass',
-  'Agent Pass Runs Time Tokens Cached',
-  'orchestrator agent first 1 5 min 8k 100%',
-  'find first 2 5 min 50k 80%',
-  'action first 2 3 min 48k 100%',
-  'review first 2 4 min 50k 100%',
-  'check first 1 3 min 15k 100%',
-  'orchestrator agent fixes 1 3 min 9k 97%',
-  'review fixes 1 2 min 21k 100%',
+  'Agent Pass Runs Time Tokens Cached Written',
+  'orchestrator agent first 1 5 min 8k 100% 0%',
+  'find first 2 5 min 50k 70% 10%',
+  'action first 2 3 min 48k 100% 0%',
+  'review first 2 4 min 50k 100% 0%',
+  'check first 1 3 min 15k 100% 0%',
+  'orchestrator agent fixes 1 3 min 9k 97% 0%',
+  'review fixes 1 2 min 21k 100% 0%',
   '',
   'By pass',
-  'Agent Pass Runs Time Tokens Cached',
-  'first - - 20 min 171k 94%',
-  'fixes - - 5 min 30k 99%',
+  'Agent Pass Runs Time Tokens Cached Written',
+  'first - - 20 min 171k 91% 3%',
+  'fixes - - 5 min 30k 99% 0%',
   '',
   'Orchestrator agent, first pass, by file (setup before the first file: 1 turns, 1k)',
   'File Lines Turns Context at start Tokens',
