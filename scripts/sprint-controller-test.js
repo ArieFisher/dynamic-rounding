@@ -45,7 +45,7 @@ const runs = (n, taskId, mode) => Array.from({ length: n }, () => run(taskId, mo
 
 function state(fields = {}) {
   return {
-    slug: 's', planVersion: 1, tasks: [task('a')], errors: [], startSha: 'abc123', startTime: T, planPull: 5, now: T + 60 * MINUTE, budgetStart: 0,
+    repo: 'o/r', slug: 's', planVersion: 1, tasks: [task('a')], errors: [], startSha: 'abc123', startTime: T, planPull: 5, now: T + 60 * MINUTE, budgetStart: 0,
     haltOpen: false, planChangeOpen: false, merged: [], open: [], runs: [], branches: [], ...fields,
   };
 }
@@ -162,7 +162,7 @@ const NO_FACTS = { start: null, end: null, modes: [], pull: null };
 const factsOf = (byTask = {}, elapsedMs = 60 * MINUTE) => ({
   tasks: new Map(chain.map((t) => [t.id, { ...NO_FACTS, ...byTask[t.id] }])), planPull: 5, elapsedMs,
 });
-const bodyOf = (states, facts) => dashboardBody('s', chain, new Map(Object.entries(states)), facts);
+const bodyOf = (states, facts) => dashboardBody('o/r', 's', chain, new Map(Object.entries(states)), facts);
 const issue = (states, facts, fields = {}) => ({ number: 9, body: bodyOf(states, facts), state: 'open', ...fields });
 const START = { a: 'progress', b: 'waiting', c: 'waiting' };
 const B_RUNS = { a: 'done', b: 'progress', c: 'waiting' };
@@ -217,8 +217,8 @@ const LEGEND = [
   'Times are Eastern Time. A task shows the start of its first session, the merge of its pull request, and the mode of each session.',
   '',
 ];
-expectEqual('two tasks, one merged after a retry and one ready: the graph with notes, the fills, the legend, and the last lines',
-  dashboardBody('s', TWO, new Map([['a', 'done'], ['b-c', 'ready']]), {
+expectEqual('two tasks, one merged after a retry and one ready: linked names, times and modes under the merged one, the fills, the legend, and the last lines',
+  dashboardBody('o/r', 's', TWO, new Map([['a', 'done'], ['b-c', 'ready']]), {
     tasks: new Map([['a', { start: T, end: T + 90 * MINUTE, modes: ['run', 'retry'], pull: 11 }], ['b-c', NO_FACTS]]),
     planPull: 5,
     elapsedMs: 192 * MINUTE,
@@ -228,8 +228,9 @@ expectEqual('two tasks, one merged after a retry and one ready: the graph with n
     '',
     '```mermaid',
     'flowchart TD',
-    '  t_a["a<br/>start 2026-12-07 09:00<br/>end 2026-12-07 10:30<br/>run, retry"]',
-    '  t_b_c["b-c"]',
+    '  t_a["<div style=\'text-align:center\'><a href=\'https://github.com/o/r/blob/main/docs/sprint-plans/s/tasks/a.md\'>a</a></div>'
+      + '<div style=\'text-align:left;font-size:10px\'>start: 2026 12 07 09:00<br/>end: 2026 12 07 10:30<br/>run, retry</div>"]',
+    '  t_b_c["<a href=\'https://github.com/o/r/blob/main/docs/sprint-plans/s/tasks/b-c.md\'>b-c</a>"]',
     '  t_a --> t_b_c',
     '  classDef done fill:#1a7f37,stroke:#1a7f37,color:#ffffff',
     '  class t_a done',
@@ -246,8 +247,8 @@ expectEqual('two tasks, one merged after a retry and one ready: the graph with n
     'Plan pull request: #5.',
     '',
   ].join('\n'));
-expectEqual('a running task with no pull request, and no plan pull request: no end line, no pull request list, no plan line',
-  dashboardBody('s', [task('a')], new Map([['a', 'progress']]), {
+expectEqual('a running task with no pull request, and no plan pull request: blank end time, no pull request list, no plan line',
+  dashboardBody('o/r', 's', [task('a')], new Map([['a', 'progress']]), {
     tasks: new Map([['a', { start: T + 5 * MINUTE, end: null, modes: ['run'], pull: null }]]), planPull: null, elapsedMs: MINUTE,
   }),
   [
@@ -255,7 +256,8 @@ expectEqual('a running task with no pull request, and no plan pull request: no e
     '',
     '```mermaid',
     'flowchart TD',
-    '  t_a["a<br/>start 2026-12-07 09:05<br/>run"]',
+    '  t_a["<div style=\'text-align:center\'><a href=\'https://github.com/o/r/blob/main/docs/sprint-plans/s/tasks/a.md\'>a</a></div>'
+      + '<div style=\'text-align:left;font-size:10px\'>start: 2026 12 07 09:05<br/>end:<br/>run</div>"]',
     '  classDef done fill:#1a7f37,stroke:#1a7f37,color:#ffffff',
     '  classDef progress fill:#9a6700,stroke:#9a6700,color:#ffffff',
     '  class t_a progress',
@@ -269,13 +271,13 @@ expectEqual('a running task with no pull request, and no plan pull request: no e
 
 // ## Times written in Eastern Time to the nearest minute
 const TIME_CASES = [
-  ['winter, seconds past half a minute: rounds up', '2026-12-07T21:41:32Z', '2026-12-07 16:42'],
-  ['winter, seconds before half a minute: rounds down', '2026-12-07T21:41:29Z', '2026-12-07 16:41'],
-  ['summer: Eastern Daylight Time offset', '2026-07-01T16:05:00Z', '2026-07-01 12:05'],
-  ['midnight Eastern: hour 00, never 24', '2026-12-08T05:00:00Z', '2026-12-08 00:00'],
-  ['rounds across midnight into the next day', '2026-12-08T04:59:45Z', '2026-12-08 00:00'],
-  ['last minute before the spring clock change', '2026-03-08T06:59:00Z', '2026-03-08 01:59'],
-  ['first minute after the spring clock change', '2026-03-08T07:00:00Z', '2026-03-08 03:00'],
+  ['winter, seconds past half a minute: rounds up', '2026-12-07T21:41:32Z', '2026 12 07 16:42'],
+  ['winter, seconds before half a minute: rounds down', '2026-12-07T21:41:29Z', '2026 12 07 16:41'],
+  ['summer: Eastern Daylight Time offset', '2026-07-01T16:05:00Z', '2026 07 01 12:05'],
+  ['midnight Eastern: hour 00, never 24', '2026-12-08T05:00:00Z', '2026 12 08 00:00'],
+  ['rounds across midnight into the next day', '2026-12-08T04:59:45Z', '2026 12 08 00:00'],
+  ['last minute before the spring clock change', '2026-03-08T06:59:00Z', '2026 03 08 01:59'],
+  ['first minute after the spring clock change', '2026-03-08T07:00:00Z', '2026 03 08 03:00'],
 ];
 for (const [name, iso, expected] of TIME_CASES) expectEqual(name, easternMinute(Date.parse(iso)), expected);
 
