@@ -29,7 +29,11 @@
  *
  * Each pass also rewrites the sprint dashboard: an issue titled
  * `Sprint dashboard: <slug>`, labeled `sprint-dashboard`, that holds the
- * sprint's dependency graph with each task's state after the pass. The first
+ * sprint's dependency graph with each task's state after the pass, and under
+ * each started task's name its first session's start, its pull request's merge
+ * time, and its session modes. The last lines hold the task pull requests, the
+ * sprint's total elapsed time (to the last merge once the sprint completes,
+ * else to the pass), and the plan's pull request. Times are Eastern. The first
  * pass after the plan merges opens it, and the pass that completes the
  * sprint closes it. A pass while a halt issue is open, or one that halts,
  * leaves it as it stands.
@@ -87,16 +91,52 @@ const DASHBOARD_FILLS = {
   ready: 'fill:#0969da,stroke:#0969da,color:#ffffff',
 };
 
-function dashboardBody(slug, tasks, states) {
+const EASTERN = new Intl.DateTimeFormat('en-US', {
+  timeZone: 'America/New_York', hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit',
+});
+
+// A time as `2026-12-07 16:41`: Eastern Time, to the nearest minute.
+function easternMinute(ms) {
+  const parts = Object.fromEntries(EASTERN.formatToParts(Math.round(ms / 60000) * 60000).map((p) => [p.type, p.value]));
+  return `${parts.year}-${parts.month}-${parts.day} ${parts.hour}:${parts.minute}`;
+}
+
+function elapsedText(ms) {
+  const minutes = Math.round(ms / 60000);
+  const unit = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+  return minutes >= 60 ? `${unit(Math.floor(minutes / 60), 'hour')} ${unit(minutes % 60, 'minute')}` : unit(minutes, 'minute');
+}
+
+// facts.tasks maps a task id to { start, end, modes, pull }: the creation time
+// of its first session run, the merge time of its pull request, the modes of
+// its runs in order, and its pull request number; each is null or empty when
+// the task has none. facts.planPull is the plan's pull request number or
+// null, and facts.elapsedMs the sprint's time so far.
+function dashboardBody(slug, tasks, states, facts) {
+  const notes = new Map(tasks.map((t) => {
+    const f = facts.tasks.get(t.id);
+    return [t.id, [
+      ...(f.start === null ? [] : [`start ${easternMinute(f.start)}`]),
+      ...(f.end === null ? [] : [`end ${easternMinute(f.end)}`]),
+      ...(f.modes.length ? [f.modes.join(', ')] : []),
+    ]];
+  }));
+  const pulls = tasks.filter((t) => facts.tasks.get(t.id).pull !== null).map((t) => `- ${t.id}: #${facts.tasks.get(t.id).pull}`);
   return [
     `The sprint controller rewrites this issue after each pass. The plan is in \`${plan.ROOT}${slug}/\`.`,
     '',
-    plan.dependencyGraph(tasks, DASHBOARD_FILLS, states),
+    plan.dependencyGraph(tasks, DASHBOARD_FILLS, states, notes),
     '',
     '- Green: merged.',
     '- Amber: a sprint session runs, or a pull request is open.',
     '- Blue: every dependency merged; the task has not started.',
     '- No fill: waiting on a dependency.',
+    '',
+    'Times are Eastern Time. A task shows the start of its first session, the merge of its pull request, and the mode of each session.',
+    '',
+    ...(pulls.length ? ['Task pull requests:', ...pulls, ''] : []),
+    `Total elapsed: ${elapsedText(facts.elapsedMs)}.`,
+    ...(facts.planPull === null ? [] : [`Plan pull request: #${facts.planPull}.`]),
     '',
   ].join('\n');
 }
@@ -274,7 +314,24 @@ function planPass(s, caps, actions) {
     return dependenciesDone(t) ? 'ready' : 'waiting';
   };
   const complete = s.tasks.every((t) => done.has(t.id));
-  const body = dashboardBody(s.slug, s.tasks, new Map(s.tasks.map((t) => [t.id, stateOf(t)])));
+  const taskMerges = s.merged.filter((p) => readBranch(p.head));
+  const facts = {
+    tasks: new Map(s.tasks.map((t) => {
+      const sessions = s.runs.filter((r) => r.task === t.id).sort((a, b) => a.created - b.created);
+      const merges = taskMerges.filter((p) => readBranch(p.head).id === t.id).sort((a, b) => a.mergedAt - b.mergedAt);
+      const merge = merges[merges.length - 1];
+      const open = s.open.find((p) => readBranch(p.head) && readBranch(p.head).id === t.id);
+      return [t.id, {
+        start: sessions.length ? sessions[0].created : null,
+        end: merge ? merge.mergedAt : null,
+        modes: sessions.map((r) => r.mode),
+        pull: merge ? merge.number : open ? open.number : null,
+      }];
+    })),
+    planPull: s.planPull,
+    elapsedMs: Math.max(0, (complete ? Math.max(...taskMerges.map((p) => p.mergedAt)) : s.now) - s.startTime),
+  };
+  const body = dashboardBody(s.slug, s.tasks, new Map(s.tasks.map((t) => [t.id, stateOf(t)])), facts);
   const state = complete ? 'closed' : 'open';
   if (!s.dashboard) {
     actions.push({ kind: 'open-dashboard', body, closed: complete });
@@ -284,10 +341,9 @@ function planPass(s, caps, actions) {
 
   // 5. The sprint ends when every task is done.
   if (complete) {
-    const tasks = s.merged.filter((p) => readBranch(p.head));
     actions.push({
       kind: 'complete',
-      manualTests: tasks.flatMap((p) => manualTests(p.body).map((line) => `${line} (#${p.number})`)),
+      manualTests: taskMerges.flatMap((p) => manualTests(p.body).map((line) => `${line} (#${p.number})`)),
       minor: s.merged.some((p) => p.labels.includes('minor')),
       since: s.startSha,
     });
@@ -345,11 +401,17 @@ async function listIssues(gh, label, state, since = null) {
   return items.filter((i) => !i.pull_request);
 }
 
+// The number GitHub's squash merge ends a commit's subject with, or null.
+function pullOf(subject) {
+  const match = /\(#([0-9]+)\)$/.exec(subject);
+  return match ? Number(match[1]) : null;
+}
+
 function startOf(rev, slug) {
-  const [sha, date] = plan.git(['log', '--diff-filter=A', '-1', '--format=%H %cI', rev, '--', `${plan.ROOT}${slug}/sprint.md`]).trim().split(' ');
+  const [sha, date, ...subject] = plan.git(['log', '--diff-filter=A', '-1', '--format=%H %cI %s', rev, '--', `${plan.ROOT}${slug}/sprint.md`]).trim().split(' ');
   const time = Date.parse(date);
   if (Number.isNaN(time)) throw new plan.CannotRun(`no commit on ${rev} adds ${plan.ROOT}${slug}/sprint.md`);
-  return { sha, time };
+  return { sha, time, pull: pullOf(subject.join(' ')) };
 }
 
 async function activeSprints(gh, rev, at = Date.now()) {
@@ -370,7 +432,7 @@ async function mergedSince(gh, since) {
     (page) => Date.parse(page[page.length - 1].updated_at) < since);
   return pulls
     .filter((p) => p.merged_at && Date.parse(p.merged_at) >= since && ownHead(gh, p))
-    .map((p) => ({ number: p.number, head: p.head.ref, body: p.body, labels: p.labels.map((l) => l.name) }));
+    .map((p) => ({ number: p.number, head: p.head.ref, body: p.body, labels: p.labels.map((l) => l.name), mergedAt: Date.parse(p.merged_at) }));
 }
 
 async function readOpen(gh, slug, ids) {
@@ -400,7 +462,7 @@ async function readOpen(gh, slug, ids) {
 
 async function readState(gh, slug, files) {
   const parsed = plan.parseSprint(files, plan.prefixesAt('HEAD'));
-  const { sha: startSha, time: startTime } = startOf('HEAD', slug);
+  const { sha: startSha, time: startTime, pull: planPull } = startOf('HEAD', slug);
   const ids = new Set(parsed.tasks.map((t) => t.id));
   // An open halt issue counts however old it is; GitHub's since reads the
   // update time, so only the closed list takes it.
@@ -416,6 +478,9 @@ async function readState(gh, slug, files) {
     tasks: parsed.tasks,
     errors: parsed.errors,
     startSha,
+    startTime,
+    planPull,
+    now: Date.now(),
     budgetStart: Math.max(startTime, ...resumed),
     haltOpen,
     // A dashboard is updated after the sprint started, and every closed
@@ -575,4 +640,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { decide, act, dashboardBody, halt, activeSprints, checkNewSprint, manualTests, parseRunTitle, mergedSince, readOpen, PageFull, CAPS };
+module.exports = { decide, act, dashboardBody, easternMinute, elapsedText, pullOf, halt, activeSprints, checkNewSprint, manualTests, parseRunTitle, mergedSince, readOpen, PageFull, CAPS };
