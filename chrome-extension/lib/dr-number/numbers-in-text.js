@@ -321,9 +321,10 @@ function touchesSwitchedOffSign(text, match, options) {
 const SUFFIX_FOLLOWS_RE = new RegExp('^' + SUFFIX_TOKEN + '(?![A-Za-z])');
 
 // Off: a currency amount with a magnitude suffix ("$1.2m") takes no currency
-// padding. On, it takes padding too ("$1.20m"). It is a constant in the number library, not a
-// setting in the settings contract, because no control sets it and the
-// extension, the Sheets library, and the plugin all read this file.
+// padding. On, it takes padding too ("$1.20m"). The switch is a constant in
+// the number library, not a setting in the settings contract, because no
+// control sets it and the extension, the Sheets library, and the plugin all
+// read this file.
 const PAD_SUFFIXED_CURRENCY = false;
 
 /**
