@@ -1704,7 +1704,7 @@ const PLACEMENT_TABLE_RECT = { top: 200, bottom: 500, left: 100, right: 900, wid
     [{ tag: 'td', text: '8,584,629' }, { tag: 'td', text: '286' }],
   ]);
 
-  // Establish this table as the active one, so the press is an unmoved one.
+  // Establish this table as the active one, so the press is a press on the active table.
   activeTable = table;
 
   // Click should publish intent:toggleTable, which writes the table's
