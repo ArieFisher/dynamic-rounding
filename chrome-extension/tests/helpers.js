@@ -447,9 +447,21 @@ function tablePillboxButtons(views) {
 
 const tablePillboxes = tablePillboxButtons(tablePillboxViews);
 
+// Plants button as the table's table pillbox, positions it, and removes the
+// planted record again, with the placement checks' wait.
+function positionPlantedTablePillbox(table, button) {
+  tablePillboxes.set(table, button);
+  try {
+    positionTablePillbox(table);
+  } finally {
+    clearTimeout(tablePillboxViews.get(table).checkTimer);
+    tablePillboxes.delete(table);
+  }
+}
+
 /**
  * Inject a fake entry into the table pillbox view's records so that
- * syncTablePillbox can find the button for this table.
+ * redrawTablePillbox can find the button for this table.
  *
  * Returns a minimal button stub that supports setAttribute/getAttribute/classList
  * and addEventListener, matching the new dr-ext-table-pillbox button shape.
@@ -462,7 +474,7 @@ function injectTablePillboxEntry(table) {
 
 /**
  * Build a minimal button stub that supports the interface used by
- * syncTablePillbox, createTablePillbox, and test event dispatch.
+ * redrawTablePillbox, createTablePillbox, and test event dispatch.
  */
 function makeMockButton() {
   const attrs = {};
@@ -1554,7 +1566,7 @@ function makeE2EGridWrapper(rowData) {
     return [];
   };
 
-  // Override wrapper querySelector so showsSimplified / syncTablePillbox do not throw.
+  // Override wrapper querySelector so showsSimplified / redrawTablePillbox do not throw.
   grid.wrapperEl.querySelector = function(sel) {
     if (sel === '.dr-ext-rounded') {
       return allCells.find(function(c) { return c.classList.contains('dr-ext-rounded'); }) || null;

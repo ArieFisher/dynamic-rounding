@@ -6,11 +6,10 @@
  * walk that content.js also calls, and the flash and pulse highlights.
  *
  * Module-level state here is drawing state only: button elements, resize
- * observers, per-table placement fields (lastSpot, checksRun, faultCodes,
- * checkTimer), and once-only flags. The registry and the active table are held
- * in DR_MODEL (app/model.js). On a press, this view publishes
- * intent:toggleTable on DR_BUS for the controller in content.js; when a
- * placement check fails, it publishes state:placementFault. Apart from the
+ * observers, per-table placement fields, and once-only flags. The registry and
+ * the active table are held in DR_MODEL (app/model.js). On a press, this view
+ * publishes intent:toggleTable on DR_BUS for the controller in content.js; when
+ * a placement check fails, it publishes state:placementFault. Apart from the
  * settings notice subscription below, every other load-time listener this view
  * needs is wired in content.js, which loads after this file.
  */
@@ -35,8 +34,9 @@ const TABLE_PILLBOX_AUTO_COLLAPSE_MS = 3000;
 // 100 ancestors deep. Ancestors past the cap count as cutting off nothing, and
 // the placement record leaves them out of its chain.
 const TABLE_PILLBOX_CLIP_WALK_CAP = 100;
-// The view places the table pillbox after this wait, so the page's entrance
-// animations and centering have run before it measures the table's box.
+// The resize observer places the table pillbox when its observation starts,
+// and the view places it again after this wait, once the page's entrance
+// animations and centering have run.
 const TABLE_PILLBOX_POSITION_DELAY_MS = 150;
 // Must stay longer than both runs of the drExtRangePulse animation, so the
 // animation ends first.
@@ -55,7 +55,7 @@ const PLACEMENT_CHECKS_PER_TABLE = 20;
 // before the first. faultCodes holds the codes already published for the table.
 const tablePillboxViews = new WeakMap();
 
-function syncTablePillbox(table) {
+function redrawTablePillbox(table) {
   const view = tablePillboxViews.get(table);
   if (!view) return;
   view.button.setAttribute('aria-pressed', DR_MODEL.isTableOn(table) ? 'true' : 'false');
@@ -77,7 +77,7 @@ function removeTablePillbox(table) {
 // controller applies the written settings.
 DR_BUS.subscribe('state:settingsChanged', () => {
   const active = DR_MODEL.getActiveTable();
-  if (active) syncTablePillbox(active);
+  if (active) redrawTablePillbox(active);
 });
 
 function appendStyleSheet(cssText) {
@@ -115,7 +115,6 @@ function ensureTablePillboxStyleInjected() {
       background: transparent;
       border: 0;
       cursor: pointer;
-      vertical-align: top;
       -webkit-tap-highlight-color: transparent;
     }
     .dr-ext-table-pillbox-dot {
@@ -152,12 +151,10 @@ function ensureTablePillboxStyleInjected() {
   tablePillboxStyleInjected = true;
 }
 
-// isTablePillboxSpotClipped and readTablePillboxPlacement pass a table;
-// nearestTableElementAround and readElementChain in content.js pass the
-// right-clicked element. The walk follows parentElement alone, so it ends at a
-// shadow root, and it stops at the page body, whose overflow the window scroll
-// covers. Returns true when the cap left ancestors unread. It builds no list,
-// because positionTablePillbox calls it on every scroll.
+// The walk follows parentElement alone, so it ends at a shadow root, and it
+// stops at the page body, whose overflow the window scroll covers. Returns true
+// when the cap left ancestors unread. It builds no list, because
+// positionTablePillbox calls it on every scroll.
 function walkClipAncestors(start, visit) {
   let el = start.parentElement;
   for (let i = 0; el && el !== document.body; i++) {
@@ -217,13 +214,16 @@ function computeTablePillboxPlacement(table) {
   return { rect, spotX, spotY, hiddenReason };
 }
 
-function positionTablePillbox(table, button) {
-  const { spotX, spotY, hiddenReason } = computeTablePillboxPlacement(table);
+// A settings write can register a table that has no table pillbox, and the
+// create-time wait can end after removeTablePillbox, so the function skips a
+// table with no view.
+function positionTablePillbox(table) {
   const view = tablePillboxViews.get(table);
-  if (view) {
-    view.lastSpot = { x: spotX, y: spotY };
-    schedulePlacementChecks(table, view);
-  }
+  if (!view) return;
+  const { button } = view;
+  const { spotX, spotY, hiddenReason } = computeTablePillboxPlacement(table);
+  view.lastSpot = { x: spotX, y: spotY };
+  schedulePlacementChecks(table, view);
   if (hiddenReason) {
     button.style.display = 'none';
     return;
@@ -266,8 +266,9 @@ function findPlacementFaultCodes(table, view) {
     return codes;
   }
   if (hiddenReason || button.style.display === 'none') return codes;
-  // The dot sits at the top-left of the button's padding, so its centre is
-  // fixed whether or not the button is expanded.
+  // The dot's top-left corner sits at the button's padding whether or not the
+  // button is expanded, so the collapsed dot's centre, read here, stays on the
+  // dot.
   const box = button.getBoundingClientRect();
   const dotX = box.left + TABLE_PILLBOX_HIT_PAD_PX + TABLE_PILLBOX_DOT_PX / 2;
   const dotY = box.top + TABLE_PILLBOX_HIT_PAD_PX + TABLE_PILLBOX_DOT_PX / 2;
@@ -285,12 +286,12 @@ function runPlacementChecks(table) {
   if (!view) return;
   view.checkTimer = null;
   view.checksRun++;
+  // A table outside the registry has no place, and the capture would name the
+  // table under the last right-click instead.
+  const place = DR_MODEL.getRegisteredTables().indexOf(table);
   for (const code of findPlacementFaultCodes(table, view)) {
     if (view.faultCodes.has(code)) continue;
     view.faultCodes.add(code);
-    // A table outside the registry has no place, and the capture would name
-    // the table under the last right-click instead.
-    const place = DR_MODEL.getRegisteredTables().indexOf(table);
     if (place !== -1) DR_BUS.publish('state:placementFault', { code, place });
   }
 }
@@ -301,9 +302,10 @@ function plainBox(rect) {
 
 // The placement record of one table, read at capture time: the view's
 // computation now, beside the spot and the drawn box of the view's last
-// reposition. A table that moved with no reposition shows here as a spot
-// away from lastSpot. The chain's position values and
-// transform flags are read here alone, never on the scroll path.
+// reposition. docs/design.md ("A capture holds where its subject's table
+// pillbox goes and where the browser drew it") holds the reason. The chain's
+// position values and transform flags are read here alone, never on the scroll
+// path.
 function readTablePillboxPlacement(table) {
   const { rect, spotX, spotY, hiddenReason } = computeTablePillboxPlacement(table);
   const view = tablePillboxViews.get(table);
@@ -356,7 +358,7 @@ function createTablePillbox(table) {
   (document.body || document.documentElement).appendChild(button);
 
   setTimeout(() => {
-    positionTablePillbox(table, button);
+    positionTablePillbox(table);
   }, TABLE_PILLBOX_POSITION_DELAY_MS);
 
   let pointerType = '';
@@ -364,13 +366,13 @@ function createTablePillbox(table) {
     pointerType = e.pointerType || '';
   });
 
-  let touchPenCollapseTimer = null;
+  let autoCollapseTimer = null;
 
   function scheduleAutoCollapse() {
-    clearTimeout(touchPenCollapseTimer);
-    touchPenCollapseTimer = setTimeout(() => {
+    clearTimeout(autoCollapseTimer);
+    autoCollapseTimer = setTimeout(() => {
       button.classList.remove('expanded');
-      touchPenCollapseTimer = null;
+      autoCollapseTimer = null;
     }, TABLE_PILLBOX_AUTO_COLLAPSE_MS);
   }
 
@@ -395,11 +397,10 @@ function createTablePillbox(table) {
   button.addEventListener('mousedown', (e) => e.stopPropagation());
 
   const resizeObserver = new ResizeObserver(() => {
-    positionTablePillbox(table, button);
+    positionTablePillbox(table);
   });
-  resizeObserver.observe(table);
-
   tablePillboxViews.set(table, { button, resizeObserver, checksRun: 0, faultCodes: new Set(), checkTimer: null });
+  resizeObserver.observe(table);
 
   if (!globalTapCollapseAdded) {
     globalTapCollapseAdded = true;
@@ -413,14 +414,9 @@ function createTablePillbox(table) {
   }
 }
 
-// A settings write can register a table that has no table pillbox, so the
-// walk skips a registered table with no button.
 function repositionAllTablePillboxes() {
   for (const table of DR_MODEL.getRegisteredTables()) {
-    const view = tablePillboxViews.get(table);
-    if (view) {
-      positionTablePillbox(table, view.button);
-    }
+    positionTablePillbox(table);
   }
 }
 
@@ -437,7 +433,7 @@ function tableOfTablePillbox(el) {
 // the scroll listener runs in the capture phase: it runs on a page area's
 // scroll as well as the window's.
 // The browser fires at most one scroll event per scrolling element per frame.
-function ensureScrollResizeListeners() {
+function addScrollResizeListeners() {
   window.addEventListener('scroll', repositionAllTablePillboxes, { capture: true, passive: true });
   window.addEventListener('resize', repositionAllTablePillboxes, { passive: true });
 }
@@ -519,20 +515,15 @@ function flashRangePulse(table, ranges) {
     if (rect.right  > right)  right  = rect.right;
   }
 
-  // Convert to absolute page coordinates so the overlay stays put on scrollable pages.
+  // Page coordinates, so the overlay stays put on scrollable pages.
   const { x: scrollX, y: scrollY } = windowScrollOffset();
-  const absTop    = top    + scrollY;
-  const absLeft   = left   + scrollX;
-  const width     = right  - left;
-  const height    = bottom - top;
-
   ensureHighlightStyleInjected();
   const overlay = document.createElement('div');
   overlay.className = 'dr-ext-range-pulse';
-  overlay.style.top    = absTop    + 'px';
-  overlay.style.left   = absLeft   + 'px';
-  overlay.style.width  = width  + 'px';
-  overlay.style.height = height + 'px';
+  overlay.style.top    = (top + scrollY) + 'px';
+  overlay.style.left   = (left + scrollX) + 'px';
+  overlay.style.width  = (right - left) + 'px';
+  overlay.style.height = (bottom - top) + 'px';
 
   // The timeout removes the overlay when animationend never fires.
   const cleanup = () => {

@@ -33,15 +33,15 @@
   // Re-set guard so later paths do not re-inject against the real (absent) DOM.
   highlightStyleInjected = true;
 
-  eq('rangePulse CSS: animation duration is 0.6s',
+  eq('pulse style: animation duration is 0.6s',
     capturedCss !== null && capturedCss.includes('0.6s'), true);
 
   // The animation shorthand for .dr-ext-range-pulse should end with iteration-count 2.
   const animLine = capturedCss && (capturedCss.match(/animation:\s*drExtRangePulse[^;]+;/) || [])[0];
-  eq('rangePulse CSS: iteration count is 2 (two cycles = ~1.2s total)',
+  eq('pulse style: iteration count is 2 (two cycles = ~1.2s total)',
     !!(animLine && /\s2\s*;$/.test(animLine.trim())), true);
 
-  eq('rangePulse CSS: highlight styles define .dr-ext-active-flash',
+  eq('pulse style: highlight styles define .dr-ext-active-flash',
     capturedCss !== null && capturedCss.includes('dr-ext-active-flash'), true);
 
   // The comment in ensureHighlightStyleInjected in table-pillbox-view.js holds
@@ -52,7 +52,7 @@
   const flashOffsets = flashKeyframes
     ? Array.from(flashKeyframes.matchAll(/outline-offset:\s*(-?\d+)px/g), (m) => Number(m[1]))
     : [];
-  eq('rangePulse CSS: the whole-table pulse outline sits inside the table edge',
+  eq('pulse style: the whole-table pulse outline sits inside the table edge',
     flashOffsets.length > 0 && flashOffsets.every((px) => px < 0), true);
 })();
 
@@ -175,7 +175,7 @@
     configurable: true,
   });
 
-  // Inject a table pillbox entry (proper button stub) so syncTablePillbox does not crash
+  // Inject a table pillbox entry (proper button stub) so redrawTablePillbox does not crash
   injectTablePillboxEntry(table);
 
   resetTable(table);
@@ -212,7 +212,7 @@
     }
     if (on) DR_MODEL.setTableSettings(table, { enabled: true }, 'page');
 
-    syncTablePillbox(table);
+    redrawTablePillbox(table);
     eq(`table-pillbox: ${name} sets aria-pressed="${expected}"`,
       button.getAttribute('aria-pressed'), expected);
   }
@@ -220,12 +220,12 @@
 
 // --- A redraw of a table with no table pillbox ---
 
-(function tablePillbox_syncTablePillbox_noEntryIsNoop() {
+(function tablePillbox_redrawTablePillbox_noEntryIsNoop() {
   const table = makeTablePillboxTestTable([{ tag: 'td', text: '1,000' }]);
   // No injectTablePillboxEntry call — tablePillboxes has no entry for this table.
   // Should not throw.
   let threw = false;
-  try { syncTablePillbox(table); } catch (e) { threw = true; }
+  try { redrawTablePillbox(table); } catch (e) { threw = true; }
   eq('table-pillbox: a redraw of a table with no table pillbox throws nothing',
     threw, false);
 })();
@@ -290,7 +290,7 @@
     tablePillboxes.has(table), true);
 })();
 
-// --- Table pillbox position at rest, window scroll 0 ---
+// --- Table pillbox position under a window scroll ---
 // button left/top place the dot's bottom-right at
 //   dot.bottom = rect.top  + scrollY + TABLE_PILLBOX_DOT_OVERLAP_PX
 //   dot.right  = rect.right + scrollX + TABLE_PILLBOX_DOT_OVERHANG_PX
@@ -302,72 +302,45 @@
 // One padding term per axis, not two.
 // All arithmetic is done in terms of the exposed globalThis constants.
 
-(function tablePillbox_positionTablePillbox_anchorGeometry_noScroll() {
+(function tablePillbox_positionTablePillbox_anchorGeometry() {
   const tableRect = { top: 100, right: 500, bottom: 200, left: 100, width: 400, height: 100 };
   const table = { getBoundingClientRect() { return tableRect; } };
-  const buttonEl = { style: {} };
+  const cases = [
+    { name: 'scroll 0', scrollX: 0, scrollY: 0 },
+    { name: 'scroll 200, 300', scrollX: 200, scrollY: 300 },
+  ];
+  for (const { name, scrollX, scrollY } of cases) {
+    const buttonEl = { style: {} };
+    const origScrollX = global.window.scrollX;
+    const origScrollY = global.window.scrollY;
+    global.window.scrollX = scrollX;
+    global.window.scrollY = scrollY;
+    try {
+      positionPlantedTablePillbox(table, buttonEl);
+    } finally {
+      global.window.scrollX = origScrollX;
+      global.window.scrollY = origScrollY;
+    }
 
-  const origScrollX = global.window.scrollX;
-  const origScrollY = global.window.scrollY;
-  global.window.scrollX = 0;
-  global.window.scrollY = 0;
+    const left = parseFloat(buttonEl.style.left);
+    const top  = parseFloat(buttonEl.style.top);
 
-  positionTablePillbox(table, buttonEl);
+    eq(`table pillbox position (${name}): button left = table right + scroll + overhang - dot - padding`,
+      left, (tableRect.right + scrollX + TABLE_PILLBOX_DOT_OVERHANG_PX) - TABLE_PILLBOX_DOT_PX - TABLE_PILLBOX_HIT_PAD_PX);
+    eq(`table pillbox position (${name}): button top = table top + scroll + overlap - dot - padding`,
+      top, (tableRect.top + scrollY + TABLE_PILLBOX_DOT_OVERLAP_PX) - TABLE_PILLBOX_DOT_PX - TABLE_PILLBOX_HIT_PAD_PX);
 
-  global.window.scrollX = origScrollX;
-  global.window.scrollY = origScrollY;
-
-  const left = parseFloat(buttonEl.style.left);
-  const top  = parseFloat(buttonEl.style.top);
-
-  const expectedLeft = (tableRect.right + 0 + TABLE_PILLBOX_DOT_OVERHANG_PX) - TABLE_PILLBOX_DOT_PX - TABLE_PILLBOX_HIT_PAD_PX;
-  const expectedTop  = (tableRect.top   + 0 + TABLE_PILLBOX_DOT_OVERLAP_PX)  - TABLE_PILLBOX_DOT_PX - TABLE_PILLBOX_HIT_PAD_PX;
-
-  eq('table pillbox position (scroll 0): button left = table right + overhang - dot - padding',
-    left, expectedLeft);
-  eq('table pillbox position (scroll 0): button top = table top + overlap - dot - padding',
-    top, expectedTop);
-
-  // Cross-check: derive the dot's bottom-right edges from the button offset
-  // and assert they sit at the spec-defined anchor. dot.right (document) =
-  // button.left + (button width) - padding-right = button.left + DOT + PAD.
-  // dot.bottom (document) = button.top + padding-top + DOT.
-  const dotRight  = left + TABLE_PILLBOX_DOT_PX + TABLE_PILLBOX_HIT_PAD_PX;
-  const dotBottom = top  + TABLE_PILLBOX_HIT_PAD_PX + TABLE_PILLBOX_DOT_PX;
-  eq('table pillbox position (scroll 0): the dot\'s right edge sits the overhang past the table\'s right edge',
-    dotRight, tableRect.right + TABLE_PILLBOX_DOT_OVERHANG_PX);
-  eq('table pillbox position (scroll 0): the dot\'s bottom edge sits the overlap below the table\'s top edge',
-    dotBottom, tableRect.top + TABLE_PILLBOX_DOT_OVERLAP_PX);
-})();
-
-// --- Table pillbox position with window scroll 200, 300 ---
-// scrollX=200, scrollY=300 should shift both axes accordingly.
-
-(function tablePillbox_positionTablePillbox_anchorGeometry_withScroll() {
-  const tableRect = { top: 100, right: 500, bottom: 200, left: 100, width: 400, height: 100 };
-  const table = { getBoundingClientRect() { return tableRect; } };
-  const buttonEl = { style: {} };
-
-  const origScrollX = global.window.scrollX;
-  const origScrollY = global.window.scrollY;
-  global.window.scrollX = 200;
-  global.window.scrollY = 300;
-
-  positionTablePillbox(table, buttonEl);
-
-  global.window.scrollX = origScrollX;
-  global.window.scrollY = origScrollY;
-
-  const left = parseFloat(buttonEl.style.left);
-  const top  = parseFloat(buttonEl.style.top);
-
-  const expectedLeft = (tableRect.right + 200 + TABLE_PILLBOX_DOT_OVERHANG_PX) - TABLE_PILLBOX_DOT_PX - TABLE_PILLBOX_HIT_PAD_PX;
-  const expectedTop  = (tableRect.top   + 300 + TABLE_PILLBOX_DOT_OVERLAP_PX)  - TABLE_PILLBOX_DOT_PX - TABLE_PILLBOX_HIT_PAD_PX;
-
-  eq('table pillbox position (scroll 200, 300): button left includes the 200 px scroll',
-    left, expectedLeft);
-  eq('table pillbox position (scroll 200, 300): button top includes the 300 px scroll',
-    top, expectedTop);
+    // Cross-check: derive the dot's bottom-right edges from the button offset
+    // and assert they sit at the spec-defined anchor. dot.right (document) =
+    // button.left + (button width) - padding-right = button.left + DOT + PAD.
+    // dot.bottom (document) = button.top + padding-top + DOT.
+    const dotRight  = left + TABLE_PILLBOX_DOT_PX + TABLE_PILLBOX_HIT_PAD_PX;
+    const dotBottom = top  + TABLE_PILLBOX_HIT_PAD_PX + TABLE_PILLBOX_DOT_PX;
+    eq(`table pillbox position (${name}): the dot's right edge sits the overhang past the table's right edge`,
+      dotRight, tableRect.right + scrollX + TABLE_PILLBOX_DOT_OVERHANG_PX);
+    eq(`table pillbox position (${name}): the dot's bottom edge sits the overlap below the table's top edge`,
+      dotBottom, tableRect.top + scrollY + TABLE_PILLBOX_DOT_OVERLAP_PX);
+  }
 })();
 
 // --- The two directions of a press ---
@@ -523,7 +496,7 @@
   buttonEl.dispatchEvent({ type: 'pointerdown', pointerType: 'mouse', stopPropagation() {} });
 
   // Pre-condition: the table shows rounded cells, so the press restores the
-  // originals and syncTablePillbox ends at aria-pressed="false".
+  // originals and redrawTablePillbox ends at aria-pressed="false".
   table._cells[0].classList.add('dr-ext-rounded');
   const cell = table._cells[0];
   let htmlVal = cell.innerHTML || '50000';
@@ -629,7 +602,7 @@
     const table = { getBoundingClientRect() { return box; } };
     const buttonEl = { style: {} };
     try {
-      positionTablePillbox(table, buttonEl);
+      positionPlantedTablePillbox(table, buttonEl);
     } finally {
       global.window.getComputedStyle = origGetComputedStyle;
       global.window.scrollX = origScrollX;
@@ -645,8 +618,9 @@
 //
 // The comment on isTablePillboxSpotClipped in table-pillbox-view.js holds the
 // reason the table pillbox hides while its spot is cut off. The dot's centre
-// sits TABLE_PILLBOX_DOT_PX / 2 inside the table's top-right corner, less the
-// overhang and overlap.
+// sits TABLE_PILLBOX_DOT_PX / 2 - TABLE_PILLBOX_DOT_OVERHANG_PX inside the
+// table's right edge and TABLE_PILLBOX_DOT_OVERLAP_PX - TABLE_PILLBOX_DOT_PX / 2
+// below its top edge.
 
 // Builds table → ancestors[0] → ancestors[1] → … → body. Each ancestor spec
 // holds its overflow on both axes and its box.
@@ -694,29 +668,29 @@ function withClipChain(ancestorSpecs, tableRect, fn) {
 
 // The scrolling page area spans 100 to 700 down the screen. The dot's centre
 // sits 3 px below the table's top edge.
-const CLIP_PANEL_BOX = { top: 100, bottom: 700, left: 0, right: 1000, width: 1000, height: 600 };
+const PAGE_AREA_BOX = { top: 100, bottom: 700, left: 0, right: 1000, width: 1000, height: 600 };
 
 (function clipGate_hidesWhenSpotOutsideClippingAncestor() {
   const cases = [
     {
-      name: 'clipGate: a table whose top scrolled above its scrolling area hides its table pillbox',
-      ancestors: [{ overflowX: 'hidden', overflowY: 'auto', box: CLIP_PANEL_BOX }],
+      name: 'cut-off spot: a table whose top scrolled above its page area hides its table pillbox',
+      ancestors: [{ overflowX: 'hidden', overflowY: 'auto', box: PAGE_AREA_BOX }],
       tableRect: { top: 40, bottom: 400, left: 100, right: 900, width: 800, height: 360 },
       expectedDisplay: 'none',
     },
     {
-      name: 'clipGate: a table below its scrolling area\'s bottom edge hides its table pillbox',
-      ancestors: [{ overflowX: 'hidden', overflowY: 'auto', box: CLIP_PANEL_BOX }],
+      name: 'cut-off spot: a table below its page area\'s bottom edge hides its table pillbox',
+      ancestors: [{ overflowX: 'hidden', overflowY: 'auto', box: PAGE_AREA_BOX }],
       tableRect: { top: 900, bottom: 1300, left: 100, right: 900, width: 800, height: 400 },
       expectedDisplay: 'none',
     },
     {
       // A box that scrolls sideways around a table wider than it, inside a page
       // area that scrolls down. The table's top is in view; its right edge is not.
-      name: 'clipGate: a wide table whose right edge sits past its sideways-scrolling box hides its table pillbox',
+      name: 'cut-off spot: a wide table whose right edge sits past its sideways-scrolling box hides its table pillbox',
       ancestors: [
         { overflowX: 'auto', overflowY: 'hidden', box: { top: 150, bottom: 450, left: 50, right: 650, width: 600, height: 300 } },
-        { overflowX: 'hidden', overflowY: 'auto', box: CLIP_PANEL_BOX },
+        { overflowX: 'hidden', overflowY: 'auto', box: PAGE_AREA_BOX },
       ],
       tableRect: { top: 150, bottom: 450, left: 50, right: 1250, width: 1200, height: 300 },
       expectedDisplay: 'none',
@@ -725,14 +699,14 @@ const CLIP_PANEL_BOX = { top: 100, bottom: 700, left: 0, right: 1000, width: 100
       // The ancestor cuts off sideways only; the table's top sits above it, on
       // the axis the ancestor leaves open. A browser keeps one axis visible only
       // beside clip: it computes visible beside hidden, scroll, or auto as auto.
-      name: 'clipGate: an ancestor that cuts off one axis never hides the table pillbox on the other',
-      ancestors: [{ overflowX: 'clip', overflowY: 'visible', box: CLIP_PANEL_BOX }],
+      name: 'cut-off spot: an ancestor that cuts off one axis never hides the table pillbox on the other',
+      ancestors: [{ overflowX: 'clip', overflowY: 'visible', box: PAGE_AREA_BOX }],
       tableRect: { top: 40, bottom: 400, left: 100, right: 900, width: 800, height: 360 },
       expectedDisplay: '',
     },
     {
-      name: 'clipGate: an ancestor that cuts off nothing never hides the table pillbox',
-      ancestors: [{ overflowX: 'visible', overflowY: 'visible', box: CLIP_PANEL_BOX }],
+      name: 'cut-off spot: an ancestor that cuts off nothing never hides the table pillbox',
+      ancestors: [{ overflowX: 'visible', overflowY: 'visible', box: PAGE_AREA_BOX }],
       tableRect: { top: 40, bottom: 400, left: 100, right: 900, width: 800, height: 360 },
       expectedDisplay: '',
     },
@@ -740,7 +714,7 @@ const CLIP_PANEL_BOX = { top: 100, bottom: 700, left: 0, right: 1000, width: 100
   for (const { name, ancestors, tableRect, expectedDisplay } of cases) {
     withClipChain(ancestors, tableRect, ({ table }) => {
       const buttonEl = { style: {} };
-      positionTablePillbox(table, buttonEl);
+      positionPlantedTablePillbox(table, buttonEl);
       eq(name, buttonEl.style.display, expectedDisplay);
     });
   }
@@ -749,14 +723,14 @@ const CLIP_PANEL_BOX = { top: 100, bottom: 700, left: 0, right: 1000, width: 100
 (function clipGate_tableTopInsideArea_shownAndPlaced() {
   const tableRect = { top: 200, bottom: 500, left: 100, right: 900, width: 800, height: 300 };
   withClipChain(
-    [{ overflowX: 'hidden', overflowY: 'auto', box: CLIP_PANEL_BOX }],
+    [{ overflowX: 'hidden', overflowY: 'auto', box: PAGE_AREA_BOX }],
     tableRect,
     ({ table }) => {
       const buttonEl = { style: {} };
-      positionTablePillbox(table, buttonEl);
-      eq('clipGate: a table whose top sits inside its scrolling area shows its table pillbox',
+      positionPlantedTablePillbox(table, buttonEl);
+      eq('cut-off spot: a table whose top sits inside its page area shows its table pillbox',
         buttonEl.style.display, '');
-      eq('clipGate: that table pillbox sits at the table\'s top-right corner',
+      eq('cut-off spot: that table pillbox sits at the table\'s top-right corner',
         [parseFloat(buttonEl.style.left), parseFloat(buttonEl.style.top)],
         [tableRect.right + TABLE_PILLBOX_DOT_OVERHANG_PX - TABLE_PILLBOX_DOT_PX - TABLE_PILLBOX_HIT_PAD_PX,
          tableRect.top + TABLE_PILLBOX_DOT_OVERLAP_PX - TABLE_PILLBOX_DOT_PX - TABLE_PILLBOX_HIT_PAD_PX]);
@@ -768,13 +742,13 @@ const CLIP_PANEL_BOX = { top: 100, bottom: 700, left: 0, right: 1000, width: 100
   // never reads either: a body set to cut off its content hides nothing.
   withClipChain([], { top: 40, bottom: 400, left: 100, right: 900, width: 800, height: 360 },
     ({ table, body, styleReads }) => {
-      body._spec = { overflowX: 'hidden', overflowY: 'hidden', box: CLIP_PANEL_BOX };
-      body.getBoundingClientRect = () => CLIP_PANEL_BOX;
+      body._spec = { overflowX: 'hidden', overflowY: 'hidden', box: PAGE_AREA_BOX };
+      body.getBoundingClientRect = () => PAGE_AREA_BOX;
       const buttonEl = { style: {} };
-      positionTablePillbox(table, buttonEl);
-      eq('clipGate: the walk stops at the page body, so the body\'s overflow hides nothing',
+      positionPlantedTablePillbox(table, buttonEl);
+      eq('cut-off spot: the walk stops at the page body, so the body\'s overflow hides nothing',
         buttonEl.style.display, '');
-      eq('clipGate: the walk never reads the page body\'s style',
+      eq('cut-off spot: the walk never reads the page body\'s style',
         styleReads.includes(body), false);
     });
 })();
@@ -782,13 +756,13 @@ const CLIP_PANEL_BOX = { top: 100, bottom: 700, left: 0, right: 1000, width: 100
 (function clipGate_walkStopsAtTheFirstBoxThatCutsOffTheSpot() {
   withClipChain(
     [
-      { overflowX: 'hidden', overflowY: 'auto', box: CLIP_PANEL_BOX },
-      { overflowX: 'hidden', overflowY: 'auto', box: CLIP_PANEL_BOX },
+      { overflowX: 'hidden', overflowY: 'auto', box: PAGE_AREA_BOX },
+      { overflowX: 'hidden', overflowY: 'auto', box: PAGE_AREA_BOX },
     ],
     { top: 40, bottom: 400, left: 100, right: 900, width: 800, height: 360 },
     ({ table, ancestors, styleReads }) => {
-      positionTablePillbox(table, { style: {} });
-      eq('clipGate: the walk reads no ancestor past the first box that cuts off the spot',
+      positionPlantedTablePillbox(table, { style: {} });
+      eq('cut-off spot: the walk reads no ancestor past the first box that cuts off the spot',
         styleReads.includes(ancestors[1]), false);
     });
 })();
@@ -796,15 +770,15 @@ const CLIP_PANEL_BOX = { top: 100, bottom: 700, left: 0, right: 1000, width: 100
 (function clipGate_walkCap() {
   // TABLE_PILLBOX_CLIP_WALK_CAP plain ancestors, then one that would hide the
   // table pillbox. The walk stops at the cap and never reaches it.
-  const plain = Array.from({ length: TABLE_PILLBOX_CLIP_WALK_CAP }, () => ({ box: CLIP_PANEL_BOX }));
-  const specs = plain.concat([{ overflowX: 'hidden', overflowY: 'auto', box: CLIP_PANEL_BOX }]);
+  const plain = Array.from({ length: TABLE_PILLBOX_CLIP_WALK_CAP }, () => ({ box: PAGE_AREA_BOX }));
+  const specs = plain.concat([{ overflowX: 'hidden', overflowY: 'auto', box: PAGE_AREA_BOX }]);
   withClipChain(specs, { top: 40, bottom: 400, left: 100, right: 900, width: 800, height: 360 },
     ({ table, ancestors, styleReads }) => {
       const buttonEl = { style: {} };
-      positionTablePillbox(table, buttonEl);
-      eq('clipGate: an ancestor past the walk cap hides nothing',
+      positionPlantedTablePillbox(table, buttonEl);
+      eq('cut-off spot: an ancestor past the walk cap hides nothing',
         buttonEl.style.display, '');
-      eq('clipGate: the walk reads no ancestor past the cap',
+      eq('cut-off spot: the walk reads no ancestor past the cap',
         styleReads.includes(ancestors[TABLE_PILLBOX_CLIP_WALK_CAP]), false);
     });
 })();
@@ -837,7 +811,7 @@ function positionAndReadPlacement(table) {
   const button = makeDrawnButton();
   tablePillboxes.set(table, button);
   try {
-    positionTablePillbox(table, button);
+    positionTablePillbox(table);
     return { button, record: readTablePillboxPlacement(table) };
   } finally {
     tablePillboxes.delete(table);
@@ -856,7 +830,7 @@ const PLACEMENT_TABLE_RECT = { top: 200, bottom: 500, left: 100, right: 900, wid
 (function placementRecord_shownTableHoldsEveryField() {
   withClipChain(
     [
-      { overflowX: 'hidden', overflowY: 'auto', position: 'relative', transform: 'matrix(1, 0, 0, 1, 0, 0)', box: CLIP_PANEL_BOX },
+      { overflowX: 'hidden', overflowY: 'auto', position: 'relative', transform: 'matrix(1, 0, 0, 1, 0, 0)', box: PAGE_AREA_BOX },
       { box: { top: 0, left: 0, width: 1200, height: 900 } },
     ],
     PLACEMENT_TABLE_RECT,
@@ -902,7 +876,7 @@ const PLACEMENT_TABLE_RECT = { top: 200, bottom: 500, left: 100, right: 900, wid
     reason: 'clipped', display: 'none' },
 ].forEach((testCase) => {
   withClipChain(
-    [{ overflowX: 'hidden', overflowY: 'auto', box: CLIP_PANEL_BOX }],
+    [{ overflowX: 'hidden', overflowY: 'auto', box: PAGE_AREA_BOX }],
     testCase.tableRect,
     ({ table }) => {
       table._spec = testCase.tableSpec;
@@ -940,7 +914,7 @@ const PLACEMENT_TABLE_RECT = { top: 200, bottom: 500, left: 100, right: 900, wid
     const button = makeDrawnButton();
     tablePillboxes.set(table, button);
     try {
-      positionTablePillbox(table, button);
+      positionTablePillbox(table);
       tableRect.top += 40;
       const record = readTablePillboxPlacement(table);
       eq('placement record: a table that moved 40 px down with no reposition records a drawn dot 40 px above the spot',
@@ -957,7 +931,7 @@ const PLACEMENT_TABLE_RECT = { top: 200, bottom: 500, left: 100, right: 900, wid
     const button = makeDrawnButton();
     tablePillboxes.set(table, button);
     try {
-      positionTablePillbox(table, button);
+      positionTablePillbox(table);
       const before = readTablePillboxPlacement(table).spot;
       tableRect.top += 40;
       const record = readTablePillboxPlacement(table);
@@ -1005,7 +979,7 @@ const PLACEMENT_TABLE_RECT = { top: 200, bottom: 500, left: 100, right: 900, wid
 })();
 
 (function placementRecord_chainStopsAtTheWalkCap() {
-  const plain = Array.from({ length: TABLE_PILLBOX_CLIP_WALK_CAP + 1 }, () => ({ box: CLIP_PANEL_BOX }));
+  const plain = Array.from({ length: TABLE_PILLBOX_CLIP_WALK_CAP + 1 }, () => ({ box: PAGE_AREA_BOX }));
   withClipChain(plain, PLACEMENT_TABLE_RECT, ({ table }) => {
     const record = readTablePillboxPlacement(table);
     eq('placement record: a table nested past the walk cap records the cap\'s count of boxes and chainCut true',
@@ -1022,7 +996,7 @@ const PLACEMENT_TABLE_RECT = { top: 200, bottom: 500, left: 100, right: 900, wid
 // gives the same placement record.
 (function placementRecord_nativeTableAndGridAlike() {
   withClipChain(
-    [{ overflowX: 'hidden', overflowY: 'auto', position: 'relative', box: CLIP_PANEL_BOX }],
+    [{ overflowX: 'hidden', overflowY: 'auto', position: 'relative', box: PAGE_AREA_BOX }],
     PLACEMENT_TABLE_RECT,
     ({ table }) => {
       const native = makeMockTable([[{ tag: 'td', text: '1,234' }, { tag: 'td', text: '5,678' }]]);
@@ -1042,7 +1016,7 @@ const PLACEMENT_TABLE_RECT = { top: 200, bottom: 500, left: 100, right: 900, wid
 // Scroll wiring: a scroll inside a page area moves every table pillbox
 // ---------------------------------------------------------------------------
 //
-// The comment on ensureScrollResizeListeners in table-pillbox-view.js holds
+// The comment on addScrollResizeListeners in table-pillbox-view.js holds
 // the reason the scroll listener runs in the capture phase.
 
 (function scrollWiring_captureListenerRepositionsEveryTablePillbox() {
@@ -1063,14 +1037,14 @@ const PLACEMENT_TABLE_RECT = { top: 200, bottom: 500, left: 100, right: 900, wid
   global.window.scrollX = 0;
   global.window.scrollY = 0;
   try {
-    ensureScrollResizeListeners();
+    addScrollResizeListeners();
     const scroll = listeners.find((l) => l.type === 'scroll');
-    eq('scrollWiring: the scroll listener runs in the capture phase',
+    eq('page area scroll: the scroll listener runs in the capture phase',
       Boolean(scroll && scroll.options && scroll.options.capture), true);
     // An inner page area scrolls: the event's target is that area, not the
     // document.
     if (scroll) scroll.handler({ type: 'scroll', target: { _name: 'chat column' } });
-    eq('scrollWiring: a scroll inside a page area repositions the table pillbox',
+    eq('page area scroll: a scroll inside a page area repositions the table pillbox',
       parseFloat(buttonEl.style.top),
       tableRect.top + TABLE_PILLBOX_DOT_OVERLAP_PX - TABLE_PILLBOX_DOT_PX - TABLE_PILLBOX_HIT_PAD_PX);
   } finally {
@@ -1322,119 +1296,67 @@ const PLACEMENT_TABLE_RECT = { top: 200, bottom: 500, left: 100, right: 900, wid
 //            pointerdown inside preserves .expanded.
 // We test via the global document pointerdown listener that createTablePillbox registers.
 
-(function tablePillbox_tapOutside_collapses() {
-  // We need to capture the global 'pointerdown' listener added to document.
-  // Reset globalTapCollapseAdded so createTablePillbox re-registers it on our stub.
-  const origTapCollapseAdded = globalTapCollapseAdded;
-  globalTapCollapseAdded = false;
+(function tablePillbox_tapOnPage_collapsesOnlyOutsideTheButton() {
+  const cases = [
+    { name: 'tap-outside collapses .expanded button',
+      targetFor: () => ({ nodeType: 1 }), expanded: false },
+    { name: 'tap-inside preserves .expanded on button',
+      targetFor: (button) => button, expanded: true },
+  ];
+  for (const { name, targetFor, expanded } of cases) {
+    // Reset globalTapCollapseAdded so createTablePillbox re-registers the
+    // document listener on the stub below.
+    const origTapCollapseAdded = globalTapCollapseAdded;
+    globalTapCollapseAdded = false;
 
-  const docListeners = {};
-  const origDocAddListener = global.document.addEventListener;
-  global.document.addEventListener = (evt, fn) => {
-    if (!docListeners[evt]) docListeners[evt] = [];
-    docListeners[evt].push(fn);
-  };
+    const docListeners = {};
+    const origDocAddListener = global.document.addEventListener;
+    global.document.addEventListener = (evt, fn) => {
+      if (!docListeners[evt]) docListeners[evt] = [];
+      docListeners[evt].push(fn);
+    };
 
-  let buttonEl;
-  withTablePillboxDocumentMock((appendedToBody) => {
-    tablePillboxStyleInjected = false;
+    let buttonEl;
+    withTablePillboxDocumentMock((appendedToBody) => {
+      tablePillboxStyleInjected = false;
 
-    const t = makeTablePillboxTestTable([
-      [{ tag: 'td', text: '50000' }, { tag: 'td', text: '100' }],
-      [{ tag: 'td', text: '200' },   { tag: 'td', text: '300' }],
-    ]);
+      const t = makeTablePillboxTestTable([
+        [{ tag: 'td', text: '50000' }, { tag: 'td', text: '100' }],
+        [{ tag: 'td', text: '200' },   { tag: 'td', text: '300' }],
+      ]);
 
-    registerDataTable(t);
+      registerDataTable(t);
 
-    buttonEl = appendedToBody.find(e => e._tag === 'button');
-  });
-  global.document.addEventListener = origDocAddListener;
+      buttonEl = appendedToBody.find(e => e._tag === 'button');
+    });
+    global.document.addEventListener = origDocAddListener;
+    buttonEl.classList.add('expanded');
 
-  // Manually mark as expanded
-  buttonEl.classList.add('expanded');
+    // The document listener reads document.querySelectorAll('.dr-ext-table-pillbox.expanded').
+    const origQSA = global.document.querySelectorAll;
+    global.document.querySelectorAll = (sel) => {
+      if (sel === '.dr-ext-table-pillbox.expanded' && buttonEl.classList.contains('expanded')) {
+        return [buttonEl];
+      }
+      return [];
+    };
 
-  // The global listener relies on document.querySelectorAll('.dr-ext-table-pillbox.expanded').
-  // We need to stub that for this test.
-  const origQSA = global.document.querySelectorAll;
-  global.document.querySelectorAll = (sel) => {
-    if (sel === '.dr-ext-table-pillbox.expanded' && buttonEl.classList.contains('expanded')) {
-      return [buttonEl];
-    }
-    return [];
-  };
+    const origSetTimeout = global.setTimeout;
+    global.setTimeout = () => 99;
+    const origClearTimeout = global.clearTimeout;
+    global.clearTimeout = () => {};
 
-  // Suppress setTimeout
-  const origSetTimeout = global.setTimeout;
-  global.setTimeout = () => 99;
-  const origClearTimeout = global.clearTimeout;
-  global.clearTimeout = () => {};
+    const pdHandlers = docListeners['pointerdown'] || [];
+    pdHandlers.forEach(fn => fn({ target: targetFor(buttonEl) }));
 
-  // Fire a pointerdown on an outside target (contains() returns false → should collapse)
-  const outsideTarget = { nodeType: 1 };
-  const pdHandlers = docListeners['pointerdown'] || [];
-  pdHandlers.forEach(fn => fn({ target: outsideTarget }));
+    global.document.querySelectorAll = origQSA;
+    global.setTimeout = origSetTimeout;
+    global.clearTimeout = origClearTimeout;
+    globalTapCollapseAdded = origTapCollapseAdded;
 
-  global.document.querySelectorAll = origQSA;
-  global.setTimeout = origSetTimeout;
-  global.clearTimeout = origClearTimeout;
-  globalTapCollapseAdded = origTapCollapseAdded;
-
-  eq('expanding-table-pillbox: tap-outside collapses .expanded button',
-    buttonEl.classList.contains('expanded'), false);
-})();
-
-(function tablePillbox_tapInside_preservesExpanded() {
-  // Reset so the listener gets re-registered on our stubbed document.addEventListener
-  const origTapCollapseAdded2 = globalTapCollapseAdded;
-  globalTapCollapseAdded = false;
-
-  const docListeners = {};
-  const origDocAddListener = global.document.addEventListener;
-  global.document.addEventListener = (evt, fn) => {
-    if (!docListeners[evt]) docListeners[evt] = [];
-    docListeners[evt].push(fn);
-  };
-
-  let buttonEl;
-  withTablePillboxDocumentMock((appendedToBody) => {
-    tablePillboxStyleInjected = false;
-
-    const t = makeTablePillboxTestTable([
-      [{ tag: 'td', text: '50000' }, { tag: 'td', text: '100' }],
-      [{ tag: 'td', text: '200' },   { tag: 'td', text: '300' }],
-    ]);
-
-    registerDataTable(t);
-
-    buttonEl = appendedToBody.find(e => e._tag === 'button');
-  });
-  global.document.addEventListener = origDocAddListener;
-  buttonEl.classList.add('expanded');
-
-  const origQSA = global.document.querySelectorAll;
-  global.document.querySelectorAll = (sel) => {
-    if (sel === '.dr-ext-table-pillbox.expanded' && buttonEl.classList.contains('expanded')) {
-      return [buttonEl];
-    }
-    return [];
-  };
-
-  const origSetTimeout = global.setTimeout;
-  global.setTimeout = () => 99;
-  const origClearTimeout = global.clearTimeout;
-  global.clearTimeout = () => {};
-
-  // Fire a pointerdown with target = the button itself (contains returns true)
-  const pdHandlers = docListeners['pointerdown'] || [];
-  pdHandlers.forEach(fn => fn({ target: buttonEl }));
-
-  global.document.querySelectorAll = origQSA;
-  global.setTimeout = origSetTimeout;
-  global.clearTimeout = origClearTimeout;
-  globalTapCollapseAdded = origTapCollapseAdded2;
-
-  eq('expanding-table-pillbox: tap-inside preserves .expanded on button',
-    buttonEl.classList.contains('expanded'), true);
+    eq(`expanding-table-pillbox: ${name}`,
+      buttonEl.classList.contains('expanded'), expanded);
+  }
 })();
 
 // =============================================================================
@@ -2590,7 +2512,7 @@ const PLACEMENT_TABLE_RECT = { top: 200, bottom: 500, left: 100, right: 900, wid
       tablePillbox.getAttribute('aria-pressed'), 'false');
   });
   eq('settings notice: the controller holds no direct table pillbox redraw',
-    /syncTablePillbox\(/.test(sourceByName('content.js') || 'syncTablePillbox('), false);
+    /redrawTablePillbox\(/.test(sourceByName('content.js') || 'redrawTablePillbox('), false);
 })();
 
 // ---------------------------------------------------------------------------
@@ -2636,7 +2558,7 @@ function withPlacementCheckLayout({ kind, ancestorSpecs = [], tableRect = PLACEM
     tablePillboxes.set(table, button);
     DR_MODEL.registerTable(table);
     try {
-      positionTablePillbox(table, button);
+      positionTablePillbox(table);
       fn({ table, button, tableParts, faults, timers });
     } finally {
       DR_MODEL.unregisterTable(table);
@@ -2654,7 +2576,7 @@ function withPlacementCheckLayout({ kind, ancestorSpecs = [], tableRect = PLACEM
   const OTHER = { _name: 'a banner the page draws' };
   const CLIPPED_RECT = { top: 40, bottom: 400, left: 100, right: 900, width: 800, height: 360 };
   const OFF_WINDOW_RECT = { top: 200, bottom: 500, left: 1300, right: 2000, width: 700, height: 300 };
-  const PAGE_AREA = [{ overflowX: 'hidden', overflowY: 'auto', box: CLIP_PANEL_BOX }];
+  const PAGE_AREA = [{ overflowX: 'hidden', overflowY: 'auto', box: PAGE_AREA_BOX }];
   // elementAt receives the layout's button and the table's one part.
   const CASES = [
     ['spot-mismatch', 'a drawn dot 10 px from the spot', { driftPx: 10 }, null, true],
@@ -2720,7 +2642,7 @@ function withPlacementCheckLayout({ kind, ancestorSpecs = [], tableRect = PLACEM
       live[live.length - 1].live = false;
       live[live.length - 1].callback();
       runs++;
-      positionTablePillbox(ctx.table, ctx.button);
+      positionTablePillbox(ctx.table);
     }
     eq('placement checks: no check runs for a table past 20 checks', runs, PLACEMENT_CHECKS_PER_TABLE);
   });
@@ -2731,8 +2653,8 @@ function withPlacementCheckLayout({ kind, ancestorSpecs = [], tableRect = PLACEM
     let reads = 0;
     const read = global.document.elementFromPoint;
     global.document.elementFromPoint = (...args) => { reads++; return read(...args); };
-    positionTablePillbox(ctx.table, ctx.button);
-    positionTablePillbox(ctx.table, ctx.button);
+    positionTablePillbox(ctx.table);
+    positionTablePillbox(ctx.table);
     eq('placement checks: a burst of positioning holds one wait of the settle delay, and reads no element at a point',
       [ctx.timers.filter((t) => t.live).length, ctx.timers[0].ms, reads],
       [1, DR_DETECTION_SETTINGS.settleDelayMs, 0]);
