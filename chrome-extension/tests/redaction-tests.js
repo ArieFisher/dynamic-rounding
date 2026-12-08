@@ -343,7 +343,7 @@ function redactionStringsOf(value) {
   const errorRecord = redactionFixtureState();
   errorRecord.subject = { kind: 'unknown', settings: null, maxMagnitude: null, rowCount: null,
     columnCount: null, cells: [], cellsCut: null, placement: null };
-  eq('capture: a subject whose cell walk threw holds kind "other" and no cells',
+  eq('capture: a subject whose cell read threw holds kind "other" and no cells',
     [redactCapture(errorRecord, ON_SUBJECT).subject.kind, redactCapture(errorRecord, ON_SUBJECT).subject.cells], ['other', []]);
 })();
 
