@@ -150,6 +150,8 @@
   }
 })();
 
+// --- The capture state records a patched grid cell's original ---
+
 (function gridPatch_captureCarriesTheRecordValue() {
   const { grid } = makePatchGrid();
   const [a] = grid.cellEls;
