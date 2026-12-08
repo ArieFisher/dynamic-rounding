@@ -61,14 +61,14 @@ function roundWithOffset(num, offset) {
   return sign * result;
 }
 
+// The top band: the num_top largest orders of magnitude, counting down from
+// max_mag. With no max magnitude, every value sits in the other band.
+function inTopBand(mag, max_mag, num_top) {
+  return max_mag !== null && (max_mag - mag) < num_top;
+}
+
 function roundValueSetAware(num, max_mag, offset_top, offset_other, num_top) {
-  const current_mag = magnitudeOf(num);
-
-  let offset = offset_other;
-  if (max_mag !== null && (max_mag - current_mag) < num_top) {
-    offset = offset_top;
-  }
-
+  const offset = inTopBand(magnitudeOf(num), max_mag, num_top) ? offset_top : offset_other;
   return roundWithOffset(num, offset);
 }
 

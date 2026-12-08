@@ -17,7 +17,7 @@
 const GRID_ARIA_SELECTOR = '[role="grid"], [role="table"]';
 
 // A node with no `matches`, such as the document, carries no role.
-function _carriesGridRole(el) {
+function carriesGridRole(el) {
   return typeof el.matches === 'function' && el.matches(GRID_ARIA_SELECTOR);
 }
 
@@ -87,7 +87,7 @@ function looksLikeGrid(el, opts = {}) {
  * @returns {boolean}
  */
 function carriesGridMark(el, vendorProfiles) {
-  if (_carriesGridRole(el)) return true;
+  if (carriesGridRole(el)) return true;
   const elClass = (el.className && typeof el.className === 'string') ? el.className : '';
   return vendorProfiles.some(profile => elClass.includes(profile.classToken));
 }
@@ -444,7 +444,7 @@ function _passesQualifyingGuards(el, isArtifact, opts) {
 }
 
 function _isQualifyingElement(el, isArtifact, opts) {
-  return !!el && _carriesGridRole(el) && _passesQualifyingGuards(el, isArtifact, opts);
+  return !!el && carriesGridRole(el) && _passesQualifyingGuards(el, isArtifact, opts);
 }
 
 function _qualifyingDescendants(root, isArtifact, opts) {

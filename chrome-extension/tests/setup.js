@@ -55,9 +55,8 @@ global.NodeFilter = { SHOW_TEXT: 4 };
 console.debug = () => {};
 console.warn = () => {};
 
-// Stub observer constructors BEFORE the content scripts run so that content.js
-// module-level code (guarded by `typeof MutationObserver !== 'undefined'`) sees
-// them and runs the initialisation block. The stubs are no-ops; tests never exercise the
+// Stub observer constructors BEFORE the content scripts run: content.js builds
+// its table observer at load. The stubs are no-ops; tests never exercise the
 // real observer callbacks.
 global.MutationObserver = class { observe() {} disconnect() {} };
 global.ResizeObserver  = class { observe() {} unobserve() {} disconnect() {} };
@@ -186,10 +185,10 @@ Object.defineProperty(globalThis, 'globalTapCollapseAdded', {
   set(v) { globalTapCollapseAdded = v; },
   configurable: true,
 });
-// lastRightClickedTable proxies the active table onto DR_MODEL's
-// getter/setter pair, exactly like the tablePillboxStyleInjected/
-// globalTapCollapseAdded shims above proxy onto their own file-level lets.
-Object.defineProperty(globalThis, 'lastRightClickedTable', {
+// activeTable reads and writes the active table through DR_MODEL's getter and
+// setter, as the tablePillboxStyleInjected and globalTapCollapseAdded shims
+// above do for their own file-level lets.
+Object.defineProperty(globalThis, 'activeTable', {
   get() { return DR_MODEL.getActiveTable(); },
   set(v) { DR_MODEL.setActiveTable(v); },
   configurable: true,
@@ -203,7 +202,7 @@ globalThis.looksLikeGrid = looksLikeGrid;
 globalThis.findTargetTable = findTargetTable;
 // The shape fingerprint: the detection layer's reader and comparison, and
 // the controller's two users of them — the teardown a mismatch runs and the
-// check both entry points call.
+// shape check every action on a registered table runs.
 globalThis.readTableFingerprint = readTableFingerprint;
 globalThis.sameTableFingerprint = sameTableFingerprint;
 globalThis.teardownTableEntry = teardownTableEntry;
@@ -224,7 +223,6 @@ globalThis.simplifyTableCells = simplifyTableCells;
 globalThis.registryAdapter = registryAdapter;
 globalThis.reapplyObservers = reapplyObservers;
 globalThis.reapplyTimers = reapplyTimers;
-globalThis.GRID_REAPPLY_DEBOUNCE_MS = DR_DETECTION_SETTINGS.settleDelayMs;
 // Expose the nomination step (lib/dr-table/detect.js) for the nesting and
 // pending-table suites.
 globalThis.chainRootOf = chainRootOf;
@@ -246,11 +244,12 @@ Object.defineProperty(globalThis, 'pendingTableCapLogged', {
 // Expose the accessibility artifact predicate and its threshold constant for tests
 globalThis.isAccessibilityArtifact = isAccessibilityArtifact;
 globalThis.OFFSCREEN_LEFT_PX_THRESHOLD = DR_DETECTION_SETTINGS.offscreenLeftPx;
-// Expose content.js's marker call-site wrapper for direct unit testing.
+// Expose content.js's registration of a table findTargetTable found for the
+// first time, for direct unit testing.
 globalThis.registerIfNew = registerIfNew;
 // Expose the DR_MODEL-backed originals port so grid-adapter tests can build
-// an adapter the same way roundTable and collectNumericCells do in
-// production (registryAdapter) — a plain
+// an adapter the way registryAdapter builds one for roundTable,
+// extractPreviewSamples, and runReapplyPass — a plain
 // makeAdapter(el) with no opts uses lib/dr-table's private default port
 // instead, which is invisible to DR_MODEL and would make a test's setup
 // silently diverge from what the real call sites do.

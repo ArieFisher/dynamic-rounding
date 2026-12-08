@@ -203,7 +203,7 @@ const SEAT_ROWS = [
   withLinkCreateTreeWalker(function() {
     const cell = makeMockCell('td', '+2.3%');
     roundTable(makeTableOfCells([[cell]]), roundTableOpts());
-    eq('roundTable: percent cell "+2.3%" with the percent switch off is not rounded',
+    eq('percent switch off: a percent cell "+2.3%" is not rounded',
       cell.classList.contains('dr-ext-rounded'), false);
   });
 })();
@@ -1901,7 +1901,7 @@ const KEY_STATS_OPTS = Object.assign({}, PATCH_GRID_OPTS, { simplifyDates: true 
   try {
     const opts = Object.assign({}, DR_DEFAULTS, { simplifyFirstRow: true, simplifyFirstColumn: true });
     const result = roundTable(grid.wrapperEl, opts);
-    eq('grid patch: a write that lands nothing adds no marker through roundTable',
+    eq('grid patch: a write that lands nothing adds no marker class',
       grid.cellEls[0].classList.contains('dr-ext-rounded'), false);
     eq('grid patch: a grid whose every write skipped shows its originals',
       showsSimplified(grid.wrapperEl), false);
@@ -2261,7 +2261,7 @@ const KEY_STATS_OPTS = Object.assign({}, PATCH_GRID_OPTS, { simplifyDates: true 
       roundTable(nativeTable, Object.assign({}, DR_DEFAULTS, { simplifyFirstRow: true }));
     });
 
-    eq('re-apply observer native table: a native <table> holds a re-apply observer after roundTable',
+    eq('re-apply observer native table: a native <table> holds a re-apply observer after its first simplification',
       reapplyObservers.has(nativeTable), true);
     eq('re-apply observer native table: the observer watches the native table element itself',
       (reapplyObservers.get(nativeTable) || {}).target === nativeTable, true);
@@ -3207,9 +3207,10 @@ function everyRowRead(kind, largeIn) {
 // here would throw ReferenceError: chrome is not defined.
 // ---------------------------------------------------------------------------
 (function roundingPassRunsWithNoChromeGlobal() {
-  // Sandbox has NO `chrome` property whatsoever — only the DOM/browser
-  // primitives the rounding pass touches (document.createTreeWalker via
-  // collectTextPieces, NodeFilter).
+  // Sandbox has NO `chrome` property whatsoever — e.g. the DOM/browser
+  // primitives the content scripts touch
+  // (document.createTreeWalker via collectTextPieces, NodeFilter,
+  // MutationObserver).
   const sandbox = {
     document: {
       addEventListener() {},
@@ -3233,6 +3234,7 @@ function everyRowRead(kind, largeIn) {
     },
     NodeFilter: { SHOW_TEXT: 4 },
     Node: { ELEMENT_NODE: 1 },
+    MutationObserver: class { observe() {} disconnect() {} },
   };
 
   const vm = require('vm');
@@ -3259,11 +3261,11 @@ function everyRowRead(kind, largeIn) {
     callThrew = e.message;
   }
 
-  eq('no chrome global: calling roundTable on a fixture does not throw with no chrome global present',
+  eq('no chrome global: simplifying a fixture table does not throw',
     callThrew, null);
-  eq('no chrome global: roundTable returns rangeStatus "ok"',
+  eq('no chrome global: simplifying a fixture table returns rangeStatus "ok"',
     result && result.rangeStatus, 'ok');
-  eq('no chrome global: roundTable actually rounded the fixture cell',
+  eq('no chrome global: simplifying a fixture table rounds its cell',
     table.rows[0].cells[0].classList.contains('dr-ext-rounded'), true);
 })();
 

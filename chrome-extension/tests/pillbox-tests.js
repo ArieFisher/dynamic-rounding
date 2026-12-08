@@ -1443,7 +1443,7 @@ const PLACEMENT_TABLE_RECT = { top: 200, bottom: 500, left: 100, right: 900, wid
 //
 // Each test builds a real table pillbox with createTablePillboxWithSpies
 // (helpers.js), which returns the button, and captures
-// chrome.runtime.sendMessage itself. Each test sets lastRightClickedTable
+// chrome.runtime.sendMessage itself. Each test sets activeTable
 // before the press, and resets it and restores chrome.runtime.sendMessage
 // after.
 
@@ -1471,21 +1471,21 @@ const PLACEMENT_TABLE_RECT = { top: 200, bottom: 500, left: 100, right: 900, wid
   global.chrome.runtime.sendMessage = (msg) => { sentMessages.push(msg); };
 
   // tableA is the active table.
-  lastRightClickedTable = tableA;
+  activeTable = tableA;
 
   // Create a table pillbox for tableB and click it (mouse path)
   const buttonB = createTablePillboxWithSpies(tableB);
   fireMouseClick(buttonB);
 
   // Capture state before restore
-  const reboundToB_mouse = (lastRightClickedTable === tableB);
+  const reboundToB_mouse = (activeTable === tableB);
   const hasRounded_mouse = tableB._cells.some(c => c.classList.contains('dr-ext-rounded'));
 
   // Restore
   global.chrome.runtime.sendMessage = origSendMessage;
-  lastRightClickedTable = null;
+  activeTable = null;
 
-  // 1a. lastRightClickedTable must be tableB
+  // 1a. activeTable must be tableB
   eq('rebind mouse: a click on tableB\'s table pillbox makes tableB the active table',
     reboundToB_mouse, true);
 
@@ -1527,17 +1527,17 @@ const PLACEMENT_TABLE_RECT = { top: 200, bottom: 500, left: 100, right: 900, wid
   const origSendMessage = global.chrome.runtime.sendMessage;
   global.chrome.runtime.sendMessage = (msg) => { sentMessages.push(msg); };
 
-  lastRightClickedTable = tableA;
+  activeTable = tableA;
 
   const buttonB = createTablePillboxWithSpies(tableB);
   fireTouchSecondTap(buttonB);
 
   // Capture state before restore
-  const reboundToB_touch = (lastRightClickedTable === tableB);
+  const reboundToB_touch = (activeTable === tableB);
   const hasRounded_touch = tableB._cells.some(c => c.classList.contains('dr-ext-rounded'));
 
   global.chrome.runtime.sendMessage = origSendMessage;
-  lastRightClickedTable = null;
+  activeTable = null;
 
   eq('rebind touch: a second touch tap on tableB\'s table pillbox makes tableB the active table',
     reboundToB_touch, true);
@@ -1569,13 +1569,13 @@ const PLACEMENT_TABLE_RECT = { top: 200, bottom: 500, left: 100, right: 900, wid
   const origSendMessage = global.chrome.runtime.sendMessage;
   global.chrome.runtime.sendMessage = (msg) => { sentMessages.push(msg); };
 
-  lastRightClickedTable = tableA;
+  activeTable = tableA;
 
   const buttonA = createTablePillboxWithSpies(tableA);
   fireMouseClick(buttonA);
 
   global.chrome.runtime.sendMessage = origSendMessage;
-  lastRightClickedTable = null;
+  activeTable = null;
 
   // Same-table guard: the switch message must NOT be dispatched
   const switchCalls = sentMessages.filter(m => m.topic === 'state:tableSwitched');
@@ -1598,13 +1598,13 @@ const PLACEMENT_TABLE_RECT = { top: 200, bottom: 500, left: 100, right: 900, wid
   const origSendMessage = global.chrome.runtime.sendMessage;
   global.chrome.runtime.sendMessage = (msg) => { sentMessages.push(msg); };
 
-  lastRightClickedTable = tableA;
+  activeTable = tableA;
 
   const buttonA = createTablePillboxWithSpies(tableA);
   fireTouchSecondTap(buttonA);
 
   global.chrome.runtime.sendMessage = origSendMessage;
-  lastRightClickedTable = null;
+  activeTable = null;
 
   const switchCalls = sentMessages.filter(m => m.topic === 'state:tableSwitched');
   eq('rebind touch: state:tableSwitched NOT dispatched for same-table click',
@@ -1633,13 +1633,13 @@ const PLACEMENT_TABLE_RECT = { top: 200, bottom: 500, left: 100, right: 900, wid
   global.chrome.runtime.sendMessage = (msg) => { sentMessages.push(msg); };
 
   // tableA is the active table.
-  lastRightClickedTable = tableA;
+  activeTable = tableA;
 
   const buttonB = createTablePillboxWithSpies(tableB);
   fireMouseClick(buttonB);
 
   global.chrome.runtime.sendMessage = origSendMessage;
-  lastRightClickedTable = null;
+  activeTable = null;
 
   const switchCalls = sentMessages.filter(m => m.topic === 'state:tableSwitched');
   eq('press on a different table publishes one state:tableSwitched with the sidebar closed',
@@ -1667,13 +1667,13 @@ const PLACEMENT_TABLE_RECT = { top: 200, bottom: 500, left: 100, right: 900, wid
   const origSendMessage = global.chrome.runtime.sendMessage;
   global.chrome.runtime.sendMessage = (msg) => { sentMessages.push(msg); };
 
-  lastRightClickedTable = tableA;
+  activeTable = tableA;
 
   const buttonB = createTablePillboxWithSpies(tableB);
   fireTouchSecondTap(buttonB);
 
   global.chrome.runtime.sendMessage = origSendMessage;
-  lastRightClickedTable = null;
+  activeTable = null;
 
   const switchCalls = sentMessages.filter(m => m.topic === 'state:tableSwitched');
   eq('second tap on a different table publishes one state:tableSwitched with the sidebar closed',
@@ -1697,15 +1697,15 @@ const PLACEMENT_TABLE_RECT = { top: 200, bottom: 500, left: 100, right: 900, wid
   global.chrome.runtime.sendMessage = (msg) => { sent.push(msg); };
 
   // Set state: the table we create below becomes the active one.
-  lastRightClickedTable = null;
+  activeTable = null;
 
   const { table, buttonEl } = makeRealTablePillbox([
     [{ tag: 'td', text: 'H1' },        { tag: 'td', text: 'H2' }],
     [{ tag: 'td', text: '8,584,629' }, { tag: 'td', text: '286' }],
   ]);
 
-  // Establish this table as the active one, so the press is an unmoved one.
-  lastRightClickedTable = table;
+  // Establish this table as the active one, so the press is a press on the active table.
+  activeTable = table;
 
   // Click should publish intent:toggleTable, which writes the table's
   // settings and sends their notice.
@@ -1713,7 +1713,7 @@ const PLACEMENT_TABLE_RECT = { top: 200, bottom: 500, left: 100, right: 900, wid
 
   global.chrome.runtime.sendMessage = origSend;
   // Reset global state
-  lastRightClickedTable = null;
+  activeTable = null;
 
   const notice = sent.find(m => m.topic === 'state:settingsChanged');
   eq('the settings notice is sent when the pressed table is the active one',
@@ -1800,20 +1800,20 @@ const PLACEMENT_TABLE_RECT = { top: 200, bottom: 500, left: 100, right: 900, wid
     [{ tag: 'td', text: '2,000,000' }, { tag: 'td', text: '300' }],
   ]);
 
-  // lastRightClickedTable is tableB; we click tableA's button.
-  lastRightClickedTable = tableB;
+  // activeTable is tableB; we click tableA's button.
+  activeTable = tableB;
 
   fireMouseClick(buttonA);
 
   const actions = sent.map(m => m.topic);
   const notices = sent.filter(m => m.topic === 'state:settingsChanged');
-  const lrc = lastRightClickedTable;
+  const activeAfterClick = activeTable;
 
   global.chrome.runtime.sendMessage = origSend;
-  lastRightClickedTable = null;
+  activeTable = null;
 
   eq('a click on the table pillbox of a table that is not active makes that table active',
-    lrc === tableA, true);
+    activeAfterClick === tableA, true);
   eq('a click on the table pillbox of a table that is not active sends state:tableSwitched',
     actions.includes('state:tableSwitched'), true);
   eq('the switch reaches the sidebar before the settings notice',
@@ -1829,7 +1829,7 @@ const PLACEMENT_TABLE_RECT = { top: 200, bottom: 500, left: 100, right: 900, wid
   const origSend = global.chrome.runtime.sendMessage;
   global.chrome.runtime.sendMessage = (msg) => { sent.push(msg); };
 
-  lastRightClickedTable = null; // explicitly null
+  activeTable = null; // explicitly null
 
   const { buttonEl } = makeRealTablePillbox([
     [{ tag: 'td', text: 'ColA' },      { tag: 'td', text: 'ColB' }],
@@ -1839,7 +1839,7 @@ const PLACEMENT_TABLE_RECT = { top: 200, bottom: 500, left: 100, right: 900, wid
   fireMouseClick(buttonEl);
 
   global.chrome.runtime.sendMessage = origSend;
-  lastRightClickedTable = null;
+  activeTable = null;
 
   const notices = sent.filter(m => m.topic === 'state:settingsChanged');
   eq('null active table: the press sends one settings notice, from a page-side writer',
@@ -1857,12 +1857,12 @@ const PLACEMENT_TABLE_RECT = { top: 200, bottom: 500, left: 100, right: 900, wid
     [{ tag: 'td', text: 'ColA' },      { tag: 'td', text: 'ColB' }],
     [{ tag: 'td', text: '3,000,000' }, { tag: 'td', text: '100' }],
   ]);
-  lastRightClickedTable = table; // same table, but sidebar is closed
+  activeTable = table; // same table, but sidebar is closed
 
   fireMouseClick(buttonEl);
 
   global.chrome.runtime.sendMessage = origSend;
-  lastRightClickedTable = null;
+  activeTable = null;
 
   const notices = sent.filter(m => m.topic === 'state:settingsChanged');
   // A press on the active table writes its settings and publishes them even
