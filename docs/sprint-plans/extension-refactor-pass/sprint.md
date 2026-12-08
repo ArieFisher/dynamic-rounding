@@ -1,5 +1,5 @@
 ---
-plan_version: 2
+plan_version: 3
 ---
 
 # Sprint: a refactor pass over ten extension files
@@ -14,7 +14,7 @@ The product manager asked on 2026-12-07 for a `full`-mode pass of the refactor s
 4. `chrome-extension/constants.js` (the pass found no Group A cleanup; the replan at plan version 2 dropped its task)
 5. `chrome-extension/background.js`
 6. `chrome-extension/content.js`
-7. `chrome-extension/app/bus.js`
+7. `chrome-extension/app/bus.js` (the pass found no Group A cleanup; the replan at plan version 3 dropped its task)
 8. `chrome-extension/lib/dr-table/detect.js`
 9. `chrome-extension/lib/dr-number/numbers-in-text.js`
 10. `chrome-extension/table-pillbox-view.js`
@@ -83,7 +83,6 @@ The sprint controller starts up to 4 independent tasks at once. Cleanups in diff
 ```mermaid
 flowchart TD
   t_background["background"]
-  t_bus["bus"]
   t_capture_state["capture-state"]
   t_content["content"]
   t_detect["detect"]
@@ -92,10 +91,9 @@ flowchart TD
   t_sidebar["sidebar"]
   t_table_pillbox_view["table-pillbox-view"]
   t_log_index --> t_background
-  t_content --> t_bus
   t_sidebar --> t_capture_state
   t_background --> t_content
-  t_bus --> t_detect
+  t_content --> t_detect
   t_capture_state --> t_log_index
   t_detect --> t_numbers_in_text
   t_numbers_in_text --> t_table_pillbox_view

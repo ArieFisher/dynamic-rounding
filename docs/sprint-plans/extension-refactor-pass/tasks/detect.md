@@ -1,8 +1,8 @@
 ---
 id: detect
 branch_prefix: refactor
-depends_on: [bus]
-plan_version: 1
+depends_on: [content]
+plan_version: 3
 ---
 
 ## Goal
