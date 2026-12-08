@@ -1,8 +1,8 @@
 ---
 id: background
 branch_prefix: refactor
-depends_on: [constants]
-plan_version: 1
+depends_on: [log-index]
+plan_version: 2
 ---
 
 ## Goal

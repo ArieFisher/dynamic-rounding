@@ -1,5 +1,5 @@
 ---
-plan_version: 1
+plan_version: 2
 ---
 
 # Sprint: a refactor pass over ten extension files
@@ -11,7 +11,7 @@ The product manager asked on 2026-12-07 for a `full`-mode pass of the refactor s
 1. `chrome-extension/sidebar.js`
 2. `chrome-extension/lib/dr-capture/state.js`
 3. `chrome-extension/lib/dr-log/index.js`
-4. `chrome-extension/constants.js`
+4. `chrome-extension/constants.js` (the pass found no Group A cleanup; the replan at plan version 2 dropped its task)
 5. `chrome-extension/background.js`
 6. `chrome-extension/content.js`
 7. `chrome-extension/app/bus.js`
@@ -85,17 +85,15 @@ flowchart TD
   t_background["background"]
   t_bus["bus"]
   t_capture_state["capture-state"]
-  t_constants["constants"]
   t_content["content"]
   t_detect["detect"]
   t_log_index["log-index"]
   t_numbers_in_text["numbers-in-text"]
   t_sidebar["sidebar"]
   t_table_pillbox_view["table-pillbox-view"]
-  t_constants --> t_background
+  t_log_index --> t_background
   t_content --> t_bus
   t_sidebar --> t_capture_state
-  t_log_index --> t_constants
   t_background --> t_content
   t_bus --> t_detect
   t_capture_state --> t_log_index
