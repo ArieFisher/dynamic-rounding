@@ -3,40 +3,21 @@
 /**
  * DynamicRounding lib/dr-capture package: the capture state serializer.
  *
- * collectCaptureState() reads one table, the capture's subject, into the
- * plain-value capture state: the subject's kind, settings, max magnitude,
- * cells, and placement record, the application model's error state, and a
- * copy of this context's log buffer. The redaction function (redact.js)
- * reads the capture state, and nothing else does: a field goes to the inbox
- * only when the redaction shape lists it.
- *
- * Dependencies arrive in one deps object, with working defaults, the same
- * pattern as the table adapters' originals port: deps.model is the
- * application model, deps.adapterFor builds the table adapter for one table,
- * and deps.placementFor reads a table's placement record; content.js passes
- * readTablePillboxPlacement (table-pillbox-view.js). Tests hand in stand-ins.
- * Cell text reads go only through the adapter's displayed-text read and the
- * model's plain-original-text read, and the marker read goes only through a
- * check for the marker class, so this file holds no adapter-kind and no
- * storage-shape knowledge.
- *
- * The state records an absence as null: a cell carrying the marker class
- * with no stored original serializes as original: null, and the serializer
- * never reconstructs a value. A virtualized grid contributes only the rows
- * present in the DOM at capture time; the state carries the subject's frozen
- * max magnitude as part of the evidence.
+ * The dependencies arrive in one object with working defaults, the same
+ * pattern as the table adapters' originals port, so tests hand in stand-ins.
+ * content.js passes readTablePillboxPlacement (table-pillbox-view.js) as the
+ * placement read. Each cell's text goes through the table adapter and the
+ * application model, and the marker read checks the marker class alone, so
+ * this file reads no table kind's markup and no storage shape.
  */
 
-// An estimate: enough cells to show a table's shape. One capture reads the
-// text of this many cells at most; the adapter still lists every row. Past
-// it the row count still holds every row, and the column count holds the
-// rightmost column among the cells read.
+// An estimate: enough cells to show a table's shape.
 const CAPTURE_CELL_CAP = 2000;
 
-function collectCaptureState(subject, deps) {
-  const model = (deps && deps.model) || DR_MODEL;
-  const adapterFor = (deps && deps.adapterFor) || makeAdapter;
-  const placementFor = (deps && deps.placementFor) || (() => null);
+function collectCaptureState(subject, deps = {}) {
+  const model = deps.model || DR_MODEL;
+  const adapterFor = deps.adapterFor || makeAdapter;
+  const placementFor = deps.placementFor || (() => null);
 
   function readCells() {
     const adapter = adapterFor(subject);
@@ -61,9 +42,9 @@ function collectCaptureState(subject, deps) {
           role: cellObj.isHeaderCell ? 'th' : 'td',
           text: cellObj.getDisplayedText(),
           original: originalText === undefined ? null : originalText,
-          // Per cell, so a reader can tell a lost original (marker,
-          // original: null) from a cell that was never simplified (no marker,
-          // original: null).
+          // The record holds a lost original as null and never rebuilds it.
+          // The marker flag tells a lost original (marker, original: null)
+          // from a cell that was never simplified (no marker, original: null).
           wearsMarker: !!(cellObj.el && cellObj.el.classList &&
             cellObj.el.classList.contains(SIMPLIFIED_CLASS)),
         });
@@ -73,6 +54,7 @@ function collectCaptureState(subject, deps) {
       kind: adapter.isGrid() ? 'grid' : 'native',
       settings: model.getTableSettings(subject),
       maxMagnitude: model.getTableMaxMagnitude(subject),
+      // A virtualized grid lists only the rows in the page at capture time.
       rowCount: rows.length,
       columnCount,
       cells,
@@ -80,9 +62,9 @@ function collectCaptureState(subject, deps) {
     };
   }
 
-  // The cell walk and the placement read each stand alone, so a subject
+  // The cell read and the placement read each stand alone, so a subject
   // whose placement read throws keeps its cells, and a subject whose cell
-  // walk throws keeps its placement record.
+  // read throws keeps its placement record.
   function readSubject() {
     let record;
     try {

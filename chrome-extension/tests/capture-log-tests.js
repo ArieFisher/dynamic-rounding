@@ -141,14 +141,16 @@
   DR_MODEL.registerTable(table);
   try {
     const record = collectCaptureState(table).subject;
-    eq('#330: a table whose every row holds a merged cell records columnCount 3',
+    eq('capture-state: a table whose every row holds a merged cell records columnCount 3',
       record.columnCount, 3);
-    eq('#330: the capture state records each cell at its grid column',
+    eq('capture-state: the capture state records each cell at its grid column',
       record.cells.map((cell) => [cell.row, cell.col]), [[0, 0], [0, 1], [1, 0], [1, 1], [2, 1]]);
   } finally {
     DR_MODEL.unregisterTable(table);
   }
 })();
+
+// --- The capture state records a patched grid cell's original ---
 
 (function gridPatch_captureCarriesTheRecordValue() {
   const { grid } = makePatchGrid();
@@ -205,11 +207,12 @@
     twoEl.childNodes.map((node) => node.nodeValue), ['100', ' 250']);
 })();
 
-// --- lib/dr-capture: the capture state serializer ---
+// --- The capture state holds the subject's kind, settings, counts, and cells ---
 //
 // These tests drive collectCaptureState() with stand-in dependencies and no
 // DOM. A cell carrying the marker class with no stored original serializes
-// as original: null; the header of lib/dr-capture/state.js holds the rule.
+// as original: null; the comment beside the wearsMarker field in
+// lib/dr-capture/state.js holds the rule.
 
 (function captureStateSerializer() {
   // Table A: native, simplified: a header row, a data row of two cells, and a
@@ -259,7 +262,7 @@
   eq('capture-state: a header cell serializes with role th',
     recA.cells[0],
     { row: 0, col: 0, role: 'th', text: 'Amount', original: null, wearsMarker: false });
-  eq('capture-state: a simplified cell carries displayed text AND its original',
+  eq('capture-state: a simplified cell carries displayed text and its original',
     recA.cells[1],
     { row: 1, col: 0, role: 'td', text: '99,000', original: '98,765', wearsMarker: true });
   eq('capture-state: a cell with no stored original serializes original: null',
@@ -280,24 +283,24 @@
 
   let errState = null;
   const errorsBefore = DR_MODEL.getErrorState().count;
-  const walkRows = logRowsDuring(() => {
+  const cellReadRows = logRowsDuring(() => {
     errState = collectCaptureState({}, {
       model: makeCaptureModel(),
-      adapterFor: () => ({ isGrid: () => false, getRows: () => { throw new Error('hostile walk'); } }),
+      adapterFor: () => ({ isGrid: () => false, getRows: () => { throw new Error('hostile read'); } }),
     });
   });
-  const WALK_ROW = 'Dynamic Rounding: error · step: capture cells · error: Error';
-  eq('capture-state: a subject whose walk throws serializes as a record of kind unknown with no cells and no counts',
+  const CELL_READ_ROW = 'Dynamic Rounding: error · step: capture cells · error: Error';
+  eq('capture-state: a subject whose cell read throws serializes as a record of kind unknown with no cells and no counts',
     errState.subject,
     { kind: 'unknown', settings: null, maxMagnitude: null, rowCount: null, columnCount: null, cells: [], cellsCut: null, placement: null });
   const lastRow = DR_LOG.copyBuffer().rows.slice(-1)[0];
-  eq('capture-state: a subject whose walk throws writes one quiet warn row holding the step and the error type',
-    [walkRows, lastRow.level, lastRow.quiet, typeof lastRow.stack],
-    [[WALK_ROW], 'warn', true, 'string']);
-  eq('capture-state: a subject whose walk throws leaves the error state\'s count unchanged',
+  eq('capture-state: a subject whose cell read throws writes one quiet warn row holding the step and the error type',
+    [cellReadRows, lastRow.level, lastRow.quiet, typeof lastRow.stack],
+    [[CELL_READ_ROW], 'warn', true, 'string']);
+  eq('capture-state: a subject whose cell read throws leaves the error state\'s count unchanged',
     DR_MODEL.getErrorState().count - errorsBefore, 0);
-  eq('capture-state: a subject whose walk throws has the walk\'s warn row as the last row of the state\'s log buffer copy',
-    errState.log.rows.slice(-1)[0].text, WALK_ROW);
+  eq('capture-state: a subject whose cell read throws has the cell read\'s warn row as the last row of the state\'s log buffer copy',
+    errState.log.rows.slice(-1)[0].text, CELL_READ_ROW);
 })();
 
 // The comment on CAPTURE_CELL_CAP in lib/dr-capture/state.js holds the reason
@@ -349,15 +352,15 @@
   const model = makeCaptureModel({ originals: new Map([[marked, '98,765']]) });
 
   const cells = collectCaptureState(table, { model, adapterFor: captureAdapterFor }).subject.cells;
-  eq('capture-state: a marked cell record carries wearsMarker true beside its original',
-    { wearsMarker: cells[0].wearsMarker, original: cells[0].original },
-    { wearsMarker: true, original: '98,765' });
-  eq('capture-state: an unmarked cell record carries wearsMarker false',
-    { wearsMarker: cells[1].wearsMarker, original: cells[1].original },
-    { wearsMarker: false, original: null });
-  eq('capture-state: a marked cell with no stored original carries wearsMarker true and original null',
-    { wearsMarker: cells[2].wearsMarker, original: cells[2].original },
-    { wearsMarker: true, original: null });
+  const CASES = [
+    ['a marked cell record carries wearsMarker true beside its original', 0, { wearsMarker: true, original: '98,765' }],
+    ['an unmarked cell record carries wearsMarker false', 1, { wearsMarker: false, original: null }],
+    ['a marked cell with no stored original carries wearsMarker true and original null', 2, { wearsMarker: true, original: null }],
+  ];
+  for (const [label, index, expected] of CASES) {
+    eq(`capture-state: ${label}`,
+      { wearsMarker: cells[index].wearsMarker, original: cells[index].original }, expected);
+  }
 })();
 
 // --- lib/dr-capture: the capture state holds the error state ---
@@ -441,10 +444,10 @@
 
   const broken = collectCaptureState({}, {
     model: makeCaptureModel(),
-    adapterFor: () => { throw new Error('walk failed'); },
+    adapterFor: () => { throw new Error('cell read failed'); },
     placementFor: () => ({ shown: true }),
   }).subject;
-  eq('capture-state: a subject whose cell walk throws keeps its placement record',
+  eq('capture-state: a subject whose cell read throws keeps its placement record',
     [broken.kind, broken.placement], ['unknown', { shown: true }]);
 })();
 
