@@ -32,10 +32,12 @@ function expectEqualPlain(name, got, expected) {
 }
 
 // Dependency graphs worked by hand: task `a` alone, task `b` depending on
-// task `a`, and tasks `a` and `b` with no dependency.
+// task `a`, tasks `a` and `b` with no dependency, and task `c` depending on
+// tasks `a` and `b`.
 const GRAPH_A = 'flowchart TD\n  t_a["a"]';
 const GRAPH_AB = 'flowchart TD\n  t_a["a"]\n  t_b["b"]\n  t_a --> t_b';
 const GRAPH_A_B = 'flowchart TD\n  t_a["a"]\n  t_b["b"]';
+const GRAPH_AB_C = 'flowchart TD\n  t_a["a"]\n  t_b["b"]\n  t_c["c"]\n  t_a --> t_c\n  t_b --> t_c';
 
 function sprint(version = 1, graph = GRAPH_A) {
   return `---\nplan_version: ${version}\n---\n# Sprint\n\n## Dependency graph\n\n\`\`\`mermaid\n${graph}\n\`\`\`\n\n## Simplicity\n\n1. Size: smaller.\n`;
@@ -63,6 +65,8 @@ const CASES = [
   ['new sprint with one task at version 1: valid', ONE_TASK, null, []],
   ['dependency on an existing task, area set: valid',
     { 'sprint.md': sprint(1, GRAPH_AB), 'tasks/a.md': task('a', { area: 'core' }), 'tasks/b.md': task('b', { depends_on: ['a'], area: 'core' }) }, null, []],
+  ['task with two dependencies, graph with an arrow from each: valid',
+    { 'sprint.md': sprint(1, GRAPH_AB_C), 'tasks/a.md': task('a'), 'tasks/b.md': task('b'), 'tasks/c.md': task('c', { depends_on: ['b', 'a'] }) }, null, []],
   ['CRLF line ends: valid', { 'sprint.md': sprint().replace(/\n/g, '\r\n'), 'tasks/a.md': task('a').replace(/\n/g, '\r\n') }, null, []],
   ['no sprint.md: missing sprint file', { 'tasks/a.md': task('a') }, null, ['no sprint.md']],
   ['no task file: no task error', { 'sprint.md': sprint() }, null, ['no task file']],

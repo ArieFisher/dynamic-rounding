@@ -61,6 +61,7 @@ function replies(records, since) {
       context: input + cacheWrite + cacheRead,
       tokens: input + cacheWrite + cacheRead + (usage.output_tokens || 0),
       cached: cacheRead,
+      written: cacheWrite,
     });
   }
   return out;
@@ -91,7 +92,7 @@ function defaultTranscript() {
 }
 
 function sum(list) {
-  return list.reduce((acc, r) => ({ tokens: acc.tokens + r.tokens, cached: acc.cached + r.cached }), { tokens: 0, cached: 0 });
+  return list.reduce((acc, r) => ({ tokens: acc.tokens + r.tokens, cached: acc.cached + r.cached, written: acc.written + r.written }), { tokens: 0, cached: 0, written: 0 });
 }
 
 // Segment 0 runs from the subagent's start to its last reply before the
@@ -234,19 +235,20 @@ function table(header, body) {
 
 function format(result, label) {
   const { rows, files, setup, elapsed } = result;
-  const total = rows.reduce((acc, r) => ({ tokens: acc.tokens + r.tokens, cached: acc.cached + r.cached }), { tokens: 0, cached: 0 });
+  const total = sum(rows);
   const byPass = ['first', 'fixes'].map((pass) => {
     const mine = rows.filter((r) => r.pass === pass);
-    const t = mine.reduce((acc, r) => ({ tokens: acc.tokens + r.tokens, cached: acc.cached + r.cached, ms: acc.ms + r.ms }), { tokens: 0, cached: 0, ms: 0 });
-    return [pass, '-', '-', minutes(t.ms), tokens(t.tokens), percent(t.cached, t.tokens)];
+    const t = sum(mine);
+    const ms = mine.reduce((acc, r) => acc + r.ms, 0);
+    return [pass, '-', '-', minutes(ms), tokens(t.tokens), percent(t.cached, t.tokens), percent(t.written, t.tokens)];
   }).filter((r) => r[4] !== '0');
-  const header = ['Agent', 'Pass', 'Runs', 'Time', 'Tokens', 'Cached'];
+  const header = ['Agent', 'Pass', 'Runs', 'Time', 'Tokens', 'Cached', 'Written'];
   return [
     `Refactor cost${label ? `: ${label}` : ''}, ${files.length} files (estimates)`,
-    `Elapsed ${minutes(elapsed)} · ${tokens(total.tokens)} tokens · ${percent(total.cached, total.tokens)} cached`,
+    `Elapsed ${minutes(elapsed)} · ${tokens(total.tokens)} tokens · ${percent(total.cached, total.tokens)} cached · ${percent(total.written, total.tokens)} written`,
     '',
     'By agent and pass',
-    table(header, rows.map((r) => [r.role, r.pass, r.runs, minutes(r.ms), tokens(r.tokens), percent(r.cached, r.tokens)])),
+    table(header, rows.map((r) => [r.role, r.pass, r.runs, minutes(r.ms), tokens(r.tokens), percent(r.cached, r.tokens), percent(r.written, r.tokens)])),
     '',
     'By pass',
     table(header, byPass),

@@ -75,6 +75,10 @@ const PASS_CASES = [
     state({ tasks: [task('a'), task('b', { dependsOn: ['a'] })] }), [`dispatch run a ${A1}`]],
   ['dependency done: dependent dispatched',
     state({ tasks: [task('a'), task('b', { dependsOn: ['a'] })], merged: [merged(A1)] }), [`dispatch run b ${B1}`]],
+  ['one of two dependencies done: dependent waits, other dependency dispatched',
+    state({ tasks: [task('a'), task('b'), task('c', { dependsOn: ['a', 'b'] })], merged: [merged(A1)] }), [`dispatch run b ${B1}`]],
+  ['both dependencies done: dependent dispatched',
+    state({ tasks: [task('a'), task('b'), task('c', { dependsOn: ['a', 'b'] })], merged: [merged(A1), merged(B1)] }), ['dispatch run c feature/s-c-v1']],
   ['two ready tasks of one area: first dispatched alone',
     state({ tasks: [task('a', { area: 'x' }), task('b', { area: 'x' })] }), [`dispatch run a ${A1}`]],
   ['area held by an open pull request: other task of the area waits',
@@ -228,9 +232,9 @@ expectEqual('two tasks, one merged after a retry and one ready: linked names, ti
     '',
     '```mermaid',
     'flowchart TD',
-    '  t_a["<div style=\'text-align:center\'><a href=\'https://github.com/o/r/blob/main/docs/sprint-plans/s/tasks/a.md\'>a</a></div>'
+    '  t_a["<div style=\'text-align:center\'><a style=\'color:inherit;text-decoration:underline\' href=\'https://github.com/o/r/blob/main/docs/sprint-plans/s/tasks/a.md\'>a</a></div>'
       + '<div style=\'text-align:left;font-size:10px\'>start: 2026 12 07 09:00<br/>end: 2026 12 07 10:30<br/>run, retry</div>"]',
-    '  t_b_c["<a href=\'https://github.com/o/r/blob/main/docs/sprint-plans/s/tasks/b-c.md\'>b-c</a>"]',
+    '  t_b_c["<a style=\'color:inherit;text-decoration:underline\' href=\'https://github.com/o/r/blob/main/docs/sprint-plans/s/tasks/b-c.md\'>b-c</a>"]',
     '  t_a --> t_b_c',
     '  classDef done fill:#1a7f37,stroke:#1a7f37,color:#ffffff',
     '  class t_a done',
@@ -256,7 +260,7 @@ expectEqual('a running task with no pull request, and no plan pull request: blan
     '',
     '```mermaid',
     'flowchart TD',
-    '  t_a["<div style=\'text-align:center\'><a href=\'https://github.com/o/r/blob/main/docs/sprint-plans/s/tasks/a.md\'>a</a></div>'
+    '  t_a["<div style=\'text-align:center\'><a style=\'color:inherit;text-decoration:underline\' href=\'https://github.com/o/r/blob/main/docs/sprint-plans/s/tasks/a.md\'>a</a></div>'
       + '<div style=\'text-align:left;font-size:10px\'>start: 2026 12 07 09:05<br/>end:<br/>run</div>"]',
     '  classDef done fill:#1a7f37,stroke:#1a7f37,color:#ffffff',
     '  classDef progress fill:#9a6700,stroke:#9a6700,color:#ffffff',
