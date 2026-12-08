@@ -29,11 +29,12 @@
  *
  * Each pass also rewrites the sprint dashboard: an issue titled
  * `Sprint dashboard: <slug>`, labeled `sprint-dashboard`, that holds the
- * sprint's dependency graph with each task's state after the pass, and under
- * each started task's name its first session's start, its pull request's merge
- * time, and its session modes. The last lines hold the task pull requests, the
- * sprint's total elapsed time (to the last merge once the sprint completes,
- * else to the pass), and the plan's pull request. Times are Eastern. The first
+ * sprint's dependency graph with each task's state after the pass, each task's
+ * name as a link to its task file, and under each started task's name its
+ * first session's start, its pull request's merge time, and its session
+ * modes. The last lines hold the task pull requests, the sprint's total
+ * elapsed time (to the last merge once the sprint completes, else to the
+ * pass), and the plan's pull request. Times are Eastern. The first
  * pass after the plan merges opens it, and the pass that completes the
  * sprint closes it. A pass while a halt issue is open, or one that halts,
  * leaves it as it stands.
@@ -95,10 +96,10 @@ const EASTERN = new Intl.DateTimeFormat('en-US', {
   timeZone: 'America/New_York', hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit',
 });
 
-// A time as `2026-12-07 16:41`: Eastern Time, to the nearest minute.
+// A time as `2026 12 07 16:41`: Eastern Time, to the nearest minute.
 function easternMinute(ms) {
   const parts = Object.fromEntries(EASTERN.formatToParts(Math.round(ms / 60000) * 60000).map((p) => [p.type, p.value]));
-  return `${parts.year}-${parts.month}-${parts.day} ${parts.hour}:${parts.minute}`;
+  return `${parts.year} ${parts.month} ${parts.day} ${parts.hour}:${parts.minute}`;
 }
 
 function elapsedText(ms) {
@@ -112,20 +113,23 @@ function elapsedText(ms) {
 // its runs in order, and its pull request number; each is null or empty when
 // the task has none. facts.planPull is the plan's pull request number or
 // null, and facts.elapsedMs the sprint's time so far.
-function dashboardBody(slug, tasks, states, facts) {
-  const notes = new Map(tasks.map((t) => {
+// A label sits inside double quotes in the Mermaid text, so its HTML
+// attributes take single quotes. An issue sits outside the repository's
+// files, so a link holds the full address.
+function dashboardBody(repo, slug, tasks, states, facts) {
+  const timeLine = (word, ms) => (ms === null ? `${word}:` : `${word}: ${easternMinute(ms)}`);
+  const labels = new Map(tasks.map((t) => {
     const f = facts.tasks.get(t.id);
-    return [t.id, [
-      ...(f.start === null ? [] : [`start ${easternMinute(f.start)}`]),
-      ...(f.end === null ? [] : [`end ${easternMinute(f.end)}`]),
-      ...(f.modes.length ? [f.modes.join(', ')] : []),
-    ]];
+    const name = `<a href='https://github.com/${repo}/blob/main/${plan.ROOT}${slug}/tasks/${t.id}.md'>${t.id}</a>`;
+    if (f.start === null && f.end === null && !f.modes.length) return [t.id, name];
+    const lines = [timeLine('start', f.start), timeLine('end', f.end), ...(f.modes.length ? [f.modes.join(', ')] : [])];
+    return [t.id, `<div style='text-align:center'>${name}</div><div style='text-align:left;font-size:10px'>${lines.join('<br/>')}</div>`];
   }));
   const pulls = tasks.filter((t) => facts.tasks.get(t.id).pull !== null).map((t) => `- ${t.id}: #${facts.tasks.get(t.id).pull}`);
   return [
     `The sprint controller rewrites this issue after each pass. The plan is in \`${plan.ROOT}${slug}/\`.`,
     '',
-    plan.dependencyGraph(tasks, DASHBOARD_FILLS, states, notes),
+    plan.dependencyGraph(tasks, DASHBOARD_FILLS, states, labels),
     '',
     '- Green: merged.',
     '- Amber: a sprint session runs, or a pull request is open.',
@@ -331,7 +335,7 @@ function planPass(s, caps, actions) {
     planPull: s.planPull,
     elapsedMs: Math.max(0, (complete ? Math.max(...taskMerges.map((p) => p.mergedAt)) : s.now) - s.startTime),
   };
-  const body = dashboardBody(s.slug, s.tasks, new Map(s.tasks.map((t) => [t.id, stateOf(t)])), facts);
+  const body = dashboardBody(s.repo, s.slug, s.tasks, new Map(s.tasks.map((t) => [t.id, stateOf(t)])), facts);
   const state = complete ? 'closed' : 'open';
   if (!s.dashboard) {
     actions.push({ kind: 'open-dashboard', body, closed: complete });
@@ -473,6 +477,7 @@ async function readState(gh, slug, files) {
   const created = encodeURIComponent(`>=${new Date(startTime).toISOString()}`);
   const runs = await readPages(gh, `actions/workflows/${SESSION_WORKFLOW}/runs?created=${created}`, 'session runs', 'workflow_runs');
   return {
+    repo: gh.repo,
     slug,
     planVersion: parsed.planVersion,
     tasks: parsed.tasks,
