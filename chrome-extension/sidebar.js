@@ -393,14 +393,13 @@ function setThumbValue(which, stop) {
   applyNow();
 }
 
-function startDrag(which) {
+function startDrag(which, thumb) {
   return function (e) {
     if (e.cancelable) e.preventDefault();
     if (which === 'other') decouple();
     const rect = trackEl.getBoundingClientRect();
-    const target = which === 'top' ? topThumb : otherThumb;
-    if (target.setPointerCapture && e.pointerId !== undefined) {
-      try { target.setPointerCapture(e.pointerId); } catch (_) {}
+    if (thumb.setPointerCapture && e.pointerId !== undefined) {
+      try { thumb.setPointerCapture(e.pointerId); } catch (_) {}
     }
     function move(ev) {
       setThumbValue(which, stopAtRatio((ev.clientX - rect.left) / rect.width));
@@ -438,7 +437,7 @@ function thumbKeyHandler(which) {
 }
 
 for (const [which, thumb] of [['top', topThumb], ['other', otherThumb]]) {
-  thumb.addEventListener('pointerdown', startDrag(which));
+  thumb.addEventListener('pointerdown', startDrag(which, thumb));
   thumb.addEventListener('keydown', thumbKeyHandler(which));
 }
 
@@ -466,9 +465,7 @@ function updateDisabledState() {
   timeGranularityEl.disabled = !simplifyTimesEl.checked;
 }
 
-// Cross-context: this page and content.js are separate extension contexts, so
-// the settings change travels as a request rather than a direct write to the
-// model. The content script writes it to the active table's table settings
+// The content script writes the settings to the active table's table settings
 // and answers.
 //
 // The answer's value is never read — only whether one arrived. Nothing
@@ -528,7 +525,7 @@ boundTab.subscribe('state:rangeOk', () => {
   clearStatus('range');
 });
 
-boundTab.subscribe('state:previewSamplesChanged', () => {
+boundTab.subscribe('state:activeTableDiscarded', () => {
   redrawFromActiveTable();
 });
 
@@ -537,8 +534,6 @@ boundTab.subscribe('state:tableSwitched', () => {
   redrawFromActiveTable();
 });
 
-// Draw every control from a settings object. A field the settings lack takes
-// the shipped default.
 function drawControls(settings) {
   const s = Object.assign({}, DR_DEFAULTS, settings || {});
   enabledEl.checked = s.enabled;
@@ -554,9 +549,9 @@ function drawControls(settings) {
 
 // ----- Capture (the bug report a submit sends to the inbox) -----
 // Three marks: a press on one unfolds the remarks form, and submitCapture,
-// which only the "Submit" press runs, sends the capture. The section shows
-// only while submits are on, and it stays available with no table bound: a
-// capture with no subject is what a "found no table" report holds.
+// which only the "Submit" press runs, sends the capture. The section stays
+// available with no table bound: a capture with no subject is what a "found
+// no table" report holds.
 
 const captureSectionEl = document.getElementById('captureSection');
 const captureFormEl = document.getElementById('captureForm');
@@ -565,7 +560,7 @@ const captureRemarksEl = document.getElementById('captureRemarks');
 const captureSubmitEl = document.getElementById('captureSubmit');
 const captureCancelEl = document.getElementById('captureCancel');
 
-const CAPTURE_REMARKS_HINTS = {
+const CAPTURE_REMARKS_PLACEHOLDERS = {
   'looks-right': 'Remarks',
   'not-sure': 'Suggestions / questions / remarks',
   'looks-wrong': 'expected / observed / cause (if known)',
@@ -580,7 +575,7 @@ function renderCaptureMarks() {
   }
   captureFormEl.hidden = captureMark === null;
   if (captureMark !== null) {
-    captureRemarksEl.placeholder = CAPTURE_REMARKS_HINTS[captureMark] || '';
+    captureRemarksEl.placeholder = CAPTURE_REMARKS_PLACEHOLDERS[captureMark];
   }
 }
 
@@ -649,14 +644,17 @@ function takeCaptureScreenshot(tabsApi, windowId, done) {
 const SUBMITTING_STATUS_MSG = 'Submitting…';
 const SUBMITTED_STATUS_MSG = 'Submitted.';
 const SUBMIT_FAILED_STATUS_MSG = 'Submit failed; your remarks are kept.';
+const SUBMITTED_STATUS_SHOWN_MS = 2500;
 // The longest time a submit stays without the service worker's answer, by
-// the product manager's choice of 2026-12-04: above the upload's time limit
-// (INBOX_UPLOAD_TIMEOUT_MS in background.js), with room for the pull. Past
-// it the submit counts as failed, and a later answer changes nothing.
+// the product manager's choice of 2026-12-04: above the time limit that one
+// submit's calls to the inbox share (INBOX_UPLOAD_TIMEOUT_MS in
+// background.js), with room for the pull, so it covers a submit with a
+// screenshot too. Past it the submit counts as failed, and a later answer
+// changes nothing.
 const SUBMIT_WAIT_MS = 40000;
 
-// The outcome words of a failed submit: the service worker's (submitCapture
-// in background.js), and the sidebar's own for the end of the wait.
+// A log row holds no value from a browser message, so finishSubmit writes an
+// outcome off this list as 'no-answer'.
 const SUBMIT_FAILURES = ['off', 'no-inbox', 'no-capture', 'failed', 'timeout'];
 
 // From a "Submit" press until its answer or the end of the wait, the button
@@ -667,7 +665,7 @@ function setSubmitPending(pending) {
   captureRemarksEl.disabled = pending;
 }
 
-// The answer is the service worker's outcome word, 'timeout' past the wait,
+// The outcome is the service worker's outcome word, 'timeout' past the wait,
 // or undefined when nothing answered. A failed submit leaves the form open
 // with the typed remarks, so another press costs nothing.
 function finishSubmit(outcome) {
@@ -685,7 +683,7 @@ function finishSubmit(outcome) {
   foldCaptureForm();
   captureRemarksEl.value = '';
   if (writeStatus(SUBMITTED_STATUS_MSG)) {
-    setTimeout(() => clearStatusShowing(SUBMITTED_STATUS_MSG), 2500);
+    setTimeout(() => clearStatusShowing(SUBMITTED_STATUS_MSG), SUBMITTED_STATUS_SHOWN_MS);
   }
 }
 

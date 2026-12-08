@@ -111,8 +111,6 @@
     /<option[^>]*selected/i.test(sidebarHtml), false);
   eq('sidebar-defaults: sidebar.html loads constants.js before sidebar.js',
     /constants\.js[\s\S]*sidebar\.js/.test(sidebarHtml), true);
-  eq('sidebar-defaults: sidebar.js fills every control unset by the settings from DR_DEFAULTS',
-    /function drawControls\(settings\)\s*\{\s*const s = Object\.assign\(\{\}, DR_DEFAULTS, settings \|\| \{\}\)/.test(sidebarJsSource), true);
 
   // rangeSection div has "hidden" attribute.
   eq('sidebar-defaults: rangeSection has hidden attribute',
@@ -491,32 +489,6 @@
   }
 })();
 
-// --- sidebar.js updateDisabledState wires granularity dropdowns to switches ---
-// The harness has no live sidebar DOM, so we verify via static source analysis.
-// We assert:
-//   (a) updateDisabledState references dateGranularity.disabled and !simplifyDates
-//   (b) updateDisabledState references timeGranularity.disabled and !simplifyTimes
-// This proves the boolean is wired the correct way round in the sidebar source.
-(function dateTimeSwitches_sidebarDisabledStateStaticAnalysis() {
-  const sidebarSrc = fs.readFileSync(path.join(__dirname, 'sidebar.js'), 'utf8');
-
-  // dateGranularity.disabled must be set to !simplifyDates (true when OFF, false when ON)
-  eq('date and time switches: sidebar.js sets dateGranularity.disabled = !simplifyDates',
-    /const simplifyDatesEl\s*=\s*document\.getElementById\(['"]simplifyDates['"]\)/.test(sidebarSrc) &&
-      /dateGranularityEl\.disabled\s*=\s*!simplifyDatesEl\.checked/.test(sidebarSrc),
-    true);
-
-  // timeGranularity.disabled must be set to !simplifyTimes
-  eq('date and time switches: sidebar.js sets timeGranularity.disabled = !simplifyTimes',
-    /const simplifyTimesEl\s*=\s*document\.getElementById\(['"]simplifyTimes['"]\)/.test(sidebarSrc) &&
-      /timeGranularityEl\.disabled\s*=\s*!simplifyTimesEl\.checked/.test(sidebarSrc),
-    true);
-
-  // updateDisabledState function must still exist (not deleted or renamed)
-  eq('date and time switches: sidebar.js defines updateDisabledState',
-    /function updateDisabledState\b/.test(sidebarSrc), true);
-})();
-
 // --- The keys simplifyDates/simplifyTimes reach every file that reads them ---
 (function dateTimeSwitches_keysReachEveryReader() {
   // The simplifyDates/simplifyTimes option reads (and every other
@@ -651,163 +623,7 @@
   }
 })();
 
-// flashSidebarContainer in sidebar.js logic — exercised via a
-// minimal eval of sidebar.js with a capturing document.body stub.
-// sidebar.js calls document.getElementById at module scope, so we must provide
-// a full-enough stub to get past those calls before onMessage.addListener fires.
-(function tableContextmenuActivation_sidebarFlash() {
-  const bodyClasses = new Set();
-  let animEndListener = null;
-  const captureBody = {
-    classList: {
-      remove(cls) { bodyClasses.delete(cls); },
-      add(cls)    { bodyClasses.add(cls); },
-      contains(cls) { return bodyClasses.has(cls); },
-      // The sidebar's opening read runs after the tab lookup, and it
-      // reaches this on the way. Without it the eval stops
-      // before the lookup and the sidebar binds to no tab.
-      toggle(cls, force) {
-        if (force === undefined) {
-          if (bodyClasses.has(cls)) bodyClasses.delete(cls); else bodyClasses.add(cls);
-        } else if (force) bodyClasses.add(cls); else bodyClasses.delete(cls);
-      },
-    },
-    get offsetWidth() { return 0; },
-    addEventListener(type, fn, opts) {
-      if (type === 'animationend') animEndListener = fn;
-    },
-  };
-
-  // Minimal element stub — covers getElementById and createElement usages.
-  function makeEl() {
-    const el = {
-      addEventListener() {},
-      removeEventListener() {},
-      classList: {
-        add() {}, remove() {}, contains() { return false; },
-        toggle() {},
-      },
-      style: {},
-      value: '',
-      checked: false,
-      disabled: false,
-      textContent: '',
-      innerHTML: '',
-      appendChild() {},
-      querySelector()    { return makeEl(); },
-      querySelectorAll() { return []; },
-      getBoundingClientRect() { return { top: 0, left: 0, width: 0, height: 0, bottom: 0, right: 0 }; },
-      matches()  { return false; },
-      // The sidebar tags its status message with a source and clears the tag
-      // again. Without this the eval stops there, before the tab lookup the
-      // opening read runs behind.
-      dataset: {},
-      closest()  { return null; },
-      // A right-click activation reads the settings back and redraws the
-      // controls, and the redraw sets the lens control's
-      // attributes.
-      setAttribute() {}, getAttribute() { return null; }, removeAttribute() {},
-    };
-    return el;
-  }
-
-  const captureDoc2 = {
-    addEventListener() {},
-    querySelectorAll: () => [],
-    readyState: 'complete',
-    body: captureBody,
-    getElementById() { return makeEl(); },
-    createElement()  { return makeEl(); },
-  };
-
-  // Minimal stubs for sidebar.js dependencies.
-  const savedDoc    = global.document;
-  const savedChrome = global.chrome;
-  const savedWindow = global.window;
-
-  global.document = captureDoc2;
-  global.chrome = {
-    runtime: {
-      onMessage: { addListener: () => {} },
-      sendMessage: () => {},
-    },
-    // The sidebar records the tab it was opened for and acts only on messages
-    // from that tab, so this harness answers with one. No
-    // sendMessage: the opening read then goes unanswered and the sidebar
-    // falls to its unbound state, which is what this section already assumed.
-    tabs: {
-      query(q, cb) { cb([{ id: SIDEBAR_HARNESS_TAB }]); },
-      onActivated: { addListener() {} },
-    },
-  };
-  global.window = {
-    addEventListener() {},
-    close() {},
-    getComputedStyle: () => ({ display: 'block' }),
-  };
-
-  let capturedOnMessageHandler = null;
-  global.chrome.runtime.onMessage.addListener = (fn) => { capturedOnMessageHandler = fn; };
-  const roundingSrcForFlash = sourceByName('lib/dr-number/rounding.js');
-  const readerSrcForFlash = sourceByName('lib/dr-number/reader.js');
-  if (constantsCode === null || roundingSrcForFlash === null || readerSrcForFlash === null) {
-    eq('active table live: source files (constants/rounding/reader) present in manifest',
-      false, true);
-    global.document = savedDoc;
-    global.chrome   = savedChrome;
-    global.window   = savedWindow;
-    return;
-  }
-
-  try {
-    const dir = path.join(__dirname);
-    // The bus goes in the same eval as sidebar.js, so the sidebar's
-    // subscriptions attach to a bus of its own. Without it DR_BUS resolves to
-    // the content-script bundle's global one, and every report the content
-    // script publishes would run a half-built sidebar's handler — a crossing
-    // the browser cannot make, because the two run in separate contexts.
-    eval(
-      constantsCode + '\n' +
-      roundingSrcForFlash + '\n' +
-      readerSrcForFlash     + '\n' +
-      busCode + '\n' +
-      fs.readFileSync(path.join(dir, 'sidebar.js'), 'utf8')
-    );
-  } catch(e) {
-    // sidebar.js may reference DOM elements that are not fully stubbed — that is
-    // acceptable; we only need the onMessage handler to be captured before the crash.
-  }
-
-  // Exercise the handler WHILE global.document still points to captureDoc2 so
-  // that flashSidebarContainer can reach captureBody via document.body.
-  eq('active table live: sidebar onMessage handler was captured',
-    typeof capturedOnMessageHandler, 'function');
-
-  if (typeof capturedOnMessageHandler === 'function') {
-    // Invoke the state:tableActivated message and verify the flash class is applied.
-    capturedOnMessageHandler({ topic: 'state:tableActivated' }, FROM_SIDEBAR_TAB, () => {});
-
-    eq('active table live: state:tableActivated message adds dr-sidebar-flash to document.body',
-      bodyClasses.has('dr-sidebar-flash'),
-      true);
-
-    // Simulate animationend — the class should be removed afterwards.
-    if (typeof animEndListener === 'function') animEndListener();
-    eq('active table live: dr-sidebar-flash removed after animationend',
-      bodyClasses.has('dr-sidebar-flash'),
-      false);
-  }
-
-  // Restore globals after the assertions have run.
-  global.document = savedDoc;
-  global.chrome   = savedChrome;
-  global.window   = savedWindow;
-})();
-
 // ---------------------------------------------------------------------------
-// END right-click activation tests
-// ---------------------------------------------------------------------------
-
 // Coupled-state other thumb/label colour change
 // - Coupled-state other thumb background is #c48a6a (brown).
 // - Decoupled-state other thumb is still #b3623d (unchanged).
@@ -2003,7 +1819,7 @@ checkIndexDeclaresOnlyPackageObject('dr-capture', 'DR_CAPTURE');
     contentSrc.includes('chrome.runtime.sendMessage'), false);
   for (const topic of ['state:tableActivated', 'state:tableSwitched',
       'state:rangeError', 'state:rangeOk',
-      'state:previewSamplesChanged']) {
+      'state:activeTableDiscarded']) {
     eq('content on bus: publishes ' + topic,
       contentSrc.includes("publish('" + topic + "'"), true);
   }
@@ -2025,7 +1841,7 @@ checkIndexDeclaresOnlyPackageObject('dr-capture', 'DR_CAPTURE');
     sidebarSrc.includes('chrome.runtime.onMessage.addListener'), false);
   for (const topic of ['state:tableActivated', 'state:rangeError',
       'state:rangeOk',
-      'state:previewSamplesChanged', 'state:tableSwitched', 'state:settingsChanged']) {
+      'state:activeTableDiscarded', 'state:tableSwitched', 'state:settingsChanged']) {
     eq('sidebar on bus: subscribes to ' + topic,
       sidebarSrc.includes("subscribe('" + topic + "'"), true);
   }

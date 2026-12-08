@@ -38,169 +38,57 @@
 })();
 
 // ---------------------------------------------------------------------------
-// --- sidebar.js: formatSample ---
-//
-// Strategy: extract the real implementation from sidebar.js source via regex
-// and eval it in this scope (where numberFormat (reader.js) and groupedNumberText (write-back.js) are
-// already available from the content-script eval above).
-// This exercises the REAL implementation, not a reimplementation.
+// Sample text: the text the lens preview shows for a sample value.
 // ---------------------------------------------------------------------------
-(function sidebarHelperTests() {
-  const sidebarSrc = fs.readFileSync(path.join(__dirname, 'sidebar.js'), 'utf8');
-
-  // Extract the two constants and the function we need from sidebar.js.
-  // numberFormat and groupedNumberText are already on globalThis from the content-script eval above.
-  const constBlock = sidebarSrc.match(
-    /const PREVIEW_DECIMAL_THRESHOLD\s*=.*?;\s*const PREVIEW_MAX_DECIMALS\s*=.*?;/
-  );
-  const formatSampleFn = sidebarSrc.match(
-    /function formatSample\([\s\S]*?\n\}/
-  );
-
-  if (!constBlock || !formatSampleFn) {
-    // Signal extraction failure clearly — treat as a failed test so CI notices.
-    eq('sidebar-extract: able to extract formatSample from sidebar.js',
-       false, true);
+(function sampleTextTests() {
+  const fmtSample = extractSidebarFormatSample(fs.readFileSync(path.join(__dirname, 'sidebar.js'), 'utf8'));
+  if (!fmtSample) {
+    eq('sample text: formatSample and its two limits are found in sidebar.js', false, true);
     return;
   }
 
-  // Eval into a local object using an IIFE so the const declarations bind in
-  // function scope (not global) and the compiled function body can hold them.
-  // numberFormat and groupedNumberText are passed in from the content scripts the setup runs.
-  // Note: string concatenation is used (not a template literal) to avoid any
-  // back-tick/interpolation issues with the extracted source text.
-  const helperSrc = '(function() {\n' +
-    constBlock[0] + '\n' +
-    formatSampleFn[0] + '\n' +
-    'return { formatSample: formatSample };\n' +
-    '})()';
-  const helpers = (isolatedFunction(
-    'numberFormat', 'groupedNumberText',
-    'return ' + helperSrc + ';'
-  ))(numberFormat, groupedNumberText);
-
-  const fmtSample = helpers.formatSample;
-
-  // Verify we got a real function, not undefined.
-  eq('sidebar-extract: formatSample is a function',
-     typeof fmtSample, 'function');
-
-  // -----------------------------------------------------------------
-  // original numbers display with thousands commas.
-  // -----------------------------------------------------------------
-  eq('formatSample(1000000) -> "1,000,000"',
-     fmtSample(1000000), '1,000,000');
-  eq('formatSample(-1234567) -> "-1,234,567"',
-     fmtSample(-1234567), '-1,234,567');
-  eq('formatSample(1e21) -> "1,000,000,000,000,000,000,000"',
-     fmtSample(1e21), '1,000,000,000,000,000,000,000');
-  eq('formatSample(-1e22) -> "-10,000,000,000,000,000,000,000"',
-     fmtSample(-1e22), '-10,000,000,000,000,000,000,000');
-
-  // -----------------------------------------------------------------
-  // rounded numbers magnitude >= 100 → NO decimals.
-  // -----------------------------------------------------------------
-  eq('formatSample(100) -> "100" (exactly at boundary, no decimals)',
-     fmtSample(100), '100');
-
-  // -----------------------------------------------------------------
-  // magnitude < 100 → at most 4 decimals, TRUNCATED.
-  // This is the adversarial core: must be truncation, NOT rounding.
-  // -----------------------------------------------------------------
-
-  // Negatives below threshold: trunc toward zero (not floor).
-  eq('negative: formatSample(-1.7999) -> "-1.7999" (toward zero)',
-     fmtSample(-1.7999), '-1.7999');
-
-  // Negative boundary: -100 at threshold → no decimals.
-  eq('negative-100: formatSample(-100) -> "-100"',
-     fmtSample(-100), '-100');
-
-  // -----------------------------------------------------------------
-  // Edge cases: zero, very small numbers, integers.
-  // -----------------------------------------------------------------
-  eq('edge: formatSample(0) -> "0"',
-     fmtSample(0), '0');
-  eq('edge: formatSample(0.00001) -> "0" (truncated to 4 places, last digit gone)',
-     fmtSample(0.00001), '0');
-  eq('edge: formatSample(0.00009999) -> "0" (below 4th decimal place)',
-     fmtSample(0.00009999), '0');
-  eq('edge: formatSample(0.1234) -> "0.1234" (exactly 4 decimals)',
-     fmtSample(0.1234), '0.1234');
-  eq('edge: formatSample(0.12345) -> "0.1234" (5th decimal truncated)',
-     fmtSample(0.12345), '0.1234');
-
-  // -----------------------------------------------------------------
-  // REGRESSION GUARD: formatSample must TRUNCATE, never ROUND.
-  // A toFixed() implementation rounds, turning e.g. 1.7999999999 into '1.8'.
-  // All cases below would fail under a rounding implementation.
-  // -----------------------------------------------------------------
-
-  // Canonical example: deep-9s value, must truncate not round.
-  eq('regression-trunc: formatSample(1.7999999999) -> "1.7999" (not "1.8")',
-     fmtSample(1.7999999999), '1.7999');
-
-  // Near-integer truncation: 1.999999999 must NOT round up to 2.
-  eq('regression-trunc: formatSample(1.999999999) -> "1.9999" (not "2", not "1")',
-     fmtSample(1.999999999), '1.9999');
-
-  // 5th decimal truncated, not rounded: 5.12349999999 must NOT become '5.1235'.
-  eq('regression-trunc: formatSample(5.12349999999) -> "5.1234" (not "5.1235")',
-     fmtSample(5.12349999999), '5.1234');
-
-  // Just below threshold: numeric (not string) 99.99999 must NOT round to 100.
-  eq('regression-trunc: formatSample(99.99999) -> "99.9999" (not "100")',
-     fmtSample(99.99999), '99.9999');
-
-  // Negative near-integer: -1.999999999 must NOT round to -2.
-  eq('regression-trunc: formatSample(-1.999999999) -> "-1.9999" (not "-2")',
-     fmtSample(-1.999999999), '-1.9999');
-
-  // Negative just below threshold: numeric -99.99999 must NOT round to -100.
-  eq('regression-trunc: formatSample(-99.99999) -> "-99.9999" (not "-100")',
-     fmtSample(-99.99999), '-99.9999');
-
-  // Magnitude >= 100 with numeric (not string) input: 1234.56 -> "1,234".
-  eq('regression-trunc: formatSample(1234.56) -> "1,234" (numeric input, commas, no decimals)',
-     fmtSample(1234.56), '1,234');
-
-  // Numeric 1.5 (not string): trailing zeros stripped, no padding.
-  eq('regression-trunc: formatSample(1.5) -> "1.5" (numeric, no padding)',
-     fmtSample(1.5), '1.5');
-
-  // Integer 2: no decimals, no commas.
-  eq('regression-trunc: formatSample(2) -> "2" (integer, no decimals)',
-     fmtSample(2), '2');
-
-  // Negative tiny value: -0.00001 truncates to 0, must NOT produce "-0".
-  eq('regression-trunc: formatSample(-0.00001) -> "0" (no negative zero)',
-     fmtSample(-0.00001), '0');
-
-  // Adversarial fp-noise: 49.99995 must NOT round to '50'.
-  eq('regression-trunc: formatSample(49.99995) -> "49.9999" (fp-noise, not "50")',
-     fmtSample(49.99995), '49.9999');
-
-  // -----------------------------------------------------------------
-  // The decimal threshold: a value of 100 or more shows no decimals, a
-  // smaller one shows its decimals with trailing zeros dropped.
-  // -----------------------------------------------------------------
-  const THRESHOLD_CASES = [
+  // Each row: a value, and the text the lens preview shows for it. The rows
+  // that sit just under a decimal limit hold digits a rounding implementation
+  // would carry up, so they fail if the cut ever rounds.
+  const SAMPLE_TEXT_CASES = [
+    [1000000, '1,000,000'],
+    [-1234567, '-1,234,567'],
+    [1e21, '1,000,000,000,000,000,000,000'],
+    [-1e22, '-10,000,000,000,000,000,000,000'],
+    [100, '100'],
+    [-100, '-100'],
     [100.5, '100'],
     [100.0001, '100'],
     [-100.5, '-100'],
     [101.25, '101'],
+    [1234.56, '1,234'],
+    [2, '2'],
+    [0, '0'],
     [99.5, '99.5'],
     [-99.5, '-99.5'],
     [50.25, '50.25'],
+    [1.5, '1.5'],
     [1.50000001, '1.5'],
     [1.0001, '1.0001'],
     [0.5, '0.5'],
+    [0.1234, '0.1234'],
+    [0.12345, '0.1234'],
+    [-1.7999, '-1.7999'],
+    [1.7999999999, '1.7999'],
+    [1.999999999, '1.9999'],
+    [-1.999999999, '-1.9999'],
+    [5.12349999999, '5.1234'],
+    [49.99995, '49.9999'],
+    [99.99999, '99.9999'],
+    [-99.99999, '-99.9999'],
+    [0.00001, '0'],
+    [0.00009999, '0'],
+    [-0.00001, '0'],
     [1.5e-7, '0'],
     [-1.5e-7, '0'],
   ];
-  for (const [input, expected] of THRESHOLD_CASES) {
-    eq('formatSample decimal threshold: formatSample(' + input + ') -> "' + expected + '"',
-      fmtSample(input), expected);
+  for (const [input, expected] of SAMPLE_TEXT_CASES) {
+    eq('sample text: ' + input + ' shows as "' + expected + '"', fmtSample(input), expected);
   }
 })();
 
@@ -210,7 +98,7 @@
 // the other band's preview lists its samples in the order they arrive
 // step labels in both bands' previews
 // ---------------------------------------------------------------------------
-(function advancedPreviewRedesignTests() {
+(function lensPreviewLayoutTests() {
   const sidebarSrc = fs.readFileSync(path.join(__dirname, 'sidebar.js'), 'utf8');
 
   // -------------------------------------------------------------------------
@@ -280,22 +168,9 @@
     '})';
 
   let renderHelpers;
-  let realFormatSample;
   try {
-    // formatSample in sidebar.js depends on numberFormat (lib/dr-number/reader.js) and
-    // groupedNumberText (lib/dr-number/write-back.js), already on globalThis.
-    const previewConstBlock = sidebarSrc.match(
-      /const PREVIEW_DECIMAL_THRESHOLD\s*=.*?;\s*const PREVIEW_MAX_DECIMALS\s*=.*?;/
-    );
-    const formatSampleFn = sidebarSrc.match(/function formatSample\([\s\S]*?\n\}/);
-
-    const fmtSampleSrc = '(function(numberFormat, groupedNumberText) {\n' +
-      previewConstBlock[0] + '\n' +
-      formatSampleFn[0] + '\n' +
-      'return formatSample;\n' +
-      '})(numberFormat, groupedNumberText)';
-    realFormatSample = (isolatedFunction('numberFormat', 'groupedNumberText', 'return ' + fmtSampleSrc + ';'))(numberFormat, groupedNumberText);
-
+    const realFormatSample = extractSidebarFormatSample(sidebarSrc);
+    if (!realFormatSample) throw new Error('formatSample is not found in sidebar.js');
     renderHelpers = (isolatedFunction(
       'document', 'formatSample', 'roundWithOffset', 'stepForOffset', 'formatStep', 'magnitudeOf',
       'return ' + renderSrc + '(document, formatSample, roundWithOffset, stepForOffset, formatStep, magnitudeOf);'
@@ -309,24 +184,14 @@
   const realRenderOtherPreview = renderHelpers.renderOtherPreview;
   const realRenderTopPreview = renderHelpers.renderTopPreview;
 
-  // -------------------------------------------------------------------------
-  // Exhaustive formatOomLabel mapping for mag = 9,8,7,6,5,4,3,2,1,0,-1,-2
-  // Expected values derived from the pattern (10^mag with k/M/B suffix),
-  // NOT from reading the implementation.
-  // -------------------------------------------------------------------------
-  // Suffix boundaries: mag 9 → 1B+, mag 6 → 1M+, mag 3 → 1k+
-  eq('oom: mag=9 → "1B+" (1e9 boundary)', fmtOom(9), '1B+');
-  eq('oom: mag=8 → "100M+" (within B range, 1e8=100M)', fmtOom(8), '100M+');
-  eq('oom: mag=7 → "10M+" (within M range, 1e7=10M)', fmtOom(7), '10M+');
-  eq('oom: mag=6 → "1M+" (1e6 boundary)', fmtOom(6), '1M+');
-  eq('oom: mag=5 → "100k+" (within k range, 1e5=100k)', fmtOom(5), '100k+');
-  eq('oom: mag=4 → "10k+" (within k range, 1e4=10k)', fmtOom(4), '10k+');
-  eq('oom: mag=3 → "1k+" (1e3 boundary)', fmtOom(3), '1k+');
-  eq('oom: mag=2 → "100+" (1e2, no suffix)', fmtOom(2), '100+');
-  eq('oom: mag=1 → "10+" (1e1, no suffix)', fmtOom(1), '10+');
-  eq('oom: mag=0 → "1+" (1e0=1, no suffix)', fmtOom(0), '1+');
-  eq('oom: mag=-1 → "0.1+" (sub-unit, 1e-1=0.1)', fmtOom(-1), '0.1+');
-  eq('oom: mag=-2 → "0.01+" (sub-unit, 1e-2=0.01)', fmtOom(-2), '0.01+');
+  // Each row: an order of magnitude and its label, across every suffix.
+  const OOM_LABEL_CASES = [
+    [9, '1B+'], [8, '100M+'], [7, '10M+'], [6, '1M+'], [5, '100k+'], [4, '10k+'],
+    [3, '1k+'], [2, '100+'], [1, '10+'], [0, '1+'], [-1, '0.1+'], [-2, '0.01+'],
+  ];
+  for (const [mag, label] of OOM_LABEL_CASES) {
+    eq('order of magnitude label: ' + mag + ' labels as "' + label + '"', fmtOom(mag), label);
+  }
 
   // -------------------------------------------------------------------------
   // Lens control stops: the comment beside STOPS in sidebar.js holds why the
@@ -392,12 +257,9 @@
   eq('other band of 50,000, 5,000, 500, and 50: rows show 50,000, 5,000, 500, 50 in that order',
     renderedFromTexts, ['50,000', '5,000', '500', '50']);
 
-  // -------------------------------------------------------------------------
-  // edge: zero rows
-  // -------------------------------------------------------------------------
   const emptyEl = makeBandEl();
   realRenderOtherPreview(emptyEl, [], -0.5, 0);
-  eq('edge: empty rows renders nothing', emptyEl._appended.length, 0);
+  eq('other band: no rows draw nothing', emptyEl._appended.length, 0);
 
   // -------------------------------------------------------------------------
   // other preview examples carry a brown trailing step label "(5k)" after
@@ -422,19 +284,16 @@
   const topPreviewEl2 = makeBandEl();
   realRenderTopPreview(topPreviewEl2, [{ num: 100000, original: '100,000' }], -0.5, 5);
   const topExamplePair = topPreviewEl2._appended[1];
-  eq('top: top example has exactly 3 cells (from/arrow/num, no step)',
+  eq('top band: the example has exactly 3 cells (from/arrow/num, no step)',
     topExamplePair._children.length, 3);
-  eq('top: top example "from" is prefixed "e.g."',
+  eq('top band: the example "from" is prefixed "e.g."',
     topExamplePair._children[0].textContent, 'e.g. 100,000');
-  eq('top: top example num cell has no nested step label',
+  eq('top band: the example num cell has no nested step label',
     topExamplePair._children[2]._children.length, 0);
 
-  // strip: the "from" shows the bare number, not the original
-  // surrounding text. renderTopPreview keys off row.num, so a row whose original
-  // was "₹2,000 crore" still renders just "e.g. 2,000".
   const stripBandEl = makeBandEl();
   realRenderTopPreview(stripBandEl, [{ num: 2000, original: '₹2,000 crore' }], -0.5, 3);
-  eq('strip: top "from" strips surrounding text to bare "e.g. 2,000"',
+  eq('top band: a sample written as "₹2,000 crore" shows its example "from" as "e.g. 2,000"',
     stripBandEl._appended[1]._children[0].textContent, 'e.g. 2,000');
 
   // The top preview renders the step header AND the example as two
@@ -520,16 +379,17 @@
     /body\.unbound\s+\.title-row\s+\.switch/.test(sidebarHtml), false);
 
   // sidebar.html default #status text is the unbound message.
-  eq('unbound: the status line of the page as shipped holds the unbound prompt',
+  eq('unbound: the status line of the page as shipped holds the unbound message',
     /id="status"[^>]*>Right-click a table to connect it here\./.test(sidebarHtml), true);
 
 })();
 
 // ---------------------------------------------------------------------------
-// stopPosition() mapping, the drawn lens scale, and CSS vertical alignment
+// Thumb position: each stop sits at the centre of one of nine equal columns,
+// and the drawn ticks line up with the thumbs.
 // ---------------------------------------------------------------------------
 
-(function dotsTickAlignment() {
+(function thumbsAndTicksLineUp() {
   const sidebarJsSrc = fs.readFileSync(path.join(__dirname, 'sidebar.js'), 'utf8');
   const sidebarHtmlSrc = fs.readFileSync(path.join(__dirname, 'sidebar.html'), 'utf8');
 
@@ -540,7 +400,7 @@
   const stopsMatch = sidebarJsSrc.match(/const STOPS\s*=\s*\[([^\]]*)\]/);
   const snapMatch = sidebarJsSrc.match(/function snap\(v\)\s*\{([\s\S]*?)\n\}/);
   const allFound = Boolean(pctMatch && stopsMatch && snapMatch);
-  eq('dots-tick: stopPosition(), STOPS, and snap() found in sidebar.js', allFound, true);
+  eq('thumb position: stopPosition(), STOPS, and snap() found in sidebar.js', allFound, true);
   if (allFound) {
     // stopPosition() closes over STOPS and snap(); both come from sidebar.js
     // so the extracted body runs standalone against the real stops.
@@ -559,7 +419,7 @@
       const actual = stopPosition(v);
       // Within tolerance, the expected value stands in for the actual one,
       // so a failure prints both numbers.
-      eq(`dots-tick: stopPosition(${v}) === cell-${k}-centre (${expected.toFixed(6)}%)`,
+      eq(`thumb position: stopPosition(${v}) === cell-${k}-centre (${expected.toFixed(6)}%)`,
         Math.abs(actual - expected) < TOL ? expected : actual, expected);
     });
 
@@ -568,19 +428,19 @@
     const pctZero = stopPosition(0);
     const pctPos1 = stopPosition(1);
 
-    eq('dots-tick: stopPosition(-2) ≈ 5.5556% (1st cell centre)',
+    eq('thumb position: stopPosition(-2) ≈ 5.5556% (1st cell centre)',
       Math.abs(pctNeg2 - 0.5 / N * 100) < TOL, true);
-    eq('dots-tick: stopPosition(0) ≈ 61.1111% (6th cell centre, asymmetric range)',
+    eq('thumb position: stopPosition(0) ≈ 61.1111% (6th cell centre, asymmetric range)',
       Math.abs(pctZero - 5.5 / N * 100) < TOL, true);
-    eq('dots-tick: stopPosition(1) ≈ 94.4444% (9th cell centre)',
+    eq('thumb position: stopPosition(1) ≈ 94.4444% (9th cell centre)',
       Math.abs(pctPos1 - 8.5 / N * 100) < TOL, true);
 
     // the extremes are inset by half a cell, never flush at 0/100.
     // A value-proportional formula would push an end stop to 0 or 100; the
     // index-based formula keeps both ends a half-cell in.
-    eq('dots-tick: stopPosition(-2) is NOT 0 (end stop is inset by half a cell)',
+    eq('thumb position: stopPosition(-2) is NOT 0 (end stop is inset by half a cell)',
       stopPosition(-2) !== 0, true);
-    eq('dots-tick: stopPosition(1) is NOT 100 (end stop is inset by half a cell)',
+    eq('thumb position: stopPosition(1) is NOT 100 (end stop is inset by half a cell)',
       stopPosition(1) !== 100, true);
 
     // Monotonic — stopPosition is strictly increasing across all 9 stops.
@@ -588,7 +448,7 @@
     for (let i = 1; i < stops.length; i++) {
       if (stopPosition(stops[i]) <= stopPosition(stops[i - 1])) { monotonic = false; break; }
     }
-    eq('dots-tick: stopPosition() is strictly increasing across all 9 stops', monotonic, true);
+    eq('thumb position: stopPosition() is strictly increasing across all 9 stops', monotonic, true);
 
     // Equal columns — adjacent stops are exactly one cell (100/N %) apart,
     // regardless of the uneven numeric spacing of the stop values.
@@ -597,385 +457,65 @@
     for (let i = 1; i < stops.length; i++) {
       if (Math.abs((stopPosition(stops[i]) - stopPosition(stops[i - 1])) - cell) > TOL) { equalCols = false; break; }
     }
-    eq('dots-tick: adjacent stops are one equal column (100/N %) apart', equalCols, true);
+    eq('thumb position: adjacent stops are one equal column (100/N %) apart', equalCols, true);
   }
 
   // --- The drawn ticks: the stopPosition formula assumes N equal columns ---
-  withSidebarHarness('dots-tick', {}, (h) => {
+  withSidebarHarness('thumb position', {}, (h) => {
     const ticksEl = h.el('dualWrap').querySelector('.dual-ticks');
-    eq('dots-tick: the nine stops draw nine ticks, the sixth (0) marked zero',
+    eq('thumb position: the nine stops draw nine ticks, the sixth (0) marked zero',
       ticksEl.children.map((tick) => tick.className),
       ['t', 't', 't', 't', 't', 't zero', 't', 't', 't']);
-    eq('dots-tick: the nine stops draw a grid of nine equal columns',
+    eq('thumb position: the nine stops draw a grid of nine equal columns',
       ticksEl.style.gridTemplateColumns, 'repeat(9, 1fr)');
-    eq('dots-tick: the stops from -2 to 1 give each thumb the range -2 to 1',
+    eq('thumb position: the stops from -2 to 1 give each thumb the range -2 to 1',
       ['topThumb', 'otherThumb'].map((id) =>
         [h.el(id).getAttribute('aria-valuemin'), h.el(id).getAttribute('aria-valuemax')]),
       [['-2', '1'], ['-2', '1']]);
   });
 
   // --- Vertical CSS — .dual-ticks uses top: 20px ---
-  eq('dots-tick: .dual-ticks CSS top is 20px',
+  eq('thumb position: .dual-ticks CSS top is 20px',
     /\.dual-ticks\s*\{[^}]*top:\s*20px/.test(sidebarHtmlSrc), true);
 })();
 
 // ---------------------------------------------------------------------------
-// Adversarial: wire-payload shape of the settings apply. The message body is
-// {topic, settings}, same field names, same nesting, no extra bus-envelope
-// fields, and chrome.tabs.sendMessage receives a THIRD argument, a response
-// callback, which the sidebar uses to react to delivery: clear statusEl on
-// success, setTableBound(false) when nothing answers (no content script on
-// the tab).
-// This isolates DR_BUS in its own vm sandbox (app/bus.js has no DOM
-// dependency) and pins the call shape directly, independent of sidebar.js's
-// heavier DOM requirements.
+// Settings apply answer: a settings apply that nothing answers shows the
+// sidebar unbound. The status text group holds the status line's cases.
 // ---------------------------------------------------------------------------
-(function settingsApply_wirePayload() {
-  if (busCode === null) {
-    eq('wire payload: app/bus.js present in manifest', false, true);
-    return;
-  }
-  const vm = require('vm');
-  const sentCalls = [];
-  const sandbox = {
-    chrome: {
-      tabs: {
-        query(q, cb) { cb([{ id: 7 }]); },
-        sendMessage(...args) { sentCalls.push(args); },
-      },
-      runtime: {},
-    },
-  };
-  vm.createContext(sandbox);
-  vm.runInContext(constantsCode + '\n' + busCode + '\nthis.__DR_BUS = DR_BUS;', sandbox);
-
-  // The settings apply is a request, so the ask is what puts it on the
-  // wire. Both verbs build the same envelope through the same tab carrier.
-  sandbox.__DR_BUS.request('request:applySettings',
-    { settings: { offsetTop: -2, rangeExpr: 'A1:B2' } }, () => {});
-
-  eq('wire payload: exactly one chrome.tabs.sendMessage call for one ask',
-    sentCalls.length, 1);
-  if (sentCalls.length !== 1) return;
-
-  const [tabId, msg, callback] = sentCalls[0];
-  // The topic name itself travels on the wire, in the topic field.
-  eq('wire payload: the message topic field holds the topic name',
-    msg.topic, 'request:applySettings');
-  eq('wire payload: message field names are exactly {topic, settings} — no extra bus-envelope fields',
-    Object.keys(msg).sort(), ['topic', 'settings'].sort());
-  eq('wire payload: settings of offsetTop -2 and rangeExpr A1:B2 arrive nested in the message unchanged',
-    JSON.stringify(msg.settings), JSON.stringify({ offsetTop: -2, rangeExpr: 'A1:B2' }));
-
-  // Pin: the ask passes a response callback
-  // (chrome.tabs.sendMessage's 3rd argument), which reflects delivery failure
-  // back into the UI (setTableBound(false) when nothing answers) and clears
-  // statusEl on success. This only pins the MECHANISM — that the ask passes a
-  // callback — not the behavior; see appModelSettings_settingsPublish_
-  // deliveryFeedback_behavioral below for the behavioral coverage.
-  eq('wire payload: an ask passes a response callback as chrome.tabs.sendMessage\'s third argument',
-    typeof callback, 'function');
+(function settingsApplyWithNoAnswerUnbindsTheSidebar() {
+  withSidebarHarness('settings apply answer', {}, (h) => {
+    h.answers['request:applySettings'] = undefined;
+    h.enabledEl.checked = true;
+    h.tabMessages.length = 0;
+    h.enabledEl.fire('change');
+    eq('settings apply answer: a sidebar pillbox change sends one settings apply',
+      h.tabMessages.filter((m) => m.topic === 'request:applySettings').length, 1);
+    eq('settings apply answer: a settings apply that nothing answers shows the sidebar unbound, with its pillbox off',
+      [h.bodyClasses.has('unbound'), h.enabledEl.checked], [true, false]);
+  });
 })();
 
 // ---------------------------------------------------------------------------
-// Adversarial (behavioral): the pin above only proves the ask PASSES a
-// callback to chrome.tabs.sendMessage — it says nothing about what that
-// callback does. This drives sidebar.js's real applyNow() ->
-// DR_BUS.request() path end to end and checks two behaviors: a failed
-// delivery must unbind the sidebar via setTableBound(false); a successful
-// delivery must clear #status.
+// Opening: a sidebar opened on a bound table draws that table's settings.
 // ---------------------------------------------------------------------------
-(function appModelSettings_settingsPublish_deliveryFeedback_behavioral() {
-  const roundingSrc = sourceByName('lib/dr-number/rounding.js');
-  const readerSrc = sourceByName('lib/dr-number/reader.js');
-  if (constantsCode === null || roundingSrc === null || readerSrc === null || busCode === null) {
-    eq('settings publish delivery: source files (constants/rounding/reader/bus) present in manifest',
-      false, true);
-    return;
-  }
-
-  // Minimal element stub — same shape as the other sidebar.js eval harnesses
-  // in this file (see tableContextmenuActivation_sidebarFlash above).
-  function makeEl() {
-    return {
-      addEventListener() {}, removeEventListener() {},
-      classList: { add() {}, remove() {}, contains() { return false; }, toggle() {} },
-      style: {}, value: '', checked: false, disabled: false, textContent: '', innerHTML: '',
-      appendChild() {}, querySelector() { return makeEl(); }, querySelectorAll() { return []; },
-      getBoundingClientRect() { return { top: 0, left: 0, width: 0, height: 0, bottom: 0, right: 0 }; },
-      matches() { return false; }, closest() { return null; }, dataset: {},
-      setAttribute() {},
-    };
-  }
-
-  // #status and #enabled are the two elements setTableBound touches; capture
-  // the exact objects sidebar.js's document.getElementById() hands back so we
-  // can read their mutations directly, with no need to export any function.
-  const statusEl = makeEl();
-  const enabledEl = makeEl();
-  enabledEl.checked = true;
-  let enabledChangeHandler = null;
-  enabledEl.addEventListener = function (type, fn) { if (type === 'change') enabledChangeHandler = fn; };
-
-  const bodyClasses = new Set();
-  const captureBody = {
-    classList: {
-      add(cls) { bodyClasses.add(cls); },
-      remove(cls) { bodyClasses.delete(cls); },
-      contains(cls) { return bodyClasses.has(cls); },
-      toggle(cls, force) {
-        if (force === undefined) {
-          if (bodyClasses.has(cls)) bodyClasses.delete(cls); else bodyClasses.add(cls);
-        } else if (force) bodyClasses.add(cls); else bodyClasses.delete(cls);
-      },
-    },
-    addEventListener() {},
-    get offsetWidth() { return 0; },
-  };
-
-  const captureDoc = {
-    addEventListener() {},
-    querySelectorAll: () => [],
-    readyState: 'complete',
-    body: captureBody,
-    getElementById(id) {
-      if (id === 'status') return statusEl;
-      if (id === 'enabled') return enabledEl;
-      return makeEl();
-    },
-    createElement() { return makeEl(); },
-  };
-
-  // chrome.tabs.query/sendMessage resolve synchronously so the whole chain —
-  // sidebar.js's applyNow() -> DR_BUS.request() -> chrome.tabs.sendMessage's
-  // own callback -> the sidebar's answer callback — runs deterministically
-  // within one call, with queuedLastError picking whether the stub answers
-  // with a value or with nothing (matching real sendMessage semantics).
-  const sentTabMessages = [];
-  let queuedLastError = null;
-  const captureChrome = {
-    runtime: {
-      onMessage: { addListener() {} },
-      sendMessage() {},
-      get lastError() { return queuedLastError; },
-    },
-    tabs: {
-      query(q, cb) { cb([{ id: SIDEBAR_HARNESS_TAB }]); },
-      // Chrome hands the callback the responder's value on success, and
-      // nothing (with lastError set) when nobody answered. queuedLastError
-      // picks which, so one stub covers both directions.
-      sendMessage(tabId, msg, cb) {
-        sentTabMessages.push(msg);
-        if (typeof cb === 'function') cb(queuedLastError ? undefined : { ok: true });
-      },
-    },
-  };
-
-  const savedDoc = global.document;
-  const savedChrome = global.chrome;
-  const savedWindow = global.window;
-  global.document = captureDoc;
-  global.chrome = captureChrome;
-  global.window = { addEventListener() {}, close() {}, getComputedStyle: () => ({ display: 'block' }) };
-
-  // sidebar.js's top-level code — including its own change/click listener
-  // registrations — resolves `document`/`chrome`/`window` dynamically off
-  // the global object every time it runs, not just at eval time. The
-  // captured enabledChangeHandler is called below, well after the initial
-  // eval, so the stubs must stay installed for that call too — restore the
-  // real globals only once every scenario below has run.
-  try {
-    try {
-      eval(
-        constantsCode + '\n' +
-        roundingSrc + '\n' +
-        readerSrc + '\n' +
-        busCode + '\n' +
-        fs.readFileSync(path.join(__dirname, 'sidebar.js'), 'utf8')
-      );
-    } catch (e) {
-      // sidebar.js's module-level settings/preview pull can throw past this
-      // point in this stub environment (chrome.tabs.sendMessage's callback
-      // gets no real response) — the 'change' listener registers before that
-      // runs, so we only need it captured.
-    }
-
-    eq('settings publish delivery: the sidebar pillbox\'s change handler was captured',
-      typeof enabledChangeHandler, 'function');
-    if (typeof enabledChangeHandler !== 'function') return;
-
-    // --- Failure: chrome.runtime.lastError set -> the sidebar shows unbound. ---
-    bodyClasses.delete('unbound');
-    enabledEl.checked = true;
-    statusEl.textContent = '';
-    queuedLastError = { message: 'Could not establish connection.' };
-    sentTabMessages.length = 0;
-    enabledChangeHandler();
-
-    eq('settings publish delivery: one request:applySettings message sent for the change',
-      sentTabMessages.length, 1);
-    eq('settings publish delivery: failed delivery adds the unbound class',
-      bodyClasses.has('unbound'), true);
-    eq('settings publish delivery: failed delivery flips the enabled checkbox off',
-      enabledEl.checked, false);
-    eq('settings publish delivery: failed delivery sets #status to the unbound message',
-      statusEl.textContent, 'Right-click a table to connect it here.');
-
-    // --- Success: no lastError -> #status is cleared. ---
-    bodyClasses.delete('unbound');
-    statusEl.textContent = 'a stale status message';
-    queuedLastError = null;
-    enabledChangeHandler();
-
-    eq('settings publish delivery: successful delivery clears #status',
-      statusEl.textContent, '');
-  } finally {
-    global.document = savedDoc;
-    global.chrome = savedChrome;
-    global.window = savedWindow;
-  }
-})();
-
-// ---------------------------------------------------------------------------
-// A pulled enabled:false must survive
-// sidebar reopen when the reopen lands on a TABLE THAT IS BOUND. This drives
-// sidebar.js's real redrawFromActiveTable() -> drawControls() ->
-// setTableBound() path end to end (same eval harness shape as
-// appModelSettings_settingsPublish_deliveryFeedback_behavioral above).
-//
-// The pin: redrawFromActiveTable draws the answer's settings, then calls
-// setTableBound(true) because the same answer holds a bound table's samples.
-// setTableBound's bound branch must not write the sidebar pillbox, so the
-// pulled false survives the reopen.
-// ---------------------------------------------------------------------------
-(function appModelSettings_pulledEnabledSurvivesReopenOnBoundTable() {
-  const roundingSrc = sourceByName('lib/dr-number/rounding.js');
-  const readerSrc = sourceByName('lib/dr-number/reader.js');
-  if (constantsCode === null || roundingSrc === null || readerSrc === null || busCode === null) {
-    eq('reopen-bound: source files (constants/rounding/reader/bus) present in manifest',
-      false, true);
-    return;
-  }
-
-  // Same minimal element stub as the other full-sidebar.js eval harnesses in
-  // this piece (see appModelSettings_settingsPublish_deliveryFeedback_behavioral).
-  function makeEl() {
-    return {
-      addEventListener() {}, removeEventListener() {},
-      classList: { add() {}, remove() {}, contains() { return false; }, toggle() {} },
-      style: {}, value: '', checked: false, disabled: false, textContent: '', innerHTML: '',
-      appendChild() {}, querySelector() { return makeEl(); }, querySelectorAll() { return []; },
-      getBoundingClientRect() { return { top: 0, left: 0, width: 0, height: 0, bottom: 0, right: 0 }; },
-      matches() { return false; }, closest() { return null; }, dataset: {},
-      setAttribute() {}, getAttribute() { return null; }, removeAttribute() {},
-    };
-  }
-
-  const statusEl = makeEl();
-  const enabledEl = makeEl();
-
-  const bodyClasses = new Set();
-  const captureBody = {
-    classList: {
-      add(cls) { bodyClasses.add(cls); },
-      remove(cls) { bodyClasses.delete(cls); },
-      contains(cls) { return bodyClasses.has(cls); },
-      toggle(cls, force) {
-        if (force === undefined) {
-          if (bodyClasses.has(cls)) bodyClasses.delete(cls); else bodyClasses.add(cls);
-        } else if (force) bodyClasses.add(cls); else bodyClasses.delete(cls);
-      },
-    },
-    addEventListener() {},
-    get offsetWidth() { return 0; },
-  };
-
-  const captureDoc = {
-    addEventListener() {},
-    querySelectorAll: () => [],
-    readyState: 'complete',
-    body: captureBody,
-    getElementById(id) {
-      if (id === 'status') return statusEl;
-      if (id === 'enabled') return enabledEl;
-      return makeEl();
-    },
-    createElement() { return makeEl(); },
-  };
-
-  // The model holds enabled:false. request:activeTable answers that pulled
-  // settings object beside a non-null samples object, i.e. the reopen landed
-  // on a table that is bound. It resolves synchronously so the whole redrawFromActiveTable() path —
-  // including sidebar.js's own module-level opening read on load — settles
-  // deterministically within the single eval() call below.
-  const pulledSettings = Object.assign({}, DR_DEFAULTS, { enabled: false });
-  const captureChrome = {
-    runtime: {
-      onMessage: { addListener() {} },
-      sendMessage() {},
-      lastError: null,
-    },
-    tabs: {
-      query(q, cb) { cb([{ id: SIDEBAR_HARNESS_TAB }]); },
-      sendMessage(tabId, msg, cb) {
-        if (msg.topic === 'request:activeTable') {
-          cb({ settings: pulledSettings, samples: { top: [], other: [] }, maxMag: 0 });
-        } else {
-          // The settings apply. Chrome hands back the responder's value on
-          // success and nothing when nobody answered, which is the fact the
-          // sidebar reads to decide bound versus unbound.
-          cb(captureChrome.runtime.lastError ? undefined : { ok: true });
-        }
-      },
-    },
-  };
-
-  const savedDoc = global.document;
-  const savedChrome = global.chrome;
-  const savedWindow = global.window;
-  global.document = captureDoc;
-  global.chrome = captureChrome;
-  global.window = { addEventListener() {}, close() {}, getComputedStyle: () => ({ display: 'block' }) };
-
-  let evalError = null;
-  try {
-    try {
-      eval(
-        constantsCode + '\n' +
-        roundingSrc + '\n' +
-        readerSrc + '\n' +
-        busCode + '\n' +
-        fs.readFileSync(path.join(__dirname, 'sidebar.js'), 'utf8')
-      );
-    } catch (e) {
-      // The stubs above let the whole module-level redrawFromActiveTable()
-      // path run without throwing. A throw from an unstubbed DOM method is
-      // recorded, so this test fails instead of reading enabledEl.checked at
-      // its untouched initial value.
-      evalError = e;
-    }
-
-    eq('reopen-bound: sidebar.js\'s module-level pull ran to completion with no stub gaps',
-      evalError, null);
-    eq('reopen-bound: the pulled enabled:false survives the reopen when the same answer holds samples (samples !== null)',
-      enabledEl.checked, false);
-  } finally {
-    global.document = savedDoc;
-    global.chrome = savedChrome;
-    global.window = savedWindow;
-  }
+(function openingOnABoundTableDrawsItsSettings() {
+  withSidebarHarness('opening', {}, (h) => {
+    eq('opening: a sidebar opened on a bound table whose settings hold enabled:false shows the sidebar bound, with its pillbox off',
+      [h.bodyClasses.has('unbound'), h.enabledEl.checked], [false, false]);
+  });
 })();
 
 (function issue251_tableSwitchMirrorsModelSettings() {
   const h = makeIssue251SidebarHarness();
   if (!h) {
-    eq('switch-pull: source files (constants/rounding/reader/bus) present in manifest',
+    eq('table switch: source files (constants/rounding/reader/bus) present in manifest',
       false, true);
     return;
   }
   try {
-    eq('switch-pull: sidebar.js loaded with no stub gaps', h.evalError, null);
-    eq('switch-pull: sidebar onMessage handler was captured', h.hasHandler(), true);
+    eq('table switch: sidebar.js loaded with no stub gaps', h.evalError, null);
+    eq('table switch: sidebar onMessage handler was captured', h.hasHandler(), true);
     if (h.evalError !== null || !h.hasHandler()) return;
 
     // Drift the sidebar away from the model: the switch shows on (as a
@@ -985,42 +525,41 @@
 
     // The switch message: re-read the model.
     h.dispatch({ topic: 'state:tableSwitched' });
-    eq('switch-pull: the sidebar pillbox mirrors the model\'s enabled:false after a switch',
+    eq('table switch: the sidebar pillbox mirrors the model\'s enabled:false after a switch',
       h.enabledEl.checked, false);
     // The claim here is that the sidebar MIRRORS the application model. A
     // press that moves the active table sends state:tableSwitched and then clears
     // the range expression in its one settings write (2026-09-14 sidebar-
     // state-removal, part one). The send goes out first, and Chrome delivers
-    // it after the content script's handler returns, so the pull it triggers
+    // it after the content script's handler returns, so the redraw read it triggers
     // reads the cleared expression. What reaches the sidebar through this
     // path after such a press is therefore blank. This test still holds,
     // because it asserts the mirroring and the model fixture above is what
     // it mirrors.
-    eq('switch-pull: the range expression mirrors the model after a switch (pull, not defaults reset)',
+    eq('table switch: the range expression mirrors the model after a switch (redraw read, not defaults reset)',
       h.rangeExprEl.value, 'B2:E8');
   } finally {
     h.restore();
   }
 })();
 
-(function issue251_previewRefreshMirrorsModelSettings() {
+(function issue251_activeTableDiscardMirrorsModelSettings() {
   const h = makeIssue251SidebarHarness();
   if (!h) {
-    eq('refresh-pull: source files (constants/rounding/reader/bus) present in manifest',
+    eq('discarded active table: source files (constants/rounding/reader/bus) present in manifest',
       false, true);
     return;
   }
   try {
-    eq('refresh-pull: sidebar.js loaded with no stub gaps', h.evalError, null);
-    eq('refresh-pull: sidebar onMessage handler was captured', h.hasHandler(), true);
+    eq('discarded active table: sidebar.js loaded with no stub gaps', h.evalError, null);
+    eq('discarded active table: sidebar onMessage handler was captured', h.hasHandler(), true);
     if (h.evalError !== null || !h.hasHandler()) return;
 
-    // Drift the switch on, then deliver the stale-view signal. A bare
-    // preview fetch would end in setTableBound(true) and reset the switch to
-    // the shipped default (on) — the model says off.
+    // Drift the sidebar pillbox on, then deliver the discard. A redraw that
+    // drew the lens preview alone would leave it on; the model says off.
     h.enabledEl.checked = true;
-    h.dispatch({ topic: 'state:previewSamplesChanged' });
-    eq('refresh-pull: the sidebar pillbox mirrors the model\'s enabled:false after a preview refresh',
+    h.dispatch({ topic: 'state:activeTableDiscarded' });
+    eq('discarded active table: the sidebar pillbox mirrors the model\'s enabled:false after the discard',
       h.enabledEl.checked, false);
   } finally {
     h.restore();
@@ -1147,8 +686,8 @@
 // sidebar showing stale values. A notice carries which side wrote it. On a
 // notice that something other than the sidebar wrote, the sidebar redraws its
 // controls from the redraw read. On its own notice it leaves the controls as
-// they stand, because an echo arriving after a newer keystroke or lens
-// control step would overwrite that step.
+// they stand; the comment on redrawFromActiveTable in sidebar.js holds the
+// reason.
 // ---------------------------------------------------------------------------
 const ISSUE328_PAGE_SETTINGS = Object.assign({}, DR_DEFAULTS,
   { enabled: true, rangeExpr: 'C3', offsetTop: 1, offsetOther: 1 });
@@ -1208,23 +747,23 @@ const ISSUE328_PAGE_SETTINGS = Object.assign({}, DR_DEFAULTS,
 
 // A right-click makes another table active, so the controls must describe
 // that table: the sidebar reads its settings and lens preview.
-(function issue328_rightClickActivationPullsTheSettings() {
+(function issue328_rightClickActivationRedrawsTheSettings() {
   const h = makeIssue251SidebarHarness();
   if (!h) {
-    eq('activation pull: source files (constants/rounding/reader/bus) present in manifest', false, true);
+    eq('activation: source files (constants/rounding/reader/bus) present in manifest', false, true);
     return;
   }
   try {
-    eq('activation pull: sidebar.js loaded with no stub gaps', h.evalError, null);
+    eq('activation: sidebar.js loaded with no stub gaps', h.evalError, null);
     if (h.evalError !== null) return;
 
     h.rangeExprEl.value = '';
     h.enabledEl.checked = true;
     h.tabMessages.length = 0;
     h.dispatch({ topic: 'state:tableActivated' });
-    eq('activation pull: a right-click activation sends one read of the active table',
+    eq('activation: a right-click activation sends one read of the active table',
       h.tabMessages.map((m) => m.topic), ['request:activeTable']);
-    eq('activation pull: the controls describe the newly active table',
+    eq('activation: the controls describe the newly active table',
       [h.rangeExprEl.value, h.enabledEl.checked], ['B2:E8', false]);
   } finally {
     h.restore();
@@ -1315,7 +854,7 @@ const SINGLE_READ_SAMPLES = {
 
 // A sidebar whose tab has sent no answer yet shows the unbound state from
 // load, and an answer without samples brings the state back.
-(function unbound_aSidebarThatNoPageAnswersShowsThePromptWithOptionsDisabled() {
+(function unbound_aSidebarThatNoPageAnswersShowsTheUnboundMessageWithOptionsDisabled() {
   const h = makeIssue251SidebarHarness({ pageAnswers: false });
   if (!h) {
     eq('unbound: source files (constants/rounding/reader/bus) present in manifest', false, true);
@@ -1327,7 +866,7 @@ const SINGLE_READ_SAMPLES = {
 
     eq('unbound: a sidebar opened with no page answer carries the unbound class',
       h.bodyClasses.has('unbound'), true);
-    eq('unbound: a sidebar opened with no page answer shows the unbound prompt',
+    eq('unbound: a sidebar opened with no page answer shows the unbound message',
       h.statusEl.textContent, 'Right-click a table to connect it here.');
     eq('unbound: a sidebar opened with no page answer disables its options',
       h.el('optionsSection').classList.contains('disabled'), true);
@@ -1338,7 +877,7 @@ const SINGLE_READ_SAMPLES = {
       maxMag: 6,
     });
     h.dispatch({ topic: 'state:tableSwitched' });
-    eq('unbound: an answer holding samples and enabled:true clears the class, the prompt, and the disabled options',
+    eq('unbound: an answer holding samples and enabled:true clears the class, the unbound message, and the disabled options',
       [h.bodyClasses.has('unbound'), h.statusEl.textContent, h.enabledEl.checked,
         h.el('optionsSection').classList.contains('disabled')],
       [false, '', true, false]);
@@ -1349,7 +888,7 @@ const SINGLE_READ_SAMPLES = {
       maxMag: null,
     });
     h.dispatch({ topic: 'state:tableSwitched' });
-    eq('unbound: an answer with null samples and enabled:true shows the prompt, the sidebar pillbox off, and the options disabled',
+    eq('unbound: an answer with null samples and enabled:true shows the unbound message, the sidebar pillbox off, and the options disabled',
       [h.bodyClasses.has('unbound'), h.statusEl.textContent, h.enabledEl.checked,
         h.el('optionsSection').classList.contains('disabled')],
       [true, 'Right-click a table to connect it here.', false, true]);
@@ -1616,14 +1155,14 @@ const SINGLE_READ_SAMPLES = {
     const bus = makeBus();
     const boundTab = createBoundTab(makeTabs([{ id: OWN_TAB, windowId: OWN_WINDOW }]), bus);
     const seen = [];
-    boundTab.subscribe('state:previewSamplesChanged', (payload) => { seen.push(payload); });
+    boundTab.subscribe('state:activeTableDiscarded', (payload) => { seen.push(payload); });
 
-    bus.deliver('state:previewSamplesChanged', { early: true }, OWN_TAB);
+    bus.deliver('state:activeTableDiscarded', { early: true }, OWN_TAB);
     eq('bound tab: a message arriving before the tab lookup answers is dropped',
       seen, []);
 
     boundTab.resolve(() => {});
-    bus.deliver('state:previewSamplesChanged', { early: false }, OWN_TAB);
+    bus.deliver('state:activeTableDiscarded', { early: false }, OWN_TAB);
     eq('bound tab: messages are acted on once the tab lookup has answered',
       seen, [{ early: false }]);
   })();
@@ -1805,7 +1344,7 @@ const SINGLE_READ_SAMPLES = {
       [{ topic: 'state:settingsChanged', source: 'page', settings: DR_DEFAULTS }],
       [{ topic: 'state:rangeError', error: 'Row 9 is outside the table.' }],
       [{ topic: 'state:rangeOk' }, { topic: 'state:rangeError', error: 'Row 9 is outside the table.' }],
-      [{ topic: 'state:previewSamplesChanged' }],
+      [{ topic: 'state:activeTableDiscarded' }],
       [{ topic: 'state:tableSwitched' }],
     ];
     const SENDERS = [
@@ -1849,7 +1388,7 @@ const SINGLE_READ_SAMPLES = {
         [lens.indexOf(h.el('topThumb')), lens.indexOf(h.el('otherThumb'))],
         [DR_DEFAULTS.offsetTop, DR_DEFAULTS.offsetOther].map((offset) => LENS_STOPS.indexOf(offset)));
       eq('bound tab page: a page with no tabs interface shows the unbound state',
-        [h.bodyClasses.has('unbound'), h.statusEl.textContent], [true, SIDEBAR_UNBOUND_PROMPT]);
+        [h.bodyClasses.has('unbound'), h.statusEl.textContent], [true, SIDEBAR_UNBOUND_MESSAGE]);
       eq('bound tab page: a page with no tabs interface sends no message',
         h.tabMessages.length, 0);
     } finally {
@@ -1948,7 +1487,7 @@ const SINGLE_READ_SAMPLES = {
   }
 })();
 
-(function sidebarBodyClickKeepsTheUnboundPrompt() {
+(function sidebarBodyClickKeepsTheUnboundMessage() {
   const h = makeIssue251SidebarHarness();
   if (!h) {
     eq('unbound body click: source files (constants/rounding/reader/bus) present in manifest', false, true);
@@ -1967,12 +1506,12 @@ const SINGLE_READ_SAMPLES = {
       cb({ settings: DR_DEFAULTS, samples: null, maxMag: null });
     };
     h.dispatch({ topic: 'state:tableSwitched' });
-    eq('unbound body click: precondition — the status line shows the unbound prompt',
-      h.statusEl.textContent, SIDEBAR_UNBOUND_PROMPT);
+    eq('unbound body click: precondition — the status line shows the unbound message',
+      h.statusEl.textContent, SIDEBAR_UNBOUND_MESSAGE);
 
     h.fireBody('click', { target: sidebarEventTarget('SPAN') });
-    eq('unbound body click: a click on the body leaves the unbound prompt on the status line',
-      h.statusEl.textContent, SIDEBAR_UNBOUND_PROMPT);
+    eq('unbound body click: a click on the body leaves the unbound message on the status line',
+      h.statusEl.textContent, SIDEBAR_UNBOUND_MESSAGE);
   } finally {
     h.restore();
   }
@@ -2341,6 +1880,28 @@ const SINGLE_READ_SAMPLES = {
 })();
 
 // ---------------------------------------------------------------------------
+// Granularity: a granularity menu is disabled while its switch is off.
+// ---------------------------------------------------------------------------
+(function granularityMenuFollowsItsSwitch() {
+  withSidebarHarness('granularity', {}, (h) => {
+    const GRANULARITY_CASES = [
+      // [switch id, granularity menu id]
+      ['simplifyDates', 'dateGranularity'],
+      ['simplifyTimes', 'timeGranularity'],
+    ];
+    for (const [switchId, menuId] of GRANULARITY_CASES) {
+      h.el(switchId).checked = false;
+      h.el(switchId).fire('change');
+      const disabledWhileOff = h.el(menuId).disabled;
+      h.el(switchId).checked = true;
+      h.el(switchId).fire('change');
+      eq('granularity: the ' + menuId + ' menu is disabled while ' + switchId + ' is off and enabled while it is on',
+        [disabledWhileOff, h.el(menuId).disabled], [true, false]);
+    }
+  });
+})();
+
+// ---------------------------------------------------------------------------
 // The lens preview: the top band shows the top thumb's offset, and each other
 // row shows the other thumb's offset.
 // ---------------------------------------------------------------------------
@@ -2463,8 +2024,8 @@ const SINGLE_READ_SAMPLES = {
     h.dispatch({ topic: 'state:rangeError', error: 'Row 9 is outside the table.' });
     h.chromeMock.tabs.sendMessage = (tabId, msg, cb) => { cb(undefined); };
     h.enabledEl.fire('change');
-    eq('status text: a settings write that nothing answers replaces the range error with the unbound prompt',
-      h.statusEl.textContent, SIDEBAR_UNBOUND_PROMPT);
+    eq('status text: a settings write that nothing answers replaces the range error with the unbound message',
+      h.statusEl.textContent, SIDEBAR_UNBOUND_MESSAGE);
   });
 })();
 
@@ -2472,13 +2033,13 @@ const SINGLE_READ_SAMPLES = {
   withSidebarHarness('status text', {}, (h) => {
     h.answers['request:activeTable'] = STATUS_UNBOUND_ANSWER;
     h.dispatch({ topic: 'state:tableSwitched' });
-    eq('status text: precondition — an unbound sidebar shows the prompt',
-      h.statusEl.textContent, SIDEBAR_UNBOUND_PROMPT);
+    eq('status text: precondition — an unbound sidebar shows the unbound message',
+      h.statusEl.textContent, SIDEBAR_UNBOUND_MESSAGE);
     h.dispatch({ topic: 'state:rangeOk' });
-    eq('status text: a range expression that parses leaves the prompt, which has no source',
-      h.statusEl.textContent, SIDEBAR_UNBOUND_PROMPT);
+    eq('status text: a range expression that parses leaves the unbound message, which has no source',
+      h.statusEl.textContent, SIDEBAR_UNBOUND_MESSAGE);
     h.dispatch({ topic: 'state:rangeError', error: 'Row 9 is outside the table.' });
-    eq('status text: a range error replaces the prompt',
+    eq('status text: a range error replaces the unbound message',
       h.statusEl.textContent, 'Row 9 is outside the table.');
   });
 
@@ -2486,11 +2047,11 @@ const SINGLE_READ_SAMPLES = {
     h.dispatch({ topic: 'state:rangeError', error: 'Row 9 is outside the table.' });
     h.answers['request:activeTable'] = STATUS_UNBOUND_ANSWER;
     h.dispatch({ topic: 'state:tableSwitched' });
-    eq('status text: an unbound redraw replaces a range error with the prompt',
-      h.statusEl.textContent, SIDEBAR_UNBOUND_PROMPT);
+    eq('status text: an unbound redraw replaces a range error with the unbound message',
+      h.statusEl.textContent, SIDEBAR_UNBOUND_MESSAGE);
     h.dispatch({ topic: 'state:rangeOk' });
-    eq('status text: after the prompt replaces a range error, a range expression that parses leaves the prompt',
-      h.statusEl.textContent, SIDEBAR_UNBOUND_PROMPT);
+    eq('status text: after the unbound message replaces a range error, a range expression that parses leaves the unbound message',
+      h.statusEl.textContent, SIDEBAR_UNBOUND_MESSAGE);
   });
 })();
 
@@ -2500,7 +2061,7 @@ const SINGLE_READ_SAMPLES = {
     h.dispatch({ topic: 'state:tableSwitched' });
     delete h.answers['request:activeTable'];
     h.dispatch({ topic: 'state:tableSwitched' });
-    eq('status text: binding a table clears the unbound prompt',
+    eq('status text: binding a table clears the unbound message',
       [h.statusEl.textContent, h.bodyClasses.has('unbound')], ['', false]);
   });
 
@@ -2519,7 +2080,7 @@ const SINGLE_READ_SAMPLES = {
     h.answers['request:applySettings'] = { ok: true };
     h.enabledEl.checked = true;
     h.enabledEl.fire('change');
-    eq('status text: a settings write that something answers clears the unbound prompt',
+    eq('status text: a settings write that something answers clears the unbound message',
       h.statusEl.textContent, '');
   });
 })();
@@ -2529,7 +2090,7 @@ const SINGLE_READ_SAMPLES = {
 // animation ends.
 // ---------------------------------------------------------------------------
 (function flashEndsWithItsAnimation() {
-  withSidebarHarness('status text', {}, (h) => {
+  withSidebarHarness('flash', {}, (h) => {
     const FLASH = 'dr-sidebar-flash';
     eq('flash: a sidebar at load shows no flash', h.bodyClasses.has(FLASH), false);
     h.dispatch({ topic: 'state:tableActivated' });
@@ -2571,7 +2132,7 @@ const CAPTURE_REMARKS_PLACEHOLDERS = {
       h.captureMarkEls[i].fire('click');
       const pressed = ['false', 'false', 'false'];
       pressed[i] = 'true';
-      eq('capture marks: one press on ' + token + ' presses it alone, opens the form, and sets its remarks hint',
+      eq('capture marks: one press on ' + token + ' presses it alone, opens the form, and sets the remarks placeholder text',
         [capturePressedStates(h), form.hidden, remarks.placeholder],
         [pressed, false, CAPTURE_REMARKS_PLACEHOLDERS[token]]);
       h.captureMarkEls[i].fire('click');
@@ -2581,11 +2142,11 @@ const CAPTURE_REMARKS_PLACEHOLDERS = {
 
     h.captureMarkEls[0].fire('click');
     h.captureMarkEls[2].fire('click');
-    eq('capture marks: a press on another mark moves the pressed state and the remarks hint to it',
+    eq('capture marks: a press on another mark moves the pressed state and the remarks placeholder text to it',
       [capturePressedStates(h), form.hidden, remarks.placeholder],
       [['false', 'false', 'true'], false, CAPTURE_REMARKS_PLACEHOLDERS['looks-wrong']]);
     h.captureMarkEls[1].fire('click');
-    eq('capture marks: a press on the middle mark moves the pressed state and the remarks hint to it',
+    eq('capture marks: a press on the middle mark moves the pressed state and the remarks placeholder text to it',
       [capturePressedStates(h), remarks.placeholder],
       [['false', 'true', 'false'], CAPTURE_REMARKS_PLACEHOLDERS['not-sure']]);
 
@@ -2758,7 +2319,7 @@ const SUBMIT_FAILED_TEXT = 'Submit failed; your remarks are kept.';
   });
 })();
 
-(function captureSubmitOnAnUnboundSidebarReturnsToThePrompt() {
+(function captureSubmitOnAnUnboundSidebarReturnsToTheUnboundMessage() {
   withSidebarCapture({}, (h) => {
     h.answers['request:activeTable'] = STATUS_UNBOUND_ANSWER;
     h.dispatch({ topic: 'state:tableSwitched' });
@@ -2766,8 +2327,8 @@ const SUBMIT_FAILED_TEXT = 'Submit failed; your remarks are kept.';
     h.el('captureSubmit').fire('click');
     const afterSubmit = h.statusEl.textContent;
     h.runTimers();
-    eq('capture submit: an uploaded submit on an unbound sidebar shows "Submitted.", then the unbound prompt again',
-      [afterSubmit, h.statusEl.textContent], ['Submitted.', SIDEBAR_UNBOUND_PROMPT]);
+    eq('capture submit: an uploaded submit on an unbound sidebar shows "Submitted.", then the unbound message again',
+      [afterSubmit, h.statusEl.textContent], ['Submitted.', SIDEBAR_UNBOUND_MESSAGE]);
   });
 })();
 
@@ -2936,11 +2497,11 @@ const SUBMIT_FAILED_TEXT = 'Submit failed; your remarks are kept.';
       h.statusEl.textContent, 'Submitted.');
     h.answers['request:activeTable'] = STATUS_UNBOUND_ANSWER;
     h.dispatch({ topic: 'state:tableSwitched' });
-    eq('status text: an unbound redraw replaces the submitted text with the prompt',
-      h.statusEl.textContent, SIDEBAR_UNBOUND_PROMPT);
+    eq('status text: an unbound redraw replaces the submitted text with the unbound message',
+      h.statusEl.textContent, SIDEBAR_UNBOUND_MESSAGE);
     h.runTimers();
-    eq('status text: the submitted text\'s timer leaves the prompt that replaced it',
-      h.statusEl.textContent, SIDEBAR_UNBOUND_PROMPT);
+    eq('status text: the submitted text\'s timer leaves the unbound message that replaced it',
+      h.statusEl.textContent, SIDEBAR_UNBOUND_MESSAGE);
   });
 })();
 

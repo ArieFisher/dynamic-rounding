@@ -217,7 +217,7 @@
      'state:placementFault',
      'state:settingsChanged', 'state:tableActivated', 'state:tableSwitched',
      'state:rangeError', 'state:rangeOk',
-     'state:previewSamplesChanged'].sort());
+     'state:activeTableDiscarded'].sort());
 
   // Every moved topic, each with the family and route the topic list states.
   // A route is the one fact that determines which contexts a publish reaches,
@@ -234,7 +234,7 @@
     'state:tableSwitched': ['state-change', 'extension-pages'],
     'state:rangeError': ['state-change', 'extension-pages'],
     'state:rangeOk': ['state-change', 'extension-pages'],
-    'state:previewSamplesChanged': ['state-change', 'extension-pages'],
+    'state:activeTableDiscarded': ['state-change', 'extension-pages'],
   };
   for (const name of Object.keys(WORKER_TOPICS)) {
     const [family, route] = WORKER_TOPICS[name];
@@ -511,9 +511,8 @@
     // table's own settings to it, whatever the sidebar is doing.
     //
     // state:tableSwitched leads, so the settings notice after it describes the
-    // newly active table. No
-    // state:previewSamplesChanged — the sidebar's pull chain ends in the
-    // preview fetch.
+    // newly active table. No state:activeTableDiscarded: the press discards
+    // no table.
     'false': [
       { topic: 'state:tableSwitched' },
       { topic: 'state:settingsChanged', source: 'page',
@@ -2126,7 +2125,7 @@ function issue328SettingsOf(table) {
     eq('fingerprint recovery: the discarded table was active, so the active table clears',
       DR_MODEL.getActiveTable() === null, true);
     eq('fingerprint recovery: the sidebar is told to re-read, so it shows the unbound state (#506)',
-      sent.filter((m) => m.topic === 'state:previewSamplesChanged').length, 1);
+      sent.filter((m) => m.topic === 'state:activeTableDiscarded').length, 1);
     eq('fingerprint recovery: the press stops, so it makes no settings write', writes(), 0);
   });
 })();
@@ -2148,7 +2147,7 @@ function issue328SettingsOf(table) {
     eq('fingerprint recovery: a discarded table that was not active leaves the active table alone',
       DR_MODEL.getActiveTable() === other, true);
     eq('fingerprint recovery: a discarded table that was not active sends the sidebar no re-read',
-      sent.some((m) => m.topic === 'state:previewSamplesChanged'), false);
+      sent.some((m) => m.topic === 'state:activeTableDiscarded'), false);
   });
 })();
 

@@ -2424,13 +2424,11 @@ function recordAppendedChildren(el) {
 }
 
 // ---------------------------------------------------------------------------
-// The sidebar mirrors the model's settings on any table switch.
-// A shared harness (same eval shape as the reopen-bound test above, plus an
-// onMessage capture and a rangeExpr capture) drives sidebar.js's real
-// onMessage handler. The model holds enabled:false and a non-default
-// rangeExpr; each scenario first drifts the controls away from the model,
-// then delivers the message under test and asserts the sidebar snapped back
-// to the model.
+// The sidebar harness: it loads sidebar.js against a fake page and a fake
+// Chrome, and drives the sidebar's real message listener. The model holds
+// enabled:false and a non-default range expression, so a test that drifts
+// the controls away from the model can check that a redraw read restores
+// them.
 // ---------------------------------------------------------------------------
 // Options:
 //   - captureMarks: the mark word of each capture mark element the page holds.
@@ -2485,8 +2483,8 @@ function makeIssue251SidebarHarness(opts) {
   });
 
   // The model's settings differ from the shipped defaults on two controls,
-  // so a handler that pulls is distinguishable from one that resets: after
-  // any refresh the sidebar must show enabled:false and rangeExpr 'B2:E8'.
+  // so a redraw read is distinguishable from a reset to the defaults: after
+  // any redraw read the sidebar must show enabled:false and rangeExpr 'B2:E8'.
   const modelSettings = Object.assign({}, DR_DEFAULTS, { enabled: false, rangeExpr: 'B2:E8' });
   let onMessageHandler = null;
   const tabMessages = [];
@@ -2615,12 +2613,24 @@ function makeIssue251SidebarHarness(opts) {
   };
 }
 
+// formatSample from sidebar.js source, with its two decimal limits, evaluated
+// beside the number library's numberFormat and groupedNumberText. Null when
+// the source holds no match.
+function extractSidebarFormatSample(sidebarSrc) {
+  const limits = sidebarSrc.match(
+    /const PREVIEW_DECIMAL_THRESHOLD\s*=.*?;\s*const PREVIEW_MAX_DECIMALS\s*=.*?;/);
+  const formatSampleFn = sidebarSrc.match(/function formatSample\([\s\S]*?\n\}/);
+  if (!limits || !formatSampleFn) return null;
+  return isolatedFunction('numberFormat', 'groupedNumberText',
+    limits[0] + '\n' + formatSampleFn[0] + '\nreturn formatSample;')(numberFormat, groupedNumberText);
+}
+
 // The nine stops of the sidebar's lens control, left to right, and the stop
 // the default offsets rest on.
 const LENS_STOPS = [-2, -1.5, -1, -0.25, -0.5, 0, 0.25, 0.5, 1];
 const LENS_DEFAULT_STOP = 4;
-// What the status line shows while no table is bound.
-const SIDEBAR_UNBOUND_PROMPT = 'Right-click a table to connect it here.';
+// The unbound message: what the status line shows while no table is bound.
+const SIDEBAR_UNBOUND_MESSAGE = 'Right-click a table to connect it here.';
 
 /**
  * Read a sidebar harness through its lens control: where each thumb stands,
