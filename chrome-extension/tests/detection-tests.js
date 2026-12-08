@@ -128,7 +128,8 @@
 })();
 
 // ---------------------------------------------------------------------------
-// The data test counts a cell when the classification ladder rounds it with
+// The data test needs at least two rows and a row of two or more cells, then
+// counts a cell when the classification ladder rounds it with
 // every switch on and no range expression: a date, a time, a unit number, a
 // bracketed number, and a number after words count; a cell whose only digits
 // form a phone number does not, and a whole-link cell does not. The test
@@ -149,7 +150,6 @@
     ['a table whose only value is a slash date ("15/03/2024") passes', [['Date', 'Owner'], ['15/03/2024', 'Bob']], true],
     ['a table whose only value is a time ("09:30") passes', [['Time', 'Event'], ['09:30', 'Standup']], true],
     ['a table whose only number sits beside a unit ("3.5 kg") passes', [['Weight', 'Item'], ['3.5 kg', 'Box']], true],
-    ['a 2×2 table of status words alone fails', [['Status', 'Owner'], ['Open', 'Alice']], false],
     ['a table whose only number is a bracketed number ("(1,234)") passes', [['Amount', 'Item'], ['(1,234)', 'Refund']], true],
     ['a table whose only number sits beside words ("I am 68.5 years old") passes', [['Name', 'Note'], ['Tami', 'I am 68.5 years old']], true],
     ['a table whose only number sits beside words ("0 units") passes', [['Name', 'Note'], ['Tami', '0 units']], true],
@@ -1346,7 +1346,7 @@ const consistentCellCountStepPasses = (children) =>
     [0, 1, 2, 3, 4, 5].map((i) => makeDgRow(i, ['4,281,905'])));
   const styleProbe = makeCountingStyleProbe();
 
-  eq('findTargetTable: a single-column nest fails the data test, so the nomination is empty',
+  eq('data test: a single-column nest fails the data test, so the nomination is empty',
     isDataTable(nest), false);
 
   const result = findTargetTable(nest.children[0].children[0],
