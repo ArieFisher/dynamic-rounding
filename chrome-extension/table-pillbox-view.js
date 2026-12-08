@@ -2,15 +2,17 @@
 
 /**
  * The table pillbox view: the table pillbox's geometry, styles, creation and
- * positioning, the placement record read, the ancestor walk that content.js
- * also calls, and the flash and pulse highlights.
+ * positioning, the placement checks, the placement record read, the ancestor
+ * walk that content.js also calls, and the flash and pulse highlights.
  *
  * Module-level state here is drawing state only: button elements, resize
- * observers, and once-only flags. The registry and the active table are held
- * in DR_MODEL (app/model.js). On a press, this view publishes an intent topic
- * on DR_BUS for the controller in content.js. Apart from the settings notice
- * subscription below, every other load-time listener this view needs is
- * wired in content.js, which loads after this file.
+ * observers, per-table placement fields (lastSpot, checksRun, faultCodes,
+ * checkTimer), and once-only flags. The registry and the active table are held
+ * in DR_MODEL (app/model.js). On a press, this view publishes
+ * intent:toggleTable on DR_BUS for the controller in content.js; when a
+ * placement check fails, it publishes state:placementFault. Apart from the
+ * settings notice subscription below, every other load-time listener this view
+ * needs is wired in content.js, which loads after this file.
  */
 
 const TABLE_PILLBOX_DOT_PX = 10;
@@ -150,14 +152,12 @@ function ensureTablePillboxStyleInjected() {
   tablePillboxStyleInjected = true;
 }
 
-// Calls visit on each ancestor of start, from its parent up, and stops when
-// visit returns true. isTablePillboxSpotClipped and readTablePillboxPlacement
-// pass a table; readElementChain in content.js, which builds the capture's
-// element chain, passes the right-clicked element. The walk follows
-// parentElement alone, so it ends at a shadow root, and it stops at the page
-// body, whose overflow the window scroll covers. Returns true when the cap left
-// ancestors unread. It builds no list, because the positioning runs it on
-// every scroll.
+// isTablePillboxSpotClipped and readTablePillboxPlacement pass a table;
+// nearestTableElementAround and readElementChain in content.js pass the
+// right-clicked element. The walk follows parentElement alone, so it ends at a
+// shadow root, and it stops at the page body, whose overflow the window scroll
+// covers. Returns true when the cap left ancestors unread. It builds no list,
+// because positionTablePillbox calls it on every scroll.
 function walkClipAncestors(start, visit) {
   let el = start.parentElement;
   for (let i = 0; el && el !== document.body; i++) {
@@ -196,11 +196,12 @@ function windowScrollOffset() {
 }
 
 // The one computation of where the table pillbox goes and whether it hides,
-// for the positioning and the placement record alike; docs/design.md ("A
-// capture holds where its subject's table pillbox goes and where the browser
-// drew it") holds the reason. spotX and spotY are the centre of the dot, over the
-// table's top-right corner, in window coordinates. hiddenReason is null when
-// the table pillbox shows.
+// shared by positionTablePillbox, findPlacementFaultCodes, and
+// readTablePillboxPlacement; docs/design.md ("A capture holds where its
+// subject's table pillbox goes and where the browser drew it") holds the
+// reason. spotX and spotY are the centre of the dot, over the table's
+// top-right corner, in window coordinates. hiddenReason is null when the table
+// pillbox shows.
 function computeTablePillboxPlacement(table) {
   const rect = table.getBoundingClientRect();
   const spotX = rect.right + TABLE_PILLBOX_DOT_OVERHANG_PX - TABLE_PILLBOX_DOT_PX / 2;
@@ -219,8 +220,10 @@ function computeTablePillboxPlacement(table) {
 function positionTablePillbox(table, button) {
   const { spotX, spotY, hiddenReason } = computeTablePillboxPlacement(table);
   const view = tablePillboxViews.get(table);
-  if (view) view.lastSpot = { x: spotX, y: spotY };
-  schedulePlacementChecks(table);
+  if (view) {
+    view.lastSpot = { x: spotX, y: spotY };
+    schedulePlacementChecks(table, view);
+  }
   if (hiddenReason) {
     button.style.display = 'none';
     return;
@@ -237,21 +240,17 @@ function positionTablePillbox(table, button) {
 // The placement checks (docs/design.md, "Feedback mode"). They change nothing
 // on the page. A burst of positioning restarts one wait per table, so a scroll
 // adds that wait and no other work.
-function schedulePlacementChecks(table) {
-  const view = tablePillboxViews.get(table);
-  if (!view || view.checksRun >= PLACEMENT_CHECKS_PER_TABLE) return;
+function schedulePlacementChecks(table, view) {
+  if (view.checksRun >= PLACEMENT_CHECKS_PER_TABLE) return;
   clearTimeout(view.checkTimer);
   view.checkTimer = setTimeout(() => runPlacementChecks(table), DR_DETECTION_SETTINGS.settleDelayMs);
 }
 
 // document.elementFromPoint reads inside the window alone: outside it, the
 // browser returns null, which would read as nothing covering the spot.
-function isInsideWindow(x, y) {
-  return x >= 0 && y >= 0 && x < window.innerWidth && y < window.innerHeight;
-}
-
 function elementAtPoint(x, y) {
-  return isInsideWindow(x, y) && typeof document.elementFromPoint === 'function'
+  const insideWindow = x >= 0 && y >= 0 && x < window.innerWidth && y < window.innerHeight;
+  return insideWindow && typeof document.elementFromPoint === 'function'
     ? document.elementFromPoint(x, y) : null;
 }
 
@@ -368,7 +367,7 @@ function createTablePillbox(table) {
   let touchPenCollapseTimer = null;
 
   function scheduleAutoCollapse() {
-    if (touchPenCollapseTimer !== null) clearTimeout(touchPenCollapseTimer);
+    clearTimeout(touchPenCollapseTimer);
     touchPenCollapseTimer = setTimeout(() => {
       button.classList.remove('expanded');
       touchPenCollapseTimer = null;
@@ -485,12 +484,9 @@ function flashActiveTable(table) {
   table.classList.add('dr-ext-active-flash');
 }
 
-/**
- * Pulses a border around the range expression's cells.
- * The overlay goes in the page body so it never wraps or alters the page's
- * cells. Cells come from the table adapter, because table.rows and row.cells
- * exist only on native tables.
- */
+// The overlay goes in the page body so it never wraps or alters the page's
+// cells. Cells come from the table adapter, because table.rows and row.cells
+// exist only on native tables.
 function flashRangePulse(table, ranges) {
   if (!ranges) {
     flashActiveTable(table);
@@ -510,7 +506,6 @@ function flashRangePulse(table, ranges) {
   }
 
   if (matchedCells.length === 0) {
-    // A range expression outside the table matches no cells.
     flashActiveTable(table);
     return;
   }

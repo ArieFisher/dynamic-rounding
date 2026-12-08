@@ -478,11 +478,11 @@
 
 // ---------------------------------------------------------------------------
 // CLICK-HANDLER PARENT-EQUIVALENCE
-// PIN across the full guard matrix. table-pillbox-view.js's two click branches
-// (mouse/keyboard, touch second-tap) each publish one
+// PIN across the full guard matrix. table-pillbox-view.js sends mouse/keyboard
+// clicks and touch second-taps through one else branch that calls
 // `DR_BUS.publish('intent:toggleTable', { table })`, and content.js's
 // intent:toggleTable subscriber runs the press. This pin checks
-// {same table, different table} for both click branches — not just that a
+// {same table, different table} for both input modes — not just that a
 // guard's boolean outcome matches (the rebind tests above already
 // cover that), but the ORDER and full contents of every dispatched message.
 //
@@ -491,7 +491,7 @@
 // ---------------------------------------------------------------------------
 (function tablePillboxSplit_parentEquivalence_tablePillboxClickSequences() {
   // Keyed by sameTable — mouse and touch second-tap produce the identical
-  // sequence per cell, since both branches publish to the same handler. That
+  // sequence per cell, since both reach the same publish call. That
   // equality is itself part of what this pin proves: see the per-mode
   // assertions below, which check mouse and touch against the same literal.
   //
