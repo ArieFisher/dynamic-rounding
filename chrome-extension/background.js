@@ -6,8 +6,9 @@ importScripts('lib/dr-log/index.js', 'app/bus.js');
 // sits under the pointer.
 const PAGE_MENU_CONTEXTS = ["page", "frame", "selection", "link", "editable", "image", "video", "audio"];
 
-const TOGGLE_WITH_SIDEBAR_MENU_ITEM = "dr-menu-toggle-sidebar";
-const SUBMIT_MENU_ITEM = "dr-menu-submit";
+const MENU_TOGGLE_ITEM = "dr-menu-toggle";
+const MENU_TOGGLE_WITH_SIDEBAR_ITEM = "dr-menu-toggle-sidebar";
+const MENU_SUBMIT_ITEM = "dr-menu-submit";
 
 // The local configuration file: docs/design.md, "Feedback mode".
 // Guard: never list this file under web_accessible_resources in the manifest.
@@ -15,8 +16,9 @@ const SUBMIT_MENU_ITEM = "dr-menu-submit";
 const LOCAL_CONFIGURATION_FILE = "config.local.json";
 
 // Read on each use, because the service worker holds no state (docs/design.md).
-// Written as a then chain with no await: the test suite reads the result
-// within the call, through a fetch stand-in that settles at once.
+// This read, the submit path, and the request:submitsOn responder are written
+// as then chains with no await: the test suite reads their result within the
+// call, through a fetch stand-in and a Promise stand-in that settle at once.
 function readLocalConfiguration() {
   return fetch(chrome.runtime.getURL(LOCAL_CONFIGURATION_FILE))
     .then((response) => (response.ok ? response.json() : null))
@@ -32,11 +34,11 @@ function createMenuItem(id, title) {
 }
 
 chrome.runtime.onInstalled.addListener(() => {
-  createMenuItem("dr-menu-toggle", "Simplify");
-  createMenuItem(TOGGLE_WITH_SIDEBAR_MENU_ITEM, "Simplify and open sidebar");
+  createMenuItem(MENU_TOGGLE_ITEM, "Simplify");
+  createMenuItem(MENU_TOGGLE_WITH_SIDEBAR_ITEM, "Simplify and open sidebar");
   readLocalConfiguration().then((config) => {
     if (feedbackModeOf(config) === 0) return;
-    createMenuItem(SUBMIT_MENU_ITEM, "Submit snapshot");
+    createMenuItem(MENU_SUBMIT_ITEM, "Submit snapshot");
   });
 });
 
@@ -52,19 +54,15 @@ async function openSidebarOnTab(tabId) {
 
 // One submit, for every trigger: pulls a capture from the tab and
 // writes it to the inbox. Returns a thenable that settles with the outcome:
-// 'off' below minMode, the lowest feedback mode that runs the pull;
-// 'no-inbox'; 'no-capture'; 'uploaded'; or 'failed'.
+// 'off' below lowestFeedbackMode; 'no-inbox'; 'no-capture'; 'uploaded'; or
+// 'failed'.
 //
 // A capture is absent on a null answer, from the content script's
 // per-page cap, and on no answer: no content script in that tab, or a responder
 // that failed.
-//
-// The request holds the trigger, the extension's version, the table's place
-// for a placement fault, and the mark, the remarks, and the screenshot record
-// for a sidebar submit. screenshotDataUrl is the sidebar's image, or null.
-function submitCapture(tabId, request, minMode, screenshotDataUrl) {
+function submitCapture(tabId, request, lowestFeedbackMode, screenshotDataUrl) {
   return readLocalConfiguration().then((config) => {
-    if (feedbackModeOf(config) < minMode) return 'off';
+    if (feedbackModeOf(config) < lowestFeedbackMode) return 'off';
     // Checked before the pull, so a capture that cannot upload spends none of
     // the content script's answers on the page.
     const inbox = inboxOf(config);
@@ -94,9 +92,9 @@ const INBOX_REPO_PATTERN = /^[A-Za-z0-9-]+\/(?!\.\.?$)[A-Za-z0-9._-]+$/;
 // 2026-12-04: "When a fetch() response takes more than 30 seconds to
 // arrive"), so a slow inbox ends in the failed outcome, not in a stopped
 // worker. One submit's calls share the limit; the comment on SUBMIT_WAIT_MS
-// in sidebar.js holds how the sidebar's wait relates to it. An
-// estimate: a capture stays near one megabyte and under about two
-// (see CAPTURE_CHAR_CAP), which GitHub takes well within this time.
+// in sidebar.js holds how the sidebar's wait relates to it. An estimate:
+// GitHub takes a capture of the size the comment on CAPTURE_CHAR_CAP in
+// lib/dr-capture/redact.js states well within this time.
 const INBOX_UPLOAD_TIMEOUT_MS = 25000;
 
 function inboxOf(config) {
@@ -212,7 +210,7 @@ function isFromEmbeddedFrame(info) {
 }
 
 chrome.contextMenus.onClicked.addListener((info, tab) => {
-  if (info.menuItemId === SUBMIT_MENU_ITEM) {
+  if (info.menuItemId === MENU_SUBMIT_ITEM) {
     if (isFromEmbeddedFrame(info)) {
       DR_LOG.debug(DR_LOG.formatRow('submit dropped', { reason: 'embedded-frame' }));
       return;
@@ -221,7 +219,7 @@ chrome.contextMenus.onClicked.addListener((info, tab) => {
     return;
   }
   DR_BUS.publish('intent:menuClicked', {}, { tabId: tab.id });
-  if (info.menuItemId === TOGGLE_WITH_SIDEBAR_MENU_ITEM) openSidebarOnTab(tab.id);
+  if (info.menuItemId === MENU_TOGGLE_WITH_SIDEBAR_ITEM) openSidebarOnTab(tab.id);
 });
 
 chrome.action.onClicked.addListener((tab) => {

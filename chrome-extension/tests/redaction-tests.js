@@ -1,4 +1,4 @@
-// Feedback mode: the capture (lib/dr-capture/redact.js), its responder in content.js, and the menu submit in background.js.
+// Feedback mode: the capture (lib/dr-capture/redact.js), its responder in content.js, and the service worker's submit path in background.js.
 
 // --- lib/dr-capture: redacted text redacts each word but the words the ladder reads, and keeps every number and symbol ---
 
@@ -627,7 +627,7 @@ const submitConfig = (fields) => JSON.stringify(Object.assign(
   }
 })();
 
-// --- background.js: the upload writes one capture to the inbox ---
+// --- background.js: the upload to the inbox ---
 
 const INBOX_PATH = /^https:\/\/api\.github\.com\/repos\/owner\/inbox\/contents\/captures\/\d{4}-\d{2}-\d{2}\/\d{6}-[0-9a-f]{8}\.json$/;
 const workerRows = (ctx) => ctx.consoleCalls
