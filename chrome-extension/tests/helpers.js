@@ -447,8 +447,8 @@ function tablePillboxButtons(views) {
 
 const tablePillboxes = tablePillboxButtons(tablePillboxViews);
 
-// Plants button as the table's table pillbox, positions it, and removes the
-// planted record again, with the placement checks' wait.
+// Plants button as the table's table pillbox, positions it, removes the
+// planted record again, and clears the placement checks' wait.
 function positionPlantedTablePillbox(table, button) {
   tablePillboxes.set(table, button);
   try {

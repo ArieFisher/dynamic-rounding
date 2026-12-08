@@ -35,8 +35,8 @@ const TABLE_PILLBOX_AUTO_COLLAPSE_MS = 3000;
 // the placement record leaves them out of its chain.
 const TABLE_PILLBOX_CLIP_WALK_CAP = 100;
 // The resize observer places the table pillbox when its observation starts,
-// and the view places it again after this wait, once the page's entrance
-// animations and centering have run.
+// for a table with a size, and the view places it again after this wait, once
+// the page's entrance animations and centering have run.
 const TABLE_PILLBOX_POSITION_DELAY_MS = 150;
 // Must stay longer than both runs of the drExtRangePulse animation, so the
 // animation ends first.
