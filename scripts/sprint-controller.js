@@ -329,7 +329,7 @@ function planPass(s, caps, actions) {
       }];
     })),
     planPull: s.planPull,
-    elapsedMs: (complete ? Math.max(...taskMerges.map((p) => p.mergedAt)) : s.now) - s.startTime,
+    elapsedMs: Math.max(0, (complete ? Math.max(...taskMerges.map((p) => p.mergedAt)) : s.now) - s.startTime),
   };
   const body = dashboardBody(s.slug, s.tasks, new Map(s.tasks.map((t) => [t.id, stateOf(t)])), facts);
   const state = complete ? 'closed' : 'open';

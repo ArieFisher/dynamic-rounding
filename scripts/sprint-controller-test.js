@@ -194,6 +194,8 @@ const DASHBOARD_CASES = [
     issue(B_RUNS, A_MERGED_B_OPEN, { body: bodyOf(B_RUNS, A_MERGED_B_OPEN).replace(/\n/g, '\r\n') }), null],
   ['same states, dashboard closed by hand: reopened', state({ tasks: chain, merged: [merged(A1)], open: [pull(B1)] }), B_RUNS, A_MERGED_B_OPEN, issue(B_RUNS, A_MERGED_B_OPEN, { state: 'closed' }), 'patch open'],
   ['every task merged: closed, elapsed time ends at the last merge, not at the pass', state({ tasks: chain, merged: mergedAll }), ALL_DONE, ALL_MERGED, issue(B_RUNS, A_MERGED_B_OPEN), 'patch closed'],
+  ['pass clock before the sprint start: elapsed time 0, not negative', state({ tasks: chain, now: T - 90000 }), START, factsOf({}, 0), null, 'open'],
+  ['open replan pull request beside the tasks: no task pull request listed', state({ tasks: chain, open: [pull('plan/s-v2')] }), START, factsOf(), null, 'open'],
   ['no plan pull request number: the plan line is absent', state({ tasks: chain, planPull: null }), START, { ...factsOf(), planPull: null }, null, 'open'],
 ];
 const showDashboard = (a) => (a.kind === 'open-dashboard' ? 'open' : `patch ${a.state}`);
