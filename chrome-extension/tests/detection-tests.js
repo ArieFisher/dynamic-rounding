@@ -1346,7 +1346,7 @@ const consistentCellCountStepPasses = (children) =>
     [0, 1, 2, 3, 4, 5].map((i) => makeDgRow(i, ['4,281,905'])));
   const styleProbe = makeCountingStyleProbe();
 
-  eq('data test: a single-column nest fails the data test, so the nomination is empty',
+  eq('data test: a nest of six one-cell rows fails',
     isDataTable(nest), false);
 
   const result = findTargetTable(nest.children[0].children[0],

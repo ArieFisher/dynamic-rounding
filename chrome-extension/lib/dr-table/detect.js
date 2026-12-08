@@ -5,8 +5,8 @@
  * and returns findings. It builds no table pillbox and keeps no registry:
  * "is this element registered" is the injected opts.isRegistered check. The
  * controller (content.js) checks the registry in DR_MODEL and, for a result
- * whose isNew is true or whose outcome is 'selected', registers the table and
- * builds the table pillbox.
+ * result whose outcome is 'selected', or whose isNew is true once it passes the
+ * data test, registers the table and builds the table pillbox.
  *
  * The style probe is the port for every computed style and box read, so
  * detection runs in a plain Node context with no browser globals. `document`
