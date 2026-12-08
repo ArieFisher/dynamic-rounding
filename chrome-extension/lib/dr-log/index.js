@@ -4,12 +4,12 @@
  * DynamicRounding lib/dr-log package: the log buffer.
  *
  * DR_LOG holds the most recent rows the extension records in this context.
- * Each context evaluates this file separately, so each holds its own log buffer.
- * The content script loads it from the manifest, directly after constants.js,
- * so every later file can log. The sidebar loads it from a script tag, and the
- * service worker imports it. A capture holds a copy of the content script's log
- * buffer (lib/dr-capture/state.js), beside the error state's rows, which the
- * controller records through a row listener.
+ * Each context evaluates this file separately, so each holds its own log
+ * buffer. The content script loads it from the manifest, directly after
+ * constants.js, so every later file can log. The sidebar loads it from a
+ * script tag, and the service worker imports it. A capture holds a copy of the
+ * content script's log buffer (lib/dr-capture/state.js), beside the error
+ * state's rows, which the controller records through a row listener.
  *
  * record() also writes each row's full, uncut text to the console.
  *
