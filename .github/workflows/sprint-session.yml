@@ -204,8 +204,7 @@ jobs:
         run: |
           OUT="$RUNNER_TEMP/sprint-out"
           if [ -f "$OUT/usage-limit.txt" ]; then
-            node scripts/sprint-controller.js --halt "$SPRINT" \
-              "A sprint session stopped on the Claude usage limit: $(head -c 200 "$OUT/usage-limit.txt"). Close this issue after the reset to resume."
+            node scripts/sprint-controller.js --usage-limit "$SPRINT" "$(head -c 200 "$OUT/usage-limit.txt")"
             exit 0
           fi
           if [ -f "$OUT/plan-change.md" ]; then
