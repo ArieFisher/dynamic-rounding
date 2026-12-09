@@ -16,10 +16,10 @@ Run to the end without stopping to ask questions. File an issue only for a defec
 
 A run takes at most 10 files, its batch. Each turn of the orchestrator agent reads the whole conversation again, so its cost per file rises as the run goes on; 10 files is an estimate of the size that ends before the conversation is compacted. When the input holds more, take the first 10 in the input's order. Step 9 lists the rest for the next run, which the product manager starts in a new session.
 
-Give every subagent the description `find <input file>`, `action <input file>`, `review <input file>`, or `check`, and send each later review round to the same review subagent as a message. The script that step 4 runs reads both to sort each reply by agent, file, and pass.
+Start every subagent as the `general-purpose` agent type on Opus at high effort. Give every subagent the description `find <input file>`, `action <input file>`, `review <input file>`, or `check`, and send each later review round to the same review subagent as a message. The script that step 4 runs reads both to sort each reply by agent, file, and pass.
 
 1. Note the run's start time in UTC, as `date -u +%Y-%m-%dT%H:%M:%SZ` prints it. Create a branch from the latest main named `refactor/<run label>-<YYYYMMDD>`, with no upstream, so no push goes to the branch it started from. Use the run's start date here and in every findings file name. When a branch of that name exists, add `-2`, `-3`, and so on.
-2. For each file in the batch, one at a time, skipping `js/round_dynamic.js`, run the find subagent, then the action subagent, then the review subagent. Use the `general-purpose` agent type on Opus at high effort for find and action. Tell each to read `.agents/skills/refactor/SKILL.md` and follow its section, and give each its section name, the mode, the input file, and the findings file's path. Give the review subagent what section 3 says, with the file's commit. Act on the review's findings as section 3 says before the next file starts.
+2. For each file in the batch, one at a time, skipping `js/round_dynamic.js`, run the find subagent, then the action subagent, then the review subagent. Tell find and action each to read `.agents/skills/refactor/SKILL.md` and follow its section, and give each its section name, the mode, the input file, and the findings file's path. Give the review subagent what section 3 says, with the file's commit. Act on the review's findings as section 3 says before the next file starts.
 3. Run the check subagent on the whole branch, as section 4 says.
 4. Once the check ends, run `node scripts/refactor-cost.js --since <start time> --label "<branch>, mode <mode>" --findings docs/private/<run label>-<YYYYMMDD>-` and keep its output, the cost report. Its figures are estimates. If it exits with an error, keep its message as the cost report instead.
 5. Reply in chat, per file, with the Group B lines from its findings file, the Group A and Group B counts in one line, and each judgement call the action subagent wrote there, in plain language for a product manager. Add each Group B finding a review or the check returned. Then one line of totals.
@@ -92,7 +92,7 @@ A cleanup is Group A only if all of these hold. Otherwise it is Group B, a decis
 
 ## 3. Review subagent
 
-Use the `general-purpose` agent type on Opus at high effort. Give it this section, the Categorize rules, the mode, the branch name, and the file's commit, and nothing else. Tell it not to read `docs/private/`.
+Give it this section, the Categorize rules, the mode, the branch name, and the file's commit, and nothing else. Tell it not to read `docs/private/`.
 
 - Review the file's commit, as `git show <commit>` prints it, and test the claim that every change is Group A. In every mode, look for:
   - comments, test names, test group headings, or docs that are now false, or that break a rule under "Documents track behavior" in `AGENTS.md`
@@ -116,7 +116,7 @@ The orchestrator agent then:
 
 A review reads one file's commit, so it does not see a defect that spans files, such as two files that now state one rule in different words. The check reads the branch once for that alone.
 
-Use the `general-purpose` agent type on Opus at high effort. Give it this section, the mode, and the branch name, and nothing else. Tell it not to read `docs/private/`.
+Give it this section, the mode, and the branch name, and nothing else. Tell it not to read `docs/private/`.
 
 - Read the branch's full diff against main. Look only for text that is now false or that disagrees with text in another changed file: comments, test names, test group headings, and the living documents "Documents track behavior" in `AGENTS.md` lists.
 - Edit no files. Return each finding with its location and its kind, as section 3 names the kinds.
