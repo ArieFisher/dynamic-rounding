@@ -45,7 +45,7 @@ const runs = (n, taskId, mode) => Array.from({ length: n }, () => run(taskId, mo
 // A usage-limit halt opened at 09:59 Eastern, 14:59 UTC, whose limit resets
 // at 15:20 UTC; the default pass runs at 15:00 UTC, before the reset.
 const FIVE_HOUR = 'A sprint session stopped on the Claude usage limit: You\'ve hit your 5-hour limit · resets 3:20pm (UTC).';
-const haltIssue = (fields = {}) => ({ number: 8, title: 'Sprint halted: s', body: FIVE_HOUR, created: T + 59 * MINUTE, bot: true, ...fields });
+const haltIssue = (fields = {}) => ({ number: 8, title: 'Sprint halted: s', body: FIVE_HOUR, created: T + 59 * MINUTE, bot: true, comments: 0, ...fields });
 const AFTER_RESET = T + 81 * MINUTE;
 
 function state(fields = {}) {
@@ -80,6 +80,7 @@ const PASS_CASES = [
   ['usage-limit halt after its reset: closed, nothing else', state({ halts: [haltIssue()], now: AFTER_RESET }), ['resume #8']],
   ['usage-limit halt after its reset beside a person\'s halt issue: the usage-limit halt closed alone',
     state({ halts: [haltIssue(), haltIssue({ number: 9, bot: false })], now: AFTER_RESET }), ['resume #8']],
+  ['usage-limit halt with a comment after its reset: nothing', state({ halts: [haltIssue({ comments: 1 })], now: AFTER_RESET }), []],
   ['usage-limit halt after its reset with the resume cap used: nothing', state({ halts: [haltIssue()], resumes: 3, now: AFTER_RESET }), []],
   ['two usage-limit halts after their reset, one resume left: the first closed', state({ halts: [haltIssue(), haltIssue({ number: 9 })], resumes: 2, now: AFTER_RESET }), ['resume #8']],
   ['halt of another sprint\'s title after its reset: nothing', state({ halts: [haltIssue({ title: 'Sprint halted: t' })], now: AFTER_RESET }), []],
@@ -234,7 +235,11 @@ const lead = 'A sprint session stopped on the Claude usage limit: ';
 const RESET_CASES = [
   ['reset later the same day', `${lead}You've hit your 5-hour limit · resets 11:20pm (UTC).`, OPENED, Date.parse('2026-12-07T23:20:00Z')],
   ['reset clock time before the open time: the next day', `${lead}You've hit your 5-hour limit · resets 2:10am (UTC).`, OPENED, Date.parse('2026-12-08T02:10:00Z')],
-  ['reset at the open time: the next day', `${lead}You've hit your 5-hour limit · resets 9:59pm (UTC).`, OPENED, Date.parse('2026-12-08T21:59:00Z')],
+  ['reset at the open time: already passed', `${lead}You've hit your 5-hour limit · resets 9:59pm (UTC).`, OPENED, Date.parse('2026-12-07T21:59:00Z')],
+  ['reset minutes before the open time: already passed', `${lead}You've hit your 5-hour limit · resets 9:50pm (UTC).`, OPENED, Date.parse('2026-12-07T21:50:00Z')],
+  ['open just after midnight, reset late the day before: already passed',
+    `${lead}You've hit your 5-hour limit · resets 11:50pm (UTC).`, Date.parse('2026-12-08T00:10:00Z'), Date.parse('2026-12-07T23:50:00Z')],
+  ['open late in the day, reset early the next day', `${lead}You've hit your 5-hour limit · resets 3am (UTC).`, Date.parse('2026-12-07T23:30:00Z'), Date.parse('2026-12-08T03:00:00Z')],
   ['no minutes', `${lead}You've hit your 5-hour limit · resets 11pm (UTC).`, OPENED, Date.parse('2026-12-07T23:00:00Z')],
   ['12am: midnight', `${lead}You've hit your 5-hour limit · resets 12am (UTC).`, OPENED, Date.parse('2026-12-08T00:00:00Z')],
   ['12pm: noon', `${lead}You've hit your 5-hour limit · resets 12pm (UTC).`, OPENED, Date.parse('2026-12-08T12:00:00Z')],
@@ -251,7 +256,7 @@ for (const [name, body, opened, expected] of RESET_CASES) expectEqual(name, five
 // ## Usage-limit halt issue text
 const USAGE_LIMIT_CASES = [
   ['5-hour limit: the sprint controller closes the issue', 'You\'ve hit your 5-hour limit · resets 11:20pm (UTC)',
-    `${lead}You've hit your 5-hour limit · resets 11:20pm (UTC). The sprint controller closes this issue at its first pass after the reset, unless ${CAPS.resumes} halts of this sprint for the 5-hour limit already closed; then close it after the reset.`],
+    `${lead}You've hit your 5-hour limit · resets 11:20pm (UTC). The sprint controller closes this issue at its first pass after the reset, unless ${CAPS.resumes} halts of this sprint for the 5-hour limit already closed or this issue holds a comment; then close it after the reset.`],
   ['monthly spend limit: a person closes the issue', 'You\'ve hit your org\'s monthly spend limit · your 5-hour limit resets 3:40pm (UTC)',
     `${lead}You've hit your org's monthly spend limit · your 5-hour limit resets 3:40pm (UTC). Close this issue after the limit lifts.`],
 ];
@@ -420,9 +425,9 @@ function workflowInputs(file) {
   expectEqual('close: comment, close, delete the branch',
     gh.calls.filter(([, p]) => /issues\/7|pulls\/7|refs/.test(p)).map(([m, p]) => `${m} ${p}`),
     ['POST issues/7/comments', 'PATCH pulls/7', `DELETE git/refs/heads/${A1}`]);
-  expectEqual('resume: comment, then close the issue',
+  expectEqual('resume: close the issue, then comment',
     gh.calls.filter(([, p]) => /issues\/8/.test(p)).map(([m, p, b]) => `${m} ${p} ${b.body || b.state}`),
-    ['POST issues/8/comments r', 'PATCH issues/8 closed']);
+    ['PATCH issues/8 closed', 'POST issues/8/comments r']);
   const order = gh.calls.map(([, p]) => p);
   expectEqual('complete: the bump starts before the sprint-complete issue opens',
     order.lastIndexOf('actions/workflows/bump-version.yml/dispatches') < order.lastIndexOf('issues'), true);

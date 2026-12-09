@@ -30,7 +30,8 @@
  *                   holding Claude's usage limit message; when the message
  *                   starts with the 5-hour limit and holds a reset time the
  *                   pass can read, a pass after the reset closes it, unless
- *                   CAPS.resumes such halts of the sprint already closed
+ *                   the issue holds a comment or CAPS.resumes such halts of
+ *                   the sprint already closed
  *   dashboard       the issue titled `Sprint dashboard: <slug>`, if any
  *
  * Each pass also rewrites the sprint dashboard: an issue titled
@@ -95,18 +96,24 @@ const completeTitle = (slug) => `Sprint complete: ${slug}`;
 const haltTitle = (slug) => `Sprint halted: ${slug}`;
 const dashboardTitle = (slug) => `Sprint dashboard: ${slug}`;
 
+const HOUR = 60 * 60000;
+
 // The reset time in a 5-hour usage limit message, or null. Claude Code writes
-// it as a clock time, `You've hit your 5-hour limit · resets 11:20pm (UTC)`;
-// it is the first time at that clock time after the issue opened. A monthly
+// it as a clock time, `You've hit your 5-hour limit · resets 11:20pm (UTC)`.
+// The reset falls within 5 hours after the session stopped, and the session
+// stopped before the issue opened, so the reset is the first time at that
+// clock time later than 5 hours before the issue opened: a reset that passed
+// while the publish job ran reads as passed, not as the next day. A monthly
 // spend limit's message also names a 5-hour reset, but that reset does not
 // lift the monthly limit, so the message must start with the 5-hour limit.
 function fiveHourReset(body, openedAt) {
   const match = /(?:^|: )You.ve hit your 5-hour limit · resets (1[0-2]|[1-9])(?::([0-5][0-9]))?([ap]m) \(UTC\)/.exec(body || '');
   if (!match) return null;
-  const opened = new Date(openedAt);
+  const after = openedAt - 5 * HOUR;
+  const day = new Date(after);
   const hour = (Number(match[1]) % 12) + (match[3] === 'pm' ? 12 : 0);
-  const reset = Date.UTC(opened.getUTCFullYear(), opened.getUTCMonth(), opened.getUTCDate(), hour, Number(match[2] || 0));
-  return reset > openedAt ? reset : reset + 24 * 60 * 60000;
+  const reset = Date.UTC(day.getUTCFullYear(), day.getUTCMonth(), day.getUTCDate(), hour, Number(match[2] || 0));
+  return reset > after ? reset : reset + 24 * HOUR;
 }
 
 // The reset time of a usage-limit halt, or null for any other halt issue. A
@@ -116,7 +123,7 @@ const haltReset = (issue, slug) => (issue.bot && issue.title === haltTitle(slug)
 function usageLimitBody(message, caps = CAPS) {
   const body = `A sprint session stopped on the Claude usage limit: ${message}.`;
   if (fiveHourReset(body, 0) === null) return `${body} Close this issue after the limit lifts.`;
-  return `${body} The sprint controller closes this issue at its first pass after the reset, unless ${caps.resumes} halts of this sprint for the 5-hour limit already closed; then close it after the reset.`;
+  return `${body} The sprint controller closes this issue at its first pass after the reset, unless ${caps.resumes} halts of this sprint for the 5-hour limit already closed or this issue holds a comment; then close it after the reset.`;
 }
 
 // Each task state's fill on the sprint dashboard. A task waiting on a
@@ -217,10 +224,12 @@ function decide(s, caps = CAPS) {
 
 function planPass(s, caps, actions) {
   if (s.halts.length) {
+    // A comment on the issue stands for a person: a person who comments, or
+    // who reopens a halt the controller closed with its comment, keeps it.
     let resumes = s.resumes;
     for (const issue of s.halts) {
       const reset = haltReset(issue, s.slug);
-      if (reset === null || s.now < reset || resumes >= caps.resumes) continue;
+      if (reset === null || issue.comments > 0 || s.now < reset || resumes >= caps.resumes) continue;
       resumes += 1;
       const at = new Date(reset).toISOString().slice(0, 16).replace('T', ' ');
       actions.push({ kind: 'resume', number: issue.number, comment: `The 5-hour usage limit reset at ${at} UTC, so the sprint controller closes this issue and the sprint resumes.` });
@@ -516,7 +525,7 @@ async function readState(gh, slug, files) {
   const ids = new Set(parsed.tasks.map((t) => t.id));
   // An open halt issue counts however old it is; GitHub's since reads the
   // update time, so only the closed list takes it.
-  const haltOf = (i) => ({ number: i.number, title: i.title, body: i.body, created: Date.parse(i.created_at), closed: Date.parse(i.closed_at), bot: i.user?.type === 'Bot' });
+  const haltOf = (i) => ({ number: i.number, title: i.title, body: i.body, created: Date.parse(i.created_at), closed: Date.parse(i.closed_at), bot: i.user?.type === 'Bot', comments: i.comments });
   const halts = (await listIssues(gh, LABELS.halt, 'open')).map(haltOf);
   const closedHalts = (await listIssues(gh, LABELS.halt, 'closed', startTime)).map(haltOf).filter((i) => i.title === haltTitle(slug));
   const created = encodeURIComponent(`>=${new Date(startTime).toISOString()}`);
@@ -584,8 +593,10 @@ async function actOne(gh, s, a) {
   if (a.kind === 'halt') {
     await gh.post('issues', { title: haltTitle(s.slug), body: a.reason, labels: [LABELS.halt] });
   } else if (a.kind === 'resume') {
-    await gh.post(`issues/${a.number}/comments`, { body: a.comment });
+    // The close comes first: a comment left on an issue whose close failed
+    // would keep the issue open for a person.
     await gh.patch(`issues/${a.number}`, { state: 'closed' });
+    await gh.post(`issues/${a.number}/comments`, { body: a.comment });
   } else if (a.kind === 'dispatch') {
     await gh.post(`actions/workflows/${SESSION_WORKFLOW}/dispatches`, {
       ref: 'main',
