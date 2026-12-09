@@ -57,7 +57,7 @@ The [design](docs/sprint-plans/autonomous-sprints.md) holds the reasoning for sp
 - **Watch:** Read the `Sprint dashboard: <slug>` issue.
 - **Stop:** Open an issue with the `sprint-halt` label. Running sessions finish.
 - **Resume:** Close every open `sprint-halt` issue. The sprint controller closes a usage-limit halt itself, unless the issue's last sentence says a person closes it. The backstop pass runs hourly, so that close comes within an hour of the reset.
-- **Protected paths:** The sprint session workflow publishes no session commit that changes a file under `.github/` or a script that runs with the sprint secrets; it opens a plan-change issue instead, and a person makes the change. The comment above the list of protected paths in `.github/workflows/sprint-session.yml` holds the reason.
+- **Protected paths:** The sprint session workflow publishes no session commit that changes a protected path; it opens a plan-change issue instead, and a person makes the change. The list of protected paths in `.github/workflows/sprint-session.yml` holds the paths, and the comment above it the reason.
 - **End:** Run the manual tests the `Sprint complete: <slug>` issue lists.
 
 ### Sprint setup
