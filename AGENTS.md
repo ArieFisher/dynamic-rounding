@@ -1,6 +1,6 @@
 # Repository conventions for agents
 
-These conventions apply to every contributor, person or agent, whatever tool runs the agent. Read this file and `docs/vocabulary.md` in full before your first tool call. Open `CONTRIBUTING.md` (setup, commit checks, and measuring the extension tests) and `MAINTAINERS.md` (release steps, the bump workflow token, and the changelog) when a task needs them.
+These conventions apply to every contributor, person or agent, whatever tool runs the agent. Read this file and `docs/vocabulary.md` in full before your first tool call. Open `CONTRIBUTING.md` (setup and checks) and `MAINTAINERS.md` (releases and sprints) when a task needs them.
 
 **This file is the only copy.** Claude Code reads it and the vocabulary through `CLAUDE.md`, and Antigravity through `.agent/rules/`. Never restate a rule from here in another file; see [Group like concepts into a single location](#group-like-concepts-into-a-single-location).
 
@@ -85,8 +85,8 @@ A capture from the extension holds real page content. Never commit a raw capture
 
 - **For every change that adds a kind of test, name the table to test it on.** Run every test that can run automatically, in the suites or on the page in a headless browser, and report it under `## Tested`. Give me the section number, in the pull request's manual tests and in chat, only for a test that cannot.
 - **Shapes:** When a change touches a shape the page holds, point to its section. When a change turns on a shape the page lacks, such as merged cells, add a section in the same branch. The measure is whether the shape matters to someone using the extension, not the size of the change.
-- **Tester's notes:** A section's tester's notes, closed by default, state what the table holds and what to expect. Where a pass looks like nothing happened, they state what a failure looks like, in the present tense. They never state what a setting does to the table, what the extension did before a change, or the issue behind a fixture. A row whose result waits on an open design decision links to that decision's issue. A row label carries "rounds" or "held" only when that row is the exception to the section's expectation.
-- **Puzzles:** A section can also be a puzzle: a question for any reader about the story the table tells once simplified, with panels for the data patterns and the story that the reader opens or hides at will. The puzzle never states what a setting does to the table.
+- **Tester's notes:** A section's tester's notes state what the table holds and what to expect. Where a pass looks like nothing happened, they state what a failure looks like, in the present tense. They never state what a setting does to the table, what the extension did before a change, or the issue behind a fixture. A row whose result waits on an open design decision links to that decision's issue. A row label carries "rounds" or "held" only when that row is the exception to the section's expectation.
+- **Puzzles:** A section can also be a puzzle. A puzzle never states what a setting does to the table.
 - **The Claude Code plugin:** A manual test of the plugin runs on the plugin test prompt in `claude-code-plugin/README.md`, on the table the prompt makes the model write, with the expected text under it. When a change turns on a shape that table lacks, add the shape in the same branch.
 
 ### Documents track behavior
@@ -130,7 +130,7 @@ Write all pull requests, commits, comments, and documents as human-authored: no 
 
 ### Testing
 
-CI runs the build check and the JavaScript, doc-example, extension, and plugin suites in `.github/workflows/tests.yml`. It runs neither the Python suite nor the plugin engine commands.
+CI runs the build check, the JavaScript, doc-example, extension, and plugin suites, and the plugin engine commands in `.github/workflows/tests.yml`. It does not run the Python suite.
 
 #### JavaScript (Google Sheets)
 
@@ -174,7 +174,7 @@ node scripts/check-test-page.js <section number>
 node claude-code-plugin/tests.js
 ```
 
-Before opening a pull request that touches the plugin, run both engine commands under the newest Claude Code and report them under `## Tested`. CI runs neither: it holds no Claude Code, and the plugin API is early access, so a Claude Code release can change either result.
+CI validates the plugin on every pull request and runs the plugin test after each merge to `main`. To run either yourself:
 
 ```bash
 claude plugin validate --strict claude-code-plugin
@@ -294,6 +294,6 @@ github.com is the source of truth. Below, `API` stands for `https://api.github.c
   - When `gh pr create` returns 403, post to `API/pulls` with `curl --noproxy '*' -H "Authorization: Bearer <token>" -d '{"title", "head", "base": "main", "body"}'`.
 - **Local checkout:** `origin` is GitHub, and `git` and `gh` use the stored login.
   - When the login has expired (`gh` returns 401, or `git push` reports "could not read Username"), pass `GH_TOKEN=<token>` on each command, and push with `git -c credential.helper= -c 'credential.helper=!gh auth git-credential' push -u origin <branch>`.
-  - When `gh pr create` returns a GraphQL 403, use REST: `gh api repos/<owner>/<repo>/pulls -X POST -f base=main -f head=<branch> -f "title=..." -F body=@<file>`. Seen on 2026-11-18 and 2026-11-24 with a fine-grained token holding pull request write permission; REST succeeded with the same token.
+  - When `gh pr create` returns a GraphQL 403, use REST: `gh api repos/<owner>/<repo>/pulls -X POST -f base=main -f head=<branch> -f "title=..." -F body=@<file>`.
 - **Both:** Use `gh` first; ask me for a personal access token only after `gh` fails. Verify a token before first use: `curl --noproxy '*' -H "Authorization: Bearer <token>" https://api.github.com/user` in the cloud, `GH_TOKEN=<token> gh api user --jq .login` locally. When a 403 returns an HTML "Access Denied" page, a network security layer sent it: stop and ask me. Diagnose which layer blocked a call before retrying.
 - **Token hygiene:** A token lives in session memory only: never in `.git/config`, `~/.git-credentials`, a commit message, a git URL, or a tracked file. After `git push -u <token-URL>`, check `.git/config` and unset the stored token URL.
