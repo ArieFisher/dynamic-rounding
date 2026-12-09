@@ -606,7 +606,6 @@ function workflowInputs(file) {
     commitOn('add-both', 'main', ['two', 'three']);
     commitOn('no-sprint', 'main', []);
     commitOn('plan-pull', 'main', ['four'], 'plan: four (#5)');
-    fs.writeFileSync(path.join(dir, 'no-change.md'), 'The goal already holds.\n');
     process.chdir(dir);
     console.error = () => {};
     const NEW_SPRINT_CASES = [
@@ -629,20 +628,30 @@ function workflowInputs(file) {
       expectEqual(name, (await activeSprints(fakeGitHub({ [issues]: issuesNow }), 'main', at)).map((f) => f.slug), expected);
     }
     // ## No-change results posted
-    // Each row: the sprint, the task, the plan version, and the comment
-    // posted, or the error. plan-pull is checked out, so the sprint four
-    // plan commit names #5 and the sprint one plan commit names none.
+    // Each row: the sprint, the task, the plan version, the session's mode,
+    // the files in its output folder, and the comment posted, nothing, or the
+    // error. plan-pull is checked out, so the sprint four plan commit names #5
+    // and the sprint one plan commit names none.
     git('checkout', '-q', 'plan-pull');
+    const NO_CHANGE = ['no-change.md'];
+    const POSTED = ['POST issues/5/comments', 'No change: a v2\n\nThe goal already holds.\n'];
     const POST_CASES = [
-      ['plan commit names a pull request: one comment on it', 'four', 'a', '2', ['POST issues/5/comments', 'No change: a v2\n\nThe goal already holds.\n']],
-      ['plan commit names no pull request: fails, nothing posted', 'one', 'a', '1', 'error'],
-      ['task with a space: fails, nothing posted', 'four', 'a b', '1', 'error'],
+      ['run session with no-change.md alone: one comment on the plan pull request', 'four', 'a', '2', 'run', NO_CHANGE, POSTED],
+      ['run session with no-change.md and plan-change.md: nothing', 'four', 'a', '2', 'run', [...NO_CHANGE, 'plan-change.md'], []],
+      ['run session with no-change.md and a work bundle: nothing', 'four', 'a', '2', 'run', [...NO_CHANGE, 'work.bundle'], []],
+      ['retry session with no-change.md: nothing', 'four', 'a', '2', 'retry', NO_CHANGE, []],
+      ['run session with no no-change.md: nothing', 'four', 'a', '2', 'run', [], []],
+      ['plan commit names no pull request: fails, nothing posted', 'one', 'a', '1', 'run', NO_CHANGE, 'error'],
+      ['task with a space: fails, nothing posted', 'four', 'a b', '1', 'run', NO_CHANGE, 'error'],
     ];
-    for (const [name, slug, taskId, version, expected] of POST_CASES) {
+    for (const [i, [name, slug, taskId, version, mode, files, expected]] of POST_CASES.entries()) {
+      const out = path.join(dir, `out-${i}`);
+      fs.mkdirSync(out);
+      for (const f of files) fs.writeFileSync(path.join(out, f), f === 'no-change.md' ? 'The goal already holds.\n' : '');
       const postGh = fakeGitHub();
       let got;
       try {
-        await postNoChange(postGh, slug, taskId, version, path.join(dir, 'no-change.md'));
+        await postNoChange(postGh, slug, taskId, version, mode, out);
         got = postGh.calls.map(([m, p, b]) => [`${m} ${p}`, b.body]).flat();
       } catch {
         got = postGh.calls.length ? 'error after a call' : 'error';

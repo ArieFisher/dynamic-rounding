@@ -216,14 +216,9 @@ jobs:
           while IFS= read -r -d '' f; do
             FOLLOW_UPS="$FOLLOW_UPS $(gh issue create --label follow-up --title "$(head -n 1 "$f")" --body "$(tail -n +2 "$f")")"
           done < <(find "$OUT" -maxdepth 1 -name 'follow-up-*.md' -print0 | sort -z | head -z -n 5)
-          # A no-change result counts only from a run session that made no
-          # commit and wrote no plan-change issue.
           if [ ! -f "$OUT/work.bundle" ]; then
-            if [ "$MODE" = run ] && [ -f "$OUT/no-change.md" ] && [ ! -f "$OUT/plan-change.md" ]; then
-              node scripts/sprint-controller.js --no-change "$SPRINT" "$TASK" "$PLAN_VERSION" "$OUT/no-change.md"
-            else
-              echo "The session made no commit."
-            fi
+            echo "The session made no commit."
+            node scripts/sprint-controller.js --no-change "$SPRINT" "$TASK" "$PLAN_VERSION" "$MODE" "$OUT"
             exit 0
           fi
           git fetch -q "$OUT/work.bundle" HEAD

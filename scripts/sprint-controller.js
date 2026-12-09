@@ -61,9 +61,12 @@
  *   sprint-controller.js --halt SLUG REASON
  *     Opens a halt issue for sprint SLUG holding REASON, unless a halt issue
  *     is open.
- *   sprint-controller.js --no-change SLUG TASK PLAN_VERSION FILE
+ *   sprint-controller.js --no-change SLUG TASK PLAN_VERSION MODE OUT
  *     Posts the no-change result of TASK at PLAN_VERSION on the pull request
- *     of sprint SLUG's plan, with the text of FILE below its first line.
+ *     of sprint SLUG's plan, with the text of no-change.md in OUT, a sprint
+ *     session's output folder, below its first line. Posts nothing unless
+ *     MODE is run and OUT holds no-change.md, no work.bundle, and no
+ *     plan-change.md.
  * Exits 0 on success, 1 when the one-active-sprint check fails, and 2 when
  * it cannot run.
  * Node standard library only.
@@ -72,6 +75,7 @@
 'use strict';
 
 const fs = require('fs');
+const path = require('path');
 const plan = require('./sprint-plan.js');
 
 const LABELS = { halt: 'sprint-halt', planChange: 'plan-change', complete: 'sprint-complete', dashboard: 'sprint-dashboard' };
@@ -96,6 +100,11 @@ class Halt extends Error {}
 const completeTitle = (slug) => `Sprint complete: ${slug}`;
 const haltTitle = (slug) => `Sprint halted: ${slug}`;
 const dashboardTitle = (slug) => `Sprint dashboard: ${slug}`;
+
+// Whether the sprint App's account wrote a comment or an issue. The publish
+// job and the sprint controller write with the App's token, and anyone who
+// can comment could write the same text.
+const byApp = (user, appSlug) => Boolean(user) && user.login === `${appSlug}[bot]`;
 
 // The first line of a no-change result, written and read here alone.
 const noChangeLine = (task, planVersion) => `No change: ${task} v${planVersion}`;
@@ -209,13 +218,18 @@ function planPass(s, caps, actions) {
   const ids = new Set(s.tasks.map((t) => t.id));
   const readBranch = (name) => plan.readTaskBranch(name, s.slug, ids);
   const taskOf = (id) => s.tasks.find((t) => t.id === id);
-  // A no-change result at an older plan version does not count: a replan
-  // changed the task after it.
-  const noChangeAt = new Map();
-  for (const c of s.noChange) {
-    if (taskOf(c.task)?.planVersion === c.planVersion && !noChangeAt.has(c.task)) noChangeAt.set(c.task, c.created);
+  // How each done task ended: its latest merged pull request, else its first
+  // no-change result at its plan version. A result at an older plan version
+  // does not count: a replan changed the task after it.
+  const ended = new Map();
+  for (const p of [...s.merged].sort((a, b) => a.mergedAt - b.mergedAt)) {
+    const branch = readBranch(p.head);
+    if (branch) ended.set(branch.id, { at: p.mergedAt, pull: p.number, noChange: false });
   }
-  const done = new Set([...s.merged.map((p) => readBranch(p.head)).filter(Boolean).map((b) => b.id), ...noChangeAt.keys()]);
+  for (const c of s.noChange) {
+    if (taskOf(c.task)?.planVersion === c.planVersion && !ended.has(c.task)) ended.set(c.task, { at: c.created, pull: null, noChange: true });
+  }
+  const done = new Set(ended.keys());
   const running = new Set(s.runs.filter((r) => r.active && r.mode !== 'replan').map((r) => r.task));
   const counted = s.runs.filter((r) => r.created >= s.budgetStart);
   let sessions = counted.filter((r) => r.mode !== 'replan').length;
@@ -346,26 +360,22 @@ function planPass(s, caps, actions) {
     return dependenciesDone(t) ? 'ready' : 'waiting';
   };
   const complete = s.tasks.every((t) => done.has(t.id));
-  const taskMerges = s.merged.filter((p) => readBranch(p.head));
   const facts = {
     tasks: new Map(s.tasks.map((t) => {
       const sessions = s.runs.filter((r) => r.task === t.id).sort((a, b) => a.created - b.created);
-      const merges = taskMerges.filter((p) => readBranch(p.head).id === t.id).sort((a, b) => a.mergedAt - b.mergedAt);
-      const merge = merges[merges.length - 1];
+      const end = ended.get(t.id);
       const open = s.open.find((p) => readBranch(p.head) && readBranch(p.head).id === t.id);
-      const noChange = !merge && noChangeAt.has(t.id);
       return [t.id, {
         start: sessions.length ? sessions[0].created : null,
-        end: merge ? merge.mergedAt : noChange ? noChangeAt.get(t.id) : null,
+        end: end ? end.at : null,
         modes: sessions.map((r) => r.mode),
-        pull: merge ? merge.number : open ? open.number : null,
-        noChange,
+        pull: end?.pull ?? open?.number ?? null,
+        noChange: Boolean(end?.noChange),
       }];
     })),
     planPull: s.planPull,
+    elapsedMs: Math.max(0, (complete ? Math.max(...[...ended.values()].map((e) => e.at)) : s.now) - s.startTime),
   };
-  // Once the sprint completes, every task has an end.
-  facts.elapsedMs = Math.max(0, (complete ? Math.max(...[...facts.tasks.values()].map((f) => f.end)) : s.now) - s.startTime);
   const body = dashboardBody(s.repo, s.slug, s.tasks, new Map(s.tasks.map((t) => [t.id, stateOf(t)])), facts);
   const state = complete ? 'closed' : 'open';
   if (!s.dashboard) {
@@ -378,7 +388,7 @@ function planPass(s, caps, actions) {
   if (complete) {
     actions.push({
       kind: 'complete',
-      manualTests: taskMerges.flatMap((p) => manualTests(p.body).map((line) => `${line} (#${p.number})`)),
+      manualTests: s.merged.filter((p) => readBranch(p.head)).flatMap((p) => manualTests(p.body).map((line) => `${line} (#${p.number})`)),
       minor: s.merged.some((p) => p.labels.includes('minor')),
       since: s.startSha,
     });
@@ -495,25 +505,28 @@ async function readOpen(gh, slug, ids) {
   return open;
 }
 
-// The no-change results on the plan's pull request. Only the sprint App's
-// account counts: anyone who can comment could write the line.
+// The no-change results on the plan's pull request.
 async function readNoChange(gh, planPull, appSlug) {
   if (planPull === null) return [];
   const comments = await readPages(gh, `issues/${planPull}/comments`, 'comments on the plan pull request');
-  return comments.filter((c) => c.user && c.user.login === `${appSlug}[bot]`).flatMap((c) => {
+  return comments.filter((c) => byApp(c.user, appSlug)).flatMap((c) => {
     const result = parseNoChange(c.body);
     return result ? [{ ...result, created: Date.parse(c.created_at) }] : [];
   });
 }
 
-// Posts a no-change result. With no plan pull request number the result has
-// nowhere to go, so the command fails and the run counts as a failed attempt.
-async function postNoChange(gh, slug, task, planVersion, file) {
+// Posts the no-change result of a run session that made no commit and wrote
+// no plan-change issue; from any other session no-change.md counts for
+// nothing. With no plan pull request number the result has nowhere to go, so
+// the command fails and the run counts as a failed attempt.
+async function postNoChange(gh, slug, task, planVersion, mode, out) {
+  const has = (name) => fs.existsSync(path.join(out, name));
+  if (mode !== 'run' || !has('no-change.md') || has('work.bundle') || has('plan-change.md')) return 0;
   const line = noChangeLine(task, planVersion);
   if (!parseNoChange(line)) throw new plan.CannotRun(`not a task and plan version: ${task} ${planVersion}`);
   const { pull } = startOf('HEAD', slug);
   if (pull === null) throw new plan.CannotRun(`the commit that adds ${plan.ROOT}${slug}/sprint.md names no pull request`);
-  await gh.post(`issues/${pull}/comments`, { body: `${line}\n\n${fs.readFileSync(file, 'utf8')}` });
+  await gh.post(`issues/${pull}/comments`, { body: `${line}\n\n${fs.readFileSync(path.join(out, 'no-change.md'), 'utf8')}` });
   return 0;
 }
 
@@ -687,8 +700,8 @@ async function main(argv) {
   }
   if (argv.length === 3 && argv[0] === '--new-sprint') return checkNewSprint(gh, argv[1], argv[2]);
   if (argv.length === 3 && argv[0] === '--halt') return halt(gh, argv[1], argv[2]);
-  if (argv.length === 5 && argv[0] === '--no-change') return postNoChange(gh, ...argv.slice(1));
-  throw new plan.CannotRun('usage: sprint-controller.js [--active [TIME] | --new-sprint BASE HEAD | --halt SLUG REASON | --no-change SLUG TASK PLAN_VERSION FILE]');
+  if (argv.length === 6 && argv[0] === '--no-change') return postNoChange(gh, ...argv.slice(1));
+  throw new plan.CannotRun('usage: sprint-controller.js [--active [TIME] | --new-sprint BASE HEAD | --halt SLUG REASON | --no-change SLUG TASK PLAN_VERSION MODE OUT]');
 }
 
 if (require.main === module) {
