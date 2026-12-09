@@ -17,7 +17,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 
-const { decide, act, dashboardBody, easternMinute, elapsedText, pullOf, halt, activeSprints, checkNewSprint, manualTests, parseRunTitle, mergedSince, readOpen, PageFull } = require('./sprint-controller.js');
+const { decide, act, dashboardBody, easternMinute, elapsedText, pullOf, halt, activeSprints, checkNewSprint, manualTests, parseRunTitle, mergedSince, readOpen, fiveHourReset, usageLimitBody, PageFull, CAPS } = require('./sprint-controller.js');
 
 const WORKFLOWS = path.join(__dirname, '..', '.github', 'workflows');
 let failures = 0;
@@ -42,11 +42,16 @@ const merged = (head, fields = {}) => ({ number: 1, head, body: '', labels: [], 
 const pull = (head, fields = {}) => ({ number: 7, head, created: 5, nodeId: 'N7', draft: false, autoMerge: true, mergeableState: 'blocked', failed: false, ...fields });
 const run = (taskId, mode = 'run', fields = {}) => ({ mode, task: taskId, planVersion: 1, active: false, created: 10, ...fields });
 const runs = (n, taskId, mode) => Array.from({ length: n }, () => run(taskId, mode));
+// A usage-limit halt opened at 09:59 Eastern, 14:59 UTC, whose limit resets
+// at 15:20 UTC; the default pass runs at 15:00 UTC, before the reset.
+const FIVE_HOUR = 'A sprint session stopped on the Claude usage limit: You\'ve hit your 5-hour limit · resets 3:20pm (UTC).';
+const haltIssue = (fields = {}) => ({ number: 8, title: 'Sprint halted: s', body: FIVE_HOUR, created: T + 59 * MINUTE, bot: true, ...fields });
+const AFTER_RESET = T + 81 * MINUTE;
 
 function state(fields = {}) {
   return {
     repo: 'o/r', slug: 's', planVersion: 1, tasks: [task('a')], errors: [], startSha: 'abc123', startTime: T, planPull: 5, now: T + 60 * MINUTE, budgetStart: 0,
-    haltOpen: false, planChangeOpen: false, merged: [], open: [], runs: [], branches: [], ...fields,
+    halts: [], resumes: 0, planChangeOpen: false, merged: [], open: [], runs: [], branches: [], ...fields,
   };
 }
 
@@ -55,6 +60,7 @@ function show(a) {
     case 'dispatch': return `dispatch ${a.mode} ${a.task || '-'} ${a.branch}`;
     case 'close': case 'update': case 'merge': case 'auto-merge': return `${a.kind} #${a.number}`;
     case 'delete-branch': return `delete ${a.branch}`;
+    case 'resume': return `resume #${a.number}`;
     case 'plan-change': return `plan-change ${a.title}`;
     case 'complete': return `complete minor=${a.minor} tests=${a.manualTests.length}`;
     default: return a.kind;
@@ -69,7 +75,15 @@ const B1 = 'feature/s-b-v1';
 // dashboard actions have their own cases below.
 const PASS_CASES = [
   ['one ready task: run dispatched', state(), [`dispatch run a ${A1}`]],
-  ['halt issue open: nothing', state({ haltOpen: true }), []],
+  ['halt issue open: nothing', state({ halts: [haltIssue({ body: 'Stop.' })] }), []],
+  ['usage-limit halt before its reset: nothing', state({ halts: [haltIssue()] }), []],
+  ['usage-limit halt after its reset: closed, nothing else', state({ halts: [haltIssue()], now: AFTER_RESET }), ['resume #8']],
+  ['usage-limit halt after its reset beside a person\'s halt issue: the usage-limit halt closed alone',
+    state({ halts: [haltIssue(), haltIssue({ number: 9, bot: false })], now: AFTER_RESET }), ['resume #8']],
+  ['usage-limit halt after its reset with the resume cap used: nothing', state({ halts: [haltIssue()], resumes: 3, now: AFTER_RESET }), []],
+  ['two usage-limit halts after their reset, one resume left: the first closed', state({ halts: [haltIssue(), haltIssue({ number: 9 })], resumes: 2, now: AFTER_RESET }), ['resume #8']],
+  ['halt of another sprint\'s title after its reset: nothing', state({ halts: [haltIssue({ title: 'Sprint halted: t' })], now: AFTER_RESET }), []],
+  ['halt at a cap after the reset time: nothing', state({ halts: [haltIssue({ body: 'Sprint sessions in replan mode: 3, the cap.' })], now: AFTER_RESET }), []],
   ['sprint folder does not parse: halt', state({ errors: ['no task file'] }), ['halt']],
   ['dependency not done: dependent waits',
     state({ tasks: [task('a'), task('b', { dependsOn: ['a'] })] }), [`dispatch run a ${A1}`]],
@@ -208,7 +222,40 @@ for (const [name, s, states, facts, dashboard, expected] of DASHBOARD_CASES) {
   expectEqual(name, action ? [showDashboard(action), action.body] : null, expected && [expected, bodyOf(states, facts)]);
 }
 expectEqual('halt issue open: no dashboard action',
-  decide(state({ haltOpen: true })).filter((a) => a.kind.endsWith('-dashboard')), []);
+  decide(state({ halts: [haltIssue({ body: 'Stop.' })] })).filter((a) => a.kind.endsWith('-dashboard')), []);
+expectEqual('usage-limit halt closed: the comment holds the reset time',
+  decide(state({ halts: [haltIssue()], now: AFTER_RESET }))[0].comment,
+  'The 5-hour usage limit reset at 2026-12-07 15:20 UTC, so the sprint controller closes this issue and the sprint resumes.');
+
+// ## Reset time read from a usage-limit halt issue
+// Each row: the halt issue's body, the time it opened, and the reset time.
+const OPENED = Date.parse('2026-12-07T21:59:00Z');
+const lead = 'A sprint session stopped on the Claude usage limit: ';
+const RESET_CASES = [
+  ['reset later the same day', `${lead}You've hit your 5-hour limit · resets 11:20pm (UTC).`, OPENED, Date.parse('2026-12-07T23:20:00Z')],
+  ['reset clock time before the open time: the next day', `${lead}You've hit your 5-hour limit · resets 2:10am (UTC).`, OPENED, Date.parse('2026-12-08T02:10:00Z')],
+  ['reset at the open time: the next day', `${lead}You've hit your 5-hour limit · resets 9:59pm (UTC).`, OPENED, Date.parse('2026-12-08T21:59:00Z')],
+  ['no minutes', `${lead}You've hit your 5-hour limit · resets 11pm (UTC).`, OPENED, Date.parse('2026-12-07T23:00:00Z')],
+  ['12am: midnight', `${lead}You've hit your 5-hour limit · resets 12am (UTC).`, OPENED, Date.parse('2026-12-08T00:00:00Z')],
+  ['12pm: noon', `${lead}You've hit your 5-hour limit · resets 12pm (UTC).`, OPENED, Date.parse('2026-12-08T12:00:00Z')],
+  ['curly apostrophe', `${lead}You\u2019ve hit your 5-hour limit · resets 11:20pm (UTC).`, OPENED, Date.parse('2026-12-07T23:20:00Z')],
+  ['monthly spend limit naming a 5-hour reset: null',
+    `${lead}You've hit your org's monthly spend limit · ask your admin to raise it · your 5-hour limit resets 3:40pm (UTC).`, OPENED, null],
+  ['time zone other than UTC: null', `${lead}You've hit your 5-hour limit · resets 11:20pm (America/Toronto).`, OPENED, null],
+  ['hour 13: null', `${lead}You've hit your 5-hour limit · resets 13:20pm (UTC).`, OPENED, null],
+  ['unreadable text: null', `${lead}You've hit your 5-hour limit · resets soon.`, OPENED, null],
+  ['no body: null', null, OPENED, null],
+];
+for (const [name, body, opened, expected] of RESET_CASES) expectEqual(name, fiveHourReset(body, opened), expected);
+
+// ## Usage-limit halt issue text
+const USAGE_LIMIT_CASES = [
+  ['5-hour limit: the sprint controller closes the issue', 'You\'ve hit your 5-hour limit · resets 11:20pm (UTC)',
+    `${lead}You've hit your 5-hour limit · resets 11:20pm (UTC). The sprint controller closes this issue at its first pass after the reset, unless ${CAPS.resumes} halts of this sprint for the 5-hour limit already closed; then close it after the reset.`],
+  ['monthly spend limit: a person closes the issue', 'You\'ve hit your org\'s monthly spend limit · your 5-hour limit resets 3:40pm (UTC)',
+    `${lead}You've hit your org's monthly spend limit · your 5-hour limit resets 3:40pm (UTC). Close this issue after the limit lifts.`],
+];
+for (const [name, message, expected] of USAGE_LIMIT_CASES) expectEqual(name, usageLimitBody(message), expected);
 
 // ## Sprint dashboard text
 const TWO = [task('a'), task('b-c', { dependsOn: ['a'] })];
@@ -362,6 +409,7 @@ function workflowInputs(file) {
   await act(gh, { slug: 's' }, [
     { kind: 'dispatch', mode: 'run', task: 'a', planVersion: 1, branch: A1 },
     { kind: 'close', number: 7, branch: A1, comment: 'c' },
+    { kind: 'resume', number: 8, comment: 'r' },
     { kind: 'complete', manualTests: [], minor: false, since: 'abc123' },
   ]);
   console.log = log;
@@ -372,6 +420,9 @@ function workflowInputs(file) {
   expectEqual('close: comment, close, delete the branch',
     gh.calls.filter(([, p]) => /issues\/7|pulls\/7|refs/.test(p)).map(([m, p]) => `${m} ${p}`),
     ['POST issues/7/comments', 'PATCH pulls/7', `DELETE git/refs/heads/${A1}`]);
+  expectEqual('resume: comment, then close the issue',
+    gh.calls.filter(([, p]) => /issues\/8/.test(p)).map(([m, p, b]) => `${m} ${p} ${b.body || b.state}`),
+    ['POST issues/8/comments r', 'PATCH issues/8 closed']);
   const order = gh.calls.map(([, p]) => p);
   expectEqual('complete: the bump starts before the sprint-complete issue opens',
     order.lastIndexOf('actions/workflows/bump-version.yml/dispatches') < order.lastIndexOf('issues'), true);

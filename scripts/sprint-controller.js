@@ -25,6 +25,12 @@
  *                   issue last closed
  *   replan pending  an open plan-change issue
  *   halted          an open sprint-halt issue
+ *   usage-limit halt
+ *                   a `Sprint halted: <slug>` issue a bot account opened
+ *                   holding Claude's usage limit message; when the message
+ *                   starts with the 5-hour limit and holds a reset time the
+ *                   pass can read, a pass after the reset closes it, unless
+ *                   CAPS.resumes such halts of the sprint already closed
  *   dashboard       the issue titled `Sprint dashboard: <slug>`, if any
  *
  * Each pass also rewrites the sprint dashboard: an issue titled
@@ -49,9 +55,10 @@
  *   sprint-controller.js --new-sprint BASE HEAD
  *     The one-active-sprint check: fails when HEAD adds two sprint folders,
  *     or adds one while a sprint is active at BASE.
- *   sprint-controller.js --halt SLUG REASON
- *     Opens a halt issue for sprint SLUG holding REASON, unless a halt issue
- *     is open.
+ *   sprint-controller.js --usage-limit SLUG MESSAGE
+ *     Opens a halt issue for sprint SLUG holding Claude's usage limit
+ *     MESSAGE, unless a halt issue is open. The issue's text says whether
+ *     the sprint controller closes it after the reset.
  * Exits 0 on success, 1 when the one-active-sprint check fails, and 2 when
  * it cannot run.
  * Node standard library only.
@@ -66,9 +73,13 @@ const SESSION_WORKFLOW = 'sprint-session.yml';
 const BUMP_WORKFLOW = 'bump-version.yml';
 const MODES = ['run', 'retry', 'conflict', 'replan'];
 
-// The design document's guardrail table holds the reason for each value.
-// The turn cap and the session wall time sit in the session workflow.
-const CAPS = { perPass: 4, sessionsPerTask: 3, attempts: 3, replans: 3 };
+// The design document's guardrail table holds the reason for each value but
+// resumes. The turn cap and the session wall time sit in the session workflow.
+// resumes, the 5-hour usage-limit halts one sprint closes by itself
+// (estimate): a sprint that hits the 5-hour limit three times has run for 15
+// hours or more, so a person checks the spend; the cap also stops a loop when
+// a reset time reads too early.
+const CAPS = { perPass: 4, sessionsPerTask: 3, attempts: 3, replans: 3, resumes: 3 };
 
 // GitHub's largest page, and the most pages one list is read to. 10 pages
 // holds 1,000 items, far above the pull requests, issues, or session runs
@@ -83,6 +94,30 @@ class Halt extends Error {}
 const completeTitle = (slug) => `Sprint complete: ${slug}`;
 const haltTitle = (slug) => `Sprint halted: ${slug}`;
 const dashboardTitle = (slug) => `Sprint dashboard: ${slug}`;
+
+// The reset time in a 5-hour usage limit message, or null. Claude Code writes
+// it as a clock time, `You've hit your 5-hour limit · resets 11:20pm (UTC)`;
+// it is the first time at that clock time after the issue opened. A monthly
+// spend limit's message also names a 5-hour reset, but that reset does not
+// lift the monthly limit, so the message must start with the 5-hour limit.
+function fiveHourReset(body, openedAt) {
+  const match = /(?:^|: )You.ve hit your 5-hour limit · resets (1[0-2]|[1-9])(?::([0-5][0-9]))?([ap]m) \(UTC\)/.exec(body || '');
+  if (!match) return null;
+  const opened = new Date(openedAt);
+  const hour = (Number(match[1]) % 12) + (match[3] === 'pm' ? 12 : 0);
+  const reset = Date.UTC(opened.getUTCFullYear(), opened.getUTCMonth(), opened.getUTCDate(), hour, Number(match[2] || 0));
+  return reset > openedAt ? reset : reset + 24 * 60 * 60000;
+}
+
+// The reset time of a usage-limit halt, or null for any other halt issue. A
+// person's halt issue stays open for a person, whatever its text.
+const haltReset = (issue, slug) => (issue.bot && issue.title === haltTitle(slug) ? fiveHourReset(issue.body, issue.created) : null);
+
+function usageLimitBody(message, caps = CAPS) {
+  const body = `A sprint session stopped on the Claude usage limit: ${message}.`;
+  if (fiveHourReset(body, 0) === null) return `${body} Close this issue after the limit lifts.`;
+  return `${body} The sprint controller closes this issue at its first pass after the reset, unless ${caps.resumes} halts of this sprint for the 5-hour limit already closed; then close it after the reset.`;
+}
 
 // Each task state's fill on the sprint dashboard. A task waiting on a
 // dependency keeps Mermaid's own fill.
@@ -181,7 +216,17 @@ function decide(s, caps = CAPS) {
 }
 
 function planPass(s, caps, actions) {
-  if (s.haltOpen) return;
+  if (s.halts.length) {
+    let resumes = s.resumes;
+    for (const issue of s.halts) {
+      const reset = haltReset(issue, s.slug);
+      if (reset === null || s.now < reset || resumes >= caps.resumes) continue;
+      resumes += 1;
+      const at = new Date(reset).toISOString().slice(0, 16).replace('T', ' ');
+      actions.push({ kind: 'resume', number: issue.number, comment: `The 5-hour usage limit reset at ${at} UTC, so the sprint controller closes this issue and the sprint resumes.` });
+    }
+    return;
+  }
   if (s.errors.length) {
     throw new Halt(`The sprint folder on main does not parse:\n${s.errors.map((e) => `- ${e}`).join('\n')}`);
   }
@@ -471,10 +516,9 @@ async function readState(gh, slug, files) {
   const ids = new Set(parsed.tasks.map((t) => t.id));
   // An open halt issue counts however old it is; GitHub's since reads the
   // update time, so only the closed list takes it.
-  const haltOpen = (await listIssues(gh, LABELS.halt, 'open')).length > 0;
-  const resumed = (await listIssues(gh, LABELS.halt, 'closed', startTime))
-    .filter((i) => i.title === haltTitle(slug))
-    .map((i) => Date.parse(i.closed_at));
+  const haltOf = (i) => ({ number: i.number, title: i.title, body: i.body, created: Date.parse(i.created_at), closed: Date.parse(i.closed_at), bot: i.user?.type === 'Bot' });
+  const halts = (await listIssues(gh, LABELS.halt, 'open')).map(haltOf);
+  const closedHalts = (await listIssues(gh, LABELS.halt, 'closed', startTime)).map(haltOf).filter((i) => i.title === haltTitle(slug));
   const created = encodeURIComponent(`>=${new Date(startTime).toISOString()}`);
   const runs = await readPages(gh, `actions/workflows/${SESSION_WORKFLOW}/runs?created=${created}`, 'session runs', 'workflow_runs');
   return {
@@ -487,8 +531,9 @@ async function readState(gh, slug, files) {
     startTime,
     planPull,
     now: Date.now(),
-    budgetStart: Math.max(startTime, ...resumed),
-    haltOpen,
+    budgetStart: Math.max(startTime, ...closedHalts.map((i) => i.closed)),
+    halts,
+    resumes: closedHalts.filter((i) => i.closed >= startTime && haltReset(i, slug) !== null).length,
     // A dashboard is updated after the sprint started, and every closed
     // dashboard of an earlier sprint before it, so since bounds the read.
     dashboard: (await listIssues(gh, LABELS.dashboard, 'all', startTime))
@@ -538,6 +583,9 @@ async function act(gh, s, actions) {
 async function actOne(gh, s, a) {
   if (a.kind === 'halt') {
     await gh.post('issues', { title: haltTitle(s.slug), body: a.reason, labels: [LABELS.halt] });
+  } else if (a.kind === 'resume') {
+    await gh.post(`issues/${a.number}/comments`, { body: a.comment });
+    await gh.patch(`issues/${a.number}`, { state: 'closed' });
   } else if (a.kind === 'dispatch') {
     await gh.post(`actions/workflows/${SESSION_WORKFLOW}/dispatches`, {
       ref: 'main',
@@ -632,8 +680,8 @@ async function main(argv) {
     return 0;
   }
   if (argv.length === 3 && argv[0] === '--new-sprint') return checkNewSprint(gh, argv[1], argv[2]);
-  if (argv.length === 3 && argv[0] === '--halt') return halt(gh, argv[1], argv[2]);
-  throw new plan.CannotRun('usage: sprint-controller.js [--active [TIME] | --new-sprint BASE HEAD | --halt SLUG REASON]');
+  if (argv.length === 3 && argv[0] === '--usage-limit') return halt(gh, argv[1], usageLimitBody(argv[2]));
+  throw new plan.CannotRun('usage: sprint-controller.js [--active [TIME] | --new-sprint BASE HEAD | --usage-limit SLUG MESSAGE]');
 }
 
 if (require.main === module) {
@@ -646,4 +694,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { decide, act, dashboardBody, easternMinute, elapsedText, pullOf, halt, activeSprints, checkNewSprint, manualTests, parseRunTitle, mergedSince, readOpen, PageFull, CAPS };
+module.exports = { decide, act, dashboardBody, easternMinute, elapsedText, pullOf, halt, activeSprints, checkNewSprint, manualTests, parseRunTitle, mergedSince, readOpen, fiveHourReset, usageLimitBody, PageFull, CAPS };
