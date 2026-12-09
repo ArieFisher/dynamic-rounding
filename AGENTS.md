@@ -2,7 +2,7 @@
 
 These conventions apply to every contributor, person or agent, whatever tool runs the agent. Read this file and `docs/vocabulary.md` in full before your first tool call. Open `CONTRIBUTING.md` (setup and checks) and `MAINTAINERS.md` (releases and sprints) when a task needs them.
 
-**This file is the only copy.** Claude Code reads it and the vocabulary through `CLAUDE.md`, and Antigravity through `.agent/rules/`. Never restate a rule from here in another file; see [Group like concepts into a single location](#group-like-concepts-into-a-single-location).
+**This file is the only copy.** Claude Code reads it and the vocabulary through `CLAUDE.md`, and Antigravity through `.agents/rules/`. Never restate a rule from here in another file; see [Group like concepts into a single location](#group-like-concepts-into-a-single-location).
 
 Rules group by reader: the contributor guide for everyone, the maintainer guide for whoever merges and releases, and the agents section for agents only. A new rule goes in the section for the reader it governs. In this file, "I" and "me" stand for the product manager; [My role](#my-role) describes that role.
 
@@ -91,7 +91,7 @@ A capture from the extension holds real page content. Never commit a raw capture
 
 ### Documents track behavior
 
-**Living documents:** `README.md`, `AGENTS.md`, `CONTRIBUTING.md`, `MAINTAINERS.md`, `chrome-extension/README.md`, `claude-code-plugin/README.md`, `docs/capability-map.md`, `docs/design.md`, `docs/table-kind-pairs.md`, `docs/test-pages/test-tables-1.html`, `docs/vocabulary.md`, `js/README.md`, `js/tests-googlesheets-tab.md`, `python/README.md`, and the `.agent/` instruction files.
+**Living documents:** `README.md`, `AGENTS.md`, `CONTRIBUTING.md`, `MAINTAINERS.md`, `chrome-extension/README.md`, `claude-code-plugin/README.md`, `docs/capability-map.md`, `docs/design.md`, `docs/table-kind-pairs.md`, `docs/test-pages/test-tables-1.html`, `docs/vocabulary.md`, `js/README.md`, `js/tests-googlesheets-tab.md`, `python/README.md`, and the `.agents/` instruction files.
 
 **Historical records:** sprint plans and logs, research notes, and released `js/CHANGELOG.md` entries. Mark them; never rewrite them. A sprint folder is the exception until its sprint ends: a replan rewrites its task files.
 

@@ -14,16 +14,15 @@ build/
 docs/private/
 
 # Claude Code local configuration and instructions
-# Agent types are tracked: the refactor skill's subagents run with the refactor agent type.
 # The project settings hold the hook that runs scripts/secret-command-guard.sh.
 .claude/*
-!.claude/agents/
 !.claude/settings.json
 
 # Antigravity Agent
-.agent/*
-!.agent/rules/
-!.agent/skills/
+.agents/*
+!.agents/hooks.json
+!.agents/rules/
+!.agents/skills/
 
 # Root-level markdown is an allowlist. Every stray that reached this repository
 # was a root .md: a scan report, a scratch design document, a generated pull

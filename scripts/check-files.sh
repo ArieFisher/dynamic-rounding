@@ -30,9 +30,8 @@ ALLOWED_DIRS=(
   scripts/
   .github/
   .githooks/
-  .agent/rules/
-  .agent/skills/
-  .claude/agents/
+  .agents/rules/
+  .agents/skills/
 )
 
 # Single files allowed by exact path, outside every allowed directory: the
