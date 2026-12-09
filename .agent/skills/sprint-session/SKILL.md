@@ -1,6 +1,6 @@
 ---
 name: sprint-session
-version: 1
+version: 2
 description: Run one task, retry, conflict, or replan of a sprint, unattended, in a session the sprint session workflow starts. Use only when a prompt names this skill with a sprint, a mode, and an output folder.
 ---
 
@@ -13,13 +13,14 @@ The prompt gives the sprint, the mode, the task, the plan version, the branch, a
 - **Commits** on the checked-out branch. Never change the git configuration, never push, and never rewrite a commit that existed when you started. The workflow publishes no commit that changes a path its publish step lists as protected (`.github/` and the scripts that run with the sprint secrets); when a task needs such a change, write `plan-change.md` instead.
 - **`pull-request.md`** in the output folder, in `run` and `replan` modes: the pull request title on the first line, the body after it, written to "Text on GitHub" in `AGENTS.md`. The workflow opens the pull request with auto-merge on.
 - **`plan-change.md`** in the output folder, in any mode, when the plan no longer holds: a title on the first line, then why the plan no longer holds and what the next plan needs to know. The workflow opens it as a plan-change issue, and a sprint session in `replan` mode reads it.
+- **`no-change.md`** in the output folder, in `run` mode only, when the task's goal already holds on `main`: what you checked, and why nothing needed to change. Make no commit and write no other file. The workflow posts it on the plan's pull request as the task's no-change result, and the sprint controller then counts the task as done.
 - **`follow-up-<n>.md`** in the output folder, one per issue that "Review findings" in `AGENTS.md` routes to a GitHub issue: the title on the first line, the body after it. The workflow opens each with the `follow-up` label and adds their links to the pull request body as its `Follow-ups:` line.
 
 A session that ends with neither a commit nor a file counts as a failed attempt, and the sprint controller runs the task again.
 
 ## Modes
 
-- **`run`:** Read the task file and `sprint.md`. Meet the goal so that every acceptance test passes. Run the independent reviewer pass "Review findings" in `AGENTS.md` requires, inside this session, and route each finding as it says. Then write `pull-request.md`. When the task cannot be met as written, write `plan-change.md` alone and make no commit.
+- **`run`:** Read the task file and `sprint.md`. Meet the goal so that every acceptance test passes. Run the independent reviewer pass "Review findings" in `AGENTS.md` requires, inside this session, and route each finding as it says. Then write `pull-request.md`. When the goal already holds on `main`, write `no-change.md` alone and make no commit. When the task cannot be met as written, write `plan-change.md` alone and make no commit.
 - **`retry`:** A check failed on the task's open pull request. The output folder holds the failed runs' logs. Fix the cause and commit. When the failure comes from the plan and not the code, write `plan-change.md`.
 - **`conflict`:** The task's pull request conflicts with `main`. Merge `origin/main` into the branch, resolve each conflict so that both changes keep their intent, run the suites, and commit the merge.
 - **`replan`:** `plan-change-issues.json` in the output folder holds the open plan-change issues. Read them, the sprint folder, and the pull requests merged since the sprint started. Rewrite the task files so the plan holds again, and raise the plan version as the sprint plan check requires; the prompt gives the new sprint plan version. Leave a task that is done unchanged. Run `node scripts/sprint-plan.js --range origin/main HEAD` until it passes. Write `pull-request.md` with one `Closes #<number>` line for each issue the replan answers.
