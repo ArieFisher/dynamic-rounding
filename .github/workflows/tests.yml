@@ -26,8 +26,8 @@ jobs:
         run: node chrome-extension/tests.js
       - name: Run Claude Code plugin tests
         run: node claude-code-plugin/tests.js
-      - name: Install Claude Code 2.1.337
-        run: npm install -g @anthropic-ai/claude-code@2.1.337
+      - name: Install the newest Claude Code
+        run: npm install -g @anthropic-ai/claude-code@latest
       - name: Validate the Claude Code plugin
         run: claude plugin validate --strict claude-code-plugin
       - name: Test the Claude Code plugin with Claude Code
