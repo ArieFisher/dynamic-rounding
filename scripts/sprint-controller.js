@@ -26,7 +26,7 @@
  *   replan pending  an open plan-change issue
  *   halted          an open sprint-halt issue
  *   usage-limit halt
- *                   a `Sprint halted: <slug>` issue a bot account opened
+ *                   a `Sprint halted: <slug>` issue the sprint App opened
  *                   holding Claude's usage limit message; when the message
  *                   starts with the 5-hour limit and holds a reset time the
  *                   pass can read, a pass after the reset closes it, unless
@@ -49,7 +49,8 @@
  * Usage, from a checkout of main with full history, with GH_TOKEN and
  * GITHUB_REPOSITORY set:
  *   sprint-controller.js
- *     One controller pass.
+ *     One controller pass. SPRINT_APP_SLUG must hold the sprint App's slug,
+ *     the account a usage-limit halt must come from.
  *   sprint-controller.js --active [TIME]
  *     Prints the slugs of the sprints active at TIME, an ISO 8601 time, or
  *     now, on one line.
@@ -96,18 +97,26 @@ const completeTitle = (slug) => `Sprint complete: ${slug}`;
 const haltTitle = (slug) => `Sprint halted: ${slug}`;
 const dashboardTitle = (slug) => `Sprint dashboard: ${slug}`;
 
+// Whether the sprint App's account wrote a comment or an issue. The publish
+// job and the sprint controller write with the App's token, and anyone who
+// can comment could write the same text.
+const byApp = (user, appSlug) => Boolean(user) && user.login === `${appSlug}[bot]`;
+
 const HOUR = 60 * 60000;
 
-// The reset time in a 5-hour usage limit message, or null. Claude Code writes
-// it as a clock time, `You've hit your 5-hour limit · resets 11:20pm (UTC)`.
-// The reset falls within 5 hours after the session stopped, and the session
-// stopped before the issue opened, so the reset is the first time at that
-// clock time later than 5 hours before the issue opened: a reset that passed
-// while the publish job ran reads as passed, not as the next day. A monthly
-// spend limit's message also names a 5-hour reset, but that reset does not
-// lift the monthly limit, so the message must start with the 5-hour limit.
+// Claude Code's 5-hour usage limit message, which writes the reset as a clock
+// time. A monthly spend limit's message also names a 5-hour reset, but that
+// reset does not lift the monthly limit, so the message must start with the
+// 5-hour limit.
+const FIVE_HOUR_LIMIT = /(?:^|: )You.ve hit your 5-hour limit · resets (1[0-2]|[1-9])(?::([0-5][0-9]))?([ap]m) \(UTC\)/;
+
+// The reset time in a 5-hour usage limit message, or null. The reset falls
+// within 5 hours after the session stopped, and the session stopped before
+// the issue opened, so the reset is the first time at that clock time later
+// than 5 hours before the issue opened: a reset that passed while the publish
+// job ran reads as passed, not as the next day.
 function fiveHourReset(body, openedAt) {
-  const match = /(?:^|: )You.ve hit your 5-hour limit · resets (1[0-2]|[1-9])(?::([0-5][0-9]))?([ap]m) \(UTC\)/.exec(body || '');
+  const match = FIVE_HOUR_LIMIT.exec(body || '');
   if (!match) return null;
   const after = openedAt - 5 * HOUR;
   const day = new Date(after);
@@ -118,11 +127,11 @@ function fiveHourReset(body, openedAt) {
 
 // The reset time of a usage-limit halt, or null for any other halt issue. A
 // person's halt issue stays open for a person, whatever its text.
-const haltReset = (issue, slug) => (issue.bot && issue.title === haltTitle(slug) ? fiveHourReset(issue.body, issue.created) : null);
+const haltReset = (issue, slug) => (issue.app && issue.title === haltTitle(slug) ? fiveHourReset(issue.body, issue.created) : null);
 
 function usageLimitBody(message, caps = CAPS) {
   const body = `A sprint session stopped on the Claude usage limit: ${message}.`;
-  if (fiveHourReset(body, 0) === null) return `${body} Close this issue after the limit lifts.`;
+  if (!FIVE_HOUR_LIMIT.test(message)) return `${body} Close this issue after the limit lifts.`;
   return `${body} The sprint controller closes this issue at its first pass after the reset, unless ${caps.resumes} halts of this sprint for the 5-hour limit already closed or this issue holds a comment; then close it after the reset.`;
 }
 
@@ -519,13 +528,13 @@ async function readOpen(gh, slug, ids) {
   return open;
 }
 
-async function readState(gh, slug, files) {
+async function readState(gh, slug, files, appSlug) {
   const parsed = plan.parseSprint(files, plan.prefixesAt('HEAD'));
   const { sha: startSha, time: startTime, pull: planPull } = startOf('HEAD', slug);
   const ids = new Set(parsed.tasks.map((t) => t.id));
   // An open halt issue counts however old it is; GitHub's since reads the
   // update time, so only the closed list takes it.
-  const haltOf = (i) => ({ number: i.number, title: i.title, body: i.body, created: Date.parse(i.created_at), closed: Date.parse(i.closed_at), bot: i.user?.type === 'Bot', comments: i.comments });
+  const haltOf = (i) => ({ number: i.number, title: i.title, body: i.body, created: Date.parse(i.created_at), closed: Date.parse(i.closed_at), app: byApp(i.user, appSlug), comments: i.comments });
   const halts = (await listIssues(gh, LABELS.halt, 'open')).map(haltOf);
   const closedHalts = (await listIssues(gh, LABELS.halt, 'closed', startTime)).map(haltOf).filter((i) => i.title === haltTitle(slug));
   const created = encodeURIComponent(`>=${new Date(startTime).toISOString()}`);
@@ -644,14 +653,15 @@ async function actOne(gh, s, a) {
   }
 }
 
-async function pass(gh) {
+async function pass(gh, appSlug) {
+  if (!appSlug) throw new plan.CannotRun('SPRINT_APP_SLUG must be set');
   const active = await activeSprints(gh, 'HEAD');
   if (!active.length) return 0;
   const slug = active[0].slug;
   let actions;
   try {
     if (active.length > 1) throw new Halt(`More than one sprint is active: ${active.map((f) => f.slug).join(', ')}.`);
-    actions = decide(await readState(gh, slug, active[0].files));
+    actions = decide(await readState(gh, slug, active[0].files, appSlug));
   } catch (err) {
     if (!(err instanceof Halt || err instanceof PageFull)) throw err;
     return halt(gh, slug, err.message);
@@ -683,7 +693,7 @@ async function main(argv) {
   const { GH_TOKEN, GITHUB_REPOSITORY } = process.env;
   if (!GH_TOKEN || !GITHUB_REPOSITORY) throw new plan.CannotRun('GH_TOKEN and GITHUB_REPOSITORY must be set');
   const gh = github(GH_TOKEN, GITHUB_REPOSITORY);
-  if (!argv.length) return pass(gh);
+  if (!argv.length) return pass(gh, process.env.SPRINT_APP_SLUG);
   if (argv[0] === '--active' && argv.length <= 2) {
     const at = argv.length === 2 ? Date.parse(argv[1]) : Date.now();
     if (Number.isNaN(at)) throw new plan.CannotRun(`not a time: ${argv[1]}`);

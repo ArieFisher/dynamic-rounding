@@ -45,7 +45,7 @@ const runs = (n, taskId, mode) => Array.from({ length: n }, () => run(taskId, mo
 // A usage-limit halt opened at 09:59 Eastern, 14:59 UTC, whose limit resets
 // at 15:20 UTC; the default pass runs at 15:00 UTC, before the reset.
 const FIVE_HOUR = 'A sprint session stopped on the Claude usage limit: You\'ve hit your 5-hour limit · resets 3:20pm (UTC).';
-const haltIssue = (fields = {}) => ({ number: 8, title: 'Sprint halted: s', body: FIVE_HOUR, created: T + 59 * MINUTE, bot: true, comments: 0, ...fields });
+const haltIssue = (fields = {}) => ({ number: 8, title: 'Sprint halted: s', body: FIVE_HOUR, created: T + 59 * MINUTE, app: true, comments: 0, ...fields });
 const AFTER_RESET = T + 81 * MINUTE;
 
 function state(fields = {}) {
@@ -75,11 +75,11 @@ const B1 = 'feature/s-b-v1';
 // dashboard actions have their own cases below.
 const PASS_CASES = [
   ['one ready task: run dispatched', state(), [`dispatch run a ${A1}`]],
-  ['halt issue open: nothing', state({ halts: [haltIssue({ body: 'Stop.' })] }), []],
+  ['person\'s halt issue after the reset time: nothing', state({ halts: [haltIssue({ app: false })], now: AFTER_RESET }), []],
   ['usage-limit halt before its reset: nothing', state({ halts: [haltIssue()] }), []],
   ['usage-limit halt after its reset: closed, nothing else', state({ halts: [haltIssue()], now: AFTER_RESET }), ['resume #8']],
   ['usage-limit halt after its reset beside a person\'s halt issue: the usage-limit halt closed alone',
-    state({ halts: [haltIssue(), haltIssue({ number: 9, bot: false })], now: AFTER_RESET }), ['resume #8']],
+    state({ halts: [haltIssue(), haltIssue({ number: 9, app: false })], now: AFTER_RESET }), ['resume #8']],
   ['usage-limit halt with a comment after its reset: nothing', state({ halts: [haltIssue({ comments: 1 })], now: AFTER_RESET }), []],
   ['usage-limit halt after its reset with the resume cap used: nothing', state({ halts: [haltIssue()], resumes: 3, now: AFTER_RESET }), []],
   ['two usage-limit halts after their reset, one resume left: the first closed', state({ halts: [haltIssue(), haltIssue({ number: 9 })], resumes: 2, now: AFTER_RESET }), ['resume #8']],
@@ -232,23 +232,24 @@ expectEqual('usage-limit halt closed: the comment holds the reset time',
 // Each row: the halt issue's body, the time it opened, and the reset time.
 const OPENED = Date.parse('2026-12-07T21:59:00Z');
 const lead = 'A sprint session stopped on the Claude usage limit: ';
+const fiveHour = (reset) => `${lead}You've hit your 5-hour limit · resets ${reset}`;
 const RESET_CASES = [
-  ['reset later the same day', `${lead}You've hit your 5-hour limit · resets 11:20pm (UTC).`, OPENED, Date.parse('2026-12-07T23:20:00Z')],
-  ['reset clock time before the open time: the next day', `${lead}You've hit your 5-hour limit · resets 2:10am (UTC).`, OPENED, Date.parse('2026-12-08T02:10:00Z')],
-  ['reset at the open time: already passed', `${lead}You've hit your 5-hour limit · resets 9:59pm (UTC).`, OPENED, Date.parse('2026-12-07T21:59:00Z')],
-  ['reset minutes before the open time: already passed', `${lead}You've hit your 5-hour limit · resets 9:50pm (UTC).`, OPENED, Date.parse('2026-12-07T21:50:00Z')],
+  ['reset later the same day', fiveHour('11:20pm (UTC).'), OPENED, Date.parse('2026-12-07T23:20:00Z')],
+  ['reset clock time before the open time: the next day', fiveHour('2:10am (UTC).'), OPENED, Date.parse('2026-12-08T02:10:00Z')],
+  ['reset at the open time: already passed', fiveHour('9:59pm (UTC).'), OPENED, Date.parse('2026-12-07T21:59:00Z')],
+  ['reset minutes before the open time: already passed', fiveHour('9:50pm (UTC).'), OPENED, Date.parse('2026-12-07T21:50:00Z')],
   ['open just after midnight, reset late the day before: already passed',
-    `${lead}You've hit your 5-hour limit · resets 11:50pm (UTC).`, Date.parse('2026-12-08T00:10:00Z'), Date.parse('2026-12-07T23:50:00Z')],
-  ['open late in the day, reset early the next day', `${lead}You've hit your 5-hour limit · resets 3am (UTC).`, Date.parse('2026-12-07T23:30:00Z'), Date.parse('2026-12-08T03:00:00Z')],
-  ['no minutes', `${lead}You've hit your 5-hour limit · resets 11pm (UTC).`, OPENED, Date.parse('2026-12-07T23:00:00Z')],
-  ['12am: midnight', `${lead}You've hit your 5-hour limit · resets 12am (UTC).`, OPENED, Date.parse('2026-12-08T00:00:00Z')],
-  ['12pm: noon', `${lead}You've hit your 5-hour limit · resets 12pm (UTC).`, OPENED, Date.parse('2026-12-08T12:00:00Z')],
+    fiveHour('11:50pm (UTC).'), Date.parse('2026-12-08T00:10:00Z'), Date.parse('2026-12-07T23:50:00Z')],
+  ['open late in the day, reset early the next day', fiveHour('3am (UTC).'), Date.parse('2026-12-07T23:30:00Z'), Date.parse('2026-12-08T03:00:00Z')],
+  ['no minutes', fiveHour('11pm (UTC).'), OPENED, Date.parse('2026-12-07T23:00:00Z')],
+  ['12am: midnight', fiveHour('12am (UTC).'), OPENED, Date.parse('2026-12-08T00:00:00Z')],
+  ['12pm: noon', fiveHour('12pm (UTC).'), OPENED, Date.parse('2026-12-08T12:00:00Z')],
   ['curly apostrophe', `${lead}You\u2019ve hit your 5-hour limit · resets 11:20pm (UTC).`, OPENED, Date.parse('2026-12-07T23:20:00Z')],
   ['monthly spend limit naming a 5-hour reset: null',
     `${lead}You've hit your org's monthly spend limit · ask your admin to raise it · your 5-hour limit resets 3:40pm (UTC).`, OPENED, null],
-  ['time zone other than UTC: null', `${lead}You've hit your 5-hour limit · resets 11:20pm (America/Toronto).`, OPENED, null],
-  ['hour 13: null', `${lead}You've hit your 5-hour limit · resets 13:20pm (UTC).`, OPENED, null],
-  ['unreadable text: null', `${lead}You've hit your 5-hour limit · resets soon.`, OPENED, null],
+  ['time zone other than UTC: null', fiveHour('11:20pm (America/Toronto).'), OPENED, null],
+  ['hour 13: null', fiveHour('13:20pm (UTC).'), OPENED, null],
+  ['unreadable text: null', fiveHour('soon.'), OPENED, null],
   ['no body: null', null, OPENED, null],
 ];
 for (const [name, body, opened, expected] of RESET_CASES) expectEqual(name, fiveHourReset(body, opened), expected);
@@ -558,6 +559,10 @@ function workflowInputs(file) {
   const open = await readOpen(openGh, 's', new Set(['a', 'b']));
   expectEqual('fork pull request on a task branch name: dropped; own task and other pull requests: kept', open.map((p) => p.number), [1, 3]);
   expectEqual('task pull request with a timed-out check: failed', open[0].failed, true);
+
+  // ## Workflow settings the controller reads
+  expectEqual('controller pass: the App slug passed in SPRINT_APP_SLUG',
+    /\n {10}SPRINT_APP_SLUG: \$\{\{ steps\.app\.outputs\.app-slug \}\}\n/.test(fs.readFileSync(path.join(WORKFLOWS, 'sprint-controller.yml'), 'utf8')), true);
 
   // ## The one-active-sprint check on a scratch repository
   // The check reads git from the current folder, so it runs last.

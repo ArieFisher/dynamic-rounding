@@ -47,7 +47,8 @@ jobs:
           node-version: '26'
 
       # Pull request updates and merges made with the App token start
-      # workflows; ones made with the workflow token start none.
+      # workflows; ones made with the workflow token start none. The App's
+      # slug names the account a usage-limit halt must come from.
       - name: Create the App token
         id: app
         uses: actions/create-github-app-token@v3
@@ -58,4 +59,5 @@ jobs:
       - name: Run one controller pass
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
+          SPRINT_APP_SLUG: ${{ steps.app.outputs.app-slug }}
         run: node scripts/sprint-controller.js
