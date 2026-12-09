@@ -19,7 +19,7 @@ const path = require('path');
 
 const {
   decide, act, dashboardBody, easternMinute, elapsedText, pullOf, halt, activeSprints, checkNewSprint, manualTests, parseRunTitle, mergedSince, readOpen,
-  noChangeLine, parseNoChange, readNoChange, postNoChange, fiveHourReset, usageLimitBody, PageFull, CAPS,
+  noChangeLine, parseNoChange, readNoChange, postNoChange, fiveHourReset, usageLimitBody, sessionLine, PageFull, CAPS,
 } = require('./sprint-controller.js');
 
 const WORKFLOWS = path.join(__dirname, '..', '.github', 'workflows');
@@ -188,9 +188,11 @@ for (const [name, s, expected] of PASS_CASES) {
 // Each row: a sprint state, each task's state on the dashboard after the
 // pass, the dashboard issue GitHub holds, and the dashboard action.
 const chain = [task('a'), task('b', { dependsOn: ['a'] }), task('c', { dependsOn: ['b'] })];
-const NO_FACTS = { start: null, end: null, modes: [], pull: null, noChange: false };
-const factsOf = (byTask = {}, elapsedMs = 60 * MINUTE) => ({
-  tasks: new Map(chain.map((t) => [t.id, { ...NO_FACTS, ...byTask[t.id] }])), planPull: 5, elapsedMs,
+const NO_FACTS = { start: null, end: null, modes: [], pull: null, noChange: false, attempts: [0, 3] };
+// The caps for a sprint of three tasks, with no session counted.
+const limitsOf = (fields = {}) => ({ sessions: [0, 9], replans: [0, 3], resumes: [0, 3], ...fields });
+const factsOf = (byTask = {}, limitFields = {}, elapsedMs = 60 * MINUTE) => ({
+  tasks: new Map(chain.map((t) => [t.id, { ...NO_FACTS, ...byTask[t.id] }])), limits: limitsOf(limitFields), planPull: 5, elapsedMs,
 });
 const bodyOf = (states, facts) => dashboardBody('o/r', 's', chain, new Map(Object.entries(states)), facts);
 const issue = (states, facts, fields = {}) => ({ number: 9, body: bodyOf(states, facts), state: 'open', ...fields });
@@ -202,33 +204,39 @@ const A_MERGED = factsOf({ a: { end: T + 30 * MINUTE, pull: 1 } });
 const A_MERGED_B_OPEN = factsOf({ a: { end: T + 30 * MINUTE, pull: 1 }, b: { pull: 7 } });
 const ALL_MERGED = factsOf({
   a: { end: T + 30 * MINUTE, pull: 1 }, b: { end: T + 60 * MINUTE, pull: 2 }, c: { end: T + 120 * MINUTE, pull: 3 },
-}, 120 * MINUTE);
+}, {}, 120 * MINUTE);
 const mergedAll = ['a', 'b', 'c'].map((id, i) => merged(`feature/s-${id}-v1`, { number: i + 1, mergedAt: T + [30, 60, 120][i] * MINUTE }));
 const noChangeAll = ['a', 'b', 'c'].map((id, i) => noChange(id, { created: T + [30, 60, 120][i] * MINUTE }));
 const ALL_NO_CHANGE = factsOf({
   a: { end: T + 30 * MINUTE, noChange: true }, b: { end: T + 60 * MINUTE, noChange: true }, c: { end: T + 120 * MINUTE, noChange: true },
-}, 120 * MINUTE);
+}, {}, 120 * MINUTE);
 // Each row: a name, a sprint state, each task's state on the dashboard after
 // the pass, the facts the dashboard shows, the dashboard issue GitHub holds,
 // and the dashboard action.
 const DASHBOARD_CASES = [
   ['chain at the start, no dashboard: opened, first task in progress', state({ tasks: chain }), START, factsOf(), null, 'open'],
   ['first merged, second with an open pull request: in progress', state({ tasks: chain, merged: [merged(A1)], open: [pull(B1)] }), B_RUNS, A_MERGED_B_OPEN, issue(START, factsOf()), 'patch open'],
-  ['second task with a running session: in progress, start and mode shown',
+  ['second task with a running session: in progress, start, mode, and attempt shown',
     state({ tasks: chain, merged: [merged(A1)], runs: [run('b', 'run', { active: true, created: T + 40 * MINUTE })] }), B_RUNS,
-    factsOf({ a: { end: T + 30 * MINUTE, pull: 1 }, b: { start: T + 40 * MINUTE, modes: ['run'] } }), issue(START, factsOf()), 'patch open'],
+    factsOf({ a: { end: T + 30 * MINUTE, pull: 1 }, b: { start: T + 40 * MINUTE, modes: ['run'], attempts: [1, 3] } }, { sessions: [1, 9] }),
+    issue(START, factsOf()), 'patch open'],
   ['first merged while a plan-change issue is open: second ready', state({ tasks: chain, merged: [merged(A1)], planChangeOpen: true }), B_READY, A_MERGED, issue(START, factsOf()), 'patch open'],
   ['first task with a retry listed before its run, and a merge: first run starts it, modes in start order',
     state({ tasks: chain, merged: [merged(A1, { number: 3, mergedAt: T + 60 * MINUTE })], planChangeOpen: true,
       runs: [run('a', 'retry', { created: T + 20 * MINUTE }), run('a', 'run', { created: T + 10 * MINUTE })] }), B_READY,
-    factsOf({ a: { start: T + 10 * MINUTE, end: T + 60 * MINUTE, modes: ['run', 'retry'], pull: 3 } }), issue(START, factsOf()), 'patch open'],
+    factsOf({ a: { start: T + 10 * MINUTE, end: T + 60 * MINUTE, modes: ['run', 'retry'], pull: 3, attempts: [2, 3] } }, { sessions: [2, 9] }),
+    issue(START, factsOf()), 'patch open'],
+  ['runs before and after a closed halt, a replan, and a closed usage-limit halt: counts from the halt on, every mode shown',
+    state({ tasks: chain, budgetStart: T + 20 * MINUTE, resumes: 1, runs: [run('a', 'run', { created: T + 10 * MINUTE }), run('a', 'retry', { created: T + 30 * MINUTE }), run('-', 'replan', { created: T + 40 * MINUTE })] }),
+    START, factsOf({ a: { start: T + 10 * MINUTE, modes: ['run', 'retry'], attempts: [1, 3] } }, { sessions: [1, 9], replans: [1, 3], resumes: [1, 3] }),
+    issue(START, factsOf()), 'patch open'],
   ['same states: nothing written', state({ tasks: chain, merged: [merged(A1)], open: [pull(B1)] }), B_RUNS, A_MERGED_B_OPEN, issue(B_RUNS, A_MERGED_B_OPEN), null],
   ['same states, body stored with CRLF line ends: nothing written',
     state({ tasks: chain, merged: [merged(A1)], open: [pull(B1)] }), B_RUNS, A_MERGED_B_OPEN,
     issue(B_RUNS, A_MERGED_B_OPEN, { body: bodyOf(B_RUNS, A_MERGED_B_OPEN).replace(/\n/g, '\r\n') }), null],
   ['same states, dashboard closed by hand: reopened', state({ tasks: chain, merged: [merged(A1)], open: [pull(B1)] }), B_RUNS, A_MERGED_B_OPEN, issue(B_RUNS, A_MERGED_B_OPEN, { state: 'closed' }), 'patch open'],
   ['every task merged: closed, elapsed time ends at the last merge, not at the pass', state({ tasks: chain, merged: mergedAll }), ALL_DONE, ALL_MERGED, issue(B_RUNS, A_MERGED_B_OPEN), 'patch closed'],
-  ['pass clock before the sprint start: elapsed time 0, not negative', state({ tasks: chain, now: T - 90000 }), START, factsOf({}, 0), null, 'open'],
+  ['pass clock before the sprint start: elapsed time 0, not negative', state({ tasks: chain, now: T - 90000 }), START, factsOf({}, {}, 0), null, 'open'],
   ['open replan pull request beside the tasks: no task pull request listed', state({ tasks: chain, open: [pull('plan/s-v2')] }), START, factsOf(), null, 'open'],
   ['no plan pull request number: the plan line is absent', state({ tasks: chain, planPull: null }), START, { ...factsOf(), planPull: null }, null, 'open'],
   ['every task done by a no-change result: closed, end times from the results, elapsed time ends at the last result',
@@ -247,6 +255,40 @@ expectEqual('halt issue open: no dashboard action',
 expectEqual('usage-limit halt closed: the comment holds the reset time',
   decide(state({ halts: [haltIssue()], now: AFTER_RESET }))[0].comment,
   'The 5-hour usage limit reset at 2026-12-07 15:20 UTC, so the sprint controller closes this issue and the sprint resumes.');
+
+// ## Session line posted on a sprint session's pull request
+// Each row: the session stats, the mode, and the line, or null.
+const SESSION_LINE_CASES = [
+  ['run within the cap', { subtype: 'success', num_turns: 34, duration_ms: 22 * MINUTE }, 'run', 'Sprint session in run mode: 34 of 80 turns, 22 minutes.'],
+  ['stopped at the turn cap, over an hour', { subtype: 'error_max_turns', num_turns: 81, duration_ms: 61 * MINUTE }, 'retry',
+    'Sprint session in retry mode: 81 of 80 turns, 1 hour 1 minute, stopped at the turn cap.'],
+  ['one minute', { subtype: 'success', num_turns: 2, duration_ms: MINUTE }, 'conflict', 'Sprint session in conflict mode: 2 of 80 turns, 1 minute.'],
+  ['20 seconds: 1 minute', { subtype: 'success', num_turns: 1, duration_ms: 20000 }, 'run', 'Sprint session in run mode: 1 of 80 turns, 1 minute.'],
+  ['turn count as text: null', { subtype: 'success', num_turns: '$(id)', duration_ms: MINUTE }, 'run', null],
+  ['no duration: null', { subtype: 'success', num_turns: 3 }, 'run', null],
+  ['negative duration: null', { subtype: 'success', num_turns: 3, duration_ms: -1 }, 'run', null],
+  ['unknown mode: null', { subtype: 'success', num_turns: 3, duration_ms: MINUTE }, 'other', null],
+  ['no stats: null', null, 'run', null],
+];
+for (const [name, stats, mode, expected] of SESSION_LINE_CASES) expectEqual(name, sessionLine(stats, mode, '80'), expected);
+
+// ## Session line printed by the command for an output folder
+// Each row: the text of session-stats.json, or null for no file, and the
+// command's output.
+const SESSION_COMMAND_CASES = [
+  ['stats file: the line', JSON.stringify({ subtype: 'success', num_turns: 5, duration_ms: 3 * MINUTE }), 'Sprint session in run mode: 5 of 80 turns, 3 minutes.\n'],
+  ['file that is not JSON: nothing', 'not json', ''],
+  ['no file: nothing', null, ''],
+];
+for (const [name, text, expected] of SESSION_COMMAND_CASES) {
+  const out = fs.mkdtempSync(path.join(os.tmpdir(), 'sprint-session-line-'));
+  if (text !== null) fs.writeFileSync(path.join(out, 'session-stats.json'), text);
+  const printed = childProcess.execFileSync(process.execPath, [path.join(__dirname, 'sprint-controller.js'), '--session-line', 'run', '80', out], {
+    env: { ...process.env, GH_TOKEN: 'unused', GITHUB_REPOSITORY: 'o/r' }, encoding: 'utf8',
+  });
+  fs.rmSync(out, { recursive: true });
+  expectEqual(name, printed, expected);
+}
 
 // ## Reset time read from a usage-limit halt issue
 // Each row: the halt issue's body, the time it opened, and the reset time.
@@ -291,12 +333,15 @@ const LEGEND = [
   '- Blue: every dependency done; the task has not started.',
   '- No fill: waiting on a dependency.',
   '',
-  'Times are Eastern Time. A task shows the start of its first session, the merge of its pull request or the time of its no-change result, and the mode of each session.',
+  'Times are Eastern Time. A task shows the start of its first session, the merge of its pull request or the time of its no-change result, the mode of each session, and its run and retry sessions at its plan version against the cap. Attempts and session counts start again when a "Sprint halted: s" issue closes; the count of closed usage-limit halts runs from the sprint start.',
   '',
 ];
-expectEqual('two tasks, one merged after a retry and one ready: linked names, times and modes under the merged one, the fills, the legend, and the last lines',
+const LIMITS = limitsOf({ sessions: [4, 6], replans: [1, 3] });
+const LIMITS_LINE = 'Sprint sessions: 4 of 6 in run, retry, or conflict mode; 1 of 3 in replan mode. Halts for the 5-hour usage limit closed: 0 of 3.';
+expectEqual('two tasks, one merged after a retry and one ready: linked names, times, modes, and attempts under the merged one, the fills, the legend, and the last lines',
   dashboardBody('o/r', 's', TWO, new Map([['a', 'done'], ['b-c', 'ready']]), {
-    tasks: new Map([['a', { start: T, end: T + 90 * MINUTE, modes: ['run', 'retry'], pull: 11, noChange: false }], ['b-c', NO_FACTS]]),
+    tasks: new Map([['a', { start: T, end: T + 90 * MINUTE, modes: ['run', 'retry'], pull: 11, noChange: false, attempts: [2, 3] }], ['b-c', NO_FACTS]]),
+    limits: LIMITS,
     planPull: 5,
     elapsedMs: 192 * MINUTE,
   }),
@@ -306,7 +351,7 @@ expectEqual('two tasks, one merged after a retry and one ready: linked names, ti
     '```mermaid',
     'flowchart TD',
     '  t_a["<div style=\'text-align:center\'><a style=\'color:inherit;text-decoration:underline\' href=\'https://github.com/o/r/blob/main/docs/sprint-plans/s/tasks/a.md\'>a</a></div>'
-      + '<div style=\'text-align:left;font-size:10px\'>start: 2026 12 07 09:00<br/>end: 2026 12 07 10:30<br/>run, retry</div>"]',
+      + '<div style=\'text-align:left;font-size:10px\'>start: 2026 12 07 09:00<br/>end: 2026 12 07 10:30<br/>run, retry<br/>attempts: 2 of 3</div>"]',
     '  t_b_c["<a style=\'color:inherit;text-decoration:underline\' href=\'https://github.com/o/r/blob/main/docs/sprint-plans/s/tasks/b-c.md\'>b-c</a>"]',
     '  t_a --> t_b_c',
     '  classDef done fill:#1a7f37,stroke:#1a7f37,color:#ffffff',
@@ -320,13 +365,14 @@ expectEqual('two tasks, one merged after a retry and one ready: linked names, ti
     'Task pull requests:',
     '- a: #11',
     '',
+    LIMITS_LINE,
     'Total elapsed: 3 hours 12 minutes.',
     'Plan pull request: #5.',
     '',
   ].join('\n'));
 expectEqual('a running task with no pull request, and no plan pull request: blank end time, no pull request list, no plan line',
   dashboardBody('o/r', 's', [task('a')], new Map([['a', 'progress']]), {
-    tasks: new Map([['a', { start: T + 5 * MINUTE, end: null, modes: ['run'], pull: null, noChange: false }]]), planPull: null, elapsedMs: MINUTE,
+    tasks: new Map([['a', { start: T + 5 * MINUTE, end: null, modes: ['run'], pull: null, noChange: false, attempts: [1, 3] }]]), limits: LIMITS, planPull: null, elapsedMs: MINUTE,
   }),
   [
     'The sprint controller rewrites this issue after each pass. The plan is in `docs/sprint-plans/s/`.',
@@ -334,7 +380,7 @@ expectEqual('a running task with no pull request, and no plan pull request: blan
     '```mermaid',
     'flowchart TD',
     '  t_a["<div style=\'text-align:center\'><a style=\'color:inherit;text-decoration:underline\' href=\'https://github.com/o/r/blob/main/docs/sprint-plans/s/tasks/a.md\'>a</a></div>'
-      + '<div style=\'text-align:left;font-size:10px\'>start: 2026 12 07 09:05<br/>end:<br/>run</div>"]',
+      + '<div style=\'text-align:left;font-size:10px\'>start: 2026 12 07 09:05<br/>end:<br/>run<br/>attempts: 1 of 3</div>"]',
     '  classDef done fill:#1a7f37,stroke:#1a7f37,color:#ffffff',
     '  classDef progress fill:#9a6700,stroke:#9a6700,color:#ffffff',
     '  class t_a progress',
@@ -342,13 +388,14 @@ expectEqual('a running task with no pull request, and no plan pull request: blan
     '```',
     '',
     ...LEGEND,
+    LIMITS_LINE,
     'Total elapsed: 1 minute.',
     '',
   ].join('\n'));
 
 expectEqual('a task done by a no-change result: end time, mode, and "no change" under its name, no pull request list',
   dashboardBody('o/r', 's', [task('a')], new Map([['a', 'done']]), {
-    tasks: new Map([['a', { start: T + 5 * MINUTE, end: T + 20 * MINUTE, modes: ['run'], pull: null, noChange: true }]]), planPull: 5, elapsedMs: 20 * MINUTE,
+    tasks: new Map([['a', { start: T + 5 * MINUTE, end: T + 20 * MINUTE, modes: ['run'], pull: null, noChange: true, attempts: [1, 3] }]]), limits: LIMITS, planPull: 5, elapsedMs: 20 * MINUTE,
   }),
   [
     'The sprint controller rewrites this issue after each pass. The plan is in `docs/sprint-plans/s/`.',
@@ -356,7 +403,7 @@ expectEqual('a task done by a no-change result: end time, mode, and "no change" 
     '```mermaid',
     'flowchart TD',
     '  t_a["<div style=\'text-align:center\'><a style=\'color:inherit;text-decoration:underline\' href=\'https://github.com/o/r/blob/main/docs/sprint-plans/s/tasks/a.md\'>a</a></div>'
-      + '<div style=\'text-align:left;font-size:10px\'>start: 2026 12 07 09:05<br/>end: 2026 12 07 09:20<br/>run<br/>no change</div>"]',
+      + '<div style=\'text-align:left;font-size:10px\'>start: 2026 12 07 09:05<br/>end: 2026 12 07 09:20<br/>run<br/>attempts: 1 of 3<br/>no change</div>"]',
     '  classDef done fill:#1a7f37,stroke:#1a7f37,color:#ffffff',
     '  class t_a done',
     '  classDef progress fill:#9a6700,stroke:#9a6700,color:#ffffff',
@@ -364,6 +411,7 @@ expectEqual('a task done by a no-change result: end time, mode, and "no change" 
     '```',
     '',
     ...LEGEND,
+    LIMITS_LINE,
     'Total elapsed: 20 minutes.',
     'Plan pull request: #5.',
     '',

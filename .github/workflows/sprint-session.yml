@@ -33,6 +33,8 @@ permissions:
 env:
   MODE: ${{ inputs.mode }}
   BRANCH: ${{ inputs.branch }}
+  # The design document's guardrail table holds the reason for 80 turns.
+  MAX_TURNS: 80
 
 jobs:
   # The session can run any command on its runner, so the App token and key
@@ -112,8 +114,8 @@ jobs:
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
 
       # The runner holds no GitHub write credential, so the session runs
-      # without permission prompts. The design document's guardrail table
-      # holds the reason for 80 turns.
+      # without permission prompts. The JSON result holds the turn count and
+      # the duration that the publish job reports.
       - name: Run the session
         id: session
         env:
@@ -127,20 +129,45 @@ jobs:
             Branch: ${{ inputs.branch }}
             Output folder: ${{ runner.temp }}/sprint-out
         run: |
-          set -o pipefail
-          claude -p "$PROMPT" --max-turns 80 --permission-mode bypassPermissions 2>&1 | tee "$RUNNER_TEMP/session.log"
+          status=0
+          exec 4> >(tee "$RUNNER_TEMP/session.err" >&2)
+          claude -p "$PROMPT" --max-turns "$MAX_TURNS" --permission-mode bypassPermissions --output-format json \
+            > "$RUNNER_TEMP/session.json" 2>&4 || status=$?
+          exec 4>&-
+          wait $! || true
+          cat "$RUNNER_TEMP/session.json"
+          exit "$status"
 
       # A session stopped by the Claude usage limit did no work, and every
       # session started before the reset stops the same way, so the publish
       # job halts the sprint. Claude Code's headless documentation, read on
-      # 2026-12-07, holds no exit code or output field for the limit, so this
-      # step matches the message text; on a text that no longer matches, the
-      # run counts as an attempt.
+      # 2026-12-09, holds no exit code or output field for the limit and says
+      # a failure inside a run prints as the result on standard output, so
+      # this step matches the message text in standard error and in the
+      # result's text fields; on a text that no longer matches, the run
+      # counts as an attempt.
       - name: Detect the usage limit
-        if: ${{ !cancelled() && steps.session.outcome == 'failure' }}
+        if: ${{ !cancelled() }}
+        env:
+          OUTCOME: ${{ steps.session.outcome }}
         run: |
-          grep -m 1 -E "^You.ve hit your .*limit" "$RUNNER_TEMP/session.log" > "$RUNNER_TEMP/sprint-out/usage-limit.txt" ||
-            rm -f "$RUNNER_TEMP/sprint-out/usage-limit.txt"
+          rm -f "$RUNNER_TEMP/sprint-out/usage-limit.txt"
+          [ "$OUTCOME" = failure ] || exit 0
+          if LINE=$({ cat "$RUNNER_TEMP/session.err"
+            jq -r '.result // empty, (.errors // [])[]' "$RUNNER_TEMP/session.json" 2>/dev/null || cat "$RUNNER_TEMP/session.json"
+          } | grep -m 1 -E "^You.ve hit your .*limit"); then
+            printf '%s\n' "$LINE" > "$RUNNER_TEMP/sprint-out/usage-limit.txt"
+          fi
+
+      # The comment on sessionLine in scripts/sprint-controller.js holds how
+      # the publish job reads this file. A session the job timeout stops
+      # publishes nothing, so it has no such file.
+      - name: Record the session's turns and duration
+        if: ${{ !cancelled() }}
+        run: |
+          jq -c '{subtype, num_turns, duration_ms}' \
+            "$RUNNER_TEMP/session.json" 2>/dev/null > "$RUNNER_TEMP/sprint-out/session-stats.json" ||
+            rm -f "$RUNNER_TEMP/sprint-out/session-stats.json"
 
       - name: Bundle the session's commits
         if: ${{ !cancelled() }}
@@ -259,3 +286,9 @@ jobs:
                 --title "$(head -n 1 "$OUT/pull-request.md")" --body "$BODY")
               gh pr merge "$URL" --auto --squash ;;
           esac
+          # Each session that publishes to a pull request gets one comment
+          # there with its turns and duration, so a retry or conflict session
+          # shows beside the run. A failed comment leaves the published work
+          # as it is.
+          LINE=$(node scripts/sprint-controller.js --session-line "$MODE" "$MAX_TURNS" "$OUT" || true)
+          if [ -n "$LINE" ]; then gh pr comment "$BRANCH" --body "$LINE" || echo "The session line was not posted."; fi

@@ -54,7 +54,7 @@ The repository carries tags through `js-v0.2.4`, `py-v0.1.2`, and `v0.1.0`. Rele
 The [design](docs/sprint-plans/autonomous-sprints.md) holds the reasoning for sprints, and the header comment of `scripts/sprint-controller.js` holds what each pass of the sprint controller reads and does.
 
 - **Start:** Merge a pull request that adds a sprint folder, written with the sprint-plan skill.
-- **Watch:** Read the `Sprint dashboard: <slug>` issue.
+- **Watch:** Read the `Sprint dashboard: <slug>` issue. For each sprint session that publishes to a pull request, the sprint session workflow adds a comment there with the session's turns against the turn cap and its duration.
 - **Stop:** Open an issue with the `sprint-halt` label. Running sessions finish.
 - **Resume:** Close every open `sprint-halt` issue. The sprint controller closes a usage-limit halt itself, unless the issue's last sentence says a person closes it. The backstop pass runs hourly, so that close comes within an hour of the reset.
 - **Protected paths:** The sprint session workflow publishes no session commit that changes a protected path; it opens a plan-change issue instead, and a person makes the change. The list of protected paths in `.github/workflows/sprint-session.yml` holds the paths, and the comment above it the reason.
