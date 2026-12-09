@@ -10,7 +10,7 @@ The prompt gives the sprint, the mode, the task, the plan version, the branch, a
 
 ## Outputs
 
-- **Commits** on the checked-out branch. Never change the git configuration, never push, and never rewrite a commit that existed when you started. The workflow publishes no commit that changes a path its publish step lists as protected (`.github/` and the scripts that run with the sprint secrets); when a task needs such a change, write `plan-change.md` instead.
+- **Commits** on the checked-out branch. Never change the git configuration, never push, and never rewrite a commit that existed when you started. The workflow publishes no commit that changes a path its publish step lists as protected, in `.github/workflows/sprint-session.yml`; when a task needs such a change, write `plan-change.md` instead.
 - **`pull-request.md`** in the output folder, in `run` and `replan` modes: the pull request title on the first line, the body after it, written to "Text on GitHub" in `AGENTS.md`. The workflow opens the pull request with auto-merge on.
 - **`plan-change.md`** in the output folder, in any mode, when the plan no longer holds: a title on the first line, then why the plan no longer holds and what the next plan needs to know. The workflow opens it as a plan-change issue, and a sprint session in `replan` mode reads it.
 - **`no-change.md`** in the output folder, in `run` mode only, when the task's goal already holds on `main`: what you checked, and why nothing needed to change. Make no commit and write no other file. The workflow posts it on the plan's pull request as the task's no-change result, and the sprint controller then counts the task as done.
