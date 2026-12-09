@@ -1,6 +1,6 @@
 # Maintainers
 
-[AGENTS.md](AGENTS.md) holds the conventions for every contributor, the test suites, the merge train, and how versions move. [CONTRIBUTING.md](CONTRIBUTING.md) holds this repository's setup and commit checks. This guide holds this repository's release steps, the bump workflow token, and the changelog.
+This guide is for whoever releases and runs sprints. [AGENTS.md](AGENTS.md) and [CONTRIBUTING.md](CONTRIBUTING.md) hold the conventions and setup for every contributor.
 
 ## Releasing
 
@@ -27,7 +27,7 @@ twine upload dist/*
 
 ### Claude Code plugin
 
-Merging to `main` is the release. The marketplace file at the repository root lists the plugin, and a user installs it from this repository with the line in the README. Before merging a pull request that touches the plugin, run the two engine commands under [Testing](AGENTS.md#claude-code-plugin) again under the newest Claude Code.
+Merging to `main` is the release. The marketplace file at the repository root lists the plugin, and a user installs it from this repository with the line in the README. After each merge, the `Tests` workflow runs the plugin test with the `CLAUDE_CODE_OAUTH_TOKEN` repository secret, which [Sprint setup](#sprint-setup) describes.
 
 An installed copy takes a new version when its user runs `claude plugin update dynamic-rounding` and restarts Claude Code.
 
@@ -51,28 +51,27 @@ The repository carries tags through `js-v0.2.4`, `py-v0.1.2`, and `v0.1.0`. Rele
 
 ## Sprints
 
-A sprint runs unattended from the merge of its plan until its last task is done: its pull request merges, or it ends with a no-change result. The [design](docs/sprint-plans/autonomous-sprints.md) holds the reasoning; the header comment of `scripts/sprint-controller.js` holds what each pass of the sprint controller reads and does.
+The [design](docs/sprint-plans/autonomous-sprints.md) holds the reasoning for sprints, and the header comment of `scripts/sprint-controller.js` holds what each pass of the sprint controller reads and does.
 
-- **Start:** Merge a pull request that adds a sprint folder, written with the sprint-plan skill. One sprint runs at a time; `Repo hygiene` fails a pull request that adds a second.
-- **Dashboard:** The `Sprint dashboard: <slug>` issue shows each task's state and times on the sprint's dependency graph. The header comment of `scripts/sprint-controller.js` holds what it shows and when it opens, changes, and closes.
-- **Merges:** A task or replan pull request merges with no review once its checks pass: the sprint session workflow turns on auto-merge, and the sprint controller merges one that can merge at once. The workflow publishes no session commit that changes a protected path, a file under `.github/` or a script that runs with the sprint secrets; it opens a plan-change issue instead, and a person makes the change. The comment above the list of protected paths in `.github/workflows/sprint-session.yml` holds the reason.
-- **Stop:** Open an issue with the `sprint-halt` label. The sprint controller does nothing while one is open, and running sessions finish.
-- **Usage limit:** A sprint session that stops on the Claude usage limit opens a `Sprint halted: <slug>` issue holding the limit message. Its last sentence holds whether the sprint controller closes it after the reset or a person closes it; the header comment of `scripts/sprint-controller.js` holds the rule. The backstop pass runs hourly, so the controller's close comes within an hour of the reset.
-- **Resume:** Close every open `sprint-halt` issue. Closing a `Sprint halted: <slug>` issue, by hand or by the sprint controller after a 5-hour reset, also restarts the counts behind the session and replan caps and each task's attempt count.
-- **End:** The sprint controller opens a `Sprint complete: <slug>` issue listing every unchecked manual test of the sprint's task pull requests, and starts the end-of-sprint bump.
+- **Start:** Merge a pull request that adds a sprint folder, written with the sprint-plan skill.
+- **Watch:** Read the `Sprint dashboard: <slug>` issue.
+- **Stop:** Open an issue with the `sprint-halt` label. Running sessions finish.
+- **Resume:** Close every open `sprint-halt` issue. The sprint controller closes a usage-limit halt itself, unless the issue's last sentence says a person closes it. The backstop pass runs hourly, so that close comes within an hour of the reset.
+- **Protected paths:** The sprint session workflow publishes no session commit that changes a file under `.github/` or a script that runs with the sprint secrets; it opens a plan-change issue instead, and a person makes the change. The comment above the list of protected paths in `.github/workflows/sprint-session.yml` holds the reason.
+- **End:** Run the manual tests the `Sprint complete: <slug>` issue lists.
 
 ### Sprint setup
 
-The `plan-change`, `sprint-halt`, `sprint-complete`, and `sprint-dashboard` labels exist; without `sprint-dashboard`, the sprint controller opens no dashboard, each pass fails, and the sprint never completes. The workflows read three secrets from two environments, set in Settings, then Environments:
+The `plan-change`, `sprint-halt`, `sprint-complete`, and `sprint-dashboard` labels exist; without `sprint-dashboard`, the sprint controller opens no dashboard, each pass fails, and the sprint never completes. The workflows read three secrets, set in Settings, then Environments, and the `Tests` workflow reads one of them as a repository secret:
 
 1. Create a GitHub App at https://github.com/settings/apps/new: any name, this repository's address as the homepage, the webhook's Active box cleared, and Read and write on Actions, Contents, Issues, and Pull requests. Leave Workflows at No access, so code run with the App token cannot add or change a workflow file. Install it on this repository alone.
-2. Create the `sprint` and `sprint-session` environments, each with Deployment branches and tags set to Selected branches and tags and one rule, `main`. Add each secret below to its environment, not to the repository.
+2. Create the `sprint` and `sprint-session` environments, each with Deployment branches and tags set to Selected branches and tags and one rule, `main`. Add each secret below to its environment.
 3. `SPRINT_APP_CLIENT_ID`, in `sprint`: the Client ID on the App's settings page.
 4. `SPRINT_APP_PRIVATE_KEY`, in `sprint`: the whole text of a private key generated on the App's settings page.
-5. `CLAUDE_CODE_OAUTH_TOKEN`, in `sprint-session`: the output of `claude setup-token`, which bills sessions to the subscription of the person who runs it. The token lasts one year; when it expires, sessions fail at the start until the secret holds a new one.
+5. `CLAUDE_CODE_OAUTH_TOKEN`, in `sprint-session` and as a repository secret: the output of `claude setup-token`, which bills sessions and the plugin test to the subscription of the person who runs it. The token lasts one year; when it expires, sprint sessions fail at the start and the plugin test fails until both secrets hold a new one.
 
 ## Changelog
 
 - `js/CHANGELOG.md` is the only changelog, in [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) format.
 - Python has none; PyPI release history and git history serve.
-- The Chrome extension and the Claude Code plugin have none; each one's version moves with every merged pull request that touches it.
+- The Chrome extension and the Claude Code plugin have none.
