@@ -170,6 +170,7 @@ jobs:
       START: ${{ needs.session.outputs.start }}
       SPRINT: ${{ inputs.sprint }}
       TASK: ${{ inputs.task || 'replan' }}
+      PLAN_VERSION: ${{ inputs.plan_version }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -216,6 +217,7 @@ jobs:
           done < <(find "$OUT" -maxdepth 1 -name 'follow-up-*.md' -print0 | sort -z | head -z -n 5)
           if [ ! -f "$OUT/work.bundle" ]; then
             echo "The session made no commit."
+            node scripts/sprint-controller.js --no-change "$SPRINT" "$TASK" "$PLAN_VERSION" "$MODE" "$OUT"
             exit 0
           fi
           git fetch -q "$OUT/work.bundle" HEAD

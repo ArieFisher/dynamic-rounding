@@ -17,7 +17,10 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 
-const { decide, act, dashboardBody, easternMinute, elapsedText, pullOf, halt, activeSprints, checkNewSprint, manualTests, parseRunTitle, mergedSince, readOpen, fiveHourReset, usageLimitBody, PageFull, CAPS } = require('./sprint-controller.js');
+const {
+  decide, act, dashboardBody, easternMinute, elapsedText, pullOf, halt, activeSprints, checkNewSprint, manualTests, parseRunTitle, mergedSince, readOpen,
+  noChangeLine, parseNoChange, readNoChange, postNoChange, fiveHourReset, usageLimitBody, PageFull, CAPS,
+} = require('./sprint-controller.js');
 
 const WORKFLOWS = path.join(__dirname, '..', '.github', 'workflows');
 let failures = 0;
@@ -42,6 +45,7 @@ const merged = (head, fields = {}) => ({ number: 1, head, body: '', labels: [], 
 const pull = (head, fields = {}) => ({ number: 7, head, created: 5, nodeId: 'N7', draft: false, autoMerge: true, mergeableState: 'blocked', failed: false, ...fields });
 const run = (taskId, mode = 'run', fields = {}) => ({ mode, task: taskId, planVersion: 1, active: false, created: 10, ...fields });
 const runs = (n, taskId, mode) => Array.from({ length: n }, () => run(taskId, mode));
+const noChange = (taskId, fields = {}) => ({ task: taskId, planVersion: 1, created: T + 30 * MINUTE, ...fields });
 // A usage-limit halt opened at 09:59 Eastern, 14:59 UTC, whose limit resets
 // at 15:20 UTC; the default pass runs at 15:00 UTC, before the reset.
 const FIVE_HOUR = 'A sprint session stopped on the Claude usage limit: You\'ve hit your 5-hour limit · resets 3:20pm (UTC).';
@@ -51,7 +55,7 @@ const AFTER_RESET = T + 81 * MINUTE;
 function state(fields = {}) {
   return {
     repo: 'o/r', slug: 's', planVersion: 1, tasks: [task('a')], errors: [], startSha: 'abc123', startTime: T, planPull: 5, now: T + 60 * MINUTE, budgetStart: 0,
-    halts: [], resumes: 0, planChangeOpen: false, merged: [], open: [], runs: [], branches: [], ...fields,
+    halts: [], resumes: 0, planChangeOpen: false, merged: [], open: [], runs: [], branches: [], noChange: [], ...fields,
   };
 }
 
@@ -167,6 +171,13 @@ const PASS_CASES = [
       ],
     }),
     ['complete minor=true tests=2']],
+  ['no-change result at the task\'s plan version: task done, dependent dispatched',
+    state({ tasks: [task('a'), task('b', { dependsOn: ['a'] })], noChange: [noChange('a')] }), [`dispatch run b ${B1}`]],
+  ['no-change result at an older plan version: task runs again',
+    state({ tasks: [task('a', { planVersion: 2 })], planVersion: 2, noChange: [noChange('a')] }), ['dispatch run a feature/s-a-v2']],
+  ['no-change result for a task not in the plan: nothing done', state({ noChange: [noChange('z')] }), [`dispatch run a ${A1}`]],
+  ['every task done, one by a no-change result: sprint complete',
+    state({ tasks: [task('a'), task('b')], merged: [merged(A1)], noChange: [noChange('b')] }), ['complete minor=false tests=0']],
 ];
 
 for (const [name, s, expected] of PASS_CASES) {
@@ -177,7 +188,7 @@ for (const [name, s, expected] of PASS_CASES) {
 // Each row: a sprint state, each task's state on the dashboard after the
 // pass, the dashboard issue GitHub holds, and the dashboard action.
 const chain = [task('a'), task('b', { dependsOn: ['a'] }), task('c', { dependsOn: ['b'] })];
-const NO_FACTS = { start: null, end: null, modes: [], pull: null };
+const NO_FACTS = { start: null, end: null, modes: [], pull: null, noChange: false };
 const factsOf = (byTask = {}, elapsedMs = 60 * MINUTE) => ({
   tasks: new Map(chain.map((t) => [t.id, { ...NO_FACTS, ...byTask[t.id] }])), planPull: 5, elapsedMs,
 });
@@ -193,6 +204,10 @@ const ALL_MERGED = factsOf({
   a: { end: T + 30 * MINUTE, pull: 1 }, b: { end: T + 60 * MINUTE, pull: 2 }, c: { end: T + 120 * MINUTE, pull: 3 },
 }, 120 * MINUTE);
 const mergedAll = ['a', 'b', 'c'].map((id, i) => merged(`feature/s-${id}-v1`, { number: i + 1, mergedAt: T + [30, 60, 120][i] * MINUTE }));
+const noChangeAll = ['a', 'b', 'c'].map((id, i) => noChange(id, { created: T + [30, 60, 120][i] * MINUTE }));
+const ALL_NO_CHANGE = factsOf({
+  a: { end: T + 30 * MINUTE, noChange: true }, b: { end: T + 60 * MINUTE, noChange: true }, c: { end: T + 120 * MINUTE, noChange: true },
+}, 120 * MINUTE);
 // Each row: a name, a sprint state, each task's state on the dashboard after
 // the pass, the facts the dashboard shows, the dashboard issue GitHub holds,
 // and the dashboard action.
@@ -216,6 +231,11 @@ const DASHBOARD_CASES = [
   ['pass clock before the sprint start: elapsed time 0, not negative', state({ tasks: chain, now: T - 90000 }), START, factsOf({}, 0), null, 'open'],
   ['open replan pull request beside the tasks: no task pull request listed', state({ tasks: chain, open: [pull('plan/s-v2')] }), START, factsOf(), null, 'open'],
   ['no plan pull request number: the plan line is absent', state({ tasks: chain, planPull: null }), START, { ...factsOf(), planPull: null }, null, 'open'],
+  ['every task done by a no-change result: closed, end times from the results, elapsed time ends at the last result',
+    state({ tasks: chain, noChange: noChangeAll }), ALL_DONE, ALL_NO_CHANGE, issue(START, factsOf()), 'patch closed'],
+  ['two no-change results for one task: the earlier one ends it',
+    state({ tasks: chain, noChange: [noChange('a', { created: T + 30 * MINUTE }), noChange('a', { created: T + 50 * MINUTE })] }), B_RUNS,
+    factsOf({ a: { end: T + 30 * MINUTE, noChange: true } }), issue(START, factsOf()), 'patch open'],
 ];
 const showDashboard = (a) => (a.kind === 'open-dashboard' ? 'open' : `patch ${a.state}`);
 for (const [name, s, states, facts, dashboard, expected] of DASHBOARD_CASES) {
@@ -266,17 +286,17 @@ for (const [name, message, expected] of USAGE_LIMIT_CASES) expectEqual(name, usa
 // ## Sprint dashboard text
 const TWO = [task('a'), task('b-c', { dependsOn: ['a'] })];
 const LEGEND = [
-  '- Green: merged.',
+  '- Green: merged, or done with no change.',
   '- Amber: a sprint session runs, or a pull request is open.',
-  '- Blue: every dependency merged; the task has not started.',
+  '- Blue: every dependency done; the task has not started.',
   '- No fill: waiting on a dependency.',
   '',
-  'Times are Eastern Time. A task shows the start of its first session, the merge of its pull request, and the mode of each session.',
+  'Times are Eastern Time. A task shows the start of its first session, the merge of its pull request or the time of its no-change result, and the mode of each session.',
   '',
 ];
 expectEqual('two tasks, one merged after a retry and one ready: linked names, times and modes under the merged one, the fills, the legend, and the last lines',
   dashboardBody('o/r', 's', TWO, new Map([['a', 'done'], ['b-c', 'ready']]), {
-    tasks: new Map([['a', { start: T, end: T + 90 * MINUTE, modes: ['run', 'retry'], pull: 11 }], ['b-c', NO_FACTS]]),
+    tasks: new Map([['a', { start: T, end: T + 90 * MINUTE, modes: ['run', 'retry'], pull: 11, noChange: false }], ['b-c', NO_FACTS]]),
     planPull: 5,
     elapsedMs: 192 * MINUTE,
   }),
@@ -306,7 +326,7 @@ expectEqual('two tasks, one merged after a retry and one ready: linked names, ti
   ].join('\n'));
 expectEqual('a running task with no pull request, and no plan pull request: blank end time, no pull request list, no plan line',
   dashboardBody('o/r', 's', [task('a')], new Map([['a', 'progress']]), {
-    tasks: new Map([['a', { start: T + 5 * MINUTE, end: null, modes: ['run'], pull: null }]]), planPull: null, elapsedMs: MINUTE,
+    tasks: new Map([['a', { start: T + 5 * MINUTE, end: null, modes: ['run'], pull: null, noChange: false }]]), planPull: null, elapsedMs: MINUTE,
   }),
   [
     'The sprint controller rewrites this issue after each pass. The plan is in `docs/sprint-plans/s/`.',
@@ -325,6 +345,41 @@ expectEqual('a running task with no pull request, and no plan pull request: blan
     'Total elapsed: 1 minute.',
     '',
   ].join('\n'));
+
+expectEqual('a task done by a no-change result: end time, mode, and "no change" under its name, no pull request list',
+  dashboardBody('o/r', 's', [task('a')], new Map([['a', 'done']]), {
+    tasks: new Map([['a', { start: T + 5 * MINUTE, end: T + 20 * MINUTE, modes: ['run'], pull: null, noChange: true }]]), planPull: 5, elapsedMs: 20 * MINUTE,
+  }),
+  [
+    'The sprint controller rewrites this issue after each pass. The plan is in `docs/sprint-plans/s/`.',
+    '',
+    '```mermaid',
+    'flowchart TD',
+    '  t_a["<div style=\'text-align:center\'><a style=\'color:inherit;text-decoration:underline\' href=\'https://github.com/o/r/blob/main/docs/sprint-plans/s/tasks/a.md\'>a</a></div>'
+      + '<div style=\'text-align:left;font-size:10px\'>start: 2026 12 07 09:05<br/>end: 2026 12 07 09:20<br/>run<br/>no change</div>"]',
+    '  classDef done fill:#1a7f37,stroke:#1a7f37,color:#ffffff',
+    '  class t_a done',
+    '  classDef progress fill:#9a6700,stroke:#9a6700,color:#ffffff',
+    '  classDef ready fill:#0969da,stroke:#0969da,color:#ffffff',
+    '```',
+    '',
+    ...LEGEND,
+    'Total elapsed: 20 minutes.',
+    'Plan pull request: #5.',
+    '',
+  ].join('\n'));
+
+// ## No-change result first line read back
+const NO_CHANGE_CASES = [
+  ['line written here: read back', `${noChangeLine('a-b', 2)}\n\nThe goal already holds.`, { task: 'a-b', planVersion: 2 }],
+  ['CRLF line ends: read', 'No change: a v1\r\nText.', { task: 'a', planVersion: 1 }],
+  ['line alone: read', 'No change: a v1', { task: 'a', planVersion: 1 }],
+  ['first line with more text after it: null', 'No change: a v1 because', null],
+  ['the line below another first line: null', 'Note\nNo change: a v1', null],
+  ['plan version 0: null', 'No change: a v0', null],
+  ['no body: null', null, null],
+];
+for (const [name, body, expected] of NO_CHANGE_CASES) expectEqual(name, parseNoChange(body), expected);
 
 // ## Times written in Eastern Time to the nearest minute
 const TIME_CASES = [
@@ -560,6 +615,21 @@ function workflowInputs(file) {
   expectEqual('fork pull request on a task branch name: dropped; own task and other pull requests: kept', open.map((p) => p.number), [1, 3]);
   expectEqual('task pull request with a timed-out check: failed', open[0].failed, true);
 
+  // ## No-change results read from the plan pull request
+  const comment = (login, body, createdAt = '2026-12-07T15:00:00Z') => ({ user: { login }, body, created_at: createdAt });
+  const commentsGh = fakeGitHub({
+    'issues/5/comments?per_page=100&page=1': [
+      comment('sprints[bot]', 'No change: a v1\n\nText.'),
+      comment('someone', 'No change: b v1'),
+      comment('sprints[bot]', 'The plan merged.'),
+      comment('sprints', 'No change: c v1'),
+    ],
+  });
+  expectEqual('comments by the App, by a person, a plain App comment, and an account named like the App: the App\'s result alone',
+    await readNoChange(commentsGh, 5, 'sprints'), [{ task: 'a', planVersion: 1, created: Date.parse('2026-12-07T15:00:00Z') }]);
+  const noPlanPull = fakeGitHub();
+  expectEqual('no plan pull request: no result, nothing read', [await readNoChange(noPlanPull, null, 'sprints'), noPlanPull.calls.length], [[], 0]);
+
   // ## Workflow settings the controller reads
   expectEqual('controller pass: the App slug passed in SPRINT_APP_SLUG',
     /\n {10}SPRINT_APP_SLUG: \$\{\{ steps\.app\.outputs\.app-slug \}\}\n/.test(fs.readFileSync(path.join(WORKFLOWS, 'sprint-controller.yml'), 'utf8')), true);
@@ -574,12 +644,12 @@ function workflowInputs(file) {
     fs.writeFileSync(path.join(base, 'sprint.md'), '---\nplan_version: 1\n---\n');
     fs.writeFileSync(path.join(base, 'tasks', 'a.md'), '---\nid: a\n---\n');
   };
-  const commitOn = (branch, from, slugs) => {
+  const commitOn = (branch, from, slugs, subject = branch) => {
     if (from) git('checkout', '-q', '-B', branch, from);
     slugs.forEach(folder);
     fs.writeFileSync(path.join(dir, `${branch}.txt`), branch);
     git('add', '-A');
-    git('commit', '-q', '-m', branch);
+    git('commit', '-q', '-m', subject);
   };
   const issues = 'issues?labels=sprint-complete&state=all&per_page=100&page=1';
   // The sprint-complete issue opens a minute after the scratch commits.
@@ -592,6 +662,7 @@ function workflowInputs(file) {
     commitOn('add-two', 'main', ['two']);
     commitOn('add-both', 'main', ['two', 'three']);
     commitOn('no-sprint', 'main', []);
+    commitOn('plan-pull', 'main', ['four'], 'plan: four (#5)');
     process.chdir(dir);
     console.error = () => {};
     const NEW_SPRINT_CASES = [
@@ -612,6 +683,37 @@ function workflowInputs(file) {
     ];
     for (const [name, issuesNow, at, expected] of ACTIVE_CASES) {
       expectEqual(name, (await activeSprints(fakeGitHub({ [issues]: issuesNow }), 'main', at)).map((f) => f.slug), expected);
+    }
+    // ## No-change results posted
+    // Each row: the sprint, the task, the plan version, the session's mode,
+    // the files in its output folder, and the comment posted, nothing, or the
+    // error. plan-pull is checked out, so the sprint four plan commit names #5
+    // and the sprint one plan commit names none.
+    git('checkout', '-q', 'plan-pull');
+    const NO_CHANGE = ['no-change.md'];
+    const POSTED = ['POST issues/5/comments', 'No change: a v2\n\nThe goal already holds.\n'];
+    const POST_CASES = [
+      ['run session with no-change.md alone: one comment on the plan pull request', 'four', 'a', '2', 'run', NO_CHANGE, POSTED],
+      ['run session with no-change.md and plan-change.md: nothing', 'four', 'a', '2', 'run', [...NO_CHANGE, 'plan-change.md'], []],
+      ['run session with no-change.md and a work bundle: nothing', 'four', 'a', '2', 'run', [...NO_CHANGE, 'work.bundle'], []],
+      ['retry session with no-change.md: nothing', 'four', 'a', '2', 'retry', NO_CHANGE, []],
+      ['run session with no no-change.md: nothing', 'four', 'a', '2', 'run', [], []],
+      ['plan commit names no pull request: fails, nothing posted', 'one', 'a', '1', 'run', NO_CHANGE, 'error'],
+      ['task with a space: fails, nothing posted', 'four', 'a b', '1', 'run', NO_CHANGE, 'error'],
+    ];
+    for (const [i, [name, slug, taskId, version, mode, files, expected]] of POST_CASES.entries()) {
+      const out = path.join(dir, `out-${i}`);
+      fs.mkdirSync(out);
+      for (const f of files) fs.writeFileSync(path.join(out, f), f === 'no-change.md' ? 'The goal already holds.\n' : '');
+      const postGh = fakeGitHub();
+      let got;
+      try {
+        await postNoChange(postGh, slug, taskId, version, mode, out);
+        got = postGh.calls.map(([m, p, b]) => [`${m} ${p}`, b.body]).flat();
+      } catch {
+        got = postGh.calls.length ? 'error after a call' : 'error';
+      }
+      expectEqual(name, got, expected);
     }
   } finally {
     console.error = error;

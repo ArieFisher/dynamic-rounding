@@ -12,8 +12,15 @@
  *                   its sprint-complete issue, if any, opened after it
  *   sprint start    the commit on main that added the folder's sprint.md
  *   task done       a pull request from one of the task's branches in this
- *                   repository merged; a pull request from a fork never
+ *                   repository merged, or the task has a no-change result at
+ *                   its plan version; a pull request from a fork never
  *                   counts
+ *   no-change result
+ *                   a comment on the plan's pull request, by the sprint
+ *                   App's account, whose first line is
+ *                   `No change: <task> v<plan version>`; the publish job
+ *                   posts it for a run session that found the task's goal
+ *                   already met on main and made no commit
  *   task running    a session run for the task that has not completed
  *   dead branch     a task branch with no open pull request and no running
  *                   session; the pass deletes it
@@ -38,19 +45,20 @@
  * `Sprint dashboard: <slug>`, labeled `sprint-dashboard`, that holds the
  * sprint's dependency graph with each task's state after the pass, each task's
  * name as a link to its task file, and under each started task's name its
- * first session's start, its pull request's merge time, and its session
- * modes. The last lines hold the task pull requests, the sprint's total
- * elapsed time (to the last merge once the sprint completes, else to the
- * pass), and the plan's pull request. Times are Eastern. The first
- * pass after the plan merges opens it, and the pass that completes the
- * sprint closes it. A pass while a halt issue is open, or one that halts,
+ * first session's start, its end (its pull request's merge time, or the time
+ * of its no-change result), its session modes, and "no change" for a task
+ * done by a no-change result. The last lines hold the task pull requests, the
+ * sprint's total elapsed time (to the last task's end once the sprint
+ * completes, else to the pass), and the plan's pull request. Times are
+ * Eastern. The first pass after the plan merges opens it, and the pass that
+ * completes the sprint closes it. A pass while a halt issue is open, or one that halts,
  * leaves it as it stands.
  *
  * Usage, from a checkout of main with full history, with GH_TOKEN and
  * GITHUB_REPOSITORY set:
  *   sprint-controller.js
  *     One controller pass. SPRINT_APP_SLUG must hold the sprint App's slug,
- *     the account a usage-limit halt must come from.
+ *     the account a no-change result or a usage-limit halt must come from.
  *   sprint-controller.js --active [TIME]
  *     Prints the slugs of the sprints active at TIME, an ISO 8601 time, or
  *     now, on one line.
@@ -61,6 +69,12 @@
  *     Opens a halt issue for sprint SLUG holding Claude's usage limit
  *     MESSAGE, unless a halt issue is open. The issue's text says whether
  *     the sprint controller closes it after the reset.
+ *   sprint-controller.js --no-change SLUG TASK PLAN_VERSION MODE OUT
+ *     Posts the no-change result of TASK at PLAN_VERSION on the pull request
+ *     of sprint SLUG's plan, with the text of no-change.md in OUT, a sprint
+ *     session's output folder, below its first line. Posts nothing unless
+ *     MODE is run and OUT holds no-change.md, no work.bundle, and no
+ *     plan-change.md.
  * Exits 0 on success, 1 when the one-active-sprint check fails, and 2 when
  * it cannot run.
  * Node standard library only.
@@ -68,6 +82,8 @@
 
 'use strict';
 
+const fs = require('fs');
+const path = require('path');
 const plan = require('./sprint-plan.js');
 
 const LABELS = { halt: 'sprint-halt', planChange: 'plan-change', complete: 'sprint-complete', dashboard: 'sprint-dashboard' };
@@ -101,6 +117,13 @@ const dashboardTitle = (slug) => `Sprint dashboard: ${slug}`;
 // job and the sprint controller write with the App's token, and anyone who
 // can comment could write the same text.
 const byApp = (user, appSlug) => Boolean(user) && user.login === `${appSlug}[bot]`;
+
+// The first line of a no-change result, written and read here alone.
+const noChangeLine = (task, planVersion) => `No change: ${task} v${planVersion}`;
+function parseNoChange(body) {
+  const match = /^No change: (\S+) v([1-9][0-9]*)$/.exec((body || '').split(/\r?\n/)[0]);
+  return match ? { task: match[1], planVersion: Number(match[2]) } : null;
+}
 
 const HOUR = 60 * 60000;
 
@@ -159,11 +182,12 @@ function elapsedText(ms) {
   return minutes >= 60 ? `${unit(Math.floor(minutes / 60), 'hour')} ${unit(minutes % 60, 'minute')}` : unit(minutes, 'minute');
 }
 
-// facts.tasks maps a task id to { start, end, modes, pull }: the creation time
-// of its first session run, the merge time of its pull request, the modes of
-// its runs in order, and its pull request number; each is null or empty when
-// the task has none. facts.planPull is the plan's pull request number or
-// null, and facts.elapsedMs the sprint's time so far.
+// facts.tasks maps a task id to { start, end, modes, pull, noChange }: the
+// creation time of its first session run, the merge time of its pull request
+// or the time of its no-change result, the modes of its runs in order, its
+// pull request number, and whether a no-change result made it done; each is
+// null, empty, or false when the task has none. facts.planPull is the plan's
+// pull request number or null, and facts.elapsedMs the sprint's time so far.
 // A label sits inside double quotes in the Mermaid text, so its HTML
 // attributes take single quotes. An issue sits outside the repository's
 // files, so a link holds the full address. GitHub's link blue is hard to read
@@ -174,7 +198,7 @@ function dashboardBody(repo, slug, tasks, states, facts) {
     const f = facts.tasks.get(t.id);
     const name = `<a style='color:inherit;text-decoration:underline' href='https://github.com/${repo}/blob/main/${plan.ROOT}${slug}/tasks/${t.id}.md'>${t.id}</a>`;
     if (f.start === null && f.end === null && !f.modes.length) return [t.id, name];
-    const lines = [timeLine('start', f.start), timeLine('end', f.end), ...(f.modes.length ? [f.modes.join(', ')] : [])];
+    const lines = [timeLine('start', f.start), timeLine('end', f.end), ...(f.modes.length ? [f.modes.join(', ')] : []), ...(f.noChange ? ['no change'] : [])];
     return [t.id, `<div style='text-align:center'>${name}</div><div style='text-align:left;font-size:10px'>${lines.join('<br/>')}</div>`];
   }));
   const pulls = tasks.filter((t) => facts.tasks.get(t.id).pull !== null).map((t) => `- ${t.id}: #${facts.tasks.get(t.id).pull}`);
@@ -183,12 +207,12 @@ function dashboardBody(repo, slug, tasks, states, facts) {
     '',
     plan.dependencyGraph(tasks, DASHBOARD_FILLS, states, labels),
     '',
-    '- Green: merged.',
+    '- Green: merged, or done with no change.',
     '- Amber: a sprint session runs, or a pull request is open.',
-    '- Blue: every dependency merged; the task has not started.',
+    '- Blue: every dependency done; the task has not started.',
     '- No fill: waiting on a dependency.',
     '',
-    'Times are Eastern Time. A task shows the start of its first session, the merge of its pull request, and the mode of each session.',
+    'Times are Eastern Time. A task shows the start of its first session, the merge of its pull request or the time of its no-change result, and the mode of each session.',
     '',
     ...(pulls.length ? ['Task pull requests:', ...pulls, ''] : []),
     `Total elapsed: ${elapsedText(facts.elapsedMs)}.`,
@@ -251,7 +275,18 @@ function planPass(s, caps, actions) {
   const ids = new Set(s.tasks.map((t) => t.id));
   const readBranch = (name) => plan.readTaskBranch(name, s.slug, ids);
   const taskOf = (id) => s.tasks.find((t) => t.id === id);
-  const done = new Set(s.merged.map((p) => readBranch(p.head)).filter(Boolean).map((b) => b.id));
+  // How each done task ended: its latest merged pull request, else its first
+  // no-change result at its plan version. A result at an older plan version
+  // does not count: a replan changed the task after it.
+  const ended = new Map();
+  for (const p of [...s.merged].sort((a, b) => a.mergedAt - b.mergedAt)) {
+    const branch = readBranch(p.head);
+    if (branch) ended.set(branch.id, { at: p.mergedAt, pull: p.number, noChange: false });
+  }
+  for (const c of s.noChange) {
+    if (taskOf(c.task)?.planVersion === c.planVersion && !ended.has(c.task)) ended.set(c.task, { at: c.created, pull: null, noChange: true });
+  }
+  const done = new Set(ended.keys());
   const running = new Set(s.runs.filter((r) => r.active && r.mode !== 'replan').map((r) => r.task));
   const counted = s.runs.filter((r) => r.created >= s.budgetStart);
   let sessions = counted.filter((r) => r.mode !== 'replan').length;
@@ -363,7 +398,7 @@ function planPass(s, caps, actions) {
       if (!dependenciesDone(task)) continue;
       if (task.area && busy.has(task.area)) continue;
       if (attempts(task) >= caps.attempts) {
-        planChange(task, `Task ${task.id} ended without a merged pull request in ${attempts(task)} attempts at plan version ${task.planVersion}.`);
+        planChange(task, `Task ${task.id} ended without a merged pull request or a no-change result in ${attempts(task)} attempts at plan version ${task.planVersion}.`);
         break;
       }
       if (!dispatch('run', task, task.planVersion, plan.taskBranch(s.slug, task))) break;
@@ -382,22 +417,21 @@ function planPass(s, caps, actions) {
     return dependenciesDone(t) ? 'ready' : 'waiting';
   };
   const complete = s.tasks.every((t) => done.has(t.id));
-  const taskMerges = s.merged.filter((p) => readBranch(p.head));
   const facts = {
     tasks: new Map(s.tasks.map((t) => {
       const sessions = s.runs.filter((r) => r.task === t.id).sort((a, b) => a.created - b.created);
-      const merges = taskMerges.filter((p) => readBranch(p.head).id === t.id).sort((a, b) => a.mergedAt - b.mergedAt);
-      const merge = merges[merges.length - 1];
+      const end = ended.get(t.id);
       const open = s.open.find((p) => readBranch(p.head) && readBranch(p.head).id === t.id);
       return [t.id, {
         start: sessions.length ? sessions[0].created : null,
-        end: merge ? merge.mergedAt : null,
+        end: end ? end.at : null,
         modes: sessions.map((r) => r.mode),
-        pull: merge ? merge.number : open ? open.number : null,
+        pull: end?.pull ?? open?.number ?? null,
+        noChange: Boolean(end?.noChange),
       }];
     })),
     planPull: s.planPull,
-    elapsedMs: Math.max(0, (complete ? Math.max(...taskMerges.map((p) => p.mergedAt)) : s.now) - s.startTime),
+    elapsedMs: Math.max(0, (complete ? Math.max(...[...ended.values()].map((e) => e.at)) : s.now) - s.startTime),
   };
   const body = dashboardBody(s.repo, s.slug, s.tasks, new Map(s.tasks.map((t) => [t.id, stateOf(t)])), facts);
   const state = complete ? 'closed' : 'open';
@@ -411,7 +445,7 @@ function planPass(s, caps, actions) {
   if (complete) {
     actions.push({
       kind: 'complete',
-      manualTests: taskMerges.flatMap((p) => manualTests(p.body).map((line) => `${line} (#${p.number})`)),
+      manualTests: s.merged.filter((p) => readBranch(p.head)).flatMap((p) => manualTests(p.body).map((line) => `${line} (#${p.number})`)),
       minor: s.merged.some((p) => p.labels.includes('minor')),
       since: s.startSha,
     });
@@ -528,6 +562,31 @@ async function readOpen(gh, slug, ids) {
   return open;
 }
 
+// The no-change results on the plan's pull request.
+async function readNoChange(gh, planPull, appSlug) {
+  if (planPull === null) return [];
+  const comments = await readPages(gh, `issues/${planPull}/comments`, 'comments on the plan pull request');
+  return comments.filter((c) => byApp(c.user, appSlug)).flatMap((c) => {
+    const result = parseNoChange(c.body);
+    return result ? [{ ...result, created: Date.parse(c.created_at) }] : [];
+  });
+}
+
+// Posts the no-change result of a run session that made no commit and wrote
+// no plan-change issue; from any other session no-change.md counts for
+// nothing. With no plan pull request number the result has nowhere to go, so
+// the command fails and the run counts as a failed attempt.
+async function postNoChange(gh, slug, task, planVersion, mode, out) {
+  const has = (name) => fs.existsSync(path.join(out, name));
+  if (mode !== 'run' || !has('no-change.md') || has('work.bundle') || has('plan-change.md')) return 0;
+  const line = noChangeLine(task, planVersion);
+  if (!parseNoChange(line)) throw new plan.CannotRun(`not a task and plan version: ${task} ${planVersion}`);
+  const { pull } = startOf('HEAD', slug);
+  if (pull === null) throw new plan.CannotRun(`the commit that adds ${plan.ROOT}${slug}/sprint.md names no pull request`);
+  await gh.post(`issues/${pull}/comments`, { body: `${line}\n\n${fs.readFileSync(path.join(out, 'no-change.md'), 'utf8')}` });
+  return 0;
+}
+
 async function readState(gh, slug, files, appSlug) {
   const parsed = plan.parseSprint(files, plan.prefixesAt('HEAD'));
   const { sha: startSha, time: startTime, pull: planPull } = startOf('HEAD', slug);
@@ -558,6 +617,7 @@ async function readState(gh, slug, files, appSlug) {
       .filter((i) => i.title === dashboardTitle(slug))
       .map((i) => ({ number: i.number, body: i.body, state: i.state }))[0] || null,
     planChangeOpen: (await listIssues(gh, LABELS.planChange, 'open')).length > 0,
+    noChange: await readNoChange(gh, planPull, appSlug),
     merged: await mergedSince(gh, startTime),
     open: await readOpen(gh, slug, ids),
     runs: runs.flatMap((r) => {
@@ -702,7 +762,8 @@ async function main(argv) {
   }
   if (argv.length === 3 && argv[0] === '--new-sprint') return checkNewSprint(gh, argv[1], argv[2]);
   if (argv.length === 3 && argv[0] === '--usage-limit') return halt(gh, argv[1], usageLimitBody(argv[2]));
-  throw new plan.CannotRun('usage: sprint-controller.js [--active [TIME] | --new-sprint BASE HEAD | --usage-limit SLUG MESSAGE]');
+  if (argv.length === 6 && argv[0] === '--no-change') return postNoChange(gh, ...argv.slice(1));
+  throw new plan.CannotRun('usage: sprint-controller.js [--active [TIME] | --new-sprint BASE HEAD | --usage-limit SLUG MESSAGE | --no-change SLUG TASK PLAN_VERSION MODE OUT]');
 }
 
 if (require.main === module) {
@@ -715,4 +776,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { decide, act, dashboardBody, easternMinute, elapsedText, pullOf, halt, activeSprints, checkNewSprint, manualTests, parseRunTitle, mergedSince, readOpen, fiveHourReset, usageLimitBody, PageFull, CAPS };
+module.exports = { decide, act, dashboardBody, easternMinute, elapsedText, pullOf, halt, activeSprints, checkNewSprint, manualTests, parseRunTitle, mergedSince, readOpen, noChangeLine, parseNoChange, readNoChange, postNoChange, fiveHourReset, usageLimitBody, PageFull, CAPS };

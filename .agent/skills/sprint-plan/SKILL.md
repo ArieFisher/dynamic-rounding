@@ -1,6 +1,6 @@
 ---
 name: sprint-plan
-version: 4
+version: 5
 description: Plan a body of work as a sprint folder, one file per task, for sessions that run each task unattended on its own branch and pull request. Use when the user wants to break work into tasks, design before implementing, or plan a sprint. Triggers on phrases like "plan how to build X", "what order should we ship these in", "plan some work".
 ---
 
@@ -14,9 +14,9 @@ The format of a sprint folder is defined once, in the header comment of `scripts
 
 ## What a good plan holds
 
-- **Outcomes, not steps.** A goal states what is true once the task merges. How to get there is the session's work.
+- **Outcomes, not steps.** A goal states what is true once the task is done. How to get there is the session's work.
 - **Acceptance tests a session can run alone.** Each one names a command, a suite, or an observable result. A check only a person can run is not an acceptance test; the task's pull request lists it under Manual tests.
-- **Independent tasks.** Add a dependency only where a task cannot start without another task's code. Sessions can work in parallel on tasks with no path between them in the dependency graph; a session starts a task in a chain only after the task before it merges.
+- **Independent tasks.** Add a dependency only where a task cannot start without another task's code. Sessions can work in parallel on tasks with no path between them in the dependency graph; a session starts a task in a chain only after the task before it is done: its pull request merges, or it ends with a no-change result.
 - **Shared interfaces first.** When several tasks build against one interface, a first task defines it, so sessions can build the rest against it in parallel.
 - **Areas where tasks would collide.** Give two tasks the same area when they would edit the same files, so no two sessions work on them at once. Generated files and files most changes edit (the vocabulary, the manual test page, the changelog's Unreleased section) are the usual collisions. An area is a scheduling hint, not a boundary.
 - **Risky learning first.** When a task's result could invalidate later tasks, make them depend on it. When no ordinary task can answer the question, plan a spike: a task whose acceptance test is a recorded verdict, with no production code.
