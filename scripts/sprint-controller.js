@@ -46,10 +46,12 @@
  * sprint's dependency graph with each task's state after the pass, each task's
  * name as a link to its task file, and under each started task's name its
  * first session's start, its end (its pull request's merge time, or the time
- * of its no-change result), its session modes, and "no change" for a task
- * done by a no-change result. The last lines hold the task pull requests, the
- * sprint's total elapsed time (to the last task's end once the sprint
- * completes, else to the pass), and the plan's pull request. Times are
+ * of its no-change result), its session modes, its attempts against the
+ * attempt cap, and "no change" for a task done by a no-change result. The
+ * last lines hold the task pull requests, the sprint's session, replan, and
+ * resume counts against their caps, the sprint's total elapsed time (to the
+ * last task's end once the sprint completes, else to the pass), and the
+ * plan's pull request. Times are
  * Eastern. The first pass after the plan merges opens it, and the pass that
  * completes the sprint closes it. A pass while a halt issue is open, or one that halts,
  * leaves it as it stands.
@@ -75,6 +77,11 @@
  *     session's output folder, below its first line. Posts nothing unless
  *     MODE is run and OUT holds no-change.md, no work.bundle, and no
  *     plan-change.md.
+ *   sprint-controller.js --session-line MODE MAX_TURNS OUT
+ *     Prints the line the publish job posts on a session's pull request:
+ *     the session's mode, its turns against MAX_TURNS, and its duration,
+ *     from session-stats.json in OUT. Prints nothing when that file holds
+ *     no turn count and duration.
  * Exits 0 on success, 1 when the one-active-sprint check fails, and 2 when
  * it cannot run.
  * Node standard library only.
@@ -182,23 +189,49 @@ function elapsedText(ms) {
   return minutes >= 60 ? `${unit(Math.floor(minutes / 60), 'hour')} ${unit(minutes % 60, 'minute')}` : unit(minutes, 'minute');
 }
 
-// facts.tasks maps a task id to { start, end, modes, pull, noChange }: the
-// creation time of its first session run, the merge time of its pull request
-// or the time of its no-change result, the modes of its runs in order, its
-// pull request number, and whether a no-change result made it done; each is
-// null, empty, or false when the task has none. facts.planPull is the plan's
-// pull request number or null, and facts.elapsedMs the sprint's time so far.
+// The sprint session workflow writes session-stats.json from the session's
+// runner, which runs any command, so only a known mode, an integer turn
+// count, a duration, and one subtype value reach the line. A session under
+// a minute shows 1 minute. Null when the stats hold no turn count and
+// duration.
+function sessionLine(stats, mode, maxTurns) {
+  const valid = stats && Number.isInteger(stats.num_turns) && Number.isFinite(stats.duration_ms) && stats.duration_ms >= 0;
+  if (!valid || !MODES.includes(mode)) return null;
+  const capped = stats.subtype === 'error_max_turns' ? ', stopped at the turn cap' : '';
+  return `Sprint session in ${mode} mode: ${stats.num_turns} of ${maxTurns} turns, ${elapsedText(Math.max(stats.duration_ms, 60000))}${capped}.`;
+}
+
+function readSessionStats(out) {
+  try {
+    return JSON.parse(fs.readFileSync(path.join(out, 'session-stats.json'), 'utf8'));
+  } catch {
+    return null;
+  }
+}
+
+// facts.tasks maps a task id to { start, end, modes, pull, noChange, attempts }:
+// the creation time of its first session run, the merge time of its pull
+// request or the time of its no-change result, the modes of its runs in
+// order, its pull request number, and whether a no-change result made it
+// done; each is null, empty, or false when the task has none. Its attempts
+// are an [attempts, cap] pair. facts.limits holds [count, cap] pairs for
+// sessions, replans, and resumes. facts.planPull is the plan's pull request
+// number or null, and facts.elapsedMs the sprint's time so far.
 // A label sits inside double quotes in the Mermaid text, so its HTML
 // attributes take single quotes. An issue sits outside the repository's
 // files, so a link holds the full address. GitHub's link blue is hard to read
 // on the fills, so a link takes its node's text color and an underline.
 function dashboardBody(repo, slug, tasks, states, facts) {
+  const ofCap = ([count, cap]) => `${count} of ${cap}`;
   const timeLine = (word, ms) => (ms === null ? `${word}:` : `${word}: ${easternMinute(ms)}`);
   const labels = new Map(tasks.map((t) => {
     const f = facts.tasks.get(t.id);
     const name = `<a style='color:inherit;text-decoration:underline' href='https://github.com/${repo}/blob/main/${plan.ROOT}${slug}/tasks/${t.id}.md'>${t.id}</a>`;
     if (f.start === null && f.end === null && !f.modes.length) return [t.id, name];
-    const lines = [timeLine('start', f.start), timeLine('end', f.end), ...(f.modes.length ? [f.modes.join(', ')] : []), ...(f.noChange ? ['no change'] : [])];
+    const lines = [
+      timeLine('start', f.start), timeLine('end', f.end), ...(f.modes.length ? [f.modes.join(', ')] : []),
+      `attempts: ${ofCap(f.attempts)}`, ...(f.noChange ? ['no change'] : []),
+    ];
     return [t.id, `<div style='text-align:center'>${name}</div><div style='text-align:left;font-size:10px'>${lines.join('<br/>')}</div>`];
   }));
   const pulls = tasks.filter((t) => facts.tasks.get(t.id).pull !== null).map((t) => `- ${t.id}: #${facts.tasks.get(t.id).pull}`);
@@ -212,9 +245,10 @@ function dashboardBody(repo, slug, tasks, states, facts) {
     '- Blue: every dependency done; the task has not started.',
     '- No fill: waiting on a dependency.',
     '',
-    'Times are Eastern Time. A task shows the start of its first session, the merge of its pull request or the time of its no-change result, and the mode of each session.',
+    `Times are Eastern Time. A task shows the start of its first session, the merge of its pull request or the time of its no-change result, the mode of each session, and its run and retry sessions at its plan version against the cap. Attempts and session counts start again when a "${haltTitle(slug)}" issue closes; the count of closed usage-limit halts runs from the sprint start.`,
     '',
     ...(pulls.length ? ['Task pull requests:', ...pulls, ''] : []),
+    `Sprint sessions: ${ofCap(facts.limits.sessions)} in run, retry, or conflict mode; ${ofCap(facts.limits.replans)} in replan mode. Halts for the 5-hour usage limit closed: ${ofCap(facts.limits.resumes)}.`,
     `Total elapsed: ${elapsedText(facts.elapsedMs)}.`,
     ...(facts.planPull === null ? [] : [`Plan pull request: #${facts.planPull}.`]),
     '',
@@ -289,7 +323,9 @@ function planPass(s, caps, actions) {
   const done = new Set(ended.keys());
   const running = new Set(s.runs.filter((r) => r.active && r.mode !== 'replan').map((r) => r.task));
   const counted = s.runs.filter((r) => r.created >= s.budgetStart);
-  let sessions = counted.filter((r) => r.mode !== 'replan').length;
+  const sessionsListed = counted.filter((r) => r.mode !== 'replan').length;
+  let sessions = sessionsListed;
+  const sessionCap = caps.sessionsPerTask * s.tasks.length;
   const replans = counted.filter((r) => r.mode === 'replan').length;
   const runsOf = (task, mode, runs = s.runs) => runs.filter((r) => r.task === task.id && r.planVersion === task.planVersion && r.mode === mode).length;
   const dependenciesDone = (task) => task.dependsOn.every((id) => done.has(id));
@@ -299,8 +335,8 @@ function planPass(s, caps, actions) {
 
   function dispatch(mode, task, planVersion, branch) {
     if (dispatched >= caps.perPass) return false;
-    if (mode !== 'replan' && sessions >= caps.sessionsPerTask * s.tasks.length) {
-      throw new Halt(`Sprint sessions in run, retry, or conflict mode: ${sessions}, the cap for ${s.tasks.length} tasks. Close this issue to allow ${caps.sessionsPerTask * s.tasks.length} more.`);
+    if (mode !== 'replan' && sessions >= sessionCap) {
+      throw new Halt(`Sprint sessions in run, retry, or conflict mode: ${sessions}, the cap for ${s.tasks.length} tasks. Close this issue to allow ${sessionCap} more.`);
     }
     actions.push({ kind: 'dispatch', mode, task: task ? task.id : '', planVersion, branch });
     dispatched += 1;
@@ -428,8 +464,16 @@ function planPass(s, caps, actions) {
         modes: sessions.map((r) => r.mode),
         pull: end?.pull ?? open?.number ?? null,
         noChange: Boolean(end?.noChange),
+        attempts: [attempts(t), caps.attempts],
       }];
     })),
+    // Counts as of the runs GitHub lists at this pass, like each task's
+    // modes, so a session this pass starts shows at the next pass.
+    limits: {
+      sessions: [sessionsListed, sessionCap],
+      replans: [replans, caps.replans],
+      resumes: [s.resumes, caps.resumes],
+    },
     planPull: s.planPull,
     elapsedMs: Math.max(0, (complete ? Math.max(...[...ended.values()].map((e) => e.at)) : s.now) - s.startTime),
   };
@@ -763,7 +807,12 @@ async function main(argv) {
   if (argv.length === 3 && argv[0] === '--new-sprint') return checkNewSprint(gh, argv[1], argv[2]);
   if (argv.length === 3 && argv[0] === '--usage-limit') return halt(gh, argv[1], usageLimitBody(argv[2]));
   if (argv.length === 6 && argv[0] === '--no-change') return postNoChange(gh, ...argv.slice(1));
-  throw new plan.CannotRun('usage: sprint-controller.js [--active [TIME] | --new-sprint BASE HEAD | --usage-limit SLUG MESSAGE | --no-change SLUG TASK PLAN_VERSION MODE OUT]');
+  if (argv.length === 4 && argv[0] === '--session-line') {
+    const line = sessionLine(readSessionStats(argv[3]), argv[1], argv[2]);
+    if (line) console.log(line);
+    return 0;
+  }
+  throw new plan.CannotRun('usage: sprint-controller.js [--active [TIME] | --new-sprint BASE HEAD | --usage-limit SLUG MESSAGE | --no-change SLUG TASK PLAN_VERSION MODE OUT | --session-line MODE MAX_TURNS OUT]');
 }
 
 if (require.main === module) {
@@ -776,4 +825,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { decide, act, dashboardBody, easternMinute, elapsedText, pullOf, halt, activeSprints, checkNewSprint, manualTests, parseRunTitle, mergedSince, readOpen, noChangeLine, parseNoChange, readNoChange, postNoChange, fiveHourReset, usageLimitBody, PageFull, CAPS };
+module.exports = { decide, act, dashboardBody, easternMinute, elapsedText, pullOf, halt, activeSprints, checkNewSprint, manualTests, parseRunTitle, mergedSince, readOpen, noChangeLine, parseNoChange, readNoChange, postNoChange, fiveHourReset, usageLimitBody, sessionLine, PageFull, CAPS };
