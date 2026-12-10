@@ -39,6 +39,10 @@
  *                   pass can read, a pass after the reset closes it, unless
  *                   the issue holds a comment or CAPS.resumes such halts of
  *                   the sprint already closed
+ *   sign-in halt    a `Sprint halted: <slug>` issue the publish job opens
+ *                   for a session that could not sign in to Claude; the
+ *                   pass never closes it, so a person renews the sign-in and
+ *                   closes it
  *   dashboard       the issue titled `Sprint dashboard: <slug>`, if any
  *
  * Each pass also rewrites the sprint dashboard: an issue titled
@@ -71,6 +75,9 @@
  *     Opens a halt issue for sprint SLUG holding Claude's usage limit
  *     MESSAGE, unless a halt issue is open. The issue's text says whether
  *     the sprint controller closes it after the reset.
+ *   sprint-controller.js --sign-in SLUG MESSAGE
+ *     Opens a halt issue for sprint SLUG holding the MESSAGE of a session
+ *     that could not sign in to Claude, unless a halt issue is open.
  *   sprint-controller.js --no-change SLUG TASK PLAN_VERSION MODE OUT
  *     Posts the no-change result of TASK at PLAN_VERSION on the pull request
  *     of sprint SLUG's plan, with the text of no-change.md in OUT, a sprint
@@ -159,11 +166,21 @@ function fiveHourReset(body, openedAt) {
 // person's halt issue stays open for a person, whatever its text.
 const haltReset = (issue, slug) => (issue.app && issue.title === haltTitle(slug) ? fiveHourReset(issue.body, issue.created) : null);
 
+// A halt issue's first sentence, quoting the session's message, which can
+// end with its own period.
+const quoteMessage = (lead, message) => `${lead}: ${message.replace(/\.$/, '')}.`;
+
 function usageLimitBody(message, caps = CAPS) {
-  const body = `A sprint session stopped on the Claude usage limit: ${message}.`;
+  const body = quoteMessage('A sprint session stopped on the Claude usage limit', message);
   if (!FIVE_HOUR_LIMIT.test(message)) return `${body} Close this issue after the limit lifts.`;
   return `${body} The sprint controller closes this issue at its first pass after the reset, unless ${caps.resumes} halts of this sprint for the 5-hour limit already closed or this issue holds a comment; then close it after the reset.`;
 }
+
+// The body never matches the 5-hour limit, so no pass closes the issue.
+const signInBody = (message) => `${quoteMessage('A sprint session could not sign in to Claude', message)} Renew the sprint's Claude sign-in, then close this issue.`;
+
+// The halt body of each command the publish job runs for a session's halt.
+const SESSION_HALTS = { '--usage-limit': usageLimitBody, '--sign-in': signInBody };
 
 // Each task state's fill on the sprint dashboard. A task waiting on a
 // dependency keeps Mermaid's own fill.
@@ -805,14 +822,14 @@ async function main(argv) {
     return 0;
   }
   if (argv.length === 3 && argv[0] === '--new-sprint') return checkNewSprint(gh, argv[1], argv[2]);
-  if (argv.length === 3 && argv[0] === '--usage-limit') return halt(gh, argv[1], usageLimitBody(argv[2]));
+  if (argv.length === 3 && Object.hasOwn(SESSION_HALTS, argv[0])) return halt(gh, argv[1], SESSION_HALTS[argv[0]](argv[2]));
   if (argv.length === 6 && argv[0] === '--no-change') return postNoChange(gh, ...argv.slice(1));
   if (argv.length === 4 && argv[0] === '--session-line') {
     const line = sessionLine(readSessionStats(argv[3]), argv[1], argv[2]);
     if (line) console.log(line);
     return 0;
   }
-  throw new plan.CannotRun('usage: sprint-controller.js [--active [TIME] | --new-sprint BASE HEAD | --usage-limit SLUG MESSAGE | --no-change SLUG TASK PLAN_VERSION MODE OUT | --session-line MODE MAX_TURNS OUT]');
+  throw new plan.CannotRun('usage: sprint-controller.js [--active [TIME] | --new-sprint BASE HEAD | --usage-limit SLUG MESSAGE | --sign-in SLUG MESSAGE | --no-change SLUG TASK PLAN_VERSION MODE OUT | --session-line MODE MAX_TURNS OUT]');
 }
 
 if (require.main === module) {
@@ -825,4 +842,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { decide, act, dashboardBody, easternMinute, elapsedText, pullOf, halt, activeSprints, checkNewSprint, manualTests, parseRunTitle, mergedSince, readOpen, noChangeLine, parseNoChange, readNoChange, postNoChange, fiveHourReset, usageLimitBody, sessionLine, PageFull, CAPS };
+module.exports = { decide, act, dashboardBody, easternMinute, elapsedText, pullOf, halt, activeSprints, checkNewSprint, manualTests, parseRunTitle, mergedSince, readOpen, noChangeLine, parseNoChange, readNoChange, postNoChange, fiveHourReset, usageLimitBody, signInBody, sessionLine, PageFull, CAPS };

@@ -19,7 +19,7 @@ const path = require('path');
 
 const {
   decide, act, dashboardBody, easternMinute, elapsedText, pullOf, halt, activeSprints, checkNewSprint, manualTests, parseRunTitle, mergedSince, readOpen,
-  noChangeLine, parseNoChange, readNoChange, postNoChange, fiveHourReset, usageLimitBody, sessionLine, PageFull, CAPS,
+  noChangeLine, parseNoChange, readNoChange, postNoChange, fiveHourReset, usageLimitBody, signInBody, sessionLine, PageFull, CAPS,
 } = require('./sprint-controller.js');
 
 const WORKFLOWS = path.join(__dirname, '..', '.github', 'workflows');
@@ -51,6 +51,9 @@ const noChange = (taskId, fields = {}) => ({ task: taskId, planVersion: 1, creat
 const FIVE_HOUR = 'A sprint session stopped on the Claude usage limit: You\'ve hit your 5-hour limit · resets 3:20pm (UTC).';
 const haltIssue = (fields = {}) => ({ number: 8, title: 'Sprint halted: s', body: FIVE_HOUR, created: T + 59 * MINUTE, app: true, comments: 0, ...fields });
 const AFTER_RESET = T + 81 * MINUTE;
+// The result of each session that could not sign in to Claude in the
+// cell-reading-defects sprint.
+const SIGN_IN_MESSAGE = 'Failed to authenticate. API Error: 401 OAuth access token is invalid.';
 
 function state(fields = {}) {
   return {
@@ -88,6 +91,7 @@ const PASS_CASES = [
   ['usage-limit halt after its reset with the resume cap used: nothing', state({ halts: [haltIssue()], resumes: 3, now: AFTER_RESET }), []],
   ['two usage-limit halts after their reset, one resume left: the first closed', state({ halts: [haltIssue(), haltIssue({ number: 9 })], resumes: 2, now: AFTER_RESET }), ['resume #8']],
   ['halt of another sprint\'s title after its reset: nothing', state({ halts: [haltIssue({ title: 'Sprint halted: t' })], now: AFTER_RESET }), []],
+  ['sign-in halt after the reset time: nothing', state({ halts: [haltIssue({ body: signInBody(SIGN_IN_MESSAGE) })], now: AFTER_RESET }), []],
   ['halt at a cap after the reset time: nothing', state({ halts: [haltIssue({ body: 'Sprint sessions in replan mode: 3, the cap.' })], now: AFTER_RESET }), []],
   ['sprint folder does not parse: halt', state({ errors: ['no task file'] }), ['halt']],
   ['dependency not done: dependent waits',
@@ -316,14 +320,18 @@ const RESET_CASES = [
 ];
 for (const [name, body, opened, expected] of RESET_CASES) expectEqual(name, fiveHourReset(body, opened), expected);
 
-// ## Usage-limit halt issue text
-const USAGE_LIMIT_CASES = [
-  ['5-hour limit: the sprint controller closes the issue', 'You\'ve hit your 5-hour limit · resets 11:20pm (UTC)',
+// ## Halt issue text for a session's halt
+// Each row: the body function, the session's message, and the body.
+const SESSION_HALT_CASES = [
+  ['5-hour limit: the sprint controller closes the issue', usageLimitBody, 'You\'ve hit your 5-hour limit · resets 11:20pm (UTC)',
     `${lead}You've hit your 5-hour limit · resets 11:20pm (UTC). The sprint controller closes this issue at its first pass after the reset, unless ${CAPS.resumes} halts of this sprint for the 5-hour limit already closed or this issue holds a comment; then close it after the reset.`],
-  ['monthly spend limit: a person closes the issue', 'You\'ve hit your org\'s monthly spend limit · your 5-hour limit resets 3:40pm (UTC)',
+  ['monthly spend limit: a person closes the issue', usageLimitBody, 'You\'ve hit your org\'s monthly spend limit · your 5-hour limit resets 3:40pm (UTC)',
     `${lead}You've hit your org's monthly spend limit · your 5-hour limit resets 3:40pm (UTC). Close this issue after the limit lifts.`],
+  ['failed sign-in ending with a period: one period, a person closes the issue', signInBody, SIGN_IN_MESSAGE,
+    'A sprint session could not sign in to Claude: Failed to authenticate. API Error: 401 OAuth access token is invalid. Renew the sprint\'s Claude sign-in, then close this issue.'],
 ];
-for (const [name, message, expected] of USAGE_LIMIT_CASES) expectEqual(name, usageLimitBody(message), expected);
+for (const [name, body, message, expected] of SESSION_HALT_CASES) expectEqual(name, body(message), expected);
+expectEqual('failed sign-in after a reset time: no reset read', fiveHourReset(signInBody(SIGN_IN_MESSAGE), OPENED), null);
 
 // ## Sprint dashboard text
 const TWO = [task('a'), task('b-c', { dependsOn: ['a'] })];
@@ -491,6 +499,57 @@ if (!runName) {
     ['unknown mode: null', 'sprint s fix a v1', 's', null],
   ];
   for (const [name, title, slug, expected] of TITLE_CASES) expectEqual(name, parseRunTitle(title, slug), expected);
+}
+
+// ## Halt files the session workflow writes from a session's output
+// Each row: the session step's outcome, the session's result, its standard
+// error, and the halt files the detection step writes, with their text. The
+// step runs under the shell GitHub runs a step in.
+const workflowStep = (text, name) => {
+  const lines = text.split('\n');
+  const start = lines.findIndex((line) => line.trim() === `- name: ${name}`);
+  const run = lines.findIndex((line, i) => i > start && /^ +run: \|$/.test(line));
+  if (start < 0 || run < 0) return null;
+  const indent = lines[run].search(/\S/);
+  const body = [];
+  for (const line of lines.slice(run + 1)) {
+    if (line.trim() && line.search(/\S/) <= indent) break;
+    body.push(line);
+  }
+  return body.join('\n');
+};
+const detectHalt = workflowStep(session, 'Detect a usage limit or a failed sign-in');
+if (!detectHalt) {
+  fail('session workflow halt detection step: found', 'no step of that name with a run script');
+} else {
+  const result = (fields) => JSON.stringify({ type: 'result', subtype: 'success', num_turns: 1, duration_ms: 1000, ...fields });
+  const HALT_FILE_CASES = [
+    ['failed sign-in: sign-in file with the result\'s message', 'failure',
+      result({ is_error: true, api_error_status: 401, api_error_type: 'authentication_error', result: SIGN_IN_MESSAGE }), '',
+      { 'sign-in.txt': `${SIGN_IN_MESSAGE}\n` }],
+    ['usage limit in the result: usage-limit file alone', 'failure',
+      result({ is_error: true, result: 'You\'ve hit your 5-hour limit · resets 3:20pm (UTC)' }), '',
+      { 'usage-limit.txt': 'You\'ve hit your 5-hour limit · resets 3:20pm (UTC)\n' }],
+    ['usage limit in standard error: usage-limit file alone', 'failure', '', 'You\'ve hit your 5-hour limit · resets 3:20pm (UTC)\n',
+      { 'usage-limit.txt': 'You\'ve hit your 5-hour limit · resets 3:20pm (UTC)\n' }],
+    ['other API error: no file', 'failure', result({ is_error: true, api_error_status: 500, result: 'API Error: 500' }), '', {}],
+    ['successful session: no file', 'success', result({ is_error: false, result: 'Done.' }), '', {}],
+    ['session step passed with a 401 in its result: no file', 'success', result({ is_error: true, api_error_status: 401, result: SIGN_IN_MESSAGE }), '', {}],
+  ];
+  for (const [name, outcome, json, err, expected] of HALT_FILE_CASES) {
+    const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'sprint-halt-files-'));
+    fs.mkdirSync(path.join(temp, 'sprint-out'));
+    fs.writeFileSync(path.join(temp, 'session.json'), json);
+    fs.writeFileSync(path.join(temp, 'session.err'), err);
+    fs.writeFileSync(path.join(temp, 'step.sh'), detectHalt);
+    childProcess.execFileSync('bash', ['--noprofile', '--norc', '-eo', 'pipefail', path.join(temp, 'step.sh')], {
+      env: { ...process.env, RUNNER_TEMP: temp, OUTCOME: outcome }, stdio: 'ignore',
+    });
+    const out = path.join(temp, 'sprint-out');
+    const written = Object.fromEntries(fs.readdirSync(out).sort().map((f) => [f, fs.readFileSync(path.join(out, f), 'utf8')]));
+    fs.rmSync(temp, { recursive: true });
+    expectEqual(name, written, expected);
+  }
 }
 
 // ## GitHub calls of each action

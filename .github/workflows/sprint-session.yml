@@ -138,25 +138,34 @@ jobs:
           cat "$RUNNER_TEMP/session.json"
           exit "$status"
 
-      # A session stopped by the Claude usage limit did no work, and every
-      # session started before the reset stops the same way, so the publish
-      # job halts the sprint. Claude Code's headless documentation, read on
-      # 2026-12-09, holds no exit code or output field for the limit and says
-      # a failure inside a run prints as the result on standard output, so
-      # this step matches the message text in standard error and in the
+      # Two failures halt the sprint, because each session started after one
+      # fails the same way: a session stopped by the Claude usage limit, and
+      # a session that could not sign in to Claude. Each did no work, so the
+      # publish job opens a halt issue, and closing it restarts the attempt
+      # and session counts.
+      # Claude Code's headless documentation, read on 2026-12-09, holds no
+      # exit code or output field for the usage limit and says a failure
+      # inside a run prints as the result on standard output, so this step
+      # matches the limit's message text in standard error and in the
       # result's text fields; on a text that no longer matches, the run
-      # counts as an attempt.
-      - name: Detect the usage limit
+      # counts as an attempt. The Agent SDK's TypeScript reference, read on
+      # 2026-12-10, documents the result's api_error_status as the HTTP
+      # status of the API error that ended the run, so a 401 there is a
+      # failed sign-in.
+      - name: Detect a usage limit or a failed sign-in
         if: ${{ !cancelled() }}
         env:
           OUTCOME: ${{ steps.session.outcome }}
         run: |
-          rm -f "$RUNNER_TEMP/sprint-out/usage-limit.txt"
+          OUT="$RUNNER_TEMP/sprint-out"
+          rm -f "$OUT/usage-limit.txt" "$OUT/sign-in.txt"
           [ "$OUTCOME" = failure ] || exit 0
           if LINE=$({ cat "$RUNNER_TEMP/session.err"
             jq -r '.result // empty, (.errors // [])[]' "$RUNNER_TEMP/session.json" 2>/dev/null || cat "$RUNNER_TEMP/session.json"
           } | grep -m 1 -E "^You.ve hit your .*limit"); then
-            printf '%s\n' "$LINE" > "$RUNNER_TEMP/sprint-out/usage-limit.txt"
+            printf '%s\n' "$LINE" > "$OUT/usage-limit.txt"
+          elif LINE=$(jq -er 'select(.api_error_status == 401) | .result // "" | split("\n")[0]' "$RUNNER_TEMP/session.json" 2>/dev/null); then
+            printf '%s\n' "$LINE" > "$OUT/sign-in.txt"
           fi
 
       # The comment on sessionLine in scripts/sprint-controller.js holds how
@@ -227,10 +236,12 @@ jobs:
           GH_TOKEN: ${{ steps.app.outputs.token }}
         run: |
           OUT="$RUNNER_TEMP/sprint-out"
-          if [ -f "$OUT/usage-limit.txt" ]; then
-            node scripts/sprint-controller.js --usage-limit "$SPRINT" "$(head -c 200 "$OUT/usage-limit.txt")"
-            exit 0
-          fi
+          for HALT in usage-limit sign-in; do
+            if [ -f "$OUT/$HALT.txt" ]; then
+              node scripts/sprint-controller.js "--$HALT" "$SPRINT" "$(head -c 200 "$OUT/$HALT.txt")"
+              exit 0
+            fi
+          done
           if [ -f "$OUT/plan-change.md" ]; then
             gh issue create --label plan-change --title "$(head -n 1 "$OUT/plan-change.md")" \
               --body "$(tail -n +2 "$OUT/plan-change.md")"
