@@ -179,7 +179,7 @@ Writes patch the existing text node **in place** (`textNode.nodeValue = …`), a
 
 A cell's flat text is every text piece, joined in page order. Each change is a patch to the one text piece that holds the changed characters, and the cell's originals hold each patched piece's text, so restore puts every piece back. Three rules follow from the piece layout:
 
-- Each number rounds in the piece that holds its digits, on both table kinds: "125" above "126" becomes "150" above "150", and a "$" in its own piece beside "337.91" stays while the number becomes "350". A year above a year ("2024" above "2025") rounds as two numbers on both table kinds; a rule for years is open as issue #620.
+- Each number rounds in the piece that holds its digits, on both table kinds: "125" above "126" becomes "150" above "150", and a "$" in its own piece beside "337.91" stays while the number becomes "350". A year above a year ("2024" above "2025") stays as written on both table kinds, as a lone year does.
 - A **split number** stays unchanged: "4." in one piece and "91" in the next. The cell's other numbers round. A date split across pieces stays unchanged the same way while the cell's other dates change. A time split across pieces stays unchanged too.
 - **Extracted cells** round alike on a grid and a native table: a number inside surrounding words rounds in place, and a grid cell with a superscript, written as a `<sup>` or styled `vertical-align: super`, rounds its base number, and the exponent, a masked range, stays unchanged. The lens preview lists these numbers on both table kinds. A unit number is always an extracted cell for this rule too: "4.91tn" becomes "5tn" on a grid.
 

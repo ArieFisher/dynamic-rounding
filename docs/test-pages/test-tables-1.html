@@ -3475,8 +3475,8 @@ TSLA,75,"248.09","18,606.75"
         second in bold. One row holds a split number beside a whole
         number. One row holds a sentence with two dates, each in one text piece,
         and a link and an italic word between them. One row holds a date whose
-        characters sit in two tags beside a whole date. The last row holds a
-        date followed by a footnote link.</p>
+        characters sit in two tags beside a whole date. One row holds two years,
+        one per line. The last row holds a date followed by a footnote link.</p>
       <p class="expect">Expect: a table pillbox at load on both tables.</p>
       <ol class="expect">
         <li><b>Press each table pillbox on.</b> Expect: on both tables, the "$" stays
@@ -3486,7 +3486,8 @@ TSLA,75,"248.09","18,606.75"
           the split number stays as written. The sentence reads "In 1965, the
           committee met; it reported in 1966." In the split date row, the date in
           two tags stays as written and the whole date becomes 2024. The last row
-          reads "2020 [1]".</li>
+          reads "2020 [1]". The two years stay as written; a failure shows
+          "2,000" above "2,000".</li>
       </ol>
     </details>
 
@@ -3497,6 +3498,7 @@ TSLA,75,"248.09","18,606.75"
       6,718,245 beside 4,523 -> 6,718,245 beside 4,500
       In December 1965, the committee met; it reported in February 1966. -> In 1965, the committee met; it reported in 1966.
       2024-03-15 and 2024-04-20 -> 2024-03-15 and 2024
+      2024 2025 -> 2024 2025
       Jun 2020 [1] -> 2020 [1]
       48,215 -> 50,000
     -->
@@ -3537,6 +3539,10 @@ TSLA,75,"248.09","18,606.75"
           <td><b>2024-</b><b>03-15</b> and 2024-04-20</td>
         </tr>
         <tr>
+          <th scope="row">Two years, one per line</th>
+          <td><span>2024</span><br><span>2025</span></td>
+        </tr>
+        <tr>
           <th scope="row">Date followed by a footnote link</th>
           <td>Jun 2020 <sup><a href="#25">[1]</a></sup></td>
         </tr>
@@ -3575,6 +3581,10 @@ TSLA,75,"248.09","18,606.75"
         <div class="g-row" role="row">
           <span role="cell">Date in two tags beside a whole date</span>
           <span role="cell"><b>2024-</b><b>03-15</b> and 2024-04-20</span>
+        </div>
+        <div class="g-row" role="row">
+          <span role="cell">Two years, one per line</span>
+          <span role="cell"><span>2024</span><br><span>2025</span></span>
         </div>
         <div class="g-row" role="row">
           <span role="cell">Date followed by a footnote link</span>

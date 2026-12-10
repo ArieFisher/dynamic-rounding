@@ -57,6 +57,7 @@ const DR_NUMBER = {
   isAmbiguousDate,
   isClockTimeInRange,
   readClockTime,
+  findBareYears,
   findClockTimes,
   findISODateTimes,
   roundDate,

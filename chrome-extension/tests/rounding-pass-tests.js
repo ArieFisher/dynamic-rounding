@@ -1633,11 +1633,11 @@ const KEY_STATS_OPTS = Object.assign({}, PATCH_GRID_OPTS, { simplifyDates: true 
     makeElementNode('l1', [makeTextNode('125')]), makeElementNode('l2', [makeTextNode('126')])], { lines: true });
   const opts = Object.assign({}, PATCH_GRID_OPTS, { simplifyDates: true });
   try {
-    eq('grid separate pieces: the lens preview samples keep the superscript\'s base number and the years, and leave out the split number',
-      collectNumericCells(grid.wrapperEl, opts).map((sample) => sample.num).sort((x, y) => x - y), [4.91, 125, 126, 2024, 2025]);
+    eq('grid separate pieces: the lens preview samples keep the superscript\'s base number, and leave out the years and the split number',
+      collectNumericCells(grid.wrapperEl, opts).map((sample) => sample.num).sort((x, y) => x - y), [4.91, 125, 126]);
     roundTable(grid.wrapperEl, opts);
     eq('grid separate pieces: a cell with a <sup> rounds its base and keeps the superscript', pieceTextsOf(a), ['5T', '12']);
-    eq('grid separate pieces: years on separate lines round, as on a native table', pieceTextsOf(b), ['2,000', '2,000']);
+    eq('grid separate pieces: years on separate lines stay unchanged, as on a native table', pieceTextsOf(b), ['2024', '2025']);
     eq('grid separate pieces: a number split after its grouping comma stays unchanged', pieceTextsOf(c), ['1,', '234']);
     eq('grid separate pieces: a currency code in its own piece stays and the numbers round',
       pieceTextsOf(d), ['CAD', '150', '150']);
