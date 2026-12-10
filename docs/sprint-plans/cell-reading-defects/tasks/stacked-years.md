@@ -1,6 +1,7 @@
 ---
 id: stacked-years
 branch_prefix: fix
+depends_on: [test-page-expectations]
 area: shared-library
 plan_version: 1
 ---
@@ -17,5 +18,5 @@ A cell whose every non-blank line is a bare year reads each line as a year, so "
 - An extension test of a native table and a grid whose cell holds "2024" and "2025" in two text pieces finds the cell unchanged after simplification under the shipped defaults, and both tables show the same text.
 - At decade granularity, a stacked-year cell becomes one decade per line, as a lone year does under the same setting.
 - The Sheets suite returns "2024\n2025" unchanged and the plugin suite holds the same cell text as written.
-- Section 25 of `docs/test-pages/test-tables-1.html` holds a row of two years, one per line, on both its native table and its grid, with its tester's notes stating that the years stay as written and that a failure shows "2,000" above "2,000". The test page check passes on section 25 in a headless browser; when the session cannot run one, the pull request's `## Manual tests` lists the check.
+- Section 25 of `docs/test-pages/test-tables-1.html` holds a row of two years, one per line, on both its native table and its grid, with its tester's notes stating that the years stay as written and that a failure shows "2,000" above "2,000", and its expected-value comment holds the line `2024 2025 -> 2024 2025`. `node scripts/check-test-page.js 25` passes on both tables.
 - `node scripts/build-sheets.js --check`, `node js/tests.js`, `node js/doc-tests.js`, `node chrome-extension/tests.js`, and `node claude-code-plugin/tests.js` pass, and `scripts/check-files.sh --staged` and `scripts/check-vocab.sh --staged` pass at each commit.

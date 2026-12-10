@@ -1,6 +1,7 @@
 ---
 id: trailing-period
 branch_prefix: fix
+depends_on: [test-page-expectations]
 area: shared-library
 plan_version: 1
 ---
@@ -16,5 +17,5 @@ A pure cell that ends in a period keeps the period and every sign before it on e
 - One case table in the extension's number tests gives the number span and the written text for "45%.", "1,234 kr.", "1,234 €.", "$1,234.", "1,234.", "(1,234).", and "-45%.", each with the period kept; it fails on `main`.
 - The same table holds "416-555-1234." as written and rounds each end of "12–18%." and "$1,230–1,870." with its sign and period kept, as on `main`.
 - The Sheets suite returns "1,000 kr." for `ROUND_DYNAMIC("1,234 kr.")` and "45%." for `ROUND_DYNAMIC("45%.")`, and the plugin suite writes the same text for a markdown table cell holding each.
-- Section 2 of `docs/test-pages/test-tables-1.html` holds "45%." and "1,234 kr." on its table, with its tester's notes stating the expected text. The test page check passes on section 2 in a headless browser; when the session cannot run one, the pull request's `## Manual tests` lists the check.
+- Section 2 of `docs/test-pages/test-tables-1.html` holds "45%." and "1,234 kr." on its table, with its tester's notes stating the expected text, and its expected-value comment holds one line for each: `45%. -> 45%.` and `1,234 kr. -> 1,000 kr.`. `node scripts/check-test-page.js 2` passes.
 - `node scripts/build-sheets.js --check`, `node js/tests.js`, `node js/doc-tests.js`, `node chrome-extension/tests.js`, and `node claude-code-plugin/tests.js` pass, and `scripts/check-files.sh --staged` and `scripts/check-vocab.sh --staged` pass at each commit.
