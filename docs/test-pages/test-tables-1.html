@@ -1159,6 +1159,27 @@
         an amount with a magnitude suffix shows its digits alone. A failure
         shows "$0.1" or "$4.5 / lb".</p>
     </details>
+    <!--
+      $1000 -> $1,000
+      $1530.000 -> $1,500
+      $1,390 -> $1,500
+      $ 320 -> $ 300
+      53.00% -> 55%
+      -9.16% -> -9%
+      77% off -> 75% off
+      53% of 1,234 -> 55% of 1,000
+      Revenue (USD) 1,234 -> Revenue (USD) 1,000
+      $1,234 on Jun 2020 -> $1,000 on 2020
+      1,234 USD -> 1,000 USD
+      12–18% -> 10–20%
+      $1,230–1,870 -> $1,000–2,000
+      ₹615.71–623.33 crore -> ₹600–600 crore
+      1,100 to 1,450 USD -> 1,000 to 1,500 USD
+      $0.101 -> $0.10
+      $4.25 / lb -> $4.50 / lb
+      $4.80 -> $5
+      $1.4m -> $1.5m
+    -->
     <table>
       <thead>
         <tr>
@@ -3470,16 +3491,14 @@ TSLA,75,"248.09","18,606.75"
     </details>
 
     <!--
-      $ 337.91 (sign in its own tag)  -> $ stays, 337.91 rounds, both tables
-      125 above 126                    -> each rounds, both tables
-      6,7 + <b>18,245</b>              -> unchanged, both tables
-      6,7 + <b>18,245</b> beside 4,523 -> 4,523 rounds, the split number
-                                          stays, both tables
-      Two dates, link and italics      -> In 1965, the committee met; it
-                                          reported in 1966., both tables
-      <b>2024-</b><b>03-15</b> and
-      2024-04-20                       -> 2024-03-15 and 2024, both tables
-      Jun 2020 + footnote link         -> 2020 [1], both tables
+      $337.91 -> $350
+      125 126 -> 150 150
+      6,718,245 -> 6,718,245
+      6,718,245 beside 4,523 -> 6,718,245 beside 4,500
+      In December 1965, the committee met; it reported in February 1966. -> In 1965, the committee met; it reported in 1966.
+      2024-03-15 and 2024-04-20 -> 2024-03-15 and 2024
+      Jun 2020 [1] -> 2020 [1]
+      48,215 -> 50,000
     -->
     <table>
       <thead>
