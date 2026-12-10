@@ -135,8 +135,11 @@ const haltTitle = (slug) => `Sprint halted: ${slug}`;
 const dashboardTitle = (slug) => `Sprint dashboard: ${slug}`;
 const planChangeTitle = (slug, task) => `Plan change: ${slug}/${task}`;
 
-// The action that opens a plan-change issue for a sprint session.
-const sessionPlanChange = (slug, task, summary, body) => ({ kind: 'plan-change', title: `${planChangeTitle(slug, task)}: ${summary}`, body });
+// The action that opens a plan-change issue about task, its title ending
+// with summary when given.
+const planChangeAction = (slug, task, body, summary) => ({
+  kind: 'plan-change', title: summary ? `${planChangeTitle(slug, task)}: ${summary}` : planChangeTitle(slug, task), body,
+});
 
 // The task a plan-change issue's title names for sprint slug, or null.
 function planChangeTask(title, slug) {
@@ -389,7 +392,7 @@ function planPass(s, caps, actions) {
   }
 
   function planChange(task, reason) {
-    actions.push({ kind: 'plan-change', title: planChangeTitle(s.slug, task.id), body: reason });
+    actions.push(planChangeAction(s.slug, task.id, reason));
     replanPending = true;
   }
 
@@ -680,11 +683,11 @@ async function postNoChange(gh, slug, task, planVersion, mode, out) {
 }
 
 // The sprint's session runs since startTime. A completed run since
-// outcomesSince, the dashboard's sessions, also holds whether it published its
+// budgetStart, the dashboard's sessions, also holds whether it published its
 // work, read from its jobs: one read per run, and such runs number at most
 // the session cap, the replan cap, and one pass's dispatches, because the
 // pass halts at each cap.
-async function sessionRuns(gh, slug, startTime, outcomesSince) {
+async function sessionRuns(gh, slug, startTime, budgetStart) {
   const created = encodeURIComponent(`>=${new Date(startTime).toISOString()}`);
   const listed = await readPages(gh, `actions/workflows/${SESSION_WORKFLOW}/runs?created=${created}`, 'session runs', 'workflow_runs');
   const runs = [];
@@ -694,7 +697,7 @@ async function sessionRuns(gh, slug, startTime, outcomesSince) {
     const active = r.status !== 'completed';
     const at = Date.parse(r.created_at);
     let published = false;
-    if (!active && at >= outcomesSince) {
+    if (!active && at >= budgetStart) {
       const jobs = await readPages(gh, `actions/runs/${r.id}/jobs`, 'jobs of one session run', 'jobs');
       published = jobs.some((j) => (j.steps || []).some((step) => step.name === PUBLISHED_STEP && step.conclusion === 'success'));
     }
@@ -712,6 +715,10 @@ async function readState(gh, slug, files, appSlug) {
   const haltOf = (i) => ({ number: i.number, title: i.title, body: i.body, created: Date.parse(i.created_at), closed: Date.parse(i.closed_at), app: byApp(i.user, appSlug), comments: i.comments });
   const halts = (await listIssues(gh, LABELS.halt, 'open')).map(haltOf);
   const closedHalts = (await listIssues(gh, LABELS.halt, 'closed', startTime)).map(haltOf).filter((i) => i.title === haltTitle(slug));
+  const resumes = closedHalts.filter((i) => i.closed >= startTime && haltReset(i, slug) !== null).length;
+  // A pass while a halt issue is open reads nothing else: decide reads only
+  // the halts, their resume count, and the time.
+  if (halts.length) return { slug, now: Date.now(), halts, resumes };
   const budgetStart = Math.max(startTime, ...closedHalts.map((i) => i.closed));
   // An open plan-change issue counts however old it is, as an open halt
   // issue does.
@@ -729,7 +736,7 @@ async function readState(gh, slug, files, appSlug) {
     now: Date.now(),
     budgetStart,
     halts,
-    resumes: closedHalts.filter((i) => i.closed >= startTime && haltReset(i, slug) !== null).length,
+    resumes,
     // A dashboard is updated after the sprint started, and every closed
     // dashboard of an earlier sprint before it, so since bounds the read.
     dashboard: (await listIssues(gh, LABELS.dashboard, 'all', startTime))
@@ -739,9 +746,7 @@ async function readState(gh, slug, files, appSlug) {
     noChange: await readNoChange(gh, planPull, appSlug),
     merged: await mergedSince(gh, startTime),
     open: await readOpen(gh, slug, ids),
-    // A pass while a halt issue is open leaves the dashboard as it stands,
-    // so it reads no session's outcome.
-    runs: await sessionRuns(gh, slug, startTime, halts.length ? Infinity : budgetStart),
+    runs: await sessionRuns(gh, slug, startTime, budgetStart),
     branches: plan.git(['ls-remote', '--heads', 'origin']).split('\n').filter(Boolean)
       .map((line) => line.split('\t')[1].replace(/^refs\/heads\//, '')),
   };
@@ -844,13 +849,16 @@ async function pass(gh, appSlug) {
     if (!(err instanceof Halt || err instanceof PageFull)) throw err;
     return halt(gh, slug, err.message);
   }
-  return (await act(gh, { slug }, actions)) ? 2 : 0;
+  return actExit(gh, slug, actions);
 }
 
 async function halt(gh, slug, reason) {
   if ((await listIssues(gh, LABELS.halt, 'open')).length) return 0;
-  return (await act(gh, { slug }, [{ kind: 'halt', reason }])) ? 2 : 0;
+  return actExit(gh, slug, [{ kind: 'halt', reason }]);
 }
+
+// Exit 2 when GitHub rejected an action.
+const actExit = async (gh, slug, actions) => ((await act(gh, { slug }, actions)) ? 2 : 0);
 
 async function checkNewSprint(gh, base, head) {
   const mergeBase = plan.git(['merge-base', base, head]).trim();
@@ -886,7 +894,8 @@ async function main(argv) {
     return halt(gh, argv[1], reason);
   }
   if (argv.length === 5 && argv[0] === '--plan-change') {
-    return (await act(gh, { slug: argv[1] }, [sessionPlanChange(...argv.slice(1))])) ? 2 : 0;
+    const [slug, task, summary, body] = argv.slice(1);
+    return actExit(gh, slug, [planChangeAction(slug, task, body, summary)]);
   }
   if (argv.length === 6 && argv[0] === '--no-change') {
     if (await postNoChange(gh, ...argv.slice(1))) console.log(`Posted the no-change result of ${argv[2]} at plan version ${argv[3]}.`);
@@ -910,4 +919,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { decide, act, dashboardBody, DASHBOARD_FILLS, elapsedText, pullOf, halt, activeSprints, checkNewSprint, manualTests, parseRunTitle, mergedSince, readOpen, noChangeLine, parseNoChange, readNoChange, postNoChange, planChangeTask, sessionPlanChange, sessionRuns, PUBLISHED_STEP, fiveHourReset, usageLimitBody, signInBody, readSessionHalt, sessionLine, PageFull, CAPS };
+module.exports = { decide, act, dashboardBody, DASHBOARD_FILLS, elapsedText, pullOf, halt, activeSprints, checkNewSprint, manualTests, parseRunTitle, mergedSince, readOpen, noChangeLine, parseNoChange, readNoChange, postNoChange, planChangeTask, planChangeAction, sessionRuns, PUBLISHED_STEP, fiveHourReset, usageLimitBody, signInBody, readSessionHalt, sessionLine, PageFull, CAPS };

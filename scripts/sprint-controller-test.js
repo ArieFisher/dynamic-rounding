@@ -19,7 +19,7 @@ const path = require('path');
 
 const {
   decide, act, dashboardBody, DASHBOARD_FILLS, elapsedText, pullOf, halt, activeSprints, checkNewSprint, manualTests, parseRunTitle, mergedSince, readOpen,
-  noChangeLine, parseNoChange, readNoChange, postNoChange, planChangeTask, sessionPlanChange, sessionRuns, PUBLISHED_STEP, fiveHourReset, usageLimitBody, signInBody, readSessionHalt, sessionLine, PageFull, CAPS,
+  noChangeLine, parseNoChange, readNoChange, postNoChange, planChangeTask, planChangeAction, sessionRuns, PUBLISHED_STEP, fiveHourReset, usageLimitBody, signInBody, readSessionHalt, sessionLine, PageFull, CAPS,
 } = require('./sprint-controller.js');
 
 const WORKFLOWS = path.join(__dirname, '..', '.github', 'workflows');
@@ -498,8 +498,8 @@ expectEqual('test-page-expectations after its halt closed: run ❌; replan ✅; 
 // Each row: the title, read for sprint s, and the task, or null.
 const PLAN_CHANGE_TITLE_CASES = [
   ['title the controller writes: the task', 'Plan change: s/a-b', 'a-b'],
-  ['title for a protected path: the task', sessionPlanChange('s', 'a', 'needs a person', '').title, 'a'],
-  ['title from a session\'s plan-change file: the task', sessionPlanChange('s', 'a', 'The task needs a new interface', '').title, 'a'],
+  ['title for a protected path: the task', planChangeAction('s', 'a', '', 'needs a person').title, 'a'],
+  ['title from a session\'s plan-change file: the task', planChangeAction('s', 'a', '', 'The task needs a new interface').title, 'a'],
   ['other sprint: null', 'Plan change: t/a', null],
   ['sprint whose slug starts with s: null', 'Plan change: s-x/a', null],
   ['no task: null', 'Plan change: s/', null],
@@ -577,8 +577,6 @@ for (const [name, body, expected] of MANUAL_CASES) expectEqual(name, manualTests
 // ## Run titles the session workflow writes
 // The run-name line of the session workflow, filled in, reads back.
 const session = fs.readFileSync(path.join(WORKFLOWS, 'sprint-session.yml'), 'utf8');
-// The value of key in the session workflow's step called name.
-const stepKey = (name, key) => (new RegExp(`- name: ${name}\\n(?: +[\\w-]+: .*\\n)*? +${key}: (.+)\\n`).exec(session) || [])[1];
 const runName = /^run-name: (.+)$/m.exec(session);
 if (!runName) {
   fail('session workflow run-name: found', 'no run-name line');
@@ -593,12 +591,28 @@ if (!runName) {
   for (const [name, title, slug, expected] of TITLE_CASES) expectEqual(name, parseRunTitle(title, slug), expected);
 }
 
-// The run script of the session workflow's step of that name, or null.
-const workflowStep = (text, name) => {
-  const lines = text.split('\n');
+// The lines of the session workflow's step of that name, from its name
+// line to the next step, or an empty list.
+const stepLines = (name) => {
+  const lines = session.split('\n');
   const start = lines.findIndex((line) => line.trim() === `- name: ${name}`);
-  const run = lines.findIndex((line, i) => i > start && /^ +run: \|$/.test(line));
-  if (start < 0 || run < 0) return null;
+  if (start < 0) return [];
+  const indent = lines[start].search(/\S/);
+  const end = lines.findIndex((line, i) => i > start && line.trim() && line.search(/\S/) <= indent);
+  return lines.slice(start, end < 0 ? undefined : end);
+};
+// The value of key in the session workflow's step of that name, or undefined.
+const stepKey = (name, key) => {
+  const lines = stepLines(name);
+  const keyIndent = lines.length && lines[0].search(/\S/) + 2;
+  const line = lines.find((l) => l.search(/\S/) === keyIndent && l.trim().startsWith(`${key}: `));
+  return line && line.trim().slice(key.length + 2);
+};
+// The run script of the session workflow's step of that name, or null.
+const workflowStep = (name) => {
+  const lines = stepLines(name);
+  const run = lines.findIndex((line) => /^ +run: \|$/.test(line));
+  if (run < 0) return null;
   const indent = lines[run].search(/\S/);
   const body = [];
   for (const line of lines.slice(run + 1)) {
@@ -632,7 +646,7 @@ function runStep(script, files, env = {}) {
 // ## Halt files the session workflow writes from a session's output
 // Each row: the session step's outcome, the session's result, its standard
 // error, and the halt files the detection step writes, with their text.
-const detectHalt = workflowStep(session, 'Detect a usage limit or a failed sign-in');
+const detectHalt = workflowStep('Detect a usage limit or a failed sign-in');
 if (!detectHalt) {
   fail('session workflow halt detection step: found', 'no step of that name with a run script');
 } else {
@@ -674,7 +688,7 @@ if (!detectHalt) {
 
 // ## Summary the session workflow prints after the session step
 // Each row: the text of summary.md, or null for no file, and the output.
-const printSummary = workflowStep(session, 'Print the session\'s summary');
+const printSummary = workflowStep('Print the session\'s summary');
 if (!printSummary) {
   fail('session workflow summary step: found', 'no step of that name with a run script');
 } else {
@@ -694,7 +708,7 @@ if (!printSummary) {
 // Each row: the session's mode, the files in its output folder, whether
 // `gh pr merge` fails, and the outputs the step sets. git and gh are stubs:
 // every git command passes, and gh prints an address.
-const publishStep = workflowStep(session, 'Publish the session\'s work');
+const publishStep = workflowStep('Publish the session\'s work');
 if (!publishStep) {
   fail('session workflow publish step: found', 'no step of that name with a run script');
 } else {
