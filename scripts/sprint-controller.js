@@ -117,7 +117,8 @@ const BUMP_WORKFLOW = 'bump-version.yml';
 const MODES = ['run', 'retry', 'conflict', 'replan'];
 
 // The design document's guardrail table holds the reason for each value but
-// resumes and stalled. The turn cap and the session wall time sit in the session workflow.
+// resumes and stalled. The turn cap and the session wall time sit in the
+// session workflow.
 // resumes, the 5-hour usage-limit halts one sprint closes by itself
 // (estimate): a sprint that hits the 5-hour limit three times has run for 15
 // hours or more, so a person checks the spend; the cap also stops a loop when

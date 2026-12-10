@@ -723,8 +723,7 @@ if (!printSummary) {
 
 // ## Published output the publish step sets
 // Each row: the session's mode, the files in its output folder, whether
-// `gh pr merge` fails, and the outputs the step sets; the step passes in
-// each. git and gh are stubs:
+// `gh pr merge` fails, and the outputs the step sets. git and gh are stubs:
 // every git command passes, and gh prints an address.
 const publishStep = workflowStep('Publish the session\'s work');
 if (!publishStep) {
@@ -748,8 +747,7 @@ if (!publishStep) {
       ...Object.fromEntries(outFiles.map((f) => [`sprint-out/${f}`, f === 'pull-request.md' ? 'Title\n\nBody.\n' : ''])),
     };
     const env = { MODE: mode, BRANCH: A1, SPRINT: 's', TASK: 'a', PLAN_VERSION: '1', START: 'abc123', MAX_TURNS: '80', GH_TOKEN: 'unused', GITHUB_REPOSITORY: 'o/r' };
-    const ran = runStep(publishStep, files, env);
-    expectEqual(name, [ran.status, ran.outputs], [0, expected]);
+    expectEqual(name, runStep(publishStep, files, env).outputs, expected);
   }
 }
 
@@ -761,6 +759,7 @@ expectEqual('session workflow: no plan-change issue opened outside the controlle
 // The run concludes success when the session published, whether the
 // session step passed or failed.
 expectEqual('session step: its failure leaves the run to the publish job', stepKey('Run the session', 'continue-on-error'), 'true');
+expectEqual('publish step: a failure after it published leaves the run to the last step', stepKey('Publish the session\'s work', 'continue-on-error'), 'true');
 expectEqual('last publish step: fails when the publish step set no published output', stepKey('Fail when the session published nothing', 'if'), '${{ steps.publish.outputs.published != \'true\' }}');
 expectEqual('publish step: id publish', stepKey('Publish the session\'s work', 'id'), 'publish');
 

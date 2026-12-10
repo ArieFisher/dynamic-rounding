@@ -243,6 +243,7 @@ jobs:
       # a runaway session cannot flood the issue list.
       - name: Publish the session's work
         id: publish
+        continue-on-error: true
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
         run: |
@@ -314,7 +315,7 @@ jobs:
               URL=$(gh pr create --base main --head "$BRANCH" \
                 --title "$(head -n 1 "$OUT/pull-request.md")" --body "$BODY")
               published
-              gh pr merge "$URL" --auto --squash || echo "Auto-merge is off; the sprint controller advances the pull request." ;;
+              gh pr merge "$URL" --auto --squash ;;
           esac
           # Each session that publishes to a pull request gets one comment
           # there with its turns and duration, so a retry or conflict session
@@ -325,13 +326,12 @@ jobs:
 
       # The sprint controller reads the run's conclusion as the session's
       # outcome: success when the session published a commit, a no-change
-      # result, or a plan change. A failed session step still concludes
-      # success when its work publishes, as continue-on-error on that step
-      # allows; a failure in any other step concludes failure. A session that
-      # publishes nothing fails here. Nothing in the publish step can fail
-      # after it sets published.
+      # result, or a plan change. A failure of the session step, or of the
+      # publish step after it published, still concludes success, as
+      # continue-on-error on each allows; a failure in any other step
+      # concludes failure. A session that publishes nothing fails here.
       - name: Fail when the session published nothing
         if: ${{ steps.publish.outputs.published != 'true' }}
         run: |
-          echo "The session published no commit and no no-change result."
+          echo "The session published no commit, no no-change result, and no plan change."
           exit 1
