@@ -230,14 +230,6 @@ function elapsedText(ms) {
   return minutes >= 60 ? `${unit(Math.floor(minutes / 60), 'hour')} ${unit(minutes % 60, 'minute')}` : unit(minutes, 'minute');
 }
 
-// A task's time on the sprint dashboard, in whole minutes: `3 min.` once the
-// task is done, `2 min ...` while it is not.
-function taskTimeText(ms, done) {
-  const minutes = Math.floor(ms / 60000);
-  const text = minutes >= 60 ? `${Math.floor(minutes / 60)} h ${minutes % 60} min` : `${minutes} min`;
-  return done ? `${text}.` : `${text} ...`;
-}
-
 // The sprint session workflow writes session-stats.json from the session's
 // runner, which runs any command, so only a known mode, an integer turn
 // count, a duration, and one subtype value reach the line. A session under
@@ -277,7 +269,7 @@ function dashboardBody(repo, slug, tasks, states, facts) {
     const name = `<a style='text-decoration:underline' href='https://github.com/${repo}/blob/main/${plan.ROOT}${slug}/tasks/${t.id}.md'>${t.id}</a>`;
     if (f.elapsedMs === null) return [t.id, name];
     const lines = [
-      taskTimeText(f.elapsedMs, states.get(t.id) === 'done'),
+      `${elapsedText(f.elapsedMs)}${states.get(t.id) === 'done' ? '.' : ' ...'}`,
       ...(f.sessions.length ? [`sessions: ${f.sessions.map((r) => `${r.mode} ${OUTCOME_MARKS[r.outcome]}`).join('; ')}`] : []),
       ...(f.noChange ? ['no change'] : []),
     ];
@@ -915,4 +907,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { decide, act, dashboardBody, DASHBOARD_FILLS, elapsedText, taskTimeText, pullOf, halt, activeSprints, checkNewSprint, manualTests, parseRunTitle, mergedSince, readOpen, noChangeLine, parseNoChange, readNoChange, postNoChange, planChangeTask, sessionRuns, PUBLISHED_STEP, fiveHourReset, usageLimitBody, signInBody, readSessionHalt, sessionLine, PageFull, CAPS };
+module.exports = { decide, act, dashboardBody, DASHBOARD_FILLS, elapsedText, pullOf, halt, activeSprints, checkNewSprint, manualTests, parseRunTitle, mergedSince, readOpen, noChangeLine, parseNoChange, readNoChange, postNoChange, planChangeTask, sessionRuns, PUBLISHED_STEP, fiveHourReset, usageLimitBody, signInBody, readSessionHalt, sessionLine, PageFull, CAPS };

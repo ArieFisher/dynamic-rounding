@@ -18,7 +18,7 @@ const os = require('os');
 const path = require('path');
 
 const {
-  decide, act, dashboardBody, DASHBOARD_FILLS, elapsedText, taskTimeText, pullOf, halt, activeSprints, checkNewSprint, manualTests, parseRunTitle, mergedSince, readOpen,
+  decide, act, dashboardBody, DASHBOARD_FILLS, elapsedText, pullOf, halt, activeSprints, checkNewSprint, manualTests, parseRunTitle, mergedSince, readOpen,
   noChangeLine, parseNoChange, readNoChange, postNoChange, planChangeTask, sessionRuns, PUBLISHED_STEP, fiveHourReset, usageLimitBody, signInBody, readSessionHalt, sessionLine, PageFull, CAPS,
 } = require('./sprint-controller.js');
 
@@ -358,7 +358,7 @@ expectEqual('two tasks, one merged after a retry and one ready: linked names, ti
     '```mermaid',
     'flowchart TD',
     '  t_a["<div style=\'text-align:center\'><a style=\'text-decoration:underline\' href=\'https://github.com/o/r/blob/main/docs/sprint-plans/s/tasks/a.md\'>a</a></div>'
-      + '<div style=\'text-align:left;font-size:10px\'>1 h 30 min.<br/>sessions: run ✅; retry ✅</div>"]',
+      + '<div style=\'text-align:left;font-size:10px\'>1 hour 30 minutes.<br/>sessions: run ✅; retry ✅</div>"]',
     '  t_b_c["<a style=\'text-decoration:underline\' href=\'https://github.com/o/r/blob/main/docs/sprint-plans/s/tasks/b-c.md\'>b-c</a>"]',
     '  t_a --> t_b_c',
     '  classDef done fill:#dafbe1,stroke:#1a7f37,color:#1f2328',
@@ -387,7 +387,7 @@ expectEqual('a running task with no pull request, and no plan pull request: time
     '```mermaid',
     'flowchart TD',
     '  t_a["<div style=\'text-align:center\'><a style=\'text-decoration:underline\' href=\'https://github.com/o/r/blob/main/docs/sprint-plans/s/tasks/a.md\'>a</a></div>'
-      + '<div style=\'text-align:left;font-size:10px\'>2 min ...<br/>sessions: run …</div>"]',
+      + '<div style=\'text-align:left;font-size:10px\'>2 minutes ...<br/>sessions: run …</div>"]',
     '  classDef done fill:#dafbe1,stroke:#1a7f37,color:#1f2328',
     '  classDef progress fill:#fff8c5,stroke:#9a6700,color:#1f2328',
     '  class t_a progress',
@@ -410,7 +410,7 @@ expectEqual('a task done by a no-change result: time, session, and "no change" u
     '```mermaid',
     'flowchart TD',
     '  t_a["<div style=\'text-align:center\'><a style=\'text-decoration:underline\' href=\'https://github.com/o/r/blob/main/docs/sprint-plans/s/tasks/a.md\'>a</a></div>'
-      + '<div style=\'text-align:left;font-size:10px\'>15 min.<br/>sessions: run ✅<br/>no change</div>"]',
+      + '<div style=\'text-align:left;font-size:10px\'>15 minutes.<br/>sessions: run ✅<br/>no change</div>"]',
     '  classDef done fill:#dafbe1,stroke:#1a7f37,color:#1f2328',
     '  class t_a done',
     '  classDef progress fill:#fff8c5,stroke:#9a6700,color:#1f2328',
@@ -431,9 +431,9 @@ expectEqual('a task done by a no-change result: time, session, and "no change" u
 const nodeOf = (body, id) => new RegExp(`^ {2}t_${id.replace(/-/g, '_')}\\["(.*)"\\]$`, 'm').exec(body)[1];
 const NODE_CASES = [
   ['done task: time ends with a period, pale green fill', 'done', { elapsedMs: 3 * MINUTE, sessions: [{ mode: 'run', outcome: 'published' }] },
-    '3 min.<br/>sessions: run ✅', 'fill:#dafbe1,stroke:#1a7f37,color:#1f2328'],
+    '3 minutes.<br/>sessions: run ✅', 'fill:#dafbe1,stroke:#1a7f37,color:#1f2328'],
   ['in-progress task: time ends with an ellipsis, pale amber fill', 'progress', { elapsedMs: 2 * MINUTE, sessions: [{ mode: 'run', outcome: 'running' }] },
-    '2 min ...<br/>sessions: run …', 'fill:#fff8c5,stroke:#9a6700,color:#1f2328'],
+    '2 minutes ...<br/>sessions: run …', 'fill:#fff8c5,stroke:#9a6700,color:#1f2328'],
   ['ready task with no session: name alone, white fill with a thick blue border', 'ready', {},
     null, 'fill:#ffffff,stroke:#0969da,stroke-width:4px,color:#1f2328'],
   ['waiting task with no session: name alone, no fill', 'waiting', {}, null, null],
@@ -507,18 +507,6 @@ const PLAN_CHANGE_TITLE_CASES = [
   ['no title: null', null, null],
 ];
 for (const [name, title, expected] of PLAN_CHANGE_TITLE_CASES) expectEqual(name, planChangeTask(title, 's'), expected);
-
-// ## Task time written on the sprint dashboard
-// Each row: the time, whether the task is done, and the text.
-const TASK_TIME_CASES = [
-  ['0 minutes, done', 0, true, '0 min.'],
-  ['3 minutes and 59 seconds, done: whole minutes', 3 * MINUTE + 59000, true, '3 min.'],
-  ['3 minutes, in progress', 3 * MINUTE, false, '3 min ...'],
-  ['59 minutes, done: minutes alone', 59 * MINUTE, true, '59 min.'],
-  ['60 minutes, done: hours and minutes', 60 * MINUTE, true, '1 h 0 min.'],
-  ['65 minutes, in progress', 65 * MINUTE, false, '1 h 5 min ...'],
-];
-for (const [name, ms, done, expected] of TASK_TIME_CASES) expectEqual(name, taskTimeText(ms, done), expected);
 
 // ## Contrast of the sprint dashboard fills
 // GitHub draws a node's link in its own blue, #0969da. Each fill gives that
