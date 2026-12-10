@@ -2669,3 +2669,33 @@ function withPlacementCheckLayout({ kind, ancestorSpecs = [], tableRect = PLACEM
       JSON.stringify([ctx.button.style, ctx.button.parentElement]), before);
   });
 })();
+
+// --- A resize of one table repositions every table pillbox ---
+
+(function tablePillbox_aTableResizeRepositionsEveryTablePillbox() {
+  const callbacks = [];
+  const savedObserver = global.ResizeObserver;
+  const savedPosition = positionTablePillbox;
+  const positioned = [];
+  let tables;
+  global.ResizeObserver = class {
+    constructor(callback) { callbacks.push(callback); }
+    observe() {} unobserve() {} disconnect() {}
+  };
+  try {
+    withTablePillboxDocumentMock(() => {
+      tables = [1, 2].map(() => makeTablePillboxTestTable([
+        [{ tag: 'td', text: '50000' }, { tag: 'td', text: '100' }],
+        [{ tag: 'td', text: '200' }, { tag: 'td', text: '300' }],
+      ]));
+      tables.forEach(registerDataTable);
+      positionTablePillbox = (table) => positioned.push(table);
+      callbacks[0]();
+    });
+  } finally {
+    positionTablePillbox = savedPosition;
+    global.ResizeObserver = savedObserver;
+  }
+  eq('table-pillbox: a resize of one table repositions both registered table pillboxes',
+    tables.every((t) => positioned.includes(t)), true);
+})();
