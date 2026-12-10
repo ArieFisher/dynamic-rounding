@@ -130,11 +130,30 @@ expect_pass() {
   fi
 }
 
+# expect_line <case name> <relative path> <content> <expected line>
+# A pass exits 0 and prints the expected line on standard output.
+expect_line() {
+  local name="$1" file="$2" content="$3" expected="$4" dir out status
+  scratch_repo dir
+  mkdir -p "$dir/$(dirname "$file")"
+  printf '%s\n' "$content" > "$dir/$file"
+  git -C "$dir" add "$file"
+  out=$(cd "$dir" && scripts/check-vocab.sh --staged 2>/dev/null)
+  status=$?
+  if [ "$status" -eq 0 ] && [ "$out" = "$expected" ]; then
+    record pass "$name"
+  else
+    record fail "$name (exit $status, standard output: $out)"
+  fi
+}
+
 echo "check-vocab self-test"
 
 expect_block "retired synonym in a living document" docs/design.md   'The table toggle turns rounding on.'
 expect_block "'the entire range' is blocked"        README.md        'This rounds the entire range at once.'
 expect_block "'the pill' is blocked"                docs/notes.md    'Click the pill to toggle.'
+expect_line  "clean added line prints the pass line" docs/design.md 'The table pillbox turns rounding on.' 'check-vocab: passed.'
+expect_line  "only an exempt file prints the no-lines line" docs/sprint-logs/old-log.md 'Anything.' 'check-vocab: no lines to check.'
 expect_pass  "canonical prose passes"               docs/design.md   'The table pillbox turns rounding on for the dataset.'
 expect_pass  "allowed sense passes"                 docs/design.md   'A blank range expression covers the whole table; offsets outside the range throw.'
 expect_pass  "record path exempt"                   docs/sprint-logs/old-log.md 'The table toggle was renamed later.'
