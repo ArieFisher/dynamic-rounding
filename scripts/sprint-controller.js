@@ -42,7 +42,7 @@
  *                   the sprint already closed
  *   published       a session run that concluded success; the session
  *                   workflow concludes success only when the session
- *                   published a commit or a no-change result
+ *                   published a commit, a no-change result, or a plan change
  *   stalled         the last CAPS.stalled finished sessions since the last
  *                   `Sprint halted: <slug>` issue closed published nothing
  *                   and span two or more tasks, a replan counting as one;
@@ -117,7 +117,7 @@ const BUMP_WORKFLOW = 'bump-version.yml';
 const MODES = ['run', 'retry', 'conflict', 'replan'];
 
 // The design document's guardrail table holds the reason for each value but
-// resumes. The turn cap and the session wall time sit in the session workflow.
+// resumes and stalled. The turn cap and the session wall time sit in the session workflow.
 // resumes, the 5-hour usage-limit halts one sprint closes by itself
 // (estimate): a sprint that hits the 5-hour limit three times has run for 15
 // hours or more, so a person checks the spend; the cap also stops a loop when
@@ -285,7 +285,7 @@ function dashboardBody(repo, slug, tasks, states, facts) {
     '- Blue border: every dependency done; the task has not started.',
     '- No fill: waiting on a dependency.',
     '',
-    `A task shows the whole minutes from its first session to the merge of its pull request or its no-change result, or to this pass, marked "...", while it is not done. Under it, each session since the last "${haltTitle(slug)}" issue closed, in start order: its mode, then ✅ when it published a commit or a no-change result, ❌ when it published neither, or … while it runs. A replan shows on each task whose plan-change issue was open when the replan started. Session counts start again when a "${haltTitle(slug)}" issue closes; the count of closed usage-limit halts runs from the sprint start.`,
+    `A task shows the whole minutes from its first session to the merge of its pull request or its no-change result, or to this pass, marked "...", while it is not done. Under it, each session since the last "${haltTitle(slug)}" issue closed, in start order: its mode, then ✅ when it published a commit, a no-change result, or a plan change, ❌ when it published none of these, or … while it runs. A replan shows on each task whose plan-change issue was open when the replan started. Session counts start again when a "${haltTitle(slug)}" issue closes; the count of closed usage-limit halts runs from the sprint start.`,
     '',
     ...(pulls.length ? ['Task pull requests:', ...pulls, ''] : []),
     `Sprint sessions: ${ofCap(facts.limits.sessions)} in run, retry, or conflict mode; ${ofCap(facts.limits.replans)} in replan mode. Halts for the 5-hour usage limit closed: ${ofCap(facts.limits.resumes)}.`,
@@ -683,8 +683,8 @@ async function postNoChange(gh, slug, task, planVersion, mode, out) {
 }
 
 // The sprint's session runs since startTime. The session workflow concludes
-// success only when the session published a commit or a no-change result;
-// the comment on its last step holds how.
+// success only when the session published a commit, a no-change result, or
+// a plan change; the comment on its last step holds how.
 async function sessionRuns(gh, slug, startTime) {
   const created = encodeURIComponent(`>=${new Date(startTime).toISOString()}`);
   const listed = await readPages(gh, `actions/workflows/${SESSION_WORKFLOW}/runs?created=${created}`, 'session runs', 'workflow_runs');

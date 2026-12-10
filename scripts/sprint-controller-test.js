@@ -54,8 +54,6 @@ const noChange = (taskId, fields = {}) => ({ task: taskId, planVersion: 1, creat
 const FIVE_HOUR = 'A sprint session stopped on the Claude usage limit: You\'ve hit your 5-hour limit · resets 3:20pm (UTC).';
 const haltIssue = (fields = {}) => ({ number: 8, title: 'Sprint halted: s', body: FIVE_HOUR, created: T + 59 * MINUTE, app: true, comments: 0, ...fields });
 const AFTER_RESET = T + 81 * MINUTE;
-// The result of each session that could not sign in to Claude in the
-// cell-reading-defects sprint.
 
 function state(fields = {}) {
   return {
@@ -364,7 +362,7 @@ const LEGEND = [
   '- Blue border: every dependency done; the task has not started.',
   '- No fill: waiting on a dependency.',
   '',
-  'A task shows the whole minutes from its first session to the merge of its pull request or its no-change result, or to this pass, marked "...", while it is not done. Under it, each session since the last "Sprint halted: s" issue closed, in start order: its mode, then ✅ when it published a commit or a no-change result, ❌ when it published neither, or … while it runs. A replan shows on each task whose plan-change issue was open when the replan started. Session counts start again when a "Sprint halted: s" issue closes; the count of closed usage-limit halts runs from the sprint start.',
+  'A task shows the whole minutes from its first session to the merge of its pull request or its no-change result, or to this pass, marked "...", while it is not done. Under it, each session since the last "Sprint halted: s" issue closed, in start order: its mode, then ✅ when it published a commit, a no-change result, or a plan change, ❌ when it published none of these, or … while it runs. A replan shows on each task whose plan-change issue was open when the replan started. Session counts start again when a "Sprint halted: s" issue closes; the count of closed usage-limit halts runs from the sprint start.',
   '',
 ];
 const LIMITS = limitsOf({ sessions: [4, 6], replans: [1, 3] });
@@ -483,7 +481,7 @@ const sessionsLine = (s, id) => {
 };
 const SESSIONS_CASES = [
   ['run that published a pull request: run ✅', state({ runs: [run('a', 'run', { published: true })], open: [pull(A1)] }), 'sessions: run ✅'],
-  ['run that wrote a plan-change file: run ❌', state({ runs: [run('a')], planChanges: [issueFor('a', 20)] }), 'sessions: run ❌'],
+  ['run that wrote a plan-change file: run ✅', state({ runs: [run('a', 'run', { published: true })], planChanges: [issueFor('a', 20)] }), 'sessions: run ✅'],
   ['replan that published after the run\'s plan-change issue: on the task, ✅',
     state({ runs: [run('a'), run('-', 'replan', { created: 30, published: true })], planChanges: [issueFor('a', 20, 40)] }), 'sessions: run ❌; replan ✅'],
   ['replan that published nothing: ❌',
@@ -501,22 +499,22 @@ const SESSIONS_CASES = [
 for (const [name, s, expected] of SESSIONS_CASES) expectEqual(name, sessionsLine(s, 'a'), expected);
 // test-page-expectations in the cell-reading-defects sprint: sessions that
 // could not sign in before the halt closed, then a run that opened a
-// plan-change issue, a replan, and a run at the new plan version that
-// published.
+// plan-change issue, a replan, and a run at the new plan version, each of
+// which published.
 const TPE = 'test-page-expectations';
-expectEqual('test-page-expectations after its halt closed: run ❌; replan ✅; run ✅',
+expectEqual('test-page-expectations after its halt closed: run ✅; replan ✅; run ✅',
   sessionsLine(state({
     tasks: [task(TPE, { planVersion: 2 })], planVersion: 2, budgetStart: T + 10 * MINUTE,
     runs: [
       ...[1, 2, 3].map((m) => run(TPE, 'run', { created: T + m * MINUTE })),
-      run(TPE, 'run', { created: T + 11 * MINUTE }),
+      run(TPE, 'run', { created: T + 11 * MINUTE, published: true }),
       run('-', 'replan', { created: T + 14 * MINUTE, published: true }),
       run(TPE, 'run', { planVersion: 2, created: T + 18 * MINUTE, published: true }),
     ],
     planChanges: [issueFor(TPE, T + 13 * MINUTE, T + 17 * MINUTE)],
     open: [pull(`feature/s-${TPE}-v2`)],
   }), TPE),
-  'sessions: run ❌; replan ✅; run ✅');
+  'sessions: run ✅; replan ✅; run ✅');
 
 // ## Task named by a plan-change issue's title
 // Each row: the title, read for sprint s, and the task, or null.
@@ -739,11 +737,14 @@ if (!publishStep) {
     ['retry with a commit: published', 'retry', ['work.bundle'], false, 'published=true\n'],
     ['run with commits and no pull request text: not published', 'run', ['work.bundle'], false, ''],
     ['retry with no commit: not published', 'retry', [], false, ''],
+    ['run that wrote a plan change and no commit: published', 'run', ['plan-change.md'], false, 'published=true\n'],
   ];
   for (const [name, mode, outFiles, mergeFails, expected] of PUBLISHED_CASES) {
     const files = {
       'bin/git': '#!/bin/sh\n[ "$1" = rev-parse ] && echo abc123\nexit 0\n',
       'bin/gh': ghStub(mergeFails),
+      // The controller's --plan-change command would post to GitHub.
+      'bin/node': `#!/bin/sh\n[ "$2" = --plan-change ] && exit 0\nexec "${process.execPath}" "$@"\n`,
       ...Object.fromEntries(outFiles.map((f) => [`sprint-out/${f}`, f === 'pull-request.md' ? 'Title\n\nBody.\n' : ''])),
     };
     const env = { MODE: mode, BRANCH: A1, SPRINT: 's', TASK: 'a', PLAN_VERSION: '1', START: 'abc123', MAX_TURNS: '80', GH_TOKEN: 'unused', GITHUB_REPOSITORY: 'o/r' };

@@ -256,6 +256,7 @@ jobs:
           if [ -f "$OUT/plan-change.md" ]; then
             node scripts/sprint-controller.js --plan-change "$SPRINT" "$TASK" "$(head -n 1 "$OUT/plan-change.md")" \
               "$(tail -n +2 "$OUT/plan-change.md")"
+            published
           fi
           FOLLOW_UPS=""
           while IFS= read -r -d '' f; do
@@ -291,6 +292,7 @@ jobs:
           if ! git diff --quiet --no-renames "origin/main...$WORK" -- "${PROTECTED[@]}"; then
             node scripts/sprint-controller.js --plan-change "$SPRINT" "$TASK" "needs a person" \
               "The sprint session changed a protected path, one the publish step of the sprint session workflow lists. A person makes that change, or a replan removes the need for it."
+            published
             exit 0
           fi
           AUTH=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
@@ -322,9 +324,10 @@ jobs:
           if [ -n "$LINE" ]; then gh pr comment "$BRANCH" --body "$LINE" || echo "The session line was not posted."; fi
 
       # The sprint controller reads the run's conclusion as the session's
-      # outcome: success when the session published a commit or a no-change
-      # result. A session that fails while its work publishes concludes
-      # success, as continue-on-error on its step allows, and one that
+      # outcome: success when the session published a commit, a no-change
+      # result, or a plan change. A failed session step still concludes
+      # success when its work publishes, as continue-on-error on that step
+      # allows; a failure in any other step concludes failure. A session that
       # publishes nothing fails here. Nothing in the publish step can fail
       # after it sets published.
       - name: Fail when the session published nothing
