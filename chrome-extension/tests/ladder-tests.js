@@ -744,22 +744,31 @@ const bracketOpts = Object.assign({}, DR_DEFAULTS, {
   for (const text of ['$-1,234', '$−1,234', '£-1,234', '$ -1,234', '$+1,234', '45.67 m CAD', '$12–18', '$12 to 18',
     '₹615.71–623.33 crore', '$12m–18m', '12m–18m USD', '$1.2bn–1.7bn', '€12k–18k', '12 – $18',
     '12 USD to 18', '12 kr to 18', '12 € to 18', '12 to € 18', '12 to USD 18', '12 to R 18', '12 to CAD$18',
-    '12m USD to 18m', '1,234 €.', '1,234 kr.']) {
+    '12m USD to 18m', '1,234 €.', '1,234 kr.', '(1,234 kr.)']) {
     eq(`sign beside a number: "${text}" with the currency switch off stays "${text}"`,
       simplifyColumn([text], currencyOff), [text]);
   }
-  for (const text of ['(12.3)%', '12–18%', '12-18%', '-12 to -18%', '−12 to −18%', '(12) to (18)%', '12  to  18%', '45%.']) {
+  for (const text of ['(12.3)%', '12–18%', '12-18%', '-12 to -18%', '−12 to −18%', '(12) to (18)%', '12  to  18%', '45%.', '(45%.)']) {
     eq(`sign beside a number: "${text}" with the percent switch off stays "${text}"`,
       simplifyColumn([text], percentOff), [text]);
   }
+  for (const [text, expected] of [['45%.', '45%.'], ['(45%.)', '(45%.)'], ['1,234 kr.', '1,000 kr.'],
+    ['1,234 €.', '1,000 €.'], ['$1,234.', '$1,000.'], ['1,234.', '1,000.'], ['12–18%.', '10–20%.'],
+    ['$1,230–1,870.', '$1,000–2,000.'], ['416 555 1234.', '416 555 1234.'],
+    ['978-0-306-40615-7.', '978-0-306-40615-7.'], ['2024 12.', '2024 12.'], ['416-555-1234.', '416-555-1234.'],
+    ['Rate 1.25. $5 fee', 'Rate 1.5. $5 fee']]) {
+    eq(`final period: "${text}" with every switch on becomes "${expected}"`, simplifyColumn([text], {}), [expected]);
+  }
+  eq('final period: "Room 1234. $5 off" with the currency switch off becomes "Room 1,000. $5 off"',
+    simplifyColumn(['Room 1234. $5 off'], currencyOff), ['Room 1,000. $5 off']);
   eq('sign beside a number: "12–18%" with the percent switch on becomes "10–20%"',
     simplifyColumn(['12–18%'], {}), ['10–20%']);
   eq('sign beside a number: "₹615.71–623.33 crore" with the currency switch on becomes "₹600–600 crore"',
     simplifyColumn(['₹615.71–623.33 crore'], {}), ['₹600–600 crore']);
   eq('sign beside a number: "$12m–18m" with the currency switch on becomes "$10m–20m"',
     simplifyColumn(['$12m–18m'], {}), ['$10m–20m']);
-  eq('sign beside a number: "45%." with the percent switch on becomes "45"',
-    simplifyColumn(['45%.'], {}), ['45']);
+  eq('sign beside a number: "45%." with the percent switch on stays "45%."',
+    simplifyColumn(['45%.'], {}), ['45%.']);
   const spaces = ' '.repeat(1000);
   const longRange = '5' + spaces + 'to' + spaces + '18 pts';
   const started = Date.now();
