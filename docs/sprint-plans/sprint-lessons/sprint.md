@@ -1,5 +1,5 @@
 ---
-plan_version: 1
+plan_version: 2
 ---
 
 # Sprint: lessons from the cell-reading-defects sprint
@@ -16,9 +16,13 @@ The product manager watched the cell-reading-defects sprint run on 2026-12-10. I
 - A session listed a manual test that the test page check already ran.
 - The file check and the vocabulary check print nothing on a pass, so a session could not tell whether they ran.
 
-Once this sprint merges, a sign-in failure halts the sprint at its first session, a replan merge starts no second replan, a sprint has one way to make a task wait (a dependency) and the dashboard shows every wait as an arrow, the dashboard reads clearly, each session's summary is in its log, and one run of the test page check passes on sections 2 and 25 together.
+Seven of the ten planned tasks edit a path that the publish step of the sprint session workflow lists as protected: the workflows, the sprint controller, the sprint plan check, and the sprint skills. The publish step publishes no commit that changes one, so a sprint session cannot deliver those tasks ([#1032](https://github.com/ArieFisher/dynamic-rounding/issues/1032)). Plan version 2 keeps the three tasks a session can deliver. A person makes the other seven directly on `main`, from the design below.
+
+Once this sprint merges, the file check and the vocabulary check print a line on a pass, and one run of the test page check passes on sections 2 and 25 together.
 
 ## Out of this sprint
+
+- Seven tasks, for a person to make on `main` in this order, each with its design below: `sign-in-halt`, `replan-race`, `session-summary`, `manual-test-pointer`, `drop-areas`, `dashboard-look`, `dashboard-sessions`. Plan version 1 holds their goals and acceptance tests, in git history. A later sprint can plan them again once a person has changed the protected-path rule or chosen to keep it.
 
 - The turn count and duration the dashboard reports for a session. They come from the session's last result, so the trailing-period session reported 2 turns and 3 seconds. `session-summary` keeps the summary; counting every turn needs a source the session workflow does not read today.
 
@@ -76,22 +80,17 @@ The spike answers whether a person sees the offset, whether the table pillbox vi
 
 Five tasks change the sprint controller or the session workflow that run this sprint. Each merges to `main`, and the next pass runs the changed code. A change that breaks a pass halts the sprint with the error, and a person fixes it on `main`. The chain below keeps two such changes from running at once.
 
-### Ten tasks
+### Three tasks
 
-- One chain, in this order, because each task edits the sprint controller, its tests, the session workflow, or a sprint skill that the next task also edits:
-  1. `sign-in-halt` and 2. `replan-race` first, because they protect the rest of this sprint from the two faults that cost the last one.
-  3. `session-summary`, so every later session of this sprint logs its summary.
-  4. `manual-test-pointer`, which edits the sprint-session skill after `session-summary`.
-  5. `drop-areas`, ahead of the dashboard tasks, so they build on a controller with no area test.
-  6. `dashboard-look`, then 7. `dashboard-sessions`, which both edit the dashboard function.
-- `check-pass-line` edits the two checks alone and depends on nothing.
-- `pillbox-offset-fix` depends on `pillbox-offset-spike`. Neither edits a file the chain edits.
+- `check-pass-line` edits the two checks alone and depends on nothing. Neither check is on the publish step's protected list.
+- `pillbox-offset-fix` depends on `pillbox-offset-spike`. The spike changes `docs/research/` alone; the fix changes the extension or the test page check.
+- The seven moved tasks stay out because each changes a protected path: the workflows (`sign-in-halt`, `session-summary`), the sprint controller (`sign-in-halt`, `replan-race`, `drop-areas`, `dashboard-look`, `dashboard-sessions`), the sprint plan check (`drop-areas`), or `.agents/` (`session-summary`, `manual-test-pointer`, `drop-areas`).
 
 ## Simplicity
 
 Line counts are estimates, read from the code on `main` at 649c139, not from a prototype.
 
-1. **Size.** The controller grows by about 35 code lines and the workflow by about 15; the plan check, the controller, the skill, and the vocabulary each lose their area lines; the two checks grow by about 4 lines; the fix task's size waits on the verdict.
+1. **Size.** The three planned tasks change two checks by about 4 lines and the fix task's size waits on the verdict. The estimates below are for the seven moved tasks. The controller grows by about 35 code lines and the workflow by about 15; the plan check, the controller, the skill, and the vocabulary each lose their area lines; the two checks grow by about 4 lines; the fix task's size waits on the verdict.
    - `drop-areas`: the `area` key and its field in the plan check, 2 lines; the controller's area test, 3 lines and 1 comment line; 2 controller test cases and about 9 plan check test lines that set an area; the vocabulary row; one skill bullet rewritten.
    - `dashboard-look`: three fill values change; two clock-time lines give way to one duration line, about 6 lines, and the clock-time formatter loses its only caller (item 4).
    - `dashboard-sessions`: reading each session's outcome and writing the line, about 20 lines; the mode list and attempts line, about 3 lines, come out.
@@ -120,20 +119,7 @@ Line counts are estimates, read from the code on `main` at 649c139, not from a p
 ```mermaid
 flowchart TD
   t_check_pass_line["check-pass-line"]
-  t_dashboard_look["dashboard-look"]
-  t_dashboard_sessions["dashboard-sessions"]
-  t_drop_areas["drop-areas"]
-  t_manual_test_pointer["manual-test-pointer"]
   t_pillbox_offset_fix["pillbox-offset-fix"]
   t_pillbox_offset_spike["pillbox-offset-spike"]
-  t_replan_race["replan-race"]
-  t_session_summary["session-summary"]
-  t_sign_in_halt["sign-in-halt"]
-  t_drop_areas --> t_dashboard_look
-  t_dashboard_look --> t_dashboard_sessions
-  t_manual_test_pointer --> t_drop_areas
-  t_session_summary --> t_manual_test_pointer
   t_pillbox_offset_spike --> t_pillbox_offset_fix
-  t_sign_in_halt --> t_replan_race
-  t_replan_race --> t_session_summary
 ```
