@@ -254,7 +254,7 @@ jobs:
             exit 0
           fi
           if [ -f "$OUT/plan-change.md" ]; then
-            node scripts/sprint-controller.js --plan-change "$SPRINT" "$TASK" ": $(head -n 1 "$OUT/plan-change.md")" \
+            node scripts/sprint-controller.js --plan-change "$SPRINT" "$TASK" "$(head -n 1 "$OUT/plan-change.md")" \
               "$(tail -n +2 "$OUT/plan-change.md")"
           fi
           FOLLOW_UPS=""
@@ -289,7 +289,7 @@ jobs:
           PROTECTED=(.github/ .claude/ .agents/ .agent/ scripts/secret-command-guard.sh
             scripts/sprint-controller.js scripts/sprint-plan.js scripts/bump-versions.py scripts/build-sheets.js)
           if ! git diff --quiet --no-renames "origin/main...$WORK" -- "${PROTECTED[@]}"; then
-            node scripts/sprint-controller.js --plan-change "$SPRINT" "$TASK" " needs a person" \
+            node scripts/sprint-controller.js --plan-change "$SPRINT" "$TASK" "needs a person" \
               "The sprint session changed a protected path, one the publish step of the sprint session workflow lists. A person makes that change, or a replan removes the need for it."
             exit 0
           fi

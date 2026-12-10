@@ -19,7 +19,7 @@ const path = require('path');
 
 const {
   decide, act, dashboardBody, DASHBOARD_FILLS, elapsedText, pullOf, halt, activeSprints, checkNewSprint, manualTests, parseRunTitle, mergedSince, readOpen,
-  noChangeLine, parseNoChange, readNoChange, postNoChange, planChangeTask, sessionRuns, PUBLISHED_STEP, fiveHourReset, usageLimitBody, signInBody, readSessionHalt, sessionLine, PageFull, CAPS,
+  noChangeLine, parseNoChange, readNoChange, postNoChange, planChangeTask, sessionPlanChange, sessionRuns, PUBLISHED_STEP, fiveHourReset, usageLimitBody, signInBody, readSessionHalt, sessionLine, PageFull, CAPS,
 } = require('./sprint-controller.js');
 
 const WORKFLOWS = path.join(__dirname, '..', '.github', 'workflows');
@@ -498,8 +498,8 @@ expectEqual('test-page-expectations after its halt closed: run ❌; replan ✅; 
 // Each row: the title, read for sprint s, and the task, or null.
 const PLAN_CHANGE_TITLE_CASES = [
   ['title the controller writes: the task', 'Plan change: s/a-b', 'a-b'],
-  ['title for a protected path: the task', 'Plan change: s/a needs a person', 'a'],
-  ['title from a session\'s plan-change file: the task', 'Plan change: s/a: The task needs a new interface', 'a'],
+  ['title for a protected path: the task', sessionPlanChange('s', 'a', 'needs a person', '').title, 'a'],
+  ['title from a session\'s plan-change file: the task', sessionPlanChange('s', 'a', 'The task needs a new interface', '').title, 'a'],
   ['other sprint: null', 'Plan change: t/a', null],
   ['sprint whose slug starts with s: null', 'Plan change: s-x/a', null],
   ['no task: null', 'Plan change: s/', null],
@@ -544,8 +544,7 @@ for (const [name, body, expected] of NO_CHANGE_CASES) expectEqual(name, parseNoC
 const ELAPSED_CASES = [
   ['zero', 0, '0 minutes'],
   ['one minute: singular', MINUTE, '1 minute'],
-  ['89 seconds: rounds down to one minute', 89000, '1 minute'],
-  ['90 seconds: rounds up to two minutes', 90000, '2 minutes'],
+  ['119 seconds: whole minutes, one minute', 119000, '1 minute'],
   ['59 minutes: minutes alone', 59 * MINUTE, '59 minutes'],
   ['one hour: singular hour, zero minutes', 60 * MINUTE, '1 hour 0 minutes'],
   ['one hour one minute', 61 * MINUTE, '1 hour 1 minute'],
@@ -667,6 +666,10 @@ if (!detectHalt) {
     expectEqual(`${name}: halt read`, readSessionHalt(out), written ? HALT_BODIES[written[0]](written[1].trim()) : null);
     fs.rmSync(out, { recursive: true });
   }
+  const longOut = fs.mkdtempSync(path.join(os.tmpdir(), 'sprint-halt-'));
+  fs.writeFileSync(path.join(longOut, 'sign-in.txt'), `${'x'.repeat(250)}\n`);
+  expectEqual('sign-in file over 200 characters: message cut at 200', readSessionHalt(longOut), signInBody('x'.repeat(200)));
+  fs.rmSync(longOut, { recursive: true });
 }
 
 // ## Summary the session workflow prints after the session step

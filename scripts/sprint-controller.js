@@ -82,9 +82,9 @@
  *     message, unless a halt issue is open, and prints one line. A
  *     usage-limit halt's text says whether the sprint controller closes it
  *     after the reset. Prints nothing when OUT holds neither file.
- *   sprint-controller.js --plan-change SLUG TASK REST BODY
- *     Opens a plan-change issue about TASK of sprint SLUG, its title
- *     followed by REST, holding BODY.
+ *   sprint-controller.js --plan-change SLUG TASK SUMMARY BODY
+ *     Opens a plan-change issue about TASK of sprint SLUG, titled with
+ *     SUMMARY after the task, holding BODY.
  *   sprint-controller.js --no-change SLUG TASK PLAN_VERSION MODE OUT
  *     Posts the no-change result of TASK at PLAN_VERSION on the pull request
  *     of sprint SLUG's plan, with the text of no-change.md in OUT, a sprint
@@ -134,6 +134,9 @@ const completeTitle = (slug) => `Sprint complete: ${slug}`;
 const haltTitle = (slug) => `Sprint halted: ${slug}`;
 const dashboardTitle = (slug) => `Sprint dashboard: ${slug}`;
 const planChangeTitle = (slug, task) => `Plan change: ${slug}/${task}`;
+
+// The action that opens a plan-change issue for a sprint session.
+const sessionPlanChange = (slug, task, summary, body) => ({ kind: 'plan-change', title: `${planChangeTitle(slug, task)}: ${summary}`, body });
 
 // The task a plan-change issue's title names for sprint slug, or null.
 function planChangeTask(title, slug) {
@@ -225,7 +228,7 @@ const DASHBOARD_FILLS = {
 };
 
 function elapsedText(ms) {
-  const minutes = Math.round(ms / 60000);
+  const minutes = Math.floor(ms / 60000);
   const unit = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
   return minutes >= 60 ? `${unit(Math.floor(minutes / 60), 'hour')} ${unit(minutes % 60, 'minute')}` : unit(minutes, 'minute');
 }
@@ -883,7 +886,7 @@ async function main(argv) {
     return halt(gh, argv[1], reason);
   }
   if (argv.length === 5 && argv[0] === '--plan-change') {
-    return (await act(gh, { slug: argv[1] }, [{ kind: 'plan-change', title: planChangeTitle(argv[1], argv[2]) + argv[3], body: argv[4] }])) ? 2 : 0;
+    return (await act(gh, { slug: argv[1] }, [sessionPlanChange(...argv.slice(1))])) ? 2 : 0;
   }
   if (argv.length === 6 && argv[0] === '--no-change') {
     if (await postNoChange(gh, ...argv.slice(1))) console.log(`Posted the no-change result of ${argv[2]} at plan version ${argv[3]}.`);
@@ -894,7 +897,7 @@ async function main(argv) {
     if (line) console.log(line);
     return 0;
   }
-  throw new plan.CannotRun('usage: sprint-controller.js [--active [TIME] | --new-sprint BASE HEAD | --session-halt SLUG OUT | --plan-change SLUG TASK REST BODY | --no-change SLUG TASK PLAN_VERSION MODE OUT | --session-line MODE MAX_TURNS OUT]');
+  throw new plan.CannotRun('usage: sprint-controller.js [--active [TIME] | --new-sprint BASE HEAD | --session-halt SLUG OUT | --plan-change SLUG TASK SUMMARY BODY | --no-change SLUG TASK PLAN_VERSION MODE OUT | --session-line MODE MAX_TURNS OUT]');
 }
 
 if (require.main === module) {
@@ -907,4 +910,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { decide, act, dashboardBody, DASHBOARD_FILLS, elapsedText, pullOf, halt, activeSprints, checkNewSprint, manualTests, parseRunTitle, mergedSince, readOpen, noChangeLine, parseNoChange, readNoChange, postNoChange, planChangeTask, sessionRuns, PUBLISHED_STEP, fiveHourReset, usageLimitBody, signInBody, readSessionHalt, sessionLine, PageFull, CAPS };
+module.exports = { decide, act, dashboardBody, DASHBOARD_FILLS, elapsedText, pullOf, halt, activeSprints, checkNewSprint, manualTests, parseRunTitle, mergedSince, readOpen, noChangeLine, parseNoChange, readNoChange, postNoChange, planChangeTask, sessionPlanChange, sessionRuns, PUBLISHED_STEP, fiveHourReset, usageLimitBody, signInBody, readSessionHalt, sessionLine, PageFull, CAPS };
