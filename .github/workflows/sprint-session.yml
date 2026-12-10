@@ -239,8 +239,12 @@ jobs:
       # Pushes and pull requests made with the App token start workflows;
       # ones made with the workflow token start none. At most 5 follow-up
       # issues open per session (estimate: a review rarely routes more), so
-      # a runaway session cannot flood the issue list.
+      # a runaway session cannot flood the issue list. Every plan-change
+      # issue names its task in its title, as planChangeTitle in
+      # scripts/sprint-controller.js writes it, so the sprint dashboard can
+      # show the replan that answers it on that task.
       - name: Publish the session's work
+        id: publish
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
         run: |
@@ -252,7 +256,7 @@ jobs:
             fi
           done
           if [ -f "$OUT/plan-change.md" ]; then
-            gh issue create --label plan-change --title "$(head -n 1 "$OUT/plan-change.md")" \
+            gh issue create --label plan-change --title "Plan change: $SPRINT/$TASK: $(head -n 1 "$OUT/plan-change.md")" \
               --body "$(tail -n +2 "$OUT/plan-change.md")"
           fi
           FOLLOW_UPS=""
@@ -261,7 +265,11 @@ jobs:
           done < <(find "$OUT" -maxdepth 1 -name 'follow-up-*.md' -print0 | sort -z | head -z -n 5)
           if [ ! -f "$OUT/work.bundle" ]; then
             echo "The session made no commit."
-            node scripts/sprint-controller.js --no-change "$SPRINT" "$TASK" "$PLAN_VERSION" "$MODE" "$OUT"
+            POSTED=$(node scripts/sprint-controller.js --no-change "$SPRINT" "$TASK" "$PLAN_VERSION" "$MODE" "$OUT")
+            if [ -n "$POSTED" ]; then
+              echo "$POSTED"
+              echo "published=true" >> "$GITHUB_OUTPUT"
+            fi
             exit 0
           fi
           git fetch -q "$OUT/work.bundle" HEAD
@@ -306,9 +314,17 @@ jobs:
                 --title "$(head -n 1 "$OUT/pull-request.md")" --body "$BODY")
               gh pr merge "$URL" --auto --squash ;;
           esac
+          echo "published=true" >> "$GITHUB_OUTPUT"
           # Each session that publishes to a pull request gets one comment
           # there with its turns and duration, so a retry or conflict session
           # shows beside the run. A failed comment leaves the published work
           # as it is.
           LINE=$(node scripts/sprint-controller.js --session-line "$MODE" "$MAX_TURNS" "$OUT" || true)
           if [ -n "$LINE" ]; then gh pr comment "$BRANCH" --body "$LINE" || echo "The session line was not posted."; fi
+
+      # The sprint controller finds this step by the name PUBLISHED_STEP in
+      # scripts/sprint-controller.js holds, and reads its conclusion as the
+      # session's outcome on the sprint dashboard.
+      - name: Record that the session published its work
+        if: ${{ steps.publish.outputs.published == 'true' }}
+        run: echo "The session published a commit or a no-change result."

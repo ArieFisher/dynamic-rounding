@@ -52,8 +52,12 @@
  * name as a link to its task file, and under each started task's name the
  * whole minutes from its first session to its end (its pull request's merge,
  * or its no-change result) or, while it is not done, to the pass, its
- * session modes, its attempts against the attempt cap, and "no change" for a
- * task done by a no-change result. The last lines hold the task pull
+ * sessions since the last `Sprint halted: <slug>` issue closed with each
+ * one's outcome, and "no change" for a task done by a no-change result. A
+ * replan shows on each task whose plan-change issue was open when the
+ * replan started; every plan-change issue names its task in its title.
+ * A session's outcome is the conclusion of the session workflow's
+ * PUBLISHED_STEP. The last lines hold the task pull
  * requests, the sprint's session, replan, and resume counts against their
  * caps, the sprint's total elapsed time (to the last task's end once the
  * sprint completes, else to the pass), and the plan's pull request. The
@@ -82,9 +86,9 @@
  *   sprint-controller.js --no-change SLUG TASK PLAN_VERSION MODE OUT
  *     Posts the no-change result of TASK at PLAN_VERSION on the pull request
  *     of sprint SLUG's plan, with the text of no-change.md in OUT, a sprint
- *     session's output folder, below its first line. Posts nothing unless
- *     MODE is run and OUT holds no-change.md, no work.bundle, and no
- *     plan-change.md.
+ *     session's output folder, below its first line, and prints one line
+ *     when it posts. Posts and prints nothing unless MODE is run and OUT
+ *     holds no-change.md, no work.bundle, and no plan-change.md.
  *   sprint-controller.js --session-line MODE MAX_TURNS OUT
  *     Prints the line the publish job posts on a session's pull request:
  *     the session's mode, its turns against MAX_TURNS, and its duration,
@@ -127,6 +131,21 @@ class Halt extends Error {}
 const completeTitle = (slug) => `Sprint complete: ${slug}`;
 const haltTitle = (slug) => `Sprint halted: ${slug}`;
 const dashboardTitle = (slug) => `Sprint dashboard: ${slug}`;
+// The publish job of the session workflow titles a plan-change issue it
+// opens the same way, followed by more text.
+const planChangeTitle = (slug, task) => `Plan change: ${slug}/${task}`;
+
+// The task a plan-change issue's title names for sprint slug, or null.
+function planChangeTask(title, slug) {
+  const lead = planChangeTitle(slug, '');
+  if (!(title || '').startsWith(lead)) return null;
+  const match = /^([a-z0-9]+(?:-[a-z0-9]+)*)(?:$|[: ])/.exec(title.slice(lead.length));
+  return match ? match[1] : null;
+}
+
+// The step of the session workflow that runs only when the session's
+// publish job published a commit or a no-change result.
+const PUBLISHED_STEP = 'Record that the session published its work';
 
 // Whether the sprint App's account wrote a comment or an issue. The publish
 // job and the sprint controller write with the App's token, and anyone who
@@ -227,18 +246,20 @@ function readSessionStats(out) {
   }
 }
 
-// facts.tasks maps a task id to { elapsedMs, modes, pull, noChange, attempts }:
-// the time from its first session run to the merge of its pull request or
-// its no-change result, or to the pass while it is not done, the modes of
-// its runs in order, its pull request number, and whether a no-change result
-// made it done; each is null, empty, or false when the task has none. Its
-// attempts are an [attempts, cap] pair. facts.limits holds [count, cap]
-// pairs for sessions, replans, and resumes. facts.planPull is the plan's
-// pull request number or null, and facts.elapsedMs the sprint's time so far.
+// facts.tasks maps a task id to { elapsedMs, sessions, pull, noChange }: the
+// time from its first session run to the merge of its pull request or its
+// no-change result, or to the pass while it is not done; its sessions since
+// the last halt closed, in start order, each a mode and an outcome
+// (published, none, or running); its pull request number; and whether a
+// no-change result made it done. Each is null, empty, or false when the task
+// has none. facts.limits holds [count, cap] pairs for sessions, replans, and
+// resumes. facts.planPull is the plan's pull request number or null, and
+// facts.elapsedMs the sprint's time so far.
 // A label sits inside double quotes in the Mermaid text, so its HTML
 // attributes take single quotes. An issue sits outside the repository's
 // files, so a link holds the full address. GitHub draws the link in its own
 // blue; the comment on DASHBOARD_FILLS holds what that asks of the fills.
+const OUTCOME_MARKS = { published: '✅', none: '❌', running: '…' };
 function dashboardBody(repo, slug, tasks, states, facts) {
   const ofCap = ([count, cap]) => `${count} of ${cap}`;
   const labels = new Map(tasks.map((t) => {
@@ -246,8 +267,9 @@ function dashboardBody(repo, slug, tasks, states, facts) {
     const name = `<a style='text-decoration:underline' href='https://github.com/${repo}/blob/main/${plan.ROOT}${slug}/tasks/${t.id}.md'>${t.id}</a>`;
     if (f.elapsedMs === null) return [t.id, name];
     const lines = [
-      taskTimeText(f.elapsedMs, states.get(t.id) === 'done'), ...(f.modes.length ? [f.modes.join(', ')] : []),
-      `attempts: ${ofCap(f.attempts)}`, ...(f.noChange ? ['no change'] : []),
+      taskTimeText(f.elapsedMs, states.get(t.id) === 'done'),
+      ...(f.sessions.length ? [`sessions: ${f.sessions.map((r) => `${r.mode} ${OUTCOME_MARKS[r.outcome]}`).join('; ')}`] : []),
+      ...(f.noChange ? ['no change'] : []),
     ];
     return [t.id, `<div style='text-align:center'>${name}</div><div style='text-align:left;font-size:10px'>${lines.join('<br/>')}</div>`];
   }));
@@ -262,7 +284,7 @@ function dashboardBody(repo, slug, tasks, states, facts) {
     '- Blue border: every dependency done; the task has not started.',
     '- No fill: waiting on a dependency.',
     '',
-    `A task shows the whole minutes from its first session to the merge of its pull request or its no-change result, or to this pass, marked "...", while it is not done; the mode of each session; and its run and retry sessions at its plan version against the cap. Attempts and session counts start again when a "${haltTitle(slug)}" issue closes; the count of closed usage-limit halts runs from the sprint start.`,
+    `A task shows the whole minutes from its first session to the merge of its pull request or its no-change result, or to this pass, marked "...", while it is not done. Under it, each session since the last "${haltTitle(slug)}" issue closed, in start order: its mode, then ✅ when it published a commit or a no-change result, ❌ when it published neither, or … while it runs. A replan shows on each task whose plan-change issue was open when the replan started. Session counts start again when a "${haltTitle(slug)}" issue closes; the count of closed usage-limit halts runs from the sprint start.`,
     '',
     ...(pulls.length ? ['Task pull requests:', ...pulls, ''] : []),
     `Sprint sessions: ${ofCap(facts.limits.sessions)} in run, retry, or conflict mode; ${ofCap(facts.limits.replans)} in replan mode. Halts for the 5-hour usage limit closed: ${ofCap(facts.limits.resumes)}.`,
@@ -348,7 +370,7 @@ function planPass(s, caps, actions) {
   const dependenciesDone = (task) => task.dependsOn.every((id) => done.has(id));
   const attempts = (task) => runsOf(task, 'run', counted) + runsOf(task, 'retry', counted);
   let dispatched = 0;
-  let replanPending = s.planChangeOpen;
+  let replanPending = s.planChanges.some((i) => i.closed === null);
 
   function dispatch(mode, task, planVersion, branch) {
     if (dispatched >= caps.perPass) return false;
@@ -362,7 +384,7 @@ function planPass(s, caps, actions) {
   }
 
   function planChange(task, reason) {
-    actions.push({ kind: 'plan-change', title: `Plan change: ${s.slug}/${task.id}`, body: reason });
+    actions.push({ kind: 'plan-change', title: planChangeTitle(s.slug, task.id), body: reason });
     replanPending = true;
   }
 
@@ -472,21 +494,25 @@ function planPass(s, caps, actions) {
     return dependenciesDone(t) ? 'ready' : 'waiting';
   };
   const complete = s.tasks.every((t) => done.has(t.id));
+  // A replan answers the plan-change issues open when it starts.
+  const answered = (replan, task) => s.planChanges.some((i) => i.task === task.id && i.created <= replan.created && (i.closed === null || i.closed >= replan.created));
+  const outcome = (r) => (r.active ? 'running' : (r.published ? 'published' : 'none'));
   const facts = {
     tasks: new Map(s.tasks.map((t) => {
-      const sessions = s.runs.filter((r) => r.task === t.id).sort((a, b) => a.created - b.created);
+      const byStart = (a, b) => a.created - b.created;
+      const own = s.runs.filter((r) => r.task === t.id).sort(byStart);
+      const shown = s.runs.filter((r) => r.created >= s.budgetStart && (r.task === t.id || (r.mode === 'replan' && answered(r, t)))).sort(byStart);
       const end = ended.get(t.id);
       const open = s.open.find((p) => readBranch(p.head) && readBranch(p.head).id === t.id);
       return [t.id, {
-        elapsedMs: sessions.length ? Math.max(0, (end ? end.at : s.now) - sessions[0].created) : null,
-        modes: sessions.map((r) => r.mode),
+        elapsedMs: own.length ? Math.max(0, (end ? end.at : s.now) - own[0].created) : null,
+        sessions: shown.map((r) => ({ mode: r.mode, outcome: outcome(r) })),
         pull: end?.pull ?? open?.number ?? null,
         noChange: Boolean(end?.noChange),
-        attempts: [attempts(t), caps.attempts],
       }];
     })),
     // Counts as of the runs GitHub lists at this pass, like each task's
-    // modes, so a session this pass starts shows at the next pass.
+    // sessions, so a session this pass starts shows at the next pass.
     limits: {
       sessions: [sessionsListed, sessionCap],
       replans: [replans, caps.replans],
@@ -640,13 +666,37 @@ async function readNoChange(gh, planPull, appSlug) {
 // the command fails and the run counts as a failed attempt.
 async function postNoChange(gh, slug, task, planVersion, mode, out) {
   const has = (name) => fs.existsSync(path.join(out, name));
-  if (mode !== 'run' || !has('no-change.md') || has('work.bundle') || has('plan-change.md')) return 0;
+  if (mode !== 'run' || !has('no-change.md') || has('work.bundle') || has('plan-change.md')) return false;
   const line = noChangeLine(task, planVersion);
   if (!parseNoChange(line)) throw new plan.CannotRun(`not a task and plan version: ${task} ${planVersion}`);
   const { pull } = startOf('HEAD', slug);
   if (pull === null) throw new plan.CannotRun(`the commit that adds ${plan.ROOT}${slug}/sprint.md names no pull request`);
   await gh.post(`issues/${pull}/comments`, { body: `${line}\n\n${fs.readFileSync(path.join(out, 'no-change.md'), 'utf8')}` });
-  return 0;
+  return true;
+}
+
+// The sprint's session runs since startTime. A completed run since
+// budgetStart, the dashboard's sessions, also holds whether it published its
+// work, read from its jobs: one read per run, and such runs number at most
+// the session cap, the replan cap, and one pass's dispatches, because the
+// pass halts at each cap.
+async function sessionRuns(gh, slug, startTime, budgetStart) {
+  const created = encodeURIComponent(`>=${new Date(startTime).toISOString()}`);
+  const listed = await readPages(gh, `actions/workflows/${SESSION_WORKFLOW}/runs?created=${created}`, 'session runs', 'workflow_runs');
+  const runs = [];
+  for (const r of listed) {
+    const run = parseRunTitle(r.display_title, slug);
+    if (!run) continue;
+    const active = r.status !== 'completed';
+    const at = Date.parse(r.created_at);
+    let published = false;
+    if (!active && at >= budgetStart) {
+      const jobs = await readPages(gh, `actions/runs/${r.id}/jobs`, 'jobs of one session run', 'jobs');
+      published = jobs.some((j) => (j.steps || []).some((step) => step.name === PUBLISHED_STEP && step.conclusion === 'success'));
+    }
+    runs.push({ ...run, active, created: at, published });
+  }
+  return runs;
 }
 
 async function readState(gh, slug, files, appSlug) {
@@ -658,8 +708,11 @@ async function readState(gh, slug, files, appSlug) {
   const haltOf = (i) => ({ number: i.number, title: i.title, body: i.body, created: Date.parse(i.created_at), closed: Date.parse(i.closed_at), app: byApp(i.user, appSlug), comments: i.comments });
   const halts = (await listIssues(gh, LABELS.halt, 'open')).map(haltOf);
   const closedHalts = (await listIssues(gh, LABELS.halt, 'closed', startTime)).map(haltOf).filter((i) => i.title === haltTitle(slug));
-  const created = encodeURIComponent(`>=${new Date(startTime).toISOString()}`);
-  const runs = await readPages(gh, `actions/workflows/${SESSION_WORKFLOW}/runs?created=${created}`, 'session runs', 'workflow_runs');
+  const budgetStart = Math.max(startTime, ...closedHalts.map((i) => i.closed));
+  // An open plan-change issue counts however old it is, as an open halt
+  // issue does.
+  const planChangeOf = (i) => ({ task: planChangeTask(i.title, slug), created: Date.parse(i.created_at), closed: i.closed_at ? Date.parse(i.closed_at) : null });
+  const planChanges = [...await listIssues(gh, LABELS.planChange, 'open'), ...await listIssues(gh, LABELS.planChange, 'closed', startTime)].map(planChangeOf);
   return {
     repo: gh.repo,
     slug,
@@ -670,7 +723,7 @@ async function readState(gh, slug, files, appSlug) {
     startTime,
     planPull,
     now: Date.now(),
-    budgetStart: Math.max(startTime, ...closedHalts.map((i) => i.closed)),
+    budgetStart,
     halts,
     resumes: closedHalts.filter((i) => i.closed >= startTime && haltReset(i, slug) !== null).length,
     // A dashboard is updated after the sprint started, and every closed
@@ -678,14 +731,11 @@ async function readState(gh, slug, files, appSlug) {
     dashboard: (await listIssues(gh, LABELS.dashboard, 'all', startTime))
       .filter((i) => i.title === dashboardTitle(slug))
       .map((i) => ({ number: i.number, body: i.body, state: i.state }))[0] || null,
-    planChangeOpen: (await listIssues(gh, LABELS.planChange, 'open')).length > 0,
+    planChanges,
     noChange: await readNoChange(gh, planPull, appSlug),
     merged: await mergedSince(gh, startTime),
     open: await readOpen(gh, slug, ids),
-    runs: runs.flatMap((r) => {
-      const run = parseRunTitle(r.display_title, slug);
-      return run ? [{ ...run, active: r.status !== 'completed', created: Date.parse(r.created_at) }] : [];
-    }),
+    runs: await sessionRuns(gh, slug, startTime, budgetStart),
     branches: plan.git(['ls-remote', '--heads', 'origin']).split('\n').filter(Boolean)
       .map((line) => line.split('\t')[1].replace(/^refs\/heads\//, '')),
   };
@@ -824,7 +874,10 @@ async function main(argv) {
   }
   if (argv.length === 3 && argv[0] === '--new-sprint') return checkNewSprint(gh, argv[1], argv[2]);
   if (argv.length === 3 && Object.hasOwn(SESSION_HALTS, argv[0])) return halt(gh, argv[1], SESSION_HALTS[argv[0]](argv[2]));
-  if (argv.length === 6 && argv[0] === '--no-change') return postNoChange(gh, ...argv.slice(1));
+  if (argv.length === 6 && argv[0] === '--no-change') {
+    if (await postNoChange(gh, ...argv.slice(1))) console.log(`Posted the no-change result of ${argv[2]} at plan version ${argv[3]}.`);
+    return 0;
+  }
   if (argv.length === 4 && argv[0] === '--session-line') {
     const line = sessionLine(readSessionStats(argv[3]), argv[1], argv[2]);
     if (line) console.log(line);
@@ -843,4 +896,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { decide, act, dashboardBody, DASHBOARD_FILLS, elapsedText, taskTimeText, pullOf, halt, activeSprints, checkNewSprint, manualTests, parseRunTitle, mergedSince, readOpen, noChangeLine, parseNoChange, readNoChange, postNoChange, fiveHourReset, usageLimitBody, signInBody, sessionLine, PageFull, CAPS };
+module.exports = { decide, act, dashboardBody, DASHBOARD_FILLS, elapsedText, taskTimeText, pullOf, halt, activeSprints, checkNewSprint, manualTests, parseRunTitle, mergedSince, readOpen, noChangeLine, parseNoChange, readNoChange, postNoChange, planChangeTask, sessionRuns, PUBLISHED_STEP, fiveHourReset, usageLimitBody, signInBody, sessionLine, PageFull, CAPS };
