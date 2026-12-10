@@ -245,7 +245,7 @@ const PURE_TRAIL_RE = new RegExp(PURE_TRAIL_PATTERN + '$');
 /**
  * The number span of a pure cell: its text with the leading run of format
  * marks and sign characters and the trailing run of format marks and closing
- * bracket left out. The write-back replaces this span alone, so a minus sign
+ * bracket, around at most one final period, left out. The write-back replaces this span alone, so a minus sign
  * or dash, a bracket, a currency sign and its gap, a percent sign, and a plus
  * stay where the page put them. The span never starts with a minus sign (see
  * formatNumber for why). index counts into `text` as given, untrimmed.
