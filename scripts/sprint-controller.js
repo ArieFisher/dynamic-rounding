@@ -30,7 +30,9 @@
  *   attempts        run and retry sessions for the task at its plan version
  *                   since the sprint started or its `Sprint halted: <slug>`
  *                   issue last closed
- *   replan pending  an open plan-change issue
+ *   replan pending  an open plan-change issue; a replan starts unless one
+ *                   runs, has an open pull request, or merged for the next
+ *                   plan version
  *   halted          an open sprint-halt issue
  *   usage-limit halt
  *                   a `Sprint halted: <slug>` issue the sprint App opened
@@ -381,8 +383,13 @@ function planPass(s, caps, actions) {
   }
 
   // 1. A replan answers every open plan-change issue at once. A replan pull
-  // request that fails or conflicts closes, and a new replan runs.
+  // request that fails or conflicts closes, and a new replan runs. GitHub
+  // closes the issues a replan answers about a second after it merges, so a
+  // pass that reads main before the merge can still see them open; a merged
+  // replan for the next plan version then holds the answer, and the pass
+  // starts no task either.
   const replanBranch = plan.replanBranch(s.slug, s.planVersion + 1);
+  const replanMerged = s.merged.some((p) => p.head === replanBranch);
   const replanRunning = s.runs.some((r) => r.active && r.mode === 'replan');
   let replanOpen = false;
   for (const pull of s.open.filter((p) => plan.readReplanBranch(p.head, s.slug) !== null)) {
@@ -394,7 +401,7 @@ function planPass(s, caps, actions) {
       advance(pull);
     }
   }
-  if (replanPending && !replanRunning && !replanOpen) {
+  if (replanPending && !replanRunning && !replanOpen && !replanMerged) {
     if (replans >= caps.replans) {
       throw new Halt(`Sprint sessions in replan mode: ${replans}, the cap. Close this issue to allow ${caps.replans} more.`);
     }
