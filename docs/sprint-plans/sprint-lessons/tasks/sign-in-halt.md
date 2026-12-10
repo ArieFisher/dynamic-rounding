@@ -1,7 +1,6 @@
 ---
 id: sign-in-halt
 branch_prefix: fix
-area: sprint
 plan_version: 1
 ---
 

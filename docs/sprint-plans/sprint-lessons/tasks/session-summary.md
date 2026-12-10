@@ -1,7 +1,7 @@
 ---
 id: session-summary
 branch_prefix: fix
-area: sprint
+depends_on: [replan-race]
 plan_version: 1
 ---
 

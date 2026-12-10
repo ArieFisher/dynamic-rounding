@@ -1,7 +1,7 @@
 ---
 id: dashboard-sessions
 branch_prefix: chore
-area: sprint
+depends_on: [dashboard-look]
 plan_version: 1
 ---
 

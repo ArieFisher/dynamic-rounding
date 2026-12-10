@@ -1,7 +1,7 @@
 ---
 id: replan-race
 branch_prefix: fix
-area: sprint
+depends_on: [sign-in-halt]
 plan_version: 1
 ---
 

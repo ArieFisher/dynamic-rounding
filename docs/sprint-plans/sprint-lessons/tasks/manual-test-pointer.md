@@ -1,7 +1,7 @@
 ---
 id: manual-test-pointer
 branch_prefix: docs
-area: sprint
+depends_on: [session-summary]
 plan_version: 1
 ---
 
