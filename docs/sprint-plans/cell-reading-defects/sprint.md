@@ -1,5 +1,5 @@
 ---
-plan_version: 1
+plan_version: 2
 ---
 
 # Sprint: cell-reading defects
@@ -13,7 +13,7 @@ Two open defects change what a reader sees in a table, each from a different rul
 
 Each fix on the extension is checked on the manual test page in a headless browser, through the test page check, on the section that holds its shape: section 2 for #798 and section 25 for #620. Neither section holds expected values the check can read today, so a first task writes them.
 
-Once this sprint merges, the sign and its period stay, an identifier followed by a period stays as written, stacked years read as years on the extension, Sheets, and the plugin, and the test page check passes on sections 2 and 25.
+Once this sprint merges, the sign and its period stay, an identifier followed by a period stays as written, stacked years read as years on the extension, Sheets, and the plugin, and the test page check passes on sections 2 and 25, each run alone.
 
 ## Out of this sprint
 
@@ -22,6 +22,7 @@ Once this sprint merges, the sign and its period stay, an identifier followed by
 - A year range whose dash ends its first line ("2024–" above "2025"). It shows "2,000–" above "2,000" today and after this sprint, because its first line is not a bare year. #620 states this shape as the consequence of the defect, and it needs the product rule a year range on one line needs.
 - A lone year followed by a period ("2024."). It shows "2,000" today and "2,000." after this sprint, while "2024" stays as written.
 - Stacked numbers that are not years ("125" above "126"). The extension and the plugin round each one, and Sheets holds the cell as an identifier. That difference is outside these two defects.
+- A table pillbox that stays put after a layout shift when one run of the test page check presses a table above it ([#1021](https://github.com/ArieFisher/dynamic-rounding/issues/1021)). Run as `2 25`, the check fails on section 25's grid, whose top edge then sits 23 pixels from its table pillbox against a tolerance of 20. Whether the cause is the table pillbox view's placement or the check is not established. Every task of this sprint runs the check on one section per run, which passes.
 - Python's reading of text. Python passes every text input through unchanged, so #798 does not reach it.
 
 ## Decisions
@@ -39,7 +40,7 @@ Recommended to the product manager on 2026-12-10, except the two that state the 
 
 ### Expected values the test page check can read
 
-The test page check reads a section's expected values from an HTML comment, one `<input> -> <output>` line per cell: the input is the cell's text as the check reads it (the cell's shown text with each whitespace run turned into one space), and the output is the text the cell shows after a press on the table pillbox under the shipped defaults. Section 2 holds no such comment, and section 25's comment holds notes for a person ("125 above 126 -> each rounds, both tables"), which the check reads as cell text no cell holds. The `test-page-expectations` task writes both comments in the form the check reads, from what the cells show on `main`, so the check passes on both sections before either fix. Each fix then adds the lines for its own new cells. Rejected: each fix task writing its section's whole comment, because a failed line would then not show whether its expected value was wrong before the fix or the fix changed the cell.
+The test page check reads a section's expected values from an HTML comment, one `<input> -> <output>` line per cell: the input is the cell's text as the check reads it (the cell's shown text with each whitespace run turned into one space), and the output is the text the cell shows after a press on the table pillbox under the shipped defaults. Section 2 holds no such comment, and section 25's comment holds notes for a person ("125 above 126 -> each rounds, both tables"), which the check reads as cell text no cell holds. The `test-page-expectations` task writes both comments in the form the check reads, from what the cells show on `main`, so the check passes on each section, run alone, before either fix. Each fix then adds the lines for its own new cells. Rejected: each fix task writing its section's whole comment, because a failed line would then not show whether its expected value was wrong before the fix or the fix changed the cell.
 
 ### #798: one rule for where a pure cell's number ends
 
