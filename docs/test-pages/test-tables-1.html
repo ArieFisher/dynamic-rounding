@@ -1157,7 +1157,11 @@
         The Unit price row shows "$0.10", "$4.50 / lb", "$5", and "$1.5m": a
         currency amount that keeps a fraction shows at least two decimals, and
         an amount with a magnitude suffix shows its digits alone. A failure
-        shows "$0.1" or "$4.5 / lb".</p>
+        shows "$0.1" or "$4.5 / lb". The <span class="col">Final period</span>
+        row holds cells that end in a period: "45%.", "1,234 kr.", "(45%.)",
+        and "416 555 1234." show "45%.", "1,000 kr.", "(45%.)", and
+        "416 555 1234.". A failure shows "45", "1,000", "(45)", and
+        "400 550 1,000.".</p>
     </details>
     <!--
       $1000 -> $1,000
@@ -1179,6 +1183,10 @@
       $4.25 / lb -> $4.50 / lb
       $4.80 -> $5
       $1.4m -> $1.5m
+      45%. -> 45%.
+      1,234 kr. -> 1,000 kr.
+      (45%.) -> (45%.)
+      416 555 1234. -> 416 555 1234.
     -->
     <table>
       <thead>
@@ -1225,6 +1233,13 @@
           <td>$4.25 / lb</td>
           <td>$4.80</td>
           <td>$1.4m</td>
+        </tr>
+        <tr>
+          <th scope="row">Final period</th>
+          <td>45%.</td>
+          <td>1,234 kr.</td>
+          <td>(45%.)</td>
+          <td>416 555 1234.</td>
         </tr>
       </tbody>
     </table>

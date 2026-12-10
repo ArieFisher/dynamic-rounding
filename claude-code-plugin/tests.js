@@ -95,6 +95,8 @@ const simplify = (text, settings = DR_DEFAULTS) =>
     ['a year under a label line is no bare year', 'Units<br>2020', 'Units<br>2,000'],
     ['a year outside the bare-year span rounds', '2024<br>2100', '2,000<br>2,000'],
     ['a currency amount and a date on separate lines both change', '$1,234<br>Jun 2020', '$1,000<br>2020'],
+    ['a percent sign and a final period stay', '45%.', '45%.'],
+    ['a currency code and a final period stay', '1,234 kr.', '1,000 kr.'],
     ['a code span holding the tag stays as written', '`2024<br>2025`', '`2024<br>2025`'],
   ]) {
     const text = lines('| a | b |', '| --- | --- |', `| x | ${cellText} |`, '| y | 5 |');

@@ -2369,6 +2369,16 @@ eq('group space: "1 234 USD" is a unit number',
     ['a bracket pair stays outside', '(1 234)', { numStr: '1 234', index: 1 }],
     ['a sign after the digits stays outside', '450 kr', { numStr: '450', index: 0 }],
     ['space-grouped digits form one span', '1 234 567', { numStr: '1 234 567', index: 0 }],
+    ['a final period and the percent sign before it stay outside', '45%.', { numStr: '45', index: 0 }],
+    ['a final period and the currency code before it stay outside', '1,234 kr.', { numStr: '1,234', index: 0 }],
+    ['a final period and the euro sign before it stay outside', '1,234 €.', { numStr: '1,234', index: 0 }],
+    ['a final period after a leading currency sign stays outside', '$1,234.', { numStr: '1,234', index: 1 }],
+    ['a final period stays outside', '1,234.', { numStr: '1,234', index: 0 }],
+    ['a final period inside a closing bracket stays outside', '(45%.)', { numStr: '45', index: 1 }],
+    ['a final period before a closing bracket stays outside', '(1,234).', { numStr: '1,234', index: 1 }],
+    ['a final period after a bracketed code stays outside', '(1,234 kr.)', { numStr: '1,234', index: 1 }],
+    ['a minus sign and a final period stay outside', '-45%.', { numStr: '45', index: 1 }],
+    ['whitespace around a final period stays outside', ' 45%. ', { numStr: '45', index: 1 }],
   ];
   for (const [name, text, expected] of cases) {
     eq('pure number span: ' + name, pureNumberSpan(text), expected);

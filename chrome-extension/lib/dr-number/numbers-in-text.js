@@ -225,14 +225,20 @@ function matchBracketedNumber(text) {
 // A pure cell's leading run: format marks and sign characters, the ASCII
 // plus and minus, the dash class toNumber reads as a minus sign, and the
 // opening bracket of a bracketed number. The trailing run: format marks and
-// the closing bracket. Both are built from the one format-mark list. The
-// identifier reader (identifiers.js) reads the same two runs to test whether
-// an identifier fills its cell, and the redaction function (redact.js) reads
-// the two sign lists for the marks around a range word.
+// the closing bracket, around at most one period, so a sentence's final period
+// stays outside the number span ("45%." keeps its sign). Both are built from
+// the one format-mark list. The identifier reader (identifiers.js) reads the
+// same two runs to test whether an identifier fills its cell, and the
+// redaction function (redact.js) reads the two sign lists for the marks
+// around a range word.
 const LEAD_SIGN_ALTERNATION = '[+\\-(]|' + DASH_CLASS;
 const TRAIL_SIGN_ALTERNATION = '\\)';
 const PURE_LEAD_PATTERN = '(?:' + FORMAT_MARK_ALTERNATION + '|' + LEAD_SIGN_ALTERNATION + ')*';
-const PURE_TRAIL_PATTERN = '(?:' + FORMAT_MARK_ALTERNATION + '|' + TRAIL_SIGN_ALTERNATION + ')*';
+// The run with no period is the one a sign touches a number through: with the
+// period, the sign of the next amount would touch a number that ends a
+// sentence ("Rate 1.25. $5 fee").
+const PURE_TRAIL_MARKS_PATTERN = '(?:' + FORMAT_MARK_ALTERNATION + '|' + TRAIL_SIGN_ALTERNATION + ')*';
+const PURE_TRAIL_PATTERN = PURE_TRAIL_MARKS_PATTERN + '(?:\\.' + PURE_TRAIL_MARKS_PATTERN + ')?';
 const PURE_LEAD_RE = new RegExp('^' + PURE_LEAD_PATTERN);
 const PURE_TRAIL_RE = new RegExp(PURE_TRAIL_PATTERN + '$');
 
@@ -266,7 +272,7 @@ const CURRENCY_TOKEN = '(?:' + CURRENCY_SIGN_ALTERNATION + '|' + CURRENCY_CODE_T
 const SUFFIX_TOKEN = ' ?(?:' + MAGNITUDE_SUFFIX_ALTERNATION + ')';
 const SUFFIX_AFTER_DIGITS = '(?:' + SUFFIX_TOKEN + ')?';
 // A number with the marks it carries on either side.
-const MARKED_NUMBER = PURE_LEAD_PATTERN + DIGIT_RUN_PATTERN + SUFFIX_AFTER_DIGITS + PURE_TRAIL_PATTERN;
+const MARKED_NUMBER = PURE_LEAD_PATTERN + DIGIT_RUN_PATTERN + SUFFIX_AFTER_DIGITS + PURE_TRAIL_MARKS_PATTERN;
 // The trailing and leading runs on either side already match whitespace, so
 // the join holds no whitespace run of its own, only the one character that
 // sets "to" apart as a word. With a second place for the same whitespace,
@@ -277,17 +283,14 @@ const RANGE_JOIN = '(?:-|' + DASH_CLASS + '|\\s' + RANGE_WORD + '(?=\\s))';
 // The sign before the digits: in the number's own leading run, or before the
 // range's far end, or after it (that end's trailing run then holds the sign).
 const signBeforeDigitsRe = (sign) => new RegExp(sign +
-  '(?:(?:' + MARKED_NUMBER + '|' + PURE_TRAIL_PATTERN + ')' + RANGE_JOIN + ')?' + PURE_LEAD_PATTERN + '$');
+  '(?:(?:' + MARKED_NUMBER + '|' + PURE_TRAIL_MARKS_PATTERN + ')' + RANGE_JOIN + ')?' + PURE_LEAD_PATTERN + '$');
 // The sign after the digits: in the number's own trailing run, or after the
 // range's far end, or before it (that end's leading run then holds the sign).
-const signAfterDigitsRe = (sign) => new RegExp('^' + SUFFIX_AFTER_DIGITS + PURE_TRAIL_PATTERN +
+const signAfterDigitsRe = (sign) => new RegExp('^' + SUFFIX_AFTER_DIGITS + PURE_TRAIL_MARKS_PATTERN +
   '(?:' + RANGE_JOIN + '(?:' + MARKED_NUMBER + '|' + PURE_LEAD_PATTERN + '))?' + sign);
 const CURRENCY_BEFORE_RE = signBeforeDigitsRe(CURRENCY_TOKEN);
 const CURRENCY_AFTER_RE = signAfterDigitsRe(CURRENCY_TOKEN);
 const PERCENT_AFTER_RE = signAfterDigitsRe('%');
-// A pure cell whose trailing run stops short of its end ("45%.", "1,234 kr.")
-// holds its sign inside its number span, so a sign there touches too.
-const CURRENCY_INSIDE_RE = new RegExp(CURRENCY_TOKEN);
 
 /**
  * True when a currency sign or code touches the number's digits. `match` is a
@@ -301,7 +304,7 @@ function touchesCurrencySign(text, match) {
   const cut = text.slice(start, match.index);
   const before = start > 0 && /[A-Za-z]/.test(text[start - 1]) ? cut.replace(/^[A-Za-z]+/, '') : cut;
   const after = text.slice(match.index + match.numStr.length);
-  return CURRENCY_BEFORE_RE.test(before) || CURRENCY_AFTER_RE.test(after) || CURRENCY_INSIDE_RE.test(match.numStr);
+  return CURRENCY_BEFORE_RE.test(before) || CURRENCY_AFTER_RE.test(after);
 }
 
 /**
