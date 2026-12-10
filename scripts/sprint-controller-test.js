@@ -505,10 +505,7 @@ if (!runName) {
   for (const [name, title, slug, expected] of TITLE_CASES) expectEqual(name, parseRunTitle(title, slug), expected);
 }
 
-// ## Halt files the session workflow writes from a session's output
-// Each row: the session step's outcome, the session's result, its standard
-// error, and the halt files the detection step writes, with their text. The
-// step runs under the shell GitHub runs a step in.
+// The run script of the session workflow's step of that name, or null.
 const workflowStep = (text, name) => {
   const lines = text.split('\n');
   const start = lines.findIndex((line) => line.trim() === `- name: ${name}`);
@@ -522,6 +519,25 @@ const workflowStep = (text, name) => {
   }
   return body.join('\n');
 };
+// Runs a step's script under the shell GitHub runs a step in, with
+// RUNNER_TEMP holding files, a map from a path to its text. Returns what the
+// step printed and the files it left in the output folder.
+function runStep(script, files, env = {}) {
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'sprint-step-'));
+  const out = path.join(temp, 'sprint-out');
+  fs.mkdirSync(out);
+  for (const [file, text] of Object.entries(files)) fs.writeFileSync(path.join(temp, file), text);
+  fs.writeFileSync(path.join(temp, 'step.sh'), script);
+  const printed = childProcess.execFileSync('bash', ['--noprofile', '--norc', '-eo', 'pipefail', path.join(temp, 'step.sh')], {
+    env: { ...process.env, RUNNER_TEMP: temp, ...env }, encoding: 'utf8',
+  });
+  const left = Object.fromEntries(fs.readdirSync(out).sort().map((f) => [f, fs.readFileSync(path.join(out, f), 'utf8')]));
+  fs.rmSync(temp, { recursive: true });
+  return { printed, left };
+}
+// ## Halt files the session workflow writes from a session's output
+// Each row: the session step's outcome, the session's result, its standard
+// error, and the halt files the detection step writes, with their text.
 const detectHalt = workflowStep(session, 'Detect a usage limit or a failed sign-in');
 if (!detectHalt) {
   fail('session workflow halt detection step: found', 'no step of that name with a run script');
@@ -541,19 +557,27 @@ if (!detectHalt) {
     ['session step passed with a 401 in its result: no file', 'success', result({ is_error: true, api_error_status: 401, result: SIGN_IN_MESSAGE }), '', {}],
   ];
   for (const [name, outcome, json, err, expected] of HALT_FILE_CASES) {
-    const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'sprint-halt-files-'));
-    fs.mkdirSync(path.join(temp, 'sprint-out'));
-    fs.writeFileSync(path.join(temp, 'session.json'), json);
-    fs.writeFileSync(path.join(temp, 'session.err'), err);
-    fs.writeFileSync(path.join(temp, 'step.sh'), detectHalt);
-    childProcess.execFileSync('bash', ['--noprofile', '--norc', '-eo', 'pipefail', path.join(temp, 'step.sh')], {
-      env: { ...process.env, RUNNER_TEMP: temp, OUTCOME: outcome }, stdio: 'ignore',
-    });
-    const out = path.join(temp, 'sprint-out');
-    const written = Object.fromEntries(fs.readdirSync(out).sort().map((f) => [f, fs.readFileSync(path.join(out, f), 'utf8')]));
-    fs.rmSync(temp, { recursive: true });
-    expectEqual(name, written, expected);
+    expectEqual(name, runStep(detectHalt, { 'session.json': json, 'session.err': err }, { OUTCOME: outcome }).left, expected);
   }
+}
+
+// ## Summary the session workflow prints after the session step
+// Each row: the text of summary.md, or null for no file, and the output.
+const printSummary = workflowStep(session, 'Print the session\'s summary');
+if (!printSummary) {
+  fail('session workflow summary step: found', 'no step of that name with a run script');
+} else {
+  const SUMMARY_CASES = [
+    ['summary written: printed', 'Merged the fix.\n', 'Merged the fix.\n'],
+    ['no summary: one line', null, 'The session wrote no summary.md.\n'],
+  ];
+  for (const [name, text, expected] of SUMMARY_CASES) {
+    expectEqual(name, runStep(printSummary, text === null ? {} : { 'sprint-out/summary.md': text }).printed, expected);
+  }
+  const ifOf = (name) => (new RegExp(`- name: ${name}\\n +if: (.+)\\n`).exec(session) || [])[1];
+  expectEqual('summary step: runs whether the session step passed or failed', ifOf('Print the session\'s summary'), '${{ !cancelled() }}');
+  expectEqual('summary step: after the session step',
+    session.indexOf('- name: Run the session') < session.indexOf('- name: Print the session\'s summary'), true);
 }
 
 // ## GitHub calls of each action

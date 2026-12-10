@@ -138,6 +138,15 @@ jobs:
           cat "$RUNNER_TEMP/session.json"
           exit "$status"
 
+      # The JSON result holds the last turn alone. A session can end on a
+      # later short turn, such as a timer it set firing after its work is
+      # done, so the session also writes its own summary to a file.
+      - name: Print the session's summary
+        if: ${{ !cancelled() }}
+        run: |
+          SUMMARY="$RUNNER_TEMP/sprint-out/summary.md"
+          if [ -f "$SUMMARY" ]; then cat "$SUMMARY"; else echo "The session wrote no summary.md."; fi
+
       # Two failures halt the sprint, because each session started after one
       # fails the same way: a session stopped by the Claude usage limit, and
       # a session that could not sign in to Claude. Each did no work, so the
