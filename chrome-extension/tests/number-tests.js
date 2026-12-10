@@ -274,6 +274,29 @@ for (const [input, isDate, name] of FIND_DATES_CASES) {
   eq(`findDates: ${name}`, findDates(input) !== null, isDate);
 }
 
+// --- A text whose every non-blank line is a bare year holds one date per line ---
+
+(function stackedBareYears() {
+  const cases = [
+    // [input, [start, end] of each bare year, or null for no bare year]
+    ['2024\n2025', [[0, 4], [5, 9]]],
+    ['2024\n\n2025', [[0, 4], [6, 10]]],
+    ['1999\n2000\n2001', [[0, 4], [5, 9], [10, 14]]],
+    ['2024*\n2025*', [[0, 4], [6, 10]]],
+    ['2024\n*', [[0, 4]]],
+    ['Units\n2020', null],
+    ['2024\n2100', null],
+    ['FY 2024', null],
+    ['2024-2025', null],
+    ['2024\u2013\n2025', null],
+  ];
+  for (const [input, spans] of cases) {
+    const dates = findDates(input);
+    eq(`stacked bare years: ${JSON.stringify(input)}`,
+      dates && dates.map((d) => [d.start, d.end]), spans);
+  }
+})();
+
 // --- A cell's position and the first-row and first-column switches determine its exclusion ---
 
 (function exclusionByPosition() {
@@ -551,6 +574,7 @@ eq('roundDateText: "2020-13-45" stays as written', roundDateText('2020-13-45', '
     ['1899', '2,000'],
     ['2099', '2090'],
     ['2100', '2,000'],
+    ['2024\n2025', '2020\n2020'],
   ];
   for (const [text, expected] of cases) {
     eq(`bare year: "${text}" at decade becomes "${expected}"`,
@@ -2345,6 +2369,16 @@ eq('group space: "1 234 USD" is a unit number',
     ['a bracket pair stays outside', '(1 234)', { numStr: '1 234', index: 1 }],
     ['a sign after the digits stays outside', '450 kr', { numStr: '450', index: 0 }],
     ['space-grouped digits form one span', '1 234 567', { numStr: '1 234 567', index: 0 }],
+    ['a final period and the percent sign before it stay outside', '45%.', { numStr: '45', index: 0 }],
+    ['a final period and the currency code before it stay outside', '1,234 kr.', { numStr: '1,234', index: 0 }],
+    ['a final period and the euro sign before it stay outside', '1,234 €.', { numStr: '1,234', index: 0 }],
+    ['a final period after a leading currency sign stays outside', '$1,234.', { numStr: '1,234', index: 1 }],
+    ['a final period stays outside', '1,234.', { numStr: '1,234', index: 0 }],
+    ['a final period inside a closing bracket stays outside', '(45%.)', { numStr: '45', index: 1 }],
+    ['a final period before a closing bracket stays outside', '(1,234).', { numStr: '1,234', index: 1 }],
+    ['a final period after a bracketed code stays outside', '(1,234 kr.)', { numStr: '1,234', index: 1 }],
+    ['a minus sign and a final period stay outside', '-45%.', { numStr: '45', index: 1 }],
+    ['whitespace around a final period stays outside', ' 45%. ', { numStr: '45', index: 1 }],
   ];
   for (const [name, text, expected] of cases) {
     eq('pure number span: ' + name, pureNumberSpan(text), expected);

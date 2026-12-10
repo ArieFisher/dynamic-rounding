@@ -618,21 +618,27 @@ function matchBracketedNumber(text) {
 // A pure cell's leading run: format marks and sign characters, the ASCII
 // plus and minus, the dash class toNumber reads as a minus sign, and the
 // opening bracket of a bracketed number. The trailing run: format marks and
-// the closing bracket. Both are built from the one format-mark list. The
-// identifier reader (identifiers.js) reads the same two runs to test whether
-// an identifier fills its cell, and the redaction function (redact.js) reads
-// the two sign lists for the marks around a range word.
+// the closing bracket, around at most one period, so a sentence's final period
+// stays outside the number span ("45%." keeps its sign). Both are built from
+// the one format-mark list. The identifier reader (identifiers.js) reads the
+// same two runs to test whether an identifier fills its cell, and the
+// redaction function (redact.js) reads the two sign lists for the marks
+// around a range word.
 const LEAD_SIGN_ALTERNATION = '[+\\-(]|' + DASH_CLASS;
 const TRAIL_SIGN_ALTERNATION = '\\)';
 const PURE_LEAD_PATTERN = '(?:' + FORMAT_MARK_ALTERNATION + '|' + LEAD_SIGN_ALTERNATION + ')*';
-const PURE_TRAIL_PATTERN = '(?:' + FORMAT_MARK_ALTERNATION + '|' + TRAIL_SIGN_ALTERNATION + ')*';
+// The run with no period is the one a sign touches a number through: with the
+// period, the sign of the next amount would touch a number that ends a
+// sentence ("Rate 1.25. $5 fee").
+const PURE_TRAIL_MARKS_PATTERN = '(?:' + FORMAT_MARK_ALTERNATION + '|' + TRAIL_SIGN_ALTERNATION + ')*';
+const PURE_TRAIL_PATTERN = PURE_TRAIL_MARKS_PATTERN + '(?:\\.' + PURE_TRAIL_MARKS_PATTERN + ')?';
 const PURE_LEAD_RE = new RegExp('^' + PURE_LEAD_PATTERN);
 const PURE_TRAIL_RE = new RegExp(PURE_TRAIL_PATTERN + '$');
 
 /**
  * The number span of a pure cell: its text with the leading run of format
  * marks and sign characters and the trailing run of format marks and closing
- * bracket left out. The write-back replaces this span alone, so a minus sign
+ * bracket, around at most one final period, left out. The write-back replaces this span alone, so a minus sign
  * or dash, a bracket, a currency sign and its gap, a percent sign, and a plus
  * stay where the page put them. The span never starts with a minus sign (see
  * formatNumber for why). index counts into `text` as given, untrimmed.
@@ -659,7 +665,7 @@ const CURRENCY_TOKEN = '(?:' + CURRENCY_SIGN_ALTERNATION + '|' + CURRENCY_CODE_T
 const SUFFIX_TOKEN = ' ?(?:' + MAGNITUDE_SUFFIX_ALTERNATION + ')';
 const SUFFIX_AFTER_DIGITS = '(?:' + SUFFIX_TOKEN + ')?';
 // A number with the marks it carries on either side.
-const MARKED_NUMBER = PURE_LEAD_PATTERN + DIGIT_RUN_PATTERN + SUFFIX_AFTER_DIGITS + PURE_TRAIL_PATTERN;
+const MARKED_NUMBER = PURE_LEAD_PATTERN + DIGIT_RUN_PATTERN + SUFFIX_AFTER_DIGITS + PURE_TRAIL_MARKS_PATTERN;
 // The trailing and leading runs on either side already match whitespace, so
 // the join holds no whitespace run of its own, only the one character that
 // sets "to" apart as a word. With a second place for the same whitespace,
@@ -670,17 +676,14 @@ const RANGE_JOIN = '(?:-|' + DASH_CLASS + '|\\s' + RANGE_WORD + '(?=\\s))';
 // The sign before the digits: in the number's own leading run, or before the
 // range's far end, or after it (that end's trailing run then holds the sign).
 const signBeforeDigitsRe = (sign) => new RegExp(sign +
-  '(?:(?:' + MARKED_NUMBER + '|' + PURE_TRAIL_PATTERN + ')' + RANGE_JOIN + ')?' + PURE_LEAD_PATTERN + '$');
+  '(?:(?:' + MARKED_NUMBER + '|' + PURE_TRAIL_MARKS_PATTERN + ')' + RANGE_JOIN + ')?' + PURE_LEAD_PATTERN + '$');
 // The sign after the digits: in the number's own trailing run, or after the
 // range's far end, or before it (that end's leading run then holds the sign).
-const signAfterDigitsRe = (sign) => new RegExp('^' + SUFFIX_AFTER_DIGITS + PURE_TRAIL_PATTERN +
+const signAfterDigitsRe = (sign) => new RegExp('^' + SUFFIX_AFTER_DIGITS + PURE_TRAIL_MARKS_PATTERN +
   '(?:' + RANGE_JOIN + '(?:' + MARKED_NUMBER + '|' + PURE_LEAD_PATTERN + '))?' + sign);
 const CURRENCY_BEFORE_RE = signBeforeDigitsRe(CURRENCY_TOKEN);
 const CURRENCY_AFTER_RE = signAfterDigitsRe(CURRENCY_TOKEN);
 const PERCENT_AFTER_RE = signAfterDigitsRe('%');
-// A pure cell whose trailing run stops short of its end ("45%.", "1,234 kr.")
-// holds its sign inside its number span, so a sign there touches too.
-const CURRENCY_INSIDE_RE = new RegExp(CURRENCY_TOKEN);
 
 /**
  * True when a currency sign or code touches the number's digits. `match` is a
@@ -694,7 +697,7 @@ function touchesCurrencySign(text, match) {
   const cut = text.slice(start, match.index);
   const before = start > 0 && /[A-Za-z]/.test(text[start - 1]) ? cut.replace(/^[A-Za-z]+/, '') : cut;
   const after = text.slice(match.index + match.numStr.length);
-  return CURRENCY_BEFORE_RE.test(before) || CURRENCY_AFTER_RE.test(after) || CURRENCY_INSIDE_RE.test(match.numStr);
+  return CURRENCY_BEFORE_RE.test(before) || CURRENCY_AFTER_RE.test(after);
 }
 
 /**
@@ -871,14 +874,22 @@ const DATE_SHAPES = [
   },
 ];
 
-// Bare year: 2020 (1900–2099), the whole text apart from whitespace,
-// superscript digits, and footnote markers. The anchors to the whole text keep
+// Bare year: 2020 (1900–2099), the whole line apart from whitespace,
+// superscript digits, and footnote markers. The anchors to the whole line keep
 // "Sales: 2020", "$2,020.00", and "version 2020.1.3" from reading as dates.
+// A text reads bare years only when it is one bare year or every non-blank
+// line of it is one, so "2024" above "2025" reads as two years while "Units"
+// above "2020" reads as none, where 2020 can be a count.
 const BARE_YEAR_RE = new RegExp(`^${DATE_NOISE_CLASS}*${YEAR}${DATE_NOISE_CLASS}*$`, 'id');
+
+// A line of whitespace, superscript digits, and footnote markers alone counts
+// as blank, so a marker on its own line after a year keeps the year bare.
+const NOISE_ONLY_RE = new RegExp(`^${DATE_NOISE_CLASS}*$`);
 
 /**
  * Find every date in a cell's text, left to right: each match of a shape
- * in DATE_SHAPES, or else a bare year as the whole text. Each date is a date
+ * in DATE_SHAPES, or else a bare year on each line of a text whose every
+ * non-blank line is one. Each date is a date
  * with a known reading (see knownDate), an all-numeric date (see the
  * all-numeric shape), or an impossible date ("2020-13-45"):
  * { impossible: true, start, end }. findDates reads the text it is given
@@ -900,14 +911,24 @@ function findDates(text) {
     dates.push(shape.read(m) || { impossible: true, start: m.index, end: readTo });
   }
   if (dates.length > 0) return dates;
-  const bare = BARE_YEAR_RE.exec(text);
-  if (bare) {
-    const y = parseInt(bare.groups.year, 10);
-    if (y >= 1900 && y <= 2099) {
-      return [knownDate(y, null, undefined, startOf(bare, 'year'), endOf(bare, 'year'), null)];
-    }
+  return findBareYears(text);
+}
+
+// One date per line of a text whose every non-blank line is a bare year from
+// 1900 to 2099, or null.
+function findBareYears(text) {
+  const years = [];
+  let lineStart = 0;
+  for (const line of text.split('\n')) {
+    const offset = lineStart;
+    lineStart += line.length + 1;
+    if (NOISE_ONLY_RE.test(line)) continue;
+    const bare = BARE_YEAR_RE.exec(line);
+    const y = bare && parseInt(bare.groups.year, 10);
+    if (!bare || y < 1900 || y > 2099) return null;
+    years.push(knownDate(y, null, undefined, offset + startOf(bare, 'year'), offset + endOf(bare, 'year'), null));
   }
-  return null;
+  return years.length > 0 ? years : null;
 }
 
 // True for an all-numeric date whose day the column post-pass has yet to
@@ -1556,8 +1577,8 @@ const valuesRead = ({ isoPairs, dates, times }) =>
  *
  * findDates reads a bare year only when the text holds nothing else, so a
  * year beside a held date ("<a>2023-01-01</a> 2024") reads only once the held
- * values are blanked. That second read runs once: a bare year fills the text,
- * so no third value can follow it.
+ * values are blanked. That second read runs once: bare years fill the text,
+ * so no third value can follow them.
  */
 function readDatesAndTimesHoldingRanges(text, heldRanges) {
   const isInHeldRange = (v) => overlapsMaskedRange(heldRanges, v.start, v.end);
@@ -1910,7 +1931,7 @@ const SHEETS_LADDER_OPTIONS = Object.freeze({
  * [MODE 1] single value: =ROUND_DYNAMIC(value, [offset])
  * [MODE 2] dataset: =ROUND_DYNAMIC(range, [offset_top], [offset_other], [num_top])
  * [INSTRUCTIONS] HTTPS://github.com/ArieFisher/dynamic-rounding
- * [VERSION] 0.6.23
+ * [VERSION] 0.6.24
  *
  * @param {number|Array} values The value or range of values to round.
  * @param {number} offset_top The OoM offset for the single value, or, the numbers in the largest order of magnitude of a dataset (default -0.5).

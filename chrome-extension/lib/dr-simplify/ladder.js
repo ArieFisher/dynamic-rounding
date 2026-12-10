@@ -67,8 +67,8 @@ const valuesRead = ({ isoPairs, dates, times }) =>
  *
  * findDates reads a bare year only when the text holds nothing else, so a
  * year beside a held date ("<a>2023-01-01</a> 2024") reads only once the held
- * values are blanked. That second read runs once: a bare year fills the text,
- * so no third value can follow it.
+ * values are blanked. That second read runs once: bare years fill the text,
+ * so no third value can follow them.
  */
 function readDatesAndTimesHoldingRanges(text, heldRanges) {
   const isInHeldRange = (v) => overlapsMaskedRange(heldRanges, v.start, v.end);

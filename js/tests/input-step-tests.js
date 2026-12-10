@@ -139,9 +139,14 @@ module.exports = function runSheetsLadder(h) {
         ['time text with seconds', '14:05:30'],
         ['a date and time', '2024-06-15T10:30:00'],
         ['a bare year typed as text', '2020'],
+        ['a bare year on each of two lines', '2024\n2025'],
+        ['a bare year with a footnote marker on each of two lines', '2024*\n2025*'],
         ['a code with a leading zero', '0012345678'],
+        ['digit groups split by whitespace with a final period', '416 555 1234.'],
     ];
     for (const [label, input] of unchanged) everyKind(`${label} "${input}" stays`, input, input);
+    bothModes('text', 'a pure cell "45%." keeps its sign and period', '45%.', '45%.');
+    bothModes('text', 'a pure cell "1,234 kr." keeps its code and period', '1,234 kr.', '1,000 kr.');
     everyKind('a year inside text "Q3 2020" rounds', 'Q3 2020', 'Q3 2,000');
     everyKind('inside text, a phone number keeps its digits and the other number rounds',
         'Call 416-555-1234 about 1,613,245 units', 'Call 416-555-1234 about 1,500,000 units');

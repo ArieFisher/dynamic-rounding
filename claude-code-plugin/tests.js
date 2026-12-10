@@ -44,8 +44,8 @@ const simplify = (text, settings = DR_DEFAULTS) =>
     [[0, 0, 'Item'], [0, 1, 'Revenue'], [1, 0, 'Item 12'], [1, 1, '4,236,000'], [2, 0, 'Item 7'], [2, 1, '8,120']]);
   eq('adapter: each cell\'s start is the position of its text in the whole text',
     cells.every((cell) => text.slice(cell.start, cell.start + cell.text.length) === cell.text), true);
-  eq('adapter: a cell carries its text, row, column, start, and markup ranges, and nothing else',
-    Object.keys(cells[0]).sort(), ['columnIndex', 'markupRanges', 'rowIndex', 'start', 'text']);
+  eq('adapter: a cell carries its text, row, column, start, markup ranges, and digitsSpanPieces, and nothing else',
+    Object.keys(cells[0]).sort(), ['columnIndex', 'digitsSpanPieces', 'markupRanges', 'rowIndex', 'start', 'text']);
 })();
 
 (function adapter_marksLinksImagesAndCodeSpans() {
@@ -65,6 +65,47 @@ const simplify = (text, settings = DR_DEFAULTS) =>
   ]) {
     eq(`adapter: ${name}`, spans(cellText), expected);
   }
+})();
+
+(function adapter_presentsBrTagsAsLineBreaks() {
+  const cellOf = (cellText) => markdownTables(lines('| a | b |', '| --- | --- |', `| x |${cellText}|`))[0][3];
+  for (const [name, cellText, expectedText, expectedPieces] of [
+    ['<br>', ' 2024<br>2025 ', ' 2024\n   2025 ', true],
+    ['<br/>', ' 2024<br/>2025 ', ' 2024\n    2025 ', true],
+    ['<BR /> in capitals', ' 2024<BR />2025 ', ' 2024\n     2025 ', true],
+    ['a tag with digits on one side only', ' Units<br>2020 ', ' Units\n   2020 ', false],
+    ['a tag inside a code span stays as written', ' `2024<br>2025` ', ' `2024<br>2025` ', false],
+    ['a tag inside a link stays as written', ' [2024<br>2025](x) ', ' [2024<br>2025](x) ', false],
+  ]) {
+    const cell = cellOf(cellText);
+    eq(`adapter: a cell with ${name} presents its text`, cell.text, expectedText);
+    eq(`adapter: a cell with ${name} keeps its length`, cell.text.length, cellText.length);
+    eq(`adapter: a cell with ${name} states whether its digits sit in more than one text piece`,
+      cell.digitsSpanPieces, expectedPieces);
+  }
+})();
+
+(function textTable_brTagsSeparateTextPieces() {
+  for (const [name, cellText, expected] of [
+    ['<br> between years stays as written', '2024<br>2025', '2024<br>2025'],
+    ['<br/> between years stays as written', '2024<br/>2025', '2024<br/>2025'],
+    ['<BR /> between years stays as written', '2024<BR />2025', '2024<BR />2025'],
+    ['a date written across the tag stays as written', 'June 21,<br>2020', 'June 21,<br>2020'],
+    ['a number on each side of the tag rounds', '125<br>126', '150<br>150'],
+    ['a year under a label line is no bare year', 'Units<br>2020', 'Units<br>2,000'],
+    ['a year outside the bare-year span rounds', '2024<br>2100', '2,000<br>2,000'],
+    ['a currency amount and a date on separate lines both change', '$1,234<br>Jun 2020', '$1,000<br>2020'],
+    ['a percent sign and a final period stay', '45%.', '45%.'],
+    ['a currency code and a final period stay', '1,234 kr.', '1,000 kr.'],
+    ['a code span holding the tag stays as written', '`2024<br>2025`', '`2024<br>2025`'],
+  ]) {
+    const text = lines('| a | b |', '| --- | --- |', `| x | ${cellText} |`, '| y | 5 |');
+    eq(`text table step: ${name}`, simplify(text).split('\n')[2], `| x | ${expected} |`);
+  }
+  const many = lines('| a | b |', '| --- | --- |', `| x | ${'2024<br>'.repeat(5000)}2025 |`);
+  const started = Date.now();
+  eq('text table step: a cell of 5,000 stacked years stays as written', simplify(many), many);
+  eq('text table step: a cell of 5,000 stacked years runs in under one second', Date.now() - started < 1000, true);
 })();
 
 (function adapter_tableEndsAtTheFirstLineWithNoPipe() {
