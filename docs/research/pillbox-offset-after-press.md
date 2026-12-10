@@ -8,9 +8,9 @@ The table pillbox view is at fault. The fix is a change to the table pillbox vie
 
 ## Answers
 
-1. **Does the grid's table pillbox sit off its spot, and for how long?** Yes. It sits 23 pixels below its spot and stays there until the next scroll or window resize. A 1-pixel scroll puts it back at 3 pixels. Found by a Playwright run that waited 6 seconds with no page calls, in headless Chromium: the offset held at 6 seconds. I did not run a headed browser; headless draws the same layout.
-2. **Does the view run its placement checks after the layout shift?** No. The view schedules a placement check only inside a reposition, and nothing repositions after the shift, so no check runs. Found by reading `schedulePlacementChecks` and its one caller. The `spot-mismatch` check would not catch it anyway: it compares the drawn dot with the view's last computed spot, not with the table's current spot.
-3. **Does the check read the spot the same way the view computes it?** Yes, within its tolerance. The check measures the dot's center against the table's top-right corner, and the view's spot is that corner less 3 pixels across and plus 3 down; a correctly placed dot reads (-3, 3). Found by comparing `findPillbox` with `computeTablePillboxPlacement`, and by reading (-3, 3) after a scroll.
+1. **Does the grid's table pillbox sit off its spot, and for how long?** Yes. It sits 23 pixels below its spot and stays there until the next scroll or window resize. A 1-pixel scroll puts it back at 3 pixels. How found: headless Chromium run, offset read after 6 seconds. A headed browser was not run.
+2. **Does the view run its placement checks after the layout shift?** No. The view schedules a placement check only inside a reposition, and nothing repositions after the shift, so no check runs. How found: read `schedulePlacementChecks` and its caller. The `spot-mismatch` check would not catch it anyway: it compares the drawn dot with the view's last computed spot, not with the table's current spot.
+3. **Does the check read the spot the same way the view computes it?** Yes, within its tolerance. The check measures the dot's center against the table's top-right corner, and the view's spot is that corner less 3 pixels across and plus 3 down; a correctly placed dot reads (-3, 3). How found: compared both functions; read (-3, 3) after scrolling.
 
 ## Cause
 
