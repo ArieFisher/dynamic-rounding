@@ -19,7 +19,7 @@ const path = require('path');
 
 const {
   decide, act, dashboardBody, DASHBOARD_FILLS, elapsedText, taskTimeText, pullOf, halt, activeSprints, checkNewSprint, manualTests, parseRunTitle, mergedSince, readOpen,
-  noChangeLine, parseNoChange, readNoChange, postNoChange, planChangeTask, sessionRuns, PUBLISHED_STEP, fiveHourReset, usageLimitBody, signInBody, sessionLine, PageFull, CAPS,
+  noChangeLine, parseNoChange, readNoChange, postNoChange, planChangeTask, sessionRuns, PUBLISHED_STEP, fiveHourReset, usageLimitBody, signInBody, readSessionHalt, sessionLine, PageFull, CAPS,
 } = require('./sprint-controller.js');
 
 const WORKFLOWS = path.join(__dirname, '..', '.github', 'workflows');
@@ -44,8 +44,9 @@ const MINUTE = 60000;
 const merged = (head, fields = {}) => ({ number: 1, head, body: '', labels: [], mergedAt: T + 30 * MINUTE, ...fields });
 const pull = (head, fields = {}) => ({ number: 7, head, created: 5, nodeId: 'N7', draft: false, autoMerge: true, mergeableState: 'blocked', failed: false, ...fields });
 const run = (taskId, mode = 'run', fields = {}) => ({ mode, task: taskId, planVersion: 1, active: false, created: 10, published: false, ...fields });
+const issueFor = (taskId, created, closed = null) => ({ task: taskId, created, closed });
 // An open plan-change issue that names no task of the sprint.
-const PLAN_CHANGE = { task: null, created: 5, closed: null };
+const PLAN_CHANGE = issueFor(null, 5);
 const runs = (n, taskId, mode) => Array.from({ length: n }, () => run(taskId, mode));
 const noChange = (taskId, fields = {}) => ({ task: taskId, planVersion: 1, created: T + 30 * MINUTE, ...fields });
 // A usage-limit halt opened at 14:59 UTC, whose limit resets
@@ -426,6 +427,8 @@ expectEqual('a task done by a no-change result: time, session, and "no change" u
 // ## Sprint dashboard node of one task
 // Each row: the task's state, its facts, its node's text, and its fill, or
 // null for Mermaid's own.
+// The label of task id's node in a dashboard body.
+const nodeOf = (body, id) => new RegExp(`^ {2}t_${id.replace(/-/g, '_')}\\["(.*)"\\]$`, 'm').exec(body)[1];
 const NODE_CASES = [
   ['done task: time ends with a period, pale green fill', 'done', { elapsedMs: 3 * MINUTE, sessions: [{ mode: 'run', outcome: 'published' }] },
     '3 min.<br/>sessions: run ✅', 'fill:#dafbe1,stroke:#1a7f37,color:#1f2328'],
@@ -439,8 +442,7 @@ for (const [name, taskState, facts, text, fill] of NODE_CASES) {
   const body = dashboardBody('o/r', 's', [task('a')], new Map([['a', taskState]]), {
     tasks: new Map([['a', { ...NO_FACTS, ...facts }]]), limits: LIMITS, planPull: null, elapsedMs: 0,
   });
-  const node = /^ {2}t_a\["(.*)"\]$/m.exec(body)[1];
-  const lines = /font-size:10px'>(.*)<\/div>$/.exec(node);
+  const lines = /font-size:10px'>(.*)<\/div>$/.exec(nodeOf(body, 'a'));
   const classOf = new RegExp(`^ {2}class t_a (\\w+)$`, 'm').exec(body);
   const fillOf = classOf && new RegExp(`^ {2}classDef ${classOf[1]} (.+)$`, 'm').exec(body)[1];
   expectEqual(name, [lines ? lines[1] : null, fillOf], [text, fill]);
@@ -450,11 +452,9 @@ for (const [name, taskState, facts, text, fill] of NODE_CASES) {
 // Each row: a sprint state and the sessions line of task a's node, or null
 // for none. A plan-change issue names a task, and a replan shows on that
 // task when the issue was open as the replan started.
-const issueFor = (taskId, created, closed = null) => ({ task: taskId, created, closed });
 const sessionsLine = (s, id) => {
   const body = decide(s).find((a) => a.kind.endsWith('-dashboard')).body;
-  const node = new RegExp(`^ {2}t_${id.replace(/-/g, '_')}\\["(.*)"\\]$`, 'm').exec(body)[1];
-  const line = /<br\/>(sessions: [^<]*)/.exec(node);
+  const line = /<br\/>(sessions: [^<]*)/.exec(nodeOf(body, id));
   return line ? line[1] : null;
 };
 const SESSIONS_CASES = [
@@ -590,6 +590,8 @@ for (const [name, body, expected] of MANUAL_CASES) expectEqual(name, manualTests
 // ## Run titles the session workflow writes
 // The run-name line of the session workflow, filled in, reads back.
 const session = fs.readFileSync(path.join(WORKFLOWS, 'sprint-session.yml'), 'utf8');
+// The value of key in the session workflow's step called name.
+const stepKey = (name, key) => (new RegExp(`- name: ${name}\\n(?: +[\\w-]+: .*\\n)*? +${key}: (.+)\\n`).exec(session) || [])[1];
 const runName = /^run-name: (.+)$/m.exec(session);
 if (!runName) {
   fail('session workflow run-name: found', 'no run-name line');
@@ -668,6 +670,15 @@ if (!detectHalt) {
   for (const [name, outcome, json, err, expected] of HALT_FILE_CASES) {
     expectEqual(name, runStep(detectHalt, { 'session.json': json, 'session.err': err }, { OUTCOME: outcome }).left, expected);
   }
+  // The controller reads each file the step writes as the halt for its message.
+  const HALT_BODIES = { 'sign-in.txt': signInBody, 'usage-limit.txt': usageLimitBody };
+  for (const [name, , , , expected] of HALT_FILE_CASES) {
+    const out = fs.mkdtempSync(path.join(os.tmpdir(), 'sprint-halt-'));
+    for (const [file, text] of Object.entries(expected)) fs.writeFileSync(path.join(out, file), text);
+    const written = Object.entries(expected)[0];
+    expectEqual(`${name}: halt read`, readSessionHalt(out), written ? HALT_BODIES[written[0]](written[1].trim()) : null);
+    fs.rmSync(out, { recursive: true });
+  }
 }
 
 // ## Summary the session workflow prints after the session step
@@ -683,8 +694,7 @@ if (!printSummary) {
   for (const [name, text, expected] of SUMMARY_CASES) {
     expectEqual(name, runStep(printSummary, text === null ? {} : { 'sprint-out/summary.md': text }).printed, expected);
   }
-  const ifOf = (name) => (new RegExp(`- name: ${name}\\n +if: (.+)\\n`).exec(session) || [])[1];
-  expectEqual('summary step: runs whether the session step passed or failed', ifOf('Print the session\'s summary'), '${{ !cancelled() }}');
+  expectEqual('summary step: runs whether the session step passed or failed', stepKey('Print the session\'s summary', 'if'), '${{ !cancelled() }}');
   expectEqual('summary step: after the session step',
     session.indexOf('- name: Run the session') < session.indexOf('- name: Print the session\'s summary'), true);
 }
@@ -716,20 +726,13 @@ if (!publishStep) {
   }
 }
 
-// ## Plan-change issue titles the session workflow writes
-// Each title the publish job writes, with the sprint s, the task a, and a
-// session's own title filled in, reads back as task a.
-const workflowTitles = [...session.matchAll(/--title "(Plan change: .*)" \\$/gm)].map((m) => m[1]);
-expectEqual('session workflow: two plan-change titles found', workflowTitles.length, 2);
-for (const title of workflowTitles) {
-  const filled = title.replace('$SPRINT', 's').replace('$TASK', 'a').replace(/\$\(head -n 1 [^)]*\)/, 'The task needs a new interface');
-  expectEqual(`workflow title ${title}: task a`, planChangeTask(filled, 's'), 'a');
-}
+// ## Plan-change issues the session workflow opens
+// The controller titles each one, so the dashboard reads its task back.
+expectEqual('session workflow: no plan-change issue opened outside the controller', /issue create --label plan-change/.test(session), false);
 
 // ## Session workflow step that records a published session
-const publishedIf = new RegExp(`- name: ${PUBLISHED_STEP}\\n +if: (.+)\\n`).exec(session);
-expectEqual('published step: runs when the publish step sets published', publishedIf && publishedIf[1], '${{ !cancelled() && steps.publish.outputs.published == \'true\' }}');
-expectEqual('publish step: id publish', /- name: Publish the session's work\n +id: publish\n/.test(session), true);
+expectEqual('published step: runs when the publish step sets published', stepKey(PUBLISHED_STEP, 'if'), '${{ !cancelled() && steps.publish.outputs.published == \'true\' }}');
+expectEqual('publish step: id publish', stepKey('Publish the session\'s work', 'id'), 'publish');
 
 // ## GitHub calls of each action
 function fakeGitHub(pages = {}) {
