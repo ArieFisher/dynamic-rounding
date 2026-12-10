@@ -98,6 +98,21 @@ assert_passes() {
   fi
 }
 
+# assert_prints NAME REPO EXPECTED_LINE [gate args...]
+# The gate must exit 0 and print the line on standard output alone.
+assert_prints() {
+  local name=$1 repo=$2 expected=$3; shift 3
+  local out status
+  out=$( cd "$repo" && bash scripts/check-files.sh "$@" 2>/dev/null )
+  status=$?
+
+  if [ "$status" -eq 0 ] && [ "$out" = "$expected" ]; then
+    record_pass "$name"
+  else
+    record_fail "$name" "gate exited $status; standard output: $out"
+  fi
+}
+
 # assert_usage NAME REPO [gate args...]
 assert_usage() {
   local name=$1 repo=$2; shift 2
@@ -235,6 +250,14 @@ fi
 # Nothing staged is not a failure.
 scratch_repo repo
 assert_passes 'empty stage passes' "$repo" --staged
+
+# A pass prints one line, so a reader can tell it from a check that never ran.
+scratch_repo repo
+printf 'notes\n' > "$repo/docs/notes.md"
+git -C "$repo" add docs/notes.md
+assert_prints 'pass line counts the files checked' "$repo" 'check-files: 1 file(s) passed.' --staged
+scratch_repo repo
+assert_prints 'nothing staged prints the no-files line' "$repo" 'check-files: no files to check.' --staged
 
 # --range catches a stray added between two revisions.
 scratch_repo repo

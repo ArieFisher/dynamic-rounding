@@ -150,6 +150,7 @@ preflight() {
 # --------------------------------------------------------------------------
 
 failures=0
+lines_checked=0
 
 check_added_lines() {
   local file="$1" source="$2"
@@ -167,6 +168,7 @@ check_added_lines() {
   local added
   added=$("${diff_cmd[@]}" -- "$file" ${source:+"$source"} | grep '^+' | grep -vE '^\+\+\+ (b/|/dev/null)' || true)
   [[ -n "$added" ]] || return 0
+  lines_checked=$((lines_checked + $(printf '%s\n' "$added" | wc -l)))
 
   for pattern in "${RETIRED_PATTERNS[@]}"; do
     # Guard: preflight already compiled every pattern with this same grep, and
@@ -232,5 +234,11 @@ done <<< "$changed"
 if (( failures > 0 )); then
   echo "check-vocab: $failures finding(s) blocked. Replace the retired synonym with the term in the row whose Block pattern matched (docs/vocabulary.md)." >&2
   exit 1
+fi
+
+if (( lines_checked == 0 )); then
+  echo "check-vocab: no lines to check."
+else
+  echo "check-vocab: passed."
 fi
 exit 0

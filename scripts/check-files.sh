@@ -186,13 +186,18 @@ case ${1:-} in
     ;;
 esac
 
-[ -z "$entries" ] && exit 0
+if [ -z "$entries" ]; then
+  echo "check-files: no files to check."
+  exit 0
+fi
 
+checked=0
 while IFS= read -r entry; do
   [ -n "$entry" ] || continue
   status=${entry:0:1}
   file=${entry##*$'\t'}
   check_file "$file" "$rev" "$status"
+  checked=$((checked + 1))
 done <<< "$entries"
 
 if [ "$failures" -gt 0 ]; then
@@ -201,4 +206,5 @@ if [ "$failures" -gt 0 ]; then
   exit 1
 fi
 
+echo "check-files: $checked file(s) passed."
 exit 0
