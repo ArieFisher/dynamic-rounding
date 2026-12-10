@@ -396,9 +396,9 @@ function createTablePillbox(table) {
 
   button.addEventListener('mousedown', (e) => e.stopPropagation());
 
-  const resizeObserver = new ResizeObserver(() => {
-    positionTablePillbox(table);
-  });
+  // A table that changes size moves every table after it on the page, and a
+  // moved table's own size does not change, so each observer repositions all.
+  const resizeObserver = new ResizeObserver(repositionAllTablePillboxes);
   tablePillboxViews.set(table, { button, resizeObserver, checksRun: 0, faultCodes: new Set(), checkTimer: null });
   resizeObserver.observe(table);
 
