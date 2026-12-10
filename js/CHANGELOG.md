@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.6.24] - 2026-12-10
+
 ### Changed
 
 - **A final period keeps the sign before it**: a cell that ends in a currency or percent sign and a period keeps the sign and the period, and an identifier followed by a final period stays as written.
