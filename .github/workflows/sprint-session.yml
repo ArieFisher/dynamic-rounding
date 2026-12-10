@@ -249,9 +249,8 @@ jobs:
         run: |
           OUT="$RUNNER_TEMP/sprint-out"
           published() { echo "published=true" >> "$GITHUB_OUTPUT"; }
-          HALTED=$(node scripts/sprint-controller.js --usage-limit "$SPRINT" "$OUT")
-          if [ -n "$HALTED" ]; then
-            echo "$HALTED"
+          if [ -f "$OUT/usage-limit.txt" ]; then
+            node scripts/sprint-controller.js --usage-limit "$SPRINT" "$OUT"
             exit 0
           fi
           if [ -f "$OUT/plan-change.md" ]; then

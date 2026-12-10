@@ -103,6 +103,7 @@ const PASS_CASES = [
   ['halt at a cap after the reset time: nothing', state({ halts: [haltIssue({ body: 'Sprint sessions in replan mode: 3, the cap.' })], now: AFTER_RESET }), []],
   ['sprint folder does not parse: halt', state({ errors: ['no task file'] }), ['halt']],
   ['three finished sessions across two tasks published nothing: halt', state(STALLED), ['halt']],
+  ['three such sessions and a running one: halt', state({ ...STALLED, runs: [...STALLED_RUNS, run('b', 'run', { created: 13, active: true })] }), ['halt']],
   ['two such sessions and a running one: no halt',
     state({ ...STALLED, runs: [...STALLED_RUNS.slice(1), run('b', 'run', { created: 13, active: true })] }), [`dispatch run a ${A1}`]],
   ['three such sessions across a task and a replan: halt',
@@ -520,8 +521,8 @@ expectEqual('test-page-expectations after its halt closed: run ✅; replan ✅; 
 // Each row: the title, read for sprint s, and the task, or null.
 const PLAN_CHANGE_TITLE_CASES = [
   ['title the controller writes: the task', 'Plan change: s/a-b', 'a-b'],
-  ['title for a protected path: the task', planChangeAction('s', 'a', '', 'needs a person').title, 'a'],
-  ['title from a session\'s plan-change file: the task', planChangeAction('s', 'a', '', 'The task needs a new interface').title, 'a'],
+  ['title for a protected path: the task', planChangeAction('s', 'a', 'needs a person', '').title, 'a'],
+  ['title from a session\'s plan-change file: the task', planChangeAction('s', 'a', 'The task needs a new interface', '').title, 'a'],
   ['other sprint: null', 'Plan change: t/a', null],
   ['sprint whose slug starts with s: null', 'Plan change: s-x/a', null],
   ['no task: null', 'Plan change: s/', null],
@@ -613,15 +614,18 @@ if (!runName) {
   for (const [name, title, slug, expected] of TITLE_CASES) expectEqual(name, parseRunTitle(title, slug), expected);
 }
 
+// The lines after lines[i] indented deeper than it.
+const blockAfter = (lines, i) => {
+  const indent = lines[i].search(/\S/);
+  const end = lines.findIndex((line, j) => j > i && line.trim() && line.search(/\S/) <= indent);
+  return lines.slice(i + 1, end < 0 ? undefined : end);
+};
 // The lines of the session workflow's step of that name, from its name
 // line to the next step, or an empty list.
 const stepLines = (name) => {
   const lines = session.split('\n');
   const start = lines.findIndex((line) => line.trim() === `- name: ${name}`);
-  if (start < 0) return [];
-  const indent = lines[start].search(/\S/);
-  const end = lines.findIndex((line, i) => i > start && line.trim() && line.search(/\S/) <= indent);
-  return lines.slice(start, end < 0 ? undefined : end);
+  return start < 0 ? [] : [lines[start], ...blockAfter(lines, start)];
 };
 // The value of key in the session workflow's step of that name, or undefined.
 const stepKey = (name, key) => {
@@ -634,14 +638,7 @@ const stepKey = (name, key) => {
 const workflowStep = (name) => {
   const lines = stepLines(name);
   const run = lines.findIndex((line) => /^ +run: \|$/.test(line));
-  if (run < 0) return null;
-  const indent = lines[run].search(/\S/);
-  const body = [];
-  for (const line of lines.slice(run + 1)) {
-    if (line.trim() && line.search(/\S/) <= indent) break;
-    body.push(line);
-  }
-  return body.join('\n');
+  return run < 0 ? null : blockAfter(lines, run).join('\n');
 };
 // Runs a step's script under the shell GitHub runs a step in, from the
 // repository root, with RUNNER_TEMP holding files, a map from a path to its
@@ -688,17 +685,16 @@ if (!detectHalt) {
 }
 
 // ## Usage-limit halt read from a session's output folder
-// Each row: the text of usage-limit.txt, or null for no file, and the halt
-// body the controller reads, or null.
+// Each row: the text of usage-limit.txt and the halt body the controller
+// reads.
 const LIMIT = 'You\'ve hit your 5-hour limit · resets 3:20pm (UTC)';
 const USAGE_LIMIT_FILE_CASES = [
   ['file the detection step writes: its message', `${LIMIT}\n`, usageLimitBody(LIMIT)],
   ['message over 200 characters: cut at 200', `${'x'.repeat(250)}\n`, usageLimitBody('x'.repeat(200))],
-  ['no file: null', null, null],
 ];
 for (const [name, text, expected] of USAGE_LIMIT_FILE_CASES) {
   const out = fs.mkdtempSync(path.join(os.tmpdir(), 'sprint-halt-'));
-  if (text !== null) fs.writeFileSync(path.join(out, 'usage-limit.txt'), text);
+  fs.writeFileSync(path.join(out, 'usage-limit.txt'), text);
   expectEqual(name, readUsageLimit(out), expected);
   fs.rmSync(out, { recursive: true });
 }
@@ -760,7 +756,8 @@ expectEqual('session workflow: no plan-change issue opened outside the controlle
 // session step passed or failed.
 expectEqual('session step: its failure leaves the run to the publish job', stepKey('Run the session', 'continue-on-error'), 'true');
 expectEqual('publish step: a failure after it published leaves the run to the last step', stepKey('Publish the session\'s work', 'continue-on-error'), 'true');
-expectEqual('last publish step: fails when the publish step set no published output', stepKey('Fail when the session published nothing', 'if'), '${{ steps.publish.outputs.published != \'true\' }}');
+expectEqual('last publish step: runs when the publish step set no published output', stepKey('Fail when the session published nothing', 'if'), '${{ steps.publish.outputs.published != \'true\' }}');
+expectEqual('last publish step: fails the run', runStep(workflowStep('Fail when the session published nothing') || '', {}).status, 1);
 expectEqual('publish step: id publish', stepKey('Publish the session\'s work', 'id'), 'publish');
 
 // ## GitHub calls of each action

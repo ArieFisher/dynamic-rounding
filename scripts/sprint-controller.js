@@ -40,9 +40,8 @@
  *                   pass can read, a pass after the reset closes it, unless
  *                   the issue holds a comment or CAPS.resumes such halts of
  *                   the sprint already closed
- *   published       a session run that concluded success; the session
- *                   workflow concludes success only when the session
- *                   published a commit, a no-change result, or a plan change
+ *   published       a session run that concluded success; the comment on
+ *                   the session workflow's last step holds when a run does
  *   stalled         the last CAPS.stalled finished sessions since the last
  *                   `Sprint halted: <slug>` issue closed published nothing
  *                   and span two or more tasks, a replan counting as one;
@@ -81,11 +80,10 @@
  *     The one-active-sprint check: fails when HEAD adds two sprint folders,
  *     or adds one while a sprint is active at BASE.
  *   sprint-controller.js --usage-limit SLUG OUT
- *     When OUT, a sprint session's output folder, holds usage-limit.txt,
- *     opens a halt issue for sprint SLUG holding Claude's usage limit
- *     message from that file, unless a halt issue is open, and prints one
- *     line. The issue's text says whether the sprint controller closes it
- *     after the reset. Prints nothing when OUT holds no such file.
+ *     Opens a halt issue for sprint SLUG holding Claude's usage limit
+ *     message from usage-limit.txt in OUT, a sprint session's output
+ *     folder, unless a halt issue is open. The issue's text says whether
+ *     the sprint controller closes it after the reset.
  *   sprint-controller.js --plan-change SLUG TASK SUMMARY BODY
  *     Opens a plan-change issue about TASK of sprint SLUG, titled with
  *     SUMMARY after the task, holding BODY.
@@ -146,7 +144,7 @@ const planChangeTitle = (slug, task) => `Plan change: ${slug}/${task}`;
 
 // The action that opens a plan-change issue about task, its title ending
 // with summary when given.
-const planChangeAction = (slug, task, body, summary) => ({
+const planChangeAction = (slug, task, summary, body) => ({
   kind: 'plan-change', title: summary ? `${planChangeTitle(slug, task)}: ${summary}` : planChangeTitle(slug, task), body,
 });
 
@@ -205,14 +203,10 @@ function usageLimitBody(message, caps = CAPS) {
 }
 
 // The halt body for the usage-limit.txt that the detection step of the
-// session workflow writes to OUT, a session's output folder, or null when
-// OUT holds none. The message is cut at 200 characters, so a session's
-// output cannot fill the halt issue (estimate: a limit message fits in one
-// line).
-function readUsageLimit(out) {
-  const file = path.join(out, 'usage-limit.txt');
-  return fs.existsSync(file) ? usageLimitBody(fs.readFileSync(file, 'utf8').slice(0, 200).trim()) : null;
-}
+// session workflow writes to OUT, a session's output folder. The message is
+// cut at 200 characters, so a session's output cannot fill the halt issue
+// (estimate: a limit message fits in one line).
+const readUsageLimit = (out) => usageLimitBody(fs.readFileSync(path.join(out, 'usage-limit.txt'), 'utf8').slice(0, 200).trim());
 
 // Each task state's fill on the sprint dashboard. A task waiting on a
 // dependency keeps Mermaid's own fill. GitHub draws a node's link in its
@@ -373,8 +367,10 @@ function planPass(s, caps, actions) {
   const attempts = (task) => runsOf(task, 'run', counted) + runsOf(task, 'retry', counted);
   let dispatched = 0;
   let replanPending = s.planChanges.some((i) => i.closed === null);
-  const lastFinished = counted.filter((r) => !r.active).sort((a, b) => a.created - b.created).slice(-caps.stalled);
-  const stalled = lastFinished.length === caps.stalled && lastFinished.every((r) => !r.published)
+  const outcome = (r) => (r.active ? 'running' : (r.published ? 'published' : 'none'));
+  const byStart = (a, b) => a.created - b.created;
+  const lastFinished = counted.filter((r) => outcome(r) !== 'running').sort(byStart).slice(-caps.stalled);
+  const stalled = lastFinished.length === caps.stalled && lastFinished.every((r) => outcome(r) === 'none')
     && new Set(lastFinished.map((r) => (r.mode === 'replan' ? 'replan' : r.task))).size >= 2;
 
   function dispatch(mode, task, planVersion, branch) {
@@ -393,7 +389,7 @@ function planPass(s, caps, actions) {
   }
 
   function planChange(task, reason) {
-    actions.push(planChangeAction(s.slug, task.id, reason));
+    actions.push(planChangeAction(s.slug, task.id, null, reason));
     replanPending = true;
   }
 
@@ -505,11 +501,10 @@ function planPass(s, caps, actions) {
   const complete = s.tasks.every((t) => done.has(t.id));
   // A replan answers the plan-change issues open when it starts.
   const answered = (replan, task) => s.planChanges.some((i) => i.task === task.id && i.created <= replan.created && (i.closed === null || i.closed >= replan.created));
-  const outcome = (r) => (r.active ? 'running' : (r.published ? 'published' : 'none'));
   const facts = {
     tasks: new Map(s.tasks.map((t) => {
       const firstStart = Math.min(...s.runs.filter((r) => r.task === t.id).map((r) => r.created));
-      const shown = s.runs.filter((r) => r.created >= s.budgetStart && (r.task === t.id || (r.mode === 'replan' && answered(r, t)))).sort((a, b) => a.created - b.created);
+      const shown = s.runs.filter((r) => r.created >= s.budgetStart && (r.task === t.id || (r.mode === 'replan' && answered(r, t)))).sort(byStart);
       const end = ended.get(t.id);
       const open = s.open.find((p) => readBranch(p.head) && readBranch(p.head).id === t.id);
       return [t.id, {
@@ -683,9 +678,8 @@ async function postNoChange(gh, slug, task, planVersion, mode, out) {
   return true;
 }
 
-// The sprint's session runs since startTime. The session workflow concludes
-// success only when the session published a commit, a no-change result, or
-// a plan change; the comment on its last step holds how.
+// The sprint's session runs since startTime, each published when it
+// concluded success.
 async function sessionRuns(gh, slug, startTime) {
   const created = encodeURIComponent(`>=${new Date(startTime).toISOString()}`);
   const listed = await readPages(gh, `actions/workflows/${SESSION_WORKFLOW}/runs?created=${created}`, 'session runs', 'workflow_runs');
@@ -705,10 +699,6 @@ async function readState(gh, slug, files, appSlug) {
   const haltOf = (i) => ({ number: i.number, title: i.title, body: i.body, created: Date.parse(i.created_at), closed: Date.parse(i.closed_at), app: byApp(i.user, appSlug), comments: i.comments });
   const halts = (await listIssues(gh, LABELS.halt, 'open')).map(haltOf);
   const closedHalts = (await listIssues(gh, LABELS.halt, 'closed', startTime)).map(haltOf).filter((i) => i.title === haltTitle(slug));
-  const resumes = closedHalts.filter((i) => i.closed >= startTime && haltReset(i, slug) !== null).length;
-  // A pass while a halt issue is open reads nothing else: decide reads only
-  // the halts, their resume count, and the time.
-  if (halts.length) return { slug, now: Date.now(), halts, resumes };
   const budgetStart = Math.max(startTime, ...closedHalts.map((i) => i.closed));
   // An open plan-change issue counts however old it is, as an open halt
   // issue does.
@@ -726,7 +716,7 @@ async function readState(gh, slug, files, appSlug) {
     now: Date.now(),
     budgetStart,
     halts,
-    resumes,
+    resumes: closedHalts.filter((i) => i.closed >= startTime && haltReset(i, slug) !== null).length,
     // A dashboard is updated after the sprint started, and every closed
     // dashboard of an earlier sprint before it, so since bounds the read.
     dashboard: (await listIssues(gh, LABELS.dashboard, 'all', startTime))
@@ -877,15 +867,9 @@ async function main(argv) {
     return 0;
   }
   if (argv.length === 3 && argv[0] === '--new-sprint') return checkNewSprint(gh, argv[1], argv[2]);
-  if (argv.length === 3 && argv[0] === '--usage-limit') {
-    const reason = readUsageLimit(argv[2]);
-    if (!reason) return 0;
-    console.log('The session halted the sprint.');
-    return halt(gh, argv[1], reason);
-  }
+  if (argv.length === 3 && argv[0] === '--usage-limit') return halt(gh, argv[1], readUsageLimit(argv[2]));
   if (argv.length === 5 && argv[0] === '--plan-change') {
-    const [slug, task, summary, body] = argv.slice(1);
-    return actExit(gh, slug, [planChangeAction(slug, task, body, summary)]);
+    return actExit(gh, argv[1], [planChangeAction(...argv.slice(1))]);
   }
   if (argv.length === 6 && argv[0] === '--no-change') {
     if (await postNoChange(gh, ...argv.slice(1))) console.log(`Posted the no-change result of ${argv[2]} at plan version ${argv[3]}.`);
