@@ -40,10 +40,14 @@
  *                   pass can read, a pass after the reset closes it, unless
  *                   the issue holds a comment or CAPS.resumes such halts of
  *                   the sprint already closed
- *   sign-in halt    a `Sprint halted: <slug>` issue the publish job opens
- *                   for a session that could not sign in to Claude; the
- *                   pass never closes it, so a person renews the sign-in and
- *                   closes it
+ *   published       a session run that concluded success; the comment on
+ *                   the session workflow's last step holds when a run does
+ *   stalled         the last CAPS.stalled finished sessions since the last
+ *                   `Sprint halted: <slug>` issue closed published nothing
+ *                   and span two or more tasks, a replan counting as one;
+ *                   the pass halts instead of starting another session, and
+ *                   a person closes that halt once the cause, such as an
+ *                   expired Claude sign-in, is fixed
  *   dashboard       the issue titled `Sprint dashboard: <slug>`, if any
  *
  * Each pass also rewrites the sprint dashboard: an issue titled
@@ -56,8 +60,7 @@
  * one's outcome, and "no change" for a task done by a no-change result. A
  * replan shows on each task whose plan-change issue was open when the
  * replan started; every plan-change issue names its task in its title.
- * A session's outcome is the conclusion of the session workflow's
- * PUBLISHED_STEP. The last lines hold the task pull
+ * The last lines hold the task pull
  * requests, the sprint's session, replan, and resume counts against their
  * caps, the sprint's total elapsed time (to the last task's end once the
  * sprint completes, else to the pass), and the plan's pull request. The
@@ -76,13 +79,14 @@
  *   sprint-controller.js --new-sprint BASE HEAD
  *     The one-active-sprint check: fails when HEAD adds two sprint folders,
  *     or adds one while a sprint is active at BASE.
- *   sprint-controller.js --usage-limit SLUG MESSAGE
+ *   sprint-controller.js --usage-limit SLUG OUT
  *     Opens a halt issue for sprint SLUG holding Claude's usage limit
- *     MESSAGE, unless a halt issue is open. The issue's text says whether
+ *     message from usage-limit.txt in OUT, a sprint session's output
+ *     folder, unless a halt issue is open. The issue's text says whether
  *     the sprint controller closes it after the reset.
- *   sprint-controller.js --sign-in SLUG MESSAGE
- *     Opens a halt issue for sprint SLUG holding the MESSAGE of a session
- *     that could not sign in to Claude, unless a halt issue is open.
+ *   sprint-controller.js --plan-change SLUG TASK SUMMARY BODY
+ *     Opens a plan-change issue about TASK of sprint SLUG, titled with
+ *     SUMMARY after the task, holding BODY.
  *   sprint-controller.js --no-change SLUG TASK PLAN_VERSION MODE OUT
  *     Posts the no-change result of TASK at PLAN_VERSION on the pull request
  *     of sprint SLUG's plan, with the text of no-change.md in OUT, a sprint
@@ -111,12 +115,17 @@ const BUMP_WORKFLOW = 'bump-version.yml';
 const MODES = ['run', 'retry', 'conflict', 'replan'];
 
 // The design document's guardrail table holds the reason for each value but
-// resumes. The turn cap and the session wall time sit in the session workflow.
+// resumes and stalled. The turn cap and the session wall time sit in the
+// session workflow.
 // resumes, the 5-hour usage-limit halts one sprint closes by itself
 // (estimate): a sprint that hits the 5-hour limit three times has run for 15
 // hours or more, so a person checks the spend; the cap also stops a loop when
-// a reset time reads too early.
-const CAPS = { perPass: 4, sessionsPerTask: 3, attempts: 3, replans: 3, resumes: 3 };
+// a reset time reads too early. And stalled, the finished sessions in a row
+// that publish nothing before the pass halts (estimate): one task failing
+// three times reaches its attempt cap instead, and two tasks failing three
+// times in a row point at a cause outside the plan; the halt costs two
+// sessions more than a halt at the first such failure.
+const CAPS = { perPass: 4, sessionsPerTask: 3, attempts: 3, replans: 3, resumes: 3, stalled: 3 };
 
 // GitHub's largest page, and the most pages one list is read to. 10 pages
 // holds 1,000 items, far above the pull requests, issues, or session runs
@@ -131,9 +140,13 @@ class Halt extends Error {}
 const completeTitle = (slug) => `Sprint complete: ${slug}`;
 const haltTitle = (slug) => `Sprint halted: ${slug}`;
 const dashboardTitle = (slug) => `Sprint dashboard: ${slug}`;
-// The publish job of the session workflow titles a plan-change issue it
-// opens with this lead, followed by more text.
 const planChangeTitle = (slug, task) => `Plan change: ${slug}/${task}`;
+
+// The action that opens a plan-change issue about task, its title ending
+// with summary when given.
+const planChangeAction = (slug, task, summary, body) => ({
+  kind: 'plan-change', title: summary ? `${planChangeTitle(slug, task)}: ${summary}` : planChangeTitle(slug, task), body,
+});
 
 // The task a plan-change issue's title names for sprint slug, or null.
 function planChangeTask(title, slug) {
@@ -142,10 +155,6 @@ function planChangeTask(title, slug) {
   const id = title.slice(lead.length).split(/[: ]/)[0];
   return plan.ID.test(id) ? id : null;
 }
-
-// The step of the session workflow that runs only when the session's
-// publish job published a commit or a no-change result.
-const PUBLISHED_STEP = 'Record that the session published its work';
 
 // Whether the sprint App's account wrote a comment or an issue. The publish
 // job and the sprint controller write with the App's token, and anyone who
@@ -186,21 +195,18 @@ function fiveHourReset(body, openedAt) {
 // person's halt issue stays open for a person, whatever its text.
 const haltReset = (issue, slug) => (issue.app && issue.title === haltTitle(slug) ? fiveHourReset(issue.body, issue.created) : null);
 
-// A halt issue's first sentence, quoting the session's message, which can
-// end with its own period.
-const quoteMessage = (lead, message) => `${lead}: ${message.replace(/\.$/, '')}.`;
-
+// The message can end with its own period.
 function usageLimitBody(message, caps = CAPS) {
-  const body = quoteMessage('A sprint session stopped on the Claude usage limit', message);
+  const body = `A sprint session stopped on the Claude usage limit: ${message.replace(/\.$/, '')}.`;
   if (!FIVE_HOUR_LIMIT.test(message)) return `${body} Close this issue after the limit lifts.`;
   return `${body} The sprint controller closes this issue at its first pass after the reset, unless ${caps.resumes} halts of this sprint for the 5-hour limit already closed or this issue holds a comment; then close it after the reset.`;
 }
 
-// The body never matches the 5-hour limit, so no pass closes the issue.
-const signInBody = (message) => `${quoteMessage('A sprint session could not sign in to Claude', message)} Renew the sprint's Claude sign-in, then close this issue.`;
-
-// The halt body of each command the publish job runs for a session's halt.
-const SESSION_HALTS = { '--usage-limit': usageLimitBody, '--sign-in': signInBody };
+// The halt body for the usage-limit.txt that the detection step of the
+// session workflow writes to OUT, a session's output folder. The message is
+// cut at 200 characters, so a session's output cannot fill the halt issue
+// (estimate: a limit message fits in one line).
+const readUsageLimit = (out) => usageLimitBody(fs.readFileSync(path.join(out, 'usage-limit.txt'), 'utf8').slice(0, 200).trim());
 
 // Each task state's fill on the sprint dashboard. A task waiting on a
 // dependency keeps Mermaid's own fill. GitHub draws a node's link in its
@@ -213,17 +219,9 @@ const DASHBOARD_FILLS = {
 };
 
 function elapsedText(ms) {
-  const minutes = Math.round(ms / 60000);
+  const minutes = Math.floor(ms / 60000);
   const unit = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
   return minutes >= 60 ? `${unit(Math.floor(minutes / 60), 'hour')} ${unit(minutes % 60, 'minute')}` : unit(minutes, 'minute');
-}
-
-// A task's time on the sprint dashboard, in whole minutes: `3 min.` once the
-// task is done, `2 min ...` while it is not.
-function taskTimeText(ms, done) {
-  const minutes = Math.floor(ms / 60000);
-  const text = minutes >= 60 ? `${Math.floor(minutes / 60)} h ${minutes % 60} min` : `${minutes} min`;
-  return done ? `${text}.` : `${text} ...`;
 }
 
 // The sprint session workflow writes session-stats.json from the session's
@@ -248,13 +246,10 @@ function readSessionStats(out) {
 
 const OUTCOME_MARKS = { published: '✅', none: '❌', running: '…' };
 
-// facts.tasks maps a task id to { elapsedMs, sessions, pull, noChange }: the
-// time from its first session run to the merge of its pull request or its
-// no-change result, or to the pass while it is not done; its sessions since
-// the last halt closed, in start order, each a mode and an outcome
-// (published, none, or running); its pull request number; and whether a
-// no-change result made it done. Each is null, empty, or false when the task
-// has none. facts.limits holds [count, cap] pairs for sessions, replans, and
+// facts.tasks maps a task id to { elapsedMs, sessions, pull, noChange }, the
+// facts the header comment lists under each task's name, with sessions in
+// start order, each a mode and an OUTCOME_MARKS key. Each is null, empty, or
+// false when the task has none. facts.limits holds [count, cap] pairs for sessions, replans, and
 // resumes. facts.planPull is the plan's pull request number or null, and
 // facts.elapsedMs the sprint's time so far.
 // A label sits inside double quotes in the Mermaid text, so its HTML
@@ -268,7 +263,7 @@ function dashboardBody(repo, slug, tasks, states, facts) {
     const name = `<a style='text-decoration:underline' href='https://github.com/${repo}/blob/main/${plan.ROOT}${slug}/tasks/${t.id}.md'>${t.id}</a>`;
     if (f.elapsedMs === null) return [t.id, name];
     const lines = [
-      taskTimeText(f.elapsedMs, states.get(t.id) === 'done'),
+      `${elapsedText(f.elapsedMs)}${states.get(t.id) === 'done' ? '.' : ' ...'}`,
       ...(f.sessions.length ? [`sessions: ${f.sessions.map((r) => `${r.mode} ${OUTCOME_MARKS[r.outcome]}`).join('; ')}`] : []),
       ...(f.noChange ? ['no change'] : []),
     ];
@@ -285,7 +280,7 @@ function dashboardBody(repo, slug, tasks, states, facts) {
     '- Blue border: every dependency done; the task has not started.',
     '- No fill: waiting on a dependency.',
     '',
-    `A task shows the whole minutes from its first session to the merge of its pull request or its no-change result, or to this pass, marked "...", while it is not done. Under it, each session since the last "${haltTitle(slug)}" issue closed, in start order: its mode, then ✅ when it published a commit or a no-change result, ❌ when it published neither, or … while it runs. A replan shows on each task whose plan-change issue was open when the replan started. Session counts start again when a "${haltTitle(slug)}" issue closes; the count of closed usage-limit halts runs from the sprint start.`,
+    `A task shows the whole minutes from its first session to the merge of its pull request or its no-change result, or to this pass, marked "...", while it is not done. Under it, each session since the last "${haltTitle(slug)}" issue closed, in start order: its mode, then ✅ when it published a commit, a no-change result, or a plan change, ❌ when it published none of these, or … while it runs. A replan shows on each task whose plan-change issue was open when the replan started. Session counts start again when a "${haltTitle(slug)}" issue closes; the count of closed usage-limit halts runs from the sprint start.`,
     '',
     ...(pulls.length ? ['Task pull requests:', ...pulls, ''] : []),
     `Sprint sessions: ${ofCap(facts.limits.sessions)} in run, retry, or conflict mode; ${ofCap(facts.limits.replans)} in replan mode. Halts for the 5-hour usage limit closed: ${ofCap(facts.limits.resumes)}.`,
@@ -372,9 +367,18 @@ function planPass(s, caps, actions) {
   const attempts = (task) => runsOf(task, 'run', counted) + runsOf(task, 'retry', counted);
   let dispatched = 0;
   let replanPending = s.planChanges.some((i) => i.closed === null);
+  const outcome = (r) => (r.active ? 'running' : (r.published ? 'published' : 'none'));
+  const byStart = (a, b) => a.created - b.created;
+  const lastFinished = counted.filter((r) => outcome(r) !== 'running').sort(byStart).slice(-caps.stalled);
+  const stalled = lastFinished.length === caps.stalled && lastFinished.every((r) => outcome(r) === 'none')
+    && new Set(lastFinished.map((r) => (r.mode === 'replan' ? 'replan' : r.task))).size >= 2;
 
   function dispatch(mode, task, planVersion, branch) {
     if (dispatched >= caps.perPass) return false;
+    if (stalled) {
+      const list = lastFinished.map((r) => `- ${r.mode === 'replan' ? 'replan' : `${r.mode} ${r.task}`}: ${r.url}`).join('\n');
+      throw new Halt(`The last ${caps.stalled} sprint sessions published nothing, across more than one task, so a cause outside the plan, such as an expired Claude sign-in, may stop every session:\n${list}\n\nClose this issue once the cause is fixed.`);
+    }
     if (mode !== 'replan' && sessions >= sessionCap) {
       throw new Halt(`Sprint sessions in run, retry, or conflict mode: ${sessions}, the cap for ${s.tasks.length} tasks. Close this issue to allow ${sessionCap} more.`);
     }
@@ -385,7 +389,7 @@ function planPass(s, caps, actions) {
   }
 
   function planChange(task, reason) {
-    actions.push({ kind: 'plan-change', title: planChangeTitle(s.slug, task.id), body: reason });
+    actions.push(planChangeAction(s.slug, task.id, null, reason));
     replanPending = true;
   }
 
@@ -497,16 +501,14 @@ function planPass(s, caps, actions) {
   const complete = s.tasks.every((t) => done.has(t.id));
   // A replan answers the plan-change issues open when it starts.
   const answered = (replan, task) => s.planChanges.some((i) => i.task === task.id && i.created <= replan.created && (i.closed === null || i.closed >= replan.created));
-  const outcome = (r) => (r.active ? 'running' : (r.published ? 'published' : 'none'));
   const facts = {
     tasks: new Map(s.tasks.map((t) => {
-      const byStart = (a, b) => a.created - b.created;
-      const own = s.runs.filter((r) => r.task === t.id).sort(byStart);
+      const firstStart = Math.min(...s.runs.filter((r) => r.task === t.id).map((r) => r.created));
       const shown = s.runs.filter((r) => r.created >= s.budgetStart && (r.task === t.id || (r.mode === 'replan' && answered(r, t)))).sort(byStart);
       const end = ended.get(t.id);
       const open = s.open.find((p) => readBranch(p.head) && readBranch(p.head).id === t.id);
       return [t.id, {
-        elapsedMs: own.length ? Math.max(0, (end ? end.at : s.now) - own[0].created) : null,
+        elapsedMs: Number.isFinite(firstStart) ? Math.max(0, (end ? end.at : s.now) - firstStart) : null,
         sessions: shown.map((r) => ({ mode: r.mode, outcome: outcome(r) })),
         pull: end?.pull ?? open?.number ?? null,
         noChange: Boolean(end?.noChange),
@@ -676,28 +678,16 @@ async function postNoChange(gh, slug, task, planVersion, mode, out) {
   return true;
 }
 
-// The sprint's session runs since startTime. A completed run since
-// budgetStart, the dashboard's sessions, also holds whether it published its
-// work, read from its jobs: one read per run, and such runs number at most
-// the session cap, the replan cap, and one pass's dispatches, because the
-// pass halts at each cap.
-async function sessionRuns(gh, slug, startTime, budgetStart) {
+// The sprint's session runs since startTime, each published when it
+// concluded success.
+async function sessionRuns(gh, slug, startTime) {
   const created = encodeURIComponent(`>=${new Date(startTime).toISOString()}`);
   const listed = await readPages(gh, `actions/workflows/${SESSION_WORKFLOW}/runs?created=${created}`, 'session runs', 'workflow_runs');
-  const runs = [];
-  for (const r of listed) {
+  return listed.flatMap((r) => {
     const run = parseRunTitle(r.display_title, slug);
-    if (!run) continue;
-    const active = r.status !== 'completed';
-    const at = Date.parse(r.created_at);
-    let published = false;
-    if (!active && at >= budgetStart) {
-      const jobs = await readPages(gh, `actions/runs/${r.id}/jobs`, 'jobs of one session run', 'jobs');
-      published = jobs.some((j) => (j.steps || []).some((step) => step.name === PUBLISHED_STEP && step.conclusion === 'success'));
-    }
-    runs.push({ ...run, active, created: at, published });
-  }
-  return runs;
+    if (!run) return [];
+    return [{ ...run, active: r.status !== 'completed', created: Date.parse(r.created_at), published: r.conclusion === 'success', url: r.html_url }];
+  });
 }
 
 async function readState(gh, slug, files, appSlug) {
@@ -736,7 +726,7 @@ async function readState(gh, slug, files, appSlug) {
     noChange: await readNoChange(gh, planPull, appSlug),
     merged: await mergedSince(gh, startTime),
     open: await readOpen(gh, slug, ids),
-    runs: await sessionRuns(gh, slug, startTime, budgetStart),
+    runs: await sessionRuns(gh, slug, startTime),
     branches: plan.git(['ls-remote', '--heads', 'origin']).split('\n').filter(Boolean)
       .map((line) => line.split('\t')[1].replace(/^refs\/heads\//, '')),
   };
@@ -839,13 +829,16 @@ async function pass(gh, appSlug) {
     if (!(err instanceof Halt || err instanceof PageFull)) throw err;
     return halt(gh, slug, err.message);
   }
-  return (await act(gh, { slug }, actions)) ? 2 : 0;
+  return actExit(gh, slug, actions);
 }
 
 async function halt(gh, slug, reason) {
   if ((await listIssues(gh, LABELS.halt, 'open')).length) return 0;
-  return (await act(gh, { slug }, [{ kind: 'halt', reason }])) ? 2 : 0;
+  return actExit(gh, slug, [{ kind: 'halt', reason }]);
 }
+
+// Exit 2 when GitHub rejected an action.
+const actExit = async (gh, slug, actions) => ((await act(gh, { slug }, actions)) ? 2 : 0);
 
 async function checkNewSprint(gh, base, head) {
   const mergeBase = plan.git(['merge-base', base, head]).trim();
@@ -874,7 +867,10 @@ async function main(argv) {
     return 0;
   }
   if (argv.length === 3 && argv[0] === '--new-sprint') return checkNewSprint(gh, argv[1], argv[2]);
-  if (argv.length === 3 && Object.hasOwn(SESSION_HALTS, argv[0])) return halt(gh, argv[1], SESSION_HALTS[argv[0]](argv[2]));
+  if (argv.length === 3 && argv[0] === '--usage-limit') return halt(gh, argv[1], readUsageLimit(argv[2]));
+  if (argv.length === 5 && argv[0] === '--plan-change') {
+    return actExit(gh, argv[1], [planChangeAction(...argv.slice(1))]);
+  }
   if (argv.length === 6 && argv[0] === '--no-change') {
     if (await postNoChange(gh, ...argv.slice(1))) console.log(`Posted the no-change result of ${argv[2]} at plan version ${argv[3]}.`);
     return 0;
@@ -884,7 +880,7 @@ async function main(argv) {
     if (line) console.log(line);
     return 0;
   }
-  throw new plan.CannotRun('usage: sprint-controller.js [--active [TIME] | --new-sprint BASE HEAD | --usage-limit SLUG MESSAGE | --sign-in SLUG MESSAGE | --no-change SLUG TASK PLAN_VERSION MODE OUT | --session-line MODE MAX_TURNS OUT]');
+  throw new plan.CannotRun('usage: sprint-controller.js [--active [TIME] | --new-sprint BASE HEAD | --usage-limit SLUG OUT | --plan-change SLUG TASK SUMMARY BODY | --no-change SLUG TASK PLAN_VERSION MODE OUT | --session-line MODE MAX_TURNS OUT]');
 }
 
 if (require.main === module) {
@@ -897,4 +893,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { decide, act, dashboardBody, DASHBOARD_FILLS, elapsedText, taskTimeText, pullOf, halt, activeSprints, checkNewSprint, manualTests, parseRunTitle, mergedSince, readOpen, noChangeLine, parseNoChange, readNoChange, postNoChange, planChangeTask, sessionRuns, PUBLISHED_STEP, fiveHourReset, usageLimitBody, signInBody, sessionLine, PageFull, CAPS };
+module.exports = { decide, act, dashboardBody, DASHBOARD_FILLS, elapsedText, pullOf, halt, activeSprints, checkNewSprint, manualTests, parseRunTitle, mergedSince, readOpen, noChangeLine, parseNoChange, readNoChange, postNoChange, planChangeTask, planChangeAction, sessionRuns, fiveHourReset, usageLimitBody, readUsageLimit, sessionLine, PageFull, CAPS };

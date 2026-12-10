@@ -18,8 +18,8 @@ const os = require('os');
 const path = require('path');
 
 const {
-  decide, act, dashboardBody, DASHBOARD_FILLS, elapsedText, taskTimeText, pullOf, halt, activeSprints, checkNewSprint, manualTests, parseRunTitle, mergedSince, readOpen,
-  noChangeLine, parseNoChange, readNoChange, postNoChange, planChangeTask, sessionRuns, PUBLISHED_STEP, fiveHourReset, usageLimitBody, signInBody, sessionLine, PageFull, CAPS,
+  decide, act, dashboardBody, DASHBOARD_FILLS, elapsedText, pullOf, halt, activeSprints, checkNewSprint, manualTests, parseRunTitle, mergedSince, readOpen,
+  noChangeLine, parseNoChange, readNoChange, postNoChange, planChangeTask, planChangeAction, sessionRuns, fiveHourReset, usageLimitBody, readUsageLimit, sessionLine, PageFull, CAPS,
 } = require('./sprint-controller.js');
 
 const WORKFLOWS = path.join(__dirname, '..', '.github', 'workflows');
@@ -44,8 +44,9 @@ const MINUTE = 60000;
 const merged = (head, fields = {}) => ({ number: 1, head, body: '', labels: [], mergedAt: T + 30 * MINUTE, ...fields });
 const pull = (head, fields = {}) => ({ number: 7, head, created: 5, nodeId: 'N7', draft: false, autoMerge: true, mergeableState: 'blocked', failed: false, ...fields });
 const run = (taskId, mode = 'run', fields = {}) => ({ mode, task: taskId, planVersion: 1, active: false, created: 10, published: false, ...fields });
+const issueFor = (taskId, created, closed = null) => ({ task: taskId, created, closed });
 // An open plan-change issue that names no task of the sprint.
-const PLAN_CHANGE = { task: null, created: 5, closed: null };
+const PLAN_CHANGE = issueFor(null, 5);
 const runs = (n, taskId, mode) => Array.from({ length: n }, () => run(taskId, mode));
 const noChange = (taskId, fields = {}) => ({ task: taskId, planVersion: 1, created: T + 30 * MINUTE, ...fields });
 // A usage-limit halt opened at 14:59 UTC, whose limit resets
@@ -53,9 +54,6 @@ const noChange = (taskId, fields = {}) => ({ task: taskId, planVersion: 1, creat
 const FIVE_HOUR = 'A sprint session stopped on the Claude usage limit: You\'ve hit your 5-hour limit · resets 3:20pm (UTC).';
 const haltIssue = (fields = {}) => ({ number: 8, title: 'Sprint halted: s', body: FIVE_HOUR, created: T + 59 * MINUTE, app: true, comments: 0, ...fields });
 const AFTER_RESET = T + 81 * MINUTE;
-// The result of each session that could not sign in to Claude in the
-// cell-reading-defects sprint.
-const SIGN_IN_MESSAGE = 'Failed to authenticate. API Error: 401 OAuth access token is invalid.';
 
 function state(fields = {}) {
   return {
@@ -80,6 +78,14 @@ const A1 = 'feature/s-a-v1';
 const B1 = 'feature/s-b-v1';
 
 // ## Actions of one controller pass
+// Three finished sessions across tasks a and b that published nothing.
+const runUrl = (n) => ({ url: `https://github.com/o/r/actions/runs/${n}` });
+const STALLED_RUNS = [run('a', 'run', { created: 10, ...runUrl(1) }), run('b', 'run', { created: 11, ...runUrl(2) }), run('a', 'run', { created: 12, ...runUrl(3) })];
+const STALLED = { tasks: [task('a'), task('b')], runs: STALLED_RUNS };
+function stalledHalt() {
+  return decide(state(STALLED)).find((a) => a.kind === 'halt');
+}
+
 // Each row: a sprint state and the pass's actions, in order. The sprint
 // dashboard actions have their own cases below.
 const PASS_CASES = [
@@ -93,9 +99,21 @@ const PASS_CASES = [
   ['usage-limit halt after its reset with the resume cap used: nothing', state({ halts: [haltIssue()], resumes: 3, now: AFTER_RESET }), []],
   ['two usage-limit halts after their reset, one resume left: the first closed', state({ halts: [haltIssue(), haltIssue({ number: 9 })], resumes: 2, now: AFTER_RESET }), ['resume #8']],
   ['halt of another sprint\'s title after its reset: nothing', state({ halts: [haltIssue({ title: 'Sprint halted: t' })], now: AFTER_RESET }), []],
-  ['sign-in halt after the reset time: nothing', state({ halts: [haltIssue({ body: signInBody(SIGN_IN_MESSAGE) })], now: AFTER_RESET }), []],
+  ['stalled halt after the reset time: nothing', state({ halts: [haltIssue({ body: stalledHalt().reason })], now: AFTER_RESET }), []],
   ['halt at a cap after the reset time: nothing', state({ halts: [haltIssue({ body: 'Sprint sessions in replan mode: 3, the cap.' })], now: AFTER_RESET }), []],
   ['sprint folder does not parse: halt', state({ errors: ['no task file'] }), ['halt']],
+  ['three finished sessions across two tasks published nothing: halt', state(STALLED), ['halt']],
+  ['three such sessions and a running one: halt', state({ ...STALLED, runs: [...STALLED_RUNS, run('b', 'run', { created: 13, active: true })] }), ['halt']],
+  ['two such sessions and a running one: no halt',
+    state({ ...STALLED, runs: [...STALLED_RUNS.slice(1), run('b', 'run', { created: 13, active: true })] }), [`dispatch run a ${A1}`]],
+  ['three such sessions across a task and a replan: halt',
+    state({ runs: [run('a', 'run', { created: 10 }), run('-', 'replan', { created: 11 }), run('a', 'run', { created: 12 })] }), ['halt']],
+  ['three such sessions of one task: no halt, its attempt cap',
+    state({ ...STALLED, runs: [run('a', 'run', { created: 10 }), run('a', 'run', { created: 11 }), run('a', 'run', { created: 12 })] }),
+    ['plan-change Plan change: s/a']],
+  ['last of three such sessions published: no halt',
+    state({ ...STALLED, runs: [...STALLED_RUNS.slice(0, 2), run('a', 'run', { created: 12, published: true })] }), [`dispatch run a ${A1}`, `dispatch run b ${B1}`]],
+  ['two such sessions since the last halt closed: no halt', state({ ...STALLED, budgetStart: 11 }), [`dispatch run a ${A1}`, `dispatch run b ${B1}`]],
   ['dependency not done: dependent waits',
     state({ tasks: [task('a'), task('b', { dependsOn: ['a'] })] }), [`dispatch run a ${A1}`]],
   ['dependency done: dependent dispatched',
@@ -318,18 +336,24 @@ const RESET_CASES = [
 ];
 for (const [name, body, opened, expected] of RESET_CASES) expectEqual(name, fiveHourReset(body, opened), expected);
 
-// ## Halt issue text for a session's halt
-// Each row: the body function, the session's message, and the body.
-const SESSION_HALT_CASES = [
-  ['5-hour limit: the sprint controller closes the issue', usageLimitBody, 'You\'ve hit your 5-hour limit · resets 11:20pm (UTC)',
+// ## Halt issue text for stalled sessions
+expectEqual('stalled halt: lists each session with its run', stalledHalt().reason,
+  'The last 3 sprint sessions published nothing, across more than one task, so a cause outside the plan, such as an expired Claude sign-in, may stop every session:\n'
+  + '- run a: https://github.com/o/r/actions/runs/1\n- run b: https://github.com/o/r/actions/runs/2\n- run a: https://github.com/o/r/actions/runs/3\n\n'
+  + 'Close this issue once the cause is fixed.');
+expectEqual('stalled halt: no reset read', fiveHourReset(stalledHalt().reason, OPENED), null);
+
+// ## Halt issue text for a usage limit
+// Each row: the session's message and the body.
+const USAGE_LIMIT_CASES = [
+  ['5-hour limit: the sprint controller closes the issue', 'You\'ve hit your 5-hour limit · resets 11:20pm (UTC)',
     `${lead}You've hit your 5-hour limit · resets 11:20pm (UTC). The sprint controller closes this issue at its first pass after the reset, unless ${CAPS.resumes} halts of this sprint for the 5-hour limit already closed or this issue holds a comment; then close it after the reset.`],
-  ['monthly spend limit: a person closes the issue', usageLimitBody, 'You\'ve hit your org\'s monthly spend limit · your 5-hour limit resets 3:40pm (UTC)',
+  ['monthly spend limit: a person closes the issue', 'You\'ve hit your org\'s monthly spend limit · your 5-hour limit resets 3:40pm (UTC)',
     `${lead}You've hit your org's monthly spend limit · your 5-hour limit resets 3:40pm (UTC). Close this issue after the limit lifts.`],
-  ['failed sign-in ending with a period: one period, a person closes the issue', signInBody, SIGN_IN_MESSAGE,
-    'A sprint session could not sign in to Claude: Failed to authenticate. API Error: 401 OAuth access token is invalid. Renew the sprint\'s Claude sign-in, then close this issue.'],
+  ['message ending with a period: one period', 'You\'ve hit your usage limit.',
+    `${lead}You've hit your usage limit. Close this issue after the limit lifts.`],
 ];
-for (const [name, body, message, expected] of SESSION_HALT_CASES) expectEqual(name, body(message), expected);
-expectEqual('failed sign-in after a reset time: no reset read', fiveHourReset(signInBody(SIGN_IN_MESSAGE), OPENED), null);
+for (const [name, message, expected] of USAGE_LIMIT_CASES) expectEqual(name, usageLimitBody(message), expected);
 
 // ## Sprint dashboard text
 const TWO = [task('a'), task('b-c', { dependsOn: ['a'] })];
@@ -339,7 +363,7 @@ const LEGEND = [
   '- Blue border: every dependency done; the task has not started.',
   '- No fill: waiting on a dependency.',
   '',
-  'A task shows the whole minutes from its first session to the merge of its pull request or its no-change result, or to this pass, marked "...", while it is not done. Under it, each session since the last "Sprint halted: s" issue closed, in start order: its mode, then ✅ when it published a commit or a no-change result, ❌ when it published neither, or … while it runs. A replan shows on each task whose plan-change issue was open when the replan started. Session counts start again when a "Sprint halted: s" issue closes; the count of closed usage-limit halts runs from the sprint start.',
+  'A task shows the whole minutes from its first session to the merge of its pull request or its no-change result, or to this pass, marked "...", while it is not done. Under it, each session since the last "Sprint halted: s" issue closed, in start order: its mode, then ✅ when it published a commit, a no-change result, or a plan change, ❌ when it published none of these, or … while it runs. A replan shows on each task whose plan-change issue was open when the replan started. Session counts start again when a "Sprint halted: s" issue closes; the count of closed usage-limit halts runs from the sprint start.',
   '',
 ];
 const LIMITS = limitsOf({ sessions: [4, 6], replans: [1, 3] });
@@ -357,7 +381,7 @@ expectEqual('two tasks, one merged after a retry and one ready: linked names, ti
     '```mermaid',
     'flowchart TD',
     '  t_a["<div style=\'text-align:center\'><a style=\'text-decoration:underline\' href=\'https://github.com/o/r/blob/main/docs/sprint-plans/s/tasks/a.md\'>a</a></div>'
-      + '<div style=\'text-align:left;font-size:10px\'>1 h 30 min.<br/>sessions: run ✅; retry ✅</div>"]',
+      + '<div style=\'text-align:left;font-size:10px\'>1 hour 30 minutes.<br/>sessions: run ✅; retry ✅</div>"]',
     '  t_b_c["<a style=\'text-decoration:underline\' href=\'https://github.com/o/r/blob/main/docs/sprint-plans/s/tasks/b-c.md\'>b-c</a>"]',
     '  t_a --> t_b_c',
     '  classDef done fill:#dafbe1,stroke:#1a7f37,color:#1f2328',
@@ -386,7 +410,7 @@ expectEqual('a running task with no pull request, and no plan pull request: time
     '```mermaid',
     'flowchart TD',
     '  t_a["<div style=\'text-align:center\'><a style=\'text-decoration:underline\' href=\'https://github.com/o/r/blob/main/docs/sprint-plans/s/tasks/a.md\'>a</a></div>'
-      + '<div style=\'text-align:left;font-size:10px\'>2 min ...<br/>sessions: run …</div>"]',
+      + '<div style=\'text-align:left;font-size:10px\'>2 minutes ...<br/>sessions: run …</div>"]',
     '  classDef done fill:#dafbe1,stroke:#1a7f37,color:#1f2328',
     '  classDef progress fill:#fff8c5,stroke:#9a6700,color:#1f2328',
     '  class t_a progress',
@@ -409,7 +433,7 @@ expectEqual('a task done by a no-change result: time, session, and "no change" u
     '```mermaid',
     'flowchart TD',
     '  t_a["<div style=\'text-align:center\'><a style=\'text-decoration:underline\' href=\'https://github.com/o/r/blob/main/docs/sprint-plans/s/tasks/a.md\'>a</a></div>'
-      + '<div style=\'text-align:left;font-size:10px\'>15 min.<br/>sessions: run ✅<br/>no change</div>"]',
+      + '<div style=\'text-align:left;font-size:10px\'>15 minutes.<br/>sessions: run ✅<br/>no change</div>"]',
     '  classDef done fill:#dafbe1,stroke:#1a7f37,color:#1f2328',
     '  class t_a done',
     '  classDef progress fill:#fff8c5,stroke:#9a6700,color:#1f2328',
@@ -426,11 +450,13 @@ expectEqual('a task done by a no-change result: time, session, and "no change" u
 // ## Sprint dashboard node of one task
 // Each row: the task's state, its facts, its node's text, and its fill, or
 // null for Mermaid's own.
+// The label of task id's node in a dashboard body.
+const nodeOf = (body, id) => new RegExp(`^ {2}t_${id.replace(/-/g, '_')}\\["(.*)"\\]$`, 'm').exec(body)[1];
 const NODE_CASES = [
   ['done task: time ends with a period, pale green fill', 'done', { elapsedMs: 3 * MINUTE, sessions: [{ mode: 'run', outcome: 'published' }] },
-    '3 min.<br/>sessions: run ✅', 'fill:#dafbe1,stroke:#1a7f37,color:#1f2328'],
+    '3 minutes.<br/>sessions: run ✅', 'fill:#dafbe1,stroke:#1a7f37,color:#1f2328'],
   ['in-progress task: time ends with an ellipsis, pale amber fill', 'progress', { elapsedMs: 2 * MINUTE, sessions: [{ mode: 'run', outcome: 'running' }] },
-    '2 min ...<br/>sessions: run …', 'fill:#fff8c5,stroke:#9a6700,color:#1f2328'],
+    '2 minutes ...<br/>sessions: run …', 'fill:#fff8c5,stroke:#9a6700,color:#1f2328'],
   ['ready task with no session: name alone, white fill with a thick blue border', 'ready', {},
     null, 'fill:#ffffff,stroke:#0969da,stroke-width:4px,color:#1f2328'],
   ['waiting task with no session: name alone, no fill', 'waiting', {}, null, null],
@@ -439,8 +465,7 @@ for (const [name, taskState, facts, text, fill] of NODE_CASES) {
   const body = dashboardBody('o/r', 's', [task('a')], new Map([['a', taskState]]), {
     tasks: new Map([['a', { ...NO_FACTS, ...facts }]]), limits: LIMITS, planPull: null, elapsedMs: 0,
   });
-  const node = /^ {2}t_a\["(.*)"\]$/m.exec(body)[1];
-  const lines = /font-size:10px'>(.*)<\/div>$/.exec(node);
+  const lines = /font-size:10px'>(.*)<\/div>$/.exec(nodeOf(body, 'a'));
   const classOf = new RegExp(`^ {2}class t_a (\\w+)$`, 'm').exec(body);
   const fillOf = classOf && new RegExp(`^ {2}classDef ${classOf[1]} (.+)$`, 'm').exec(body)[1];
   expectEqual(name, [lines ? lines[1] : null, fillOf], [text, fill]);
@@ -450,16 +475,14 @@ for (const [name, taskState, facts, text, fill] of NODE_CASES) {
 // Each row: a sprint state and the sessions line of task a's node, or null
 // for none. A plan-change issue names a task, and a replan shows on that
 // task when the issue was open as the replan started.
-const issueFor = (taskId, created, closed = null) => ({ task: taskId, created, closed });
 const sessionsLine = (s, id) => {
   const body = decide(s).find((a) => a.kind.endsWith('-dashboard')).body;
-  const node = new RegExp(`^ {2}t_${id.replace(/-/g, '_')}\\["(.*)"\\]$`, 'm').exec(body)[1];
-  const line = /<br\/>(sessions: [^<]*)/.exec(node);
+  const line = /<br\/>(sessions: [^<]*)/.exec(nodeOf(body, id));
   return line ? line[1] : null;
 };
 const SESSIONS_CASES = [
   ['run that published a pull request: run ✅', state({ runs: [run('a', 'run', { published: true })], open: [pull(A1)] }), 'sessions: run ✅'],
-  ['run that wrote a plan-change file: run ❌', state({ runs: [run('a')], planChanges: [issueFor('a', 20)] }), 'sessions: run ❌'],
+  ['run that wrote a plan-change file: run ✅', state({ runs: [run('a', 'run', { published: true })], planChanges: [issueFor('a', 20)] }), 'sessions: run ✅'],
   ['replan that published after the run\'s plan-change issue: on the task, ✅',
     state({ runs: [run('a'), run('-', 'replan', { created: 30, published: true })], planChanges: [issueFor('a', 20, 40)] }), 'sessions: run ❌; replan ✅'],
   ['replan that published nothing: ❌',
@@ -477,29 +500,29 @@ const SESSIONS_CASES = [
 for (const [name, s, expected] of SESSIONS_CASES) expectEqual(name, sessionsLine(s, 'a'), expected);
 // test-page-expectations in the cell-reading-defects sprint: sessions that
 // could not sign in before the halt closed, then a run that opened a
-// plan-change issue, a replan, and a run at the new plan version that
-// published.
+// plan-change issue, a replan, and a run at the new plan version, each of
+// which published.
 const TPE = 'test-page-expectations';
-expectEqual('test-page-expectations after its halt closed: run ❌; replan ✅; run ✅',
+expectEqual('test-page-expectations after its halt closed: run ✅; replan ✅; run ✅',
   sessionsLine(state({
     tasks: [task(TPE, { planVersion: 2 })], planVersion: 2, budgetStart: T + 10 * MINUTE,
     runs: [
       ...[1, 2, 3].map((m) => run(TPE, 'run', { created: T + m * MINUTE })),
-      run(TPE, 'run', { created: T + 11 * MINUTE }),
+      run(TPE, 'run', { created: T + 11 * MINUTE, published: true }),
       run('-', 'replan', { created: T + 14 * MINUTE, published: true }),
       run(TPE, 'run', { planVersion: 2, created: T + 18 * MINUTE, published: true }),
     ],
     planChanges: [issueFor(TPE, T + 13 * MINUTE, T + 17 * MINUTE)],
     open: [pull(`feature/s-${TPE}-v2`)],
   }), TPE),
-  'sessions: run ❌; replan ✅; run ✅');
+  'sessions: run ✅; replan ✅; run ✅');
 
 // ## Task named by a plan-change issue's title
 // Each row: the title, read for sprint s, and the task, or null.
 const PLAN_CHANGE_TITLE_CASES = [
   ['title the controller writes: the task', 'Plan change: s/a-b', 'a-b'],
-  ['title for a protected path: the task', 'Plan change: s/a needs a person', 'a'],
-  ['title from a session\'s plan-change file: the task', 'Plan change: s/a: The task needs a new interface', 'a'],
+  ['title for a protected path: the task', planChangeAction('s', 'a', 'needs a person', '').title, 'a'],
+  ['title from a session\'s plan-change file: the task', planChangeAction('s', 'a', 'The task needs a new interface', '').title, 'a'],
   ['other sprint: null', 'Plan change: t/a', null],
   ['sprint whose slug starts with s: null', 'Plan change: s-x/a', null],
   ['no task: null', 'Plan change: s/', null],
@@ -507,18 +530,6 @@ const PLAN_CHANGE_TITLE_CASES = [
   ['no title: null', null, null],
 ];
 for (const [name, title, expected] of PLAN_CHANGE_TITLE_CASES) expectEqual(name, planChangeTask(title, 's'), expected);
-
-// ## Task time written on the sprint dashboard
-// Each row: the time, whether the task is done, and the text.
-const TASK_TIME_CASES = [
-  ['0 minutes, done', 0, true, '0 min.'],
-  ['3 minutes and 59 seconds, done: whole minutes', 3 * MINUTE + 59000, true, '3 min.'],
-  ['3 minutes, in progress', 3 * MINUTE, false, '3 min ...'],
-  ['59 minutes, done: minutes alone', 59 * MINUTE, true, '59 min.'],
-  ['60 minutes, done: hours and minutes', 60 * MINUTE, true, '1 h 0 min.'],
-  ['65 minutes, in progress', 65 * MINUTE, false, '1 h 5 min ...'],
-];
-for (const [name, ms, done, expected] of TASK_TIME_CASES) expectEqual(name, taskTimeText(ms, done), expected);
 
 // ## Contrast of the sprint dashboard fills
 // GitHub draws a node's link in its own blue, #0969da. Each fill gives that
@@ -556,8 +567,7 @@ for (const [name, body, expected] of NO_CHANGE_CASES) expectEqual(name, parseNoC
 const ELAPSED_CASES = [
   ['zero', 0, '0 minutes'],
   ['one minute: singular', MINUTE, '1 minute'],
-  ['89 seconds: rounds down to one minute', 89000, '1 minute'],
-  ['90 seconds: rounds up to two minutes', 90000, '2 minutes'],
+  ['119 seconds: whole minutes, one minute', 119000, '1 minute'],
   ['59 minutes: minutes alone', 59 * MINUTE, '59 minutes'],
   ['one hour: singular hour, zero minutes', 60 * MINUTE, '1 hour 0 minutes'],
   ['one hour one minute', 61 * MINUTE, '1 hour 1 minute'],
@@ -604,19 +614,31 @@ if (!runName) {
   for (const [name, title, slug, expected] of TITLE_CASES) expectEqual(name, parseRunTitle(title, slug), expected);
 }
 
-// The run script of the session workflow's step of that name, or null.
-const workflowStep = (text, name) => {
-  const lines = text.split('\n');
+// The lines after lines[i] indented deeper than it.
+const blockAfter = (lines, i) => {
+  const indent = lines[i].search(/\S/);
+  const end = lines.findIndex((line, j) => j > i && line.trim() && line.search(/\S/) <= indent);
+  return lines.slice(i + 1, end < 0 ? undefined : end);
+};
+// The lines of the session workflow's step of that name, from its name
+// line to the next step, or an empty list.
+const stepLines = (name) => {
+  const lines = session.split('\n');
   const start = lines.findIndex((line) => line.trim() === `- name: ${name}`);
-  const run = lines.findIndex((line, i) => i > start && /^ +run: \|$/.test(line));
-  if (start < 0 || run < 0) return null;
-  const indent = lines[run].search(/\S/);
-  const body = [];
-  for (const line of lines.slice(run + 1)) {
-    if (line.trim() && line.search(/\S/) <= indent) break;
-    body.push(line);
-  }
-  return body.join('\n');
+  return start < 0 ? [] : [lines[start], ...blockAfter(lines, start)];
+};
+// The value of key in the session workflow's step of that name, or undefined.
+const stepKey = (name, key) => {
+  const lines = stepLines(name);
+  const keyIndent = lines.length && lines[0].search(/\S/) + 2;
+  const line = lines.find((l) => l.search(/\S/) === keyIndent && l.trim().startsWith(`${key}: `));
+  return line && line.trim().slice(key.length + 2);
+};
+// The run script of the session workflow's step of that name, or null.
+const workflowStep = (name) => {
+  const lines = stepLines(name);
+  const run = lines.findIndex((line) => /^ +run: \|$/.test(line));
+  return run < 0 ? null : blockAfter(lines, run).join('\n');
 };
 // Runs a step's script under the shell GitHub runs a step in, from the
 // repository root, with RUNNER_TEMP holding files, a map from a path to its
@@ -643,36 +665,43 @@ function runStep(script, files, env = {}) {
 // ## Halt files the session workflow writes from a session's output
 // Each row: the session step's outcome, the session's result, its standard
 // error, and the halt files the detection step writes, with their text.
-const detectHalt = workflowStep(session, 'Detect a usage limit or a failed sign-in');
+const detectHalt = workflowStep('Detect a usage limit');
 if (!detectHalt) {
   fail('session workflow halt detection step: found', 'no step of that name with a run script');
 } else {
   const result = (fields) => JSON.stringify({ type: 'result', subtype: 'success', num_turns: 1, duration_ms: 1000, ...fields });
   const HALT_FILE_CASES = [
-    ['failed sign-in: sign-in file with the result\'s message', 'failure',
-      result({ is_error: true, api_error_status: 401, api_error_type: 'authentication_error', result: SIGN_IN_MESSAGE }), '',
-      { 'sign-in.txt': `${SIGN_IN_MESSAGE}\n` }],
     ['usage limit in the result: usage-limit file alone', 'failure',
       result({ is_error: true, result: 'You\'ve hit your 5-hour limit · resets 3:20pm (UTC)' }), '',
       { 'usage-limit.txt': 'You\'ve hit your 5-hour limit · resets 3:20pm (UTC)\n' }],
     ['usage limit in standard error: usage-limit file alone', 'failure', '', 'You\'ve hit your 5-hour limit · resets 3:20pm (UTC)\n',
       { 'usage-limit.txt': 'You\'ve hit your 5-hour limit · resets 3:20pm (UTC)\n' }],
-    ['failed sign-in with no result text: sign-in file with a stand-in message', 'failure',
-      result({ is_error: true, api_error_status: 401, result: '' }), '', { 'sign-in.txt': 'no message\n' }],
-    ['failed sign-in whose result opens with a blank line: sign-in file with its first line of text', 'failure',
-      result({ is_error: true, api_error_status: 401, result: `\n  \n${SIGN_IN_MESSAGE}\nmore` }), '', { 'sign-in.txt': `${SIGN_IN_MESSAGE}\n` }],
-    ['other API error: no file', 'failure', result({ is_error: true, api_error_status: 500, result: 'API Error: 500' }), '', {}],
+    ['failed sign-in: no file', 'failure', result({ is_error: true, api_error_status: 401, result: 'Failed to authenticate. API Error: 401' }), '', {}],
     ['successful session: no file', 'success', result({ is_error: false, result: 'Done.' }), '', {}],
-    ['session step passed with a 401 in its result: no file', 'success', result({ is_error: true, api_error_status: 401, result: SIGN_IN_MESSAGE }), '', {}],
   ];
   for (const [name, outcome, json, err, expected] of HALT_FILE_CASES) {
     expectEqual(name, runStep(detectHalt, { 'session.json': json, 'session.err': err }, { OUTCOME: outcome }).left, expected);
   }
 }
 
+// ## Usage-limit halt read from a session's output folder
+// Each row: the text of usage-limit.txt and the halt body the controller
+// reads.
+const LIMIT = 'You\'ve hit your 5-hour limit · resets 3:20pm (UTC)';
+const USAGE_LIMIT_FILE_CASES = [
+  ['file the detection step writes: its message', `${LIMIT}\n`, usageLimitBody(LIMIT)],
+  ['message over 200 characters: cut at 200', `${'x'.repeat(250)}\n`, usageLimitBody('x'.repeat(200))],
+];
+for (const [name, text, expected] of USAGE_LIMIT_FILE_CASES) {
+  const out = fs.mkdtempSync(path.join(os.tmpdir(), 'sprint-halt-'));
+  fs.writeFileSync(path.join(out, 'usage-limit.txt'), text);
+  expectEqual(name, readUsageLimit(out), expected);
+  fs.rmSync(out, { recursive: true });
+}
+
 // ## Summary the session workflow prints after the session step
 // Each row: the text of summary.md, or null for no file, and the output.
-const printSummary = workflowStep(session, 'Print the session\'s summary');
+const printSummary = workflowStep('Print the session\'s summary');
 if (!printSummary) {
   fail('session workflow summary step: found', 'no step of that name with a run script');
 } else {
@@ -683,8 +712,7 @@ if (!printSummary) {
   for (const [name, text, expected] of SUMMARY_CASES) {
     expectEqual(name, runStep(printSummary, text === null ? {} : { 'sprint-out/summary.md': text }).printed, expected);
   }
-  const ifOf = (name) => (new RegExp(`- name: ${name}\\n +if: (.+)\\n`).exec(session) || [])[1];
-  expectEqual('summary step: runs whether the session step passed or failed', ifOf('Print the session\'s summary'), '${{ !cancelled() }}');
+  expectEqual('summary step: runs whether the session step passed or failed', stepKey('Print the session\'s summary', 'if'), '${{ !cancelled() }}');
   expectEqual('summary step: after the session step',
     session.indexOf('- name: Run the session') < session.indexOf('- name: Print the session\'s summary'), true);
 }
@@ -693,7 +721,7 @@ if (!printSummary) {
 // Each row: the session's mode, the files in its output folder, whether
 // `gh pr merge` fails, and the outputs the step sets. git and gh are stubs:
 // every git command passes, and gh prints an address.
-const publishStep = workflowStep(session, 'Publish the session\'s work');
+const publishStep = workflowStep('Publish the session\'s work');
 if (!publishStep) {
   fail('session workflow publish step: found', 'no step of that name with a run script');
 } else {
@@ -704,11 +732,14 @@ if (!publishStep) {
     ['retry with a commit: published', 'retry', ['work.bundle'], false, 'published=true\n'],
     ['run with commits and no pull request text: not published', 'run', ['work.bundle'], false, ''],
     ['retry with no commit: not published', 'retry', [], false, ''],
+    ['run that wrote a plan change and no commit: published', 'run', ['plan-change.md'], false, 'published=true\n'],
   ];
   for (const [name, mode, outFiles, mergeFails, expected] of PUBLISHED_CASES) {
     const files = {
       'bin/git': '#!/bin/sh\n[ "$1" = rev-parse ] && echo abc123\nexit 0\n',
       'bin/gh': ghStub(mergeFails),
+      // The controller's --plan-change command would post to GitHub.
+      'bin/node': `#!/bin/sh\n[ "$2" = --plan-change ] && exit 0\nexec "${process.execPath}" "$@"\n`,
       ...Object.fromEntries(outFiles.map((f) => [`sprint-out/${f}`, f === 'pull-request.md' ? 'Title\n\nBody.\n' : ''])),
     };
     const env = { MODE: mode, BRANCH: A1, SPRINT: 's', TASK: 'a', PLAN_VERSION: '1', START: 'abc123', MAX_TURNS: '80', GH_TOKEN: 'unused', GITHUB_REPOSITORY: 'o/r' };
@@ -716,20 +747,18 @@ if (!publishStep) {
   }
 }
 
-// ## Plan-change issue titles the session workflow writes
-// Each title the publish job writes, with the sprint s, the task a, and a
-// session's own title filled in, reads back as task a.
-const workflowTitles = [...session.matchAll(/--title "(Plan change: .*)" \\$/gm)].map((m) => m[1]);
-expectEqual('session workflow: two plan-change titles found', workflowTitles.length, 2);
-for (const title of workflowTitles) {
-  const filled = title.replace('$SPRINT', 's').replace('$TASK', 'a').replace(/\$\(head -n 1 [^)]*\)/, 'The task needs a new interface');
-  expectEqual(`workflow title ${title}: task a`, planChangeTask(filled, 's'), 'a');
-}
+// ## Plan-change issues the session workflow opens
+// The controller titles each one, so the dashboard reads its task back.
+expectEqual('session workflow: no plan-change issue opened outside the controller', /issue create --label plan-change/.test(session), false);
 
-// ## Session workflow step that records a published session
-const publishedIf = new RegExp(`- name: ${PUBLISHED_STEP}\\n +if: (.+)\\n`).exec(session);
-expectEqual('published step: runs when the publish step sets published', publishedIf && publishedIf[1], '${{ !cancelled() && steps.publish.outputs.published == \'true\' }}');
-expectEqual('publish step: id publish', /- name: Publish the session's work\n +id: publish\n/.test(session), true);
+// ## Run conclusion of the session workflow
+// The run concludes success when the session published, whether the
+// session step passed or failed.
+expectEqual('session step: its failure leaves the run to the publish job', stepKey('Run the session', 'continue-on-error'), 'true');
+expectEqual('publish step: a failure after it published leaves the run to the last step', stepKey('Publish the session\'s work', 'continue-on-error'), 'true');
+expectEqual('last publish step: runs when the publish step set no published output', stepKey('Fail when the session published nothing', 'if'), '${{ steps.publish.outputs.published != \'true\' }}');
+expectEqual('last publish step: fails the run', runStep(workflowStep('Fail when the session published nothing') || '', {}).status, 1);
+expectEqual('publish step: id publish', stepKey('Publish the session\'s work', 'id'), 'publish');
 
 // ## GitHub calls of each action
 function fakeGitHub(pages = {}) {
@@ -902,33 +931,24 @@ function workflowInputs(file) {
   expectEqual('task pull request with a timed-out check: failed', open[0].failed, true);
 
   // ## Session runs read with their outcomes
-  // A completed run since the budget start reads its jobs; a running run and
-  // a run before the budget start read none.
-  const runAt = (id, title, status, createdAt) => ({ id, display_title: title, status, created_at: createdAt });
-  const jobsWith = (step, conclusion) => ({ jobs: [{ name: 'session', steps: [] }, { name: 'publish', steps: [{ name: step, conclusion }] }] });
+  const runAt = (id, title, status, conclusion, createdAt) => ({ id, display_title: title, status, conclusion, created_at: createdAt, html_url: `https://github.com/o/r/actions/runs/${id}` });
   const runsPage = 'actions/workflows/sprint-session.yml/runs?created=%3E%3D2026-12-07T14%3A00%3A00.000Z&per_page=100&page=1';
   const runsGh = fakeGitHub({
     [runsPage]: {
       workflow_runs: [
-        runAt(1, 'sprint s run a v1', 'completed', '2026-12-07T14:30:00Z'),
-        runAt(2, 'sprint s run b v1', 'completed', '2026-12-07T14:31:00Z'),
-        runAt(3, 'sprint s replan - v2', 'completed', '2026-12-07T14:32:00Z'),
-        runAt(4, 'sprint s run c v1', 'in_progress', '2026-12-07T14:33:00Z'),
-        runAt(5, 'sprint s run d v1', 'completed', '2026-12-07T14:05:00Z'),
-        runAt(6, 'sprint t run a v1', 'completed', '2026-12-07T14:34:00Z'),
+        runAt(1, 'sprint s run a v1', 'completed', 'success', '2026-12-07T14:30:00Z'),
+        runAt(2, 'sprint s run b v1', 'completed', 'failure', '2026-12-07T14:31:00Z'),
+        runAt(3, 'sprint s replan - v2', 'completed', 'cancelled', '2026-12-07T14:32:00Z'),
+        runAt(4, 'sprint s run c v1', 'in_progress', null, '2026-12-07T14:33:00Z'),
+        runAt(6, 'sprint t run a v1', 'completed', 'success', '2026-12-07T14:34:00Z'),
       ],
     },
-    'actions/runs/1/jobs?per_page=100&page=1': jobsWith(PUBLISHED_STEP, 'success'),
-    'actions/runs/2/jobs?per_page=100&page=1': jobsWith(PUBLISHED_STEP, 'skipped'),
-    'actions/runs/3/jobs?per_page=100&page=1': jobsWith('Publish the session\'s work', 'success'),
   });
-  const readRuns = await sessionRuns(runsGh, 's', T, T + 10 * MINUTE);
-  expectEqual('session runs: published from the step\'s success alone; running and pre-budget runs unread; other sprint dropped',
-    readRuns.map((r) => [r.task, r.mode, r.active, r.published]),
-    [['a', 'run', false, true], ['b', 'run', false, false], ['-', 'replan', false, false], ['c', 'run', true, false], ['d', 'run', false, false]]);
-  expectEqual('session runs: jobs read only for completed runs since the budget start',
-    runsGh.calls.filter(([, p]) => p.includes('/jobs')).map(([, p]) => p.split('?')[0]),
-    ['actions/runs/1/jobs', 'actions/runs/2/jobs', 'actions/runs/3/jobs']);
+  const readRuns = await sessionRuns(runsGh, 's', T);
+  expectEqual('session runs: published from the run\'s success alone; other sprint dropped',
+    readRuns.map((r) => [r.task, r.mode, r.active, r.published, r.url]),
+    [['a', 'run', false, true, 'https://github.com/o/r/actions/runs/1'], ['b', 'run', false, false, 'https://github.com/o/r/actions/runs/2'],
+      ['-', 'replan', false, false, 'https://github.com/o/r/actions/runs/3'], ['c', 'run', true, false, 'https://github.com/o/r/actions/runs/4']]);
 
   // ## No-change results read from the plan pull request
   const comment = (login, body, createdAt = '2026-12-07T15:00:00Z') => ({ user: { login }, body, created_at: createdAt });

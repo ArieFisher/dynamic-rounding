@@ -115,9 +115,12 @@ jobs:
 
       # The runner holds no GitHub write credential, so the session runs
       # without permission prompts. The JSON result holds the turn count and
-      # the duration that the publish job reports.
+      # the duration that the publish job reports. A failed session leaves
+      # the run's conclusion to the publish job; the comment on that job's last
+      # step holds why.
       - name: Run the session
         id: session
+        continue-on-error: true
         env:
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           PROMPT: |
@@ -147,34 +150,32 @@ jobs:
           SUMMARY="$RUNNER_TEMP/sprint-out/summary.md"
           if [ -f "$SUMMARY" ]; then cat "$SUMMARY"; else echo "The session wrote no summary.md."; fi
 
-      # Two failures halt the sprint, because each session started after one
-      # fails the same way: a session stopped by the Claude usage limit, and
-      # a session that could not sign in to Claude. Each did no work, so the
-      # publish job opens a halt issue, and closing it restarts the attempt
-      # and session counts.
+      # A session stopped by the Claude usage limit halts the sprint, because
+      # each session started after it stops the same way. It did no work, so
+      # the publish job opens a halt issue, and closing it restarts the
+      # attempt and session counts. The sprint controller halts the sprint
+      # for any other failure that repeats; the comment on CAPS in
+      # scripts/sprint-controller.js holds when.
       # Claude Code's headless documentation, read on 2026-12-09, holds no
       # exit code or output field for the usage limit and says a failure
       # inside a run prints as the result on standard output, so this step
       # matches the limit's message text in standard error and in the
       # result's text fields; on a text that no longer matches, the run
-      # counts as an attempt. The Agent SDK's TypeScript reference, read on
-      # 2026-12-10, documents the result's api_error_status as the HTTP
-      # status of the API error that ended the run, so a 401 there is a
-      # failed sign-in.
-      - name: Detect a usage limit or a failed sign-in
+      # counts as an attempt. steps.session.outcome holds the session's own
+      # result, before continue-on-error applies, as GitHub's contexts
+      # documentation, read on 2026-12-10, states.
+      - name: Detect a usage limit
         if: ${{ !cancelled() }}
         env:
           OUTCOME: ${{ steps.session.outcome }}
         run: |
           OUT="$RUNNER_TEMP/sprint-out"
-          rm -f "$OUT/usage-limit.txt" "$OUT/sign-in.txt"
+          rm -f "$OUT/usage-limit.txt"
           [ "$OUTCOME" = failure ] || exit 0
           if LINE=$({ cat "$RUNNER_TEMP/session.err"
             jq -r '.result // empty, (.errors // [])[]' "$RUNNER_TEMP/session.json" 2>/dev/null || cat "$RUNNER_TEMP/session.json"
           } | grep -m 1 -E "^You.ve hit your .*limit"); then
             printf '%s\n' "$LINE" > "$OUT/usage-limit.txt"
-          elif LINE=$(jq -er 'select(.api_error_status == 401) | ([.result // "" | split("\n")[] | select(test("\\S"))][0]) // "no message"' "$RUNNER_TEMP/session.json" 2>/dev/null); then
-            printf '%s\n' "$LINE" > "$OUT/sign-in.txt"
           fi
 
       # The comment on sessionLine in scripts/sprint-controller.js holds how
@@ -239,26 +240,23 @@ jobs:
       # Pushes and pull requests made with the App token start workflows;
       # ones made with the workflow token start none. At most 5 follow-up
       # issues open per session (estimate: a review rarely routes more), so
-      # a runaway session cannot flood the issue list. Every plan-change
-      # issue names its task in its title, so the sprint dashboard can show
-      # the replan that answers it on that task; scripts/sprint-controller-test.js
-      # reads each title below back with the controller's reader.
+      # a runaway session cannot flood the issue list.
       - name: Publish the session's work
         id: publish
+        continue-on-error: true
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
         run: |
           OUT="$RUNNER_TEMP/sprint-out"
           published() { echo "published=true" >> "$GITHUB_OUTPUT"; }
-          for HALT in usage-limit sign-in; do
-            if [ -f "$OUT/$HALT.txt" ]; then
-              node scripts/sprint-controller.js "--$HALT" "$SPRINT" "$(head -c 200 "$OUT/$HALT.txt")"
-              exit 0
-            fi
-          done
+          if [ -f "$OUT/usage-limit.txt" ]; then
+            node scripts/sprint-controller.js --usage-limit "$SPRINT" "$OUT"
+            exit 0
+          fi
           if [ -f "$OUT/plan-change.md" ]; then
-            gh issue create --label plan-change --title "Plan change: $SPRINT/$TASK: $(head -n 1 "$OUT/plan-change.md")" \
-              --body "$(tail -n +2 "$OUT/plan-change.md")"
+            node scripts/sprint-controller.js --plan-change "$SPRINT" "$TASK" "$(head -n 1 "$OUT/plan-change.md")" \
+              "$(tail -n +2 "$OUT/plan-change.md")"
+            published
           fi
           FOLLOW_UPS=""
           while IFS= read -r -d '' f; do
@@ -292,8 +290,9 @@ jobs:
           PROTECTED=(.github/ .claude/ .agents/ .agent/ scripts/secret-command-guard.sh
             scripts/sprint-controller.js scripts/sprint-plan.js scripts/bump-versions.py scripts/build-sheets.js)
           if ! git diff --quiet --no-renames "origin/main...$WORK" -- "${PROTECTED[@]}"; then
-            gh issue create --label plan-change --title "Plan change: $SPRINT/$TASK needs a person" \
-              --body "The sprint session changed a protected path, one the publish step of the sprint session workflow lists. A person makes that change, or a replan removes the need for it."
+            node scripts/sprint-controller.js --plan-change "$SPRINT" "$TASK" "needs a person" \
+              "The sprint session changed a protected path, one the publish step of the sprint session workflow lists. A person makes that change, or a replan removes the need for it."
+            published
             exit 0
           fi
           AUTH=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
@@ -324,12 +323,14 @@ jobs:
           LINE=$(node scripts/sprint-controller.js --session-line "$MODE" "$MAX_TURNS" "$OUT" || true)
           if [ -n "$LINE" ]; then gh pr comment "$BRANCH" --body "$LINE" || echo "The session line was not posted."; fi
 
-      # The sprint controller finds this step by the name that
-      # PUBLISHED_STEP in scripts/sprint-controller.js holds, and reads its
-      # conclusion as the session's outcome on the sprint dashboard. GitHub
-      # adds success() to a condition with no status check function, which
-      # would skip this step when the publish step fails after it published
-      # (GitHub's expressions documentation, read 2026-12-10).
-      - name: Record that the session published its work
-        if: ${{ !cancelled() && steps.publish.outputs.published == 'true' }}
-        run: echo "The session published a commit or a no-change result."
+      # The sprint controller reads the run's conclusion as the session's
+      # outcome: success when the session published a commit, a no-change
+      # result, or a plan change. A failure of the session step, or of the
+      # publish step after it published, still concludes success, as
+      # continue-on-error on each allows; a failure in any other step
+      # concludes failure. A session that publishes nothing fails here.
+      - name: Fail when the session published nothing
+        if: ${{ steps.publish.outputs.published != 'true' }}
+        run: |
+          echo "The session published no commit, no no-change result, and no plan change."
+          exit 1
