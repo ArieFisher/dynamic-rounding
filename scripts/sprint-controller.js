@@ -25,8 +25,7 @@
  *   dead branch     a task branch with no open pull request and no running
  *                   session; the pass deletes it
  *   task ready      not done, no open pull request, not running, every
- *                   dependency done, no other task of its area running or
- *                   holding an open pull request
+ *                   dependency done
  *   attempts        run and retry sessions for the task at its plan version
  *                   since the sprint started or its `Sprint halted: <slug>`
  *                   issue last closed
@@ -452,17 +451,14 @@ function planPass(s, caps, actions) {
     }
   }
   if (!replanPending) {
-    const busy = new Set([...holding, ...running].map((id) => taskOf(id)?.area).filter(Boolean));
     for (const task of s.tasks) {
       if (done.has(task.id) || holding.has(task.id) || running.has(task.id)) continue;
       if (!dependenciesDone(task)) continue;
-      if (task.area && busy.has(task.area)) continue;
       if (attempts(task) >= caps.attempts) {
         planChange(task, `Task ${task.id} ended without a merged pull request or a no-change result in ${attempts(task)} attempts at plan version ${task.planVersion}.`);
         break;
       }
       if (!dispatch('run', task, task.planVersion, plan.taskBranch(s.slug, task))) break;
-      if (task.area) busy.add(task.area);
     }
   }
 

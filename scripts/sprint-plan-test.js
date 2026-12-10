@@ -57,14 +57,16 @@ function folder(entries) {
 }
 
 const ONE_TASK = { 'sprint.md': sprint(), 'tasks/a.md': task('a') };
+// A task body that differs from task()'s own, to change a task file.
+const OTHER_BODY = '## Goal\n\nDo one other thing.\n\n## Acceptance tests\n\n- The suite passes.\n';
 
 // ## Validity of a sprint folder
 // Each row: the folder at HEAD, the folder at the merge base (null for a new
 // sprint), and a fragment of each expected error. An empty list means valid.
 const CASES = [
   ['new sprint with one task at version 1: valid', ONE_TASK, null, []],
-  ['dependency on an existing task, area set: valid',
-    { 'sprint.md': sprint(1, GRAPH_AB), 'tasks/a.md': task('a', { area: 'core' }), 'tasks/b.md': task('b', { depends_on: ['a'], area: 'core' }) }, null, []],
+  ['dependency on an existing task: valid',
+    { 'sprint.md': sprint(1, GRAPH_AB), 'tasks/a.md': task('a'), 'tasks/b.md': task('b', { depends_on: ['a'] }) }, null, []],
   ['task with two dependencies, graph with an arrow from each: valid',
     { 'sprint.md': sprint(1, GRAPH_AB_C), 'tasks/a.md': task('a'), 'tasks/b.md': task('b'), 'tasks/c.md': task('c', { depends_on: ['b', 'a'] }) }, null, []],
   ['CRLF line ends: valid', { 'sprint.md': sprint().replace(/\n/g, '\r\n'), 'tasks/a.md': task('a').replace(/\n/g, '\r\n') }, null, []],
@@ -95,8 +97,6 @@ const CASES = [
     null, ['repeated front matter key: depends_on']],
   ['unknown key in sprint.md: error', { 'sprint.md': sprint().replace('plan_version: 1', 'plan_version: 1\nowner: x'), 'tasks/a.md': task('a') }, null, ['sprint.md: unknown front matter key: owner']],
   ['key named constructor: unknown key error', { 'sprint.md': sprint(), 'tasks/a.md': task('a', { constructor: 'x' }) }, null, ['unknown front matter key: constructor']],
-  ['area as a list then as text: list and repeated key errors',
-    { 'sprint.md': sprint(), 'tasks/a.md': task('a').replace('plan_version: 1', 'area: [x]\narea: y\nplan_version: 1') }, null, ['area is a list', 'repeated front matter key: area']],
   ['tilde fence inside a backtick fence: Acceptance tests still inside code',
     { 'sprint.md': sprint(), 'tasks/a.md': task('a', {}, '## Goal\n\nDo.\n```\n~~~\n## Acceptance tests\n\n- P.\n```\n') }, null, ['no - item under ## Acceptance tests']],
   ['plan_version written as a list: error', { 'sprint.md': sprint(), 'tasks/a.md': task('a', { plan_version: [1] }) }, null, ['plan_version is a list']],
@@ -115,20 +115,23 @@ const CASES = [
   ['new sprint at version 2: error', { 'sprint.md': sprint(2), 'tasks/a.md': task('a') }, null, ['plan_version is 2, expected 1']],
   ['task above the sprint version: error', { 'sprint.md': sprint(1), 'tasks/a.md': task('a', { plan_version: 2 }) }, null, ['above the sprint', 'must be 1']],
   ['replan changing one task to version 2: valid',
-    { 'sprint.md': sprint(2, GRAPH_A_B), 'tasks/a.md': task('a'), 'tasks/b.md': task('b', { plan_version: 2, area: 'new' }) },
+    { 'sprint.md': sprint(2, GRAPH_A_B), 'tasks/a.md': task('a'), 'tasks/b.md': task('b', { plan_version: 2 }, OTHER_BODY) },
     { 'sprint.md': sprint(1, GRAPH_A_B), 'tasks/a.md': task('a'), 'tasks/b.md': task('b') }, []],
   ['replan that removes a task and raises the version: valid',
     { 'sprint.md': sprint(2), 'tasks/a.md': task('a') },
     { 'sprint.md': sprint(1), 'tasks/a.md': task('a'), 'tasks/b.md': task('b') }, []],
   ['replan that keeps the sprint version: error',
-    { 'sprint.md': sprint(1), 'tasks/a.md': task('a', { area: 'x' }) },
+    { 'sprint.md': sprint(1), 'tasks/a.md': task('a', {}, OTHER_BODY) },
     ONE_TASK, ['plan_version is 1, expected 2', 'must be 2']],
   ['replan that skips a version: error',
-    { 'sprint.md': sprint(3), 'tasks/a.md': task('a', { plan_version: 3, area: 'x' }) },
+    { 'sprint.md': sprint(3), 'tasks/a.md': task('a', { plan_version: 3 }) },
     ONE_TASK, ['plan_version is 3, expected 2', 'must be 2']],
   ['replan adding a task at the old version: error',
     { 'sprint.md': sprint(2), 'tasks/a.md': task('a'), 'tasks/b.md': task('b') },
     ONE_TASK, ['tasks/b.md: added or changed, so plan_version must be 2']],
+  ['replan changing a task file that holds area: unknown key error',
+    { 'sprint.md': sprint(2), 'tasks/a.md': task('a', { plan_version: 2, area: 'x' }) },
+    ONE_TASK, ['tasks/a.md: unknown front matter key: area']],
   ['unchanged folder: valid', ONE_TASK, ONE_TASK, []],
 ];
 
@@ -224,14 +227,14 @@ try {
   commitOn('stray-non-ascii', 'valid', { [`${S}notés.md`]: 'x\n' });
   // The sprint at version 1 becomes the merge base of the replan branches.
   git('branch', '-f', 'main', 'valid');
-  commitOn('replan-ok', 'main', { [`${S}sprint.md`]: sprint(2), [`${S}tasks/a.md`]: task('a', { plan_version: 2, area: 'x' }) });
-  commitOn('replan-bad', 'main', { [`${S}tasks/a.md`]: task('a', { area: 'x' }) });
+  commitOn('replan-ok', 'main', { [`${S}sprint.md`]: sprint(2), [`${S}tasks/a.md`]: task('a', { plan_version: 2 }) });
+  commitOn('replan-bad', 'main', { [`${S}tasks/a.md`]: task('a', {}, OTHER_BODY) });
   commitOn('removed', 'main', {}, [S]);
   commitOn('broken-base', 'main', { [`${S}sprint.md`]: '---\n---\n## Simplicity\n' });
-  commitOn('on-broken', 'broken-base', { [`${S}sprint.md`]: sprint(2), [`${S}tasks/a.md`]: task('a', { plan_version: 2, area: 'x' }) });
+  commitOn('on-broken', 'broken-base', { [`${S}sprint.md`]: sprint(2), [`${S}tasks/a.md`]: task('a', { plan_version: 2 }) });
   // main moves after the replan branches start, so the merge base differs
   // from main's tip.
-  commitOn('main', 'main', { [`${S}sprint.md`]: sprint(2), [`${S}tasks/a.md`]: task('a', { plan_version: 2, area: 'y' }) });
+  commitOn('main', 'main', { [`${S}sprint.md`]: sprint(2), [`${S}tasks/a.md`]: task('a', { plan_version: 2 }, OTHER_BODY) });
   commitOn('bad-slug', 'main', { 'docs/sprint-plans/Bad.Slug/sprint.md': sprint(), 'docs/sprint-plans/Bad.Slug/tasks/a.md': task('a') });
 
   const EXIT_CASES = [

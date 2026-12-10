@@ -36,7 +36,7 @@ function expectEqual(name, got, expected) {
   }
 }
 
-const task = (id, fields = {}) => ({ id, branchPrefix: 'feature', dependsOn: [], area: null, planVersion: 1, ...fields });
+const task = (id, fields = {}) => ({ id, branchPrefix: 'feature', dependsOn: [], planVersion: 1, ...fields });
 // 09:00 Eastern on 2026-12-07; the invented sprint started then, and a pass
 // runs an hour later.
 const T = Date.parse('2026-12-07T14:00:00Z');
@@ -102,10 +102,6 @@ const PASS_CASES = [
     state({ tasks: [task('a'), task('b'), task('c', { dependsOn: ['a', 'b'] })], merged: [merged(A1)] }), [`dispatch run b ${B1}`]],
   ['both dependencies done: dependent dispatched',
     state({ tasks: [task('a'), task('b'), task('c', { dependsOn: ['a', 'b'] })], merged: [merged(A1), merged(B1)] }), ['dispatch run c feature/s-c-v1']],
-  ['two ready tasks of one area: first dispatched alone',
-    state({ tasks: [task('a', { area: 'x' }), task('b', { area: 'x' })] }), [`dispatch run a ${A1}`]],
-  ['area held by an open pull request: other task of the area waits',
-    state({ tasks: [task('a', { area: 'x' }), task('b', { area: 'x' })], open: [pull(A1)] }), []],
   ['five ready tasks: four dispatched, the per-pass cap',
     state({ tasks: ['a', 'b', 'c', 'd', 'e'].map((id) => task(id)) }),
     ['a', 'b', 'c', 'd'].map((id) => `dispatch run ${id} feature/s-${id}-v1`)],

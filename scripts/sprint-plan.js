@@ -18,7 +18,6 @@
  *                     branch_prefix: <a prefix AGENTS.md lists under "Prefixes",
  *                                     other than plan>
  *                     depends_on: [<id>, ...]   (optional; none when absent)
- *                     area: <name>              (optional)
  *                     plan_version: <integer>
  *                   A body holding `## Goal` with text under it and
  *                   `## Acceptance tests` with at least one `- ` item.
@@ -69,9 +68,12 @@ class CannotRun extends Error {}
 
 // Each file kind's front matter keys, with whether a key holds a list. A
 // key outside its file kind's list is an error, so a misspelled key never
-// reads as an absent one.
+// reads as an absent one. Task files on main from before dependencies
+// replaced areas still hold `area`, and still run: the controller parses
+// the active sprint alone, the range check reads a folder only when a
+// branch changes it, and the branch check reads only ids and versions.
 const SPRINT_KEYS = { plan_version: false };
-const TASK_KEYS = { id: false, branch_prefix: false, depends_on: true, area: false, plan_version: false };
+const TASK_KEYS = { id: false, branch_prefix: false, depends_on: true, plan_version: false };
 
 // `plan/` is the prefix of a branch that changes a plan, so no task branch uses it.
 const PLAN_PREFIX = 'plan';
@@ -151,7 +153,6 @@ function readTask(id, text, prefixes, errors) {
     id,
     branchPrefix: f.branch_prefix,
     dependsOn: f.depends_on || [],
-    area: f.area || null,
     planVersion: readVersion(f, where, errors),
     goal,
     acceptanceTests: tests.map((line) => line.slice(2).trim()),
