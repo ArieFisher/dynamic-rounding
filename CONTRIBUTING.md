@@ -12,7 +12,7 @@ Claude Code and Antigravity run a hook before each shell command an agent runs i
 
 ### File check
 
-`scripts/check-files.sh` blocks three things: a file name on its deny list, a path outside its allowed directories and allowed files, and contents that match a credential pattern. An edit to a file that is already tracked gets the deny list and the credential scan; the path rule applies to added, copied, and renamed files. The check stops with exit 2 when git cannot list or read what it checks. The policy block at the top of the script holds each list. Run it yourself any time with `scripts/check-files.sh --staged`, or audit the whole tree with `scripts/check-files.sh --tracked`.
+`scripts/check-files.sh` blocks three things: a file name on its deny list, a path outside its allowed directories and allowed files, and contents that match a credential pattern. An edit to a file that is already tracked gets the deny list and the credential scan; the path rule applies to added, copied, and renamed files. On a pass it prints `check-files: <count> file(s) passed.`, or `check-files: no files to check.` when nothing is listed. The check stops with exit 2 when git cannot list or read what it checks. The policy block at the top of the script holds each list. Run it yourself any time with `scripts/check-files.sh --staged`, or audit the whole tree with `scripts/check-files.sh --tracked`.
 
 A new root markdown file also needs a negation in `.gitignore`, which ignores every other markdown file at the root.
 
@@ -26,7 +26,7 @@ A new root markdown file also needs a negation in `.gitignore`, which ignores ev
 - every file, so a code comment, a test name, and a script message count as new prose alongside a document
 - no historical record, not the vocabulary itself, and not the check or its self-test, which have to spell out the retired synonyms. The exempt-path list near the top of the script holds the exact paths.
 
-A blocked commit prints the file, the pattern it matched, and the line. Replace the retired synonym with the term in the row whose pattern matched. Run the check yourself any time with `scripts/check-vocab.sh --staged`, or on a whole branch with `scripts/check-vocab.sh --range origin/main HEAD`. It exits 0 when every added line is clean, 1 when it blocks a line, and 2 when it cannot run the check at all. The vocabulary's [Writing a pattern](docs/vocabulary.md#writing-a-pattern) section states how to write one.
+A blocked commit prints the file, the pattern it matched, and the line. Replace the retired synonym with the term in the row whose pattern matched. Run the check yourself any time with `scripts/check-vocab.sh --staged`, or on a whole branch with `scripts/check-vocab.sh --range origin/main HEAD`. It exits 0 when every added line is clean and prints `check-vocab: passed.`, or `check-vocab: no lines to check.` when the change adds no line it reads; it exits 1 when it blocks a line, and 2 when it cannot run the check at all. The vocabulary's [Writing a pattern](docs/vocabulary.md#writing-a-pattern) section states how to write one.
 
 Before it reads any change, the script tests its pattern list and exits 2 when the list is empty or damaged; the Preflight comments in the script hold the conditions and the reason. `bash scripts/check-vocab-test.sh` plants retired synonyms, clean prose, exempt files, and damaged tables in a scratch repository and requires the right result for each. Run it after any change to a pattern or the script; `Repo hygiene` runs it too.
 
