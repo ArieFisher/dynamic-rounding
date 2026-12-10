@@ -1,6 +1,6 @@
 ---
 name: sprint-session
-version: 2
+version: 3
 description: Run one task, retry, conflict, or replan of a sprint, unattended, in a session the sprint session workflow starts. Use only when a prompt names this skill with a sprint, a mode, and an output folder.
 ---
 
@@ -11,12 +11,13 @@ The prompt gives the sprint, the mode, the task, the plan version, the branch, a
 ## Outputs
 
 - **Commits** on the checked-out branch. Never change the git configuration, never push, and never rewrite a commit that existed when you started. The workflow publishes no commit that changes a path its publish step lists as protected, in `.github/workflows/sprint-session.yml`; when a task needs such a change, write `plan-change.md` instead.
-- **`pull-request.md`** in the output folder, in `run` and `replan` modes: the pull request title on the first line, the body after it, written to "Text on GitHub" in `AGENTS.md`. The workflow opens the pull request with auto-merge on.
-- **`plan-change.md`** in the output folder, in any mode, when the plan no longer holds: a title on the first line, then why the plan no longer holds and what the next plan needs to know. The workflow opens it as a plan-change issue, and a sprint session in `replan` mode reads it.
-- **`no-change.md`** in the output folder, in `run` mode only, when the task's goal already holds on `main`: what you checked, and why nothing needed to change. Make no commit and write no other file. The workflow posts it on the plan's pull request as the task's no-change result, and the sprint controller then counts the task as done.
+- **`pull-request.md`** in the output folder, in `run` and `replan` modes: the pull request title on the first line, the body after it, written to "Text on GitHub" in `AGENTS.md`. List a manual test only where "[The manual test page](../../../AGENTS.md#the-manual-test-page)" in `AGENTS.md` calls for one. The workflow opens the pull request with auto-merge on.
+- **`plan-change.md`** in the output folder, in any mode, when the plan no longer holds: a title on the first line, then why the plan no longer holds and what the next plan needs to know. The workflow opens it as a plan-change issue, with the sprint and the task placed before your title, and a sprint session in `replan` mode reads it.
+- **`no-change.md`** in the output folder, in `run` mode only, when the task's goal already holds on `main`: what you checked, and why nothing needed to change. Make no commit and write no other file but `summary.md`. The workflow posts it on the plan's pull request as the task's no-change result, and the sprint controller then counts the task as done.
+- **`summary.md`** in the output folder, in every mode: your summary of the session's work and its result, written before you end. The workflow prints it in the session's log, which otherwise holds only the result of your last turn.
 - **`follow-up-<n>.md`** in the output folder, one per issue that "Review findings" in `AGENTS.md` routes to a GitHub issue: the title on the first line, the body after it. The workflow opens each with the `follow-up` label and adds their links to the pull request body as its `Follow-ups:` line.
 
-A session that ends with neither a commit nor a file counts as a failed attempt, and the sprint controller runs the task again.
+A session that ends with neither a commit nor a file other than `summary.md` counts as a failed attempt, and the sprint controller runs the task again.
 
 ## Modes
 
