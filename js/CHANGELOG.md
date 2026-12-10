@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed
+
+- **A footnote marker on each line of stacked years leaves them as written**: a cell whose every non-blank line is a year from 1900 to 2099 reads each line as a bare year.
+  Before: `ROUND_DYNAMIC("2024*\n2025*")` → `"2,000*\n2,000*"`
+  After: `ROUND_DYNAMIC("2024*\n2025*")` → `"2024*\n2025*"`
+
 ## [0.6.23] - 2026-12-08
 
 ## [0.6.22] - 2026-12-07

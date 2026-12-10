@@ -100,7 +100,7 @@ Offset is an order-of-magnitude adjustment. Negative = finer precision, positive
 - `"CAD45.67"` → `"CAD45"` (a unit number: its currency code stays)
 - `"R47"` → `"R45"` (a currency sign written in letters)
 - `"Q3 2020"` → `"Q3 2,000"` (a year inside text rounds)
-- `"2020"` → `"2020"` (a bare year typed as text reads as a date, and dates stay)
+- `"2020"` → `"2020"` (a bare year typed as text reads as a date, and dates stay; so does a cell whose every non-blank line is a bare year)
 - `"2024-01-15"` → `"2024-01-15"` (dates and times stay)
 - `"Paid $12,345 on November 09 2026"` → `"Paid $10,000 on November 09 2026"` (a number beside a date rounds, and the date stays)
 - `"Deployed 2026-11-09T19:54:00Z, 12,345 users"` → `"Deployed 2026-11-09T19:54:00Z, 10,000 users"` (a date-time inside text stays, and the number beside it rounds)

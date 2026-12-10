@@ -865,14 +865,22 @@ const DATE_SHAPES = [
   },
 ];
 
-// Bare year: 2020 (1900–2099), the whole text apart from whitespace,
-// superscript digits, and footnote markers. The anchors to the whole text keep
+// Bare year: 2020 (1900–2099), the whole line apart from whitespace,
+// superscript digits, and footnote markers. The anchors to the whole line keep
 // "Sales: 2020", "$2,020.00", and "version 2020.1.3" from reading as dates.
+// A text reads bare years only when it is one bare year or every non-blank
+// line of it is one, so "2024" above "2025" reads as two years while "Units"
+// above "2020" reads as none, where 2020 can be a count.
 const BARE_YEAR_RE = new RegExp(`^${DATE_NOISE_CLASS}*${YEAR}${DATE_NOISE_CLASS}*$`, 'id');
+
+// A line of whitespace, superscript digits, and footnote markers alone counts
+// as blank, so a marker on its own line after a year keeps the year bare.
+const NOISE_ONLY_RE = new RegExp(`^${DATE_NOISE_CLASS}*$`);
 
 /**
  * Find every date in a cell's text, left to right: each match of a shape
- * in DATE_SHAPES, or else a bare year as the whole text. Each date is a date
+ * in DATE_SHAPES, or else a bare year on each line of a text whose every
+ * non-blank line is one. Each date is a date
  * with a known reading (see knownDate), an all-numeric date (see the
  * all-numeric shape), or an impossible date ("2020-13-45"):
  * { impossible: true, start, end }. findDates reads the text it is given
@@ -894,14 +902,24 @@ function findDates(text) {
     dates.push(shape.read(m) || { impossible: true, start: m.index, end: readTo });
   }
   if (dates.length > 0) return dates;
-  const bare = BARE_YEAR_RE.exec(text);
-  if (bare) {
-    const y = parseInt(bare.groups.year, 10);
-    if (y >= 1900 && y <= 2099) {
-      return [knownDate(y, null, undefined, startOf(bare, 'year'), endOf(bare, 'year'), null)];
-    }
+  return findBareYears(text);
+}
+
+// One date per line of a text whose every non-blank line is a bare year from
+// 1900 to 2099, or null.
+function findBareYears(text) {
+  const years = [];
+  let lineStart = 0;
+  for (const line of text.split('\n')) {
+    const offset = lineStart;
+    lineStart += line.length + 1;
+    if (NOISE_ONLY_RE.test(line)) continue;
+    const bare = BARE_YEAR_RE.exec(line);
+    const y = bare && parseInt(bare.groups.year, 10);
+    if (!bare || y < 1900 || y > 2099) return null;
+    years.push(knownDate(y, null, undefined, offset + startOf(bare, 'year'), offset + endOf(bare, 'year'), null));
   }
-  return null;
+  return years.length > 0 ? years : null;
 }
 
 // True for an all-numeric date whose day the column post-pass has yet to
@@ -1550,8 +1568,8 @@ const valuesRead = ({ isoPairs, dates, times }) =>
  *
  * findDates reads a bare year only when the text holds nothing else, so a
  * year beside a held date ("<a>2023-01-01</a> 2024") reads only once the held
- * values are blanked. That second read runs once: a bare year fills the text,
- * so no third value can follow it.
+ * values are blanked. That second read runs once: bare years fill the text,
+ * so no third value can follow them.
  */
 function readDatesAndTimesHoldingRanges(text, heldRanges) {
   const isInHeldRange = (v) => overlapsMaskedRange(heldRanges, v.start, v.end);
