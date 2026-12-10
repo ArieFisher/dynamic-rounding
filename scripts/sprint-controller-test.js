@@ -19,7 +19,7 @@ const path = require('path');
 
 const {
   decide, act, dashboardBody, DASHBOARD_FILLS, elapsedText, pullOf, halt, activeSprints, checkNewSprint, manualTests, parseRunTitle, mergedSince, readOpen,
-  noChangeLine, parseNoChange, readNoChange, postNoChange, planChangeTask, planChangeAction, sessionRuns, PUBLISHED_STEP, fiveHourReset, usageLimitBody, signInBody, readSessionHalt, sessionLine, PageFull, CAPS,
+  noChangeLine, parseNoChange, readNoChange, postNoChange, planChangeTask, planChangeAction, sessionRuns, fiveHourReset, usageLimitBody, readUsageLimit, sessionLine, PageFull, CAPS,
 } = require('./sprint-controller.js');
 
 const WORKFLOWS = path.join(__dirname, '..', '.github', 'workflows');
@@ -56,7 +56,6 @@ const haltIssue = (fields = {}) => ({ number: 8, title: 'Sprint halted: s', body
 const AFTER_RESET = T + 81 * MINUTE;
 // The result of each session that could not sign in to Claude in the
 // cell-reading-defects sprint.
-const SIGN_IN_MESSAGE = 'Failed to authenticate. API Error: 401 OAuth access token is invalid.';
 
 function state(fields = {}) {
   return {
@@ -81,6 +80,14 @@ const A1 = 'feature/s-a-v1';
 const B1 = 'feature/s-b-v1';
 
 // ## Actions of one controller pass
+// Three finished sessions across tasks a and b that published nothing.
+const runUrl = (n) => ({ url: `https://github.com/o/r/actions/runs/${n}` });
+const STALLED_RUNS = [run('a', 'run', { created: 10, ...runUrl(1) }), run('b', 'run', { created: 11, ...runUrl(2) }), run('a', 'run', { created: 12, ...runUrl(3) })];
+const STALLED = { tasks: [task('a'), task('b')], runs: STALLED_RUNS };
+function stalledHalt() {
+  return decide(state(STALLED)).find((a) => a.kind === 'halt');
+}
+
 // Each row: a sprint state and the pass's actions, in order. The sprint
 // dashboard actions have their own cases below.
 const PASS_CASES = [
@@ -94,9 +101,20 @@ const PASS_CASES = [
   ['usage-limit halt after its reset with the resume cap used: nothing', state({ halts: [haltIssue()], resumes: 3, now: AFTER_RESET }), []],
   ['two usage-limit halts after their reset, one resume left: the first closed', state({ halts: [haltIssue(), haltIssue({ number: 9 })], resumes: 2, now: AFTER_RESET }), ['resume #8']],
   ['halt of another sprint\'s title after its reset: nothing', state({ halts: [haltIssue({ title: 'Sprint halted: t' })], now: AFTER_RESET }), []],
-  ['sign-in halt after the reset time: nothing', state({ halts: [haltIssue({ body: signInBody(SIGN_IN_MESSAGE) })], now: AFTER_RESET }), []],
+  ['stalled halt after the reset time: nothing', state({ halts: [haltIssue({ body: stalledHalt().reason })], now: AFTER_RESET }), []],
   ['halt at a cap after the reset time: nothing', state({ halts: [haltIssue({ body: 'Sprint sessions in replan mode: 3, the cap.' })], now: AFTER_RESET }), []],
   ['sprint folder does not parse: halt', state({ errors: ['no task file'] }), ['halt']],
+  ['three finished sessions across two tasks published nothing: halt', state(STALLED), ['halt']],
+  ['two such sessions and a running one: no halt',
+    state({ ...STALLED, runs: [...STALLED_RUNS.slice(1), run('b', 'run', { created: 13, active: true })] }), [`dispatch run a ${A1}`]],
+  ['three such sessions across a task and a replan: halt',
+    state({ runs: [run('a', 'run', { created: 10 }), run('-', 'replan', { created: 11 }), run('a', 'run', { created: 12 })] }), ['halt']],
+  ['three such sessions of one task: no halt, its attempt cap',
+    state({ ...STALLED, runs: [run('a', 'run', { created: 10 }), run('a', 'run', { created: 11 }), run('a', 'run', { created: 12 })] }),
+    ['plan-change Plan change: s/a']],
+  ['last of three such sessions published: no halt',
+    state({ ...STALLED, runs: [...STALLED_RUNS.slice(0, 2), run('a', 'run', { created: 12, published: true })] }), [`dispatch run a ${A1}`, `dispatch run b ${B1}`]],
+  ['two such sessions since the last halt closed: no halt', state({ ...STALLED, budgetStart: 11 }), [`dispatch run a ${A1}`, `dispatch run b ${B1}`]],
   ['dependency not done: dependent waits',
     state({ tasks: [task('a'), task('b', { dependsOn: ['a'] })] }), [`dispatch run a ${A1}`]],
   ['dependency done: dependent dispatched',
@@ -319,18 +337,24 @@ const RESET_CASES = [
 ];
 for (const [name, body, opened, expected] of RESET_CASES) expectEqual(name, fiveHourReset(body, opened), expected);
 
-// ## Halt issue text for a session's halt
-// Each row: the body function, the session's message, and the body.
-const SESSION_HALT_CASES = [
-  ['5-hour limit: the sprint controller closes the issue', usageLimitBody, 'You\'ve hit your 5-hour limit · resets 11:20pm (UTC)',
+// ## Halt issue text for stalled sessions
+expectEqual('stalled halt: lists each session with its run', stalledHalt().reason,
+  'The last 3 sprint sessions published nothing, across more than one task, so a cause outside the plan, such as an expired Claude sign-in, may stop every session:\n'
+  + '- run a: https://github.com/o/r/actions/runs/1\n- run b: https://github.com/o/r/actions/runs/2\n- run a: https://github.com/o/r/actions/runs/3\n\n'
+  + 'Close this issue once the cause is fixed.');
+expectEqual('stalled halt: no reset read', fiveHourReset(stalledHalt().reason, OPENED), null);
+
+// ## Halt issue text for a usage limit
+// Each row: the session's message and the body.
+const USAGE_LIMIT_CASES = [
+  ['5-hour limit: the sprint controller closes the issue', 'You\'ve hit your 5-hour limit · resets 11:20pm (UTC)',
     `${lead}You've hit your 5-hour limit · resets 11:20pm (UTC). The sprint controller closes this issue at its first pass after the reset, unless ${CAPS.resumes} halts of this sprint for the 5-hour limit already closed or this issue holds a comment; then close it after the reset.`],
-  ['monthly spend limit: a person closes the issue', usageLimitBody, 'You\'ve hit your org\'s monthly spend limit · your 5-hour limit resets 3:40pm (UTC)',
+  ['monthly spend limit: a person closes the issue', 'You\'ve hit your org\'s monthly spend limit · your 5-hour limit resets 3:40pm (UTC)',
     `${lead}You've hit your org's monthly spend limit · your 5-hour limit resets 3:40pm (UTC). Close this issue after the limit lifts.`],
-  ['failed sign-in ending with a period: one period, a person closes the issue', signInBody, SIGN_IN_MESSAGE,
-    'A sprint session could not sign in to Claude: Failed to authenticate. API Error: 401 OAuth access token is invalid. Renew the sprint\'s Claude sign-in, then close this issue.'],
+  ['message ending with a period: one period', 'You\'ve hit your usage limit.',
+    `${lead}You've hit your usage limit. Close this issue after the limit lifts.`],
 ];
-for (const [name, body, message, expected] of SESSION_HALT_CASES) expectEqual(name, body(message), expected);
-expectEqual('failed sign-in after a reset time: no reset read', fiveHourReset(signInBody(SIGN_IN_MESSAGE), OPENED), null);
+for (const [name, message, expected] of USAGE_LIMIT_CASES) expectEqual(name, usageLimitBody(message), expected);
 
 // ## Sprint dashboard text
 const TWO = [task('a'), task('b-c', { dependsOn: ['a'] })];
@@ -646,44 +670,39 @@ function runStep(script, files, env = {}) {
 // ## Halt files the session workflow writes from a session's output
 // Each row: the session step's outcome, the session's result, its standard
 // error, and the halt files the detection step writes, with their text.
-const detectHalt = workflowStep('Detect a usage limit or a failed sign-in');
+const detectHalt = workflowStep('Detect a usage limit');
 if (!detectHalt) {
   fail('session workflow halt detection step: found', 'no step of that name with a run script');
 } else {
   const result = (fields) => JSON.stringify({ type: 'result', subtype: 'success', num_turns: 1, duration_ms: 1000, ...fields });
   const HALT_FILE_CASES = [
-    ['failed sign-in: sign-in file with the result\'s message', 'failure',
-      result({ is_error: true, api_error_status: 401, api_error_type: 'authentication_error', result: SIGN_IN_MESSAGE }), '',
-      { 'sign-in.txt': `${SIGN_IN_MESSAGE}\n` }],
     ['usage limit in the result: usage-limit file alone', 'failure',
       result({ is_error: true, result: 'You\'ve hit your 5-hour limit · resets 3:20pm (UTC)' }), '',
       { 'usage-limit.txt': 'You\'ve hit your 5-hour limit · resets 3:20pm (UTC)\n' }],
     ['usage limit in standard error: usage-limit file alone', 'failure', '', 'You\'ve hit your 5-hour limit · resets 3:20pm (UTC)\n',
       { 'usage-limit.txt': 'You\'ve hit your 5-hour limit · resets 3:20pm (UTC)\n' }],
-    ['failed sign-in with no result text: sign-in file with a stand-in message', 'failure',
-      result({ is_error: true, api_error_status: 401, result: '' }), '', { 'sign-in.txt': 'no message\n' }],
-    ['failed sign-in whose result opens with a blank line: sign-in file with its first line of text', 'failure',
-      result({ is_error: true, api_error_status: 401, result: `\n  \n${SIGN_IN_MESSAGE}\nmore` }), '', { 'sign-in.txt': `${SIGN_IN_MESSAGE}\n` }],
-    ['other API error: no file', 'failure', result({ is_error: true, api_error_status: 500, result: 'API Error: 500' }), '', {}],
+    ['failed sign-in: no file', 'failure', result({ is_error: true, api_error_status: 401, result: 'Failed to authenticate. API Error: 401' }), '', {}],
     ['successful session: no file', 'success', result({ is_error: false, result: 'Done.' }), '', {}],
-    ['session step passed with a 401 in its result: no file', 'success', result({ is_error: true, api_error_status: 401, result: SIGN_IN_MESSAGE }), '', {}],
   ];
   for (const [name, outcome, json, err, expected] of HALT_FILE_CASES) {
     expectEqual(name, runStep(detectHalt, { 'session.json': json, 'session.err': err }, { OUTCOME: outcome }).left, expected);
   }
-  // The controller reads each file the step writes as the halt for its message.
-  const HALT_BODIES = { 'sign-in.txt': signInBody, 'usage-limit.txt': usageLimitBody };
-  for (const [name, , , , expected] of HALT_FILE_CASES) {
-    const out = fs.mkdtempSync(path.join(os.tmpdir(), 'sprint-halt-'));
-    for (const [file, text] of Object.entries(expected)) fs.writeFileSync(path.join(out, file), text);
-    const written = Object.entries(expected)[0];
-    expectEqual(`${name}: halt read`, readSessionHalt(out), written ? HALT_BODIES[written[0]](written[1].trim()) : null);
-    fs.rmSync(out, { recursive: true });
-  }
-  const longOut = fs.mkdtempSync(path.join(os.tmpdir(), 'sprint-halt-'));
-  fs.writeFileSync(path.join(longOut, 'sign-in.txt'), `${'x'.repeat(250)}\n`);
-  expectEqual('sign-in file over 200 characters: message cut at 200', readSessionHalt(longOut), signInBody('x'.repeat(200)));
-  fs.rmSync(longOut, { recursive: true });
+}
+
+// ## Usage-limit halt read from a session's output folder
+// Each row: the text of usage-limit.txt, or null for no file, and the halt
+// body the controller reads, or null.
+const LIMIT = 'You\'ve hit your 5-hour limit · resets 3:20pm (UTC)';
+const USAGE_LIMIT_FILE_CASES = [
+  ['file the detection step writes: its message', `${LIMIT}\n`, usageLimitBody(LIMIT)],
+  ['message over 200 characters: cut at 200', `${'x'.repeat(250)}\n`, usageLimitBody('x'.repeat(200))],
+  ['no file: null', null, null],
+];
+for (const [name, text, expected] of USAGE_LIMIT_FILE_CASES) {
+  const out = fs.mkdtempSync(path.join(os.tmpdir(), 'sprint-halt-'));
+  if (text !== null) fs.writeFileSync(path.join(out, 'usage-limit.txt'), text);
+  expectEqual(name, readUsageLimit(out), expected);
+  fs.rmSync(out, { recursive: true });
 }
 
 // ## Summary the session workflow prints after the session step
@@ -706,7 +725,8 @@ if (!printSummary) {
 
 // ## Published output the publish step sets
 // Each row: the session's mode, the files in its output folder, whether
-// `gh pr merge` fails, and the outputs the step sets. git and gh are stubs:
+// `gh pr merge` fails, and the outputs the step sets; the step passes in
+// each. git and gh are stubs:
 // every git command passes, and gh prints an address.
 const publishStep = workflowStep('Publish the session\'s work');
 if (!publishStep) {
@@ -727,7 +747,8 @@ if (!publishStep) {
       ...Object.fromEntries(outFiles.map((f) => [`sprint-out/${f}`, f === 'pull-request.md' ? 'Title\n\nBody.\n' : ''])),
     };
     const env = { MODE: mode, BRANCH: A1, SPRINT: 's', TASK: 'a', PLAN_VERSION: '1', START: 'abc123', MAX_TURNS: '80', GH_TOKEN: 'unused', GITHUB_REPOSITORY: 'o/r' };
-    expectEqual(name, runStep(publishStep, files, env).outputs, expected);
+    const ran = runStep(publishStep, files, env);
+    expectEqual(name, [ran.status, ran.outputs], [0, expected]);
   }
 }
 
@@ -735,8 +756,11 @@ if (!publishStep) {
 // The controller titles each one, so the dashboard reads its task back.
 expectEqual('session workflow: no plan-change issue opened outside the controller', /issue create --label plan-change/.test(session), false);
 
-// ## Session workflow step that records a published session
-expectEqual('published step: runs when the publish step sets published', stepKey(PUBLISHED_STEP, 'if'), '${{ !cancelled() && steps.publish.outputs.published == \'true\' }}');
+// ## Run conclusion of the session workflow
+// The run concludes success when the session published, whether the
+// session step passed or failed.
+expectEqual('session step: its failure leaves the run to the publish job', stepKey('Run the session', 'continue-on-error'), 'true');
+expectEqual('last publish step: fails when the publish step set no published output', stepKey('Fail when the session published nothing', 'if'), '${{ steps.publish.outputs.published != \'true\' }}');
 expectEqual('publish step: id publish', stepKey('Publish the session\'s work', 'id'), 'publish');
 
 // ## GitHub calls of each action
@@ -910,33 +934,24 @@ function workflowInputs(file) {
   expectEqual('task pull request with a timed-out check: failed', open[0].failed, true);
 
   // ## Session runs read with their outcomes
-  // A completed run since the budget start reads its jobs; a running run and
-  // a run before the budget start read none.
-  const runAt = (id, title, status, createdAt) => ({ id, display_title: title, status, created_at: createdAt });
-  const jobsWith = (step, conclusion) => ({ jobs: [{ name: 'session', steps: [] }, { name: 'publish', steps: [{ name: step, conclusion }] }] });
+  const runAt = (id, title, status, conclusion, createdAt) => ({ id, display_title: title, status, conclusion, created_at: createdAt, html_url: `https://github.com/o/r/actions/runs/${id}` });
   const runsPage = 'actions/workflows/sprint-session.yml/runs?created=%3E%3D2026-12-07T14%3A00%3A00.000Z&per_page=100&page=1';
   const runsGh = fakeGitHub({
     [runsPage]: {
       workflow_runs: [
-        runAt(1, 'sprint s run a v1', 'completed', '2026-12-07T14:30:00Z'),
-        runAt(2, 'sprint s run b v1', 'completed', '2026-12-07T14:31:00Z'),
-        runAt(3, 'sprint s replan - v2', 'completed', '2026-12-07T14:32:00Z'),
-        runAt(4, 'sprint s run c v1', 'in_progress', '2026-12-07T14:33:00Z'),
-        runAt(5, 'sprint s run d v1', 'completed', '2026-12-07T14:05:00Z'),
-        runAt(6, 'sprint t run a v1', 'completed', '2026-12-07T14:34:00Z'),
+        runAt(1, 'sprint s run a v1', 'completed', 'success', '2026-12-07T14:30:00Z'),
+        runAt(2, 'sprint s run b v1', 'completed', 'failure', '2026-12-07T14:31:00Z'),
+        runAt(3, 'sprint s replan - v2', 'completed', 'cancelled', '2026-12-07T14:32:00Z'),
+        runAt(4, 'sprint s run c v1', 'in_progress', null, '2026-12-07T14:33:00Z'),
+        runAt(6, 'sprint t run a v1', 'completed', 'success', '2026-12-07T14:34:00Z'),
       ],
     },
-    'actions/runs/1/jobs?per_page=100&page=1': jobsWith(PUBLISHED_STEP, 'success'),
-    'actions/runs/2/jobs?per_page=100&page=1': jobsWith(PUBLISHED_STEP, 'skipped'),
-    'actions/runs/3/jobs?per_page=100&page=1': jobsWith('Publish the session\'s work', 'success'),
   });
-  const readRuns = await sessionRuns(runsGh, 's', T, T + 10 * MINUTE);
-  expectEqual('session runs: published from the step\'s success alone; running and pre-budget runs unread; other sprint dropped',
-    readRuns.map((r) => [r.task, r.mode, r.active, r.published]),
-    [['a', 'run', false, true], ['b', 'run', false, false], ['-', 'replan', false, false], ['c', 'run', true, false], ['d', 'run', false, false]]);
-  expectEqual('session runs: jobs read only for completed runs since the budget start',
-    runsGh.calls.filter(([, p]) => p.includes('/jobs')).map(([, p]) => p.split('?')[0]),
-    ['actions/runs/1/jobs', 'actions/runs/2/jobs', 'actions/runs/3/jobs']);
+  const readRuns = await sessionRuns(runsGh, 's', T);
+  expectEqual('session runs: published from the run\'s success alone; other sprint dropped',
+    readRuns.map((r) => [r.task, r.mode, r.active, r.published, r.url]),
+    [['a', 'run', false, true, 'https://github.com/o/r/actions/runs/1'], ['b', 'run', false, false, 'https://github.com/o/r/actions/runs/2'],
+      ['-', 'replan', false, false, 'https://github.com/o/r/actions/runs/3'], ['c', 'run', true, false, 'https://github.com/o/r/actions/runs/4']]);
 
   // ## No-change results read from the plan pull request
   const comment = (login, body, createdAt = '2026-12-07T15:00:00Z') => ({ user: { login }, body, created_at: createdAt });
