@@ -3,7 +3,11 @@
 // The markdown adapter: presents the markdown tables in a text as cells.
 // markdownTables returns one list of cells per table, in the form the text
 // table step's header states. A cell's markup ranges are its links, images,
-// and code spans.
+// and code spans. A <br> tag outside a markup range stands for a line break:
+// the cell's text holds a line break in its place, as long as the tag, so
+// every position still counts in the whole text. The tag then separates two
+// text pieces, and digitsSpanPieces states whether the cell's digits sit in
+// more than one.
 
 const FENCE = /^(\s*)(`{3,}|~{3,})/;
 // The indentation, in columns, at which markdown reads a line as code.
@@ -73,6 +77,30 @@ function markupRanges(text) {
   return [...links, ...codeSpanRanges(text)];
 }
 
+const BR_TAG = /<br\s*\/?>/gi;
+
+function inRanges(index, ranges) {
+  return ranges.some((range) => index >= range.start && index < range.end);
+}
+
+// The cell's text with each <br> tag outside the markup ranges replaced by a
+// line break and spaces to the tag's length, and the cell's digit-holding
+// text pieces counted on the same tags.
+function presentLineBreaks(text, ranges) {
+  const tags = [...text.matchAll(BR_TAG)].filter((m) => !inRanges(m.index, ranges));
+  let presented = '';
+  const pieces = [];
+  let from = 0;
+  for (const tag of tags) {
+    pieces.push(text.slice(from, tag.index));
+    presented += text.slice(from, tag.index) + '\n'.padEnd(tag[0].length, ' ');
+    from = tag.index + tag[0].length;
+  }
+  pieces.push(text.slice(from));
+  presented += text.slice(from);
+  return { text: presented, digitsSpanPieces: pieces.filter((piece) => /\d/.test(piece)).length > 1 };
+}
+
 function linesWithStart(text) {
   let start = 0;
   return text.split('\n').map((line) => {
@@ -100,7 +128,12 @@ function rowCells({ line, start }, rowIndex) {
   const isOutside = (segment) => segment.text.trim() === '';
   return segments
     .slice(isOutside(segments[0]) ? 1 : 0, isOutside(segments.at(-1)) ? -1 : undefined)
-    .map((segment, columnIndex) => ({ ...segment, rowIndex, columnIndex, markupRanges: markupRanges(segment.text) }));
+    .map((segment, columnIndex) => {
+      const ranges = markupRanges(segment.text);
+      return {
+        ...segment, ...presentLineBreaks(segment.text, ranges), rowIndex, columnIndex, markupRanges: ranges,
+      };
+    });
 }
 
 // The header row is row 0 and the separator row presents no cells. A table
