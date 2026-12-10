@@ -132,15 +132,15 @@ const completeTitle = (slug) => `Sprint complete: ${slug}`;
 const haltTitle = (slug) => `Sprint halted: ${slug}`;
 const dashboardTitle = (slug) => `Sprint dashboard: ${slug}`;
 // The publish job of the session workflow titles a plan-change issue it
-// opens the same way, followed by more text.
+// opens with this lead, followed by more text.
 const planChangeTitle = (slug, task) => `Plan change: ${slug}/${task}`;
 
 // The task a plan-change issue's title names for sprint slug, or null.
 function planChangeTask(title, slug) {
   const lead = planChangeTitle(slug, '');
   if (!(title || '').startsWith(lead)) return null;
-  const match = /^([a-z0-9]+(?:-[a-z0-9]+)*)(?:$|[: ])/.exec(title.slice(lead.length));
-  return match ? match[1] : null;
+  const id = title.slice(lead.length).split(/[: ]/)[0];
+  return plan.ID.test(id) ? id : null;
 }
 
 // The step of the session workflow that runs only when the session's
@@ -246,6 +246,8 @@ function readSessionStats(out) {
   }
 }
 
+const OUTCOME_MARKS = { published: '✅', none: '❌', running: '…' };
+
 // facts.tasks maps a task id to { elapsedMs, sessions, pull, noChange }: the
 // time from its first session run to the merge of its pull request or its
 // no-change result, or to the pass while it is not done; its sessions since
@@ -259,7 +261,6 @@ function readSessionStats(out) {
 // attributes take single quotes. An issue sits outside the repository's
 // files, so a link holds the full address. GitHub draws the link in its own
 // blue; the comment on DASHBOARD_FILLS holds what that asks of the fills.
-const OUTCOME_MARKS = { published: '✅', none: '❌', running: '…' };
 function dashboardBody(repo, slug, tasks, states, facts) {
   const ofCap = ([count, cap]) => `${count} of ${cap}`;
   const labels = new Map(tasks.map((t) => {

@@ -618,21 +618,27 @@ const workflowStep = (text, name) => {
   }
   return body.join('\n');
 };
-// Runs a step's script under the shell GitHub runs a step in, with
-// RUNNER_TEMP holding files, a map from a path to its text. Returns what the
-// step printed and the files it left in the output folder.
+// Runs a step's script under the shell GitHub runs a step in, from the
+// repository root, with RUNNER_TEMP holding files, a map from a path to its
+// text. A file under bin/ is a command stub that comes first on PATH.
+// Returns the step's exit status, what it printed, the outputs it set, and
+// the files it left in the output folder.
 function runStep(script, files, env = {}) {
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'sprint-step-'));
   const out = path.join(temp, 'sprint-out');
   fs.mkdirSync(out);
-  for (const [file, text] of Object.entries(files)) fs.writeFileSync(path.join(temp, file), text);
+  fs.mkdirSync(path.join(temp, 'bin'));
+  for (const [file, text] of Object.entries(files)) fs.writeFileSync(path.join(temp, file), text, { mode: file.startsWith('bin/') ? 0o755 : 0o644 });
   fs.writeFileSync(path.join(temp, 'step.sh'), script);
-  const printed = childProcess.execFileSync('bash', ['--noprofile', '--norc', '-eo', 'pipefail', path.join(temp, 'step.sh')], {
-    env: { ...process.env, RUNNER_TEMP: temp, ...env }, encoding: 'utf8',
+  fs.writeFileSync(path.join(temp, 'outputs'), '');
+  const ran = childProcess.spawnSync('bash', ['--noprofile', '--norc', '-eo', 'pipefail', path.join(temp, 'step.sh')], {
+    cwd: path.join(__dirname, '..'), encoding: 'utf8',
+    env: { ...process.env, PATH: `${path.join(temp, 'bin')}:${process.env.PATH}`, RUNNER_TEMP: temp, GITHUB_OUTPUT: path.join(temp, 'outputs'), ...env },
   });
   const left = Object.fromEntries(fs.readdirSync(out).sort().map((f) => [f, fs.readFileSync(path.join(out, f), 'utf8')]));
+  const outputs = fs.readFileSync(path.join(temp, 'outputs'), 'utf8');
   fs.rmSync(temp, { recursive: true });
-  return { printed, left };
+  return { status: ran.status, printed: ran.stdout, outputs, left };
 }
 // ## Halt files the session workflow writes from a session's output
 // Each row: the session step's outcome, the session's result, its standard
@@ -651,6 +657,8 @@ if (!detectHalt) {
       { 'usage-limit.txt': 'You\'ve hit your 5-hour limit · resets 3:20pm (UTC)\n' }],
     ['usage limit in standard error: usage-limit file alone', 'failure', '', 'You\'ve hit your 5-hour limit · resets 3:20pm (UTC)\n',
       { 'usage-limit.txt': 'You\'ve hit your 5-hour limit · resets 3:20pm (UTC)\n' }],
+    ['failed sign-in with no result text: sign-in file with a stand-in message', 'failure',
+      result({ is_error: true, api_error_status: 401, result: '' }), '', { 'sign-in.txt': 'no message\n' }],
     ['other API error: no file', 'failure', result({ is_error: true, api_error_status: 500, result: 'API Error: 500' }), '', {}],
     ['successful session: no file', 'success', result({ is_error: false, result: 'Done.' }), '', {}],
     ['session step passed with a 401 in its result: no file', 'success', result({ is_error: true, api_error_status: 401, result: SIGN_IN_MESSAGE }), '', {}],
@@ -677,6 +685,43 @@ if (!printSummary) {
   expectEqual('summary step: runs whether the session step passed or failed', ifOf('Print the session\'s summary'), '${{ !cancelled() }}');
   expectEqual('summary step: after the session step',
     session.indexOf('- name: Run the session') < session.indexOf('- name: Print the session\'s summary'), true);
+}
+
+// ## Published output the publish step sets
+// Each row: the session's mode, the files in its output folder, whether
+// `gh pr merge` fails, and the outputs the step sets. git and gh are stubs:
+// every git command passes, and gh prints an address.
+const publishStep = workflowStep(session, 'Publish the session\'s work');
+if (!publishStep) {
+  fail('session workflow publish step: found', 'no step of that name with a run script');
+} else {
+  const ghStub = (mergeFails) => `#!/bin/sh\ncase "$1 $2" in "pr merge") exit ${mergeFails ? 1 : 0} ;; *) echo https://github.com/o/r/pull/7 ;; esac\n`;
+  const PUBLISHED_CASES = [
+    ['run with a pull request: published', 'run', ['work.bundle', 'pull-request.md'], false, 'published=true\n'],
+    ['run whose auto-merge call fails after the pull request opens: published', 'run', ['work.bundle', 'pull-request.md'], true, 'published=true\n'],
+    ['retry with a commit: published', 'retry', ['work.bundle'], false, 'published=true\n'],
+    ['run with commits and no pull request text: not published', 'run', ['work.bundle'], false, ''],
+    ['retry with no commit: not published', 'retry', [], false, ''],
+  ];
+  for (const [name, mode, outFiles, mergeFails, expected] of PUBLISHED_CASES) {
+    const files = {
+      'bin/git': '#!/bin/sh\n[ "$1" = rev-parse ] && echo abc123\nexit 0\n',
+      'bin/gh': ghStub(mergeFails),
+      ...Object.fromEntries(outFiles.map((f) => [`sprint-out/${f}`, f === 'pull-request.md' ? 'Title\n\nBody.\n' : ''])),
+    };
+    const env = { MODE: mode, BRANCH: A1, SPRINT: 's', TASK: 'a', PLAN_VERSION: '1', START: 'abc123', MAX_TURNS: '80', GH_TOKEN: 'unused', GITHUB_REPOSITORY: 'o/r' };
+    expectEqual(name, runStep(publishStep, files, env).outputs, expected);
+  }
+}
+
+// ## Plan-change issue titles the session workflow writes
+// Each title the publish job writes, with the sprint s, the task a, and a
+// session's own title filled in, reads back as task a.
+const workflowTitles = [...session.matchAll(/--title "(Plan change: .*)" \\$/gm)].map((m) => m[1]);
+expectEqual('session workflow: two plan-change titles found', workflowTitles.length, 2);
+for (const title of workflowTitles) {
+  const filled = title.replace('$SPRINT', 's').replace('$TASK', 'a').replace(/\$\(head -n 1 [^)]*\)/, 'The task needs a new interface');
+  expectEqual(`workflow title ${title}: task a`, planChangeTask(filled, 's'), 'a');
 }
 
 // ## Session workflow step that records a published session

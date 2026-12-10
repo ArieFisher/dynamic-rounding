@@ -68,7 +68,7 @@ The `plan-change`, `sprint-halt`, `sprint-complete`, and `sprint-dashboard` labe
 2. Create the `sprint` and `sprint-session` environments, each with Deployment branches and tags set to Selected branches and tags and one rule, `main`. Add each secret below to its environment.
 3. `SPRINT_APP_CLIENT_ID`, in `sprint`: the Client ID on the App's settings page.
 4. `SPRINT_APP_PRIVATE_KEY`, in `sprint`: the whole text of a private key generated on the App's settings page.
-5. `CLAUDE_CODE_OAUTH_TOKEN`, in `sprint-session` and as a repository secret: the output of `claude setup-token`, which bills sessions and the plugin test to the subscription of the person who runs it. The token lasts one year; when it expires, the first sprint session that fails to sign in halts the sprint, and the plugin test fails, until both secrets hold a new one.
+5. `CLAUDE_CODE_OAUTH_TOKEN`, in `sprint-session` and as a repository secret: the output of `claude setup-token`, which bills sessions and the plugin test to the subscription of the person who runs it. The token lasts one year; when it expires, the sprint session workflow halts the sprint at the first session that cannot sign in, and the plugin test fails, until both secrets hold a new one.
 
 ## Changelog
 

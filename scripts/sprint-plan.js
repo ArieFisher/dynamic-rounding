@@ -417,6 +417,6 @@ if (require.main === module) {
 }
 
 module.exports = {
-  ROOT, CannotRun, git, parseSprint, checkSprint, dependencyGraph, branchPrefixes, prefixesAt,
+  ROOT, ID, CannotRun, git, parseSprint, checkSprint, dependencyGraph, branchPrefixes, prefixesAt,
   readSprintFolders, taskBranch, replanBranch, readReplanBranch, readTaskBranch,
 };
