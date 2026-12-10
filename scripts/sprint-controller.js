@@ -49,17 +49,17 @@
  * Each pass also rewrites the sprint dashboard: an issue titled
  * `Sprint dashboard: <slug>`, labeled `sprint-dashboard`, that holds the
  * sprint's dependency graph with each task's state after the pass, each task's
- * name as a link to its task file, and under each started task's name its
- * first session's start, its end (its pull request's merge time, or the time
- * of its no-change result), its session modes, its attempts against the
- * attempt cap, and "no change" for a task done by a no-change result. The
- * last lines hold the task pull requests, the sprint's session, replan, and
- * resume counts against their caps, the sprint's total elapsed time (to the
- * last task's end once the sprint completes, else to the pass), and the
- * plan's pull request. Times are
- * Eastern. The first pass after the plan merges opens it, and the pass that
- * completes the sprint closes it. A pass while a halt issue is open, or one that halts,
- * leaves it as it stands.
+ * name as a link to its task file, and under each started task's name the
+ * whole minutes from its first session to its end (its pull request's merge,
+ * or its no-change result) or, while it is not done, to the pass, its
+ * session modes, its attempts against the attempt cap, and "no change" for a
+ * task done by a no-change result. The last lines hold the task pull
+ * requests, the sprint's session, replan, and resume counts against their
+ * caps, the sprint's total elapsed time (to the last task's end once the
+ * sprint completes, else to the pass), and the plan's pull request. The
+ * first pass after the plan merges opens it, and the pass that completes
+ * the sprint closes it. A pass while a halt issue is open, or one that
+ * halts, leaves it as it stands.
  *
  * Usage, from a checkout of main with full history, with GH_TOKEN and
  * GITHUB_REPOSITORY set:
@@ -184,27 +184,27 @@ const signInBody = (message) => `${quoteMessage('A sprint session could not sign
 const SESSION_HALTS = { '--usage-limit': usageLimitBody, '--sign-in': signInBody };
 
 // Each task state's fill on the sprint dashboard. A task waiting on a
-// dependency keeps Mermaid's own fill.
+// dependency keeps Mermaid's own fill. GitHub draws a node's link in its
+// own link blue, #0969da, whatever color the label's style sets, so each
+// fill is pale enough for that blue to read on it.
 const DASHBOARD_FILLS = {
-  done: 'fill:#1a7f37,stroke:#1a7f37,color:#ffffff',
-  progress: 'fill:#9a6700,stroke:#9a6700,color:#ffffff',
-  ready: 'fill:#0969da,stroke:#0969da,color:#ffffff',
+  done: 'fill:#dafbe1,stroke:#1a7f37,color:#1f2328',
+  progress: 'fill:#fff8c5,stroke:#9a6700,color:#1f2328',
+  ready: 'fill:#ffffff,stroke:#0969da,stroke-width:4px,color:#1f2328',
 };
-
-const EASTERN = new Intl.DateTimeFormat('en-US', {
-  timeZone: 'America/New_York', hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit',
-});
-
-// A time as `2026 12 07 16:41`: Eastern Time, to the nearest minute.
-function easternMinute(ms) {
-  const parts = Object.fromEntries(EASTERN.formatToParts(Math.round(ms / 60000) * 60000).map((p) => [p.type, p.value]));
-  return `${parts.year} ${parts.month} ${parts.day} ${parts.hour}:${parts.minute}`;
-}
 
 function elapsedText(ms) {
   const minutes = Math.round(ms / 60000);
   const unit = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
   return minutes >= 60 ? `${unit(Math.floor(minutes / 60), 'hour')} ${unit(minutes % 60, 'minute')}` : unit(minutes, 'minute');
+}
+
+// A task's time on the sprint dashboard, in whole minutes: `3 min.` once the
+// task is done, `2 min ...` while it is not.
+function taskTimeText(ms, done) {
+  const minutes = Math.floor(ms / 60000);
+  const text = minutes >= 60 ? `${Math.floor(minutes / 60)} h ${minutes % 60} min` : `${minutes} min`;
+  return done ? `${text}.` : `${text} ...`;
 }
 
 // The sprint session workflow writes session-stats.json from the session's
@@ -227,27 +227,26 @@ function readSessionStats(out) {
   }
 }
 
-// facts.tasks maps a task id to { start, end, modes, pull, noChange, attempts }:
-// the creation time of its first session run, the merge time of its pull
-// request or the time of its no-change result, the modes of its runs in
-// order, its pull request number, and whether a no-change result made it
-// done; each is null, empty, or false when the task has none. Its attempts
-// are an [attempts, cap] pair. facts.limits holds [count, cap] pairs for
-// sessions, replans, and resumes. facts.planPull is the plan's pull request
-// number or null, and facts.elapsedMs the sprint's time so far.
+// facts.tasks maps a task id to { elapsedMs, modes, pull, noChange, attempts }:
+// the time from its first session run to the merge of its pull request or
+// its no-change result, or to the pass while it is not done, the modes of
+// its runs in order, its pull request number, and whether a no-change result
+// made it done; each is null, empty, or false when the task has none. Its
+// attempts are an [attempts, cap] pair. facts.limits holds [count, cap]
+// pairs for sessions, replans, and resumes. facts.planPull is the plan's
+// pull request number or null, and facts.elapsedMs the sprint's time so far.
 // A label sits inside double quotes in the Mermaid text, so its HTML
 // attributes take single quotes. An issue sits outside the repository's
-// files, so a link holds the full address. GitHub's link blue is hard to read
-// on the fills, so a link takes its node's text color and an underline.
+// files, so a link holds the full address. GitHub draws the link in its own
+// blue; the comment on DASHBOARD_FILLS holds what that asks of the fills.
 function dashboardBody(repo, slug, tasks, states, facts) {
   const ofCap = ([count, cap]) => `${count} of ${cap}`;
-  const timeLine = (word, ms) => (ms === null ? `${word}:` : `${word}: ${easternMinute(ms)}`);
   const labels = new Map(tasks.map((t) => {
     const f = facts.tasks.get(t.id);
-    const name = `<a style='color:inherit;text-decoration:underline' href='https://github.com/${repo}/blob/main/${plan.ROOT}${slug}/tasks/${t.id}.md'>${t.id}</a>`;
-    if (f.start === null && f.end === null && !f.modes.length) return [t.id, name];
+    const name = `<a style='text-decoration:underline' href='https://github.com/${repo}/blob/main/${plan.ROOT}${slug}/tasks/${t.id}.md'>${t.id}</a>`;
+    if (f.elapsedMs === null) return [t.id, name];
     const lines = [
-      timeLine('start', f.start), timeLine('end', f.end), ...(f.modes.length ? [f.modes.join(', ')] : []),
+      taskTimeText(f.elapsedMs, states.get(t.id) === 'done'), ...(f.modes.length ? [f.modes.join(', ')] : []),
       `attempts: ${ofCap(f.attempts)}`, ...(f.noChange ? ['no change'] : []),
     ];
     return [t.id, `<div style='text-align:center'>${name}</div><div style='text-align:left;font-size:10px'>${lines.join('<br/>')}</div>`];
@@ -259,11 +258,11 @@ function dashboardBody(repo, slug, tasks, states, facts) {
     plan.dependencyGraph(tasks, DASHBOARD_FILLS, states, labels),
     '',
     '- Green: merged, or done with no change.',
-    '- Amber: a sprint session runs, or a pull request is open.',
-    '- Blue: every dependency done; the task has not started.',
+    '- Amber: a sprint session is running, or a pull request is open.',
+    '- Blue border: every dependency done; the task has not started.',
     '- No fill: waiting on a dependency.',
     '',
-    `Times are Eastern Time. A task shows the start of its first session, the merge of its pull request or the time of its no-change result, the mode of each session, and its run and retry sessions at its plan version against the cap. Attempts and session counts start again when a "${haltTitle(slug)}" issue closes; the count of closed usage-limit halts runs from the sprint start.`,
+    `A task shows the whole minutes from its first session to the merge of its pull request or its no-change result, or to this pass, marked "...", while it is not done; the mode of each session; and its run and retry sessions at its plan version against the cap. Attempts and session counts start again when a "${haltTitle(slug)}" issue closes; the count of closed usage-limit halts runs from the sprint start.`,
     '',
     ...(pulls.length ? ['Task pull requests:', ...pulls, ''] : []),
     `Sprint sessions: ${ofCap(facts.limits.sessions)} in run, retry, or conflict mode; ${ofCap(facts.limits.replans)} in replan mode. Halts for the 5-hour usage limit closed: ${ofCap(facts.limits.resumes)}.`,
@@ -479,8 +478,7 @@ function planPass(s, caps, actions) {
       const end = ended.get(t.id);
       const open = s.open.find((p) => readBranch(p.head) && readBranch(p.head).id === t.id);
       return [t.id, {
-        start: sessions.length ? sessions[0].created : null,
-        end: end ? end.at : null,
+        elapsedMs: sessions.length ? Math.max(0, (end ? end.at : s.now) - sessions[0].created) : null,
         modes: sessions.map((r) => r.mode),
         pull: end?.pull ?? open?.number ?? null,
         noChange: Boolean(end?.noChange),
@@ -845,4 +843,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { decide, act, dashboardBody, easternMinute, elapsedText, pullOf, halt, activeSprints, checkNewSprint, manualTests, parseRunTitle, mergedSince, readOpen, noChangeLine, parseNoChange, readNoChange, postNoChange, fiveHourReset, usageLimitBody, signInBody, sessionLine, PageFull, CAPS };
+module.exports = { decide, act, dashboardBody, DASHBOARD_FILLS, elapsedText, taskTimeText, pullOf, halt, activeSprints, checkNewSprint, manualTests, parseRunTitle, mergedSince, readOpen, noChangeLine, parseNoChange, readNoChange, postNoChange, fiveHourReset, usageLimitBody, signInBody, sessionLine, PageFull, CAPS };
