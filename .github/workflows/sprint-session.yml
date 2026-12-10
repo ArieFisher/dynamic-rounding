@@ -173,7 +173,7 @@ jobs:
             jq -r '.result // empty, (.errors // [])[]' "$RUNNER_TEMP/session.json" 2>/dev/null || cat "$RUNNER_TEMP/session.json"
           } | grep -m 1 -E "^You.ve hit your .*limit"); then
             printf '%s\n' "$LINE" > "$OUT/usage-limit.txt"
-          elif LINE=$(jq -er 'select(.api_error_status == 401) | (.result // "" | split("\n")[0]) // "no message"' "$RUNNER_TEMP/session.json" 2>/dev/null); then
+          elif LINE=$(jq -er 'select(.api_error_status == 401) | ([.result // "" | split("\n")[] | select(test("\\S"))][0]) // "no message"' "$RUNNER_TEMP/session.json" 2>/dev/null); then
             printf '%s\n' "$LINE" > "$OUT/sign-in.txt"
           fi
 
@@ -326,7 +326,10 @@ jobs:
 
       # The sprint controller finds this step by the name that
       # PUBLISHED_STEP in scripts/sprint-controller.js holds, and reads its
-      # conclusion as the session's outcome on the sprint dashboard.
+      # conclusion as the session's outcome on the sprint dashboard. GitHub
+      # adds success() to a condition with no status check function, which
+      # would skip this step when the publish step fails after it published
+      # (GitHub's expressions documentation, read 2026-12-10).
       - name: Record that the session published its work
-        if: ${{ steps.publish.outputs.published == 'true' }}
+        if: ${{ !cancelled() && steps.publish.outputs.published == 'true' }}
         run: echo "The session published a commit or a no-change result."

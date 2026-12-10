@@ -659,6 +659,8 @@ if (!detectHalt) {
       { 'usage-limit.txt': 'You\'ve hit your 5-hour limit · resets 3:20pm (UTC)\n' }],
     ['failed sign-in with no result text: sign-in file with a stand-in message', 'failure',
       result({ is_error: true, api_error_status: 401, result: '' }), '', { 'sign-in.txt': 'no message\n' }],
+    ['failed sign-in whose result opens with a blank line: sign-in file with its first line of text', 'failure',
+      result({ is_error: true, api_error_status: 401, result: `\n  \n${SIGN_IN_MESSAGE}\nmore` }), '', { 'sign-in.txt': `${SIGN_IN_MESSAGE}\n` }],
     ['other API error: no file', 'failure', result({ is_error: true, api_error_status: 500, result: 'API Error: 500' }), '', {}],
     ['successful session: no file', 'success', result({ is_error: false, result: 'Done.' }), '', {}],
     ['session step passed with a 401 in its result: no file', 'success', result({ is_error: true, api_error_status: 401, result: SIGN_IN_MESSAGE }), '', {}],
@@ -726,7 +728,7 @@ for (const title of workflowTitles) {
 
 // ## Session workflow step that records a published session
 const publishedIf = new RegExp(`- name: ${PUBLISHED_STEP}\\n +if: (.+)\\n`).exec(session);
-expectEqual('published step: runs when the publish step sets published', publishedIf && publishedIf[1], '${{ steps.publish.outputs.published == \'true\' }}');
+expectEqual('published step: runs when the publish step sets published', publishedIf && publishedIf[1], '${{ !cancelled() && steps.publish.outputs.published == \'true\' }}');
 expectEqual('publish step: id publish', /- name: Publish the session's work\n +id: publish\n/.test(session), true);
 
 // ## GitHub calls of each action
