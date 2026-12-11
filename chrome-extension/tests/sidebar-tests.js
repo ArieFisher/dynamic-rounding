@@ -938,7 +938,7 @@ const SINGLE_READ_SAMPLES = {
   const metricsTag = /<details[^>]*id="lensMetricsSection"[^>]*>/.exec(body)[0];
   const advancedTag = /<details[^>]*id="advancedSection"[^>]*>/.exec(body)[0];
   const classOf = (tag) => /class="([^"]*)"/.exec(tag)[1];
-  eq('section order: the Lens metrics section starts open', metricsTag.includes(' open'), true);
+  eq('section order: the Lens metrics section starts open', /\sopen[\s>=]/.test(metricsTag), true);
   eq('section order: the Lens metrics section is styled as the Advanced section is',
     classOf(metricsTag), classOf(advancedTag));
   eq('section order: the switches sit inside the Advanced section',
