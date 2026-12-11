@@ -35,11 +35,19 @@ jobs:
       - name: Write the issue's text to its file
         env:
           GH_TOKEN: ${{ github.token }}
-          NUMBER: ${{ github.event.issue.number || inputs.issue }}
+          NUMBER: ${{ inputs.issue }}
         run: |
-          gh api "repos/$GITHUB_REPOSITORY/issues/$NUMBER" > issue.json
-          slug=$(jq -r '.title | sub("^Sprint dashboard: "; "")' issue.json)
-          case "$slug" in ''|*[!a-z0-9-]*) echo "Not a sprint dashboard title: $slug" >&2; exit 1 ;; esac
+          # The event holds the text as of the edit; the API holds the text as
+          # of the run, which a later pass may already have replaced.
+          if [ "$GITHUB_EVENT_NAME" = issues ]; then
+            jq '.issue' "$GITHUB_EVENT_PATH" > issue.json
+          else
+            gh api "repos/$GITHUB_REPOSITORY/issues/$NUMBER" > issue.json
+          fi
+          title=$(jq -r '.title' issue.json)
+          slug=${title#Sprint dashboard: }
+          case "$title" in "Sprint dashboard: "*) ;; *) slug= ;; esac
+          case "$slug" in ''|*[!a-z0-9-]*) echo "Not a sprint dashboard title: $title" >&2; exit 1 ;; esac
           stamp=$(jq -r '.updated_at' issue.json)
           echo "SLUG=$slug" >> "$GITHUB_ENV"
           echo "FILE=$slug/$stamp-$GITHUB_RUN_ID.md" >> "$GITHUB_ENV"
@@ -63,7 +71,9 @@ jobs:
             if git fetch -q --depth 1 origin "$BRANCH" 2>/dev/null; then
               git checkout -q -B "$BRANCH" FETCH_HEAD
             else
-              git checkout -q --orphan "$BRANCH"
+              # A fresh name on each try: an orphan branch from an earlier
+              # try already exists locally.
+              git checkout -q --orphan "new-$try"
             fi
             mkdir -p "$SLUG"
             cp ../version.md "$FILE"
