@@ -417,8 +417,9 @@ function planPass(s, caps, actions) {
     return true;
   }
 
-  // Runs before a session starts and before a plan-change issue opens:
-  // sessions that published nothing say nothing about the plan.
+  // Runs before a session starts, before a plan-change issue opens, and
+  // before a pull request closes for a failure: sessions that published
+  // nothing say nothing about the plan or the pull request.
   function haltIfStalled() {
     if (!lastFinished) return;
     const list = lastFinished.map((r) => `- ${r.mode === 'replan' ? 'replan' : `${r.mode} ${r.task}`}: ${r.url}`).join('\n');
@@ -433,6 +434,10 @@ function planPass(s, caps, actions) {
   }
 
   const close = (pull, comment) => actions.push({ kind: 'close', number: pull.number, branch: pull.head, comment });
+  const closeFailed = (pull, comment) => {
+    haltIfStalled();
+    close(pull, comment);
+  };
 
   // Moves a pull request with nothing wrong toward its merge. Auto-merge
   // does not update a branch that falls behind main, and GitHub's
@@ -459,13 +464,14 @@ function planPass(s, caps, actions) {
   for (const pull of s.open.filter((p) => plan.readReplanBranch(p.head, s.slug) !== null)) {
     if (pull.head !== replanBranch) close(pull, `Built from an older sprint plan version than ${s.planVersion}.`);
     else if (replanRunning) replanOpen = true;
-    else if (pull.failed || pull.mergeableState === 'dirty') close(pull, 'A check failed or the replan conflicts with main, so a new replan runs.');
+    else if (pull.failed || pull.mergeableState === 'dirty') closeFailed(pull, 'A check failed or the replan conflicts with main, so a new replan runs.');
     else {
       replanOpen = true;
       advance(pull);
     }
   }
   if (replanPending && !replanRunning && !replanOpen && !replanMerged) {
+    haltIfStalled();
     if (replans >= caps.replans) {
       throw new Halt(`Sprint sessions in replan mode: ${replans}, the cap. Close this issue to allow ${caps.replans} more.`);
     }
@@ -490,7 +496,7 @@ function planPass(s, caps, actions) {
       if (runsOf(task, 'conflict') === 0) {
         dispatch('conflict', task, task.planVersion, pull.head);
       } else {
-        close(pull, 'Conflicts with main after a conflict session, so the task runs again from main.');
+        closeFailed(pull, 'Conflicts with main after a conflict session, so the task runs again from main.');
         holding.delete(task.id);
       }
     } else if (pull.failed) {
@@ -498,7 +504,7 @@ function planPass(s, caps, actions) {
       if (!retried) {
         dispatch('retry', task, task.planVersion, pull.head);
       } else {
-        close(pull, 'A check failed again after a retry session.');
+        closeFailed(pull, 'A check failed again after a retry session.');
         holding.delete(task.id);
         planChange(task, `A check on the pull request of task ${task.id} failed again after a retry session. Its pull request was #${pull.number}.`);
       }
