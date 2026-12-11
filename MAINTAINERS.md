@@ -62,13 +62,14 @@ The [design](docs/sprint-plans/autonomous-sprints.md) holds the reasoning for sp
 
 ### Sprint setup
 
-The `plan-change`, `sprint-halt`, `sprint-complete`, and `sprint-dashboard` labels exist; without `sprint-dashboard`, the sprint controller opens no dashboard, each pass fails, and the sprint never completes. The workflows read three secrets, set in Settings, then Environments, and the `Tests` workflow reads one of them as a repository secret:
+The `plan-change`, `sprint-halt`, `sprint-complete`, and `sprint-dashboard` labels exist; without `sprint-dashboard`, the sprint controller opens no dashboard, each pass fails, and the sprint never completes. The workflows read four secrets, set in Settings, then Environments, and the `Tests` workflow reads one of them as a repository secret:
 
 1. Create a GitHub App at https://github.com/settings/apps/new: any name, this repository's address as the homepage, the webhook's Active box cleared, and Read and write on Actions, Contents, Issues, and Pull requests. Leave Workflows at No access, so code run with the App token cannot add or change a workflow file. Install it on this repository alone.
 2. Create the `sprint` and `sprint-session` environments, each with Deployment branches and tags set to Selected branches and tags and one rule, `main`. Add each secret below to its environment.
 3. `SPRINT_APP_CLIENT_ID`, in `sprint`: the Client ID on the App's settings page.
 4. `SPRINT_APP_PRIVATE_KEY`, in `sprint`: the whole text of a private key generated on the App's settings page.
-5. `CLAUDE_CODE_OAUTH_TOKEN`, in `sprint-session` and as a repository secret: the output of `claude setup-token`, which bills sessions and the plugin test to the subscription of the person who runs it. The token lasts one year; when it expires, every sprint session fails until the sprint controller opens a stalled halt, and the plugin test fails, until both secrets hold a new one.
+5. `CLAUDE_CODE_OAUTH_TOKEN`, in `sprint-session` and as a repository secret: the output of `claude setup-token`, which bills the Claude Code sessions and the plugin test to the subscription of the person who runs it. The token lasts one year; when it expires, every sprint session on Claude Code fails until the sprint controller opens a stalled halt, and the plugin test fails, until both secrets hold a new one.
+6. `DEEPINFRA_API_KEY`, in `sprint-session`: a DeepInfra API key with the inference scope alone, which bills the opencode sessions to the DeepInfra account that made it. Half of a sprint's tasks run on opencode; the header comment of `scripts/sprint-controller.js` holds which.
 
 ## Changelog
 

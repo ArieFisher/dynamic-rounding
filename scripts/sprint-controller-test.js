@@ -208,6 +208,23 @@ for (const [name, s, expected] of PASS_CASES) {
   expectEqual(name, decide(s).filter((a) => !a.kind.endsWith('-dashboard')).map(show), expected);
 }
 
+// ## Agent of each session started
+// Each row: a sprint state, and each session started with its agent.
+const AGENT_CASES = [
+  ['three ready tasks: claude, opencode, claude', state({ tasks: [task('a'), task('b'), task('c')] }),
+    ['run a claude', 'run b opencode', 'run c claude']],
+  ['tasks listed out of id order: agents by id order', state({ tasks: [task('c'), task('a'), task('b')] }),
+    ['run c claude', 'run a claude', 'run b opencode']],
+  ['retry of the second task: opencode',
+    state({ tasks: [task('a'), task('b')], merged: [merged(A1)], open: [pull(B1, { failed: true })] }), ['retry b opencode']],
+  ['conflict of the second task: opencode',
+    state({ tasks: [task('a'), task('b')], merged: [merged(A1)], open: [pull(B1, { mergeableState: 'dirty' })] }), ['conflict b opencode']],
+  ['replan: claude', state({ planChanges: [PLAN_CHANGE], runs: [run('a', 'run', { active: true })] }), ['replan - claude']],
+];
+for (const [name, s, expected] of AGENT_CASES) {
+  expectEqual(name, decide(s).filter((a) => a.kind === 'dispatch').map((a) => `${a.mode} ${a.task || '-'} ${a.agent}`), expected);
+}
+
 // ## Sprint dashboard actions of one controller pass
 // Each row: a sprint state, each task's state on the dashboard after the
 // pass, the dashboard issue GitHub holds, and the dashboard action.
@@ -289,6 +306,21 @@ const SESSION_LINE_CASES = [
   ['negative duration: null', { subtype: 'success', num_turns: 3, duration_ms: -1 }, 'run', null],
   ['unknown mode: null', { subtype: 'success', num_turns: 3, duration_ms: MINUTE }, 'other', null],
   ['no stats: null', null, 'run', null],
+  ['one model and an effort', { subtype: 'success', num_turns: 3, duration_ms: MINUTE, models: ['claude-sonnet-5-5'], effort: 'default' }, 'run',
+    'Sprint session in run mode: 3 of 80 turns, 1 minute, on claude-sonnet-5-5 at default effort.'],
+  ['model with slashes, at the turn cap', { subtype: 'error_max_turns', num_turns: 80, duration_ms: MINUTE,
+    models: ['deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1017'], effort: 'high' }, 'run',
+    'Sprint session in run mode: 80 of 80 turns, 1 minute, on deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1017 at high effort, stopped at the turn cap.'],
+  ['two models, no effort', { subtype: 'success', num_turns: 3, duration_ms: MINUTE, models: ['claude-opus-5-5', 'claude-haiku-5-5'] }, 'run',
+    'Sprint session in run mode: 3 of 80 turns, 1 minute, on claude-opus-5-5, claude-haiku-5-5.'],
+  ['six models: the first five', { subtype: 'success', num_turns: 3, duration_ms: MINUTE, models: ['m1', 'm2', 'm3', 'm4', 'm5', 'm6'] }, 'run',
+    'Sprint session in run mode: 3 of 80 turns, 1 minute, on m1, m2, m3, m4, m5.'],
+  ['model name with a space or backquote: left out', { subtype: 'success', num_turns: 3, duration_ms: MINUTE, models: ['a b', '`x`', 'ok'] }, 'run',
+    'Sprint session in run mode: 3 of 80 turns, 1 minute, on ok.'],
+  ['unknown effort: left out', { subtype: 'success', num_turns: 3, duration_ms: MINUTE, models: ['ok'], effort: 'turbo' }, 'run',
+    'Sprint session in run mode: 3 of 80 turns, 1 minute, on ok.'],
+  ['effort with no model: left out', { subtype: 'success', num_turns: 3, duration_ms: MINUTE, models: 'ok', effort: 'high' }, 'run',
+    'Sprint session in run mode: 3 of 80 turns, 1 minute.'],
 ];
 for (const [name, stats, mode, expected] of SESSION_LINE_CASES) expectEqual(name, sessionLine(stats, mode, '80'), expected);
 
@@ -699,6 +731,36 @@ for (const [name, text, expected] of USAGE_LIMIT_FILE_CASES) {
   fs.rmSync(out, { recursive: true });
 }
 
+// ## Session stats the session workflow records from a session's output
+// Each row: the agent, the files the run step wrote, the turn cap, and the
+// stats file the record step leaves, or null for none.
+const recordStats = workflowStep('Record the session\'s turns, duration, models, and effort');
+if (!recordStats) {
+  fail('session workflow stats step: found', 'no step of that name with a run script');
+} else {
+  const claudeResult = (fields) => JSON.stringify({ type: 'result', subtype: 'success', num_turns: 4, duration_ms: 9000, ...fields });
+  const events = (count, start = 1000) => Array.from({ length: count }, (_, i) => [
+    JSON.stringify({ type: 'step_start', timestamp: start + i * 100 }),
+    JSON.stringify({ type: 'step_finish', timestamp: start + i * 100 + 50, part: { reason: 'tool-calls' } }),
+  ]).flat().join('\n');
+  const STATS_CASES = [
+    ['Claude Code result: its models, default effort', 'claude', { 'session.json': claudeResult({ modelUsage: { 'claude-sonnet-5-5': {}, 'claude-haiku-5-5': {} } }) }, '80',
+      { subtype: 'success', num_turns: 4, duration_ms: 9000, models: ['claude-haiku-5-5', 'claude-sonnet-5-5'], effort: 'default' }],
+    ['Claude Code result with no model usage: no models', 'claude', { 'session.json': claudeResult({}) }, '80',
+      { subtype: 'success', num_turns: 4, duration_ms: 9000, models: [], effort: 'default' }],
+    ['no Claude Code result: no stats', 'claude', {}, '80', null],
+    ['opencode steps under the cap: count, first to last time', 'opencode', { 'session.jsonl': events(3) }, '80',
+      { subtype: 'success', num_turns: 3, duration_ms: 250, models: ['deepinfra/m'], effort: 'high' }],
+    ['opencode steps at the cap: stopped at the cap', 'opencode', { 'session.jsonl': events(2) }, '2',
+      { subtype: 'error_max_turns', num_turns: 2, duration_ms: 150, models: ['deepinfra/m'], effort: 'high' }],
+    ['opencode output that is not JSON: no stats', 'opencode', { 'session.jsonl': 'not json' }, '80', null],
+  ];
+  for (const [name, agent, files, maxTurns, expected] of STATS_CASES) {
+    const { left } = runStep(recordStats, files, { AGENT: agent, MAX_TURNS: maxTurns, DEEPINFRA_MODEL: 'm', OPENCODE_EFFORT: 'high' });
+    expectEqual(name, left['session-stats.json'] ? JSON.parse(left['session-stats.json']) : null, expected);
+  }
+}
+
 // ## Summary the session workflow prints after the session step
 // Each row: the text of summary.md, or null for no file, and the output.
 const printSummary = workflowStep('Print the session\'s summary');
@@ -754,7 +816,9 @@ expectEqual('session workflow: no plan-change issue opened outside the controlle
 // ## Run conclusion of the session workflow
 // The run concludes success when the session published, whether the
 // session step passed or failed.
-expectEqual('session step: its failure leaves the run to the publish job', stepKey('Run the session', 'continue-on-error'), 'true');
+for (const step of ['Run the session on Claude Code', 'Run the session on opencode']) {
+  expectEqual(`${step}: its failure leaves the run to the publish job`, stepKey(step, 'continue-on-error'), 'true');
+}
 expectEqual('publish step: a failure after it published leaves the run to the last step', stepKey('Publish the session\'s work', 'continue-on-error'), 'true');
 expectEqual('last publish step: runs when the publish step set no published output', stepKey('Fail when the session published nothing', 'if'), '${{ steps.publish.outputs.published != \'true\' }}');
 expectEqual('last publish step: fails the run', runStep(workflowStep('Fail when the session published nothing') || '', {}).status, 1);
@@ -783,7 +847,7 @@ function workflowInputs(file) {
   const error = console.error;
   console.log = () => {};
   await act(gh, { slug: 's' }, [
-    { kind: 'dispatch', mode: 'run', task: 'a', planVersion: 1, branch: A1 },
+    { kind: 'dispatch', mode: 'run', task: 'a', agent: 'claude', planVersion: 1, branch: A1 },
     { kind: 'close', number: 7, branch: A1, comment: 'c' },
     { kind: 'resume', number: 8, comment: 'r' },
     { kind: 'complete', manualTests: [], minor: false, since: 'abc123' },
@@ -822,8 +886,8 @@ function workflowInputs(file) {
   console.error = () => {};
   const closeFailures = await act(closeFails, { slug: 's' }, [
     { kind: 'close', number: 7, branch: A1, comment: 'c' },
-    { kind: 'dispatch', mode: 'run', task: 'a', planVersion: 1, branch: A1 },
-    { kind: 'dispatch', mode: 'run', task: 'b', planVersion: 1, branch: B1 },
+    { kind: 'dispatch', mode: 'run', task: 'a', agent: 'claude', planVersion: 1, branch: A1 },
+    { kind: 'dispatch', mode: 'run', task: 'b', agent: 'opencode', planVersion: 1, branch: B1 },
   ]);
   console.log = log;
   console.error = error;

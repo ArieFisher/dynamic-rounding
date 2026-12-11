@@ -49,6 +49,11 @@
  *                   a person closes that halt once the cause, such as an
  *                   expired Claude sign-in, is fixed
  *   dashboard       the issue titled `Sprint dashboard: <slug>`, if any
+ *   agent           what runs a session: Claude Code for a replan; for a
+ *                   task, Claude Code and opencode in turn, by the task's
+ *                   place in the sprint's tasks in id order, so each of a
+ *                   task's sessions runs on the same agent until a replan
+ *                   adds or removes a task before it
  *
  * Each pass also rewrites the sprint dashboard: an issue titled
  * `Sprint dashboard: <slug>`, labeled `sprint-dashboard`, that holds the
@@ -95,9 +100,9 @@
  *     holds no-change.md, no work.bundle, and no plan-change.md.
  *   sprint-controller.js --session-line MODE MAX_TURNS OUT
  *     Prints the line the publish job posts on a session's pull request:
- *     the session's mode, its turns against MAX_TURNS, and its duration,
- *     from session-stats.json in OUT. Prints nothing when that file holds
- *     no turn count and duration.
+ *     the session's mode, its turns against MAX_TURNS, its duration, and
+ *     the models and effort it ran on, from session-stats.json in OUT.
+ *     Prints nothing when that file holds no turn count and duration.
  * Exits 0 on success, 1 when the one-active-sprint check fails, and 2 when
  * it cannot run.
  * Node standard library only.
@@ -113,6 +118,13 @@ const LABELS = { halt: 'sprint-halt', planChange: 'plan-change', complete: 'spri
 const SESSION_WORKFLOW = 'sprint-session.yml';
 const BUMP_WORKFLOW = 'bump-version.yml';
 const MODES = ['run', 'retry', 'conflict', 'replan'];
+const AGENTS = ['claude', 'opencode'];
+
+function agentOf(tasks, mode, taskId) {
+  if (mode === 'replan') return AGENTS[0];
+  const ids = tasks.map((t) => t.id).sort();
+  return AGENTS[ids.indexOf(taskId) % AGENTS.length];
+}
 
 // The design document's guardrail table holds the reason for each value but
 // resumes and stalled. The turn cap and the session wall time sit in the
@@ -226,14 +238,23 @@ function elapsedText(ms) {
 
 // The sprint session workflow writes session-stats.json from the session's
 // runner, which runs any command, so only a known mode, an integer turn
-// count, a duration, and one subtype value reach the line. A session under
-// a minute shows 1 minute. Null when the stats hold no turn count and
-// duration.
+// count, a duration, one subtype value, model names in MODEL_NAME, and one
+// EFFORTS value reach the line. At most MAX_MODELS names show: a session
+// runs on its main model and on few others for subagents (estimate), and
+// the cap bounds the line. A session under a minute shows 1 minute. Null
+// when the stats hold no turn count and duration.
+const MODEL_NAME = /^[A-Za-z0-9._/:-]{1,100}$/;
+const MAX_MODELS = 5;
+const EFFORTS = ['default', 'none', 'low', 'medium', 'high', 'xhigh', 'max'];
 function sessionLine(stats, mode, maxTurns) {
   const valid = stats && Number.isInteger(stats.num_turns) && Number.isFinite(stats.duration_ms) && stats.duration_ms >= 0;
   if (!valid || !MODES.includes(mode)) return null;
+  const models = (Array.isArray(stats.models) ? stats.models : [])
+    .filter((m) => typeof m === 'string' && MODEL_NAME.test(m)).slice(0, MAX_MODELS);
+  const effort = EFFORTS.includes(stats.effort) ? ` at ${stats.effort} effort` : '';
+  const ran = models.length ? `, on ${models.join(', ')}${effort}` : '';
   const capped = stats.subtype === 'error_max_turns' ? ', stopped at the turn cap' : '';
-  return `Sprint session in ${mode} mode: ${stats.num_turns} of ${maxTurns} turns, ${elapsedText(Math.max(stats.duration_ms, 60000))}${capped}.`;
+  return `Sprint session in ${mode} mode: ${stats.num_turns} of ${maxTurns} turns, ${elapsedText(Math.max(stats.duration_ms, 60000))}${ran}${capped}.`;
 }
 
 function readSessionStats(out) {
@@ -382,7 +403,8 @@ function planPass(s, caps, actions) {
     if (mode !== 'replan' && sessions >= sessionCap) {
       throw new Halt(`Sprint sessions in run, retry, or conflict mode: ${sessions}, the cap for ${s.tasks.length} tasks. Close this issue to allow ${sessionCap} more.`);
     }
-    actions.push({ kind: 'dispatch', mode, task: task ? task.id : '', planVersion, branch });
+    const id = task ? task.id : '';
+    actions.push({ kind: 'dispatch', mode, task: id, agent: agentOf(s.tasks, mode, id), planVersion, branch });
     dispatched += 1;
     if (mode !== 'replan') sessions += 1;
     return true;
@@ -772,7 +794,7 @@ async function actOne(gh, s, a) {
   } else if (a.kind === 'dispatch') {
     await gh.post(`actions/workflows/${SESSION_WORKFLOW}/dispatches`, {
       ref: 'main',
-      inputs: { sprint: s.slug, mode: a.mode, task: a.task, plan_version: String(a.planVersion), branch: a.branch },
+      inputs: { sprint: s.slug, mode: a.mode, task: a.task, agent: a.agent, plan_version: String(a.planVersion), branch: a.branch },
     });
   } else if (a.kind === 'close') {
     await gh.post(`issues/${a.number}/comments`, { body: a.comment });
