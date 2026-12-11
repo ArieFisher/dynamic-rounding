@@ -296,7 +296,7 @@ const DASHBOARD_CASES = [
   ['every task merged: closed, elapsed time ends at the last merge, not at the pass', state({ tasks: chain, merged: mergedAll }), ALL_DONE, ALL_MERGED, issue(B_RUNS, A_MERGED_B_OPEN), 'patch closed'],
   ['pass clock before the sprint start: elapsed time 0, not negative', state({ tasks: chain, now: T - 90000 }), START, factsOf({}, {}, 0), null, 'open'],
   ['open replan pull request beside the tasks: no task pull request listed', state({ tasks: chain, open: [pull('plan/s-v2')] }), START, factsOf(), null, 'open'],
-  ['no plan pull request number: the plan line is absent', state({ tasks: chain, planPull: null }), START, { ...factsOf(), planPull: null }, null, 'open'],
+  ['no plan pull request number: no Plan entry under Pull requests', state({ tasks: chain, planPull: null }), START, { ...factsOf(), planPull: null }, null, 'open'],
   ['every task done by a no-change result: closed, elapsed time ends at the last result',
     state({ tasks: chain, noChange: noChangeAll }), ALL_DONE, ALL_NO_CHANGE, issue(START, factsOf()), 'patch closed'],
   ['two no-change results for one task: the earlier one ends it',
@@ -414,22 +414,34 @@ for (const [name, message, expected] of USAGE_LIMIT_CASES) expectEqual(name, usa
 // ## Sprint dashboard text
 const TWO = [task('a'), task('b-c', { dependsOn: ['a'] })];
 const LEGEND = [
+  '### Legend',
+  '',
+  '#### Dependency graph (DAG) display conventions',
+  '',
   '- Green: merged, or done with no change.',
   '- Amber: a sprint session is running, or a pull request is open.',
   '- Blue border: every dependency done; the task has not started.',
   '- No fill: waiting on a dependency.',
+  '- ✅ published a commit, a no-change result, or a plan change; ❌ published none of these; … running.',
   '',
-  'A task shows the whole minutes from its first session to the merge of its pull request or its no-change result, or to this pass, marked "...", while it is not done. Under it, each session since the last "Sprint halted: s" issue closed, in start order: its mode, then ✅ when it published a commit, a no-change result, or a plan change, ❌ when it published none of these, or … while it runs, then the letter of what ran it. Sessions in a row that match show once, with their count. A replan shows on each task whose plan-change issue was open when the replan started. Session counts start again when a "Sprint halted: s" issue closes; the count of closed usage-limit halts runs from the sprint start.',
+  '#### Agent, LLM (provider), effort',
   '',
-  'What ran a session, by its letter:',
   '- A: Claude Code, opus (anthropic), medium effort',
   '- B: Claude Code, opus (anthropic), high effort',
   '- C: opencode, deepseek-ai/DeepSeek-V4.1-Flash-1017 (deepinfra), high effort',
   '',
 ];
 const LIMITS = limitsOf({ sessions: [4, 6], replans: [1, 3] });
-const LIMITS_LINE = 'Sprint sessions: 4 of 6 in run, retry, or conflict mode; 1 of 3 in replan mode. Halts for the 5-hour usage limit closed: 0 of 3.';
-expectEqual('two tasks, one merged after a retry and one ready: linked names, time and sessions under the merged one, the fills, the legend, and the last lines',
+// The Progress section of a dashboard whose sprint has run for elapsed.
+const progress = (elapsed) => [
+  '### Progress',
+  '',
+  `- Total elapsed: ${elapsed}.`,
+  '- Since the sprint started or the last "Sprint halted: s" issue closed: 4 of 6 sessions in run, retry, or conflict mode, and 1 of 3 in replan mode. A session past either cap halts the sprint.',
+  '- Closed halts for the 5-hour usage limit, since the sprint started: 0 of 3. Past that count, or when a halt holds a comment, a person closes it.',
+  '',
+];
+expectEqual('two tasks, one merged after a retry and one ready: linked names, time and sessions under the merged one, the fills, and the Progress, Pull requests, and Legend sections',
   dashboardBody('o/r', 's', TWO, new Map([['a', 'done'], ['b-c', 'ready']]), {
     tasks: new Map([['a', { elapsedMs: 90 * MINUTE, sessions: [{ mode: 'run', outcome: 'published', letter: 'A' }, { mode: 'retry', outcome: 'published', letter: 'A' }], pull: 11, noChange: false }], ['b-c', NO_FACTS]]),
     limits: LIMITS,
@@ -452,61 +464,30 @@ expectEqual('two tasks, one merged after a retry and one ready: linked names, ti
     '  class t_b_c ready',
     '```',
     '',
-    ...LEGEND,
-    'Task pull requests:',
+    ...progress('3 hours 12 minutes'),
+    '### Pull requests',
+    '',
+    '- Plan: #5',
     '- a: #11',
     '',
-    LIMITS_LINE,
-    'Total elapsed: 3 hours 12 minutes.',
-    'Plan pull request: #5.',
-    '',
-  ].join('\n'));
-expectEqual('a running task with no pull request, and no plan pull request: time marked as running, no pull request list, no plan line',
-  dashboardBody('o/r', 's', [task('a')], new Map([['a', 'progress']]), {
-    tasks: new Map([['a', { elapsedMs: 2 * MINUTE, sessions: [{ mode: 'run', outcome: 'running', letter: 'A' }], pull: null, noChange: false }]]), limits: LIMITS, planPull: null, elapsedMs: MINUTE,
-  }),
-  [
-    'The sprint controller rewrites this issue after each pass. The plan is in `docs/sprint-plans/s/`.',
-    '',
-    '```mermaid',
-    'flowchart TD',
-    '  t_a["<div style=\'text-align:center\'><a style=\'text-decoration:underline\' href=\'https://github.com/o/r/blob/main/docs/sprint-plans/s/tasks/a.md\'>a</a></div>'
-      + '<div style=\'text-align:left;font-size:10px\'>2 minutes ...<br/>sessions: run … (A)</div>"]',
-    '  classDef done fill:#dafbe1,stroke:#1a7f37,color:#1f2328',
-    '  classDef progress fill:#fff8c5,stroke:#9a6700,color:#1f2328',
-    '  class t_a progress',
-    '  classDef ready fill:#ffffff,stroke:#0969da,stroke-width:4px,color:#1f2328',
-    '```',
-    '',
     ...LEGEND,
-    LIMITS_LINE,
-    'Total elapsed: 1 minute.',
-    '',
   ].join('\n'));
 
-expectEqual('a task done by a no-change result: time, session, and "no change" under its name, no pull request list',
-  dashboardBody('o/r', 's', [task('a')], new Map([['a', 'done']]), {
-    tasks: new Map([['a', { elapsedMs: 15 * MINUTE, sessions: [{ mode: 'run', outcome: 'published', letter: 'A' }], pull: null, noChange: true }]]), limits: LIMITS, planPull: 5, elapsedMs: 20 * MINUTE,
-  }),
-  [
-    'The sprint controller rewrites this issue after each pass. The plan is in `docs/sprint-plans/s/`.',
-    '',
-    '```mermaid',
-    'flowchart TD',
-    '  t_a["<div style=\'text-align:center\'><a style=\'text-decoration:underline\' href=\'https://github.com/o/r/blob/main/docs/sprint-plans/s/tasks/a.md\'>a</a></div>'
-      + '<div style=\'text-align:left;font-size:10px\'>15 minutes.<br/>sessions: run ✅ (A)<br/>no change</div>"]',
-    '  classDef done fill:#dafbe1,stroke:#1a7f37,color:#1f2328',
-    '  class t_a done',
-    '  classDef progress fill:#fff8c5,stroke:#9a6700,color:#1f2328',
-    '  classDef ready fill:#ffffff,stroke:#0969da,stroke-width:4px,color:#1f2328',
-    '```',
-    '',
-    ...LEGEND,
-    LIMITS_LINE,
-    'Total elapsed: 20 minutes.',
-    'Plan pull request: #5.',
-    '',
-  ].join('\n'));
+// ## Pull requests section of the sprint dashboard
+// Each row: the plan's pull request, task a's pull request, and the section's
+// entries, or null for no section.
+const PULLS_CASES = [
+  ['no plan or task pull request: no Pull requests section', null, null, null],
+  ['plan pull request alone: the Plan entry alone', 5, null, ['- Plan: #5']],
+  ['task pull request alone: the task entry alone', null, 11, ['- a: #11']],
+];
+for (const [name, planPull, pull, entries] of PULLS_CASES) {
+  const body = dashboardBody('o/r', 's', [task('a')], new Map([['a', 'progress']]), {
+    tasks: new Map([['a', { ...NO_FACTS, pull }]]), limits: LIMITS, planPull, elapsedMs: 0,
+  });
+  const section = /\n### Pull requests\n\n((?:- .*\n)+)\n### Legend\n/.exec(body);
+  expectEqual(name, section ? section[1].trimEnd().split('\n') : null, entries);
+}
 
 // ## Sprint dashboard node of one task
 // Each row: the task's state, its facts, its node's text, and its fill, or
@@ -516,6 +497,9 @@ const nodeOf = (body, id) => new RegExp(`^ {2}t_${id.replace(/-/g, '_')}\\["(.*)
 const NODE_CASES = [
   ['done task: time ends with a period, pale green fill', 'done', { elapsedMs: 3 * MINUTE, sessions: [{ mode: 'run', outcome: 'published', letter: 'A' }] },
     '3 minutes.<br/>sessions: run ✅ (A)', 'fill:#dafbe1,stroke:#1a7f37,color:#1f2328'],
+  ['task done by a no-change result: "no change" under its sessions, pale green fill', 'done',
+    { elapsedMs: 15 * MINUTE, sessions: [{ mode: 'run', outcome: 'published', letter: 'A' }], noChange: true },
+    '15 minutes.<br/>sessions: run ✅ (A)<br/>no change', 'fill:#dafbe1,stroke:#1a7f37,color:#1f2328'],
   ['in-progress task: time ends with an ellipsis, pale amber fill', 'progress', { elapsedMs: 2 * MINUTE, sessions: [{ mode: 'run', outcome: 'running', letter: 'A' }] },
     '2 minutes ...<br/>sessions: run … (A)', 'fill:#fff8c5,stroke:#9a6700,color:#1f2328'],
   ['ready task with no session: name alone, white fill with a thick blue border', 'ready', {},
