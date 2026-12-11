@@ -422,7 +422,7 @@ const LEGEND = [
   '- Amber: a sprint session is running, or a pull request is open.',
   '- Blue border: every dependency done; the task has not started.',
   '- No fill: waiting on a dependency.',
-  '- ✅ published work, ❌ published nothing, … running.',
+  '- ✅ published a commit, a no-change result, or a plan change; ❌ published none of these; … running.',
   '',
   '#### Agent, LLM (provider), effort',
   '',
@@ -437,7 +437,8 @@ const progress = (elapsed) => [
   '### Progress',
   '',
   `- Total elapsed: ${elapsed}.`,
-  '- The sprint stops for review after 6 coding sessions, 3 replans, or 3 pauses for the 5-hour usage limit. Used so far: 4, 1, 0.',
+  '- Since the last halt issue closed: 4 of 6 coding sessions and 1 of 3 replans. At either cap the sprint halts for review.',
+  '- Usage-limit halts the sprint controller closed by itself: 0 of 3. After that, a person closes each one.',
   '',
 ];
 expectEqual('two tasks, one merged after a retry and one ready: linked names, time and sessions under the merged one, the fills, and the Progress, Pull requests, and Legend sections',
