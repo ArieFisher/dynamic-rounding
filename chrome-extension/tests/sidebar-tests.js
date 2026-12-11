@@ -956,6 +956,21 @@ const SINGLE_READ_SAMPLES = {
 //
 // The text the Lens metrics section shows for a metrics record.
 
+const LENS_METRICS_VALUE_IDS =
+  ['roundingErrorValue', 'distinctValuesValue', 'significantDigitsValue'];
+
+function lensMetricsRecord(roundingError, distinct, digits) {
+  return {
+    roundingError,
+    distinctValues: { original: distinct[0], simplified: distinct[1] },
+    significantDigits: { original: digits[0], simplified: digits[1] },
+  };
+}
+
+function readLensMetricsText(getElement) {
+  return LENS_METRICS_VALUE_IDS.map((id) => getElement(id).textContent);
+}
+
 (function lensMetricsText() {
   const sidebarSrc = fs.readFileSync(path.join(__dirname, 'sidebar.js'), 'utf8');
   const fns = ['metricPairText', 'drawLensMetrics'].map((name) =>
@@ -965,36 +980,30 @@ const SINGLE_READ_SAMPLES = {
     return;
   }
   const html = fs.readFileSync(path.join(__dirname, 'sidebar.html'), 'utf8');
-  const VALUE_IDS = ['roundingErrorValue', 'distinctValuesValue', 'significantDigitsValue'];
   eq('lens metrics text: sidebar.html holds one value element for each figure',
-    VALUE_IDS.every((id) => html.includes('id="' + id + '"')), true);
+    LENS_METRICS_VALUE_IDS.every((id) => html.includes('id="' + id + '"')), true);
 
   const els = {};
   const stubDocument = { getElementById(id) { return els[id]; } };
   const drawLensMetrics = isolatedFunction('document',
     fns.join('\n') + '\nreturn drawLensMetrics;')(stubDocument);
   const shown = (record) => {
-    VALUE_IDS.forEach((id) => { els[id] = { textContent: 'stale' }; });
+    LENS_METRICS_VALUE_IDS.forEach((id) => { els[id] = { textContent: 'stale' }; });
     drawLensMetrics(record);
-    return VALUE_IDS.map((id) => els[id].textContent);
+    return readLensMetricsText((id) => els[id]);
   };
-  const record = (roundingError, distinct, digits) => ({
-    roundingError,
-    distinctValues: { original: distinct[0], simplified: distinct[1] },
-    significantDigits: { original: digits[0], simplified: digits[1] },
-  });
 
   // Each row: a description, a metrics record, and the rounding error,
   // distinct values, and significant digits the section shows for it.
   const LENS_METRICS_TEXT_CASES = [
     ['a record of 4.3%, 9 and 5, and 7 and 1.7 shows each figure',
-      record(0.043, [9, 5], [7, 1.7]), ['4.3%', '9 → 5', '7.0 → 1.7']],
+      lensMetricsRecord(0.043, [9, 5], [7, 1.7]), ['4.3%', '9 → 5', '7.0 → 1.7']],
     ['a rounding error of 0.0004 shows as 0.0%',
-      record(0.0004, [9, 5], [7, 1.7]), ['0.0%', '9 → 5', '7.0 → 1.7']],
+      lensMetricsRecord(0.0004, [9, 5], [7, 1.7]), ['0.0%', '9 → 5', '7.0 → 1.7']],
     ['significant digits show one decimal place each',
-      record(0.1, [3, 3], [2.6666666666666665, 1.3333333333333333]), ['10.0%', '3 → 3', '2.7 → 1.3']],
+      lensMetricsRecord(0.1, [3, 3], [2.6666666666666665, 1.3333333333333333]), ['10.0%', '3 → 3', '2.7 → 1.3']],
     ['a dataset of zeros, with no rounding error, shows a blank rounding error',
-      record(null, [1, 1], [1, 1]), ['', '1 → 1', '1.0 → 1.0']],
+      lensMetricsRecord(null, [1, 1], [1, 1]), ['', '1 → 1', '1.0 → 1.0']],
     ['null shows three blank values', null, ['', '', '']],
   ];
   for (const [description, input, expected] of LENS_METRICS_TEXT_CASES) {
@@ -1004,40 +1013,26 @@ const SINGLE_READ_SAMPLES = {
 
 // --- sidebar: lens metrics redraw ---
 //
-// The section draws the figures from the redraw read's answer and from the
-// lens metrics notice, and an unbound sidebar shows blank values.
+// The Lens metrics section draws the figures from the redraw read's answer and
+// from the lens metrics notice, and an unbound sidebar shows blank values.
 
-const LENS_METRICS_VALUE_IDS =
-  ['roundingErrorValue', 'distinctValuesValue', 'significantDigitsValue'];
-const LENS_METRICS_FIGURES = {
-  roundingError: 0.043,
-  distinctValues: { original: 9, simplified: 5 },
-  significantDigits: { original: 7, simplified: 1.7 },
-};
+const LENS_METRICS_RECORD = lensMetricsRecord(0.043, [9, 5], [7, 1.7]);
 const LENS_METRICS_FIGURE_TEXT = ['4.3%', '9 → 5', '7.0 → 1.7'];
 
 function shownLensMetrics(h) {
-  return LENS_METRICS_VALUE_IDS.map((id) => h.el(id).textContent);
+  return readLensMetricsText((id) => h.el(id));
 }
 
 (function lensMetricsRedraw_anAnswerDrawsItsFiguresAndNullBlanksThem() {
-  const h = makeIssue251SidebarHarness();
-  if (!h) {
-    eq('lens metrics redraw: source files (constants/rounding/reader/bus) present in manifest', false, true);
-    return;
-  }
-  try {
-    eq('lens metrics redraw: sidebar.js loaded with no stub gaps', h.evalError, null);
-    if (h.evalError !== null) return;
-
+  withSidebarHarness('lens metrics redraw', {}, (h) => {
     answerActiveTableRead(h, {
       settings: Object.assign({}, DR_DEFAULTS, { enabled: true }),
       samples: SINGLE_READ_SAMPLES,
       maxMag: 6,
-      lensMetrics: LENS_METRICS_FIGURES,
+      lensMetrics: LENS_METRICS_RECORD,
     });
     h.dispatch({ topic: 'state:tableSwitched' });
-    eq('lens metrics redraw: a redraw read answer holding figures draws them in the section',
+    eq('lens metrics redraw: a redraw read answer holding a metrics record draws its figures in the section',
       shownLensMetrics(h), LENS_METRICS_FIGURE_TEXT);
 
     answerActiveTableRead(h, {
@@ -1049,21 +1044,11 @@ function shownLensMetrics(h) {
     h.dispatch({ topic: 'state:tableSwitched' });
     eq('lens metrics redraw: a redraw read answer holding null draws blank values',
       shownLensMetrics(h), ['', '', '']);
-  } finally {
-    h.restore();
-  }
+  });
 })();
 
 (function lensMetricsRedraw_aNoticeDrawsItsFiguresWithNoRedrawRead() {
-  const h = makeIssue251SidebarHarness();
-  if (!h) {
-    eq('lens metrics redraw: source files (constants/rounding/reader/bus) present in manifest', false, true);
-    return;
-  }
-  try {
-    eq('lens metrics redraw: sidebar.js loaded with no stub gaps', h.evalError, null);
-    if (h.evalError !== null) return;
-
+  withSidebarHarness('lens metrics redraw', {}, (h) => {
     answerActiveTableRead(h, {
       settings: Object.assign({}, DR_DEFAULTS, { enabled: true }),
       samples: SINGLE_READ_SAMPLES,
@@ -1072,25 +1057,15 @@ function shownLensMetrics(h) {
     });
     h.dispatch({ topic: 'state:tableSwitched' });
     h.tabMessages.length = 0;
-    h.dispatch({ topic: 'state:lensMetricsChanged', lensMetrics: LENS_METRICS_FIGURES });
+    h.dispatch({ topic: 'state:lensMetricsChanged', lensMetrics: LENS_METRICS_RECORD });
     eq('lens metrics redraw: a lens metrics notice draws its figures in the section',
       shownLensMetrics(h), LENS_METRICS_FIGURE_TEXT);
     eq('lens metrics redraw: a lens metrics notice sends no redraw read', h.tabMessages, []);
-  } finally {
-    h.restore();
-  }
+  });
 })();
 
 (function lensMetricsRedraw_anUnboundSidebarShowsBlankValues() {
-  const h = makeIssue251SidebarHarness({ pageAnswers: false });
-  if (!h) {
-    eq('lens metrics redraw: source files (constants/rounding/reader/bus) present in manifest', false, true);
-    return;
-  }
-  try {
-    eq('lens metrics redraw: sidebar.js loaded with no stub gaps', h.evalError, null);
-    if (h.evalError !== null) return;
-
+  withSidebarHarness('lens metrics redraw', { pageAnswers: false }, (h) => {
     eq('lens metrics redraw: a sidebar opened with no page answer shows blank values',
       shownLensMetrics(h), ['', '', '']);
 
@@ -1098,24 +1073,12 @@ function shownLensMetrics(h) {
       settings: Object.assign({}, DR_DEFAULTS, { enabled: true }),
       samples: SINGLE_READ_SAMPLES,
       maxMag: 6,
-      lensMetrics: LENS_METRICS_FIGURES,
+      lensMetrics: LENS_METRICS_RECORD,
     });
     h.dispatch({ topic: 'state:tableSwitched' });
-    eq('lens metrics redraw: an answer holding samples draws its figures',
+    eq('lens metrics redraw: an answer after an unbound start draws its figures',
       shownLensMetrics(h), LENS_METRICS_FIGURE_TEXT);
-
-    answerActiveTableRead(h, {
-      settings: DR_DEFAULTS,
-      samples: null,
-      maxMag: null,
-      lensMetrics: null,
-    });
-    h.dispatch({ topic: 'state:tableSwitched' });
-    eq('lens metrics redraw: an answer with null samples blanks the values',
-      shownLensMetrics(h), ['', '', '']);
-  } finally {
-    h.restore();
-  }
+  });
 })();
 
 // sidebar.html id ↔ setting key parity — each of the six switch keys must
