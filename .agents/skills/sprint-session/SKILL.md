@@ -1,6 +1,6 @@
 ---
 name: sprint-session
-version: 3
+version: 4
 description: Run one task, retry, conflict, or replan of a sprint, unattended, in a session the sprint session workflow starts. Use only when a prompt names this skill with a sprint, a mode, and an output folder.
 ---
 
@@ -21,7 +21,7 @@ A session that ends with neither a commit nor a file other than `summary.md` cou
 
 ## Modes
 
-- **`run`:** Read the task file and `sprint.md`. Meet the goal so that every acceptance test passes. Run the independent reviewer pass "Review findings" in `AGENTS.md` requires, inside this session, and route each finding as it says. Then write `pull-request.md`. When the goal already holds on `main`, write `no-change.md`. When the task cannot be met as written, write `plan-change.md` alone and make no commit.
+- **`run`:** Read the task file and `sprint.md`. Meet the goal so that every acceptance test passes. Run the cleanup review, as `.agents/skills/cleanup-review/SKILL.md` says. Then run the independent reviewer pass "Review findings" in `AGENTS.md` requires, inside this session, and route each finding as it says. Then write `pull-request.md`. When the goal already holds on `main`, write `no-change.md`. When the task cannot be met as written, write `plan-change.md` alone and make no commit.
 - **`retry`:** A check failed on the task's open pull request. The output folder holds the failed runs' logs. Fix the cause and commit. When the failure comes from the plan and not the code, write `plan-change.md`.
 - **`conflict`:** The task's pull request conflicts with `main`. Merge `origin/main` into the branch, resolve each conflict so that both changes keep their intent, run the suites, and commit the merge.
 - **`replan`:** `plan-change-issues.json` in the output folder holds the open plan-change issues. Read them, the sprint folder, and the pull requests merged since the sprint started. Rewrite the task files so the plan holds again, and raise the plan version as the sprint plan check requires; the prompt gives the new sprint plan version. Leave a task that is done unchanged. Run `node scripts/sprint-plan.js --range origin/main HEAD` until it passes. Write `pull-request.md` with one `Closes #<number>` line for each issue the replan answers.
