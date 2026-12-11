@@ -78,7 +78,7 @@ const DR_NUMBER = {
   // metrics.js
   roundingError,
   distinctValues,
-  significantDigits,
+  significantDigitCount,
   meanSignificantDigits,
   lensMetrics,
   roundingErrorFellBelow,

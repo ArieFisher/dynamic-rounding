@@ -24,7 +24,7 @@ function distinctValues(values) {
   return new Set(values).size;
 }
 
-function significantDigits(value) {
+function significantDigitCount(value) {
   if (value === 0) return 1;
   // Fifteen digits drop floating-point error, so 0.1 + 0.2 counts as 0.3.
   // toExponential with no argument writes the fewest digits that read back
@@ -36,7 +36,7 @@ function significantDigits(value) {
 function meanSignificantDigits(values) {
   if (values.length === 0) return null;
   let sum = 0;
-  for (const value of values) sum += significantDigits(value);
+  for (const value of values) sum += significantDigitCount(value);
   return sum / values.length;
 }
 
@@ -50,12 +50,12 @@ function lensMetrics(pairs) {
   };
 }
 
-// coarse holds the lens metrics at -0.5 and fine at -0.25. A rounding error at
-// -0.5 of 0, or none, cannot fall.
-function roundingErrorFellBelow(coarse, fine, share) {
+// coarse holds the metrics record at -0.5, and fine the one at -0.25. A rounding
+// error at -0.5 of 0, or none, cannot fall.
+function roundingErrorFellBelow(coarse, fine, fraction) {
   return coarse.roundingError !== null && coarse.roundingError > 0
     && fine.roundingError !== null
-    && fine.roundingError < coarse.roundingError * share;
+    && fine.roundingError < coarse.roundingError * fraction;
 }
 
 function lensChoice(coarse, fine) {
@@ -63,9 +63,9 @@ function lensChoice(coarse, fine) {
   if (digits === null) return -0.5;
   const fewerValues = fine.distinctValues.simplified < coarse.distinctValues.simplified;
   const moreValues = fine.distinctValues.simplified > coarse.distinctValues.simplified;
-  const errorLower = roundingErrorFellBelow(coarse, fine, 1);
   const firstCondition = digits < 2
-    && ((fewerValues && errorLower) || (moreValues && roundingErrorFellBelow(coarse, fine, 0.5)));
+    && ((fewerValues && roundingErrorFellBelow(coarse, fine, 1))
+      || (moreValues && roundingErrorFellBelow(coarse, fine, 0.5)));
   const secondCondition = digits < 3 && fewerValues && roundingErrorFellBelow(coarse, fine, 0.3);
   return firstCondition || secondCondition ? -0.25 : -0.5;
 }
