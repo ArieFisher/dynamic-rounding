@@ -56,15 +56,15 @@ The development environment treats four parts as swappable, and assumes no one c
 | Part | What it is | Examples |
 | --- | --- | --- |
 | agent | The program that runs a session | Claude Code, opencode, Antigravity |
-| model | The large language model the agent calls | Claude Opus, DeepSeek, Gemini |
-| provider | The service that serves the model | Anthropic, DeepInfra, OpenRouter |
-| runner | The machine the session runs on | A laptop, a GitHub Actions runner, a virtual machine provisioned for one session |
+| LLM | The large language model the agent calls | Claude Opus, DeepSeek, Gemini |
+| provider | The service that serves the LLM | Anthropic, DeepInfra, OpenRouter |
+| runner | The machine or container the session runs on | A laptop, a GitHub Actions runner, a virtual machine or container provisioned for one session |
 
 - **Write each rule once, in a neutral file.** A vendor's own file, such as a hook entry or a settings file, holds only a pointer to the neutral file.
 - **Set up on the runner, from the checkout.** Someone else provisions the runner. A script in the repository then checks it and installs what is missing. No setup lives in one workflow, one vendor's console, or one person's machine.
 - **Keep secrets outside, and list them inside.** The repository holds each secret's name and where to set it. The runner supplies the value.
-- **Build for the swap before the second choice exists.** A setup with one agent, one model, one provider, and one runner is still written so each can change alone.
-- **Report a combination a vendor does not offer.** Some combinations cannot exist, such as a Claude Code web session on a model that is not Claude. That is a forced difference: state it with its reason, and do not build around it.
+- **Build for the swap before the second choice exists.** A setup with one agent, one LLM, one provider, and one runner is still written so each can change alone.
+- **Report a combination a vendor does not offer.** Some combinations cannot exist, such as a Claude Code web session on an LLM that is not Claude. That is a forced difference: state it with its reason, and do not build around it.
 
 ### Test a plan for simplicity before it is final
 
@@ -250,7 +250,7 @@ These rules govern all prose: chat, documents, and GitHub text.
 
 - **Form:** Short, plain, declarative sentences in active voice. Not epigrammatic, not aphoristic.
 - **No personification:** An action verb names an operation (holds, determines, skips, detects, flags, stands for, contains, parses, publishes, reads), never a stance (owns, knows, decides, refuses, notices, warns, names, picks, rides, waits, speaks). The subject of an action verb (runs, reads, writes, checks, sends) is the part that performs it (the script, the build, the hook, the content script, the press handler, the person), never a measure, score, result, document, label, term, or event. A state verb such as holds, contains, or stands for takes any subject. "The script reads the file" passes; "the check refuses" and "a press reads the setting" fail. Similes are fine; replace a metaphor with its plain meaning: "the press handler reads the table's on/off value and writes the opposite value", never "a press picks its direction".
-- **Full words:** No contractions or abbreviations except i.e., e.g., etc., FYI, TL;DR, and OoM, under the rule in the vocabulary's order of magnitude row. Write "application", not "app".
+- **Full words:** No contractions or abbreviations except i.e., e.g., etc., FYI, TL;DR, LLM, and OoM, under the rule in the vocabulary's order of magnitude row. Write "application", not "app".
 - **Name the referent:** Say what a thing holds or does each time it comes up. Never refer back with a short label such as "the list" or "step 1".
 - **State when a fact holds:** For behavior that depends on timing (page load versus a re-apply pass, before versus after a merge), name the moment.
 - **Checked claims:** Say how each claim was arrived at, in 10 words or fewer. Mark guesses and estimates as such.
