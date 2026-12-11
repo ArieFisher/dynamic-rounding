@@ -3,7 +3,8 @@ name: Sprint session
 # One headless session, on Claude Code or opencode, for one task or one
 # replan of a sprint. Only the sprint controller starts it, and the header
 # comment of scripts/sprint-controller.js holds which agent runs each
-# session. scripts/sprint-controller-test.js checks that the sprint
+# session, and the agent table in that script its LLM, provider, and
+# effort. scripts/sprint-controller-test.js checks that the sprint
 # controller reads this run-name back.
 run-name: sprint ${{ inputs.sprint }} ${{ inputs.mode }} ${{ inputs.task || '-' }} v${{ inputs.plan_version }} ${{ inputs.agent }}
 
@@ -43,11 +44,6 @@ env:
   # The design document's guardrail table holds the reason for 80 turns. An
   # opencode session counts its model steps against the same cap.
   MAX_TURNS: 80
-  # docs/research/opencode-sprint-sessions.md holds the facts the opencode
-  # setup rests on. The model is one opencode.json defines. DeepInfra's
-  # reasoning documentation lists high among the effort values.
-  DEEPINFRA_MODEL: deepseek-ai/DeepSeek-V4.1-Flash-1017
-  OPENCODE_EFFORT: high
 
 jobs:
   # The session can run any command on its runner, so the App token and key
@@ -88,6 +84,10 @@ jobs:
       # AGENTS.md sets the person as the author of every commit. The person
       # is the repository owner, with GitHub's no-reply address, so no email
       # address sits in the repository.
+      # The first command reads the session's LLM, provider, and effort from
+      # the agent table in scripts/sprint-controller.js into the environment
+      # of the steps after this one, and fails the run when the table holds
+      # no row for the session's mode and agent.
       - name: Prepare the branch and the commit author
         id: prepare
         env:
@@ -102,10 +102,7 @@ jobs:
             Branch: ${{ inputs.branch }}
             Output folder: ${{ runner.temp }}/sprint-out
         run: |
-          case "$AGENT" in
-            claude|opencode) ;;
-            *) echo "Unknown agent: $AGENT"; exit 1 ;;
-          esac
+          node scripts/sprint-controller.js --agent-table "$MODE" "$AGENT" >> "$GITHUB_ENV"
           OWNER_ID=$(gh api "users/$OWNER" --jq .id)
           git config user.name "$OWNER"
           git config user.email "$OWNER_ID+$OWNER@users.noreply.github.com"
@@ -141,8 +138,9 @@ jobs:
           curl -fsSL https://claude.ai/install.sh | bash
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
 
-      # The checkout holds what every opencode session needs, under "The
-      # repository is self-sufficient" in AGENTS.md: the provider
+      # docs/research/opencode-sprint-sessions.md holds the facts the opencode
+      # setup rests on. The checkout holds what every opencode session needs,
+      # under "The repository is self-sufficient" in AGENTS.md: the provider
       # definitions in opencode.json and the guard plugin under .opencode/.
       # This step writes only a sprint session's own choices into the
       # runner's user folder, which opencode merges with the checkout's
@@ -160,8 +158,8 @@ jobs:
         run: |
           npm install --global @opencode/cli@latest
           mkdir -p "$HOME/.config/opencode"
-          jq -n --arg model "$DEEPINFRA_MODEL" --arg effort "$OPENCODE_EFFORT" --argjson steps "$MAX_TURNS" '{
-            providers: { deepinfra: { models: { ($model): { body: { reasoning_effort: $effort } } } } },
+          jq -n --arg provider "$PROVIDER" --arg model "$LLM" --arg effort "$EFFORT" --argjson steps "$MAX_TURNS" '{
+            providers: { ($provider): { models: { ($model): { body: { reasoning_effort: $effort } } } } },
             agents: { build: { steps: $steps } }
           }' > "$HOME/.config/opencode/opencode.json"
           listed() {
@@ -188,7 +186,7 @@ jobs:
         run: |
           status=0
           exec 4> >(tee "$RUNNER_TEMP/session.err" >&2)
-          claude -p "$(cat "$RUNNER_TEMP/prompt.md")" --max-turns "$MAX_TURNS" --permission-mode bypassPermissions --output-format json \
+          claude -p "$(cat "$RUNNER_TEMP/prompt.md")" --model "$LLM" --effort "$EFFORT" --max-turns "$MAX_TURNS" --permission-mode bypassPermissions --output-format json \
             > "$RUNNER_TEMP/session.json" 2>&4 || status=$?
           exec 4>&-
           wait $! || true
@@ -204,7 +202,7 @@ jobs:
           DEEPINFRA_API_KEY: ${{ secrets.DEEPINFRA_API_KEY }}
         run: |
           status=0
-          opencode run --standalone --auto --archived --agent build --model "deepinfra/$DEEPINFRA_MODEL" --format json "$(cat "$RUNNER_TEMP/prompt.md")" \
+          opencode run --standalone --auto --archived --agent build --model "$PROVIDER/$LLM" --format json "$(cat "$RUNNER_TEMP/prompt.md")" \
             > "$RUNNER_TEMP/session.jsonl" || status=$?
           cat "$RUNNER_TEMP/session.jsonl"
           exit "$status"
@@ -251,8 +249,8 @@ jobs:
       # The comment on sessionLine in scripts/sprint-controller.js holds how
       # the publish job reads this file. A session the job timeout stops
       # publishes nothing, so it has no such file.
-      # Claude Code runs on the subscription's default model and effort: its
-      # JSON result names the models it ran but not the effort. opencode
+      # The effort is the one the run step passed. Claude Code's JSON result
+      # names the models it ran. opencode
       # prints one line per event and no totals: each step ends with a
       # step_finish line, each line holds its time in milliseconds, and a run
       # that reaches the step limit ends with no line that marks it: its
@@ -264,10 +262,10 @@ jobs:
         run: |
           STATS="$RUNNER_TEMP/sprint-out/session-stats.json"
           if [ "$AGENT" = claude ]; then
-            jq -c '{subtype, num_turns, duration_ms, models: (.modelUsage // {} | keys), effort: "default"}' \
+            jq -c --arg effort "$EFFORT" '{subtype, num_turns, duration_ms, models: (.modelUsage // {} | keys), effort: $effort}' \
               "$RUNNER_TEMP/session.json" 2>/dev/null > "$STATS" || rm -f "$STATS"
           else
-            jq -nRc --argjson max "$MAX_TURNS" --arg model "deepinfra/$DEEPINFRA_MODEL" --arg effort "$OPENCODE_EFFORT" '
+            jq -nRc --argjson max "$MAX_TURNS" --arg model "$PROVIDER/$LLM" --arg effort "$EFFORT" '
               [inputs | fromjson? | objects] as $lines
               | ($lines | map(select(.type == "step_finish"))) as $finished
               | ($finished | length) as $steps
