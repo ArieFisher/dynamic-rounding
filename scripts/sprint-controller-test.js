@@ -19,7 +19,7 @@ const path = require('path');
 
 const {
   decide, act, dashboardBody, DASHBOARD_FILLS, elapsedText, pullOf, halt, activeSprints, checkNewSprint, manualTests, parseRunTitle, mergedSince, readOpen,
-  noChangeLine, parseNoChange, readNoChange, postNoChange, planChangeTask, planChangeAction, sessionRuns, fiveHourReset, usageLimitBody, readUsageLimit, sessionLine, PageFull, CAPS,
+  noChangeLine, parseNoChange, readNoChange, postNoChange, planChangeTask, planChangeAction, sessionRuns, fiveHourReset, usageLimitBody, readUsageLimit, sessionLine, PageFull, CAPS, AGENTS,
 } = require('./sprint-controller.js');
 
 const WORKFLOWS = path.join(__dirname, '..', '.github', 'workflows');
@@ -76,12 +76,14 @@ function show(a) {
 
 const A1 = 'feature/s-a-v1';
 const B1 = 'feature/s-b-v1';
+const C1 = 'feature/s-c-v1';
 
 // ## Actions of one controller pass
-// Three finished sessions across tasks a and b that published nothing.
+// Three finished sessions on Claude Code across tasks a and c that published
+// nothing. Task b runs on opencode.
 const runUrl = (n) => ({ url: `https://github.com/o/r/actions/runs/${n}` });
-const STALLED_RUNS = [run('a', 'run', { created: 10, ...runUrl(1) }), run('b', 'run', { created: 11, ...runUrl(2) }), run('a', 'run', { created: 12, ...runUrl(3) })];
-const STALLED = { tasks: [task('a'), task('b')], runs: STALLED_RUNS };
+const STALLED_RUNS = [run('a', 'run', { created: 10, ...runUrl(1) }), run('c', 'run', { created: 11, ...runUrl(2) }), run('a', 'run', { created: 12, ...runUrl(3) })];
+const STALLED = { tasks: [task('a'), task('b'), task('c')], runs: STALLED_RUNS };
 function stalledHalt() {
   return decide(state(STALLED)).find((a) => a.kind === 'halt');
 }
@@ -103,17 +105,24 @@ const PASS_CASES = [
   ['halt at a cap after the reset time: nothing', state({ halts: [haltIssue({ body: 'Sprint sessions in replan mode: 3, the cap.' })], now: AFTER_RESET }), []],
   ['sprint folder does not parse: halt', state({ errors: ['no task file'] }), ['halt']],
   ['three finished sessions across two tasks published nothing: halt', state(STALLED), ['halt']],
-  ['three such sessions and a running one: halt', state({ ...STALLED, runs: [...STALLED_RUNS, run('b', 'run', { created: 13, active: true })] }), ['halt']],
+  ['three such sessions and a running one: halt', state({ ...STALLED, runs: [...STALLED_RUNS, run('c', 'run', { created: 13, active: true })] }), ['halt']],
   ['two such sessions and a running one: no halt',
-    state({ ...STALLED, runs: [...STALLED_RUNS.slice(1), run('b', 'run', { created: 13, active: true })] }), [`dispatch run a ${A1}`]],
+    state({ ...STALLED, runs: [...STALLED_RUNS.slice(1), run('c', 'run', { created: 13, active: true })] }), [`dispatch run a ${A1}`, `dispatch run b ${B1}`]],
+  ['three such sessions on opencode between sessions on Claude Code that published: halt',
+    state({ tasks: [task('a'), task('b'), task('c'), task('d')], runs: [run('b', 'run', { created: 10 }), run('a', 'run', { created: 11, published: true }),
+      run('d', 'run', { created: 12 }), run('c', 'run', { created: 13, published: true }), run('b', 'run', { created: 14 })] }), ['halt']],
+  ['three such sessions, one on each agent: no halt',
+    state({ ...STALLED, runs: [run('a', 'run', { created: 10 }), run('b', 'run', { created: 11 }), run('c', 'run', { created: 12 })] }),
+    [`dispatch run a ${A1}`, `dispatch run b ${B1}`, `dispatch run c ${C1}`]],
   ['three such sessions across a task and a replan: halt',
     state({ runs: [run('a', 'run', { created: 10 }), run('-', 'replan', { created: 11 }), run('a', 'run', { created: 12 })] }), ['halt']],
   ['three such sessions of one task: no halt, its attempt cap',
     state({ ...STALLED, runs: [run('a', 'run', { created: 10 }), run('a', 'run', { created: 11 }), run('a', 'run', { created: 12 })] }),
     ['plan-change Plan change: s/a']],
   ['last of three such sessions published: no halt',
-    state({ ...STALLED, runs: [...STALLED_RUNS.slice(0, 2), run('a', 'run', { created: 12, published: true })] }), [`dispatch run a ${A1}`, `dispatch run b ${B1}`]],
-  ['two such sessions since the last halt closed: no halt', state({ ...STALLED, budgetStart: 11 }), [`dispatch run a ${A1}`, `dispatch run b ${B1}`]],
+    state({ ...STALLED, runs: [...STALLED_RUNS.slice(0, 2), run('a', 'run', { created: 12, published: true })] }),
+    [`dispatch run a ${A1}`, `dispatch run b ${B1}`, `dispatch run c ${C1}`]],
+  ['two such sessions since the last halt closed: no halt', state({ ...STALLED, budgetStart: 11 }), [`dispatch run a ${A1}`, `dispatch run b ${B1}`, `dispatch run c ${C1}`]],
   ['dependency not done: dependent waits',
     state({ tasks: [task('a'), task('b', { dependsOn: ['a'] })] }), [`dispatch run a ${A1}`]],
   ['dependency done: dependent dispatched',
@@ -317,6 +326,9 @@ const SESSION_LINE_CASES = [
     'Sprint session in run mode: 3 of 80 turns, 1 minute, on m1, m2, m3, m4, m5.'],
   ['model name with a space or backquote: left out', { subtype: 'success', num_turns: 3, duration_ms: MINUTE, models: ['a b', '`x`', 'ok'] }, 'run',
     'Sprint session in run mode: 3 of 80 turns, 1 minute, on ok.'],
+  ['model name that reads as a web address: left out', { subtype: 'success', num_turns: 3, duration_ms: MINUTE,
+    models: ['https://x.test/a', 'ftp://x.test', 'www.x.test', 'WWW.x.test', 'ok'] }, 'run',
+    'Sprint session in run mode: 3 of 80 turns, 1 minute, on ok.'],
   ['unknown effort: left out', { subtype: 'success', num_turns: 3, duration_ms: MINUTE, models: ['ok'], effort: 'turbo' }, 'run',
     'Sprint session in run mode: 3 of 80 turns, 1 minute, on ok.'],
   ['effort with no model: left out', { subtype: 'success', num_turns: 3, duration_ms: MINUTE, models: 'ok', effort: 'high' }, 'run',
@@ -370,8 +382,8 @@ for (const [name, body, opened, expected] of RESET_CASES) expectEqual(name, five
 
 // ## Halt issue text for stalled sessions
 expectEqual('stalled halt: lists each session with its run', stalledHalt().reason,
-  'The last 3 sprint sessions published nothing, across more than one task, so a cause outside the plan, such as an expired Claude sign-in, may stop every session:\n'
-  + '- run a: https://github.com/o/r/actions/runs/1\n- run b: https://github.com/o/r/actions/runs/2\n- run a: https://github.com/o/r/actions/runs/3\n\n'
+  'The last 3 sprint sessions on one agent published nothing, across more than one task, so a cause outside the plan, such as an expired Claude sign-in or an empty DeepInfra balance, may stop every session on one agent:\n'
+  + '- run a: https://github.com/o/r/actions/runs/1\n- run c: https://github.com/o/r/actions/runs/2\n- run a: https://github.com/o/r/actions/runs/3\n\n'
   + 'Close this issue once the cause is fixed.');
 expectEqual('stalled halt: no reset read', fiveHourReset(stalledHalt().reason, OPENED), null);
 
@@ -753,7 +765,11 @@ if (!recordStats) {
       { subtype: 'success', num_turns: 3, duration_ms: 250, models: ['deepinfra/m'], effort: 'high' }],
     ['opencode steps at the cap: stopped at the cap', 'opencode', { 'session.jsonl': events(2) }, '2',
       { subtype: 'error_max_turns', num_turns: 2, duration_ms: 150, models: ['deepinfra/m'], effort: 'high' }],
-    ['opencode output that is not JSON: no stats', 'opencode', { 'session.jsonl': 'not json' }, '80', null],
+    ['opencode steps with a line that is not JSON: that line skipped', 'opencode', { 'session.jsonl': `not json\n${events(3)}\nnot json` }, '80',
+      { subtype: 'success', num_turns: 3, duration_ms: 250, models: ['deepinfra/m'], effort: 'high' }],
+    ['opencode output empty: no steps, no time', 'opencode', { 'session.jsonl': '' }, '80',
+      { subtype: 'success', num_turns: 0, duration_ms: 0, models: ['deepinfra/m'], effort: 'high' }],
+    ['no opencode output: no stats', 'opencode', {}, '80', null],
   ];
   for (const [name, agent, files, maxTurns, expected] of STATS_CASES) {
     const { left } = runStep(recordStats, files, { AGENT: agent, MAX_TURNS: maxTurns, DEEPINFRA_MODEL: 'm', OPENCODE_EFFORT: 'high' });
@@ -823,6 +839,36 @@ expectEqual('publish step: a failure after it published leaves the run to the la
 expectEqual('last publish step: runs when the publish step set no published output', stepKey('Fail when the session published nothing', 'if'), '${{ steps.publish.outputs.published != \'true\' }}');
 expectEqual('last publish step: fails the run', runStep(workflowStep('Fail when the session published nothing') || '', {}).status, 1);
 expectEqual('publish step: id publish', stepKey('Publish the session\'s work', 'id'), 'publish');
+
+// ## Secrets each step of the session job reads
+// Each agent's run step reads its own key alone, and no other step of the
+// session job reads a secret.
+const sessionJob = session.slice(session.indexOf('\n  session:\n'), session.indexOf('\n  publish:\n'));
+const envKeys = (name) => {
+  const lines = stepLines(name);
+  const env = lines.findIndex((line) => line.trim() === 'env:');
+  return env < 0 ? [] : blockAfter(lines, env).map((line) => line.trim().split(':')[0]);
+};
+expectEqual('Claude Code run step: its own key alone', envKeys('Run the session on Claude Code'), ['CLAUDE_CODE_OAUTH_TOKEN']);
+expectEqual('opencode run step: its own key alone', envKeys('Run the session on opencode'), ['DEEPINFRA_API_KEY']);
+expectEqual('session job: secrets read in the two run steps alone', sessionJob.match(/secrets\.\w+/g),
+  ['secrets.CLAUDE_CODE_OAUTH_TOKEN', 'secrets.DEEPINFRA_API_KEY']);
+
+// ## Agents the session workflow runs
+const prepareStep = workflowStep('Prepare the branch and the commit author') || '';
+const agentCase = /case "\$AGENT" in\n\s*([\w|]+)\)/.exec(prepareStep);
+expectEqual('prepare step: the agents of the controller', agentCase && agentCase[1].split('|'), AGENTS);
+const unknownAgent = runStep(prepareStep, {}, { AGENT: 'other' });
+expectEqual('prepare step: unknown agent fails the run', [unknownAgent.status, unknownAgent.printed], [1, 'Unknown agent: other\n']);
+
+// ## Paths a sprint session cannot publish
+// Each agent's configuration in the repository holds the settings of every
+// later session.
+const protectedList = /PROTECTED=\(([^)]*)\)/.exec(publishStep || '');
+const protectedPaths = protectedList ? protectedList[1].trim().split(/\s+/) : [];
+for (const p of ['.claude/', '.agents/', '.agent/', 'opencode.json', 'opencode.jsonc', '.opencode/']) {
+  expectEqual(`publish step: ${p} protected`, protectedPaths.includes(p), true);
+}
 
 // ## GitHub calls of each action
 function fakeGitHub(pages = {}) {

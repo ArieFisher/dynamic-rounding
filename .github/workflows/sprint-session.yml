@@ -2,8 +2,9 @@ name: Sprint session
 
 # One headless session, on Claude Code or opencode, for one task or one
 # replan of a sprint. Only the sprint controller starts it, and the header
-# comment of scripts/sprint-controller.js holds how it chooses the agent. scripts/sprint-controller-test.js
-# checks that the sprint controller reads this run-name back.
+# comment of scripts/sprint-controller.js holds which agent runs each
+# session. scripts/sprint-controller-test.js checks that the sprint
+# controller reads this run-name back.
 run-name: sprint ${{ inputs.sprint }} ${{ inputs.mode }} ${{ inputs.task || '-' }} v${{ inputs.plan_version }}
 
 on:
@@ -243,7 +244,8 @@ jobs:
       # JSON result names the models it ran but not the effort. opencode
       # prints one line per event and no totals: each step ends with a
       # step_finish line, each line holds its time in milliseconds, and a run
-      # that reaches the step limit ends with no line that marks it.
+      # that reaches the step limit ends with no line that marks it. The
+      # filter skips a line that is not JSON.
       - name: Record the session's turns, duration, models, and effort
         if: ${{ !cancelled() }}
         run: |
@@ -252,10 +254,12 @@ jobs:
             jq -c '{subtype, num_turns, duration_ms, models: (.modelUsage // {} | keys), effort: "default"}' \
               "$RUNNER_TEMP/session.json" 2>/dev/null > "$STATS" || rm -f "$STATS"
           else
-            jq -sc --argjson max "$MAX_TURNS" --arg model "deepinfra/$DEEPINFRA_MODEL" --arg effort "$OPENCODE_EFFORT" '
-              (map(select(.type == "step_finish")) | length) as $steps
+            jq -nRc --argjson max "$MAX_TURNS" --arg model "deepinfra/$DEEPINFRA_MODEL" --arg effort "$OPENCODE_EFFORT" '
+              [inputs | fromjson? | objects] as $lines
+              | ($lines | map(select(.type == "step_finish")) | length) as $steps
+              | ([$lines[].timestamp | numbers] | if length > 0 then max - min else 0 end) as $ms
               | { subtype: (if $steps >= $max then "error_max_turns" else "success" end), num_turns: $steps,
-                  duration_ms: ((.[-1].timestamp // 0) - (.[0].timestamp // 0)), models: [$model], effort: $effort }' \
+                  duration_ms: $ms, models: [$model], effort: $effort }' \
               "$RUNNER_TEMP/session.jsonl" 2>/dev/null > "$STATS" || rm -f "$STATS"
           fi
 
@@ -354,12 +358,15 @@ jobs:
           # once merged, in jobs that hold the App key or the bump token. The
           # comment on the bump script's command in bump-version.yml holds
           # how that job keeps other files in scripts/ from loading. The
-          # Claude Code and Antigravity configuration folders hold the hooks,
-          # settings, rules, and skills of every later session, sprint
-          # sessions included, and each of those sessions runs the hook
-          # script.
-          PROTECTED=(.github/ .claude/ .agents/ .agent/ scripts/secret-command-guard.sh
-            scripts/sprint-controller.js scripts/sprint-plan.js scripts/bump-versions.py scripts/build-sheets.js)
+          # Claude Code, Antigravity, and opencode configuration files and
+          # folders hold the hooks, settings, providers, plugins, rules, and
+          # skills of every later session, sprint sessions included, and each
+          # Claude Code or Antigravity session runs the hook script.
+          # opencode's documentation, read on 2026-12-11, states that a
+          # project configuration overrides the runner's own.
+          PROTECTED=(.github/ .claude/ .agents/ .agent/ opencode.json opencode.jsonc .opencode/
+            scripts/secret-command-guard.sh scripts/sprint-controller.js scripts/sprint-plan.js
+            scripts/bump-versions.py scripts/build-sheets.js)
           if ! git diff --quiet --no-renames "origin/main...$WORK" -- "${PROTECTED[@]}"; then
             node scripts/sprint-controller.js --plan-change "$SPRINT" "$TASK" "needs a person" \
               "The sprint session changed a protected path, one the publish step of the sprint session workflow lists. A person makes that change, or a replan removes the need for it."
