@@ -144,6 +144,19 @@ jobs:
       # The configuration sits in the runner's user folder, not in the
       # repository, where it would apply to every person who runs opencode
       # in a checkout. The agent's step limit is the turn cap.
+      #
+      # opencode runs no Claude Code hook, so the plugin runs the
+      # secret-command guard before each shell command: on any tool call
+      # that holds a command, because opencode runs a call to a tool name it
+      # does not hold as its shell tool. A plugin file that fails to load
+      # leaves the session without the guard, so the step fails unless
+      # opencode lists the plugin under its id: a file that fails to load
+      # shows with no id. The first list call starts opencode's
+      # background service, which lists the plugin once it has loaded it,
+      # under 3 seconds in a local run; the step reads the list up to 30
+      # times, 1 second apart, and fails at the cap.
+      # docs/research/opencode-sprint-sessions.md holds how each fact was
+      # checked.
       - name: Install opencode
         if: inputs.agent == 'opencode'
         run: |
@@ -163,6 +176,33 @@ jobs:
             } },
             agents: { build: { steps: $steps } }
           }' > "$HOME/.config/opencode/opencode.json"
+          mkdir -p "$HOME/.config/opencode/plugins"
+          cat > "$HOME/.config/opencode/plugins/secret-command-guard.ts" <<EOF
+          import { spawnSync } from "node:child_process"
+          import { Plugin } from "@opencode/plugin"
+
+          export default Plugin.define({
+            id: "secret-command-guard",
+            setup: async (ctx) => {
+              await ctx.tool.hook("execute.before", (event) => {
+                const command = (event.input as { command?: unknown } | null)?.command
+                if (event.tool !== "shell" && typeof command !== "string") return
+                const guard = spawnSync("$GITHUB_WORKSPACE/scripts/secret-command-guard.sh", ["claude-code"],
+                  { input: JSON.stringify({ tool_input: { command } }), encoding: "utf8" })
+                if (guard.status !== 0) throw new Error(guard.stderr || "secret-command-guard: the guard did not run.")
+              })
+            },
+          })
+          EOF
+          listed() {
+            opencode plugin list > "$RUNNER_TEMP/opencode-plugins.txt"
+            grep -q '^secret-command-guard ' "$RUNNER_TEMP/opencode-plugins.txt"
+          }
+          for attempt in $(seq 30); do
+            if listed; then exit 0; fi
+            sleep 1
+          done
+          exit 1
 
       # The runner holds no GitHub write credential, so the session runs
       # without permission prompts. The run steps write the output the
@@ -245,8 +285,10 @@ jobs:
       # JSON result names the models it ran but not the effort. opencode
       # prints one line per event and no totals: each step ends with a
       # step_finish line, each line holds its time in milliseconds, and a run
-      # that reaches the step limit ends with no line that marks it. The
-      # filter skips a line that is not JSON.
+      # that reaches the step limit ends with no line that marks it: its
+      # last step ends on a tool call, where a session that ends by itself
+      # on its last allowed step ends on the reason stop. The filter skips a
+      # line that is not JSON.
       - name: Record the session's turns, duration, models, and effort
         if: ${{ !cancelled() }}
         run: |
@@ -257,9 +299,10 @@ jobs:
           else
             jq -nRc --argjson max "$MAX_TURNS" --arg model "deepinfra/$DEEPINFRA_MODEL" --arg effort "$OPENCODE_EFFORT" '
               [inputs | fromjson? | objects] as $lines
-              | ($lines | map(select(.type == "step_finish")) | length) as $steps
+              | ($lines | map(select(.type == "step_finish"))) as $finished
+              | ($finished | length) as $steps
               | ([$lines[].timestamp | numbers] | if length > 0 then max - min else 0 end) as $ms
-              | { subtype: (if $steps >= $max then "error_max_turns" else "success" end), num_turns: $steps,
+              | { subtype: (if $steps >= $max and $finished[-1].part.reason == "tool-calls" then "error_max_turns" else "success" end), num_turns: $steps,
                   duration_ms: $ms, models: [$model], effort: $effort }' \
               "$RUNNER_TEMP/session.jsonl" 2>/dev/null > "$STATS" || rm -f "$STATS"
           fi

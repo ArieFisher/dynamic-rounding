@@ -106,7 +106,7 @@ Text that explains an exposure is itself a disclosure, worse than the artifact b
 
 - Describe what changed and why in neutral terms: no counts, no inventory of the exposure, no severity, no commit identifier pointing at the artifact.
 - Fix a weakness in this repository's own code with no explanation beyond the diff and no public issue diagnosing it.
-- Never run a secret-listing or secret-reading command, even its `--help` form. When unsure whether a command touches secrets, skip it and say why. A hook in Claude Code and in Antigravity blocks the commands `scripts/secret-command-guard.sh` lists.
+- Never run a secret-listing or secret-reading command, even its `--help` form. When unsure whether a command touches secrets, skip it and say why. A hook in Claude Code and in Antigravity blocks the commands `scripts/secret-command-guard.sh` lists, and so does the plugin the sprint session workflow writes for an opencode session.
 
 ### Text on GitHub
 

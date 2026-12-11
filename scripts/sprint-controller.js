@@ -42,13 +42,12 @@
  *                   the sprint already closed
  *   published       a session run that concluded success; the comment on
  *                   the session workflow's last step holds when a run does
- *   stalled         the last CAPS.stalled finished sessions of one agent
- *                   since the last `Sprint halted: <slug>` issue closed
- *                   published nothing and span two or more tasks, a replan
- *                   counting as one; the pass halts instead of starting
- *                   another session, and a person closes that halt once the
- *                   cause, such as an expired Claude sign-in or an empty
- *                   DeepInfra balance, is fixed
+ *   stalled         the last CAPS.stalled finished sessions, of the sprint
+ *                   or of one agent, since the last `Sprint halted: <slug>`
+ *                   issue closed published nothing; the pass halts instead
+ *                   of starting another session, and a person closes that
+ *                   halt once the cause, such as an expired Claude sign-in
+ *                   or an empty DeepInfra balance, is fixed
  *   dashboard       the issue titled `Sprint dashboard: <slug>`, if any
  *   agent           what runs a session: Claude Code for a replan; for a
  *                   task, Claude Code and opencode in turn, by the task's
@@ -133,11 +132,11 @@ function agentOf(tasks, mode, taskId) {
 // resumes, the 5-hour usage-limit halts one sprint closes by itself
 // (estimate): a sprint that hits the 5-hour limit three times has run for 15
 // hours or more, so a person checks the spend; the cap also stops a loop when
-// a reset time reads too early. And stalled, the finished sessions of one
-// agent in a row that publish nothing before the pass halts (estimate): one
-// task failing three times reaches its attempt cap instead, and two tasks
-// failing three times in a row point at a cause outside the plan; the halt
-// costs two sessions more than a halt at the first such failure.
+// a reset time reads too early. And stalled, the finished sessions in a row,
+// of the sprint or of one agent, that publish nothing before the pass halts
+// (estimate): a session that cannot meet its task publishes a plan-change
+// issue, so three that publish nothing point at a cause outside the plan;
+// the halt costs two sessions more than a halt at the first such failure.
 const CAPS = { perPass: 4, sessionsPerTask: 3, attempts: 3, replans: 3, resumes: 3, stalled: 3 };
 
 // GitHub's largest page, and the most pages one list is read to. 10 pages
@@ -240,10 +239,12 @@ function elapsedText(ms) {
 // The sprint session workflow writes session-stats.json from the session's
 // runner, which runs any command, so only a known mode, an integer turn
 // count, a duration, one subtype value, model names in MODEL_NAME that do
-// not read as a web address, and one EFFORTS value reach the line. At most
-// MAX_MODELS names show: a session runs on its main model and on few others
-// for subagents (estimate), and the cap bounds the line. A session under a minute shows 1 minute. Null
-// when the stats hold no turn count and duration.
+// not read as a web address, and one EFFORTS value reach the line. Each name
+// sits in a code span, where GitHub links no issue reference such as GH-7.
+// At most MAX_MODELS names show: a session runs on its main model and on few
+// others for subagents (estimate), and the cap bounds the line. A session
+// under a minute shows 1 minute. Null when the stats hold no turn count and
+// duration.
 const MODEL_NAME = /^(?![Ww][Ww][Ww]\.)(?!.*:\/\/)[A-Za-z0-9._/:-]{1,100}$/;
 const MAX_MODELS = 5;
 const EFFORTS = ['default', 'none', 'low', 'medium', 'high', 'xhigh', 'max'];
@@ -251,7 +252,7 @@ function sessionLine(stats, mode, maxTurns) {
   const valid = stats && Number.isInteger(stats.num_turns) && Number.isFinite(stats.duration_ms) && stats.duration_ms >= 0;
   if (!valid || !MODES.includes(mode)) return null;
   const models = (Array.isArray(stats.models) ? stats.models : [])
-    .filter((m) => typeof m === 'string' && MODEL_NAME.test(m)).slice(0, MAX_MODELS);
+    .filter((m) => typeof m === 'string' && MODEL_NAME.test(m)).slice(0, MAX_MODELS).map((m) => `\`${m}\``);
   const effort = EFFORTS.includes(stats.effort) ? ` at ${stats.effort} effort` : '';
   const ran = models.length ? `, on ${models.join(', ')}${effort}` : '';
   const capped = stats.subtype === 'error_max_turns' ? ', stopped at the turn cap' : '';
@@ -395,22 +396,17 @@ function planPass(s, caps, actions) {
   let replanPending = s.planChanges.some((i) => i.closed === null);
   const outcome = (r) => (r.active ? 'running' : (r.published ? 'published' : 'none'));
   const byStart = (a, b) => a.created - b.created;
-  // Per agent: sessions on the other agent that publish would otherwise
-  // hide a cause that stops one agent alone, such as an empty DeepInfra
-  // balance.
-  const lastFinishedOn = (agent) => counted
-    .filter((r) => outcome(r) !== 'running' && r.agent === agent).sort(byStart).slice(-caps.stalled);
-  const lastFinished = AGENTS.map(lastFinishedOn).find((runs) => runs.length === caps.stalled
-    && runs.every((r) => outcome(r) === 'none')
-    && new Set(runs.map((r) => (r.mode === 'replan' ? 'replan' : r.task))).size >= 2);
-  const stalled = Boolean(lastFinished);
+  // Per agent as well as for the sprint: sessions on the other agent that
+  // publish would otherwise hide a cause that stops one agent alone, such as
+  // an empty DeepInfra balance.
+  const finished = counted.filter((r) => outcome(r) !== 'running').sort(byStart);
+  const lastFinished = [...AGENTS.map((agent) => finished.filter((r) => r.agent === agent)), finished]
+    .map((runs) => runs.slice(-caps.stalled))
+    .find((runs) => runs.length === caps.stalled && runs.every((r) => outcome(r) === 'none'));
 
   function dispatch(mode, task, planVersion, branch) {
     if (dispatched >= caps.perPass) return false;
-    if (stalled) {
-      const list = lastFinished.map((r) => `- ${r.mode === 'replan' ? 'replan' : `${r.mode} ${r.task}`}: ${r.url}`).join('\n');
-      throw new Halt(`The last ${caps.stalled} sprint sessions on ${lastFinished[0].agent} published nothing, across more than one task, so a cause outside the plan, such as an expired Claude sign-in or an empty DeepInfra balance, may stop every session on that agent:\n${list}\n\nClose this issue once the cause is fixed.`);
-    }
+    haltIfStalled();
     if (mode !== 'replan' && sessions >= sessionCap) {
       throw new Halt(`Sprint sessions in run, retry, or conflict mode: ${sessions}, the cap for ${s.tasks.length} tasks. Close this issue to allow ${sessionCap} more.`);
     }
@@ -421,7 +417,17 @@ function planPass(s, caps, actions) {
     return true;
   }
 
+  // Runs before a session starts and before a plan-change issue opens:
+  // sessions that published nothing say nothing about the plan.
+  function haltIfStalled() {
+    if (!lastFinished) return;
+    const list = lastFinished.map((r) => `- ${r.mode === 'replan' ? 'replan' : `${r.mode} ${r.task}`}: ${r.url}`).join('\n');
+    const [on, onThat] = lastFinished.every((r) => r.agent === lastFinished[0].agent) ? [` on ${lastFinished[0].agent}`, ' on that agent'] : ['', ''];
+    throw new Halt(`The last ${caps.stalled} sprint sessions${on} published nothing, so a cause outside the plan, such as an expired Claude sign-in or an empty DeepInfra balance, may stop every session${onThat}:\n${list}\n\nClose this issue once the cause is fixed.`);
+  }
+
   function planChange(task, reason) {
+    haltIfStalled();
     actions.push(planChangeAction(s.slug, task.id, null, reason));
     replanPending = true;
   }
