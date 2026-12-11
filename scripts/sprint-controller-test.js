@@ -414,22 +414,33 @@ for (const [name, message, expected] of USAGE_LIMIT_CASES) expectEqual(name, usa
 // ## Sprint dashboard text
 const TWO = [task('a'), task('b-c', { dependsOn: ['a'] })];
 const LEGEND = [
+  '### Legend',
+  '',
+  '#### Dependency graph (DAG) display conventions',
+  '',
   '- Green: merged, or done with no change.',
   '- Amber: a sprint session is running, or a pull request is open.',
   '- Blue border: every dependency done; the task has not started.',
   '- No fill: waiting on a dependency.',
+  '- ✅ published work, ❌ published nothing, … running.',
   '',
-  'A task shows the whole minutes from its first session to the merge of its pull request or its no-change result, or to this pass, marked "...", while it is not done. Under it, each session since the last "Sprint halted: s" issue closed, in start order: its mode, then ✅ when it published a commit, a no-change result, or a plan change, ❌ when it published none of these, or … while it runs, then the letter of what ran it. Sessions in a row that match show once, with their count. A replan shows on each task whose plan-change issue was open when the replan started. Session counts start again when a "Sprint halted: s" issue closes; the count of closed usage-limit halts runs from the sprint start.',
+  '#### Agent, LLM (provider), effort',
   '',
-  'What ran a session, by its letter:',
   '- A: Claude Code, opus (anthropic), medium effort',
   '- B: Claude Code, opus (anthropic), high effort',
   '- C: opencode, deepseek-ai/DeepSeek-V4.1-Flash-1017 (deepinfra), high effort',
   '',
 ];
 const LIMITS = limitsOf({ sessions: [4, 6], replans: [1, 3] });
-const LIMITS_LINE = 'Sprint sessions: 4 of 6 in run, retry, or conflict mode; 1 of 3 in replan mode. Halts for the 5-hour usage limit closed: 0 of 3.';
-expectEqual('two tasks, one merged after a retry and one ready: linked names, time and sessions under the merged one, the fills, the legend, and the last lines',
+// The Progress section of a dashboard whose sprint has run for elapsed.
+const progress = (elapsed) => [
+  '### Progress',
+  '',
+  `- Total elapsed: ${elapsed}.`,
+  '- The sprint stops for review after 6 coding sessions, 3 replans, or 3 pauses for the 5-hour usage limit. Used so far: 4, 1, 0.',
+  '',
+];
+expectEqual('two tasks, one merged after a retry and one ready: linked names, time and sessions under the merged one, the fills, and the Progress, Pull requests, and Legend sections',
   dashboardBody('o/r', 's', TWO, new Map([['a', 'done'], ['b-c', 'ready']]), {
     tasks: new Map([['a', { elapsedMs: 90 * MINUTE, sessions: [{ mode: 'run', outcome: 'published', letter: 'A' }, { mode: 'retry', outcome: 'published', letter: 'A' }], pull: 11, noChange: false }], ['b-c', NO_FACTS]]),
     limits: LIMITS,
@@ -452,16 +463,15 @@ expectEqual('two tasks, one merged after a retry and one ready: linked names, ti
     '  class t_b_c ready',
     '```',
     '',
-    ...LEGEND,
-    'Task pull requests:',
+    ...progress('3 hours 12 minutes'),
+    '### Pull requests',
+    '',
+    '- Plan: #5',
     '- a: #11',
     '',
-    LIMITS_LINE,
-    'Total elapsed: 3 hours 12 minutes.',
-    'Plan pull request: #5.',
-    '',
+    ...LEGEND,
   ].join('\n'));
-expectEqual('a running task with no pull request, and no plan pull request: time marked as running, no pull request list, no plan line',
+expectEqual('a running task with no pull request, and no plan pull request: time marked as running, no Pull requests section',
   dashboardBody('o/r', 's', [task('a')], new Map([['a', 'progress']]), {
     tasks: new Map([['a', { elapsedMs: 2 * MINUTE, sessions: [{ mode: 'run', outcome: 'running', letter: 'A' }], pull: null, noChange: false }]]), limits: LIMITS, planPull: null, elapsedMs: MINUTE,
   }),
@@ -478,13 +488,11 @@ expectEqual('a running task with no pull request, and no plan pull request: time
     '  classDef ready fill:#ffffff,stroke:#0969da,stroke-width:4px,color:#1f2328',
     '```',
     '',
+    ...progress('1 minute'),
     ...LEGEND,
-    LIMITS_LINE,
-    'Total elapsed: 1 minute.',
-    '',
   ].join('\n'));
 
-expectEqual('a task done by a no-change result: time, session, and "no change" under its name, no pull request list',
+expectEqual('a task done by a no-change result: time, session, and "no change" under its name, the plan pull request alone',
   dashboardBody('o/r', 's', [task('a')], new Map([['a', 'done']]), {
     tasks: new Map([['a', { elapsedMs: 15 * MINUTE, sessions: [{ mode: 'run', outcome: 'published', letter: 'A' }], pull: null, noChange: true }]]), limits: LIMITS, planPull: 5, elapsedMs: 20 * MINUTE,
   }),
@@ -501,11 +509,12 @@ expectEqual('a task done by a no-change result: time, session, and "no change" u
     '  classDef ready fill:#ffffff,stroke:#0969da,stroke-width:4px,color:#1f2328',
     '```',
     '',
-    ...LEGEND,
-    LIMITS_LINE,
-    'Total elapsed: 20 minutes.',
-    'Plan pull request: #5.',
+    ...progress('20 minutes'),
+    '### Pull requests',
     '',
+    '- Plan: #5',
+    '',
+    ...LEGEND,
   ].join('\n'));
 
 // ## Sprint dashboard node of one task

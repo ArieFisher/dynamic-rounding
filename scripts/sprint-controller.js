@@ -68,12 +68,12 @@
  * one's outcome and the letter of its row of the agent table, and "no
  * change" for a task done by a no-change result. A replan shows on each task
  * whose plan-change issue was open when the replan started; every
- * plan-change issue names its task in its title. Under the graph, a legend
- * holds each row of the agent table beside its letter. The last lines hold
- * the task pull
- * requests, the sprint's session, replan, and resume counts against their
- * caps, the sprint's total elapsed time (to the last task's end once the
- * sprint completes, else to the pass), and the plan's pull request. The
+ * plan-change issue names its task in its title. Under the graph, three
+ * sections: Progress holds the sprint's total elapsed time (to the last
+ * task's end once the sprint completes, else to the pass) and its session,
+ * replan, and resume counts against their caps; Pull requests holds the
+ * plan's pull request, then each task's; Legend holds the fills and outcome
+ * marks, then each row of the agent table beside its letter. The
  * first pass after the plan merges opens it, and the pass that completes
  * the sprint closes it. A pass while a halt issue is open, or one that
  * halts, leaves it as it stands.
@@ -314,7 +314,6 @@ const OUTCOME_MARKS = { published: '✅', none: '❌', running: '…' };
 // files, so a link holds the full address. GitHub draws the link in its own
 // blue; the comment on DASHBOARD_FILLS holds what that asks of the fills.
 function dashboardBody(repo, slug, tasks, states, facts) {
-  const ofCap = ([count, cap]) => `${count} of ${cap}`;
   const sessionsText = (sessions) => {
     const groups = [];
     for (const r of sessions) {
@@ -336,26 +335,35 @@ function dashboardBody(repo, slug, tasks, states, facts) {
     ];
     return [t.id, `<div style='text-align:center'>${name}</div><div style='text-align:left;font-size:10px'>${lines.join('<br/>')}</div>`];
   }));
-  const pulls = tasks.filter((t) => facts.tasks.get(t.id).pull !== null).map((t) => `- ${t.id}: #${facts.tasks.get(t.id).pull}`);
+  const pulls = [
+    ...(facts.planPull === null ? [] : [`- Plan: #${facts.planPull}`]),
+    ...tasks.filter((t) => facts.tasks.get(t.id).pull !== null).map((t) => `- ${t.id}: #${facts.tasks.get(t.id).pull}`),
+  ];
+  const { sessions, replans, resumes } = facts.limits;
   return [
     `The sprint controller rewrites this issue after each pass. The plan is in \`${plan.ROOT}${slug}/\`.`,
     '',
     plan.dependencyGraph(tasks, DASHBOARD_FILLS, states, labels),
     '',
+    '### Progress',
+    '',
+    `- Total elapsed: ${elapsedText(facts.elapsedMs)}.`,
+    `- The sprint stops for review after ${sessions[1]} coding sessions, ${replans[1]} replans, or ${resumes[1]} pauses for the 5-hour usage limit. Used so far: ${sessions[0]}, ${replans[0]}, ${resumes[0]}.`,
+    '',
+    ...(pulls.length ? ['### Pull requests', '', ...pulls, ''] : []),
+    '### Legend',
+    '',
+    '#### Dependency graph (DAG) display conventions',
+    '',
     '- Green: merged, or done with no change.',
     '- Amber: a sprint session is running, or a pull request is open.',
     '- Blue border: every dependency done; the task has not started.',
     '- No fill: waiting on a dependency.',
+    `- ${OUTCOME_MARKS.published} published work, ${OUTCOME_MARKS.none} published nothing, ${OUTCOME_MARKS.running} running.`,
     '',
-    `A task shows the whole minutes from its first session to the merge of its pull request or its no-change result, or to this pass, marked "...", while it is not done. Under it, each session since the last "${haltTitle(slug)}" issue closed, in start order: its mode, then ✅ when it published a commit, a no-change result, or a plan change, ❌ when it published none of these, or … while it runs, then the letter of what ran it. Sessions in a row that match show once, with their count. A replan shows on each task whose plan-change issue was open when the replan started. Session counts start again when a "${haltTitle(slug)}" issue closes; the count of closed usage-limit halts runs from the sprint start.`,
+    '#### Agent, LLM (provider), effort',
     '',
-    'What ran a session, by its letter:',
     ...AGENT_TABLE.map((row, i) => `- ${rowLetter(i)}: ${row.name}, ${row.llm} (${row.provider}), ${row.effort} effort`),
-    '',
-    ...(pulls.length ? ['Task pull requests:', ...pulls, ''] : []),
-    `Sprint sessions: ${ofCap(facts.limits.sessions)} in run, retry, or conflict mode; ${ofCap(facts.limits.replans)} in replan mode. Halts for the 5-hour usage limit closed: ${ofCap(facts.limits.resumes)}.`,
-    `Total elapsed: ${elapsedText(facts.elapsedMs)}.`,
-    ...(facts.planPull === null ? [] : [`Plan pull request: #${facts.planPull}.`]),
     '',
   ].join('\n');
 }
