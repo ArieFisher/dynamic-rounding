@@ -19,5 +19,5 @@ One case table, beside the rounding case table under `js/`, holds the contract: 
 
 - `node chrome-extension/tests.js` runs every case of the new case table against the module and passes; changing one expected figure in the table makes it fail.
 - The case table holds at least: an empty list, a list of zeros, negatives, decimals, a value already round, 20 beside 20.0 (one distinct value), 20 beside -20 (two), 1,005 (4 significant digits), 4,200,000 and 0.25 (2 each), and 0 (1).
-- The rule's cases hold each of the five worked datasets in the sprint's Design, as metrics records, with its expected lens, and these edge cases: equal distinct values (-0.5), rounding error at -0.5 of 0 (-0.5), rounding error at -0.5 of none (-0.5), significant digits at -0.25 of exactly 2 with distinct values lower and a fall of exactly 70% (-0.5).
+- The rule's cases hold each worked dataset in the sprint's Design, as metrics records, with its expected lens, and these edge cases: equal distinct values (-0.5), rounding error at -0.5 of 0 (-0.5), rounding error at -0.5 of none (-0.5), significant digits at -0.25 of exactly 2 with distinct values lower and a fall of exactly 70% (-0.5).
 - `docs/vocabulary.md` defines each term the module introduces that the vocabulary lacks, and `scripts/check-files.sh --staged` and `scripts/check-vocab.sh --staged` pass at each commit.
