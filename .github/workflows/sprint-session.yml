@@ -41,9 +41,11 @@ env:
   MODE: ${{ inputs.mode }}
   BRANCH: ${{ inputs.branch }}
   AGENT: ${{ inputs.agent }}
-  # The design document's guardrail table holds the reason for 80 turns. An
-  # opencode session counts its model steps against the same cap.
-  MAX_TURNS: 80
+  # 120 turns: three opencode sessions on one task each ran out at 80 turns,
+  # the last one step before its commit; 120 leaves room for the commit, the
+  # reviews, and the output files (estimate). An opencode session counts its
+  # model steps against the same cap.
+  MAX_TURNS: 120
 
 jobs:
   # The session can run any command on its runner, so the App token and key
