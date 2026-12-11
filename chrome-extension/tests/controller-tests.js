@@ -212,10 +212,12 @@
      // toggle with sidebar, and the pull of a capture, answered by
      // the tab's content script.
      'intent:menuClicked', 'request:capture',
-     // The content script's six reports to the sidebar, the settings
-     // notice among them, and its placement fault for the service worker.
+     // The content script's seven reports to the sidebar, the settings
+     // notice and the lens metrics notice among them, and its placement fault
+     // for the service worker.
      'state:placementFault',
-     'state:settingsChanged', 'state:tableActivated', 'state:tableSwitched',
+     'state:settingsChanged', 'state:lensMetricsChanged',
+     'state:tableActivated', 'state:tableSwitched',
      'state:rangeError', 'state:rangeOk',
      'state:activeTableDiscarded'].sort());
 
@@ -227,9 +229,10 @@
     'request:capture': ['request', 'tab'],
     'request:submitsOn': ['request', 'extension-pages'],
     'request:submitCapture': ['request', 'extension-pages'],
-    // The content script's six reports. Every one broadcasts: the content
+    // The content script's seven reports. Every one broadcasts: the content
     // script holds no tabs interface, and the sidebar is an extension page.
     'state:settingsChanged': ['state-change', 'extension-pages'],
+    'state:lensMetricsChanged': ['state-change', 'extension-pages'],
     'state:tableActivated': ['state-change', 'extension-pages'],
     'state:tableSwitched': ['state-change', 'extension-pages'],
     'state:rangeError': ['state-change', 'extension-pages'],
@@ -333,10 +336,10 @@
   const modelFieldNames = Array.from(modelSrc.matchAll(/^ {2}(?:let|const)\s+([A-Za-z_$][A-Za-z0-9_$]*)/gm))
     .map((m) => m[1])
     .filter((name) => name !== 'DR_MODEL');
-  eq('static scan: app/model.js declares its five private fields (sanity check on the scan itself)',
+  eq('static scan: app/model.js declares its six private fields (sanity check on the scan itself)',
     modelFieldNames.slice().sort(),
     ['ERROR_ROW_LIMIT', 'errorCount', 'errorRows',
-     'activeTable', 'tableRegistry'].sort());
+     'activeTable', 'activeLensMetrics', 'tableRegistry'].sort());
   const modelFieldWrites = modelFieldNames.filter((name) => {
     const assignRe = new RegExp('\\b' + name + '\\s*=[^=]');
     return assignRe.test(tablePillboxViewSrcForScan) || assignRe.test(contentSrcForScan);
@@ -2401,27 +2404,28 @@ function issue328SettingsOf(table) {
   if (capturedListeners.length === 0) return;
 
   // Nothing has been right-clicked in this isolated model.
-  eq('moved responders: no active table answers the shipped defaults and a pair of nulls, not nothing',
+  eq('moved responders: no active table answers the shipped defaults, a pair of nulls, and no figures',
     fire({ topic: 'request:activeTable' }),
-    { settings: Object.assign({}, DR_DEFAULTS), samples: null, maxMag: null });
+    { settings: Object.assign({}, DR_DEFAULTS), samples: null, maxMag: null, lensMetrics: null });
 })();
 
-// The redraw read takes the settings and the lens preview from one active
-// table, and holds no bound field: the sidebar reads bound from the samples.
+// The redraw read takes the settings, the lens preview, and the figures from
+// one active table, and holds no bound field: the sidebar reads bound from the
+// samples.
 (function redrawReadAnswersFromTheActiveTable() {
   runPressFixture(() => {
     DR_MODEL.setActiveTable(null);
-    eq('redraw read: with no table active the answer holds the shipped defaults and null samples',
+    eq('redraw read: with no table active the answer holds the shipped defaults, null samples, and no figures',
       askContentScript({ topic: 'request:activeTable' }),
-      { settings: Object.assign({}, DR_DEFAULTS), samples: null, maxMag: null });
+      { settings: Object.assign({}, DR_DEFAULTS), samples: null, maxMag: null, lensMetrics: null });
 
     const table = makePressTable('4,236,000');
     DR_MODEL.setTableSettings(table, { offsetTop: -1, simplifyFirstColumn: true }, 'page');
     DR_MODEL.setActiveTable(table);
     let answer;
     withCreateTreeWalker(() => { answer = askContentScript({ topic: 'request:activeTable' }); });
-    eq('redraw read: the answer holds exactly the settings, the samples, and the max magnitude',
-      answer && Object.keys(answer).sort(), ['maxMag', 'samples', 'settings']);
+    eq('redraw read: the answer holds exactly the settings, the samples, the max magnitude, and the figures',
+      answer && Object.keys(answer).sort(), ['lensMetrics', 'maxMag', 'samples', 'settings']);
     eq('redraw read: the settings are the active table\'s',
       answer && answer.settings, DR_MODEL.getTableSettings(table));
     let expected;
@@ -2430,6 +2434,211 @@ function issue328SettingsOf(table) {
       answer && [answer.samples, answer.maxMag], [expected.samples, expected.maxMag]);
     eq('redraw read: an active table that holds a number answers samples, so the sidebar binds',
       answer && answer.samples !== null && answer.samples.top.length > 0, true);
+  });
+})();
+
+// ===========================================================================
+// The active table's lens metrics
+//
+// The figures come from the dataset under the table's live settings: each
+// number stretch, zero included, beside the value the shared set-aware
+// rounding function returns. The first two expected records are the sprint's
+// first worked dataset at both lenses; the rest are computed with that
+// function at num_top 1.
+// ===========================================================================
+
+// 1,900,000; 2,050,000; 1,900,000; 3,400,000; 7,350,000; 7,150,000.
+const LENS_METRICS_HALF = {
+  roundingError: 0.02736842105263158,
+  distinctValues: { original: 5, simplified: 4 },
+  significantDigits: { original: 2.5, simplified: 1.3333333333333333 },
+};
+const LENS_METRICS_QUARTER = {
+  roundingError: 0.023157894736842106,
+  distinctValues: { original: 5, simplified: 3 },
+  significantDigits: { original: 2.5, simplified: 1.8333333333333333 },
+};
+// 4,236,000 in the top band at -1 and 8,120 in the other band at 0.
+const LENS_METRICS_BANDS = {
+  roundingError: 0.008510598192322555,
+  distinctValues: { original: 2, simplified: 2 },
+  significantDigits: { original: 3.5, simplified: 1.5 },
+};
+// 0 in a cell with words and 1,005: the zero counts as one significant digit.
+const LENS_METRICS_ZERO = {
+  roundingError: 0.004975124378109453,
+  distinctValues: { original: 2, simplified: 2 },
+  significantDigits: { original: 2.5, simplified: 1 },
+};
+// 8,584,629; 100; 1,234,567; 200, then the first cell rewritten to 9,876,543.
+const LENS_METRICS_GRID_BEFORE = {
+  roundingError: 0.032506352668202114,
+  distinctValues: { original: 4, simplified: 4 },
+  significantDigits: { original: 4, simplified: 1.25 },
+};
+const LENS_METRICS_GRID_AFTER = {
+  roundingError: 0.03222129324721165,
+  distinctValues: { original: 4, simplified: 4 },
+  significantDigits: { original: 4, simplified: 1 },
+};
+
+// A settings apply on an off table leaves the pass that writes nothing to the
+// next redraw read, so the figures for the new lens arrive on the answer, and
+// the lens metrics notice stays quiet: the answer already carries them.
+(function lensMetrics_offTableRedrawAnswersTheFiguresForTheNewLens() {
+  runPressFixture(({ sent }) => {
+    const table = makeTablePillboxTestTable([
+      [{ tag: 'td', text: '1,900,000' }, { tag: 'td', text: '2,050,000' }, { tag: 'td', text: '1,900,000' }],
+      [{ tag: 'td', text: '3,400,000' }, { tag: 'td', text: '7,350,000' }, { tag: 'td', text: '7,150,000' }],
+    ]);
+    const switches = { simplifyFirstRow: true, simplifyFirstColumn: true };
+    DR_MODEL.setActiveTable(table);
+    askContentScript({ topic: 'request:applySettings',
+      settings: Object.assign({}, DR_DEFAULTS, switches, { offsetTop: -0.5, offsetOther: -0.5 }) });
+    eq('lens metrics: the table stays off after the settings apply', DR_MODEL.isTableOn(table), false);
+
+    sent.length = 0;
+    let answer;
+    withCreateTreeWalker(() => { answer = askContentScript({ topic: 'request:activeTable' }); });
+    eq('lens metrics: the redraw read on an off table answers the figures at -0.5',
+      answer && answer.lensMetrics, LENS_METRICS_HALF);
+    eq('lens metrics: the model holds the figures the answer carries',
+      DR_MODEL.getActiveLensMetrics(), LENS_METRICS_HALF);
+    eq('lens metrics: the redraw read publishes no lens metrics notice',
+      sent.filter((message) => message.topic === 'state:lensMetricsChanged').length, 0);
+
+    askContentScript({ topic: 'request:applySettings',
+      settings: Object.assign({}, DR_DEFAULTS, switches, { offsetTop: -0.25, offsetOther: -0.25 }) });
+    sent.length = 0;
+    withCreateTreeWalker(() => { answer = askContentScript({ topic: 'request:activeTable' }); });
+    eq('lens metrics: the next redraw read answers the figures at -0.25',
+      answer && answer.lensMetrics, LENS_METRICS_QUARTER);
+    eq('lens metrics: the second redraw read publishes no lens metrics notice',
+      sent.filter((message) => message.topic === 'state:lensMetricsChanged').length, 0);
+  });
+})();
+
+// The pairs use the table's own band rule: the top-band number rounds under
+// offset_top and the other-band number under offset_other. Rounding both under
+// offset_top would give the other band 2.0 significant digits, not 1.5.
+(function lensMetrics_otherBandRoundsUnderOffsetOther() {
+  runPressFixture(() => {
+    const table = makeTablePillboxTestTable([
+      [{ tag: 'td', text: '4,236,000' }, { tag: 'td', text: '8,120' }],
+    ]);
+    DR_MODEL.setActiveTable(table);
+    askContentScript({ topic: 'request:applySettings',
+      settings: Object.assign({}, DR_DEFAULTS,
+        { simplifyFirstRow: true, simplifyFirstColumn: true, offsetTop: -1, offsetOther: 0 }) });
+    let answer;
+    withCreateTreeWalker(() => { answer = askContentScript({ topic: 'request:activeTable' }); });
+    eq('lens metrics: a number in the other band rounds under offset_other',
+      answer && answer.lensMetrics, LENS_METRICS_BANDS);
+  });
+})();
+
+// The dataset holds every number stretch the table rounds, zero included.
+(function lensMetrics_aZeroInACellWithWordsJoinsTheDataset() {
+  runPressFixture(() => {
+    const table = makeTablePillboxTestTable([
+      [{ tag: 'td', text: 'Total 0 units' }, { tag: 'td', text: '1,005' }],
+    ]);
+    DR_MODEL.setActiveTable(table);
+    askContentScript({ topic: 'request:applySettings',
+      settings: Object.assign({}, DR_DEFAULTS, { simplifyFirstRow: true, simplifyFirstColumn: true }) });
+    let answer;
+    withCreateTreeWalker(() => { answer = askContentScript({ topic: 'request:activeTable' }); });
+    eq('lens metrics: a zero in a cell with words joins the dataset with one significant digit',
+      answer && answer.lensMetrics, LENS_METRICS_ZERO);
+  });
+})();
+
+// A table whose dataset is empty answers no figures, and the model holds none.
+(function lensMetrics_anEmptyDatasetAnswersNoFigures() {
+  runPressFixture(() => {
+    const table = makeTablePillboxTestTable([
+      [{ tag: 'td', text: 'hello' }, { tag: 'td', text: 'world' }],
+    ]);
+    DR_MODEL.setActiveTable(table);
+    let answer;
+    withCreateTreeWalker(() => { answer = askContentScript({ topic: 'request:activeTable' }); });
+    eq('lens metrics: a table with no numbers answers no figures', answer && answer.lensMetrics, null);
+    eq('lens metrics: the model holds no figures for an empty dataset',
+      DR_MODEL.getActiveLensMetrics(), null);
+  });
+})();
+
+// A re-apply pass sends no settings notice, so the model publishes the figures
+// on the lens metrics notice when they change. The observer collapses a burst
+// into one pass, so a burst publishes once.
+(function lensMetrics_aReapplyPassPublishesOnceForABurst() {
+  let ctx;
+  try {
+    runPressFixture(({ sent }) => {
+      ctx = setupVirtGrid([
+        ['8584629', '100'],
+        ['1234567', '200'],
+      ], { enabled: true });
+      const { grid, pendingTimers } = ctx;
+      DR_MODEL.setActiveTable(grid.wrapperEl);
+      askContentScript({ topic: 'request:activeTable' });
+      eq('lens metrics: the model holds the figures before the page changes',
+        DR_MODEL.getActiveLensMetrics(), LENS_METRICS_GRID_BEFORE);
+
+      // The page rewrites a held cell to a new value.
+      grid.cellEls[0].childNodes[0].nodeValue = '9876543';
+      sent.length = 0;
+      const observer = ctx.capturedObserver;
+      observer.trigger([{ type: 'characterData' }]);
+      observer.trigger([{ type: 'characterData' }]);
+      observer.trigger([{ type: 'characterData' }]);
+      flushTimers(pendingTimers);
+
+      eq('lens metrics: a re-apply pass changes the model figures to the new data',
+        DR_MODEL.getActiveLensMetrics(), LENS_METRICS_GRID_AFTER);
+      const notices = sent.filter((message) => message.topic === 'state:lensMetricsChanged');
+      eq('lens metrics: the burst publishes one lens metrics notice', notices.length, 1);
+      eq('lens metrics: the notice carries the new figures',
+        notices[0] && notices[0].lensMetrics, LENS_METRICS_GRID_AFTER);
+    });
+  } finally {
+    restoreVirtGridGlobals(ctx);
+  }
+})();
+
+// The figures belong to the active table alone: a pass on another table
+// publishes nothing, and a table switch drops the previous table's figures.
+(function lensMetrics_aPassOnAnInactiveTablePublishesNothing() {
+  runPressFixture(({ sent }) => {
+    const activeTable = makeTablePillboxTestTable([[{ tag: 'td', text: '1,234,567' }]]);
+    const otherTable = makeTablePillboxTestTable([[{ tag: 'td', text: '9,876,543' }]]);
+    const switches = { simplifyFirstRow: true, simplifyFirstColumn: true };
+    roundTableUnder(activeTable, Object.assign({}, DR_DEFAULTS, switches));
+    roundTableUnder(otherTable, Object.assign({}, DR_DEFAULTS, switches));
+    DR_MODEL.setActiveTable(activeTable);
+    let answer;
+    withCreateTreeWalker(() => { answer = askContentScript({ topic: 'request:activeTable' }); });
+    const activeFigures = answer.lensMetrics;
+    eq('lens metrics: the active table answers figures (setup)', activeFigures !== null, true);
+
+    otherTable._cells[0].childNodes[0].nodeValue = '3,253,708';
+    sent.length = 0;
+    reapplyRounding(otherTable);
+    eq('lens metrics: the pass on the inactive table ran', otherTable._cells[0].innerText, '3,500,000');
+    eq('lens metrics: a re-apply pass on a table that is not active publishes no lens metrics notice',
+      sent.filter((message) => message.topic === 'state:lensMetricsChanged').length, 0);
+    eq('lens metrics: the model keeps the active table\'s figures',
+      DR_MODEL.getActiveLensMetrics(), activeFigures);
+
+    DR_MODEL.setActiveTable(otherTable);
+    eq('lens metrics: a table switch drops the previous table\'s figures',
+      DR_MODEL.getActiveLensMetrics(), null);
+    let after;
+    withCreateTreeWalker(() => { after = askContentScript({ topic: 'request:activeTable' }); });
+    eq('lens metrics: after a table switch the model holds the new active table\'s figures alone',
+      DR_MODEL.getActiveLensMetrics(), after.lensMetrics);
+    eq('lens metrics: the new figures are not the previous table\'s',
+      JSON.stringify(DR_MODEL.getActiveLensMetrics()) === JSON.stringify(activeFigures), false);
   });
 })();
 

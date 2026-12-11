@@ -28,7 +28,7 @@ The sidebar closes itself when its bound tab, the tab it was opened for, stops b
 
 ## Lens metrics
 
-The sidebar holds a "Lens metrics" section below the lens control and above "Advanced", open when the sidebar loads. It holds three rows: rounding error, as a percentage with one decimal place ("4.3%", and "0.0%" for an error under 0.05%); distinct values, the original count beside the simplified count ("9 → 5"); and significant digits, the original mean beside the simplified mean, with one decimal place each ("7.0 → 1.7"). A figure with no value, such as the rounding error of a dataset of zeros, shows blank. The content script sends no figures yet, so the three values show blank; `docs/sprint-plans/lens-metrics-foundation/sprint.md` holds the plan that connects them.
+The sidebar holds a "Lens metrics" section below the lens control and above "Advanced", open when the sidebar loads. It holds three rows: rounding error, as a percentage with one decimal place ("4.3%", and "0.0%" for an error under 0.05%); distinct values, the original count beside the simplified count ("9 → 5"); and significant digits, the original mean beside the simplified mean, with one decimal place each ("7.0 → 1.7"). A figure with no value, such as the rounding error of a dataset of zeros, shows blank. The figures live in the application model, for the active table alone: the redraw read's answer carries them, and a re-apply pass publishes them on the lens metrics notice. The section shows blank values today.
 
 ## Header cells follow the switches
 

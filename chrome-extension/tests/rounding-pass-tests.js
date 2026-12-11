@@ -3046,8 +3046,8 @@ function everyRowRead(kind, largeIn) {
 })();
 
 (function lensPreviewPool_datesAndTimesStayOut() {
-  // Dates and times stay out of the samples; the reason sits on
-  // numericPreviewCells in content.js.
+  // Dates and times stay out of the samples; the reason sits on numericCells
+  // in content.js.
   const table = {
     rows: [
       { cells: [thCell(''), thCell('A'), thCell('B')] },

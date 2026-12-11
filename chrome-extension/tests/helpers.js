@@ -2403,8 +2403,8 @@ function makeCrowdedNest() {
 
 /**
  * Answer the sidebar harness's redraw read with a fixed answer from now on:
- * settings, samples, and maxMag. Every other message keeps the harness's own
- * answer.
+ * settings, samples, maxMag, and lensMetrics. Every other message keeps the
+ * harness's own answer.
  */
 function answerActiveTableRead(h, answer) {
   const tabs = h.chromeMock.tabs;
