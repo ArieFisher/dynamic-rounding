@@ -54,7 +54,7 @@ The repository carries tags through `js-v0.2.4`, `py-v0.1.2`, and `v0.1.0`. Rele
 The [design](docs/sprint-plans/autonomous-sprints.md) holds the reasoning for sprints, and the header comment of `scripts/sprint-controller.js` holds what each pass of the sprint controller reads and does.
 
 - **Start:** Merge a pull request that adds a sprint folder, written with the sprint-plan skill.
-- **Watch:** Read the `Sprint dashboard: <slug>` issue, which shows what ran each session. For each sprint session that publishes to a pull request, the sprint session workflow adds a comment there with the session's turns against the turn cap, its duration, and the models and effort it ran on.
+- **Watch:** Read the `Sprint dashboard: <slug>` issue, which shows what ran each session. For each sprint session that publishes to a pull request, the sprint session workflow adds a comment there with the session's turns against the turn cap, its duration, and the models and effort it ran on. The `Sprint dashboard history` workflow commits each version of the dashboard's text to the dashboard history, so the sprint can be replayed after it ends.
 - **Choose what runs a session:** Edit the agent table in `scripts/sprint-controller.js`. The comment on the table holds what each column takes.
 - **Stop:** Open an issue with the `sprint-halt` label. Running sessions finish.
 - **Resume:** Close every open `sprint-halt` issue. The sprint controller closes a usage-limit halt itself, unless the issue's last sentence says a person closes it. The backstop pass runs hourly, so that close comes within an hour of the reset. The sprint controller never closes a stalled halt: fix the cause it points to, such as an expired Claude sign-in or an empty DeepInfra balance, first.
