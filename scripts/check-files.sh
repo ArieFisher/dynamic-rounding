@@ -36,8 +36,8 @@ ALLOWED_DIRS=(
 
 # Single files allowed by exact path, outside every allowed directory: the
 # root files, where nothing else may sit, and the agent tools' settings files.
-# opencode reads its project configuration and plugins from these two paths
-# alone.
+# The last two hold the configuration and the plugin opencode reads from a
+# checkout.
 ALLOWED_FILES=(
   README.md
   CLAUDE.md
