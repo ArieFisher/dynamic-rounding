@@ -4,7 +4,7 @@ These conventions apply to every contributor, person or agent, whatever tool run
 
 @docs/vocabulary.md
 
-**This file is the only copy.** Claude Code reads it through `CLAUDE.md`, and Antigravity through `.agents/rules/`. Never restate a rule from here in another file; see [Group like concepts into a single location](#group-like-concepts-into-a-single-location).
+**This file is the only copy.** Never restate a rule from here in another file; see [Group like concepts into a single location](#group-like-concepts-into-a-single-location).
 
 Rules group by reader: the contributor guide for everyone, the maintainer guide for whoever merges and releases, and the agents section for agents only. A new rule goes in the section for the reader it governs. In this file, "I" and "me" stand for the product manager; [My role](#my-role) describes that role.
 
