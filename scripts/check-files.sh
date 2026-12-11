@@ -36,6 +36,8 @@ ALLOWED_DIRS=(
 
 # Single files allowed by exact path, outside every allowed directory: the
 # root files, where nothing else may sit, and the agent tools' settings files.
+# The last two hold the configuration and the plugin opencode reads from a
+# checkout.
 ALLOWED_FILES=(
   README.md
   CLAUDE.md
@@ -46,6 +48,8 @@ ALLOWED_FILES=(
   .gitignore
   .claude/settings.json
   .agents/hooks.json
+  opencode.json
+  .opencode/plugins/secret-command-guard.ts
 )
 
 # Names that never belong, wherever they appear. The baseline names match a

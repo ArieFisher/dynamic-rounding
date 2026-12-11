@@ -1,0 +1,15 @@
+{
+  "providers": {
+    "deepinfra": {
+      "env": ["DEEPINFRA_API_KEY"],
+      "package": "@opencode/ai/providers/openai-compatible",
+      "settings": { "baseURL": "https://api.deepinfra.com/v1/openai" },
+      "models": {
+        "deepseek-ai/DeepSeek-V4.1-Flash-1017": {
+          "capabilities": { "tools": true, "input": ["text"], "output": ["text"] },
+          "limit": { "context": 1048576 }
+        }
+      }
+    }
+  }
+}

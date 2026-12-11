@@ -19,7 +19,7 @@ const path = require('path');
 
 const {
   decide, act, dashboardBody, DASHBOARD_FILLS, elapsedText, pullOf, halt, activeSprints, checkNewSprint, manualTests, parseRunTitle, mergedSince, readOpen,
-  noChangeLine, parseNoChange, readNoChange, postNoChange, planChangeTask, planChangeAction, sessionRuns, fiveHourReset, usageLimitBody, readUsageLimit, sessionLine, PageFull, CAPS,
+  noChangeLine, parseNoChange, readNoChange, postNoChange, planChangeTask, planChangeAction, sessionRuns, fiveHourReset, usageLimitBody, readUsageLimit, sessionLine, PageFull, CAPS, AGENTS,
 } = require('./sprint-controller.js');
 
 const WORKFLOWS = path.join(__dirname, '..', '.github', 'workflows');
@@ -43,11 +43,11 @@ const T = Date.parse('2026-12-07T14:00:00Z');
 const MINUTE = 60000;
 const merged = (head, fields = {}) => ({ number: 1, head, body: '', labels: [], mergedAt: T + 30 * MINUTE, ...fields });
 const pull = (head, fields = {}) => ({ number: 7, head, created: 5, nodeId: 'N7', draft: false, autoMerge: true, mergeableState: 'blocked', failed: false, ...fields });
-const run = (taskId, mode = 'run', fields = {}) => ({ mode, task: taskId, planVersion: 1, active: false, created: 10, published: false, ...fields });
+const run = (taskId, mode = 'run', fields = {}) => ({ mode, task: taskId, planVersion: 1, agent: 'claude', active: false, created: 10, published: false, ...fields });
 const issueFor = (taskId, created, closed = null) => ({ task: taskId, created, closed });
 // An open plan-change issue that names no task of the sprint.
 const PLAN_CHANGE = issueFor(null, 5);
-const runs = (n, taskId, mode) => Array.from({ length: n }, () => run(taskId, mode));
+const runs = (n, taskId, mode, fields = {}) => Array.from({ length: n }, () => run(taskId, mode, fields));
 const noChange = (taskId, fields = {}) => ({ task: taskId, planVersion: 1, created: T + 30 * MINUTE, ...fields });
 // A usage-limit halt opened at 14:59 UTC, whose limit resets
 // at 15:20 UTC; the default pass runs at 15:00 UTC, before the reset.
@@ -76,12 +76,14 @@ function show(a) {
 
 const A1 = 'feature/s-a-v1';
 const B1 = 'feature/s-b-v1';
+const C1 = 'feature/s-c-v1';
 
 // ## Actions of one controller pass
-// Three finished sessions across tasks a and b that published nothing.
+// Three finished sessions on Claude Code across tasks a and c that published
+// nothing.
 const runUrl = (n) => ({ url: `https://github.com/o/r/actions/runs/${n}` });
-const STALLED_RUNS = [run('a', 'run', { created: 10, ...runUrl(1) }), run('b', 'run', { created: 11, ...runUrl(2) }), run('a', 'run', { created: 12, ...runUrl(3) })];
-const STALLED = { tasks: [task('a'), task('b')], runs: STALLED_RUNS };
+const STALLED_RUNS = [run('a', 'run', { created: 10, ...runUrl(1) }), run('c', 'run', { created: 11, ...runUrl(2) }), run('a', 'run', { created: 12, ...runUrl(3) })];
+const STALLED = { tasks: [task('a'), task('b'), task('c')], runs: STALLED_RUNS };
 function stalledHalt() {
   return decide(state(STALLED)).find((a) => a.kind === 'halt');
 }
@@ -102,18 +104,33 @@ const PASS_CASES = [
   ['stalled halt after the reset time: nothing', state({ halts: [haltIssue({ body: stalledHalt().reason })], now: AFTER_RESET }), []],
   ['halt at a cap after the reset time: nothing', state({ halts: [haltIssue({ body: 'Sprint sessions in replan mode: 3, the cap.' })], now: AFTER_RESET }), []],
   ['sprint folder does not parse: halt', state({ errors: ['no task file'] }), ['halt']],
-  ['three finished sessions across two tasks published nothing: halt', state(STALLED), ['halt']],
-  ['three such sessions and a running one: halt', state({ ...STALLED, runs: [...STALLED_RUNS, run('b', 'run', { created: 13, active: true })] }), ['halt']],
+  ['three finished sessions on one agent published nothing: halt', state(STALLED), ['halt']],
+  ['three such sessions and a running one: halt', state({ ...STALLED, runs: [...STALLED_RUNS, run('c', 'run', { created: 13, active: true })] }), ['halt']],
   ['two such sessions and a running one: no halt',
-    state({ ...STALLED, runs: [...STALLED_RUNS.slice(1), run('b', 'run', { created: 13, active: true })] }), [`dispatch run a ${A1}`]],
+    state({ ...STALLED, runs: [...STALLED_RUNS.slice(1), run('c', 'run', { created: 13, active: true })] }), [`dispatch run a ${A1}`, `dispatch run b ${B1}`]],
+  ['three such sessions on opencode between sessions on Claude Code that published: halt',
+    state({ tasks: [task('a'), task('b'), task('c'), task('d')], runs: [run('b', 'run', { created: 10, agent: 'opencode' }), run('a', 'run', { created: 11, published: true }),
+      run('d', 'run', { created: 12, agent: 'opencode' }), run('c', 'run', { created: 13, published: true }), run('b', 'run', { created: 14, agent: 'opencode' })] }), ['halt']],
+  ['three such sessions on opencode, of tasks that now run on Claude Code: halt',
+    state({ ...STALLED, runs: STALLED_RUNS.map((r) => ({ ...r, agent: 'opencode' })) }), ['halt']],
+  ['three such sessions in a row, not all on one agent: halt',
+    state({ ...STALLED, runs: [run('a', 'run', { created: 10 }), run('b', 'run', { created: 11, agent: 'opencode' }), run('c', 'run', { created: 12 })] }), ['halt']],
+  ['three such sessions of one task on opencode, a replan on Claude Code published between them: halt',
+    state({ tasks: [task('a'), task('b')], merged: [merged(A1)], runs: [run('b', 'run', { created: 10, agent: 'opencode' }), run('b', 'run', { created: 11, agent: 'opencode' }),
+      run('-', 'replan', { created: 12, published: true }), run('b', 'run', { created: 13, agent: 'opencode' })] }), ['halt']],
   ['three such sessions across a task and a replan: halt',
     state({ runs: [run('a', 'run', { created: 10 }), run('-', 'replan', { created: 11 }), run('a', 'run', { created: 12 })] }), ['halt']],
-  ['three such sessions of one task: no halt, its attempt cap',
-    state({ ...STALLED, runs: [run('a', 'run', { created: 10 }), run('a', 'run', { created: 11 }), run('a', 'run', { created: 12 })] }),
-    ['plan-change Plan change: s/a']],
+  ['three retry sessions on an open pull request that published nothing: halt, pull request left open',
+    state({ open: [pull(A1, { failed: true, created: 5 })], runs: [run('a', 'run', { created: 4, published: true }), ...[6, 7, 8].map((created) => run('a', 'retry', { created }))] }), ['halt']],
+  ['three such retry sessions before a closed halt issue: retry session, pull request left open',
+    state({ open: [pull(A1, { failed: true, created: 5 })], budgetStart: 20, runs: [run('a', 'run', { created: 4, published: true }), ...[6, 7, 8].map((created) => run('a', 'retry', { created }))] }),
+    [`dispatch retry a ${A1}`]],
+  ['three such sessions of one task: halt, no plan-change issue',
+    state({ ...STALLED, runs: [run('a', 'run', { created: 10 }), run('a', 'run', { created: 11 }), run('a', 'run', { created: 12 })] }), ['halt']],
   ['last of three such sessions published: no halt',
-    state({ ...STALLED, runs: [...STALLED_RUNS.slice(0, 2), run('a', 'run', { created: 12, published: true })] }), [`dispatch run a ${A1}`, `dispatch run b ${B1}`]],
-  ['two such sessions since the last halt closed: no halt', state({ ...STALLED, budgetStart: 11 }), [`dispatch run a ${A1}`, `dispatch run b ${B1}`]],
+    state({ ...STALLED, runs: [...STALLED_RUNS.slice(0, 2), run('a', 'run', { created: 12, published: true })] }),
+    [`dispatch run a ${A1}`, `dispatch run b ${B1}`, `dispatch run c ${C1}`]],
+  ['two such sessions since the last halt closed: no halt', state({ ...STALLED, budgetStart: 11 }), [`dispatch run a ${A1}`, `dispatch run b ${B1}`, `dispatch run c ${C1}`]],
   ['dependency not done: dependent waits',
     state({ tasks: [task('a'), task('b', { dependsOn: ['a'] })] }), [`dispatch run a ${A1}`]],
   ['dependency done: dependent dispatched',
@@ -130,11 +147,11 @@ const PASS_CASES = [
   ['task sessions at the cap before a closed halt issue: dispatched',
     state({ runs: runs(3, 'a', 'conflict'), budgetStart: 20 }), [`dispatch run a ${A1}`]],
   ['task at three attempts: plan-change issue',
-    state({ runs: [...runs(2, 'a', 'run'), run('a', 'retry')] }), ['plan-change Plan change: s/a']],
+    state({ runs: [...runs(2, 'a', 'run', { published: true }), run('a', 'retry', { published: true })] }), ['plan-change Plan change: s/a']],
   ['task at three attempts before a closed halt issue: dispatched',
     state({ runs: [...runs(2, 'a', 'run'), run('a', 'retry')], budgetStart: 20 }), [`dispatch run a ${A1}`]],
   ['attempts at an older plan version: dispatched',
-    state({ tasks: [task('a', { planVersion: 2 }), task('b')], planVersion: 2, merged: [merged(B1)], runs: runs(3, 'a', 'run') }),
+    state({ tasks: [task('a', { planVersion: 2 }), task('b')], planVersion: 2, merged: [merged(B1)], runs: runs(3, 'a', 'run', { published: true }) }),
     ['dispatch run a feature/s-a-v2']],
   ['task with a running session: nothing', state({ runs: [run('a', 'run', { active: true })], branches: [A1] }), []],
   ['dead branch: deleted, then the task dispatched', state({ branches: [A1, 'main', 'feature/other'] }), [`delete ${A1}`, `dispatch run a ${A1}`]],
@@ -143,12 +160,16 @@ const PASS_CASES = [
   ['conflict: conflict session',
     state({ open: [pull(A1, { mergeableState: 'dirty' })] }), [`dispatch conflict a ${A1}`]],
   ['conflict after a conflict session: closed, task runs again',
-    state({ open: [pull(A1, { mergeableState: 'dirty' })], runs: [run('a'), run('a', 'conflict')] }), ['close #7', `dispatch run a ${A1}`]],
+    state({ open: [pull(A1, { mergeableState: 'dirty' })], runs: [run('a', 'run', { published: true }), run('a', 'conflict', { published: true })] }), ['close #7', `dispatch run a ${A1}`]],
+  ['conflict after a conflict session that published nothing: conflict session',
+    state({ open: [pull(A1, { mergeableState: 'dirty' })], runs: [run('a', 'run', { published: true }), run('a', 'conflict')] }), [`dispatch conflict a ${A1}`]],
   ['conflict after a conflict session at three attempts: closed, plan-change issue',
-    state({ open: [pull(A1, { mergeableState: 'dirty' })], runs: [...runs(3, 'a', 'run'), run('a', 'conflict')] }), ['close #7', 'plan-change Plan change: s/a']],
+    state({ open: [pull(A1, { mergeableState: 'dirty' })], runs: [...runs(3, 'a', 'run', { published: true }), run('a', 'conflict', { published: true })] }), ['close #7', 'plan-change Plan change: s/a']],
   ['failed check: retry session', state({ open: [pull(A1, { failed: true })] }), [`dispatch retry a ${A1}`]],
   ['failed check after a retry session on this pull request: closed, plan-change issue',
-    state({ open: [pull(A1, { failed: true })], runs: [run('a'), run('a', 'retry')] }), ['close #7', 'plan-change Plan change: s/a']],
+    state({ open: [pull(A1, { failed: true })], runs: [run('a', 'run', { published: true }), run('a', 'retry', { published: true })] }), ['close #7', 'plan-change Plan change: s/a']],
+  ['failed check after a retry session that published nothing: retry session',
+    state({ open: [pull(A1, { failed: true })], runs: [run('a', 'run', { published: true }), run('a', 'retry')] }), [`dispatch retry a ${A1}`]],
   ['failed check after a retry session on an earlier pull request: retry session',
     state({ open: [pull(A1, { failed: true, created: 20 })], runs: [run('a'), run('a', 'retry')] }), [`dispatch retry a ${A1}`]],
   ['failed check while a session runs: nothing',
@@ -184,7 +205,7 @@ const PASS_CASES = [
   ['plan-change issue open after three replans: halt',
     state({ planChanges: [PLAN_CHANGE], runs: runs(3, '-', 'replan') }), ['halt']],
   ['task at its attempt cap before another ready task: plan-change issue, no dispatch',
-    state({ tasks: [task('a'), task('b')], runs: runs(3, 'a', 'run') }), ['plan-change Plan change: s/a']],
+    state({ tasks: [task('a'), task('b')], runs: runs(3, 'a', 'run', { published: true }) }), ['plan-change Plan change: s/a']],
   ['every task done: sprint complete with its manual tests and the minor label',
     state({
       tasks: [task('a'), task('b')],
@@ -206,6 +227,23 @@ const PASS_CASES = [
 
 for (const [name, s, expected] of PASS_CASES) {
   expectEqual(name, decide(s).filter((a) => !a.kind.endsWith('-dashboard')).map(show), expected);
+}
+
+// ## Agent of each session started
+// Each row: a sprint state, and each session started with its agent.
+const AGENT_CASES = [
+  ['three ready tasks: claude, opencode, claude', state({ tasks: [task('a'), task('b'), task('c')] }),
+    ['run a claude', 'run b opencode', 'run c claude']],
+  ['tasks listed out of id order: agents by id order', state({ tasks: [task('c'), task('a'), task('b')] }),
+    ['run c claude', 'run a claude', 'run b opencode']],
+  ['retry of the second task: opencode',
+    state({ tasks: [task('a'), task('b')], merged: [merged(A1)], open: [pull(B1, { failed: true })] }), ['retry b opencode']],
+  ['conflict of the second task: opencode',
+    state({ tasks: [task('a'), task('b')], merged: [merged(A1)], open: [pull(B1, { mergeableState: 'dirty' })] }), ['conflict b opencode']],
+  ['replan: claude', state({ planChanges: [PLAN_CHANGE], runs: [run('a', 'run', { active: true })] }), ['replan - claude']],
+];
+for (const [name, s, expected] of AGENT_CASES) {
+  expectEqual(name, decide(s).filter((a) => a.kind === 'dispatch').map((a) => `${a.mode} ${a.task || '-'} ${a.agent}`), expected);
 }
 
 // ## Sprint dashboard actions of one controller pass
@@ -289,6 +327,24 @@ const SESSION_LINE_CASES = [
   ['negative duration: null', { subtype: 'success', num_turns: 3, duration_ms: -1 }, 'run', null],
   ['unknown mode: null', { subtype: 'success', num_turns: 3, duration_ms: MINUTE }, 'other', null],
   ['no stats: null', null, 'run', null],
+  ['one model and an effort', { subtype: 'success', num_turns: 3, duration_ms: MINUTE, models: ['claude-sonnet-5-5'], effort: 'default' }, 'run',
+    'Sprint session in run mode: 3 of 80 turns, 1 minute, on `claude-sonnet-5-5` at default effort.'],
+  ['model with slashes, at the turn cap', { subtype: 'error_max_turns', num_turns: 80, duration_ms: MINUTE,
+    models: ['deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1017'], effort: 'high' }, 'run',
+    'Sprint session in run mode: 80 of 80 turns, 1 minute, on `deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1017` at high effort, stopped at the turn cap.'],
+  ['two models, no effort', { subtype: 'success', num_turns: 3, duration_ms: MINUTE, models: ['claude-opus-5-5', 'claude-haiku-5-5'] }, 'run',
+    'Sprint session in run mode: 3 of 80 turns, 1 minute, on `claude-opus-5-5`, `claude-haiku-5-5`.'],
+  ['six models: the first five', { subtype: 'success', num_turns: 3, duration_ms: MINUTE, models: ['m1', 'm2', 'm3', 'm4', 'm5', 'm6'] }, 'run',
+    'Sprint session in run mode: 3 of 80 turns, 1 minute, on `m1`, `m2`, `m3`, `m4`, `m5`.'],
+  ['model name with a space or backquote: left out', { subtype: 'success', num_turns: 3, duration_ms: MINUTE, models: ['a b', '`x`', 'ok'] }, 'run',
+    'Sprint session in run mode: 3 of 80 turns, 1 minute, on `ok`.'],
+  ['model name that reads as a web address: left out', { subtype: 'success', num_turns: 3, duration_ms: MINUTE,
+    models: ['https://x.test/a', 'ftp://x.test', 'www.x.test', 'WWW.x.test', 'ok'] }, 'run',
+    'Sprint session in run mode: 3 of 80 turns, 1 minute, on `ok`.'],
+  ['unknown effort: left out', { subtype: 'success', num_turns: 3, duration_ms: MINUTE, models: ['ok'], effort: 'turbo' }, 'run',
+    'Sprint session in run mode: 3 of 80 turns, 1 minute, on `ok`.'],
+  ['effort with no model: left out', { subtype: 'success', num_turns: 3, duration_ms: MINUTE, models: 'ok', effort: 'high' }, 'run',
+    'Sprint session in run mode: 3 of 80 turns, 1 minute.'],
 ];
 for (const [name, stats, mode, expected] of SESSION_LINE_CASES) expectEqual(name, sessionLine(stats, mode, '80'), expected);
 
@@ -338,8 +394,8 @@ for (const [name, body, opened, expected] of RESET_CASES) expectEqual(name, five
 
 // ## Halt issue text for stalled sessions
 expectEqual('stalled halt: lists each session with its run', stalledHalt().reason,
-  'The last 3 sprint sessions published nothing, across more than one task, so a cause outside the plan, such as an expired Claude sign-in, may stop every session:\n'
-  + '- run a: https://github.com/o/r/actions/runs/1\n- run b: https://github.com/o/r/actions/runs/2\n- run a: https://github.com/o/r/actions/runs/3\n\n'
+  'The last 3 sprint sessions on claude published nothing, so a cause outside the plan, such as an expired Claude sign-in or an empty DeepInfra balance, may stop every session on that agent:\n'
+  + '- run a: https://github.com/o/r/actions/runs/1\n- run c: https://github.com/o/r/actions/runs/2\n- run a: https://github.com/o/r/actions/runs/3\n\n'
   + 'Close this issue once the cause is fixed.');
 expectEqual('stalled halt: no reset read', fiveHourReset(stalledHalt().reason, OPENED), null);
 
@@ -606,10 +662,14 @@ if (!runName) {
 } else {
   const fill = (inputs) => runName[1].replace(/\$\{\{ inputs\.(\w+)( \|\| '-')? \}\}/g, (_, key, dash) => inputs[key] || (dash ? '-' : ''));
   const TITLE_CASES = [
-    ['task run: mode, task, version', fill({ sprint: 's', mode: 'retry', task: 'a-b', plan_version: '2' }), 's', { mode: 'retry', task: 'a-b', planVersion: 2 }],
-    ['replan run with no task: dash', fill({ sprint: 's', mode: 'replan', task: '', plan_version: '3' }), 's', { mode: 'replan', task: '-', planVersion: 3 }],
-    ['other sprint: null', fill({ sprint: 't', mode: 'run', task: 'a', plan_version: '1' }), 's', null],
-    ['unknown mode: null', 'sprint s fix a v1', 's', null],
+    ['task run: mode, task, version, agent', fill({ sprint: 's', mode: 'retry', task: 'a-b', plan_version: '2', agent: 'opencode' }), 's',
+      { mode: 'retry', task: 'a-b', planVersion: 2, agent: 'opencode' }],
+    ['replan run with no task: dash', fill({ sprint: 's', mode: 'replan', task: '', plan_version: '3', agent: 'claude' }), 's',
+      { mode: 'replan', task: '-', planVersion: 3, agent: 'claude' }],
+    ['run started before the agent input: Claude Code', 'sprint s run a v1', 's', { mode: 'run', task: 'a', planVersion: 1, agent: 'claude' }],
+    ['other sprint: null', fill({ sprint: 't', mode: 'run', task: 'a', plan_version: '1', agent: 'claude' }), 's', null],
+    ['unknown mode: null', 'sprint s fix a v1 claude', 's', null],
+    ['unknown agent: null', 'sprint s run a v1 other', 's', null],
   ];
   for (const [name, title, slug, expected] of TITLE_CASES) expectEqual(name, parseRunTitle(title, slug), expected);
 }
@@ -634,11 +694,16 @@ const stepKey = (name, key) => {
   const line = lines.find((l) => l.search(/\S/) === keyIndent && l.trim().startsWith(`${key}: `));
   return line && line.trim().slice(key.length + 2);
 };
-// The run script of the session workflow's step of that name, or null.
+// The run script of the session workflow's step of that name, without the
+// block's indentation, as YAML reads it, or null. A here-document in a step
+// ends only on an unindented line.
 const workflowStep = (name) => {
   const lines = stepLines(name);
   const run = lines.findIndex((line) => /^ +run: \|$/.test(line));
-  return run < 0 ? null : blockAfter(lines, run).join('\n');
+  if (run < 0) return null;
+  const block = blockAfter(lines, run);
+  const indent = block[0].search(/\S/);
+  return block.map((line) => line.slice(indent)).join('\n');
 };
 // Runs a step's script under the shell GitHub runs a step in, from the
 // repository root, with RUNNER_TEMP holding files, a map from a path to its
@@ -699,6 +764,42 @@ for (const [name, text, expected] of USAGE_LIMIT_FILE_CASES) {
   fs.rmSync(out, { recursive: true });
 }
 
+// ## Session stats the session workflow records from a session's output
+// Each row: the agent, the files the run step wrote, the turn cap, and the
+// stats file the record step leaves, or null for none.
+const recordStats = workflowStep('Record the session\'s turns, duration, models, and effort');
+if (!recordStats) {
+  fail('session workflow stats step: found', 'no step of that name with a run script');
+} else {
+  const claudeResult = (fields) => JSON.stringify({ type: 'result', subtype: 'success', num_turns: 4, duration_ms: 9000, ...fields });
+  const events = (count, start = 1000, lastReason = 'tool-calls') => Array.from({ length: count }, (_, i) => [
+    JSON.stringify({ type: 'step_start', timestamp: start + i * 100 }),
+    JSON.stringify({ type: 'step_finish', timestamp: start + i * 100 + 50, part: { reason: i === count - 1 ? lastReason : 'tool-calls' } }),
+  ]).flat().join('\n');
+  const STATS_CASES = [
+    ['Claude Code result: its models, default effort', 'claude', { 'session.json': claudeResult({ modelUsage: { 'claude-sonnet-5-5': {}, 'claude-haiku-5-5': {} } }) }, '80',
+      { subtype: 'success', num_turns: 4, duration_ms: 9000, models: ['claude-haiku-5-5', 'claude-sonnet-5-5'], effort: 'default' }],
+    ['Claude Code result with no model usage: no models', 'claude', { 'session.json': claudeResult({}) }, '80',
+      { subtype: 'success', num_turns: 4, duration_ms: 9000, models: [], effort: 'default' }],
+    ['no Claude Code result: no stats', 'claude', {}, '80', null],
+    ['opencode steps under the cap: count, first to last time', 'opencode', { 'session.jsonl': events(3) }, '80',
+      { subtype: 'success', num_turns: 3, duration_ms: 250, models: ['deepinfra/m'], effort: 'high' }],
+    ['opencode steps at the cap: stopped at the cap', 'opencode', { 'session.jsonl': events(2) }, '2',
+      { subtype: 'error_max_turns', num_turns: 2, duration_ms: 150, models: ['deepinfra/m'], effort: 'high' }],
+    ['opencode steps at the cap, the last one ending on stop: not stopped at the cap', 'opencode', { 'session.jsonl': events(2, 1000, 'stop') }, '2',
+      { subtype: 'success', num_turns: 2, duration_ms: 150, models: ['deepinfra/m'], effort: 'high' }],
+    ['opencode steps with a line that is not JSON: that line skipped', 'opencode', { 'session.jsonl': `not json\n${events(3)}\nnot json` }, '80',
+      { subtype: 'success', num_turns: 3, duration_ms: 250, models: ['deepinfra/m'], effort: 'high' }],
+    ['opencode output empty: no steps, no time', 'opencode', { 'session.jsonl': '' }, '80',
+      { subtype: 'success', num_turns: 0, duration_ms: 0, models: ['deepinfra/m'], effort: 'high' }],
+    ['no opencode output: no stats', 'opencode', {}, '80', null],
+  ];
+  for (const [name, agent, files, maxTurns, expected] of STATS_CASES) {
+    const { left } = runStep(recordStats, files, { AGENT: agent, MAX_TURNS: maxTurns, DEEPINFRA_MODEL: 'm', OPENCODE_EFFORT: 'high' });
+    expectEqual(name, left['session-stats.json'] ? JSON.parse(left['session-stats.json']) : null, expected);
+  }
+}
+
 // ## Summary the session workflow prints after the session step
 // Each row: the text of summary.md, or null for no file, and the output.
 const printSummary = workflowStep('Print the session\'s summary');
@@ -754,11 +855,78 @@ expectEqual('session workflow: no plan-change issue opened outside the controlle
 // ## Run conclusion of the session workflow
 // The run concludes success when the session published, whether the
 // session step passed or failed.
-expectEqual('session step: its failure leaves the run to the publish job', stepKey('Run the session', 'continue-on-error'), 'true');
+for (const step of ['Run the session on Claude Code', 'Run the session on opencode']) {
+  expectEqual(`${step}: its failure leaves the run to the publish job`, stepKey(step, 'continue-on-error'), 'true');
+}
 expectEqual('publish step: a failure after it published leaves the run to the last step', stepKey('Publish the session\'s work', 'continue-on-error'), 'true');
 expectEqual('last publish step: runs when the publish step set no published output', stepKey('Fail when the session published nothing', 'if'), '${{ steps.publish.outputs.published != \'true\' }}');
 expectEqual('last publish step: fails the run', runStep(workflowStep('Fail when the session published nothing') || '', {}).status, 1);
 expectEqual('publish step: id publish', stepKey('Publish the session\'s work', 'id'), 'publish');
+
+// ## Secrets each step of the session job reads
+// Each agent's run step reads its own key alone, and no other step of the
+// session job reads a secret.
+const sessionJob = session.slice(session.indexOf('\n  session:\n'), session.indexOf('\n  publish:\n'));
+const envKeys = (name) => {
+  const lines = stepLines(name);
+  const env = lines.findIndex((line) => line.trim() === 'env:');
+  return env < 0 ? [] : blockAfter(lines, env).map((line) => line.trim().split(':')[0]);
+};
+expectEqual('Claude Code run step: its own key alone', envKeys('Run the session on Claude Code'), ['CLAUDE_CODE_OAUTH_TOKEN']);
+expectEqual('opencode run step: its own key alone', envKeys('Run the session on opencode'), ['DEEPINFRA_API_KEY']);
+expectEqual('session job: secrets read in the two run steps alone', sessionJob.match(/secrets\.\w+/g),
+  ['secrets.CLAUDE_CODE_OAUTH_TOKEN', 'secrets.DEEPINFRA_API_KEY']);
+
+// ## Agents the session workflow runs
+const prepareStep = workflowStep('Prepare the branch and the commit author') || '';
+const agentCase = /case "\$AGENT" in\n\s*([\w|]+)\)/.exec(prepareStep);
+expectEqual('prepare step: the agents of the controller', agentCase && agentCase[1].split('|'), AGENTS);
+const unknownAgent = runStep(prepareStep, {}, { AGENT: 'other' });
+expectEqual('prepare step: unknown agent fails the run', [unknownAgent.status, unknownAgent.printed], [1, 'Unknown agent: other\n']);
+
+// ## opencode setup of a sprint session
+// The checkout holds the guard plugin and the provider definitions; the
+// install step writes a sprint session's own choices alone. Each row: what
+// opencode's plugin list prints, and the install step's exit status.
+const ROOT = path.join(__dirname, '..');
+const installOpencode = workflowStep('Install opencode');
+if (!installOpencode) {
+  fail('session workflow install step: found', 'no step of that name with a run script');
+} else {
+  const GUARD_CASES = [
+    ['plugin listed under its id: step passes', 'ID  VERSION  SOURCE\nsecret-command-guard  local  /w/.opencode/plugins/secret-command-guard.ts\n', 0],
+    ['plugin file listed with no id: step fails', 'ID  VERSION  SOURCE\n-  local  /w/.opencode/plugins/secret-command-guard.ts\n', 1],
+    ['no plugin listed: step fails', 'No plugins found\n', 1],
+  ];
+  for (const [name, list, expected] of GUARD_CASES) {
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'sprint-home-'));
+    const { status } = runStep(installOpencode, { 'bin/npm': '#!/bin/bash\n', 'bin/sleep': '#!/bin/bash\n', 'bin/opencode': '#!/bin/bash\ncat "$RUNNER_TEMP/list.txt"\n', 'list.txt': list },
+      { HOME: home, MAX_TURNS: '80', DEEPINFRA_MODEL: 'm', OPENCODE_EFFORT: 'high' });
+    expectEqual(name, status, expected);
+    expectEqual(`${name}; the runner's configuration holds the step limit and the effort alone`,
+      JSON.parse(fs.readFileSync(path.join(home, '.config', 'opencode', 'opencode.json'), 'utf8')),
+      { providers: { deepinfra: { models: { m: { body: { reasoning_effort: 'high' } } } } }, agents: { build: { steps: 80 } } });
+    fs.rmSync(home, { recursive: true });
+  }
+}
+const guardPlugin = fs.readFileSync(path.join(ROOT, '.opencode', 'plugins', 'secret-command-guard.ts'), 'utf8');
+expectEqual('guard plugin: runs the guard script in its claude-code form',
+  guardPlugin.includes('new URL("../../scripts/secret-command-guard.sh", import.meta.url)') && guardPlugin.includes('spawnSync(GUARD, ["claude-code"]'), true);
+const opencodeConfig = JSON.parse(fs.readFileSync(path.join(ROOT, 'opencode.json'), 'utf8'));
+expectEqual('checkout configuration: provider definitions alone, no model selected', Object.keys(opencodeConfig), ['providers']);
+const sessionModel = /^  DEEPINFRA_MODEL: (\S+)$/m.exec(session);
+expectEqual('session workflow model: one the checkout configuration defines',
+  Object.keys(opencodeConfig.providers.deepinfra.models).includes(sessionModel && sessionModel[1]), true);
+expectEqual('opencode run step: selects that model', (workflowStep('Run the session on opencode') || '').includes('--model "deepinfra/$DEEPINFRA_MODEL"'), true);
+
+// ## Paths a sprint session cannot publish
+// Each agent's configuration in the repository holds the settings of every
+// later session.
+const protectedList = /PROTECTED=\(([^)]*)\)/.exec(publishStep || '');
+const protectedPaths = protectedList ? protectedList[1].trim().split(/\s+/) : [];
+for (const p of ['.claude/', '.agents/', '.agent/', 'opencode.json', 'opencode.jsonc', '.opencode/']) {
+  expectEqual(`publish step: ${p} protected`, protectedPaths.includes(p), true);
+}
 
 // ## GitHub calls of each action
 function fakeGitHub(pages = {}) {
@@ -783,7 +951,7 @@ function workflowInputs(file) {
   const error = console.error;
   console.log = () => {};
   await act(gh, { slug: 's' }, [
-    { kind: 'dispatch', mode: 'run', task: 'a', planVersion: 1, branch: A1 },
+    { kind: 'dispatch', mode: 'run', task: 'a', agent: 'claude', planVersion: 1, branch: A1 },
     { kind: 'close', number: 7, branch: A1, comment: 'c' },
     { kind: 'resume', number: 8, comment: 'r' },
     { kind: 'complete', manualTests: [], minor: false, since: 'abc123' },
@@ -822,8 +990,8 @@ function workflowInputs(file) {
   console.error = () => {};
   const closeFailures = await act(closeFails, { slug: 's' }, [
     { kind: 'close', number: 7, branch: A1, comment: 'c' },
-    { kind: 'dispatch', mode: 'run', task: 'a', planVersion: 1, branch: A1 },
-    { kind: 'dispatch', mode: 'run', task: 'b', planVersion: 1, branch: B1 },
+    { kind: 'dispatch', mode: 'run', task: 'a', agent: 'claude', planVersion: 1, branch: A1 },
+    { kind: 'dispatch', mode: 'run', task: 'b', agent: 'opencode', planVersion: 1, branch: B1 },
   ]);
   console.log = log;
   console.error = error;
@@ -937,7 +1105,7 @@ function workflowInputs(file) {
     [runsPage]: {
       workflow_runs: [
         runAt(1, 'sprint s run a v1', 'completed', 'success', '2026-12-07T14:30:00Z'),
-        runAt(2, 'sprint s run b v1', 'completed', 'failure', '2026-12-07T14:31:00Z'),
+        runAt(2, 'sprint s run b v1 opencode', 'completed', 'failure', '2026-12-07T14:31:00Z'),
         runAt(3, 'sprint s replan - v2', 'completed', 'cancelled', '2026-12-07T14:32:00Z'),
         runAt(4, 'sprint s run c v1', 'in_progress', null, '2026-12-07T14:33:00Z'),
         runAt(6, 'sprint t run a v1', 'completed', 'success', '2026-12-07T14:34:00Z'),
@@ -946,9 +1114,9 @@ function workflowInputs(file) {
   });
   const readRuns = await sessionRuns(runsGh, 's', T);
   expectEqual('session runs: published from the run\'s success alone; other sprint dropped',
-    readRuns.map((r) => [r.task, r.mode, r.active, r.published, r.url]),
-    [['a', 'run', false, true, 'https://github.com/o/r/actions/runs/1'], ['b', 'run', false, false, 'https://github.com/o/r/actions/runs/2'],
-      ['-', 'replan', false, false, 'https://github.com/o/r/actions/runs/3'], ['c', 'run', true, false, 'https://github.com/o/r/actions/runs/4']]);
+    readRuns.map((r) => [r.task, r.mode, r.agent, r.active, r.published, r.url]),
+    [['a', 'run', 'claude', false, true, 'https://github.com/o/r/actions/runs/1'], ['b', 'run', 'opencode', false, false, 'https://github.com/o/r/actions/runs/2'],
+      ['-', 'replan', 'claude', false, false, 'https://github.com/o/r/actions/runs/3'], ['c', 'run', 'claude', true, false, 'https://github.com/o/r/actions/runs/4']]);
 
   // ## No-change results read from the plan pull request
   const comment = (login, body, createdAt = '2026-12-07T15:00:00Z') => ({ user: { login }, body, created_at: createdAt });

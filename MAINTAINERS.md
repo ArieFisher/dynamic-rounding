@@ -54,21 +54,22 @@ The repository carries tags through `js-v0.2.4`, `py-v0.1.2`, and `v0.1.0`. Rele
 The [design](docs/sprint-plans/autonomous-sprints.md) holds the reasoning for sprints, and the header comment of `scripts/sprint-controller.js` holds what each pass of the sprint controller reads and does.
 
 - **Start:** Merge a pull request that adds a sprint folder, written with the sprint-plan skill.
-- **Watch:** Read the `Sprint dashboard: <slug>` issue. For each sprint session that publishes to a pull request, the sprint session workflow adds a comment there with the session's turns against the turn cap and its duration.
+- **Watch:** Read the `Sprint dashboard: <slug>` issue. For each sprint session that publishes to a pull request, the sprint session workflow adds a comment there with the session's turns against the turn cap, its duration, and the models and effort it ran on.
 - **Stop:** Open an issue with the `sprint-halt` label. Running sessions finish.
-- **Resume:** Close every open `sprint-halt` issue. The sprint controller closes a usage-limit halt itself, unless the issue's last sentence says a person closes it. The backstop pass runs hourly, so that close comes within an hour of the reset. The sprint controller never closes a stalled halt: fix the cause it points to, such as an expired Claude sign-in, first.
+- **Resume:** Close every open `sprint-halt` issue. The sprint controller closes a usage-limit halt itself, unless the issue's last sentence says a person closes it. The backstop pass runs hourly, so that close comes within an hour of the reset. The sprint controller never closes a stalled halt: fix the cause it points to, such as an expired Claude sign-in or an empty DeepInfra balance, first.
 - **Protected paths:** The sprint session workflow publishes no session commit that changes a protected path; it opens a plan-change issue instead, and a person makes the change. The list of protected paths in `.github/workflows/sprint-session.yml` holds the paths, and the comment above it the reason.
 - **End:** Run the manual tests the `Sprint complete: <slug>` issue lists.
 
 ### Sprint setup
 
-The `plan-change`, `sprint-halt`, `sprint-complete`, and `sprint-dashboard` labels exist; without `sprint-dashboard`, the sprint controller opens no dashboard, each pass fails, and the sprint never completes. The workflows read three secrets, set in Settings, then Environments, and the `Tests` workflow reads one of them as a repository secret:
+The `plan-change`, `sprint-halt`, `sprint-complete`, and `sprint-dashboard` labels exist; without `sprint-dashboard`, the sprint controller opens no dashboard, each pass fails, and the sprint never completes. The workflows read four secrets, set in Settings, then Environments, and the `Tests` workflow reads one of them as a repository secret:
 
 1. Create a GitHub App at https://github.com/settings/apps/new: any name, this repository's address as the homepage, the webhook's Active box cleared, and Read and write on Actions, Contents, Issues, and Pull requests. Leave Workflows at No access, so code run with the App token cannot add or change a workflow file. Install it on this repository alone.
 2. Create the `sprint` and `sprint-session` environments, each with Deployment branches and tags set to Selected branches and tags and one rule, `main`. Add each secret below to its environment.
 3. `SPRINT_APP_CLIENT_ID`, in `sprint`: the Client ID on the App's settings page.
 4. `SPRINT_APP_PRIVATE_KEY`, in `sprint`: the whole text of a private key generated on the App's settings page.
-5. `CLAUDE_CODE_OAUTH_TOKEN`, in `sprint-session` and as a repository secret: the output of `claude setup-token`, which bills sessions and the plugin test to the subscription of the person who runs it. The token lasts one year; when it expires, every sprint session fails until the sprint controller opens a stalled halt, and the plugin test fails, until both secrets hold a new one.
+5. `CLAUDE_CODE_OAUTH_TOKEN`, in `sprint-session` and as a repository secret: the output of `claude setup-token`, which bills the Claude Code sessions and the plugin test to the subscription of the person who runs it. The token lasts one year; when it expires, every sprint session on Claude Code fails until the sprint controller opens a stalled halt, and the plugin test fails, until both secrets hold a new one.
+6. `DEEPINFRA_API_KEY`, in `sprint-session`: a DeepInfra API key with the inference scope alone, which bills the opencode sessions to the DeepInfra account that made it. Half of a sprint's tasks run on opencode; the header comment of `scripts/sprint-controller.js` holds which.
 
 ## Changelog
 

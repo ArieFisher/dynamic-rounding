@@ -9,6 +9,9 @@
 #                "deny" with a reason or "allow", as Antigravity's hooks
 #                documentation states.
 #
+# The opencode plugin, .opencode/plugins/secret-command-guard.ts, pipes each
+# shell command in the claude-code form.
+#
 # Every failure blocks, because a guard that lets a command through when it
 # cannot run gives no protection.
 set -uo pipefail
