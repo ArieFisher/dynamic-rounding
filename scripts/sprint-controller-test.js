@@ -296,7 +296,7 @@ const DASHBOARD_CASES = [
   ['every task merged: closed, elapsed time ends at the last merge, not at the pass', state({ tasks: chain, merged: mergedAll }), ALL_DONE, ALL_MERGED, issue(B_RUNS, A_MERGED_B_OPEN), 'patch closed'],
   ['pass clock before the sprint start: elapsed time 0, not negative', state({ tasks: chain, now: T - 90000 }), START, factsOf({}, {}, 0), null, 'open'],
   ['open replan pull request beside the tasks: no task pull request listed', state({ tasks: chain, open: [pull('plan/s-v2')] }), START, factsOf(), null, 'open'],
-  ['no plan pull request number: the plan line is absent', state({ tasks: chain, planPull: null }), START, { ...factsOf(), planPull: null }, null, 'open'],
+  ['no plan pull request number: no Plan entry under Pull requests', state({ tasks: chain, planPull: null }), START, { ...factsOf(), planPull: null }, null, 'open'],
   ['every task done by a no-change result: closed, elapsed time ends at the last result',
     state({ tasks: chain, noChange: noChangeAll }), ALL_DONE, ALL_NO_CHANGE, issue(START, factsOf()), 'patch closed'],
   ['two no-change results for one task: the earlier one ends it',
@@ -437,8 +437,8 @@ const progress = (elapsed) => [
   '### Progress',
   '',
   `- Total elapsed: ${elapsed}.`,
-  '- Since the sprint started or the last "Sprint halted: s" issue closed: 4 of 6 coding sessions and 1 of 3 replans. At either cap the sprint halts for review.',
-  '- Closed halts for the 5-hour usage limit, since the sprint started: 0 of 3. After that, a person closes each one.',
+  '- Since the sprint started or the last "Sprint halted: s" issue closed: 4 of 6 sessions in run, retry, or conflict mode, and 1 of 3 in replan mode. A session past either cap halts the sprint.',
+  '- Closed halts for the 5-hour usage limit, since the sprint started: 0 of 3. Past that count, or when a halt holds a comment, a person closes it.',
   '',
 ];
 expectEqual('two tasks, one merged after a retry and one ready: linked names, time and sessions under the merged one, the fills, and the Progress, Pull requests, and Legend sections',
@@ -521,8 +521,27 @@ expectEqual('a task done by a no-change result: time, session, and "no change" u
 expectEqual('a task pull request and no plan pull request: the task pull request alone under Pull requests',
   dashboardBody('o/r', 's', [task('a')], new Map([['a', 'progress']]), {
     tasks: new Map([['a', { elapsedMs: MINUTE, sessions: [], pull: 11, noChange: false }]]), limits: LIMITS, planPull: null, elapsedMs: MINUTE,
-  }).includes(['### Pull requests', '', '- a: #11', '', '### Legend'].join('\n')),
-  true);
+  }),
+  [
+    'The sprint controller rewrites this issue after each pass. The plan is in `docs/sprint-plans/s/`.',
+    '',
+    '```mermaid',
+    'flowchart TD',
+    '  t_a["<div style=\'text-align:center\'><a style=\'text-decoration:underline\' href=\'https://github.com/o/r/blob/main/docs/sprint-plans/s/tasks/a.md\'>a</a></div>'
+      + '<div style=\'text-align:left;font-size:10px\'>1 minute ...</div>"]',
+    '  classDef done fill:#dafbe1,stroke:#1a7f37,color:#1f2328',
+    '  classDef progress fill:#fff8c5,stroke:#9a6700,color:#1f2328',
+    '  class t_a progress',
+    '  classDef ready fill:#ffffff,stroke:#0969da,stroke-width:4px,color:#1f2328',
+    '```',
+    '',
+    ...progress('1 minute'),
+    '### Pull requests',
+    '',
+    '- a: #11',
+    '',
+    ...LEGEND,
+  ].join('\n'));
 
 // ## Sprint dashboard node of one task
 // Each row: the task's state, its facts, its node's text, and its fill, or
