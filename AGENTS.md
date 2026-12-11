@@ -42,6 +42,30 @@ A native table and a grid are one product: a reader never learns which markup a 
 - **No report for parity:** A change reaching both kinds is this rule holding. Never report it to me as a consequence.
 - **Report a forced difference:** A change that leaves the kinds behaving differently goes to me with the reason it is forced, under [Flag only decision-changing consequences](#chat).
 
+### The repository is self-sufficient
+
+A checkout holds everything the repository's own tooling needs. A fresh checkout plus the secrets it lists works on any runner, with nothing installed beforehand. The platforms the product runs on, such as Chrome and Google Sheets, are outside this rule.
+
+The repository holds two things:
+
+- **The code.**
+- **The development environment:** the instructions, hooks, plugins, skills, and tools an agent needs, and the scripts that check for them and install what is missing.
+
+The development environment treats four parts as swappable, and assumes no one choice of any of them:
+
+| Part | What it is | Examples |
+| --- | --- | --- |
+| agent | The program that runs a session | Claude Code, opencode, Antigravity |
+| model | The large language model the agent calls | Claude Opus, DeepSeek, Gemini |
+| provider | The service that serves the model | Anthropic, DeepInfra, OpenRouter |
+| runner | The machine the session runs on | A laptop, a GitHub Actions runner, a virtual machine provisioned for one session |
+
+- **Write each rule once, in a neutral file.** A vendor's own file, such as a hook entry or a settings file, holds only a pointer to the neutral file.
+- **Set up on the runner, from the checkout.** Someone else provisions the runner. A script in the repository then checks it and installs what is missing. No setup lives in one workflow, one vendor's console, or one person's machine.
+- **Keep secrets outside, and list them inside.** The repository holds each secret's name and where to set it. The runner supplies the value.
+- **Build for the swap before the second choice exists.** A setup with one agent, one model, one provider, and one runner is still written so each can change alone.
+- **Report a combination a vendor does not offer.** Some combinations cannot exist, such as a Claude Code web session on a model that is not Claude. That is a forced difference: state it with its reason, and do not build around it.
+
 ### Test a plan for simplicity before it is final
 
 Every plan (sprint plan, scope document, or plan written in chat) is final only after it holds a section titled "Simplicity" with answers to these questions, drawn from the code, not from the plan's account of it:
@@ -106,7 +130,7 @@ Text that explains an exposure is itself a disclosure, worse than the artifact b
 
 - Describe what changed and why in neutral terms: no counts, no inventory of the exposure, no severity, no commit identifier pointing at the artifact.
 - Fix a weakness in this repository's own code with no explanation beyond the diff and no public issue diagnosing it.
-- Never run a secret-listing or secret-reading command, even its `--help` form. When unsure whether a command touches secrets, skip it and say why. A hook in Claude Code and in Antigravity blocks the commands `scripts/secret-command-guard.sh` lists, and so does the plugin the sprint session workflow writes for an opencode session.
+- Never run a secret-listing or secret-reading command, even its `--help` form. When unsure whether a command touches secrets, skip it and say why. A hook in Claude Code and in Antigravity, and a plugin in opencode, block the commands `scripts/secret-command-guard.sh` lists.
 
 ### Text on GitHub
 

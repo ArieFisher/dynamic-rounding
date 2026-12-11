@@ -44,8 +44,8 @@ env:
   # opencode session counts its model steps against the same cap.
   MAX_TURNS: 80
   # docs/research/opencode-sprint-sessions.md holds the facts the opencode
-  # setup rests on. DeepInfra's reasoning documentation lists high among
-  # the effort values.
+  # setup rests on. The model is one opencode.json defines. DeepInfra's
+  # reasoning documentation lists high among the effort values.
   DEEPINFRA_MODEL: deepseek-ai/DeepSeek-V4.1-Flash-1017
   OPENCODE_EFFORT: high
 
@@ -141,59 +141,29 @@ jobs:
           curl -fsSL https://claude.ai/install.sh | bash
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
 
-      # The configuration sits in the runner's user folder, not in the
-      # repository, where it would apply to every person who runs opencode
-      # in a checkout. The agent's step limit is the turn cap.
+      # The checkout holds what every opencode session needs, under "The
+      # repository is self-sufficient" in AGENTS.md: the provider
+      # definitions in opencode.json and the guard plugin under .opencode/.
+      # This step writes only a sprint session's own choices into the
+      # runner's user folder, which opencode merges with the checkout's
+      # configuration: the step limit, which is the turn cap, and the effort.
       #
-      # opencode runs no Claude Code hook, so the plugin runs the
-      # secret-command guard before each shell command: on any tool call
-      # that holds a command, because opencode runs a call to a tool name it
-      # does not hold as its shell tool. A plugin file that fails to load
-      # leaves the session without the guard, so the step fails unless
-      # opencode lists the plugin under its id: a file that fails to load
-      # shows with no id. The first list call starts opencode's
-      # background service, which lists the plugin once it has loaded it,
-      # under 3 seconds in a local run; the step reads the list up to 30
-      # times, 1 second apart, and fails at the cap.
-      # docs/research/opencode-sprint-sessions.md holds how each fact was
-      # checked.
+      # A plugin file that fails to load leaves the session without the
+      # secret-command guard, so the step fails unless opencode lists the
+      # plugin under its id: a file that fails to load shows with no id. The
+      # first list call starts opencode's background service, which lists
+      # the plugin once it has loaded it, under 3 seconds in a local run; the
+      # step reads the list up to 30 times, 1 second apart, and fails at the
+      # cap. Checked in local runs of opencode 2.5.1 on 2026-12-11.
       - name: Install opencode
         if: inputs.agent == 'opencode'
         run: |
           npm install --global @opencode/cli@latest
           mkdir -p "$HOME/.config/opencode"
           jq -n --arg model "$DEEPINFRA_MODEL" --arg effort "$OPENCODE_EFFORT" --argjson steps "$MAX_TURNS" '{
-            model: ("deepinfra/" + $model),
-            providers: { deepinfra: {
-              env: ["DEEPINFRA_API_KEY"],
-              package: "@opencode/ai/providers/openai-compatible",
-              settings: { baseURL: "https://api.deepinfra.com/v1/openai" },
-              models: { ($model): {
-                capabilities: { tools: true, input: ["text"], output: ["text"] },
-                limit: { context: 1048576 },
-                body: { reasoning_effort: $effort }
-              } }
-            } },
+            providers: { deepinfra: { models: { ($model): { body: { reasoning_effort: $effort } } } } },
             agents: { build: { steps: $steps } }
           }' > "$HOME/.config/opencode/opencode.json"
-          mkdir -p "$HOME/.config/opencode/plugins"
-          cat > "$HOME/.config/opencode/plugins/secret-command-guard.ts" <<EOF
-          import { spawnSync } from "node:child_process"
-          import { Plugin } from "@opencode/plugin"
-
-          export default Plugin.define({
-            id: "secret-command-guard",
-            setup: async (ctx) => {
-              await ctx.tool.hook("execute.before", (event) => {
-                const command = (event.input as { command?: unknown } | null)?.command
-                if (event.tool !== "shell" && typeof command !== "string") return
-                const guard = spawnSync("$GITHUB_WORKSPACE/scripts/secret-command-guard.sh", ["claude-code"],
-                  { input: JSON.stringify({ tool_input: { command } }), encoding: "utf8" })
-                if (guard.status !== 0) throw new Error(guard.stderr || "secret-command-guard: the guard did not run.")
-              })
-            },
-          })
-          EOF
           listed() {
             opencode plugin list > "$RUNNER_TEMP/opencode-plugins.txt"
             grep -q '^secret-command-guard ' "$RUNNER_TEMP/opencode-plugins.txt"
@@ -234,7 +204,7 @@ jobs:
           DEEPINFRA_API_KEY: ${{ secrets.DEEPINFRA_API_KEY }}
         run: |
           status=0
-          opencode run --standalone --auto --archived --agent build --format json "$(cat "$RUNNER_TEMP/prompt.md")" \
+          opencode run --standalone --auto --archived --agent build --model "deepinfra/$DEEPINFRA_MODEL" --format json "$(cat "$RUNNER_TEMP/prompt.md")" \
             > "$RUNNER_TEMP/session.jsonl" || status=$?
           cat "$RUNNER_TEMP/session.jsonl"
           exit "$status"

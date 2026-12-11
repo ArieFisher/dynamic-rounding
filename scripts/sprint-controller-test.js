@@ -884,28 +884,40 @@ expectEqual('prepare step: the agents of the controller', agentCase && agentCase
 const unknownAgent = runStep(prepareStep, {}, { AGENT: 'other' });
 expectEqual('prepare step: unknown agent fails the run', [unknownAgent.status, unknownAgent.printed], [1, 'Unknown agent: other\n']);
 
-// ## Secret-command guard of an opencode session
-// Each row: what opencode's plugin list prints, and the install step's exit
-// status. The step also writes the plugin that runs the guard script.
+// ## opencode setup of a sprint session
+// The checkout holds the guard plugin and the provider definitions; the
+// install step writes a sprint session's own choices alone. Each row: what
+// opencode's plugin list prints, and the install step's exit status.
+const ROOT = path.join(__dirname, '..');
 const installOpencode = workflowStep('Install opencode');
 if (!installOpencode) {
   fail('session workflow install step: found', 'no step of that name with a run script');
 } else {
   const GUARD_CASES = [
-    ['plugin listed under its id: step passes', 'ID  VERSION  SOURCE\nsecret-command-guard  local  /h/plugins/secret-command-guard.ts\n', 0],
-    ['plugin file listed with no id: step fails', 'ID  VERSION  SOURCE\n-  local  /h/plugins/secret-command-guard.ts\n', 1],
+    ['plugin listed under its id: step passes', 'ID  VERSION  SOURCE\nsecret-command-guard  local  /w/.opencode/plugins/secret-command-guard.ts\n', 0],
+    ['plugin file listed with no id: step fails', 'ID  VERSION  SOURCE\n-  local  /w/.opencode/plugins/secret-command-guard.ts\n', 1],
     ['no plugin listed: step fails', 'No plugins found\n', 1],
   ];
   for (const [name, list, expected] of GUARD_CASES) {
     const home = fs.mkdtempSync(path.join(os.tmpdir(), 'sprint-home-'));
     const { status } = runStep(installOpencode, { 'bin/npm': '#!/bin/bash\n', 'bin/sleep': '#!/bin/bash\n', 'bin/opencode': '#!/bin/bash\ncat "$RUNNER_TEMP/list.txt"\n', 'list.txt': list },
-      { HOME: home, GITHUB_WORKSPACE: '/w', MAX_TURNS: '80', DEEPINFRA_MODEL: 'm', OPENCODE_EFFORT: 'high' });
+      { HOME: home, MAX_TURNS: '80', DEEPINFRA_MODEL: 'm', OPENCODE_EFFORT: 'high' });
     expectEqual(name, status, expected);
-    const plugin = fs.readFileSync(path.join(home, '.config', 'opencode', 'plugins', 'secret-command-guard.ts'), 'utf8');
-    expectEqual(`${name}; plugin runs the guard script in its claude-code form`, plugin.includes('spawnSync("/w/scripts/secret-command-guard.sh", ["claude-code"]'), true);
+    expectEqual(`${name}; the runner's configuration holds the step limit and the effort alone`,
+      JSON.parse(fs.readFileSync(path.join(home, '.config', 'opencode', 'opencode.json'), 'utf8')),
+      { providers: { deepinfra: { models: { m: { body: { reasoning_effort: 'high' } } } } }, agents: { build: { steps: 80 } } });
     fs.rmSync(home, { recursive: true });
   }
 }
+const guardPlugin = fs.readFileSync(path.join(ROOT, '.opencode', 'plugins', 'secret-command-guard.ts'), 'utf8');
+expectEqual('guard plugin: runs the guard script in its claude-code form',
+  guardPlugin.includes('new URL("../../scripts/secret-command-guard.sh", import.meta.url)') && guardPlugin.includes('spawnSync(GUARD, ["claude-code"]'), true);
+const opencodeConfig = JSON.parse(fs.readFileSync(path.join(ROOT, 'opencode.json'), 'utf8'));
+expectEqual('checkout configuration: provider definitions alone, no model selected', Object.keys(opencodeConfig), ['providers']);
+const sessionModel = /^  DEEPINFRA_MODEL: (\S+)$/m.exec(session);
+expectEqual('session workflow model: one the checkout configuration defines',
+  Object.keys(opencodeConfig.providers.deepinfra.models).includes(sessionModel && sessionModel[1]), true);
+expectEqual('opencode run step: selects that model', (workflowStep('Run the session on opencode') || '').includes('--model "deepinfra/$DEEPINFRA_MODEL"'), true);
 
 // ## Paths a sprint session cannot publish
 // Each agent's configuration in the repository holds the settings of every
