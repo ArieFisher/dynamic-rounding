@@ -1842,7 +1842,8 @@ checkIndexDeclaresOnlyPackageObject('dr-capture', 'DR_CAPTURE');
     sidebarSrc.includes('chrome.runtime.onMessage.addListener'), false);
   for (const topic of ['state:tableActivated', 'state:rangeError',
       'state:rangeOk',
-      'state:activeTableDiscarded', 'state:tableSwitched', 'state:settingsChanged']) {
+      'state:activeTableDiscarded', 'state:tableSwitched', 'state:settingsChanged',
+      'state:lensMetricsChanged']) {
     eq('sidebar on bus: subscribes to ' + topic,
       sidebarSrc.includes("subscribe('" + topic + "'"), true);
   }

@@ -1013,8 +1013,9 @@ function readLensMetricsText(getElement) {
 
 // --- sidebar: lens metrics redraw ---
 //
-// The Lens metrics section draws the figures from the redraw read's answer and
-// from the lens metrics notice, and an unbound sidebar shows blank values.
+// The sidebar draws the figures in the Lens metrics section from the redraw
+// read's answer and from the lens metrics notice, and an unbound sidebar shows
+// blank values.
 
 const LENS_METRICS_RECORD = lensMetricsRecord(0.043, [9, 5], [7, 1.7]);
 const LENS_METRICS_FIGURE_TEXT = ['4.3%', '9 → 5', '7.0 → 1.7'];
@@ -1032,7 +1033,7 @@ function shownLensMetrics(h) {
       lensMetrics: LENS_METRICS_RECORD,
     });
     h.dispatch({ topic: 'state:tableSwitched' });
-    eq('lens metrics redraw: a redraw read answer holding a metrics record draws its figures in the section',
+    eq('lens metrics redraw: the sidebar draws a redraw read answer\'s metrics record in the section',
       shownLensMetrics(h), LENS_METRICS_FIGURE_TEXT);
 
     answerActiveTableRead(h, {
@@ -1042,7 +1043,7 @@ function shownLensMetrics(h) {
       lensMetrics: null,
     });
     h.dispatch({ topic: 'state:tableSwitched' });
-    eq('lens metrics redraw: a redraw read answer holding null draws blank values',
+    eq('lens metrics redraw: the sidebar draws blank values for a redraw read answer holding null',
       shownLensMetrics(h), ['', '', '']);
   });
 })();
@@ -1058,26 +1059,31 @@ function shownLensMetrics(h) {
     h.dispatch({ topic: 'state:tableSwitched' });
     h.tabMessages.length = 0;
     h.dispatch({ topic: 'state:lensMetricsChanged', lensMetrics: LENS_METRICS_RECORD });
-    eq('lens metrics redraw: a lens metrics notice draws its figures in the section',
+    eq('lens metrics redraw: the sidebar draws a lens metrics notice\'s record in the section',
       shownLensMetrics(h), LENS_METRICS_FIGURE_TEXT);
-    eq('lens metrics redraw: a lens metrics notice sends no redraw read', h.tabMessages, []);
+    eq('lens metrics redraw: the sidebar sends no redraw read on a lens metrics notice',
+      h.tabMessages, []);
   });
 })();
 
 (function lensMetricsRedraw_anUnboundSidebarShowsBlankValues() {
-  withSidebarHarness('lens metrics redraw', { pageAnswers: false }, (h) => {
+  withSidebarHarness('lens metrics redraw', { holdTopics: ['request:activeTable'] }, (h) => {
     eq('lens metrics redraw: a sidebar opened with no page answer shows blank values',
       shownLensMetrics(h), ['', '', '']);
 
-    answerActiveTableRead(h, {
+    h.answerHeld('request:activeTable', {
       settings: Object.assign({}, DR_DEFAULTS, { enabled: true }),
       samples: SINGLE_READ_SAMPLES,
       maxMag: 6,
       lensMetrics: LENS_METRICS_RECORD,
     });
-    h.dispatch({ topic: 'state:tableSwitched' });
-    eq('lens metrics redraw: an answer after an unbound start draws its figures',
+    eq('lens metrics redraw: the sidebar draws its figures from the first answer after an unbound start',
       shownLensMetrics(h), LENS_METRICS_FIGURE_TEXT);
+
+    h.answers['request:applySettings'] = undefined;
+    h.enabledEl.fire('change');
+    eq('lens metrics redraw: the sidebar draws blank values when a settings apply gets no answer',
+      shownLensMetrics(h), ['', '', '']);
   });
 })();
 
@@ -1469,6 +1475,7 @@ function shownLensMetrics(h) {
     // Each topic with the effect a message from the bound tab has on the page.
     const seen = () => JSON.stringify([
       h.tabMessages.length, h.statusEl.textContent, h.bodyClasses.has(FLASH), rangeEl.classList.contains('invalid'),
+      shownLensMetrics(h),
     ]);
     const TOPIC_CASES = [
       [{ topic: 'state:tableActivated' }],
@@ -1477,6 +1484,7 @@ function shownLensMetrics(h) {
       [{ topic: 'state:rangeOk' }, { topic: 'state:rangeError', error: 'Row 9 is outside the table.' }],
       [{ topic: 'state:activeTableDiscarded' }],
       [{ topic: 'state:tableSwitched' }],
+      [{ topic: 'state:lensMetricsChanged', lensMetrics: LENS_METRICS_RECORD }],
     ];
     const SENDERS = [
       ['another tab', { tab: { id: SIDEBAR_HARNESS_TAB + 1 } }],
