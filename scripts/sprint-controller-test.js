@@ -680,6 +680,7 @@ if (!runName) {
     ['other sprint: null', fill({ sprint: 't', mode: 'run', task: 'a', plan_version: '1', agent: 'claude' }), 's', null],
     ['unknown mode: null', 'sprint s fix a v1 claude', 's', null],
     ['unknown agent: null', 'sprint s run a v1 other', 's', null],
+    ['replan on opencode, which the agent table holds no row for: null', 'sprint s replan - v2 opencode', 's', null],
   ];
   for (const [name, title, slug, expected] of TITLE_CASES) expectEqual(name, parseRunTitle(title, slug), expected);
 }
@@ -890,8 +891,9 @@ expectEqual('session job: secrets read in the two run steps alone', sessionJob.m
 // ## Agents the session workflow runs
 const prepareStep = workflowStep('Prepare the branch and the commit author') || '';
 expectEqual('agents of the agent table', AGENTS, ['claude', 'opencode']);
+expectEqual('agent table: one row for each agent and kind of work', new Set(AGENT_TABLE.map((row) => `${row.agent} ${row.work}`)).size, AGENT_TABLE.length);
 const unknownAgent = runStep(prepareStep, {}, { MODE: 'run', AGENT: 'other', GITHUB_ENV: '/dev/null' });
-expectEqual('prepare step: unknown agent fails the run before any other command', [unknownAgent.status, unknownAgent.printed], [2, '']);
+expectEqual('prepare step: unknown agent fails the run', [unknownAgent.status, unknownAgent.printed], [2, '']);
 
 // ## Agent table lines the session workflow reads
 // Each row: a mode, an agent, the command's exit status, and the lines it
