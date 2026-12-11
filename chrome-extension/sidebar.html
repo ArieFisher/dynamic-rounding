@@ -101,10 +101,10 @@
     .switch-row select:disabled {
       opacity: 0.4;
     }
-    details.advanced {
+    details.disclosure {
       margin-top: 4px;
     }
-    details.advanced summary {
+    details.disclosure summary {
       cursor: pointer;
       font-size: 12px;
       font-weight: 600;
@@ -202,6 +202,21 @@
     #topPreview .step-header .num { color: #1a73e8; }
     #topPreview .from,
     #topPreview .num { white-space: nowrap; }
+    .lens-metrics {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      column-gap: 12px;
+      row-gap: 2px;
+      font-size: 12px;
+      color: #5f6368;
+      padding: 2px 0;
+    }
+    .lens-metrics .metric-value {
+      color: #202124;
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
     #rangeExpr {
       width: 100%;
       box-sizing: border-box;
@@ -349,7 +364,16 @@
     </div>
   </div>
 
-  <details class="advanced section" id="advancedSection">
+  <details class="disclosure section" id="lensMetricsSection" open>
+    <summary>Lens metrics</summary>
+    <div class="lens-metrics">
+      <span>rounding error</span><span class="metric-value" id="roundingErrorValue"></span>
+      <span>distinct values</span><span class="metric-value" id="distinctValuesValue"></span>
+      <span>significant digits</span><span class="metric-value" id="significantDigitsValue"></span>
+    </div>
+  </details>
+
+  <details class="disclosure section" id="advancedSection">
     <summary>Advanced</summary>
     <div id="optionsSection">
       <div class="switch-row">

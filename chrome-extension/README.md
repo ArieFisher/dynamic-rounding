@@ -26,6 +26,10 @@ The sidebar opens beside one tab and serves that tab for as long as it is open. 
 
 The sidebar closes itself when its bound tab, the tab it was opened for, stops being the tab in front of its own window, reloads, navigates to another page, or closes, whichever way the user opened it. A tab switch in another window leaves it open, and so does a reload or close of any other tab.
 
+## Lens metrics
+
+The sidebar holds a "Lens metrics" section below the lens control and above "Advanced", open when the sidebar loads. It holds three rows: rounding error, as a percentage with one decimal place ("4.3%", and "0.0%" for an error under 0.05%); distinct values, the original count beside the simplified count ("9 → 5"); and significant digits, the original mean beside the simplified mean, with one decimal place each ("7.0 → 1.7"). A figure with no value, such as the rounding error of a dataset of zeros, shows blank. The content script sends no figures yet, so the three values show blank; `docs/sprint-plans/lens-metrics-foundation/sprint.md` holds the plan that connects them.
+
 ## Header cells follow the switches
 
 A header cell rounds like any other cell. The first-row and first-column switches apply by position: with both off, the top row and the leading column show the original, whatever tag the page gave their cells, and a header cell outside that row and column rounds under the defaults. A pricing comparison that marks its prices as column headers rounds them when the first-row switch is on, and a volume table that marks its seat counts as row headers rounds them when the first-column switch is on. The grid adapter reads an element with the cell role, the grid-cell role, the row-header role, or the column-header role as a cell, in document order, so a row label with the row-header role is the first column, and both table kinds follow this one rule.
