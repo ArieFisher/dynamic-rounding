@@ -4,7 +4,13 @@ Status: historical record, 2026-12-11. It holds what was checked before a change
 
 ## Verdict
 
-opencode can run a sprint session in place of Claude Code with no change to the sprint session instructions or the publish job. The workflow installs opencode, writes an opencode configuration on the runner, and runs one command. Three differences from Claude Code shape the change: the step limit lives in the configuration, not on the command line; the JSON output holds no summary line, so the turn count and the duration come from the step lines; and the Claude Code hooks, the secret-command guard among them, do not run.
+opencode can run a sprint session in place of Claude Code with no change to the sprint session instructions. The workflow installs opencode, writes an opencode configuration on the runner, and runs one command. Five differences from Claude Code hold for the change:
+
+- The step limit is a configuration value, not a command-line flag.
+- The JSON output holds no summary line, so the turn count and the duration come from the step lines.
+- No line marks a stop at the step limit, so the line the publish job posts on a session's pull request holds "stopped at the turn cap" only when the workflow derives the stop from the step count. Item 7 holds the derivation.
+- The usage-limit detection matches Claude Code's limit text alone, so an opencode session that fails at the provider opens no usage-limit halt. Item 9 holds what was checked.
+- The Claude Code hooks, the secret-command guard among them, do not run.
 
 ## The model
 
@@ -38,9 +44,9 @@ opencode can run a sprint session in place of Claude Code with no change to the 
    ```
 
    A model reference ends its provider at the first `/`, so the model ID keeps its own `/`. Without `limit`, opencode assumes a context of 200,000 tokens. The models.dev catalog also holds a `deepinfra` provider, with the package `@ai-sdk/deepinfra`, which opencode's documented package list does not include; the custom provider does not depend on it. How found: opencode's provider and model documentation, and a local run of this setup against a stand-in server in the OpenAI format.
-7. **Is there a turn cap?** Not on the command line. The agent setting `steps` caps model steps: `"agents": { "build": { "steps": 80 } }`. At the cap the run stops and exits 0, with no line that marks the cap. The documentation states that the final step offers no tools and asks for a summary; in the local run, the final step's request still offered every tool. How found: opencode's agent documentation, and a local run with `steps` at 3 against a stand-in server that answers every request with a tool call.
+7. **Is there a turn cap?** Not on the command line. The agent setting `steps` caps model steps: `"agents": { "build": { "steps": 80 } }`. At the cap the run stops and exits 0, with no line that marks the cap. The documentation states that the final step offers no tools and asks for a summary; in the local run, the final step's request still offered every tool. A run stopped at the cap therefore holds as many `step_finish` lines as the cap, and that count is the one mark of the stop; a session that ends by itself on its last allowed step holds the same count. How found: opencode's agent documentation, and a local run with `steps` at 3 against a stand-in server that answers every request with a tool call.
 8. **What does `--format json` print?** One JSON object per line, each with a `type` and a `timestamp` in milliseconds: `step_start`, `text`, `tool_use`, and `step_finish` (with a `reason`, a cost, and token counts) for each step; `retry` and `error` on a failed request. No line holds totals. The turn count is the count of `step_finish` lines, and the duration is the last timestamp less the first. How found: local runs against a stand-in server.
-9. **What happens when the provider fails?** opencode retries the request 10 times over about 90 seconds, then prints an `error` line and exits 1. How found: a local run against a stand-in server that answers HTTP 500.
+9. **What happens when the provider fails?** opencode retries the request 10 times over about 90 seconds, then prints an `error` line and exits 1. How found: a local run against a stand-in server that answers HTTP 500. Not tested: what opencode prints when DeepInfra answers that the account's balance is empty or that a rate limit applies. An empty balance stops each later session the same way until a person adds funds (inference, not tested), and the usage-limit detection matches Claude Code's limit text alone, so no usage-limit halt opens for it.
 10. **Does a run make model calls beyond the steps?** Yes: one request names the session, under `--archived` too. How found: the stand-in server's request log.
 11. **Which hosts does a run reach besides the provider?** `models.opencode.ai`, for the model catalog, at start. How found: the network log of a local run.
 
