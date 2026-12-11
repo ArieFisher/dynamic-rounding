@@ -916,20 +916,29 @@ const SINGLE_READ_SAMPLES = {
 
 // --- sidebar: section order ---
 //
-// The lens control sits first, under the title. The switches sit inside the
-// Advanced section, which starts closed. The capture section carries no title.
+// The lens control sits first, under the title. The Lens metrics section
+// follows it and starts open. The switches sit inside the Advanced section,
+// which starts closed. The capture section carries no title.
 
 (function sidebarSectionOrder() {
   const html = fs.readFileSync(path.join(__dirname, 'sidebar.html'), 'utf8');
   const body = html.slice(html.indexOf('<body>'));
   const at = (marker) => body.indexOf(marker);
+  const metricsOpen = at('id="lensMetricsSection"');
   const advancedOpen = at('id="advancedSection"');
-  const advancedClose = at('</details>');
+  const advancedClose = body.indexOf('</details>', advancedOpen);
 
-  eq('section order: the lens control precedes the Advanced section',
+  eq('section order: the lens control precedes the Lens metrics section',
     at('id="lensSection"') !== -1 && at('id="lensControl"') > at('id="lensSection"') &&
-      at('id="lensControl"') < advancedOpen,
+      metricsOpen !== -1 && at('id="lensControl"') < metricsOpen,
     true);
+  eq('section order: the Lens metrics section precedes the Advanced section',
+    metricsOpen < advancedOpen && body.indexOf('</details>', metricsOpen) < advancedOpen,
+    true);
+  eq('section order: the Lens metrics section starts open',
+    /<details[^>]*id="lensMetricsSection"[^>]*>/.exec(body)[0].includes(' open'), true);
+  eq('section order: the Lens metrics section is styled as the Advanced section is',
+    /<details class="advanced section" id="lensMetricsSection"/.test(body), true);
   eq('section order: the switches sit inside the Advanced section',
     at('id="optionsSection"') > advancedOpen && at('id="simplifyFirstColumn"') < advancedClose,
     true);
@@ -939,6 +948,56 @@ const SINGLE_READ_SAMPLES = {
     /#optionsSection\.disabled\s*\{[^}]*opacity/.test(html), true);
   eq('section order: the capture section carries no section title',
     /id="captureSection"[^>]*>\s*<div class="capture-marks"/.test(body), true);
+})();
+
+// --- sidebar: lens metrics text ---
+//
+// The text the Lens metrics section shows for a metrics record.
+
+(function lensMetricsText() {
+  const sidebarSrc = fs.readFileSync(path.join(__dirname, 'sidebar.js'), 'utf8');
+  const fns = ['metricPairText', 'drawLensMetrics'].map((name) =>
+    sidebarSrc.match(new RegExp('function ' + name + '\\([\\s\\S]*?\\n\\}')));
+  if (fns.some((m) => !m)) {
+    eq('lens metrics text: metricPairText and drawLensMetrics are found in sidebar.js', false, true);
+    return;
+  }
+  const html = fs.readFileSync(path.join(__dirname, 'sidebar.html'), 'utf8');
+  const VALUE_IDS = ['roundingErrorValue', 'distinctValuesValue', 'significantDigitsValue'];
+  eq('lens metrics text: sidebar.html holds one value element for each figure',
+    VALUE_IDS.every((id) => html.includes('id="' + id + '"')), true);
+
+  const els = {};
+  const stubDocument = { getElementById(id) { return els[id]; } };
+  const drawLensMetrics = isolatedFunction('document',
+    fns.map((m) => m[0]).join('\n') + '\nreturn drawLensMetrics;')(stubDocument);
+  const shown = (record) => {
+    VALUE_IDS.forEach((id) => { els[id] = { textContent: 'stale' }; });
+    drawLensMetrics(record);
+    return VALUE_IDS.map((id) => els[id].textContent);
+  };
+  const record = (roundingError, distinct, digits) => ({
+    roundingError,
+    distinctValues: { original: distinct[0], simplified: distinct[1] },
+    significantDigits: { original: digits[0], simplified: digits[1] },
+  });
+
+  // Each row: a description, a metrics record, and the rounding error,
+  // distinct values, and significant digits the section shows for it.
+  const LENS_METRICS_TEXT_CASES = [
+    ['a record of 4.3%, 9 and 5, and 7 and 1.7 shows each figure',
+      record(0.043, [9, 5], [7, 1.7]), ['4.3%', '9 → 5', '7.0 → 1.7']],
+    ['a rounding error of 0.0004 shows as 0.0%',
+      record(0.0004, [9, 5], [7, 1.7]), ['0.0%', '9 → 5', '7.0 → 1.7']],
+    ['significant digits show one decimal place each',
+      record(0.1, [3, 3], [2.6666666666666665, 1.3333333333333333]), ['10.0%', '3 → 3', '2.7 → 1.3']],
+    ['a dataset of zeros, with no rounding error, shows a blank rounding error',
+      record(null, [1, 1], [1, 1]), ['', '1 → 1', '1.0 → 1.0']],
+    ['null shows three blank values', null, ['', '', '']],
+  ];
+  for (const [description, input, expected] of LENS_METRICS_TEXT_CASES) {
+    eq('lens metrics text: ' + description, shown(input), expected);
+  }
 })();
 
 // sidebar.html id ↔ setting key parity — each of the six switch keys must

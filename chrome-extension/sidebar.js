@@ -345,6 +345,24 @@ function renderLensPreview() {
   renderOtherPreview(otherPreviewEl, cachedSamples && cachedSamples.other, otherVal);
 }
 
+// A figure the metrics module returns as null, such as the rounding error of a
+// dataset of zeros, draws blank.
+function metricPairText(pair, decimals) {
+  if (pair.original === null || pair.simplified === null) return '';
+  return pair.original.toFixed(decimals) + ' → ' + pair.simplified.toFixed(decimals);
+}
+
+// record is a metrics record from the metrics module, or null for no figures.
+function drawLensMetrics(record) {
+  const roundingError = record && record.roundingError !== null
+    ? (record.roundingError * 100).toFixed(1) + '%' : '';
+  document.getElementById('roundingErrorValue').textContent = roundingError;
+  document.getElementById('distinctValuesValue').textContent =
+    record ? metricPairText(record.distinctValues, 0) : '';
+  document.getElementById('significantDigitsValue').textContent =
+    record ? metricPairText(record.significantDigits, 1) : '';
+}
+
 // Send one redraw read and redraw the sidebar from its answer. With no
 // answer, which means no content script on the tab, the sidebar shows the
 // shipped defaults, unbound. The bound state follows the samples alone, and
