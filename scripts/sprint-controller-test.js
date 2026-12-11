@@ -437,8 +437,8 @@ const progress = (elapsed) => [
   '### Progress',
   '',
   `- Total elapsed: ${elapsed}.`,
-  '- Since the last halt issue closed: 4 of 6 coding sessions and 1 of 3 replans. At either cap the sprint halts for review.',
-  '- Usage-limit halts the sprint controller closed by itself: 0 of 3. After that, a person closes each one.',
+  '- Since the sprint started or the last "Sprint halted: s" issue closed: 4 of 6 coding sessions and 1 of 3 replans. At either cap the sprint halts for review.',
+  '- Closed halts for the 5-hour usage limit, since the sprint started: 0 of 3. After that, a person closes each one.',
   '',
 ];
 expectEqual('two tasks, one merged after a retry and one ready: linked names, time and sessions under the merged one, the fills, and the Progress, Pull requests, and Legend sections',
@@ -517,6 +517,12 @@ expectEqual('a task done by a no-change result: time, session, and "no change" u
     '',
     ...LEGEND,
   ].join('\n'));
+
+expectEqual('a task pull request and no plan pull request: the task pull request alone under Pull requests',
+  dashboardBody('o/r', 's', [task('a')], new Map([['a', 'progress']]), {
+    tasks: new Map([['a', { elapsedMs: MINUTE, sessions: [], pull: 11, noChange: false }]]), limits: LIMITS, planPull: null, elapsedMs: MINUTE,
+  }).includes(['### Pull requests', '', '- a: #11', '', '### Legend'].join('\n')),
+  true);
 
 // ## Sprint dashboard node of one task
 // Each row: the task's state, its facts, its node's text, and its fill, or
