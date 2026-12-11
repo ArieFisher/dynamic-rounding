@@ -1002,6 +1002,122 @@ const SINGLE_READ_SAMPLES = {
   }
 })();
 
+// --- sidebar: lens metrics redraw ---
+//
+// The section draws the figures from the redraw read's answer and from the
+// lens metrics notice, and an unbound sidebar shows blank values.
+
+const LENS_METRICS_VALUE_IDS =
+  ['roundingErrorValue', 'distinctValuesValue', 'significantDigitsValue'];
+const LENS_METRICS_FIGURES = {
+  roundingError: 0.043,
+  distinctValues: { original: 9, simplified: 5 },
+  significantDigits: { original: 7, simplified: 1.7 },
+};
+const LENS_METRICS_FIGURE_TEXT = ['4.3%', '9 → 5', '7.0 → 1.7'];
+
+function shownLensMetrics(h) {
+  return LENS_METRICS_VALUE_IDS.map((id) => h.el(id).textContent);
+}
+
+(function lensMetricsRedraw_anAnswerDrawsItsFiguresAndNullBlanksThem() {
+  const h = makeIssue251SidebarHarness();
+  if (!h) {
+    eq('lens metrics redraw: source files (constants/rounding/reader/bus) present in manifest', false, true);
+    return;
+  }
+  try {
+    eq('lens metrics redraw: sidebar.js loaded with no stub gaps', h.evalError, null);
+    if (h.evalError !== null) return;
+
+    answerActiveTableRead(h, {
+      settings: Object.assign({}, DR_DEFAULTS, { enabled: true }),
+      samples: SINGLE_READ_SAMPLES,
+      maxMag: 6,
+      lensMetrics: LENS_METRICS_FIGURES,
+    });
+    h.dispatch({ topic: 'state:tableSwitched' });
+    eq('lens metrics redraw: a redraw read answer holding figures draws them in the section',
+      shownLensMetrics(h), LENS_METRICS_FIGURE_TEXT);
+
+    answerActiveTableRead(h, {
+      settings: Object.assign({}, DR_DEFAULTS, { enabled: true }),
+      samples: SINGLE_READ_SAMPLES,
+      maxMag: 6,
+      lensMetrics: null,
+    });
+    h.dispatch({ topic: 'state:tableSwitched' });
+    eq('lens metrics redraw: a redraw read answer holding null draws blank values',
+      shownLensMetrics(h), ['', '', '']);
+  } finally {
+    h.restore();
+  }
+})();
+
+(function lensMetricsRedraw_aNoticeDrawsItsFiguresWithNoRedrawRead() {
+  const h = makeIssue251SidebarHarness();
+  if (!h) {
+    eq('lens metrics redraw: source files (constants/rounding/reader/bus) present in manifest', false, true);
+    return;
+  }
+  try {
+    eq('lens metrics redraw: sidebar.js loaded with no stub gaps', h.evalError, null);
+    if (h.evalError !== null) return;
+
+    answerActiveTableRead(h, {
+      settings: Object.assign({}, DR_DEFAULTS, { enabled: true }),
+      samples: SINGLE_READ_SAMPLES,
+      maxMag: 6,
+      lensMetrics: null,
+    });
+    h.dispatch({ topic: 'state:tableSwitched' });
+    h.tabMessages.length = 0;
+    h.dispatch({ topic: 'state:lensMetricsChanged', lensMetrics: LENS_METRICS_FIGURES });
+    eq('lens metrics redraw: a lens metrics notice draws its figures in the section',
+      shownLensMetrics(h), LENS_METRICS_FIGURE_TEXT);
+    eq('lens metrics redraw: a lens metrics notice sends no redraw read', h.tabMessages, []);
+  } finally {
+    h.restore();
+  }
+})();
+
+(function lensMetricsRedraw_anUnboundSidebarShowsBlankValues() {
+  const h = makeIssue251SidebarHarness({ pageAnswers: false });
+  if (!h) {
+    eq('lens metrics redraw: source files (constants/rounding/reader/bus) present in manifest', false, true);
+    return;
+  }
+  try {
+    eq('lens metrics redraw: sidebar.js loaded with no stub gaps', h.evalError, null);
+    if (h.evalError !== null) return;
+
+    eq('lens metrics redraw: a sidebar opened with no page answer shows blank values',
+      shownLensMetrics(h), ['', '', '']);
+
+    answerActiveTableRead(h, {
+      settings: Object.assign({}, DR_DEFAULTS, { enabled: true }),
+      samples: SINGLE_READ_SAMPLES,
+      maxMag: 6,
+      lensMetrics: LENS_METRICS_FIGURES,
+    });
+    h.dispatch({ topic: 'state:tableSwitched' });
+    eq('lens metrics redraw: an answer holding samples draws its figures',
+      shownLensMetrics(h), LENS_METRICS_FIGURE_TEXT);
+
+    answerActiveTableRead(h, {
+      settings: DR_DEFAULTS,
+      samples: null,
+      maxMag: null,
+      lensMetrics: null,
+    });
+    h.dispatch({ topic: 'state:tableSwitched' });
+    eq('lens metrics redraw: an answer with null samples blanks the values',
+      shownLensMetrics(h), ['', '', '']);
+  } finally {
+    h.restore();
+  }
+})();
+
 // sidebar.html id ↔ setting key parity — each of the six switch keys must
 // appear as id="<key>" on a checkbox <input>.
 (function sidebarSwitchKeysHaveCheckboxes() {
