@@ -1,6 +1,7 @@
 # Sprint Plan: Lens Metrics
 
 **Status:** APPROVED 2026-10-19
+**Superseded:** 2026-12-11, never built. `docs/sprint-plans/lens-metrics-foundation/sprint.md` holds the plan that replaces it.
 **Created:** 2026-10-19
 **Base branch:** main
 **Slug:** lens-metrics
