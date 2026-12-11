@@ -74,4 +74,13 @@ const DR_NUMBER = {
   getIdentifierMaskedRanges,
   findIdentifiers,
   getAddressRanges,
+
+  // metrics.js
+  roundingError,
+  distinctValues,
+  significantDigits,
+  meanSignificantDigits,
+  lensMetrics,
+  roundingErrorFellBelow,
+  lensChoice,
 };

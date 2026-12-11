@@ -1988,6 +1988,37 @@ eq('empty cell: "" stays empty', simplifyColumn([''], {}), ['']);
   }
 })();
 
+// --- Lens metrics case table (js/lens-metrics-cases.json) ---
+(function lensMetricsCaseTable() {
+  const lensMetricsCases = JSON.parse(
+    fs.readFileSync(path.join(__dirname, '..', 'js', 'lens-metrics-cases.json'), 'utf8')
+  );
+  if (!(lensMetricsCases.metrics?.length > 0 && lensMetricsCases.lensChoice?.length > 0)) {
+    eq('[lens metrics] the case table holds metrics cases and lens choice cases', false, true);
+    return;
+  }
+
+  // Twelve significant digits hold every figure the table states, and leave
+  // out the floating-point error a sum in another order can carry.
+  const toTwelveDigits = (figure) => (figure === null ? null : Number(figure.toPrecision(12)));
+  const comparable = (record) => ({
+    roundingError: toTwelveDigits(record.roundingError),
+    distinctValues: record.distinctValues,
+    significantDigits: {
+      original: toTwelveDigits(record.significantDigits.original),
+      simplified: toTwelveDigits(record.significantDigits.simplified),
+    },
+  });
+
+  for (const c of lensMetricsCases.metrics) {
+    const pairs = c.originals.map((original, i) => ({ original, simplified: c.simplified[i] }));
+    eq(`[lens metrics] ${c.description}`, comparable(lensMetrics(pairs)), comparable(c.expected));
+  }
+  for (const c of lensMetricsCases.lensChoice) {
+    eq(`[lens choice] ${c.description}`, lensChoice(c.coarse, c.fine), c.expected);
+  }
+})();
+
 // =============================================================================
 // One currency list
 // =============================================================================

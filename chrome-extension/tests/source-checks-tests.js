@@ -26,7 +26,7 @@
       'lib/dr-number/rounding.js', 'lib/dr-number/reader.js',
       'lib/dr-number/settings.js', 'lib/dr-number/numbers-in-text.js',
       'lib/dr-number/dates.js', 'lib/dr-number/write-back.js',
-      'lib/dr-number/identifiers.js',
+      'lib/dr-number/identifiers.js', 'lib/dr-number/metrics.js',
       'lib/dr-number/index.js',
       'lib/dr-table/cells.js', 'lib/dr-table/adapters.js',
       'lib/dr-table/classify.js', 'lib/dr-table/detect.js', 'lib/dr-table/index.js',
@@ -987,7 +987,7 @@ checkIndexDeclaresOnlyPackageObject('dr-number', 'DR_NUMBER');
 
 checkPackageObjectMatchesDeclarations('dr-number', 'DR_NUMBER',
   ['rounding.js', 'reader.js', 'settings.js', 'numbers-in-text.js', 'dates.js', 'write-back.js',
-    'identifiers.js']);
+    'identifiers.js', 'metrics.js']);
 
 // ---------------------------------------------------------------------------
 // The lib/dr-table package (cells.js, adapters.js, classify.js, detect.js,
