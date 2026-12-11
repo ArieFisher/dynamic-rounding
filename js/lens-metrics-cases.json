@@ -1,0 +1,700 @@
+{
+  "metrics": [
+    {
+      "description": "an empty list has no rounding error and no significant digits",
+      "originals": [],
+      "simplified": [],
+      "expected": {
+        "roundingError": null,
+        "distinctValues": {
+          "original": 0,
+          "simplified": 0
+        },
+        "significantDigits": {
+          "original": null,
+          "simplified": null
+        }
+      }
+    },
+    {
+      "description": "a list of zeros has no rounding error, and 0 counts as one significant digit",
+      "originals": [
+        0,
+        0
+      ],
+      "simplified": [
+        0,
+        0
+      ],
+      "expected": {
+        "roundingError": null,
+        "distinctValues": {
+          "original": 1,
+          "simplified": 1
+        },
+        "significantDigits": {
+          "original": 1,
+          "simplified": 1
+        }
+      }
+    },
+    {
+      "description": "0 has 1 significant digit",
+      "originals": [
+        0
+      ],
+      "simplified": [
+        0
+      ],
+      "expected": {
+        "roundingError": null,
+        "distinctValues": {
+          "original": 1,
+          "simplified": 1
+        },
+        "significantDigits": {
+          "original": 1,
+          "simplified": 1
+        }
+      }
+    },
+    {
+      "description": "1,005 has 4 significant digits, a zero inside the run counting",
+      "originals": [
+        1005
+      ],
+      "simplified": [
+        1000
+      ],
+      "expected": {
+        "roundingError": 0.004975124378109453,
+        "distinctValues": {
+          "original": 1,
+          "simplified": 1
+        },
+        "significantDigits": {
+          "original": 4,
+          "simplified": 1
+        }
+      }
+    },
+    {
+      "description": "4,200,000 has 2 significant digits, trailing zeros left out",
+      "originals": [
+        4200000
+      ],
+      "simplified": [
+        4000000
+      ],
+      "expected": {
+        "roundingError": 0.047619047619047616,
+        "distinctValues": {
+          "original": 1,
+          "simplified": 1
+        },
+        "significantDigits": {
+          "original": 2,
+          "simplified": 1
+        }
+      }
+    },
+    {
+      "description": "0.25 has 2 significant digits, leading zeros left out",
+      "originals": [
+        0.25
+      ],
+      "simplified": [
+        0.25
+      ],
+      "expected": {
+        "roundingError": 0,
+        "distinctValues": {
+          "original": 1,
+          "simplified": 1
+        },
+        "significantDigits": {
+          "original": 2,
+          "simplified": 2
+        }
+      }
+    },
+    {
+      "description": "a value already round has no rounding error",
+      "originals": [
+        4200000
+      ],
+      "simplified": [
+        4200000
+      ],
+      "expected": {
+        "roundingError": 0,
+        "distinctValues": {
+          "original": 1,
+          "simplified": 1
+        },
+        "significantDigits": {
+          "original": 2,
+          "simplified": 2
+        }
+      }
+    },
+    {
+      "description": "negatives count their size, not their sign",
+      "originals": [
+        -1234,
+        -567
+      ],
+      "simplified": [
+        -1000,
+        -550
+      ],
+      "expected": {
+        "roundingError": 0.1393670183231538,
+        "distinctValues": {
+          "original": 2,
+          "simplified": 2
+        },
+        "significantDigits": {
+          "original": 3.5,
+          "simplified": 1.5
+        }
+      }
+    },
+    {
+      "description": "decimals count every digit after the decimal mark",
+      "originals": [
+        0.25,
+        3.14159
+      ],
+      "simplified": [
+        0.25,
+        3
+      ],
+      "expected": {
+        "roundingError": 0.041747381021880595,
+        "distinctValues": {
+          "original": 2,
+          "simplified": 2
+        },
+        "significantDigits": {
+          "original": 4,
+          "simplified": 1.5
+        }
+      }
+    },
+    {
+      "description": "20 beside 20.0 is one distinct value",
+      "originals": [
+        20,
+        20.0
+      ],
+      "simplified": [
+        20,
+        20
+      ],
+      "expected": {
+        "roundingError": 0,
+        "distinctValues": {
+          "original": 1,
+          "simplified": 1
+        },
+        "significantDigits": {
+          "original": 1,
+          "simplified": 1
+        }
+      }
+    },
+    {
+      "description": "20 beside -20 is two distinct values",
+      "originals": [
+        20,
+        -20
+      ],
+      "simplified": [
+        20,
+        -20
+      ],
+      "expected": {
+        "roundingError": 0,
+        "distinctValues": {
+          "original": 2,
+          "simplified": 2
+        },
+        "significantDigits": {
+          "original": 1,
+          "simplified": 1
+        }
+      }
+    },
+    {
+      "description": "a value that rounds to 0 counts its whole size as rounding error",
+      "originals": [
+        0.4,
+        2
+      ],
+      "simplified": [
+        0,
+        2
+      ],
+      "expected": {
+        "roundingError": 0.16666666666666669,
+        "distinctValues": {
+          "original": 2,
+          "simplified": 2
+        },
+        "significantDigits": {
+          "original": 1,
+          "simplified": 1
+        }
+      }
+    },
+    {
+      "description": "worked dataset 1900000; 2050000; 1900000; 3400000; 7350000; 7150000 at -0.25",
+      "originals": [
+        1900000,
+        2050000,
+        1900000,
+        3400000,
+        7350000,
+        7150000
+      ],
+      "simplified": [
+        2000000,
+        2000000,
+        2000000,
+        3500000,
+        7250000,
+        7250000
+      ],
+      "expected": {
+        "roundingError": 0.023157894736842106,
+        "distinctValues": {
+          "original": 5,
+          "simplified": 3
+        },
+        "significantDigits": {
+          "original": 2.5,
+          "simplified": 1.8333333333333333
+        }
+      }
+    }
+  ],
+  "lensChoice": [
+    {
+      "description": "worked dataset 1900000; 2050000; 1900000; 3400000; 7350000; 7150000: condition 1, first branch: fewer distinct values and a lower rounding error",
+      "coarse": {
+        "roundingError": 0.02736842105263158,
+        "distinctValues": {
+          "original": 5,
+          "simplified": 4
+        },
+        "significantDigits": {
+          "original": 2.5,
+          "simplified": 1.3333333333333333
+        }
+      },
+      "fine": {
+        "roundingError": 0.023157894736842106,
+        "distinctValues": {
+          "original": 5,
+          "simplified": 3
+        },
+        "significantDigits": {
+          "original": 2.5,
+          "simplified": 1.8333333333333333
+        }
+      },
+      "expected": -0.25
+    },
+    {
+      "description": "worked dataset 9050000; 1350000; 8950000; 8750000; 9950000: condition 1, second branch: more distinct values and a rounding error that fell by more than 50%",
+      "coarse": {
+        "roundingError": 0.01445466491458607,
+        "distinctValues": {
+          "original": 5,
+          "simplified": 3
+        },
+        "significantDigits": {
+          "original": 3,
+          "simplified": 1.2
+        }
+      },
+      "fine": {
+        "roundingError": 0.006570302233902759,
+        "distinctValues": {
+          "original": 5,
+          "simplified": 4
+        },
+        "significantDigits": {
+          "original": 3,
+          "simplified": 1.8
+        }
+      },
+      "expected": -0.25
+    },
+    {
+      "description": "worked dataset 7050000; 6250000; 5200000; 5300000: condition 2: significant digits below 3, fewer distinct values, and a rounding error that fell by more than 70%",
+      "coarse": {
+        "roundingError": 0.029411764705882353,
+        "distinctValues": {
+          "original": 4,
+          "simplified": 4
+        },
+        "significantDigits": {
+          "original": 2.5,
+          "simplified": 1.5
+        }
+      },
+      "fine": {
+        "roundingError": 0.0063025210084033615,
+        "distinctValues": {
+          "original": 4,
+          "simplified": 3
+        },
+        "significantDigits": {
+          "original": 2.5,
+          "simplified": 2.5
+        }
+      },
+      "expected": -0.25
+    },
+    {
+      "description": "worked dataset 4236000; 1813000; 962000; 7451000; 3120000: equal distinct values",
+      "coarse": {
+        "roundingError": 0.034353315891252414,
+        "distinctValues": {
+          "original": 5,
+          "simplified": 5
+        },
+        "significantDigits": {
+          "original": 3.6,
+          "simplified": 1.4
+        }
+      },
+      "fine": {
+        "roundingError": 0.014674098509839608,
+        "distinctValues": {
+          "original": 5,
+          "simplified": 5
+        },
+        "significantDigits": {
+          "original": 3.6,
+          "simplified": 2.2
+        }
+      },
+      "expected": -0.5
+    },
+    {
+      "description": "worked dataset 1000000; 2000000; 3000000: no rounding error to fall",
+      "coarse": {
+        "roundingError": 0,
+        "distinctValues": {
+          "original": 3,
+          "simplified": 3
+        },
+        "significantDigits": {
+          "original": 1,
+          "simplified": 1
+        }
+      },
+      "fine": {
+        "roundingError": 0,
+        "distinctValues": {
+          "original": 3,
+          "simplified": 3
+        },
+        "significantDigits": {
+          "original": 1,
+          "simplified": 1
+        }
+      },
+      "expected": -0.5
+    },
+    {
+      "description": "worked dataset 3253708; 3336949; 2763708; 2817035; 2301846; 2229385; 1541236; 1521116; 1457295: condition 2, nine values",
+      "coarse": {
+        "roundingError": 0.06413995707718087,
+        "distinctValues": {
+          "original": 9,
+          "simplified": 5
+        },
+        "significantDigits": {
+          "original": 7,
+          "simplified": 1.6666666666666667
+        }
+      },
+      "fine": {
+        "roundingError": 0.01644111909192783,
+        "distinctValues": {
+          "original": 9,
+          "simplified": 4
+        },
+        "significantDigits": {
+          "original": 7,
+          "simplified": 2.6666666666666665
+        }
+      },
+      "expected": -0.25
+    },
+    {
+      "description": "equal distinct values, with a large fall in rounding error, is -0.5",
+      "coarse": {
+        "roundingError": 0.05,
+        "distinctValues": {
+          "original": 4,
+          "simplified": 4
+        },
+        "significantDigits": {
+          "original": 3,
+          "simplified": 1
+        }
+      },
+      "fine": {
+        "roundingError": 0.001,
+        "distinctValues": {
+          "original": 4,
+          "simplified": 4
+        },
+        "significantDigits": {
+          "original": 3,
+          "simplified": 1.5
+        }
+      },
+      "expected": -0.5
+    },
+    {
+      "description": "a rounding error at -0.5 of 0 cannot fall, so fewer distinct values alone is -0.5",
+      "coarse": {
+        "roundingError": 0,
+        "distinctValues": {
+          "original": 3,
+          "simplified": 3
+        },
+        "significantDigits": {
+          "original": 1,
+          "simplified": 1
+        }
+      },
+      "fine": {
+        "roundingError": 0,
+        "distinctValues": {
+          "original": 3,
+          "simplified": 2
+        },
+        "significantDigits": {
+          "original": 1,
+          "simplified": 1
+        }
+      },
+      "expected": -0.5
+    },
+    {
+      "description": "a rounding error at -0.5 of none cannot fall, so fewer distinct values alone is -0.5",
+      "coarse": {
+        "roundingError": null,
+        "distinctValues": {
+          "original": 3,
+          "simplified": 3
+        },
+        "significantDigits": {
+          "original": 1,
+          "simplified": 1
+        }
+      },
+      "fine": {
+        "roundingError": null,
+        "distinctValues": {
+          "original": 3,
+          "simplified": 2
+        },
+        "significantDigits": {
+          "original": 1,
+          "simplified": 1
+        }
+      },
+      "expected": -0.5
+    },
+    {
+      "description": "an empty dataset is -0.5",
+      "coarse": {
+        "roundingError": null,
+        "distinctValues": {
+          "original": 0,
+          "simplified": 0
+        },
+        "significantDigits": {
+          "original": null,
+          "simplified": null
+        }
+      },
+      "fine": {
+        "roundingError": null,
+        "distinctValues": {
+          "original": 0,
+          "simplified": 0
+        },
+        "significantDigits": {
+          "original": null,
+          "simplified": null
+        }
+      },
+      "expected": -0.5
+    },
+    {
+      "description": "significant digits at -0.25 of exactly 2, fewer distinct values, and a fall of exactly 70% is -0.5",
+      "coarse": {
+        "roundingError": 0.5,
+        "distinctValues": {
+          "original": 5,
+          "simplified": 4
+        },
+        "significantDigits": {
+          "original": 3,
+          "simplified": 1.5
+        }
+      },
+      "fine": {
+        "roundingError": 0.15,
+        "distinctValues": {
+          "original": 5,
+          "simplified": 3
+        },
+        "significantDigits": {
+          "original": 3,
+          "simplified": 2
+        }
+      },
+      "expected": -0.5
+    },
+    {
+      "description": "significant digits at -0.25 of exactly 2, fewer distinct values, and a fall of more than 70% is -0.25",
+      "coarse": {
+        "roundingError": 0.5,
+        "distinctValues": {
+          "original": 5,
+          "simplified": 4
+        },
+        "significantDigits": {
+          "original": 3,
+          "simplified": 1.5
+        }
+      },
+      "fine": {
+        "roundingError": 0.149,
+        "distinctValues": {
+          "original": 5,
+          "simplified": 3
+        },
+        "significantDigits": {
+          "original": 3,
+          "simplified": 2
+        }
+      },
+      "expected": -0.25
+    },
+    {
+      "description": "significant digits at -0.25 of 3, fewer distinct values, and a fall of more than 70% is -0.5",
+      "coarse": {
+        "roundingError": 0.5,
+        "distinctValues": {
+          "original": 5,
+          "simplified": 4
+        },
+        "significantDigits": {
+          "original": 3,
+          "simplified": 1.5
+        }
+      },
+      "fine": {
+        "roundingError": 0.1,
+        "distinctValues": {
+          "original": 5,
+          "simplified": 3
+        },
+        "significantDigits": {
+          "original": 3,
+          "simplified": 3
+        }
+      },
+      "expected": -0.5
+    },
+    {
+      "description": "more distinct values and a fall of exactly 50% is -0.5",
+      "coarse": {
+        "roundingError": 0.5,
+        "distinctValues": {
+          "original": 5,
+          "simplified": 3
+        },
+        "significantDigits": {
+          "original": 3,
+          "simplified": 1.2
+        }
+      },
+      "fine": {
+        "roundingError": 0.25,
+        "distinctValues": {
+          "original": 5,
+          "simplified": 4
+        },
+        "significantDigits": {
+          "original": 3,
+          "simplified": 1.8
+        }
+      },
+      "expected": -0.5
+    },
+    {
+      "description": "fewer distinct values and an equal rounding error is -0.5",
+      "coarse": {
+        "roundingError": 0.02,
+        "distinctValues": {
+          "original": 5,
+          "simplified": 4
+        },
+        "significantDigits": {
+          "original": 3,
+          "simplified": 1.2
+        }
+      },
+      "fine": {
+        "roundingError": 0.02,
+        "distinctValues": {
+          "original": 5,
+          "simplified": 3
+        },
+        "significantDigits": {
+          "original": 3,
+          "simplified": 1.8
+        }
+      },
+      "expected": -0.5
+    },
+    {
+      "description": "significant digits at -0.25 of exactly 2, fewer distinct values, and a lower rounding error is -0.5",
+      "coarse": {
+        "roundingError": 0.02,
+        "distinctValues": {
+          "original": 5,
+          "simplified": 4
+        },
+        "significantDigits": {
+          "original": 3,
+          "simplified": 1.5
+        }
+      },
+      "fine": {
+        "roundingError": 0.019,
+        "distinctValues": {
+          "original": 5,
+          "simplified": 3
+        },
+        "significantDigits": {
+          "original": 3,
+          "simplified": 2
+        }
+      },
+      "expected": -0.5
+    }
+  ]
+}
