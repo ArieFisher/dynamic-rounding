@@ -478,7 +478,10 @@ function planPass(s, caps, actions) {
     dispatch('replan', null, s.planVersion + 1, replanBranch);
   }
 
-  // 2. Open task pull requests.
+  // 2. Open task pull requests. A conflict or retry session that published
+  // nothing did not work on the pull request, so it runs again; the stalled
+  // test bounds the repeats.
+  const publishedRuns = s.runs.filter((r) => r.published);
   const holding = new Set();
   for (const pull of s.open) {
     const branch = readBranch(pull.head);
@@ -493,14 +496,14 @@ function planPass(s, caps, actions) {
     if (pull.mergeableState === 'dirty') {
       // A task closed here runs again in step 3, unless it reached its
       // attempt cap, where step 3 opens a plan-change issue.
-      if (runsOf(task, 'conflict') === 0) {
+      if (runsOf(task, 'conflict', publishedRuns) === 0) {
         dispatch('conflict', task, task.planVersion, pull.head);
       } else {
         closeFailed(pull, 'Conflicts with main after a conflict session, so the task runs again from main.');
         holding.delete(task.id);
       }
     } else if (pull.failed) {
-      const retried = s.runs.some((r) => r.task === task.id && r.mode === 'retry' && r.created >= pull.created);
+      const retried = publishedRuns.some((r) => r.task === task.id && r.mode === 'retry' && r.created >= pull.created);
       if (!retried) {
         dispatch('retry', task, task.planVersion, pull.head);
       } else {
