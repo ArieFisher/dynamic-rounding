@@ -239,10 +239,10 @@ function elapsedText(ms) {
 
 // The sprint session workflow writes session-stats.json from the session's
 // runner, which runs any command, so only a known mode, an integer turn
-// count, a duration, one subtype value, model names in MODEL_NAME that do not
-// read as a web address, and one EFFORTS value reach the line. At most MAX_MODELS names show: a session
-// runs on its main model and on few others for subagents (estimate), and
-// the cap bounds the line. A session under a minute shows 1 minute. Null
+// count, a duration, one subtype value, model names in MODEL_NAME that do
+// not read as a web address, and one EFFORTS value reach the line. At most
+// MAX_MODELS names show: a session runs on its main model and on few others
+// for subagents (estimate), and the cap bounds the line. A session under a minute shows 1 minute. Null
 // when the stats hold no turn count and duration.
 const MODEL_NAME = /^(?![Ww][Ww][Ww]\.)(?!.*:\/\/)[A-Za-z0-9._/:-]{1,100}$/;
 const MAX_MODELS = 5;
@@ -313,11 +313,15 @@ function dashboardBody(repo, slug, tasks, states, facts) {
 }
 
 // Reads the run-name the session workflow gives each run. A replan run
-// carries `-` for its task.
+// carries `-` for its task. A run-name with no agent comes from a run started
+// before the workflow took an agent, when every session ran on Claude Code.
+// The agent is read from the run, not from agentOf: a replan that adds or
+// removes a task changes agentOf's answer for the tasks after it.
 function parseRunTitle(title, slug) {
-  const match = /^sprint (\S+) (\S+) (\S+) v([1-9][0-9]*)$/.exec(title);
-  if (!match || match[1] !== slug || !MODES.includes(match[2])) return null;
-  return { mode: match[2], task: match[3], planVersion: Number(match[4]) };
+  const match = /^sprint (\S+) (\S+) (\S+) v([1-9][0-9]*)(?: (\S+))?$/.exec(title);
+  const agent = match && (match[5] || AGENTS[0]);
+  if (!match || match[1] !== slug || !MODES.includes(match[2]) || !AGENTS.includes(agent)) return null;
+  return { mode: match[2], task: match[3], planVersion: Number(match[4]), agent };
 }
 
 // The unchecked boxes under a pull request body's `## Manual tests`.
@@ -395,7 +399,7 @@ function planPass(s, caps, actions) {
   // hide a cause that stops one agent alone, such as an empty DeepInfra
   // balance.
   const lastFinishedOn = (agent) => counted
-    .filter((r) => outcome(r) !== 'running' && agentOf(s.tasks, r.mode, r.task) === agent).sort(byStart).slice(-caps.stalled);
+    .filter((r) => outcome(r) !== 'running' && r.agent === agent).sort(byStart).slice(-caps.stalled);
   const lastFinished = AGENTS.map(lastFinishedOn).find((runs) => runs.length === caps.stalled
     && runs.every((r) => outcome(r) === 'none')
     && new Set(runs.map((r) => (r.mode === 'replan' ? 'replan' : r.task))).size >= 2);
@@ -405,7 +409,7 @@ function planPass(s, caps, actions) {
     if (dispatched >= caps.perPass) return false;
     if (stalled) {
       const list = lastFinished.map((r) => `- ${r.mode === 'replan' ? 'replan' : `${r.mode} ${r.task}`}: ${r.url}`).join('\n');
-      throw new Halt(`The last ${caps.stalled} sprint sessions on one agent published nothing, across more than one task, so a cause outside the plan, such as an expired Claude sign-in or an empty DeepInfra balance, may stop every session on one agent:\n${list}\n\nClose this issue once the cause is fixed.`);
+      throw new Halt(`The last ${caps.stalled} sprint sessions on ${lastFinished[0].agent} published nothing, across more than one task, so a cause outside the plan, such as an expired Claude sign-in or an empty DeepInfra balance, may stop every session on that agent:\n${list}\n\nClose this issue once the cause is fixed.`);
     }
     if (mode !== 'replan' && sessions >= sessionCap) {
       throw new Halt(`Sprint sessions in run, retry, or conflict mode: ${sessions}, the cap for ${s.tasks.length} tasks. Close this issue to allow ${sessionCap} more.`);

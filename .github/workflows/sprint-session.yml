@@ -5,7 +5,7 @@ name: Sprint session
 # comment of scripts/sprint-controller.js holds which agent runs each
 # session. scripts/sprint-controller-test.js checks that the sprint
 # controller reads this run-name back.
-run-name: sprint ${{ inputs.sprint }} ${{ inputs.mode }} ${{ inputs.task || '-' }} v${{ inputs.plan_version }}
+run-name: sprint ${{ inputs.sprint }} ${{ inputs.mode }} ${{ inputs.task || '-' }} v${{ inputs.plan_version }} ${{ inputs.agent }}
 
 on:
   workflow_dispatch:
@@ -199,9 +199,10 @@ jobs:
           cat "$RUNNER_TEMP/session.jsonl"
           exit "$status"
 
-      # The JSON result holds the last turn alone. A session can end on a
-      # later short turn, such as a timer it set firing after its work is
-      # done, so the session also writes its own summary to a file.
+      # Claude Code's JSON result holds the last turn alone, and a session can
+      # end on a later short turn, such as a timer it set firing after its
+      # work is done. opencode's output holds every event, line by line. So
+      # the session also writes its own summary to a file.
       - name: Print the session's summary
         if: ${{ !cancelled() }}
         run: |

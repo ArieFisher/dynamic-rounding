@@ -43,7 +43,7 @@ const T = Date.parse('2026-12-07T14:00:00Z');
 const MINUTE = 60000;
 const merged = (head, fields = {}) => ({ number: 1, head, body: '', labels: [], mergedAt: T + 30 * MINUTE, ...fields });
 const pull = (head, fields = {}) => ({ number: 7, head, created: 5, nodeId: 'N7', draft: false, autoMerge: true, mergeableState: 'blocked', failed: false, ...fields });
-const run = (taskId, mode = 'run', fields = {}) => ({ mode, task: taskId, planVersion: 1, active: false, created: 10, published: false, ...fields });
+const run = (taskId, mode = 'run', fields = {}) => ({ mode, task: taskId, planVersion: 1, agent: 'claude', active: false, created: 10, published: false, ...fields });
 const issueFor = (taskId, created, closed = null) => ({ task: taskId, created, closed });
 // An open plan-change issue that names no task of the sprint.
 const PLAN_CHANGE = issueFor(null, 5);
@@ -80,7 +80,7 @@ const C1 = 'feature/s-c-v1';
 
 // ## Actions of one controller pass
 // Three finished sessions on Claude Code across tasks a and c that published
-// nothing. Task b runs on opencode.
+// nothing.
 const runUrl = (n) => ({ url: `https://github.com/o/r/actions/runs/${n}` });
 const STALLED_RUNS = [run('a', 'run', { created: 10, ...runUrl(1) }), run('c', 'run', { created: 11, ...runUrl(2) }), run('a', 'run', { created: 12, ...runUrl(3) })];
 const STALLED = { tasks: [task('a'), task('b'), task('c')], runs: STALLED_RUNS };
@@ -109,10 +109,12 @@ const PASS_CASES = [
   ['two such sessions and a running one: no halt',
     state({ ...STALLED, runs: [...STALLED_RUNS.slice(1), run('c', 'run', { created: 13, active: true })] }), [`dispatch run a ${A1}`, `dispatch run b ${B1}`]],
   ['three such sessions on opencode between sessions on Claude Code that published: halt',
-    state({ tasks: [task('a'), task('b'), task('c'), task('d')], runs: [run('b', 'run', { created: 10 }), run('a', 'run', { created: 11, published: true }),
-      run('d', 'run', { created: 12 }), run('c', 'run', { created: 13, published: true }), run('b', 'run', { created: 14 })] }), ['halt']],
-  ['three such sessions, one on each agent: no halt',
-    state({ ...STALLED, runs: [run('a', 'run', { created: 10 }), run('b', 'run', { created: 11 }), run('c', 'run', { created: 12 })] }),
+    state({ tasks: [task('a'), task('b'), task('c'), task('d')], runs: [run('b', 'run', { created: 10, agent: 'opencode' }), run('a', 'run', { created: 11, published: true }),
+      run('d', 'run', { created: 12, agent: 'opencode' }), run('c', 'run', { created: 13, published: true }), run('b', 'run', { created: 14, agent: 'opencode' })] }), ['halt']],
+  ['three such sessions on opencode, tasks since renumbered by a replan: halt',
+    state({ ...STALLED, runs: STALLED_RUNS.map((r) => ({ ...r, agent: 'opencode' })) }), ['halt']],
+  ['three such sessions, not all on one agent: no halt',
+    state({ ...STALLED, runs: [run('a', 'run', { created: 10 }), run('b', 'run', { created: 11, agent: 'opencode' }), run('c', 'run', { created: 12 })] }),
     [`dispatch run a ${A1}`, `dispatch run b ${B1}`, `dispatch run c ${C1}`]],
   ['three such sessions across a task and a replan: halt',
     state({ runs: [run('a', 'run', { created: 10 }), run('-', 'replan', { created: 11 }), run('a', 'run', { created: 12 })] }), ['halt']],
@@ -382,7 +384,7 @@ for (const [name, body, opened, expected] of RESET_CASES) expectEqual(name, five
 
 // ## Halt issue text for stalled sessions
 expectEqual('stalled halt: lists each session with its run', stalledHalt().reason,
-  'The last 3 sprint sessions on one agent published nothing, across more than one task, so a cause outside the plan, such as an expired Claude sign-in or an empty DeepInfra balance, may stop every session on one agent:\n'
+  'The last 3 sprint sessions on claude published nothing, across more than one task, so a cause outside the plan, such as an expired Claude sign-in or an empty DeepInfra balance, may stop every session on that agent:\n'
   + '- run a: https://github.com/o/r/actions/runs/1\n- run c: https://github.com/o/r/actions/runs/2\n- run a: https://github.com/o/r/actions/runs/3\n\n'
   + 'Close this issue once the cause is fixed.');
 expectEqual('stalled halt: no reset read', fiveHourReset(stalledHalt().reason, OPENED), null);
@@ -650,10 +652,14 @@ if (!runName) {
 } else {
   const fill = (inputs) => runName[1].replace(/\$\{\{ inputs\.(\w+)( \|\| '-')? \}\}/g, (_, key, dash) => inputs[key] || (dash ? '-' : ''));
   const TITLE_CASES = [
-    ['task run: mode, task, version', fill({ sprint: 's', mode: 'retry', task: 'a-b', plan_version: '2' }), 's', { mode: 'retry', task: 'a-b', planVersion: 2 }],
-    ['replan run with no task: dash', fill({ sprint: 's', mode: 'replan', task: '', plan_version: '3' }), 's', { mode: 'replan', task: '-', planVersion: 3 }],
-    ['other sprint: null', fill({ sprint: 't', mode: 'run', task: 'a', plan_version: '1' }), 's', null],
-    ['unknown mode: null', 'sprint s fix a v1', 's', null],
+    ['task run: mode, task, version, agent', fill({ sprint: 's', mode: 'retry', task: 'a-b', plan_version: '2', agent: 'opencode' }), 's',
+      { mode: 'retry', task: 'a-b', planVersion: 2, agent: 'opencode' }],
+    ['replan run with no task: dash', fill({ sprint: 's', mode: 'replan', task: '', plan_version: '3', agent: 'claude' }), 's',
+      { mode: 'replan', task: '-', planVersion: 3, agent: 'claude' }],
+    ['run started before the agent input: Claude Code', 'sprint s run a v1', 's', { mode: 'run', task: 'a', planVersion: 1, agent: 'claude' }],
+    ['other sprint: null', fill({ sprint: 't', mode: 'run', task: 'a', plan_version: '1', agent: 'claude' }), 's', null],
+    ['unknown mode: null', 'sprint s fix a v1 claude', 's', null],
+    ['unknown agent: null', 'sprint s run a v1 other', 's', null],
   ];
   for (const [name, title, slug, expected] of TITLE_CASES) expectEqual(name, parseRunTitle(title, slug), expected);
 }
@@ -1047,7 +1053,7 @@ function workflowInputs(file) {
     [runsPage]: {
       workflow_runs: [
         runAt(1, 'sprint s run a v1', 'completed', 'success', '2026-12-07T14:30:00Z'),
-        runAt(2, 'sprint s run b v1', 'completed', 'failure', '2026-12-07T14:31:00Z'),
+        runAt(2, 'sprint s run b v1 opencode', 'completed', 'failure', '2026-12-07T14:31:00Z'),
         runAt(3, 'sprint s replan - v2', 'completed', 'cancelled', '2026-12-07T14:32:00Z'),
         runAt(4, 'sprint s run c v1', 'in_progress', null, '2026-12-07T14:33:00Z'),
         runAt(6, 'sprint t run a v1', 'completed', 'success', '2026-12-07T14:34:00Z'),
@@ -1056,9 +1062,9 @@ function workflowInputs(file) {
   });
   const readRuns = await sessionRuns(runsGh, 's', T);
   expectEqual('session runs: published from the run\'s success alone; other sprint dropped',
-    readRuns.map((r) => [r.task, r.mode, r.active, r.published, r.url]),
-    [['a', 'run', false, true, 'https://github.com/o/r/actions/runs/1'], ['b', 'run', false, false, 'https://github.com/o/r/actions/runs/2'],
-      ['-', 'replan', false, false, 'https://github.com/o/r/actions/runs/3'], ['c', 'run', true, false, 'https://github.com/o/r/actions/runs/4']]);
+    readRuns.map((r) => [r.task, r.mode, r.agent, r.active, r.published, r.url]),
+    [['a', 'run', 'claude', false, true, 'https://github.com/o/r/actions/runs/1'], ['b', 'run', 'opencode', false, false, 'https://github.com/o/r/actions/runs/2'],
+      ['-', 'replan', 'claude', false, false, 'https://github.com/o/r/actions/runs/3'], ['c', 'run', 'claude', true, false, 'https://github.com/o/r/actions/runs/4']]);
 
   // ## No-change results read from the plan pull request
   const comment = (login, body, createdAt = '2026-12-07T15:00:00Z') => ({ user: { login }, body, created_at: createdAt });
