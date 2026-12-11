@@ -66,6 +66,8 @@ const DR_BUS = (function () {
     // The content script's topics for the sidebar. The content script has no
     // chrome.tabs, and the sidebar is an extension page.
     'state:settingsChanged': { family: STATE_CHANGE, route: ROUTE_EXTENSION_PAGES },
+    // The active table's lens metrics, after a re-apply pass changes them.
+    'state:lensMetricsChanged': { family: STATE_CHANGE, route: ROUTE_EXTENSION_PAGES },
     'state:tableActivated': { family: STATE_CHANGE, route: ROUTE_EXTENSION_PAGES },
     'state:tableSwitched': { family: STATE_CHANGE, route: ROUTE_EXTENSION_PAGES },
     'state:rangeError': { family: STATE_CHANGE, route: ROUTE_EXTENSION_PAGES },

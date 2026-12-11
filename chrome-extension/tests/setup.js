@@ -159,7 +159,8 @@ globalThis.isDataTable = isDataTable;
 globalThis.collectNumericCells = (table, options) => {
   const planned = simplifyTableCells(table, registryAdapter(table).getRows(),
     Object.assign({}, DR_DEFAULTS, options), { writes: 'none' });
-  return numericPreviewCells(planned.cells.map(({ classifiedCell }) => classifiedCell));
+  return numericCells(planned.cells.map(({ classifiedCell }) => classifiedCell))
+    .filter((cell) => cell.num !== 0);
 };
 globalThis.extractPreviewSamples = extractPreviewSamples;
 // The one currency list and what it derives, so the currency suite reads the

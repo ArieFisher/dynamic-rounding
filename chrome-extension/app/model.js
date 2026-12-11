@@ -1,8 +1,8 @@
 // Copyright (c) 2026 Arie Fisher | SPDX-License-Identifier: MIT
 
 /**
- * The application model: the active table, the error state, and the
- * registry. docs/vocabulary.md defines each.
+ * The application model: the active table and its lens metrics, the error
+ * state, and the registry. docs/vocabulary.md defines each.
  *
  * The fields are closed over, so a caller reads them through the getters and
  * changes them only through the setters below. A publishing setter updates
@@ -14,11 +14,48 @@ const DR_MODEL = (function () {
   // --- Active table ---
   let activeTable = null;
 
+  // --- The active table's lens metrics ---
+  //
+  // A redraw read stores the figures without publishing, because its answer
+  // already carries them. A re-apply pass stores them and publishes the
+  // state-change topic when they changed, because no settings notice follows a
+  // pass. The record is plain-value data, so the topic can cross to the
+  // extension's pages.
+  let activeLensMetrics = null;
+
+  function copyLensMetrics(metrics) {
+    if (!metrics) return null;
+    return {
+      roundingError: metrics.roundingError,
+      distinctValues: Object.assign({}, metrics.distinctValues),
+      significantDigits: Object.assign({}, metrics.significantDigits),
+    };
+  }
+
+  function sameLensMetrics(a, b) {
+    return JSON.stringify(a) === JSON.stringify(b);
+  }
+
+  function getActiveLensMetrics() {
+    return copyLensMetrics(activeLensMetrics);
+  }
+
+  function setActiveLensMetrics(metrics, publishes) {
+    const changed = !sameLensMetrics(activeLensMetrics, metrics);
+    activeLensMetrics = copyLensMetrics(metrics);
+    if (publishes && changed) {
+      DR_BUS.publish('state:lensMetricsChanged', { lensMetrics: copyLensMetrics(metrics) });
+    }
+  }
+
   function getActiveTable() {
     return activeTable;
   }
 
   function setActiveTable(table) {
+    // The figures belong to the active table alone, so a switch drops the
+    // previous table's.
+    if (table !== activeTable) activeLensMetrics = null;
     activeTable = table;
   }
 
@@ -176,6 +213,8 @@ const DR_MODEL = (function () {
   return {
     getActiveTable,
     setActiveTable,
+    getActiveLensMetrics,
+    setActiveLensMetrics,
     getErrorState,
     recordError,
     registerTable,
