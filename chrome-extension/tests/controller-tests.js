@@ -2442,8 +2442,9 @@ function issue328SettingsOf(table) {
 //
 // The figures come from the dataset under the table's live settings: each
 // number stretch, zero included, beside the value the shared set-aware
-// rounding function returns. The expected records below are the sprint's
-// worked datasets, computed with that function at num_top 1.
+// rounding function returns. The first two expected records are the sprint's
+// first worked dataset at both lenses; the rest are computed with that
+// function at num_top 1.
 // ===========================================================================
 
 // 1,900,000; 2,050,000; 1,900,000; 3,400,000; 7,350,000; 7,150,000.
@@ -2577,7 +2578,7 @@ const LENS_METRICS_GRID_AFTER = {
       ctx = setupVirtGrid([
         ['8584629', '100'],
         ['1234567', '200'],
-      ]);
+      ], { enabled: true });
       const { grid, pendingTimers } = ctx;
       DR_MODEL.setActiveTable(grid.wrapperEl);
       askContentScript({ topic: 'request:activeTable' });
@@ -2595,8 +2596,10 @@ const LENS_METRICS_GRID_AFTER = {
 
       eq('lens metrics: a re-apply pass changes the model figures to the new data',
         DR_MODEL.getActiveLensMetrics(), LENS_METRICS_GRID_AFTER);
-      eq('lens metrics: the burst publishes one lens metrics notice',
-        sent.filter((message) => message.topic === 'state:lensMetricsChanged').length, 1);
+      const notices = sent.filter((message) => message.topic === 'state:lensMetricsChanged');
+      eq('lens metrics: the burst publishes one lens metrics notice', notices.length, 1);
+      eq('lens metrics: the notice carries the new figures',
+        notices[0] && notices[0].lensMetrics, LENS_METRICS_GRID_AFTER);
     });
   } finally {
     restoreVirtGridGlobals(ctx);
@@ -2621,6 +2624,7 @@ const LENS_METRICS_GRID_AFTER = {
     otherTable._cells[0].childNodes[0].nodeValue = '3,253,708';
     sent.length = 0;
     reapplyRounding(otherTable);
+    eq('lens metrics: the pass on the inactive table ran', otherTable._cells[0].innerText, '3,500,000');
     eq('lens metrics: a re-apply pass on a table that is not active publishes no lens metrics notice',
       sent.filter((message) => message.topic === 'state:lensMetricsChanged').length, 0);
     eq('lens metrics: the model keeps the active table\'s figures',
