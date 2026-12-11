@@ -17,9 +17,9 @@ const DR_MODEL = (function () {
   // --- The active table's lens metrics ---
   //
   // A redraw read stores the figures without publishing, because its answer
-  // already carries them. A re-apply pass stores them and publishes the
-  // state-change topic when they changed, because no settings notice follows a
-  // pass. The record is plain-value data, so the topic can cross to the
+  // already carries them. A re-apply pass stores them and publishes the lens
+  // metrics notice when they changed, because no settings notice follows a
+  // pass. The record is plain-value data, so the notice can cross to the
   // extension's pages.
   let activeLensMetrics = null;
 

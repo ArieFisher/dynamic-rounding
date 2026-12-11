@@ -194,13 +194,10 @@ DR_BUS.respond('request:activeTable', () => {
   const current = DR_MODEL.getActiveTable();
   const active = current && revalidateTableShape(current).table;
   const settings = DR_MODEL.getTableSettings(active);
-  if (!active) {
-    DR_MODEL.setActiveLensMetrics(null);
-    return { settings, samples: null, maxMag: null, lensMetrics: null };
-  }
+  if (!active) return { settings, samples: null, maxMag: null, lensMetrics: null };
   const answer = Object.assign({ settings }, extractPreviewSamples(active));
-  // The answer already carries the figures, so the read stores them without
-  // publishing the lens metrics topic.
+  // The answer already carries the lens metrics, so the read stores them
+  // without publishing the lens metrics notice.
   DR_MODEL.setActiveLensMetrics(answer.lensMetrics);
   return answer;
 });
@@ -518,11 +515,9 @@ function resetTable(table) {
 // --- Lens preview samples and lens metrics (read by the sidebar over
 // request:activeTable) ---
 
-// The dataset: each number stretch the extension rounds in the table, with its
-// cell's trimmed text, zero included. Number stretches alone count: dates and
-// times stay out even though the ladder classifies them. The lens preview
-// leaves the zeros out, because a zero has no order of magnitude; the lens
-// metrics keep them.
+// The dataset's number cells: each number stretch the extension rounds in the
+// table, with its cell's trimmed text, zero included. Number stretches alone
+// count: dates and times stay out even though the ladder classifies them.
 function numericCells(classifiedCells) {
   const out = [];
   for (const { text, classification } of classifiedCells) {
@@ -533,16 +528,21 @@ function numericCells(classifiedCells) {
   return out;
 }
 
-// The lens metrics of one pass: each number stretch's value beside the value
-// the shared set-aware rounding function returns under the table's offsets,
-// max magnitude, and num_top. null for an empty dataset.
-function lensMetricsForPass(planned, rounding) {
-  const pairs = numericCells(planned.cells.map(({ classifiedCell }) => classifiedCell))
-    .map(({ num }) => ({
-      original: num,
-      simplified: roundValueSetAware(num, planned.maxMag,
-        rounding.offsetTop, rounding.offsetOther, rounding.numTop),
-    }));
+// The lens preview's sample pool: the dataset's number cells with the zeros
+// left out, because a zero has no order of magnitude.
+function previewPool(cells) {
+  return cells.filter((cell) => cell.num !== 0);
+}
+
+// The lens metrics of one pass: each number cell's value beside the value the
+// shared set-aware rounding function returns under the table's offsets, max
+// magnitude, and num_top. null for an empty dataset.
+function lensMetricsForPass(cells, maxMag, rounding) {
+  const pairs = cells.map(({ num }) => ({
+    original: num,
+    simplified: roundValueSetAware(num, maxMag,
+      rounding.offsetTop, rounding.offsetOther, rounding.numTop),
+  }));
   return pairs.length === 0 ? null : lensMetrics(pairs);
 }
 
@@ -562,12 +562,10 @@ function extractPreviewSamples(table) {
     writes: 'none',
   });
   const rounding = resolveRoundingSettings(liveSettings);
-  const metrics = lensMetricsForPass(planned, rounding);
-  // The lens preview's sample pool: the dataset's values with the zeros left
-  // out, because a zero has no order of magnitude.
-  const cells = numericCells(planned.cells.map(({ classifiedCell }) => classifiedCell))
-    .filter((cell) => cell.num !== 0);
-  if (cells.length === 0) {
+  const cells = numericCells(planned.cells.map(({ classifiedCell }) => classifiedCell));
+  const metrics = lensMetricsForPass(cells, planned.maxMag, rounding);
+  const previewCells = previewPool(cells);
+  if (previewCells.length === 0) {
     return { samples: { top: [], other: [] }, maxMag: null, lensMetrics: metrics };
   }
   const maxMag = planned.maxMag;
@@ -583,7 +581,7 @@ function extractPreviewSamples(table) {
   };
 
   const byMag = new Map();
-  for (const c of cells) {
+  for (const c of previewCells) {
     const mag = magnitudeOf(c.num);
     if (!byMag.has(mag)) byMag.set(mag, []);
     byMag.get(mag).push(c);
@@ -931,12 +929,14 @@ function runReapplyPass(table) {
   if (result.ms > DR_DETECTION_SETTINGS.passTargetMs) {
     DR_LOG.debug(DR_LOG.formatRow('re-apply pass', { ms: result.ms }));
   }
-  // A re-apply pass sends no settings notice, so the active table's figures
-  // reach the sidebar through their own topic. The model publishes only when
-  // they changed, and the observer collapses a burst into this one pass.
+  // A re-apply pass sends no settings notice, so the active table's lens
+  // metrics reach the sidebar on a lens metrics notice. The model publishes
+  // only when they changed, and the observer collapses a burst into this one
+  // pass.
   if (wasActive) {
+    const cells = numericCells(result.cells.map(({ classifiedCell }) => classifiedCell));
     DR_MODEL.setActiveLensMetrics(
-      lensMetricsForPass(result, resolveRoundingSettings(opts)), true);
+      lensMetricsForPass(cells, result.maxMag, resolveRoundingSettings(opts)), true);
   }
 }
 

@@ -2483,7 +2483,7 @@ const LENS_METRICS_GRID_AFTER = {
 
 // A settings apply on an off table leaves the pass that writes nothing to the
 // next redraw read, so the figures for the new lens arrive on the answer, and
-// the figures topic stays quiet: the answer already carries them.
+// the lens metrics notice stays quiet: the answer already carries them.
 (function lensMetrics_offTableRedrawAnswersTheFiguresForTheNewLens() {
   runPressFixture(({ sent }) => {
     const table = makeTablePillboxTestTable([
@@ -2503,7 +2503,7 @@ const LENS_METRICS_GRID_AFTER = {
       answer && answer.lensMetrics, LENS_METRICS_HALF);
     eq('lens metrics: the model holds the figures the answer carries',
       DR_MODEL.getActiveLensMetrics(), LENS_METRICS_HALF);
-    eq('lens metrics: the redraw read publishes no figures topic',
+    eq('lens metrics: the redraw read publishes no lens metrics notice',
       sent.filter((message) => message.topic === 'state:lensMetricsChanged').length, 0);
 
     askContentScript({ topic: 'request:applySettings',
@@ -2512,7 +2512,7 @@ const LENS_METRICS_GRID_AFTER = {
     withCreateTreeWalker(() => { answer = askContentScript({ topic: 'request:activeTable' }); });
     eq('lens metrics: the next redraw read answers the figures at -0.25',
       answer && answer.lensMetrics, LENS_METRICS_QUARTER);
-    eq('lens metrics: the second redraw read publishes no figures topic',
+    eq('lens metrics: the second redraw read publishes no lens metrics notice',
       sent.filter((message) => message.topic === 'state:lensMetricsChanged').length, 0);
   });
 })();
@@ -2568,8 +2568,8 @@ const LENS_METRICS_GRID_AFTER = {
 })();
 
 // A re-apply pass sends no settings notice, so the model publishes the figures
-// on their own topic when they change. The observer collapses a burst into one
-// pass, so a burst publishes once.
+// on the lens metrics notice when they change. The observer collapses a burst
+// into one pass, so a burst publishes once.
 (function lensMetrics_aReapplyPassPublishesOnceForABurst() {
   let ctx;
   try {
@@ -2595,7 +2595,7 @@ const LENS_METRICS_GRID_AFTER = {
 
       eq('lens metrics: a re-apply pass changes the model figures to the new data',
         DR_MODEL.getActiveLensMetrics(), LENS_METRICS_GRID_AFTER);
-      eq('lens metrics: the burst publishes one figures topic',
+      eq('lens metrics: the burst publishes one lens metrics notice',
         sent.filter((message) => message.topic === 'state:lensMetricsChanged').length, 1);
     });
   } finally {
@@ -2621,7 +2621,7 @@ const LENS_METRICS_GRID_AFTER = {
     otherTable._cells[0].childNodes[0].nodeValue = '3,253,708';
     sent.length = 0;
     reapplyRounding(otherTable);
-    eq('lens metrics: a re-apply pass on a table that is not active publishes no figures',
+    eq('lens metrics: a re-apply pass on a table that is not active publishes no lens metrics notice',
       sent.filter((message) => message.topic === 'state:lensMetricsChanged').length, 0);
     eq('lens metrics: the model keeps the active table\'s figures',
       DR_MODEL.getActiveLensMetrics(), activeFigures);
