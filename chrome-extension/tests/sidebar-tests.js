@@ -935,10 +935,12 @@ const SINGLE_READ_SAMPLES = {
   eq('section order: the Lens metrics section precedes the Advanced section',
     metricsOpen < advancedOpen && body.indexOf('</details>', metricsOpen) < advancedOpen,
     true);
-  eq('section order: the Lens metrics section starts open',
-    /<details[^>]*id="lensMetricsSection"[^>]*>/.exec(body)[0].includes(' open'), true);
+  const metricsTag = /<details[^>]*id="lensMetricsSection"[^>]*>/.exec(body)[0];
+  const advancedTag = /<details[^>]*id="advancedSection"[^>]*>/.exec(body)[0];
+  const classOf = (tag) => /class="([^"]*)"/.exec(tag)[1];
+  eq('section order: the Lens metrics section starts open', metricsTag.includes(' open'), true);
   eq('section order: the Lens metrics section is styled as the Advanced section is',
-    /<details class="advanced section" id="lensMetricsSection"/.test(body), true);
+    classOf(metricsTag), classOf(advancedTag));
   eq('section order: the switches sit inside the Advanced section',
     at('id="optionsSection"') > advancedOpen && at('id="simplifyFirstColumn"') < advancedClose,
     true);
@@ -957,8 +959,8 @@ const SINGLE_READ_SAMPLES = {
 (function lensMetricsText() {
   const sidebarSrc = fs.readFileSync(path.join(__dirname, 'sidebar.js'), 'utf8');
   const fns = ['metricPairText', 'drawLensMetrics'].map((name) =>
-    sidebarSrc.match(new RegExp('function ' + name + '\\([\\s\\S]*?\\n\\}')));
-  if (fns.some((m) => !m)) {
+    sourceBodyOf(sidebarSrc, 'function ' + name + '('));
+  if (fns.some((fn) => fn === '')) {
     eq('lens metrics text: metricPairText and drawLensMetrics are found in sidebar.js', false, true);
     return;
   }
@@ -970,7 +972,7 @@ const SINGLE_READ_SAMPLES = {
   const els = {};
   const stubDocument = { getElementById(id) { return els[id]; } };
   const drawLensMetrics = isolatedFunction('document',
-    fns.map((m) => m[0]).join('\n') + '\nreturn drawLensMetrics;')(stubDocument);
+    fns.join('\n') + '\nreturn drawLensMetrics;')(stubDocument);
   const shown = (record) => {
     VALUE_IDS.forEach((id) => { els[id] = { textContent: 'stale' }; });
     drawLensMetrics(record);

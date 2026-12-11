@@ -345,22 +345,23 @@ function renderLensPreview() {
   renderOtherPreview(otherPreviewEl, cachedSamples && cachedSamples.other, otherVal);
 }
 
-// A figure the metrics module returns as null, such as the rounding error of a
-// dataset of zeros, draws blank.
+// The number library returns a null mean of significant digits for an empty
+// dataset.
 function metricPairText(pair, decimals) {
   if (pair.original === null || pair.simplified === null) return '';
   return pair.original.toFixed(decimals) + ' → ' + pair.simplified.toFixed(decimals);
 }
 
-// record is a metrics record from the metrics module, or null for no figures.
-function drawLensMetrics(record) {
-  const roundingError = record && record.roundingError !== null
-    ? (record.roundingError * 100).toFixed(1) + '%' : '';
+// The number library returns a null rounding error for a dataset whose
+// absolute originals sum to 0.
+function drawLensMetrics(metricsRecord) {
+  const roundingError = metricsRecord && metricsRecord.roundingError !== null
+    ? (metricsRecord.roundingError * 100).toFixed(1) + '%' : '';
   document.getElementById('roundingErrorValue').textContent = roundingError;
   document.getElementById('distinctValuesValue').textContent =
-    record ? metricPairText(record.distinctValues, 0) : '';
+    metricsRecord ? metricPairText(metricsRecord.distinctValues, 0) : '';
   document.getElementById('significantDigitsValue').textContent =
-    record ? metricPairText(record.significantDigits, 1) : '';
+    metricsRecord ? metricPairText(metricsRecord.significantDigits, 1) : '';
 }
 
 // Send one redraw read and redraw the sidebar from its answer. With no
