@@ -19,7 +19,7 @@ const path = require('path');
 
 const {
   decide, act, dashboardBody, DASHBOARD_FILLS, elapsedText, pullOf, halt, activeSprints, checkNewSprint, manualTests, parseRunTitle, mergedSince, readOpen,
-  noChangeLine, parseNoChange, readNoChange, postNoChange, planChangeTask, planChangeAction, sessionRuns, fiveHourReset, usageLimitBody, readUsageLimit, sessionLine, PageFull, CAPS, AGENTS,
+  noChangeLine, parseNoChange, readNoChange, postNoChange, planChangeTask, planChangeAction, sessionRuns, fiveHourReset, usageLimitBody, readUsageLimit, sessionLine, PageFull, CAPS, AGENTS, AGENT_TABLE,
 } = require('./sprint-controller.js');
 
 const WORKFLOWS = path.join(__dirname, '..', '.github', 'workflows');
@@ -276,17 +276,17 @@ const DASHBOARD_CASES = [
   ['first merged, second with an open pull request: in progress', state({ tasks: chain, merged: [merged(A1)], open: [pull(B1)] }), B_RUNS, A_MERGED_B_OPEN, issue(START, factsOf()), 'patch open'],
   ['second task with a running session: in progress, time to the pass, session running',
     state({ tasks: chain, merged: [merged(A1)], runs: [run('b', 'run', { active: true, created: T + 40 * MINUTE })] }), B_RUNS,
-    factsOf({ a: { pull: 1 }, b: { elapsedMs: 20 * MINUTE, sessions: [{ mode: 'run', outcome: 'running' }] } }, { sessions: [1, 9] }),
+    factsOf({ a: { pull: 1 }, b: { elapsedMs: 20 * MINUTE, sessions: [{ mode: 'run', outcome: 'running', letter: 'A' }] } }, { sessions: [1, 9] }),
     issue(START, factsOf()), 'patch open'],
   ['first merged while a plan-change issue is open: second ready', state({ tasks: chain, merged: [merged(A1)], planChanges: [PLAN_CHANGE] }), B_READY, A_MERGED, issue(START, factsOf()), 'patch open'],
   ['first task with a retry listed before its run, and a merge: time from the first run to the merge, sessions in start order',
     state({ tasks: chain, merged: [merged(A1, { number: 3, mergedAt: T + 60 * MINUTE })], planChanges: [PLAN_CHANGE],
       runs: [run('a', 'retry', { created: T + 20 * MINUTE }), run('a', 'run', { created: T + 10 * MINUTE })] }), B_READY,
-    factsOf({ a: { elapsedMs: 50 * MINUTE, sessions: [{ mode: 'run', outcome: 'none' }, { mode: 'retry', outcome: 'none' }], pull: 3 } }, { sessions: [2, 9] }),
+    factsOf({ a: { elapsedMs: 50 * MINUTE, sessions: [{ mode: 'run', outcome: 'none', letter: 'A' }, { mode: 'retry', outcome: 'none', letter: 'A' }], pull: 3 } }, { sessions: [2, 9] }),
     issue(START, factsOf()), 'patch open'],
   ['runs before and after a closed halt, a replan, and a closed usage-limit halt: counts and sessions from the halt on, time from the first run',
     state({ tasks: chain, budgetStart: T + 20 * MINUTE, resumes: 1, runs: [run('a', 'run', { created: T + 10 * MINUTE }), run('a', 'retry', { created: T + 30 * MINUTE }), run('-', 'replan', { created: T + 40 * MINUTE })] }),
-    START, factsOf({ a: { elapsedMs: 50 * MINUTE, sessions: [{ mode: 'retry', outcome: 'none' }] } }, { sessions: [1, 9], replans: [1, 3], resumes: [1, 3] }),
+    START, factsOf({ a: { elapsedMs: 50 * MINUTE, sessions: [{ mode: 'retry', outcome: 'none', letter: 'A' }] } }, { sessions: [1, 9], replans: [1, 3], resumes: [1, 3] }),
     issue(START, factsOf()), 'patch open'],
   ['same states: nothing written', state({ tasks: chain, merged: [merged(A1)], open: [pull(B1)] }), B_RUNS, A_MERGED_B_OPEN, issue(B_RUNS, A_MERGED_B_OPEN), null],
   ['same states, body stored with CRLF line ends: nothing written',
@@ -327,8 +327,8 @@ const SESSION_LINE_CASES = [
   ['negative duration: null', { subtype: 'success', num_turns: 3, duration_ms: -1 }, 'run', null],
   ['unknown mode: null', { subtype: 'success', num_turns: 3, duration_ms: MINUTE }, 'other', null],
   ['no stats: null', null, 'run', null],
-  ['one model and an effort', { subtype: 'success', num_turns: 3, duration_ms: MINUTE, models: ['claude-sonnet-5-5'], effort: 'default' }, 'run',
-    'Sprint session in run mode: 3 of 80 turns, 1 minute, on `claude-sonnet-5-5` at default effort.'],
+  ['one model and an effort', { subtype: 'success', num_turns: 3, duration_ms: MINUTE, models: ['claude-opus-5-5'], effort: 'medium' }, 'run',
+    'Sprint session in run mode: 3 of 80 turns, 1 minute, on `claude-opus-5-5` at medium effort.'],
   ['model with slashes, at the turn cap', { subtype: 'error_max_turns', num_turns: 80, duration_ms: MINUTE,
     models: ['deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1017'], effort: 'high' }, 'run',
     'Sprint session in run mode: 80 of 80 turns, 1 minute, on `deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1017` at high effort, stopped at the turn cap.'],
@@ -419,14 +419,19 @@ const LEGEND = [
   '- Blue border: every dependency done; the task has not started.',
   '- No fill: waiting on a dependency.',
   '',
-  'A task shows the whole minutes from its first session to the merge of its pull request or its no-change result, or to this pass, marked "...", while it is not done. Under it, each session since the last "Sprint halted: s" issue closed, in start order: its mode, then ✅ when it published a commit, a no-change result, or a plan change, ❌ when it published none of these, or … while it runs. A replan shows on each task whose plan-change issue was open when the replan started. Session counts start again when a "Sprint halted: s" issue closes; the count of closed usage-limit halts runs from the sprint start.',
+  'A task shows the whole minutes from its first session to the merge of its pull request or its no-change result, or to this pass, marked "...", while it is not done. Under it, each session since the last "Sprint halted: s" issue closed, in start order: its mode, then ✅ when it published a commit, a no-change result, or a plan change, ❌ when it published none of these, or … while it runs, then the letter of what ran it. Sessions in a row that match show once, with their count. A replan shows on each task whose plan-change issue was open when the replan started. Session counts start again when a "Sprint halted: s" issue closes; the count of closed usage-limit halts runs from the sprint start.',
+  '',
+  'What ran a session, by its letter:',
+  '- A: Claude Code, opus (anthropic), medium effort',
+  '- B: Claude Code, opus (anthropic), high effort',
+  '- C: opencode, deepseek-ai/DeepSeek-V4.1-Flash-1017 (deepinfra), high effort',
   '',
 ];
 const LIMITS = limitsOf({ sessions: [4, 6], replans: [1, 3] });
 const LIMITS_LINE = 'Sprint sessions: 4 of 6 in run, retry, or conflict mode; 1 of 3 in replan mode. Halts for the 5-hour usage limit closed: 0 of 3.';
 expectEqual('two tasks, one merged after a retry and one ready: linked names, time and sessions under the merged one, the fills, the legend, and the last lines',
   dashboardBody('o/r', 's', TWO, new Map([['a', 'done'], ['b-c', 'ready']]), {
-    tasks: new Map([['a', { elapsedMs: 90 * MINUTE, sessions: [{ mode: 'run', outcome: 'published' }, { mode: 'retry', outcome: 'published' }], pull: 11, noChange: false }], ['b-c', NO_FACTS]]),
+    tasks: new Map([['a', { elapsedMs: 90 * MINUTE, sessions: [{ mode: 'run', outcome: 'published', letter: 'A' }, { mode: 'retry', outcome: 'published', letter: 'A' }], pull: 11, noChange: false }], ['b-c', NO_FACTS]]),
     limits: LIMITS,
     planPull: 5,
     elapsedMs: 192 * MINUTE,
@@ -437,7 +442,7 @@ expectEqual('two tasks, one merged after a retry and one ready: linked names, ti
     '```mermaid',
     'flowchart TD',
     '  t_a["<div style=\'text-align:center\'><a style=\'text-decoration:underline\' href=\'https://github.com/o/r/blob/main/docs/sprint-plans/s/tasks/a.md\'>a</a></div>'
-      + '<div style=\'text-align:left;font-size:10px\'>1 hour 30 minutes.<br/>sessions: run ✅; retry ✅</div>"]',
+      + '<div style=\'text-align:left;font-size:10px\'>1 hour 30 minutes.<br/>sessions: run ✅ (A), retry ✅ (A)</div>"]',
     '  t_b_c["<a style=\'text-decoration:underline\' href=\'https://github.com/o/r/blob/main/docs/sprint-plans/s/tasks/b-c.md\'>b-c</a>"]',
     '  t_a --> t_b_c',
     '  classDef done fill:#dafbe1,stroke:#1a7f37,color:#1f2328',
@@ -458,7 +463,7 @@ expectEqual('two tasks, one merged after a retry and one ready: linked names, ti
   ].join('\n'));
 expectEqual('a running task with no pull request, and no plan pull request: time marked as running, no pull request list, no plan line',
   dashboardBody('o/r', 's', [task('a')], new Map([['a', 'progress']]), {
-    tasks: new Map([['a', { elapsedMs: 2 * MINUTE, sessions: [{ mode: 'run', outcome: 'running' }], pull: null, noChange: false }]]), limits: LIMITS, planPull: null, elapsedMs: MINUTE,
+    tasks: new Map([['a', { elapsedMs: 2 * MINUTE, sessions: [{ mode: 'run', outcome: 'running', letter: 'A' }], pull: null, noChange: false }]]), limits: LIMITS, planPull: null, elapsedMs: MINUTE,
   }),
   [
     'The sprint controller rewrites this issue after each pass. The plan is in `docs/sprint-plans/s/`.',
@@ -466,7 +471,7 @@ expectEqual('a running task with no pull request, and no plan pull request: time
     '```mermaid',
     'flowchart TD',
     '  t_a["<div style=\'text-align:center\'><a style=\'text-decoration:underline\' href=\'https://github.com/o/r/blob/main/docs/sprint-plans/s/tasks/a.md\'>a</a></div>'
-      + '<div style=\'text-align:left;font-size:10px\'>2 minutes ...<br/>sessions: run …</div>"]',
+      + '<div style=\'text-align:left;font-size:10px\'>2 minutes ...<br/>sessions: run … (A)</div>"]',
     '  classDef done fill:#dafbe1,stroke:#1a7f37,color:#1f2328',
     '  classDef progress fill:#fff8c5,stroke:#9a6700,color:#1f2328',
     '  class t_a progress',
@@ -481,7 +486,7 @@ expectEqual('a running task with no pull request, and no plan pull request: time
 
 expectEqual('a task done by a no-change result: time, session, and "no change" under its name, no pull request list',
   dashboardBody('o/r', 's', [task('a')], new Map([['a', 'done']]), {
-    tasks: new Map([['a', { elapsedMs: 15 * MINUTE, sessions: [{ mode: 'run', outcome: 'published' }], pull: null, noChange: true }]]), limits: LIMITS, planPull: 5, elapsedMs: 20 * MINUTE,
+    tasks: new Map([['a', { elapsedMs: 15 * MINUTE, sessions: [{ mode: 'run', outcome: 'published', letter: 'A' }], pull: null, noChange: true }]]), limits: LIMITS, planPull: 5, elapsedMs: 20 * MINUTE,
   }),
   [
     'The sprint controller rewrites this issue after each pass. The plan is in `docs/sprint-plans/s/`.',
@@ -489,7 +494,7 @@ expectEqual('a task done by a no-change result: time, session, and "no change" u
     '```mermaid',
     'flowchart TD',
     '  t_a["<div style=\'text-align:center\'><a style=\'text-decoration:underline\' href=\'https://github.com/o/r/blob/main/docs/sprint-plans/s/tasks/a.md\'>a</a></div>'
-      + '<div style=\'text-align:left;font-size:10px\'>15 minutes.<br/>sessions: run ✅<br/>no change</div>"]',
+      + '<div style=\'text-align:left;font-size:10px\'>15 minutes.<br/>sessions: run ✅ (A)<br/>no change</div>"]',
     '  classDef done fill:#dafbe1,stroke:#1a7f37,color:#1f2328',
     '  class t_a done',
     '  classDef progress fill:#fff8c5,stroke:#9a6700,color:#1f2328',
@@ -509,10 +514,10 @@ expectEqual('a task done by a no-change result: time, session, and "no change" u
 // The label of task id's node in a dashboard body.
 const nodeOf = (body, id) => new RegExp(`^ {2}t_${id.replace(/-/g, '_')}\\["(.*)"\\]$`, 'm').exec(body)[1];
 const NODE_CASES = [
-  ['done task: time ends with a period, pale green fill', 'done', { elapsedMs: 3 * MINUTE, sessions: [{ mode: 'run', outcome: 'published' }] },
-    '3 minutes.<br/>sessions: run ✅', 'fill:#dafbe1,stroke:#1a7f37,color:#1f2328'],
-  ['in-progress task: time ends with an ellipsis, pale amber fill', 'progress', { elapsedMs: 2 * MINUTE, sessions: [{ mode: 'run', outcome: 'running' }] },
-    '2 minutes ...<br/>sessions: run …', 'fill:#fff8c5,stroke:#9a6700,color:#1f2328'],
+  ['done task: time ends with a period, pale green fill', 'done', { elapsedMs: 3 * MINUTE, sessions: [{ mode: 'run', outcome: 'published', letter: 'A' }] },
+    '3 minutes.<br/>sessions: run ✅ (A)', 'fill:#dafbe1,stroke:#1a7f37,color:#1f2328'],
+  ['in-progress task: time ends with an ellipsis, pale amber fill', 'progress', { elapsedMs: 2 * MINUTE, sessions: [{ mode: 'run', outcome: 'running', letter: 'A' }] },
+    '2 minutes ...<br/>sessions: run … (A)', 'fill:#fff8c5,stroke:#9a6700,color:#1f2328'],
   ['ready task with no session: name alone, white fill with a thick blue border', 'ready', {},
     null, 'fill:#ffffff,stroke:#0969da,stroke-width:4px,color:#1f2328'],
   ['waiting task with no session: name alone, no fill', 'waiting', {}, null, null],
@@ -528,8 +533,8 @@ for (const [name, taskState, facts, text, fill] of NODE_CASES) {
 }
 
 // ## Sessions line of a task on the sprint dashboard
-// Each row: a sprint state and the sessions line of task a's node, or null
-// for none. A plan-change issue names a task, and a replan shows on that
+// Each row: a sprint state, the sessions line of a task's node, or null for
+// none, and the task, a unless given. A plan-change issue names a task, and a replan shows on that
 // task when the issue was open as the replan started.
 const sessionsLine = (s, id) => {
   const body = decide(s).find((a) => a.kind.endsWith('-dashboard')).body;
@@ -537,29 +542,34 @@ const sessionsLine = (s, id) => {
   return line ? line[1] : null;
 };
 const SESSIONS_CASES = [
-  ['run that published a pull request: run ✅', state({ runs: [run('a', 'run', { published: true })], open: [pull(A1)] }), 'sessions: run ✅'],
-  ['run that wrote a plan-change file: run ✅', state({ runs: [run('a', 'run', { published: true })], planChanges: [issueFor('a', 20)] }), 'sessions: run ✅'],
+  ['run that published a pull request: run ✅', state({ runs: [run('a', 'run', { published: true })], open: [pull(A1)] }), 'sessions: run ✅ (A)'],
+  ['run that wrote a plan-change file: run ✅', state({ runs: [run('a', 'run', { published: true })], planChanges: [issueFor('a', 20)] }), 'sessions: run ✅ (A)'],
   ['replan that published after the run\'s plan-change issue: on the task, ✅',
-    state({ runs: [run('a'), run('-', 'replan', { created: 30, published: true })], planChanges: [issueFor('a', 20, 40)] }), 'sessions: run ❌; replan ✅'],
+    state({ runs: [run('a'), run('-', 'replan', { created: 30, published: true })], planChanges: [issueFor('a', 20, 40)] }), 'sessions: run ❌ (A), replan ✅ (B)'],
   ['replan that published nothing: ❌',
-    state({ runs: [run('a'), run('-', 'replan', { created: 30 })], planChanges: [issueFor('a', 20)] }), 'sessions: run ❌; replan ❌'],
+    state({ runs: [run('a'), run('-', 'replan', { created: 30 })], planChanges: [issueFor('a', 20)] }), 'sessions: run ❌ (A), replan ❌ (B)'],
   ['replan for another task\'s plan-change issue: not on the task',
-    state({ tasks: [task('a'), task('b')], runs: [run('a'), run('-', 'replan', { created: 30, published: true })], planChanges: [issueFor('b', 20, 40)] }), 'sessions: run ❌'],
+    state({ tasks: [task('a'), task('b')], runs: [run('a'), run('-', 'replan', { created: 30, published: true })], planChanges: [issueFor('b', 20, 40)] }), 'sessions: run ❌ (A)'],
   ['replan started before the task\'s plan-change issue opened: not on the task',
-    state({ runs: [run('a'), run('-', 'replan', { created: 15, published: true })], planChanges: [issueFor('a', 20)] }), 'sessions: run ❌'],
+    state({ runs: [run('a'), run('-', 'replan', { created: 15, published: true })], planChanges: [issueFor('a', 20)] }), 'sessions: run ❌ (A)'],
   ['replan started after the task\'s plan-change issue closed: not on the task',
-    state({ runs: [run('a'), run('-', 'replan', { created: 50, published: true })], planChanges: [issueFor('a', 20, 40)] }), 'sessions: run ❌'],
-  ['running session: run …', state({ runs: [run('a', 'run', { active: true })] }), 'sessions: run …'],
-  ['session before a closed halt: left out', state({ runs: [run('a'), run('a', 'retry', { created: 30, published: true })], budgetStart: 20 }), 'sessions: retry ✅'],
+    state({ runs: [run('a'), run('-', 'replan', { created: 50, published: true })], planChanges: [issueFor('a', 20, 40)] }), 'sessions: run ❌ (A)'],
+  ['running session: run …', state({ runs: [run('a', 'run', { active: true })] }), 'sessions: run … (A)'],
+  ['session before a closed halt: left out', state({ runs: [run('a'), run('a', 'retry', { created: 30, published: true })], budgetStart: 20 }), 'sessions: retry ✅ (A)'],
+  ['three runs on opencode that published nothing, a replan, and a run that published: the three shown once with their count',
+    state({ tasks: [task('a'), task('b')], planVersion: 2,
+      runs: [...[10, 11, 12].map((created) => run('b', 'run', { created, agent: 'opencode' })), run('-', 'replan', { created: 30, published: true }),
+        run('b', 'run', { created: 50, agent: 'opencode', published: true, planVersion: 2 })],
+      planChanges: [issueFor('b', 20, 40)], open: [pull('feature/s-b-v2')] }), 'sessions: run ❌ x 3 (C), replan ✅ (B), run ✅ (C)', 'b'],
   ['every session before a closed halt: no sessions line', state({ runs: [run('a')], budgetStart: 20 }), null],
 ];
-for (const [name, s, expected] of SESSIONS_CASES) expectEqual(name, sessionsLine(s, 'a'), expected);
+for (const [name, s, expected, id = 'a'] of SESSIONS_CASES) expectEqual(name, sessionsLine(s, id), expected);
 // test-page-expectations in the cell-reading-defects sprint: sessions that
 // could not sign in before the halt closed, then a run that opened a
 // plan-change issue, a replan, and a run at the new plan version, each of
 // which published.
 const TPE = 'test-page-expectations';
-expectEqual('test-page-expectations after its halt closed: run ✅; replan ✅; run ✅',
+expectEqual('test-page-expectations after its halt closed: run ✅ (A), replan ✅ (B), run ✅ (A)',
   sessionsLine(state({
     tasks: [task(TPE, { planVersion: 2 })], planVersion: 2, budgetStart: T + 10 * MINUTE,
     runs: [
@@ -571,7 +581,7 @@ expectEqual('test-page-expectations after its halt closed: run ✅; replan ✅; 
     planChanges: [issueFor(TPE, T + 13 * MINUTE, T + 17 * MINUTE)],
     open: [pull(`feature/s-${TPE}-v2`)],
   }), TPE),
-  'sessions: run ✅; replan ✅; run ✅');
+  'sessions: run ✅ (A), replan ✅ (B), run ✅ (A)');
 
 // ## Task named by a plan-change issue's title
 // Each row: the title, read for sprint s, and the task, or null.
@@ -670,6 +680,7 @@ if (!runName) {
     ['other sprint: null', fill({ sprint: 't', mode: 'run', task: 'a', plan_version: '1', agent: 'claude' }), 's', null],
     ['unknown mode: null', 'sprint s fix a v1 claude', 's', null],
     ['unknown agent: null', 'sprint s run a v1 other', 's', null],
+    ['replan on opencode, which the agent table holds no row for: null', 'sprint s replan - v2 opencode', 's', null],
   ];
   for (const [name, title, slug, expected] of TITLE_CASES) expectEqual(name, parseRunTitle(title, slug), expected);
 }
@@ -777,10 +788,10 @@ if (!recordStats) {
     JSON.stringify({ type: 'step_finish', timestamp: start + i * 100 + 50, part: { reason: i === count - 1 ? lastReason : 'tool-calls' } }),
   ]).flat().join('\n');
   const STATS_CASES = [
-    ['Claude Code result: its models, default effort', 'claude', { 'session.json': claudeResult({ modelUsage: { 'claude-sonnet-5-5': {}, 'claude-haiku-5-5': {} } }) }, '80',
-      { subtype: 'success', num_turns: 4, duration_ms: 9000, models: ['claude-haiku-5-5', 'claude-sonnet-5-5'], effort: 'default' }],
+    ['Claude Code result: its models, the effort passed', 'claude', { 'session.json': claudeResult({ modelUsage: { 'claude-sonnet-5-5': {}, 'claude-haiku-5-5': {} } }) }, '80',
+      { subtype: 'success', num_turns: 4, duration_ms: 9000, models: ['claude-haiku-5-5', 'claude-sonnet-5-5'], effort: 'high' }],
     ['Claude Code result with no model usage: no models', 'claude', { 'session.json': claudeResult({}) }, '80',
-      { subtype: 'success', num_turns: 4, duration_ms: 9000, models: [], effort: 'default' }],
+      { subtype: 'success', num_turns: 4, duration_ms: 9000, models: [], effort: 'high' }],
     ['no Claude Code result: no stats', 'claude', {}, '80', null],
     ['opencode steps under the cap: count, first to last time', 'opencode', { 'session.jsonl': events(3) }, '80',
       { subtype: 'success', num_turns: 3, duration_ms: 250, models: ['deepinfra/m'], effort: 'high' }],
@@ -795,7 +806,7 @@ if (!recordStats) {
     ['no opencode output: no stats', 'opencode', {}, '80', null],
   ];
   for (const [name, agent, files, maxTurns, expected] of STATS_CASES) {
-    const { left } = runStep(recordStats, files, { AGENT: agent, MAX_TURNS: maxTurns, DEEPINFRA_MODEL: 'm', OPENCODE_EFFORT: 'high' });
+    const { left } = runStep(recordStats, files, { AGENT: agent, MAX_TURNS: maxTurns, PROVIDER: 'deepinfra', LLM: 'm', EFFORT: 'high' });
     expectEqual(name, left['session-stats.json'] ? JSON.parse(left['session-stats.json']) : null, expected);
   }
 }
@@ -879,10 +890,30 @@ expectEqual('session job: secrets read in the two run steps alone', sessionJob.m
 
 // ## Agents the session workflow runs
 const prepareStep = workflowStep('Prepare the branch and the commit author') || '';
-const agentCase = /case "\$AGENT" in\n\s*([\w|]+)\)/.exec(prepareStep);
-expectEqual('prepare step: the agents of the controller', agentCase && agentCase[1].split('|'), AGENTS);
-const unknownAgent = runStep(prepareStep, {}, { AGENT: 'other' });
-expectEqual('prepare step: unknown agent fails the run', [unknownAgent.status, unknownAgent.printed], [1, 'Unknown agent: other\n']);
+expectEqual('agents of the agent table', AGENTS, ['claude', 'opencode']);
+expectEqual('agent table: one row for each agent and kind of work', new Set(AGENT_TABLE.map((row) => `${row.agent} ${row.work}`)).size, AGENT_TABLE.length);
+const unknownAgent = runStep(prepareStep, {}, { MODE: 'run', AGENT: 'other', GITHUB_ENV: '/dev/null' });
+expectEqual('prepare step: unknown agent fails the run', [unknownAgent.status, unknownAgent.printed], [2, '']);
+
+// ## Agent table lines the session workflow reads
+// Each row: a mode, an agent, the command's exit status, and the lines it
+// prints.
+const AGENT_TABLE_CASES = [
+  ['run on Claude Code: opus at medium effort', 'run', 'claude', 0, 'LLM=opus\nPROVIDER=anthropic\nEFFORT=medium\n'],
+  ['retry on Claude Code: opus at medium effort', 'retry', 'claude', 0, 'LLM=opus\nPROVIDER=anthropic\nEFFORT=medium\n'],
+  ['replan on Claude Code: opus at high effort', 'replan', 'claude', 0, 'LLM=opus\nPROVIDER=anthropic\nEFFORT=high\n'],
+  ['conflict on opencode: the DeepInfra model at high effort', 'conflict', 'opencode', 0, 'LLM=deepseek-ai/DeepSeek-V4.1-Flash-1017\nPROVIDER=deepinfra\nEFFORT=high\n'],
+  ['replan on opencode: no row, nothing printed', 'replan', 'opencode', 2, ''],
+  ['unknown agent: no row, nothing printed', 'run', 'other', 2, ''],
+  ['unknown mode: no row, nothing printed', 'fix', 'claude', 2, ''],
+];
+for (const [name, mode, agent, status, printed] of AGENT_TABLE_CASES) {
+  const ran = childProcess.spawnSync(process.execPath, [path.join(__dirname, 'sprint-controller.js'), '--agent-table', mode, agent], { encoding: 'utf8', env: { PATH: process.env.PATH } });
+  expectEqual(name, [ran.status, ran.stdout], [status, printed]);
+}
+expectEqual('prepare step: reads the agent table into the environment of the later steps',
+  prepareStep.includes('node scripts/sprint-controller.js --agent-table "$MODE" "$AGENT" >> "$GITHUB_ENV"'), true);
+expectEqual('Claude Code run step: passes the model and the effort', (workflowStep('Run the session on Claude Code') || '').includes('--model "$LLM" --effort "$EFFORT"'), true);
 
 // ## opencode setup of a sprint session
 // The checkout holds the guard plugin and the provider definitions; the
@@ -901,7 +932,7 @@ if (!installOpencode) {
   for (const [name, list, expected] of GUARD_CASES) {
     const home = fs.mkdtempSync(path.join(os.tmpdir(), 'sprint-home-'));
     const { status } = runStep(installOpencode, { 'bin/npm': '#!/bin/bash\n', 'bin/sleep': '#!/bin/bash\n', 'bin/opencode': '#!/bin/bash\ncat "$RUNNER_TEMP/list.txt"\n', 'list.txt': list },
-      { HOME: home, MAX_TURNS: '80', DEEPINFRA_MODEL: 'm', OPENCODE_EFFORT: 'high' });
+      { HOME: home, MAX_TURNS: '80', PROVIDER: 'deepinfra', LLM: 'm', EFFORT: 'high' });
     expectEqual(name, status, expected);
     expectEqual(`${name}; the runner's configuration holds the step limit and the effort alone`,
       JSON.parse(fs.readFileSync(path.join(home, '.config', 'opencode', 'opencode.json'), 'utf8')),
@@ -914,10 +945,9 @@ expectEqual('guard plugin: runs the guard script in its claude-code form',
   guardPlugin.includes('new URL("../../scripts/secret-command-guard.sh", import.meta.url)') && guardPlugin.includes('spawnSync(GUARD, ["claude-code"]'), true);
 const opencodeConfig = JSON.parse(fs.readFileSync(path.join(ROOT, 'opencode.json'), 'utf8'));
 expectEqual('checkout configuration: provider definitions alone, no model selected', Object.keys(opencodeConfig), ['providers']);
-const sessionModel = /^  DEEPINFRA_MODEL: (\S+)$/m.exec(session);
-expectEqual('session workflow model: one the checkout configuration defines',
-  Object.keys(opencodeConfig.providers.deepinfra.models).includes(sessionModel && sessionModel[1]), true);
-expectEqual('opencode run step: selects that model', (workflowStep('Run the session on opencode') || '').includes('--model "deepinfra/$DEEPINFRA_MODEL"'), true);
+expectEqual('agent table rows for opencode: each a model the checkout configuration defines under its provider',
+  AGENT_TABLE.filter((row) => row.agent === 'opencode').map((row) => Object.keys(opencodeConfig.providers[row.provider]?.models || {}).includes(row.llm)), [true]);
+expectEqual('opencode run step: selects that model', (workflowStep('Run the session on opencode') || '').includes('--model "$PROVIDER/$LLM"'), true);
 
 // ## Paths a sprint session cannot publish
 // Each agent's configuration in the repository holds the settings of every

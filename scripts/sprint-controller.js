@@ -49,11 +49,14 @@
  *                   halt once the cause, such as an expired Claude sign-in
  *                   or an empty DeepInfra balance, is fixed
  *   dashboard       the issue titled `Sprint dashboard: <slug>`, if any
- *   agent           what runs a session: Claude Code for a replan; for a
- *                   task, Claude Code and opencode in turn, by the task's
- *                   place in the sprint's tasks in id order, so each of a
- *                   task's sessions runs on the same agent until a replan
- *                   adds or removes a task before it
+ *   agent           what runs a session, among the agents the agent table
+ *                   lists for the session's kind of work: for a task, each
+ *                   in turn, by the task's place in the sprint's tasks in
+ *                   id order, so each of a task's sessions runs on the same
+ *                   agent until a replan adds or removes a task before it
+ *   agent table     AGENT_TABLE: for each agent and kind of work, the LLM,
+ *                   provider, and effort of its sessions; the session
+ *                   workflow and the dashboard both read it
  *
  * Each pass also rewrites the sprint dashboard: an issue titled
  * `Sprint dashboard: <slug>`, labeled `sprint-dashboard`, that holds the
@@ -62,10 +65,12 @@
  * whole minutes from its first session to its end (its pull request's merge,
  * or its no-change result) or, while it is not done, to the pass, its
  * sessions since the last `Sprint halted: <slug>` issue closed with each
- * one's outcome, and "no change" for a task done by a no-change result. A
- * replan shows on each task whose plan-change issue was open when the
- * replan started; every plan-change issue names its task in its title.
- * The last lines hold the task pull
+ * one's outcome and the letter of its row of the agent table, and "no
+ * change" for a task done by a no-change result. A replan shows on each task
+ * whose plan-change issue was open when the replan started; every
+ * plan-change issue names its task in its title. Under the graph, a legend
+ * holds each row of the agent table beside its letter. The last lines hold
+ * the task pull
  * requests, the sprint's session, replan, and resume counts against their
  * caps, the sprint's total elapsed time (to the last task's end once the
  * sprint completes, else to the pass), and the plan's pull request. The
@@ -103,6 +108,10 @@
  *     the session's mode, its turns against MAX_TURNS, its duration, and
  *     the models and effort it ran on, from session-stats.json in OUT.
  *     Prints nothing when that file holds no turn count and duration.
+ *   sprint-controller.js --agent-table MODE AGENT
+ *     Prints the LLM, provider, and effort the agent table holds for a
+ *     session in MODE on AGENT, one NAME=value line each, for the session
+ *     workflow. Needs no GH_TOKEN.
  * Exits 0 on success, 1 when the one-active-sprint check fails, and 2 when
  * it cannot run.
  * Node standard library only.
@@ -118,12 +127,36 @@ const LABELS = { halt: 'sprint-halt', planChange: 'plan-change', complete: 'spri
 const SESSION_WORKFLOW = 'sprint-session.yml';
 const BUMP_WORKFLOW = 'bump-version.yml';
 const MODES = ['run', 'retry', 'conflict', 'replan'];
-const AGENTS = ['claude', 'opencode'];
+
+// The agent table: one row per agent and kind of work, planning for a replan
+// and coding for every other mode. The session workflow reads a session's
+// LLM, provider, and effort from its row, and the sprint dashboard shows each
+// row under the letter of its place here, so a new row goes last. llm is the
+// name the agent's command takes; for opencode, opencode.json defines it
+// under the provider. Claude Code's command-line help, read on 2026-12-11,
+// takes the alias opus for the newest Opus model and lists the effort values
+// low, medium, high, xhigh, and max. DeepInfra's reasoning documentation
+// lists high among its effort values.
+const AGENT_TABLE = [
+  { agent: 'claude', name: 'Claude Code', work: 'coding', llm: 'opus', provider: 'anthropic', effort: 'medium' },
+  { agent: 'claude', name: 'Claude Code', work: 'planning', llm: 'opus', provider: 'anthropic', effort: 'high' },
+  { agent: 'opencode', name: 'opencode', work: 'coding', llm: 'deepseek-ai/DeepSeek-V4.1-Flash-1017', provider: 'deepinfra', effort: 'high' },
+];
+const AGENTS = [...new Set(AGENT_TABLE.map((row) => row.agent))];
+const workOf = (mode) => (mode === 'replan' ? 'planning' : 'coding');
+const rowIndex = (mode, agent) => AGENT_TABLE.findIndex((row) => row.agent === agent && row.work === workOf(mode));
+const rowLetter = (index) => String.fromCharCode(65 + index);
 
 function agentOf(tasks, mode, taskId) {
-  if (mode === 'replan') return AGENTS[0];
+  const agents = AGENT_TABLE.filter((row) => row.work === workOf(mode)).map((row) => row.agent);
   const ids = tasks.map((t) => t.id).sort();
-  return AGENTS[ids.indexOf(taskId) % AGENTS.length];
+  return agents[Math.max(0, ids.indexOf(taskId)) % agents.length];
+}
+
+function agentTableLines(mode, agent) {
+  const row = MODES.includes(mode) ? AGENT_TABLE[rowIndex(mode, agent)] : undefined;
+  if (!row) throw new plan.CannotRun(`the agent table holds no row for a session in ${mode} mode on ${agent}`);
+  return [`LLM=${row.llm}`, `PROVIDER=${row.provider}`, `EFFORT=${row.effort}`];
 }
 
 // The design document's guardrail table holds the reason for each value but
@@ -247,7 +280,7 @@ function elapsedText(ms) {
 // duration.
 const MODEL_NAME = /^(?![Ww][Ww][Ww]\.)(?!.*:\/\/)[A-Za-z0-9._/:-]{1,100}$/;
 const MAX_MODELS = 5;
-const EFFORTS = ['default', 'none', 'low', 'medium', 'high', 'xhigh', 'max'];
+const EFFORTS = ['none', 'low', 'medium', 'high', 'xhigh', 'max'];
 function sessionLine(stats, mode, maxTurns) {
   const valid = stats && Number.isInteger(stats.num_turns) && Number.isFinite(stats.duration_ms) && stats.duration_ms >= 0;
   if (!valid || !MODES.includes(mode)) return null;
@@ -271,7 +304,8 @@ const OUTCOME_MARKS = { published: '✅', none: '❌', running: '…' };
 
 // facts.tasks maps a task id to { elapsedMs, sessions, pull, noChange }, the
 // facts the header comment lists under each task's name, with sessions in
-// start order, each a mode and an OUTCOME_MARKS key. Each is null, empty, or
+// start order, each a mode, an OUTCOME_MARKS key, and the letter of its row
+// of the agent table. Each is null, empty, or
 // false when the task has none. facts.limits holds [count, cap] pairs for sessions, replans, and
 // resumes. facts.planPull is the plan's pull request number or null, and
 // facts.elapsedMs the sprint's time so far.
@@ -281,13 +315,23 @@ const OUTCOME_MARKS = { published: '✅', none: '❌', running: '…' };
 // blue; the comment on DASHBOARD_FILLS holds what that asks of the fills.
 function dashboardBody(repo, slug, tasks, states, facts) {
   const ofCap = ([count, cap]) => `${count} of ${cap}`;
+  const sessionsText = (sessions) => {
+    const groups = [];
+    for (const r of sessions) {
+      const text = `${r.mode} ${OUTCOME_MARKS[r.outcome]}`;
+      const last = groups[groups.length - 1];
+      if (last && last.text === text && last.letter === r.letter) last.count += 1;
+      else groups.push({ text, letter: r.letter, count: 1 });
+    }
+    return groups.map((g) => `${g.text}${g.count > 1 ? ` x ${g.count}` : ''} (${g.letter})`).join(', ');
+  };
   const labels = new Map(tasks.map((t) => {
     const f = facts.tasks.get(t.id);
     const name = `<a style='text-decoration:underline' href='https://github.com/${repo}/blob/main/${plan.ROOT}${slug}/tasks/${t.id}.md'>${t.id}</a>`;
     if (f.elapsedMs === null) return [t.id, name];
     const lines = [
       `${elapsedText(f.elapsedMs)}${states.get(t.id) === 'done' ? '.' : ' ...'}`,
-      ...(f.sessions.length ? [`sessions: ${f.sessions.map((r) => `${r.mode} ${OUTCOME_MARKS[r.outcome]}`).join('; ')}`] : []),
+      ...(f.sessions.length ? [`sessions: ${sessionsText(f.sessions)}`] : []),
       ...(f.noChange ? ['no change'] : []),
     ];
     return [t.id, `<div style='text-align:center'>${name}</div><div style='text-align:left;font-size:10px'>${lines.join('<br/>')}</div>`];
@@ -303,7 +347,10 @@ function dashboardBody(repo, slug, tasks, states, facts) {
     '- Blue border: every dependency done; the task has not started.',
     '- No fill: waiting on a dependency.',
     '',
-    `A task shows the whole minutes from its first session to the merge of its pull request or its no-change result, or to this pass, marked "...", while it is not done. Under it, each session since the last "${haltTitle(slug)}" issue closed, in start order: its mode, then ✅ when it published a commit, a no-change result, or a plan change, ❌ when it published none of these, or … while it runs. A replan shows on each task whose plan-change issue was open when the replan started. Session counts start again when a "${haltTitle(slug)}" issue closes; the count of closed usage-limit halts runs from the sprint start.`,
+    `A task shows the whole minutes from its first session to the merge of its pull request or its no-change result, or to this pass, marked "...", while it is not done. Under it, each session since the last "${haltTitle(slug)}" issue closed, in start order: its mode, then ✅ when it published a commit, a no-change result, or a plan change, ❌ when it published none of these, or … while it runs, then the letter of what ran it. Sessions in a row that match show once, with their count. A replan shows on each task whose plan-change issue was open when the replan started. Session counts start again when a "${haltTitle(slug)}" issue closes; the count of closed usage-limit halts runs from the sprint start.`,
+    '',
+    'What ran a session, by its letter:',
+    ...AGENT_TABLE.map((row, i) => `- ${rowLetter(i)}: ${row.name}, ${row.llm} (${row.provider}), ${row.effort} effort`),
     '',
     ...(pulls.length ? ['Task pull requests:', ...pulls, ''] : []),
     `Sprint sessions: ${ofCap(facts.limits.sessions)} in run, retry, or conflict mode; ${ofCap(facts.limits.replans)} in replan mode. Halts for the 5-hour usage limit closed: ${ofCap(facts.limits.resumes)}.`,
@@ -317,11 +364,13 @@ function dashboardBody(repo, slug, tasks, states, facts) {
 // carries `-` for its task. A run-name with no agent comes from a run started
 // before the workflow took an agent, when every session ran on Claude Code.
 // The agent is read from the run, not from agentOf: a replan that adds or
-// removes a task changes agentOf's answer for the tasks after it.
+// removes a task changes agentOf's answer for the tasks after it. A run whose
+// mode and agent have no row in the agent table is no session: the workflow
+// stops it before it starts one.
 function parseRunTitle(title, slug) {
   const match = /^sprint (\S+) (\S+) (\S+) v([1-9][0-9]*)(?: (\S+))?$/.exec(title);
   const agent = match && (match[5] || AGENTS[0]);
-  if (!match || match[1] !== slug || !MODES.includes(match[2]) || !AGENTS.includes(agent)) return null;
+  if (!match || match[1] !== slug || !MODES.includes(match[2]) || rowIndex(match[2], agent) < 0) return null;
   return { mode: match[2], task: match[3], planVersion: Number(match[4]), agent };
 }
 
@@ -557,7 +606,7 @@ function planPass(s, caps, actions) {
       const open = s.open.find((p) => readBranch(p.head) && readBranch(p.head).id === t.id);
       return [t.id, {
         elapsedMs: Number.isFinite(firstStart) ? Math.max(0, (end ? end.at : s.now) - firstStart) : null,
-        sessions: shown.map((r) => ({ mode: r.mode, outcome: outcome(r) })),
+        sessions: shown.map((r) => ({ mode: r.mode, outcome: outcome(r), letter: rowLetter(rowIndex(r.mode, r.agent)) })),
         pull: end?.pull ?? open?.number ?? null,
         noChange: Boolean(end?.noChange),
       }];
@@ -904,6 +953,10 @@ async function checkNewSprint(gh, base, head) {
 }
 
 async function main(argv) {
+  if (argv.length === 3 && argv[0] === '--agent-table') {
+    console.log(agentTableLines(argv[1], argv[2]).join('\n'));
+    return 0;
+  }
   const { GH_TOKEN, GITHUB_REPOSITORY } = process.env;
   if (!GH_TOKEN || !GITHUB_REPOSITORY) throw new plan.CannotRun('GH_TOKEN and GITHUB_REPOSITORY must be set');
   const gh = github(GH_TOKEN, GITHUB_REPOSITORY);
@@ -928,7 +981,7 @@ async function main(argv) {
     if (line) console.log(line);
     return 0;
   }
-  throw new plan.CannotRun('usage: sprint-controller.js [--active [TIME] | --new-sprint BASE HEAD | --usage-limit SLUG OUT | --plan-change SLUG TASK SUMMARY BODY | --no-change SLUG TASK PLAN_VERSION MODE OUT | --session-line MODE MAX_TURNS OUT]');
+  throw new plan.CannotRun('usage: sprint-controller.js [--active [TIME] | --new-sprint BASE HEAD | --usage-limit SLUG OUT | --plan-change SLUG TASK SUMMARY BODY | --no-change SLUG TASK PLAN_VERSION MODE OUT | --session-line MODE MAX_TURNS OUT | --agent-table MODE AGENT]');
 }
 
 if (require.main === module) {
@@ -941,4 +994,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { decide, act, dashboardBody, DASHBOARD_FILLS, elapsedText, pullOf, halt, activeSprints, checkNewSprint, manualTests, parseRunTitle, mergedSince, readOpen, noChangeLine, parseNoChange, readNoChange, postNoChange, planChangeTask, planChangeAction, sessionRuns, fiveHourReset, usageLimitBody, readUsageLimit, sessionLine, PageFull, CAPS, AGENTS };
+module.exports = { decide, act, dashboardBody, DASHBOARD_FILLS, elapsedText, pullOf, halt, activeSprints, checkNewSprint, manualTests, parseRunTitle, mergedSince, readOpen, noChangeLine, parseNoChange, readNoChange, postNoChange, planChangeTask, planChangeAction, sessionRuns, fiveHourReset, usageLimitBody, readUsageLimit, sessionLine, PageFull, CAPS, AGENTS, AGENT_TABLE };
