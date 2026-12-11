@@ -339,7 +339,7 @@ function dashboardBody(repo, slug, tasks, states, facts) {
     ...(facts.planPull === null ? [] : [`- Plan: #${facts.planPull}`]),
     ...tasks.filter((t) => facts.tasks.get(t.id).pull !== null).map((t) => `- ${t.id}: #${facts.tasks.get(t.id).pull}`),
   ];
-  const { sessions, replans, resumes } = facts.limits;
+  const ofCap = ([count, cap]) => `${count} of ${cap}`;
   return [
     `The sprint controller rewrites this issue after each pass. The plan is in \`${plan.ROOT}${slug}/\`.`,
     '',
@@ -348,8 +348,8 @@ function dashboardBody(repo, slug, tasks, states, facts) {
     '### Progress',
     '',
     `- Total elapsed: ${elapsedText(facts.elapsedMs)}.`,
-    `- Since the sprint started or the last "${haltTitle(slug)}" issue closed: ${sessions[0]} of ${sessions[1]} sessions in run, retry, or conflict mode, and ${replans[0]} of ${replans[1]} in replan mode. A session past either cap halts the sprint.`,
-    `- Closed halts for the 5-hour usage limit, since the sprint started: ${resumes[0]} of ${resumes[1]}. Past that count, or when a halt holds a comment, a person closes it.`,
+    `- Since the sprint started or the last "${haltTitle(slug)}" issue closed: ${ofCap(facts.limits.sessions)} sessions in run, retry, or conflict mode, and ${ofCap(facts.limits.replans)} in replan mode. A session past either cap halts the sprint.`,
+    `- Closed halts for the 5-hour usage limit, since the sprint started: ${ofCap(facts.limits.resumes)}. Past that count, or when a halt holds a comment, a person closes it.`,
     '',
     ...(pulls.length ? ['### Pull requests', '', ...pulls, ''] : []),
     '### Legend',
