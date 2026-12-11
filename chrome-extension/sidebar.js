@@ -152,6 +152,7 @@ function setTableBound(isBound) {
     clearStatus();
     enabledEl.checked = false;
     writeStatus(UNBOUND_STATUS_MSG);
+    drawLensMetrics(null);
   } else {
     // The sidebar pillbox is not touched here, so binding leaves the value the
     // controls already show.
@@ -379,6 +380,7 @@ function redrawFromActiveTable(keepControls) {
     cachedMaxMag = answer ? answer.maxMag : null;
     if (keepControls) renderLensPreview();
     else drawControls(answer ? answer.settings : null);
+    drawLensMetrics(answer ? answer.lensMetrics : null);
     setTableBound(cachedSamples !== null);
   }, { tabId: boundTab.tabId() });
 }
@@ -532,6 +534,13 @@ boundTab.subscribe('state:tableActivated', () => {
 
 boundTab.subscribe('state:settingsChanged', ({ source }) => {
   redrawFromActiveTable(source === 'sidebar');
+});
+
+// A re-apply pass changes the active table's lens metrics with no settings
+// notice, so the model publishes them on the lens metrics notice and the
+// sidebar draws the Lens metrics section without a redraw read.
+boundTab.subscribe('state:lensMetricsChanged', ({ lensMetrics }) => {
+  drawLensMetrics(lensMetrics);
 });
 
 boundTab.subscribe('state:rangeError', ({ error }) => {
