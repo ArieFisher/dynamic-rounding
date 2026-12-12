@@ -77,17 +77,16 @@
  * name as a link to its task file, and under each started task's name the
  * whole minutes from its first session to its end (its pull request's merge,
  * or its no-change result) or, while it is not done, to the pass, its
- * sessions since the budget start with each
- * one's outcome and the letter of its row of the agent table, and "no
- * change" for a task done by a no-change result. A replan shows on each task
- * whose plan-change issue was open when the replan started; every
- * plan-change issue names its task in its title. Under the graph, three
- * sections: Progress holds the sprint's total elapsed time (to the last
- * task's end once the sprint completes, else to the pass) and its session,
- * replan, and resume counts against their caps; Pull requests holds the
- * plan's pull request, then each task's; once the sprint completes, Manual
- * tests holds the unchecked manual tests of its task pull requests; Legend
- * holds the fills and outcome marks, then each row of the agent table
+ * sessions since the budget start with each one's outcome and the letter of
+ * its row of the agent table, and "no change" for a task done by a no-change
+ * result. A replan shows on each task whose plan-change issue was open when
+ * the replan started; every plan-change issue names its task in its title.
+ * Under the graph: Progress holds the sprint's total elapsed time (to the
+ * last task's end once the sprint completes, else to the pass) and its
+ * session, replan, and resume counts against their caps; Pull requests holds
+ * the plan's pull request, then each task's; once the sprint completes,
+ * Manual tests holds the unchecked manual tests of its task pull requests;
+ * Legend holds the fills and outcome marks, then each row of the agent table
  * beside its letter. The first pass after the plan merges opens it, and the
  * pass that completes the sprint closes it and adds the sprint-complete
  * label. A pass while halted, or one that halts, leaves its text as it
@@ -236,13 +235,13 @@ const FIVE_HOUR_LIMIT = /(?:^|: )You.ve hit your 5-hour limit · resets (1[0-2]|
 
 // The reset time in a 5-hour usage limit message, or null. The reset falls
 // within 5 hours after the session stopped, and the session stopped before
-// the issue opened, so the reset is the first time at that clock time later
-// than 5 hours before the issue opened: a reset that passed while the publish
+// the halt began, so the reset is the first time at that clock time later
+// than 5 hours before the halt began: a reset that passed while the publish
 // job ran reads as passed, not as the next day.
-function fiveHourReset(body, openedAt) {
+function fiveHourReset(body, haltedAt) {
   const match = FIVE_HOUR_LIMIT.exec(body || '');
   if (!match) return null;
-  const after = openedAt - 5 * HOUR;
+  const after = haltedAt - 5 * HOUR;
   const day = new Date(after);
   const hour = (Number(match[1]) % 12) + (match[3] === 'pm' ? 12 : 0);
   const reset = Date.UTC(day.getUTCFullYear(), day.getUTCMonth(), day.getUTCDate(), hour, Number(match[2] || 0));
@@ -612,8 +611,9 @@ function planPass(s, caps, actions) {
   }
 
   // 4. The sprint dashboard shows each task's state after this pass, and
-  // closes, with the sprint's manual tests, when every task is done. GitHub may store an issue body with CRLF
-  // line ends, so the comparison ignores them.
+  // closes, with the sprint's manual tests, when every task is done. GitHub
+  // may store an issue body with CRLF line ends, so the comparison ignores
+  // them.
   const started = actions.filter((a) => a.kind === 'dispatch').map((a) => a.task);
   const inProgress = new Set([...holding, ...running, ...started]);
   const stateOf = (t) => {
@@ -733,7 +733,10 @@ function startOf(rev, slug) {
 async function activeSprints(gh, rev, at = Date.now()) {
   const folders = plan.readSprintFolders(rev);
   if (!folders.length) return [];
-  const completed = new Map((await listIssues(gh, LABELS.complete, 'closed')).map((i) => [i.title, Date.parse(i.closed_at)]));
+  // A person can reopen a completed sprint dashboard, to discuss a manual
+  // test; the sprint-complete label keeps its sprint ended, and an issue
+  // with no close time reads as ended from the start.
+  const completed = new Map((await listIssues(gh, LABELS.complete, 'all')).map((i) => [i.title, i.closed_at ? Date.parse(i.closed_at) : 0]));
   return folders.filter((f) => startOf(rev, f.slug).time <= at && !(completed.get(sprintTitle(f.slug)) <= at));
 }
 
@@ -748,7 +751,9 @@ async function sprintIssue(gh, slug, since = null) {
 // The halts of a sprint, read from the sprint-halt label's events on its
 // sprint dashboard: the budget start, the count of halts the sprint App
 // ended, and the halt in force, if any, with the comments since it began.
-// A label with no labeled event read counts as a person's halt.
+// A label whose last labeled event read comes before the last removal, or
+// that has none, counts as a person's halt, so an older halt's comments never
+// end it.
 async function readHalts(gh, issue, startTime, appSlug) {
   if (!issue) return { halt: null, budgetStart: startTime, resumes: 0 };
   const events = (await readPages(gh, `issues/${issue.number}/events`, 'events on the sprint dashboard'))
@@ -759,7 +764,8 @@ async function readHalts(gh, issue, startTime, appSlug) {
   const ends = events.filter((e) => e.event === 'unlabeled');
   const halts = { halt: null, budgetStart: Math.max(startTime, ...ends.map((e) => e.at)), resumes: ends.filter((e) => e.app).length };
   if (!issue.labels.includes(LABELS.halt)) return halts;
-  const began = events.filter((e) => e.event === 'labeled').pop() || { at: Infinity, app: false };
+  const last = events.filter((e) => e.event === 'labeled').pop();
+  const began = last && last.at >= halts.budgetStart ? last : { at: Infinity, app: false };
   const comments = began.app
     ? (await readPages(gh, `issues/${issue.number}/comments`, 'comments on the sprint dashboard'))
       .map((c) => ({ app: byApp(c.user, appSlug), body: c.body, created: Date.parse(c.created_at) }))

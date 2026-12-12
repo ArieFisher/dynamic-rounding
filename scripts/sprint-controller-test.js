@@ -377,36 +377,36 @@ for (const [name, text, expected] of SESSION_COMMAND_CASES) {
 
 // ## Reset time read from a usage-limit halt comment
 // Each row: the halt comment, the time the halt began, and the reset time.
-const OPENED = Date.parse('2026-12-07T21:59:00Z');
+const HALTED = Date.parse('2026-12-07T21:59:00Z');
 const lead = 'A sprint session stopped on the Claude usage limit: ';
 const fiveHour = (reset) => `${lead}You've hit your 5-hour limit · resets ${reset}`;
 const RESET_CASES = [
-  ['reset later the same day', fiveHour('11:20pm (UTC).'), OPENED, Date.parse('2026-12-07T23:20:00Z')],
-  ['reset clock time before the open time: the next day', fiveHour('2:10am (UTC).'), OPENED, Date.parse('2026-12-08T02:10:00Z')],
-  ['reset at the open time: already passed', fiveHour('9:59pm (UTC).'), OPENED, Date.parse('2026-12-07T21:59:00Z')],
-  ['reset minutes before the open time: already passed', fiveHour('9:50pm (UTC).'), OPENED, Date.parse('2026-12-07T21:50:00Z')],
-  ['open just after midnight, reset late the day before: already passed',
+  ['reset later the same day', fiveHour('11:20pm (UTC).'), HALTED, Date.parse('2026-12-07T23:20:00Z')],
+  ['reset clock time before the halt time: the next day', fiveHour('2:10am (UTC).'), HALTED, Date.parse('2026-12-08T02:10:00Z')],
+  ['reset at the halt time: already passed', fiveHour('9:59pm (UTC).'), HALTED, Date.parse('2026-12-07T21:59:00Z')],
+  ['reset minutes before the halt time: already passed', fiveHour('9:50pm (UTC).'), HALTED, Date.parse('2026-12-07T21:50:00Z')],
+  ['halt just after midnight, reset late the day before: already passed',
     fiveHour('11:50pm (UTC).'), Date.parse('2026-12-08T00:10:00Z'), Date.parse('2026-12-07T23:50:00Z')],
-  ['open late in the day, reset early the next day', fiveHour('3am (UTC).'), Date.parse('2026-12-07T23:30:00Z'), Date.parse('2026-12-08T03:00:00Z')],
-  ['no minutes', fiveHour('11pm (UTC).'), OPENED, Date.parse('2026-12-07T23:00:00Z')],
-  ['12am: midnight', fiveHour('12am (UTC).'), OPENED, Date.parse('2026-12-08T00:00:00Z')],
-  ['12pm: noon', fiveHour('12pm (UTC).'), OPENED, Date.parse('2026-12-08T12:00:00Z')],
-  ['curly apostrophe', `${lead}You\u2019ve hit your 5-hour limit · resets 11:20pm (UTC).`, OPENED, Date.parse('2026-12-07T23:20:00Z')],
+  ['halt late in the day, reset early the next day', fiveHour('3am (UTC).'), Date.parse('2026-12-07T23:30:00Z'), Date.parse('2026-12-08T03:00:00Z')],
+  ['no minutes', fiveHour('11pm (UTC).'), HALTED, Date.parse('2026-12-07T23:00:00Z')],
+  ['12am: midnight', fiveHour('12am (UTC).'), HALTED, Date.parse('2026-12-08T00:00:00Z')],
+  ['12pm: noon', fiveHour('12pm (UTC).'), HALTED, Date.parse('2026-12-08T12:00:00Z')],
+  ['curly apostrophe', `${lead}You\u2019ve hit your 5-hour limit · resets 11:20pm (UTC).`, HALTED, Date.parse('2026-12-07T23:20:00Z')],
   ['monthly spend limit naming a 5-hour reset: null',
-    `${lead}You've hit your org's monthly spend limit · ask your admin to raise it · your 5-hour limit resets 3:40pm (UTC).`, OPENED, null],
-  ['time zone other than UTC: null', fiveHour('11:20pm (America/Toronto).'), OPENED, null],
-  ['hour 13: null', fiveHour('13:20pm (UTC).'), OPENED, null],
-  ['unreadable text: null', fiveHour('soon.'), OPENED, null],
-  ['no body: null', null, OPENED, null],
+    `${lead}You've hit your org's monthly spend limit · ask your admin to raise it · your 5-hour limit resets 3:40pm (UTC).`, HALTED, null],
+  ['time zone other than UTC: null', fiveHour('11:20pm (America/Toronto).'), HALTED, null],
+  ['hour 13: null', fiveHour('13:20pm (UTC).'), HALTED, null],
+  ['unreadable text: null', fiveHour('soon.'), HALTED, null],
+  ['no body: null', null, HALTED, null],
 ];
-for (const [name, body, opened, expected] of RESET_CASES) expectEqual(name, fiveHourReset(body, opened), expected);
+for (const [name, body, haltedAt, expected] of RESET_CASES) expectEqual(name, fiveHourReset(body, haltedAt), expected);
 
 // ## Halt comment for stalled sessions
 expectEqual('stalled halt: lists each session with its run', stalledHalt().reason,
   'The last 3 sprint sessions on claude published nothing, so a cause outside the plan, such as an expired Claude sign-in or an empty DeepInfra balance, may stop every session on that agent:\n'
   + '- run a: https://github.com/o/r/actions/runs/1\n- run c: https://github.com/o/r/actions/runs/2\n- run a: https://github.com/o/r/actions/runs/3\n\n'
   + 'Remove the sprint-halt label once the cause is fixed.');
-expectEqual('stalled halt: no reset read', fiveHourReset(stalledHalt().reason, OPENED), null);
+expectEqual('stalled halt: no reset read', fiveHourReset(stalledHalt().reason, HALTED), null);
 
 // ## Halt comment for a usage limit
 // Each row: the session's message and the comment.
@@ -1115,6 +1115,9 @@ function workflowInputs(file) {
       { halt: { at: atMinute(30), app: true, comments: [{ app: true, body: 'Cause.', created: atMinute(30) }, { app: false, body: 'Wait.', created: atMinute(31) }] }, budgetStart: atMinute(20), resumes: 1 }],
     ['halted by a person: a person\'s halt, no comments read', ['sprint-dashboard', 'sprint-halt'], [labelEvent('labeled', 'person', 10)], [issueComment('sprints[bot]', 'Cause.', 10)],
       { halt: { at: atMinute(10), app: false, comments: [] }, budgetStart: T, resumes: 0 }],
+    ['label whose last labeled event read comes before the last removal: a person\'s halt, no comments read',
+      ['sprint-dashboard', 'sprint-halt'], [labelEvent('labeled', 'sprints[bot]', 10), labelEvent('unlabeled', 'sprints[bot]', 20)], [issueComment('sprints[bot]', 'Cause.', 10)],
+      { halt: { at: Infinity, app: false, comments: [] }, budgetStart: atMinute(20), resumes: 1 }],
     ['label with no labeled event read: a person\'s halt', ['sprint-dashboard', 'sprint-halt'], [], [], { halt: { at: Infinity, app: false, comments: [] }, budgetStart: T, resumes: 0 }],
   ];
   for (const [name, labels, eventsNow, commentsNow, expected] of HALTS_CASES) {
@@ -1220,11 +1223,12 @@ function workflowInputs(file) {
     git('add', '-A');
     git('commit', '-q', '-m', subject);
   };
-  const issues = 'issues?labels=sprint-complete&state=closed&per_page=100&page=1';
+  const issues = 'issues?labels=sprint-complete&state=all&per_page=100&page=1';
   // The sprint dashboard closes a minute after the scratch commits.
   const completedAt = Date.now() + 60000;
   const complete = [{ title: 'Sprint: one', closed_at: new Date(completedAt).toISOString() }];
   const completeBefore = [{ title: 'Sprint: one', closed_at: new Date(Date.now() - 1000).toISOString() }];
+  const reopened = [{ title: 'Sprint: one', closed_at: null }];
   const oldForm = [{ title: 'Sprint complete: one', closed_at: new Date(Date.now() - 1000).toISOString() }];
   try {
     git('init', '-q', '-b', 'main');
@@ -1246,10 +1250,11 @@ function workflowInputs(file) {
     }
     // ## Sprints active at a time
     const ACTIVE_CASES = [
-      ['no closed sprint dashboard labeled sprint-complete: active now', [], Date.now(), ['one']],
+      ['no sprint dashboard labeled sprint-complete: active now', [], Date.now(), ['one']],
       ['sprint dashboard closed before the time: not active', complete, completedAt + 1000, []],
       ['sprint dashboard closed after the time: active at that time', complete, Date.now(), ['one']],
       ['closed issue labeled sprint-complete under another title: active now', oldForm, Date.now(), ['one']],
+      ['completed sprint dashboard reopened: not active', reopened, Date.now(), []],
       ['time before the sprint started: not active', [], 0, []],
     ];
     for (const [name, issuesNow, at, expected] of ACTIVE_CASES) {
