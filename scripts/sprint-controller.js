@@ -88,7 +88,7 @@
  * while it runs. The first pass after the plan merges opens the sprint
  * dashboard, and the pass that completes the sprint closes it and adds the
  * sprint-complete label. A pass that halts leaves its text as it stands; the
- * pass the added label starts writes the halt's cause into it.
+ * next pass that reads the sprint's state writes the halt's cause into it.
  *
  * Usage, from a checkout of main with full history, with GH_TOKEN and
  * GITHUB_REPOSITORY set:
@@ -144,10 +144,10 @@ const MODES = ['run', 'retry', 'conflict', 'replan'];
 // and coding for every other mode. The session workflow reads a session's
 // LLM, provider, and effort from its row, and the sprint dashboard's caption
 // shows each row. llm is the name the agent's command takes; for opencode,
-// opencode.json defines it under the provider. Claude Code's command-line help, read on 2026-12-11,
-// takes the alias opus for the newest Opus model and lists the effort values
-// low, medium, high, xhigh, and max. DeepInfra's reasoning documentation
-// lists high among its effort values.
+// opencode.json defines it under the provider. Claude Code's command-line
+// help, read on 2026-12-11, takes the alias opus for the newest Opus model
+// and lists the effort values low, medium, high, xhigh, and max. DeepInfra's
+// reasoning documentation lists high among its effort values.
 const AGENT_TABLE = [
   { agent: 'claude', name: 'Claude Code', work: 'coding', llm: 'opus', provider: 'anthropic', effort: 'medium' },
   { agent: 'claude', name: 'Claude Code', work: 'planning', llm: 'opus', provider: 'anthropic', effort: 'high' },
@@ -999,7 +999,7 @@ async function actOne(gh, s, a) {
 }
 
 // The text of a sprint dashboard a halt opens, until a pass writes it.
-const HALT_BODY = 'The sprint halted before the sprint controller wrote this dashboard. The comments below hold the cause. The sprint controller writes the dashboard at its next pass.';
+const HALT_BODY = 'The sprint halted before the sprint controller wrote this dashboard. The comments below hold the cause.';
 
 // Opens the sprint dashboard and returns its number. The label check comes
 // first: an issue opened without the sprint-dashboard label would not be
