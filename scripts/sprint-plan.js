@@ -13,6 +13,10 @@
  *                   and a `## Dependency graph` section holding one
  *                   ```mermaid block: the text dependencyGraph() writes from
  *                   the task files. The check prints the block it expects.
+ *                   A line `# Sprint Log` outside a fenced code block ends
+ *                   the plan: the text below it is the sprint's log, written
+ *                   when the sprint ends. Its headings are no sections, and a
+ *                   change to it alone is no change to the plan.
  *   tasks/<id>.md   One file per task. Front matter:
  *                     id: <kebab-case, the file name without .md>
  *                     branch_prefix: <a prefix AGENTS.md lists under "Prefixes",
@@ -63,6 +67,7 @@ const ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const INTEGER = /^[1-9][0-9]*$/;
 // A fence line: its marker, then its info string.
 const FENCE = /^\s*(```|~~~)(.*)$/;
+const LOG_LINE = '# Sprint Log';
 
 class CannotRun extends Error {}
 
@@ -105,16 +110,32 @@ function readFrontMatter(text, keys, where, errors) {
   return { fields, body: text.slice(match[0].length) };
 }
 
-// A heading inside a fenced code block is example text, not a section.
+// The lines of a text, each with whether it sits inside a fenced code
+// block, its own fence lines included. A heading there is example text.
+function fencedLines(text) {
+  let fence = null;
+  return text.split('\n').map((line) => {
+    const marker = FENCE.exec(line);
+    const closes = Boolean(marker && fence && marker[1] === fence);
+    if (marker && !fence) fence = marker[1];
+    const fenced = Boolean(fence);
+    if (closes) fence = null;
+    return { line, fenced };
+  });
+}
+
+// The plan in a sprint.md text: the text above its log line, if any.
+function planPart(text) {
+  const lines = fencedLines(text);
+  const end = lines.findIndex((l) => !l.fenced && l.line.trimEnd() === LOG_LINE);
+  return end < 0 ? text : lines.slice(0, end).map((l) => l.line).join('\n');
+}
+
 function readSections(body) {
   const sections = {};
   let current = null;
-  let fence = null;
-  for (const line of body.split('\n')) {
-    const marker = FENCE.exec(line);
-    if (marker && !fence) fence = marker[1];
-    else if (marker && marker[1] === fence) fence = null;
-    const heading = !fence && /^## (.+?)\s*$/.exec(line);
+  for (const { line, fenced } of fencedLines(body)) {
+    const heading = !fenced && /^## (.+?)\s*$/.exec(line);
     if (heading) {
       current = heading[1];
       sections[current] = [];
@@ -228,7 +249,7 @@ function parseSprint(files, prefixes) {
       const front = readFrontMatter(text, SPRINT_KEYS, SPRINT_FILE, errors);
       if (!front) continue;
       planVersion = readVersion(front.fields, SPRINT_FILE, errors);
-      const sections = readSections(front.body);
+      const sections = readSections(planPart(front.body));
       if (!('Simplicity' in sections)) errors.push(`${SPRINT_FILE}: no ## Simplicity section`);
       graph = mermaidBlock(sections[GRAPH_SECTION] || []);
     } else if (task) {
@@ -265,7 +286,10 @@ function checkSprint(headFiles, baseFiles, prefixes) {
   }
   if (head.planVersion === null) return errors;
 
-  const changed = [...headFiles.keys()].filter((f) => !baseFiles || baseFiles.get(f) !== headFiles.get(f));
+  // A change to the log below sprint.md's log line, or to its line ends, is
+  // no change to the plan.
+  const plan = (files, f) => (f === SPRINT_FILE && files.has(f) ? planPart(files.get(f).replace(/\r\n/g, '\n')) : files.get(f));
+  const changed = [...headFiles.keys()].filter((f) => !baseFiles || plan(baseFiles, f) !== plan(headFiles, f));
   const removed = baseFiles ? [...baseFiles.keys()].filter((f) => !headFiles.has(f)) : [];
   let expected;
   if (!baseFiles) {

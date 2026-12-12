@@ -57,6 +57,8 @@ function folder(entries) {
 }
 
 const ONE_TASK = { 'sprint.md': sprint(), 'tasks/a.md': task('a') };
+// A sprint log, with a heading of the plan's own name under it.
+const LOG = '# Sprint Log\n\n## Simplicity\n\nA log line.\n';
 // A task body that differs from task()'s own, to change a task file.
 const OTHER_BODY = '## Goal\n\nDo one other thing.\n\n## Acceptance tests\n\n- The suite passes.\n';
 
@@ -133,6 +135,22 @@ const CASES = [
     { 'sprint.md': sprint(2), 'tasks/a.md': task('a', { plan_version: 2, area: 'x' }) },
     ONE_TASK, ['tasks/a.md: unknown front matter key: area']],
   ['unchanged folder: valid', ONE_TASK, ONE_TASK, []],
+  ['log added below the plan at the same version: valid',
+    { ...ONE_TASK, 'sprint.md': `${sprint()}\n${LOG}` }, ONE_TASK, []],
+  ['log changed at the same version: valid',
+    { ...ONE_TASK, 'sprint.md': `${sprint()}\n${LOG}More.\n` }, { ...ONE_TASK, 'sprint.md': `${sprint()}\n${LOG}` }, []],
+  ['log added and the plan changed at the same version: error',
+    { ...ONE_TASK, 'sprint.md': `${sprint().replace('smaller', 'larger')}\n${LOG}` }, ONE_TASK, ['plan_version is 1, expected 2']],
+  ['log line inside a code fence: plan text, so the change needs a new version',
+    { ...ONE_TASK, 'sprint.md': `${sprint()}\n\`\`\`\n${LOG}\`\`\`\n` }, ONE_TASK, ['plan_version is 1, expected 2']],
+  ['log line inside a code fence above the plan sections: plan text, so the sections count',
+    { 'sprint.md': sprint().replace('# Sprint\n', '# Sprint\n\n```\n# Sprint Log\n```\n'), 'tasks/a.md': task('a') }, null, []],
+  ['log added with CRLF line ends at the same version: valid',
+    { ...ONE_TASK, 'sprint.md': `${sprint()}\n${LOG}`.replace(/\n/g, '\r\n') }, ONE_TASK, []],
+  ['Simplicity only below the log line: error',
+    { 'sprint.md': `---\nplan_version: 1\n---\n## Dependency graph\n\n\`\`\`mermaid\n${GRAPH_A}\n\`\`\`\n\n${LOG}`, 'tasks/a.md': task('a') }, null, ['no ## Simplicity']],
+  ['other graph in the log: valid',
+    { 'sprint.md': `${sprint()}\n${LOG}## Dependency graph\n\n\`\`\`mermaid\n${GRAPH_AB}\n\`\`\`\n`, 'tasks/a.md': task('a') }, null, []],
 ];
 
 for (const [name, head, base, expected] of CASES) {

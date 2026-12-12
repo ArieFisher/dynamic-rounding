@@ -109,3 +109,98 @@ flowchart TD
   t_metrics_widget --> t_metrics_redraw
   t_metrics_module --> t_metrics_widget
 ```
+
+# Sprint Log
+
+Historical record, written by hand on 2026-12-12 from the issues, pull requests, workflow runs, and session logs. Times are UTC. Sprint dashboard: [#1050](https://github.com/ArieFisher/dynamic-rounding/issues/1050).
+
+## Sprint dashboard
+
+The final sprint dashboard, rebuilt in the form the sprint controller writes since [#1075](https://github.com/ArieFisher/dynamic-rounding/pull/1075) from the same facts. The sprint ran under the earlier form.
+
+> [!TIP]
+> **Complete**
+>
+> - 5 of 5 tasks done
+> - 3h 56m elapsed, 2h 18m of it halted
+> - 9 tries · 1h 40m agent time
+
+```mermaid
+flowchart TD
+  t_lens_choice["<a style='text-decoration:underline' href='https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/lens-metrics-foundation/tasks/lens-choice.md'>lens-choice</a><br/>merged · #1064"]
+  t_metrics_in_model["<a style='text-decoration:underline' href='https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/lens-metrics-foundation/tasks/metrics-in-model.md'>metrics-in-model</a><br/>merged · #1060"]
+  t_metrics_module["<a style='text-decoration:underline' href='https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/lens-metrics-foundation/tasks/metrics-module.md'>metrics-module</a><br/>merged · #1051"]
+  t_metrics_redraw["<a style='text-decoration:underline' href='https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/lens-metrics-foundation/tasks/metrics-redraw.md'>metrics-redraw</a><br/>merged · #1062"]
+  t_metrics_widget["<a style='text-decoration:underline' href='https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/lens-metrics-foundation/tasks/metrics-widget.md'>metrics-widget</a><br/>merged · #1052"]
+  t_metrics_redraw --> t_lens_choice
+  t_metrics_module --> t_metrics_in_model
+  t_metrics_in_model --> t_metrics_redraw
+  t_metrics_widget --> t_metrics_redraw
+  t_metrics_module --> t_metrics_widget
+  classDef done fill:#dafbe1,stroke:#1a7f37,color:#1f2328
+  class t_lens_choice,t_metrics_in_model,t_metrics_module,t_metrics_redraw,t_metrics_widget done
+  classDef progress fill:#fff8c5,stroke:#9a6700,color:#1f2328
+  classDef ready fill:#ffffff,stroke:#0969da,stroke-width:4px,color:#1f2328
+  classDef failed fill:#ffebe9,stroke:#cf222e,color:#1f2328
+```
+
+### Tasks
+
+| Task | Result | Tries | Agent time | Ran on |
+| --- | --- | ---: | ---: | --- |
+| metrics-module | merged · #1051 | 1 | 6m | Claude Code |
+| metrics-in-model | merged · #1060 | 4 (3 failed) | 45m | opencode |
+| metrics-widget | merged · #1052 | 1 | 5m | Claude Code |
+| metrics-redraw | merged · #1062 | 2 | 26m | opencode |
+| lens-choice | merged · #1064 | 1 | 15m | Claude Code |
+| **Total** | 5 done | 9 (3 failed) | 1h 40m |  |
+
+Agent time: the total length of the sessions' workflow runs.
+
+Claude Code runs `opus` at medium effort for tasks; Claude Code runs `opus` at high effort for replans; opencode runs `deepseek-ai/DeepSeek-V4.1-Flash-1017` at high effort for tasks.
+
+### Manual tests
+
+- [ ] Load `docs/test-pages/test-tables-1.html` and follow section 45. Open the sidebar on section 45's table while it is off, move the lens control, and read the three figures. Press the table pillbox, read the figures at -0.5, move the lens control to -0.25, and read them again. (#1062)
+- [ ] On section 23a, press both table pillboxes on, press "Write a new number", and check the three figures change. (#1062)
+- [ ] Section 46: reload the page and right-click each table while it is off with the sidebar open. The lens control shows the stop the table's notes state. (#1064)
+
+## Timeline
+
+- 20:19 The plan merged ([#1048](https://github.com/ArieFisher/dynamic-rounding/pull/1048)). The sprint controller opened the sprint dashboard and started a run session for `metrics-module` on Claude Code.
+- 20:26 `metrics-module` merged ([#1051](https://github.com/ArieFisher/dynamic-rounding/pull/1051)). The sprint controller started `metrics-widget` on Claude Code and `metrics-in-model` on opencode.
+- 20:33 `metrics-widget` merged ([#1052](https://github.com/ArieFisher/dynamic-rounding/pull/1052)).
+- 20:34 The first `metrics-in-model` try ended at the turn cap and published nothing. A second try started.
+- 20:42 The second try committed its work, ended at the turn cap before it wrote its pull request text, and published nothing. A third try started.
+- 20:47 The product manager opened [#1053](https://github.com/ArieFisher/dynamic-rounding/issues/1053) with changes to the sprint dashboard's text.
+- 20:51 The third try ended at the turn cap and published nothing. The sprint controller halted the sprint with a stalled halt, [#1054](https://github.com/ArieFisher/dynamic-rounding/issues/1054).
+- 23:10 [#1056](https://github.com/ArieFisher/dynamic-rounding/pull/1056) merged, which raised the turn cap from 80 to 120 and ended the halt. A fourth `metrics-in-model` try started, on opencode.
+- 23:33 `metrics-in-model` merged ([#1060](https://github.com/ArieFisher/dynamic-rounding/pull/1060)). The sprint controller started `metrics-redraw` on opencode.
+- 23:59 `metrics-redraw` merged ([#1062](https://github.com/ArieFisher/dynamic-rounding/pull/1062)). Three seconds later a second `metrics-redraw` try started, and at 00:01 it posted a no-change result on the plan's pull request. At 23:59:57 the sprint controller started `lens-choice` on Claude Code.
+- 00:15 `lens-choice` merged ([#1064](https://github.com/ArieFisher/dynamic-rounding/pull/1064)). The sprint controller closed the sprint dashboard and started the version bump, which merged at 00:17 ([#1066](https://github.com/ArieFisher/dynamic-rounding/pull/1066)).
+
+Totals: 3 hours 56 minutes from the plan's merge to the last task's merge, 2 hours 18 minutes of it halted. Nine tries: six published, three published nothing.
+
+## Session lines
+
+The line the publish job posted on each pull request, quoted:
+
+- [#1051](https://github.com/ArieFisher/dynamic-rounding/pull/1051) `metrics-module`: 54 of 80 turns, 4 minutes, on `claude-opus-5-5` at medium effort.
+- [#1052](https://github.com/ArieFisher/dynamic-rounding/pull/1052) `metrics-widget`: 57 of 80 turns, 4 minutes, on `claude-opus-5-5` at medium effort.
+- [#1060](https://github.com/ArieFisher/dynamic-rounding/pull/1060) `metrics-in-model`: 155 of 120 turns, 20 minutes, on `deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1017` at high effort.
+- [#1062](https://github.com/ArieFisher/dynamic-rounding/pull/1062) `metrics-redraw`: 146 of 120 turns, 23 minutes, on `deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1017` at high effort.
+- [#1064](https://github.com/ArieFisher/dynamic-rounding/pull/1064) `lens-choice`: 3 of 120 turns, 1 minute, on `claude-opus-5-5` at medium effort.
+
+The three `metrics-in-model` tries that published nothing, and the second `metrics-redraw` try, published to no pull request, so they posted no session line. The turn counts above the cap carry the defect in [#1068](https://github.com/ArieFisher/dynamic-rounding/issues/1068), and the 1 minute on [#1064](https://github.com/ArieFisher/dynamic-rounding/pull/1064), whose workflow run lasted 15 minutes, carries the defect in [#1069](https://github.com/ArieFisher/dynamic-rounding/issues/1069).
+
+## Lessons
+
+1. **The opencode tries ran out of turns.** Each of the first three `metrics-in-model` tries, on opencode with DeepSeek V4.1 Flash at high effort, used all 80 turns. The two Claude Code tries before the halt used 54 and 57 turns on tasks of a similar size. Cost: three tries, about 24 minutes, and a halt. [#1056](https://github.com/ArieFisher/dynamic-rounding/pull/1056) raised the cap to 120.
+2. **The publish step dropped finished work.** The second `metrics-in-model` try committed 9 files (+358, −36 lines), then reached the turn cap before it wrote its pull request text. The publish step publishes a run session's commits only with that text, so it published nothing. The sprint-session skill does not tell a session to write its pull request text before it runs out of turns.
+3. **Each try starts again from `main`.** The second and third `metrics-in-model` tries both started from the same commit on `main`, so the third try redid the work the second had committed.
+4. **The stalled halt named the wrong cause.** [#1054](https://github.com/ArieFisher/dynamic-rounding/issues/1054) gave an expired Claude sign-in or an empty DeepInfra balance as possible causes. The sessions ran and ended at the turn cap. The session workflow records a session that ends at the turn cap in its session statistics, and the halt text does not read it.
+5. **A task stays on one agent.** All four `metrics-in-model` tries ran on opencode, so no try ran on Claude Code, which finished both other tasks before the halt. The sprint controller's header comment states this behavior as intended.
+6. **The first opencode try ended with incoherent text.** Its last text invented a "user has interrupted" message, then refused to help. Nothing in the session's input held that text.
+7. **The sprint dashboard did not show the halt.** The pass that halted left the dashboard as it stood, so its last version showed two failed tries, not the third try or the halt. [#1075](https://github.com/ArieFisher/dynamic-rounding/pull/1075) changed this.
+8. **The sprint dashboard's text was hard to read.** [#1053](https://github.com/ArieFisher/dynamic-rounding/issues/1053) asked to move the legend, add headings, and explain or remove the line of session counts against their caps. [#1075](https://github.com/ArieFisher/dynamic-rounding/pull/1075) replaced the text.
+9. **A finished task ran one more try.** The second `metrics-redraw` try started three seconds after [#1062](https://github.com/ArieFisher/dynamic-rounding/pull/1062) merged and ended with a no-change result. The cause was not checked.

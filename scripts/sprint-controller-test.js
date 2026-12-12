@@ -781,10 +781,21 @@ if (!publishStep) {
     const env = { MODE: mode, BRANCH: A1, SPRINT: 's', TASK: 'a', PLAN_VERSION: '1', START: 'abc123', MAX_TURNS: '80', GH_TOKEN: 'unused', GITHUB_REPOSITORY: 'o/r' };
     expectEqual(name, runStep(publishStep, files, env).outputs, expected);
   }
+  // gh writes the pull request body it opens with into the output folder.
+  const bodyGh = '#!/bin/sh\nif [ "$1 $2" = "pr create" ]; then while [ $# -gt 0 ]; do [ "$1" = --body ] && printf %s "$2" > "$RUNNER_TEMP/sprint-out/body"; shift; done; fi\necho https://github.com/o/r/pull/7\n';
+  const bodyOf = (dashboard) => runStep(publishStep, {
+    'bin/git': '#!/bin/sh\n[ "$1" = rev-parse ] && echo abc123\nexit 0\n',
+    'bin/gh': bodyGh,
+    'bin/node': `#!/bin/sh\n[ "$2" = --dashboard ] && { ${dashboard}; exit 0; }\nexec "${process.execPath}" "$@"\n`,
+    'sprint-out/work.bundle': '',
+    'sprint-out/pull-request.md': 'Title\n\nBody.\n',
+  }, { MODE: 'run', BRANCH: A1, SPRINT: 's', TASK: 'a', PLAN_VERSION: '1', START: 'abc123', MAX_TURNS: '80', GH_TOKEN: 'unused', GITHUB_REPOSITORY: 'o/r' }).left.body;
+  expectEqual('run pull request with a sprint dashboard: its body ends with the sprint line', bodyOf('echo 12'), '\nBody.\n\nSprint: #12');
+  expectEqual('run pull request whose dashboard lookup fails: its body alone', bodyOf('exit 2'), '\nBody.');
 }
 
 // ## Plan-change issues the session workflow opens
-// The controller titles each one, so the dashboard reads its task back.
+// The controller titles each one, in one form.
 expectEqual('session workflow: no plan-change issue opened outside the controller', /issue create --label plan-change/.test(session), false);
 
 // ## Run conclusion of the session workflow
