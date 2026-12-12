@@ -121,6 +121,9 @@
  *     the session's mode, its turns against MAX_TURNS, its duration, and
  *     the models and effort it ran on, from session-stats.json in OUT.
  *     Prints nothing when that file holds no turn count and duration.
+ *   sprint-controller.js --dashboard SLUG
+ *     Prints the number of sprint SLUG's sprint dashboard, or nothing when
+ *     it has none.
  *   sprint-controller.js --agent-table MODE AGENT
  *     Prints the LLM, provider, and effort the agent table holds for a
  *     session in MODE on AGENT, one NAME=value line each, for the session
@@ -794,9 +797,10 @@ async function sprintIssue(gh, slug, since = null) {
 // sprint dashboard: the budget start, the count of halts the sprint App
 // ended, each halt's start and end, or null for one in force, and the halt
 // in force, if any: when the sprint App made it, the time it began and the
-// comments since; when a person made it, a null time and no comments. A label whose last labeled event read comes before the last
-// removal, or that has none, counts as a person's halt, so an older halt's
-// comments never end it.
+// comments since; when a person made it, a null time and no comments. A
+// label whose last labeled event read comes before the last removal, or that
+// has none, counts as a person's halt, so an older halt's comments never end
+// it.
 async function readHalts(gh, issue, startTime, appSlug) {
   if (!issue) return { halt: null, budgetStart: startTime, resumes: 0, haltSpans: [] };
   const events = (await readPages(gh, `issues/${issue.number}/events`, 'events on the sprint dashboard'))
@@ -1083,12 +1087,17 @@ async function main(argv) {
     if (await postNoChange(gh, ...argv.slice(1))) console.log(`Posted the no-change result of ${argv[2]} at plan version ${argv[3]}.`);
     return 0;
   }
+  if (argv.length === 2 && argv[0] === '--dashboard') {
+    const issue = await sprintIssue(gh, argv[1]);
+    if (issue) console.log(issue.number);
+    return 0;
+  }
   if (argv.length === 4 && argv[0] === '--session-line') {
     const line = sessionLine(readSessionStats(argv[3]), argv[1], argv[2]);
     if (line) console.log(line);
     return 0;
   }
-  throw new plan.CannotRun('usage: sprint-controller.js [--active [TIME] | --new-sprint BASE HEAD | --usage-limit SLUG OUT | --plan-change SLUG TASK SUMMARY BODY | --no-change SLUG TASK PLAN_VERSION MODE OUT | --session-line MODE MAX_TURNS OUT | --agent-table MODE AGENT]');
+  throw new plan.CannotRun('usage: sprint-controller.js [--active [TIME] | --new-sprint BASE HEAD | --usage-limit SLUG OUT | --plan-change SLUG TASK SUMMARY BODY | --no-change SLUG TASK PLAN_VERSION MODE OUT | --session-line MODE MAX_TURNS OUT | --dashboard SLUG | --agent-table MODE AGENT]');
 }
 
 if (require.main === module) {

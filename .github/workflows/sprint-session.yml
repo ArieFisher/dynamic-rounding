@@ -403,6 +403,10 @@ jobs:
               push --force origin "$WORK:refs/heads/$BRANCH"
               BODY=$(tail -n +2 "$OUT/pull-request.md")
               if [ -n "$FOLLOW_UPS" ]; then BODY=$(printf '%s\n\nFollow-ups:%s\n' "$BODY" "$FOLLOW_UPS"); fi
+              # The line links the pull request to its sprint dashboard. A
+              # failed lookup leaves the line out, and the pull request opens.
+              DASHBOARD=$(node scripts/sprint-controller.js --dashboard "$SPRINT" || true)
+              if [ -n "$DASHBOARD" ]; then BODY=$(printf '%s\n\nSprint: #%s\n' "$BODY" "$DASHBOARD"); fi
               URL=$(gh pr create --base main --head "$BRANCH" \
                 --title "$(head -n 1 "$OUT/pull-request.md")" --body "$BODY")
               published

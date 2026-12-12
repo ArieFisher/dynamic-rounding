@@ -13,6 +13,9 @@
  *                   and a `## Dependency graph` section holding one
  *                   ```mermaid block: the text dependencyGraph() writes from
  *                   the task files. The check prints the block it expects.
+ *                   A line `# Sprint Log` outside a fenced code block ends
+ *                   the plan: the text below it is the sprint's log, written
+ *                   when the sprint ends. Its headings are not sections.
  *   tasks/<id>.md   One file per task. Front matter:
  *                     id: <kebab-case, the file name without .md>
  *                     branch_prefix: <a prefix AGENTS.md lists under "Prefixes",
@@ -32,7 +35,9 @@
  * tasks start at 1. A change to any file of an existing sprint raises the
  * sprint's plan_version by exactly 1, and each added or changed task file
  * carries the new plan_version. No task carries a plan_version above the
- * sprint's.
+ * sprint's. A change to line ends alone, to the blank lines and spaces at
+ * the end of a file or above sprint.md's log line, or to sprint.md's log
+ * is no change.
  *
  * Branch names: a task's branch is `<branch_prefix>/<slug>-<id>-v<plan_version>`,
  * with the task's own plan_version. A replan's branch is
@@ -63,6 +68,8 @@ const ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const INTEGER = /^[1-9][0-9]*$/;
 // A fence line: its marker, then its info string.
 const FENCE = /^\s*(```|~~~)(.*)$/;
+// A heading takes up to three spaces before its marker in CommonMark.
+const LOG_LINE = /^ {0,3}# Sprint Log\s*$/;
 
 class CannotRun extends Error {}
 
@@ -105,16 +112,33 @@ function readFrontMatter(text, keys, where, errors) {
   return { fields, body: text.slice(match[0].length) };
 }
 
-// A heading inside a fenced code block is example text, not a section.
-function readSections(body) {
-  const sections = {};
-  let current = null;
+// The lines of a text, each with whether it sits inside a fenced code
+// block. A heading there is example text.
+function fencedLines(text) {
   let fence = null;
-  for (const line of body.split('\n')) {
+  return text.split('\n').map((line) => {
     const marker = FENCE.exec(line);
     if (marker && !fence) fence = marker[1];
     else if (marker && marker[1] === fence) fence = null;
-    const heading = !fence && /^## (.+?)\s*$/.exec(line);
+    return { line, fenced: Boolean(fence) };
+  });
+}
+
+// The plan a sprint folder's file holds, as the plan-version rule compares
+// it: line ends as LF, sprint.md cut at its log line, and the blank lines
+// and spaces at the end left out.
+function planText(file, raw) {
+  const text = raw.replace(/\r\n/g, '\n');
+  const lines = file === SPRINT_FILE ? fencedLines(text) : [];
+  const end = lines.findIndex((l) => !l.fenced && LOG_LINE.test(l.line));
+  return (end < 0 ? text : lines.slice(0, end).map((l) => l.line).join('\n')).trimEnd();
+}
+
+function readSections(body) {
+  const sections = {};
+  let current = null;
+  for (const { line, fenced } of fencedLines(body)) {
+    const heading = !fenced && /^## (.+?)\s*$/.exec(line);
     if (heading) {
       current = heading[1];
       sections[current] = [];
@@ -222,7 +246,7 @@ function parseSprint(files, prefixes) {
   let planVersion = null;
   let graph = null;
   for (const [file, raw] of files) {
-    const text = raw.replace(/\r\n/g, '\n');
+    const text = planText(file, raw);
     const task = TASK_FILE.exec(file);
     if (file === SPRINT_FILE) {
       const front = readFrontMatter(text, SPRINT_KEYS, SPRINT_FILE, errors);
@@ -265,7 +289,8 @@ function checkSprint(headFiles, baseFiles, prefixes) {
   }
   if (head.planVersion === null) return errors;
 
-  const changed = [...headFiles.keys()].filter((f) => !baseFiles || baseFiles.get(f) !== headFiles.get(f));
+  const plan = (files, f) => (files.has(f) ? planText(f, files.get(f)) : null);
+  const changed = [...headFiles.keys()].filter((f) => !baseFiles || plan(baseFiles, f) !== plan(headFiles, f));
   const removed = baseFiles ? [...baseFiles.keys()].filter((f) => !headFiles.has(f)) : [];
   let expected;
   if (!baseFiles) {
