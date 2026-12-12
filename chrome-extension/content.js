@@ -14,11 +14,12 @@ let lastRightClickSubject = null;
 // The active table can be any element, of either table kind, so
 // every reader of it accepts any Element. The lens choice runs here, once per
 // registry entry: every path that makes a table active publishes this intent
-// before any settings write reaches the table, so a registered table with no
-// settings has not run it.
+// before any settings write reaches the table, so a table with no settings
+// has not run it. A table that failed the data test can still become active
+// and take a press, so the lens choice runs on it too.
 DR_BUS.subscribe('intent:activateTable', ({ table }) => {
   DR_MODEL.setActiveTable(table);
-  if (DR_MODEL.hasTable(table) && !DR_MODEL.hasTableSettings(table)) chooseStartingLens(table);
+  if (table && !DR_MODEL.hasTableSettings(table)) chooseStartingLens(table);
 });
 
 // A press on a table that is not active and a shape change both make a table

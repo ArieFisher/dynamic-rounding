@@ -192,8 +192,7 @@ const DR_MODEL = (function () {
       { offsetTop: lens.offsetTop, offsetOther: lens.offsetOther });
   }
 
-  // True for a registered table whose settings the lens choice or a write
-  // has set.
+  // True for a table whose settings the lens choice or a write has set.
   function hasTableSettings(table) {
     const entry = tableRegistry.get(table);
     return !!entry && entry.settings !== null;

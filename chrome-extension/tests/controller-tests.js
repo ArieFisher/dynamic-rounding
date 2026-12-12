@@ -2879,6 +2879,22 @@ function lcValueColumn(table) {
   });
 })();
 
+// A table that becomes active without registering, such as an unmarked grid
+// that passes the geometry probe and fails the data test, still runs the lens
+// choice, so a press on it rounds at the starting lens.
+(function lensChoice_anUnregisteredActiveTableRunsTheLensChoice() {
+  runPressFixture(() => {
+    const table = makePressTable(...LC_FINE_VALUES);
+    withCreateTreeWalker(() => {
+      DR_BUS.publish('intent:activateTable', { table });
+      DR_BUS.publish('intent:toggleTable', { table });
+    });
+    eq('lens choice: an active table with no registry entry holds the starting lens -0.25', lcLensOf(table), [-0.25, -0.25]);
+    eq('lens choice: a press on it shows each value at the starting lens', lcValueColumn(table), LC_FINE.texts);
+    forgetRegisteredTable(table);
+  });
+})();
+
 // A second activation keeps the lens the table holds, even after the page
 // changes its data; a table that registers fresh runs the lens choice again on
 // the data it holds then.

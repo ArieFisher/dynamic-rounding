@@ -10,9 +10,9 @@
  * Usage: node scripts/check-test-page.js <section number> [...]
  *
  * An expected-value comment is an HTML comment in the section whose lines read
- * `<input> -> <output>`. Each table reads the nearest one above it. The script changes no setting, so the extension
- * simplifies under the shipped defaults, and the check holds only for a
- * section whose comment expects them.
+ * `<input> -> <output>`. Each table reads the nearest one above it. The
+ * script changes no setting, so the extension simplifies under the shipped
+ * defaults, and the check holds only for a section whose comment expects them.
  *
  * Needs Playwright and its own Chromium: Google Chrome and Microsoft Edge
  * removed the command-line flags that load an unpacked extension, and
