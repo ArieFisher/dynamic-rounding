@@ -1022,20 +1022,23 @@ function readLensMetricsText(getElement) {
   }
 
   // Each row: a description, a metrics record, and whether each value
-  // element shows in dark red, in LENS_METRICS_VALUE_IDS order.
+  // element shows in dark red, in LENS_METRICS_VALUE_IDS order. The rows draw
+  // in order onto the same elements, so a row after the dark red row checks
+  // that the dark red clears.
   const LENS_METRICS_DARK_RED_CASES = [
-    ['a lens mean of 1.7 shows nothing in dark red',
-      lensMetricsRecord(0.043, [9, 5], [7, 1.7]), [false, false, false, false, false]],
-    ['a lens mean of 1.99 shows nothing in dark red',
-      lensMetricsRecord(0.01, [9, 5], [3, 1.99]), [false, false, false, false, false]],
     ['a lens mean of 2 shows the lens significant digits alone in dark red',
       lensMetricsRecord(0.01, [9, 5], [3, 2]), [false, false, false, false, true]],
+    ['a lens mean of 1.99 shows nothing in dark red',
+      lensMetricsRecord(0.01, [9, 5], [3, 1.99]), [false, false, false, false, false]],
+    ['a lens mean of 1.7 shows nothing in dark red',
+      lensMetricsRecord(0.043, [9, 5], [7, 1.7]), [false, false, false, false, false]],
     ['null significant digits show nothing in dark red',
       lensMetricsRecord(null, [0, 0], [null, null]), [false, false, false, false, false]],
     ['null shows nothing in dark red', null, [false, false, false, false, false]],
   ];
+  draw(null);
   for (const [description, input, expected] of LENS_METRICS_DARK_RED_CASES) {
-    draw(input);
+    drawLensMetrics(input);
     eq('lens metrics dark red: ' + description,
       LENS_METRICS_VALUE_IDS.map((id) => els[id].classList.contains('metric-high')), expected);
   }
