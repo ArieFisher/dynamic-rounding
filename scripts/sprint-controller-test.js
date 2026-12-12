@@ -412,6 +412,11 @@ const STATUS_CASES = [
   ['task at its try cap: tries failed', state({ runs: runs(3, 'a', 'run', { published: true }) }), { a: 'failed: 3 tries failed' }],
   ['task at its try cap before the last halt ended: its first try', state({ runs: runs(3, 'a', 'run'), budgetStart: 20 }), { a: 'progress: running · try 1 of 3' }],
   ['task done by a no-change result: no change', state({ noChange: [noChange('a')] }), { a: 'done: no change' }],
+  ['run at an older plan version still running: ready',
+    state({ tasks: [task('a', { planVersion: 2 })], planVersion: 2, runs: [run('a', 'run', { active: true })] }), { a: 'ready: ready' }],
+  ['halted with a failed check: check failed', state({ halt: PERSON_HALT, open: [pull(A1, { failed: true })] }), { a: 'progress: check failed · #7' }],
+  ['halted with a conflict: conflict', state({ halt: PERSON_HALT, open: [pull(A1, { mergeableState: 'dirty' })] }), { a: 'progress: conflict · #7' }],
+  ['draft pull request: draft', state({ open: [pull(A1, { draft: true })] }), { a: 'progress: draft · #7' }],
   ['halted after a task\'s last tries failed: tries failed',
     state({ tasks: chain, merged: [merged(A1)], halt: PERSON_HALT, runs: runs(3, 'b', 'run') }), { a: 'done: merged · #1', b: 'failed: 3 tries failed', c: 'no fill: waiting' }],
 ];
@@ -426,6 +431,7 @@ const alertOf = (s) => {
 const running = (...facts) => ['> [!NOTE]', '> **Running**', '>', ...facts.map((fact) => `> - ${fact}`)];
 const timed = (taskId, mode, from, to, fields = {}) => run(taskId, mode, { created: T + from * MINUTE, started: T + from * MINUTE, ended: T + to * MINUTE, ...fields });
 const LONG_CAUSE = 'x'.repeat(301);
+const LONG_RUNS = `${'word '.repeat(59)}https://github.com/o/r/actions/runs/123`;
 const ALERT_CASES = [
   ['no session yet: no tries', state({ tasks: chain, runs: [] }), running('0 of 3 tasks done', '1h 0m elapsed', '0 tries · 0m agent time')],
   ['a halt that ended: the halted part of the elapsed time',
@@ -433,6 +439,8 @@ const ALERT_CASES = [
   ['a try that ended and one running: agent time to the pass',
     state({ tasks: chain, merged: [merged(A1)], runs: [timed('a', 'run', 5, 15, { published: true }), timed('b', 'run', 40, 40, { active: true })] }),
     running('1 of 3 tasks done', '1h 0m elapsed', '2 tries · 30m agent time')],
+  ['a run of a task the plan no longer holds: no tries, no agent time',
+    state({ tasks: chain, runs: [timed('z', 'run', 5, 35)] }), running('0 of 3 tasks done', '1h 0m elapsed', '0 tries · 0m agent time')],
   ['a replan: counted beside the tries',
     state({ tasks: chain, runs: [timed('a', 'run', 5, 15), timed('-', 'replan', 20, 25, { published: true })], planChanges: [PLAN_CHANGE] }),
     running('0 of 3 tasks done', '1h 0m elapsed', '1 try and 1 replan · 15m agent time')],
@@ -443,9 +451,12 @@ const ALERT_CASES = [
   ['halted for stalled sessions: each line of the comment quoted',
     state({ halt: usageHalt({ comments: [haltComment('Three failed:\n- run a\n\nRemove the label.')] }) }),
     ['> [!CAUTION]', '> **Halted**', '>', '> Three failed:', '> - run a', '>', '> Remove the label.']],
-  ['cause past 300 characters: cut, with a link to the comment',
+  ['cause past 300 characters with spaces: cut at the last space, with a link to the comment',
+    state({ halt: usageHalt({ comments: [haltComment(LONG_RUNS, { url: 'https://github.com/o/r/issues/9#issuecomment-1' })] }) }),
+    ['> [!CAUTION]', '> **Halted**', '>', `> ${'word '.repeat(58)}word … [Read the whole comment](https://github.com/o/r/issues/9#issuecomment-1)`]],
+  ['cause past 300 characters with no space: cut at 300, with a link to the comment',
     state({ halt: usageHalt({ comments: [haltComment(LONG_CAUSE, { url: 'https://github.com/o/r/issues/9#issuecomment-1' })] }) }),
-    ['> [!CAUTION]', '> **Halted**', '>', `> ${LONG_CAUSE.slice(0, 300)}… [Read the whole comment](https://github.com/o/r/issues/9#issuecomment-1)`]],
+    ['> [!CAUTION]', '> **Halted**', '>', `> ${LONG_CAUSE.slice(0, 300)} … [Read the whole comment](https://github.com/o/r/issues/9#issuecomment-1)`]],
   ['halted by a person: how to resume', state({ halt: PERSON_HALT }), ['> [!CAUTION]', '> **Halted**', '>', '> The sprint-halt label is on this issue. Remove it to resume.']],
 ];
 for (const [name, s, expected] of ALERT_CASES) expectEqual(name, alertOf(s), expected);
@@ -1115,7 +1126,7 @@ function workflowInputs(file) {
     [runsPage]: {
       workflow_runs: [
         runAt(1, 'sprint s run a v1', 'completed', 'success', '2026-12-07T14:30:00Z'),
-        runAt(2, 'sprint s run b v1 opencode', 'completed', 'failure', '2026-12-07T14:31:00Z'),
+        { ...runAt(2, 'sprint s run b v1 opencode', 'completed', 'failure', '2026-12-07T14:31:00Z'), run_started_at: undefined },
         runAt(3, 'sprint s replan - v2', 'completed', 'cancelled', '2026-12-07T14:32:00Z'),
         runAt(4, 'sprint s run c v1', 'in_progress', null, '2026-12-07T14:33:00Z'),
         runAt(6, 'sprint t run a v1', 'completed', 'success', '2026-12-07T14:34:00Z'),
@@ -1128,7 +1139,9 @@ function workflowInputs(file) {
     [['a', 'run', 'claude', false, true, 'https://github.com/o/r/actions/runs/1'], ['b', 'run', 'opencode', false, false, 'https://github.com/o/r/actions/runs/2'],
       ['-', 'replan', 'claude', false, false, 'https://github.com/o/r/actions/runs/3'], ['c', 'run', 'claude', true, false, 'https://github.com/o/r/actions/runs/4']]);
 
-  expectEqual('session run: its start and its last update', [readRuns[0].started, readRuns[0].ended], [Date.parse('2026-12-07T14:30:00Z'), Date.parse('2026-12-07T15:00:00Z')]);
+  expectEqual('session run: its start and its last update; with no start, its creation',
+    readRuns.slice(0, 2).map((r) => [r.started, r.ended]),
+    [[Date.parse('2026-12-07T14:30:00Z'), Date.parse('2026-12-07T15:00:00Z')], [Date.parse('2026-12-07T14:31:00Z'), Date.parse('2026-12-07T15:00:00Z')]]);
 
   // ## No-change results read from the plan pull request
   const commentsGh = fakeGitHub({

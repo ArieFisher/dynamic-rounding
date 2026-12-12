@@ -143,8 +143,8 @@ const MODES = ['run', 'retry', 'conflict', 'replan'];
 // The agent table: one row per agent and kind of work, planning for a replan
 // and coding for every other mode. The session workflow reads a session's
 // LLM, provider, and effort from its row, and the sprint dashboard's caption
-// shows each row. llm is the name the agent's command takes; for opencode, opencode.json defines it
-// under the provider. Claude Code's command-line help, read on 2026-12-11,
+// shows each row. llm is the name the agent's command takes; for opencode,
+// opencode.json defines it under the provider. Claude Code's command-line help, read on 2026-12-11,
 // takes the alias opus for the newest Opus model and lists the effort values
 // low, medium, high, xhigh, and max. DeepInfra's reasoning documentation
 // lists high among its effort values.
@@ -318,15 +318,23 @@ function readSessionStats(out) {
 // The most characters of a halt's cause the sprint dashboard's alert holds,
 // with a link to the whole comment past it: the stalled halt, the longest
 // cause today, lists its runs in about 400 characters (estimate), and the
-// alert stays a few lines.
+// alert stays a few lines. The cut falls at a space, so no link is cut.
 const HALT_CAUSE_CHARS = 300;
+
+// The first characters of a text, up to a limit, cut at its last space before
+// the limit, or at the limit when the text holds no space before it.
+function cutAtSpace(text, limit) {
+  const head = text.slice(0, limit + 1);
+  const words = head.replace(/\s+\S*$/, '');
+  return words === head ? text.slice(0, limit) : words;
+}
 
 // The GitHub alert at the top of the sprint dashboard. GitHub's formatting
 // documentation lists the NOTE, TIP, and CAUTION alerts.
 function alertLines(status) {
   if (status.kind === 'halted') {
     const cause = status.cause === null ? `The ${LABELS.halt} label is on this issue. Remove it to resume.`
-      : status.cause.length > HALT_CAUSE_CHARS ? `${status.cause.slice(0, HALT_CAUSE_CHARS)}… [Read the whole comment](${status.url})` : status.cause;
+      : status.cause.length > HALT_CAUSE_CHARS ? `${cutAtSpace(status.cause, HALT_CAUSE_CHARS)} … [Read the whole comment](${status.url})` : status.cause;
     return ['> [!CAUTION]', '> **Halted**', '>', ...cause.replace(/\r\n/g, '\n').split('\n').map((line) => (line ? `> ${line}` : '>'))];
   }
   const [alert, title] = status.kind === 'complete' ? ['TIP', 'Complete'] : ['NOTE', 'Running'];
@@ -411,11 +419,11 @@ function manualTests(body) {
 // Decisions. decide() reads a plain state object and returns the actions of
 // one pass, in order; it reads no network and no file.
 
-// A halted pass ends no halt but a usage-limit halt past its reset, and
-// writes the sprint dashboard unless it ends one: the end of a halt starts a
-// pass, which writes it. A pass that halts leaves the sprint dashboard as it
-// stands, and the pass the added label starts writes it. The sprint ends when
-// every task is done.
+// A halted pass ends no halt but a usage-limit halt past its reset. A pass
+// writes the sprint dashboard unless a sprint folder does not parse, or the
+// pass starts or ends a halt: the added label of a halt starts a pass, and so
+// does the end of a halt, and that pass writes it. The sprint ends when every
+// task is done.
 function decide(s, caps = CAPS) {
   const actions = [];
   const d = derive(s);
@@ -634,7 +642,6 @@ function planPass(s, caps, d, actions) {
       if (!dispatch('run', task, task.planVersion, plan.taskBranch(s.slug, task))) break;
     }
   }
-
 }
 
 // The facts the sprint dashboard shows after the pass's actions. Each task's
@@ -650,12 +657,12 @@ function dashboardView(s, caps, d, actions) {
     const end = d.ended.get(t.id);
     if (end) return { state: 'done', text: end.noChange ? 'no change' : `merged · #${end.pull}` };
     const started = actions.find((a) => a.kind === 'dispatch' && a.task === t.id);
-    const mode = started ? started.mode : s.runs.find((r) => r.active && r.task === t.id && r.mode !== 'replan')?.mode;
+    const mode = started ? started.mode : s.runs.find((r) => r.active && r.task === t.id && r.planVersion === t.planVersion)?.mode;
     const pull = openPull(t);
     if (mode === 'run') return { state: 'progress', text: `running · try ${d.tries(t) + (started ? 1 : 0)} of ${caps.tries}` };
     if (mode === 'retry') return { state: 'progress', text: `fixing a failed check${onPull(pull)}` };
     if (mode === 'conflict') return { state: 'progress', text: `fixing a conflict${onPull(pull)}` };
-    if (pull) return { state: 'progress', text: `merging${onPull(pull)}` };
+    if (pull) return { state: 'progress', text: `${pull.draft ? 'draft' : pull.failed ? 'check failed' : pull.mergeableState === 'dirty' ? 'conflict' : 'merging'}${onPull(pull)}` };
     if (!d.dependenciesDone(t)) return { state: 'waiting', text: 'waiting' };
     if (d.tries(t) >= caps.tries) return { state: 'failed', text: `${count(d.tries(t), 'try', 'tries')} failed` };
     return { state: 'ready', text: 'ready' };
@@ -681,7 +688,7 @@ function dashboardView(s, caps, d, actions) {
     haltedMs: s.haltSpans.reduce((total, [from, to]) => total + Math.max(0, Math.min(to ?? s.now, end) - from), 0),
     tries: taskRows.reduce((total, r) => total + r.tries, 0),
     replans: replanRows.length,
-    agentMs: agentMs(s.runs),
+    agentMs: rows.reduce((total, r) => total + r.agentMs, 0),
   };
   return {
     status,
@@ -878,7 +885,7 @@ async function sessionRuns(gh, slug, startTime) {
     const run = parseRunTitle(r.display_title, slug);
     if (!run) return [];
     return [{
-      ...run, active: r.status !== 'completed', created: Date.parse(r.created_at), started: Date.parse(r.run_started_at), ended: Date.parse(r.updated_at),
+      ...run, active: r.status !== 'completed', created: Date.parse(r.created_at), started: Date.parse(r.run_started_at || r.created_at), ended: Date.parse(r.updated_at),
       published: r.conclusion === 'success', url: r.html_url,
     }];
   });
@@ -992,7 +999,7 @@ async function actOne(gh, s, a) {
 }
 
 // The text of a sprint dashboard a halt opens, until a pass writes it.
-const HALT_BODY = 'The sprint halted before the sprint controller wrote this dashboard. The comments below hold the cause. The sprint controller writes the dashboard at its first pass after the halt ends.';
+const HALT_BODY = 'The sprint halted before the sprint controller wrote this dashboard. The comments below hold the cause. The sprint controller writes the dashboard at its next pass.';
 
 // Opens the sprint dashboard and returns its number. The label check comes
 // first: an issue opened without the sprint-dashboard label would not be
