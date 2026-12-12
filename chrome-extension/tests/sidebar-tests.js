@@ -957,7 +957,8 @@ const SINGLE_READ_SAMPLES = {
 // The text the Lens metrics section shows for a metrics record.
 
 const LENS_METRICS_VALUE_IDS =
-  ['roundingErrorValue', 'distinctValuesValue', 'significantDigitsValue'];
+  ['roundingErrorValue', 'distinctValuesOriginal', 'distinctValuesLens',
+    'significantDigitsOriginal', 'significantDigitsLens'];
 
 function lensMetricsRecord(roundingError, distinct, digits) {
   return {
@@ -973,10 +974,10 @@ function readLensMetricsText(getElement) {
 
 (function lensMetricsText() {
   const sidebarSrc = fs.readFileSync(path.join(__dirname, 'sidebar.js'), 'utf8');
-  const fns = ['metricPairText', 'drawLensMetrics'].map((name) =>
+  const fns = ['drawMetricPair', 'drawLensMetrics'].map((name) =>
     sourceBodyOf(sidebarSrc, 'function ' + name + '('));
   if (fns.some((fn) => fn === '')) {
-    eq('lens metrics text: metricPairText and drawLensMetrics are found in sidebar.js', false, true);
+    eq('lens metrics text: drawMetricPair and drawLensMetrics are found in sidebar.js', false, true);
     return;
   }
   const html = fs.readFileSync(path.join(__dirname, 'sidebar.html'), 'utf8');
@@ -993,18 +994,21 @@ function readLensMetricsText(getElement) {
     return readLensMetricsText((id) => els[id]);
   };
 
-  // Each row: a description, a metrics record, and the rounding error,
-  // distinct values, and significant digits the section shows for it.
+  // Each row: a description, a metrics record, and the rounding error, then
+  // the original and lens columns of distinct values and of significant
+  // digits, that the section shows for it.
   const LENS_METRICS_TEXT_CASES = [
     ['a record of 4.3%, 9 and 5, and 7 and 1.7 shows each figure',
-      lensMetricsRecord(0.043, [9, 5], [7, 1.7]), ['4.3%', '9 → 5', '7.0 → 1.7']],
+      lensMetricsRecord(0.043, [9, 5], [7, 1.7]), ['4.3%', '9', '5', '7.0', '1.7']],
     ['a rounding error of 0.0004 shows as 0.0%',
-      lensMetricsRecord(0.0004, [9, 5], [7, 1.7]), ['0.0%', '9 → 5', '7.0 → 1.7']],
+      lensMetricsRecord(0.0004, [9, 5], [7, 1.7]), ['0.0%', '9', '5', '7.0', '1.7']],
     ['significant digits show one decimal place each',
-      lensMetricsRecord(0.1, [3, 3], [2.6666666666666665, 1.3333333333333333]), ['10.0%', '3 → 3', '2.7 → 1.3']],
+      lensMetricsRecord(0.1, [3, 3], [2.6666666666666665, 1.3333333333333333]), ['10.0%', '3', '3', '2.7', '1.3']],
     ['a dataset of zeros, with no rounding error, shows a blank rounding error',
-      lensMetricsRecord(null, [1, 1], [1, 1]), ['', '1 → 1', '1.0 → 1.0']],
-    ['null shows three blank values', null, ['', '', '']],
+      lensMetricsRecord(null, [1, 1], [1, 1]), ['', '1', '1', '1.0', '1.0']],
+    ['an empty dataset, with null significant digits, shows them blank',
+      lensMetricsRecord(null, [0, 0], [null, null]), ['', '0', '0', '', '']],
+    ['null shows every value blank', null, ['', '', '', '', '']],
   ];
   for (const [description, input, expected] of LENS_METRICS_TEXT_CASES) {
     eq('lens metrics text: ' + description, shown(input), expected);
@@ -1018,7 +1022,7 @@ function readLensMetricsText(getElement) {
 // blank values.
 
 const LENS_METRICS_RECORD = lensMetricsRecord(0.043, [9, 5], [7, 1.7]);
-const LENS_METRICS_FIGURE_TEXT = ['4.3%', '9 → 5', '7.0 → 1.7'];
+const LENS_METRICS_FIGURE_TEXT = ['4.3%', '9', '5', '7.0', '1.7'];
 
 function shownLensMetrics(h) {
   return readLensMetricsText((id) => h.el(id));
@@ -1044,7 +1048,7 @@ function shownLensMetrics(h) {
     });
     h.dispatch({ topic: 'state:tableSwitched' });
     eq('lens metrics redraw: the sidebar draws blank values for a redraw read answer holding null',
-      shownLensMetrics(h), ['', '', '']);
+      shownLensMetrics(h), LENS_METRICS_VALUE_IDS.map(() => ''));
   });
 })();
 
@@ -1069,7 +1073,7 @@ function shownLensMetrics(h) {
 (function lensMetricsRedraw_anUnboundSidebarShowsBlankValues() {
   withSidebarHarness('lens metrics redraw', { holdTopics: ['request:activeTable'] }, (h) => {
     eq('lens metrics redraw: a sidebar opened with no page answer shows blank values',
-      shownLensMetrics(h), ['', '', '']);
+      shownLensMetrics(h), LENS_METRICS_VALUE_IDS.map(() => ''));
 
     h.answerHeld('request:activeTable', {
       settings: Object.assign({}, DR_DEFAULTS, { enabled: true }),
@@ -1083,7 +1087,7 @@ function shownLensMetrics(h) {
     h.answers['request:applySettings'] = undefined;
     h.enabledEl.fire('change');
     eq('lens metrics redraw: the sidebar draws blank values when a settings apply gets no answer',
-      shownLensMetrics(h), ['', '', '']);
+      shownLensMetrics(h), LENS_METRICS_VALUE_IDS.map(() => ''));
   });
 })();
 

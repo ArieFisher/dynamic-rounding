@@ -348,9 +348,10 @@ function renderLensPreview() {
 
 // The number library returns a null mean of significant digits for an empty
 // dataset.
-function metricPairText(pair, decimals) {
-  if (pair.original === null || pair.simplified === null) return '';
-  return pair.original.toFixed(decimals) + ' → ' + pair.simplified.toFixed(decimals);
+function drawMetricPair(idPrefix, pair, decimals) {
+  const text = (value) => (typeof value === 'number' ? value.toFixed(decimals) : '');
+  document.getElementById(idPrefix + 'Original').textContent = text(pair && pair.original);
+  document.getElementById(idPrefix + 'Lens').textContent = text(pair && pair.simplified);
 }
 
 // The number library returns a null rounding error for a dataset whose
@@ -359,10 +360,8 @@ function drawLensMetrics(metricsRecord) {
   const roundingError = metricsRecord && metricsRecord.roundingError !== null
     ? (metricsRecord.roundingError * 100).toFixed(1) + '%' : '';
   document.getElementById('roundingErrorValue').textContent = roundingError;
-  document.getElementById('distinctValuesValue').textContent =
-    metricsRecord ? metricPairText(metricsRecord.distinctValues, 0) : '';
-  document.getElementById('significantDigitsValue').textContent =
-    metricsRecord ? metricPairText(metricsRecord.significantDigits, 1) : '';
+  drawMetricPair('distinctValues', metricsRecord && metricsRecord.distinctValues, 0);
+  drawMetricPair('significantDigits', metricsRecord && metricsRecord.significantDigits, 1);
 }
 
 // Send one redraw read and redraw the sidebar from its answer. With no
