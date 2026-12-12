@@ -222,7 +222,7 @@ jobs:
       # A session stopped by the Claude usage limit halts the sprint, because
       # each session started after it stops the same way. It did no work, so
       # the publish job halts the sprint, and the end of the halt restarts
-      # the attempt and session counts. The sprint controller halts the sprint
+      # the try and session counts. The sprint controller halts the sprint
       # for any other failure that repeats; the comment on CAPS in
       # scripts/sprint-controller.js holds when.
       # Claude Code's headless documentation, read on 2026-12-09, holds no
@@ -230,7 +230,7 @@ jobs:
       # inside a run prints as the result on standard output, so this step
       # matches the limit's message text in standard error and in the
       # result's text fields; on a text that no longer matches, the run
-      # counts as an attempt. steps.session.outcome holds the session's own
+      # counts as a try. steps.session.outcome holds the session's own
       # result, before continue-on-error applies, as GitHub's contexts
       # documentation, read on 2026-12-10, states. For an opencode session
       # the Claude Code run step is skipped, so this step does nothing.
@@ -399,7 +399,7 @@ jobs:
                 exit 0
               fi
               # The branch starts from main, so it replaces any branch an
-              # earlier attempt left.
+              # earlier session left.
               push --force origin "$WORK:refs/heads/$BRANCH"
               BODY=$(tail -n +2 "$OUT/pull-request.md")
               if [ -n "$FOLLOW_UPS" ]; then BODY=$(printf '%s\n\nFollow-ups:%s\n' "$BODY" "$FOLLOW_UPS"); fi

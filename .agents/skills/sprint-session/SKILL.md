@@ -17,7 +17,7 @@ The prompt gives the sprint, the mode, the task, the plan version, the branch, a
 - **`summary.md`** in the output folder, in every mode: your summary of the session's work and its result, written before you end. The workflow prints it in the session's log, where it is the one account of the whole session written for a reader.
 - **`follow-up-<n>.md`** in the output folder, one per issue that "Review findings" in `AGENTS.md` routes to a GitHub issue: the title on the first line, the body after it. The workflow opens each with the `follow-up` label and adds their links to the pull request body as its `Follow-ups:` line.
 
-A session that ends with neither a commit nor a file other than `summary.md` counts as a failed attempt, and the sprint controller runs the task again.
+A session that ends with neither a commit nor a file other than `summary.md` counts as a failed try, and the sprint controller runs the task again.
 
 ## Modes
 
