@@ -756,12 +756,21 @@ if (!printSummary) {
 // ## Published output the publish step sets
 // Each row: the session's mode, the files in its output folder, whether
 // `gh pr merge` fails, and the outputs the step sets. git and gh are stubs:
-// every git command passes, and gh prints an address.
+// every git command passes, and gh prints an address. The two cases after
+// the table read the body of the pull request the step opens.
 const publishStep = workflowStep('Publish the session\'s work');
 if (!publishStep) {
   fail('session workflow publish step: found', 'no step of that name with a run script');
 } else {
-  const ghStub = (mergeFails) => `#!/bin/sh\ncase "$1 $2" in "pr merge") exit ${mergeFails ? 1 : 0} ;; *) echo https://github.com/o/r/pull/7 ;; esac\n`;
+  // gh also writes the body of the pull request it opens into the output folder.
+  const ghStub = (mergeFails) => `#!/bin/sh\ncase "$1 $2" in\n"pr merge") exit ${mergeFails ? 1 : 0} ;;\n"pr create") while [ $# -gt 0 ]; do [ "$1" = --body ] && printf %s "$2" > "$RUNNER_TEMP/sprint-out/body"; shift; done ;;\nesac\necho https://github.com/o/r/pull/7\n`;
+  // The controller's --plan-change and --dashboard commands would call GitHub.
+  const publish = (mode, outFiles, { mergeFails = false, dashboard = 'exit 2' } = {}) => runStep(publishStep, {
+    'bin/git': '#!/bin/sh\n[ "$1" = rev-parse ] && echo abc123\nexit 0\n',
+    'bin/gh': ghStub(mergeFails),
+    'bin/node': `#!/bin/sh\n[ "$2" = --plan-change ] && exit 0\n[ "$2" = --dashboard ] && { ${dashboard}; exit 0; }\nexec "${process.execPath}" "$@"\n`,
+    ...Object.fromEntries(outFiles.map((f) => [`sprint-out/${f}`, f === 'pull-request.md' ? 'Title\n\nBody.\n' : ''])),
+  }, { MODE: mode, BRANCH: A1, SPRINT: 's', TASK: 'a', PLAN_VERSION: '1', START: 'abc123', MAX_TURNS: '80', GH_TOKEN: 'unused', GITHUB_REPOSITORY: 'o/r' });
   const PUBLISHED_CASES = [
     ['run with a pull request: published', 'run', ['work.bundle', 'pull-request.md'], false, 'published=true\n'],
     ['run whose auto-merge call fails after the pull request opens: published', 'run', ['work.bundle', 'pull-request.md'], true, 'published=true\n'],
@@ -771,25 +780,9 @@ if (!publishStep) {
     ['run that wrote a plan change and no commit: published', 'run', ['plan-change.md'], false, 'published=true\n'],
   ];
   for (const [name, mode, outFiles, mergeFails, expected] of PUBLISHED_CASES) {
-    const files = {
-      'bin/git': '#!/bin/sh\n[ "$1" = rev-parse ] && echo abc123\nexit 0\n',
-      'bin/gh': ghStub(mergeFails),
-      // The controller's --plan-change command would post to GitHub.
-      'bin/node': `#!/bin/sh\n[ "$2" = --plan-change ] && exit 0\nexec "${process.execPath}" "$@"\n`,
-      ...Object.fromEntries(outFiles.map((f) => [`sprint-out/${f}`, f === 'pull-request.md' ? 'Title\n\nBody.\n' : ''])),
-    };
-    const env = { MODE: mode, BRANCH: A1, SPRINT: 's', TASK: 'a', PLAN_VERSION: '1', START: 'abc123', MAX_TURNS: '80', GH_TOKEN: 'unused', GITHUB_REPOSITORY: 'o/r' };
-    expectEqual(name, runStep(publishStep, files, env).outputs, expected);
+    expectEqual(name, publish(mode, outFiles, { mergeFails }).outputs, expected);
   }
-  // gh writes the pull request body it opens with into the output folder.
-  const bodyGh = '#!/bin/sh\nif [ "$1 $2" = "pr create" ]; then while [ $# -gt 0 ]; do [ "$1" = --body ] && printf %s "$2" > "$RUNNER_TEMP/sprint-out/body"; shift; done; fi\necho https://github.com/o/r/pull/7\n';
-  const bodyOf = (dashboard) => runStep(publishStep, {
-    'bin/git': '#!/bin/sh\n[ "$1" = rev-parse ] && echo abc123\nexit 0\n',
-    'bin/gh': bodyGh,
-    'bin/node': `#!/bin/sh\n[ "$2" = --dashboard ] && { ${dashboard}; exit 0; }\nexec "${process.execPath}" "$@"\n`,
-    'sprint-out/work.bundle': '',
-    'sprint-out/pull-request.md': 'Title\n\nBody.\n',
-  }, { MODE: 'run', BRANCH: A1, SPRINT: 's', TASK: 'a', PLAN_VERSION: '1', START: 'abc123', MAX_TURNS: '80', GH_TOKEN: 'unused', GITHUB_REPOSITORY: 'o/r' }).left.body;
+  const bodyOf = (dashboard) => publish('run', ['work.bundle', 'pull-request.md'], { dashboard }).left.body;
   expectEqual('run pull request with a sprint dashboard: its body ends with the sprint line', bodyOf('echo 12'), '\nBody.\n\nSprint: #12');
   expectEqual('run pull request whose dashboard lookup fails: its body alone', bodyOf('exit 2'), '\nBody.');
 }

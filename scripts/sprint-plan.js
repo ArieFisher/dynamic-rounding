@@ -35,8 +35,9 @@
  * tasks start at 1. A change to any file of an existing sprint raises the
  * sprint's plan_version by exactly 1, and each added or changed task file
  * carries the new plan_version. No task carries a plan_version above the
- * sprint's. A change to line ends alone, to sprint.md's log, or to the
- * blank lines and spaces at the end of sprint.md's plan is no change.
+ * sprint's. A change to line ends alone, to the blank lines and spaces at
+ * the end of a file or above sprint.md's log line, or to sprint.md's log
+ * is no change.
  *
  * Branch names: a task's branch is `<branch_prefix>/<slug>-<id>-v<plan_version>`,
  * with the task's own plan_version. A replan's branch is
@@ -112,24 +113,25 @@ function readFrontMatter(text, keys, where, errors) {
 }
 
 // The lines of a text, each with whether it sits inside a fenced code
-// block, its own fence lines included. A heading there is example text.
+// block. A heading there is example text.
 function fencedLines(text) {
   let fence = null;
   return text.split('\n').map((line) => {
     const marker = FENCE.exec(line);
-    const closes = Boolean(marker && fence && marker[1] === fence);
     if (marker && !fence) fence = marker[1];
-    const fenced = Boolean(fence);
-    if (closes) fence = null;
-    return { line, fenced };
+    else if (marker && marker[1] === fence) fence = null;
+    return { line, fenced: Boolean(fence) };
   });
 }
 
-// The plan in a sprint.md text: the text above its log line, if any.
-function planPart(text) {
-  const lines = fencedLines(text);
+// The plan a sprint folder's file holds, as the plan-version rule compares
+// it: line ends as LF, sprint.md cut at its log line, and the blank lines
+// and spaces at the end left out.
+function planText(file, raw) {
+  const text = raw.replace(/\r\n/g, '\n');
+  const lines = file === SPRINT_FILE ? fencedLines(text) : [];
   const end = lines.findIndex((l) => !l.fenced && LOG_LINE.test(l.line));
-  return end < 0 ? text : lines.slice(0, end).map((l) => l.line).join('\n');
+  return (end < 0 ? text : lines.slice(0, end).map((l) => l.line).join('\n')).trimEnd();
 }
 
 function readSections(body) {
@@ -244,13 +246,13 @@ function parseSprint(files, prefixes) {
   let planVersion = null;
   let graph = null;
   for (const [file, raw] of files) {
-    const text = raw.replace(/\r\n/g, '\n');
+    const text = planText(file, raw);
     const task = TASK_FILE.exec(file);
     if (file === SPRINT_FILE) {
       const front = readFrontMatter(text, SPRINT_KEYS, SPRINT_FILE, errors);
       if (!front) continue;
       planVersion = readVersion(front.fields, SPRINT_FILE, errors);
-      const sections = readSections(planPart(front.body));
+      const sections = readSections(front.body);
       if (!('Simplicity' in sections)) errors.push(`${SPRINT_FILE}: no ## Simplicity section`);
       graph = mermaidBlock(sections[GRAPH_SECTION] || []);
     } else if (task) {
@@ -287,10 +289,7 @@ function checkSprint(headFiles, baseFiles, prefixes) {
   }
   if (head.planVersion === null) return errors;
 
-  const plan = (files, f) => {
-    const text = files.has(f) ? files.get(f).replace(/\r\n/g, '\n') : undefined;
-    return f === SPRINT_FILE && text !== undefined ? planPart(text).trimEnd() : text;
-  };
+  const plan = (files, f) => (files.has(f) ? planText(f, files.get(f)) : null);
   const changed = [...headFiles.keys()].filter((f) => !baseFiles || plan(baseFiles, f) !== plan(headFiles, f));
   const removed = baseFiles ? [...baseFiles.keys()].filter((f) => !headFiles.has(f)) : [];
   let expected;

@@ -153,6 +153,8 @@ const CASES = [
     { ...ONE_TASK, 'sprint.md': `${sprint()}\n   ${LOG}` }, ONE_TASK, []],
   ['task file changed to CRLF line ends alone at the same version: valid',
     { ...ONE_TASK, 'tasks/a.md': task('a').replace(/\n/g, '\r\n') }, ONE_TASK, []],
+  ['task file with a blank line added at its end at the same version: valid',
+    { ...ONE_TASK, 'tasks/a.md': `${task('a')}\n  \n` }, ONE_TASK, []],
   ['log added with CRLF line ends at the same version: valid',
     { ...ONE_TASK, 'sprint.md': `${sprint()}\n${LOG}`.replace(/\n/g, '\r\n') }, ONE_TASK, []],
   ['Simplicity only below the log line: error',
