@@ -976,8 +976,9 @@ function readLensMetricsText(getElement) {
   const sidebarSrc = fs.readFileSync(path.join(__dirname, 'sidebar.js'), 'utf8');
   const fns = ['drawMetricPair', 'drawLensMetrics'].map((name) =>
     sourceBodyOf(sidebarSrc, 'function ' + name + '('));
+  fns.unshift((sidebarSrc.match(/^const SIGNIFICANT_DIGITS_HIGH_FROM = .*$/m) || [''])[0]);
   if (fns.some((fn) => fn === '')) {
-    eq('lens metrics text: drawMetricPair and drawLensMetrics are found in sidebar.js', false, true);
+    eq('lens metrics text: SIGNIFICANT_DIGITS_HIGH_FROM, drawMetricPair, and drawLensMetrics are found in sidebar.js', false, true);
     return;
   }
   const html = fs.readFileSync(path.join(__dirname, 'sidebar.html'), 'utf8');
@@ -988,9 +989,22 @@ function readLensMetricsText(getElement) {
   const stubDocument = { getElementById(id) { return els[id]; } };
   const drawLensMetrics = isolatedFunction('document',
     fns.join('\n') + '\nreturn drawLensMetrics;')(stubDocument);
-  const shown = (record) => {
-    LENS_METRICS_VALUE_IDS.forEach((id) => { els[id] = { textContent: 'stale' }; });
+  const stubElement = () => {
+    const classes = new Set();
+    return {
+      textContent: 'stale',
+      classList: {
+        toggle(cls, force) { if (force) classes.add(cls); else classes.delete(cls); },
+        contains(cls) { return classes.has(cls); },
+      },
+    };
+  };
+  const draw = (record) => {
+    LENS_METRICS_VALUE_IDS.forEach((id) => { els[id] = stubElement(); });
     drawLensMetrics(record);
+  };
+  const shown = (record) => {
+    draw(record);
     return readLensMetricsText((id) => els[id]);
   };
 
@@ -1013,6 +1027,30 @@ function readLensMetricsText(getElement) {
   for (const [description, input, expected] of LENS_METRICS_TEXT_CASES) {
     eq('lens metrics text: ' + description, shown(input), expected);
   }
+
+  // Each row: a description, a metrics record, and whether the original and
+  // lens columns of significant digits show in dark red.
+  const SIGNIFICANT_DIGITS_HIGH_CASES = [
+    ['7 and 1.7 show the original alone in dark red',
+      lensMetricsRecord(0.043, [9, 5], [7, 1.7]), [true, false]],
+    ['2 and 1.99 show the original alone in dark red',
+      lensMetricsRecord(0.01, [9, 5], [2, 1.99]), [true, false]],
+    ['3 and 2.5 show both in dark red',
+      lensMetricsRecord(0.01, [9, 5], [3, 2.5]), [true, true]],
+    ['null significant digits show neither in dark red',
+      lensMetricsRecord(null, [0, 0], [null, null]), [false, false]],
+    ['null shows neither in dark red', null, [false, false]],
+  ];
+  for (const [description, input, expected] of SIGNIFICANT_DIGITS_HIGH_CASES) {
+    draw(input);
+    eq('lens metrics dark red: ' + description,
+      ['significantDigitsOriginal', 'significantDigitsLens']
+        .map((id) => els[id].classList.contains('metric-high')), expected);
+  }
+  draw(lensMetricsRecord(0.01, [9, 5], [3, 2.5]));
+  eq('lens metrics dark red: distinct values never show in dark red',
+    ['distinctValuesOriginal', 'distinctValuesLens']
+      .map((id) => els[id].classList.contains('metric-high')), [false, false]);
 })();
 
 // --- sidebar: lens metrics redraw ---
