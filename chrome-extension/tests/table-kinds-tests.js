@@ -301,3 +301,40 @@ const TK_SETTINGS = [
     native.tables[0].find((cell) => cell.at === '1:1').text, '2026 9:00:00 AM');
   eq('hyphenated date: the grid gives the native result', tkCompare(native, tkRead('grid', pair, DR_DEFAULTS)), []);
 })();
+
+// The lens choice: each worked dataset of the lens choice rule
+// (docs/sprint-plans/lens-metrics-foundation/sprint.md), drawn once as a
+// native table and once as a grid, simplifies at the lens the rule sets on a
+// table pillbox press under the shipped defaults, and both kinds give the
+// same result.
+const LC_WORKED_DATASETS = [
+  { name: 'fewer distinct values and a lower rounding error', lens: -0.25,
+    values: ['1,900,000', '2,050,000', '1,900,000', '3,400,000', '7,350,000', '7,150,000'],
+    texts: ['2,000,000', '2,000,000', '2,000,000', '3,500,000', '7,250,000', '7,250,000'] },
+  { name: 'more distinct values and a rounding error below half', lens: -0.25,
+    values: ['9,050,000', '1,350,000', '8,950,000', '8,750,000', '9,950,000'],
+    texts: ['9,000,000', '1,250,000', '9,000,000', '8,750,000', '10,000,000'] },
+  { name: 'fewer distinct values and a rounding error below three tenths', lens: -0.25,
+    values: ['7,050,000', '6,250,000', '5,200,000', '5,300,000'],
+    texts: ['7,000,000', '6,250,000', '5,250,000', '5,250,000'] },
+  { name: 'equal distinct values', lens: -0.5,
+    values: ['4,236,000', '1,813,000', '962,000', '7,451,000', '3,120,000'],
+    texts: ['4,000,000', '2,000,000', '950,000', '7,500,000', '3,000,000'] },
+  { name: 'no rounding error to fall', lens: -0.5,
+    values: ['1,000,000', '2,000,000', '3,000,000'],
+    texts: ['1,000,000', '2,000,000', '3,000,000'] },
+  { name: 'nine values across two orders of magnitude', lens: -0.25,
+    values: ['3,253,708', '3,336,949', '2,763,708', '2,817,035', '2,301,846', '2,229,385', '1,541,236', '1,521,116', '1,457,295'],
+    texts: ['3,250,000', '3,250,000', '2,750,000', '2,750,000', '2,250,000', '2,250,000', '1,500,000', '1,500,000', '1,500,000'] },
+];
+
+(function tablekinds_aPressSimplifiesEachWorkedDatasetAtTheChosenLens() {
+  for (const { name, lens, values, texts } of LC_WORKED_DATASETS) {
+    const native = lcPressRead('native', values);
+    const grid = lcPressRead('grid', values);
+    eq(`lens choice, ${name}: the native table holds the lens ${lens} after a press`, native.lens, [lens, lens]);
+    eq(`lens choice, ${name}: the native table shows each value at the lens ${lens}`, lcValueTexts(native), texts);
+    eq(`lens choice, ${name}: the grid holds the lens ${lens} after a press`, grid.lens, [lens, lens]);
+    eq(`lens choice, ${name}: the native table and the grid give the same result`, tkCompare(native, grid), []);
+  }
+})();

@@ -2783,3 +2783,146 @@ const SETTINGS_CHANGE_ROWS = [[['6,7', { tag: 'b', text: '18,245' }],
     eq(`settings change (${kind}): the same cell reads "2024-03-15 and 2024-04"`, t.text(0, 0), '2024-03-15 and 2024-04');
   });
 })();
+
+// ===========================================================================
+// The lens choice
+//
+// The lens choice runs when a table first becomes active since it registered,
+// and its result is the table's starting lens. The table below is the
+// sprint's third worked dataset, where the rule sets -0.25; the rewritten data
+// is a dataset with no rounding error at -0.5, where the rule keeps -0.5.
+// ===========================================================================
+
+const LC_FINE_VALUES = ['7,050,000', '6,250,000', '5,200,000', '5,300,000'];
+const LC_FINE_TEXTS = ['7,000,000', '6,250,000', '5,250,000', '5,250,000'];
+const LC_ROUND_VALUES = ['1,000,000', '2,000,000', '3,000,000', '4,000,000'];
+
+function makeLensChoiceTable(values) {
+  const table = makePressTable(...values);
+  DR_MODEL.registerTable(table);
+  return table;
+}
+
+// The value column's texts, below the header row.
+function lcValueColumn(table) {
+  return table.rows.slice(1).map((row) => row.cells[1].textContent);
+}
+
+function lcLensOf(table) {
+  const settings = DR_MODEL.getTableSettings(table);
+  return [settings.offsetTop, settings.offsetOther];
+}
+
+// After a right-click on a table that is off, the redraw read answers the
+// starting lens, and the table still shows its originals.
+(function lensChoice_aRightClickOnAnOffTableAnswersTheChosenLens() {
+  for (const kind of RW_KINDS) {
+    withRightClickSandbox((ctx) => {
+      // The sandbox's own document, which the sandbox replaces afterwards.
+      global.document.createTreeWalker = (root) => {
+        const nodes = rwTextNodesOf(root);
+        return { nextNode: () => nodes.shift() || null };
+      };
+      const built = rwBuildTable(kind, LC_FINE_VALUES.map((value, i) => [String.fromCharCode(65 + i), value]),
+        { header: ['Item', 'Value'] });
+      ctx.contextmenuHandler({ target: built.cell(0, 1) });
+      const answer = ctx.ask({ topic: 'request:activeTable' });
+      eq(`lens choice (${kind}): after a right-click on a table that is off, the redraw read answers -0.25 with the table off`,
+        answer && [answer.settings.offsetTop, answer.settings.offsetOther, answer.settings.enabled],
+        [-0.25, -0.25, false]);
+      eq(`lens choice (${kind}): after a right-click, the table shows its originals`,
+        built.rowTexts().map((row) => row[1]), LC_FINE_VALUES);
+    });
+  }
+})();
+
+// The activation sends no settings notice, and the first press sends exactly
+// one, with the source 'page' and the starting lens.
+(function lensChoice_aFirstPressSendsOneSettingsNoticeWithTheChosenLens() {
+  runPressFixture(({ sent }) => {
+    const table = makeLensChoiceTable(LC_FINE_VALUES);
+    const notices = () => sent.filter((message) => message.topic === 'state:settingsChanged');
+    withCreateTreeWalker(() => { DR_BUS.publish('intent:activateTable', { table }); });
+    eq('lens choice: an activation sends no settings notice', notices().length, 0);
+    eq('lens choice: an activation holds the chosen lens in the table settings', lcLensOf(table), [-0.25, -0.25]);
+    sent.length = 0;
+    withCreateTreeWalker(() => { DR_BUS.publish('intent:toggleTable', { table }); });
+    eq('lens choice: a first press sends one settings notice, from the page, at the chosen lens, with the table on',
+      notices().map(({ source, settings }) => [source, settings.enabled, settings.offsetTop, settings.offsetOther]),
+      [['page', true, -0.25, -0.25]]);
+  });
+})();
+
+// The first simplification rounds at the starting lens, so each changed cell
+// takes one write, never a -0.5 result and then a rewrite.
+(function lensChoice_theFirstSimplificationWritesEachChangedCellOnce() {
+  runPressFixture(() => {
+    const table = makeLensChoiceTable(LC_FINE_VALUES);
+    const valueCells = table.rows.slice(1).map((row) => row.cells[1]);
+    const writes = valueCells.map(() => 0);
+    withCreateTreeWalker(() => {
+      const walkerOf = global.document.createTreeWalker;
+      global.document.createTreeWalker = (cell) => {
+        const walker = walkerOf(cell);
+        const i = valueCells.indexOf(cell);
+        return {
+          nextNode() {
+            const node = walker.nextNode();
+            if (!node || i === -1) return node;
+            return {
+              get nodeValue() { return node.nodeValue; },
+              set nodeValue(v) { writes[i]++; node.nodeValue = v; },
+            };
+          },
+        };
+      };
+      DR_BUS.publish('intent:toggleTable', { table });
+    });
+    eq('lens choice: a first press shows each value at the chosen lens', lcValueColumn(table), LC_FINE_TEXTS);
+    eq('lens choice: the first simplification writes each changed cell once', writes, [1, 0, 1, 1]);
+  });
+})();
+
+// A sidebar apply replaces the starting lens, and the applied lens holds
+// through a toggle off and on.
+(function lensChoice_aSidebarApplyHoldsThroughAToggleOffAndOn() {
+  runPressFixture(() => {
+    const table = makeLensChoiceTable(LC_FINE_VALUES);
+    withCreateTreeWalker(() => {
+      DR_BUS.publish('intent:activateTable', { table });
+      askContentScript({ topic: 'request:applySettings',
+        settings: Object.assign({}, DR_DEFAULTS, { offsetTop: -1, offsetOther: -1 }) });
+      DR_BUS.publish('intent:toggleTable', { table });
+      DR_BUS.publish('intent:toggleTable', { table });
+      DR_BUS.publish('intent:activateTable', { table: null });
+      DR_BUS.publish('intent:activateTable', { table });
+      DR_BUS.publish('intent:toggleTable', { table });
+    });
+    eq('lens choice: a sidebar apply at -1 holds through a toggle off and on', lcLensOf(table), [-1, -1]);
+    eq('lens choice: the table shows each value at the applied lens',
+      lcValueColumn(table), ['7,100,000', '6,300,000', '5,200,000', '5,300,000']);
+  });
+})();
+
+// A second activation keeps the lens the table holds, even after the page
+// changes its data; a table that registers fresh runs the lens choice again on
+// the data it holds then.
+(function lensChoice_runsOncePerRegistryEntry() {
+  runPressFixture(() => {
+    const table = makeLensChoiceTable(LC_FINE_VALUES);
+    withCreateTreeWalker(() => { DR_BUS.publish('intent:activateTable', { table }); });
+    table.rows.slice(1).forEach((row, i) => { row.cells[1].childNodes[0].nodeValue = LC_ROUND_VALUES[i]; });
+    withCreateTreeWalker(() => {
+      DR_BUS.publish('intent:activateTable', { table: null });
+      DR_BUS.publish('intent:activateTable', { table });
+    });
+    eq('lens choice: a second activation after the page changes the data keeps -0.25', lcLensOf(table), [-0.25, -0.25]);
+
+    DR_MODEL.unregisterTable(table);
+    DR_MODEL.registerTable(table);
+    withCreateTreeWalker(() => { DR_BUS.publish('intent:activateTable', { table }); });
+    eq('lens choice: a table that registers fresh runs the lens choice again and holds -0.5 for the new data',
+      lcLensOf(table), [-0.5, -0.5]);
+    forgetRegisteredTable(table);
+  });
+})();

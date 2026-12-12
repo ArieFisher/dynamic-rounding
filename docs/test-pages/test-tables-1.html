@@ -6182,6 +6182,192 @@ TSLA,75,"248.09","18,606.75"
     </table>
   </section>
 
+  <section>
+    <h2>46. The starting lens</h2>
+    <details class="tester-notes">
+      <summary>Tester's notes</summary>
+      <p>Six native tables of regional amounts in the millions. Reload the
+        page before the section, so every table starts off and has not been
+        right-clicked.</p>
+      <p class="expect">Expect: table pillbox at load on every table. The
+        lens control shows -0.25 or -0.5 after a right-click on a table, as
+        each table's notes state, and each table shows the values its notes
+        list after a press. A failure reads as a lens control at the other
+        stop, or a value that differs from the listed one.</p>
+    </details>
+
+    <h3>46a. Six amounts from 1,900,000 to 7,350,000</h3>
+    <p class="expect tester-note">Expect: right-click the table while it is
+      off and open the sidebar: the lens control shows -0.25. After a press:
+      2,000,000, 2,000,000, 2,000,000, 3,500,000, 7,250,000, 7,250,000.
+      A failure shows 7,500,000 and 7,000,000 in the last two rows.</p>
+    <!--
+      1,900,000 -> 2,000,000
+      2,050,000 -> 2,000,000
+      3,400,000 -> 3,500,000
+      7,350,000 -> 7,250,000
+      7,150,000 -> 7,250,000
+    -->
+    <table>
+      <thead>
+        <tr>
+          <th scope="col">Region</th>
+          <th scope="col">Amount</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr><th scope="row">North</th><td>1,900,000</td></tr>
+        <tr><th scope="row">South</th><td>2,050,000</td></tr>
+        <tr><th scope="row">East</th><td>1,900,000</td></tr>
+        <tr><th scope="row">West</th><td>3,400,000</td></tr>
+        <tr><th scope="row">Central</th><td>7,350,000</td></tr>
+        <tr><th scope="row">Coast</th><td>7,150,000</td></tr>
+      </tbody>
+    </table>
+
+    <h3>46b. Five amounts, four of them near 9,000,000</h3>
+    <p class="expect tester-note">Expect: right-click the table while it is
+      off and open the sidebar: the lens control shows -0.25. After a press:
+      9,000,000, 1,250,000, 9,000,000, 8,750,000, 10,000,000.
+      A failure shows 1,500,000 in the second row.</p>
+    <!--
+      9,050,000 -> 9,000,000
+      1,350,000 -> 1,250,000
+      8,950,000 -> 9,000,000
+      8,750,000 -> 8,750,000
+      9,950,000 -> 10,000,000
+    -->
+    <table>
+      <thead>
+        <tr>
+          <th scope="col">Region</th>
+          <th scope="col">Amount</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr><th scope="row">North</th><td>9,050,000</td></tr>
+        <tr><th scope="row">South</th><td>1,350,000</td></tr>
+        <tr><th scope="row">East</th><td>8,950,000</td></tr>
+        <tr><th scope="row">West</th><td>8,750,000</td></tr>
+        <tr><th scope="row">Central</th><td>9,950,000</td></tr>
+      </tbody>
+    </table>
+
+    <h3>46c. Four amounts from 5,200,000 to 7,050,000</h3>
+    <p class="expect tester-note">Expect: right-click the table while it is
+      off and open the sidebar: the lens control shows -0.25. After a press:
+      7,000,000, 6,250,000, 5,250,000, 5,250,000.
+      A failure shows 6,500,000 in the second row.</p>
+    <!--
+      7,050,000 -> 7,000,000
+      6,250,000 -> 6,250,000
+      5,200,000 -> 5,250,000
+      5,300,000 -> 5,250,000
+    -->
+    <table>
+      <thead>
+        <tr>
+          <th scope="col">Region</th>
+          <th scope="col">Amount</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr><th scope="row">North</th><td>7,050,000</td></tr>
+        <tr><th scope="row">South</th><td>6,250,000</td></tr>
+        <tr><th scope="row">East</th><td>5,200,000</td></tr>
+        <tr><th scope="row">West</th><td>5,300,000</td></tr>
+      </tbody>
+    </table>
+
+    <h3>46d. Five amounts, one of them in the hundred thousands</h3>
+    <p class="expect tester-note">Expect: right-click the table while it is
+      off and open the sidebar: the lens control shows -0.5. After a press:
+      4,000,000, 2,000,000, 950,000, 7,500,000, 3,000,000.
+      A failure shows 4,250,000 in the first row.</p>
+    <!--
+      4,236,000 -> 4,000,000
+      1,813,000 -> 2,000,000
+      962,000   -> 950,000
+      7,451,000 -> 7,500,000
+      3,120,000 -> 3,000,000
+    -->
+    <table>
+      <thead>
+        <tr>
+          <th scope="col">Region</th>
+          <th scope="col">Amount</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr><th scope="row">North</th><td>4,236,000</td></tr>
+        <tr><th scope="row">South</th><td>1,813,000</td></tr>
+        <tr><th scope="row">East</th><td>962,000</td></tr>
+        <tr><th scope="row">West</th><td>7,451,000</td></tr>
+        <tr><th scope="row">Central</th><td>3,120,000</td></tr>
+      </tbody>
+    </table>
+
+    <h3>46e. Three whole millions</h3>
+    <p class="expect tester-note">Expect: right-click the table while it is
+      off and open the sidebar: the lens control shows -0.5. After a press:
+      1,000,000, 2,000,000, 3,000,000.
+      The values look unchanged after a press. A failure shows the lens control at -0.25.</p>
+    <!--
+      1,000,000 -> 1,000,000
+      2,000,000 -> 2,000,000
+      3,000,000 -> 3,000,000
+    -->
+    <table>
+      <thead>
+        <tr>
+          <th scope="col">Region</th>
+          <th scope="col">Amount</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr><th scope="row">North</th><td>1,000,000</td></tr>
+        <tr><th scope="row">South</th><td>2,000,000</td></tr>
+        <tr><th scope="row">East</th><td>3,000,000</td></tr>
+      </tbody>
+    </table>
+
+    <h3>46f. Nine amounts from 1,457,295 to 3,336,949</h3>
+    <p class="expect tester-note">Expect: right-click the table while it is
+      off and open the sidebar: the lens control shows -0.25. After a press:
+      3,250,000, 3,250,000, 2,750,000, 2,750,000, 2,250,000, 2,250,000, 1,500,000, 1,500,000, 1,500,000.
+      A failure shows 3,500,000 in the first row.</p>
+    <!--
+      3,253,708 -> 3,250,000
+      3,336,949 -> 3,250,000
+      2,763,708 -> 2,750,000
+      2,817,035 -> 2,750,000
+      2,301,846 -> 2,250,000
+      2,229,385 -> 2,250,000
+      1,541,236 -> 1,500,000
+      1,521,116 -> 1,500,000
+      1,457,295 -> 1,500,000
+    -->
+    <table>
+      <thead>
+        <tr>
+          <th scope="col">Region</th>
+          <th scope="col">Amount</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr><th scope="row">North</th><td>3,253,708</td></tr>
+        <tr><th scope="row">South</th><td>3,336,949</td></tr>
+        <tr><th scope="row">East</th><td>2,763,708</td></tr>
+        <tr><th scope="row">West</th><td>2,817,035</td></tr>
+        <tr><th scope="row">Central</th><td>2,301,846</td></tr>
+        <tr><th scope="row">Coast</th><td>2,229,385</td></tr>
+        <tr><th scope="row">Lakes</th><td>1,541,236</td></tr>
+        <tr><th scope="row">Plains</th><td>1,521,116</td></tr>
+        <tr><th scope="row">Valley</th><td>1,457,295</td></tr>
+      </tbody>
+    </table>
+  </section>
+
   <footer class="site-footer">DynamicRounding ·
     <a href="https://github.com/ArieFisher/dynamic-rounding">Source on GitHub</a></footer>
 

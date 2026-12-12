@@ -5,12 +5,12 @@
  *
  *   1. A table pillbox shows at the table's top-right corner after page load.
  *   2. After a press on that table pillbox, each cell that holds an input
- *      listed in the section's expected-value comment shows the listed output.
+ *      listed in the expected-value comment above it shows the listed output.
  *
  * Usage: node scripts/check-test-page.js <section number> [...]
  *
- * The expected-value comment is an HTML comment in the section whose lines read
- * `<input> -> <output>`. The script changes no setting, so the extension
+ * An expected-value comment is an HTML comment in the section whose lines read
+ * `<input> -> <output>`. Each table reads the nearest one above it. The script changes no setting, so the extension
  * simplifies under the shipped defaults, and the check holds only for a
  * section whose comment expects them.
  *
@@ -88,19 +88,32 @@ function readSection(number) {
   const TABLE_SELECTOR = 'table, [role="grid"], [role="table"]';
   const tables = [...section.querySelectorAll(TABLE_SELECTOR)]
     .filter((t) => !t.parentElement.closest(TABLE_SELECTOR));
-  const expected = [];
+  // Each expected-value comment with the pairs it lists, in page order.
+  const comments = [];
   const walker = document.createTreeWalker(section, NodeFilter.SHOW_COMMENT);
   while (walker.nextNode()) {
+    const pairs = [];
     for (const line of walker.currentNode.textContent.split('\n')) {
       const match = line.match(/^\s*(.+?)\s+->\s+(.+?)\s*$/);
-      if (match) expected.push({ input: match[1], output: match[2] });
+      if (match) pairs.push({ input: match[1], output: match[2] });
     }
+    if (pairs.length > 0) comments.push({ node: walker.currentNode, pairs });
   }
+  // A table reads the nearest expected-value comment above it, so a section
+  // can hold one comment per table. A table with none above it reads the
+  // section's first.
+  const expectedFor = (table) => {
+    const above = comments.filter(({ node }) =>
+      node.compareDocumentPosition(table) & Node.DOCUMENT_POSITION_FOLLOWING);
+    const comment = above.length > 0 ? above[above.length - 1] : comments[0];
+    return comment ? comment.pairs : [];
+  };
   tables.forEach((t, i) => t.setAttribute('data-page-check', number + '-' + i));
   return {
     heading: heading.textContent.trim(),
-    tables: tables.map((t, i) => ({ id: number + '-' + i, kind: t.tagName === 'TABLE' ? 'native table' : 'grid' })),
-    expected,
+    tables: tables.map((t, i) => ({
+      id: number + '-' + i, kind: t.tagName === 'TABLE' ? 'native table' : 'grid', expected: expectedFor(t),
+    })),
   };
 }
 
@@ -180,15 +193,16 @@ async function main() {
         status = 2;
         continue;
       }
-      if (section.tables.length === 0 || section.expected.length === 0) {
+      const expectedCount = section.tables.reduce((sum, table) => sum + table.expected.length, 0);
+      if (section.tables.length === 0 || expectedCount === 0) {
         console.error('Section ' + number + ': found ' + section.tables.length + ' tables and ' +
-          section.expected.length + ' expected values; the check needs at least one of each.');
+          expectedCount + ' expected values; the check needs at least one of each.');
         status = 2;
         continue;
       }
       console.log(section.heading);
       for (const table of section.tables) {
-        const failures = await checkTable(page, table, section.expected);
+        const failures = await checkTable(page, table, table.expected);
         console.log('  ' + table.kind + ': ' + (failures.length ? 'FAIL' : 'pass'));
         for (const f of failures) console.log('    ' + f);
         if (failures.length && status === 0) status = 1;

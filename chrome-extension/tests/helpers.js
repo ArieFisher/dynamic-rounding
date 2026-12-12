@@ -2868,11 +2868,10 @@ function runPressFixture(setup) {
   }
 }
 
-function makePressTable(text) {
-  const table = makeTablePillboxTestTable([
-    [{ tag: 'td', text: 'H' }, { tag: 'td', text: 'V' }],
-    [{ tag: 'td', text: 'R' }, { tag: 'td', text: text }],
-  ]);
+// A header row, then one row per text, each text beside a label.
+function makePressTable(...texts) {
+  const table = makeTablePillboxTestTable([[{ tag: 'td', text: 'H' }, { tag: 'td', text: 'V' }]]
+    .concat(texts.map((text) => [{ tag: 'td', text: 'R' }, { tag: 'td', text }])));
   table._cells.forEach((c) => {
     c.querySelectorAll = () => [];
     // A press that keeps a range expression ends in a per-cell pulse, which
@@ -4024,4 +4023,45 @@ function loadBackground({
     return answer;
   };
   return { tabSends, listeners, created, remoteCalls, consoleCalls, askFromSidebar, uploadTimeLimits };
+}
+
+// One kind's reading of one table after a single table pillbox press under
+// the shipped defaults, in the reading shape tkRead returns, with the lens
+// the table holds after the press. The table holds a header row and one row
+// per value, each value beside a letter, so the first column holds no number.
+function lcPressRead(kind, values) {
+  const sections = [
+    { part: 'head', rows: [[{ pieces: 'Item', header: 'col' }, { pieces: 'Value', header: 'col' }]] },
+    { part: 'body', rows: values.map((value, i) => [String.fromCharCode(65 + i), value]), grouped: true },
+  ];
+  const savedActive = DR_MODEL.getActiveTable();
+  let reading = null;
+  withRewritePage(() => {
+    const { table } = rwDrawTable(kind, sections, { gridRole: 'table' });
+    try {
+      const before = tkCellTexts(table);
+      withTablePillboxDocumentMock(() => {
+        registerDataTable(table);
+        DR_BUS.publish('intent:toggleTable', { table });
+      });
+      const settings = DR_MODEL.getTableSettings(table);
+      reading = {
+        found: DR_MODEL.hasTable(table),
+        tables: [tkCellTexts(table).map((cell, c) => ({
+          at: cell.at, text: cell.text, changed: !before[c] || before[c].text !== cell.text,
+        }))],
+        lens: [settings.offsetTop, settings.offsetOther],
+      };
+    } finally {
+      resetTable(table);
+      forgetRegisteredTable(table);
+      DR_MODEL.setActiveTable(savedActive);
+    }
+  });
+  return reading;
+}
+
+// The value column's texts of a reading from lcPressRead, below the header.
+function lcValueTexts(reading) {
+  return reading.tables[0].filter((cell) => /^[1-9]\d*:1$/.test(cell.at)).map((cell) => cell.text);
 }
