@@ -1,12 +1,12 @@
 name: Sprint session
 
-# One headless session, on Claude Code or opencode, for one task, one
-# replan, or the retro session of a sprint. Only the sprint controller
-# starts it, or a person starts a retro session again, and the header
-# comment of scripts/sprint-controller.js holds which agent runs each
-# session, and the agent table in that script its LLM, provider, and
-# effort. scripts/sprint-controller-test.js checks that the sprint
-# controller reads this run-name back.
+# One headless session, on Claude Code or opencode, for one task, one replan,
+# or the retrospective session of a sprint. Only the sprint controller starts
+# it, or a person starts a retrospective session again, and the header comment
+# of scripts/sprint-controller.js holds which agent runs each session, and the
+# agent table in that script its LLM, provider, and effort.
+# scripts/sprint-controller-test.js checks that the sprint controller reads
+# this run-name back.
 run-name: sprint ${{ inputs.sprint }} ${{ inputs.mode }} ${{ inputs.task || '-' }} v${{ inputs.plan_version }} ${{ inputs.agent }}
 
 on:
@@ -19,7 +19,7 @@ on:
         description: run, retry, conflict, replan, or retro
         required: true
       task:
-        description: Task id; empty for a replan or a retro session
+        description: Task id; empty for a replan or a retrospective session
         required: false
         default: ''
       agent:
@@ -121,16 +121,19 @@ jobs:
 
       # The session reads no GitHub, so this step writes what it needs into
       # its output folder: the failed check logs of the branch's head commit
-      # for a retry, and the open plan-change issues for a replan. For a retro
-      # session it writes the sprint dashboard with its comments, the
-      # sprint's plan-change issues, and its task and replan pull requests
-      # with their comments; for each earlier session run of the sprint, the
-      # run's saved output folder, but its bundle, and for a run that
-      # published nothing, the last 400 lines of its log. It then commits the
-      # facts of the sprint's log, so the session writes judgement alone.
-      # Each list reads at most 200 items, and the run list 500 runs: a sprint
-      # makes at most 3 tries a task and 3 replans, so a sprint of a few dozen
-      # tasks fits (estimate).
+      # for a retry, and the open plan-change issues for a replan. For a
+      # retrospective session it writes the sprint dashboard with its
+      # comments, the sprint's plan-change issues, its task and replan pull
+      # requests with their comments, and the open follow-up issues; for each
+      # earlier session run of the sprint, the list of runs, the run's saved
+      # output folder but its bundle, and for a run that published nothing,
+      # the last 400 lines of its session job's log. It then commits the facts
+      # of the sprint's log, so the session writes judgement alone, and fails
+      # when sprint.md already holds a log. Each list reads at most 200
+      # items, and the run list 500 runs: a sprint makes at most 3 tries a
+      # task and 3 replans, so a sprint of a few dozen tasks fits (estimate).
+      # A step with no shell set runs without pipefail, so the branch sets it:
+      # a failed read must fail the run, not leave an empty file.
       - name: Gather GitHub context
         env:
           GH_TOKEN: ${{ github.token }}
@@ -146,7 +149,11 @@ jobs:
             gh issue list --label plan-change --state open --json number,title,body > "$OUT/plan-change-issues.json"
           fi
           if [ "$MODE" = retro ]; then
-            gh issue view "$(node scripts/sprint-controller.js --dashboard "$SPRINT")" --json body,comments > "$OUT/dashboard.json"
+            set -o pipefail
+            SPRINT_FILE="docs/sprint-plans/$SPRINT/sprint.md"
+            if grep -q '^ \{0,3\}# Sprint Log\s*$' "$SPRINT_FILE"; then echo "$SPRINT_FILE already holds a sprint log."; exit 1; fi
+            gh issue view "$(node scripts/sprint-controller.js --dashboard "$SPRINT")" --json number,url,body,comments > "$OUT/dashboard.json"
+            gh issue list --label follow-up --state open --limit 200 --json number,title,body > "$OUT/follow-up-issues.json"
             gh issue list --label plan-change --state all --limit 200 --json number,title,state,body,comments |
               jq --arg p "Plan change: $SPRINT/" '[.[] | select(.title | startswith($p))]' > "$OUT/plan-change-issues.json"
             gh pr list --state all --limit 200 --json number,title,state,headRefName,body,comments |
@@ -159,10 +166,10 @@ jobs:
               mkdir -p "$OUT/runs/$id"
               gh run download "$id" --name sprint-out --dir "$OUT/runs/$id" || true
               rm -f "$OUT/runs/$id/work.bundle"
-              if [ "$conclusion" != success ]; then gh run view "$id" --log | tail -n 400 > "$OUT/runs/$id/run.log" || true; fi
+              if [ "$conclusion" != success ]; then gh run view "$id" --log | grep '^session' | tail -n 400 > "$OUT/runs/$id/run.log" || true; fi
             done
-            node scripts/sprint-controller.js --log-facts "$SPRINT" "$OUT" "$MAX_TURNS" >> "docs/sprint-plans/$SPRINT/sprint.md"
-            git commit -q -m "docs(sprint): add the facts of the sprint log of $SPRINT" -- "docs/sprint-plans/$SPRINT/sprint.md"
+            node scripts/sprint-controller.js --log-facts "$SPRINT" "$OUT" "$MAX_TURNS" >> "$SPRINT_FILE"
+            git commit -q -m "docs(sprint): add the facts of the sprint log of $SPRINT" -- "$SPRINT_FILE"
           fi
 
       - name: Install Claude Code
@@ -253,8 +260,9 @@ jobs:
       # A session stopped by the Claude usage limit halts the sprint, because
       # each session started after it stops the same way. It did no work, so
       # the publish job halts the sprint, and the end of the halt restarts
-      # the try and session counts. A retro session's sprint has ended, so
-      # its run fails and halts nothing. The sprint controller halts the sprint
+      # the try and session counts. A retrospective session's sprint has
+      # ended, so its run fails and halts nothing. The sprint controller
+      # halts the sprint
       # for any other failure that repeats; the comment on CAPS in
       # scripts/sprint-controller.js holds when.
       # Claude Code's headless documentation, read on 2026-12-09, holds no
@@ -374,7 +382,10 @@ jobs:
             if [ "$MODE" != retro ]; then node scripts/sprint-controller.js --usage-limit "$SPRINT" "$OUT"; fi
             exit 0
           fi
-          if [ -f "$OUT/plan-change.md" ]; then
+          # A retrospective session runs after its sprint ended, and the next
+          # sprint's passes read every open plan-change issue, so it opens
+          # none, and it publishes only a change to its sprint's sprint.md.
+          if [ -f "$OUT/plan-change.md" ] && [ "$MODE" != retro ]; then
             node scripts/sprint-controller.js --plan-change "$SPRINT" "$TASK" "$(head -n 1 "$OUT/plan-change.md")" \
               "$(tail -n +2 "$OUT/plan-change.md")"
             published
@@ -410,6 +421,10 @@ jobs:
           # Claude Code or Antigravity session runs the hook script.
           # opencode's documentation, read on 2026-12-11, states that a
           # project configuration overrides the runner's own.
+          if [ "$MODE" = retro ] && [ -n "$(git diff --name-only --no-renames "origin/main...$WORK" -- . ":!docs/sprint-plans/$SPRINT/sprint.md")" ]; then
+            echo "The retrospective session changed a file other than its sprint's sprint.md, so nothing is published."
+            exit 0
+          fi
           PROTECTED=(.github/ .claude/ .agents/ .agent/ opencode.json opencode.jsonc .opencode/
             scripts/secret-command-guard.sh scripts/sprint-controller.js scripts/sprint-plan.js
             scripts/bump-versions.py scripts/build-sheets.js)

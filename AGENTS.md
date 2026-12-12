@@ -227,7 +227,7 @@ pytest
 - CI runs only on pull requests based on `main`. To start the checks on one based elsewhere, merge `main` into its head branch and push.
 - Never delete a merged branch while an open pull request uses it as base: GitHub closes the dependent, and it cannot be reopened. Retarget dependents first.
 - Raced version-bump pull requests carry identical diffs. The first to pass its checks merges; close the rest with a comment.
-- Never enable auto-merge. The exceptions are the version-bump pull request, under [How versions move](#how-versions-move), and the task, replan, and retro pull requests of a sprint, which the sprint workflows and the sprint controller merge once their checks pass, under [Sprints](MAINTAINERS.md#sprints). I own every other merge decision.
+- Never enable auto-merge. The exceptions are the version-bump pull request, under [How versions move](#how-versions-move), and the task, replan, and retrospective pull requests of a sprint, which the sprint workflows and the sprint controller merge once their checks pass, under [Sprints](MAINTAINERS.md#sprints). I own every other merge decision.
 
 ### How versions move
 

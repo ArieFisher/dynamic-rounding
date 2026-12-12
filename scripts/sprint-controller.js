@@ -92,9 +92,9 @@
  * reads the sprint's state writes the halt's cause into it.
  *
  * After it adds the sprint-complete label, the pass that completes the sprint
- * starts the retro session: a sprint session in retro mode, on the agent
- * table's planning row, that writes the sprint's log into its sprint.md. Its
- * run counts as no try and no replan.
+ * starts the retrospective session: a sprint session in retro mode, on the
+ * agent table's planning row, that writes the sprint's log into its
+ * sprint.md. Its run counts as no try and no replan.
  *
  * Usage, from a checkout of main with full history, with GH_TOKEN and
  * GITHUB_REPOSITORY set:
@@ -131,11 +131,11 @@
  *     it has none.
  *   sprint-controller.js --log-facts SLUG OUT MAX_TURNS
  *     Prints the facts of sprint SLUG's log, which the session workflow
- *     appends to its sprint.md before a retro session starts, from OUT, a
- *     retro session's output folder: dashboard.json, the sprint dashboard
- *     as `gh issue view` gives it; runs.json, the sprint's session runs as
- *     `gh run list` gives them; and runs/<id>/, each run's saved output
- *     folder. Needs no GH_TOKEN.
+ *     appends to its sprint.md before a retrospective session starts, from
+ *     OUT, a retrospective session's output folder: dashboard.json, the
+ *     sprint dashboard as `gh issue view` gives it; runs.json, the sprint's
+ *     session runs as `gh run list` gives them; and runs/<id>/, each run's
+ *     saved output folder. Needs no GH_TOKEN.
  *   sprint-controller.js --agent-table MODE AGENT
  *     Prints the LLM, provider, and effort the agent table holds for a
  *     session in MODE on AGENT, one NAME=value line each, for the session
@@ -157,13 +157,14 @@ const BUMP_WORKFLOW = 'bump-version.yml';
 const MODES = ['run', 'retry', 'conflict', 'replan', 'retro'];
 
 // The agent table: one row per agent and kind of work, planning for a replan
-// and a retro session, and coding for every other mode. The session workflow reads a session's
-// LLM, provider, and effort from its row, and the sprint dashboard's caption
-// shows each row. llm is the name the agent's command takes; for opencode,
-// opencode.json defines it under the provider. Claude Code's command-line
-// help, read on 2026-12-11, takes the alias opus for the newest Opus model
-// and lists the effort values low, medium, high, xhigh, and max. DeepInfra's
-// reasoning documentation lists high among its effort values.
+// and a retrospective session, and coding for every other mode. The session
+// workflow reads a session's LLM, provider, and effort from its row, and the
+// sprint dashboard's caption shows each row. llm is the name the agent's
+// command takes; for opencode, opencode.json defines it under the provider.
+// Claude Code's command-line help, read on 2026-12-11, takes the alias opus
+// for the newest Opus model and lists the effort values low, medium, high,
+// xhigh, and max. DeepInfra's reasoning documentation lists high among its
+// effort values.
 const AGENT_TABLE = [
   { agent: 'claude', name: 'Claude Code', work: 'coding', llm: 'opus', provider: 'anthropic', effort: 'medium' },
   { agent: 'claude', name: 'Claude Code', work: 'planning', llm: 'opus', provider: 'anthropic', effort: 'high' },
@@ -316,9 +317,9 @@ function sessionLine(stats, mode, maxTurns) {
 }
 
 // The facts of a sprint's log: its final sprint dashboard, then one line for
-// each session but a retro session, in start order, with the session line
-// of the numbers its run saved. The turn cap is today's: the saved numbers
-// hold none.
+// each session but a retrospective session, in start order, with the session
+// line of the numbers its run saved. The turn cap is today's: the saved
+// numbers hold none.
 function logFacts(slug, dashboardBody, runs, statsOf, maxTurns) {
   const lines = runs.map((r) => ({ r, run: parseRunTitle(r.displayTitle, slug) }))
     .filter(({ run }) => run && run.mode !== 'retro')
@@ -391,7 +392,7 @@ function tasksTable(rows, totals) {
     '',
     'Agent time: the total length of the sessions\' workflow runs.',
     '',
-    `${AGENT_TABLE.map((row) => `${row.name} runs \`${row.llm}\` at ${row.effort} effort for ${row.work === 'planning' ? 'replans and the retro session' : 'tasks'}`).join('; ')}.`,
+    `${AGENT_TABLE.map((row) => `${row.name} runs \`${row.llm}\` at ${row.effort} effort for ${row.work === 'planning' ? 'replans and the retrospective session' : 'tasks'}`).join('; ')}.`,
     '',
   ];
 }
@@ -474,8 +475,8 @@ function decide(s, caps = CAPS) {
   } else if ((s.dashboard.body || '').replace(/\r\n/g, '\n') !== body || s.dashboard.state !== state) {
     actions.push({ kind: 'patch-dashboard', body, state });
   }
-  // The retro session starts after the sprint-complete label, so a failed
-  // start never starts a second end bump; a person starts it again.
+  // The retrospective session starts after the sprint-complete label, so a
+  // failed start never starts a second end bump; a person starts it again.
   if (complete) {
     actions.push(
       { kind: 'complete', minor: s.merged.some((p) => p.labels.includes('minor')), since: s.startSha },
@@ -924,8 +925,8 @@ async function postNoChange(gh, slug, task, planVersion, mode, out) {
 }
 
 // The sprint's session runs since startTime, each published when it
-// concluded success, with its start and its last update. A retro session
-// runs once its sprint has ended, so it counts toward nothing.
+// concluded success, with its start and its last update. A retrospective
+// session runs once its sprint has ended, so it counts toward nothing.
 async function sessionRuns(gh, slug, startTime) {
   const created = encodeURIComponent(`>=${new Date(startTime).toISOString()}`);
   const listed = await readPages(gh, `actions/workflows/${SESSION_WORKFLOW}/runs?created=${created}`, 'session runs', 'workflow_runs');
@@ -968,11 +969,11 @@ async function readState(gh, slug, files, appSlug) {
 // An action GitHub rejects does not stop the actions after it, except the
 // ones on the same target. A dispatch onto a branch whose close failed would
 // push onto the open pull request. The sprint-complete label ends the passes
-// for its sprint, so after a failed dashboard write the pass skips it, and
-// the next pass writes the dashboard and adds it, and the retro session
-// starts after it. The pass still exits 2, so
-// the failed run shows in the Actions tab. s.issue holds the sprint
-// dashboard's number, or null until an action opens it.
+// for its sprint, so after a failed dashboard write the pass skips it and
+// the retrospective session's start, and the next pass writes the dashboard,
+// adds the label, and starts the session. The pass still exits 2, so the
+// failed run shows in the Actions tab. s.issue holds the sprint dashboard's
+// number, or null until an action opens it.
 async function act(gh, s, actions) {
   let failed = 0;
   const blocked = new Set();
