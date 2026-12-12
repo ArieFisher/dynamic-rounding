@@ -105,8 +105,8 @@ const DR_MODEL = (function () {
         // enumerates it, and the record of a cell the page removes (a
         // virtualized grid, a re-render) is freed with the cell.
         originals: new WeakMap(),
-        // The table settings. null until the first write; getTableSettings
-        // reads null as the shipped defaults.
+        // The table settings. null until the lens choice or the first write;
+        // getTableSettings reads null as the shipped defaults.
         settings: null,
         // The max magnitude the magnitude freeze holds. resetTable
         // (content.js) clears it to null.
@@ -185,6 +185,19 @@ const DR_MODEL = (function () {
     return Object.assign({}, entry && entry.settings ? entry.settings : DR_DEFAULTS);
   }
 
+  // The starting lens is where the table settings start, not a write to
+  // them, so the model publishes no settings notice for it.
+  function setTableStartingLens(table, lens) {
+    _ensureEntry(table).settings = Object.assign({}, DR_DEFAULTS,
+      { offsetTop: lens.offsetTop, offsetOther: lens.offsetOther });
+  }
+
+  // True for a table whose settings the lens choice or a write has set.
+  function hasTableSettings(table) {
+    const entry = tableRegistry.get(table);
+    return !!entry && entry.settings !== null;
+  }
+
   // The on/off value the table pillbox and the sidebar pillbox both show. The
   // value comes from the table settings alone, not from whether any cell
   // changed.
@@ -228,6 +241,8 @@ const DR_MODEL = (function () {
     deleteTableOriginal,
     setTableSettings,
     getTableSettings,
+    setTableStartingLens,
+    hasTableSettings,
     isTableOn,
     setTableMaxMagnitude,
     getTableMaxMagnitude,

@@ -301,3 +301,18 @@ const TK_SETTINGS = [
     native.tables[0].find((cell) => cell.at === '1:1').text, '2026 9:00:00 AM');
   eq('hyphenated date: the grid gives the native result', tkCompare(native, tkRead('grid', pair, DR_DEFAULTS)), []);
 })();
+
+// The lens choice: each worked dataset, drawn once as a native table and once
+// as a grid, simplifies at its starting lens on a table pillbox press under
+// the shipped defaults, and both kinds give the same result.
+(function tablekinds_aPressSimplifiesEachWorkedDatasetAtTheStartingLens() {
+  for (const { name, lens, values, texts } of LC_WORKED_DATASETS) {
+    const native = lcPressRead('native', values);
+    const grid = lcPressRead('grid', values);
+    eq(`lens choice, ${name}: the native table holds the starting lens ${lens} after a press`, native.lens, [lens, lens]);
+    eq(`lens choice, ${name}: the native table shows each value at the starting lens ${lens}`, native.texts, texts);
+    eq(`lens choice, ${name}: the grid holds the starting lens ${lens} after a press`, grid.lens, [lens, lens]);
+    eq(`lens choice, ${name}: the native table and the grid give the same result`,
+      tkCompare(native.reading, grid.reading), []);
+  }
+})();

@@ -12,9 +12,15 @@ let lastRightClickedElement = null;
 let lastRightClickSubject = null;
 
 // The active table can be any element, of either table kind, so
-// every reader of it accepts any Element.
+// every reader of it accepts any Element. The lens choice runs here, once per
+// registry entry, so the sidebar's redraw read on activation answers the
+// starting lens. It skips a table with no registry entry, such as an unmarked
+// grid that failed the data test: an entry created here would stop a later
+// right-click from registering it (registerIfNew). writeTableSettings runs
+// the lens choice for that table at its first write.
 DR_BUS.subscribe('intent:activateTable', ({ table }) => {
   DR_MODEL.setActiveTable(table);
+  if (DR_MODEL.hasTable(table) && !DR_MODEL.hasTableSettings(table)) chooseStartingLens(table);
 });
 
 // A press on a table that is not active and a shape change both make a table
@@ -29,6 +35,7 @@ function activateSwitchedTable(table) {
 // notice's source (see setTableSettings in app/model.js). The caller passes
 // the table the shape check returns (see revalidateTableShape).
 function writeTableSettings(table, settings, source) {
+  if (!DR_MODEL.hasTableSettings(table)) chooseStartingLens(table);
   DR_MODEL.setTableSettings(table, settings, source);
   applyTableSettings(table);
 }
@@ -546,29 +553,52 @@ function lensMetricsForPass(cells, maxMag, rounding) {
   return pairs.length === 0 ? null : lensMetrics(pairs);
 }
 
+// The dataset's number cells and its max magnitude under the table's own
+// settings, read through the one simplification pass with nothing written. The
+// pass reads each simplified cell's stored original (see getText in
+// makeCellObj, lib/dr-table/cells.js).
+function readDataset(table, settings) {
+  const planned = simplifyTableCells(table, registryAdapter(table).getRows(), settings, {
+    frozenMaxMag: DR_MODEL.getTableMaxMagnitude(table),
+    writes: 'none',
+  });
+  return {
+    cells: numericCells(planned.cells.map(({ classifiedCell }) => classifiedCell)),
+    maxMag: planned.maxMag,
+  };
+}
+
+// The lens choice (docs/sprint-plans/lens-metrics-foundation/sprint.md holds
+// the rule): the lens metrics with both offsets at -0.5 and with both at
+// -0.25, compared by the rule in lib/dr-number/metrics.js. An empty dataset
+// keeps -0.5.
+function chooseStartingLens(table) {
+  const settings = DR_MODEL.getTableSettings(table);
+  const { cells, maxMag } = readDataset(table, settings);
+  const { numTop } = resolveRoundingSettings(settings);
+  const metricsAt = (offset) =>
+    lensMetricsForPass(cells, maxMag, { offsetTop: offset, offsetOther: offset, numTop });
+  const coarse = metricsAt(-0.5);
+  const offset = coarse ? lensChoice(coarse, metricsAt(-0.25)) : -0.5;
+  DR_MODEL.setTableStartingLens(table, { offsetTop: offset, offsetOther: offset });
+}
+
 // Returns at most one top-band sample and one sample per other-band order of
 // magnitude for the lens preview. Bucketed by order of magnitude, so the lens
 // preview shows the offset_top and offset_other split that roundValueSetAware
 // applies to the table.
 function extractPreviewSamples(table) {
-  // The table's own settings, not shipped defaults — otherwise the lens
-  // preview and the table disagree the moment the lens control or a switch
-  // moves away from DR_DEFAULTS.
+  // The table's own settings, not the shipped defaults: otherwise the lens
+  // preview and the table disagree under a starting lens, a lens control
+  // change, or a switch.
   const liveSettings = DR_MODEL.getTableSettings(table);
-  // The pass writes nothing here, and it reads each simplified cell's stored
-  // original (see getText in makeCellObj, lib/dr-table/cells.js).
-  const planned = simplifyTableCells(table, registryAdapter(table).getRows(), liveSettings, {
-    frozenMaxMag: DR_MODEL.getTableMaxMagnitude(table),
-    writes: 'none',
-  });
+  const { cells, maxMag } = readDataset(table, liveSettings);
   const rounding = resolveRoundingSettings(liveSettings);
-  const cells = numericCells(planned.cells.map(({ classifiedCell }) => classifiedCell));
-  const metrics = lensMetricsForPass(cells, planned.maxMag, rounding);
+  const metrics = lensMetricsForPass(cells, maxMag, rounding);
   const previewCells = previewPool(cells);
   if (previewCells.length === 0) {
     return { samples: { top: [], other: [] }, maxMag: null, lensMetrics: metrics };
   }
-  const maxMag = planned.maxMag;
   const { offsetTop, offsetOther, numTop } = rounding;
 
   // Cells whose value changes under the band's offset come first, each group
@@ -723,8 +753,8 @@ function readElementChain(target) {
 //                 magnitude as the table's magnitude freeze. 'reapply'
 //                 writes every changed cell and nothing else. 'none' sorts
 //                 no cell, writes nothing, and returns each cell's patches;
-//                 extractPreviewSamples passes it, to read the table's cells
-//                 with the page left unchanged.
+//                 readDataset passes it, to read the table's cells with the
+//                 page left unchanged.
 //   cellCap       the most cells the pass reads; above it the pass writes
 //                 nothing and returns overCap. The re-apply observer passes
 //                 the detection settings' reapplyCellCap; the first
