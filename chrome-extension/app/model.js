@@ -105,13 +105,9 @@ const DR_MODEL = (function () {
         // enumerates it, and the record of a cell the page removes (a
         // virtualized grid, a re-render) is freed with the cell.
         originals: new WeakMap(),
-        // The table settings. null until the first write; getTableSettings
-        // reads null as the shipped defaults under the starting lens.
+        // The table settings. null until the lens choice or the first write;
+        // getTableSettings reads null as the shipped defaults.
         settings: null,
-        // The starting lens, { offsetTop, offsetOther }, that the lens choice
-        // sets at the table's first activation. null until the lens choice
-        // runs.
-        startingLens: null,
         // The max magnitude the magnitude freeze holds. resetTable
         // (content.js) clears it to null.
         maxMagnitude: null,
@@ -174,8 +170,7 @@ const DR_MODEL = (function () {
   // sidebar's apply, 'page' for every other writer) and a copy of the stored
   // settings.
   //
-  // The one place the shipped defaults and the starting lens fill in on a
-  // write. settings may hold
+  // The one place the shipped defaults fill in on a write. settings may hold
   // only some keys: a key it leaves out keeps its stored value.
   function setTableSettings(table, settings, source) {
     const stored = Object.assign(getTableSettings(table), settings);
@@ -184,22 +179,24 @@ const DR_MODEL = (function () {
   }
 
   // A copy, so a caller cannot change the stored settings by changing what
-  // it read. A table with no settings reads the shipped defaults with its
-  // starting lens in place of their offsets.
+  // it read.
   function getTableSettings(table) {
     const entry = tableRegistry.get(table);
-    return Object.assign({}, DR_DEFAULTS, entry && entry.startingLens, entry && entry.settings);
+    return Object.assign({}, entry && entry.settings ? entry.settings : DR_DEFAULTS);
   }
 
-  // The starting lens is the table's default, not a change to it, so the
-  // model publishes no settings notice for it.
+  // The starting lens is where the table settings start, not a write to
+  // them, so the model publishes no settings notice for it.
   function setTableStartingLens(table, lens) {
-    _ensureEntry(table).startingLens = { offsetTop: lens.offsetTop, offsetOther: lens.offsetOther };
+    _ensureEntry(table).settings = Object.assign({}, DR_DEFAULTS,
+      { offsetTop: lens.offsetTop, offsetOther: lens.offsetOther });
   }
 
-  function hasTableStartingLens(table) {
+  // True for a registered table whose settings the lens choice or a write
+  // has set.
+  function hasTableSettings(table) {
     const entry = tableRegistry.get(table);
-    return !!entry && entry.startingLens !== null;
+    return !!entry && entry.settings !== null;
   }
 
   // The on/off value the table pillbox and the sidebar pillbox both show. The
@@ -246,7 +243,7 @@ const DR_MODEL = (function () {
     setTableSettings,
     getTableSettings,
     setTableStartingLens,
-    hasTableStartingLens,
+    hasTableSettings,
     isTableOn,
     setTableMaxMagnitude,
     getTableMaxMagnitude,

@@ -14,10 +14,11 @@ let lastRightClickSubject = null;
 // The active table can be any element, of either table kind, so
 // every reader of it accepts any Element. The lens choice runs here, once per
 // registry entry: every path that makes a table active publishes this intent
-// before any settings write reaches the table.
+// before any settings write reaches the table, so a registered table with no
+// settings has not run it.
 DR_BUS.subscribe('intent:activateTable', ({ table }) => {
   DR_MODEL.setActiveTable(table);
-  if (DR_MODEL.hasTable(table) && !DR_MODEL.hasTableStartingLens(table)) chooseStartingLens(table);
+  if (DR_MODEL.hasTable(table) && !DR_MODEL.hasTableSettings(table)) chooseStartingLens(table);
 });
 
 // A press on a table that is not active and a shape change both make a table
@@ -584,9 +585,9 @@ function chooseStartingLens(table) {
 // preview shows the offset_top and offset_other split that roundValueSetAware
 // applies to the table.
 function extractPreviewSamples(table) {
-  // The table's own settings, not shipped defaults — otherwise the lens
-  // preview and the table disagree the moment the lens control or a switch
-  // moves away from DR_DEFAULTS.
+  // The table's own settings, not the shipped defaults: otherwise the lens
+  // preview and the table disagree under a starting lens, a lens control
+  // change, or a switch.
   const liveSettings = DR_MODEL.getTableSettings(table);
   const { cells, maxMag } = readDataset(table, liveSettings);
   const rounding = resolveRoundingSettings(liveSettings);

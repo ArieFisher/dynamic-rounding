@@ -4025,32 +4025,62 @@ function loadBackground({
   return { tabSends, listeners, created, remoteCalls, consoleCalls, askFromSidebar, uploadTimeLimits };
 }
 
+
+// The worked datasets of the lens choice rule
+// (docs/sprint-plans/lens-metrics-foundation/sprint.md), each with the
+// starting lens the rule sets and each value's text at that lens.
+const LC_WORKED_DATASETS = [
+  { name: 'fewer distinct values and a lower rounding error', lens: -0.25,
+    values: ['1,900,000', '2,050,000', '1,900,000', '3,400,000', '7,350,000', '7,150,000'],
+    texts: ['2,000,000', '2,000,000', '2,000,000', '3,500,000', '7,250,000', '7,250,000'] },
+  { name: 'more distinct values and a rounding error below half', lens: -0.25,
+    values: ['9,050,000', '1,350,000', '8,950,000', '8,750,000', '9,950,000'],
+    texts: ['9,000,000', '1,250,000', '9,000,000', '8,750,000', '10,000,000'] },
+  { name: 'fewer distinct values and a rounding error below three tenths', lens: -0.25,
+    values: ['7,050,000', '6,250,000', '5,200,000', '5,300,000'],
+    texts: ['7,000,000', '6,250,000', '5,250,000', '5,250,000'] },
+  { name: 'equal distinct values', lens: -0.5,
+    values: ['4,236,000', '1,813,000', '962,000', '7,451,000', '3,120,000'],
+    texts: ['4,000,000', '2,000,000', '950,000', '7,500,000', '3,000,000'] },
+  { name: 'no rounding error to fall', lens: -0.5,
+    values: ['1,000,000', '2,000,000', '3,000,000'],
+    texts: ['1,000,000', '2,000,000', '3,000,000'] },
+  { name: 'nine values across two orders of magnitude', lens: -0.25,
+    values: ['3,253,708', '3,336,949', '2,763,708', '2,817,035', '2,301,846', '2,229,385', '1,541,236', '1,521,116', '1,457,295'],
+    texts: ['3,250,000', '3,250,000', '2,750,000', '2,750,000', '2,250,000', '2,250,000', '1,500,000', '1,500,000', '1,500,000'] },
+];
+
+// A table's offsets, as [offset_top, offset_other].
+function lcLensOf(table) {
+  const settings = DR_MODEL.getTableSettings(table);
+  return [settings.offsetTop, settings.offsetOther];
+}
+
 // One kind's reading of one table after a single table pillbox press under
-// the shipped defaults, in the reading shape tkRead returns, with the lens
-// the table holds after the press. The table holds a header row and one row
-// per value, each value beside a letter, so the first column holds no number.
+// the shipped defaults: the reading tkCompare reads, the lens the table holds,
+// and each value cell's text and count of writes. The table holds a header
+// row and one row per value, each value beside a letter, so the first column
+// holds no number.
 function lcPressRead(kind, values) {
-  const sections = [
-    { part: 'head', rows: [[{ pieces: 'Item', header: 'col' }, { pieces: 'Value', header: 'col' }]] },
-    { part: 'body', rows: values.map((value, i) => [String.fromCharCode(65 + i), value]), grouped: true },
-  ];
   const savedActive = DR_MODEL.getActiveTable();
-  let reading = null;
+  let read = null;
   withRewritePage(() => {
-    const { table } = rwDrawTable(kind, sections, { gridRole: 'table' });
+    const built = rwBuildTable(kind, values.map((value, i) => [String.fromCharCode(65 + i), value]),
+      { header: ['Item', 'Value'] });
+    const { table } = built;
     try {
       const before = tkCellTexts(table);
       withTablePillboxDocumentMock(() => {
         registerDataTable(table);
         DR_BUS.publish('intent:toggleTable', { table });
       });
-      const settings = DR_MODEL.getTableSettings(table);
-      reading = {
-        found: DR_MODEL.hasTable(table),
-        tables: [tkCellTexts(table).map((cell, c) => ({
+      read = {
+        reading: { tables: [tkCellTexts(table).map((cell, c) => ({
           at: cell.at, text: cell.text, changed: !before[c] || before[c].text !== cell.text,
-        }))],
-        lens: [settings.offsetTop, settings.offsetOther],
+        }))] },
+        lens: lcLensOf(table),
+        texts: built.rowTexts().map((row) => row[1]),
+        writes: values.map((value, r) => built.pieces(r, 1)[0].writes),
       };
     } finally {
       resetTable(table);
@@ -4058,10 +4088,5 @@ function lcPressRead(kind, values) {
       DR_MODEL.setActiveTable(savedActive);
     }
   });
-  return reading;
-}
-
-// The value column's texts of a reading from lcPressRead, below the header.
-function lcValueTexts(reading) {
-  return reading.tables[0].filter((cell) => /^[1-9]\d*:1$/.test(cell.at)).map((cell) => cell.text);
+  return read;
 }
