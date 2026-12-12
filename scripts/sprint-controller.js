@@ -9,8 +9,7 @@
  * State, derived on each pass:
  *   sprint dashboard
  *                   the issue titled `Sprint: <slug>`, labeled
- *                   sprint-dashboard; the sprint's one issue apart from
- *                   plan-change and follow-up issues
+ *                   sprint-dashboard
  *   active sprint   a sprint folder on main whose sprint dashboard is not
  *                   closed with the sprint-complete label; active at a time
  *                   when it started before that time and its sprint
@@ -249,11 +248,12 @@ function fiveHourReset(body, haltedAt) {
 }
 
 // The reset time of a usage-limit halt, read from the sprint App's comments
-// since the halt began, or null for any other halt. A halt a person made
-// stays for a person, whatever its comments.
+// since the halt began, or null for any other halt. A halt a person made, or
+// one with a comment by any other account since it began, stays for a
+// person: readHalts reads no comments for a person's halt.
 function haltReset(halt) {
-  if (!halt.app) return null;
-  return halt.comments.filter((c) => c.app).map((c) => fiveHourReset(c.body, halt.at)).find((reset) => reset !== null) ?? null;
+  if (halt.comments.some((c) => !c.app)) return null;
+  return halt.comments.map((c) => fiveHourReset(c.body, halt.at)).find((reset) => reset !== null) ?? null;
 }
 
 // The message can end with its own period.
@@ -429,11 +429,8 @@ function decide(s, caps = CAPS) {
 
 function planPass(s, caps, actions) {
   if (s.halt) {
-    // A comment by any other account since the halt began stands for a
-    // person, who keeps the halt; so does a person who adds the label back
-    // after the sprint App removed it.
     const reset = haltReset(s.halt);
-    if (reset !== null && !s.halt.comments.some((c) => !c.app) && s.now >= reset && s.resumes < caps.resumes) {
+    if (reset !== null && s.now >= reset && s.resumes < caps.resumes) {
       const at = new Date(reset).toISOString().slice(0, 16).replace('T', ' ');
       actions.push({ kind: 'resume', comment: `The 5-hour usage limit reset at ${at} UTC, so the sprint controller removes the ${LABELS.halt} label and the sprint resumes.` });
     }
@@ -653,7 +650,7 @@ function planPass(s, caps, actions) {
   if (!s.dashboard) {
     actions.push({ kind: 'open-dashboard', body, closed: complete });
   } else if ((s.dashboard.body || '').replace(/\r\n/g, '\n') !== body || s.dashboard.state !== state) {
-    actions.push({ kind: 'patch-dashboard', number: s.dashboard.number, body, state });
+    actions.push({ kind: 'patch-dashboard', body, state });
   }
 
   // 5. The sprint ends when every task is done.
@@ -750,10 +747,11 @@ async function sprintIssue(gh, slug, since = null) {
 
 // The halts of a sprint, read from the sprint-halt label's events on its
 // sprint dashboard: the budget start, the count of halts the sprint App
-// ended, and the halt in force, if any, with the comments since it began.
-// A label whose last labeled event read comes before the last removal, or
-// that has none, counts as a person's halt, so an older halt's comments never
-// end it.
+// ended, and the halt in force, if any: when the sprint App made it, the time
+// it began and the comments since; when a person made it, a null time and no
+// comments. A label whose last labeled event read comes before the last
+// removal, or that has none, counts as a person's halt, so an older halt's
+// comments never end it.
 async function readHalts(gh, issue, startTime, appSlug) {
   if (!issue) return { halt: null, budgetStart: startTime, resumes: 0 };
   const events = (await readPages(gh, `issues/${issue.number}/events`, 'events on the sprint dashboard'))
@@ -765,14 +763,13 @@ async function readHalts(gh, issue, startTime, appSlug) {
   const halts = { halt: null, budgetStart: Math.max(startTime, ...ends.map((e) => e.at)), resumes: ends.filter((e) => e.app).length };
   if (!issue.labels.includes(LABELS.halt)) return halts;
   const last = events.filter((e) => e.event === 'labeled').pop();
-  const began = last && last.at >= halts.budgetStart ? last : { at: Infinity, app: false };
-  const comments = began.app
-    ? (await readPages(gh, `issues/${issue.number}/comments`, 'comments on the sprint dashboard'))
-      .map((c) => ({ app: byApp(c.user, appSlug), body: c.body, created: Date.parse(c.created_at) }))
-      .filter((c) => c.created >= began.at)
-    : [];
-  return { ...halts, halt: { at: began.at, app: began.app, comments } };
+  const at = last && last.at >= halts.budgetStart && last.app ? last.at : null;
+  const comments = at === null ? [] : (await readComments(gh, issue.number, 'comments on the sprint dashboard', appSlug)).filter((c) => c.created >= at);
+  return { ...halts, halt: { at, comments } };
 }
+
+const readComments = async (gh, number, what, appSlug) => (await readPages(gh, `issues/${number}/comments`, what))
+  .map((c) => ({ app: byApp(c.user, appSlug), body: c.body, created: Date.parse(c.created_at) }));
 
 // Only a pull request whose head branch is in this repository belongs to a
 // sprint: anyone can open a fork pull request from a branch with a task's name.
@@ -816,10 +813,10 @@ async function readOpen(gh, slug, ids) {
 // The no-change results on the plan's pull request.
 async function readNoChange(gh, planPull, appSlug) {
   if (planPull === null) return [];
-  const comments = await readPages(gh, `issues/${planPull}/comments`, 'comments on the plan pull request');
-  return comments.filter((c) => byApp(c.user, appSlug)).flatMap((c) => {
+  const comments = await readComments(gh, planPull, 'comments on the plan pull request', appSlug);
+  return comments.filter((c) => c.app).flatMap((c) => {
     const result = parseNoChange(c.body);
-    return result ? [{ ...result, created: Date.parse(c.created_at) }] : [];
+    return result ? [{ ...result, created: c.created }] : [];
   });
 }
 
@@ -946,7 +943,7 @@ async function actOne(gh, s, a) {
     s.issue = await openSprintIssue(gh, s.slug, a.body, [LABELS.dashboard]);
     if (a.closed) await gh.patch(`issues/${s.issue}`, { state: 'closed' });
   } else if (a.kind === 'patch-dashboard') {
-    await gh.patch(`issues/${a.number}`, { body: a.body, state: a.state });
+    await gh.patch(`issues/${s.issue}`, { body: a.body, state: a.state });
   } else if (a.kind === 'complete') {
     // The label ends the sprint, so it comes after the bump starts: a pass
     // after a failed dispatch still sees the sprint and tries again.

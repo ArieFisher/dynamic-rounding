@@ -54,7 +54,8 @@ const noChange = (taskId, fields = {}) => ({ task: taskId, planVersion: 1, creat
 // the ones posted since it began.
 const FIVE_HOUR = 'A sprint session stopped on the Claude usage limit: You\'ve hit your 5-hour limit · resets 3:20pm (UTC).';
 const haltComment = (body, fields = {}) => ({ app: true, body, created: T + 59 * MINUTE, ...fields });
-const usageHalt = (fields = {}) => ({ at: T + 59 * MINUTE, app: true, comments: [haltComment(FIVE_HOUR)], ...fields });
+const usageHalt = (fields = {}) => ({ at: T + 59 * MINUTE, comments: [haltComment(FIVE_HOUR)], ...fields });
+const PERSON_HALT = { at: null, comments: [] };
 const AFTER_RESET = T + 81 * MINUTE;
 
 function state(fields = {}) {
@@ -93,7 +94,7 @@ function stalledHalt() {
 // dashboard actions have their own cases below.
 const PASS_CASES = [
   ['one ready task: run dispatched', state(), [`dispatch run a ${A1}`]],
-  ['person\'s halt with the limit message after the reset time: nothing', state({ halt: usageHalt({ app: false }), now: AFTER_RESET }), []],
+  ['person\'s halt after the reset time: nothing', state({ halt: PERSON_HALT, now: AFTER_RESET }), []],
   ['usage-limit halt before its reset: nothing', state({ halt: usageHalt() }), []],
   ['usage-limit halt after its reset: label removed, nothing else', state({ halt: usageHalt(), now: AFTER_RESET }), ['resume']],
   ['usage-limit halt with a person\'s comment after its reset: nothing',
@@ -310,7 +311,7 @@ for (const [name, s, states, facts, dashboard, expected] of DASHBOARD_CASES) {
   expectEqual(name, action ? [showDashboard(action), action.body] : null, expected && [expected, bodyOf(states, facts)]);
 }
 expectEqual('halted: no dashboard action',
-  decide(state({ halt: usageHalt({ app: false, comments: [] }) })).filter((a) => a.kind.endsWith('-dashboard')), []);
+  decide(state({ halt: PERSON_HALT })).filter((a) => a.kind.endsWith('-dashboard')), []);
 expectEqual('usage-limit halt ended: the comment holds the reset time',
   decide(state({ halt: usageHalt(), now: AFTER_RESET }))[0].comment,
   'The 5-hour usage limit reset at 2026-12-07 15:20 UTC, so the sprint controller removes the sprint-halt label and the sprint resumes.');
@@ -1020,25 +1021,25 @@ function workflowInputs(file) {
     [failedCount, rejecting.calls.map(([m, p]) => `${m} ${p}`)], [1, [`DELETE git/refs/heads/${B1}`]]);
 
   // ## Sprint dashboard issue written
-  // Each row: whether the sprint-dashboard label exists, the actions, the
-  // calls that write the dashboard, and the count of failed actions. GitHub
-  // numbers a new issue 9.
+  // Each row: whether the sprint-dashboard label exists, the dashboard's
+  // number before the actions or null, the actions, the calls that write the
+  // dashboard, and the count of failed actions. GitHub numbers a new issue 9.
   const DASHBOARD_ACT_CASES = [
-    ['open, label exists: label read, issue opened', true, [{ kind: 'open-dashboard', body: 'b', closed: false }],
+    ['open, label exists: label read, issue opened', true, null, [{ kind: 'open-dashboard', body: 'b', closed: false }],
       ['GET labels/sprint-dashboard', 'POST issues Sprint: s sprint-dashboard'], 0],
-    ['open, no label: action fails, no issue opened', false, [{ kind: 'open-dashboard', body: 'b', closed: false }],
+    ['open, no label: action fails, no issue opened', false, null, [{ kind: 'open-dashboard', body: 'b', closed: false }],
       ['GET labels/sprint-dashboard'], 1],
-    ['open closed, then complete: the label added to the issue just opened', true,
+    ['open closed, then complete: the label added to the issue just opened', true, null,
       [{ kind: 'open-dashboard', body: 'b', closed: true }, { kind: 'complete', minor: false, since: 'abc123' }],
       ['GET labels/sprint-dashboard', 'POST issues Sprint: s sprint-dashboard', 'PATCH issues/9 closed', 'POST actions/workflows/bump-version.yml/dispatches', 'POST issues/9/labels sprint-complete'], 0],
-    ['patch to closed: one write', true, [{ kind: 'patch-dashboard', number: 9, body: 'b', state: 'closed' }], ['PATCH issues/9 closed'], 0],
+    ['patch to closed: one write to the dashboard', true, 4, [{ kind: 'patch-dashboard', body: 'b', state: 'closed' }], ['PATCH issues/4 closed'], 0],
   ];
   const lastPass = fakeGitHub();
   lastPass.patch = async () => { throw new Error('rejected'); };
   console.log = () => {};
   console.error = () => {};
   const lastPassFailures = await act(lastPass, { slug: 's', issue: 9 }, [
-    { kind: 'patch-dashboard', number: 9, body: 'b', state: 'closed' },
+    { kind: 'patch-dashboard', body: 'b', state: 'closed' },
     { kind: 'complete', minor: false, since: 'abc123' },
   ]);
   console.log = log;
@@ -1046,7 +1047,7 @@ function workflowInputs(file) {
   expectEqual('failed dashboard close: no sprint-complete label and no bump in this pass',
     [lastPassFailures, lastPass.calls.filter(([m]) => m === 'POST').length], [2, 0]);
 
-  for (const [name, labelExists, actions, expected, failuresExpected] of DASHBOARD_ACT_CASES) {
+  for (const [name, labelExists, issue, actions, expected, failuresExpected] of DASHBOARD_ACT_CASES) {
     const dashGh = fakeGitHub({ issues: { number: 9 } });
     const get = dashGh.get;
     dashGh.get = async (p, body) => {
@@ -1058,7 +1059,7 @@ function workflowInputs(file) {
     };
     console.log = () => {};
     console.error = () => {};
-    const failed = await act(dashGh, { slug: 's', issue: null }, actions);
+    const failed = await act(dashGh, { slug: 's', issue }, actions);
     console.log = log;
     console.error = error;
     expectEqual(name, [dashGh.calls.map(([m, p, b]) => {
@@ -1097,11 +1098,12 @@ function workflowInputs(file) {
   // ## Halts read from the sprint dashboard's events
   // Each row: the sprint dashboard's labels, its events and comments, and the
   // halts read. The sprint started at T.
-  const labelEvent = (event, login, minute, name = 'sprint-halt') => ({ event, label: { name }, actor: { login }, created_at: new Date(T + minute * MINUTE).toISOString() });
-  const issueComment = (login, body, minute) => ({ user: { login }, body, created_at: new Date(T + minute * MINUTE).toISOString() });
+  const atMinute = (minute) => T + minute * MINUTE;
+  const iso = (minute) => new Date(atMinute(minute)).toISOString();
+  const comment = (login, body, createdAt = '2026-12-07T15:00:00Z') => ({ user: { login }, body, created_at: createdAt });
+  const labelEvent = (event, login, minute, name = 'sprint-halt') => ({ event, label: { name }, actor: { login }, created_at: iso(minute) });
   const events = 'issues/4/events?per_page=100&page=1';
   const comments = 'issues/4/comments?per_page=100&page=1';
-  const atMinute = (minute) => T + minute * MINUTE;
   const HALTS_CASES = [
     ['not halted, two halts ended, one by the sprint App: budget from the last end, one resume',
       ['sprint-dashboard'], [labelEvent('labeled', 'sprints[bot]', 10), labelEvent('unlabeled', 'sprints[bot]', 20), labelEvent('labeled', 'person', 30), labelEvent('unlabeled', 'person', 40)], [],
@@ -1111,14 +1113,14 @@ function workflowInputs(file) {
       { halt: null, budgetStart: T, resumes: 0 }],
     ['halted by the sprint App: the comments since the halt began, each marked by its account',
       ['sprint-dashboard', 'sprint-halt'], [labelEvent('labeled', 'sprints[bot]', 10), labelEvent('unlabeled', 'sprints[bot]', 20), labelEvent('labeled', 'sprints[bot]', 30)],
-      [issueComment('sprints[bot]', 'Old.', 10), issueComment('sprints[bot]', 'Cause.', 30), issueComment('person', 'Wait.', 31)],
-      { halt: { at: atMinute(30), app: true, comments: [{ app: true, body: 'Cause.', created: atMinute(30) }, { app: false, body: 'Wait.', created: atMinute(31) }] }, budgetStart: atMinute(20), resumes: 1 }],
-    ['halted by a person: a person\'s halt, no comments read', ['sprint-dashboard', 'sprint-halt'], [labelEvent('labeled', 'person', 10)], [issueComment('sprints[bot]', 'Cause.', 10)],
-      { halt: { at: atMinute(10), app: false, comments: [] }, budgetStart: T, resumes: 0 }],
+      [comment('sprints[bot]', 'Old.', iso(10)), comment('sprints[bot]', 'Cause.', iso(30)), comment('person', 'Wait.', iso(31))],
+      { halt: { at: atMinute(30), comments: [{ app: true, body: 'Cause.', created: atMinute(30) }, { app: false, body: 'Wait.', created: atMinute(31) }] }, budgetStart: atMinute(20), resumes: 1 }],
+    ['halted by a person: a person\'s halt, no comments read', ['sprint-dashboard', 'sprint-halt'], [labelEvent('labeled', 'person', 10)], [comment('sprints[bot]', 'Cause.', iso(10))],
+      { halt: { at: null, comments: [] }, budgetStart: T, resumes: 0 }],
     ['label whose last labeled event read comes before the last removal: a person\'s halt, no comments read',
-      ['sprint-dashboard', 'sprint-halt'], [labelEvent('labeled', 'sprints[bot]', 10), labelEvent('unlabeled', 'sprints[bot]', 20)], [issueComment('sprints[bot]', 'Cause.', 10)],
-      { halt: { at: Infinity, app: false, comments: [] }, budgetStart: atMinute(20), resumes: 1 }],
-    ['label with no labeled event read: a person\'s halt', ['sprint-dashboard', 'sprint-halt'], [], [], { halt: { at: Infinity, app: false, comments: [] }, budgetStart: T, resumes: 0 }],
+      ['sprint-dashboard', 'sprint-halt'], [labelEvent('labeled', 'sprints[bot]', 10), labelEvent('unlabeled', 'sprints[bot]', 20)], [comment('sprints[bot]', 'Cause.', iso(10))],
+      { halt: { at: null, comments: [] }, budgetStart: atMinute(20), resumes: 1 }],
+    ['label with no labeled event read: a person\'s halt', ['sprint-dashboard', 'sprint-halt'], [], [], { halt: { at: null, comments: [] }, budgetStart: T, resumes: 0 }],
   ];
   for (const [name, labels, eventsNow, commentsNow, expected] of HALTS_CASES) {
     const haltsGh = fakeGitHub({ [events]: eventsNow, [comments]: commentsNow });
@@ -1188,7 +1190,6 @@ function workflowInputs(file) {
       ['-', 'replan', 'claude', false, false, 'https://github.com/o/r/actions/runs/3'], ['c', 'run', 'claude', true, false, 'https://github.com/o/r/actions/runs/4']]);
 
   // ## No-change results read from the plan pull request
-  const comment = (login, body, createdAt = '2026-12-07T15:00:00Z') => ({ user: { login }, body, created_at: createdAt });
   const commentsGh = fakeGitHub({
     'issues/5/comments?per_page=100&page=1': [
       comment('sprints[bot]', 'No change: a v1\n\nText.'),
