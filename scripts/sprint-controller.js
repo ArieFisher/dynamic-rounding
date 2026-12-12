@@ -7,9 +7,13 @@
  * defines the sprint folder format and the branch names.
  *
  * State, derived on each pass:
- *   active sprint   a sprint folder on main with no sprint-complete issue;
- *                   active at a time when it started before that time and
- *                   its sprint-complete issue, if any, opened after it
+ *   sprint dashboard
+ *                   the issue titled `Sprint: <slug>`, labeled
+ *                   sprint-dashboard
+ *   active sprint   a sprint folder on main whose sprint dashboard is not
+ *                   closed with the sprint-complete label; active at a time
+ *                   when it started before that time and its sprint
+ *                   dashboard, if labeled sprint-complete, closed after it
  *   sprint start    the commit on main that added the folder's sprint.md
  *   task done       a pull request from one of the task's branches in this
  *                   repository merged, or the task has a no-change result at
@@ -26,29 +30,32 @@
  *                   session; the pass deletes it
  *   task ready      not done, no open pull request, not running, every
  *                   dependency done
+ *   budget start    the sprint's start, or the last removal of the
+ *                   sprint-halt label from its sprint dashboard, if later
  *   attempts        run and retry sessions for the task at its plan version
- *                   since the sprint started or its `Sprint halted: <slug>`
- *                   issue last closed
+ *                   since the budget start
  *   replan pending  an open plan-change issue; a replan starts unless one
  *                   runs, has an open pull request, or merged for the next
  *                   plan version
- *   halted          an open sprint-halt issue
+ *   halted          the sprint dashboard holds the sprint-halt label; the
+ *                   halt began at the label's last labeled event, and the
+ *                   account that added it made the halt
  *   usage-limit halt
- *                   a `Sprint halted: <slug>` issue the sprint App opened
- *                   holding Claude's usage limit message; when the message
- *                   starts with the 5-hour limit and holds a reset time the
- *                   pass can read, a pass after the reset closes it, unless
- *                   the issue holds a comment or CAPS.resumes such halts of
- *                   the sprint already closed
+ *                   a halt the sprint App made whose comment, posted with
+ *                   the label, holds Claude's usage limit message; when the
+ *                   message starts with the 5-hour limit and holds a reset
+ *                   time the pass can read, a pass after the reset removes
+ *                   the label, unless any other account commented on the
+ *                   issue after the halt began or the sprint App already
+ *                   removed the label CAPS.resumes times this sprint
  *   published       a session run that concluded success; the comment on
  *                   the session workflow's last step holds when a run does
  *   stalled         the last CAPS.stalled finished sessions, of the sprint
- *                   or of one agent, since the last `Sprint halted: <slug>`
- *                   issue closed published nothing; the pass halts instead
- *                   of starting another session, and a person closes that
- *                   halt once the cause, such as an expired Claude sign-in
- *                   or an empty DeepInfra balance, is fixed
- *   dashboard       the issue titled `Sprint dashboard: <slug>`, if any
+ *                   or of one agent, since the budget start published
+ *                   nothing; the pass halts instead of starting another
+ *                   session, and a person removes the label once the cause,
+ *                   such as an expired Claude sign-in or an empty DeepInfra
+ *                   balance, is fixed
  *   agent           what runs a session, among the agents the agent table
  *                   lists for the session's kind of work: for a task, each
  *                   in turn, by the task's place in the sprint's tasks in
@@ -58,25 +65,31 @@
  *                   provider, and effort of its sessions; the session
  *                   workflow and the dashboard both read it
  *
- * Each pass also rewrites the sprint dashboard: an issue titled
- * `Sprint dashboard: <slug>`, labeled `sprint-dashboard`, that holds the
+ * A halt adds the sprint-halt label to the sprint dashboard and posts its
+ * cause as a comment there, since GitHub's notification documentation lists
+ * comments, not label changes, among the events that notify a subscriber.
+ * A halt before the sprint dashboard exists opens it. A person halts the
+ * sprint by adding the label and resumes it by removing the label.
+ *
+ * Each pass also rewrites the sprint dashboard, which holds the
  * sprint's dependency graph with each task's state after the pass, each task's
  * name as a link to its task file, and under each started task's name the
  * whole minutes from its first session to its end (its pull request's merge,
  * or its no-change result) or, while it is not done, to the pass, its
- * sessions since the last `Sprint halted: <slug>` issue closed with each
- * one's outcome and the letter of its row of the agent table, and "no
- * change" for a task done by a no-change result. A replan shows on each task
- * whose plan-change issue was open when the replan started; every
- * plan-change issue names its task in its title. Under the graph, three
- * sections: Progress holds the sprint's total elapsed time (to the last
- * task's end once the sprint completes, else to the pass) and its session,
- * replan, and resume counts against their caps; Pull requests holds the
- * plan's pull request, then each task's; Legend holds the fills and outcome
- * marks, then each row of the agent table beside its letter. The
- * first pass after the plan merges opens it, and the pass that completes
- * the sprint closes it. A pass while a halt issue is open, or one that
- * halts, leaves it as it stands.
+ * sessions since the budget start with each one's outcome and the letter of
+ * its row of the agent table, and "no change" for a task done by a no-change
+ * result. A replan shows on each task whose plan-change issue was open when
+ * the replan started; every plan-change issue names its task in its title.
+ * Under the graph: Progress holds the sprint's total elapsed time (to the
+ * last task's end once the sprint completes, else to the pass) and its
+ * session, replan, and resume counts against their caps; Pull requests holds
+ * the plan's pull request, then each task's; once the sprint completes,
+ * Manual tests holds the unchecked manual tests of its task pull requests;
+ * Legend holds the fills and outcome marks, then each row of the agent table
+ * beside its letter. The first pass after the plan merges opens it, and the
+ * pass that completes the sprint closes it and adds the sprint-complete
+ * label. A pass while halted, or one that halts, leaves its text as it
+ * stands.
  *
  * Usage, from a checkout of main with full history, with GH_TOKEN and
  * GITHUB_REPOSITORY set:
@@ -90,10 +103,10 @@
  *     The one-active-sprint check: fails when HEAD adds two sprint folders,
  *     or adds one while a sprint is active at BASE.
  *   sprint-controller.js --usage-limit SLUG OUT
- *     Opens a halt issue for sprint SLUG holding Claude's usage limit
- *     message from usage-limit.txt in OUT, a sprint session's output
- *     folder, unless a halt issue is open. The issue's text says whether
- *     the sprint controller closes it after the reset.
+ *     Halts sprint SLUG with Claude's usage limit message from
+ *     usage-limit.txt in OUT, a sprint session's output folder, unless the
+ *     sprint is halted. The halt comment says whether the sprint controller
+ *     removes the label after the reset.
  *   sprint-controller.js --plan-change SLUG TASK SUMMARY BODY
  *     Opens a plan-change issue about TASK of sprint SLUG, titled with
  *     SUMMARY after the task, holding BODY.
@@ -162,7 +175,7 @@ function agentTableLines(mode, agent) {
 // The design document's guardrail table holds the reason for each value but
 // resumes and stalled. The turn cap and the session wall time sit in the
 // session workflow.
-// resumes, the 5-hour usage-limit halts one sprint closes by itself
+// resumes, the 5-hour usage-limit halts one sprint ends by itself
 // (estimate): a sprint that hits the 5-hour limit three times has run for 15
 // hours or more, so a person checks the spend; the cap also stops a loop when
 // a reset time reads too early. And stalled, the finished sessions in a row,
@@ -182,9 +195,7 @@ const MAX_PAGES = 10;
 class PageFull extends Error {}
 class Halt extends Error {}
 
-const completeTitle = (slug) => `Sprint complete: ${slug}`;
-const haltTitle = (slug) => `Sprint halted: ${slug}`;
-const dashboardTitle = (slug) => `Sprint dashboard: ${slug}`;
+const sprintTitle = (slug) => `Sprint: ${slug}`;
 const planChangeTitle = (slug, task) => `Plan change: ${slug}/${task}`;
 
 // The action that opens a plan-change issue about task, its title ending
@@ -223,33 +234,38 @@ const FIVE_HOUR_LIMIT = /(?:^|: )You.ve hit your 5-hour limit · resets (1[0-2]|
 
 // The reset time in a 5-hour usage limit message, or null. The reset falls
 // within 5 hours after the session stopped, and the session stopped before
-// the issue opened, so the reset is the first time at that clock time later
-// than 5 hours before the issue opened: a reset that passed while the publish
+// the halt began, so the reset is the first time at that clock time later
+// than 5 hours before the halt began: a reset that passed while the publish
 // job ran reads as passed, not as the next day.
-function fiveHourReset(body, openedAt) {
+function fiveHourReset(body, haltedAt) {
   const match = FIVE_HOUR_LIMIT.exec(body || '');
   if (!match) return null;
-  const after = openedAt - 5 * HOUR;
+  const after = haltedAt - 5 * HOUR;
   const day = new Date(after);
   const hour = (Number(match[1]) % 12) + (match[3] === 'pm' ? 12 : 0);
   const reset = Date.UTC(day.getUTCFullYear(), day.getUTCMonth(), day.getUTCDate(), hour, Number(match[2] || 0));
   return reset > after ? reset : reset + 24 * HOUR;
 }
 
-// The reset time of a usage-limit halt, or null for any other halt issue. A
-// person's halt issue stays open for a person, whatever its text.
-const haltReset = (issue, slug) => (issue.app && issue.title === haltTitle(slug) ? fiveHourReset(issue.body, issue.created) : null);
+// The reset time of a usage-limit halt, read from the sprint App's comments
+// since the halt began, or null for any other halt. A halt a person made, or
+// one with a comment by any other account since it began, stays for a
+// person: readHalts reads no comments for a person's halt.
+function haltReset(halt) {
+  if (halt.comments.some((c) => !c.app)) return null;
+  return halt.comments.map((c) => fiveHourReset(c.body, halt.at)).find((reset) => reset !== null) ?? null;
+}
 
 // The message can end with its own period.
 function usageLimitBody(message, caps = CAPS) {
   const body = `A sprint session stopped on the Claude usage limit: ${message.replace(/\.$/, '')}.`;
-  if (!FIVE_HOUR_LIMIT.test(message)) return `${body} Close this issue after the limit lifts.`;
-  return `${body} The sprint controller closes this issue at its first pass after the reset, unless ${caps.resumes} halts of this sprint for the 5-hour limit already closed or this issue holds a comment; then close it after the reset.`;
+  if (!FIVE_HOUR_LIMIT.test(message)) return `${body} Remove the ${LABELS.halt} label after the limit lifts.`;
+  return `${body} The sprint controller removes the ${LABELS.halt} label at its first pass after the reset, unless it already did so for ${caps.resumes} halts of this sprint or a person comments here; then remove the label after the reset.`;
 }
 
 // The halt body for the usage-limit.txt that the detection step of the
 // session workflow writes to OUT, a session's output folder. The message is
-// cut at 200 characters, so a session's output cannot fill the halt issue
+// cut at 200 characters, so a session's output cannot fill the halt comment
 // (estimate: a limit message fits in one line).
 const readUsageLimit = (out) => usageLimitBody(fs.readFileSync(path.join(out, 'usage-limit.txt'), 'utf8').slice(0, 200).trim());
 
@@ -307,8 +323,9 @@ const OUTCOME_MARKS = { published: '✅', none: '❌', running: '…' };
 // start order, each a mode, an OUTCOME_MARKS key, and the letter of its row
 // of the agent table. Each is null, empty, or
 // false when the task has none. facts.limits holds [count, cap] pairs for sessions, replans, and
-// resumes. facts.planPull is the plan's pull request number or null, and
-// facts.elapsedMs the sprint's time so far.
+// resumes. facts.planPull is the plan's pull request number or null,
+// facts.elapsedMs the sprint's time so far, and facts.manualTests the
+// unchecked manual test lines of a completed sprint, or empty.
 // A label sits inside double quotes in the Mermaid text, so its HTML
 // attributes take single quotes. An issue sits outside the repository's
 // files, so a link holds the full address. GitHub draws the link in its own
@@ -348,10 +365,11 @@ function dashboardBody(repo, slug, tasks, states, facts) {
     '### Progress',
     '',
     `- Total elapsed: ${elapsedText(facts.elapsedMs)}.`,
-    `- Since the sprint started or the last "${haltTitle(slug)}" issue closed: ${ofCap(facts.limits.sessions)} sessions in run, retry, or conflict mode, and ${ofCap(facts.limits.replans)} in replan mode. A session past either cap halts the sprint.`,
-    `- Closed halts for the 5-hour usage limit, since the sprint started: ${ofCap(facts.limits.resumes)}. Past that count, or when a halt holds a comment, a person closes it.`,
+    `- Since the sprint started or the ${LABELS.halt} label was last removed: ${ofCap(facts.limits.sessions)} sessions in run, retry, or conflict mode, and ${ofCap(facts.limits.replans)} in replan mode. A session past either cap halts the sprint.`,
+    `- Halts for the 5-hour usage limit the sprint controller ended, since the sprint started: ${ofCap(facts.limits.resumes)}. Past that count, or when a person comments on a halt, a person removes the label.`,
     '',
     ...(pulls.length ? ['### Pull requests', '', ...pulls, ''] : []),
+    ...(facts.manualTests.length ? ['### Manual tests', '', ...facts.manualTests, ''] : []),
     '### Legend',
     '',
     '#### Dependency graph (DAG) display conventions',
@@ -410,16 +428,11 @@ function decide(s, caps = CAPS) {
 }
 
 function planPass(s, caps, actions) {
-  if (s.halts.length) {
-    // A comment on the issue stands for a person: a person who comments, or
-    // who reopens a halt the controller closed with its comment, keeps it.
-    let resumes = s.resumes;
-    for (const issue of s.halts) {
-      const reset = haltReset(issue, s.slug);
-      if (reset === null || issue.comments > 0 || s.now < reset || resumes >= caps.resumes) continue;
-      resumes += 1;
+  if (s.halt) {
+    const reset = haltReset(s.halt);
+    if (reset !== null && s.now >= reset && s.resumes < caps.resumes) {
       const at = new Date(reset).toISOString().slice(0, 16).replace('T', ' ');
-      actions.push({ kind: 'resume', number: issue.number, comment: `The 5-hour usage limit reset at ${at} UTC, so the sprint controller closes this issue and the sprint resumes.` });
+      actions.push({ kind: 'resume', comment: `The 5-hour usage limit reset at ${at} UTC, so the sprint controller removes the ${LABELS.halt} label and the sprint resumes.` });
     }
     return;
   }
@@ -466,7 +479,7 @@ function planPass(s, caps, actions) {
     if (dispatched >= caps.perPass) return false;
     haltIfStalled();
     if (mode !== 'replan' && sessions >= sessionCap) {
-      throw new Halt(`Sprint sessions in run, retry, or conflict mode: ${sessions}, the cap for ${s.tasks.length} tasks. Close this issue to allow ${sessionCap} more.`);
+      throw new Halt(`Sprint sessions in run, retry, or conflict mode: ${sessions}, the cap for ${s.tasks.length} tasks. Remove the ${LABELS.halt} label to allow ${sessionCap} more.`);
     }
     const id = task ? task.id : '';
     actions.push({ kind: 'dispatch', mode, task: id, agent: agentOf(s.tasks, mode, id), planVersion, branch });
@@ -482,7 +495,7 @@ function planPass(s, caps, actions) {
     if (!lastFinished) return;
     const list = lastFinished.map((r) => `- ${r.mode === 'replan' ? 'replan' : `${r.mode} ${r.task}`}: ${r.url}`).join('\n');
     const [on, onThat] = lastFinished.every((r) => r.agent === lastFinished[0].agent) ? [` on ${lastFinished[0].agent}`, ' on that agent'] : ['', ''];
-    throw new Halt(`The last ${caps.stalled} sprint sessions${on} published nothing, so a cause outside the plan, such as an expired Claude sign-in or an empty DeepInfra balance, may stop every session${onThat}:\n${list}\n\nClose this issue once the cause is fixed.`);
+    throw new Halt(`The last ${caps.stalled} sprint sessions${on} published nothing, so a cause outside the plan, such as an expired Claude sign-in or an empty DeepInfra balance, may stop every session${onThat}:\n${list}\n\nRemove the ${LABELS.halt} label once the cause is fixed.`);
   }
 
   function planChange(task, reason) {
@@ -531,7 +544,7 @@ function planPass(s, caps, actions) {
   if (replanPending && !replanRunning && !replanOpen && !replanMerged) {
     haltIfStalled();
     if (replans >= caps.replans) {
-      throw new Halt(`Sprint sessions in replan mode: ${replans}, the cap. Close this issue to allow ${caps.replans} more.`);
+      throw new Halt(`Sprint sessions in replan mode: ${replans}, the cap. Remove the ${LABELS.halt} label to allow ${caps.replans} more.`);
     }
     dispatch('replan', null, s.planVersion + 1, replanBranch);
   }
@@ -595,8 +608,9 @@ function planPass(s, caps, actions) {
   }
 
   // 4. The sprint dashboard shows each task's state after this pass, and
-  // closes when every task is done. GitHub may store an issue body with CRLF
-  // line ends, so the comparison ignores them.
+  // closes, with the sprint's manual tests, when every task is done. GitHub
+  // may store an issue body with CRLF line ends, so the comparison ignores
+  // them.
   const started = actions.filter((a) => a.kind === 'dispatch').map((a) => a.task);
   const inProgress = new Set([...holding, ...running, ...started]);
   const stateOf = (t) => {
@@ -629,20 +643,20 @@ function planPass(s, caps, actions) {
     },
     planPull: s.planPull,
     elapsedMs: Math.max(0, (complete ? Math.max(...[...ended.values()].map((e) => e.at)) : s.now) - s.startTime),
+    manualTests: complete ? s.merged.filter((p) => readBranch(p.head)).flatMap((p) => manualTests(p.body).map((line) => `${line} (#${p.number})`)) : [],
   };
   const body = dashboardBody(s.repo, s.slug, s.tasks, new Map(s.tasks.map((t) => [t.id, stateOf(t)])), facts);
   const state = complete ? 'closed' : 'open';
   if (!s.dashboard) {
     actions.push({ kind: 'open-dashboard', body, closed: complete });
   } else if ((s.dashboard.body || '').replace(/\r\n/g, '\n') !== body || s.dashboard.state !== state) {
-    actions.push({ kind: 'patch-dashboard', number: s.dashboard.number, body, state });
+    actions.push({ kind: 'patch-dashboard', body, state });
   }
 
   // 5. The sprint ends when every task is done.
   if (complete) {
     actions.push({
       kind: 'complete',
-      manualTests: s.merged.filter((p) => readBranch(p.head)).flatMap((p) => manualTests(p.body).map((line) => `${line} (#${p.number})`)),
       minor: s.merged.some((p) => p.labels.includes('minor')),
       since: s.startSha,
     });
@@ -716,9 +730,46 @@ function startOf(rev, slug) {
 async function activeSprints(gh, rev, at = Date.now()) {
   const folders = plan.readSprintFolders(rev);
   if (!folders.length) return [];
-  const completed = new Map((await listIssues(gh, LABELS.complete, 'all')).map((i) => [i.title, Date.parse(i.created_at)]));
-  return folders.filter((f) => startOf(rev, f.slug).time <= at && !(completed.get(completeTitle(f.slug)) <= at));
+  // A person can reopen a completed sprint dashboard, to discuss a manual
+  // test; the sprint-complete label keeps its sprint ended, and an issue
+  // with no close time reads as ended from the start.
+  const completed = new Map((await listIssues(gh, LABELS.complete, 'all')).map((i) => [i.title, i.closed_at ? Date.parse(i.closed_at) : 0]));
+  return folders.filter((f) => startOf(rev, f.slug).time <= at && !(completed.get(sprintTitle(f.slug)) <= at));
 }
+
+// The sprint dashboard of sprint slug, or null. since, when given, bounds the
+// read: the dashboard is updated after its sprint started, and every closed
+// dashboard of an earlier sprint before it.
+async function sprintIssue(gh, slug, since = null) {
+  const issue = (await listIssues(gh, LABELS.dashboard, 'all', since)).find((i) => i.title === sprintTitle(slug));
+  return issue ? { number: issue.number, body: issue.body, state: issue.state, labels: issue.labels.map((l) => l.name) } : null;
+}
+
+// The halts of a sprint, read from the sprint-halt label's events on its
+// sprint dashboard: the budget start, the count of halts the sprint App
+// ended, and the halt in force, if any: when the sprint App made it, the time
+// it began and the comments since; when a person made it, a null time and no
+// comments. A label whose last labeled event read comes before the last
+// removal, or that has none, counts as a person's halt, so an older halt's
+// comments never end it.
+async function readHalts(gh, issue, startTime, appSlug) {
+  if (!issue) return { halt: null, budgetStart: startTime, resumes: 0 };
+  const events = (await readPages(gh, `issues/${issue.number}/events`, 'events on the sprint dashboard'))
+    .filter((e) => ['labeled', 'unlabeled'].includes(e.event) && e.label && e.label.name === LABELS.halt)
+    .map((e) => ({ event: e.event, at: Date.parse(e.created_at), app: byApp(e.actor, appSlug) }))
+    .filter((e) => e.at >= startTime)
+    .sort((a, b) => a.at - b.at);
+  const ends = events.filter((e) => e.event === 'unlabeled');
+  const halts = { halt: null, budgetStart: Math.max(startTime, ...ends.map((e) => e.at)), resumes: ends.filter((e) => e.app).length };
+  if (!issue.labels.includes(LABELS.halt)) return halts;
+  const last = events.filter((e) => e.event === 'labeled').pop();
+  const at = last && last.at >= halts.budgetStart && last.app ? last.at : null;
+  const comments = at === null ? [] : (await readComments(gh, issue.number, 'comments on the sprint dashboard', appSlug)).filter((c) => c.created >= at);
+  return { ...halts, halt: { at, comments } };
+}
+
+const readComments = async (gh, number, what, appSlug) => (await readPages(gh, `issues/${number}/comments`, what))
+  .map((c) => ({ app: byApp(c.user, appSlug), body: c.body, created: Date.parse(c.created_at) }));
 
 // Only a pull request whose head branch is in this repository belongs to a
 // sprint: anyone can open a fork pull request from a branch with a task's name.
@@ -762,10 +813,10 @@ async function readOpen(gh, slug, ids) {
 // The no-change results on the plan's pull request.
 async function readNoChange(gh, planPull, appSlug) {
   if (planPull === null) return [];
-  const comments = await readPages(gh, `issues/${planPull}/comments`, 'comments on the plan pull request');
-  return comments.filter((c) => byApp(c.user, appSlug)).flatMap((c) => {
+  const comments = await readComments(gh, planPull, 'comments on the plan pull request', appSlug);
+  return comments.filter((c) => c.app).flatMap((c) => {
     const result = parseNoChange(c.body);
-    return result ? [{ ...result, created: Date.parse(c.created_at) }] : [];
+    return result ? [{ ...result, created: c.created }] : [];
   });
 }
 
@@ -800,14 +851,9 @@ async function readState(gh, slug, files, appSlug) {
   const parsed = plan.parseSprint(files, plan.prefixesAt('HEAD'));
   const { sha: startSha, time: startTime, pull: planPull } = startOf('HEAD', slug);
   const ids = new Set(parsed.tasks.map((t) => t.id));
-  // An open halt issue counts however old it is; GitHub's since reads the
-  // update time, so only the closed list takes it.
-  const haltOf = (i) => ({ number: i.number, title: i.title, body: i.body, created: Date.parse(i.created_at), closed: Date.parse(i.closed_at), app: byApp(i.user, appSlug), comments: i.comments });
-  const halts = (await listIssues(gh, LABELS.halt, 'open')).map(haltOf);
-  const closedHalts = (await listIssues(gh, LABELS.halt, 'closed', startTime)).map(haltOf).filter((i) => i.title === haltTitle(slug));
-  const budgetStart = Math.max(startTime, ...closedHalts.map((i) => i.closed));
-  // An open plan-change issue counts however old it is, as an open halt
-  // issue does.
+  const dashboard = await sprintIssue(gh, slug, startTime);
+  // An open plan-change issue counts however old it is; GitHub's since reads
+  // the update time, so only the closed list takes it.
   const planChangeOf = (i) => ({ task: planChangeTask(i.title, slug), created: Date.parse(i.created_at), closed: i.closed_at ? Date.parse(i.closed_at) : null });
   const planChanges = [...await listIssues(gh, LABELS.planChange, 'open'), ...await listIssues(gh, LABELS.planChange, 'closed', startTime)].map(planChangeOf);
   return {
@@ -820,14 +866,8 @@ async function readState(gh, slug, files, appSlug) {
     startTime,
     planPull,
     now: Date.now(),
-    budgetStart,
-    halts,
-    resumes: closedHalts.filter((i) => i.closed >= startTime && haltReset(i, slug) !== null).length,
-    // A dashboard is updated after the sprint started, and every closed
-    // dashboard of an earlier sprint before it, so since bounds the read.
-    dashboard: (await listIssues(gh, LABELS.dashboard, 'all', startTime))
-      .filter((i) => i.title === dashboardTitle(slug))
-      .map((i) => ({ number: i.number, body: i.body, state: i.state }))[0] || null,
+    ...await readHalts(gh, dashboard, startTime, appSlug),
+    dashboard,
     planChanges,
     noChange: await readNoChange(gh, planPull, appSlug),
     merged: await mergedSince(gh, startTime),
@@ -840,10 +880,11 @@ async function readState(gh, slug, files, appSlug) {
 
 // An action GitHub rejects does not stop the actions after it, except the
 // ones on the same target. A dispatch onto a branch whose close failed would
-// push onto the open pull request. The sprint-complete issue ends the passes
+// push onto the open pull request. The sprint-complete label ends the passes
 // for its sprint, so after a failed dashboard write the pass skips it, and
-// the next pass writes the dashboard and opens it. The pass still exits 2, so the failed run shows in
-// the Actions tab.
+// the next pass writes the dashboard and adds it. The pass still exits 2, so
+// the failed run shows in the Actions tab. s.issue holds the sprint
+// dashboard's number, or null until an action opens it.
 async function act(gh, s, actions) {
   let failed = 0;
   const blocked = new Set();
@@ -869,12 +910,12 @@ async function act(gh, s, actions) {
 
 async function actOne(gh, s, a) {
   if (a.kind === 'halt') {
-    await gh.post('issues', { title: haltTitle(s.slug), body: a.reason, labels: [LABELS.halt] });
+    if (s.issue === null) s.issue = await openSprintIssue(gh, s.slug, HALT_BODY, [LABELS.dashboard, LABELS.halt]);
+    else await gh.post(`issues/${s.issue}/labels`, { labels: [LABELS.halt] });
+    await gh.post(`issues/${s.issue}/comments`, { body: a.reason });
   } else if (a.kind === 'resume') {
-    // The close comes first: a comment left on an issue whose close failed
-    // would keep the issue open for a person.
-    await gh.patch(`issues/${a.number}`, { state: 'closed' });
-    await gh.post(`issues/${a.number}/comments`, { body: a.comment });
+    await gh.delete(`issues/${s.issue}/labels/${LABELS.halt}`);
+    await gh.post(`issues/${s.issue}/comments`, { body: a.comment });
   } else if (a.kind === 'dispatch') {
     await gh.post(`actions/workflows/${SESSION_WORKFLOW}/dispatches`, {
       ref: 'main',
@@ -899,27 +940,34 @@ async function actOne(gh, s, a) {
   } else if (a.kind === 'plan-change') {
     await gh.post('issues', { title: a.title, body: a.body, labels: [LABELS.planChange] });
   } else if (a.kind === 'open-dashboard') {
-    // The label check comes first: an issue opened without the label would
-    // not be found by the next pass, which would then open another.
-    try {
-      await gh.get(`labels/${LABELS.dashboard}`);
-    } catch (err) {
-      throw new plan.CannotRun(`the ${LABELS.dashboard} label does not exist, so no dashboard opens: ${err.message}`);
-    }
-    const opened = await gh.post('issues', { title: dashboardTitle(s.slug), body: a.body, labels: [LABELS.dashboard] });
-    if (a.closed) await gh.patch(`issues/${opened.number}`, { state: 'closed' });
+    s.issue = await openSprintIssue(gh, s.slug, a.body, [LABELS.dashboard]);
+    if (a.closed) await gh.patch(`issues/${s.issue}`, { state: 'closed' });
   } else if (a.kind === 'patch-dashboard') {
-    await gh.patch(`issues/${a.number}`, { body: a.body, state: a.state });
+    await gh.patch(`issues/${s.issue}`, { body: a.body, state: a.state });
   } else if (a.kind === 'complete') {
-    // The issue ends the sprint, so it opens after the bump starts: a pass
+    // The label ends the sprint, so it comes after the bump starts: a pass
     // after a failed dispatch still sees the sprint and tries again.
     await gh.post(`actions/workflows/${BUMP_WORKFLOW}/dispatches`, {
       ref: 'main',
       inputs: { sprint: s.slug, since: a.since, minor: String(a.minor) },
     });
-    const tests = a.manualTests.length ? a.manualTests.join('\n') : 'None.';
-    await gh.post('issues', { title: completeTitle(s.slug), body: `## Manual tests\n\n${tests}\n`, labels: [LABELS.complete] });
+    await gh.post(`issues/${s.issue}/labels`, { labels: [LABELS.complete] });
   }
+}
+
+// The text of a sprint dashboard a halt opens, until a pass writes it.
+const HALT_BODY = 'The sprint halted before the sprint controller wrote this dashboard. The comments below hold the cause. The sprint controller writes the dashboard at its first pass after the halt ends.';
+
+// Opens the sprint dashboard and returns its number. The label check comes
+// first: an issue opened without the sprint-dashboard label would not be
+// found by the next pass, which would then open another.
+async function openSprintIssue(gh, slug, body, labels) {
+  try {
+    await gh.get(`labels/${LABELS.dashboard}`);
+  } catch (err) {
+    throw new plan.CannotRun(`the ${LABELS.dashboard} label does not exist, so no dashboard opens: ${err.message}`);
+  }
+  return (await gh.post('issues', { title: sprintTitle(slug), body, labels })).number;
 }
 
 async function pass(gh, appSlug) {
@@ -927,24 +975,25 @@ async function pass(gh, appSlug) {
   const active = await activeSprints(gh, 'HEAD');
   if (!active.length) return 0;
   const slug = active[0].slug;
-  let actions;
+  let state;
   try {
     if (active.length > 1) throw new Halt(`More than one sprint is active: ${active.map((f) => f.slug).join(', ')}.`);
-    actions = decide(await readState(gh, slug, active[0].files, appSlug));
+    state = await readState(gh, slug, active[0].files, appSlug);
   } catch (err) {
     if (!(err instanceof Halt || err instanceof PageFull)) throw err;
     return halt(gh, slug, err.message);
   }
-  return actExit(gh, slug, actions);
+  return actExit(gh, { slug, issue: state.dashboard ? state.dashboard.number : null }, decide(state));
 }
 
 async function halt(gh, slug, reason) {
-  if ((await listIssues(gh, LABELS.halt, 'open')).length) return 0;
-  return actExit(gh, slug, [{ kind: 'halt', reason }]);
+  const issue = await sprintIssue(gh, slug);
+  if (issue && issue.labels.includes(LABELS.halt)) return 0;
+  return actExit(gh, { slug, issue: issue ? issue.number : null }, [{ kind: 'halt', reason }]);
 }
 
 // Exit 2 when GitHub rejected an action.
-const actExit = async (gh, slug, actions) => ((await act(gh, { slug }, actions)) ? 2 : 0);
+const actExit = async (gh, s, actions) => ((await act(gh, s, actions)) ? 2 : 0);
 
 async function checkNewSprint(gh, base, head) {
   const mergeBase = plan.git(['merge-base', base, head]).trim();
@@ -979,7 +1028,7 @@ async function main(argv) {
   if (argv.length === 3 && argv[0] === '--new-sprint') return checkNewSprint(gh, argv[1], argv[2]);
   if (argv.length === 3 && argv[0] === '--usage-limit') return halt(gh, argv[1], readUsageLimit(argv[2]));
   if (argv.length === 5 && argv[0] === '--plan-change') {
-    return actExit(gh, argv[1], [planChangeAction(...argv.slice(1))]);
+    return actExit(gh, { slug: argv[1], issue: null }, [planChangeAction(...argv.slice(1))]);
   }
   if (argv.length === 6 && argv[0] === '--no-change') {
     if (await postNoChange(gh, ...argv.slice(1))) console.log(`Posted the no-change result of ${argv[2]} at plan version ${argv[3]}.`);
@@ -1003,4 +1052,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { decide, act, dashboardBody, DASHBOARD_FILLS, elapsedText, pullOf, halt, activeSprints, checkNewSprint, manualTests, parseRunTitle, mergedSince, readOpen, noChangeLine, parseNoChange, readNoChange, postNoChange, planChangeTask, planChangeAction, sessionRuns, fiveHourReset, usageLimitBody, readUsageLimit, sessionLine, PageFull, CAPS, AGENTS, AGENT_TABLE };
+module.exports = { decide, act, dashboardBody, DASHBOARD_FILLS, elapsedText, pullOf, halt, activeSprints, sprintIssue, readHalts, checkNewSprint, manualTests, parseRunTitle, mergedSince, readOpen, noChangeLine, parseNoChange, readNoChange, postNoChange, planChangeTask, planChangeAction, sessionRuns, fiveHourReset, usageLimitBody, readUsageLimit, sessionLine, PageFull, CAPS, AGENTS, AGENT_TABLE };
