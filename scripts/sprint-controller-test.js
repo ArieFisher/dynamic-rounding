@@ -19,7 +19,7 @@ const path = require('path');
 
 const {
   decide, act, DASHBOARD_FILLS, elapsedText, pullOf, halt, activeSprints, sprintIssue, readHalts, checkNewSprint, manualTests, parseRunTitle, mergedSince, readOpen,
-  noChangeLine, parseNoChange, readNoChange, postNoChange, planChangeAction, sessionRuns, fiveHourReset, usageLimitBody, readUsageLimit, sessionLine, PageFull, CAPS, AGENTS, AGENT_TABLE,
+  noChangeLine, parseNoChange, readNoChange, postNoChange, planChangeAction, sessionRuns, retroContext, fiveHourReset, usageLimitBody, readUsageLimit, sessionLine, PageFull, CAPS, AGENTS, AGENT_TABLE,
 } = require('./sprint-controller.js');
 
 const WORKFLOWS = path.join(__dirname, '..', '.github', 'workflows');
@@ -343,27 +343,24 @@ for (const [name, text, expected] of SESSION_COMMAND_CASES) {
 }
 
 // ## Facts of a sprint's log
-// The command reads a retrospective session's output folder: the sprint dashboard,
-// the runs as the run list gives them, newest first, and each run's saved
-// output. Runs of another sprint and retrospective sessions are left out.
+// The command reads a retrospective session's output folder: the sprint
+// dashboard, the session runs as --retro-context writes them, and each run's
+// saved output.
 {
   const out = fs.mkdtempSync(path.join(os.tmpdir(), 'sprint-log-facts-'));
-  const listed = (id, title, conclusion, createdAt) => ({ databaseId: id, displayTitle: title, conclusion, createdAt, url: `https://x.test/runs/${id}` });
   fs.writeFileSync(path.join(out, 'dashboard.json'), JSON.stringify({ body: '> [!TIP]\r\n> **Complete**\r\n', comments: [] }));
   fs.writeFileSync(path.join(out, 'runs.json'), JSON.stringify([
-    listed(5, 'sprint s retro - v2 claude', null, '2026-12-07T15:00:00Z'),
-    listed(4, 'sprint s replan - v2 claude', 'success', '2026-12-07T14:40:00Z'),
-    listed(3, 'sprint t run a v1 claude', 'success', '2026-12-07T14:35:00Z'),
-    listed(2, 'sprint s run a v1 opencode', 'failure', '2026-12-07T14:31:00Z'),
-    listed(1, 'sprint s run a v1 claude', 'success', '2026-12-07T14:30:00Z'),
+    run('-', 'replan', { id: 4, planVersion: 2, created: 40, published: true, url: 'https://x.test/runs/4' }),
+    run('a', 'run', { id: 2, agent: 'opencode', created: 31, url: 'https://x.test/runs/2' }),
+    run('a', 'run', { id: 1, created: 30, published: true, url: 'https://x.test/runs/1' }),
   ]));
   for (const id of [1, 4]) {
     fs.mkdirSync(path.join(out, 'runs', String(id)), { recursive: true });
     fs.writeFileSync(path.join(out, 'runs', String(id), 'session-stats.json'), JSON.stringify({ subtype: 'success', num_turns: id, duration_ms: 3 * MINUTE }));
   }
-  const printed = childProcess.execFileSync(process.execPath, [path.join(__dirname, 'sprint-controller.js'), '--log-facts', 's', out, '120'], { env: { PATH: process.env.PATH }, encoding: 'utf8' });
+  const printed = childProcess.execFileSync(process.execPath, [path.join(__dirname, 'sprint-controller.js'), '--log-facts', out, '120'], { env: { PATH: process.env.PATH }, encoding: 'utf8' });
   fs.rmSync(out, { recursive: true });
-  expectEqual('log facts: the log line, the dashboard, then each session of the sprint in start order with its session line', printed, [
+  expectEqual('log facts: the log line, the dashboard, then each session in start order with its session line', printed, [
     '', '# Sprint Log', '', '## Sprint dashboard', '', '> [!TIP]', '> **Complete**', '', '## Session lines', '',
     '- [run a v1](https://x.test/runs/1), published: Sprint session in run mode: 1 of 120 turns, 3m.',
     '- [run a v1](https://x.test/runs/2), published nothing: The run saved no numbers.',
@@ -1187,6 +1184,44 @@ function workflowInputs(file) {
   expectEqual('session run: its start and its last update; with no start, its creation',
     readRuns.slice(0, 2).map((r) => [r.started, r.ended]),
     [[Date.parse('2026-12-07T14:30:00Z'), Date.parse('2026-12-07T15:00:00Z')], [Date.parse('2026-12-07T14:31:00Z'), Date.parse('2026-12-07T15:00:00Z')]]);
+
+  // ## Context a retrospective session reads
+  // The sprint started at T, and its one task is a. Pull requests of other
+  // sprints, from forks, or opened before the start, and plan-change issues
+  // of other sprints, are left out.
+  {
+    const since = new Date(T).toISOString();
+    const ownPull = (number, ref, createdAt, fields = {}) => ({
+      number, title: `t${number}`, state: 'closed', merged_at: null, body: 'b', created_at: createdAt, head: { ref, repo: { full_name: 'o/r' } }, ...fields,
+    });
+    const contextGh = fakeGitHub({
+      [`issues?labels=sprint-dashboard&state=all&since=${since}&per_page=100&page=1`]: [{ number: 12, title: 'Sprint: s', html_url: 'https://x.test/12', body: 'd', state: 'closed', labels: [] }],
+      'issues/12/comments?per_page=100&page=1': [comment('sprints[bot]', 'Halted.', '2026-12-07T14:20:00Z', { html_url: 'https://x.test/12#c' })],
+      [runsPage]: (await runsGh.get(runsPage)),
+      'pulls?state=all&sort=created&direction=desc&per_page=100&page=1': [
+        ownPull(20, A1, '2026-12-07T14:10:00Z', { merged_at: '2026-12-07T14:50:00Z' }),
+        ownPull(21, 'plan/s-v2', '2026-12-07T14:05:00Z'),
+        ownPull(22, 'feature/s-x-v1', '2026-12-07T14:04:00Z'),
+        ownPull(23, A1, '2026-12-07T14:03:00Z', { head: { ref: A1, repo: { full_name: 'fork/r' } } }),
+        ownPull(24, 'feature/s-a-v1', '2026-12-07T13:00:00Z'),
+      ],
+      [`issues?labels=plan-change&state=all&since=${since}&per_page=100&page=1`]: [
+        { number: 30, title: 'Plan change: s/a: needs a person', state: 'closed', body: 'p' },
+        { number: 31, title: 'Plan change: s-x/a', state: 'open', body: 'q' },
+      ],
+      'issues?labels=follow-up&state=open&per_page=100&page=1': [{ number: 40, title: '[follow-up] One', body: 'f' }],
+    });
+    const context = await retroContext(contextGh, 's', T, new Set(['a']));
+    expectEqual('retrospective context: one file for each thing the session reads', Object.keys(context),
+      ['dashboard.json', 'runs.json', 'pull-requests.json', 'plan-change-issues.json', 'follow-up-issues.json']);
+    expectEqual('retrospective context: the sprint dashboard with its comments',
+      context['dashboard.json'], { number: 12, url: 'https://x.test/12', body: 'd', comments: [{ body: 'Halted.', created: '2026-12-07T14:20:00.000Z', url: 'https://x.test/12#c' }] });
+    expectEqual('retrospective context: the session runs a pass reads, each with its run id', context['runs.json'].map((r) => r.id), [1, 2, 3, 4]);
+    expectEqual('retrospective context: the task and replan pull requests opened since the sprint started',
+      context['pull-requests.json'].map((p) => [p.number, p.head, p.merged]), [[20, A1, true], [21, 'plan/s-v2', false]]);
+    expectEqual('retrospective context: the sprint\'s plan-change issues', context['plan-change-issues.json'].map((i) => i.number), [30]);
+    expectEqual('retrospective context: the open follow-up issues', context['follow-up-issues.json'], [{ number: 40, title: '[follow-up] One', body: 'f' }]);
+  }
 
   // ## No-change results read from the plan pull request
   const commentsGh = fakeGitHub({

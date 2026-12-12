@@ -129,13 +129,16 @@
  *   sprint-controller.js --dashboard SLUG
  *     Prints the number of sprint SLUG's sprint dashboard, or nothing when
  *     it has none.
- *   sprint-controller.js --log-facts SLUG OUT MAX_TURNS
- *     Prints the facts of sprint SLUG's log, which the session workflow
- *     appends to its sprint.md before a retrospective session starts, from
- *     OUT, a retrospective session's output folder: dashboard.json, the
- *     sprint dashboard as `gh issue view` gives it; runs.json, the sprint's
- *     session runs as `gh run list` gives them; and runs/<id>/, each run's
- *     saved output folder. Needs no GH_TOKEN.
+ *   sprint-controller.js --retro-context SLUG OUT
+ *     Writes what a retrospective session of sprint SLUG reads into OUT, its
+ *     output folder, one JSON file each: retroContext holds which. Prints
+ *     each session run's id and whether it published, one run a line. Fails
+ *     when the sprint's sprint.md already holds a sprint log.
+ *   sprint-controller.js --log-facts OUT MAX_TURNS
+ *     Prints the facts of a sprint's log, which the session workflow appends
+ *     to its sprint.md before a retrospective session starts, from OUT, the
+ *     session's output folder after --retro-context and the download of
+ *     each run's saved output folder into runs/<id>/. Needs no GH_TOKEN.
  *   sprint-controller.js --agent-table MODE AGENT
  *     Prints the LLM, provider, and effort the agent table holds for a
  *     session in MODE on AGENT, one NAME=value line each, for the session
@@ -151,7 +154,7 @@ const fs = require('fs');
 const path = require('path');
 const plan = require('./sprint-plan.js');
 
-const LABELS = { halt: 'sprint-halt', planChange: 'plan-change', complete: 'sprint-complete', dashboard: 'sprint-dashboard' };
+const LABELS = { halt: 'sprint-halt', planChange: 'plan-change', complete: 'sprint-complete', dashboard: 'sprint-dashboard', followUp: 'follow-up' };
 const SESSION_WORKFLOW = 'sprint-session.yml';
 const BUMP_WORKFLOW = 'bump-version.yml';
 const MODES = ['run', 'retry', 'conflict', 'replan', 'retro'];
@@ -317,18 +320,14 @@ function sessionLine(stats, mode, maxTurns) {
 }
 
 // The facts of a sprint's log: its final sprint dashboard, then one line for
-// each session but a retrospective session, in start order, with the session
-// line of the numbers its run saved. The turn cap is today's: the saved
-// numbers hold none.
-function logFacts(slug, dashboardBody, runs, statsOf, maxTurns) {
-  const lines = runs.map((r) => ({ r, run: parseRunTitle(r.displayTitle, slug) }))
-    .filter(({ run }) => run && run.mode !== 'retro')
-    .sort((a, b) => Date.parse(a.r.createdAt) - Date.parse(b.r.createdAt))
-    .map(({ r, run }) => {
-      const name = run.mode === 'replan' ? `replan to v${run.planVersion}` : `${run.mode} ${run.task} v${run.planVersion}`;
-      const line = sessionLine(statsOf(r.databaseId), run.mode, maxTurns) || 'The run saved no numbers.';
-      return `- [${name}](${r.url}), ${r.conclusion === 'success' ? 'published' : 'published nothing'}: ${line}`;
-    });
+// each session, in start order, with the session line of the numbers its run
+// saved. The turn cap is today's: the saved numbers hold none.
+function logFacts(dashboardBody, runs, statsOf, maxTurns) {
+  const lines = [...runs].sort(byStart).map((r) => {
+    const name = r.mode === 'replan' ? replanName(r) : `${r.mode} ${r.task} v${r.planVersion}`;
+    const line = sessionLine(statsOf(r.id), r.mode, maxTurns) || 'The run saved no numbers.';
+    return `- [${name}](${r.url}), ${outcomeOf(r)}: ${line}`;
+  });
   return ['', '# Sprint Log', '', '## Sprint dashboard', '', (dashboardBody || '').replace(/\r\n/g, '\n').trim(), '', '## Session lines', '', ...lines, ''].join('\n');
 }
 
@@ -480,7 +479,7 @@ function decide(s, caps = CAPS) {
   if (complete) {
     actions.push(
       { kind: 'complete', minor: s.merged.some((p) => p.labels.includes('minor')), since: s.startSha },
-      { kind: 'dispatch', mode: 'retro', task: '', agent: agentOf(s.tasks, 'retro', ''), planVersion: s.planVersion, branch: `docs/${s.slug}-sprint-log` },
+      { kind: 'dispatch', mode: 'retro', task: '', agent: agentOf(s.tasks, 'retro', ''), planVersion: s.planVersion, branch: plan.retroBranch(s.slug) },
     );
   }
   return actions;
@@ -496,6 +495,7 @@ function planResume(s, caps, actions) {
 }
 
 const byStart = (a, b) => a.created - b.created;
+const replanName = (r) => `replan to v${r.planVersion}`;
 const outcomeOf = (r) => (r.active ? 'running' : (r.published ? 'published' : 'published nothing'));
 
 // What the actions and the sprint dashboard both read from the state.
@@ -725,7 +725,7 @@ function dashboardView(s, caps, d, actions) {
     .filter(({ runs }) => runs.length)
     .map(({ t, runs }) => ({ created: runs[0].created, task: t.id, result: nodes.get(t.id).text, tries: runs.length, failed: runs.filter((r) => outcomeOf(r) === 'published nothing').length, agentMs: agentMs(runs), ranOn: ranOn(runs) }));
   const replanRows = s.runs.filter((r) => r.mode === 'replan')
-    .map((r) => ({ created: r.created, task: `replan to v${r.planVersion}`, result: outcomeOf(r), tries: null, failed: 0, agentMs: agentMs([r]), ranOn: ranOn([r]) }));
+    .map((r) => ({ created: r.created, task: replanName(r), result: outcomeOf(r), tries: null, failed: 0, agentMs: agentMs([r]), ranOn: ranOn([r]) }));
   const rows = [...taskRows, ...replanRows].sort(byStart);
   const sum = (key) => rows.reduce((total, r) => total + (r[key] || 0), 0);
   const totals = { done: d.done.size, tries: sum('tries'), failed: sum('failed'), agentMs: sum('agentMs'), replans: replanRows.length };
@@ -824,7 +824,7 @@ async function activeSprints(gh, rev, at = Date.now()) {
 // dashboard of an earlier sprint before it.
 async function sprintIssue(gh, slug, since = null) {
   const issue = (await listIssues(gh, LABELS.dashboard, 'all', since)).find((i) => i.title === sprintTitle(slug));
-  return issue ? { number: issue.number, body: issue.body, state: issue.state, labels: issue.labels.map((l) => l.name) } : null;
+  return issue ? { number: issue.number, url: issue.html_url, body: issue.body, state: issue.state, labels: issue.labels.map((l) => l.name) } : null;
 }
 
 // The halts of a sprint, read from the sprint-halt label's events on its
@@ -935,9 +935,34 @@ async function sessionRuns(gh, slug, startTime) {
     if (!run || run.mode === 'retro') return [];
     return [{
       ...run, active: r.status !== 'completed', created: Date.parse(r.created_at), started: Date.parse(r.run_started_at || r.created_at), ended: Date.parse(r.updated_at),
-      published: r.conclusion === 'success', url: r.html_url,
+      id: r.id, published: r.conclusion === 'success', url: r.html_url,
     }];
   });
+}
+
+// What a retrospective session reads of its sprint, by output file, from the
+// readers a pass uses: the sprint dashboard; the session runs; the task and
+// replan pull requests and the plan-change issues since the sprint started;
+// each of those issues and pull requests with its comments; and the open
+// follow-up issues. The sprint start bounds each read but the last.
+async function retroContext(gh, slug, startTime, ids) {
+  const dashboard = await sprintIssue(gh, slug, startTime);
+  if (!dashboard) throw new plan.CannotRun(`sprint ${slug} has no sprint dashboard`);
+  const comments = async (number) => (await readComments(gh, number, `comments on #${number}`, null))
+    .map((c) => ({ body: c.body, created: new Date(c.created).toISOString(), url: c.url }));
+  const withComments = (items, fields) => Promise.all(items.map(async (item) => ({ ...fields(item), comments: await comments(item.number) })));
+  const ofSprint = (head) => Boolean(plan.readTaskBranch(head, slug, ids)) || plan.readReplanBranch(head, slug) !== null;
+  const pulls = (await readPages(gh, 'pulls?state=all&sort=created&direction=desc', 'pull requests opened since the sprint started', null,
+    (page) => Date.parse(page[page.length - 1].created_at) < startTime))
+    .filter((p) => Date.parse(p.created_at) >= startTime && ownHead(gh, p) && ofSprint(p.head.ref));
+  const planChanges = (await listIssues(gh, LABELS.planChange, 'all', startTime)).filter((i) => i.title.startsWith(planChangeTitle(slug, '')));
+  return {
+    'dashboard.json': (await withComments([dashboard], ({ number, url, body }) => ({ number, url, body })))[0],
+    'runs.json': await sessionRuns(gh, slug, startTime),
+    'pull-requests.json': await withComments(pulls, (p) => ({ number: p.number, title: p.title, head: p.head.ref, state: p.state, merged: Boolean(p.merged_at), body: p.body })),
+    'plan-change-issues.json': await withComments(planChanges, (i) => ({ number: i.number, title: i.title, state: i.state, body: i.body })),
+    'follow-up-issues.json': (await listIssues(gh, LABELS.followUp, 'open')).map((i) => ({ number: i.number, title: i.title, body: i.body })),
+  };
 }
 
 async function readState(gh, slug, files, appSlug) {
@@ -1104,10 +1129,10 @@ async function main(argv) {
     console.log(agentTableLines(argv[1], argv[2]).join('\n'));
     return 0;
   }
-  if (argv.length === 4 && argv[0] === '--log-facts') {
-    const read = (file) => JSON.parse(fs.readFileSync(path.join(argv[2], file), 'utf8'));
-    const statsOf = (id) => readSessionStats(path.join(argv[2], 'runs', String(id)));
-    process.stdout.write(logFacts(argv[1], read('dashboard.json').body, read('runs.json'), statsOf, argv[3]));
+  if (argv.length === 3 && argv[0] === '--log-facts') {
+    const read = (file) => JSON.parse(fs.readFileSync(path.join(argv[1], file), 'utf8'));
+    const statsOf = (id) => readSessionStats(path.join(argv[1], 'runs', String(id)));
+    process.stdout.write(logFacts(read('dashboard.json').body, read('runs.json'), statsOf, argv[2]));
     return 0;
   }
   const { GH_TOKEN, GITHUB_REPOSITORY } = process.env;
@@ -1134,12 +1159,22 @@ async function main(argv) {
     if (issue) console.log(issue.number);
     return 0;
   }
+  if (argv.length === 3 && argv[0] === '--retro-context') {
+    const folder = plan.readSprintFolders('HEAD').find((f) => f.slug === argv[1]);
+    if (!folder) throw new plan.CannotRun(`no sprint folder ${argv[1]} on HEAD`);
+    if (plan.holdsLog(folder.files.get('sprint.md'))) throw new plan.CannotRun(`the sprint.md of ${argv[1]} already holds a sprint log`);
+    const ids = new Set(plan.parseSprint(folder.files, plan.prefixesAt('HEAD')).tasks.map((t) => t.id));
+    const context = await retroContext(gh, argv[1], startOf('HEAD', argv[1]).time, ids);
+    for (const [file, value] of Object.entries(context)) fs.writeFileSync(path.join(argv[2], file), JSON.stringify(value, null, 2));
+    for (const r of context['runs.json']) console.log(`${r.id} ${r.published}`);
+    return 0;
+  }
   if (argv.length === 4 && argv[0] === '--session-line') {
     const line = sessionLine(readSessionStats(argv[3]), argv[1], argv[2]);
     if (line) console.log(line);
     return 0;
   }
-  throw new plan.CannotRun('usage: sprint-controller.js [--active [TIME] | --new-sprint BASE HEAD | --usage-limit SLUG OUT | --plan-change SLUG TASK SUMMARY BODY | --no-change SLUG TASK PLAN_VERSION MODE OUT | --session-line MODE MAX_TURNS OUT | --dashboard SLUG | --log-facts SLUG OUT MAX_TURNS | --agent-table MODE AGENT]');
+  throw new plan.CannotRun('usage: sprint-controller.js [--active [TIME] | --new-sprint BASE HEAD | --usage-limit SLUG OUT | --plan-change SLUG TASK SUMMARY BODY | --no-change SLUG TASK PLAN_VERSION MODE OUT | --session-line MODE MAX_TURNS OUT | --dashboard SLUG | --retro-context SLUG OUT | --log-facts OUT MAX_TURNS | --agent-table MODE AGENT]');
 }
 
 if (require.main === module) {
@@ -1152,4 +1187,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { decide, act, DASHBOARD_FILLS, elapsedText, pullOf, halt, activeSprints, sprintIssue, readHalts, checkNewSprint, manualTests, parseRunTitle, mergedSince, readOpen, noChangeLine, parseNoChange, readNoChange, postNoChange, planChangeAction, sessionRuns, fiveHourReset, usageLimitBody, readUsageLimit, sessionLine, logFacts, PageFull, CAPS, AGENTS, AGENT_TABLE };
+module.exports = { decide, act, DASHBOARD_FILLS, elapsedText, pullOf, halt, activeSprints, sprintIssue, readHalts, checkNewSprint, manualTests, parseRunTitle, mergedSince, readOpen, noChangeLine, parseNoChange, readNoChange, postNoChange, planChangeAction, sessionRuns, fiveHourReset, usageLimitBody, readUsageLimit, sessionLine, retroContext, PageFull, CAPS, AGENTS, AGENT_TABLE };

@@ -41,7 +41,8 @@
  *
  * Branch names: a task's branch is `<branch_prefix>/<slug>-<id>-v<plan_version>`,
  * with the task's own plan_version. A replan's branch is
- * `plan/<slug>-v<plan_version>`, with the sprint's new plan_version.
+ * `plan/<slug>-v<plan_version>`, with the sprint's new plan_version. A
+ * retrospective session's branch is `docs/<slug>-sprint-log`.
  *
  * Usage:
  *   sprint-plan.js --range BASE HEAD
@@ -127,12 +128,17 @@ function fencedLines(text) {
 // The plan a sprint folder's file holds, as the plan-version rule compares
 // it: line ends as LF, sprint.md cut at its log line, and the blank lines
 // and spaces at the end left out.
+const isLogLine = (l) => !l.fenced && LOG_LINE.test(l.line);
+
 function planText(file, raw) {
   const text = raw.replace(/\r\n/g, '\n');
   const lines = file === SPRINT_FILE ? fencedLines(text) : [];
-  const end = lines.findIndex((l) => !l.fenced && LOG_LINE.test(l.line));
+  const end = lines.findIndex(isLogLine);
   return (end < 0 ? text : lines.slice(0, end).map((l) => l.line).join('\n')).trimEnd();
 }
+
+// Whether a sprint.md text holds a sprint log.
+const holdsLog = (raw) => fencedLines(raw.replace(/\r\n/g, '\n')).some(isLogLine);
 
 function readSections(body) {
   const sections = {};
@@ -324,6 +330,8 @@ function replanBranch(slug, planVersion) {
   return `${PLAN_PREFIX}/${slug}-v${planVersion}`;
 }
 
+const retroBranch = (slug) => `docs/${slug}-sprint-log`;
+
 // A sprint folder merged before the kebab-case check can hold any character.
 function readReplanBranch(name, slug) {
   const literal = slug.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -443,5 +451,5 @@ if (require.main === module) {
 
 module.exports = {
   ROOT, ID, CannotRun, git, parseSprint, checkSprint, dependencyGraph, branchPrefixes, prefixesAt,
-  readSprintFolders, taskBranch, replanBranch, readReplanBranch, readTaskBranch,
+  readSprintFolders, taskBranch, replanBranch, retroBranch, readReplanBranch, readTaskBranch, holdsLog,
 };

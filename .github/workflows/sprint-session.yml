@@ -79,8 +79,9 @@ jobs:
 
       # The session runs the test page check; the header comment of
       # scripts/check-test-page.js holds why it needs Playwright's own
-      # Chromium.
+      # Chromium. A retrospective session runs no test.
       - name: Install Playwright and its Chromium
+        if: inputs.mode != 'retro'
         run: |
           npm install --no-save playwright@1
           npx playwright install --with-deps chromium
@@ -121,17 +122,14 @@ jobs:
 
       # The session reads no GitHub, so this step writes what it needs into its
       # output folder: the failed check logs of the branch's head commit for a
-      # retry, and the open plan-change issues for a replan. For a retrospective
-      # session it writes the sprint dashboard with its comments, the sprint's
-      # plan-change issues, its task and replan pull requests with their
-      # comments, and the open follow-up issues; for each earlier session run of
-      # the sprint, the list of runs, the run's saved output folder but its
-      # bundle, and for a run that published nothing, the last 400 lines of its
-      # session job's log. It then commits the facts of the sprint's log, so the
-      # session writes judgement alone, and fails when sprint.md already holds a
-      # log line, inside a code fence or not. Each list reads at most 200 items,
-      # and the run list 500 runs: a sprint makes at most 3 tries a task and 3
-      # replans, so a sprint of a few dozen tasks fits (estimate).
+      # retry, and the open plan-change issues for a replan. For a
+      # retrospective session, the sprint controller's --retro-context command
+      # writes the files the comment on retroContext in
+      # scripts/sprint-controller.js lists, and fails when sprint.md already
+      # holds a sprint log; this step adds each session run's saved output
+      # folder but its bundle, and for a run that published nothing, the last
+      # 400 lines of its session job's log. It then commits the facts of the
+      # sprint's log, so the session writes judgement alone.
       # A step with no shell set runs without pipefail, so the branch sets it: a
       # failed read must fail the run, not leave an empty file.
       - name: Gather GitHub context
@@ -150,25 +148,14 @@ jobs:
           fi
           if [ "$MODE" = retro ]; then
             set -o pipefail
-            SPRINT_FILE="docs/sprint-plans/$SPRINT/sprint.md"
-            if grep -q '^ \{0,3\}# Sprint Log\s*$' "$SPRINT_FILE"; then echo "$SPRINT_FILE already holds a sprint log."; exit 1; fi
-            gh issue view "$(node scripts/sprint-controller.js --dashboard "$SPRINT")" --json number,url,body,comments > "$OUT/dashboard.json"
-            gh issue list --label follow-up --state open --limit 200 --json number,title,body > "$OUT/follow-up-issues.json"
-            gh issue list --label plan-change --state all --limit 200 --json number,title,state,body,comments |
-              jq --arg p "Plan change: $SPRINT/" '[.[] | select(.title | startswith($p))]' > "$OUT/plan-change-issues.json"
-            gh pr list --state all --limit 200 --json number,title,state,headRefName,body,comments |
-              jq --arg s "$SPRINT-" '[.[] | select((.headRefName | sub("^[a-z]+/"; "") | startswith($s)) and (.headRefName | test("-v[0-9]+$")))]' \
-              > "$OUT/pull-requests.json"
-            gh run list --workflow sprint-session.yml --limit 500 --json databaseId,displayTitle,conclusion,createdAt,url |
-              jq --arg p "sprint $SPRINT " --argjson own "$GITHUB_RUN_ID" '[.[] | select((.displayTitle | startswith($p)) and .databaseId != $own)]' \
-              > "$OUT/runs.json"
-            jq -r '.[] | "\(.databaseId) \(.conclusion)"' "$OUT/runs.json" | while read -r id conclusion; do
+            node scripts/sprint-controller.js --retro-context "$SPRINT" "$OUT" | while read -r id published; do
               mkdir -p "$OUT/runs/$id"
               gh run download "$id" --name sprint-out --dir "$OUT/runs/$id" || true
               rm -f "$OUT/runs/$id/work.bundle"
-              if [ "$conclusion" != success ]; then gh run view "$id" --log | grep '^session' | tail -n 400 > "$OUT/runs/$id/run.log" || true; fi
+              if [ "$published" != true ]; then gh run view "$id" --log | grep '^session' | tail -n 400 > "$OUT/runs/$id/run.log" || true; fi
             done
-            node scripts/sprint-controller.js --log-facts "$SPRINT" "$OUT" "$MAX_TURNS" >> "$SPRINT_FILE"
+            SPRINT_FILE="docs/sprint-plans/$SPRINT/sprint.md"
+            node scripts/sprint-controller.js --log-facts "$OUT" "$MAX_TURNS" >> "$SPRINT_FILE"
             git commit -q -m "docs(sprint): add the facts of the sprint log of $SPRINT" -- "$SPRINT_FILE"
           fi
 
@@ -325,11 +312,15 @@ jobs:
             git bundle create "$RUNNER_TEMP/sprint-out/work.bundle" "$START..HEAD"
           fi
 
+      # The publish job reads none of what the gather step downloaded into
+      # runs/.
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:
           name: sprint-out
-          path: ${{ runner.temp }}/sprint-out
+          path: |
+            ${{ runner.temp }}/sprint-out
+            !${{ runner.temp }}/sprint-out/runs
 
   publish:
     needs: session
