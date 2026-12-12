@@ -70,12 +70,14 @@ The development environment treats four parts as swappable, and assumes no one c
 
 Every plan (sprint plan, scope document, or plan written in chat) is final only after it holds a section titled "Simplicity" with answers to these questions, drawn from the code, not from the plan's account of it:
 
-1. **Size:** Is the code simpler after the change? Name additions and removals; when the code grows, map each addition to a requirement. Count code lines and comment lines separately.
-2. **Duplicates:** Which duplicated code does the change pass through? Each is a candidate to merge first, under [Collapse a path before opening a second one](#collapse-a-path-before-opening-a-second-one), in its own behavior-preserving `refactor/` pull request ahead of the change, so the existing suite proves it.
-3. **Removals:** Can any added step, field, setting, or branch come out without losing a requirement?
-4. **Orphans:** Does the change leave a function, field, or path with no reader? Remove it in the same change, even outside the planned scope.
-5. **Bounds:** Cap every unbounded walk over page content, wait, retry, count, or queue with a stated value, a reason for the value, and the behavior at the cap.
-6. **Current behavior:** Check every claim about current behavior against the code, not its comments. A defect the plan describes must reproduce on `main`.
+1. **Altitude:** Does the planned fix sit at the root cause's depth, or at a symptom? A special case layered on shared code shows that the fix is too shallow; give the simpler, more general change.
+2. **Size:** Is the code smaller, the same size, or larger after the change? When it grows, map each addition to a requirement.
+3. **Reuse and duplicates:** Which existing helper, or test helper, serves in place of code the plan would add? Search the files beside each file the change touches. Which duplicated code does the change pass through? Each is a candidate to merge first, under [Collapse a path before opening a second one](#collapse-a-path-before-opening-a-second-one), in its own behavior-preserving `refactor/` pull request ahead of the change, so the existing suite proves it.
+4. **Removals:** Can any added step, field, setting, branch, or state that other state determines come out without losing a requirement?
+5. **Orphans:** Does the change leave a function, field, or path with no reader? Remove it in the same change, even outside the planned scope.
+6. **Efficiency and bounds:** Name any repeated work the change adds that costs something real at this project's size: repeated computation, repeated file or network reads and writes, calls to a rate-limited service, extra process starts, or repeated scans in loops. Cap every unbounded walk over page content, wait, retry, count, or queue with a stated value, a reason for the value, and the behavior at the cap.
+7. **Vocabulary:** Name the `docs/vocabulary.md` term for each concept the change touches, and each new concept that needs a row, under [Vocabulary](#vocabulary).
+8. **Current behavior:** Check every claim about current behavior against the code, not its comments. A defect the plan describes must reproduce on `main`.
 
 Update the plan for any resulting change, and put product choices to me. A cleanup belongs on a "needs no decision" list only when all five hold: nothing visible changes, failure paths included; no state or logic moves between layers; no departure from `docs/design.md`; no exported function loses an input or output; and the code shrinks, or every addition serves a stated requirement. Put everything else to me with a question and a recommendation.
 
