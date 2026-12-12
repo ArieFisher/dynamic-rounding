@@ -18,8 +18,8 @@ const os = require('os');
 const path = require('path');
 
 const {
-  decide, act, dashboardBody, DASHBOARD_FILLS, elapsedText, pullOf, halt, activeSprints, sprintIssue, readHalts, checkNewSprint, manualTests, parseRunTitle, mergedSince, readOpen,
-  noChangeLine, parseNoChange, readNoChange, postNoChange, planChangeTask, planChangeAction, sessionRuns, fiveHourReset, usageLimitBody, readUsageLimit, sessionLine, PageFull, CAPS, AGENTS, AGENT_TABLE,
+  decide, act, DASHBOARD_FILLS, elapsedText, pullOf, halt, activeSprints, sprintIssue, readHalts, checkNewSprint, manualTests, parseRunTitle, mergedSince, readOpen,
+  noChangeLine, parseNoChange, readNoChange, postNoChange, planChangeAction, sessionRuns, fiveHourReset, usageLimitBody, readUsageLimit, sessionLine, PageFull, CAPS, AGENTS, AGENT_TABLE,
 } = require('./sprint-controller.js');
 
 const WORKFLOWS = path.join(__dirname, '..', '.github', 'workflows');
@@ -43,10 +43,7 @@ const T = Date.parse('2026-12-07T14:00:00Z');
 const MINUTE = 60000;
 const merged = (head, fields = {}) => ({ number: 1, head, body: '', labels: [], mergedAt: T + 30 * MINUTE, ...fields });
 const pull = (head, fields = {}) => ({ number: 7, head, created: 5, nodeId: 'N7', draft: false, autoMerge: true, mergeableState: 'blocked', failed: false, ...fields });
-const run = (taskId, mode = 'run', fields = {}) => ({ mode, task: taskId, planVersion: 1, agent: 'claude', active: false, created: 10, published: false, ...fields });
-const issueFor = (taskId, created, closed = null) => ({ task: taskId, created, closed });
-// An open plan-change issue that names no task of the sprint.
-const PLAN_CHANGE = issueFor(null, 5);
+const run = (taskId, mode = 'run', fields = {}) => ({ mode, task: taskId, planVersion: 1, agent: 'claude', active: false, created: 10, started: 0, ended: 0, published: false, ...fields });
 const runs = (n, taskId, mode, fields = {}) => Array.from({ length: n }, () => run(taskId, mode, fields));
 const noChange = (taskId, fields = {}) => ({ task: taskId, planVersion: 1, created: T + 30 * MINUTE, ...fields });
 // A usage-limit halt that began at 14:59 UTC, whose limit resets at 15:20
@@ -60,8 +57,8 @@ const AFTER_RESET = T + 81 * MINUTE;
 
 function state(fields = {}) {
   return {
-    repo: 'o/r', slug: 's', planVersion: 1, tasks: [task('a')], errors: [], startSha: 'abc123', startTime: T, planPull: 5, now: T + 60 * MINUTE, budgetStart: 0,
-    halt: null, resumes: 0, planChanges: [], merged: [], open: [], runs: [], branches: [], noChange: [], ...fields,
+    repo: 'o/r', slug: 's', planVersion: 1, tasks: [task('a')], errors: [], startSha: 'abc123', startTime: T, now: T + 60 * MINUTE, budgetStart: 0,
+    halt: null, resumes: 0, haltSpans: [], planChangeOpen: false, merged: [], open: [], runs: [], branches: [], noChange: [], ...fields,
   };
 }
 
@@ -104,7 +101,7 @@ const PASS_CASES = [
   ['sprint App\'s halt with no comment after the reset time: nothing', state({ halt: usageHalt({ comments: [] }), now: AFTER_RESET }), []],
   ['stalled halt after the reset time: nothing', state({ halt: usageHalt({ comments: [haltComment(stalledHalt().reason)] }), now: AFTER_RESET }), []],
   ['halt at a cap after the reset time: nothing',
-    state({ halt: usageHalt({ comments: [haltComment('Sprint sessions in replan mode: 3, the cap.')] }), now: AFTER_RESET }), []],
+    state({ halt: usageHalt({ comments: [haltComment('All 3 replans used, the cap.')] }), now: AFTER_RESET }), []],
   ['sprint folder does not parse: halt', state({ errors: ['no task file'] }), ['halt']],
   ['three finished sessions on one agent published nothing: halt', state(STALLED), ['halt']],
   ['three such sessions and a running one: halt', state({ ...STALLED, runs: [...STALLED_RUNS, run('c', 'run', { created: 13, active: true })] }), ['halt']],
@@ -144,15 +141,17 @@ const PASS_CASES = [
   ['five ready tasks: four dispatched, the per-pass cap',
     state({ tasks: ['a', 'b', 'c', 'd', 'e'].map((id) => task(id)) }),
     ['a', 'b', 'c', 'd'].map((id) => `dispatch run ${id} feature/s-${id}-v1`)],
-  ['task sessions at three per task: halt',
+  ['sprint tries at three per task: halt',
     state({ runs: runs(3, 'a', 'conflict') }), ['halt']],
-  ['task sessions at the cap before the last halt ended: dispatched',
+  ['sprint tries at the cap before the last halt ended: dispatched',
     state({ runs: runs(3, 'a', 'conflict'), budgetStart: 20 }), [`dispatch run a ${A1}`]],
-  ['task at three attempts: plan-change issue',
+  ['task at three tries: plan-change issue',
     state({ runs: [...runs(2, 'a', 'run', { published: true }), run('a', 'retry', { published: true })] }), ['plan-change Plan change: s/a']],
-  ['task at three attempts before the last halt ended: dispatched',
+  ['task at three tries, one a conflict session: plan-change issue',
+    state({ runs: [...runs(2, 'a', 'run', { published: true }), run('a', 'conflict', { published: true })] }), ['plan-change Plan change: s/a']],
+  ['task at three tries before the last halt ended: dispatched',
     state({ runs: [...runs(2, 'a', 'run'), run('a', 'retry')], budgetStart: 20 }), [`dispatch run a ${A1}`]],
-  ['attempts at an older plan version: dispatched',
+  ['tries at an older plan version: dispatched',
     state({ tasks: [task('a', { planVersion: 2 }), task('b')], planVersion: 2, merged: [merged(B1)], runs: runs(3, 'a', 'run', { published: true }) }),
     ['dispatch run a feature/s-a-v2']],
   ['task with a running session: nothing', state({ runs: [run('a', 'run', { active: true })], branches: [A1] }), []],
@@ -165,7 +164,7 @@ const PASS_CASES = [
     state({ open: [pull(A1, { mergeableState: 'dirty' })], runs: [run('a', 'run', { published: true }), run('a', 'conflict', { published: true })] }), ['close #7', `dispatch run a ${A1}`]],
   ['conflict after a conflict session that published nothing: conflict session',
     state({ open: [pull(A1, { mergeableState: 'dirty' })], runs: [run('a', 'run', { published: true }), run('a', 'conflict')] }), [`dispatch conflict a ${A1}`]],
-  ['conflict after a conflict session at three attempts: closed, plan-change issue',
+  ['conflict after a conflict session at four tries: closed, plan-change issue',
     state({ open: [pull(A1, { mergeableState: 'dirty' })], runs: [...runs(3, 'a', 'run', { published: true }), run('a', 'conflict', { published: true })] }), ['close #7', 'plan-change Plan change: s/a']],
   ['failed check: retry session', state({ open: [pull(A1, { failed: true })] }), [`dispatch retry a ${A1}`]],
   ['failed check after a retry session on this pull request: closed, plan-change issue',
@@ -182,31 +181,31 @@ const PASS_CASES = [
   ['mergeable with auto-merge off: merged', state({ open: [pull(A1, { autoMerge: false, mergeableState: 'clean' })] }), ['merge #7']],
   ['draft with auto-merge off: nothing', state({ open: [pull(A1, { autoMerge: false, draft: true, mergeableState: 'clean' })] }), []],
   ['plan-change issue open: replan dispatched, no task',
-    state({ planChanges: [PLAN_CHANGE], tasks: [task('a'), task('b')], open: [pull(A1, { failed: true })] }),
+    state({ planChangeOpen: true, tasks: [task('a'), task('b')], open: [pull(A1, { failed: true })] }),
     ['dispatch replan - plan/s-v2', `dispatch retry a ${A1}`]],
   ['plan-change issue open while a replan runs: nothing',
-    state({ planChanges: [PLAN_CHANGE], runs: [run('-', 'replan', { active: true })] }), []],
+    state({ planChangeOpen: true, runs: [run('-', 'replan', { active: true })] }), []],
   ['plan-change issue open with a replan pull request open: nothing',
-    state({ planChanges: [PLAN_CHANGE], open: [pull('plan/s-v2')] }), []],
+    state({ planChangeOpen: true, open: [pull('plan/s-v2')] }), []],
   ['plan-change issue open after the replan for the next plan version merged: no replan, no task',
-    state({ planChanges: [PLAN_CHANGE], tasks: [task('a'), task('b')], merged: [merged('plan/s-v2')] }), []],
+    state({ planChangeOpen: true, tasks: [task('a'), task('b')], merged: [merged('plan/s-v2')] }), []],
   ['plan-change issue open after a replan for this plan version merged: replan dispatched',
-    state({ planChanges: [PLAN_CHANGE], planVersion: 2, merged: [merged('plan/s-v2')] }), ['dispatch replan - plan/s-v3']],
+    state({ planChangeOpen: true, planVersion: 2, merged: [merged('plan/s-v2')] }), ['dispatch replan - plan/s-v3']],
   ['replan pull request behind main: branch updated, no second replan',
-    state({ planChanges: [PLAN_CHANGE], open: [pull('plan/s-v2', { mergeableState: 'behind' })] }), ['update #7']],
+    state({ planChangeOpen: true, open: [pull('plan/s-v2', { mergeableState: 'behind' })] }), ['update #7']],
   ['replan pull request with a failed check: closed, new replan dispatched',
-    state({ planChanges: [PLAN_CHANGE], open: [pull('plan/s-v2', { failed: true })] }), ['close #7', 'dispatch replan - plan/s-v2']],
+    state({ planChangeOpen: true, open: [pull('plan/s-v2', { failed: true })] }), ['close #7', 'dispatch replan - plan/s-v2']],
   ['replan pull request in conflict: closed, new replan dispatched',
-    state({ planChanges: [PLAN_CHANGE], open: [pull('plan/s-v2', { mergeableState: 'dirty' })] }), ['close #7', 'dispatch replan - plan/s-v2']],
+    state({ planChangeOpen: true, open: [pull('plan/s-v2', { mergeableState: 'dirty' })] }), ['close #7', 'dispatch replan - plan/s-v2']],
   ['plan branch of another sprint whose slug starts with s-v: left alone',
     state({ open: [pull('plan/s-visual-v1')] }), [`dispatch run a ${A1}`]],
   ['replan pull request from an older sprint plan version: closed',
     state({ planVersion: 2, open: [pull('plan/s-v2')] }), ['close #7', `dispatch run a ${A1}`]],
   ['replan pull request with a failed check while a replan runs: nothing',
-    state({ planChanges: [PLAN_CHANGE], open: [pull('plan/s-v2', { failed: true })], runs: [run('-', 'replan', { active: true })] }), []],
+    state({ planChangeOpen: true, open: [pull('plan/s-v2', { failed: true })], runs: [run('-', 'replan', { active: true })] }), []],
   ['plan-change issue open after three replans: halt',
-    state({ planChanges: [PLAN_CHANGE], runs: runs(3, '-', 'replan') }), ['halt']],
-  ['task at its attempt cap before another ready task: plan-change issue, no dispatch',
+    state({ planChangeOpen: true, runs: runs(3, '-', 'replan') }), ['halt']],
+  ['task at its try cap before another ready task: plan-change issue, no dispatch',
     state({ tasks: [task('a'), task('b')], runs: runs(3, 'a', 'run', { published: true }) }), ['plan-change Plan change: s/a']],
   ['every task done: sprint complete with the minor label of any merged pull request',
     state({
@@ -225,6 +224,7 @@ const PASS_CASES = [
   ['no-change result for a task not in the plan: nothing done', state({ noChange: [noChange('z')] }), [`dispatch run a ${A1}`]],
   ['every task done, one by a no-change result: sprint complete',
     state({ tasks: [task('a'), task('b')], merged: [merged(A1)], noChange: [noChange('b')] }), ['complete minor=false']],
+  ['every task done while halted: sprint not complete', state({ merged: [merged(A1)], halt: PERSON_HALT }), []],
 ];
 
 for (const [name, s, expected] of PASS_CASES) {
@@ -242,119 +242,84 @@ const AGENT_CASES = [
     state({ tasks: [task('a'), task('b')], merged: [merged(A1)], open: [pull(B1, { failed: true })] }), ['retry b opencode']],
   ['conflict of the second task: opencode',
     state({ tasks: [task('a'), task('b')], merged: [merged(A1)], open: [pull(B1, { mergeableState: 'dirty' })] }), ['conflict b opencode']],
-  ['replan: claude', state({ planChanges: [PLAN_CHANGE], runs: [run('a', 'run', { active: true })] }), ['replan - claude']],
+  ['replan: claude', state({ planChangeOpen: true, runs: [run('a', 'run', { active: true })] }), ['replan - claude']],
 ];
 for (const [name, s, expected] of AGENT_CASES) {
   expectEqual(name, decide(s).filter((a) => a.kind === 'dispatch').map((a) => `${a.mode} ${a.task || '-'} ${a.agent}`), expected);
 }
 
 // ## Sprint dashboard actions of one controller pass
-// Each row: a sprint state, each task's state on the dashboard after the
-// pass, the dashboard issue GitHub holds, and the dashboard action.
+// Each row: a sprint state, the dashboard issue GitHub holds, and the
+// dashboard action, or null for none.
 const chain = [task('a'), task('b', { dependsOn: ['a'] }), task('c', { dependsOn: ['b'] })];
-const NO_FACTS = { elapsedMs: null, sessions: [], pull: null, noChange: false };
-// The caps for a sprint of three tasks, with no session counted.
-const limitsOf = (fields = {}) => ({ sessions: [0, 9], replans: [0, 3], resumes: [0, 3], ...fields });
-const factsOf = (byTask = {}, limitFields = {}, elapsedMs = 60 * MINUTE) => ({
-  tasks: new Map(chain.map((t) => [t.id, { ...NO_FACTS, ...byTask[t.id] }])), limits: limitsOf(limitFields), planPull: 5, elapsedMs, manualTests: [],
-});
-const bodyOf = (states, facts) => dashboardBody('o/r', 's', chain, new Map(Object.entries(states)), facts);
-const issue = (states, facts, fields = {}) => ({ number: 9, body: bodyOf(states, facts), state: 'open', ...fields });
-const START = { a: 'progress', b: 'waiting', c: 'waiting' };
-const B_RUNS = { a: 'done', b: 'progress', c: 'waiting' };
-const B_READY = { a: 'done', b: 'ready', c: 'waiting' };
-const ALL_DONE = { a: 'done', b: 'done', c: 'done' };
-const A_MERGED = factsOf({ a: { pull: 1 } });
-const A_MERGED_B_OPEN = factsOf({ a: { pull: 1 }, b: { pull: 7 } });
-const ALL_MERGED = factsOf({ a: { pull: 1 }, b: { pull: 2 }, c: { pull: 3 } }, {}, 120 * MINUTE);
+const dashboardOf = (s) => decide(s).find((a) => a.kind.endsWith('-dashboard'));
+const issueOf = (s, fields = {}) => ({ number: 9, body: dashboardOf(s).body, state: 'open', ...fields });
+const A_MERGED_B_OPEN = state({ tasks: chain, merged: [merged(A1)], open: [pull(B1)] });
 const mergedAll = ['a', 'b', 'c'].map((id, i) => merged(`feature/s-${id}-v1`, { number: i + 1, mergedAt: T + [30, 60, 120][i] * MINUTE }));
 const noChangeAll = ['a', 'b', 'c'].map((id, i) => noChange(id, { created: T + [30, 60, 120][i] * MINUTE }));
-const ALL_NO_CHANGE = factsOf({ a: { noChange: true }, b: { noChange: true }, c: { noChange: true } }, {}, 120 * MINUTE);
-// Each row: a name, a sprint state, each task's state on the dashboard after
-// the pass, the facts the dashboard shows, the dashboard issue GitHub holds,
-// and the dashboard action.
 const DASHBOARD_CASES = [
-  ['chain at the start, no dashboard: opened, first task in progress', state({ tasks: chain }), START, factsOf(), null, 'open'],
-  ['first merged, second with an open pull request: in progress', state({ tasks: chain, merged: [merged(A1)], open: [pull(B1)] }), B_RUNS, A_MERGED_B_OPEN, issue(START, factsOf()), 'patch open'],
-  ['second task with a running session: in progress, time to the pass, session running',
-    state({ tasks: chain, merged: [merged(A1)], runs: [run('b', 'run', { active: true, created: T + 40 * MINUTE })] }), B_RUNS,
-    factsOf({ a: { pull: 1 }, b: { elapsedMs: 20 * MINUTE, sessions: [{ mode: 'run', outcome: 'running', letter: 'A' }] } }, { sessions: [1, 9] }),
-    issue(START, factsOf()), 'patch open'],
-  ['first merged while a plan-change issue is open: second ready', state({ tasks: chain, merged: [merged(A1)], planChanges: [PLAN_CHANGE] }), B_READY, A_MERGED, issue(START, factsOf()), 'patch open'],
-  ['first task with a retry listed before its run, and a merge: time from the first run to the merge, sessions in start order',
-    state({ tasks: chain, merged: [merged(A1, { number: 3, mergedAt: T + 60 * MINUTE })], planChanges: [PLAN_CHANGE],
-      runs: [run('a', 'retry', { created: T + 20 * MINUTE }), run('a', 'run', { created: T + 10 * MINUTE })] }), B_READY,
-    factsOf({ a: { elapsedMs: 50 * MINUTE, sessions: [{ mode: 'run', outcome: 'none', letter: 'A' }, { mode: 'retry', outcome: 'none', letter: 'A' }], pull: 3 } }, { sessions: [2, 9] }),
-    issue(START, factsOf()), 'patch open'],
-  ['runs before and after the last halt ended, a replan, and a usage-limit halt the sprint controller ended: counts and sessions from the halt\'s end on, time from the first run',
-    state({ tasks: chain, budgetStart: T + 20 * MINUTE, resumes: 1, runs: [run('a', 'run', { created: T + 10 * MINUTE }), run('a', 'retry', { created: T + 30 * MINUTE }), run('-', 'replan', { created: T + 40 * MINUTE })] }),
-    START, factsOf({ a: { elapsedMs: 50 * MINUTE, sessions: [{ mode: 'retry', outcome: 'none', letter: 'A' }] } }, { sessions: [1, 9], replans: [1, 3], resumes: [1, 3] }),
-    issue(START, factsOf()), 'patch open'],
-  ['same states: nothing written', state({ tasks: chain, merged: [merged(A1)], open: [pull(B1)] }), B_RUNS, A_MERGED_B_OPEN, issue(B_RUNS, A_MERGED_B_OPEN), null],
-  ['same states, body stored with CRLF line ends: nothing written',
-    state({ tasks: chain, merged: [merged(A1)], open: [pull(B1)] }), B_RUNS, A_MERGED_B_OPEN,
-    issue(B_RUNS, A_MERGED_B_OPEN, { body: bodyOf(B_RUNS, A_MERGED_B_OPEN).replace(/\n/g, '\r\n') }), null],
-  ['same states, dashboard closed by hand: reopened', state({ tasks: chain, merged: [merged(A1)], open: [pull(B1)] }), B_RUNS, A_MERGED_B_OPEN, issue(B_RUNS, A_MERGED_B_OPEN, { state: 'closed' }), 'patch open'],
-  ['every task merged: closed, elapsed time ends at the last merge, not at the pass', state({ tasks: chain, merged: mergedAll }), ALL_DONE, ALL_MERGED, issue(B_RUNS, A_MERGED_B_OPEN), 'patch closed'],
-  ['pass clock before the sprint start: elapsed time 0, not negative', state({ tasks: chain, now: T - 90000 }), START, factsOf({}, {}, 0), null, 'open'],
-  ['open replan pull request beside the tasks: no task pull request listed', state({ tasks: chain, open: [pull('plan/s-v2')] }), START, factsOf(), null, 'open'],
-  ['no plan pull request number: no Plan entry under Pull requests', state({ tasks: chain, planPull: null }), START, { ...factsOf(), planPull: null }, null, 'open'],
-  ['every task done by a no-change result: closed, elapsed time ends at the last result',
-    state({ tasks: chain, noChange: noChangeAll }), ALL_DONE, ALL_NO_CHANGE, issue(START, factsOf()), 'patch closed'],
-  ['two no-change results for one task: the earlier one ends it',
-    state({ tasks: chain, noChange: [noChange('a', { created: T + 30 * MINUTE }), noChange('a', { created: T + 50 * MINUTE })] }), B_RUNS,
-    factsOf({ a: { noChange: true } }), issue(START, factsOf()), 'patch open'],
+  ['no dashboard: opened', state({ tasks: chain }), null, 'open'],
+  ['a task\'s status changed: rewritten', A_MERGED_B_OPEN, issueOf(state({ tasks: chain })), 'patch open'],
+  ['same text: nothing written', A_MERGED_B_OPEN, issueOf(A_MERGED_B_OPEN), null],
+  ['same text stored with CRLF line ends: nothing written',
+    A_MERGED_B_OPEN, issueOf(A_MERGED_B_OPEN, { body: dashboardOf(A_MERGED_B_OPEN).body.replace(/\n/g, '\r\n') }), null],
+  ['same text, dashboard closed by hand: reopened', A_MERGED_B_OPEN, issueOf(A_MERGED_B_OPEN, { state: 'closed' }), 'patch open'],
+  ['every task merged: closed', state({ tasks: chain, merged: mergedAll }), issueOf(A_MERGED_B_OPEN), 'patch closed'],
+  ['every task done by a no-change result: closed', state({ tasks: chain, noChange: noChangeAll }), issueOf(A_MERGED_B_OPEN), 'patch closed'],
+  ['halted: rewritten', state({ tasks: chain, halt: PERSON_HALT }), issueOf(A_MERGED_B_OPEN), 'patch open'],
+  ['halted with every task merged: rewritten, left open', state({ tasks: chain, merged: mergedAll, halt: PERSON_HALT }), issueOf(A_MERGED_B_OPEN), 'patch open'],
+  ['usage-limit halt ended by the pass: nothing written', state({ tasks: chain, halt: usageHalt(), now: AFTER_RESET }), issueOf(A_MERGED_B_OPEN), null],
+  ['halted with a sprint folder that does not parse: nothing written',
+    state({ tasks: chain, halt: PERSON_HALT, errors: ['no task file'] }), issueOf(A_MERGED_B_OPEN), null],
+  ['pass that halts: nothing written', state(STALLED), issueOf(state({ tasks: chain })), null],
 ];
 const showDashboard = (a) => (a.kind === 'open-dashboard' ? 'open' : `patch ${a.state}`);
-for (const [name, s, states, facts, dashboard, expected] of DASHBOARD_CASES) {
-  const action = decide({ ...s, dashboard }).find((a) => a.kind.endsWith('-dashboard'));
-  expectEqual(name, action ? [showDashboard(action), action.body] : null, expected && [expected, bodyOf(states, facts)]);
+for (const [name, s, dashboard, expected] of DASHBOARD_CASES) {
+  const action = dashboardOf({ ...s, dashboard });
+  expectEqual(name, action ? showDashboard(action) : null, expected);
 }
-expectEqual('halted: no dashboard action',
-  decide(state({ halt: PERSON_HALT })).filter((a) => a.kind.endsWith('-dashboard')), []);
 expectEqual('usage-limit halt ended: the comment holds the reset time',
   decide(state({ halt: usageHalt(), now: AFTER_RESET }))[0].comment,
   'The 5-hour usage limit reset at 2026-12-07 15:20 UTC, so the sprint controller removes the sprint-halt label and the sprint resumes.');
 expectEqual('every task done: the dashboard lists the manual tests of the task pull requests, each with its number',
-  /\n### Manual tests\n\n((?:- .*\n)+)/.exec(decide(state({
+  /\n### Manual tests\n\n((?:- .*\n)+)/.exec(dashboardOf(state({
     tasks: [task('a'), task('b')],
     merged: [merged(A1, { number: 3, body: '## Manual tests\n\n- [ ] Check one.\n- [x] Done.\n' }), merged(B1, { number: 4 }), merged('docs/other', { body: '## Manual tests\n\n- [ ] Not a task.\n' })],
-  })).find((a) => a.kind.endsWith('-dashboard')).body)[1], '- [ ] Check one. (#3)\n');
+  })).body)[1], '- [ ] Check one. (#3)\n');
 expectEqual('a task not done: no manual tests listed',
-  decide(state({ tasks: [task('a'), task('b')], merged: [merged(A1, { body: '## Manual tests\n\n- [ ] Check one.\n' })] }))
-    .find((a) => a.kind.endsWith('-dashboard')).body.includes('### Manual tests'), false);
+  dashboardOf(state({ tasks: [task('a'), task('b')], merged: [merged(A1, { body: '## Manual tests\n\n- [ ] Check one.\n' })] })).body.includes('### Manual tests'), false);
 
 // ## Session line posted on a sprint session's pull request
 // Each row: the session stats, the mode, and the line, or null.
 const SESSION_LINE_CASES = [
-  ['run within the cap', { subtype: 'success', num_turns: 34, duration_ms: 22 * MINUTE }, 'run', 'Sprint session in run mode: 34 of 80 turns, 22 minutes.'],
+  ['run within the cap', { subtype: 'success', num_turns: 34, duration_ms: 22 * MINUTE }, 'run', 'Sprint session in run mode: 34 of 80 turns, 22m.'],
   ['stopped at the turn cap, over an hour', { subtype: 'error_max_turns', num_turns: 81, duration_ms: 61 * MINUTE }, 'retry',
-    'Sprint session in retry mode: 81 of 80 turns, 1 hour 1 minute, stopped at the turn cap.'],
-  ['one minute', { subtype: 'success', num_turns: 2, duration_ms: MINUTE }, 'conflict', 'Sprint session in conflict mode: 2 of 80 turns, 1 minute.'],
-  ['20 seconds: 1 minute', { subtype: 'success', num_turns: 1, duration_ms: 20000 }, 'run', 'Sprint session in run mode: 1 of 80 turns, 1 minute.'],
+    'Sprint session in retry mode: 81 of 80 turns, 1h 1m, stopped at the turn cap.'],
+  ['one minute', { subtype: 'success', num_turns: 2, duration_ms: MINUTE }, 'conflict', 'Sprint session in conflict mode: 2 of 80 turns, 1m.'],
+  ['20 seconds: 1m', { subtype: 'success', num_turns: 1, duration_ms: 20000 }, 'run', 'Sprint session in run mode: 1 of 80 turns, 1m.'],
   ['turn count as text: null', { subtype: 'success', num_turns: '$(id)', duration_ms: MINUTE }, 'run', null],
   ['no duration: null', { subtype: 'success', num_turns: 3 }, 'run', null],
   ['negative duration: null', { subtype: 'success', num_turns: 3, duration_ms: -1 }, 'run', null],
   ['unknown mode: null', { subtype: 'success', num_turns: 3, duration_ms: MINUTE }, 'other', null],
   ['no stats: null', null, 'run', null],
   ['one model and an effort', { subtype: 'success', num_turns: 3, duration_ms: MINUTE, models: ['claude-opus-5-5'], effort: 'medium' }, 'run',
-    'Sprint session in run mode: 3 of 80 turns, 1 minute, on `claude-opus-5-5` at medium effort.'],
+    'Sprint session in run mode: 3 of 80 turns, 1m, on `claude-opus-5-5` at medium effort.'],
   ['model with slashes, at the turn cap', { subtype: 'error_max_turns', num_turns: 80, duration_ms: MINUTE,
     models: ['deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1017'], effort: 'high' }, 'run',
-    'Sprint session in run mode: 80 of 80 turns, 1 minute, on `deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1017` at high effort, stopped at the turn cap.'],
+    'Sprint session in run mode: 80 of 80 turns, 1m, on `deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1017` at high effort, stopped at the turn cap.'],
   ['two models, no effort', { subtype: 'success', num_turns: 3, duration_ms: MINUTE, models: ['claude-opus-5-5', 'claude-haiku-5-5'] }, 'run',
-    'Sprint session in run mode: 3 of 80 turns, 1 minute, on `claude-opus-5-5`, `claude-haiku-5-5`.'],
+    'Sprint session in run mode: 3 of 80 turns, 1m, on `claude-opus-5-5`, `claude-haiku-5-5`.'],
   ['six models: the first five', { subtype: 'success', num_turns: 3, duration_ms: MINUTE, models: ['m1', 'm2', 'm3', 'm4', 'm5', 'm6'] }, 'run',
-    'Sprint session in run mode: 3 of 80 turns, 1 minute, on `m1`, `m2`, `m3`, `m4`, `m5`.'],
+    'Sprint session in run mode: 3 of 80 turns, 1m, on `m1`, `m2`, `m3`, `m4`, `m5`.'],
   ['model name with a space or backquote: left out', { subtype: 'success', num_turns: 3, duration_ms: MINUTE, models: ['a b', '`x`', 'ok'] }, 'run',
-    'Sprint session in run mode: 3 of 80 turns, 1 minute, on `ok`.'],
+    'Sprint session in run mode: 3 of 80 turns, 1m, on `ok`.'],
   ['model name that reads as a web address: left out', { subtype: 'success', num_turns: 3, duration_ms: MINUTE,
     models: ['https://x.test/a', 'ftp://x.test', 'www.x.test', 'WWW.x.test', 'ok'] }, 'run',
-    'Sprint session in run mode: 3 of 80 turns, 1 minute, on `ok`.'],
+    'Sprint session in run mode: 3 of 80 turns, 1m, on `ok`.'],
   ['unknown effort: left out', { subtype: 'success', num_turns: 3, duration_ms: MINUTE, models: ['ok'], effort: 'turbo' }, 'run',
-    'Sprint session in run mode: 3 of 80 turns, 1 minute, on `ok`.'],
+    'Sprint session in run mode: 3 of 80 turns, 1m, on `ok`.'],
   ['effort with no model: left out', { subtype: 'success', num_turns: 3, duration_ms: MINUTE, models: 'ok', effort: 'high' }, 'run',
-    'Sprint session in run mode: 3 of 80 turns, 1 minute.'],
+    'Sprint session in run mode: 3 of 80 turns, 1m.'],
 ];
 for (const [name, stats, mode, expected] of SESSION_LINE_CASES) expectEqual(name, sessionLine(stats, mode, '80'), expected);
 
@@ -362,7 +327,7 @@ for (const [name, stats, mode, expected] of SESSION_LINE_CASES) expectEqual(name
 // Each row: the text of session-stats.json, or null for no file, and the
 // command's output.
 const SESSION_COMMAND_CASES = [
-  ['stats file: the line', JSON.stringify({ subtype: 'success', num_turns: 5, duration_ms: 3 * MINUTE }), 'Sprint session in run mode: 5 of 80 turns, 3 minutes.\n'],
+  ['stats file: the line', JSON.stringify({ subtype: 'success', num_turns: 5, duration_ms: 3 * MINUTE }), 'Sprint session in run mode: 5 of 80 turns, 3m.\n'],
   ['file that is not JSON: nothing', 'not json', ''],
   ['no file: nothing', null, ''],
 ];
@@ -421,176 +386,141 @@ const USAGE_LIMIT_CASES = [
 ];
 for (const [name, message, expected] of USAGE_LIMIT_CASES) expectEqual(name, usageLimitBody(message), expected);
 
+// ## Status of each task on the sprint dashboard
+// Each row: a sprint state, and each task's fill and status after the pass.
+function statusesOf(body) {
+  const fills = new Map([...body.matchAll(/^ {2}class (\S+) (\w+)$/gm)].flatMap(([, nodes, fill]) => nodes.split(',').map((node) => [node, fill])));
+  return Object.fromEntries([...body.matchAll(/^ {2}(t_\w+)\["<a [^>]*>([^<]*)<\/a><br\/>(.*)"\]$/gm)].map(([, node, id, text]) => [id, `${fills.get(node) || 'no fill'}: ${text}`]));
+}
+const STATUS_CASES = [
+  ['chain at the start: the first task on its first try, the rest waiting',
+    state({ tasks: chain }), { a: 'progress: running · try 1 of 3', b: 'no fill: waiting', c: 'no fill: waiting' }],
+  ['first merged, second with an open pull request: each with its pull request',
+    A_MERGED_B_OPEN, { a: 'done: merged · #1', b: 'progress: merging · #7', c: 'no fill: waiting' }],
+  ['second try running: try 2 of 3',
+    state({ tasks: chain, merged: [merged(A1)], runs: [run('b'), run('b', 'run', { active: true })] }), { a: 'done: merged · #1', b: 'progress: running · try 2 of 3', c: 'no fill: waiting' }],
+  ['retry running: fixing a failed check', state({ open: [pull(A1, { failed: true })], runs: [run('a', 'retry', { active: true })] }), { a: 'progress: fixing a failed check · #7' }],
+  ['retry started by the pass: fixing a failed check', state({ open: [pull(A1, { failed: true })] }), { a: 'progress: fixing a failed check · #7' }],
+  ['conflict started by the pass: fixing a conflict', state({ open: [pull(A1, { mergeableState: 'dirty' })] }), { a: 'progress: fixing a conflict · #7' }],
+  ['pull request closed by the pass after a run and a conflict session: the third try',
+    state({ open: [pull(A1, { mergeableState: 'dirty' })], runs: [run('a', 'run', { published: true }), run('a', 'conflict', { published: true })] }), { a: 'progress: running · try 3 of 3' }],
+  ['dependency done while a plan-change issue is open: ready',
+    state({ tasks: chain, merged: [merged(A1)], planChangeOpen: true }), { a: 'done: merged · #1', b: 'ready: ready', c: 'no fill: waiting' }],
+  ['task at its try cap: tries failed', state({ runs: runs(3, 'a', 'run', { published: true }) }), { a: 'failed: 3 tries failed' }],
+  ['task at its try cap before the last halt ended: its first try', state({ runs: runs(3, 'a', 'run'), budgetStart: 20 }), { a: 'progress: running · try 1 of 3' }],
+  ['task done by a no-change result: no change', state({ noChange: [noChange('a')] }), { a: 'done: no change' }],
+  ['run at an older plan version still running: its try at that plan version',
+    state({ tasks: [task('a', { planVersion: 2 })], planVersion: 2, runs: [run('a', 'run', { active: true })] }), { a: 'progress: running · try 1 of 3' }],
+  ['halted with a failed check: check failed', state({ halt: PERSON_HALT, open: [pull(A1, { failed: true })] }), { a: 'progress: check failed · #7' }],
+  ['halted with a conflict: conflict', state({ halt: PERSON_HALT, open: [pull(A1, { mergeableState: 'dirty' })] }), { a: 'progress: conflict · #7' }],
+  ['draft pull request: draft', state({ open: [pull(A1, { draft: true })] }), { a: 'progress: draft · #7' }],
+  ['halted after a task\'s last tries failed: tries failed',
+    state({ tasks: chain, merged: [merged(A1)], halt: PERSON_HALT, runs: runs(3, 'b', 'run') }), { a: 'done: merged · #1', b: 'failed: 3 tries failed', c: 'no fill: waiting' }],
+];
+for (const [name, s, expected] of STATUS_CASES) expectEqual(name, statusesOf(dashboardOf(s).body), expected);
+
+// ## Alert at the top of the sprint dashboard
+// Each row: a sprint state and the alert's lines.
+const alertOf = (s) => {
+  const body = dashboardOf(s).body;
+  return body.slice(0, body.indexOf('\n\n')).split('\n');
+};
+const running = (...facts) => ['> [!NOTE]', '> **Running**', '>', ...facts.map((fact) => `> - ${fact}`)];
+const timed = (taskId, mode, from, to, fields = {}) => run(taskId, mode, { created: T + from * MINUTE, started: T + from * MINUTE, ended: T + to * MINUTE, ...fields });
+const LONG_CAUSE = 'x'.repeat(301);
+const LONG_RUNS = `${'word '.repeat(59)}https://github.com/o/r/actions/runs/123`;
+const ALERT_CASES = [
+  ['no session yet: no tries', state({ tasks: chain, runs: [] }), running('0 of 3 tasks done', '1h 0m elapsed', '0 tries · 0m agent time')],
+  ['a halt that ended: the halted part of the elapsed time',
+    state({ tasks: chain, haltSpans: [[T + 10 * MINUTE, T + 40 * MINUTE]] }), running('0 of 3 tasks done', '1h 0m elapsed, 30m of it halted', '0 tries · 0m agent time')],
+  ['a try that ended and one running: agent time to the pass',
+    state({ tasks: chain, merged: [merged(A1)], runs: [timed('a', 'run', 5, 15, { published: true }), timed('b', 'run', 40, 40, { active: true })] }),
+    running('1 of 3 tasks done', '1h 0m elapsed', '2 tries · 30m agent time')],
+  ['a run of a task the plan no longer holds: no tries, no agent time',
+    state({ tasks: chain, runs: [timed('z', 'run', 5, 35)] }), running('0 of 3 tasks done', '1h 0m elapsed', '0 tries · 0m agent time')],
+  ['a replan: counted beside the tries',
+    state({ tasks: chain, runs: [timed('a', 'run', 5, 15), timed('-', 'replan', 20, 25, { published: true })], planChangeOpen: true }),
+    running('0 of 3 tasks done', '1h 0m elapsed', '1 try and 1 replan · 15m agent time')],
+  ['every task merged: elapsed time and halted part to the last merge',
+    state({ tasks: chain, merged: mergedAll, haltSpans: [[T + 100 * MINUTE, T + 150 * MINUTE]], now: T + 200 * MINUTE }),
+    ['> [!TIP]', '> **Complete**', '>', '> - 3 of 3 tasks done', '> - 2h 0m elapsed, 20m of it halted', '> - 0 tries · 0m agent time']],
+  ['halted by the sprint App: its comment', state({ halt: usageHalt() }), ['> [!CAUTION]', '> **Halted**', '>', `> ${FIVE_HOUR}`]],
+  ['halted for stalled sessions: each line of the comment quoted',
+    state({ halt: usageHalt({ comments: [haltComment('Three failed:\n- run a\n\nRemove the label.')] }) }),
+    ['> [!CAUTION]', '> **Halted**', '>', '> Three failed:', '> - run a', '>', '> Remove the label.']],
+  ['cause past 300 characters with spaces: cut at the last space, with a link to the comment',
+    state({ halt: usageHalt({ comments: [haltComment(LONG_RUNS, { url: 'https://github.com/o/r/issues/9#issuecomment-1' })] }) }),
+    ['> [!CAUTION]', '> **Halted**', '>', `> ${'word '.repeat(58)}word … [Read the whole comment](https://github.com/o/r/issues/9#issuecomment-1)`]],
+  ['cause past 300 characters with no space: cut at 300, with a link to the comment',
+    state({ halt: usageHalt({ comments: [haltComment(LONG_CAUSE, { url: 'https://github.com/o/r/issues/9#issuecomment-1' })] }) }),
+    ['> [!CAUTION]', '> **Halted**', '>', `> ${LONG_CAUSE.slice(0, 300)} … [Read the whole comment](https://github.com/o/r/issues/9#issuecomment-1)`]],
+  ['halted by a person: how to resume', state({ halt: PERSON_HALT }), ['> [!CAUTION]', '> **Halted**', '>', '> The sprint-halt label is on this issue. Remove it to resume.']],
+];
+for (const [name, s, expected] of ALERT_CASES) expectEqual(name, alertOf(s), expected);
+
+// ## Tasks table of the sprint dashboard
+// Each row: a sprint state and the table's rows, the Total row included, or
+// null for no table.
+const tableOf = (s) => {
+  const rows = /\n\| --- \| --- \| ---: \| ---: \| --- \|\n((?:\|.*\n)+)/.exec(dashboardOf(s).body);
+  return rows ? rows[1].trimEnd().split('\n') : null;
+};
+const TABLE_CASES = [
+  ['no session yet: no table', state({ tasks: chain }), null],
+  ['tasks in the order of their first try, with failed tries, agent time, and agent',
+    state({ tasks: [task('a'), task('b')], open: [pull(A1)], runs: [timed('b', 'run', 1, 11, { agent: 'opencode' }), timed('a', 'run', 2, 5), timed('a', 'run', 6, 10, { published: true })] }),
+    ['| b | running · try 2 of 3 | 1 (1 failed) | 10m | opencode |', '| a | merging · #7 | 2 (1 failed) | 7m | Claude Code |', '| **Total** | 0 done | 3 (2 failed) | 17m |  |']],
+  ['a replan between tries: its own row, no tries',
+    state({ tasks: [task('a', { planVersion: 2 })], planVersion: 2, runs: [timed('a', 'run', 1, 4), timed('-', 'replan', 5, 9, { planVersion: 2, published: true }), timed('a', 'run', 10, 12, { planVersion: 2, active: true, agent: 'opencode' })] }),
+    ['| a | running · try 1 of 3 | 2 (1 failed) | 53m | Claude Code, opencode |', '| replan to v2 | published |  | 4m | Claude Code |', '| **Total** | 0 done | 2 (1 failed) | 57m |  |']],
+];
+for (const [name, s, expected] of TABLE_CASES) expectEqual(name, tableOf(s), expected);
+
 // ## Sprint dashboard text
 const TWO = [task('a'), task('b-c', { dependsOn: ['a'] })];
-const LEGEND = [
-  '### Legend',
-  '',
-  '#### Dependency graph (DAG) display conventions',
-  '',
-  '- Green: merged, or done with no change.',
-  '- Amber: a sprint session is running, or a pull request is open.',
-  '- Blue border: every dependency done; the task has not started.',
-  '- No fill: waiting on a dependency.',
-  '- ✅ published a commit, a no-change result, or a plan change; ❌ published none of these; … running.',
-  '',
-  '#### Agent, LLM (provider), effort',
-  '',
-  '- A: Claude Code, opus (anthropic), medium effort',
-  '- B: Claude Code, opus (anthropic), high effort',
-  '- C: opencode, deepseek-ai/DeepSeek-V4.1-Flash-1017 (deepinfra), high effort',
-  '',
-];
-const LIMITS = limitsOf({ sessions: [4, 6], replans: [1, 3] });
-// The Progress section of a dashboard whose sprint has run for elapsed.
-const progress = (elapsed) => [
-  '### Progress',
-  '',
-  `- Total elapsed: ${elapsed}.`,
-  '- Since the sprint started or the sprint-halt label was last removed: 4 of 6 sessions in run, retry, or conflict mode, and 1 of 3 in replan mode. A session past either cap halts the sprint.',
-  '- Halts for the 5-hour usage limit the sprint controller ended, since the sprint started: 0 of 3. Past that count, or when a person comments on a halt, a person removes the label.',
-  '',
-];
-expectEqual('two tasks, one merged after a retry and one ready: linked names, time and sessions under the merged one, the fills, and the Progress, Pull requests, and Legend sections',
-  dashboardBody('o/r', 's', TWO, new Map([['a', 'done'], ['b-c', 'ready']]), {
-    tasks: new Map([['a', { elapsedMs: 90 * MINUTE, sessions: [{ mode: 'run', outcome: 'published', letter: 'A' }, { mode: 'retry', outcome: 'published', letter: 'A' }], pull: 11, noChange: false }], ['b-c', NO_FACTS]]),
-    limits: LIMITS,
-    planPull: 5,
-    elapsedMs: 192 * MINUTE,
-    manualTests: [],
-  }),
+const FILES = 'https://github.com/o/r/blob/main/docs/sprint-plans/s';
+expectEqual('two tasks, one merged after a failed try and one this pass starts: the alert, linked names with statuses, the fills, the Tasks table, the caption, and the plan link',
+  dashboardOf(state({
+    tasks: TWO, now: T + 192 * MINUTE,
+    merged: [merged(A1, { number: 11, mergedAt: T + 90 * MINUTE })],
+    runs: [timed('a', 'run', 10, 20), timed('a', 'run', 30, 44, { published: true })],
+  })).body,
   [
-    'The sprint controller rewrites this issue after each pass. The plan is in `docs/sprint-plans/s/`.',
+    '> [!NOTE]',
+    '> **Running**',
+    '>',
+    '> - 1 of 2 tasks done',
+    '> - 3h 12m elapsed',
+    '> - 2 tries · 24m agent time',
     '',
     '```mermaid',
     'flowchart TD',
-    '  t_a["<div style=\'text-align:center\'><a style=\'text-decoration:underline\' href=\'https://github.com/o/r/blob/main/docs/sprint-plans/s/tasks/a.md\'>a</a></div>'
-      + '<div style=\'text-align:left;font-size:10px\'>1 hour 30 minutes.<br/>sessions: run ✅ (A), retry ✅ (A)</div>"]',
-    '  t_b_c["<a style=\'text-decoration:underline\' href=\'https://github.com/o/r/blob/main/docs/sprint-plans/s/tasks/b-c.md\'>b-c</a>"]',
+    `  t_a["<a style='text-decoration:underline' href='${FILES}/tasks/a.md'>a</a><br/>merged · #11"]`,
+    `  t_b_c["<a style='text-decoration:underline' href='${FILES}/tasks/b-c.md'>b-c</a><br/>running · try 1 of 3"]`,
     '  t_a --> t_b_c',
     '  classDef done fill:#dafbe1,stroke:#1a7f37,color:#1f2328',
     '  class t_a done',
     '  classDef progress fill:#fff8c5,stroke:#9a6700,color:#1f2328',
+    '  class t_b_c progress',
     '  classDef ready fill:#ffffff,stroke:#0969da,stroke-width:4px,color:#1f2328',
-    '  class t_b_c ready',
+    '  classDef failed fill:#ffebe9,stroke:#cf222e,color:#1f2328',
     '```',
     '',
-    ...progress('3 hours 12 minutes'),
-    '### Pull requests',
+    '### Tasks',
     '',
-    '- Plan: #5',
-    '- a: #11',
+    '| Task | Result | Tries | Agent time | Ran on |',
+    '| --- | --- | ---: | ---: | --- |',
+    '| a | merged · #11 | 2 (1 failed) | 24m | Claude Code |',
+    '| **Total** | 1 done | 2 (1 failed) | 24m |  |',
     '',
-    ...LEGEND,
+    'Agent time: the total length of the sessions\' workflow runs.',
+    '',
+    'Claude Code runs `opus` at medium effort for tasks; Claude Code runs `opus` at high effort for replans; opencode runs `deepseek-ai/DeepSeek-V4.1-Flash-1017` at high effort for tasks.',
+    '',
+    `Plan: [sprint.md](${FILES}/sprint.md)`,
+    '',
   ].join('\n'));
-
-// ## Pull requests section of the sprint dashboard
-// Each row: the plan's pull request, task a's pull request, and the section's
-// entries, or null for no section.
-const PULLS_CASES = [
-  ['no plan or task pull request: no Pull requests section', null, null, null],
-  ['plan pull request alone: the Plan entry alone', 5, null, ['- Plan: #5']],
-  ['task pull request alone: the task entry alone', null, 11, ['- a: #11']],
-];
-for (const [name, planPull, pull, entries] of PULLS_CASES) {
-  const body = dashboardBody('o/r', 's', [task('a')], new Map([['a', 'progress']]), {
-    tasks: new Map([['a', { ...NO_FACTS, pull }]]), limits: LIMITS, planPull, elapsedMs: 0, manualTests: [],
-  });
-  const section = /\n### Pull requests\n\n((?:- .*\n)+)\n### Legend\n/.exec(body);
-  expectEqual(name, section ? section[1].trimEnd().split('\n') : null, entries);
-}
-
-// ## Sprint dashboard node of one task
-// Each row: the task's state, its facts, its node's text, and its fill, or
-// null for Mermaid's own.
-// The label of task id's node in a dashboard body.
-const nodeOf = (body, id) => new RegExp(`^ {2}t_${id.replace(/-/g, '_')}\\["(.*)"\\]$`, 'm').exec(body)[1];
-const NODE_CASES = [
-  ['done task: time ends with a period, pale green fill', 'done', { elapsedMs: 3 * MINUTE, sessions: [{ mode: 'run', outcome: 'published', letter: 'A' }] },
-    '3 minutes.<br/>sessions: run ✅ (A)', 'fill:#dafbe1,stroke:#1a7f37,color:#1f2328'],
-  ['task done by a no-change result: "no change" under its sessions, pale green fill', 'done',
-    { elapsedMs: 15 * MINUTE, sessions: [{ mode: 'run', outcome: 'published', letter: 'A' }], noChange: true },
-    '15 minutes.<br/>sessions: run ✅ (A)<br/>no change', 'fill:#dafbe1,stroke:#1a7f37,color:#1f2328'],
-  ['in-progress task: time ends with an ellipsis, pale amber fill', 'progress', { elapsedMs: 2 * MINUTE, sessions: [{ mode: 'run', outcome: 'running', letter: 'A' }] },
-    '2 minutes ...<br/>sessions: run … (A)', 'fill:#fff8c5,stroke:#9a6700,color:#1f2328'],
-  ['ready task with no session: name alone, white fill with a thick blue border', 'ready', {},
-    null, 'fill:#ffffff,stroke:#0969da,stroke-width:4px,color:#1f2328'],
-  ['waiting task with no session: name alone, no fill', 'waiting', {}, null, null],
-];
-for (const [name, taskState, facts, text, fill] of NODE_CASES) {
-  const body = dashboardBody('o/r', 's', [task('a')], new Map([['a', taskState]]), {
-    tasks: new Map([['a', { ...NO_FACTS, ...facts }]]), limits: LIMITS, planPull: null, elapsedMs: 0, manualTests: [],
-  });
-  const lines = /font-size:10px'>(.*)<\/div>$/.exec(nodeOf(body, 'a'));
-  const classOf = new RegExp(`^ {2}class t_a (\\w+)$`, 'm').exec(body);
-  const fillOf = classOf && new RegExp(`^ {2}classDef ${classOf[1]} (.+)$`, 'm').exec(body)[1];
-  expectEqual(name, [lines ? lines[1] : null, fillOf], [text, fill]);
-}
-
-// ## Sessions line of a task on the sprint dashboard
-// Each row: a sprint state, the sessions line of a task's node, or null for
-// none, and the task, a unless given. A plan-change issue names a task, and a replan shows on that
-// task when the issue was open as the replan started.
-const sessionsLine = (s, id) => {
-  const body = decide(s).find((a) => a.kind.endsWith('-dashboard')).body;
-  const line = /<br\/>(sessions: [^<]*)/.exec(nodeOf(body, id));
-  return line ? line[1] : null;
-};
-const SESSIONS_CASES = [
-  ['run that published a pull request: run ✅', state({ runs: [run('a', 'run', { published: true })], open: [pull(A1)] }), 'sessions: run ✅ (A)'],
-  ['run that wrote a plan-change file: run ✅', state({ runs: [run('a', 'run', { published: true })], planChanges: [issueFor('a', 20)] }), 'sessions: run ✅ (A)'],
-  ['replan that published after the run\'s plan-change issue: on the task, ✅',
-    state({ runs: [run('a'), run('-', 'replan', { created: 30, published: true })], planChanges: [issueFor('a', 20, 40)] }), 'sessions: run ❌ (A), replan ✅ (B)'],
-  ['replan that published nothing: ❌',
-    state({ runs: [run('a'), run('-', 'replan', { created: 30 })], planChanges: [issueFor('a', 20)] }), 'sessions: run ❌ (A), replan ❌ (B)'],
-  ['replan for another task\'s plan-change issue: not on the task',
-    state({ tasks: [task('a'), task('b')], runs: [run('a'), run('-', 'replan', { created: 30, published: true })], planChanges: [issueFor('b', 20, 40)] }), 'sessions: run ❌ (A)'],
-  ['replan started before the task\'s plan-change issue opened: not on the task',
-    state({ runs: [run('a'), run('-', 'replan', { created: 15, published: true })], planChanges: [issueFor('a', 20)] }), 'sessions: run ❌ (A)'],
-  ['replan started after the task\'s plan-change issue closed: not on the task',
-    state({ runs: [run('a'), run('-', 'replan', { created: 50, published: true })], planChanges: [issueFor('a', 20, 40)] }), 'sessions: run ❌ (A)'],
-  ['running session: run …', state({ runs: [run('a', 'run', { active: true })] }), 'sessions: run … (A)'],
-  ['session before the last halt ended: left out', state({ runs: [run('a'), run('a', 'retry', { created: 30, published: true })], budgetStart: 20 }), 'sessions: retry ✅ (A)'],
-  ['three runs on opencode that published nothing, a replan, and a run that published: the three shown once with their count',
-    state({ tasks: [task('a'), task('b')], planVersion: 2,
-      runs: [...[10, 11, 12].map((created) => run('b', 'run', { created, agent: 'opencode' })), run('-', 'replan', { created: 30, published: true }),
-        run('b', 'run', { created: 50, agent: 'opencode', published: true, planVersion: 2 })],
-      planChanges: [issueFor('b', 20, 40)], open: [pull('feature/s-b-v2')] }), 'sessions: run ❌ x 3 (C), replan ✅ (B), run ✅ (C)', 'b'],
-  ['every session before the last halt ended: no sessions line', state({ runs: [run('a')], budgetStart: 20 }), null],
-];
-for (const [name, s, expected, id = 'a'] of SESSIONS_CASES) expectEqual(name, sessionsLine(s, id), expected);
-// test-page-expectations in the cell-reading-defects sprint: sessions that
-// could not sign in before the halt ended, then a run that opened a
-// plan-change issue, a replan, and a run at the new plan version, each of
-// which published.
-const TPE = 'test-page-expectations';
-expectEqual('test-page-expectations after its halt ended: run ✅ (A), replan ✅ (B), run ✅ (A)',
-  sessionsLine(state({
-    tasks: [task(TPE, { planVersion: 2 })], planVersion: 2, budgetStart: T + 10 * MINUTE,
-    runs: [
-      ...[1, 2, 3].map((m) => run(TPE, 'run', { created: T + m * MINUTE })),
-      run(TPE, 'run', { created: T + 11 * MINUTE, published: true }),
-      run('-', 'replan', { created: T + 14 * MINUTE, published: true }),
-      run(TPE, 'run', { planVersion: 2, created: T + 18 * MINUTE, published: true }),
-    ],
-    planChanges: [issueFor(TPE, T + 13 * MINUTE, T + 17 * MINUTE)],
-    open: [pull(`feature/s-${TPE}-v2`)],
-  }), TPE),
-  'sessions: run ✅ (A), replan ✅ (B), run ✅ (A)');
-
-// ## Task named by a plan-change issue's title
-// Each row: the title, read for sprint s, and the task, or null.
-const PLAN_CHANGE_TITLE_CASES = [
-  ['title the controller writes: the task', 'Plan change: s/a-b', 'a-b'],
-  ['title for a protected path: the task', planChangeAction('s', 'a', 'needs a person', '').title, 'a'],
-  ['title from a session\'s plan-change file: the task', planChangeAction('s', 'a', 'The task needs a new interface', '').title, 'a'],
-  ['other sprint: null', 'Plan change: t/a', null],
-  ['sprint whose slug starts with s: null', 'Plan change: s-x/a', null],
-  ['no task: null', 'Plan change: s/', null],
-  ['title of no plan change: null', 'The plan is wrong', null],
-  ['no title: null', null, null],
-];
-for (const [name, title, expected] of PLAN_CHANGE_TITLE_CASES) expectEqual(name, planChangeTask(title, 's'), expected);
+expectEqual('every task merged: no plan link', dashboardOf(state({ tasks: chain, merged: mergedAll })).body.includes('Plan: '), false);
 
 // ## Contrast of the sprint dashboard fills
 // GitHub draws a node's link in its own blue, #0969da. Each fill gives that
@@ -626,14 +556,13 @@ for (const [name, body, expected] of NO_CHANGE_CASES) expectEqual(name, parseNoC
 
 // ## Elapsed time written in hours and minutes
 const ELAPSED_CASES = [
-  ['zero', 0, '0 minutes'],
-  ['one minute: singular', MINUTE, '1 minute'],
-  ['119 seconds: whole minutes, one minute', 119000, '1 minute'],
-  ['59 minutes: minutes alone', 59 * MINUTE, '59 minutes'],
-  ['one hour: singular hour, zero minutes', 60 * MINUTE, '1 hour 0 minutes'],
-  ['one hour one minute', 61 * MINUTE, '1 hour 1 minute'],
-  ['3 hours 12 minutes', 192 * MINUTE, '3 hours 12 minutes'],
-  ['more than a day: hours keep counting', 26 * 60 * MINUTE + 5 * MINUTE, '26 hours 5 minutes'],
+  ['zero', 0, '0m'],
+  ['one minute', MINUTE, '1m'],
+  ['119 seconds: whole minutes', 119000, '1m'],
+  ['59 minutes: minutes alone', 59 * MINUTE, '59m'],
+  ['one hour: zero minutes kept', 60 * MINUTE, '1h 0m'],
+  ['3 hours 12 minutes', 192 * MINUTE, '3h 12m'],
+  ['more than a day: hours keep counting', 26 * 60 * MINUTE + 5 * MINUTE, '26h 5m'],
 ];
 for (const [name, ms, expected] of ELAPSED_CASES) expectEqual(name, elapsedText(ms), expected);
 
@@ -1097,30 +1026,32 @@ function workflowInputs(file) {
 
   // ## Halts read from the sprint dashboard's events
   // Each row: the sprint dashboard's labels, its events and comments, and the
-  // halts read. The sprint started at T.
+  // halts read: each halt's start and end, or null while it holds. The
+  // sprint started at T.
   const atMinute = (minute) => T + minute * MINUTE;
   const iso = (minute) => new Date(atMinute(minute)).toISOString();
-  const comment = (login, body, createdAt = '2026-12-07T15:00:00Z') => ({ user: { login }, body, created_at: createdAt });
+  const comment = (login, body, createdAt = '2026-12-07T15:00:00Z', fields = {}) => ({ user: { login }, body, created_at: createdAt, ...fields });
   const labelEvent = (event, login, minute, name = 'sprint-halt') => ({ event, label: { name }, actor: { login }, created_at: iso(minute) });
   const events = 'issues/4/events?per_page=100&page=1';
   const comments = 'issues/4/comments?per_page=100&page=1';
   const HALTS_CASES = [
     ['not halted, two halts ended, one by the sprint App: budget from the last end, one resume',
       ['sprint-dashboard'], [labelEvent('labeled', 'sprints[bot]', 10), labelEvent('unlabeled', 'sprints[bot]', 20), labelEvent('labeled', 'person', 30), labelEvent('unlabeled', 'person', 40)], [],
-      { halt: null, budgetStart: atMinute(40), resumes: 1 }],
-    ['label removed before the sprint started: not counted', ['sprint-dashboard'], [labelEvent('unlabeled', 'sprints[bot]', -5)], [], { halt: null, budgetStart: T, resumes: 0 }],
+      { halt: null, budgetStart: atMinute(40), resumes: 1, haltSpans: [[atMinute(10), atMinute(20)], [atMinute(30), atMinute(40)]] }],
+    ['label removed before the sprint started: not counted', ['sprint-dashboard'], [labelEvent('unlabeled', 'sprints[bot]', -5)], [], { halt: null, budgetStart: T, resumes: 0, haltSpans: [] }],
     ['another label added and removed: no halt', ['sprint-dashboard'], [labelEvent('labeled', 'person', 10, 'minor'), labelEvent('unlabeled', 'person', 20, 'minor')], [],
-      { halt: null, budgetStart: T, resumes: 0 }],
+      { halt: null, budgetStart: T, resumes: 0, haltSpans: [] }],
     ['halted by the sprint App: the comments since the halt began, each marked by its account',
       ['sprint-dashboard', 'sprint-halt'], [labelEvent('labeled', 'sprints[bot]', 10), labelEvent('unlabeled', 'sprints[bot]', 20), labelEvent('labeled', 'sprints[bot]', 30)],
-      [comment('sprints[bot]', 'Old.', iso(10)), comment('sprints[bot]', 'Cause.', iso(30)), comment('person', 'Wait.', iso(31))],
-      { halt: { at: atMinute(30), comments: [{ app: true, body: 'Cause.', created: atMinute(30) }, { app: false, body: 'Wait.', created: atMinute(31) }] }, budgetStart: atMinute(20), resumes: 1 }],
+      [comment('sprints[bot]', 'Old.', iso(10)), comment('sprints[bot]', 'Cause.', iso(30), { html_url: 'u30' }), comment('person', 'Wait.', iso(31), { html_url: 'u31' })],
+      { halt: { at: atMinute(30), comments: [{ app: true, body: 'Cause.', created: atMinute(30), url: 'u30' }, { app: false, body: 'Wait.', created: atMinute(31), url: 'u31' }] },
+        budgetStart: atMinute(20), resumes: 1, haltSpans: [[atMinute(10), atMinute(20)], [atMinute(30), null]] }],
     ['halted by a person: a person\'s halt, no comments read', ['sprint-dashboard', 'sprint-halt'], [labelEvent('labeled', 'person', 10)], [comment('sprints[bot]', 'Cause.', iso(10))],
-      { halt: { at: null, comments: [] }, budgetStart: T, resumes: 0 }],
+      { halt: { at: null, comments: [] }, budgetStart: T, resumes: 0, haltSpans: [[atMinute(10), null]] }],
     ['label whose last labeled event read comes before the last removal: a person\'s halt, no comments read',
       ['sprint-dashboard', 'sprint-halt'], [labelEvent('labeled', 'sprints[bot]', 10), labelEvent('unlabeled', 'sprints[bot]', 20)], [comment('sprints[bot]', 'Cause.', iso(10))],
-      { halt: { at: null, comments: [] }, budgetStart: atMinute(20), resumes: 1 }],
-    ['label with no labeled event read: a person\'s halt', ['sprint-dashboard', 'sprint-halt'], [], [], { halt: { at: null, comments: [] }, budgetStart: T, resumes: 0 }],
+      { halt: { at: null, comments: [] }, budgetStart: atMinute(20), resumes: 1, haltSpans: [[atMinute(10), atMinute(20)]] }],
+    ['label with no labeled event read: a person\'s halt', ['sprint-dashboard', 'sprint-halt'], [], [], { halt: { at: null, comments: [] }, budgetStart: T, resumes: 0, haltSpans: [] }],
   ];
   for (const [name, labels, eventsNow, commentsNow, expected] of HALTS_CASES) {
     const haltsGh = fakeGitHub({ [events]: eventsNow, [comments]: commentsNow });
@@ -1128,7 +1059,7 @@ function workflowInputs(file) {
   }
   const noDashboard = fakeGitHub();
   expectEqual('no sprint dashboard: no halt, budget from the start, nothing read', [await readHalts(noDashboard, null, T, 'sprints'), noDashboard.calls.length],
-    [{ halt: null, budgetStart: T, resumes: 0 }, 0]);
+    [{ halt: null, budgetStart: T, resumes: 0, haltSpans: [] }, 0]);
 
   // ## Merged pull requests read since the sprint start
   const at = (iso) => Date.parse(iso);
@@ -1170,13 +1101,15 @@ function workflowInputs(file) {
   expectEqual('task pull request with a timed-out check: failed', open[0].failed, true);
 
   // ## Session runs read with their outcomes
-  const runAt = (id, title, status, conclusion, createdAt) => ({ id, display_title: title, status, conclusion, created_at: createdAt, html_url: `https://github.com/o/r/actions/runs/${id}` });
+  const runAt = (id, title, status, conclusion, createdAt) => ({
+    id, display_title: title, status, conclusion, created_at: createdAt, run_started_at: createdAt, updated_at: '2026-12-07T15:00:00Z', html_url: `https://github.com/o/r/actions/runs/${id}`,
+  });
   const runsPage = 'actions/workflows/sprint-session.yml/runs?created=%3E%3D2026-12-07T14%3A00%3A00.000Z&per_page=100&page=1';
   const runsGh = fakeGitHub({
     [runsPage]: {
       workflow_runs: [
         runAt(1, 'sprint s run a v1', 'completed', 'success', '2026-12-07T14:30:00Z'),
-        runAt(2, 'sprint s run b v1 opencode', 'completed', 'failure', '2026-12-07T14:31:00Z'),
+        { ...runAt(2, 'sprint s run b v1 opencode', 'completed', 'failure', '2026-12-07T14:31:00Z'), run_started_at: undefined },
         runAt(3, 'sprint s replan - v2', 'completed', 'cancelled', '2026-12-07T14:32:00Z'),
         runAt(4, 'sprint s run c v1', 'in_progress', null, '2026-12-07T14:33:00Z'),
         runAt(6, 'sprint t run a v1', 'completed', 'success', '2026-12-07T14:34:00Z'),
@@ -1188,6 +1121,10 @@ function workflowInputs(file) {
     readRuns.map((r) => [r.task, r.mode, r.agent, r.active, r.published, r.url]),
     [['a', 'run', 'claude', false, true, 'https://github.com/o/r/actions/runs/1'], ['b', 'run', 'opencode', false, false, 'https://github.com/o/r/actions/runs/2'],
       ['-', 'replan', 'claude', false, false, 'https://github.com/o/r/actions/runs/3'], ['c', 'run', 'claude', true, false, 'https://github.com/o/r/actions/runs/4']]);
+
+  expectEqual('session run: its start and its last update; with no start, its creation',
+    readRuns.slice(0, 2).map((r) => [r.started, r.ended]),
+    [[Date.parse('2026-12-07T14:30:00Z'), Date.parse('2026-12-07T15:00:00Z')], [Date.parse('2026-12-07T14:31:00Z'), Date.parse('2026-12-07T15:00:00Z')]]);
 
   // ## No-change results read from the plan pull request
   const commentsGh = fakeGitHub({
