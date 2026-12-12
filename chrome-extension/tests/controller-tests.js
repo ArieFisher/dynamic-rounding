@@ -2880,15 +2880,15 @@ function lcValueColumn(table) {
 })();
 
 // A table that becomes active without registering, such as an unmarked grid
-// that passes the geometry probe and fails the data test, still runs the lens
-// choice, so a press on it rounds at the starting lens.
-(function lensChoice_anUnregisteredActiveTableRunsTheLensChoice() {
+// that passes the geometry probe and fails the data test, gets no registry
+// entry from the activation, so a later right-click can still register it. Its
+// first press runs the lens choice and rounds at the starting lens.
+(function lensChoice_anUnregisteredActiveTableRunsTheLensChoiceAtItsFirstPress() {
   runPressFixture(() => {
     const table = makePressTable(...LC_FINE_VALUES);
-    withCreateTreeWalker(() => {
-      DR_BUS.publish('intent:activateTable', { table });
-      DR_BUS.publish('intent:toggleTable', { table });
-    });
+    withCreateTreeWalker(() => { DR_BUS.publish('intent:activateTable', { table }); });
+    eq('lens choice: an activation alone gives a table with no registry entry none', DR_MODEL.hasTable(table), false);
+    withCreateTreeWalker(() => { DR_BUS.publish('intent:toggleTable', { table }); });
     eq('lens choice: an active table with no registry entry holds the starting lens -0.25', lcLensOf(table), [-0.25, -0.25]);
     eq('lens choice: a press on it shows each value at the starting lens', lcValueColumn(table), LC_FINE.texts);
     forgetRegisteredTable(table);

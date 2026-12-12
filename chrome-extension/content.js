@@ -13,13 +13,14 @@ let lastRightClickSubject = null;
 
 // The active table can be any element, of either table kind, so
 // every reader of it accepts any Element. The lens choice runs here, once per
-// registry entry: every path that makes a table active publishes this intent
-// before any settings write reaches the table, so a table with no settings
-// has not run it. A table that failed the data test can still become active
-// and take a press, so the lens choice runs on it too.
+// registry entry, so the sidebar's redraw read on activation answers the
+// starting lens. It skips a table with no registry entry, such as an unmarked
+// grid that failed the data test: an entry created here would stop a later
+// right-click from registering it (registerIfNew). writeTableSettings runs
+// the lens choice for that table at its first write.
 DR_BUS.subscribe('intent:activateTable', ({ table }) => {
   DR_MODEL.setActiveTable(table);
-  if (table && !DR_MODEL.hasTableSettings(table)) chooseStartingLens(table);
+  if (DR_MODEL.hasTable(table) && !DR_MODEL.hasTableSettings(table)) chooseStartingLens(table);
 });
 
 // A press on a table that is not active and a shape change both make a table
@@ -34,6 +35,7 @@ function activateSwitchedTable(table) {
 // notice's source (see setTableSettings in app/model.js). The caller passes
 // the table the shape check returns (see revalidateTableShape).
 function writeTableSettings(table, settings, source) {
+  if (!DR_MODEL.hasTableSettings(table)) chooseStartingLens(table);
   DR_MODEL.setTableSettings(table, settings, source);
   applyTableSettings(table);
 }
