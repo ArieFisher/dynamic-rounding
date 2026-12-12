@@ -15,8 +15,7 @@
  *                   the task files. The check prints the block it expects.
  *                   A line `# Sprint Log` outside a fenced code block ends
  *                   the plan: the text below it is the sprint's log, written
- *                   when the sprint ends. Its headings are no sections, and a
- *                   change to it alone is no change to the plan.
+ *                   when the sprint ends. Its headings are not sections.
  *   tasks/<id>.md   One file per task. Front matter:
  *                     id: <kebab-case, the file name without .md>
  *                     branch_prefix: <a prefix AGENTS.md lists under "Prefixes",
@@ -36,7 +35,8 @@
  * tasks start at 1. A change to any file of an existing sprint raises the
  * sprint's plan_version by exactly 1, and each added or changed task file
  * carries the new plan_version. No task carries a plan_version above the
- * sprint's.
+ * sprint's. A change to line ends alone, to sprint.md's log, or to the
+ * blank lines and spaces at the end of sprint.md's plan is no change.
  *
  * Branch names: a task's branch is `<branch_prefix>/<slug>-<id>-v<plan_version>`,
  * with the task's own plan_version. A replan's branch is
@@ -67,7 +67,8 @@ const ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const INTEGER = /^[1-9][0-9]*$/;
 // A fence line: its marker, then its info string.
 const FENCE = /^\s*(```|~~~)(.*)$/;
-const LOG_LINE = '# Sprint Log';
+// A heading takes up to three spaces before its marker in CommonMark.
+const LOG_LINE = /^ {0,3}# Sprint Log\s*$/;
 
 class CannotRun extends Error {}
 
@@ -127,7 +128,7 @@ function fencedLines(text) {
 // The plan in a sprint.md text: the text above its log line, if any.
 function planPart(text) {
   const lines = fencedLines(text);
-  const end = lines.findIndex((l) => !l.fenced && l.line.trimEnd() === LOG_LINE);
+  const end = lines.findIndex((l) => !l.fenced && LOG_LINE.test(l.line));
   return end < 0 ? text : lines.slice(0, end).map((l) => l.line).join('\n');
 }
 
@@ -286,9 +287,10 @@ function checkSprint(headFiles, baseFiles, prefixes) {
   }
   if (head.planVersion === null) return errors;
 
-  // A change to the log below sprint.md's log line, or to its line ends, is
-  // no change to the plan.
-  const plan = (files, f) => (f === SPRINT_FILE && files.has(f) ? planPart(files.get(f).replace(/\r\n/g, '\n')) : files.get(f));
+  const plan = (files, f) => {
+    const text = files.has(f) ? files.get(f).replace(/\r\n/g, '\n') : undefined;
+    return f === SPRINT_FILE && text !== undefined ? planPart(text).trimEnd() : text;
+  };
   const changed = [...headFiles.keys()].filter((f) => !baseFiles || plan(baseFiles, f) !== plan(headFiles, f));
   const removed = baseFiles ? [...baseFiles.keys()].filter((f) => !headFiles.has(f)) : [];
   let expected;
