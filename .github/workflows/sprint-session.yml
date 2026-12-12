@@ -1,7 +1,8 @@
 name: Sprint session
 
-# One headless session, on Claude Code or opencode, for one task or one
-# replan of a sprint. Only the sprint controller starts it, and the header
+# One headless session, on Claude Code or opencode, for one task, one
+# replan, or the retro session of a sprint. Only the sprint controller
+# starts it, or a person starts a retro session again, and the header
 # comment of scripts/sprint-controller.js holds which agent runs each
 # session, and the agent table in that script its LLM, provider, and
 # effort. scripts/sprint-controller-test.js checks that the sprint
@@ -15,10 +16,10 @@ on:
         description: Sprint folder name under docs/sprint-plans/
         required: true
       mode:
-        description: run, retry, conflict, or replan
+        description: run, retry, conflict, replan, or retro
         required: true
       task:
-        description: Task id; empty for a replan
+        description: Task id; empty for a replan or a retro session
         required: false
         default: ''
       agent:
@@ -36,6 +37,7 @@ permissions:
   contents: read
   actions: read
   issues: read
+  pull-requests: read
 
 env:
   MODE: ${{ inputs.mode }}
@@ -109,7 +111,7 @@ jobs:
           git config user.name "$OWNER"
           git config user.email "$OWNER_ID+$OWNER@users.noreply.github.com"
           case "$MODE" in
-            run|replan) git checkout -B "$BRANCH" origin/main ;;
+            run|replan|retro) git checkout -B "$BRANCH" origin/main ;;
             retry|conflict) git checkout -B "$BRANCH" "origin/$BRANCH" ;;
             *) echo "Unknown mode: $MODE"; exit 1 ;;
           esac
@@ -119,11 +121,21 @@ jobs:
 
       # The session reads no GitHub, so this step writes what it needs into
       # its output folder: the failed check logs of the branch's head commit
-      # for a retry, and the open plan-change issues for a replan.
+      # for a retry, and the open plan-change issues for a replan. For a retro
+      # session it writes the sprint dashboard with its comments, the
+      # sprint's plan-change issues, and its task and replan pull requests
+      # with their comments; for each earlier session run of the sprint, the
+      # run's saved output folder, but its bundle, and for a run that
+      # published nothing, the last 400 lines of its log. It then commits the
+      # facts of the sprint's log, so the session writes judgement alone.
+      # Each list reads at most 200 items, and the run list 500 runs: a sprint
+      # makes at most 3 tries a task and 3 replans, so a sprint of a few dozen
+      # tasks fits (estimate).
       - name: Gather GitHub context
         env:
           GH_TOKEN: ${{ github.token }}
           START: ${{ steps.prepare.outputs.start }}
+          SPRINT: ${{ inputs.sprint }}
         run: |
           OUT="$RUNNER_TEMP/sprint-out"
           if [ "$MODE" = retry ]; then
@@ -132,6 +144,25 @@ jobs:
           fi
           if [ "$MODE" = replan ]; then
             gh issue list --label plan-change --state open --json number,title,body > "$OUT/plan-change-issues.json"
+          fi
+          if [ "$MODE" = retro ]; then
+            gh issue view "$(node scripts/sprint-controller.js --dashboard "$SPRINT")" --json body,comments > "$OUT/dashboard.json"
+            gh issue list --label plan-change --state all --limit 200 --json number,title,state,body,comments |
+              jq --arg p "Plan change: $SPRINT/" '[.[] | select(.title | startswith($p))]' > "$OUT/plan-change-issues.json"
+            gh pr list --state all --limit 200 --json number,title,state,headRefName,body,comments |
+              jq --arg s "$SPRINT-" '[.[] | select((.headRefName | sub("^[a-z]+/"; "") | startswith($s)) and (.headRefName | test("-v[0-9]+$")))]' \
+              > "$OUT/pull-requests.json"
+            gh run list --workflow sprint-session.yml --limit 500 --json databaseId,displayTitle,conclusion,createdAt,url |
+              jq --arg p "sprint $SPRINT " --argjson own "$GITHUB_RUN_ID" '[.[] | select((.displayTitle | startswith($p)) and .databaseId != $own)]' \
+              > "$OUT/runs.json"
+            jq -r '.[] | "\(.databaseId) \(.conclusion)"' "$OUT/runs.json" | while read -r id conclusion; do
+              mkdir -p "$OUT/runs/$id"
+              gh run download "$id" --name sprint-out --dir "$OUT/runs/$id" || true
+              rm -f "$OUT/runs/$id/work.bundle"
+              if [ "$conclusion" != success ]; then gh run view "$id" --log | tail -n 400 > "$OUT/runs/$id/run.log" || true; fi
+            done
+            node scripts/sprint-controller.js --log-facts "$SPRINT" "$OUT" "$MAX_TURNS" >> "docs/sprint-plans/$SPRINT/sprint.md"
+            git commit -q -m "docs(sprint): add the facts of the sprint log of $SPRINT" -- "docs/sprint-plans/$SPRINT/sprint.md"
           fi
 
       - name: Install Claude Code
@@ -222,7 +253,8 @@ jobs:
       # A session stopped by the Claude usage limit halts the sprint, because
       # each session started after it stops the same way. It did no work, so
       # the publish job halts the sprint, and the end of the halt restarts
-      # the try and session counts. The sprint controller halts the sprint
+      # the try and session counts. A retro session's sprint has ended, so
+      # its run fails and halts nothing. The sprint controller halts the sprint
       # for any other failure that repeats; the comment on CAPS in
       # scripts/sprint-controller.js holds when.
       # Claude Code's headless documentation, read on 2026-12-09, holds no
@@ -301,7 +333,7 @@ jobs:
     env:
       START: ${{ needs.session.outputs.start }}
       SPRINT: ${{ inputs.sprint }}
-      TASK: ${{ inputs.task || 'replan' }}
+      TASK: ${{ inputs.task || inputs.mode }}
       PLAN_VERSION: ${{ inputs.plan_version }}
     steps:
       - uses: actions/checkout@v7
@@ -339,7 +371,7 @@ jobs:
           OUT="$RUNNER_TEMP/sprint-out"
           published() { echo "published=true" >> "$GITHUB_OUTPUT"; }
           if [ -f "$OUT/usage-limit.txt" ]; then
-            node scripts/sprint-controller.js --usage-limit "$SPRINT" "$OUT"
+            if [ "$MODE" != retro ]; then node scripts/sprint-controller.js --usage-limit "$SPRINT" "$OUT"; fi
             exit 0
           fi
           if [ -f "$OUT/plan-change.md" ]; then
@@ -393,7 +425,7 @@ jobs:
             retry|conflict)
               push origin "$WORK:refs/heads/$BRANCH"
               published ;;
-            run|replan)
+            run|replan|retro)
               if [ ! -f "$OUT/pull-request.md" ]; then
                 echo "The session wrote no pull request text, so nothing is published."
                 exit 0

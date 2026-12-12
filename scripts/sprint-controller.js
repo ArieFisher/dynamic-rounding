@@ -91,6 +91,11 @@
  * folder that does not parse leaves its text as it stands; the next pass that
  * reads the sprint's state writes the halt's cause into it.
  *
+ * After it adds the sprint-complete label, the pass that completes the sprint
+ * starts the retro session: a sprint session in retro mode, on the agent
+ * table's planning row, that writes the sprint's log into its sprint.md. Its
+ * run counts as no try and no replan.
+ *
  * Usage, from a checkout of main with full history, with GH_TOKEN and
  * GITHUB_REPOSITORY set:
  *   sprint-controller.js
@@ -124,6 +129,13 @@
  *   sprint-controller.js --dashboard SLUG
  *     Prints the number of sprint SLUG's sprint dashboard, or nothing when
  *     it has none.
+ *   sprint-controller.js --log-facts SLUG OUT MAX_TURNS
+ *     Prints the facts of sprint SLUG's log, which the session workflow
+ *     appends to its sprint.md before a retro session starts, from OUT, a
+ *     retro session's output folder: dashboard.json, the sprint dashboard
+ *     as `gh issue view` gives it; runs.json, the sprint's session runs as
+ *     `gh run list` gives them; and runs/<id>/, each run's saved output
+ *     folder. Needs no GH_TOKEN.
  *   sprint-controller.js --agent-table MODE AGENT
  *     Prints the LLM, provider, and effort the agent table holds for a
  *     session in MODE on AGENT, one NAME=value line each, for the session
@@ -142,10 +154,10 @@ const plan = require('./sprint-plan.js');
 const LABELS = { halt: 'sprint-halt', planChange: 'plan-change', complete: 'sprint-complete', dashboard: 'sprint-dashboard' };
 const SESSION_WORKFLOW = 'sprint-session.yml';
 const BUMP_WORKFLOW = 'bump-version.yml';
-const MODES = ['run', 'retry', 'conflict', 'replan'];
+const MODES = ['run', 'retry', 'conflict', 'replan', 'retro'];
 
 // The agent table: one row per agent and kind of work, planning for a replan
-// and coding for every other mode. The session workflow reads a session's
+// and a retro session, and coding for every other mode. The session workflow reads a session's
 // LLM, provider, and effort from its row, and the sprint dashboard's caption
 // shows each row. llm is the name the agent's command takes; for opencode,
 // opencode.json defines it under the provider. Claude Code's command-line
@@ -158,7 +170,7 @@ const AGENT_TABLE = [
   { agent: 'opencode', name: 'opencode', work: 'coding', llm: 'deepseek-ai/DeepSeek-V4.1-Flash-1017', provider: 'deepinfra', effort: 'high' },
 ];
 const AGENTS = [...new Set(AGENT_TABLE.map((row) => row.agent))];
-const workOf = (mode) => (mode === 'replan' ? 'planning' : 'coding');
+const workOf = (mode) => (['replan', 'retro'].includes(mode) ? 'planning' : 'coding');
 const rowIndex = (mode, agent) => AGENT_TABLE.findIndex((row) => row.agent === agent && row.work === workOf(mode));
 
 function agentOf(tasks, mode, taskId) {
@@ -303,6 +315,22 @@ function sessionLine(stats, mode, maxTurns) {
   return `Sprint session in ${mode} mode: ${stats.num_turns} of ${maxTurns} turns, ${elapsedText(Math.max(stats.duration_ms, 60000))}${ran}${capped}.`;
 }
 
+// The facts of a sprint's log: its final sprint dashboard, then one line for
+// each session but a retro session, in start order, with the session line
+// of the numbers its run saved. The turn cap is today's: the saved numbers
+// hold none.
+function logFacts(slug, dashboardBody, runs, statsOf, maxTurns) {
+  const lines = runs.map((r) => ({ r, run: parseRunTitle(r.displayTitle, slug) }))
+    .filter(({ run }) => run && run.mode !== 'retro')
+    .sort((a, b) => Date.parse(a.r.createdAt) - Date.parse(b.r.createdAt))
+    .map(({ r, run }) => {
+      const name = run.mode === 'replan' ? `replan to v${run.planVersion}` : `${run.mode} ${run.task} v${run.planVersion}`;
+      const line = sessionLine(statsOf(r.databaseId), run.mode, maxTurns) || 'The run saved no numbers.';
+      return `- [${name}](${r.url}), ${r.conclusion === 'success' ? 'published' : 'published nothing'}: ${line}`;
+    });
+  return ['', '# Sprint Log', '', '## Sprint dashboard', '', (dashboardBody || '').replace(/\r\n/g, '\n').trim(), '', '## Session lines', '', ...lines, ''].join('\n');
+}
+
 function readSessionStats(out) {
   try {
     return JSON.parse(fs.readFileSync(path.join(out, 'session-stats.json'), 'utf8'));
@@ -363,7 +391,7 @@ function tasksTable(rows, totals) {
     '',
     'Agent time: the total length of the sessions\' workflow runs.',
     '',
-    `${AGENT_TABLE.map((row) => `${row.name} runs \`${row.llm}\` at ${row.effort} effort for ${row.work === 'planning' ? 'replans' : 'tasks'}`).join('; ')}.`,
+    `${AGENT_TABLE.map((row) => `${row.name} runs \`${row.llm}\` at ${row.effort} effort for ${row.work === 'planning' ? 'replans and the retro session' : 'tasks'}`).join('; ')}.`,
     '',
   ];
 }
@@ -446,8 +474,13 @@ function decide(s, caps = CAPS) {
   } else if ((s.dashboard.body || '').replace(/\r\n/g, '\n') !== body || s.dashboard.state !== state) {
     actions.push({ kind: 'patch-dashboard', body, state });
   }
+  // The retro session starts after the sprint-complete label, so a failed
+  // start never starts a second end bump; a person starts it again.
   if (complete) {
-    actions.push({ kind: 'complete', minor: s.merged.some((p) => p.labels.includes('minor')), since: s.startSha });
+    actions.push(
+      { kind: 'complete', minor: s.merged.some((p) => p.labels.includes('minor')), since: s.startSha },
+      { kind: 'dispatch', mode: 'retro', task: '', agent: agentOf(s.tasks, 'retro', ''), planVersion: s.planVersion, branch: `docs/${s.slug}-sprint-log` },
+    );
   }
   return actions;
 }
@@ -891,13 +924,14 @@ async function postNoChange(gh, slug, task, planVersion, mode, out) {
 }
 
 // The sprint's session runs since startTime, each published when it
-// concluded success, with its start and its last update.
+// concluded success, with its start and its last update. A retro session
+// runs once its sprint has ended, so it counts toward nothing.
 async function sessionRuns(gh, slug, startTime) {
   const created = encodeURIComponent(`>=${new Date(startTime).toISOString()}`);
   const listed = await readPages(gh, `actions/workflows/${SESSION_WORKFLOW}/runs?created=${created}`, 'session runs', 'workflow_runs');
   return listed.flatMap((r) => {
     const run = parseRunTitle(r.display_title, slug);
-    if (!run) return [];
+    if (!run || run.mode === 'retro') return [];
     return [{
       ...run, active: r.status !== 'completed', created: Date.parse(r.created_at), started: Date.parse(r.run_started_at || r.created_at), ended: Date.parse(r.updated_at),
       published: r.conclusion === 'success', url: r.html_url,
@@ -935,13 +969,14 @@ async function readState(gh, slug, files, appSlug) {
 // ones on the same target. A dispatch onto a branch whose close failed would
 // push onto the open pull request. The sprint-complete label ends the passes
 // for its sprint, so after a failed dashboard write the pass skips it, and
-// the next pass writes the dashboard and adds it. The pass still exits 2, so
+// the next pass writes the dashboard and adds it, and the retro session
+// starts after it. The pass still exits 2, so
 // the failed run shows in the Actions tab. s.issue holds the sprint
 // dashboard's number, or null until an action opens it.
 async function act(gh, s, actions) {
   let failed = 0;
   const blocked = new Set();
-  const sprintEnd = (a) => a.kind === 'complete' || a.kind.endsWith('-dashboard');
+  const sprintEnd = (a) => a.kind === 'complete' || a.kind.endsWith('-dashboard') || a.mode === 'retro';
   const targets = (a) => [a.branch, a.number && `#${a.number}`, sprintEnd(a) && 'sprint end'].filter(Boolean);
   for (const a of actions) {
     console.log(JSON.stringify(a));
@@ -1068,6 +1103,12 @@ async function main(argv) {
     console.log(agentTableLines(argv[1], argv[2]).join('\n'));
     return 0;
   }
+  if (argv.length === 4 && argv[0] === '--log-facts') {
+    const read = (file) => JSON.parse(fs.readFileSync(path.join(argv[2], file), 'utf8'));
+    const statsOf = (id) => readSessionStats(path.join(argv[2], 'runs', String(id)));
+    process.stdout.write(logFacts(argv[1], read('dashboard.json').body, read('runs.json'), statsOf, argv[3]));
+    return 0;
+  }
   const { GH_TOKEN, GITHUB_REPOSITORY } = process.env;
   if (!GH_TOKEN || !GITHUB_REPOSITORY) throw new plan.CannotRun('GH_TOKEN and GITHUB_REPOSITORY must be set');
   const gh = github(GH_TOKEN, GITHUB_REPOSITORY);
@@ -1097,7 +1138,7 @@ async function main(argv) {
     if (line) console.log(line);
     return 0;
   }
-  throw new plan.CannotRun('usage: sprint-controller.js [--active [TIME] | --new-sprint BASE HEAD | --usage-limit SLUG OUT | --plan-change SLUG TASK SUMMARY BODY | --no-change SLUG TASK PLAN_VERSION MODE OUT | --session-line MODE MAX_TURNS OUT | --dashboard SLUG | --agent-table MODE AGENT]');
+  throw new plan.CannotRun('usage: sprint-controller.js [--active [TIME] | --new-sprint BASE HEAD | --usage-limit SLUG OUT | --plan-change SLUG TASK SUMMARY BODY | --no-change SLUG TASK PLAN_VERSION MODE OUT | --session-line MODE MAX_TURNS OUT | --dashboard SLUG | --log-facts SLUG OUT MAX_TURNS | --agent-table MODE AGENT]');
 }
 
 if (require.main === module) {
@@ -1110,4 +1151,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { decide, act, DASHBOARD_FILLS, elapsedText, pullOf, halt, activeSprints, sprintIssue, readHalts, checkNewSprint, manualTests, parseRunTitle, mergedSince, readOpen, noChangeLine, parseNoChange, readNoChange, postNoChange, planChangeAction, sessionRuns, fiveHourReset, usageLimitBody, readUsageLimit, sessionLine, PageFull, CAPS, AGENTS, AGENT_TABLE };
+module.exports = { decide, act, DASHBOARD_FILLS, elapsedText, pullOf, halt, activeSprints, sprintIssue, readHalts, checkNewSprint, manualTests, parseRunTitle, mergedSince, readOpen, noChangeLine, parseNoChange, readNoChange, postNoChange, planChangeAction, sessionRuns, fiveHourReset, usageLimitBody, readUsageLimit, sessionLine, logFacts, PageFull, CAPS, AGENTS, AGENT_TABLE };
