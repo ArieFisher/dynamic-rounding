@@ -40,7 +40,7 @@ scratch_repo() {
   git -C "$scratch" config user.name 'check test'
   git -C "$scratch" config commit.gpgsign false
 
-  mkdir -p "$scratch/scripts" "$scratch/docs/sprint-logs"
+  mkdir -p "$scratch/scripts" "$scratch/docs/research"
   cp "$CHECK" "$scratch/scripts/check-vocab.sh"
   cp "$VOCAB" "$scratch/docs/vocabulary.md"
   printf '# scratch\n' > "$scratch/README.md"
@@ -153,10 +153,10 @@ expect_block "retired synonym in a living document" docs/design.md   'The table 
 expect_block "'the entire range' is blocked"        README.md        'This rounds the entire range at once.'
 expect_block "'the pill' is blocked"                docs/notes.md    'Click the pill to toggle.'
 expect_line  "clean added line prints the pass line" docs/design.md 'The table pillbox turns rounding on.' 'check-vocab: passed.'
-expect_line  "only an exempt file prints the no-lines line" docs/sprint-logs/old-log.md 'Anything.' 'check-vocab: no lines to check.'
+expect_line  "only an exempt file prints the no-lines line" docs/research/old-log.md 'Anything.' 'check-vocab: no lines to check.'
 expect_pass  "canonical prose passes"               docs/design.md   'The table pillbox turns rounding on for the dataset.'
 expect_pass  "allowed sense passes"                 docs/design.md   'A blank range expression covers the whole table; offsets outside the range throw.'
-expect_pass  "record path exempt"                   docs/sprint-logs/old-log.md 'The table toggle was renamed later.'
+expect_pass  "record path exempt"                   docs/research/old-log.md 'The table toggle was renamed later.'
 expect_block "code comment caught"                  chrome-extension/sidebar.js '// The main switch turns the table off.'
 expect_block "test name caught"                     chrome-extension/tests/pillbox-tests.js "eq('the pill toggles the table', a, b);"
 expect_block "non-markdown text file caught"        scripts/notes.txt 'the table toggle lives here'
@@ -291,11 +291,11 @@ fi
 # A file moved out of an exempt path into a living one reads as all-new prose,
 # so a retired synonym the record held blocks the move, in either mode.
 scratch_repo dir
-printf 'The table toggle turns rounding on.\n' > "$dir/docs/sprint-logs/old.md"
-git -C "$dir" add docs/sprint-logs/old.md
+printf 'The table toggle turns rounding on.\n' > "$dir/docs/research/old.md"
+git -C "$dir" add docs/research/old.md
 git -C "$dir" commit -qm record
 base=$(git -C "$dir" rev-parse HEAD)
-git -C "$dir" mv docs/sprint-logs/old.md docs/promoted.md
+git -C "$dir" mv docs/research/old.md docs/promoted.md
 if (cd "$dir" && scripts/check-vocab.sh --staged >/dev/null 2>&1); then
   record fail "a rename out of an exempt path is caught by --staged (check passed it)"
 else
