@@ -119,21 +119,21 @@ jobs:
           printf '%s' "$PROMPT" > "$RUNNER_TEMP/prompt.md"
           echo "start=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
-      # The session reads no GitHub, so this step writes what it needs into
-      # its output folder: the failed check logs of the branch's head commit
-      # for a retry, and the open plan-change issues for a replan. For a
-      # retrospective session it writes the sprint dashboard with its
-      # comments, the sprint's plan-change issues, its task and replan pull
-      # requests with their comments, and the open follow-up issues; for each
-      # earlier session run of the sprint, the list of runs, the run's saved
-      # output folder but its bundle, and for a run that published nothing,
-      # the last 400 lines of its session job's log. It then commits the facts
-      # of the sprint's log, so the session writes judgement alone, and fails
-      # when sprint.md already holds a log. Each list reads at most 200
-      # items, and the run list 500 runs: a sprint makes at most 3 tries a
-      # task and 3 replans, so a sprint of a few dozen tasks fits (estimate).
-      # A step with no shell set runs without pipefail, so the branch sets it:
-      # a failed read must fail the run, not leave an empty file.
+      # The session reads no GitHub, so this step writes what it needs into its
+      # output folder: the failed check logs of the branch's head commit for a
+      # retry, and the open plan-change issues for a replan. For a retrospective
+      # session it writes the sprint dashboard with its comments, the sprint's
+      # plan-change issues, its task and replan pull requests with their
+      # comments, and the open follow-up issues; for each earlier session run of
+      # the sprint, the list of runs, the run's saved output folder but its
+      # bundle, and for a run that published nothing, the last 400 lines of its
+      # session job's log. It then commits the facts of the sprint's log, so the
+      # session writes judgement alone, and fails when sprint.md already holds a
+      # log line, inside a code fence or not. Each list reads at most 200 items,
+      # and the run list 500 runs: a sprint makes at most 3 tries a task and 3
+      # replans, so a sprint of a few dozen tasks fits (estimate).
+      # A step with no shell set runs without pipefail, so the branch sets it: a
+      # failed read must fail the run, not leave an empty file.
       - name: Gather GitHub context
         env:
           GH_TOKEN: ${{ github.token }}
@@ -262,9 +262,8 @@ jobs:
       # the publish job halts the sprint, and the end of the halt restarts
       # the try and session counts. A retrospective session's sprint has
       # ended, so its run fails and halts nothing. The sprint controller
-      # halts the sprint
-      # for any other failure that repeats; the comment on CAPS in
-      # scripts/sprint-controller.js holds when.
+      # halts the sprint for any other failure that repeats; the comment on
+      # CAPS in scripts/sprint-controller.js holds when.
       # Claude Code's headless documentation, read on 2026-12-09, holds no
       # exit code or output field for the usage limit and says a failure
       # inside a run prints as the result on standard output, so this step
@@ -384,7 +383,20 @@ jobs:
           fi
           # A retrospective session runs after its sprint ended, and the next
           # sprint's passes read every open plan-change issue, so it opens
-          # none, and it publishes only a change to its sprint's sprint.md.
+          # none. It publishes a log alone: a commit that changes its
+          # sprint's sprint.md and no other file, and pull request text,
+          # checked before any follow-up issue opens.
+          if [ "$MODE" = retro ]; then
+            if [ ! -f "$OUT/work.bundle" ] || [ ! -f "$OUT/pull-request.md" ]; then
+              echo "The retrospective session wrote no commit or no pull request text, so nothing is published."
+              exit 0
+            fi
+            git fetch -q "$OUT/work.bundle" HEAD
+            if [ -n "$(git diff --name-only --no-renames "origin/main...FETCH_HEAD" -- . ":!docs/sprint-plans/$SPRINT/sprint.md")" ]; then
+              echo "The retrospective session changed a file other than its sprint's sprint.md, so nothing is published."
+              exit 0
+            fi
+          fi
           if [ -f "$OUT/plan-change.md" ] && [ "$MODE" != retro ]; then
             node scripts/sprint-controller.js --plan-change "$SPRINT" "$TASK" "$(head -n 1 "$OUT/plan-change.md")" \
               "$(tail -n +2 "$OUT/plan-change.md")"
@@ -421,10 +433,6 @@ jobs:
           # Claude Code or Antigravity session runs the hook script.
           # opencode's documentation, read on 2026-12-11, states that a
           # project configuration overrides the runner's own.
-          if [ "$MODE" = retro ] && [ -n "$(git diff --name-only --no-renames "origin/main...$WORK" -- . ":!docs/sprint-plans/$SPRINT/sprint.md")" ]; then
-            echo "The retrospective session changed a file other than its sprint's sprint.md, so nothing is published."
-            exit 0
-          fi
           PROTECTED=(.github/ .claude/ .agents/ .agent/ opencode.json opencode.jsonc .opencode/
             scripts/secret-command-guard.sh scripts/sprint-controller.js scripts/sprint-plan.js
             scripts/bump-versions.py scripts/build-sheets.js)

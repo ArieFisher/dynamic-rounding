@@ -795,8 +795,9 @@ const publishStep = workflowStep('Publish the session\'s work');
 if (!publishStep) {
   fail('session workflow publish step: found', 'no step of that name with a run script');
 } else {
-  // gh also writes the body of the pull request it opens into the output folder.
-  const ghStub = (mergeFails) => `#!/bin/sh\ncase "$1 $2" in\n"pr merge") exit ${mergeFails ? 1 : 0} ;;\n"pr create") while [ $# -gt 0 ]; do [ "$1" = --body ] && printf %s "$2" > "$RUNNER_TEMP/sprint-out/body"; shift; done ;;\nesac\necho https://github.com/o/r/pull/7\n`;
+  // gh also writes the body of the pull request it opens into the output
+  // folder, and records an issue it opens as a file.
+  const ghStub = (mergeFails) => `#!/bin/sh\ncase "$1 $2" in\n"pr merge") exit ${mergeFails ? 1 : 0} ;;\n"issue create") touch "$RUNNER_TEMP/sprint-out/issued" ;;\n"pr create") while [ $# -gt 0 ]; do [ "$1" = --body ] && printf %s "$2" > "$RUNNER_TEMP/sprint-out/body"; shift; done ;;\nesac\necho https://github.com/o/r/pull/7\n`;
   // The controller's --plan-change, --dashboard, and --usage-limit commands
   // would call GitHub; the stub records a halt as a file.
   // git diff --name-only lists the files in CHANGED.
@@ -820,8 +821,12 @@ if (!publishStep) {
   }
   expectEqual('retrospective that wrote a plan change and no commit: not published',
     publish('retro', ['plan-change.md']).outputs, '');
-  expectEqual('retrospective that changed a file besides its sprint.md: not published',
-    publish('retro', ['work.bundle', 'pull-request.md'], { changed: '.agents/skills/sprint-session/SKILL.md\n' }).outputs, '');
+  const rejected = publish('retro', ['work.bundle', 'pull-request.md', 'follow-up-1.md'], { changed: '.agents/skills/sprint-session/SKILL.md\n' });
+  expectEqual('retrospective that changed a file besides its sprint.md: not published, no follow-up issue opened',
+    [rejected.outputs, 'issued' in rejected.left], ['', false]);
+  const accepted = publish('retro', ['work.bundle', 'pull-request.md', 'follow-up-1.md']);
+  expectEqual('retrospective that changed its sprint.md alone: published, its follow-up issue opened',
+    [accepted.outputs, 'issued' in accepted.left], ['published=true\n', true]);
   const halted = (mode) => {
     const ran = publish(mode, ['usage-limit.txt']);
     return [ran.outputs, 'halted' in ran.left];
