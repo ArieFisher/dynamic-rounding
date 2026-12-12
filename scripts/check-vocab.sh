@@ -88,12 +88,12 @@ while IFS= read -r loaded; do
   RETIRED_PATTERNS+=("$loaded")
 done <<< "$patterns_text"
 
-# Paths the check skips: historical records (sprint plans, sprint logs, research
+# Paths the check skips: historical records (sprint plans and logs, research
 # notes, the changelog), the vocabulary itself, which names the retired
 # synonyms, and this check and its self-test, whose canary and cases spell them
 # out on purpose. When a historical record moves out of these paths, extend this
 # list to cover its new path instead of rewriting the record.
-EXEMPT_PATHS='^docs/sprint-logs/|^docs/sprint-plans/|^docs/research/|^js/CHANGELOG\.md$|^docs/vocabulary\.md$|^scripts/check-vocab(-test)?\.sh$'
+EXEMPT_PATHS='^docs/sprint-plans/|^docs/research/|^js/CHANGELOG\.md$|^docs/vocabulary\.md$|^scripts/check-vocab(-test)?\.sh$'
 
 # --------------------------------------------------------------------------
 # Preflight
