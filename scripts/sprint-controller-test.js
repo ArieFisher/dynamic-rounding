@@ -19,7 +19,7 @@ const path = require('path');
 
 const {
   decide, act, DASHBOARD_FILLS, elapsedText, pullOf, halt, activeSprints, sprintIssue, readHalts, checkNewSprint, manualTests, parseRunTitle, mergedSince, readOpen,
-  noChangeLine, parseNoChange, readNoChange, postNoChange, planChangeAction, sessionRuns, fiveHourReset, usageLimitBody, readUsageLimit, sessionLine, PageFull, CAPS, AGENTS, AGENT_TABLE,
+  noChangeLine, parseNoChange, readNoChange, postNoChange, planChangeAction, sessionRuns, retroContext, fiveHourReset, usageLimitBody, readUsageLimit, sessionLine, PageFull, CAPS, AGENTS, AGENT_TABLE,
 } = require('./sprint-controller.js');
 
 const WORKFLOWS = path.join(__dirname, '..', '.github', 'workflows');
@@ -207,7 +207,7 @@ const PASS_CASES = [
     state({ planChangeOpen: true, runs: runs(3, '-', 'replan') }), ['halt']],
   ['task at its try cap before another ready task: plan-change issue, no dispatch',
     state({ tasks: [task('a'), task('b')], runs: runs(3, 'a', 'run', { published: true }) }), ['plan-change Plan change: s/a']],
-  ['every task done: sprint complete with the minor label of any merged pull request',
+  ['every task done: sprint complete with the minor label of any merged pull request, then the retrospective session',
     state({
       tasks: [task('a'), task('b')],
       merged: [
@@ -216,14 +216,14 @@ const PASS_CASES = [
         merged('docs/other', { labels: ['minor'], body: '## Manual tests\n\n- [ ] Not a task.\n' }),
       ],
     }),
-    ['complete minor=true']],
+    ['complete minor=true', 'dispatch retro - docs/s-sprint-log']],
   ['no-change result at the task\'s plan version: task done, dependent dispatched',
     state({ tasks: [task('a'), task('b', { dependsOn: ['a'] })], noChange: [noChange('a')] }), [`dispatch run b ${B1}`]],
   ['no-change result at an older plan version: task runs again',
     state({ tasks: [task('a', { planVersion: 2 })], planVersion: 2, noChange: [noChange('a')] }), ['dispatch run a feature/s-a-v2']],
   ['no-change result for a task not in the plan: nothing done', state({ noChange: [noChange('z')] }), [`dispatch run a ${A1}`]],
-  ['every task done, one by a no-change result: sprint complete',
-    state({ tasks: [task('a'), task('b')], merged: [merged(A1)], noChange: [noChange('b')] }), ['complete minor=false']],
+  ['every task done, one by a no-change result: sprint complete, then the retrospective session',
+    state({ tasks: [task('a'), task('b')], merged: [merged(A1)], noChange: [noChange('b')] }), ['complete minor=false', 'dispatch retro - docs/s-sprint-log']],
   ['every task done while halted: sprint not complete', state({ merged: [merged(A1)], halt: PERSON_HALT }), []],
 ];
 
@@ -243,6 +243,7 @@ const AGENT_CASES = [
   ['conflict of the second task: opencode',
     state({ tasks: [task('a'), task('b')], merged: [merged(A1)], open: [pull(B1, { mergeableState: 'dirty' })] }), ['conflict b opencode']],
   ['replan: claude', state({ planChangeOpen: true, runs: [run('a', 'run', { active: true })] }), ['replan - claude']],
+  ['retrospective session: claude', state({ merged: [merged(A1)] }), ['retro - claude']],
 ];
 for (const [name, s, expected] of AGENT_CASES) {
   expectEqual(name, decide(s).filter((a) => a.kind === 'dispatch').map((a) => `${a.mode} ${a.task || '-'} ${a.agent}`), expected);
@@ -339,6 +340,33 @@ for (const [name, text, expected] of SESSION_COMMAND_CASES) {
   });
   fs.rmSync(out, { recursive: true });
   expectEqual(name, printed, expected);
+}
+
+// ## Facts of a sprint's log
+// The command reads a retrospective session's output folder: the sprint
+// dashboard, the session runs as --retro-context writes them, and each run's
+// saved output.
+{
+  const out = fs.mkdtempSync(path.join(os.tmpdir(), 'sprint-log-facts-'));
+  fs.writeFileSync(path.join(out, 'dashboard.json'), JSON.stringify({ body: '> [!TIP]\r\n> **Complete**\r\n', comments: [] }));
+  fs.writeFileSync(path.join(out, 'runs.json'), JSON.stringify([
+    run('-', 'replan', { id: 4, planVersion: 2, created: 40, published: true, url: 'https://x.test/runs/4' }),
+    run('a', 'run', { id: 2, agent: 'opencode', created: 31, url: 'https://x.test/runs/2' }),
+    run('a', 'run', { id: 1, created: 30, published: true, url: 'https://x.test/runs/1' }),
+  ]));
+  for (const id of [1, 4]) {
+    fs.mkdirSync(path.join(out, 'runs', String(id)), { recursive: true });
+    fs.writeFileSync(path.join(out, 'runs', String(id), 'session-stats.json'), JSON.stringify({ subtype: 'success', num_turns: id, duration_ms: 3 * MINUTE }));
+  }
+  const printed = childProcess.execFileSync(process.execPath, [path.join(__dirname, 'sprint-controller.js'), '--log-facts', out, '120'], { env: { PATH: process.env.PATH }, encoding: 'utf8' });
+  fs.rmSync(out, { recursive: true });
+  expectEqual('log facts: the log line, the dashboard, then each session in start order with its session line', printed, [
+    '', '# Sprint Log', '', '## Sprint dashboard', '', '> [!TIP]', '> **Complete**', '', '## Session lines', '',
+    '- [run a v1](https://x.test/runs/1), published: Sprint session in run mode: 1 of 120 turns, 3m.',
+    '- [run a v1](https://x.test/runs/2), published nothing: The run saved no numbers.',
+    '- [replan to v2](https://x.test/runs/4), published: Sprint session in replan mode: 4 of 120 turns, 3m.',
+    '',
+  ].join('\n'));
 }
 
 // ## Reset time read from a usage-limit halt comment
@@ -515,7 +543,7 @@ expectEqual('two tasks, one merged after a failed try and one this pass starts: 
     '',
     'Agent time: the total length of the sessions\' workflow runs.',
     '',
-    'Claude Code runs `opus` at medium effort for tasks; Claude Code runs `opus` at high effort for replans; opencode runs `deepseek-ai/DeepSeek-V4.1-Flash-1017` at high effort for tasks.',
+    'Claude Code runs `opus` at medium effort for tasks; Claude Code runs `opus` at high effort for replans and the retrospective session; opencode runs `deepseek-ai/DeepSeek-V4.1-Flash-1017` at high effort for tasks.',
     '',
     `Plan: [sprint.md](${FILES}/sprint.md)`,
     '',
@@ -600,6 +628,8 @@ if (!runName) {
       { mode: 'retry', task: 'a-b', planVersion: 2, agent: 'opencode' }],
     ['replan run with no task: dash', fill({ sprint: 's', mode: 'replan', task: '', plan_version: '3', agent: 'claude' }), 's',
       { mode: 'replan', task: '-', planVersion: 3, agent: 'claude' }],
+    ['retrospective run with no task: dash', fill({ sprint: 's', mode: 'retro', task: '', plan_version: '2', agent: 'claude' }), 's',
+      { mode: 'retro', task: '-', planVersion: 2, agent: 'claude' }],
     ['run started before the agent input: Claude Code', 'sprint s run a v1', 's', { mode: 'run', task: 'a', planVersion: 1, agent: 'claude' }],
     ['other sprint: null', fill({ sprint: 't', mode: 'run', task: 'a', plan_version: '1', agent: 'claude' }), 's', null],
     ['unknown mode: null', 'sprint s fix a v1 claude', 's', null],
@@ -762,15 +792,18 @@ const publishStep = workflowStep('Publish the session\'s work');
 if (!publishStep) {
   fail('session workflow publish step: found', 'no step of that name with a run script');
 } else {
-  // gh also writes the body of the pull request it opens into the output folder.
-  const ghStub = (mergeFails) => `#!/bin/sh\ncase "$1 $2" in\n"pr merge") exit ${mergeFails ? 1 : 0} ;;\n"pr create") while [ $# -gt 0 ]; do [ "$1" = --body ] && printf %s "$2" > "$RUNNER_TEMP/sprint-out/body"; shift; done ;;\nesac\necho https://github.com/o/r/pull/7\n`;
-  // The controller's --plan-change and --dashboard commands would call GitHub.
-  const publish = (mode, outFiles, { mergeFails = false, dashboard = 'exit 2' } = {}) => runStep(publishStep, {
-    'bin/git': '#!/bin/sh\n[ "$1" = rev-parse ] && echo abc123\nexit 0\n',
+  // gh also writes the body of the pull request it opens into the output
+  // folder, and records an issue it opens as a file.
+  const ghStub = (mergeFails) => `#!/bin/sh\ncase "$1 $2" in\n"pr merge") exit ${mergeFails ? 1 : 0} ;;\n"issue create") touch "$RUNNER_TEMP/sprint-out/issued" ;;\n"pr create") while [ $# -gt 0 ]; do [ "$1" = --body ] && printf %s "$2" > "$RUNNER_TEMP/sprint-out/body"; shift; done ;;\nesac\necho https://github.com/o/r/pull/7\n`;
+  // The controller's --plan-change, --dashboard, and --usage-limit commands
+  // would call GitHub; the stub records a halt as a file.
+  // git diff --name-only lists the files in CHANGED.
+  const publish = (mode, outFiles, { mergeFails = false, dashboard = 'exit 2', changed = '' } = {}) => runStep(publishStep, {
+    'bin/git': '#!/bin/sh\n[ "$1" = rev-parse ] && echo abc123\n[ "$1 $2" = "diff --name-only" ] && printf %s "$CHANGED"\nexit 0\n',
     'bin/gh': ghStub(mergeFails),
-    'bin/node': `#!/bin/sh\n[ "$2" = --plan-change ] && exit 0\n[ "$2" = --dashboard ] && { ${dashboard}; exit 0; }\nexec "${process.execPath}" "$@"\n`,
+    'bin/node': `#!/bin/sh\n[ "$2" = --plan-change ] && exit 0\n[ "$2" = --usage-limit ] && { touch "$RUNNER_TEMP/sprint-out/halted"; exit 0; }\n[ "$2" = --dashboard ] && { ${dashboard}; exit 0; }\nexec "${process.execPath}" "$@"\n`,
     ...Object.fromEntries(outFiles.map((f) => [`sprint-out/${f}`, f === 'pull-request.md' ? 'Title\n\nBody.\n' : ''])),
-  }, { MODE: mode, BRANCH: A1, SPRINT: 's', TASK: 'a', PLAN_VERSION: '1', START: 'abc123', MAX_TURNS: '80', GH_TOKEN: 'unused', GITHUB_REPOSITORY: 'o/r' });
+  }, { MODE: mode, BRANCH: A1, SPRINT: 's', TASK: 'a', PLAN_VERSION: '1', START: 'abc123', MAX_TURNS: '80', GH_TOKEN: 'unused', GITHUB_REPOSITORY: 'o/r', CHANGED: changed });
   const PUBLISHED_CASES = [
     ['run with a pull request: published', 'run', ['work.bundle', 'pull-request.md'], false, 'published=true\n'],
     ['run whose auto-merge call fails after the pull request opens: published', 'run', ['work.bundle', 'pull-request.md'], true, 'published=true\n'],
@@ -778,10 +811,25 @@ if (!publishStep) {
     ['run with commits and no pull request text: not published', 'run', ['work.bundle'], false, ''],
     ['retry with no commit: not published', 'retry', [], false, ''],
     ['run that wrote a plan change and no commit: published', 'run', ['plan-change.md'], false, 'published=true\n'],
+    ['retrospective with a pull request: published', 'retro', ['work.bundle', 'pull-request.md'], false, 'published=true\n'],
   ];
   for (const [name, mode, outFiles, mergeFails, expected] of PUBLISHED_CASES) {
     expectEqual(name, publish(mode, outFiles, { mergeFails }).outputs, expected);
   }
+  expectEqual('retrospective that wrote a plan change and no commit: not published',
+    publish('retro', ['plan-change.md']).outputs, '');
+  const rejected = publish('retro', ['work.bundle', 'pull-request.md', 'follow-up-1.md'], { changed: '.agents/skills/sprint-session/SKILL.md\n' });
+  expectEqual('retrospective that changed a file besides its sprint.md: not published, no follow-up issue opened',
+    [rejected.outputs, 'issued' in rejected.left], ['', false]);
+  const accepted = publish('retro', ['work.bundle', 'pull-request.md', 'follow-up-1.md']);
+  expectEqual('retrospective that changed its sprint.md alone: published, its follow-up issue opened',
+    [accepted.outputs, 'issued' in accepted.left], ['published=true\n', true]);
+  const halted = (mode) => {
+    const ran = publish(mode, ['usage-limit.txt']);
+    return [ran.outputs, 'halted' in ran.left];
+  };
+  expectEqual('run stopped on the usage limit: not published, sprint halted', halted('run'), ['', true]);
+  expectEqual('retrospective session stopped on the usage limit: not published, no halt', halted('retro'), ['', false]);
   const bodyOf = (dashboard) => publish('run', ['work.bundle', 'pull-request.md'], { dashboard }).left.body;
   expectEqual('run pull request with a sprint dashboard: its body ends with the sprint line', bodyOf('echo 12'), '\nBody.\n\nSprint: #12');
   expectEqual('run pull request whose dashboard lookup fails: its body alone', bodyOf('exit 2'), '\nBody.');
@@ -830,6 +878,7 @@ const AGENT_TABLE_CASES = [
   ['run on Claude Code: opus at medium effort', 'run', 'claude', 0, 'LLM=opus\nPROVIDER=anthropic\nEFFORT=medium\n'],
   ['retry on Claude Code: opus at medium effort', 'retry', 'claude', 0, 'LLM=opus\nPROVIDER=anthropic\nEFFORT=medium\n'],
   ['replan on Claude Code: opus at high effort', 'replan', 'claude', 0, 'LLM=opus\nPROVIDER=anthropic\nEFFORT=high\n'],
+  ['retrospective on Claude Code: opus at high effort', 'retro', 'claude', 0, 'LLM=opus\nPROVIDER=anthropic\nEFFORT=high\n'],
   ['conflict on opencode: the DeepInfra model at high effort', 'conflict', 'opencode', 0, 'LLM=deepseek-ai/DeepSeek-V4.1-Flash-1017\nPROVIDER=deepinfra\nEFFORT=high\n'],
   ['replan on opencode: no row, nothing printed', 'replan', 'opencode', 2, ''],
   ['unknown agent: no row, nothing printed', 'run', 'other', 2, ''],
@@ -913,6 +962,7 @@ function workflowInputs(file) {
     { kind: 'close', number: 7, branch: A1, comment: 'c' },
     { kind: 'resume', comment: 'r' },
     { kind: 'complete', minor: false, since: 'abc123' },
+    { kind: 'dispatch', mode: 'retro', task: '', agent: 'claude', planVersion: 1, branch: 'docs/s-sprint-log' },
   ]);
   console.log = log;
   const dispatches = gh.calls.filter(([m, p]) => m === 'POST' && p.endsWith('/dispatches'));
@@ -925,6 +975,9 @@ function workflowInputs(file) {
   expectEqual('resume and complete: the sprint-halt label removed, the comment posted, then the bump started and the sprint-complete label added, on the sprint dashboard',
     gh.calls.filter(([, p]) => /issues\/9|bump/.test(p)).map(([m, p, b]) => `${m} ${p} ${b ? JSON.stringify(b.labels || b.body || '') : ''}`),
     ['DELETE issues/9/labels/sprint-halt ', 'POST issues/9/comments "r"', 'POST actions/workflows/bump-version.yml/dispatches ""', 'POST issues/9/labels ["sprint-complete"]']);
+  expectEqual('complete, then the retrospective session: the bump, the sprint-complete label, then the retrospective session started',
+    gh.calls.slice(-3).map(([m, p, b]) => `${m} ${p} ${b.inputs ? b.inputs.mode || 'bump' : b.labels}`),
+    ['POST actions/workflows/bump-version.yml/dispatches bump', 'POST issues/9/labels sprint-complete', 'POST actions/workflows/sprint-session.yml/dispatches retro']);
   expectEqual('complete: no issue opened', gh.calls.filter(([m, p]) => m === 'POST' && p === 'issues'), []);
 
   const rejecting = fakeGitHub();
@@ -974,11 +1027,12 @@ function workflowInputs(file) {
   const lastPassFailures = await act(lastPass, { slug: 's', issue: 9 }, [
     { kind: 'patch-dashboard', body: 'b', state: 'closed' },
     { kind: 'complete', minor: false, since: 'abc123' },
+    { kind: 'dispatch', mode: 'retro', task: '', agent: 'claude', planVersion: 1, branch: 'docs/s-sprint-log' },
   ]);
   console.log = log;
   console.error = error;
-  expectEqual('failed dashboard close: no sprint-complete label and no bump in this pass',
-    [lastPassFailures, lastPass.calls.filter(([m]) => m === 'POST').length], [2, 0]);
+  expectEqual('failed dashboard close: no sprint-complete label, no bump, and no retrospective session in this pass',
+    [lastPassFailures, lastPass.calls.filter(([m]) => m === 'POST').length], [3, 0]);
 
   for (const [name, labelExists, issue, actions, expected, failuresExpected] of DASHBOARD_ACT_CASES) {
     const dashGh = fakeGitHub({ issues: { number: 9 } });
@@ -1117,11 +1171,12 @@ function workflowInputs(file) {
         runAt(3, 'sprint s replan - v2', 'completed', 'cancelled', '2026-12-07T14:32:00Z'),
         runAt(4, 'sprint s run c v1', 'in_progress', null, '2026-12-07T14:33:00Z'),
         runAt(6, 'sprint t run a v1', 'completed', 'success', '2026-12-07T14:34:00Z'),
+        runAt(7, 'sprint s retro - v1 claude', 'completed', 'failure', '2026-12-07T14:35:00Z'),
       ],
     },
   });
   const readRuns = await sessionRuns(runsGh, 's', T);
-  expectEqual('session runs: published from the run\'s success alone; other sprint dropped',
+  expectEqual('session runs: published from the run\'s success alone; other sprint and retrospective session dropped, so neither counts toward a cap',
     readRuns.map((r) => [r.task, r.mode, r.agent, r.active, r.published, r.url]),
     [['a', 'run', 'claude', false, true, 'https://github.com/o/r/actions/runs/1'], ['b', 'run', 'opencode', false, false, 'https://github.com/o/r/actions/runs/2'],
       ['-', 'replan', 'claude', false, false, 'https://github.com/o/r/actions/runs/3'], ['c', 'run', 'claude', true, false, 'https://github.com/o/r/actions/runs/4']]);
@@ -1129,6 +1184,44 @@ function workflowInputs(file) {
   expectEqual('session run: its start and its last update; with no start, its creation',
     readRuns.slice(0, 2).map((r) => [r.started, r.ended]),
     [[Date.parse('2026-12-07T14:30:00Z'), Date.parse('2026-12-07T15:00:00Z')], [Date.parse('2026-12-07T14:31:00Z'), Date.parse('2026-12-07T15:00:00Z')]]);
+
+  // ## Context a retrospective session reads
+  // The sprint started at T, and its one task is a. Pull requests of other
+  // sprints, from forks, or opened before the start, and plan-change issues
+  // of other sprints, are left out.
+  {
+    const since = new Date(T).toISOString();
+    const ownPull = (number, ref, createdAt, fields = {}) => ({
+      number, title: `t${number}`, state: 'closed', merged_at: null, body: 'b', created_at: createdAt, head: { ref, repo: { full_name: 'o/r' } }, ...fields,
+    });
+    const contextGh = fakeGitHub({
+      [`issues?labels=sprint-dashboard&state=all&since=${since}&per_page=100&page=1`]: [{ number: 12, title: 'Sprint: s', html_url: 'https://x.test/12', body: 'd', state: 'closed', labels: [] }],
+      'issues/12/comments?per_page=100&page=1': [comment('sprints[bot]', 'Halted.', '2026-12-07T14:20:00Z', { html_url: 'https://x.test/12#c' })],
+      [runsPage]: (await runsGh.get(runsPage)),
+      'pulls?state=all&sort=created&direction=desc&per_page=100&page=1': [
+        ownPull(20, A1, '2026-12-07T14:10:00Z', { merged_at: '2026-12-07T14:50:00Z' }),
+        ownPull(21, 'plan/s-v2', '2026-12-07T14:05:00Z'),
+        ownPull(22, 'feature/s-x-v1', '2026-12-07T14:04:00Z'),
+        ownPull(23, A1, '2026-12-07T14:03:00Z', { head: { ref: A1, repo: { full_name: 'fork/r' } } }),
+        ownPull(24, 'feature/s-a-v1', '2026-12-07T13:00:00Z'),
+      ],
+      [`issues?labels=plan-change&state=all&since=${since}&per_page=100&page=1`]: [
+        { number: 30, title: 'Plan change: s/a: needs a person', state: 'closed', body: 'p' },
+        { number: 31, title: 'Plan change: s-x/a', state: 'open', body: 'q' },
+      ],
+      'issues?labels=follow-up&state=open&per_page=100&page=1': [{ number: 40, title: '[follow-up] One', body: 'f' }],
+    });
+    const context = await retroContext(contextGh, 's', T, new Set(['a']));
+    expectEqual('retrospective context: one file for each thing the session reads', Object.keys(context),
+      ['dashboard.json', 'runs.json', 'pull-requests.json', 'plan-change-issues.json', 'follow-up-issues.json']);
+    expectEqual('retrospective context: the sprint dashboard with its comments',
+      context['dashboard.json'], { number: 12, url: 'https://x.test/12', body: 'd', comments: [{ body: 'Halted.', created: '2026-12-07T14:20:00.000Z', url: 'https://x.test/12#c' }] });
+    expectEqual('retrospective context: the session runs a pass reads, each with its run id', context['runs.json'].map((r) => r.id), [1, 2, 3, 4]);
+    expectEqual('retrospective context: the task and replan pull requests opened since the sprint started',
+      context['pull-requests.json'].map((p) => [p.number, p.head, p.merged]), [[20, A1, true], [21, 'plan/s-v2', false]]);
+    expectEqual('retrospective context: the sprint\'s plan-change issues', context['plan-change-issues.json'].map((i) => i.number), [30]);
+    expectEqual('retrospective context: the open follow-up issues', context['follow-up-issues.json'], [{ number: 40, title: '[follow-up] One', body: 'f' }]);
+  }
 
   // ## No-change results read from the plan pull request
   const commentsGh = fakeGitHub({

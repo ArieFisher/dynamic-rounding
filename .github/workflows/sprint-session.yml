@@ -1,11 +1,12 @@
 name: Sprint session
 
-# One headless session, on Claude Code or opencode, for one task or one
-# replan of a sprint. Only the sprint controller starts it, and the header
-# comment of scripts/sprint-controller.js holds which agent runs each
-# session, and the agent table in that script its LLM, provider, and
-# effort. scripts/sprint-controller-test.js checks that the sprint
-# controller reads this run-name back.
+# One headless session, on Claude Code or opencode, for one task, one replan,
+# or the retrospective session of a sprint. Only the sprint controller starts
+# it, or a person starts a retrospective session again, and the header comment
+# of scripts/sprint-controller.js holds which agent runs each session, and the
+# agent table in that script its LLM, provider, and effort.
+# scripts/sprint-controller-test.js checks that the sprint controller reads
+# this run-name back.
 run-name: sprint ${{ inputs.sprint }} ${{ inputs.mode }} ${{ inputs.task || '-' }} v${{ inputs.plan_version }} ${{ inputs.agent }}
 
 on:
@@ -15,10 +16,10 @@ on:
         description: Sprint folder name under docs/sprint-plans/
         required: true
       mode:
-        description: run, retry, conflict, or replan
+        description: run, retry, conflict, replan, or retro
         required: true
       task:
-        description: Task id; empty for a replan
+        description: Task id; empty for a replan or a retrospective session
         required: false
         default: ''
       agent:
@@ -36,6 +37,7 @@ permissions:
   contents: read
   actions: read
   issues: read
+  pull-requests: read
 
 env:
   MODE: ${{ inputs.mode }}
@@ -77,8 +79,9 @@ jobs:
 
       # The session runs the test page check; the header comment of
       # scripts/check-test-page.js holds why it needs Playwright's own
-      # Chromium.
+      # Chromium. A retrospective session runs no test.
       - name: Install Playwright and its Chromium
+        if: inputs.mode != 'retro'
         run: |
           npm install --no-save playwright@1
           npx playwright install --with-deps chromium
@@ -109,7 +112,7 @@ jobs:
           git config user.name "$OWNER"
           git config user.email "$OWNER_ID+$OWNER@users.noreply.github.com"
           case "$MODE" in
-            run|replan) git checkout -B "$BRANCH" origin/main ;;
+            run|replan|retro) git checkout -B "$BRANCH" origin/main ;;
             retry|conflict) git checkout -B "$BRANCH" "origin/$BRANCH" ;;
             *) echo "Unknown mode: $MODE"; exit 1 ;;
           esac
@@ -117,13 +120,23 @@ jobs:
           printf '%s' "$PROMPT" > "$RUNNER_TEMP/prompt.md"
           echo "start=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
-      # The session reads no GitHub, so this step writes what it needs into
-      # its output folder: the failed check logs of the branch's head commit
-      # for a retry, and the open plan-change issues for a replan.
+      # The session reads no GitHub, so this step writes what it needs into its
+      # output folder: the failed check logs of the branch's head commit for a
+      # retry, and the open plan-change issues for a replan. For a
+      # retrospective session, the sprint controller's --retro-context command
+      # writes the files the comment on retroContext in
+      # scripts/sprint-controller.js lists, and fails when sprint.md already
+      # holds a sprint log; this step adds each session run's saved output
+      # folder but its bundle, and for a run that published nothing, the last
+      # 400 lines of its session job's log. It then commits the facts of the
+      # sprint's log, so the session writes judgement alone.
+      # A step with no shell set runs without pipefail, so the branch sets it: a
+      # failed read must fail the run, not leave an empty file.
       - name: Gather GitHub context
         env:
           GH_TOKEN: ${{ github.token }}
           START: ${{ steps.prepare.outputs.start }}
+          SPRINT: ${{ inputs.sprint }}
         run: |
           OUT="$RUNNER_TEMP/sprint-out"
           if [ "$MODE" = retry ]; then
@@ -132,6 +145,18 @@ jobs:
           fi
           if [ "$MODE" = replan ]; then
             gh issue list --label plan-change --state open --json number,title,body > "$OUT/plan-change-issues.json"
+          fi
+          if [ "$MODE" = retro ]; then
+            set -o pipefail
+            node scripts/sprint-controller.js --retro-context "$SPRINT" "$OUT" | while read -r id published; do
+              mkdir -p "$OUT/runs/$id"
+              gh run download "$id" --name sprint-out --dir "$OUT/runs/$id" || true
+              rm -f "$OUT/runs/$id/work.bundle"
+              if [ "$published" != true ]; then gh run view "$id" --log | grep '^session' | tail -n 400 > "$OUT/runs/$id/run.log" || true; fi
+            done
+            SPRINT_FILE="docs/sprint-plans/$SPRINT/sprint.md"
+            node scripts/sprint-controller.js --log-facts "$OUT" "$MAX_TURNS" >> "$SPRINT_FILE"
+            git commit -q -m "docs(sprint): add the facts of the sprint log of $SPRINT" -- "$SPRINT_FILE"
           fi
 
       - name: Install Claude Code
@@ -222,9 +247,10 @@ jobs:
       # A session stopped by the Claude usage limit halts the sprint, because
       # each session started after it stops the same way. It did no work, so
       # the publish job halts the sprint, and the end of the halt restarts
-      # the try and session counts. The sprint controller halts the sprint
-      # for any other failure that repeats; the comment on CAPS in
-      # scripts/sprint-controller.js holds when.
+      # the try and session counts. A retrospective session's sprint has
+      # ended, so its run fails and halts nothing. The sprint controller
+      # halts the sprint for any other failure that repeats; the comment on
+      # CAPS in scripts/sprint-controller.js holds when.
       # Claude Code's headless documentation, read on 2026-12-09, holds no
       # exit code or output field for the usage limit and says a failure
       # inside a run prints as the result on standard output, so this step
@@ -286,11 +312,15 @@ jobs:
             git bundle create "$RUNNER_TEMP/sprint-out/work.bundle" "$START..HEAD"
           fi
 
+      # The publish job reads none of what the gather step downloaded into
+      # runs/.
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:
           name: sprint-out
-          path: ${{ runner.temp }}/sprint-out
+          path: |
+            ${{ runner.temp }}/sprint-out
+            !${{ runner.temp }}/sprint-out/runs
 
   publish:
     needs: session
@@ -301,7 +331,7 @@ jobs:
     env:
       START: ${{ needs.session.outputs.start }}
       SPRINT: ${{ inputs.sprint }}
-      TASK: ${{ inputs.task || 'replan' }}
+      TASK: ${{ inputs.task || inputs.mode }}
       PLAN_VERSION: ${{ inputs.plan_version }}
     steps:
       - uses: actions/checkout@v7
@@ -339,10 +369,26 @@ jobs:
           OUT="$RUNNER_TEMP/sprint-out"
           published() { echo "published=true" >> "$GITHUB_OUTPUT"; }
           if [ -f "$OUT/usage-limit.txt" ]; then
-            node scripts/sprint-controller.js --usage-limit "$SPRINT" "$OUT"
+            if [ "$MODE" != retro ]; then node scripts/sprint-controller.js --usage-limit "$SPRINT" "$OUT"; fi
             exit 0
           fi
-          if [ -f "$OUT/plan-change.md" ]; then
+          # A retrospective session runs after its sprint ended, and the next
+          # sprint's passes read every open plan-change issue, so it opens
+          # none. It publishes a log alone: a commit that changes its
+          # sprint's sprint.md and no other file, and pull request text,
+          # checked before any follow-up issue opens.
+          if [ "$MODE" = retro ]; then
+            if [ ! -f "$OUT/work.bundle" ] || [ ! -f "$OUT/pull-request.md" ]; then
+              echo "The retrospective session wrote no commit or no pull request text, so nothing is published."
+              exit 0
+            fi
+            git fetch -q "$OUT/work.bundle" HEAD
+            if [ -n "$(git diff --name-only --no-renames "origin/main...FETCH_HEAD" -- . ":!docs/sprint-plans/$SPRINT/sprint.md")" ]; then
+              echo "The retrospective session changed a file other than its sprint's sprint.md, so nothing is published."
+              exit 0
+            fi
+          fi
+          if [ -f "$OUT/plan-change.md" ] && [ "$MODE" != retro ]; then
             node scripts/sprint-controller.js --plan-change "$SPRINT" "$TASK" "$(head -n 1 "$OUT/plan-change.md")" \
               "$(tail -n +2 "$OUT/plan-change.md")"
             published
@@ -393,7 +439,7 @@ jobs:
             retry|conflict)
               push origin "$WORK:refs/heads/$BRANCH"
               published ;;
-            run|replan)
+            run|replan|retro)
               if [ ! -f "$OUT/pull-request.md" ]; then
                 echo "The session wrote no pull request text, so nothing is published."
                 exit 0

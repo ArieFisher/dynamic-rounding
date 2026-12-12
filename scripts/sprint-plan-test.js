@@ -16,7 +16,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 
-const { checkSprint, branchPrefixes, taskBranch, readTaskBranch, replanBranch, readReplanBranch } = require('./sprint-plan.js');
+const { checkSprint, branchPrefixes, taskBranch, readTaskBranch, replanBranch, readReplanBranch, retroBranch, holdsLog } = require('./sprint-plan.js');
 
 const SCRIPT = path.join(__dirname, 'sprint-plan.js');
 const PREFIXES = ['feature', 'fix', 'chore', 'refactor', 'plan', 'docs'];
@@ -212,6 +212,18 @@ const REPLAN_CASES = [
 for (const [name, branch, expected] of REPLAN_CASES) expectEqualPlain(name, readReplanBranch(branch, 's'), expected);
 expectEqualPlain('slug a.b, branch plan/aXb-v2: null', readReplanBranch('plan/aXb-v2', 'a.b'), null);
 expectEqualPlain('slug a.b, branch plan/a.b-v2: version', readReplanBranch('plan/a.b-v2', 'a.b'), 2);
+
+// ## Retrospective branch name
+expectEqualPlain('sprint s: docs/s-sprint-log', retroBranch('s'), 'docs/s-sprint-log');
+
+// ## A sprint.md that holds a sprint log
+const LOG_CASES = [
+  ['log line: holds a log', '# Plan\n\n# Sprint Log\n', true],
+  ['log line inside a fence: no log', '# Plan\n\n```\n# Sprint Log\n```\n', false],
+  ['no log line: no log', '# Plan\n\nText.\n', false],
+  ['log line with CRLF line ends: holds a log', '# Plan\r\n\r\n# Sprint Log\r\n', true],
+];
+for (const [name, raw, expected] of LOG_CASES) expectEqualPlain(name, holdsLog(raw), expected);
 
 const written = taskBranch('s', { id: 'a', branchPrefix: 'docs', planVersion: 4 });
 if (JSON.stringify(readTaskBranch(written, 's', new Set(['a']))) !== '{"id":"a","planVersion":4}') fail('written task branch: reads back', written);
