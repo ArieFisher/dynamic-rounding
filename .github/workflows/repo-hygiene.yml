@@ -7,7 +7,8 @@ on:
     branches: [main]
   workflow_dispatch:
 
-# The one-active-sprint check reads the sprint-complete issues.
+# The one-active-sprint check reads the sprint dashboards labeled
+# sprint-complete.
 permissions:
   contents: read
   issues: read

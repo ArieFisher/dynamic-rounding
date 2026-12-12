@@ -221,8 +221,8 @@ jobs:
 
       # A session stopped by the Claude usage limit halts the sprint, because
       # each session started after it stops the same way. It did no work, so
-      # the publish job opens a halt issue, and closing it restarts the
-      # attempt and session counts. The sprint controller halts the sprint
+      # the publish job halts the sprint, and the end of the halt restarts
+      # the attempt and session counts. The sprint controller halts the sprint
       # for any other failure that repeats; the comment on CAPS in
       # scripts/sprint-controller.js holds when.
       # Claude Code's headless documentation, read on 2026-12-09, holds no

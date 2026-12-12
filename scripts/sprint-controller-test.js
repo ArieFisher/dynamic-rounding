@@ -18,7 +18,7 @@ const os = require('os');
 const path = require('path');
 
 const {
-  decide, act, dashboardBody, DASHBOARD_FILLS, elapsedText, pullOf, halt, activeSprints, checkNewSprint, manualTests, parseRunTitle, mergedSince, readOpen,
+  decide, act, dashboardBody, DASHBOARD_FILLS, elapsedText, pullOf, halt, activeSprints, sprintIssue, readHalts, checkNewSprint, manualTests, parseRunTitle, mergedSince, readOpen,
   noChangeLine, parseNoChange, readNoChange, postNoChange, planChangeTask, planChangeAction, sessionRuns, fiveHourReset, usageLimitBody, readUsageLimit, sessionLine, PageFull, CAPS, AGENTS, AGENT_TABLE,
 } = require('./sprint-controller.js');
 
@@ -49,16 +49,18 @@ const issueFor = (taskId, created, closed = null) => ({ task: taskId, created, c
 const PLAN_CHANGE = issueFor(null, 5);
 const runs = (n, taskId, mode, fields = {}) => Array.from({ length: n }, () => run(taskId, mode, fields));
 const noChange = (taskId, fields = {}) => ({ task: taskId, planVersion: 1, created: T + 30 * MINUTE, ...fields });
-// A usage-limit halt opened at 14:59 UTC, whose limit resets
-// at 15:20 UTC; the default pass runs at 15:00 UTC, before the reset.
+// A usage-limit halt that began at 14:59 UTC, whose limit resets at 15:20
+// UTC; the default pass runs at 15:00 UTC, before the reset. Its comments are
+// the ones posted since it began.
 const FIVE_HOUR = 'A sprint session stopped on the Claude usage limit: You\'ve hit your 5-hour limit · resets 3:20pm (UTC).';
-const haltIssue = (fields = {}) => ({ number: 8, title: 'Sprint halted: s', body: FIVE_HOUR, created: T + 59 * MINUTE, app: true, comments: 0, ...fields });
+const haltComment = (body, fields = {}) => ({ app: true, body, created: T + 59 * MINUTE, ...fields });
+const usageHalt = (fields = {}) => ({ at: T + 59 * MINUTE, app: true, comments: [haltComment(FIVE_HOUR)], ...fields });
 const AFTER_RESET = T + 81 * MINUTE;
 
 function state(fields = {}) {
   return {
     repo: 'o/r', slug: 's', planVersion: 1, tasks: [task('a')], errors: [], startSha: 'abc123', startTime: T, planPull: 5, now: T + 60 * MINUTE, budgetStart: 0,
-    halts: [], resumes: 0, planChanges: [], merged: [], open: [], runs: [], branches: [], noChange: [], ...fields,
+    halt: null, resumes: 0, planChanges: [], merged: [], open: [], runs: [], branches: [], noChange: [], ...fields,
   };
 }
 
@@ -67,9 +69,8 @@ function show(a) {
     case 'dispatch': return `dispatch ${a.mode} ${a.task || '-'} ${a.branch}`;
     case 'close': case 'update': case 'merge': case 'auto-merge': return `${a.kind} #${a.number}`;
     case 'delete-branch': return `delete ${a.branch}`;
-    case 'resume': return `resume #${a.number}`;
     case 'plan-change': return `plan-change ${a.title}`;
-    case 'complete': return `complete minor=${a.minor} tests=${a.manualTests.length}`;
+    case 'complete': return `complete minor=${a.minor}`;
     default: return a.kind;
   }
 }
@@ -92,17 +93,17 @@ function stalledHalt() {
 // dashboard actions have their own cases below.
 const PASS_CASES = [
   ['one ready task: run dispatched', state(), [`dispatch run a ${A1}`]],
-  ['person\'s halt issue after the reset time: nothing', state({ halts: [haltIssue({ app: false })], now: AFTER_RESET }), []],
-  ['usage-limit halt before its reset: nothing', state({ halts: [haltIssue()] }), []],
-  ['usage-limit halt after its reset: closed, nothing else', state({ halts: [haltIssue()], now: AFTER_RESET }), ['resume #8']],
-  ['usage-limit halt after its reset beside a person\'s halt issue: the usage-limit halt closed alone',
-    state({ halts: [haltIssue(), haltIssue({ number: 9, app: false })], now: AFTER_RESET }), ['resume #8']],
-  ['usage-limit halt with a comment after its reset: nothing', state({ halts: [haltIssue({ comments: 1 })], now: AFTER_RESET }), []],
-  ['usage-limit halt after its reset with the resume cap used: nothing', state({ halts: [haltIssue()], resumes: 3, now: AFTER_RESET }), []],
-  ['two usage-limit halts after their reset, one resume left: the first closed', state({ halts: [haltIssue(), haltIssue({ number: 9 })], resumes: 2, now: AFTER_RESET }), ['resume #8']],
-  ['halt of another sprint\'s title after its reset: nothing', state({ halts: [haltIssue({ title: 'Sprint halted: t' })], now: AFTER_RESET }), []],
-  ['stalled halt after the reset time: nothing', state({ halts: [haltIssue({ body: stalledHalt().reason })], now: AFTER_RESET }), []],
-  ['halt at a cap after the reset time: nothing', state({ halts: [haltIssue({ body: 'Sprint sessions in replan mode: 3, the cap.' })], now: AFTER_RESET }), []],
+  ['person\'s halt with the limit message after the reset time: nothing', state({ halt: usageHalt({ app: false }), now: AFTER_RESET }), []],
+  ['usage-limit halt before its reset: nothing', state({ halt: usageHalt() }), []],
+  ['usage-limit halt after its reset: label removed, nothing else', state({ halt: usageHalt(), now: AFTER_RESET }), ['resume']],
+  ['usage-limit halt with a person\'s comment after its reset: nothing',
+    state({ halt: usageHalt({ comments: [haltComment(FIVE_HOUR), haltComment('Wait.', { app: false })] }), now: AFTER_RESET }), []],
+  ['usage-limit halt after its reset with the resume cap used: nothing', state({ halt: usageHalt(), resumes: 3, now: AFTER_RESET }), []],
+  ['usage-limit halt after its reset, one resume left: label removed', state({ halt: usageHalt(), resumes: 2, now: AFTER_RESET }), ['resume']],
+  ['sprint App\'s halt with no comment after the reset time: nothing', state({ halt: usageHalt({ comments: [] }), now: AFTER_RESET }), []],
+  ['stalled halt after the reset time: nothing', state({ halt: usageHalt({ comments: [haltComment(stalledHalt().reason)] }), now: AFTER_RESET }), []],
+  ['halt at a cap after the reset time: nothing',
+    state({ halt: usageHalt({ comments: [haltComment('Sprint sessions in replan mode: 3, the cap.')] }), now: AFTER_RESET }), []],
   ['sprint folder does not parse: halt', state({ errors: ['no task file'] }), ['halt']],
   ['three finished sessions on one agent published nothing: halt', state(STALLED), ['halt']],
   ['three such sessions and a running one: halt', state({ ...STALLED, runs: [...STALLED_RUNS, run('c', 'run', { created: 13, active: true })] }), ['halt']],
@@ -122,7 +123,7 @@ const PASS_CASES = [
     state({ runs: [run('a', 'run', { created: 10 }), run('-', 'replan', { created: 11 }), run('a', 'run', { created: 12 })] }), ['halt']],
   ['three retry sessions on an open pull request that published nothing: halt, pull request left open',
     state({ open: [pull(A1, { failed: true, created: 5 })], runs: [run('a', 'run', { created: 4, published: true }), ...[6, 7, 8].map((created) => run('a', 'retry', { created }))] }), ['halt']],
-  ['three such retry sessions before a closed halt issue: retry session, pull request left open',
+  ['three such retry sessions before the last halt ended: retry session, pull request left open',
     state({ open: [pull(A1, { failed: true, created: 5 })], budgetStart: 20, runs: [run('a', 'run', { created: 4, published: true }), ...[6, 7, 8].map((created) => run('a', 'retry', { created }))] }),
     [`dispatch retry a ${A1}`]],
   ['three such sessions of one task: halt, no plan-change issue',
@@ -130,7 +131,7 @@ const PASS_CASES = [
   ['last of three such sessions published: no halt',
     state({ ...STALLED, runs: [...STALLED_RUNS.slice(0, 2), run('a', 'run', { created: 12, published: true })] }),
     [`dispatch run a ${A1}`, `dispatch run b ${B1}`, `dispatch run c ${C1}`]],
-  ['two such sessions since the last halt closed: no halt', state({ ...STALLED, budgetStart: 11 }), [`dispatch run a ${A1}`, `dispatch run b ${B1}`, `dispatch run c ${C1}`]],
+  ['two such sessions since the last halt ended: no halt', state({ ...STALLED, budgetStart: 11 }), [`dispatch run a ${A1}`, `dispatch run b ${B1}`, `dispatch run c ${C1}`]],
   ['dependency not done: dependent waits',
     state({ tasks: [task('a'), task('b', { dependsOn: ['a'] })] }), [`dispatch run a ${A1}`]],
   ['dependency done: dependent dispatched',
@@ -144,11 +145,11 @@ const PASS_CASES = [
     ['a', 'b', 'c', 'd'].map((id) => `dispatch run ${id} feature/s-${id}-v1`)],
   ['task sessions at three per task: halt',
     state({ runs: runs(3, 'a', 'conflict') }), ['halt']],
-  ['task sessions at the cap before a closed halt issue: dispatched',
+  ['task sessions at the cap before the last halt ended: dispatched',
     state({ runs: runs(3, 'a', 'conflict'), budgetStart: 20 }), [`dispatch run a ${A1}`]],
   ['task at three attempts: plan-change issue',
     state({ runs: [...runs(2, 'a', 'run', { published: true }), run('a', 'retry', { published: true })] }), ['plan-change Plan change: s/a']],
-  ['task at three attempts before a closed halt issue: dispatched',
+  ['task at three attempts before the last halt ended: dispatched',
     state({ runs: [...runs(2, 'a', 'run'), run('a', 'retry')], budgetStart: 20 }), [`dispatch run a ${A1}`]],
   ['attempts at an older plan version: dispatched',
     state({ tasks: [task('a', { planVersion: 2 }), task('b')], planVersion: 2, merged: [merged(B1)], runs: runs(3, 'a', 'run', { published: true }) }),
@@ -206,7 +207,7 @@ const PASS_CASES = [
     state({ planChanges: [PLAN_CHANGE], runs: runs(3, '-', 'replan') }), ['halt']],
   ['task at its attempt cap before another ready task: plan-change issue, no dispatch',
     state({ tasks: [task('a'), task('b')], runs: runs(3, 'a', 'run', { published: true }) }), ['plan-change Plan change: s/a']],
-  ['every task done: sprint complete with its manual tests and the minor label',
+  ['every task done: sprint complete with the minor label of any merged pull request',
     state({
       tasks: [task('a'), task('b')],
       merged: [
@@ -215,14 +216,14 @@ const PASS_CASES = [
         merged('docs/other', { labels: ['minor'], body: '## Manual tests\n\n- [ ] Not a task.\n' }),
       ],
     }),
-    ['complete minor=true tests=2']],
+    ['complete minor=true']],
   ['no-change result at the task\'s plan version: task done, dependent dispatched',
     state({ tasks: [task('a'), task('b', { dependsOn: ['a'] })], noChange: [noChange('a')] }), [`dispatch run b ${B1}`]],
   ['no-change result at an older plan version: task runs again',
     state({ tasks: [task('a', { planVersion: 2 })], planVersion: 2, noChange: [noChange('a')] }), ['dispatch run a feature/s-a-v2']],
   ['no-change result for a task not in the plan: nothing done', state({ noChange: [noChange('z')] }), [`dispatch run a ${A1}`]],
   ['every task done, one by a no-change result: sprint complete',
-    state({ tasks: [task('a'), task('b')], merged: [merged(A1)], noChange: [noChange('b')] }), ['complete minor=false tests=0']],
+    state({ tasks: [task('a'), task('b')], merged: [merged(A1)], noChange: [noChange('b')] }), ['complete minor=false']],
 ];
 
 for (const [name, s, expected] of PASS_CASES) {
@@ -254,7 +255,7 @@ const NO_FACTS = { elapsedMs: null, sessions: [], pull: null, noChange: false };
 // The caps for a sprint of three tasks, with no session counted.
 const limitsOf = (fields = {}) => ({ sessions: [0, 9], replans: [0, 3], resumes: [0, 3], ...fields });
 const factsOf = (byTask = {}, limitFields = {}, elapsedMs = 60 * MINUTE) => ({
-  tasks: new Map(chain.map((t) => [t.id, { ...NO_FACTS, ...byTask[t.id] }])), limits: limitsOf(limitFields), planPull: 5, elapsedMs,
+  tasks: new Map(chain.map((t) => [t.id, { ...NO_FACTS, ...byTask[t.id] }])), limits: limitsOf(limitFields), planPull: 5, elapsedMs, manualTests: [],
 });
 const bodyOf = (states, facts) => dashboardBody('o/r', 's', chain, new Map(Object.entries(states)), facts);
 const issue = (states, facts, fields = {}) => ({ number: 9, body: bodyOf(states, facts), state: 'open', ...fields });
@@ -284,7 +285,7 @@ const DASHBOARD_CASES = [
       runs: [run('a', 'retry', { created: T + 20 * MINUTE }), run('a', 'run', { created: T + 10 * MINUTE })] }), B_READY,
     factsOf({ a: { elapsedMs: 50 * MINUTE, sessions: [{ mode: 'run', outcome: 'none', letter: 'A' }, { mode: 'retry', outcome: 'none', letter: 'A' }], pull: 3 } }, { sessions: [2, 9] }),
     issue(START, factsOf()), 'patch open'],
-  ['runs before and after a closed halt, a replan, and a closed usage-limit halt: counts and sessions from the halt on, time from the first run',
+  ['runs before and after the last halt ended, a replan, and a usage-limit halt the sprint controller ended: counts and sessions from the halt\'s end on, time from the first run',
     state({ tasks: chain, budgetStart: T + 20 * MINUTE, resumes: 1, runs: [run('a', 'run', { created: T + 10 * MINUTE }), run('a', 'retry', { created: T + 30 * MINUTE }), run('-', 'replan', { created: T + 40 * MINUTE })] }),
     START, factsOf({ a: { elapsedMs: 50 * MINUTE, sessions: [{ mode: 'retry', outcome: 'none', letter: 'A' }] } }, { sessions: [1, 9], replans: [1, 3], resumes: [1, 3] }),
     issue(START, factsOf()), 'patch open'],
@@ -308,11 +309,19 @@ for (const [name, s, states, facts, dashboard, expected] of DASHBOARD_CASES) {
   const action = decide({ ...s, dashboard }).find((a) => a.kind.endsWith('-dashboard'));
   expectEqual(name, action ? [showDashboard(action), action.body] : null, expected && [expected, bodyOf(states, facts)]);
 }
-expectEqual('halt issue open: no dashboard action',
-  decide(state({ halts: [haltIssue({ body: 'Stop.' })] })).filter((a) => a.kind.endsWith('-dashboard')), []);
-expectEqual('usage-limit halt closed: the comment holds the reset time',
-  decide(state({ halts: [haltIssue()], now: AFTER_RESET }))[0].comment,
-  'The 5-hour usage limit reset at 2026-12-07 15:20 UTC, so the sprint controller closes this issue and the sprint resumes.');
+expectEqual('halted: no dashboard action',
+  decide(state({ halt: usageHalt({ app: false, comments: [] }) })).filter((a) => a.kind.endsWith('-dashboard')), []);
+expectEqual('usage-limit halt ended: the comment holds the reset time',
+  decide(state({ halt: usageHalt(), now: AFTER_RESET }))[0].comment,
+  'The 5-hour usage limit reset at 2026-12-07 15:20 UTC, so the sprint controller removes the sprint-halt label and the sprint resumes.');
+expectEqual('every task done: the dashboard lists the manual tests of the task pull requests, each with its number',
+  /\n### Manual tests\n\n((?:- .*\n)+)/.exec(decide(state({
+    tasks: [task('a'), task('b')],
+    merged: [merged(A1, { number: 3, body: '## Manual tests\n\n- [ ] Check one.\n- [x] Done.\n' }), merged(B1, { number: 4 }), merged('docs/other', { body: '## Manual tests\n\n- [ ] Not a task.\n' })],
+  })).find((a) => a.kind.endsWith('-dashboard')).body)[1], '- [ ] Check one. (#3)\n');
+expectEqual('a task not done: no manual tests listed',
+  decide(state({ tasks: [task('a'), task('b')], merged: [merged(A1, { body: '## Manual tests\n\n- [ ] Check one.\n' })] }))
+    .find((a) => a.kind.endsWith('-dashboard')).body.includes('### Manual tests'), false);
 
 // ## Session line posted on a sprint session's pull request
 // Each row: the session stats, the mode, and the line, or null.
@@ -366,8 +375,8 @@ for (const [name, text, expected] of SESSION_COMMAND_CASES) {
   expectEqual(name, printed, expected);
 }
 
-// ## Reset time read from a usage-limit halt issue
-// Each row: the halt issue's body, the time it opened, and the reset time.
+// ## Reset time read from a usage-limit halt comment
+// Each row: the halt comment, the time the halt began, and the reset time.
 const OPENED = Date.parse('2026-12-07T21:59:00Z');
 const lead = 'A sprint session stopped on the Claude usage limit: ';
 const fiveHour = (reset) => `${lead}You've hit your 5-hour limit · resets ${reset}`;
@@ -392,22 +401,22 @@ const RESET_CASES = [
 ];
 for (const [name, body, opened, expected] of RESET_CASES) expectEqual(name, fiveHourReset(body, opened), expected);
 
-// ## Halt issue text for stalled sessions
+// ## Halt comment for stalled sessions
 expectEqual('stalled halt: lists each session with its run', stalledHalt().reason,
   'The last 3 sprint sessions on claude published nothing, so a cause outside the plan, such as an expired Claude sign-in or an empty DeepInfra balance, may stop every session on that agent:\n'
   + '- run a: https://github.com/o/r/actions/runs/1\n- run c: https://github.com/o/r/actions/runs/2\n- run a: https://github.com/o/r/actions/runs/3\n\n'
-  + 'Close this issue once the cause is fixed.');
+  + 'Remove the sprint-halt label once the cause is fixed.');
 expectEqual('stalled halt: no reset read', fiveHourReset(stalledHalt().reason, OPENED), null);
 
-// ## Halt issue text for a usage limit
-// Each row: the session's message and the body.
+// ## Halt comment for a usage limit
+// Each row: the session's message and the comment.
 const USAGE_LIMIT_CASES = [
-  ['5-hour limit: the sprint controller closes the issue', 'You\'ve hit your 5-hour limit · resets 11:20pm (UTC)',
-    `${lead}You've hit your 5-hour limit · resets 11:20pm (UTC). The sprint controller closes this issue at its first pass after the reset, unless ${CAPS.resumes} halts of this sprint for the 5-hour limit already closed or this issue holds a comment; then close it after the reset.`],
-  ['monthly spend limit: a person closes the issue', 'You\'ve hit your org\'s monthly spend limit · your 5-hour limit resets 3:40pm (UTC)',
-    `${lead}You've hit your org's monthly spend limit · your 5-hour limit resets 3:40pm (UTC). Close this issue after the limit lifts.`],
+  ['5-hour limit: the sprint controller removes the label', 'You\'ve hit your 5-hour limit · resets 11:20pm (UTC)',
+    `${lead}You've hit your 5-hour limit · resets 11:20pm (UTC). The sprint controller removes the sprint-halt label at its first pass after the reset, unless it already did so for ${CAPS.resumes} halts of this sprint or a person comments here; then remove the label after the reset.`],
+  ['monthly spend limit: a person removes the label', 'You\'ve hit your org\'s monthly spend limit · your 5-hour limit resets 3:40pm (UTC)',
+    `${lead}You've hit your org's monthly spend limit · your 5-hour limit resets 3:40pm (UTC). Remove the sprint-halt label after the limit lifts.`],
   ['message ending with a period: one period', 'You\'ve hit your usage limit.',
-    `${lead}You've hit your usage limit. Close this issue after the limit lifts.`],
+    `${lead}You've hit your usage limit. Remove the sprint-halt label after the limit lifts.`],
 ];
 for (const [name, message, expected] of USAGE_LIMIT_CASES) expectEqual(name, usageLimitBody(message), expected);
 
@@ -437,8 +446,8 @@ const progress = (elapsed) => [
   '### Progress',
   '',
   `- Total elapsed: ${elapsed}.`,
-  '- Since the sprint started or the last "Sprint halted: s" issue closed: 4 of 6 sessions in run, retry, or conflict mode, and 1 of 3 in replan mode. A session past either cap halts the sprint.',
-  '- Closed halts for the 5-hour usage limit, since the sprint started: 0 of 3. Past that count, or when a halt holds a comment, a person closes it.',
+  '- Since the sprint started or the sprint-halt label was last removed: 4 of 6 sessions in run, retry, or conflict mode, and 1 of 3 in replan mode. A session past either cap halts the sprint.',
+  '- Halts for the 5-hour usage limit the sprint controller ended, since the sprint started: 0 of 3. Past that count, or when a person comments on a halt, a person removes the label.',
   '',
 ];
 expectEqual('two tasks, one merged after a retry and one ready: linked names, time and sessions under the merged one, the fills, and the Progress, Pull requests, and Legend sections',
@@ -447,6 +456,7 @@ expectEqual('two tasks, one merged after a retry and one ready: linked names, ti
     limits: LIMITS,
     planPull: 5,
     elapsedMs: 192 * MINUTE,
+    manualTests: [],
   }),
   [
     'The sprint controller rewrites this issue after each pass. The plan is in `docs/sprint-plans/s/`.',
@@ -483,7 +493,7 @@ const PULLS_CASES = [
 ];
 for (const [name, planPull, pull, entries] of PULLS_CASES) {
   const body = dashboardBody('o/r', 's', [task('a')], new Map([['a', 'progress']]), {
-    tasks: new Map([['a', { ...NO_FACTS, pull }]]), limits: LIMITS, planPull, elapsedMs: 0,
+    tasks: new Map([['a', { ...NO_FACTS, pull }]]), limits: LIMITS, planPull, elapsedMs: 0, manualTests: [],
   });
   const section = /\n### Pull requests\n\n((?:- .*\n)+)\n### Legend\n/.exec(body);
   expectEqual(name, section ? section[1].trimEnd().split('\n') : null, entries);
@@ -508,7 +518,7 @@ const NODE_CASES = [
 ];
 for (const [name, taskState, facts, text, fill] of NODE_CASES) {
   const body = dashboardBody('o/r', 's', [task('a')], new Map([['a', taskState]]), {
-    tasks: new Map([['a', { ...NO_FACTS, ...facts }]]), limits: LIMITS, planPull: null, elapsedMs: 0,
+    tasks: new Map([['a', { ...NO_FACTS, ...facts }]]), limits: LIMITS, planPull: null, elapsedMs: 0, manualTests: [],
   });
   const lines = /font-size:10px'>(.*)<\/div>$/.exec(nodeOf(body, 'a'));
   const classOf = new RegExp(`^ {2}class t_a (\\w+)$`, 'm').exec(body);
@@ -539,21 +549,21 @@ const SESSIONS_CASES = [
   ['replan started after the task\'s plan-change issue closed: not on the task',
     state({ runs: [run('a'), run('-', 'replan', { created: 50, published: true })], planChanges: [issueFor('a', 20, 40)] }), 'sessions: run ❌ (A)'],
   ['running session: run …', state({ runs: [run('a', 'run', { active: true })] }), 'sessions: run … (A)'],
-  ['session before a closed halt: left out', state({ runs: [run('a'), run('a', 'retry', { created: 30, published: true })], budgetStart: 20 }), 'sessions: retry ✅ (A)'],
+  ['session before the last halt ended: left out', state({ runs: [run('a'), run('a', 'retry', { created: 30, published: true })], budgetStart: 20 }), 'sessions: retry ✅ (A)'],
   ['three runs on opencode that published nothing, a replan, and a run that published: the three shown once with their count',
     state({ tasks: [task('a'), task('b')], planVersion: 2,
       runs: [...[10, 11, 12].map((created) => run('b', 'run', { created, agent: 'opencode' })), run('-', 'replan', { created: 30, published: true }),
         run('b', 'run', { created: 50, agent: 'opencode', published: true, planVersion: 2 })],
       planChanges: [issueFor('b', 20, 40)], open: [pull('feature/s-b-v2')] }), 'sessions: run ❌ x 3 (C), replan ✅ (B), run ✅ (C)', 'b'],
-  ['every session before a closed halt: no sessions line', state({ runs: [run('a')], budgetStart: 20 }), null],
+  ['every session before the last halt ended: no sessions line', state({ runs: [run('a')], budgetStart: 20 }), null],
 ];
 for (const [name, s, expected, id = 'a'] of SESSIONS_CASES) expectEqual(name, sessionsLine(s, id), expected);
 // test-page-expectations in the cell-reading-defects sprint: sessions that
-// could not sign in before the halt closed, then a run that opened a
+// could not sign in before the halt ended, then a run that opened a
 // plan-change issue, a replan, and a run at the new plan version, each of
 // which published.
 const TPE = 'test-page-expectations';
-expectEqual('test-page-expectations after its halt closed: run ✅ (A), replan ✅ (B), run ✅ (A)',
+expectEqual('test-page-expectations after its halt ended: run ✅ (A), replan ✅ (B), run ✅ (A)',
   sessionsLine(state({
     tasks: [task(TPE, { planVersion: 2 })], planVersion: 2, budgetStart: T + 10 * MINUTE,
     runs: [
@@ -964,11 +974,11 @@ function workflowInputs(file) {
   const log = console.log;
   const error = console.error;
   console.log = () => {};
-  await act(gh, { slug: 's' }, [
+  await act(gh, { slug: 's', issue: 9 }, [
     { kind: 'dispatch', mode: 'run', task: 'a', agent: 'claude', planVersion: 1, branch: A1 },
     { kind: 'close', number: 7, branch: A1, comment: 'c' },
-    { kind: 'resume', number: 8, comment: 'r' },
-    { kind: 'complete', manualTests: [], minor: false, since: 'abc123' },
+    { kind: 'resume', comment: 'r' },
+    { kind: 'complete', minor: false, since: 'abc123' },
   ]);
   console.log = log;
   const dispatches = gh.calls.filter(([m, p]) => m === 'POST' && p.endsWith('/dispatches'));
@@ -978,21 +988,16 @@ function workflowInputs(file) {
   expectEqual('close: comment, close, delete the branch',
     gh.calls.filter(([, p]) => /issues\/7|pulls\/7|refs/.test(p)).map(([m, p]) => `${m} ${p}`),
     ['POST issues/7/comments', 'PATCH pulls/7', `DELETE git/refs/heads/${A1}`]);
-  expectEqual('resume: close the issue, then comment',
-    gh.calls.filter(([, p]) => /issues\/8/.test(p)).map(([m, p, b]) => `${m} ${p} ${b.body || b.state}`),
-    ['PATCH issues/8 closed', 'POST issues/8/comments r']);
-  const order = gh.calls.map(([, p]) => p);
-  expectEqual('complete: the bump starts before the sprint-complete issue opens',
-    order.lastIndexOf('actions/workflows/bump-version.yml/dispatches') < order.lastIndexOf('issues'), true);
-  expectEqual('complete: one sprint-complete issue',
-    gh.calls.filter(([m, p]) => m === 'POST' && p === 'issues').map(([, , b]) => [b.title, b.labels]),
-    [['Sprint complete: s', ['sprint-complete']]]);
+  expectEqual('resume and complete: the sprint-halt label removed, the comment posted, then the bump started and the sprint-complete label added, on the sprint dashboard',
+    gh.calls.filter(([, p]) => /issues\/9|bump/.test(p)).map(([m, p, b]) => `${m} ${p} ${b ? JSON.stringify(b.labels || b.body || '') : ''}`),
+    ['DELETE issues/9/labels/sprint-halt ', 'POST issues/9/comments "r"', 'POST actions/workflows/bump-version.yml/dispatches ""', 'POST issues/9/labels ["sprint-complete"]']);
+  expectEqual('complete: no issue opened', gh.calls.filter(([m, p]) => m === 'POST' && p === 'issues'), []);
 
   const rejecting = fakeGitHub();
   rejecting.put = async () => { throw new Error('rejected'); };
   console.log = () => {};
   console.error = () => {};
-  const failedCount = await act(rejecting, { slug: 's' }, [
+  const failedCount = await act(rejecting, { slug: 's', issue: 9 }, [
     { kind: 'update', number: 7 },
     { kind: 'delete-branch', branch: B1 },
   ]);
@@ -1002,7 +1007,7 @@ function workflowInputs(file) {
   closeFails.patch = async () => { throw new Error('rejected'); };
   console.log = () => {};
   console.error = () => {};
-  const closeFailures = await act(closeFails, { slug: 's' }, [
+  const closeFailures = await act(closeFails, { slug: 's', issue: 9 }, [
     { kind: 'close', number: 7, branch: A1, comment: 'c' },
     { kind: 'dispatch', mode: 'run', task: 'a', agent: 'claude', planVersion: 1, branch: A1 },
     { kind: 'dispatch', mode: 'run', task: 'b', agent: 'opencode', planVersion: 1, branch: B1 },
@@ -1015,30 +1020,34 @@ function workflowInputs(file) {
     [failedCount, rejecting.calls.map(([m, p]) => `${m} ${p}`)], [1, [`DELETE git/refs/heads/${B1}`]]);
 
   // ## Sprint dashboard issue written
-  // Each row: whether the sprint-dashboard label exists, the action, the
-  // calls that write the dashboard, and the count of failed actions.
+  // Each row: whether the sprint-dashboard label exists, the actions, the
+  // calls that write the dashboard, and the count of failed actions. GitHub
+  // numbers a new issue 9.
   const DASHBOARD_ACT_CASES = [
-    ['open, label exists: label read, issue opened', true, { kind: 'open-dashboard', body: 'b', closed: false },
-      ['GET labels/sprint-dashboard', 'POST issues Sprint dashboard: s sprint-dashboard'], 0],
-    ['open, no label: action fails, no issue opened', false, { kind: 'open-dashboard', body: 'b', closed: false },
+    ['open, label exists: label read, issue opened', true, [{ kind: 'open-dashboard', body: 'b', closed: false }],
+      ['GET labels/sprint-dashboard', 'POST issues Sprint: s sprint-dashboard'], 0],
+    ['open, no label: action fails, no issue opened', false, [{ kind: 'open-dashboard', body: 'b', closed: false }],
       ['GET labels/sprint-dashboard'], 1],
-    ['patch to closed: one write', true, { kind: 'patch-dashboard', number: 9, body: 'b', state: 'closed' }, ['PATCH issues/9 closed'], 0],
+    ['open closed, then complete: the label added to the issue just opened', true,
+      [{ kind: 'open-dashboard', body: 'b', closed: true }, { kind: 'complete', minor: false, since: 'abc123' }],
+      ['GET labels/sprint-dashboard', 'POST issues Sprint: s sprint-dashboard', 'PATCH issues/9 closed', 'POST actions/workflows/bump-version.yml/dispatches', 'POST issues/9/labels sprint-complete'], 0],
+    ['patch to closed: one write', true, [{ kind: 'patch-dashboard', number: 9, body: 'b', state: 'closed' }], ['PATCH issues/9 closed'], 0],
   ];
   const lastPass = fakeGitHub();
   lastPass.patch = async () => { throw new Error('rejected'); };
   console.log = () => {};
   console.error = () => {};
-  const lastPassFailures = await act(lastPass, { slug: 's' }, [
+  const lastPassFailures = await act(lastPass, { slug: 's', issue: 9 }, [
     { kind: 'patch-dashboard', number: 9, body: 'b', state: 'closed' },
-    { kind: 'complete', manualTests: [], minor: false, since: 'abc123' },
+    { kind: 'complete', minor: false, since: 'abc123' },
   ]);
   console.log = log;
   console.error = error;
-  expectEqual('failed dashboard close: no sprint-complete issue and no bump in this pass',
+  expectEqual('failed dashboard close: no sprint-complete label and no bump in this pass',
     [lastPassFailures, lastPass.calls.filter(([m]) => m === 'POST').length], [2, 0]);
 
-  for (const [name, labelExists, action, expected, failuresExpected] of DASHBOARD_ACT_CASES) {
-    const dashGh = fakeGitHub();
+  for (const [name, labelExists, actions, expected, failuresExpected] of DASHBOARD_ACT_CASES) {
+    const dashGh = fakeGitHub({ issues: { number: 9 } });
     const get = dashGh.get;
     dashGh.get = async (p, body) => {
       if (!labelExists && p.startsWith('labels/')) {
@@ -1049,29 +1058,72 @@ function workflowInputs(file) {
     };
     console.log = () => {};
     console.error = () => {};
-    const failed = await act(dashGh, { slug: 's' }, [action]);
+    const failed = await act(dashGh, { slug: 's', issue: null }, actions);
     console.log = log;
     console.error = error;
     expectEqual(name, [dashGh.calls.map(([m, p, b]) => {
-      if (m === 'POST') return `${m} ${p} ${b.title} ${b.labels.join(',')}`;
+      if (m === 'POST' && p === 'issues') return `${m} ${p} ${b.title} ${b.labels.join(',')}`;
+      if (m === 'POST' && b.labels) return `${m} ${p} ${b.labels.join(',')}`;
+      if (m === 'POST') return `${m} ${p}`;
       if (m === 'PATCH') return `${m} ${p} ${b.state}`;
       return `${m} ${p}`;
     }), failed], [expected, failuresExpected]);
   }
 
-  // ## Halt issues opened outside a pass
-  const haltIssues = 'issues?labels=sprint-halt&state=open&per_page=100&page=1';
+  // ## Halts outside a pass
+  // Each row: the sprint dashboards GitHub holds, and the calls that write.
+  // GitHub numbers a new issue 9.
+  const dashboards = 'issues?labels=sprint-dashboard&state=all&per_page=100&page=1';
+  const dashboardIssue = (title, labels) => ({ number: 4, title, body: 'b', state: 'open', labels: labels.map((name) => ({ name })) });
   const HALT_CASES = [
-    ['no halt issue open: one halt issue opened', [], [['Sprint halted: s', 'r', ['sprint-halt']]]],
-    ['halt issue open: none opened', [{ title: 'Sprint halted: s' }], []],
+    ['no sprint dashboard: one opened with both labels, the cause commented on it', [],
+      [['POST issues', 'Sprint: s', ['sprint-dashboard', 'sprint-halt']], ['POST issues/9/comments', 'r']]],
+    ['only another sprint\'s dashboard: one opened for this sprint', [dashboardIssue('Sprint: t', ['sprint-dashboard'])],
+      [['POST issues', 'Sprint: s', ['sprint-dashboard', 'sprint-halt']], ['POST issues/9/comments', 'r']]],
+    ['sprint dashboard with no halt: the label added, the cause commented', [dashboardIssue('Sprint: s', ['sprint-dashboard'])],
+      [['POST issues/4/labels', ['sprint-halt']], ['POST issues/4/comments', 'r']]],
+    ['sprint dashboard already halted: nothing written', [dashboardIssue('Sprint: s', ['sprint-dashboard', 'sprint-halt'])], []],
   ];
-  for (const [name, openNow, expected] of HALT_CASES) {
-    const haltGh = fakeGitHub({ [haltIssues]: openNow });
+  for (const [name, issuesNow, expected] of HALT_CASES) {
+    const haltGh = fakeGitHub({ [dashboards]: issuesNow, issues: { number: 9 } });
     console.log = () => {};
     await halt(haltGh, 's', 'r');
     console.log = log;
-    expectEqual(name, haltGh.calls.filter(([m]) => m === 'POST').map(([, , b]) => [b.title, b.body, b.labels]), expected);
+    expectEqual(name, haltGh.calls.filter(([m]) => m === 'POST').map(([, p, b]) => (b.title ? [`POST ${p}`, b.title, b.labels] : [`POST ${p}`, b.labels || b.body])), expected);
   }
+  expectEqual('sprint dashboard read: its number, text, state, and label names', await sprintIssue(fakeGitHub({ [dashboards]: [dashboardIssue('Sprint: s', ['sprint-dashboard'])] }), 's'),
+    { number: 4, body: 'b', state: 'open', labels: ['sprint-dashboard'] });
+
+  // ## Halts read from the sprint dashboard's events
+  // Each row: the sprint dashboard's labels, its events and comments, and the
+  // halts read. The sprint started at T.
+  const labelEvent = (event, login, minute, name = 'sprint-halt') => ({ event, label: { name }, actor: { login }, created_at: new Date(T + minute * MINUTE).toISOString() });
+  const issueComment = (login, body, minute) => ({ user: { login }, body, created_at: new Date(T + minute * MINUTE).toISOString() });
+  const events = 'issues/4/events?per_page=100&page=1';
+  const comments = 'issues/4/comments?per_page=100&page=1';
+  const atMinute = (minute) => T + minute * MINUTE;
+  const HALTS_CASES = [
+    ['not halted, two halts ended, one by the sprint App: budget from the last end, one resume',
+      ['sprint-dashboard'], [labelEvent('labeled', 'sprints[bot]', 10), labelEvent('unlabeled', 'sprints[bot]', 20), labelEvent('labeled', 'person', 30), labelEvent('unlabeled', 'person', 40)], [],
+      { halt: null, budgetStart: atMinute(40), resumes: 1 }],
+    ['label removed before the sprint started: not counted', ['sprint-dashboard'], [labelEvent('unlabeled', 'sprints[bot]', -5)], [], { halt: null, budgetStart: T, resumes: 0 }],
+    ['another label added and removed: no halt', ['sprint-dashboard'], [labelEvent('labeled', 'person', 10, 'minor'), labelEvent('unlabeled', 'person', 20, 'minor')], [],
+      { halt: null, budgetStart: T, resumes: 0 }],
+    ['halted by the sprint App: the comments since the halt began, each marked by its account',
+      ['sprint-dashboard', 'sprint-halt'], [labelEvent('labeled', 'sprints[bot]', 10), labelEvent('unlabeled', 'sprints[bot]', 20), labelEvent('labeled', 'sprints[bot]', 30)],
+      [issueComment('sprints[bot]', 'Old.', 10), issueComment('sprints[bot]', 'Cause.', 30), issueComment('person', 'Wait.', 31)],
+      { halt: { at: atMinute(30), app: true, comments: [{ app: true, body: 'Cause.', created: atMinute(30) }, { app: false, body: 'Wait.', created: atMinute(31) }] }, budgetStart: atMinute(20), resumes: 1 }],
+    ['halted by a person: a person\'s halt, no comments read', ['sprint-dashboard', 'sprint-halt'], [labelEvent('labeled', 'person', 10)], [issueComment('sprints[bot]', 'Cause.', 10)],
+      { halt: { at: atMinute(10), app: false, comments: [] }, budgetStart: T, resumes: 0 }],
+    ['label with no labeled event read: a person\'s halt', ['sprint-dashboard', 'sprint-halt'], [], [], { halt: { at: Infinity, app: false, comments: [] }, budgetStart: T, resumes: 0 }],
+  ];
+  for (const [name, labels, eventsNow, commentsNow, expected] of HALTS_CASES) {
+    const haltsGh = fakeGitHub({ [events]: eventsNow, [comments]: commentsNow });
+    expectEqual(name, await readHalts(haltsGh, { number: 4, labels }, T, 'sprints'), expected);
+  }
+  const noDashboard = fakeGitHub();
+  expectEqual('no sprint dashboard: no halt, budget from the start, nothing read', [await readHalts(noDashboard, null, T, 'sprints'), noDashboard.calls.length],
+    [{ halt: null, budgetStart: T, resumes: 0 }, 0]);
 
   // ## Merged pull requests read since the sprint start
   const at = (iso) => Date.parse(iso);
@@ -1168,11 +1220,12 @@ function workflowInputs(file) {
     git('add', '-A');
     git('commit', '-q', '-m', subject);
   };
-  const issues = 'issues?labels=sprint-complete&state=all&per_page=100&page=1';
-  // The sprint-complete issue opens a minute after the scratch commits.
+  const issues = 'issues?labels=sprint-complete&state=closed&per_page=100&page=1';
+  // The sprint dashboard closes a minute after the scratch commits.
   const completedAt = Date.now() + 60000;
-  const complete = [{ title: 'Sprint complete: one', created_at: new Date(completedAt).toISOString() }];
-  const completeBefore = [{ title: 'Sprint complete: one', created_at: new Date(Date.now() - 1000).toISOString() }];
+  const complete = [{ title: 'Sprint: one', closed_at: new Date(completedAt).toISOString() }];
+  const completeBefore = [{ title: 'Sprint: one', closed_at: new Date(Date.now() - 1000).toISOString() }];
+  const oldForm = [{ title: 'Sprint complete: one', closed_at: new Date(Date.now() - 1000).toISOString() }];
   try {
     git('init', '-q', '-b', 'main');
     commitOn('main', null, ['one']);
@@ -1193,9 +1246,10 @@ function workflowInputs(file) {
     }
     // ## Sprints active at a time
     const ACTIVE_CASES = [
-      ['no sprint-complete issue: active now', [], Date.now(), ['one']],
-      ['sprint-complete issue opened before the time: not active', complete, completedAt + 1000, []],
-      ['sprint-complete issue opened after the time: active at that time', complete, Date.now(), ['one']],
+      ['no closed sprint dashboard labeled sprint-complete: active now', [], Date.now(), ['one']],
+      ['sprint dashboard closed before the time: not active', complete, completedAt + 1000, []],
+      ['sprint dashboard closed after the time: active at that time', complete, Date.now(), ['one']],
+      ['closed issue labeled sprint-complete under another title: active now', oldForm, Date.now(), ['one']],
       ['time before the sprint started: not active', [], 0, []],
     ];
     for (const [name, issuesNow, at, expected] of ACTIVE_CASES) {

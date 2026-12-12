@@ -6,7 +6,7 @@ on:
   push:
     branches: [main]
   issues:
-    types: [opened, closed, reopened, labeled]
+    types: [opened, closed, reopened, labeled, unlabeled]
   workflow_run:
     workflows: [Tests, Repo hygiene, Sprint session]
     types: [completed]
@@ -27,10 +27,15 @@ permissions:
 
 jobs:
   pass:
+    # The event's own label counts too: once the sprint-halt label comes off
+    # the sprint dashboard, the issue no longer holds it. GitHub's payload
+    # schema for an unlabeled issue event, in octokit/webhooks, read on
+    # 2026-12-12, holds the removed label as label.
     if: >
       github.event_name != 'issues' ||
       contains(github.event.issue.labels.*.name, 'plan-change') ||
-      contains(github.event.issue.labels.*.name, 'sprint-halt')
+      contains(github.event.issue.labels.*.name, 'sprint-halt') ||
+      github.event.label.name == 'sprint-halt'
     runs-on: ubuntu-latest
     # The comment on the session job in sprint-session.yml holds the reason
     # for the environments.
