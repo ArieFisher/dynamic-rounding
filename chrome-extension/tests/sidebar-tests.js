@@ -968,17 +968,18 @@ function lensMetricsRecord(roundingError, distinct, digits) {
   };
 }
 
+const LENS_METRICS_BLANK_TEXT = LENS_METRICS_VALUE_IDS.map(() => '');
+
 function readLensMetricsText(getElement) {
   return LENS_METRICS_VALUE_IDS.map((id) => getElement(id).textContent);
 }
 
 (function lensMetricsText() {
   const sidebarSrc = fs.readFileSync(path.join(__dirname, 'sidebar.js'), 'utf8');
-  const fns = ['drawMetricPair', 'drawLensMetrics'].map((name) =>
+  const fns = ['metricText', 'drawLensMetrics'].map((name) =>
     sourceBodyOf(sidebarSrc, 'function ' + name + '('));
-  fns.unshift((sidebarSrc.match(/^const SIGNIFICANT_DIGITS_HIGH_FROM = .*$/m) || [''])[0]);
   if (fns.some((fn) => fn === '')) {
-    eq('lens metrics text: SIGNIFICANT_DIGITS_HIGH_FROM, drawMetricPair, and drawLensMetrics are found in sidebar.js', false, true);
+    eq('lens metrics text: metricText and drawLensMetrics are found in sidebar.js', false, true);
     return;
   }
   const html = fs.readFileSync(path.join(__dirname, 'sidebar.html'), 'utf8');
@@ -989,68 +990,55 @@ function readLensMetricsText(getElement) {
   const stubDocument = { getElementById(id) { return els[id]; } };
   const drawLensMetrics = isolatedFunction('document',
     fns.join('\n') + '\nreturn drawLensMetrics;')(stubDocument);
-  const stubElement = () => {
-    const classes = new Set();
-    return {
-      textContent: 'stale',
-      classList: {
-        toggle(cls, force) { if (force) classes.add(cls); else classes.delete(cls); },
-        contains(cls) { return classes.has(cls); },
-      },
-    };
-  };
   const draw = (record) => {
-    LENS_METRICS_VALUE_IDS.forEach((id) => { els[id] = stubElement(); });
+    LENS_METRICS_VALUE_IDS.forEach((id) => {
+      els[id] = makeFakeElement('span');
+      els[id].textContent = 'stale';
+    });
     drawLensMetrics(record);
-  };
-  const shown = (record) => {
-    draw(record);
-    return readLensMetricsText((id) => els[id]);
   };
 
   // Each row: a description, a metrics record, and the rounding error, then
   // the original and lens columns of distinct values and of significant
   // digits, that the section shows for it.
   const LENS_METRICS_TEXT_CASES = [
-    ['a record of 4.3%, 9 and 5, and 7 and 1.7 shows each figure',
-      lensMetricsRecord(0.043, [9, 5], [7, 1.7]), ['4.3%', '9', '5', '7.0', '1.7']],
-    ['a rounding error of 0.0004 shows as 0.0%',
-      lensMetricsRecord(0.0004, [9, 5], [7, 1.7]), ['0.0%', '9', '5', '7.0', '1.7']],
-    ['significant digits show one decimal place each',
-      lensMetricsRecord(0.1, [3, 3], [2.6666666666666665, 1.3333333333333333]), ['10.0%', '3', '3', '2.7', '1.3']],
+    ['a record of 4.3%, 9 and 5, and 7 and 1.7 shows each figure, 7 with no decimal',
+      lensMetricsRecord(0.043, [9, 5], [7, 1.7]), ['4.3%', '9', '5', '7', '1.7']],
+    ['a rounding error of 0.0004 shows as 0%',
+      lensMetricsRecord(0.0004, [9, 5], [7, 1.7]), ['0%', '9', '5', '7', '1.7']],
+    ['significant digits show at most one decimal place each',
+      lensMetricsRecord(0.1, [3, 3], [2.6666666666666665, 1.3333333333333333]), ['10%', '3', '3', '2.7', '1.3']],
+    ['means that round to a whole number show no decimal',
+      lensMetricsRecord(0.1, [3, 3], [1.96, 1.04]), ['10%', '3', '3', '2', '1']],
     ['a dataset of zeros, with no rounding error, shows a blank rounding error',
-      lensMetricsRecord(null, [1, 1], [1, 1]), ['', '1', '1', '1.0', '1.0']],
+      lensMetricsRecord(null, [1, 1], [1, 1]), ['', '1', '1', '1', '1']],
     ['an empty dataset, with null significant digits, shows them blank',
       lensMetricsRecord(null, [0, 0], [null, null]), ['', '0', '0', '', '']],
-    ['null shows every value blank', null, ['', '', '', '', '']],
+    ['null shows every value blank', null, LENS_METRICS_BLANK_TEXT],
   ];
   for (const [description, input, expected] of LENS_METRICS_TEXT_CASES) {
-    eq('lens metrics text: ' + description, shown(input), expected);
+    draw(input);
+    eq('lens metrics text: ' + description, readLensMetricsText((id) => els[id]), expected);
   }
 
-  // Each row: a description, a metrics record, and whether the original and
-  // lens columns of significant digits show in dark red.
-  const SIGNIFICANT_DIGITS_HIGH_CASES = [
-    ['7 and 1.7 show the original alone in dark red',
-      lensMetricsRecord(0.043, [9, 5], [7, 1.7]), [true, false]],
-    ['2 and 1.99 show the original alone in dark red',
-      lensMetricsRecord(0.01, [9, 5], [2, 1.99]), [true, false]],
-    ['3 and 2.5 show both in dark red',
-      lensMetricsRecord(0.01, [9, 5], [3, 2.5]), [true, true]],
-    ['null significant digits show neither in dark red',
-      lensMetricsRecord(null, [0, 0], [null, null]), [false, false]],
-    ['null shows neither in dark red', null, [false, false]],
+  // Each row: a description, a metrics record, and whether each value
+  // element shows in dark red, in LENS_METRICS_VALUE_IDS order.
+  const LENS_METRICS_DARK_RED_CASES = [
+    ['a lens mean of 1.7 shows nothing in dark red',
+      lensMetricsRecord(0.043, [9, 5], [7, 1.7]), [false, false, false, false, false]],
+    ['a lens mean of 1.99 shows nothing in dark red',
+      lensMetricsRecord(0.01, [9, 5], [3, 1.99]), [false, false, false, false, false]],
+    ['a lens mean of 2 shows the lens significant digits alone in dark red',
+      lensMetricsRecord(0.01, [9, 5], [3, 2]), [false, false, false, false, true]],
+    ['null significant digits show nothing in dark red',
+      lensMetricsRecord(null, [0, 0], [null, null]), [false, false, false, false, false]],
+    ['null shows nothing in dark red', null, [false, false, false, false, false]],
   ];
-  for (const [description, input, expected] of SIGNIFICANT_DIGITS_HIGH_CASES) {
+  for (const [description, input, expected] of LENS_METRICS_DARK_RED_CASES) {
     draw(input);
     eq('lens metrics dark red: ' + description,
-      ['significantDigitsOriginal', 'significantDigitsLens']
-        .map((id) => els[id].classList.contains('metric-high')), expected);
+      LENS_METRICS_VALUE_IDS.map((id) => els[id].classList.contains('metric-high')), expected);
   }
-  draw(lensMetricsRecord(0.01, [9, 5], [3, 2.5]));
-  eq('lens metrics dark red: distinct values never show in dark red',
-    ['distinctValuesOriginal', 'distinctValuesLens']
-      .map((id) => els[id].classList.contains('metric-high')), [false, false]);
 })();
 
 // --- sidebar: lens metrics redraw ---
@@ -1060,7 +1048,7 @@ function readLensMetricsText(getElement) {
 // blank values.
 
 const LENS_METRICS_RECORD = lensMetricsRecord(0.043, [9, 5], [7, 1.7]);
-const LENS_METRICS_FIGURE_TEXT = ['4.3%', '9', '5', '7.0', '1.7'];
+const LENS_METRICS_FIGURE_TEXT = ['4.3%', '9', '5', '7', '1.7'];
 
 function shownLensMetrics(h) {
   return readLensMetricsText((id) => h.el(id));
@@ -1086,7 +1074,7 @@ function shownLensMetrics(h) {
     });
     h.dispatch({ topic: 'state:tableSwitched' });
     eq('lens metrics redraw: the sidebar draws blank values for a redraw read answer holding null',
-      shownLensMetrics(h), LENS_METRICS_VALUE_IDS.map(() => ''));
+      shownLensMetrics(h), LENS_METRICS_BLANK_TEXT);
   });
 })();
 
@@ -1111,7 +1099,7 @@ function shownLensMetrics(h) {
 (function lensMetricsRedraw_anUnboundSidebarShowsBlankValues() {
   withSidebarHarness('lens metrics redraw', { holdTopics: ['request:activeTable'] }, (h) => {
     eq('lens metrics redraw: a sidebar opened with no page answer shows blank values',
-      shownLensMetrics(h), LENS_METRICS_VALUE_IDS.map(() => ''));
+      shownLensMetrics(h), LENS_METRICS_BLANK_TEXT);
 
     h.answerHeld('request:activeTable', {
       settings: Object.assign({}, DR_DEFAULTS, { enabled: true }),
@@ -1125,7 +1113,7 @@ function shownLensMetrics(h) {
     h.answers['request:applySettings'] = undefined;
     h.enabledEl.fire('change');
     eq('lens metrics redraw: the sidebar draws blank values when a settings apply gets no answer',
-      shownLensMetrics(h), LENS_METRICS_VALUE_IDS.map(() => ''));
+      shownLensMetrics(h), LENS_METRICS_BLANK_TEXT);
   });
 })();
 

@@ -346,30 +346,28 @@ function renderLensPreview() {
   renderOtherPreview(otherPreviewEl, cachedSamples && cachedSamples.other, otherVal);
 }
 
-const SIGNIFICANT_DIGITS_HIGH_FROM = 2;
-
-// The number library returns a null mean of significant digits for an empty
-// dataset.
-function drawMetricPair(idPrefix, pair, decimals, highFrom) {
-  const draw = (column, value) => {
-    const el = document.getElementById(idPrefix + column);
-    const isNumber = typeof value === 'number';
-    el.textContent = isNumber ? value.toFixed(decimals) : '';
-    el.classList.toggle('metric-high', isNumber && value >= highFrom);
-  };
-  draw('Original', pair && pair.original);
-  draw('Lens', pair && pair.simplified);
+function metricText(value, decimals, suffix) {
+  if (typeof value !== 'number') return '';
+  return String(Number(value.toFixed(decimals))) + (suffix || '');
 }
 
 // The number library returns a null rounding error for a dataset whose
-// absolute originals sum to 0.
+// absolute originals sum to 0, and a null mean of significant digits for an
+// empty dataset.
 function drawLensMetrics(metricsRecord) {
-  const roundingError = metricsRecord && metricsRecord.roundingError !== null
-    ? (metricsRecord.roundingError * 100).toFixed(1) + '%' : '';
-  document.getElementById('roundingErrorValue').textContent = roundingError;
-  drawMetricPair('distinctValues', metricsRecord && metricsRecord.distinctValues, 0, Infinity);
-  drawMetricPair('significantDigits', metricsRecord && metricsRecord.significantDigits, 1,
-    SIGNIFICANT_DIGITS_HIGH_FROM);
+  const record = metricsRecord || {};
+  const distinct = record.distinctValues || {};
+  const digits = record.significantDigits || {};
+  const errorPercent = typeof record.roundingError === 'number' ? record.roundingError * 100 : null;
+  const texts = {
+    roundingErrorValue: metricText(errorPercent, 1, '%'),
+    distinctValuesOriginal: metricText(distinct.original, 0),
+    distinctValuesLens: metricText(distinct.simplified, 0),
+    significantDigitsOriginal: metricText(digits.original, 1),
+    significantDigitsLens: metricText(digits.simplified, 1),
+  };
+  for (const [id, text] of Object.entries(texts)) document.getElementById(id).textContent = text;
+  document.getElementById('significantDigitsLens').classList.toggle('metric-high', digits.simplified >= 2);
 }
 
 // Send one redraw read and redraw the sidebar from its answer. With no
