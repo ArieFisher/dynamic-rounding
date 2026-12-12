@@ -19,7 +19,7 @@ const path = require('path');
 
 const {
   decide, act, DASHBOARD_FILLS, elapsedText, pullOf, halt, activeSprints, sprintIssue, readHalts, checkNewSprint, manualTests, parseRunTitle, mergedSince, readOpen,
-  noChangeLine, parseNoChange, readNoChange, postNoChange, planChangeTask, planChangeAction, sessionRuns, fiveHourReset, usageLimitBody, readUsageLimit, sessionLine, PageFull, CAPS, AGENTS, AGENT_TABLE,
+  noChangeLine, parseNoChange, readNoChange, postNoChange, planChangeAction, sessionRuns, fiveHourReset, usageLimitBody, readUsageLimit, sessionLine, PageFull, CAPS, AGENTS, AGENT_TABLE,
 } = require('./sprint-controller.js');
 
 const WORKFLOWS = path.join(__dirname, '..', '.github', 'workflows');
@@ -44,9 +44,6 @@ const MINUTE = 60000;
 const merged = (head, fields = {}) => ({ number: 1, head, body: '', labels: [], mergedAt: T + 30 * MINUTE, ...fields });
 const pull = (head, fields = {}) => ({ number: 7, head, created: 5, nodeId: 'N7', draft: false, autoMerge: true, mergeableState: 'blocked', failed: false, ...fields });
 const run = (taskId, mode = 'run', fields = {}) => ({ mode, task: taskId, planVersion: 1, agent: 'claude', active: false, created: 10, started: 0, ended: 0, published: false, ...fields });
-const issueFor = (taskId, created, closed = null) => ({ task: taskId, created, closed });
-// An open plan-change issue that names no task of the sprint.
-const PLAN_CHANGE = issueFor(null, 5);
 const runs = (n, taskId, mode, fields = {}) => Array.from({ length: n }, () => run(taskId, mode, fields));
 const noChange = (taskId, fields = {}) => ({ task: taskId, planVersion: 1, created: T + 30 * MINUTE, ...fields });
 // A usage-limit halt that began at 14:59 UTC, whose limit resets at 15:20
@@ -61,7 +58,7 @@ const AFTER_RESET = T + 81 * MINUTE;
 function state(fields = {}) {
   return {
     repo: 'o/r', slug: 's', planVersion: 1, tasks: [task('a')], errors: [], startSha: 'abc123', startTime: T, now: T + 60 * MINUTE, budgetStart: 0,
-    halt: null, resumes: 0, haltSpans: [], planChanges: [], merged: [], open: [], runs: [], branches: [], noChange: [], ...fields,
+    halt: null, resumes: 0, haltSpans: [], planChangeOpen: false, merged: [], open: [], runs: [], branches: [], noChange: [], ...fields,
   };
 }
 
@@ -184,30 +181,30 @@ const PASS_CASES = [
   ['mergeable with auto-merge off: merged', state({ open: [pull(A1, { autoMerge: false, mergeableState: 'clean' })] }), ['merge #7']],
   ['draft with auto-merge off: nothing', state({ open: [pull(A1, { autoMerge: false, draft: true, mergeableState: 'clean' })] }), []],
   ['plan-change issue open: replan dispatched, no task',
-    state({ planChanges: [PLAN_CHANGE], tasks: [task('a'), task('b')], open: [pull(A1, { failed: true })] }),
+    state({ planChangeOpen: true, tasks: [task('a'), task('b')], open: [pull(A1, { failed: true })] }),
     ['dispatch replan - plan/s-v2', `dispatch retry a ${A1}`]],
   ['plan-change issue open while a replan runs: nothing',
-    state({ planChanges: [PLAN_CHANGE], runs: [run('-', 'replan', { active: true })] }), []],
+    state({ planChangeOpen: true, runs: [run('-', 'replan', { active: true })] }), []],
   ['plan-change issue open with a replan pull request open: nothing',
-    state({ planChanges: [PLAN_CHANGE], open: [pull('plan/s-v2')] }), []],
+    state({ planChangeOpen: true, open: [pull('plan/s-v2')] }), []],
   ['plan-change issue open after the replan for the next plan version merged: no replan, no task',
-    state({ planChanges: [PLAN_CHANGE], tasks: [task('a'), task('b')], merged: [merged('plan/s-v2')] }), []],
+    state({ planChangeOpen: true, tasks: [task('a'), task('b')], merged: [merged('plan/s-v2')] }), []],
   ['plan-change issue open after a replan for this plan version merged: replan dispatched',
-    state({ planChanges: [PLAN_CHANGE], planVersion: 2, merged: [merged('plan/s-v2')] }), ['dispatch replan - plan/s-v3']],
+    state({ planChangeOpen: true, planVersion: 2, merged: [merged('plan/s-v2')] }), ['dispatch replan - plan/s-v3']],
   ['replan pull request behind main: branch updated, no second replan',
-    state({ planChanges: [PLAN_CHANGE], open: [pull('plan/s-v2', { mergeableState: 'behind' })] }), ['update #7']],
+    state({ planChangeOpen: true, open: [pull('plan/s-v2', { mergeableState: 'behind' })] }), ['update #7']],
   ['replan pull request with a failed check: closed, new replan dispatched',
-    state({ planChanges: [PLAN_CHANGE], open: [pull('plan/s-v2', { failed: true })] }), ['close #7', 'dispatch replan - plan/s-v2']],
+    state({ planChangeOpen: true, open: [pull('plan/s-v2', { failed: true })] }), ['close #7', 'dispatch replan - plan/s-v2']],
   ['replan pull request in conflict: closed, new replan dispatched',
-    state({ planChanges: [PLAN_CHANGE], open: [pull('plan/s-v2', { mergeableState: 'dirty' })] }), ['close #7', 'dispatch replan - plan/s-v2']],
+    state({ planChangeOpen: true, open: [pull('plan/s-v2', { mergeableState: 'dirty' })] }), ['close #7', 'dispatch replan - plan/s-v2']],
   ['plan branch of another sprint whose slug starts with s-v: left alone',
     state({ open: [pull('plan/s-visual-v1')] }), [`dispatch run a ${A1}`]],
   ['replan pull request from an older sprint plan version: closed',
     state({ planVersion: 2, open: [pull('plan/s-v2')] }), ['close #7', `dispatch run a ${A1}`]],
   ['replan pull request with a failed check while a replan runs: nothing',
-    state({ planChanges: [PLAN_CHANGE], open: [pull('plan/s-v2', { failed: true })], runs: [run('-', 'replan', { active: true })] }), []],
+    state({ planChangeOpen: true, open: [pull('plan/s-v2', { failed: true })], runs: [run('-', 'replan', { active: true })] }), []],
   ['plan-change issue open after three replans: halt',
-    state({ planChanges: [PLAN_CHANGE], runs: runs(3, '-', 'replan') }), ['halt']],
+    state({ planChangeOpen: true, runs: runs(3, '-', 'replan') }), ['halt']],
   ['task at its try cap before another ready task: plan-change issue, no dispatch',
     state({ tasks: [task('a'), task('b')], runs: runs(3, 'a', 'run', { published: true }) }), ['plan-change Plan change: s/a']],
   ['every task done: sprint complete with the minor label of any merged pull request',
@@ -245,7 +242,7 @@ const AGENT_CASES = [
     state({ tasks: [task('a'), task('b')], merged: [merged(A1)], open: [pull(B1, { failed: true })] }), ['retry b opencode']],
   ['conflict of the second task: opencode',
     state({ tasks: [task('a'), task('b')], merged: [merged(A1)], open: [pull(B1, { mergeableState: 'dirty' })] }), ['conflict b opencode']],
-  ['replan: claude', state({ planChanges: [PLAN_CHANGE], runs: [run('a', 'run', { active: true })] }), ['replan - claude']],
+  ['replan: claude', state({ planChangeOpen: true, runs: [run('a', 'run', { active: true })] }), ['replan - claude']],
 ];
 for (const [name, s, expected] of AGENT_CASES) {
   expectEqual(name, decide(s).filter((a) => a.kind === 'dispatch').map((a) => `${a.mode} ${a.task || '-'} ${a.agent}`), expected);
@@ -408,12 +405,12 @@ const STATUS_CASES = [
   ['pull request closed by the pass after a run and a conflict session: the third try',
     state({ open: [pull(A1, { mergeableState: 'dirty' })], runs: [run('a', 'run', { published: true }), run('a', 'conflict', { published: true })] }), { a: 'progress: running · try 3 of 3' }],
   ['dependency done while a plan-change issue is open: ready',
-    state({ tasks: chain, merged: [merged(A1)], planChanges: [PLAN_CHANGE] }), { a: 'done: merged · #1', b: 'ready: ready', c: 'no fill: waiting' }],
+    state({ tasks: chain, merged: [merged(A1)], planChangeOpen: true }), { a: 'done: merged · #1', b: 'ready: ready', c: 'no fill: waiting' }],
   ['task at its try cap: tries failed', state({ runs: runs(3, 'a', 'run', { published: true }) }), { a: 'failed: 3 tries failed' }],
   ['task at its try cap before the last halt ended: its first try', state({ runs: runs(3, 'a', 'run'), budgetStart: 20 }), { a: 'progress: running · try 1 of 3' }],
   ['task done by a no-change result: no change', state({ noChange: [noChange('a')] }), { a: 'done: no change' }],
-  ['run at an older plan version still running: ready',
-    state({ tasks: [task('a', { planVersion: 2 })], planVersion: 2, runs: [run('a', 'run', { active: true })] }), { a: 'ready: ready' }],
+  ['run at an older plan version still running: its try at that plan version',
+    state({ tasks: [task('a', { planVersion: 2 })], planVersion: 2, runs: [run('a', 'run', { active: true })] }), { a: 'progress: running · try 1 of 3' }],
   ['halted with a failed check: check failed', state({ halt: PERSON_HALT, open: [pull(A1, { failed: true })] }), { a: 'progress: check failed · #7' }],
   ['halted with a conflict: conflict', state({ halt: PERSON_HALT, open: [pull(A1, { mergeableState: 'dirty' })] }), { a: 'progress: conflict · #7' }],
   ['draft pull request: draft', state({ open: [pull(A1, { draft: true })] }), { a: 'progress: draft · #7' }],
@@ -442,7 +439,7 @@ const ALERT_CASES = [
   ['a run of a task the plan no longer holds: no tries, no agent time',
     state({ tasks: chain, runs: [timed('z', 'run', 5, 35)] }), running('0 of 3 tasks done', '1h 0m elapsed', '0 tries · 0m agent time')],
   ['a replan: counted beside the tries',
-    state({ tasks: chain, runs: [timed('a', 'run', 5, 15), timed('-', 'replan', 20, 25, { published: true })], planChanges: [PLAN_CHANGE] }),
+    state({ tasks: chain, runs: [timed('a', 'run', 5, 15), timed('-', 'replan', 20, 25, { published: true })], planChangeOpen: true }),
     running('0 of 3 tasks done', '1h 0m elapsed', '1 try and 1 replan · 15m agent time')],
   ['every task merged: elapsed time and halted part to the last merge',
     state({ tasks: chain, merged: mergedAll, haltSpans: [[T + 100 * MINUTE, T + 150 * MINUTE]], now: T + 200 * MINUTE }),
@@ -524,20 +521,6 @@ expectEqual('two tasks, one merged after a failed try and one this pass starts: 
     '',
   ].join('\n'));
 expectEqual('every task merged: no plan link', dashboardOf(state({ tasks: chain, merged: mergedAll })).body.includes('Plan: '), false);
-
-// ## Task named by a plan-change issue's title
-// Each row: the title, read for sprint s, and the task, or null.
-const PLAN_CHANGE_TITLE_CASES = [
-  ['title the controller writes: the task', 'Plan change: s/a-b', 'a-b'],
-  ['title for a protected path: the task', planChangeAction('s', 'a', 'needs a person', '').title, 'a'],
-  ['title from a session\'s plan-change file: the task', planChangeAction('s', 'a', 'The task needs a new interface', '').title, 'a'],
-  ['other sprint: null', 'Plan change: t/a', null],
-  ['sprint whose slug starts with s: null', 'Plan change: s-x/a', null],
-  ['no task: null', 'Plan change: s/', null],
-  ['title of no plan change: null', 'The plan is wrong', null],
-  ['no title: null', null, null],
-];
-for (const [name, title, expected] of PLAN_CHANGE_TITLE_CASES) expectEqual(name, planChangeTask(title, 's'), expected);
 
 // ## Contrast of the sprint dashboard fills
 // GitHub draws a node's link in its own blue, #0969da. Each fill gives that
@@ -1047,7 +1030,7 @@ function workflowInputs(file) {
   // sprint started at T.
   const atMinute = (minute) => T + minute * MINUTE;
   const iso = (minute) => new Date(atMinute(minute)).toISOString();
-  const comment = (login, body, createdAt = '2026-12-07T15:00:00Z') => ({ user: { login }, body, created_at: createdAt });
+  const comment = (login, body, createdAt = '2026-12-07T15:00:00Z', fields = {}) => ({ user: { login }, body, created_at: createdAt, ...fields });
   const labelEvent = (event, login, minute, name = 'sprint-halt') => ({ event, label: { name }, actor: { login }, created_at: iso(minute) });
   const events = 'issues/4/events?per_page=100&page=1';
   const comments = 'issues/4/comments?per_page=100&page=1';
@@ -1060,7 +1043,7 @@ function workflowInputs(file) {
       { halt: null, budgetStart: T, resumes: 0, haltSpans: [] }],
     ['halted by the sprint App: the comments since the halt began, each marked by its account',
       ['sprint-dashboard', 'sprint-halt'], [labelEvent('labeled', 'sprints[bot]', 10), labelEvent('unlabeled', 'sprints[bot]', 20), labelEvent('labeled', 'sprints[bot]', 30)],
-      [comment('sprints[bot]', 'Old.', iso(10)), { ...comment('sprints[bot]', 'Cause.', iso(30)), html_url: 'u30' }, { ...comment('person', 'Wait.', iso(31)), html_url: 'u31' }],
+      [comment('sprints[bot]', 'Old.', iso(10)), comment('sprints[bot]', 'Cause.', iso(30), { html_url: 'u30' }), comment('person', 'Wait.', iso(31), { html_url: 'u31' })],
       { halt: { at: atMinute(30), comments: [{ app: true, body: 'Cause.', created: atMinute(30), url: 'u30' }, { app: false, body: 'Wait.', created: atMinute(31), url: 'u31' }] },
         budgetStart: atMinute(20), resumes: 1, haltSpans: [[atMinute(10), atMinute(20)], [atMinute(30), null]] }],
     ['halted by a person: a person\'s halt, no comments read', ['sprint-dashboard', 'sprint-halt'], [labelEvent('labeled', 'person', 10)], [comment('sprints[bot]', 'Cause.', iso(10))],
