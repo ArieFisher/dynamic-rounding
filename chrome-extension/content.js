@@ -814,10 +814,10 @@ function simplifyTableCells(table, adapterRows, opts, pass) {
 
 // The pass's write loop over the patched cells, cell by cell in page
 // order. The patch writer gives every piece whose live text differs from its
-// target the target, so a held cell with nothing changed takes no write, a
+// target the target, so an intact cell with nothing changed takes no write, a
 // piece redrawn to its original takes the patch again, and a piece written
-// under an old max magnitude takes the new rounding. The pass releases a
-// held cell on which no patch lands: either it has no patch, so its target
+// under an old max magnitude takes the new rounding. The pass releases an
+// intact cell on which no patch lands: either it has no patch, so its target
 // is its original, or none of its patches matches the text its pieces hold
 // (a text mismatch). Its record, marker class, and hover text go.
 function writeTableCells(table, patchedCells, writes) {
@@ -827,11 +827,11 @@ function writeTableCells(table, patchedCells, writes) {
     const flat = flatPatches(patches, classifiedCell.layout);
     cells.push({ classifiedCell, patches: flat });
     if (writes === 'none') continue;
-    const held = DR_MODEL.hasTableOriginal(table, classifiedCell.cellObj.el);
+    const intact = DR_MODEL.hasTableOriginal(table, classifiedCell.cellObj.el);
     const landed = flat.length > 0
       ? classifiedCell.cellObj.applyPatches(flat, { value: classifiedCell.text }) : 0;
     if (flat.length > 0 && landed === 0) textMismatchCells++;
-    if (landed === 0 && held) releaseCell(table, classifiedCell.cellObj.el);
+    if (landed === 0 && intact) releaseCell(table, classifiedCell.cellObj.el);
   }
   return { cells, textMismatchCells };
 }

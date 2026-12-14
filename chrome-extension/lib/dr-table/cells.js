@@ -283,18 +283,18 @@ function patchPieceTexts(texts, patches) {
 /**
  * Sort a cell by its record, the first step of every pass that writes:
  *   'fresh'      the cell holds no record.
- *   'held'       the cell holds as many text pieces as its record, and each
+ *   'intact'     the cell holds as many text pieces as its record, and each
  *                piece shows its original or its written text.
  *   'rewritten'  anything else: a piece holds text that is neither, or the
  *                piece count changed.
- * @returns {'fresh'|'held'|'rewritten'}
+ * @returns {'fresh'|'intact'|'rewritten'}
  */
 function sortCellByRecord(cell, record) {
   if (!record) return 'fresh';
   const live = pieceTexts(collectTextPieces(cell));
   if (live.length !== record.pieces.length) return 'rewritten';
   return record.pieces.every((piece, i) => live[i] === piece.text || live[i] === piece.written)
-    ? 'held'
+    ? 'intact'
     : 'rewritten';
 }
 

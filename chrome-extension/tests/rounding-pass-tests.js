@@ -3625,8 +3625,8 @@ function everyRowRead(kind, largeIn) {
 //
 // While a table is simplified, the page can write a new value into a cell. A
 // pass sorts each cell into one of three groups: fresh (no stored originals),
-// held (every text piece shows its original or its written text, and the
-// piece count matches), and rewritten (anything else). A held cell takes its
+// intact (every text piece shows its original or its written text, and the
+// piece count matches), and rewritten (anything else). An intact cell takes its
 // target text from its stored originals; a rewritten cell gets its original
 // text back in each piece that still shows written text, drops its record,
 // and simplifies fresh. The restore sorts the same way. One re-apply observer
@@ -3667,19 +3667,19 @@ const rwRows = (level, pattern) => rwLogged
 
 const RW_CAP_ROW = /^Dynamic Rounding: above cell cap · cells: [\d,]+$/;
 
-// --- A cell the extension holds, unchanged: the pass writes nothing. ---
-(function rewrite01_aHeldCellTakesNoWrite() {
+// --- An intact cell: the pass writes nothing. ---
+(function rewrite01_anIntactCellTakesNoWrite() {
   eachRewriteKind(RW_KINDS, (kind, page, build) => {
     const t = build(RW_ROWS);
     roundTableUnder(t.table, RW_OPTS);
-    const held = t.pieces(0, 1)[0];
-    const writesBefore = held.writes;
+    const intactPiece = t.pieces(0, 1)[0];
+    const writesBefore = intactPiece.writes;
     t.write(1, 0, '4,321');
     page.settle();
-    eq(`held cell (${kind}): the pass ran on the page edit elsewhere in the table`,
+    eq(`intact cell (${kind}): the pass ran on the page edit elsewhere in the table`,
       t.text(1, 0), '4,300');
-    eq(`held cell (${kind}): the pass writes nothing into a held cell`,
-      { text: t.text(0, 1), writes: held.writes - writesBefore }, { text: '5,700', writes: 0 });
+    eq(`intact cell (${kind}): the pass writes nothing into an intact cell`,
+      { text: t.text(0, 1), writes: intactPiece.writes - writesBefore }, { text: '5,700', writes: 0 });
   });
 })();
 
@@ -3700,7 +3700,7 @@ const RW_CAP_ROW = /^Dynamic Rounding: above cell cap · cells: [\d,]+$/;
 // --- The magnitude freeze on both table kinds. Expected texts come from
 // RW_OPTS (top band offset -1, other band offset 0) and the frozen max
 // magnitude 3. A max magnitude computed again would be 4 and would turn the
-// held cells into 1,000 / 6,000 / 2,000 / 4,000. ---
+// intact cells into 1,000 / 6,000 / 2,000 / 4,000. ---
 (function freeze01_aLargerValueTheTableGainsRoundsUnderTheFrozenMaxMagnitude() {
   eachRewriteKind(RW_KINDS, (kind, page, build) => {
     const cellCase = build(RW_ROWS);
@@ -3930,10 +3930,10 @@ const RW_CAP_ROW = /^Dynamic Rounding: above cell cap · cells: [\d,]+$/;
     const t = build([['1,234', '5,678'], ['2,468', '3,579']]);
     t.cell(0, 0).title = 'Q1 revenue, in thousands';
     roundTableUnder(t.table, RW_OPTS);
-    // The page redraws the piece to its original: the held cell takes the patch again.
+    // The page redraws the piece to its original: the intact cell takes the patch again.
     t.write(0, 0, '1,234');
     page.settle();
-    eq(`page hover text (${kind}): a held cell written again shows its original`,
+    eq(`page hover text (${kind}): an intact cell written again shows its original`,
       t.cell(0, 0).title, 'Original: 1,234');
     // The page writes a new value: the cell is released, then simplified fresh.
     t.write(0, 0, '9,876');
@@ -3972,10 +3972,10 @@ const RW_CAP_ROW = /^Dynamic Rounding: above cell cap · cells: [\d,]+$/;
     t.cell(0, 0).title = 'Updated 10:00';
     roundTableUnder(t.table, RW_OPTS);
     t.cell(0, 0).title = 'Updated 10:05';
-    // The page redraws the piece to its original: the held cell takes the patch again.
+    // The page redraws the piece to its original: the intact cell takes the patch again.
     t.write(0, 0, '1,234');
     page.settle();
-    eq(`changed hover text (${kind}): the held cell shows its original again`,
+    eq(`changed hover text (${kind}): the intact cell shows its original again`,
       t.cell(0, 0).title, 'Original: 1,234');
     resetTable(t.table);
     eq(`changed hover text (${kind}): a restore leaves the latest hover text of the page`,
@@ -4212,7 +4212,7 @@ const cellPieceTexts = (t, r, c) => t.pieces(r, c).map((piece) => piece.nodeValu
       t.pieces(0, 0).map((p) => p.nodeValue), ['2,222', ' to ', '5,678']);
     eq(`early restore (${kind}): a cell the page rewrote whole keeps the page's text`,
       t.text(1, 1), '9,999');
-    eq(`early restore (${kind}): the cells the extension held show their originals`,
+    eq(`early restore (${kind}): the intact cells show their originals`,
       [t.text(0, 1), t.text(1, 0)], ['2,468', '3,579']);
     eq(`early restore (${kind}): every cell restores, so the table shows its originals`,
       showsSimplified(t.table), false);
