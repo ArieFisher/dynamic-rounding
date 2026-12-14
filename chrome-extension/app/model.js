@@ -52,14 +52,10 @@ const DR_MODEL = (function () {
     return activeTable;
   }
 
-  // One active-table notice for each kind of change. The controller passes
-  // 'activated' on a right-click, the active table's included, so the sidebar
-  // flashes on every right-click. It passes 'switched' on a press on a table
-  // that is not active, and on a fresh registration after a shape change of
-  // the active table or the pressed table, the same element included, because
-  // the registry entry is new. It passes
-  // 'discarded' when it discards the active table's registry entry. With no
-  // change, the setter publishes nothing.
+  // One active-table notice for each kind of change; the active-table notice
+  // row in docs/vocabulary.md holds when the controller passes each. A switch
+  // to the same element still publishes, because its registry entry is new.
+  // With no change, the setter publishes nothing.
   const ACTIVE_TABLE_NOTICES = {
     activated: 'state:tableActivated',
     switched: 'state:tableSwitched',

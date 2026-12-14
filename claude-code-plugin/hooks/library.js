@@ -1994,7 +1994,9 @@ const DR_DETECTION_SETTINGS = {
   // of one element, 100 re-tests take about half a second of processing in
   // all. They take about ten seconds at the fastest rate, one short burst per
   // settle delay, and about 100 seconds under constant change, one re-test
-  // per longest wait.
+  // per longest wait. At the pending table cap, a page whose pending tables
+  // all change constantly spends about 25 seconds of processing over those
+  // 100 seconds (an estimate).
   // Under a lower cap, a table whose query is slow stays unregistered when its
   // loading state keeps changing the subtree.
   pendingRetestCap: 100,
