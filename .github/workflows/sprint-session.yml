@@ -198,7 +198,7 @@ jobs:
       # that version holds.
       #
       # A plugin file that fails to load leaves the session without the
-      # secret-command guard, so the step fails unless opencode lists the
+      # command guard, so the step fails unless opencode lists the
       # plugin under its id: a file that fails to load shows with no id. The
       # first list call starts opencode's background service, which lists
       # the plugin once it has loaded it, under 3 seconds in a local run; the
@@ -215,7 +215,7 @@ jobs:
           }' > "$HOME/.config/opencode/opencode.json"
           listed() {
             opencode plugin list > "$RUNNER_TEMP/opencode-plugins.txt"
-            grep -q '^secret-command-guard ' "$RUNNER_TEMP/opencode-plugins.txt"
+            grep -q '^command-guard ' "$RUNNER_TEMP/opencode-plugins.txt"
           }
           for attempt in $(seq 30); do
             if listed; then exit 0; fi
@@ -619,7 +619,7 @@ jobs:
           # opencode's documentation, read on 2026-12-11, states that a
           # project configuration overrides the runner's own.
           PROTECTED=(.github/ .claude/ .agents/ .agent/ opencode.json opencode.jsonc .opencode/
-            scripts/secret-command-guard.sh scripts/sprint-controller.js scripts/sprint-plan.js
+            scripts/command-guard.sh scripts/sprint-controller.js scripts/sprint-plan.js
             scripts/bump-versions.py scripts/build-sheets.js)
           if ! git diff --quiet --no-renames "origin/main...$WORK" -- "${PROTECTED[@]}"; then
             node scripts/sprint-controller.js --plan-change "$SPRINT" "$TASK" "needs a person" \

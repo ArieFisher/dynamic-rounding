@@ -49,7 +49,7 @@ ALLOWED_FILES=(
   .claude/settings.json
   .agents/hooks.json
   opencode.json
-  .opencode/plugins/secret-command-guard.ts
+  .opencode/plugins/command-guard.ts
 )
 
 # Names that never belong, wherever they appear. The baseline names match a

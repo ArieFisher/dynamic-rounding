@@ -132,7 +132,7 @@ Text that explains an exposure is itself a disclosure, worse than the artifact b
 
 - Describe what changed and why in neutral terms: no counts, no inventory of the exposure, no severity, no commit identifier pointing at the artifact.
 - Fix a weakness in this repository's own code with no explanation beyond the diff and no public issue diagnosing it.
-- Never run a secret-listing or secret-reading command, even its `--help` form. When unsure whether a command touches secrets, skip it and say why. A hook in Claude Code and in Antigravity, and a plugin in opencode, block the commands `scripts/secret-command-guard.sh` lists.
+- Never run a secret-listing or secret-reading command, even its `--help` form. When unsure whether a command touches secrets, skip it and say why. A hook in Claude Code and in Antigravity, and a plugin in opencode, block the commands `scripts/command-guard.sh` lists.
 
 ### Text on GitHub
 
@@ -283,7 +283,7 @@ Never assert how a third-party platform behaves (Google Sheets, Chrome, Claude C
 
 ### Shell commands
 
-- Use absolute paths in place of `cd`. Never combine `cd` with output redirection.
+- Use absolute paths in place of `cd`. Never combine `cd` with output redirection; the hooks and the plugin that run `scripts/command-guard.sh` block such a command.
 - Run each read-only inspection as its own command, not joined with `;`, `&&`, `|`, or `$(…)`.
 - Write a commit message to a file and run `git commit -F <file>`; no heredoc and no multi-line `-m`.
 - Inspect JSON and text with `jq`, `grep`, `rg`, `sed`, `sort`, `uniq`, `comm`, `cut`, `wc`, and `find` before writing a Python one-liner.

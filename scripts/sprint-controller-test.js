@@ -1104,8 +1104,8 @@ if (!installOpencode) {
   fail('session workflow install step: found', 'no step of that name with a run script');
 } else {
   const GUARD_CASES = [
-    ['plugin listed under its id: step passes', 'ID  VERSION  SOURCE\nsecret-command-guard  local  /w/.opencode/plugins/secret-command-guard.ts\n', 0],
-    ['plugin file listed with no id: step fails', 'ID  VERSION  SOURCE\n-  local  /w/.opencode/plugins/secret-command-guard.ts\n', 1],
+    ['plugin listed under its id: step passes', 'ID  VERSION  SOURCE\ncommand-guard  local  /w/.opencode/plugins/command-guard.ts\n', 0],
+    ['plugin file listed with no id: step fails', 'ID  VERSION  SOURCE\n-  local  /w/.opencode/plugins/command-guard.ts\n', 1],
     ['no plugin listed: step fails', 'No plugins found\n', 1],
   ];
   for (const [name, list, expected] of GUARD_CASES) {
@@ -1120,9 +1120,9 @@ if (!installOpencode) {
     fs.rmSync(home, { recursive: true });
   }
 }
-const guardPlugin = fs.readFileSync(path.join(ROOT, '.opencode', 'plugins', 'secret-command-guard.ts'), 'utf8');
+const guardPlugin = fs.readFileSync(path.join(ROOT, '.opencode', 'plugins', 'command-guard.ts'), 'utf8');
 expectEqual('guard plugin: runs the guard script in its claude-code form',
-  guardPlugin.includes('new URL("../../scripts/secret-command-guard.sh", import.meta.url)') && guardPlugin.includes('spawnSync(GUARD, ["claude-code"]'), true);
+  guardPlugin.includes('new URL("../../scripts/command-guard.sh", import.meta.url)') && guardPlugin.includes('spawnSync(GUARD, ["claude-code"]'), true);
 const opencodeConfig = JSON.parse(fs.readFileSync(path.join(ROOT, 'opencode.json'), 'utf8'));
 expectEqual('checkout configuration: provider definitions alone, no model selected', Object.keys(opencodeConfig), ['providers']);
 expectEqual('agent table rows for opencode: each a model the checkout configuration defines under its provider',
