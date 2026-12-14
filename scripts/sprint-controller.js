@@ -958,11 +958,13 @@ function recentRunTries(runs, task, planVersion) {
     .sort(byStart).reverse().slice(0, CAPS.tries).map((r) => r.id);
 }
 
-// The tasks of ids that the titles of plan-change issues of sprint slug name,
-// in title order, each once.
+const isPlanChangeOf = (title, slug) => title.startsWith(planChangeTitle(slug, ''));
+
+// The tasks of ids, a set or a map's keys, that the titles of plan-change
+// issues of sprint slug name, in title order, each once.
 function planChangeTasks(titles, slug, ids) {
-  const prefix = planChangeTitle(slug, '');
-  return [...new Set(titles.filter((title) => title.startsWith(prefix)).map((title) => title.slice(prefix.length).split(':')[0]))].filter((id) => ids.has(id));
+  const prefixLength = planChangeTitle(slug, '').length;
+  return [...new Set(titles.filter((title) => isPlanChangeOf(title, slug)).map((title) => title.slice(prefixLength).split(':')[0]))].filter((id) => ids.has(id));
 }
 
 // What a retrospective session reads of its sprint, by output file, from the
@@ -980,7 +982,7 @@ async function retroContext(gh, slug, startTime, ids) {
   const pulls = (await readPages(gh, 'pulls?state=all&sort=created&direction=desc', 'pull requests opened since the sprint started', null,
     (page) => Date.parse(page[page.length - 1].created_at) < startTime))
     .filter((p) => Date.parse(p.created_at) >= startTime && ownHead(gh, p) && ofSprint(p.head.ref));
-  const planChanges = (await listIssues(gh, LABELS.planChange, 'all', startTime)).filter((i) => i.title.startsWith(planChangeTitle(slug, '')));
+  const planChanges = (await listIssues(gh, LABELS.planChange, 'all', startTime)).filter((i) => isPlanChangeOf(i.title, slug));
   return {
     'dashboard.json': (await withComments([dashboard], ({ number, url, body }) => ({ number, url, body })))[0],
     'runs.json': await sessionRuns(gh, slug, startTime),
@@ -1149,6 +1151,13 @@ async function checkNewSprint(gh, base, head) {
   return 1;
 }
 
+// Sprint slug's folder on HEAD and its parsed tasks.
+function sprintTasks(slug) {
+  const folder = plan.readSprintFolders('HEAD').find((f) => f.slug === slug);
+  if (!folder) throw new plan.CannotRun(`no sprint folder ${slug} on HEAD`);
+  return { folder, tasks: plan.parseSprint(folder.files, plan.prefixesAt('HEAD')).tasks };
+}
+
 async function main(argv) {
   if (argv.length === 3 && argv[0] === '--agent-table') {
     console.log(agentTableLines(argv[1], argv[2]).join('\n'));
@@ -1185,10 +1194,9 @@ async function main(argv) {
     return 0;
   }
   if (argv.length === 3 && argv[0] === '--retro-context') {
-    const folder = plan.readSprintFolders('HEAD').find((f) => f.slug === argv[1]);
-    if (!folder) throw new plan.CannotRun(`no sprint folder ${argv[1]} on HEAD`);
+    const { folder, tasks } = sprintTasks(argv[1]);
     if (plan.holdsLog(folder.files.get('sprint.md'))) throw new plan.CannotRun(`the sprint.md of ${argv[1]} already holds a sprint log`);
-    const ids = new Set(plan.parseSprint(folder.files, plan.prefixesAt('HEAD')).tasks.map((t) => t.id));
+    const ids = new Set(tasks.map((t) => t.id));
     const context = await retroContext(gh, argv[1], startOf('HEAD', argv[1]).time, ids);
     for (const [file, value] of Object.entries(context)) fs.writeFileSync(path.join(argv[2], file), JSON.stringify(value, null, 2));
     for (const r of context['runs.json']) console.log(`${r.id} ${r.published}`);
@@ -1196,15 +1204,11 @@ async function main(argv) {
   }
   if ((argv.length === 2 || argv.length === 3) && argv[0] === '--recent-tries') {
     const [slug, only] = argv.slice(1);
-    const folder = plan.readSprintFolders('HEAD').find((f) => f.slug === slug);
-    if (!folder) throw new plan.CannotRun(`no sprint folder ${slug} on HEAD`);
-    const tasks = plan.parseSprint(folder.files, plan.prefixesAt('HEAD')).tasks;
-    const ids = new Set(tasks.map((t) => t.id));
-    const named = only ? [only].filter((id) => ids.has(id)) : planChangeTasks((await listIssues(gh, LABELS.planChange, 'open')).map((i) => i.title), slug, ids);
-    if (!named.length) return 0;
-    const runs = await sessionRuns(gh, slug, startOf('HEAD', slug).time);
+    const versions = new Map(sprintTasks(slug).tasks.map((t) => [t.id, t.planVersion]));
+    const [issues, runs] = await Promise.all([only ? [] : listIssues(gh, LABELS.planChange, 'open'), sessionRuns(gh, slug, startOf('HEAD', slug).time)]);
+    const named = only ? [only].filter((id) => versions.has(id)) : planChangeTasks(issues.map((i) => i.title), slug, versions);
     for (const id of named) {
-      for (const runId of recentRunTries(runs, id, tasks.find((t) => t.id === id).planVersion)) console.log(`${id} ${runId}`);
+      for (const runId of recentRunTries(runs, id, versions.get(id))) console.log(`${id} ${runId}`);
     }
     return 0;
   }

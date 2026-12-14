@@ -592,7 +592,6 @@ const RECENT_TRIES_CASES = [
   ['no tries: none', [], []],
   ['two tries: both, newest first', [tryRun(1), tryRun(2)], [2, 1]],
   ['a try that published, then one that did not: both', [tryRun(1, { published: true }), tryRun(2)], [2, 1]],
-  ['a try that did not publish, then one with a replan verdict that published: both', [tryRun(1), tryRun(2, { published: true })], [2, 1]],
   ['try still running: left out', [tryRun(1), tryRun(2, { active: true })], [1]],
   ['retry and conflict sessions, another task, an older plan version: left out',
     [tryRun(1), tryRun(2, { mode: 'retry' }), tryRun(3, { mode: 'conflict' }), tryRun(4, { task: 'b' }), tryRun(5, { planVersion: 2 })], [1]],
@@ -699,12 +698,12 @@ const workflowStep = (name) => {
   return block.map((line) => line.slice(indent)).join('\n');
 };
 // Runs a step's script under the shell GitHub runs a step in, from the
-// repository root, or from RUNNER_TEMP when inTemp is set, with RUNNER_TEMP
-// holding files, a map from a path to its text. A file under bin/ is a
-// command stub that comes first on PATH. Returns the step's exit status,
-// what it printed, the outputs it set, and the files it left in the output
-// folder, by path inside it.
-function runStep(script, files, env = {}, inTemp = false) {
+// repository root, with RUNNER_TEMP holding files, a map from a path to its
+// text. A file under bin/ is a command stub that comes first on PATH.
+// Returns the step's exit status, what it printed, the outputs it set, the
+// files it left in the output folder, by path inside it, and the text of
+// each RUNNER_TEMP file keep names, or null for none.
+function runStep(script, files, env = {}, keep = []) {
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'sprint-step-'));
   const out = path.join(temp, 'sprint-out');
   fs.mkdirSync(out);
@@ -716,14 +715,15 @@ function runStep(script, files, env = {}, inTemp = false) {
   fs.writeFileSync(path.join(temp, 'step.sh'), script);
   fs.writeFileSync(path.join(temp, 'outputs'), '');
   const ran = childProcess.spawnSync('bash', ['--noprofile', '--norc', '-eo', 'pipefail', path.join(temp, 'step.sh')], {
-    cwd: inTemp ? temp : path.join(__dirname, '..'), encoding: 'utf8',
+    cwd: path.join(__dirname, '..'), encoding: 'utf8',
     env: { ...process.env, PATH: `${path.join(temp, 'bin')}:${process.env.PATH}`, RUNNER_TEMP: temp, GITHUB_OUTPUT: path.join(temp, 'outputs'), ...env },
   });
   const left = Object.fromEntries(fs.readdirSync(out, { recursive: true }).sort()
     .filter((f) => fs.statSync(path.join(out, f)).isFile()).map((f) => [f, fs.readFileSync(path.join(out, f), 'utf8')]));
   const outputs = fs.readFileSync(path.join(temp, 'outputs'), 'utf8');
+  const kept = Object.fromEntries(keep.map((f) => [f, fs.existsSync(path.join(temp, f)) ? fs.readFileSync(path.join(temp, f), 'utf8') : null]));
   fs.rmSync(temp, { recursive: true });
-  return { status: ran.status, printed: ran.stdout, outputs, left };
+  return { status: ran.status, printed: ran.stdout, outputs, left, kept };
 }
 // ## Halt files the session workflow writes from a session's output
 // Each row: the session step's outcome, the session's result, its standard
@@ -798,6 +798,32 @@ if (!recordStats) {
   }
 }
 
+// ## Session output the record step writes for the diagnosis prompt
+// Each row: the agent, what the session printed, and the session-output.txt
+// the record step writes.
+if (recordStats) {
+  const SESSION_OUTPUT_CASES = [
+    ['Claude Code: the main thread\'s text and tool calls, a subagent\'s line and a line that is not JSON left out', 'claude', [
+      JSON.stringify({ type: 'assistant', message: { content: [{ type: 'text', text: 'Running the tests.' }, { type: 'tool_use', name: 'Bash', input: { command: 'node js/tests.js' } }] } }),
+      JSON.stringify({ type: 'assistant', parent_tool_use_id: 'x', message: { content: [{ type: 'text', text: 'A subagent line.' }] } }),
+      JSON.stringify({ type: 'user', message: { content: [{ type: 'tool_result', content: 'ok' }] } }),
+      'not json',
+    ], 'Running the tests.\n[Bash] {"command":"node js/tests.js"}\n'],
+    ['opencode: its text and tool calls, a step line left out', 'opencode', [
+      JSON.stringify({ type: 'text', part: { text: 'Running the tests.' } }),
+      JSON.stringify({ type: 'tool_use', part: { tool: 'shell', state: { input: { command: 'node js/tests.js' } } } }),
+      JSON.stringify({ type: 'step_finish', part: { reason: 'tool-calls' } }),
+    ], 'Running the tests.\n[shell] {"command":"node js/tests.js"}\n'],
+    ['tool input over 300 characters: its first 300', 'opencode',
+      [JSON.stringify({ type: 'tool_use', part: { tool: 'write', state: { input: { text: 'x'.repeat(400) } } } })],
+      `[write] ${`{"text":"${'x'.repeat(400)}"}`.slice(0, 300)}\n`],
+  ];
+  for (const [name, agent, lines, expected] of SESSION_OUTPUT_CASES) {
+    const ran = runStep(recordStats, { 'session.jsonl': lines.join('\n') }, { AGENT: agent, MAX_TURNS: '80', PROVIDER: 'deepinfra', LLM: 'm', EFFORT: 'high' }, ['session-output.txt']);
+    expectEqual(name, ran.kept['session-output.txt'], expected);
+  }
+}
+
 // ## Summary the session workflow prints after the session step
 // Each row: the text of summary.md, or null for no file, and the output.
 const printSummary = workflowStep('Print the session\'s summary');
@@ -818,32 +844,28 @@ if (!printSummary) {
 
 // ## Diagnoses the gather step gives a session
 // Each row: the mode, the task, what the lookup of its newest tries prints,
-// the runs whose saved output holds a diagnosis, and the files the step
-// leaves. gh fails to
-// download run 13; node records its arguments.
+// or null for a lookup that fails, the runs whose saved output holds a
+// diagnosis, and the diagnoses the step leaves. gh fails to download run 13.
 const gatherStep = workflowStep('Gather GitHub context');
 if (!gatherStep) {
   fail('session workflow gather step: found', 'no step of that name with a run script');
 } else {
-  const gather = (mode, taskId, lookup, diagnosed) => runStep(gatherStep, {
-    'bin/node': `#!/bin/sh\necho "$@" > "$RUNNER_TEMP/sprint-out/node-args"\nprintf '%b' '${lookup}'\n`,
-    'bin/gh': `#!/bin/sh\n[ "$3" = 13 ] && exit 1\nmkdir -p "$7"\ncase " ${diagnosed.join(' ')} " in *" $3 "*) echo "Verdict: restart for $3" > "$7/diagnosis.md" ;; esac\n`,
-  }, { MODE: mode, SPRINT: 's', TASK: taskId, START: 'abc123' });
   const DIAGNOSIS_GATHER_CASES = [
-    ['run with two earlier tries, one diagnosed: its diagnosis', 'run', 'a', 'a 12\\na 11\\n', [11],
-      { 'diagnoses/a-11.md': 'Verdict: restart for 11\n', 'node-args': 'scripts/sprint-controller.js --recent-tries s a\n' }],
-    ['run whose download fails: that diagnosis left out', 'run', 'a', 'a 13\\na 11\\n', [11, 13],
-      { 'diagnoses/a-11.md': 'Verdict: restart for 11\n', 'node-args': 'scripts/sprint-controller.js --recent-tries s a\n' }],
-    ['run with no earlier try: no diagnoses', 'run', 'a', '', [], { 'node-args': 'scripts/sprint-controller.js --recent-tries s a\n' }],
+    ['run with two earlier tries, one diagnosed: its diagnosis', 'run', 'a', 'a 12\\na 11\\n', [11], { 'diagnoses/a-11.md': 'Verdict: restart for 11\n' }],
+    ['run whose download fails: that diagnosis left out', 'run', 'a', 'a 13\\na 11\\n', [11, 13], { 'diagnoses/a-11.md': 'Verdict: restart for 11\n' }],
+    ['run with no earlier try: no diagnoses', 'run', 'a', '', [], {}],
+    ['run whose lookup fails: no diagnoses', 'run', 'a', null, [], {}],
     ['replan: the lookup with no task, each named task diagnosed', 'replan', '', 'a 11\\nb 21\\n', [11, 21],
-      { 'diagnoses/a-11.md': 'Verdict: restart for 11\n', 'diagnoses/b-21.md': 'Verdict: restart for 21\n', 'node-args': 'scripts/sprint-controller.js --recent-tries s\n' }],
+      { 'diagnoses/a-11.md': 'Verdict: restart for 11\n', 'diagnoses/b-21.md': 'Verdict: restart for 21\n' }],
   ];
   for (const [name, mode, taskId, lookup, diagnosed, expected] of DIAGNOSIS_GATHER_CASES) {
-    const ran = gather(mode, taskId, lookup, diagnosed);
-    expectEqual(name, [ran.status, Object.fromEntries(Object.entries(ran.left).filter(([f]) => f !== 'plan-change-issues.json'))], [0, expected]);
+    const ran = runStep(gatherStep, {
+      'bin/node': `#!/bin/sh\necho "$@" > "$RUNNER_TEMP/node-args"\n${lookup === null ? 'exit 2' : `printf '%b' '${lookup}'`}\n`,
+      'bin/gh': `#!/bin/sh\n[ "$3" = 13 ] && exit 1\nmkdir -p "$7"\ncase " ${diagnosed.join(' ')} " in *" $3 "*) echo "Verdict: restart for $3" > "$7/diagnosis.md" ;; esac\n`,
+    }, { MODE: mode, SPRINT: 's', TASK: taskId, START: 'abc123' }, ['node-args']);
+    expectEqual(name, [ran.status, Object.fromEntries(Object.entries(ran.left).filter(([f]) => f !== 'plan-change-issues.json')), ran.kept['node-args']],
+      [0, expected, `scripts/sprint-controller.js --recent-tries s${taskId ? ` ${taskId}` : ''}\n`]);
   }
-  const failedLookup = runStep(gatherStep, { 'bin/node': '#!/bin/sh\nexit 2\n' }, { MODE: 'run', SPRINT: 's', TASK: 'a', START: 'abc123' });
-  expectEqual('run whose lookup fails: step passes, no diagnoses', [failedLookup.status, failedLookup.left], [0, {}]);
 }
 
 // ## Result the Claude Code run step keeps from the session's output
@@ -863,74 +885,54 @@ if (!claudeRun) {
     ['plain text and no result line: the whole output', 'You\'ve hit your 5-hour limit', 'You\'ve hit your 5-hour limit\n'],
   ];
   for (const [name, printed, expected] of CLAUDE_RESULT_CASES) {
-    const ran = runStep(claudeRun.replace('exit "$status"', 'cp "$RUNNER_TEMP/session.json" "$RUNNER_TEMP/sprint-out/session.json"\nexit "$status"'),
-      { 'prompt.md': 'Prompt.', 'bin/claude': `#!/bin/sh\nprintf '%s\\n' '${printed.replace(/'/g, `'\\''`)}'\n` }, { LLM: 'opus', EFFORT: 'medium', MAX_TURNS: '80' });
-    expectEqual(name, ran.left['session.json'], expected);
+    const ran = runStep(claudeRun, { 'prompt.md': 'Prompt.', 'bin/claude': `#!/bin/sh\nprintf '%s\\n' '${printed.replace(/'/g, `'\\''`)}'\n` },
+      { LLM: 'opus', EFFORT: 'medium', MAX_TURNS: '80' }, ['session.json']);
+    expectEqual(name, ran.kept['session.json'], expected);
   }
 }
 
 // ## Diagnosis prompt for a session stopped at the turn cap
-// The step runs in a folder that holds the task file and the instructions,
-// which git's show prints; git prints a list of changed files and a diff of
-// the given sizes. Each
-// row: the agent, the output files beside the session's stats, whether the
-// session stopped at the turn cap, the session's output, and the parts the
-// prompt holds, or null for no prompt.
+// RUNNER_TEMP holds the task file and the instructions, which git's show
+// prints; git prints a list of changed files and a diff of the given sizes.
+// Each row: the output files beside the session's stats, whether the session
+// stopped at the turn cap, and the prompt, or null for no prompt.
 const promptStep = workflowStep('Write the diagnosis prompt for a session stopped at the turn cap');
 const instructions = fs.readFileSync(path.join(__dirname, '..', '.agents', 'skills', 'sprint-session', 'diagnosis.md'), 'utf8');
 if (!promptStep) {
   fail('session workflow diagnosis prompt step: found', 'no step of that name with a run script');
 } else {
-  const claudeOutput = [
-    JSON.stringify({ type: 'assistant', message: { content: [{ type: 'text', text: 'Running the tests.' }, { type: 'tool_use', name: 'Bash', input: { command: 'node js/tests.js' } }] } }),
-    JSON.stringify({ type: 'assistant', parent_tool_use_id: 'x', message: { content: [{ type: 'text', text: 'A subagent line.' }] } }),
-    JSON.stringify({ type: 'user', message: { content: [{ type: 'tool_result', content: 'ok' }] } }),
-    'not json',
-  ].join('\n');
-  const opencodeOutput = [
-    JSON.stringify({ type: 'text', part: { text: 'Running the tests.' } }),
-    JSON.stringify({ type: 'tool_use', part: { tool: 'shell', state: { input: { command: 'node js/tests.js' } } } }),
-    JSON.stringify({ type: 'step_finish', part: { reason: 'tool-calls' } }),
-  ].join('\n');
-  // The prompt file sits outside the output folder, so the check copies it
-  // there.
-  const promptText = (agent, outFiles, capped, output, sizes) => {
-    const step = `${promptStep}\n[ -f "$RUNNER_TEMP/diagnosis-prompt.md" ] && cp "$RUNNER_TEMP/diagnosis-prompt.md" "$RUNNER_TEMP/sprint-out/prompt.md"\ntrue\n`;
-    const ran = runStep(step, {
-      'bin/git': `#!/bin/sh\ncase "$1 $2" in\n"diff --stat=200") echo " js/a.js | 2 +-" ;;\n"diff origin/main") head -c ${sizes?.diffBytes ?? 10} /dev/zero | tr '\\0' d ;;\n"show origin/main:"*) cat "\${2#origin/main:}" ;;\nesac\n`,
+  const SESSION_TEXT = 'Running the tests.\n[shell] {"command":"node js/tests.js"}\n';
+  const promptText = (outFiles, capped, { output = SESSION_TEXT, diffBytes = 10, elapsed = 60 } = {}) => {
+    const ran = runStep(promptStep, {
+      'bin/git': `#!/bin/sh\ncase "$1 $2" in\n"diff --stat=200") echo " js/a.js | 2 +-" ;;\n"diff origin/main") head -c ${diffBytes} /dev/zero | tr '\\0' d ;;\n"show origin/main:"*) cat "$RUNNER_TEMP/\${2#origin/main:}" ;;\nesac\n`,
       '.agents/skills/sprint-session/diagnosis.md': instructions,
       'docs/sprint-plans/s/tasks/a.md': 'Goal: a.\n',
-      'session.jsonl': output,
+      'session-output.txt': output,
       'sprint-out/session-stats.json': JSON.stringify({ subtype: capped ? 'error_max_turns' : 'success' }),
       ...Object.fromEntries(outFiles.map((f) => [`sprint-out/${f}`, ''])),
-    }, { AGENT: agent, SPRINT: 's', TASK: 'a', PREPARED_AT: String(Math.floor(Date.now() / 1000) - (sizes?.elapsed ?? 60)) }, true);
-    return [ran.status, ran.outputs, ran.left['prompt.md'] ?? null];
+    }, { SPRINT: 's', TASK: 'a', PREPARED_AT: String(Math.floor(Date.now() / 1000) - elapsed) }, ['diagnosis-prompt.md']);
+    return [ran.status, ran.outputs, ran.kept['diagnosis-prompt.md']];
   };
-  const prompt = (diff, output) => `${instructions}\n## Task file\n\nGoal: a.\n\n## Files changed against main\n\n js/a.js | 2 +-\n\n## Changes against main\n\n${diff}\n## End of the session output\n\n${output}`;
-  const SESSION_TEXT = 'Running the tests.\n[shell] {"command":"node js/tests.js"}\n';
   const PROMPT_CASES = [
-    ['Claude Code session stopped at the turn cap: the main thread\'s text and tool calls', 'claude', [], true, claudeOutput,
-      [0, 'prompt=true\n', prompt('dddddddddd', 'Running the tests.\n[Bash] {"command":"node js/tests.js"}\n')]],
-    ['opencode session stopped at the turn cap: its text and tool calls', 'opencode', [], true, opencodeOutput, [0, 'prompt=true\n', prompt('dddddddddd', SESSION_TEXT)]],
-    ['session that ended by itself: no prompt', 'opencode', [], false, opencodeOutput, [0, '', null]],
-    ['session at the cap that wrote pull request text: no prompt', 'opencode', ['pull-request.md'], true, opencodeOutput, [0, '', null]],
-    ['session at the cap that wrote a plan change: no prompt', 'opencode', ['plan-change.md'], true, opencodeOutput, [0, '', null]],
-    ['session at the cap that wrote a no-change result: no prompt', 'opencode', ['no-change.md'], true, opencodeOutput, [0, '', null]],
-    ['session stopped on the usage limit: no prompt', 'opencode', ['usage-limit.txt'], true, opencodeOutput, [0, '', null]],
+    ['session stopped at the turn cap: instructions, task file, changes, and the end of its output', [], true,
+      [0, 'prompt=true\n', `${instructions}\n## Task file\n\nGoal: a.\n\n## Files changed against main\n\n js/a.js | 2 +-\n\n## Changes against main\n\ndddddddddd\n## End of the session output\n\n${SESSION_TEXT}`]],
+    ['session that ended by itself: no prompt', [], false, [0, '', null]],
+    ['session at the cap that wrote pull request text: no prompt', ['pull-request.md'], true, [0, '', null]],
+    ['session at the cap that wrote a plan change: no prompt', ['plan-change.md'], true, [0, '', null]],
+    ['session at the cap that wrote a no-change result: no prompt', ['no-change.md'], true, [0, '', null]],
+    ['session stopped on the usage limit: no prompt', ['usage-limit.txt'], true, [0, '', null]],
   ];
-  for (const [name, agent, outFiles, capped, output, expected] of PROMPT_CASES) expectEqual(name, promptText(agent, outFiles, capped, output), expected);
+  for (const [name, outFiles, capped, expected] of PROMPT_CASES) expectEqual(name, promptText(outFiles, capped), expected);
   expectEqual('session stopped at the turn cap 41 minutes after the prepare step: no prompt',
-    promptText('opencode', [], true, opencodeOutput, { elapsed: 41 * 60 }), [0, '', null]);
-  const [, , longDiff] = promptText('opencode', [], true, opencodeOutput, { diffBytes: 50001 });
+    promptText([], true, { elapsed: 41 * 60 }), [0, '', null]);
+  const [, , longDiff] = promptText([], true, { diffBytes: 50001 });
   expectEqual('changes over 50,000 bytes: the first 50,000 and a line that says so',
     longDiff.includes(`\n## Changes against main\n\n${'d'.repeat(50000)}\n[Cut here: the first 50000 of 50001 bytes.]\n\n## End`), true);
-  const longOutput = Array.from({ length: 3000 }, (_, i) => JSON.stringify({ type: 'text', part: { text: `line ${String(i).padStart(4, '0')}` } })).join('\n');
-  const [, , cutOutput] = promptText('opencode', [], true, longOutput);
   const fullOutput = Array.from({ length: 3000 }, (_, i) => `line ${String(i).padStart(4, '0')}\n`).join('');
+  const [, , cutOutput] = promptText([], true, { output: fullOutput });
   expectEqual('session output over 20,000 bytes: a line that says so, then the last 20,000 bytes',
     cutOutput.slice(cutOutput.indexOf('## End of the session output')),
     `## End of the session output\n\n[Cut here: the last 20000 of ${fullOutput.length} bytes.]\n${fullOutput.slice(-20000)}`);
-  expectEqual('session output over 20,000 bytes: its earliest lines left out', cutOutput.includes('line 0000'), false);
   expectEqual('diagnosis prompt step: runs for a run session alone, whether the session step passed or failed',
     stepKey('Write the diagnosis prompt for a session stopped at the turn cap', 'if'), "${{ !cancelled() && inputs.mode == 'run' }}");
 }

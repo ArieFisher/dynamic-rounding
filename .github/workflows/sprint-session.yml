@@ -319,6 +319,10 @@ jobs:
       # last step ends on a tool call, where a session that ends by itself
       # on its last allowed step ends on the reason stop. The filter skips a
       # line that is not JSON.
+      # The step also writes the session's text and tool calls of its main
+      # thread, one line each, the tool's input cut at 300 characters, to
+      # session-output.txt, which the diagnosis prompt step reads, so each
+      # agent's output format is read here alone.
       - name: Record the session's turns, duration, models, and effort
         if: ${{ !cancelled() }}
         run: |
@@ -326,6 +330,9 @@ jobs:
           if [ "$AGENT" = claude ]; then
             jq -c --arg effort "$EFFORT" '{subtype, num_turns, duration_ms, models: (.modelUsage // {} | keys), effort: $effort}' \
               "$RUNNER_TEMP/session.json" 2>/dev/null > "$STATS" || rm -f "$STATS"
+            jq -rR 'fromjson? | objects | select(.type == "assistant" and .parent_tool_use_id == null) | .message.content[]?
+              | if .type == "text" then .text elif .type == "tool_use" then "[\(.name)] \(.input | tostring | .[0:300])" else empty end' \
+              "$RUNNER_TEMP/session.jsonl" 2>/dev/null > "$RUNNER_TEMP/session-output.txt" || true
           else
             jq -nRc --argjson max "$MAX_TURNS" --arg model "$PROVIDER/$LLM" --arg effort "$EFFORT" '
               [inputs | fromjson? | objects] as $lines
@@ -335,6 +342,9 @@ jobs:
               | { subtype: (if $steps >= $max and $finished[-1].part.reason == "tool-calls" then "error_max_turns" else "success" end), num_turns: $steps,
                   duration_ms: $ms, models: [$model], effort: $effort }' \
               "$RUNNER_TEMP/session.jsonl" 2>/dev/null > "$STATS" || rm -f "$STATS"
+            jq -rR 'fromjson? | objects
+              | if .type == "text" then .part.text elif .type == "tool_use" then "[\(.part.tool)] \(.part.state.input | tostring | .[0:300])" else empty end' \
+              "$RUNNER_TEMP/session.jsonl" 2>/dev/null > "$RUNNER_TEMP/session-output.txt" || true
           fi
 
       # A run session that stops at the turn cap with no pull request text,
@@ -388,17 +398,6 @@ jobs:
               tail -c "$1" "$RUNNER_TEMP/part"
             fi
           }
-          session_output() {
-            if [ "$AGENT" = claude ]; then
-              jq -rR 'fromjson? | objects | select(.type == "assistant" and .parent_tool_use_id == null) | .message.content[]?
-                | if .type == "text" then .text elif .type == "tool_use" then "[\(.name)] \(.input | tostring | .[0:300])" else empty end' \
-                "$RUNNER_TEMP/session.jsonl"
-            else
-              jq -rR 'fromjson? | objects
-                | if .type == "text" then .part.text elif .type == "tool_use" then "[\(.part.tool)] \(.part.state.input | tostring | .[0:300])" else empty end' \
-                "$RUNNER_TEMP/session.jsonl"
-            fi
-          }
           # Untracked files then show in the diff against main.
           git add --all --intent-to-add
           {
@@ -410,7 +409,7 @@ jobs:
             printf '\n## Changes against main\n\n'
             git diff origin/main | clip 50000 first
             printf '\n## End of the session output\n\n'
-            session_output | clip 20000 last
+            clip 20000 last < "$RUNNER_TEMP/session-output.txt"
           } > "$RUNNER_TEMP/diagnosis-prompt.md"
           echo "prompt=true" >> "$GITHUB_OUTPUT"
 
