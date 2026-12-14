@@ -52,11 +52,22 @@ const DR_MODEL = (function () {
     return activeTable;
   }
 
-  function setActiveTable(table) {
+  // One active-table notice for each kind of change; the active-table notice
+  // row in docs/vocabulary.md holds when the controller passes each. A switch
+  // to the same element still publishes, because its registry entry is new.
+  // With no change, the setter publishes nothing.
+  const ACTIVE_TABLE_NOTICES = {
+    activated: 'state:tableActivated',
+    switched: 'state:tableSwitched',
+    discarded: 'state:activeTableDiscarded',
+  };
+
+  function setActiveTable(table, change) {
     // The figures belong to the active table alone, so a switch drops the
     // previous table's.
     if (table !== activeTable) activeLensMetrics = null;
     activeTable = table;
+    if (change) DR_BUS.publish(ACTIVE_TABLE_NOTICES[change], {});
   }
 
   // --- Error state ---

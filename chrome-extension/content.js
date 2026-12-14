@@ -16,17 +16,13 @@ let lastRightClickSubject = null;
 // skips a table with no registry entry, such as an unmarked grid that failed
 // the data test: an entry created here would stop a later right-click from
 // registering it (registerIfNew).
-DR_BUS.subscribe('intent:activateTable', ({ table }) => {
-  DR_MODEL.setActiveTable(table);
+//
+// The intent's change holds the kind of active-table notice the model
+// publishes (see setActiveTable in app/model.js).
+DR_BUS.subscribe('intent:activateTable', ({ table, change }) => {
+  DR_MODEL.setActiveTable(table, change);
   if (DR_MODEL.hasTable(table) && !DR_MODEL.hasTableSettings(table)) chooseStartingLens(table);
 });
-
-// A press on a table that is not active and a shape change both make a table
-// active this way: the table-switched topic carries the move to the sidebar.
-function activateSwitchedTable(table) {
-  DR_BUS.publish('intent:activateTable', { table });
-  DR_BUS.publish('state:tableSwitched', {});
-}
 
 // The controller's one write of a table's settings: the sidebar's apply and
 // the table pillbox press both write through it, each with the settings
@@ -75,7 +71,7 @@ DR_BUS.subscribe('intent:toggleTable', ({ table: pressedTable }) => {
   // activate intent rather than writing the model, so that intent stays the
   // single place a table becomes active.
   if (!revalidated.switched && target !== DR_MODEL.getActiveTable()) {
-    activateSwitchedTable(target);
+    DR_BUS.publish('intent:activateTable', { table: target, change: 'switched' });
   }
 
   writeTableSettings(target, { enabled: nextEnabled }, 'page');
@@ -149,10 +145,9 @@ document.addEventListener('contextmenu', (event) => {
   if (found) {
     const table = registerIfNew(found);
     lastRightClickSubject = table;
-    DR_BUS.publish('intent:activateTable', { table });
+    DR_BUS.publish('intent:activateTable', { table, change: 'activated' });
     DR_LOG.debug(DR_LOG.formatRow('activate'));
     flashActiveTable(table);
-    DR_BUS.publish('state:tableActivated', {});
   }
 }, true);
 
@@ -338,9 +333,9 @@ function dropPendingTable(chainRoot) {
 // The nomination step re-runs from nominationRootOf (lib/dr-table/detect.js),
 // because a new result set can change which element of the nest passes the
 // data test, so the fresh registration can land on a different element. The
-// content script publishes the table-switched topic even where the fresh
-// registration lands on the same element: the entry is new either way, and the
-// sidebar re-reads the active table's settings on that topic.
+// shape check activates the fresh registration as a switch even where it lands
+// on the same element; the comment above setActiveTable in app/model.js holds
+// the reason.
 //
 // A table with no recorded fingerprint returns as a match (see the
 // fingerprint field in app/model.js): discarding an entry over a reading
@@ -375,7 +370,9 @@ function revalidateTableShape(table, opts = {}) {
   DR_LOG.debug(DR_LOG.formatRow('shape change', { result: fresh ? 'registered' : 'none registered' }));
   if (!fresh) return { table: null, switched: false };
 
-  if (opts.activates !== false) activateSwitchedTable(fresh);
+  if (opts.activates !== false) {
+    DR_BUS.publish('intent:activateTable', { table: fresh, change: 'switched' });
+  }
   return { table: fresh, switched: true };
 }
 
@@ -392,8 +389,7 @@ function teardownTableEntry(table) {
   unwatchTable(table);
   DR_MODEL.unregisterTable(table);
   if (DR_MODEL.getActiveTable() === table) {
-    DR_BUS.publish('intent:activateTable', { table: null });
-    DR_BUS.publish('state:activeTableDiscarded', {});
+    DR_BUS.publish('intent:activateTable', { table: null, change: 'discarded' });
   }
 }
 
