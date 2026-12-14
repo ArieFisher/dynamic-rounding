@@ -126,6 +126,11 @@
  *     the session's mode, its turns against MAX_TURNS, its duration, and
  *     the models and effort it ran on, from session-stats.json in OUT.
  *     Prints nothing when that file holds no turn count and duration.
+ *   sprint-controller.js --unfinished-tries SLUG [TASK]
+ *     Prints the unfinished tries of TASK, or with no TASK of each task an
+ *     open plan-change issue of sprint SLUG names, one `<task> <run id>`
+ *     line each, at the task's plan version on HEAD: unfinishedTries holds
+ *     which tries.
  *   sprint-controller.js --dashboard SLUG
  *     Prints the number of sprint SLUG's sprint dashboard, or nothing when
  *     it has none.
@@ -190,8 +195,11 @@ function agentTableLines(mode, agent) {
 }
 
 // The design document's guardrail table holds the reason for each value but
-// resumes and stalled. The turn cap and the session wall time sit in the
-// session workflow.
+// tries, resumes, and stalled. The turn cap and the session wall time sit in
+// the session workflow.
+// tries, 2: a task that ends twice at one plan version without a merge more
+// often needs a new plan than a third try (estimate), and a try stopped at the
+// turn cap leaves the replan its diagnosis.
 // resumes, the 5-hour usage-limit halts one sprint ends by itself
 // (estimate): a sprint that hits the 5-hour limit three times has run for 15
 // hours or more, so a person checks the spend; the cap also stops a loop when
@@ -200,7 +208,7 @@ function agentTableLines(mode, agent) {
 // (estimate): a session that cannot meet its task publishes a plan-change
 // issue, so three that publish nothing point at a cause outside the plan;
 // the halt costs two sessions more than a halt at the first such failure.
-const CAPS = { perPass: 4, sprintTriesPerTask: 3, tries: 3, replans: 3, resumes: 3, stalled: 3 };
+const CAPS = { perPass: 4, sprintTriesPerTask: 3, tries: 2, replans: 3, resumes: 3, stalled: 3 };
 
 // GitHub's largest page, and the most pages one list is read to. 10 pages
 // holds 1,000 items, far above the pull requests, issues, or session runs
@@ -940,6 +948,23 @@ async function sessionRuns(gh, slug, startTime) {
   });
 }
 
+// The run ids of the task's unfinished tries: its finished tries in run mode
+// at planVersion that published nothing, since its last one that published,
+// newest first, at most CAPS.tries of them. The session workflow reads the
+// diagnosis each saved, when it stopped at the turn cap.
+function unfinishedTries(runs, task, planVersion) {
+  const tries = runs.filter((r) => !r.active && r.mode === 'run' && r.task === task && r.planVersion === planVersion).sort(byStart).reverse();
+  const published = tries.findIndex((r) => r.published);
+  return tries.slice(0, published < 0 ? tries.length : published).slice(0, CAPS.tries).map((r) => r.id);
+}
+
+// The tasks of ids that the titles of plan-change issues of sprint slug name,
+// in title order, each once.
+function planChangeTasks(titles, slug, ids) {
+  const prefix = planChangeTitle(slug, '');
+  return [...new Set(titles.filter((title) => title.startsWith(prefix)).map((title) => title.slice(prefix.length).split(':')[0]))].filter((id) => ids.has(id));
+}
+
 // What a retrospective session reads of its sprint, by output file, from the
 // readers a pass uses: the sprint dashboard; the session runs; the task and
 // replan pull requests and the plan-change issues since the sprint started;
@@ -1169,12 +1194,26 @@ async function main(argv) {
     for (const r of context['runs.json']) console.log(`${r.id} ${r.published}`);
     return 0;
   }
+  if ((argv.length === 2 || argv.length === 3) && argv[0] === '--unfinished-tries') {
+    const [slug, only] = argv.slice(1);
+    const folder = plan.readSprintFolders('HEAD').find((f) => f.slug === slug);
+    if (!folder) throw new plan.CannotRun(`no sprint folder ${slug} on HEAD`);
+    const tasks = plan.parseSprint(folder.files, plan.prefixesAt('HEAD')).tasks;
+    const ids = new Set(tasks.map((t) => t.id));
+    const named = only ? [only].filter((id) => ids.has(id)) : planChangeTasks((await listIssues(gh, LABELS.planChange, 'open')).map((i) => i.title), slug, ids);
+    if (!named.length) return 0;
+    const runs = await sessionRuns(gh, slug, startOf('HEAD', slug).time);
+    for (const id of named) {
+      for (const runId of unfinishedTries(runs, id, tasks.find((t) => t.id === id).planVersion)) console.log(`${id} ${runId}`);
+    }
+    return 0;
+  }
   if (argv.length === 4 && argv[0] === '--session-line') {
     const line = sessionLine(readSessionStats(argv[3]), argv[1], argv[2]);
     if (line) console.log(line);
     return 0;
   }
-  throw new plan.CannotRun('usage: sprint-controller.js [--active [TIME] | --new-sprint BASE HEAD | --usage-limit SLUG OUT | --plan-change SLUG TASK SUMMARY BODY | --no-change SLUG TASK PLAN_VERSION MODE OUT | --session-line MODE MAX_TURNS OUT | --dashboard SLUG | --retro-context SLUG OUT | --log-facts OUT MAX_TURNS | --agent-table MODE AGENT]');
+  throw new plan.CannotRun('usage: sprint-controller.js [--active [TIME] | --new-sprint BASE HEAD | --usage-limit SLUG OUT | --plan-change SLUG TASK SUMMARY BODY | --no-change SLUG TASK PLAN_VERSION MODE OUT | --session-line MODE MAX_TURNS OUT | --unfinished-tries SLUG [TASK] | --dashboard SLUG | --retro-context SLUG OUT | --log-facts OUT MAX_TURNS | --agent-table MODE AGENT]');
 }
 
 if (require.main === module) {
@@ -1187,4 +1226,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { decide, act, DASHBOARD_FILLS, elapsedText, pullOf, halt, activeSprints, sprintIssue, readHalts, checkNewSprint, manualTests, parseRunTitle, mergedSince, readOpen, noChangeLine, parseNoChange, readNoChange, postNoChange, planChangeAction, sessionRuns, fiveHourReset, usageLimitBody, readUsageLimit, sessionLine, retroContext, PageFull, CAPS, AGENTS, AGENT_TABLE };
+module.exports = { decide, act, DASHBOARD_FILLS, elapsedText, pullOf, halt, activeSprints, sprintIssue, readHalts, checkNewSprint, manualTests, parseRunTitle, mergedSince, readOpen, noChangeLine, parseNoChange, readNoChange, postNoChange, planChangeAction, sessionRuns, unfinishedTries, planChangeTasks, fiveHourReset, usageLimitBody, readUsageLimit, sessionLine, retroContext, PageFull, CAPS, AGENTS, AGENT_TABLE };

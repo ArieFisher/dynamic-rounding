@@ -19,7 +19,7 @@ const path = require('path');
 
 const {
   decide, act, DASHBOARD_FILLS, elapsedText, pullOf, halt, activeSprints, sprintIssue, readHalts, checkNewSprint, manualTests, parseRunTitle, mergedSince, readOpen,
-  noChangeLine, parseNoChange, readNoChange, postNoChange, planChangeAction, sessionRuns, retroContext, fiveHourReset, usageLimitBody, readUsageLimit, sessionLine, PageFull, CAPS, AGENTS, AGENT_TABLE,
+  noChangeLine, parseNoChange, readNoChange, postNoChange, planChangeAction, sessionRuns, unfinishedTries, planChangeTasks, retroContext, fiveHourReset, usageLimitBody, readUsageLimit, sessionLine, PageFull, CAPS, AGENTS, AGENT_TABLE,
 } = require('./sprint-controller.js');
 
 const WORKFLOWS = path.join(__dirname, '..', '.github', 'workflows');
@@ -127,7 +127,7 @@ const PASS_CASES = [
   ['three such sessions of one task: halt, no plan-change issue',
     state({ ...STALLED, runs: [run('a', 'run', { created: 10 }), run('a', 'run', { created: 11 }), run('a', 'run', { created: 12 })] }), ['halt']],
   ['last of three such sessions published: no halt',
-    state({ ...STALLED, runs: [...STALLED_RUNS.slice(0, 2), run('a', 'run', { created: 12, published: true })] }),
+    state({ ...STALLED, runs: [...STALLED_RUNS.slice(0, 2), run('b', 'run', { created: 12, published: true })] }),
     [`dispatch run a ${A1}`, `dispatch run b ${B1}`, `dispatch run c ${C1}`]],
   ['two such sessions since the last halt ended: no halt', state({ ...STALLED, budgetStart: 11 }), [`dispatch run a ${A1}`, `dispatch run b ${B1}`, `dispatch run c ${C1}`]],
   ['dependency not done: dependent waits',
@@ -145,12 +145,13 @@ const PASS_CASES = [
     state({ runs: runs(3, 'a', 'conflict') }), ['halt']],
   ['sprint tries at the cap before the last halt ended: dispatched',
     state({ runs: runs(3, 'a', 'conflict'), budgetStart: 20 }), [`dispatch run a ${A1}`]],
-  ['task at three tries: plan-change issue',
-    state({ runs: [...runs(2, 'a', 'run', { published: true }), run('a', 'retry', { published: true })] }), ['plan-change Plan change: s/a']],
-  ['task at three tries, one a conflict session: plan-change issue',
-    state({ runs: [...runs(2, 'a', 'run', { published: true }), run('a', 'conflict', { published: true })] }), ['plan-change Plan change: s/a']],
-  ['task at three tries before the last halt ended: dispatched',
-    state({ runs: [...runs(2, 'a', 'run'), run('a', 'retry')], budgetStart: 20 }), [`dispatch run a ${A1}`]],
+  ['task at two tries, one a retry session: plan-change issue',
+    state({ runs: [run('a', 'run', { published: true }), run('a', 'retry', { published: true })] }), ['plan-change Plan change: s/a']],
+  ['task at two tries, one a conflict session: plan-change issue',
+    state({ runs: [run('a', 'run', { published: true }), run('a', 'conflict', { published: true })] }), ['plan-change Plan change: s/a']],
+  ['task at one try: dispatched', state({ runs: [run('a', 'run')] }), [`dispatch run a ${A1}`]],
+  ['task at two tries before the last halt ended: dispatched',
+    state({ runs: [run('a', 'run'), run('a', 'retry')], budgetStart: 20 }), [`dispatch run a ${A1}`]],
   ['tries at an older plan version: dispatched',
     state({ tasks: [task('a', { planVersion: 2 }), task('b')], planVersion: 2, merged: [merged(B1)], runs: runs(3, 'a', 'run', { published: true }) }),
     ['dispatch run a feature/s-a-v2']],
@@ -160,12 +161,13 @@ const PASS_CASES = [
     state({ tasks: [task('a', { planVersion: 2 })], planVersion: 2, open: [pull(A1)] }), ['close #7', 'dispatch run a feature/s-a-v2']],
   ['conflict: conflict session',
     state({ open: [pull(A1, { mergeableState: 'dirty' })] }), [`dispatch conflict a ${A1}`]],
-  ['conflict after a conflict session: closed, task runs again',
-    state({ open: [pull(A1, { mergeableState: 'dirty' })], runs: [run('a', 'run', { published: true }), run('a', 'conflict', { published: true })] }), ['close #7', `dispatch run a ${A1}`]],
+  ['conflict after a conflict session, one try since the last halt ended: closed, task runs again',
+    state({ open: [pull(A1, { mergeableState: 'dirty' })], budgetStart: 20, runs: [run('a', 'run', { created: 4, published: true }), run('a', 'conflict', { created: 30, published: true })] }),
+    ['close #7', `dispatch run a ${A1}`]],
   ['conflict after a conflict session that published nothing: conflict session',
     state({ open: [pull(A1, { mergeableState: 'dirty' })], runs: [run('a', 'run', { published: true }), run('a', 'conflict')] }), [`dispatch conflict a ${A1}`]],
-  ['conflict after a conflict session at four tries: closed, plan-change issue',
-    state({ open: [pull(A1, { mergeableState: 'dirty' })], runs: [...runs(3, 'a', 'run', { published: true }), run('a', 'conflict', { published: true })] }), ['close #7', 'plan-change Plan change: s/a']],
+  ['conflict after a conflict session at two tries: closed, plan-change issue',
+    state({ open: [pull(A1, { mergeableState: 'dirty' })], runs: [run('a', 'run', { published: true }), run('a', 'conflict', { published: true })] }), ['close #7', 'plan-change Plan change: s/a']],
   ['failed check: retry session', state({ open: [pull(A1, { failed: true })] }), [`dispatch retry a ${A1}`]],
   ['failed check after a retry session on this pull request: closed, plan-change issue',
     state({ open: [pull(A1, { failed: true })], runs: [run('a', 'run', { published: true }), run('a', 'retry', { published: true })] }), ['close #7', 'plan-change Plan change: s/a']],
@@ -422,23 +424,23 @@ function statusesOf(body) {
 }
 const STATUS_CASES = [
   ['chain at the start: the first task on its first try, the rest waiting',
-    state({ tasks: chain }), { a: 'progress: running · try 1 of 3', b: 'no fill: waiting', c: 'no fill: waiting' }],
+    state({ tasks: chain }), { a: 'progress: running · try 1 of 2', b: 'no fill: waiting', c: 'no fill: waiting' }],
   ['first merged, second with an open pull request: each with its pull request',
     A_MERGED_B_OPEN, { a: 'done: merged · #1', b: 'progress: merging · #7', c: 'no fill: waiting' }],
-  ['second try running: try 2 of 3',
-    state({ tasks: chain, merged: [merged(A1)], runs: [run('b'), run('b', 'run', { active: true })] }), { a: 'done: merged · #1', b: 'progress: running · try 2 of 3', c: 'no fill: waiting' }],
+  ['second try running: try 2 of 2',
+    state({ tasks: chain, merged: [merged(A1)], runs: [run('b'), run('b', 'run', { active: true })] }), { a: 'done: merged · #1', b: 'progress: running · try 2 of 2', c: 'no fill: waiting' }],
   ['retry running: fixing a failed check', state({ open: [pull(A1, { failed: true })], runs: [run('a', 'retry', { active: true })] }), { a: 'progress: fixing a failed check · #7' }],
   ['retry started by the pass: fixing a failed check', state({ open: [pull(A1, { failed: true })] }), { a: 'progress: fixing a failed check · #7' }],
   ['conflict started by the pass: fixing a conflict', state({ open: [pull(A1, { mergeableState: 'dirty' })] }), { a: 'progress: fixing a conflict · #7' }],
-  ['pull request closed by the pass after a run and a conflict session: the third try',
-    state({ open: [pull(A1, { mergeableState: 'dirty' })], runs: [run('a', 'run', { published: true }), run('a', 'conflict', { published: true })] }), { a: 'progress: running · try 3 of 3' }],
+  ['pull request closed by the pass after a run and a conflict session: failed at the try cap',
+    state({ open: [pull(A1, { mergeableState: 'dirty' })], runs: [run('a', 'run', { published: true }), run('a', 'conflict', { published: true })] }), { a: 'failed: 2 tries failed' }],
   ['dependency done while a plan-change issue is open: ready',
     state({ tasks: chain, merged: [merged(A1)], planChangeOpen: true }), { a: 'done: merged · #1', b: 'ready: ready', c: 'no fill: waiting' }],
   ['task at its try cap: tries failed', state({ runs: runs(3, 'a', 'run', { published: true }) }), { a: 'failed: 3 tries failed' }],
-  ['task at its try cap before the last halt ended: its first try', state({ runs: runs(3, 'a', 'run'), budgetStart: 20 }), { a: 'progress: running · try 1 of 3' }],
+  ['task at its try cap before the last halt ended: its first try', state({ runs: runs(3, 'a', 'run'), budgetStart: 20 }), { a: 'progress: running · try 1 of 2' }],
   ['task done by a no-change result: no change', state({ noChange: [noChange('a')] }), { a: 'done: no change' }],
   ['run at an older plan version still running: its try at that plan version',
-    state({ tasks: [task('a', { planVersion: 2 })], planVersion: 2, runs: [run('a', 'run', { active: true })] }), { a: 'progress: running · try 1 of 3' }],
+    state({ tasks: [task('a', { planVersion: 2 })], planVersion: 2, runs: [run('a', 'run', { active: true })] }), { a: 'progress: running · try 1 of 2' }],
   ['halted with a failed check: check failed', state({ halt: PERSON_HALT, open: [pull(A1, { failed: true })] }), { a: 'progress: check failed · #7' }],
   ['halted with a conflict: conflict', state({ halt: PERSON_HALT, open: [pull(A1, { mergeableState: 'dirty' })] }), { a: 'progress: conflict · #7' }],
   ['draft pull request: draft', state({ open: [pull(A1, { draft: true })] }), { a: 'progress: draft · #7' }],
@@ -497,10 +499,10 @@ const TABLE_CASES = [
   ['no session yet: no table', state({ tasks: chain }), null],
   ['tasks in the order of their first try, with failed tries, agent time, and agent',
     state({ tasks: [task('a'), task('b')], open: [pull(A1)], runs: [timed('b', 'run', 1, 11, { agent: 'opencode' }), timed('a', 'run', 2, 5), timed('a', 'run', 6, 10, { published: true })] }),
-    ['| b | running · try 2 of 3 | 1 (1 failed) | 10m | opencode |', '| a | merging · #7 | 2 (1 failed) | 7m | Claude Code |', '| **Total** | 0 done | 3 (2 failed) | 17m |  |']],
+    ['| b | running · try 2 of 2 | 1 (1 failed) | 10m | opencode |', '| a | merging · #7 | 2 (1 failed) | 7m | Claude Code |', '| **Total** | 0 done | 3 (2 failed) | 17m |  |']],
   ['a replan between tries: its own row, no tries',
     state({ tasks: [task('a', { planVersion: 2 })], planVersion: 2, runs: [timed('a', 'run', 1, 4), timed('-', 'replan', 5, 9, { planVersion: 2, published: true }), timed('a', 'run', 10, 12, { planVersion: 2, active: true, agent: 'opencode' })] }),
-    ['| a | running · try 1 of 3 | 2 (1 failed) | 53m | Claude Code, opencode |', '| replan to v2 | published |  | 4m | Claude Code |', '| **Total** | 0 done | 2 (1 failed) | 57m |  |']],
+    ['| a | running · try 1 of 2 | 2 (1 failed) | 53m | Claude Code, opencode |', '| replan to v2 | published |  | 4m | Claude Code |', '| **Total** | 0 done | 2 (1 failed) | 57m |  |']],
 ];
 for (const [name, s, expected] of TABLE_CASES) expectEqual(name, tableOf(s), expected);
 
@@ -524,7 +526,7 @@ expectEqual('two tasks, one merged after a failed try and one this pass starts: 
     '```mermaid',
     'flowchart TD',
     `  t_a["<a style='text-decoration:underline' href='${FILES}/tasks/a.md'>a</a><br/>merged · #11"]`,
-    `  t_b_c["<a style='text-decoration:underline' href='${FILES}/tasks/b-c.md'>b-c</a><br/>running · try 1 of 3"]`,
+    `  t_b_c["<a style='text-decoration:underline' href='${FILES}/tasks/b-c.md'>b-c</a><br/>running · try 1 of 2"]`,
     '  t_a --> t_b_c',
     '  classDef done fill:#dafbe1,stroke:#1a7f37,color:#1f2328',
     '  class t_a done',
@@ -581,6 +583,32 @@ const NO_CHANGE_CASES = [
   ['no body: null', null, null],
 ];
 for (const [name, body, expected] of NO_CHANGE_CASES) expectEqual(name, parseNoChange(body), expected);
+
+// ## Unfinished tries of a task
+// Each row: the sprint's session runs and the run ids of task a's unfinished
+// tries at plan version 1, newest first.
+const tryRun = (id, fields = {}) => run('a', 'run', { id, created: id, ...fields });
+const UNFINISHED_CASES = [
+  ['no tries: none', [], []],
+  ['two tries that published nothing: both, newest first', [tryRun(1), tryRun(2)], [2, 1]],
+  ['a try that published, then one that did not: the later one alone', [tryRun(1, { published: true }), tryRun(2)], [2]],
+  ['newest try published: none', [tryRun(1), tryRun(2, { published: true })], []],
+  ['try still running: left out', [tryRun(1), tryRun(2, { active: true })], [1]],
+  ['retry and conflict sessions, another task, an older plan version: left out',
+    [tryRun(1), tryRun(2, { mode: 'retry' }), tryRun(3, { mode: 'conflict' }), tryRun(4, { task: 'b' }), tryRun(5, { planVersion: 2 })], [1]],
+  ['more tries than the try cap: the newest at the cap', [tryRun(1), tryRun(2), tryRun(3)], [3, 2].slice(0, CAPS.tries)],
+];
+for (const [name, sessionRunsOf, expected] of UNFINISHED_CASES) expectEqual(name, unfinishedTries(sessionRunsOf, 'a', 1), expected);
+
+// ## Tasks the titles of open plan-change issues name
+// Each row: the titles and the tasks of sprint s they name, among a, b-c,
+// and d.
+const PLAN_CHANGE_TASK_CASES = [
+  ['title with a summary and one without: both tasks', ['Plan change: s/a: stopped at the turn cap', 'Plan change: s/b-c'], ['a', 'b-c']],
+  ['two issues on one task: the task once', ['Plan change: s/a', 'Plan change: s/a: needs a person'], ['a']],
+  ['another sprint, an unknown task, another title: none', ['Plan change: t/a', 'Plan change: s/z', 'Sprint: s'], []],
+];
+for (const [name, titles, expected] of PLAN_CHANGE_TASK_CASES) expectEqual(name, planChangeTasks(titles, 's', new Set(['a', 'b-c', 'd'])), expected);
 
 // ## Elapsed time written in hours and minutes
 const ELAPSED_CASES = [
@@ -671,23 +699,28 @@ const workflowStep = (name) => {
   return block.map((line) => line.slice(indent)).join('\n');
 };
 // Runs a step's script under the shell GitHub runs a step in, from the
-// repository root, with RUNNER_TEMP holding files, a map from a path to its
-// text. A file under bin/ is a command stub that comes first on PATH.
-// Returns the step's exit status, what it printed, the outputs it set, and
-// the files it left in the output folder.
-function runStep(script, files, env = {}) {
+// repository root, or from RUNNER_TEMP when inTemp is set, with RUNNER_TEMP
+// holding files, a map from a path to its text. A file under bin/ is a
+// command stub that comes first on PATH. Returns the step's exit status,
+// what it printed, the outputs it set, and the files it left in the output
+// folder, by path inside it.
+function runStep(script, files, env = {}, inTemp = false) {
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'sprint-step-'));
   const out = path.join(temp, 'sprint-out');
   fs.mkdirSync(out);
   fs.mkdirSync(path.join(temp, 'bin'));
-  for (const [file, text] of Object.entries(files)) fs.writeFileSync(path.join(temp, file), text, { mode: file.startsWith('bin/') ? 0o755 : 0o644 });
+  for (const [file, text] of Object.entries(files)) {
+    fs.mkdirSync(path.dirname(path.join(temp, file)), { recursive: true });
+    fs.writeFileSync(path.join(temp, file), text, { mode: file.startsWith('bin/') ? 0o755 : 0o644 });
+  }
   fs.writeFileSync(path.join(temp, 'step.sh'), script);
   fs.writeFileSync(path.join(temp, 'outputs'), '');
   const ran = childProcess.spawnSync('bash', ['--noprofile', '--norc', '-eo', 'pipefail', path.join(temp, 'step.sh')], {
-    cwd: path.join(__dirname, '..'), encoding: 'utf8',
+    cwd: inTemp ? temp : path.join(__dirname, '..'), encoding: 'utf8',
     env: { ...process.env, PATH: `${path.join(temp, 'bin')}:${process.env.PATH}`, RUNNER_TEMP: temp, GITHUB_OUTPUT: path.join(temp, 'outputs'), ...env },
   });
-  const left = Object.fromEntries(fs.readdirSync(out).sort().map((f) => [f, fs.readFileSync(path.join(out, f), 'utf8')]));
+  const left = Object.fromEntries(fs.readdirSync(out, { recursive: true }).sort()
+    .filter((f) => fs.statSync(path.join(out, f)).isFile()).map((f) => [f, fs.readFileSync(path.join(out, f), 'utf8')]));
   const outputs = fs.readFileSync(path.join(temp, 'outputs'), 'utf8');
   fs.rmSync(temp, { recursive: true });
   return { status: ran.status, printed: ran.stdout, outputs, left };
@@ -783,6 +816,164 @@ if (!printSummary) {
     session.indexOf('- name: Run the session') < session.indexOf('- name: Print the session\'s summary'), true);
 }
 
+// ## Diagnoses the gather step gives a session
+// Each row: the mode, the task, what the lookup prints, the runs whose saved
+// output holds a diagnosis, and the files the step leaves. gh fails to
+// download run 13; node records its arguments.
+const gatherStep = workflowStep('Gather GitHub context');
+if (!gatherStep) {
+  fail('session workflow gather step: found', 'no step of that name with a run script');
+} else {
+  const gather = (mode, taskId, lookup, diagnosed) => runStep(gatherStep, {
+    'bin/node': `#!/bin/sh\necho "$@" > "$RUNNER_TEMP/sprint-out/node-args"\nprintf '%b' '${lookup}'\n`,
+    'bin/gh': `#!/bin/sh\n[ "$3" = 13 ] && exit 1\nmkdir -p "$7"\ncase " ${diagnosed.join(' ')} " in *" $3 "*) echo "Verdict: restart for $3" > "$7/diagnosis.md" ;; esac\n`,
+  }, { MODE: mode, SPRINT: 's', TASK: taskId, START: 'abc123' });
+  const DIAGNOSIS_GATHER_CASES = [
+    ['run with two unfinished tries, one diagnosed: its diagnosis', 'run', 'a', 'a 12\\na 11\\n', [11],
+      { 'diagnoses/a-11.md': 'Verdict: restart for 11\n', 'node-args': 'scripts/sprint-controller.js --unfinished-tries s a\n' }],
+    ['run whose download fails: that diagnosis left out', 'run', 'a', 'a 13\\na 11\\n', [11, 13],
+      { 'diagnoses/a-11.md': 'Verdict: restart for 11\n', 'node-args': 'scripts/sprint-controller.js --unfinished-tries s a\n' }],
+    ['run with no unfinished try: no diagnoses', 'run', 'a', '', [], { 'node-args': 'scripts/sprint-controller.js --unfinished-tries s a\n' }],
+    ['replan: the lookup with no task, each named task diagnosed', 'replan', '', 'a 11\\nb 21\\n', [11, 21],
+      { 'diagnoses/a-11.md': 'Verdict: restart for 11\n', 'diagnoses/b-21.md': 'Verdict: restart for 21\n', 'node-args': 'scripts/sprint-controller.js --unfinished-tries s\n' }],
+  ];
+  for (const [name, mode, taskId, lookup, diagnosed, expected] of DIAGNOSIS_GATHER_CASES) {
+    const ran = gather(mode, taskId, lookup, diagnosed);
+    expectEqual(name, [ran.status, Object.fromEntries(Object.entries(ran.left).filter(([f]) => f !== 'plan-change-issues.json'))], [0, expected]);
+  }
+  const failedLookup = runStep(gatherStep, { 'bin/node': '#!/bin/sh\nexit 2\n' }, { MODE: 'run', SPRINT: 's', TASK: 'a', START: 'abc123' });
+  expectEqual('run whose lookup fails: step passes, no diagnoses', [failedLookup.status, failedLookup.left], [0, {}]);
+}
+
+// ## Result the Claude Code run step keeps from the session's output
+// Each row: what the session printed and the session.json the step leaves.
+const claudeRun = workflowStep('Run the session on Claude Code');
+if (!claudeRun) {
+  fail('session workflow Claude Code run step: found', 'no step of that name with a run script');
+} else {
+  const line = (fields) => JSON.stringify(fields);
+  const CLAUDE_RESULT_CASES = [
+    ['stream ending on its result: that result line',
+      [line({ type: 'system', subtype: 'init' }), line({ type: 'assistant', message: { content: [] } }), line({ type: 'result', subtype: 'success', num_turns: 2 })].join('\n'),
+      `${line({ type: 'result', subtype: 'success', num_turns: 2 })}\n`],
+    ['a result, another turn, a second result: the last result',
+      [line({ type: 'result', num_turns: 1 }), line({ type: 'assistant', message: { content: [] } }), line({ type: 'result', num_turns: 3 }), line({ type: 'system', subtype: 'other' })].join('\n'),
+      `${line({ type: 'result', num_turns: 3 })}\n`],
+    ['plain text and no result line: the whole output', 'You\'ve hit your 5-hour limit', 'You\'ve hit your 5-hour limit\n'],
+  ];
+  for (const [name, printed, expected] of CLAUDE_RESULT_CASES) {
+    const ran = runStep(claudeRun.replace('exit "$status"', 'cp "$RUNNER_TEMP/session.json" "$RUNNER_TEMP/sprint-out/session.json"\nexit "$status"'),
+      { 'prompt.md': 'Prompt.', 'bin/claude': `#!/bin/sh\nprintf '%s\\n' '${printed.replace(/'/g, `'\\''`)}'\n` }, { LLM: 'opus', EFFORT: 'medium', MAX_TURNS: '80' });
+    expectEqual(name, ran.left['session.json'], expected);
+  }
+}
+
+// ## Diagnosis prompt for a session stopped at the turn cap
+// The step runs in a folder that holds the task file and the instructions;
+// git prints a list of changed files and a diff of the given sizes. Each
+// row: the agent, the output files beside the session's stats, whether the
+// session stopped at the turn cap, the session's output, and the parts the
+// prompt holds, or null for no prompt.
+const promptStep = workflowStep('Write the diagnosis prompt for a session stopped at the turn cap');
+const instructions = fs.readFileSync(path.join(__dirname, '..', '.agents', 'skills', 'sprint-session', 'diagnosis.md'), 'utf8');
+if (!promptStep) {
+  fail('session workflow diagnosis prompt step: found', 'no step of that name with a run script');
+} else {
+  const claudeOutput = [
+    JSON.stringify({ type: 'assistant', message: { content: [{ type: 'text', text: 'Running the tests.' }, { type: 'tool_use', name: 'Bash', input: { command: 'node js/tests.js' } }] } }),
+    JSON.stringify({ type: 'assistant', parent_tool_use_id: 'x', message: { content: [{ type: 'text', text: 'A subagent line.' }] } }),
+    JSON.stringify({ type: 'user', message: { content: [{ type: 'tool_result', content: 'ok' }] } }),
+    'not json',
+  ].join('\n');
+  const opencodeOutput = [
+    JSON.stringify({ type: 'text', part: { text: 'Running the tests.' } }),
+    JSON.stringify({ type: 'tool_use', part: { tool: 'shell', state: { input: { command: 'node js/tests.js' } } } }),
+    JSON.stringify({ type: 'step_finish', part: { reason: 'tool-calls' } }),
+  ].join('\n');
+  // The prompt file sits outside the output folder, so the check copies it
+  // there.
+  const promptText = (agent, outFiles, capped, output, sizes) => {
+    const step = `${promptStep}\n[ -f "$RUNNER_TEMP/diagnosis-prompt.md" ] && cp "$RUNNER_TEMP/diagnosis-prompt.md" "$RUNNER_TEMP/sprint-out/prompt.md"\ntrue\n`;
+    const ran = runStep(step, {
+      'bin/git': `#!/bin/sh\ncase "$1 $2" in\n"diff --stat=200") echo " js/a.js | 2 +-" ;;\n"diff origin/main") head -c ${sizes?.diffBytes ?? 10} /dev/zero | tr '\\0' d ;;\nesac\n`,
+      '.agents/skills/sprint-session/diagnosis.md': instructions,
+      'docs/sprint-plans/s/tasks/a.md': 'Goal: a.\n',
+      'session.jsonl': output,
+      'sprint-out/session-stats.json': JSON.stringify({ subtype: capped ? 'error_max_turns' : 'success' }),
+      ...Object.fromEntries(outFiles.map((f) => [`sprint-out/${f}`, ''])),
+    }, { AGENT: agent, SPRINT: 's', TASK: 'a' }, true);
+    return [ran.status, ran.outputs, ran.left['prompt.md'] ?? null];
+  };
+  const prompt = (diff, output) => `${instructions}\n## Task file\n\nGoal: a.\n\n## Files changed against main\n\n js/a.js | 2 +-\n\n## Changes against main\n\n${diff}\n## End of the session output\n\n${output}`;
+  const SESSION_TEXT = 'Running the tests.\n[shell] {"command":"node js/tests.js"}\n';
+  const PROMPT_CASES = [
+    ['Claude Code session stopped at the turn cap: the main thread\'s text and tool calls', 'claude', [], true, claudeOutput,
+      [0, 'prompt=true\n', prompt('dddddddddd', 'Running the tests.\n[Bash] {"command":"node js/tests.js"}\n')]],
+    ['opencode session stopped at the turn cap: its text and tool calls', 'opencode', [], true, opencodeOutput, [0, 'prompt=true\n', prompt('dddddddddd', SESSION_TEXT)]],
+    ['session that ended by itself: no prompt', 'opencode', [], false, opencodeOutput, [0, '', null]],
+    ['session at the cap that wrote pull request text: no prompt', 'opencode', ['pull-request.md'], true, opencodeOutput, [0, '', null]],
+    ['session at the cap that wrote a plan change: no prompt', 'opencode', ['plan-change.md'], true, opencodeOutput, [0, '', null]],
+    ['session at the cap that wrote a no-change result: no prompt', 'opencode', ['no-change.md'], true, opencodeOutput, [0, '', null]],
+    ['session stopped on the usage limit: no prompt', 'opencode', ['usage-limit.txt'], true, opencodeOutput, [0, '', null]],
+  ];
+  for (const [name, agent, outFiles, capped, output, expected] of PROMPT_CASES) expectEqual(name, promptText(agent, outFiles, capped, output), expected);
+  const [, , longDiff] = promptText('opencode', [], true, opencodeOutput, { diffBytes: 50001 });
+  expectEqual('changes over 50,000 bytes: the first 50,000 and a line that says so',
+    longDiff.includes(`\n## Changes against main\n\n${'d'.repeat(50000)}\n[Cut here: the first 50000 of 50001 bytes.]\n\n## End`), true);
+  const longOutput = Array.from({ length: 3000 }, (_, i) => JSON.stringify({ type: 'text', part: { text: `line ${String(i).padStart(4, '0')}` } })).join('\n');
+  const [, , cutOutput] = promptText('opencode', [], true, longOutput);
+  const fullOutput = Array.from({ length: 3000 }, (_, i) => `line ${String(i).padStart(4, '0')}\n`).join('');
+  expectEqual('session output over 20,000 bytes: a line that says so, then the last 20,000 bytes',
+    cutOutput.slice(cutOutput.indexOf('## End of the session output')),
+    `## End of the session output\n\n[Cut here: the last 20000 of ${fullOutput.length} bytes.]\n${fullOutput.slice(-20000)}`);
+  expectEqual('session output over 20,000 bytes: its earliest lines left out', cutOutput.includes('line 0000'), false);
+  expectEqual('diagnosis prompt step: runs for a run session alone, whether the session step passed or failed',
+    stepKey('Write the diagnosis prompt for a session stopped at the turn cap', 'if'), "${{ !cancelled() && inputs.mode == 'run' }}");
+}
+
+// ## Diagnosis steps of each agent
+// Each reads its own key alone, runs with no tools or a step limit of 1,
+// and leaves the run to the publish job when it fails or reaches its time
+// limit.
+for (const [step, agent] of [['Diagnose the session on Claude Code', 'claude'], ['Diagnose the session on opencode', 'opencode']]) {
+  expectEqual(`${step}: runs when a prompt was written, on its own agent`, stepKey(step, 'if'),
+    `${'$'}{{ !cancelled() && steps.diagnose.outputs.prompt == 'true' && inputs.agent == '${agent}' }}`);
+  expectEqual(`${step}: its failure leaves the run to the publish job`, stepKey(step, 'continue-on-error'), 'true');
+  expectEqual(`${step}: time limit`, stepKey(step, 'timeout-minutes'), '10');
+}
+expectEqual('Claude Code diagnosis: no tools', (workflowStep('Diagnose the session on Claude Code') || '').includes('--tools ""'), true);
+expectEqual('opencode diagnosis: the diagnose agent', (workflowStep('Diagnose the session on opencode') || '').includes('--agent diagnose'), true);
+
+// ## Diagnosis and plan change read from the diagnosis's reply
+// Each row: the reply, or null for no reply file, and the files the step
+// leaves in the output folder.
+const readDiagnosis = workflowStep('Read the diagnosis');
+if (!readDiagnosis) {
+  fail('session workflow diagnosis reading step: found', 'no step of that name with a run script');
+} else {
+  const RUN_URL = 'https://github.com/o/r/actions/runs/5';
+  const planChange = (body) => `stopped at the turn cap\nA run session on task a stopped at the turn cap of 120 turns, and its diagnosis holds that the task needs a replan: ${RUN_URL}\n\n${body}`;
+  const DIAGNOSIS_CASES = [
+    ['restart verdict: the diagnosis alone', 'Verdict: restart\n\n## Why\nIt looped.\n', { 'diagnosis.md': 'Verdict: restart\n\n## Why\nIt looped.\n' }],
+    ['replan verdict: the diagnosis and a plan change with its reasons', 'Verdict: replan\n\n## Why\nToo large.\n',
+      { 'diagnosis.md': 'Verdict: replan\n\n## Why\nToo large.\n', 'plan-change.md': planChange('\n## Why\nToo large.\n') }],
+    ['verdict after blank lines, in bold and another case: read', '\n\n**VERDICT: Replan**\nToo large.\n',
+      { 'diagnosis.md': '**VERDICT: Replan**\nToo large.\n', 'plan-change.md': planChange('Too large.\n') }],
+    ['verdict on a later line: nothing', 'The session looped.\nVerdict: restart\n', {}],
+    ['another verdict: nothing', 'Verdict: continue\n', {}],
+    ['empty reply: nothing', '', {}],
+    ['no reply: nothing', null, {}],
+  ];
+  for (const [name, reply, expected] of DIAGNOSIS_CASES) {
+    const ran = runStep(readDiagnosis, reply === null ? {} : { 'diagnosis-reply.md': reply },
+      { TASK: 'a', MAX_TURNS: '120', GITHUB_SERVER_URL: 'https://github.com', GITHUB_REPOSITORY: 'o/r', GITHUB_RUN_ID: '5' });
+    expectEqual(name, [ran.status, ran.left], [0, expected]);
+  }
+  expectEqual('diagnosis reading step: after both diagnosis steps and before the bundle and the upload',
+    session.indexOf('- name: Diagnose the session on opencode') < session.indexOf('- name: Read the diagnosis')
+      && session.indexOf('- name: Read the diagnosis') < session.indexOf('- name: Bundle the session\'s commits'), true);
+}
+
 // ## Published output the publish step sets
 // Each row: the session's mode, the files in its output folder, whether
 // `gh pr merge` fails, and the outputs the step sets. git and gh are stubs:
@@ -851,8 +1042,8 @@ expectEqual('last publish step: fails the run', runStep(workflowStep('Fail when 
 expectEqual('publish step: id publish', stepKey('Publish the session\'s work', 'id'), 'publish');
 
 // ## Secrets each step of the session job reads
-// Each agent's run step reads its own key alone, and no other step of the
-// session job reads a secret.
+// Each agent's run and diagnosis steps read its own key alone, and no other
+// step of the session job reads a secret.
 const sessionJob = session.slice(session.indexOf('\n  session:\n'), session.indexOf('\n  publish:\n'));
 const envKeys = (name) => {
   const lines = stepLines(name);
@@ -861,8 +1052,10 @@ const envKeys = (name) => {
 };
 expectEqual('Claude Code run step: its own key alone', envKeys('Run the session on Claude Code'), ['CLAUDE_CODE_OAUTH_TOKEN']);
 expectEqual('opencode run step: its own key alone', envKeys('Run the session on opencode'), ['DEEPINFRA_API_KEY']);
-expectEqual('session job: secrets read in the two run steps alone', sessionJob.match(/secrets\.\w+/g),
-  ['secrets.CLAUDE_CODE_OAUTH_TOKEN', 'secrets.DEEPINFRA_API_KEY']);
+expectEqual('Claude Code diagnosis step: its own key alone', envKeys('Diagnose the session on Claude Code'), ['CLAUDE_CODE_OAUTH_TOKEN']);
+expectEqual('opencode diagnosis step: its own key alone', envKeys('Diagnose the session on opencode'), ['DEEPINFRA_API_KEY']);
+expectEqual('session job: secrets read in the run and diagnosis steps alone', sessionJob.match(/secrets\.\w+/g),
+  ['secrets.CLAUDE_CODE_OAUTH_TOKEN', 'secrets.DEEPINFRA_API_KEY', 'secrets.CLAUDE_CODE_OAUTH_TOKEN', 'secrets.DEEPINFRA_API_KEY']);
 
 // ## Agents the session workflow runs
 const prepareStep = workflowStep('Prepare the branch and the commit author') || '';
@@ -911,9 +1104,10 @@ if (!installOpencode) {
     const { status } = runStep(installOpencode, { 'bin/npm': '#!/bin/bash\n', 'bin/sleep': '#!/bin/bash\n', 'bin/opencode': '#!/bin/bash\ncat "$RUNNER_TEMP/list.txt"\n', 'list.txt': list },
       { HOME: home, MAX_TURNS: '80', PROVIDER: 'deepinfra', LLM: 'm', EFFORT: 'high' });
     expectEqual(name, status, expected);
-    expectEqual(`${name}; the runner's configuration holds the step limit and the effort alone`,
+    expectEqual(`${name}; the runner's configuration holds the step limit, the effort, and the diagnose agent alone`,
       JSON.parse(fs.readFileSync(path.join(home, '.config', 'opencode', 'opencode.json'), 'utf8')),
-      { providers: { deepinfra: { models: { m: { body: { reasoning_effort: 'high' } } } } }, agents: { build: { steps: 80 } } });
+      { providers: { deepinfra: { models: { m: { body: { reasoning_effort: 'high' } } } } },
+        agents: { build: { steps: 80 }, diagnose: { steps: 1, permissions: [{ action: '*', resource: '*', effect: 'deny' }] } } });
     fs.rmSync(home, { recursive: true });
   }
 }

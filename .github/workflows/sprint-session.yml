@@ -122,7 +122,12 @@ jobs:
 
       # The session reads no GitHub, so this step writes what it needs into its
       # output folder: the failed check logs of the branch's head commit for a
-      # retry, and the open plan-change issues for a replan. For a
+      # retry, and the open plan-change issues for a replan. For a run, and
+      # for a replan of each task an open plan-change issue names, it adds
+      # the diagnosis each of the task's unfinished tries saved, when it
+      # stopped at the turn cap; a failed lookup or download leaves it out.
+      # The comment on unfinishedTries in scripts/sprint-controller.js holds
+      # which tries. For a
       # retrospective session, the sprint controller's --retro-context command
       # writes the files the comment on retroContext in
       # scripts/sprint-controller.js lists, and fails when sprint.md already
@@ -137,8 +142,19 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           START: ${{ steps.prepare.outputs.start }}
           SPRINT: ${{ inputs.sprint }}
+          TASK: ${{ inputs.task }}
         run: |
           OUT="$RUNNER_TEMP/sprint-out"
+          if [ "$MODE" = run ] || [ "$MODE" = replan ]; then
+            { node scripts/sprint-controller.js --unfinished-tries "$SPRINT" ${TASK:+"$TASK"} || true; } | while read -r task id; do
+              SAVED="$RUNNER_TEMP/unfinished-tries/$id"
+              gh run download "$id" --name sprint-out --dir "$SAVED" || continue
+              if [ -f "$SAVED/diagnosis.md" ]; then
+                mkdir -p "$OUT/diagnoses"
+                cp "$SAVED/diagnosis.md" "$OUT/diagnoses/$task-$id.md"
+              fi
+            done
+          fi
           if [ "$MODE" = retry ]; then
             gh run list --commit "$START" --status failure --limit 5 --json databaseId --jq '.[].databaseId' |
               while read -r id; do gh run view "$id" --log-failed | tail -n 400 > "$OUT/failed-run-$id.log" || true; done
@@ -171,7 +187,12 @@ jobs:
       # definitions in opencode.json and the guard plugin under .opencode/.
       # This step writes only a sprint session's own choices into the
       # runner's user folder, which opencode merges with the checkout's
-      # configuration: the step limit, which is the turn cap, and the effort.
+      # configuration: the step limit, which is the turn cap, and the effort,
+      # and the agent that writes a diagnosis. opencode's agent documentation
+      # and its session runner, read at version 2.5.1 on 2026-12-14, hold
+      # that with a step limit of 1 the first step is the last: opencode
+      # refuses every tool call on it, adds its own closing request for a
+      # summary, and ends the run. Every permission is denied as well.
       #
       # A plugin file that fails to load leaves the session without the
       # secret-command guard, so the step fails unless opencode lists the
@@ -187,7 +208,7 @@ jobs:
           mkdir -p "$HOME/.config/opencode"
           jq -n --arg provider "$PROVIDER" --arg model "$LLM" --arg effort "$EFFORT" --argjson steps "$MAX_TURNS" '{
             providers: { ($provider): { models: { ($model): { body: { reasoning_effort: $effort } } } } },
-            agents: { build: { steps: $steps } }
+            agents: { build: { steps: $steps }, diagnose: { steps: 1, permissions: [{ action: "*", resource: "*", effect: "deny" }] } }
           }' > "$HOME/.config/opencode/opencode.json"
           listed() {
             opencode plugin list > "$RUNNER_TEMP/opencode-plugins.txt"
@@ -204,6 +225,14 @@ jobs:
       # recording step reads for the publish job. A failed session leaves the
       # run's conclusion to the publish job; the comment on that job's last
       # step holds why.
+      # Claude Code's session documentation, read on 2026-12-14, calls its
+      # transcript file's format internal, so the step keeps the session's
+      # messages from the stream-json output, which its headless
+      # documentation describes as one event a line, events of type assistant
+      # among them. session.json holds the last result line, the one the
+      # json output prints, or, when the output holds no result line, the
+      # whole output, so the usage-limit step still reads a failure printed
+      # as plain text.
       - name: Run the session on Claude Code
         id: session
         if: inputs.agent == 'claude'
@@ -213,10 +242,12 @@ jobs:
         run: |
           status=0
           exec 4> >(tee "$RUNNER_TEMP/session.err" >&2)
-          claude -p "$(cat "$RUNNER_TEMP/prompt.md")" --model "$LLM" --effort "$EFFORT" --max-turns "$MAX_TURNS" --permission-mode bypassPermissions --output-format json \
-            > "$RUNNER_TEMP/session.json" 2>&4 || status=$?
+          claude -p "$(cat "$RUNNER_TEMP/prompt.md")" --model "$LLM" --effort "$EFFORT" --max-turns "$MAX_TURNS" --permission-mode bypassPermissions \
+            --output-format stream-json --verbose > "$RUNNER_TEMP/session.jsonl" 2>&4 || status=$?
           exec 4>&-
           wait $! || true
+          jq -cR 'fromjson? | objects | select(.type == "result")' "$RUNNER_TEMP/session.jsonl" | tail -n 1 > "$RUNNER_TEMP/session.json"
+          if [ ! -s "$RUNNER_TEMP/session.json" ]; then cp "$RUNNER_TEMP/session.jsonl" "$RUNNER_TEMP/session.json"; fi
           cat "$RUNNER_TEMP/session.json"
           exit "$status"
 
@@ -301,6 +332,127 @@ jobs:
               | { subtype: (if $steps >= $max and $finished[-1].part.reason == "tool-calls" then "error_max_turns" else "success" end), num_turns: $steps,
                   duration_ms: $ms, models: [$model], effort: $effort }' \
               "$RUNNER_TEMP/session.jsonl" 2>/dev/null > "$STATS" || rm -f "$STATS"
+          fi
+
+      # A run session that stops at the turn cap with no pull request text,
+      # plan change, or no-change result publishes nothing. A short second
+      # session, with no tools and one reply, reads its record and writes a
+      # diagnosis: why it ran out of turns, and a verdict, restart or
+      # replan. It does not resume the stopped session, which would send the
+      # whole transcript again. Each part of the record stops at a cap, and
+      # with the instructions it stays under 100,000 bytes (estimate: the
+      # task file, a few files of change, and the session's last several
+      # steps):
+      # 10,000 bytes each for the task file and the list of changed files,
+      # 50,000 for the changes, and 20,000 for the end of the session's
+      # output. The diagnosis steps each run at most 10 minutes (estimate:
+      # one reply takes a minute or two); a step that fails or reaches the
+      # limit leaves no diagnosis, so the next try starts from main with
+      # none, as it would with no diagnosis step.
+      - name: Write the diagnosis prompt for a session stopped at the turn cap
+        id: diagnose
+        if: ${{ !cancelled() && inputs.mode == 'run' }}
+        env:
+          SPRINT: ${{ inputs.sprint }}
+          TASK: ${{ inputs.task }}
+        run: |
+          OUT="$RUNNER_TEMP/sprint-out"
+          for f in pull-request.md plan-change.md no-change.md usage-limit.txt; do
+            if [ -f "$OUT/$f" ]; then exit 0; fi
+          done
+          jq -e '.subtype == "error_max_turns"' "$OUT/session-stats.json" > /dev/null 2>&1 || exit 0
+          clip() {
+            cat > "$RUNNER_TEMP/part"
+            local size
+            size=$(wc -c < "$RUNNER_TEMP/part")
+            if [ "$size" -le "$1" ]; then
+              cat "$RUNNER_TEMP/part"
+            elif [ "$2" = first ]; then
+              head -c "$1" "$RUNNER_TEMP/part"
+              printf '\n[Cut here: the first %s of %s bytes.]\n' "$1" "$size"
+            else
+              printf '[Cut here: the last %s of %s bytes.]\n' "$1" "$size"
+              tail -c "$1" "$RUNNER_TEMP/part"
+            fi
+          }
+          session_output() {
+            if [ "$AGENT" = claude ]; then
+              jq -rR 'fromjson? | objects | select(.type == "assistant" and .parent_tool_use_id == null) | .message.content[]?
+                | if .type == "text" then .text elif .type == "tool_use" then "[\(.name)] \(.input | tostring | .[0:300])" else empty end' \
+                "$RUNNER_TEMP/session.jsonl"
+            else
+              jq -rR 'fromjson? | objects
+                | if .type == "text" then .part.text elif .type == "tool_use" then "[\(.part.tool)] \(.part.state.input | tostring | .[0:300])" else empty end' \
+                "$RUNNER_TEMP/session.jsonl"
+            fi
+          }
+          # Untracked files then show in the diff against main.
+          git add --all --intent-to-add
+          {
+            cat .agents/skills/sprint-session/diagnosis.md
+            printf '\n## Task file\n\n'
+            clip 10000 first < "docs/sprint-plans/$SPRINT/tasks/$TASK.md"
+            printf '\n## Files changed against main\n\n'
+            git diff --stat=200 origin/main | clip 10000 first
+            printf '\n## Changes against main\n\n'
+            git diff origin/main | clip 50000 first
+            printf '\n## End of the session output\n\n'
+            session_output | clip 20000 last
+          } > "$RUNNER_TEMP/diagnosis-prompt.md"
+          echo "prompt=true" >> "$GITHUB_OUTPUT"
+
+      # Claude Code's command reference, read on 2026-12-14, holds that
+      # --tools "" turns off every built-in tool, and its headless
+      # documentation that print mode reads standard input beside the
+      # prompt.
+      - name: Diagnose the session on Claude Code
+        if: ${{ !cancelled() && steps.diagnose.outputs.prompt == 'true' && inputs.agent == 'claude' }}
+        continue-on-error: true
+        timeout-minutes: 10
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        run: |
+          claude -p "Follow the instructions in the input." --model "$LLM" --effort "$EFFORT" --tools "" --output-format json \
+            < "$RUNNER_TEMP/diagnosis-prompt.md" | jq -r '.result // empty' > "$RUNNER_TEMP/diagnosis-reply.md"
+
+      # With no message argument, opencode's run command reads the message
+      # from standard input in full, as its source at version 2.5.1 holds.
+      - name: Diagnose the session on opencode
+        if: ${{ !cancelled() && steps.diagnose.outputs.prompt == 'true' && inputs.agent == 'opencode' }}
+        continue-on-error: true
+        timeout-minutes: 10
+        env:
+          DEEPINFRA_API_KEY: ${{ secrets.DEEPINFRA_API_KEY }}
+        run: |
+          opencode run --standalone --archived --agent diagnose --model "$PROVIDER/$LLM" --format json < "$RUNNER_TEMP/diagnosis-prompt.md" |
+            jq -rR 'fromjson? | objects | select(.type == "text") | .part.text' > "$RUNNER_TEMP/diagnosis-reply.md"
+
+      # The output folder carries the diagnosis to the next try, which the
+      # gather step gives it, and to the retrospective session. A replan
+      # verdict also becomes the try's plan change, which the publish job
+      # opens as a plan-change issue. A reply with no verdict line leaves
+      # nothing.
+      - name: Read the diagnosis
+        if: ${{ !cancelled() && steps.diagnose.outputs.prompt == 'true' }}
+        env:
+          TASK: ${{ inputs.task }}
+        run: |
+          OUT="$RUNNER_TEMP/sprint-out"
+          REPLY="$RUNNER_TEMP/diagnosis-reply.md"
+          FIRST=$(grep -m 1 -v '^[[:space:]]*$' "$REPLY" 2>/dev/null | tr -d '*[:space:]' | tr '[:upper:]' '[:lower:]' || true)
+          case "$FIRST" in
+            verdict:restart|verdict:replan) ;;
+            *) echo "The diagnosis held no verdict line, so the task's next try starts from main with none."; exit 0 ;;
+          esac
+          sed -n '/[^[:space:]]/,$p' "$REPLY" > "$OUT/diagnosis.md"
+          cat "$OUT/diagnosis.md"
+          if [ "$FIRST" = verdict:replan ]; then
+            {
+              echo "stopped at the turn cap"
+              echo "A run session on task $TASK stopped at the turn cap of $MAX_TURNS turns, and its diagnosis holds that the task needs a replan: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+              echo
+              tail -n +2 "$OUT/diagnosis.md"
+            } > "$OUT/plan-change.md"
           fi
 
       - name: Bundle the session's commits
