@@ -740,9 +740,10 @@ function readElementChain(target) {
 // by reason), and ms (its duration). An invalid range expression or a table
 // with no rows returns no cells and no left-as-written counts, and writes
 // nothing; so does a table above cellCap, with overCap true and cellCount
-// set. The pass writes no log row: applyTableSettings writes the counts in
-// its one settings change row, and the re-apply observer writes the duration
-// when a pass runs over the pass target.
+// set. An invalid range expression also returns rangeError, the parser's
+// error text. The pass writes no log row: applyTableSettings writes the
+// counts in its one settings change row, and the re-apply observer writes the
+// duration when a pass runs over the pass target.
 //
 // The table step reads only what classification captured, never the page,
 // so a write to one cell leaves the patches of the cells after it unchanged.
@@ -786,7 +787,7 @@ function simplifyTableCells(table, adapterRows, opts, pass) {
   const startedAt = Date.now();
   const { writes } = pass;
   const rangeParse = parseRangeExpr(opts.rangeExpr);
-  const none = { cells: [], maxMag: null, cellCount: 0, overCap: false };
+  const none = { cells: [], maxMag: null, cellCount: 0, overCap: false, rangeError: rangeParse.error };
   if (rangeParse.error || adapterRows.length === 0) return none;
   const allCells = tableCells(adapterRows);
   if (pass.cellCap !== undefined && allCells.length > pass.cellCap) {
@@ -947,17 +948,10 @@ function runReapplyPass(table) {
 // error, leftAsWritten }, and its call site publishes the range status
 // through publishRangeStatus.
 function roundTable(table, opts) {
-  const rangeParse = parseRangeExpr(opts.rangeExpr);
-  if (rangeParse.error) {
-    return { rangeStatus: 'error', error: rangeParse.error };
-  }
   const adapter = registryAdapter(table);
-  const adapterRows = adapter.getRows();
-  if (adapterRows.length === 0) return { rangeStatus: 'ok' };
-  const { cellCount, leftAsWritten } = simplifyTableCells(table, adapterRows, opts, {
-    frozenMaxMag: null,
-    writes: 'first',
-  });
+  const { cellCount, leftAsWritten, rangeError } = simplifyTableCells(
+    table, adapter.getRows(), opts, { frozenMaxMag: null, writes: 'first' });
+  if (rangeError) return { rangeStatus: 'error', error: rangeError };
   watchTable(table, adapter, cellCount);
   return { rangeStatus: 'ok', leftAsWritten };
 }
