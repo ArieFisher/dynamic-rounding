@@ -858,9 +858,10 @@
 
   // --- state:tableActivated is not relayed into the tab ---
   //
-  // content.js publishes state:tableActivated on the extension-pages route,
-  // which the sidebar receives directly. A relay into the tab delivers it to a
-  // content script that has no subscriber for that topic.
+  // The application model publishes state:tableActivated on the
+  // extension-pages route, which the sidebar receives directly. A relay into
+  // the tab delivers it to a content script that has no subscriber for that
+  // topic.
   (function activatedNotRelayedToTab() {
     const ctx = loadBackground();
     openPanel(ctx);
@@ -1818,17 +1819,24 @@ checkIndexDeclaresOnlyPackageObject('dr-capture', 'DR_CAPTURE');
   const contentSrc = sourceByName('content.js');
   eq('content on bus: no raw chrome.runtime.sendMessage call',
     contentSrc.includes('chrome.runtime.sendMessage'), false);
-  for (const topic of ['state:tableActivated', 'state:tableSwitched',
-      'state:rangeError', 'state:rangeOk',
-      'state:activeTableDiscarded']) {
+  for (const topic of ['state:rangeError', 'state:rangeOk']) {
     eq('content on bus: publishes ' + topic,
       contentSrc.includes("publish('" + topic + "'"), true);
   }
   eq('content on bus: the menu click arrives as a subscription',
     /DR_BUS\.subscribe\(\s*'intent:menuClicked'/.test(contentSrc), true);
+  // The application model publishes each active-table notice from its one
+  // setter of the active table; the controller publishes none of its own.
+  const modelSrc = sourceByName('app/model.js');
+  for (const topic of ['state:tableActivated', 'state:tableSwitched',
+      'state:activeTableDiscarded']) {
+    eq('content on bus: the application model holds ' + topic + ' once',
+      modelSrc.split("'" + topic + "'").length - 1, 1);
+    eq('content on bus: the controller publishes no ' + topic + ' of its own',
+      new RegExp('[\'"`]' + topic + '[\'"`]').test(contentSrc), false);
+  }
   // The application model publishes the settings notice from its one setter; the
   // controller publishes none of its own.
-  const modelSrc = sourceByName('app/model.js');
   eq('content on bus: the one delivery of the settings notice is the application model publish',
     modelSrc.split("publish('state:settingsChanged'").length - 1, 1);
   eq('content on bus: the controller publishes no settings notice of its own',

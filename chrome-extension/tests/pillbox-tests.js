@@ -1812,8 +1812,8 @@ const PLACEMENT_TABLE_RECT = { top: 200, bottom: 500, left: 100, right: 900, wid
 //   (b) a second eval with a capturing stub exercises the contextmenu handler
 //       end-to-end for those two results.
 // The sidebar flash, and that the worker neither publishes nor subscribes to
-// state:tableActivated, hold in the sidebar flash test in
-// source-checks-tests.js and in the scans of background.js and content.js below.
+// state:tableActivated, hold in the sidebar flash test in sidebar-tests.js
+// and in the scans of background.js below.
 // ---------------------------------------------------------------------------
 
 (function tableContextmenuActivation_sourceLevel() {
@@ -1832,10 +1832,8 @@ const PLACEMENT_TABLE_RECT = { top: 200, bottom: 500, left: 100, right: 900, wid
   eq('active table source: the worker does not subscribe to it either',
     /subscribe\(\s*'state:tableActivated'/.test(bgSrc), false);
 
-  // content.js reaches the sidebar directly, without the worker.
+  // The content script reaches the sidebar directly, without the worker.
   // The topic's route determines that, so the route is the thing to pin.
-  eq('active table source: content.js publishes state:tableActivated',
-    /DR_BUS\.publish\(\s*'state:tableActivated'/.test(contentSrc), true);
   eq('active table source: and its route reaches every extension page, the sidebar included',
     DR_BUS.TOPICS['state:tableActivated'].route, 'extension-pages');
 })();

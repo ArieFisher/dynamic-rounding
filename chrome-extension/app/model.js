@@ -52,11 +52,26 @@ const DR_MODEL = (function () {
     return activeTable;
   }
 
-  function setActiveTable(table) {
+  // One active-table notice for each kind of change. The controller passes
+  // 'activated' on a right-click, the active table's included, so the sidebar
+  // flashes on every right-click. It passes 'switched' on a press on a table
+  // that is not active, and on a fresh registration after a shape change of
+  // the active table or the pressed table, the same element included, because
+  // the registry entry is new. It passes
+  // 'discarded' when it discards the active table's registry entry. With no
+  // change, the setter publishes nothing.
+  const ACTIVE_TABLE_NOTICES = {
+    activated: 'state:tableActivated',
+    switched: 'state:tableSwitched',
+    discarded: 'state:activeTableDiscarded',
+  };
+
+  function setActiveTable(table, change) {
     // The figures belong to the active table alone, so a switch drops the
     // previous table's.
     if (table !== activeTable) activeLensMetrics = null;
     activeTable = table;
+    if (change) DR_BUS.publish(ACTIVE_TABLE_NOTICES[change], {});
   }
 
   // --- Error state ---
