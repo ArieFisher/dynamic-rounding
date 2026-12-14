@@ -48,6 +48,23 @@ env:
   # reviews, and the output files (estimate). An opencode session counts its
   # model steps against the same cap.
   MAX_TURNS: 120
+  # A sprint session publishes no change to these paths; a person makes it,
+  # and a run session starts from no saved commits that change one. A pull
+  # request's own workflow files run with the repository's secrets, and the
+  # scripts run from main, unreviewed once merged, in jobs that hold the App
+  # key or the bump token. The comment on the bump script's command in
+  # bump-version.yml holds how that job keeps other files in scripts/ from
+  # loading. The Claude Code, Antigravity, and opencode configuration files
+  # and folders hold the hooks, settings, providers, plugins, rules, and
+  # skills of every later session, sprint sessions included, and each Claude
+  # Code or Antigravity session runs the hook script. opencode's
+  # documentation, read on 2026-12-11, states that a project configuration
+  # overrides the runner's own. A step that reads an empty list treats every
+  # path as protected.
+  PROTECTED: >-
+    .github/ .claude/ .agents/ .agent/ opencode.json opencode.jsonc .opencode/
+    scripts/secret-command-guard.sh scripts/sprint-controller.js scripts/sprint-plan.js
+    scripts/bump-versions.py scripts/build-sheets.js
 
 jobs:
   # The session can run any command on its runner, so the App token and key
@@ -93,11 +110,12 @@ jobs:
       # the agent table in scripts/sprint-controller.js into the environment
       # of the steps after this one, and fails the run when the table holds
       # no row for the session's mode and agent.
-      # A run session starts from the commits the task's last run try saved
-      # when that try stopped at the turn cap and published nothing; the
-      # comment on the bundle step holds why. Those commits start from an
-      # older main, so the start is the commit of main they start from. A
-      # failed read starts the session from main.
+      # A run session starts from the commits the newest of the task's
+      # unfinished tries saved, as the comment on unfinishedTries in
+      # scripts/sprint-controller.js states, unless they change a protected
+      # path; the comment on the bundle step holds why. Those commits start
+      # from an older main, so the start is the commit of main they start
+      # from. A failed read starts the session from main.
       - name: Prepare the branch and the commit author
         id: prepare
         env:
@@ -126,15 +144,19 @@ jobs:
           esac
           START=$(git rev-parse HEAD)
           if [ "$MODE" = run ]; then
-            LAST=$(node scripts/sprint-controller.js --unfinished-try "$SPRINT" "$TASK" "$PLAN_VERSION" || true)
-            SAVED="$RUNNER_TEMP/unfinished-try"
-            if [ -n "$LAST" ] && gh run download "$LAST" --name sprint-out --dir "$SAVED" && [ -f "$SAVED/work.bundle" ] &&
-              jq -e '.subtype == "error_max_turns"' "$SAVED/session-stats.json" > /dev/null &&
-              git fetch -q "$SAVED/work.bundle" HEAD && BASE=$(git merge-base origin/main FETCH_HEAD); then
-              git checkout -B "$BRANCH" FETCH_HEAD
-              START=$BASE
-              echo "The session starts from the commits of run $LAST, which stopped at the turn cap."
-            fi
+            read -ra PROTECTED_PATHS <<< "$PROTECTED"
+            for ID in $(node scripts/sprint-controller.js --unfinished-tries "$SPRINT" "$TASK" "$PLAN_VERSION" || true); do
+              SAVED="$RUNNER_TEMP/unfinished-tries/$ID"
+              if gh run download "$ID" --name sprint-out --dir "$SAVED" && [ -f "$SAVED/work.bundle" ]; then
+                if git fetch -q "$SAVED/work.bundle" HEAD && BASE=$(git merge-base origin/main FETCH_HEAD) &&
+                  git diff --quiet --no-renames "origin/main...FETCH_HEAD" -- "${PROTECTED_PATHS[@]}"; then
+                  git checkout -B "$BRANCH" FETCH_HEAD
+                  START=$BASE
+                  echo "The session starts from the commits run $ID saved."
+                fi
+                break
+              fi
+            done
           fi
           mkdir -p "$RUNNER_TEMP/sprint-out"
           printf '%s' "$PROMPT" > "$RUNNER_TEMP/prompt.md"
@@ -328,8 +350,12 @@ jobs:
       # left uncommitted, and the task's next run try starts from this run's
       # commits. The step cannot tell which changed files the session meant
       # to commit, so it commits every file git does not ignore, for the next
-      # session to read. A retry or conflict session publishes onto the open
-      # pull request, where uncommitted work would land unread.
+      # session to read, but a protected path, which no session publishes. A
+      # retry or conflict session publishes onto the open pull request, where
+      # uncommitted work would land unread.
+      # A branch with no commit beyond main holds no work: a resumed session
+      # whose task's goal holds on main resets to main and writes its
+      # no-change result, which the publish job posts only with no bundle.
       - name: Bundle the session's commits
         if: ${{ !cancelled() }}
         env:
@@ -338,13 +364,13 @@ jobs:
           OUT="$RUNNER_TEMP/sprint-out"
           if [ "$MODE" = run ] && [ ! -f "$OUT/pull-request.md" ] &&
             jq -e '.subtype == "error_max_turns"' "$OUT/session-stats.json" > /dev/null 2>&1; then
-            git add --all
-            if ! git diff --cached --quiet; then
+            read -ra PROTECTED_PATHS <<< "$PROTECTED"
+            if [ "${#PROTECTED_PATHS[@]}" -gt 0 ] && git add --all -- . "${PROTECTED_PATHS[@]/#/:!}" && ! git diff --cached --quiet; then
               git commit -q -m "chore(sprint): keep the unfinished work of a session stopped at the turn cap" ||
                 echo "The step could not commit the unfinished work."
             fi
           fi
-          if [ "$(git rev-parse HEAD)" != "$START" ]; then
+          if [ "$(git rev-parse HEAD)" != "$START" ] && ! git merge-base --is-ancestor HEAD origin/main; then
             git bundle create "$RUNNER_TEMP/sprint-out/work.bundle" "$START..HEAD"
           fi
 
@@ -448,24 +474,10 @@ jobs:
             echo "The session's commits do not start from the branch it was given."
             exit 1
           fi
-          # A sprint session publishes no change to these paths; a person
-          # makes it. A pull request's own workflow files run with the
-          # repository's secrets, and the scripts run from main, unreviewed
-          # once merged, in jobs that hold the App key or the bump token. The
-          # comment on the bump script's command in bump-version.yml holds
-          # how that job keeps other files in scripts/ from loading. The
-          # Claude Code, Antigravity, and opencode configuration files and
-          # folders hold the hooks, settings, providers, plugins, rules, and
-          # skills of every later session, sprint sessions included, and each
-          # Claude Code or Antigravity session runs the hook script.
-          # opencode's documentation, read on 2026-12-11, states that a
-          # project configuration overrides the runner's own.
-          PROTECTED=(.github/ .claude/ .agents/ .agent/ opencode.json opencode.jsonc .opencode/
-            scripts/secret-command-guard.sh scripts/sprint-controller.js scripts/sprint-plan.js
-            scripts/bump-versions.py scripts/build-sheets.js)
-          if ! git diff --quiet --no-renames "origin/main...$WORK" -- "${PROTECTED[@]}"; then
+          read -ra PROTECTED_PATHS <<< "$PROTECTED"
+          if ! git diff --quiet --no-renames "origin/main...$WORK" -- "${PROTECTED_PATHS[@]}"; then
             node scripts/sprint-controller.js --plan-change "$SPRINT" "$TASK" "needs a person" \
-              "The sprint session changed a protected path, one the publish step of the sprint session workflow lists. A person makes that change, or a replan removes the need for it."
+              "The sprint session changed a protected path, one the sprint session workflow lists. A person makes that change, or a replan removes the need for it."
             published
             exit 0
           fi

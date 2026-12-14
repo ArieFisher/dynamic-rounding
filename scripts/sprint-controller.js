@@ -126,10 +126,10 @@
  *     the session's mode, its turns against MAX_TURNS, its duration, and
  *     the models and effort it ran on, from session-stats.json in OUT.
  *     Prints nothing when that file holds no turn count and duration.
- *   sprint-controller.js --unfinished-try SLUG TASK PLAN_VERSION
- *     Prints the run id of TASK's last finished try in run mode at
- *     PLAN_VERSION when that try published nothing, and prints nothing
- *     otherwise.
+ *   sprint-controller.js --unfinished-tries SLUG TASK PLAN_VERSION
+ *     Prints the run ids of TASK's finished tries in run mode at
+ *     PLAN_VERSION that published nothing since its last one that
+ *     published, newest first, one a line.
  *   sprint-controller.js --dashboard SLUG
  *     Prints the number of sprint SLUG's sprint dashboard, or nothing when
  *     it has none.
@@ -944,13 +944,16 @@ async function sessionRuns(gh, slug, startTime) {
   });
 }
 
-// The run id of the task's last finished try in run mode at planVersion,
-// when that try published nothing; null otherwise. The session workflow
-// starts the next run session from that try's saved commits when the try
-// stopped at the turn cap.
-function unfinishedTry(runs, task, planVersion) {
-  const last = runs.filter((r) => !r.active && r.mode === 'run' && r.task === task && r.planVersion === planVersion).sort(byStart).pop();
-  return last && !last.published ? last.id : null;
+// The run ids of the task's finished tries in run mode at planVersion that
+// published nothing since its last one that published, newest first, at
+// most CAPS.tries of them. The session workflow starts the next run session
+// from the commits the newest of them saved. A try that started from saved
+// commits saves them again with its own, so an older try matters only when
+// the newer ones saved none, such as a try the job timeout stopped.
+function unfinishedTries(runs, task, planVersion) {
+  const tries = runs.filter((r) => !r.active && r.mode === 'run' && r.task === task && r.planVersion === planVersion).sort(byStart).reverse();
+  const published = tries.findIndex((r) => r.published);
+  return tries.slice(0, published < 0 ? tries.length : published).slice(0, CAPS.tries).map((r) => r.id);
 }
 
 // What a retrospective session reads of its sprint, by output file, from the
@@ -1182,10 +1185,9 @@ async function main(argv) {
     for (const r of context['runs.json']) console.log(`${r.id} ${r.published}`);
     return 0;
   }
-  if (argv.length === 4 && argv[0] === '--unfinished-try') {
+  if (argv.length === 4 && argv[0] === '--unfinished-tries') {
     const [slug, task, planVersion] = argv.slice(1);
-    const id = unfinishedTry(await sessionRuns(gh, slug, startOf('HEAD', slug).time), task, Number(planVersion));
-    if (id !== null) console.log(id);
+    for (const id of unfinishedTries(await sessionRuns(gh, slug, startOf('HEAD', slug).time), task, Number(planVersion))) console.log(id);
     return 0;
   }
   if (argv.length === 4 && argv[0] === '--session-line') {
@@ -1193,7 +1195,7 @@ async function main(argv) {
     if (line) console.log(line);
     return 0;
   }
-  throw new plan.CannotRun('usage: sprint-controller.js [--active [TIME] | --new-sprint BASE HEAD | --usage-limit SLUG OUT | --plan-change SLUG TASK SUMMARY BODY | --no-change SLUG TASK PLAN_VERSION MODE OUT | --session-line MODE MAX_TURNS OUT | --unfinished-try SLUG TASK PLAN_VERSION | --dashboard SLUG | --retro-context SLUG OUT | --log-facts OUT MAX_TURNS | --agent-table MODE AGENT]');
+  throw new plan.CannotRun('usage: sprint-controller.js [--active [TIME] | --new-sprint BASE HEAD | --usage-limit SLUG OUT | --plan-change SLUG TASK SUMMARY BODY | --no-change SLUG TASK PLAN_VERSION MODE OUT | --session-line MODE MAX_TURNS OUT | --unfinished-tries SLUG TASK PLAN_VERSION | --dashboard SLUG | --retro-context SLUG OUT | --log-facts OUT MAX_TURNS | --agent-table MODE AGENT]');
 }
 
 if (require.main === module) {
@@ -1206,4 +1208,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { decide, act, DASHBOARD_FILLS, elapsedText, pullOf, halt, activeSprints, sprintIssue, readHalts, checkNewSprint, manualTests, parseRunTitle, mergedSince, readOpen, noChangeLine, parseNoChange, readNoChange, postNoChange, planChangeAction, sessionRuns, unfinishedTry, fiveHourReset, usageLimitBody, readUsageLimit, sessionLine, retroContext, PageFull, CAPS, AGENTS, AGENT_TABLE };
+module.exports = { decide, act, DASHBOARD_FILLS, elapsedText, pullOf, halt, activeSprints, sprintIssue, readHalts, checkNewSprint, manualTests, parseRunTitle, mergedSince, readOpen, noChangeLine, parseNoChange, readNoChange, postNoChange, planChangeAction, sessionRuns, unfinishedTries, fiveHourReset, usageLimitBody, readUsageLimit, sessionLine, retroContext, PageFull, CAPS, AGENTS, AGENT_TABLE };
