@@ -1953,12 +1953,15 @@ function withPendingHarness(fn) {
   const origSetTimeout = global.setTimeout;
   const origClearTimeout = global.clearTimeout;
   global.MutationObserver = CapturingPendingMO;
+  // The timer record is its own id, so a helper can find a settle wait from
+  // the id the content script stores beside its key.
   global.setTimeout = function (callback, ms) {
-    timers.push({ callback, ms, cancelled: false, ran: false });
-    return timers.length - 1;
+    const timer = { callback, ms, cancelled: false, ran: false };
+    timers.push(timer);
+    return timer;
   };
-  global.clearTimeout = function (id) {
-    if (id !== undefined && id !== null && timers[id]) timers[id].cancelled = true;
+  global.clearTimeout = function (timer) {
+    if (timers.includes(timer)) timer.cancelled = true;
   };
 
   try {
@@ -1970,20 +1973,21 @@ function withPendingHarness(fn) {
   }
 }
 
-// Run the settle waits a pending observer scheduled, and only those: the
-// table pillbox builder schedules its own positioning timer at another delay, and
-// running that one here would test nothing about the re-test. Returns how many
-// ran.
-function runPendingRetestTimers(timers) {
-  let ran = 0;
-  for (const timer of timers) {
-    if (timer.cancelled || timer.ran) continue;
-    if (timer.ms !== DR_DETECTION_SETTINGS.settleDelayMs) continue;
+// Run the live settle wait of each pending table, and only those: the table
+// pillbox builder schedules its own positioning timer, and running that one
+// here would test nothing about the re-test. A settle wait comes from
+// pendingRetestTimers, so one cut short by the longest wait runs too. When
+// maxMs is given, only a wait of at most maxMs runs. Returns how many ran.
+function runPendingRetestTimers(timers, maxMs = Infinity) {
+  const due = [...pendingRoots.keys()]
+    .map((root) => pendingRetestTimers.get(root))
+    .map((wait) => wait && wait.id)
+    .filter((timer) => timers.includes(timer) && !timer.cancelled && !timer.ran && timer.ms <= maxMs);
+  for (const timer of due) {
     timer.ran = true;
-    ran++;
     timer.callback();
   }
-  return ran;
+  return due.length;
 }
 
 // Add one element child to a fixture node after it was built. makeDgNode links

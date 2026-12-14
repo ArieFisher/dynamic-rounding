@@ -4311,7 +4311,7 @@ const cellPieceTexts = (t, r, c) => t.pieces(r, c).map((piece) => piece.nodeValu
       if (firstPassAt === null && page.passes() > 0) firstPassAt = page.now() - start;
     }
     eq(`longest wait (${kind}): a pass runs within the longest wait of the burst's start`,
-      firstPassAt !== null && firstPassAt <= 1000, true);
+      firstPassAt !== null && firstPassAt <= DR_DETECTION_SETTINGS.settleMaxWaitMs, true);
     eq(`longest wait (${kind}): that pass simplifies the page's value`, t.text(1, 1), '4,300');
     // 20 steps of 50 ms end exactly at the longest wait, so the capped pass is
     // the last event before this check. Another step count leaves a live timer.

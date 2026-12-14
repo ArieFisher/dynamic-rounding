@@ -2581,7 +2581,7 @@ const EXPECTED_DETECTION_SETTINGS = {
     },
   ],
   settleDelayMs: 100,
-  reapplyMaxWaitMs: 1000,
+  settleMaxWaitMs: 1000,
   reapplyCellCap: 10000,
   passTargetMs: 200,
   pendingRetestCap: 100,
