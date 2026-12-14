@@ -93,11 +93,19 @@ jobs:
       # the agent table in scripts/sprint-controller.js into the environment
       # of the steps after this one, and fails the run when the table holds
       # no row for the session's mode and agent.
+      # A run session starts from the commits the task's last run try saved
+      # when that try stopped at the turn cap and published nothing; the
+      # comment on the bundle step holds why. Those commits start from an
+      # older main, so the start is the commit of main they start from. A
+      # failed read starts the session from main.
       - name: Prepare the branch and the commit author
         id: prepare
         env:
           GH_TOKEN: ${{ github.token }}
           OWNER: ${{ github.repository_owner }}
+          SPRINT: ${{ inputs.sprint }}
+          TASK: ${{ inputs.task }}
+          PLAN_VERSION: ${{ inputs.plan_version }}
           PROMPT: |
             Read .agents/skills/sprint-session/SKILL.md and follow it.
             Sprint: ${{ inputs.sprint }}
@@ -116,9 +124,21 @@ jobs:
             retry|conflict) git checkout -B "$BRANCH" "origin/$BRANCH" ;;
             *) echo "Unknown mode: $MODE"; exit 1 ;;
           esac
+          START=$(git rev-parse HEAD)
+          if [ "$MODE" = run ]; then
+            LAST=$(node scripts/sprint-controller.js --unfinished-try "$SPRINT" "$TASK" "$PLAN_VERSION" || true)
+            SAVED="$RUNNER_TEMP/unfinished-try"
+            if [ -n "$LAST" ] && gh run download "$LAST" --name sprint-out --dir "$SAVED" && [ -f "$SAVED/work.bundle" ] &&
+              jq -e '.subtype == "error_max_turns"' "$SAVED/session-stats.json" > /dev/null &&
+              git fetch -q "$SAVED/work.bundle" HEAD && BASE=$(git merge-base origin/main FETCH_HEAD); then
+              git checkout -B "$BRANCH" FETCH_HEAD
+              START=$BASE
+              echo "The session starts from the commits of run $LAST, which stopped at the turn cap."
+            fi
+          fi
           mkdir -p "$RUNNER_TEMP/sprint-out"
           printf '%s' "$PROMPT" > "$RUNNER_TEMP/prompt.md"
-          echo "start=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          echo "start=$START" >> "$GITHUB_OUTPUT"
 
       # The session reads no GitHub, so this step writes what it needs into its
       # output folder: the failed check logs of the branch's head commit for a
@@ -303,11 +323,27 @@ jobs:
               "$RUNNER_TEMP/session.jsonl" 2>/dev/null > "$STATS" || rm -f "$STATS"
           fi
 
+      # A run session that stops at the turn cap before it writes its pull
+      # request text publishes nothing, so this step commits the files it
+      # left uncommitted, and the task's next run try starts from this run's
+      # commits. The step cannot tell which changed files the session meant
+      # to commit, so it commits every file git does not ignore, for the next
+      # session to read. A retry or conflict session publishes onto the open
+      # pull request, where uncommitted work would land unread.
       - name: Bundle the session's commits
         if: ${{ !cancelled() }}
         env:
           START: ${{ steps.prepare.outputs.start }}
         run: |
+          OUT="$RUNNER_TEMP/sprint-out"
+          if [ "$MODE" = run ] && [ ! -f "$OUT/pull-request.md" ] &&
+            jq -e '.subtype == "error_max_turns"' "$OUT/session-stats.json" > /dev/null 2>&1; then
+            git add --all
+            if ! git diff --cached --quiet; then
+              git commit -q -m "chore(sprint): keep the unfinished work of a session stopped at the turn cap" ||
+                echo "The step could not commit the unfinished work."
+            fi
+          fi
           if [ "$(git rev-parse HEAD)" != "$START" ]; then
             git bundle create "$RUNNER_TEMP/sprint-out/work.bundle" "$START..HEAD"
           fi
@@ -444,8 +480,9 @@ jobs:
                 echo "The session wrote no pull request text, so nothing is published."
                 exit 0
               fi
-              # The branch starts from main, so it replaces any branch an
-              # earlier session left.
+              # The branch starts from main, or from an earlier try's commits
+              # that start from main, so it replaces any branch an earlier
+              # session left.
               push --force origin "$WORK:refs/heads/$BRANCH"
               BODY=$(tail -n +2 "$OUT/pull-request.md")
               if [ -n "$FOLLOW_UPS" ]; then BODY=$(printf '%s\n\nFollow-ups:%s\n' "$BODY" "$FOLLOW_UPS"); fi

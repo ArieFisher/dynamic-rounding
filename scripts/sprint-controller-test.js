@@ -19,7 +19,7 @@ const path = require('path');
 
 const {
   decide, act, DASHBOARD_FILLS, elapsedText, pullOf, halt, activeSprints, sprintIssue, readHalts, checkNewSprint, manualTests, parseRunTitle, mergedSince, readOpen,
-  noChangeLine, parseNoChange, readNoChange, postNoChange, planChangeAction, sessionRuns, retroContext, fiveHourReset, usageLimitBody, readUsageLimit, sessionLine, PageFull, CAPS, AGENTS, AGENT_TABLE,
+  noChangeLine, parseNoChange, readNoChange, postNoChange, planChangeAction, sessionRuns, unfinishedTry, retroContext, fiveHourReset, usageLimitBody, readUsageLimit, sessionLine, PageFull, CAPS, AGENTS, AGENT_TABLE,
 } = require('./sprint-controller.js');
 
 const WORKFLOWS = path.join(__dirname, '..', '.github', 'workflows');
@@ -639,6 +639,22 @@ if (!runName) {
   for (const [name, title, slug, expected] of TITLE_CASES) expectEqual(name, parseRunTitle(title, slug), expected);
 }
 
+// ## Unfinished try a run session starts from
+// Each row: the sprint's session runs, the task, the plan version, and the
+// run id, or null.
+const UNFINISHED_CASES = [
+  ['last run try of the task published nothing: its id', [run('a', 'run', { id: 1, created: 10 })], 'a', 1, 1],
+  ['last run try published: null', [run('a', 'run', { id: 1, created: 10 }), run('a', 'run', { id: 2, created: 20, published: true })], 'a', 1, null],
+  ['earlier try published, last one published nothing: the last id',
+    [run('a', 'run', { id: 1, created: 10, published: true }), run('a', 'run', { id: 2, created: 20 })], 'a', 1, 2],
+  ['run try still running: the finished one before it', [run('a', 'run', { id: 1, created: 10 }), run('a', 'run', { id: 2, created: 20, active: true })], 'a', 1, 1],
+  ['try at an older plan version: null', [run('a', 'run', { id: 1, created: 10 })], 'a', 2, null],
+  ['try of another task: null', [run('b', 'run', { id: 1, created: 10 })], 'a', 1, null],
+  ['retry try after the run try: the run try still read', [run('a', 'run', { id: 1, created: 10 }), run('a', 'retry', { id: 2, created: 20 })], 'a', 1, 1],
+  ['no runs: null', [], 'a', 1, null],
+];
+for (const [name, sessionRunList, taskId, planVersion, expected] of UNFINISHED_CASES) expectEqual(name, unfinishedTry(sessionRunList, taskId, planVersion), expected);
+
 // The lines after lines[i] indented deeper than it.
 const blockAfter = (lines, i) => {
   const indent = lines[i].search(/\S/);
@@ -765,6 +781,33 @@ if (!recordStats) {
   }
 }
 
+// ## Unfinished work the session workflow commits before it bundles
+// Each row: the session's mode, the files in its output folder, whether git
+// holds staged changes after the add, and the git commands the step runs.
+// git is a stub that logs each command's first word, and HEAD differs from
+// the start.
+const bundleStep = workflowStep('Bundle the session\'s commits');
+if (!bundleStep) {
+  fail('session workflow bundle step: found', 'no step of that name with a run script');
+} else {
+  const capped = { 'sprint-out/session-stats.json': JSON.stringify({ subtype: 'error_max_turns', num_turns: 120 }) };
+  const BUNDLE_CASES = [
+    ['run stopped at the cap with uncommitted files: committed, then bundled', 'run', capped, true, ['add', 'diff', 'commit', 'rev-parse', 'bundle']],
+    ['run stopped at the cap with nothing uncommitted: no commit', 'run', capped, false, ['add', 'diff', 'rev-parse', 'bundle']],
+    ['run stopped at the cap after its pull request text: no commit', 'run', { ...capped, 'sprint-out/pull-request.md': 'Title\n' }, true, ['rev-parse', 'bundle']],
+    ['run that ended under the cap: no commit', 'run', { 'sprint-out/session-stats.json': JSON.stringify({ subtype: 'success' }) }, true, ['rev-parse', 'bundle']],
+    ['run with no stats: no commit', 'run', {}, true, ['rev-parse', 'bundle']],
+    ['retry stopped at the cap: no commit', 'retry', capped, true, ['rev-parse', 'bundle']],
+  ];
+  for (const [name, mode, files, staged, expected] of BUNDLE_CASES) {
+    const { left } = runStep(bundleStep, {
+      ...files,
+      'bin/git': `#!/bin/sh\necho "$1" >> "$RUNNER_TEMP/sprint-out/git.log"\n[ "$1" = rev-parse ] && echo head1\n[ "$1" = diff ] && exit ${staged ? 1 : 0}\nexit 0\n`,
+    }, { MODE: mode, START: 'start1' });
+    expectEqual(name, (left['git.log'] || '').trim().split('\n'), expected);
+  }
+}
+
 // ## Summary the session workflow prints after the session step
 // Each row: the text of summary.md, or null for no file, and the output.
 const printSummary = workflowStep('Print the session\'s summary');
@@ -870,6 +913,31 @@ expectEqual('agents of the agent table', AGENTS, ['claude', 'opencode']);
 expectEqual('agent table: one row for each agent and kind of work', new Set(AGENT_TABLE.map((row) => `${row.agent} ${row.work}`)).size, AGENT_TABLE.length);
 const unknownAgent = runStep(prepareStep, {}, { MODE: 'run', AGENT: 'other', GITHUB_ENV: '/dev/null' });
 expectEqual('prepare step: unknown agent fails the run', [unknownAgent.status, unknownAgent.printed], [2, '']);
+
+// ## Start of a run session after an unfinished try
+// Each row: the session's mode, the stubs' setup, and the start the prepare
+// step sets with whether it checks out the saved commits. node, gh, and git
+// are stubs: node prints LAST for the unfinished try, gh writes the saved
+// output folder, and git prints main1 for HEAD and base1 for the merge base.
+const runStart = (mode, { last = '7', stats = 'error_max_turns', bundle = true, lookupFails = false, downloadFails = false, unrelated = false } = {}) => {
+  const ran = runStep(prepareStep, {
+    'bin/node': `#!/bin/sh\n[ "$2" = --unfinished-try ] && { ${lookupFails ? 'exit 2' : 'echo "$LAST"'}; }\nexit 0\n`,
+    'bin/gh': `#!/bin/sh\ncase "$1 $2" in\n"api users/o") echo 42 ;;\n"run download") ${downloadFails ? 'exit 1' : ''}\n  mkdir -p "$7"; ${bundle ? 'touch "$7/work.bundle";' : ''} printf '{"subtype":"%s"}' "$STATS" > "$7/session-stats.json" ;;\nesac\nexit 0\n`,
+    'bin/git': `#!/bin/sh\necho "$*" >> "$RUNNER_TEMP/sprint-out/git.log"\ncase "$1" in\nrev-parse) echo main1 ;;\nmerge-base) ${unrelated ? 'exit 1' : 'echo base1'} ;;\nesac\nexit 0\n`,
+  }, { MODE: mode, AGENT: 'claude', BRANCH: A1, OWNER: 'o', GITHUB_ENV: '/dev/null', PROMPT: 'p', SPRINT: 's', TASK: 'a', PLAN_VERSION: '1', LAST: last, STATS: stats });
+  return [ran.status, ran.outputs, (ran.left['git.log'] || '').includes(`checkout -B ${A1} FETCH_HEAD`)];
+};
+const START_CASES = [
+  ['last run try stopped at the cap with commits: starts from them, at their merge base', 'run', {}, [0, 'start=base1\n', true]],
+  ['last run try ended under the cap: starts from main', 'run', { stats: 'success' }, [0, 'start=main1\n', false]],
+  ['last run try stopped at the cap with no commit: starts from main', 'run', { bundle: false }, [0, 'start=main1\n', false]],
+  ['no unfinished try: starts from main', 'run', { last: '' }, [0, 'start=main1\n', false]],
+  ['failed unfinished-try lookup: starts from main', 'run', { lookupFails: true }, [0, 'start=main1\n', false]],
+  ['failed download: starts from main', 'run', { downloadFails: true }, [0, 'start=main1\n', false]],
+  ['saved commits that share no history with main: starts from main', 'run', { unrelated: true }, [0, 'start=main1\n', false]],
+  ['retry after a capped run try: starts from its pull request branch', 'retry', {}, [0, 'start=main1\n', false]],
+];
+for (const [name, mode, setup, expected] of START_CASES) expectEqual(name, runStart(mode, setup), expected);
 
 // ## Agent table lines the session workflow reads
 // Each row: a mode, an agent, the command's exit status, and the lines it
