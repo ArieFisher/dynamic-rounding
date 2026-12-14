@@ -352,10 +352,11 @@ jobs:
       # one reply takes a minute or two); a step that fails or reaches the
       # limit leaves no diagnosis, so the next try starts from main with
       # none, as it would with no diagnosis step. A session that ends more
-      # than 45 minutes after the prepare step gets no diagnosis, so the
+      # than 40 minutes after the prepare step gets no diagnosis, so the
       # diagnosis ends before the job's 60-minute limit and the upload still
-      # runs (estimate: a few minutes for the steps before the prepare step
-      # and after the diagnosis). The task file and the instructions come
+      # runs (estimate: up to 5 minutes for the steps before the prepare
+      # step, the Playwright install among them, and a few minutes after the
+      # diagnosis). The task file and the instructions come
       # from main, since the stopped session may have changed them.
       - name: Write the diagnosis prompt for a session stopped at the turn cap
         id: diagnose
@@ -369,8 +370,8 @@ jobs:
             if [ -f "$OUT/$f" ]; then exit 0; fi
           done
           jq -e '.subtype == "error_max_turns"' "$OUT/session-stats.json" > /dev/null 2>&1 || exit 0
-          if [ $(($(date +%s) - PREPARED_AT)) -gt 2700 ]; then
-            echo "The session ended more than 45 minutes into the job, so it gets no diagnosis."
+          if [ $(($(date +%s) - PREPARED_AT)) -gt 2400 ]; then
+            echo "The session ended more than 40 minutes after the prepare step, so it gets no diagnosis."
             exit 0
           fi
           clip() {

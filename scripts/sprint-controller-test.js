@@ -919,8 +919,8 @@ if (!promptStep) {
     ['session stopped on the usage limit: no prompt', 'opencode', ['usage-limit.txt'], true, opencodeOutput, [0, '', null]],
   ];
   for (const [name, agent, outFiles, capped, output, expected] of PROMPT_CASES) expectEqual(name, promptText(agent, outFiles, capped, output), expected);
-  expectEqual('session stopped at the turn cap 46 minutes after the prepare step: no prompt',
-    promptText('opencode', [], true, opencodeOutput, { elapsed: 46 * 60 }), [0, '', null]);
+  expectEqual('session stopped at the turn cap 41 minutes after the prepare step: no prompt',
+    promptText('opencode', [], true, opencodeOutput, { elapsed: 41 * 60 }), [0, '', null]);
   const [, , longDiff] = promptText('opencode', [], true, opencodeOutput, { diffBytes: 50001 });
   expectEqual('changes over 50,000 bytes: the first 50,000 and a line that says so',
     longDiff.includes(`\n## Changes against main\n\n${'d'.repeat(50000)}\n[Cut here: the first 50000 of 50001 bytes.]\n\n## End`), true);
