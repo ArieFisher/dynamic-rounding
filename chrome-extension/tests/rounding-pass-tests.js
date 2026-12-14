@@ -97,13 +97,13 @@
 // native table to the same rule.
 // ---------------------------------------------------------------------------
 
-const HEADER_CELL_OPTS = {
+const HEADER_CELL_OPTS = Object.assign({}, DR_DEFAULTS, {
   enabled: true, simplifyDates: false, simplifyTimes: false,
   simplifyFirstRow: false, simplifyFirstColumn: false,
   simplifyMixedPercent: false, simplifyMixedCurrency: true,
   offsetTop: -0.5, offsetOther: -0.5, numTop: 1,
   rangeExpr: '',
-};
+});
 
 function roundHeaderCellTable(rowsSpec, optsOverrides) {
   let rows;
@@ -2563,13 +2563,13 @@ const KEY_STATS_OPTS = Object.assign({}, PATCH_GRID_OPTS, { simplifyDates: true 
       [{ tag: 'td', text: '87,654,321' }],
     ]);
     table.rows[0].parentElement = { tagName: 'THEAD' };
-    const opts = {
+    const opts = Object.assign({}, DR_DEFAULTS, {
       enabled: true, simplifyDates: false, simplifyTimes: false,
       simplifyFirstRow: true, simplifyFirstColumn: true,
       simplifyMixedPercent: false, simplifyMixedCurrency: false,
       offsetTop: -0.5, offsetOther: -1, numTop: 1,
       rangeExpr: ''
-    };
+    });
     roundTable(table, opts);
     eq('outside-row (native): a header-section value still feeds the dataset',
       table.rows[1].cells[0].innerText, '88,000,000');
@@ -2849,7 +2849,7 @@ function everyRowRead(kind, largeIn) {
 // when the preview classifies it.
 (function previewWritesNoLogRows() {
   withReactiveCreateTreeWalker(function () {
-    const opts = { simplifyFirstRow: true, simplifyFirstColumn: true, rangeExpr: '' };
+    const opts = Object.assign({}, DR_DEFAULTS, { simplifyFirstRow: true, simplifyFirstColumn: true, rangeExpr: '' });
     const splitCell = makeReactiveCell([{ text: '3,406,', inSup: false }, { text: '918', inSup: false }]);
     const table = { rows: [{ cells: [splitCell] }], dataset: {} };
     const rows = [];
@@ -3046,8 +3046,8 @@ function everyRowRead(kind, largeIn) {
 })();
 
 (function lensPreviewPool_datesAndTimesStayOut() {
-  // Dates and times stay out of the samples; the reason sits on numericCells
-  // in content.js.
+  // Dates and times stay out of the samples; the reason sits on
+  // numberStretches in content.js.
   const table = {
     rows: [
       { cells: [thCell(''), thCell('A'), thCell('B')] },

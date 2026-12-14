@@ -199,7 +199,7 @@ function roundTableUnder(table, opts) {
 // Settings for a roundTable call with the first row and column simplified,
 // every other switch off, and the given settings on top.
 function roundTableOpts(patch) {
-  return Object.assign({
+  return Object.assign({}, DR_DEFAULTS, {
     enabled: true, simplifyFirstRow: true, simplifyFirstColumn: true,
     simplifyDates: false, simplifyTimes: false, simplifyMixedPercent: false, simplifyMixedCurrency: false,
     offsetTop: -0.5, offsetOther: -0.5, numTop: 1, rangeExpr: '',
@@ -261,7 +261,7 @@ function runRowHeaderTable(optsOverrides) {
       [{ tag: 'th', text: 'Dr. No'     }, { tag: 'td', text: '59.5'  }, { tag: 'td', text: '1234' }],
       [{ tag: 'th', text: 'Goldfinger' }, { tag: 'td', text: '124.9' }, { tag: 'td', text: '5678' }],
     ]);
-    roundTable(table, Object.assign({
+    roundTable(table, Object.assign({}, DR_DEFAULTS, {
       enabled: true, simplifyDates: true, simplifyTimes: true,
       simplifyFirstRow: true, simplifyFirstColumn: false,
       simplifyMixedPercent: false, simplifyMixedCurrency: false,
@@ -863,7 +863,7 @@ function withSupCreateTreeWalker(fn) {
 }
 
 // Standard opts for the exponent tests.
-const supTestOpts = {
+const supTestOpts = Object.assign({}, DR_DEFAULTS, {
   enabled: true,
   simplifyMixedCurrency: true,
   simplifyMixedPercent: true,
@@ -873,7 +873,7 @@ const supTestOpts = {
   offsetOther: -0.5,
   numTop: 1,
   rangeExpr: '',
-};
+});
 
 // segments: [{text, inSup?, inAnchor?}]
 // Returns a cell mock whose _textNodes drive withSupCreateTreeWalker.

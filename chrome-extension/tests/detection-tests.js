@@ -70,12 +70,12 @@
       querySelector: () => null,
       dataset: {},
     };
-    const opts = {
+    const opts = Object.assign({}, DR_DEFAULTS, {
       enabled: true, simplifyDates: false, simplifyTimes: false,
       simplifyFirstColumn: true, simplifyMixedPercent: false, simplifyMixedCurrency: false,
       offsetTop: -0.5, offsetOther: -0.5, numTop: 1,
       rangeExpr: '',
-    };
+    });
     roundTable(table, opts);
     eq('a cell whose whole text is the linked 8584629 stays as written',
       linkCell.classList.contains('dr-ext-rounded'), false);

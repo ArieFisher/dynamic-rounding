@@ -1116,8 +1116,8 @@ function makePlainBox(child) {
       removedButtons.includes(button), true);
 
     // A DIRECT removedNodes entry (the table itself, not an ancestor) must
-    // also still work — the `table === node` half of the containment check.
-    const table2 = { tagName: 'TABLE', nodeType: 1 };
+    // also still work: a node contains itself, as Node.contains reports.
+    const table2 = { tagName: 'TABLE', nodeType: 1, contains(el) { return el === this; } };
     freshTablePillboxes.set(table2, { parentElement: { removeChild() {} } });
     freshDR_MODEL.registerTable(table2);
     tableObserver._cb([{ addedNodes: [], removedNodes: [table2] }]);
@@ -1172,8 +1172,8 @@ function makePlainBox(child) {
     const tableObserver = capturedInstances[0];
     const model = global.__rt506_DR_MODEL;
 
-    const active = { tagName: 'TABLE', nodeType: 1 };
-    const other = { tagName: 'TABLE', nodeType: 1 };
+    const active = { tagName: 'TABLE', nodeType: 1, contains(el) { return el === this; } };
+    const other = { tagName: 'TABLE', nodeType: 1, contains(el) { return el === this; } };
     model.registerTable(active);
     model.registerTable(other);
     model.setActiveTable(active);
@@ -1285,7 +1285,7 @@ function makePlainBox(child) {
       freshPendingRoots.size, 0);
 
     // Case 2: the removed node is the pending root itself.
-    const rootItself = { nodeType: 1, tagName: 'DIV' };
+    const rootItself = { nodeType: 1, tagName: 'DIV', contains(el) { return el === this; } };
     holdPending(rootItself);
     const secondObserver = capturedInstances[2];
     secondObserver._cb([], secondObserver);
