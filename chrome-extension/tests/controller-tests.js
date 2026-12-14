@@ -2573,7 +2573,7 @@ const LENS_METRICS_GRID_AFTER = {
       eq('lens metrics: the model holds the figures before the page changes',
         DR_MODEL.getActiveLensMetrics(), LENS_METRICS_GRID_BEFORE);
 
-      // The page rewrites a held cell to a new value.
+      // The page rewrites an intact cell to a new value.
       grid.cellEls[0].childNodes[0].nodeValue = '9876543';
       sent.length = 0;
       const observer = ctx.capturedObserver;
