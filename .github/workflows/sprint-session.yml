@@ -213,6 +213,9 @@ jobs:
       # line per event, so the output holds the result of every session leg;
       # the json format holds the last result alone. In print mode,
       # stream-json needs --verbose, as the command's error message states.
+      # The job log holds the result lines alone: the other lines hold every
+      # tool result, and a retrospective session reads the last 400 lines of
+      # the log of a run that published nothing.
       - name: Run the session on Claude Code
         id: session
         if: inputs.agent == 'claude'
@@ -226,7 +229,7 @@ jobs:
             > "$RUNNER_TEMP/session.jsonl" 2>&4 || status=$?
           exec 4>&-
           wait $! || true
-          cat "$RUNNER_TEMP/session.jsonl"
+          jq -cR 'fromjson? | select(.type == "result")' "$RUNNER_TEMP/session.jsonl"
           exit "$status"
 
       # --standalone runs a private server, which reads the key from this
@@ -292,16 +295,22 @@ jobs:
       # turn cap when one leg did. The effort is the one the run step passed.
       # Claude Code prints one result per session leg: its num_turns counts
       # the leg's turns, its subtype marks a stop at the cap, and its
-      # modelUsage names the models it ran. opencode prints one line per
-      # event and no totals: each step ends with a step_finish line, and a
-      # background_wait line ends a session leg. A leg that reaches the step
-      # limit ends with no line that marks it: its last step ends on a tool
-      # call, where a session that ends by itself on its last allowed step
-      # ends on the reason stop. opencode counts the step limit again in each
+      # modelUsage names the models it ran. How found: the result schema text
+      # in Claude Code 2.1.346, which numbers each result of a run and states
+      # that num_turns counts the model round trips within one turn; and the
+      # json result of a run on 2026-12-11, the eighth of its run, which held
+      # 3 turns and 25 seconds for a 14-minute session step. Not checked in a
+      # stream-json run. opencode prints one line per event and no totals:
+      # each step ends with a step_finish line, and a background_wait line
+      # ends a session leg. A leg that reaches the step limit ends with no
+      # line that marks it: its last step ends on a tool call, where a
+      # session that ends by itself on its last allowed step ends on the
+      # reason stop. opencode counts the step limit again in each
       # leg: in two runs on 2026-12-11, at a limit of 120, the main session
       # took 155 and 146 steps, and no leg passed 120. opencode's
       # documentation was not read for this. The filter skips a line that is
-      # not JSON.
+      # not JSON, and output with no result or step line leaves no stats, as
+      # a session that stops before its first one has no count to show.
       - name: Record the session's turns, duration, models, and effort
         if: ${{ !cancelled() }}
         run: |
@@ -313,19 +322,23 @@ jobs:
             [inputs | fromjson? | objects] as $lines
             | if $agent == "claude" then
                 ($lines | map(select(.type == "result"))) as $results
-                | { turns: ($results | map(.num_turns // 0) | add // 0),
+                | select($results != [])
+                | { turns: ($results | map(.num_turns // 0) | add),
                     capped: any($results[]; .subtype == "error_max_turns"),
                     models: ($results | map(.modelUsage // {} | keys[]) | unique) }
               else
                 (reduce ($lines[] | select(.type == "step_finish" or .type == "background_wait")) as $line ([[]];
                   if $line.type == "background_wait" then . + [[]] else .[-1] += [$line] end)) as $legs
-                | { turns: ($legs | map(length) | add),
+                | ($legs | map(length) | add) as $steps
+                | select($steps > 0)
+                | { turns: $steps,
                     capped: any($legs[]; length >= $max and .[-1].part.reason == "tool-calls"),
                     models: [$model] }
               end
             | { subtype: (if .capped then "error_max_turns" else "success" end), num_turns: .turns,
                 duration_ms: $ms, models, effort: $effort }' \
             "$RUNNER_TEMP/session.jsonl" 2>/dev/null > "$STATS" || rm -f "$STATS"
+          [ -s "$STATS" ] || rm -f "$STATS"
 
       - name: Bundle the session's commits
         if: ${{ !cancelled() }}

@@ -710,6 +710,9 @@ if (!detectHalt) {
       { 'usage-limit.txt': 'You\'ve hit your 5-hour limit · resets 3:20pm (UTC)\n' }],
     ['usage limit in standard error: usage-limit file alone', 'failure', '', 'You\'ve hit your 5-hour limit · resets 3:20pm (UTC)\n',
       { 'usage-limit.txt': 'You\'ve hit your 5-hour limit · resets 3:20pm (UTC)\n' }],
+    ['usage limit in the result of a later leg: usage-limit file alone', 'failure',
+      `${result({ result: 'Reviewed.' })}\n${result({ is_error: true, result: 'You\'ve hit your 5-hour limit · resets 3:20pm (UTC)' })}`, '',
+      { 'usage-limit.txt': 'You\'ve hit your 5-hour limit · resets 3:20pm (UTC)\n' }],
     ['failed sign-in: no file', 'failure', result({ is_error: true, api_error_status: 401, result: 'Failed to authenticate. API Error: 401' }), '', {}],
     ['successful session: no file', 'success', result({ is_error: false, result: 'Done.' }), '', {}],
   ];
@@ -761,7 +764,7 @@ if (!recordStats) {
     ['Claude Code leg stopped at the cap, then a later leg: stopped at the cap', 'claude',
       { 'session.jsonl': claudeOutput(claudeResult({ num_turns: 80, subtype: 'error_max_turns' }), claudeResult({ num_turns: 2 })) }, '80',
       claude(82, 'error_max_turns', [])],
-    ['Claude Code output with no result: no turns, no models', 'claude', { 'session.jsonl': claudeOutput() }, '80', claude(0, 'success', [])],
+    ['Claude Code output with no result: no stats', 'claude', { 'session.jsonl': claudeOutput() }, '80', null],
     ['no Claude Code output: no stats', 'claude', {}, '80', null],
     ['opencode steps under the cap: count', 'opencode', { 'session.jsonl': steps(3) }, '80', opencode(3, 'success')],
     ['opencode steps at the cap: stopped at the cap', 'opencode', { 'session.jsonl': steps(2) }, '2', opencode(2, 'error_max_turns')],
@@ -773,7 +776,7 @@ if (!recordStats) {
       { 'session.jsonl': legs(steps(2), steps(1, 'stop')) }, '2', opencode(3, 'error_max_turns')],
     ['opencode steps with a line that is not JSON: that line skipped', 'opencode', { 'session.jsonl': `not json\n${steps(3)}\nnot json` }, '80',
       opencode(3, 'success')],
-    ['opencode output empty: no steps', 'opencode', { 'session.jsonl': '' }, '80', opencode(0, 'success')],
+    ['opencode output with no step: no stats', 'opencode', { 'session.jsonl': JSON.stringify({ type: 'error', timestamp: 1 }) }, '80', null],
     ['no opencode output: no stats', 'opencode', {}, '80', null],
   ];
   for (const [name, agent, files, maxTurns, expected] of STATS_CASES) {
