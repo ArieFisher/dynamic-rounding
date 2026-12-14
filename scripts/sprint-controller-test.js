@@ -809,8 +809,8 @@ if (!bundleStep) {
   }, { MODE: mode, START: 'start1', PROTECTED: paths }).left['git.log'] || '';
   const commands = (log) => log.trim().split('\n').map((line) => line.split(' ')[0]);
   const BUNDLE_CASES = [
-    ['run stopped at the cap with uncommitted files: committed, then bundled', 'run', capped, {}, ['add', 'diff', 'commit', 'rev-parse', 'merge-base', 'bundle']],
-    ['run stopped at the cap with nothing uncommitted: no commit', 'run', capped, { staged: false }, ['add', 'diff', 'rev-parse', 'merge-base', 'bundle']],
+    ['run stopped at the cap with uncommitted files: committed, then bundled', 'run', capped, {}, ['add', 'reset', 'diff', 'commit', 'rev-parse', 'merge-base', 'bundle']],
+    ['run stopped at the cap with nothing uncommitted: no commit', 'run', capped, { staged: false }, ['add', 'reset', 'diff', 'rev-parse', 'merge-base', 'bundle']],
     ['run stopped at the cap with an empty protected list: nothing committed', 'run', capped, { paths: '' }, ['rev-parse', 'merge-base', 'bundle']],
     ['run stopped at the cap after its pull request text: no commit', 'run', { ...capped, 'sprint-out/pull-request.md': 'Title\n' }, {}, ['rev-parse', 'merge-base', 'bundle']],
     ['run that ended under the cap: no commit', 'run', { 'sprint-out/session-stats.json': JSON.stringify({ subtype: 'success' }) }, {}, ['rev-parse', 'merge-base', 'bundle']],
@@ -819,8 +819,8 @@ if (!bundleStep) {
     ['run reset to main: no bundle', 'run', {}, { onMain: true }, ['rev-parse', 'merge-base']],
   ];
   for (const [name, mode, files, setup, expected] of BUNDLE_CASES) expectEqual(name, commands(bundle(mode, files, setup)), expected);
-  expectEqual('run stopped at the cap: the add leaves out every protected path',
-    bundle('run', capped).split('\n')[0], `add --all -- . ${protectedPaths.map((p) => `:!${p}`).join(' ')}`);
+  expectEqual('run stopped at the cap: every protected path unstaged before the commit',
+    bundle('run', capped).split('\n')[1], `reset -q -- ${PROTECTED}`);
 }
 
 // ## Summary the session workflow prints after the session step
@@ -935,15 +935,16 @@ expectEqual('prepare step: unknown agent fails the run', [unknownAgent.status, u
 // or null. node, gh, and git are stubs: node prints the run ids in TRIES, gh
 // saves a run's output folder, with commits for a run in BUNDLED and none
 // for a run in FAILED, and git prints main1 for HEAD and base1 for the
-// merge base.
-const runStart = (mode, { tries = '7 6', bundled = '7 6', failed = '', lookupFails = false, unrelated = false, protectedChange = false } = {}) => {
+// merge base. git diff with no paths compares every path, so the stub
+// reports a change for it.
+const runStart = (mode, { tries = '7 6', bundled = '7 6', failed = '', lookupFails = false, unrelated = false, protectedChange = false, paths = PROTECTED } = {}) => {
   const ran = runStep(prepareStep, {
     'bin/node': `#!/bin/sh\n[ "$2" = --unfinished-tries ] && { ${lookupFails ? 'exit 2' : 'echo "$TRIES"'}; }\nexit 0\n`,
     'bin/gh': '#!/bin/sh\ncase "$1 $2" in\n"api users/o") echo 42 ;;\n"run download") case " $FAILED " in *" $3 "*) exit 1 ;; esac\n  mkdir -p "$7"; case " $BUNDLED " in *" $3 "*) touch "$7/work.bundle" ;; esac ;;\nesac\nexit 0\n',
-    'bin/git': `#!/bin/sh\ncase "$1" in\nrev-parse) echo main1 ;;\nmerge-base) ${unrelated ? 'exit 1' : 'echo base1'} ;;\ndiff) exit ${protectedChange ? 1 : 0} ;;\nesac\nexit 0\n`,
-  }, { MODE: mode, AGENT: 'claude', BRANCH: A1, OWNER: 'o', GITHUB_ENV: '/dev/null', PROMPT: 'p', SPRINT: 's', TASK: 'a', PLAN_VERSION: '1', PROTECTED, TRIES: tries, BUNDLED: bundled, FAILED: failed });
-  const from = /commits run (\d+) saved/.exec(ran.printed);
-  return [ran.status, ran.outputs, from && from[1]];
+    'bin/git': `#!/bin/sh\necho "$*" >> "$RUNNER_TEMP/sprint-out/git.log"\ncase "$1" in\nrev-parse) echo main1 ;;\nmerge-base) ${unrelated ? 'exit 1' : 'echo base1'} ;;\ndiff) [ "$#" -le 5 ] && exit 1; exit ${protectedChange ? 1 : 0} ;;\nesac\nexit 0\n`,
+  }, { MODE: mode, AGENT: 'claude', BRANCH: A1, OWNER: 'o', GITHUB_ENV: '/dev/null', PROMPT: 'p', SPRINT: 's', TASK: 'a', PLAN_VERSION: '1', PROTECTED: paths, TRIES: tries, BUNDLED: bundled, FAILED: failed });
+  const from = /starts from the commits run (\d+) saved/.exec(ran.printed);
+  return [ran.status, ran.outputs, from && from[1], ran.left['git.log'] || ''];
 };
 const START_CASES = [
   ['newest unfinished try saved commits: starts from them, at their merge base', 'run', {}, [0, 'start=base1\n', '7']],
@@ -956,7 +957,10 @@ const START_CASES = [
   ['failed unfinished-tries lookup: starts from main', 'run', { lookupFails: true }, [0, 'start=main1\n', null]],
   ['retry after unfinished run tries: starts from its pull request branch', 'retry', {}, [0, 'start=main1\n', null]],
 ];
-for (const [name, mode, setup, expected] of START_CASES) expectEqual(name, runStart(mode, setup), expected);
+for (const [name, mode, setup, expected] of START_CASES) expectEqual(name, runStart(mode, setup).slice(0, 3), expected);
+expectEqual('run after unfinished tries: the saved commits checked against every protected path',
+  runStart('run')[3].split('\n').includes(`diff --quiet --no-renames origin/main...FETCH_HEAD -- ${PROTECTED}`), true);
+expectEqual('run with an empty protected list: starts from main', runStart('run', { paths: '' }).slice(0, 3), [0, 'start=main1\n', null]);
 
 // ## Agent table lines the session workflow reads
 // Each row: a mode, an agent, the command's exit status, and the lines it

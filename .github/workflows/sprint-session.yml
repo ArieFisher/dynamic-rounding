@@ -153,6 +153,8 @@ jobs:
                   git checkout -B "$BRANCH" FETCH_HEAD
                   START=$BASE
                   echo "The session starts from the commits run $ID saved."
+                else
+                  echo "The session starts from main: the commits run $ID saved do not start from main, or change a protected path."
                 fi
                 break
               fi
@@ -365,7 +367,8 @@ jobs:
           if [ "$MODE" = run ] && [ ! -f "$OUT/pull-request.md" ] &&
             jq -e '.subtype == "error_max_turns"' "$OUT/session-stats.json" > /dev/null 2>&1; then
             read -ra PROTECTED_PATHS <<< "$PROTECTED"
-            if [ "${#PROTECTED_PATHS[@]}" -gt 0 ] && git add --all -- . "${PROTECTED_PATHS[@]/#/:!}" && ! git diff --cached --quiet; then
+            if [ "${#PROTECTED_PATHS[@]}" -gt 0 ] && git add --all && git reset -q -- "${PROTECTED_PATHS[@]}" &&
+              ! git diff --cached --quiet; then
               git commit -q -m "chore(sprint): keep the unfinished work of a session stopped at the turn cap" ||
                 echo "The step could not commit the unfinished work."
             fi
