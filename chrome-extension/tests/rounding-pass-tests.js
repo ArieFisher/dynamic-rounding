@@ -97,12 +97,8 @@
 // native table to the same rule.
 // ---------------------------------------------------------------------------
 
-const HEADER_CELL_OPTS = Object.assign({}, DR_DEFAULTS, {
-  enabled: true, simplifyDates: false, simplifyTimes: false,
-  simplifyFirstRow: false, simplifyFirstColumn: false,
-  simplifyMixedPercent: false, simplifyMixedCurrency: true,
-  offsetTop: -0.5, offsetOther: -0.5, numTop: 1,
-  rangeExpr: '',
+const HEADER_CELL_OPTS = roundTableOpts({
+  simplifyFirstRow: false, simplifyFirstColumn: false, simplifyMixedCurrency: true,
 });
 
 function roundHeaderCellTable(rowsSpec, optsOverrides) {
@@ -2563,13 +2559,7 @@ const KEY_STATS_OPTS = Object.assign({}, PATCH_GRID_OPTS, { simplifyDates: true 
       [{ tag: 'td', text: '87,654,321' }],
     ]);
     table.rows[0].parentElement = { tagName: 'THEAD' };
-    const opts = Object.assign({}, DR_DEFAULTS, {
-      enabled: true, simplifyDates: false, simplifyTimes: false,
-      simplifyFirstRow: true, simplifyFirstColumn: true,
-      simplifyMixedPercent: false, simplifyMixedCurrency: false,
-      offsetTop: -0.5, offsetOther: -1, numTop: 1,
-      rangeExpr: ''
-    });
+    const opts = roundTableOpts({ offsetOther: -1 });
     roundTable(table, opts);
     eq('outside-row (native): a header-section value still feeds the dataset',
       table.rows[1].cells[0].innerText, '88,000,000');
@@ -2849,7 +2839,7 @@ function everyRowRead(kind, largeIn) {
 // when the preview classifies it.
 (function previewWritesNoLogRows() {
   withReactiveCreateTreeWalker(function () {
-    const opts = Object.assign({}, DR_DEFAULTS, { simplifyFirstRow: true, simplifyFirstColumn: true, rangeExpr: '' });
+    const opts = Object.assign({}, DR_DEFAULTS, { simplifyFirstRow: true, simplifyFirstColumn: true });
     const splitCell = makeReactiveCell([{ text: '3,406,', inSup: false }, { text: '918', inSup: false }]);
     const table = { rows: [{ cells: [splitCell] }], dataset: {} };
     const rows = [];

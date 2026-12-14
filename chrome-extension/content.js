@@ -335,13 +335,12 @@ function dropPendingTable(chainRoot) {
 // fresh registration, never on an entry whose originals and settings belong
 // to cells no longer on the screen.
 //
-// The nomination step re-runs from the native table, or from the chain root
-// of its nest (see nominationRootOf in lib/dr-table/detect.js), because a new result set can
-// change which element of the nest passes the data test, so the fresh
-// registration can land on a different element. The content script
-// publishes the table-switched topic even where the fresh registration lands
-// on the same element: the entry is new either way, and the sidebar re-reads
-// the active table's settings on that topic.
+// The nomination step re-runs from nominationRootOf (lib/dr-table/detect.js),
+// because a new result set can change which element of the nest passes the
+// data test, so the fresh registration can land on a different element. The
+// content script publishes the table-switched topic even where the fresh
+// registration lands on the same element: the entry is new either way, and the
+// sidebar re-reads the active table's settings on that topic.
 //
 // A table with no recorded fingerprint returns as a match (see the
 // fingerprint field in app/model.js): discarding an entry over a reading

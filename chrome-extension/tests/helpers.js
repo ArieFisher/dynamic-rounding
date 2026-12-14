@@ -261,13 +261,8 @@ function runRowHeaderTable(optsOverrides) {
       [{ tag: 'th', text: 'Dr. No'     }, { tag: 'td', text: '59.5'  }, { tag: 'td', text: '1234' }],
       [{ tag: 'th', text: 'Goldfinger' }, { tag: 'td', text: '124.9' }, { tag: 'td', text: '5678' }],
     ]);
-    roundTable(table, Object.assign({}, DR_DEFAULTS, {
-      enabled: true, simplifyDates: true, simplifyTimes: true,
-      simplifyFirstRow: true, simplifyFirstColumn: false,
-      simplifyMixedPercent: false, simplifyMixedCurrency: false,
-      offsetTop: -0.5, offsetOther: -0.5, numTop: 1,
-      rangeExpr: ''
-    }, optsOverrides));
+    roundTable(table, roundTableOpts(Object.assign(
+      { simplifyDates: true, simplifyTimes: true, simplifyFirstColumn: false }, optsOverrides)));
     rows = table.rows.map(row => row.cells);
   });
   return rows;
@@ -863,16 +858,8 @@ function withSupCreateTreeWalker(fn) {
 }
 
 // Standard opts for the exponent tests.
-const supTestOpts = Object.assign({}, DR_DEFAULTS, {
-  enabled: true,
-  simplifyMixedCurrency: true,
-  simplifyMixedPercent: true,
-  simplifyFirstRow: true,
-  simplifyFirstColumn: true,
-  offsetTop: -0.5,
-  offsetOther: -0.5,
-  numTop: 1,
-  rangeExpr: '',
+const supTestOpts = roundTableOpts({
+  simplifyMixedCurrency: true, simplifyMixedPercent: true, simplifyDates: true,
 });
 
 // segments: [{text, inSup?, inAnchor?}]
