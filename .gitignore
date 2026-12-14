@@ -14,7 +14,7 @@ build/
 docs/private/
 
 # Claude Code local configuration and instructions
-# The project settings hold the hook that runs scripts/secret-command-guard.sh.
+# The project settings hold the hook that runs scripts/command-guard.sh.
 .claude/*
 !.claude/settings.json
 
