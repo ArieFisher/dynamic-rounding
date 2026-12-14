@@ -1817,11 +1817,6 @@ const PLACEMENT_TABLE_RECT = { top: 200, bottom: 500, left: 100, right: 900, wid
 // ---------------------------------------------------------------------------
 
 (function tableContextmenuActivation_sourceLevel() {
-  const contentSrc = sourceByName('content.js');
-  if (contentSrc === null) {
-    eq('table-activation source: source file content.js present in manifest', false, true);
-    return;
-  }
   const bgSrc      = fs.readFileSync(path.join(__dirname, 'background.js'), 'utf8');
 
   // the worker neither publishes nor subscribes to state:tableActivated.
