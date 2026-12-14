@@ -554,11 +554,13 @@ const PENDING_FILL_ROWS = [
   });
 })();
 
-// --- A pending table has no longest wait ---
+// --- A pending table under constant change is re-tested at the longest wait ---
 //
-// The burst runs 1500 milliseconds, past the re-apply observer's longest wait.
+// The subtree changes every 50 milliseconds for 1500 milliseconds, so it never
+// stops for a whole settle delay. A timer whose wait ends at or before the
+// next change runs before it.
 
-(function pendingRetest_aSustainedBurstNeverRunsTheRetest() {
+(function pendingRetest_aSubtreeChangingEvery50MillisecondsIsRetestedWithinTheLongestWait() {
   const neverEl = makeDgNode('DIV', 'sustained-burst-grid', 'grid', [
     makeDgRow(0, ['alpha', 'north', 'open']),
     makeDgRow(1, ['bravo', 'south', 'open']),
@@ -573,27 +575,33 @@ const PENDING_FILL_ROWS = [
       scanAndRegisterTables(neverEl);
     });
     const observer = observers[0];
-    const timersBefore = timers.length;
-    let clock = savedNow.call(Date);
+    const startMs = savedNow.call(Date);
+    let clock = startMs;
+    const retestTimes = [];
     Date.now = () => clock;
     try {
       for (let i = 0; i < changes; i++) {
         observer.trigger();
+        const live = timers.filter((timer) => !timer.cancelled && !timer.ran);
+        for (const timer of live) {
+          if (timer.ms > stepMs) continue;
+          timer.ran = true;
+          timer.callback();
+          retestTimes.push(clock + timer.ms - startMs);
+        }
         clock += stepMs;
       }
     } finally {
       Date.now = savedNow;
     }
-    const waits = timers.slice(timersBefore);
-    eq('pending burst: one timer per change, each a full settle delay',
-      waits.map((timer) => timer.ms), new Array(changes).fill(DR_DETECTION_SETTINGS.settleDelayMs));
-    eq('pending burst: only the last change keeps a live timer',
-      waits.filter((timer) => !timer.cancelled).length, 1);
-    eq('pending burst: no re-test ran during the burst', pendingRoots.get(neverEl).retests, 0);
-    eq('pending burst: the burst is longer than the re-apply longest wait',
-      changes * stepMs > DR_DETECTION_SETTINGS.reapplyMaxWaitMs, true);
-    eq('pending burst: once the page goes quiet, one re-test runs', runPendingRetestTimers(timers), 1);
-    eq('pending burst: that re-test counts as one failed re-test', pendingRoots.get(neverEl).retests, 1);
+    eq('pending constant change: the burst is longer than the longest wait',
+      changes * stepMs > DR_DETECTION_SETTINGS.settleMaxWaitMs, true);
+    eq('pending constant change: the first re-test runs within the longest wait',
+      retestTimes.length > 0 && retestTimes[0] <= DR_DETECTION_SETTINGS.settleMaxWaitMs, true);
+    eq('pending constant change: one re-test runs for each longest wait',
+      retestTimes.length, Math.floor(changes * stepMs / DR_DETECTION_SETTINGS.settleMaxWaitMs));
+    eq('pending constant change: each re-test counts as one failed re-test',
+      pendingRoots.get(neverEl).retests, retestTimes.length);
     dropPendingTable(neverEl);
   });
 })();

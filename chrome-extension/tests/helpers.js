@@ -1970,10 +1970,11 @@ function withPendingHarness(fn) {
   }
 }
 
-// Run the settle waits a pending observer scheduled, and only those: the
-// table pillbox builder schedules its own positioning timer at another delay, and
-// running that one here would test nothing about the re-test. Returns how many
-// ran.
+// Run the settle waits a pending observer scheduled for a full settle delay,
+// and only those: the table pillbox builder schedules its own positioning
+// timer at another delay, and running that one here would test nothing about
+// the re-test. A settle wait cut short by the longest wait is skipped. Returns
+// how many ran.
 function runPendingRetestTimers(timers) {
   let ran = 0;
   for (const timer of timers) {

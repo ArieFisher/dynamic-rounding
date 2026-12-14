@@ -5504,17 +5504,27 @@ TSLA,75,"248.09","18,606.75"
     <h2>37. Tables that fill in after they appear</h2>
     <details class="tester-notes">
       <summary>Tester's notes</summary>
-      <p>A native table and a grid holding the same rows: a <span class="col">Region</span> column
+      <p>The first pair, a native table and a grid, holds the same rows: a <span class="col">Region</span> column
         and a <span class="col">Units</span> column. Every <span class="col">Units</span> cell starts empty. Press
         the Fill the tables button to put a number in every <span class="col">Units</span> cell of
         both tables.</p>
-      <p class="expect">Expect: no table pillbox on either table until the
+      <p class="expect">Expect: no table pillbox on either table of the first pair until the
         button press. After it, both tables get a table pillbox within a moment.
         A failure shows no table pillbox on one of the tables after the
         press.</p>
+      <p>The second pair holds the same rows and a <span class="col">Status</span> row. Press
+        the Fill while loading button: the <span class="col">Status</span> cell of both tables
+        changes every 50 milliseconds from then on, and 2 seconds after the
+        press every <span class="col">Units</span> cell gets a number.</p>
+      <p class="expect">Expect: no table pillbox on either table of the second
+        pair until the numbers appear. Within about a second of the numbers
+        appearing, both tables get a table pillbox while the
+        <span class="col">Status</span> cell keeps changing. A failure shows no table pillbox on one
+        of the tables while the <span class="col">Status</span> cell keeps changing.</p>
     </details>
     <div class="rw-buttons">
       <button type="button" id="late-fill">Fill the tables</button>
+      <button type="button" id="late-busy-fill">Fill while loading</button>
     </div>
     <script>
       (function () {
@@ -5560,6 +5570,70 @@ TSLA,75,"248.09","18,606.75"
         <div class="g-row" role="row">
           <span role="cell">East</span>
           <span role="cell"></span>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      (function () {
+        var UNITS = ['2,418,906', '731,254', '86,317'];
+        var started = false;
+        document.getElementById('late-busy-fill').addEventListener('click', function () {
+          if (started) return;
+          started = true;
+          var status = document.querySelectorAll('#late-busy-native .late-busy-status, #late-busy-grid .late-busy-status');
+          var dots = 0;
+          setInterval(function () {
+            dots = (dots + 1) % 4;
+            status.forEach(function (cell) { cell.textContent = 'Loading' + '.'.repeat(dots); });
+          }, 50);
+          setTimeout(function () {
+            var native = document.querySelectorAll('#late-busy-native tbody tr:not(.late-busy-row) td:nth-child(2)');
+            var grid = document.querySelectorAll('#late-busy-grid [role="rowgroup"] [role="row"]:not(.late-busy-row) [role="cell"]:nth-child(2)');
+            UNITS.forEach(function (units, i) {
+              native[i].textContent = units;
+              grid[i].textContent = units;
+            });
+          }, 2000);
+        });
+      })();
+    </script>
+
+    <table id="late-busy-native">
+      <thead>
+        <tr>
+          <th scope="col">Region</th>
+          <th scope="col">Units</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr><td>North</td><td></td></tr>
+        <tr><td>South</td><td></td></tr>
+        <tr><td>East</td><td></td></tr>
+        <tr class="late-busy-row"><td>Status</td><td class="late-busy-status">Waiting</td></tr>
+      </tbody>
+    </table>
+    <div id="late-busy-grid" class="aria-grid" role="grid" aria-label="Units by region, filled in while the status changes">
+      <div class="g-row" role="row">
+        <span role="columnheader">Region</span>
+        <span role="columnheader">Units</span>
+      </div>
+      <div role="rowgroup">
+        <div class="g-row" role="row">
+          <span role="cell">North</span>
+          <span role="cell"></span>
+        </div>
+        <div class="g-row" role="row">
+          <span role="cell">South</span>
+          <span role="cell"></span>
+        </div>
+        <div class="g-row" role="row">
+          <span role="cell">East</span>
+          <span role="cell"></span>
+        </div>
+        <div class="g-row late-busy-row" role="row">
+          <span role="cell">Status</span>
+          <span role="cell" class="late-busy-status">Waiting</span>
         </div>
       </div>
     </div>

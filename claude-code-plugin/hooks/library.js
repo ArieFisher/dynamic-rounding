@@ -1973,10 +1973,11 @@ const DR_DETECTION_SETTINGS = {
   // same before it re-tests a pending table, and the table pillbox view waits
   // the same after a burst of positioning before it runs its placement checks.
   settleDelayMs: 100,
-  // The page's changes to a table it updates more often than the settle delay
-  // never stop for a whole settle delay, so the observer runs a pass once a
-  // burst has lasted this long.
-  reapplyMaxWaitMs: 1000,
+  // The longest wait for a burst of page changes. A page that changes a table
+  // more often than the settle delay never stops for a whole settle delay, so
+  // the observer runs a pass, or the content script re-tests a pending table,
+  // once a burst has lasted this long.
+  settleMaxWaitMs: 1000,
   // In Chrome on the manual test page, a pass over 10,000 cells took 44 to 57
   // milliseconds.
   reapplyCellCap: 10000,
@@ -1986,11 +1987,14 @@ const DR_DETECTION_SETTINGS = {
   passTargetMs: 200,
   // --- Pending tables ---
   // Failed re-tests a pending table takes before the content script drops its
-  // subtree observer. A re-test runs only after a subtree change and the
-  // settle delay, so the count grows only while the subtree keeps changing,
-  // and each re-test reads at most one data test cell budget for each element
-  // of the nest. For a nest of one element at the fastest rate, 100 re-tests
-  // take about ten seconds and half a second of processing.
+  // subtree observer. A re-test runs only after a subtree change, once the
+  // settle delay passes or the burst reaches the longest wait, so the count
+  // grows only while the subtree keeps changing, and each re-test reads at
+  // most one data test cell budget for each element of the nest. For a nest
+  // of one element, 100 re-tests take about half a second of processing in
+  // all. They take about ten seconds at the fastest rate, one short burst per
+  // settle delay, and about 100 seconds under constant change, one re-test
+  // per longest wait.
   // Under a lower cap, a table whose query is slow stays unregistered when its
   // loading state keeps changing the subtree.
   pendingRetestCap: 100,

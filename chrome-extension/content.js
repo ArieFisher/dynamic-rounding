@@ -106,14 +106,14 @@ const OBSERVED_CHANGES = { childList: true, characterData: true, subtree: true }
 
 // Restart key's settle wait; action(key) runs when it ends. waits holds
 // key → { id, burstStartMs }: the pending setTimeout id, and the time the
-// current burst of page changes began. maxWaitMs bounds the wait from the
-// burst's start, and a call without it sets no longest wait.
-function restartSettleWait(key, waits, action, maxWaitMs) {
+// current burst of page changes began. The detection settings' longest wait
+// (settleMaxWaitMs) bounds the wait from the burst's start.
+function restartSettleWait(key, waits, action) {
   const now = Date.now();
   const previous = waits.get(key);
   if (previous) clearTimeout(previous.id);
   const burstStartMs = previous ? previous.burstStartMs : now;
-  const untilLongest = maxWaitMs === undefined ? Infinity : burstStartMs + maxWaitMs - now;
+  const untilLongest = burstStartMs + DR_DETECTION_SETTINGS.settleMaxWaitMs - now;
   const wait = Math.max(0, Math.min(DR_DETECTION_SETTINGS.settleDelayMs, untilLongest));
   const id = setTimeout(() => {
     waits.delete(key);
@@ -302,8 +302,6 @@ function holdPendingTable(chainRoot) {
     }
     return;
   }
-  // No longest wait: a pending table under constant page changes waits for
-  // the page to go quiet, and the re-test cap bounds only the failed re-tests.
   const observer = new MutationObserver(
     () => restartSettleWait(chainRoot, pendingRetestTimers, retestPendingTable));
   observer.observe(chainRoot, OBSERVED_CHANGES);
@@ -851,7 +849,7 @@ function registryAdapter(table) {
 // The observer is off during the extension's own writes: a pass disconnects
 // it before it writes and reconnects it after, and resetTable holds the rule
 // for the restore. A burst of page edits collapses into one pass under the
-// settle delay and the longest wait (settleDelayMs and reapplyMaxWaitMs in
+// settle delay and the longest wait (settleDelayMs and settleMaxWaitMs in
 // the detection settings). A table above the cell cap (reapplyCellCap) takes
 // no observer, and a pass that finds its table above the cap stops the
 // observer.
@@ -864,8 +862,8 @@ function watchTable(table, adapter, cellCount) {
     logAboveCellCap(cellCount);
     return;
   }
-  const observer = new MutationObserver(() => restartSettleWait(
-    table, reapplyTimers, reapplyRounding, DR_DETECTION_SETTINGS.reapplyMaxWaitMs));
+  const observer = new MutationObserver(
+    () => restartSettleWait(table, reapplyTimers, reapplyRounding));
   reapplyObservers.set(table, { observer, target: adapter.getWatchedElement() });
   observeTable(table);
 }
