@@ -295,49 +295,49 @@ expectEqual('a task not done: no manual tests listed',
 // ## Session line posted on a sprint session's pull request
 // Each row: the session stats, the mode, and the line, or null.
 const SESSION_LINE_CASES = [
-  ['run within the cap', { subtype: 'success', num_turns: 34, duration_ms: 22 * MINUTE }, 'run', 'Sprint session in run mode: 34 of 80 turns, 22m.'],
+  ['run not stopped at the cap', { subtype: 'success', num_turns: 34, duration_ms: 22 * MINUTE }, 'run', 'Sprint session in run mode: 34 turns, 22m.'],
   ['stopped at the turn cap, over an hour', { subtype: 'error_max_turns', num_turns: 81, duration_ms: 61 * MINUTE }, 'retry',
-    'Sprint session in retry mode: 81 of 80 turns, 1h 1m, stopped at the turn cap.'],
-  ['one minute', { subtype: 'success', num_turns: 2, duration_ms: MINUTE }, 'conflict', 'Sprint session in conflict mode: 2 of 80 turns, 1m.'],
-  ['20 seconds: 1m', { subtype: 'success', num_turns: 1, duration_ms: 20000 }, 'run', 'Sprint session in run mode: 1 of 80 turns, 1m.'],
+    'Sprint session in retry mode: 81 turns, 1h 1m, stopped at the turn cap.'],
+  ['one minute', { subtype: 'success', num_turns: 2, duration_ms: MINUTE }, 'conflict', 'Sprint session in conflict mode: 2 turns, 1m.'],
+  ['20 seconds: 1m', { subtype: 'success', num_turns: 1, duration_ms: 20000 }, 'run', 'Sprint session in run mode: 1 turn, 1m.'],
   ['turn count as text: null', { subtype: 'success', num_turns: '$(id)', duration_ms: MINUTE }, 'run', null],
   ['no duration: null', { subtype: 'success', num_turns: 3 }, 'run', null],
   ['negative duration: null', { subtype: 'success', num_turns: 3, duration_ms: -1 }, 'run', null],
   ['unknown mode: null', { subtype: 'success', num_turns: 3, duration_ms: MINUTE }, 'other', null],
   ['no stats: null', null, 'run', null],
   ['one model and an effort', { subtype: 'success', num_turns: 3, duration_ms: MINUTE, models: ['claude-opus-5-5'], effort: 'medium' }, 'run',
-    'Sprint session in run mode: 3 of 80 turns, 1m, on `claude-opus-5-5` at medium effort.'],
+    'Sprint session in run mode: 3 turns, 1m, on `claude-opus-5-5` at medium effort.'],
   ['model with slashes, at the turn cap', { subtype: 'error_max_turns', num_turns: 80, duration_ms: MINUTE,
     models: ['deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1017'], effort: 'high' }, 'run',
-    'Sprint session in run mode: 80 of 80 turns, 1m, on `deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1017` at high effort, stopped at the turn cap.'],
+    'Sprint session in run mode: 80 turns, 1m, on `deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1017` at high effort, stopped at the turn cap.'],
   ['two models, no effort', { subtype: 'success', num_turns: 3, duration_ms: MINUTE, models: ['claude-opus-5-5', 'claude-haiku-5-5'] }, 'run',
-    'Sprint session in run mode: 3 of 80 turns, 1m, on `claude-opus-5-5`, `claude-haiku-5-5`.'],
+    'Sprint session in run mode: 3 turns, 1m, on `claude-opus-5-5`, `claude-haiku-5-5`.'],
   ['six models: the first five', { subtype: 'success', num_turns: 3, duration_ms: MINUTE, models: ['m1', 'm2', 'm3', 'm4', 'm5', 'm6'] }, 'run',
-    'Sprint session in run mode: 3 of 80 turns, 1m, on `m1`, `m2`, `m3`, `m4`, `m5`.'],
+    'Sprint session in run mode: 3 turns, 1m, on `m1`, `m2`, `m3`, `m4`, `m5`.'],
   ['model name with a space or backquote: left out', { subtype: 'success', num_turns: 3, duration_ms: MINUTE, models: ['a b', '`x`', 'ok'] }, 'run',
-    'Sprint session in run mode: 3 of 80 turns, 1m, on `ok`.'],
+    'Sprint session in run mode: 3 turns, 1m, on `ok`.'],
   ['model name that reads as a web address: left out', { subtype: 'success', num_turns: 3, duration_ms: MINUTE,
     models: ['https://x.test/a', 'ftp://x.test', 'www.x.test', 'WWW.x.test', 'ok'] }, 'run',
-    'Sprint session in run mode: 3 of 80 turns, 1m, on `ok`.'],
+    'Sprint session in run mode: 3 turns, 1m, on `ok`.'],
   ['unknown effort: left out', { subtype: 'success', num_turns: 3, duration_ms: MINUTE, models: ['ok'], effort: 'turbo' }, 'run',
-    'Sprint session in run mode: 3 of 80 turns, 1m, on `ok`.'],
+    'Sprint session in run mode: 3 turns, 1m, on `ok`.'],
   ['effort with no model: left out', { subtype: 'success', num_turns: 3, duration_ms: MINUTE, models: 'ok', effort: 'high' }, 'run',
-    'Sprint session in run mode: 3 of 80 turns, 1m.'],
+    'Sprint session in run mode: 3 turns, 1m.'],
 ];
-for (const [name, stats, mode, expected] of SESSION_LINE_CASES) expectEqual(name, sessionLine(stats, mode, '80'), expected);
+for (const [name, stats, mode, expected] of SESSION_LINE_CASES) expectEqual(name, sessionLine(stats, mode), expected);
 
 // ## Session line printed by the command for an output folder
 // Each row: the text of session-stats.json, or null for no file, and the
 // command's output.
 const SESSION_COMMAND_CASES = [
-  ['stats file: the line', JSON.stringify({ subtype: 'success', num_turns: 5, duration_ms: 3 * MINUTE }), 'Sprint session in run mode: 5 of 80 turns, 3m.\n'],
+  ['stats file: the line', JSON.stringify({ subtype: 'success', num_turns: 5, duration_ms: 3 * MINUTE }), 'Sprint session in run mode: 5 turns, 3m.\n'],
   ['file that is not JSON: nothing', 'not json', ''],
   ['no file: nothing', null, ''],
 ];
 for (const [name, text, expected] of SESSION_COMMAND_CASES) {
   const out = fs.mkdtempSync(path.join(os.tmpdir(), 'sprint-session-line-'));
   if (text !== null) fs.writeFileSync(path.join(out, 'session-stats.json'), text);
-  const printed = childProcess.execFileSync(process.execPath, [path.join(__dirname, 'sprint-controller.js'), '--session-line', 'run', '80', out], {
+  const printed = childProcess.execFileSync(process.execPath, [path.join(__dirname, 'sprint-controller.js'), '--session-line', 'run', out], {
     env: { ...process.env, GH_TOKEN: 'unused', GITHUB_REPOSITORY: 'o/r' }, encoding: 'utf8',
   });
   fs.rmSync(out, { recursive: true });
@@ -360,13 +360,13 @@ for (const [name, text, expected] of SESSION_COMMAND_CASES) {
     fs.mkdirSync(path.join(out, 'runs', String(id)), { recursive: true });
     fs.writeFileSync(path.join(out, 'runs', String(id), 'session-stats.json'), JSON.stringify({ subtype: 'success', num_turns: id, duration_ms: 3 * MINUTE }));
   }
-  const printed = childProcess.execFileSync(process.execPath, [path.join(__dirname, 'sprint-controller.js'), '--log-facts', out, '120'], { env: { PATH: process.env.PATH }, encoding: 'utf8' });
+  const printed = childProcess.execFileSync(process.execPath, [path.join(__dirname, 'sprint-controller.js'), '--log-facts', out], { env: { PATH: process.env.PATH }, encoding: 'utf8' });
   fs.rmSync(out, { recursive: true });
   expectEqual('log facts: the log line, the dashboard, then each session in start order with its session line', printed, [
     '', '# Sprint Log', '', '## Sprint dashboard', '', '> [!TIP]', '> **Complete**', '', '## Session lines', '',
-    '- [run a v1](https://x.test/runs/1), published: Sprint session in run mode: 1 of 120 turns, 3m.',
+    '- [run a v1](https://x.test/runs/1), published: Sprint session in run mode: 1 turn, 3m.',
     '- [run a v1](https://x.test/runs/2), published nothing: The run saved no numbers.',
-    '- [replan to v2](https://x.test/runs/4), published: Sprint session in replan mode: 4 of 120 turns, 3m.',
+    '- [replan to v2](https://x.test/runs/4), published: Sprint session in replan mode: 4 turns, 3m.',
     '',
   ].join('\n'));
 }
@@ -732,18 +732,25 @@ const detectHalt = workflowStep('Detect a usage limit');
 if (!detectHalt) {
   fail('session workflow halt detection step: found', 'no step of that name with a run script');
 } else {
-  const result = (fields) => JSON.stringify({ type: 'result', subtype: 'success', num_turns: 1, duration_ms: 1000, ...fields });
+  // The session's output as stream-json: an assistant line, then its result.
+  const result = (fields) => [
+    JSON.stringify({ type: 'assistant', message: { content: [{ type: 'text', text: 'Working.' }] } }),
+    JSON.stringify({ type: 'result', subtype: 'success', num_turns: 1, duration_ms: 1000, ...fields }),
+  ].join('\n');
   const HALT_FILE_CASES = [
     ['usage limit in the result: usage-limit file alone', 'failure',
       result({ is_error: true, result: 'You\'ve hit your 5-hour limit · resets 3:20pm (UTC)' }), '',
       { 'usage-limit.txt': 'You\'ve hit your 5-hour limit · resets 3:20pm (UTC)\n' }],
     ['usage limit in standard error: usage-limit file alone', 'failure', '', 'You\'ve hit your 5-hour limit · resets 3:20pm (UTC)\n',
       { 'usage-limit.txt': 'You\'ve hit your 5-hour limit · resets 3:20pm (UTC)\n' }],
+    ['usage limit in the result of a later leg: usage-limit file alone', 'failure',
+      `${result({ result: 'Reviewed.' })}\n${result({ is_error: true, result: 'You\'ve hit your 5-hour limit · resets 3:20pm (UTC)' })}`, '',
+      { 'usage-limit.txt': 'You\'ve hit your 5-hour limit · resets 3:20pm (UTC)\n' }],
     ['failed sign-in: no file', 'failure', result({ is_error: true, api_error_status: 401, result: 'Failed to authenticate. API Error: 401' }), '', {}],
     ['successful session: no file', 'success', result({ is_error: false, result: 'Done.' }), '', {}],
   ];
   for (const [name, outcome, json, err, expected] of HALT_FILE_CASES) {
-    expectEqual(name, runStep(detectHalt, { 'session.json': json, 'session.err': err }, { OUTCOME: outcome }).left, expected);
+    expectEqual(name, runStep(detectHalt, { 'session.jsonl': json, 'session.err': err }, { OUTCOME: outcome }).left, expected);
   }
 }
 
@@ -764,38 +771,56 @@ for (const [name, text, expected] of USAGE_LIMIT_FILE_CASES) {
 
 // ## Session stats the session workflow records from a session's output
 // Each row: the agent, the files the run step wrote, the turn cap, and the
-// stats file the record step leaves, or null for none.
+// stats file the record step leaves, or null for none. The start mark sits
+// three minutes before the time the date stub prints.
 const recordStats = workflowStep('Record the session\'s turns, duration, models, and effort');
 if (!recordStats) {
   fail('session workflow stats step: found', 'no step of that name with a run script');
 } else {
+  const marked = (files) => ({ 'session-start-ms': '1000000\n', 'bin/date': `#!/bin/sh\necho ${1000000 + 3 * MINUTE}\n`, ...files });
   const claudeResult = (fields) => JSON.stringify({ type: 'result', subtype: 'success', num_turns: 4, duration_ms: 9000, ...fields });
-  const events = (count, start = 1000, lastReason = 'tool-calls') => Array.from({ length: count }, (_, i) => [
-    JSON.stringify({ type: 'step_start', timestamp: start + i * 100 }),
-    JSON.stringify({ type: 'step_finish', timestamp: start + i * 100 + 50, part: { reason: i === count - 1 ? lastReason : 'tool-calls' } }),
+  const claudeOutput = (...results) => [JSON.stringify({ type: 'system', subtype: 'init' }), ...results].join('\n');
+  const steps = (count, lastReason = 'tool-calls') => Array.from({ length: count }, (_, i) => [
+    JSON.stringify({ type: 'step_start', timestamp: 1000 + i * 100 }),
+    JSON.stringify({ type: 'step_finish', timestamp: 1000 + i * 100 + 50, part: { reason: i === count - 1 ? lastReason : 'tool-calls' } }),
   ]).flat().join('\n');
+  const legs = (...texts) => texts.join(`\n${JSON.stringify({ type: 'background_wait', timestamp: 1, jobs: [] })}\n`);
+  const claude = (turns, subtype, models) => ({ subtype, num_turns: turns, duration_ms: 3 * MINUTE, models, effort: 'high' });
+  const opencode = (turns, subtype) => ({ subtype, num_turns: turns, duration_ms: 3 * MINUTE, models: ['deepinfra/m'], effort: 'high' });
   const STATS_CASES = [
-    ['Claude Code result: its models, the effort passed', 'claude', { 'session.json': claudeResult({ modelUsage: { 'claude-sonnet-5-5': {}, 'claude-haiku-5-5': {} } }) }, '80',
-      { subtype: 'success', num_turns: 4, duration_ms: 9000, models: ['claude-haiku-5-5', 'claude-sonnet-5-5'], effort: 'high' }],
-    ['Claude Code result with no model usage: no models', 'claude', { 'session.json': claudeResult({}) }, '80',
-      { subtype: 'success', num_turns: 4, duration_ms: 9000, models: [], effort: 'high' }],
-    ['no Claude Code result: no stats', 'claude', {}, '80', null],
-    ['opencode steps under the cap: count, first to last time', 'opencode', { 'session.jsonl': events(3) }, '80',
-      { subtype: 'success', num_turns: 3, duration_ms: 250, models: ['deepinfra/m'], effort: 'high' }],
-    ['opencode steps at the cap: stopped at the cap', 'opencode', { 'session.jsonl': events(2) }, '2',
-      { subtype: 'error_max_turns', num_turns: 2, duration_ms: 150, models: ['deepinfra/m'], effort: 'high' }],
-    ['opencode steps at the cap, the last one ending on stop: not stopped at the cap', 'opencode', { 'session.jsonl': events(2, 1000, 'stop') }, '2',
-      { subtype: 'success', num_turns: 2, duration_ms: 150, models: ['deepinfra/m'], effort: 'high' }],
-    ['opencode steps with a line that is not JSON: that line skipped', 'opencode', { 'session.jsonl': `not json\n${events(3)}\nnot json` }, '80',
-      { subtype: 'success', num_turns: 3, duration_ms: 250, models: ['deepinfra/m'], effort: 'high' }],
-    ['opencode output empty: no steps, no time', 'opencode', { 'session.jsonl': '' }, '80',
-      { subtype: 'success', num_turns: 0, duration_ms: 0, models: ['deepinfra/m'], effort: 'high' }],
+    ['Claude Code result: its turns and models, the effort passed, the time since the start mark', 'claude',
+      { 'session.jsonl': claudeOutput(claudeResult({ modelUsage: { 'claude-sonnet-5-5': {}, 'claude-haiku-5-5': {} } })) }, '80',
+      claude(4, 'success', ['claude-haiku-5-5', 'claude-sonnet-5-5'])],
+    ['Claude Code results of three session legs: turns summed, models joined', 'claude',
+      { 'session.jsonl': claudeOutput(claudeResult({ num_turns: 30, modelUsage: { a: {} } }), claudeResult({ num_turns: 2 }), claudeResult({ num_turns: 3, modelUsage: { b: {}, a: {} } })) }, '80',
+      claude(35, 'success', ['a', 'b'])],
+    ['Claude Code leg stopped at the cap, then a later leg: stopped at the cap', 'claude',
+      { 'session.jsonl': claudeOutput(claudeResult({ num_turns: 80, subtype: 'error_max_turns' }), claudeResult({ num_turns: 2 })) }, '80',
+      claude(82, 'error_max_turns', [])],
+    ['Claude Code output with no result: no stats', 'claude', { 'session.jsonl': claudeOutput() }, '80', null],
+    ['no Claude Code output: no stats', 'claude', {}, '80', null],
+    ['opencode steps under the cap: count', 'opencode', { 'session.jsonl': steps(3) }, '80', opencode(3, 'success')],
+    ['opencode steps at the cap: stopped at the cap', 'opencode', { 'session.jsonl': steps(2) }, '2', opencode(2, 'error_max_turns')],
+    ['opencode steps at the cap, the last one ending on stop: not stopped at the cap', 'opencode', { 'session.jsonl': steps(2, 'stop') }, '2',
+      opencode(2, 'success')],
+    ['opencode legs each under the cap, over it in sum: steps summed, not stopped at the cap', 'opencode',
+      { 'session.jsonl': legs(steps(2), steps(1), steps(2, 'stop')) }, '3', opencode(5, 'success')],
+    ['opencode first leg at the cap ending on a tool call: stopped at the cap', 'opencode',
+      { 'session.jsonl': legs(steps(2), steps(1, 'stop')) }, '2', opencode(3, 'error_max_turns')],
+    ['opencode steps with a line that is not JSON: that line skipped', 'opencode', { 'session.jsonl': `not json\n${steps(3)}\nnot json` }, '80',
+      opencode(3, 'success')],
+    ['opencode output with no step: no stats', 'opencode', { 'session.jsonl': JSON.stringify({ type: 'error', timestamp: 1 }) }, '80', null],
     ['no opencode output: no stats', 'opencode', {}, '80', null],
   ];
   for (const [name, agent, files, maxTurns, expected] of STATS_CASES) {
-    const { left } = runStep(recordStats, files, { AGENT: agent, MAX_TURNS: maxTurns, PROVIDER: 'deepinfra', LLM: 'm', EFFORT: 'high' });
+    const { left } = runStep(recordStats, marked(files), { AGENT: agent, MAX_TURNS: maxTurns, PROVIDER: 'deepinfra', LLM: 'm', EFFORT: 'high' });
     expectEqual(name, left['session-stats.json'] ? JSON.parse(left['session-stats.json']) : null, expected);
   }
+  expectEqual('no start mark: no stats',
+    runStep(recordStats, { 'session.jsonl': steps(3) }, { AGENT: 'opencode', MAX_TURNS: '80', PROVIDER: 'deepinfra', LLM: 'm', EFFORT: 'high' }).left, {});
+  expectEqual('start mark: just before the session steps',
+    session.indexOf('- name: Mark the session\'s start') < session.indexOf('- name: Run the session')
+      && session.indexOf('- name: Install opencode') < session.indexOf('- name: Mark the session\'s start'), true);
 }
 
 // ## Session output the record step writes for the diagnosis prompt
@@ -819,7 +844,7 @@ if (recordStats) {
       `[write] ${`{"text":"${'x'.repeat(400)}"}`.slice(0, 300)}\n`],
   ];
   for (const [name, agent, lines, expected] of SESSION_OUTPUT_CASES) {
-    const ran = runStep(recordStats, { 'session.jsonl': lines.join('\n') }, { AGENT: agent, MAX_TURNS: '80', PROVIDER: 'deepinfra', LLM: 'm', EFFORT: 'high' }, ['session-output.txt']);
+    const ran = runStep(recordStats, { 'session-start-ms': '1\n', 'session.jsonl': lines.join('\n') }, { AGENT: agent, MAX_TURNS: '80', PROVIDER: 'deepinfra', LLM: 'm', EFFORT: 'high' }, ['session-output.txt']);
     expectEqual(name, ran.kept['session-output.txt'], expected);
   }
 }
@@ -865,29 +890,6 @@ if (!gatherStep) {
     }, { MODE: mode, SPRINT: 's', TASK: taskId, START: 'abc123' }, ['node-args']);
     expectEqual(name, [ran.status, Object.fromEntries(Object.entries(ran.left).filter(([f]) => f !== 'plan-change-issues.json')), ran.kept['node-args']],
       [0, expected, `scripts/sprint-controller.js --recent-tries s${taskId ? ` ${taskId}` : ''}\n`]);
-  }
-}
-
-// ## Result the Claude Code run step keeps from the session's output
-// Each row: what the session printed and the session.json the step leaves.
-const claudeRun = workflowStep('Run the session on Claude Code');
-if (!claudeRun) {
-  fail('session workflow Claude Code run step: found', 'no step of that name with a run script');
-} else {
-  const line = (fields) => JSON.stringify(fields);
-  const CLAUDE_RESULT_CASES = [
-    ['stream ending on its result: that result line',
-      [line({ type: 'system', subtype: 'init' }), line({ type: 'assistant', message: { content: [] } }), line({ type: 'result', subtype: 'success', num_turns: 2 })].join('\n'),
-      `${line({ type: 'result', subtype: 'success', num_turns: 2 })}\n`],
-    ['a result, another turn, a second result: the last result',
-      [line({ type: 'result', num_turns: 1 }), line({ type: 'assistant', message: { content: [] } }), line({ type: 'result', num_turns: 3 }), line({ type: 'system', subtype: 'other' })].join('\n'),
-      `${line({ type: 'result', num_turns: 3 })}\n`],
-    ['plain text and no result line: the whole output', 'You\'ve hit your 5-hour limit', 'You\'ve hit your 5-hour limit\n'],
-  ];
-  for (const [name, printed, expected] of CLAUDE_RESULT_CASES) {
-    const ran = runStep(claudeRun, { 'prompt.md': 'Prompt.', 'bin/claude': `#!/bin/sh\nprintf '%s\\n' '${printed.replace(/'/g, `'\\''`)}'\n` },
-      { LLM: 'opus', EFFORT: 'medium', MAX_TURNS: '80' }, ['session.json']);
-    expectEqual(name, ran.kept['session.json'], expected);
   }
 }
 
@@ -958,7 +960,7 @@ if (!readDiagnosis) {
   fail('session workflow diagnosis reading step: found', 'no step of that name with a run script');
 } else {
   const RUN_URL = 'https://github.com/o/r/actions/runs/5';
-  const planChange = (body) => `stopped at the turn cap\nA run session on task a stopped at the turn cap of 120 turns, and its diagnosis holds that the task needs a replan: ${RUN_URL}\n\n${body}`;
+  const planChange = (body) => `stopped at the turn cap\nA run session on task a stopped at the turn cap of 120 turns in a session leg, and its diagnosis holds that the task needs a replan: ${RUN_URL}\n\n${body}`;
   const DIAGNOSIS_CASES = [
     ['restart verdict: the diagnosis alone', 'Verdict: restart\n\n## Why\nIt looped.\n', { 'diagnosis.md': 'Verdict: restart\n\n## Why\nIt looped.\n' }],
     ['replan verdict: the diagnosis and a plan change with its reasons', 'Verdict: replan\n\n## Why\nToo large.\n',
