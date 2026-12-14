@@ -229,7 +229,7 @@ jobs:
             > "$RUNNER_TEMP/session.jsonl" 2>&4 || status=$?
           exec 4>&-
           wait $! || true
-          jq -cR 'fromjson? | select(.type == "result")' "$RUNNER_TEMP/session.jsonl"
+          jq -cR 'fromjson? | objects | select(.type == "result")' "$RUNNER_TEMP/session.jsonl" || true
           exit "$status"
 
       # --standalone runs a private server, which reads the key from this
