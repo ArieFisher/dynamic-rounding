@@ -121,10 +121,10 @@
  *     session's output folder, below its first line, and prints one line
  *     when it posts. Posts and prints nothing unless MODE is run and OUT
  *     holds no-change.md, no work.bundle, and no plan-change.md.
- *   sprint-controller.js --session-line MODE MAX_TURNS OUT
+ *   sprint-controller.js --session-line MODE OUT
  *     Prints the line the publish job posts on a session's pull request:
- *     the session's mode, its turns against MAX_TURNS, its duration, and
- *     the models and effort it ran on, from session-stats.json in OUT.
+ *     the session's mode, its turns, its duration, and the models and
+ *     effort it ran on, from session-stats.json in OUT.
  *     Prints nothing when that file holds no turn count and duration.
  *   sprint-controller.js --dashboard SLUG
  *     Prints the number of sprint SLUG's sprint dashboard, or nothing when
@@ -134,7 +134,7 @@
  *     output folder, one JSON file each: retroContext holds which. Prints
  *     each session run's id and whether it published, one run a line. Fails
  *     when the sprint's sprint.md already holds a sprint log.
- *   sprint-controller.js --log-facts OUT MAX_TURNS
+ *   sprint-controller.js --log-facts OUT
  *     Prints the facts of a sprint's log, which the session workflow appends
  *     to its sprint.md before a retrospective session starts, from OUT, the
  *     session's output folder after --retro-context and the download of
@@ -303,12 +303,14 @@ const count = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 // sits in a code span, where GitHub links no issue reference such as GH-7.
 // At most MAX_MODELS names show: a session runs on its main model and on few
 // others for subagents (estimate), and the cap bounds the line. A session
-// under a minute shows 1m. Null when the stats hold no turn count and
+// under a minute shows 1m. The turns count every session leg and show no
+// cap: the cap holds for each leg, so the flag for a stop at the cap is the
+// one figure the cap bounds. Null when the stats hold no turn count and
 // duration.
 const MODEL_NAME = /^(?![Ww][Ww][Ww]\.)(?!.*:\/\/)[A-Za-z0-9._/:-]{1,100}$/;
 const MAX_MODELS = 5;
 const EFFORTS = ['none', 'low', 'medium', 'high', 'xhigh', 'max'];
-function sessionLine(stats, mode, maxTurns) {
+function sessionLine(stats, mode) {
   const valid = stats && Number.isInteger(stats.num_turns) && Number.isFinite(stats.duration_ms) && stats.duration_ms >= 0;
   if (!valid || !MODES.includes(mode)) return null;
   const models = (Array.isArray(stats.models) ? stats.models : [])
@@ -316,16 +318,16 @@ function sessionLine(stats, mode, maxTurns) {
   const effort = EFFORTS.includes(stats.effort) ? ` at ${stats.effort} effort` : '';
   const ran = models.length ? `, on ${models.join(', ')}${effort}` : '';
   const capped = stats.subtype === 'error_max_turns' ? ', stopped at the turn cap' : '';
-  return `Sprint session in ${mode} mode: ${stats.num_turns} of ${maxTurns} turns, ${elapsedText(Math.max(stats.duration_ms, 60000))}${ran}${capped}.`;
+  return `Sprint session in ${mode} mode: ${count(stats.num_turns, 'turn')}, ${elapsedText(Math.max(stats.duration_ms, 60000))}${ran}${capped}.`;
 }
 
 // The facts of a sprint's log: its final sprint dashboard, then one line for
 // each session, in start order, with the session line of the numbers its run
-// saved. The turn cap is today's: the saved numbers hold none.
-function logFacts(dashboardBody, runs, statsOf, maxTurns) {
+// saved.
+function logFacts(dashboardBody, runs, statsOf) {
   const lines = [...runs].sort(byStart).map((r) => {
     const name = r.mode === 'replan' ? replanName(r) : `${r.mode} ${r.task} v${r.planVersion}`;
-    const line = sessionLine(statsOf(r.id), r.mode, maxTurns) || 'The run saved no numbers.';
+    const line = sessionLine(statsOf(r.id), r.mode) || 'The run saved no numbers.';
     return `- [${name}](${r.url}), ${outcomeOf(r)}: ${line}`;
   });
   return ['', '# Sprint Log', '', '## Sprint dashboard', '', (dashboardBody || '').replace(/\r\n/g, '\n').trim(), '', '## Session lines', '', ...lines, ''].join('\n');
@@ -1129,10 +1131,10 @@ async function main(argv) {
     console.log(agentTableLines(argv[1], argv[2]).join('\n'));
     return 0;
   }
-  if (argv.length === 3 && argv[0] === '--log-facts') {
+  if (argv.length === 2 && argv[0] === '--log-facts') {
     const read = (file) => JSON.parse(fs.readFileSync(path.join(argv[1], file), 'utf8'));
     const statsOf = (id) => readSessionStats(path.join(argv[1], 'runs', String(id)));
-    process.stdout.write(logFacts(read('dashboard.json').body, read('runs.json'), statsOf, argv[2]));
+    process.stdout.write(logFacts(read('dashboard.json').body, read('runs.json'), statsOf));
     return 0;
   }
   const { GH_TOKEN, GITHUB_REPOSITORY } = process.env;
@@ -1169,12 +1171,12 @@ async function main(argv) {
     for (const r of context['runs.json']) console.log(`${r.id} ${r.published}`);
     return 0;
   }
-  if (argv.length === 4 && argv[0] === '--session-line') {
-    const line = sessionLine(readSessionStats(argv[3]), argv[1], argv[2]);
+  if (argv.length === 3 && argv[0] === '--session-line') {
+    const line = sessionLine(readSessionStats(argv[2]), argv[1]);
     if (line) console.log(line);
     return 0;
   }
-  throw new plan.CannotRun('usage: sprint-controller.js [--active [TIME] | --new-sprint BASE HEAD | --usage-limit SLUG OUT | --plan-change SLUG TASK SUMMARY BODY | --no-change SLUG TASK PLAN_VERSION MODE OUT | --session-line MODE MAX_TURNS OUT | --dashboard SLUG | --retro-context SLUG OUT | --log-facts OUT MAX_TURNS | --agent-table MODE AGENT]');
+  throw new plan.CannotRun('usage: sprint-controller.js [--active [TIME] | --new-sprint BASE HEAD | --usage-limit SLUG OUT | --plan-change SLUG TASK SUMMARY BODY | --no-change SLUG TASK PLAN_VERSION MODE OUT | --session-line MODE OUT | --dashboard SLUG | --retro-context SLUG OUT | --log-facts OUT | --agent-table MODE AGENT]');
 }
 
 if (require.main === module) {
