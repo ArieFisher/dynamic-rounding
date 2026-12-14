@@ -1541,7 +1541,7 @@ const consistentCellCountStepPasses = (children) =>
 })();
 
 // TA4: roundTable on a div with no rows does not throw: GridAdapter.getRows()
-// returns [], so roundTable returns early.
+// returns [], so the pass returns no cells.
 (function gridAdapter_divWithNoRows_noThrow() {
   const divEl = {
     tagName: 'DIV',
