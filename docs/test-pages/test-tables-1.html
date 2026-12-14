@@ -5514,32 +5514,18 @@ TSLA,75,"248.09","18,606.75"
         press.</p>
       <p>The second pair holds the same rows and a <span class="col">Status</span> row. Press
         the Fill while loading button: the <span class="col">Status</span> cell of both tables
-        changes every 50 milliseconds from then on, and 2 seconds after the
-        press every <span class="col">Units</span> cell gets a number.</p>
+        changes every 50 milliseconds for 12 seconds, then reads Done. 2 seconds
+        after the press every <span class="col">Units</span> cell gets a number.</p>
       <p class="expect">Expect: no table pillbox on either table of the second
         pair until the numbers appear. Within about a second of the numbers
         appearing, both tables get a table pillbox while the
         <span class="col">Status</span> cell keeps changing. A failure shows no table pillbox on one
-        of the tables while the <span class="col">Status</span> cell keeps changing.</p>
+        of the tables before the <span class="col">Status</span> cell reads Done.</p>
     </details>
     <div class="rw-buttons">
       <button type="button" id="late-fill">Fill the tables</button>
       <button type="button" id="late-busy-fill">Fill while loading</button>
     </div>
-    <script>
-      (function () {
-        var UNITS = ['2,418,906', '731,254', '86,317'];
-        document.getElementById('late-fill').addEventListener('click', function () {
-          var native = document.querySelectorAll('#late-fill-native tbody td:nth-child(2)');
-          var grid = document.querySelectorAll('#late-fill-grid [role="rowgroup"] [role="cell"]:nth-child(2)');
-          UNITS.forEach(function (units, i) {
-            native[i].textContent = units;
-            grid[i].textContent = units;
-          });
-        });
-      })();
-    </script>
-
     <table id="late-fill-native">
       <thead>
         <tr>
@@ -5577,24 +5563,32 @@ TSLA,75,"248.09","18,606.75"
     <script>
       (function () {
         var UNITS = ['2,418,906', '731,254', '86,317'];
+        function fillUnits(pair) {
+          var native = document.querySelectorAll('#' + pair + '-native tbody tr:not(.late-busy-row) td:nth-child(2)');
+          var grid = document.querySelectorAll('#' + pair + '-grid [role="rowgroup"] [role="row"]:not(.late-busy-row) [role="cell"]:nth-child(2)');
+          UNITS.forEach(function (units, i) {
+            native[i].textContent = units;
+            grid[i].textContent = units;
+          });
+        }
+        document.getElementById('late-fill').addEventListener('click', function () {
+          fillUnits('late-fill');
+        });
         var started = false;
         document.getElementById('late-busy-fill').addEventListener('click', function () {
           if (started) return;
           started = true;
           var status = document.querySelectorAll('#late-busy-native .late-busy-status, #late-busy-grid .late-busy-status');
           var dots = 0;
-          setInterval(function () {
+          var ticker = setInterval(function () {
             dots = (dots + 1) % 4;
             status.forEach(function (cell) { cell.textContent = 'Loading' + '.'.repeat(dots); });
           }, 50);
+          setTimeout(function () { fillUnits('late-busy'); }, 2000);
           setTimeout(function () {
-            var native = document.querySelectorAll('#late-busy-native tbody tr:not(.late-busy-row) td:nth-child(2)');
-            var grid = document.querySelectorAll('#late-busy-grid [role="rowgroup"] [role="row"]:not(.late-busy-row) [role="cell"]:nth-child(2)');
-            UNITS.forEach(function (units, i) {
-              native[i].textContent = units;
-              grid[i].textContent = units;
-            });
-          }, 2000);
+            clearInterval(ticker);
+            status.forEach(function (cell) { cell.textContent = 'Done'; });
+          }, 12000);
         });
       })();
     </script>

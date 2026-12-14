@@ -557,7 +557,7 @@ const PENDING_FILL_ROWS = [
 // --- A pending table under constant change is re-tested at the longest wait ---
 //
 // The subtree changes every 50 milliseconds for 1500 milliseconds, so it never
-// stops for a whole settle delay. A timer whose wait ends at or before the
+// stops for a whole settle delay. A settle wait that ends at or before the
 // next change runs before it.
 
 (function pendingRetest_aSubtreeChangingEvery50MillisecondsIsRetestedWithinTheLongestWait() {
@@ -582,13 +582,8 @@ const PENDING_FILL_ROWS = [
     try {
       for (let i = 0; i < changes; i++) {
         observer.trigger();
-        const live = timers.filter((timer) => !timer.cancelled && !timer.ran);
-        for (const timer of live) {
-          if (timer.ms > stepMs) continue;
-          timer.ran = true;
-          timer.callback();
-          retestTimes.push(clock + timer.ms - startMs);
-        }
+        const waitMs = pendingRetestTimers.get(neverEl).id.ms;
+        if (runPendingRetestTimers(timers, stepMs) > 0) retestTimes.push(clock + waitMs - startMs);
         clock += stepMs;
       }
     } finally {
