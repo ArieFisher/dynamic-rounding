@@ -108,6 +108,7 @@ jobs:
             Output folder: ${{ runner.temp }}/sprint-out
         run: |
           node scripts/sprint-controller.js --agent-table "$MODE" "$AGENT" >> "$GITHUB_ENV"
+          echo "PREPARED_AT=$(date +%s)" >> "$GITHUB_ENV"
           OWNER_ID=$(gh api "users/$OWNER" --jq .id)
           git config user.name "$OWNER"
           git config user.email "$OWNER_ID+$OWNER@users.noreply.github.com"
@@ -124,10 +125,10 @@ jobs:
       # output folder: the failed check logs of the branch's head commit for a
       # retry, and the open plan-change issues for a replan. For a run, and
       # for a replan of each task an open plan-change issue names, it adds
-      # the diagnosis each of the task's unfinished tries saved, when it
-      # stopped at the turn cap; a failed lookup or download leaves it out.
-      # The comment on unfinishedTries in scripts/sprint-controller.js holds
-      # which tries. For a
+      # the diagnosis each of the task's newest tries saved, when it stopped
+      # at the turn cap; a failed lookup or download leaves it out. The
+      # comment on recentRunTries in scripts/sprint-controller.js holds which
+      # tries. For a
       # retrospective session, the sprint controller's --retro-context command
       # writes the files the comment on retroContext in
       # scripts/sprint-controller.js lists, and fails when sprint.md already
@@ -146,8 +147,8 @@ jobs:
         run: |
           OUT="$RUNNER_TEMP/sprint-out"
           if [ "$MODE" = run ] || [ "$MODE" = replan ]; then
-            { node scripts/sprint-controller.js --unfinished-tries "$SPRINT" ${TASK:+"$TASK"} || true; } | while read -r task id; do
-              SAVED="$RUNNER_TEMP/unfinished-tries/$id"
+            { node scripts/sprint-controller.js --recent-tries "$SPRINT" ${TASK:+"$TASK"} || true; } | while read -r task id; do
+              SAVED="$RUNNER_TEMP/recent-tries/$id"
               gh run download "$id" --name sprint-out --dir "$SAVED" || continue
               if [ -f "$SAVED/diagnosis.md" ]; then
                 mkdir -p "$OUT/diagnoses"
@@ -191,8 +192,10 @@ jobs:
       # and the agent that writes a diagnosis. opencode's agent documentation
       # and its session runner, read at version 2.5.1 on 2026-12-14, hold
       # that with a step limit of 1 the first step is the last: opencode
-      # refuses every tool call on it, adds its own closing request for a
-      # summary, and ends the run. Every permission is denied as well.
+      # runs no tool call on it, adds its own closing request for a
+      # summary, and ends the run. With every permission denied, its
+      # request also offers no tool, as opencode's tool registry source at
+      # that version holds.
       #
       # A plugin file that fails to load leaves the session without the
       # secret-command guard, so the step fails unless opencode lists the
@@ -348,7 +351,12 @@ jobs:
       # output. The diagnosis steps each run at most 10 minutes (estimate:
       # one reply takes a minute or two); a step that fails or reaches the
       # limit leaves no diagnosis, so the next try starts from main with
-      # none, as it would with no diagnosis step.
+      # none, as it would with no diagnosis step. A session that ends more
+      # than 45 minutes after the prepare step gets no diagnosis, so the
+      # diagnosis ends before the job's 60-minute limit and the upload still
+      # runs (estimate: a few minutes for the steps before the prepare step
+      # and after the diagnosis). The task file and the instructions come
+      # from main, since the stopped session may have changed them.
       - name: Write the diagnosis prompt for a session stopped at the turn cap
         id: diagnose
         if: ${{ !cancelled() && inputs.mode == 'run' }}
@@ -361,6 +369,10 @@ jobs:
             if [ -f "$OUT/$f" ]; then exit 0; fi
           done
           jq -e '.subtype == "error_max_turns"' "$OUT/session-stats.json" > /dev/null 2>&1 || exit 0
+          if [ $(($(date +%s) - PREPARED_AT)) -gt 2700 ]; then
+            echo "The session ended more than 45 minutes into the job, so it gets no diagnosis."
+            exit 0
+          fi
           clip() {
             cat > "$RUNNER_TEMP/part"
             local size
@@ -389,9 +401,9 @@ jobs:
           # Untracked files then show in the diff against main.
           git add --all --intent-to-add
           {
-            cat .agents/skills/sprint-session/diagnosis.md
+            git show origin/main:.agents/skills/sprint-session/diagnosis.md
             printf '\n## Task file\n\n'
-            clip 10000 first < "docs/sprint-plans/$SPRINT/tasks/$TASK.md"
+            git show "origin/main:docs/sprint-plans/$SPRINT/tasks/$TASK.md" | clip 10000 first
             printf '\n## Files changed against main\n\n'
             git diff --stat=200 origin/main | clip 10000 first
             printf '\n## Changes against main\n\n'
@@ -439,7 +451,7 @@ jobs:
         run: |
           OUT="$RUNNER_TEMP/sprint-out"
           REPLY="$RUNNER_TEMP/diagnosis-reply.md"
-          FIRST=$(grep -m 1 -v '^[[:space:]]*$' "$REPLY" 2>/dev/null | tr -d '*[:space:]' | tr '[:upper:]' '[:lower:]' || true)
+          FIRST=$(grep -m 1 -v '^[[:space:]]*$' "$REPLY" 2>/dev/null | tr -d '*`[:space:]' | tr '[:upper:]' '[:lower:]' || true)
           case "$FIRST" in
             verdict:restart|verdict:replan) ;;
             *) echo "The diagnosis held no verdict line, so the task's next try starts from main with none."; exit 0 ;;

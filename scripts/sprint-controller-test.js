@@ -19,7 +19,7 @@ const path = require('path');
 
 const {
   decide, act, DASHBOARD_FILLS, elapsedText, pullOf, halt, activeSprints, sprintIssue, readHalts, checkNewSprint, manualTests, parseRunTitle, mergedSince, readOpen,
-  noChangeLine, parseNoChange, readNoChange, postNoChange, planChangeAction, sessionRuns, unfinishedTries, planChangeTasks, retroContext, fiveHourReset, usageLimitBody, readUsageLimit, sessionLine, PageFull, CAPS, AGENTS, AGENT_TABLE,
+  noChangeLine, parseNoChange, readNoChange, postNoChange, planChangeAction, sessionRuns, recentRunTries, planChangeTasks, retroContext, fiveHourReset, usageLimitBody, readUsageLimit, sessionLine, PageFull, CAPS, AGENTS, AGENT_TABLE,
 } = require('./sprint-controller.js');
 
 const WORKFLOWS = path.join(__dirname, '..', '.github', 'workflows');
@@ -584,21 +584,21 @@ const NO_CHANGE_CASES = [
 ];
 for (const [name, body, expected] of NO_CHANGE_CASES) expectEqual(name, parseNoChange(body), expected);
 
-// ## Unfinished tries of a task
-// Each row: the sprint's session runs and the run ids of task a's unfinished
-// tries at plan version 1, newest first.
+// ## Newest tries in run mode of a task
+// Each row: the sprint's session runs and the run ids of task a's newest
+// finished tries in run mode at plan version 1, newest first.
 const tryRun = (id, fields = {}) => run('a', 'run', { id, created: id, ...fields });
-const UNFINISHED_CASES = [
+const RECENT_TRIES_CASES = [
   ['no tries: none', [], []],
-  ['two tries that published nothing: both, newest first', [tryRun(1), tryRun(2)], [2, 1]],
-  ['a try that published, then one that did not: the later one alone', [tryRun(1, { published: true }), tryRun(2)], [2]],
-  ['newest try published: none', [tryRun(1), tryRun(2, { published: true })], []],
+  ['two tries: both, newest first', [tryRun(1), tryRun(2)], [2, 1]],
+  ['a try that published, then one that did not: both', [tryRun(1, { published: true }), tryRun(2)], [2, 1]],
+  ['a try that did not publish, then one with a replan verdict that published: both', [tryRun(1), tryRun(2, { published: true })], [2, 1]],
   ['try still running: left out', [tryRun(1), tryRun(2, { active: true })], [1]],
   ['retry and conflict sessions, another task, an older plan version: left out',
     [tryRun(1), tryRun(2, { mode: 'retry' }), tryRun(3, { mode: 'conflict' }), tryRun(4, { task: 'b' }), tryRun(5, { planVersion: 2 })], [1]],
   ['more tries than the try cap: the newest at the cap', [tryRun(1), tryRun(2), tryRun(3)], [3, 2].slice(0, CAPS.tries)],
 ];
-for (const [name, sessionRunsOf, expected] of UNFINISHED_CASES) expectEqual(name, unfinishedTries(sessionRunsOf, 'a', 1), expected);
+for (const [name, sessionRunsOf, expected] of RECENT_TRIES_CASES) expectEqual(name, recentRunTries(sessionRunsOf, 'a', 1), expected);
 
 // ## Tasks the titles of open plan-change issues name
 // Each row: the titles and the tasks of sprint s they name, among a, b-c,
@@ -817,8 +817,9 @@ if (!printSummary) {
 }
 
 // ## Diagnoses the gather step gives a session
-// Each row: the mode, the task, what the lookup prints, the runs whose saved
-// output holds a diagnosis, and the files the step leaves. gh fails to
+// Each row: the mode, the task, what the lookup of its newest tries prints,
+// the runs whose saved output holds a diagnosis, and the files the step
+// leaves. gh fails to
 // download run 13; node records its arguments.
 const gatherStep = workflowStep('Gather GitHub context');
 if (!gatherStep) {
@@ -829,13 +830,13 @@ if (!gatherStep) {
     'bin/gh': `#!/bin/sh\n[ "$3" = 13 ] && exit 1\nmkdir -p "$7"\ncase " ${diagnosed.join(' ')} " in *" $3 "*) echo "Verdict: restart for $3" > "$7/diagnosis.md" ;; esac\n`,
   }, { MODE: mode, SPRINT: 's', TASK: taskId, START: 'abc123' });
   const DIAGNOSIS_GATHER_CASES = [
-    ['run with two unfinished tries, one diagnosed: its diagnosis', 'run', 'a', 'a 12\\na 11\\n', [11],
-      { 'diagnoses/a-11.md': 'Verdict: restart for 11\n', 'node-args': 'scripts/sprint-controller.js --unfinished-tries s a\n' }],
+    ['run with two earlier tries, one diagnosed: its diagnosis', 'run', 'a', 'a 12\\na 11\\n', [11],
+      { 'diagnoses/a-11.md': 'Verdict: restart for 11\n', 'node-args': 'scripts/sprint-controller.js --recent-tries s a\n' }],
     ['run whose download fails: that diagnosis left out', 'run', 'a', 'a 13\\na 11\\n', [11, 13],
-      { 'diagnoses/a-11.md': 'Verdict: restart for 11\n', 'node-args': 'scripts/sprint-controller.js --unfinished-tries s a\n' }],
-    ['run with no unfinished try: no diagnoses', 'run', 'a', '', [], { 'node-args': 'scripts/sprint-controller.js --unfinished-tries s a\n' }],
+      { 'diagnoses/a-11.md': 'Verdict: restart for 11\n', 'node-args': 'scripts/sprint-controller.js --recent-tries s a\n' }],
+    ['run with no earlier try: no diagnoses', 'run', 'a', '', [], { 'node-args': 'scripts/sprint-controller.js --recent-tries s a\n' }],
     ['replan: the lookup with no task, each named task diagnosed', 'replan', '', 'a 11\\nb 21\\n', [11, 21],
-      { 'diagnoses/a-11.md': 'Verdict: restart for 11\n', 'diagnoses/b-21.md': 'Verdict: restart for 21\n', 'node-args': 'scripts/sprint-controller.js --unfinished-tries s\n' }],
+      { 'diagnoses/a-11.md': 'Verdict: restart for 11\n', 'diagnoses/b-21.md': 'Verdict: restart for 21\n', 'node-args': 'scripts/sprint-controller.js --recent-tries s\n' }],
   ];
   for (const [name, mode, taskId, lookup, diagnosed, expected] of DIAGNOSIS_GATHER_CASES) {
     const ran = gather(mode, taskId, lookup, diagnosed);
@@ -869,8 +870,9 @@ if (!claudeRun) {
 }
 
 // ## Diagnosis prompt for a session stopped at the turn cap
-// The step runs in a folder that holds the task file and the instructions;
-// git prints a list of changed files and a diff of the given sizes. Each
+// The step runs in a folder that holds the task file and the instructions,
+// which git's show prints; git prints a list of changed files and a diff of
+// the given sizes. Each
 // row: the agent, the output files beside the session's stats, whether the
 // session stopped at the turn cap, the session's output, and the parts the
 // prompt holds, or null for no prompt.
@@ -895,13 +897,13 @@ if (!promptStep) {
   const promptText = (agent, outFiles, capped, output, sizes) => {
     const step = `${promptStep}\n[ -f "$RUNNER_TEMP/diagnosis-prompt.md" ] && cp "$RUNNER_TEMP/diagnosis-prompt.md" "$RUNNER_TEMP/sprint-out/prompt.md"\ntrue\n`;
     const ran = runStep(step, {
-      'bin/git': `#!/bin/sh\ncase "$1 $2" in\n"diff --stat=200") echo " js/a.js | 2 +-" ;;\n"diff origin/main") head -c ${sizes?.diffBytes ?? 10} /dev/zero | tr '\\0' d ;;\nesac\n`,
+      'bin/git': `#!/bin/sh\ncase "$1 $2" in\n"diff --stat=200") echo " js/a.js | 2 +-" ;;\n"diff origin/main") head -c ${sizes?.diffBytes ?? 10} /dev/zero | tr '\\0' d ;;\n"show origin/main:"*) cat "\${2#origin/main:}" ;;\nesac\n`,
       '.agents/skills/sprint-session/diagnosis.md': instructions,
       'docs/sprint-plans/s/tasks/a.md': 'Goal: a.\n',
       'session.jsonl': output,
       'sprint-out/session-stats.json': JSON.stringify({ subtype: capped ? 'error_max_turns' : 'success' }),
       ...Object.fromEntries(outFiles.map((f) => [`sprint-out/${f}`, ''])),
-    }, { AGENT: agent, SPRINT: 's', TASK: 'a' }, true);
+    }, { AGENT: agent, SPRINT: 's', TASK: 'a', PREPARED_AT: String(Math.floor(Date.now() / 1000) - (sizes?.elapsed ?? 60)) }, true);
     return [ran.status, ran.outputs, ran.left['prompt.md'] ?? null];
   };
   const prompt = (diff, output) => `${instructions}\n## Task file\n\nGoal: a.\n\n## Files changed against main\n\n js/a.js | 2 +-\n\n## Changes against main\n\n${diff}\n## End of the session output\n\n${output}`;
@@ -917,6 +919,8 @@ if (!promptStep) {
     ['session stopped on the usage limit: no prompt', 'opencode', ['usage-limit.txt'], true, opencodeOutput, [0, '', null]],
   ];
   for (const [name, agent, outFiles, capped, output, expected] of PROMPT_CASES) expectEqual(name, promptText(agent, outFiles, capped, output), expected);
+  expectEqual('session stopped at the turn cap 46 minutes after the prepare step: no prompt',
+    promptText('opencode', [], true, opencodeOutput, { elapsed: 46 * 60 }), [0, '', null]);
   const [, , longDiff] = promptText('opencode', [], true, opencodeOutput, { diffBytes: 50001 });
   expectEqual('changes over 50,000 bytes: the first 50,000 and a line that says so',
     longDiff.includes(`\n## Changes against main\n\n${'d'.repeat(50000)}\n[Cut here: the first 50000 of 50001 bytes.]\n\n## End`), true);
@@ -959,6 +963,7 @@ if (!readDiagnosis) {
       { 'diagnosis.md': 'Verdict: replan\n\n## Why\nToo large.\n', 'plan-change.md': planChange('\n## Why\nToo large.\n') }],
     ['verdict after blank lines, in bold and another case: read', '\n\n**VERDICT: Replan**\nToo large.\n',
       { 'diagnosis.md': '**VERDICT: Replan**\nToo large.\n', 'plan-change.md': planChange('Too large.\n') }],
+    ['verdict in backticks: read', '`Verdict: restart`\nIt looped.\n', { 'diagnosis.md': '`Verdict: restart`\nIt looped.\n' }],
     ['verdict on a later line: nothing', 'The session looped.\nVerdict: restart\n', {}],
     ['another verdict: nothing', 'Verdict: continue\n', {}],
     ['empty reply: nothing', '', {}],

@@ -126,11 +126,11 @@
  *     the session's mode, its turns against MAX_TURNS, its duration, and
  *     the models and effort it ran on, from session-stats.json in OUT.
  *     Prints nothing when that file holds no turn count and duration.
- *   sprint-controller.js --unfinished-tries SLUG [TASK]
- *     Prints the unfinished tries of TASK, or with no TASK of each task an
- *     open plan-change issue of sprint SLUG names, one `<task> <run id>`
- *     line each, at the task's plan version on HEAD: unfinishedTries holds
- *     which tries.
+ *   sprint-controller.js --recent-tries SLUG [TASK]
+ *     Prints the newest finished tries in run mode of TASK, or with no TASK
+ *     of each task an open plan-change issue of sprint SLUG names, one
+ *     `<task> <run id>` line each, at the task's plan version on HEAD:
+ *     recentRunTries holds which tries.
  *   sprint-controller.js --dashboard SLUG
  *     Prints the number of sprint SLUG's sprint dashboard, or nothing when
  *     it has none.
@@ -197,9 +197,9 @@ function agentTableLines(mode, agent) {
 // The design document's guardrail table holds the reason for each value but
 // tries, resumes, and stalled. The turn cap and the session wall time sit in
 // the session workflow.
-// tries, 2: a task that ends twice at one plan version without a merge more
-// often needs a new plan than a third try (estimate), and a try stopped at the
-// turn cap leaves the replan its diagnosis.
+// tries, 2: a task whose two sessions at one plan version leave it unmerged
+// more often needs a new plan than a third session (estimate), and a run
+// session stopped at the turn cap leaves the replan its diagnosis.
 // resumes, the 5-hour usage-limit halts one sprint ends by itself
 // (estimate): a sprint that hits the 5-hour limit three times has run for 15
 // hours or more, so a person checks the spend; the cap also stops a loop when
@@ -948,14 +948,14 @@ async function sessionRuns(gh, slug, startTime) {
   });
 }
 
-// The run ids of the task's unfinished tries: its finished tries in run mode
-// at planVersion that published nothing, since its last one that published,
-// newest first, at most CAPS.tries of them. The session workflow reads the
-// diagnosis each saved, when it stopped at the turn cap.
-function unfinishedTries(runs, task, planVersion) {
-  const tries = runs.filter((r) => !r.active && r.mode === 'run' && r.task === task && r.planVersion === planVersion).sort(byStart).reverse();
-  const published = tries.findIndex((r) => r.published);
-  return tries.slice(0, published < 0 ? tries.length : published).slice(0, CAPS.tries).map((r) => r.id);
+// The run ids of the task's finished tries in run mode at planVersion, newest
+// first, at most CAPS.tries of them. The session workflow reads the diagnosis
+// each saved when it stopped at the turn cap. A try with a replan verdict
+// published its plan change, so the list does not stop at a try that
+// published.
+function recentRunTries(runs, task, planVersion) {
+  return runs.filter((r) => !r.active && r.mode === 'run' && r.task === task && r.planVersion === planVersion)
+    .sort(byStart).reverse().slice(0, CAPS.tries).map((r) => r.id);
 }
 
 // The tasks of ids that the titles of plan-change issues of sprint slug name,
@@ -1194,7 +1194,7 @@ async function main(argv) {
     for (const r of context['runs.json']) console.log(`${r.id} ${r.published}`);
     return 0;
   }
-  if ((argv.length === 2 || argv.length === 3) && argv[0] === '--unfinished-tries') {
+  if ((argv.length === 2 || argv.length === 3) && argv[0] === '--recent-tries') {
     const [slug, only] = argv.slice(1);
     const folder = plan.readSprintFolders('HEAD').find((f) => f.slug === slug);
     if (!folder) throw new plan.CannotRun(`no sprint folder ${slug} on HEAD`);
@@ -1204,7 +1204,7 @@ async function main(argv) {
     if (!named.length) return 0;
     const runs = await sessionRuns(gh, slug, startOf('HEAD', slug).time);
     for (const id of named) {
-      for (const runId of unfinishedTries(runs, id, tasks.find((t) => t.id === id).planVersion)) console.log(`${id} ${runId}`);
+      for (const runId of recentRunTries(runs, id, tasks.find((t) => t.id === id).planVersion)) console.log(`${id} ${runId}`);
     }
     return 0;
   }
@@ -1213,7 +1213,7 @@ async function main(argv) {
     if (line) console.log(line);
     return 0;
   }
-  throw new plan.CannotRun('usage: sprint-controller.js [--active [TIME] | --new-sprint BASE HEAD | --usage-limit SLUG OUT | --plan-change SLUG TASK SUMMARY BODY | --no-change SLUG TASK PLAN_VERSION MODE OUT | --session-line MODE MAX_TURNS OUT | --unfinished-tries SLUG [TASK] | --dashboard SLUG | --retro-context SLUG OUT | --log-facts OUT MAX_TURNS | --agent-table MODE AGENT]');
+  throw new plan.CannotRun('usage: sprint-controller.js [--active [TIME] | --new-sprint BASE HEAD | --usage-limit SLUG OUT | --plan-change SLUG TASK SUMMARY BODY | --no-change SLUG TASK PLAN_VERSION MODE OUT | --session-line MODE MAX_TURNS OUT | --recent-tries SLUG [TASK] | --dashboard SLUG | --retro-context SLUG OUT | --log-facts OUT MAX_TURNS | --agent-table MODE AGENT]');
 }
 
 if (require.main === module) {
@@ -1226,4 +1226,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { decide, act, DASHBOARD_FILLS, elapsedText, pullOf, halt, activeSprints, sprintIssue, readHalts, checkNewSprint, manualTests, parseRunTitle, mergedSince, readOpen, noChangeLine, parseNoChange, readNoChange, postNoChange, planChangeAction, sessionRuns, unfinishedTries, planChangeTasks, fiveHourReset, usageLimitBody, readUsageLimit, sessionLine, retroContext, PageFull, CAPS, AGENTS, AGENT_TABLE };
+module.exports = { decide, act, DASHBOARD_FILLS, elapsedText, pullOf, halt, activeSprints, sprintIssue, readHalts, checkNewSprint, manualTests, parseRunTitle, mergedSince, readOpen, noChangeLine, parseNoChange, readNoChange, postNoChange, planChangeAction, sessionRuns, recentRunTries, planChangeTasks, fiveHourReset, usageLimitBody, readUsageLimit, sessionLine, retroContext, PageFull, CAPS, AGENTS, AGENT_TABLE };

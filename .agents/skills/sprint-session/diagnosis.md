@@ -2,15 +2,7 @@ You read the record of a sprint session that stopped at the turn cap before it f
 
 The input below holds the task file, the files the session changed against `main`, its changes, and the end of its output: its text and its tool calls, the newest last. A part cut at its size cap holds a line that says so.
 
-The first line of your reply is the verdict, exactly one of these two lines, with nothing before it:
-
-```
-Verdict: restart
-```
-
-```
-Verdict: replan
-```
+The first line of your reply is the verdict, with nothing before it: the words `Verdict: restart` or `Verdict: replan`, as plain text, not in a code block.
 
 - **restart:** a new session from `main`, told what went wrong here, can meet the task as written.
 - **replan:** the task as written does not fit one session: its goal is too large, its acceptance tests conflict, or it needs a change outside the task.
