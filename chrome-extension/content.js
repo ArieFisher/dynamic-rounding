@@ -335,8 +335,8 @@ function dropPendingTable(chainRoot) {
 // fresh registration, never on an entry whose originals and settings belong
 // to cells no longer on the screen.
 //
-// The nomination step re-runs from the table's nomination root (see
-// nominationRootOf in lib/dr-table/detect.js), because a new result set can
+// The nomination step re-runs from the native table, or from the chain root
+// of its nest (see nominationRootOf in lib/dr-table/detect.js), because a new result set can
 // change which element of the nest passes the data test, so the fresh
 // registration can land on a different element. The content script
 // publishes the table-switched topic even where the fresh registration lands
@@ -661,9 +661,9 @@ function readCaptureState(subject) {
 }
 
 // A capture's subject is a registered table. For a table the page removed,
-// or one that never passed the data test, the capture holds no subject and
-// the elements above the spot instead. docs/design.md (Feedback mode) holds
-// each trigger's request and subject.
+// or one that never passed the data test, the capture holds no subject, and
+// for a menu submit or a placement fault the elements above the spot.
+// docs/design.md (Feedback mode) holds each trigger's request and subject.
 //
 // The request from a placement fault holds the table's place. The registry
 // can change between the fault and the request, so the place can stand for

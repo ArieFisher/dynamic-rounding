@@ -168,7 +168,7 @@ function isNativeTableOrGridRole(el) {
   return String(el.tagName).toLowerCase() === 'table' || carriesGridRole(el);
 }
 
-// A native table or a chain root: the element the nomination step runs from.
+// A native table or a chain root.
 function _isNestRoot(node, opts) {
   if (node.tagName === 'TABLE') return true;
   return _isQualifyingElement(node, _artifactCheck(opts), opts) && chainRootOf(node, opts, true) === node;
