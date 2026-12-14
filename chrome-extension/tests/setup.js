@@ -156,7 +156,7 @@ globalThis.scanAndRegisterTables = scanAndRegisterTables;
 globalThis.isDataTable = isDataTable;
 // The lens preview's sample pool for one table, built from the two steps
 // extractPreviewSamples runs, so a test reads the pool without the bucketing.
-globalThis.collectNumericCells = (table, options) => {
+globalThis.collectPreviewPool = (table, options) => {
   const planned = simplifyTableCells(table, registryAdapter(table).getRows(),
     Object.assign({}, DR_DEFAULTS, options), { writes: 'none' });
   return previewPool(numberStretches(planned.cells));

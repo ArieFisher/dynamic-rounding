@@ -12,10 +12,10 @@ let lastRightClickedElement = null;
 let lastRightClickSubject = null;
 
 // docs/design.md ("The lens choice runs once per registry entry, at the
-// table's first activation") holds when the lens choice runs. It skips a table
-// with no registry entry, such as an unmarked grid that failed the data test:
-// an entry created here would stop a later right-click from registering it
-// (registerIfNew).
+// table's first activation") holds when the lens choice runs. The subscriber
+// skips a table with no registry entry, such as an unmarked grid that failed
+// the data test: an entry created here would stop a later right-click from
+// registering it (registerIfNew).
 DR_BUS.subscribe('intent:activateTable', ({ table }) => {
   DR_MODEL.setActiveTable(table);
   if (DR_MODEL.hasTable(table) && !DR_MODEL.hasTableSettings(table)) chooseStartingLens(table);
@@ -528,15 +528,15 @@ function numberStretches(passCells) {
 
 // The lens preview's sample pool: the dataset's number stretches with the zeros
 // left out, because a zero has no order of magnitude.
-function previewPool(cells) {
-  return cells.filter((cell) => cell.num !== 0);
+function previewPool(stretches) {
+  return stretches.filter((stretch) => stretch.num !== 0);
 }
 
 // The metrics record of one pass: each number stretch's value beside the value
 // the shared set-aware rounding function returns under the table's offsets,
 // max magnitude, and num_top. null for an empty dataset.
-function lensMetricsForPass(cells, maxMag, rounding) {
-  const pairs = cells.map(({ num }) => ({
+function lensMetricsForPass(stretches, maxMag, rounding) {
+  const pairs = stretches.map(({ num }) => ({
     original: num,
     simplified: roundValueSetAware(num, maxMag,
       rounding.offsetTop, rounding.offsetOther, rounding.numTop),
@@ -554,7 +554,7 @@ function readDataset(table, settings) {
     writes: 'none',
   });
   return {
-    cells: numberStretches(planned.cells),
+    stretches: numberStretches(planned.cells),
     maxMag: planned.maxMag,
   };
 }
@@ -565,10 +565,10 @@ function readDataset(table, settings) {
 // dataset keeps -0.5.
 function chooseStartingLens(table) {
   const settings = DR_MODEL.getTableSettings(table);
-  const { cells, maxMag } = readDataset(table, settings);
+  const { stretches, maxMag } = readDataset(table, settings);
   const { numTop } = resolveRoundingSettings(settings);
   const metricsAt = (offset) =>
-    lensMetricsForPass(cells, maxMag, { offsetTop: offset, offsetOther: offset, numTop });
+    lensMetricsForPass(stretches, maxMag, { offsetTop: offset, offsetOther: offset, numTop });
   const coarse = metricsAt(-0.5);
   const offset = coarse ? lensChoice(coarse, metricsAt(-0.25)) : -0.5;
   DR_MODEL.setTableStartingLens(table, { offsetTop: offset, offsetOther: offset });
@@ -583,11 +583,11 @@ function extractPreviewSamples(table) {
   // preview and the table disagree under a starting lens, a lens control
   // change, or a switch.
   const liveSettings = DR_MODEL.getTableSettings(table);
-  const { cells, maxMag } = readDataset(table, liveSettings);
+  const { stretches, maxMag } = readDataset(table, liveSettings);
   const rounding = resolveRoundingSettings(liveSettings);
-  const metrics = lensMetricsForPass(cells, maxMag, rounding);
-  const previewCells = previewPool(cells);
-  if (previewCells.length === 0) {
+  const metrics = lensMetricsForPass(stretches, maxMag, rounding);
+  const pool = previewPool(stretches);
+  if (pool.length === 0) {
     return { samples: { top: [], other: [] }, maxMag: null, lensMetrics: metrics };
   }
   const { offsetTop, offsetOther, numTop } = rounding;
@@ -602,7 +602,7 @@ function extractPreviewSamples(table) {
   };
 
   const byMag = new Map();
-  for (const c of previewCells) {
+  for (const c of pool) {
     const mag = magnitudeOf(c.num);
     if (!byMag.has(mag)) byMag.set(mag, []);
     byMag.get(mag).push(c);
@@ -942,9 +942,9 @@ function runReapplyPass(table) {
   // only when they changed, and the observer collapses a burst into this one
   // pass.
   if (wasActive) {
-    const cells = numberStretches(result.cells);
+    const stretches = numberStretches(result.cells);
     DR_MODEL.setActiveLensMetrics(
-      lensMetricsForPass(cells, result.maxMag, resolveRoundingSettings(opts)), true);
+      lensMetricsForPass(stretches, result.maxMag, resolveRoundingSettings(opts)), true);
   }
 }
 

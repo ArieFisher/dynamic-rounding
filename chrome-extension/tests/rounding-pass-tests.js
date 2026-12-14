@@ -190,7 +190,7 @@ const SEAT_ROWS = [
   withCreateTreeWalker(function () {
     const table = makeMockTable(PRICE_HEADER_ROWS);
     const nums = (overrides) =>
-      collectNumericCells(table, Object.assign({}, HEADER_CELL_OPTS, overrides)).map((c) => c.num);
+      collectPreviewPool(table, Object.assign({}, HEADER_CELL_OPTS, overrides)).map((c) => c.num);
     eq('header cells: the lens preview leaves a header row showing the original out',
       nums({ simplifyFirstRow: false }), [25, 40]);
     eq('header cells: the lens preview takes a simplified header row in',
@@ -424,7 +424,7 @@ const EXTRACTED_PATCH_OPTS = roundTableOpts({ simplifyMixedPercent: true, simpli
 // put a <th> header row and a <th> label column around their numbers.
 // =============================================================================
 
-(function lensPreview_collectNumericCells() {
+(function lensPreview_thePoolHoldsTheNumberCells() {
   // Build a small stub table; only the pure-number cells should appear.
   const table = {
     rows: [
@@ -435,11 +435,11 @@ const EXTRACTED_PATCH_OPTS = roundTableOpts({ simplifyMixedPercent: true, simpli
       { cells: [tdCell('Word'),   tdCell('hello')] },
     ],
   };
-  const cells = collectNumericCells(table);
-  eq('collectNumericCells: returns 2 numeric cells', cells.length, 2);
-  eq('collectNumericCells: first cell text', cells[0].text, '27,136');
-  eq('collectNumericCells: first cell num', cells[0].num, 27136);
-  eq('collectNumericCells: second cell num', cells[1].num, 4080);
+  const cells = collectPreviewPool(table);
+  eq('lens preview pool: two number cells give 2 entries', cells.length, 2);
+  eq('lens preview pool: the first entry holds the cell text', cells[0].text, '27,136');
+  eq('lens preview pool: the first entry holds the cell value', cells[0].num, 27136);
+  eq('lens preview pool: the second entry holds the cell value', cells[1].num, 4080);
 })();
 
 (function lensPreview_extractPreviewSamples_buckets() {
@@ -725,7 +725,7 @@ const EXTRACTED_PATCH_OPTS = roundTableOpts({ simplifyMixedPercent: true, simpli
 })();
 
 // ---------------------------------------------------------------------------
-// collectNumericCells classifies a rounded cell's registry original using
+// collectPreviewPool classifies a rounded cell's registry original using
 // ranges and filters measured against that text, not against the live,
 // already-rounded cell, whose positions differ.
 // ---------------------------------------------------------------------------
@@ -743,7 +743,7 @@ const EXTRACTED_PATCH_OPTS = roundTableOpts({ simplifyMixedPercent: true, simpli
     const otherCell = () => makeReactiveCell([{ text: '99999', inSup: false }]);
 
     const beforeTable = { rows: [{ cells: [makeReactiveCell(segsFor()), otherCell()] }], dataset: {} };
-    const before = collectNumericCells(beforeTable, opts);
+    const before = collectPreviewPool(beforeTable, opts);
     eq('sup-stale regression: pre-round preview finds a numeric sample in the sup cell',
       before.length > 0, true);
 
@@ -753,7 +753,7 @@ const EXTRACTED_PATCH_OPTS = roundTableOpts({ simplifyMixedPercent: true, simpli
     eq('sup-stale regression: the cell rounds and its registry original holds its text',
       DR_MODEL.getTableOriginal(table, cell).value, '1234.5678 kg9');
 
-    const after = collectNumericCells(table, opts);
+    const after = collectPreviewPool(table, opts);
     eq('sup-stale regression: preview sample set is unchanged after rounding',
       after.map((c) => c.num), before.map((c) => c.num));
   });
@@ -774,7 +774,7 @@ const EXTRACTED_PATCH_OPTS = roundTableOpts({ simplifyMixedPercent: true, simpli
     const otherCell = () => makeReactiveCell([{ text: '99999', inSup: false }]);
 
     const beforeTable = { rows: [{ cells: [makeReactiveCell(segsFor()), otherCell()] }], dataset: {} };
-    const before = collectNumericCells(beforeTable, opts);
+    const before = collectPreviewPool(beforeTable, opts);
     eq('linked-number-post-round regression: pre-round preview keeps the plain (non-linked) number',
       before.some((c) => c.num === 1234.5678), true);
 
@@ -784,7 +784,7 @@ const EXTRACTED_PATCH_OPTS = roundTableOpts({ simplifyMixedPercent: true, simpli
     eq('linked-number-post-round regression: the cell rounds and its registry original holds its text',
       DR_MODEL.getTableOriginal(table, cell).value, 'Total 1234.5678 see also 51234.5678');
 
-    const after = collectNumericCells(table, opts);
+    const after = collectPreviewPool(table, opts);
     eq('linked-number-post-round regression: preview sample set is unchanged after rounding',
       after.map((c) => c.num), before.map((c) => c.num));
   });
@@ -863,7 +863,7 @@ const EXTRACTED_PATCH_OPTS = roundTableOpts({ simplifyMixedPercent: true, simpli
     const opts = nativeOnePieceOpts();
     try {
       eq('native separate pieces: the lens preview pool holds the numbers the pass rounds',
-        collectNumericCells(table, opts).map((cell) => cell.num), [337.91, 125, 126]);
+        collectPreviewPool(table, opts).map((cell) => cell.num), [337.91, 125, 126]);
       const result = roundTable(table, opts);
       eq('native separate pieces: a currency sign in its own piece stays and the number rounds',
         a.map((seg) => seg.text), ['$', '350']);
@@ -894,7 +894,7 @@ const EXTRACTED_PATCH_OPTS = roundTableOpts({ simplifyMixedPercent: true, simpli
     const table = makeTableOfCells([[cell]]);
     try {
       eq('native separate pieces: a hidden sort key beside numbers in separate pieces keeps its numbers out of the pool',
-        collectNumericCells(table, nativeOnePieceOpts()), []);
+        collectPreviewPool(table, nativeOnePieceOpts()), []);
       roundTable(table, nativeOnePieceOpts());
       eq('native separate pieces: a hidden sort key beside numbers in separate pieces leaves every piece unchanged',
         segs.map((seg) => seg.text), ['7002300', '$', '7,002,300']);
@@ -1596,7 +1596,7 @@ const KEY_STATS_OPTS = Object.assign({}, PATCH_GRID_OPTS, { simplifyDates: true 
     holder.childNodes[0].parentElement = holder;
     holder.closest = (sel) => (sel === 'a' && holder === anchor ? anchor : null);
   }
-  const pool = () => collectNumericCells(grid.wrapperEl, PATCH_GRID_OPTS).map((sample) => sample.num);
+  const pool = () => collectPreviewPool(grid.wrapperEl, PATCH_GRID_OPTS).map((sample) => sample.num);
   withGridPieceTreeWalker(() => {
     try {
       eq('grid separate pieces link (setup): the preview leaves out the linked number', pool(), [125]);
@@ -1634,7 +1634,7 @@ const KEY_STATS_OPTS = Object.assign({}, PATCH_GRID_OPTS, { simplifyDates: true 
   const opts = Object.assign({}, PATCH_GRID_OPTS, { simplifyDates: true });
   try {
     eq('grid separate pieces: the lens preview samples keep the superscript\'s base number, and leave out the years and the split number',
-      collectNumericCells(grid.wrapperEl, opts).map((sample) => sample.num).sort((x, y) => x - y), [4.91, 125, 126]);
+      collectPreviewPool(grid.wrapperEl, opts).map((sample) => sample.num).sort((x, y) => x - y), [4.91, 125, 126]);
     roundTable(grid.wrapperEl, opts);
     eq('grid separate pieces: a cell with a <sup> rounds its base and keeps the superscript', pieceTextsOf(a), ['5T', '12']);
     eq('grid separate pieces: years on separate lines stay unchanged, as on a native table', pieceTextsOf(b), ['2024', '2025']);
@@ -1660,7 +1660,7 @@ const KEY_STATS_OPTS = Object.assign({}, PATCH_GRID_OPTS, { simplifyDates: true 
   const plain = makeTextNode('Revenue 837 units ');
   setGridCellPieces(cell, [plain, sup]);
   cell.querySelector = (sel) => (sel === 'sup' ? sup : null);
-  const pool = () => collectNumericCells(grid.wrapperEl, PATCH_GRID_OPTS).map((sample) => sample.num);
+  const pool = () => collectPreviewPool(grid.wrapperEl, PATCH_GRID_OPTS).map((sample) => sample.num);
   withGridPieceTreeWalker(() => {
     try {
       roundTableUnder(grid.wrapperEl, PATCH_GRID_OPTS);
@@ -1759,7 +1759,7 @@ const KEY_STATS_OPTS = Object.assign({}, PATCH_GRID_OPTS, { simplifyDates: true 
       { threw, pieces: pieceTextsOf(cell), original: DR_MODEL.getTableOriginalText(grid.wrapperEl, cell) },
       { threw: null, pieces: ['150'], original: '125' });
     eq('grid separate pieces: the lens preview reads the matched original in a cell that lost a piece',
-      collectNumericCells(grid.wrapperEl, PATCH_GRID_OPTS).map((c) => c.num), [125]);
+      collectPreviewPool(grid.wrapperEl, PATCH_GRID_OPTS).map((c) => c.num), [125]);
     resetTable(grid.wrapperEl);
     eq('grid separate pieces: the restore leaves nothing unrestorable after a cell lost a piece',
       showsSimplified(grid.wrapperEl), false);
@@ -1804,7 +1804,7 @@ const KEY_STATS_OPTS = Object.assign({}, PATCH_GRID_OPTS, { simplifyDates: true 
 // records.
 (function gridSeparatePieces_lensPreviewMatchesThePage() {
   const grid = makeKeyStatsGrid();
-  const nums = () => collectNumericCells(grid.wrapperEl, KEY_STATS_OPTS)
+  const nums = () => collectPreviewPool(grid.wrapperEl, KEY_STATS_OPTS)
     .map((sample) => sample.num).sort((x, y) => x - y);
   const expected = [4.91, 41.31, 125, 126, 337.91, 338.49, 500];
   try {
@@ -2544,7 +2544,7 @@ const KEY_STATS_OPTS = Object.assign({}, PATCH_GRID_OPTS, { simplifyDates: true 
     [['North', '1482391'], ['South', '918554']],
     ['Total', '2400945']
   );
-  const cells = collectNumericCells(g.wrapperEl);
+  const cells = collectPreviewPool(g.wrapperEl);
   eq('outside-row: lens preview pool includes the first data row value',
     cells.some(function(c) { return c.num === 1482391; }), true);
   eq('outside-row: lens preview pool includes the outside row value',
@@ -2679,7 +2679,7 @@ function everyRowRead(kind, largeIn) {
         const table = everyRowDraw(kind, rowKind);
         try {
           eq(`every row (${kind}): the lens preview pool holds the ${rowKind} row's value`,
-            collectNumericCells(table, EVERY_ROW_OPTS).some((cell) => cell.num === 24009450), true);
+            collectPreviewPool(table, EVERY_ROW_OPTS).some((cell) => cell.num === 24009450), true);
         } finally {
           forgetRegisteredTable(table);
         }
@@ -2730,7 +2730,7 @@ function everyRowRead(kind, largeIn) {
       { cells: [thCell('Row'), tdCell('Revenue: ₹2,000 crore'), tdCell('5')] },
     ],
   };
-  const nums = collectNumericCells(mixedTable).map(c => c.num);
+  const nums = collectPreviewPool(mixedTable).map(c => c.num);
   eq('lens preview of "Revenue: ₹2,000 crore" and 5: the samples hold 2000',
     nums.includes(2000), true);
 })();
@@ -2740,8 +2740,8 @@ function everyRowRead(kind, largeIn) {
 // leaves them out of the max magnitude and the samples.
 // -------------------------------------------------------------------------
 (function lensPreview_leavesEraYearsOut() {
-  // collectNumericCells: the era year is dropped, real numbers are kept.
-  const cells = collectNumericCells({
+  // collectPreviewPool: the era year is dropped, real numbers are kept.
+  const cells = collectPreviewPool({
     rows: [
       { cells: [thCell(''), thCell('A'), thCell('B')] },
       { cells: [thCell('Row'), tdCell('Kalki 2898 AD'), tdCell('1,050,000,000')] },
@@ -2755,7 +2755,7 @@ function everyRowRead(kind, largeIn) {
 
   // "~3,420 ad hoc": a lowercase "ad" is not the AD era marker, so the 3,420
   // must be collected.
-  const adHocCells = collectNumericCells({
+  const adHocCells = collectPreviewPool({
     rows: [
       { cells: [thCell(''), thCell('A'), thCell('B')] },
       { cells: [thCell('Row'), tdCell('~30,800 PAD (EFT)'), tdCell('~3,420 ad hoc')] },
@@ -2783,7 +2783,7 @@ function everyRowRead(kind, largeIn) {
 })();
 
 // -------------------------------------------------------------------------
-// When a native table is already simplified, collectNumericCells reads the
+// When a native table is already simplified, collectPreviewPool reads the
 // stored original (DR_MODEL's table registry) rather than the rounded text
 // showing in the cell.
 // -------------------------------------------------------------------------
@@ -2809,7 +2809,7 @@ function everyRowRead(kind, largeIn) {
   DR_MODEL.setTableOriginal(mockTable, roundedCell, {
     value: '2,794,356', pieces: [{ text: '2,794,356', written: '3,000,000' }],
   });
-  const cells = collectNumericCells(mockTable);
+  const cells = collectPreviewPool(mockTable);
   eq('orig-value: reads original text, not rounded',
     cells[0].text, '2,794,356');
   eq('orig-value: parses num from original, not rounded',
@@ -2835,9 +2835,9 @@ function everyRowRead(kind, largeIn) {
     const liveTable = { rows: [{ cells: [liveCell] }], dataset: {} };
     try {
       eq('preview simplified native cell: the stored original joins the pool through its stored pieces',
-        collectNumericCells(table, opts).map((c) => c.num), [6718245]);
+        collectPreviewPool(table, opts).map((c) => c.num), [6718245]);
       eq('preview simplified native cell: the same split with no stored original stays out',
-        collectNumericCells(liveTable, opts), []);
+        collectPreviewPool(liveTable, opts), []);
     } finally {
       DR_MODEL.unregisterTable(table);
     }
@@ -2856,7 +2856,7 @@ function everyRowRead(kind, largeIn) {
     const offRow = DR_LOG.onRow((row) => rows.push(row));
     try {
       eq('preview log rows: the split value stays out of the pool',
-        collectNumericCells(table, opts), []);
+        collectPreviewPool(table, opts), []);
       eq('preview log rows: the preview writes no row', rows.length, 0);
       eq('preview log rows (control): the simplification pass counts the split number',
         roundTable(table, opts).leftAsWritten.splitValue, 1);
@@ -2896,11 +2896,11 @@ function everyRowRead(kind, largeIn) {
     ],
   };
   eq('lens preview samples (no range restriction): both columns are sampled',
-    collectNumericCells(table).map((c) => c.num).sort(), [123, 456]);
+    collectPreviewPool(table).map((c) => c.num).sort(), [123, 456]);
   eq('lens preview samples (out-of-range): a rangeExpr restricts the sample to the in-range column',
-    collectNumericCells(table, { rangeExpr: 'B:B' }).map((c) => c.num), [123]);
+    collectPreviewPool(table, { rangeExpr: 'B:B' }).map((c) => c.num), [123]);
   eq('lens preview samples (invalid range): an invalid range expression yields no samples, as the pass rounds nothing',
-    collectNumericCells(table, { rangeExpr: 'not a range' }).length, 0);
+    collectPreviewPool(table, { rangeExpr: 'not a range' }).length, 0);
 })();
 
 (function lensPreviewPool_firstRow() {
@@ -2913,7 +2913,7 @@ function everyRowRead(kind, largeIn) {
     ],
   };
   eq('lens preview samples (first-row): the row-0 numeric cell is excluded even though its column is not first',
-    collectNumericCells(table).map((c) => c.num), [888]);
+    collectPreviewPool(table).map((c) => c.num), [888]);
 })();
 
 (function lensPreviewPool_firstColumn() {
@@ -2926,7 +2926,7 @@ function everyRowRead(kind, largeIn) {
     ],
   };
   eq('lens preview samples (first-column): the column-0 numeric cell is excluded even in a non-first row',
-    collectNumericCells(table).map((c) => c.num), [222]);
+    collectPreviewPool(table).map((c) => c.num), [222]);
 })();
 
 (function lensPreviewPool_percentGating() {
@@ -2939,9 +2939,9 @@ function everyRowRead(kind, largeIn) {
     ],
   };
   eq('lens preview samples (percent on): percent cell is sampled',
-    collectNumericCells(table, { simplifyMixedPercent: true }).map((c) => c.num), [50]);
+    collectPreviewPool(table, { simplifyMixedPercent: true }).map((c) => c.num), [50]);
   eq('lens preview samples (percent off): percent cell is excluded from samples',
-    collectNumericCells(table, { simplifyMixedPercent: false }).length, 0);
+    collectPreviewPool(table, { simplifyMixedPercent: false }).length, 0);
 })();
 
 (function lensPreviewPool_currencyGating() {
@@ -2953,9 +2953,9 @@ function everyRowRead(kind, largeIn) {
     ],
   };
   eq('lens preview samples (currency on): currency cell is sampled',
-    collectNumericCells(table, { simplifyMixedCurrency: true }).map((c) => c.num), [100]);
+    collectPreviewPool(table, { simplifyMixedCurrency: true }).map((c) => c.num), [100]);
   eq('lens preview samples (currency off): currency cell is excluded from samples',
-    collectNumericCells(table, { simplifyMixedCurrency: false }).length, 0);
+    collectPreviewPool(table, { simplifyMixedCurrency: false }).length, 0);
 })();
 
 (function lensPreviewPool_quotedCell() {
@@ -2967,7 +2967,7 @@ function everyRowRead(kind, largeIn) {
     ],
   };
   eq('lens preview samples (quoted cell): a whole-cell-quoted number is excluded from samples',
-    collectNumericCells(table).length, 0);
+    collectPreviewPool(table).length, 0);
 })();
 
 (function lensPreviewPool_quotedNumberInMixedText() {
@@ -2980,7 +2980,7 @@ function everyRowRead(kind, largeIn) {
     ],
   };
   eq('lens preview samples (quoted number in mixed text): only the unquoted number is sampled',
-    collectNumericCells(table).map((c) => c.num), [10]);
+    collectPreviewPool(table).map((c) => c.num), [10]);
 })();
 
 (function lensPreviewPool_wholeCellLink() {
@@ -2994,7 +2994,7 @@ function everyRowRead(kind, largeIn) {
     ],
   };
   eq('lens preview samples (whole-cell link): a whole-cell-link number is excluded from samples',
-    collectNumericCells(table).length, 0);
+    collectPreviewPool(table).length, 0);
 })();
 
 (function lensPreviewPool_mixedTextLinkedNumber() {
@@ -3009,7 +3009,7 @@ function everyRowRead(kind, largeIn) {
   };
   withLinkCreateTreeWalker(() => {
     eq('lens preview samples (linked number in mixed text): a number inside <a> is excluded from samples',
-      collectNumericCells(table).length, 0);
+      collectPreviewPool(table).length, 0);
   });
 })();
 
@@ -3030,7 +3030,7 @@ function everyRowRead(kind, largeIn) {
       ],
     };
     eq('lens preview samples (superscript exponent): a whole-cell exponent is excluded, not misread as 1012',
-      collectNumericCells(table).length, 0);
+      collectPreviewPool(table).length, 0);
   });
 })();
 
@@ -3042,7 +3042,7 @@ function everyRowRead(kind, largeIn) {
     ],
   };
   eq('lens preview samples (embedded number): the number in a cell with words is sampled',
-    collectNumericCells(table).map((c) => c.num), [5000]);
+    collectPreviewPool(table).map((c) => c.num), [5000]);
 })();
 
 (function lensPreviewPool_datesAndTimesStayOut() {
@@ -3055,7 +3055,7 @@ function everyRowRead(kind, largeIn) {
     ],
   };
   eq('lens preview samples (dates/times): date and time cells are still excluded from preview samples',
-    collectNumericCells(table, { simplifyTimes: true }).length, 0);
+    collectPreviewPool(table, { simplifyTimes: true }).length, 0);
 })();
 
 // The tests above read the lens preview samples. This one reads what the
@@ -3134,7 +3134,7 @@ function everyRowRead(kind, largeIn) {
     ],
   };
   eq('identifier shape (lens preview): only the quantity is sampled',
-    collectNumericCells(previewTable).map((c) => c.num), [1613245]);
+    collectPreviewPool(previewTable).map((c) => c.num), [1613245]);
 })();
 
 // A cart totals table in European style, minimized and synthetic. "7,42€"
@@ -3589,10 +3589,10 @@ function everyRowRead(kind, largeIn) {
   setGridCellPieces(bracketed, [makeTextNode('('), makeTextNode('5,432.1'), makeTextNode(')')]);
   try {
     eq('bracketed: the lens preview pool reads the original of the cell as a negative',
-      collectNumericCells(grid.wrapperEl, PATCH_GRID_OPTS).map((cell) => cell.num), [4.91, -5432.1]);
+      collectPreviewPool(grid.wrapperEl, PATCH_GRID_OPTS).map((cell) => cell.num), [4.91, -5432.1]);
     roundTable(grid.wrapperEl, PATCH_GRID_OPTS);
     eq('bracketed: the lens preview pool still reads it as a negative once rounded',
-      collectNumericCells(grid.wrapperEl, PATCH_GRID_OPTS).map((cell) => cell.num), [4.91, -5432.1]);
+      collectPreviewPool(grid.wrapperEl, PATCH_GRID_OPTS).map((cell) => cell.num), [4.91, -5432.1]);
   } finally {
     DR_MODEL.unregisterTable(grid.wrapperEl);
   }
