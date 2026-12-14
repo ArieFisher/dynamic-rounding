@@ -11,13 +11,11 @@ let lastRightClickedElement = null;
 // with no table leaves an older table active.
 let lastRightClickSubject = null;
 
-// The active table can be any element, of either table kind, so
-// every reader of it accepts any Element. The lens choice runs here, once per
-// registry entry, so the sidebar's redraw read on activation answers the
-// starting lens. It skips a table with no registry entry, such as an unmarked
-// grid that failed the data test: an entry created here would stop a later
-// right-click from registering it (registerIfNew). writeTableSettings runs
-// the lens choice for that table at its first write.
+// docs/design.md ("The lens choice runs once per registry entry, at the
+// table's first activation") holds when the lens choice runs. The subscriber
+// skips a table with no registry entry, such as an unmarked grid that failed
+// the data test: an entry created here would stop a later right-click from
+// registering it (registerIfNew).
 DR_BUS.subscribe('intent:activateTable', ({ table }) => {
   DR_MODEL.setActiveTable(table);
   if (DR_MODEL.hasTable(table) && !DR_MODEL.hasTableSettings(table)) chooseStartingLens(table);
@@ -66,11 +64,8 @@ DR_BUS.subscribe('intent:toggleTable', ({ table: pressedTable }) => {
   if (!revalidated.table) return;
   const target = revalidated.table;
 
-  // The flip direction comes from the table's on/off value, the one the
-  // table pillbox shows, read BEFORE any write. A read afterward would
-  // return the write's own value: for an off table the handler would write
-  // on, then read on and write off, and the table would end where it
-  // started.
+  // Read before any write: a read after the write would return the written
+  // value.
   const nextEnabled = !DR_MODEL.isTableOn(target);
 
   // Activation precedes the write, so the sidebar receives the new active
@@ -83,9 +78,6 @@ DR_BUS.subscribe('intent:toggleTable', ({ table: pressedTable }) => {
     activateSwitchedTable(target);
   }
 
-  // Exactly one settings write per press: the flipped on/off value, onto the
-  // pressed table's own settings. Every other setting keeps the table's
-  // value, because each table holds its own.
   writeTableSettings(target, { enabled: nextEnabled }, 'page');
 });
 
@@ -93,8 +85,8 @@ DR_BUS.subscribe('intent:toggleTable', ({ table: pressedTable }) => {
 // cell cap, of either kind (see watchTable). Declared above the load-time scan,
 // which runs synchronously once the document has been parsed.
 // reapplyObservers: table → { observer, target }: the MutationObserver and
-//                   the element it watches, a native table itself or a grid's
-//                   scroll container.
+//                   the element it watches (see the re-apply observer
+//                   section below).
 // reapplyTimers:    table → its settle wait (see restartSettleWait).
 const reapplyObservers = new WeakMap();
 const reapplyTimers = new WeakMap();
@@ -172,10 +164,10 @@ function publishRangeStatus(result) {
   }
 }
 
-// The right-click that opened the menu already made the table active (the
-// contextmenu handler's activate intent), so the subscriber below handles the
-// menu toggle and the menu toggle with sidebar as a press on the active
-// table: it flips the table's on/off value.
+// The subscriber below handles the menu toggle and the menu toggle with
+// sidebar as a press on the table under the last right-click: it finds that
+// table again from the right-clicked element and publishes the toggle intent
+// for it.
 DR_BUS.subscribe('intent:menuClicked', () => {
   if (!lastRightClickedElement) return;
   const found = findTargetTable(lastRightClickedElement, DETECT_OPTS);
@@ -203,7 +195,7 @@ DR_BUS.respond('request:activeTable', () => {
   const settings = DR_MODEL.getTableSettings(active);
   if (!active) return { settings, samples: null, maxMag: null, lensMetrics: null };
   const answer = Object.assign({ settings }, extractPreviewSamples(active));
-  // The answer already carries the lens metrics, so the read stores them
+  // The answer already carries the lens metrics, so the responder stores them
   // without publishing the lens metrics notice.
   DR_MODEL.setActiveLensMetrics(answer.lensMetrics);
   return answer;
@@ -216,11 +208,13 @@ DR_BUS.respond('request:activeTable', () => {
 const CAPTURE_ANSWERS_PER_PAGE = 10;
 let captureAnswers = 0;
 DR_BUS.respond('request:capture', (request) => {
-  if (captureAnswers === CAPTURE_ANSWERS_PER_PAGE) {
-    DR_LOG.debug(DR_LOG.formatRow('capture cap', { answers: captureAnswers }));
-    captureAnswers++;
+  if (captureAnswers >= CAPTURE_ANSWERS_PER_PAGE) {
+    if (captureAnswers === CAPTURE_ANSWERS_PER_PAGE) {
+      DR_LOG.debug(DR_LOG.formatRow('capture cap', { answers: captureAnswers }));
+      captureAnswers++;
+    }
+    return null;
   }
-  if (captureAnswers > CAPTURE_ANSWERS_PER_PAGE) return null;
   const capture = buildCaptureResponse(request);
   captureAnswers++;
   return capture;
@@ -341,13 +335,12 @@ function dropPendingTable(chainRoot) {
 // fresh registration, never on an entry whose originals and settings belong
 // to cells no longer on the screen.
 //
-// The nomination step re-runs from the nest's chain root, or from the table
-// itself when it sits in no nest, as an unmarked grid does, because a new
-// result set can change which element of the nest passes the data test, so
-// the fresh registration can land on a different element. The content script
-// publishes the table-switched topic even where the fresh registration lands
-// on the same element: the entry is new either way, and the sidebar re-reads
-// the active table's settings on that topic.
+// The nomination step re-runs from nominationRootOf (lib/dr-table/detect.js),
+// because a new result set can change which element of the nest passes the
+// data test, so the fresh registration can land on a different element. The
+// content script publishes the table-switched topic even where the fresh
+// registration lands on the same element: the entry is new either way, and the
+// sidebar re-reads the active table's settings on that topic.
 //
 // A table with no recorded fingerprint returns as a match (see the
 // fingerprint field in app/model.js): discarding an entry over a reading
@@ -376,8 +369,7 @@ function revalidateTableShape(table, opts = {}) {
   // The nomination step reads the root's own nest alone. A table inside one
   // of its cells is a nest of its own, and registers through the load-time
   // scan or the added-node pass.
-  const root = table.tagName === 'TABLE' ? table : (chainRootOf(table) || table);
-  const fresh = nominateNest(root, DETECT_OPTS).selected;
+  const fresh = nominateNest(nominationRootOf(table), DETECT_OPTS).selected;
   if (fresh) registerDataTable(fresh, true);
 
   DR_LOG.debug(DR_LOG.formatRow('shape change', { result: fresh ? 'registered' : 'none registered' }));
@@ -407,9 +399,6 @@ function teardownTableEntry(table) {
 
 addScrollResizeListeners();
 
-const subtreeHolds = (node, el) => el === node ||
-  (typeof node.contains === 'function' && node.contains(el));
-
 // The table observer. On a removal, the callback counts the tables it
 // unregisters and the pending tables it drops, and writes one row for each
 // count, so a page that swaps its view spends at most two rows of the log
@@ -425,7 +414,7 @@ const tableObserver = new MutationObserver((mutations) => {
     for (const node of mutation.removedNodes) {
       if (node.nodeType !== Node.ELEMENT_NODE) continue;
       for (const table of DR_MODEL.getRegisteredTables()) {
-        if (!subtreeHolds(node, table)) continue;
+        if (!node.contains(table)) continue;
         teardownTableEntry(table);
         unregistered++;
       }
@@ -433,7 +422,7 @@ const tableObserver = new MutationObserver((mutations) => {
       // registry entry, so the loop above passes over it; without this one
       // its subtree observer and settle wait would outlive the element.
       for (const chainRoot of pendingRoots.keys()) {
-        if (!subtreeHolds(node, chainRoot)) continue;
+        if (!node.contains(chainRoot)) continue;
         dropPendingTable(chainRoot);
         pendingDropped++;
       }
@@ -459,7 +448,7 @@ if (document.readyState === 'loading') {
   startLoadTimeScan();
 }
 
-// The OriginalsPort both adapters expect (see lib/dr-table/adapters.js): the
+// The originals port both adapters expect (see lib/dr-table/adapters.js): the
 // one place a cell's record enters the application model. Every adapter and
 // cell object that reads or writes a cell's record gets it (registryAdapter
 // and releaseCell).
@@ -522,12 +511,13 @@ function resetTable(table) {
 // --- Lens preview samples and lens metrics (read by the sidebar over
 // request:activeTable) ---
 
-// The dataset's number cells: each number stretch the extension rounds in the
-// table, with its cell's trimmed text, zero included. Number stretches alone
-// count: dates and times stay out even though the ladder classifies them.
-function numericCells(classifiedCells) {
+// The dataset's number stretches, from a pass's cells: each number stretch the
+// extension rounds in the table, with its cell's trimmed text, zero included.
+// Number stretches alone count: dates and times stay out even though the
+// ladder classifies them.
+function numberStretches(passCells) {
   const out = [];
-  for (const { text, classification } of classifiedCells) {
+  for (const { classifiedCell: { text, classification } } of passCells) {
     for (const { kind, num } of classification.stretches) {
       if (kind === 'number' && isFinite(num)) out.push({ text: text.trim(), num });
     }
@@ -535,17 +525,17 @@ function numericCells(classifiedCells) {
   return out;
 }
 
-// The lens preview's sample pool: the dataset's number cells with the zeros
+// The lens preview's sample pool: the dataset's number stretches with the zeros
 // left out, because a zero has no order of magnitude.
-function previewPool(cells) {
-  return cells.filter((cell) => cell.num !== 0);
+function previewPool(stretches) {
+  return stretches.filter((stretch) => stretch.num !== 0);
 }
 
-// The lens metrics of one pass: each number cell's value beside the value the
-// shared set-aware rounding function returns under the table's offsets, max
-// magnitude, and num_top. null for an empty dataset.
-function lensMetricsForPass(cells, maxMag, rounding) {
-  const pairs = cells.map(({ num }) => ({
+// The metrics record of one pass: each number stretch's value beside the value
+// the shared set-aware rounding function returns under the table's offsets,
+// max magnitude, and num_top. null for an empty dataset.
+function lensMetricsForPass(stretches, maxMag, rounding) {
+  const pairs = stretches.map(({ num }) => ({
     original: num,
     simplified: roundValueSetAware(num, maxMag,
       rounding.offsetTop, rounding.offsetOther, rounding.numTop),
@@ -553,7 +543,7 @@ function lensMetricsForPass(cells, maxMag, rounding) {
   return pairs.length === 0 ? null : lensMetrics(pairs);
 }
 
-// The dataset's number cells and its max magnitude under the table's own
+// The dataset's number stretches and its max magnitude under the table's own
 // settings, read through the one simplification pass with nothing written. The
 // pass reads each simplified cell's stored original (see getText in
 // makeCellObj, lib/dr-table/cells.js).
@@ -563,21 +553,21 @@ function readDataset(table, settings) {
     writes: 'none',
   });
   return {
-    cells: numericCells(planned.cells.map(({ classifiedCell }) => classifiedCell)),
+    stretches: numberStretches(planned.cells),
     maxMag: planned.maxMag,
   };
 }
 
 // The lens choice (docs/sprint-plans/lens-metrics-foundation/sprint.md holds
-// the rule): the lens metrics with both offsets at -0.5 and with both at
-// -0.25, compared by the rule in lib/dr-number/metrics.js. An empty dataset
-// keeps -0.5.
+// the rule): the metrics record with both offsets at -0.5 beside the one with
+// both at -0.25, compared by the rule in lib/dr-number/metrics.js. An empty
+// dataset keeps -0.5.
 function chooseStartingLens(table) {
   const settings = DR_MODEL.getTableSettings(table);
-  const { cells, maxMag } = readDataset(table, settings);
+  const { stretches, maxMag } = readDataset(table, settings);
   const { numTop } = resolveRoundingSettings(settings);
   const metricsAt = (offset) =>
-    lensMetricsForPass(cells, maxMag, { offsetTop: offset, offsetOther: offset, numTop });
+    lensMetricsForPass(stretches, maxMag, { offsetTop: offset, offsetOther: offset, numTop });
   const coarse = metricsAt(-0.5);
   const offset = coarse ? lensChoice(coarse, metricsAt(-0.25)) : -0.5;
   DR_MODEL.setTableStartingLens(table, { offsetTop: offset, offsetOther: offset });
@@ -592,11 +582,11 @@ function extractPreviewSamples(table) {
   // preview and the table disagree under a starting lens, a lens control
   // change, or a switch.
   const liveSettings = DR_MODEL.getTableSettings(table);
-  const { cells, maxMag } = readDataset(table, liveSettings);
+  const { stretches, maxMag } = readDataset(table, liveSettings);
   const rounding = resolveRoundingSettings(liveSettings);
-  const metrics = lensMetricsForPass(cells, maxMag, rounding);
-  const previewCells = previewPool(cells);
-  if (previewCells.length === 0) {
+  const metrics = lensMetricsForPass(stretches, maxMag, rounding);
+  const pool = previewPool(stretches);
+  if (pool.length === 0) {
     return { samples: { top: [], other: [] }, maxMag: null, lensMetrics: metrics };
   }
   const { offsetTop, offsetOther, numTop } = rounding;
@@ -611,7 +601,7 @@ function extractPreviewSamples(table) {
   };
 
   const byMag = new Map();
-  for (const c of previewCells) {
+  for (const c of pool) {
     const mag = magnitudeOf(c.num);
     if (!byMag.has(mag)) byMag.set(mag, []);
     byMag.get(mag).push(c);
@@ -670,37 +660,26 @@ function readCaptureState(subject) {
 }
 
 // A capture's subject is a registered table. For a table the page removed,
-// or one that never passed the data test, the capture holds no subject and
-// the elements above the spot instead.
+// or one that never passed the data test, the capture holds no subject, and
+// for a menu submit or a placement fault the elements above the spot.
+// docs/design.md (Feedback mode) holds each trigger's request and subject.
 //
-// Every request holds its trigger and the extension's version, which the
-// service worker reads from the manifest.
-//
-// The request from a sidebar submit holds the mark, the remarks, and the
-// screenshot record; its subject is the active table, and with no active
-// table the capture holds no subject, no element chain, and no seed, because
-// the last right-click is not what the person submits. The request from a
-// menu submit reads the last right-click. The request from a placement fault
-// holds the table's place. The registry can change between the fault and the
-// request, so the place can stand for another table; the trigger shows the
-// cause, and a recurring fault gets a later capture. A table identifier
-// stable across contexts would remove the mismatch, and no other topic needs
-// one.
+// The request from a placement fault holds the table's place. The registry
+// can change between the fault and the request, so the place can stand for
+// another table; the trigger shows the cause, and a recurring fault gets a
+// later capture. docs/design.md ("Every user action targets the active
+// table") holds why tables carry no identifier across contexts.
 function buildCaptureResponse(request) {
   const { trigger, place, version, mark, remarks, screenshot } = request || {};
   const fromSidebar = trigger === 'sidebar';
   const placed = Number.isInteger(place) ? DR_MODEL.getRegisteredTables()[place] : null;
   const subject = fromSidebar ? DR_MODEL.getActiveTable() : placed || lastRightClickSubject;
-  const spot = fromSidebar ? null : lastRightClickedElement;
-  const fromRequest = { trigger, version, mark, remarks, screenshot };
-  if (DR_MODEL.hasTable(subject)) {
-    return DR_CAPTURE.redactCapture(readCaptureState(subject), Object.assign(fromRequest, {
-      elementChain: null, elementChainCut: null, seed: DR_CAPTURE.readSeedNodes(subject),
-    }));
-  }
-  const seedSubject = nearestTableElementAround(spot);
-  return DR_CAPTURE.redactCapture(readCaptureState(null), Object.assign(fromRequest,
-    { seed: seedSubject && DR_CAPTURE.readSeedNodes(seedSubject) },
+  const registered = DR_MODEL.hasTable(subject) ? subject : null;
+  const spot = (registered || fromSidebar) ? null : lastRightClickedElement;
+  const seedSubject = registered || nearestTableElementAround(spot);
+  return DR_CAPTURE.redactCapture(readCaptureState(registered), Object.assign(
+    { trigger, version, mark, remarks, screenshot,
+      seed: seedSubject && DR_CAPTURE.readSeedNodes(seedSubject) },
     readElementChain(spot)));
 }
 
@@ -709,11 +688,10 @@ function buildCaptureResponse(request) {
 // table role, within the clip walk's cap. Null when none.
 function nearestTableElementAround(target) {
   if (!target) return null;
-  const isTable = (el) => String(el.tagName).toLowerCase() === 'table' || carriesGridRole(el);
-  if (isTable(target)) return target;
+  if (isNativeTableOrGridRole(target)) return target;
   let found = null;
   walkClipAncestors(target, (el) => {
-    if (isTable(el)) found = el;
+    if (isNativeTableOrGridRole(el)) found = el;
     return !!found;
   });
   return found;
@@ -800,8 +778,8 @@ function tableCells(adapterRows) {
 // The pass's sort (sortCellByRecord in lib/dr-table defines the three
 // results): release every rewritten cell, so it holds only the page's text
 // and classifies fresh.
-function releaseRewrittenCells(table, dataCells) {
-  for (const { cellObj } of dataCells) {
+function releaseRewrittenCells(table, allCells) {
+  for (const { cellObj } of allCells) {
     const record = DR_MODEL.getTableOriginal(table, cellObj.el);
     if (sortCellByRecord(cellObj.el, record) === 'rewritten') releaseCell(table, cellObj.el);
   }
@@ -814,12 +792,12 @@ function simplifyTableCells(table, adapterRows, opts, pass) {
   const rangeParse = parseRangeExpr(opts.rangeExpr);
   const none = { cells: [], maxMag: null, cellCount: 0, overCap: false };
   if (rangeParse.error || adapterRows.length === 0) return none;
-  const dataCells = tableCells(adapterRows);
-  if (pass.cellCap !== undefined && dataCells.length > pass.cellCap) {
-    return Object.assign({}, none, { cellCount: dataCells.length, overCap: true });
+  const allCells = tableCells(adapterRows);
+  if (pass.cellCap !== undefined && allCells.length > pass.cellCap) {
+    return Object.assign({}, none, { cellCount: allCells.length, overCap: true });
   }
-  if (writes !== 'none') releaseRewrittenCells(table, dataCells);
-  const classified = dataCells.map(({ cellObj, rowIndex }) =>
+  if (writes !== 'none') releaseRewrittenCells(table, allCells);
+  const classified = allCells.map(({ cellObj, rowIndex }) =>
     classifyTableCell(cellObj, rowIndex, opts, rangeParse.ranges));
   const settings = Object.assign(resolveRoundingSettings(opts),
     { dateGranularity: opts.dateGranularity, timeGranularity: opts.timeGranularity });
@@ -828,7 +806,7 @@ function simplifyTableCells(table, adapterRows, opts, pass) {
 
   const { cells, textMismatchCells } = writeTableCells(table, patchedCells, writes);
   return {
-    cells, maxMag, cellCount: dataCells.length, overCap: false,
+    cells, maxMag, cellCount: allCells.length, overCap: false,
     leftAsWritten: {
       splitValue: classified.filter((classifiedCell) => classifiedCell.classification.split).length,
       textMismatch: textMismatchCells,
@@ -869,10 +847,9 @@ function registryAdapter(table) {
 //
 // One watcher for every table that is on, native or grid: a MutationObserver
 // on the table's watched element (a native table itself, a grid's scroll
-// container), for added and removed nodes and for text changes anywhere
-// under it. A grid redraws rows on scroll and cells on sort; a page rewrites
-// a cell's value in place or adds a row. After each, the observer runs a
-// pass.
+// container), for the changes OBSERVED_CHANGES lists. A grid redraws rows
+// on scroll and cells on sort; a page rewrites a cell's value in place or
+// adds a row. After each, the observer runs a pass.
 //
 // The observer is off during the extension's own writes: a pass disconnects
 // it before it writes and reconnects it after, and resetTable holds the rule
@@ -964,17 +941,16 @@ function runReapplyPass(table) {
   // only when they changed, and the observer collapses a burst into this one
   // pass.
   if (wasActive) {
-    const cells = numericCells(result.cells.map(({ classifiedCell }) => classifiedCell));
+    const stretches = numberStretches(result.cells);
     DR_MODEL.setActiveLensMetrics(
-      lensMetricsForPass(cells, result.maxMag, resolveRoundingSettings(opts)), true);
+      lensMetricsForPass(stretches, result.maxMag, resolveRoundingSettings(opts)), true);
   }
 }
 
 // roundTable publishes nothing itself: it returns { rangeStatus: 'ok'|'error',
 // error, leftAsWritten }, and its call site publishes the range status
 // through publishRangeStatus.
-function roundTable(table, options) {
-  const opts = Object.assign({}, DR_DEFAULTS, options || {});
+function roundTable(table, opts) {
   const rangeParse = parseRangeExpr(opts.rangeExpr);
   if (rangeParse.error) {
     return { rangeStatus: 'error', error: rangeParse.error };

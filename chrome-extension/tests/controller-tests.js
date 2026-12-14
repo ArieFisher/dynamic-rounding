@@ -48,13 +48,7 @@
       { tag: 'td', text: '7984' },
       { tag: 'td', text: '35.0' },
     ]]);
-    const opts = {
-      enabled: true, simplifyMixedCurrency: false, simplifyMixedPercent: false,
-      simplifyFirstRow: true, simplifyFirstColumn: true,
-      simplifyDates: false, simplifyTimes: false,
-      offsetTop: -0.5, offsetOther: -0.5, numTop: 1,
-      rangeExpr: ''
-    };
+    const opts = roundTableOpts();
     roundTable(table, opts);
     const cell = table.rows[0].cells[1];
     eq('simplify: "35.0" cell marked as rounded',
@@ -70,13 +64,7 @@
       { tag: 'td', text: '7984' },
       { tag: 'td', text: '35' },
     ]]);
-    const opts = {
-      enabled: true, simplifyMixedCurrency: false, simplifyMixedPercent: false,
-      simplifyFirstRow: true, simplifyFirstColumn: true,
-      simplifyDates: false, simplifyTimes: false,
-      offsetTop: -0.5, offsetOther: -0.5, numTop: 1,
-      rangeExpr: ''
-    };
+    const opts = roundTableOpts();
     roundTable(table, opts);
     const cell = table.rows[0].cells[1];
     eq('simplify: cell with no format or value change stays unmarked',
