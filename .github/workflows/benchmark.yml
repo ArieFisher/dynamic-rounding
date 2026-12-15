@@ -140,7 +140,6 @@ jobs:
         run: |
           printf '%s\n' "$SESSION" > "$OUT/meta.json"
           bash "$RUNNER_TEMP/agent-session.sh" record "$OUT/session-stats.json"
-          bash "$RUNNER_TEMP/agent-session.sh" usage "$OUT/usage.json"
           cp "$RUNNER_TEMP/session-output.txt" "$OUT/" 2>/dev/null || true
           git add --all --intent-to-add
           git diff origin/main > "$OUT/changes.diff"
@@ -160,7 +159,6 @@ jobs:
             ${{ runner.temp }}/benchmark-out/meta.json
             ${{ runner.temp }}/benchmark-out/output.md
             ${{ runner.temp }}/benchmark-out/session-stats.json
-            ${{ runner.temp }}/benchmark-out/usage.json
             ${{ runner.temp }}/benchmark-out/session-output.txt
             ${{ runner.temp }}/benchmark-out/changes.diff
 

@@ -13,7 +13,7 @@ const childProcess = require('child_process');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { plan, planLines, sessionPrompt, sessionsIn, figures, comparePrompt, tokensOf, costOf, findingsOf, spread, modelName, sessionModel, RUNS_EACH, PART_BYTES } = require('./benchmark.js');
+const { plan, planLines, sessionPrompt, sessionsIn, figures, comparePrompt, findingsOf, spread, modelName, sessionModel, RUNS_EACH, PART_BYTES } = require('./benchmark.js');
 const { CannotRun } = require('./sprint-plan.js');
 const { TURN_CAP, agentRow } = require('./sprint-controller.js');
 
@@ -90,31 +90,6 @@ const prompt = sessionPrompt({ SKILL: 'refactor', FILES: 'a.js b.js' }, '/tmp/ou
 expectEqual('session prompt: the skill, the files, and the output file filled in',
   [prompt.includes('.agents/skills/refactor/SKILL.md'), prompt.includes('`a.js`, `b.js`'), prompt.includes('/tmp/out/output.md'), prompt.includes('{{')], [true, true, true, false]);
 
-// ## Tokens in a usage file
-// Each row: the usage file the agent session script writes, and its tokens.
-const TOKEN_CASES = [
-  ['Claude Code, two models: their counts summed',
-    { agent: 'claude', modelUsage: { a: { inputTokens: 1, outputTokens: 2, cacheReadInputTokens: 3, cacheCreationInputTokens: 4 }, b: { inputTokens: 10 } } },
-    { input: 11, output: 2, cache_read: 3, cache_write: 4 }],
-  ['Claude Code, no models: none', { agent: 'claude', modelUsage: {} }, null],
-  ['opencode, tokens at the top: read', { agent: 'opencode', stats: { input: 5, output: 6, cache: { read: 7, write: 8 } } }, { input: 5, output: 6, cache_read: 7, cache_write: 8 }],
-  ['opencode, tokens nested: the first match', { agent: 'opencode', stats: { totals: { tokens: { input: 1, output: 2 } } } }, { input: 1, output: 2, cache_read: null, cache_write: null }],
-  ['opencode, no token counts: none', { agent: 'opencode', stats: { days: [{ cost: 1 }] } }, null],
-  ['no usage file: none', null, null],
-];
-for (const [name, usage, expected] of TOKEN_CASES) expectEqual(name, tokensOf(usage), expected);
-
-// ## Cost in a usage file
-// Each row: the usage file the agent session script writes, and its cost.
-const COST_CASES = [
-  ['Claude Code, two models: their costs summed', { agent: 'claude', modelUsage: { a: { costUSD: 3.5 }, b: { costUSD: 0.25 } } }, 3.75],
-  ['Claude Code, no cost: none', { agent: 'claude', modelUsage: { a: { inputTokens: 1 } } }, null],
-  ['opencode, a cost: read', { agent: 'opencode', stats: { cost: 0.14 } }, 0.14],
-  ['opencode, no cost: none', { agent: 'opencode', stats: {} }, null],
-  ['no usage file: none', null, null],
-];
-for (const [name, usage, expected] of COST_CASES) expectEqual(name, costOf(usage), expected);
-
 // ## Findings line in an output file
 // Each row: the output file, and its counts.
 const FINDINGS_CASES = [
@@ -137,15 +112,16 @@ const MODEL_NAME_CASES = [
 for (const [name, id, expected] of MODEL_NAME_CASES) expectEqual(name, modelName(id), expected);
 
 // ## Model a session ran on
-// Each row: the models the session reports, the session's runs input, and
-// the display name.
+// Each row: the session stats, the session's runs input, and the display
+// name.
 const SESSION_MODEL_CASES = [
-  ['subagent model first in name order: the one that holds the runs input LLM',
-    ['claude-opus-5-5', 'claude-sonnet-5-5'], session(1, 'claude', 'high', 'sonnet'), 'Sonnet 5.5'],
-  ['ID with the provider in front: the provider left out', [opencodeReported], session(1, 'opencode'), modelName(coding('opencode').llm)],
-  ['no reported model: the runs input LLM', undefined, session(1, 'claude', 'high', 'opus'), 'Opus'],
+  ['recorded main model: its name, not a subagent model of the same family listed first',
+    { models: ['claude-opus-4-1', 'claude-opus-5-5'], model: 'claude-opus-5-5' }, session(1, 'claude', 'high', 'opus'), 'Opus 5.5'],
+  ['ID with the provider in front: the provider left out', { model: opencodeReported }, session(1, 'opencode'), modelName(coding('opencode').llm)],
+  ['recorded model with a space: the runs input LLM', { model: 'claude opus' }, session(1, 'claude', 'high', 'opus'), 'Opus'],
+  ['no recorded model: the runs input LLM', { models: ['claude-opus-5-5'] }, session(1, 'claude', 'high', 'opus'), 'Opus'],
 ];
-for (const [name, models, meta, expected] of SESSION_MODEL_CASES) expectEqual(name, sessionModel({ models }, meta), expected);
+for (const [name, stats, meta, expected] of SESSION_MODEL_CASES) expectEqual(name, sessionModel(stats, meta), expected);
 
 // ## Average and spread of one combination
 // Each row: the sessions' values, the measure, and the cell.
@@ -170,16 +146,16 @@ const write = (file, text) => {
   fs.writeFileSync(path.join(dir, file), text);
 };
 write('session-2/meta.json', JSON.stringify(session(2, 'opencode')));
-write('session-2/session-stats.json', JSON.stringify({ subtype: 'error_max_turns', num_turns: 120, duration_ms: 3000000, models: [opencodeReported] }));
-write('session-2/usage.json', JSON.stringify({ agent: 'opencode', stats: { cost: 0.14, tokens: { input: 1000, output: 20, cache: { read: 3000, write: 0 } } } }));
+write('session-2/session-stats.json', JSON.stringify({ subtype: 'error_max_turns', num_turns: 120, duration_ms: 3000000, models: [opencodeReported], model: opencodeReported,
+  input: 1000, output: 20, cache_read: 3000, cache_write: 0, cost: 0.14 }));
 write('session-2/output.md', 'x'.repeat(PART_BYTES + 10));
 write('session-1/meta.json', JSON.stringify(session(1, 'claude', 'high')));
-write('session-1/session-stats.json', JSON.stringify({ subtype: 'success', num_turns: 17, duration_ms: 637773, models: ['claude-opus-5-5'] }));
-write('session-1/usage.json', JSON.stringify({ agent: 'claude', modelUsage: { m: { inputTokens: 154, outputTokens: 46312, cacheReadInputTokens: 7415405, cacheCreationInputTokens: 511917, costUSD: 6.27 } } }));
+write('session-1/session-stats.json', JSON.stringify({ subtype: 'success', num_turns: 17, duration_ms: 637773, models: ['claude-opus-5-5'], model: 'claude-opus-5-5',
+  input: 154, output: 46312, cache_read: 7415405, cache_write: 511917, cost: 6.27 }));
 write('session-1/output.md', 'Group A: 9\nFindings: A 9, B 3');
 write('session-4/meta.json', JSON.stringify(session(4, 'claude', 'high')));
-write('session-4/session-stats.json', JSON.stringify({ subtype: 'success', num_turns: 20, duration_ms: 540000, models: ['claude-haiku-5-5', 'claude-opus-5-5'] }));
-write('session-4/usage.json', JSON.stringify({ agent: 'claude', modelUsage: { m: { costUSD: 5.5 } } }));
+write('session-4/session-stats.json', JSON.stringify({ subtype: 'success', num_turns: 20, duration_ms: 540000, models: ['claude-haiku-5-5', 'claude-opus-5-5'], model: 'claude-opus-5-5',
+  input: 0, output: 0, cache_read: 0, cache_write: 0, cost: 5.5 }));
 write('session-4/output.md', 'Findings: A 7, B 4');
 write('session-1/changes.diff', '+ a line');
 write('comparison/figures.md', 'not a session');
@@ -204,10 +180,10 @@ expectEqual('figures: one column per combination with its averages and spreads, 
     '', '## Sessions', '',
     '| Session | Agent | LLM | Provider | Effort | Subagent effort | Time | Turns | Cost | A / B findings | New input tokens | Output tokens | Cache read |',
     '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |',
-    sessionRow(1, 'Claude Code', 'Opus 5.5', shown('claude').provider, 'high', 'high', '10m | 17 | $6.27 | 9 / 3 | 512,071 | 46,312 | 7,415,405'),
-    sessionRow(2, 'opencode', shown('opencode').model, shown('opencode').provider, coding('opencode').effort, 'default', '50m | 120, stopped at the turn cap | $0.14 | unread | 1,000 | 20 | 3,000'),
+    sessionRow(1, 'Claude Code', 'Opus 5.5', shown('claude').provider, 'high', 'high', '10.63 min | 17 | $6.27 | 9 / 3 | 512,071 | 46,312 | 7,415,405'),
+    sessionRow(2, 'opencode', shown('opencode').model, shown('opencode').provider, coding('opencode').effort, 'default', '50 min | 120, stopped at the turn cap | $0.14 | unread | 1,000 | 20 | 3,000'),
     sessionRow(3, 'Claude Code', shown('claude').model, shown('claude').provider, coding('claude').effort, 'default', 'unread | unread | unread | unread | unread | unread | unread'),
-    sessionRow(4, 'Claude Code', 'Opus 5.5', shown('claude').provider, 'high', 'high', '9m | 20 | $5.50 | 7 / 4 | 0 | 0 | 0'),
+    sessionRow(4, 'Claude Code', 'Opus 5.5', shown('claude').provider, 'high', 'high', '9 min | 20 | $5.50 | 7 / 4 | 0 | 0 | 0'),
     '',
   ]);
 const compare = comparePrompt(sessionsIn(dir, matrix));

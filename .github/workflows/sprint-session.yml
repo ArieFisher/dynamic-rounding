@@ -241,7 +241,7 @@ jobs:
       # command in scripts/agent-session.sh holds how the command reads each
       # agent's output. A session the job timeout stops publishes nothing, so
       # it has no stats file.
-      - name: Record the session's turns, duration, models, and effort
+      - name: Record the session's figures
         if: ${{ !cancelled() }}
         run: bash "$RUNNER_TEMP/agent-session.sh" record "$RUNNER_TEMP/sprint-out/session-stats.json"
 

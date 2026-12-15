@@ -42,7 +42,7 @@
 const fs = require('fs');
 const path = require('path');
 const { CannotRun } = require('./sprint-plan.js');
-const { AGENTS, EFFORTS, TURN_CAP, agentRow, readSessionStats, reportedModels, durationText, capText } = require('./sprint-controller.js');
+const { AGENTS, EFFORTS, TURN_CAP, agentRow, readSessionStats, mainModel, capText } = require('./sprint-controller.js');
 
 const ROOT = path.join(__dirname, '..');
 const TEMPLATES = path.join(ROOT, '.github', 'benchmark');
@@ -140,41 +140,6 @@ function sessionsIn(dir, matrix) {
   return sessions;
 }
 
-// opencode's usage statistics: the first object, depth first, with a numeric
-// input and output count. A run on 2026-12-15 held this shape; a shape this
-// does not match shows as unread.
-function findTokens(value) {
-  if (!value || typeof value !== 'object') return null;
-  if (Number.isFinite(value.input) && Number.isFinite(value.output)) {
-    const cache = value.cache && typeof value.cache === 'object' ? value.cache : {};
-    return { input: value.input, output: value.output, cache_read: cache.read ?? null, cache_write: cache.write ?? null };
-  }
-  for (const child of Object.values(value)) {
-    const found = findTokens(child);
-    if (found) return found;
-  }
-  return null;
-}
-
-// The usage file the agent session script writes: Claude Code's modelUsage,
-// summed over its models, or opencode's usage statistics.
-function tokensOf(usage) {
-  if (!usage) return null;
-  if (usage.agent === 'opencode') return findTokens(usage.stats);
-  const models = Object.values(usage.modelUsage || {});
-  if (!models.length) return null;
-  const sum = (key) => models.reduce((total, m) => total + (m[key] || 0), 0);
-  return { input: sum('inputTokens'), output: sum('outputTokens'), cache_read: sum('cacheReadInputTokens'), cache_write: sum('cacheCreationInputTokens') };
-}
-
-// The session's cost at its provider's list prices, as its agent reports it.
-function costOf(usage) {
-  if (!usage) return null;
-  if (usage.agent === 'opencode') return Number.isFinite(usage.stats && usage.stats.cost) ? usage.stats.cost : null;
-  const costs = Object.values(usage.modelUsage || {}).map((m) => m.costUSD).filter(Number.isFinite);
-  return costs.length ? costs.reduce((total, c) => total + c, 0) : null;
-}
-
 // The last findings line the session prompt asks for, as counts.
 function findingsOf(output) {
   const lines = [...(output || '').matchAll(/^Findings: A (\d+), B (\d+)[ \t]*$/gm)];
@@ -219,17 +184,14 @@ function modelName(id) {
   return name.charAt(0).toUpperCase() + name.slice(1);
 }
 
-// The display name of the model a session's runs input chose: of the models
-// the session reports, the one whose ID holds the runs input's LLM, since
-// the report also lists each model its subagents ran on, in name order. With
-// no such report, the runs input's LLM.
-const sessionModel = (stats, meta) => modelName(reportedModels(stats).find((id) => id.includes(meta.llm)) || meta.llm);
+// The display name of the session's main model, as the session recorded it,
+// or of the runs input's LLM when the session recorded none.
+const sessionModel = (stats, meta) => modelName(mainModel(stats) || meta.llm);
 
 function sessionFigures({ meta, path: p }) {
   const stats = (p && readSessionStats(p)) || {};
-  const usage = p && readJson(path.join(p, 'usage.json'));
   return {
-    meta, stats, tokens: tokensOf(usage) || {}, cost: costOf(usage), ...findingsOf(p && readText(path.join(p, 'output.md'))),
+    meta, stats, ...findingsOf(p && readText(path.join(p, 'output.md'))),
     model: sessionModel(stats, meta), tableRow: agentRow('coding', meta.agent),
   };
 }
@@ -254,6 +216,8 @@ const orUnread = (value, text) => (Number.isFinite(value) ? text(value) : 'unrea
 const number = (n) => orUnread(n, (v) => Math.round(v).toLocaleString('en-US'));
 const markdownTable = (header, rows) => [`| ${header.join(' | ')} |`, `|${' --- |'.repeat(header.length)}`, ...rows.map((cells) => `| ${cells.join(' | ')} |`)];
 
+const seconds = (stats) => (Number.isFinite(stats.duration_ms) ? stats.duration_ms / 1000 : null);
+
 // A session's new input tokens: the input tokens its provider did not read
 // from its cache, which is its input plus its cache writes. Claude Code counts
 // text it caches as a cache write. DeepInfra reports no cache writes, as its
@@ -263,22 +227,22 @@ const markdownTable = (header, rows) => [`| ${header.join(' | ')} |`, `|${' --- 
 // either agent, and the report shows it in place of the two raw counts. Text
 // sent again after its cache entry expires counts again, so a gap in this
 // figure can come from cache misses as well as from more text.
-const newInput = (tokens) => (Number.isFinite(tokens.input) ? tokens.input + (tokens.cache_write || 0) : null);
+const newInput = (stats) => (Number.isFinite(stats.input) ? stats.input + (stats.cache_write || 0) : null);
 
 function figures(sessions) {
   const rows = sessions.map(sessionFigures);
   const groups = combinations(rows);
   const summary = (lines) => markdownTable(['', ...groups.map((g) => g.name)],
     lines.map(([label, measure, value]) => [label, ...groups.map((g) => spread(g.rows.map(value), measure))]));
-  const sessionRows = rows.map(({ meta, stats, tokens, cost, a, b, model, tableRow }) => [
+  const sessionRows = rows.map(({ meta, stats, a, b, model, tableRow }) => [
     meta.index, tableRow.name, model, tableRow.providerName, meta.effort, meta.subagent_effort || 'default',
-    orUnread(stats.duration_ms, durationText), Number.isInteger(stats.num_turns) ? `${stats.num_turns}${capText(stats)}` : 'unread',
-    orUnread(cost, MEASURES.cost.text), orUnread(a, (v) => `${v} / ${b}`),
-    number(newInput(tokens)), number(tokens.output), number(tokens.cache_read),
+    orUnread(seconds(stats), (s) => MEASURES.time.text(s, s)), Number.isInteger(stats.num_turns) ? `${stats.num_turns}${capText(stats)}` : 'unread',
+    orUnread(stats.cost, MEASURES.cost.text), orUnread(a, (v) => `${v} / ${b}`),
+    number(newInput(stats)), number(stats.output), number(stats.cache_read),
   ]);
   return ['## Cost', '', ...summary([
-    ['Time', 'time', (r) => r.stats.duration_ms / 1000],
-    ['Cost at list prices', 'cost', (r) => r.cost],
+    ['Time', 'time', (r) => seconds(r.stats)],
+    ['Cost at list prices', 'cost', (r) => r.stats.cost],
   ]), '', '## Benefit', '', ...summary([
     ['A findings (no decision needed)', 'count', (r) => r.a],
     ['B findings (decisions for the product manager)', 'count', (r) => r.b],
@@ -323,4 +287,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { plan, planLines, sessionPrompt, sessionsIn, figures, comparePrompt, tokensOf, costOf, findingsOf, spread, modelName, sessionModel, RUNS_EACH, PART_BYTES };
+module.exports = { plan, planLines, sessionPrompt, sessionsIn, figures, comparePrompt, findingsOf, spread, modelName, sessionModel, RUNS_EACH, PART_BYTES };
