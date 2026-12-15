@@ -3,10 +3,12 @@
  * Self-test for scripts/refactor-cost.js, the script that writes the refactor
  * skill's cost report.
  *
- * Builds an invented session transcript with two files, a review per file,
- * one of which runs two rounds, a check, and a subagent from before the run, then compares the report
- * with an answer worked out by hand from the timeline below. The last cases
- * check the exit codes.
+ * Builds one invented run with two files, a review per file, one of which
+ * runs two rounds, a check, and a subagent from before the run. It writes the
+ * run as a Claude Code session transcript and as opencode session exports,
+ * which a stand-in opencode command prints, then compares each report with
+ * one answer worked out by hand from the timeline below. The last cases check
+ * the exit codes.
  *
  * Run with no arguments; exits 0 when every case passes and 1 when any case
  * fails. Node standard library only.
@@ -27,67 +29,124 @@ function at(clock) {
   return `2026-11-29T${clock}Z`;
 }
 
-function reply(clock, request, cacheRead, output = 0, tools = [], cacheWrite = 0) {
-  return {
-    type: 'assistant',
-    timestamp: at(clock),
-    requestId: request,
-    message: {
-      usage: { input_tokens: 0, cache_creation_input_tokens: cacheWrite, cache_read_input_tokens: cacheRead, output_tokens: output },
-      content: tools.map(([name, id, input]) => ({ type: 'tool_use', name, id, input })),
-    },
-  };
-}
+// The run starts at 10:00:00. The 09:59 reply and the 09:58 subagent sit
+// before it. Fix intervals: 10:11-10:12 after file a's review, 10:18-10:21
+// after file b's review's first round, and 10:24 to the end after the check.
+// Reply fa1 holds the run's one cache write. Each reply is its time, its
+// request, its cache reads, its output, its reasoning, and its cache writes;
+// Claude Code counts reasoning in output. The orchestrator agent starts rvb
+// in m6 and sends it a follow-up in m7.
+const MAIN = [
+  ['09:59:00', 'm0', 1000],
+  ['10:00:30', 'm1', 1000],
+  ['10:05:30', 'm2', 1500],
+  ['10:08:30', 'm3', 1600],
+  ['10:11:30', 'm4', 1700],
+  ['10:13:30', 'm5', 2000],
+  ['10:15:30', 'm6', 2100],
+  ['10:18:30', 'm7', 2200],
+  ['10:20:45', 'm8', 2300],
+  ['10:25:00', 'm9', 2400, 200, 100],
+];
+const SUBAGENTS = [
+  ['old', 'find old.js', '09:58:00', [['09:58:30', 'o1', 9000]]],
+  ['fa', 'find src/a.js', '10:01:00', [['10:02:00', 'fa1', 5000, 0, 0, 5000], ['10:05:00', 'fa2', 25000, 10000]]],
+  ['aa', 'action src/a.js', '10:06:00', [['10:08:00', 'aa1', 40000]]],
+  ['rva', 'review src/a.js', '10:09:00', [['10:11:00', 'rva1', 30000]]],
+  ['fb', 'find src/b.js', '10:12:00', [['10:13:00', 'fb1', 5000]]],
+  ['ab', 'action src/b.js', '10:14:00', [['10:15:00', 'ab1', 8000]]],
+  ['rvb', 'review src/b.js', '10:16:00', [['10:18:00', 'rvb1', 20000], ['10:20:30', 'rvb2', 21000]]],
+  ['ck', 'check', '10:21:00', [['10:24:00', 'ck1', 15000]]],
+];
 
 function writeJsonl(file, records, tail = '') {
   fs.writeFileSync(file, records.map((r) => JSON.stringify(r)).join('\n') + '\n' + tail);
 }
 
-function subagent(id, description, start, records) {
-  fs.writeFileSync(path.join(subDir, `agent-${id}.meta.json`), JSON.stringify({ description, toolUseId: `use-${id}` }));
-  const marked = records.map((r) => ({ ...r, isSidechain: true }));
-  writeJsonl(path.join(subDir, `agent-${id}.jsonl`), [{ type: 'user', timestamp: at(start), isSidechain: true }, ...marked]);
+// The Claude Code transcript also holds a second record of m2, which repeats
+// its usage, and ends in a partial line.
+function claudeReply([clock, request, cacheRead, output = 0, reasoning = 0, cacheWrite = 0], tools = []) {
+  return {
+    type: 'assistant',
+    timestamp: at(clock),
+    requestId: request,
+    message: {
+      usage: { input_tokens: 0, cache_creation_input_tokens: cacheWrite, cache_read_input_tokens: cacheRead, output_tokens: output + reasoning },
+      content: tools.map(([name, id, input]) => ({ type: 'tool_use', name, id, input })),
+    },
+  };
 }
 
 const transcript = path.join(dir, 'session.jsonl');
 const subDir = path.join(dir, 'session', 'subagents');
 fs.mkdirSync(subDir, { recursive: true });
+const claudeTools = {
+  m6: [['Agent', 'use-rvb', { name: 'revb' }]],
+  m7: [['SendMessage', 'send-1', { to: 'revb' }]],
+};
+const mainRecords = MAIN.map((row) => claudeReply(row, claudeTools[row[1]]));
+writeJsonl(transcript, [...mainRecords.slice(0, 3), mainRecords[2], ...mainRecords.slice(3)], '{"type":"assist');
+for (const [id, description, start, rows] of SUBAGENTS) {
+  fs.writeFileSync(path.join(subDir, `agent-${id}.meta.json`), JSON.stringify({ description, toolUseId: `use-${id}` }));
+  const marked = rows.map((row) => ({ ...claudeReply(row), isSidechain: true }));
+  writeJsonl(path.join(subDir, `agent-${id}.jsonl`), [{ type: 'user', timestamp: at(start), isSidechain: true }, ...marked]);
+}
 
-// The run starts at 10:00:00. The 09:59 reply and the 09:58 subagent sit
-// before it, and the duplicate m2 record repeats one reply's usage. Fix
-// intervals: 10:11-10:12 after file a's review, 10:18-10:21 after file b's
-// review's first round, and 10:24 to the end after the check. Reply fa1
-// holds the run's one cache write.
-writeJsonl(transcript, [
-  reply('09:59:00', 'm0', 1000),
-  reply('10:00:30', 'm1', 1000),
-  reply('10:05:30', 'm2', 1500),
-  reply('10:05:30', 'm2', 1500),
-  reply('10:08:30', 'm3', 1600),
-  reply('10:11:30', 'm4', 1700),
-  reply('10:13:30', 'm5', 2000),
-  reply('10:15:30', 'm6', 2100, 0, [['Agent', 'use-rvb', { name: 'revb' }]]),
-  reply('10:18:30', 'm7', 2200, 0, [['SendMessage', 'send-1', { to: 'revb' }]]),
-  reply('10:20:45', 'm8', 2300),
-  reply('10:25:00', 'm9', 2400, 300),
-], '{"type":"assist');
+// opencode: one export per session, which the stand-in command prints. The
+// parent's calls start each subagent at its start time, each call sitting in
+// the latest reply at or before it, so m7 holds the follow-up to rvb.
+function opencodeMessage([clock, request, cacheRead, output = 0, reasoning = 0, cacheWrite = 0], content = []) {
+  return {
+    id: request,
+    type: 'assistant',
+    time: { created: Date.parse(at(clock)) - 1000, completed: Date.parse(at(clock)) },
+    tokens: { input: 0, output, reasoning, cache: { read: cacheRead, write: cacheWrite } },
+    content,
+  };
+}
 
-subagent('old', 'find old.js', '09:58:00', [reply('09:58:30', 'o1', 9000)]);
-subagent('fa', 'find src/a.js', '10:01:00', [reply('10:02:00', 'fa1', 5000, 0, [], 5000), reply('10:05:00', 'fa2', 25000, 10000)]);
-subagent('aa', 'action src/a.js', '10:06:00', [reply('10:08:00', 'aa1', 40000)]);
-subagent('rva', 'review src/a.js', '10:09:00', [reply('10:11:00', 'rva1', 30000)]);
-subagent('fb', 'find src/b.js', '10:12:00', [reply('10:13:00', 'fb1', 5000)]);
-subagent('ab', 'action src/b.js', '10:14:00', [reply('10:15:00', 'ab1', 8000)]);
-subagent('rvb', 'review src/b.js', '10:16:00', [reply('10:18:00', 'rvb1', 20000), reply('10:20:30', 'rvb2', 21000)]);
-subagent('ck', 'check', '10:21:00', [reply('10:24:00', 'ck1', 15000)]);
+function subagentCall(clock, child, followUp) {
+  return {
+    type: 'tool',
+    name: 'subagent',
+    time: { created: Date.parse(at(clock)) },
+    state: { input: followUp ? { sessionID: child } : {}, metadata: { sessionID: child } },
+  };
+}
+
+const exportsDir = path.join(dir, 'opencode-exports');
+fs.mkdirSync(exportsDir);
+const calls = [...SUBAGENTS.map(([id, , start]) => [start, id, false]), ['10:18:30', 'rvb', true]];
+const replyOf = (clock) => (MAIN.filter((row) => row[0] <= clock).pop() || MAIN[0])[1];
+const parentMessages = MAIN.map((row) => opencodeMessage(row, calls
+  .filter(([clock]) => replyOf(clock) === row[1])
+  .map(([clock, child, followUp]) => subagentCall(clock, child, followUp))));
+const writeExport = (id, info, messages) => fs.writeFileSync(path.join(exportsDir, `${id}.json`), JSON.stringify({ info: { id, ...info }, messages }));
+writeExport('ses_parent', { title: 'Refactor run', time: { created: Date.parse(at('09:58:50')) } }, [{ type: 'user', time: { created: Date.parse(at('09:58:50')) } }, ...parentMessages]);
+for (const [id, description, start, rows] of SUBAGENTS) {
+  const created = Date.parse(at(start));
+  writeExport(id, { parentID: 'ses_parent', title: description, time: { created } }, [{ type: 'user', time: { created } }, ...rows.map((row) => opencodeMessage(row))]);
+}
+const binDir = path.join(dir, 'bin');
+fs.mkdirSync(binDir);
+fs.writeFileSync(path.join(binDir, 'opencode'), [
+  '#!/usr/bin/env node',
+  `const file = require('path').join(${JSON.stringify(exportsDir)}, process.argv[4] + '.json');`,
+  "const ok = process.argv[2] === 'session' && process.argv[3] === 'export' && process.argv[5] === '--standalone' && require('fs').existsSync(file);",
+  "if (ok) process.stdout.write(require('fs').readFileSync(file, 'utf8')); else process.exitCode = 1;",
+  '',
+].join('\n'), { mode: 0o755 });
 
 fs.mkdirSync(path.join(dir, 'src'));
 fs.writeFileSync(path.join(dir, 'src', 'a.js'), '1\n2\n3\n');
 fs.mkdirSync(path.join(dir, 'private'));
 fs.writeFileSync(path.join(dir, 'private', 'run-src-a.js.md'), 'one [A]\ntwo [A]\nthree [B]\n');
 
-function run(args) {
-  return childProcess.spawnSync(process.execPath, [SCRIPT, ...args], { cwd: dir, encoding: 'utf8' });
+function run(args, opencodeSession) {
+  const env = { ...process.env, PATH: `${binDir}${path.delimiter}${process.env.PATH}` };
+  delete env.OPENCODE_SESSION_ID;
+  if (opencodeSession) env.OPENCODE_SESSION_ID = opencodeSession;
+  return childProcess.spawnSync(process.execPath, [SCRIPT, ...args], { cwd: dir, encoding: 'utf8', env });
 }
 
 function check(name, actual, expected) {
@@ -98,9 +157,7 @@ function check(name, actual, expected) {
 
 const squeeze = (text) => text.split('\n').map((l) => l.replace(/ {2,}/g, ' ').trimEnd()).join('\n');
 
-const report = run(['--since', at('10:00:00'), '--label', 'test run', '--findings', 'private/run-', '--transcript', transcript]);
-check('a run with two files exits 0', report.status, 0);
-check('a run with two files prints the report worked out by hand', squeeze(report.stdout), [
+const REPORT = [
   'Refactor cost: test run, 2 files (estimates)',
   'Elapsed 25 min · 201k tokens · 92% cached · 2% written',
   '',
@@ -129,11 +186,24 @@ check('a run with two files prints the report worked out by hand', squeeze(repor
   'src/a.js 3 2 A / 1 B 45k 40k 30k',
   'src/b.js ? ? 5k 8k 20k',
   '',
-].join('\n'));
+].join('\n');
+
+const REPORT_ARGS = ['--since', at('10:00:00'), '--label', 'test run', '--findings', 'private/run-'];
+for (const [name, args, opencodeSession] of [
+  ['a Claude Code run with two files', [...REPORT_ARGS, '--transcript', transcript]],
+  ['an opencode run with two files', REPORT_ARGS, 'ses_parent'],
+]) {
+  const report = run(args, opencodeSession);
+  check(`${name} exits 0`, report.status, 0);
+  check(`${name} prints the report worked out by hand`, squeeze(report.stdout), REPORT);
+}
 
 const empty = run(['--since', at('11:00:00'), '--transcript', transcript]);
 check('no find subagent since the start exits 2', empty.status, 2);
 check('missing transcript exits 2', run(['--since', at('10:00:00'), '--transcript', path.join(dir, 'none.jsonl')]).status, 2);
+check('an opencode session that does not export exits 2', run(['--since', at('10:00:00')], 'ses_none').status, 2);
+fs.rmSync(path.join(exportsDir, 'ck.json'));
+check('an opencode subagent session that does not export exits 2', run(['--since', at('10:00:00')], 'ses_parent').status, 2);
 check('unreadable start time exits 1', run(['--since', 'soon', '--transcript', transcript]).status, 1);
 check('unknown option exits 1', run(['--start', at('10:00:00')]).status, 1);
 
