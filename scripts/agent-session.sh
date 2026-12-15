@@ -110,11 +110,16 @@ install_opencode() {
 # result lines alone: the other lines hold every tool result, and a
 # retrospective session reads the last 400 lines of the log of a run that
 # published nothing.
+#
+# ScheduleWakeup pauses the session until its timer fires, even after the
+# work it waits on has ended. No person answers a headless session, and a
+# subagent's reply resumes the session without a timer, so the session runs
+# without the tool.
 run_claude() {
   local status=0
   if [ -n "$SUBAGENT_EFFORT" ]; then export CLAUDE_CODE_SUBAGENT_EFFORT="$SUBAGENT_EFFORT"; fi
   exec 4> >(tee "$RUNNER_TEMP/session.err" >&2)
-  claude -p "$(cat "$RUNNER_TEMP/prompt.md")" --model "$LLM" --effort "$EFFORT" --max-turns "$MAX_TURNS" --permission-mode bypassPermissions --output-format stream-json --verbose \
+  claude -p "$(cat "$RUNNER_TEMP/prompt.md")" --model "$LLM" --effort "$EFFORT" --max-turns "$MAX_TURNS" --permission-mode bypassPermissions --disallowedTools ScheduleWakeup --output-format stream-json --verbose \
     > "$RUNNER_TEMP/session.jsonl" 2>&4 || status=$?
   exec 4>&-
   wait $! || true
