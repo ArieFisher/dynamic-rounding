@@ -6,7 +6,8 @@
  * The dependencies arrive in one object with working defaults, the same
  * pattern as the table adapters' originals port, so tests hand in stand-ins.
  * content.js passes readTablePillboxPlacement (table-pillbox-view.js) as the
- * placement read. Each cell's text goes through the table adapter and the
+ * placement read, and its own read of the subject's metrics record as the
+ * metrics read. Each cell's text goes through the table adapter and the
  * application model, and the marker read checks the marker class alone, so
  * this file reads no table kind's markup and no storage shape.
  */
@@ -18,6 +19,7 @@ function collectCaptureState(subject, deps = {}) {
   const model = deps.model || DR_MODEL;
   const adapterFor = deps.adapterFor || makeAdapter;
   const placementFor = deps.placementFor || (() => null);
+  const metricsFor = deps.metricsFor || (() => null);
 
   function readCells() {
     const adapter = adapterFor(subject);
@@ -62,9 +64,20 @@ function collectCaptureState(subject, deps = {}) {
     };
   }
 
-  // The cell read and the placement read each stand alone, so a subject
-  // whose placement read throws keeps its cells, and a subject whose cell
-  // read throws keeps its placement record.
+  // A read of one part of the subject that stands alone: a failed read writes a
+  // quiet row and leaves that part null, so the rest of the capture still goes.
+  function readOrNull(step, read) {
+    try {
+      return read();
+    } catch (e) {
+      DR_LOG.warnErrorQuietly(step, e);
+      return null;
+    }
+  }
+
+  // The cell read, the metrics read, and the placement read each stand alone,
+  // so a subject whose placement read throws keeps its cells, and a subject
+  // whose cell read throws keeps its metrics record and its placement record.
   function readSubject() {
     let record;
     try {
@@ -81,12 +94,8 @@ function collectCaptureState(subject, deps = {}) {
         cellsCut: null,
       };
     }
-    try {
-      record.placement = placementFor(subject);
-    } catch (e) {
-      DR_LOG.warnErrorQuietly('placement record', e);
-      record.placement = null;
-    }
+    record.metricsRecord = readOrNull('capture metrics record', () => metricsFor(subject));
+    record.placement = readOrNull('placement record', () => placementFor(subject));
     return record;
   }
 

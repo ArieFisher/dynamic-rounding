@@ -56,9 +56,15 @@ console.debug = () => {};
 console.warn = () => {};
 
 // Stub observer constructors BEFORE the content scripts run: content.js builds
-// its table observer at load. The stubs are no-ops; tests never exercise the
-// real observer callbacks.
-global.MutationObserver = class { observe() {} disconnect() {} };
+// its table observer at load. The ResizeObserver stub is a no-op. The
+// MutationObserver stub keeps its callback and its observe call, and the setup
+// exposes the table observer below, so a test drives it with the mutation
+// records a page change produces.
+global.MutationObserver = class {
+  constructor(callback) { this.callback = callback; }
+  observe(target, options) { this.options = options; }
+  disconnect() {}
+};
 global.ResizeObserver  = class { observe() {} unobserve() {} disconnect() {} };
 global.Node = { ELEMENT_NODE: 1 };
 
@@ -153,6 +159,9 @@ globalThis.positionTablePillbox = positionTablePillbox;
 globalThis.createTablePillbox = createTablePillbox;
 globalThis.registerDataTable = registerDataTable;
 globalThis.scanAndRegisterTables = scanAndRegisterTables;
+// The table observer, so a test drives its callback with the mutation records
+// a page change produces.
+globalThis.tableObserver = tableObserver;
 globalThis.isDataTable = isDataTable;
 // The lens preview's sample pool for one table, built from the two steps
 // extractPreviewSamples runs, so a test reads the pool without the bucketing.

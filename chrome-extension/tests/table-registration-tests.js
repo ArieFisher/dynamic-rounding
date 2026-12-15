@@ -1,4 +1,4 @@
-// Table registration: the load-time scan, the added-node pass, pending tables, and the removal sweep (content.js).
+// Table registration: the load-time scan, the added-node pass, pending tables, the removal sweep, and the aria-hidden attribute (content.js).
 
 // ---------------------------------------------------------------------------
 // A table the right-click finds for the first time registers and gets a
@@ -37,28 +37,20 @@
   });
 })();
 
-// registerDataTable registers a table only after the data test passes.
-(function registerDataTable_registersOnlyATableThatPassesTheDataTest() {
+(function registerDataTable_aNativeDataTableRegistersWithATablePillbox() {
   withFindTargetEnv([], function() {
     const savedTablePillboxStyleInjected = tablePillboxStyleInjected;
-    const emptyGrid = makeAriaGrid([]);
-    emptyGrid.children = [];
     const nativeTable = makePass1DataTable();
     nativeTable.parentElement = { tagName: 'DIV', getAttribute: () => null, style: {}, parentElement: null, parentNode: null };
 
-    registerDataTable(emptyGrid);
     registerDataTable(nativeTable);
 
-    eq('registration: a grid that fails the data test does not register',
-      DR_MODEL.hasTable(emptyGrid), false);
-    eq('registration: a grid that fails the data test gets no table pillbox',
-      tablePillboxes.has(emptyGrid), false);
     eq('registration: a native table that passes the data test gets a table pillbox',
       tablePillboxes.has(nativeTable), true);
     eq('registration: a native table that passes the data test registers',
       DR_MODEL.hasTable(nativeTable), true);
 
-    cleanupPass1Tables([emptyGrid, nativeTable]);
+    cleanupPass1Tables([nativeTable]);
     tablePillboxStyleInjected = savedTablePillboxStyleInjected;
   });
 })();
@@ -1315,5 +1307,95 @@ function makePlainBox(child) {
     delete global.__pending_pendingRoots;
     delete global.__pending_pendingRetestTimers;
     delete global.__pending_holdPendingTable;
+  }
+})();
+
+// ---------------------------------------------------------------------------
+// A table or grid under an element carrying aria-hidden="true" registers, with
+// its table pillbox, when the page removes the attribute: a page hides its main
+// content while a modal is open, and removes the attribute when the modal
+// closes. An element that keeps the attribute stays an accessibility artifact.
+// The table observer's real callback receives each mutation record a page
+// sends.
+// ---------------------------------------------------------------------------
+(function ariaHidden_tablesUnderAnElementRegisterWhenTheAttributeComesOff() {
+  eq('aria-hidden attribute: the table observer watches it with its old value',
+    tableObserver.options,
+    { childList: true, subtree: true, attributes: true, attributeFilter: ['aria-hidden'], attributeOldValue: true });
+
+  const cases = [
+    {
+      name: 'a table under an ancestor carrying aria-hidden="true" at load registers when the attribute comes off',
+      run(kind) {
+        const table = afTable(kind);
+        const box = afMark(afBox([table]), { 'aria-hidden': 'true' });
+        const page = afPage([box]);
+        afScan(page);
+        afRemoveAriaHidden(box);
+        return { page, expected: [table] };
+      },
+    },
+    {
+      name: 'a table added under the ancestor carrying aria-hidden="true" registers when the attribute comes off',
+      run(kind) {
+        const box = afMark(afBox([]), { 'aria-hidden': 'true' });
+        const page = afPage([box]);
+        afScan(page);
+        const table = afTable(kind);
+        rwSetChildren(box, [table]);
+        afAddNode(table);
+        afRemoveAriaHidden(box);
+        return { page, expected: [table] };
+      },
+    },
+    {
+      name: 'a pending table dropped as an artifact registers when its rows arrive and the attribute comes off',
+      run(kind) {
+        const { table, sectionEls } = rwDrawTable(kind,
+          [{ part: 'body', rows: [['North', 'units'], ['South', '4,821']], grouped: true }]);
+        const section = sectionEls[0];
+        const [arrivedRow, lateRow] = section.children;
+        rwSetChildren(section, [arrivedRow]);
+        const box = afBox([table]);
+        const page = afPage([box]);
+        let heldWhileEmpty = false;
+        let droppedByTheAttribute = false;
+        withPendingHarness(function ({ observers, timers }) {
+          afScan(page);
+          heldWhileEmpty = pendingRoots.has(table);
+          box.setAttribute('aria-hidden', 'true');
+          rwSetChildren(section, [arrivedRow, lateRow]);
+          observers[0].trigger();
+          runPendingRetestTimers(timers);
+          droppedByTheAttribute = !pendingRoots.has(table) && !DR_MODEL.hasTable(table);
+          afRemoveAriaHidden(box);
+        });
+        return { page, expected: [table], conditions: [heldWhileEmpty, droppedByTheAttribute] };
+      },
+    },
+    {
+      name: 'an ancestor that keeps aria-hidden="true" leaves the table unregistered',
+      run(kind) {
+        const table = afTable(kind);
+        const box = afMark(afBox([table]), { 'aria-hidden': 'true' });
+        const page = afPage([box]);
+        afScan(page);
+        afFireAriaHiddenChange(box, 'true');
+        return { page, expected: [] };
+      },
+    },
+  ];
+
+  for (const kind of RW_KINDS) {
+    for (const testCase of cases) {
+      const outcome = testCase.run(kind);
+      if (outcome.conditions) {
+        eq(`aria-hidden attribute, ${kind}: ${testCase.name} (the case reaches its precondition)`,
+          outcome.conditions, [true, true]);
+      }
+      eq(`aria-hidden attribute, ${kind}: ${testCase.name}`,
+        afSame(afRegistered(outcome.page), outcome.expected), true);
+      afForget(outcome.page);
+    }
   }
 })();

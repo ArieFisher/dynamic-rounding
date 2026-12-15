@@ -13,9 +13,9 @@ let lastRightClickSubject = null;
 
 // docs/design.md ("The lens choice runs once per registry entry, at the
 // table's first activation") holds when the lens choice runs. The subscriber
-// skips a table with no registry entry, such as an unmarked grid that failed
-// the data test: an entry created here would stop a later right-click from
-// registering it (registerIfNew).
+// runs it only for a registered table, so an activation never creates a
+// registry entry: a right-click registers a data table before it activates
+// it, and the activate intent after a discard carries no table.
 //
 // The intent's change holds the kind of active-table notice the model
 // publishes (see setActiveTable in app/model.js).
@@ -29,7 +29,6 @@ DR_BUS.subscribe('intent:activateTable', ({ table, change }) => {
 // notice's source (see setTableSettings in app/model.js). The caller passes
 // the table the shape check returns (see revalidateTableShape).
 function writeTableSettings(table, settings, source) {
-  if (!DR_MODEL.hasTableSettings(table)) chooseStartingLens(table);
   DR_MODEL.setTableSettings(table, settings, source);
   applyTableSettings(table);
 }
@@ -129,8 +128,8 @@ function cancelSettleWait(key, waits) {
 }
 
 // findTargetTable() only returns what it found and registers nothing. A table
-// of either kind it finds for the first time (found.isNew) is registered here
-// when it passes the data test.
+// of either kind it finds for the first time (found.isNew) has passed the data
+// test there, and registers here.
 function registerIfNew(found) {
   if (found.isNew) registerDataTable(found.handle);
   return found.handle;
@@ -242,8 +241,9 @@ function leftAsWrittenValue(counts = {}) {
     .join(', ');
 }
 
-function registerDataTable(table, hasPassedDataTest = false) {
-  if (!hasPassedDataTest && !isDataTable(table)) return;
+// Every caller passes an element that passed the data test: the nomination
+// step's selection, or a result findTargetTable() marks isNew.
+function registerDataTable(table) {
   DR_MODEL.registerTable(table);
   // A new registry entry holds no originals, so this read takes the cells as
   // they stand.
@@ -268,7 +268,7 @@ function scanAndRegisterTables(root = document) {
 function consumeNomination({ chainRoot, selected, outcome }) {
   if (outcome === 'selected') {
     dropPendingTable(chainRoot);
-    registerDataTable(selected, true);
+    registerDataTable(selected);
     return;
   }
   if (outcome === 'empty') {
@@ -363,7 +363,7 @@ function revalidateTableShape(table, opts = {}) {
   // of its cells is a nest of its own, and registers through the load-time
   // scan or the added-node pass.
   const fresh = nominateNest(nominationRootOf(table), DETECT_OPTS).selected;
-  if (fresh) registerDataTable(fresh, true);
+  if (fresh) registerDataTable(fresh);
 
   DR_LOG.debug(DR_LOG.formatRow('shape change', { result: fresh ? 'registered' : 'none registered' }));
   if (!fresh) return { table: null, switched: false };
@@ -375,8 +375,8 @@ function revalidateTableShape(table, opts = {}) {
 }
 
 // Discard one table's registration and every per-table resource the
-// extension holds beside it: the table pillbox and the resize observer that
-// positions it, the re-apply observer and its settle wait, so a removed
+// extension holds beside it: the table pillbox and the view's observation of
+// the table, the re-apply observer and its settle wait, so a removed
 // table cannot re-apply rounding, and the registry entry with the cell
 // originals inside it. Each caller writes its own row.
 //
@@ -393,14 +393,28 @@ function teardownTableEntry(table) {
 
 addScrollResizeListeners();
 
-// The table observer. On a removal, the callback counts the tables it
-// unregisters and the pending tables it drops, and writes one row for each
-// count, so a page that swaps its view spends at most two rows of the log
-// buffer.
+// The table observer. It watches added nodes, removed nodes, and the
+// aria-hidden attribute.
+//
+// On a removal, the callback counts the tables it unregisters and the pending
+// tables it drops, and writes one row for each count, so a page that swaps its
+// view spends at most two rows of the log buffer.
+//
+// A page that hides its main content from screen readers while a modal is open
+// removes the attribute when the modal closes. That change runs the added-node
+// pass over the element, which re-tests every table under it, a pending table
+// whose re-test dropped its watch included. An element that keeps the
+// attribute stays an accessibility artifact.
 const tableObserver = new MutationObserver((mutations) => {
   let unregistered = 0;
   let pendingDropped = 0;
   for (const mutation of mutations) {
+    if (mutation.type === 'attributes') {
+      if (mutation.oldValue === 'true' && !carriesHiddenMark(mutation.target)) {
+        scanAndRegisterTables(mutation.target);
+      }
+      continue;
+    }
     for (const node of mutation.addedNodes) {
       if (node.nodeType !== Node.ELEMENT_NODE) continue;
       scanAndRegisterTables(node);
@@ -433,7 +447,13 @@ const tableObserver = new MutationObserver((mutations) => {
 const startLoadTimeScan = () => {
   scanAndRegisterTables();
   if (document.body) {
-    tableObserver.observe(document.body, { childList: true, subtree: true });
+    tableObserver.observe(document.body, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ['aria-hidden'],
+      attributeOldValue: true,
+    });
   }
 };
 if (document.readyState === 'loading') {
@@ -552,14 +572,24 @@ function readDataset(table, settings) {
   };
 }
 
+// The table's dataset and its metrics record under the table's own settings,
+// not the shipped defaults: otherwise the lens preview and the table disagree
+// under a starting lens, a lens control change, or a switch. One
+// classification pass with nothing written serves the lens preview, the
+// capture, and the lens choice.
+function readDatasetMetrics(table) {
+  const settings = DR_MODEL.getTableSettings(table);
+  const { stretches, maxMag } = readDataset(table, settings);
+  const rounding = resolveRoundingSettings(settings);
+  return { stretches, maxMag, rounding, lensMetrics: lensMetricsForPass(stretches, maxMag, rounding) };
+}
+
 // The lens choice (docs/sprint-plans/lens-metrics-foundation/sprint.md holds
 // the rule): the metrics record with both offsets at -0.5 beside the one with
 // both at -0.25, compared by the rule in lib/dr-number/metrics.js. An empty
 // dataset keeps -0.5.
 function chooseStartingLens(table) {
-  const settings = DR_MODEL.getTableSettings(table);
-  const { stretches, maxMag } = readDataset(table, settings);
-  const { numTop } = resolveRoundingSettings(settings);
+  const { stretches, maxMag, rounding: { numTop } } = readDatasetMetrics(table);
   const metricsAt = (offset) =>
     lensMetricsForPass(stretches, maxMag, { offsetTop: offset, offsetOther: offset, numTop });
   const coarse = metricsAt(-0.5);
@@ -572,13 +602,7 @@ function chooseStartingLens(table) {
 // preview shows the offset_top and offset_other split that roundValueSetAware
 // applies to the table.
 function extractPreviewSamples(table) {
-  // The table's own settings, not the shipped defaults: otherwise the lens
-  // preview and the table disagree under a starting lens, a lens control
-  // change, or a switch.
-  const liveSettings = DR_MODEL.getTableSettings(table);
-  const { stretches, maxMag } = readDataset(table, liveSettings);
-  const rounding = resolveRoundingSettings(liveSettings);
-  const metrics = lensMetricsForPass(stretches, maxMag, rounding);
+  const { stretches, maxMag, rounding, lensMetrics: metrics } = readDatasetMetrics(table);
   const pool = previewPool(stretches);
   if (pool.length === 0) {
     return { samples: { top: [], other: [] }, maxMag: null, lensMetrics: metrics };
@@ -643,14 +667,19 @@ function readViewport() {
 
 // The subject as the serializer reads it (lib/dr-capture/state.js), plus what
 // only this context holds: the page's own address and the window's size and
-// scroll offset.
+// scroll offset. The subject's metrics record comes from the dataset read and
+// the metrics build the redraw read uses, under the subject's own settings, so
+// a capture holds no second way to build the pairs.
 function readCaptureState(subject) {
   return Object.assign({
     page: {
       url: typeof location !== 'undefined' ? location.href : null,
       viewport: readViewport(),
     },
-  }, DR_CAPTURE.collectCaptureState(subject, { placementFor: readTablePillboxPlacement }));
+  }, DR_CAPTURE.collectCaptureState(subject, {
+    placementFor: readTablePillboxPlacement,
+    metricsFor: (table) => readDatasetMetrics(table).lensMetrics,
+  }));
 }
 
 // A capture's subject is a registered table. For a table the page removed,

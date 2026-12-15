@@ -2663,32 +2663,74 @@ function withPlacementCheckLayout({ kind, ancestorSpecs = [], tableRect = PLACEM
   });
 })();
 
-// --- A resize of one table repositions every table pillbox ---
+// --- The view's one resize observer ---
+
+// The same two-row table, registered with its table pillbox, count times.
+function registeredTablePillboxes(count) {
+  const tables = Array.from({ length: count }, () => makeTablePillboxTestTable([
+    [{ tag: 'td', text: '50000' }, { tag: 'td', text: '100' }],
+    [{ tag: 'td', text: '200' }, { tag: 'td', text: '300' }],
+  ]));
+  tables.forEach(registerDataTable);
+  return tables;
+}
 
 (function tablePillbox_aTableResizeRepositionsEveryTablePillbox() {
-  const callbacks = [];
-  const savedObserver = global.ResizeObserver;
   const savedPosition = positionTablePillbox;
   const positioned = [];
   let tables;
-  global.ResizeObserver = class {
-    constructor(callback) { callbacks.push(callback); }
-    observe() {} unobserve() {} disconnect() {}
-  };
-  try {
-    withTablePillboxDocumentMock(() => {
-      tables = [1, 2].map(() => makeTablePillboxTestTable([
-        [{ tag: 'td', text: '50000' }, { tag: 'td', text: '100' }],
-        [{ tag: 'td', text: '200' }, { tag: 'td', text: '300' }],
-      ]));
-      tables.forEach(registerDataTable);
-      positionTablePillbox = (table) => positioned.push(table);
-      callbacks[0]();
-    });
-  } finally {
-    positionTablePillbox = savedPosition;
-    global.ResizeObserver = savedObserver;
-  }
-  eq('table-pillbox: a resize of one table repositions both registered table pillboxes',
+  withTablePillboxResizeObserver(({ resize }) => {
+    try {
+      withTablePillboxDocumentMock(() => {
+        tables = registeredTablePillboxes(2);
+        positionTablePillbox = (table) => positioned.push(table);
+        resize();
+      });
+    } finally {
+      positionTablePillbox = savedPosition;
+    }
+  });
+  eq('table-pillbox: a resize callback repositions the table pillbox of every registered table',
     tables.every((t) => positioned.includes(t)), true);
+})();
+
+(function tablePillbox_oneResizeCallbackRepositionsEveryTablePillboxOnce() {
+  const savedPosition = positionTablePillbox;
+  const positions = new Map();
+  let tables;
+  let observerCount;
+  withTablePillboxResizeObserver(({ resize, observerCount: countObservers }) => {
+    try {
+      withTablePillboxDocumentMock(() => {
+        tables = registeredTablePillboxes(3);
+        positionTablePillbox = (table) => positions.set(table, (positions.get(table) || 0) + 1);
+        resize();
+        observerCount = countObservers();
+      });
+    } finally {
+      positionTablePillbox = savedPosition;
+    }
+  });
+  eq('table-pillbox: three registered tables share one resize observer, and one callback repositions each table pillbox once',
+    [observerCount, tables.map((t) => positions.get(t))], [1, [1, 1, 1]]);
+})();
+
+(function tablePillbox_removingATablePillboxStopsObservingThatTable() {
+  let tables;
+  let observedAfterOneRemoval;
+  let observedAfterLastRemoval;
+  withTablePillboxResizeObserver(({ observed }) => {
+    withTablePillboxDocumentMock(() => {
+      tables = registeredTablePillboxes(3);
+      removeTablePillbox(tables[0]);
+      observedAfterOneRemoval = [observed.size, observed.has(tables[0]), observed.has(tables[1]), observed.has(tables[2])];
+      removeTablePillbox(tables[1]);
+      removeTablePillbox(tables[2]);
+      observedAfterLastRemoval = observed.size;
+    });
+  });
+  eq('table-pillbox: removing one table pillbox stops observing that table alone',
+    observedAfterOneRemoval, [2, false, true, true]);
+  eq('table-pillbox: removing the last table pillbox leaves no table observed',
+    observedAfterLastRemoval, 0);
 })();

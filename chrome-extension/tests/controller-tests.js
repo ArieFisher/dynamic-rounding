@@ -943,56 +943,52 @@
 
 // --- The teardown both the table observer and the
 // mismatch path run. One function discards a table's registration and every
-// per-table resource the extension holds beside it: the table pillbox, the resize
-// observer, a virtualized grid's re-apply observer and its settle wait, and
-// the registry entry. The teardown writes no
+// per-table resource the extension holds beside it: the table pillbox and the
+// view's observation of the table, a virtualized grid's re-apply observer and
+// its settle wait, and the registry entry. The teardown writes no
 // row: each caller writes its own. ---
 
 (function shapeFingerprint_theTeardownDiscardsTheEntryAndEveryResourceBesideIt() {
   const grid = makeDatabaseQueryGrid();
-  const resizeObservers = [];
-  const savedResizeObserver = global.ResizeObserver;
   const clearedTimers = [];
   const savedClearTimeout = global.clearTimeout;
   let gridObserverDisconnects = 0;
-  global.ResizeObserver = class {
-    constructor() { this.disconnected = false; resizeObservers.push(this); }
-    observe() {}
-    unobserve() {}
-    disconnect() { this.disconnected = true; }
-  };
   global.clearTimeout = function (id) { clearedTimers.push(id); return savedClearTimeout(id); };
 
   try {
-    const removedTablePillboxes = registerFingerprintedTable(grid.scrollPaneEl);
-    reapplyObservers.set(grid.scrollPaneEl, { observer: { disconnect() { gridObserverDisconnects++; } }, target: grid.scrollPaneEl });
-    const pendingTimer = setTimeout(function () {}, 10000);
-    reapplyTimers.set(grid.scrollPaneEl, { id: pendingTimer, burstStartMs: Date.now() });
+    withTablePillboxResizeObserver(({ observed, disconnectCount }) => {
+      const removedTablePillboxes = registerFingerprintedTable(grid.scrollPaneEl);
+      reapplyObservers.set(grid.scrollPaneEl, { observer: { disconnect() { gridObserverDisconnects++; } }, target: grid.scrollPaneEl });
+      const pendingTimer = setTimeout(function () {}, 10000);
+      reapplyTimers.set(grid.scrollPaneEl, { id: pendingTimer, burstStartMs: Date.now() });
 
-    eq('fingerprint teardown: the grid registers and gets a table pillbox before the teardown (precondition)',
-      DR_MODEL.hasTable(grid.scrollPaneEl) && tablePillboxes.has(grid.scrollPaneEl), true);
+      eq('fingerprint teardown: the grid registers and gets a table pillbox before the teardown (precondition)',
+        DR_MODEL.hasTable(grid.scrollPaneEl) && tablePillboxes.has(grid.scrollPaneEl), true);
+      eq('fingerprint teardown: the view observes the table before the teardown (precondition)',
+        observed.has(grid.scrollPaneEl), true);
 
-    const rows = logRowsDuring(() => teardownTableEntry(grid.scrollPaneEl));
+      const rows = logRowsDuring(() => teardownTableEntry(grid.scrollPaneEl));
 
-    eq('fingerprint teardown: the teardown writes no row', rows, []);
-    eq('fingerprint teardown: the table pillbox comes off the page', removedTablePillboxes.length, 1);
-    eq('fingerprint teardown: the resize observer disconnects',
-      resizeObservers.length === 1 && resizeObservers[0].disconnected, true);
-    eq('fingerprint teardown: the re-apply settle wait is cleared',
-      clearedTimers.includes(pendingTimer), true);
-    eq('fingerprint teardown: the timer record goes with it',
-      reapplyTimers.has(grid.scrollPaneEl), false);
-    eq('fingerprint teardown: the re-apply observer disconnects', gridObserverDisconnects, 1);
-    eq('fingerprint teardown: the re-apply observer record goes with it',
-      reapplyObservers.has(grid.scrollPaneEl), false);
-    eq('fingerprint teardown: the table pillbox view record goes with it',
-      tablePillboxes.has(grid.scrollPaneEl), false);
-    eq('fingerprint teardown: the registry entry is gone',
-      DR_MODEL.hasTable(grid.scrollPaneEl), false);
-    eq('fingerprint teardown: the fingerprint goes with the entry',
-      DR_MODEL.getTableFingerprint(grid.scrollPaneEl), null);
+      eq('fingerprint teardown: the teardown writes no row', rows, []);
+      eq('fingerprint teardown: the table pillbox comes off the page', removedTablePillboxes.length, 1);
+      eq('fingerprint teardown: the resize observer stops observing the table',
+        observed.has(grid.scrollPaneEl), false);
+      eq('fingerprint teardown: the teardown disconnects no resize observer', disconnectCount(), 0);
+      eq('fingerprint teardown: the re-apply settle wait is cleared',
+        clearedTimers.includes(pendingTimer), true);
+      eq('fingerprint teardown: the timer record goes with it',
+        reapplyTimers.has(grid.scrollPaneEl), false);
+      eq('fingerprint teardown: the re-apply observer disconnects', gridObserverDisconnects, 1);
+      eq('fingerprint teardown: the re-apply observer record goes with it',
+        reapplyObservers.has(grid.scrollPaneEl), false);
+      eq('fingerprint teardown: the table pillbox view record goes with it',
+        tablePillboxes.has(grid.scrollPaneEl), false);
+      eq('fingerprint teardown: the registry entry is gone',
+        DR_MODEL.hasTable(grid.scrollPaneEl), false);
+      eq('fingerprint teardown: the fingerprint goes with the entry',
+        DR_MODEL.getTableFingerprint(grid.scrollPaneEl), null);
+    });
   } finally {
-    global.ResizeObserver = savedResizeObserver;
     global.clearTimeout = savedClearTimeout;
     forgetRegisteredTable(grid.scrollPaneEl);
   }
@@ -2875,20 +2871,38 @@ function lcValueColumn(table) {
   });
 })();
 
-// A table that becomes active without registering, such as an unmarked grid
-// that passes the geometry probe and fails the data test, gets no registry
-// entry from the activation, so a later right-click can still register it. Its
-// first press runs the lens choice and rounds at the starting lens.
-(function lensChoice_anUnregisteredActiveTableRunsTheLensChoiceAtItsFirstPress() {
-  runPressFixture(() => {
-    const table = makePressTable(...LC_FINE_VALUES);
-    withCreateTreeWalker(() => { DR_BUS.publish('intent:activateTable', { table }); });
-    eq('lens choice: an activation alone gives a table with no registry entry none', DR_MODEL.hasTable(table), false);
-    withCreateTreeWalker(() => { DR_BUS.publish('intent:toggleTable', { table }); });
-    eq('lens choice: an active table with no registry entry holds the starting lens -0.25', lcLensOf(table), [-0.25, -0.25]);
-    eq('lens choice: a press on it shows each value at the starting lens', lcValueColumn(table), LC_FINE.texts);
-    forgetRegisteredTable(table);
-  });
+// A right-click and the menu toggle act only on a data table. An unmarked grid
+// of six rows of one numeric cell passes the geometry probe and fails the data
+// test, so both leave the active table, the registry, and its cells as they
+// were. The same grid with a label beside each number passes the data test,
+// and registers, activates, and turns on.
+(function menuToggle_actsOnlyOnADataTable() {
+  const CASES = [
+    { name: 'an unmarked grid of one numeric cell per row', row: (value) => [value],
+      expected: { active: false, registered: false, value: '4,281,905' } },
+    { name: 'an unmarked grid of a label and a number per row', row: (value) => ['North', value],
+      expected: { active: true, registered: true, value: '4,500,000' } },
+  ];
+  for (const { name, row, expected } of CASES) {
+    withRightClickSandbox((ctx) => withGridPieceTreeWalker(() => {
+      // The menu topic also relays to the tab, which this evaluation lacks.
+      global.chrome.tabs = { sendMessage() {}, query() {} };
+      const grid = makeDgNode('DIV', 'plain-host', null,
+        [0, 1, 2, 3, 4, 5].map((i) => makeDgRow(i, row('4,281,905'))));
+      // The second row, since the first-row exclusion leaves the first row as
+      // written.
+      const valueCell = grid.children[1].children[grid.children[1].children.length - 1];
+      ctx.contextmenuHandler({ target: valueCell });
+      ctx.bus.publish('intent:menuClicked', {});
+      eq(`menu toggle: after a right-click and the menu toggle on ${name}, the active table, the registry, and the cell text`,
+        {
+          active: ctx.model.getActiveTable() === grid,
+          registered: ctx.model.hasTable(grid),
+          value: rwTextNodesOf(valueCell).map((node) => node.nodeValue).join(''),
+        },
+        expected);
+    }));
+  }
 })();
 
 // A second activation keeps the lens the table holds, even after the page

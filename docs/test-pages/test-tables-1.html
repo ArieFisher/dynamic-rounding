@@ -2532,7 +2532,7 @@
     <h2>17. Tables that fail the data test</h2>
     <details class="tester-notes">
       <summary>Tester's notes</summary>
-      <p class="expect">Expect: no table pillbox on any of the three.</p>
+      <p class="expect">Expect: no table pillbox on any of the four.</p>
     </details>
 
     <h3>17a. One row only</h3>
@@ -2573,6 +2573,33 @@
         <td>Kansai</td>
       </tr>
     </table>
+
+    <h3>17d. One column, laid out as a grid</h3>
+    <p class="expect tester-note">A grid of six rows of one cell each, with no
+      table element and no role. Expect: right-click any cell, then choose
+      "Simplify": nothing on the page changes, and the sidebar stays unbound.
+      A failure shows a flash on the grid, a table pillbox on it, a rounded
+      number, or the sidebar bound to the grid.</p>
+    <div class="plain-grid">
+      <div class="plain-row">
+        <span class="plain-cell">Units</span>
+      </div>
+      <div class="plain-row">
+        <span class="plain-cell">4,281,905</span>
+      </div>
+      <div class="plain-row">
+        <span class="plain-cell">622,148</span>
+      </div>
+      <div class="plain-row">
+        <span class="plain-cell">93,507</span>
+      </div>
+      <div class="plain-row">
+        <span class="plain-cell">8,214</span>
+      </div>
+      <div class="plain-row">
+        <span class="plain-cell">716</span>
+      </div>
+    </div>
   </section>
 
   <section>
@@ -6436,6 +6463,63 @@ TSLA,75,"248.09","18,606.75"
         <tr><th scope="row">Valley</th><td>1,457,295</td></tr>
       </tbody>
     </table>
+  </section>
+
+  <section>
+    <h2>47. Tables a page hid while a modal was open</h2>
+    <details class="tester-notes">
+      <summary>Tester's notes</summary>
+      <p>A native table and a grid of regional amounts inside one container
+        carrying <code>aria-hidden="true"</code>, the way a page hides its main
+        content while a modal is open. Press the Show the content button to
+        remove the attribute from the container, as a page does when its modal
+        closes.</p>
+      <p class="expect">Expect: no table pillbox on either table before the press.
+        After the press both get a table pillbox within a moment. A failure shows
+        no table pillbox on one of them after the press.</p>
+    </details>
+    <div class="rw-buttons">
+      <button type="button" id="unhide-modal-content">Show the content</button>
+    </div>
+    <div id="modal-hidden-content" aria-hidden="true">
+      <table>
+        <thead>
+          <tr><th scope="col">Region</th><th scope="col">Amount</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>North</td><td>1,204,551</td></tr>
+          <tr><td>South</td><td>88,340</td></tr>
+          <tr><td>East</td><td>7,318,204</td></tr>
+        </tbody>
+      </table>
+      <div class="aria-grid" role="grid" aria-label="Amounts by region, shown when the modal closes">
+        <div class="g-row" role="row">
+          <span role="columnheader">Region</span>
+          <span role="columnheader">Amount</span>
+        </div>
+        <div role="rowgroup">
+          <div class="g-row" role="row">
+            <span role="cell">North</span>
+            <span role="cell">1,204,551</span>
+          </div>
+          <div class="g-row" role="row">
+            <span role="cell">South</span>
+            <span role="cell">88,340</span>
+          </div>
+          <div class="g-row" role="row">
+            <span role="cell">East</span>
+            <span role="cell">7,318,204</span>
+          </div>
+        </div>
+      </div>
+    </div>
+    <script>
+      (function () {
+        document.getElementById('unhide-modal-content').addEventListener('click', function () {
+          document.getElementById('modal-hidden-content').removeAttribute('aria-hidden');
+        });
+      })();
+    </script>
   </section>
 
   <footer class="site-footer">DynamicRounding ·
