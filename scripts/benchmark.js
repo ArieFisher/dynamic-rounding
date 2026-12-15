@@ -141,7 +141,7 @@ function sessionsIn(dir, matrix) {
   return sessions;
 }
 
-// The last findings line the session prompt asks for, as counts. The failed
+// The last counts line the session prompt asks for, as counts. The failed
 // line the refactor skill's cost script prints for a file with no find
 // subagent leaves the counts unread: they do not cover every file.
 function findingsOf(output) {
