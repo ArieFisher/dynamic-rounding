@@ -29,10 +29,10 @@
  *     Print the figures: the cost and benefit tables, one column for each
  *     combination of agent, LLM, provider, effort, and subagent effort, then
  *     one row for each session. Or print the comparison prompt: the
- *     instructions, the figures,
- *     and each session's output and changes, each cut at PART_BYTES. DIR
- *     holds one folder per session that uploaded its files; MATRIX, the
- *     plan's sessions, adds a row for each session that did not.
+ *     instructions, the figures, and each session's output and changes, each
+ *     cut at PART_BYTES. DIR holds one folder per session that uploaded its
+ *     files; MATRIX, the plan's sessions, adds a row for each session that
+ *     did not.
  * Exits 0 on success and 2 when it cannot run.
  * Node standard library only.
  */
@@ -249,8 +249,8 @@ function sessionFigures({ meta, path: p }) {
 // Sessions on the same agent, LLM, provider, effort, and subagent effort form
 // one combination, named by the first session's model. The name shows the
 // subagent effort when the subagents run at their default, so two
-// combinations share a name only when their LLMs, typed two ways, name one
-// model ("opus" and "claude-opus-5-5").
+// combinations share a name only when their LLMs are one model typed two ways
+// ("opus" and "claude-opus-5-5").
 function combinations(rows) {
   const byKey = new Map();
   for (const row of rows) {
@@ -265,11 +265,14 @@ function combinations(rows) {
 
 const number = (n) => (Number.isFinite(n) ? Math.round(n).toLocaleString('en-US') : 'unread');
 
-// The tokens a session sent for the first time: its input and its cache
-// writes. Claude Code counts text it caches as a cache write, and DeepInfra
-// counts all text not read from its cache as input, with no cache writes, as
-// its prompt caching documentation, read on 2026-12-15, states; the sum
-// counts that text once on either agent.
+// A session's new input tokens: the input tokens its provider did not read
+// from its cache, which is its input plus its cache writes. Claude Code counts
+// text it caches as a cache write. DeepInfra reports no cache writes, as its
+// prompt caching documentation, read on 2026-12-15, states, and opencode's
+// statistics leave cache reads out of input. So the sum means the same on
+// either agent, and the report shows it in place of the two raw counts. Text
+// sent again after its cache entry expires counts again, so a gap in this
+// figure can come from cache misses as well as from more text.
 const newInput = (tokens) => (Number.isFinite(tokens.input) ? tokens.input + (tokens.cache_write || 0) : null);
 
 function figures(sessions) {
@@ -282,8 +285,8 @@ function figures(sessions) {
     const turns = Number.isInteger(stats.num_turns) ? `${stats.num_turns}${capText(stats)}` : 'unread';
     const findings = Number.isFinite(a) ? `${a} / ${b}` : 'unread';
     return `| ${meta.index} | ${agentRow('coding', meta.agent).name} | ${model} | ${providerName(meta.provider)} | ${meta.effort} | ${meta.subagent_effort || 'default'} | `
-      + `${time} | ${turns} | ${Number.isFinite(cost) ? `$${cost.toFixed(2)}` : 'unread'} | ${findings} | ${number(newInput(tokens))} | `
-      + `${number(tokens.input)} | ${number(tokens.output)} | ${number(tokens.cache_read)} | ${number(tokens.cache_write)} |`;
+      + `${time} | ${turns} | ${Number.isFinite(cost) ? `$${cost.toFixed(2)}` : 'unread'} | ${findings} | `
+      + `${number(newInput(tokens))} | ${number(tokens.output)} | ${number(tokens.cache_read)} |`;
   });
   return ['## Cost', '', ...table([
     ['Time', MEASURES.time, (r) => r.stats.duration_ms / 1000],
@@ -292,8 +295,8 @@ function figures(sessions) {
     ['A findings (no decision needed)', MEASURES.count, (r) => r.a],
     ['B findings (decisions for the product manager)', MEASURES.count, (r) => r.b],
   ]), '', '## Sessions', '',
-  '| Session | Agent | LLM | Provider | Effort | Subagent effort | Time | Turns | Cost | A / B findings | New input tokens | Input tokens | Output tokens | Cache read | Cache write |',
-  `|${' --- |'.repeat(15)}`, ...sessionRows, ''].join('\n');
+  '| Session | Agent | LLM | Provider | Effort | Subagent effort | Time | Turns | Cost | A / B findings | New input tokens | Output tokens | Cache read |',
+  `|${' --- |'.repeat(13)}`, ...sessionRows, ''].join('\n');
 }
 
 function cut(text) {
