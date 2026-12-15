@@ -21,7 +21,7 @@ except ImportError:
 from . import _round_with_offset, _validate_offset, _preserve_type, DEFAULT_OFFSET
 
 # A partial copy of the format marks in the Chrome extension's
-# lib/dr-number/reader.js, holding only some of its currency signs.
+# core/reader.js, holding only some of its currency signs.
 # Whitespace between two digits stays; the comment above CLEAN_REGEX in
 # reader.js gives the reason. A whitespace run goes when it starts after a
 # non-digit or ends before a non-digit.

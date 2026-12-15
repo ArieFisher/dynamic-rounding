@@ -601,7 +601,7 @@ function extractPreviewSamples(table) {
     byMag.get(mag).push(c);
   }
 
-  // Top band (see inTopBand in lib/dr-number/rounding.js): the one sample
+  // Top band (see inTopBand in core/rounding.js): the one sample
   // comes from the largest order of magnitude present, which a frozen maxMag
   // can sit above or below.
   const largestMag = Math.max(...byMag.keys());

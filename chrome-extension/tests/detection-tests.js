@@ -2490,8 +2490,8 @@ const consistentCellCountStepPasses = (children) =>
 // read (classifyTableCell) and the column post-pass. Each is framework-free,
 // so the sandboxes below carry no browser dependency.
 const detectionSandboxCode = [
-  constantsCode, readerCode, numberTextCode, sourceByName('lib/dr-number/identifiers.js'),
-  detectCode, ladderCode, sourceByName('lib/dr-simplify/table.js'),
+  constantsCode, readerCode, numberTextCode, sourceByName('core/identifiers.js'),
+  detectCode, ladderCode, sourceByName('core/table.js'),
 ].join('\n');
 
 // jsdom-less criterion: detect.js is evaluated with the files it reads —

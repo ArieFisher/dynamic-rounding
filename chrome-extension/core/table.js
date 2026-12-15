@@ -12,7 +12,8 @@
  *   3. Each cell's numbers, dates, and times round and become patches.
  *
  * Core layer: reads no page and calls no Chrome. It depends only on
- * lib/dr-number's bare names, loaded ahead of this file.
+ * the bare names of the core folder's number files, loaded ahead of this
+ * file.
  *
  * The step reads one classified cell per cell. A classified cell is any
  * object carrying:

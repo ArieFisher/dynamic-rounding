@@ -85,7 +85,7 @@ const BASE_PREFIX_FORMS = [['[xX]', '[0-9a-fA-F]+'], ['[oO]', '[0-7]+'], ['[bB]'
 const BASE_PREFIX_NUMBER_PATTERN = '0(?:' + BASE_PREFIX_FORMS.map(([letter, digits]) => letter + digits).join('|') + ')';
 const BASE_PREFIX_NUMBER_REGEX = new RegExp('^' + BASE_PREFIX_NUMBER_PATTERN + '$');
 // The characters toNumber reads as a minus sign, each normalized to an ASCII
-// "-" before the conversion. The code in lib/dr-number/numbers-in-text.js
+// "-" before the conversion. The code in core/numbers-in-text.js
 // reads the same class to find a pure cell's number span and to join the two
 // ends of a range in the test for whether a sign touches a number's digits.
 const DASH_CLASS = '[‐-―−﹘﹣－]';

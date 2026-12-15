@@ -114,7 +114,7 @@ Offset is an order-of-magnitude adjustment. Negative = finer precision, positive
 - `"13,63"` → `"13,63"` (a comma counts only in the group shape, so a European decimal comma is not read)
 - `"1.234,56"` → `"1.234,56"` (a comma after the decimal dot is not read)
 
-**Currency signs:** Every sign and code in the currency list (`CURRENCIES` in [`lib/dr-number/reader.js`](../chrome-extension/lib/dr-number/reader.js)), letter signs included. A sign written in letters counts only as its own token, so the rand's "R" counts in "R47" and not in "Revenue". A currency code beside a number makes a unit number, so "CAD45.67" and "1,234 USD" round.
+**Currency signs:** Every sign and code in the currency list (`CURRENCIES` in [`core/reader.js`](../chrome-extension/core/reader.js)), letter signs included. A sign written in letters counts only as its own token, so the rand's "R" counts in "R47" and not in "Revenue". A currency code beside a number makes a unit number, so "CAD45.67" and "1,234 USD" round.
 
 **Identifier shapes:** A phone number, an address (a web address, an email address, or a host name or an IP address with an optional port number and then an optional path, query, or fragment, such as "example.com:8080/item/123"), digit groups joined by colons ("16:9", "100:250:375") or a key fingerprint, an ISBN, a postal code, a digit run with a leading zero ("02134"), a number with a base prefix ("0x1E5"), and digit groups split by whitespace outside thousands grouping stay as written.
 
@@ -156,7 +156,7 @@ Offset is an order-of-magnitude adjustment. Negative = finer precision, positive
 
 ## Building
 
-`round_dynamic.js` is generated: do not edit it by hand. The Sheets build joins three sources into it: the license header and the Sheets entry source in [`src/`](./src/), and the shared library files the build script lists, which live in the Chrome extension's library: the rounding arithmetic, the number reader, the classification ladder, and the table step. The entry source holds `ROUND_DYNAMIC`, its help card text, the `[VERSION]` line, the default offsets, the fixed settings, the result kind, and the Sheets input step. Edit a source, then rebuild from the repository root and commit the rebuilt file:
+`round_dynamic.js` is generated: do not edit it by hand. The Sheets build joins three sources into it: the license header and the Sheets entry source in [`src/`](./src/), and the shared library files the build script lists, which live in the Chrome extension's core folder: the rounding arithmetic, the number reader, the classification ladder, and the table step. The entry source holds `ROUND_DYNAMIC`, its help card text, the `[VERSION]` line, the default offsets, the fixed settings, the result kind, and the Sheets input step. Edit a source, then rebuild from the repository root and commit the rebuilt file:
 
 ```bash
 node scripts/build-sheets.js
