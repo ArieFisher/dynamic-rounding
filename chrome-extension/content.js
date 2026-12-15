@@ -12,9 +12,10 @@ let lastRightClickedElement = null;
 let lastRightClickSubject = null;
 
 // docs/design.md ("The lens choice runs once per registry entry, at the
-// table's first activation") holds when the lens choice runs. A right-click
-// activates only a data table, which registers first, and a discard activates
-// null, so the subscriber runs the lens choice only for a registered table.
+// table's first activation") holds when the lens choice runs. The subscriber
+// runs it only for a registered table, so an activation never creates a
+// registry entry: a right-click registers a data table before it activates
+// it, and the activate intent after a discard carries no table.
 //
 // The intent's change holds the kind of active-table notice the model
 // publishes (see setActiveTable in app/model.js).
@@ -241,7 +242,7 @@ function leftAsWrittenValue(counts = {}) {
 }
 
 // Every caller passes an element that passed the data test: the nomination
-// step's selection, or a new table findTargetTable() returns.
+// step's selection, or a result findTargetTable() marks isNew.
 function registerDataTable(table) {
   DR_MODEL.registerTable(table);
   // A new registry entry holds no originals, so this read takes the cells as

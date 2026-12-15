@@ -126,7 +126,8 @@ function firstCellsAlign(children, candidateRows, styleProbe) {
  * as after a click in a sibling pane of a registered scrolling pane. When the
  * walk ends with no table, the result comes from the geometry probe, through
  * outermostGridAbove, and only when that element passes the data test, so a
- * right-click and the menu toggle act only on a data table.
+ * right-click, the menu toggle, and the menu toggle with sidebar act only on a
+ * data table.
  *
  * `isNew` is true when the caller still has to register the element and build
  * its table pillbox. Without opts.isRegistered every result holds isNew:

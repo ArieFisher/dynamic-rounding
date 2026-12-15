@@ -2880,16 +2880,13 @@ function lcValueColumn(table) {
       expected: { active: true, registered: true, value: '4,500,000' } },
   ];
   for (const { name, row, expected } of CASES) {
-    withRightClickSandbox((ctx) => {
-      global.document.createTreeWalker = (root) => {
-        const nodes = rwTextNodesOf(root);
-        return { nextNode: () => nodes.shift() || null };
-      };
+    withRightClickSandbox((ctx) => withGridPieceTreeWalker(() => {
       // The menu topic also relays to the tab, which this evaluation lacks.
       global.chrome.tabs = { sendMessage() {}, query() {} };
       const grid = makeDgNode('DIV', 'plain-host', null,
         [0, 1, 2, 3, 4, 5].map((i) => makeDgRow(i, row('4,281,905'))));
-      // The second row, since the first-row exclusion holds the first row.
+      // The second row, since the first-row exclusion leaves the first row as
+      // written.
       const valueCell = grid.children[1].children[grid.children[1].children.length - 1];
       ctx.contextmenuHandler({ target: valueCell });
       ctx.bus.publish('intent:menuClicked', {});
@@ -2900,7 +2897,7 @@ function lcValueColumn(table) {
           value: rwTextNodesOf(valueCell).map((node) => node.nodeValue).join(''),
         },
         expected);
-    });
+    }));
   }
 })();
 
