@@ -339,6 +339,30 @@ const simplify = (text, settings = DR_DEFAULTS) =>
   ));
 })();
 
+(function step_readsEscapedAndReferenceMarkdownAsDrawn() {
+  for (const [name, cellText, definition, expected] of [
+    ['an escaped backtick opens no code span', '\\`12,345\\` 67,890', '', '\\`10,000\\` 70,000'],
+    ['an escaped bracket stays inside its link', '[a\\]12,345](x) 67,890', '', '[a\\]12,345](x) 70,000'],
+    ['a code span holding a bracket stays inside its link',
+      '[a `]` 12,345](x) 67,890', '', '[a `]` 12,345](x) 70,000'],
+    ['a reference link whose label the reply block defines',
+      '[12,345][ref] 67,890', '[ref]: x', '[12,345][ref] 70,000'],
+    ['a reference link whose label the reply block does not define',
+      '[12,345][ref]', '', '[10,000][ref]'],
+    ['a link reference definition line is no table cell',
+      '5', '[ref]: https://x.test/a|b 1234567', '5'],
+  ]) {
+    const text = lines(
+      '| a | b |',
+      '| --- | --- |',
+      `| x | ${cellText} |`,
+      '| y | 5 |',
+      ...(definition === '' ? [] : [definition]),
+    );
+    eq(`text table step: ${name}`, simplify(text).split('\n')[2], `| x | ${expected} |`);
+  }
+})();
+
 (function step_returnsATextWithNoTableUnchanged() {
   for (const [name, text] of [
     ['a text with no table returns unchanged', 'Revenue was 4,236,000 in 2024, up from 983,321.'],

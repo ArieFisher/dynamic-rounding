@@ -28,7 +28,7 @@ The plugin reads each cell of a markdown table the way the Chrome extension read
 - A date simplifies to its year, and a number beside it in the same cell still rounds. A time stays as written.
 - An identifier shape, such as a phone number or an address, stays as written. An address is a web address, a host name or an IP address with what follows it up to the next space, or an email address, and a date inside one stays as written too.
 - A `<br>` tag (`<br>`, `<br/>`, or `<br />`, in any case) is a line break, so two years on separate lines stay as written, and each number on its own line still rounds. A value written across the tag stays as written. A `<br>` tag inside a link or inline code is no line break.
-- A number, a date, or a time inside a link or an image, its target included, or inside inline code stays as written, and the cell's other numbers round.
+- A number, a date, or a time inside a link or an image, its target included, or inside inline code stays as written, and the cell's other numbers round. A reference link, `[text][label]`, `[text][]`, or `[text]`, counts as a link when the reply block defines its label, as `[label]: target`.
 
 The table in the plugin test prompt below holds a currency amount, a bracketed number, a percentage, a unit number, a date, a date beside a number, a link, inline code, three IP addresses, one with a port number and one that ends in an IPv4 address, a host name, and a host name with a port number and a path that holds a date; and a cell of two years with a `<br>` tag between them.
 
