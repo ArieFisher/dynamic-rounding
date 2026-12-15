@@ -19,8 +19,8 @@
  *     max_turns=, compare_llm=, compare_effort=, and matrix=<sessions as
  *     JSON>, for GITHUB_OUTPUT. Fails on a skill with no SKILL.md, a file
  *     outside the repository or missing, a runs input with an unknown agent,
- *     no LLM, an unknown effort, or more than three parts, or more than
- *     MAX_SESSIONS sessions.
+ *     a missing LLM or one that is not one word, an unknown effort, or more
+ *     than three parts, or more than MAX_SESSIONS sessions.
  *   benchmark.js --prompt OUT
  *     Prints the session prompt for SKILL and FILES, with OUT as its output
  *     folder.
@@ -71,7 +71,8 @@ const words = (text) => (text || '').trim().split(/\s+/).filter(Boolean);
 // "claude-code", and "OpenCode" each match; the effort matches in any case.
 // The LLM stays as typed, since it must match the provider's own name, and is
 // not checked against a list: a session on an LLM its agent's provider does
-// not serve fails at its first request.
+// not serve fails at its first request. It must be one word of letters,
+// digits, and . _ / : [ ] -, so it cannot break the figures table's markdown.
 const squeeze = (text) => text.replace(/[\s_-]+/g, '').toLowerCase();
 function runsInput(name, text) {
   const parts = (text || '').split(',').map((part) => part.trim());
@@ -79,7 +80,7 @@ function runsInput(name, text) {
   const effort = (parts[2] || '').toLowerCase();
   const said = squeeze(agentText);
   const row = AGENTS.map((key) => agentRow('coding', key)).find((r) => [r.agent, r.name].some((n) => squeeze(n) === said));
-  const usage = `${name} is ${JSON.stringify(text || '')}; write "agent, LLM[, effort]"`;
+  const usage = `${name} is ${JSON.stringify(text || '')}; write "agent, model [, effort]"`;
   if (!row) throw new CannotRun(`${usage}, with the agent one of ${AGENTS.join(', ')}`);
   if (parts.length > 3 || !/^[\w./:[\]-]+$/.test(llm)) throw new CannotRun(usage);
   if (effort && !BENCHMARK_EFFORTS.includes(effort)) throw new CannotRun(`${usage}, with the effort one of ${BENCHMARK_EFFORTS.join(', ')}`);

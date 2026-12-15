@@ -78,7 +78,7 @@ A benchmark runs one skill on a list of files under two runs inputs, several ben
 
 - **skill:** a folder name under `.agents/skills/`.
 - **files:** the files the skill runs on, separated by spaces.
-- **runs_1** and **runs_2:** the two runs inputs, each written `agent, model [, effort]`, as in `Claude Code, opus, high`. The model is the name the agent's command takes. The header comment of `scripts/benchmark.js` holds where each session's provider and effort come from, and the comment on `runsInput` how each part is read and which spellings it accepts.
+- **runs_1** and **runs_2:** the two runs inputs, each written `agent, model [, effort]`, as in `Claude Code, opus, high`. The model is the LLM's name as its provider writes it, without the provider: `deepseek-ai/DeepSeek-V4.1-Flash-1214`, not `deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1214`. The header comment of `scripts/benchmark.js` holds where each session's provider and effort come from, and the comment on `runsInput` how each part is read and which spellings it accepts.
 
 The benchmark sessions read the `sprint-session` environment's two keys, so they bill as sprint sessions do, and the comparison bills one more Claude Code session. The results land on the `benchmark-results` branch, in a folder named by the date, the skill, and the workflow run: its `README.md` holds the inputs, `comparison/` the figures table and the comparison, and `session-N/` each session's output file, figures, and changes.
 
