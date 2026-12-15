@@ -34,6 +34,8 @@ jobs:
       github.event.pull_request.merged == true &&
       !startsWith(github.event.pull_request.head.ref, 'chore/version-bump-'))
     runs-on: ubuntu-latest
+    env:
+      PR_NUMBER: ${{ github.event.pull_request.number }}
     steps:
       - name: Check out main
         uses: actions/checkout@v7
@@ -78,8 +80,7 @@ jobs:
           if [ -n "$SINCE" ]; then
             git diff --name-only "$SINCE" HEAD > "$RUNNER_TEMP/changed-files"
           else
-            gh api --paginate \
-              "repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/files" \
+            gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/files" \
               --jq '.[].filename' > "$RUNNER_TEMP/changed-files"
           fi
           # Isolated mode keeps the script's folder off the module search
@@ -96,7 +97,6 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.BUMP_PR_TOKEN || secrets.GITHUB_TOKEN }}
           SPRINT: ${{ inputs.sprint }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
         run: |
           xargs --no-run-if-empty git add -- < "$RUNNER_TEMP/bumped-files"
           if git diff --cached --quiet; then
