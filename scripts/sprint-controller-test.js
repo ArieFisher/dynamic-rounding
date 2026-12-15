@@ -1074,6 +1074,20 @@ expectEqual('session job: secrets read in the run and diagnosis steps alone', se
 const prepareStep = workflowStep('Prepare the branch and the commit author') || '';
 expectEqual('agents of the agent table', AGENTS, ['claude', 'opencode']);
 expectEqual('agent table: one row for each agent and kind of work', new Set(AGENT_TABLE.map((row) => `${row.agent} ${row.work}`)).size, AGENT_TABLE.length);
+expectEqual('prepare step: copies the agent session script before any other command',
+  prepareStep.split('\n')[0], 'cp scripts/agent-session.sh "$RUNNER_TEMP/agent-session.sh"');
+// Each row: a session workflow step, and the agent session script command it
+// runs.
+const AGENT_SESSION_STEP_CASES = [
+  ['Install Claude Code', 'install'],
+  ['Install opencode', 'install'],
+  ['Run the session on Claude Code', 'run'],
+  ['Run the session on opencode', 'run'],
+  ['Record the session\'s turns, duration, models, and effort', 'record'],
+];
+for (const [step, command] of AGENT_SESSION_STEP_CASES) {
+  expectEqual(`${step}: runs the ${command} command`, (workflowStep(step) || '').startsWith(`bash "$RUNNER_TEMP/agent-session.sh" ${command}`), true);
+}
 const unknownAgent = runStep(prepareStep, {}, { MODE: 'run', AGENT: 'other', GITHUB_ENV: '/dev/null' });
 expectEqual('prepare step: unknown agent fails the run', [unknownAgent.status, unknownAgent.printed], [2, '']);
 
@@ -1152,7 +1166,7 @@ expectEqual('opencode run command: selects that model', sessionFunction('run_ope
 // later session.
 const protectedList = /PROTECTED=\(([^)]*)\)/.exec(publishStep || '');
 const protectedPaths = protectedList ? protectedList[1].trim().split(/\s+/) : [];
-for (const p of ['.claude/', '.agents/', '.agent/', 'opencode.json', 'opencode.jsonc', '.opencode/']) {
+for (const p of ['.claude/', '.agents/', '.agent/', 'opencode.json', 'opencode.jsonc', '.opencode/', 'scripts/agent-session.sh', 'scripts/commit-to-branch.sh']) {
   expectEqual(`publish step: ${p} protected`, protectedPaths.includes(p), true);
 }
 

@@ -110,9 +110,9 @@ jobs:
             Branch: ${{ inputs.branch }}
             Output folder: ${{ runner.temp }}/sprint-out
         run: |
+          cp scripts/agent-session.sh "$RUNNER_TEMP/agent-session.sh"
           node scripts/sprint-controller.js --agent-table "$MODE" "$AGENT" >> "$GITHUB_ENV"
           echo "PREPARED_AT=$(date +%s)" >> "$GITHUB_ENV"
-          cp scripts/agent-session.sh "$RUNNER_TEMP/agent-session.sh"
           bash "$RUNNER_TEMP/agent-session.sh" author "$OWNER"
           case "$MODE" in
             run|replan|retro) git checkout -B "$BRANCH" origin/main ;;
@@ -497,7 +497,8 @@ jobs:
           # project configuration overrides the runner's own.
           PROTECTED=(.github/ .claude/ .agents/ .agent/ opencode.json opencode.jsonc .opencode/
             scripts/command-guard.sh scripts/sprint-controller.js scripts/sprint-plan.js
-            scripts/bump-versions.py scripts/build-sheets.js)
+            scripts/bump-versions.py scripts/build-sheets.js scripts/agent-session.sh
+            scripts/commit-to-branch.sh)
           if ! git diff --quiet --no-renames "origin/main...$WORK" -- "${PROTECTED[@]}"; then
             node scripts/sprint-controller.js --plan-change "$SPRINT" "$TASK" "needs a person" \
               "The sprint session changed a protected path, one the publish step of the sprint session workflow lists. A person makes that change, or a replan removes the need for it."
