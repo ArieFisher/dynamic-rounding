@@ -3710,23 +3710,44 @@ function afForget(page) {
   afCandidates(page).forEach(forgetRegisteredTable);
 }
 
-// The load-time scan over the page.
-function afScan(page) {
+function afWithPageMocks(fn) {
   withTablePillboxDocumentMock(function () {
     const saved = global.getComputedStyle;
-    global.document.querySelectorAll = (selector) => page.querySelectorAll(selector);
     global.getComputedStyle = inlineStyleProbe.getComputedStyle;
-    try { scanAndRegisterTables(); } finally { global.getComputedStyle = saved; }
+    try { fn(); } finally { global.getComputedStyle = saved; }
+  });
+}
+
+// The load-time scan over the page.
+function afScan(page) {
+  afWithPageMocks(function () {
+    global.document.querySelectorAll = (selector) => page.querySelectorAll(selector);
+    scanAndRegisterTables();
   });
 }
 
 // The added-node pass over one node.
 function afAddNode(node) {
-  withTablePillboxDocumentMock(function () {
-    const saved = global.getComputedStyle;
-    global.getComputedStyle = inlineStyleProbe.getComputedStyle;
-    try { scanAndRegisterTables(node); } finally { global.getComputedStyle = saved; }
+  afWithPageMocks(function () { scanAndRegisterTables(node); });
+}
+
+// The mutation record the table observer receives when an element's
+// aria-hidden attribute changes. A browser fills the node lists of an attribute
+// record with empty ones.
+function afFireAriaHiddenChange(el, oldValue) {
+  afWithPageMocks(function () {
+    tableObserver.callback([{
+      type: 'attributes', target: el, attributeName: 'aria-hidden', oldValue,
+      addedNodes: [], removedNodes: [],
+    }]);
   });
+}
+
+// The page removes an element's aria-hidden attribute, and the table observer
+// runs with the record a browser sends for the removal.
+function afRemoveAriaHidden(el) {
+  el.removeAttribute('aria-hidden');
+  afFireAriaHiddenChange(el, 'true');
 }
 
 // The right-click on the first cell of `table` inside `page`.
