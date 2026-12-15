@@ -452,13 +452,13 @@ function redactionStringsOf(value) {
 // requirement.
 (function captureHoldsTheSubjectsMetricsRecord() {
   const rows = [['Tami', '4,236,000'], ['Ravi', '983,321'], ['Ada', '52,480']];
-  // Under the shipped defaults every value rounds under offset_other, and the
-  // largest value, 4,236,000, sets the max magnitude at 6.
-  const expected = lensMetrics([4236000, 983321, 52480].map((num) => ({
+  // The largest value, 4,236,000, sets the max magnitude at 6 and rounds under
+  // offset_top; the other two round under offset_other.
+  const expectedFor = (offsetTop, offsetOther) => lensMetrics([4236000, 983321, 52480].map((num) => ({
     original: num,
-    simplified: roundValueSetAware(num, 6,
-      DR_DEFAULTS.offsetTop, DR_DEFAULTS.offsetOther, DR_DEFAULTS.numTop),
+    simplified: roundValueSetAware(num, 6, offsetTop, offsetOther, DR_DEFAULTS.numTop),
   })));
+  const shipped = expectedFor(DR_DEFAULTS.offsetTop, DR_DEFAULTS.offsetOther);
   const captureOf = (trigger, settings, place) => {
     let out;
     withRightClickSandbox((ctx) => {
@@ -473,11 +473,13 @@ function redactionStringsOf(value) {
     return out;
   };
   const CASES = [
-    ['a menu submit with the table off', 'menu', null, null, false],
-    ['a sidebar submit with the table on', 'sidebar', { enabled: true }, null, true],
-    ['a placement fault for the table', 'spot-mismatch', null, 0, false],
+    ['a menu submit with the table off', 'menu', null, null, false, shipped],
+    ['a sidebar submit with the table on', 'sidebar', { enabled: true }, null, true, shipped],
+    ['a placement fault for the table', 'spot-mismatch', null, 0, false, shipped],
+    ['a menu submit under a lens of its own', 'menu', { offsetTop: -1, offsetOther: 0 }, null, false,
+      expectedFor(-1, 0)],
   ];
-  for (const [label, trigger, settings, place, on] of CASES) {
+  for (const [label, trigger, settings, place, on, expected] of CASES) {
     const { on: isOn, answer } = captureOf(trigger, settings, place);
     eq(`capture: ${label} holds the subject's metrics record under its own table settings`,
       [isOn, answer && answer.subject && answer.subject.metricsRecord], [on, expected]);
@@ -494,7 +496,7 @@ function redactionStringsOf(value) {
     const place = ctx.model.getRegisteredTables().indexOf(first.table);
     const answer = ctx.ask({ topic: 'request:capture', trigger: 'covered', place });
     eq('capture: the capture of a table that is not the active table holds that table\'s metrics record',
-      answer && [ctx.model.getActiveTable() === second.table, answer.subject.metricsRecord], [true, expected]);
+      answer && [ctx.model.getActiveTable() === second.table, answer.subject.metricsRecord], [true, shipped]);
   });
 
   withRightClickSandbox((ctx) => {
