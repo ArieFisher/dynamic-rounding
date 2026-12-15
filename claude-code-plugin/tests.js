@@ -359,7 +359,11 @@ const simplify = (text, settings = DR_DEFAULTS) =>
       '| y | 5 |',
       ...(definition === '' ? [] : [definition]),
     );
-    eq(`text table step: ${name}`, simplify(text).split('\n')[2], `| x | ${expected} |`);
+    const written = simplify(text).split('\n');
+    eq(`text table step: ${name}`, written[2], `| x | ${expected} |`);
+    if (definition !== '') {
+      eq(`text table step: ${name}, and the definition line stays as written`, written[4], definition);
+    }
   }
 })();
 

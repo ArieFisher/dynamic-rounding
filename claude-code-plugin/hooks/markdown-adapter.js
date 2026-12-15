@@ -20,17 +20,21 @@ const TAB_WIDTH = 4;
 // the match time grows with the square of a long run of spaces.
 const SEPARATOR_ROW = /^(?=.*\|)\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?$/;
 
-// A link reference definition line: up to three spaces, a bracketed label, and
-// a colon. It defines its label for the rest of the reply block and is no
-// table cell.
+// A link reference definition line. It defines its label for the whole reply
+// block and is no table cell.
 const DEFINITION_LINE = /^ {0,3}\[((?:[^\\[\]]|\\.)+)\]:/;
 
 // Markdown matches a label whatever its case and the spacing of its words.
 const labelKey = (label) => label.trim().replace(/\s+/g, ' ').toLowerCase();
 
+const definitionLabel = (line) => {
+  const match = DEFINITION_LINE.exec(line);
+  return match === null ? null : labelKey(match[1]);
+};
+
 const isSeparatorRow = (entry) => entry !== undefined && SEPARATOR_ROW.test(entry.line.trim());
 const isRow = (entry) => entry !== undefined && entry.line.includes('|')
-  && openingFence(entry.line) === null && !DEFINITION_LINE.test(entry.line);
+  && openingFence(entry.line) === null && definitionLabel(entry.line) === null;
 
 function fenceParts(line) {
   const match = FENCE.exec(line);
@@ -40,7 +44,7 @@ function fenceParts(line) {
   return { fence, columns, rest: line.slice(whole.length) };
 }
 
-// A line with a backtick after its backtick fence is inline code, and holds no
+// A line with a backtick after its backtick fence is a code span, and holds no
 // opening fence. The indentation has no limit here, because a fence inside a
 // list item sits as deep as the item's text.
 function openingFence(line) {
@@ -57,27 +61,6 @@ function isClosingFence(line, opening) {
     && parts.columns - opening.columns < CODE_INDENT;
 }
 
-// The labels the reply block defines, outside its fenced code blocks. A
-// definition may follow the table that uses it.
-function definedLabels(lines) {
-  const labels = new Set();
-  let opening = null;
-  for (const { line } of lines) {
-    if (opening !== null) {
-      if (isClosingFence(line, opening)) opening = null;
-      continue;
-    }
-    const fence = openingFence(line);
-    if (fence !== null) {
-      opening = fence;
-      continue;
-    }
-    const match = DEFINITION_LINE.exec(line);
-    if (match !== null) labels.add(labelKey(match[1]));
-  }
-  return labels;
-}
-
 // A backslash makes the character after it literal, so an escaped backtick
 // opens no code span and an escaped bracket closes no link text.
 function isEscaped(text, index) {
@@ -86,60 +69,30 @@ function isEscaped(text, index) {
   return backslashes % 2 === 1;
 }
 
-function runLength(text, start) {
-  let end = start;
-  while (text[end] === '`') end++;
-  return end - start;
-}
-
 // A code span opens at a run of backticks and closes at the next run of the
-// same length, so a run with no such partner is a literal backtick. A
-// backslash before a run makes that run literal. Returns each span's end by
-// the start of its opening run.
-function codeSpans(text) {
-  const runs = [...text.matchAll(BACKTICK_RUN)].map((m) => ({
+// same length, so a run with no such partner is a literal backtick, and a
+// backslash before a run makes that run literal. Maps the start of each run to
+// where the scan continues after it, and whether that run opened a span.
+function backtickRuns(text) {
+  const found = [...text.matchAll(BACKTICK_RUN)].map((m) => ({
     start: m.index,
     end: m.index + m[0].length,
     literal: isEscaped(text, m.index),
   }));
   const nextOfLength = new Map();
-  const partner = runs.map(() => -1);
-  for (let i = runs.length - 1; i >= 0; i--) {
-    const length = runs[i].end - runs[i].start;
+  const partner = found.map(() => -1);
+  for (let i = found.length - 1; i >= 0; i--) {
+    const length = found[i].end - found[i].start;
     partner[i] = nextOfLength.get(length) ?? -1;
     nextOfLength.set(length, i);
   }
-  const spans = new Map();
-  for (let i = 0; i < runs.length; i++) {
-    if (runs[i].literal || partner[i] === -1) continue;
-    spans.set(runs[i].start, runs[partner[i]].end);
+  const runs = new Map(found.map((run) => [run.start, { end: run.end, span: false }]));
+  for (let i = 0; i < found.length; i++) {
+    if (found[i].literal || partner[i] === -1) continue;
+    runs.set(found[i].start, { end: found[partner[i]].end, span: true });
     i = partner[i];
   }
-  return spans;
-}
-
-// The matching close bracket of each open bracket, with escapes and code spans
-// taken as markdown draws them. Each link search is one lookup, so the scan
-// stays linear in the cell's length.
-function bracketMatches(text, spans) {
-  const open = [];
-  const matches = new Map();
-  for (let i = 0; i < text.length;) {
-    const character = text[i];
-    if (character === '\\') {
-      i += 2;
-      continue;
-    }
-    if (character === '`') {
-      const end = spans.get(i);
-      i = end === undefined ? i + runLength(text, i) : end;
-      continue;
-    }
-    if (character === '[') open.push(i);
-    if (character === ']' && open.length > 0) matches.set(open.pop(), i);
-    i++;
-  }
-  return matches;
+  return runs;
 }
 
 // A link's target holds no parenthesis and no line break.
@@ -164,19 +117,18 @@ function labelEnd(text, open) {
   return -1;
 }
 
-// The link or image that starts at at, or null. A link's text may hold
-// brackets, as a citation such as "[[12]](url)" does. A reference link
-// resolves only against a label the reply block defines.
-function linkRangeAt(text, at, labels, matches) {
-  const open = text[at] === '!' ? at + 1 : at;
-  const textEnd = matches.get(open) ?? -1;
-  if (textEnd === -1) return null;
-  const afterText = textEnd + 1;
+// The link or image whose text closes at close, with its target or label, or
+// null. A reference link resolves only against a label the reply block
+// defines.
+function linkRangeAt(text, open, close, labels) {
+  const hasImageMark = open > 0 && text[open - 1] === '!' && !isEscaped(text, open - 1);
+  const at = hasImageMark ? open - 1 : open;
+  const afterText = close + 1;
   if (text[afterText] === '(') {
     const targetEnd = linkTargetEnd(text, afterText);
     if (targetEnd !== -1) return { start: at, end: targetEnd + 1 };
   }
-  const textLabel = text.slice(open + 1, textEnd);
+  const textLabel = text.slice(open + 1, close);
   if (text[afterText] === '[') {
     const end = labelEnd(text, afterText);
     if (end !== -1) {
@@ -188,11 +140,11 @@ function linkRangeAt(text, at, labels, matches) {
 }
 
 // The cell's markup ranges: its links and images, and its code spans, as
-// markdown draws them.
+// markdown draws them. One walk keeps the scan linear in the cell's length.
 function markupRanges(text, labels) {
-  const spans = codeSpans(text);
-  const matches = bracketMatches(text, spans);
+  const runs = backtickRuns(text);
   const ranges = [];
+  const open = [];
   for (let i = 0; i < text.length;) {
     const character = text[i];
     if (character === '\\') {
@@ -200,22 +152,19 @@ function markupRanges(text, labels) {
       continue;
     }
     if (character === '`') {
-      const end = spans.get(i);
-      if (end !== undefined) {
-        ranges.push({ start: i, end });
-        i = end;
-      } else {
-        i += runLength(text, i);
-      }
+      const run = runs.get(i);
+      if (run.span) ranges.push({ start: i, end: run.end });
+      i = run.end;
       continue;
     }
-    const link = character === '[' || (character === '!' && text[i + 1] === '[')
-      ? linkRangeAt(text, i, labels, matches)
-      : null;
-    if (link !== null) {
-      ranges.push(link);
-      i = link.end;
-      continue;
+    if (character === '[') open.push(i);
+    if (character === ']') {
+      const link = open.length > 0 ? linkRangeAt(text, open.pop(), i, labels) : null;
+      if (link !== null) {
+        ranges.push(link);
+        i = link.end;
+        continue;
+      }
     }
     i++;
   }
@@ -283,10 +232,11 @@ function rowCells({ line, start }, rowIndex, labels) {
 
 // The header row is row 0 and the separator row presents no cells. A table
 // inside a fenced code block is not a markdown table, and an unclosed fence
-// covers the rest of the text.
+// covers the rest of the text. A definition may follow the table that uses it,
+// so the walk collects every label before it builds any cells.
 export function markdownTables(text) {
   const lines = linesWithStart(text);
-  const labels = definedLabels(lines);
+  const labels = new Set();
   const tables = [];
   // The opening fence of the fenced code block the walk is inside, or null.
   let opening = null;
@@ -295,15 +245,20 @@ export function markdownTables(text) {
       if (isClosingFence(lines[i].line, opening)) opening = null;
       continue;
     }
-    opening = openingFence(lines[i].line);
-    const isHeaderRow = isRow(lines[i]) && isSeparatorRow(lines[i + 1]);
-    if (!isHeaderRow) continue;
+    const fence = openingFence(lines[i].line);
+    if (fence !== null) {
+      opening = fence;
+      continue;
+    }
+    const label = definitionLabel(lines[i].line);
+    if (label !== null) labels.add(label);
+    if (!isRow(lines[i]) || !isSeparatorRow(lines[i + 1])) continue;
 
     const rows = [lines[i]];
     let j = i + 2;
     for (; isRow(lines[j]); j++) rows.push(lines[j]);
-    tables.push(rows.flatMap((row, rowIndex) => rowCells(row, rowIndex, labels)));
+    tables.push(rows);
     i = j - 1;
   }
-  return tables;
+  return tables.map((rows) => rows.flatMap((row, rowIndex) => rowCells(row, rowIndex, labels)));
 }

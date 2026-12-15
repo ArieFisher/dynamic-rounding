@@ -27,15 +27,15 @@ The plugin reads each cell of a markdown table the way the Chrome extension read
 - A currency amount, a percentage, a bracketed number, and a unit number round their digits and keep their marks.
 - A date simplifies to its year, and a number beside it in the same cell still rounds. A time stays as written.
 - An identifier shape, such as a phone number or an address, stays as written. An address is a web address, a host name or an IP address with what follows it up to the next space, or an email address, and a date inside one stays as written too.
-- A `<br>` tag (`<br>`, `<br/>`, or `<br />`, in any case) is a line break, so two years on separate lines stay as written, and each number on its own line still rounds. A value written across the tag stays as written. A `<br>` tag inside a link or inline code is no line break.
-- A number, a date, or a time inside a link or an image, its target included, or inside inline code stays as written, and the cell's other numbers round. A reference link, `[text][label]`, `[text][]`, or `[text]`, counts as a link when the reply block defines its label, as `[label]: target`.
+- A `<br>` tag (`<br>`, `<br/>`, or `<br />`, in any case) is a line break, so two years on separate lines stay as written, and each number on its own line still rounds. A value written across the tag stays as written. A `<br>` tag inside a link or a code span is no line break.
+- A number, a date, or a time inside a link or an image, its target included, or inside a code span stays as written, and the cell's other numbers round. A reference link, `[text][label]`, `[text][]`, or `[text]`, counts as a link when the reply block defines its label, as `[label]: target`.
 
-The table in the plugin test prompt below holds a currency amount, a bracketed number, a percentage, a unit number, a date, a date beside a number, a link, inline code, three IP addresses, one with a port number and one that ends in an IPv4 address, a host name, and a host name with a port number and a path that holds a date; and a cell of two years with a `<br>` tag between them.
+The table in the plugin test prompt below holds a currency amount, a bracketed number, a percentage, a unit number, a date, a date beside a number, a link, a code span, three IP addresses, one with a port number and one that ends in an IPv4 address, a host name, and a host name with a port number and a path that holds a date; and a cell of two years with a `<br>` tag between them.
 
 ## Known limits
 
 - A number that identifies a thing rounds when it has no identifier shape: an issue number, or a line number written after a word. The transcript shows "#718" as "#700" and "line 148" as "line 150". An address keeps every digit, so a port number ("example.com:8080") and a path after a host name ("example.com/users/4217") keep theirs, and so does a line number after a file name ("entry.js:148"), which has the shape of a host name.
-- A path written outside a link and outside inline code rounds its numbers unless it starts with a host name: the transcript shows docs/sprint-12/plan.md as docs/sprint-10/plan.md.
+- A path written outside a link and outside a code span rounds its numbers unless it starts with a host name: the transcript shows docs/sprint-12/plan.md as docs/sprint-10/plan.md.
 
 Turn the plugin off to read such a table as written.
 
@@ -55,9 +55,9 @@ Write this markdown table exactly as it is, with no other text:
 | Online | $52,480 | 8,120 | 0.5% | 0.04m | 2024<br>2025 | since `2024-04-11`, 52,480 at 2001:db8::8a2e:370:7334 and 64:ff9b::192.0.2.33 |
 ```
 
-The table holds five revenue figures, with a number in the header row and in two cells of the first column. The Notes column holds numbers and a date inside links and inside inline code, beside plain numbers, a date beside a number in one cell, three IP addresses, a host name, and a host name with a port number and a path that holds a date. The Updated cell of the last row holds two years with a `<br>` tag between them.
+The table holds five revenue figures, with a number in the header row and in two cells of the first column. The Notes column holds numbers and a date inside links and inside a code span, beside plain numbers, a date beside a number in one cell, three IP addresses, a host name, and a host name with a port number and a path that holds a date. The Updated cell of the last row holds two years with a `<br>` tag between them.
 
-Run `/simplify-data`. Expect the status entry to show, the columns to stay aligned, and the table to hold these values. Every number and date inside a link or inline code keeps its digits, and so does every number and date inside an address:
+Run `/simplify-data`. Expect the status entry to show, the columns to stay aligned, and the table to hold these values. Every number and date inside a link or a code span keeps its digits, and so does every number and date inside an address:
 
 ```text
 | Region | Revenue 2024 | Change | Share | Costs | Updated | Notes |
