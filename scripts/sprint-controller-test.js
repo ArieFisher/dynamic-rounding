@@ -782,13 +782,14 @@ for (const [name, text, expected] of USAGE_LIMIT_FILE_CASES) {
 // stats file the record step leaves, or null for none. The start mark sits
 // three minutes before the time the date stub prints.
 const recordStats = workflowStep('Record the session\'s figures');
+const recordEnv = (agent, maxTurns = '80') => ({ AGENT: agent, MAX_TURNS: maxTurns, PROVIDER: 'deepinfra', LLM: 'm', EFFORT: 'high' });
+// The opencode stub prints stats.json, opencode's statistics reply, when the
+// row holds one.
+const marked = (files) => ({ 'session-start-ms': '1000000\n', 'bin/date': `#!/bin/sh\necho ${1000000 + 3 * MINUTE}\n`,
+  'bin/opencode': '#!/bin/sh\ncat "$RUNNER_TEMP/stats.json"\n', ...files });
 if (!recordStats) {
   fail('session workflow stats step: found', 'no step of that name with a run script');
 } else {
-  // The opencode stub prints stats.json, opencode's statistics reply, when
-  // the row holds one.
-  const marked = (files) => ({ 'session-start-ms': '1000000\n', 'bin/date': `#!/bin/sh\necho ${1000000 + 3 * MINUTE}\n`,
-    'bin/opencode': '#!/bin/sh\ncat "$RUNNER_TEMP/stats.json"\n', ...files });
   const claudeResult = (fields) => JSON.stringify({ type: 'result', subtype: 'success', num_turns: 4, duration_ms: 9000, ...fields });
   const claudeInit = (model = 'claude-opus-5-5') => JSON.stringify({ type: 'system', subtype: 'init', model });
   const claudeOutput = (...results) => [claudeInit(), ...results].join('\n');
@@ -830,7 +831,7 @@ if (!recordStats) {
     ['no opencode output: no stats', 'opencode', {}, '80', null],
   ];
   for (const [name, agent, files, maxTurns, expected] of STATS_CASES) {
-    const { left } = runStep(recordStats, marked(files), { AGENT: agent, MAX_TURNS: maxTurns, PROVIDER: 'deepinfra', LLM: 'm', EFFORT: 'high' });
+    const { left } = runStep(recordStats, marked(files), recordEnv(agent, maxTurns));
     expectEqual(name, left['session-stats.json'] ? JSON.parse(left['session-stats.json']) : null, expected);
   }
 
@@ -860,12 +861,12 @@ if (!recordStats) {
   const usageOf = (stats) => stats && figures(stats.input, stats.output, stats.cache_read, stats.cache_write, stats.cost);
   for (const [name, agent, printed, expected] of USAGE_CASES) {
     const files = agent === 'claude' ? { 'session.jsonl': printed } : { 'session.jsonl': steps(1), 'stats.json': printed };
-    const { left } = runStep(recordStats, marked(files), { AGENT: agent, MAX_TURNS: '80', PROVIDER: 'deepinfra', LLM: 'm', EFFORT: 'high' });
+    const { left } = runStep(recordStats, marked(files), recordEnv(agent));
     expectEqual(name, usageOf(left['session-stats.json'] ? JSON.parse(left['session-stats.json']) : null), expected);
   }
 
   expectEqual('no start mark: no stats',
-    runStep(recordStats, { 'session.jsonl': steps(3) }, { AGENT: 'opencode', MAX_TURNS: '80', PROVIDER: 'deepinfra', LLM: 'm', EFFORT: 'high' }).left, {});
+    runStep(recordStats, { 'session.jsonl': steps(3) }, recordEnv('opencode')).left, {});
   const ranSession = runStep(workflowStep('Run the session on Claude Code') || '', { 'prompt.md': 'p', 'bin/claude': '#!/bin/bash\n' },
     { AGENT: 'claude', MAX_TURNS: '80', LLM: 'm', EFFORT: 'high' }, ['session-start-ms']);
   expectEqual('run step: writes the start mark the record step reads', Boolean(ranSession.kept['session-start-ms']), true);
@@ -892,7 +893,7 @@ if (recordStats) {
       `[write] ${`{"text":"${'x'.repeat(400)}"}`.slice(0, 300)}\n`],
   ];
   for (const [name, agent, lines, expected] of SESSION_OUTPUT_CASES) {
-    const ran = runStep(recordStats, { 'session-start-ms': '1\n', 'session.jsonl': lines.join('\n'), 'bin/opencode': '#!/bin/sh\n' }, { AGENT: agent, MAX_TURNS: '80', PROVIDER: 'deepinfra', LLM: 'm', EFFORT: 'high' }, ['session-output.txt']);
+    const ran = runStep(recordStats, marked({ 'session.jsonl': lines.join('\n') }), recordEnv(agent), ['session-output.txt']);
     expectEqual(name, ran.kept['session-output.txt'], expected);
   }
 }

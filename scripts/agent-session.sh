@@ -136,63 +136,65 @@ run_opencode() {
 # The turns count every session leg, and the session stopped at the turn cap
 # when one leg did. The effort is the one the run command passed. The models
 # list every model the session ran on, subagents included, and the model is
-# the session's main model alone: on Claude Code, the model of its first
-# init line, which held the full model ID, "claude-opus-5-5", for a run
-# passed "opus" in a local stream-json run of Claude Code 2.1.347 on
-# 2026-12-15; on opencode, the provider and LLM the run command passed.
-# The tokens and cost cover the whole session, its helper sessions included,
-# a figure the agent did not report as null. Claude Code: the modelUsage of
-# its last result that holds one, the same total on every result of a run,
-# helper sessions included, as Claude Code's cost tracking documentation
-# states and a local stream-json run on 2026-12-15 showed. opencode: its usage
-# statistics for the day, which on a runner set up for one session hold that
-# session alone, read in opencode 2.5.1's command help on 2026-12-15. A run on
-# 2026-12-15 held the tokens in a nested object and the cost at the top level;
-# a shape the command does not match leaves its figures null. The command
-# reads them before a diagnosis reply runs, so they leave the reply out.
+# the session's main model alone. The tokens and cost cover the whole
+# session, its helper sessions included, and a figure the agent did not
+# report is null. The filter skips a line that is not JSON, and output with
+# no result or step line leaves no stats, as a session that stops before its
+# first one has no count to show.
 # Claude Code prints one result per session leg: its num_turns counts the
 # leg's turns, its subtype marks a stop at the cap, and its modelUsage names
-# the models it ran. How found: the result schema text in Claude Code
-# 2.1.346, which numbers each result of a run and states that num_turns
-# counts the model round trips within one turn; and the json result of a run
-# on 2026-12-11, the eighth of its run, which held 3 turns and 25 seconds for
-# a 14-minute session step. Not checked in a stream-json run. opencode prints
-# one line per event and no totals: each step ends with a step_finish line,
-# and a background_wait line ends a session leg. A leg that reaches the step
-# limit ends with no line that marks it: its last step ends on a tool call,
-# where a session that ends by itself on its last allowed step ends on the
-# reason stop. opencode counts the step limit again in each leg: in two runs
-# on 2026-12-11, at a limit of 120, the main session took 155 and 146 steps,
-# and no leg passed 120. opencode's documentation was not read for this. The
-# filter skips a line that is not JSON, and output with no result or step
-# line leaves no stats, as a session that stops before its first one has no
-# count to show.
+# the models it ran, with their tokens and cost. How found: the result schema
+# text in Claude Code 2.1.346, which numbers each result of a run and states
+# that num_turns counts the model round trips within one turn; and the json
+# result of a run on 2026-12-11, the eighth of its run, which held 3 turns
+# and 25 seconds for a 14-minute session step. Not checked in a stream-json
+# run. The modelUsage holds the same total on every result of a run, helper
+# sessions included, as Claude Code's cost tracking documentation states and
+# a local stream-json run on 2026-12-15 showed, so the command reads the last
+# result that holds one. The main model is the model of the first init line,
+# which held the full model ID, "claude-opus-5-5", for a run passed "opus" in
+# a local stream-json run of Claude Code 2.1.347 on 2026-12-15.
+# opencode prints one line per event and no totals: each step ends with a
+# step_finish line, and a background_wait line ends a session leg. A leg that
+# reaches the step limit ends with no line that marks it: its last step ends
+# on a tool call, where a session that ends by itself on its last allowed
+# step ends on the reason stop. opencode counts the step limit again in each
+# leg: in two runs on 2026-12-11, at a limit of 120, the main session took
+# 155 and 146 steps, and no leg passed 120. opencode's documentation was not
+# read for this. The main model is the provider and LLM the run command
+# passed. The tokens and cost come from opencode's usage statistics for the
+# day, which on a runner set up for one session hold that session alone, read
+# in opencode 2.5.1's command help on 2026-12-15. A run on 2026-12-15 held
+# the tokens in a nested object and the cost at the top level; a shape the
+# command does not match leaves its figures null. The command reads them
+# before a diagnosis reply runs, so they leave the reply out. They come from
+# a local database, so the command waits at most 30 seconds for them
+# (estimate), and at the cap the figures are null.
 # The command also writes the session's text and tool calls of its main
 # thread, one line each, the tool's input cut at 300 characters, to
 # session-output.txt, which the diagnosis prompt step reads, so each agent's
 # output format is read here alone.
 record() {
-  local stats="$1" start="$RUNNER_TEMP/session-start-ms" usage="$RUNNER_TEMP/usage-stats.json" end
+  local stats="$1" start="$RUNNER_TEMP/session-start-ms" end usage=""
   [ -f "$start" ] || return 0
   end=$(date +%s%3N)
-  : > "$usage"
-  if [ "$AGENT" = opencode ]; then opencode stats --standalone --days 0 --cost --json > "$usage" || true; fi
+  if [ "$AGENT" = opencode ]; then usage=$(timeout 30 opencode stats --standalone --days 0 --cost --json) || usage=""; fi
   # The subshell keeps a failed expansion in the figures from ending the
   # command before it writes session-output.txt.
   ( jq -nRc --arg agent "$AGENT" --argjson max "$MAX_TURNS" --argjson ms "$(( end - $(cat "$start") ))" \
-    --arg model "$PROVIDER/$LLM" --arg effort "$EFFORT" --rawfile usage "$usage" '
+    --arg model "$PROVIDER/$LLM" --arg effort "$EFFORT" --arg usage "$usage" '
     [inputs | fromjson? | objects] as $lines
     | if $agent == "claude" then
         ($lines | map(select(.type == "result"))) as $results
         | select($results != [])
         | ($results | map(select(.modelUsage)) | last | [.modelUsage[]?]) as $perModel
-        | def sum(key): if $perModel == [] then null else $perModel | map(.[key] // 0) | add end;
+        | def sum(key): $perModel | map(.[key] // 0) | add;
         { turns: ($results | map(.num_turns // 0) | add),
           capped: any($results[]; .subtype == "error_max_turns"),
           models: ($results | map(.modelUsage // {} | keys[]) | unique),
           model: (first($lines[] | select(.type == "system" and .subtype == "init") | .model) // null),
-          tokens: { input: sum("inputTokens"), output: sum("outputTokens"),
-                    cache_read: sum("cacheReadInputTokens"), cache_write: sum("cacheCreationInputTokens") },
+          input: sum("inputTokens"), output: sum("outputTokens"),
+          cache_read: sum("cacheReadInputTokens"), cache_write: sum("cacheCreationInputTokens"),
           cost: ([$perModel[].costUSD | numbers] | add) }
       else
         (reduce ($lines[] | select(.type == "step_finish" or .type == "background_wait")) as $line ([[]];
@@ -205,12 +207,12 @@ record() {
             capped: any($legs[]; length >= $max and .[-1].part.reason == "tool-calls"),
             models: [$model],
             model: $model,
-            tokens: { input: $found.input, output: $found.output,
-                      cache_read: ($found.cache.read? // null), cache_write: ($found.cache.write? // null) },
+            input: $found.input, output: $found.output,
+            cache_read: ($found.cache.read? // null), cache_write: ($found.cache.write? // null),
             cost: (($reply | .cost? | numbers) // null) }
       end
     | { subtype: (if .capped then "error_max_turns" else "success" end), num_turns: .turns,
-        duration_ms: $ms, models, model, effort: $effort } + .tokens + { cost }' \
+        duration_ms: $ms, models, model, effort: $effort, input, output, cache_read, cache_write, cost }' \
     "$RUNNER_TEMP/session.jsonl" 2>/dev/null > "$stats" ) || rm -f "$stats"
   [ -s "$stats" ] || rm -f "$stats"
   if [ "$AGENT" = claude ]; then
