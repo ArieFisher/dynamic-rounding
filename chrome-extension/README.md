@@ -20,7 +20,7 @@ The table pillbox sits over the table's top-right corner and follows it through 
 
 The table pillbox sits in the page body, outside the page's own markup, because an element added inside a framework-built page's markup can crash the page on its next redraw, the same reason every cell write is a patch. A page area therefore cannot cut the table pillbox off, and the hiding rule above does that job.
 
-A table inside a modal dialog shows no table pillbox the user can press while the dialog is open. The browser draws a modal dialog in its top layer, above the page body where the table pillbox sits, as [MDN's top layer entry](https://developer.mozilla.org/en-US/docs/Glossary/Top_layer) states, so the dialog covers the table pillbox. The right-click menu reaches such a table.
+A table inside a `<dialog>` element the page opens with `showModal()` shows no table pillbox the user can press while the dialog is open. The browser draws such a dialog and its backdrop in its top layer, above the page body where the table pillbox sits, as [MDN's top layer entry](https://developer.mozilla.org/en-US/docs/Glossary/Top_layer) states, so the backdrop covers the table pillbox. The right-click menu reaches such a table.
 
 ## The sidebar serves one tab
 
