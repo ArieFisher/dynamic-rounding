@@ -857,6 +857,86 @@
     ]
   },
   {
+    "description": "Whole-number snap: a result of 10 or more in size is a whole number, half up, on a fractional offset and on an integer offset",
+    "cases": [
+      {
+        "input": 603.84,
+        "params": {
+          "offset_top": -1.75
+        },
+        "expected": 608
+      },
+      {
+        "input": -603.84,
+        "params": {
+          "offset_top": -1.75
+        },
+        "expected": -608
+      },
+      {
+        "input": 12.34,
+        "params": {
+          "offset_top": -2
+        },
+        "expected": 12
+      },
+      {
+        "input": 12.3,
+        "params": {
+          "offset_top": -1.5
+        },
+        "expected": 13
+      },
+      {
+        "input": 1234.5678,
+        "params": {
+          "offset_top": -4
+        },
+        "expected": 1235
+      }
+    ]
+  },
+  {
+    "description": "Exact ties round up at every size: just below 2 to the 24th power, at it, and above it, on a positive and a negative value",
+    "cases": [
+      {
+        "input": 16777215.5,
+        "params": {
+          "offset_top": -7
+        },
+        "expected": 16777216
+      },
+      {
+        "input": 16777216.5,
+        "params": {
+          "offset_top": -7
+        },
+        "expected": 16777217
+      },
+      {
+        "input": -16777216.5,
+        "params": {
+          "offset_top": -7
+        },
+        "expected": -16777217
+      },
+      {
+        "input": 1234567890.5,
+        "params": {
+          "offset_top": -9
+        },
+        "expected": 1234567891
+      },
+      {
+        "input": -1234567890.5,
+        "params": {
+          "offset_top": -9
+        },
+        "expected": -1234567891
+      }
+    ]
+  },
+  {
     "description": "Symbol-only and separator-only strings pass through unchanged (cleaned-to-empty guard)",
     "cases": [
       {

@@ -44,7 +44,7 @@ const DR_MODEL = (function () {
     const changed = !sameLensMetrics(activeLensMetrics, metrics);
     activeLensMetrics = copyLensMetrics(metrics);
     if (publishes && changed) {
-      DR_BUS.publish('state:lensMetricsChanged', { lensMetrics: copyLensMetrics(metrics) });
+      DR_BUS.publish('state:lensMetricsChanged', {});
     }
   }
 

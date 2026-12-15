@@ -1798,8 +1798,8 @@ function cleanupPass1Tables(tables) {
 // Helper: build a minimal ARIA grid element (div with role="grid" or role="table")
 // with a proper classList and the querySelectorAll('table') that returns a given
 // list of embedded table stubs.  Also provides a real row/cell structure so that
-// isDataTable() → GridAdapter.getRows() returns numeric data rows, making
-// registerDataTable() proceed past the isDataTable guard.
+// isDataTable() → GridAdapter.getRows() returns numeric data rows, so the
+// grid passes the data test.
 //
 function makeAriaGrid(embeddedTables) {
   const classes = new Set();

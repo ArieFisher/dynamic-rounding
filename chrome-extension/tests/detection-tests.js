@@ -1317,34 +1317,34 @@ const consistentCellCountStepPasses = (children) =>
     findTargetTable(noNumber.children[0].children[0], { isRegistered: () => false }), null);
 })();
 
-// --- an empty nomination falls through to the geometry probe ---
+// --- a grid the geometry probe qualifies and the data test fails gives no target ---
 //
 // The two cases above resolve nothing because the geometry probe rejects them
-// as well, so they say nothing about which step produced the null. This case
-// separates the two steps: six rows of one numeric cell each fail the data
-// test at the two-cell gate, which leaves the nomination empty, and clear the
-// geometry probe's steps (six children holding the same count of children, a
-// flex display, a numeric cell, and a grid role that skips the alignment
-// step). The route therefore has to hand the element on rather than end the
-// resolution, and the layout counter records the probe producing the answer.
+// as well. Six rows of one numeric cell each clear the geometry probe's steps
+// (six children holding the same count of children, a flex display, a numeric
+// cell, and either a grid role or first cells that line up) and fail the data
+// test at the two-cell gate. The layout counter records that the resolution
+// reached the geometry probe, so the null comes from the data test on the
+// probe's element.
 
-(function rightClickRegisters_anEmptyNominationFallsThroughToTheGeometryProbe() {
-  const nest = makeRoleBearingNest(
-    [0, 1, 2, 3, 4, 5].map((i) => makeDgRow(i, ['4,281,905'])));
-  const styleProbe = makeCountingStyleProbe();
-
-  eq('data test: a nest of six one-cell rows fails',
-    isDataTable(nest), false);
-
-  const result = findTargetTable(nest.children[0].children[0],
-    { isRegistered: () => false, styleProbe });
-
-  eq('findTargetTable: an empty nomination falls through and the probe resolves the nest',
-    result !== null && result.handle === nest, true);
-  eq('findTargetTable: the fall-through resolution returns isNew',
-    result !== null && result.isNew, true);
-  eq('findTargetTable: the fall-through resolution reads layout, so the geometry probe produced it',
-    styleProbe.layoutReads > 0, true);
+(function rightClickTarget_aGridThatPassesTheGeometryProbeAndFailsTheDataTestGivesNoTarget() {
+  const sixOneCellRows = () => [0, 1, 2, 3, 4, 5].map((i) => makeDgRow(i, ['4,281,905']));
+  const cases = [
+    { name: 'an unmarked grid', grid: makeDgNode('DIV', 'plain-host', null, sixOneCellRows()) },
+    { name: 'a grid with the grid role', grid: makeRoleBearingNest(sixOneCellRows()) },
+  ];
+  for (const { name, grid } of cases) {
+    const styleProbe = makeCountingStyleProbe();
+    eq(`right-click target: ${name} of six one-cell rows passes the geometry probe`,
+      looksLikeGrid(grid, { styleProbe }), true);
+    eq(`right-click target: ${name} of six one-cell rows fails the data test`,
+      isDataTable(grid), false);
+    const probeAtClick = makeCountingStyleProbe();
+    eq(`right-click target: a click in ${name} of six one-cell rows gives no target`,
+      findTargetTable(grid.children[0].children[0], { isRegistered: () => false, styleProbe: probeAtClick }) === null, true);
+    eq(`right-click target: a click in ${name} of six one-cell rows reaches the geometry probe`,
+      probeAtClick.layoutReads > 0, true);
+  }
 })();
 
 // --- a click inside a registered table resolves it with isNew false ---
@@ -2626,15 +2626,16 @@ const EXPECTED_DETECTION_SETTINGS = {
         Object.assign(makeEl(badWidthRows), { className: '' }), { styleProbe: gridStyleProbe });
 
       // --- gridWalkDepthCap (findTargetTable's geometry probe): a
-      // 20-deep ancestor chain, every ancestor a looksLikeGrid match, is
-      // bounded to the 15th ancestor (label 14, zero-indexed) ---
+      // 20-deep ancestor chain, every ancestor a looksLikeGrid match that
+      // passes the data test, is bounded to the 15th ancestor (label 14,
+      // zero-indexed) ---
       function makeAncestor(label) {
         return {
           label,
           className: '',
           getAttribute: () => null,
           nodeType: DR_TABLE_ELEMENT_NODE,
-          children: uniformRows(),
+          children: [0, 1, 2, 3, 4].map(() => makeRow('row', [makeCell('1', 100), makeCell('2', 100)])),
           parentElement: null,
         };
       }
