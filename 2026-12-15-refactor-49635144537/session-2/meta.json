@@ -1,8 +1,0 @@
-{
-  "index": 2,
-  "agent": "claude",
-  "llm": "sonnet",
-  "provider": "anthropic",
-  "effort": "medium",
-  "subagent_effort": "medium"
-}
