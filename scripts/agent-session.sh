@@ -187,11 +187,11 @@ record() {
     | if $agent == "claude" then
         ($lines | map(select(.type == "result"))) as $results
         | select($results != [])
-        | ($results | map(select(.modelUsage)) | last | [.modelUsage[]?]) as $perModel
-        | def sum(key): $perModel | map(.[key] // 0) | add;
+        | ($results | map(select(.modelUsage)) | last | [.modelUsage[]? | objects]) as $perModel
+        | def sum(key): $perModel | map((.[key] | numbers) // 0) | add;
         { turns: ($results | map(.num_turns // 0) | add),
           capped: any($results[]; .subtype == "error_max_turns"),
-          models: ($results | map(.modelUsage // {} | keys[]) | unique),
+          models: ($results | map(.modelUsage | objects | keys[]) | unique),
           model: (first($lines[] | select(.type == "system" and .subtype == "init") | .model) // null),
           input: sum("inputTokens"), output: sum("outputTokens"),
           cache_read: sum("cacheReadInputTokens"), cache_write: sum("cacheCreationInputTokens"),

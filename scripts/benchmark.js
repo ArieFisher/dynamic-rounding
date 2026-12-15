@@ -216,6 +216,8 @@ const orUnread = (value, text) => (Number.isFinite(value) ? text(value) : 'unrea
 const number = (n) => orUnread(n, (v) => Math.round(v).toLocaleString('en-US'));
 const markdownTable = (header, rows) => [`| ${header.join(' | ')} |`, `|${' --- |'.repeat(header.length)}`, ...rows.map((cells) => `| ${cells.join(' | ')} |`)];
 
+const seconds = (stats) => (Number.isFinite(stats.duration_ms) ? stats.duration_ms / 1000 : null);
+
 // A session's new input tokens: the input tokens its provider did not read
 // from its cache, which is its input plus its cache writes. Claude Code counts
 // text it caches as a cache write. DeepInfra reports no cache writes, as its
@@ -234,12 +236,12 @@ function figures(sessions) {
     lines.map(([label, measure, value]) => [label, ...groups.map((g) => spread(g.rows.map(value), measure))]));
   const sessionRows = rows.map(({ meta, stats, a, b, model, tableRow }) => [
     meta.index, tableRow.name, model, tableRow.providerName, meta.effort, meta.subagent_effort || 'default',
-    orUnread(stats.duration_ms / 1000, (s) => MEASURES.time.text(s, s)), Number.isInteger(stats.num_turns) ? `${stats.num_turns}${capText(stats)}` : 'unread',
+    orUnread(seconds(stats), (s) => MEASURES.time.text(s, s)), Number.isInteger(stats.num_turns) ? `${stats.num_turns}${capText(stats)}` : 'unread',
     orUnread(stats.cost, MEASURES.cost.text), orUnread(a, (v) => `${v} / ${b}`),
     number(newInput(stats)), number(stats.output), number(stats.cache_read),
   ]);
   return ['## Cost', '', ...summary([
-    ['Time', 'time', (r) => r.stats.duration_ms / 1000],
+    ['Time', 'time', (r) => seconds(r.stats)],
     ['Cost at list prices', 'cost', (r) => r.stats.cost],
   ]), '', '## Benefit', '', ...summary([
     ['A findings (no decision needed)', 'count', (r) => r.a],

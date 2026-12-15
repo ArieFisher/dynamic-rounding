@@ -850,6 +850,8 @@ if (!recordStats) {
     ['Claude Code, a later result with no models: the last result that holds them', 'claude',
       [usageResult({ a: { inputTokens: 5 } }), claudeResult()].join('\n'), figures(5, 0, 0, 0)],
     ['Claude Code, no models: null', 'claude', usageResult({}), figures()],
+    ['Claude Code, a model that is not an object and a count as text: both left out', 'claude',
+      usageResult({ a: 5, b: { inputTokens: '12', outputTokens: 3, costUSD: 1 } }), figures(0, 3, 0, 0, 1)],
     ['Claude Code, no result: no stats', 'claude', claudeInit(), null],
     ['opencode, tokens at the top: read, with the cost', 'opencode', JSON.stringify({ input: 5, output: 6, cache: { read: 7, write: 8 }, cost: 0.14 }),
       figures(5, 6, 7, 8, 0.14)],
@@ -857,10 +859,12 @@ if (!recordStats) {
       JSON.stringify({ totals: { tokens: { input: 1, output: 2 } }, later: { input: 3, output: 4 } }), figures(1, 2)],
     ['opencode, no token counts: tokens null, the cost read', 'opencode', JSON.stringify({ days: [{ input: 'x' }], cost: 1 }), figures(null, null, null, null, 1)],
     ['opencode, reply not JSON: null', 'opencode', 'not json', figures()],
+    ['opencode, statistics command failing after part of a reply: null', 'opencode', null, figures()],
   ];
   const usageOf = (stats) => stats && figures(stats.input, stats.output, stats.cache_read, stats.cache_write, stats.cost);
   for (const [name, agent, printed, expected] of USAGE_CASES) {
-    const files = agent === 'claude' ? { 'session.jsonl': printed } : { 'session.jsonl': steps(1), 'stats.json': printed };
+    const failing = { 'bin/opencode': '#!/bin/sh\nprintf \'{"input": 1,\'\nexit 1\n' };
+    const files = agent === 'claude' ? { 'session.jsonl': printed } : { 'session.jsonl': steps(1), ...(printed === null ? failing : { 'stats.json': printed }) };
     const { left } = runStep(recordStats, marked(files), recordEnv(agent));
     expectEqual(name, usageOf(left['session-stats.json'] ? JSON.parse(left['session-stats.json']) : null), expected);
   }
