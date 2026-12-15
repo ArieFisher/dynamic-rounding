@@ -179,7 +179,7 @@ function costOf(usage) {
 function findingsOf(output) {
   const lines = [...(output || '').matchAll(/^Findings: A (\d+), B (\d+)[ \t]*$/gm)];
   if (!lines.length) return { a: null, b: null };
-  const [, a, b] = lines[lines.length - 1];
+  const [, a, b] = lines.at(-1);
   return { a: Number(a), b: Number(b) };
 }
 
@@ -273,7 +273,7 @@ function figures(sessions) {
   const sessionRows = rows.map(({ meta, stats, tokens, cost, a, b, model, tableRow }) => [
     meta.index, tableRow.name, model, tableRow.providerName, meta.effort, meta.subagent_effort || 'default',
     orUnread(stats.duration_ms, durationText), Number.isInteger(stats.num_turns) ? `${stats.num_turns}${capText(stats)}` : 'unread',
-    orUnread(cost, MEASURES.cost.text), orUnread(a, () => `${a} / ${b}`),
+    orUnread(cost, MEASURES.cost.text), orUnread(a, (v) => `${v} / ${b}`),
     number(newInput(tokens)), number(tokens.output), number(tokens.cache_read),
   ]);
   return ['## Cost', '', ...summary([
