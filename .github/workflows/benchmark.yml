@@ -1,0 +1,241 @@
+name: Benchmark
+
+# A person starts a benchmark by hand: one skill on a list of files, one
+# headless session for each entry of the runs input, each on its own runner.
+# The header comment of scripts/benchmark.js holds what each session runs on.
+# A Claude Code session then compares the sessions, and a last job commits
+# every session's output, the figures, and the comparison to the
+# benchmark-results branch, which never merges. The sessions publish nothing
+# else: no push, no pull request, no issue.
+run-name: benchmark ${{ inputs.skill }} on ${{ inputs.runs }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      skill:
+        description: Skill folder name under .agents/skills/
+        required: true
+        default: refactor
+      files:
+        description: Files the skill runs on, separated by spaces
+        required: true
+      runs:
+        description: One agent for each session, separated by spaces (claude or opencode)
+        required: true
+        default: claude opencode
+      claude_effort:
+        description: Effort of Claude Code sessions and their subagents; empty for the agent table's
+        required: false
+        default: ''
+      opencode_effort:
+        description: Effort of opencode sessions and their subagents; empty for the agent table's
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+env:
+  SKILL: ${{ inputs.skill }}
+  FILES: ${{ inputs.files }}
+  RUNS: ${{ inputs.runs }}
+  CLAUDE_EFFORT: ${{ inputs.claude_effort }}
+  OPENCODE_EFFORT: ${{ inputs.opencode_effort }}
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .tool-versions
+
+      - name: Read the sessions
+        id: plan
+        run: node scripts/benchmark.js --plan >> "$GITHUB_OUTPUT"
+
+  # Each session job reads the sprint-session environment, which serves only
+  # runs on main, and only the run step of its own agent receives that
+  # agent's key, as in the sprint session workflow. The design document's
+  # guardrail table holds the reason for 60 minutes.
+  session:
+    needs: plan
+    runs-on: ubuntu-latest
+    environment: sprint-session
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        session: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    env:
+      AGENT: ${{ matrix.session.agent }}
+      LLM: ${{ matrix.session.llm }}
+      PROVIDER: ${{ matrix.session.provider }}
+      EFFORT: ${{ matrix.session.effort }}
+      MAX_TURNS: ${{ matrix.session.max_turns }}
+      SESSION: ${{ toJSON(matrix.session) }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .tool-versions
+
+      - name: Prepare the session
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          cp scripts/agent-session.sh "$RUNNER_TEMP/agent-session.sh"
+          OUT="$RUNNER_TEMP/benchmark-out"
+          mkdir -p "$OUT"
+          echo "OUT=$OUT" >> "$GITHUB_ENV"
+          printf '%s\n' "$SESSION" > "$OUT/meta.json"
+          node scripts/benchmark.js --prompt "$OUT" > "$RUNNER_TEMP/prompt.md"
+          bash "$RUNNER_TEMP/agent-session.sh" author "$OWNER"
+
+      - name: Install the agent
+        run: bash "$RUNNER_TEMP/agent-session.sh" install
+
+      - name: Mark the session's start
+        run: date +%s%3N > "$RUNNER_TEMP/session-start-ms"
+
+      # An effort the benchmark sets reaches Claude Code's subagents through
+      # CLAUDE_CODE_SUBAGENT_EFFORT, which Claude Code's environment variable
+      # documentation, read on 2026-12-15, lists as the default effort of
+      # every subagent; with none set, a subagent on the session's LLM runs
+      # at the session's effort, as its subagent documentation states.
+      # opencode sends the runner configuration's effort with every request
+      # for the LLM, subagents included, as the research note on opencode
+      # sprint sessions records.
+      - name: Run the session on Claude Code
+        if: matrix.session.agent == 'claude'
+        continue-on-error: true
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          SUBAGENT_EFFORT: ${{ matrix.session.subagent_effort }}
+        run: |
+          if [ -n "$SUBAGENT_EFFORT" ]; then export CLAUDE_CODE_SUBAGENT_EFFORT="$SUBAGENT_EFFORT"; fi
+          bash "$RUNNER_TEMP/agent-session.sh" run
+
+      - name: Run the session on opencode
+        if: matrix.session.agent == 'opencode'
+        continue-on-error: true
+        env:
+          DEEPINFRA_API_KEY: ${{ secrets.DEEPINFRA_API_KEY }}
+        run: bash "$RUNNER_TEMP/agent-session.sh" run
+
+      # The upload holds the session's main thread, its figures, and its
+      # changes against main, and leaves out the event stream, which holds
+      # every tool result.
+      - name: Record the session's figures and changes
+        if: ${{ !cancelled() }}
+        run: |
+          bash "$RUNNER_TEMP/agent-session.sh" record "$OUT/session-stats.json"
+          bash "$RUNNER_TEMP/agent-session.sh" usage "$OUT/usage.json"
+          cp "$RUNNER_TEMP/session-output.txt" "$OUT/" 2>/dev/null || true
+          git add --all --intent-to-add
+          git diff origin/main > "$OUT/changes.diff"
+
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: session-${{ matrix.session.index }}
+          path: ${{ runner.temp }}/benchmark-out
+
+  # The comparison runs on the agent table's planning row for Claude Code,
+  # with no tools: its prompt holds every session's output and changes.
+  compare:
+    needs: [plan, session]
+    if: ${{ !cancelled() && needs.plan.result == 'success' }}
+    runs-on: ubuntu-latest
+    environment: sprint-session
+    timeout-minutes: 20
+    env:
+      AGENT: claude
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .tool-versions
+
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: session-*
+          path: ${{ runner.temp }}/sessions
+
+      - name: Prepare the comparison
+        run: |
+          cp scripts/agent-session.sh "$RUNNER_TEMP/agent-session.sh"
+          node scripts/sprint-controller.js --agent-table replan claude >> "$GITHUB_ENV"
+          mkdir -p "$RUNNER_TEMP/comparison"
+          node scripts/benchmark.js --figures "$RUNNER_TEMP/sessions" > "$RUNNER_TEMP/comparison/figures.md"
+          node scripts/benchmark.js --compare "$RUNNER_TEMP/sessions" > "$RUNNER_TEMP/compare-prompt.md"
+
+      - name: Install Claude Code
+        run: bash "$RUNNER_TEMP/agent-session.sh" install
+
+      - name: Compare the sessions
+        continue-on-error: true
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        run: bash "$RUNNER_TEMP/agent-session.sh" reply "$RUNNER_TEMP/compare-prompt.md" "$RUNNER_TEMP/comparison/comparison.md"
+
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: comparison
+          path: ${{ runner.temp }}/comparison
+
+  # No model runs in this job, the one job with a write token.
+  publish:
+    needs: [plan, session, compare]
+    if: ${{ !cancelled() && needs.plan.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: scripts/commit-to-branch.sh
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      - uses: actions/download-artifact@v8
+        with:
+          path: ${{ runner.temp }}/results
+
+      - name: Commit the results to the results branch
+        env:
+          TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          {
+            echo "# Benchmark $GITHUB_RUN_ID"
+            echo
+            echo "- Skill: $SKILL"
+            echo "- Files: $FILES"
+            echo "- Runs: $RUNS"
+            echo "- Claude Code effort: ${CLAUDE_EFFORT:-agent table}"
+            echo "- opencode effort: ${OPENCODE_EFFORT:-agent table}"
+            echo "- Workflow run: $RUN_URL"
+          } > "$RUNNER_TEMP/results/README.md"
+          bash scripts/commit-to-branch.sh benchmark-results "Benchmark $GITHUB_RUN_ID" \
+            "$RUNNER_TEMP/results" "$(date -u +%Y-%m-%d)-$SKILL-$GITHUB_RUN_ID"

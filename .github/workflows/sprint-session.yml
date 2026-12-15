@@ -323,31 +323,23 @@ jobs:
           } > "$RUNNER_TEMP/diagnosis-prompt.md"
           echo "prompt=true" >> "$GITHUB_OUTPUT"
 
-      # Claude Code's command reference, read on 2026-12-14, holds that
-      # --tools "" turns off every built-in tool, and its headless
-      # documentation that print mode reads standard input beside the
-      # prompt.
+      # The comment on the reply command in scripts/agent-session.sh holds
+      # how each agent replies with no tools.
       - name: Diagnose the session on Claude Code
         if: ${{ !cancelled() && steps.diagnose.outputs.prompt == 'true' && inputs.agent == 'claude' }}
         continue-on-error: true
         timeout-minutes: 10
         env:
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-        run: |
-          claude -p "Follow the instructions in the input." --model "$LLM" --effort "$EFFORT" --tools "" --output-format json \
-            < "$RUNNER_TEMP/diagnosis-prompt.md" | jq -r '.result // empty' > "$RUNNER_TEMP/diagnosis-reply.md"
+        run: bash "$RUNNER_TEMP/agent-session.sh" reply "$RUNNER_TEMP/diagnosis-prompt.md" "$RUNNER_TEMP/diagnosis-reply.md"
 
-      # With no message argument, opencode's run command reads the message
-      # from standard input in full, as its source at version 2.5.1 holds.
       - name: Diagnose the session on opencode
         if: ${{ !cancelled() && steps.diagnose.outputs.prompt == 'true' && inputs.agent == 'opencode' }}
         continue-on-error: true
         timeout-minutes: 10
         env:
           DEEPINFRA_API_KEY: ${{ secrets.DEEPINFRA_API_KEY }}
-        run: |
-          opencode run --standalone --archived --agent diagnose --model "$PROVIDER/$LLM" --format json < "$RUNNER_TEMP/diagnosis-prompt.md" |
-            jq -rR 'fromjson? | objects | select(.type == "text") | .part.text' > "$RUNNER_TEMP/diagnosis-reply.md"
+        run: bash "$RUNNER_TEMP/agent-session.sh" reply "$RUNNER_TEMP/diagnosis-prompt.md" "$RUNNER_TEMP/diagnosis-reply.md"
 
       # The output folder carries the diagnosis to the next try, which the
       # gather step gives it, and to the retrospective session. A replan
@@ -498,7 +490,7 @@ jobs:
           PROTECTED=(.github/ .claude/ .agents/ .agent/ opencode.json opencode.jsonc .opencode/
             scripts/command-guard.sh scripts/sprint-controller.js scripts/sprint-plan.js
             scripts/bump-versions.py scripts/build-sheets.js scripts/agent-session.sh
-            scripts/commit-to-branch.sh)
+            scripts/commit-to-branch.sh scripts/benchmark.js)
           if ! git diff --quiet --no-renames "origin/main...$WORK" -- "${PROTECTED[@]}"; then
             node scripts/sprint-controller.js --plan-change "$SPRINT" "$TASK" "needs a person" \
               "The sprint session changed a protected path, one the publish step of the sprint session workflow lists. A person makes that change, or a replan removes the need for it."

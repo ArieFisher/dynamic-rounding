@@ -699,6 +699,10 @@ const workflowStep = (name) => {
   const indent = block[0].search(/\S/);
   return block.map((line) => line.slice(indent)).join('\n');
 };
+const agentSession = fs.readFileSync(path.join(__dirname, 'agent-session.sh'), 'utf8');
+// The text of the agent session script's function of that name, from its
+// first line to its closing brace, or an empty string.
+const sessionFunction = (name) => (new RegExp(`^${name}\\(\\) \\{\\n[\\s\\S]*?\\n\\}$`, 'm').exec(agentSession) || [''])[0];
 // Runs a step's script under the shell GitHub runs a step in, from the
 // repository root, with RUNNER_TEMP holding files, a map from a path to its
 // text, and the copy of the agent session script the prepare step takes. A
@@ -953,8 +957,8 @@ for (const [step, agent] of [['Diagnose the session on Claude Code', 'claude'], 
   expectEqual(`${step}: its failure leaves the run to the publish job`, stepKey(step, 'continue-on-error'), 'true');
   expectEqual(`${step}: time limit`, stepKey(step, 'timeout-minutes'), '10');
 }
-expectEqual('Claude Code diagnosis: no tools', (workflowStep('Diagnose the session on Claude Code') || '').includes('--tools ""'), true);
-expectEqual('opencode diagnosis: the diagnose agent', (workflowStep('Diagnose the session on opencode') || '').includes('--agent diagnose'), true);
+expectEqual('Claude Code reply: no tools', sessionFunction('reply').includes('--tools ""'), true);
+expectEqual('opencode reply: the diagnose agent', sessionFunction('reply').includes('--agent diagnose'), true);
 
 // ## Diagnosis and plan change read from the diagnosis's reply
 // Each row: the reply, or null for no reply file, and the files the step
@@ -1110,10 +1114,6 @@ for (const [name, mode, agent, status, printed] of AGENT_TABLE_CASES) {
 }
 expectEqual('prepare step: reads the agent table into the environment of the later steps',
   prepareStep.includes('node scripts/sprint-controller.js --agent-table "$MODE" "$AGENT" >> "$GITHUB_ENV"'), true);
-const agentSession = fs.readFileSync(path.join(__dirname, 'agent-session.sh'), 'utf8');
-// The text of the agent session script's function of that name, from its
-// first line to its closing brace, or an empty string.
-const sessionFunction = (name) => (new RegExp(`^${name}\\(\\) \\{\\n[\\s\\S]*?\\n\\}$`, 'm').exec(agentSession) || [''])[0];
 expectEqual('Claude Code run command: passes the model and the effort', sessionFunction('run_claude').includes('--model "$LLM" --effort "$EFFORT"'), true);
 
 // ## opencode setup of a sprint session
@@ -1166,7 +1166,7 @@ expectEqual('opencode run command: selects that model', sessionFunction('run_ope
 // later session.
 const protectedList = /PROTECTED=\(([^)]*)\)/.exec(publishStep || '');
 const protectedPaths = protectedList ? protectedList[1].trim().split(/\s+/) : [];
-for (const p of ['.claude/', '.agents/', '.agent/', 'opencode.json', 'opencode.jsonc', '.opencode/', 'scripts/agent-session.sh', 'scripts/commit-to-branch.sh']) {
+for (const p of ['.claude/', '.agents/', '.agent/', 'opencode.json', 'opencode.jsonc', '.opencode/', 'scripts/agent-session.sh', 'scripts/commit-to-branch.sh', 'scripts/benchmark.js']) {
   expectEqual(`publish step: ${p} protected`, protectedPaths.includes(p), true);
 }
 
