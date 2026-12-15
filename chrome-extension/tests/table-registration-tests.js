@@ -1,4 +1,4 @@
-// Table registration: the load-time scan, the added-node pass, pending tables, the removal sweep, and the aria-hidden mark (content.js).
+// Table registration: the load-time scan, the added-node pass, pending tables, the removal sweep, and the aria-hidden attribute (content.js).
 
 // ---------------------------------------------------------------------------
 // A table the right-click finds for the first time registers and gets a
@@ -1311,32 +1311,32 @@ function makePlainBox(child) {
 })();
 
 // ---------------------------------------------------------------------------
-// A table or grid under an element the page hid from screen readers registers,
-// with its table pillbox, when the page removes the aria-hidden mark: a page
-// hides its main content while a modal is open, and takes the mark off when the
-// modal closes. An element that keeps the mark stays an accessibility artifact.
+// A table or grid under an element carrying aria-hidden="true" registers, with
+// its table pillbox, when the page removes the attribute: a page hides its main
+// content while a modal is open, and removes the attribute when the modal
+// closes. An element that keeps the attribute stays an accessibility artifact.
 // The table observer's real callback receives each mutation record a page
 // sends.
 // ---------------------------------------------------------------------------
-(function hiddenMark_tablesUnderAnElementRegisterWhenTheMarkComesOff() {
-  eq('hidden mark: the table observer watches the aria-hidden attribute with its old value',
+(function ariaHidden_tablesUnderAnElementRegisterWhenTheAttributeComesOff() {
+  eq('aria-hidden attribute: the table observer watches it with its old value',
     tableObserver.options,
     { childList: true, subtree: true, attributes: true, attributeFilter: ['aria-hidden'], attributeOldValue: true });
 
   const cases = [
     {
-      name: 'a table under a marked ancestor at load registers when the mark comes off',
+      name: 'a table under an ancestor carrying aria-hidden="true" at load registers when the attribute comes off',
       run(kind) {
         const table = afTable(kind);
         const box = afMark(afBox([table]), { 'aria-hidden': 'true' });
         const page = afPage([box]);
         afScan(page);
-        afRemoveHiddenMark(box);
+        afRemoveAriaHidden(box);
         return { page, expected: [table] };
       },
     },
     {
-      name: 'a table added under the marked ancestor registers when the mark comes off',
+      name: 'a table added under the ancestor carrying aria-hidden="true" registers when the attribute comes off',
       run(kind) {
         const box = afMark(afBox([]), { 'aria-hidden': 'true' });
         const page = afPage([box]);
@@ -1344,12 +1344,12 @@ function makePlainBox(child) {
         const table = afTable(kind);
         rwSetChildren(box, [table]);
         afAddNode(table);
-        afRemoveHiddenMark(box);
+        afRemoveAriaHidden(box);
         return { page, expected: [table] };
       },
     },
     {
-      name: 'a pending table dropped as an artifact registers when its rows arrive and the mark comes off',
+      name: 'a pending table dropped as an artifact registers when its rows arrive and the attribute comes off',
       run(kind) {
         const { table, sectionEls } = rwDrawTable(kind,
           [{ part: 'body', rows: [['North', 'units'], ['South', '4,821']], grouped: true }]);
@@ -1359,7 +1359,7 @@ function makePlainBox(child) {
         const box = afBox([table]);
         const page = afPage([box]);
         let heldWhileEmpty = false;
-        let droppedByTheMark = false;
+        let droppedByTheAttribute = false;
         withPendingHarness(function ({ observers, timers }) {
           afScan(page);
           heldWhileEmpty = pendingRoots.has(table);
@@ -1367,43 +1367,33 @@ function makePlainBox(child) {
           rwSetChildren(section, [arrivedRow, lateRow]);
           observers[0].trigger();
           runPendingRetestTimers(timers);
-          droppedByTheMark = !pendingRoots.has(table) && !DR_MODEL.hasTable(table);
-          afRemoveHiddenMark(box);
+          droppedByTheAttribute = !pendingRoots.has(table) && !DR_MODEL.hasTable(table);
+          afRemoveAriaHidden(box);
         });
-        return { page, expected: [table], conditions: [heldWhileEmpty, droppedByTheMark] };
+        return { page, expected: [table], conditions: [heldWhileEmpty, droppedByTheAttribute] };
       },
     },
     {
-      name: 'a mark that reads "true" again leaves the table unregistered',
+      name: 'an ancestor that keeps aria-hidden="true" leaves the table unregistered',
       run(kind) {
         const table = afTable(kind);
         const box = afMark(afBox([table]), { 'aria-hidden': 'true' });
         const page = afPage([box]);
         afScan(page);
-        afFireHiddenMarkChange(box, 'true');
-        return { page, expected: [] };
-      },
-    },
-    {
-      name: 'a mark the page never changes leaves the table unregistered',
-      run(kind) {
-        const table = afTable(kind);
-        const box = afMark(afBox([table]), { 'aria-hidden': 'true' });
-        const page = afPage([box]);
-        afScan(page);
+        afFireAriaHiddenChange(box, 'true');
         return { page, expected: [] };
       },
     },
   ];
 
-  for (const kind of ['native', 'grid']) {
+  for (const kind of RW_KINDS) {
     for (const testCase of cases) {
       const outcome = testCase.run(kind);
       if (outcome.conditions) {
-        eq(`hidden mark, ${kind}: ${testCase.name} (the case reaches its precondition)`,
+        eq(`aria-hidden attribute, ${kind}: ${testCase.name} (the case reaches its precondition)`,
           outcome.conditions, [true, true]);
       }
-      eq(`hidden mark, ${kind}: ${testCase.name}`,
+      eq(`aria-hidden attribute, ${kind}: ${testCase.name}`,
         afSame(afRegistered(outcome.page), outcome.expected), true);
       afForget(outcome.page);
     }

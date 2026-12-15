@@ -3681,8 +3681,6 @@ function afForget(page) {
   afCandidates(page).forEach(forgetRegisteredTable);
 }
 
-// Run `fn` with the style probe the artifact fixtures read through and the
-// table pillbox's document mock.
 function afWithPageMocks(fn) {
   withTablePillboxDocumentMock(function () {
     const saved = global.getComputedStyle;
@@ -3705,9 +3703,9 @@ function afAddNode(node) {
 }
 
 // The mutation record the table observer receives when an element's
-// aria-hidden mark changes. A browser fills the node lists of an attribute
+// aria-hidden attribute changes. A browser fills the node lists of an attribute
 // record with empty ones.
-function afFireHiddenMarkChange(el, oldValue) {
+function afFireAriaHiddenChange(el, oldValue) {
   afWithPageMocks(function () {
     tableObserver.callback([{
       type: 'attributes', target: el, attributeName: 'aria-hidden', oldValue,
@@ -3716,11 +3714,11 @@ function afFireHiddenMarkChange(el, oldValue) {
   });
 }
 
-// The page removes an element's aria-hidden mark, and the table observer runs
-// with the record a browser sends for the removal.
-function afRemoveHiddenMark(el) {
+// The page removes an element's aria-hidden attribute, and the table observer
+// runs with the record a browser sends for the removal.
+function afRemoveAriaHidden(el) {
   el.removeAttribute('aria-hidden');
-  afFireHiddenMarkChange(el, 'true');
+  afFireAriaHiddenChange(el, 'true');
 }
 
 // The right-click on the first cell of `table` inside `page`.

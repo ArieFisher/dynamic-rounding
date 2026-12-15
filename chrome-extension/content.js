@@ -393,25 +393,24 @@ function teardownTableEntry(table) {
 
 addScrollResizeListeners();
 
-// The table observer. It watches added nodes, removed nodes, and the removal
-// of the aria-hidden mark.
+// The table observer. It watches added nodes, removed nodes, and the
+// aria-hidden attribute.
 //
 // On a removal, the callback counts the tables it unregisters and the pending
 // tables it drops, and writes one row for each count, so a page that swaps its
 // view spends at most two rows of the log buffer.
 //
 // A page that hides its main content from screen readers while a modal is open
-// takes the mark off when the modal closes. The mark's removal runs the
-// added-node pass over the element, which re-tests every table under it, a
-// pending table whose re-test found the mark included. An element that keeps
-// the mark stays an accessibility artifact.
+// removes the attribute when the modal closes. That change runs the added-node
+// pass over the element, which re-tests every table under it, a pending table
+// whose re-test dropped its watch included. An element that keeps the
+// attribute stays an accessibility artifact.
 const tableObserver = new MutationObserver((mutations) => {
   let unregistered = 0;
   let pendingDropped = 0;
   for (const mutation of mutations) {
     if (mutation.type === 'attributes') {
-      if (mutation.attributeName === 'aria-hidden' && mutation.oldValue === 'true'
-        && mutation.target.getAttribute('aria-hidden') !== 'true') {
+      if (mutation.oldValue === 'true' && !carriesHiddenMark(mutation.target)) {
         scanAndRegisterTables(mutation.target);
       }
       continue;

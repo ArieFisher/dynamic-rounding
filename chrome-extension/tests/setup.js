@@ -62,7 +62,7 @@ console.warn = () => {};
 // records a page change produces.
 global.MutationObserver = class {
   constructor(callback) { this.callback = callback; }
-  observe(target, options) { this.target = target; this.options = options; }
+  observe(target, options) { this.options = options; }
   disconnect() {}
 };
 global.ResizeObserver  = class { observe() {} unobserve() {} disconnect() {} };
