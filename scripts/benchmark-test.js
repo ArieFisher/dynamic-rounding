@@ -13,7 +13,7 @@ const childProcess = require('child_process');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { plan, planLines, sessionPrompt, sessionsIn, figures, comparePrompt, findingsOf, spread, modelName, sessionModel, RUNS_EACH, PART_BYTES } = require('./benchmark.js');
+const { plan, planLines, sessionPrompt, sessionsIn, figures, comparePrompt, findingsOf, averageText, modelName, sessionModel, RUNS_EACH, PART_BYTES } = require('./benchmark.js');
 const { CannotRun } = require('./sprint-plan.js');
 const { TURN_CAP, agentRow } = require('./sprint-controller.js');
 
@@ -97,6 +97,8 @@ const FINDINGS_CASES = [
   ['two findings lines: the last', 'Findings: A 1, B 0\nmore\nFindings: A 8, B 2', { a: 8, b: 2 }],
   ['findings inside a sentence: none', 'The run made Findings: A 5, B 1 today.', { a: null, b: null }],
   ['no output file: none', null, { a: null, b: null }],
+  ['a failed line beside a findings line: none', 'Failed: src/c.js, find subagent not run\nFindings: A 0, B 0\n', { a: null, b: null }],
+  ['a test summary line "Failed: 0" beside a findings line: its counts', 'Passed: 9\nFailed: 0\nFindings: A 1, B 0\n', { a: 1, b: 0 }],
 ];
 for (const [name, output, expected] of FINDINGS_CASES) expectEqual(name, findingsOf(output), expected);
 
@@ -123,21 +125,19 @@ const SESSION_MODEL_CASES = [
 ];
 for (const [name, stats, meta, expected] of SESSION_MODEL_CASES) expectEqual(name, sessionModel(stats, meta), expected);
 
-// ## Average and spread of one combination
+// ## Average of one combination
 // Each row: the sessions' values, the measure, and the cell.
-const SPREAD_CASES = [
-  ['times of 9.5 and 10 minutes: average halfway between steps, rounded down, 9.5 min ± 0.5 min', [570, 600], 'time', '9.5 min ± 0.5 min'],
-  ['costs equal but for floating-point noise: no spread', [0.1 + 0.2, 0.3], 'cost', '$0.30'],
+const AVERAGE_CASES = [
+  ['times of 9.5 and 10 minutes: average halfway between steps, rounded down, 9.5 min', [570, 600], 'time', '9.5 min'],
   ['one time of 9.4 minutes: to the nearest 30 seconds, 9.5 min', [564], 'time', '9.5 min'],
-  ['three times under a minute: to the nearest 5 seconds, spread up', [40, 47, 52], 'time', '45 s ± 10 s'],
-  ['costs of $5.50 and $7.04: $6.50 ± $1.00', [5.5, 7.04], 'cost', '$6.50 ± $1.00'],
-  ['costs under $1: to 5 cents', [0.14, 0.14, 0.22], 'cost', '$0.15 ± $0.10'],
-  ['counts of 3 and 4: 3.5 ± 0.5', [3, 4], 'count', '3.5 ± 0.5'],
-  ['three equal counts: no spread', [8, 8, 8], 'count', '8'],
-  ['one session unread: the others, and how many read', [3, null, 4], 'count', '3.5 ± 0.5 (2 of 3 sessions read)'],
+  ['three times under a minute: to the nearest 5 seconds, 45 s', [40, 47, 52], 'time', '45 s'],
+  ['costs of $5.50 and $7.04: $6.50', [5.5, 7.04], 'cost', '$6.50'],
+  ['costs under $1: to 5 cents', [0.14, 0.14, 0.22], 'cost', '$0.15'],
+  ['counts of 3 and 4: 3.5', [3, 4], 'count', '3.5'],
+  ['one session unread: the others, and how many read', [3, null, 4], 'count', '3.5 (2 of 3 sessions read)'],
   ['no session read: unread', [null, undefined], 'count', 'unread'],
 ];
-for (const [name, values, measure, expected] of SPREAD_CASES) expectEqual(name, spread(values, measure), expected);
+for (const [name, values, measure, expected] of AVERAGE_CASES) expectEqual(name, averageText(values, measure), expected);
 
 // ## Figures and comparison prompt
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'benchmark-test-'));
@@ -165,18 +165,18 @@ const claudeHigh = `Claude Code · Opus 5.5 (${shown('claude').provider}) · hig
 const opencodeRow = `opencode · ${shown('opencode').model} (${shown('opencode').provider}) · ${coding('opencode').effort}, subagents at default`;
 const claudeDefault = `Claude Code · ${shown('claude').model} (${shown('claude').provider}) · ${coding('claude').effort}, subagents at default`;
 const sessionRow = (index, name, llm, provider, effort, subagent, rest) => `| ${index} | ${name} | ${llm} | ${provider} | ${effort} | ${subagent} | ${rest} |`;
-expectEqual('figures: one column per combination with its averages and spreads, then one row per planned session, a session with no upload unread, other folders left out',
+expectEqual('figures: one column per combination with its averages, then one row per planned session, a session with no upload unread, other folders left out',
   figures(sessionsIn(dir, matrix)).split('\n'), [
     '## Cost', '',
     `|  | ${claudeHigh} | ${opencodeRow} | ${claudeDefault} |`,
     '| --- | --- | --- | --- |',
-    '| Time | 10 min ± 1 min | 50 min | unread |',
-    '| Cost at list prices | $6.00 ± $0.50 | $0.15 | unread |',
+    '| Time | 10 min | 50 min | unread |',
+    '| Cost at list prices | $6.00 | $0.15 | unread |',
     '', '## Benefit', '',
     `|  | ${claudeHigh} | ${opencodeRow} | ${claudeDefault} |`,
     '| --- | --- | --- | --- |',
-    '| A findings (no decision needed) | 8 ± 1 | unread | unread |',
-    '| B findings (decisions for the product manager) | 3.5 ± 0.5 | unread | unread |',
+    '| A findings (no decision needed) | 8 | unread | unread |',
+    '| B findings (decisions for the product manager) | 3.5 | unread | unread |',
     '', '## Sessions', '',
     '| Session | Agent | LLM | Provider | Effort | Subagent effort | Time | Turns | Cost | A / B findings | New input tokens | Output tokens | Cache read |',
     '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |',

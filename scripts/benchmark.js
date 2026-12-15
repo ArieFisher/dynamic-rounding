@@ -43,6 +43,7 @@ const fs = require('fs');
 const path = require('path');
 const { CannotRun } = require('./sprint-plan.js');
 const { AGENTS, EFFORTS, TURN_CAP, agentRow, readSessionStats, mainModel, capText } = require('./sprint-controller.js');
+const { FAILED_LINE } = require('./refactor-cost.js');
 
 const ROOT = path.join(__dirname, '..');
 const TEMPLATES = path.join(ROOT, '.github', 'benchmark');
@@ -140,9 +141,13 @@ function sessionsIn(dir, matrix) {
   return sessions;
 }
 
-// The last findings line the session prompt asks for, as counts.
+// The last findings line the session prompt asks for, as counts. The failed
+// line the refactor skill's cost script prints for a file with no find
+// subagent leaves the counts unread: they do not cover every file.
 function findingsOf(output) {
-  const lines = [...(output || '').matchAll(/^Findings: A (\d+), B (\d+)[ \t]*$/gm)];
+  const text = output || '';
+  if (FAILED_LINE.test(text)) return { a: null, b: null };
+  const lines = [...text.matchAll(/^Findings: A (\d+), B (\d+)[ \t]*$/gm)];
   if (!lines.length) return { a: null, b: null };
   const [, a, b] = lines.at(-1);
   return { a: Number(a), b: Number(b) };
@@ -151,10 +156,7 @@ function findingsOf(output) {
 // The rounding of the cost and benefit tables: a time under a minute to 5
 // seconds and a longer one to 30 seconds, a cost under $1 to 5 cents and a
 // larger one to 50 cents, a count of findings to a half. The average rounds
-// to the nearest step, and a value halfway between two steps rounds down. The
-// spread is the largest distance of one session's value from the average, and
-// rounds up, in the average's step, so the range a cell shows holds every
-// session's value, give or take half a step.
+// to the nearest step, and a value halfway between two steps rounds down.
 const minutesText = (seconds) => `${Math.round((seconds / 60) * 100) / 100} min`;
 const MEASURES = {
   time: { step: (s) => (s < 60 ? 5 : 30), text: (s, mean) => (mean < 60 ? `${Math.round(s)} s` : minutesText(s)) },
@@ -162,15 +164,13 @@ const MEASURES = {
   count: { step: () => 0.5, text: (n) => String(n) },
 };
 
-function spread(values, measureName) {
+function averageText(values, measureName) {
   const measure = MEASURES[measureName];
   const read = values.filter(Number.isFinite);
   if (!read.length) return 'unread';
   const mean = read.reduce((total, v) => total + v, 0) / read.length;
   const step = measure.step(mean);
-  const average = Math.ceil(mean / step - 0.5 - 1e-9) * step;
-  const distance = Math.ceil(Math.max(...read.map((v) => Math.abs(v - mean))) / step - 1e-9) * step;
-  const shown = distance ? `${measure.text(average, mean)} ± ${measure.text(distance, mean)}` : measure.text(average, mean);
+  const shown = measure.text(Math.ceil(mean / step - 0.5 - 1e-9) * step, mean);
   return read.length < values.length ? `${shown} (${read.length} of ${values.length} sessions read)` : shown;
 }
 
@@ -233,7 +233,7 @@ function figures(sessions) {
   const rows = sessions.map(sessionFigures);
   const groups = combinations(rows);
   const summary = (lines) => markdownTable(['', ...groups.map((g) => g.name)],
-    lines.map(([label, measure, value]) => [label, ...groups.map((g) => spread(g.rows.map(value), measure))]));
+    lines.map(([label, measure, value]) => [label, ...groups.map((g) => averageText(g.rows.map(value), measure))]));
   const sessionRows = rows.map(({ meta, stats, a, b, model, tableRow }) => [
     meta.index, tableRow.name, model, tableRow.providerName, meta.effort, meta.subagent_effort || 'default',
     orUnread(seconds(stats), (s) => MEASURES.time.text(s, s)), Number.isInteger(stats.num_turns) ? `${stats.num_turns}${capText(stats)}` : 'unread',
@@ -287,4 +287,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { plan, planLines, sessionPrompt, sessionsIn, figures, comparePrompt, findingsOf, spread, modelName, sessionModel, RUNS_EACH, PART_BYTES };
+module.exports = { plan, planLines, sessionPrompt, sessionsIn, figures, comparePrompt, findingsOf, averageText, modelName, sessionModel, RUNS_EACH, PART_BYTES };

@@ -47,13 +47,13 @@ install_claude() {
 # in opencode.json and the guard plugin under .opencode/. This command writes
 # only a session's own choices into the runner's user folder, which opencode
 # merges with the checkout's configuration: the step limit, which is the turn
-# cap, the effort, the agent that writes a diagnosis, and the web search
-# provider. opencode's agent documentation and its session runner, read at
-# version 2.5.1 on 2026-12-14, hold that with a step limit of 1 the first
-# step is the last: opencode runs no tool call on it, adds its own closing
-# request for a summary, and ends the run. With every permission denied, its
-# request also offers no tool, as opencode's tool registry source at that
-# version holds.
+# cap, the effort, the agent that writes a diagnosis, the web search
+# provider, and the automation tools. opencode's agent documentation and its
+# session runner, read at version 2.5.1 on 2026-12-14, hold that with a step
+# limit of 1 the first step is the last: opencode runs no tool call on it,
+# adds its own closing request for a summary, and ends the run. With every
+# permission denied, its request also offers no tool, as opencode's tool
+# registry source at that version holds.
 #
 # With no web search provider set, opencode's web search tool shows a form,
 # not a permission request, the first time a session or one of its subagents
@@ -69,6 +69,14 @@ install_claude() {
 # unless the configuration opencode lists holds every value it wrote. Checked
 # in local runs of opencode 2.5.1 on 2026-12-15.
 #
+# opencode's automation tools schedule a prompt for later, the counterpart of
+# Claude Code's ScheduleWakeup, and the comment on run_claude holds why a
+# session runs without them. They are on by default, as the setting's and
+# the tools' descriptions in opencode 2.5.1 hold. With automations set to
+# false, the Code Mode catalog in the model's request no longer lists them:
+# checked in local runs of opencode 2.5.1 against a stand-in server on
+# 2026-12-15.
+#
 # A plugin file that fails to load leaves the session without the command
 # guard, so the command fails unless opencode lists the plugin under its id:
 # a file that fails to load shows with no id. The first list call starts
@@ -82,7 +90,8 @@ install_opencode() {
   jq -n --arg provider "$PROVIDER" --arg model "$LLM" --arg effort "$EFFORT" --argjson steps "$MAX_TURNS" '{
     providers: { ($provider): { models: { ($model): { body: { reasoning_effort: $effort } } } } },
     agents: { build: { steps: $steps }, diagnose: { steps: 1, permissions: [{ action: "*", resource: "*", effect: "deny" }] } },
-    websearch: { provider: "random" }
+    websearch: { provider: "random" },
+    automations: false
   }' > "$HOME/.config/opencode/opencode.json"
   listed() {
     opencode plugin list > "$RUNNER_TEMP/opencode-plugins.txt"
@@ -110,11 +119,19 @@ install_opencode() {
 # result lines alone: the other lines hold every tool result, and a
 # retrospective session reads the last 400 lines of the log of a run that
 # published nothing.
+#
+# ScheduleWakeup pauses the session until its timer fires, even after the
+# work it waits on has ended. No person answers a headless session, and a
+# subagent's reply resumes the session without a timer, so the session runs
+# without the tool. Found in the tool logs of benchmark run 49635144537 on
+# the benchmark-results branch: session 5 waited 20 minutes on a timer after
+# a review its cost report times at under a minute, and session 2 resumed on
+# the reply.
 run_claude() {
   local status=0
   if [ -n "$SUBAGENT_EFFORT" ]; then export CLAUDE_CODE_SUBAGENT_EFFORT="$SUBAGENT_EFFORT"; fi
   exec 4> >(tee "$RUNNER_TEMP/session.err" >&2)
-  claude -p "$(cat "$RUNNER_TEMP/prompt.md")" --model "$LLM" --effort "$EFFORT" --max-turns "$MAX_TURNS" --permission-mode bypassPermissions --output-format stream-json --verbose \
+  claude -p "$(cat "$RUNNER_TEMP/prompt.md")" --model "$LLM" --effort "$EFFORT" --max-turns "$MAX_TURNS" --permission-mode bypassPermissions --disallowedTools ScheduleWakeup --output-format stream-json --verbose \
     > "$RUNNER_TEMP/session.jsonl" 2>&4 || status=$?
   exec 4>&-
   wait $! || true

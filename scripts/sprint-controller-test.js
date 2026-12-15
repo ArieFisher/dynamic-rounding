@@ -1178,6 +1178,7 @@ for (const [name, mode, agent, status, printed] of AGENT_TABLE_CASES) {
 expectEqual('prepare step: reads the agent table into the environment of the later steps',
   prepareStep.includes('node scripts/sprint-controller.js --agent-table "$MODE" "$AGENT" >> "$GITHUB_ENV"'), true);
 expectEqual('Claude Code run command: passes the model and the effort', sessionFunction('run_claude').includes('--model "$LLM" --effort "$EFFORT"'), true);
+expectEqual('Claude Code run command: denies the wake-up timer', sessionFunction('run_claude').includes('--disallowedTools ScheduleWakeup'), true);
 
 // ## opencode setup of a sprint session
 // The checkout holds the guard plugin and the provider definitions; the
@@ -1198,6 +1199,7 @@ if (!installOpencode) {
     ['web search provider dropped from the loaded configuration: step fails', LISTED, 'del(.websearch)', 1],
     ['step limit dropped from the loaded configuration: step fails', LISTED, 'del(.agents.build.steps)', 1],
     ['diagnose agent permissions dropped from the loaded configuration: step fails', LISTED, 'del(.agents.diagnose.permissions)', 1],
+    ['automations setting dropped from the loaded configuration: step fails', LISTED, 'del(.automations)', 1],
   ];
   const opencodeStandIn = (loaded) => '#!/bin/bash\n'
     + `if [ "$1" = debug ]; then jq '[{type: "document", info: (${loaded})}]' "$HOME/.config/opencode/opencode.json"; `
@@ -1207,11 +1209,11 @@ if (!installOpencode) {
     const { status } = runStep(installOpencode, { 'bin/npm': '#!/bin/bash\n', 'bin/sleep': '#!/bin/bash\n', 'bin/opencode': opencodeStandIn(loaded), 'list.txt': list },
       { HOME: home, AGENT: 'opencode', MAX_TURNS: '80', PROVIDER: 'deepinfra', LLM: 'm', EFFORT: 'high' });
     expectEqual(name, status, expected);
-    expectEqual(`${name}; the runner's configuration holds the step limit, the effort, the diagnose agent, and the web search provider alone`,
+    expectEqual(`${name}; the runner's configuration holds the session's own choices alone`,
       JSON.parse(fs.readFileSync(path.join(home, '.config', 'opencode', 'opencode.json'), 'utf8')),
       { providers: { deepinfra: { models: { m: { body: { reasoning_effort: 'high' } } } } },
         agents: { build: { steps: 80 }, diagnose: { steps: 1, permissions: [{ action: '*', resource: '*', effect: 'deny' }] } },
-        websearch: { provider: 'random' } });
+        websearch: { provider: 'random' }, automations: false });
     fs.rmSync(home, { recursive: true });
   }
 }
