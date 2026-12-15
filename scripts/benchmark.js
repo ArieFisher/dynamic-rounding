@@ -140,8 +140,12 @@ function sessionsIn(dir, matrix) {
   return sessions;
 }
 
-// The last findings line the session prompt asks for, as counts.
+// The last findings line the session prompt asks for, as counts. A line
+// that starts `Failed:`, which the refactor skill's cost script prints for a
+// file with no find subagent, leaves the counts unread: they do not cover
+// every file.
 function findingsOf(output) {
+  if (/^Failed: /m.test(output || '')) return { a: null, b: null };
   const lines = [...(output || '').matchAll(/^Findings: A (\d+), B (\d+)[ \t]*$/gm)];
   if (!lines.length) return { a: null, b: null };
   const [, a, b] = lines.at(-1);

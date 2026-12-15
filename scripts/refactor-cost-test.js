@@ -194,7 +194,8 @@ const REPORT = [
   '',
 ].join('\n');
 
-const REPORT_ARGS = ['--since', at('10:00:00'), '--label', 'test run', '--findings', 'private/run-'];
+const BATCH = ['--batch', 'src/a.js,src/b.js'];
+const REPORT_ARGS = ['--since', at('10:00:00'), ...BATCH, '--label', 'test run', '--findings', 'private/run-'];
 for (const [name, args, opencodeSession] of [
   ['a Claude Code run with two files', [...REPORT_ARGS, '--transcript', transcript]],
   ['an opencode run with two files', REPORT_ARGS, 'ses_parent'],
@@ -204,13 +205,23 @@ for (const [name, args, opencodeSession] of [
   check(`${name} prints the report worked out by hand`, squeeze(report.stdout), REPORT);
 }
 
-const empty = run(['--since', at('11:00:00'), '--transcript', transcript]);
-check('no find subagent since the start exits 2', empty.status, 2);
-check('missing transcript exits 2', run(['--since', at('10:00:00'), '--transcript', path.join(dir, 'none.jsonl')]).status, 2);
-check('an opencode session that does not export exits 2', run(['--since', at('10:00:00')], 'ses_none').status, 2);
+// ## Files of the batch with no find subagent
+// Each row: the batch, the start time, and the lines printed after the report.
+for (const [name, batch, since, failed] of [
+  ['a third file with no find subagent: the report, then its failed line', 'src/a.js,src/b.js,src/c.js', '10:00:00', ['Failed: src/c.js, find subagent not run']],
+  ['no find subagent since the start: a failed line for each file', 'src/a.js,src/b.js', '11:00:00', ['Failed: src/a.js, find subagent not run', 'Failed: src/b.js, find subagent not run']],
+]) {
+  const out = run(['--since', at(since), '--batch', batch, '--transcript', transcript]);
+  check(`${name}: exits 2`, out.status, 2);
+  check(`${name}: prints the failed lines last`, out.stdout.trimEnd().split('\n').slice(-failed.length).join('\n'), failed.join('\n'));
+}
+
+check('missing transcript exits 2', run(['--since', at('10:00:00'), ...BATCH, '--transcript', path.join(dir, 'none.jsonl')]).status, 2);
+check('an opencode session that does not export exits 2', run(['--since', at('10:00:00'), ...BATCH], 'ses_none').status, 2);
 fs.rmSync(path.join(exportsDir, 'ck.json'));
-check('an opencode subagent session that does not export exits 2', run(['--since', at('10:00:00')], 'ses_parent').status, 2);
-check('unreadable start time exits 1', run(['--since', 'soon', '--transcript', transcript]).status, 1);
+check('an opencode subagent session that does not export exits 2', run(['--since', at('10:00:00'), ...BATCH], 'ses_parent').status, 2);
+check('unreadable start time exits 1', run(['--since', 'soon', ...BATCH, '--transcript', transcript]).status, 1);
+check('no batch exits 1', run(['--since', at('10:00:00'), '--transcript', transcript]).status, 1);
 check('unknown option exits 1', run(['--start', at('10:00:00')]).status, 1);
 
 fs.rmSync(dir, { recursive: true, force: true });

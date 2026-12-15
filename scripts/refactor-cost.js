@@ -15,10 +15,13 @@
  * elapsed time less the time its subagents ran.
  *
  * The refactor skill's Orchestrator agent section states the subagent
- * descriptions this script reads. Exits 0 after printing the report, 1 on a
- * usage error, and 2 when it finds no transcript, opencode does not export the
- * session or one of its subagent sessions, or it finds no find subagent since
- * the start time.
+ * descriptions this script reads. --batch lists the run's files, joined by
+ * commas, and the script prints `Failed: <file>, find subagent not run` after
+ * the report for each one with no find subagent since the start time, so a
+ * skipped file never reads as a file with no findings. Exits 0 after printing
+ * the report, 1 on a usage error, and 2 when it finds no transcript, opencode
+ * does not export the session or one of its subagent sessions, or a file of
+ * the batch has no find subagent.
  * Node standard library only.
  */
 
@@ -360,11 +363,16 @@ function format(result, label) {
 function main(argv) {
   const args = {};
   for (let i = 0; i < argv.length; i += 2) {
-    if (!['--since', '--label', '--findings', '--transcript'].includes(argv[i]) || argv[i + 1] === undefined) {
-      process.stderr.write(`Usage: node scripts/refactor-cost.js --since <UTC start time> [--label <text>] [--findings <prefix>] [--transcript <file>]\n`);
+    if (!['--since', '--batch', '--label', '--findings', '--transcript'].includes(argv[i]) || argv[i + 1] === undefined) {
+      process.stderr.write(`Usage: node scripts/refactor-cost.js --since <UTC start time> --batch <file,file,...> [--label <text>] [--findings <prefix>] [--transcript <file>]\n`);
       return 1;
     }
     args[argv[i].slice(2)] = argv[i + 1];
+  }
+  const batch = (args.batch || '').split(',').map((f) => f.trim()).filter(Boolean);
+  if (!batch.length) {
+    process.stderr.write('refactor-cost: --batch needs the run\'s files, joined by commas\n');
+    return 1;
   }
   const since = Date.parse(args.since);
   if (Number.isNaN(since)) {
@@ -388,12 +396,10 @@ function main(argv) {
     session = readClaudeCode(transcript, since);
   }
   const result = measure({ session, since, findings: args.findings });
-  if (!result) {
-    process.stderr.write('refactor-cost: no find subagent since the start time; the refactor skill states the descriptions this script reads\n');
-    return 2;
-  }
-  process.stdout.write(`${format(result, args.label)}\n`);
-  return 0;
+  if (result) process.stdout.write(`${format(result, args.label)}\n`);
+  const skipped = batch.filter((file) => !result || !result.files.some((f) => f.file === file));
+  for (const file of skipped) process.stdout.write(`Failed: ${file}, find subagent not run\n`);
+  return skipped.length ? 2 : 0;
 }
 
 if (require.main === module) process.exitCode = main(process.argv.slice(2));
