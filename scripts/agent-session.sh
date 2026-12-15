@@ -206,30 +206,29 @@ record() {
 
 # Each agent records the tokens and cost of the whole session, its helper
 # sessions included, in one place, and the command writes both in one shape,
-# a figure the agent did not report as null. Claude Code: the sums over the
-# modelUsage of its last result, the same total on every result of a run,
-# helper sessions included, as Claude Code's cost tracking documentation
-# states and a local stream-json run on 2026-12-15 showed; a model with no
-# count adds 0, and the cost is null when no model reports one. opencode: its
-# usage statistics for the day, which on a runner set up for one session hold
-# that session alone, read in opencode 2.5.1's command help on 2026-12-15:
-# the tokens of the first object, depth first, with a numeric input and
-# output count, and the top-level cost. A run on 2026-12-15 held that shape.
+# a figure the agent did not report as null. Claude Code: the modelUsage of
+# its last result, the same total on every result of a run, helper sessions
+# included, as Claude Code's cost tracking documentation states and a local
+# stream-json run on 2026-12-15 showed. opencode: its usage statistics for the
+# day, which on a runner set up for one session hold that session alone, read
+# in opencode 2.5.1's command help on 2026-12-15. A run on 2026-12-15 held the
+# tokens in a nested object and the cost at the top level; a shape the command
+# does not match leaves its figures null.
 usage_claude() {
   jq -cR 'fromjson? | objects | select(.type == "result" and .modelUsage)' "$RUNNER_TEMP/session.jsonl" 2>/dev/null | tail -n 1 |
     jq -c '[.modelUsage[]] as $models | select($models != [])
       | def sum(key): $models | map(.[key] // 0) | add;
-      { agent: "claude", input: sum("inputTokens"), output: sum("outputTokens"),
+      { input: sum("inputTokens"), output: sum("outputTokens"),
         cache_read: sum("cacheReadInputTokens"), cache_write: sum("cacheCreationInputTokens"),
-        cost: ([$models[].costUSD | numbers] | if . == [] then null else add end) }' > "$1" || rm -f "$1"
+        cost: ([$models[].costUSD | numbers] | add) }' > "$1" || rm -f "$1"
   [ -s "$1" ] || rm -f "$1"
 }
 
 usage_opencode() {
   opencode stats --standalone --days 0 --cost --json |
     jq -c '(first(.. | objects | select((.input | type) == "number" and (.output | type) == "number")) // null) as $tokens
-      | { agent: "opencode", input: $tokens.input, output: $tokens.output,
-          cache_read: (($tokens.cache | objects | .read) // null), cache_write: (($tokens.cache | objects | .write) // null),
+      | { input: $tokens.input, output: $tokens.output,
+          cache_read: ($tokens.cache.read? // null), cache_write: ($tokens.cache.write? // null),
           cost: ((.cost? | numbers) // null) }' > "$1" || rm -f "$1"
   [ -s "$1" ] || rm -f "$1"
 }

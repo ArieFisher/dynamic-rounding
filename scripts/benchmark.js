@@ -188,9 +188,6 @@ function modelName(id) {
 // or of the runs input's LLM when the session recorded none.
 const sessionModel = (stats, meta) => modelName(mainModel(stats) || meta.llm);
 
-// The usage file holds the session's tokens and cost, and the session stats
-// its turns, duration, and model; the agent session script writes both in one
-// shape for both agents.
 function sessionFigures({ meta, path: p }) {
   const stats = (p && readSessionStats(p)) || {};
   return {
