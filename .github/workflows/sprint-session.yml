@@ -89,13 +89,13 @@ jobs:
           npm install --no-save playwright@1
           npx playwright install --with-deps chromium
 
-      # AGENTS.md sets the person as the author of every commit. The person
-      # is the repository owner, with GitHub's no-reply address, so no email
-      # address sits in the repository.
       # The first command reads the session's LLM, provider, and effort from
       # the agent table in scripts/sprint-controller.js into the environment
       # of the steps after this one, and fails the run when the table holds
-      # no row for the session's mode and agent.
+      # no row for the session's mode and agent. The later steps run the copy
+      # of scripts/agent-session.sh this step takes from main, before the
+      # branch is checked out, so a session's change to the script reaches no
+      # step of its own run.
       - name: Prepare the branch and the commit author
         id: prepare
         env:
@@ -112,9 +112,8 @@ jobs:
         run: |
           node scripts/sprint-controller.js --agent-table "$MODE" "$AGENT" >> "$GITHUB_ENV"
           echo "PREPARED_AT=$(date +%s)" >> "$GITHUB_ENV"
-          OWNER_ID=$(gh api "users/$OWNER" --jq .id)
-          git config user.name "$OWNER"
-          git config user.email "$OWNER_ID+$OWNER@users.noreply.github.com"
+          cp scripts/agent-session.sh "$RUNNER_TEMP/agent-session.sh"
+          bash "$RUNNER_TEMP/agent-session.sh" author "$OWNER"
           case "$MODE" in
             run|replan|retro) git checkout -B "$BRANCH" origin/main ;;
             retry|conflict) git checkout -B "$BRANCH" "origin/$BRANCH" ;;
@@ -176,75 +175,15 @@ jobs:
             git commit -q -m "docs(sprint): add the facts of the sprint log of $SPRINT" -- "$SPRINT_FILE"
           fi
 
+      # The comments in scripts/agent-session.sh hold how each agent is
+      # installed, configured, and run.
       - name: Install Claude Code
         if: inputs.agent == 'claude'
-        run: |
-          curl -fsSL https://claude.ai/install.sh | bash
-          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+        run: bash "$RUNNER_TEMP/agent-session.sh" install
 
-      # docs/research/opencode-sprint-sessions.md holds the facts the opencode
-      # setup rests on. The checkout holds what every opencode session needs,
-      # under "The repository is self-sufficient" in AGENTS.md: the provider
-      # definitions in opencode.json and the guard plugin under .opencode/.
-      # This step writes only a sprint session's own choices into the
-      # runner's user folder, which opencode merges with the checkout's
-      # configuration: the step limit, which is the turn cap, the effort, the
-      # agent that writes a diagnosis, and the web search provider. opencode's
-      # agent documentation and its session runner, read at version 2.5.1 on
-      # 2026-12-14, hold that with a step limit of 1 the first step is the
-      # last: opencode runs no tool call on it, adds its own closing request
-      # for a summary, and ends the run. With every permission denied, its
-      # request also offers no tool, as opencode's tool registry source at
-      # that version holds.
-      #
-      # With no web search provider set, opencode's web search tool shows a
-      # form, not a permission request, the first time a session or one of
-      # its subagents searches. With `--auto`, `opencode run` approves
-      # permission requests alone, so it cancels the form and ends the run
-      # with an error. "random" is the value the web search tool stores when
-      # a person answers "Allow" on that form: the tool reuses one randomly
-      # chosen provider per session and moves to another when that provider
-      # is rate limited. Read in opencode 2.5.1's bundled source on
-      # 2026-12-15.
-      #
-      # The step installs the newest opencode, and opencode drops a value its
-      # schema rejects while it loads the rest of the file, so the step fails
-      # unless the configuration opencode lists holds every value the step
-      # wrote. Checked in local runs of opencode 2.5.1 on 2026-12-15.
-      #
-      # A plugin file that fails to load leaves the session without the
-      # command guard, so the step fails unless opencode lists the
-      # plugin under its id: a file that fails to load shows with no id. The
-      # first list call starts opencode's background service, which lists
-      # the plugin once it has loaded it, under 3 seconds in a local run; the
-      # step reads the list up to 30 times, 1 second apart, and fails at the
-      # cap. Checked in local runs of opencode 2.5.1 on 2026-12-11.
       - name: Install opencode
         if: inputs.agent == 'opencode'
-        run: |
-          npm install --global @opencode/cli@latest
-          mkdir -p "$HOME/.config/opencode"
-          jq -n --arg provider "$PROVIDER" --arg model "$LLM" --arg effort "$EFFORT" --argjson steps "$MAX_TURNS" '{
-            providers: { ($provider): { models: { ($model): { body: { reasoning_effort: $effort } } } } },
-            agents: { build: { steps: $steps }, diagnose: { steps: 1, permissions: [{ action: "*", resource: "*", effect: "deny" }] } },
-            websearch: { provider: "random" }
-          }' > "$HOME/.config/opencode/opencode.json"
-          listed() {
-            opencode plugin list > "$RUNNER_TEMP/opencode-plugins.txt"
-            grep -q '^command-guard ' "$RUNNER_TEMP/opencode-plugins.txt"
-          }
-          listed_within_cap() {
-            for attempt in $(seq 30); do
-              if listed; then return 0; fi
-              sleep 1
-            done
-            return 1
-          }
-          listed_within_cap
-          if ! opencode debug config | jq -e --slurpfile written "$HOME/.config/opencode/opencode.json" 'any(.[]; .type == "document" and (.info | contains($written[0])))' > /dev/null; then
-            echo "::error::opencode did not load every value of its runner configuration"
-            exit 1
-          fi
+        run: bash "$RUNNER_TEMP/agent-session.sh" install
 
       # The recording step reads the session's duration from this mark to
       # its own start. The steps between the session and the recording step
@@ -252,46 +191,24 @@ jobs:
       - name: Mark the session's start
         run: date +%s%3N > "$RUNNER_TEMP/session-start-ms"
 
-      # The runner holds no GitHub write credential, so the session runs
-      # without permission prompts. The run steps write the output the
-      # recording step reads for the publish job. A failed session leaves the
-      # run's conclusion to the publish job; the comment on that job's last
-      # step holds why. Claude Code prints its output as stream-json, one
-      # line per event, so the output holds the result of every session leg;
-      # the json format holds the last result alone. In print mode,
-      # stream-json needs --verbose, as the command's error message states.
-      # The job log holds the result lines alone: the other lines hold every
-      # tool result, and a retrospective session reads the last 400 lines of
-      # the log of a run that published nothing.
+      # The run steps write the output the recording step reads for the
+      # publish job. A failed session leaves the run's conclusion to the
+      # publish job; the comment on that job's last step holds why. Each run
+      # step receives its own agent's key alone.
       - name: Run the session on Claude Code
         id: session
         if: inputs.agent == 'claude'
         continue-on-error: true
         env:
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-        run: |
-          status=0
-          exec 4> >(tee "$RUNNER_TEMP/session.err" >&2)
-          claude -p "$(cat "$RUNNER_TEMP/prompt.md")" --model "$LLM" --effort "$EFFORT" --max-turns "$MAX_TURNS" --permission-mode bypassPermissions --output-format stream-json --verbose \
-            > "$RUNNER_TEMP/session.jsonl" 2>&4 || status=$?
-          exec 4>&-
-          wait $! || true
-          jq -cR 'fromjson? | objects | select(.type == "result")' "$RUNNER_TEMP/session.jsonl" || true
-          exit "$status"
+        run: bash "$RUNNER_TEMP/agent-session.sh" run
 
-      # --standalone runs a private server, which reads the key from this
-      # step's environment.
       - name: Run the session on opencode
         if: inputs.agent == 'opencode'
         continue-on-error: true
         env:
           DEEPINFRA_API_KEY: ${{ secrets.DEEPINFRA_API_KEY }}
-        run: |
-          status=0
-          opencode run --standalone --auto --archived --agent build --model "$PROVIDER/$LLM" --format json "$(cat "$RUNNER_TEMP/prompt.md")" \
-            > "$RUNNER_TEMP/session.jsonl" || status=$?
-          cat "$RUNNER_TEMP/session.jsonl"
-          exit "$status"
+        run: bash "$RUNNER_TEMP/agent-session.sh" run
 
       # The text of Claude Code's last result covers the last session leg
       # alone, and a session can end on a later short leg, such as a timer it
@@ -335,70 +252,13 @@ jobs:
           fi
 
       # The comment on sessionLine in scripts/sprint-controller.js holds how
-      # the publish job reads this file. A session the job timeout stops
-      # publishes nothing, so it has no such file.
-      # The duration runs from the start mark to this step, for both agents.
-      # The turns count every session leg, and the session stopped at the
-      # turn cap when one leg did. The effort is the one the run step passed.
-      # Claude Code prints one result per session leg: its num_turns counts
-      # the leg's turns, its subtype marks a stop at the cap, and its
-      # modelUsage names the models it ran. How found: the result schema text
-      # in Claude Code 2.1.346, which numbers each result of a run and states
-      # that num_turns counts the model round trips within one turn; and the
-      # json result of a run on 2026-12-11, the eighth of its run, which held
-      # 3 turns and 25 seconds for a 14-minute session step. Not checked in a
-      # stream-json run. opencode prints one line per event and no totals:
-      # each step ends with a step_finish line, and a background_wait line
-      # ends a session leg. A leg that reaches the step limit ends with no
-      # line that marks it: its last step ends on a tool call, where a
-      # session that ends by itself on its last allowed step ends on the
-      # reason stop. opencode counts the step limit again in each
-      # leg: in two runs on 2026-12-11, at a limit of 120, the main session
-      # took 155 and 146 steps, and no leg passed 120. opencode's
-      # documentation was not read for this. The filter skips a line that is
-      # not JSON, and output with no result or step line leaves no stats, as
-      # a session that stops before its first one has no count to show.
-      # The step also writes the session's text and tool calls of its main
-      # thread, one line each, the tool's input cut at 300 characters, to
-      # session-output.txt, which the diagnosis prompt step reads, so each
-      # agent's output format is read here alone.
+      # the publish job reads the stats file, and the comment on the record
+      # command in scripts/agent-session.sh holds how the command reads each
+      # agent's output. A session the job timeout stops publishes nothing, so
+      # it has no stats file.
       - name: Record the session's turns, duration, models, and effort
         if: ${{ !cancelled() }}
-        run: |
-          STATS="$RUNNER_TEMP/sprint-out/session-stats.json"
-          START="$RUNNER_TEMP/session-start-ms"
-          [ -f "$START" ] || exit 0
-          jq -nRc --arg agent "$AGENT" --argjson max "$MAX_TURNS" --argjson ms "$(( $(date +%s%3N) - $(cat "$START") ))" \
-            --arg model "$PROVIDER/$LLM" --arg effort "$EFFORT" '
-            [inputs | fromjson? | objects] as $lines
-            | if $agent == "claude" then
-                ($lines | map(select(.type == "result"))) as $results
-                | select($results != [])
-                | { turns: ($results | map(.num_turns // 0) | add),
-                    capped: any($results[]; .subtype == "error_max_turns"),
-                    models: ($results | map(.modelUsage // {} | keys[]) | unique) }
-              else
-                (reduce ($lines[] | select(.type == "step_finish" or .type == "background_wait")) as $line ([[]];
-                  if $line.type == "background_wait" then . + [[]] else .[-1] += [$line] end)) as $legs
-                | ($legs | map(length) | add) as $steps
-                | select($steps > 0)
-                | { turns: $steps,
-                    capped: any($legs[]; length >= $max and .[-1].part.reason == "tool-calls"),
-                    models: [$model] }
-              end
-            | { subtype: (if .capped then "error_max_turns" else "success" end), num_turns: .turns,
-                duration_ms: $ms, models, effort: $effort }' \
-            "$RUNNER_TEMP/session.jsonl" 2>/dev/null > "$STATS" || rm -f "$STATS"
-          [ -s "$STATS" ] || rm -f "$STATS"
-          if [ "$AGENT" = claude ]; then
-            jq -rR 'fromjson? | objects | select(.type == "assistant" and .parent_tool_use_id == null) | .message.content[]?
-              | if .type == "text" then .text elif .type == "tool_use" then "[\(.name)] \(.input | tostring | .[0:300])" else empty end' \
-              "$RUNNER_TEMP/session.jsonl" 2>/dev/null > "$RUNNER_TEMP/session-output.txt" || true
-          else
-            jq -rR 'fromjson? | objects
-              | if .type == "text" then .part.text elif .type == "tool_use" then "[\(.part.tool)] \(.part.state.input | tostring | .[0:300])" else empty end' \
-              "$RUNNER_TEMP/session.jsonl" 2>/dev/null > "$RUNNER_TEMP/session-output.txt" || true
-          fi
+        run: bash "$RUNNER_TEMP/agent-session.sh" record "$RUNNER_TEMP/sprint-out/session-stats.json"
 
       # A run session that stops at the turn cap with no pull request text,
       # plan change, or no-change result publishes nothing. A short second
