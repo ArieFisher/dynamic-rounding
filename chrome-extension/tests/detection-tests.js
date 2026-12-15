@@ -790,7 +790,6 @@ const consistentCellCountStepPasses = (children) =>
     };
     const cell = Object.assign(makeFakeTextCell('1234 lithium-7'), {
       querySelectorAll: (sel) => sel === 'a' ? [anchor] : [],
-      querySelector: () => null,
       contains: (node) => node === anchor,
       _textNodes: [plainNode, anchorNode],
     });

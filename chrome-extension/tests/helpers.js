@@ -701,10 +701,13 @@ function makeFakeElement(tagName, opts) {
   return giveBox(el);
 }
 
-// A cell whose text is text. The innerHTML write comes first because it
-// clears the element's text.
+// A cell whose text is text and that holds no element, so a query for a
+// superscript finds none. The innerHTML write comes first because it clears
+// the element's text.
 function makeFakeTextCell(text) {
-  return Object.assign(makeFakeElement('td'), { innerHTML: text, innerText: text, textContent: text, title: '' });
+  return Object.assign(makeFakeElement('td'), {
+    innerHTML: text, innerText: text, textContent: text, title: '', querySelector: () => null,
+  });
 }
 
 function createTablePillboxWithSpies(table) {
@@ -2349,8 +2352,8 @@ function makeCrowdedNest() {
 // ---------------------------------------------------------------------------
 // Options:
 //   - captureMarks: the mark word of each capture mark element the page holds.
-//   - pageAnswers: false makes the tab answer no request outside h.answers,
-//     which shows the sidebar's state before any answer arrives.
+//   - pageAnswers: false makes the tab answer no request outside h.answers
+//     and holdTopics, which shows the sidebar's state before any answer arrives.
 //   - holdTopics: the request topics whose answer waits until the test calls
 //     answerHeld.
 //   - answers: the per-topic answers the harness starts with, for a request
