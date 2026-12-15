@@ -13,7 +13,7 @@ const childProcess = require('child_process');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { plan, planLines, sessionPrompt, sessionsIn, figures, comparePrompt, tokensOf, costOf, findingsOf, spread, modelName, MEASURES, RUNS_EACH, PART_BYTES } = require('./benchmark.js');
+const { plan, planLines, sessionPrompt, sessionsIn, figures, comparePrompt, tokensOf, costOf, findingsOf, spread, modelName, providerName, sessionModel, MEASURES, RUNS_EACH, PART_BYTES } = require('./benchmark.js');
 const { CannotRun } = require('./sprint-plan.js');
 const { TURN_CAP, agentRow } = require('./sprint-controller.js');
 
@@ -129,14 +129,27 @@ const MODEL_NAME_CASES = [
   ['Claude ID with a minor version: family and version', 'claude-opus-5-5', 'Opus 5.5'],
   ['Claude ID with no minor version: family and major version', 'claude-opus-5', 'Opus 5'],
   ['Claude alias with no version: the family', 'opus', 'Opus'],
+  ['Claude ID with a date: family and version, no date', 'claude-haiku-4-5-20251001', 'Haiku 4.5'],
   ['ID with a path: its last part, hyphens as spaces', 'deepseek-ai/DeepSeek-V4.1-Flash-1214', 'DeepSeek V4.1 Flash 1214'],
 ];
 for (const [name, id, expected] of MODEL_NAME_CASES) expectEqual(name, modelName(id), expected);
 
+// ## Model a session ran on
+// Each row: the models the session reports, the session's runs input, and
+// the display name.
+const SESSION_MODEL_CASES = [
+  ['subagent model first in name order: the one that holds the runs input LLM',
+    ['claude-opus-5-5', 'claude-sonnet-5-5'], session(1, 'claude', 'high', 'sonnet'), 'Sonnet 5.5'],
+  ['ID with the provider in front: the provider left out', [`${coding('opencode').provider}/${coding('opencode').llm}`], session(1, 'opencode'), modelName(coding('opencode').llm)],
+  ['no reported model: the runs input LLM', undefined, session(1, 'claude', 'high', 'opus'), 'Opus'],
+];
+for (const [name, models, meta, expected] of SESSION_MODEL_CASES) expectEqual(name, sessionModel({ models }, meta), expected);
+
 // ## Average and spread of one combination
 // Each row: the sessions' values, the measure, and the cell.
 const SPREAD_CASES = [
-  ['times of 9.5 and 10 minutes: 9.5 min ± 0.5 min', [570, 600], MEASURES.time, '9.5 min ± 0.5 min'],
+  ['times of 9.5 and 10 minutes: average halfway between steps, rounded down, 9.5 min ± 0.5 min', [570, 600], MEASURES.time, '9.5 min ± 0.5 min'],
+  ['costs equal but for floating-point noise: no spread', [0.1 + 0.2, 0.3], MEASURES.cost, '$0.30'],
   ['one time of 9.4 minutes: to the nearest 30 seconds, 9.5 min', [564], MEASURES.time, '9.5 min'],
   ['three times under a minute: to the nearest 5 seconds, spread up', [40, 47, 52], MEASURES.time, '45 s ± 10 s'],
   ['costs of $5.50 and $7.04: $6.50 ± $1.00', [5.5, 7.04], MEASURES.cost, '$6.50 ± $1.00'],
@@ -148,14 +161,14 @@ const SPREAD_CASES = [
 ];
 for (const [name, values, measure, expected] of SPREAD_CASES) expectEqual(name, spread(values, measure), expected);
 
-// ## Figures table and comparison prompt
+// ## Figures and comparison prompt
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'benchmark-test-'));
 const write = (file, text) => {
   fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
   fs.writeFileSync(path.join(dir, file), text);
 };
 write('session-2/meta.json', JSON.stringify(session(2, 'opencode')));
-write('session-2/session-stats.json', JSON.stringify({ subtype: 'error_max_turns', num_turns: 120, duration_ms: 3000000 }));
+write('session-2/session-stats.json', JSON.stringify({ subtype: 'error_max_turns', num_turns: 120, duration_ms: 3000000, models: [`${coding('opencode').provider}/${coding('opencode').llm}`] }));
 write('session-2/usage.json', JSON.stringify({ agent: 'opencode', stats: { cost: 0.14, tokens: { input: 1000, output: 20, cache: { read: 3000, write: 0 } } } }));
 write('session-2/output.md', 'x'.repeat(PART_BYTES + 10));
 write('session-1/meta.json', JSON.stringify(session(1, 'claude', 'high')));
@@ -163,18 +176,16 @@ write('session-1/session-stats.json', JSON.stringify({ subtype: 'success', num_t
 write('session-1/usage.json', JSON.stringify({ agent: 'claude', modelUsage: { m: { inputTokens: 154, outputTokens: 46312, cacheReadInputTokens: 7415405, cacheCreationInputTokens: 511917, costUSD: 6.27 } } }));
 write('session-1/output.md', 'Group A: 9\nFindings: A 9, B 3');
 write('session-4/meta.json', JSON.stringify(session(4, 'claude', 'high')));
-write('session-4/session-stats.json', JSON.stringify({ subtype: 'success', num_turns: 20, duration_ms: 540000, models: ['claude-opus-5-5'] }));
+write('session-4/session-stats.json', JSON.stringify({ subtype: 'success', num_turns: 20, duration_ms: 540000, models: ['claude-haiku-5-5', 'claude-opus-5-5'] }));
 write('session-4/usage.json', JSON.stringify({ agent: 'claude', modelUsage: { m: { costUSD: 5.5 } } }));
 write('session-4/output.md', 'Findings: A 7, B 4');
 write('session-1/changes.diff', '+ a line');
 write('comparison/figures.md', 'not a session');
 const matrix = [session(1, 'claude', 'high'), session(2, 'opencode'), session(3, 'claude'), session(4, 'claude', 'high')];
-// The display names of the agent table's coding rows: its Claude Code LLM is
-// opus, on anthropic, and its opencode LLM is
-// deepseek-ai/DeepSeek-V4.1-Flash-1214, on deepinfra.
-const claudeHigh = 'Claude Code · Opus 5.5 (Anthropic) · high';
-const opencodeRow = `opencode · DeepSeek V4.1 Flash 1214 (DeepInfra) · ${coding('opencode').effort}`;
-const claudeDefault = `Claude Code · Opus (Anthropic) · ${coding('claude').effort}`;
+const shown = (agent) => ({ model: modelName(coding(agent).llm), provider: providerName(coding(agent).provider) });
+const claudeHigh = `Claude Code · Opus 5.5 (${shown('claude').provider}) · high`;
+const opencodeRow = `opencode · ${shown('opencode').model} (${shown('opencode').provider}) · ${coding('opencode').effort}, subagents at default`;
+const claudeDefault = `Claude Code · ${shown('claude').model} (${shown('claude').provider}) · ${coding('claude').effort}, subagents at default`;
 const sessionRow = (index, name, llm, provider, effort, subagent, rest) => `| ${index} | ${name} | ${llm} | ${provider} | ${effort} | ${subagent} | ${rest} |`;
 expectEqual('figures: one column per combination with its averages and spreads, then one row per planned session, a session with no upload unread, other folders left out',
   figures(sessionsIn(dir, matrix)).split('\n'), [
@@ -191,10 +202,10 @@ expectEqual('figures: one column per combination with its averages and spreads, 
     '', '## Sessions', '',
     '| Session | Agent | LLM | Provider | Effort | Subagent effort | Time | Turns | Cost | A / B findings | Input tokens | Output tokens | Cache read | Cache write |',
     '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |',
-    sessionRow(1, 'Claude Code', 'Opus 5.5', 'Anthropic', 'high', 'high', '10m | 17 | $6.27 | 9 / 3 | 154 | 46,312 | 7,415,405 | 511,917'),
-    sessionRow(2, 'opencode', 'DeepSeek V4.1 Flash 1214', 'DeepInfra', coding('opencode').effort, 'default', '50m | 120, stopped at the turn cap | $0.14 | unread | 1,000 | 20 | 3,000 | 0'),
-    sessionRow(3, 'Claude Code', 'Opus', 'Anthropic', coding('claude').effort, 'default', 'unread | unread | unread | unread | unread | unread | unread | unread'),
-    sessionRow(4, 'Claude Code', 'Opus 5.5', 'Anthropic', 'high', 'high', '9m | 20 | $5.50 | 7 / 4 | 0 | 0 | 0 | 0'),
+    sessionRow(1, 'Claude Code', 'Opus 5.5', shown('claude').provider, 'high', 'high', '10m | 17 | $6.27 | 9 / 3 | 154 | 46,312 | 7,415,405 | 511,917'),
+    sessionRow(2, 'opencode', shown('opencode').model, shown('opencode').provider, coding('opencode').effort, 'default', '50m | 120, stopped at the turn cap | $0.14 | unread | 1,000 | 20 | 3,000 | 0'),
+    sessionRow(3, 'Claude Code', shown('claude').model, shown('claude').provider, coding('claude').effort, 'default', 'unread | unread | unread | unread | unread | unread | unread | unread'),
+    sessionRow(4, 'Claude Code', 'Opus 5.5', shown('claude').provider, 'high', 'high', '9m | 20 | $5.50 | 7 / 4 | 0 | 0 | 0 | 0'),
     '',
   ]);
 const compare = comparePrompt(sessionsIn(dir, matrix));

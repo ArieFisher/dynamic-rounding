@@ -46,7 +46,7 @@ const { AGENTS, EFFORTS, TURN_CAP, agentRow, readSessionStats, durationText, cap
 const ROOT = path.join(__dirname, '..');
 const TEMPLATES = path.join(ROOT, '.github', 'benchmark');
 
-// 3 sessions for each runs input: one setup's results vary from run to run,
+// 3 sessions for each runs input: one combination's results vary from run to run,
 // and the repeats show how far, so a gap between the two runs inputs can be
 // told from that variation. The two runs inputs make 6 sessions, the most one
 // benchmark runs: each session of the refactor skill on one file took about
@@ -140,8 +140,8 @@ function sessionsIn(dir, matrix) {
 }
 
 // opencode's usage statistics: the first object, depth first, with a numeric
-// input and output count. The shape is not yet checked in a run, so a shape
-// this does not match shows as unread.
+// input and output count. A run on 2026-12-15 held this shape; a shape this
+// does not match shows as unread.
 function findTokens(value) {
   if (!value || typeof value !== 'object') return null;
   if (Number.isFinite(value.input) && Number.isFinite(value.output)) {
@@ -210,12 +210,13 @@ function spread(values, measure) {
   return read.length < values.length ? `${shown} (${read.length} of ${values.length} sessions read)` : shown;
 }
 
-// The display name of a model ID: a Claude ID as its family and version
-// ("claude-opus-5-5" is "Opus 5.5"), any other ID as its last path part with
-// spaces for hyphens ("deepseek-ai/DeepSeek-V4.1-Flash-1214" is "DeepSeek
-// V4.1 Flash 1214"), with its first letter in capitals.
+// The display name of a model ID: a Claude ID as its family and version,
+// without a date ("claude-opus-5-5" is "Opus 5.5", "claude-haiku-4-5-20251001"
+// is "Haiku 4.5"), any other ID as its last path part with spaces for hyphens
+// ("deepseek-ai/DeepSeek-V4.1-Flash-1214" is "DeepSeek V4.1 Flash 1214"), with
+// its first letter in capitals.
 function modelName(id) {
-  const claude = /^claude-([a-z]+)-(\d+)(?:-(\d+))?$/.exec(id);
+  const claude = /^claude-([a-z]+)-(\d+)(?:-(\d{1,2}))?(?:-\d{8})?$/.exec(id);
   const name = claude ? `${claude[1]} ${claude[2]}${claude[3] ? `.${claude[3]}` : ''}` : id.split('/').pop().replace(/[-_]+/g, ' ');
   return name.charAt(0).toUpperCase() + name.slice(1);
 }
@@ -225,24 +226,36 @@ function modelName(id) {
 const PROVIDER_NAMES = { anthropic: 'Anthropic', deepinfra: 'DeepInfra' };
 const providerName = (key) => PROVIDER_NAMES[key] || key;
 
+// The display name of the model a session's runs input chose: of the models
+// the session reports, the one whose ID holds the runs input's LLM, since
+// the report also lists each model its subagents ran on, in name order. With
+// no such report, the runs input's LLM.
+function sessionModel(stats, meta) {
+  const reported = (Array.isArray(stats.models) ? stats.models : [])
+    .map((id) => (id.startsWith(`${meta.provider}/`) ? id.slice(meta.provider.length + 1) : id));
+  return modelName(reported.find((id) => id.includes(meta.llm)) || meta.llm);
+}
+
 function sessionFigures({ meta, path: p }) {
   const stats = (p && readSessionStats(p)) || {};
   const usage = p && readJson(path.join(p, 'usage.json'));
-  const model = (Array.isArray(stats.models) && stats.models[0]) || meta.llm;
   return {
     meta, stats, tokens: tokensOf(usage) || {}, cost: costOf(usage), ...findingsOf(p && readText(path.join(p, 'output.md'))),
-    model: modelName(model.startsWith(`${meta.provider}/`) ? model.slice(meta.provider.length + 1) : model),
+    model: sessionModel(stats, meta),
   };
 }
 
-// Sessions on the same agent, LLM, provider, and efforts form one
-// combination, named by the model the first of them reports running.
+// Sessions on the same agent, LLM, provider, effort, and subagent effort form
+// one combination, named by the first session's model. The name shows the
+// subagent effort when the subagents run at their default, so two
+// combinations never share a name.
 function combinations(rows) {
   const byKey = new Map();
   for (const row of rows) {
     const { agent, llm, provider, effort, subagent_effort: subagentEffort } = row.meta;
     const key = JSON.stringify([agent, llm, provider, effort, subagentEffort]);
-    if (!byKey.has(key)) byKey.set(key, { name: `${agentRow('coding', agent).name} · ${row.model} (${providerName(provider)}) · ${effort}`, rows: [] });
+    const efforts = subagentEffort ? effort : `${effort}, subagents at default`;
+    if (!byKey.has(key)) byKey.set(key, { name: `${agentRow('coding', agent).name} · ${row.model} (${providerName(provider)}) · ${efforts}`, rows: [] });
     byKey.get(key).rows.push(row);
   }
   return [...byKey.values()];
@@ -311,4 +324,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { plan, planLines, sessionPrompt, sessionsIn, figures, comparePrompt, tokensOf, costOf, findingsOf, spread, modelName, MEASURES, RUNS_EACH, PART_BYTES };
+module.exports = { plan, planLines, sessionPrompt, sessionsIn, figures, comparePrompt, tokensOf, costOf, findingsOf, spread, modelName, providerName, sessionModel, MEASURES, RUNS_EACH, PART_BYTES };
