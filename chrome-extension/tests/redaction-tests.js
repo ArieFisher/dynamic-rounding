@@ -904,7 +904,7 @@ function rebuildSeed(nodes, kind) {
     json.toLowerCase().includes(MARKER), false);
   eq('redacted seed: the seed keeps the extension\'s marker class and the placeholder tag, and the text as redacted text',
     redacted.seed.map((node) => [node.tag, node.classes, node.text && node.text.text]),
-    [['table', [], undefined], ['other', [SIMPLIFIED_CLASS], undefined], [undefined, undefined, 'aaaaa9']]);
+    [['table', [], null], ['other', [SIMPLIFIED_CLASS], null], [null, null, 'aaaaa9']]);
 })();
 
 (function redactedSeedReadsNoDigitsOfThePagesChoice() {
@@ -1017,7 +1017,7 @@ function rebuildSeed(nodes, kind) {
     const answer = ctx.ask({ topic: 'request:capture' });
     eq('redacted seed: a right-click inside a grid that is no registered table gives a seed rooted at that grid',
       answer && [answer.subject, answer.seed.map((node) => [node.tag, node.role, node.parent])],
-      [null, [['div', 'grid', undefined], ['div', 'row', 0], ['span', undefined, 1], [undefined, undefined, 2]]]);
+      [null, [['div', 'grid', null], ['div', 'row', 0], ['span', null, 1], [null, null, 2]]]);
   });
   withRightClickSandbox((ctx) => {
     const word = rwEl('span', {}, [rwText('Zebra')]);
