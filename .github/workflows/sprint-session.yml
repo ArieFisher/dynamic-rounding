@@ -188,28 +188,29 @@ jobs:
       # definitions in opencode.json and the guard plugin under .opencode/.
       # This step writes only a sprint session's own choices into the
       # runner's user folder, which opencode merges with the checkout's
-      # configuration: the step limit, which is the turn cap, and the effort,
-      # and the agent that writes a diagnosis. opencode's agent documentation
-      # and its session runner, read at version 2.5.1 on 2026-12-14, hold
-      # that with a step limit of 1 the first step is the last: opencode
-      # runs no tool call on it, adds its own closing request for a
-      # summary, and ends the run. With every permission denied, its
+      # configuration: the step limit, which is the turn cap, the effort, the
+      # agent that writes a diagnosis, and the web search provider. opencode's
+      # agent documentation and its session runner, read at version 2.5.1 on
+      # 2026-12-14, hold that with a step limit of 1 the first step is the
+      # last: opencode runs no tool call on it, adds its own closing request
+      # for a summary, and ends the run. With every permission denied, its
       # request also offers no tool, as opencode's tool registry source at
       # that version holds.
       #
-      # The web search provider is one more such choice. With none set,
-      # opencode's web search tool shows a form, not a permission request,
-      # the first time a session or one of its subagents searches. With
-      # `--auto`, `opencode run` approves permission requests alone, so it
-      # cancels the form and ends the run with an error. "random" is the
-      # value the web search tool stores when a person answers "Allow" on
-      # that form: the tool reuses one randomly chosen provider per session
-      # and moves to another when that provider is rate limited. Read in
-      # opencode 2.5.1's bundled source on 2026-12-15. The step installs the
-      # newest opencode, and opencode drops a value its schema rejects while
-      # it loads the rest of the file, so the step fails unless the
-      # configuration opencode lists holds the setting. Checked in local runs
-      # of opencode 2.5.1 on 2026-12-15.
+      # With no web search provider set, opencode's web search tool shows a
+      # form, not a permission request, the first time a session or one of
+      # its subagents searches. With `--auto`, `opencode run` approves
+      # permission requests alone, so it cancels the form and ends the run
+      # with an error. "random" is the value the web search tool stores when
+      # a person answers "Allow" on that form: the tool reuses one randomly
+      # chosen provider per session and moves to another when that provider
+      # is rate limited. Read in opencode 2.5.1's bundled source on
+      # 2026-12-15.
+      #
+      # The step installs the newest opencode, and opencode drops a value its
+      # schema rejects while it loads the rest of the file, so the step fails
+      # unless the configuration opencode lists holds every value the step
+      # wrote. Checked in local runs of opencode 2.5.1 on 2026-12-15.
       #
       # A plugin file that fails to load leaves the session without the
       # command guard, so the step fails unless opencode lists the
@@ -232,14 +233,16 @@ jobs:
             opencode plugin list > "$RUNNER_TEMP/opencode-plugins.txt"
             grep -q '^command-guard ' "$RUNNER_TEMP/opencode-plugins.txt"
           }
-          for attempt in $(seq 30); do
-            if listed; then break; fi
-            if [ "$attempt" = 30 ]; then exit 1; fi
-            sleep 1
-          done
-          opencode debug config > "$RUNNER_TEMP/opencode-config.json"
-          if ! jq -e 'any(.[]; .type == "document" and .info.websearch.provider == "random")' "$RUNNER_TEMP/opencode-config.json" > /dev/null; then
-            echo "::error::opencode did not load the web search setting"
+          listed_within_cap() {
+            for attempt in $(seq 30); do
+              if listed; then return 0; fi
+              sleep 1
+            done
+            return 1
+          }
+          listed_within_cap
+          if ! opencode debug config | jq -e --slurpfile written "$HOME/.config/opencode/opencode.json" 'any(.[]; .type == "document" and (.info | contains($written[0])))' > /dev/null; then
+            echo "::error::opencode did not load every value of its runner configuration"
             exit 1
           fi
 
