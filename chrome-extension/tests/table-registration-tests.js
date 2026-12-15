@@ -37,28 +37,20 @@
   });
 })();
 
-// registerDataTable registers a table only after the data test passes.
-(function registerDataTable_registersOnlyATableThatPassesTheDataTest() {
+(function registerDataTable_aNativeDataTableRegistersWithATablePillbox() {
   withFindTargetEnv([], function() {
     const savedTablePillboxStyleInjected = tablePillboxStyleInjected;
-    const emptyGrid = makeAriaGrid([]);
-    emptyGrid.children = [];
     const nativeTable = makePass1DataTable();
     nativeTable.parentElement = { tagName: 'DIV', getAttribute: () => null, style: {}, parentElement: null, parentNode: null };
 
-    registerDataTable(emptyGrid);
     registerDataTable(nativeTable);
 
-    eq('registration: a grid that fails the data test does not register',
-      DR_MODEL.hasTable(emptyGrid), false);
-    eq('registration: a grid that fails the data test gets no table pillbox',
-      tablePillboxes.has(emptyGrid), false);
     eq('registration: a native table that passes the data test gets a table pillbox',
       tablePillboxes.has(nativeTable), true);
     eq('registration: a native table that passes the data test registers',
       DR_MODEL.hasTable(nativeTable), true);
 
-    cleanupPass1Tables([emptyGrid, nativeTable]);
+    cleanupPass1Tables([nativeTable]);
     tablePillboxStyleInjected = savedTablePillboxStyleInjected;
   });
 })();

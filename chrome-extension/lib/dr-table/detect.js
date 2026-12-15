@@ -125,7 +125,9 @@ function firstCellsAlign(children, candidateRows, styleProbe) {
  * 'crowded', and a nest that holds a registered element off the walk's path,
  * as after a click in a sibling pane of a registered scrolling pane. When the
  * walk ends with no table, the result comes from the geometry probe, through
- * outermostGridAbove.
+ * outermostGridAbove, and only when that element passes the data test, so a
+ * right-click, the menu toggle, and the menu toggle with sidebar act only on a
+ * data table.
  *
  * `isNew` is true when the caller still has to register the element and build
  * its table pillbox. Without opts.isRegistered every result holds isNew:
@@ -145,7 +147,8 @@ function findTargetTable(el, opts = {}) {
   });
   if (found) return found;
   const outermost = outermostGridAbove(el, docBody, opts);
-  return outermost && { handle: outermost, isNew: !isRegistered(outermost) };
+  if (!outermost || !isDataTable(outermost, opts)) return null;
+  return { handle: outermost, isNew: !isRegistered(outermost) };
 }
 
 // The right-click target at one step of findTargetTable's walk, or null.

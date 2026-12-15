@@ -5,8 +5,8 @@
  * positioning, the placement checks, the placement record read, the ancestor
  * walk that content.js also calls, and the flash and pulse highlights.
  *
- * Module-level state here is drawing state only: button elements, resize
- * observers, per-table placement fields, and once-only flags. The registry and
+ * Module-level state here is drawing state only: button elements, the resize
+ * observer, per-table placement fields, and once-only flags. The registry and
  * the active table are held in DR_MODEL (app/model.js). On a press, this view
  * publishes intent:toggleTable on DR_BUS for the controller in content.js; when
  * a placement check fails, it publishes state:placementFault. Apart from the
@@ -50,10 +50,17 @@ const PLACEMENT_CHECK_TOLERANCE_PX = 2;
 // this many runs for one table, the view runs no further check for it.
 const PLACEMENT_CHECKS_PER_TABLE = 20;
 
-// A table (native or grid) → { button, resizeObserver, lastSpot, checksRun,
-// faultCodes, checkTimer }. lastSpot is the spot of the last reposition, absent
-// before the first. faultCodes holds the codes already published for the table.
+// A table (native or grid) → { button, lastSpot, checksRun, faultCodes,
+// checkTimer }. lastSpot is the spot of the last reposition, absent before the
+// first. faultCodes holds the codes already published for the table.
 const tablePillboxViews = new WeakMap();
+
+// The view's one resize observer, created with the first table pillbox. A
+// frame in which several tables change size arrives as one callback, which
+// carries every table that resized, so the view repositions every table
+// pillbox once. A table stops being observed when its table pillbox is
+// removed.
+let tablePillboxResizeObserver = null;
 
 function redrawTablePillbox(table) {
   const view = tablePillboxViews.get(table);
@@ -67,7 +74,7 @@ function removeTablePillbox(table) {
   if (view.button.parentElement) {
     view.button.parentElement.removeChild(view.button);
   }
-  view.resizeObserver.disconnect();
+  if (tablePillboxResizeObserver) tablePillboxResizeObserver.unobserve(table);
   clearTimeout(view.checkTimer);
   tablePillboxViews.delete(table);
 }
@@ -397,10 +404,12 @@ function createTablePillbox(table) {
   button.addEventListener('mousedown', (e) => e.stopPropagation());
 
   // A table that changes size moves every table after it on the page, and a
-  // moved table's own size does not change, so each observer repositions all.
-  const resizeObserver = new ResizeObserver(repositionAllTablePillboxes);
-  tablePillboxViews.set(table, { button, resizeObserver, checksRun: 0, faultCodes: new Set(), checkTimer: null });
-  resizeObserver.observe(table);
+  // moved table's own size does not change, so one callback repositions all.
+  if (!tablePillboxResizeObserver) {
+    tablePillboxResizeObserver = new ResizeObserver(repositionAllTablePillboxes);
+  }
+  tablePillboxViews.set(table, { button, checksRun: 0, faultCodes: new Set(), checkTimer: null });
+  tablePillboxResizeObserver.observe(table);
 
   if (!globalTapCollapseAdded) {
     globalTapCollapseAdded = true;
