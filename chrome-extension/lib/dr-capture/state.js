@@ -6,7 +6,8 @@
  * The dependencies arrive in one object with working defaults, the same
  * pattern as the table adapters' originals port, so tests hand in stand-ins.
  * content.js passes readTablePillboxPlacement (table-pillbox-view.js) as the
- * placement read. Each cell's text goes through the table adapter and the
+ * placement read, and its own read of the subject's metrics record as the
+ * metrics read. Each cell's text goes through the table adapter and the
  * application model, and the marker read checks the marker class alone, so
  * this file reads no table kind's markup and no storage shape.
  */
@@ -18,6 +19,7 @@ function collectCaptureState(subject, deps = {}) {
   const model = deps.model || DR_MODEL;
   const adapterFor = deps.adapterFor || makeAdapter;
   const placementFor = deps.placementFor || (() => null);
+  const metricsFor = deps.metricsFor || (() => null);
 
   function readCells() {
     const adapter = adapterFor(subject);
@@ -62,9 +64,9 @@ function collectCaptureState(subject, deps = {}) {
     };
   }
 
-  // The cell read and the placement read each stand alone, so a subject
-  // whose placement read throws keeps its cells, and a subject whose cell
-  // read throws keeps its placement record.
+  // The cell read, the metrics read, and the placement read each stand alone,
+  // so a subject whose placement read throws keeps its cells, and a subject
+  // whose cell read throws keeps its metrics record and its placement record.
   function readSubject() {
     let record;
     try {
@@ -80,6 +82,12 @@ function collectCaptureState(subject, deps = {}) {
         cells: [],
         cellsCut: null,
       };
+    }
+    try {
+      record.lensMetrics = metricsFor(subject);
+    } catch (e) {
+      DR_LOG.warnErrorQuietly('capture metrics', e);
+      record.lensMetrics = null;
     }
     try {
       record.placement = placementFor(subject);

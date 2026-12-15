@@ -95,7 +95,7 @@
   eq('redacted text: 100 texts of "XCG " repeated to 92 characters redact in under a second', redactedCount, 100);
 })();
 
-// --- lib/dr-capture: the settings, version, and plain kinds keep a value of their kind alone ---
+// --- lib/dr-capture: the settings, version, plain, and metrics kinds keep a value of their kind alone ---
 
 (function redactionKindsKeepAValueOfTheirKind() {
   const settings = Object.assign({}, DR_DEFAULTS, {
@@ -132,6 +132,20 @@
     eq(`remarks kind: ${label} ${expected === value ? 'stay as typed' : expected === null ? 'is null' : 'are cut to 2,000 characters'}`,
       redactByShape('remarks', value), expected);
   }
+  // The metrics record holds numbers and nulls alone: the lens metrics of one
+  // dataset under one lens (docs/vocabulary.md, "metrics record").
+  eq('metrics kind: a metrics record field that holds text or an object outside its kind is null',
+    redactByShape('metrics', {
+      roundingError: 0.5,
+      distinctValues: { original: 3, simplified: 'Zebra' },
+      significantDigits: { original: {}, simplified: null },
+    }),
+    {
+      roundingError: 0.5,
+      distinctValues: { original: 3, simplified: null },
+      significantDigits: { original: null, simplified: null },
+    });
+  eq('metrics kind: a value that is not a record is null', redactByShape('metrics', 'Zebra'), null);
 })();
 
 // --- lib/dr-capture: the redaction shape is JSON a script outside the extension parses ---
@@ -161,6 +175,7 @@
     [6, '77e15939d49696942b8b56247d2f754b3e451b88742ad3bb3b1b978d8d5478c2'],
     [7, 'f1d8ab7f6a2d24962884e6f03dd953fe250d67a6a95c586143a5bbfed5110941'],
     [8, 'f776da7b31fa5c1cc0a836474113a868de53c0572512fb0b8c1bf078143f942e'],
+    [9, 'e75d0ddd734d7005e569f3e70b2b74cc8abdb0cd69a07e7f1ebd0344ba658bc9'],
   ];
   const sortedKeys = (value) => (value && typeof value === 'object' && !Array.isArray(value)
     ? Object.fromEntries(Object.keys(value).sort().map((key) => [key, sortedKeys(value[key])]))
@@ -218,6 +233,11 @@ function redactionFixtureState(cells) {
       kind: 'native',
       settings: Object.assign({}, DR_DEFAULTS, { rangeExpr: 'B2:D9' }),
       maxMagnitude: 6,
+      lensMetrics: {
+        roundingError: 0.004975124378109453,
+        distinctValues: { original: 2, simplified: 2 },
+        significantDigits: { original: 2.5, simplified: 1 },
+      },
       rowCount: 2,
       columnCount: 2,
       cells: cells || [
@@ -299,6 +319,8 @@ function redactionStringsOf(value) {
   eq('capture: the record holds the extension\'s version, and the subject its table settings and max magnitude',
     [redacted.version, redacted.subject.settings, redacted.subject.maxMagnitude],
     ['4.12.0', Object.assign({}, DR_DEFAULTS, { rangeExpr: 'B2:D9' }), 6]);
+  eq('capture: the subject holds its metrics record',
+    redacted.subject.lensMetrics, redactionFixtureState().subject.lensMetrics);
   eq('capture: a style value outside its word list is "other", and a listed one stays',
     [redacted.subject.placement.chain[0].overflowY, redacted.subject.placement.chain[0].position],
     ['other', 'sticky']);
@@ -420,6 +442,63 @@ function redactionStringsOf(value) {
   noSubject.subject = null;
   eq('capture: a capture state with no subject gives a null subject',
     redactCapture(noSubject, { elementChain: [], elementChainCut: false }).subject, null);
+})();
+
+// --- content.js: the capture holds the subject's metrics record ---
+//
+// The record comes from the dataset read and the metrics build the redraw read
+// makes, under the subject's own table settings. The task file
+// docs/sprint-plans/issue-sweep/tasks/capture-lens-metrics.md holds the
+// requirement.
+(function captureHoldsTheSubjectsMetricsRecord() {
+  const rows = [['Tami', '4,236,000'], ['Ravi', '983,321'], ['Ada', '52,480']];
+  // Under the shipped defaults every value rounds under offset_other, and the
+  // largest value, 4,236,000, sets the max magnitude at 6.
+  const expected = lensMetrics([4236000, 983321, 52480].map((num) => ({
+    original: num,
+    simplified: roundValueSetAware(num, 6,
+      DR_DEFAULTS.offsetTop, DR_DEFAULTS.offsetOther, DR_DEFAULTS.numTop),
+  })));
+  const menuCapture = (trigger, settings, place) => {
+    let answer;
+    withRightClickSandbox((ctx) => {
+      const built = rwBuildTable('native', rows, { header: ['Name', 'Sales'] });
+      ctx.contextmenuHandler({ target: built.cell(1, 1) });
+      if (settings) ctx.ask({ topic: 'request:applySettings', settings: Object.assign({}, DR_DEFAULTS, settings) });
+      answer = ctx.ask({ topic: 'request:capture', trigger, place });
+    });
+    return answer;
+  };
+  const CASES = [
+    ['a menu submit with the table off', 'menu', null, null],
+    ['a sidebar submit with the table on', 'sidebar', { enabled: true }, null],
+    ['a placement fault for the table', 'spot-mismatch', null, 0],
+  ];
+  for (const [label, trigger, settings, place] of CASES) {
+    const answer = menuCapture(trigger, settings, place);
+    eq(`capture: ${label} holds the subject's metrics record under its own table settings`,
+      answer && answer.subject && answer.subject.lensMetrics, expected);
+  }
+
+  // The record belongs to the subject, not to the active table: a right-click
+  // on a second table leaves the first registered, and a fault at the first
+  // table's place captures it while the second table is active.
+  withRightClickSandbox((ctx) => {
+    const first = rwBuildTable('native', rows, { header: ['Name', 'Sales'] });
+    const second = rwBuildTable('native', [['Bo', '9,876,543']], { header: ['Name', 'Sales'] });
+    ctx.contextmenuHandler({ target: first.cell(1, 1) });
+    ctx.contextmenuHandler({ target: second.cell(0, 1) });
+    const place = ctx.model.getRegisteredTables().indexOf(first.table);
+    const answer = ctx.ask({ topic: 'request:capture', trigger: 'covered', place });
+    eq('capture: the capture of a table that is not the active table holds that table\'s metrics record',
+      answer && [ctx.model.getActiveTable() === second.table, answer.subject.lensMetrics], [true, expected]);
+  });
+
+  withRightClickSandbox((ctx) => {
+    const answer = ctx.ask({ topic: 'request:capture', trigger: 'menu' });
+    eq('capture: a capture with no subject holds no metrics record',
+      answer && [answer.subject, answer.subject && answer.subject.lensMetrics], [null, null]);
+  });
 })();
 
 // --- content.js: the responder answers the capture of the spot under the last right-click ---
