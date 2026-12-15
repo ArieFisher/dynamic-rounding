@@ -58,7 +58,8 @@ jobs:
   session:
     runs-on: ubuntu-latest
     environment: sprint-session
-    # The design document's guardrail table holds the reason for 60 minutes.
+    # The guardrail table in `docs/sprint-plans/autonomous-sprints.md` holds
+    # the reason for 60 minutes.
     timeout-minutes: 60
     env:
       TASK: ${{ inputs.task }}

@@ -66,10 +66,10 @@ jobs:
   # runs on main. Only the run step of its own agent and the check step
   # receive that agent's key; the check step reads it to compare it with the
   # files to publish. The later steps run the copy of the agent session
-  # script the prepare step takes before the session starts. The design
-  # document's guardrail table holds the reason for the job's 60 minutes; the
-  # run steps stop at 50, so a session that runs long still records and
-  # uploads what it wrote.
+  # script the prepare step takes before the session starts. The guardrail
+  # table in `docs/sprint-plans/autonomous-sprints.md` holds the reason for
+  # the job's 60 minutes; the run steps stop at 50, so a session that runs
+  # long still records and uploads what it wrote.
   session:
     needs: plan
     runs-on: ubuntu-latest

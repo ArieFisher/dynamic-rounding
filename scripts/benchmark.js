@@ -48,23 +48,28 @@ const { FAILED_LINE } = require('./refactor-cost.js');
 const ROOT = path.join(__dirname, '..');
 const TEMPLATES = path.join(ROOT, '.github', 'benchmark');
 
-// 3 sessions for each runs input: one combination's results vary from run to run,
+// 5 sessions for each runs input: one combination's results vary from run to run,
 // and the repeats show how far, so a gap between the two runs inputs can be
-// told from that variation. The two runs inputs make 6 sessions, the most one
+// told from that variation. The two runs inputs make 10 sessions, the most one
 // benchmark runs: each session of the refactor skill on one file took about
 // 10 minutes and 8 million tokens on Claude Code in two local runs on
 // 2026-12-15 (estimate). The sessions run at once, so each session adds
-// tokens, not time: 6 keeps one benchmark near 48 million tokens, within a
-// usage window.
-const RUNS_EACH = 3;
+// tokens, not time: 10 puts one benchmark near 80 million tokens. Whether
+// that fits a usage window is not measured: the count is the product
+// manager's choice of repeats, and a benchmark is started by hand.
+const RUNS_EACH = 5;
 const RUNS_INPUTS = ['RUNS_1', 'RUNS_2'];
 // Claude Code takes no 'none' effort; its command-line help, read on
 // 2026-12-15, lists the other five.
 const BENCHMARK_EFFORTS = EFFORTS.filter((e) => e !== 'none');
 // The most bytes of each session's output and of its changes the comparison
-// prompt holds: 6 sessions of two parts each stay near 480,000 bytes, under
-// the comparison LLM's context (estimate: 4 bytes a token for prose, fewer
-// for code).
+// prompt holds, so one long session cannot fill the prompt. At the cap, 10
+// sessions of two parts each make 800,000 bytes, about 200,000 tokens
+// (estimate: 4 bytes a token for prose, fewer for code), which is not checked
+// against the comparison LLM's context; when the comparison step fails, the
+// benchmark report holds the figures and a line saying so. The largest of the
+// three benchmarks of 2026-12-15 held 188,000 bytes after the cut over 6
+// sessions, about 313,000 bytes at 10 sessions.
 const PART_BYTES = 40000;
 
 const words = (text) => (text || '').trim().split(/\s+/).filter(Boolean);
