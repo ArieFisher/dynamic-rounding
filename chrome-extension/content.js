@@ -555,7 +555,8 @@ function readDataset(table, settings) {
 // The table's dataset and its metrics record under the table's own settings,
 // not the shipped defaults: otherwise the lens preview and the table disagree
 // under a starting lens, a lens control change, or a switch. One
-// classification pass with nothing written serves both.
+// classification pass with nothing written serves the lens preview, the
+// capture, and the lens choice.
 function readDatasetMetrics(table) {
   const settings = DR_MODEL.getTableSettings(table);
   const { stretches, maxMag } = readDataset(table, settings);
@@ -568,9 +569,7 @@ function readDatasetMetrics(table) {
 // both at -0.25, compared by the rule in lib/dr-number/metrics.js. An empty
 // dataset keeps -0.5.
 function chooseStartingLens(table) {
-  const settings = DR_MODEL.getTableSettings(table);
-  const { stretches, maxMag } = readDataset(table, settings);
-  const { numTop } = resolveRoundingSettings(settings);
+  const { stretches, maxMag, rounding: { numTop } } = readDatasetMetrics(table);
   const metricsAt = (offset) =>
     lensMetricsForPass(stretches, maxMag, { offsetTop: offset, offsetOther: offset, numTop });
   const coarse = metricsAt(-0.5);
@@ -649,8 +648,8 @@ function readViewport() {
 // The subject as the serializer reads it (lib/dr-capture/state.js), plus what
 // only this context holds: the page's own address and the window's size and
 // scroll offset. The subject's metrics record comes from the dataset read and
-// the metrics build the redraw read makes, under the subject's own settings,
-// so a capture holds no second way to build the pairs.
+// the metrics build the redraw read uses, under the subject's own settings, so
+// a capture holds no second way to build the pairs.
 function readCaptureState(subject) {
   return Object.assign({
     page: {

@@ -64,6 +64,17 @@ function collectCaptureState(subject, deps = {}) {
     };
   }
 
+  // A read of one part of the subject that stands alone: a failed read writes a
+  // quiet row and leaves that part null, so the rest of the capture still goes.
+  function readOrNull(step, read) {
+    try {
+      return read();
+    } catch (e) {
+      DR_LOG.warnErrorQuietly(step, e);
+      return null;
+    }
+  }
+
   // The cell read, the metrics read, and the placement read each stand alone,
   // so a subject whose placement read throws keeps its cells, and a subject
   // whose cell read throws keeps its metrics record and its placement record.
@@ -83,18 +94,8 @@ function collectCaptureState(subject, deps = {}) {
         cellsCut: null,
       };
     }
-    try {
-      record.lensMetrics = metricsFor(subject);
-    } catch (e) {
-      DR_LOG.warnErrorQuietly('capture metrics', e);
-      record.lensMetrics = null;
-    }
-    try {
-      record.placement = placementFor(subject);
-    } catch (e) {
-      DR_LOG.warnErrorQuietly('placement record', e);
-      record.placement = null;
-    }
+    record.metricsRecord = readOrNull('capture metrics record', () => metricsFor(subject));
+    record.placement = readOrNull('placement record', () => placementFor(subject));
     return record;
   }
 

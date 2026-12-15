@@ -179,7 +179,7 @@ const REDACTION_SHAPE = /* redaction-shape:begin */ {
       "kind": { "words": ["native", "grid"] },
       "settings": "settings",
       "maxMagnitude": "number",
-      "lensMetrics": "metrics",
+      "metricsRecord": "metrics",
       "rowCount": "number",
       "columnCount": "number",
       "cells": { "list": "cell" },

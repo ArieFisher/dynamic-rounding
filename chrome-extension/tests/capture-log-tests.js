@@ -292,7 +292,7 @@
   const CELL_READ_ROW = 'Dynamic Rounding: error · step: capture cells · error: Error';
   eq('capture-state: a subject whose cell read throws serializes as a record of kind unknown with no cells and no counts',
     errState.subject,
-    { kind: 'unknown', settings: null, maxMagnitude: null, rowCount: null, columnCount: null, cells: [], cellsCut: null, lensMetrics: null, placement: null });
+    { kind: 'unknown', settings: null, maxMagnitude: null, rowCount: null, columnCount: null, cells: [], cellsCut: null, metricsRecord: null, placement: null });
   const lastRow = DR_LOG.copyBuffer().rows.slice(-1)[0];
   eq('capture-state: a subject whose cell read throws writes one quiet warn row holding the step and the error type',
     [cellReadRows, lastRow.level, lastRow.quiet, typeof lastRow.stack],
@@ -462,9 +462,9 @@
     significantDigits: { original: 1, simplified: 1 },
   };
   eq('capture-state: with no metrics read passed in, the subject records no metrics record',
-    collectCaptureState(table, deps).subject.lensMetrics, null);
+    collectCaptureState(table, deps).subject.metricsRecord, null);
   eq('capture-state: the subject carries the metrics read\'s record',
-    collectCaptureState(table, Object.assign({ metricsFor: () => metrics }, deps)).subject.lensMetrics, metrics);
+    collectCaptureState(table, Object.assign({ metricsFor: () => metrics }, deps)).subject.metricsRecord, metrics);
 
   const errorsBefore = DR_MODEL.getErrorState().count;
   let thrown;
@@ -473,9 +473,9 @@
       Object.assign({ metricsFor: () => { throw new TypeError('no dataset'); } }, deps)).subject;
   });
   eq('capture-state: a subject whose metrics read throws holds a null metrics record and keeps its cells',
-    [thrown.lensMetrics, thrown.cells.length, thrown.kind], [null, 1, 'native']);
+    [thrown.metricsRecord, thrown.cells.length, thrown.kind], [null, 1, 'native']);
   eq('capture-state: a subject whose metrics read throws writes one quiet warn row holding the step and the error type',
-    rows, ['Dynamic Rounding: error · step: capture metrics · error: TypeError']);
+    rows, ['Dynamic Rounding: error · step: capture metrics record · error: TypeError']);
   eq('capture-state: a subject whose metrics read throws leaves the error state\'s count unchanged',
     DR_MODEL.getErrorState().count - errorsBefore, 0);
 })();
