@@ -66,15 +66,19 @@ const PART_BYTES = 40000;
 
 const words = (text) => (text || '').trim().split(/\s+/).filter(Boolean);
 
-// The agent matches its key or its name in the agent table, in any case, so
-// "Claude Code", "claude", and "OpenCode" each match. The LLM is not checked
-// against a list: a session on an LLM its agent's provider does not serve
-// fails at its first request.
+// The agent matches its key or its name in the agent table, in any case and
+// with spaces, hyphens, and underscores left out, so "Claude Code", "claude",
+// "claude-code", and "OpenCode" each match; the effort matches in any case.
+// The LLM stays as typed, since it must match the provider's own name, and is
+// not checked against a list: a session on an LLM its agent's provider does
+// not serve fails at its first request.
+const squeeze = (text) => text.replace(/[\s_-]+/g, '').toLowerCase();
 function runsInput(name, text) {
   const parts = (text || '').split(',').map((part) => part.trim());
-  const [agentText, llm = '', effort = ''] = parts;
-  const said = agentText.replace(/\s+/g, ' ').toLowerCase();
-  const agent = AGENTS.find((key) => key === said || agentRow('coding', key).name.toLowerCase() === said);
+  const [agentText, llm = ''] = parts;
+  const effort = (parts[2] || '').toLowerCase();
+  const said = squeeze(agentText);
+  const agent = AGENTS.find((key) => [key, agentRow('coding', key).name].some((n) => squeeze(n) === said));
   const usage = `${name} is ${JSON.stringify(text || '')}; write "agent, LLM[, effort]"`;
   if (!agent) throw new CannotRun(`${usage}, with the agent claude or opencode`);
   if (parts.length > 3 || !/^[\w./:[\]-]+$/.test(llm)) throw new CannotRun(usage);
