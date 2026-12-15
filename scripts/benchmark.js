@@ -27,8 +27,9 @@
  *   benchmark.js --figures DIR
  *   benchmark.js --compare DIR
  *     Print the figures: the cost and benefit tables, one column for each
- *     combination of agent, LLM, provider, and effort, then one row for each
- *     session. Or print the comparison prompt: the instructions, the figures,
+ *     combination of agent, LLM, provider, effort, and subagent effort, then
+ *     one row for each session. Or print the comparison prompt: the
+ *     instructions, the figures,
  *     and each session's output and changes, each cut at PART_BYTES. DIR
  *     holds one folder per session that uploaded its files; MATRIX, the
  *     plan's sessions, adds a row for each session that did not.
@@ -248,7 +249,8 @@ function sessionFigures({ meta, path: p }) {
 // Sessions on the same agent, LLM, provider, effort, and subagent effort form
 // one combination, named by the first session's model. The name shows the
 // subagent effort when the subagents run at their default, so two
-// combinations never share a name.
+// combinations share a name only when their LLMs, typed two ways, name one
+// model ("opus" and "claude-opus-5-5").
 function combinations(rows) {
   const byKey = new Map();
   for (const row of rows) {

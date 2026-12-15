@@ -134,6 +134,14 @@ const MODEL_NAME_CASES = [
 ];
 for (const [name, id, expected] of MODEL_NAME_CASES) expectEqual(name, modelName(id), expected);
 
+// ## Display name of a provider
+// Each row: the provider key, and its display name.
+const PROVIDER_NAME_CASES = [
+  ['known provider: its name as the provider writes it', 'deepinfra', 'DeepInfra'],
+  ['provider with no display name: its key', 'openrouter', 'openrouter'],
+];
+for (const [name, key, expected] of PROVIDER_NAME_CASES) expectEqual(name, providerName(key), expected);
+
 // ## Model a session ran on
 // Each row: the models the session reports, the session's runs input, and
 // the display name.
