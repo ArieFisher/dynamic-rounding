@@ -964,6 +964,8 @@
 
       eq('fingerprint teardown: the grid registers and gets a table pillbox before the teardown (precondition)',
         DR_MODEL.hasTable(grid.scrollPaneEl) && tablePillboxes.has(grid.scrollPaneEl), true);
+      eq('fingerprint teardown: the view observes the table before the teardown (precondition)',
+        observed.has(grid.scrollPaneEl), true);
 
       const rows = logRowsDuring(() => teardownTableEntry(grid.scrollPaneEl));
 
