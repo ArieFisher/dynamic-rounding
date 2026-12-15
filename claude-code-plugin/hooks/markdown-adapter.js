@@ -20,9 +20,12 @@ const TAB_WIDTH = 4;
 // the match time grows with the square of a long run of spaces.
 const SEPARATOR_ROW = /^(?=.*\|)\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?$/;
 
-// A link reference definition line. It defines its label for the whole reply
-// block and is no table cell.
-const DEFINITION_LINE = /^ {0,3}\[((?:[^\\[\]]|\\.)+)\]:/;
+// A link reference definition line: a label, a colon, and a target. It defines
+// its label for the whole reply block and is no table cell.
+const DEFINITION_LINE = /^ {0,3}\[((?:[^\\[\]]|\\.)+)\]:[ \t]*\S/;
+
+// A link label holds at most 999 characters, as markdown reads it.
+const LABEL_LIMIT = 999;
 
 // Markdown matches a label whatever its case and the spacing of its words.
 const labelKey = (label) => label.trim().replace(/\s+/g, ' ').toLowerCase();
@@ -117,6 +120,12 @@ function labelEnd(text, open) {
   return -1;
 }
 
+// The label between two positions, or null when it is longer than markdown
+// reads a label.
+function labelBetween(text, start, end) {
+  return end - start <= LABEL_LIMIT ? text.slice(start, end) : null;
+}
+
 // The link or image whose text closes at close, with its target or label, or
 // null. A reference link resolves only against a label the reply block
 // defines.
@@ -128,15 +137,16 @@ function linkRangeAt(text, open, close, labels) {
     const targetEnd = linkTargetEnd(text, afterText);
     if (targetEnd !== -1) return { start: at, end: targetEnd + 1 };
   }
-  const textLabel = text.slice(open + 1, close);
+  const textLabel = labelBetween(text, open + 1, close);
   if (text[afterText] === '[') {
     const end = labelEnd(text, afterText);
     if (end !== -1) {
-      const written = text.slice(afterText + 1, end);
-      if (labels.has(labelKey(written === '' ? textLabel : written))) return { start: at, end: end + 1 };
+      const written = labelBetween(text, afterText + 1, end);
+      const label = written === '' ? textLabel : written;
+      if (label !== null && labels.has(labelKey(label))) return { start: at, end: end + 1 };
     }
   }
-  return labels.has(labelKey(textLabel)) ? { start: at, end: afterText } : null;
+  return textLabel !== null && labels.has(labelKey(textLabel)) ? { start: at, end: afterText } : null;
 }
 
 // The cell's markup ranges: its links and images, and its code spans, as

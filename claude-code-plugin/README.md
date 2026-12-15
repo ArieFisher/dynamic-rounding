@@ -44,29 +44,31 @@ Turn the plugin off to read such a table as written.
 The plugin draws no page, so its manual test runs on a table the model writes. From the repository root, start a terminal session with `claude --plugin-dir claude-code-plugin`, and send this prompt:
 
 ```text
-Write this markdown table exactly as it is, with no other text:
+Write this markdown table exactly as it is, then the line under it, with no other text:
 
 | Region | Revenue 2024 | Change | Share | Costs | Updated | Notes |
 | --- | ---: | ---: | ---: | ---: | --- | --- |
-| North 12 | $4,236,000 | 412,300 | 41.3% | 3.31m | 2024-03-15 | [report 4,236,000](reports/north-12.md) |
+| North 12 | $4,236,000 | 412,300 | 41.3% | 3.31m | 2024-03-15 | [report 4,236,000][north] |
 | South 7 | $983,321 | (18,250) | 9.6% | 0.82m | 2024-03-18 | `983,321` from 10.0.0.1:8080 and db-12.prod.example.com |
 | East | $1,268,450 | 96,400 | 12.4% | 1.14m | 2024-04-02 | 1,268,450 per [plan 96,400](plans/east-7.md) via api.example.com:8443/runs/2024-04-02 |
 | West | $3,710,900 | (204,700) | 36.2% | 2.37m | 2024-04-09 | `run 204,700` on Apr 9 2024, then 3,710,900 |
-| Online | $52,480 | 8,120 | 0.5% | 0.04m | 2024<br>2025 | since `2024-04-11`, 52,480 at 2001:db8::8a2e:370:7334 and 64:ff9b::192.0.2.33 |
+| Online | $52,480 | 8,120 | 0.5% | 0.04m | 2024<br>2025 | since `2024-04-11`, 52,480 at 2001:db8::8a2e:370:7334 and 64:ff9b::192.0.2.33, then \`52,480\` [a\]52,480](x) [a `]` 52,480](x) |
+[north]: reports/north-12.md
 ```
 
-The table holds five revenue figures, with a number in the header row and in two cells of the first column. The Notes column holds numbers and a date inside links and inside a code span, beside plain numbers, a date beside a number in one cell, three IP addresses, a host name, and a host name with a port number and a path that holds a date. The Updated cell of the last row holds two years with a `<br>` tag between them.
+The table holds five revenue figures, with a number in the header row and in two cells of the first column. The Notes column holds numbers and a date inside links and inside a code span, beside plain numbers, a date beside a number in one cell, three IP addresses, a host name, and a host name with a port number and a path that holds a date. The North row's Notes cell holds a reference link, defined under the table. The last row's Notes cell also holds an escaped backtick, an escaped bracket, and a code span holding a bracket. The Updated cell of the last row holds two years with a `<br>` tag between them.
 
-Run `/simplify-data`. Expect the status entry to show, the columns to stay aligned, and the table to hold these values. Every number and date inside a link or a code span keeps its digits, and so does every number and date inside an address:
+Run `/simplify-data`. Expect the status entry to show, the columns to stay aligned, and the table to hold these values. Every number and date inside a link or a code span keeps its digits, and so does every number and date inside an address. A number between escaped backticks is plain text, so it rounds:
 
 ```text
 | Region | Revenue 2024 | Change | Share | Costs | Updated | Notes |
 | --- | ---: | ---: | ---: | ---: | --- | --- |
-| North 12 | $4,000,000 | 400,000 | 40% | 3.5m | 2024 | [report 4,236,000](reports/north-12.md) |
+| North 12 | $4,000,000 | 400,000 | 40% | 3.5m | 2024 | [report 4,236,000][north] |
 | South 7 | $1,000,000 | (20,000) | 9.5% | 0.8m | 2024 | `983,321` from 10.0.0.1:8080 and db-12.prod.example.com |
 | East | $1,500,000 | 95,000 | 10% | 1m | 2024 | 1,500,000 per [plan 96,400](plans/east-7.md) via api.example.com:8443/runs/2024-04-02 |
 | West | $3,500,000 | (200,000) | 35% | 2.5m | 2024 | `run 204,700` on 2024, then 3,500,000 |
-| Online | $50,000 | 8,000 | 0.5% | 0.04m | 2024<br>2025 | since `2024-04-11`, 50,000 at 2001:db8::8a2e:370:7334 and 64:ff9b::192.0.2.33 |
+| Online | $50,000 | 8,000 | 0.5% | 0.04m | 2024<br>2025 | since `2024-04-11`, 50,000 at 2001:db8::8a2e:370:7334 and 64:ff9b::192.0.2.33, then \`50,000\` [a\]52,480](x) [a `]` 52,480](x) |
+[north]: reports/north-12.md
 ```
 
 A failure shows as columns that no longer align, or as a dim line that reports a skipped hook.

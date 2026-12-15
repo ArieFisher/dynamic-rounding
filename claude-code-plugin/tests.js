@@ -174,7 +174,7 @@ const simplify = (text, settings = DR_DEFAULTS) =>
   eq('adapter: a fence line right under a table ends the table and opens the fenced code block',
     markdownTables(lines(...table, '```', ...table, '```')).map((cells) => cells.length), [4]);
   eq('adapter: a line that starts with a code span of three backticks opens nothing',
-    markdownTables(lines('```a``` is inline code.', '', ...table)).length, 1);
+    markdownTables(lines('```a``` is a code span.', '', ...table)).length, 1);
 })();
 
 (function adapter_closesAFencedCodeBlockOnlyAtItsOwnFence() {
@@ -347,10 +347,16 @@ const simplify = (text, settings = DR_DEFAULTS) =>
       '[a `]` 12,345](x) 67,890', '', '[a `]` 12,345](x) 70,000'],
     ['a reference link whose label the reply block defines',
       '[12,345][ref] 67,890', '[ref]: x', '[12,345][ref] 70,000'],
+    ['a collapsed reference link whose label the reply block defines',
+      '[12,345][] 67,890', '[12,345]: x', '[12,345][] 70,000'],
+    ['a shortcut reference link whose label the reply block defines',
+      '[12,345] 67,890', '[12,345]: x', '[12,345] 70,000'],
     ['a reference link whose label the reply block does not define',
       '[12,345][ref]', '', '[10,000][ref]'],
+    ['a reference link whose definition has no target',
+      '[12,345][ref]', '[ref]:', '[10,000][ref]'],
     ['a link reference definition line is no table cell',
-      '5', '[ref]: https://x.test/a|b 1234567', '5'],
+      '12,345', '[ref]: https://x.test/a|b 1234567', '10,000'],
   ]) {
     const text = lines(
       '| a | b |',
