@@ -42,7 +42,7 @@
 const fs = require('fs');
 const path = require('path');
 const { CannotRun } = require('./sprint-plan.js');
-const { AGENTS, EFFORTS, TURN_CAP, agentRow, readSessionStats, mainModel, durationText, capText } = require('./sprint-controller.js');
+const { AGENTS, EFFORTS, TURN_CAP, agentRow, readSessionStats, mainModel, capText } = require('./sprint-controller.js');
 
 const ROOT = path.join(__dirname, '..');
 const TEMPLATES = path.join(ROOT, '.github', 'benchmark');
@@ -234,7 +234,7 @@ function figures(sessions) {
     lines.map(([label, measure, value]) => [label, ...groups.map((g) => spread(g.rows.map(value), measure))]));
   const sessionRows = rows.map(({ meta, stats, usage, a, b, model, tableRow }) => [
     meta.index, tableRow.name, model, tableRow.providerName, meta.effort, meta.subagent_effort || 'default',
-    orUnread(stats.duration_ms, durationText), Number.isInteger(stats.num_turns) ? `${stats.num_turns}${capText(stats)}` : 'unread',
+    orUnread(stats.duration_ms / 1000, (s) => MEASURES.time.text(s, s)), Number.isInteger(stats.num_turns) ? `${stats.num_turns}${capText(stats)}` : 'unread',
     orUnread(usage.cost, MEASURES.cost.text), orUnread(a, (v) => `${v} / ${b}`),
     number(newInput(usage)), number(usage.output), number(usage.cache_read),
   ]);

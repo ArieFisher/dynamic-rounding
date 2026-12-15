@@ -180,10 +180,10 @@ expectEqual('figures: one column per combination with its averages and spreads, 
     '', '## Sessions', '',
     '| Session | Agent | LLM | Provider | Effort | Subagent effort | Time | Turns | Cost | A / B findings | New input tokens | Output tokens | Cache read |',
     '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |',
-    sessionRow(1, 'Claude Code', 'Opus 5.5', shown('claude').provider, 'high', 'high', '10m | 17 | $6.27 | 9 / 3 | 512,071 | 46,312 | 7,415,405'),
-    sessionRow(2, 'opencode', shown('opencode').model, shown('opencode').provider, coding('opencode').effort, 'default', '50m | 120, stopped at the turn cap | $0.14 | unread | 1,000 | 20 | 3,000'),
+    sessionRow(1, 'Claude Code', 'Opus 5.5', shown('claude').provider, 'high', 'high', '10.63 min | 17 | $6.27 | 9 / 3 | 512,071 | 46,312 | 7,415,405'),
+    sessionRow(2, 'opencode', shown('opencode').model, shown('opencode').provider, coding('opencode').effort, 'default', '50 min | 120, stopped at the turn cap | $0.14 | unread | 1,000 | 20 | 3,000'),
     sessionRow(3, 'Claude Code', shown('claude').model, shown('claude').provider, coding('claude').effort, 'default', 'unread | unread | unread | unread | unread | unread | unread'),
-    sessionRow(4, 'Claude Code', 'Opus 5.5', shown('claude').provider, 'high', 'high', '9m | 20 | $5.50 | 7 / 4 | 0 | 0 | 0'),
+    sessionRow(4, 'Claude Code', 'Opus 5.5', shown('claude').provider, 'high', 'high', '9 min | 20 | $5.50 | 7 / 4 | 0 | 0 | 0'),
     '',
   ]);
 const compare = comparePrompt(sessionsIn(dir, matrix));
