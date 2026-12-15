@@ -154,8 +154,9 @@ def _strip_noise_12sig(value: float) -> float:
 
     Matches JavaScript's ``Number(x.toPrecision(12))`` bit-for-bit, including
     at exact half-tie boundaries. Python's own ``f'{x:.12g}'`` formatting
-    rounds ties to even (banker's rounding), which disagrees with JS at
-    values like 1234567890125 -> JS 1234567890130, ``.12g`` 1234567890120.
+    rounds ties to even (banker's rounding), which disagrees with JavaScript
+    at values like 1234567890125 -> JavaScript 1234567890130, ``.12g``
+    1234567890120.
     ``_round_with_offset`` only ever calls this on a non-negative value (the
     sign is re-applied by the caller afterward), so away-from-zero and
     away-from-positive-infinity coincide here.
@@ -163,10 +164,10 @@ def _strip_noise_12sig(value: float) -> float:
     if value == 0:
         return 0.0
     # Decimal(value) captures the exact binary value of the float, the same
-    # value JS's toPrecision(12) rounds from -- not the shortest round-trip
-    # decimal string (which Decimal(str(value)) or Decimal(repr(value))
-    # would give, and which can disagree with the exact value at the digit
-    # a half-tie is decided on).
+    # value JavaScript's toPrecision(12) rounds from -- not the shortest
+    # round-trip decimal string (which Decimal(str(value)) or
+    # Decimal(repr(value)) would give, and which can disagree with the exact
+    # value at the digit a half-tie is decided on).
     exact = Decimal(value)
     exponent = exact.adjusted()  # position of the most-significant digit
     quantum = Decimal(1).scaleb(exponent - 11)  # 12 significant digits
@@ -176,11 +177,11 @@ def _strip_noise_12sig(value: float) -> float:
 
 def _round_half_up(value: float) -> int:
     """
-    Round a non-negative value to a whole number, a tie up.
+    Round a non-negative value to a whole number, half up.
 
-    JavaScript's ``Math.round`` sends an exact tie up at any size. Python's
-    built-in ``round`` sends it to the even neighbor instead, which disagrees
-    with the JavaScript rounding on values like 16777216.5.
+    JavaScript's ``Math.round`` rounds a tie up at any size. Python's built-in
+    ``round`` sends it to the even neighbor instead, which disagrees with the
+    JavaScript rounding on values like 16777216.5.
     """
     whole = math.floor(value)
     return whole + 1 if value - whole >= 0.5 else whole
@@ -203,9 +204,9 @@ def _round_with_offset(value: float, offset: float) -> float:
         +1.5 -> half-step toward two OoMs larger     (e.g. 87M -> 100M after
                 the integer offset floor)
 
-    A result of 10 or more is a whole number, a tie up, as the JavaScript
-    rounding does. Rounding runs on the absolute value, and the sign is
-    re-applied after.
+    A result of 10 or more in size is a whole number, half up, as the
+    JavaScript rounding does. Rounding runs on the absolute value, and the
+    sign is re-applied after.
     """
     if value == 0:
         return 0

@@ -99,7 +99,7 @@ Same parameters as `round_dynamic`, but operates on a pandas Series.
 
 **Integer offset floor:** At a fractional offset above 1 in size, the result is never smaller than the result at the integer offset nearer zero. At a coarse offset, this keeps a large step from dropping the value to its own OoM: `round_dynamic(87054321, offset=1.5)` returns `100000000`, the `1` result, not `10000000`. At a fine offset, it lifts the result: `round_dynamic(87054321, offset=-2.5)` returns `87100000`, the `-2` result, not `87050000`.
 
-**Whole-number results:** A result of 10 or more is a whole number. A value exactly between two results rounds up, at any size: `round_dynamic(12.3, offset=-1.5)` returns `13`.
+**Whole-number snap:** A result of 10 or more in size is a whole number, half up. A tie rounds up, at any size: `round_dynamic(12.3, offset=-1.5)` returns `13`.
 
 **12 significant digits:** Results are trimmed to 12 significant digits, with ties rounding away from zero. `round_dynamic(1234567890123, offset=-12)` returns `1234567890120`.
 
