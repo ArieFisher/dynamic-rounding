@@ -1017,8 +1017,8 @@ function readLensMetricsText(getElement) {
 // --- sidebar: lens metrics redraw ---
 //
 // The sidebar draws the figures in the Lens metrics section from the redraw
-// read's answer and from the lens metrics notice, and an unbound sidebar shows
-// blank values.
+// read's answer alone: a lens metrics notice sends a redraw read. An unbound
+// sidebar shows blank values.
 
 const LENS_METRICS_RECORD = lensMetricsRecord(0.043, [9, 5], [7, 1.7]);
 const LENS_METRICS_FIGURE_TEXT = ['4.3%', '9', '5', '7', '1.7'];
@@ -1051,7 +1051,7 @@ function shownLensMetrics(h) {
   });
 })();
 
-(function lensMetricsRedraw_aNoticeDrawsItsFiguresWithNoRedrawRead() {
+(function lensMetricsRedraw_aNoticeRedrawsThePreviewAndFiguresFromOneRead() {
   withSidebarHarness('lens metrics redraw', {}, (h) => {
     h.answers['request:activeTable'] = {
       settings: Object.assign({}, DR_DEFAULTS, { enabled: true }),
@@ -1060,12 +1060,27 @@ function shownLensMetrics(h) {
       lensMetrics: null,
     };
     h.dispatch({ topic: 'state:tableSwitched' });
+
+    // The page rewrote a value: the answer holds a second other-band sample.
+    h.answers['request:activeTable'] = {
+      settings: Object.assign({}, DR_DEFAULTS, { enabled: true, rangeExpr: 'C3' }),
+      samples: {
+        top: SINGLE_READ_SAMPLES.top,
+        other: SINGLE_READ_SAMPLES.other.concat([{ original: '91,250', num: 91250 }]),
+      },
+      maxMag: 6,
+      lensMetrics: LENS_METRICS_RECORD,
+    };
     h.tabMessages.length = 0;
-    h.dispatch({ topic: 'state:lensMetricsChanged', lensMetrics: LENS_METRICS_RECORD });
-    eq('lens metrics redraw: the sidebar draws a lens metrics notice\'s record in the section',
+    h.dispatch({ topic: 'state:lensMetricsChanged' });
+    eq('lens metrics redraw: one lens metrics notice sends one redraw read',
+      h.tabMessages.map((m) => m.topic), ['request:activeTable']);
+    eq('lens metrics redraw: the lens preview draws the redraw read answer\'s samples',
+      h.el('otherPreview').children.length, 2);
+    eq('lens metrics redraw: the Lens metrics section draws the redraw read answer\'s figures',
       shownLensMetrics(h), LENS_METRICS_FIGURE_TEXT);
-    eq('lens metrics redraw: the sidebar sends no redraw read on a lens metrics notice',
-      h.tabMessages, []);
+    eq('lens metrics redraw: the controls keep their values on a lens metrics notice',
+      h.el('rangeExpr').value, '');
   });
 })();
 
@@ -1487,7 +1502,7 @@ function shownLensMetrics(h) {
       [{ topic: 'state:rangeOk' }, { topic: 'state:rangeError', error: 'Row 9 is outside the table.' }],
       [{ topic: 'state:activeTableDiscarded' }],
       [{ topic: 'state:tableSwitched' }],
-      [{ topic: 'state:lensMetricsChanged', lensMetrics: LENS_METRICS_RECORD }],
+      [{ topic: 'state:lensMetricsChanged' }],
     ];
     const SENDERS = [
       ['another tab', { tab: { id: SIDEBAR_HARNESS_TAB + 1 } }],

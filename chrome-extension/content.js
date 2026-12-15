@@ -931,10 +931,10 @@ function runReapplyPass(table) {
   if (result.ms > DR_DETECTION_SETTINGS.passTargetMs) {
     DR_LOG.debug(DR_LOG.formatRow('re-apply pass', { ms: result.ms }));
   }
-  // A re-apply pass sends no settings notice, so the active table's lens
-  // metrics reach the sidebar on a lens metrics notice. The model publishes
-  // only when they changed, and the observer collapses a burst into this one
-  // pass.
+  // A re-apply pass sends no settings notice, so the model publishes the lens
+  // metrics notice, and the sidebar sends a redraw read on it. The model
+  // publishes only when the figures changed, and the observer collapses a
+  // burst into this one pass.
   if (wasActive) {
     const stretches = numberStretches(result.cells);
     DR_MODEL.setActiveLensMetrics(
