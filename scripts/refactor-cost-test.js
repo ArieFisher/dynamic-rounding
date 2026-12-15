@@ -94,9 +94,12 @@ for (const [id, description, start, rows] of SUBAGENTS) {
 
 // opencode: one export per session, which the stand-in command prints. The
 // parent's calls start each subagent at its start time, each call sitting in
-// the latest reply at or before it, so m7 holds the follow-up to rvb. A reply
-// counts at its completion, and each one starts 90 seconds before it, so m1
-// starts before the run.
+// the latest reply at or before it, so m7 holds the follow-up to rvb and m1
+// a follow-up to old, which started before the run. A follow-up call holds
+// the child's identifier in its input alone. A reply counts at its
+// completion, and each one starts 90 seconds before it, so m1 starts before
+// the run. The parent's export also holds a message with no time, whose
+// call has no time either, so it counts for no subagent.
 function opencodeMessage([clock, request, cacheRead, output = 0, reasoning = 0, cacheWrite = 0], content = []) {
   return {
     id: request,
@@ -112,19 +115,20 @@ function subagentCall(clock, child, followUp) {
     type: 'tool',
     name: 'subagent',
     time: { created: Date.parse(at(clock)) },
-    state: { input: followUp ? { sessionID: child } : {}, metadata: { sessionID: child } },
+    state: followUp ? { input: { sessionID: child } } : { input: {}, metadata: { sessionID: child } },
   };
 }
 
 const exportsDir = path.join(dir, 'opencode-exports');
 fs.mkdirSync(exportsDir);
-const calls = [...SUBAGENTS.map(([id, , start]) => [start, id, false]), ['10:18:30', 'rvb', true]];
+const calls = [...SUBAGENTS.map(([id, , start]) => [start, id, false]), ['10:00:45', 'old', true], ['10:18:30', 'rvb', true]];
 const replyOf = (clock) => (MAIN.filter((row) => row[0] <= clock).pop() || MAIN[0])[1];
 const parentMessages = MAIN.map((row) => opencodeMessage(row, calls
   .filter(([clock]) => replyOf(clock) === row[1])
   .map(([clock, child, followUp]) => subagentCall(clock, child, followUp))));
 const writeExport = (id, info, messages) => fs.writeFileSync(path.join(exportsDir, `${id}.json`), JSON.stringify({ info: { id, ...info }, messages }));
-writeExport('ses_parent', { title: 'Refactor run', time: { created: Date.parse(at('09:58:50')) } }, [{ type: 'user', time: { created: Date.parse(at('09:58:50')) } }, ...parentMessages]);
+writeExport('ses_parent', { title: 'Refactor run', time: { created: Date.parse(at('09:58:50')) } }, [{ type: 'user', time: { created: Date.parse(at('09:58:50')) } }, ...parentMessages,
+  { type: 'synthetic', content: [{ type: 'tool', name: 'shell', state: {} }, { type: 'tool', name: 'subagent', state: { input: { sessionID: 'ck' } } }] }]);
 for (const [id, description, start, rows] of SUBAGENTS) {
   const created = Date.parse(at(start));
   writeExport(id, { parentID: 'ses_parent', title: description, time: { created } }, [{ type: 'user', time: { created } }, ...rows.map((row) => opencodeMessage(row))]);

@@ -10,10 +10,9 @@
  * it reads the session's export and the export of each subagent's child
  * session. --transcript names a Claude Code transcript and overrides
  * OPENCODE_SESSION_ID. Both readers return one shape, and one function
- * measures it. The
- * figures are estimates: a reply's tokens count where the reply's timestamp
- * falls, and the orchestrator agent's time is the run's elapsed time less the
- * time its subagents ran.
+ * measures it. The figures are estimates: a reply's tokens count where the
+ * reply's timestamp falls, and the orchestrator agent's time is the run's
+ * elapsed time less the time its subagents ran.
  *
  * The refactor skill's Orchestrator agent section states the subagent
  * descriptions this script reads. Exits 0 after printing the report, 1 on a
