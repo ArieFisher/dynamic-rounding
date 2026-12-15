@@ -857,7 +857,7 @@
     ]
   },
   {
-    "description": "Whole-number snap: a result of 10 or more in size is a whole number, half up, on a fractional step and on an integer step",
+    "description": "Whole-number snap: a result of 10 or more in size is a whole number, half up, on a fractional offset and on an integer offset",
     "cases": [
       {
         "input": 603.84,
