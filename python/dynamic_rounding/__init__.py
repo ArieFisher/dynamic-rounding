@@ -174,6 +174,18 @@ def _strip_noise_12sig(value: float) -> float:
     return float(quantized)
 
 
+def _round_half_up(value: float) -> int:
+    """
+    Round a non-negative value to a whole number, a tie up.
+
+    JavaScript's ``Math.round`` sends an exact tie up at any size. Python's
+    built-in ``round`` sends it to the even neighbor instead, which disagrees
+    with the JavaScript rounding on values like 16777216.5.
+    """
+    whole = math.floor(value)
+    return whole + 1 if value - whole >= 0.5 else whole
+
+
 def _round_with_offset(value: float, offset: float) -> float:
     """
     Round a number using the offset model.
@@ -191,7 +203,9 @@ def _round_with_offset(value: float, offset: float) -> float:
         +1.5 -> half-step toward two OoMs larger     (e.g. 87M -> 100M after
                 the integer offset floor)
 
-    Rounding runs on the absolute value, and the sign is re-applied after.
+    A result of 10 or more is a whole number, a tie up, as the JavaScript
+    rounding does. Rounding runs on the absolute value, and the sign is
+    re-applied after.
     """
     if value == 0:
         return 0
@@ -208,7 +222,7 @@ def _round_with_offset(value: float, offset: float) -> float:
         fraction = abs(offset - math.trunc(offset))
         step = fraction * (10 ** target_mag)
 
-    raw = round(absval / step + EPSILON) * step
+    raw = _round_half_up(absval / step + EPSILON) * step
     # The order of magnitude floor: docs/design.md "A result never falls below
     # the value's own order of magnitude".
     floor_oom = 10 ** current_mag
@@ -223,6 +237,9 @@ def _round_with_offset(value: float, offset: float) -> float:
         if abs(int_offset) >= X_FLOOR_THRESHOLD:
             int_offset_result = _round_with_offset(absval, int_offset)
             result = max(result, abs(int_offset_result))
+
+    if result >= 10:
+        result = _round_half_up(result)
 
     # docs/design.md "Results hold at most 12 significant digits".
     result = _strip_noise_12sig(result)
