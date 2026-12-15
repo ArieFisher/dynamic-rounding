@@ -89,7 +89,7 @@ jobs:
           npm install --no-save playwright@1
           npx playwright install --with-deps chromium
 
-      # The first command reads the session's LLM, provider, and effort from
+      # The agent table command reads the session's LLM, provider, and effort from
       # the agent table in scripts/sprint-controller.js into the environment
       # of the steps after this one, and fails the run when the table holds
       # no row for the session's mode and agent. The later steps run the copy
@@ -486,7 +486,7 @@ jobs:
           # A sprint session publishes no change to these paths; a person
           # makes it. A pull request's own workflow files run with the
           # repository's secrets, and the scripts run from main, unreviewed
-          # once merged, in jobs that hold the App key or the bump token. The
+          # once merged, in jobs that hold a sprint secret or a write token. The
           # comment on the bump script's command in bump-version.yml holds
           # how that job keeps other files in scripts/ from loading. The
           # Claude Code, Antigravity, and opencode configuration files and
