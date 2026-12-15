@@ -33,6 +33,8 @@ const os = require('os');
 const path = require('path');
 
 const ROLES = ['find', 'action', 'review', 'check'];
+const failedLine = (file) => `Failed: ${file}, find subagent not run`;
+const FAILED_LINE = new RegExp(`^${failedLine('.+')}$`, 'm');
 
 function readJsonl(file) {
   const records = [];
@@ -399,10 +401,10 @@ function main(argv) {
   if (result) process.stdout.write(`${format(result, args.label)}\n`);
   const found = new Set(result ? result.files.map((f) => f.file) : []);
   const skipped = batch.filter((file) => !found.has(file));
-  for (const file of skipped) process.stdout.write(`Failed: ${file}, find subagent not run\n`);
+  for (const file of skipped) process.stdout.write(`${failedLine(file)}\n`);
   return skipped.length ? 2 : 0;
 }
 
 if (require.main === module) process.exitCode = main(process.argv.slice(2));
 
-module.exports = { main };
+module.exports = { main, FAILED_LINE };

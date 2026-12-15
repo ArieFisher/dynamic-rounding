@@ -43,6 +43,7 @@ const fs = require('fs');
 const path = require('path');
 const { CannotRun } = require('./sprint-plan.js');
 const { AGENTS, EFFORTS, TURN_CAP, agentRow, readSessionStats, mainModel, capText } = require('./sprint-controller.js');
+const { FAILED_LINE } = require('./refactor-cost.js');
 
 const ROOT = path.join(__dirname, '..');
 const TEMPLATES = path.join(ROOT, '.github', 'benchmark');
@@ -140,9 +141,13 @@ function sessionsIn(dir, matrix) {
   return sessions;
 }
 
-// The last findings line the session prompt asks for, as counts.
+// The last findings line the session prompt asks for, as counts. The failed
+// line the refactor skill's cost script prints for a file with no find
+// subagent leaves the counts unread: they do not cover every file.
 function findingsOf(output) {
-  const lines = [...(output || '').matchAll(/^Findings: A (\d+), B (\d+)[ \t]*$/gm)];
+  const text = output || '';
+  if (FAILED_LINE.test(text)) return { a: null, b: null };
+  const lines = [...text.matchAll(/^Findings: A (\d+), B (\d+)[ \t]*$/gm)];
   if (!lines.length) return { a: null, b: null };
   const [, a, b] = lines.at(-1);
   return { a: Number(a), b: Number(b) };

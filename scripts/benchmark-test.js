@@ -97,6 +97,8 @@ const FINDINGS_CASES = [
   ['two findings lines: the last', 'Findings: A 1, B 0\nmore\nFindings: A 8, B 2', { a: 8, b: 2 }],
   ['findings inside a sentence: none', 'The run made Findings: A 5, B 1 today.', { a: null, b: null }],
   ['no output file: none', null, { a: null, b: null }],
+  ['a failed line beside a findings line: none', 'Failed: src/c.js, find subagent not run\nFindings: A 0, B 0\n', { a: null, b: null }],
+  ['a test summary line "Failed: 0" beside a findings line: its counts', 'Passed: 9\nFailed: 0\nFindings: A 1, B 0\n', { a: 1, b: 0 }],
 ];
 for (const [name, output, expected] of FINDINGS_CASES) expectEqual(name, findingsOf(output), expected);
 
