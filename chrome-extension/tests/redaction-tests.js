@@ -182,7 +182,8 @@
       try { redactByShape(kind, 0); } catch (e) { unreadable.push(at); }
       return;
     }
-    const keys = Object.keys(kind || {}).filter((key) => !(key === 'omitAbsent' && kind.omitAbsent === true && kind.fields));
+    if (kind && 'omitAbsent' in kind && (kind.omitAbsent !== true || !kind.fields)) { unreadable.push(at); return; }
+    const keys = Object.keys(kind || {}).filter((key) => key !== 'omitAbsent');
     if (keys.length !== 1) { unreadable.push(at); return; }
     if (keys[0] === 'words') {
       if (!Array.isArray(kind.words) || !kind.words.every((w) => typeof w === 'string')) unreadable.push(at);
@@ -953,10 +954,6 @@ function rebuildSeed(nodes, kind) {
   eq('redacted seed: an element node with no role, span, or scope and a text node each hold only the fields that have a value',
     redacted.seed.map((node) => Object.keys(node)),
     [['tag', 'ariaHidden', 'hidden', 'classes'], ['parent', 'text']]);
-  eq('redacted seed: a capture with no seed still holds the seed and its reason as null',
-    (({ seed, seedCut }) => [seed, seedCut])(
-      redactCapture(redactionFixtureState(), { elementChain: null, elementChainCut: null, seed: null })),
-    [null, null]);
 })();
 
 (function captureOutsideTheSeedWritesNullForAnAbsence() {

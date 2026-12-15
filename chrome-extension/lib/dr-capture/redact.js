@@ -7,8 +7,8 @@
  * the submit's request, and the element chain and seed nodes the content
  * script reads from the page. It builds a new object from the redaction
  * shape alone: a field the shape does not list never leaves the content
- * script, and each field holds a value of its kind or null; the rule below
- * the kinds holds the one exception.
+ * script, and each field holds a value of its kind or null, or, in a record
+ * marked omitAbsent, is left out.
  * readSeedNodes() walks the subject's markup for the redacted seed.
  * docs/design.md ("Feedback mode") holds the reasons.
  *
@@ -37,9 +37,8 @@
  *   { "fields": {...}, "omitAbsent": true }
  *                        the same record, with each field that has no value
  *                        left out
- * Every field holds null for an absence, but a field of a record marked
- * omitAbsent, which leaves the field out. The seed node is the one record
- * marked.
+ * A field with no value holds null, but a record marked omitAbsent leaves it
+ * out.
  */
 
 // Layout needs a cell's length, not a paragraph.
@@ -385,7 +384,7 @@ function readSeedNodes(root) {
     const attr = (name) => el.getAttribute(name);
     if (el.nodeType === 3) {
       if (++texts > REDACTED_SEED_TEXT_CAP) return { nodes: null, cut: 'text-cap' };
-      nodes.push({ parent, text: el.nodeValue });
+      nodes.push({ parent, tag: null, text: el.nodeValue });
       continue;
     }
     if (el.nodeType !== 1) continue;
