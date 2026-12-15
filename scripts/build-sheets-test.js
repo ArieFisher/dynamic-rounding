@@ -4,9 +4,10 @@
  *
  * The committed Sheets library and plugin library are the build's outputs, so
  * these cases check the build and its check from outside: each committed file
- * matches a build of the committed sources, the check fails on every kind of
- * stale file and prints the build command, the Sheets library runs as one Apps
- * Script file, and the plugin library loads as one ES module.
+ * matches a build of the committed sources, the build lists exactly the core
+ * folder's files, the check fails on every kind of stale file and prints the
+ * build command, the Sheets library runs as one Apps Script file, and the
+ * plugin library loads as one ES module.
  *
  * Cases that edit a source run in a scratch copy of the build script and its
  * sources, so the real tree never changes. The list of source files comes
@@ -349,6 +350,16 @@ function cleanCheckoutCases() {
     const again = runBuild(dir, ['--check']);
     if (again.status !== 0) return 'the check exited ' + again.status + ' after a build';
     return null;
+  });
+
+  check('the build lists every file of the core folder, and no file outside it', () => {
+    const coreFolder = 'chrome-extension/core';
+    const folderFiles = fs.readdirSync(path.join(ROOT, coreFolder))
+      .filter((name) => name.endsWith('.js')).map((name) => coreFolder + '/' + name).sort();
+    if (folderFiles.length === 0) return 'the core folder holds no file';
+    const listed = [...libraryFiles(readRoot(OUTPUT))].sort();
+    return JSON.stringify(listed) === JSON.stringify(folderFiles)
+      ? null : 'the build lists ' + listed.join(', ') + '; the folder holds ' + folderFiles.join(', ');
   });
 
   check('the check exits zero on the working tree', () => {

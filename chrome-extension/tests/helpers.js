@@ -3845,9 +3845,8 @@ function checkIndexDeclaresOnlyPackageObject(packageDir, objectName) {
 
 // Derives the expected keys of a package object from the top-level
 // `function name(...)` declarations in the package's source files, given by
-// their paths in the manifest, so a
-// function added to or removed from one of them without a matching index.js
-// edit fails here.
+// their paths in the manifest, so a function added to or removed from one of
+// them without a matching index.js edit fails here.
 function checkPackageObjectMatchesDeclarations(packageDir, objectName, sourceFiles) {
   const FUNCTION_DECL_RE = /^function\s+([A-Za-z_$][A-Za-z0-9_$]*)/gm;
   const declaredNames = sourceFiles.flatMap((file) => {

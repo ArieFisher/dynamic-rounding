@@ -78,8 +78,10 @@ function tableStepCells(api, rows) {
   const loaded = loadTableStepAlone();
   eq('table step alone: the manifest lists core/table.js', loaded !== null, true);
   if (loaded === null) return;
-  eq('table step alone: only the core folder loads',
-    loaded.files.every((file) => file.startsWith('core/')), true);
+  const coreFolderFiles = fs.readdirSync(path.join(__dirname, 'core'))
+    .filter((name) => name.endsWith('.js')).map((name) => `core/${name}`).sort();
+  eq('table step alone: every file of the core folder loads, and nothing else',
+    [...loaded.files].sort(), coreFolderFiles);
   eq('table step alone: the context holds no page, browser, registry, or log buffer',
     loaded.api.globals,
     { document: 'undefined', window: 'undefined', chrome: 'undefined', DR_MODEL: 'undefined', DR_LOG: 'undefined' });
