@@ -3681,23 +3681,46 @@ function afForget(page) {
   afCandidates(page).forEach(forgetRegisteredTable);
 }
 
-// The load-time scan over the page.
-function afScan(page) {
+// Run `fn` with the style probe the artifact fixtures read through and the
+// table pillbox's document mock.
+function afWithPageMocks(fn) {
   withTablePillboxDocumentMock(function () {
     const saved = global.getComputedStyle;
-    global.document.querySelectorAll = (selector) => page.querySelectorAll(selector);
     global.getComputedStyle = inlineStyleProbe.getComputedStyle;
-    try { scanAndRegisterTables(); } finally { global.getComputedStyle = saved; }
+    try { fn(); } finally { global.getComputedStyle = saved; }
+  });
+}
+
+// The load-time scan over the page.
+function afScan(page) {
+  afWithPageMocks(function () {
+    global.document.querySelectorAll = (selector) => page.querySelectorAll(selector);
+    scanAndRegisterTables();
   });
 }
 
 // The added-node pass over one node.
 function afAddNode(node) {
-  withTablePillboxDocumentMock(function () {
-    const saved = global.getComputedStyle;
-    global.getComputedStyle = inlineStyleProbe.getComputedStyle;
-    try { scanAndRegisterTables(node); } finally { global.getComputedStyle = saved; }
+  afWithPageMocks(function () { scanAndRegisterTables(node); });
+}
+
+// The mutation record the table observer receives when an element's
+// aria-hidden mark changes. A browser fills the node lists of an attribute
+// record with empty ones.
+function afFireHiddenMarkChange(el, oldValue) {
+  afWithPageMocks(function () {
+    tableObserver.callback([{
+      type: 'attributes', target: el, attributeName: 'aria-hidden', oldValue,
+      addedNodes: [], removedNodes: [],
+    }]);
   });
+}
+
+// The page removes an element's aria-hidden mark, and the table observer runs
+// with the record a browser sends for the removal.
+function afRemoveHiddenMark(el) {
+  el.removeAttribute('aria-hidden');
+  afFireHiddenMarkChange(el, 'true');
 }
 
 // The right-click on the first cell of `table` inside `page`.

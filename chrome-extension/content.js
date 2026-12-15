@@ -393,14 +393,29 @@ function teardownTableEntry(table) {
 
 addScrollResizeListeners();
 
-// The table observer. On a removal, the callback counts the tables it
-// unregisters and the pending tables it drops, and writes one row for each
-// count, so a page that swaps its view spends at most two rows of the log
-// buffer.
+// The table observer. It watches added nodes, removed nodes, and the removal
+// of the aria-hidden mark.
+//
+// On a removal, the callback counts the tables it unregisters and the pending
+// tables it drops, and writes one row for each count, so a page that swaps its
+// view spends at most two rows of the log buffer.
+//
+// A page that hides its main content from screen readers while a modal is open
+// takes the mark off when the modal closes. The mark's removal runs the
+// added-node pass over the element, which re-tests every table under it, a
+// pending table whose re-test found the mark included. An element that keeps
+// the mark stays an accessibility artifact.
 const tableObserver = new MutationObserver((mutations) => {
   let unregistered = 0;
   let pendingDropped = 0;
   for (const mutation of mutations) {
+    if (mutation.type === 'attributes') {
+      if (mutation.attributeName === 'aria-hidden' && mutation.oldValue === 'true'
+        && mutation.target.getAttribute('aria-hidden') !== 'true') {
+        scanAndRegisterTables(mutation.target);
+      }
+      continue;
+    }
     for (const node of mutation.addedNodes) {
       if (node.nodeType !== Node.ELEMENT_NODE) continue;
       scanAndRegisterTables(node);
@@ -433,7 +448,13 @@ const tableObserver = new MutationObserver((mutations) => {
 const startLoadTimeScan = () => {
   scanAndRegisterTables();
   if (document.body) {
-    tableObserver.observe(document.body, { childList: true, subtree: true });
+    tableObserver.observe(document.body, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ['aria-hidden'],
+      attributeOldValue: true,
+    });
   }
 };
 if (document.readyState === 'loading') {
