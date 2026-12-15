@@ -210,13 +210,28 @@ function spread(values, measure) {
   return read.length < values.length ? `${shown} (${read.length} of ${values.length} sessions read)` : shown;
 }
 
+// The display name of a model ID: a Claude ID as its family and version
+// ("claude-opus-5-5" is "Opus 5.5"), any other ID as its last path part with
+// spaces for hyphens ("deepseek-ai/DeepSeek-V4.1-Flash-1214" is "DeepSeek
+// V4.1 Flash 1214"), with its first letter in capitals.
+function modelName(id) {
+  const claude = /^claude-([a-z]+)-(\d+)(?:-(\d+))?$/.exec(id);
+  const name = claude ? `${claude[1]} ${claude[2]}${claude[3] ? `.${claude[3]}` : ''}` : id.split('/').pop().replace(/[-_]+/g, ' ');
+  return name.charAt(0).toUpperCase() + name.slice(1);
+}
+
+// The display name of each provider the agent table holds, as the provider
+// writes it; a provider missing here shows its key.
+const PROVIDER_NAMES = { anthropic: 'Anthropic', deepinfra: 'DeepInfra' };
+const providerName = (key) => PROVIDER_NAMES[key] || key;
+
 function sessionFigures({ meta, path: p }) {
   const stats = (p && readSessionStats(p)) || {};
   const usage = p && readJson(path.join(p, 'usage.json'));
   const model = (Array.isArray(stats.models) && stats.models[0]) || meta.llm;
   return {
     meta, stats, tokens: tokensOf(usage) || {}, cost: costOf(usage), ...findingsOf(p && readText(path.join(p, 'output.md'))),
-    model: model.startsWith(`${meta.provider}/`) ? model.slice(meta.provider.length + 1) : model,
+    model: modelName(model.startsWith(`${meta.provider}/`) ? model.slice(meta.provider.length + 1) : model),
   };
 }
 
@@ -227,7 +242,7 @@ function combinations(rows) {
   for (const row of rows) {
     const { agent, llm, provider, effort, subagent_effort: subagentEffort } = row.meta;
     const key = JSON.stringify([agent, llm, provider, effort, subagentEffort]);
-    if (!byKey.has(key)) byKey.set(key, { name: `${agentRow('coding', agent).name} · ${row.model} · ${provider} · ${effort}`, rows: [] });
+    if (!byKey.has(key)) byKey.set(key, { name: `${agentRow('coding', agent).name} · ${row.model} (${providerName(provider)}) · ${effort}`, rows: [] });
     byKey.get(key).rows.push(row);
   }
   return [...byKey.values()];
@@ -244,7 +259,7 @@ function figures(sessions) {
     const time = Number.isFinite(stats.duration_ms) ? durationText(stats.duration_ms) : 'unread';
     const turns = Number.isInteger(stats.num_turns) ? `${stats.num_turns}${capText(stats)}` : 'unread';
     const findings = Number.isFinite(a) ? `${a} / ${b}` : 'unread';
-    return `| ${meta.index} | ${agentRow('coding', meta.agent).name} | \`${model}\` | ${meta.provider} | ${meta.effort} | ${meta.subagent_effort || 'default'} | `
+    return `| ${meta.index} | ${agentRow('coding', meta.agent).name} | ${model} | ${providerName(meta.provider)} | ${meta.effort} | ${meta.subagent_effort || 'default'} | `
       + `${time} | ${turns} | ${Number.isFinite(cost) ? `$${cost.toFixed(2)}` : 'unread'} | ${findings} | `
       + `${number(tokens.input)} | ${number(tokens.output)} | ${number(tokens.cache_read)} | ${number(tokens.cache_write)} |`;
   });
@@ -296,4 +311,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { plan, planLines, sessionPrompt, sessionsIn, figures, comparePrompt, tokensOf, costOf, findingsOf, spread, MEASURES, RUNS_EACH, PART_BYTES };
+module.exports = { plan, planLines, sessionPrompt, sessionsIn, figures, comparePrompt, tokensOf, costOf, findingsOf, spread, modelName, MEASURES, RUNS_EACH, PART_BYTES };

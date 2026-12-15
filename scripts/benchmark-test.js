@@ -13,7 +13,7 @@ const childProcess = require('child_process');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { plan, planLines, sessionPrompt, sessionsIn, figures, comparePrompt, tokensOf, costOf, findingsOf, spread, MEASURES, RUNS_EACH, PART_BYTES } = require('./benchmark.js');
+const { plan, planLines, sessionPrompt, sessionsIn, figures, comparePrompt, tokensOf, costOf, findingsOf, spread, modelName, MEASURES, RUNS_EACH, PART_BYTES } = require('./benchmark.js');
 const { CannotRun } = require('./sprint-plan.js');
 const { TURN_CAP, agentRow } = require('./sprint-controller.js');
 
@@ -123,6 +123,16 @@ const FINDINGS_CASES = [
 ];
 for (const [name, output, expected] of FINDINGS_CASES) expectEqual(name, findingsOf(output), expected);
 
+// ## Display name of a model
+// Each row: the model ID, and its display name.
+const MODEL_NAME_CASES = [
+  ['Claude ID with a minor version: family and version', 'claude-opus-5-5', 'Opus 5.5'],
+  ['Claude ID with no minor version: family and major version', 'claude-opus-5', 'Opus 5'],
+  ['Claude alias with no version: the family', 'opus', 'Opus'],
+  ['ID with a path: its last part, hyphens as spaces', 'deepseek-ai/DeepSeek-V4.1-Flash-1214', 'DeepSeek V4.1 Flash 1214'],
+];
+for (const [name, id, expected] of MODEL_NAME_CASES) expectEqual(name, modelName(id), expected);
+
 // ## Average and spread of one combination
 // Each row: the sessions' values, the measure, and the cell.
 const SPREAD_CASES = [
@@ -159,10 +169,13 @@ write('session-4/output.md', 'Findings: A 7, B 4');
 write('session-1/changes.diff', '+ a line');
 write('comparison/figures.md', 'not a session');
 const matrix = [session(1, 'claude', 'high'), session(2, 'opencode'), session(3, 'claude'), session(4, 'claude', 'high')];
-const claudeHigh = `Claude Code · claude-opus-5-5 · ${coding('claude').provider} · high`;
-const opencodeRow = `opencode · ${coding('opencode').llm} · ${coding('opencode').provider} · ${coding('opencode').effort}`;
-const claudeDefault = `Claude Code · ${coding('claude').llm} · ${coding('claude').provider} · ${coding('claude').effort}`;
-const sessionRow = (index, name, llm, provider, effort, subagent, rest) => `| ${index} | ${name} | \`${llm}\` | ${provider} | ${effort} | ${subagent} | ${rest} |`;
+// The display names of the agent table's coding rows: its Claude Code LLM is
+// opus, on anthropic, and its opencode LLM is
+// deepseek-ai/DeepSeek-V4.1-Flash-1214, on deepinfra.
+const claudeHigh = 'Claude Code · Opus 5.5 (Anthropic) · high';
+const opencodeRow = `opencode · DeepSeek V4.1 Flash 1214 (DeepInfra) · ${coding('opencode').effort}`;
+const claudeDefault = `Claude Code · Opus (Anthropic) · ${coding('claude').effort}`;
+const sessionRow = (index, name, llm, provider, effort, subagent, rest) => `| ${index} | ${name} | ${llm} | ${provider} | ${effort} | ${subagent} | ${rest} |`;
 expectEqual('figures: one column per combination with its averages and spreads, then one row per planned session, a session with no upload unread, other folders left out',
   figures(sessionsIn(dir, matrix)).split('\n'), [
     '## Cost', '',
@@ -178,10 +191,10 @@ expectEqual('figures: one column per combination with its averages and spreads, 
     '', '## Sessions', '',
     '| Session | Agent | LLM | Provider | Effort | Subagent effort | Time | Turns | Cost | A / B findings | Input tokens | Output tokens | Cache read | Cache write |',
     '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |',
-    sessionRow(1, 'Claude Code', 'claude-opus-5-5', coding('claude').provider, 'high', 'high', '10m | 17 | $6.27 | 9 / 3 | 154 | 46,312 | 7,415,405 | 511,917'),
-    sessionRow(2, 'opencode', coding('opencode').llm, coding('opencode').provider, coding('opencode').effort, 'default', '50m | 120, stopped at the turn cap | $0.14 | unread | 1,000 | 20 | 3,000 | 0'),
-    sessionRow(3, 'Claude Code', coding('claude').llm, coding('claude').provider, coding('claude').effort, 'default', 'unread | unread | unread | unread | unread | unread | unread | unread'),
-    sessionRow(4, 'Claude Code', 'claude-opus-5-5', coding('claude').provider, 'high', 'high', '9m | 20 | $5.50 | 7 / 4 | 0 | 0 | 0 | 0'),
+    sessionRow(1, 'Claude Code', 'Opus 5.5', 'Anthropic', 'high', 'high', '10m | 17 | $6.27 | 9 / 3 | 154 | 46,312 | 7,415,405 | 511,917'),
+    sessionRow(2, 'opencode', 'DeepSeek V4.1 Flash 1214', 'DeepInfra', coding('opencode').effort, 'default', '50m | 120, stopped at the turn cap | $0.14 | unread | 1,000 | 20 | 3,000 | 0'),
+    sessionRow(3, 'Claude Code', 'Opus', 'Anthropic', coding('claude').effort, 'default', 'unread | unread | unread | unread | unread | unread | unread | unread'),
+    sessionRow(4, 'Claude Code', 'Opus 5.5', 'Anthropic', 'high', 'high', '9m | 20 | $5.50 | 7 / 4 | 0 | 0 | 0 | 0'),
     '',
   ]);
 const compare = comparePrompt(sessionsIn(dir, matrix));
