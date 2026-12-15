@@ -265,6 +265,13 @@ function combinations(rows) {
 
 const number = (n) => (Number.isFinite(n) ? Math.round(n).toLocaleString('en-US') : 'unread');
 
+// The tokens a session sent for the first time: its input and its cache
+// writes. Claude Code counts text it caches as a cache write, and DeepInfra
+// counts all text not read from its cache as input, with no cache writes, as
+// its prompt caching documentation, read on 2026-12-15, states; the sum
+// counts that text once on either agent.
+const newInput = (tokens) => (Number.isFinite(tokens.input) ? tokens.input + (tokens.cache_write || 0) : null);
+
 function figures(sessions) {
   const rows = sessions.map(sessionFigures);
   const groups = combinations(rows);
@@ -275,7 +282,7 @@ function figures(sessions) {
     const turns = Number.isInteger(stats.num_turns) ? `${stats.num_turns}${capText(stats)}` : 'unread';
     const findings = Number.isFinite(a) ? `${a} / ${b}` : 'unread';
     return `| ${meta.index} | ${agentRow('coding', meta.agent).name} | ${model} | ${providerName(meta.provider)} | ${meta.effort} | ${meta.subagent_effort || 'default'} | `
-      + `${time} | ${turns} | ${Number.isFinite(cost) ? `$${cost.toFixed(2)}` : 'unread'} | ${findings} | `
+      + `${time} | ${turns} | ${Number.isFinite(cost) ? `$${cost.toFixed(2)}` : 'unread'} | ${findings} | ${number(newInput(tokens))} | `
       + `${number(tokens.input)} | ${number(tokens.output)} | ${number(tokens.cache_read)} | ${number(tokens.cache_write)} |`;
   });
   return ['## Cost', '', ...table([
@@ -285,8 +292,8 @@ function figures(sessions) {
     ['A findings (no decision needed)', MEASURES.count, (r) => r.a],
     ['B findings (decisions for the product manager)', MEASURES.count, (r) => r.b],
   ]), '', '## Sessions', '',
-  '| Session | Agent | LLM | Provider | Effort | Subagent effort | Time | Turns | Cost | A / B findings | Input tokens | Output tokens | Cache read | Cache write |',
-  `|${' --- |'.repeat(14)}`, ...sessionRows, ''].join('\n');
+  '| Session | Agent | LLM | Provider | Effort | Subagent effort | Time | Turns | Cost | A / B findings | New input tokens | Input tokens | Output tokens | Cache read | Cache write |',
+  `|${' --- |'.repeat(15)}`, ...sessionRows, ''].join('\n');
 }
 
 function cut(text) {
