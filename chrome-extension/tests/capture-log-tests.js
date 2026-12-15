@@ -292,7 +292,7 @@
   const CELL_READ_ROW = 'Dynamic Rounding: error · step: capture cells · error: Error';
   eq('capture-state: a subject whose cell read throws serializes as a record of kind unknown with no cells and no counts',
     errState.subject,
-    { kind: 'unknown', settings: null, maxMagnitude: null, rowCount: null, columnCount: null, cells: [], cellsCut: null, placement: null });
+    { kind: 'unknown', settings: null, maxMagnitude: null, rowCount: null, columnCount: null, cells: [], cellsCut: null, metricsRecord: null, placement: null });
   const lastRow = DR_LOG.copyBuffer().rows.slice(-1)[0];
   eq('capture-state: a subject whose cell read throws writes one quiet warn row holding the step and the error type',
     [cellReadRows, lastRow.level, lastRow.quiet, typeof lastRow.stack],
@@ -449,6 +449,35 @@
   }).subject;
   eq('capture-state: a subject whose cell read throws keeps its placement record',
     [broken.kind, broken.placement], ['unknown', { shown: true }]);
+})();
+
+// --- The capture state holds the subject's metrics record ---
+
+(function captureState_subjectMetricsRecord() {
+  const table = { _rows: [{ cells: [{ el: makeCaptureCellEl(false), text: '42' }] }] };
+  const deps = { model: makeCaptureModel(), adapterFor: captureAdapterFor };
+  const metrics = {
+    roundingError: 0.1,
+    distinctValues: { original: 2, simplified: 2 },
+    significantDigits: { original: 1, simplified: 1 },
+  };
+  eq('capture-state: with no metrics read passed in, the subject records no metrics record',
+    collectCaptureState(table, deps).subject.metricsRecord, null);
+  eq('capture-state: the subject carries the metrics read\'s record',
+    collectCaptureState(table, Object.assign({ metricsFor: () => metrics }, deps)).subject.metricsRecord, metrics);
+
+  const errorsBefore = DR_MODEL.getErrorState().count;
+  let thrown;
+  const rows = logRowsDuring(() => {
+    thrown = collectCaptureState(table,
+      Object.assign({ metricsFor: () => { throw new TypeError('no dataset'); } }, deps)).subject;
+  });
+  eq('capture-state: a subject whose metrics read throws holds a null metrics record and keeps its cells',
+    [thrown.metricsRecord, thrown.cells.length, thrown.kind], [null, 1, 'native']);
+  eq('capture-state: a subject whose metrics read throws writes one quiet warn row holding the step and the error type',
+    rows, ['Dynamic Rounding: error · step: capture metrics record · error: TypeError']);
+  eq('capture-state: a subject whose metrics read throws leaves the error state\'s count unchanged',
+    DR_MODEL.getErrorState().count - errorsBefore, 0);
 })();
 
 // --- The page entry holds the window's size and scroll offset ---
