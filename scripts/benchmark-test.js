@@ -13,7 +13,7 @@ const childProcess = require('child_process');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { plan, planLines, sessionPrompt, sessionsIn, figures, comparePrompt, tokensOf, MAX_SESSIONS, PART_BYTES } = require('./benchmark.js');
+const { plan, planLines, sessionPrompt, sessionsIn, figures, comparePrompt, tokensOf, RUNS_EACH, PART_BYTES } = require('./benchmark.js');
 const { CannotRun } = require('./sprint-plan.js');
 const { TURN_CAP, agentRow } = require('./sprint-controller.js');
 
@@ -35,39 +35,47 @@ const outcome = (fn) => {
 };
 
 const coding = (agent) => agentRow('coding', agent);
-const session = (index, agent, effort = '') => ({
-  index, agent, llm: coding(agent).llm, provider: coding(agent).provider, effort: effort || coding(agent).effort, subagent_effort: effort,
+const session = (index, agent, effort = '', llm = coding(agent).llm) => ({
+  index, agent, llm, provider: coding(agent).provider, effort: effort || coding(agent).effort, subagent_effort: effort,
 });
-const base = { SKILL: 'refactor', FILES: 'chrome-extension/app/model.js', RUNS: 'claude opencode' };
+// The sessions of one runs input, from the given index on.
+const repeated = (first, ...args) => Array.from({ length: RUNS_EACH }, (_, i) => session(first + i, ...args));
+const base = { SKILL: 'refactor', FILES: 'chrome-extension/app/model.js', RUNS_1: 'Claude Code, opus, high', RUNS_2: 'opencode, deepseek-ai/DeepSeek-V4.1-Flash-1214, max' };
+const second = 1 + RUNS_EACH;
 
 // ## Sessions a benchmark runs
 // Each row: the inputs, and the sessions, or 'cannot run'.
 const PLAN_CASES = [
-  ['two agents, no effort set: each agent table coding row at its own effort', base, [session(1, 'claude'), session(2, 'opencode')]],
-  ['effort set for Claude Code: its sessions and their subagents at that effort, opencode at its row', { ...base, RUNS: 'claude claude opencode', CLAUDE_EFFORT: 'high' },
-    [session(1, 'claude', 'high'), session(2, 'claude', 'high'), session(3, 'opencode')]],
-  ['effort set for opencode: its sessions at that effort', { ...base, RUNS: 'opencode', OPENCODE_EFFORT: 'max' }, [session(1, 'opencode', 'max')]],
-  ['two files: one plan', { ...base, FILES: ' chrome-extension/app/model.js  chrome-extension/app/bus.js ', RUNS: 'claude' }, [session(1, 'claude')]],
+  ['two runs inputs with efforts: each repeated, its sessions and their subagents at its effort', base,
+    [...repeated(1, 'claude', 'high', 'opus'), ...repeated(second, 'opencode', 'max', 'deepseek-ai/DeepSeek-V4.1-Flash-1214')]],
+  ['runs input with no effort: the agent table coding row effort, subagents at their default', { ...base, RUNS_1: 'claude, opus' },
+    [...repeated(1, 'claude', '', 'opus'), ...repeated(second, 'opencode', 'max', 'deepseek-ai/DeepSeek-V4.1-Flash-1214')]],
+  ['agent in any case and spacing, an LLM the agent table does not hold: runs', { ...base, RUNS_1: '  CLAUDE   code ,claude-fable-5-2,medium', RUNS_2: 'OpenCode, deepseek-ai/DeepSeek-V4.1-Flash-1017' },
+    [...repeated(1, 'claude', 'medium', 'claude-fable-5-2'), ...repeated(second, 'opencode', '', 'deepseek-ai/DeepSeek-V4.1-Flash-1017')]],
+  ['two files: one plan', { ...base, FILES: ' chrome-extension/app/model.js  chrome-extension/app/bus.js ' },
+    [...repeated(1, 'claude', 'high', 'opus'), ...repeated(second, 'opencode', 'max', 'deepseek-ai/DeepSeek-V4.1-Flash-1214')]],
   ['skill with no SKILL.md: cannot run', { ...base, SKILL: 'no-such-skill' }, 'cannot run'],
   ['skill name with a path: cannot run', { ...base, SKILL: '../refactor' }, 'cannot run'],
   ['file that does not exist: cannot run', { ...base, FILES: 'no/such/file.js' }, 'cannot run'],
   ['file outside the repository: cannot run', { ...base, FILES: '../outside.js' }, 'cannot run'],
   ['no files: cannot run', { ...base, FILES: ' ' }, 'cannot run'],
-  ['unknown agent: cannot run', { ...base, RUNS: 'claude other' }, 'cannot run'],
-  ['unknown effort: cannot run', { ...base, CLAUDE_EFFORT: 'extreme' }, 'cannot run'],
-  ['effort none, which Claude Code does not take: cannot run', { ...base, CLAUDE_EFFORT: 'none' }, 'cannot run'],
-  ['no sessions: cannot run', { ...base, RUNS: '' }, 'cannot run'],
-  [`${MAX_SESSIONS} sessions: runs`, { ...base, RUNS: Array(MAX_SESSIONS).fill('claude').join(' ') }, Array.from({ length: MAX_SESSIONS }, (_, i) => session(i + 1, 'claude'))],
-  [`${MAX_SESSIONS + 1} sessions: cannot run`, { ...base, RUNS: Array(MAX_SESSIONS + 1).fill('claude').join(' ') }, 'cannot run'],
+  ['unknown agent: cannot run', { ...base, RUNS_2: 'other, opus' }, 'cannot run'],
+  ['runs input with no LLM: cannot run', { ...base, RUNS_1: 'claude' }, 'cannot run'],
+  ['runs input with an empty LLM: cannot run', { ...base, RUNS_1: 'claude, , high' }, 'cannot run'],
+  ['LLM with a space: cannot run', { ...base, RUNS_1: 'claude, opus 5, high' }, 'cannot run'],
+  ['runs input with four parts: cannot run', { ...base, RUNS_1: 'claude, opus, high, extra' }, 'cannot run'],
+  ['unknown effort: cannot run', { ...base, RUNS_1: 'claude, opus, extreme' }, 'cannot run'],
+  ['effort none, which Claude Code does not take: cannot run', { ...base, RUNS_1: 'claude, opus, none' }, 'cannot run'],
+  ['empty runs input: cannot run', { ...base, RUNS_2: '' }, 'cannot run'],
 ];
 for (const [name, env, expected] of PLAN_CASES) {
   const got = outcome(() => plan(env));
   expectEqual(name, got === 'cannot run' ? got : got.matrix, expected);
 }
 const planning = agentRow('planning', 'claude');
-expectEqual('plan lines: the trimmed skill, the turn cap, the comparison row, then the sessions', planLines({ ...base, SKILL: ' refactor ', RUNS: 'claude' }).split('\n'),
-  ['skill=refactor', `max_turns=${TURN_CAP}`, `compare_llm=${planning.llm}`, `compare_effort=${planning.effort}`, `matrix=${JSON.stringify([session(1, 'claude')])}`, '']);
-const ran = childProcess.spawnSync(process.execPath, [path.join(__dirname, 'benchmark.js'), '--plan'], { encoding: 'utf8', env: { PATH: process.env.PATH, ...base, RUNS: 'nobody' } });
+expectEqual('plan lines: the trimmed skill, the turn cap, the comparison row, then the sessions', planLines({ ...base, SKILL: ' refactor ' }).split('\n'),
+  ['skill=refactor', `max_turns=${TURN_CAP}`, `compare_llm=${planning.llm}`, `compare_effort=${planning.effort}`, `matrix=${JSON.stringify(plan(base).matrix)}`, '']);
+const ran = childProcess.spawnSync(process.execPath, [path.join(__dirname, 'benchmark.js'), '--plan'], { encoding: 'utf8', env: { PATH: process.env.PATH, ...base, RUNS_1: 'nobody, opus' } });
 expectEqual('plan command with an unknown agent: exit 2, nothing printed', [ran.status, ran.stdout], [2, '']);
 
 // ## Session prompt

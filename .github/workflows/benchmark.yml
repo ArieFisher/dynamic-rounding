@@ -1,13 +1,14 @@
-name: Benchmark
+name: Benchmark - Refactor skill
 
-# A person starts a benchmark by hand: one skill on a list of files, one
-# headless session for each entry of the runs input, each on its own runner.
-# The header comment of scripts/benchmark.js holds what each session runs on.
+# A person starts a benchmark by hand: one skill on a list of files, a few
+# headless sessions for each of the two runs inputs, each on its own runner.
+# The header comment of scripts/benchmark.js holds how many and what each
+# session runs on.
 # A Claude Code session then compares the sessions, and a last job commits
 # every session's output, the figures, and the comparison to the
 # benchmark-results branch, which never merges. The sessions publish nothing
 # else: no push, no pull request, no issue.
-run-name: benchmark ${{ inputs.skill }} on ${{ inputs.runs }}
+run-name: benchmark ${{ inputs.skill }} on ${{ inputs.runs_1 }} and ${{ inputs.runs_2 }}
 
 on:
   workflow_dispatch:
@@ -19,18 +20,14 @@ on:
       files:
         description: Files the skill runs on, separated by spaces
         required: true
-      runs:
-        description: One agent for each session, separated by spaces (claude or opencode)
+      runs_1:
+        description: agent, model [, effort]
         required: true
-        default: claude opencode
-      claude_effort:
-        description: Effort of Claude Code sessions and their subagents; empty for the agent table's
-        required: false
-        default: ''
-      opencode_effort:
-        description: Effort of opencode sessions and their subagents; empty for the agent table's
-        required: false
-        default: ''
+        default: Claude Code, opus, high
+      runs_2:
+        description: agent, model [, effort]
+        required: true
+        default: opencode, deepseek-ai/DeepSeek-V4.1-Flash-1214, high
 
 permissions:
   contents: read
@@ -38,9 +35,8 @@ permissions:
 env:
   SKILL: ${{ inputs.skill }}
   FILES: ${{ inputs.files }}
-  RUNS: ${{ inputs.runs }}
-  CLAUDE_EFFORT: ${{ inputs.claude_effort }}
-  OPENCODE_EFFORT: ${{ inputs.opencode_effort }}
+  RUNS_1: ${{ inputs.runs_1 }}
+  RUNS_2: ${{ inputs.runs_2 }}
 
 jobs:
   plan:
@@ -267,9 +263,8 @@ jobs:
             echo
             echo "- Skill: $PLANNED_SKILL"
             echo "- Files: $FILES"
-            echo "- Runs: $RUNS"
-            echo "- Claude Code effort: ${CLAUDE_EFFORT:-agent table}"
-            echo "- opencode effort: ${OPENCODE_EFFORT:-agent table}"
+            echo "- First runs input: $RUNS_1"
+            echo "- Second runs input: $RUNS_2"
             echo "- Workflow run: $RUN_URL"
           } > "$RUNNER_TEMP/results/README.md"
           bash scripts/commit-to-branch.sh benchmark-results "Benchmark $GITHUB_RUN_ID" \
