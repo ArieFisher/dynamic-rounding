@@ -7,7 +7,8 @@
  * the submit's request, and the element chain and seed nodes the content
  * script reads from the page. It builds a new object from the redaction
  * shape alone: a field the shape does not list never leaves the content
- * script, and each field holds a value of its kind or null.
+ * script, and each field holds a value of its kind or null; the rule below
+ * the kinds holds the one exception.
  * readSeedNodes() walks the subject's markup for the redacted seed.
  * docs/design.md ("Feedback mode") holds the reasons.
  *
@@ -33,7 +34,12 @@
  *   { "words": [...] }   one of the listed words; any other value is "other"
  *   { "list": kind }     a list of values of that kind
  *   { "fields": {...} }  a record of the listed fields, each of its kind
- * Every field holds null for an absence.
+ *   { "fields": {...}, "omitAbsent": true }
+ *                        the same record, with each field that has no value
+ *                        left out
+ * Every field holds null for an absence, but a field of a record marked
+ * omitAbsent, which leaves the field out. The seed node is the one record
+ * marked.
  */
 
 // Layout needs a cell's length, not a paragraph.
@@ -79,7 +85,7 @@ const REDACTED_HOST_LIMIT = 253;
 const REDACTED_HOST_PATTERN = /^(?:[a-z0-9-]+\.)*[a-z0-9-]+$|^\[[0-9a-f:.]+\]$/;
 
 const REDACTION_SHAPE = /* redaction-shape:begin */ {
-  "shapeVersion": 7,
+  "shapeVersion": 8,
   "records": {
     "box": { "fields": {
       "top": "number", "left": "number", "width": "number", "height": "number"
@@ -154,7 +160,7 @@ const REDACTION_SHAPE = /* redaction-shape:begin */ {
       "hidden": "boolean",
       "classes": { "list": "class" },
       "text": "text"
-    } }
+    }, "omitAbsent": true }
   },
   "capture": { "fields": {
     "shapeVersion": "number",
@@ -331,7 +337,10 @@ function redactByShape(kind, value) {
   if (kind && kind.fields) {
     if (typeof value !== 'object' || Array.isArray(value)) return null;
     const record = {};
-    for (const name of Object.keys(kind.fields)) record[name] = redactByShape(kind.fields[name], value[name]);
+    for (const name of Object.keys(kind.fields)) {
+      const field = redactByShape(kind.fields[name], value[name]);
+      if (field !== null || !kind.omitAbsent) record[name] = field;
+    }
     return record;
   }
   // A kind the redaction function cannot read is a fault in the redaction
@@ -376,7 +385,7 @@ function readSeedNodes(root) {
     const attr = (name) => el.getAttribute(name);
     if (el.nodeType === 3) {
       if (++texts > REDACTED_SEED_TEXT_CAP) return { nodes: null, cut: 'text-cap' };
-      nodes.push({ parent, tag: null, text: el.nodeValue });
+      nodes.push({ parent, text: el.nodeValue });
       continue;
     }
     if (el.nodeType !== 1) continue;
