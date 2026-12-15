@@ -454,72 +454,16 @@ function positionPlantedTablePillbox(table, button) {
   }
 }
 
-/**
- * Inject a fake entry into the table pillbox view's records so that
- * redrawTablePillbox can find the button for this table.
- *
- * Returns a minimal button stub that supports setAttribute/getAttribute/classList
- * and addEventListener, matching the new dr-ext-table-pillbox button shape.
- */
+// Plants a fake button as the table's table pillbox, so redrawTablePillbox
+// finds it, and returns the button.
 function injectTablePillboxEntry(table) {
-  const button = makeMockButton();
+  const button = makeTablePillboxButton();
   tablePillboxes.set(table, button);
   return button;
 }
 
-/**
- * Build a minimal button stub that supports the interface used by
- * redrawTablePillbox, createTablePillbox, and test event dispatch.
- */
-function makeMockButton() {
-  const attrs = {};
-  const classList = {
-    _c: [],
-    add(c)      { if (!this._c.includes(c)) this._c.push(c); },
-    remove(c)   { this._c = this._c.filter(x => x !== c); },
-    contains(c) { return this._c.includes(c); },
-    toggle(c, force) {
-      if (force === undefined) force = !this.contains(c);
-      if (force) this.add(c); else this.remove(c);
-      return force;
-    },
-  };
-  const listeners = {};
-  const button = {
-    _tag: 'button',
-    type: 'button',
-    className: 'dr-ext-table-pillbox',
-    style: {},
-    _children: [],
-    dataset: {},
-    classList,
-    setAttribute(name, value) { attrs[name] = value; },
-    getAttribute(name) { return Object.prototype.hasOwnProperty.call(attrs, name) ? attrs[name] : null; },
-    removeAttribute(name) { delete attrs[name]; },
-    addEventListener(evt, fn) {
-      if (!listeners[evt]) listeners[evt] = [];
-      listeners[evt].push(fn);
-    },
-    _listeners: listeners,
-    appendChild(child) {
-      this._children.push(child);
-      child.parentElement = this;
-      return child;
-    },
-    contains(node) { return false; },
-    click() {
-      const handlers = listeners['click'] || [];
-      handlers.forEach(fn => fn({ stopPropagation() {}, type: 'click' }));
-    },
-    dispatchEvent(evt) {
-      const handlers = listeners[evt.type] || [];
-      handlers.forEach(fn => fn(evt));
-    },
-    parentElement: null,
-    textContent: '',
-    _clickCount: 0,
-  };
-  return button;
+function makeTablePillboxButton() {
+  return Object.assign(makeFakeElement('button'), { type: 'button', className: 'dr-ext-table-pillbox' });
 }
 
 // ---------------------------------------------------------------------------
@@ -672,7 +616,6 @@ function makeFakeElement(tagName, opts) {
   let ownText = '';
   let html = '';
   const el = {
-    _tag: tagName,
     tagName: tagName ? tagName.toUpperCase() : 'DIV',
     type: '', className: '',
     style: {}, value: '', checked: false, disabled: false,
@@ -755,8 +698,16 @@ function makeFakeElement(tagName, opts) {
     get() { return html; },
     set(value) { html = value; el.children.length = 0; ownText = ''; },
   });
-  el._children = el.children;
   return giveBox(el);
+}
+
+// A cell whose text is text and that holds no element, so a query for a
+// superscript finds none. The innerHTML write comes first because it clears
+// the element's text.
+function makeFakeTextCell(text) {
+  return Object.assign(makeFakeElement('td'), {
+    innerHTML: text, innerText: text, textContent: text, title: '', querySelector: () => null,
+  });
 }
 
 function createTablePillboxWithSpies(table) {
@@ -764,7 +715,7 @@ function createTablePillboxWithSpies(table) {
   withTablePillboxDocumentMock((appendedToBody) => {
     tablePillboxStyleInjected = false;
     registerDataTable(table);
-    buttonEl = appendedToBody.find(e => e._tag === 'button');
+    buttonEl = appendedToBody.find(e => e.tagName === 'BUTTON');
   });
   return buttonEl;
 }
@@ -2139,7 +2090,7 @@ function makeRealTablePillbox(tableSpec, docMock) {
     table = makeTablePillboxTestTable(tableSpec);
     table._cells.forEach(c => { c.querySelectorAll = () => []; });
     registerDataTable(table);
-    buttonEl = appendedToBody.find(e => e._tag === 'button');
+    buttonEl = appendedToBody.find(e => e.tagName === 'BUTTON');
   });
   return { table, buttonEl };
 }
@@ -2392,40 +2343,6 @@ function makeCrowdedNest() {
   return { rootEl, paneAEl, paneBEl };
 }
 
-/**
- * Answer the sidebar harness's redraw read with a fixed answer from now on:
- * settings, samples, maxMag, and lensMetrics. Every other message keeps the
- * harness's own answer.
- */
-function answerActiveTableRead(h, answer) {
-  const tabs = h.chromeMock.tabs;
-  const harnessAnswer = tabs.harnessSendMessage || tabs.sendMessage;
-  tabs.harnessSendMessage = harnessAnswer;
-  tabs.sendMessage = (tabId, msg, cb) => {
-    if (msg.topic !== 'request:activeTable') return harnessAnswer(tabId, msg, cb);
-    h.tabMessages.push(msg);
-    cb(answer);
-  };
-}
-
-/**
- * Record the children a sidebar harness element receives. The harness's
- * element keeps its children; this helper remains for the two tests that
- * count lens preview rows. Returns the children appended since the element's
- * last innerHTML reset.
- */
-function recordAppendedChildren(el) {
-  const children = [];
-  let html = '';
-  el.appendChild = (child) => { children.push(child); };
-  Object.defineProperty(el, 'innerHTML', {
-    configurable: true,
-    get() { return html; },
-    set(value) { html = value; if (value === '') children.length = 0; },
-  });
-  return children;
-}
-
 // ---------------------------------------------------------------------------
 // The sidebar harness: it loads sidebar.js against a fake page and a fake
 // Chrome, and drives the sidebar's real message listener. The model holds
@@ -2435,12 +2352,12 @@ function recordAppendedChildren(el) {
 // ---------------------------------------------------------------------------
 // Options:
 //   - captureMarks: the mark word of each capture mark element the page holds.
-//   - pageAnswers: false makes the tab answer no request, which shows the
-//     sidebar's state before any answer arrives.
+//   - pageAnswers: false makes the tab answer no request outside h.answers
+//     and holdTopics, which shows the sidebar's state before any answer arrives.
 //   - holdTopics: the request topics whose answer waits until the test calls
 //     answerHeld.
-//   - answers: the first per-topic answers, for a request the sidebar sends
-//     while it loads.
+//   - answers: the per-topic answers the harness starts with, for a request
+//     the sidebar sends while it loads; a test changes them through h.answers.
 //   - noTabs: the page has no tabs interface.
 //   - windowId: the window the tab lookup reports.
 //   - fakeTimers: timers wait until the test calls runTimers.
@@ -2523,8 +2440,8 @@ function makeIssue251SidebarHarness(opts) {
       query(q, cb) { cb([{ id: SIDEBAR_HARNESS_TAB, windowId: opts && opts.windowId }]); },
       sendMessage(tabId, msg, cb) {
         tabMessages.push(msg);
-        if (opts && opts.pageAnswers === false) return;
         answerRequest(msg, cb, () => {
+          if (opts && opts.pageAnswers === false) return;
           if (msg.topic === 'request:activeTable') {
             cb({ settings: modelSettings, samples: { top: [], other: [] }, maxMag: 0 });
           } else {
