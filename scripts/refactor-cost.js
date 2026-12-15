@@ -34,7 +34,8 @@ const path = require('path');
 
 const ROLES = ['find', 'action', 'review', 'check'];
 const failedLine = (file) => `Failed: ${file}, find subagent not run`;
-const FAILED_LINE = new RegExp(`^${failedLine('.+')}$`, 'm');
+// A file name holds no line break, so one splits the line around its file.
+const FAILED_LINE = new RegExp(`^${failedLine('\n').split('\n').map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('.+')}$`, 'm');
 
 function readJsonl(file) {
   const records = [];
