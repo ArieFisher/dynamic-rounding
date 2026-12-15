@@ -1113,10 +1113,11 @@ if (!installOpencode) {
     const { status } = runStep(installOpencode, { 'bin/npm': '#!/bin/bash\n', 'bin/sleep': '#!/bin/bash\n', 'bin/opencode': '#!/bin/bash\ncat "$RUNNER_TEMP/list.txt"\n', 'list.txt': list },
       { HOME: home, MAX_TURNS: '80', PROVIDER: 'deepinfra', LLM: 'm', EFFORT: 'high' });
     expectEqual(name, status, expected);
-    expectEqual(`${name}; the runner's configuration holds the step limit, the effort, and the diagnose agent alone`,
+    expectEqual(`${name}; the runner's configuration holds the step limit, the effort, the diagnose agent, and the web search provider alone`,
       JSON.parse(fs.readFileSync(path.join(home, '.config', 'opencode', 'opencode.json'), 'utf8')),
       { providers: { deepinfra: { models: { m: { body: { reasoning_effort: 'high' } } } } },
-        agents: { build: { steps: 80 }, diagnose: { steps: 1, permissions: [{ action: '*', resource: '*', effect: 'deny' }] } } });
+        agents: { build: { steps: 80 }, diagnose: { steps: 1, permissions: [{ action: '*', resource: '*', effect: 'deny' }] } },
+        websearch: { provider: 'random' } });
     fs.rmSync(home, { recursive: true });
   }
 }

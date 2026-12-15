@@ -197,6 +197,16 @@ jobs:
       # request also offers no tool, as opencode's tool registry source at
       # that version holds.
       #
+      # The web search provider is one more such choice. With none set,
+      # opencode's web search tool shows a form, not a permission request,
+      # the first time a session or one of its subagents searches. With
+      # `--auto`, `opencode run` approves permission requests alone, so it
+      # cancels the form and ends the run with an error. "random" is the
+      # value the web search tool stores when a person answers "Allow" on
+      # that form: the tool reuses one randomly chosen provider per session
+      # and moves to another when that provider is rate limited. Read in
+      # opencode 2.5.1's bundled source on 2026-12-15.
+      #
       # A plugin file that fails to load leaves the session without the
       # command guard, so the step fails unless opencode lists the
       # plugin under its id: a file that fails to load shows with no id. The
@@ -211,7 +221,8 @@ jobs:
           mkdir -p "$HOME/.config/opencode"
           jq -n --arg provider "$PROVIDER" --arg model "$LLM" --arg effort "$EFFORT" --argjson steps "$MAX_TURNS" '{
             providers: { ($provider): { models: { ($model): { body: { reasoning_effort: $effort } } } } },
-            agents: { build: { steps: $steps }, diagnose: { steps: 1, permissions: [{ action: "*", resource: "*", effect: "deny" }] } }
+            agents: { build: { steps: $steps }, diagnose: { steps: 1, permissions: [{ action: "*", resource: "*", effect: "deny" }] } },
+            websearch: { provider: "random" }
           }' > "$HOME/.config/opencode/opencode.json"
           listed() {
             opencode plugin list > "$RUNNER_TEMP/opencode-plugins.txt"
