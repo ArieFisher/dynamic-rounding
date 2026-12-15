@@ -78,7 +78,7 @@ jobs:
 
       - uses: actions/setup-node@v7
         with:
-          node-version: '26'
+          node-version-file: .tool-versions
 
       # The session runs the test page check; the header comment of
       # scripts/check-test-page.js holds why it needs Playwright's own
@@ -535,7 +535,7 @@ jobs:
 
       - uses: actions/setup-node@v7
         with:
-          node-version: '26'
+          node-version-file: .tool-versions
 
       - name: Create the App token
         id: app

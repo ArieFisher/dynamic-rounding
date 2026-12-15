@@ -49,7 +49,7 @@ jobs:
 
       - uses: actions/setup-node@v7
         with:
-          node-version: '26'
+          node-version-file: .tool-versions
 
       # Pull request updates and merges made with the App token start
       # workflows; ones made with the workflow token start none. The App's

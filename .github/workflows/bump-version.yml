@@ -47,7 +47,7 @@ jobs:
       # The bump runs the Sheets build after it raises the JS version.
       - uses: actions/setup-node@v7
         with:
-          node-version: '26'
+          node-version-file: .tool-versions
 
       # When a sprint was active at the merge, the bump that ends the sprint
       # covers this pull request. The merge time, not the current time,
