@@ -5,20 +5,26 @@
  * into the first pass and fix passes, with the orchestrator agent's first
  * pass and the find, action, and review cost also given per file.
  *
- * Reads the Claude Code session transcript and its subagent transcripts. The
- * figures are estimates: a reply's tokens count where the reply's timestamp
- * falls, and the orchestrator agent's time is the run's elapsed time less the
- * time its subagents ran.
+ * On Claude Code it reads the session transcript and its subagent
+ * transcripts. On opencode, which sets OPENCODE_SESSION_ID in its shell tool,
+ * it reads the session's export and the export of each subagent's child
+ * session. --transcript names a Claude Code transcript and overrides
+ * OPENCODE_SESSION_ID. Both readers return one shape, and one function
+ * measures it. The figures are estimates: a reply's tokens count where the
+ * reply's timestamp falls, and the orchestrator agent's time is the run's
+ * elapsed time less the time its subagents ran.
  *
  * The refactor skill's Orchestrator agent section states the subagent
  * descriptions this script reads. Exits 0 after printing the report, 1 on a
- * usage error, and 2 when it finds no transcript or no find subagent since the
- * start time.
+ * usage error, and 2 when it finds no transcript, opencode does not export the
+ * session or one of its subagent sessions, or it finds no find subagent since
+ * the start time.
  * Node standard library only.
  */
 
 'use strict';
 
+const childProcess = require('child_process');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -38,10 +44,22 @@ function readJsonl(file) {
   return records;
 }
 
+// The comment on newInput in scripts/benchmark.js holds why input and cache
+// writes mean the same on either agent. A reply's usage covers that request
+// alone, so the script sums replies; summing a subagent's own running total
+// instead would count its whole conversation again on every turn.
+function reply(time, { input, cacheWrite, cacheRead, output }) {
+  return {
+    time,
+    context: input + cacheWrite + cacheRead,
+    tokens: input + cacheWrite + cacheRead + output,
+    cached: cacheRead,
+    written: cacheWrite,
+  };
+}
+
 // A reply split over several records holds the same usage on each, so the
-// script counts each reply once, by its request. A reply's usage covers that
-// request alone, so the script sums replies; summing a subagent's own running
-// total instead would count its whole conversation again on every turn.
+// script counts each reply once, by its request.
 function replies(records, since) {
   const seen = new Set();
   const out = [];
@@ -53,16 +71,12 @@ function replies(records, since) {
     seen.add(key);
     const time = Date.parse(r.timestamp);
     if (time < since) continue;
-    const input = usage.input_tokens || 0;
-    const cacheWrite = usage.cache_creation_input_tokens || 0;
-    const cacheRead = usage.cache_read_input_tokens || 0;
-    out.push({
-      time,
-      context: input + cacheWrite + cacheRead,
-      tokens: input + cacheWrite + cacheRead + (usage.output_tokens || 0),
-      cached: cacheRead,
-      written: cacheWrite,
-    });
+    out.push(reply(time, {
+      input: usage.input_tokens || 0,
+      cacheWrite: usage.cache_creation_input_tokens || 0,
+      cacheRead: usage.cache_read_input_tokens || 0,
+      output: usage.output_tokens || 0,
+    }));
   }
   return out;
 }
@@ -108,7 +122,15 @@ function segments(start, sendTimes, list) {
   });
 }
 
-function measure({ transcript, since, findings }) {
+function roleAndFile(description) {
+  const [word, ...rest] = (description || '').trim().split(/\s+/);
+  return { role: ROLES.includes(word) ? word : 'other', file: rest.join(' ') };
+}
+
+// Each reader returns the orchestrator agent's replies and, for each subagent
+// started since the start time, its role, file, start, replies, and the times
+// of the follow-up messages it received.
+function readClaudeCode(transcript, since) {
   const main = readJsonl(transcript);
   // Side-chain records belong to subagents, and the script counts them from
   // each subagent's own file.
@@ -125,14 +147,86 @@ function measure({ transcript, since, findings }) {
     const records = readJsonl(path.join(subDir, `agent-${id}.jsonl`));
     const start = Math.min(...records.map((r) => Date.parse(r.timestamp)).filter((t) => !Number.isNaN(t)));
     if (!(start >= since)) continue;
-    const [word, ...rest] = (meta.description || '').trim().split(/\s+/);
-    const role = ROLES.includes(word) ? word : 'other';
     const name = spawnNames.get(meta.toolUseId);
     const sendTimes = sends
       .filter((s) => [id, name].includes(String(s.input.to || '').split(' ')[0]))
       .map((s) => s.time);
-    agents.push({ role, file: rest.join(' '), start, segs: segments(start, sendTimes, replies(records, since)) });
+    agents.push({ ...roleAndFile(meta.description), start, replies: replies(records, since), sendTimes });
   }
+  return { mainReplies, agents };
+}
+
+// An export holds the session's whole conversation, tool output included, so
+// the buffer allows 256 MiB, an estimate well above a 10-file run. An export
+// past it or past 60 seconds reads as failed; a local export took under a
+// second. --standalone reads the database without opencode's background
+// service, as the session runner does. A run of opencode 2.5.1 on 2026-12-15,
+// on a stand-in provider, showed this script reading its own session from
+// inside a running session started as the runner starts one, standalone and
+// archived, and showed the facts the opencode functions below rest on.
+function exportOpencodeSession(id) {
+  const result = childProcess.spawnSync('opencode', ['session', 'export', id, '--standalone'],
+    { encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, timeout: 60000 });
+  if (result.status !== 0) return null;
+  try {
+    return JSON.parse(result.stdout);
+  } catch (_) {
+    return null;
+  }
+}
+
+// opencode counts reasoning apart from output, where Claude Code counts it in
+// output, so the reply adds the two.
+function opencodeReplies(session, since) {
+  return (session.messages || [])
+    .filter((m) => m.type === 'assistant' && m.tokens)
+    .map((m) => reply(m.time.completed || m.time.created, {
+      input: m.tokens.input || 0,
+      cacheWrite: (m.tokens.cache && m.tokens.cache.write) || 0,
+      cacheRead: (m.tokens.cache && m.tokens.cache.read) || 0,
+      output: (m.tokens.output || 0) + (m.tokens.reasoning || 0),
+    }))
+    .filter((r) => r.time >= since);
+}
+
+// Each subagent is a child session titled with the description of the call
+// that started it. A follow-up is a later call that names the child's session
+// identifier. Each call's result holds the child's identifier, and opencode
+// lists top-level sessions alone, so the parent's calls are the one list of
+// children. Returns null when a session does not export.
+function readOpencode(sessionId, since) {
+  const parent = exportOpencodeSession(sessionId);
+  if (!parent) return null;
+  const calls = [];
+  for (const m of parent.messages || []) {
+    for (const part of m.content || []) {
+      const state = part.type === 'tool' && part.name === 'subagent' && part.state;
+      if (!state) continue;
+      const followUp = state.input && state.input.sessionID;
+      const child = followUp || (state.metadata && state.metadata.sessionID);
+      const time = (part.time && part.time.created) || (m.time && m.time.created);
+      if (child && time >= since) calls.push({ child, time, followUp: Boolean(followUp) });
+    }
+  }
+  const agents = [];
+  for (const id of new Set(calls.map((c) => c.child))) {
+    const child = exportOpencodeSession(id);
+    if (!child) return null;
+    const start = child.info.time.created;
+    if (!(start >= since)) continue;
+    agents.push({
+      ...roleAndFile(child.info.title),
+      start,
+      replies: opencodeReplies(child, since),
+      sendTimes: calls.filter((c) => c.child === id && c.followUp).map((c) => c.time),
+    });
+  }
+  return { mainReplies: opencodeReplies(parent, since), agents };
+}
+
+function measure({ session, since, findings }) {
+  const { mainReplies } = session;
+  const agents = session.agents.map((a) => ({ ...a, segs: segments(a.start, a.sendTimes, a.replies) }));
   const finds = agents.filter((a) => a.role === 'find').sort((a, b) => a.start - b.start);
   if (!finds.length) return null;
 
@@ -277,12 +371,23 @@ function main(argv) {
     process.stderr.write('refactor-cost: --since needs a time such as 2026-11-29T15:04:00Z\n');
     return 1;
   }
-  const transcript = args.transcript || defaultTranscript();
-  if (!transcript || !fs.existsSync(transcript)) {
-    process.stderr.write('refactor-cost: no session transcript found; pass --transcript\n');
-    return 2;
+  const opencodeId = !args.transcript && process.env.OPENCODE_SESSION_ID;
+  let session;
+  if (opencodeId) {
+    session = readOpencode(opencodeId, since);
+    if (!session) {
+      process.stderr.write(`refactor-cost: opencode did not export session ${opencodeId} or one of its subagent sessions\n`);
+      return 2;
+    }
+  } else {
+    const transcript = args.transcript || defaultTranscript();
+    if (!transcript || !fs.existsSync(transcript)) {
+      process.stderr.write('refactor-cost: no session transcript found; pass --transcript\n');
+      return 2;
+    }
+    session = readClaudeCode(transcript, since);
   }
-  const result = measure({ transcript, since, findings: args.findings });
+  const result = measure({ session, since, findings: args.findings });
   if (!result) {
     process.stderr.write('refactor-cost: no find subagent since the start time; the refactor skill states the descriptions this script reads\n');
     return 2;
