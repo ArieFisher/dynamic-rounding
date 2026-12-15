@@ -8,7 +8,7 @@ name: Benchmark skill
 # every session's output, the figures, and the comparison to the
 # benchmark-results branch, which never merges. The sessions publish nothing
 # else: no push, no pull request, no issue.
-run-name: benchmark ${{ inputs.skill }} on ${{ inputs.runs_1 }} and ${{ inputs.runs_2 }}
+run-name: 'Benchmark `${{ inputs.skill }}` skill: (${{ inputs.runs_1 }}) vs. (${{ inputs.runs_2 }})'
 
 on:
   workflow_dispatch:
