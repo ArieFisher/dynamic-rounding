@@ -701,6 +701,12 @@ function makeFakeElement(tagName, opts) {
   return giveBox(el);
 }
 
+// A cell whose text is text. The innerHTML write comes first because it
+// clears the element's text.
+function makeFakeTextCell(text) {
+  return Object.assign(makeFakeElement('td'), { innerHTML: text, innerText: text, textContent: text, title: '' });
+}
+
 function createTablePillboxWithSpies(table) {
   let buttonEl;
   withTablePillboxDocumentMock((appendedToBody) => {
@@ -2343,12 +2349,12 @@ function makeCrowdedNest() {
 // ---------------------------------------------------------------------------
 // Options:
 //   - captureMarks: the mark word of each capture mark element the page holds.
-//   - pageAnswers: false makes the tab answer no request outside answers,
+//   - pageAnswers: false makes the tab answer no request outside h.answers,
 //     which shows the sidebar's state before any answer arrives.
 //   - holdTopics: the request topics whose answer waits until the test calls
 //     answerHeld.
-//   - answers: the first per-topic answers, for a request the sidebar sends
-//     while it loads.
+//   - answers: the per-topic answers the harness starts with, for a request
+//     the sidebar sends while it loads; a test changes them through h.answers.
 //   - noTabs: the page has no tabs interface.
 //   - windowId: the window the tab lookup reports.
 //   - fakeTimers: timers wait until the test calls runTimers.

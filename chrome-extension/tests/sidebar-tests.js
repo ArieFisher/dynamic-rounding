@@ -126,7 +126,6 @@
     return;
   }
 
-  // Stub document.createElement for the eval scope.
   const stubDocument = {
     createElement(tag) { return makeFakeElement(tag); }
   };

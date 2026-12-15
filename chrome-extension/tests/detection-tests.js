@@ -788,11 +788,7 @@ const consistentCellCountStepPasses = (children) =>
       parentNode: anchor,
       parentElement: { closest: (sel) => sel === 'a' ? anchor : null },
     };
-    const cell = Object.assign(makeFakeElement('td'), {
-      innerHTML: '1234 lithium-7',
-      innerText: '1234 lithium-7',
-      textContent: '1234 lithium-7',
-      title: '',
+    const cell = Object.assign(makeFakeTextCell('1234 lithium-7'), {
       querySelectorAll: (sel) => sel === 'a' ? [anchor] : [],
       querySelector: () => null,
       contains: (node) => node === anchor,
@@ -2146,13 +2142,11 @@ const consistentCellCountStepPasses = (children) =>
 // here is from isDataTable, not from isAccessibilityArtifact)
 (function loadTimeScan_nonDataRealTable_noTablePillbox() {
   // 1-row table: fails isDataTable (< 2 rows)
-  const makeCell = (text) =>
-    Object.assign(makeFakeElement('td'), { innerHTML: text, innerText: text, textContent: text, title: '' });
   const nonDataTable = Object.assign(makeFakeElement('table'), {
-    rows: [{ cells: [makeCell('100'), makeCell('200')] }],
+    rows: [{ cells: [makeFakeTextCell('100'), makeFakeTextCell('200')] }],
     querySelector: () => null,
   });
-  giveBox(nonDataTable, { top: 10, left: 10, width: 90, height: 40 });
+  nonDataTable.setBox({ top: 10, left: 10, width: 90, height: 40 });
 
   // Confirm isAccessibilityArtifact is false (skip is NOT from the artifact guard)
   eq('isAccessibilityArtifact: an on-screen one-row table gives false',

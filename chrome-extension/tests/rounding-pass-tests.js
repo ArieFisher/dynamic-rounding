@@ -3490,17 +3490,17 @@ function everyRowRead(kind, largeIn) {
       sentMessages.some((m) => m.topic === 'state:rangeOk' || m.topic === 'state:rangeError'), true);
 
     // --- Scenario C: the table pillbox redraw on fresh and simplified tables. ---
-    const pillboxStub = makeTablePillboxButton();
-    global.__ri2_tablePillboxes.set(pillboxCaseTable, pillboxStub);
+    const tablePillboxButton = makeTablePillboxButton();
+    global.__ri2_tablePillboxes.set(pillboxCaseTable, tablePillboxButton);
     global.__ri2_redrawTablePillbox(pillboxCaseTable);
     eq('re-injection table pillbox: an unrounded table renders off',
-      pillboxStub.getAttribute('aria-pressed'), 'false');
+      tablePillboxButton.getAttribute('aria-pressed'), 'false');
 
     global.__ri2_DR_MODEL.setTableSettings(pillboxCaseTable, { enabled: true }, 'page');
     global.__ri2_roundTable(pillboxCaseTable, DR_DEFAULTS);
     global.__ri2_redrawTablePillbox(pillboxCaseTable);
     eq('re-injection table pillbox: a table THIS instance rounded renders on',
-      pillboxStub.getAttribute('aria-pressed'), 'true');
+      tablePillboxButton.getAttribute('aria-pressed'), 'true');
   } finally {
     global.document = saved.document; global.chrome = saved.chrome; global.window = saved.window;
     global.MutationObserver = saved.MutationObserver; global.ResizeObserver = saved.ResizeObserver;

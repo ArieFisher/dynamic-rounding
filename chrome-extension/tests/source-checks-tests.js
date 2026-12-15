@@ -1710,7 +1710,6 @@ checkIndexDeclaresOnlyPackageObject('dr-capture', 'DR_CAPTURE');
 
   const body = makeFakeElement('body');
   const head = makeFakeElement('head');
-  const appended = () => body.children.concat(head.children);
   const timers = [];
   const cleared = [];
   const vm = require('vm');
@@ -1729,36 +1728,36 @@ checkIndexDeclaresOnlyPackageObject('dr-capture', 'DR_CAPTURE');
   const isToast = (el) => el.className === view.TOAST_CLASS;
 
   model.recordError({ at: 'x', level: 'warn', text: 'Dynamic Rounding: toast probe one', stack: null });
-  const toast = appended().find(isToast);
+  const toast = body.children.find(isToast);
   eq('toast: after one error row, the page holds one toast', !!toast, true);
   eq('toast: the toast shows the row\'s text',
     toast ? toast.textContent : null, 'Dynamic Rounding: toast probe one');
   eq('toast: the toast is a status region for assistive technology',
     toast ? toast.getAttribute('role') : null, 'status');
   eq('toast: after one error row, the page holds one toast stylesheet',
-    appended().filter((el) => el.tagName === 'STYLE' && el.textContent.includes(view.TOAST_CLASS)).length, 1);
+    head.children.filter((el) => el.tagName === 'STYLE' && el.textContent.includes(view.TOAST_CLASS)).length, 1);
   eq('toast: after one error row, the hide delay starts',
     timers.length === 1 && timers[0].ms === view.TOAST_HIDE_MS, true);
 
   model.recordError({ at: 'x', level: 'warn', text: 'toast probe two', stack: null });
   eq('toast: after a second error row, the page holds one toast with the second row\'s text',
-    { count: appended().filter(isToast).length, text: toast ? toast.textContent : null },
+    { count: body.children.filter(isToast).length, text: toast ? toast.textContent : null },
     { count: 1, text: 'toast probe two' });
   eq('toast: after a second error row, the hide delay restarts',
     { firstTimerCleared: cleared.includes(1), timers: timers.length },
     { firstTimerCleared: true, timers: 2 });
 
   if (timers[1]) timers[1].fn();
-  eq('toast: when the hide delay ends, the page holds no toast', appended().some(isToast), false);
+  eq('toast: when the hide delay ends, the page holds no toast', body.children.some(isToast), false);
 
   model.recordError({ at: 'x', level: 'error', text: 'toast probe three', stack: null });
-  const second = appended().find(isToast);
+  const second = body.children.find(isToast);
   eq('toast: after an error row that follows the hide, the page holds a new toast with that row\'s text',
     !!second && second !== toast && second.textContent === 'toast probe three', true);
   if (second) second._listeners.click[0]();
-  eq('toast: after a click on the toast, the page holds no toast', appended().some(isToast), false);
+  eq('toast: after a click on the toast, the page holds no toast', body.children.some(isToast), false);
   eq('toast: after a toast that follows the hide, the page still holds one stylesheet',
-    appended().filter((el) => el.tagName === 'STYLE').length, 1);
+    head.children.filter((el) => el.tagName === 'STYLE').length, 1);
   eq('toast: the view logs nothing', /DR_LOG\./.test(toastViewCode), false);
 })();
 
