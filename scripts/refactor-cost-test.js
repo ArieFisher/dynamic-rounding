@@ -63,8 +63,6 @@ function writeJsonl(file, records, tail = '') {
   fs.writeFileSync(file, records.map((r) => JSON.stringify(r)).join('\n') + '\n' + tail);
 }
 
-// The Claude Code transcript also holds a second record of m2, which repeats
-// its usage, and ends in a partial line.
 function claudeReply([clock, request, cacheRead, output = 0, reasoning = 0, cacheWrite = 0], tools = []) {
   return {
     type: 'assistant',
@@ -85,6 +83,8 @@ const claudeTools = {
   m7: [['SendMessage', 'send-1', { to: 'revb' }]],
 };
 const mainRecords = MAIN.map((row) => claudeReply(row, claudeTools[row[1]]));
+// The transcript also holds a second record of m2, which repeats its usage,
+// and ends in a partial line.
 writeJsonl(transcript, [...mainRecords.slice(0, 3), mainRecords[2], ...mainRecords.slice(3)], '{"type":"assist');
 for (const [id, description, start, rows] of SUBAGENTS) {
   fs.writeFileSync(path.join(subDir, `agent-${id}.meta.json`), JSON.stringify({ description, toolUseId: `use-${id}` }));
@@ -94,12 +94,14 @@ for (const [id, description, start, rows] of SUBAGENTS) {
 
 // opencode: one export per session, which the stand-in command prints. The
 // parent's calls start each subagent at its start time, each call sitting in
-// the latest reply at or before it, so m7 holds the follow-up to rvb.
+// the latest reply at or before it, so m7 holds the follow-up to rvb. A reply
+// counts at its completion, and each one starts 90 seconds before it, so m1
+// starts before the run.
 function opencodeMessage([clock, request, cacheRead, output = 0, reasoning = 0, cacheWrite = 0], content = []) {
   return {
     id: request,
     type: 'assistant',
-    time: { created: Date.parse(at(clock)) - 1000, completed: Date.parse(at(clock)) },
+    time: { created: Date.parse(at(clock)) - 90000, completed: Date.parse(at(clock)) },
     tokens: { input: 0, output, reasoning, cache: { read: cacheRead, write: cacheWrite } },
     content,
   };

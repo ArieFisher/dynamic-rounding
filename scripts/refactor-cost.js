@@ -8,15 +8,18 @@
  * On Claude Code it reads the session transcript and its subagent
  * transcripts. On opencode, which sets OPENCODE_SESSION_ID in its shell tool,
  * it reads the session's export and the export of each subagent's child
- * session. Both readers return one shape, and one function measures it. The
+ * session. --transcript names a Claude Code transcript and overrides
+ * OPENCODE_SESSION_ID. Both readers return one shape, and one function
+ * measures it. The
  * figures are estimates: a reply's tokens count where the reply's timestamp
  * falls, and the orchestrator agent's time is the run's elapsed time less the
  * time its subagents ran.
  *
  * The refactor skill's Orchestrator agent section states the subagent
  * descriptions this script reads. Exits 0 after printing the report, 1 on a
- * usage error, and 2 when it finds no transcript, opencode exports no
- * session, or it finds no find subagent since the start time.
+ * usage error, and 2 when it finds no transcript, opencode does not export the
+ * session or one of its subagent sessions, or it finds no find subagent since
+ * the start time.
  * Node standard library only.
  */
 
@@ -160,8 +163,8 @@ function readClaudeCode(transcript, since) {
 // second. --standalone reads the database without opencode's background
 // service, as the session runner does. A run of opencode 2.5.1 on 2026-12-15,
 // on a stand-in provider, showed this script reading its own session from
-// inside a running standalone session, and showed the facts the opencode
-// functions below rest on.
+// inside a running session started as the runner starts one, standalone and
+// archived, and showed the facts the opencode functions below rest on.
 function exportOpencodeSession(id) {
   const result = childProcess.spawnSync('opencode', ['session', 'export', id, '--standalone'],
     { encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, timeout: 60000 });
@@ -199,18 +202,22 @@ function readOpencode(sessionId, since) {
   for (const m of parent.messages || []) {
     for (const part of m.content || []) {
       const state = part.type === 'tool' && part.name === 'subagent' && part.state;
-      const child = state && state.metadata && state.metadata.sessionID;
-      const time = (part.time && part.time.created) || m.time.created;
-      if (child && time >= since) calls.push({ child, time, followUp: Boolean(state.input && state.input.sessionID) });
+      if (!state) continue;
+      const followUp = state.input && state.input.sessionID;
+      const child = followUp || (state.metadata && state.metadata.sessionID);
+      const time = (part.time && part.time.created) || (m.time && m.time.created);
+      if (child && time >= since) calls.push({ child, time, followUp: Boolean(followUp) });
     }
   }
   const agents = [];
   for (const id of new Set(calls.map((c) => c.child))) {
     const child = exportOpencodeSession(id);
     if (!child) return null;
+    const start = child.info.time.created;
+    if (!(start >= since)) continue;
     agents.push({
       ...roleAndFile(child.info.title),
-      start: child.info.time.created,
+      start,
       replies: opencodeReplies(child, since),
       sendTimes: calls.filter((c) => c.child === id && c.followUp).map((c) => c.time),
     });
