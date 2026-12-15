@@ -2532,7 +2532,7 @@
     <h2>17. Tables that fail the data test</h2>
     <details class="tester-notes">
       <summary>Tester's notes</summary>
-      <p class="expect">Expect: no table pillbox on any of the three.</p>
+      <p class="expect">Expect: no table pillbox on any of the four.</p>
     </details>
 
     <h3>17a. One row only</h3>
@@ -2573,6 +2573,33 @@
         <td>Kansai</td>
       </tr>
     </table>
+
+    <h3>17d. One column, laid out as a grid</h3>
+    <p class="expect tester-note">A grid of six rows of one cell each, with no
+      table element and no role. Expect: right-click any cell, then choose
+      "Simplify": nothing on the page changes, and the sidebar stays unbound.
+      A failure shows a flash on the grid, a table pillbox on it, a rounded
+      number, or the sidebar bound to the grid.</p>
+    <div class="plain-grid">
+      <div class="plain-row">
+        <span class="plain-cell">Units</span>
+      </div>
+      <div class="plain-row">
+        <span class="plain-cell">4,281,905</span>
+      </div>
+      <div class="plain-row">
+        <span class="plain-cell">622,148</span>
+      </div>
+      <div class="plain-row">
+        <span class="plain-cell">93,507</span>
+      </div>
+      <div class="plain-row">
+        <span class="plain-cell">8,214</span>
+      </div>
+      <div class="plain-row">
+        <span class="plain-cell">716</span>
+      </div>
+    </div>
   </section>
 
   <section>

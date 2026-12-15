@@ -12,10 +12,9 @@ let lastRightClickedElement = null;
 let lastRightClickSubject = null;
 
 // docs/design.md ("The lens choice runs once per registry entry, at the
-// table's first activation") holds when the lens choice runs. The subscriber
-// skips a table with no registry entry, such as an unmarked grid that failed
-// the data test: an entry created here would stop a later right-click from
-// registering it (registerIfNew).
+// table's first activation") holds when the lens choice runs. A right-click
+// activates only a data table, which registers first, and a discard activates
+// null, so the subscriber runs the lens choice only for a registered table.
 //
 // The intent's change holds the kind of active-table notice the model
 // publishes (see setActiveTable in app/model.js).
@@ -29,7 +28,6 @@ DR_BUS.subscribe('intent:activateTable', ({ table, change }) => {
 // notice's source (see setTableSettings in app/model.js). The caller passes
 // the table the shape check returns (see revalidateTableShape).
 function writeTableSettings(table, settings, source) {
-  if (!DR_MODEL.hasTableSettings(table)) chooseStartingLens(table);
   DR_MODEL.setTableSettings(table, settings, source);
   applyTableSettings(table);
 }
@@ -129,8 +127,8 @@ function cancelSettleWait(key, waits) {
 }
 
 // findTargetTable() only returns what it found and registers nothing. A table
-// of either kind it finds for the first time (found.isNew) is registered here
-// when it passes the data test.
+// of either kind it finds for the first time (found.isNew) has passed the data
+// test there, and registers here.
 function registerIfNew(found) {
   if (found.isNew) registerDataTable(found.handle);
   return found.handle;
@@ -242,8 +240,9 @@ function leftAsWrittenValue(counts = {}) {
     .join(', ');
 }
 
-function registerDataTable(table, hasPassedDataTest = false) {
-  if (!hasPassedDataTest && !isDataTable(table)) return;
+// Every caller passes an element that passed the data test: the nomination
+// step's selection, or a new table findTargetTable() returns.
+function registerDataTable(table) {
   DR_MODEL.registerTable(table);
   // A new registry entry holds no originals, so this read takes the cells as
   // they stand.
@@ -268,7 +267,7 @@ function scanAndRegisterTables(root = document) {
 function consumeNomination({ chainRoot, selected, outcome }) {
   if (outcome === 'selected') {
     dropPendingTable(chainRoot);
-    registerDataTable(selected, true);
+    registerDataTable(selected);
     return;
   }
   if (outcome === 'empty') {
@@ -363,7 +362,7 @@ function revalidateTableShape(table, opts = {}) {
   // of its cells is a nest of its own, and registers through the load-time
   // scan or the added-node pass.
   const fresh = nominateNest(nominationRootOf(table), DETECT_OPTS).selected;
-  if (fresh) registerDataTable(fresh, true);
+  if (fresh) registerDataTable(fresh);
 
   DR_LOG.debug(DR_LOG.formatRow('shape change', { result: fresh ? 'registered' : 'none registered' }));
   if (!fresh) return { table: null, switched: false };

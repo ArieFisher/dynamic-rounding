@@ -2867,20 +2867,41 @@ function lcValueColumn(table) {
   });
 })();
 
-// A table that becomes active without registering, such as an unmarked grid
-// that passes the geometry probe and fails the data test, gets no registry
-// entry from the activation, so a later right-click can still register it. Its
-// first press runs the lens choice and rounds at the starting lens.
-(function lensChoice_anUnregisteredActiveTableRunsTheLensChoiceAtItsFirstPress() {
-  runPressFixture(() => {
-    const table = makePressTable(...LC_FINE_VALUES);
-    withCreateTreeWalker(() => { DR_BUS.publish('intent:activateTable', { table }); });
-    eq('lens choice: an activation alone gives a table with no registry entry none', DR_MODEL.hasTable(table), false);
-    withCreateTreeWalker(() => { DR_BUS.publish('intent:toggleTable', { table }); });
-    eq('lens choice: an active table with no registry entry holds the starting lens -0.25', lcLensOf(table), [-0.25, -0.25]);
-    eq('lens choice: a press on it shows each value at the starting lens', lcValueColumn(table), LC_FINE.texts);
-    forgetRegisteredTable(table);
-  });
+// A right-click and the menu toggle act only on a data table. An unmarked grid
+// of six rows of one numeric cell passes the geometry probe and fails the data
+// test, so both leave the active table, the registry, and its cells as they
+// were. The same grid with a label beside each number passes the data test,
+// and registers, activates, and turns on.
+(function menuToggle_actsOnlyOnADataTable() {
+  const CASES = [
+    { name: 'an unmarked grid of one numeric cell per row', row: (value) => [value],
+      expected: { active: false, registered: false, value: '4,281,905' } },
+    { name: 'an unmarked grid of a label and a number per row', row: (value) => ['North', value],
+      expected: { active: true, registered: true, value: '4,500,000' } },
+  ];
+  for (const { name, row, expected } of CASES) {
+    withRightClickSandbox((ctx) => {
+      global.document.createTreeWalker = (root) => {
+        const nodes = rwTextNodesOf(root);
+        return { nextNode: () => nodes.shift() || null };
+      };
+      // The menu topic also relays to the tab, which this evaluation lacks.
+      global.chrome.tabs = { sendMessage() {}, query() {} };
+      const grid = makeDgNode('DIV', 'plain-host', null,
+        [0, 1, 2, 3, 4, 5].map((i) => makeDgRow(i, row('4,281,905'))));
+      // The second row, since the first-row exclusion holds the first row.
+      const valueCell = grid.children[1].children[grid.children[1].children.length - 1];
+      ctx.contextmenuHandler({ target: valueCell });
+      ctx.bus.publish('intent:menuClicked', {});
+      eq(`menu toggle: after a right-click and the menu toggle on ${name}, the active table, the registry, and the cell text`,
+        {
+          active: ctx.model.getActiveTable() === grid,
+          registered: ctx.model.hasTable(grid),
+          value: rwTextNodesOf(valueCell).map((node) => node.nodeValue).join(''),
+        },
+        expected);
+    });
+  }
 })();
 
 // A second activation keeps the lens the table holds, even after the page
