@@ -42,7 +42,7 @@
 const fs = require('fs');
 const path = require('path');
 const { CannotRun } = require('./sprint-plan.js');
-const { AGENTS, EFFORTS, TURN_CAP, agentRow, readSessionStats, durationText, capText } = require('./sprint-controller.js');
+const { AGENTS, EFFORTS, TURN_CAP, agentRow, readSessionStats, reportedModels, durationText, capText } = require('./sprint-controller.js');
 
 const ROOT = path.join(__dirname, '..');
 const TEMPLATES = path.join(ROOT, '.github', 'benchmark');
@@ -167,9 +167,7 @@ function tokensOf(usage) {
   return { input: sum('inputTokens'), output: sum('outputTokens'), cache_read: sum('cacheReadInputTokens'), cache_write: sum('cacheCreationInputTokens') };
 }
 
-// The session's cost at its provider's list prices, as its agent reports it:
-// Claude Code's costUSD for each model, summed, or the cost in opencode's
-// usage statistics.
+// The session's cost at its provider's list prices, as its agent reports it.
 function costOf(usage) {
   if (!usage) return null;
   if (usage.agent === 'opencode') return Number.isFinite(usage.stats && usage.stats.cost) ? usage.stats.cost : null;
@@ -189,18 +187,18 @@ function findingsOf(output) {
 // seconds and a longer one to 30 seconds, a cost under $1 to 5 cents and a
 // larger one to 50 cents, a count of findings to a half. The average rounds
 // to the nearest step, and a value halfway between two steps rounds down. The
-// spread rounds up, in the average's step, so the range a cell shows holds
-// every session's value, give or take half a step.
-const minutes = (seconds) => `${Math.round((seconds / 60) * 100) / 100} min`;
+// spread is the largest distance of one session's value from the average, and
+// rounds up, in the average's step, so the range a cell shows holds every
+// session's value, give or take half a step.
+const minutesText = (seconds) => `${Math.round((seconds / 60) * 100) / 100} min`;
 const MEASURES = {
-  time: { step: (s) => (s < 60 ? 5 : 30), text: (s, mean) => (mean < 60 ? `${Math.round(s)} s` : minutes(s)) },
+  time: { step: (s) => (s < 60 ? 5 : 30), text: (s, mean) => (mean < 60 ? `${Math.round(s)} s` : minutesText(s)) },
   cost: { step: (d) => (d < 1 ? 0.05 : 0.5), text: (d) => `$${d.toFixed(2)}` },
   count: { step: () => 0.5, text: (n) => String(n) },
 };
 
-// The average of the values a combination's sessions read, and the largest
-// distance of one value from it, rounded as MEASURES holds.
-function spread(values, measure) {
+function spread(values, measureName) {
+  const measure = MEASURES[measureName];
   const read = values.filter(Number.isFinite);
   if (!read.length) return 'unread';
   const mean = read.reduce((total, v) => total + v, 0) / read.length;
@@ -211,44 +209,33 @@ function spread(values, measure) {
   return read.length < values.length ? `${shown} (${read.length} of ${values.length} sessions read)` : shown;
 }
 
-// The display name of a model ID: a Claude ID as its family and version,
-// without a date ("claude-opus-5-5" is "Opus 5.5", "claude-haiku-4-5-20251001"
-// is "Haiku 4.5"), any other ID as its last path part with spaces for hyphens
-// ("deepseek-ai/DeepSeek-V4.1-Flash-1214" is "DeepSeek V4.1 Flash 1214"), with
-// its first letter in capitals.
+// The display name of a model ID's last path part: a Claude ID as its family
+// and version without a date, any other ID with spaces for hyphens, and the
+// first letter in capitals.
 function modelName(id) {
-  const claude = /^claude-([a-z]+)-(\d+)(?:-(\d{1,2}))?(?:-\d{8})?$/.exec(id);
-  const name = claude ? `${claude[1]} ${claude[2]}${claude[3] ? `.${claude[3]}` : ''}` : id.split('/').pop().replace(/[-_]+/g, ' ');
+  const last = id.split('/').pop();
+  const claude = /^claude-([a-z]+)-(\d+)(?:-(\d{1,2}))?(?:-\d{8})?$/.exec(last);
+  const name = claude ? `${claude[1]} ${claude[2]}${claude[3] ? `.${claude[3]}` : ''}` : last.replace(/[-_]+/g, ' ');
   return name.charAt(0).toUpperCase() + name.slice(1);
 }
-
-// The display name of each provider the agent table holds, as the provider
-// writes it; a provider missing here shows its key.
-const PROVIDER_NAMES = { anthropic: 'Anthropic', deepinfra: 'DeepInfra' };
-const providerName = (key) => PROVIDER_NAMES[key] || key;
 
 // The display name of the model a session's runs input chose: of the models
 // the session reports, the one whose ID holds the runs input's LLM, since
 // the report also lists each model its subagents ran on, in name order. With
 // no such report, the runs input's LLM.
-function sessionModel(stats, meta) {
-  const reported = (Array.isArray(stats.models) ? stats.models : [])
-    .map((id) => (id.startsWith(`${meta.provider}/`) ? id.slice(meta.provider.length + 1) : id));
-  return modelName(reported.find((id) => id.includes(meta.llm)) || meta.llm);
-}
+const sessionModel = (stats, meta) => modelName(reportedModels(stats).find((id) => id.includes(meta.llm)) || meta.llm);
 
 function sessionFigures({ meta, path: p }) {
   const stats = (p && readSessionStats(p)) || {};
   const usage = p && readJson(path.join(p, 'usage.json'));
   return {
     meta, stats, tokens: tokensOf(usage) || {}, cost: costOf(usage), ...findingsOf(p && readText(path.join(p, 'output.md'))),
-    model: sessionModel(stats, meta),
+    model: sessionModel(stats, meta), tableRow: agentRow('coding', meta.agent),
   };
 }
 
-// Sessions on the same agent, LLM, provider, effort, and subagent effort form
-// one combination, named by the first session's model. The name shows the
-// subagent effort when the subagents run at their default, so two
+// The name of a combination comes from its first session's model. It shows
+// the subagent effort when the subagents run at their default, so two
 // combinations share a name only when their LLMs are one model typed two ways
 // ("opus" and "claude-opus-5-5").
 function combinations(rows) {
@@ -257,13 +244,15 @@ function combinations(rows) {
     const { agent, llm, provider, effort, subagent_effort: subagentEffort } = row.meta;
     const key = JSON.stringify([agent, llm, provider, effort, subagentEffort]);
     const efforts = subagentEffort ? effort : `${effort}, subagents at default`;
-    if (!byKey.has(key)) byKey.set(key, { name: `${agentRow('coding', agent).name} · ${row.model} (${providerName(provider)}) · ${efforts}`, rows: [] });
+    if (!byKey.has(key)) byKey.set(key, { name: `${row.tableRow.name} · ${row.model} (${row.tableRow.providerName}) · ${efforts}`, rows: [] });
     byKey.get(key).rows.push(row);
   }
   return [...byKey.values()];
 }
 
-const number = (n) => (Number.isFinite(n) ? Math.round(n).toLocaleString('en-US') : 'unread');
+const orUnread = (value, text) => (Number.isFinite(value) ? text(value) : 'unread');
+const number = (n) => orUnread(n, (v) => Math.round(v).toLocaleString('en-US'));
+const markdownTable = (header, rows) => [`| ${header.join(' | ')} |`, `|${' --- |'.repeat(header.length)}`, ...rows.map((cells) => `| ${cells.join(' | ')} |`)];
 
 // A session's new input tokens: the input tokens its provider did not read
 // from its cache, which is its input plus its cache writes. Claude Code counts
@@ -279,25 +268,22 @@ const newInput = (tokens) => (Number.isFinite(tokens.input) ? tokens.input + (to
 function figures(sessions) {
   const rows = sessions.map(sessionFigures);
   const groups = combinations(rows);
-  const table = (lines) => [`| | ${groups.map((g) => g.name).join(' | ')} |`, `| --- |${' --- |'.repeat(groups.length)}`,
-    ...lines.map(([label, measure, value]) => `| ${label} | ${groups.map((g) => spread(g.rows.map(value), measure)).join(' | ')} |`)];
-  const sessionRows = rows.map(({ meta, stats, tokens, cost, a, b, model }) => {
-    const time = Number.isFinite(stats.duration_ms) ? durationText(stats.duration_ms) : 'unread';
-    const turns = Number.isInteger(stats.num_turns) ? `${stats.num_turns}${capText(stats)}` : 'unread';
-    const findings = Number.isFinite(a) ? `${a} / ${b}` : 'unread';
-    return `| ${meta.index} | ${agentRow('coding', meta.agent).name} | ${model} | ${providerName(meta.provider)} | ${meta.effort} | ${meta.subagent_effort || 'default'} | `
-      + `${time} | ${turns} | ${Number.isFinite(cost) ? `$${cost.toFixed(2)}` : 'unread'} | ${findings} | `
-      + `${number(newInput(tokens))} | ${number(tokens.output)} | ${number(tokens.cache_read)} |`;
-  });
-  return ['## Cost', '', ...table([
-    ['Time', MEASURES.time, (r) => r.stats.duration_ms / 1000],
-    ['Cost at list prices', MEASURES.cost, (r) => r.cost],
-  ]), '', '## Benefit', '', ...table([
-    ['A findings (no decision needed)', MEASURES.count, (r) => r.a],
-    ['B findings (decisions for the product manager)', MEASURES.count, (r) => r.b],
-  ]), '', '## Sessions', '',
-  '| Session | Agent | LLM | Provider | Effort | Subagent effort | Time | Turns | Cost | A / B findings | New input tokens | Output tokens | Cache read |',
-  `|${' --- |'.repeat(13)}`, ...sessionRows, ''].join('\n');
+  const summary = (lines) => markdownTable(['', ...groups.map((g) => g.name)],
+    lines.map(([label, measure, value]) => [label, ...groups.map((g) => spread(g.rows.map(value), measure))]));
+  const sessionRows = rows.map(({ meta, stats, tokens, cost, a, b, model, tableRow }) => [
+    meta.index, tableRow.name, model, tableRow.providerName, meta.effort, meta.subagent_effort || 'default',
+    orUnread(stats.duration_ms, durationText), Number.isInteger(stats.num_turns) ? `${stats.num_turns}${capText(stats)}` : 'unread',
+    orUnread(cost, MEASURES.cost.text), orUnread(a, () => `${a} / ${b}`),
+    number(newInput(tokens)), number(tokens.output), number(tokens.cache_read),
+  ]);
+  return ['## Cost', '', ...summary([
+    ['Time', 'time', (r) => r.stats.duration_ms / 1000],
+    ['Cost at list prices', 'cost', (r) => r.cost],
+  ]), '', '## Benefit', '', ...summary([
+    ['A findings (no decision needed)', 'count', (r) => r.a],
+    ['B findings (decisions for the product manager)', 'count', (r) => r.b],
+  ]), '', '## Sessions', '', ...markdownTable(['Session', 'Agent', 'LLM', 'Provider', 'Effort', 'Subagent effort', 'Time', 'Turns', 'Cost',
+    'A / B findings', 'New input tokens', 'Output tokens', 'Cache read'], sessionRows), ''].join('\n');
 }
 
 function cut(text) {
@@ -337,4 +323,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { plan, planLines, sessionPrompt, sessionsIn, figures, comparePrompt, tokensOf, costOf, findingsOf, spread, modelName, providerName, sessionModel, MEASURES, RUNS_EACH, PART_BYTES };
+module.exports = { plan, planLines, sessionPrompt, sessionsIn, figures, comparePrompt, tokensOf, costOf, findingsOf, spread, modelName, sessionModel, RUNS_EACH, PART_BYTES };

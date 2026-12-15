@@ -13,7 +13,7 @@ const childProcess = require('child_process');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { plan, planLines, sessionPrompt, sessionsIn, figures, comparePrompt, tokensOf, costOf, findingsOf, spread, modelName, providerName, sessionModel, MEASURES, RUNS_EACH, PART_BYTES } = require('./benchmark.js');
+const { plan, planLines, sessionPrompt, sessionsIn, figures, comparePrompt, tokensOf, costOf, findingsOf, spread, modelName, sessionModel, RUNS_EACH, PART_BYTES } = require('./benchmark.js');
 const { CannotRun } = require('./sprint-plan.js');
 const { TURN_CAP, agentRow } = require('./sprint-controller.js');
 
@@ -35,6 +35,8 @@ const outcome = (fn) => {
 };
 
 const coding = (agent) => agentRow('coding', agent);
+// The model ID an opencode session reports: its provider, then its LLM.
+const opencodeReported = `${coding('opencode').provider}/${coding('opencode').llm}`;
 const session = (index, agent, effort = '', llm = coding(agent).llm) => ({
   index, agent, llm, provider: coding(agent).provider, effort: effort || coding(agent).effort, subagent_effort: effort,
 });
@@ -134,21 +136,13 @@ const MODEL_NAME_CASES = [
 ];
 for (const [name, id, expected] of MODEL_NAME_CASES) expectEqual(name, modelName(id), expected);
 
-// ## Display name of a provider
-// Each row: the provider key, and its display name.
-const PROVIDER_NAME_CASES = [
-  ['known provider: its name as the provider writes it', 'deepinfra', 'DeepInfra'],
-  ['provider with no display name: its key', 'openrouter', 'openrouter'],
-];
-for (const [name, key, expected] of PROVIDER_NAME_CASES) expectEqual(name, providerName(key), expected);
-
 // ## Model a session ran on
 // Each row: the models the session reports, the session's runs input, and
 // the display name.
 const SESSION_MODEL_CASES = [
   ['subagent model first in name order: the one that holds the runs input LLM',
     ['claude-opus-5-5', 'claude-sonnet-5-5'], session(1, 'claude', 'high', 'sonnet'), 'Sonnet 5.5'],
-  ['ID with the provider in front: the provider left out', [`${coding('opencode').provider}/${coding('opencode').llm}`], session(1, 'opencode'), modelName(coding('opencode').llm)],
+  ['ID with the provider in front: the provider left out', [opencodeReported], session(1, 'opencode'), modelName(coding('opencode').llm)],
   ['no reported model: the runs input LLM', undefined, session(1, 'claude', 'high', 'opus'), 'Opus'],
 ];
 for (const [name, models, meta, expected] of SESSION_MODEL_CASES) expectEqual(name, sessionModel({ models }, meta), expected);
@@ -156,16 +150,16 @@ for (const [name, models, meta, expected] of SESSION_MODEL_CASES) expectEqual(na
 // ## Average and spread of one combination
 // Each row: the sessions' values, the measure, and the cell.
 const SPREAD_CASES = [
-  ['times of 9.5 and 10 minutes: average halfway between steps, rounded down, 9.5 min ± 0.5 min', [570, 600], MEASURES.time, '9.5 min ± 0.5 min'],
-  ['costs equal but for floating-point noise: no spread', [0.1 + 0.2, 0.3], MEASURES.cost, '$0.30'],
-  ['one time of 9.4 minutes: to the nearest 30 seconds, 9.5 min', [564], MEASURES.time, '9.5 min'],
-  ['three times under a minute: to the nearest 5 seconds, spread up', [40, 47, 52], MEASURES.time, '45 s ± 10 s'],
-  ['costs of $5.50 and $7.04: $6.50 ± $1.00', [5.5, 7.04], MEASURES.cost, '$6.50 ± $1.00'],
-  ['costs under $1: to 5 cents', [0.14, 0.14, 0.22], MEASURES.cost, '$0.15 ± $0.10'],
-  ['counts of 3 and 4: 3.5 ± 0.5', [3, 4], MEASURES.count, '3.5 ± 0.5'],
-  ['three equal counts: no spread', [8, 8, 8], MEASURES.count, '8'],
-  ['one session unread: the others, and how many read', [3, null, 4], MEASURES.count, '3.5 ± 0.5 (2 of 3 sessions read)'],
-  ['no session read: unread', [null, undefined], MEASURES.count, 'unread'],
+  ['times of 9.5 and 10 minutes: average halfway between steps, rounded down, 9.5 min ± 0.5 min', [570, 600], 'time', '9.5 min ± 0.5 min'],
+  ['costs equal but for floating-point noise: no spread', [0.1 + 0.2, 0.3], 'cost', '$0.30'],
+  ['one time of 9.4 minutes: to the nearest 30 seconds, 9.5 min', [564], 'time', '9.5 min'],
+  ['three times under a minute: to the nearest 5 seconds, spread up', [40, 47, 52], 'time', '45 s ± 10 s'],
+  ['costs of $5.50 and $7.04: $6.50 ± $1.00', [5.5, 7.04], 'cost', '$6.50 ± $1.00'],
+  ['costs under $1: to 5 cents', [0.14, 0.14, 0.22], 'cost', '$0.15 ± $0.10'],
+  ['counts of 3 and 4: 3.5 ± 0.5', [3, 4], 'count', '3.5 ± 0.5'],
+  ['three equal counts: no spread', [8, 8, 8], 'count', '8'],
+  ['one session unread: the others, and how many read', [3, null, 4], 'count', '3.5 ± 0.5 (2 of 3 sessions read)'],
+  ['no session read: unread', [null, undefined], 'count', 'unread'],
 ];
 for (const [name, values, measure, expected] of SPREAD_CASES) expectEqual(name, spread(values, measure), expected);
 
@@ -176,7 +170,7 @@ const write = (file, text) => {
   fs.writeFileSync(path.join(dir, file), text);
 };
 write('session-2/meta.json', JSON.stringify(session(2, 'opencode')));
-write('session-2/session-stats.json', JSON.stringify({ subtype: 'error_max_turns', num_turns: 120, duration_ms: 3000000, models: [`${coding('opencode').provider}/${coding('opencode').llm}`] }));
+write('session-2/session-stats.json', JSON.stringify({ subtype: 'error_max_turns', num_turns: 120, duration_ms: 3000000, models: [opencodeReported] }));
 write('session-2/usage.json', JSON.stringify({ agent: 'opencode', stats: { cost: 0.14, tokens: { input: 1000, output: 20, cache: { read: 3000, write: 0 } } } }));
 write('session-2/output.md', 'x'.repeat(PART_BYTES + 10));
 write('session-1/meta.json', JSON.stringify(session(1, 'claude', 'high')));
@@ -190,7 +184,7 @@ write('session-4/output.md', 'Findings: A 7, B 4');
 write('session-1/changes.diff', '+ a line');
 write('comparison/figures.md', 'not a session');
 const matrix = [session(1, 'claude', 'high'), session(2, 'opencode'), session(3, 'claude'), session(4, 'claude', 'high')];
-const shown = (agent) => ({ model: modelName(coding(agent).llm), provider: providerName(coding(agent).provider) });
+const shown = (agent) => ({ model: modelName(coding(agent).llm), provider: coding(agent).providerName });
 const claudeHigh = `Claude Code · Opus 5.5 (${shown('claude').provider}) · high`;
 const opencodeRow = `opencode · ${shown('opencode').model} (${shown('opencode').provider}) · ${coding('opencode').effort}, subagents at default`;
 const claudeDefault = `Claude Code · ${shown('claude').model} (${shown('claude').provider}) · ${coding('claude').effort}, subagents at default`;
@@ -198,12 +192,12 @@ const sessionRow = (index, name, llm, provider, effort, subagent, rest) => `| ${
 expectEqual('figures: one column per combination with its averages and spreads, then one row per planned session, a session with no upload unread, other folders left out',
   figures(sessionsIn(dir, matrix)).split('\n'), [
     '## Cost', '',
-    `| | ${claudeHigh} | ${opencodeRow} | ${claudeDefault} |`,
+    `|  | ${claudeHigh} | ${opencodeRow} | ${claudeDefault} |`,
     '| --- | --- | --- | --- |',
     '| Time | 10 min ± 1 min | 50 min | unread |',
     '| Cost at list prices | $6.00 ± $0.50 | $0.15 | unread |',
     '', '## Benefit', '',
-    `| | ${claudeHigh} | ${opencodeRow} | ${claudeDefault} |`,
+    `|  | ${claudeHigh} | ${opencodeRow} | ${claudeDefault} |`,
     '| --- | --- | --- | --- |',
     '| A findings (no decision needed) | 8 ± 1 | unread | unread |',
     '| B findings (decisions for the product manager) | 3.5 ± 0.5 | unread | unread |',
