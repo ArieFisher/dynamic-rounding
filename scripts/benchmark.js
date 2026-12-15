@@ -4,20 +4,23 @@
  * benchmark runs, the prompt of each session and of the comparison, and the
  * figures table.
  *
- * A benchmark runs one skill on a list of files once per entry of its runs,
- * each entry an agent, every session on its own runner. Each session runs on
- * the LLM and provider of its agent's coding row in the agent table, under
- * the turn cap, and at that row's effort unless the benchmark sets an effort
- * for the agent; an effort the benchmark sets also holds for the session's
- * subagents. The comparison runs on Claude Code's planning row.
+ * A benchmark runs one skill on a list of files RUNS_EACH times for each of
+ * its two runs inputs, every session on its own runner. A runs input holds
+ * an agent, an LLM, and an optional effort: "agent, LLM[, effort]". Each
+ * session runs on its runs input's LLM, with the provider of its agent's
+ * coding row in the agent table, under the turn cap, and at its runs input's
+ * effort, or at the row's effort when the runs input holds none; an effort
+ * the runs input holds also holds for the session's subagents. The
+ * comparison runs on Claude Code's planning row.
  *
  * Usage, from the repository root:
  *   benchmark.js --plan
- *     Reads SKILL, FILES, RUNS, and <AGENT>_EFFORT for each agent, and prints
- *     the lines skill=, max_turns=, compare_llm=, compare_effort=, and
- *     matrix=<sessions as JSON>, for GITHUB_OUTPUT. Fails on a skill with no
- *     SKILL.md, a file outside the repository or missing, an unknown agent, an
- *     unknown effort, or a count of sessions outside 1 to MAX_SESSIONS.
+ *     Reads SKILL, FILES, RUNS_1, and RUNS_2, and prints the lines skill=,
+ *     max_turns=, compare_llm=, compare_effort=, and matrix=<sessions as
+ *     JSON>, for GITHUB_OUTPUT. Fails on a skill with no SKILL.md, a file
+ *     outside the repository or missing, a runs input with an unknown agent,
+ *     a missing LLM or one that is not one word, an unknown effort, or more
+ *     than three parts, or more than MAX_SESSIONS sessions.
  *   benchmark.js --prompt OUT
  *     Prints the session prompt for SKILL and FILES, with OUT as its output
  *     folder.
@@ -43,9 +46,15 @@ const TEMPLATES = path.join(ROOT, '.github', 'benchmark');
 
 // 8 sessions: each session of the refactor skill on one file took about 10
 // minutes and 8 million tokens on Claude Code in two local runs on
-// 2026-12-15 (estimate), so 8 keeps one benchmark under an hour of runner
-// time in parallel and within a usage window.
+// 2026-12-15 (estimate). The sessions run at once, so each session adds
+// tokens, not time: 8 keeps one benchmark near 64 million tokens, within a
+// usage window.
 const MAX_SESSIONS = 8;
+// 3 sessions for each runs input: one setup's results vary from run to run,
+// and the repeats show how far, so a gap between the two runs inputs can be
+// told from that variation.
+const RUNS_EACH = 3;
+const RUNS_INPUTS = ['RUNS_1', 'RUNS_2'];
 // Claude Code takes no 'none' effort; its command-line help, read on
 // 2026-12-15, lists the other five.
 const BENCHMARK_EFFORTS = EFFORTS.filter((e) => e !== 'none');
@@ -56,6 +65,27 @@ const BENCHMARK_EFFORTS = EFFORTS.filter((e) => e !== 'none');
 const PART_BYTES = 40000;
 
 const words = (text) => (text || '').trim().split(/\s+/).filter(Boolean);
+
+// The agent matches its key or its name in the agent table, in any case and
+// with spaces, hyphens, and underscores left out, so "Claude Code", "claude",
+// "claude-code", and "OpenCode" each match; the effort matches in any case.
+// The LLM stays as typed, since it must match the provider's own name, and is
+// not checked against a list: a session on an LLM its agent's provider does
+// not serve fails at its first request. It must be one word of letters,
+// digits, and . _ / : [ ] -, so it cannot break the figures table's markdown.
+const squeeze = (text) => text.replace(/[\s_-]+/g, '').toLowerCase();
+function runsInput(name, text) {
+  const parts = (text || '').split(',').map((part) => part.trim());
+  const [agentText, llm = ''] = parts;
+  const effort = (parts[2] || '').toLowerCase();
+  const said = squeeze(agentText);
+  const row = AGENTS.map((key) => agentRow('coding', key)).find((r) => [r.agent, r.name].some((n) => squeeze(n) === said));
+  const usage = `${name} is ${JSON.stringify(text || '')}; write "agent, model [, effort]"`;
+  if (!row) throw new CannotRun(`${usage}, with the agent one of ${AGENTS.join(', ')}`);
+  if (parts.length > 3 || !/^[\w./:[\]-]+$/.test(llm)) throw new CannotRun(usage);
+  if (effort && !BENCHMARK_EFFORTS.includes(effort)) throw new CannotRun(`${usage}, with the effort one of ${BENCHMARK_EFFORTS.join(', ')}`);
+  return { agent: row.agent, llm, provider: row.provider, effort: effort || row.effort, subagent_effort: effort };
+}
 
 function plan(env) {
   const skill = (env.SKILL || '').trim();
@@ -68,17 +98,9 @@ function plan(env) {
     const full = path.resolve(ROOT, file);
     if (!full.startsWith(ROOT + path.sep) || !fs.existsSync(full)) throw new CannotRun(`no file ${JSON.stringify(file)} in the repository`);
   }
-  const agents = words(env.RUNS);
-  if (agents.length < 1 || agents.length > MAX_SESSIONS) throw new CannotRun(`${agents.length} sessions; a benchmark runs 1 to ${MAX_SESSIONS}`);
-  const effortSet = Object.fromEntries(AGENTS.map((agent) => [agent, (env[`${agent.toUpperCase()}_EFFORT`] || '').trim()]));
-  for (const [agent, effort] of Object.entries(effortSet)) {
-    if (effort && !BENCHMARK_EFFORTS.includes(effort)) throw new CannotRun(`unknown effort ${JSON.stringify(effort)} for ${agent}`);
-  }
-  const sessions = agents.map((agent, i) => {
-    const row = agentRow('coding', agent);
-    if (!row) throw new CannotRun(`the agent table holds no coding row for ${JSON.stringify(agent)}`);
-    return { index: i + 1, agent, llm: row.llm, provider: row.provider, effort: effortSet[agent] || row.effort, subagent_effort: effortSet[agent] };
-  });
+  const runs = RUNS_INPUTS.map((name) => runsInput(name, env[name]));
+  const sessions = runs.flatMap((run) => Array(RUNS_EACH).fill(run)).map((run, i) => ({ index: i + 1, ...run }));
+  if (sessions.length > MAX_SESSIONS) throw new CannotRun(`${sessions.length} sessions; a benchmark runs at most ${MAX_SESSIONS}`);
   const compare = agentRow('planning', 'claude');
   return { skill, max_turns: TURN_CAP, compare_llm: compare.llm, compare_effort: compare.effort, matrix: sessions };
 }
@@ -196,4 +218,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { plan, planLines, sessionPrompt, sessionsIn, figures, comparePrompt, tokensOf, MAX_SESSIONS, PART_BYTES };
+module.exports = { plan, planLines, sessionPrompt, sessionsIn, figures, comparePrompt, tokensOf, RUNS_EACH, PART_BYTES };
