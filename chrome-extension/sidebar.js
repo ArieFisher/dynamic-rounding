@@ -541,11 +541,12 @@ boundTab.subscribe('state:settingsChanged', ({ source }) => {
   redrawFromActiveTable(source === 'sidebar');
 });
 
-// A re-apply pass changes the active table's lens metrics with no settings
-// notice, so the model publishes them on the lens metrics notice and the
-// sidebar draws the Lens metrics section without a redraw read.
-boundTab.subscribe('state:lensMetricsChanged', ({ lensMetrics }) => {
-  drawLensMetrics(lensMetrics);
+// A re-apply pass changes the active table's data with no settings notice, so
+// the lens metrics notice stands for it. The sidebar answers it with a redraw
+// read, so the lens preview and the Lens metrics section draw from the same
+// data. The controls stay, because a re-apply pass changes no setting.
+boundTab.subscribe('state:lensMetricsChanged', () => {
+  redrawFromActiveTable(true);
 });
 
 boundTab.subscribe('state:rangeError', ({ error }) => {
