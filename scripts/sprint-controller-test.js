@@ -881,6 +881,9 @@ for (const [name, files, status, left] of CHECK_CASES) {
   const ran = runStep('bash "$RUNNER_TEMP/agent-session.sh" check "$RUNNER_TEMP/sprint-out"', files, { AGENT: 'claude', KEY: 'k3y-value' });
   expectEqual(name, [ran.status, ran.left], [status, left]);
 }
+const linked = runStep('ln -s "$RUNNER_TEMP/elsewhere.md" "$RUNNER_TEMP/sprint-out/output.md"\nbash "$RUNNER_TEMP/agent-session.sh" check "$RUNNER_TEMP/sprint-out"',
+  { 'elsewhere.md': 'clean', 'sprint-out/changes.diff': 'clean' }, { AGENT: 'claude', KEY: 'k3y-value' });
+expectEqual('a symbolic link to a clean file: fails, every file removed', [linked.status, linked.left], [1, {}]);
 
 // ## Summary the session workflow prints after the session step
 // Each row: the text of summary.md, or null for no file, and the output.
