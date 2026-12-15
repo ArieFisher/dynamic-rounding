@@ -3509,7 +3509,8 @@ const GRID_ARIA_SELECTOR_TEXT = '[role="grid"], [role="table"]';
 //
 // The rule these assertions pin:
 //   - A walk upward from a qualifying element ends at the first element
-//     carrying a cell role, so a grid inside a cell is its own chain root.
+//     carrying a cell role, so a grid inside a cell, with no qualifying
+//     element between the grid and the cell, is its own chain root.
 //   - The nest's membership test uses the same stop, so a grid inside a cell
 //     never counts as a member of the outer grid's nest, and the outer nest's
 //     already-registered check never reads the inner grid.
