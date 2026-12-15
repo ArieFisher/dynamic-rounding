@@ -269,7 +269,8 @@ const number = (n) => (Number.isFinite(n) ? Math.round(n).toLocaleString('en-US'
 // from its cache, which is its input plus its cache writes. Claude Code counts
 // text it caches as a cache write. DeepInfra reports no cache writes, as its
 // prompt caching documentation, read on 2026-12-15, states, and opencode's
-// statistics leave cache reads out of input. So the sum means the same on
+// statistics leave cache reads out of input, as a run on 2026-12-15 showed
+// (489,754 input beside 13,037,568 cache read). So the sum means the same on
 // either agent, and the report shows it in place of the two raw counts. Text
 // sent again after its cache entry expires counts again, so a gap in this
 // figure can come from cache misses as well as from more text.
