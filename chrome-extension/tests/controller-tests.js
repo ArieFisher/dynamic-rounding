@@ -944,8 +944,8 @@
 // --- The teardown both the table observer and the
 // mismatch path run. One function discards a table's registration and every
 // per-table resource the extension holds beside it: the table pillbox and the
-// resize observer's watch of it, a virtualized grid's re-apply observer and its
-// settle wait, and the registry entry. The teardown writes no
+// view's observation of the table, a virtualized grid's re-apply observer and
+// its settle wait, and the registry entry. The teardown writes no
 // row: each caller writes its own. ---
 
 (function shapeFingerprint_theTeardownDiscardsTheEntryAndEveryResourceBesideIt() {
@@ -971,7 +971,7 @@
       eq('fingerprint teardown: the table pillbox comes off the page', removedTablePillboxes.length, 1);
       eq('fingerprint teardown: the resize observer stops observing the table',
         observed.has(grid.scrollPaneEl), false);
-      eq('fingerprint teardown: the view keeps its resize observer for the other tables', disconnectCount(), 0);
+      eq('fingerprint teardown: the teardown disconnects no resize observer', disconnectCount(), 0);
       eq('fingerprint teardown: the re-apply settle wait is cleared',
         clearedTimers.includes(pendingTimer), true);
       eq('fingerprint teardown: the timer record goes with it',

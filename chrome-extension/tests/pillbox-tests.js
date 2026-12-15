@@ -2665,6 +2665,16 @@ function withPlacementCheckLayout({ kind, ancestorSpecs = [], tableRect = PLACEM
 
 // --- The view's one resize observer ---
 
+// The same two-row table, registered with its table pillbox, count times.
+function registeredTablePillboxes(count) {
+  const tables = Array.from({ length: count }, () => makeTablePillboxTestTable([
+    [{ tag: 'td', text: '50000' }, { tag: 'td', text: '100' }],
+    [{ tag: 'td', text: '200' }, { tag: 'td', text: '300' }],
+  ]));
+  tables.forEach(registerDataTable);
+  return tables;
+}
+
 (function tablePillbox_aTableResizeRepositionsEveryTablePillbox() {
   const savedPosition = positionTablePillbox;
   const positioned = [];
@@ -2672,19 +2682,15 @@ function withPlacementCheckLayout({ kind, ancestorSpecs = [], tableRect = PLACEM
   withTablePillboxResizeObserver(({ resize }) => {
     try {
       withTablePillboxDocumentMock(() => {
-        tables = [1, 2].map(() => makeTablePillboxTestTable([
-          [{ tag: 'td', text: '50000' }, { tag: 'td', text: '100' }],
-          [{ tag: 'td', text: '200' }, { tag: 'td', text: '300' }],
-        ]));
-        tables.forEach(registerDataTable);
+        tables = registeredTablePillboxes(2);
         positionTablePillbox = (table) => positioned.push(table);
-        resize(tables.map((table) => ({ target: table })));
+        resize();
       });
     } finally {
       positionTablePillbox = savedPosition;
     }
   });
-  eq('table-pillbox: a resize of one table repositions both registered table pillboxes',
+  eq('table-pillbox: a resize callback repositions the table pillbox of every registered table',
     tables.every((t) => positioned.includes(t)), true);
 })();
 
@@ -2696,20 +2702,16 @@ function withPlacementCheckLayout({ kind, ancestorSpecs = [], tableRect = PLACEM
   withTablePillboxResizeObserver(({ resize, observerCount: countObservers }) => {
     try {
       withTablePillboxDocumentMock(() => {
-        tables = [1, 2, 3].map(() => makeTablePillboxTestTable([
-          [{ tag: 'td', text: '50000' }, { tag: 'td', text: '100' }],
-          [{ tag: 'td', text: '200' }, { tag: 'td', text: '300' }],
-        ]));
-        tables.forEach(registerDataTable);
+        tables = registeredTablePillboxes(3);
         positionTablePillbox = (table) => positions.set(table, (positions.get(table) || 0) + 1);
-        resize(tables.map((table) => ({ target: table })));
+        resize();
         observerCount = countObservers();
       });
     } finally {
       positionTablePillbox = savedPosition;
     }
   });
-  eq('table-pillbox: three table pillboxes share one resize observer, and one callback repositions each once',
+  eq('table-pillbox: three registered tables share one resize observer, and one callback repositions each table pillbox once',
     [observerCount, tables.map((t) => positions.get(t))], [1, [1, 1, 1]]);
 })();
 
@@ -2719,11 +2721,7 @@ function withPlacementCheckLayout({ kind, ancestorSpecs = [], tableRect = PLACEM
   let observedAfterLastRemoval;
   withTablePillboxResizeObserver(({ observed }) => {
     withTablePillboxDocumentMock(() => {
-      tables = [1, 2, 3].map(() => makeTablePillboxTestTable([
-        [{ tag: 'td', text: '50000' }, { tag: 'td', text: '100' }],
-        [{ tag: 'td', text: '200' }, { tag: 'td', text: '300' }],
-      ]));
-      tables.forEach(registerDataTable);
+      tables = registeredTablePillboxes(3);
       removeTablePillbox(tables[0]);
       observedAfterOneRemoval = [observed.size, observed.has(tables[0]), observed.has(tables[1]), observed.has(tables[2])];
       removeTablePillbox(tables[1]);

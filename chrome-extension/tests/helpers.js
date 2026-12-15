@@ -427,8 +427,7 @@ function makeTablePillboxTestTable(rowsOrCells, extra) {
 }
 
 // A planted record holds the view's fields alone, so the view's teardown runs
-// on it unchanged: the view's own resize observer never observed a planted
-// table.
+// on it unchanged: the view's resize observer never observed a planted table.
 // views is the view's map from table to its view record.
 function tablePillboxButtons(views) {
   return {
@@ -462,7 +461,7 @@ function withTablePillboxResizeObserver(fn) {
   try {
     fn({
       observed,
-      resize: (entries) => callbacks[0](entries || []),
+      resize: () => callbacks[0](),
       observerCount: () => callbacks.length,
       disconnectCount: () => disconnects,
     });

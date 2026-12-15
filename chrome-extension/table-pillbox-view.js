@@ -56,8 +56,8 @@ const PLACEMENT_CHECKS_PER_TABLE = 20;
 const tablePillboxViews = new WeakMap();
 
 // The view's one resize observer, created with the first table pillbox. A
-// burst of layout shifts that resizes several tables arrives as one callback,
-// which carries every table that resized, so the view repositions every table
+// frame in which several tables change size arrives as one callback, which
+// carries every table that resized, so the view repositions every table
 // pillbox once. A table stops being observed when its table pillbox is
 // removed.
 let tablePillboxResizeObserver = null;
