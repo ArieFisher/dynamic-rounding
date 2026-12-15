@@ -71,9 +71,10 @@ install_claude() {
 #
 # opencode's automation tools schedule a prompt for later, the counterpart of
 # Claude Code's ScheduleWakeup, and the comment on run_claude holds why a
-# session runs without them. They are on by default; with automations set to
-# false, the Code Mode catalog in the model's request no longer lists them.
-# Checked in local runs of opencode 2.5.1 against a stand-in server on
+# session runs without them. They are on by default, as the setting's and
+# the tools' descriptions in opencode 2.5.1 hold. With automations set to
+# false, the Code Mode catalog in the model's request no longer lists them:
+# checked in local runs of opencode 2.5.1 against a stand-in server on
 # 2026-12-15.
 #
 # A plugin file that fails to load leaves the session without the command
