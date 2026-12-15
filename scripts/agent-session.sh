@@ -125,7 +125,8 @@ install_opencode() {
 # subagent's reply resumes the session without a timer, so the session runs
 # without the tool. Found in the tool logs of benchmark run 49635144537 on
 # the benchmark-results branch: session 5 waited 20 minutes on a timer after
-# a review its cost report times at under a minute, and session 2 resumed on the reply.
+# a review its cost report times at under a minute, and session 2 resumed on
+# the reply.
 run_claude() {
   local status=0
   if [ -n "$SUBAGENT_EFFORT" ]; then export CLAUDE_CODE_SUBAGENT_EFFORT="$SUBAGENT_EFFORT"; fi

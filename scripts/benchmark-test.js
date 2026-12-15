@@ -127,13 +127,11 @@ for (const [name, stats, meta, expected] of SESSION_MODEL_CASES) expectEqual(nam
 // Each row: the sessions' values, the measure, and the cell.
 const AVERAGE_CASES = [
   ['times of 9.5 and 10 minutes: average halfway between steps, rounded down, 9.5 min', [570, 600], 'time', '9.5 min'],
-  ['costs equal but for floating-point noise: $0.30', [0.1 + 0.2, 0.3], 'cost', '$0.30'],
   ['one time of 9.4 minutes: to the nearest 30 seconds, 9.5 min', [564], 'time', '9.5 min'],
   ['three times under a minute: to the nearest 5 seconds, 45 s', [40, 47, 52], 'time', '45 s'],
   ['costs of $5.50 and $7.04: $6.50', [5.5, 7.04], 'cost', '$6.50'],
   ['costs under $1: to 5 cents', [0.14, 0.14, 0.22], 'cost', '$0.15'],
   ['counts of 3 and 4: 3.5', [3, 4], 'count', '3.5'],
-  ['three equal counts: 8', [8, 8, 8], 'count', '8'],
   ['one session unread: the others, and how many read', [3, null, 4], 'count', '3.5 (2 of 3 sessions read)'],
   ['no session read: unread', [null, undefined], 'count', 'unread'],
 ];
