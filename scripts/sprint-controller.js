@@ -176,7 +176,7 @@ const MODES = ['run', 'retry', 'conflict', 'replan', 'retro'];
 const AGENT_TABLE = [
   { agent: 'claude', name: 'Claude Code', work: 'coding', llm: 'opus', provider: 'anthropic', effort: 'medium' },
   { agent: 'claude', name: 'Claude Code', work: 'planning', llm: 'opus', provider: 'anthropic', effort: 'high' },
-  { agent: 'opencode', name: 'opencode', work: 'coding', llm: 'deepseek-ai/DeepSeek-V4.1-Flash-1017', provider: 'deepinfra', effort: 'high' },
+  { agent: 'opencode', name: 'opencode', work: 'coding', llm: 'deepseek-ai/DeepSeek-V4.1-Flash-1214', provider: 'deepinfra', effort: 'high' },
 ];
 const AGENTS = [...new Set(AGENT_TABLE.map((row) => row.agent))];
 const workOf = (mode) => (['replan', 'retro'].includes(mode) ? 'planning' : 'coding');
