@@ -3,7 +3,7 @@ Compare the sessions of one benchmark. Each session ran the same skill on the sa
 First read the findings and judge each session by itself:
 
 - **The pool:** Each session's output file holds its findings lines under the heading `## Findings`, each ending in `[A]` or `[B]`, the group the session called it. Pool the distinct findings of every session, shed sessions included, as one pool. Two findings lines are one finding when they point at the same place and the same problem, in any words and in either group. The pool size is the count of distinct findings.
-- **A session's counts:** the distinct findings the session called A, and the distinct findings it called B. A session whose output file holds no findings lines has unread counts and adds nothing to the pool.
+- **A session's counts:** the distinct findings the session called A, and the distinct findings it called B. A session whose findings section holds `None.` has counts of 0. A session has unread counts, and adds nothing to the pool, when its output file holds no `## Findings` heading or a `[Cut here` line ends its findings section.
 - **Counted or shed:** A session is counted when both of these hold, and shed when either fails. It followed the skill: it ran every step of the skill that makes or checks its changes, leaving out the steps the benchmark's rules skip and each departure that changes neither what the session made nor what checked it. And it ran as named: all of its work, its subagents' work included, ran on the agent, LLM, and effort its combination's name holds.
 
 The report shows the cost and benefit tables first and your text after them. Write markdown, and nothing else, in this order:
