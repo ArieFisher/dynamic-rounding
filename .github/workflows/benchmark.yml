@@ -47,6 +47,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
+      skill: ${{ steps.plan.outputs.skill }}
+      max_turns: ${{ steps.plan.outputs.max_turns }}
+      compare_llm: ${{ steps.plan.outputs.compare_llm }}
+      compare_effort: ${{ steps.plan.outputs.compare_effort }}
       matrix: ${{ steps.plan.outputs.matrix }}
     steps:
       - uses: actions/checkout@v7
@@ -63,9 +67,13 @@ jobs:
         run: node scripts/benchmark.js --plan >> "$GITHUB_OUTPUT"
 
   # Each session job reads the sprint-session environment, which serves only
-  # runs on main, and only the run step of its own agent receives that
-  # agent's key, as in the sprint session workflow. The design document's
-  # guardrail table holds the reason for 60 minutes.
+  # runs on main. Only the run step of its own agent and the check step
+  # receive that agent's key; the check step reads it to compare it with the
+  # files to publish. The later steps run the copy of the agent session
+  # script the prepare step takes before the session starts. The design
+  # document's guardrail table holds the reason for the job's 60 minutes; the
+  # run steps stop at 50, so a session that runs long still records and
+  # uploads what it wrote.
   session:
     needs: plan
     runs-on: ubuntu-latest
@@ -80,7 +88,7 @@ jobs:
       LLM: ${{ matrix.session.llm }}
       PROVIDER: ${{ matrix.session.provider }}
       EFFORT: ${{ matrix.session.effort }}
-      MAX_TURNS: ${{ matrix.session.max_turns }}
+      MAX_TURNS: ${{ needs.plan.outputs.max_turns }}
       SESSION: ${{ toJSON(matrix.session) }}
     steps:
       - uses: actions/checkout@v7
@@ -100,63 +108,69 @@ jobs:
         run: |
           cp scripts/agent-session.sh "$RUNNER_TEMP/agent-session.sh"
           OUT="$RUNNER_TEMP/benchmark-out"
-          mkdir -p "$OUT"
           echo "OUT=$OUT" >> "$GITHUB_ENV"
-          printf '%s\n' "$SESSION" > "$OUT/meta.json"
+          mkdir -p "$OUT"
           node scripts/benchmark.js --prompt "$OUT" > "$RUNNER_TEMP/prompt.md"
           bash "$RUNNER_TEMP/agent-session.sh" author "$OWNER"
 
       - name: Install the agent
         run: bash "$RUNNER_TEMP/agent-session.sh" install
 
-      - name: Mark the session's start
-        run: date +%s%3N > "$RUNNER_TEMP/session-start-ms"
-
-      # An effort the benchmark sets reaches Claude Code's subagents through
-      # CLAUDE_CODE_SUBAGENT_EFFORT, which Claude Code's environment variable
-      # documentation, read on 2026-12-15, lists as the default effort of
-      # every subagent; with none set, a subagent on the session's LLM runs
-      # at the session's effort, as its subagent documentation states.
-      # opencode sends the runner configuration's effort with every request
-      # for the LLM, subagents included, as the research note on opencode
-      # sprint sessions records.
       - name: Run the session on Claude Code
         if: matrix.session.agent == 'claude'
         continue-on-error: true
+        timeout-minutes: 50
         env:
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           SUBAGENT_EFFORT: ${{ matrix.session.subagent_effort }}
-        run: |
-          if [ -n "$SUBAGENT_EFFORT" ]; then export CLAUDE_CODE_SUBAGENT_EFFORT="$SUBAGENT_EFFORT"; fi
-          bash "$RUNNER_TEMP/agent-session.sh" run
+        run: bash "$RUNNER_TEMP/agent-session.sh" run
 
+      # opencode sends the runner configuration's effort with every request
+      # for the LLM, subagents included, as the research note on opencode
+      # sprint sessions records.
       - name: Run the session on opencode
         if: matrix.session.agent == 'opencode'
         continue-on-error: true
+        timeout-minutes: 50
         env:
           DEEPINFRA_API_KEY: ${{ secrets.DEEPINFRA_API_KEY }}
         run: bash "$RUNNER_TEMP/agent-session.sh" run
 
-      # The upload holds the session's main thread, its figures, and its
-      # changes against main, and leaves out the event stream, which holds
-      # every tool result.
+      # The upload holds the files listed here alone: the session's main
+      # thread, its figures, and its changes against main, and the session's
+      # record from the matrix, written after the session ends.
       - name: Record the session's figures and changes
         if: ${{ !cancelled() }}
         run: |
+          printf '%s\n' "$SESSION" > "$OUT/meta.json"
           bash "$RUNNER_TEMP/agent-session.sh" record "$OUT/session-stats.json"
           bash "$RUNNER_TEMP/agent-session.sh" usage "$OUT/usage.json"
           cp "$RUNNER_TEMP/session-output.txt" "$OUT/" 2>/dev/null || true
           git add --all --intent-to-add
           git diff origin/main > "$OUT/changes.diff"
 
-      - uses: actions/upload-artifact@v7
+      - name: Check the session's files
+        id: check
         if: ${{ !cancelled() }}
+        env:
+          KEY: ${{ matrix.session.agent == 'claude' && secrets.CLAUDE_CODE_OAUTH_TOKEN || secrets.DEEPINFRA_API_KEY }}
+        run: bash "$RUNNER_TEMP/agent-session.sh" check "$OUT"
+
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() && steps.check.outcome == 'success' }}
         with:
           name: session-${{ matrix.session.index }}
-          path: ${{ runner.temp }}/benchmark-out
+          path: |
+            ${{ runner.temp }}/benchmark-out/meta.json
+            ${{ runner.temp }}/benchmark-out/output.md
+            ${{ runner.temp }}/benchmark-out/session-stats.json
+            ${{ runner.temp }}/benchmark-out/usage.json
+            ${{ runner.temp }}/benchmark-out/session-output.txt
+            ${{ runner.temp }}/benchmark-out/changes.diff
 
-  # The comparison runs on the agent table's planning row for Claude Code,
-  # with no tools: its prompt holds every session's output and changes.
+  # The comparison reply has no tools: its prompt holds every session's
+  # output and changes. It runs only when at least one session uploaded an
+  # output file or changes.
   compare:
     needs: [plan, session]
     if: ${{ !cancelled() && needs.plan.result == 'success' }}
@@ -165,6 +179,9 @@ jobs:
     timeout-minutes: 20
     env:
       AGENT: claude
+      LLM: ${{ needs.plan.outputs.compare_llm }}
+      EFFORT: ${{ needs.plan.outputs.compare_effort }}
+      MATRIX: ${{ needs.plan.outputs.matrix }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -181,24 +198,38 @@ jobs:
           path: ${{ runner.temp }}/sessions
 
       - name: Prepare the comparison
+        id: prepare
         run: |
-          cp scripts/agent-session.sh "$RUNNER_TEMP/agent-session.sh"
-          node scripts/sprint-controller.js --agent-table replan claude >> "$GITHUB_ENV"
-          mkdir -p "$RUNNER_TEMP/comparison"
-          node scripts/benchmark.js --figures "$RUNNER_TEMP/sessions" > "$RUNNER_TEMP/comparison/figures.md"
-          node scripts/benchmark.js --compare "$RUNNER_TEMP/sessions" > "$RUNNER_TEMP/compare-prompt.md"
+          SESSIONS="$RUNNER_TEMP/sessions"
+          COMPARISON="$RUNNER_TEMP/comparison"
+          echo "COMPARISON=$COMPARISON" >> "$GITHUB_ENV"
+          mkdir -p "$SESSIONS" "$COMPARISON"
+          node scripts/benchmark.js --figures "$SESSIONS" > "$COMPARISON/figures.md"
+          if [ -n "$(find "$SESSIONS" \( -name output.md -o -name changes.diff \) -size +0)" ]; then
+            node scripts/benchmark.js --compare "$SESSIONS" > "$RUNNER_TEMP/compare-prompt.md"
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Install Claude Code
-        run: bash "$RUNNER_TEMP/agent-session.sh" install
+        if: steps.prepare.outputs.ready == 'true'
+        run: bash scripts/agent-session.sh install
 
       - name: Compare the sessions
+        if: steps.prepare.outputs.ready == 'true'
         continue-on-error: true
         env:
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-        run: bash "$RUNNER_TEMP/agent-session.sh" reply "$RUNNER_TEMP/compare-prompt.md" "$RUNNER_TEMP/comparison/comparison.md"
+        run: bash scripts/agent-session.sh reply "$RUNNER_TEMP/compare-prompt.md" "$COMPARISON/comparison.md"
+
+      - name: Check the comparison's files
+        id: check
+        if: ${{ !cancelled() }}
+        env:
+          KEY: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        run: bash scripts/agent-session.sh check "$COMPARISON"
 
       - uses: actions/upload-artifact@v7
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.check.outcome == 'success' }}
         with:
           name: comparison
           path: ${{ runner.temp }}/comparison
@@ -211,9 +242,12 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: write
+    env:
+      PLANNED_SKILL: ${{ needs.plan.outputs.skill }}
     steps:
       - uses: actions/checkout@v7
         with:
+          ref: main
           sparse-checkout: scripts/commit-to-branch.sh
           sparse-checkout-cone-mode: false
           persist-credentials: false
@@ -227,10 +261,11 @@ jobs:
           TOKEN: ${{ github.token }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
+          mkdir -p "$RUNNER_TEMP/results"
           {
             echo "# Benchmark $GITHUB_RUN_ID"
             echo
-            echo "- Skill: $SKILL"
+            echo "- Skill: $PLANNED_SKILL"
             echo "- Files: $FILES"
             echo "- Runs: $RUNS"
             echo "- Claude Code effort: ${CLAUDE_EFFORT:-agent table}"
@@ -238,4 +273,4 @@ jobs:
             echo "- Workflow run: $RUN_URL"
           } > "$RUNNER_TEMP/results/README.md"
           bash scripts/commit-to-branch.sh benchmark-results "Benchmark $GITHUB_RUN_ID" \
-            "$RUNNER_TEMP/results" "$(date -u +%Y-%m-%d)-$SKILL-$GITHUB_RUN_ID"
+            "$RUNNER_TEMP/results" "$(date -u +%Y-%m-%d)-$PLANNED_SKILL-$GITHUB_RUN_ID"

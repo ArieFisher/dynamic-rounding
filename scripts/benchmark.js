@@ -6,24 +6,27 @@
  *
  * A benchmark runs one skill on a list of files once per entry of its runs,
  * each entry an agent, every session on its own runner. Each session runs on
- * the LLM and provider of its agent's coding row in the agent table, and at
- * that row's effort unless the benchmark sets an effort for the agent; an
- * effort the benchmark sets also holds for the session's subagents.
+ * the LLM and provider of its agent's coding row in the agent table, under
+ * the turn cap, and at that row's effort unless the benchmark sets an effort
+ * for the agent; an effort the benchmark sets also holds for the session's
+ * subagents. The comparison runs on Claude Code's planning row.
  *
  * Usage, from the repository root:
  *   benchmark.js --plan
- *     Reads SKILL, FILES, RUNS, CLAUDE_EFFORT, and OPENCODE_EFFORT, and prints
- *     the line matrix=<sessions as JSON> for GITHUB_OUTPUT. Fails on a skill
- *     with no SKILL.md, a file that does not exist, an unknown agent, an
+ *     Reads SKILL, FILES, RUNS, and <AGENT>_EFFORT for each agent, and prints
+ *     the lines skill=, max_turns=, compare_llm=, compare_effort=, and
+ *     matrix=<sessions as JSON>, for GITHUB_OUTPUT. Fails on a skill with no
+ *     SKILL.md, a file outside the repository or missing, an unknown agent, an
  *     unknown effort, or a count of sessions outside 1 to MAX_SESSIONS.
  *   benchmark.js --prompt OUT
  *     Prints the session prompt for SKILL and FILES, with OUT as its output
  *     folder.
  *   benchmark.js --figures DIR
- *     Prints the figures table of the session folders in DIR.
  *   benchmark.js --compare DIR
- *     Prints the comparison prompt: the instructions, the figures table, and
- *     each session's output and changes, each cut at PART_BYTES.
+ *     Print the figures table, or the comparison prompt: the instructions,
+ *     the figures table, and each session's output and changes, each cut at
+ *     PART_BYTES. DIR holds one folder per session that uploaded its files;
+ *     MATRIX, the plan's sessions, adds a row for each session that did not.
  * Exits 0 on success and 2 when it cannot run.
  * Node standard library only.
  */
@@ -32,61 +35,52 @@
 
 const fs = require('fs');
 const path = require('path');
-const { AGENT_TABLE } = require('./sprint-controller.js');
+const { CannotRun } = require('./sprint-plan.js');
+const { AGENTS, EFFORTS, TURN_CAP, agentRow, readSessionStats, durationText, capText } = require('./sprint-controller.js');
 
 const ROOT = path.join(__dirname, '..');
-const TEMPLATES = path.join(ROOT, '.agents', 'benchmark');
+const TEMPLATES = path.join(ROOT, '.github', 'benchmark');
 
 // 8 sessions: each session of the refactor skill on one file took about 10
 // minutes and 8 million tokens on Claude Code in two local runs on
 // 2026-12-15 (estimate), so 8 keeps one benchmark under an hour of runner
 // time in parallel and within a usage window.
 const MAX_SESSIONS = 8;
-// The effort values both agents take: Claude Code's command-line help, read
-// on 2026-12-15, lists these five, and DeepInfra's chat completions reference,
-// read the same day, lists them among its own.
-const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
+// Claude Code takes no 'none' effort; its command-line help, read on
+// 2026-12-15, lists the other five.
+const BENCHMARK_EFFORTS = EFFORTS.filter((e) => e !== 'none');
 // The most bytes of each session's output and of its changes the comparison
 // prompt holds: 8 sessions of two parts each stay near 640,000 bytes, under
-// the comparison LLM's context (estimate: 4 bytes a token).
+// the comparison LLM's context (estimate: 4 bytes a token for prose, fewer
+// for code).
 const PART_BYTES = 40000;
 
-class CannotRun extends Error {}
+const words = (text) => (text || '').trim().split(/\s+/).filter(Boolean);
 
 function plan(env) {
   const skill = (env.SKILL || '').trim();
   if (!/^[a-z0-9-]+$/.test(skill) || !fs.existsSync(path.join(ROOT, '.agents', 'skills', skill, 'SKILL.md'))) {
     throw new CannotRun(`no skill named ${JSON.stringify(skill)} under .agents/skills/`);
   }
-  const files = (env.FILES || '').trim().split(/\s+/).filter(Boolean);
+  const files = words(env.FILES);
   if (!files.length) throw new CannotRun('no files');
   for (const file of files) {
     const full = path.resolve(ROOT, file);
     if (!full.startsWith(ROOT + path.sep) || !fs.existsSync(full)) throw new CannotRun(`no file ${JSON.stringify(file)} in the repository`);
   }
-  const agents = (env.RUNS || '').trim().split(/\s+/).filter(Boolean);
+  const agents = words(env.RUNS);
   if (agents.length < 1 || agents.length > MAX_SESSIONS) throw new CannotRun(`${agents.length} sessions; a benchmark runs 1 to ${MAX_SESSIONS}`);
-  const efforts = { claude: (env.CLAUDE_EFFORT || '').trim(), opencode: (env.OPENCODE_EFFORT || '').trim() };
-  for (const [agent, effort] of Object.entries(efforts)) {
-    if (effort && !EFFORTS.includes(effort)) throw new CannotRun(`unknown effort ${JSON.stringify(effort)} for ${agent}`);
+  const effortSet = Object.fromEntries(AGENTS.map((agent) => [agent, (env[`${agent.toUpperCase()}_EFFORT`] || '').trim()]));
+  for (const [agent, effort] of Object.entries(effortSet)) {
+    if (effort && !BENCHMARK_EFFORTS.includes(effort)) throw new CannotRun(`unknown effort ${JSON.stringify(effort)} for ${agent}`);
   }
-  const maxTurns = turnCap();
-  return agents.map((agent, i) => {
-    const row = AGENT_TABLE.find((r) => r.agent === agent && r.work === 'coding');
+  const sessions = agents.map((agent, i) => {
+    const row = agentRow('coding', agent);
     if (!row) throw new CannotRun(`the agent table holds no coding row for ${JSON.stringify(agent)}`);
-    const set = efforts[agent] || '';
-    return { index: i + 1, agent, llm: row.llm, provider: row.provider, effort: set || row.effort, subagent_effort: set, max_turns: maxTurns };
+    return { index: i + 1, agent, llm: row.llm, provider: row.provider, effort: effortSet[agent] || row.effort, subagent_effort: effortSet[agent] };
   });
-}
-
-// A benchmark session runs under the sprint session's turn cap, so its
-// figures compare with a sprint session's; the sprint session workflow holds
-// the cap and its reason.
-function turnCap() {
-  const workflow = fs.readFileSync(path.join(ROOT, '.github', 'workflows', 'sprint-session.yml'), 'utf8');
-  const match = /^ {2}MAX_TURNS: ([1-9][0-9]*)$/m.exec(workflow);
-  if (!match) throw new CannotRun('no MAX_TURNS line in the sprint session workflow');
-  return Number(match[1]);
+  const compare = agentRow('planning', 'claude');
+  return { skill, max_turns: TURN_CAP, compare_llm: compare.llm, compare_effort: compare.effort, matrix: sessions };
 }
 
 function fill(template, values) {
@@ -97,7 +91,7 @@ function fill(template, values) {
 }
 
 function sessionPrompt(env, out) {
-  const files = (env.FILES || '').trim().split(/\s+/).filter(Boolean).map((f) => `\`${f}\``).join(', ');
+  const files = words(env.FILES).map((f) => `\`${f}\``).join(', ');
   return fill(fs.readFileSync(path.join(TEMPLATES, 'session.md'), 'utf8'), { skill: (env.SKILL || '').trim(), files, out });
 }
 
@@ -110,12 +104,17 @@ const readJson = (file) => {
 };
 const readText = (file) => (fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : null);
 
-function sessionDirs(dir) {
-  return fs.readdirSync(dir)
-    .map((name) => ({ name, meta: readJson(path.join(dir, name, 'meta.json')) }))
-    .filter((s) => s.meta && Number.isInteger(s.meta.index))
-    .sort((a, b) => a.meta.index - b.meta.index)
-    .map((s) => ({ ...s, path: path.join(dir, s.name) }));
+// Each session the plan ran, with the folder of the files it uploaded, or no
+// folder when it uploaded none.
+function sessionsIn(dir, matrix) {
+  const uploaded = fs.readdirSync(dir)
+    .map((name) => ({ path: path.join(dir, name), meta: readJson(path.join(dir, name, 'meta.json')) }))
+    .filter((s) => s.meta && Number.isInteger(s.meta.index));
+  const byIndex = new Map(uploaded.map((s) => [s.meta.index, s]));
+  for (const meta of matrix || []) if (!byIndex.has(meta.index)) byIndex.set(meta.index, { path: null, meta });
+  const sessions = [...byIndex.values()].sort((a, b) => a.meta.index - b.meta.index);
+  if (!sessions.length) throw new CannotRun(`no sessions in ${dir}`);
+  return sessions;
 }
 
 // opencode's usage statistics: the first object, depth first, with a numeric
@@ -134,24 +133,27 @@ function findTokens(value) {
   return null;
 }
 
+// The usage file the agent session script writes: Claude Code's modelUsage,
+// summed over its models, or opencode's usage statistics.
 function tokensOf(usage) {
   if (!usage) return null;
-  return usage.agent === 'claude' ? usage.tokens || null : findTokens(usage.stats);
+  if (usage.agent === 'opencode') return findTokens(usage.stats);
+  const models = Object.values(usage.modelUsage || {});
+  if (!models.length) return null;
+  const sum = (key) => models.reduce((total, m) => total + (m[key] || 0), 0);
+  return { input: sum('inputTokens'), output: sum('outputTokens'), cache_read: sum('cacheReadInputTokens'), cache_write: sum('cacheCreationInputTokens') };
 }
 
 const number = (n) => (Number.isFinite(n) ? Math.round(n).toLocaleString('en-US') : 'unread');
-const minutes = (ms) => (Number.isFinite(ms) ? `${Math.max(1, Math.round(ms / 60000))}m` : 'unread');
 
-function figures(dir) {
-  const sessions = sessionDirs(dir);
-  if (!sessions.length) throw new CannotRun(`no session folders in ${dir}`);
+function figures(sessions) {
   const rows = sessions.map(({ meta, path: p }) => {
-    const stats = readJson(path.join(p, 'session-stats.json')) || {};
-    const tokens = tokensOf(readJson(path.join(p, 'usage.json'))) || {};
-    const capped = stats.subtype === 'error_max_turns' ? ', stopped at the turn cap' : '';
+    const stats = (p && readSessionStats(p)) || {};
+    const tokens = (p && tokensOf(readJson(path.join(p, 'usage.json')))) || {};
+    const time = Number.isFinite(stats.duration_ms) ? durationText(stats.duration_ms) : 'unread';
+    const turns = Number.isInteger(stats.num_turns) ? `${stats.num_turns}${capText(stats)}` : 'unread';
     return `| ${meta.index} | ${meta.agent} | \`${meta.provider}/${meta.llm}\` | ${meta.effort} | ${meta.subagent_effort || 'default'} | `
-      + `${minutes(stats.duration_ms)} | ${Number.isInteger(stats.num_turns) ? stats.num_turns : 'unread'}${capped} | `
-      + `${number(tokens.input)} | ${number(tokens.output)} | ${number(tokens.cache_read)} | ${number(tokens.cache_write)} |`;
+      + `${time} | ${turns} | ${number(tokens.input)} | ${number(tokens.output)} | ${number(tokens.cache_read)} | ${number(tokens.cache_write)} |`;
   });
   return ['| Session | Agent | LLM | Effort | Subagent effort | Time | Turns | Input tokens | Output tokens | Cache read | Cache write |',
     '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |', ...rows, ''].join('\n');
@@ -163,22 +165,29 @@ function cut(text) {
   return bytes.length <= PART_BYTES ? text : `${bytes.subarray(0, PART_BYTES).toString('utf8')}\n[Cut here: the first ${PART_BYTES} of ${bytes.length} bytes.]`;
 }
 
-function comparePrompt(dir) {
-  const parts = [fs.readFileSync(path.join(TEMPLATES, 'compare.md'), 'utf8'), '## Figures', '', figures(dir)];
-  for (const { meta, path: p } of sessionDirs(dir)) {
+function comparePrompt(sessions) {
+  const parts = [fs.readFileSync(path.join(TEMPLATES, 'compare.md'), 'utf8'), '## Figures', '', figures(sessions)];
+  for (const { meta, path: p } of sessions) {
+    const read = (file) => (p ? readText(path.join(p, file)) : null);
     parts.push(`## Session ${meta.index}: ${meta.agent}, \`${meta.provider}/${meta.llm}\``, '', '### Output', '',
-      cut(readText(path.join(p, 'output.md'))), '', '### Changes against main', '', '```diff', cut(readText(path.join(p, 'changes.diff'))), '```', '');
+      cut(read('output.md')), '', '### Changes against main', '', '```diff', cut(read('changes.diff')), '```', '');
   }
   return parts.join('\n');
+}
+
+function planLines(env) {
+  const { matrix, ...rest } = plan(env);
+  return [...Object.entries(rest).map(([key, value]) => `${key}=${value}`), `matrix=${JSON.stringify(matrix)}`, ''].join('\n');
 }
 
 if (require.main === module) {
   const [command, arg] = process.argv.slice(2);
   try {
-    if (command === '--plan') process.stdout.write(`matrix=${JSON.stringify(plan(process.env))}\n`);
+    const matrix = () => (process.env.MATRIX ? JSON.parse(process.env.MATRIX) : []);
+    if (command === '--plan') process.stdout.write(planLines(process.env));
     else if (command === '--prompt' && arg) process.stdout.write(sessionPrompt(process.env, arg));
-    else if (command === '--figures' && arg) process.stdout.write(figures(arg));
-    else if (command === '--compare' && arg) process.stdout.write(comparePrompt(arg));
+    else if (command === '--figures' && arg) process.stdout.write(figures(sessionsIn(arg, matrix())));
+    else if (command === '--compare' && arg) process.stdout.write(comparePrompt(sessionsIn(arg, matrix())));
     else throw new CannotRun('usage: benchmark.js --plan | --prompt OUT | --figures DIR | --compare DIR');
   } catch (e) {
     if (!(e instanceof CannotRun)) throw e;
@@ -187,4 +196,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { plan, sessionPrompt, figures, comparePrompt, findTokens, MAX_SESSIONS, PART_BYTES, CannotRun };
+module.exports = { plan, planLines, sessionPrompt, sessionsIn, figures, comparePrompt, tokensOf, MAX_SESSIONS, PART_BYTES };

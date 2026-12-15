@@ -23,7 +23,6 @@ docs/private/
 !.agents/hooks.json
 !.agents/rules/
 !.agents/skills/
-!.agents/benchmark/
 
 # Root-level markdown is an allowlist. Every stray that reached this repository
 # was a root .md: a scan report, a scratch design document, a generated pull

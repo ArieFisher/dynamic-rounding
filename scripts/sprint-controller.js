@@ -146,8 +146,8 @@
  *     each run's saved output folder into runs/<id>/. Needs no GH_TOKEN.
  *   sprint-controller.js --agent-table MODE AGENT
  *     Prints the LLM, provider, and effort the agent table holds for a
- *     session in MODE on AGENT, one NAME=value line each, for the session
- *     workflow. Needs no GH_TOKEN.
+ *     session in MODE on AGENT, and the turn cap, one NAME=value line each,
+ *     for the session workflow. Needs no GH_TOKEN.
  * Exits 0 on success, 1 when the one-active-sprint check fails, and 2 when
  * it cannot run.
  * Node standard library only.
@@ -180,7 +180,15 @@ const AGENT_TABLE = [
 ];
 const AGENTS = [...new Set(AGENT_TABLE.map((row) => row.agent))];
 const workOf = (mode) => (['replan', 'retro'].includes(mode) ? 'planning' : 'coding');
-const rowIndex = (mode, agent) => AGENT_TABLE.findIndex((row) => row.agent === agent && row.work === workOf(mode));
+const agentRow = (work, agent) => AGENT_TABLE.find((row) => row.agent === agent && row.work === work);
+const rowIndex = (mode, agent) => AGENT_TABLE.indexOf(agentRow(workOf(mode), agent));
+
+// The turn cap of every session leg. 120 turns: three opencode sessions on
+// one task each ran out at 80 turns, the last one step before its commit; 120
+// leaves room for the commit, the reviews, and the output files (estimate).
+// An opencode session counts its model steps against the same cap, in each
+// session leg.
+const TURN_CAP = 120;
 
 function agentOf(tasks, mode, taskId) {
   const agents = AGENT_TABLE.filter((row) => row.work === workOf(mode)).map((row) => row.agent);
@@ -191,12 +199,12 @@ function agentOf(tasks, mode, taskId) {
 function agentTableLines(mode, agent) {
   const row = MODES.includes(mode) ? AGENT_TABLE[rowIndex(mode, agent)] : undefined;
   if (!row) throw new plan.CannotRun(`the agent table holds no row for a session in ${mode} mode on ${agent}`);
-  return [`LLM=${row.llm}`, `PROVIDER=${row.provider}`, `EFFORT=${row.effort}`];
+  return [`LLM=${row.llm}`, `PROVIDER=${row.provider}`, `EFFORT=${row.effort}`, `MAX_TURNS=${TURN_CAP}`];
 }
 
 // The design document's guardrail table holds the reason for each value but
-// tries, resumes, and stalled. The turn cap and the session wall time sit in
-// the session workflow.
+// tries, resumes, and stalled. TURN_CAP holds the turn cap, and the session
+// workflow the session wall time.
 // tries, 2: a task whose two sessions at one plan version leave it unmerged
 // more often needs a new plan than a third session (estimate), and a run
 // session stopped at the turn cap leaves the replan its diagnosis.
@@ -325,9 +333,10 @@ function sessionLine(stats, mode) {
     .filter((m) => typeof m === 'string' && MODEL_NAME.test(m)).slice(0, MAX_MODELS).map((m) => `\`${m}\``);
   const effort = EFFORTS.includes(stats.effort) ? ` at ${stats.effort} effort` : '';
   const ran = models.length ? `, on ${models.join(', ')}${effort}` : '';
-  const capped = stats.subtype === 'error_max_turns' ? ', stopped at the turn cap' : '';
-  return `Sprint session in ${mode} mode: ${count(stats.num_turns, 'turn')}, ${elapsedText(Math.max(stats.duration_ms, 60000))}${ran}${capped}.`;
+  return `Sprint session in ${mode} mode: ${count(stats.num_turns, 'turn')}, ${durationText(stats.duration_ms)}${ran}${capText(stats)}.`;
 }
+const durationText = (ms) => elapsedText(Math.max(ms, 60000));
+const capText = (stats) => (stats.subtype === 'error_max_turns' ? ', stopped at the turn cap' : '');
 
 // The facts of a sprint's log: its final sprint dashboard, then one line for
 // each session, in start order, with the session line of the numbers its run
@@ -1232,4 +1241,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { decide, act, DASHBOARD_FILLS, elapsedText, pullOf, halt, activeSprints, sprintIssue, readHalts, checkNewSprint, manualTests, parseRunTitle, mergedSince, readOpen, noChangeLine, parseNoChange, readNoChange, postNoChange, planChangeAction, sessionRuns, recentRunTries, planChangeTasks, fiveHourReset, usageLimitBody, readUsageLimit, sessionLine, retroContext, PageFull, CAPS, AGENTS, AGENT_TABLE };
+module.exports = { decide, act, DASHBOARD_FILLS, elapsedText, durationText, capText, readSessionStats, agentRow, TURN_CAP, EFFORTS, pullOf, halt, activeSprints, sprintIssue, readHalts, checkNewSprint, manualTests, parseRunTitle, mergedSince, readOpen, noChangeLine, parseNoChange, readNoChange, postNoChange, planChangeAction, sessionRuns, recentRunTries, planChangeTasks, fiveHourReset, usageLimitBody, readUsageLimit, sessionLine, retroContext, PageFull, CAPS, AGENTS, AGENT_TABLE };
