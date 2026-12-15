@@ -197,9 +197,8 @@ jobs:
 
       # The text of Claude Code's last result covers the last session leg
       # alone, and a session can end on a later short leg, such as the leg
-      # after a subagent's reply. opencode's output holds every
-      # event, line by line. So the session also writes its own summary to a
-      # file.
+      # after a subagent's reply. opencode's output holds every event, line
+      # by line. So the session also writes its own summary to a file.
       - name: Print the session's summary
         if: ${{ !cancelled() }}
         run: |
