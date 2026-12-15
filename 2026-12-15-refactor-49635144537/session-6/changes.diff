@@ -1,0 +1,72 @@
+diff --git a/chrome-extension/core/ladder.js b/chrome-extension/core/ladder.js
+index bcf6761..a3eef89 100644
+--- a/chrome-extension/core/ladder.js
++++ b/chrome-extension/core/ladder.js
+@@ -117,7 +117,7 @@ function dateTimeStretches({ isoPairs, dates, times }, options) {
+ /**
+  * The cell's masked ranges, with the spans of its dates and times: one list,
+  * so a new kind of text whose numbers stay as written is one more source
+- * here, and classifyCell holds every number that overlaps an entry. The
++ * here, and classifyCell holds every number that overlaps a range in the list. The
+  * identifier scan reads the text without its superscripts (see classifyCell).
+  */
+ function maskedRanges(text, textWithoutSuperscripts, superscriptRanges, markupRanges, dateTimeSpans) {
+@@ -167,9 +167,7 @@ function readNumberCell({ text, trimmedText, hasSuperscript, digitsSpanPieces })
+ // only when toNumber reads the whole cell as one number: in scientific
+ // notation ("1.2E+05", "1.2E−05") the "E" starts the exponent, which is part
+ // of the number, though the identifier scan reads "05" as a leading-zero
+-// identifier. Among words and in a cell with a superscript,
+-// extractNumbersInText takes "1.2" and "05" as two numbers, so there "05"
+-// stays an identifier. Every other masked range (a link over the exponent
++// identifier. Every other masked range (a link over the exponent
+ // digits, a superscript) is tested against the whole match.
+ function isMasked(masked, match) {
+   const end = match.index + match.numStr.length;
+diff --git a/claude-code-plugin/hooks/library.js b/claude-code-plugin/hooks/library.js
+index a3f1e5c..005bc4c 100644
+--- a/claude-code-plugin/hooks/library.js
++++ b/claude-code-plugin/hooks/library.js
+@@ -1621,7 +1621,7 @@ function dateTimeStretches({ isoPairs, dates, times }, options) {
+ /**
+  * The cell's masked ranges, with the spans of its dates and times: one list,
+  * so a new kind of text whose numbers stay as written is one more source
+- * here, and classifyCell holds every number that overlaps an entry. The
++ * here, and classifyCell holds every number that overlaps a range in the list. The
+  * identifier scan reads the text without its superscripts (see classifyCell).
+  */
+ function maskedRanges(text, textWithoutSuperscripts, superscriptRanges, markupRanges, dateTimeSpans) {
+@@ -1671,9 +1671,7 @@ function readNumberCell({ text, trimmedText, hasSuperscript, digitsSpanPieces })
+ // only when toNumber reads the whole cell as one number: in scientific
+ // notation ("1.2E+05", "1.2E−05") the "E" starts the exponent, which is part
+ // of the number, though the identifier scan reads "05" as a leading-zero
+-// identifier. Among words and in a cell with a superscript,
+-// extractNumbersInText takes "1.2" and "05" as two numbers, so there "05"
+-// stays an identifier. Every other masked range (a link over the exponent
++// identifier. Every other masked range (a link over the exponent
+ // digits, a superscript) is tested against the whole match.
+ function isMasked(masked, match) {
+   const end = match.index + match.numStr.length;
+diff --git a/js/round_dynamic.js b/js/round_dynamic.js
+index 9ce1259..41ed304 100644
+--- a/js/round_dynamic.js
++++ b/js/round_dynamic.js
+@@ -1627,7 +1627,7 @@ function dateTimeStretches({ isoPairs, dates, times }, options) {
+ /**
+  * The cell's masked ranges, with the spans of its dates and times: one list,
+  * so a new kind of text whose numbers stay as written is one more source
+- * here, and classifyCell holds every number that overlaps an entry. The
++ * here, and classifyCell holds every number that overlaps a range in the list. The
+  * identifier scan reads the text without its superscripts (see classifyCell).
+  */
+ function maskedRanges(text, textWithoutSuperscripts, superscriptRanges, markupRanges, dateTimeSpans) {
+@@ -1677,9 +1677,7 @@ function readNumberCell({ text, trimmedText, hasSuperscript, digitsSpanPieces })
+ // only when toNumber reads the whole cell as one number: in scientific
+ // notation ("1.2E+05", "1.2E−05") the "E" starts the exponent, which is part
+ // of the number, though the identifier scan reads "05" as a leading-zero
+-// identifier. Among words and in a cell with a superscript,
+-// extractNumbersInText takes "1.2" and "05" as two numbers, so there "05"
+-// stays an identifier. Every other masked range (a link over the exponent
++// identifier. Every other masked range (a link over the exponent
+ // digits, a superscript) is tested against the whole match.
+ function isMasked(masked, match) {
+   const end = match.index + match.numStr.length;
