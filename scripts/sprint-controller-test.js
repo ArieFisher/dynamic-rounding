@@ -1106,6 +1106,7 @@ expectEqual('session job: secrets read in the run and diagnosis steps alone', se
 const prepareStep = workflowStep('Prepare the branch and the commit author') || '';
 expectEqual('agents of the agent table', AGENTS, ['claude', 'opencode']);
 expectEqual('agent table: one row for each agent and kind of work', new Set(AGENT_TABLE.map((row) => `${row.agent} ${row.work}`)).size, AGENT_TABLE.length);
+expectEqual('agent table: every row holds a provider name', AGENT_TABLE.every((row) => typeof row.providerName === 'string' && row.providerName.length > 0), true);
 expectEqual('prepare step: copies the agent session script before any other command',
   prepareStep.split('\n')[0], 'cp scripts/agent-session.sh "$RUNNER_TEMP/agent-session.sh"');
 // Each row: a session workflow step, and the agent session script command it
