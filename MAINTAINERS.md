@@ -72,6 +72,17 @@ The `plan-change`, `sprint-halt`, `sprint-complete`, and `sprint-dashboard` labe
 5. `CLAUDE_CODE_OAUTH_TOKEN`, in `sprint-session` and as a repository secret: the output of `claude setup-token`, which bills the Claude Code sessions and the plugin test to the subscription of the person who runs it. The token lasts one year; when it expires, every sprint session on Claude Code fails until the sprint controller opens a stalled halt, and the plugin test fails, until both secrets hold a new one.
 6. `DEEPINFRA_API_KEY`, in `sprint-session`: a DeepInfra API key with the inference scope alone, which bills the opencode sessions to the DeepInfra account that made it. Half of a sprint's tasks run on opencode; the header comment of `scripts/sprint-controller.js` holds which.
 
+## Benchmarks
+
+A benchmark runs one skill on a list of files on several agents and compares the results. Start it from the Actions tab: choose the `Benchmark` workflow, then Run workflow, on `main`. Its inputs:
+
+- **skill:** a folder name under `.agents/skills/`.
+- **files:** the files the skill runs on, separated by spaces.
+- **runs:** one agent for each benchmark session, separated by spaces; repeat an agent to run it again, as in `claude claude opencode opencode`.
+- **claude_effort** and **opencode_effort:** empty for the agent table's effort, or one of `low`, `medium`, `high`, `xhigh`, `max`, for the sessions of that agent and their subagents.
+
+The benchmark sessions read the `sprint-session` environment's two keys, so they bill as sprint sessions do, and the comparison bills one more Claude Code session. The results land on the `benchmark-results` branch, in a folder named by the date, the skill, and the workflow run: its `README.md` holds the inputs, `comparison/` the figures table and the comparison, and `session-N/` each session's output file, figures, and changes.
+
 ## Changelog
 
 - `js/CHANGELOG.md` is the only changelog, in [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) format.

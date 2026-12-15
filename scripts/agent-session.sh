@@ -1,7 +1,8 @@
 #!/bin/bash
 # One headless session of an agent on a GitHub runner, for the sprint session
-# workflow: the commit author, the agent's install, the session itself, and
-# the record of its turns, duration, models, and effort.
+# and benchmark workflows: the commit author, the agent's install, the
+# session itself, and the record of its turns, duration, models, effort, and
+# tokens.
 #
 # Usage, with AGENT (claude or opencode), LLM, PROVIDER, EFFORT, and
 # MAX_TURNS set, and RUNNER_TEMP holding the session's files:
@@ -11,10 +12,21 @@
 #   agent-session.sh install
 #     Installs the agent and, for opencode, writes the runner's configuration.
 #   agent-session.sh run
-#     Runs the session on the prompt in prompt.md, into session.jsonl.
+#     Marks the session's start, then runs the session on the prompt in
+#     prompt.md, into session.jsonl. With SUBAGENT_EFFORT set, Claude Code's
+#     subagents run at that effort.
 #   agent-session.sh record STATS
 #     Writes the session's figures to STATS and its main thread's text and
 #     tool calls to session-output.txt.
+#   agent-session.sh usage USAGE
+#     Writes the agent's own record of the session's tokens, helper sessions
+#     included, to USAGE.
+#   agent-session.sh check DIR
+#     Fails, and empties DIR, when DIR holds anything but plain files and
+#     folders, or a file in DIR holds the value of KEY.
+#   agent-session.sh reply PROMPT REPLY
+#     Runs one reply with no tools on the instructions in PROMPT, and writes
+#     the reply's text to REPLY.
 set -eo pipefail
 
 # AGENTS.md sets the person as the author of every commit. The person is the
@@ -103,6 +115,7 @@ install_opencode() {
 # published nothing.
 run_claude() {
   local status=0
+  if [ -n "$SUBAGENT_EFFORT" ]; then export CLAUDE_CODE_SUBAGENT_EFFORT="$SUBAGENT_EFFORT"; fi
   exec 4> >(tee "$RUNNER_TEMP/session.err" >&2)
   claude -p "$(cat "$RUNNER_TEMP/prompt.md")" --model "$LLM" --effort "$EFFORT" --max-turns "$MAX_TURNS" --permission-mode bypassPermissions --output-format stream-json --verbose \
     > "$RUNNER_TEMP/session.jsonl" 2>&4 || status=$?
@@ -184,12 +197,61 @@ record() {
   fi
 }
 
-case "$1 $AGENT" in
-  author\ *) author "$2" ;;
-  "install claude") install_claude ;;
-  "install opencode") install_opencode ;;
-  "run claude") run_claude ;;
-  "run opencode") run_opencode ;;
-  record\ *) record "$2" ;;
-  *) echo "agent-session.sh: unknown command or agent: $1 $AGENT" >&2; exit 2 ;;
+# Each agent records the tokens of the whole session, its helper sessions
+# included, in one place, and scripts/benchmark.js reads both shapes. Claude
+# Code: the modelUsage of its results, the same total on every result of a
+# run, helper sessions included, as Claude Code's cost tracking documentation
+# states and a local stream-json run on 2026-12-15 showed. opencode: its usage
+# statistics for the day, which on a runner set up for one session hold that
+# session alone; read in opencode 2.5.1's command help on 2026-12-15.
+usage_claude() {
+  jq -cR 'fromjson? | objects | select(.type == "result" and .modelUsage)' "$RUNNER_TEMP/session.jsonl" 2>/dev/null | tail -n 1 |
+    jq -c '{ agent: "claude", modelUsage }' > "$1" || rm -f "$1"
+  [ -s "$1" ] || rm -f "$1"
+}
+
+usage_opencode() {
+  opencode stats --standalone --days 0 --cost --json | jq -c '{ agent: "opencode", stats: . }' > "$1" || rm -f "$1"
+  [ -s "$1" ] || rm -f "$1"
+}
+
+# Claude Code's command reference, read on 2026-12-14, holds that --tools ""
+# turns off every built-in tool, and its headless documentation that print
+# mode reads standard input beside the prompt.
+reply_claude() {
+  claude -p "Follow the instructions in the input." --model "$LLM" --effort "$EFFORT" --tools "" --output-format json \
+    < "$1" | jq -r '.result // empty' > "$2"
+}
+
+# With no message argument, opencode's run command reads the message from
+# standard input in full, as its source at version 2.5.1 holds; its diagnose
+# agent, which the install command configures, denies every tool.
+reply_opencode() {
+  opencode run --standalone --archived --agent diagnose --model "$PROVIDER/$LLM" --format json < "$1" |
+    jq -rR 'fromjson? | objects | select(.type == "text") | .part.text' > "$2"
+}
+
+check() {
+  [ -n "$KEY" ] || { echo "agent-session.sh: check needs KEY" >&2; exit 2; }
+  if [ -n "$(find "$1" ! -type f ! -type d)" ] || grep -RqF -- "$KEY" "$1"; then
+    find "$1" ! -type d -delete
+    echo "::error::A path to publish was not a plain file, or held the session's key, so the job publishes none of them."
+    exit 1
+  fi
+}
+
+case "$AGENT" in
+  claude | opencode) ;;
+  *) echo "agent-session.sh: unknown agent: $AGENT" >&2; exit 2 ;;
+esac
+case "$1" in
+  author) author "$2" ;;
+  install) "install_$AGENT" ;;
+  # The record command reads the session's duration from this mark.
+  run) date +%s%3N > "$RUNNER_TEMP/session-start-ms"; "run_$AGENT" ;;
+  record) record "$2" ;;
+  usage) "usage_$AGENT" "$2" ;;
+  reply) "reply_$AGENT" "$2" "$3" ;;
+  check) check "$2" ;;
+  *) echo "agent-session.sh: unknown command: $1" >&2; exit 2 ;;
 esac

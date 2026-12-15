@@ -699,6 +699,10 @@ const workflowStep = (name) => {
   const indent = block[0].search(/\S/);
   return block.map((line) => line.slice(indent)).join('\n');
 };
+const agentSession = fs.readFileSync(path.join(__dirname, 'agent-session.sh'), 'utf8');
+// The text of the agent session script's function of that name, from its
+// first line to its closing brace, or an empty string.
+const sessionFunction = (name) => (new RegExp(`^${name}\\(\\) \\{\\n[\\s\\S]*?\\n\\}$`, 'm').exec(agentSession) || [''])[0];
 // Runs a step's script under the shell GitHub runs a step in, from the
 // repository root, with RUNNER_TEMP holding files, a map from a path to its
 // text, and the copy of the agent session script the prepare step takes. A
@@ -822,9 +826,9 @@ if (!recordStats) {
   }
   expectEqual('no start mark: no stats',
     runStep(recordStats, { 'session.jsonl': steps(3) }, { AGENT: 'opencode', MAX_TURNS: '80', PROVIDER: 'deepinfra', LLM: 'm', EFFORT: 'high' }).left, {});
-  expectEqual('start mark: just before the session steps',
-    session.indexOf('- name: Mark the session\'s start') < session.indexOf('- name: Run the session')
-      && session.indexOf('- name: Install opencode') < session.indexOf('- name: Mark the session\'s start'), true);
+  const ranSession = runStep(workflowStep('Run the session on Claude Code') || '', { 'prompt.md': 'p', 'bin/claude': '#!/bin/bash\n' },
+    { AGENT: 'claude', MAX_TURNS: '80', LLM: 'm', EFFORT: 'high' }, ['session-start-ms']);
+  expectEqual('run step: writes the start mark the record step reads', Boolean(ranSession.kept['session-start-ms']), true);
 }
 
 // ## Session output the record step writes for the diagnosis prompt
@@ -852,6 +856,34 @@ if (recordStats) {
     expectEqual(name, ran.kept['session-output.txt'], expected);
   }
 }
+
+// ## Claude Code token record the usage command writes
+// Each row: what the session printed, and the usage file, or null for none.
+const usageResult = (input) => JSON.stringify({ type: 'result', modelUsage: { a: { inputTokens: input } } });
+const USAGE_CASES = [
+  ['several results and a line that is not JSON: the last result\'s models', [usageResult(1), 'not json', usageResult(5)], { agent: 'claude', modelUsage: { a: { inputTokens: 5 } } }],
+  ['no result: no file', [JSON.stringify({ type: 'system' })], null],
+];
+for (const [name, lines, expected] of USAGE_CASES) {
+  const { left } = runStep('bash "$RUNNER_TEMP/agent-session.sh" usage "$RUNNER_TEMP/sprint-out/usage.json"', { 'session.jsonl': lines.join('\n') }, { AGENT: 'claude' });
+  expectEqual(name, left['usage.json'] ? JSON.parse(left['usage.json']) : null, expected);
+}
+
+// ## Files the check command lets through
+// Each row: the files in the folder, the command's exit status, and the
+// files it leaves.
+const CHECK_CASES = [
+  ['no file holds the key: passes, files kept', { 'sprint-out/output.md': 'clean' }, 0, { 'output.md': 'clean' }],
+  ['a file holds the key: fails, every file removed', { 'sprint-out/output.md': 'clean', 'sprint-out/sub/changes.diff': 'has k3y-value' }, 1, {}],
+  ['no files: passes', {}, 0, {}],
+];
+for (const [name, files, status, left] of CHECK_CASES) {
+  const ran = runStep('bash "$RUNNER_TEMP/agent-session.sh" check "$RUNNER_TEMP/sprint-out"', files, { AGENT: 'claude', KEY: 'k3y-value' });
+  expectEqual(name, [ran.status, ran.left], [status, left]);
+}
+const linked = runStep('ln -s "$RUNNER_TEMP/elsewhere.md" "$RUNNER_TEMP/sprint-out/output.md"\nbash "$RUNNER_TEMP/agent-session.sh" check "$RUNNER_TEMP/sprint-out"',
+  { 'elsewhere.md': 'clean', 'sprint-out/changes.diff': 'clean' }, { AGENT: 'claude', KEY: 'k3y-value' });
+expectEqual('a symbolic link to a clean file: fails, every file removed', [linked.status, linked.left], [1, {}]);
 
 // ## Summary the session workflow prints after the session step
 // Each row: the text of summary.md, or null for no file, and the output.
@@ -953,8 +985,8 @@ for (const [step, agent] of [['Diagnose the session on Claude Code', 'claude'], 
   expectEqual(`${step}: its failure leaves the run to the publish job`, stepKey(step, 'continue-on-error'), 'true');
   expectEqual(`${step}: time limit`, stepKey(step, 'timeout-minutes'), '10');
 }
-expectEqual('Claude Code diagnosis: no tools', (workflowStep('Diagnose the session on Claude Code') || '').includes('--tools ""'), true);
-expectEqual('opencode diagnosis: the diagnose agent', (workflowStep('Diagnose the session on opencode') || '').includes('--agent diagnose'), true);
+expectEqual('Claude Code reply: no tools', sessionFunction('reply_claude').includes('--tools ""'), true);
+expectEqual('opencode reply: the diagnose agent', sessionFunction('reply_opencode').includes('--agent diagnose'), true);
 
 // ## Diagnosis and plan change read from the diagnosis's reply
 // Each row: the reply, or null for no reply file, and the files the step
@@ -1079,11 +1111,12 @@ expectEqual('prepare step: copies the agent session script before any other comm
 // Each row: a session workflow step, and the agent session script command it
 // runs.
 const AGENT_SESSION_STEP_CASES = [
-  ['Install Claude Code', 'install'],
-  ['Install opencode', 'install'],
+  ['Install the agent', 'install'],
   ['Run the session on Claude Code', 'run'],
   ['Run the session on opencode', 'run'],
   ['Record the session\'s turns, duration, models, and effort', 'record'],
+  ['Diagnose the session on Claude Code', 'reply'],
+  ['Diagnose the session on opencode', 'reply'],
 ];
 for (const [step, command] of AGENT_SESSION_STEP_CASES) {
   expectEqual(`${step}: runs the ${command} command`, (workflowStep(step) || '').startsWith(`bash "$RUNNER_TEMP/agent-session.sh" ${command}`), true);
@@ -1095,11 +1128,11 @@ expectEqual('prepare step: unknown agent fails the run', [unknownAgent.status, u
 // Each row: a mode, an agent, the command's exit status, and the lines it
 // prints.
 const AGENT_TABLE_CASES = [
-  ['run on Claude Code: opus at medium effort', 'run', 'claude', 0, 'LLM=opus\nPROVIDER=anthropic\nEFFORT=medium\n'],
-  ['retry on Claude Code: opus at medium effort', 'retry', 'claude', 0, 'LLM=opus\nPROVIDER=anthropic\nEFFORT=medium\n'],
-  ['replan on Claude Code: opus at high effort', 'replan', 'claude', 0, 'LLM=opus\nPROVIDER=anthropic\nEFFORT=high\n'],
-  ['retrospective on Claude Code: opus at high effort', 'retro', 'claude', 0, 'LLM=opus\nPROVIDER=anthropic\nEFFORT=high\n'],
-  ['conflict on opencode: the DeepInfra model at high effort', 'conflict', 'opencode', 0, 'LLM=deepseek-ai/DeepSeek-V4.1-Flash-1214\nPROVIDER=deepinfra\nEFFORT=high\n'],
+  ['run on Claude Code: opus at medium effort', 'run', 'claude', 0, 'LLM=opus\nPROVIDER=anthropic\nEFFORT=medium\nMAX_TURNS=120\n'],
+  ['retry on Claude Code: opus at medium effort', 'retry', 'claude', 0, 'LLM=opus\nPROVIDER=anthropic\nEFFORT=medium\nMAX_TURNS=120\n'],
+  ['replan on Claude Code: opus at high effort', 'replan', 'claude', 0, 'LLM=opus\nPROVIDER=anthropic\nEFFORT=high\nMAX_TURNS=120\n'],
+  ['retrospective on Claude Code: opus at high effort', 'retro', 'claude', 0, 'LLM=opus\nPROVIDER=anthropic\nEFFORT=high\nMAX_TURNS=120\n'],
+  ['conflict on opencode: the DeepInfra model at high effort', 'conflict', 'opencode', 0, 'LLM=deepseek-ai/DeepSeek-V4.1-Flash-1214\nPROVIDER=deepinfra\nEFFORT=high\nMAX_TURNS=120\n'],
   ['replan on opencode: no row, nothing printed', 'replan', 'opencode', 2, ''],
   ['unknown agent: no row, nothing printed', 'run', 'other', 2, ''],
   ['unknown mode: no row, nothing printed', 'fix', 'claude', 2, ''],
@@ -1110,10 +1143,6 @@ for (const [name, mode, agent, status, printed] of AGENT_TABLE_CASES) {
 }
 expectEqual('prepare step: reads the agent table into the environment of the later steps',
   prepareStep.includes('node scripts/sprint-controller.js --agent-table "$MODE" "$AGENT" >> "$GITHUB_ENV"'), true);
-const agentSession = fs.readFileSync(path.join(__dirname, 'agent-session.sh'), 'utf8');
-// The text of the agent session script's function of that name, from its
-// first line to its closing brace, or an empty string.
-const sessionFunction = (name) => (new RegExp(`^${name}\\(\\) \\{\\n[\\s\\S]*?\\n\\}$`, 'm').exec(agentSession) || [''])[0];
 expectEqual('Claude Code run command: passes the model and the effort', sessionFunction('run_claude').includes('--model "$LLM" --effort "$EFFORT"'), true);
 
 // ## opencode setup of a sprint session
@@ -1123,7 +1152,7 @@ expectEqual('Claude Code run command: passes the model and the effort', sessionF
 // written file before it lists it as the configuration opencode loaded, and
 // the install step's exit status.
 const ROOT = path.join(__dirname, '..');
-const installOpencode = workflowStep('Install opencode');
+const installOpencode = workflowStep('Install the agent');
 if (!installOpencode) {
   fail('session workflow install step: found', 'no step of that name with a run script');
 } else {
@@ -1166,7 +1195,7 @@ expectEqual('opencode run command: selects that model', sessionFunction('run_ope
 // later session.
 const protectedList = /PROTECTED=\(([^)]*)\)/.exec(publishStep || '');
 const protectedPaths = protectedList ? protectedList[1].trim().split(/\s+/) : [];
-for (const p of ['.claude/', '.agents/', '.agent/', 'opencode.json', 'opencode.jsonc', '.opencode/', 'scripts/agent-session.sh', 'scripts/commit-to-branch.sh']) {
+for (const p of ['.claude/', '.agents/', '.agent/', 'opencode.json', 'opencode.jsonc', '.opencode/', 'scripts/agent-session.sh', 'scripts/commit-to-branch.sh', 'scripts/benchmark.js']) {
   expectEqual(`publish step: ${p} protected`, protectedPaths.includes(p), true);
 }
 

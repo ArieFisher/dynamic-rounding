@@ -60,6 +60,9 @@ jobs:
       - name: Self-test the sprint controller
         run: node scripts/sprint-controller-test.js
 
+      - name: Self-test the benchmark steps
+        run: node scripts/benchmark-test.js
+
       - name: Gate files changed by this pull request
         if: github.event_name == 'pull_request'
         run: scripts/check-files.sh --range "$BASE_SHA" "$HEAD_SHA"

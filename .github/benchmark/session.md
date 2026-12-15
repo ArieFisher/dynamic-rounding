@@ -1,0 +1,8 @@
+Run the skill `{{skill}}`: read `.agents/skills/{{skill}}/SKILL.md` and follow it on these files: {{files}}.
+
+This session is one session of a benchmark, which runs the same skill on the same files on several agents and LLMs and compares the results. These rules override the skill:
+
+1. Do not push, open a pull request, or open, comment on, or edit a GitHub issue. Skip each step of the skill that does. Write each issue the skill would open as a draft in the output file.
+2. No one reads chat, and no one answers questions: run to the end without asking.
+3. As your last action, write everything the skill would reply in chat to the output file `{{out}}/output.md`, in markdown. Also put in it: the agent and LLM you ran on; each commit's identifier and subject; each review's verdict and findings; the test suites you ran and their results; each issue draft; and each step of the skill you could not follow as written, with the reason. If the run fails, still write the file, with what you finished and what failed.
+4. If your agent cannot start a subagent of the type or LLM the skill names, start the nearest subagent your agent offers, and say so in the output file.
