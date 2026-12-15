@@ -355,8 +355,10 @@ const simplify = (text, settings = DR_DEFAULTS) =>
       '[12,345][ref]', '', '[10,000][ref]'],
     ['a reference link whose definition has no target',
       '[12,345][ref]', '[ref]:', '[10,000][ref]'],
+    ['a reference link whose definition title holds an escaped quote',
+      '[12,345][ref] 67,890', '[ref]: /u "a \\" b"', '[12,345][ref] 70,000'],
     ['a link reference definition line is no table cell',
-      '12,345', '[ref]: https://x.test/a "1234567|b"', '10,000'],
+      '12,345', '[ref]: https://x.test/a "b|1234567"', '10,000'],
   ]) {
     const text = lines(
       '| a | b |',
@@ -377,16 +379,21 @@ const simplify = (text, settings = DR_DEFAULTS) =>
     simplify(crlf).split('\r\n')[2], '| x | [12,345][ref] |');
 })();
 
-(function step_boundsAReferenceLabelAt999Characters() {
+(function step_boundsALinkLabelAt999Characters() {
   for (const [name, length, kept] of [
-    ['a 999-character label keeps the link\'s digits', 999, true],
-    ['a 1,000-character label is no link, so its number rounds', 1000, false],
+    ['a 999-character reference label keeps the link\'s digits', 999, true],
+    ['a 1,000-character reference label is no link, so its number rounds', 1000, false],
   ]) {
     const label = 'a'.repeat(length);
     const text = lines('| a | b |', '| --- | --- |', `| x | [12,345][${label}] |`, `[${label}]: x`);
     const expected = kept ? `[12,345][${label}]` : `[10,000][${label}]`;
     eq(`text table step: ${name}`, simplify(text).split('\n')[2], `| x | ${expected} |`);
   }
+  const label = 'a'.repeat(1000);
+  const definition = `[${label}]: https://x.test/a "b|1234567"`;
+  const text = lines('| a | b |', '| --- | --- |', `| x | [12,345][${label}] |`, definition);
+  eq('text table step: a 1,000-character definition label is no definition, so its line is a table row',
+    simplify(text).split('\n')[3], `[${label}]: https://x.test/a "b|1,000,000"`);
 })();
 
 (function step_returnsATextWithNoTableUnchanged() {
