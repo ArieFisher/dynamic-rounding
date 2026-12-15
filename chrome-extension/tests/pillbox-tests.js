@@ -247,7 +247,7 @@
 
     registerDataTable(table);
 
-    buttonEl = appendedToBody.find(e => e._tag === 'button');
+    buttonEl = appendedToBody.find(e => e.tagName === 'BUTTON');
   });
 
   // The button element should have been created and appended to body
@@ -276,14 +276,14 @@
     ariaLabel, 'Simplify table');
 
   // First child of button must be span.dr-ext-table-pillbox-dot
-  const dotEl = buttonEl ? buttonEl._children[0] : null;
+  const dotEl = buttonEl ? buttonEl.children[0] : null;
   eq('table-pillbox: button first child is <span class="dr-ext-table-pillbox-dot">',
-    dotEl ? (dotEl._tag === 'span' && dotEl.className === 'dr-ext-table-pillbox-dot') : false, true);
+    dotEl ? (dotEl.tagName === 'SPAN' && dotEl.className === 'dr-ext-table-pillbox-dot') : false, true);
 
   // First child of the dot must be span.dr-ext-table-pillbox-knob
-  const knobEl = dotEl ? dotEl._children[0] : null;
+  const knobEl = dotEl ? dotEl.children[0] : null;
   eq('table-pillbox: dot first child is <span class="dr-ext-table-pillbox-knob">',
-    knobEl ? (knobEl._tag === 'span' && knobEl.className === 'dr-ext-table-pillbox-knob') : false, true);
+    knobEl ? (knobEl.tagName === 'SPAN' && knobEl.className === 'dr-ext-table-pillbox-knob') : false, true);
 
   // tablePillboxes must now contain this table
   eq('table-pillbox: a registered data table has a table pillbox entry',
@@ -489,7 +489,7 @@
 
     registerDataTable(table);
 
-    buttonEl = appendedToBody.find(e => e._tag === 'button');
+    buttonEl = appendedToBody.find(e => e.tagName === 'BUTTON');
   });
 
   // Simulate pointerdown with mouse type
@@ -542,7 +542,7 @@
       table._cells[0].classList.add('dr-ext-rounded');
 
       registerDataTable(table);
-      const buttonEl = appendedToBody.find((e) => e._tag === 'button');
+      const buttonEl = appendedToBody.find((e) => e.tagName === 'BUTTON');
       buttonEl.dispatchEvent({ type: 'pointerdown', pointerType: 'mouse', stopPropagation() {} });
       (buttonEl._listeners.click || []).forEach((fn) => fn({ stopPropagation() {}, type: 'click' }));
       eq('unrestorable cell table pillbox: a press publishes intent:toggleTable for the table',
@@ -1087,7 +1087,7 @@ const PLACEMENT_TABLE_RECT = { top: 200, bottom: 500, left: 100, right: 900, wid
 
     registerDataTable(table);
 
-    buttonEl = appendedToBody.find(e => e._tag === 'button');
+    buttonEl = appendedToBody.find(e => e.tagName === 'BUTTON');
   });
 
   // Initial state: aria-pressed='false'
@@ -1124,7 +1124,7 @@ const PLACEMENT_TABLE_RECT = { top: 200, bottom: 500, left: 100, right: 900, wid
     ]);
     registerDataTable(t);
 
-    buttonEl = appendedToBody.find(e => e._tag === 'button');
+    buttonEl = appendedToBody.find(e => e.tagName === 'BUTTON');
   });
 
   // Pre-condition: not expanded, aria-pressed='false'
@@ -1171,7 +1171,7 @@ const PLACEMENT_TABLE_RECT = { top: 200, bottom: 500, left: 100, right: 900, wid
 
     registerDataTable(t);
 
-    buttonEl = appendedToBody.find(e => e._tag === 'button');
+    buttonEl = appendedToBody.find(e => e.tagName === 'BUTTON');
   });
 
   // Suppress timers
@@ -1219,7 +1219,7 @@ const PLACEMENT_TABLE_RECT = { top: 200, bottom: 500, left: 100, right: 900, wid
 
     registerDataTable(t);
 
-    buttonEl = appendedToBody.find(e => e._tag === 'button');
+    buttonEl = appendedToBody.find(e => e.tagName === 'BUTTON');
   });
 
   const origSetTimeout = global.setTimeout;
@@ -1257,7 +1257,7 @@ const PLACEMENT_TABLE_RECT = { top: 200, bottom: 500, left: 100, right: 900, wid
 
     registerDataTable(t);
 
-    buttonEl = appendedToBody.find(e => e._tag === 'button');
+    buttonEl = appendedToBody.find(e => e.tagName === 'BUTTON');
   });
 
   // Capture the scheduled timeout callback
@@ -1327,7 +1327,7 @@ const PLACEMENT_TABLE_RECT = { top: 200, bottom: 500, left: 100, right: 900, wid
 
       registerDataTable(t);
 
-      buttonEl = appendedToBody.find(e => e._tag === 'button');
+      buttonEl = appendedToBody.find(e => e.tagName === 'BUTTON');
     });
     global.document.addEventListener = origDocAddListener;
     buttonEl.classList.add('expanded');

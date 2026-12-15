@@ -3490,7 +3490,7 @@ function everyRowRead(kind, largeIn) {
       sentMessages.some((m) => m.topic === 'state:rangeOk' || m.topic === 'state:rangeError'), true);
 
     // --- Scenario C: the table pillbox redraw on fresh and simplified tables. ---
-    const pillboxStub = makeMockButton();
+    const pillboxStub = makeTablePillboxButton();
     global.__ri2_tablePillboxes.set(pillboxCaseTable, pillboxStub);
     global.__ri2_redrawTablePillbox(pillboxCaseTable);
     eq('re-injection table pillbox: an unrounded table renders off',
