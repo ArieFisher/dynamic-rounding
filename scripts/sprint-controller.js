@@ -169,14 +169,16 @@ const MODES = ['run', 'retry', 'conflict', 'replan', 'retro'];
 // workflow reads a session's LLM, provider, and effort from its row, and the
 // sprint dashboard's caption shows each row. llm is the name the agent's
 // command takes; for opencode, opencode.json defines it under the provider.
+// providerName is the provider's own spelling of its name, which the
+// benchmark report shows.
 // Claude Code's command-line help, read on 2026-12-11, takes the alias opus
 // for the newest Opus model and lists the effort values low, medium, high,
 // xhigh, and max. DeepInfra's reasoning documentation lists high among its
 // effort values.
 const AGENT_TABLE = [
-  { agent: 'claude', name: 'Claude Code', work: 'coding', llm: 'opus', provider: 'anthropic', effort: 'medium' },
-  { agent: 'claude', name: 'Claude Code', work: 'planning', llm: 'opus', provider: 'anthropic', effort: 'high' },
-  { agent: 'opencode', name: 'opencode', work: 'coding', llm: 'deepseek-ai/DeepSeek-V4.1-Flash-1214', provider: 'deepinfra', effort: 'high' },
+  { agent: 'claude', name: 'Claude Code', work: 'coding', llm: 'opus', provider: 'anthropic', providerName: 'Anthropic', effort: 'medium' },
+  { agent: 'claude', name: 'Claude Code', work: 'planning', llm: 'opus', provider: 'anthropic', providerName: 'Anthropic', effort: 'high' },
+  { agent: 'opencode', name: 'opencode', work: 'coding', llm: 'deepseek-ai/DeepSeek-V4.1-Flash-1214', provider: 'deepinfra', providerName: 'DeepInfra', effort: 'high' },
 ];
 const AGENTS = [...new Set(AGENT_TABLE.map((row) => row.agent))];
 const workOf = (mode) => (['replan', 'retro'].includes(mode) ? 'planning' : 'coding');
@@ -326,11 +328,12 @@ const count = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const MODEL_NAME = /^(?![Ww][Ww][Ww]\.)(?!.*:\/\/)[A-Za-z0-9._/:-]{1,100}$/;
 const MAX_MODELS = 5;
 const EFFORTS = ['none', 'low', 'medium', 'high', 'xhigh', 'max'];
+// The model names in session stats that MODEL_NAME admits.
+const reportedModels = (stats) => (stats && Array.isArray(stats.models) ? stats.models : []).filter((m) => typeof m === 'string' && MODEL_NAME.test(m));
 function sessionLine(stats, mode) {
   const valid = stats && Number.isInteger(stats.num_turns) && Number.isFinite(stats.duration_ms) && stats.duration_ms >= 0;
   if (!valid || !MODES.includes(mode)) return null;
-  const models = (Array.isArray(stats.models) ? stats.models : [])
-    .filter((m) => typeof m === 'string' && MODEL_NAME.test(m)).slice(0, MAX_MODELS).map((m) => `\`${m}\``);
+  const models = reportedModels(stats).slice(0, MAX_MODELS).map((m) => `\`${m}\``);
   const effort = EFFORTS.includes(stats.effort) ? ` at ${stats.effort} effort` : '';
   const ran = models.length ? `, on ${models.join(', ')}${effort}` : '';
   return `Sprint session in ${mode} mode: ${count(stats.num_turns, 'turn')}, ${durationText(stats.duration_ms)}${ran}${capText(stats)}.`;
@@ -1241,4 +1244,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { decide, act, DASHBOARD_FILLS, elapsedText, durationText, capText, readSessionStats, agentRow, TURN_CAP, EFFORTS, pullOf, halt, activeSprints, sprintIssue, readHalts, checkNewSprint, manualTests, parseRunTitle, mergedSince, readOpen, noChangeLine, parseNoChange, readNoChange, postNoChange, planChangeAction, sessionRuns, recentRunTries, planChangeTasks, fiveHourReset, usageLimitBody, readUsageLimit, sessionLine, retroContext, PageFull, CAPS, AGENTS, AGENT_TABLE };
+module.exports = { decide, act, DASHBOARD_FILLS, elapsedText, durationText, capText, readSessionStats, reportedModels, agentRow, TURN_CAP, EFFORTS, pullOf, halt, activeSprints, sprintIssue, readHalts, checkNewSprint, manualTests, parseRunTitle, mergedSince, readOpen, noChangeLine, parseNoChange, readNoChange, postNoChange, planChangeAction, sessionRuns, recentRunTries, planChangeTasks, fiveHourReset, usageLimitBody, readUsageLimit, sessionLine, retroContext, PageFull, CAPS, AGENTS, AGENT_TABLE };

@@ -215,7 +215,18 @@ jobs:
         continue-on-error: true
         env:
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-        run: bash scripts/agent-session.sh reply "$RUNNER_TEMP/compare-prompt.md" "$COMPARISON/comparison.md"
+        # The report holds the figures, a blank line that ends their last
+        # table, then the reply, or a line saying there is none, so a failed
+        # comparison still leaves the figures in the report.
+        run: |
+          status=0
+          bash scripts/agent-session.sh reply "$RUNNER_TEMP/compare-prompt.md" "$RUNNER_TEMP/reply.md" || status=$?
+          {
+            cat "$COMPARISON/figures.md"
+            echo
+            if [ -s "$RUNNER_TEMP/reply.md" ]; then cat "$RUNNER_TEMP/reply.md"; else echo "The comparison step wrote no comparison."; fi
+          } > "$COMPARISON/comparison.md"
+          exit "$status"
 
       - name: Check the comparison's files
         id: check

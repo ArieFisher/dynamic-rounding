@@ -2,7 +2,7 @@
 /**
  * The steps of the benchmark workflow that read no network: the sessions a
  * benchmark runs, the prompt of each session and of the comparison, and the
- * figures table.
+ * figures.
  *
  * A benchmark runs one skill on a list of files RUNS_EACH times for each of
  * its two runs inputs, every session on its own runner. A runs input holds
@@ -20,16 +20,19 @@
  *     JSON>, for GITHUB_OUTPUT. Fails on a skill with no SKILL.md, a file
  *     outside the repository or missing, a runs input with an unknown agent,
  *     a missing LLM or one that is not one word, an unknown effort, or more
- *     than three parts, or more than MAX_SESSIONS sessions.
+ *     than three parts.
  *   benchmark.js --prompt OUT
  *     Prints the session prompt for SKILL and FILES, with OUT as its output
  *     folder.
  *   benchmark.js --figures DIR
  *   benchmark.js --compare DIR
- *     Print the figures table, or the comparison prompt: the instructions,
- *     the figures table, and each session's output and changes, each cut at
- *     PART_BYTES. DIR holds one folder per session that uploaded its files;
- *     MATRIX, the plan's sessions, adds a row for each session that did not.
+ *     Print the figures: the cost and benefit tables, one column for each
+ *     combination of agent, LLM, provider, effort, and subagent effort, then
+ *     one row for each session. Or print the comparison prompt: the
+ *     instructions, the figures, and each session's output and changes, each
+ *     cut at PART_BYTES. DIR holds one folder per session that uploaded its
+ *     files; MATRIX, the plan's sessions, adds a row for each session that
+ *     did not.
  * Exits 0 on success and 2 when it cannot run.
  * Node standard library only.
  */
@@ -39,27 +42,26 @@
 const fs = require('fs');
 const path = require('path');
 const { CannotRun } = require('./sprint-plan.js');
-const { AGENTS, EFFORTS, TURN_CAP, agentRow, readSessionStats, durationText, capText } = require('./sprint-controller.js');
+const { AGENTS, EFFORTS, TURN_CAP, agentRow, readSessionStats, reportedModels, durationText, capText } = require('./sprint-controller.js');
 
 const ROOT = path.join(__dirname, '..');
 const TEMPLATES = path.join(ROOT, '.github', 'benchmark');
 
-// 8 sessions: each session of the refactor skill on one file took about 10
-// minutes and 8 million tokens on Claude Code in two local runs on
-// 2026-12-15 (estimate). The sessions run at once, so each session adds
-// tokens, not time: 8 keeps one benchmark near 64 million tokens, within a
-// usage window.
-const MAX_SESSIONS = 8;
-// 3 sessions for each runs input: one setup's results vary from run to run,
+// 3 sessions for each runs input: one combination's results vary from run to run,
 // and the repeats show how far, so a gap between the two runs inputs can be
-// told from that variation.
+// told from that variation. The two runs inputs make 6 sessions, the most one
+// benchmark runs: each session of the refactor skill on one file took about
+// 10 minutes and 8 million tokens on Claude Code in two local runs on
+// 2026-12-15 (estimate). The sessions run at once, so each session adds
+// tokens, not time: 6 keeps one benchmark near 48 million tokens, within a
+// usage window.
 const RUNS_EACH = 3;
 const RUNS_INPUTS = ['RUNS_1', 'RUNS_2'];
 // Claude Code takes no 'none' effort; its command-line help, read on
 // 2026-12-15, lists the other five.
 const BENCHMARK_EFFORTS = EFFORTS.filter((e) => e !== 'none');
 // The most bytes of each session's output and of its changes the comparison
-// prompt holds: 8 sessions of two parts each stay near 640,000 bytes, under
+// prompt holds: 6 sessions of two parts each stay near 480,000 bytes, under
 // the comparison LLM's context (estimate: 4 bytes a token for prose, fewer
 // for code).
 const PART_BYTES = 40000;
@@ -72,7 +74,7 @@ const words = (text) => (text || '').trim().split(/\s+/).filter(Boolean);
 // The LLM stays as typed, since it must match the provider's own name, and is
 // not checked against a list: a session on an LLM its agent's provider does
 // not serve fails at its first request. It must be one word of letters,
-// digits, and . _ / : [ ] -, so it cannot break the figures table's markdown.
+// digits, and . _ / : [ ] -, so it cannot break the figures' markdown tables.
 const squeeze = (text) => text.replace(/[\s_-]+/g, '').toLowerCase();
 function runsInput(name, text) {
   const parts = (text || '').split(',').map((part) => part.trim());
@@ -100,7 +102,6 @@ function plan(env) {
   }
   const runs = RUNS_INPUTS.map((name) => runsInput(name, env[name]));
   const sessions = runs.flatMap((run) => Array(RUNS_EACH).fill(run)).map((run, i) => ({ index: i + 1, ...run }));
-  if (sessions.length > MAX_SESSIONS) throw new CannotRun(`${sessions.length} sessions; a benchmark runs at most ${MAX_SESSIONS}`);
   const compare = agentRow('planning', 'claude');
   return { skill, max_turns: TURN_CAP, compare_llm: compare.llm, compare_effort: compare.effort, matrix: sessions };
 }
@@ -140,8 +141,8 @@ function sessionsIn(dir, matrix) {
 }
 
 // opencode's usage statistics: the first object, depth first, with a numeric
-// input and output count. The shape is not yet checked in a run, so a shape
-// this does not match shows as unread.
+// input and output count. A run on 2026-12-15 held this shape; a shape this
+// does not match shows as unread.
 function findTokens(value) {
   if (!value || typeof value !== 'object') return null;
   if (Number.isFinite(value.input) && Number.isFinite(value.output)) {
@@ -166,19 +167,123 @@ function tokensOf(usage) {
   return { input: sum('inputTokens'), output: sum('outputTokens'), cache_read: sum('cacheReadInputTokens'), cache_write: sum('cacheCreationInputTokens') };
 }
 
-const number = (n) => (Number.isFinite(n) ? Math.round(n).toLocaleString('en-US') : 'unread');
+// The session's cost at its provider's list prices, as its agent reports it.
+function costOf(usage) {
+  if (!usage) return null;
+  if (usage.agent === 'opencode') return Number.isFinite(usage.stats && usage.stats.cost) ? usage.stats.cost : null;
+  const costs = Object.values(usage.modelUsage || {}).map((m) => m.costUSD).filter(Number.isFinite);
+  return costs.length ? costs.reduce((total, c) => total + c, 0) : null;
+}
+
+// The last findings line the session prompt asks for, as counts.
+function findingsOf(output) {
+  const lines = [...(output || '').matchAll(/^Findings: A (\d+), B (\d+)[ \t]*$/gm)];
+  if (!lines.length) return { a: null, b: null };
+  const [, a, b] = lines.at(-1);
+  return { a: Number(a), b: Number(b) };
+}
+
+// The rounding of the cost and benefit tables: a time under a minute to 5
+// seconds and a longer one to 30 seconds, a cost under $1 to 5 cents and a
+// larger one to 50 cents, a count of findings to a half. The average rounds
+// to the nearest step, and a value halfway between two steps rounds down. The
+// spread is the largest distance of one session's value from the average, and
+// rounds up, in the average's step, so the range a cell shows holds every
+// session's value, give or take half a step.
+const minutesText = (seconds) => `${Math.round((seconds / 60) * 100) / 100} min`;
+const MEASURES = {
+  time: { step: (s) => (s < 60 ? 5 : 30), text: (s, mean) => (mean < 60 ? `${Math.round(s)} s` : minutesText(s)) },
+  cost: { step: (d) => (d < 1 ? 0.05 : 0.5), text: (d) => `$${d.toFixed(2)}` },
+  count: { step: () => 0.5, text: (n) => String(n) },
+};
+
+function spread(values, measureName) {
+  const measure = MEASURES[measureName];
+  const read = values.filter(Number.isFinite);
+  if (!read.length) return 'unread';
+  const mean = read.reduce((total, v) => total + v, 0) / read.length;
+  const step = measure.step(mean);
+  const average = Math.ceil(mean / step - 0.5 - 1e-9) * step;
+  const distance = Math.ceil(Math.max(...read.map((v) => Math.abs(v - mean))) / step - 1e-9) * step;
+  const shown = distance ? `${measure.text(average, mean)} ± ${measure.text(distance, mean)}` : measure.text(average, mean);
+  return read.length < values.length ? `${shown} (${read.length} of ${values.length} sessions read)` : shown;
+}
+
+// The display name of a model ID's last path part: a Claude ID as its family
+// and version without a date, any other ID with spaces for hyphens, and the
+// first letter in capitals.
+function modelName(id) {
+  const last = id.split('/').pop();
+  const claude = /^claude-([a-z]+)-(\d+)(?:-(\d{1,2}))?(?:-\d{8})?$/.exec(last);
+  const name = claude ? `${claude[1]} ${claude[2]}${claude[3] ? `.${claude[3]}` : ''}` : last.replace(/[-_]+/g, ' ');
+  return name.charAt(0).toUpperCase() + name.slice(1);
+}
+
+// The display name of the model a session's runs input chose: of the models
+// the session reports, the one whose ID holds the runs input's LLM, since
+// the report also lists each model its subagents ran on, in name order. With
+// no such report, the runs input's LLM.
+const sessionModel = (stats, meta) => modelName(reportedModels(stats).find((id) => id.includes(meta.llm)) || meta.llm);
+
+function sessionFigures({ meta, path: p }) {
+  const stats = (p && readSessionStats(p)) || {};
+  const usage = p && readJson(path.join(p, 'usage.json'));
+  return {
+    meta, stats, tokens: tokensOf(usage) || {}, cost: costOf(usage), ...findingsOf(p && readText(path.join(p, 'output.md'))),
+    model: sessionModel(stats, meta), tableRow: agentRow('coding', meta.agent),
+  };
+}
+
+// The name of a combination comes from its first session's model. It shows
+// the subagent effort when the subagents run at their default, so two
+// combinations share a name only when their LLMs are one model typed two ways
+// ("opus" and "claude-opus-5-5").
+function combinations(rows) {
+  const byKey = new Map();
+  for (const row of rows) {
+    const { agent, llm, provider, effort, subagent_effort: subagentEffort } = row.meta;
+    const key = JSON.stringify([agent, llm, provider, effort, subagentEffort]);
+    const efforts = subagentEffort ? effort : `${effort}, subagents at default`;
+    if (!byKey.has(key)) byKey.set(key, { name: `${row.tableRow.name} · ${row.model} (${row.tableRow.providerName}) · ${efforts}`, rows: [] });
+    byKey.get(key).rows.push(row);
+  }
+  return [...byKey.values()];
+}
+
+const orUnread = (value, text) => (Number.isFinite(value) ? text(value) : 'unread');
+const number = (n) => orUnread(n, (v) => Math.round(v).toLocaleString('en-US'));
+const markdownTable = (header, rows) => [`| ${header.join(' | ')} |`, `|${' --- |'.repeat(header.length)}`, ...rows.map((cells) => `| ${cells.join(' | ')} |`)];
+
+// A session's new input tokens: the input tokens its provider did not read
+// from its cache, which is its input plus its cache writes. Claude Code counts
+// text it caches as a cache write. DeepInfra reports no cache writes, as its
+// prompt caching documentation, read on 2026-12-15, states, and opencode's
+// statistics leave cache reads out of input, as a run on 2026-12-15 showed
+// (489,754 input beside 13,037,568 cache read). So the sum means the same on
+// either agent, and the report shows it in place of the two raw counts. Text
+// sent again after its cache entry expires counts again, so a gap in this
+// figure can come from cache misses as well as from more text.
+const newInput = (tokens) => (Number.isFinite(tokens.input) ? tokens.input + (tokens.cache_write || 0) : null);
 
 function figures(sessions) {
-  const rows = sessions.map(({ meta, path: p }) => {
-    const stats = (p && readSessionStats(p)) || {};
-    const tokens = (p && tokensOf(readJson(path.join(p, 'usage.json')))) || {};
-    const time = Number.isFinite(stats.duration_ms) ? durationText(stats.duration_ms) : 'unread';
-    const turns = Number.isInteger(stats.num_turns) ? `${stats.num_turns}${capText(stats)}` : 'unread';
-    return `| ${meta.index} | ${meta.agent} | \`${meta.provider}/${meta.llm}\` | ${meta.effort} | ${meta.subagent_effort || 'default'} | `
-      + `${time} | ${turns} | ${number(tokens.input)} | ${number(tokens.output)} | ${number(tokens.cache_read)} | ${number(tokens.cache_write)} |`;
-  });
-  return ['| Session | Agent | LLM | Effort | Subagent effort | Time | Turns | Input tokens | Output tokens | Cache read | Cache write |',
-    '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |', ...rows, ''].join('\n');
+  const rows = sessions.map(sessionFigures);
+  const groups = combinations(rows);
+  const summary = (lines) => markdownTable(['', ...groups.map((g) => g.name)],
+    lines.map(([label, measure, value]) => [label, ...groups.map((g) => spread(g.rows.map(value), measure))]));
+  const sessionRows = rows.map(({ meta, stats, tokens, cost, a, b, model, tableRow }) => [
+    meta.index, tableRow.name, model, tableRow.providerName, meta.effort, meta.subagent_effort || 'default',
+    orUnread(stats.duration_ms, durationText), Number.isInteger(stats.num_turns) ? `${stats.num_turns}${capText(stats)}` : 'unread',
+    orUnread(cost, MEASURES.cost.text), orUnread(a, (v) => `${v} / ${b}`),
+    number(newInput(tokens)), number(tokens.output), number(tokens.cache_read),
+  ]);
+  return ['## Cost', '', ...summary([
+    ['Time', 'time', (r) => r.stats.duration_ms / 1000],
+    ['Cost at list prices', 'cost', (r) => r.cost],
+  ]), '', '## Benefit', '', ...summary([
+    ['A findings (no decision needed)', 'count', (r) => r.a],
+    ['B findings (decisions for the product manager)', 'count', (r) => r.b],
+  ]), '', '## Sessions', '', ...markdownTable(['Session', 'Agent', 'LLM', 'Provider', 'Effort', 'Subagent effort', 'Time', 'Turns', 'Cost',
+    'A / B findings', 'New input tokens', 'Output tokens', 'Cache read'], sessionRows), ''].join('\n');
 }
 
 function cut(text) {
@@ -218,4 +323,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { plan, planLines, sessionPrompt, sessionsIn, figures, comparePrompt, tokensOf, RUNS_EACH, PART_BYTES };
+module.exports = { plan, planLines, sessionPrompt, sessionsIn, figures, comparePrompt, tokensOf, costOf, findingsOf, spread, modelName, sessionModel, RUNS_EACH, PART_BYTES };
