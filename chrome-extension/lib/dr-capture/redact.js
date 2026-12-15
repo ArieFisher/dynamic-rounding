@@ -84,7 +84,7 @@ const REDACTED_HOST_LIMIT = 253;
 const REDACTED_HOST_PATTERN = /^(?:[a-z0-9-]+\.)*[a-z0-9-]+$|^\[[0-9a-f:.]+\]$/;
 
 const REDACTION_SHAPE = /* redaction-shape:begin */ {
-  "shapeVersion": 8,
+  "shapeVersion": 9,
   "records": {
     "box": { "fields": {
       "top": "number", "left": "number", "width": "number", "height": "number"
@@ -119,6 +119,11 @@ const REDACTION_SHAPE = /* redaction-shape:begin */ {
       "tableBox": "box",
       "chain": { "list": "clipBox" },
       "chainCut": "boolean"
+    } },
+    "metrics": { "fields": {
+      "roundingError": "number",
+      "distinctValues": { "fields": { "original": "number", "simplified": "number" } },
+      "significantDigits": { "fields": { "original": "number", "simplified": "number" } }
     } },
     "tag": { "words": [
       "table", "caption", "colgroup", "col", "thead", "tbody", "tfoot", "tr", "th", "td",
@@ -174,6 +179,7 @@ const REDACTION_SHAPE = /* redaction-shape:begin */ {
       "kind": { "words": ["native", "grid"] },
       "settings": "settings",
       "maxMagnitude": "number",
+      "metricsRecord": "metrics",
       "rowCount": "number",
       "columnCount": "number",
       "cells": { "list": "cell" },

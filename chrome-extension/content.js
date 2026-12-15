@@ -552,14 +552,24 @@ function readDataset(table, settings) {
   };
 }
 
+// The table's dataset and its metrics record under the table's own settings,
+// not the shipped defaults: otherwise the lens preview and the table disagree
+// under a starting lens, a lens control change, or a switch. One
+// classification pass with nothing written serves the lens preview, the
+// capture, and the lens choice.
+function readDatasetMetrics(table) {
+  const settings = DR_MODEL.getTableSettings(table);
+  const { stretches, maxMag } = readDataset(table, settings);
+  const rounding = resolveRoundingSettings(settings);
+  return { stretches, maxMag, rounding, lensMetrics: lensMetricsForPass(stretches, maxMag, rounding) };
+}
+
 // The lens choice (docs/sprint-plans/lens-metrics-foundation/sprint.md holds
 // the rule): the metrics record with both offsets at -0.5 beside the one with
 // both at -0.25, compared by the rule in lib/dr-number/metrics.js. An empty
 // dataset keeps -0.5.
 function chooseStartingLens(table) {
-  const settings = DR_MODEL.getTableSettings(table);
-  const { stretches, maxMag } = readDataset(table, settings);
-  const { numTop } = resolveRoundingSettings(settings);
+  const { stretches, maxMag, rounding: { numTop } } = readDatasetMetrics(table);
   const metricsAt = (offset) =>
     lensMetricsForPass(stretches, maxMag, { offsetTop: offset, offsetOther: offset, numTop });
   const coarse = metricsAt(-0.5);
@@ -572,13 +582,7 @@ function chooseStartingLens(table) {
 // preview shows the offset_top and offset_other split that roundValueSetAware
 // applies to the table.
 function extractPreviewSamples(table) {
-  // The table's own settings, not the shipped defaults: otherwise the lens
-  // preview and the table disagree under a starting lens, a lens control
-  // change, or a switch.
-  const liveSettings = DR_MODEL.getTableSettings(table);
-  const { stretches, maxMag } = readDataset(table, liveSettings);
-  const rounding = resolveRoundingSettings(liveSettings);
-  const metrics = lensMetricsForPass(stretches, maxMag, rounding);
+  const { stretches, maxMag, rounding, lensMetrics: metrics } = readDatasetMetrics(table);
   const pool = previewPool(stretches);
   if (pool.length === 0) {
     return { samples: { top: [], other: [] }, maxMag: null, lensMetrics: metrics };
@@ -643,14 +647,19 @@ function readViewport() {
 
 // The subject as the serializer reads it (lib/dr-capture/state.js), plus what
 // only this context holds: the page's own address and the window's size and
-// scroll offset.
+// scroll offset. The subject's metrics record comes from the dataset read and
+// the metrics build the redraw read uses, under the subject's own settings, so
+// a capture holds no second way to build the pairs.
 function readCaptureState(subject) {
   return Object.assign({
     page: {
       url: typeof location !== 'undefined' ? location.href : null,
       viewport: readViewport(),
     },
-  }, DR_CAPTURE.collectCaptureState(subject, { placementFor: readTablePillboxPlacement }));
+  }, DR_CAPTURE.collectCaptureState(subject, {
+    placementFor: readTablePillboxPlacement,
+    metricsFor: (table) => readDatasetMetrics(table).lensMetrics,
+  }));
 }
 
 // A capture's subject is a registered table. For a table the page removed,
