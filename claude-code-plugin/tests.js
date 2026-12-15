@@ -371,6 +371,10 @@ const simplify = (text, settings = DR_DEFAULTS) =>
       eq(`text table step: ${name}, and the definition line stays as written`, written[4], definition);
     }
   }
+  const crlf = lines('| a | b |', '| --- | --- |', '| x | [12,345][ref] |', '[ref]: x', 'After.')
+    .replaceAll('\n', '\r\n');
+  eq('text table step: a definition line that ends in a carriage return defines its label',
+    simplify(crlf).split('\r\n')[2], '| x | [12,345][ref] |');
 })();
 
 (function step_boundsAReferenceLabelAt999Characters() {

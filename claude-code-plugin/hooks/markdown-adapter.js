@@ -32,7 +32,7 @@ const LABEL_LIMIT = 999;
 const labelKey = (label) => label.trim().replace(/\s+/g, ' ').toLowerCase();
 
 const definitionLabel = (line) => {
-  const match = DEFINITION_LINE.exec(line);
+  const match = DEFINITION_LINE.exec(line.trimEnd());
   if (match === null || match[1].length > LABEL_LIMIT) return null;
   return labelKey(match[1]);
 };
