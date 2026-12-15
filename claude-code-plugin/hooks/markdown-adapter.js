@@ -23,7 +23,7 @@ const SEPARATOR_ROW = /^(?=.*\|)\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?$/;
 // A link reference definition line: a label, a colon, a target, and an optional
 // quoted title. It defines its label for the whole reply block and is no table
 // cell.
-const DEFINITION_LINE = /^ {0,3}\[((?:[^\\[\]]|\\.)+)\]:[ \t]*(?:<(?:\\.|[^<>\n])*>|(?:\\.|[^\s])+)(?:[ \t]+(?:"(?:\\.|[^"\n])*"|'(?:\\.|[^'\n])*'|\((?:\\.|[^)\n])*\)))?[ \t]*$/;
+const DEFINITION_LINE = /^ {0,3}\[((?:[^\\[\]]|\\.)+)\]:[ \t]*(?:<(?:\\.|[^<>\n])*>|\S+)(?:[ \t]+(?:"(?:\\.|[^"\n])*"|'(?:\\.|[^'\n])*'|\((?:\\.|[^)\n])*\)))?[ \t]*$/;
 
 // A link label holds at most 999 characters, as markdown reads it.
 const LABEL_LIMIT = 999;

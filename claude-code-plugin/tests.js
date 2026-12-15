@@ -357,6 +357,8 @@ const simplify = (text, settings = DR_DEFAULTS) =>
       '[12,345][ref]', '[ref]:', '[10,000][ref]'],
     ['a reference link whose definition title holds an escaped quote',
       '[12,345][ref] 67,890', '[ref]: /u "a \\" b"', '[12,345][ref] 70,000'],
+    ['a reference link whose definition target holds a space',
+      '[12,345][ref]', '[ref]: a\\ b', '[10,000][ref]'],
     ['a link reference definition line is no table cell',
       '12,345', '[ref]: https://x.test/a "b|1234567"', '10,000'],
   ]) {
