@@ -42,23 +42,23 @@ const session = (index, agent, effort = '', llm = coding(agent).llm) => ({
 const repeated = (first, ...args) => Array.from({ length: RUNS_EACH }, (_, i) => session(first + i, ...args));
 const base = { SKILL: 'refactor', FILES: 'chrome-extension/app/model.js', RUNS_1: 'Claude Code, opus, high', RUNS_2: 'opencode, deepseek-ai/DeepSeek-V4.1-Flash-1214, max' };
 const second = 1 + RUNS_EACH;
+// The sessions of each runs input in base.
+const baseClaude = repeated(1, 'claude', 'high', 'opus');
+const baseOpencode = repeated(second, 'opencode', 'max', 'deepseek-ai/DeepSeek-V4.1-Flash-1214');
 
 // ## Sessions a benchmark runs
 // Each row: the inputs, and the sessions, or 'cannot run'.
 const PLAN_CASES = [
-  ['two runs inputs with efforts: each repeated, its sessions and their subagents at its effort', base,
-    [...repeated(1, 'claude', 'high', 'opus'), ...repeated(second, 'opencode', 'max', 'deepseek-ai/DeepSeek-V4.1-Flash-1214')]],
+  ['two runs inputs with efforts: each repeated, its sessions and their subagents at its effort', base, [...baseClaude, ...baseOpencode]],
   ['runs input with no effort: the agent table coding row effort, subagents at their default', { ...base, RUNS_1: 'claude, opus' },
-    [...repeated(1, 'claude', '', 'opus'), ...repeated(second, 'opencode', 'max', 'deepseek-ai/DeepSeek-V4.1-Flash-1214')]],
+    [...repeated(1, 'claude', '', 'opus'), ...baseOpencode]],
   ['agent in any case and spacing, an LLM the agent table does not hold: runs', { ...base, RUNS_1: '  CLAUDE   code ,claude-fable-5-2,medium', RUNS_2: 'OpenCode, deepseek-ai/DeepSeek-V4.1-Flash-1017' },
     [...repeated(1, 'claude', 'medium', 'claude-fable-5-2'), ...repeated(second, 'opencode', '', 'deepseek-ai/DeepSeek-V4.1-Flash-1017')]],
-  ['agent with a hyphen, an underscore, or no space, effort in capitals, LLM in capitals: agent and effort read, LLM as typed',
-    { ...base, RUNS_1: 'claude-code, Opus, HIGH', RUNS_2: 'Open_Code, X, Max' },
+  ['agent with no space or an underscore, effort in capitals, LLM in capitals: agent and effort read, LLM as typed',
+    { ...base, RUNS_1: 'ClaudeCode, Opus, HIGH', RUNS_2: 'Open_Code, X, Max' },
     [...repeated(1, 'claude', 'high', 'Opus'), ...repeated(second, 'opencode', 'max', 'X')]],
-  ['agent written with no space: runs', { ...base, RUNS_1: 'ClaudeCode, opus' },
-    [...repeated(1, 'claude', '', 'opus'), ...repeated(second, 'opencode', 'max', 'deepseek-ai/DeepSeek-V4.1-Flash-1214')]],
-  ['two files: one plan', { ...base, FILES: ' chrome-extension/app/model.js  chrome-extension/app/bus.js ' },
-    [...repeated(1, 'claude', 'high', 'opus'), ...repeated(second, 'opencode', 'max', 'deepseek-ai/DeepSeek-V4.1-Flash-1214')]],
+  ['agent with a hyphen: runs', { ...base, RUNS_1: 'claude-code, opus, high' }, [...baseClaude, ...baseOpencode]],
+  ['two files: one plan', { ...base, FILES: ' chrome-extension/app/model.js  chrome-extension/app/bus.js ' }, [...baseClaude, ...baseOpencode]],
   ['skill with no SKILL.md: cannot run', { ...base, SKILL: 'no-such-skill' }, 'cannot run'],
   ['skill name with a path: cannot run', { ...base, SKILL: '../refactor' }, 'cannot run'],
   ['file that does not exist: cannot run', { ...base, FILES: 'no/such/file.js' }, 'cannot run'],

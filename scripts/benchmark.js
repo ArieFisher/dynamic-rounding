@@ -78,13 +78,12 @@ function runsInput(name, text) {
   const [agentText, llm = ''] = parts;
   const effort = (parts[2] || '').toLowerCase();
   const said = squeeze(agentText);
-  const agent = AGENTS.find((key) => [key, agentRow('coding', key).name].some((n) => squeeze(n) === said));
+  const row = AGENTS.map((key) => agentRow('coding', key)).find((r) => [r.agent, r.name].some((n) => squeeze(n) === said));
   const usage = `${name} is ${JSON.stringify(text || '')}; write "agent, LLM[, effort]"`;
-  if (!agent) throw new CannotRun(`${usage}, with the agent claude or opencode`);
+  if (!row) throw new CannotRun(`${usage}, with the agent one of ${AGENTS.join(', ')}`);
   if (parts.length > 3 || !/^[\w./:[\]-]+$/.test(llm)) throw new CannotRun(usage);
   if (effort && !BENCHMARK_EFFORTS.includes(effort)) throw new CannotRun(`${usage}, with the effort one of ${BENCHMARK_EFFORTS.join(', ')}`);
-  const row = agentRow('coding', agent);
-  return { agent, llm, provider: row.provider, effort: effort || row.effort, subagent_effort: effort };
+  return { agent: row.agent, llm, provider: row.provider, effort: effort || row.effort, subagent_effort: effort };
 }
 
 function plan(env) {
