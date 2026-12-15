@@ -66,9 +66,9 @@ const BENCHMARK_EFFORTS = EFFORTS.filter((e) => e !== 'none');
 // prompt holds, so one long session cannot fill the prompt. At the cap, 10
 // sessions of two parts each make 800,000 bytes, about 200,000 tokens
 // (estimate: 4 bytes a token for prose, fewer for code), which is not checked
-// against the comparison LLM's context; a prompt past it fails the comparison
-// step, and the benchmark report then holds the figures alone. The largest of
-// the three benchmarks of 2026-12-15 held 188,000 bytes after the cut over 6
+// against the comparison LLM's context; when the comparison step fails, the
+// benchmark report holds the figures and a line saying so. The largest of the
+// three benchmarks of 2026-12-15 held 188,000 bytes after the cut over 6
 // sessions, about 313,000 bytes at 10 sessions.
 const PART_BYTES = 40000;
 
