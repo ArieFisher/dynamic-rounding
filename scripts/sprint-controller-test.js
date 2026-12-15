@@ -1178,6 +1178,7 @@ for (const [name, mode, agent, status, printed] of AGENT_TABLE_CASES) {
 expectEqual('prepare step: reads the agent table into the environment of the later steps',
   prepareStep.includes('node scripts/sprint-controller.js --agent-table "$MODE" "$AGENT" >> "$GITHUB_ENV"'), true);
 expectEqual('Claude Code run command: passes the model and the effort', sessionFunction('run_claude').includes('--model "$LLM" --effort "$EFFORT"'), true);
+expectEqual('Claude Code run command: denies the wake-up timer', sessionFunction('run_claude').includes('--disallowedTools ScheduleWakeup'), true);
 
 // ## opencode setup of a sprint session
 // The checkout holds the guard plugin and the provider definitions; the

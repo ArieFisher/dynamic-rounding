@@ -13,7 +13,7 @@ const childProcess = require('child_process');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { plan, planLines, sessionPrompt, sessionsIn, figures, comparePrompt, findingsOf, average, modelName, sessionModel, RUNS_EACH, PART_BYTES } = require('./benchmark.js');
+const { plan, planLines, sessionPrompt, sessionsIn, figures, comparePrompt, findingsOf, averageText, modelName, sessionModel, RUNS_EACH, PART_BYTES } = require('./benchmark.js');
 const { CannotRun } = require('./sprint-plan.js');
 const { TURN_CAP, agentRow } = require('./sprint-controller.js');
 
@@ -137,7 +137,7 @@ const AVERAGE_CASES = [
   ['one session unread: the others, and how many read', [3, null, 4], 'count', '3.5 (2 of 3 sessions read)'],
   ['no session read: unread', [null, undefined], 'count', 'unread'],
 ];
-for (const [name, values, measure, expected] of AVERAGE_CASES) expectEqual(name, average(values, measure), expected);
+for (const [name, values, measure, expected] of AVERAGE_CASES) expectEqual(name, averageText(values, measure), expected);
 
 // ## Figures and comparison prompt
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'benchmark-test-'));

@@ -114,7 +114,9 @@ install_opencode() {
 # ScheduleWakeup pauses the session until its timer fires, even after the
 # work it waits on has ended. No person answers a headless session, and a
 # subagent's reply resumes the session without a timer, so the session runs
-# without the tool.
+# without the tool. Found in the tool logs of benchmark run 49635144537 on
+# the benchmark-results branch: session 5 waited 20 minutes on a timer after
+# a review that took under a minute, and session 2 resumed on the reply.
 run_claude() {
   local status=0
   if [ -n "$SUBAGENT_EFFORT" ]; then export CLAUDE_CODE_SUBAGENT_EFFORT="$SUBAGENT_EFFORT"; fi

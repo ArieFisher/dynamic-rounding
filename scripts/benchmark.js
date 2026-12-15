@@ -159,7 +159,7 @@ const MEASURES = {
   count: { step: () => 0.5, text: (n) => String(n) },
 };
 
-function average(values, measureName) {
+function averageText(values, measureName) {
   const measure = MEASURES[measureName];
   const read = values.filter(Number.isFinite);
   if (!read.length) return 'unread';
@@ -228,7 +228,7 @@ function figures(sessions) {
   const rows = sessions.map(sessionFigures);
   const groups = combinations(rows);
   const summary = (lines) => markdownTable(['', ...groups.map((g) => g.name)],
-    lines.map(([label, measure, value]) => [label, ...groups.map((g) => average(g.rows.map(value), measure))]));
+    lines.map(([label, measure, value]) => [label, ...groups.map((g) => averageText(g.rows.map(value), measure))]));
   const sessionRows = rows.map(({ meta, stats, a, b, model, tableRow }) => [
     meta.index, tableRow.name, model, tableRow.providerName, meta.effort, meta.subagent_effort || 'default',
     orUnread(seconds(stats), (s) => MEASURES.time.text(s, s)), Number.isInteger(stats.num_turns) ? `${stats.num_turns}${capText(stats)}` : 'unread',
@@ -282,4 +282,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { plan, planLines, sessionPrompt, sessionsIn, figures, comparePrompt, findingsOf, average, modelName, sessionModel, RUNS_EACH, PART_BYTES };
+module.exports = { plan, planLines, sessionPrompt, sessionsIn, figures, comparePrompt, findingsOf, averageText, modelName, sessionModel, RUNS_EACH, PART_BYTES };
