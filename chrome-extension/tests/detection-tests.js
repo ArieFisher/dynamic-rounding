@@ -788,19 +788,11 @@ const consistentCellCountStepPasses = (children) =>
       parentNode: anchor,
       parentElement: { closest: (sel) => sel === 'a' ? anchor : null },
     };
-    const cell = {
-      innerText: '1234 lithium-7',
-      textContent: '1234 lithium-7',
-      innerHTML: '1234 lithium-7',
-      classList: { _classes: [], add(c) { this._classes.push(c); }, contains(c) { return this._classes.includes(c); } },
-      dataset: {},
-      title: '',
-      tagName: 'TD',
+    const cell = Object.assign(makeFakeTextCell('1234 lithium-7'), {
       querySelectorAll: (sel) => sel === 'a' ? [anchor] : [],
-      querySelector: () => null,
       contains: (node) => node === anchor,
       _textNodes: [plainNode, anchorNode],
-    };
+    });
     roundTable(makeSupTable(cell), supTestOpts);
     eq('RG3: anchor text node is intact after rounding adjacent number',
       anchorNode.nodeValue, 'lithium-7');
@@ -1516,17 +1508,7 @@ const consistentCellCountStepPasses = (children) =>
 // TA3: a div with no rows — makeAdapter returns a GridAdapter that returns the
 // div from getElement() and gives no rows.
 (function gridAdapter_divWithNoRows() {
-  const divEl = {
-    tagName: 'DIV',
-    dataset: {},
-    querySelector: () => null,
-    querySelectorAll: () => [],
-    classList: {
-      _c: [],
-      add(c) { if (!this._c.includes(c)) this._c.push(c); },
-      contains(c) { return this._c.includes(c); },
-    },
-  };
+  const divEl = makeFakeElement('div');
 
   const adapter = makeAdapter(divEl);
 
@@ -1543,17 +1525,7 @@ const consistentCellCountStepPasses = (children) =>
 // TA4: roundTable on a div with no rows does not throw: GridAdapter.getRows()
 // returns [], so the pass returns no cells.
 (function gridAdapter_divWithNoRows_noThrow() {
-  const divEl = {
-    tagName: 'DIV',
-    dataset: {},
-    querySelector: () => null,
-    querySelectorAll: () => [],
-    classList: {
-      _c: [],
-      add(c) { if (!this._c.includes(c)) this._c.push(c); },
-      contains(c) { return this._c.includes(c); },
-    },
-  };
+  const divEl = makeFakeElement('div');
 
   let threw = false;
   try {
@@ -2169,29 +2141,11 @@ const consistentCellCountStepPasses = (children) =>
 // here is from isDataTable, not from isAccessibilityArtifact)
 (function loadTimeScan_nonDataRealTable_noTablePillbox() {
   // 1-row table: fails isDataTable (< 2 rows)
-  const nonDataTable = {
-    tagName: 'TABLE',
-    rows: [
-      { cells: [
-          { tagName: 'TD', innerText: '100', textContent: '100', innerHTML: '100',
-            classList: { _c:[], add(c){this._c.push(c);}, remove(c){this._c=this._c.filter(x=>x!==c);}, contains(c){return this._c.includes(c);} },
-            dataset: {}, title: '', querySelectorAll:()=>[], removeAttribute(){} },
-          { tagName: 'TD', innerText: '200', textContent: '200', innerHTML: '200',
-            classList: { _c:[], add(c){this._c.push(c);}, remove(c){this._c=this._c.filter(x=>x!==c);}, contains(c){return this._c.includes(c);} },
-            dataset: {}, title: '', querySelectorAll:()=>[], removeAttribute(){} },
-        ]
-      },
-    ],
-    dataset: {},
-    getAttribute: function() { return null; },
-    style: {},
-    parentElement: null,
-    parentNode: null,
-    querySelector: function() { return null; },
-    querySelectorAll: function() { return []; },
-    getBoundingClientRect: function() { return { top: 10, right: 100, bottom: 50, left: 10 }; },
-    classList: { _c:[], add(c){this._c.push(c);}, remove(c){this._c=this._c.filter(x=>x!==c);}, contains(c){return this._c.includes(c);} },
-  };
+  const nonDataTable = Object.assign(makeFakeElement('table'), {
+    rows: [{ cells: [makeFakeTextCell('100'), makeFakeTextCell('200')] }],
+    querySelector: () => null,
+  });
+  nonDataTable.setBox({ top: 10, left: 10, width: 90, height: 40 });
 
   // Confirm isAccessibilityArtifact is false (skip is NOT from the artifact guard)
   eq('isAccessibilityArtifact: an on-screen one-row table gives false',
@@ -3996,17 +3950,13 @@ function cnAdapterCellEls(tableEl) {
   // recognizes immediately as a table (its tag is TABLE) — same shape the
   // existing table-contextmenu-activation runtime test uses.
   function makeFixtureTarget() {
-    return {
-      tagName: 'TABLE',
-      classList: { remove() {}, add() {}, contains() { return false; } },
-      get offsetWidth() { return 0; },
+    const target = Object.assign(makeFakeElement('table'), {
+      offsetWidth: 0,
       rows: [],
-      dataset: {},
-      closest(sel) { return sel === 'table' ? this : null; },
-      matches() { return false; },
-      querySelector() { return null; },
-      querySelectorAll() { return []; },
-    };
+      querySelector: () => null,
+    });
+    target.closest = (sel) => (sel === 'table' ? target : null);
+    return target;
   }
 
   // Evaluates `bundle`, then `postEvalLine` (same eval call, so postEvalLine
