@@ -1097,26 +1097,36 @@ expectEqual('Claude Code run step: passes the model and the effort', (workflowSt
 // ## opencode setup of a sprint session
 // The checkout holds the guard plugin and the provider definitions; the
 // install step writes a sprint session's own choices alone. Each row: what
-// opencode's plugin list prints, and the install step's exit status.
+// opencode's plugin list prints, the jq filter the stand-in applies to the
+// written file before it lists it as the configuration opencode loaded, and
+// the install step's exit status.
 const ROOT = path.join(__dirname, '..');
 const installOpencode = workflowStep('Install opencode');
 if (!installOpencode) {
   fail('session workflow install step: found', 'no step of that name with a run script');
 } else {
+  const LISTED = 'ID  VERSION  SOURCE\ncommand-guard  local  /w/.opencode/plugins/command-guard.ts\n';
   const GUARD_CASES = [
-    ['plugin listed under its id: step passes', 'ID  VERSION  SOURCE\ncommand-guard  local  /w/.opencode/plugins/command-guard.ts\n', 0],
-    ['plugin file listed with no id: step fails', 'ID  VERSION  SOURCE\n-  local  /w/.opencode/plugins/command-guard.ts\n', 1],
-    ['no plugin listed: step fails', 'No plugins found\n', 1],
+    ['plugin listed under its id: step passes', LISTED, '.', 0],
+    ['plugin file listed with no id: step fails', 'ID  VERSION  SOURCE\n-  local  /w/.opencode/plugins/command-guard.ts\n', '.', 1],
+    ['no plugin listed: step fails', 'No plugins found\n', '.', 1],
+    ['web search provider dropped from the loaded configuration: step fails', LISTED, 'del(.websearch)', 1],
+    ['step limit dropped from the loaded configuration: step fails', LISTED, 'del(.agents.build.steps)', 1],
+    ['diagnose agent permissions dropped from the loaded configuration: step fails', LISTED, 'del(.agents.diagnose.permissions)', 1],
   ];
-  for (const [name, list, expected] of GUARD_CASES) {
+  const opencodeStandIn = (loaded) => '#!/bin/bash\n'
+    + `if [ "$1" = debug ]; then jq '[{type: "document", info: (${loaded})}]' "$HOME/.config/opencode/opencode.json"; `
+    + 'else cat "$RUNNER_TEMP/list.txt"; fi\n';
+  for (const [name, list, loaded, expected] of GUARD_CASES) {
     const home = fs.mkdtempSync(path.join(os.tmpdir(), 'sprint-home-'));
-    const { status } = runStep(installOpencode, { 'bin/npm': '#!/bin/bash\n', 'bin/sleep': '#!/bin/bash\n', 'bin/opencode': '#!/bin/bash\ncat "$RUNNER_TEMP/list.txt"\n', 'list.txt': list },
+    const { status } = runStep(installOpencode, { 'bin/npm': '#!/bin/bash\n', 'bin/sleep': '#!/bin/bash\n', 'bin/opencode': opencodeStandIn(loaded), 'list.txt': list },
       { HOME: home, MAX_TURNS: '80', PROVIDER: 'deepinfra', LLM: 'm', EFFORT: 'high' });
     expectEqual(name, status, expected);
-    expectEqual(`${name}; the runner's configuration holds the step limit, the effort, and the diagnose agent alone`,
+    expectEqual(`${name}; the runner's configuration holds the step limit, the effort, the diagnose agent, and the web search provider alone`,
       JSON.parse(fs.readFileSync(path.join(home, '.config', 'opencode', 'opencode.json'), 'utf8')),
       { providers: { deepinfra: { models: { m: { body: { reasoning_effort: 'high' } } } } },
-        agents: { build: { steps: 80 }, diagnose: { steps: 1, permissions: [{ action: '*', resource: '*', effect: 'deny' }] } } });
+        agents: { build: { steps: 80 }, diagnose: { steps: 1, permissions: [{ action: '*', resource: '*', effect: 'deny' }] } },
+        websearch: { provider: 'random' } });
     fs.rmSync(home, { recursive: true });
   }
 }
