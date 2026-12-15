@@ -2556,10 +2556,11 @@ const LENS_METRICS_GRID_AFTER = {
   });
 })();
 
-// A re-apply pass sends no settings notice, so the model publishes the figures
-// on the lens metrics notice when they change. The observer collapses a burst
-// into one pass, so a burst publishes once.
-(function lensMetrics_aReapplyPassPublishesOnceForABurst() {
+// A re-apply pass sends no settings notice, so the model publishes the lens
+// metrics notice when the figures change. The observer collapses a burst into
+// one pass, so a burst publishes once. The sidebar answers the notice with one
+// redraw read, which stores the figures and publishes no second notice.
+(function lensMetrics_aReapplyBurstPublishesOnceAndItsRedrawReadPublishesNone() {
   let ctx;
   try {
     runPressFixture(({ sent }) => {
@@ -2586,8 +2587,15 @@ const LENS_METRICS_GRID_AFTER = {
         DR_MODEL.getActiveLensMetrics(), LENS_METRICS_GRID_AFTER);
       const notices = sent.filter((message) => message.topic === 'state:lensMetricsChanged');
       eq('lens metrics: the burst publishes one lens metrics notice', notices.length, 1);
-      eq('lens metrics: the notice carries the new figures',
-        notices[0] && notices[0].lensMetrics, LENS_METRICS_GRID_AFTER);
+
+      // The open sidebar's redraw read on that notice.
+      const answer = askContentScript({ topic: 'request:activeTable' });
+      eq('lens metrics: the redraw read after the burst answers the new figures',
+        answer && answer.lensMetrics, LENS_METRICS_GRID_AFTER);
+      eq('lens metrics: the redraw read after the burst answers preview samples from the new data',
+        answer && answer.samples.top.map((sample) => sample.num), [9876543]);
+      eq('lens metrics: the redraw read after the burst publishes no second lens metrics notice',
+        sent.filter((message) => message.topic === 'state:lensMetricsChanged').length, 1);
     });
   } finally {
     restoreVirtGridGlobals(ctx);

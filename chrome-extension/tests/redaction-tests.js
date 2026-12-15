@@ -160,6 +160,7 @@
     [5, 'ebc312f2222397d337d7b46bc7304a0b2bac16699dc8f1d6ea4494bb925e0011'],
     [6, '77e15939d49696942b8b56247d2f754b3e451b88742ad3bb3b1b978d8d5478c2'],
     [7, 'f1d8ab7f6a2d24962884e6f03dd953fe250d67a6a95c586143a5bbfed5110941'],
+    [8, 'f776da7b31fa5c1cc0a836474113a868de53c0572512fb0b8c1bf078143f942e'],
   ];
   const sortedKeys = (value) => (value && typeof value === 'object' && !Array.isArray(value)
     ? Object.fromEntries(Object.keys(value).sort().map((key) => [key, sortedKeys(value[key])]))
@@ -181,7 +182,8 @@
       try { redactByShape(kind, 0); } catch (e) { unreadable.push(at); }
       return;
     }
-    const keys = Object.keys(kind || {});
+    if (kind && 'omitAbsent' in kind && (kind.omitAbsent !== true || !kind.fields)) { unreadable.push(at); return; }
+    const keys = Object.keys(kind || {}).filter((key) => key !== 'omitAbsent');
     if (keys.length !== 1) { unreadable.push(at); return; }
     if (keys[0] === 'words') {
       if (!Array.isArray(kind.words) || !kind.words.every((w) => typeof w === 'string')) unreadable.push(at);
@@ -197,7 +199,7 @@
   for (const name of Object.keys(REDACTION_SHAPE.records)) {
     walk(REDACTION_SHAPE.records[name], 'records.' + name);
   }
-  eq('redaction shape: every kind is a base kind, a record name, a word list, a list, or a record', unreadable, []);
+  eq('redaction shape: every kind is a base kind, a record name, a word list, a list, or a record, and only a record carries omitAbsent', unreadable, []);
 })();
 
 // --- lib/dr-capture: a capture holds only what the redaction shape lists, every text redacted ---
@@ -858,24 +860,24 @@ const SIDEBAR_SUBMIT = {
 // holds: the way a person rebuilds a regression fixture from a capture.
 function rebuildSeed(nodes, kind) {
   const built = nodes.map((node) => {
-    if (node.tag === null) return rwText(node.text.text);
+    if (!('tag' in node)) return rwText(node.text.text);
     const attrs = {};
-    if (node.role) attrs.role = node.role;
-    if (node.scope) attrs.scope = node.scope;
-    if (node.colspan !== null) attrs.colspan = String(node.colspan);
-    if (node.rowspan !== null) attrs.rowspan = String(node.rowspan);
-    if (node.ariaColspan !== null) attrs['aria-colspan'] = String(node.ariaColspan);
-    if (node.ariaRowspan !== null) attrs['aria-rowspan'] = String(node.ariaRowspan);
+    if ('role' in node) attrs.role = node.role;
+    if ('scope' in node) attrs.scope = node.scope;
+    if ('colspan' in node) attrs.colspan = String(node.colspan);
+    if ('rowspan' in node) attrs.rowspan = String(node.rowspan);
+    if ('ariaColspan' in node) attrs['aria-colspan'] = String(node.ariaColspan);
+    if ('ariaRowspan' in node) attrs['aria-rowspan'] = String(node.ariaRowspan);
     const el = rwEl(node.tag === 'other' ? 'div' : node.tag, attrs, []);
     for (const name of node.classes) el.classList.add(name);
     if (kind === 'native') {
-      el.colSpan = node.colspan === null ? 1 : node.colspan;
-      el.rowSpan = node.rowspan === null ? 1 : node.rowspan;
+      el.colSpan = 'colspan' in node ? node.colspan : 1;
+      el.rowSpan = 'rowspan' in node ? node.rowspan : 1;
     }
     return el;
   });
   built.forEach((el, i) => {
-    if (nodes[i].parent !== null) {
+    if ('parent' in nodes[i]) {
       const parent = built[nodes[i].parent];
       parent.childNodes.push(el);
       el.parentNode = parent;
@@ -932,13 +934,51 @@ function rebuildSeed(nodes, kind) {
 })();
 
 (function redactedSeedDropsBeforeTheCells() {
-  const big = rwEl('div', {}, Array.from({ length: 1500 }, () => rwEl('p', {}, [rwText('x'.repeat(200))])));
+  // A seed at the element cap, two text pieces to an element, each past the
+  // redacted text's limit.
+  const big = rwEl('div', {}, Array.from({ length: REDACTED_SEED_ELEMENT_CAP - 1 }, () =>
+    rwEl('p', {}, [rwText('x'.repeat(200)), rwText('x'.repeat(200))])));
   const seed = readSeedNodes(big);
   const redacted = redactCapture(redactionFixtureState(), { elementChain: null, elementChainCut: null, seed });
   eq('redacted seed: a capture past the character cap drops its seed, keeps its cells, and records the absence',
     [redacted.seed, redacted.seedCut, redacted.subject.cells.length > 0, redacted.subject.cellsCut,
       JSON.stringify(redacted).length <= CAPTURE_CHAR_CAP],
     [null, 'char-cap', true, null, true]);
+})();
+
+(function redactedSeedLeavesOutAFieldWithNoValue() {
+  const cell = rwEl('td', {}, [rwText('Zebra 4,236')]);
+  const redacted = redactCapture(redactionFixtureState(), {
+    elementChain: null, elementChainCut: null, seed: readSeedNodes(cell),
+  });
+  eq('redacted seed: an element node with no role, span, or scope and a text node each hold only the fields that have a value',
+    redacted.seed.map((node) => Object.keys(node)),
+    [['tag', 'ariaHidden', 'hidden', 'classes'], ['parent', 'text']]);
+})();
+
+(function captureOutsideTheSeedWritesNullForAnAbsence() {
+  const redacted = redactCapture(redactionFixtureState(), {
+    elementChain: [{ tag: 'div', childCount: 1 }], elementChainCut: false, seed: null,
+  });
+  const nullFields = (record) => Object.keys(record).filter((name) => record[name] === null);
+  eq('capture: a field outside the redacted seed with no value holds null, in the capture and in a record inside it',
+    [nullFields(redacted), nullFields(redacted.elementChain[0])],
+    [['version', 'trigger', 'mark', 'remarks', 'screenshot', 'seed', 'seedCut'], ['role', 'display', 'box']]);
+})();
+
+(function redactedSeedOfAThousandCellTable() {
+  // Prices from $4,236,100 to $4,335,190: a cell text a price table shows.
+  const rows = Array.from({ length: 100 }, (_, r) =>
+    Array.from({ length: 10 }, (_, c) => '$4,' + (236 + r) + ',' + (100 + c * 10)));
+  withRightClickSandbox((ctx) => {
+    const built = rwBuildTable('native', rows);
+    ctx.contextmenuHandler({ target: built.cell(0, 0) });
+    const answer = ctx.ask({ topic: 'request:capture' });
+    eq('redacted seed: a capture of a native table of 100 rows of 10 cells holds its seed with every cell\'s element',
+      answer && [answer.seedCut, Array.isArray(answer.seed) && answer.seed.filter((node) => node.tag === 'td').length,
+        answer.subject.cellsCut],
+      [null, 1000, null]);
+  });
 })();
 
 (function redactedSeedRebuildsTheSameTable() {
