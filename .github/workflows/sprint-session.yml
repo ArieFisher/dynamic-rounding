@@ -40,6 +40,7 @@ permissions:
   pull-requests: read
 
 env:
+  SPRINT: ${{ inputs.sprint }}
   MODE: ${{ inputs.mode }}
   BRANCH: ${{ inputs.branch }}
   AGENT: ${{ inputs.agent }}
@@ -64,6 +65,8 @@ jobs:
     environment: sprint-session
     # The design document's guardrail table holds the reason for 60 minutes.
     timeout-minutes: 60
+    env:
+      TASK: ${{ inputs.task }}
     outputs:
       start: ${{ steps.prepare.outputs.start }}
     steps:
@@ -128,22 +131,19 @@ jobs:
       # the diagnosis each of the task's newest tries saved, when it stopped
       # at the turn cap; a failed lookup or download leaves it out. The
       # comment on recentRunTries in scripts/sprint-controller.js holds which
-      # tries. For a
-      # retrospective session, the sprint controller's --retro-context command
-      # writes the files the comment on retroContext in
-      # scripts/sprint-controller.js lists, and fails when sprint.md already
-      # holds a sprint log; this step adds each session run's saved output
-      # folder but its bundle, and for a run that published nothing, the last
-      # 400 lines of its session job's log. It then commits the facts of the
-      # sprint's log, so the session writes judgement alone.
-      # A step with no shell set runs without pipefail, so the branch sets it: a
-      # failed read must fail the run, not leave an empty file.
+      # tries. For a retrospective session, the sprint controller's
+      # --retro-context command writes the files the comment on retroContext
+      # in scripts/sprint-controller.js lists, and fails when sprint.md
+      # already holds a sprint log; this step adds each session run's saved
+      # output folder but its bundle, and for a run that published nothing,
+      # the last 400 lines of its session job's log. It then commits the
+      # facts of the sprint's log, so the session writes judgement alone.
+      # A step with no shell set runs without pipefail, so the branch sets it:
+      # a failed read must fail the run, not leave an empty file.
       - name: Gather GitHub context
         env:
           GH_TOKEN: ${{ github.token }}
           START: ${{ steps.prepare.outputs.start }}
-          SPRINT: ${{ inputs.sprint }}
-          TASK: ${{ inputs.task }}
         run: |
           OUT="$RUNNER_TEMP/sprint-out"
           if [ "$MODE" = run ] || [ "$MODE" = replan ]; then
@@ -401,9 +401,6 @@ jobs:
       - name: Write the diagnosis prompt for a session stopped at the turn cap
         id: diagnose
         if: ${{ !cancelled() && inputs.mode == 'run' }}
-        env:
-          SPRINT: ${{ inputs.sprint }}
-          TASK: ${{ inputs.task }}
         run: |
           OUT="$RUNNER_TEMP/sprint-out"
           for f in pull-request.md plan-change.md no-change.md usage-limit.txt; do
@@ -476,8 +473,6 @@ jobs:
       # nothing.
       - name: Read the diagnosis
         if: ${{ !cancelled() && steps.diagnose.outputs.prompt == 'true' }}
-        env:
-          TASK: ${{ inputs.task }}
         run: |
           OUT="$RUNNER_TEMP/sprint-out"
           REPLY="$RUNNER_TEMP/diagnosis-reply.md"
@@ -524,7 +519,6 @@ jobs:
     timeout-minutes: 10
     env:
       START: ${{ needs.session.outputs.start }}
-      SPRINT: ${{ inputs.sprint }}
       TASK: ${{ inputs.task || inputs.mode }}
       PLAN_VERSION: ${{ inputs.plan_version }}
     steps:

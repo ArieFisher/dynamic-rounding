@@ -16,14 +16,16 @@ permissions:
 jobs:
   file-gate:
     runs-on: ubuntu-latest
+    # Empty outside a pull request, where the steps that read them are skipped.
+    env:
+      BASE_SHA: ${{ github.event.pull_request.base.sha }}
+      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+      HEAD_REF: ${{ github.event.pull_request.head.ref }}
     steps:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
-      # The version bump self-test and the Sheets build self-test run the
-      # Sheets build. The planted bug, lexer, refactor cost, sprint plan, and
-      # sprint controller self-tests and the sprint checks run Node.
       - uses: actions/setup-node@v7
         with:
           node-version: '26'
@@ -60,37 +62,23 @@ jobs:
 
       - name: Gate files changed by this pull request
         if: github.event_name == 'pull_request'
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: scripts/check-files.sh --range "$BASE_SHA" "$HEAD_SHA"
 
       - name: Gate new prose on retired synonyms
         if: github.event_name == 'pull_request'
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: scripts/check-vocab.sh --range "$BASE_SHA" "$HEAD_SHA"
 
       - name: Validate sprint folders changed by this pull request
         if: github.event_name == 'pull_request'
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: node scripts/sprint-plan.js --range "$BASE_SHA" "$HEAD_SHA"
 
       - name: Check that a task branch matches the plan version on main
         if: github.event_name == 'pull_request'
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          HEAD_REF: ${{ github.event.pull_request.head.ref }}
         run: node scripts/sprint-plan.js --branch "$HEAD_REF" "$BASE_SHA"
 
       - name: Check that no second sprint starts while one is active
         if: github.event_name == 'pull_request'
         env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           GH_TOKEN: ${{ github.token }}
         run: node scripts/sprint-controller.js --new-sprint "$BASE_SHA" "$HEAD_SHA"
 
