@@ -943,56 +943,50 @@
 
 // --- The teardown both the table observer and the
 // mismatch path run. One function discards a table's registration and every
-// per-table resource the extension holds beside it: the table pillbox, the resize
-// observer, a virtualized grid's re-apply observer and its settle wait, and
-// the registry entry. The teardown writes no
+// per-table resource the extension holds beside it: the table pillbox and the
+// resize observer's watch of it, a virtualized grid's re-apply observer and its
+// settle wait, and the registry entry. The teardown writes no
 // row: each caller writes its own. ---
 
 (function shapeFingerprint_theTeardownDiscardsTheEntryAndEveryResourceBesideIt() {
   const grid = makeDatabaseQueryGrid();
-  const resizeObservers = [];
-  const savedResizeObserver = global.ResizeObserver;
   const clearedTimers = [];
   const savedClearTimeout = global.clearTimeout;
   let gridObserverDisconnects = 0;
-  global.ResizeObserver = class {
-    constructor() { this.disconnected = false; resizeObservers.push(this); }
-    observe() {}
-    unobserve() {}
-    disconnect() { this.disconnected = true; }
-  };
   global.clearTimeout = function (id) { clearedTimers.push(id); return savedClearTimeout(id); };
 
   try {
-    const removedTablePillboxes = registerFingerprintedTable(grid.scrollPaneEl);
-    reapplyObservers.set(grid.scrollPaneEl, { observer: { disconnect() { gridObserverDisconnects++; } }, target: grid.scrollPaneEl });
-    const pendingTimer = setTimeout(function () {}, 10000);
-    reapplyTimers.set(grid.scrollPaneEl, { id: pendingTimer, burstStartMs: Date.now() });
+    withTablePillboxResizeObserver(({ observed, disconnectCount }) => {
+      const removedTablePillboxes = registerFingerprintedTable(grid.scrollPaneEl);
+      reapplyObservers.set(grid.scrollPaneEl, { observer: { disconnect() { gridObserverDisconnects++; } }, target: grid.scrollPaneEl });
+      const pendingTimer = setTimeout(function () {}, 10000);
+      reapplyTimers.set(grid.scrollPaneEl, { id: pendingTimer, burstStartMs: Date.now() });
 
-    eq('fingerprint teardown: the grid registers and gets a table pillbox before the teardown (precondition)',
-      DR_MODEL.hasTable(grid.scrollPaneEl) && tablePillboxes.has(grid.scrollPaneEl), true);
+      eq('fingerprint teardown: the grid registers and gets a table pillbox before the teardown (precondition)',
+        DR_MODEL.hasTable(grid.scrollPaneEl) && tablePillboxes.has(grid.scrollPaneEl), true);
 
-    const rows = logRowsDuring(() => teardownTableEntry(grid.scrollPaneEl));
+      const rows = logRowsDuring(() => teardownTableEntry(grid.scrollPaneEl));
 
-    eq('fingerprint teardown: the teardown writes no row', rows, []);
-    eq('fingerprint teardown: the table pillbox comes off the page', removedTablePillboxes.length, 1);
-    eq('fingerprint teardown: the resize observer disconnects',
-      resizeObservers.length === 1 && resizeObservers[0].disconnected, true);
-    eq('fingerprint teardown: the re-apply settle wait is cleared',
-      clearedTimers.includes(pendingTimer), true);
-    eq('fingerprint teardown: the timer record goes with it',
-      reapplyTimers.has(grid.scrollPaneEl), false);
-    eq('fingerprint teardown: the re-apply observer disconnects', gridObserverDisconnects, 1);
-    eq('fingerprint teardown: the re-apply observer record goes with it',
-      reapplyObservers.has(grid.scrollPaneEl), false);
-    eq('fingerprint teardown: the table pillbox view record goes with it',
-      tablePillboxes.has(grid.scrollPaneEl), false);
-    eq('fingerprint teardown: the registry entry is gone',
-      DR_MODEL.hasTable(grid.scrollPaneEl), false);
-    eq('fingerprint teardown: the fingerprint goes with the entry',
-      DR_MODEL.getTableFingerprint(grid.scrollPaneEl), null);
+      eq('fingerprint teardown: the teardown writes no row', rows, []);
+      eq('fingerprint teardown: the table pillbox comes off the page', removedTablePillboxes.length, 1);
+      eq('fingerprint teardown: the resize observer stops observing the table',
+        observed.has(grid.scrollPaneEl), false);
+      eq('fingerprint teardown: the view keeps its resize observer for the other tables', disconnectCount(), 0);
+      eq('fingerprint teardown: the re-apply settle wait is cleared',
+        clearedTimers.includes(pendingTimer), true);
+      eq('fingerprint teardown: the timer record goes with it',
+        reapplyTimers.has(grid.scrollPaneEl), false);
+      eq('fingerprint teardown: the re-apply observer disconnects', gridObserverDisconnects, 1);
+      eq('fingerprint teardown: the re-apply observer record goes with it',
+        reapplyObservers.has(grid.scrollPaneEl), false);
+      eq('fingerprint teardown: the table pillbox view record goes with it',
+        tablePillboxes.has(grid.scrollPaneEl), false);
+      eq('fingerprint teardown: the registry entry is gone',
+        DR_MODEL.hasTable(grid.scrollPaneEl), false);
+      eq('fingerprint teardown: the fingerprint goes with the entry',
+        DR_MODEL.getTableFingerprint(grid.scrollPaneEl), null);
+    });
   } finally {
-    global.ResizeObserver = savedResizeObserver;
     global.clearTimeout = savedClearTimeout;
     forgetRegisteredTable(grid.scrollPaneEl);
   }

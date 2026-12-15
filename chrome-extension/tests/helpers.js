@@ -426,21 +426,51 @@ function makeTablePillboxTestTable(rowsOrCells, extra) {
   return table;
 }
 
-// A planted record gets an observer stub, so the view's teardown runs on it
-// unchanged.
+// A planted record holds the view's fields alone, so the view's teardown runs
+// on it unchanged: the view's own resize observer never observed a planted
+// table.
 // views is the view's map from table to its view record.
 function tablePillboxButtons(views) {
   return {
     has: (table) => views.has(table),
     get: (table) => (views.has(table) ? views.get(table).button : undefined),
     set: (table, button) => views.set(table, {
-      button, resizeObserver: { disconnect() {} }, checksRun: 0, faultCodes: new Set(), checkTimer: null,
+      button, checksRun: 0, faultCodes: new Set(), checkTimer: null,
     }),
     delete: (table) => views.delete(table),
   };
 }
 
 const tablePillboxes = tablePillboxButtons(tablePillboxViews);
+
+// A stand-in for the view's one resize observer. It records the tables it
+// observes, so a test reads which tables the observer would report, and holds
+// the callback it was built with, so a test runs one resize callback.
+function withTablePillboxResizeObserver(fn) {
+  const savedObserver = global.ResizeObserver;
+  const savedViewObserver = tablePillboxResizeObserver;
+  const observed = new Set();
+  const callbacks = [];
+  let disconnects = 0;
+  global.ResizeObserver = class {
+    constructor(callback) { callbacks.push(callback); }
+    observe(table) { observed.add(table); }
+    unobserve(table) { observed.delete(table); }
+    disconnect() { observed.clear(); disconnects++; }
+  };
+  tablePillboxResizeObserver = null;
+  try {
+    fn({
+      observed,
+      resize: (entries) => callbacks[0](entries || []),
+      observerCount: () => callbacks.length,
+      disconnectCount: () => disconnects,
+    });
+  } finally {
+    tablePillboxResizeObserver = savedViewObserver;
+    global.ResizeObserver = savedObserver;
+  }
+}
 
 // Plants button as the table's table pillbox, positions it, removes the
 // planted record again, and clears the placement checks' wait.
