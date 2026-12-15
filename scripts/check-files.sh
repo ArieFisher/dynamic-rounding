@@ -46,6 +46,7 @@ ALLOWED_FILES=(
   MAINTAINERS.md
   LICENSE
   .gitignore
+  .tool-versions
   .claude/settings.json
   .agents/hooks.json
   opencode.json
