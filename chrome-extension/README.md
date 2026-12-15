@@ -54,7 +54,7 @@ A unit number is a cell whose whole text is one number with a magnitude suffix a
 
 - The suffixes are k, m, b, t, bn, and tn, in any case, directly after the number or after one space.
 - A currency code counts only in upper case and only as its own word, so "CADENCE" and "usd" do not. A currency sign written in letters takes the same rule on whichever end carries the letter, so the rand's "R" counts in "R45" and not in "Revenue". A sign written as a picture counts wherever it sits.
-- Every currency the extension reads — its signs and its code together — is listed once, in `lib/dr-number/reader.js`. The magnitude suffixes are listed once, in `lib/dr-number/numbers-in-text.js`.
+- Every currency the extension reads — its signs and its code together — is listed once, in `core/reader.js`. The magnitude suffixes are listed once, in `core/numbers-in-text.js`.
 - With the currency switch off, a number stays unchanged when a listed code or a currency sign touches its digits, with nothing between them but whitespace, a plus or minus sign, a bracket, or a magnitude suffix: "$12,345", "$-1,234", "12,345 USD", "45.67 m CAD". A currency sign or code too far before the digits touches nothing, so the number rounds. The percent switch holds a number the same way when a percent sign follows its digits: "5%", "(12.3)%". A range of two numbers shares the sign on one of its ends, so both ends stay: "12–18%", "$12–18", "₹615.71–623.33 crore". The cell's other values still change, and a code that does not touch the digits holds nothing back: "Revenue (USD) 12,345" becomes "Revenue (USD) 10,000" with the currency switch off.
 - A currency amount that keeps a fraction after rounding shows at least two decimals, and a whole result shows none: "$0.101" becomes "$0.10", "$4.80" becomes "$5". A number with a magnitude suffix shows its digits alone: "$1.4m" becomes "$1.5m". The vocabulary's entry for "currency padding" holds the rule.
 - A unit number counts as its shown digits in the max magnitude: "4.91tn" counts as 4.91.
@@ -68,7 +68,7 @@ A financial statement writes a negative as a bracket pair: "(1,234)" is −1,234
 - A bracket may sit in its own text piece, apart from the digits. Because only the digits are replaced, such a cell rounds like any other.
 - A number that already carries a written minus sign keeps it: "(-1,234)" reads as −1,234 once, not twice.
 - A bracket pair followed by a digit is a phone number's area code, not a minus sign, so "(416) 555-1234" never reads as negative. A whole cell holding it is an identifier shape and stays as written.
-- What may stand between a bracket and the number is the format-mark list in `lib/dr-number/reader.js`, beside the currency signs, so the bracket test and the number reader read one list.
+- What may stand between a bracket and the number is the format-mark list in `core/reader.js`, beside the currency signs, so the bracket test and the number reader read one list.
 
 ## Identifier shapes
 
@@ -85,7 +85,7 @@ Some text names a thing instead of counting it. A cell whose whole text matches 
 
 Inside a cell with words, a shape keeps its digits and every other number in the cell rounds: "Call 416-555-1234 about 1,613,245 units" becomes "Call 416-555-1234 about 1,500,000 units". Two shapes count only as a whole cell. Digit groups split by whitespace alone never match inside text, since "in 2024 12 stores opened" holds two numbers side by side; "Call 416 555 1234" still rounds its three numbers, while "Call 416 555-1234" keeps them. An ISBN inside text needs the word "ISBN" before it.
 
-A number right after "@" belongs to an at-name or an address and never rounds, so "@2020vision" and "Follow @2020vision" stay as written. "@cherry1234" stays already, because digits right after a letter never read as a number. A cell with a superscript skips the whole-cell test, since its text joins base and exponent digits; the shapes inside its text still keep their digits, and a footnote marker right after one ("416-555-1234¹"), or after a date or a time ("2024-01-15²"), leaves it whole. The shapes are listed once, in `lib/dr-number/identifiers.js`.
+A number right after "@" belongs to an at-name or an address and never rounds, so "@2020vision" and "Follow @2020vision" stay as written. "@cherry1234" stays already, because digits right after a letter never read as a number. A cell with a superscript skips the whole-cell test, since its text joins base and exponent digits; the shapes inside its text still keep their digits, and a footnote marker right after one ("416-555-1234¹"), or after a date or a time ("2024-01-15²"), leaves it whole. The shapes are listed once, in `core/identifiers.js`.
 
 ## Dates, times, and numbers in one cell
 

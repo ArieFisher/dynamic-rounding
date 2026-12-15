@@ -1,4 +1,4 @@
-// Number reading, rounding, dates and times, and identifier shapes (lib/dr-number).
+// Number reading, rounding, dates and times, and identifier shapes (the core folder's number files).
 
 // --- Each number in a text yields its digits, value, and index ---
 
@@ -1466,7 +1466,7 @@ for (const [input, granularity, expected, covers] of ISO_DATE_TIME_CASES) {
 })();
 
 // --- A long text with many near starts takes time linear in its length ---
-// The header of lib/dr-number/identifiers.js holds the reason.
+// The header of core/identifiers.js holds the reason.
 
 (function identifierSpans_runInLinearTime() {
   const texts = [
@@ -1703,7 +1703,7 @@ for (const [input, granularity, expected, covers] of ISO_DATE_TIME_CASES) {
 })();
 
 // --- An identifier shape followed by a letter, a digit, an underscore, or a period and a word character holds no identifier ---
-// The comment above SPAN_END in lib/dr-number/identifiers.js holds the reason.
+// The comment above SPAN_END in core/identifiers.js holds the reason.
 
 (function identifierEnd_aWordCharacterAfterAShapeHoldsNoIdentifier() {
   const cases = [
@@ -2022,7 +2022,7 @@ eq('empty cell: "" stays empty', simplifyColumn([''], {}), ['']);
 // =============================================================================
 // One currency list
 // =============================================================================
-// Every currency rule reads CURRENCIES in lib/dr-number/reader.js. These
+// Every currency rule reads CURRENCIES in core/reader.js. These
 // assertions loop over that list, so a currency added there is covered here
 // without a second list to keep in step.
 
@@ -2217,7 +2217,7 @@ eq('number reader: "1,234", "€1,234.56" and "0.125" read as 1234, 1234.56 and 
   ['1,234', '€1,234.56', '0.125'].map(toNumber),
   [1234, 1234.56, 0.125]);
 
-// The comment above DIGIT_RUN_PATTERN in lib/dr-number/numbers-in-text.js
+// The comment above DIGIT_RUN_PATTERN in core/numbers-in-text.js
 // gives the reason the digit run takes every comma and dot between digits.
 (function extractNumbersInText_decimalComma() {
   const cases = [
@@ -2332,7 +2332,7 @@ eq('group space: "1 234 USD" is a unit number',
     texts('Ship to 02134, 440,193 parcels'), ['440,193']);
 })();
 
-// The comment above GROUP_SPACE_CLASS in lib/dr-number/reader.js gives the
+// The comment above GROUP_SPACE_CLASS in core/reader.js gives the
 // reason a line break is no group mark. The same reader serves the Sheets
 // library.
 (function groupSpace_aLineBreakSeparatesTwoNumbers() {

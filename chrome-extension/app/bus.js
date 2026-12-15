@@ -31,8 +31,8 @@
  * opens or reconnects reads the current value from the application model.
  *
  * All three contexts load this file. In the content script it loads after the
- * lib/ packages and before app/model.js, because the application model
- * publishes through the bus. The service worker imports it at the top of
+ * core folder and the lib/ packages and before app/model.js, because the
+ * application model publishes through the bus. The service worker imports it at the top of
  * background.js, and the sidebar page loads it before sidebar.js.
  */
 

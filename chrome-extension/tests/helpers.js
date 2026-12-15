@@ -2446,8 +2446,8 @@ function recordAppendedChildren(el) {
 //   - fakeTimers: timers wait until the test calls runTimers.
 //   - screenshotOn: the sidebar loads with its screenshot constant on.
 function makeIssue251SidebarHarness(opts) {
-  const roundingSrc = sourceByName('lib/dr-number/rounding.js');
-  const readerSrc = sourceByName('lib/dr-number/reader.js');
+  const roundingSrc = sourceByName('core/rounding.js');
+  const readerSrc = sourceByName('core/reader.js');
   if (constantsCode === null || roundingSrc === null || readerSrc === null || busCode === null) {
     return null;
   }
@@ -3844,14 +3844,14 @@ function checkIndexDeclaresOnlyPackageObject(packageDir, objectName) {
 }
 
 // Derives the expected keys of a package object from the top-level
-// `function name(...)` declarations in the package's source files, so a
-// function added to or removed from one of them without a matching index.js
-// edit fails here.
+// `function name(...)` declarations in the package's source files, given by
+// their paths in the manifest, so a function added to or removed from one of
+// them without a matching index.js edit fails here.
 function checkPackageObjectMatchesDeclarations(packageDir, objectName, sourceFiles) {
   const FUNCTION_DECL_RE = /^function\s+([A-Za-z_$][A-Za-z0-9_$]*)/gm;
   const declaredNames = sourceFiles.flatMap((file) => {
-    const code = sourceByName(`lib/${packageDir}/${file}`);
-    eq(`lib/${packageDir}/${file}: source present in manifest`, code !== null, true);
+    const code = sourceByName(file);
+    eq(`${file}: source present in manifest`, code !== null, true);
     return code === null ? [] : [...code.matchAll(FUNCTION_DECL_RE)].map((m) => m[1]);
   }).sort();
   const packageObject = globalThis[objectName] || {};

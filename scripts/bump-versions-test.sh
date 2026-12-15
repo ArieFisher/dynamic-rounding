@@ -33,7 +33,7 @@ scratch_tree() {
     "$scratch/claude-code-plugin/.claude-plugin" "$scratch/claude-code-plugin/hooks"
   cp "$ROOT/js/round_dynamic.js" "$ROOT/js/CHANGELOG.md" "$scratch/js/"
   cp -R "$ROOT/js/src" "$scratch/js/"
-  cp -R "$ROOT/chrome-extension/lib" "$scratch/chrome-extension/"
+  cp -R "$ROOT/chrome-extension/core" "$scratch/chrome-extension/"
   cp "$ROOT/chrome-extension/constants.js" "$scratch/chrome-extension/"
   cp "$ROOT/claude-code-plugin/.claude-plugin/plugin.json" "$scratch/claude-code-plugin/.claude-plugin/"
   cp "$ROOT/claude-code-plugin/hooks/library.js" "$scratch/claude-code-plugin/hooks/"
