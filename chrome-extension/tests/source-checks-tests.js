@@ -19,18 +19,18 @@
   eq('manifest: "contextMenus" in permissions (the right-click menu needs it)',
     Array.isArray(manifest.permissions) && manifest.permissions.includes('contextMenus'), true);
 
-  eq('manifest: content_scripts load order is constants, log buffer, dr-number package, dr-table package, dr-simplify package, dr-capture package, event bus, application model, table pillbox view, toast view, content',
+  eq('manifest: content_scripts load order is constants, log buffer, number library, dr-table package, placement step, ladder, table step, dr-capture package, event bus, application model, table pillbox view, toast view, content',
     JSON.stringify(manifest.content_scripts[0].js) === JSON.stringify([
       'constants.js',
       'lib/dr-log/index.js',
-      'lib/dr-number/rounding.js', 'lib/dr-number/reader.js',
-      'lib/dr-number/settings.js', 'lib/dr-number/numbers-in-text.js',
-      'lib/dr-number/dates.js', 'lib/dr-number/write-back.js',
-      'lib/dr-number/identifiers.js', 'lib/dr-number/metrics.js',
+      'core/rounding.js', 'core/reader.js',
+      'core/settings.js', 'core/numbers-in-text.js',
+      'core/dates.js', 'core/write-back.js',
+      'core/identifiers.js', 'lib/dr-number/metrics.js',
       'lib/dr-number/index.js',
       'lib/dr-table/cells.js', 'lib/dr-table/adapters.js',
       'lib/dr-table/classify.js', 'lib/dr-table/detect.js', 'lib/dr-table/index.js',
-      'lib/dr-simplify/placement.js', 'lib/dr-simplify/ladder.js', 'lib/dr-simplify/table.js',
+      'lib/dr-simplify/placement.js', 'core/ladder.js', 'core/table.js',
       'lib/dr-capture/state.js', 'lib/dr-capture/redact.js', 'lib/dr-capture/index.js',
       'app/bus.js', 'app/model.js',
       'table-pillbox-view.js', 'toast-view.js', 'content.js',
@@ -251,17 +251,17 @@
   // The sidebar loads none of the content-only files. It loads the write-back
   // for its grouping function, which the lens preview shares.
   const sidebarHtml = fs.readFileSync(path.join(__dirname, 'sidebar.html'), 'utf8');
-  eq('sidebar.html loads lib/dr-number/reader.js after lib/dr-number/rounding.js and before sidebar.js',
-    /lib\/dr-number\/rounding\.js[\s\S]*lib\/dr-number\/reader\.js[\s\S]*sidebar\.js/.test(sidebarHtml), true);
-  eq('sidebar.html loads lib/dr-number/write-back.js after lib/dr-number/reader.js and before sidebar.js',
-    /lib\/dr-number\/reader\.js[\s\S]*lib\/dr-number\/write-back\.js[\s\S]*sidebar\.js/.test(sidebarHtml), true);
-  for (const file of numberTextFiles.filter((name) => name !== 'lib/dr-number/write-back.js')) {
+  eq('sidebar.html loads core/reader.js after core/rounding.js and before sidebar.js',
+    /core\/rounding\.js[\s\S]*core\/reader\.js[\s\S]*sidebar\.js/.test(sidebarHtml), true);
+  eq('sidebar.html loads core/write-back.js after core/reader.js and before sidebar.js',
+    /core\/reader\.js[\s\S]*core\/write-back\.js[\s\S]*sidebar\.js/.test(sidebarHtml), true);
+  for (const file of numberTextFiles.filter((name) => name !== 'core/write-back.js')) {
     eq('sidebar.html does not load content-only ' + file, sidebarHtml.includes(file), false);
   }
   eq('sidebar.html does not load content-only lib/dr-number/index.js', sidebarHtml.includes('lib/dr-number/index.js'), false);
   eq('sidebar.html does not load content-only lib/dr-table/detect.js', sidebarHtml.includes('lib/dr-table/detect.js'), false);
   eq('sidebar.html does not load content-only lib/dr-table/index.js', sidebarHtml.includes('lib/dr-table/index.js'), false);
-  eq('sidebar.html does not load content-only lib/dr-simplify/ladder.js', sidebarHtml.includes('lib/dr-simplify/ladder.js'), false);
+  eq('sidebar.html does not load content-only core/ladder.js', sidebarHtml.includes('core/ladder.js'), false);
   eq('sidebar.html does not load content-only table-pillbox-view.js', sidebarHtml.includes('table-pillbox-view.js'), false);
   eq('sidebar.html does not load content-only toast-view.js', sidebarHtml.includes('toast-view.js'), false);
 })();
@@ -492,9 +492,9 @@
 // --- The keys simplifyDates/simplifyTimes reach every file that reads them ---
 (function dateTimeSwitches_keysReachEveryReader() {
   // The simplifyDates/simplifyTimes option reads (and every other
-  // classification-ladder rule) live in lib/dr-simplify/ladder.js; content.js
+  // classification-ladder rule) live in core/ladder.js; content.js
   // only calls classifyCell.
-  const ladderSrc = sourceByName('lib/dr-simplify/ladder.js');
+  const ladderSrc = sourceByName('core/ladder.js');
   if (constantsCode === null || ladderSrc === null) {
     eq('date and time switches: source files present in manifest', false, true);
     return;
@@ -504,9 +504,9 @@
   // simplifyDates and simplifyTimes must appear in each file.
   // content.js references them only transitively (via opts passed to
   // classifyCell) — the ladder is the actual point of use.
-  eq('date and time switches: lib/dr-simplify/ladder.js references simplifyDates',
+  eq('date and time switches: core/ladder.js references simplifyDates',
     /\bsimplifyDates\b/.test(ladderSrc), true);
-  eq('date and time switches: lib/dr-simplify/ladder.js references simplifyTimes',
+  eq('date and time switches: core/ladder.js references simplifyTimes',
     /\bsimplifyTimes\b/.test(ladderSrc), true);
   eq('date and time switches: constants.js references simplifyDates',
     /\bsimplifyDates\b/.test(constantsCode), true);
@@ -858,9 +858,10 @@
 
   // --- state:tableActivated is not relayed into the tab ---
   //
-  // content.js publishes state:tableActivated on the extension-pages route,
-  // which the sidebar receives directly. A relay into the tab delivers it to a
-  // content script that has no subscriber for that topic.
+  // The application model publishes state:tableActivated on the
+  // extension-pages route, which the sidebar receives directly. A relay into
+  // the tab delivers it to a content script that has no subscriber for that
+  // topic.
   (function activatedNotRelayedToTab() {
     const ctx = loadBackground();
     openPanel(ctx);
@@ -881,13 +882,13 @@
 (function manifestDrivenSourceLoading() {
   const CONTENT_SCRIPT_FILES = [
     'constants.js',
-    'lib/dr-number/rounding.js', 'lib/dr-number/reader.js',
-    'lib/dr-number/settings.js', 'lib/dr-number/numbers-in-text.js',
-    'lib/dr-number/dates.js', 'lib/dr-number/write-back.js',
+    'core/rounding.js', 'core/reader.js',
+    'core/settings.js', 'core/numbers-in-text.js',
+    'core/dates.js', 'core/write-back.js',
     'lib/dr-number/index.js',
     'lib/dr-table/cells.js', 'lib/dr-table/adapters.js',
     'lib/dr-table/classify.js', 'lib/dr-table/detect.js', 'lib/dr-table/index.js',
-    'lib/dr-simplify/placement.js', 'lib/dr-simplify/ladder.js', 'lib/dr-simplify/table.js',
+    'lib/dr-simplify/placement.js', 'core/ladder.js', 'core/table.js',
     'app/bus.js', 'app/model.js',
     'table-pillbox-view.js', 'toast-view.js', 'content.js',
   ];
@@ -969,29 +970,29 @@
 // the Sheets library, not the extension: nothing in the extension calls
 // them. These typeof checks read the top-level function declarations the
 // content scripts leave on the global scope, so a reintroduced declaration in
-// lib/dr-number flips a result from 'undefined' to 'function' even if nobody
+// the number library flips a result from 'undefined' to 'function' even if nobody
 // re-adds a globalThis bridge or a DR_NUMBER entry for it.
 // ---------------------------------------------------------------------------
 (function deletedRoundingEntryPointsStayDeleted() {
-  eq('lib/dr-number: ROUND_DYNAMIC stays deleted', typeof ROUND_DYNAMIC, 'undefined');
-  eq('lib/dr-number: singleValueMode stays deleted', typeof singleValueMode, 'undefined');
-  eq('lib/dr-number: datasetMode stays deleted', typeof datasetMode, 'undefined');
-  eq('lib/dr-number: validateOffset stays deleted', typeof validateOffset, 'undefined');
+  eq('number library: ROUND_DYNAMIC stays deleted', typeof ROUND_DYNAMIC, 'undefined');
+  eq('number library: singleValueMode stays deleted', typeof singleValueMode, 'undefined');
+  eq('number library: datasetMode stays deleted', typeof datasetMode, 'undefined');
+  eq('number library: validateOffset stays deleted', typeof validateOffset, 'undefined');
 })();
 
 // ---------------------------------------------------------------------------
 // lib/dr-number/index.js has one job: to put every top-level function
-// declaration in lib/dr-number onto DR_NUMBER.
+// declaration of the number files onto DR_NUMBER.
 // ---------------------------------------------------------------------------
 checkIndexDeclaresOnlyPackageObject('dr-number', 'DR_NUMBER');
 
 checkPackageObjectMatchesDeclarations('dr-number', 'DR_NUMBER',
-  ['rounding.js', 'reader.js', 'settings.js', 'numbers-in-text.js', 'dates.js', 'write-back.js',
-    'identifiers.js', 'metrics.js']);
+  ['core/rounding.js', 'core/reader.js', 'core/settings.js', 'core/numbers-in-text.js', 'core/dates.js',
+    'core/write-back.js', 'core/identifiers.js', 'lib/dr-number/metrics.js']);
 
 // ---------------------------------------------------------------------------
 // The lib/dr-table package (cells.js, adapters.js, classify.js, detect.js,
-// index.js) follows the lib/dr-number package structure and checks above.
+// index.js) follows the number library's package structure and checks above.
 // Four groups of tests:
 //   1. DR_TABLE is compared against a hand-written list, not against every
 //      top-level function, because DR_TABLE leaves out the package's
@@ -1818,17 +1819,24 @@ checkIndexDeclaresOnlyPackageObject('dr-capture', 'DR_CAPTURE');
   const contentSrc = sourceByName('content.js');
   eq('content on bus: no raw chrome.runtime.sendMessage call',
     contentSrc.includes('chrome.runtime.sendMessage'), false);
-  for (const topic of ['state:tableActivated', 'state:tableSwitched',
-      'state:rangeError', 'state:rangeOk',
-      'state:activeTableDiscarded']) {
+  for (const topic of ['state:rangeError', 'state:rangeOk']) {
     eq('content on bus: publishes ' + topic,
       contentSrc.includes("publish('" + topic + "'"), true);
   }
   eq('content on bus: the menu click arrives as a subscription',
     /DR_BUS\.subscribe\(\s*'intent:menuClicked'/.test(contentSrc), true);
+  // The application model publishes each active-table notice from its one
+  // setter of the active table; the controller publishes none of its own.
+  const modelSrc = sourceByName('app/model.js');
+  for (const topic of ['state:tableActivated', 'state:tableSwitched',
+      'state:activeTableDiscarded']) {
+    eq('content on bus: the application model holds ' + topic + ' once',
+      modelSrc.split("'" + topic + "'").length - 1, 1);
+    eq('content on bus: the controller publishes no ' + topic + ' of its own',
+      new RegExp('[\'"`]' + topic + '[\'"`]').test(contentSrc), false);
+  }
   // The application model publishes the settings notice from its one setter; the
   // controller publishes none of its own.
-  const modelSrc = sourceByName('app/model.js');
   eq('content on bus: the one delivery of the settings notice is the application model publish',
     modelSrc.split("publish('state:settingsChanged'").length - 1, 1);
   eq('content on bus: the controller publishes no settings notice of its own',
@@ -1856,8 +1864,8 @@ checkIndexDeclaresOnlyPackageObject('dr-capture', 'DR_CAPTURE');
 // captures the message listener and the activation listener it registers, and
 // drives a report and a tab switch through the real path.
 (function boundTabWiringSection() {
-  const roundingSrc = sourceByName('lib/dr-number/rounding.js');
-  const readerSrc = sourceByName('lib/dr-number/reader.js');
+  const roundingSrc = sourceByName('core/rounding.js');
+  const readerSrc = sourceByName('core/reader.js');
   if (constantsCode === null || roundingSrc === null || readerSrc === null || busCode === null) {
     eq('bound tab wiring: source files present in manifest', false, true);
     return;
@@ -2038,7 +2046,7 @@ checkIndexDeclaresOnlyPackageObject('dr-capture', 'DR_CAPTURE');
   const pictures = /[€£¥₹₽₺₣]/g;
   const offenders = [];
   for (const [file, src] of contentScriptSources) {
-    if (file === 'lib/dr-number/reader.js') continue; // the one list lives here
+    if (file === 'core/reader.js') continue; // the one list lives here
     const distinct = new Set(src.match(pictures) || []);
     if (distinct.size > 1) offenders.push(file);
   }

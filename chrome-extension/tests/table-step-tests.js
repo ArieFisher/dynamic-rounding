@@ -1,8 +1,8 @@
-// The table step (lib/dr-simplify/table.js): the column post-pass, the max
+// The table step (core/table.js): the column post-pass, the max
 // magnitude over the dataset, and each cell's patches, run over plain
 // classified cells with no page.
 //
-// The first sections load the number library and lib/dr-simplify alone, in a
+// The first sections load the core folder alone, in a
 // fresh context that holds no page, no browser, no registry, and no log
 // buffer, and run the table step there. The later sections run the same cells
 // through the one simplification pass on a native table and compare, check a
@@ -43,15 +43,14 @@ const TABLE_STEP_EXPECTED_ROWS = [
   ['11:00', '2,500', '4/2024', '3/2024'],
 ];
 
-// Load the number library and lib/dr-simplify, in manifest order, into a
+// Load the core folder's files, in manifest order, into a
 // fresh context with nothing on its global scope. extraSource runs after
 // them in the same script, so a function it declares replaces the one of the
 // same name. Returns null when the manifest lists none of the files.
 function loadTableStepAlone(extraSource) {
   const vm = require('vm');
-  const files = contentScriptFiles.filter((file) =>
-    file.startsWith('lib/dr-number/') || file.startsWith('lib/dr-simplify/'));
-  if (!files.includes('lib/dr-simplify/table.js')) return null;
+  const files = contentScriptFiles.filter((file) => file.startsWith('core/'));
+  if (!files.includes('core/table.js')) return null;
   const context = vm.createContext({});
   const source = files.map((file) => sourceByName(file)).join('\n') + '\n' + (extraSource || '') + `
 ;({
@@ -77,10 +76,12 @@ function tableStepCells(api, rows) {
 
 (function tableStep_loadsWithNoPage() {
   const loaded = loadTableStepAlone();
-  eq('table step alone: the manifest lists lib/dr-simplify/table.js', loaded !== null, true);
+  eq('table step alone: the manifest lists core/table.js', loaded !== null, true);
   if (loaded === null) return;
-  eq('table step alone: only the number library and lib/dr-simplify load',
-    loaded.files.every((file) => /^lib\/dr-(number|simplify)\//.test(file)), true);
+  const coreFolderFiles = fs.readdirSync(path.join(__dirname, 'core'))
+    .filter((name) => name.endsWith('.js')).map((name) => `core/${name}`).sort();
+  eq('table step alone: every file of the core folder loads, and nothing else',
+    [...loaded.files].sort(), coreFolderFiles);
   eq('table step alone: the context holds no page, browser, registry, or log buffer',
     loaded.api.globals,
     { document: 'undefined', window: 'undefined', chrome: 'undefined', DR_MODEL: 'undefined', DR_LOG: 'undefined' });
@@ -312,8 +313,8 @@ function tableStepCells(api, rows) {
 // --- Where the table step lives. ---
 
 (function tableStep_sourceHoldsNoPageCode() {
-  const src = sourceByName('lib/dr-simplify/table.js');
-  eq('table step source: lib/dr-simplify/table.js is present', src !== null, true);
+  const src = sourceByName('core/table.js');
+  eq('table step source: core/table.js is present', src !== null, true);
   if (src === null) return;
   const code = src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
   const PAGE_NAMES = /\b(document|window|chrome|globalThis|DR_MODEL|DR_LOG|DR_BUS|Node|NodeFilter|MutationObserver|querySelector\w*|createTreeWalker|getComputedStyle|innerText|textContent|nodeValue|childNodes|parentNode|parentElement|layout|layoutPieceHolding|cellObj|el)\b/g;
@@ -349,9 +350,9 @@ function tableStepCells(api, rows) {
   eq('table step source: the walk finds the extension\'s content script', files.some((f) => f.endsWith('content.js')), true);
   const declaredIn = (name) => files.filter((file) => DECL(name).test(fs.readFileSync(file, 'utf8')))
     .map((file) => path.relative(path.join(__dirname, '..'), file));
-  eq('table step source: each function in lib/dr-simplify/table.js has one declaration in the repository',
+  eq('table step source: each function in core/table.js has one declaration in the repository',
     TABLE_STEP_FUNCTIONS.map((name) => [name, declaredIn(name)]),
-    TABLE_STEP_FUNCTIONS.map((name) => [name, ['chrome-extension/lib/dr-simplify/table.js']]));
+    TABLE_STEP_FUNCTIONS.map((name) => [name, ['chrome-extension/core/table.js']]));
   eq('table step source: content.js calls no column post-pass, max magnitude, date or time rounding, or number span rule outside the table step',
     [...new Set((contentSrc.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '')
       .match(/\b(pickDateFormatHint|resolveAmbiguousDates|findMaxMagnitude|roundDate|roundTime|pureNumberSpan)\s*\(/g) || []))], []);

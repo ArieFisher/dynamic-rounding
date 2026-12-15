@@ -34,6 +34,8 @@ jobs:
       github.event.pull_request.merged == true &&
       !startsWith(github.event.pull_request.head.ref, 'chore/version-bump-'))
     runs-on: ubuntu-latest
+    env:
+      PR_NUMBER: ${{ github.event.pull_request.number }}
     steps:
       - name: Check out main
         uses: actions/checkout@v7
@@ -45,7 +47,7 @@ jobs:
       # The bump runs the Sheets build after it raises the JS version.
       - uses: actions/setup-node@v7
         with:
-          node-version: '26'
+          node-version-file: .tool-versions
 
       # When a sprint was active at the merge, the bump that ends the sprint
       # covers this pull request. The merge time, not the current time,
@@ -78,8 +80,7 @@ jobs:
           if [ -n "$SINCE" ]; then
             git diff --name-only "$SINCE" HEAD > "$RUNNER_TEMP/changed-files"
           else
-            gh api --paginate \
-              "repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/files" \
+            gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/files" \
               --jq '.[].filename' > "$RUNNER_TEMP/changed-files"
           fi
           # Isolated mode keeps the script's folder off the module search
@@ -96,7 +97,6 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.BUMP_PR_TOKEN || secrets.GITHUB_TOKEN }}
           SPRINT: ${{ inputs.sprint }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
         run: |
           xargs --no-run-if-empty git add -- < "$RUNNER_TEMP/bumped-files"
           if git diff --cached --quiet; then

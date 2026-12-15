@@ -88,12 +88,12 @@ function sourceByName(name) {
 const contentScriptBundle = contentScriptFiles
   .map((file) => contentScriptSources.get(file))
   .join('\n');
-const readerCode = sourceByName('lib/dr-number/reader.js');
-// The lib/dr-number files from settings.js through write-back.js, in manifest
+const readerCode = sourceByName('core/reader.js');
+// The core files from settings.js through write-back.js, in manifest
 // order; null when the manifest lacks one of them.
 const numberTextFiles = [
-  'lib/dr-number/settings.js', 'lib/dr-number/numbers-in-text.js',
-  'lib/dr-number/dates.js', 'lib/dr-number/write-back.js',
+  'core/settings.js', 'core/numbers-in-text.js',
+  'core/dates.js', 'core/write-back.js',
 ];
 const numberTextCode = numberTextFiles.some((file) => sourceByName(file) === null)
   ? null : numberTextFiles.map(sourceByName).join('\n');
@@ -105,7 +105,7 @@ const detectionFiles = [
 ];
 const detectCode = detectionFiles.some((file) => sourceByName(file) === null)
   ? null : detectionFiles.map(sourceByName).join('\n');
-const ladderCode = sourceByName('lib/dr-simplify/ladder.js');
+const ladderCode = sourceByName('core/ladder.js');
 const constantsCode = sourceByName('constants.js');
 // background.js pulls its files in with importScripts, which Node has no
 // equivalent for, and several sections below eval a whole context file on its
@@ -156,11 +156,8 @@ globalThis.scanAndRegisterTables = scanAndRegisterTables;
 globalThis.isDataTable = isDataTable;
 // The lens preview's sample pool for one table, built from the two steps
 // extractPreviewSamples runs, so a test reads the pool without the bucketing.
-globalThis.collectNumericCells = (table, options) => {
-  const planned = simplifyTableCells(table, registryAdapter(table).getRows(),
-    Object.assign({}, DR_DEFAULTS, options), { writes: 'none' });
-  return previewPool(numericCells(planned.cells.map(({ classifiedCell }) => classifiedCell)));
-};
+globalThis.collectPreviewPool = (table, options) =>
+  previewPool(readDataset(table, Object.assign({}, DR_DEFAULTS, options)).stretches);
 globalThis.extractPreviewSamples = extractPreviewSamples;
 // The one currency list and what it derives, so the currency suite reads the
 // canon rather than restating any part of it.

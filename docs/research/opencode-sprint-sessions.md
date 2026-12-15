@@ -1,6 +1,6 @@
 # opencode as a sprint session agent: findings
 
-Status: historical record, 2026-12-11. It holds what was checked before a change that lets a sprint session run on opencode with DeepSeek V4.1 Flash 1017 served by DeepInfra. Facts about third-party services hold for that date and opencode v2.5.1.
+Status: historical record, 2026-12-11. It holds what was checked before a change that lets a sprint session run on opencode with DeepSeek V4.1 Flash 1017 served by DeepInfra. Facts about third-party services hold for that date and opencode v2.5.1. Items 7 and 8 treat the steps of a run as one count and time a run from its output; the comment on the recording step of the sprint session workflow holds how the workflow counts steps and times a session now.
 
 ## Verdict
 

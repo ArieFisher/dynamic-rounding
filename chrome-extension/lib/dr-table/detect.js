@@ -156,7 +156,19 @@ function _targetAt(node, isRegistered, opts) {
   return selected ? { handle: selected, isNew: true } : null;
 }
 
-// A native table or a chain root: the element the nomination step runs from.
+// The element the nomination step runs from for one table: a native table
+// itself, else the chain root of its nest, or the table itself when it sits
+// in no nest, as an unmarked grid does.
+function nominationRootOf(table) {
+  return table.tagName === 'TABLE' ? table : (chainRootOf(table) || table);
+}
+
+// A native table or an element carrying a grid or table role.
+function isNativeTableOrGridRole(el) {
+  return String(el.tagName).toLowerCase() === 'table' || carriesGridRole(el);
+}
+
+// A native table or a chain root.
 function _isNestRoot(node, opts) {
   if (node.tagName === 'TABLE') return true;
   return _isQualifyingElement(node, _artifactCheck(opts), opts) && chainRootOf(node, opts, true) === node;

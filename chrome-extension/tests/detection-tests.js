@@ -70,12 +70,7 @@
       querySelector: () => null,
       dataset: {},
     };
-    const opts = {
-      enabled: true, simplifyDates: false, simplifyTimes: false,
-      simplifyFirstColumn: true, simplifyMixedPercent: false, simplifyMixedCurrency: false,
-      offsetTop: -0.5, offsetOther: -0.5, numTop: 1,
-      rangeExpr: '',
-    };
+    const opts = roundTableOpts({ simplifyFirstRow: false });
     roundTable(table, opts);
     eq('a cell whose whole text is the linked 8584629 stays as written',
       linkCell.classList.contains('dr-ext-rounded'), false);
@@ -1546,7 +1541,7 @@ const consistentCellCountStepPasses = (children) =>
 })();
 
 // TA4: roundTable on a div with no rows does not throw: GridAdapter.getRows()
-// returns [], so roundTable returns early.
+// returns [], so the pass returns no cells.
 (function gridAdapter_divWithNoRows_noThrow() {
   const divEl = {
     tagName: 'DIV',
@@ -2495,8 +2490,8 @@ const consistentCellCountStepPasses = (children) =>
 // read (classifyTableCell) and the column post-pass. Each is framework-free,
 // so the sandboxes below carry no browser dependency.
 const detectionSandboxCode = [
-  constantsCode, readerCode, numberTextCode, sourceByName('lib/dr-number/identifiers.js'),
-  detectCode, ladderCode, sourceByName('lib/dr-simplify/table.js'),
+  constantsCode, readerCode, numberTextCode, sourceByName('core/identifiers.js'),
+  detectCode, ladderCode, sourceByName('core/table.js'),
 ].join('\n');
 
 // jsdom-less criterion: detect.js is evaluated with the files it reads —
@@ -2586,7 +2581,7 @@ const EXPECTED_DETECTION_SETTINGS = {
     },
   ],
   settleDelayMs: 100,
-  reapplyMaxWaitMs: 1000,
+  settleMaxWaitMs: 1000,
   reapplyCellCap: 10000,
   passTargetMs: 200,
   pendingRetestCap: 100,
@@ -4102,11 +4097,11 @@ function cnAdapterCellEls(tableEl) {
     cell.classList.contains('dr-ext-rounded'), false);
 })();
 
-// (c) The lens preview pool (collectNumericCells) leaves out the hidden cell.
+// (c) The lens preview pool (collectPreviewPool) leaves out the hidden cell.
 (function hiddenCells_lensPreviewPoolLeavesOutHiddenCell() {
   const table = makeTableOfCells([[tdCell('Metric'), tdCell('Value')], [tdCell('Revenue'), hiddenTdCell('45230')]]);
   eq('hidden cells: the lens preview pool leaves out the hidden cell\'s number',
-    collectNumericCells(table).some(c => c.num === 45230), false);
+    collectPreviewPool(table).some(c => c.num === 45230), false);
 })();
 
 // (d) A visible cell whose rendered text is "+2.3%" and whose raw text is
@@ -4127,7 +4122,7 @@ function cnAdapterCellEls(tableEl) {
     adapterCell.getText(), '+2.3%');
 
   eq('hidden cells: the engine extracts 2.3 from the cell, never the hidden sort key 700023000',
-    collectNumericCells(table).map(c => c.num), [2.3]);
+    collectPreviewPool(table).map(c => c.num), [2.3]);
 })();
 
 // --- Placement: a bracket may hold its own text piece ---
@@ -4402,9 +4397,9 @@ function eachColumnMixedDateColumns() {
 (function columnFirst_theLensPreviewPoolReadsTheTurnedGrid() {
   const plan = makeColumnFirstGrid(planGridColumns());
   eq('column-first consumers: the lens preview pool under B2:B5 holds the Free plan\'s values',
-    collectNumericCells(plan.gridEl, { rangeExpr: 'B2:B5' }).map((cell) => cell.num), [12500, 4, 18]);
+    collectPreviewPool(plan.gridEl, { rangeExpr: 'B2:B5' }).map((cell) => cell.num), [12500, 4, 18]);
   eq('column-first consumers: the lens preview pool under C2 holds the Starter plan\'s credits',
-    collectNumericCells(plan.gridEl, { rangeExpr: 'C2' }).map((cell) => cell.num), [36200]);
+    collectPreviewPool(plan.gridEl, { rangeExpr: 'C2' }).map((cell) => cell.num), [36200]);
 })();
 
 (function columnFirst_theCaptureReadsTheTurnedGrid() {

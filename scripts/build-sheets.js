@@ -36,15 +36,15 @@ const SETTINGS_CONTRACT = 'chrome-extension/constants.js';
 // In load order: each file reads, as it loads, only names the files above
 // it declare.
 const LIBRARY_FILES = [
-  'chrome-extension/lib/dr-number/rounding.js',
-  'chrome-extension/lib/dr-number/reader.js',
-  'chrome-extension/lib/dr-number/settings.js',
-  'chrome-extension/lib/dr-number/numbers-in-text.js',
-  'chrome-extension/lib/dr-number/dates.js',
-  'chrome-extension/lib/dr-number/write-back.js',
-  'chrome-extension/lib/dr-number/identifiers.js',
-  'chrome-extension/lib/dr-simplify/ladder.js',
-  'chrome-extension/lib/dr-simplify/table.js',
+  'chrome-extension/core/rounding.js',
+  'chrome-extension/core/reader.js',
+  'chrome-extension/core/settings.js',
+  'chrome-extension/core/numbers-in-text.js',
+  'chrome-extension/core/dates.js',
+  'chrome-extension/core/write-back.js',
+  'chrome-extension/core/identifiers.js',
+  'chrome-extension/core/ladder.js',
+  'chrome-extension/core/table.js',
 ];
 const BUILD_COMMAND = 'node scripts/build-sheets.js';
 

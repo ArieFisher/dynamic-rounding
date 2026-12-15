@@ -199,7 +199,7 @@ function roundTableUnder(table, opts) {
 // Settings for a roundTable call with the first row and column simplified,
 // every other switch off, and the given settings on top.
 function roundTableOpts(patch) {
-  return Object.assign({
+  return Object.assign({}, DR_DEFAULTS, {
     enabled: true, simplifyFirstRow: true, simplifyFirstColumn: true,
     simplifyDates: false, simplifyTimes: false, simplifyMixedPercent: false, simplifyMixedCurrency: false,
     offsetTop: -0.5, offsetOther: -0.5, numTop: 1, rangeExpr: '',
@@ -261,13 +261,8 @@ function runRowHeaderTable(optsOverrides) {
       [{ tag: 'th', text: 'Dr. No'     }, { tag: 'td', text: '59.5'  }, { tag: 'td', text: '1234' }],
       [{ tag: 'th', text: 'Goldfinger' }, { tag: 'td', text: '124.9' }, { tag: 'td', text: '5678' }],
     ]);
-    roundTable(table, Object.assign({
-      enabled: true, simplifyDates: true, simplifyTimes: true,
-      simplifyFirstRow: true, simplifyFirstColumn: false,
-      simplifyMixedPercent: false, simplifyMixedCurrency: false,
-      offsetTop: -0.5, offsetOther: -0.5, numTop: 1,
-      rangeExpr: ''
-    }, optsOverrides));
+    roundTable(table, roundTableOpts(Object.assign(
+      { simplifyDates: true, simplifyTimes: true, simplifyFirstColumn: false }, optsOverrides)));
     rows = table.rows.map(row => row.cells);
   });
   return rows;
@@ -863,17 +858,9 @@ function withSupCreateTreeWalker(fn) {
 }
 
 // Standard opts for the exponent tests.
-const supTestOpts = {
-  enabled: true,
-  simplifyMixedCurrency: true,
-  simplifyMixedPercent: true,
-  simplifyFirstRow: true,
-  simplifyFirstColumn: true,
-  offsetTop: -0.5,
-  offsetOther: -0.5,
-  numTop: 1,
-  rangeExpr: '',
-};
+const supTestOpts = roundTableOpts({
+  simplifyMixedCurrency: true, simplifyMixedPercent: true, simplifyDates: true,
+});
 
 // segments: [{text, inSup?, inAnchor?}]
 // Returns a cell mock whose _textNodes drive withSupCreateTreeWalker.
@@ -1966,12 +1953,15 @@ function withPendingHarness(fn) {
   const origSetTimeout = global.setTimeout;
   const origClearTimeout = global.clearTimeout;
   global.MutationObserver = CapturingPendingMO;
+  // The timer record is its own id, so a helper can find a settle wait from
+  // the id the content script stores beside its key.
   global.setTimeout = function (callback, ms) {
-    timers.push({ callback, ms, cancelled: false, ran: false });
-    return timers.length - 1;
+    const timer = { callback, ms, cancelled: false, ran: false };
+    timers.push(timer);
+    return timer;
   };
-  global.clearTimeout = function (id) {
-    if (id !== undefined && id !== null && timers[id]) timers[id].cancelled = true;
+  global.clearTimeout = function (timer) {
+    if (timers.includes(timer)) timer.cancelled = true;
   };
 
   try {
@@ -1983,20 +1973,21 @@ function withPendingHarness(fn) {
   }
 }
 
-// Run the settle waits a pending observer scheduled, and only those: the
-// table pillbox builder schedules its own positioning timer at another delay, and
-// running that one here would test nothing about the re-test. Returns how many
-// ran.
-function runPendingRetestTimers(timers) {
-  let ran = 0;
-  for (const timer of timers) {
-    if (timer.cancelled || timer.ran) continue;
-    if (timer.ms !== DR_DETECTION_SETTINGS.settleDelayMs) continue;
+// Run the live settle wait of each pending table, and only those: the table
+// pillbox builder schedules its own positioning timer, and running that one
+// here would test nothing about the re-test. A settle wait comes from
+// pendingRetestTimers, so one cut short by the longest wait runs too. When
+// maxMs is given, only a wait of at most maxMs runs. Returns how many ran.
+function runPendingRetestTimers(timers, maxMs = Infinity) {
+  const due = [...pendingRoots.keys()]
+    .map((root) => pendingRetestTimers.get(root))
+    .map((wait) => wait && wait.id)
+    .filter((timer) => timers.includes(timer) && !timer.cancelled && !timer.ran && timer.ms <= maxMs);
+  for (const timer of due) {
     timer.ran = true;
-    ran++;
     timer.callback();
   }
-  return ran;
+  return due.length;
 }
 
 // Add one element child to a fixture node after it was built. makeDgNode links
@@ -2455,8 +2446,8 @@ function recordAppendedChildren(el) {
 //   - fakeTimers: timers wait until the test calls runTimers.
 //   - screenshotOn: the sidebar loads with its screenshot constant on.
 function makeIssue251SidebarHarness(opts) {
-  const roundingSrc = sourceByName('lib/dr-number/rounding.js');
-  const readerSrc = sourceByName('lib/dr-number/reader.js');
+  const roundingSrc = sourceByName('core/rounding.js');
+  const readerSrc = sourceByName('core/reader.js');
   if (constantsCode === null || roundingSrc === null || readerSrc === null || busCode === null) {
     return null;
   }
@@ -3853,14 +3844,14 @@ function checkIndexDeclaresOnlyPackageObject(packageDir, objectName) {
 }
 
 // Derives the expected keys of a package object from the top-level
-// `function name(...)` declarations in the package's source files, so a
-// function added to or removed from one of them without a matching index.js
-// edit fails here.
+// `function name(...)` declarations in the package's source files, given by
+// their paths in the manifest, so a function added to or removed from one of
+// them without a matching index.js edit fails here.
 function checkPackageObjectMatchesDeclarations(packageDir, objectName, sourceFiles) {
   const FUNCTION_DECL_RE = /^function\s+([A-Za-z_$][A-Za-z0-9_$]*)/gm;
   const declaredNames = sourceFiles.flatMap((file) => {
-    const code = sourceByName(`lib/${packageDir}/${file}`);
-    eq(`lib/${packageDir}/${file}: source present in manifest`, code !== null, true);
+    const code = sourceByName(file);
+    eq(`${file}: source present in manifest`, code !== null, true);
     return code === null ? [] : [...code.matchAll(FUNCTION_DECL_RE)].map((m) => m[1]);
   }).sort();
   const packageObject = globalThis[objectName] || {};

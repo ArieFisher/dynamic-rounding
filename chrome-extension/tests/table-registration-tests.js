@@ -554,11 +554,13 @@ const PENDING_FILL_ROWS = [
   });
 })();
 
-// --- A pending table has no longest wait ---
+// --- A pending table under constant change is re-tested at the longest wait ---
 //
-// The burst runs 1500 milliseconds, past the re-apply observer's longest wait.
+// The subtree changes every 50 milliseconds for 1500 milliseconds, so it never
+// stops for a whole settle delay. A settle wait that ends at or before the
+// next change runs before it.
 
-(function pendingRetest_aSustainedBurstNeverRunsTheRetest() {
+(function pendingRetest_aSubtreeChangingEvery50MillisecondsIsRetestedWithinTheLongestWait() {
   const neverEl = makeDgNode('DIV', 'sustained-burst-grid', 'grid', [
     makeDgRow(0, ['alpha', 'north', 'open']),
     makeDgRow(1, ['bravo', 'south', 'open']),
@@ -573,27 +575,28 @@ const PENDING_FILL_ROWS = [
       scanAndRegisterTables(neverEl);
     });
     const observer = observers[0];
-    const timersBefore = timers.length;
-    let clock = savedNow.call(Date);
+    const startMs = savedNow.call(Date);
+    let clock = startMs;
+    const retestTimes = [];
     Date.now = () => clock;
     try {
       for (let i = 0; i < changes; i++) {
         observer.trigger();
+        const waitMs = pendingRetestTimers.get(neverEl).id.ms;
+        if (runPendingRetestTimers(timers, stepMs) > 0) retestTimes.push(clock + waitMs - startMs);
         clock += stepMs;
       }
     } finally {
       Date.now = savedNow;
     }
-    const waits = timers.slice(timersBefore);
-    eq('pending burst: one timer per change, each a full settle delay',
-      waits.map((timer) => timer.ms), new Array(changes).fill(DR_DETECTION_SETTINGS.settleDelayMs));
-    eq('pending burst: only the last change keeps a live timer',
-      waits.filter((timer) => !timer.cancelled).length, 1);
-    eq('pending burst: no re-test ran during the burst', pendingRoots.get(neverEl).retests, 0);
-    eq('pending burst: the burst is longer than the re-apply longest wait',
-      changes * stepMs > DR_DETECTION_SETTINGS.reapplyMaxWaitMs, true);
-    eq('pending burst: once the page goes quiet, one re-test runs', runPendingRetestTimers(timers), 1);
-    eq('pending burst: that re-test counts as one failed re-test', pendingRoots.get(neverEl).retests, 1);
+    eq('pending constant change: the burst is longer than the longest wait',
+      changes * stepMs > DR_DETECTION_SETTINGS.settleMaxWaitMs, true);
+    eq('pending constant change: the first re-test runs within the longest wait',
+      retestTimes.length > 0 && retestTimes[0] <= DR_DETECTION_SETTINGS.settleMaxWaitMs, true);
+    eq('pending constant change: one re-test runs for each longest wait',
+      retestTimes.length, Math.floor(changes * stepMs / DR_DETECTION_SETTINGS.settleMaxWaitMs));
+    eq('pending constant change: each re-test counts as one failed re-test',
+      pendingRoots.get(neverEl).retests, retestTimes.length);
     dropPendingTable(neverEl);
   });
 })();
@@ -1116,8 +1119,8 @@ function makePlainBox(child) {
       removedButtons.includes(button), true);
 
     // A DIRECT removedNodes entry (the table itself, not an ancestor) must
-    // also still work — the `table === node` half of the containment check.
-    const table2 = { tagName: 'TABLE', nodeType: 1 };
+    // also still work: a node contains itself, as Node.contains reports.
+    const table2 = { tagName: 'TABLE', nodeType: 1, contains(el) { return el === this; } };
     freshTablePillboxes.set(table2, { parentElement: { removeChild() {} } });
     freshDR_MODEL.registerTable(table2);
     tableObserver._cb([{ addedNodes: [], removedNodes: [table2] }]);
@@ -1172,8 +1175,8 @@ function makePlainBox(child) {
     const tableObserver = capturedInstances[0];
     const model = global.__rt506_DR_MODEL;
 
-    const active = { tagName: 'TABLE', nodeType: 1 };
-    const other = { tagName: 'TABLE', nodeType: 1 };
+    const active = { tagName: 'TABLE', nodeType: 1, contains(el) { return el === this; } };
+    const other = { tagName: 'TABLE', nodeType: 1, contains(el) { return el === this; } };
     model.registerTable(active);
     model.registerTable(other);
     model.setActiveTable(active);
@@ -1285,7 +1288,7 @@ function makePlainBox(child) {
       freshPendingRoots.size, 0);
 
     // Case 2: the removed node is the pending root itself.
-    const rootItself = { nodeType: 1, tagName: 'DIV' };
+    const rootItself = { nodeType: 1, tagName: 'DIV', contains(el) { return el === this; } };
     holdPending(rootItself);
     const secondObserver = capturedInstances[2];
     secondObserver._cb([], secondObserver);

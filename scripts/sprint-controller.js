@@ -121,11 +121,16 @@
  *     session's output folder, below its first line, and prints one line
  *     when it posts. Posts and prints nothing unless MODE is run and OUT
  *     holds no-change.md, no work.bundle, and no plan-change.md.
- *   sprint-controller.js --session-line MODE MAX_TURNS OUT
+ *   sprint-controller.js --session-line MODE OUT
  *     Prints the line the publish job posts on a session's pull request:
- *     the session's mode, its turns against MAX_TURNS, its duration, and
- *     the models and effort it ran on, from session-stats.json in OUT.
+ *     the session's mode, its turns, its duration, and the models and
+ *     effort it ran on, from session-stats.json in OUT.
  *     Prints nothing when that file holds no turn count and duration.
+ *   sprint-controller.js --recent-tries SLUG [TASK]
+ *     Prints the newest finished tries in run mode of TASK, or with no TASK
+ *     of each task an open plan-change issue of sprint SLUG names, one
+ *     `<task> <run id>` line each, at the task's plan version on HEAD:
+ *     recentRunTries holds which tries.
  *   sprint-controller.js --dashboard SLUG
  *     Prints the number of sprint SLUG's sprint dashboard, or nothing when
  *     it has none.
@@ -134,7 +139,7 @@
  *     output folder, one JSON file each: retroContext holds which. Prints
  *     each session run's id and whether it published, one run a line. Fails
  *     when the sprint's sprint.md already holds a sprint log.
- *   sprint-controller.js --log-facts OUT MAX_TURNS
+ *   sprint-controller.js --log-facts OUT
  *     Prints the facts of a sprint's log, which the session workflow appends
  *     to its sprint.md before a retrospective session starts, from OUT, the
  *     session's output folder after --retro-context and the download of
@@ -190,8 +195,11 @@ function agentTableLines(mode, agent) {
 }
 
 // The design document's guardrail table holds the reason for each value but
-// resumes and stalled. The turn cap and the session wall time sit in the
-// session workflow.
+// tries, resumes, and stalled. The turn cap and the session wall time sit in
+// the session workflow.
+// tries, 2: a task whose two sessions at one plan version leave it unmerged
+// more often needs a new plan than a third session (estimate), and a run
+// session stopped at the turn cap leaves the replan its diagnosis.
 // resumes, the 5-hour usage-limit halts one sprint ends by itself
 // (estimate): a sprint that hits the 5-hour limit three times has run for 15
 // hours or more, so a person checks the spend; the cap also stops a loop when
@@ -200,7 +208,7 @@ function agentTableLines(mode, agent) {
 // (estimate): a session that cannot meet its task publishes a plan-change
 // issue, so three that publish nothing point at a cause outside the plan;
 // the halt costs two sessions more than a halt at the first such failure.
-const CAPS = { perPass: 4, sprintTriesPerTask: 3, tries: 3, replans: 3, resumes: 3, stalled: 3 };
+const CAPS = { perPass: 4, sprintTriesPerTask: 3, tries: 2, replans: 3, resumes: 3, stalled: 3 };
 
 // GitHub's largest page, and the most pages one list is read to. 10 pages
 // holds 1,000 items, far above the pull requests, issues, or session runs
@@ -303,12 +311,14 @@ const count = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 // sits in a code span, where GitHub links no issue reference such as GH-7.
 // At most MAX_MODELS names show: a session runs on its main model and on few
 // others for subagents (estimate), and the cap bounds the line. A session
-// under a minute shows 1m. Null when the stats hold no turn count and
+// under a minute shows 1m. The turns count every session leg and show no
+// cap: the cap holds for each leg, so the flag for a stop at the cap is the
+// one figure the cap bounds. Null when the stats hold no turn count and
 // duration.
 const MODEL_NAME = /^(?![Ww][Ww][Ww]\.)(?!.*:\/\/)[A-Za-z0-9._/:-]{1,100}$/;
 const MAX_MODELS = 5;
 const EFFORTS = ['none', 'low', 'medium', 'high', 'xhigh', 'max'];
-function sessionLine(stats, mode, maxTurns) {
+function sessionLine(stats, mode) {
   const valid = stats && Number.isInteger(stats.num_turns) && Number.isFinite(stats.duration_ms) && stats.duration_ms >= 0;
   if (!valid || !MODES.includes(mode)) return null;
   const models = (Array.isArray(stats.models) ? stats.models : [])
@@ -316,16 +326,16 @@ function sessionLine(stats, mode, maxTurns) {
   const effort = EFFORTS.includes(stats.effort) ? ` at ${stats.effort} effort` : '';
   const ran = models.length ? `, on ${models.join(', ')}${effort}` : '';
   const capped = stats.subtype === 'error_max_turns' ? ', stopped at the turn cap' : '';
-  return `Sprint session in ${mode} mode: ${stats.num_turns} of ${maxTurns} turns, ${elapsedText(Math.max(stats.duration_ms, 60000))}${ran}${capped}.`;
+  return `Sprint session in ${mode} mode: ${count(stats.num_turns, 'turn')}, ${elapsedText(Math.max(stats.duration_ms, 60000))}${ran}${capped}.`;
 }
 
 // The facts of a sprint's log: its final sprint dashboard, then one line for
 // each session, in start order, with the session line of the numbers its run
-// saved. The turn cap is today's: the saved numbers hold none.
-function logFacts(dashboardBody, runs, statsOf, maxTurns) {
+// saved.
+function logFacts(dashboardBody, runs, statsOf) {
   const lines = [...runs].sort(byStart).map((r) => {
     const name = r.mode === 'replan' ? replanName(r) : `${r.mode} ${r.task} v${r.planVersion}`;
-    const line = sessionLine(statsOf(r.id), r.mode, maxTurns) || 'The run saved no numbers.';
+    const line = sessionLine(statsOf(r.id), r.mode) || 'The run saved no numbers.';
     return `- [${name}](${r.url}), ${outcomeOf(r)}: ${line}`;
   });
   return ['', '# Sprint Log', '', '## Sprint dashboard', '', (dashboardBody || '').replace(/\r\n/g, '\n').trim(), '', '## Session lines', '', ...lines, ''].join('\n');
@@ -940,6 +950,25 @@ async function sessionRuns(gh, slug, startTime) {
   });
 }
 
+// The run ids of the task's finished tries in run mode at planVersion, newest
+// first, at most CAPS.tries of them. The session workflow reads the diagnosis
+// each saved when it stopped at the turn cap. A try with a replan verdict
+// published its plan change, so the list does not stop at a try that
+// published.
+function recentRunTries(runs, task, planVersion) {
+  return runs.filter((r) => !r.active && r.mode === 'run' && r.task === task && r.planVersion === planVersion)
+    .sort(byStart).reverse().slice(0, CAPS.tries).map((r) => r.id);
+}
+
+const isPlanChangeOf = (title, slug) => title.startsWith(planChangeTitle(slug, ''));
+
+// The tasks of ids, a set or a map's keys, that the titles of plan-change
+// issues of sprint slug name, in title order, each once.
+function planChangeTasks(titles, slug, ids) {
+  const prefixLength = planChangeTitle(slug, '').length;
+  return [...new Set(titles.filter((title) => isPlanChangeOf(title, slug)).map((title) => title.slice(prefixLength).split(':')[0]))].filter((id) => ids.has(id));
+}
+
 // What a retrospective session reads of its sprint, by output file, from the
 // readers a pass uses: the sprint dashboard; the session runs; the task and
 // replan pull requests and the plan-change issues since the sprint started;
@@ -955,7 +984,7 @@ async function retroContext(gh, slug, startTime, ids) {
   const pulls = (await readPages(gh, 'pulls?state=all&sort=created&direction=desc', 'pull requests opened since the sprint started', null,
     (page) => Date.parse(page[page.length - 1].created_at) < startTime))
     .filter((p) => Date.parse(p.created_at) >= startTime && ownHead(gh, p) && ofSprint(p.head.ref));
-  const planChanges = (await listIssues(gh, LABELS.planChange, 'all', startTime)).filter((i) => i.title.startsWith(planChangeTitle(slug, '')));
+  const planChanges = (await listIssues(gh, LABELS.planChange, 'all', startTime)).filter((i) => isPlanChangeOf(i.title, slug));
   return {
     'dashboard.json': (await withComments([dashboard], ({ number, url, body }) => ({ number, url, body })))[0],
     'runs.json': await sessionRuns(gh, slug, startTime),
@@ -1124,15 +1153,22 @@ async function checkNewSprint(gh, base, head) {
   return 1;
 }
 
+// Sprint slug's folder on HEAD and its parsed tasks.
+function sprintTasks(slug) {
+  const folder = plan.readSprintFolders('HEAD').find((f) => f.slug === slug);
+  if (!folder) throw new plan.CannotRun(`no sprint folder ${slug} on HEAD`);
+  return { folder, tasks: plan.parseSprint(folder.files, plan.prefixesAt('HEAD')).tasks };
+}
+
 async function main(argv) {
   if (argv.length === 3 && argv[0] === '--agent-table') {
     console.log(agentTableLines(argv[1], argv[2]).join('\n'));
     return 0;
   }
-  if (argv.length === 3 && argv[0] === '--log-facts') {
+  if (argv.length === 2 && argv[0] === '--log-facts') {
     const read = (file) => JSON.parse(fs.readFileSync(path.join(argv[1], file), 'utf8'));
     const statsOf = (id) => readSessionStats(path.join(argv[1], 'runs', String(id)));
-    process.stdout.write(logFacts(read('dashboard.json').body, read('runs.json'), statsOf, argv[2]));
+    process.stdout.write(logFacts(read('dashboard.json').body, read('runs.json'), statsOf));
     return 0;
   }
   const { GH_TOKEN, GITHUB_REPOSITORY } = process.env;
@@ -1160,21 +1196,30 @@ async function main(argv) {
     return 0;
   }
   if (argv.length === 3 && argv[0] === '--retro-context') {
-    const folder = plan.readSprintFolders('HEAD').find((f) => f.slug === argv[1]);
-    if (!folder) throw new plan.CannotRun(`no sprint folder ${argv[1]} on HEAD`);
+    const { folder, tasks } = sprintTasks(argv[1]);
     if (plan.holdsLog(folder.files.get('sprint.md'))) throw new plan.CannotRun(`the sprint.md of ${argv[1]} already holds a sprint log`);
-    const ids = new Set(plan.parseSprint(folder.files, plan.prefixesAt('HEAD')).tasks.map((t) => t.id));
+    const ids = new Set(tasks.map((t) => t.id));
     const context = await retroContext(gh, argv[1], startOf('HEAD', argv[1]).time, ids);
     for (const [file, value] of Object.entries(context)) fs.writeFileSync(path.join(argv[2], file), JSON.stringify(value, null, 2));
     for (const r of context['runs.json']) console.log(`${r.id} ${r.published}`);
     return 0;
   }
-  if (argv.length === 4 && argv[0] === '--session-line') {
-    const line = sessionLine(readSessionStats(argv[3]), argv[1], argv[2]);
+  if ((argv.length === 2 || argv.length === 3) && argv[0] === '--recent-tries') {
+    const [slug, only] = argv.slice(1);
+    const versions = new Map(sprintTasks(slug).tasks.map((t) => [t.id, t.planVersion]));
+    const [issues, runs] = await Promise.all([only ? [] : listIssues(gh, LABELS.planChange, 'open'), sessionRuns(gh, slug, startOf('HEAD', slug).time)]);
+    const named = only ? [only].filter((id) => versions.has(id)) : planChangeTasks(issues.map((i) => i.title), slug, versions);
+    for (const id of named) {
+      for (const runId of recentRunTries(runs, id, versions.get(id))) console.log(`${id} ${runId}`);
+    }
+    return 0;
+  }
+  if (argv.length === 3 && argv[0] === '--session-line') {
+    const line = sessionLine(readSessionStats(argv[2]), argv[1]);
     if (line) console.log(line);
     return 0;
   }
-  throw new plan.CannotRun('usage: sprint-controller.js [--active [TIME] | --new-sprint BASE HEAD | --usage-limit SLUG OUT | --plan-change SLUG TASK SUMMARY BODY | --no-change SLUG TASK PLAN_VERSION MODE OUT | --session-line MODE MAX_TURNS OUT | --dashboard SLUG | --retro-context SLUG OUT | --log-facts OUT MAX_TURNS | --agent-table MODE AGENT]');
+  throw new plan.CannotRun('usage: sprint-controller.js [--active [TIME] | --new-sprint BASE HEAD | --usage-limit SLUG OUT | --plan-change SLUG TASK SUMMARY BODY | --no-change SLUG TASK PLAN_VERSION MODE OUT | --session-line MODE OUT | --recent-tries SLUG [TASK] | --dashboard SLUG | --retro-context SLUG OUT | --log-facts OUT | --agent-table MODE AGENT]');
 }
 
 if (require.main === module) {
@@ -1187,4 +1232,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { decide, act, DASHBOARD_FILLS, elapsedText, pullOf, halt, activeSprints, sprintIssue, readHalts, checkNewSprint, manualTests, parseRunTitle, mergedSince, readOpen, noChangeLine, parseNoChange, readNoChange, postNoChange, planChangeAction, sessionRuns, fiveHourReset, usageLimitBody, readUsageLimit, sessionLine, retroContext, PageFull, CAPS, AGENTS, AGENT_TABLE };
+module.exports = { decide, act, DASHBOARD_FILLS, elapsedText, pullOf, halt, activeSprints, sprintIssue, readHalts, checkNewSprint, manualTests, parseRunTitle, mergedSince, readOpen, noChangeLine, parseNoChange, readNoChange, postNoChange, planChangeAction, sessionRuns, recentRunTries, planChangeTasks, fiveHourReset, usageLimitBody, readUsageLimit, sessionLine, retroContext, PageFull, CAPS, AGENTS, AGENT_TABLE };

@@ -1,4 +1,4 @@
-// The per-cell classification ladder (lib/dr-simplify).
+// The per-cell classification ladder (core/ladder.js).
 
 (function classifyCell_outOfRange() {
   const ranges = [{ colMin: 5, colMax: 10, rowMin: 0, rowMax: 100 }];
@@ -348,7 +348,7 @@ const IDENTIFIER_NEAR_MISSES = [
 // --- Inside text, an identifier shape, an at-name, or a clock time keeps its digits and the other numbers round, and a scientific-notation exponent is an identifier among words and in a cell with a superscript ---
 //
 // Some shapes count only when they fill the cell; the header of
-// lib/dr-number/identifiers.js holds the reason.
+// core/identifiers.js holds the reason.
 const IDENTIFIER_SPAN_CELLS = [
   ['Ref 0x1E5 for 918,554 units', ['918,554']],
   ['Call 416-555-1234 about 1,613,245 units', ['1,613,245']],

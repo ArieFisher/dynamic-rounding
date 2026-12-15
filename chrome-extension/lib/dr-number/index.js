@@ -1,11 +1,13 @@
 // Copyright (c) 2026 Arie Fisher | SPDX-License-Identifier: MIT
 /**
- * DynamicRounding lib/dr-number package object.
+ * DynamicRounding number library package object. The number library is the
+ * core folder's number files, rounding.js through identifiers.js, and
+ * metrics.js in this folder.
  *
- * Loaded LAST within lib/dr-number, because this script reads each name below
- * as it loads. DR_NUMBER groups every top-level function declaration of the
- * package's other files. Callers still call the bare names; only the package
- * checks in the tests read DR_NUMBER.
+ * Loaded after those files, because this script reads each name below as it
+ * loads. DR_NUMBER groups every top-level function declaration of those
+ * files. Callers still call the bare names; only the package checks in the
+ * tests read DR_NUMBER.
  */
 
 const DR_NUMBER = {

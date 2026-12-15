@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Self-test for scripts/secret-command-guard.sh: one row per command, with
+# Self-test for scripts/command-guard.sh: one row per command, with
 # the result the guard must return, run through both tools' input forms.
 # Block means exit 2 for claude-code and a "deny" decision for antigravity;
 # allow means exit 0 and an "allow" decision.
 set -uo pipefail
-GUARD="$(dirname "$0")/secret-command-guard.sh"
+GUARD="$(dirname "$0")/command-guard.sh"
 
 CASES=$(cat <<'LIST'
 block|gh auth token
@@ -62,6 +62,17 @@ allow|cat docs/.environment-notes
 allow|echo done
 allow|gh api repos/o/r/pulls/1
 allow|git config core.hooksPath .githooks
+block|cd js && node tests.js > out.txt
+block|cd /tmp; ls >> list.txt
+block|cd js && node tests.js 2> errors.txt
+block|cd js && node tests.js &> all.txt
+block|(cd js && cat a) > b
+block|ls | cd x > y
+allow|cd js && node tests.js
+allow|node tests.js > out.txt
+allow|echo cd > notes.txt
+allow|abcd x > y
+allow|cdk deploy > out.txt
 LIST
 )
 
@@ -106,5 +117,5 @@ check "claude-code, no jq" "jq reason" "$(grep -q 'jq is not installed' <<< "$re
 check "antigravity, no jq" "jq reason" "$(printf '{}' | PATH=/nonexistent "$BASH_PATH" "$GUARD" antigravity 2>/dev/null | grep -q '"deny".*jq is not installed' && echo 'jq reason')"
 check "no tool named" block "$(printf '{}' | bash "$GUARD" > /dev/null 2>&1; [ $? = 2 ] && echo block || echo allow)"
 
-echo "secret-command-guard self-test: $pass passed, $fail failed"
+echo "command-guard self-test: $pass passed, $fail failed"
 [ "$fail" = 0 ]

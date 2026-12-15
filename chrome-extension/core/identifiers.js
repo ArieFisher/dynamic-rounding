@@ -15,7 +15,7 @@
  * numbers-in-text.js), so "(416) 555-1234" and "$ 416-555-1234" fill their
  * cells.
  *
- * The ladder (lib/dr-simplify/ladder.js) reads the result through
+ * The ladder (core/ladder.js) reads the result through
  * getAddressRanges, matchIdentifierShape, and getIdentifierMaskedRanges, and
  * sets the order of those calls: see classifyCell there.
  *
@@ -29,7 +29,7 @@
  * of the text around an identifier is anchored at both ends, so every test
  * runs in time linear in the text's length.
  *
- * Loaded after lib/dr-number/reader.js and lib/dr-number/numbers-in-text.js.
+ * Loaded after core/reader.js and core/numbers-in-text.js.
  * The code in this file builds its patterns at load time from names those
  * files declare; the comment on LIBRARY_FILES in scripts/build-sheets.js
  * holds the load-order rule.

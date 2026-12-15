@@ -48,13 +48,7 @@
       { tag: 'td', text: '7984' },
       { tag: 'td', text: '35.0' },
     ]]);
-    const opts = {
-      enabled: true, simplifyMixedCurrency: false, simplifyMixedPercent: false,
-      simplifyFirstRow: true, simplifyFirstColumn: true,
-      simplifyDates: false, simplifyTimes: false,
-      offsetTop: -0.5, offsetOther: -0.5, numTop: 1,
-      rangeExpr: ''
-    };
+    const opts = roundTableOpts();
     roundTable(table, opts);
     const cell = table.rows[0].cells[1];
     eq('simplify: "35.0" cell marked as rounded',
@@ -70,13 +64,7 @@
       { tag: 'td', text: '7984' },
       { tag: 'td', text: '35' },
     ]]);
-    const opts = {
-      enabled: true, simplifyMixedCurrency: false, simplifyMixedPercent: false,
-      simplifyFirstRow: true, simplifyFirstColumn: true,
-      simplifyDates: false, simplifyTimes: false,
-      offsetTop: -0.5, offsetOther: -0.5, numTop: 1,
-      rangeExpr: ''
-    };
+    const opts = roundTableOpts();
     roundTable(table, opts);
     const cell = table.rows[0].cells[1];
     eq('simplify: cell with no format or value change stays unmarked',
@@ -336,9 +324,9 @@
   const modelFieldNames = Array.from(modelSrc.matchAll(/^ {2}(?:let|const)\s+([A-Za-z_$][A-Za-z0-9_$]*)/gm))
     .map((m) => m[1])
     .filter((name) => name !== 'DR_MODEL');
-  eq('static scan: app/model.js declares its six private fields (sanity check on the scan itself)',
+  eq('static scan: app/model.js declares its seven private fields (sanity check on the scan itself)',
     modelFieldNames.slice().sort(),
-    ['ERROR_ROW_LIMIT', 'errorCount', 'errorRows',
+    ['ACTIVE_TABLE_NOTICES', 'ERROR_ROW_LIMIT', 'errorCount', 'errorRows',
      'activeTable', 'activeLensMetrics', 'tableRegistry'].sort());
   const modelFieldWrites = modelFieldNames.filter((name) => {
     const assignRe = new RegExp('\\b' + name + '\\s*=[^=]');
@@ -2585,7 +2573,7 @@ const LENS_METRICS_GRID_AFTER = {
       eq('lens metrics: the model holds the figures before the page changes',
         DR_MODEL.getActiveLensMetrics(), LENS_METRICS_GRID_BEFORE);
 
-      // The page rewrites a held cell to a new value.
+      // The page rewrites an intact cell to a new value.
       grid.cellEls[0].childNodes[0].nodeValue = '9876543';
       sent.length = 0;
       const observer = ctx.capturedObserver;

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Blocks a shell command that reads or lists a secret, under "Security
-# disclosure" in AGENTS.md. The Claude Code and Antigravity hooks each pipe
+# disclosure" in AGENTS.md, and one that combines cd with output redirection,
+# under "Shell commands". The Claude Code and Antigravity hooks each pipe
 # their tool call's JSON input here, and name their tool as the argument:
 #
 #   claude-code  reads tool_input.command; blocks with exit 2 and the reason
@@ -9,7 +10,7 @@
 #                "deny" with a reason or "allow", as Antigravity's hooks
 #                documentation states.
 #
-# The opencode plugin, .opencode/plugins/secret-command-guard.ts, pipes each
+# The opencode plugin, .opencode/plugins/command-guard.ts, pipes each
 # shell command in the claude-code form.
 #
 # Every failure blocks, because a guard that lets a command through when it
@@ -27,7 +28,7 @@ json_text() {
 }
 
 block() {
-  local reason="secret-command-guard: $1"
+  local reason="command-guard: $1"
   if [ "$MODE" = antigravity ]; then
     printf '{"decision":"deny","reason":%s}\n' "$(json_text "$reason")"
     exit 0
@@ -99,4 +100,10 @@ while IFS= read -r pattern; do
     *) block "the pattern '$pattern' is not a valid expression." ;;
   esac
 done <<< "$PATTERNS"
+
+# After cd, a relative redirection target can resolve to an unexpected path.
+# Any > counts as a redirection, quoted or not, so the check never misses one.
+if grep -Eq '(^|[;&|(])[[:space:]]*cd([[:space:]]|$)' <<< "$COMMAND" && grep -q '>' <<< "$COMMAND"; then
+  block "blocked, the command combines cd with output redirection. Use absolute paths in place of cd, or split the command. AGENTS.md, \"Shell commands\", holds the rule."
+fi
 allow
