@@ -139,3 +139,93 @@ flowchart TD
   t_test_helper_fold --> t_table_pillbox_observer
   t_menu_data_tables_only --> t_unhidden_rescan
 ```
+
+# Sprint Log
+
+## Sprint dashboard
+
+> [!TIP]
+> **Complete**
+>
+> - 10 of 10 tasks done
+> - 57m elapsed
+> - 13 tries · 2h 56m agent time
+
+```mermaid
+flowchart TD
+  t_canon_docs["<a style='text-decoration:underline' href='https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/issue-sweep/tasks/canon-docs.md'>canon-docs</a><br/>merged · #1101"]
+  t_capture_lens_metrics["<a style='text-decoration:underline' href='https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/issue-sweep/tasks/capture-lens-metrics.md'>capture-lens-metrics</a><br/>merged · #1111"]
+  t_menu_data_tables_only["<a style='text-decoration:underline' href='https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/issue-sweep/tasks/menu-data-tables-only.md'>menu-data-tables-only</a><br/>merged · #1107"]
+  t_plugin_markdown_ranges["<a style='text-decoration:underline' href='https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/issue-sweep/tasks/plugin-markdown-ranges.md'>plugin-markdown-ranges</a><br/>merged · #1113"]
+  t_preview_after_reapply["<a style='text-decoration:underline' href='https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/issue-sweep/tasks/preview-after-reapply.md'>preview-after-reapply</a><br/>merged · #1105"]
+  t_python_rounding_parity["<a style='text-decoration:underline' href='https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/issue-sweep/tasks/python-rounding-parity.md'>python-rounding-parity</a><br/>merged · #1106"]
+  t_seed_without_nulls["<a style='text-decoration:underline' href='https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/issue-sweep/tasks/seed-without-nulls.md'>seed-without-nulls</a><br/>merged · #1102"]
+  t_table_pillbox_observer["<a style='text-decoration:underline' href='https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/issue-sweep/tasks/table-pillbox-observer.md'>table-pillbox-observer</a><br/>merged · #1109"]
+  t_test_helper_fold["<a style='text-decoration:underline' href='https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/issue-sweep/tasks/test-helper-fold.md'>test-helper-fold</a><br/>merged · #1103"]
+  t_unhidden_rescan["<a style='text-decoration:underline' href='https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/issue-sweep/tasks/unhidden-rescan.md'>unhidden-rescan</a><br/>merged · #1112"]
+  t_seed_without_nulls --> t_capture_lens_metrics
+  t_test_helper_fold --> t_menu_data_tables_only
+  t_test_helper_fold --> t_preview_after_reapply
+  t_test_helper_fold --> t_table_pillbox_observer
+  t_menu_data_tables_only --> t_unhidden_rescan
+  classDef done fill:#dafbe1,stroke:#1a7f37,color:#1f2328
+  class t_canon_docs,t_capture_lens_metrics,t_menu_data_tables_only,t_plugin_markdown_ranges,t_preview_after_reapply,t_python_rounding_parity,t_seed_without_nulls,t_table_pillbox_observer,t_test_helper_fold,t_unhidden_rescan done
+  classDef progress fill:#fff8c5,stroke:#9a6700,color:#1f2328
+  classDef ready fill:#ffffff,stroke:#0969da,stroke-width:4px,color:#1f2328
+  classDef failed fill:#ffebe9,stroke:#cf222e,color:#1f2328
+```
+
+### Tasks
+
+| Task | Result | Tries | Agent time | Ran on |
+| --- | --- | ---: | ---: | --- |
+| canon-docs | merged · #1101 | 1 | 5m | Claude Code |
+| plugin-markdown-ranges | merged · #1113 | 2 (1 failed) | 55m | opencode |
+| python-rounding-parity | merged · #1106 | 1 | 16m | opencode |
+| seed-without-nulls | merged · #1102 | 1 | 8m | Claude Code |
+| test-helper-fold | merged · #1103 | 1 | 8m | Claude Code |
+| menu-data-tables-only | merged · #1107 | 2 | 13m | Claude Code |
+| preview-after-reapply | merged · #1105 | 1 | 5m | Claude Code |
+| table-pillbox-observer | merged · #1109 | 1 | 19m | opencode |
+| capture-lens-metrics | merged · #1111 | 1 | 20m | opencode |
+| unhidden-rescan | merged · #1112 | 2 | 23m | opencode |
+| **Total** | 10 done | 13 (1 failed) | 2h 56m |  |
+
+Agent time: the total length of the sessions' workflow runs.
+
+Claude Code runs `opus` at medium effort for tasks; Claude Code runs `opus` at high effort for replans and the retrospective session; opencode runs `deepseek-ai/DeepSeek-V4.1-Flash-1017` at high effort for tasks.
+
+### Manual tests
+
+- [ ] Run the plugin test prompt in `claude-code-plugin/README.md` on the table the model writes, and compare it with the text under the prompt. The reference link keeps its digits, the number between escaped backticks rounds, and the escaped bracket and the code span holding a bracket keep theirs. (#1113)
+- [ ] Section 47: before the press neither table has a table pillbox; after the press both do. (#1112)
+- [ ] Sections 16a and 16b: neither the table nor the grid has a table pillbox at load. (#1112)
+- [ ] Section 12: right-click a cell; a table pillbox appears on the whole grid, and "Simplify" rounds it. (#1107)
+- [ ] Section 17d: right-click a cell, then choose "Simplify"; nothing on the page changes, and the sidebar stays unbound. (#1107)
+- [ ] Section 23a, with the sidebar open on the native table and that table on: press "Write a new number". The Lens metrics section and the lens preview both redraw within a moment, and the controls keep their values. (#1105)
+
+## Session lines
+
+- [run canon-docs v1](https://github.com/ArieFisher/dynamic-rounding/actions/runs/49448444198), published: Sprint session in run mode: 52 turns, 4m, on `claude-opus-5-5` at medium effort.
+- [run plugin-markdown-ranges v1](https://github.com/ArieFisher/dynamic-rounding/actions/runs/49448446417), published nothing: Sprint session in run mode: 169 turns, 22m, on `deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1017` at high effort.
+- [run python-rounding-parity v1](https://github.com/ArieFisher/dynamic-rounding/actions/runs/49448448760), published: Sprint session in run mode: 110 turns, 14m, on `deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1017` at high effort.
+- [run seed-without-nulls v1](https://github.com/ArieFisher/dynamic-rounding/actions/runs/49448451307), published: Sprint session in run mode: 60 turns, 7m, on `claude-opus-5-5` at medium effort.
+- [run test-helper-fold v1](https://github.com/ArieFisher/dynamic-rounding/actions/runs/49448502440), published: Sprint session in run mode: 70 turns, 7m, on `claude-opus-5-5` at medium effort.
+- [run menu-data-tables-only v1](https://github.com/ArieFisher/dynamic-rounding/actions/runs/49449800618), published: Sprint session in run mode: 95 turns, 11m, on `claude-opus-5-5` at medium effort.
+- [run preview-after-reapply v1](https://github.com/ArieFisher/dynamic-rounding/actions/runs/49449803034), published: Sprint session in run mode: 72 turns, 4m, on `claude-opus-5-5` at medium effort.
+- [run table-pillbox-observer v1](https://github.com/ArieFisher/dynamic-rounding/actions/runs/49449805615), published: Sprint session in run mode: 155 turns, 18m, on `deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1017` at high effort.
+- [run capture-lens-metrics v1](https://github.com/ArieFisher/dynamic-rounding/actions/runs/49450048108), published: Sprint session in run mode: 174 turns, 18m, on `deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1017` at high effort.
+- [conflict menu-data-tables-only v1](https://github.com/ArieFisher/dynamic-rounding/actions/runs/49451553075), published: Sprint session in conflict mode: 8 turns, 1m, on `claude-opus-5-5` at medium effort.
+- [run plugin-markdown-ranges v1](https://github.com/ArieFisher/dynamic-rounding/actions/runs/49451678779), published: Sprint session in run mode: 217 turns, 31m, on `deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1017` at high effort.
+- [run unhidden-rescan v1](https://github.com/ArieFisher/dynamic-rounding/actions/runs/49451929440), published: Sprint session in run mode: 162 turns, 19m, on `deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1017` at high effort.
+- [conflict unhidden-rescan v1](https://github.com/ArieFisher/dynamic-rounding/actions/runs/49454729097), published: Sprint session in conflict mode: 34 turns, 1m, on `deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1017` at high effort.
+
+## Improvements
+
+Read from the sprint dashboard, the run records, and each session's output folder and log. Each improvement is also a follow-up issue; the retrospective pull request's `Follow-ups:` line links them. Ordered by the agent time each would have saved.
+
+1. **Keep an opencode session running when a subagent asks for a permission.** The first try of `plugin-markdown-ranges` ([run](https://github.com/ArieFisher/dynamic-rounding/actions/runs/49448446417)) ended on the error "Cancelled a request for input this run cannot answer: Web Search", while its re-review subagent ran in the background, and the run exited with code 1. By then the try held five commits, passing suites, and fixes for every finding of the first review; it lacked the re-review's answer and its pull request text, so it published nothing. The second try started from `main` and redid the work in 217 turns and 31 minutes. The task's two tries hold 55 minutes of the sprint's 2 hours 56 minutes of agent time, and the second try was the sprint's last session. The change: a rule in the opencode configuration that the sprint session workflow writes, so a permission request from any agent of the run gets an answer and the session goes on. Guess, from the log alone: the request came from the subagent, because the main session's own web fetch earlier in the same run raised no request. Which rule answers it is not yet checked against opencode's permissions documentation.
+2. **Hand a failed try's commits to the next try.** A diagnosis covers only a try stopped at the turn cap. A try that ends on an error, as the first try of `plugin-markdown-ranges` did, leaves its commits in its run's uploaded output, and the next try starts from `main` with no account of them. The change: when a run try ends with commits and no pull request text, the next try's output folder holds those commits and the end of the session output, as the diagnosis prompt step already gathers them. The next try then reviews and finishes the work rather than writing it again. This bounds the cost of any error that ends a session, a provider outage included, not only the one in improvement 1.
+3. **Open a session's follow-up issues only when the session publishes.** The publish step opens follow-up issues before it checks for commits and pull request text. The failed try opened [#1108](https://github.com/ArieFisher/dynamic-rounding/issues/1108) from code that never merged: #1108 states that the adapter reads a reference definition inside a block quote, and the definition pattern on `main` reads a definition only at the start of a line after at most three spaces (read from the pattern). No pull request's `Follow-ups:` line links #1108, and its "Original finding" points to "this pull request", which never opened. The change: open follow-up issues after the push and the pull request, and none for a session that publishes nothing. #1108 needs its text checked against `main`.
+4. **Name the edges of an outside specification in the task file.** `plugin-markdown-ranges` implements part of the CommonMark rules for link reference definitions. Its task file listed four forms and five cases, and left the definition's grammar open. The independent reviewer then found the grammar's edges one at a time: the second try ran five rounds of reviewer fixes (the definition grammar, a 999-character label bound, a line that ends in a carriage return, an escaped quote in a title, a space in a target), and the first try's review raised the shortcut fallback, a definition inside a block quote, and one inside a list item. The other nine tasks needed at most two rounds each. The change: when a task implements part of an outside specification, the sprint-plan skill has the plan name the sections in scope and the sections out of scope, with a case for each edge in scope, so the review reads against a stated scope.
+5. **Check shared sections of the living documents when the plan builds its chains.** The plan's "Chains" stated that the tasks outside a chain change the living documents "on rows and lines no other task changes". Two conflict sessions followed, both in `docs/design.md`: `menu-data-tables-only` against #1105 in the list "State and messages in the extension", and `unhidden-rescan` against #1111 in the detection rule on cell walks with no cell cap. The two sessions took 4 minutes of agent time together, and each pull request waited for one more session and one more check run. The change: the sprint-plan skill's chain step lists, for each task, the sections of the design document it changes, and adds a dependency where two tasks share one. The saving is small; this is the lowest of the five.
