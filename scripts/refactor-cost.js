@@ -33,8 +33,6 @@ const os = require('os');
 const path = require('path');
 
 const ROLES = ['find', 'action', 'review', 'check'];
-const failedLine = (file) => `Failed: ${file}, find subagent not run`;
-const FAILED_LINE = /^Failed: .+, find subagent not run$/m;
 
 function readJsonl(file) {
   const records = [];
@@ -129,7 +127,7 @@ function segments(start, sendTimes, list) {
 
 function roleAndFile(description) {
   const [word, ...rest] = (description || '').trim().split(/\s+/);
-  return { role: ROLES.includes(word) ? word : 'other', file: rest.join(' ') };
+  return { role: ROLES.includes(word) ? word : 'other', file: path.posix.normalize(rest.join(' ')) };
 }
 
 // Each reader returns the orchestrator agent's replies and, for each subagent
@@ -399,11 +397,12 @@ function main(argv) {
   }
   const result = measure({ session, since, findings: args.findings });
   if (result) process.stdout.write(`${format(result, args.label)}\n`);
-  const skipped = batch.filter((file) => !result || !result.files.some((f) => path.posix.normalize(f.file) === file));
-  for (const file of skipped) process.stdout.write(`${failedLine(file)}\n`);
+  const found = new Set(result ? result.files.map((f) => f.file) : []);
+  const skipped = batch.filter((file) => !found.has(file));
+  for (const file of skipped) process.stdout.write(`Failed: ${file}, find subagent not run\n`);
   return skipped.length ? 2 : 0;
 }
 
 if (require.main === module) process.exitCode = main(process.argv.slice(2));
 
-module.exports = { main, FAILED_LINE };
+module.exports = { main };
