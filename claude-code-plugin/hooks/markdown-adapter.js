@@ -20,9 +20,10 @@ const TAB_WIDTH = 4;
 // the match time grows with the square of a long run of spaces.
 const SEPARATOR_ROW = /^(?=.*\|)\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?$/;
 
-// A link reference definition line: a label, a colon, and a target. It defines
-// its label for the whole reply block and is no table cell.
-const DEFINITION_LINE = /^ {0,3}\[((?:[^\\[\]]|\\.)+)\]:[ \t]*\S/;
+// A link reference definition line: a label, a colon, a target, and an optional
+// quoted title. It defines its label for the whole reply block and is no table
+// cell.
+const DEFINITION_LINE = /^ {0,3}\[((?:[^\\[\]]|\\.)+)\]:[ \t]*(?:<[^<>\n]*>|\S+)(?:[ \t]+(?:"[^"\n]*"|'[^'\n]*'|\([^)\n]*\)))?[ \t]*$/;
 
 // A link label holds at most 999 characters, as markdown reads it.
 const LABEL_LIMIT = 999;
@@ -32,7 +33,8 @@ const labelKey = (label) => label.trim().replace(/\s+/g, ' ').toLowerCase();
 
 const definitionLabel = (line) => {
   const match = DEFINITION_LINE.exec(line);
-  return match === null ? null : labelKey(match[1]);
+  if (match === null || match[1].length > LABEL_LIMIT) return null;
+  return labelKey(match[1]);
 };
 
 const isSeparatorRow = (entry) => entry !== undefined && SEPARATOR_ROW.test(entry.line.trim());

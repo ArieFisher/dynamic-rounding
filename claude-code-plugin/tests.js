@@ -356,7 +356,7 @@ const simplify = (text, settings = DR_DEFAULTS) =>
     ['a reference link whose definition has no target',
       '[12,345][ref]', '[ref]:', '[10,000][ref]'],
     ['a link reference definition line is no table cell',
-      '12,345', '[ref]: https://x.test/a|b 1234567', '10,000'],
+      '12,345', '[ref]: https://x.test/a "1234567|b"', '10,000'],
   ]) {
     const text = lines(
       '| a | b |',
@@ -370,6 +370,18 @@ const simplify = (text, settings = DR_DEFAULTS) =>
     if (definition !== '') {
       eq(`text table step: ${name}, and the definition line stays as written`, written[4], definition);
     }
+  }
+})();
+
+(function step_boundsAReferenceLabelAt999Characters() {
+  for (const [name, length, kept] of [
+    ['a 999-character label keeps the link\'s digits', 999, true],
+    ['a 1,000-character label is no link, so its number rounds', 1000, false],
+  ]) {
+    const label = 'a'.repeat(length);
+    const text = lines('| a | b |', '| --- | --- |', `| x | [12,345][${label}] |`, `[${label}]: x`);
+    const expected = kept ? `[12,345][${label}]` : `[10,000][${label}]`;
+    eq(`text table step: ${name}`, simplify(text).split('\n')[2], `| x | ${expected} |`);
   }
 })();
 
