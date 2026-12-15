@@ -16,11 +16,8 @@
 #     prompt.md, into session.jsonl. With SUBAGENT_EFFORT set, Claude Code's
 #     subagents run at that effort.
 #   agent-session.sh record STATS
-#     Writes the session's figures to STATS and its main thread's text and
-#     tool calls to session-output.txt.
-#   agent-session.sh usage USAGE
-#     Writes the session's tokens and cost, helper sessions included, to
-#     USAGE, in one shape for both agents.
+#     Writes the session's figures to STATS, in one shape for both agents,
+#     and its main thread's text and tool calls to session-output.txt.
 #   agent-session.sh check DIR
 #     Fails, and empties DIR, when DIR holds anything but plain files and
 #     folders, or a file in DIR holds the value of KEY.
@@ -143,6 +140,16 @@ run_opencode() {
 # init line, which held the full model ID, "claude-opus-5-5", for a run
 # passed "opus" in a local stream-json run of Claude Code 2.1.347 on
 # 2026-12-15; on opencode, the provider and LLM the run command passed.
+# The tokens and cost cover the whole session, its helper sessions included,
+# a figure the agent did not report as null. Claude Code: the modelUsage of
+# its last result that holds one, the same total on every result of a run,
+# helper sessions included, as Claude Code's cost tracking documentation
+# states and a local stream-json run on 2026-12-15 showed. opencode: its usage
+# statistics for the day, which on a runner set up for one session hold that
+# session alone, read in opencode 2.5.1's command help on 2026-12-15. A run on
+# 2026-12-15 held the tokens in a nested object and the cost at the top level;
+# a shape the command does not match leaves its figures null. The command
+# reads them before a diagnosis reply runs, so they leave the reply out.
 # Claude Code prints one result per session leg: its num_turns counts the
 # leg's turns, its subtype marks a stop at the cap, and its modelUsage names
 # the models it ran. How found: the result schema text in Claude Code
@@ -165,32 +172,45 @@ run_opencode() {
 # session-output.txt, which the diagnosis prompt step reads, so each agent's
 # output format is read here alone.
 record() {
-  local stats="$1" start="$RUNNER_TEMP/session-start-ms"
+  local stats="$1" start="$RUNNER_TEMP/session-start-ms" usage="$RUNNER_TEMP/usage-stats.json" end
   [ -f "$start" ] || return 0
+  end=$(date +%s%3N)
+  : > "$usage"
+  if [ "$AGENT" = opencode ]; then opencode stats --standalone --days 0 --cost --json > "$usage" || true; fi
   # The subshell keeps a failed expansion in the figures from ending the
   # command before it writes session-output.txt.
-  ( jq -nRc --arg agent "$AGENT" --argjson max "$MAX_TURNS" --argjson ms "$(( $(date +%s%3N) - $(cat "$start") ))" \
-    --arg model "$PROVIDER/$LLM" --arg effort "$EFFORT" '
+  ( jq -nRc --arg agent "$AGENT" --argjson max "$MAX_TURNS" --argjson ms "$(( end - $(cat "$start") ))" \
+    --arg model "$PROVIDER/$LLM" --arg effort "$EFFORT" --rawfile usage "$usage" '
     [inputs | fromjson? | objects] as $lines
     | if $agent == "claude" then
         ($lines | map(select(.type == "result"))) as $results
         | select($results != [])
-        | { turns: ($results | map(.num_turns // 0) | add),
-            capped: any($results[]; .subtype == "error_max_turns"),
-            models: ($results | map(.modelUsage // {} | keys[]) | unique),
-            model: (first($lines[] | select(.type == "system" and .subtype == "init") | .model) // null) }
+        | ($results | map(select(.modelUsage)) | last | [.modelUsage[]?]) as $perModel
+        | def sum(key): if $perModel == [] then null else $perModel | map(.[key] // 0) | add end;
+        { turns: ($results | map(.num_turns // 0) | add),
+          capped: any($results[]; .subtype == "error_max_turns"),
+          models: ($results | map(.modelUsage // {} | keys[]) | unique),
+          model: (first($lines[] | select(.type == "system" and .subtype == "init") | .model) // null),
+          tokens: { input: sum("inputTokens"), output: sum("outputTokens"),
+                    cache_read: sum("cacheReadInputTokens"), cache_write: sum("cacheCreationInputTokens") },
+          cost: ([$perModel[].costUSD | numbers] | add) }
       else
         (reduce ($lines[] | select(.type == "step_finish" or .type == "background_wait")) as $line ([[]];
           if $line.type == "background_wait" then . + [[]] else .[-1] += [$line] end)) as $legs
         | ($legs | map(length) | add) as $steps
         | select($steps > 0)
+        | ($usage | fromjson? // null) as $reply
+        | (first($reply | .. | objects | select((.input | type) == "number" and (.output | type) == "number")) // null) as $found
         | { turns: $steps,
             capped: any($legs[]; length >= $max and .[-1].part.reason == "tool-calls"),
             models: [$model],
-            model: $model }
+            model: $model,
+            tokens: { input: $found.input, output: $found.output,
+                      cache_read: ($found.cache.read? // null), cache_write: ($found.cache.write? // null) },
+            cost: (($reply | .cost? | numbers) // null) }
       end
     | { subtype: (if .capped then "error_max_turns" else "success" end), num_turns: .turns,
-        duration_ms: $ms, models, model, effort: $effort }' \
+        duration_ms: $ms, models, model, effort: $effort } + .tokens + { cost }' \
     "$RUNNER_TEMP/session.jsonl" 2>/dev/null > "$stats" ) || rm -f "$stats"
   [ -s "$stats" ] || rm -f "$stats"
   if [ "$AGENT" = claude ]; then
@@ -202,35 +222,6 @@ record() {
       | if .type == "text" then .part.text elif .type == "tool_use" then "[\(.part.tool)] \(.part.state.input | tostring | .[0:300])" else empty end' \
       "$RUNNER_TEMP/session.jsonl" 2>/dev/null > "$RUNNER_TEMP/session-output.txt" || true
   fi
-}
-
-# Each agent records the tokens and cost of the whole session, its helper
-# sessions included, in one place, and the command writes both in one shape,
-# a figure the agent did not report as null. Claude Code: the modelUsage of
-# its last result, the same total on every result of a run, helper sessions
-# included, as Claude Code's cost tracking documentation states and a local
-# stream-json run on 2026-12-15 showed. opencode: its usage statistics for the
-# day, which on a runner set up for one session hold that session alone, read
-# in opencode 2.5.1's command help on 2026-12-15. A run on 2026-12-15 held the
-# tokens in a nested object and the cost at the top level; a shape the command
-# does not match leaves its figures null.
-usage_claude() {
-  jq -cR 'fromjson? | objects | select(.type == "result" and .modelUsage)' "$RUNNER_TEMP/session.jsonl" 2>/dev/null | tail -n 1 |
-    jq -c '[.modelUsage[]] as $models | select($models != [])
-      | def sum(key): $models | map(.[key] // 0) | add;
-      { input: sum("inputTokens"), output: sum("outputTokens"),
-        cache_read: sum("cacheReadInputTokens"), cache_write: sum("cacheCreationInputTokens"),
-        cost: ([$models[].costUSD | numbers] | add) }' > "$1" || rm -f "$1"
-  [ -s "$1" ] || rm -f "$1"
-}
-
-usage_opencode() {
-  opencode stats --standalone --days 0 --cost --json |
-    jq -c '(first(.. | objects | select((.input | type) == "number" and (.output | type) == "number")) // null) as $tokens
-      | { input: $tokens.input, output: $tokens.output,
-          cache_read: ($tokens.cache.read? // null), cache_write: ($tokens.cache.write? // null),
-          cost: ((.cost? | numbers) // null) }' > "$1" || rm -f "$1"
-  [ -s "$1" ] || rm -f "$1"
 }
 
 # Claude Code's command reference, read on 2026-12-14, holds that --tools ""
@@ -268,7 +259,6 @@ case "$1" in
   # The record command reads the session's duration from this mark.
   run) date +%s%3N > "$RUNNER_TEMP/session-start-ms"; "run_$AGENT" ;;
   record) record "$2" ;;
-  usage) "usage_$AGENT" "$2" ;;
   reply) "reply_$AGENT" "$2" "$3" ;;
   check) check "$2" ;;
   *) echo "agent-session.sh: unknown command: $1" >&2; exit 2 ;;

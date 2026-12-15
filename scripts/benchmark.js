@@ -191,7 +191,7 @@ const sessionModel = (stats, meta) => modelName(mainModel(stats) || meta.llm);
 function sessionFigures({ meta, path: p }) {
   const stats = (p && readSessionStats(p)) || {};
   return {
-    meta, stats, usage: (p && readJson(path.join(p, 'usage.json'))) || {}, ...findingsOf(p && readText(path.join(p, 'output.md'))),
+    meta, stats, ...findingsOf(p && readText(path.join(p, 'output.md'))),
     model: sessionModel(stats, meta), tableRow: agentRow('coding', meta.agent),
   };
 }
@@ -225,22 +225,22 @@ const markdownTable = (header, rows) => [`| ${header.join(' | ')} |`, `|${' --- 
 // either agent, and the report shows it in place of the two raw counts. Text
 // sent again after its cache entry expires counts again, so a gap in this
 // figure can come from cache misses as well as from more text.
-const newInput = (usage) => (Number.isFinite(usage.input) ? usage.input + (usage.cache_write || 0) : null);
+const newInput = (stats) => (Number.isFinite(stats.input) ? stats.input + (stats.cache_write || 0) : null);
 
 function figures(sessions) {
   const rows = sessions.map(sessionFigures);
   const groups = combinations(rows);
   const summary = (lines) => markdownTable(['', ...groups.map((g) => g.name)],
     lines.map(([label, measure, value]) => [label, ...groups.map((g) => spread(g.rows.map(value), measure))]));
-  const sessionRows = rows.map(({ meta, stats, usage, a, b, model, tableRow }) => [
+  const sessionRows = rows.map(({ meta, stats, a, b, model, tableRow }) => [
     meta.index, tableRow.name, model, tableRow.providerName, meta.effort, meta.subagent_effort || 'default',
     orUnread(stats.duration_ms / 1000, (s) => MEASURES.time.text(s, s)), Number.isInteger(stats.num_turns) ? `${stats.num_turns}${capText(stats)}` : 'unread',
-    orUnread(usage.cost, MEASURES.cost.text), orUnread(a, (v) => `${v} / ${b}`),
-    number(newInput(usage)), number(usage.output), number(usage.cache_read),
+    orUnread(stats.cost, MEASURES.cost.text), orUnread(a, (v) => `${v} / ${b}`),
+    number(newInput(stats)), number(stats.output), number(stats.cache_read),
   ]);
   return ['## Cost', '', ...summary([
     ['Time', 'time', (r) => r.stats.duration_ms / 1000],
-    ['Cost at list prices', 'cost', (r) => r.usage.cost],
+    ['Cost at list prices', 'cost', (r) => r.stats.cost],
   ]), '', '## Benefit', '', ...summary([
     ['A findings (no decision needed)', 'count', (r) => r.a],
     ['B findings (decisions for the product manager)', 'count', (r) => r.b],

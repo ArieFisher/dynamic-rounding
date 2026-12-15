@@ -146,16 +146,16 @@ const write = (file, text) => {
   fs.writeFileSync(path.join(dir, file), text);
 };
 write('session-2/meta.json', JSON.stringify(session(2, 'opencode')));
-write('session-2/session-stats.json', JSON.stringify({ subtype: 'error_max_turns', num_turns: 120, duration_ms: 3000000, models: [opencodeReported], model: opencodeReported }));
-write('session-2/usage.json', JSON.stringify({ input: 1000, output: 20, cache_read: 3000, cache_write: 0, cost: 0.14 }));
+write('session-2/session-stats.json', JSON.stringify({ subtype: 'error_max_turns', num_turns: 120, duration_ms: 3000000, models: [opencodeReported], model: opencodeReported,
+  input: 1000, output: 20, cache_read: 3000, cache_write: 0, cost: 0.14 }));
 write('session-2/output.md', 'x'.repeat(PART_BYTES + 10));
 write('session-1/meta.json', JSON.stringify(session(1, 'claude', 'high')));
-write('session-1/session-stats.json', JSON.stringify({ subtype: 'success', num_turns: 17, duration_ms: 637773, models: ['claude-opus-5-5'], model: 'claude-opus-5-5' }));
-write('session-1/usage.json', JSON.stringify({ input: 154, output: 46312, cache_read: 7415405, cache_write: 511917, cost: 6.27 }));
+write('session-1/session-stats.json', JSON.stringify({ subtype: 'success', num_turns: 17, duration_ms: 637773, models: ['claude-opus-5-5'], model: 'claude-opus-5-5',
+  input: 154, output: 46312, cache_read: 7415405, cache_write: 511917, cost: 6.27 }));
 write('session-1/output.md', 'Group A: 9\nFindings: A 9, B 3');
 write('session-4/meta.json', JSON.stringify(session(4, 'claude', 'high')));
-write('session-4/session-stats.json', JSON.stringify({ subtype: 'success', num_turns: 20, duration_ms: 540000, models: ['claude-haiku-5-5', 'claude-opus-5-5'], model: 'claude-opus-5-5' }));
-write('session-4/usage.json', JSON.stringify({ input: 0, output: 0, cache_read: 0, cache_write: 0, cost: 5.5 }));
+write('session-4/session-stats.json', JSON.stringify({ subtype: 'success', num_turns: 20, duration_ms: 540000, models: ['claude-haiku-5-5', 'claude-opus-5-5'], model: 'claude-opus-5-5',
+  input: 0, output: 0, cache_read: 0, cache_write: 0, cost: 5.5 }));
 write('session-4/output.md', 'Findings: A 7, B 4');
 write('session-1/changes.diff', '+ a line');
 write('comparison/figures.md', 'not a session');
