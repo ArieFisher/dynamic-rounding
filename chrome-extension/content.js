@@ -375,8 +375,8 @@ function revalidateTableShape(table, opts = {}) {
 }
 
 // Discard one table's registration and every per-table resource the
-// extension holds beside it: the table pillbox and the resize observer that
-// positions it, the re-apply observer and its settle wait, so a removed
+// extension holds beside it: the table pillbox and the view's observation of
+// the table, the re-apply observer and its settle wait, so a removed
 // table cannot re-apply rounding, and the registry entry with the cell
 // originals inside it. Each caller writes its own row.
 //
