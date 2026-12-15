@@ -74,7 +74,7 @@ The `plan-change`, `sprint-halt`, `sprint-complete`, and `sprint-dashboard` labe
 
 ## Benchmarks
 
-A benchmark runs one skill on a list of files under two runs inputs, several benchmark sessions for each, and compares the results. The comment on `RUNS_EACH` in `scripts/benchmark.js` holds the count of sessions for each runs input and its reason. Start it from the Actions tab: choose the `Benchmark - Refactor skill` workflow, then Run workflow, on `main`. Its inputs:
+A benchmark runs one skill on a list of files under two runs inputs, several benchmark sessions for each, and compares the results. The comment on `RUNS_EACH` in `scripts/benchmark.js` holds the count of sessions for each runs input and its reason. Start it from the Actions tab: choose the `Benchmark skill` workflow, then Run workflow, on `main`. Its inputs:
 
 - **skill:** a folder name under `.agents/skills/`.
 - **files:** the files the skill runs on, separated by spaces.

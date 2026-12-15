@@ -1,4 +1,4 @@
-name: Benchmark - Refactor skill
+name: Benchmark skill
 
 # A person starts a benchmark by hand: one skill on a list of files, a few
 # headless sessions for each of the two runs inputs, each on its own runner.
