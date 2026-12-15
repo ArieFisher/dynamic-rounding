@@ -206,14 +206,15 @@ for (const [name, args, opencodeSession] of [
 }
 
 // ## Files of the batch with no find subagent
-// Each row: the batch, the start time, and the lines printed after the report.
-for (const [name, batch, since, failed] of [
-  ['a third file with no find subagent: the report, then its failed line', 'src/a.js,src/b.js,src/c.js', '10:00:00', ['Failed: src/c.js, find subagent not run']],
-  ['no find subagent since the start: a failed line for each file', 'src/a.js,src/b.js', '11:00:00', ['Failed: src/a.js, find subagent not run', 'Failed: src/b.js, find subagent not run']],
+// Each row: the batch, the start time, the failed lines, and the exit status.
+for (const [name, batch, since, failed, status] of [
+  ['a third file with no find subagent: its failed line', 'src/a.js,src/b.js,src/c.js', '10:00:00', ['Failed: src/c.js, find subagent not run'], 2],
+  ['a batch file written with a leading ./: no failed line', './src/a.js,src/b.js', '10:00:00', [], 0],
+  ['no find subagent since the start: a failed line for each file', 'src/a.js,src/b.js', '11:00:00', ['Failed: src/a.js, find subagent not run', 'Failed: src/b.js, find subagent not run'], 2],
 ]) {
   const out = run(['--since', at(since), '--batch', batch, '--transcript', transcript]);
-  check(`${name}: exits 2`, out.status, 2);
-  check(`${name}: prints the failed lines last`, out.stdout.trimEnd().split('\n').slice(-failed.length).join('\n'), failed.join('\n'));
+  check(`${name}: exit status`, out.status, status);
+  check(`${name}: failed lines`, out.stdout.split('\n').filter((l) => l.startsWith('Failed: ')).join('\n'), failed.join('\n'));
 }
 
 check('missing transcript exits 2', run(['--since', at('10:00:00'), ...BATCH, '--transcript', path.join(dir, 'none.jsonl')]).status, 2);

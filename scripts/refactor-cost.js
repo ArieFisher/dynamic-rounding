@@ -33,6 +33,8 @@ const os = require('os');
 const path = require('path');
 
 const ROLES = ['find', 'action', 'review', 'check'];
+const failedLine = (file) => `Failed: ${file}, find subagent not run`;
+const FAILED_LINE = /^Failed: .+, find subagent not run$/m;
 
 function readJsonl(file) {
   const records = [];
@@ -369,7 +371,7 @@ function main(argv) {
     }
     args[argv[i].slice(2)] = argv[i + 1];
   }
-  const batch = (args.batch || '').split(',').map((f) => f.trim()).filter(Boolean);
+  const batch = (args.batch || '').split(',').map((f) => f.trim()).filter(Boolean).map(path.posix.normalize);
   if (!batch.length) {
     process.stderr.write('refactor-cost: --batch needs the run\'s files, joined by commas\n');
     return 1;
@@ -397,11 +399,11 @@ function main(argv) {
   }
   const result = measure({ session, since, findings: args.findings });
   if (result) process.stdout.write(`${format(result, args.label)}\n`);
-  const skipped = batch.filter((file) => !result || !result.files.some((f) => f.file === file));
-  for (const file of skipped) process.stdout.write(`Failed: ${file}, find subagent not run\n`);
+  const skipped = batch.filter((file) => !result || !result.files.some((f) => path.posix.normalize(f.file) === file));
+  for (const file of skipped) process.stdout.write(`${failedLine(file)}\n`);
   return skipped.length ? 2 : 0;
 }
 
 if (require.main === module) process.exitCode = main(process.argv.slice(2));
 
-module.exports = { main };
+module.exports = { main, FAILED_LINE };
