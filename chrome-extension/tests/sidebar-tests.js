@@ -126,36 +126,8 @@
     return;
   }
 
-  // Build a minimal DOM stub sufficient for renderOtherPreview.
-  // We collect appended children in order so we can inspect the render sequence.
-  function makeEl(tag) {
-    const children = [];
-    const el = {
-      _tag: tag,
-      _children: children,
-      _classNames: [],
-      textContent: '',
-      innerHTML: '',
-      appendChild(child) { children.push(child); return child; },
-      set className(v) { this._classNames.push(v); },
-      get className() { return this._classNames[this._classNames.length - 1] || ''; },
-    };
-    return el;
-  }
-
-  // Collect elements appended to the band container in order.
-  function makeBandEl() {
-    const appended = [];
-    return {
-      _appended: appended,
-      innerHTML: '',
-      appendChild(child) { appended.push(child); return child; },
-    };
-  }
-
-  // Stub document.createElement for the eval scope.
   const stubDocument = {
-    createElement(tag) { return makeEl(tag); }
+    createElement(tag) { return makeFakeElement(tag); }
   };
 
   const renderSrc = '(function(document, formatSample, roundWithOffset, stepForOffset, formatStep, magnitudeOf) {\n' +
@@ -244,22 +216,22 @@
     { num: 50,    original: '50' },
   ];
 
-  const bandEl = makeBandEl();
+  const bandEl = makeFakeElement('div');
   realRenderOtherPreview(bandEl, rowsDescending, -0.5, 4);
 
-  eq('other band of 50,000, 5,000, 500, and 50: 4 rows', bandEl._appended.length, 4);
+  eq('other band of 50,000, 5,000, 500, and 50: 4 rows', bandEl.children.length, 4);
 
   function getFromText(rowEl) {
-    return rowEl._children[0] ? rowEl._children[0].textContent : '';
+    return rowEl.children[0] ? rowEl.children[0].textContent : '';
   }
 
-  const renderedFromTexts = bandEl._appended.map(getFromText);
-  eq('other band of 50,000, 5,000, 500, and 50: rows show 50,000, 5,000, 500, 50 in that order',
-    renderedFromTexts, ['50,000', '5,000', '500', '50']);
+  const renderedFromTexts = bandEl.children.map(getFromText);
+  eq('other band of 50,000, 5,000, 500, and 50: rows show 50,000, 5,000, 500, 50 in that order, each with its label',
+    renderedFromTexts, ['50,000 (10k+)', '5,000 (1k+)', '500 (100+)', '50 (10+)']);
 
-  const emptyEl = makeBandEl();
+  const emptyEl = makeFakeElement('div');
   realRenderOtherPreview(emptyEl, [], -0.5, 0);
-  eq('other band: no rows draw nothing', emptyEl._appended.length, 0);
+  eq('other band: no rows draw nothing', emptyEl.children.length, 0);
 
   // -------------------------------------------------------------------------
   // other preview examples carry a brown trailing step label "(5k)" after
@@ -269,59 +241,59 @@
   // keeps its three cells and is prefixed "e.g.".
   // -------------------------------------------------------------------------
 
-  const otherPreviewEl2 = makeBandEl();
+  const otherPreviewEl2 = makeFakeElement('div');
   realRenderOtherPreview(otherPreviewEl2, [{ num: 1000, original: '1,000' }], -0.5, 3);
   eq('other band: a preview row has exactly 3 cells (from/arrow/num)',
-    otherPreviewEl2._appended[0]._children.length, 3);
-  const otherNumSpan = otherPreviewEl2._appended[0]._children[2];
+    otherPreviewEl2.children[0].children.length, 3);
+  const otherNumSpan = otherPreviewEl2.children[0].children[2];
   eq('other band: num span has a nested step-label child',
-    otherNumSpan._children.length, 1);
+    otherNumSpan.children.length, 1);
   eq('other band: step-label child has class "step-label"',
-    otherNumSpan._children[0] ? otherNumSpan._children[0].className : '', 'step-label');
+    otherNumSpan.children[0] ? otherNumSpan.children[0].className : '', 'step-label');
   eq('other band: step-label text is " (500)"',
-    otherNumSpan._children[0] ? otherNumSpan._children[0].textContent : '', ' (500)');
+    otherNumSpan.children[0] ? otherNumSpan.children[0].textContent : '', ' (500)');
 
-  const topPreviewEl2 = makeBandEl();
+  const topPreviewEl2 = makeFakeElement('div');
   realRenderTopPreview(topPreviewEl2, [{ num: 100000, original: '100,000' }], -0.5, 5);
-  const topExamplePair = topPreviewEl2._appended[1];
+  const topExamplePair = topPreviewEl2.children[1];
   eq('top band: the example has exactly 3 cells (from/arrow/num, no step)',
-    topExamplePair._children.length, 3);
+    topExamplePair.children.length, 3);
   eq('top band: the example "from" is prefixed "e.g."',
-    topExamplePair._children[0].textContent, 'e.g. 100,000');
+    topExamplePair.children[0].textContent, 'e.g. 100,000');
   eq('top band: the example num cell has no nested step label',
-    topExamplePair._children[2]._children.length, 0);
+    topExamplePair.children[2].children.length, 0);
 
-  const stripBandEl = makeBandEl();
+  const stripBandEl = makeFakeElement('div');
   realRenderTopPreview(stripBandEl, [{ num: 2000, original: '₹2,000 crore' }], -0.5, 3);
   eq('top band: a sample written as "₹2,000 crore" shows its example "from" as "e.g. 2,000"',
-    stripBandEl._appended[1]._children[0].textContent, 'e.g. 2,000');
+    stripBandEl.children[1].children[0].textContent, 'e.g. 2,000');
 
   // The top preview renders the step header AND the example as two
   // from|arrow|num rows in the same band container.
   {
-    const topWithHdr = makeBandEl();
+    const topWithHdr = makeFakeElement('div');
     realRenderTopPreview(topWithHdr, [{ num: 8584629, original: '8,584,629' }], -0.5, 6);
     eq('top preview appends 2 elements (step header + example)',
-      topWithHdr._appended.length, 2);
-    const stepHeaderRow = topWithHdr._appended[0];
-    const exampleRow = topWithHdr._appended[1];
+      topWithHdr.children.length, 2);
+    const stepHeaderRow = topWithHdr.children[0];
+    const exampleRow = topWithHdr.children[1];
     eq('first appended element is the step header row (class "row step-header")',
       stepHeaderRow.className, 'row step-header');
     eq('step header row has 3 cells (from/arrow/num)',
-      stepHeaderRow._children.length, 3);
+      stepHeaderRow.children.length, 3);
     eq('step header "from" is the OoM label "1M+" (maxMag=6)',
-      stepHeaderRow._children[0].textContent, '1M+');
+      stepHeaderRow.children[0].textContent, '1M+');
     eq('step header "num" starts "nearest "',
-      stepHeaderRow._children[2].textContent.indexOf('nearest ') === 0, true);
+      stepHeaderRow.children[2].textContent.indexOf('nearest ') === 0, true);
     eq('second appended element is the example row (class "row example")',
       exampleRow.className, 'row example');
     eq('example row has 3 cells (from/arrow/num)',
-      exampleRow._children.length, 3);
+      exampleRow.children.length, 3);
     // The two "→" arrows sit in the same (middle) grid column so they align.
     eq('step header arrow is in the middle cell ("→")',
-      stepHeaderRow._children[1].textContent, '→');
+      stepHeaderRow.children[1].textContent, '→');
     eq('example arrow is in the middle cell ("→")',
-      exampleRow._children[1].textContent, '→');
+      exampleRow.children[1].textContent, '→');
   }
 
   // sidebar.html lays the top preview out on the shared lens-preview grid,
@@ -339,15 +311,15 @@
 
   // Each row of the other preview holds an oom-label span inside its
   // from-span.
-  const oomLabelBandEl = makeBandEl();
+  const oomLabelBandEl = makeFakeElement('div');
   realRenderOtherPreview(oomLabelBandEl, [{ num: 5000, original: '5,000' }], -0.5, 3);
-  const fromSpan = oomLabelBandEl._appended[0]._children[0];
+  const fromSpan = oomLabelBandEl.children[0].children[0];
   eq('oom-label: from-span has oom-label child appended',
-    fromSpan._children.length >= 1, true);
+    fromSpan.children.length >= 1, true);
   eq('oom-label: oom-label child has class "oom-label"',
-    fromSpan._children[0] ? fromSpan._children[0].className : '', 'oom-label');
+    fromSpan.children[0] ? fromSpan.children[0].className : '', 'oom-label');
   eq('oom-label: oom-label text contains "(1k+)"',
-    fromSpan._children[0] ? fromSpan._children[0].textContent.includes('1k+') : false, true);
+    fromSpan.children[0] ? fromSpan.children[0].textContent.includes('1k+') : false, true);
 })();
 
 // ---------------------------------------------------------------------------
@@ -780,12 +752,11 @@ const SINGLE_READ_SAMPLES = {
     eq('single read: sidebar.js loaded with no stub gaps', h.evalError, null);
     if (h.evalError !== null) return;
 
-    answerActiveTableRead(h, {
+    h.answers['request:activeTable'] = {
       settings: Object.assign({}, DR_DEFAULTS, { enabled: true, rangeExpr: 'C3' }),
       samples: SINGLE_READ_SAMPLES,
       maxMag: 6,
-    });
-    const otherRows = recordAppendedChildren(h.el('otherPreview'));
+    };
     h.tabMessages.length = 0;
     h.dispatch({ topic: 'state:tableSwitched' });
     eq('single read: a redraw sends exactly one request, the read of the active table',
@@ -795,9 +766,9 @@ const SINGLE_READ_SAMPLES = {
     eq('single read: the bound state comes from the answer\'s samples',
       h.bodyClasses.has('unbound'), false);
     eq('single read: the lens preview draws the answer\'s samples',
-      otherRows.length, SINGLE_READ_SAMPLES.other.length);
+      h.el('otherPreview').children.length, SINGLE_READ_SAMPLES.other.length);
 
-    answerActiveTableRead(h, { settings: DR_DEFAULTS, samples: null, maxMag: null });
+    h.answers['request:activeTable'] = { settings: DR_DEFAULTS, samples: null, maxMag: null };
     h.tabMessages.length = 0;
     h.dispatch({ topic: 'state:tableSwitched' });
     eq('single read: an answer with null samples redraws the sidebar unbound',
@@ -822,13 +793,12 @@ const SINGLE_READ_SAMPLES = {
     // first value when the sidebar reads.
     h.rangeExprEl.value = 'C3';
     h.rangeExprEl.fire('input');
-    answerActiveTableRead(h, {
+    h.answers['request:activeTable'] = {
       settings: Object.assign({}, DR_DEFAULTS, { rangeExpr: 'C3' }),
       samples: SINGLE_READ_SAMPLES,
       maxMag: 6,
-    });
+    };
     h.rangeExprEl.value = 'C3:D9';
-    const otherRows = recordAppendedChildren(h.el('otherPreview'));
     h.tabMessages.length = 0;
     h.dispatch({ topic: 'state:settingsChanged', source: 'sidebar',
       settings: Object.assign({}, DR_DEFAULTS, { rangeExpr: 'C3' }) });
@@ -837,7 +807,7 @@ const SINGLE_READ_SAMPLES = {
     eq('echo keeps control: the sidebar\'s own notice still reads the active table',
       h.tabMessages.map((m) => m.topic), ['request:activeTable']);
     eq('echo keeps control: the lens preview redraws from the read',
-      otherRows.length, SINGLE_READ_SAMPLES.other.length);
+      h.el('otherPreview').children.length, SINGLE_READ_SAMPLES.other.length);
   } finally {
     h.restore();
   }
@@ -862,22 +832,22 @@ const SINGLE_READ_SAMPLES = {
     eq('unbound: a sidebar opened with no page answer disables its options',
       h.el('optionsSection').classList.contains('disabled'), true);
 
-    answerActiveTableRead(h, {
+    h.answers['request:activeTable'] = {
       settings: Object.assign({}, DR_DEFAULTS, { enabled: true }),
       samples: SINGLE_READ_SAMPLES,
       maxMag: 6,
-    });
+    };
     h.dispatch({ topic: 'state:tableSwitched' });
     eq('unbound: an answer holding samples and enabled:true clears the class, the unbound message, and the disabled options',
       [h.bodyClasses.has('unbound'), h.statusEl.textContent, h.enabledEl.checked,
         h.el('optionsSection').classList.contains('disabled')],
       [false, '', true, false]);
 
-    answerActiveTableRead(h, {
+    h.answers['request:activeTable'] = {
       settings: Object.assign({}, DR_DEFAULTS, { enabled: true }),
       samples: null,
       maxMag: null,
-    });
+    };
     h.dispatch({ topic: 'state:tableSwitched' });
     eq('unbound: an answer with null samples and enabled:true shows the unbound message, the sidebar pillbox off, and the options disabled',
       [h.bodyClasses.has('unbound'), h.statusEl.textContent, h.enabledEl.checked,
@@ -899,11 +869,11 @@ const SINGLE_READ_SAMPLES = {
     eq('lens thumbs: sidebar.js loaded with no stub gaps', h.evalError, null);
     if (h.evalError !== null) return;
 
-    answerActiveTableRead(h, {
+    h.answers['request:activeTable'] = {
       settings: Object.assign({}, DR_DEFAULTS, { offsetTop: -2, offsetOther: 1 }),
       samples: SINGLE_READ_SAMPLES,
       maxMag: 6,
-    });
+    };
     h.dispatch({ topic: 'state:tableSwitched' });
     const COLUMN_COUNT = 9;
     eq('lens thumbs: offsets -2 and 1 place the top thumb in the first column and the other thumb in the last',
@@ -1047,8 +1017,8 @@ function readLensMetricsText(getElement) {
 // --- sidebar: lens metrics redraw ---
 //
 // The sidebar draws the figures in the Lens metrics section from the redraw
-// read's answer and from the lens metrics notice, and an unbound sidebar shows
-// blank values.
+// read's answer alone: a lens metrics notice sends a redraw read. An unbound
+// sidebar shows blank values.
 
 const LENS_METRICS_RECORD = lensMetricsRecord(0.043, [9, 5], [7, 1.7]);
 const LENS_METRICS_FIGURE_TEXT = ['4.3%', '9', '5', '7', '1.7'];
@@ -1059,43 +1029,58 @@ function shownLensMetrics(h) {
 
 (function lensMetricsRedraw_anAnswerDrawsItsFiguresAndNullBlanksThem() {
   withSidebarHarness('lens metrics redraw', {}, (h) => {
-    answerActiveTableRead(h, {
+    h.answers['request:activeTable'] = {
       settings: Object.assign({}, DR_DEFAULTS, { enabled: true }),
       samples: SINGLE_READ_SAMPLES,
       maxMag: 6,
       lensMetrics: LENS_METRICS_RECORD,
-    });
+    };
     h.dispatch({ topic: 'state:tableSwitched' });
     eq('lens metrics redraw: the sidebar draws a redraw read answer\'s metrics record in the section',
       shownLensMetrics(h), LENS_METRICS_FIGURE_TEXT);
 
-    answerActiveTableRead(h, {
+    h.answers['request:activeTable'] = {
       settings: Object.assign({}, DR_DEFAULTS, { enabled: true }),
       samples: SINGLE_READ_SAMPLES,
       maxMag: 6,
       lensMetrics: null,
-    });
+    };
     h.dispatch({ topic: 'state:tableSwitched' });
     eq('lens metrics redraw: the sidebar draws blank values for a redraw read answer holding null',
       shownLensMetrics(h), LENS_METRICS_BLANK_TEXT);
   });
 })();
 
-(function lensMetricsRedraw_aNoticeDrawsItsFiguresWithNoRedrawRead() {
+(function lensMetricsRedraw_aNoticeRedrawsThePreviewAndFiguresFromOneRead() {
   withSidebarHarness('lens metrics redraw', {}, (h) => {
-    answerActiveTableRead(h, {
+    h.answers['request:activeTable'] = {
       settings: Object.assign({}, DR_DEFAULTS, { enabled: true }),
       samples: SINGLE_READ_SAMPLES,
       maxMag: 6,
       lensMetrics: null,
-    });
+    };
     h.dispatch({ topic: 'state:tableSwitched' });
+
+    // The page rewrote a value: the answer holds a second other-band sample.
+    h.answers['request:activeTable'] = {
+      settings: Object.assign({}, DR_DEFAULTS, { enabled: true, rangeExpr: 'C3' }),
+      samples: {
+        top: SINGLE_READ_SAMPLES.top,
+        other: SINGLE_READ_SAMPLES.other.concat([{ original: '91,250', num: 91250 }]),
+      },
+      maxMag: 6,
+      lensMetrics: LENS_METRICS_RECORD,
+    };
     h.tabMessages.length = 0;
-    h.dispatch({ topic: 'state:lensMetricsChanged', lensMetrics: LENS_METRICS_RECORD });
-    eq('lens metrics redraw: the sidebar draws a lens metrics notice\'s record in the section',
+    h.dispatch({ topic: 'state:lensMetricsChanged' });
+    eq('lens metrics redraw: one lens metrics notice sends one redraw read',
+      h.tabMessages.map((m) => m.topic), ['request:activeTable']);
+    eq('lens metrics redraw: the lens preview draws the redraw read answer\'s samples',
+      h.el('otherPreview').children.length, 2);
+    eq('lens metrics redraw: the Lens metrics section draws the redraw read answer\'s figures',
       shownLensMetrics(h), LENS_METRICS_FIGURE_TEXT);
-    eq('lens metrics redraw: the sidebar sends no redraw read on a lens metrics notice',
-      h.tabMessages, []);
+    eq('lens metrics redraw: the controls keep their values on a lens metrics notice',
+      h.el('rangeExpr').value, '');
   });
 })();
 
@@ -1517,7 +1502,7 @@ function shownLensMetrics(h) {
       [{ topic: 'state:rangeOk' }, { topic: 'state:rangeError', error: 'Row 9 is outside the table.' }],
       [{ topic: 'state:activeTableDiscarded' }],
       [{ topic: 'state:tableSwitched' }],
-      [{ topic: 'state:lensMetricsChanged', lensMetrics: LENS_METRICS_RECORD }],
+      [{ topic: 'state:lensMetricsChanged' }],
     ];
     const SENDERS = [
       ['another tab', { tab: { id: SIDEBAR_HARNESS_TAB + 1 } }],
@@ -1994,7 +1979,7 @@ function shownLensMetrics(h) {
     offsetOther: -1,
   });
   switchNames.forEach((name) => { drawn[name] = !DR_DEFAULTS[name]; });
-  answerActiveTableRead(h, { settings: drawn, samples: { top: [], other: [] }, maxMag: 0 });
+  h.answers['request:activeTable'] = { settings: drawn, samples: { top: [], other: [] }, maxMag: 0 };
   h.dispatch({ topic: 'state:tableSwitched' });
   eq('draw controls: the pillbox, both steps, and the range expression show the settings',
     [h.enabledEl.checked, h.el('dateGranularity').value, h.el('timeGranularity').value, h.rangeExprEl.value],
@@ -2008,13 +1993,13 @@ function shownLensMetrics(h) {
   // A switch holding a number draws as on or off.
   const truthy = Object.assign({}, DR_DEFAULTS);
   switchNames.forEach((name, i) => { truthy[name] = i % 2 === 0 ? 1 : 0; });
-  answerActiveTableRead(h, { settings: truthy, samples: { top: [], other: [] }, maxMag: 0 });
+  h.answers['request:activeTable'] = { settings: truthy, samples: { top: [], other: [] }, maxMag: 0 };
   h.dispatch({ topic: 'state:tableSwitched' });
   eq('draw controls: a switch setting of 1 draws on and 0 draws off',
     switchNames.map((name) => h.el(name).checked), switchNames.map((name, i) => i % 2 === 0));
 
   // A setting the object lacks takes the shipped default.
-  answerActiveTableRead(h, { settings: { enabled: true }, samples: { top: [], other: [] }, maxMag: 0 });
+  h.answers['request:activeTable'] = { settings: { enabled: true }, samples: { top: [], other: [] }, maxMag: 0 };
   h.dispatch({ topic: 'state:tableSwitched' });
   eq('draw controls: settings holding only the pillbox draw every other control at its default',
     [h.enabledEl.checked, h.el('dateGranularity').value, h.el('timeGranularity').value, h.rangeExprEl.value,
@@ -2025,7 +2010,7 @@ function shownLensMetrics(h) {
   eq('draw controls: settings holding only the pillbox draw each switch at its default',
     switchNames.map((name) => h.el(name).checked), switchNames.map((name) => !!DR_DEFAULTS[name]));
 
-  answerActiveTableRead(h, { settings: null, samples: { top: [], other: [] }, maxMag: 0 });
+  h.answers['request:activeTable'] = { settings: null, samples: { top: [], other: [] }, maxMag: 0 };
   h.dispatch({ topic: 'state:tableSwitched' });
   eq('draw controls: a null settings object draws the defaults',
     [h.enabledEl.checked, h.rangeExprEl.value], [DR_DEFAULTS.enabled, DR_DEFAULTS.rangeExpr]);
@@ -2038,10 +2023,10 @@ function shownLensMetrics(h) {
     [-9, 9, 0, 8], [0.3, 0.2, 6, 6], [0.6, -0.4, 7, 4], [-0.1, 0.1, 5, 5],
   ];
   for (const [top, other, topStop, otherStop] of OFFSET_CASES) {
-    answerActiveTableRead(h, {
+    h.answers['request:activeTable'] = {
       settings: Object.assign({}, DR_DEFAULTS, { offsetTop: top, offsetOther: other }),
       samples: { top: [], other: [] }, maxMag: 0,
-    });
+    };
     h.dispatch({ topic: 'state:tableSwitched' });
     eq('draw controls: offsets ' + top + ' and ' + other + ' draw the thumbs on stops ' + topStop +
       ' and ' + otherStop + ', ' + (topStop === otherStop ? 'coupled' : 'uncoupled'),
@@ -2079,11 +2064,11 @@ function shownLensMetrics(h) {
 // ---------------------------------------------------------------------------
 (function lensPreviewShowsEachThumbsOffset() {
   withSidebarHarness('lens preview', {}, (h) => {
-  answerActiveTableRead(h, {
+  h.answers['request:activeTable'] = {
     settings: DR_DEFAULTS,
     samples: { top: [{ original: '4,236,000', num: 4236000 }], other: [{ original: '8,120', num: 8120 }] },
     maxMag: 6,
-  });
+  };
   const cellTexts = (row) => row.children.map((cell) => cell.textContent);
   const previews = () => [h.el('topPreview').children, h.el('otherPreview').children];
 
@@ -2101,11 +2086,11 @@ function shownLensMetrics(h) {
     [8, 0, 'nearest 10M', '1,000,000', '8,120', '10'],
   ];
   for (const [topStop, otherStop, header, example, rounded, step] of PREVIEW_CASES) {
-    answerActiveTableRead(h, {
+    h.answers['request:activeTable'] = {
       settings: Object.assign({}, DR_DEFAULTS, { offsetTop: LENS_STOPS[topStop], offsetOther: LENS_STOPS[otherStop] }),
       samples: { top: [{ original: '4,236,000', num: 4236000 }], other: [{ original: '8,120', num: 8120 }] },
       maxMag: 6,
-    });
+    };
     h.dispatch({ topic: 'state:tableSwitched' });
     const [topRows, otherRows] = previews();
     eq('lens preview: thumbs on stops ' + topStop + ' and ' + otherStop + ' draw the top band header and example',
@@ -2127,20 +2112,20 @@ function shownLensMetrics(h) {
     otherRows[0].children.map((cell) => cell.className), ['from', 'arrow', 'num']);
 
   // Dragging a thumb redraws the preview on the thumb's new offset.
-  answerActiveTableRead(h, {
+  h.answers['request:activeTable'] = {
     settings: Object.assign({}, DR_DEFAULTS, { offsetTop: LENS_STOPS[4], offsetOther: LENS_STOPS[4] }),
     samples: { top: [{ original: '4,236,000', num: 4236000 }], other: [{ original: '8,120', num: 8120 }] },
     maxMag: 6,
-  });
+  };
   h.dispatch({ topic: 'state:tableSwitched' });
   h.el('topThumb').fire('keydown', { key: 'ArrowRight', preventDefault() {} });
   eq('lens preview: moving the top thumb one stop right redraws the top band and the other rows on the new offset',
     [cellTexts(previews()[0][0])[2], cellTexts(previews()[1][0])[2]],
     ['nearest 1M', '8,000 (1k)']);
 
-  answerActiveTableRead(h, {
+  h.answers['request:activeTable'] = {
     settings: DR_DEFAULTS, samples: { top: [], other: [] }, maxMag: 6,
-  });
+  };
   h.dispatch({ topic: 'state:tableSwitched' });
   eq('lens preview: samples with no rows draw no preview rows',
     [previews()[0].length, previews()[1].length], [0, 0]);
@@ -2637,10 +2622,10 @@ const SUBMIT_FAILED_TEXT = 'Submit failed; your remarks are kept.';
 (function lensSettingWithNoOffsetDrawsTheFirstStop() {
   withSidebarHarness('lens control', {}, (h) => {
     const lens = sidebarLens(h);
-    answerActiveTableRead(h, {
+    h.answers['request:activeTable'] = {
       settings: Object.assign({}, DR_DEFAULTS, { offsetTop: undefined, offsetOther: undefined }),
       samples: { top: [], other: [] }, maxMag: 0,
-    });
+    };
     h.dispatch({ topic: 'state:tableSwitched' });
     eq('draw controls: settings with no offset draw both thumbs on the first stop, coupled',
       [lens.indexOf(h.el('topThumb')), lens.indexOf(h.el('otherThumb')), h.el('otherThumb').classList.contains('coupled')],
@@ -2650,10 +2635,10 @@ const SUBMIT_FAILED_TEXT = 'Submit failed; your remarks are kept.';
 
 (function lensPreviewOfAMagnitudeBelowOne() {
   withSidebarHarness('lens preview', {}, (h) => {
-    answerActiveTableRead(h, {
+    h.answers['request:activeTable'] = {
       settings: Object.assign({}, DR_DEFAULTS, { offsetTop: 0, offsetOther: 0 }),
       samples: { top: [{ original: '0.34', num: 0.34 }], other: [] }, maxMag: -1,
-    });
+    };
     h.dispatch({ topic: 'state:tableSwitched' });
     eq('lens preview: a top band for magnitude -1 at offset 0 shows its label and the step 0.1',
       h.el('topPreview').children[0].children.map((cell) => cell.textContent), ['0.1+', '→', 'nearest 0.1']);
@@ -2683,10 +2668,10 @@ const SUBMIT_FAILED_TEXT = 'Submit failed; your remarks are kept.';
   withSidebarHarness('draw controls', {}, (h) => {
     const lens = sidebarLens(h);
     for (const [offset, stop] of TIE_CASES) {
-      answerActiveTableRead(h, {
+      h.answers['request:activeTable'] = {
         settings: Object.assign({}, DR_DEFAULTS, { offsetTop: offset, offsetOther: offset }),
         samples: { top: [], other: [] }, maxMag: 0,
-      });
+      };
       h.dispatch({ topic: 'state:tableSwitched' });
       eq('draw controls: an offset of ' + offset + ', halfway between two stops, draws the thumbs on stop ' + stop,
         [lens.indexOf(h.el('topThumb')), lens.indexOf(h.el('otherThumb'))], [stop, stop]);
