@@ -328,8 +328,11 @@ const count = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const MODEL_NAME = /^(?![Ww][Ww][Ww]\.)(?!.*:\/\/)[A-Za-z0-9._/:-]{1,100}$/;
 const MAX_MODELS = 5;
 const EFFORTS = ['none', 'low', 'medium', 'high', 'xhigh', 'max'];
+const isModelName = (m) => typeof m === 'string' && MODEL_NAME.test(m);
 // The model names in session stats that MODEL_NAME admits.
-const reportedModels = (stats) => (stats && Array.isArray(stats.models) ? stats.models : []).filter((m) => typeof m === 'string' && MODEL_NAME.test(m));
+const reportedModels = (stats) => (stats && Array.isArray(stats.models) ? stats.models : []).filter(isModelName);
+// The session's main model in session stats, when MODEL_NAME admits it.
+const mainModel = (stats) => (stats && isModelName(stats.model) ? stats.model : null);
 function sessionLine(stats, mode) {
   const valid = stats && Number.isInteger(stats.num_turns) && Number.isFinite(stats.duration_ms) && stats.duration_ms >= 0;
   if (!valid || !MODES.includes(mode)) return null;
@@ -1244,4 +1247,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { decide, act, DASHBOARD_FILLS, elapsedText, durationText, capText, readSessionStats, reportedModels, agentRow, TURN_CAP, EFFORTS, pullOf, halt, activeSprints, sprintIssue, readHalts, checkNewSprint, manualTests, parseRunTitle, mergedSince, readOpen, noChangeLine, parseNoChange, readNoChange, postNoChange, planChangeAction, sessionRuns, recentRunTries, planChangeTasks, fiveHourReset, usageLimitBody, readUsageLimit, sessionLine, retroContext, PageFull, CAPS, AGENTS, AGENT_TABLE };
+module.exports = { decide, act, DASHBOARD_FILLS, elapsedText, durationText, capText, readSessionStats, mainModel, agentRow, TURN_CAP, EFFORTS, pullOf, halt, activeSprints, sprintIssue, readHalts, checkNewSprint, manualTests, parseRunTitle, mergedSince, readOpen, noChangeLine, parseNoChange, readNoChange, postNoChange, planChangeAction, sessionRuns, recentRunTries, planChangeTasks, fiveHourReset, usageLimitBody, readUsageLimit, sessionLine, retroContext, PageFull, CAPS, AGENTS, AGENT_TABLE };

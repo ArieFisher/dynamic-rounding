@@ -1,8 +1,8 @@
 #!/bin/bash
 # One headless session of an agent on a GitHub runner, for the sprint session
 # and benchmark workflows: the commit author, the agent's install, the
-# session itself, and the record of its turns, duration, models, effort, and
-# tokens.
+# session itself, and the record of its turns, duration, models, effort,
+# tokens, and cost.
 #
 # Usage, with AGENT (claude or opencode), LLM, PROVIDER, EFFORT, and
 # MAX_TURNS set, and RUNNER_TEMP holding the session's files:
@@ -19,8 +19,8 @@
 #     Writes the session's figures to STATS and its main thread's text and
 #     tool calls to session-output.txt.
 #   agent-session.sh usage USAGE
-#     Writes the agent's own record of the session's tokens, helper sessions
-#     included, to USAGE.
+#     Writes the session's tokens and cost, helper sessions included, to
+#     USAGE, in one shape for both agents.
 #   agent-session.sh check DIR
 #     Fails, and empties DIR, when DIR holds anything but plain files and
 #     folders, or a file in DIR holds the value of KEY.
@@ -137,7 +137,12 @@ run_opencode() {
 
 # The duration runs from the start mark to this command, for both agents.
 # The turns count every session leg, and the session stopped at the turn cap
-# when one leg did. The effort is the one the run command passed.
+# when one leg did. The effort is the one the run command passed. The models
+# list every model the session ran on, subagents included, and the model is
+# the session's main model alone: on Claude Code, the model of its first
+# init line, which held the full model ID, "claude-opus-5-5", for a run
+# passed "opus" in a local stream-json run of Claude Code 2.1.347 on
+# 2026-12-15; on opencode, the provider and LLM the run command passed.
 # Claude Code prints one result per session leg: its num_turns counts the
 # leg's turns, its subtype marks a stop at the cap, and its modelUsage names
 # the models it ran. How found: the result schema text in Claude Code
@@ -172,7 +177,8 @@ record() {
         | select($results != [])
         | { turns: ($results | map(.num_turns // 0) | add),
             capped: any($results[]; .subtype == "error_max_turns"),
-            models: ($results | map(.modelUsage // {} | keys[]) | unique) }
+            models: ($results | map(.modelUsage // {} | keys[]) | unique),
+            model: (first($lines[] | select(.type == "system" and .subtype == "init") | .model) // null) }
       else
         (reduce ($lines[] | select(.type == "step_finish" or .type == "background_wait")) as $line ([[]];
           if $line.type == "background_wait" then . + [[]] else .[-1] += [$line] end)) as $legs
@@ -180,10 +186,11 @@ record() {
         | select($steps > 0)
         | { turns: $steps,
             capped: any($legs[]; length >= $max and .[-1].part.reason == "tool-calls"),
-            models: [$model] }
+            models: [$model],
+            model: $model }
       end
     | { subtype: (if .capped then "error_max_turns" else "success" end), num_turns: .turns,
-        duration_ms: $ms, models, effort: $effort }' \
+        duration_ms: $ms, models, model, effort: $effort }' \
     "$RUNNER_TEMP/session.jsonl" 2>/dev/null > "$stats" ) || rm -f "$stats"
   [ -s "$stats" ] || rm -f "$stats"
   if [ "$AGENT" = claude ]; then
@@ -197,21 +204,33 @@ record() {
   fi
 }
 
-# Each agent records the tokens of the whole session, its helper sessions
-# included, in one place, and scripts/benchmark.js reads both shapes. Claude
-# Code: the modelUsage of its results, the same total on every result of a
-# run, helper sessions included, as Claude Code's cost tracking documentation
-# states and a local stream-json run on 2026-12-15 showed. opencode: its usage
-# statistics for the day, which on a runner set up for one session hold that
-# session alone; read in opencode 2.5.1's command help on 2026-12-15.
+# Each agent records the tokens and cost of the whole session, its helper
+# sessions included, in one place, and the command writes both in one shape,
+# a figure the agent did not report as null. Claude Code: the sums over the
+# modelUsage of its last result, the same total on every result of a run,
+# helper sessions included, as Claude Code's cost tracking documentation
+# states and a local stream-json run on 2026-12-15 showed; a model with no
+# count adds 0, and the cost is null when no model reports one. opencode: its
+# usage statistics for the day, which on a runner set up for one session hold
+# that session alone, read in opencode 2.5.1's command help on 2026-12-15:
+# the tokens of the first object, depth first, with a numeric input and
+# output count, and the top-level cost. A run on 2026-12-15 held that shape.
 usage_claude() {
   jq -cR 'fromjson? | objects | select(.type == "result" and .modelUsage)' "$RUNNER_TEMP/session.jsonl" 2>/dev/null | tail -n 1 |
-    jq -c '{ agent: "claude", modelUsage }' > "$1" || rm -f "$1"
+    jq -c '[.modelUsage[]] as $models | select($models != [])
+      | def sum(key): $models | map(.[key] // 0) | add;
+      { agent: "claude", input: sum("inputTokens"), output: sum("outputTokens"),
+        cache_read: sum("cacheReadInputTokens"), cache_write: sum("cacheCreationInputTokens"),
+        cost: ([$models[].costUSD | numbers] | if . == [] then null else add end) }' > "$1" || rm -f "$1"
   [ -s "$1" ] || rm -f "$1"
 }
 
 usage_opencode() {
-  opencode stats --standalone --days 0 --cost --json | jq -c '{ agent: "opencode", stats: . }' > "$1" || rm -f "$1"
+  opencode stats --standalone --days 0 --cost --json |
+    jq -c '(first(.. | objects | select((.input | type) == "number" and (.output | type) == "number")) // null) as $tokens
+      | { agent: "opencode", input: $tokens.input, output: $tokens.output,
+          cache_read: (($tokens.cache | objects | .read) // null), cache_write: (($tokens.cache | objects | .write) // null),
+          cost: ((.cost? | numbers) // null) }' > "$1" || rm -f "$1"
   [ -s "$1" ] || rm -f "$1"
 }
 

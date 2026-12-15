@@ -787,16 +787,17 @@ if (!recordStats) {
 } else {
   const marked = (files) => ({ 'session-start-ms': '1000000\n', 'bin/date': `#!/bin/sh\necho ${1000000 + 3 * MINUTE}\n`, ...files });
   const claudeResult = (fields) => JSON.stringify({ type: 'result', subtype: 'success', num_turns: 4, duration_ms: 9000, ...fields });
-  const claudeOutput = (...results) => [JSON.stringify({ type: 'system', subtype: 'init' }), ...results].join('\n');
+  const claudeInit = JSON.stringify({ type: 'system', subtype: 'init', model: 'claude-opus-5-5' });
+  const claudeOutput = (...results) => [claudeInit, ...results].join('\n');
   const steps = (count, lastReason = 'tool-calls') => Array.from({ length: count }, (_, i) => [
     JSON.stringify({ type: 'step_start', timestamp: 1000 + i * 100 }),
     JSON.stringify({ type: 'step_finish', timestamp: 1000 + i * 100 + 50, part: { reason: i === count - 1 ? lastReason : 'tool-calls' } }),
   ]).flat().join('\n');
   const legs = (...texts) => texts.join(`\n${JSON.stringify({ type: 'background_wait', timestamp: 1, jobs: [] })}\n`);
-  const claude = (turns, subtype, models) => ({ subtype, num_turns: turns, duration_ms: 3 * MINUTE, models, effort: 'high' });
-  const opencode = (turns, subtype) => ({ subtype, num_turns: turns, duration_ms: 3 * MINUTE, models: ['deepinfra/m'], effort: 'high' });
+  const claude = (turns, subtype, models, model = 'claude-opus-5-5') => ({ subtype, num_turns: turns, duration_ms: 3 * MINUTE, models, model, effort: 'high' });
+  const opencode = (turns, subtype) => ({ subtype, num_turns: turns, duration_ms: 3 * MINUTE, models: ['deepinfra/m'], model: 'deepinfra/m', effort: 'high' });
   const STATS_CASES = [
-    ['Claude Code result: its turns and models, the effort passed, the time since the start mark', 'claude',
+    ['Claude Code result: its turns and models, its init line\'s model, the effort passed, the time since the start mark', 'claude',
       { 'session.jsonl': claudeOutput(claudeResult({ modelUsage: { 'claude-sonnet-5-5': {}, 'claude-haiku-5-5': {} } })) }, '80',
       claude(4, 'success', ['claude-haiku-5-5', 'claude-sonnet-5-5'])],
     ['Claude Code results of three session legs: turns summed, models joined', 'claude',
@@ -805,6 +806,10 @@ if (!recordStats) {
     ['Claude Code leg stopped at the cap, then a later leg: stopped at the cap', 'claude',
       { 'session.jsonl': claudeOutput(claudeResult({ num_turns: 80, subtype: 'error_max_turns' }), claudeResult({ num_turns: 2 })) }, '80',
       claude(82, 'error_max_turns', [])],
+    ['Claude Code init lines of two session legs: the first line\'s model', 'claude',
+      { 'session.jsonl': [claudeInit, claudeResult(), JSON.stringify({ type: 'system', subtype: 'init', model: 'claude-haiku-5-5' }), claudeResult()].join('\n') }, '80',
+      claude(8, 'success', [])],
+    ['Claude Code output with no init line: no model', 'claude', { 'session.jsonl': claudeResult() }, '80', claude(4, 'success', [], null)],
     ['Claude Code output with no result: no stats', 'claude', { 'session.jsonl': claudeOutput() }, '80', null],
     ['no Claude Code output: no stats', 'claude', {}, '80', null],
     ['opencode steps under the cap: count', 'opencode', { 'session.jsonl': steps(3) }, '80', opencode(3, 'success')],
@@ -857,15 +862,30 @@ if (recordStats) {
   }
 }
 
-// ## Claude Code token record the usage command writes
-// Each row: what the session printed, and the usage file, or null for none.
-const usageResult = (input) => JSON.stringify({ type: 'result', modelUsage: { a: { inputTokens: input } } });
+// ## Tokens and cost the usage command writes
+// Each row: the agent, what the session printed for Claude Code or what
+// opencode's statistics command prints, and the usage file, or null for none.
+const usageResult = (modelUsage) => JSON.stringify({ type: 'result', modelUsage });
+const usage = (agent, input, output, cacheRead, cacheWrite, cost) => ({ agent, input, output, cache_read: cacheRead, cache_write: cacheWrite, cost });
 const USAGE_CASES = [
-  ['several results and a line that is not JSON: the last result\'s models', [usageResult(1), 'not json', usageResult(5)], { agent: 'claude', modelUsage: { a: { inputTokens: 5 } } }],
-  ['no result: no file', [JSON.stringify({ type: 'system' })], null],
+  ['Claude Code, two models: their counts and costs summed, a missing count as 0', 'claude',
+    usageResult({ a: { inputTokens: 1, outputTokens: 2, cacheReadInputTokens: 3, cacheCreationInputTokens: 4, costUSD: 3.5 }, b: { inputTokens: 10, costUSD: 0.25 } }),
+    usage('claude', 11, 2, 3, 4, 3.75)],
+  ['Claude Code, no cost: cost null', 'claude', usageResult({ a: { inputTokens: 1 } }), usage('claude', 1, 0, 0, 0, null)],
+  ['Claude Code, several results and a line that is not JSON: the last result\'s', 'claude',
+    [usageResult({ a: { inputTokens: 1 } }), 'not json', usageResult({ a: { inputTokens: 5 } })].join('\n'), usage('claude', 5, 0, 0, 0, null)],
+  ['Claude Code, no models: no file', 'claude', usageResult({}), null],
+  ['Claude Code, no result: no file', 'claude', JSON.stringify({ type: 'system' }), null],
+  ['opencode, tokens at the top: read, with the cost', 'opencode', JSON.stringify({ input: 5, output: 6, cache: { read: 7, write: 8 }, cost: 0.14 }),
+    usage('opencode', 5, 6, 7, 8, 0.14)],
+  ['opencode, tokens nested: the first match, depth first, no cache as null', 'opencode',
+    JSON.stringify({ totals: { tokens: { input: 1, output: 2 } }, later: { input: 3, output: 4 } }), usage('opencode', 1, 2, null, null, null)],
+  ['opencode, no token counts: tokens null, the cost read', 'opencode', JSON.stringify({ days: [{ input: 'x' }], cost: 1 }), usage('opencode', null, null, null, null, 1)],
+  ['opencode, reply not JSON: no file', 'opencode', 'not json', null],
 ];
-for (const [name, lines, expected] of USAGE_CASES) {
-  const { left } = runStep('bash "$RUNNER_TEMP/agent-session.sh" usage "$RUNNER_TEMP/sprint-out/usage.json"', { 'session.jsonl': lines.join('\n') }, { AGENT: 'claude' });
+for (const [name, agent, printed, expected] of USAGE_CASES) {
+  const files = agent === 'claude' ? { 'session.jsonl': printed } : { 'stats.json': printed, 'bin/opencode': '#!/bin/sh\ncat "$RUNNER_TEMP/stats.json"\n' };
+  const { left } = runStep('bash "$RUNNER_TEMP/agent-session.sh" usage "$RUNNER_TEMP/sprint-out/usage.json"', files, { AGENT: agent });
   expectEqual(name, left['usage.json'] ? JSON.parse(left['usage.json']) : null, expected);
 }
 
