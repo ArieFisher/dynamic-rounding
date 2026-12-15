@@ -1,0 +1,195 @@
+#!/bin/bash
+# One headless session of an agent on a GitHub runner, for the sprint session
+# workflow: the commit author, the agent's install, the session itself, and
+# the record of its turns, duration, models, and effort.
+#
+# Usage, with AGENT (claude or opencode), LLM, PROVIDER, EFFORT, and
+# MAX_TURNS set, and RUNNER_TEMP holding the session's files:
+#   agent-session.sh author OWNER
+#     Sets the repository owner, with GitHub's no-reply address, as the
+#     commit author in the runner's git configuration. Needs GH_TOKEN.
+#   agent-session.sh install
+#     Installs the agent and, for opencode, writes the runner's configuration.
+#   agent-session.sh run
+#     Runs the session on the prompt in prompt.md, into session.jsonl.
+#   agent-session.sh record STATS
+#     Writes the session's figures to STATS and its main thread's text and
+#     tool calls to session-output.txt.
+set -eo pipefail
+
+# AGENTS.md sets the person as the author of every commit. The person is the
+# repository owner, with GitHub's no-reply address, so no email address sits
+# in the repository.
+author() {
+  local owner_id
+  owner_id=$(gh api "users/$1" --jq .id)
+  git config user.name "$1"
+  git config user.email "$owner_id+$1@users.noreply.github.com"
+}
+
+install_claude() {
+  curl -fsSL https://claude.ai/install.sh | bash
+  echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+}
+
+# docs/research/opencode-sprint-sessions.md holds the facts the opencode
+# setup rests on. The checkout holds what every opencode session needs, under
+# "The repository is self-sufficient" in AGENTS.md: the provider definitions
+# in opencode.json and the guard plugin under .opencode/. This command writes
+# only a session's own choices into the runner's user folder, which opencode
+# merges with the checkout's configuration: the step limit, which is the turn
+# cap, the effort, the agent that writes a diagnosis, and the web search
+# provider. opencode's agent documentation and its session runner, read at
+# version 2.5.1 on 2026-12-14, hold that with a step limit of 1 the first
+# step is the last: opencode runs no tool call on it, adds its own closing
+# request for a summary, and ends the run. With every permission denied, its
+# request also offers no tool, as opencode's tool registry source at that
+# version holds.
+#
+# With no web search provider set, opencode's web search tool shows a form,
+# not a permission request, the first time a session or one of its subagents
+# searches. With `--auto`, `opencode run` approves permission requests alone,
+# so it cancels the form and ends the run with an error. "random" is the
+# value the web search tool stores when a person answers "Allow" on that
+# form: the tool reuses one randomly chosen provider per session and moves to
+# another when that provider is rate limited. Read in opencode 2.5.1's
+# bundled source on 2026-12-15.
+#
+# The command installs the newest opencode, and opencode drops a value its
+# schema rejects while it loads the rest of the file, so the command fails
+# unless the configuration opencode lists holds every value it wrote. Checked
+# in local runs of opencode 2.5.1 on 2026-12-15.
+#
+# A plugin file that fails to load leaves the session without the command
+# guard, so the command fails unless opencode lists the plugin under its id:
+# a file that fails to load shows with no id. The first list call starts
+# opencode's background service, which lists the plugin once it has loaded
+# it, under 3 seconds in a local run; the command reads the list up to 30
+# times, 1 second apart, and fails at the cap. Checked in local runs of
+# opencode 2.5.1 on 2026-12-11.
+install_opencode() {
+  npm install --global @opencode/cli@latest
+  mkdir -p "$HOME/.config/opencode"
+  jq -n --arg provider "$PROVIDER" --arg model "$LLM" --arg effort "$EFFORT" --argjson steps "$MAX_TURNS" '{
+    providers: { ($provider): { models: { ($model): { body: { reasoning_effort: $effort } } } } },
+    agents: { build: { steps: $steps }, diagnose: { steps: 1, permissions: [{ action: "*", resource: "*", effect: "deny" }] } },
+    websearch: { provider: "random" }
+  }' > "$HOME/.config/opencode/opencode.json"
+  listed() {
+    opencode plugin list > "$RUNNER_TEMP/opencode-plugins.txt"
+    grep -q '^command-guard ' "$RUNNER_TEMP/opencode-plugins.txt"
+  }
+  listed_within_cap() {
+    for attempt in $(seq 30); do
+      if listed; then return 0; fi
+      sleep 1
+    done
+    return 1
+  }
+  listed_within_cap
+  if ! opencode debug config | jq -e --slurpfile written "$HOME/.config/opencode/opencode.json" 'any(.[]; .type == "document" and (.info | contains($written[0])))' > /dev/null; then
+    echo "::error::opencode did not load every value of its runner configuration"
+    exit 1
+  fi
+}
+
+# The runner holds no GitHub write credential, so the session runs without
+# permission prompts. Claude Code prints its output as stream-json, one line
+# per event, so the output holds the result of every session leg; the json
+# format holds the last result alone. In print mode, stream-json needs
+# --verbose, as the command's error message states. The job log holds the
+# result lines alone: the other lines hold every tool result, and a
+# retrospective session reads the last 400 lines of the log of a run that
+# published nothing.
+run_claude() {
+  local status=0
+  exec 4> >(tee "$RUNNER_TEMP/session.err" >&2)
+  claude -p "$(cat "$RUNNER_TEMP/prompt.md")" --model "$LLM" --effort "$EFFORT" --max-turns "$MAX_TURNS" --permission-mode bypassPermissions --output-format stream-json --verbose \
+    > "$RUNNER_TEMP/session.jsonl" 2>&4 || status=$?
+  exec 4>&-
+  wait $! || true
+  jq -cR 'fromjson? | objects | select(.type == "result")' "$RUNNER_TEMP/session.jsonl" || true
+  return "$status"
+}
+
+# --standalone runs a private server, which reads the key from the
+# environment.
+run_opencode() {
+  local status=0
+  opencode run --standalone --auto --archived --agent build --model "$PROVIDER/$LLM" --format json "$(cat "$RUNNER_TEMP/prompt.md")" \
+    > "$RUNNER_TEMP/session.jsonl" || status=$?
+  cat "$RUNNER_TEMP/session.jsonl"
+  return "$status"
+}
+
+# The duration runs from the start mark to this command, for both agents.
+# The turns count every session leg, and the session stopped at the turn cap
+# when one leg did. The effort is the one the run command passed.
+# Claude Code prints one result per session leg: its num_turns counts the
+# leg's turns, its subtype marks a stop at the cap, and its modelUsage names
+# the models it ran. How found: the result schema text in Claude Code
+# 2.1.346, which numbers each result of a run and states that num_turns
+# counts the model round trips within one turn; and the json result of a run
+# on 2026-12-11, the eighth of its run, which held 3 turns and 25 seconds for
+# a 14-minute session step. Not checked in a stream-json run. opencode prints
+# one line per event and no totals: each step ends with a step_finish line,
+# and a background_wait line ends a session leg. A leg that reaches the step
+# limit ends with no line that marks it: its last step ends on a tool call,
+# where a session that ends by itself on its last allowed step ends on the
+# reason stop. opencode counts the step limit again in each leg: in two runs
+# on 2026-12-11, at a limit of 120, the main session took 155 and 146 steps,
+# and no leg passed 120. opencode's documentation was not read for this. The
+# filter skips a line that is not JSON, and output with no result or step
+# line leaves no stats, as a session that stops before its first one has no
+# count to show.
+# The command also writes the session's text and tool calls of its main
+# thread, one line each, the tool's input cut at 300 characters, to
+# session-output.txt, which the diagnosis prompt step reads, so each agent's
+# output format is read here alone.
+record() {
+  local stats="$1" start="$RUNNER_TEMP/session-start-ms"
+  [ -f "$start" ] || return 0
+  # The subshell keeps a failed expansion in the figures from ending the
+  # command before it writes session-output.txt.
+  ( jq -nRc --arg agent "$AGENT" --argjson max "$MAX_TURNS" --argjson ms "$(( $(date +%s%3N) - $(cat "$start") ))" \
+    --arg model "$PROVIDER/$LLM" --arg effort "$EFFORT" '
+    [inputs | fromjson? | objects] as $lines
+    | if $agent == "claude" then
+        ($lines | map(select(.type == "result"))) as $results
+        | select($results != [])
+        | { turns: ($results | map(.num_turns // 0) | add),
+            capped: any($results[]; .subtype == "error_max_turns"),
+            models: ($results | map(.modelUsage // {} | keys[]) | unique) }
+      else
+        (reduce ($lines[] | select(.type == "step_finish" or .type == "background_wait")) as $line ([[]];
+          if $line.type == "background_wait" then . + [[]] else .[-1] += [$line] end)) as $legs
+        | ($legs | map(length) | add) as $steps
+        | select($steps > 0)
+        | { turns: $steps,
+            capped: any($legs[]; length >= $max and .[-1].part.reason == "tool-calls"),
+            models: [$model] }
+      end
+    | { subtype: (if .capped then "error_max_turns" else "success" end), num_turns: .turns,
+        duration_ms: $ms, models, effort: $effort }' \
+    "$RUNNER_TEMP/session.jsonl" 2>/dev/null > "$stats" ) || rm -f "$stats"
+  [ -s "$stats" ] || rm -f "$stats"
+  if [ "$AGENT" = claude ]; then
+    jq -rR 'fromjson? | objects | select(.type == "assistant" and .parent_tool_use_id == null) | .message.content[]?
+      | if .type == "text" then .text elif .type == "tool_use" then "[\(.name)] \(.input | tostring | .[0:300])" else empty end' \
+      "$RUNNER_TEMP/session.jsonl" 2>/dev/null > "$RUNNER_TEMP/session-output.txt" || true
+  else
+    jq -rR 'fromjson? | objects
+      | if .type == "text" then .part.text elif .type == "tool_use" then "[\(.part.tool)] \(.part.state.input | tostring | .[0:300])" else empty end' \
+      "$RUNNER_TEMP/session.jsonl" 2>/dev/null > "$RUNNER_TEMP/session-output.txt" || true
+  fi
+}
+
+case "$1 $AGENT" in
+  author\ *) author "$2" ;;
+  "install claude") install_claude ;;
+  "install opencode") install_opencode ;;
+  "run claude") run_claude ;;
+  "run opencode") run_opencode ;;
+  record\ *) record "$2" ;;
+  *) echo "agent-session.sh: unknown command or agent: $1 $AGENT" >&2; exit 2 ;;
+esac

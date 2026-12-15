@@ -691,6 +691,8 @@ const stepKey = (name, key) => {
 // ends only on an unindented line.
 const workflowStep = (name) => {
   const lines = stepLines(name);
+  const oneLine = lines.map((line) => /^ +run: (?!\|$)(.+)$/.exec(line)).find(Boolean);
+  if (oneLine) return oneLine[1];
   const run = lines.findIndex((line) => /^ +run: \|$/.test(line));
   if (run < 0) return null;
   const block = blockAfter(lines, run);
@@ -699,7 +701,8 @@ const workflowStep = (name) => {
 };
 // Runs a step's script under the shell GitHub runs a step in, from the
 // repository root, with RUNNER_TEMP holding files, a map from a path to its
-// text. A file under bin/ is a command stub that comes first on PATH.
+// text, and the copy of the agent session script the prepare step takes. A
+// file under bin/ is a command stub that comes first on PATH.
 // Returns the step's exit status, what it printed, the outputs it set, the
 // files it left in the output folder, by path inside it, and the text of
 // each RUNNER_TEMP file keep names, or null for none.
@@ -712,6 +715,7 @@ function runStep(script, files, env = {}, keep = []) {
     fs.mkdirSync(path.dirname(path.join(temp, file)), { recursive: true });
     fs.writeFileSync(path.join(temp, file), text, { mode: file.startsWith('bin/') ? 0o755 : 0o644 });
   }
+  fs.copyFileSync(path.join(__dirname, 'agent-session.sh'), path.join(temp, 'agent-session.sh'));
   fs.writeFileSync(path.join(temp, 'step.sh'), script);
   fs.writeFileSync(path.join(temp, 'outputs'), '');
   const ran = childProcess.spawnSync('bash', ['--noprofile', '--norc', '-eo', 'pipefail', path.join(temp, 'step.sh')], {
@@ -1070,6 +1074,20 @@ expectEqual('session job: secrets read in the run and diagnosis steps alone', se
 const prepareStep = workflowStep('Prepare the branch and the commit author') || '';
 expectEqual('agents of the agent table', AGENTS, ['claude', 'opencode']);
 expectEqual('agent table: one row for each agent and kind of work', new Set(AGENT_TABLE.map((row) => `${row.agent} ${row.work}`)).size, AGENT_TABLE.length);
+expectEqual('prepare step: copies the agent session script before any other command',
+  prepareStep.split('\n')[0], 'cp scripts/agent-session.sh "$RUNNER_TEMP/agent-session.sh"');
+// Each row: a session workflow step, and the agent session script command it
+// runs.
+const AGENT_SESSION_STEP_CASES = [
+  ['Install Claude Code', 'install'],
+  ['Install opencode', 'install'],
+  ['Run the session on Claude Code', 'run'],
+  ['Run the session on opencode', 'run'],
+  ['Record the session\'s turns, duration, models, and effort', 'record'],
+];
+for (const [step, command] of AGENT_SESSION_STEP_CASES) {
+  expectEqual(`${step}: runs the ${command} command`, (workflowStep(step) || '').startsWith(`bash "$RUNNER_TEMP/agent-session.sh" ${command}`), true);
+}
 const unknownAgent = runStep(prepareStep, {}, { MODE: 'run', AGENT: 'other', GITHUB_ENV: '/dev/null' });
 expectEqual('prepare step: unknown agent fails the run', [unknownAgent.status, unknownAgent.printed], [2, '']);
 
@@ -1092,7 +1110,11 @@ for (const [name, mode, agent, status, printed] of AGENT_TABLE_CASES) {
 }
 expectEqual('prepare step: reads the agent table into the environment of the later steps',
   prepareStep.includes('node scripts/sprint-controller.js --agent-table "$MODE" "$AGENT" >> "$GITHUB_ENV"'), true);
-expectEqual('Claude Code run step: passes the model and the effort', (workflowStep('Run the session on Claude Code') || '').includes('--model "$LLM" --effort "$EFFORT"'), true);
+const agentSession = fs.readFileSync(path.join(__dirname, 'agent-session.sh'), 'utf8');
+// The text of the agent session script's function of that name, from its
+// first line to its closing brace, or an empty string.
+const sessionFunction = (name) => (new RegExp(`^${name}\\(\\) \\{\\n[\\s\\S]*?\\n\\}$`, 'm').exec(agentSession) || [''])[0];
+expectEqual('Claude Code run command: passes the model and the effort', sessionFunction('run_claude').includes('--model "$LLM" --effort "$EFFORT"'), true);
 
 // ## opencode setup of a sprint session
 // The checkout holds the guard plugin and the provider definitions; the
@@ -1120,7 +1142,7 @@ if (!installOpencode) {
   for (const [name, list, loaded, expected] of GUARD_CASES) {
     const home = fs.mkdtempSync(path.join(os.tmpdir(), 'sprint-home-'));
     const { status } = runStep(installOpencode, { 'bin/npm': '#!/bin/bash\n', 'bin/sleep': '#!/bin/bash\n', 'bin/opencode': opencodeStandIn(loaded), 'list.txt': list },
-      { HOME: home, MAX_TURNS: '80', PROVIDER: 'deepinfra', LLM: 'm', EFFORT: 'high' });
+      { HOME: home, AGENT: 'opencode', MAX_TURNS: '80', PROVIDER: 'deepinfra', LLM: 'm', EFFORT: 'high' });
     expectEqual(name, status, expected);
     expectEqual(`${name}; the runner's configuration holds the step limit, the effort, the diagnose agent, and the web search provider alone`,
       JSON.parse(fs.readFileSync(path.join(home, '.config', 'opencode', 'opencode.json'), 'utf8')),
@@ -1137,14 +1159,14 @@ const opencodeConfig = JSON.parse(fs.readFileSync(path.join(ROOT, 'opencode.json
 expectEqual('checkout configuration: provider definitions alone, no model selected', Object.keys(opencodeConfig), ['providers']);
 expectEqual('agent table rows for opencode: each a model the checkout configuration defines under its provider',
   AGENT_TABLE.filter((row) => row.agent === 'opencode').map((row) => Object.keys(opencodeConfig.providers[row.provider]?.models || {}).includes(row.llm)), [true]);
-expectEqual('opencode run step: selects that model', (workflowStep('Run the session on opencode') || '').includes('--model "$PROVIDER/$LLM"'), true);
+expectEqual('opencode run command: selects that model', sessionFunction('run_opencode').includes('--model "$PROVIDER/$LLM"'), true);
 
 // ## Paths a sprint session cannot publish
 // Each agent's configuration in the repository holds the settings of every
 // later session.
 const protectedList = /PROTECTED=\(([^)]*)\)/.exec(publishStep || '');
 const protectedPaths = protectedList ? protectedList[1].trim().split(/\s+/) : [];
-for (const p of ['.claude/', '.agents/', '.agent/', 'opencode.json', 'opencode.jsonc', '.opencode/']) {
+for (const p of ['.claude/', '.agents/', '.agent/', 'opencode.json', 'opencode.jsonc', '.opencode/', 'scripts/agent-session.sh', 'scripts/commit-to-branch.sh']) {
   expectEqual(`publish step: ${p} protected`, protectedPaths.includes(p), true);
 }
 
