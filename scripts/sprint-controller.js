@@ -204,9 +204,9 @@ function agentTableLines(mode, agent) {
   return [`LLM=${row.llm}`, `PROVIDER=${row.provider}`, `EFFORT=${row.effort}`, `MAX_TURNS=${TURN_CAP}`];
 }
 
-// The design document's guardrail table holds the reason for each value but
-// tries, resumes, and stalled. TURN_CAP holds the turn cap, and the session
-// workflow the session wall time.
+// The guardrail table in `docs/sprint-plans/autonomous-sprints.md` holds the
+// reason for each value but tries, resumes, and stalled. TURN_CAP holds the
+// turn cap, and the session workflow the session wall time.
 // tries, 2: a task whose two sessions at one plan version leave it unmerged
 // more often needs a new plan than a third session (estimate), and a run
 // session stopped at the turn cap leaves the replan its diagnosis.
