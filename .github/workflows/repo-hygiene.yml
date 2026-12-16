@@ -24,7 +24,6 @@ jobs:
       BASE_SHA: ${{ github.event.pull_request.base.sha }}
       HEAD_SHA: ${{ github.event.pull_request.head.sha }}
       HEAD_REF: ${{ github.event.pull_request.head.ref }}
-      GITIGNORE_LOOSEN_ALLOWED: ${{ contains(github.event.pull_request.labels.*.name, 'gitignore-loosen') }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -69,6 +68,8 @@ jobs:
 
       - name: Run the CI forbidden-file script on files changed by this pull request
         if: github.event_name == 'pull_request'
+        env:
+          GITIGNORE_LOOSEN_ALLOWED: ${{ contains(github.event.pull_request.labels.*.name, 'gitignore-loosen') }}
         run: scripts/check-forbidden-files.sh --range "$BASE_SHA" "$HEAD_SHA"
 
       - name: Gate new prose on retired synonyms

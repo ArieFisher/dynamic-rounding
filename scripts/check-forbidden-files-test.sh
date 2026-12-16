@@ -17,6 +17,10 @@ here=$(cd "$(dirname "$0")" && pwd)
 SCRIPT="$here/check-forbidden-files.sh"
 GITIGNORE="$here/../.gitignore"
 
+# The cases that need the label set it themselves; one from the caller's
+# environment would turn every loosening case into a pass.
+unset GITIGNORE_LOOSEN_ALLOWED
+
 [ -x "$SCRIPT" ] || { echo "no executable script at $SCRIPT" >&2; exit 2; }
 [ -s "$GITIGNORE" ] || { echo "no .gitignore at $GITIGNORE" >&2; exit 2; }
 
