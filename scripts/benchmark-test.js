@@ -285,8 +285,8 @@ expectEqual('report with no session read: benefit unread', section(figures(sessi
 fs.rmSync(unreadDir, { recursive: true });
 const reportPrompt = comparePrompt(reportSessions, 'refactor');
 expectEqual('comparison prompt: each session heading holds its runs input and whether its findings are read', [
-  reportPrompt.includes(`## Session 1: claude, \`${coding('claude').provider}/${coding('claude').llm}\`, effort high, findings read`),
-  reportPrompt.includes(`## Session 3: opencode, \`${coding('opencode').provider}/${coding('opencode').llm}\`, effort ${coding('opencode').effort}, findings unread`),
+  reportPrompt.includes(`## Session 1: claude, \`${coding('claude').provider}/${coding('claude').llm}\`, effort high, subagents at high, findings read`),
+  reportPrompt.includes(`## Session 3: opencode, \`${coding('opencode').provider}/${coding('opencode').llm}\`, effort ${coding('opencode').effort}, subagents at default, findings unread`),
 ], [true, true]);
 const noFindings = { findings: [], sessions: pool.sessions };
 expectEqual('report with an empty pool: benefit none in the pool, no pool table', [

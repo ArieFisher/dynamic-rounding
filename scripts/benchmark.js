@@ -208,9 +208,9 @@ const sessionModel = (stats, meta) => modelName(mainModel(stats) || meta.llm);
 
 // Whether the comparison reads a session's findings lines: its output file
 // holds the findings heading, and the cut the comparison prompt makes falls
-// after the findings section. The script counts a session with the failed
-// line as unread, as it counts the session's own counts as unread. The
-// comparison prompt marks each session read or unread from this one rule.
+// after the findings section. The script treats a session with the failed
+// line as unread, as it treats that session's own counts. The comparison
+// prompt marks each session read or unread from this one rule.
 function findingsReadable(output) {
   if (output === null || FAILED_LINE.test(output)) return false;
   const shown = cut(output);
@@ -278,8 +278,8 @@ function benefitText(values, size) {
   if (!read.length) return 'unread';
   if (!size) return 'none in the pool';
   const mean = read.reduce((total, v) => total + v, 0) / read.length;
-  const readText = read.length < values.length ? `; ${read.length} of ${values.length} sessions read` : '';
-  return `${averageText(read, 'count')} of ${size} (${Math.round((mean / size) * 100)}%${readText})`;
+  const readNote = read.length < values.length ? `; ${read.length} of ${values.length} sessions read` : '';
+  return `${averageText(read, 'count')} of ${size} (${Math.round((mean / size) * 100)}%${readNote})`;
 }
 
 // The benefit table, the findings by session, and the pool. Only a counted
@@ -377,7 +377,7 @@ function comparePrompt(sessions, skill) {
   for (const { meta, path: p } of sessions) {
     const read = (file) => (p ? readText(path.join(p, file)) : null);
     const findings = findingsReadable(read('output.md')) ? 'findings read' : 'findings unread';
-    parts.push(`## Session ${meta.index}: ${meta.agent}, \`${meta.provider}/${meta.llm}\`, effort ${meta.effort}, ${findings}`, '', '### Output', '',
+    parts.push(`## Session ${meta.index}: ${meta.agent}, \`${meta.provider}/${meta.llm}\`, effort ${meta.effort}, subagents at ${meta.subagent_effort || 'default'}, ${findings}`, '', '### Output', '',
       cut(read('output.md')), '', '### Changes against main', '', '```diff', cut(read('changes.diff')), '```', '');
   }
   return parts.join('\n');
