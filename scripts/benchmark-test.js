@@ -13,7 +13,7 @@ const childProcess = require('child_process');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { plan, planLines, sessionPrompt, sessionsIn, figures, comparePrompt, findingsOf, averageText, modelName, sessionModel, RUNS_EACH, PART_BYTES } = require('./benchmark.js');
+const { plan, planLines, sessionPrompt, sessionsIn, figures, comparePrompt, findingsOf, findingsReadable, averageText, modelName, sessionModel, RUNS_EACH, PART_BYTES } = require('./benchmark.js');
 const { CannotRun } = require('./sprint-plan.js');
 const { TURN_CAP, agentRow } = require('./sprint-controller.js');
 
@@ -128,12 +128,12 @@ for (const [name, stats, meta, expected] of SESSION_MODEL_CASES) expectEqual(nam
 // ## Average of one combination
 // Each row: the sessions' values, the measure, and the cell.
 const AVERAGE_CASES = [
-  ['times of 9.5 and 10 minutes: average halfway between steps, rounded down, 9.5 min', [570, 600], 'time', '9.5 min'],
-  ['one time of 9.4 minutes: to the nearest 30 seconds, 9.5 min', [564], 'time', '9.5 min'],
-  ['three times under a minute: to the nearest 5 seconds, 45 s', [40, 47, 52], 'time', '45 s'],
-  ['costs of $5.50 and $7.04: $6.50', [5.5, 7.04], 'cost', '$6.50'],
-  ['costs under $1: to 5 cents', [0.14, 0.14, 0.22], 'cost', '$0.15'],
-  ['counts of 3 and 4: 3.5', [3, 4], 'count', '3.5'],
+  ['times of 9.5 and 10 minutes: average 9.75 halfway between steps, rounded down, 9.7 min', [570, 600], 'time', '9.7 min'],
+  ['one time of 9.43 minutes: to the nearest tenth of a minute, 9.4 min', [566], 'time', '9.4 min'],
+  ['three times under a minute: to the nearest second, 46 s', [40, 47, 52], 'time', '46 s'],
+  ['costs of $1.53, $1.63, $1.33, $1.44, and $1.25: to the cent, $1.44', [1.53, 1.63, 1.33, 1.44, 1.25], 'cost', '$1.44'],
+  ['costs under $1: to the cent, $0.17', [0.14, 0.14, 0.22], 'cost', '$0.17'],
+  ['counts of 4, 6, 7, 8, and 4: to a tenth, 5.8', [4, 6, 7, 8, 4], 'count', '5.8'],
   ['one session unread: the others, and how many read', [3, null, 4], 'count', '3.5 (2 of 3 sessions read)'],
   ['no session read: unread', [null, undefined], 'count', 'unread'],
 ];
@@ -170,15 +170,10 @@ expectEqual('figures: one column per combination with its averages, then one row
     '## Cost', '',
     `|  | ${claudeHigh} | ${opencodeRow} | ${claudeDefault} |`,
     '| --- | --- | --- | --- |',
-    '| Time | 10 min | 50 min | unread |',
-    '| Cost at list prices | $6.00 | $0.15 | unread |',
-    '', '## Benefit', '',
-    `|  | ${claudeHigh} | ${opencodeRow} | ${claudeDefault} |`,
-    '| --- | --- | --- | --- |',
-    '| A findings (no decision needed) | 8 | unread | unread |',
-    '| B findings (decisions for the product manager) | 3.5 | unread | unread |',
+    '| Time | 9.8 min | 50 min | unread |',
+    '| Cost at list prices | $5.88 | $0.14 | unread |',
     '', '## Sessions', '',
-    '| Session | Agent | LLM | Provider | Effort | Subagent effort | Time | Turns | Cost | A / B findings | New input tokens | Output tokens | Cache read |',
+    '| Session | Agent | LLM | Provider | Effort | Subagent effort | Time | Turns | Cost | Reported A / B findings | New input tokens | Output tokens | Cache read |',
     '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |',
     sessionRow(1, 'Claude Code', 'Opus 5.5', shown('claude').provider, 'high', 'high', '10.63 min | 17 | $6.27 | 9 / 3 | 512,071 | 46,312 | 7,415,405'),
     sessionRow(2, 'opencode', shown('opencode').model, shown('opencode').provider, coding('opencode').effort, 'default', '50 min | 120, stopped at the turn cap | $0.14 | unread | 1,000 | 20 | 3,000'),
@@ -186,13 +181,124 @@ expectEqual('figures: one column per combination with its averages, then one row
     sessionRow(4, 'Claude Code', 'Opus 5.5', shown('claude').provider, 'high', 'high', '9 min | 20 | $5.50 | 7 / 4 | 0 | 0 | 0'),
     '',
   ]);
-const compare = comparePrompt(sessionsIn(dir, matrix));
-expectEqual('comparison prompt: instructions, figures, then each session in order, long output cut, missing parts marked',
-  [compare.startsWith('Compare the sessions of one benchmark.'), compare.indexOf('## Session 1') < compare.indexOf('## Session 2'),
+const compare = comparePrompt(sessionsIn(dir, matrix), ' refactor ');
+const skillText = fs.readFileSync(path.join(__dirname, '..', '.agents', 'skills', 'refactor', 'SKILL.md'), 'utf8');
+expectEqual('comparison prompt: instructions, the skill instructions, figures, then each session in order, long output cut, missing parts marked',
+  [compare.startsWith('Compare the sessions of one benchmark.'), compare.indexOf('## Skill instructions') < compare.indexOf('## Figures'), compare.includes(skillText),
+    compare.indexOf('## Session 1') < compare.indexOf('## Session 2'),
     compare.includes(`[Cut here: the first ${PART_BYTES} of ${PART_BYTES + 10} bytes.]`), compare.includes('```diff\n(none)\n```'), compare.includes('## Session 3')],
-  [true, true, true, true, true]);
+  [true, true, true, true, true, true, true]);
+expectEqual('comparison prompt for a skill with no SKILL.md: cannot run', outcome(() => comparePrompt(sessionsIn(dir, matrix), 'no-such-skill')), 'cannot run');
+
 expectEqual('sessions of an empty folder with no plan: cannot run', outcome(() => sessionsIn(fs.mkdtempSync(path.join(os.tmpdir(), 'benchmark-empty-')), [])), 'cannot run');
 fs.rmSync(dir, { recursive: true });
+
+// ## Findings lines the comparison reads
+// Each row: the output file, and whether the comparison reads its findings.
+const FINDINGS_READ_CASES = [
+  ['findings heading with lines: read', '## Findings\n\n- a.js:1 x [A]\n\n## Run\n', true],
+  ['no output file: unread', null, false],
+  ['no findings heading: unread', 'The run failed.\nFindings: A 0, B 0', false],
+  ['heading with more words: unread', '## Findings so far\n- a.js:1 x [A]', false],
+  ['failed line: unread', '## Findings\n- a.js:1 x [A]\nFailed: b.js, find subagent not run', false],
+  ['long output, findings section ends before the cut: read', `## Findings\n- a.js:1 x [A]\n## Run\n${'x'.repeat(PART_BYTES)}`, true],
+  ['long output, findings section reaches the cut: unread', `## Findings\n${'- a.js:1 x [A]\n'.repeat(PART_BYTES / 10)}`, false],
+];
+for (const [name, output, expected] of FINDINGS_READ_CASES) expectEqual(name, findingsReadable(output), expected);
+
+// ## Benchmark report
+const reportDir = fs.mkdtempSync(path.join(os.tmpdir(), 'benchmark-report-'));
+const writeSession = (meta, output) => {
+  fs.mkdirSync(path.join(reportDir, `session-${meta.index}`));
+  fs.writeFileSync(path.join(reportDir, `session-${meta.index}`, 'meta.json'), JSON.stringify(meta));
+  fs.writeFileSync(path.join(reportDir, `session-${meta.index}`, 'output.md'), output);
+};
+const reportMatrix = [session(1, 'claude', 'high'), session(2, 'claude', 'high'), session(3, 'opencode')];
+writeSession(reportMatrix[0], '## Findings\n- x.js:1 [A]\n- x.js:5 [A]\n- x.js:9 [B]\nFindings: A 2, B 1');
+writeSession(reportMatrix[1], '## Findings\n- x.js:1 [B]\n- y.js:3 [A]\nFindings: A 1, B 1');
+writeSession(reportMatrix[2], 'The run failed.');
+const pool = {
+  findings: [
+    { summary: 'x.js:1 | split the ranges once', group: 'A', cosmetic: false, wrong: null, sessions: [{ session: 2, group: 'B' }, { session: 1, group: 'A' }] },
+    { summary: 'x.js:9 rename\nchoice', group: 'B', cosmetic: false, wrong: null, sessions: [{ session: 1, group: 'B' }] },
+    { summary: 'y.js:3 rewrap a comment', group: 'A', cosmetic: true, wrong: null, sessions: [{ session: 2, group: 'A' }] },
+    { summary: 'x.js:5 drop the guard', group: 'A', cosmetic: false, wrong: 'The guard is reached by every cell.', sessions: [{ session: 1, group: 'A' }] },
+    { summary: 'z.js:2 only an unread session', group: 'A', cosmetic: false, wrong: null, sessions: [{ session: 3, group: 'A' }] },
+  ],
+  sessions: [
+    { session: 1, followed: false, departure: 'skipped the re-review of its last commit' },
+    { session: 2, followed: true, departure: null },
+    { session: 3, followed: true, departure: null },
+  ],
+};
+const fencedReply = (data) => `Here is the pool.\n\n\`\`\`json\n${JSON.stringify(data, null, 2)}\n\`\`\`\n`;
+const reportSessions = sessionsIn(reportDir, reportMatrix);
+const report = figures(reportSessions, fencedReply(pool)).split('\n');
+const section = (lines, from, to) => lines.slice(lines.indexOf(from), to ? lines.indexOf(to) : undefined);
+const reportHeader = `|  | Claude Code · ${shown('claude').model} (${shown('claude').provider}) · high | ${opencodeRow} |`;
+expectEqual('report benefit: counted findings alone, each group out of its own counted findings in the pool, an unread session left out', section(report, '## Benefit', '## Sessions'), [
+  '## Benefit', '', reportHeader, '| --- | --- | --- |',
+  '| Group A findings (no decision needed) | 1 of 1 (100%) | unread |',
+  '| Group B findings (decisions for the product manager) | 0.5 of 1 (50%) | unread |',
+  '',
+  'Each cell holds the average count of the group\'s counted findings that the combination\'s sessions found, out of the group\'s counted findings in the pool. A counted finding is neither cosmetic nor wrong.',
+  'Every table covers every session. A session that did not follow the skill stays in, marked in the findings by session table.',
+  'One LLM matched the findings by their text, with no tools, so each count is a judgement.',
+  '',
+]);
+expectEqual('report findings by session and pool: every session, a departure marked, the pool sorted by group then sessions, cells on one line with pipes escaped',
+  section(report, '## Findings by session'), [
+    '## Findings by session', '',
+    '| Session | Group A findings | Group B findings | Followed the skill |', '| --- | --- | --- | --- |',
+    '| 1 | 1 of 1 | 1 of 1 | no: skipped the re-review of its last commit |',
+    '| 2 | 1 of 1 | 0 of 1 | yes |',
+    '| 3 | unread | unread | yes |',
+    '', '## Pool', '',
+    'The pool holds 4 distinct findings from the 2 of 3 sessions whose findings were read: 1 Group A and 1 Group B counted, 1 wrong, and 1 cosmetic.',
+    '',
+    '| # | Finding | Group | Found by (the group each session called it) | Counted |', '| --- | --- | --- | --- | --- |',
+    '| 1 | x.js:1 \\| split the ranges once | A | 1 (A), 2 (B) | yes |',
+    '| 2 | y.js:3 rewrap a comment | A | 2 (A) | no: cosmetic |',
+    '| 3 | x.js:5 drop the guard | A | 1 (A) | no: wrong, The guard is reached by every cell. |',
+    '| 4 | x.js:9 rename choice | B | 1 (B) | yes |',
+    '',
+  ]);
+expectEqual('report: the figures sections around the pool sections, in order',
+  ['## Cost', '## Benefit', '## Sessions', '## Findings by session', '## Pool'].map((heading) => report.indexOf(heading)).every((at, i, all) => at >= 0 && (i === 0 || at > all[i - 1])), true);
+expectEqual('report from a reply that is bare JSON: the same report', figures(reportSessions, JSON.stringify(pool)), report.join('\n'));
+const noFindings = { findings: [], sessions: pool.sessions };
+expectEqual('report with an empty pool: benefit none in the pool, no pool table', [
+  section(figures(reportSessions, fencedReply(noFindings)).split('\n'), '## Benefit', '## Sessions').slice(4, 6),
+  figures(reportSessions, fencedReply(noFindings)).split('\n').slice(-3),
+], [
+  ['| Group A findings (no decision needed) | none in the pool | none in the pool |', '| Group B findings (decisions for the product manager) | none in the pool | none in the pool |'],
+  ['', 'The pool holds 0 distinct findings from the 2 of 3 sessions whose findings were read: 0 Group A and 0 Group B counted, 0 wrong, and 0 cosmetic.', ''],
+]);
+
+// Each row: the reply, which the report cannot read.
+const withFinding = (change) => ({ ...pool, findings: [{ ...pool.findings[0], ...change }] });
+const BAD_REPLY_CASES = [
+  ['no reply', ''],
+  ['prose with no JSON', 'The sessions found four things.'],
+  ['JSON with no findings list', fencedReply({ sessions: pool.sessions })],
+  ['a sessions list that leaves a session out', fencedReply({ ...pool, sessions: pool.sessions.slice(0, 2) })],
+  ['a sessions list that names a session twice', fencedReply({ ...pool, sessions: [...pool.sessions, pool.sessions[0]] })],
+  ['a session the benchmark does not hold', fencedReply({ ...pool, sessions: [...pool.sessions, { session: 9, followed: true, departure: null }] })],
+  ['a followed session with a departure', fencedReply({ ...pool, sessions: [{ session: 1, followed: true, departure: 'x' }, ...pool.sessions.slice(1)] })],
+  ['a session that did not follow the skill, with no departure', fencedReply({ ...pool, sessions: [{ session: 1, followed: false, departure: ' ' }, ...pool.sessions.slice(1)] })],
+  ['a finding with a group other than A or B', fencedReply(withFinding({ group: 'C' }))],
+  ['a finding with no summary', fencedReply(withFinding({ summary: '' }))],
+  ['a finding with cosmetic as text', fencedReply(withFinding({ cosmetic: 'no' }))],
+  ['a finding with an empty wrong reason', fencedReply(withFinding({ wrong: '' }))],
+  ['a finding no session found', fencedReply(withFinding({ sessions: [] }))],
+  ['a finding that names one session twice', fencedReply(withFinding({ sessions: [{ session: 1, group: 'A' }, { session: 1, group: 'B' }] }))],
+  ['a finding found by a session the benchmark does not hold', fencedReply(withFinding({ sessions: [{ session: 9, group: 'A' }] }))],
+];
+for (const [name, reply] of BAD_REPLY_CASES) expectEqual(`report from a reply with ${name}: cannot run`, outcome(() => figures(reportSessions, reply)), 'cannot run');
+const badReport = childProcess.spawnSync(process.execPath, [path.join(__dirname, 'benchmark.js'), '--report', reportDir, path.join(reportDir, 'no-such-reply.md')],
+  { encoding: 'utf8', env: { PATH: process.env.PATH, MATRIX: JSON.stringify(reportMatrix) } });
+expectEqual('report command with no reply file: exit 2, nothing printed', [badReport.status, badReport.stdout], [2, '']);
+fs.rmSync(reportDir, { recursive: true });
 
 console.log(failures ? `${failures} case(s) failed` : 'All benchmark cases passed.');
 process.exit(failures ? 1 : 0);
