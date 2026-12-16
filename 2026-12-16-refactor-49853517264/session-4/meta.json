@@ -1,0 +1,8 @@
+{
+  "index": 4,
+  "agent": "claude",
+  "llm": "opus",
+  "provider": "anthropic",
+  "effort": "medium",
+  "subagent_effort": "medium"
+}

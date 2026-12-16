@@ -1,0 +1,222 @@
+diff --git a/chrome-extension/core/ladder.js b/chrome-extension/core/ladder.js
+index bcf6761..3636152 100644
+--- a/chrome-extension/core/ladder.js
++++ b/chrome-extension/core/ladder.js
+@@ -3,9 +3,9 @@
+ /**
+  * The classification ladder: the ordered per-cell rules that determine
+  * whether and how a cell simplifies. classifyTableCell (lib/dr-table) calls
+- * classifyCell for the rounding pass, the lens preview, and the data test,
+- * the Sheets input step calls it for each text cell, and the plugin's text
+- * table step calls it for each markdown table cell.
++ * classifyCell for each page cell it classifies, the Sheets input step calls
++ * it for each text cell, and the plugin's text table step calls it for each
++ * markdown table cell.
+  *
+  * Core layer: reads no page and calls no Chrome. classifyCell takes the
+  * cell's classified text, its row and column, the range expression, parsed
+@@ -16,7 +16,7 @@
+  * superscript; the superscript spans in the classified text
+  * (getSuperscriptRanges); and whether the cell's digits sit in more than one
+  * text piece (from the piece layout). The bare names the ladder calls come
+- * from the core folder's number files, loaded ahead of this file.
++ * from the core folder's files loaded ahead of this file.
+  */
+ 
+ // A quoted cell stays as written: the quotes mark the text as a direct quote,
+@@ -59,7 +59,7 @@ const valuesRead = ({ isoPairs, dates, times }) =>
+ 
+ /**
+  * Every date and time in the text (readDatesAndTimes), with isHeld: true on
+- * each one that overlaps a held range: a markup range or an address. A value
++ * each one that overlaps a markup range or an address. A value
+  * only partly inside a link ("<a>Jan 15</a>, 2024") is held whole. A held
+  * value keeps its place in its ISO date-time and among the cell's clock times,
+  * so the rules that read the values together still see it
+@@ -70,12 +70,12 @@ const valuesRead = ({ isoPairs, dates, times }) =>
+  * values are blanked. That second read runs once: bare years fill the text,
+  * so no third value can follow them.
+  */
+-function readDatesAndTimesHoldingRanges(text, heldRanges) {
+-  const isInHeldRange = (v) => overlapsMaskedRange(heldRanges, v.start, v.end);
+-  const mark = (v) => (isInHeldRange(v) ? { ...v, isHeld: true } : v);
++function readDatesAndTimesHoldingRanges(text, markupAndAddressRanges) {
++  const isInMarkupOrAddress = (v) => overlapsMaskedRange(markupAndAddressRanges, v.start, v.end);
++  const mark = (v) => (isInMarkupOrAddress(v) ? { ...v, isHeld: true } : v);
+   const read = readDatesAndTimes(text);
+   const values = valuesRead(read);
+-  const heldValues = values.filter(isInHeldRange);
++  const heldValues = values.filter(isInMarkupOrAddress);
+   const datesBesideHeld = heldValues.length === 0 ? [] : (findDates(blankRanges(text, heldValues)) || [])
+     .filter((d) => !overlapsMaskedRange(values, d.start, d.end));
+   return {
+@@ -117,7 +117,7 @@ function dateTimeStretches({ isoPairs, dates, times }, options) {
+ /**
+  * The cell's masked ranges, with the spans of its dates and times: one list,
+  * so a new kind of text whose numbers stay as written is one more source
+- * here, and classifyCell holds every number that overlaps an entry. The
++ * here, and every number that overlaps one stays as written (isMasked). The
+  * identifier scan reads the text without its superscripts (see classifyCell).
+  */
+ function maskedRanges(text, textWithoutSuperscripts, superscriptRanges, markupRanges, dateTimeSpans) {
+@@ -208,9 +208,9 @@ function classifyCell(input, options) {
+   } = input;
+   const trimmedText = text.trim();
+ 
+-  if (!isInRanges(rowIndex, columnIndex, ranges)) return { stretches: [] };
+-  if (getExclusionReason(columnIndex, options, rowIndex)) return { stretches: [] };
+-  if (isWholeCellQuoted(trimmedText)) return { stretches: [] };
++  if (!isInRanges(rowIndex, columnIndex, ranges)
++    || getExclusionReason(columnIndex, options, rowIndex)
++    || isWholeCellQuoted(trimmedText)) return { stretches: [] };
+ 
+   // The address, date, time, and identifier readers read the text with each
+   // superscript span blanked, so a footnote marker right after a value
+diff --git a/claude-code-plugin/hooks/library.js b/claude-code-plugin/hooks/library.js
+index a3f1e5c..3b640ff 100644
+--- a/claude-code-plugin/hooks/library.js
++++ b/claude-code-plugin/hooks/library.js
+@@ -1507,9 +1507,9 @@ function getIdentifierMaskedRanges(text) {
+ /**
+  * The classification ladder: the ordered per-cell rules that determine
+  * whether and how a cell simplifies. classifyTableCell (lib/dr-table) calls
+- * classifyCell for the rounding pass, the lens preview, and the data test,
+- * the Sheets input step calls it for each text cell, and the plugin's text
+- * table step calls it for each markdown table cell.
++ * classifyCell for each page cell it classifies, the Sheets input step calls
++ * it for each text cell, and the plugin's text table step calls it for each
++ * markdown table cell.
+  *
+  * Core layer: reads no page and calls no Chrome. classifyCell takes the
+  * cell's classified text, its row and column, the range expression, parsed
+@@ -1520,7 +1520,7 @@ function getIdentifierMaskedRanges(text) {
+  * superscript; the superscript spans in the classified text
+  * (getSuperscriptRanges); and whether the cell's digits sit in more than one
+  * text piece (from the piece layout). The bare names the ladder calls come
+- * from the core folder's number files, loaded ahead of this file.
++ * from the core folder's files loaded ahead of this file.
+  */
+ 
+ // A quoted cell stays as written: the quotes mark the text as a direct quote,
+@@ -1563,7 +1563,7 @@ const valuesRead = ({ isoPairs, dates, times }) =>
+ 
+ /**
+  * Every date and time in the text (readDatesAndTimes), with isHeld: true on
+- * each one that overlaps a held range: a markup range or an address. A value
++ * each one that overlaps a markup range or an address. A value
+  * only partly inside a link ("<a>Jan 15</a>, 2024") is held whole. A held
+  * value keeps its place in its ISO date-time and among the cell's clock times,
+  * so the rules that read the values together still see it
+@@ -1574,12 +1574,12 @@ const valuesRead = ({ isoPairs, dates, times }) =>
+  * values are blanked. That second read runs once: bare years fill the text,
+  * so no third value can follow them.
+  */
+-function readDatesAndTimesHoldingRanges(text, heldRanges) {
+-  const isInHeldRange = (v) => overlapsMaskedRange(heldRanges, v.start, v.end);
+-  const mark = (v) => (isInHeldRange(v) ? { ...v, isHeld: true } : v);
++function readDatesAndTimesHoldingRanges(text, markupAndAddressRanges) {
++  const isInMarkupOrAddress = (v) => overlapsMaskedRange(markupAndAddressRanges, v.start, v.end);
++  const mark = (v) => (isInMarkupOrAddress(v) ? { ...v, isHeld: true } : v);
+   const read = readDatesAndTimes(text);
+   const values = valuesRead(read);
+-  const heldValues = values.filter(isInHeldRange);
++  const heldValues = values.filter(isInMarkupOrAddress);
+   const datesBesideHeld = heldValues.length === 0 ? [] : (findDates(blankRanges(text, heldValues)) || [])
+     .filter((d) => !overlapsMaskedRange(values, d.start, d.end));
+   return {
+@@ -1621,7 +1621,7 @@ function dateTimeStretches({ isoPairs, dates, times }, options) {
+ /**
+  * The cell's masked ranges, with the spans of its dates and times: one list,
+  * so a new kind of text whose numbers stay as written is one more source
+- * here, and classifyCell holds every number that overlaps an entry. The
++ * here, and every number that overlaps one stays as written (isMasked). The
+  * identifier scan reads the text without its superscripts (see classifyCell).
+  */
+ function maskedRanges(text, textWithoutSuperscripts, superscriptRanges, markupRanges, dateTimeSpans) {
+@@ -1712,9 +1712,9 @@ function classifyCell(input, options) {
+   } = input;
+   const trimmedText = text.trim();
+ 
+-  if (!isInRanges(rowIndex, columnIndex, ranges)) return { stretches: [] };
+-  if (getExclusionReason(columnIndex, options, rowIndex)) return { stretches: [] };
+-  if (isWholeCellQuoted(trimmedText)) return { stretches: [] };
++  if (!isInRanges(rowIndex, columnIndex, ranges)
++    || getExclusionReason(columnIndex, options, rowIndex)
++    || isWholeCellQuoted(trimmedText)) return { stretches: [] };
+ 
+   // The address, date, time, and identifier readers read the text with each
+   // superscript span blanked, so a footnote marker right after a value
+diff --git a/js/round_dynamic.js b/js/round_dynamic.js
+index 9ce1259..f484ab3 100644
+--- a/js/round_dynamic.js
++++ b/js/round_dynamic.js
+@@ -1513,9 +1513,9 @@ function getIdentifierMaskedRanges(text) {
+ /**
+  * The classification ladder: the ordered per-cell rules that determine
+  * whether and how a cell simplifies. classifyTableCell (lib/dr-table) calls
+- * classifyCell for the rounding pass, the lens preview, and the data test,
+- * the Sheets input step calls it for each text cell, and the plugin's text
+- * table step calls it for each markdown table cell.
++ * classifyCell for each page cell it classifies, the Sheets input step calls
++ * it for each text cell, and the plugin's text table step calls it for each
++ * markdown table cell.
+  *
+  * Core layer: reads no page and calls no Chrome. classifyCell takes the
+  * cell's classified text, its row and column, the range expression, parsed
+@@ -1526,7 +1526,7 @@ function getIdentifierMaskedRanges(text) {
+  * superscript; the superscript spans in the classified text
+  * (getSuperscriptRanges); and whether the cell's digits sit in more than one
+  * text piece (from the piece layout). The bare names the ladder calls come
+- * from the core folder's number files, loaded ahead of this file.
++ * from the core folder's files loaded ahead of this file.
+  */
+ 
+ // A quoted cell stays as written: the quotes mark the text as a direct quote,
+@@ -1569,7 +1569,7 @@ const valuesRead = ({ isoPairs, dates, times }) =>
+ 
+ /**
+  * Every date and time in the text (readDatesAndTimes), with isHeld: true on
+- * each one that overlaps a held range: a markup range or an address. A value
++ * each one that overlaps a markup range or an address. A value
+  * only partly inside a link ("<a>Jan 15</a>, 2024") is held whole. A held
+  * value keeps its place in its ISO date-time and among the cell's clock times,
+  * so the rules that read the values together still see it
+@@ -1580,12 +1580,12 @@ const valuesRead = ({ isoPairs, dates, times }) =>
+  * values are blanked. That second read runs once: bare years fill the text,
+  * so no third value can follow them.
+  */
+-function readDatesAndTimesHoldingRanges(text, heldRanges) {
+-  const isInHeldRange = (v) => overlapsMaskedRange(heldRanges, v.start, v.end);
+-  const mark = (v) => (isInHeldRange(v) ? { ...v, isHeld: true } : v);
++function readDatesAndTimesHoldingRanges(text, markupAndAddressRanges) {
++  const isInMarkupOrAddress = (v) => overlapsMaskedRange(markupAndAddressRanges, v.start, v.end);
++  const mark = (v) => (isInMarkupOrAddress(v) ? { ...v, isHeld: true } : v);
+   const read = readDatesAndTimes(text);
+   const values = valuesRead(read);
+-  const heldValues = values.filter(isInHeldRange);
++  const heldValues = values.filter(isInMarkupOrAddress);
+   const datesBesideHeld = heldValues.length === 0 ? [] : (findDates(blankRanges(text, heldValues)) || [])
+     .filter((d) => !overlapsMaskedRange(values, d.start, d.end));
+   return {
+@@ -1627,7 +1627,7 @@ function dateTimeStretches({ isoPairs, dates, times }, options) {
+ /**
+  * The cell's masked ranges, with the spans of its dates and times: one list,
+  * so a new kind of text whose numbers stay as written is one more source
+- * here, and classifyCell holds every number that overlaps an entry. The
++ * here, and every number that overlaps one stays as written (isMasked). The
+  * identifier scan reads the text without its superscripts (see classifyCell).
+  */
+ function maskedRanges(text, textWithoutSuperscripts, superscriptRanges, markupRanges, dateTimeSpans) {
+@@ -1718,9 +1718,9 @@ function classifyCell(input, options) {
+   } = input;
+   const trimmedText = text.trim();
+ 
+-  if (!isInRanges(rowIndex, columnIndex, ranges)) return { stretches: [] };
+-  if (getExclusionReason(columnIndex, options, rowIndex)) return { stretches: [] };
+-  if (isWholeCellQuoted(trimmedText)) return { stretches: [] };
++  if (!isInRanges(rowIndex, columnIndex, ranges)
++    || getExclusionReason(columnIndex, options, rowIndex)
++    || isWholeCellQuoted(trimmedText)) return { stretches: [] };
+ 
+   // The address, date, time, and identifier readers read the text with each
+   // superscript span blanked, so a footnote marker right after a value

@@ -1,0 +1,178 @@
+diff --git a/chrome-extension/core/ladder.js b/chrome-extension/core/ladder.js
+index bcf6761..a2edcdf 100644
+--- a/chrome-extension/core/ladder.js
++++ b/chrome-extension/core/ladder.js
+@@ -3,9 +3,9 @@
+ /**
+  * The classification ladder: the ordered per-cell rules that determine
+  * whether and how a cell simplifies. classifyTableCell (lib/dr-table) calls
+- * classifyCell for the rounding pass, the lens preview, and the data test,
+- * the Sheets input step calls it for each text cell, and the plugin's text
+- * table step calls it for each markdown table cell.
++ * classifyCell for each cell of a table on a page, the Sheets input step
++ * calls it for each text cell, and the plugin's text table step calls it for
++ * each markdown table cell.
+  *
+  * Core layer: reads no page and calls no Chrome. classifyCell takes the
+  * cell's classified text, its row and column, the range expression, parsed
+@@ -92,7 +92,7 @@ function readDatesAndTimesHoldingRanges(text, heldRanges) {
+  * with no AM/PM in a cell that holds a clock time with one ("12:45" in
+  * "12:45 - 1:30 PM") are held. A held clock time with an AM/PM still counts
+  * for that last rule.
+- * When an ISO date-time's date changes and its time is held, the date stretch
++ * When an ISO date-time's date changes and its time does not, the date stretch
+  * covers the separator too, and its separator field holds the separator's
+  * span, so the table step writes a space in its place.
+  */
+diff --git a/chrome-extension/tests/ladder-tests.js b/chrome-extension/tests/ladder-tests.js
+index 54f279b..e37ddfb 100644
+--- a/chrome-extension/tests/ladder-tests.js
++++ b/chrome-extension/tests/ladder-tests.js
+@@ -133,16 +133,18 @@
+     classifyAt('[1,234,567](https://x.test)', LADDER_OPTS, { markupRanges: [{ start: 0, end: 27 }] }),
+     { stretches: [] });
+   const dateOpts = Object.assign({}, LADDER_OPTS, { simplifyDates: true, simplifyTimes: true });
+-  eq('classifyCell: "2024-01-15" inside a markup range holds no stretch',
+-    classifyAt('2024-01-15', dateOpts, { markupRanges: [{ start: 0, end: 10 }] }), { stretches: [] });
+-  eq('classifyCell: " 14:30 " with the time inside a markup range holds no stretch',
+-    classifyAt(' 14:30 ', dateOpts, { markupRanges: [{ start: 1, end: 6 }] }), { stretches: [] });
++  const heldRows = [
++    ['classifyCell: "2024-01-15" inside a markup range holds no stretch', '2024-01-15', { start: 0, end: 10 }],
++    ['classifyCell: " 14:30 " with the time inside a markup range holds no stretch', ' 14:30 ', { start: 1, end: 6 }],
++    ['classifyCell: "Jan 15, 2024" with "Jan 15" in a markup range holds no stretch', 'Jan 15, 2024', { start: 0, end: 6 }],
++  ];
++  for (const [name, text, markupRange] of heldRows) {
++    eq(name, classifyAt(text, dateOpts, { markupRanges: [markupRange] }), { stretches: [] });
++  }
+   eq('classifyCell: " x 2023-01-01 then 2024-03-15" with the first date in a markup range holds one date stretch at 19 to 29',
+     classifyAt(' x 2023-01-01 then 2024-03-15', dateOpts,
+       { markupRanges: [{ start: 3, end: 13 }] }).stretches.map((s) => [s.kind, s.start, s.end]),
+     [['date', 19, 29]]);
+-  eq('classifyCell: "Jan 15, 2024" with "Jan 15" in a markup range holds no stretch',
+-    classifyAt('Jan 15, 2024', dateOpts, { markupRanges: [{ start: 0, end: 6 }] }), { stretches: [] });
+   eq('classifyCell: "2023-01-01 2024" with the first date in a markup range holds one date stretch over the year 2024',
+     classifyAt('2023-01-01 2024', dateOpts,
+       { markupRanges: [{ start: 0, end: 10 }] }).stretches.map((s) => [s.kind, s.year, s.start]),
+@@ -154,28 +156,26 @@
+ })();
+ 
+ (function classifyCell_superscript() {
+-  // "10<sup>12</sup>" flattens to "1012", whose sole match overlaps the
+-  // superscript's masked range.
+-  eq('classifyCell: "1012" with "12" in a superscript holds no stretch',
+-    classifyAt('1012', LADDER_OPTS,
+-      { hasSuperscript: true, superscriptRanges: [{ start: 2, end: 4 }] }),
+-    { stretches: [] });
+-
+-  // "20 <sup>15</sup>" flattens to "20 1015": the "1015" match overlaps the
+-  // superscript's masked range, and the standalone "20" does not. "20 1015" is
+-  // not one number, since its spaced groups are outside the group shape.
+-  eq('classifyCell: "20 1015" with "15" in a superscript holds one number stretch over "20"',
+-    classifyAt('20 1015', LADDER_OPTS,
+-      { hasSuperscript: true, superscriptRanges: [{ start: 5, end: 7 }] }),
+-    { stretches: [expectedNumberStretch(0, '20', 20)] });
+-
+-  // "5 %<sup>1</sup>" flattens to "5 %1", which the number reader reads as
+-  // one number; the "5" sits outside the superscript's masked range over the
+-  // footnote marker.
+-  eq('classifyCell: "5 %1" with "1" in a superscript holds one number stretch over "5"',
+-    classifyAt('5 %1', LADDER_OPTS,
+-      { hasSuperscript: true, superscriptRanges: [{ start: 3, end: 4 }] }),
+-    { stretches: [expectedNumberStretch(0, '5', 5)] });
++  const rows = [
++    // "10<sup>12</sup>" flattens to "1012", whose sole match overlaps the
++    // superscript's masked range.
++    ['classifyCell: "1012" with "12" in a superscript holds no stretch',
++      '1012', [{ start: 2, end: 4 }], []],
++    // "20 <sup>15</sup>" flattens to "20 1015": the "1015" match overlaps the
++    // superscript's masked range, and the standalone "20" does not. "20 1015" is
++    // not one number, since its spaced groups are outside the group shape.
++    ['classifyCell: "20 1015" with "15" in a superscript holds one number stretch over "20"',
++      '20 1015', [{ start: 5, end: 7 }], [expectedNumberStretch(0, '20', 20)]],
++    // "5 %<sup>1</sup>" flattens to "5 %1", which is no number as a whole: a
++    // format mark sits between its first digit and its last. Of the numbers
++    // inside it, "5" and "1", the "1" sits in the superscript's masked range
++    // over the footnote marker.
++    ['classifyCell: "5 %1" with "1" in a superscript holds one number stretch over "5"',
++      '5 %1', [{ start: 3, end: 4 }], [expectedNumberStretch(0, '5', 5)]],
++  ];
++  for (const [name, text, superscriptRanges, stretches] of rows) {
++    eq(name, classifyAt(text, LADDER_OPTS, { hasSuperscript: true, superscriptRanges }), { stretches });
++  }
+ })();
+ 
+ (function classifyCell_mixedText() {
+diff --git a/chrome-extension/tests/source-checks-tests.js b/chrome-extension/tests/source-checks-tests.js
+index 26665b1..6d28d7c 100644
+--- a/chrome-extension/tests/source-checks-tests.js
++++ b/chrome-extension/tests/source-checks-tests.js
+@@ -493,7 +493,7 @@
+ (function dateTimeSwitches_keysReachEveryReader() {
+   // The simplifyDates/simplifyTimes option reads (and every other
+   // classification-ladder rule) live in core/ladder.js; content.js
+-  // only calls classifyCell.
++  // reaches the ladder through classifyTableCell.
+   const ladderSrc = sourceByName('core/ladder.js');
+   if (constantsCode === null || ladderSrc === null) {
+     eq('date and time switches: source files present in manifest', false, true);
+@@ -503,7 +503,7 @@
+ 
+   // simplifyDates and simplifyTimes must appear in each file.
+   // content.js references them only transitively (via opts passed to
+-  // classifyCell) — the ladder is the actual point of use.
++  // classifyTableCell) — the ladder is the actual point of use.
+   eq('date and time switches: core/ladder.js references simplifyDates',
+     /\bsimplifyDates\b/.test(ladderSrc), true);
+   eq('date and time switches: core/ladder.js references simplifyTimes',
+diff --git a/claude-code-plugin/hooks/library.js b/claude-code-plugin/hooks/library.js
+index a3f1e5c..35251fb 100644
+--- a/claude-code-plugin/hooks/library.js
++++ b/claude-code-plugin/hooks/library.js
+@@ -1507,9 +1507,9 @@ function getIdentifierMaskedRanges(text) {
+ /**
+  * The classification ladder: the ordered per-cell rules that determine
+  * whether and how a cell simplifies. classifyTableCell (lib/dr-table) calls
+- * classifyCell for the rounding pass, the lens preview, and the data test,
+- * the Sheets input step calls it for each text cell, and the plugin's text
+- * table step calls it for each markdown table cell.
++ * classifyCell for each cell of a table on a page, the Sheets input step
++ * calls it for each text cell, and the plugin's text table step calls it for
++ * each markdown table cell.
+  *
+  * Core layer: reads no page and calls no Chrome. classifyCell takes the
+  * cell's classified text, its row and column, the range expression, parsed
+@@ -1596,7 +1596,7 @@ function readDatesAndTimesHoldingRanges(text, heldRanges) {
+  * with no AM/PM in a cell that holds a clock time with one ("12:45" in
+  * "12:45 - 1:30 PM") are held. A held clock time with an AM/PM still counts
+  * for that last rule.
+- * When an ISO date-time's date changes and its time is held, the date stretch
++ * When an ISO date-time's date changes and its time does not, the date stretch
+  * covers the separator too, and its separator field holds the separator's
+  * span, so the table step writes a space in its place.
+  */
+diff --git a/js/round_dynamic.js b/js/round_dynamic.js
+index 9ce1259..f4675a7 100644
+--- a/js/round_dynamic.js
++++ b/js/round_dynamic.js
+@@ -1513,9 +1513,9 @@ function getIdentifierMaskedRanges(text) {
+ /**
+  * The classification ladder: the ordered per-cell rules that determine
+  * whether and how a cell simplifies. classifyTableCell (lib/dr-table) calls
+- * classifyCell for the rounding pass, the lens preview, and the data test,
+- * the Sheets input step calls it for each text cell, and the plugin's text
+- * table step calls it for each markdown table cell.
++ * classifyCell for each cell of a table on a page, the Sheets input step
++ * calls it for each text cell, and the plugin's text table step calls it for
++ * each markdown table cell.
+  *
+  * Core layer: reads no page and calls no Chrome. classifyCell takes the
+  * cell's classified text, its row and column, the range expression, parsed
+@@ -1602,7 +1602,7 @@ function readDatesAndTimesHoldingRanges(text, heldRanges) {
+  * with no AM/PM in a cell that holds a clock time with one ("12:45" in
+  * "12:45 - 1:30 PM") are held. A held clock time with an AM/PM still counts
+  * for that last rule.
+- * When an ISO date-time's date changes and its time is held, the date stretch
++ * When an ISO date-time's date changes and its time does not, the date stretch
+  * covers the separator too, and its separator field holds the separator's
+  * span, so the table step writes a space in its place.
+  */

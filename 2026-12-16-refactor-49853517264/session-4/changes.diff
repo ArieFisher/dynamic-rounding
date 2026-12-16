@@ -1,0 +1,135 @@
+diff --git a/chrome-extension/core/ladder.js b/chrome-extension/core/ladder.js
+index bcf6761..29942ef 100644
+--- a/chrome-extension/core/ladder.js
++++ b/chrome-extension/core/ladder.js
+@@ -3,15 +3,13 @@
+ /**
+  * The classification ladder: the ordered per-cell rules that determine
+  * whether and how a cell simplifies. classifyTableCell (lib/dr-table) calls
+- * classifyCell for the rounding pass, the lens preview, and the data test,
+- * the Sheets input step calls it for each text cell, and the plugin's text
+- * table step calls it for each markdown table cell.
++ * classifyCell for each page cell, in the one simplification pass and the
++ * data test, the Sheets input step calls it for each text cell, and the
++ * plugin's text table step calls it for each markdown table cell.
+  *
+- * Core layer: reads no page and calls no Chrome. classifyCell takes the
+- * cell's classified text, its row and column, the range expression, parsed
+- * once per table, and the simplification options, and returns its
+- * classification as data. Four more values come from the cell's source, and
+- * the caller derives them: the markup ranges (getMarkupRanges in lib/dr-table
++ * Core layer: reads no page and calls no Chrome. The caller parses the range
++ * expression once per table. Four values come from the cell's source, and the
++ * caller derives them: the markup ranges (getMarkupRanges in lib/dr-table
+  * on a page, the markdown adapter in the plugin); whether the cell holds a
+  * superscript; the superscript spans in the classified text
+  * (getSuperscriptRanges); and whether the cell's digits sit in more than one
+@@ -117,7 +115,7 @@ function dateTimeStretches({ isoPairs, dates, times }, options) {
+ /**
+  * The cell's masked ranges, with the spans of its dates and times: one list,
+  * so a new kind of text whose numbers stay as written is one more source
+- * here, and classifyCell holds every number that overlaps an entry. The
++ * here, and classifyCell holds every number that overlaps one of them. The
+  * identifier scan reads the text without its superscripts (see classifyCell).
+  */
+ function maskedRanges(text, textWithoutSuperscripts, superscriptRanges, markupRanges, dateTimeSpans) {
+@@ -175,7 +173,8 @@ function isMasked(masked, match) {
+   const end = match.index + match.numStr.length;
+   const exponentAt = match.numStr.search(/[eE]/);
+   const digitsEnd = exponentAt === -1 ? end : match.index + exponentAt;
+-  return masked.some((range) => overlapsMaskedRange([range], match.index, range.isIdentifier ? digitsEnd : end));
++  return overlapsMaskedRange(masked.filter((range) => range.isIdentifier), match.index, digitsEnd) ||
++    overlapsMaskedRange(masked.filter((range) => !range.isIdentifier), match.index, end);
+ }
+ 
+ function numberStretch(match, takesPadding) {
+diff --git a/claude-code-plugin/hooks/library.js b/claude-code-plugin/hooks/library.js
+index a3f1e5c..55e6928 100644
+--- a/claude-code-plugin/hooks/library.js
++++ b/claude-code-plugin/hooks/library.js
+@@ -1507,15 +1507,13 @@ function getIdentifierMaskedRanges(text) {
+ /**
+  * The classification ladder: the ordered per-cell rules that determine
+  * whether and how a cell simplifies. classifyTableCell (lib/dr-table) calls
+- * classifyCell for the rounding pass, the lens preview, and the data test,
+- * the Sheets input step calls it for each text cell, and the plugin's text
+- * table step calls it for each markdown table cell.
++ * classifyCell for each page cell, in the one simplification pass and the
++ * data test, the Sheets input step calls it for each text cell, and the
++ * plugin's text table step calls it for each markdown table cell.
+  *
+- * Core layer: reads no page and calls no Chrome. classifyCell takes the
+- * cell's classified text, its row and column, the range expression, parsed
+- * once per table, and the simplification options, and returns its
+- * classification as data. Four more values come from the cell's source, and
+- * the caller derives them: the markup ranges (getMarkupRanges in lib/dr-table
++ * Core layer: reads no page and calls no Chrome. The caller parses the range
++ * expression once per table. Four values come from the cell's source, and the
++ * caller derives them: the markup ranges (getMarkupRanges in lib/dr-table
+  * on a page, the markdown adapter in the plugin); whether the cell holds a
+  * superscript; the superscript spans in the classified text
+  * (getSuperscriptRanges); and whether the cell's digits sit in more than one
+@@ -1621,7 +1619,7 @@ function dateTimeStretches({ isoPairs, dates, times }, options) {
+ /**
+  * The cell's masked ranges, with the spans of its dates and times: one list,
+  * so a new kind of text whose numbers stay as written is one more source
+- * here, and classifyCell holds every number that overlaps an entry. The
++ * here, and classifyCell holds every number that overlaps one of them. The
+  * identifier scan reads the text without its superscripts (see classifyCell).
+  */
+ function maskedRanges(text, textWithoutSuperscripts, superscriptRanges, markupRanges, dateTimeSpans) {
+@@ -1679,7 +1677,8 @@ function isMasked(masked, match) {
+   const end = match.index + match.numStr.length;
+   const exponentAt = match.numStr.search(/[eE]/);
+   const digitsEnd = exponentAt === -1 ? end : match.index + exponentAt;
+-  return masked.some((range) => overlapsMaskedRange([range], match.index, range.isIdentifier ? digitsEnd : end));
++  return overlapsMaskedRange(masked.filter((range) => range.isIdentifier), match.index, digitsEnd) ||
++    overlapsMaskedRange(masked.filter((range) => !range.isIdentifier), match.index, end);
+ }
+ 
+ function numberStretch(match, takesPadding) {
+diff --git a/js/round_dynamic.js b/js/round_dynamic.js
+index 9ce1259..f5ef1b5 100644
+--- a/js/round_dynamic.js
++++ b/js/round_dynamic.js
+@@ -1513,15 +1513,13 @@ function getIdentifierMaskedRanges(text) {
+ /**
+  * The classification ladder: the ordered per-cell rules that determine
+  * whether and how a cell simplifies. classifyTableCell (lib/dr-table) calls
+- * classifyCell for the rounding pass, the lens preview, and the data test,
+- * the Sheets input step calls it for each text cell, and the plugin's text
+- * table step calls it for each markdown table cell.
++ * classifyCell for each page cell, in the one simplification pass and the
++ * data test, the Sheets input step calls it for each text cell, and the
++ * plugin's text table step calls it for each markdown table cell.
+  *
+- * Core layer: reads no page and calls no Chrome. classifyCell takes the
+- * cell's classified text, its row and column, the range expression, parsed
+- * once per table, and the simplification options, and returns its
+- * classification as data. Four more values come from the cell's source, and
+- * the caller derives them: the markup ranges (getMarkupRanges in lib/dr-table
++ * Core layer: reads no page and calls no Chrome. The caller parses the range
++ * expression once per table. Four values come from the cell's source, and the
++ * caller derives them: the markup ranges (getMarkupRanges in lib/dr-table
+  * on a page, the markdown adapter in the plugin); whether the cell holds a
+  * superscript; the superscript spans in the classified text
+  * (getSuperscriptRanges); and whether the cell's digits sit in more than one
+@@ -1627,7 +1625,7 @@ function dateTimeStretches({ isoPairs, dates, times }, options) {
+ /**
+  * The cell's masked ranges, with the spans of its dates and times: one list,
+  * so a new kind of text whose numbers stay as written is one more source
+- * here, and classifyCell holds every number that overlaps an entry. The
++ * here, and classifyCell holds every number that overlaps one of them. The
+  * identifier scan reads the text without its superscripts (see classifyCell).
+  */
+ function maskedRanges(text, textWithoutSuperscripts, superscriptRanges, markupRanges, dateTimeSpans) {
+@@ -1685,7 +1683,8 @@ function isMasked(masked, match) {
+   const end = match.index + match.numStr.length;
+   const exponentAt = match.numStr.search(/[eE]/);
+   const digitsEnd = exponentAt === -1 ? end : match.index + exponentAt;
+-  return masked.some((range) => overlapsMaskedRange([range], match.index, range.isIdentifier ? digitsEnd : end));
++  return overlapsMaskedRange(masked.filter((range) => range.isIdentifier), match.index, digitsEnd) ||
++    overlapsMaskedRange(masked.filter((range) => !range.isIdentifier), match.index, end);
+ }
+ 
+ function numberStretch(match, takesPadding) {

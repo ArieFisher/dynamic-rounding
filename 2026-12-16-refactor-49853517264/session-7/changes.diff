@@ -1,0 +1,108 @@
+diff --git a/chrome-extension/core/ladder.js b/chrome-extension/core/ladder.js
+index bcf6761..a911ff8 100644
+--- a/chrome-extension/core/ladder.js
++++ b/chrome-extension/core/ladder.js
+@@ -32,9 +32,8 @@ function isWholeCellQuoted(trimmedText) {
+  */
+ function blankRanges(text, ranges) {
+   if (ranges.length === 0) return text;
+-  // One array of the text's characters, not one copy of the text per range:
+-  // a cell holding thousands of dates would otherwise copy its text thousands
+-  // of times.
++  // One array, not one text copy per range: a cell with thousands of
++  // dates would copy its text thousands of times.
+   const blanked = text.split('');
+   ranges.forEach((r) => blanked.fill(' ', r.start, r.end));
+   return blanked.join('');
+@@ -117,7 +116,7 @@ function dateTimeStretches({ isoPairs, dates, times }, options) {
+ /**
+  * The cell's masked ranges, with the spans of its dates and times: one list,
+  * so a new kind of text whose numbers stay as written is one more source
+- * here, and classifyCell holds every number that overlaps an entry. The
++ * here, and classifyCell holds every number that overlaps a masked range. The
+  * identifier scan reads the text without its superscripts (see classifyCell).
+  */
+ function maskedRanges(text, textWithoutSuperscripts, superscriptRanges, markupRanges, dateTimeSpans) {
+@@ -175,7 +174,9 @@ function isMasked(masked, match) {
+   const end = match.index + match.numStr.length;
+   const exponentAt = match.numStr.search(/[eE]/);
+   const digitsEnd = exponentAt === -1 ? end : match.index + exponentAt;
+-  return masked.some((range) => overlapsMaskedRange([range], match.index, range.isIdentifier ? digitsEnd : end));
++  const identifiers = masked.filter((range) => range.isIdentifier);
++  const others = masked.filter((range) => !range.isIdentifier);
++  return overlapsMaskedRange(identifiers, match.index, digitsEnd) || overlapsMaskedRange(others, match.index, end);
+ }
+ 
+ function numberStretch(match, takesPadding) {
+diff --git a/claude-code-plugin/hooks/library.js b/claude-code-plugin/hooks/library.js
+index a3f1e5c..2b1687a 100644
+--- a/claude-code-plugin/hooks/library.js
++++ b/claude-code-plugin/hooks/library.js
+@@ -1536,9 +1536,8 @@ function isWholeCellQuoted(trimmedText) {
+  */
+ function blankRanges(text, ranges) {
+   if (ranges.length === 0) return text;
+-  // One array of the text's characters, not one copy of the text per range:
+-  // a cell holding thousands of dates would otherwise copy its text thousands
+-  // of times.
++  // One array, not one text copy per range: a cell with thousands of
++  // dates would copy its text thousands of times.
+   const blanked = text.split('');
+   ranges.forEach((r) => blanked.fill(' ', r.start, r.end));
+   return blanked.join('');
+@@ -1621,7 +1620,7 @@ function dateTimeStretches({ isoPairs, dates, times }, options) {
+ /**
+  * The cell's masked ranges, with the spans of its dates and times: one list,
+  * so a new kind of text whose numbers stay as written is one more source
+- * here, and classifyCell holds every number that overlaps an entry. The
++ * here, and classifyCell holds every number that overlaps a masked range. The
+  * identifier scan reads the text without its superscripts (see classifyCell).
+  */
+ function maskedRanges(text, textWithoutSuperscripts, superscriptRanges, markupRanges, dateTimeSpans) {
+@@ -1679,7 +1678,9 @@ function isMasked(masked, match) {
+   const end = match.index + match.numStr.length;
+   const exponentAt = match.numStr.search(/[eE]/);
+   const digitsEnd = exponentAt === -1 ? end : match.index + exponentAt;
+-  return masked.some((range) => overlapsMaskedRange([range], match.index, range.isIdentifier ? digitsEnd : end));
++  const identifiers = masked.filter((range) => range.isIdentifier);
++  const others = masked.filter((range) => !range.isIdentifier);
++  return overlapsMaskedRange(identifiers, match.index, digitsEnd) || overlapsMaskedRange(others, match.index, end);
+ }
+ 
+ function numberStretch(match, takesPadding) {
+diff --git a/js/round_dynamic.js b/js/round_dynamic.js
+index 9ce1259..060e654 100644
+--- a/js/round_dynamic.js
++++ b/js/round_dynamic.js
+@@ -1542,9 +1542,8 @@ function isWholeCellQuoted(trimmedText) {
+  */
+ function blankRanges(text, ranges) {
+   if (ranges.length === 0) return text;
+-  // One array of the text's characters, not one copy of the text per range:
+-  // a cell holding thousands of dates would otherwise copy its text thousands
+-  // of times.
++  // One array, not one text copy per range: a cell with thousands of
++  // dates would copy its text thousands of times.
+   const blanked = text.split('');
+   ranges.forEach((r) => blanked.fill(' ', r.start, r.end));
+   return blanked.join('');
+@@ -1627,7 +1626,7 @@ function dateTimeStretches({ isoPairs, dates, times }, options) {
+ /**
+  * The cell's masked ranges, with the spans of its dates and times: one list,
+  * so a new kind of text whose numbers stay as written is one more source
+- * here, and classifyCell holds every number that overlaps an entry. The
++ * here, and classifyCell holds every number that overlaps a masked range. The
+  * identifier scan reads the text without its superscripts (see classifyCell).
+  */
+ function maskedRanges(text, textWithoutSuperscripts, superscriptRanges, markupRanges, dateTimeSpans) {
+@@ -1685,7 +1684,9 @@ function isMasked(masked, match) {
+   const end = match.index + match.numStr.length;
+   const exponentAt = match.numStr.search(/[eE]/);
+   const digitsEnd = exponentAt === -1 ? end : match.index + exponentAt;
+-  return masked.some((range) => overlapsMaskedRange([range], match.index, range.isIdentifier ? digitsEnd : end));
++  const identifiers = masked.filter((range) => range.isIdentifier);
++  const others = masked.filter((range) => !range.isIdentifier);
++  return overlapsMaskedRange(identifiers, match.index, digitsEnd) || overlapsMaskedRange(others, match.index, end);
+ }
+ 
+ function numberStretch(match, takesPadding) {

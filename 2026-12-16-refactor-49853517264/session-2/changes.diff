@@ -1,0 +1,327 @@
+diff --git a/chrome-extension/core/ladder.js b/chrome-extension/core/ladder.js
+index bcf6761..29135ad 100644
+--- a/chrome-extension/core/ladder.js
++++ b/chrome-extension/core/ladder.js
+@@ -3,8 +3,8 @@
+ /**
+  * The classification ladder: the ordered per-cell rules that determine
+  * whether and how a cell simplifies. classifyTableCell (lib/dr-table) calls
+- * classifyCell for the rounding pass, the lens preview, and the data test,
+- * the Sheets input step calls it for each text cell, and the plugin's text
++ * classifyCell for the rounding pass and the data test, the Sheets
++ * input step calls it for each text cell, and the plugin's text
+  * table step calls it for each markdown table cell.
+  *
+  * Core layer: reads no page and calls no Chrome. classifyCell takes the
+@@ -15,8 +15,8 @@
+  * on a page, the markdown adapter in the plugin); whether the cell holds a
+  * superscript; the superscript spans in the classified text
+  * (getSuperscriptRanges); and whether the cell's digits sit in more than one
+- * text piece (from the piece layout). The bare names the ladder calls come
+- * from the core folder's number files, loaded ahead of this file.
++ * text piece (digitsSpanPiecesOf). The bare names the ladder calls come from
++ * the core folder's files loaded ahead of this file.
+  */
+ 
+ // A quoted cell stays as written: the quotes mark the text as a direct quote,
+@@ -59,7 +59,7 @@ const valuesRead = ({ isoPairs, dates, times }) =>
+ 
+ /**
+  * Every date and time in the text (readDatesAndTimes), with isHeld: true on
+- * each one that overlaps a held range: a markup range or an address. A value
++ * each one that overlaps a markup range or an address. A value
+  * only partly inside a link ("<a>Jan 15</a>, 2024") is held whole. A held
+  * value keeps its place in its ISO date-time and among the cell's clock times,
+  * so the rules that read the values together still see it
+@@ -70,8 +70,8 @@ const valuesRead = ({ isoPairs, dates, times }) =>
+  * values are blanked. That second read runs once: bare years fill the text,
+  * so no third value can follow them.
+  */
+-function readDatesAndTimesHoldingRanges(text, heldRanges) {
+-  const isInHeldRange = (v) => overlapsMaskedRange(heldRanges, v.start, v.end);
++function readDatesAndTimesHoldingRanges(text, markupAndAddressRanges) {
++  const isInHeldRange = (v) => overlapsMaskedRange(markupAndAddressRanges, v.start, v.end);
+   const mark = (v) => (isInHeldRange(v) ? { ...v, isHeld: true } : v);
+   const read = readDatesAndTimes(text);
+   const values = valuesRead(read);
+@@ -92,7 +92,7 @@ function readDatesAndTimesHoldingRanges(text, heldRanges) {
+  * with no AM/PM in a cell that holds a clock time with one ("12:45" in
+  * "12:45 - 1:30 PM") are held. A held clock time with an AM/PM still counts
+  * for that last rule.
+- * When an ISO date-time's date changes and its time is held, the date stretch
++ * When an ISO date-time's date changes and its time does not, the date stretch
+  * covers the separator too, and its separator field holds the separator's
+  * span, so the table step writes a space in its place.
+  */
+@@ -117,7 +117,7 @@ function dateTimeStretches({ isoPairs, dates, times }, options) {
+ /**
+  * The cell's masked ranges, with the spans of its dates and times: one list,
+  * so a new kind of text whose numbers stay as written is one more source
+- * here, and classifyCell holds every number that overlaps an entry. The
++ * here, and classifyCell holds every number that overlaps one of them. The
+  * identifier scan reads the text without its superscripts (see classifyCell).
+  */
+ function maskedRanges(text, textWithoutSuperscripts, superscriptRanges, markupRanges, dateTimeSpans) {
+@@ -178,6 +178,13 @@ function isMasked(masked, match) {
+   return masked.some((range) => overlapsMaskedRange([range], match.index, range.isIdentifier ? digitsEnd : end));
+ }
+ 
++// Whether the cell's digits sit in more than one of its text pieces. With
++// digits in more than one piece, matchIdentifierShape does not count the
++// cell's digit groups as one identifier.
++function digitsSpanPiecesOf(pieces) {
++  return pieces.filter((piece) => /\d/.test(piece)).length > 1;
++}
++
+ function numberStretch(match, takesPadding) {
+   const stretch = { kind: 'number', start: match.index, end: match.index + match.numStr.length, num: match.num };
+   return takesPadding ? { ...stretch, takesPadding: true } : stretch;
+diff --git a/chrome-extension/lib/dr-table/classify.js b/chrome-extension/lib/dr-table/classify.js
+index 8391ad7..f519310 100644
+--- a/chrome-extension/lib/dr-table/classify.js
++++ b/chrome-extension/lib/dr-table/classify.js
+@@ -89,9 +89,6 @@ function classifyTableCell(cellObj, rowIndex, opts, ranges) {
+   const superscriptRanges = getSuperscriptRanges(cell, { layout });
+   const markupRanges = getMarkupRanges(cell, layout);
+   const hasSuperscript = superscriptRanges.length > 0 || !!(cell.querySelector && cell.querySelector('sup'));
+-  // With digits in more than one text piece, matchIdentifierShape does not
+-  // count the cell's digit groups as one identifier.
+-  const digitsSpanPieces = layout.original.filter((piece) => /\d/.test(piece)).length > 1;
+   const classified = classifyCell({
+     text,
+     rowIndex,
+@@ -100,7 +97,7 @@ function classifyTableCell(cellObj, rowIndex, opts, ranges) {
+     markupRanges,
+     hasSuperscript,
+     superscriptRanges,
+-    digitsSpanPieces,
++    digitsSpanPieces: digitsSpanPiecesOf(layout.original),
+   }, opts);
+   return classifiedCell(placeClassification(classified, layout));
+ }
+diff --git a/chrome-extension/tests/ladder-tests.js b/chrome-extension/tests/ladder-tests.js
+index 54f279b..5324137 100644
+--- a/chrome-extension/tests/ladder-tests.js
++++ b/chrome-extension/tests/ladder-tests.js
+@@ -429,20 +429,20 @@ const IDENTIFIER_SPAN_NEAR_MISSES = [
+   for (const [text, num] of [
+     ['1.2E+05', 120000], ['1.2E−05', 0.000012], ['1.2E–05', 0.000012],
+   ]) {
+-    eq(`scientific notation: "${text}" gives one number stretch over the whole cell`,
++    eq(`scientific notation: "${text}" holds one number stretch over the whole cell`,
+       classifyAt(text, LADDER_OPTS), { stretches: [expectedNumberStretch(0, text, num)] });
+   }
+   for (const text of ['1.2 E+05', '1.2E+ 05', '1.2E +05']) {
+-    eq(`scientific notation: "${text}", with a space inside it, gives one stretch over "1.2"`,
++    eq(`scientific notation: "${text}", with a space inside it, holds one number stretch over "1.2"`,
+       stretchTexts(text, classifyAt(text, LADDER_OPTS)), ['1.2']);
+   }
+   eq('scientific notation: "1.2E+05" with "05" a markup range holds no stretch',
+     classifyAt('1.2E+05', LADDER_OPTS, { markupRanges: [{ start: 5, end: 7 }] }), { stretches: [] });
+   eq('scientific notation: "-1.2E+12" with "12" a markup range holds no stretch',
+     classifyAt('-1.2E+12', LADDER_OPTS, { markupRanges: [{ start: 6, end: 8 }] }), { stretches: [] });
+-  eq('scientific notation: "about 1.2E+05 units" gives one stretch over "1.2"',
++  eq('scientific notation: "about 1.2E+05 units" holds one number stretch over "1.2"',
+     stretchTexts('about 1.2E+05 units', classifyAt('about 1.2E+05 units', LADDER_OPTS)), ['1.2']);
+-  eq('scientific notation: "1.2E+017a" with "a" a superscript gives one stretch over "1.2"',
++  eq('scientific notation: "1.2E+017a" with "a" a superscript holds one number stretch over "1.2"',
+     stretchTexts('1.2E+017a', classifyAt('1.2E+017a', LADDER_OPTS,
+       { superscriptRanges: [{ start: 8, end: 9 }], hasSuperscript: true })), ['1.2']);
+ })();
+diff --git a/claude-code-plugin/hooks/library.js b/claude-code-plugin/hooks/library.js
+index a3f1e5c..eda24a5 100644
+--- a/claude-code-plugin/hooks/library.js
++++ b/claude-code-plugin/hooks/library.js
+@@ -1507,8 +1507,8 @@ function getIdentifierMaskedRanges(text) {
+ /**
+  * The classification ladder: the ordered per-cell rules that determine
+  * whether and how a cell simplifies. classifyTableCell (lib/dr-table) calls
+- * classifyCell for the rounding pass, the lens preview, and the data test,
+- * the Sheets input step calls it for each text cell, and the plugin's text
++ * classifyCell for the rounding pass and the data test, the Sheets
++ * input step calls it for each text cell, and the plugin's text
+  * table step calls it for each markdown table cell.
+  *
+  * Core layer: reads no page and calls no Chrome. classifyCell takes the
+@@ -1519,8 +1519,8 @@ function getIdentifierMaskedRanges(text) {
+  * on a page, the markdown adapter in the plugin); whether the cell holds a
+  * superscript; the superscript spans in the classified text
+  * (getSuperscriptRanges); and whether the cell's digits sit in more than one
+- * text piece (from the piece layout). The bare names the ladder calls come
+- * from the core folder's number files, loaded ahead of this file.
++ * text piece (digitsSpanPiecesOf). The bare names the ladder calls come from
++ * the core folder's files loaded ahead of this file.
+  */
+ 
+ // A quoted cell stays as written: the quotes mark the text as a direct quote,
+@@ -1563,7 +1563,7 @@ const valuesRead = ({ isoPairs, dates, times }) =>
+ 
+ /**
+  * Every date and time in the text (readDatesAndTimes), with isHeld: true on
+- * each one that overlaps a held range: a markup range or an address. A value
++ * each one that overlaps a markup range or an address. A value
+  * only partly inside a link ("<a>Jan 15</a>, 2024") is held whole. A held
+  * value keeps its place in its ISO date-time and among the cell's clock times,
+  * so the rules that read the values together still see it
+@@ -1574,8 +1574,8 @@ const valuesRead = ({ isoPairs, dates, times }) =>
+  * values are blanked. That second read runs once: bare years fill the text,
+  * so no third value can follow them.
+  */
+-function readDatesAndTimesHoldingRanges(text, heldRanges) {
+-  const isInHeldRange = (v) => overlapsMaskedRange(heldRanges, v.start, v.end);
++function readDatesAndTimesHoldingRanges(text, markupAndAddressRanges) {
++  const isInHeldRange = (v) => overlapsMaskedRange(markupAndAddressRanges, v.start, v.end);
+   const mark = (v) => (isInHeldRange(v) ? { ...v, isHeld: true } : v);
+   const read = readDatesAndTimes(text);
+   const values = valuesRead(read);
+@@ -1596,7 +1596,7 @@ function readDatesAndTimesHoldingRanges(text, heldRanges) {
+  * with no AM/PM in a cell that holds a clock time with one ("12:45" in
+  * "12:45 - 1:30 PM") are held. A held clock time with an AM/PM still counts
+  * for that last rule.
+- * When an ISO date-time's date changes and its time is held, the date stretch
++ * When an ISO date-time's date changes and its time does not, the date stretch
+  * covers the separator too, and its separator field holds the separator's
+  * span, so the table step writes a space in its place.
+  */
+@@ -1621,7 +1621,7 @@ function dateTimeStretches({ isoPairs, dates, times }, options) {
+ /**
+  * The cell's masked ranges, with the spans of its dates and times: one list,
+  * so a new kind of text whose numbers stay as written is one more source
+- * here, and classifyCell holds every number that overlaps an entry. The
++ * here, and classifyCell holds every number that overlaps one of them. The
+  * identifier scan reads the text without its superscripts (see classifyCell).
+  */
+ function maskedRanges(text, textWithoutSuperscripts, superscriptRanges, markupRanges, dateTimeSpans) {
+@@ -1682,6 +1682,13 @@ function isMasked(masked, match) {
+   return masked.some((range) => overlapsMaskedRange([range], match.index, range.isIdentifier ? digitsEnd : end));
+ }
+ 
++// Whether the cell's digits sit in more than one of its text pieces. With
++// digits in more than one piece, matchIdentifierShape does not count the
++// cell's digit groups as one identifier.
++function digitsSpanPiecesOf(pieces) {
++  return pieces.filter((piece) => /\d/.test(piece)).length > 1;
++}
++
+ function numberStretch(match, takesPadding) {
+   const stretch = { kind: 'number', start: match.index, end: match.index + match.numStr.length, num: match.num };
+   return takesPadding ? { ...stretch, takesPadding: true } : stretch;
+@@ -2014,4 +2021,4 @@ const DR_DETECTION_SETTINGS = {
+   offscreenLeftPx: -9999,
+ };
+ 
+-export { classifyCell, tablePatches, applyPatches, DR_DEFAULTS };
++export { classifyCell, digitsSpanPiecesOf, tablePatches, applyPatches, DR_DEFAULTS };
+diff --git a/claude-code-plugin/hooks/markdown-adapter.js b/claude-code-plugin/hooks/markdown-adapter.js
+index a15fe11..eb0c5d7 100644
+--- a/claude-code-plugin/hooks/markdown-adapter.js
++++ b/claude-code-plugin/hooks/markdown-adapter.js
+@@ -11,6 +11,8 @@
+ // text. The tag then separates two text pieces, and digitsSpanPieces states
+ // whether the cell's digits sit in more than one.
+ 
++import { digitsSpanPiecesOf } from './library.js';
++
+ const FENCE = /^(\s*)(`{3,}|~{3,})/;
+ const BACKTICK_RUN = /`+/g;
+ // The indentation, in columns, at which markdown reads a line as code.
+@@ -204,7 +206,7 @@ function presentLineBreaks(text, ranges) {
+   }
+   pieces.push(text.slice(from));
+   presented += text.slice(from);
+-  return { text: presented, digitsSpanPieces: pieces.filter((piece) => /\d/.test(piece)).length > 1 };
++  return { text: presented, digitsSpanPieces: digitsSpanPiecesOf(pieces) };
+ }
+ 
+ function linesWithStart(text) {
+diff --git a/js/round_dynamic.js b/js/round_dynamic.js
+index 9ce1259..a6955e6 100644
+--- a/js/round_dynamic.js
++++ b/js/round_dynamic.js
+@@ -1513,8 +1513,8 @@ function getIdentifierMaskedRanges(text) {
+ /**
+  * The classification ladder: the ordered per-cell rules that determine
+  * whether and how a cell simplifies. classifyTableCell (lib/dr-table) calls
+- * classifyCell for the rounding pass, the lens preview, and the data test,
+- * the Sheets input step calls it for each text cell, and the plugin's text
++ * classifyCell for the rounding pass and the data test, the Sheets
++ * input step calls it for each text cell, and the plugin's text
+  * table step calls it for each markdown table cell.
+  *
+  * Core layer: reads no page and calls no Chrome. classifyCell takes the
+@@ -1525,8 +1525,8 @@ function getIdentifierMaskedRanges(text) {
+  * on a page, the markdown adapter in the plugin); whether the cell holds a
+  * superscript; the superscript spans in the classified text
+  * (getSuperscriptRanges); and whether the cell's digits sit in more than one
+- * text piece (from the piece layout). The bare names the ladder calls come
+- * from the core folder's number files, loaded ahead of this file.
++ * text piece (digitsSpanPiecesOf). The bare names the ladder calls come from
++ * the core folder's files loaded ahead of this file.
+  */
+ 
+ // A quoted cell stays as written: the quotes mark the text as a direct quote,
+@@ -1569,7 +1569,7 @@ const valuesRead = ({ isoPairs, dates, times }) =>
+ 
+ /**
+  * Every date and time in the text (readDatesAndTimes), with isHeld: true on
+- * each one that overlaps a held range: a markup range or an address. A value
++ * each one that overlaps a markup range or an address. A value
+  * only partly inside a link ("<a>Jan 15</a>, 2024") is held whole. A held
+  * value keeps its place in its ISO date-time and among the cell's clock times,
+  * so the rules that read the values together still see it
+@@ -1580,8 +1580,8 @@ const valuesRead = ({ isoPairs, dates, times }) =>
+  * values are blanked. That second read runs once: bare years fill the text,
+  * so no third value can follow them.
+  */
+-function readDatesAndTimesHoldingRanges(text, heldRanges) {
+-  const isInHeldRange = (v) => overlapsMaskedRange(heldRanges, v.start, v.end);
++function readDatesAndTimesHoldingRanges(text, markupAndAddressRanges) {
++  const isInHeldRange = (v) => overlapsMaskedRange(markupAndAddressRanges, v.start, v.end);
+   const mark = (v) => (isInHeldRange(v) ? { ...v, isHeld: true } : v);
+   const read = readDatesAndTimes(text);
+   const values = valuesRead(read);
+@@ -1602,7 +1602,7 @@ function readDatesAndTimesHoldingRanges(text, heldRanges) {
+  * with no AM/PM in a cell that holds a clock time with one ("12:45" in
+  * "12:45 - 1:30 PM") are held. A held clock time with an AM/PM still counts
+  * for that last rule.
+- * When an ISO date-time's date changes and its time is held, the date stretch
++ * When an ISO date-time's date changes and its time does not, the date stretch
+  * covers the separator too, and its separator field holds the separator's
+  * span, so the table step writes a space in its place.
+  */
+@@ -1627,7 +1627,7 @@ function dateTimeStretches({ isoPairs, dates, times }, options) {
+ /**
+  * The cell's masked ranges, with the spans of its dates and times: one list,
+  * so a new kind of text whose numbers stay as written is one more source
+- * here, and classifyCell holds every number that overlaps an entry. The
++ * here, and classifyCell holds every number that overlaps one of them. The
+  * identifier scan reads the text without its superscripts (see classifyCell).
+  */
+ function maskedRanges(text, textWithoutSuperscripts, superscriptRanges, markupRanges, dateTimeSpans) {
+@@ -1688,6 +1688,13 @@ function isMasked(masked, match) {
+   return masked.some((range) => overlapsMaskedRange([range], match.index, range.isIdentifier ? digitsEnd : end));
+ }
+ 
++// Whether the cell's digits sit in more than one of its text pieces. With
++// digits in more than one piece, matchIdentifierShape does not count the
++// cell's digit groups as one identifier.
++function digitsSpanPiecesOf(pieces) {
++  return pieces.filter((piece) => /\d/.test(piece)).length > 1;
++}
++
+ function numberStretch(match, takesPadding) {
+   const stretch = { kind: 'number', start: match.index, end: match.index + match.numStr.length, num: match.num };
+   return takesPadding ? { ...stretch, takesPadding: true } : stretch;
+diff --git a/scripts/build-sheets.js b/scripts/build-sheets.js
+index 6c9c3d7..69170a6 100755
+--- a/scripts/build-sheets.js
++++ b/scripts/build-sheets.js
+@@ -87,7 +87,7 @@ function buildPluginLibrary() {
+   return [
+     notice(sources),
+     ...sources.map(section),
+-    'export { classifyCell, tablePatches, applyPatches, DR_DEFAULTS };\n',
++    'export { classifyCell, digitsSpanPiecesOf, tablePatches, applyPatches, DR_DEFAULTS };\n',
+   ].join('\n');
+ }
+ 
