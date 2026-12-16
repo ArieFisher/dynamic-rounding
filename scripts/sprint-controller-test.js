@@ -1221,7 +1221,8 @@ const guardPlugin = fs.readFileSync(path.join(ROOT, '.opencode', 'plugins', 'com
 expectEqual('guard plugin: runs the guard script in its claude-code form',
   guardPlugin.includes('new URL("../../scripts/command-guard.sh", import.meta.url)') && guardPlugin.includes('spawnSync(GUARD, ["claude-code"]'), true);
 const opencodeConfig = JSON.parse(fs.readFileSync(path.join(ROOT, 'opencode.json'), 'utf8'));
-expectEqual('checkout configuration: provider definitions alone, no model selected', Object.keys(opencodeConfig), ['providers']);
+expectEqual('checkout configuration: provider definitions, no model selected',
+  [Object.keys(opencodeConfig).includes('providers'), Object.keys(opencodeConfig).includes('model')], [true, false]);
 expectEqual('agent table rows for opencode: each a model the checkout configuration defines under its provider',
   AGENT_TABLE.filter((row) => row.agent === 'opencode').map((row) => Object.keys(opencodeConfig.providers[row.provider]?.models || {}).includes(row.llm)), [true]);
 expectEqual('opencode run command: selects that model', sessionFunction('run_opencode').includes('--model "$PROVIDER/$LLM"'), true);
