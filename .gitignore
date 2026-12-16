@@ -1,3 +1,5 @@
+# Every pattern line here is a forbidden-file pattern. The header comment of
+# scripts/check-forbidden-files.sh holds the rules for them.
 .DS_Store
 node_modules/
 .obsidian/
@@ -35,6 +37,7 @@ docs/private/
 !/MAINTAINERS.md
 
 # Agent and tool output: AGENTS.md, "Adding files".
+*.log
 *-baseline.md
 *_baseline.md
 *-report.md
