@@ -186,18 +186,22 @@ planted_credential() {
 
 echo 'check-forbidden-files.sh self-test'
 
-# A stray at the repository root is rejected on path.
+# A stray file at the repository root, and a file in a new top-level directory,
+# are rejected.
 scratch_repo repo
 printf 'notes\n' > "$repo/security-audit.md"
-git -C "$repo" add -f security-audit.md
-assert_blocked 'root stray rejected on path' "$repo" 'security-audit.md' --staged
+mkdir -p "$repo/newdir"
+printf 'content\n' > "$repo/newdir/tool.js"
+git -C "$repo" add -f security-audit.md newdir/tool.js
+assert_blocked 'root stray rejected' "$repo" 'security-audit.md' --staged
+assert_blocked 'file in a new top-level directory rejected' "$repo" 'newdir/tool.js' --staged
 
-# A force-added file a forbidden-file pattern matches is rejected even under an
-# allowed directory.
+# A force-added file a forbidden-file pattern matches is rejected even under a
+# directory the root allowlist names.
 scratch_repo repo
 printf 'scan output\n' > "$repo/docs/toolchain-report.md"
 git -C "$repo" add -f docs/toolchain-report.md
-assert_blocked 'forbidden-file pattern rejected under an allowed directory' "$repo" 'docs/toolchain-report.md' --staged
+assert_blocked 'forbidden-file pattern rejected under a project directory' "$repo" 'docs/toolchain-report.md' --staged
 
 # A forbidden-file pattern with no slash matches at any depth.
 scratch_repo repo
@@ -347,24 +351,14 @@ cp "$SCRIPT" "$repo/scripts/check-forbidden-files-copy.sh"
 git -C "$repo" add scripts/check-forbidden-files-copy.sh
 assert_blocked 'copy of the script under scripts/ rejected on contents' "$repo" 'scripts/check-forbidden-files-copy.sh' --staged
 
-# A file in a new top-level directory is rejected on path.
-scratch_repo repo
-mkdir -p "$repo/newdir"
-printf 'content
-' > "$repo/newdir/tool.js"
-git -C "$repo" add -f newdir/tool.js
-assert_blocked 'file in a new top-level directory rejected' "$repo" 'newdir/tool.js' --staged
-
 # A file the root allowlist names by its full path passes, and its neighbor is
 # rejected.
 scratch_repo repo
 mkdir -p "$repo/.opencode/plugins"
-printf 'content
-' > "$repo/.opencode/plugins/command-guard.ts"
+printf 'content\n' > "$repo/.opencode/plugins/command-guard.ts"
 git -C "$repo" add .opencode/plugins/command-guard.ts
 assert_passes 'file the root allowlist names passes' "$repo" --staged
-printf 'content
-' > "$repo/.opencode/plugins/other.ts"
+printf 'content\n' > "$repo/.opencode/plugins/other.ts"
 git -C "$repo" add -f .opencode/plugins/other.ts
 assert_blocked 'neighbor of a file the root allowlist names rejected' "$repo" '.opencode/plugins/other.ts' --staged
 

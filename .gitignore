@@ -30,11 +30,6 @@
 !/README.md
 !/opencode.json
 
-# opencode reads its configuration and its plugin from a checkout.
-/.opencode/*
-!/.opencode/plugins/
-/.opencode/plugins/*
-!/.opencode/plugins/command-guard.ts
 .DS_Store
 node_modules/
 .obsidian/
@@ -54,6 +49,13 @@ docs/private/
 # The project settings hold the hook that runs scripts/command-guard.sh.
 .claude/*
 !.claude/settings.json
+
+# opencode
+# opencode reads its configuration and its plugin from a checkout.
+/.opencode/*
+!/.opencode/plugins/
+/.opencode/plugins/*
+!/.opencode/plugins/command-guard.ts
 
 # Antigravity Agent
 .agents/*

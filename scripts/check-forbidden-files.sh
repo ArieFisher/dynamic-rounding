@@ -8,8 +8,7 @@
 #
 # The forbidden-file patterns are the lines of .gitignore, read at the revision
 # under check. Git skips an ignored file on a plain add, but a forced add stages
-# it anyway; this script blocks it. The patterns also hold the root allowlist,
-# so a path outside every project directory matches one.
+# it anyway; this script blocks it.
 #
 # A third rule guards .gitignore itself: a change that removes a pattern line
 # or adds an exception line (one starting with "!") loosens the list. On a pull
@@ -100,7 +99,6 @@ loosen_message() {
   printf '`.gitignore` forbidden-file patterns were removed or loosened: %s. If this is intended, add the label `gitignore-loosen` to this pull request. The check runs again when the label is added.\n' "$lines"
 }
 
-# Both rules apply to every added, copied, edited, or renamed file.
 check_file() {
   local file=$1 rev=$2
 
@@ -132,14 +130,14 @@ check_file() {
 
 repo_root=$(git rev-parse --show-toplevel) || cannot_inspect "not inside a git repository"
 
-# Each line of $entries is "<status><TAB><path>"; a rename's or copy's line also
-# holds the old path, and the last field is the new one. Every git call runs
-# from the repository root, so the paths do not depend on the current directory.
+# Each line of $entries is one path; a rename or copy lists its new path. Every
+# git call runs from the repository root, so the paths do not depend on the
+# current directory.
 case ${1:-} in
   --staged)
     rev=""
     loosen_base=main
-    entries=$(git -C "$repo_root" diff --cached --name-status --diff-filter=ACMR) \
+    entries=$(git -C "$repo_root" diff --cached --name-only --diff-filter=ACMR) \
       || cannot_inspect "git diff --cached failed"
     label="staged for commit"
     ;;
@@ -151,7 +149,7 @@ case ${1:-} in
     done
     rev=$3
     loosen_base=$2
-    entries=$(git -C "$repo_root" diff --name-status --diff-filter=ACMR "$2" "$3") \
+    entries=$(git -C "$repo_root" diff --name-only --diff-filter=ACMR "$2" "$3") \
       || cannot_inspect "git diff $2 $3 failed"
     label="changed between $2 and $3"
     ;;
@@ -159,7 +157,7 @@ case ${1:-} in
     # List HEAD, not the index, because each file's contents are read from HEAD.
     rev="HEAD"
     loosen_base=""
-    entries=$(git -C "$repo_root" ls-tree -r --name-only HEAD | awk '{ print "A\t" $0 }') \
+    entries=$(git -C "$repo_root" ls-tree -r --name-only HEAD) \
       || cannot_inspect "git ls-tree HEAD failed"
     label="tracked in HEAD"
     ;;
@@ -178,7 +176,7 @@ forbidden_patterns=$(gitignore_patterns "$rev")
 # because a label exists only on a pull request.
 loosen_failed=0
 case $'\n'"$entries"$'\n' in
-  *$'\t.gitignore\n'*) ;;
+  *$'\n.gitignore\n'*) ;;
   *) loosen_base="" ;;
 esac
 if [ -n "$loosen_base" ]; then
@@ -201,13 +199,12 @@ if [ -z "$entries" ]; then
   exit 0
 fi
 
-forbidden=$(printf '%s\n' "$entries" | awk -F'\t' '{ print $NF }' | forbidden_paths) \
+forbidden=$(printf '%s\n' "$entries" | forbidden_paths) \
   || cannot_inspect "git check-ignore failed"
 
 checked=0
-while IFS= read -r entry; do
-  [ -n "$entry" ] || continue
-  file=${entry##*$'\t'}
+while IFS= read -r file; do
+  [ -n "$file" ] || continue
   check_file "$file" "$rev"
   checked=$((checked + 1))
 done <<< "$entries"
