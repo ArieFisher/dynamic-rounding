@@ -24,7 +24,7 @@ Start every subagent as the agent's general subagent type, on the session's own 
 2. For each file in the batch, one at a time, skipping `js/round_dynamic.js`, run the find subagent, then the action subagent, then the review subagent. Tell find and action each to read `.agents/skills/refactor/SKILL.md` and follow its section, and give each its section name, the mode, the input file, and the findings file's path. Give the review subagent what section 3 says, with the file's commit. Act on the review's findings as section 3 says before the next file starts.
 3. Run the check subagent on the whole branch, as section 4 says.
 4. Once the check's findings are acted on, run `node scripts/refactor-cost.js --since <start time> --batch <file>,<file>,... --label "<branch>, mode <mode>" --findings docs/private/<run label>-<YYYYMMDD>-`, with every file of the batch that step 2 did not skip, and keep its output, the cost report. Its figures are estimates. If it exits with an error, keep its output and its message as the cost report.
-5. Reply in chat, per file, with the Group B lines from its findings file, the Group A and Group B counts in one line, and each judgement call the action subagent wrote there, in plain language for a product manager. Add each Group B finding a review or the check returned, and each Group A finding of a review or the check that section 3 let you leave unmade, with its reason. For a file with a `Failed:` line in the cost report, reply with that line in place of its counts. Then one line of totals.
+5. Reply in chat, per file, with the Group B lines from its findings file, the Group A and Group B counts in one line, and each judgement call the action subagent wrote there, in plain language for a product manager. Add each Group B finding a review or the check returned, and each Group A finding of a review or the check that you left unmade under section 3, with its reason. For a file with a `Failed:` line in the cost report, reply with that line in place of its counts. Then one line of totals.
 6. Delete the findings files.
 7. Push the branch to a remote branch of its own name, as `git push -u origin <branch>` does, and open a pull request. Put the cost report in the body under `## Cost`, in a `text` code block.
 8. Reply in chat with the cost report.
@@ -53,7 +53,7 @@ Read every comment in the file, and search for:
 - Comments that explain unclear code or values with no clear source. Skip cases where clearer code would be more complex or break an architecture principle below.
 - Comments, test names, test group headings, and docs that no longer match the code. Before a finding calls text false, find the definition of each term the claim rests on, in `docs/vocabulary.md` or where the code defines it, and read it. Put the line that shows the text false in the finding.
 - The same reason written in full in more than one place. See "Group like concepts into a single location" in `AGENTS.md`.
-- Comments that take more words than they need to state what the comment rule under "Code style" in `AGENTS.md` lets a comment hold. The cleanup cuts words and keeps that content whole.
+- Comments that take more words than their content needs, under the Comments rule of "Code style" in `AGENTS.md`. The cleanup cuts words and keeps that content whole.
 
 ### Technical Debt
 
@@ -77,7 +77,7 @@ Search for code that breaks these principles:
 
 A cleanup is Group A only when it meets every condition of the "needs no decision" list under "Test a plan for simplicity" in `AGENTS.md`. Otherwise it is Group B, a decision for the product manager.
 
-Two cleanups meet the list's "Every caller works unchanged" condition, and need no decision:
+Two cleanups meet the list's "Every caller works unchanged" condition. Each is Group A when it also meets the other three:
 
 - A rename of a function that the same cleanup updates in every caller in the repository, a function in a shared library file included. The exception is a name a user types or imports: `ROUND_DYNAMIC`, and each name a README documents.
 - A new shared function in the core folder that replaces code written the same way in two or more callers.
@@ -106,7 +106,7 @@ Give it this section, the "needs no decision" list from `AGENTS.md` with the two
   - removed guards that a real caller still reaches
 - Run the test suites that cover the changed files.
 - Line wrap and whitespace alone are never a finding.
-- Edit no files. Return APPROVE or BLOCK, and each finding with its location, its severity, and its kind: a defect in the branch's own changes, a defect on main (wrong behavior a user can hit today), Group A, or Group B. A defect in the branch's own changes forces BLOCK.
+- Edit no files. Return APPROVE or BLOCK, and each finding with its location, its severity, and its kind: a defect in the branch's own changes, a defect on main (wrong behavior a user can hit today), Group A, or Group B. Mark each Group A finding whose lines can stay as they are. A defect in the branch's own changes forces BLOCK.
 
 The orchestrator agent then:
 
