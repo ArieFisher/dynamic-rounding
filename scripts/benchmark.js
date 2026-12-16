@@ -16,25 +16,27 @@
  * Usage, from the repository root:
  *   benchmark.js --plan
  *     Reads SKILL, FILES, RUNS_1, and RUNS_2, and prints the lines skill=,
- *     max_turns=, compare_llm=, compare_effort=, and matrix=<sessions as
- *     JSON>, for GITHUB_OUTPUT. Fails on a skill with no SKILL.md, a file
- *     outside the repository or missing, a runs input with an unknown agent,
- *     a missing LLM or one that is not one word, an unknown effort, or more
- *     than three parts.
+ *     max_turns=, compare_llm=, compare_effort=, suites=<test suite commands
+ *     as JSON>, and matrix=<sessions as JSON>, for GITHUB_OUTPUT. Fails on a
+ *     skill with no SKILL.md, a file outside the repository or missing, a
+ *     runs input with an unknown agent, a missing LLM or one that is not one
+ *     word, an unknown effort, or more than three parts, and on a tests
+ *     workflow with no node suite command.
  *   benchmark.js --prompt OUT
  *     Prints the session prompt for SKILL and FILES, with OUT as its output
  *     folder.
  *   benchmark.js --figures DIR
  *   benchmark.js --compare DIR
  *   benchmark.js --report DIR REPLY
- *     Print the figures: the cost table, one column for each combination of
- *     agent, LLM, provider, effort, and subagent effort, then one row for
- *     each session. Or print the comparison prompt: the instructions, SKILL's
- *     instructions, the figures, and each session's output and changes, each
- *     cut at PART_BYTES. Or print the benchmark report: the figures with the
- *     benefit table, the findings by session, and the pool, all computed from
- *     the pool in the comparison reply REPLY; fails when REPLY holds no pool
- *     in the shape the comparison instructions ask for. DIR holds one folder
+ *     Print the figures: the cost table and the benefit table, one column for
+ *     each combination of agent, LLM, provider, effort, and subagent effort,
+ *     then one row for each session. Or print the comparison prompt: the
+ *     instructions, SKILL's instructions, the figures, and each session's
+ *     output and changes, each cut at PART_BYTES. Or print the benchmark
+ *     report: the figures with the benefit table's findings rows, the findings
+ *     by session, and the pool, all computed from the pool in the comparison
+ *     reply REPLY; fails when REPLY holds no pool in the shape the comparison
+ *     instructions ask for. DIR holds one folder
  *     per session that uploaded its files; MATRIX, the plan's sessions, adds
  *     a row for each session that did not.
  * Exits 0 on success and 2 when it cannot run.
@@ -75,6 +77,23 @@ const BENCHMARK_EFFORTS = EFFORTS.filter((e) => e !== 'none');
 // three benchmarks of 2026-12-15 held 188,000 bytes after the cut over 6
 // sessions, about 313,000 bytes at 10 sessions.
 const PART_BYTES = 40000;
+// Below 5 counted findings in a group, one finding moves a share by 20 points
+// or more, so a share says more about the pool's size than about the
+// sessions: the benefit table shows the count alone. The benchmark of
+// 2026-12-16 showed 1 counted Group B finding as "20%".
+const SMALL_POOL = 5;
+const TESTS_WORKFLOW = path.join(ROOT, '.github', 'workflows', 'tests.yml');
+
+// The test suites each session's changes run after the session ends: every
+// step of the tests workflow that runs one node command, so the list has one
+// copy. The plan reads it from main, so a session cannot change which suites
+// judge it. A step that needs an install or a key, such as the plugin
+// validation, is no node call and stays out.
+function suiteCommands(workflow = TESTS_WORKFLOW) {
+  const commands = [...(readText(workflow) || '').matchAll(/^\s+(?:- )?run: (node [^\n]*?)\s*$/gm)].map((m) => m[1]);
+  if (!commands.length) throw new CannotRun(`no node suite command in ${path.relative(ROOT, workflow)}`);
+  return commands;
+}
 
 const words = (text) => (text || '').trim().split(/\s+/).filter(Boolean);
 
@@ -119,7 +138,7 @@ function plan(env) {
   const runs = RUNS_INPUTS.map((name) => runsInput(name, env[name]));
   const sessions = runs.flatMap((run) => Array(RUNS_EACH).fill(run)).map((run, i) => ({ index: i + 1, ...run }));
   const compare = agentRow('planning', 'claude');
-  return { skill, max_turns: TURN_CAP, compare_llm: compare.llm, compare_effort: compare.effort, matrix: sessions };
+  return { skill, max_turns: TURN_CAP, compare_llm: compare.llm, compare_effort: compare.effort, suites: suiteCommands(), matrix: sessions };
 }
 
 function fill(template, values) {
@@ -182,6 +201,9 @@ const MEASURES = {
   count: { step: () => 0.1, text: (n) => String(Math.round(n * 10) / 10) },
 };
 
+// The note on a combination's cell when some of its sessions went unread.
+const readNote = (read, values) => (read.length < values.length ? ` (${read.length} of ${values.length} sessions read)` : '');
+
 function averageText(values, measureName) {
   const measure = MEASURES[measureName];
   const read = values.filter(Number.isFinite);
@@ -189,7 +211,7 @@ function averageText(values, measureName) {
   const mean = read.reduce((total, v) => total + v, 0) / read.length;
   const step = measure.step(mean);
   const shown = measure.text(Math.ceil(mean / step - 0.5 - 1e-9) * step, mean);
-  return read.length < values.length ? `${shown} (${read.length} of ${values.length} sessions read)` : shown;
+  return `${shown}${readNote(read, values)}`;
 }
 
 // The display name of a model ID's last path part: a Claude ID as its family
@@ -219,11 +241,43 @@ function findingsReadable(output) {
   return Buffer.byteLength(output, 'utf8') <= PART_BYTES || /^## /m.test(shown.slice(heading.index + heading[0].length));
 }
 
+// The lines of the session's steps-not-followed section, as the session
+// prompt asks for them: an empty list for one line "None", and null for no
+// section or an empty one, which leaves the session unread. The section ends
+// at the next heading. Models vary the form the prompt asks for, so the
+// heading reads in any case and with words after it ("as written"), a "None"
+// line may carry a list marker and no period, and a line of rule marks
+// ("---") is no step.
+function stepsNotFollowed(output) {
+  const heading = /^## steps not followed\b.*$/im.exec(output || '');
+  if (!heading) return null;
+  const rest = output.slice(heading.index + heading[0].length);
+  const next = rest.search(/^## /m);
+  const lines = (next === -1 ? rest : rest.slice(0, next)).split('\n')
+    .filter((line) => !/^\s*[-*_]{3,}\s*$/.test(line))
+    .map((line) => line.replace(/^\s*[-*]\s*/, '').trim()).filter(Boolean);
+  if (lines.length === 1 && /^none\.?$/i.test(lines[0])) return [];
+  return lines.length ? lines : null;
+}
+
+// The suites that failed on the session's changes, from the record the
+// session job writes after the session ends: one entry per suite command with
+// its exit status, 124 when the command reached its time limit. Null for no
+// record, an empty one, or one of the wrong shape.
+function failingSuites(record) {
+  const fits = Array.isArray(record) && record.length && record.every((r) => r && nonEmpty(r.suite) && Number.isInteger(r.exit));
+  if (!fits) return null;
+  return record.filter((r) => r.exit !== 0).map((r) => (r.exit === 124 ? `${r.suite} (timed out)` : r.suite));
+}
+
 function sessionFigures({ meta, path: p }) {
   const stats = (p && readSessionStats(p)) || {};
   const output = p ? readText(path.join(p, 'output.md')) : null;
+  const steps = stepsNotFollowed(output);
+  const failing = failingSuites(p ? readJson(path.join(p, 'suites.json')) : null);
   return {
     meta, stats, ...findingsOf(output), readable: findingsReadable(output),
+    steps, failing, followed: steps && !steps.length, passing: failing && !failing.length,
     model: sessionModel(stats, meta), tableRow: agentRow('coding', meta.agent),
   };
 }
@@ -236,9 +290,8 @@ const nonEmpty = (text) => typeof text === 'string' && text.trim() !== '';
 // The pool in the comparison reply, in the shape .github/benchmark/compare.md
 // asks for, checked against the benchmark's sessions. The script drops each
 // session whose findings are unread from a finding, and drops a finding with
-// no session left. Fails on a reply with no JSON, a field of the wrong kind, a
-// session the benchmark does not hold, or a sessions list that leaves a
-// session out or names one twice.
+// no session left. Fails on a reply with no JSON, a field of the wrong kind, or a
+// session the benchmark does not hold.
 function readPool(reply, rows) {
   const fenced = /```json[ \t]*\r?\n([\s\S]*?)\r?\n```/.exec(reply);
   let data;
@@ -248,15 +301,8 @@ function readPool(reply, rows) {
     throw new CannotRun('the comparison reply holds no JSON');
   }
   const bad = (what, value) => new CannotRun(`the comparison reply holds ${what}: ${JSON.stringify(value).slice(0, 200)}`);
-  if (!data || !Array.isArray(data.findings) || !Array.isArray(data.sessions)) throw bad('no findings list and sessions list', data);
+  if (!data || !Array.isArray(data.findings)) throw bad('no findings list', data);
   const indexes = new Set(rows.map((r) => r.meta.index));
-  const departures = new Map();
-  for (const s of data.sessions) {
-    const departureFits = s && (s.followed === true ? s.departure === null : s.followed === false && nonEmpty(s.departure));
-    if (!departureFits || !indexes.has(s.session) || departures.has(s.session)) throw bad('a bad sessions entry', s);
-    departures.set(s.session, s.followed ? null : cellText(s.departure));
-  }
-  if (departures.size !== indexes.size) throw bad('a sessions list that leaves a session out', data.sessions);
   const readable = new Set(rows.filter((r) => r.readable).map((r) => r.meta.index));
   const findings = [];
   for (const f of data.findings) {
@@ -267,48 +313,101 @@ function readPool(reply, rows) {
     const read = found.filter((e) => readable.has(e.session)).sort((x, y) => x.session - y.session);
     if (read.length) findings.push({ summary: cellText(f.summary), group: f.group, cosmetic: f.cosmetic, wrong: f.wrong && cellText(f.wrong), sessions: read });
   }
-  return { findings, departures };
+  return findings;
 }
 
-// A combination's benefit cell for one group: the average count of the
+// A count out of the group's counted findings in the pool, with its share
+// when the pool is not small.
+const outOfPool = (shown, value, size) => (size < SMALL_POOL ? `${shown} of ${size}` : `${shown} of ${size} (${Math.round((value / size) * 100)}%)`);
+
+// The pool's counted findings, neither cosmetic nor wrong, which alone add
+// to a count or to the pool's size for their group: the group's size, the
+// findings the given sessions found, and one session's count.
+function tallyOf(findings) {
+  const counted = findings.filter((f) => !f.cosmetic && !f.wrong);
+  const ofGroup = (group) => counted.filter((f) => f.group === group);
+  return {
+    size: (group) => ofGroup(group).length,
+    found: (rows, group) => ofGroup(group).filter((f) => f.sessions.some((e) => rows.some((r) => r.meta.index === e.session))),
+    count: (row, group) => (row.readable ? ofGroup(group).filter((f) => f.sessions.some((e) => e.session === row.meta.index)).length : null),
+  };
+}
+
+// A combination's average cell for one group: the average count of the
 // group's counted findings its sessions found, out of the group's counted
-// findings in the pool, and that share.
+// findings in the pool.
 function benefitText(values, size) {
   const read = values.filter(Number.isFinite);
   if (!read.length) return 'unread';
   if (!size) return 'none in the pool';
   const mean = read.reduce((total, v) => total + v, 0) / read.length;
-  const readNote = read.length < values.length ? `; ${read.length} of ${values.length} sessions read` : '';
-  return `${averageText(read, 'count')} of ${size} (${Math.round((mean / size) * 100)}%${readNote})`;
+  return `${outOfPool(averageText(read, 'count'), mean, size)}${readNote(read, values)}`;
 }
 
-// The benefit table, the findings by session, and the pool. Only a counted
-// finding, neither cosmetic nor wrong, adds to a count or to the pool's size
-// for its group, and every table holds every session.
-function poolSections(rows, groups, pool) {
-  const counted = pool.findings.filter((f) => !f.cosmetic && !f.wrong);
-  const size = (group) => counted.filter((f) => f.group === group).length;
-  const count = (row, group) => (row.readable ? counted.filter((f) => f.group === group && f.sessions.some((e) => e.session === row.meta.index)).length : null);
-  const labels = { A: 'Group A findings (no decision needed)', B: 'Group B findings (decisions for the product manager)' };
-  const benefit = markdownTable(['', ...groups.map((g) => g.name)], GROUPS.map((group) => [labels[group], ...groups.map((g) => benefitText(g.rows.map((r) => count(r, group)), size(group)))]));
-  const bySession = markdownTable(['Session', 'Group A findings', 'Group B findings', 'Followed the skill'], rows.map((r) => [
-    r.meta.index, ...GROUPS.map((group) => orUnread(count(r, group), (n) => (size(group) ? `${n} of ${size(group)}` : 'none in the pool'))),
-    pool.departures.get(r.meta.index) === null ? 'yes' : `no: ${pool.departures.get(r.meta.index)}`,
+// How many of a combination's sessions hold: of the sessions read, with the
+// note when some were not.
+function sessionsText(values) {
+  const read = values.filter((v) => typeof v === 'boolean');
+  return read.length ? `${read.filter(Boolean).length} of ${read.length}${readNote(read, values)}` : 'unread';
+}
+
+const followedText = (steps) => (steps === null ? 'unread' : steps.length ? `no: ${cellText(steps.join('; '))}` : 'yes');
+const suitesText = (failing) => (failing === null ? 'unread' : failing.length ? failing.join(', ') : 'none');
+
+// The benefit table: whether each combination's sessions followed the skill
+// and left every suite passing, then, given the pool's tally, its findings.
+function benefitSection(rows, groups, tally) {
+  const processRows = [['Sessions that followed the skill', 'followed'], ['Sessions with every suite passing', 'passing']]
+    .map(([label, key]) => [label, ...groups.map((g) => sessionsText(g.rows.map((r) => r[key])))]);
+  const notes = ['A session followed the skill when its output file lists no step it did not follow; the session prompt asks for the list. The suites ran on each session\'s changes after the session ended.'];
+  let found = [];
+  if (tally) {
+    const { size, found: foundBy, count } = tally;
+    const togetherText = (g, group) => {
+      if (!g.rows.some((r) => r.readable)) return 'unread';
+      if (!size(group)) return 'none in the pool';
+      const n = foundBy(g.rows, group).length;
+      return outOfPool(String(n), n, size(group));
+    };
+    const labels = { A: 'Group A findings (no decision needed)', B: 'Group B findings (decisions for the product manager)' };
+    found = GROUPS.flatMap((group) => [
+      [`${labels[group]}, average per session`, ...groups.map((g) => benefitText(g.rows.map((r) => count(r, group)), size(group)))],
+      [`${labels[group]}, all sessions together`, ...groups.map((g) => togetherText(g, group))],
+    ]);
+    notes.push('An average cell holds the average count of the group\'s counted findings that the combination\'s sessions found, and an all-sessions cell the count that any of its sessions found, each out of the group\'s counted findings in the pool. A counted finding is neither cosmetic nor wrong. Below 5 counted findings in a group, a cell shows the count alone.');
+    if (groups.length > 1) {
+      const every = (group) => groups.map((g) => foundBy(g.rows, group)).reduce((common, list) => common.filter((f) => list.includes(f))).length;
+      notes.push(`Every combination found ${every('A')} of the ${size('A')} counted Group A findings and ${every('B')} of the ${size('B')} counted Group B findings.`);
+    }
+    notes.push('Every table covers every session.', 'One LLM matched the findings by their text, with no tools, so each count is a judgement.');
+  }
+  return ['## Benefit', '', ...markdownTable(['', ...groups.map((g) => g.name)], [...processRows, ...found]), '', ...notes, ''];
+}
+
+// Whether the pool holds as many findings for a session, in each group the
+// session called them, as the session's counts line reports. Every finding
+// counts here, cosmetic and wrong ones too, since the session reported them.
+function matchText(row, findings) {
+  if (!row.readable || !Number.isFinite(row.a)) return 'unread';
+  const entries = (group) => findings.filter((f) => f.sessions.some((e) => e.session === row.meta.index && e.group === group)).length;
+  const reported = { A: row.a, B: row.b };
+  const off = GROUPS.filter((group) => entries(group) !== reported[group]);
+  return off.length ? `no: ${off.map((group) => `${group} ${entries(group)} in the pool, ${reported[group]} reported`).join('; ')}` : 'yes';
+}
+
+// The findings by session and the pool. Every table holds every session.
+function poolSections(rows, findings, { size, count }) {
+  const bySession = markdownTable(['Session', 'Group A findings', 'Group B findings', 'Pool matches the reported counts'], rows.map((r) => [
+    r.meta.index, ...GROUPS.map((group) => orUnread(count(r, group), (n) => (size(group) ? `${n} of ${size(group)}` : 'none in the pool'))), matchText(r, findings),
   ]));
-  const sorted = [...pool.findings].sort((x, y) => x.group.localeCompare(y.group) || y.sessions.length - x.sessions.length);
+  const sorted = [...findings].sort((x, y) => x.group.localeCompare(y.group) || y.sessions.length - x.sessions.length);
   const status = (f) => (f.wrong ? `no: wrong, ${f.wrong}` : f.cosmetic ? 'no: cosmetic' : 'yes');
   const poolTable = sorted.length ? markdownTable(['#', 'Finding', 'Group', 'Found by (the group each session called it)', 'Counted'],
     sorted.map((f, i) => [i + 1, f.summary, f.group, f.sessions.map((e) => `${e.session} (${e.group})`).join(', '), status(f)])) : [];
-  const total = (test) => pool.findings.filter(test).length;
-  return {
-    benefit: ['## Benefit', '', ...benefit, '',
-      'Each cell holds the average count of the group\'s counted findings that the combination\'s sessions found, out of the group\'s counted findings in the pool. A counted finding is neither cosmetic nor wrong.',
-      'Every table covers every session. A session that did not follow the skill stays in, marked in the findings by session table.',
-      'One LLM matched the findings by their text, with no tools, so each count is a judgement.', ''],
-    pool: ['## Findings by session', '', ...bySession, '', '## Pool', '',
-      `The pool holds ${pool.findings.length} distinct finding${pool.findings.length === 1 ? '' : 's'} from the ${rows.filter((r) => r.readable).length} of ${rows.length} sessions whose findings the comparison read: ${size('A')} Group A and ${size('B')} Group B counted, ${total((f) => f.wrong)} wrong, and ${total((f) => !f.wrong && f.cosmetic)} cosmetic.`,
-      '', ...poolTable, ...(poolTable.length ? [''] : [])],
-  };
+  const total = (test) => findings.filter(test).length;
+  return ['## Findings by session', '', ...bySession, '', '## Pool', '',
+    `The pool holds ${findings.length} distinct finding${findings.length === 1 ? '' : 's'} from the ${rows.filter((r) => r.readable).length} of ${rows.length} sessions whose findings the comparison read: ${size('A')} Group A and ${size('B')} Group B counted, ${total((f) => f.wrong)} wrong, and ${total((f) => !f.wrong && f.cosmetic)} cosmetic.`,
+    '', ...poolTable, ...(poolTable.length ? [''] : [])];
 }
 
 // The name of a combination comes from its first session's model. It shows
@@ -350,19 +449,20 @@ const newInput = (stats) => (Number.isFinite(stats.input) ? stats.input + (stats
 function figures(sessions, reply) {
   const rows = sessions.map(sessionFigures);
   const groups = combinations(rows);
-  const sections = reply === undefined ? { benefit: [], pool: [] } : poolSections(rows, groups, readPool(reply, rows));
+  const findings = reply === undefined ? null : readPool(reply, rows);
+  const tally = findings && tallyOf(findings);
   const cost = markdownTable(['', ...groups.map((g) => g.name)], [
-    ['Time', 'time', (r) => seconds(r.stats)],
-    ['Cost at list prices', 'cost', (r) => r.stats.cost],
+    ['Time, average per session', 'time', (r) => seconds(r.stats)],
+    ['Cost at list prices, average per session', 'cost', (r) => r.stats.cost],
   ].map(([label, measure, value]) => [label, ...groups.map((g) => averageText(g.rows.map(value), measure))]));
-  const sessionRows = rows.map(({ meta, stats, a, b, model, tableRow }) => [
+  const sessionRows = rows.map(({ meta, stats, a, b, steps, failing, model, tableRow }) => [
     meta.index, tableRow.name, model, tableRow.providerName, meta.effort, meta.subagent_effort || 'default',
     orUnread(seconds(stats), (s) => MEASURES.time.text(s, s)), Number.isInteger(stats.num_turns) ? `${stats.num_turns}${capText(stats)}` : 'unread',
     orUnread(stats.cost, MEASURES.cost.text), orUnread(a, (v) => `${v} / ${b}`),
-    number(newInput(stats)), number(stats.output), number(stats.cache_read),
+    number(newInput(stats)), number(stats.output), number(stats.cache_read), suitesText(failing), followedText(steps),
   ]);
-  return ['## Cost', '', ...cost, '', ...sections.benefit, '## Sessions', '', ...markdownTable(['Session', 'Agent', 'LLM', 'Provider', 'Effort', 'Subagent effort', 'Time', 'Turns', 'Cost',
-    'Reported A / B findings', 'New input tokens', 'Output tokens', 'Cache read'], sessionRows), '', ...sections.pool].join('\n');
+  return ['## Cost', '', ...cost, '', ...benefitSection(rows, groups, tally), '## Sessions', '', ...markdownTable(['Session', 'Agent', 'LLM', 'Provider', 'Effort', 'Subagent effort', 'Time', 'Turns', 'Cost',
+    'Reported A / B findings', 'New input tokens', 'Output tokens', 'Cache read', 'Failing suites', 'Followed the skill'], sessionRows), '', ...(findings ? poolSections(rows, findings, tally) : [])].join('\n');
 }
 
 function cut(text) {
@@ -372,20 +472,18 @@ function cut(text) {
 }
 
 function comparePrompt(sessions, skill) {
-  const parts = [fs.readFileSync(path.join(TEMPLATES, 'compare.md'), 'utf8'), '## Skill instructions', '', cut(fs.readFileSync(skillFile(skill), 'utf8')), '',
-    '## Figures', '', figures(sessions)];
+  const parts = [fs.readFileSync(path.join(TEMPLATES, 'compare.md'), 'utf8'), '## Skill instructions', '', cut(fs.readFileSync(skillFile(skill), 'utf8')), ''];
   for (const { meta, path: p } of sessions) {
     const read = (file) => (p ? readText(path.join(p, file)) : null);
     const findings = findingsReadable(read('output.md')) ? 'findings read' : 'findings unread';
-    parts.push(`## Session ${meta.index}: ${meta.agent}, \`${meta.provider}/${meta.llm}\`, effort ${meta.effort}, subagents at ${meta.subagent_effort || 'default'}, ${findings}`, '', '### Output', '',
+    parts.push(`## Session ${meta.index}: ${findings}`, '', '### Output', '',
       cut(read('output.md')), '', '### Changes against main', '', '```diff', cut(read('changes.diff')), '```', '');
   }
   return parts.join('\n');
 }
 
 function planLines(env) {
-  const { matrix, ...rest } = plan(env);
-  return [...Object.entries(rest).map(([key, value]) => `${key}=${value}`), `matrix=${JSON.stringify(matrix)}`, ''].join('\n');
+  return [...Object.entries(plan(env)).map(([key, value]) => `${key}=${typeof value === 'object' ? JSON.stringify(value) : value}`), ''].join('\n');
 }
 
 if (require.main === module) {
@@ -405,4 +503,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { plan, planLines, sessionPrompt, sessionsIn, figures, comparePrompt, findingsOf, findingsReadable, averageText, modelName, sessionModel, RUNS_EACH, PART_BYTES };
+module.exports = { plan, planLines, sessionPrompt, sessionsIn, figures, comparePrompt, findingsOf, findingsReadable, stepsNotFollowed, failingSuites, suiteCommands, averageText, modelName, sessionModel, RUNS_EACH, PART_BYTES };
