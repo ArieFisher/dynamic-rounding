@@ -180,18 +180,6 @@ planted_credential() {
   printf 'token = "gh%s%s"\n' 'p_' '0123456789abcdefghijklmnopqrstuvwxyz'
 }
 
-# The policy lists, read out of the script so the cases track edits to it.
-policy_array() {
-  awk -v name="$1" '
-    $0 ~ "^" name "=\\(" { inside = 1; next }
-    inside && /^\)/       { exit }
-    inside {
-      gsub(/#.*/, ""); gsub(/^[ \t]+|[ \t]+$/, ""); gsub(/^'\''|'\''$/, "")
-      if (length($0)) print
-    }
-  ' "$SCRIPT"
-}
-
 # --------------------------------------------------------------------------
 # Cases
 # --------------------------------------------------------------------------
@@ -359,37 +347,26 @@ cp "$SCRIPT" "$repo/scripts/check-forbidden-files-copy.sh"
 git -C "$repo" add scripts/check-forbidden-files-copy.sh
 assert_blocked 'copy of the script under scripts/ rejected on contents' "$repo" 'scripts/check-forbidden-files-copy.sh' --staged
 
-# A legitimate file under every entry in ALLOWED_DIRS passes, in one run.
+# A file in a new top-level directory is rejected on path.
 scratch_repo repo
-staged=()
-while IFS= read -r dir; do
-  [ -n "$dir" ] || continue
-  mkdir -p "$repo/$dir"
-  printf 'content\n' > "$repo/${dir}sample.md"
-  staged+=("${dir}sample.md")
-done < <(policy_array ALLOWED_DIRS)
-if [ "${#staged[@]}" -eq 0 ]; then
-  record_fail 'allowed directories parsed from policy' 'ALLOWED_DIRS read out of the script is empty'
-else
-  git -C "$repo" add -- "${staged[@]}"
-  assert_passes "legitimate file passes under each of ${#staged[@]} allowed directories" "$repo" --staged
-fi
+mkdir -p "$repo/newdir"
+printf 'content
+' > "$repo/newdir/tool.js"
+git -C "$repo" add -f newdir/tool.js
+assert_blocked 'file in a new top-level directory rejected' "$repo" 'newdir/tool.js' --staged
 
-# Every entry in ALLOWED_FILES passes at its path.
+# A file the root allowlist names by its full path passes, and its neighbor is
+# rejected.
 scratch_repo repo
-staged=()
-while IFS= read -r allowed; do
-  [ -n "$allowed" ] || continue
-  mkdir -p "$repo/$(dirname "$allowed")"
-  printf 'content\n' > "$repo/$allowed"
-  staged+=("$allowed")
-done < <(policy_array ALLOWED_FILES)
-if [ "${#staged[@]}" -eq 0 ]; then
-  record_fail 'allowed files parsed from policy' 'ALLOWED_FILES read out of the script is empty'
-else
-  git -C "$repo" add -f -- "${staged[@]}"
-  assert_passes "allowed file passes for each of ${#staged[@]} entries" "$repo" --staged
-fi
+mkdir -p "$repo/.opencode/plugins"
+printf 'content
+' > "$repo/.opencode/plugins/command-guard.ts"
+git -C "$repo" add .opencode/plugins/command-guard.ts
+assert_passes 'file the root allowlist names passes' "$repo" --staged
+printf 'content
+' > "$repo/.opencode/plugins/other.ts"
+git -C "$repo" add -f .opencode/plugins/other.ts
+assert_blocked 'neighbor of a file the root allowlist names rejected' "$repo" '.opencode/plugins/other.ts' --staged
 
 # Nothing staged is not a failure.
 scratch_repo repo
