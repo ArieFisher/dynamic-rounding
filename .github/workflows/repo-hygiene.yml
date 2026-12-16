@@ -90,5 +90,4 @@ jobs:
         run: node scripts/sprint-controller.js --new-sprint "$BASE_SHA" "$HEAD_SHA"
 
       - name: Audit every tracked file
-        if: github.event_name != 'pull_request'
         run: scripts/check-forbidden-files.sh --tracked

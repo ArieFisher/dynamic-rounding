@@ -19,7 +19,7 @@
 # Modes:
 #   --staged            check what is staged for the next commit (pre-commit hook)
 #   --range BASE HEAD   check files changed between two revisions (CI)
-#   --tracked           audit every file committed in HEAD (CI on main, manual sweep)
+#   --tracked           audit every file committed in HEAD (CI, manual sweep)
 #
 set -uo pipefail
 
