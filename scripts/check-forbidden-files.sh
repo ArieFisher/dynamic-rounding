@@ -14,8 +14,8 @@
 # A fourth rule guards .gitignore itself: a change that removes a pattern line
 # or adds an exception line (one starting with "!") loosens the list. On a pull
 # request it fails unless GITIGNORE_LOOSEN_ALLOWED is "true", which the workflow
-# sets from the gitignore-loosen label. At commit time no label exists, so it
-# compares with the local main and prints a warning.
+# sets from the gitignore-loosen label. At commit time no label exists, so a
+# commit that stages .gitignore gets a warning instead.
 #
 # Modes:
 #   --staged            check what is staged for the next commit (pre-commit hook)
@@ -115,29 +115,32 @@ gitignore_patterns() {
 # empty scratch repository that holds only the copy of .gitignore, so a
 # person's global ignore file and the checkout's own exclude file add no
 # pattern. --no-index matches tracked and force-added paths too. Git exports
-# GIT_DIR and GIT_INDEX_FILE to a hook, and both outrank -C, so they are unset
-# for the scratch repository.
+# GIT_DIR and GIT_INDEX_FILE to a hook, and both outrank -C, so the subshell
+# unsets them for the scratch repository.
 forbidden_paths() {
   local scratch status
   scratch=$(mktemp -d "${TMPDIR:-/tmp}/check-forbidden-files.XXXXXX") || return 2
   printf '%s\n' "$forbidden_patterns" > "$scratch/.gitignore"
-  env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE git init -q "$scratch" \
-    && env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE \
-      git -c core.excludesFile=/dev/null -C "$scratch" check-ignore --no-index --stdin
+  (
+    unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE
+    git init -q "$scratch" \
+      && git -c core.excludesFile=/dev/null -C "$scratch" check-ignore --no-index --stdin
+  )
   status=$?
   rm -rf "$scratch"
   # check-ignore exits 1 when no path matches, and 128 on a fatal error.
   [ "$status" -le 1 ]
 }
 
-# Prints each pattern line of BASE's .gitignore that HEAD's drops, and each
-# exception line HEAD adds, one to a line. A line that only moves is neither.
+# Prints each pattern line of BASE's .gitignore that the forbidden-file patterns
+# under check drop, and each exception line they add, one to a line. A line
+# that only moves is neither.
 loosened_lines() {
   local base_lines head_lines
   base_lines=$(gitignore_patterns "$1" | LC_ALL=C sort -u)
-  head_lines=$(gitignore_patterns "$2" | LC_ALL=C sort -u)
+  head_lines=$(printf '%s\n' "$forbidden_patterns" | LC_ALL=C sort -u)
   LC_ALL=C comm -23 <(printf '%s\n' "$base_lines") <(printf '%s\n' "$head_lines") | sed '/^$/d'
-  LC_ALL=C comm -13 <(printf '%s\n' "$base_lines") <(printf '%s\n' "$head_lines") | grep '^!'
+  LC_ALL=C comm -13 <(printf '%s\n' "$base_lines") <(printf '%s\n' "$head_lines") | grep '^!' || true
 }
 
 loosen_message() {
@@ -192,7 +195,6 @@ repo_root=$(git rev-parse --show-toplevel) || cannot_inspect "not inside a git r
 case ${1:-} in
   --staged)
     rev=""
-    loosen=warn
     loosen_base=main
     entries=$(git -C "$repo_root" diff --cached --name-status --diff-filter=ACMR) \
       || cannot_inspect "git diff --cached failed"
@@ -205,11 +207,7 @@ case ${1:-} in
         || cannot_inspect "revision '$revision' does not resolve to a commit"
     done
     rev=$3
-    loosen=fail
-    # The merge base, not BASE: a line main added after the branch left it is
-    # no removal by the branch.
-    loosen_base=$(git -C "$repo_root" merge-base "$2" "$3") \
-      || cannot_inspect "no merge base of $2 and $3"
+    loosen_base=$2
     entries=$(git -C "$repo_root" diff --name-status --diff-filter=ACMR "$2" "$3") \
       || cannot_inspect "git diff $2 $3 failed"
     label="changed between $2 and $3"
@@ -217,7 +215,7 @@ case ${1:-} in
   --tracked)
     # List HEAD, not the index, because each file's contents are read from HEAD.
     rev="HEAD"
-    loosen=none
+    loosen_base=""
     entries=$(git -C "$repo_root" ls-tree -r --name-only HEAD | awk '{ print "A\t" $0 }') \
       || cannot_inspect "git ls-tree HEAD failed"
     label="tracked in HEAD"
@@ -231,19 +229,26 @@ esac
 forbidden_patterns=$(gitignore_patterns "$rev")
 [ -n "$forbidden_patterns" ] || cannot_inspect "no forbidden-file pattern in .gitignore at '${rev:-the index}'"
 
+# .gitignore is compared only when the change lists it. The comparison starts
+# at the merge base, not at the base tip: a line main added after the branch
+# left it is no removal by the branch. A commit ($rev empty) gets a warning,
+# because a label exists only on a pull request.
 loosen_failed=0
-if [ "$loosen" = warn ]; then
-  if fork=$(git -C "$repo_root" merge-base "$loosen_base" HEAD 2>/dev/null); then
-    loosened=$(loosened_lines "$fork" "$rev")
-    [ -z "$loosened" ] || printf 'Warning: %s\n' "$(loosen_message "$loosened")" >&2
-  else
+case $'\n'"$entries"$'\n' in
+  *$'\t.gitignore\n'*) ;;
+  *) loosen_base="" ;;
+esac
+if [ -n "$loosen_base" ]; then
+  if ! fork=$(git -C "$repo_root" merge-base "$loosen_base" "${rev:-HEAD}" 2>/dev/null); then
+    [ -z "$rev" ] || cannot_inspect "no merge base of $loosen_base and $rev"
     echo "Warning: no merge base of the local $loosen_base and HEAD, so .gitignore was not compared with $loosen_base." >&2
-  fi
-elif [ "$loosen" = fail ]; then
-  loosened=$(loosened_lines "$loosen_base" "$rev")
-  if [ -n "$loosened" ] && [ "${GITIGNORE_LOOSEN_ALLOWED:-}" != true ]; then
-    loosen_message "$loosened" >&2
-    loosen_failed=1
+  elif loosened=$(loosened_lines "$fork") && [ -n "$loosened" ]; then
+    if [ -z "$rev" ]; then
+      printf 'Warning: %s\n' "$(loosen_message "$loosened")" >&2
+    elif [ "${GITIGNORE_LOOSEN_ALLOWED:-}" != true ]; then
+      loosen_message "$loosened" >&2
+      loosen_failed=1
+    fi
   fi
 fi
 

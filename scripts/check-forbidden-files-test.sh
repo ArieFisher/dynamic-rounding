@@ -30,29 +30,30 @@ trap 'rm -rf "$scratch_root"' EXIT
 # Harness
 # --------------------------------------------------------------------------
 
-# A scratch repository holding a copy of the script and of .gitignore at their
-# real paths, plus one seed commit on main so --range has a base to diff
-# against and --staged has a main to compare .gitignore with:
-# scratch_repo VARIABLE.
+# The seed every case starts from: a repository holding a copy of the script
+# and of .gitignore at their real paths, plus one seed commit on main so
+# --range has a base to diff against and --staged has a main to compare
+# .gitignore with. It is built once; each case gets a copy.
+seed="$scratch_root/seed"
+git init -q -b main "$seed" || exit 2
+git -C "$seed" config user.email script-test@example.invalid
+git -C "$seed" config user.name 'script test'
+git -C "$seed" config commit.gpgsign false
+mkdir -p "$seed/scripts" "$seed/docs"
+cp "$SCRIPT" "$seed/scripts/check-forbidden-files.sh"
+cp "$GITIGNORE" "$seed/.gitignore"
+printf '# scratch\n' > "$seed/README.md"
+printf '# design\n' > "$seed/docs/design.md"
+git -C "$seed" add .gitignore README.md docs/design.md scripts/check-forbidden-files.sh
+git -C "$seed" commit -qm seed || exit 2
+
+# A fresh copy of the seed: scratch_repo VARIABLE.
 # The path goes into the named variable rather than to standard output, so the
 # helper runs in the main shell and its exit ends the run.
 scratch_repo() {
   local scratch
   scratch=$(mktemp -d "$scratch_root/XXXXXX") || exit 2
-
-  git init -q -b main "$scratch"
-  git -C "$scratch" config user.email script-test@example.invalid
-  git -C "$scratch" config user.name 'script test'
-  git -C "$scratch" config commit.gpgsign false
-
-  mkdir -p "$scratch/scripts" "$scratch/docs"
-  cp "$SCRIPT" "$scratch/scripts/check-forbidden-files.sh"
-  cp "$GITIGNORE" "$scratch/.gitignore"
-  printf '# scratch\n' > "$scratch/README.md"
-  printf '# design\n' > "$scratch/docs/design.md"
-  git -C "$scratch" add .gitignore README.md docs/design.md scripts/check-forbidden-files.sh
-  git -C "$scratch" commit -qm seed
-
+  cp -a "$seed/." "$scratch/" || exit 2
   printf -v "$1" '%s' "$scratch"
 }
 
@@ -66,9 +67,10 @@ record_fail() {
   failed=$((failed + 1))
 }
 
+# Each caller chooses where standard error goes.
 run_script() {
   local repo=$1; shift
-  ( cd "$repo" && bash scripts/check-forbidden-files.sh "$@" ) 2>&1
+  ( cd "$repo" && bash scripts/check-forbidden-files.sh "$@" )
 }
 
 # assert_blocked NAME REPO OFFENDER [script args...]
@@ -76,7 +78,7 @@ run_script() {
 assert_blocked() {
   local name=$1 repo=$2 offender=$3; shift 3
   local out status
-  out=$(run_script "$repo" "$@")
+  out=$(run_script "$repo" "$@" 2>&1)
   status=$?
 
   if [ "$status" -ne 1 ]; then
@@ -93,7 +95,7 @@ assert_blocked() {
 assert_passes() {
   local name=$1 repo=$2; shift 2
   local out status
-  out=$(run_script "$repo" "$@")
+  out=$(run_script "$repo" "$@" 2>&1)
   status=$?
 
   if [ "$status" -eq 0 ]; then
@@ -108,7 +110,7 @@ assert_passes() {
 assert_prints() {
   local name=$1 repo=$2 expected=$3; shift 3
   local out status
-  out=$( cd "$repo" && bash scripts/check-forbidden-files.sh "$@" 2>/dev/null )
+  out=$(run_script "$repo" "$@" 2>/dev/null)
   status=$?
 
   if [ "$status" -eq 0 ] && [ "$out" = "$expected" ]; then
@@ -123,7 +125,7 @@ assert_prints() {
 assert_warns() {
   local name=$1 repo=$2 warning=$3; shift 3
   local err status
-  err=$( cd "$repo" && bash scripts/check-forbidden-files.sh "$@" 2>&1 >/dev/null )
+  err=$(run_script "$repo" "$@" 2>&1 >/dev/null)
   status=$?
 
   if [ "$status" -ne 0 ]; then
@@ -140,7 +142,7 @@ assert_warns() {
 assert_usage() {
   local name=$1 repo=$2; shift 2
   local status
-  run_script "$repo" "$@" >/dev/null
+  run_script "$repo" "$@" >/dev/null 2>&1
   status=$?
 
   if [ "$status" -eq 2 ]; then
@@ -150,19 +152,26 @@ assert_usage() {
   fi
 }
 
-# Commits .gitignore with one line removed and one line added, and sets base to
-# the commit before and head to the new commit: edit_gitignore REPO OLD NEW.
-# An empty OLD removes nothing; an empty NEW adds nothing.
-edit_gitignore() {
+# Removes the line OLD from .gitignore and appends the lines NEW, then stages
+# it: stage_gitignore REPO OLD NEW. An empty OLD removes nothing; an empty NEW
+# adds nothing.
+stage_gitignore() {
   local repo=$1 old=$2 new=$3
-  base=$(git -C "$repo" rev-parse HEAD)
   if [ -n "$old" ]; then
     grep -vxF -- "$old" "$repo/.gitignore" > "$repo/.gitignore.next"
     mv "$repo/.gitignore.next" "$repo/.gitignore"
   fi
   [ -z "$new" ] || printf '%s\n' "$new" >> "$repo/.gitignore"
-  git -C "$repo" commit -qam 'edit .gitignore'
-  head=$(git -C "$repo" rev-parse HEAD)
+  git -C "$repo" add .gitignore
+}
+
+# Commits stage_gitignore's edit, and sets base to the commit before and head
+# to the new commit: edit_gitignore REPO OLD NEW.
+edit_gitignore() {
+  base=$(git -C "$1" rev-parse HEAD)
+  stage_gitignore "$@"
+  git -C "$1" commit -qm 'edit .gitignore'
+  head=$(git -C "$1" rev-parse HEAD)
 }
 
 # A credential the script must catch, assembled at runtime so this file does not
@@ -244,13 +253,7 @@ scratch_repo repo
 printf 'docs/notes.md\n' >> "$repo/.git/info/exclude"
 printf 'notes\n' > "$repo/docs/notes.md"
 git -C "$repo" add -f docs/notes.md
-out=$( cd "$repo" && GIT_DIR="$repo/.git" bash scripts/check-forbidden-files.sh --staged 2>&1 )
-status=$?
-if [ "$status" -eq 0 ]; then
-  record_pass 'exclude file adds no pattern with GIT_DIR set'
-else
-  record_fail 'exclude file adds no pattern with GIT_DIR set' "script exited $status; output: $out"
-fi
+GIT_DIR="$repo/.git" assert_passes 'exclude file adds no pattern with GIT_DIR set' "$repo" --staged
 
 # No .gitignore stops the script instead of passing.
 scratch_repo repo
@@ -279,20 +282,11 @@ assert_blocked '--range rejects an added exception line' "$repo" '`!docs/private
 # The gitignore-loosen label lets a loosened .gitignore through.
 scratch_repo repo
 edit_gitignore "$repo" '*.pem' '!docs/private/keep.md'
-out=$( cd "$repo" && GITIGNORE_LOOSEN_ALLOWED=true bash scripts/check-forbidden-files.sh --range "$base" "$head" 2>&1 )
-status=$?
-if [ "$status" -eq 0 ]; then
-  record_pass '--range passes a loosened .gitignore under the label'
-else
-  record_fail '--range passes a loosened .gitignore under the label' "script exited $status; output: $out"
-fi
+GITIGNORE_LOOSEN_ALLOWED=true assert_passes '--range passes a loosened .gitignore under the label' "$repo" --range "$base" "$head"
 
 # A moved line, a new pattern line, and a new comment loosen nothing.
 scratch_repo repo
-edit_gitignore "$repo" '*.pem' '*.pem'
-printf '# a comment\n*.bak\n' >> "$repo/.gitignore"
-git -C "$repo" commit -qam 'tighten .gitignore'
-head=$(git -C "$repo" rev-parse HEAD)
+edit_gitignore "$repo" '*.pem' $'*.pem\n# a comment\n*.bak'
 assert_passes '--range passes a moved line and an added pattern line' "$repo" --range "$base" "$head"
 
 # A line main added after the branch left it is no removal by the branch, in a
@@ -309,9 +303,8 @@ git -C "$repo" commit -qam 'tighten .gitignore on main'
 base=$(git -C "$repo" rev-parse HEAD)
 assert_passes '--range passes a branch that predates a line main added' "$repo" --range "$base" "$head"
 git -C "$repo" checkout -q topic
-printf 'more\n' >> "$repo/docs/notes.md"
-git -C "$repo" add docs/notes.md
-err=$( cd "$repo" && bash scripts/check-forbidden-files.sh --staged 2>&1 >/dev/null )
+stage_gitignore "$repo" '' '*.tmp'
+err=$(run_script "$repo" --staged 2>&1 >/dev/null)
 case $err in
   *Warning*) record_fail '--staged gives no warning on a branch that predates a line main added' "standard error: $err" ;;
   *) record_pass '--staged gives no warning on a branch that predates a line main added' ;;
@@ -319,9 +312,7 @@ esac
 
 # At commit time a loosened .gitignore warns and passes.
 scratch_repo repo
-grep -vxF -- '*.pem' "$repo/.gitignore" > "$repo/.gitignore.next"
-mv "$repo/.gitignore.next" "$repo/.gitignore"
-git -C "$repo" add .gitignore
+stage_gitignore "$repo" '*.pem' ''
 assert_warns 'staged removed pattern line warns and passes' "$repo" 'Warning: `.gitignore` forbidden-file patterns were removed or loosened: `*.pem`.' --staged
 
 # A credential in the contents is rejected even where the path and name pass.
