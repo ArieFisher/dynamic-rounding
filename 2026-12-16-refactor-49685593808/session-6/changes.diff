@@ -1,0 +1,183 @@
+diff --git a/chrome-extension/core/ladder.js b/chrome-extension/core/ladder.js
+index bcf6761..b7e373e 100644
+--- a/chrome-extension/core/ladder.js
++++ b/chrome-extension/core/ladder.js
+@@ -2,10 +2,7 @@
+ 
+ /**
+  * The classification ladder: the ordered per-cell rules that determine
+- * whether and how a cell simplifies. classifyTableCell (lib/dr-table) calls
+- * classifyCell for the rounding pass, the lens preview, and the data test,
+- * the Sheets input step calls it for each text cell, and the plugin's text
+- * table step calls it for each markdown table cell.
++ * whether and how a cell simplifies.
+  *
+  * Core layer: reads no page and calls no Chrome. classifyCell takes the
+  * cell's classified text, its row and column, the range expression, parsed
+@@ -40,6 +37,8 @@ function blankRanges(text, ranges) {
+   return blanked.join('');
+ }
+ 
++const readDates = (text) => findDates(text) || [];
++
+ /**
+  * Every date and time in the text. Each reader reads the text with the spans
+  * of the readers before it blanked, so a reader earlier in the list keeps
+@@ -49,7 +48,7 @@ function blankRanges(text, ranges) {
+ function readDatesAndTimes(text) {
+   const isoPairs = findISODateTimes(text);
+   const dateText = blankRanges(text, isoPairs.map(({ date, time }) => ({ start: date.start, end: time.end })));
+-  const dates = findDates(dateText) || [];
++  const dates = readDates(dateText);
+   const times = findClockTimes(blankRanges(dateText, dates));
+   return { isoPairs, dates, times };
+ }
+@@ -76,7 +75,7 @@ function readDatesAndTimesHoldingRanges(text, heldRanges) {
+   const read = readDatesAndTimes(text);
+   const values = valuesRead(read);
+   const heldValues = values.filter(isInHeldRange);
+-  const datesBesideHeld = heldValues.length === 0 ? [] : (findDates(blankRanges(text, heldValues)) || [])
++  const datesBesideHeld = heldValues.length === 0 ? [] : readDates(blankRanges(text, heldValues))
+     .filter((d) => !overlapsMaskedRange(values, d.start, d.end));
+   return {
+     isoPairs: read.isoPairs.map(({ date, time }) => ({ date: mark(date), time: mark(time) })),
+@@ -117,7 +116,7 @@ function dateTimeStretches({ isoPairs, dates, times }, options) {
+ /**
+  * The cell's masked ranges, with the spans of its dates and times: one list,
+  * so a new kind of text whose numbers stay as written is one more source
+- * here, and classifyCell holds every number that overlaps an entry. The
++ * here, and classifyCell holds every number that overlaps a masked range. The
+  * identifier scan reads the text without its superscripts (see classifyCell).
+  */
+ function maskedRanges(text, textWithoutSuperscripts, superscriptRanges, markupRanges, dateTimeSpans) {
+@@ -175,7 +174,7 @@ function isMasked(masked, match) {
+   const end = match.index + match.numStr.length;
+   const exponentAt = match.numStr.search(/[eE]/);
+   const digitsEnd = exponentAt === -1 ? end : match.index + exponentAt;
+-  return masked.some((range) => overlapsMaskedRange([range], match.index, range.isIdentifier ? digitsEnd : end));
++  return masked.some((range) => match.index < range.end && (range.isIdentifier ? digitsEnd : end) > range.start);
+ }
+ 
+ function numberStretch(match, takesPadding) {
+diff --git a/claude-code-plugin/hooks/library.js b/claude-code-plugin/hooks/library.js
+index a3f1e5c..ed4982f 100644
+--- a/claude-code-plugin/hooks/library.js
++++ b/claude-code-plugin/hooks/library.js
+@@ -1506,10 +1506,7 @@ function getIdentifierMaskedRanges(text) {
+ 
+ /**
+  * The classification ladder: the ordered per-cell rules that determine
+- * whether and how a cell simplifies. classifyTableCell (lib/dr-table) calls
+- * classifyCell for the rounding pass, the lens preview, and the data test,
+- * the Sheets input step calls it for each text cell, and the plugin's text
+- * table step calls it for each markdown table cell.
++ * whether and how a cell simplifies.
+  *
+  * Core layer: reads no page and calls no Chrome. classifyCell takes the
+  * cell's classified text, its row and column, the range expression, parsed
+@@ -1544,6 +1541,8 @@ function blankRanges(text, ranges) {
+   return blanked.join('');
+ }
+ 
++const readDates = (text) => findDates(text) || [];
++
+ /**
+  * Every date and time in the text. Each reader reads the text with the spans
+  * of the readers before it blanked, so a reader earlier in the list keeps
+@@ -1553,7 +1552,7 @@ function blankRanges(text, ranges) {
+ function readDatesAndTimes(text) {
+   const isoPairs = findISODateTimes(text);
+   const dateText = blankRanges(text, isoPairs.map(({ date, time }) => ({ start: date.start, end: time.end })));
+-  const dates = findDates(dateText) || [];
++  const dates = readDates(dateText);
+   const times = findClockTimes(blankRanges(dateText, dates));
+   return { isoPairs, dates, times };
+ }
+@@ -1580,7 +1579,7 @@ function readDatesAndTimesHoldingRanges(text, heldRanges) {
+   const read = readDatesAndTimes(text);
+   const values = valuesRead(read);
+   const heldValues = values.filter(isInHeldRange);
+-  const datesBesideHeld = heldValues.length === 0 ? [] : (findDates(blankRanges(text, heldValues)) || [])
++  const datesBesideHeld = heldValues.length === 0 ? [] : readDates(blankRanges(text, heldValues))
+     .filter((d) => !overlapsMaskedRange(values, d.start, d.end));
+   return {
+     isoPairs: read.isoPairs.map(({ date, time }) => ({ date: mark(date), time: mark(time) })),
+@@ -1621,7 +1620,7 @@ function dateTimeStretches({ isoPairs, dates, times }, options) {
+ /**
+  * The cell's masked ranges, with the spans of its dates and times: one list,
+  * so a new kind of text whose numbers stay as written is one more source
+- * here, and classifyCell holds every number that overlaps an entry. The
++ * here, and classifyCell holds every number that overlaps a masked range. The
+  * identifier scan reads the text without its superscripts (see classifyCell).
+  */
+ function maskedRanges(text, textWithoutSuperscripts, superscriptRanges, markupRanges, dateTimeSpans) {
+@@ -1679,7 +1678,7 @@ function isMasked(masked, match) {
+   const end = match.index + match.numStr.length;
+   const exponentAt = match.numStr.search(/[eE]/);
+   const digitsEnd = exponentAt === -1 ? end : match.index + exponentAt;
+-  return masked.some((range) => overlapsMaskedRange([range], match.index, range.isIdentifier ? digitsEnd : end));
++  return masked.some((range) => match.index < range.end && (range.isIdentifier ? digitsEnd : end) > range.start);
+ }
+ 
+ function numberStretch(match, takesPadding) {
+diff --git a/js/round_dynamic.js b/js/round_dynamic.js
+index 9ce1259..a199677 100644
+--- a/js/round_dynamic.js
++++ b/js/round_dynamic.js
+@@ -1512,10 +1512,7 @@ function getIdentifierMaskedRanges(text) {
+ 
+ /**
+  * The classification ladder: the ordered per-cell rules that determine
+- * whether and how a cell simplifies. classifyTableCell (lib/dr-table) calls
+- * classifyCell for the rounding pass, the lens preview, and the data test,
+- * the Sheets input step calls it for each text cell, and the plugin's text
+- * table step calls it for each markdown table cell.
++ * whether and how a cell simplifies.
+  *
+  * Core layer: reads no page and calls no Chrome. classifyCell takes the
+  * cell's classified text, its row and column, the range expression, parsed
+@@ -1550,6 +1547,8 @@ function blankRanges(text, ranges) {
+   return blanked.join('');
+ }
+ 
++const readDates = (text) => findDates(text) || [];
++
+ /**
+  * Every date and time in the text. Each reader reads the text with the spans
+  * of the readers before it blanked, so a reader earlier in the list keeps
+@@ -1559,7 +1558,7 @@ function blankRanges(text, ranges) {
+ function readDatesAndTimes(text) {
+   const isoPairs = findISODateTimes(text);
+   const dateText = blankRanges(text, isoPairs.map(({ date, time }) => ({ start: date.start, end: time.end })));
+-  const dates = findDates(dateText) || [];
++  const dates = readDates(dateText);
+   const times = findClockTimes(blankRanges(dateText, dates));
+   return { isoPairs, dates, times };
+ }
+@@ -1586,7 +1585,7 @@ function readDatesAndTimesHoldingRanges(text, heldRanges) {
+   const read = readDatesAndTimes(text);
+   const values = valuesRead(read);
+   const heldValues = values.filter(isInHeldRange);
+-  const datesBesideHeld = heldValues.length === 0 ? [] : (findDates(blankRanges(text, heldValues)) || [])
++  const datesBesideHeld = heldValues.length === 0 ? [] : readDates(blankRanges(text, heldValues))
+     .filter((d) => !overlapsMaskedRange(values, d.start, d.end));
+   return {
+     isoPairs: read.isoPairs.map(({ date, time }) => ({ date: mark(date), time: mark(time) })),
+@@ -1627,7 +1626,7 @@ function dateTimeStretches({ isoPairs, dates, times }, options) {
+ /**
+  * The cell's masked ranges, with the spans of its dates and times: one list,
+  * so a new kind of text whose numbers stay as written is one more source
+- * here, and classifyCell holds every number that overlaps an entry. The
++ * here, and classifyCell holds every number that overlaps a masked range. The
+  * identifier scan reads the text without its superscripts (see classifyCell).
+  */
+ function maskedRanges(text, textWithoutSuperscripts, superscriptRanges, markupRanges, dateTimeSpans) {
+@@ -1685,7 +1684,7 @@ function isMasked(masked, match) {
+   const end = match.index + match.numStr.length;
+   const exponentAt = match.numStr.search(/[eE]/);
+   const digitsEnd = exponentAt === -1 ? end : match.index + exponentAt;
+-  return masked.some((range) => overlapsMaskedRange([range], match.index, range.isIdentifier ? digitsEnd : end));
++  return masked.some((range) => match.index < range.end && (range.isIdentifier ? digitsEnd : end) > range.start);
+ }
+ 
+ function numberStretch(match, takesPadding) {

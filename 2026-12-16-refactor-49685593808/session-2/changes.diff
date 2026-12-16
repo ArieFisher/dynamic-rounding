@@ -1,0 +1,408 @@
+diff --git a/chrome-extension/core/ladder.js b/chrome-extension/core/ladder.js
+index bcf6761..0a3ed8e 100644
+--- a/chrome-extension/core/ladder.js
++++ b/chrome-extension/core/ladder.js
+@@ -15,7 +15,9 @@
+  * on a page, the markdown adapter in the plugin); whether the cell holds a
+  * superscript; the superscript spans in the classified text
+  * (getSuperscriptRanges); and whether the cell's digits sit in more than one
+- * text piece (from the piece layout). The bare names the ladder calls come
++ * text piece (from the piece layout). A caller with no source for a value
++ * omits it: the Sheets input step omits all four, and the plugin omits the
++ * superscript values. The bare names the ladder calls come
+  * from the core folder's number files, loaded ahead of this file.
+  */
+ 
+@@ -40,6 +42,9 @@ function blankRanges(text, ranges) {
+   return blanked.join('');
+ }
+ 
++// findDates returns null for a text with no dates.
++const datesIn = (text) => findDates(text) || [];
++
+ /**
+  * Every date and time in the text. Each reader reads the text with the spans
+  * of the readers before it blanked, so a reader earlier in the list keeps
+@@ -49,7 +54,7 @@ function blankRanges(text, ranges) {
+ function readDatesAndTimes(text) {
+   const isoPairs = findISODateTimes(text);
+   const dateText = blankRanges(text, isoPairs.map(({ date, time }) => ({ start: date.start, end: time.end })));
+-  const dates = findDates(dateText) || [];
++  const dates = datesIn(dateText);
+   const times = findClockTimes(blankRanges(dateText, dates));
+   return { isoPairs, dates, times };
+ }
+@@ -76,7 +81,7 @@ function readDatesAndTimesHoldingRanges(text, heldRanges) {
+   const read = readDatesAndTimes(text);
+   const values = valuesRead(read);
+   const heldValues = values.filter(isInHeldRange);
+-  const datesBesideHeld = heldValues.length === 0 ? [] : (findDates(blankRanges(text, heldValues)) || [])
++  const datesBesideHeld = heldValues.length === 0 ? [] : datesIn(blankRanges(text, heldValues))
+     .filter((d) => !overlapsMaskedRange(values, d.start, d.end));
+   return {
+     isoPairs: read.isoPairs.map(({ date, time }) => ({ date: mark(date), time: mark(time) })),
+@@ -118,7 +123,7 @@ function dateTimeStretches({ isoPairs, dates, times }, options) {
+  * The cell's masked ranges, with the spans of its dates and times: one list,
+  * so a new kind of text whose numbers stay as written is one more source
+  * here, and classifyCell holds every number that overlaps an entry. The
+- * identifier scan reads the text without its superscripts (see classifyCell).
++ * identifier reader reads the text without its superscripts (see classifyCell).
+  */
+ function maskedRanges(text, textWithoutSuperscripts, superscriptRanges, markupRanges, dateTimeSpans) {
+   return [
+@@ -132,18 +137,19 @@ function maskedRanges(text, textWithoutSuperscripts, superscriptRanges, markupRa
+ }
+ 
+ /**
+- * The numbers of a cell that holds no date or time, read through the
+- * whole-cell shapes first. A cell that is one number (a pure cell, a
+- * bracketed number, or a unit number) gives one match over its digits alone,
+- * so the write-back leaves a sign, a bracket, a currency sign, a percent
+- * sign, a suffix, or a currency code where the page put it.
++ * The numbers of a cell, read through the whole-cell shapes first unless the
++ * cell holds a date, a time, or a superscript. A cell that is one number (a
++ * pure cell, a bracketed number, or a unit number) gives one match over its
++ * digits alone, so the write-back leaves a sign, a bracket, a currency sign, a
++ * percent sign, a suffix, or a currency code where the page put it.
+  */
+-function readNumberCell({ text, trimmedText, hasSuperscript, digitsSpanPieces }) {
+-  // In a cell with a superscript, the classified text holds the base and
+-  // exponent digits joined ("10<sup>12</sup>" reads "1012"), which is not the
+-  // text the page shows. So no whole-cell shape is tested against it, and
+-  // classifyCell masks each superscript span.
+-  if (hasSuperscript) return extractNumbersInText(text);
++function readNumberCell({ text, trimmedText, hasDateOrTime, hasSuperscript, digitsSpanPieces }) {
++  // A cell holding a date or a time is more than one value, so no whole-cell
++  // shape applies to it. In a cell with a superscript, the classified text
++  // holds the base and exponent digits joined ("10<sup>12</sup>" reads
++  // "1012"), which is not the text the page shows. So no whole-cell shape is
++  // tested against it, and classifyCell masks each superscript span.
++  if (hasDateOrTime || hasSuperscript) return extractNumbersInText(text);
+ 
+   // An identifier is not a quantity, so the whole cell stays as written.
+   // Checked before the number reader, which also reads a digit run with a
+@@ -166,7 +172,7 @@ function readNumberCell({ text, trimmedText, hasSuperscript, digitsSpanPieces })
+ // against the match's digits up to its first "E" only. A match holds an "E"
+ // only when toNumber reads the whole cell as one number: in scientific
+ // notation ("1.2E+05", "1.2E−05") the "E" starts the exponent, which is part
+-// of the number, though the identifier scan reads "05" as a leading-zero
++// of the number, though the identifier reader reads "05" as a leading-zero
+ // identifier. Among words and in a cell with a superscript,
+ // extractNumbersInText takes "1.2" and "05" as two numbers, so there "05"
+ // stays an identifier. Every other masked range (a link over the exponent
+@@ -227,9 +233,9 @@ function classifyCell(input, options) {
+   const read = readDatesAndTimesHoldingRanges(textWithoutSuperscripts, [...markupRanges, ...addressRanges]);
+   const dateTimeSpans = valuesRead(read);
+   const masked = maskedRanges(text, textWithoutSuperscripts, superscriptRanges, markupRanges, dateTimeSpans);
+-  const numbers = dateTimeSpans.length > 0
+-    ? extractNumbersInText(text)
+-    : readNumberCell({ text, trimmedText, hasSuperscript, digitsSpanPieces });
++  const numbers = readNumberCell({
++    text, trimmedText, hasDateOrTime: dateTimeSpans.length > 0, hasSuperscript, digitsSpanPieces,
++  });
+   const numberStretches = numbers
+     .filter((m) => !isMasked(masked, m))
+     .filter((m) => !touchesSwitchedOffSign(text, m, options))
+diff --git a/chrome-extension/tests/ladder-tests.js b/chrome-extension/tests/ladder-tests.js
+index 54f279b..df583e7 100644
+--- a/chrome-extension/tests/ladder-tests.js
++++ b/chrome-extension/tests/ladder-tests.js
+@@ -2,63 +2,47 @@
+ 
+ (function classifyCell_outOfRange() {
+   const ranges = [{ colMin: 5, colMax: 10, rowMin: 0, rowMax: 100 }];
+-  eq('classifyCell: "100" outside the range expression holds no stretch',
+-    classifyCell({ text: '100', rowIndex: 1, columnIndex: 0, ranges }, LADDER_OPTS),
+-    { stretches: [] });
+-  eq('classifyCell: "100" inside the range expression holds one number stretch',
+-    classifyCell({ text: '100', rowIndex: 1, columnIndex: 6, ranges }, LADDER_OPTS),
+-    { stretches: [expectedNumberStretch(0, '100', 100)] });
++  eq('classifyCell: "100" holds a number stretch inside the range expression and none outside it',
++    [0, 6].map((columnIndex) => classifyCell({ text: '100', rowIndex: 1, columnIndex, ranges }, LADDER_OPTS)),
++    [{ stretches: [] }, { stretches: [expectedNumberStretch(0, '100', 100)] }]);
+ })();
+ 
+ (function classifyCell_firstRow() {
+-  eq('classifyCell: "100" in the first row holds no stretch when simplifyFirstRow is false',
+-    classifyCell({ text: '100', rowIndex: 0, columnIndex: 1, ranges: null }, LADDER_OPTS),
+-    { stretches: [] });
+-  eq('classifyCell: "100" in the first row holds one number stretch when simplifyFirstRow is true',
+-    classifyCell({ text: '100', rowIndex: 0, columnIndex: 1, ranges: null },
+-      Object.assign({}, LADDER_OPTS, { simplifyFirstRow: true })),
+-    { stretches: [expectedNumberStretch(0, '100', 100)] });
++  eq('classifyCell: "100" in the first row holds a number stretch when simplifyFirstRow is true and none when false',
++    [false, true].map((simplifyFirstRow) => classifyCell({ text: '100', rowIndex: 0, columnIndex: 1, ranges: null },
++      Object.assign({}, LADDER_OPTS, { simplifyFirstRow }))),
++    [{ stretches: [] }, { stretches: [expectedNumberStretch(0, '100', 100)] }]);
+ })();
+ 
+ (function classifyCell_firstColumn() {
+-  eq('classifyCell: "100" in the first column holds no stretch when simplifyFirstColumn is false',
+-    classifyCell({ text: '100', rowIndex: 1, columnIndex: 0, ranges: null }, LADDER_OPTS),
+-    { stretches: [] });
+-  eq('classifyCell: "100" in the first column holds one number stretch when simplifyFirstColumn is true',
+-    classifyCell({ text: '100', rowIndex: 1, columnIndex: 0, ranges: null },
+-      Object.assign({}, LADDER_OPTS, { simplifyFirstColumn: true })),
+-    { stretches: [expectedNumberStretch(0, '100', 100)] });
++  eq('classifyCell: "100" in the first column holds a number stretch when simplifyFirstColumn is true and none when false',
++    [false, true].map((simplifyFirstColumn) => classifyCell({ text: '100', rowIndex: 1, columnIndex: 0, ranges: null },
++      Object.assign({}, LADDER_OPTS, { simplifyFirstColumn }))),
++    [{ stretches: [] }, { stretches: [expectedNumberStretch(0, '100', 100)] }]);
+ })();
+ 
+ (function classifyCell_percent() {
+-  eq('classifyCell: "50%" holds one number stretch over "50" when simplifyMixedPercent is true',
+-    classifyAt('50%', LADDER_OPTS),
+-    { stretches: [expectedNumberStretch(0, '50', 50)] });
+-  eq('classifyCell: "50%" holds no stretch when simplifyMixedPercent is false',
+-    classifyAt('50%',
+-      Object.assign({}, LADDER_OPTS, { simplifyMixedPercent: false })),
+-    { stretches: [] });
++  eq('classifyCell: "50%" holds one number stretch over "50" when simplifyMixedPercent is true and none when false',
++    [true, false].map((simplifyMixedPercent) =>
++      classifyAt('50%', Object.assign({}, LADDER_OPTS, { simplifyMixedPercent }))),
++    [{ stretches: [expectedNumberStretch(0, '50', 50)] }, { stretches: [] }]);
+ })();
+ 
+ (function classifyCell_currency() {
+-  eq('classifyCell: "$100" holds one number stretch over "100" when simplifyMixedCurrency is true',
+-    classifyAt('$100', LADDER_OPTS),
+-    { stretches: [expectedCurrencyStretch(1, '100', 100)] });
+-  eq('classifyCell: "$100" holds no stretch when simplifyMixedCurrency is false',
+-    classifyAt('$100',
+-      LADDER_OPTS_CURRENCY_OFF),
+-    { stretches: [] });
++  eq('classifyCell: "$100" holds one number stretch over "100" when simplifyMixedCurrency is true and none when false',
++    [LADDER_OPTS, LADDER_OPTS_CURRENCY_OFF].map((options) => classifyAt('$100', options)),
++    [{ stretches: [expectedCurrencyStretch(1, '100', 100)] }, { stretches: [] }]);
+ })();
+ 
+ (function classifyCell_unknownExclusionFailsClosed() {
+   // getExclusionReason today only ever returns 'first-row' | 'first-column' |
+-  // null, but classifyCell's ladder must fail
+-  // closed (no stretch) on any other non-null value a future exclusion rule
+-  // returns, instead of silently falling through and simplifying the cell.
+-  // classifyCell calls getExclusionReason as a bare same-scope identifier
+-  // (not through an overridable namespace), so the override has to live in
+-  // its own isolated scope built from the number reader, the number library
+-  // files numberTextCode joins, and the ladder, with a stub getExclusionReason
++  // null, but classifyCell's ladder must fail closed (no stretch) on any other
++  // non-null value a future exclusion rule returns, instead of silently
++  // falling through and simplifying the cell. classifyCell calls
++  // getExclusionReason as a bare same-scope identifier (not through an
++  // overridable namespace), so the override has to live in its own isolated
++  // scope built from the number reader, the number library files
++  // numberTextCode joins, and the ladder, with a stub getExclusionReason
+   // declared after the real one (last declaration of a name wins in the same
+   // scope).
+   const isolatedSrc = readerCode + '\n' + numberTextCode + '\n' +
+diff --git a/claude-code-plugin/hooks/library.js b/claude-code-plugin/hooks/library.js
+index a3f1e5c..3e6208c 100644
+--- a/claude-code-plugin/hooks/library.js
++++ b/claude-code-plugin/hooks/library.js
+@@ -1519,7 +1519,9 @@ function getIdentifierMaskedRanges(text) {
+  * on a page, the markdown adapter in the plugin); whether the cell holds a
+  * superscript; the superscript spans in the classified text
+  * (getSuperscriptRanges); and whether the cell's digits sit in more than one
+- * text piece (from the piece layout). The bare names the ladder calls come
++ * text piece (from the piece layout). A caller with no source for a value
++ * omits it: the Sheets input step omits all four, and the plugin omits the
++ * superscript values. The bare names the ladder calls come
+  * from the core folder's number files, loaded ahead of this file.
+  */
+ 
+@@ -1544,6 +1546,9 @@ function blankRanges(text, ranges) {
+   return blanked.join('');
+ }
+ 
++// findDates returns null for a text with no dates.
++const datesIn = (text) => findDates(text) || [];
++
+ /**
+  * Every date and time in the text. Each reader reads the text with the spans
+  * of the readers before it blanked, so a reader earlier in the list keeps
+@@ -1553,7 +1558,7 @@ function blankRanges(text, ranges) {
+ function readDatesAndTimes(text) {
+   const isoPairs = findISODateTimes(text);
+   const dateText = blankRanges(text, isoPairs.map(({ date, time }) => ({ start: date.start, end: time.end })));
+-  const dates = findDates(dateText) || [];
++  const dates = datesIn(dateText);
+   const times = findClockTimes(blankRanges(dateText, dates));
+   return { isoPairs, dates, times };
+ }
+@@ -1580,7 +1585,7 @@ function readDatesAndTimesHoldingRanges(text, heldRanges) {
+   const read = readDatesAndTimes(text);
+   const values = valuesRead(read);
+   const heldValues = values.filter(isInHeldRange);
+-  const datesBesideHeld = heldValues.length === 0 ? [] : (findDates(blankRanges(text, heldValues)) || [])
++  const datesBesideHeld = heldValues.length === 0 ? [] : datesIn(blankRanges(text, heldValues))
+     .filter((d) => !overlapsMaskedRange(values, d.start, d.end));
+   return {
+     isoPairs: read.isoPairs.map(({ date, time }) => ({ date: mark(date), time: mark(time) })),
+@@ -1622,7 +1627,7 @@ function dateTimeStretches({ isoPairs, dates, times }, options) {
+  * The cell's masked ranges, with the spans of its dates and times: one list,
+  * so a new kind of text whose numbers stay as written is one more source
+  * here, and classifyCell holds every number that overlaps an entry. The
+- * identifier scan reads the text without its superscripts (see classifyCell).
++ * identifier reader reads the text without its superscripts (see classifyCell).
+  */
+ function maskedRanges(text, textWithoutSuperscripts, superscriptRanges, markupRanges, dateTimeSpans) {
+   return [
+@@ -1636,18 +1641,19 @@ function maskedRanges(text, textWithoutSuperscripts, superscriptRanges, markupRa
+ }
+ 
+ /**
+- * The numbers of a cell that holds no date or time, read through the
+- * whole-cell shapes first. A cell that is one number (a pure cell, a
+- * bracketed number, or a unit number) gives one match over its digits alone,
+- * so the write-back leaves a sign, a bracket, a currency sign, a percent
+- * sign, a suffix, or a currency code where the page put it.
++ * The numbers of a cell, read through the whole-cell shapes first unless the
++ * cell holds a date, a time, or a superscript. A cell that is one number (a
++ * pure cell, a bracketed number, or a unit number) gives one match over its
++ * digits alone, so the write-back leaves a sign, a bracket, a currency sign, a
++ * percent sign, a suffix, or a currency code where the page put it.
+  */
+-function readNumberCell({ text, trimmedText, hasSuperscript, digitsSpanPieces }) {
+-  // In a cell with a superscript, the classified text holds the base and
+-  // exponent digits joined ("10<sup>12</sup>" reads "1012"), which is not the
+-  // text the page shows. So no whole-cell shape is tested against it, and
+-  // classifyCell masks each superscript span.
+-  if (hasSuperscript) return extractNumbersInText(text);
++function readNumberCell({ text, trimmedText, hasDateOrTime, hasSuperscript, digitsSpanPieces }) {
++  // A cell holding a date or a time is more than one value, so no whole-cell
++  // shape applies to it. In a cell with a superscript, the classified text
++  // holds the base and exponent digits joined ("10<sup>12</sup>" reads
++  // "1012"), which is not the text the page shows. So no whole-cell shape is
++  // tested against it, and classifyCell masks each superscript span.
++  if (hasDateOrTime || hasSuperscript) return extractNumbersInText(text);
+ 
+   // An identifier is not a quantity, so the whole cell stays as written.
+   // Checked before the number reader, which also reads a digit run with a
+@@ -1670,7 +1676,7 @@ function readNumberCell({ text, trimmedText, hasSuperscript, digitsSpanPieces })
+ // against the match's digits up to its first "E" only. A match holds an "E"
+ // only when toNumber reads the whole cell as one number: in scientific
+ // notation ("1.2E+05", "1.2E−05") the "E" starts the exponent, which is part
+-// of the number, though the identifier scan reads "05" as a leading-zero
++// of the number, though the identifier reader reads "05" as a leading-zero
+ // identifier. Among words and in a cell with a superscript,
+ // extractNumbersInText takes "1.2" and "05" as two numbers, so there "05"
+ // stays an identifier. Every other masked range (a link over the exponent
+@@ -1731,9 +1737,9 @@ function classifyCell(input, options) {
+   const read = readDatesAndTimesHoldingRanges(textWithoutSuperscripts, [...markupRanges, ...addressRanges]);
+   const dateTimeSpans = valuesRead(read);
+   const masked = maskedRanges(text, textWithoutSuperscripts, superscriptRanges, markupRanges, dateTimeSpans);
+-  const numbers = dateTimeSpans.length > 0
+-    ? extractNumbersInText(text)
+-    : readNumberCell({ text, trimmedText, hasSuperscript, digitsSpanPieces });
++  const numbers = readNumberCell({
++    text, trimmedText, hasDateOrTime: dateTimeSpans.length > 0, hasSuperscript, digitsSpanPieces,
++  });
+   const numberStretches = numbers
+     .filter((m) => !isMasked(masked, m))
+     .filter((m) => !touchesSwitchedOffSign(text, m, options))
+diff --git a/js/round_dynamic.js b/js/round_dynamic.js
+index 9ce1259..505a329 100644
+--- a/js/round_dynamic.js
++++ b/js/round_dynamic.js
+@@ -1525,7 +1525,9 @@ function getIdentifierMaskedRanges(text) {
+  * on a page, the markdown adapter in the plugin); whether the cell holds a
+  * superscript; the superscript spans in the classified text
+  * (getSuperscriptRanges); and whether the cell's digits sit in more than one
+- * text piece (from the piece layout). The bare names the ladder calls come
++ * text piece (from the piece layout). A caller with no source for a value
++ * omits it: the Sheets input step omits all four, and the plugin omits the
++ * superscript values. The bare names the ladder calls come
+  * from the core folder's number files, loaded ahead of this file.
+  */
+ 
+@@ -1550,6 +1552,9 @@ function blankRanges(text, ranges) {
+   return blanked.join('');
+ }
+ 
++// findDates returns null for a text with no dates.
++const datesIn = (text) => findDates(text) || [];
++
+ /**
+  * Every date and time in the text. Each reader reads the text with the spans
+  * of the readers before it blanked, so a reader earlier in the list keeps
+@@ -1559,7 +1564,7 @@ function blankRanges(text, ranges) {
+ function readDatesAndTimes(text) {
+   const isoPairs = findISODateTimes(text);
+   const dateText = blankRanges(text, isoPairs.map(({ date, time }) => ({ start: date.start, end: time.end })));
+-  const dates = findDates(dateText) || [];
++  const dates = datesIn(dateText);
+   const times = findClockTimes(blankRanges(dateText, dates));
+   return { isoPairs, dates, times };
+ }
+@@ -1586,7 +1591,7 @@ function readDatesAndTimesHoldingRanges(text, heldRanges) {
+   const read = readDatesAndTimes(text);
+   const values = valuesRead(read);
+   const heldValues = values.filter(isInHeldRange);
+-  const datesBesideHeld = heldValues.length === 0 ? [] : (findDates(blankRanges(text, heldValues)) || [])
++  const datesBesideHeld = heldValues.length === 0 ? [] : datesIn(blankRanges(text, heldValues))
+     .filter((d) => !overlapsMaskedRange(values, d.start, d.end));
+   return {
+     isoPairs: read.isoPairs.map(({ date, time }) => ({ date: mark(date), time: mark(time) })),
+@@ -1628,7 +1633,7 @@ function dateTimeStretches({ isoPairs, dates, times }, options) {
+  * The cell's masked ranges, with the spans of its dates and times: one list,
+  * so a new kind of text whose numbers stay as written is one more source
+  * here, and classifyCell holds every number that overlaps an entry. The
+- * identifier scan reads the text without its superscripts (see classifyCell).
++ * identifier reader reads the text without its superscripts (see classifyCell).
+  */
+ function maskedRanges(text, textWithoutSuperscripts, superscriptRanges, markupRanges, dateTimeSpans) {
+   return [
+@@ -1642,18 +1647,19 @@ function maskedRanges(text, textWithoutSuperscripts, superscriptRanges, markupRa
+ }
+ 
+ /**
+- * The numbers of a cell that holds no date or time, read through the
+- * whole-cell shapes first. A cell that is one number (a pure cell, a
+- * bracketed number, or a unit number) gives one match over its digits alone,
+- * so the write-back leaves a sign, a bracket, a currency sign, a percent
+- * sign, a suffix, or a currency code where the page put it.
++ * The numbers of a cell, read through the whole-cell shapes first unless the
++ * cell holds a date, a time, or a superscript. A cell that is one number (a
++ * pure cell, a bracketed number, or a unit number) gives one match over its
++ * digits alone, so the write-back leaves a sign, a bracket, a currency sign, a
++ * percent sign, a suffix, or a currency code where the page put it.
+  */
+-function readNumberCell({ text, trimmedText, hasSuperscript, digitsSpanPieces }) {
+-  // In a cell with a superscript, the classified text holds the base and
+-  // exponent digits joined ("10<sup>12</sup>" reads "1012"), which is not the
+-  // text the page shows. So no whole-cell shape is tested against it, and
+-  // classifyCell masks each superscript span.
+-  if (hasSuperscript) return extractNumbersInText(text);
++function readNumberCell({ text, trimmedText, hasDateOrTime, hasSuperscript, digitsSpanPieces }) {
++  // A cell holding a date or a time is more than one value, so no whole-cell
++  // shape applies to it. In a cell with a superscript, the classified text
++  // holds the base and exponent digits joined ("10<sup>12</sup>" reads
++  // "1012"), which is not the text the page shows. So no whole-cell shape is
++  // tested against it, and classifyCell masks each superscript span.
++  if (hasDateOrTime || hasSuperscript) return extractNumbersInText(text);
+ 
+   // An identifier is not a quantity, so the whole cell stays as written.
+   // Checked before the number reader, which also reads a digit run with a
+@@ -1676,7 +1682,7 @@ function readNumberCell({ text, trimmedText, hasSuperscript, digitsSpanPieces })
+ // against the match's digits up to its first "E" only. A match holds an "E"
+ // only when toNumber reads the whole cell as one number: in scientific
+ // notation ("1.2E+05", "1.2E−05") the "E" starts the exponent, which is part
+-// of the number, though the identifier scan reads "05" as a leading-zero
++// of the number, though the identifier reader reads "05" as a leading-zero
+ // identifier. Among words and in a cell with a superscript,
+ // extractNumbersInText takes "1.2" and "05" as two numbers, so there "05"
+ // stays an identifier. Every other masked range (a link over the exponent
+@@ -1737,9 +1743,9 @@ function classifyCell(input, options) {
+   const read = readDatesAndTimesHoldingRanges(textWithoutSuperscripts, [...markupRanges, ...addressRanges]);
+   const dateTimeSpans = valuesRead(read);
+   const masked = maskedRanges(text, textWithoutSuperscripts, superscriptRanges, markupRanges, dateTimeSpans);
+-  const numbers = dateTimeSpans.length > 0
+-    ? extractNumbersInText(text)
+-    : readNumberCell({ text, trimmedText, hasSuperscript, digitsSpanPieces });
++  const numbers = readNumberCell({
++    text, trimmedText, hasDateOrTime: dateTimeSpans.length > 0, hasSuperscript, digitsSpanPieces,
++  });
+   const numberStretches = numbers
+     .filter((m) => !isMasked(masked, m))
+     .filter((m) => !touchesSwitchedOffSign(text, m, options))

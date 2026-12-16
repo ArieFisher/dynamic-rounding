@@ -1,0 +1,81 @@
+diff --git a/chrome-extension/core/ladder.js b/chrome-extension/core/ladder.js
+index bcf6761..3a4cd02 100644
+--- a/chrome-extension/core/ladder.js
++++ b/chrome-extension/core/ladder.js
+@@ -22,8 +22,7 @@
+ // A quoted cell stays as written: the quotes mark the text as a direct quote,
+ // not a number to round.
+ function isWholeCellQuoted(trimmedText) {
+-  return trimmedText.startsWith('"') && trimmedText.endsWith('"') &&
+-    (trimmedText.match(/"/g) || []).length === 2;
++  return /^"[^"]*"$/.test(trimmedText);
+ }
+ 
+ /**
+@@ -92,9 +91,9 @@ function readDatesAndTimesHoldingRanges(text, heldRanges) {
+  * with no AM/PM in a cell that holds a clock time with one ("12:45" in
+  * "12:45 - 1:30 PM") are held. A held clock time with an AM/PM still counts
+  * for that last rule.
+- * When an ISO date-time's date changes and its time is held, the date stretch
+- * covers the separator too, and its separator field holds the separator's
+- * span, so the table step writes a space in its place.
++ * When an ISO date-time's date changes and its time stays as written, the
++ * date stretch covers the separator too, and its separator field holds the
++ * separator's span, so the table step writes a space in its place.
+  */
+ function dateTimeStretches({ isoPairs, dates, times }, options) {
+   const isDateChanged = (d) => options.simplifyDates && !d.isHeld && !d.impossible;
+diff --git a/claude-code-plugin/hooks/library.js b/claude-code-plugin/hooks/library.js
+index a3f1e5c..cf6ecfc 100644
+--- a/claude-code-plugin/hooks/library.js
++++ b/claude-code-plugin/hooks/library.js
+@@ -1526,8 +1526,7 @@ function getIdentifierMaskedRanges(text) {
+ // A quoted cell stays as written: the quotes mark the text as a direct quote,
+ // not a number to round.
+ function isWholeCellQuoted(trimmedText) {
+-  return trimmedText.startsWith('"') && trimmedText.endsWith('"') &&
+-    (trimmedText.match(/"/g) || []).length === 2;
++  return /^"[^"]*"$/.test(trimmedText);
+ }
+ 
+ /**
+@@ -1596,9 +1595,9 @@ function readDatesAndTimesHoldingRanges(text, heldRanges) {
+  * with no AM/PM in a cell that holds a clock time with one ("12:45" in
+  * "12:45 - 1:30 PM") are held. A held clock time with an AM/PM still counts
+  * for that last rule.
+- * When an ISO date-time's date changes and its time is held, the date stretch
+- * covers the separator too, and its separator field holds the separator's
+- * span, so the table step writes a space in its place.
++ * When an ISO date-time's date changes and its time stays as written, the
++ * date stretch covers the separator too, and its separator field holds the
++ * separator's span, so the table step writes a space in its place.
+  */
+ function dateTimeStretches({ isoPairs, dates, times }, options) {
+   const isDateChanged = (d) => options.simplifyDates && !d.isHeld && !d.impossible;
+diff --git a/js/round_dynamic.js b/js/round_dynamic.js
+index 9ce1259..0efc47d 100644
+--- a/js/round_dynamic.js
++++ b/js/round_dynamic.js
+@@ -1532,8 +1532,7 @@ function getIdentifierMaskedRanges(text) {
+ // A quoted cell stays as written: the quotes mark the text as a direct quote,
+ // not a number to round.
+ function isWholeCellQuoted(trimmedText) {
+-  return trimmedText.startsWith('"') && trimmedText.endsWith('"') &&
+-    (trimmedText.match(/"/g) || []).length === 2;
++  return /^"[^"]*"$/.test(trimmedText);
+ }
+ 
+ /**
+@@ -1602,9 +1601,9 @@ function readDatesAndTimesHoldingRanges(text, heldRanges) {
+  * with no AM/PM in a cell that holds a clock time with one ("12:45" in
+  * "12:45 - 1:30 PM") are held. A held clock time with an AM/PM still counts
+  * for that last rule.
+- * When an ISO date-time's date changes and its time is held, the date stretch
+- * covers the separator too, and its separator field holds the separator's
+- * span, so the table step writes a space in its place.
++ * When an ISO date-time's date changes and its time stays as written, the
++ * date stretch covers the separator too, and its separator field holds the
++ * separator's span, so the table step writes a space in its place.
+  */
+ function dateTimeStretches({ isoPairs, dates, times }, options) {
+   const isDateChanged = (d) => options.simplifyDates && !d.isHeld && !d.impossible;

@@ -1,0 +1,81 @@
+diff --git a/chrome-extension/core/ladder.js b/chrome-extension/core/ladder.js
+index bcf6761..0b800dd 100644
+--- a/chrome-extension/core/ladder.js
++++ b/chrome-extension/core/ladder.js
+@@ -87,14 +87,14 @@ function readDatesAndTimesHoldingRanges(text, heldRanges) {
+ 
+ /**
+  * The date and time stretches among the values read, each under its own
+- * switch. A value in a markup range or an address, an impossible date or
+- * time, a time that continues a number (see findClockTimes), and a clock time
+- * with no AM/PM in a cell that holds a clock time with one ("12:45" in
+- * "12:45 - 1:30 PM") are held. A held clock time with an AM/PM still counts
+- * for that last rule.
+- * When an ISO date-time's date changes and its time is held, the date stretch
+- * covers the separator too, and its separator field holds the separator's
+- * span, so the table step writes a space in its place.
++ * switch. A value in a markup range or an address (isHeld), an impossible
++ * date or time, a time that continues a number (see findClockTimes), and a
++ * clock time with no AM/PM in a cell that holds a clock time with one ("12:45"
++ * in "12:45 - 1:30 PM") stay as written. A clock time with an AM/PM that stays
++ * as written still counts for that last rule.
++ * When an ISO date-time's date changes and its time stays as written, the
++ * date stretch covers the separator too, and its separator field holds the
++ * separator's span, so the table step writes a space in its place.
+  */
+ function dateTimeStretches({ isoPairs, dates, times }, options) {
+   const isDateChanged = (d) => options.simplifyDates && !d.isHeld && !d.impossible;
+diff --git a/claude-code-plugin/hooks/library.js b/claude-code-plugin/hooks/library.js
+index a3f1e5c..8092663 100644
+--- a/claude-code-plugin/hooks/library.js
++++ b/claude-code-plugin/hooks/library.js
+@@ -1591,14 +1591,14 @@ function readDatesAndTimesHoldingRanges(text, heldRanges) {
+ 
+ /**
+  * The date and time stretches among the values read, each under its own
+- * switch. A value in a markup range or an address, an impossible date or
+- * time, a time that continues a number (see findClockTimes), and a clock time
+- * with no AM/PM in a cell that holds a clock time with one ("12:45" in
+- * "12:45 - 1:30 PM") are held. A held clock time with an AM/PM still counts
+- * for that last rule.
+- * When an ISO date-time's date changes and its time is held, the date stretch
+- * covers the separator too, and its separator field holds the separator's
+- * span, so the table step writes a space in its place.
++ * switch. A value in a markup range or an address (isHeld), an impossible
++ * date or time, a time that continues a number (see findClockTimes), and a
++ * clock time with no AM/PM in a cell that holds a clock time with one ("12:45"
++ * in "12:45 - 1:30 PM") stay as written. A clock time with an AM/PM that stays
++ * as written still counts for that last rule.
++ * When an ISO date-time's date changes and its time stays as written, the
++ * date stretch covers the separator too, and its separator field holds the
++ * separator's span, so the table step writes a space in its place.
+  */
+ function dateTimeStretches({ isoPairs, dates, times }, options) {
+   const isDateChanged = (d) => options.simplifyDates && !d.isHeld && !d.impossible;
+diff --git a/js/round_dynamic.js b/js/round_dynamic.js
+index 9ce1259..f5343cb 100644
+--- a/js/round_dynamic.js
++++ b/js/round_dynamic.js
+@@ -1597,14 +1597,14 @@ function readDatesAndTimesHoldingRanges(text, heldRanges) {
+ 
+ /**
+  * The date and time stretches among the values read, each under its own
+- * switch. A value in a markup range or an address, an impossible date or
+- * time, a time that continues a number (see findClockTimes), and a clock time
+- * with no AM/PM in a cell that holds a clock time with one ("12:45" in
+- * "12:45 - 1:30 PM") are held. A held clock time with an AM/PM still counts
+- * for that last rule.
+- * When an ISO date-time's date changes and its time is held, the date stretch
+- * covers the separator too, and its separator field holds the separator's
+- * span, so the table step writes a space in its place.
++ * switch. A value in a markup range or an address (isHeld), an impossible
++ * date or time, a time that continues a number (see findClockTimes), and a
++ * clock time with no AM/PM in a cell that holds a clock time with one ("12:45"
++ * in "12:45 - 1:30 PM") stay as written. A clock time with an AM/PM that stays
++ * as written still counts for that last rule.
++ * When an ISO date-time's date changes and its time stays as written, the
++ * date stretch covers the separator too, and its separator field holds the
++ * separator's span, so the table step writes a space in its place.
+  */
+ function dateTimeStretches({ isoPairs, dates, times }, options) {
+   const isDateChanged = (d) => options.simplifyDates && !d.isHeld && !d.impossible;

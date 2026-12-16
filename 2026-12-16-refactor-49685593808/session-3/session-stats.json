@@ -1,0 +1,1 @@
+{"subtype":"success","num_turns":20,"duration_ms":270786,"models":["claude-sonnet-5-5"],"model":"claude-sonnet-5-5","effort":"high","input":92,"output":21782,"cache_read":3109341,"cache_write":307504,"cost":1.3271235999999997}
