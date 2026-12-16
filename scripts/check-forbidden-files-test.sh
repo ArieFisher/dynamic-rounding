@@ -302,6 +302,14 @@ case $err in
   *) record_pass '--staged gives no warning on a branch that predates a line main added' ;;
 esac
 
+# A .gitignore change that forbids a file the change does not touch blocks that
+# file, at commit time and in a range.
+scratch_repo repo
+stage_gitignore "$repo" '!/docs/' ''
+assert_blocked 'staged .gitignore change blocks an untouched file it forbids' "$repo" 'docs/design.md' --staged
+git -C "$repo" commit -qm 'drop docs from the root allowlist'
+GITIGNORE_LOOSEN_ALLOWED=true assert_blocked '--range .gitignore change blocks an untouched file it forbids' "$repo" 'docs/design.md' --range HEAD~1 HEAD
+
 # At commit time a loosened .gitignore warns and passes.
 scratch_repo repo
 stage_gitignore "$repo" '*.pem' ''

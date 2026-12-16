@@ -8,7 +8,9 @@
 #
 # The forbidden-file patterns are the lines of .gitignore, read at the revision
 # under check. Git skips an ignored file on a plain add, but a forced add stages
-# it anyway; this script blocks it.
+# it anyway; this script blocks it. A change to .gitignore can forbid a file
+# the change does not touch, so when --staged or --range lists .gitignore, the
+# script checks every file at the revision under check.
 #
 # A third rule guards .gitignore itself: a change that removes a pattern line
 # or adds an exception line (one starting with "!") loosens the list. On a pull
@@ -19,7 +21,7 @@
 # Modes:
 #   --staged            check what is staged for the next commit (pre-commit hook)
 #   --range BASE HEAD   check files changed between two revisions (CI)
-#   --tracked           audit every file committed in HEAD (CI, manual sweep)
+#   --tracked           audit every file committed in HEAD (CI on main, manual sweep)
 #
 set -uo pipefail
 
@@ -124,6 +126,15 @@ check_file() {
   fi
 }
 
+# Every file at a revision, one to a line ("" for the index).
+all_files() {
+  if [ -z "$1" ]; then
+    git -C "$repo_root" ls-files
+  else
+    git -C "$repo_root" ls-tree -r --name-only "$1"
+  fi
+}
+
 # --------------------------------------------------------------------------
 # Entry
 # --------------------------------------------------------------------------
@@ -157,8 +168,7 @@ case ${1:-} in
     # List HEAD, not the index, because each file's contents are read from HEAD.
     rev="HEAD"
     loosen_base=""
-    entries=$(git -C "$repo_root" ls-tree -r --name-only HEAD) \
-      || cannot_inspect "git ls-tree HEAD failed"
+    entries=$(all_files HEAD) || cannot_inspect "git ls-tree HEAD failed"
     label="tracked in HEAD"
     ;;
   *)
@@ -175,8 +185,9 @@ forbidden_patterns=$(gitignore_patterns "$rev")
 # left it is no removal by the branch. A commit ($rev empty) gets a warning,
 # because a label exists only on a pull request.
 loosen_failed=0
+gitignore_changed=""
 case $'\n'"$entries"$'\n' in
-  *$'\n.gitignore\n'*) ;;
+  *$'\n.gitignore\n'*) [ "$1" = --tracked ] || gitignore_changed=1 ;;
   *) loosen_base="" ;;
 esac
 if [ -n "$loosen_base" ]; then
@@ -191,6 +202,10 @@ if [ -n "$loosen_base" ]; then
       loosen_failed=1
     fi
   fi
+fi
+
+if [ -n "$gitignore_changed" ]; then
+  entries=$(all_files "$rev") || cannot_inspect "cannot list the files at '${rev:-the index}'"
 fi
 
 if [ -z "$entries" ]; then
