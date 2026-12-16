@@ -87,7 +87,7 @@ Always adopt the newest release of an action, tool, or runtime. Read its breakin
 
 ### Adding files
 
-This repository is public. Stage a file only if it serves someone using or building DynamicRounding, never a local toolchain report, agent scan, session journal, or scratch note. The [file check](CONTRIBUTING.md#file-check) enforces some of these rules.
+This repository is public. Stage a file only if it serves someone using or building DynamicRounding, never a local toolchain report, agent scan, session journal, or scratch note. The [CI forbidden-file script](CONTRIBUTING.md#ci-forbidden-file-script) enforces some of these rules.
 
 - **Stage by name:** Never run `git add .` or `git add -A`.
 - **Use the scratch folder:** Write drafts and working files to `docs/private/scratch/<YYYY-MM-DD>-<label>/` in the main checkout, even from a worktree, so removing the worktree does not delete them. `docs/private/` is git-ignored. Ask before deleting an old scratch folder.

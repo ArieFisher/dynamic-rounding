@@ -6,5 +6,5 @@
 set -uo pipefail
 
 repo=$(git rev-parse --show-toplevel)
-"$repo/scripts/check-files.sh" --staged || exit 1
+"$repo/scripts/check-forbidden-files.sh" --staged || exit 1
 exec "$repo/scripts/check-vocab.sh" --staged
