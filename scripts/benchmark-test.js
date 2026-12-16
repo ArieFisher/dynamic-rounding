@@ -213,14 +213,15 @@ const writeSession = (meta, output) => {
   fs.writeFileSync(path.join(reportDir, `session-${meta.index}`, 'meta.json'), JSON.stringify(meta));
   fs.writeFileSync(path.join(reportDir, `session-${meta.index}`, 'output.md'), output);
 };
-const reportMatrix = [session(1, 'claude', 'high'), session(2, 'claude', 'high'), session(3, 'opencode')];
+const reportMatrix = [session(1, 'claude', 'high'), session(2, 'claude', 'high'), session(3, 'opencode'), session(4, 'opencode')];
 writeSession(reportMatrix[0], '## Findings\n- x.js:1 [A]\n- x.js:5 [A]\n- x.js:9 [B]\nFindings: A 2, B 1');
 writeSession(reportMatrix[1], '## Findings\n- x.js:1 [B]\n- y.js:3 [A]\nFindings: A 1, B 1');
 writeSession(reportMatrix[2], 'The run failed.');
+writeSession(reportMatrix[3], '## Findings\n- x.js:9 [B]\nFindings: A 0, B 1');
 const pool = {
   findings: [
-    { summary: 'x.js:1 | split the ranges once', group: 'A', cosmetic: false, wrong: null, sessions: [{ session: 2, group: 'B' }, { session: 1, group: 'A' }] },
-    { summary: 'x.js:9 rename\nchoice', group: 'B', cosmetic: false, wrong: null, sessions: [{ session: 1, group: 'B' }] },
+    { summary: 'x.js:1 | split the ranges once', group: 'A', cosmetic: false, wrong: null, sessions: [{ session: 2, group: 'B' }, { session: 3, group: 'A' }, { session: 1, group: 'A' }] },
+    { summary: 'x.js:9 rename\nchoice', group: 'B', cosmetic: false, wrong: null, sessions: [{ session: 4, group: 'B' }, { session: 1, group: 'B' }] },
     { summary: 'y.js:3 rewrap a comment', group: 'A', cosmetic: true, wrong: null, sessions: [{ session: 2, group: 'A' }] },
     { summary: 'x.js:5 drop the guard', group: 'A', cosmetic: false, wrong: 'The guard is reached by every cell.', sessions: [{ session: 1, group: 'A' }] },
     { summary: 'z.js:2 only an unread session', group: 'A', cosmetic: false, wrong: null, sessions: [{ session: 3, group: 'A' }] },
@@ -229,6 +230,7 @@ const pool = {
     { session: 1, followed: false, departure: 'skipped the re-review of its last commit' },
     { session: 2, followed: true, departure: null },
     { session: 3, followed: true, departure: null },
+    { session: 4, followed: true, departure: null },
   ],
 };
 const fencedReply = (data) => `Here is the pool.\n\n\`\`\`json\n${JSON.stringify(data, null, 2)}\n\`\`\`\n`;
@@ -236,43 +238,63 @@ const reportSessions = sessionsIn(reportDir, reportMatrix);
 const report = figures(reportSessions, fencedReply(pool)).split('\n');
 const section = (lines, from, to) => lines.slice(lines.indexOf(from), to ? lines.indexOf(to) : undefined);
 const reportHeader = `|  | Claude Code · ${shown('claude').model} (${shown('claude').provider}) · high | ${opencodeRow} |`;
-expectEqual('report benefit: counted findings alone, each group out of its own counted findings in the pool, an unread session left out', section(report, '## Benefit', '## Sessions'), [
+expectEqual('report benefit: counted findings alone, each group out of its own counted findings in the pool, an unread session left out and counted', section(report, '## Benefit', '## Sessions'), [
   '## Benefit', '', reportHeader, '| --- | --- | --- |',
-  '| Group A findings (no decision needed) | 1 of 1 (100%) | unread |',
-  '| Group B findings (decisions for the product manager) | 0.5 of 1 (50%) | unread |',
+  '| Group A findings (no decision needed) | 1 of 1 (100%) | 0 of 1 (0%; 1 of 2 sessions read) |',
+  '| Group B findings (decisions for the product manager) | 0.5 of 1 (50%) | 1 of 1 (100%; 1 of 2 sessions read) |',
   '',
   'Each cell holds the average count of the group\'s counted findings that the combination\'s sessions found, out of the group\'s counted findings in the pool. A counted finding is neither cosmetic nor wrong.',
   'Every table covers every session. A session that did not follow the skill stays in, marked in the findings by session table.',
   'One LLM matched the findings by their text, with no tools, so each count is a judgement.',
   '',
 ]);
-expectEqual('report findings by session and pool: every session, a departure marked, the pool sorted by group then sessions, cells on one line with pipes escaped',
+expectEqual('report findings by session and pool: every session, a departure marked, an unread session dropped from a finding, the pool sorted by group then sessions, cells on one line with pipes escaped',
   section(report, '## Findings by session'), [
     '## Findings by session', '',
     '| Session | Group A findings | Group B findings | Followed the skill |', '| --- | --- | --- | --- |',
     '| 1 | 1 of 1 | 1 of 1 | no: skipped the re-review of its last commit |',
     '| 2 | 1 of 1 | 0 of 1 | yes |',
     '| 3 | unread | unread | yes |',
+    '| 4 | 0 of 1 | 1 of 1 | yes |',
     '', '## Pool', '',
-    'The pool holds 4 distinct findings from the 2 of 3 sessions whose findings were read: 1 Group A and 1 Group B counted, 1 wrong, and 1 cosmetic.',
+    'The pool holds 4 distinct findings from the 3 of 4 sessions whose findings the comparison read: 1 Group A and 1 Group B counted, 1 wrong, and 1 cosmetic.',
     '',
     '| # | Finding | Group | Found by (the group each session called it) | Counted |', '| --- | --- | --- | --- | --- |',
     '| 1 | x.js:1 \\| split the ranges once | A | 1 (A), 2 (B) | yes |',
     '| 2 | y.js:3 rewrap a comment | A | 2 (A) | no: cosmetic |',
     '| 3 | x.js:5 drop the guard | A | 1 (A) | no: wrong, The guard is reached by every cell. |',
-    '| 4 | x.js:9 rename choice | B | 1 (B) | yes |',
+    '| 4 | x.js:9 rename choice | B | 1 (B), 4 (B) | yes |',
     '',
   ]);
 expectEqual('report: the figures sections around the pool sections, in order',
   ['## Cost', '## Benefit', '## Sessions', '## Findings by session', '## Pool'].map((heading) => report.indexOf(heading)).every((at, i, all) => at >= 0 && (i === 0 || at > all[i - 1])), true);
 expectEqual('report from a reply that is bare JSON: the same report', figures(reportSessions, JSON.stringify(pool)), report.join('\n'));
+expectEqual('report from a reply with Windows line endings: the same report', figures(reportSessions, fencedReply(pool).replace(/\n/g, '\r\n')), report.join('\n'));
+const onePool = { findings: [pool.findings[1]], sessions: pool.sessions };
+expectEqual('report with one finding and an empty Group A: none in the pool for the group, the finding singular', [
+  section(figures(reportSessions, fencedReply(onePool)).split('\n'), '## Findings by session', '## Pool')[4],
+  figures(reportSessions, fencedReply(onePool)).split('\n').find((line) => line.startsWith('The pool holds')),
+], ['| 1 | none in the pool | 1 of 1 | no: skipped the re-review of its last commit |',
+  'The pool holds 1 distinct finding from the 3 of 4 sessions whose findings the comparison read: 0 Group A and 1 Group B counted, 0 wrong, and 0 cosmetic.']);
+const unreadDir = fs.mkdtempSync(path.join(os.tmpdir(), 'benchmark-unread-'));
+fs.mkdirSync(path.join(unreadDir, 'session-1'));
+fs.writeFileSync(path.join(unreadDir, 'session-1', 'meta.json'), JSON.stringify(reportMatrix[0]));
+expectEqual('report with no session read: benefit unread', section(figures(sessionsIn(unreadDir, [reportMatrix[0]]),
+  fencedReply({ findings: [], sessions: [{ session: 1, followed: true, departure: null }] })).split('\n'), '## Benefit', '## Sessions').slice(4, 6),
+['| Group A findings (no decision needed) | unread |', '| Group B findings (decisions for the product manager) | unread |']);
+fs.rmSync(unreadDir, { recursive: true });
+const reportPrompt = comparePrompt(reportSessions, 'refactor');
+expectEqual('comparison prompt: each session heading holds its runs input and whether its findings are read', [
+  reportPrompt.includes(`## Session 1: claude, \`${coding('claude').provider}/${coding('claude').llm}\`, effort high, findings read`),
+  reportPrompt.includes(`## Session 3: opencode, \`${coding('opencode').provider}/${coding('opencode').llm}\`, effort ${coding('opencode').effort}, findings unread`),
+], [true, true]);
 const noFindings = { findings: [], sessions: pool.sessions };
 expectEqual('report with an empty pool: benefit none in the pool, no pool table', [
   section(figures(reportSessions, fencedReply(noFindings)).split('\n'), '## Benefit', '## Sessions').slice(4, 6),
   figures(reportSessions, fencedReply(noFindings)).split('\n').slice(-3),
 ], [
   ['| Group A findings (no decision needed) | none in the pool | none in the pool |', '| Group B findings (decisions for the product manager) | none in the pool | none in the pool |'],
-  ['', 'The pool holds 0 distinct findings from the 2 of 3 sessions whose findings were read: 0 Group A and 0 Group B counted, 0 wrong, and 0 cosmetic.', ''],
+  ['', 'The pool holds 0 distinct findings from the 3 of 4 sessions whose findings the comparison read: 0 Group A and 0 Group B counted, 0 wrong, and 0 cosmetic.', ''],
 ]);
 
 // Each row: the reply, which the report cannot read.

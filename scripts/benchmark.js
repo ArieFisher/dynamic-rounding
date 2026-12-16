@@ -172,9 +172,9 @@ function findingsOf(output) {
 // second and a longer one to a tenth of a minute, a cost to the cent, a count
 // of findings to a tenth. The average rounds to the nearest step, and a value
 // halfway between two steps rounds down. The steps are this fine so that a gap
-// between two combinations keeps its size: steps of 30 seconds and 50 cents
-// showed average costs of $1.44 and $2.17, a gap of 51%, as $1.50 and $2.00,
-// a gap of 33%, in the benchmark of 2026-12-16.
+// between two combinations keeps its size: under steps of 30 seconds and 50
+// cents, the benchmark of 2026-12-16 showed average costs of $1.43 and $2.17,
+// a gap of 52%, as $1.50 and $2.00, a gap of 33%.
 const minutesText = (seconds) => `${Math.round((seconds / 60) * 100) / 100} min`;
 const MEASURES = {
   time: { step: (s) => (s < 60 ? 1 : 6), text: (s, mean) => (mean < 60 ? `${Math.round(s)} s` : minutesText(s)) },
@@ -208,8 +208,9 @@ const sessionModel = (stats, meta) => modelName(mainModel(stats) || meta.llm);
 
 // Whether the comparison reads a session's findings lines: its output file
 // holds the findings heading, and the cut the comparison prompt makes falls
-// after the findings section. The failed line leaves them unread, as it
-// leaves the session's own counts.
+// after the findings section. The script counts a session with the failed
+// line as unread, as it counts the session's own counts as unread. The
+// comparison prompt marks each session read or unread from this one rule.
 function findingsReadable(output) {
   if (output === null || FAILED_LINE.test(output)) return false;
   const shown = cut(output);
@@ -233,13 +234,13 @@ const cellText = (text) => text.replace(/\s+/g, ' ').trim().replace(/\|/g, '\\|'
 const nonEmpty = (text) => typeof text === 'string' && text.trim() !== '';
 
 // The pool in the comparison reply, in the shape .github/benchmark/compare.md
-// asks for, checked against the benchmark's sessions. A finding keeps only the
-// sessions whose findings lines the comparison reads, and leaves the pool when
-// it keeps none. Fails on a reply with no JSON, a field of the wrong kind, a
+// asks for, checked against the benchmark's sessions. The script drops each
+// session whose findings are unread from a finding, and drops a finding with
+// no session left. Fails on a reply with no JSON, a field of the wrong kind, a
 // session the benchmark does not hold, or a sessions list that leaves a
 // session out or names one twice.
 function readPool(reply, rows) {
-  const fenced = /```json[ \t]*\n([\s\S]*?)\n```/.exec(reply);
+  const fenced = /```json[ \t]*\r?\n([\s\S]*?)\r?\n```/.exec(reply);
   let data;
   try {
     data = JSON.parse(fenced ? fenced[1] : reply.trim());
@@ -273,12 +274,12 @@ function readPool(reply, rows) {
 // group's counted findings its sessions found, out of the group's counted
 // findings in the pool, and that share.
 function benefitText(values, size) {
-  if (!size) return 'none in the pool';
   const read = values.filter(Number.isFinite);
   if (!read.length) return 'unread';
+  if (!size) return 'none in the pool';
   const mean = read.reduce((total, v) => total + v, 0) / read.length;
-  const text = `${averageText(read, 'count')} of ${size} (${Math.round((mean / size) * 100)}%)`;
-  return read.length < values.length ? `${text}, ${read.length} of ${values.length} sessions read` : text;
+  const readText = read.length < values.length ? `; ${read.length} of ${values.length} sessions read` : '';
+  return `${averageText(read, 'count')} of ${size} (${Math.round((mean / size) * 100)}%${readText})`;
 }
 
 // The benefit table, the findings by session, and the pool. Only a counted
@@ -291,7 +292,7 @@ function poolSections(rows, groups, pool) {
   const labels = { A: 'Group A findings (no decision needed)', B: 'Group B findings (decisions for the product manager)' };
   const benefit = markdownTable(['', ...groups.map((g) => g.name)], GROUPS.map((group) => [labels[group], ...groups.map((g) => benefitText(g.rows.map((r) => count(r, group)), size(group)))]));
   const bySession = markdownTable(['Session', 'Group A findings', 'Group B findings', 'Followed the skill'], rows.map((r) => [
-    r.meta.index, ...GROUPS.map((group) => orUnread(count(r, group), (n) => `${n} of ${size(group)}`)),
+    r.meta.index, ...GROUPS.map((group) => orUnread(count(r, group), (n) => (size(group) ? `${n} of ${size(group)}` : 'none in the pool'))),
     pool.departures.get(r.meta.index) === null ? 'yes' : `no: ${pool.departures.get(r.meta.index)}`,
   ]));
   const sorted = [...pool.findings].sort((x, y) => x.group.localeCompare(y.group) || y.sessions.length - x.sessions.length);
@@ -305,7 +306,7 @@ function poolSections(rows, groups, pool) {
       'Every table covers every session. A session that did not follow the skill stays in, marked in the findings by session table.',
       'One LLM matched the findings by their text, with no tools, so each count is a judgement.', ''],
     pool: ['## Findings by session', '', ...bySession, '', '## Pool', '',
-      `The pool holds ${pool.findings.length} distinct findings from the ${rows.filter((r) => r.readable).length} of ${rows.length} sessions whose findings were read: ${size('A')} Group A and ${size('B')} Group B counted, ${total((f) => f.wrong)} wrong, and ${total((f) => !f.wrong && f.cosmetic)} cosmetic.`,
+      `The pool holds ${pool.findings.length} distinct finding${pool.findings.length === 1 ? '' : 's'} from the ${rows.filter((r) => r.readable).length} of ${rows.length} sessions whose findings the comparison read: ${size('A')} Group A and ${size('B')} Group B counted, ${total((f) => f.wrong)} wrong, and ${total((f) => !f.wrong && f.cosmetic)} cosmetic.`,
       '', ...poolTable, ...(poolTable.length ? [''] : [])],
   };
 }
@@ -375,7 +376,8 @@ function comparePrompt(sessions, skill) {
     '## Figures', '', figures(sessions)];
   for (const { meta, path: p } of sessions) {
     const read = (file) => (p ? readText(path.join(p, file)) : null);
-    parts.push(`## Session ${meta.index}: ${meta.agent}, \`${meta.provider}/${meta.llm}\``, '', '### Output', '',
+    const findings = findingsReadable(read('output.md')) ? 'findings read' : 'findings unread';
+    parts.push(`## Session ${meta.index}: ${meta.agent}, \`${meta.provider}/${meta.llm}\`, effort ${meta.effort}, ${findings}`, '', '### Output', '',
       cut(read('output.md')), '', '### Changes against main', '', '```diff', cut(read('changes.diff')), '```', '');
   }
   return parts.join('\n');
