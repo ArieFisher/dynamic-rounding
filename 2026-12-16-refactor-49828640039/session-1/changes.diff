@@ -1,0 +1,597 @@
+diff --git a/chrome-extension/core/identifiers.js b/chrome-extension/core/identifiers.js
+index 3499233..627651f 100644
+--- a/chrome-extension/core/identifiers.js
++++ b/chrome-extension/core/identifiers.js
+@@ -306,6 +306,13 @@ function matchIdentifierShape(text, digitsSpanPieces = false) {
+   return identifier ? identifier.name : null;
+ }
+ 
++// Whether a cell's digits sit in more than one of its text pieces. Then
++// matchIdentifierShape does not count the cell's digit groups as one
++// identifier.
++function digitsInSeveralPieces(pieces) {
++  return pieces.filter((piece) => /\d/.test(piece)).length > 1;
++}
++
+ const ADDRESS_SHAPES = IDENTIFIER_SHAPES.filter((shape) => shape.name === 'address');
+ 
+ // The {start, end} of every address in text, read from that one shape alone:
+diff --git a/chrome-extension/core/ladder.js b/chrome-extension/core/ladder.js
+index bcf6761..0fe73ff 100644
+--- a/chrome-extension/core/ladder.js
++++ b/chrome-extension/core/ladder.js
+@@ -3,20 +3,12 @@
+ /**
+  * The classification ladder: the ordered per-cell rules that determine
+  * whether and how a cell simplifies. classifyTableCell (lib/dr-table) calls
+- * classifyCell for the rounding pass, the lens preview, and the data test,
+- * the Sheets input step calls it for each text cell, and the plugin's text
+- * table step calls it for each markdown table cell.
++ * classifyCell for the one simplification pass and the data test, the Sheets
++ * input step calls it for each text cell, and the plugin's text table step
++ * calls it for each markdown table cell.
+  *
+- * Core layer: reads no page and calls no Chrome. classifyCell takes the
+- * cell's classified text, its row and column, the range expression, parsed
+- * once per table, and the simplification options, and returns its
+- * classification as data. Four more values come from the cell's source, and
+- * the caller derives them: the markup ranges (getMarkupRanges in lib/dr-table
+- * on a page, the markdown adapter in the plugin); whether the cell holds a
+- * superscript; the superscript spans in the classified text
+- * (getSuperscriptRanges); and whether the cell's digits sit in more than one
+- * text piece (from the piece layout). The bare names the ladder calls come
+- * from the core folder's number files, loaded ahead of this file.
++ * Core layer: reads no page and calls no Chrome. The bare names the ladder
++ * calls come from the core files loaded ahead of this file.
+  */
+ 
+ // A quoted cell stays as written: the quotes mark the text as a direct quote,
+@@ -117,8 +109,9 @@ function dateTimeStretches({ isoPairs, dates, times }, options) {
+ /**
+  * The cell's masked ranges, with the spans of its dates and times: one list,
+  * so a new kind of text whose numbers stay as written is one more source
+- * here, and classifyCell holds every number that overlaps an entry. The
+- * identifier scan reads the text without its superscripts (see classifyCell).
++ * here, and classifyCell keeps as written every number that overlaps one of
++ * them. The identifier scan reads the text without its superscripts (see
++ * classifyCell).
+  */
+ function maskedRanges(text, textWithoutSuperscripts, superscriptRanges, markupRanges, dateTimeSpans) {
+   return [
+@@ -138,7 +131,7 @@ function maskedRanges(text, textWithoutSuperscripts, superscriptRanges, markupRa
+  * so the write-back leaves a sign, a bracket, a currency sign, a percent
+  * sign, a suffix, or a currency code where the page put it.
+  */
+-function readNumberCell({ text, trimmedText, hasSuperscript, digitsSpanPieces }) {
++function readNumberCell({ text, hasSuperscript, digitsSpanPieces }) {
+   // In a cell with a superscript, the classified text holds the base and
+   // exponent digits joined ("10<sup>12</sup>" reads "1012"), which is not the
+   // text the page shows. So no whole-cell shape is tested against it, and
+@@ -148,7 +141,7 @@ function readNumberCell({ text, trimmedText, hasSuperscript, digitsSpanPieces })
+   // An identifier is not a quantity, so the whole cell stays as written.
+   // Checked before the number reader, which also reads a digit run with a
+   // leading zero ("0012345678", "(0012345678)") as a number.
+-  if (matchIdentifierShape(trimmedText, digitsSpanPieces)) return [];
++  if (matchIdentifierShape(text.trim(), digitsSpanPieces)) return [];
+ 
+   const num = toNumber(text);
+   if (num !== null) {
+@@ -184,8 +177,17 @@ function numberStretch(match, takesPadding) {
+ }
+ 
+ /**
+- * The cell's classification: { stretches }, the cell's stretches in text
+- * order, each with its start and end in text:
++ * The cell's classification, as data, from the cell's classified text, its
++ * row and column, the range expression, parsed once per table, and the
++ * simplification options. Four more values come from the cell's source, and
++ * the caller derives them: the markup ranges (getMarkupRanges in lib/dr-table
++ * on a page, the markdown adapter in the plugin); whether the cell holds a
++ * superscript; the superscript spans in the classified text
++ * (getSuperscriptRanges); and whether the cell's digits sit in more than one
++ * text piece (from the piece layout).
++ *
++ * The classification is { stretches }, the cell's stretches in text order,
++ * each with its start and end in text:
+  *
+  *   { kind: 'number', start, end, num, and takesPadding: true when the
+  *     number takes currency padding (takesCurrencyPadding) }
+@@ -195,8 +197,8 @@ function numberStretch(match, takesPadding) {
+  *     findISODateTimes reads }
+  *
+  * Every number, date, and time in a cell is its own stretch under its own
+- * switch. A value held stays as written and takes no stretch, and the
+- * readers after it never read its characters. dateTimeStretches holds the
++ * switch. A value held stays as written and takes no stretch, and no later
++ * value takes its characters. dateTimeStretches holds the
+  * rules that hold a date or a time, and the filters below hold a number. The
+  * column post-pass settles the day and month of an ambiguous date stretch
+  * (isAmbiguousDate). The placement step adds split: true to a classification
+@@ -206,11 +208,11 @@ function classifyCell(input, options) {
+   const {
+     text, rowIndex, columnIndex, ranges, markupRanges = [], superscriptRanges = [], hasSuperscript, digitsSpanPieces,
+   } = input;
+-  const trimmedText = text.trim();
+-
+-  if (!isInRanges(rowIndex, columnIndex, ranges)) return { stretches: [] };
+-  if (getExclusionReason(columnIndex, options, rowIndex)) return { stretches: [] };
+-  if (isWholeCellQuoted(trimmedText)) return { stretches: [] };
++  if (!isInRanges(rowIndex, columnIndex, ranges) ||
++    getExclusionReason(columnIndex, options, rowIndex) ||
++    isWholeCellQuoted(text.trim())) {
++    return { stretches: [] };
++  }
+ 
+   // The address, date, time, and identifier readers read the text with each
+   // superscript span blanked, so a footnote marker right after a value
+@@ -229,7 +231,7 @@ function classifyCell(input, options) {
+   const masked = maskedRanges(text, textWithoutSuperscripts, superscriptRanges, markupRanges, dateTimeSpans);
+   const numbers = dateTimeSpans.length > 0
+     ? extractNumbersInText(text)
+-    : readNumberCell({ text, trimmedText, hasSuperscript, digitsSpanPieces });
++    : readNumberCell({ text, hasSuperscript, digitsSpanPieces });
+   const numberStretches = numbers
+     .filter((m) => !isMasked(masked, m))
+     .filter((m) => !touchesSwitchedOffSign(text, m, options))
+diff --git a/chrome-extension/lib/dr-number/index.js b/chrome-extension/lib/dr-number/index.js
+index 3a46365..41291bf 100644
+--- a/chrome-extension/lib/dr-number/index.js
++++ b/chrome-extension/lib/dr-number/index.js
+@@ -76,6 +76,7 @@ const DR_NUMBER = {
+   getIdentifierMaskedRanges,
+   findIdentifiers,
+   getAddressRanges,
++  digitsInSeveralPieces,
+ 
+   // metrics.js
+   roundingError,
+diff --git a/chrome-extension/lib/dr-table/classify.js b/chrome-extension/lib/dr-table/classify.js
+index 8391ad7..21acfdb 100644
+--- a/chrome-extension/lib/dr-table/classify.js
++++ b/chrome-extension/lib/dr-table/classify.js
+@@ -89,9 +89,6 @@ function classifyTableCell(cellObj, rowIndex, opts, ranges) {
+   const superscriptRanges = getSuperscriptRanges(cell, { layout });
+   const markupRanges = getMarkupRanges(cell, layout);
+   const hasSuperscript = superscriptRanges.length > 0 || !!(cell.querySelector && cell.querySelector('sup'));
+-  // With digits in more than one text piece, matchIdentifierShape does not
+-  // count the cell's digit groups as one identifier.
+-  const digitsSpanPieces = layout.original.filter((piece) => /\d/.test(piece)).length > 1;
+   const classified = classifyCell({
+     text,
+     rowIndex,
+@@ -100,7 +97,7 @@ function classifyTableCell(cellObj, rowIndex, opts, ranges) {
+     markupRanges,
+     hasSuperscript,
+     superscriptRanges,
+-    digitsSpanPieces,
++    digitsSpanPieces: digitsInSeveralPieces(layout.original),
+   }, opts);
+   return classifiedCell(placeClassification(classified, layout));
+ }
+diff --git a/chrome-extension/tests/ladder-tests.js b/chrome-extension/tests/ladder-tests.js
+index 54f279b..cb0adbb 100644
+--- a/chrome-extension/tests/ladder-tests.js
++++ b/chrome-extension/tests/ladder-tests.js
+@@ -1,34 +1,46 @@
+ // The per-cell classification ladder (core/ladder.js).
+ 
+-(function classifyCell_outOfRange() {
+-  const ranges = [{ colMin: 5, colMax: 10, rowMin: 0, rowMax: 100 }];
+-  eq('classifyCell: "100" outside the range expression holds no stretch',
+-    classifyCell({ text: '100', rowIndex: 1, columnIndex: 0, ranges }, LADDER_OPTS),
+-    { stretches: [] });
+-  eq('classifyCell: "100" inside the range expression holds one number stretch',
+-    classifyCell({ text: '100', rowIndex: 1, columnIndex: 6, ranges }, LADDER_OPTS),
+-    { stretches: [expectedNumberStretch(0, '100', 100)] });
++// --- A cell outside the range expression, in an excluded row or column, or quoted holds no stretch, and the same cell outside that rule holds one number stretch ---
++
++(function classifyCell_wholeCellRules() {
++  const outsideRanges = { columnIndex: 2, ranges: [{ colMin: 5, colMax: 10, rowMin: 0, rowMax: 100 }] };
++  const insideRanges = { columnIndex: 6, ranges: outsideRanges.ranges };
++  const firstRow = { rowIndex: 0 };
++  const firstColumn = { columnIndex: 0 };
++  const none = { stretches: [] };
++  const hundred = { stretches: [expectedNumberStretch(0, '100', 100)] };
++  const cases = [
++    ['"100" outside the range expression holds no stretch', '100', LADDER_OPTS, outsideRanges, none],
++    ['"100" inside the range expression holds one number stretch', '100', LADDER_OPTS, insideRanges, hundred],
++    ['"100" in the first row holds no stretch when simplifyFirstRow is false', '100', LADDER_OPTS, firstRow, none],
++    ['"100" in the first row holds one number stretch when simplifyFirstRow is true',
++      '100', Object.assign({}, LADDER_OPTS, { simplifyFirstRow: true }), firstRow, hundred],
++    ['"100" in the first column holds no stretch when simplifyFirstColumn is false', '100', LADDER_OPTS, firstColumn, none],
++    ['"100" in the first column holds one number stretch when simplifyFirstColumn is true',
++      '100', Object.assign({}, LADDER_OPTS, { simplifyFirstColumn: true }), firstColumn, hundred],
++    ['"\\"12345\\"" holds no stretch', '"12345"', LADDER_OPTS, null, none],
++    ['"12345" with no quotes holds one number stretch',
++      '12345', LADDER_OPTS, null, { stretches: [expectedNumberStretch(0, '12345', 12345)] }],
++  ];
++  for (const [name, text, options, extra, expected] of cases) {
++    eq('classifyCell: ' + name, classifyAt(text, options, extra), expected);
++  }
+ })();
+ 
+-(function classifyCell_firstRow() {
+-  eq('classifyCell: "100" in the first row holds no stretch when simplifyFirstRow is false',
+-    classifyCell({ text: '100', rowIndex: 0, columnIndex: 1, ranges: null }, LADDER_OPTS),
++(function classifyCell_unknownExclusionFailsClosed() {
++  // classifyCell calls getExclusionReason by its bare name, so the stub that
++  // returns a reason no rule has yet lives in an isolated scope, declared
++  // after the real one, which it replaces.
++  const isolatedSrc = readerCode + '\n' + numberTextCode + '\n' +
++    'function getExclusionReason() { return "someFutureReason"; }\n' +
++    ladderCode + '\nreturn classifyCell;';
++  const isolatedClassifyCell = isolatedFunction(isolatedSrc)();
++  eq('classifyCell: "100" under an unrecognized exclusion holds no stretch',
++    isolatedClassifyCell({ text: '100', rowIndex: 1, columnIndex: 1, ranges: null }, LADDER_OPTS),
+     { stretches: [] });
+-  eq('classifyCell: "100" in the first row holds one number stretch when simplifyFirstRow is true',
+-    classifyCell({ text: '100', rowIndex: 0, columnIndex: 1, ranges: null },
+-      Object.assign({}, LADDER_OPTS, { simplifyFirstRow: true })),
+-    { stretches: [expectedNumberStretch(0, '100', 100)] });
+ })();
+ 
+-(function classifyCell_firstColumn() {
+-  eq('classifyCell: "100" in the first column holds no stretch when simplifyFirstColumn is false',
+-    classifyCell({ text: '100', rowIndex: 1, columnIndex: 0, ranges: null }, LADDER_OPTS),
+-    { stretches: [] });
+-  eq('classifyCell: "100" in the first column holds one number stretch when simplifyFirstColumn is true',
+-    classifyCell({ text: '100', rowIndex: 1, columnIndex: 0, ranges: null },
+-      Object.assign({}, LADDER_OPTS, { simplifyFirstColumn: true })),
+-    { stretches: [expectedNumberStretch(0, '100', 100)] });
+-})();
++// --- The stretches a cell's numbers, dates, and times take ---
+ 
+ (function classifyCell_percent() {
+   eq('classifyCell: "50%" holds one number stretch over "50" when simplifyMixedPercent is true',
+@@ -50,35 +62,6 @@
+     { stretches: [] });
+ })();
+ 
+-(function classifyCell_unknownExclusionFailsClosed() {
+-  // getExclusionReason today only ever returns 'first-row' | 'first-column' |
+-  // null, but classifyCell's ladder must fail
+-  // closed (no stretch) on any other non-null value a future exclusion rule
+-  // returns, instead of silently falling through and simplifying the cell.
+-  // classifyCell calls getExclusionReason as a bare same-scope identifier
+-  // (not through an overridable namespace), so the override has to live in
+-  // its own isolated scope built from the number reader, the number library
+-  // files numberTextCode joins, and the ladder, with a stub getExclusionReason
+-  // declared after the real one (last declaration of a name wins in the same
+-  // scope).
+-  const isolatedSrc = readerCode + '\n' + numberTextCode + '\n' +
+-    'function getExclusionReason() { return "someFutureReason"; }\n' +
+-    ladderCode + '\nreturn classifyCell;';
+-  const isolatedClassifyCell = isolatedFunction(isolatedSrc)();
+-  eq('classifyCell: "100" under an unrecognized exclusion holds no stretch',
+-    isolatedClassifyCell({ text: '100', rowIndex: 1, columnIndex: 1, ranges: null }, LADDER_OPTS),
+-    { stretches: [] });
+-})();
+-
+-(function classifyCell_quoted() {
+-  eq('classifyCell: "\\"12345\\"" holds no stretch',
+-    classifyAt('"12345"', LADDER_OPTS),
+-    { stretches: [] });
+-  eq('classifyCell: "12345" with no quotes holds one number stretch',
+-    classifyAt('12345', LADDER_OPTS),
+-    { stretches: [expectedNumberStretch(0, '12345', 12345)] });
+-})();
+-
+ (function classifyCell_dates() {
+   eq('classifyCell: "2020-01-01" holds no stretch when simplifyDates is false',
+     classifyAt('2020-01-01',
+diff --git a/claude-code-plugin/hooks/library.js b/claude-code-plugin/hooks/library.js
+index a3f1e5c..527330d 100644
+--- a/claude-code-plugin/hooks/library.js
++++ b/claude-code-plugin/hooks/library.js
+@@ -1487,6 +1487,13 @@ function matchIdentifierShape(text, digitsSpanPieces = false) {
+   return identifier ? identifier.name : null;
+ }
+ 
++// Whether a cell's digits sit in more than one of its text pieces. Then
++// matchIdentifierShape does not count the cell's digit groups as one
++// identifier.
++function digitsInSeveralPieces(pieces) {
++  return pieces.filter((piece) => /\d/.test(piece)).length > 1;
++}
++
+ const ADDRESS_SHAPES = IDENTIFIER_SHAPES.filter((shape) => shape.name === 'address');
+ 
+ // The {start, end} of every address in text, read from that one shape alone:
+@@ -1507,20 +1514,12 @@ function getIdentifierMaskedRanges(text) {
+ /**
+  * The classification ladder: the ordered per-cell rules that determine
+  * whether and how a cell simplifies. classifyTableCell (lib/dr-table) calls
+- * classifyCell for the rounding pass, the lens preview, and the data test,
+- * the Sheets input step calls it for each text cell, and the plugin's text
+- * table step calls it for each markdown table cell.
++ * classifyCell for the one simplification pass and the data test, the Sheets
++ * input step calls it for each text cell, and the plugin's text table step
++ * calls it for each markdown table cell.
+  *
+- * Core layer: reads no page and calls no Chrome. classifyCell takes the
+- * cell's classified text, its row and column, the range expression, parsed
+- * once per table, and the simplification options, and returns its
+- * classification as data. Four more values come from the cell's source, and
+- * the caller derives them: the markup ranges (getMarkupRanges in lib/dr-table
+- * on a page, the markdown adapter in the plugin); whether the cell holds a
+- * superscript; the superscript spans in the classified text
+- * (getSuperscriptRanges); and whether the cell's digits sit in more than one
+- * text piece (from the piece layout). The bare names the ladder calls come
+- * from the core folder's number files, loaded ahead of this file.
++ * Core layer: reads no page and calls no Chrome. The bare names the ladder
++ * calls come from the core files loaded ahead of this file.
+  */
+ 
+ // A quoted cell stays as written: the quotes mark the text as a direct quote,
+@@ -1621,8 +1620,9 @@ function dateTimeStretches({ isoPairs, dates, times }, options) {
+ /**
+  * The cell's masked ranges, with the spans of its dates and times: one list,
+  * so a new kind of text whose numbers stay as written is one more source
+- * here, and classifyCell holds every number that overlaps an entry. The
+- * identifier scan reads the text without its superscripts (see classifyCell).
++ * here, and classifyCell keeps as written every number that overlaps one of
++ * them. The identifier scan reads the text without its superscripts (see
++ * classifyCell).
+  */
+ function maskedRanges(text, textWithoutSuperscripts, superscriptRanges, markupRanges, dateTimeSpans) {
+   return [
+@@ -1642,7 +1642,7 @@ function maskedRanges(text, textWithoutSuperscripts, superscriptRanges, markupRa
+  * so the write-back leaves a sign, a bracket, a currency sign, a percent
+  * sign, a suffix, or a currency code where the page put it.
+  */
+-function readNumberCell({ text, trimmedText, hasSuperscript, digitsSpanPieces }) {
++function readNumberCell({ text, hasSuperscript, digitsSpanPieces }) {
+   // In a cell with a superscript, the classified text holds the base and
+   // exponent digits joined ("10<sup>12</sup>" reads "1012"), which is not the
+   // text the page shows. So no whole-cell shape is tested against it, and
+@@ -1652,7 +1652,7 @@ function readNumberCell({ text, trimmedText, hasSuperscript, digitsSpanPieces })
+   // An identifier is not a quantity, so the whole cell stays as written.
+   // Checked before the number reader, which also reads a digit run with a
+   // leading zero ("0012345678", "(0012345678)") as a number.
+-  if (matchIdentifierShape(trimmedText, digitsSpanPieces)) return [];
++  if (matchIdentifierShape(text.trim(), digitsSpanPieces)) return [];
+ 
+   const num = toNumber(text);
+   if (num !== null) {
+@@ -1688,8 +1688,17 @@ function numberStretch(match, takesPadding) {
+ }
+ 
+ /**
+- * The cell's classification: { stretches }, the cell's stretches in text
+- * order, each with its start and end in text:
++ * The cell's classification, as data, from the cell's classified text, its
++ * row and column, the range expression, parsed once per table, and the
++ * simplification options. Four more values come from the cell's source, and
++ * the caller derives them: the markup ranges (getMarkupRanges in lib/dr-table
++ * on a page, the markdown adapter in the plugin); whether the cell holds a
++ * superscript; the superscript spans in the classified text
++ * (getSuperscriptRanges); and whether the cell's digits sit in more than one
++ * text piece (from the piece layout).
++ *
++ * The classification is { stretches }, the cell's stretches in text order,
++ * each with its start and end in text:
+  *
+  *   { kind: 'number', start, end, num, and takesPadding: true when the
+  *     number takes currency padding (takesCurrencyPadding) }
+@@ -1699,8 +1708,8 @@ function numberStretch(match, takesPadding) {
+  *     findISODateTimes reads }
+  *
+  * Every number, date, and time in a cell is its own stretch under its own
+- * switch. A value held stays as written and takes no stretch, and the
+- * readers after it never read its characters. dateTimeStretches holds the
++ * switch. A value held stays as written and takes no stretch, and no later
++ * value takes its characters. dateTimeStretches holds the
+  * rules that hold a date or a time, and the filters below hold a number. The
+  * column post-pass settles the day and month of an ambiguous date stretch
+  * (isAmbiguousDate). The placement step adds split: true to a classification
+@@ -1710,11 +1719,11 @@ function classifyCell(input, options) {
+   const {
+     text, rowIndex, columnIndex, ranges, markupRanges = [], superscriptRanges = [], hasSuperscript, digitsSpanPieces,
+   } = input;
+-  const trimmedText = text.trim();
+-
+-  if (!isInRanges(rowIndex, columnIndex, ranges)) return { stretches: [] };
+-  if (getExclusionReason(columnIndex, options, rowIndex)) return { stretches: [] };
+-  if (isWholeCellQuoted(trimmedText)) return { stretches: [] };
++  if (!isInRanges(rowIndex, columnIndex, ranges) ||
++    getExclusionReason(columnIndex, options, rowIndex) ||
++    isWholeCellQuoted(text.trim())) {
++    return { stretches: [] };
++  }
+ 
+   // The address, date, time, and identifier readers read the text with each
+   // superscript span blanked, so a footnote marker right after a value
+@@ -1733,7 +1742,7 @@ function classifyCell(input, options) {
+   const masked = maskedRanges(text, textWithoutSuperscripts, superscriptRanges, markupRanges, dateTimeSpans);
+   const numbers = dateTimeSpans.length > 0
+     ? extractNumbersInText(text)
+-    : readNumberCell({ text, trimmedText, hasSuperscript, digitsSpanPieces });
++    : readNumberCell({ text, hasSuperscript, digitsSpanPieces });
+   const numberStretches = numbers
+     .filter((m) => !isMasked(masked, m))
+     .filter((m) => !touchesSwitchedOffSign(text, m, options))
+@@ -2014,4 +2023,4 @@ const DR_DETECTION_SETTINGS = {
+   offscreenLeftPx: -9999,
+ };
+ 
+-export { classifyCell, tablePatches, applyPatches, DR_DEFAULTS };
++export { classifyCell, tablePatches, applyPatches, digitsInSeveralPieces, DR_DEFAULTS };
+diff --git a/claude-code-plugin/hooks/markdown-adapter.js b/claude-code-plugin/hooks/markdown-adapter.js
+index a15fe11..190008f 100644
+--- a/claude-code-plugin/hooks/markdown-adapter.js
++++ b/claude-code-plugin/hooks/markdown-adapter.js
+@@ -11,6 +11,8 @@
+ // text. The tag then separates two text pieces, and digitsSpanPieces states
+ // whether the cell's digits sit in more than one.
+ 
++import { digitsInSeveralPieces } from './library.js';
++
+ const FENCE = /^(\s*)(`{3,}|~{3,})/;
+ const BACKTICK_RUN = /`+/g;
+ // The indentation, in columns, at which markdown reads a line as code.
+@@ -204,7 +206,7 @@ function presentLineBreaks(text, ranges) {
+   }
+   pieces.push(text.slice(from));
+   presented += text.slice(from);
+-  return { text: presented, digitsSpanPieces: pieces.filter((piece) => /\d/.test(piece)).length > 1 };
++  return { text: presented, digitsSpanPieces: digitsInSeveralPieces(pieces) };
+ }
+ 
+ function linesWithStart(text) {
+diff --git a/docs/capability-map.md b/docs/capability-map.md
+index 83fe65d..11d796c 100644
+--- a/docs/capability-map.md
++++ b/docs/capability-map.md
+@@ -63,7 +63,7 @@ The extension adds facts the text does not show, because only a page holds them:
+ - where each superscript sits, e.g. a footnote mark
+ - whether the cell's digits sit in more than one text piece
+ 
+-The markdown adapter finds the markup ranges in the text itself, from markdown's link and code span syntax.
++The markdown adapter finds the markup ranges in the text itself, from markdown's link and code span syntax. It reads a `<br>` tag outside a markup range as the boundary between two text pieces, so it also finds whether the cell's digits sit in more than one text piece.
+ 
+ With them, the core keeps a number inside a link or code as written, keeps a footnote mark out of a number, and does not read numbers in separate text pieces as one identifier.
+ 
+diff --git a/js/round_dynamic.js b/js/round_dynamic.js
+index 9ce1259..c958a72 100644
+--- a/js/round_dynamic.js
++++ b/js/round_dynamic.js
+@@ -1493,6 +1493,13 @@ function matchIdentifierShape(text, digitsSpanPieces = false) {
+   return identifier ? identifier.name : null;
+ }
+ 
++// Whether a cell's digits sit in more than one of its text pieces. Then
++// matchIdentifierShape does not count the cell's digit groups as one
++// identifier.
++function digitsInSeveralPieces(pieces) {
++  return pieces.filter((piece) => /\d/.test(piece)).length > 1;
++}
++
+ const ADDRESS_SHAPES = IDENTIFIER_SHAPES.filter((shape) => shape.name === 'address');
+ 
+ // The {start, end} of every address in text, read from that one shape alone:
+@@ -1513,20 +1520,12 @@ function getIdentifierMaskedRanges(text) {
+ /**
+  * The classification ladder: the ordered per-cell rules that determine
+  * whether and how a cell simplifies. classifyTableCell (lib/dr-table) calls
+- * classifyCell for the rounding pass, the lens preview, and the data test,
+- * the Sheets input step calls it for each text cell, and the plugin's text
+- * table step calls it for each markdown table cell.
++ * classifyCell for the one simplification pass and the data test, the Sheets
++ * input step calls it for each text cell, and the plugin's text table step
++ * calls it for each markdown table cell.
+  *
+- * Core layer: reads no page and calls no Chrome. classifyCell takes the
+- * cell's classified text, its row and column, the range expression, parsed
+- * once per table, and the simplification options, and returns its
+- * classification as data. Four more values come from the cell's source, and
+- * the caller derives them: the markup ranges (getMarkupRanges in lib/dr-table
+- * on a page, the markdown adapter in the plugin); whether the cell holds a
+- * superscript; the superscript spans in the classified text
+- * (getSuperscriptRanges); and whether the cell's digits sit in more than one
+- * text piece (from the piece layout). The bare names the ladder calls come
+- * from the core folder's number files, loaded ahead of this file.
++ * Core layer: reads no page and calls no Chrome. The bare names the ladder
++ * calls come from the core files loaded ahead of this file.
+  */
+ 
+ // A quoted cell stays as written: the quotes mark the text as a direct quote,
+@@ -1627,8 +1626,9 @@ function dateTimeStretches({ isoPairs, dates, times }, options) {
+ /**
+  * The cell's masked ranges, with the spans of its dates and times: one list,
+  * so a new kind of text whose numbers stay as written is one more source
+- * here, and classifyCell holds every number that overlaps an entry. The
+- * identifier scan reads the text without its superscripts (see classifyCell).
++ * here, and classifyCell keeps as written every number that overlaps one of
++ * them. The identifier scan reads the text without its superscripts (see
++ * classifyCell).
+  */
+ function maskedRanges(text, textWithoutSuperscripts, superscriptRanges, markupRanges, dateTimeSpans) {
+   return [
+@@ -1648,7 +1648,7 @@ function maskedRanges(text, textWithoutSuperscripts, superscriptRanges, markupRa
+  * so the write-back leaves a sign, a bracket, a currency sign, a percent
+  * sign, a suffix, or a currency code where the page put it.
+  */
+-function readNumberCell({ text, trimmedText, hasSuperscript, digitsSpanPieces }) {
++function readNumberCell({ text, hasSuperscript, digitsSpanPieces }) {
+   // In a cell with a superscript, the classified text holds the base and
+   // exponent digits joined ("10<sup>12</sup>" reads "1012"), which is not the
+   // text the page shows. So no whole-cell shape is tested against it, and
+@@ -1658,7 +1658,7 @@ function readNumberCell({ text, trimmedText, hasSuperscript, digitsSpanPieces })
+   // An identifier is not a quantity, so the whole cell stays as written.
+   // Checked before the number reader, which also reads a digit run with a
+   // leading zero ("0012345678", "(0012345678)") as a number.
+-  if (matchIdentifierShape(trimmedText, digitsSpanPieces)) return [];
++  if (matchIdentifierShape(text.trim(), digitsSpanPieces)) return [];
+ 
+   const num = toNumber(text);
+   if (num !== null) {
+@@ -1694,8 +1694,17 @@ function numberStretch(match, takesPadding) {
+ }
+ 
+ /**
+- * The cell's classification: { stretches }, the cell's stretches in text
+- * order, each with its start and end in text:
++ * The cell's classification, as data, from the cell's classified text, its
++ * row and column, the range expression, parsed once per table, and the
++ * simplification options. Four more values come from the cell's source, and
++ * the caller derives them: the markup ranges (getMarkupRanges in lib/dr-table
++ * on a page, the markdown adapter in the plugin); whether the cell holds a
++ * superscript; the superscript spans in the classified text
++ * (getSuperscriptRanges); and whether the cell's digits sit in more than one
++ * text piece (from the piece layout).
++ *
++ * The classification is { stretches }, the cell's stretches in text order,
++ * each with its start and end in text:
+  *
+  *   { kind: 'number', start, end, num, and takesPadding: true when the
+  *     number takes currency padding (takesCurrencyPadding) }
+@@ -1705,8 +1714,8 @@ function numberStretch(match, takesPadding) {
+  *     findISODateTimes reads }
+  *
+  * Every number, date, and time in a cell is its own stretch under its own
+- * switch. A value held stays as written and takes no stretch, and the
+- * readers after it never read its characters. dateTimeStretches holds the
++ * switch. A value held stays as written and takes no stretch, and no later
++ * value takes its characters. dateTimeStretches holds the
+  * rules that hold a date or a time, and the filters below hold a number. The
+  * column post-pass settles the day and month of an ambiguous date stretch
+  * (isAmbiguousDate). The placement step adds split: true to a classification
+@@ -1716,11 +1725,11 @@ function classifyCell(input, options) {
+   const {
+     text, rowIndex, columnIndex, ranges, markupRanges = [], superscriptRanges = [], hasSuperscript, digitsSpanPieces,
+   } = input;
+-  const trimmedText = text.trim();
+-
+-  if (!isInRanges(rowIndex, columnIndex, ranges)) return { stretches: [] };
+-  if (getExclusionReason(columnIndex, options, rowIndex)) return { stretches: [] };
+-  if (isWholeCellQuoted(trimmedText)) return { stretches: [] };
++  if (!isInRanges(rowIndex, columnIndex, ranges) ||
++    getExclusionReason(columnIndex, options, rowIndex) ||
++    isWholeCellQuoted(text.trim())) {
++    return { stretches: [] };
++  }
+ 
+   // The address, date, time, and identifier readers read the text with each
+   // superscript span blanked, so a footnote marker right after a value
+@@ -1739,7 +1748,7 @@ function classifyCell(input, options) {
+   const masked = maskedRanges(text, textWithoutSuperscripts, superscriptRanges, markupRanges, dateTimeSpans);
+   const numbers = dateTimeSpans.length > 0
+     ? extractNumbersInText(text)
+-    : readNumberCell({ text, trimmedText, hasSuperscript, digitsSpanPieces });
++    : readNumberCell({ text, hasSuperscript, digitsSpanPieces });
+   const numberStretches = numbers
+     .filter((m) => !isMasked(masked, m))
+     .filter((m) => !touchesSwitchedOffSign(text, m, options))
+diff --git a/scripts/build-sheets.js b/scripts/build-sheets.js
+index 6c9c3d7..8b1e4ea 100755
+--- a/scripts/build-sheets.js
++++ b/scripts/build-sheets.js
+@@ -87,7 +87,7 @@ function buildPluginLibrary() {
+   return [
+     notice(sources),
+     ...sources.map(section),
+-    'export { classifyCell, tablePatches, applyPatches, DR_DEFAULTS };\n',
++    'export { classifyCell, tablePatches, applyPatches, digitsInSeveralPieces, DR_DEFAULTS };\n',
+   ].join('\n');
+ }
+ 

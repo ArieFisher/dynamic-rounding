@@ -1,0 +1,698 @@
+diff --git a/chrome-extension/core/identifiers.js b/chrome-extension/core/identifiers.js
+index 3499233..d288683 100644
+--- a/chrome-extension/core/identifiers.js
++++ b/chrome-extension/core/identifiers.js
+@@ -16,8 +16,8 @@
+  * cells.
+  *
+  * The ladder (core/ladder.js) reads the result through
+- * getAddressRanges, matchIdentifierShape, and getIdentifierMaskedRanges, and
+- * sets the order of those calls: see classifyCell there.
++ * matchIdentifierShape and getIdentifierRanges, and sets the order of those
++ * calls: see classifyCell there.
+  *
+  * Some identifiers count only when they fill the cell, because inside a
+  * sentence the same characters are as likely to be several numbers: digit
+@@ -268,13 +268,13 @@ const IDENTIFIER_SHAPES = [
+  * whether it fills the cell, and whether it counts inside a cell with words.
+  * Identifiers from different shapes may overlap.
+  */
+-function findIdentifiers(text, digitsSpanPieces = false, shapes = IDENTIFIER_SHAPES) {
++function findIdentifiers(text, digitsSpanPieces = false) {
+   if (typeof text !== 'string') return [];
+   // A text in thousands grouping is a quantity, so no identifier fills it: a
+   // ten- or thirteen-digit value written "1 234 567 890" never reads as an ISBN.
+   const quantity = GROUPED_DIGITS_QUANTITY_RE.test(text);
+   const identifiers = [];
+-  for (const shape of shapes) {
++  for (const shape of IDENTIFIER_SHAPES) {
+     const matches = shape.span ? Array.from(text.matchAll(shape.span)) : [];
+     const runs = shape.groupOfNumber && matches.length > 0 ? numberRunSpans(text) : [];
+     // A shape's identifiers and the number runs both stand in text order and
+@@ -306,15 +306,14 @@ function matchIdentifierShape(text, digitsSpanPieces = false) {
+   return identifier ? identifier.name : null;
+ }
+ 
+-const ADDRESS_SHAPES = IDENTIFIER_SHAPES.filter((shape) => shape.name === 'address');
+-
+-// The {start, end} of every address in text, read from that one shape alone:
+-// see classifyCell.
+-function getAddressRanges(text) {
+-  return findIdentifiers(text, false, ADDRESS_SHAPES).map(({ start, end }) => ({ start, end }));
+-}
+-
+-// The masked ranges of every identifier that counts inside a cell with words.
+-function getIdentifierMaskedRanges(text) {
+-  return findIdentifiers(text).filter((identifier) => identifier.inText).map(({ start, end }) => ({ start, end }));
++// From one scan of text: the {start, end} of every address (see classifyCell),
++// and the masked ranges of every identifier that counts inside a cell with
++// words.
++function getIdentifierRanges(text) {
++  const identifiers = findIdentifiers(text);
++  const span = ({ start, end }) => ({ start, end });
++  return {
++    addressRanges: identifiers.filter(({ name }) => name === 'address').map(span),
++    maskedRanges: identifiers.filter(({ inText }) => inText).map(span),
++  };
+ }
+diff --git a/chrome-extension/core/ladder.js b/chrome-extension/core/ladder.js
+index bcf6761..10eb165 100644
+--- a/chrome-extension/core/ladder.js
++++ b/chrome-extension/core/ladder.js
+@@ -3,9 +3,9 @@
+ /**
+  * The classification ladder: the ordered per-cell rules that determine
+  * whether and how a cell simplifies. classifyTableCell (lib/dr-table) calls
+- * classifyCell for the rounding pass, the lens preview, and the data test,
+- * the Sheets input step calls it for each text cell, and the plugin's text
+- * table step calls it for each markdown table cell.
++ * classifyCell for each cell of a page table, the Sheets input step calls it
++ * for each text cell, and the plugin's text table step calls it for each
++ * markdown table cell.
+  *
+  * Core layer: reads no page and calls no Chrome. classifyCell takes the
+  * cell's classified text, its row and column, the range expression, parsed
+@@ -15,8 +15,8 @@
+  * on a page, the markdown adapter in the plugin); whether the cell holds a
+  * superscript; the superscript spans in the classified text
+  * (getSuperscriptRanges); and whether the cell's digits sit in more than one
+- * text piece (from the piece layout). The bare names the ladder calls come
+- * from the core folder's number files, loaded ahead of this file.
++ * text piece. The bare names the ladder calls come from the core folder's
++ * number files, loaded ahead of this file.
+  */
+ 
+ // A quoted cell stays as written: the quotes mark the text as a direct quote,
+@@ -117,15 +117,14 @@ function dateTimeStretches({ isoPairs, dates, times }, options) {
+ /**
+  * The cell's masked ranges, with the spans of its dates and times: one list,
+  * so a new kind of text whose numbers stay as written is one more source
+- * here, and classifyCell holds every number that overlaps an entry. The
+- * identifier scan reads the text without its superscripts (see classifyCell).
++ * here, and classifyCell holds every number that overlaps an entry.
+  */
+-function maskedRanges(text, textWithoutSuperscripts, superscriptRanges, markupRanges, dateTimeSpans) {
++function maskedRanges(text, superscriptRanges, markupRanges, dateTimeSpans, identifierMaskedRanges) {
+   return [
+     ...markupRanges,
+     ...dateTimeSpans,
+     ...getQuoteMaskedRanges(text),
+-    ...getIdentifierMaskedRanges(textWithoutSuperscripts).map((r) => ({ ...r, isIdentifier: true })),
++    ...identifierMaskedRanges.map((r) => ({ ...r, isIdentifier: true })),
+     ...superscriptRanges,
+     ...getEraYearMaskedRanges(text),
+   ];
+@@ -169,8 +168,7 @@ function readNumberCell({ text, trimmedText, hasSuperscript, digitsSpanPieces })
+ // of the number, though the identifier scan reads "05" as a leading-zero
+ // identifier. Among words and in a cell with a superscript,
+ // extractNumbersInText takes "1.2" and "05" as two numbers, so there "05"
+-// stays an identifier. Every other masked range (a link over the exponent
+-// digits, a superscript) is tested against the whole match.
++// stays an identifier.
+ function isMasked(masked, match) {
+   const end = match.index + match.numStr.length;
+   const exponentAt = match.numStr.search(/[eE]/);
+@@ -209,7 +207,7 @@ function classifyCell(input, options) {
+   const trimmedText = text.trim();
+ 
+   if (!isInRanges(rowIndex, columnIndex, ranges)) return { stretches: [] };
+-  if (getExclusionReason(columnIndex, options, rowIndex)) return { stretches: [] };
++  if (isExcluded(rowIndex, columnIndex, options)) return { stretches: [] };
+   if (isWholeCellQuoted(trimmedText)) return { stretches: [] };
+ 
+   // The address, date, time, and identifier readers read the text with each
+@@ -223,10 +221,11 @@ function classifyCell(input, options) {
+   // ("https://example.com/2020-07-21/post"), and a changed date or time breaks
+   // the address, so the dates and times inside one are held like those inside
+   // a link. Its numbers stay as written through the identifier masked ranges.
+-  const addressRanges = getAddressRanges(textWithoutSuperscripts);
+-  const read = readDatesAndTimesHoldingRanges(textWithoutSuperscripts, [...markupRanges, ...addressRanges]);
++  const identifierRanges = getIdentifierRanges(textWithoutSuperscripts);
++  const heldRanges = [...markupRanges, ...identifierRanges.addressRanges];
++  const read = readDatesAndTimesHoldingRanges(textWithoutSuperscripts, heldRanges);
+   const dateTimeSpans = valuesRead(read);
+-  const masked = maskedRanges(text, textWithoutSuperscripts, superscriptRanges, markupRanges, dateTimeSpans);
++  const masked = maskedRanges(text, superscriptRanges, markupRanges, dateTimeSpans, identifierRanges.maskedRanges);
+   const numbers = dateTimeSpans.length > 0
+     ? extractNumbersInText(text)
+     : readNumberCell({ text, trimmedText, hasSuperscript, digitsSpanPieces });
+diff --git a/chrome-extension/core/numbers-in-text.js b/chrome-extension/core/numbers-in-text.js
+index d211638..e296333 100644
+--- a/chrome-extension/core/numbers-in-text.js
++++ b/chrome-extension/core/numbers-in-text.js
+@@ -115,10 +115,8 @@ function matchUnitNumber(text) {
+   return { numStr, num, index: lead + (pre || '').length };
+ }
+ 
+-function getExclusionReason(columnIndex, options, rowIndex) {
+-  if (!options.simplifyFirstRow && rowIndex === 0) return 'first-row';
+-  if (!options.simplifyFirstColumn && columnIndex === 0) return 'first-column';
+-  return null;
++function isExcluded(rowIndex, columnIndex, options) {
++  return (!options.simplifyFirstRow && rowIndex === 0) || (!options.simplifyFirstColumn && columnIndex === 0);
+ }
+ 
+ // The {start, end} range of each match of a global regular expression in the
+diff --git a/chrome-extension/lib/dr-number/index.js b/chrome-extension/lib/dr-number/index.js
+index 3a46365..b522359 100644
+--- a/chrome-extension/lib/dr-number/index.js
++++ b/chrome-extension/lib/dr-number/index.js
+@@ -40,7 +40,7 @@ const DR_NUMBER = {
+   // numbers-in-text.js
+   anyCaseSource,
+   matchUnitNumber,
+-  getExclusionReason,
++  isExcluded,
+   touchesCurrencySign,
+   touchesSwitchedOffSign,
+   takesCurrencyPadding,
+@@ -73,9 +73,8 @@ const DR_NUMBER = {
+ 
+   // identifiers.js
+   matchIdentifierShape,
+-  getIdentifierMaskedRanges,
+   findIdentifiers,
+-  getAddressRanges,
++  getIdentifierRanges,
+ 
+   // metrics.js
+   roundingError,
+diff --git a/chrome-extension/tests/detection-tests.js b/chrome-extension/tests/detection-tests.js
+index f1f900a..7586b89 100644
+--- a/chrome-extension/tests/detection-tests.js
++++ b/chrome-extension/tests/detection-tests.js
+@@ -4083,7 +4083,7 @@ function cnAdapterCellEls(tableEl) {
+   const pieces = ['(', '1,234', ')'];
+   const text = pieces.join('');
+   const layout = { original: pieces, toFlat: null };
+-  const classification = classifyCell({ text, rowIndex: 1, columnIndex: 1, ranges: null }, bracketOpts);
++  const classification = classifyAt(text, LADDER_OPTS);
+   eq('bracketed: "(1,234)" with each bracket in its own text piece keeps its number stretch',
+     placeClassification(classification, layout), { stretches: [expectedNumberStretch(1, '1,234', -1234)] });
+ })();
+diff --git a/chrome-extension/tests/ladder-tests.js b/chrome-extension/tests/ladder-tests.js
+index 54f279b..81dc012 100644
+--- a/chrome-extension/tests/ladder-tests.js
++++ b/chrome-extension/tests/ladder-tests.js
+@@ -50,26 +50,6 @@
+     { stretches: [] });
+ })();
+ 
+-(function classifyCell_unknownExclusionFailsClosed() {
+-  // getExclusionReason today only ever returns 'first-row' | 'first-column' |
+-  // null, but classifyCell's ladder must fail
+-  // closed (no stretch) on any other non-null value a future exclusion rule
+-  // returns, instead of silently falling through and simplifying the cell.
+-  // classifyCell calls getExclusionReason as a bare same-scope identifier
+-  // (not through an overridable namespace), so the override has to live in
+-  // its own isolated scope built from the number reader, the number library
+-  // files numberTextCode joins, and the ladder, with a stub getExclusionReason
+-  // declared after the real one (last declaration of a name wins in the same
+-  // scope).
+-  const isolatedSrc = readerCode + '\n' + numberTextCode + '\n' +
+-    'function getExclusionReason() { return "someFutureReason"; }\n' +
+-    ladderCode + '\nreturn classifyCell;';
+-  const isolatedClassifyCell = isolatedFunction(isolatedSrc)();
+-  eq('classifyCell: "100" under an unrecognized exclusion holds no stretch',
+-    isolatedClassifyCell({ text: '100', rowIndex: 1, columnIndex: 1, ranges: null }, LADDER_OPTS),
+-    { stretches: [] });
+-})();
+-
+ (function classifyCell_quoted() {
+   eq('classifyCell: "\\"12345\\"" holds no stretch',
+     classifyAt('"12345"', LADDER_OPTS),
+@@ -216,10 +196,7 @@
+     { stretches: [] });
+ })();
+ 
+-// --- Stretch positions and order ---
+-//
+-// Each stretch's start and end index the classified text, leading whitespace
+-// included, and the stretches come back in text order.
++// --- Each stretch's start and end index the classified text, leading whitespace included, and the stretches come in text order ---
+ 
+ (function classifyCell_stretchesIndexTheUntrimmedText() {
+   const dateTimeOpts = Object.assign({}, LADDER_OPTS, { simplifyTimes: true });
+@@ -414,10 +391,10 @@ const IDENTIFIER_SPAN_NEAR_MISSES = [
+     footnotedNumbers('416-555-12341 about 1,613,245 units', [{ start: 12, end: 13 }]),
+     ['1,613,245']);
+   eq('identifier shape inside text: "Call 416-555-1234 or sales@example.com" holds a masked range over the phone number and one over the email address',
+-    getIdentifierMaskedRanges('Call 416-555-1234 or sales@example.com'),
++    getIdentifierRanges('Call 416-555-1234 or sales@example.com').maskedRanges,
+     [{ start: 5, end: 17 }, { start: 21, end: 38 }]);
+   eq('identifier shape inside text: "About 1,613,245 people" holds no masked range',
+-    getIdentifierMaskedRanges('About 1,613,245 people'), []);
++    getIdentifierRanges('About 1,613,245 people').maskedRanges, []);
+ })();
+ 
+ // A digit run with a leading zero is an identifier in any cell where no letter
+@@ -514,7 +491,7 @@ const DATES_BESIDE_SUPERSCRIPTS = [
+   ['Updated <sup>2024-01-15</sup>', 'year', 'Updated <sup>2024-01-15</sup>'],
+ ];
+ 
+-(function dates_aFootnoteMarkerAfterADateLeavesTheDateWhole() {
++(function dates_besideASuperscript() {
+   const flattened = (cell) => cell.replace(/<\/?sup>/g, '');
+   const textPieces = (cell) => cell.split(/<\/?sup>/).filter((piece) => piece.length > 0);
+   const superscriptRange = (cell) => {
+@@ -539,34 +516,29 @@ const DATES_BESIDE_SUPERSCRIPTS = [
+ // them — including when the page gives a bracket its own text piece.
+ // =============================================================================
+ 
+-const bracketOpts = Object.assign({}, DR_DEFAULTS, {
+-  simplifyFirstRow: true,
+-  simplifyFirstColumn: true,
+-});
+-
+ // --- A bracketed number holds one number stretch over its digits with a negative value, a number with no brackets keeps its sign, and a markup range or quotes around it hold it as written ---
+ 
+ (function bracketedNumberHoldsANegativeNumberStretch() {
+   eq('bracketed: "(1,234)" holds one number stretch over "1,234" with the value -1234',
+-    classifyAt('(1,234)', bracketOpts),
++    classifyAt('(1,234)', LADDER_OPTS),
+     { stretches: [expectedNumberStretch(1, '1,234', -1234)] });
+ })();
+ 
+ (function plainNumberKeepsItsSign() {
+   eq('bracketed: "1,234" holds one number stretch with the value 1234',
+-    classifyAt('1,234', bracketOpts).stretches,
++    classifyAt('1,234', LADDER_OPTS).stretches,
+     [expectedNumberStretch(0, '1,234', 1234)]);
+ })();
+ 
+ (function bracketedWholeLinkStaysUnchanged() {
+   eq('bracketed: "(1,234)" that is one markup range holds no stretch',
+-    classifyAt('(1,234)', bracketOpts, { markupRanges: [{ start: 0, end: 7 }] }),
++    classifyAt('(1,234)', LADDER_OPTS, { markupRanges: [{ start: 0, end: 7 }] }),
+     { stretches: [] });
+ })();
+ 
+ (function bracketedQuotedCellStaysUnchanged() {
+   eq('bracketed: "\\"(1,234)\\"" holds no stretch',
+-    classifyAt('"(1,234)"', bracketOpts),
++    classifyAt('"(1,234)"', LADDER_OPTS),
+     { stretches: [] });
+ })();
+ 
+@@ -619,7 +591,7 @@ const bracketOpts = Object.assign({}, DR_DEFAULTS, {
+   }
+ })();
+ 
+-// --- Currency padding ---
++// --- Currency padding: a currency result that keeps a fraction shows at least two decimals, a whole result shows none, and a suffixed amount takes no padding at the shipped value ---
+ // The suffixed amount rows hold under PAD_SUFFIXED_CURRENCY off, the shipped
+ // value; currencyPadding_aSuffixedAmountTakesPaddingWhenTheConstantIsOn
+ // checks the other value.
+diff --git a/chrome-extension/tests/number-tests.js b/chrome-extension/tests/number-tests.js
+index 49aa868..f92014e 100644
+--- a/chrome-extension/tests/number-tests.js
++++ b/chrome-extension/tests/number-tests.js
+@@ -302,20 +302,20 @@ for (const [input, isDate, name] of FIND_DATES_CASES) {
+ (function exclusionByPosition() {
+   const bothOff = { simplifyFirstRow: false, simplifyFirstColumn: false };
+   const cases = [
+-    ['column 0 with the first-column switch off -> "first-column"', 0, { simplifyFirstColumn: false }, undefined, 'first-column'],
+-    ['column 1 with the first-column switch off -> no exclusion', 1, { simplifyFirstColumn: false }, undefined, null],
+-    ['row 0 with the first-row switch off -> "first-row"', 1, { simplifyFirstRow: false }, 0, 'first-row'],
+-    ['row 1 with the first-row switch off -> no exclusion', 1, { simplifyFirstRow: false }, 1, null],
+-    ['row 0 with the first-row switch on -> no exclusion', 1, { simplifyFirstRow: true }, 0, null],
+-    ['row 0 with the first-row switch unset -> "first-row"', 1, {}, 0, 'first-row'],
+-    ['row 0, column 0 with both switches off -> "first-row"', 0, bothOff, 0, 'first-row'],
+-    ['row 1, column 0 with both switches off -> "first-column"', 0, bothOff, 1, 'first-column'],
+-    ['row 1, column 1 with both switches off -> no exclusion', 1, bothOff, 1, null],
+-    ['row 1, column 0 with both switches on -> no exclusion', 0, { simplifyFirstRow: true, simplifyFirstColumn: true }, 1, null],
+-    ['row 1, column 0 with the first-column switch unset -> "first-column"', 0, { simplifyFirstRow: true }, 1, 'first-column'],
++    ['column 0 with the first-column switch off -> excluded', undefined, 0, { simplifyFirstColumn: false }, true],
++    ['column 1 with the first-column switch off -> not excluded', undefined, 1, { simplifyFirstColumn: false }, false],
++    ['row 0 with the first-row switch off -> excluded', 0, 1, { simplifyFirstRow: false }, true],
++    ['row 1 with the first-row switch off -> not excluded', 1, 1, { simplifyFirstRow: false }, false],
++    ['row 0 with the first-row switch on -> not excluded', 0, 1, { simplifyFirstRow: true }, false],
++    ['row 0 with the first-row switch unset -> excluded', 0, 1, {}, true],
++    ['row 0, column 0 with both switches off -> excluded', 0, 0, bothOff, true],
++    ['row 1, column 0 with both switches off -> excluded', 1, 0, bothOff, true],
++    ['row 1, column 1 with both switches off -> not excluded', 1, 1, bothOff, false],
++    ['row 1, column 0 with both switches on -> not excluded', 1, 0, { simplifyFirstRow: true, simplifyFirstColumn: true }, false],
++    ['row 1, column 0 with the first-column switch unset -> excluded', 1, 0, { simplifyFirstRow: true }, true],
+   ];
+-  for (const [name, columnIndex, options, rowIndex, expected] of cases) {
+-    eq('exclusion: ' + name, getExclusionReason(columnIndex, options, rowIndex), expected);
++  for (const [name, rowIndex, columnIndex, options, expected] of cases) {
++    eq('exclusion: ' + name, isExcluded(rowIndex, columnIndex, options), expected);
+   }
+ })();
+ 
+@@ -1486,7 +1486,7 @@ for (const [input, granularity, expected, covers] of ISO_DATE_TIME_CASES) {
+     ' a.co:80/'.repeat(20000),
+   ];
+   const started = Date.now();
+-  for (const text of texts) getIdentifierMaskedRanges(text);
++  for (const text of texts) getIdentifierRanges(text);
+   eq('identifier shape inside text: fourteen texts of at least 100,000 characters scan in under a second',
+     Date.now() - started < 1000, true);
+   const wholeCellStarted = Date.now();
+@@ -1499,10 +1499,10 @@ for (const [input, granularity, expected, covers] of ISO_DATE_TIME_CASES) {
+ 
+ (function leadingZeroRuns_inALongCell() {
+   eq('identifier shape inside text: "a 1,034 b 007 c 1 034 567 d 0012 " three times keeps each "007" and "0012"',
+-    getIdentifierMaskedRanges('a 1,034 b 007 c 1 034 567 d 0012 '.repeat(3)),
++    getIdentifierRanges('a 1,034 b 007 c 1 034 567 d 0012 '.repeat(3)).maskedRanges,
+     [0, 33, 66].flatMap((at) => [{ start: at + 10, end: at + 13 }, { start: at + 28, end: at + 32 }]));
+   eq('identifier shape inside text: a cell of 9,000 dates holds 18,000 leading-zero runs',
+-    getIdentifierMaskedRanges('2021-06-03 '.repeat(9000)).length, 18000);
++    getIdentifierRanges('2021-06-03 '.repeat(9000)).maskedRanges.length, 18000);
+ })();
+ 
+ // --- The search for leading-zero runs takes time in step with the cell's length ---
+@@ -1510,7 +1510,7 @@ for (const [input, granularity, expected, covers] of ISO_DATE_TIME_CASES) {
+ (function leadingZeroRuns_scanTime() {
+   const text = '2021-06-03 '.repeat(9000);
+   const started = Date.now();
+-  getIdentifierMaskedRanges(text);
++  getIdentifierRanges(text);
+   eq('identifier shape inside text: a 99,000-character cell of 9,000 dates scans in under a second',
+     Date.now() - started < 1000, true);
+ })();
+diff --git a/chrome-extension/tests/source-checks-tests.js b/chrome-extension/tests/source-checks-tests.js
+index 26665b1..e413f0b 100644
+--- a/chrome-extension/tests/source-checks-tests.js
++++ b/chrome-extension/tests/source-checks-tests.js
+@@ -491,9 +491,8 @@
+ 
+ // --- The keys simplifyDates/simplifyTimes reach every file that reads them ---
+ (function dateTimeSwitches_keysReachEveryReader() {
+-  // The simplifyDates/simplifyTimes option reads (and every other
+-  // classification-ladder rule) live in core/ladder.js; content.js
+-  // only calls classifyCell.
++  // core/ladder.js is the one file of the classification ladder that reads
++  // the simplifyDates and simplifyTimes options.
+   const ladderSrc = sourceByName('core/ladder.js');
+   if (constantsCode === null || ladderSrc === null) {
+     eq('date and time switches: source files present in manifest', false, true);
+@@ -501,9 +500,6 @@
+   }
+   const sidebarSrc  = fs.readFileSync(path.join(__dirname, 'sidebar.js'), 'utf8');
+ 
+-  // simplifyDates and simplifyTimes must appear in each file.
+-  // content.js references them only transitively (via opts passed to
+-  // classifyCell) — the ladder is the actual point of use.
+   eq('date and time switches: core/ladder.js references simplifyDates',
+     /\bsimplifyDates\b/.test(ladderSrc), true);
+   eq('date and time switches: core/ladder.js references simplifyTimes',
+diff --git a/claude-code-plugin/hooks/library.js b/claude-code-plugin/hooks/library.js
+index a3f1e5c..e3e04cb 100644
+--- a/claude-code-plugin/hooks/library.js
++++ b/claude-code-plugin/hooks/library.js
+@@ -502,10 +502,8 @@ function matchUnitNumber(text) {
+   return { numStr, num, index: lead + (pre || '').length };
+ }
+ 
+-function getExclusionReason(columnIndex, options, rowIndex) {
+-  if (!options.simplifyFirstRow && rowIndex === 0) return 'first-row';
+-  if (!options.simplifyFirstColumn && columnIndex === 0) return 'first-column';
+-  return null;
++function isExcluded(rowIndex, columnIndex, options) {
++  return (!options.simplifyFirstRow && rowIndex === 0) || (!options.simplifyFirstColumn && columnIndex === 0);
+ }
+ 
+ // The {start, end} range of each match of a global regular expression in the
+@@ -1197,8 +1195,8 @@ const withNumberMarks = (formatted) => {
+  * cells.
+  *
+  * The ladder (core/ladder.js) reads the result through
+- * getAddressRanges, matchIdentifierShape, and getIdentifierMaskedRanges, and
+- * sets the order of those calls: see classifyCell there.
++ * matchIdentifierShape and getIdentifierRanges, and sets the order of those
++ * calls: see classifyCell there.
+  *
+  * Some identifiers count only when they fill the cell, because inside a
+  * sentence the same characters are as likely to be several numbers: digit
+@@ -1449,13 +1447,13 @@ const IDENTIFIER_SHAPES = [
+  * whether it fills the cell, and whether it counts inside a cell with words.
+  * Identifiers from different shapes may overlap.
+  */
+-function findIdentifiers(text, digitsSpanPieces = false, shapes = IDENTIFIER_SHAPES) {
++function findIdentifiers(text, digitsSpanPieces = false) {
+   if (typeof text !== 'string') return [];
+   // A text in thousands grouping is a quantity, so no identifier fills it: a
+   // ten- or thirteen-digit value written "1 234 567 890" never reads as an ISBN.
+   const quantity = GROUPED_DIGITS_QUANTITY_RE.test(text);
+   const identifiers = [];
+-  for (const shape of shapes) {
++  for (const shape of IDENTIFIER_SHAPES) {
+     const matches = shape.span ? Array.from(text.matchAll(shape.span)) : [];
+     const runs = shape.groupOfNumber && matches.length > 0 ? numberRunSpans(text) : [];
+     // A shape's identifiers and the number runs both stand in text order and
+@@ -1487,17 +1485,16 @@ function matchIdentifierShape(text, digitsSpanPieces = false) {
+   return identifier ? identifier.name : null;
+ }
+ 
+-const ADDRESS_SHAPES = IDENTIFIER_SHAPES.filter((shape) => shape.name === 'address');
+-
+-// The {start, end} of every address in text, read from that one shape alone:
+-// see classifyCell.
+-function getAddressRanges(text) {
+-  return findIdentifiers(text, false, ADDRESS_SHAPES).map(({ start, end }) => ({ start, end }));
+-}
+-
+-// The masked ranges of every identifier that counts inside a cell with words.
+-function getIdentifierMaskedRanges(text) {
+-  return findIdentifiers(text).filter((identifier) => identifier.inText).map(({ start, end }) => ({ start, end }));
++// From one scan of text: the {start, end} of every address (see classifyCell),
++// and the masked ranges of every identifier that counts inside a cell with
++// words.
++function getIdentifierRanges(text) {
++  const identifiers = findIdentifiers(text);
++  const span = ({ start, end }) => ({ start, end });
++  return {
++    addressRanges: identifiers.filter(({ name }) => name === 'address').map(span),
++    maskedRanges: identifiers.filter(({ inText }) => inText).map(span),
++  };
+ }
+ 
+ // ---- chrome-extension/core/ladder.js ----
+@@ -1507,9 +1504,9 @@ function getIdentifierMaskedRanges(text) {
+ /**
+  * The classification ladder: the ordered per-cell rules that determine
+  * whether and how a cell simplifies. classifyTableCell (lib/dr-table) calls
+- * classifyCell for the rounding pass, the lens preview, and the data test,
+- * the Sheets input step calls it for each text cell, and the plugin's text
+- * table step calls it for each markdown table cell.
++ * classifyCell for each cell of a page table, the Sheets input step calls it
++ * for each text cell, and the plugin's text table step calls it for each
++ * markdown table cell.
+  *
+  * Core layer: reads no page and calls no Chrome. classifyCell takes the
+  * cell's classified text, its row and column, the range expression, parsed
+@@ -1519,8 +1516,8 @@ function getIdentifierMaskedRanges(text) {
+  * on a page, the markdown adapter in the plugin); whether the cell holds a
+  * superscript; the superscript spans in the classified text
+  * (getSuperscriptRanges); and whether the cell's digits sit in more than one
+- * text piece (from the piece layout). The bare names the ladder calls come
+- * from the core folder's number files, loaded ahead of this file.
++ * text piece. The bare names the ladder calls come from the core folder's
++ * number files, loaded ahead of this file.
+  */
+ 
+ // A quoted cell stays as written: the quotes mark the text as a direct quote,
+@@ -1621,15 +1618,14 @@ function dateTimeStretches({ isoPairs, dates, times }, options) {
+ /**
+  * The cell's masked ranges, with the spans of its dates and times: one list,
+  * so a new kind of text whose numbers stay as written is one more source
+- * here, and classifyCell holds every number that overlaps an entry. The
+- * identifier scan reads the text without its superscripts (see classifyCell).
++ * here, and classifyCell holds every number that overlaps an entry.
+  */
+-function maskedRanges(text, textWithoutSuperscripts, superscriptRanges, markupRanges, dateTimeSpans) {
++function maskedRanges(text, superscriptRanges, markupRanges, dateTimeSpans, identifierMaskedRanges) {
+   return [
+     ...markupRanges,
+     ...dateTimeSpans,
+     ...getQuoteMaskedRanges(text),
+-    ...getIdentifierMaskedRanges(textWithoutSuperscripts).map((r) => ({ ...r, isIdentifier: true })),
++    ...identifierMaskedRanges.map((r) => ({ ...r, isIdentifier: true })),
+     ...superscriptRanges,
+     ...getEraYearMaskedRanges(text),
+   ];
+@@ -1673,8 +1669,7 @@ function readNumberCell({ text, trimmedText, hasSuperscript, digitsSpanPieces })
+ // of the number, though the identifier scan reads "05" as a leading-zero
+ // identifier. Among words and in a cell with a superscript,
+ // extractNumbersInText takes "1.2" and "05" as two numbers, so there "05"
+-// stays an identifier. Every other masked range (a link over the exponent
+-// digits, a superscript) is tested against the whole match.
++// stays an identifier.
+ function isMasked(masked, match) {
+   const end = match.index + match.numStr.length;
+   const exponentAt = match.numStr.search(/[eE]/);
+@@ -1713,7 +1708,7 @@ function classifyCell(input, options) {
+   const trimmedText = text.trim();
+ 
+   if (!isInRanges(rowIndex, columnIndex, ranges)) return { stretches: [] };
+-  if (getExclusionReason(columnIndex, options, rowIndex)) return { stretches: [] };
++  if (isExcluded(rowIndex, columnIndex, options)) return { stretches: [] };
+   if (isWholeCellQuoted(trimmedText)) return { stretches: [] };
+ 
+   // The address, date, time, and identifier readers read the text with each
+@@ -1727,10 +1722,11 @@ function classifyCell(input, options) {
+   // ("https://example.com/2020-07-21/post"), and a changed date or time breaks
+   // the address, so the dates and times inside one are held like those inside
+   // a link. Its numbers stay as written through the identifier masked ranges.
+-  const addressRanges = getAddressRanges(textWithoutSuperscripts);
+-  const read = readDatesAndTimesHoldingRanges(textWithoutSuperscripts, [...markupRanges, ...addressRanges]);
++  const identifierRanges = getIdentifierRanges(textWithoutSuperscripts);
++  const heldRanges = [...markupRanges, ...identifierRanges.addressRanges];
++  const read = readDatesAndTimesHoldingRanges(textWithoutSuperscripts, heldRanges);
+   const dateTimeSpans = valuesRead(read);
+-  const masked = maskedRanges(text, textWithoutSuperscripts, superscriptRanges, markupRanges, dateTimeSpans);
++  const masked = maskedRanges(text, superscriptRanges, markupRanges, dateTimeSpans, identifierRanges.maskedRanges);
+   const numbers = dateTimeSpans.length > 0
+     ? extractNumbersInText(text)
+     : readNumberCell({ text, trimmedText, hasSuperscript, digitsSpanPieces });
+diff --git a/js/round_dynamic.js b/js/round_dynamic.js
+index 9ce1259..44d3d62 100644
+--- a/js/round_dynamic.js
++++ b/js/round_dynamic.js
+@@ -508,10 +508,8 @@ function matchUnitNumber(text) {
+   return { numStr, num, index: lead + (pre || '').length };
+ }
+ 
+-function getExclusionReason(columnIndex, options, rowIndex) {
+-  if (!options.simplifyFirstRow && rowIndex === 0) return 'first-row';
+-  if (!options.simplifyFirstColumn && columnIndex === 0) return 'first-column';
+-  return null;
++function isExcluded(rowIndex, columnIndex, options) {
++  return (!options.simplifyFirstRow && rowIndex === 0) || (!options.simplifyFirstColumn && columnIndex === 0);
+ }
+ 
+ // The {start, end} range of each match of a global regular expression in the
+@@ -1203,8 +1201,8 @@ const withNumberMarks = (formatted) => {
+  * cells.
+  *
+  * The ladder (core/ladder.js) reads the result through
+- * getAddressRanges, matchIdentifierShape, and getIdentifierMaskedRanges, and
+- * sets the order of those calls: see classifyCell there.
++ * matchIdentifierShape and getIdentifierRanges, and sets the order of those
++ * calls: see classifyCell there.
+  *
+  * Some identifiers count only when they fill the cell, because inside a
+  * sentence the same characters are as likely to be several numbers: digit
+@@ -1455,13 +1453,13 @@ const IDENTIFIER_SHAPES = [
+  * whether it fills the cell, and whether it counts inside a cell with words.
+  * Identifiers from different shapes may overlap.
+  */
+-function findIdentifiers(text, digitsSpanPieces = false, shapes = IDENTIFIER_SHAPES) {
++function findIdentifiers(text, digitsSpanPieces = false) {
+   if (typeof text !== 'string') return [];
+   // A text in thousands grouping is a quantity, so no identifier fills it: a
+   // ten- or thirteen-digit value written "1 234 567 890" never reads as an ISBN.
+   const quantity = GROUPED_DIGITS_QUANTITY_RE.test(text);
+   const identifiers = [];
+-  for (const shape of shapes) {
++  for (const shape of IDENTIFIER_SHAPES) {
+     const matches = shape.span ? Array.from(text.matchAll(shape.span)) : [];
+     const runs = shape.groupOfNumber && matches.length > 0 ? numberRunSpans(text) : [];
+     // A shape's identifiers and the number runs both stand in text order and
+@@ -1493,17 +1491,16 @@ function matchIdentifierShape(text, digitsSpanPieces = false) {
+   return identifier ? identifier.name : null;
+ }
+ 
+-const ADDRESS_SHAPES = IDENTIFIER_SHAPES.filter((shape) => shape.name === 'address');
+-
+-// The {start, end} of every address in text, read from that one shape alone:
+-// see classifyCell.
+-function getAddressRanges(text) {
+-  return findIdentifiers(text, false, ADDRESS_SHAPES).map(({ start, end }) => ({ start, end }));
+-}
+-
+-// The masked ranges of every identifier that counts inside a cell with words.
+-function getIdentifierMaskedRanges(text) {
+-  return findIdentifiers(text).filter((identifier) => identifier.inText).map(({ start, end }) => ({ start, end }));
++// From one scan of text: the {start, end} of every address (see classifyCell),
++// and the masked ranges of every identifier that counts inside a cell with
++// words.
++function getIdentifierRanges(text) {
++  const identifiers = findIdentifiers(text);
++  const span = ({ start, end }) => ({ start, end });
++  return {
++    addressRanges: identifiers.filter(({ name }) => name === 'address').map(span),
++    maskedRanges: identifiers.filter(({ inText }) => inText).map(span),
++  };
+ }
+ 
+ // ---- chrome-extension/core/ladder.js ----
+@@ -1513,9 +1510,9 @@ function getIdentifierMaskedRanges(text) {
+ /**
+  * The classification ladder: the ordered per-cell rules that determine
+  * whether and how a cell simplifies. classifyTableCell (lib/dr-table) calls
+- * classifyCell for the rounding pass, the lens preview, and the data test,
+- * the Sheets input step calls it for each text cell, and the plugin's text
+- * table step calls it for each markdown table cell.
++ * classifyCell for each cell of a page table, the Sheets input step calls it
++ * for each text cell, and the plugin's text table step calls it for each
++ * markdown table cell.
+  *
+  * Core layer: reads no page and calls no Chrome. classifyCell takes the
+  * cell's classified text, its row and column, the range expression, parsed
+@@ -1525,8 +1522,8 @@ function getIdentifierMaskedRanges(text) {
+  * on a page, the markdown adapter in the plugin); whether the cell holds a
+  * superscript; the superscript spans in the classified text
+  * (getSuperscriptRanges); and whether the cell's digits sit in more than one
+- * text piece (from the piece layout). The bare names the ladder calls come
+- * from the core folder's number files, loaded ahead of this file.
++ * text piece. The bare names the ladder calls come from the core folder's
++ * number files, loaded ahead of this file.
+  */
+ 
+ // A quoted cell stays as written: the quotes mark the text as a direct quote,
+@@ -1627,15 +1624,14 @@ function dateTimeStretches({ isoPairs, dates, times }, options) {
+ /**
+  * The cell's masked ranges, with the spans of its dates and times: one list,
+  * so a new kind of text whose numbers stay as written is one more source
+- * here, and classifyCell holds every number that overlaps an entry. The
+- * identifier scan reads the text without its superscripts (see classifyCell).
++ * here, and classifyCell holds every number that overlaps an entry.
+  */
+-function maskedRanges(text, textWithoutSuperscripts, superscriptRanges, markupRanges, dateTimeSpans) {
++function maskedRanges(text, superscriptRanges, markupRanges, dateTimeSpans, identifierMaskedRanges) {
+   return [
+     ...markupRanges,
+     ...dateTimeSpans,
+     ...getQuoteMaskedRanges(text),
+-    ...getIdentifierMaskedRanges(textWithoutSuperscripts).map((r) => ({ ...r, isIdentifier: true })),
++    ...identifierMaskedRanges.map((r) => ({ ...r, isIdentifier: true })),
+     ...superscriptRanges,
+     ...getEraYearMaskedRanges(text),
+   ];
+@@ -1679,8 +1675,7 @@ function readNumberCell({ text, trimmedText, hasSuperscript, digitsSpanPieces })
+ // of the number, though the identifier scan reads "05" as a leading-zero
+ // identifier. Among words and in a cell with a superscript,
+ // extractNumbersInText takes "1.2" and "05" as two numbers, so there "05"
+-// stays an identifier. Every other masked range (a link over the exponent
+-// digits, a superscript) is tested against the whole match.
++// stays an identifier.
+ function isMasked(masked, match) {
+   const end = match.index + match.numStr.length;
+   const exponentAt = match.numStr.search(/[eE]/);
+@@ -1719,7 +1714,7 @@ function classifyCell(input, options) {
+   const trimmedText = text.trim();
+ 
+   if (!isInRanges(rowIndex, columnIndex, ranges)) return { stretches: [] };
+-  if (getExclusionReason(columnIndex, options, rowIndex)) return { stretches: [] };
++  if (isExcluded(rowIndex, columnIndex, options)) return { stretches: [] };
+   if (isWholeCellQuoted(trimmedText)) return { stretches: [] };
+ 
+   // The address, date, time, and identifier readers read the text with each
+@@ -1733,10 +1728,11 @@ function classifyCell(input, options) {
+   // ("https://example.com/2020-07-21/post"), and a changed date or time breaks
+   // the address, so the dates and times inside one are held like those inside
+   // a link. Its numbers stay as written through the identifier masked ranges.
+-  const addressRanges = getAddressRanges(textWithoutSuperscripts);
+-  const read = readDatesAndTimesHoldingRanges(textWithoutSuperscripts, [...markupRanges, ...addressRanges]);
++  const identifierRanges = getIdentifierRanges(textWithoutSuperscripts);
++  const heldRanges = [...markupRanges, ...identifierRanges.addressRanges];
++  const read = readDatesAndTimesHoldingRanges(textWithoutSuperscripts, heldRanges);
+   const dateTimeSpans = valuesRead(read);
+-  const masked = maskedRanges(text, textWithoutSuperscripts, superscriptRanges, markupRanges, dateTimeSpans);
++  const masked = maskedRanges(text, superscriptRanges, markupRanges, dateTimeSpans, identifierRanges.maskedRanges);
+   const numbers = dateTimeSpans.length > 0
+     ? extractNumbersInText(text)
+     : readNumberCell({ text, trimmedText, hasSuperscript, digitsSpanPieces });
