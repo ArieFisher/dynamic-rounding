@@ -5,7 +5,7 @@ name: Benchmark skill
 # The header comment of scripts/benchmark.js holds how many and what each
 # session runs on.
 # A Claude Code session then compares the sessions, and a last job commits
-# every session's output, the figures, and the comparison to the
+# every session's output and a README holding the benchmark report to the
 # benchmark-results branch, which never merges. The sessions publish nothing
 # else: no push, no pull request, no issue.
 run-name: 'Benchmark `${{ inputs.skill }}` skill: (${{ inputs.runs_1 }}) vs. (${{ inputs.runs_2 }})'
@@ -47,6 +47,7 @@ jobs:
       max_turns: ${{ steps.plan.outputs.max_turns }}
       compare_llm: ${{ steps.plan.outputs.compare_llm }}
       compare_effort: ${{ steps.plan.outputs.compare_effort }}
+      suites: ${{ steps.plan.outputs.suites }}
       matrix: ${{ steps.plan.outputs.matrix }}
     steps:
       - uses: actions/checkout@v7
@@ -133,16 +134,31 @@ jobs:
         run: bash "$RUNNER_TEMP/agent-session.sh" run
 
       # The upload holds the files listed here alone: the session's main
-      # thread, its figures, and its changes against main, and the session's
-      # record from the matrix, written after the session ends.
-      - name: Record the session's figures and changes
+      # thread, its figures, its changes against main, the exit status of
+      # each test suite on those changes, and the session's record from the
+      # matrix, written after the session ends. The suites run after the diff,
+      # so a file a suite writes stays out of it. Each suite stops at 300
+      # seconds and records exit status 124: the slowest took 12 seconds on
+      # main on 2026-12-16, so the limit leaves room for a slower runner and
+      # still ends the step well inside the job's 60 minutes.
+      - name: Record the session's figures, changes, and suite results
         if: ${{ !cancelled() }}
+        env:
+          SUITES: ${{ needs.plan.outputs.suites }}
         run: |
           printf '%s\n' "$SESSION" > "$OUT/meta.json"
           bash "$RUNNER_TEMP/agent-session.sh" record "$OUT/session-stats.json"
           cp "$RUNNER_TEMP/session-output.txt" "$OUT/" 2>/dev/null || true
           git add --all --intent-to-add
           git diff origin/main > "$OUT/changes.diff"
+          echo '[]' > "$OUT/suites.json"
+          while IFS= read -r suite; do
+            status=0
+            # The plan admits only plain node calls, so the command splits into words safely.
+            timeout 300 $suite > /dev/null 2>&1 < /dev/null || status=$?
+            jq --arg suite "$suite" --argjson exit "$status" '. + [{suite: $suite, exit: $exit}]' "$OUT/suites.json" > "$RUNNER_TEMP/suites.json"
+            mv "$RUNNER_TEMP/suites.json" "$OUT/suites.json"
+          done < <(jq -r '.[]' <<< "$SUITES")
 
       - name: Check the session's files
         id: check
@@ -161,6 +177,7 @@ jobs:
             ${{ runner.temp }}/benchmark-out/session-stats.json
             ${{ runner.temp }}/benchmark-out/session-output.txt
             ${{ runner.temp }}/benchmark-out/changes.diff
+            ${{ runner.temp }}/benchmark-out/suites.json
 
   # The comparison reply has no tools: its prompt holds every session's
   # output and changes. It runs only when at least one session uploaded an
@@ -199,7 +216,8 @@ jobs:
           echo "COMPARISON=$COMPARISON" >> "$GITHUB_ENV"
           echo "SESSIONS=$SESSIONS" >> "$GITHUB_ENV"
           mkdir -p "$SESSIONS" "$COMPARISON"
-          node scripts/benchmark.js --figures "$SESSIONS" > "$COMPARISON/figures.md"
+          node scripts/benchmark.js --figures "$SESSIONS" > "$RUNNER_TEMP/figures.md"
+          cp "$RUNNER_TEMP/figures.md" "$COMPARISON/comparison.md"
           if [ -n "$(find "$SESSIONS" \( -name output.md -o -name changes.diff \) -size +0)" ]; then
             node scripts/benchmark.js --compare "$SESSIONS" > "$RUNNER_TEMP/compare-prompt.md"
             echo "ready=true" >> "$GITHUB_OUTPUT"
@@ -217,15 +235,14 @@ jobs:
         # The script builds the report from the pool in the reply. When the
         # reply holds no pool it can read, the report holds the figures, a
         # blank line that ends their last table, and a line saying why, so a
-        # failed comparison still leaves the figures in the report. The reply
-        # goes beside the report, so a reader can check the pool against it.
+        # failed comparison still leaves the figures in the report. The report
+        # lists the whole pool, so the reply itself is not published.
         run: |
           status=0
           bash scripts/agent-session.sh reply "$RUNNER_TEMP/compare-prompt.md" "$RUNNER_TEMP/reply.md" || status=$?
-          if [ -s "$RUNNER_TEMP/reply.md" ]; then cp "$RUNNER_TEMP/reply.md" "$COMPARISON/reply.md"; fi
           if ! node scripts/benchmark.js --report "$SESSIONS" "$RUNNER_TEMP/reply.md" > "$COMPARISON/comparison.md" 2> "$RUNNER_TEMP/report-error.txt"; then
             {
-              cat "$COMPARISON/figures.md"
+              cat "$RUNNER_TEMP/figures.md"
               echo
               echo "The comparison step wrote no readable comparison. $(cat "$RUNNER_TEMP/report-error.txt")"
             } > "$COMPARISON/comparison.md"
@@ -268,12 +285,15 @@ jobs:
         with:
           path: ${{ runner.temp }}/results
 
+      # The README holds the inputs and then the benchmark report, so the
+      # comparison folder itself is not published.
       - name: Commit the results to the results branch
         env:
           TOKEN: ${{ github.token }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
-          mkdir -p "$RUNNER_TEMP/results"
+          RESULTS="$RUNNER_TEMP/results"
+          mkdir -p "$RESULTS"
           {
             echo "# Benchmark $GITHUB_RUN_ID"
             echo
@@ -282,6 +302,14 @@ jobs:
             echo "- First runs input: $RUNS_1"
             echo "- Second runs input: $RUNS_2"
             echo "- Workflow run: $RUN_URL"
-          } > "$RUNNER_TEMP/results/README.md"
+            echo
+            if [ -s "$RESULTS/comparison/comparison.md" ]; then
+              cat "$RESULTS/comparison/comparison.md"
+            else
+              echo "No benchmark report: the comparison job uploaded none."
+            fi
+          } > "$RUNNER_TEMP/readme.md"
+          rm -rf "$RESULTS/comparison"
+          mv "$RUNNER_TEMP/readme.md" "$RESULTS/README.md"
           bash scripts/commit-to-branch.sh benchmark-results "Benchmark $GITHUB_RUN_ID" \
             "$RUNNER_TEMP/results" "$(date -u +%Y-%m-%d)-$PLANNED_SKILL-$GITHUB_RUN_ID"
