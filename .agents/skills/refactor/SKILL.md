@@ -124,6 +124,6 @@ A review reads one file's commit, so it does not see a defect that spans files, 
 Give it this section, the mode, and the branch name, and nothing from a findings file or from another subagent's reply, as section 3 says for a review. Tell it not to read `docs/private/`.
 
 - Read the branch's full diff against main. Look only for text that is now false or that disagrees with text in another changed file: comments, test names, test group headings, and the living documents "Documents track behavior" in `AGENTS.md` lists.
-- Edit no files. Return each finding with its location and its kind, as section 3 names the kinds.
+- Edit no files. Return each finding with its location, its kind, and its mark, as section 3 names the kinds and the mark.
 
 The orchestrator agent acts on each finding as section 3 says, for one round, in every mode, and then reruns the suites.
