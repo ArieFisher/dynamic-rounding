@@ -26,13 +26,17 @@
  *     folder.
  *   benchmark.js --figures DIR
  *   benchmark.js --compare DIR
- *     Print the figures: the cost and benefit tables, one column for each
- *     combination of agent, LLM, provider, effort, and subagent effort, then
- *     one row for each session. Or print the comparison prompt: the
+ *   benchmark.js --report DIR REPLY
+ *     Print the figures: the cost table, one column for each combination of
+ *     agent, LLM, provider, effort, and subagent effort, then one row for
+ *     each session. Or print the comparison prompt: the instructions, SKILL's
  *     instructions, the figures, and each session's output and changes, each
- *     cut at PART_BYTES. DIR holds one folder per session that uploaded its
- *     files; MATRIX, the plan's sessions, adds a row for each session that
- *     did not.
+ *     cut at PART_BYTES. Or print the benchmark report: the figures with the
+ *     benefit table, the findings by session, and the pool, all computed from
+ *     the pool in the comparison reply REPLY; fails when REPLY holds no pool
+ *     in the shape the comparison instructions ask for. DIR holds one folder
+ *     per session that uploaded its files; MATRIX, the plan's sessions, adds
+ *     a row for each session that did not.
  * Exits 0 on success and 2 when it cannot run.
  * Node standard library only.
  */
@@ -95,11 +99,17 @@ function runsInput(name, text) {
   return { agent: row.agent, llm, provider: row.provider, effort: effort || row.effort, subagent_effort: effort };
 }
 
+// The SKILL.md of one folder under .agents/skills/.
+function skillFile(name) {
+  const skill = (name || '').trim();
+  const file = path.join(ROOT, '.agents', 'skills', skill, 'SKILL.md');
+  if (!/^[a-z0-9-]+$/.test(skill) || !fs.existsSync(file)) throw new CannotRun(`no skill named ${JSON.stringify(skill)} under .agents/skills/`);
+  return file;
+}
+
 function plan(env) {
   const skill = (env.SKILL || '').trim();
-  if (!/^[a-z0-9-]+$/.test(skill) || !fs.existsSync(path.join(ROOT, '.agents', 'skills', skill, 'SKILL.md'))) {
-    throw new CannotRun(`no skill named ${JSON.stringify(skill)} under .agents/skills/`);
-  }
+  skillFile(skill);
   const files = words(env.FILES);
   if (!files.length) throw new CannotRun('no files');
   for (const file of files) {
@@ -158,15 +168,18 @@ function findingsOf(output) {
   return { a: Number(a), b: Number(b) };
 }
 
-// The rounding of the cost and benefit tables: a time under a minute to 5
-// seconds and a longer one to 30 seconds, a cost under $1 to 5 cents and a
-// larger one to 50 cents, a count of findings to a half. The average rounds
-// to the nearest step, and a value halfway between two steps rounds down.
+// The rounding of the cost and benefit tables: a time under a minute to the
+// second and a longer one to a tenth of a minute, a cost to the cent, a count
+// of findings to a tenth. The average rounds to the nearest step, and a value
+// halfway between two steps rounds down. The steps are this fine so that a gap
+// between two combinations keeps its size: under steps of 30 seconds and 50
+// cents, the benchmark of 2026-12-16 showed average costs of $1.43 and $2.17,
+// a gap of 52%, as $1.50 and $2.00, a gap of 33%.
 const minutesText = (seconds) => `${Math.round((seconds / 60) * 100) / 100} min`;
 const MEASURES = {
-  time: { step: (s) => (s < 60 ? 5 : 30), text: (s, mean) => (mean < 60 ? `${Math.round(s)} s` : minutesText(s)) },
-  cost: { step: (d) => (d < 1 ? 0.05 : 0.5), text: (d) => `$${d.toFixed(2)}` },
-  count: { step: () => 0.5, text: (n) => String(n) },
+  time: { step: (s) => (s < 60 ? 1 : 6), text: (s, mean) => (mean < 60 ? `${Math.round(s)} s` : minutesText(s)) },
+  cost: { step: () => 0.01, text: (d) => `$${d.toFixed(2)}` },
+  count: { step: () => 0.1, text: (n) => String(Math.round(n * 10) / 10) },
 };
 
 function averageText(values, measureName) {
@@ -193,11 +206,108 @@ function modelName(id) {
 // or of the runs input's LLM when the session recorded none.
 const sessionModel = (stats, meta) => modelName(mainModel(stats) || meta.llm);
 
+// Whether the comparison reads a session's findings lines: its output file
+// holds the findings heading, and the cut the comparison prompt makes falls
+// after the findings section. The script treats a session with the failed
+// line as unread, as it treats that session's own counts. The comparison
+// prompt marks each session read or unread from this one rule.
+function findingsReadable(output) {
+  if (output === null || FAILED_LINE.test(output)) return false;
+  const shown = cut(output);
+  const heading = /^## Findings[ \t]*$/m.exec(shown);
+  if (!heading) return false;
+  return Buffer.byteLength(output, 'utf8') <= PART_BYTES || /^## /m.test(shown.slice(heading.index + heading[0].length));
+}
+
 function sessionFigures({ meta, path: p }) {
   const stats = (p && readSessionStats(p)) || {};
+  const output = p ? readText(path.join(p, 'output.md')) : null;
   return {
-    meta, stats, ...findingsOf(p && readText(path.join(p, 'output.md'))),
+    meta, stats, ...findingsOf(output), readable: findingsReadable(output),
     model: sessionModel(stats, meta), tableRow: agentRow('coding', meta.agent),
+  };
+}
+
+const GROUPS = ['A', 'B'];
+// One line of text for a markdown table cell.
+const cellText = (text) => text.replace(/\s+/g, ' ').trim().replace(/\|/g, '\\|');
+const nonEmpty = (text) => typeof text === 'string' && text.trim() !== '';
+
+// The pool in the comparison reply, in the shape .github/benchmark/compare.md
+// asks for, checked against the benchmark's sessions. The script drops each
+// session whose findings are unread from a finding, and drops a finding with
+// no session left. Fails on a reply with no JSON, a field of the wrong kind, a
+// session the benchmark does not hold, or a sessions list that leaves a
+// session out or names one twice.
+function readPool(reply, rows) {
+  const fenced = /```json[ \t]*\r?\n([\s\S]*?)\r?\n```/.exec(reply);
+  let data;
+  try {
+    data = JSON.parse(fenced ? fenced[1] : reply.trim());
+  } catch {
+    throw new CannotRun('the comparison reply holds no JSON');
+  }
+  const bad = (what, value) => new CannotRun(`the comparison reply holds ${what}: ${JSON.stringify(value).slice(0, 200)}`);
+  if (!data || !Array.isArray(data.findings) || !Array.isArray(data.sessions)) throw bad('no findings list and sessions list', data);
+  const indexes = new Set(rows.map((r) => r.meta.index));
+  const departures = new Map();
+  for (const s of data.sessions) {
+    const departureFits = s && (s.followed === true ? s.departure === null : s.followed === false && nonEmpty(s.departure));
+    if (!departureFits || !indexes.has(s.session) || departures.has(s.session)) throw bad('a bad sessions entry', s);
+    departures.set(s.session, s.followed ? null : cellText(s.departure));
+  }
+  if (departures.size !== indexes.size) throw bad('a sessions list that leaves a session out', data.sessions);
+  const readable = new Set(rows.filter((r) => r.readable).map((r) => r.meta.index));
+  const findings = [];
+  for (const f of data.findings) {
+    const found = f && Array.isArray(f.sessions) ? f.sessions : [];
+    const fits = found.length && nonEmpty(f.summary) && GROUPS.includes(f.group) && typeof f.cosmetic === 'boolean' && (f.wrong === null || nonEmpty(f.wrong))
+      && found.every((e) => e && indexes.has(e.session) && GROUPS.includes(e.group)) && new Set(found.map((e) => e.session)).size === found.length;
+    if (!fits) throw bad('a bad finding', f);
+    const read = found.filter((e) => readable.has(e.session)).sort((x, y) => x.session - y.session);
+    if (read.length) findings.push({ summary: cellText(f.summary), group: f.group, cosmetic: f.cosmetic, wrong: f.wrong && cellText(f.wrong), sessions: read });
+  }
+  return { findings, departures };
+}
+
+// A combination's benefit cell for one group: the average count of the
+// group's counted findings its sessions found, out of the group's counted
+// findings in the pool, and that share.
+function benefitText(values, size) {
+  const read = values.filter(Number.isFinite);
+  if (!read.length) return 'unread';
+  if (!size) return 'none in the pool';
+  const mean = read.reduce((total, v) => total + v, 0) / read.length;
+  const readNote = read.length < values.length ? `; ${read.length} of ${values.length} sessions read` : '';
+  return `${averageText(read, 'count')} of ${size} (${Math.round((mean / size) * 100)}%${readNote})`;
+}
+
+// The benefit table, the findings by session, and the pool. Only a counted
+// finding, neither cosmetic nor wrong, adds to a count or to the pool's size
+// for its group, and every table holds every session.
+function poolSections(rows, groups, pool) {
+  const counted = pool.findings.filter((f) => !f.cosmetic && !f.wrong);
+  const size = (group) => counted.filter((f) => f.group === group).length;
+  const count = (row, group) => (row.readable ? counted.filter((f) => f.group === group && f.sessions.some((e) => e.session === row.meta.index)).length : null);
+  const labels = { A: 'Group A findings (no decision needed)', B: 'Group B findings (decisions for the product manager)' };
+  const benefit = markdownTable(['', ...groups.map((g) => g.name)], GROUPS.map((group) => [labels[group], ...groups.map((g) => benefitText(g.rows.map((r) => count(r, group)), size(group)))]));
+  const bySession = markdownTable(['Session', 'Group A findings', 'Group B findings', 'Followed the skill'], rows.map((r) => [
+    r.meta.index, ...GROUPS.map((group) => orUnread(count(r, group), (n) => (size(group) ? `${n} of ${size(group)}` : 'none in the pool'))),
+    pool.departures.get(r.meta.index) === null ? 'yes' : `no: ${pool.departures.get(r.meta.index)}`,
+  ]));
+  const sorted = [...pool.findings].sort((x, y) => x.group.localeCompare(y.group) || y.sessions.length - x.sessions.length);
+  const status = (f) => (f.wrong ? `no: wrong, ${f.wrong}` : f.cosmetic ? 'no: cosmetic' : 'yes');
+  const poolTable = sorted.length ? markdownTable(['#', 'Finding', 'Group', 'Found by (the group each session called it)', 'Counted'],
+    sorted.map((f, i) => [i + 1, f.summary, f.group, f.sessions.map((e) => `${e.session} (${e.group})`).join(', '), status(f)])) : [];
+  const total = (test) => pool.findings.filter(test).length;
+  return {
+    benefit: ['## Benefit', '', ...benefit, '',
+      'Each cell holds the average count of the group\'s counted findings that the combination\'s sessions found, out of the group\'s counted findings in the pool. A counted finding is neither cosmetic nor wrong.',
+      'Every table covers every session. A session that did not follow the skill stays in, marked in the findings by session table.',
+      'One LLM matched the findings by their text, with no tools, so each count is a judgement.', ''],
+    pool: ['## Findings by session', '', ...bySession, '', '## Pool', '',
+      `The pool holds ${pool.findings.length} distinct finding${pool.findings.length === 1 ? '' : 's'} from the ${rows.filter((r) => r.readable).length} of ${rows.length} sessions whose findings the comparison read: ${size('A')} Group A and ${size('B')} Group B counted, ${total((f) => f.wrong)} wrong, and ${total((f) => !f.wrong && f.cosmetic)} cosmetic.`,
+      '', ...poolTable, ...(poolTable.length ? [''] : [])],
   };
 }
 
@@ -234,25 +344,25 @@ const seconds = (stats) => (Number.isFinite(stats.duration_ms) ? stats.duration_
 // figure can come from cache misses as well as from more text.
 const newInput = (stats) => (Number.isFinite(stats.input) ? stats.input + (stats.cache_write || 0) : null);
 
-function figures(sessions) {
+// The figures, or, given the comparison reply, the benchmark report: the
+// figures with the sections the reply's pool holds. A session's reported
+// counts are its own counts line, before any matching.
+function figures(sessions, reply) {
   const rows = sessions.map(sessionFigures);
   const groups = combinations(rows);
-  const summary = (lines) => markdownTable(['', ...groups.map((g) => g.name)],
-    lines.map(([label, measure, value]) => [label, ...groups.map((g) => averageText(g.rows.map(value), measure))]));
+  const sections = reply === undefined ? { benefit: [], pool: [] } : poolSections(rows, groups, readPool(reply, rows));
+  const cost = markdownTable(['', ...groups.map((g) => g.name)], [
+    ['Time', 'time', (r) => seconds(r.stats)],
+    ['Cost at list prices', 'cost', (r) => r.stats.cost],
+  ].map(([label, measure, value]) => [label, ...groups.map((g) => averageText(g.rows.map(value), measure))]));
   const sessionRows = rows.map(({ meta, stats, a, b, model, tableRow }) => [
     meta.index, tableRow.name, model, tableRow.providerName, meta.effort, meta.subagent_effort || 'default',
     orUnread(seconds(stats), (s) => MEASURES.time.text(s, s)), Number.isInteger(stats.num_turns) ? `${stats.num_turns}${capText(stats)}` : 'unread',
     orUnread(stats.cost, MEASURES.cost.text), orUnread(a, (v) => `${v} / ${b}`),
     number(newInput(stats)), number(stats.output), number(stats.cache_read),
   ]);
-  return ['## Cost', '', ...summary([
-    ['Time', 'time', (r) => seconds(r.stats)],
-    ['Cost at list prices', 'cost', (r) => r.stats.cost],
-  ]), '', '## Benefit', '', ...summary([
-    ['A findings (no decision needed)', 'count', (r) => r.a],
-    ['B findings (decisions for the product manager)', 'count', (r) => r.b],
-  ]), '', '## Sessions', '', ...markdownTable(['Session', 'Agent', 'LLM', 'Provider', 'Effort', 'Subagent effort', 'Time', 'Turns', 'Cost',
-    'A / B findings', 'New input tokens', 'Output tokens', 'Cache read'], sessionRows), ''].join('\n');
+  return ['## Cost', '', ...cost, '', ...sections.benefit, '## Sessions', '', ...markdownTable(['Session', 'Agent', 'LLM', 'Provider', 'Effort', 'Subagent effort', 'Time', 'Turns', 'Cost',
+    'Reported A / B findings', 'New input tokens', 'Output tokens', 'Cache read'], sessionRows), '', ...sections.pool].join('\n');
 }
 
 function cut(text) {
@@ -261,11 +371,13 @@ function cut(text) {
   return bytes.length <= PART_BYTES ? text : `${bytes.subarray(0, PART_BYTES).toString('utf8')}\n[Cut here: the first ${PART_BYTES} of ${bytes.length} bytes.]`;
 }
 
-function comparePrompt(sessions) {
-  const parts = [fs.readFileSync(path.join(TEMPLATES, 'compare.md'), 'utf8'), '## Figures', '', figures(sessions)];
+function comparePrompt(sessions, skill) {
+  const parts = [fs.readFileSync(path.join(TEMPLATES, 'compare.md'), 'utf8'), '## Skill instructions', '', cut(fs.readFileSync(skillFile(skill), 'utf8')), '',
+    '## Figures', '', figures(sessions)];
   for (const { meta, path: p } of sessions) {
     const read = (file) => (p ? readText(path.join(p, file)) : null);
-    parts.push(`## Session ${meta.index}: ${meta.agent}, \`${meta.provider}/${meta.llm}\``, '', '### Output', '',
+    const findings = findingsReadable(read('output.md')) ? 'findings read' : 'findings unread';
+    parts.push(`## Session ${meta.index}: ${meta.agent}, \`${meta.provider}/${meta.llm}\`, effort ${meta.effort}, subagents at ${meta.subagent_effort || 'default'}, ${findings}`, '', '### Output', '',
       cut(read('output.md')), '', '### Changes against main', '', '```diff', cut(read('changes.diff')), '```', '');
   }
   return parts.join('\n');
@@ -277,14 +389,15 @@ function planLines(env) {
 }
 
 if (require.main === module) {
-  const [command, arg] = process.argv.slice(2);
+  const [command, arg, replyFile] = process.argv.slice(2);
   try {
     const matrix = () => (process.env.MATRIX ? JSON.parse(process.env.MATRIX) : []);
     if (command === '--plan') process.stdout.write(planLines(process.env));
     else if (command === '--prompt' && arg) process.stdout.write(sessionPrompt(process.env, arg));
     else if (command === '--figures' && arg) process.stdout.write(figures(sessionsIn(arg, matrix())));
-    else if (command === '--compare' && arg) process.stdout.write(comparePrompt(sessionsIn(arg, matrix())));
-    else throw new CannotRun('usage: benchmark.js --plan | --prompt OUT | --figures DIR | --compare DIR');
+    else if (command === '--compare' && arg) process.stdout.write(comparePrompt(sessionsIn(arg, matrix()), process.env.SKILL));
+    else if (command === '--report' && arg && replyFile) process.stdout.write(figures(sessionsIn(arg, matrix()), readText(replyFile) ?? ''));
+    else throw new CannotRun('usage: benchmark.js --plan | --prompt OUT | --figures DIR | --compare DIR | --report DIR REPLY');
   } catch (e) {
     if (!(e instanceof CannotRun)) throw e;
     process.stderr.write(`benchmark.js: ${e.message}\n`);
@@ -292,4 +405,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { plan, planLines, sessionPrompt, sessionsIn, figures, comparePrompt, findingsOf, averageText, modelName, sessionModel, RUNS_EACH, PART_BYTES };
+module.exports = { plan, planLines, sessionPrompt, sessionsIn, figures, comparePrompt, findingsOf, findingsReadable, averageText, modelName, sessionModel, RUNS_EACH, PART_BYTES };

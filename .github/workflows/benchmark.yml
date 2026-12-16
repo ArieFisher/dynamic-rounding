@@ -197,6 +197,7 @@ jobs:
           SESSIONS="$RUNNER_TEMP/sessions"
           COMPARISON="$RUNNER_TEMP/comparison"
           echo "COMPARISON=$COMPARISON" >> "$GITHUB_ENV"
+          echo "SESSIONS=$SESSIONS" >> "$GITHUB_ENV"
           mkdir -p "$SESSIONS" "$COMPARISON"
           node scripts/benchmark.js --figures "$SESSIONS" > "$COMPARISON/figures.md"
           if [ -n "$(find "$SESSIONS" \( -name output.md -o -name changes.diff \) -size +0)" ]; then
@@ -213,17 +214,23 @@ jobs:
         continue-on-error: true
         env:
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-        # The report holds the figures, a blank line that ends their last
-        # table, then the reply, or a line saying there is none, so a failed
-        # comparison still leaves the figures in the report.
+        # The script builds the report from the pool in the reply. When the
+        # reply holds no pool it can read, the report holds the figures, a
+        # blank line that ends their last table, and a line saying why, so a
+        # failed comparison still leaves the figures in the report. The reply
+        # goes beside the report, so a reader can check the pool against it.
         run: |
           status=0
           bash scripts/agent-session.sh reply "$RUNNER_TEMP/compare-prompt.md" "$RUNNER_TEMP/reply.md" || status=$?
-          {
-            cat "$COMPARISON/figures.md"
-            echo
-            if [ -s "$RUNNER_TEMP/reply.md" ]; then cat "$RUNNER_TEMP/reply.md"; else echo "The comparison step wrote no comparison."; fi
-          } > "$COMPARISON/comparison.md"
+          if [ -s "$RUNNER_TEMP/reply.md" ]; then cp "$RUNNER_TEMP/reply.md" "$COMPARISON/reply.md"; fi
+          if ! node scripts/benchmark.js --report "$SESSIONS" "$RUNNER_TEMP/reply.md" > "$COMPARISON/comparison.md" 2> "$RUNNER_TEMP/report-error.txt"; then
+            {
+              cat "$COMPARISON/figures.md"
+              echo
+              echo "The comparison step wrote no readable comparison. $(cat "$RUNNER_TEMP/report-error.txt")"
+            } > "$COMPARISON/comparison.md"
+            [ "$status" -ne 0 ] || status=1
+          fi
           exit "$status"
 
       - name: Check the comparison's files
