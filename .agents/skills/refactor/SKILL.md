@@ -23,7 +23,7 @@ Start every subagent as the agent's general subagent type, on the session's own 
 1. Note the run's start time in UTC, as `date -u +%Y-%m-%dT%H:%M:%SZ` prints it. Create a branch from the latest main named `refactor/<run label>-<YYYYMMDD>`, with no upstream, so no push goes to the branch it started from. Use the run's start date here and in every findings file name. When a branch of that name exists, add `-2`, `-3`, and so on.
 2. For each file in the batch, one at a time, skipping `js/round_dynamic.js`, run the find subagent, then the action subagent, then the review subagent. Tell find and action each to read `.agents/skills/refactor/SKILL.md` and follow its section, and give each its section name, the mode, the input file, and the findings file's path. Give the review subagent what section 3 says, with the file's commit. Act on the review's findings as section 3 says before the next file starts.
 3. Run the check subagent on the whole branch, as section 4 says.
-4. Once the check's findings are acted on and every review round has ended, run `node scripts/refactor-cost.js --since <start time> --batch <file>,<file>,... --label "<branch>, mode <mode>" --findings docs/private/<run label>-<YYYYMMDD>-`, with every file of the batch that step 2 did not skip, and keep its output, the cost report. Its figures are estimates. If it exits with an error, keep its output and its message as the cost report.
+4. Once the check's findings are acted on, run `node scripts/refactor-cost.js --since <start time> --batch <file>,<file>,... --label "<branch>, mode <mode>" --findings docs/private/<run label>-<YYYYMMDD>-`, with every file of the batch that step 2 did not skip, and keep its output, the cost report. Its figures are estimates. If it exits with an error, keep its output and its message as the cost report.
 5. Reply in chat, per file, with the Group B lines from its findings file, the Group A and Group B counts in one line, and each judgement call the action subagent wrote there, in plain language for a product manager. Add each Group B finding a review or the check returned, and each Group A finding of a review or the check that section 3 let you leave unmade, with its reason. For a file with a `Failed:` line in the cost report, reply with that line in place of its counts. Then one line of totals.
 6. Delete the findings files.
 7. Push the branch to a remote branch of its own name, as `git push -u origin <branch>` does, and open a pull request. Put the cost report in the body under `## Cost`, in a `text` code block.
@@ -32,7 +32,7 @@ Start every subagent as the agent's general subagent type, on the session's own 
 
 ## 1. Find subagent
 
-Read the input file in full. Edit no files. Write findings to `docs/private/<run label>-<YYYYMMDD>-<input file path>.md`, with each `/` in the path written as `-`, and create no other file. Return the Group A and Group B counts, and nothing else.
+Read the input file in full. Edit no files. Write findings to `docs/private/<run label>-<YYYYMMDD>-<input file path>.md`, with each `/` in the path written as `-`, and create no other file. Line wrap and whitespace alone are never a finding. Return the Group A and Group B counts, and nothing else.
 
 Give each finding one line: where it is and what it is, ending in `[A]` or `[B]` (see Categorize). When a finding leads to another file, read only the part of that file you need. To find the file's tests, search the test files for names the file defines. Read only the matching test names and group headings, plus a test body when a finding depends on it.
 
@@ -51,11 +51,9 @@ Read every comment in the file, and search for:
 
 - Comments that repeat the code.
 - Comments that explain unclear code or values with no clear source. Skip cases where clearer code would be more complex or break an architecture principle below.
-- Comments, test names, test group headings, and docs that no longer match the code. Before a finding calls text false, search the repository for the definition of each term the text uses and read it: a term means what its definition says. Put the line that shows the text false in the finding.
+- Comments, test names, test group headings, and docs that no longer match the code. Before a finding calls text false, find the definition of each term the claim rests on, in `docs/vocabulary.md` or where the code defines it, and read it. Put the line that shows the text false in the finding.
 - The same reason written in full in more than one place. See "Group like concepts into a single location" in `AGENTS.md`.
-- Comments that take more words than their reason, constraint, or outside fact needs. The cleanup cuts words and keeps that reason, constraint, or fact whole.
-
-Line wrap and whitespace alone are never a finding.
+- Comments that take more words than they need to state what the comment rule under "Code style" in `AGENTS.md` lets a comment hold. The cleanup cuts words and keeps that content whole.
 
 ### Technical Debt
 
@@ -113,7 +111,7 @@ Give it this section, the "needs no decision" list from `AGENTS.md` with the two
 The orchestrator agent then:
 
 - Fixes each defect in the branch's own changes or reverts the cleanup that caused it. A revert restores the cleanup's lines to their text on the branch the run started from.
-- Makes every Group A finding, in any file, by the rules section 2 sets for a cleanup. A smaller change that removes the same problem counts as making it. It leaves unmade a finding that it can show false in one sentence, or that the reviewer marked as one that can stay, and holds each for the chat reply in step 5 with that reason.
+- Makes every Group A finding, in any file, by the rules section 2 sets for a cleanup. A smaller change that removes the same problem counts as making it. It leaves unmade a finding that it can show false in one sentence, or that the reviewer marked as one that can stay, and holds each for the chat reply in step 5 with that reason. In a later round, it gives the reviewer each finding left unmade with its reason, so the reviewer does not return it.
 - Files a `[follow-up]` issue for each defect on main, as bucket 3 of "Review findings" in `AGENTS.md` says.
 - Holds each Group B finding for the chat reply in step 5 of the Orchestrator agent section, and acts on none of them.
 - In `full` mode, after any fix, reruns the suites and sends the file's commits back to the same reviewer. Each review runs at most three rounds, because each round of fixes outside the diff can surface new findings. After the third round, it reverts every cleanup that still has a defect and reports the Group A findings it did not make in chat.
@@ -123,7 +121,7 @@ The orchestrator agent then:
 
 A review reads one file's commit, so it does not see a defect that spans files, such as two files that now state one rule in different words. The check reads the branch once for that alone.
 
-Give it this section, the mode, and the branch name, under the rule section 3 sets for what a review subagent is given. Tell it not to read `docs/private/`.
+Give it this section, the mode, and the branch name, and nothing from a findings file or from another subagent's reply, as section 3 says for a review. Tell it not to read `docs/private/`.
 
 - Read the branch's full diff against main. Look only for text that is now false or that disagrees with text in another changed file: comments, test names, test group headings, and the living documents "Documents track behavior" in `AGENTS.md` lists.
 - Edit no files. Return each finding with its location and its kind, as section 3 names the kinds.
