@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Arie Fisher | SPDX-License-Identifier: MIT
 // Number reading, rounding, dates and times, and identifier shapes (the core folder's number files).
 
 // --- Each number in a text yields its digits, value, and index ---

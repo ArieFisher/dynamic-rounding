@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Arie Fisher | SPDX-License-Identifier: MIT
 // Helpers every piece of the suite may call: fake tables and grids, fake
 // clicks, harnesses, and the like. The function declarations can be called
 // from any piece, whatever the order list says. The constants and classes

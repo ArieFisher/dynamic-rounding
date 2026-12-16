@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+// Copyright (c) 2026 Arie Fisher | SPDX-License-Identifier: MIT
 /**
  * Self-test for scripts/planted-bugs-lexer.js, the lexer and planted bug
  * table of the planted bug script.

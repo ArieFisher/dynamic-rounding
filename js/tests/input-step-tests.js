@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Arie Fisher | SPDX-License-Identifier: MIT
 /**
  * Sheets suite piece: the Sheets input step, the classification ladder, and
  * the result kind in ROUND_DYNAMIC.

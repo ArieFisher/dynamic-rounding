@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+// Copyright (c) 2026 Arie Fisher | SPDX-License-Identifier: MIT
 /**
  * The steps of the benchmark workflow that read no network: the sessions a
  * benchmark runs, the prompt of each session and of the comparison, and the
@@ -41,6 +42,7 @@
  *     a row for each session that did not.
  * Exits 0 on success and 2 when it cannot run.
  * Node standard library only.
+ * Documents point to this comment.
  */
 
 'use strict';
@@ -63,6 +65,7 @@ const TEMPLATES = path.join(ROOT, '.github', 'benchmark');
 // tokens, not time: 10 puts one benchmark near 80 million tokens. Whether
 // that fits a usage window is not measured: the count is the product
 // manager's choice of repeats, and a benchmark is started by hand.
+// Documents point to this comment.
 const RUNS_EACH = 5;
 const RUNS_INPUTS = ['RUNS_1', 'RUNS_2'];
 // Claude Code takes no 'none' effort; its command-line help, read on
@@ -81,6 +84,7 @@ const PART_BYTES = 40000;
 // or more, so a share says more about the pool's size than about the
 // sessions: the benefit table shows the count alone. The benchmark of
 // 2026-12-16 showed 1 counted Group B finding as "20%".
+// Documents point to this comment.
 const SMALL_POOL = 5;
 const TESTS_WORKFLOW = path.join(ROOT, '.github', 'workflows', 'tests.yml');
 
@@ -104,6 +108,7 @@ const words = (text) => (text || '').trim().split(/\s+/).filter(Boolean);
 // not checked against a list: a session on an LLM its agent's provider does
 // not serve fails at its first request. It must be one word of letters,
 // digits, and . _ / : [ ] -, so it cannot break the figures' markdown tables.
+// Documents point to this comment.
 const squeeze = (text) => text.replace(/[\s_-]+/g, '').toLowerCase();
 function runsInput(name, text) {
   const parts = (text || '').split(',').map((part) => part.trim());
@@ -194,6 +199,7 @@ function findingsOf(output) {
 // between two combinations keeps its size: under steps of 30 seconds and 50
 // cents, the benchmark of 2026-12-16 showed average costs of $1.43 and $2.17,
 // a gap of 52%, as $1.50 and $2.00, a gap of 33%.
+// Documents point to this comment.
 const minutesText = (seconds) => `${Math.round((seconds / 60) * 100) / 100} min`;
 const MEASURES = {
   time: { step: (s) => (s < 60 ? 1 : 6), text: (s, mean) => (mean < 60 ? `${Math.round(s)} s` : minutesText(s)) },
@@ -217,6 +223,7 @@ function averageText(values, measureName) {
 // The display name of a model ID's last path part: a Claude ID as its family
 // and version without a date, any other ID with spaces for hyphens, and the
 // first letter in capitals.
+// Documents point to this comment.
 function modelName(id) {
   const last = id.split('/').pop();
   const claude = /^claude-([a-z]+)-(\d+)(?:-(\d{1,2}))?(?:-\d{8})?$/.exec(last);
@@ -226,6 +233,7 @@ function modelName(id) {
 
 // The display name of the session's main model, as the session recorded it,
 // or of the runs input's LLM when the session recorded none.
+// Documents point to this comment.
 const sessionModel = (stats, meta) => modelName(mainModel(stats) || meta.llm);
 
 // Whether the comparison reads a session's findings lines: its output file
@@ -414,6 +422,7 @@ function poolSections(rows, findings, { size, count }) {
 // the subagent effort when the subagents run at their default, so two
 // combinations share a name only when their LLMs are one model typed two ways
 // ("opus" and "claude-opus-5-5").
+// Documents point to this comment.
 function combinations(rows) {
   const byKey = new Map();
   for (const row of rows) {
@@ -441,6 +450,7 @@ const seconds = (stats) => (Number.isFinite(stats.duration_ms) ? stats.duration_
 // either agent, and the report shows it in place of the two raw counts. Text
 // sent again after its cache entry expires counts again, so a gap in this
 // figure can come from cache misses as well as from more text.
+// Documents point to this comment.
 const newInput = (stats) => (Number.isFinite(stats.input) ? stats.input + (stats.cache_write || 0) : null);
 
 // The figures, or, given the comparison reply, the benchmark report: the

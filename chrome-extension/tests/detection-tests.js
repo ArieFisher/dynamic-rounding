@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Arie Fisher | SPDX-License-Identifier: MIT
 // Finding tables and grids, adapters, text pieces, and patches (lib/dr-table).
 
 // ---------------------------------------------------------------------------

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Arie Fisher | SPDX-License-Identifier: MIT
 #
 # The CI forbidden-file script: a check on files entering the repository.
 #
@@ -23,6 +24,7 @@
 #   --range BASE HEAD   check files changed between two revisions (CI)
 #   --tracked           audit every file committed in HEAD (CI on main, manual sweep)
 #
+# Documents point to this comment.
 set -uo pipefail
 
 # --------------------------------------------------------------------------

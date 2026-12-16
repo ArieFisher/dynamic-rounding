@@ -32,6 +32,7 @@ const DR_TABLE_ELEMENT_NODE = 1;
 // that many levels under an aria-hidden ancestor, such as a page root hidden
 // behind a dialog, would stop counting as an accessibility artifact and would
 // register, and a right-click that many levels inside a table would miss it.
+// Documents point to this comment.
 const WALK_TO_ROOT = Infinity;
 
 // Every "simplify" switch in the settings contract, on, so a table passes the
@@ -305,6 +306,7 @@ const DAY_NUMBER_CELL = /^\s*(\d{1,2})\s*$/;
  * holds a day number and more, such as a fare calendar's price, is skipped
  * too, so a fare calendar whose day cells hold prices is no calendar here.
  * @returns {boolean}
+ * Documents point to this comment.
  */
 function isCalendarShape(rows) {
   if (rows.length > CALENDAR_MAX_ROWS) return false;
@@ -376,6 +378,7 @@ function isDataTable(table, opts = {}) {
  * header cells, so the extension's writes do not read as a page change.
  *
  * @returns {{columnCount: number, headerTexts: string[]|null}}
+ * Documents point to this comment.
  */
 function readTableFingerprint(el, opts = {}) {
   const rows = makeAdapter(el, opts).getRows();

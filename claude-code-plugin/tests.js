@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Arie Fisher | SPDX-License-Identifier: MIT
 // The Node suite for the two parts of the Claude Code plugin that hold no
 // engine code: the markdown adapter and the text table step.
 // Run: node claude-code-plugin/tests.js

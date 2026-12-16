@@ -66,6 +66,15 @@ jobs:
       - name: Self-test the benchmark steps
         run: node scripts/benchmark-test.js
 
+      - name: Self-test the comment pointer check
+        run: node scripts/comment-pointers-test.js
+
+      - name: Check that every code file holds its license line
+        run: node scripts/check-license-lines.js
+
+      - name: Check the comment pointers and the code reasons document
+        run: node scripts/comment-pointers.js --check
+
       - name: Run the CI forbidden-file script on files changed by this pull request
         if: github.event_name == 'pull_request'
         env:

@@ -19,6 +19,7 @@
  * application model and the event bus load after this module, so the
  * controller reads each row through a listener rather than this module
  * calling them.
+ * Documents point to this comment.
  */
 
 const DR_LOG = (function () {

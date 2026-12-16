@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Arie Fisher | SPDX-License-Identifier: MIT
 # Self-test for scripts/command-guard.sh: one row per command, with
 # the result the guard must return, run through each tool's input form.
 # Block means exit 2 for claude-code and opencode and a "deny" decision for

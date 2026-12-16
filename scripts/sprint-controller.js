@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+// Copyright (c) 2026 Arie Fisher | SPDX-License-Identifier: MIT
 /**
  * The sprint controller reads the active sprint's state from git and GitHub
  * and acts on it. It holds no model and stores no state: each pass reads the
@@ -151,6 +152,7 @@
  * Exits 0 on success, 1 when the one-active-sprint check fails, and 2 when
  * it cannot run.
  * Node standard library only.
+ * Documents point to this comment.
  */
 
 'use strict';
@@ -175,6 +177,7 @@ const MODES = ['run', 'retry', 'conflict', 'replan', 'retro'];
 // for the newest Opus model and lists the effort values low, medium, high,
 // xhigh, and max. DeepInfra's reasoning documentation lists high among its
 // effort values.
+// Documents point to this comment.
 const AGENT_TABLE = [
   { agent: 'claude', name: 'Claude Code', work: 'coding', llm: 'opus', provider: 'anthropic', providerName: 'Anthropic', effort: 'medium' },
   { agent: 'claude', name: 'Claude Code', work: 'planning', llm: 'opus', provider: 'anthropic', providerName: 'Anthropic', effort: 'high' },
@@ -218,6 +221,7 @@ function agentTableLines(mode, agent) {
 // (estimate): a session that cannot meet its task publishes a plan-change
 // issue, so three that publish nothing point at a cause outside the plan;
 // the halt costs two sessions more than a halt at the first such failure.
+// Documents point to this comment.
 const CAPS = { perPass: 4, sprintTriesPerTask: 3, tries: 2, replans: 3, resumes: 3, stalled: 3 };
 
 // GitHub's largest page, and the most pages one list is read to. 10 pages
@@ -325,6 +329,7 @@ const count = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 // cap: the cap holds for each leg, so the flag for a stop at the cap is the
 // one figure the cap bounds. Null when the stats hold no turn count and
 // duration.
+// Documents point to this comment.
 const MODEL_NAME = /^(?![Ww][Ww][Ww]\.)(?!.*:\/\/)[A-Za-z0-9._/:-]{1,100}$/;
 const MAX_MODELS = 5;
 const EFFORTS = ['none', 'low', 'medium', 'high', 'xhigh', 'max'];
@@ -969,6 +974,7 @@ async function sessionRuns(gh, slug, startTime) {
 // each saved when it stopped at the turn cap. A try with a replan verdict
 // published its plan change, so the list does not stop at a try that
 // published.
+// Documents point to this comment.
 function recentRunTries(runs, task, planVersion) {
   return runs.filter((r) => !r.active && r.mode === 'run' && r.task === task && r.planVersion === planVersion)
     .sort(byStart).reverse().slice(0, CAPS.tries).map((r) => r.id);

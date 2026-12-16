@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Arie Fisher | SPDX-License-Identifier: MIT
 // The sidebar page (sidebar.js, sidebar.html).
 
 // ---------------------------------------------------------------------------

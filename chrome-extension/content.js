@@ -199,6 +199,7 @@ DR_BUS.respond('request:activeTable', () => {
 // answers null past the cap, so a page that redraws in a loop cannot fill the
 // inbox. The one debug row past the cap lands in this page's log buffer, so a
 // person reading it can tell a capped submit from a broken one.
+// Documents point to this comment.
 const CAPTURE_ANSWERS_PER_PAGE = 10;
 let captureAnswers = 0;
 DR_BUS.respond('request:capture', (request) => {
@@ -692,6 +693,7 @@ function readCaptureState(subject) {
 // another table; the trigger shows the cause, and a recurring fault gets a
 // later capture. docs/design.md ("Every user action targets the active
 // table") holds why tables carry no identifier across contexts.
+// Documents point to this comment.
 function buildCaptureResponse(request) {
   const { trigger, place, version, mark, remarks, screenshot } = request || {};
   const fromSidebar = trigger === 'sidebar';

@@ -41,6 +41,7 @@
  */
 
 // Layout needs a cell's length, not a paragraph.
+// Documents point to this comment.
 const REDACTED_TEXT_LIMIT = 80;
 // An estimate: a capture of mostly Latin text stays near one megabyte once
 // encoded. A character outside ASCII takes up to three bytes, so a capture of

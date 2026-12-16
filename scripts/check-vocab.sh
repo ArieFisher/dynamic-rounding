@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Arie Fisher | SPDX-License-Identifier: MIT
 #
 # Block retired synonyms in new prose.
 #
@@ -103,7 +104,7 @@ EXEMPT_PATHS='^docs/sprint-plans/|^docs/research/|^js/CHANGELOG\.md$|^docs/vocab
 # 0 for an empty or broken list, the same as for clean prose. Preflight exits 2
 # for that case on every run, not only when the self-test runs in CI. Tables
 # that yield no patterns at all read as an empty list here.
-
+#
 # A sentence the check must match. It sits in an exempt file, so a real change
 # never carries it. When the pattern it matches is removed, point the canary at
 # another one.
@@ -112,6 +113,7 @@ EXEMPT_PATHS='^docs/sprint-plans/|^docs/research/|^js/CHANGELOG\.md$|^docs/vocab
 # also detects a grep that reads \b as a literal: word boundaries are the one
 # feature these patterns depend on that differs between grep implementations.
 # Such a grep fails preflight instead of missing retired synonyms with no error.
+# Documents point to this comment.
 CANARY='The table toggle turns rounding on.'
 
 # grep exits 0 on a match, 1 on no match, and 2 on a malformed pattern. This

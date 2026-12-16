@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Arie Fisher | SPDX-License-Identifier: MIT
 /**
  * The lexer and the planted bug table of scripts/planted-bugs.js. plantBugs
  * lexes the text of a product file and lists each planted bug that the

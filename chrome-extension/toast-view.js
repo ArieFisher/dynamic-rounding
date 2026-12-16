@@ -15,6 +15,7 @@
  * Loaded after app/bus.js, because it subscribes at load, and before
  * content.js, so the subscription exists before content.js registers the row
  * listener that writes rows into the error state.
+ * Documents point to this comment.
  */
 
 const DR_TOAST = (function () {
@@ -59,6 +60,7 @@ const DR_TOAST = (function () {
     ensureStyleInjected();
     // show reuses the one element, so the page holds one toast while a warning
     // repeats on every scroll.
+    // Documents point to this comment.
     if (!toastEl) {
       toastEl = document.createElement('div');
       toastEl.className = TOAST_CLASS;

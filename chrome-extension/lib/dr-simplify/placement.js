@@ -58,6 +58,7 @@ function flatPatches(patches, layout) {
  * in its column's format hint.
  * @returns {object} the classification, or a copy without its split values
  *   and with split: true
+ * Documents point to this comment.
  */
 function placeClassification(classification, layout) {
   const { stretches } = classification;

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Arie Fisher | SPDX-License-Identifier: MIT
 #
 # Self-test for scripts/check-forbidden-files.sh, the CI forbidden-file script.
 #

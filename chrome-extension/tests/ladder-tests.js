@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Arie Fisher | SPDX-License-Identifier: MIT
 // The per-cell classification ladder (core/ladder.js).
 
 (function classifyCell_outOfRange() {

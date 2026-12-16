@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026 Arie Fisher | SPDX-License-Identifier: MIT
 """Raise the version of each package a merged pull request touched.
 
 Usage: bump-versions.py MINOR < changed-files
@@ -35,6 +36,7 @@ PACKAGES = (
     ("chrome-extension/", "chrome-extension/manifest.json",
      JSON_VERSION, json.loads, None, None),
     # No build: the plugin library holds no version.
+    # Documents point to this comment.
     ("claude-code-plugin/", "claude-code-plugin/.claude-plugin/plugin.json",
      JSON_VERSION, json.loads, None, None),
     ("js/", "js/src/entry.js",

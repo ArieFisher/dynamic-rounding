@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Arie Fisher | SPDX-License-Identifier: MIT
 // Feedback mode: the capture (lib/dr-capture/redact.js), its responder in content.js, and the service worker's submit path in background.js.
 
 // --- lib/dr-capture: redacted text redacts each word but the words the ladder reads, and keeps every number and symbol ---

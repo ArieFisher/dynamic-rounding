@@ -7,6 +7,7 @@ name: Sprint dashboard history
 # controller edits the dashboard with the sprint App token, so its edits start
 # this workflow. An Actions artifact would also hold the text, but reading one
 # needs a storage host that cloud agent sessions cannot reach.
+# Documents point to this comment.
 on:
   issues:
     types: [opened, edited, closed]

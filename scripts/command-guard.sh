@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Arie Fisher | SPDX-License-Identifier: MIT
 # Blocks a shell command that reads or lists a secret, under "Security
 # disclosure" in AGENTS.md, and one that combines cd with output redirection,
 # under "Shell commands". The Claude Code and Antigravity hooks and the

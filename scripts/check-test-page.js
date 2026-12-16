@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+// Copyright (c) 2026 Arie Fisher | SPDX-License-Identifier: MIT
 /**
  * Runs the extension on sections of the manual test page in headless
  * Chromium, and checks two things for every table in each section:
@@ -20,6 +21,7 @@
  * on the `chromium` channel (Playwright's Chrome extensions guide, read
  * 2026-12-07). Exits 0 when every check passes, 1 when one fails, and 2 when
  * it cannot run the checks.
+ * Documents point to this comment.
  */
 
 'use strict';

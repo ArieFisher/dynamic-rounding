@@ -103,7 +103,7 @@ A number inside a link (`<a>`) or a code element (`<code>`) stays as written, an
 
 ## Extension errors
 
-Every warning or error the extension records on a page, except a quiet row (a failed read of a table's cells, metrics record, or placement record during a capture), shows as a toast at the page's bottom right: the row's text, for five seconds or until a click. For a second row, the toast view restarts the five-second delay and replaces the text, so the page holds one toast. The comment in the toast view's `show` function holds the reason. The tab keeps its error state for the life of the page: whether an error was recorded, how many, and the last 50 rows with their stack traces. A reload starts clean. A capture carries that state, each warning or error row with its stack trace, and the content script's latest 50 log rows.
+Every warning or error the extension records on a page, except a quiet row (a failed read of a table's cells, metrics record, or placement record during a capture), shows as a toast at the page's bottom right: the row's text, for five seconds or until a click. For a second row, the toast view restarts the five-second delay and replaces the text, so the page holds one toast. The comment in `show` in `chrome-extension/toast-view.js` holds the reason. The tab keeps its error state for the life of the page: whether an error was recorded, how many, and the last 50 rows with their stack traces. A reload starts clean. A capture carries that state, each warning or error row with its stack trace, and the content script's latest 50 log rows.
 
 ## Capture
 
@@ -132,7 +132,7 @@ To turn it on:
 4. On `chrome://extensions`, reload the extension. The right-click menu now holds "Submit snapshot", and a sidebar opened after the reload shows its capture section.
 5. Reload the page you submit from.
 
-To turn it off, set `feedbackMode` to 0 or delete the file, and reload the extension. Git ignores the file. The guard comment on the file's constant in `background.js` holds the rule for the manifest.
+To turn it off, set `feedbackMode` to 0 or delete the file, and reload the extension. Git ignores the file. The guard comment on `LOCAL_CONFIGURATION_FILE` in `chrome-extension/background.js` holds the rule for the manifest.
 
 ## Architecture Notes
 
