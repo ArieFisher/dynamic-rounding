@@ -1,17 +1,17 @@
 #!/usr/bin/env bash
 # Blocks a shell command that reads or lists a secret, under "Security
 # disclosure" in AGENTS.md, and one that combines cd with output redirection,
-# under "Shell commands". The Claude Code and Antigravity hooks each pipe
-# their tool call's JSON input here, and name their tool as the argument:
+# under "Shell commands". The Claude Code and Antigravity hooks and the
+# opencode plugin each pipe their tool call's JSON input here, and name their
+# tool as the argument:
 #
 #   claude-code  reads tool_input.command; blocks with exit 2 and the reason
 #                on standard error, as Claude Code's hooks reference states.
 #   antigravity  reads toolCall.args.CommandLine; prints a JSON decision,
 #                "deny" with a reason or "allow", as Antigravity's hooks
 #                documentation states.
-#
-# The opencode plugin, .opencode/plugins/command-guard.ts, pipes each
-# shell command in the claude-code form.
+#   opencode     reads command; blocks with exit 2 and the reason on standard
+#                error, which .opencode/plugins/command-guard.ts throws.
 #
 # Every failure blocks, because a guard that lets a command through when it
 # cannot run gives no protection.
@@ -47,7 +47,8 @@ allow() {
 case $MODE in
   claude-code) FIELD='.tool_input.command' ;;
   antigravity) FIELD='.toolCall.args.CommandLine' ;;
-  *) block "the argument names no tool: use claude-code or antigravity." ;;
+  opencode) FIELD='.command' ;;
+  *) block "the argument names no tool: use claude-code, antigravity, or opencode." ;;
 esac
 
 # One extended regular expression per line. A pattern names a command or a

@@ -79,7 +79,14 @@ Every plan (sprint plan, scope document, or plan written in chat) is final only 
 7. **Vocabulary:** Name the `docs/vocabulary.md` term for each concept the change touches, and each new concept that needs a row, under [Vocabulary](#vocabulary).
 8. **Current behavior:** Check every claim about current behavior against the code, not its comments. A defect the plan describes must reproduce on `main`.
 
-Update the plan for any resulting change, and put product choices to me. A cleanup belongs on a "needs no decision" list only when all five hold: nothing visible changes, failure paths included; no state or logic moves between layers; no departure from `docs/design.md`; no exported function loses an input or output; and the code shrinks, or every addition serves a stated requirement. Put everything else to me with a question and a recommendation.
+Update the plan for any resulting change, and put product choices to me. A cleanup belongs on a "needs no decision" list only when all four hold:
+
+1. **Nothing visible changes:** captures, debug rows, and failure paths included.
+2. **No state or logic moves between layers:** between the view, the controller, and the model, and no part changes which part it writes to.
+3. **No departure from `docs/design.md`:** fixing a sentence to match the code is allowed.
+4. **Every caller works unchanged:** no exported function loses an input or output, and code outside the repository, such as a Sheets formula or a Python script, calls each function as before.
+
+Put everything else to me with a question and a recommendation.
 
 ### Versions
 
@@ -87,7 +94,7 @@ Always adopt the newest release of an action, tool, or runtime. Read its breakin
 
 ### Adding files
 
-This repository is public. Stage a file only if it serves someone using or building DynamicRounding, never a local toolchain report, agent scan, session journal, or scratch note. The [file check](CONTRIBUTING.md#file-check) enforces some of these rules.
+This repository is public. Stage a file only if it serves someone using or building DynamicRounding, never a local toolchain report, agent scan, session journal, or scratch note. The [CI forbidden-file script](CONTRIBUTING.md#ci-forbidden-file-script) enforces some of these rules.
 
 - **Stage by name:** Never run `git add .` or `git add -A`.
 - **Use the scratch folder:** Write drafts and working files to `docs/private/scratch/<YYYY-MM-DD>-<label>/` in the main checkout, even from a worktree, so removing the worktree does not delete them. `docs/private/` is git-ignored. Ask before deleting an old scratch folder.
@@ -263,6 +270,7 @@ These rules govern all prose: chat, documents, and GitHub text.
 - **Answer only what was asked:** A narrow question gets the answer and stops: no options, offers, framing, detail lists, or restated reasoning.
 - **Brief replies:** Keep replies short. A status report states the result and any decision for me, never how the work ran. Report a choice I did not specify only when I might want to reverse it, in one line.
 - **Explain ideas, not instructions:** State the problem, the change, and why the change removes the problem. Define or drop every term of art.
+- **Recommend on merits:** Recommend the better option on its merits, and state that reason. An existing document, such as the design document, describes the current state, and it is never a reason to favor an option.
 - **Discuss before building:** When I state an understanding or an expectation, confirm or correct it, lay out the design choice, and stop. Build only on an explicit verb ("make", "fix", "go ahead").
 - **Flag only decision-changing consequences:** Raise a consequence that breaks working behavior, changes what a user sees on a page or a cell type I did not name, or needs a product choice, before implementing, never after. Skip a consequence that follows directly from the change I asked for.
 - **No unrequested scope:** Build only the rule I asked for. A related concern becomes a draft issue.
