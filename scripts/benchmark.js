@@ -242,17 +242,21 @@ function findingsReadable(output) {
 }
 
 // The lines of the session's steps-not-followed section, as the session
-// prompt asks for them: an empty list for the one line "None.", and null for
-// no section or an empty one, which leaves the session unread.
+// prompt asks for them: an empty list for one line "None", and null for no
+// section or an empty one, which leaves the session unread. Models vary the
+// form the prompt asks for, so the heading reads in any case and with words
+// after it ("as written"), a "None" line may carry a list marker and no
+// period, and a line of rule marks ("---") is no step.
 function stepsNotFollowed(output) {
-  const heading = /^## Steps not followed[ \t]*$/m.exec(output || '');
+  const heading = /^## steps not followed\b.*$/im.exec(output || '');
   if (!heading) return null;
   const rest = output.slice(heading.index + heading[0].length);
   const next = rest.search(/^## /m);
   // The counts line ends the output file, so a section placed last stops before it.
-  const body = (next === -1 ? rest : rest.slice(0, next)).replace(/^Findings: A \d+, B \d+[ \t]*$/m, '').trim();
-  if (body === 'None.') return [];
-  const lines = body.split('\n').map((line) => line.replace(/^\s*[-*]\s*/, '').trim()).filter(Boolean);
+  const lines = (next === -1 ? rest : rest.slice(0, next)).split('\n')
+    .filter((line) => !/^Findings: A \d+, B \d+[ \t]*$/.test(line) && !/^\s*[-*_]{3,}\s*$/.test(line))
+    .map((line) => line.replace(/^\s*[-*]\s*/, '').trim()).filter(Boolean);
+  if (lines.length === 1 && /^none\.?$/i.test(lines[0])) return [];
   return lines.length ? lines : null;
 }
 

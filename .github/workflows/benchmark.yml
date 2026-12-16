@@ -137,10 +137,12 @@ jobs:
       # thread, its figures, its changes against main, the exit status of
       # each test suite on those changes, and the session's record from the
       # matrix, written after the session ends. The suites run after the diff,
-      # so a file a suite writes stays out of it. Each suite stops at 300
-      # seconds and records exit status 124: the slowest took 12 seconds on
-      # main on 2026-12-16, so the limit leaves room for a slower runner and
-      # still ends the step well inside the job's 60 minutes.
+      # so a file a suite writes stays out of it. Each suite stops at 60
+      # seconds, and all of them together at 180, and a suite stopped or left
+      # unrun at either limit records exit status 124. The slowest suite took
+      # 12 seconds on main on 2026-12-16, so the limits leave room for a slower
+      # runner; the total keeps a session whose run step reached its 50
+      # minutes inside the job's 60, so its files still upload.
       - name: Record the session's figures, changes, and suite results
         if: ${{ !cancelled() }}
         env:
@@ -152,10 +154,13 @@ jobs:
           git add --all --intent-to-add
           git diff origin/main > "$OUT/changes.diff"
           echo '[]' > "$OUT/suites.json"
+          deadline=$((SECONDS + 180))
           while IFS= read -r suite; do
             status=0
+            left=$((deadline - SECONDS))
             # The plan admits only plain node calls, so the command splits into words safely.
-            timeout 300 $suite > /dev/null 2>&1 < /dev/null || status=$?
+            if [ "$left" -le 0 ]; then status=124
+            else timeout "$((left < 60 ? left : 60))" $suite > /dev/null 2>&1 < /dev/null || status=$?; fi
             jq --arg suite "$suite" --argjson exit "$status" '. + [{suite: $suite, exit: $exit}]' "$OUT/suites.json" > "$RUNNER_TEMP/suites.json"
             mv "$RUNNER_TEMP/suites.json" "$OUT/suites.json"
           done < <(jq -r '.[]' <<< "$SUITES")

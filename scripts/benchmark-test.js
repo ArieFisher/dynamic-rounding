@@ -127,6 +127,8 @@ const STEPS_CASES = [
   ['section holding None.: no step', '## Findings\nNone.\n## Steps not followed\nNone.\n\nFindings: A 0, B 0', []],
   ['section with two lines before the next heading: both, markers left out',
     '## Steps not followed\n\n- The orchestrator read the input file early.\n* The check ran once.\n\n## Run\n- not a step', ['The orchestrator read the input file early.', 'The check ran once.']],
+  ['None with a list marker and no period, a rule line before the counts line: no step', '## Steps not followed\n- None\n\n---\nFindings: A 0, B 0', []],
+  ['heading in title case with words after it: its lines', '## Steps Not Followed as written\n- Step 7 ran once.', ['Step 7 ran once.']],
   ['no section: unread', '## Findings\nNone.', null],
   ['empty section: unread', '## Steps not followed\n\n## Run', null],
   ['no output file: unread', null, null],
