@@ -90,11 +90,11 @@ A cleanup is Group A only when it meets every condition of the "needs no decisio
 
 ## 3. Review subagent
 
-Give it this section, the Categorize rules, the mode, the branch name, and the file's commit, and nothing else. Tell it not to read `docs/private/`.
+Give it this section, the "needs no decision" list from `AGENTS.md`, the mode, the branch name, and the file's commit, and nothing else. Tell it not to read `docs/private/`.
 
 - Review the file's commit, as `git show <commit>` prints it, and test the claim that every change is Group A. In every mode, look for:
   - comments, test names, test group headings, or docs that are now false, or that break a rule under "Documents track behavior" in `AGENTS.md`
-  - changed names, signatures, or return values whose callers were not all updated, including a caller outside the repository that Categorize rule 1 lists
+  - changed names, signatures, or return values whose callers were not all updated, including a caller outside the repository that condition 4 of that list names
 - In `full` mode, also look for:
   - behavior changes on real page paths
   - removed guards that a real caller still reaches
