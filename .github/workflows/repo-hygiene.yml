@@ -69,7 +69,7 @@ jobs:
       - name: Self-test the comment pointer check
         run: node scripts/comment-pointers-test.js
 
-      - name: Check that every code file holds its license line
+      - name: Warn about a code file that lacks its license line
         run: node scripts/check-license-lines.js
 
       - name: Check the comment pointers and the code reasons document

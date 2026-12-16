@@ -46,7 +46,7 @@ Before it reads any change, the script tests its pattern list and exits 2 when t
 
 `Repo hygiene` runs two checks on the comments that something outside their file depends on, on every pull request and on `main`.
 
-- The license line check, `node scripts/check-license-lines.js`, fails when a tracked `.js`, `.py`, or `.sh` file lacks its license line. The header comment of `scripts/check-license-lines.js` holds where the line goes.
+- The license line check, `node scripts/check-license-lines.js`, prints a warning for each tracked `.js`, `.py`, or `.sh` file that lacks its license line, and never fails a pull request for one. The header comment of `scripts/check-license-lines.js` holds where the line goes.
 - The comment pointer check, `node scripts/comment-pointers.js --check`, reads every comment pointer in the living documents and fails when a pointed comment is missing, lacks its tag line, or has no pointer left, or when the code reasons document is out of date. The header comment of `scripts/comment-pointers.js` holds the two forms a comment pointer takes and each rule. After a change to a pointed comment, run `node scripts/comment-pointers.js` and commit `docs/code-reasons.md`.
 
 The check proves that a pointed comment exists, not that it still holds what the document says. `node scripts/comment-pointers.js --pairs <file>` prints each document sentence beside the comment it points to, for a person or a model to judge; a refactor pass does so for each file it reads.

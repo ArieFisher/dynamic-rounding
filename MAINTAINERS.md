@@ -51,7 +51,7 @@ The repository carries tags through `js-v0.2.4`, `py-v0.1.2`, and `v0.1.0`. Rele
 
 ## Sprints
 
-The [design](docs/sprint-plans/autonomous-sprints.md) holds the reasoning for sprints, and the header comment of `scripts/sprint-controller.js` holds what each pass of the sprint controller reads and does.
+The [design](docs/sprint-plans/autonomous-sprints.md) holds the reasoning for sprints, and the header comment of `scripts/sprint-controller.js` holds the state each pass of the sprint controller reads, which determines what the pass does.
 
 - **Start:** Merge a pull request that adds a sprint folder, written with the sprint-plan skill.
 - **Watch:** Read the sprint dashboard, the `Sprint: <slug>` issue, which shows each task's state, its tries, and the agents that ran them. For each sprint session that publishes to a pull request, the sprint session workflow adds a comment there with the session's turns, its duration, and the models and effort it ran on. The `Sprint dashboard history` workflow commits each version of the dashboard's text to the dashboard history, so the sprint can be replayed after it ends.
@@ -70,7 +70,7 @@ The `plan-change`, `sprint-halt`, `sprint-complete`, and `sprint-dashboard` labe
 3. `SPRINT_APP_CLIENT_ID`, in `sprint`: the Client ID on the App's settings page.
 4. `SPRINT_APP_PRIVATE_KEY`, in `sprint`: the whole text of a private key generated on the App's settings page.
 5. `CLAUDE_CODE_OAUTH_TOKEN`, in `sprint-session` and as a repository secret: the output of `claude setup-token`, which bills the Claude Code sessions and the plugin test to the subscription of the person who runs it. The token lasts one year; when it expires, every sprint session on Claude Code fails until the sprint controller opens a stalled halt, and the plugin test fails, until both secrets hold a new one.
-6. `DEEPINFRA_API_KEY`, in `sprint-session`: a DeepInfra API key with the inference scope alone, which bills the opencode sessions to the DeepInfra account that made it. Half of a sprint's tasks run on opencode; the header comment of `scripts/sprint-controller.js` holds which.
+6. `DEEPINFRA_API_KEY`, in `sprint-session`: a DeepInfra API key with the inference scope alone, which bills the opencode sessions to the DeepInfra account that made it. Half of a sprint's tasks run on opencode; the header comment of `scripts/sprint-controller.js` holds how tasks alternate between the agents.
 
 ## Benchmarks
 

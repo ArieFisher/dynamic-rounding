@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Copyright (c) 2026 Arie Fisher | SPDX-License-Identifier: MIT
 //
-// Fails when a tracked code file lacks its license line.
+// Warns when a tracked code file lacks its license line.
 //
 //   node scripts/check-license-lines.js
 //
@@ -11,8 +11,10 @@
 // the Sheets build writes hold it lower, under the build's notice, which is
 // the reason for the limit: the notice is 11 lines in the Sheets library.
 //
-// Exit 0 when every file holds the line, 1 when one lacks it, and 2 when git
-// lists no code file, so an empty list never reads as a pass.
+// A missing line is a warning, by the product manager's choice of 2026-12-16:
+// the script lists each file and exits 0, and on GitHub Actions each file
+// shows as a warning annotation on the run. Exit 2 when git lists no code
+// file, so an empty list never reads as a pass.
 // Documents point to this comment.
 
 const { execFileSync } = require('child_process');
@@ -41,8 +43,10 @@ const missing = files.filter((file) => {
 });
 
 if (missing.length) {
-  console.error('check-license-lines: these files lack the license line "' + LICENSE_TAG + '":');
-  for (const file of missing) console.error('  ' + file);
-  process.exit(1);
+  console.log('Warning: check-license-lines: these files lack the license line "' + LICENSE_TAG + '":');
+  for (const file of missing) console.log('  ' + file);
+  if (process.env.GITHUB_ACTIONS) {
+    for (const file of missing) console.log('::warning file=' + file + ',line=1::This file lacks its license line.');
+  }
 }
 console.log('check-license-lines: ' + files.length + ' files checked');

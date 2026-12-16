@@ -600,7 +600,7 @@ Pointed to from: `CONTRIBUTING.md`.
 ~~~text
 Copyright (c) 2026 Arie Fisher | SPDX-License-Identifier: MIT
 
-Fails when a tracked code file lacks its license line.
+Warns when a tracked code file lacks its license line.
 
   node scripts/check-license-lines.js
 
@@ -610,8 +610,10 @@ holds the line first, or second under an interpreter line. The two files
 the Sheets build writes hold it lower, under the build's notice, which is
 the reason for the limit: the notice is 11 lines in the Sheets library.
 
-Exit 0 when every file holds the line, 1 when one lacks it, and 2 when git
-lists no code file, so an empty list never reads as a pass.
+A missing line is a warning, by the product manager's choice of 2026-12-16:
+the script lists each file and exits 0, and on GitHub Actions each file
+shows as a warning annotation on the run. Exit 2 when git lists no code
+file, so an empty list never reads as a pass.
 ~~~
 
 ## `scripts/check-test-page.js`
