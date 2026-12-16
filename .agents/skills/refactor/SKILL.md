@@ -69,17 +69,13 @@ Search for:
 Search for code that breaks these principles:
 
 - **Separate layers.** Core logic (rounding, parsing, classification) never reads the page or calls Chrome. Only the code that links core logic to the page and Chrome does that.
-- **One model for state.** Shared state lives in the app model and changes in one place. Views draw it, and the controller links them.
+- **One model for state.** Shared state lives in the application model and changes in one place. Views draw it, and the controller links them.
 - **Events between parts.** Parts talk through events on the event bus. They never reach into each other's insides.
 - **One interface for all table kinds.** Code outside the table adapters uses only the adapters' shared methods. It never checks the table kind or calls an adapter's private methods.
 
 ### Categorize
 
-A cleanup is Group A only if all of these hold. Otherwise it is Group B, a decision for the product manager.
-
-1. Nothing visible changes. This includes captures, debug rows, behavior when an operation fails, and how code outside the repo calls a function, such as a Sheets formula or a Python script.
-2. No architecture question: no state or logic moves between the view, the controller, and the model, and no change to which part writes to which.
-3. No design question: nothing departs from a rule in `docs/design.md`. Fixing a sentence to match the code is allowed.
+A cleanup is Group A only when it meets every condition of the "needs no decision" list under "Test a plan for simplicity" in `AGENTS.md`. Otherwise it is Group B, a decision for the product manager.
 
 ## 2. Action subagent
 
@@ -94,11 +90,11 @@ A cleanup is Group A only if all of these hold. Otherwise it is Group B, a decis
 
 ## 3. Review subagent
 
-Give it this section, the Categorize rules, the mode, the branch name, and the file's commit, and nothing else. Tell it not to read `docs/private/`.
+Give it this section, the "needs no decision" list from `AGENTS.md`, the mode, the branch name, and the file's commit, and nothing else. Tell it not to read `docs/private/`.
 
 - Review the file's commit, as `git show <commit>` prints it, and test the claim that every change is Group A. In every mode, look for:
   - comments, test names, test group headings, or docs that are now false, or that break a rule under "Documents track behavior" in `AGENTS.md`
-  - changed names, signatures, or return values whose callers were not all updated, including a caller outside the repository that Categorize rule 1 lists
+  - changed names, signatures, or return values whose callers were not all updated, including a caller outside the repository that the list's "Every caller works unchanged" condition names
 - In `full` mode, also look for:
   - behavior changes on real page paths
   - removed guards that a real caller still reaches

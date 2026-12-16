@@ -1218,8 +1218,8 @@ if (!installOpencode) {
   }
 }
 const guardPlugin = fs.readFileSync(path.join(ROOT, '.opencode', 'plugins', 'command-guard.ts'), 'utf8');
-expectEqual('guard plugin: runs the guard script in its claude-code form',
-  guardPlugin.includes('new URL("../../scripts/command-guard.sh", import.meta.url)') && guardPlugin.includes('spawnSync(GUARD, ["claude-code"]'), true);
+expectEqual('guard plugin: runs the guard script in its opencode form',
+  guardPlugin.includes('new URL("../../scripts/command-guard.sh", import.meta.url)') && guardPlugin.includes('spawnSync(GUARD, ["opencode"]'), true);
 const opencodeConfig = JSON.parse(fs.readFileSync(path.join(ROOT, 'opencode.json'), 'utf8'));
 expectEqual('checkout configuration: provider definitions, no model selected',
   [Object.keys(opencodeConfig).includes('providers'), Object.keys(opencodeConfig).includes('model')], [true, false]);
