@@ -32,6 +32,7 @@ ALLOWED_DIRS=(
   .githooks/
   .agents/rules/
   .agents/skills/
+  .claude/skills/
 )
 
 # Single files allowed by exact path, outside every allowed directory: the

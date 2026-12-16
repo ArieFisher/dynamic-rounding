@@ -14,9 +14,11 @@ build/
 docs/private/
 
 # Claude Code local configuration and instructions
-# The project settings hold the hook that runs scripts/command-guard.sh.
+# The project settings hold the hook that runs scripts/command-guard.sh, and
+# the skills folder links each skill in .agents/skills, the only copy.
 .claude/*
 !.claude/settings.json
+!.claude/skills/
 
 # Antigravity Agent
 .agents/*

@@ -18,7 +18,7 @@ export default Plugin.define({
     await ctx.tool.hook("execute.before", (event) => {
       const command = (event.input as { command?: unknown } | null)?.command
       if (event.tool !== "shell" && typeof command !== "string") return
-      const guard = spawnSync(GUARD, ["claude-code"], { input: JSON.stringify({ tool_input: { command } }), encoding: "utf8" })
+      const guard = spawnSync(GUARD, ["opencode"], { input: JSON.stringify({ command }), encoding: "utf8" })
       if (guard.status !== 0) throw new Error(guard.stderr || "command-guard: the guard did not run.")
     })
   },

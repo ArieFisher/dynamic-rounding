@@ -29,10 +29,10 @@ proposed change, and its concrete cost. Reply "none" if clean. Under 250 words.
 
 The angles:
 
-- **ALTITUDE:** Check that each change fixes the root cause at the right depth, not a symptom. A special case layered on shared code is a sign that the fix is too shallow. Give the simpler, more general change.
-- **SIMPLIFICATION:** Flag complexity the diff adds: redundant or derivable state, copied code with slight variation, deep nesting, and code with no reader. Check each export the diff adds for a reader.
-- **EFFICIENCY:** Flag wasted work the diff adds: repeated computation, repeated file or network reads and writes, calls to a rate-limited service, extra process starts, and repeated scans in loops. Flag only a cost that is real at this project's size.
-- **REUSE:** Flag new code that re-implements something the repository already has. Search the files beside each changed file and their test helpers. Give the existing helper to call.
+- **ALTITUDE:** Read question 1, "Altitude", under "Test a plan for simplicity" in `AGENTS.md`, and apply it to the diff.
+- **SIMPLIFICATION:** Read questions 4, "Removals", and 5, "Orphans", under "Test a plan for simplicity" in `AGENTS.md`, and apply them to the diff. Also flag copied code with slight variation and deep nesting.
+- **EFFICIENCY:** Read question 6, "Efficiency and bounds", under "Test a plan for simplicity" in `AGENTS.md`, and apply it to the diff.
+- **REUSE:** Read question 3, "Reuse and duplicates", under "Test a plan for simplicity" in `AGENTS.md`, and apply it to the diff. Give the existing helper to call.
 - **VOCABULARY:** Read `docs/vocabulary.md` and "Code style" in `AGENTS.md`. Check three things on the diff's new and changed lines, and for the second, on the whole of each changed file. First: each concept name, in code and in prose, is the term `docs/vocabulary.md` defines; flag a different word for a defined concept, and a concept with no row. Second: a comment and its code use the same word for the same thing, whether the comment sits on the line, above the function, or elsewhere in the file. Third: each comment follows the comment rules under "Code style". Give the canonical term, the row to add, or the corrected comment.
 
 ## 3. The findings

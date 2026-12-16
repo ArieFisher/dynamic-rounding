@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Self-test for scripts/command-guard.sh: one row per command, with
-# the result the guard must return, run through both tools' input forms.
-# Block means exit 2 for claude-code and a "deny" decision for antigravity;
-# allow means exit 0 and an "allow" decision.
+# the result the guard must return, run through each tool's input form.
+# Block means exit 2 for claude-code and opencode and a "deny" decision for
+# antigravity; allow means exit 0 and an "allow" decision.
 set -uo pipefail
 GUARD="$(dirname "$0")/command-guard.sh"
 
@@ -88,8 +88,8 @@ check() {
   fi
 }
 
-claude_result() {
-  bash "$GUARD" claude-code > /dev/null 2>&1
+exit_result() {
+  bash "$GUARD" "$1" > /dev/null 2>&1
   local status=$?
   case $status in 2) echo block ;; 0) echo allow ;; *) echo "exit $status" ;; esac
 }
@@ -102,14 +102,17 @@ antigravity_result() {
 
 while IFS='|' read -r want command; do
   check "claude-code '$command'" "$want" \
-    "$(jq -n --arg c "$command" '{tool_name: "Bash", tool_input: {command: $c, description: "env"}}' | claude_result)"
+    "$(jq -n --arg c "$command" '{tool_name: "Bash", tool_input: {command: $c, description: "env"}}' | exit_result claude-code)"
+  check "opencode '$command'" "$want" \
+    "$(jq -n --arg c "$command" '{command: $c}' | exit_result opencode)"
   check "antigravity '$command'" "$want" \
     "$(jq -n --arg c "$command" '{toolCall: {name: "run_command", args: {CommandLine: $c}}}' | antigravity_result)"
 done <<< "$CASES"
 
 # Input the guard cannot read, a machine without jq, and a call that names
 # no tool.
-check "claude-code, input not JSON" block "$(printf 'not json' | claude_result)"
+check "claude-code, input not JSON" block "$(printf 'not json' | exit_result claude-code)"
+check "opencode, input not JSON" block "$(printf 'not json' | exit_result opencode)"
 check "antigravity, input not JSON" block "$(printf 'not json' | antigravity_result)"
 BASH_PATH=$(command -v bash)
 reason=$(printf '{}' | PATH=/nonexistent "$BASH_PATH" "$GUARD" claude-code 2>&1 > /dev/null)
