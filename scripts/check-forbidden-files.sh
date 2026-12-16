@@ -114,13 +114,16 @@ gitignore_patterns() {
 # returns non-zero when git cannot run the match. Git's own matcher runs in an
 # empty scratch repository that holds only the copy of .gitignore, so a
 # person's global ignore file and the checkout's own exclude file add no
-# pattern. --no-index matches tracked and force-added paths too.
+# pattern. --no-index matches tracked and force-added paths too. Git exports
+# GIT_DIR and GIT_INDEX_FILE to a hook, and both outrank -C, so they are unset
+# for the scratch repository.
 forbidden_paths() {
   local scratch status
   scratch=$(mktemp -d "${TMPDIR:-/tmp}/check-forbidden-files.XXXXXX") || return 2
-  git init -q "$scratch" || { rm -rf "$scratch"; return 2; }
   printf '%s\n' "$forbidden_patterns" > "$scratch/.gitignore"
-  git -c core.excludesFile=/dev/null -C "$scratch" check-ignore --no-index --stdin
+  env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE git init -q "$scratch" \
+    && env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE \
+      git -c core.excludesFile=/dev/null -C "$scratch" check-ignore --no-index --stdin
   status=$?
   rm -rf "$scratch"
   # check-ignore exits 1 when no path matches, and 128 on a fatal error.
@@ -203,7 +206,10 @@ case ${1:-} in
     done
     rev=$3
     loosen=fail
-    loosen_base=$2
+    # The merge base, not BASE: a line main added after the branch left it is
+    # no removal by the branch.
+    loosen_base=$(git -C "$repo_root" merge-base "$2" "$3") \
+      || cannot_inspect "no merge base of $2 and $3"
     entries=$(git -C "$repo_root" diff --name-status --diff-filter=ACMR "$2" "$3") \
       || cannot_inspect "git diff $2 $3 failed"
     label="changed between $2 and $3"
@@ -227,11 +233,11 @@ forbidden_patterns=$(gitignore_patterns "$rev")
 
 loosen_failed=0
 if [ "$loosen" = warn ]; then
-  if git -C "$repo_root" rev-parse --verify --quiet "$loosen_base^{commit}" > /dev/null; then
-    loosened=$(loosened_lines "$loosen_base" "$rev")
+  if fork=$(git -C "$repo_root" merge-base "$loosen_base" HEAD 2>/dev/null); then
+    loosened=$(loosened_lines "$fork" "$rev")
     [ -z "$loosened" ] || printf 'Warning: %s\n' "$(loosen_message "$loosened")" >&2
   else
-    echo "Warning: no local branch $loosen_base, so .gitignore was not compared with it." >&2
+    echo "Warning: no merge base of the local $loosen_base and HEAD, so .gitignore was not compared with $loosen_base." >&2
   fi
 elif [ "$loosen" = fail ]; then
   loosened=$(loosened_lines "$loosen_base" "$rev")

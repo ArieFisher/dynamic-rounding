@@ -239,6 +239,19 @@ printf 'notes\n' > "$repo/docs/notes.md"
 git -C "$repo" add -f docs/notes.md
 assert_passes 'exclude file and global ignore file add no pattern' "$repo" --staged
 
+# Inside a hook git exports GIT_DIR, and its exclude file still adds no pattern.
+scratch_repo repo
+printf 'docs/notes.md\n' >> "$repo/.git/info/exclude"
+printf 'notes\n' > "$repo/docs/notes.md"
+git -C "$repo" add -f docs/notes.md
+out=$( cd "$repo" && GIT_DIR="$repo/.git" bash scripts/check-forbidden-files.sh --staged 2>&1 )
+status=$?
+if [ "$status" -eq 0 ]; then
+  record_pass 'exclude file adds no pattern with GIT_DIR set'
+else
+  record_fail 'exclude file adds no pattern with GIT_DIR set' "script exited $status; output: $out"
+fi
+
 # No .gitignore stops the script instead of passing.
 scratch_repo repo
 git -C "$repo" rm -q .gitignore
@@ -281,6 +294,28 @@ printf '# a comment\n*.bak\n' >> "$repo/.gitignore"
 git -C "$repo" commit -qam 'tighten .gitignore'
 head=$(git -C "$repo" rev-parse HEAD)
 assert_passes '--range passes a moved line and an added pattern line' "$repo" --range "$base" "$head"
+
+# A line main added after the branch left it is no removal by the branch, in a
+# pull request or at commit time.
+scratch_repo repo
+git -C "$repo" checkout -q -b topic
+printf 'notes\n' > "$repo/docs/notes.md"
+git -C "$repo" add docs/notes.md
+git -C "$repo" commit -qm 'add notes'
+head=$(git -C "$repo" rev-parse HEAD)
+git -C "$repo" checkout -q main
+printf '*.bak\n' >> "$repo/.gitignore"
+git -C "$repo" commit -qam 'tighten .gitignore on main'
+base=$(git -C "$repo" rev-parse HEAD)
+assert_passes '--range passes a branch that predates a line main added' "$repo" --range "$base" "$head"
+git -C "$repo" checkout -q topic
+printf 'more\n' >> "$repo/docs/notes.md"
+git -C "$repo" add docs/notes.md
+err=$( cd "$repo" && bash scripts/check-forbidden-files.sh --staged 2>&1 >/dev/null )
+case $err in
+  *Warning*) record_fail '--staged gives no warning on a branch that predates a line main added' "standard error: $err" ;;
+  *) record_pass '--staged gives no warning on a branch that predates a line main added' ;;
+esac
 
 # At commit time a loosened .gitignore warns and passes.
 scratch_repo repo
