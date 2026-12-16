@@ -17,7 +17,7 @@ permissions:
   issues: read
 
 jobs:
-  file-gate:
+  repo-hygiene:
     runs-on: ubuntu-latest
     # Empty outside a pull request, where the steps that read them are skipped.
     env:
