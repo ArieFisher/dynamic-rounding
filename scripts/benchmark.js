@@ -254,7 +254,7 @@ function stepsNotFollowed(output) {
   const next = rest.search(/^## /m);
   // The counts line ends the output file, so a section placed last stops before it.
   const lines = (next === -1 ? rest : rest.slice(0, next)).split('\n')
-    .filter((line) => !/^Findings: A \d+, B \d+[ \t]*$/.test(line) && !/^\s*[-*_]{3,}\s*$/.test(line))
+    .filter((line) => !/^Findings: A \d+, B \d+\s*$/.test(line) && !/^\s*[-*_]{3,}\s*$/.test(line))
     .map((line) => line.replace(/^\s*[-*]\s*/, '').trim()).filter(Boolean);
   if (lines.length === 1 && /^none\.?$/i.test(lines[0])) return [];
   return lines.length ? lines : null;
