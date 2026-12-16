@@ -29,10 +29,10 @@ proposed change, and its concrete cost. Reply "none" if clean. Under 250 words.
 
 The angles:
 
-- **ALTITUDE:** Read question 1, "Altitude", under "Test a plan for simplicity" in `AGENTS.md`, and apply it to the diff.
-- **SIMPLIFICATION:** Read questions 4, "Removals", and 5, "Orphans", under "Test a plan for simplicity" in `AGENTS.md`, and apply them to the diff. Also flag copied code with slight variation and deep nesting.
-- **EFFICIENCY:** Read question 6, "Efficiency and bounds", under "Test a plan for simplicity" in `AGENTS.md`, and apply it to the diff.
-- **REUSE:** Read question 3, "Reuse and duplicates", under "Test a plan for simplicity" in `AGENTS.md`, and apply it to the diff. Give the existing helper to call.
+- **ALTITUDE:** Read the "Altitude" question under "Test a plan for simplicity" in `AGENTS.md`, and apply it to the diff.
+- **SIMPLIFICATION:** Read the "Removals" and "Orphans" questions under "Test a plan for simplicity" in `AGENTS.md`, and apply them to the diff. Also flag deep nesting.
+- **EFFICIENCY:** Read the "Efficiency and bounds" question under "Test a plan for simplicity" in `AGENTS.md`, and apply it to the diff.
+- **REUSE:** Read the "Reuse and duplicates" question under "Test a plan for simplicity" in `AGENTS.md`, and apply it to the diff.
 - **VOCABULARY:** Read `docs/vocabulary.md` and "Code style" in `AGENTS.md`. Check three things on the diff's new and changed lines, and for the second, on the whole of each changed file. First: each concept name, in code and in prose, is the term `docs/vocabulary.md` defines; flag a different word for a defined concept, and a concept with no row. Second: a comment and its code use the same word for the same thing, whether the comment sits on the line, above the function, or elsewhere in the file. Third: each comment follows the comment rules under "Code style". Give the canonical term, the row to add, or the corrected comment.
 
 ## 3. The findings

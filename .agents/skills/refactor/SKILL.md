@@ -94,7 +94,7 @@ Give it this section, the "needs no decision" list from `AGENTS.md`, the mode, t
 
 - Review the file's commit, as `git show <commit>` prints it, and test the claim that every change is Group A. In every mode, look for:
   - comments, test names, test group headings, or docs that are now false, or that break a rule under "Documents track behavior" in `AGENTS.md`
-  - changed names, signatures, or return values whose callers were not all updated, including a caller outside the repository that condition 4 of that list names
+  - changed names, signatures, or return values whose callers were not all updated, including a caller outside the repository that the list's "Every caller works unchanged" condition names
 - In `full` mode, also look for:
   - behavior changes on real page paths
   - removed guards that a real caller still reaches
