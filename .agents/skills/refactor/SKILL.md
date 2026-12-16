@@ -53,6 +53,7 @@ Read every comment in the file, and search for:
 - Comments that explain unclear code or values with no clear source. Skip cases where clearer code would be more complex or break an architecture principle below.
 - Comments, test names, test group headings, and docs that no longer match the code. Before a finding calls text false, find the definition of each term the claim rests on, in `docs/vocabulary.md` or where the code defines it, and read it. Put the line that shows the text false in the finding.
 - The same reason written in full in more than one place. See "Group like concepts into a single location" in `AGENTS.md`.
+- A pointed comment that no longer holds what a document says it holds. Run `node scripts/comment-pointers.js --pairs <input file>`, which prints each document sentence beside the comment it points to, and judge each pair. Never delete a pointed comment, the one that holds the line "Documents point to this comment.", and never cut the content a sentence says it holds.
 - Comments that take more words than their content needs, under the Comments rule of "Code style" in `AGENTS.md`. The cleanup cuts words and keeps that content whole.
 
 ### Technical Debt
@@ -88,7 +89,7 @@ Two cleanups meet the list's "Every caller works unchanged" condition. Each is G
 - If a cleanup raises a question you did not expect, answer it yourself when the answer is trivial or one option is clearly better for a reason you can give in one sentence. Otherwise, revert that cleanup.
 - After each cleanup, run the test suites that cover the changed files. If one fails, revert the cleanup.
 - For every cleanup, also follow the two search rules under "Documents track behavior" in `AGENTS.md`.
-- After a cleanup changes a comment, wrap the comment to the line width of the comments around it.
+- After a cleanup changes a comment, wrap the comment to the line width of the comments around it. After it changes a pointed comment, run `node scripts/comment-pointers.js` and commit the file it writes.
 - When a cleanup changes text that another line points to, such as a test group heading a comment names, update the pointer in the same cleanup, in any file.
 - If anything changed, make one `refactor:` commit for the file that names the file and sums up the changes.
 - Write each judgement call you made, in plain language, under a `## Judgement calls` heading at the end of the findings file.

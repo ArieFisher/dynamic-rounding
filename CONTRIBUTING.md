@@ -30,17 +30,28 @@ The root allowlist at the top of `.gitignore` holds where a file may sit; a pull
 
 A blocked commit prints the file, the pattern it matched, and the line. Replace the retired synonym with the term in the row whose pattern matched. Run the check yourself any time with `scripts/check-vocab.sh --staged`, or on a whole branch with `scripts/check-vocab.sh --range origin/main HEAD`. It exits 0 when every added line is clean and prints `check-vocab: passed.`, or `check-vocab: no lines to check.` when the change adds no line it reads; it exits 1 when it blocks a line, and 2 when it cannot run the check at all. The vocabulary's [Writing a pattern](docs/vocabulary.md#writing-a-pattern) section states how to write one.
 
-Before it reads any change, the script tests its pattern list and exits 2 when the list is empty or damaged; the Preflight comments in the script hold the conditions and the reason. `bash scripts/check-vocab-test.sh` plants retired synonyms, clean prose, exempt files, and damaged tables in a scratch repository and requires the right result for each. Run it after any change to a pattern or the script; `Repo hygiene` runs it too.
+Before it reads any change, the script tests its pattern list and exits 2 when the list is empty or damaged; the comment on `CANARY` in `scripts/check-vocab.sh` holds the conditions and the reason. `bash scripts/check-vocab-test.sh` plants retired synonyms, clean prose, exempt files, and damaged tables in a scratch repository and requires the right result for each. Run it after any change to a pattern or the script; `Repo hygiene` runs it too.
 
 ## Sprint checks
 
 `Repo hygiene` runs three sprint checks on every pull request. Each exits 0 when it passes, 1 when it fails, and 2 when it cannot run.
 
-- The sprint plan check, `node scripts/sprint-plan.js --range origin/main HEAD`, validates every sprint folder the pull request changes. The script's header comment holds the format and the rules.
+- The sprint plan check, `node scripts/sprint-plan.js --range origin/main HEAD`, validates every sprint folder the pull request changes. The header comment of `scripts/sprint-plan.js` holds the format and the rules.
 - The plan version check, `node scripts/sprint-plan.js --branch <branch> origin/main`, fails a task branch built from a plan version the task file on `main` no longer carries.
 - The one-active-sprint check, `node scripts/sprint-controller.js --new-sprint origin/main HEAD`, fails a pull request that adds a sprint folder while another sprint is active. It reads GitHub, so it needs `GH_TOKEN` and `GITHUB_REPOSITORY` set.
 
 `node scripts/sprint-plan-test.js` runs the sprint plan script on invented sprint folders and a scratch repository, and `node scripts/sprint-controller-test.js` checks the sprint controller's actions on invented sprint states. `Repo hygiene` runs both.
+
+## Comment checks
+
+`Repo hygiene` runs two checks on the comments that something outside their file depends on, on every pull request and on `main`.
+
+- The license line check, `node scripts/check-license-lines.js`, prints a warning for each tracked `.js`, `.py`, or `.sh` file that lacks its license line, and never fails a pull request for one. The header comment of `scripts/check-license-lines.js` holds where the line goes.
+- The comment pointer check, `node scripts/comment-pointers.js --check`, reads every comment pointer in the living documents and fails when a pointed comment is missing, lacks its tag line, or has no pointer left, or when the code reasons document is out of date. The header comment of `scripts/comment-pointers.js` holds the two forms a comment pointer takes and each rule. After a change to a pointed comment, run `node scripts/comment-pointers.js` and commit `docs/code-reasons.md`.
+
+The check proves that a pointed comment exists, not that it still holds what the document says. `node scripts/comment-pointers.js --pairs <file>` prints each document sentence beside the comment it points to, for a person or a model to judge; a refactor pass does so for each file it reads.
+
+`node scripts/comment-pointers-test.js` runs the script on scratch repositories and requires the right result for each. Run it after any change to the script; `Repo hygiene` runs it too.
 
 ## Measuring the extension tests
 

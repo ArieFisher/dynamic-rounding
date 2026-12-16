@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Arie Fisher | SPDX-License-Identifier: MIT
 // The capture state and the log row format (lib/dr-capture, lib/dr-log).
 
 // --- capture: the displayed-text read and the plain-original-text read ---

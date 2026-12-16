@@ -320,6 +320,7 @@ const DR_BUS = (function () {
       // 2026-12-04: "By default, the sendResponse callback must be called
       // synchronously"). A thenable that fails answers undefined, and the
       // failure is thrown again so the browser still reports it.
+      // Documents point to this comment.
       answer.then(sendResponse, (e) => {
         sendResponse(undefined);
         throw e;

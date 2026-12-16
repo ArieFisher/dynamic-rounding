@@ -1,4 +1,5 @@
 #!/bin/bash
+# Copyright (c) 2026 Arie Fisher | SPDX-License-Identifier: MIT
 # One headless session of an agent on a GitHub runner, for the sprint session
 # and benchmark workflows: the commit author, the agent's install, the
 # session itself, and the record of its turns, duration, models, effort,
@@ -191,6 +192,7 @@ run_opencode() {
 # thread, one line each, the tool's input cut at 300 characters, to
 # session-output.txt, which the diagnosis prompt step reads, so each agent's
 # output format is read here alone.
+# Documents point to this comment.
 record() {
   local stats="$1" start="$RUNNER_TEMP/session-start-ms" end usage=""
   [ -f "$start" ] || return 0

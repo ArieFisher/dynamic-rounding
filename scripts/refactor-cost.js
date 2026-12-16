@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+// Copyright (c) 2026 Arie Fisher | SPDX-License-Identifier: MIT
 /**
  * Cost report for one run of the refactor skill: time and tokens for the
  * orchestrator agent and the find, action, review, and check agents, split

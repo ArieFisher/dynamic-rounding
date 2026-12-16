@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+// Copyright (c) 2026 Arie Fisher | SPDX-License-Identifier: MIT
 /**
  * Parser and validator for sprint folders, and the one definition of their
  * format. A session running the sprint-plan skill writes this format, and
@@ -55,6 +56,7 @@
  * Exits 0 when the check passes or has nothing to check, 1 when it fails,
  * and 2 when it cannot run.
  * Node standard library only.
+ * Documents point to this comment.
  */
 
 'use strict';

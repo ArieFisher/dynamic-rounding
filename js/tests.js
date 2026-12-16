@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Arie Fisher | SPDX-License-Identifier: MIT
 /**
  * Test suite for ROUND_DYNAMIC v0.2.x
  * Run: node tests.js
@@ -685,6 +686,30 @@ testArrayExact('line break: "Revenue 1 234 567 units" on one line reads as one n
     numberStringsIn('Revenue 1 234 567 units'), ['1 234 567']);
 testExact('line break: "125\\n126" rounds as two numbers, not as one number 125126',
     ROUND_DYNAMIC('125\n126', -1).includes('\n'), true);
+
+// =============================================================================
+// HELP CARD
+// =============================================================================
+// Google Sheets builds the help card from the comment directly over
+// ROUND_DYNAMIC, so nothing else fails when a line of that comment goes.
+
+console.log('\n--- Help card ---\n');
+
+(function helpCardComment() {
+    const match = code.match(/\/\*\*((?:(?!\*\/)[\s\S])*)\*\/\nfunction ROUND_DYNAMIC\(([^)]*)\)/);
+    testExact('help card: a doc comment sits directly over ROUND_DYNAMIC', !!match, true);
+    if (!match) return;
+    const lines = match[1].split('\n').map((line) => line.replace(/^\s*\* ?/, '').trim()).filter(Boolean);
+    const tagged = (tag) => lines.filter((line) => line.startsWith(tag));
+    testExact('help card: the comment opens with a description line', /^[A-Z]/.test(lines[0] || ''), true);
+    testArrayExact('help card: the comment holds one [VERSION] line with a three-part version',
+        tagged('[VERSION]').map((line) => /^\[VERSION\] \d+\.\d+\.\d+$/.test(line)), [true]);
+    testArrayExact('help card: the comment holds one described @param line for each parameter, in the function\'s order',
+        tagged('@param').map((line) => (line.match(/^@param \{[^}]+\} (\w+) \S/) || [])[1]),
+        match[2].split(',').map((name) => name.trim()));
+    testExact('help card: the comment holds one @return line', tagged('@return').length, 1);
+    testExact('help card: the comment holds the @customfunction line', tagged('@customfunction').length, 1);
+})();
 
 // =============================================================================
 // RESULTS

@@ -51,14 +51,14 @@ The repository carries tags through `js-v0.2.4`, `py-v0.1.2`, and `v0.1.0`. Rele
 
 ## Sprints
 
-The [design](docs/sprint-plans/autonomous-sprints.md) holds the reasoning for sprints, and the header comment of `scripts/sprint-controller.js` holds what each pass of the sprint controller reads and does.
+The [design](docs/sprint-plans/autonomous-sprints.md) holds the reasoning for sprints, and the header comment of `scripts/sprint-controller.js` holds the state each pass of the sprint controller reads, which determines what the pass does.
 
 - **Start:** Merge a pull request that adds a sprint folder, written with the sprint-plan skill.
 - **Watch:** Read the sprint dashboard, the `Sprint: <slug>` issue, which shows each task's state, its tries, and the agents that ran them. For each sprint session that publishes to a pull request, the sprint session workflow adds a comment there with the session's turns, its duration, and the models and effort it ran on. The `Sprint dashboard history` workflow commits each version of the dashboard's text to the dashboard history, so the sprint can be replayed after it ends.
-- **Choose what runs a session:** Edit the agent table in `scripts/sprint-controller.js`. The comment on the table holds what each column takes.
+- **Choose what runs a session:** Edit the agent table in `scripts/sprint-controller.js`. The comment on `AGENT_TABLE` in `scripts/sprint-controller.js` holds what `llm` and `providerName` take, and the source of the effort values.
 - **Stop:** Add the `sprint-halt` label to the sprint dashboard. Running sessions finish. The sprint controller and the sprint session workflow halt the same way, and post the cause as a comment on the sprint dashboard.
 - **Resume:** Remove the `sprint-halt` label. The sprint controller removes it after a usage-limit halt itself, unless the halt comment's last sentence says a person removes it. The backstop pass runs hourly, so that removal comes within an hour of the reset. The sprint controller never ends a stalled halt: fix the cause its comment points to, such as an expired Claude sign-in or an empty DeepInfra balance, first.
-- **Protected paths:** The sprint session workflow publishes no session commit that changes a protected path; it opens a plan-change issue instead, and a person makes the change. The list of protected paths in `.github/workflows/sprint-session.yml` holds the paths, and the comment above it the reason.
+- **Protected paths:** The sprint session workflow publishes no session commit that changes a protected path; it opens a plan-change issue instead, and a person makes the change. The list of protected paths in `.github/workflows/sprint-session.yml` holds the paths, and the comment on `PROTECTED` in `.github/workflows/sprint-session.yml` holds the reason.
 - **End:** The pass that completes the sprint closes the sprint dashboard with the `sprint-complete` label. The sprint dashboard lists the unchecked manual tests of the task pull requests; nothing waits on them. The pass then starts the retrospective session. Its run opens a pull request that adds the sprint log to the sprint's `sprint.md`, and up to 5 follow-up issues; GitHub merges the pull request once its checks pass. When the retrospective session fails or does not start, close its pull request if one is open, then start the `Sprint session` workflow by hand with the mode `retro`, the sprint's plan version, and the branch `docs/<slug>-sprint-log`. The run fails when the sprint's `sprint.md` already holds a sprint log.
 
 ### Sprint setup
@@ -70,7 +70,7 @@ The `plan-change`, `sprint-halt`, `sprint-complete`, and `sprint-dashboard` labe
 3. `SPRINT_APP_CLIENT_ID`, in `sprint`: the Client ID on the App's settings page.
 4. `SPRINT_APP_PRIVATE_KEY`, in `sprint`: the whole text of a private key generated on the App's settings page.
 5. `CLAUDE_CODE_OAUTH_TOKEN`, in `sprint-session` and as a repository secret: the output of `claude setup-token`, which bills the Claude Code sessions and the plugin test to the subscription of the person who runs it. The token lasts one year; when it expires, every sprint session on Claude Code fails until the sprint controller opens a stalled halt, and the plugin test fails, until both secrets hold a new one.
-6. `DEEPINFRA_API_KEY`, in `sprint-session`: a DeepInfra API key with the inference scope alone, which bills the opencode sessions to the DeepInfra account that made it. Half of a sprint's tasks run on opencode; the header comment of `scripts/sprint-controller.js` holds which.
+6. `DEEPINFRA_API_KEY`, in `sprint-session`: a DeepInfra API key with the inference scope alone, which bills the opencode sessions to the DeepInfra account that made it. Half of a sprint's tasks run on opencode; the header comment of `scripts/sprint-controller.js` holds how tasks alternate between the agents.
 
 ## Benchmarks
 
@@ -78,7 +78,7 @@ A benchmark runs one skill on a list of files under two runs inputs, several ben
 
 - **skill:** a folder name under `.agents/skills/`.
 - **files:** the files the skill runs on, separated by spaces.
-- **runs_1** and **runs_2:** the two runs inputs, each written `agent, model [, effort]`, as in `Claude Code, opus, high`. The model is the LLM's name as its provider writes it, without the provider: `deepseek-ai/DeepSeek-V4.1-Flash-1214`, not `deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1214`. The header comment of `scripts/benchmark.js` holds where each session's provider and effort come from, and the comment on `runsInput` how each part is read and which spellings it accepts.
+- **runs_1** and **runs_2:** the two runs inputs, each written `agent, model [, effort]`, as in `Claude Code, opus, high`. The model is the LLM's name as its provider writes it, without the provider: `deepseek-ai/DeepSeek-V4.1-Flash-1214`, not `deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1214`. The header comment of `scripts/benchmark.js` holds where each session's provider and effort come from, and the comment on `squeeze` in `scripts/benchmark.js` holds how each part is read and which spellings it accepts.
 
 The benchmark sessions read the `sprint-session` environment's two keys, so they bill as sprint sessions do, and the comparison bills one more Claude Code session. The results land on the `benchmark-results` branch, in a folder named by the date, the skill, and the workflow run: its `README.md` holds the inputs and the benchmark report, and `session-N/` each session's output file, figures, changes, and test suite results. The benchmark report row in `docs/vocabulary.md` holds what the report shows.
 

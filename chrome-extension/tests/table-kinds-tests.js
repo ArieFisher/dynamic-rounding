@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Arie Fisher | SPDX-License-Identifier: MIT
 // The table kind pairs: each table feature on a native table and a grid (docs/table-kind-pairs.md).
 
 // =============================================================================

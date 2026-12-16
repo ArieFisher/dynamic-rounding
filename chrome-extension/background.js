@@ -13,6 +13,7 @@ const MENU_SUBMIT_ITEM = "dr-menu-submit";
 // The local configuration file: docs/design.md, "Feedback mode".
 // Guard: never list this file under web_accessible_resources in the manifest.
 // A page can read a web-accessible file, and the inbox token goes in this file.
+// Documents point to this comment.
 const LOCAL_CONFIGURATION_FILE = "config.local.json";
 
 // Read on each use, because the service worker holds no state (docs/design.md).
@@ -205,6 +206,7 @@ DR_BUS.subscribe('state:placementFault', (fault, meta) => {
 //   identified by frameId instead of all frames in the tab."
 // An absent frameId and a frameId of 0 both read as the top frame, which
 // covers both readings of the contextMenus page.
+// Documents point to this comment.
 function isFromEmbeddedFrame(info) {
   return info.frameId !== undefined && info.frameId !== 0;
 }

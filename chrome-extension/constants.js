@@ -86,6 +86,7 @@ const DR_DETECTION_SETTINGS = {
   settleMaxWaitMs: 1000,
   // In Chrome on the manual test page, a pass over 10,000 cells took 44 to 57
   // milliseconds.
+  // Documents point to this comment.
   reapplyCellCap: 10000,
   // The re-apply observer writes a debug row with a pass's duration when the
   // pass runs longer than this. Such a pass is more than three times slower

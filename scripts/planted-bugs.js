@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+// Copyright (c) 2026 Arie Fisher | SPDX-License-Identifier: MIT
 /**
  * Measures which planted bugs each assertion of the extension suite catches,
  * sorts the assertions by what they catch, and proves that a branch that

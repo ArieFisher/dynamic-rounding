@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Arie Fisher | SPDX-License-Identifier: MIT
 // Checks that read source files, the manifest, bundles, or the living documents as text.
 
 // --- Manifest invariants ---

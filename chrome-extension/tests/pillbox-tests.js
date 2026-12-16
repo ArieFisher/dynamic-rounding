@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Arie Fisher | SPDX-License-Identifier: MIT
 // The table pillbox on each data table (table-pillbox-view.js).
 
 // --- Animation parameters and dispatch ---

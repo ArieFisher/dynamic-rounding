@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Arie Fisher | SPDX-License-Identifier: MIT
 // Table registration: the load-time scan, the added-node pass, pending tables, the removal sweep, and the aria-hidden attribute (content.js).
 
 // ---------------------------------------------------------------------------

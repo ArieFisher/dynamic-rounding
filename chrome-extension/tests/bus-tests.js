@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Arie Fisher | SPDX-License-Identifier: MIT
 // The event bus: its topic list, routes, carriers, requests, and answers (app/bus.js).
 
 // ---------------------------------------------------------------------------

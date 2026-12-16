@@ -266,6 +266,7 @@ jobs:
       # step, the Playwright install among them, and a few minutes after the
       # diagnosis). The task file and the instructions come
       # from main, since the stopped session may have changed them.
+      # Documents point to this comment.
       - name: Write the diagnosis prompt for a session stopped at the turn cap
         id: diagnose
         if: ${{ !cancelled() && inputs.mode == 'run' }}
@@ -472,6 +473,7 @@ jobs:
           # Claude Code or Antigravity session runs the hook script.
           # opencode's documentation, read on 2026-12-11, states that a
           # project configuration overrides the runner's own.
+          # Documents point to this comment.
           PROTECTED=(.github/ .claude/ .agents/ .agent/ opencode.json opencode.jsonc .opencode/
             scripts/command-guard.sh scripts/sprint-controller.js scripts/sprint-plan.js
             scripts/bump-versions.py scripts/build-sheets.js scripts/agent-session.sh

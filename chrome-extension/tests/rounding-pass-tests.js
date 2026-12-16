@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Arie Fisher | SPDX-License-Identifier: MIT
 // Rounding a whole table: roundTable, restore, the re-apply observer, and the lens preview (content.js).
 
 // ---------------------------------------------------------------------------

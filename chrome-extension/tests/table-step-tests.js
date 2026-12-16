@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Arie Fisher | SPDX-License-Identifier: MIT
 // The table step (core/table.js): the column post-pass, the max
 // magnitude over the dataset, and each cell's patches, run over plain
 // classified cells with no page.

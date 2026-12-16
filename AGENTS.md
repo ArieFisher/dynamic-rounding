@@ -25,7 +25,7 @@ Every list, rule, or explanation belongs in one place: allowlists, error codes, 
 - **Parse the document directly:** Code that enforces a documented rule must parse that document. Keep the machine form beside the human form: a column, a fenced block, or a front-matter key.
 - **Fail closed:** Exit with an error when parsing returns nothing (a missing file, a renamed heading, a reshaped row). Never treat "found nothing" as "nothing to enforce."
 - **Remove duplicates:** Never add a "keep in step with X" comment. Remove the duplicate instead.
-- **Keep the reason beside the code:** Write reasons, review findings, test warnings, and change constraints once, in a comment next to the code. Everywhere else, only point to that comment.
+- **Keep the reason beside the code:** Write reasons, review findings, test warnings, and change constraints once, in a comment next to the code. Everywhere else, only point to that comment, with a comment pointer; the [comment pointer check](CONTRIBUTING.md#comment-checks) reads each one.
 
 ### Collapse a path before opening a second one
 
@@ -197,7 +197,7 @@ node chrome-extension/tests.js
 
 Add a test to the piece under `chrome-extension/tests/` whose first line states its area, put a new helper in `helpers.js`, and add any new piece to the order list in `tests.js`.
 
-Run the test page check on each section a change touches. The script loads the extension in headless Chromium and, for every table in the section, checks the table pillbox at load and the result of a press against the section's `<input> -> <output>` comment. The script's header comment holds what it needs and its limits.
+Run the test page check on each section a change touches. The script loads the extension in headless Chromium and, for every table in the section, checks the table pillbox at load and the result of a press against the section's `<input> -> <output>` comment. The header comment of `scripts/check-test-page.js` holds what the script needs and its limits.
 
 ```bash
 node scripts/check-test-page.js <section number>
@@ -242,7 +242,7 @@ After each merged pull request outside a sprint, the bump workflow, `Bump packag
 
 - **Patch or minor:** The workflow bumps the patch version, or the minor version with the patch reset to 0 when the merged pull request carries the `minor` label. To release a minor version, add the label before merging.
 - **JavaScript:** The workflow also runs the Sheets build and turns the `## [Unreleased]` heading in `js/CHANGELOG.md` into the new version's heading.
-- **Claude Code plugin:** The plugin's version file is its manifest, `claude-code-plugin/.claude-plugin/plugin.json`. No build follows its bump; the comment on the plugin row of the package table holds the reason.
+- **Claude Code plugin:** The plugin's version file is its manifest, `claude-code-plugin/.claude-plugin/plugin.json`. No build follows its bump; the comment on `claude-code-plugin/.claude-plugin/plugin.json` in `scripts/bump-versions.py` holds the reason.
 - **Shared library files:** After a change to a shared library file, the Sheets build rewrites the Sheets library and the plugin library, so the bump workflow bumps the extension, the Sheets library, and the plugin.
 - **During a sprint:** While a sprint is active, the workflow skips the bump. When the sprint ends, the sprint controller starts one bump covering every file changed on `main` since the sprint started, as a minor bump when any pull request merged in that time carries the `minor` label.
 - **The bump pull request:** The workflow opens a pull request titled `chore(version): bump after #NNN`, or `chore(version): bump after sprint <slug>`, with the [bump workflow token](MAINTAINERS.md#bump-workflow-token), and turns on auto-merge, so GitHub merges it once the required checks pass. A bump pull request that cannot merge stays open for me.

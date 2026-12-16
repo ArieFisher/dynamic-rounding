@@ -12,10 +12,9 @@
  * readSeedNodes() walks the subject's markup for the redacted seed.
  * docs/design.md ("Feedback mode") holds the reasons.
  *
- * The redaction shape is JSON between the two marker comments below, so a
- * script outside the extension parses it without running extension code.
- * Its shapeVersion goes up by one with every change to a field or a kind; the
- * redaction tests hold the digest of the shape at each version.
+ * The redaction shape's shapeVersion goes up by one with every change to a
+ * field or a kind; the redaction tests hold the digest of the shape at each
+ * version.
  * Its kinds:
  *   "number", "boolean"  a value of that type
  *   "host"               a host name or an IP address, in lower case
@@ -42,6 +41,7 @@
  */
 
 // Layout needs a cell's length, not a paragraph.
+// Documents point to this comment.
 const REDACTED_TEXT_LIMIT = 80;
 // An estimate: a capture of mostly Latin text stays near one megabyte once
 // encoded. A character outside ASCII takes up to three bytes, so a capture of
@@ -83,7 +83,7 @@ const REDACTED_VERSION_PATTERN = /^\d+(?:\.\d+){0,3}$/;
 const REDACTED_HOST_LIMIT = 253;
 const REDACTED_HOST_PATTERN = /^(?:[a-z0-9-]+\.)*[a-z0-9-]+$|^\[[0-9a-f:.]+\]$/;
 
-const REDACTION_SHAPE = /* redaction-shape:begin */ {
+const REDACTION_SHAPE = {
   "shapeVersion": 9,
   "records": {
     "box": { "fields": {
@@ -203,7 +203,7 @@ const REDACTION_SHAPE = /* redaction-shape:begin */ {
       "rows": { "list": "logRow" }, "dropped": "number", "limit": "number"
     } }
   } }
-} /* redaction-shape:end */;
+};
 
 // The words the classification ladder reads, from the number library's own
 // lists: one pattern for the words the library writes in lower case and reads

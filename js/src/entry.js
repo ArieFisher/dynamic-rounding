@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Arie Fisher | SPDX-License-Identifier: MIT
 // The Sheets entry source: the code only the Google Sheets library holds.
 // scripts/build-sheets.js joins it after the shared library files it lists,
 // which declare every other name here.

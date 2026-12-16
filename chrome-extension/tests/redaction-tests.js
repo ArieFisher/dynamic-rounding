@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Arie Fisher | SPDX-License-Identifier: MIT
 // Feedback mode: the capture (lib/dr-capture/redact.js), its responder in content.js, and the service worker's submit path in background.js.
 
 // --- lib/dr-capture: redacted text redacts each word but the words the ladder reads, and keeps every number and symbol ---
@@ -148,18 +149,9 @@
   eq('metrics kind: a value that is not a record is null', redactByShape('metrics', 'Zebra'), null);
 })();
 
-// --- lib/dr-capture: the redaction shape is JSON a script outside the extension parses ---
+// --- lib/dr-capture: each shapeVersion stands for one redaction shape, and the redaction function reads every kind ---
 
-(function redactionShapeParsesFromTheSource() {
-  const src = sourceByName('lib/dr-capture/redact.js') || '';
-  const match = src.match(/\/\* redaction-shape:begin \*\/([\s\S]*)\/\* redaction-shape:end \*\//);
-  eq('redaction shape: the source holds the two marker comments', !!match, true);
-  if (!match) return;
-  let parsed = null;
-  try { parsed = JSON.parse(match[1]); } catch (e) { parsed = null; }
-  eq('redaction shape: the text between the markers parses as JSON equal to the shape the extension reads',
-    parsed, REDACTION_SHAPE);
-
+(function redactionShapeVersionsAndKinds() {
   // One row per shape version, with the digest of the shape at that version.
   // The digest reads object keys in sorted order, so a reorder of keys alone
   // is no change; a word list keeps its order. A change to a field or a kind

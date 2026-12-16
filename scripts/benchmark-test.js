@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+// Copyright (c) 2026 Arie Fisher | SPDX-License-Identifier: MIT
 /**
  * Self-test for scripts/benchmark.js, the steps of the benchmark workflow
  * that read no network.

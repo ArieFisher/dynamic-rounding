@@ -6109,8 +6109,8 @@ TSLA,75,"248.09","18,606.75"
         or month-first order, with a four-digit or a two-digit year. The last
         two rows put a date beside a number.</p>
       <p class="expect">Expect: table pillbox at load on both tables. With
-        dates at year, both tables show the values the comment above the native
-        table lists. A failure shows a year as 2,000, or a date as written.
+        dates at year, both tables show the values that the native table's
+        <code>&lt;input&gt; -&gt; &lt;output&gt;</code> comment lists. A failure shows a year as 2,000, or a date as written.
         The impossible day stays as written while the cell's other values
         change. With dates at month, "8-Dec-2026" shows Dec-2026 and
         "Dec-8-2026" shows Dec-2026, each in its own style.</p>

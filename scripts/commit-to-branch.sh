@@ -1,4 +1,5 @@
 #!/bin/bash
+# Copyright (c) 2026 Arie Fisher | SPDX-License-Identifier: MIT
 # Commits a file or a folder to a branch that never merges, such as the
 # dashboard history, from a runner, with the workflow token.
 #
