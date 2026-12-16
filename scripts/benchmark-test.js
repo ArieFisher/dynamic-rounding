@@ -92,7 +92,6 @@ const SUITE_CASES = [
     ['node scripts/build-sheets.js --check', 'node js/tests.js']],
   ['no node step: cannot run', 'steps:\n      - run: npm test\n', 'cannot run'],
   ['no workflow file: cannot run', null, 'cannot run'],
-  ['node step with a shell operator: cannot run', 'steps:\n      - run: node js/tests.js && rm -rf x\n', 'cannot run'],
 ];
 SUITE_CASES.forEach(([name, text, expected], i) => {
   const file = path.join(suiteDir, `tests-${i}.yml`);
@@ -124,10 +123,10 @@ for (const [name, output, expected] of FINDINGS_CASES) expectEqual(name, finding
 // ## Steps a session did not follow
 // Each row: the output file, and its steps-not-followed lines.
 const STEPS_CASES = [
-  ['section holding None.: no step', '## Findings\nNone.\n## Steps not followed\nNone.\n\nFindings: A 0, B 0', []],
+  ['section holding None. before the next heading: no step', '## Findings\nNone.\n## Steps not followed\nNone.\n\n## Run\nFindings: A 0, B 0', []],
   ['section with two lines before the next heading: both, markers left out',
     '## Steps not followed\n\n- The orchestrator read the input file early.\n* The check ran once.\n\n## Run\n- not a step', ['The orchestrator read the input file early.', 'The check ran once.']],
-  ['None with a list marker and no period, a rule line before the counts line: no step', '## Steps not followed\n- None\n\n---\nFindings: A 0, B 0', []],
+  ['None with a list marker and no period, then a rule line: no step', '## Steps not followed\n- None\n\n---\n## Run', []],
   ['heading in title case with words after it: its lines', '## Steps Not Followed as written\n- Step 7 ran once.', ['Step 7 ran once.']],
   ['no section: unread', '## Findings\nNone.', null],
   ['empty section: unread', '## Steps not followed\n\n## Run', null],
@@ -197,11 +196,11 @@ write('session-2/output.md', 'x'.repeat(PART_BYTES + 10));
 write('session-1/meta.json', JSON.stringify(session(1, 'claude', 'high')));
 write('session-1/session-stats.json', JSON.stringify({ subtype: 'success', num_turns: 17, duration_ms: 637773, models: ['claude-opus-5-5'], model: 'claude-opus-5-5',
   input: 154, output: 46312, cache_read: 7415405, cache_write: 511917, cost: 6.27 }));
-write('session-1/output.md', 'Group A: 9\n## Steps not followed\nNone.\nFindings: A 9, B 3');
+write('session-1/output.md', 'Group A: 9\n## Steps not followed\nNone.\n## Run\nFindings: A 9, B 3');
 write('session-4/meta.json', JSON.stringify(session(4, 'claude', 'high')));
 write('session-4/session-stats.json', JSON.stringify({ subtype: 'success', num_turns: 20, duration_ms: 540000, models: ['claude-haiku-5-5', 'claude-opus-5-5'], model: 'claude-opus-5-5',
   input: 0, output: 0, cache_read: 0, cache_write: 0, cost: 5.5 }));
-write('session-4/output.md', '## Steps not followed\n- The check ran once.\nFindings: A 7, B 4');
+write('session-4/output.md', '## Steps not followed\n- The check ran once.\n## Run\nFindings: A 7, B 4');
 write('session-4/suites.json', JSON.stringify([{ suite: 'node a.js', exit: 0 }, { suite: 'node b.js', exit: 1 }]));
 write('session-1/suites.json', JSON.stringify([{ suite: 'node a.js', exit: 0 }]));
 write('session-1/changes.diff', '+ a line');
@@ -237,8 +236,8 @@ expectEqual('figures: one column per combination with its averages, then one row
   ]);
 const compare = comparePrompt(sessionsIn(dir, matrix), ' refactor ');
 const skillText = fs.readFileSync(path.join(__dirname, '..', '.agents', 'skills', 'refactor', 'SKILL.md'), 'utf8');
-expectEqual('comparison prompt: instructions, the skill instructions, figures, then each session in order, long output cut, missing parts marked',
-  [compare.startsWith('Compare the sessions of one benchmark.'), compare.indexOf('## Skill instructions') < compare.indexOf('## Figures'), compare.includes(skillText),
+expectEqual('comparison prompt: instructions, the skill instructions, no figures, then each session in order, long output cut, missing parts marked',
+  [compare.startsWith('Compare the sessions of one benchmark.'), compare.includes('## Skill instructions') && !compare.includes('## Figures'), compare.includes(skillText),
     compare.indexOf('## Session 1') < compare.indexOf('## Session 2'),
     compare.includes(`[Cut here: the first ${PART_BYTES} of ${PART_BYTES + 10} bytes.]`), compare.includes('```diff\n(none)\n```'), compare.includes('## Session 3')],
   [true, true, true, true, true, true, true]);
@@ -268,8 +267,8 @@ const writeSession = (meta, output) => {
   fs.writeFileSync(path.join(reportDir, `session-${meta.index}`, 'output.md'), output);
 };
 const reportMatrix = [session(1, 'claude', 'high'), session(2, 'claude', 'high'), session(3, 'opencode'), session(4, 'opencode')];
-writeSession(reportMatrix[0], '## Findings\n- x.js:1 [A]\n- x.js:5 [A]\n- x.js:9 [B]\n## Steps not followed\n- skipped the re-review of its last commit\nFindings: A 2, B 1');
-writeSession(reportMatrix[1], '## Findings\n- x.js:1 [B]\n- y.js:3 [A]\n- y.js:8 [A]\n## Steps not followed\nNone.\nFindings: A 2, B 1');
+writeSession(reportMatrix[0], '## Findings\n- x.js:1 [A]\n- x.js:5 [A]\n- x.js:9 [B]\n## Steps not followed\n- skipped the re-review of its last commit\n## Run\nFindings: A 2, B 1');
+writeSession(reportMatrix[1], '## Findings\n- x.js:1 [B]\n- y.js:3 [A]\n- y.js:8 [A]\n## Steps not followed\nNone.\n## Run\nFindings: A 2, B 1');
 writeSession(reportMatrix[2], 'The run failed.');
 writeSession(reportMatrix[3], '## Findings\n- x.js:9 [B]\nFindings: A 0, B 1');
 const pool = {
@@ -348,13 +347,12 @@ expectEqual('report with no session read: benefit unread', section(figures(sessi
   '| Group B findings (decisions for the product manager), average per session | unread |', '| Group B findings (decisions for the product manager), all sessions together | unread |']);
 fs.rmSync(unreadDir, { recursive: true });
 const reportPrompt = comparePrompt(reportSessions, 'refactor');
-expectEqual('comparison prompt: each session heading holds its runs input and whether its findings are read', [
-  reportPrompt.includes(`## Session 1: claude, \`${coding('claude').provider}/${coding('claude').llm}\`, effort high, subagents at high, findings read`),
-  reportPrompt.includes(`## Session 3: opencode, \`${coding('opencode').provider}/${coding('opencode').llm}\`, effort ${coding('opencode').effort}, subagents at default, findings unread`),
+expectEqual('comparison prompt: each session heading holds whether its findings are read', [
+  reportPrompt.includes('## Session 1: findings read\n'), reportPrompt.includes('## Session 3: findings unread\n'),
 ], [true, true]);
 const noFindings = { findings: [] };
 expectEqual('report with an empty pool: benefit none in the pool, no pool table', [
-  section(figures(reportSessions, fencedReply(noFindings)).split('\n'), '## Benefit', '## Sessions').slice(6, 10).filter((line, i) => i % 2 === 0),
+  section(figures(reportSessions, fencedReply(noFindings)).split('\n'), '## Benefit', '## Sessions').filter((line) => line.includes('average per session')),
   figures(reportSessions, fencedReply(noFindings)).split('\n').slice(-3),
 ], [
   ['| Group A findings (no decision needed), average per session | none in the pool | none in the pool |', '| Group B findings (decisions for the product manager), average per session | none in the pool | none in the pool |'],

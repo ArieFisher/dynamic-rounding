@@ -153,17 +153,14 @@ jobs:
           cp "$RUNNER_TEMP/session-output.txt" "$OUT/" 2>/dev/null || true
           git add --all --intent-to-add
           git diff origin/main > "$OUT/changes.diff"
-          echo '[]' > "$OUT/suites.json"
           deadline=$((SECONDS + 180))
           while IFS= read -r suite; do
             status=0
             left=$((deadline - SECONDS))
-            # The plan admits only plain node calls, so the command splits into words safely.
             if [ "$left" -le 0 ]; then status=124
-            else timeout "$((left < 60 ? left : 60))" $suite > /dev/null 2>&1 < /dev/null || status=$?; fi
-            jq --arg suite "$suite" --argjson exit "$status" '. + [{suite: $suite, exit: $exit}]' "$OUT/suites.json" > "$RUNNER_TEMP/suites.json"
-            mv "$RUNNER_TEMP/suites.json" "$OUT/suites.json"
-          done < <(jq -r '.[]' <<< "$SUITES")
+            else timeout "$((left < 60 ? left : 60))" bash -c "$suite" > /dev/null 2>&1 < /dev/null || status=$?; fi
+            jq -nc --arg suite "$suite" --argjson exit "$status" '{suite: $suite, exit: $exit}'
+          done < <(jq -r '.[]' <<< "$SUITES") | jq -s . > "$OUT/suites.json"
 
       - name: Check the session's files
         id: check

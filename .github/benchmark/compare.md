@@ -1,4 +1,4 @@
-Compare the sessions of one benchmark. Each session ran the same skill on the same files. Below these instructions are the skill's instructions, the benchmark's figures with one row for each session, then each session's output file and its changes against main. You have no tools: everything you need is below, so write text alone and never a tool call.
+Compare the sessions of one benchmark. Each session ran the same skill on the same files. Below these instructions are the skill's instructions, then each session's output file and its changes against main. You have no tools: everything you need is below, so write text alone and never a tool call.
 
 Read every session's findings and build one pool of distinct findings. A script reads your reply and computes every count, average, and share in the benchmark report, so write no table and no count.
 
