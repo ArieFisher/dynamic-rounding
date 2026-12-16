@@ -10,13 +10,15 @@ Claude Code and Antigravity run a hook before each shell command an agent runs i
 
 ## Commit checks
 
-### File check
+### CI forbidden-file script
 
-`scripts/check-files.sh` blocks three things: a file name on its deny list, a path outside its allowed directories and allowed files, and contents that match a credential pattern. An edit to a file that is already tracked gets the deny list and the credential scan; the path rule applies to added, copied, and renamed files. On a pass it prints `check-files: <count> file(s) passed.`, or `check-files: no files to check.` when nothing is listed. The check stops with exit 2 when git cannot list or read what it checks. The policy block at the top of the script holds each list. Run it yourself any time with `scripts/check-files.sh --staged`, or audit the whole tree with `scripts/check-files.sh --tracked`.
+`scripts/check-forbidden-files.sh` blocks two things: a file that a forbidden-file pattern in `.gitignore` matches, force-added files included, and contents that match a credential pattern. On a pass it prints `check-forbidden-files: <count> file(s) passed.`, or `check-forbidden-files: no files to check.` when nothing is listed. The script stops with exit 2 when git cannot list or read what it checks, or when `.gitignore` holds no pattern. `.gitignore` holds the forbidden-file patterns, and the policy block at the top of the script holds the credential patterns. When a commit or a pull request changes `.gitignore`, the script checks every file, not only the changed ones. Run it yourself any time with `scripts/check-forbidden-files.sh --staged`, or audit the whole tree with `scripts/check-forbidden-files.sh --tracked`.
 
-A new root markdown file also needs a negation in `.gitignore`, which ignores every other markdown file at the root.
+On a pull request, the script fails when the branch removes a pattern line from `.gitignore` or adds an exception line, one starting with `!`. If the change is intended, add the `gitignore-loosen` label to the pull request; `Repo hygiene` runs again when a label changes. When a commit stages `.gitignore`, the script compares it with the local `main` and prints the same text as a warning, prefixed `Warning:`, without blocking the commit.
 
-`bash scripts/check-files-test.sh` plants a violation of each rule in a scratch repository and requires the file check to catch it. Run it after any policy change; `Repo hygiene` runs it too.
+The root allowlist at the top of `.gitignore` holds where a file may sit; a pull request that adds to it needs the `gitignore-loosen` label.
+
+`bash scripts/check-forbidden-files-test.sh` plants a violation of each rule in a scratch repository and requires the CI forbidden-file script to catch it. Run it after any policy change; `Repo hygiene` runs it too.
 
 ### Vocabulary check
 
