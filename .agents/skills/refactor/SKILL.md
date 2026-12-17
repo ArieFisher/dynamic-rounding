@@ -5,7 +5,7 @@ description: Run a refactor pass over a file, a list of files, or a directory. F
 
 ## Mode
 
-The request sets the mode. A request limited to comments and vocabulary, in any words, runs `vocab-comments`. Every other request runs `full`.
+The  request sets the mode. A request limited to comments and vocabulary, in any words, runs `vocab-comments`. Every other request runs `full`.
 
 - `full`: the find subagent runs every find section. The run label is `asx`.
 - `vocab-comments`: the find subagent skips the Technical Debt and Architecture sections. The Architecture principles still apply wherever another section or Categorize refers to them. Each review subagent runs a shorter checklist, for one round; section 3 holds the checklist and the round limit. The run label is `vocab-comments`.
@@ -14,9 +14,9 @@ The request sets the mode. A request limited to comments and vocabulary, in any 
 
 Run to the end without stopping to ask questions. File an issue only for a defect on main, as section 3 says. Write no memory, and keep no record of anything not done: a Group B finding reaches the product manager only through chat, and is lost on purpose when no one reads it, because a later pass may resolve it. In chat, write no preamble and no summary of the groups, except the lines steps 5, 8, and 9 name.
 
-A run takes at most 10 files, its batch. Each turn of the orchestrator agent reads the whole conversation again, so its cost per file rises as the run goes on; 10 files is an estimate of the size that ends before the conversation is compacted. When the input holds more, take the first 10 in the input's order. Step 9 lists the rest for the next run, which the product manager starts in a new session.
+A run takes at most 10 files, its batch, to avoid the conversation getting compacted. When the input holds more, take the first 10 in the input's order. Step 9 lists the rest for the next run, which the product manager starts in a new session.
 
-Never do a subagent's work yourself, and read no input file before its find subagent runs: run the find subagent for every file in the batch, whatever the file's size or the findings you expect. After that, read only the lines a finding names. Each subagent's section holds the checks, so a look by the orchestrator agent covers none of them, and the file's text stays in the conversation for every later turn. A file whose find subagent did not run has failed: the script that step 4 runs prints a `Failed:` line for it.
+Run the find subagent for every file in the batch, whatever the file's size or the findings you expect. Each subagent's section holds the checks, so a look by the orchestrator agent covers none of them, and the file's text stays in the conversation for every later turn. A file whose find subagent did not run has failed: the script that step 4 runs prints a `Failed:` line for it.
 
 Start every subagent as the agent's general subagent type, on the session's own LLM at the session's effort: pass no model and no effort. Give every subagent the description `find <input file>`, `action <input file>`, `review <input file>`, or `check`, and send each later review round to the same review subagent as a follow-up message, never to a new subagent. The script that step 4 runs reads both to sort each reply by agent, file, and pass.
 
@@ -47,14 +47,14 @@ Search the file, its tests, and the docs that describe it for:
 
 ### Comments
 
-Read every comment in the file, and search for:
+Read every comment in the file and search for:
 
 - Comments that repeat the code.
-- Comments that explain unclear code or values with no clear source. Skip cases where clearer code would be more complex or break an architecture principle below.
-- Comments, test names, test group headings, and docs that no longer match the code. Before a finding calls text false, find the definition of each term the claim rests on, in `docs/vocabulary.md` or where the code defines it, and read it. Put the line that shows the text false in the finding.
-- The same reason written in full in more than one place. See "Group like concepts into a single location" in `AGENTS.md`.
-- A pointed comment that no longer holds what a document says it holds. Run `node scripts/comment-pointers.js --pairs <input file>`, which prints each document sentence beside the comment it points to, and judge each pair. Never delete a pointed comment, the one that holds the line "Documents point to this comment.", and never cut the content a sentence says it holds.
-- Comments that take more words than their content needs, under the Comments rule of "Code style" in `AGENTS.md`. The cleanup cuts words and keeps that content whole.
+- Comments that explain unclear code or values without a clear source. Skip cases where clearer code adds complexity or breaks an architecture principle below.
+- Comments, test names, test group headings, and docs that no longer match the code. Before calling text false, read how docs/vocabulary.md or the code defines each term the claim rests on. Put the line that shows the text false in the finding.
+- The same reason written in full in multiple places. See "Group like concepts into a single location" in AGENTS.md.
+- Pointed comments that no longer hold what a document says they hold. Run node scripts/comment-pointers.js --pairs <input file> to print each document sentence beside the comment it points to. Judge each pair. A pointed comment holds the line "Documents point to this comment." Never delete a pointed comment. Never cut content a document sentence says it holds without updating the comment.
+- Comments that use more words than their content needs, under the Comments rule in "Code style" (AGENTS.md). Cut extra words and keep the full content.
 
 ### Technical Debt
 
