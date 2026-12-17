@@ -67,15 +67,14 @@ jobs:
   # runs on main. Only the run step of its own agent and the check step
   # receive that agent's key; the check step reads it to compare it with the
   # files to publish. The later steps run the copy of the agent session
-  # script the prepare step takes before the session starts. The guardrail
-  # table in `docs/sprint-plans/autonomous-sprints.md` holds the reason for
-  # the job's 60 minutes; the run steps stop at 50, so a session that runs
-  # long still records and uploads what it wrote.
+  # script the prepare step takes before the session starts. The job stops
+  # at 180 minutes; the run steps stop at 165, so a session that runs long
+  # still records and uploads what it wrote.
   session:
     needs: plan
     runs-on: ubuntu-latest
     environment: sprint-session
-    timeout-minutes: 60
+    timeout-minutes: 180
     strategy:
       fail-fast: false
       matrix:
@@ -116,7 +115,7 @@ jobs:
       - name: Run the session on Claude Code
         if: matrix.session.agent == 'claude'
         continue-on-error: true
-        timeout-minutes: 50
+        timeout-minutes: 165
         env:
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           SUBAGENT_EFFORT: ${{ matrix.session.subagent_effort }}
@@ -128,7 +127,7 @@ jobs:
       - name: Run the session on opencode
         if: matrix.session.agent == 'opencode'
         continue-on-error: true
-        timeout-minutes: 50
+        timeout-minutes: 165
         env:
           DEEPINFRA_API_KEY: ${{ secrets.DEEPINFRA_API_KEY }}
         run: bash "$RUNNER_TEMP/agent-session.sh" run
@@ -141,8 +140,8 @@ jobs:
       # seconds, and all of them together at 180, and a suite stopped or left
       # unrun at either limit records exit status 124. The slowest suite took
       # 12 seconds on main on 2026-12-16, so the limits leave room for a slower
-      # runner; the total keeps a session whose run step reached its 50
-      # minutes inside the job's 60, so its files still upload.
+      # runner; the total keeps a session whose run step reached its 165
+      # minutes inside the job's 180, so its files still upload.
       - name: Record the session's figures, changes, and suite results
         if: ${{ !cancelled() }}
         env:
