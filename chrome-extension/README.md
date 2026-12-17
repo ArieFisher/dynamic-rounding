@@ -34,7 +34,7 @@ The sidebar holds a "Lens metrics" section below the lens control and above "Adv
 
 ## The starting lens
 
-A table starts at the lens the lens choice sets, -0.25 or -0.5, not at a fixed lens. The content script runs the lens choice once, when the table first becomes active: on a right-click, or on the first press. It compares the lens metrics at both lenses and takes -0.25 only when its gain in rounding error is large; `docs/sprint-plans/lens-metrics-foundation/sprint.md` holds the rule. The sidebar's lens control shows the starting lens before the first press, and the first press rounds at it. A sidebar apply replaces it, and a later change to the table's data keeps it. A table the page gives new headers or columns registers fresh, and the lens choice runs again when it next becomes active.
+A table starts at the lens the lens choice sets, -0.25 or -0.5, not at a fixed lens. The content script runs the lens choice once, when the table first becomes active: on a right-click, or on the first press. It compares the lens metrics at both lenses and takes -0.25 only when its gain in rounding error is large; the rule "The lens choice takes -0.25 only when its gain in rounding error is large" in the [design document](../docs/design.md#state-and-messages-in-the-extension) holds it. The sidebar's lens control shows the starting lens before the first press, and the first press rounds at it. A sidebar apply replaces it, and a later change to the table's data keeps it. A table the page gives new headers or columns registers fresh, and the lens choice runs again when it next becomes active.
 
 ## Header cells follow the switches
 

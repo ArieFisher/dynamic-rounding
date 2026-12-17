@@ -1,9 +1,10 @@
 // Copyright (c) 2026 Arie Fisher | SPDX-License-Identifier: MIT
 /**
  * DynamicRounding lens metrics and the lens choice rule. The vocabulary's
- * "Lens metrics" section defines each figure, and
- * docs/sprint-plans/lens-metrics-foundation/sprint.md holds the lens choice
- * rule. js/lens-metrics-cases.json holds the case table.
+ * "Lens metrics" section defines each figure, and the rule "The lens choice
+ * takes -0.25 only when its gain in rounding error is large" in
+ * docs/design.md holds the lens choice rule. js/lens-metrics-cases.json holds
+ * the case table.
  *
  * Every function here is pure: the caller determines which values join the
  * list of pairs, and how each one was simplified.
@@ -61,11 +62,9 @@ function roundingErrorFellBelow(coarse, fine, fraction) {
 function lensChoice(coarse, fine) {
   const digits = fine.significantDigits.simplified;
   if (digits === null) return -0.5;
-  const fewerValues = fine.distinctValues.simplified < coarse.distinctValues.simplified;
-  const moreValues = fine.distinctValues.simplified > coarse.distinctValues.simplified;
-  const firstCondition = digits < 2
-    && ((fewerValues && roundingErrorFellBelow(coarse, fine, 1))
-      || (moreValues && roundingErrorFellBelow(coarse, fine, 0.5)));
-  const secondCondition = digits < 3 && fewerValues && roundingErrorFellBelow(coarse, fine, 0.3);
+  const allowance = Math.max(1, Math.floor(coarse.distinctValues.simplified / 10));
+  const withinAllowance = fine.distinctValues.simplified <= coarse.distinctValues.simplified + allowance;
+  const firstCondition = digits < 2 && roundingErrorFellBelow(coarse, fine, withinAllowance ? 1 : 0.5);
+  const secondCondition = digits < 3 && withinAllowance && roundingErrorFellBelow(coarse, fine, 0.3);
   return firstCondition || secondCondition ? -0.25 : -0.5;
 }

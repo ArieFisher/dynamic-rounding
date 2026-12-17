@@ -3985,20 +3985,19 @@ function loadBackground({
 }
 
 
-// The worked datasets of the lens choice rule
-// (docs/sprint-plans/lens-metrics-foundation/sprint.md), each with the
+// The worked datasets of the lens choice rule (docs/design.md), each with the
 // starting lens the rule sets and each value's text at that lens.
 const LC_WORKED_DATASETS = [
   { name: 'fewer distinct values and a lower rounding error', lens: -0.25,
     values: ['1,900,000', '2,050,000', '1,900,000', '3,400,000', '7,350,000', '7,150,000'],
     texts: ['2,000,000', '2,000,000', '2,000,000', '3,500,000', '7,250,000', '7,250,000'] },
-  { name: 'more distinct values and a rounding error below half', lens: -0.25,
+  { name: 'one more distinct value and a lower rounding error', lens: -0.25,
     values: ['9,050,000', '1,350,000', '8,950,000', '8,750,000', '9,950,000'],
     texts: ['9,000,000', '1,250,000', '9,000,000', '8,750,000', '10,000,000'] },
   { name: 'fewer distinct values and a rounding error below three tenths', lens: -0.25,
     values: ['7,050,000', '6,250,000', '5,200,000', '5,300,000'],
     texts: ['7,000,000', '6,250,000', '5,250,000', '5,250,000'] },
-  { name: 'equal distinct values', lens: -0.5,
+  { name: 'significant digits above 2 and a rounding error above three tenths', lens: -0.5,
     values: ['4,236,000', '1,813,000', '962,000', '7,451,000', '3,120,000'],
     texts: ['4,000,000', '2,000,000', '950,000', '7,500,000', '3,000,000'] },
   { name: 'no rounding error to fall', lens: -0.5,
