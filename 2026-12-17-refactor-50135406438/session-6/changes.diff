@@ -1,0 +1,156 @@
+diff --git a/chrome-extension/core/ladder.js b/chrome-extension/core/ladder.js
+index bcf6761..fbb1d13 100644
+--- a/chrome-extension/core/ladder.js
++++ b/chrome-extension/core/ladder.js
+@@ -92,9 +92,9 @@ function readDatesAndTimesHoldingRanges(text, heldRanges) {
+  * with no AM/PM in a cell that holds a clock time with one ("12:45" in
+  * "12:45 - 1:30 PM") are held. A held clock time with an AM/PM still counts
+  * for that last rule.
+- * When an ISO date-time's date changes and its time is held, the date stretch
+- * covers the separator too, and its separator field holds the separator's
+- * span, so the table step writes a space in its place.
++ * When an ISO date-time's date changes and its time stays as written, the
++ * date stretch covers the separator too, and its separator field holds the
++ * separator's span, so the table step writes a space in its place.
+  */
+ function dateTimeStretches({ isoPairs, dates, times }, options) {
+   const isDateChanged = (d) => options.simplifyDates && !d.isHeld && !d.impossible;
+diff --git a/chrome-extension/tests/ladder-tests.js b/chrome-extension/tests/ladder-tests.js
+index 19fab78..610feb5 100644
+--- a/chrome-extension/tests/ladder-tests.js
++++ b/chrome-extension/tests/ladder-tests.js
+@@ -12,43 +12,52 @@
+ })();
+ 
+ (function classifyCell_firstRow() {
+-  eq('classifyCell: "100" in the first row holds no stretch when simplifyFirstRow is false',
+-    classifyCell({ text: '100', rowIndex: 0, columnIndex: 1, ranges: null }, LADDER_OPTS),
+-    { stretches: [] });
+-  eq('classifyCell: "100" in the first row holds one number stretch when simplifyFirstRow is true',
+-    classifyCell({ text: '100', rowIndex: 0, columnIndex: 1, ranges: null },
+-      Object.assign({}, LADDER_OPTS, { simplifyFirstRow: true })),
+-    { stretches: [expectedNumberStretch(0, '100', 100)] });
++  const rows = [
++    ['no stretch when simplifyFirstRow is false', LADDER_OPTS, []],
++    ['one number stretch when simplifyFirstRow is true',
++      Object.assign({}, LADDER_OPTS, { simplifyFirstRow: true }), [expectedNumberStretch(0, '100', 100)]],
++  ];
++  for (const [result, options, stretches] of rows) {
++    eq(`classifyCell: "100" in the first row holds ${result}`,
++      classifyCell({ text: '100', rowIndex: 0, columnIndex: 1, ranges: null }, options),
++      { stretches });
++  }
+ })();
+ 
+ (function classifyCell_firstColumn() {
+-  eq('classifyCell: "100" in the first column holds no stretch when simplifyFirstColumn is false',
+-    classifyCell({ text: '100', rowIndex: 1, columnIndex: 0, ranges: null }, LADDER_OPTS),
+-    { stretches: [] });
+-  eq('classifyCell: "100" in the first column holds one number stretch when simplifyFirstColumn is true',
+-    classifyCell({ text: '100', rowIndex: 1, columnIndex: 0, ranges: null },
+-      Object.assign({}, LADDER_OPTS, { simplifyFirstColumn: true })),
+-    { stretches: [expectedNumberStretch(0, '100', 100)] });
++  const rows = [
++    ['no stretch when simplifyFirstColumn is false', LADDER_OPTS, []],
++    ['one number stretch when simplifyFirstColumn is true',
++      Object.assign({}, LADDER_OPTS, { simplifyFirstColumn: true }), [expectedNumberStretch(0, '100', 100)]],
++  ];
++  for (const [result, options, stretches] of rows) {
++    eq(`classifyCell: "100" in the first column holds ${result}`,
++      classifyCell({ text: '100', rowIndex: 1, columnIndex: 0, ranges: null }, options),
++      { stretches });
++  }
+ })();
+ 
+ (function classifyCell_percent() {
+-  eq('classifyCell: "50%" holds one number stretch over "50" when simplifyMixedPercent is true',
+-    classifyAt('50%', LADDER_OPTS),
+-    { stretches: [expectedNumberStretch(0, '50', 50)] });
+-  eq('classifyCell: "50%" holds no stretch when simplifyMixedPercent is false',
+-    classifyAt('50%',
+-      Object.assign({}, LADDER_OPTS, { simplifyMixedPercent: false })),
+-    { stretches: [] });
++  const rows = [
++    ['one number stretch over "50" when simplifyMixedPercent is true', LADDER_OPTS,
++      [expectedNumberStretch(0, '50', 50)]],
++    ['no stretch when simplifyMixedPercent is false',
++      Object.assign({}, LADDER_OPTS, { simplifyMixedPercent: false }), []],
++  ];
++  for (const [result, options, stretches] of rows) {
++    eq(`classifyCell: "50%" holds ${result}`, classifyAt('50%', options), { stretches });
++  }
+ })();
+ 
+ (function classifyCell_currency() {
+-  eq('classifyCell: "$100" holds one number stretch over "100" when simplifyMixedCurrency is true',
+-    classifyAt('$100', LADDER_OPTS),
+-    { stretches: [expectedCurrencyStretch(1, '100', 100)] });
+-  eq('classifyCell: "$100" holds no stretch when simplifyMixedCurrency is false',
+-    classifyAt('$100',
+-      LADDER_OPTS_CURRENCY_OFF),
+-    { stretches: [] });
++  const rows = [
++    ['one number stretch over "100" when simplifyMixedCurrency is true', LADDER_OPTS,
++      [expectedCurrencyStretch(1, '100', 100)]],
++    ['no stretch when simplifyMixedCurrency is false', LADDER_OPTS_CURRENCY_OFF, []],
++  ];
++  for (const [result, options, stretches] of rows) {
++    eq(`classifyCell: "$100" holds ${result}`, classifyAt('$100', options), { stretches });
++  }
+ })();
+ 
+ (function classifyCell_unknownExclusionFailsClosed() {
+@@ -72,12 +81,13 @@
+ })();
+ 
+ (function classifyCell_quoted() {
+-  eq('classifyCell: "\\"12345\\"" holds no stretch',
+-    classifyAt('"12345"', LADDER_OPTS),
+-    { stretches: [] });
+-  eq('classifyCell: "12345" with no quotes holds one number stretch',
+-    classifyAt('12345', LADDER_OPTS),
+-    { stretches: [expectedNumberStretch(0, '12345', 12345)] });
++  const rows = [
++    ['"\\"12345\\"" holds no stretch', '"12345"', []],
++    ['"12345" with no quotes holds one number stretch', '12345', [expectedNumberStretch(0, '12345', 12345)]],
++  ];
++  for (const [name, text, stretches] of rows) {
++    eq(`classifyCell: ${name}`, classifyAt(text, LADDER_OPTS), { stretches });
++  }
+ })();
+ 
+ (function classifyCell_dates() {
+diff --git a/claude-code-plugin/hooks/library.js b/claude-code-plugin/hooks/library.js
+index 5d0f653..6b8eac8 100644
+--- a/claude-code-plugin/hooks/library.js
++++ b/claude-code-plugin/hooks/library.js
+@@ -1596,9 +1596,9 @@ function readDatesAndTimesHoldingRanges(text, heldRanges) {
+  * with no AM/PM in a cell that holds a clock time with one ("12:45" in
+  * "12:45 - 1:30 PM") are held. A held clock time with an AM/PM still counts
+  * for that last rule.
+- * When an ISO date-time's date changes and its time is held, the date stretch
+- * covers the separator too, and its separator field holds the separator's
+- * span, so the table step writes a space in its place.
++ * When an ISO date-time's date changes and its time stays as written, the
++ * date stretch covers the separator too, and its separator field holds the
++ * separator's span, so the table step writes a space in its place.
+  */
+ function dateTimeStretches({ isoPairs, dates, times }, options) {
+   const isDateChanged = (d) => options.simplifyDates && !d.isHeld && !d.impossible;
+diff --git a/js/round_dynamic.js b/js/round_dynamic.js
+index 12be28d..9ddbd53 100644
+--- a/js/round_dynamic.js
++++ b/js/round_dynamic.js
+@@ -1602,9 +1602,9 @@ function readDatesAndTimesHoldingRanges(text, heldRanges) {
+  * with no AM/PM in a cell that holds a clock time with one ("12:45" in
+  * "12:45 - 1:30 PM") are held. A held clock time with an AM/PM still counts
+  * for that last rule.
+- * When an ISO date-time's date changes and its time is held, the date stretch
+- * covers the separator too, and its separator field holds the separator's
+- * span, so the table step writes a space in its place.
++ * When an ISO date-time's date changes and its time stays as written, the
++ * date stretch covers the separator too, and its separator field holds the
++ * separator's span, so the table step writes a space in its place.
+  */
+ function dateTimeStretches({ isoPairs, dates, times }, options) {
+   const isDateChanged = (d) => options.simplifyDates && !d.isHeld && !d.impossible;

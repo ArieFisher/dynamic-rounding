@@ -1,0 +1,39 @@
+diff --git a/chrome-extension/core/ladder.js b/chrome-extension/core/ladder.js
+index bcf6761..d3a4eb3 100644
+--- a/chrome-extension/core/ladder.js
++++ b/chrome-extension/core/ladder.js
+@@ -16,7 +16,7 @@
+  * superscript; the superscript spans in the classified text
+  * (getSuperscriptRanges); and whether the cell's digits sit in more than one
+  * text piece (from the piece layout). The bare names the ladder calls come
+- * from the core folder's number files, loaded ahead of this file.
++ * from the core folder's other files, loaded ahead of this file.
+  */
+ 
+ // A quoted cell stays as written: the quotes mark the text as a direct quote,
+diff --git a/claude-code-plugin/hooks/library.js b/claude-code-plugin/hooks/library.js
+index 5d0f653..6edeef1 100644
+--- a/claude-code-plugin/hooks/library.js
++++ b/claude-code-plugin/hooks/library.js
+@@ -1520,7 +1520,7 @@ function getIdentifierMaskedRanges(text) {
+  * superscript; the superscript spans in the classified text
+  * (getSuperscriptRanges); and whether the cell's digits sit in more than one
+  * text piece (from the piece layout). The bare names the ladder calls come
+- * from the core folder's number files, loaded ahead of this file.
++ * from the core folder's other files, loaded ahead of this file.
+  */
+ 
+ // A quoted cell stays as written: the quotes mark the text as a direct quote,
+diff --git a/js/round_dynamic.js b/js/round_dynamic.js
+index 12be28d..51694d8 100644
+--- a/js/round_dynamic.js
++++ b/js/round_dynamic.js
+@@ -1526,7 +1526,7 @@ function getIdentifierMaskedRanges(text) {
+  * superscript; the superscript spans in the classified text
+  * (getSuperscriptRanges); and whether the cell's digits sit in more than one
+  * text piece (from the piece layout). The bare names the ladder calls come
+- * from the core folder's number files, loaded ahead of this file.
++ * from the core folder's other files, loaded ahead of this file.
+  */
+ 
+ // A quoted cell stays as written: the quotes mark the text as a direct quote,

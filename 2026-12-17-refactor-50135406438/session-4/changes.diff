@@ -1,0 +1,158 @@
+diff --git a/chrome-extension/core/ladder.js b/chrome-extension/core/ladder.js
+index bcf6761..e3cc951 100644
+--- a/chrome-extension/core/ladder.js
++++ b/chrome-extension/core/ladder.js
+@@ -90,8 +90,8 @@ function readDatesAndTimesHoldingRanges(text, heldRanges) {
+  * switch. A value in a markup range or an address, an impossible date or
+  * time, a time that continues a number (see findClockTimes), and a clock time
+  * with no AM/PM in a cell that holds a clock time with one ("12:45" in
+- * "12:45 - 1:30 PM") are held. A held clock time with an AM/PM still counts
+- * for that last rule.
++ * "12:45 - 1:30 PM") are held. A clock time with an AM/PM in a markup range
++ * or an address still counts for that last rule.
+  * When an ISO date-time's date changes and its time is held, the date stretch
+  * covers the separator too, and its separator field holds the separator's
+  * span, so the table step writes a space in its place.
+@@ -195,8 +195,8 @@ function numberStretch(match, takesPadding) {
+  *     findISODateTimes reads }
+  *
+  * Every number, date, and time in a cell is its own stretch under its own
+- * switch. A value held stays as written and takes no stretch, and the
+- * readers after it never read its characters. dateTimeStretches holds the
++ * switch. A value held stays as written and takes no stretch, and no later
++ * reader takes a stretch over its characters. dateTimeStretches holds the
+  * rules that hold a date or a time, and the filters below hold a number. The
+  * column post-pass settles the day and month of an ambiguous date stretch
+  * (isAmbiguousDate). The placement step adds split: true to a classification
+diff --git a/chrome-extension/tests/detection-tests.js b/chrome-extension/tests/detection-tests.js
+index 3920238..56e45d5 100644
+--- a/chrome-extension/tests/detection-tests.js
++++ b/chrome-extension/tests/detection-tests.js
+@@ -4084,7 +4084,7 @@ function cnAdapterCellEls(tableEl) {
+   const pieces = ['(', '1,234', ')'];
+   const text = pieces.join('');
+   const layout = { original: pieces, toFlat: null };
+-  const classification = classifyCell({ text, rowIndex: 1, columnIndex: 1, ranges: null }, bracketOpts);
++  const classification = classifyCell({ text, rowIndex: 1, columnIndex: 1, ranges: null }, DR_DEFAULTS);
+   eq('bracketed: "(1,234)" with each bracket in its own text piece keeps its number stretch',
+     placeClassification(classification, layout), { stretches: [expectedNumberStretch(1, '1,234', -1234)] });
+ })();
+diff --git a/chrome-extension/tests/ladder-tests.js b/chrome-extension/tests/ladder-tests.js
+index 19fab78..e6c4be0 100644
+--- a/chrome-extension/tests/ladder-tests.js
++++ b/chrome-extension/tests/ladder-tests.js
+@@ -170,9 +170,9 @@
+       { hasSuperscript: true, superscriptRanges: [{ start: 5, end: 7 }] }),
+     { stretches: [expectedNumberStretch(0, '20', 20)] });
+ 
+-  // "5 %<sup>1</sup>" flattens to "5 %1", which the number reader reads as
+-  // one number; the "5" sits outside the superscript's masked range over the
+-  // footnote marker.
++  // "5 %<sup>1</sup>" flattens to "5 %1": extractNumbersInText reads "5" and
++  // "1", the "1" overlaps the superscript's masked range over the footnote
++  // marker, and the "5" does not.
+   eq('classifyCell: "5 %1" with "1" in a superscript holds one number stretch over "5"',
+     classifyAt('5 %1', LADDER_OPTS,
+       { hasSuperscript: true, superscriptRanges: [{ start: 3, end: 4 }] }),
+@@ -540,35 +540,22 @@ const DATES_BESIDE_SUPERSCRIPTS = [
+ // them — including when the page gives a bracket its own text piece.
+ // =============================================================================
+ 
+-const bracketOpts = Object.assign({}, DR_DEFAULTS, {
+-  simplifyFirstRow: true,
+-  simplifyFirstColumn: true,
+-});
+-
+ // --- A bracketed number holds one number stretch over its digits with a negative value, a number with no brackets keeps its sign, and a markup range or quotes around it hold it as written ---
+ 
+-(function bracketedNumberHoldsANegativeNumberStretch() {
+-  eq('bracketed: "(1,234)" holds one number stretch over "1,234" with the value -1234',
+-    classifyAt('(1,234)', bracketOpts),
+-    { stretches: [expectedNumberStretch(1, '1,234', -1234)] });
+-})();
+-
+-(function plainNumberKeepsItsSign() {
+-  eq('bracketed: "1,234" holds one number stretch with the value 1234',
+-    classifyAt('1,234', bracketOpts).stretches,
+-    [expectedNumberStretch(0, '1,234', 1234)]);
+-})();
+-
+-(function bracketedWholeLinkStaysUnchanged() {
+-  eq('bracketed: "(1,234)" that is one markup range holds no stretch',
+-    classifyAt('(1,234)', bracketOpts, { markupRanges: [{ start: 0, end: 7 }] }),
+-    { stretches: [] });
+-})();
+-
+-(function bracketedQuotedCellStaysUnchanged() {
+-  eq('bracketed: "\\"(1,234)\\"" holds no stretch',
+-    classifyAt('"(1,234)"', bracketOpts),
+-    { stretches: [] });
++(function bracketedNumberStretches() {
++  const rows = [
++    ['bracketed: "(1,234)" holds one number stretch over "1,234" with the value -1234',
++      '(1,234)', {}, [expectedNumberStretch(1, '1,234', -1234)]],
++    ['bracketed: "1,234" holds one number stretch with the value 1234',
++      '1,234', {}, [expectedNumberStretch(0, '1,234', 1234)]],
++    ['bracketed: "(1,234)" that is one markup range holds no stretch',
++      '(1,234)', { markupRanges: [{ start: 0, end: 7 }] }, []],
++    ['bracketed: "\\"(1,234)\\"" holds no stretch',
++      '"(1,234)"', {}, []],
++  ];
++  for (const [name, text, extra, stretches] of rows) {
++    eq(name, classifyAt(text, DR_DEFAULTS, extra), { stretches });
++  }
+ })();
+ 
+ 
+diff --git a/claude-code-plugin/hooks/library.js b/claude-code-plugin/hooks/library.js
+index 5d0f653..422818b 100644
+--- a/claude-code-plugin/hooks/library.js
++++ b/claude-code-plugin/hooks/library.js
+@@ -1594,8 +1594,8 @@ function readDatesAndTimesHoldingRanges(text, heldRanges) {
+  * switch. A value in a markup range or an address, an impossible date or
+  * time, a time that continues a number (see findClockTimes), and a clock time
+  * with no AM/PM in a cell that holds a clock time with one ("12:45" in
+- * "12:45 - 1:30 PM") are held. A held clock time with an AM/PM still counts
+- * for that last rule.
++ * "12:45 - 1:30 PM") are held. A clock time with an AM/PM in a markup range
++ * or an address still counts for that last rule.
+  * When an ISO date-time's date changes and its time is held, the date stretch
+  * covers the separator too, and its separator field holds the separator's
+  * span, so the table step writes a space in its place.
+@@ -1699,8 +1699,8 @@ function numberStretch(match, takesPadding) {
+  *     findISODateTimes reads }
+  *
+  * Every number, date, and time in a cell is its own stretch under its own
+- * switch. A value held stays as written and takes no stretch, and the
+- * readers after it never read its characters. dateTimeStretches holds the
++ * switch. A value held stays as written and takes no stretch, and no later
++ * reader takes a stretch over its characters. dateTimeStretches holds the
+  * rules that hold a date or a time, and the filters below hold a number. The
+  * column post-pass settles the day and month of an ambiguous date stretch
+  * (isAmbiguousDate). The placement step adds split: true to a classification
+diff --git a/js/round_dynamic.js b/js/round_dynamic.js
+index 12be28d..496b0c6 100644
+--- a/js/round_dynamic.js
++++ b/js/round_dynamic.js
+@@ -1600,8 +1600,8 @@ function readDatesAndTimesHoldingRanges(text, heldRanges) {
+  * switch. A value in a markup range or an address, an impossible date or
+  * time, a time that continues a number (see findClockTimes), and a clock time
+  * with no AM/PM in a cell that holds a clock time with one ("12:45" in
+- * "12:45 - 1:30 PM") are held. A held clock time with an AM/PM still counts
+- * for that last rule.
++ * "12:45 - 1:30 PM") are held. A clock time with an AM/PM in a markup range
++ * or an address still counts for that last rule.
+  * When an ISO date-time's date changes and its time is held, the date stretch
+  * covers the separator too, and its separator field holds the separator's
+  * span, so the table step writes a space in its place.
+@@ -1705,8 +1705,8 @@ function numberStretch(match, takesPadding) {
+  *     findISODateTimes reads }
+  *
+  * Every number, date, and time in a cell is its own stretch under its own
+- * switch. A value held stays as written and takes no stretch, and the
+- * readers after it never read its characters. dateTimeStretches holds the
++ * switch. A value held stays as written and takes no stretch, and no later
++ * reader takes a stretch over its characters. dateTimeStretches holds the
+  * rules that hold a date or a time, and the filters below hold a number. The
+  * column post-pass settles the day and month of an ambiguous date stretch
+  * (isAmbiguousDate). The placement step adds split: true to a classification

@@ -1,0 +1,276 @@
+diff --git a/chrome-extension/core/ladder.js b/chrome-extension/core/ladder.js
+index bcf6761..b076c72 100644
+--- a/chrome-extension/core/ladder.js
++++ b/chrome-extension/core/ladder.js
+@@ -3,9 +3,9 @@
+ /**
+  * The classification ladder: the ordered per-cell rules that determine
+  * whether and how a cell simplifies. classifyTableCell (lib/dr-table) calls
+- * classifyCell for the rounding pass, the lens preview, and the data test,
+- * the Sheets input step calls it for each text cell, and the plugin's text
+- * table step calls it for each markdown table cell.
++ * classifyCell for each cell of a page table, the Sheets input step calls it
++ * for each text cell, and the plugin's text table step calls it for each
++ * markdown table cell.
+  *
+  * Core layer: reads no page and calls no Chrome. classifyCell takes the
+  * cell's classified text, its row and column, the range expression, parsed
+@@ -58,11 +58,11 @@ const valuesRead = ({ isoPairs, dates, times }) =>
+   [...isoPairs.flatMap(({ date, time }) => [date, time]), ...dates, ...times];
+ 
+ /**
+- * Every date and time in the text (readDatesAndTimes), with isHeld: true on
+- * each one that overlaps a held range: a markup range or an address. A value
+- * only partly inside a link ("<a>Jan 15</a>, 2024") is held whole. A held
+- * value keeps its place in its ISO date-time and among the cell's clock times,
+- * so the rules that read the values together still see it
++ * Every date and time in the text (readDatesAndTimes), with isInHeldRange:
++ * true on each one that overlaps a held range: a markup range or an address.
++ * A value only partly inside a link ("<a>Jan 15</a>, 2024") is held whole. A
++ * held value keeps its place in its ISO date-time and among the cell's clock
++ * times, so the rules that read the values together still see it
+  * (dateTimeStretches).
+  *
+  * findDates reads a bare year only when the text holds nothing else, so a
+@@ -72,7 +72,7 @@ const valuesRead = ({ isoPairs, dates, times }) =>
+  */
+ function readDatesAndTimesHoldingRanges(text, heldRanges) {
+   const isInHeldRange = (v) => overlapsMaskedRange(heldRanges, v.start, v.end);
+-  const mark = (v) => (isInHeldRange(v) ? { ...v, isHeld: true } : v);
++  const mark = (v) => (isInHeldRange(v) ? { ...v, isInHeldRange: true } : v);
+   const read = readDatesAndTimes(text);
+   const values = valuesRead(read);
+   const heldValues = values.filter(isInHeldRange);
+@@ -97,8 +97,8 @@ function readDatesAndTimesHoldingRanges(text, heldRanges) {
+  * span, so the table step writes a space in its place.
+  */
+ function dateTimeStretches({ isoPairs, dates, times }, options) {
+-  const isDateChanged = (d) => options.simplifyDates && !d.isHeld && !d.impossible;
+-  const isTimeChanged = (t) => options.simplifyTimes && !t.isHeld && !t.impossible && !t.continuesANumber;
++  const isDateChanged = (d) => options.simplifyDates && !d.isInHeldRange && !d.impossible;
++  const isTimeChanged = (t) => options.simplifyTimes && !t.isInHeldRange && !t.impossible && !t.continuesANumber;
+   const hasMeridiemTime = times.some((t) => t.meridiem);
+   const isoStretches = isoPairs.flatMap(({ date, time }) => {
+     const timeStretches = isTimeChanged(time) ? [{ kind: 'time', ...time }] : [];
+@@ -196,7 +196,7 @@ function numberStretch(match, takesPadding) {
+  *
+  * Every number, date, and time in a cell is its own stretch under its own
+  * switch. A value held stays as written and takes no stretch, and the
+- * readers after it never read its characters. dateTimeStretches holds the
++ * readers after it never read its characters. dateTimeStretches contains the
+  * rules that hold a date or a time, and the filters below hold a number. The
+  * column post-pass settles the day and month of an ambiguous date stretch
+  * (isAmbiguousDate). The placement step adds split: true to a classification
+diff --git a/chrome-extension/tests/ladder-tests.js b/chrome-extension/tests/ladder-tests.js
+index 19fab78..c20a93a 100644
+--- a/chrome-extension/tests/ladder-tests.js
++++ b/chrome-extension/tests/ladder-tests.js
+@@ -122,36 +122,26 @@
+ })();
+ 
+ (function classifyCell_markup() {
+-  const whole = [{ start: 0, end: 2 }];
+-  eq('classifyCell: "42" whose number is a markup range holds no stretch',
+-    classifyAt('42', LADDER_OPTS, { markupRanges: whole }),
+-    { stretches: [] });
+-  const twoNumbers = 'see 9,876,543 and 4,236,000';
+-  eq('classifyCell: "see 9,876,543 and 4,236,000" with the first number in a markup range holds a stretch over the second alone',
+-    stretchTexts(twoNumbers, classifyAt(twoNumbers, LADDER_OPTS, { markupRanges: [{ start: 4, end: 13 }] })),
+-    ['4,236,000']);
+-  eq('classifyCell: a cell whose every number sits in markup ranges holds no stretch',
+-    classifyAt('[1,234,567](https://x.test)', LADDER_OPTS, { markupRanges: [{ start: 0, end: 27 }] }),
+-    { stretches: [] });
+   const dateOpts = Object.assign({}, LADDER_OPTS, { simplifyDates: true, simplifyTimes: true });
+-  eq('classifyCell: "2024-01-15" inside a markup range holds no stretch',
+-    classifyAt('2024-01-15', dateOpts, { markupRanges: [{ start: 0, end: 10 }] }), { stretches: [] });
+-  eq('classifyCell: " 14:30 " with the time inside a markup range holds no stretch',
+-    classifyAt(' 14:30 ', dateOpts, { markupRanges: [{ start: 1, end: 6 }] }), { stretches: [] });
+-  eq('classifyCell: " x 2023-01-01 then 2024-03-15" with the first date in a markup range holds one date stretch at 19 to 29',
+-    classifyAt(' x 2023-01-01 then 2024-03-15', dateOpts,
+-      { markupRanges: [{ start: 3, end: 13 }] }).stretches.map((s) => [s.kind, s.start, s.end]),
+-    [['date', 19, 29]]);
+-  eq('classifyCell: "Jan 15, 2024" with "Jan 15" in a markup range holds no stretch',
+-    classifyAt('Jan 15, 2024', dateOpts, { markupRanges: [{ start: 0, end: 6 }] }), { stretches: [] });
+-  eq('classifyCell: "2023-01-01 2024" with the first date in a markup range holds one date stretch over the year 2024',
+-    classifyAt('2023-01-01 2024', dateOpts,
+-      { markupRanges: [{ start: 0, end: 10 }] }).stretches.map((s) => [s.kind, s.year, s.start]),
+-    [['date', 2024, 11]]);
+-  eq('classifyCell: a superscript cell inside a markup range holds no stretch',
+-    classifyAt('1012', LADDER_OPTS,
+-      { hasSuperscript: true, superscriptRanges: [{ start: 2, end: 4 }], markupRanges: [{ start: 0, end: 4 }] }),
+-    { stretches: [] });
++  const rows = [
++    ['42', 'its number', { markupRanges: [{ start: 0, end: 2 }] }, []],
++    ['see 9,876,543 and 4,236,000', 'the first number', { markupRanges: [{ start: 4, end: 13 }] }, [['number', '4,236,000']]],
++    ['[1,234,567](https://x.test)', 'every number', { markupRanges: [{ start: 0, end: 27 }] }, []],
++    ['2024-01-15', 'its date', { markupRanges: [{ start: 0, end: 10 }] }, []],
++    [' 14:30 ', 'its time', { markupRanges: [{ start: 1, end: 6 }] }, []],
++    [' x 2023-01-01 then 2024-03-15', 'the first date', { markupRanges: [{ start: 3, end: 13 }] }, [['date', '2024-03-15']]],
++    ['Jan 15, 2024', '"Jan 15"', { markupRanges: [{ start: 0, end: 6 }] }, []],
++    ['2023-01-01 2024', 'the first date', { markupRanges: [{ start: 0, end: 10 }] }, [['date', '2024']]],
++    ['1012', '"12" in a superscript and the whole cell',
++      { hasSuperscript: true, superscriptRanges: [{ start: 2, end: 4 }], markupRanges: [{ start: 0, end: 4 }] }, []],
++  ];
++  for (const [text, inMarkup, extra, expected] of rows) {
++    const result = expected.length === 0 ? 'no stretch' : `one ${expected[0][0]} stretch over "${expected[0][1]}"`;
++    const classification = classifyAt(text, dateOpts, extra);
++    const texts = stretchTexts(text, classification);
++    eq(`classifyCell: ${JSON.stringify(text)} with ${inMarkup} in a markup range holds ${result}`,
++      classification.stretches.map((stretch, i) => [stretch.kind, texts[i]]), expected);
++  }
+ })();
+ 
+ (function classifyCell_superscript() {
+diff --git a/chrome-extension/tests/source-checks-tests.js b/chrome-extension/tests/source-checks-tests.js
+index 340ea02..7270f3b 100644
+--- a/chrome-extension/tests/source-checks-tests.js
++++ b/chrome-extension/tests/source-checks-tests.js
+@@ -492,9 +492,8 @@
+ 
+ // --- The keys simplifyDates/simplifyTimes reach every file that reads them ---
+ (function dateTimeSwitches_keysReachEveryReader() {
+-  // The simplifyDates/simplifyTimes option reads (and every other
+-  // classification-ladder rule) live in core/ladder.js; content.js
+-  // only calls classifyCell.
++  // The ladder in core/ladder.js reads simplifyDates and simplifyTimes;
++  // content.js passes the table settings through classifyTableCell.
+   const ladderSrc = sourceByName('core/ladder.js');
+   if (constantsCode === null || ladderSrc === null) {
+     eq('date and time switches: source files present in manifest', false, true);
+@@ -503,8 +502,8 @@
+   const sidebarSrc  = fs.readFileSync(path.join(__dirname, 'sidebar.js'), 'utf8');
+ 
+   // simplifyDates and simplifyTimes must appear in each file.
+-  // content.js references them only transitively (via opts passed to
+-  // classifyCell) — the ladder is the actual point of use.
++  // content.js references them only through the table settings it passes
++  // to classifyTableCell; the ladder reads them.
+   eq('date and time switches: core/ladder.js references simplifyDates',
+     /\bsimplifyDates\b/.test(ladderSrc), true);
+   eq('date and time switches: core/ladder.js references simplifyTimes',
+diff --git a/claude-code-plugin/hooks/library.js b/claude-code-plugin/hooks/library.js
+index 5d0f653..348c7bb 100644
+--- a/claude-code-plugin/hooks/library.js
++++ b/claude-code-plugin/hooks/library.js
+@@ -1507,9 +1507,9 @@ function getIdentifierMaskedRanges(text) {
+ /**
+  * The classification ladder: the ordered per-cell rules that determine
+  * whether and how a cell simplifies. classifyTableCell (lib/dr-table) calls
+- * classifyCell for the rounding pass, the lens preview, and the data test,
+- * the Sheets input step calls it for each text cell, and the plugin's text
+- * table step calls it for each markdown table cell.
++ * classifyCell for each cell of a page table, the Sheets input step calls it
++ * for each text cell, and the plugin's text table step calls it for each
++ * markdown table cell.
+  *
+  * Core layer: reads no page and calls no Chrome. classifyCell takes the
+  * cell's classified text, its row and column, the range expression, parsed
+@@ -1562,11 +1562,11 @@ const valuesRead = ({ isoPairs, dates, times }) =>
+   [...isoPairs.flatMap(({ date, time }) => [date, time]), ...dates, ...times];
+ 
+ /**
+- * Every date and time in the text (readDatesAndTimes), with isHeld: true on
+- * each one that overlaps a held range: a markup range or an address. A value
+- * only partly inside a link ("<a>Jan 15</a>, 2024") is held whole. A held
+- * value keeps its place in its ISO date-time and among the cell's clock times,
+- * so the rules that read the values together still see it
++ * Every date and time in the text (readDatesAndTimes), with isInHeldRange:
++ * true on each one that overlaps a held range: a markup range or an address.
++ * A value only partly inside a link ("<a>Jan 15</a>, 2024") is held whole. A
++ * held value keeps its place in its ISO date-time and among the cell's clock
++ * times, so the rules that read the values together still see it
+  * (dateTimeStretches).
+  *
+  * findDates reads a bare year only when the text holds nothing else, so a
+@@ -1576,7 +1576,7 @@ const valuesRead = ({ isoPairs, dates, times }) =>
+  */
+ function readDatesAndTimesHoldingRanges(text, heldRanges) {
+   const isInHeldRange = (v) => overlapsMaskedRange(heldRanges, v.start, v.end);
+-  const mark = (v) => (isInHeldRange(v) ? { ...v, isHeld: true } : v);
++  const mark = (v) => (isInHeldRange(v) ? { ...v, isInHeldRange: true } : v);
+   const read = readDatesAndTimes(text);
+   const values = valuesRead(read);
+   const heldValues = values.filter(isInHeldRange);
+@@ -1601,8 +1601,8 @@ function readDatesAndTimesHoldingRanges(text, heldRanges) {
+  * span, so the table step writes a space in its place.
+  */
+ function dateTimeStretches({ isoPairs, dates, times }, options) {
+-  const isDateChanged = (d) => options.simplifyDates && !d.isHeld && !d.impossible;
+-  const isTimeChanged = (t) => options.simplifyTimes && !t.isHeld && !t.impossible && !t.continuesANumber;
++  const isDateChanged = (d) => options.simplifyDates && !d.isInHeldRange && !d.impossible;
++  const isTimeChanged = (t) => options.simplifyTimes && !t.isInHeldRange && !t.impossible && !t.continuesANumber;
+   const hasMeridiemTime = times.some((t) => t.meridiem);
+   const isoStretches = isoPairs.flatMap(({ date, time }) => {
+     const timeStretches = isTimeChanged(time) ? [{ kind: 'time', ...time }] : [];
+@@ -1700,7 +1700,7 @@ function numberStretch(match, takesPadding) {
+  *
+  * Every number, date, and time in a cell is its own stretch under its own
+  * switch. A value held stays as written and takes no stretch, and the
+- * readers after it never read its characters. dateTimeStretches holds the
++ * readers after it never read its characters. dateTimeStretches contains the
+  * rules that hold a date or a time, and the filters below hold a number. The
+  * column post-pass settles the day and month of an ambiguous date stretch
+  * (isAmbiguousDate). The placement step adds split: true to a classification
+diff --git a/js/round_dynamic.js b/js/round_dynamic.js
+index 12be28d..fb7d9f2 100644
+--- a/js/round_dynamic.js
++++ b/js/round_dynamic.js
+@@ -1513,9 +1513,9 @@ function getIdentifierMaskedRanges(text) {
+ /**
+  * The classification ladder: the ordered per-cell rules that determine
+  * whether and how a cell simplifies. classifyTableCell (lib/dr-table) calls
+- * classifyCell for the rounding pass, the lens preview, and the data test,
+- * the Sheets input step calls it for each text cell, and the plugin's text
+- * table step calls it for each markdown table cell.
++ * classifyCell for each cell of a page table, the Sheets input step calls it
++ * for each text cell, and the plugin's text table step calls it for each
++ * markdown table cell.
+  *
+  * Core layer: reads no page and calls no Chrome. classifyCell takes the
+  * cell's classified text, its row and column, the range expression, parsed
+@@ -1568,11 +1568,11 @@ const valuesRead = ({ isoPairs, dates, times }) =>
+   [...isoPairs.flatMap(({ date, time }) => [date, time]), ...dates, ...times];
+ 
+ /**
+- * Every date and time in the text (readDatesAndTimes), with isHeld: true on
+- * each one that overlaps a held range: a markup range or an address. A value
+- * only partly inside a link ("<a>Jan 15</a>, 2024") is held whole. A held
+- * value keeps its place in its ISO date-time and among the cell's clock times,
+- * so the rules that read the values together still see it
++ * Every date and time in the text (readDatesAndTimes), with isInHeldRange:
++ * true on each one that overlaps a held range: a markup range or an address.
++ * A value only partly inside a link ("<a>Jan 15</a>, 2024") is held whole. A
++ * held value keeps its place in its ISO date-time and among the cell's clock
++ * times, so the rules that read the values together still see it
+  * (dateTimeStretches).
+  *
+  * findDates reads a bare year only when the text holds nothing else, so a
+@@ -1582,7 +1582,7 @@ const valuesRead = ({ isoPairs, dates, times }) =>
+  */
+ function readDatesAndTimesHoldingRanges(text, heldRanges) {
+   const isInHeldRange = (v) => overlapsMaskedRange(heldRanges, v.start, v.end);
+-  const mark = (v) => (isInHeldRange(v) ? { ...v, isHeld: true } : v);
++  const mark = (v) => (isInHeldRange(v) ? { ...v, isInHeldRange: true } : v);
+   const read = readDatesAndTimes(text);
+   const values = valuesRead(read);
+   const heldValues = values.filter(isInHeldRange);
+@@ -1607,8 +1607,8 @@ function readDatesAndTimesHoldingRanges(text, heldRanges) {
+  * span, so the table step writes a space in its place.
+  */
+ function dateTimeStretches({ isoPairs, dates, times }, options) {
+-  const isDateChanged = (d) => options.simplifyDates && !d.isHeld && !d.impossible;
+-  const isTimeChanged = (t) => options.simplifyTimes && !t.isHeld && !t.impossible && !t.continuesANumber;
++  const isDateChanged = (d) => options.simplifyDates && !d.isInHeldRange && !d.impossible;
++  const isTimeChanged = (t) => options.simplifyTimes && !t.isInHeldRange && !t.impossible && !t.continuesANumber;
+   const hasMeridiemTime = times.some((t) => t.meridiem);
+   const isoStretches = isoPairs.flatMap(({ date, time }) => {
+     const timeStretches = isTimeChanged(time) ? [{ kind: 'time', ...time }] : [];
+@@ -1706,7 +1706,7 @@ function numberStretch(match, takesPadding) {
+  *
+  * Every number, date, and time in a cell is its own stretch under its own
+  * switch. A value held stays as written and takes no stretch, and the
+- * readers after it never read its characters. dateTimeStretches holds the
++ * readers after it never read its characters. dateTimeStretches contains the
+  * rules that hold a date or a time, and the filters below hold a number. The
+  * column post-pass settles the day and month of an ambiguous date stretch
+  * (isAmbiguousDate). The placement step adds split: true to a classification
