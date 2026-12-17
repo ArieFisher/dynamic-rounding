@@ -585,9 +585,9 @@ function readDatasetMetrics(table) {
   return { stretches, maxMag, rounding, lensMetrics: lensMetricsForPass(stretches, maxMag, rounding) };
 }
 
-// The lens choice (docs/design.md holds the rule): the metrics record with both offsets at -0.5 beside the one with
-// both at -0.25, compared by the rule in lib/dr-number/metrics.js. An empty
-// dataset keeps -0.5.
+// The lens choice (docs/design.md holds the rule): the metrics record with
+// both offsets at -0.5 beside the one with both at -0.25, compared by the rule
+// in lib/dr-number/metrics.js. An empty dataset keeps -0.5.
 function chooseStartingLens(table) {
   const { stretches, maxMag, rounding: { numTop } } = readDatasetMetrics(table);
   const metricsAt = (offset) =>

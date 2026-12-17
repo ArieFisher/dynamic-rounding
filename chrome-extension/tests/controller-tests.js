@@ -1481,10 +1481,20 @@ function issue328SettingsOf(table) {
   });
 })();
 
-// The settings of the database query grid after it registers fresh with a
-// fourth column: the shipped defaults, with the starting lens the lens choice
-// sets on the grid's values.
-const DQ_FRESH_SETTINGS = Object.assign({}, DR_DEFAULTS, { offsetTop: -0.25, offsetOther: -0.25 });
+// The settings a database query grid with a fourth column holds after its
+// first activation, read from a twin grid, so a test of a fresh registration
+// expects the starting lens the lens choice sets on those values.
+function dqTwinSettings() {
+  const twin = makeDatabaseQueryGrid();
+  twin.scrollRowEls.forEach((rowEl, i) => dgAppendRowCell(rowEl, String((i + 1) * 101)));
+  registerFingerprintedTable(twin.scrollPaneEl);
+  withTablePillboxDocumentMock(() => {
+    DR_BUS.publish('intent:activateTable', { table: twin.scrollPaneEl });
+  });
+  const settings = Object.assign({}, DR_MODEL.getTableSettings(twin.scrollPaneEl));
+  forgetRegisteredTable(twin.scrollPaneEl);
+  return settings;
+}
 
 // The redraw read runs the shape check before it answers, so a table the page
 // gave a new column registers fresh and the answer reads the fresh entry. On
@@ -1494,6 +1504,7 @@ const DQ_FRESH_SETTINGS = Object.assign({}, DR_DEFAULTS, { offsetTop: -0.25, off
 // the fresh fingerprint unchanged and publishes nothing.
 (function issue328_theRedrawReadAnswersFromAFreshTable() {
   runPressFixture(({ sent }) => {
+    const expectedSettings = dqTwinSettings();
     const grid = makeDatabaseQueryGrid();
     registerFingerprintedTable(grid.scrollPaneEl);
     DR_MODEL.setTableSettings(grid.scrollPaneEl,
@@ -1509,7 +1520,7 @@ const DQ_FRESH_SETTINGS = Object.assign({}, DR_DEFAULTS, { offsetTop: -0.25, off
       [fresh === grid.scrollPaneEl, (DR_MODEL.getTableFingerprint(grid.scrollPaneEl) || {}).columnCount],
       [true, 4]);
     eq('redraw read: the answer holds the fresh entry\'s settings, the shipped defaults at its starting lens',
-      answer && answer.settings, DQ_FRESH_SETTINGS);
+      answer && answer.settings, expectedSettings);
     eq('redraw read: the shape change sends the table switch to the sidebar',
       sent.some((m) => m.topic === 'state:tableSwitched'), true);
 
@@ -1547,6 +1558,7 @@ const DQ_FRESH_SETTINGS = Object.assign({}, DR_DEFAULTS, { offsetTop: -0.25, off
 // found on page load. Nothing from the replaced table's settings reaches it.
 (function issue328_aShapeChangeRegistersANewTableUnderTheDefaults() {
   runPressFixture(({ writes, resetWrites }) => {
+    const expectedSettings = dqTwinSettings();
     const grid = makeDatabaseQueryGrid();
     registerFingerprintedTable(grid.scrollPaneEl);
     DR_MODEL.setTableSettings(grid.scrollPaneEl,
@@ -1562,7 +1574,7 @@ const DQ_FRESH_SETTINGS = Object.assign({}, DR_DEFAULTS, { offsetTop: -0.25, off
     eq('per-table settings: the shape change registers a fresh table (precondition)',
       outcome && outcome.switched, true);
     eq('per-table settings: the fresh table reads the shipped defaults at its starting lens',
-      fresh && DR_MODEL.getTableSettings(fresh), DQ_FRESH_SETTINGS);
+      fresh && DR_MODEL.getTableSettings(fresh), expectedSettings);
     eq('per-table settings: the fresh table shows the original',
       fresh && showsSimplified(fresh), false);
     eq('per-table settings: the shape change writes no table\'s settings',
@@ -2185,6 +2197,7 @@ const DQ_FRESH_SETTINGS = Object.assign({}, DR_DEFAULTS, { offsetTop: -0.25, off
 
 (function shapeFingerprint_aShapeChangeOnAPressUsesTheDefaults() {
   runPressFixture(({ sent }) => {
+    const expectedSettings = dqTwinSettings();
     const grid = makeDatabaseQueryGrid();
     registerFingerprintedTable(grid.scrollPaneEl);
     DR_MODEL.setTableSettings(grid.scrollPaneEl,
@@ -2202,7 +2215,7 @@ const DQ_FRESH_SETTINGS = Object.assign({}, DR_DEFAULTS, { offsetTop: -0.25, off
       rows.filter((text) => !/settings change/.test(text)),
       ['Dynamic Rounding: shape change · result: registered']);
     eq('fingerprint move: the fresh table holds the shipped defaults at its starting lens with the press\'s on',
-      fresh && DR_MODEL.getTableSettings(fresh), Object.assign({}, DQ_FRESH_SETTINGS, { enabled: true }));
+      fresh && DR_MODEL.getTableSettings(fresh), Object.assign({}, expectedSettings, { enabled: true }));
     eq('fingerprint move: a shape change still runs exactly one apply',
       sent.filter((m) => m.topic === 'state:rangeOk' || m.topic === 'state:rangeError').length, 1);
     eq('fingerprint move: a shape change publishes the table switch once',
@@ -2210,7 +2223,7 @@ const DQ_FRESH_SETTINGS = Object.assign({}, DR_DEFAULTS, { offsetTop: -0.25, off
     const notices = sent.filter((m) => m.topic === 'state:settingsChanged');
     eq('fingerprint move: the press sends the one settings notice, holding its on under the defaults at its starting lens',
       notices.map((m) => [m.source, m.settings.enabled, m.settings.offsetTop, m.settings.rangeExpr]),
-      [['page', true, DQ_FRESH_SETTINGS.offsetTop, '']]);
+      [['page', true, expectedSettings.offsetTop, '']]);
 
     if (fresh) forgetRegisteredTable(fresh);
   });

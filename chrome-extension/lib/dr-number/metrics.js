@@ -64,9 +64,7 @@ function lensChoice(coarse, fine) {
   if (digits === null) return -0.5;
   const allowance = Math.max(1, Math.floor(coarse.distinctValues.simplified / 10));
   const withinAllowance = fine.distinctValues.simplified <= coarse.distinctValues.simplified + allowance;
-  const firstCondition = digits < 2
-    && ((withinAllowance && roundingErrorFellBelow(coarse, fine, 1))
-      || roundingErrorFellBelow(coarse, fine, 0.5));
+  const firstCondition = digits < 2 && roundingErrorFellBelow(coarse, fine, withinAllowance ? 1 : 0.5);
   const secondCondition = digits < 3 && withinAllowance && roundingErrorFellBelow(coarse, fine, 0.3);
   return firstCondition || secondCondition ? -0.25 : -0.5;
 }
