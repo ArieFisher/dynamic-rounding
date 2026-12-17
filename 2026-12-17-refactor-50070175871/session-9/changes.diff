@@ -1,0 +1,236 @@
+diff --git a/chrome-extension/README.md b/chrome-extension/README.md
+index 132285f..f4b8346 100644
+--- a/chrome-extension/README.md
++++ b/chrome-extension/README.md
+@@ -87,7 +87,7 @@ Some text names a thing instead of counting it. A cell whose whole text matches
+ 
+ Inside a cell with words, a shape keeps its digits and every other number in the cell rounds: "Call 416-555-1234 about 1,613,245 units" becomes "Call 416-555-1234 about 1,500,000 units". Two shapes count only as a whole cell. Digit groups split by whitespace alone never match inside text, since "in 2024 12 stores opened" holds two numbers side by side; "Call 416 555 1234" still rounds its three numbers, while "Call 416 555-1234" keeps them. An ISBN inside text needs the word "ISBN" before it.
+ 
+-A number right after "@" belongs to an at-name or an address and never rounds, so "@2020vision" and "Follow @2020vision" stay as written. "@cherry1234" stays already, because digits right after a letter never read as a number. A cell with a superscript skips the whole-cell test, since its text joins base and exponent digits; the shapes inside its text still keep their digits, and a footnote marker right after one ("416-555-1234¹"), or after a date or a time ("2024-01-15²"), leaves it whole. The shapes are listed once, in `core/identifiers.js`.
++A number right after "@" belongs to an at-name or an address and never rounds, so "@2020vision" and "Follow @2020vision" stay as written. "@cherry1234" stays already, because digits right after a letter never read as a number. A cell with a superscript skips the whole-cell test; the shapes inside its text still keep their digits, and a footnote marker right after one ("416-555-1234¹"), or after a date or a time ("2024-01-15²"), leaves it whole. The shapes are listed once, in `core/identifiers.js`.
+ 
+ ## Dates, times, and numbers in one cell
+ 
+@@ -191,7 +191,7 @@ A cell's flat text is every text piece, joined in page order. Each change is a p
+ 
+ - Each number rounds in the piece that holds its digits, on both table kinds: "125" above "126" becomes "150" above "150", and a "$" in its own piece beside "337.91" stays while the number becomes "350". A year above a year ("2024" above "2025") stays as written on both table kinds, as a lone year does.
+ - A **split number** stays unchanged: "4." in one piece and "91" in the next. The cell's other numbers round. A date split across pieces stays unchanged the same way while the cell's other dates change. A time split across pieces stays unchanged too.
+-- **Extracted cells** round alike on a grid and a native table: a number inside surrounding words rounds in place, and a grid cell with a superscript, written as a `<sup>` or styled `vertical-align: super`, rounds its base number, and the exponent, a masked range, stays unchanged. The lens preview lists these numbers on both table kinds. A unit number is always an extracted cell for this rule too: "4.91tn" becomes "5tn" on a grid.
++- **Extracted cells** round alike on a grid and a native table: a number inside surrounding words rounds in place, and a grid cell with a superscript, written as a `<sup>` or styled `vertical-align: super`, rounds each number that does not overlap the superscript; the exponent, a masked range, stays unchanged, and a digit run that joins the base and exponent digits ("10<sup>12</sup>") stays whole. The lens preview lists these numbers on both table kinds. A unit number is always an extracted cell for this rule too: "4.91tn" becomes "5tn" on a grid.
+ 
+ A digit beside a digit across two pieces holds either two numbers on separate lines or one number that inline styling splits ("6,7" plain, "18,245" in bold). The cell's rendered text holds a line break between pieces on separate lines, and nothing between pieces that inline styling splits. A line break never groups digits, so the number reader reads the two numbers on separate lines as two numbers and the styled number as one number that crosses a piece boundary, a split number. Both table kinds classify the rendered text, so both give the same result. A space between two pieces groups digits as it does inside one piece: "125" and "126" with only a space between them read as the one number 125,126 across two pieces, a split number.
+ 
+diff --git a/chrome-extension/core/ladder.js b/chrome-extension/core/ladder.js
+index bcf6761..c902f09 100644
+--- a/chrome-extension/core/ladder.js
++++ b/chrome-extension/core/ladder.js
+@@ -9,7 +9,7 @@
+  *
+  * Core layer: reads no page and calls no Chrome. classifyCell takes the
+  * cell's classified text, its row and column, the range expression, parsed
+- * once per table, and the simplification options, and returns its
++ * once per pass, and the simplification options, and returns its
+  * classification as data. Four more values come from the cell's source, and
+  * the caller derives them: the markup ranges (getMarkupRanges in lib/dr-table
+  * on a page, the markdown adapter in the plugin); whether the cell holds a
+@@ -22,8 +22,7 @@
+ // A quoted cell stays as written: the quotes mark the text as a direct quote,
+ // not a number to round.
+ function isWholeCellQuoted(trimmedText) {
+-  return trimmedText.startsWith('"') && trimmedText.endsWith('"') &&
+-    (trimmedText.match(/"/g) || []).length === 2;
++  return /^"[^"]*"$/.test(trimmedText);
+ }
+ 
+ /**
+@@ -65,10 +64,11 @@ const valuesRead = ({ isoPairs, dates, times }) =>
+  * so the rules that read the values together still see it
+  * (dateTimeStretches).
+  *
+- * findDates reads a bare year only when the text holds nothing else, so a
+- * year beside a held date ("<a>2023-01-01</a> 2024") reads only once the held
+- * values are blanked. That second read runs once: bare years fill the text,
+- * so no third value can follow them.
++ * findDates reads a bare year only when the text holds no other date shape
++ * and every non-blank line is a bare year, so a year beside a held date
++ * ("<a>2023-01-01</a> 2024") reads only once the held values are blanked.
++ * That second read runs once: bare years fill the text, so no third value can
++ * follow them.
+  */
+ function readDatesAndTimesHoldingRanges(text, heldRanges) {
+   const isInHeldRange = (v) => overlapsMaskedRange(heldRanges, v.start, v.end);
+@@ -195,10 +195,10 @@ function numberStretch(match, takesPadding) {
+  *     findISODateTimes reads }
+  *
+  * Every number, date, and time in a cell is its own stretch under its own
+- * switch. A value held stays as written and takes no stretch, and the
+- * readers after it never read its characters. dateTimeStretches holds the
+- * rules that hold a date or a time, and the filters below hold a number. The
+- * column post-pass settles the day and month of an ambiguous date stretch
++ * switch. A value held stays as written and takes no stretch, and no later
++ * reader takes its characters. dateTimeStretches holds the rules that hold
++ * a date or a time, and the filters below hold a number. The column
++ * post-pass settles the day and month of an ambiguous date stretch
+  * (isAmbiguousDate). The placement step adds split: true to a classification
+  * whose split values it removes.
+  */
+@@ -208,9 +208,9 @@ function classifyCell(input, options) {
+   } = input;
+   const trimmedText = text.trim();
+ 
+-  if (!isInRanges(rowIndex, columnIndex, ranges)) return { stretches: [] };
+-  if (getExclusionReason(columnIndex, options, rowIndex)) return { stretches: [] };
+-  if (isWholeCellQuoted(trimmedText)) return { stretches: [] };
++  if (!isInRanges(rowIndex, columnIndex, ranges) ||
++      getExclusionReason(columnIndex, options, rowIndex) ||
++      isWholeCellQuoted(trimmedText)) return { stretches: [] };
+ 
+   // The address, date, time, and identifier readers read the text with each
+   // superscript span blanked, so a footnote marker right after a value
+diff --git a/claude-code-plugin/hooks/library.js b/claude-code-plugin/hooks/library.js
+index 5d0f653..16c4a33 100644
+--- a/claude-code-plugin/hooks/library.js
++++ b/claude-code-plugin/hooks/library.js
+@@ -1513,7 +1513,7 @@ function getIdentifierMaskedRanges(text) {
+  *
+  * Core layer: reads no page and calls no Chrome. classifyCell takes the
+  * cell's classified text, its row and column, the range expression, parsed
+- * once per table, and the simplification options, and returns its
++ * once per pass, and the simplification options, and returns its
+  * classification as data. Four more values come from the cell's source, and
+  * the caller derives them: the markup ranges (getMarkupRanges in lib/dr-table
+  * on a page, the markdown adapter in the plugin); whether the cell holds a
+@@ -1526,8 +1526,7 @@ function getIdentifierMaskedRanges(text) {
+ // A quoted cell stays as written: the quotes mark the text as a direct quote,
+ // not a number to round.
+ function isWholeCellQuoted(trimmedText) {
+-  return trimmedText.startsWith('"') && trimmedText.endsWith('"') &&
+-    (trimmedText.match(/"/g) || []).length === 2;
++  return /^"[^"]*"$/.test(trimmedText);
+ }
+ 
+ /**
+@@ -1569,10 +1568,11 @@ const valuesRead = ({ isoPairs, dates, times }) =>
+  * so the rules that read the values together still see it
+  * (dateTimeStretches).
+  *
+- * findDates reads a bare year only when the text holds nothing else, so a
+- * year beside a held date ("<a>2023-01-01</a> 2024") reads only once the held
+- * values are blanked. That second read runs once: bare years fill the text,
+- * so no third value can follow them.
++ * findDates reads a bare year only when the text holds no other date shape
++ * and every non-blank line is a bare year, so a year beside a held date
++ * ("<a>2023-01-01</a> 2024") reads only once the held values are blanked.
++ * That second read runs once: bare years fill the text, so no third value can
++ * follow them.
+  */
+ function readDatesAndTimesHoldingRanges(text, heldRanges) {
+   const isInHeldRange = (v) => overlapsMaskedRange(heldRanges, v.start, v.end);
+@@ -1699,10 +1699,10 @@ function numberStretch(match, takesPadding) {
+  *     findISODateTimes reads }
+  *
+  * Every number, date, and time in a cell is its own stretch under its own
+- * switch. A value held stays as written and takes no stretch, and the
+- * readers after it never read its characters. dateTimeStretches holds the
+- * rules that hold a date or a time, and the filters below hold a number. The
+- * column post-pass settles the day and month of an ambiguous date stretch
++ * switch. A value held stays as written and takes no stretch, and no later
++ * reader takes its characters. dateTimeStretches holds the rules that hold
++ * a date or a time, and the filters below hold a number. The column
++ * post-pass settles the day and month of an ambiguous date stretch
+  * (isAmbiguousDate). The placement step adds split: true to a classification
+  * whose split values it removes.
+  */
+@@ -1712,9 +1712,9 @@ function classifyCell(input, options) {
+   } = input;
+   const trimmedText = text.trim();
+ 
+-  if (!isInRanges(rowIndex, columnIndex, ranges)) return { stretches: [] };
+-  if (getExclusionReason(columnIndex, options, rowIndex)) return { stretches: [] };
+-  if (isWholeCellQuoted(trimmedText)) return { stretches: [] };
++  if (!isInRanges(rowIndex, columnIndex, ranges) ||
++      getExclusionReason(columnIndex, options, rowIndex) ||
++      isWholeCellQuoted(trimmedText)) return { stretches: [] };
+ 
+   // The address, date, time, and identifier readers read the text with each
+   // superscript span blanked, so a footnote marker right after a value
+diff --git a/docs/design.md b/docs/design.md
+index 0fbcf60..cf0430b 100644
+--- a/docs/design.md
++++ b/docs/design.md
+@@ -51,7 +51,7 @@ The extension's core folder holds the shared library files: the core and the wri
+ ## Reading a cell
+ 
+ - **One classification ladder reads every text cell in the extension, the plugin, and Sheets.** Python's own string reading is a refactor target, under [How the code is shared](#how-the-code-is-shared). Why: two readers of one cell would drift apart.
+-- **Every number, date, and time in a cell takes its own rule and switch.** The ladder reads each date and time before the numbers, so a number never takes a date's or a time's digits, and every value held back holds only its own characters. A markup range and an address each hold every value inside them, and an impossible date or time, a switch turned off, and a currency or percent sign that touches a number's digits while that sign's switch is off each hold one value; the cell's other values still change. Only the range expression, the exclusions (the first row and the first column), a quoted cell, and an identifier shape that fills the cell hold a whole cell. An address holds the dates and times inside it wherever it sits in the cell, because a date in its path or query is part of the address. Why: a cell that holds a date beside an amount reads as two facts, and no product reason ties the amount to the date's switch.
++- **Every number, date, and time in a cell takes its own rule and switch.** The ladder reads each date and time before the numbers, so a number never takes a date's or a time's digits, and every value held back holds only its own characters. A markup range and an address each hold every value inside them, and an impossible date or time, a switch turned off, and a currency or percent sign that touches a number's digits while that sign's switch is off each hold one value; the cell's other values still change. Only the range expression, the exclusions (the first row and the first column), a quoted cell, and an identifier shape that fills the cell hold a whole cell. An address holds the dates and times inside it wherever it sits in the cell. Why: a cell that holds a date beside an amount reads as two facts, and no product reason ties the amount to the date's switch.
+ - **When a reading is in doubt, the text stays as written.** An identifier shape, a split value, an impossible date, an impossible time, an ambiguous date the column post-pass cannot settle, and a number the number shape test rejects, such as "13,63", all stay as written. Why: a reader loses a little time on an unrounded number, and a reader misreads a wrongly rounded one.
+ - **One number format function holds the marks.** It returns a comma and a dot, US style, and both the number shape test and the write-back read it. Why: the code that reads a number and the code that writes it then use the same marks.
+ 
+diff --git a/js/round_dynamic.js b/js/round_dynamic.js
+index 12be28d..ffad01f 100644
+--- a/js/round_dynamic.js
++++ b/js/round_dynamic.js
+@@ -1519,7 +1519,7 @@ function getIdentifierMaskedRanges(text) {
+  *
+  * Core layer: reads no page and calls no Chrome. classifyCell takes the
+  * cell's classified text, its row and column, the range expression, parsed
+- * once per table, and the simplification options, and returns its
++ * once per pass, and the simplification options, and returns its
+  * classification as data. Four more values come from the cell's source, and
+  * the caller derives them: the markup ranges (getMarkupRanges in lib/dr-table
+  * on a page, the markdown adapter in the plugin); whether the cell holds a
+@@ -1532,8 +1532,7 @@ function getIdentifierMaskedRanges(text) {
+ // A quoted cell stays as written: the quotes mark the text as a direct quote,
+ // not a number to round.
+ function isWholeCellQuoted(trimmedText) {
+-  return trimmedText.startsWith('"') && trimmedText.endsWith('"') &&
+-    (trimmedText.match(/"/g) || []).length === 2;
++  return /^"[^"]*"$/.test(trimmedText);
+ }
+ 
+ /**
+@@ -1575,10 +1574,11 @@ const valuesRead = ({ isoPairs, dates, times }) =>
+  * so the rules that read the values together still see it
+  * (dateTimeStretches).
+  *
+- * findDates reads a bare year only when the text holds nothing else, so a
+- * year beside a held date ("<a>2023-01-01</a> 2024") reads only once the held
+- * values are blanked. That second read runs once: bare years fill the text,
+- * so no third value can follow them.
++ * findDates reads a bare year only when the text holds no other date shape
++ * and every non-blank line is a bare year, so a year beside a held date
++ * ("<a>2023-01-01</a> 2024") reads only once the held values are blanked.
++ * That second read runs once: bare years fill the text, so no third value can
++ * follow them.
+  */
+ function readDatesAndTimesHoldingRanges(text, heldRanges) {
+   const isInHeldRange = (v) => overlapsMaskedRange(heldRanges, v.start, v.end);
+@@ -1705,10 +1705,10 @@ function numberStretch(match, takesPadding) {
+  *     findISODateTimes reads }
+  *
+  * Every number, date, and time in a cell is its own stretch under its own
+- * switch. A value held stays as written and takes no stretch, and the
+- * readers after it never read its characters. dateTimeStretches holds the
+- * rules that hold a date or a time, and the filters below hold a number. The
+- * column post-pass settles the day and month of an ambiguous date stretch
++ * switch. A value held stays as written and takes no stretch, and no later
++ * reader takes its characters. dateTimeStretches holds the rules that hold
++ * a date or a time, and the filters below hold a number. The column
++ * post-pass settles the day and month of an ambiguous date stretch
+  * (isAmbiguousDate). The placement step adds split: true to a classification
+  * whose split values it removes.
+  */
+@@ -1718,9 +1718,9 @@ function classifyCell(input, options) {
+   } = input;
+   const trimmedText = text.trim();
+ 
+-  if (!isInRanges(rowIndex, columnIndex, ranges)) return { stretches: [] };
+-  if (getExclusionReason(columnIndex, options, rowIndex)) return { stretches: [] };
+-  if (isWholeCellQuoted(trimmedText)) return { stretches: [] };
++  if (!isInRanges(rowIndex, columnIndex, ranges) ||
++      getExclusionReason(columnIndex, options, rowIndex) ||
++      isWholeCellQuoted(trimmedText)) return { stretches: [] };
+ 
+   // The address, date, time, and identifier readers read the text with each
+   // superscript span blanked, so a footnote marker right after a value

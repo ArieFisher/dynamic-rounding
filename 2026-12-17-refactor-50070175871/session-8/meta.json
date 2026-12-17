@@ -1,0 +1,8 @@
+{
+  "index": 8,
+  "agent": "opencode",
+  "llm": "deepseek-ai/DeepSeek-V4.1-Flash-1214",
+  "provider": "deepinfra",
+  "effort": "max",
+  "subagent_effort": "max"
+}

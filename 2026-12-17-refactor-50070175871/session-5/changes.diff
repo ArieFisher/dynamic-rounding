@@ -1,0 +1,191 @@
+diff --git a/chrome-extension/README.md b/chrome-extension/README.md
+index 132285f..f50617c 100644
+--- a/chrome-extension/README.md
++++ b/chrome-extension/README.md
+@@ -191,7 +191,7 @@ A cell's flat text is every text piece, joined in page order. Each change is a p
+ 
+ - Each number rounds in the piece that holds its digits, on both table kinds: "125" above "126" becomes "150" above "150", and a "$" in its own piece beside "337.91" stays while the number becomes "350". A year above a year ("2024" above "2025") stays as written on both table kinds, as a lone year does.
+ - A **split number** stays unchanged: "4." in one piece and "91" in the next. The cell's other numbers round. A date split across pieces stays unchanged the same way while the cell's other dates change. A time split across pieces stays unchanged too.
+-- **Extracted cells** round alike on a grid and a native table: a number inside surrounding words rounds in place, and a grid cell with a superscript, written as a `<sup>` or styled `vertical-align: super`, rounds its base number, and the exponent, a masked range, stays unchanged. The lens preview lists these numbers on both table kinds. A unit number is always an extracted cell for this rule too: "4.91tn" becomes "5tn" on a grid.
++- **Extracted cells** round alike on a grid and a native table: a number inside surrounding words rounds in place, and a grid cell with a superscript, written as a `<sup>` or styled `vertical-align: super`, rounds each number whose digits do not join the superscript's digits; a number whose digit run overlaps the superscript's digits ("10<sup>12</sup>", "2,345<sup>1</sup>") stays as written, and the exponent, a masked range, stays unchanged. The lens preview lists these numbers on both table kinds. A unit number is always an extracted cell for this rule too: "4.91tn" becomes "5tn" on a grid.
+ 
+ A digit beside a digit across two pieces holds either two numbers on separate lines or one number that inline styling splits ("6,7" plain, "18,245" in bold). The cell's rendered text holds a line break between pieces on separate lines, and nothing between pieces that inline styling splits. A line break never groups digits, so the number reader reads the two numbers on separate lines as two numbers and the styled number as one number that crosses a piece boundary, a split number. Both table kinds classify the rendered text, so both give the same result. A space between two pieces groups digits as it does inside one piece: "125" and "126" with only a space between them read as the one number 125,126 across two pieces, a split number.
+ 
+diff --git a/chrome-extension/core/ladder.js b/chrome-extension/core/ladder.js
+index bcf6761..978926d 100644
+--- a/chrome-extension/core/ladder.js
++++ b/chrome-extension/core/ladder.js
+@@ -175,7 +175,7 @@ function isMasked(masked, match) {
+   const end = match.index + match.numStr.length;
+   const exponentAt = match.numStr.search(/[eE]/);
+   const digitsEnd = exponentAt === -1 ? end : match.index + exponentAt;
+-  return masked.some((range) => overlapsMaskedRange([range], match.index, range.isIdentifier ? digitsEnd : end));
++  return masked.some((range) => overlapsRange(range, match.index, range.isIdentifier ? digitsEnd : end));
+ }
+ 
+ function numberStretch(match, takesPadding) {
+@@ -185,7 +185,7 @@ function numberStretch(match, takesPadding) {
+ 
+ /**
+  * The cell's classification: { stretches }, the cell's stretches in text
+- * order, each with its start and end in text:
++ * order, each with its start and end in the classified text:
+  *
+  *   { kind: 'number', start, end, num, and takesPadding: true when the
+  *     number takes currency padding (takesCurrencyPadding) }
+diff --git a/chrome-extension/core/numbers-in-text.js b/chrome-extension/core/numbers-in-text.js
+index d211638..4215564 100644
+--- a/chrome-extension/core/numbers-in-text.js
++++ b/chrome-extension/core/numbers-in-text.js
+@@ -137,8 +137,12 @@ function getQuoteMaskedRanges(text) {
+   return matchRanges(text, /"[^"]*"/g);
+ }
+ 
++function overlapsRange(range, start, end) {
++  return start < range.end && end > range.start;
++}
++
+ function overlapsMaskedRange(maskedRanges, matchStart, matchEnd) {
+-  return maskedRanges.some((range) => matchStart < range.end && matchEnd > range.start);
++  return maskedRanges.some((range) => overlapsRange(range, matchStart, matchEnd));
+ }
+ 
+ // --- The bracketed number: "(1,234)" is -1,234 ---
+diff --git a/chrome-extension/lib/dr-number/index.js b/chrome-extension/lib/dr-number/index.js
+index 3a46365..ab38181 100644
+--- a/chrome-extension/lib/dr-number/index.js
++++ b/chrome-extension/lib/dr-number/index.js
+@@ -45,6 +45,7 @@ const DR_NUMBER = {
+   touchesSwitchedOffSign,
+   takesCurrencyPadding,
+   getQuoteMaskedRanges,
++  overlapsRange,
+   overlapsMaskedRange,
+   extractNumbersInText,
+   bracketSignSpan,
+diff --git a/chrome-extension/tests/ladder-tests.js b/chrome-extension/tests/ladder-tests.js
+index 19fab78..9e46213 100644
+--- a/chrome-extension/tests/ladder-tests.js
++++ b/chrome-extension/tests/ladder-tests.js
+@@ -162,9 +162,10 @@
+       { hasSuperscript: true, superscriptRanges: [{ start: 2, end: 4 }] }),
+     { stretches: [] });
+ 
+-  // "20 <sup>15</sup>" flattens to "20 1015": the "1015" match overlaps the
+-  // superscript's masked range, and the standalone "20" does not. "20 1015" is
+-  // not one number, since its spaced groups are outside the group shape.
++  // "20 10<sup>15</sup>" flattens to "20 1015": the "1015" match overlaps
++  // the superscript's masked range, and the standalone "20" does not.
++  // "20 1015" is not one number, since its spaced groups are outside the
++  // group shape.
+   eq('classifyCell: "20 1015" with "15" in a superscript holds one number stretch over "20"',
+     classifyAt('20 1015', LADDER_OPTS,
+       { hasSuperscript: true, superscriptRanges: [{ start: 5, end: 7 }] }),
+diff --git a/claude-code-plugin/hooks/library.js b/claude-code-plugin/hooks/library.js
+index 5d0f653..a187779 100644
+--- a/claude-code-plugin/hooks/library.js
++++ b/claude-code-plugin/hooks/library.js
+@@ -524,8 +524,12 @@ function getQuoteMaskedRanges(text) {
+   return matchRanges(text, /"[^"]*"/g);
+ }
+ 
++function overlapsRange(range, start, end) {
++  return start < range.end && end > range.start;
++}
++
+ function overlapsMaskedRange(maskedRanges, matchStart, matchEnd) {
+-  return maskedRanges.some((range) => matchStart < range.end && matchEnd > range.start);
++  return maskedRanges.some((range) => overlapsRange(range, matchStart, matchEnd));
+ }
+ 
+ // --- The bracketed number: "(1,234)" is -1,234 ---
+@@ -1679,7 +1683,7 @@ function isMasked(masked, match) {
+   const end = match.index + match.numStr.length;
+   const exponentAt = match.numStr.search(/[eE]/);
+   const digitsEnd = exponentAt === -1 ? end : match.index + exponentAt;
+-  return masked.some((range) => overlapsMaskedRange([range], match.index, range.isIdentifier ? digitsEnd : end));
++  return masked.some((range) => overlapsRange(range, match.index, range.isIdentifier ? digitsEnd : end));
+ }
+ 
+ function numberStretch(match, takesPadding) {
+@@ -1689,7 +1693,7 @@ function numberStretch(match, takesPadding) {
+ 
+ /**
+  * The cell's classification: { stretches }, the cell's stretches in text
+- * order, each with its start and end in text:
++ * order, each with its start and end in the classified text:
+  *
+  *   { kind: 'number', start, end, num, and takesPadding: true when the
+  *     number takes currency padding (takesCurrencyPadding) }
+diff --git a/docs/test-pages/test-tables-1.html b/docs/test-pages/test-tables-1.html
+index a43b162..4bc46a2 100644
+--- a/docs/test-pages/test-tables-1.html
++++ b/docs/test-pages/test-tables-1.html
+@@ -1831,7 +1831,8 @@
+       <p class="expect">Expect: table pillbox at load. A number with a letter or star
+         footnote rounds and keeps its footnote. A number with a numeric footnote
+         stays as written, and so does a power of ten; the coefficient before a power
+-        of ten rounds. The last row's footnote sits raised by the style
++        of ten rounds. The footnote in the "Footnote raised by style, after a
++        space" row sits raised by the style
+         <code>vertical-align: super</code> and no <code>&lt;sup&gt;</code>: with a
+         space before the footnote, 5,432 rounds and the raised 12 stays. A failure
+         shows 10 in place of the raised 12. A date with a numeric footnote shows
+diff --git a/docs/vocabulary.md b/docs/vocabulary.md
+index 4c305e8..eab339d 100644
+--- a/docs/vocabulary.md
++++ b/docs/vocabulary.md
+@@ -92,7 +92,7 @@ Figures that describe what one lens does to one dataset. Each one is computed fr
+ | split value | A number, date, or time whose characters sit across two text pieces: "4." in one and "91" in the next, or "2024-" in one and "03-15" in the next. A split number is one kind. | It stays unchanged, and the cell's other numbers and dates change. | split date or time | "2024-" in one text piece and "03-15" in the next form a split value. | |
+ | allow list | A list of the characters or words that may touch a number in an extracted cell, so an identifier such as "DT1234" stays unchanged. Not built yet. | Until it exists, the extension rounds every number it finds in an extracted cell outside an identifier shape. | | With an allow list, "DT1234" stays unchanged. | |
+ | at-name | A name written after "@", such as a social media name ("@2020vision") or the name part of an email address. | A number right after "@" belongs to the at-name and never rounds, in any cell. | | "@2020vision" is an at-name, so its 2020 never rounds. | |
+-| identifier shape | A text pattern that identifies a thing, such as a phone number, an address, a colon-joined run, an ISBN, a postal code, a digit run with a leading zero, or a number with a base prefix ("0x1E5"). The number library holds the list. | A cell holding one, alone or with only a currency sign, a percent sign, a plus or minus sign, brackets, or a final period around it, stays as written. Inside an extracted cell, the shape keeps its digits and the cell's other numbers round. | | "416-555-1234" is an identifier shape. | |
++| identifier shape | A text pattern that identifies a thing, such as a phone number, an address, a colon-joined run, an ISBN, a postal code, a digit run with a leading zero, or a number with a base prefix ("0x1E5"). The number library holds the list. | A cell holding one, alone or with only a currency sign, a percent sign, a plus or minus sign, brackets, or a final period around it, stays as written. Inside an extracted cell, the shape keeps its digits and the cell's other numbers round. A cell that is one number in scientific notation rounds whole, so "1.2E+05" rounds although its exponent starts with a zero; among words and in a cell with a superscript, a leading-zero exponent stays as an identifier. | | "416-555-1234" is an identifier shape. | |
+ | address | An identifier shape that stands for a place on a network, running to the next whitespace: a web address, an email address, or a host name or an IP address with an optional port number, path, query, or fragment. A file name has the shape of a host name, so "report-2024.pdf" is an address. | Every character of an address stays as written, a date or a time inside it included. The masked range row holds the order in which the ladder reads addresses, dates, and times. | | "localhost:3000/api/users/4217" is an address. | |
+ | identifier | One match of an identifier shape in a text: in "Call 416-555-1234 today", "416-555-1234" is an identifier. | | code (a match of an identifier shape; "currency code" and "code element" stay) | The cell holds one identifier and one number. | |
+ | host name | The name of a machine on a network: "localhost", or labels joined by dots whose last label is two or more letters ("example.com"). A file name such as "entry.js" has the same shape. | | | | |
+@@ -100,7 +100,7 @@ Figures that describe what one lens does to one dataset. Each one is computed fr
+ | port number | The number after an IP address or a host name and a colon that stands for one service on that host: the 8080 in "example.com:8080". Not the extension's port, the interface under Parts of the extension. | A port number is part of the address, so it stays as written. | port (the number after an IP address) | | |
+ | identifier reader | The step that finds every identifier in a cell's text, and whether each fills the cell. | | | The identifier reader finds "416-555-1234" in "Call 416-555-1234 today". | |
+ | clock time | A time of day written as hours and minutes, seconds optional, with its AM/PM when it has one: "14:29", "3:45 PM", "14:29:30". | Every clock time follows the "times" switch, alone in a cell or inside words. A clock time with no AM/PM in a cell that holds one with AM/PM stays as written. A clock time followed by a decimal fraction ("Lap 3:43.13") or by a comma and three digits ("1:50,000") is not a time of day and stays as written. The number library holds the shape. | | | |
+-| masked range | A span of a cell's text whose numbers keep their digits while the cell's other numbers round: a markup range, text inside a pair of double quotes, an identifier shape, a superscript (text inside a `<sup>` or styled `vertical-align: super`), or a year with an era marker ("2898 AD"). | A number that overlaps a masked range, a date, or a time stays as written. The ladder builds one list of masked ranges for a cell and reads every date and time first, with two exceptions: it finds markup ranges and addresses before any date or time, and it reads dates and times with each superscript blanked. An ordinal suffix in a superscript ("1<sup>st</sup>") is part of its date. | | In "Call 416-555-1234 about 1,613,245 units", the phone number is a masked range. | |
++| masked range | A span of a cell's text whose numbers keep their digits while the cell's other numbers round: a markup range, text inside a pair of double quotes, an identifier shape, a superscript (text inside a `<sup>` or styled `vertical-align: super`), or a year with an era marker ("2898 AD"). | A number that overlaps a masked range, a date, or a time stays as written. A cell that is one number in scientific notation rounds whole, so "1.2E+05" rounds although its exponent "05" is a leading-zero identifier. The ladder builds one list of masked ranges for a cell and reads every date and time first, with two exceptions: it takes markup ranges from the caller and finds addresses before any date or time, and it reads dates and times with each superscript blanked. An ordinal suffix in a superscript ("1<sup>st</sup>") is part of its date. | | In "Call 416-555-1234 about 1,613,245 units", the phone number is a masked range. | |
+ | markup range | A span of a cell's text that its source marks as a link or as code. On a page: text inside an `<a>` or a `<code>` element of the cell. In markdown, as markdown draws it: a link or an image, `[text](target)` or `![text](target)`, target included; a reference link, `[text][label]`, `[text][]`, or `[text]`, label included, when the reply block defines its label as `[label]: target`; and a code span, text inside a pair of backtick runs of the same length. A backslash-escaped backtick or bracket is literal, and a code span binds before a link's brackets. | A markup range is a masked range; the masked range row holds the rule. | inline code | In "see [9,876,543](https://x.test) and 4,236,000", the link is a markup range, so 9,876,543 stays and 4,236,000 rounds. | `\binline code` |
+ | text piece | A run of plain text inside a cell with no HTML tag inside it. A cell may hold several: `<span>$</span><span>337.91</span>` holds two. | In the plugin, a `<br>` tag outside a markup range separates two text pieces. A stretch whose characters sit across the tag is a split value. | | `<span>$</span><span>337.91</span>` holds two text pieces. | |
+ | flat text | The join of a cell's text pieces in page order. A position in the flat text maps to exactly one text piece. | | | The flat text of `<span>$</span><span>337.91</span>` is "$337.91". | |
+diff --git a/js/round_dynamic.js b/js/round_dynamic.js
+index 12be28d..8621dea 100644
+--- a/js/round_dynamic.js
++++ b/js/round_dynamic.js
+@@ -530,8 +530,12 @@ function getQuoteMaskedRanges(text) {
+   return matchRanges(text, /"[^"]*"/g);
+ }
+ 
++function overlapsRange(range, start, end) {
++  return start < range.end && end > range.start;
++}
++
+ function overlapsMaskedRange(maskedRanges, matchStart, matchEnd) {
+-  return maskedRanges.some((range) => matchStart < range.end && matchEnd > range.start);
++  return maskedRanges.some((range) => overlapsRange(range, matchStart, matchEnd));
+ }
+ 
+ // --- The bracketed number: "(1,234)" is -1,234 ---
+@@ -1685,7 +1689,7 @@ function isMasked(masked, match) {
+   const end = match.index + match.numStr.length;
+   const exponentAt = match.numStr.search(/[eE]/);
+   const digitsEnd = exponentAt === -1 ? end : match.index + exponentAt;
+-  return masked.some((range) => overlapsMaskedRange([range], match.index, range.isIdentifier ? digitsEnd : end));
++  return masked.some((range) => overlapsRange(range, match.index, range.isIdentifier ? digitsEnd : end));
+ }
+ 
+ function numberStretch(match, takesPadding) {
+@@ -1695,7 +1699,7 @@ function numberStretch(match, takesPadding) {
+ 
+ /**
+  * The cell's classification: { stretches }, the cell's stretches in text
+- * order, each with its start and end in text:
++ * order, each with its start and end in the classified text:
+  *
+  *   { kind: 'number', start, end, num, and takesPadding: true when the
+  *     number takes currency padding (takesCurrencyPadding) }
