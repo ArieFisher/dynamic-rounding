@@ -1,0 +1,1 @@
+{"subtype":"success","num_turns":40,"duration_ms":2046697,"models":["deepinfra/moonshotai/Kimi-K3.1-Pro"],"model":"deepinfra/moonshotai/Kimi-K3.1-Pro","effort":"high","input":1052457,"output":24146,"cache_read":6295296,"cache_write":0,"cost":3.7255610400000014}

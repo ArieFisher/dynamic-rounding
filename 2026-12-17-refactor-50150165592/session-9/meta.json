@@ -1,0 +1,8 @@
+{
+  "index": 9,
+  "agent": "opencode",
+  "llm": "moonshotai/Kimi-K3.1-Pro",
+  "provider": "deepinfra",
+  "effort": "high",
+  "subagent_effort": "high"
+}

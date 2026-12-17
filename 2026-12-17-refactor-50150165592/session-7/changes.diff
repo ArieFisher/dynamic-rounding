@@ -1,0 +1,413 @@
+diff --git a/chrome-extension/core/ladder.js b/chrome-extension/core/ladder.js
+index bcf6761..eeb3cd7 100644
+--- a/chrome-extension/core/ladder.js
++++ b/chrome-extension/core/ladder.js
+@@ -58,59 +58,54 @@ const valuesRead = ({ isoPairs, dates, times }) =>
+   [...isoPairs.flatMap(({ date, time }) => [date, time]), ...dates, ...times];
+ 
+ /**
+- * Every date and time in the text (readDatesAndTimes), with isHeld: true on
+- * each one that overlaps a held range: a markup range or an address. A value
+- * only partly inside a link ("<a>Jan 15</a>, 2024") is held whole. A held
++ * Every date and time in the text (readDatesAndTimes), with isMasked: true on
++ * each one that overlaps a masked range: a markup range or an address. A value
++ * only partly inside a link ("<a>Jan 15</a>, 2024") is masked whole. A masked
+  * value keeps its place in its ISO date-time and among the cell's clock times,
+  * so the rules that read the values together still see it
+  * (dateTimeStretches).
+  *
+  * findDates reads a bare year only when the text holds nothing else, so a
+- * year beside a held date ("<a>2023-01-01</a> 2024") reads only once the held
+- * values are blanked. That second read runs once: bare years fill the text,
+- * so no third value can follow them.
++ * year beside a masked date ("<a>2023-01-01</a> 2024") reads only once the
++ * masked values are blanked. That second read runs once: bare years fill the
++ * text, so no third value can follow them.
+  */
+-function readDatesAndTimesHoldingRanges(text, heldRanges) {
+-  const isInHeldRange = (v) => overlapsMaskedRange(heldRanges, v.start, v.end);
+-  const mark = (v) => (isInHeldRange(v) ? { ...v, isHeld: true } : v);
++function readDatesAndTimesWithMaskedRanges(text, ranges) {
++  const isInMaskedRange = (v) => overlapsMaskedRange(ranges, v.start, v.end);
++  const mark = (v) => (isInMaskedRange(v) ? { ...v, isMasked: true } : v);
+   const read = readDatesAndTimes(text);
+   const values = valuesRead(read);
+-  const heldValues = values.filter(isInHeldRange);
+-  const datesBesideHeld = heldValues.length === 0 ? [] : (findDates(blankRanges(text, heldValues)) || [])
++  const maskedValues = values.filter(isInMaskedRange);
++  const datesBesideMasked = maskedValues.length === 0 ? [] : (findDates(blankRanges(text, maskedValues)) || [])
+     .filter((d) => !overlapsMaskedRange(values, d.start, d.end));
+   return {
+     isoPairs: read.isoPairs.map(({ date, time }) => ({ date: mark(date), time: mark(time) })),
+-    dates: [...read.dates, ...datesBesideHeld].map(mark),
++    dates: [...read.dates, ...datesBesideMasked].map(mark),
+     times: read.times.map(mark),
+   };
+ }
+ 
+ /**
+  * The date and time stretches among the values read, each under its own
+- * switch. A value in a markup range or an address, an impossible date or
+- * time, a time that continues a number (see findClockTimes), and a clock time
+- * with no AM/PM in a cell that holds a clock time with one ("12:45" in
+- * "12:45 - 1:30 PM") are held. A held clock time with an AM/PM still counts
+- * for that last rule.
+- * When an ISO date-time's date changes and its time is held, the date stretch
+- * covers the separator too, and its separator field holds the separator's
+- * span, so the table step writes a space in its place.
++ * switch. When an ISO date-time's date changes and its time is held, the date
++ * stretch covers the separator too, and its separator field holds the
++ * separator's span, so the table step writes a space in its place.
+  */
+ function dateTimeStretches({ isoPairs, dates, times }, options) {
+-  const isDateChanged = (d) => options.simplifyDates && !d.isHeld && !d.impossible;
+-  const isTimeChanged = (t) => options.simplifyTimes && !t.isHeld && !t.impossible && !t.continuesANumber;
++  const isDateEligible = (d) => options.simplifyDates && !d.isMasked && !d.impossible;
++  const isTimeEligible = (t) => options.simplifyTimes && !t.isMasked && !t.impossible && !t.continuesANumber;
+   const hasMeridiemTime = times.some((t) => t.meridiem);
+   const isoStretches = isoPairs.flatMap(({ date, time }) => {
+-    const timeStretches = isTimeChanged(time) ? [{ kind: 'time', ...time }] : [];
+-    if (!isDateChanged(date)) return timeStretches;
++    const timeStretches = isTimeEligible(time) ? [{ kind: 'time', ...time }] : [];
++    if (!isDateEligible(date)) return timeStretches;
+     if (timeStretches.length > 0) return [{ kind: 'date', ...date }, ...timeStretches];
+     const separator = { start: date.end, end: date.end + 1 };
+     return [{ kind: 'date', ...date, end: separator.end, separator }];
+   });
+   return [
+     ...isoStretches,
+-    ...dates.filter(isDateChanged).map((d) => ({ kind: 'date', ...d })),
+-    ...times.filter((t) => isTimeChanged(t) && (t.meridiem || !hasMeridiemTime)).map((t) => ({ kind: 'time', ...t })),
++    ...dates.filter(isDateEligible).map((d) => ({ kind: 'date', ...d })),
++    ...times.filter((t) => isTimeEligible(t) && (t.meridiem || !hasMeridiemTime)).map((t) => ({ kind: 'time', ...t })),
+   ];
+ }
+ 
+@@ -195,9 +190,9 @@ function numberStretch(match, takesPadding) {
+  *     findISODateTimes reads }
+  *
+  * Every number, date, and time in a cell is its own stretch under its own
+- * switch. A value held stays as written and takes no stretch, and the
+- * readers after it never read its characters. dateTimeStretches holds the
+- * rules that hold a date or a time, and the filters below hold a number. The
++ * switch. A held value stays as written and takes no stretch, and later
++ * stretches do not take its characters. dateTimeStretches holds the rules
++ * that hold a date or a time, and the filters below hold a number. The
+  * column post-pass settles the day and month of an ambiguous date stretch
+  * (isAmbiguousDate). The placement step adds split: true to a classification
+  * whose split values it removes.
+@@ -224,7 +219,7 @@ function classifyCell(input, options) {
+   // the address, so the dates and times inside one are held like those inside
+   // a link. Its numbers stay as written through the identifier masked ranges.
+   const addressRanges = getAddressRanges(textWithoutSuperscripts);
+-  const read = readDatesAndTimesHoldingRanges(textWithoutSuperscripts, [...markupRanges, ...addressRanges]);
++  const read = readDatesAndTimesWithMaskedRanges(textWithoutSuperscripts, [...markupRanges, ...addressRanges]);
+   const dateTimeSpans = valuesRead(read);
+   const masked = maskedRanges(text, textWithoutSuperscripts, superscriptRanges, markupRanges, dateTimeSpans);
+   const numbers = dateTimeSpans.length > 0
+diff --git a/chrome-extension/tests/ladder-tests.js b/chrome-extension/tests/ladder-tests.js
+index 19fab78..dbba6a7 100644
+--- a/chrome-extension/tests/ladder-tests.js
++++ b/chrome-extension/tests/ladder-tests.js
+@@ -222,7 +222,7 @@
+ // Each stretch's start and end index the classified text, leading whitespace
+ // included, and the stretches come back in text order.
+ 
+-(function classifyCell_stretchesIndexTheUntrimmedText() {
++(function classifyCell_stretchesIndexTheClassifiedText() {
+   const dateTimeOpts = Object.assign({}, LADDER_OPTS, { simplifyTimes: true });
+   eq('stretch positions: "  12,345" holds one number stretch at 2 to 8',
+     classifyAt('  12,345', LADDER_OPTS), { stretches: [expectedNumberStretch(2, '12,345', 12345)] });
+@@ -515,7 +515,7 @@ const DATES_BESIDE_SUPERSCRIPTS = [
+   ['Updated <sup>2024-01-15</sup>', 'year', 'Updated <sup>2024-01-15</sup>'],
+ ];
+ 
+-(function dates_aFootnoteMarkerAfterADateLeavesTheDateWhole() {
++(function dates_besideSuperscripts() {
+   const flattened = (cell) => cell.replace(/<\/?sup>/g, '');
+   const textPieces = (cell) => cell.split(/<\/?sup>/).filter((piece) => piece.length > 0);
+   const superscriptRange = (cell) => {
+@@ -627,7 +627,7 @@ const bracketOpts = Object.assign({}, DR_DEFAULTS, {
+ // Each row is one cell in a one-column table under the shipped defaults. A
+ // row whose result matches its text stands for a cell that stays as written.
+ 
+-(function currencyPadding_aCurrencyResultWithAFractionShowsTwoDecimals() {
++(function currencyPadding_currencyAndOtherNumberResults() {
+   const rows = [
+     ['$0.101', '$0.10'],
+     ['$0.159', '$0.15'],
+@@ -753,15 +753,6 @@ const bracketOpts = Object.assign({}, DR_DEFAULTS, {
+     eq(`sign beside a number: "${text}" with the percent switch off stays "${text}"`,
+       simplifyColumn([text], percentOff), [text]);
+   }
+-  for (const [text, expected] of [['45%.', '45%.'], ['(45%.)', '(45%.)'], ['1,234 kr.', '1,000 kr.'],
+-    ['1,234 €.', '1,000 €.'], ['$1,234.', '$1,000.'], ['1,234.', '1,000.'], ['12–18%.', '10–20%.'],
+-    ['$1,230–1,870.', '$1,000–2,000.'], ['416 555 1234.', '416 555 1234.'],
+-    ['978-0-306-40615-7.', '978-0-306-40615-7.'], ['2024 12.', '2024 12.'], ['416-555-1234.', '416-555-1234.'],
+-    ['Rate 1.25. $5 fee', 'Rate 1.5. $5 fee']]) {
+-    eq(`final period: "${text}" with every switch on becomes "${expected}"`, simplifyColumn([text], {}), [expected]);
+-  }
+-  eq('final period: "Room 1234. $5 off" with the currency switch off becomes "Room 1,000. $5 off"',
+-    simplifyColumn(['Room 1234. $5 off'], currencyOff), ['Room 1,000. $5 off']);
+   eq('sign beside a number: "12–18%" with the percent switch on becomes "10–20%"',
+     simplifyColumn(['12–18%'], {}), ['10–20%']);
+   eq('sign beside a number: "₹615.71–623.33 crore" with the currency switch on becomes "₹600–600 crore"',
+@@ -778,6 +769,19 @@ const bracketOpts = Object.assign({}, DR_DEFAULTS, {
+     [longRangeResult[0].endsWith('to' + spaces + '20 pts'), Date.now() - started < 1000], [true, true]);
+ })();
+ 
++(function finalPeriod_staysOutsideTheNumberSpan() {
++  const currencyOff = { simplifyMixedCurrency: false };
++  for (const [text, expected] of [['45%.', '45%.'], ['(45%.)', '(45%.)'], ['1,234 kr.', '1,000 kr.'],
++    ['1,234 €.', '1,000 €.'], ['$1,234.', '$1,000.'], ['1,234.', '1,000.'], ['12–18%.', '10–20%.'],
++    ['$1,230–1,870.', '$1,000–2,000.'], ['416 555 1234.', '416 555 1234.'],
++    ['978-0-306-40615-7.', '978-0-306-40615-7.'], ['2024 12.', '2024 12.'], ['416-555-1234.', '416-555-1234.'],
++    ['Rate 1.25. $5 fee', 'Rate 1.5. $5 fee']]) {
++    eq(`final period: "${text}" with every switch on becomes "${expected}"`, simplifyColumn([text], {}), [expected]);
++  }
++  eq('final period: "Room 1234. $5 off" with the currency switch off becomes "Room 1,000. $5 off"',
++    simplifyColumn(['Room 1234. $5 off'], currencyOff), ['Room 1,000. $5 off']);
++})();
++
+ (function markupHoldsOneValueOfAPair() {
+   const link = (start, end) => [{ ladder: { markupRanges: [{ start, end }] } }];
+   eq('markup: "2026-11-09T11:45" with the date a link becomes "2026-11-09 12:00"',
+diff --git a/chrome-extension/tests/number-tests.js b/chrome-extension/tests/number-tests.js
+index 068d3d7..d0632e4 100644
+--- a/chrome-extension/tests/number-tests.js
++++ b/chrome-extension/tests/number-tests.js
+@@ -2027,7 +2027,7 @@ eq('empty cell: "" stays empty', simplifyColumn([''], {}), ['']);
+ // assertions loop over that list, so a currency added there is covered here
+ // without a second list to keep in step.
+ 
+-(function currencies_oneListDrivesEveryRule() {
++(function currencies_listedSignsAndCodesReadAndKeepTheirMarks() {
+   if (!Array.isArray(CURRENCIES) || CURRENCIES.length === 0) {
+     eq('currencies: the one currency list is present and not empty', false, true);
+     return;
+diff --git a/claude-code-plugin/hooks/library.js b/claude-code-plugin/hooks/library.js
+index 5d0f653..d2837d1 100644
+--- a/claude-code-plugin/hooks/library.js
++++ b/claude-code-plugin/hooks/library.js
+@@ -1562,59 +1562,54 @@ const valuesRead = ({ isoPairs, dates, times }) =>
+   [...isoPairs.flatMap(({ date, time }) => [date, time]), ...dates, ...times];
+ 
+ /**
+- * Every date and time in the text (readDatesAndTimes), with isHeld: true on
+- * each one that overlaps a held range: a markup range or an address. A value
+- * only partly inside a link ("<a>Jan 15</a>, 2024") is held whole. A held
++ * Every date and time in the text (readDatesAndTimes), with isMasked: true on
++ * each one that overlaps a masked range: a markup range or an address. A value
++ * only partly inside a link ("<a>Jan 15</a>, 2024") is masked whole. A masked
+  * value keeps its place in its ISO date-time and among the cell's clock times,
+  * so the rules that read the values together still see it
+  * (dateTimeStretches).
+  *
+  * findDates reads a bare year only when the text holds nothing else, so a
+- * year beside a held date ("<a>2023-01-01</a> 2024") reads only once the held
+- * values are blanked. That second read runs once: bare years fill the text,
+- * so no third value can follow them.
++ * year beside a masked date ("<a>2023-01-01</a> 2024") reads only once the
++ * masked values are blanked. That second read runs once: bare years fill the
++ * text, so no third value can follow them.
+  */
+-function readDatesAndTimesHoldingRanges(text, heldRanges) {
+-  const isInHeldRange = (v) => overlapsMaskedRange(heldRanges, v.start, v.end);
+-  const mark = (v) => (isInHeldRange(v) ? { ...v, isHeld: true } : v);
++function readDatesAndTimesWithMaskedRanges(text, ranges) {
++  const isInMaskedRange = (v) => overlapsMaskedRange(ranges, v.start, v.end);
++  const mark = (v) => (isInMaskedRange(v) ? { ...v, isMasked: true } : v);
+   const read = readDatesAndTimes(text);
+   const values = valuesRead(read);
+-  const heldValues = values.filter(isInHeldRange);
+-  const datesBesideHeld = heldValues.length === 0 ? [] : (findDates(blankRanges(text, heldValues)) || [])
++  const maskedValues = values.filter(isInMaskedRange);
++  const datesBesideMasked = maskedValues.length === 0 ? [] : (findDates(blankRanges(text, maskedValues)) || [])
+     .filter((d) => !overlapsMaskedRange(values, d.start, d.end));
+   return {
+     isoPairs: read.isoPairs.map(({ date, time }) => ({ date: mark(date), time: mark(time) })),
+-    dates: [...read.dates, ...datesBesideHeld].map(mark),
++    dates: [...read.dates, ...datesBesideMasked].map(mark),
+     times: read.times.map(mark),
+   };
+ }
+ 
+ /**
+  * The date and time stretches among the values read, each under its own
+- * switch. A value in a markup range or an address, an impossible date or
+- * time, a time that continues a number (see findClockTimes), and a clock time
+- * with no AM/PM in a cell that holds a clock time with one ("12:45" in
+- * "12:45 - 1:30 PM") are held. A held clock time with an AM/PM still counts
+- * for that last rule.
+- * When an ISO date-time's date changes and its time is held, the date stretch
+- * covers the separator too, and its separator field holds the separator's
+- * span, so the table step writes a space in its place.
++ * switch. When an ISO date-time's date changes and its time is held, the date
++ * stretch covers the separator too, and its separator field holds the
++ * separator's span, so the table step writes a space in its place.
+  */
+ function dateTimeStretches({ isoPairs, dates, times }, options) {
+-  const isDateChanged = (d) => options.simplifyDates && !d.isHeld && !d.impossible;
+-  const isTimeChanged = (t) => options.simplifyTimes && !t.isHeld && !t.impossible && !t.continuesANumber;
++  const isDateEligible = (d) => options.simplifyDates && !d.isMasked && !d.impossible;
++  const isTimeEligible = (t) => options.simplifyTimes && !t.isMasked && !t.impossible && !t.continuesANumber;
+   const hasMeridiemTime = times.some((t) => t.meridiem);
+   const isoStretches = isoPairs.flatMap(({ date, time }) => {
+-    const timeStretches = isTimeChanged(time) ? [{ kind: 'time', ...time }] : [];
+-    if (!isDateChanged(date)) return timeStretches;
++    const timeStretches = isTimeEligible(time) ? [{ kind: 'time', ...time }] : [];
++    if (!isDateEligible(date)) return timeStretches;
+     if (timeStretches.length > 0) return [{ kind: 'date', ...date }, ...timeStretches];
+     const separator = { start: date.end, end: date.end + 1 };
+     return [{ kind: 'date', ...date, end: separator.end, separator }];
+   });
+   return [
+     ...isoStretches,
+-    ...dates.filter(isDateChanged).map((d) => ({ kind: 'date', ...d })),
+-    ...times.filter((t) => isTimeChanged(t) && (t.meridiem || !hasMeridiemTime)).map((t) => ({ kind: 'time', ...t })),
++    ...dates.filter(isDateEligible).map((d) => ({ kind: 'date', ...d })),
++    ...times.filter((t) => isTimeEligible(t) && (t.meridiem || !hasMeridiemTime)).map((t) => ({ kind: 'time', ...t })),
+   ];
+ }
+ 
+@@ -1699,9 +1694,9 @@ function numberStretch(match, takesPadding) {
+  *     findISODateTimes reads }
+  *
+  * Every number, date, and time in a cell is its own stretch under its own
+- * switch. A value held stays as written and takes no stretch, and the
+- * readers after it never read its characters. dateTimeStretches holds the
+- * rules that hold a date or a time, and the filters below hold a number. The
++ * switch. A held value stays as written and takes no stretch, and later
++ * stretches do not take its characters. dateTimeStretches holds the rules
++ * that hold a date or a time, and the filters below hold a number. The
+  * column post-pass settles the day and month of an ambiguous date stretch
+  * (isAmbiguousDate). The placement step adds split: true to a classification
+  * whose split values it removes.
+@@ -1728,7 +1723,7 @@ function classifyCell(input, options) {
+   // the address, so the dates and times inside one are held like those inside
+   // a link. Its numbers stay as written through the identifier masked ranges.
+   const addressRanges = getAddressRanges(textWithoutSuperscripts);
+-  const read = readDatesAndTimesHoldingRanges(textWithoutSuperscripts, [...markupRanges, ...addressRanges]);
++  const read = readDatesAndTimesWithMaskedRanges(textWithoutSuperscripts, [...markupRanges, ...addressRanges]);
+   const dateTimeSpans = valuesRead(read);
+   const masked = maskedRanges(text, textWithoutSuperscripts, superscriptRanges, markupRanges, dateTimeSpans);
+   const numbers = dateTimeSpans.length > 0
+diff --git a/docs/capability-map.md b/docs/capability-map.md
+index 83fe65d..5b993a8 100644
+--- a/docs/capability-map.md
++++ b/docs/capability-map.md
+@@ -60,6 +60,7 @@ The code for three rules reads the row and column: the range expression, the fir
+ The extension adds facts the text does not show, because only a page holds them:
+ 
+ - the markup ranges: where the text sits inside a link or a code element
++- whether the cell holds a superscript
+ - where each superscript sits, e.g. a footnote mark
+ - whether the cell's digits sit in more than one text piece
+ 
+diff --git a/js/round_dynamic.js b/js/round_dynamic.js
+index 12be28d..dc4762a 100644
+--- a/js/round_dynamic.js
++++ b/js/round_dynamic.js
+@@ -1568,59 +1568,54 @@ const valuesRead = ({ isoPairs, dates, times }) =>
+   [...isoPairs.flatMap(({ date, time }) => [date, time]), ...dates, ...times];
+ 
+ /**
+- * Every date and time in the text (readDatesAndTimes), with isHeld: true on
+- * each one that overlaps a held range: a markup range or an address. A value
+- * only partly inside a link ("<a>Jan 15</a>, 2024") is held whole. A held
++ * Every date and time in the text (readDatesAndTimes), with isMasked: true on
++ * each one that overlaps a masked range: a markup range or an address. A value
++ * only partly inside a link ("<a>Jan 15</a>, 2024") is masked whole. A masked
+  * value keeps its place in its ISO date-time and among the cell's clock times,
+  * so the rules that read the values together still see it
+  * (dateTimeStretches).
+  *
+  * findDates reads a bare year only when the text holds nothing else, so a
+- * year beside a held date ("<a>2023-01-01</a> 2024") reads only once the held
+- * values are blanked. That second read runs once: bare years fill the text,
+- * so no third value can follow them.
++ * year beside a masked date ("<a>2023-01-01</a> 2024") reads only once the
++ * masked values are blanked. That second read runs once: bare years fill the
++ * text, so no third value can follow them.
+  */
+-function readDatesAndTimesHoldingRanges(text, heldRanges) {
+-  const isInHeldRange = (v) => overlapsMaskedRange(heldRanges, v.start, v.end);
+-  const mark = (v) => (isInHeldRange(v) ? { ...v, isHeld: true } : v);
++function readDatesAndTimesWithMaskedRanges(text, ranges) {
++  const isInMaskedRange = (v) => overlapsMaskedRange(ranges, v.start, v.end);
++  const mark = (v) => (isInMaskedRange(v) ? { ...v, isMasked: true } : v);
+   const read = readDatesAndTimes(text);
+   const values = valuesRead(read);
+-  const heldValues = values.filter(isInHeldRange);
+-  const datesBesideHeld = heldValues.length === 0 ? [] : (findDates(blankRanges(text, heldValues)) || [])
++  const maskedValues = values.filter(isInMaskedRange);
++  const datesBesideMasked = maskedValues.length === 0 ? [] : (findDates(blankRanges(text, maskedValues)) || [])
+     .filter((d) => !overlapsMaskedRange(values, d.start, d.end));
+   return {
+     isoPairs: read.isoPairs.map(({ date, time }) => ({ date: mark(date), time: mark(time) })),
+-    dates: [...read.dates, ...datesBesideHeld].map(mark),
++    dates: [...read.dates, ...datesBesideMasked].map(mark),
+     times: read.times.map(mark),
+   };
+ }
+ 
+ /**
+  * The date and time stretches among the values read, each under its own
+- * switch. A value in a markup range or an address, an impossible date or
+- * time, a time that continues a number (see findClockTimes), and a clock time
+- * with no AM/PM in a cell that holds a clock time with one ("12:45" in
+- * "12:45 - 1:30 PM") are held. A held clock time with an AM/PM still counts
+- * for that last rule.
+- * When an ISO date-time's date changes and its time is held, the date stretch
+- * covers the separator too, and its separator field holds the separator's
+- * span, so the table step writes a space in its place.
++ * switch. When an ISO date-time's date changes and its time is held, the date
++ * stretch covers the separator too, and its separator field holds the
++ * separator's span, so the table step writes a space in its place.
+  */
+ function dateTimeStretches({ isoPairs, dates, times }, options) {
+-  const isDateChanged = (d) => options.simplifyDates && !d.isHeld && !d.impossible;
+-  const isTimeChanged = (t) => options.simplifyTimes && !t.isHeld && !t.impossible && !t.continuesANumber;
++  const isDateEligible = (d) => options.simplifyDates && !d.isMasked && !d.impossible;
++  const isTimeEligible = (t) => options.simplifyTimes && !t.isMasked && !t.impossible && !t.continuesANumber;
+   const hasMeridiemTime = times.some((t) => t.meridiem);
+   const isoStretches = isoPairs.flatMap(({ date, time }) => {
+-    const timeStretches = isTimeChanged(time) ? [{ kind: 'time', ...time }] : [];
+-    if (!isDateChanged(date)) return timeStretches;
++    const timeStretches = isTimeEligible(time) ? [{ kind: 'time', ...time }] : [];
++    if (!isDateEligible(date)) return timeStretches;
+     if (timeStretches.length > 0) return [{ kind: 'date', ...date }, ...timeStretches];
+     const separator = { start: date.end, end: date.end + 1 };
+     return [{ kind: 'date', ...date, end: separator.end, separator }];
+   });
+   return [
+     ...isoStretches,
+-    ...dates.filter(isDateChanged).map((d) => ({ kind: 'date', ...d })),
+-    ...times.filter((t) => isTimeChanged(t) && (t.meridiem || !hasMeridiemTime)).map((t) => ({ kind: 'time', ...t })),
++    ...dates.filter(isDateEligible).map((d) => ({ kind: 'date', ...d })),
++    ...times.filter((t) => isTimeEligible(t) && (t.meridiem || !hasMeridiemTime)).map((t) => ({ kind: 'time', ...t })),
+   ];
+ }
+ 
+@@ -1705,9 +1700,9 @@ function numberStretch(match, takesPadding) {
+  *     findISODateTimes reads }
+  *
+  * Every number, date, and time in a cell is its own stretch under its own
+- * switch. A value held stays as written and takes no stretch, and the
+- * readers after it never read its characters. dateTimeStretches holds the
+- * rules that hold a date or a time, and the filters below hold a number. The
++ * switch. A held value stays as written and takes no stretch, and later
++ * stretches do not take its characters. dateTimeStretches holds the rules
++ * that hold a date or a time, and the filters below hold a number. The
+  * column post-pass settles the day and month of an ambiguous date stretch
+  * (isAmbiguousDate). The placement step adds split: true to a classification
+  * whose split values it removes.
+@@ -1734,7 +1729,7 @@ function classifyCell(input, options) {
+   // the address, so the dates and times inside one are held like those inside
+   // a link. Its numbers stay as written through the identifier masked ranges.
+   const addressRanges = getAddressRanges(textWithoutSuperscripts);
+-  const read = readDatesAndTimesHoldingRanges(textWithoutSuperscripts, [...markupRanges, ...addressRanges]);
++  const read = readDatesAndTimesWithMaskedRanges(textWithoutSuperscripts, [...markupRanges, ...addressRanges]);
+   const dateTimeSpans = valuesRead(read);
+   const masked = maskedRanges(text, textWithoutSuperscripts, superscriptRanges, markupRanges, dateTimeSpans);
+   const numbers = dateTimeSpans.length > 0
