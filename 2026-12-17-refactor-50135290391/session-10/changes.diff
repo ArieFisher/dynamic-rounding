@@ -1,0 +1,151 @@
+diff --git a/chrome-extension/core/ladder.js b/chrome-extension/core/ladder.js
+index bcf6761..e5a33c0 100644
+--- a/chrome-extension/core/ladder.js
++++ b/chrome-extension/core/ladder.js
+@@ -7,7 +7,7 @@
+  * the Sheets input step calls it for each text cell, and the plugin's text
+  * table step calls it for each markdown table cell.
+  *
+- * Core layer: reads no page and calls no Chrome. classifyCell takes the
++ * Core: reads no page and calls no Chrome. classifyCell takes the
+  * cell's classified text, its row and column, the range expression, parsed
+  * once per table, and the simplification options, and returns its
+  * classification as data. Four more values come from the cell's source, and
+@@ -65,10 +65,11 @@ const valuesRead = ({ isoPairs, dates, times }) =>
+  * so the rules that read the values together still see it
+  * (dateTimeStretches).
+  *
+- * findDates reads a bare year only when the text holds nothing else, so a
+- * year beside a held date ("<a>2023-01-01</a> 2024") reads only once the held
+- * values are blanked. That second read runs once: bare years fill the text,
+- * so no third value can follow them.
++ * findDates reads bare years only when the whole text or every non-blank
++ * line of it is a bare year (stacked bare years count), so a year beside a
++ * held date ("<a>2023-01-01</a> 2024") reads only once the held values are
++ * blanked. That second read runs once: bare years fill the text, so no third
++ * value can follow them.
+  */
+ function readDatesAndTimesHoldingRanges(text, heldRanges) {
+   const isInHeldRange = (v) => overlapsMaskedRange(heldRanges, v.start, v.end);
+@@ -90,8 +91,8 @@ function readDatesAndTimesHoldingRanges(text, heldRanges) {
+  * switch. A value in a markup range or an address, an impossible date or
+  * time, a time that continues a number (see findClockTimes), and a clock time
+  * with no AM/PM in a cell that holds a clock time with one ("12:45" in
+- * "12:45 - 1:30 PM") are held. A held clock time with an AM/PM still counts
+- * for that last rule.
++ * "12:45 - 1:30 PM") are held. A clock time held by a markup range or an
++ * address still counts for that last rule.
+  * When an ISO date-time's date changes and its time is held, the date stretch
+  * covers the separator too, and its separator field holds the separator's
+  * span, so the table step writes a space in its place.
+diff --git a/chrome-extension/core/table.js b/chrome-extension/core/table.js
+index b8c24c5..ab1a591 100644
+--- a/chrome-extension/core/table.js
++++ b/chrome-extension/core/table.js
+@@ -11,7 +11,7 @@
+  *      date or time.
+  *   3. Each cell's numbers, dates, and times round and become patches.
+  *
+- * Core layer: reads no page and calls no Chrome. It depends only on
++ * Core: reads no page and calls no Chrome. It depends only on
+  * the bare names of the core folder's number files, loaded ahead of this
+  * file.
+  *
+diff --git a/claude-code-plugin/hooks/library.js b/claude-code-plugin/hooks/library.js
+index 5d0f653..700ed23 100644
+--- a/claude-code-plugin/hooks/library.js
++++ b/claude-code-plugin/hooks/library.js
+@@ -1511,7 +1511,7 @@ function getIdentifierMaskedRanges(text) {
+  * the Sheets input step calls it for each text cell, and the plugin's text
+  * table step calls it for each markdown table cell.
+  *
+- * Core layer: reads no page and calls no Chrome. classifyCell takes the
++ * Core: reads no page and calls no Chrome. classifyCell takes the
+  * cell's classified text, its row and column, the range expression, parsed
+  * once per table, and the simplification options, and returns its
+  * classification as data. Four more values come from the cell's source, and
+@@ -1569,10 +1569,11 @@ const valuesRead = ({ isoPairs, dates, times }) =>
+  * so the rules that read the values together still see it
+  * (dateTimeStretches).
+  *
+- * findDates reads a bare year only when the text holds nothing else, so a
+- * year beside a held date ("<a>2023-01-01</a> 2024") reads only once the held
+- * values are blanked. That second read runs once: bare years fill the text,
+- * so no third value can follow them.
++ * findDates reads bare years only when the whole text or every non-blank
++ * line of it is a bare year (stacked bare years count), so a year beside a
++ * held date ("<a>2023-01-01</a> 2024") reads only once the held values are
++ * blanked. That second read runs once: bare years fill the text, so no third
++ * value can follow them.
+  */
+ function readDatesAndTimesHoldingRanges(text, heldRanges) {
+   const isInHeldRange = (v) => overlapsMaskedRange(heldRanges, v.start, v.end);
+@@ -1594,8 +1595,8 @@ function readDatesAndTimesHoldingRanges(text, heldRanges) {
+  * switch. A value in a markup range or an address, an impossible date or
+  * time, a time that continues a number (see findClockTimes), and a clock time
+  * with no AM/PM in a cell that holds a clock time with one ("12:45" in
+- * "12:45 - 1:30 PM") are held. A held clock time with an AM/PM still counts
+- * for that last rule.
++ * "12:45 - 1:30 PM") are held. A clock time held by a markup range or an
++ * address still counts for that last rule.
+  * When an ISO date-time's date changes and its time is held, the date stretch
+  * covers the separator too, and its separator field holds the separator's
+  * span, so the table step writes a space in its place.
+@@ -1758,7 +1759,7 @@ function classifyCell(input, options) {
+  *      date or time.
+  *   3. Each cell's numbers, dates, and times round and become patches.
+  *
+- * Core layer: reads no page and calls no Chrome. It depends only on
++ * Core: reads no page and calls no Chrome. It depends only on
+  * the bare names of the core folder's number files, loaded ahead of this
+  * file.
+  *
+diff --git a/js/round_dynamic.js b/js/round_dynamic.js
+index 12be28d..83f5990 100644
+--- a/js/round_dynamic.js
++++ b/js/round_dynamic.js
+@@ -1517,7 +1517,7 @@ function getIdentifierMaskedRanges(text) {
+  * the Sheets input step calls it for each text cell, and the plugin's text
+  * table step calls it for each markdown table cell.
+  *
+- * Core layer: reads no page and calls no Chrome. classifyCell takes the
++ * Core: reads no page and calls no Chrome. classifyCell takes the
+  * cell's classified text, its row and column, the range expression, parsed
+  * once per table, and the simplification options, and returns its
+  * classification as data. Four more values come from the cell's source, and
+@@ -1575,10 +1575,11 @@ const valuesRead = ({ isoPairs, dates, times }) =>
+  * so the rules that read the values together still see it
+  * (dateTimeStretches).
+  *
+- * findDates reads a bare year only when the text holds nothing else, so a
+- * year beside a held date ("<a>2023-01-01</a> 2024") reads only once the held
+- * values are blanked. That second read runs once: bare years fill the text,
+- * so no third value can follow them.
++ * findDates reads bare years only when the whole text or every non-blank
++ * line of it is a bare year (stacked bare years count), so a year beside a
++ * held date ("<a>2023-01-01</a> 2024") reads only once the held values are
++ * blanked. That second read runs once: bare years fill the text, so no third
++ * value can follow them.
+  */
+ function readDatesAndTimesHoldingRanges(text, heldRanges) {
+   const isInHeldRange = (v) => overlapsMaskedRange(heldRanges, v.start, v.end);
+@@ -1600,8 +1601,8 @@ function readDatesAndTimesHoldingRanges(text, heldRanges) {
+  * switch. A value in a markup range or an address, an impossible date or
+  * time, a time that continues a number (see findClockTimes), and a clock time
+  * with no AM/PM in a cell that holds a clock time with one ("12:45" in
+- * "12:45 - 1:30 PM") are held. A held clock time with an AM/PM still counts
+- * for that last rule.
++ * "12:45 - 1:30 PM") are held. A clock time held by a markup range or an
++ * address still counts for that last rule.
+  * When an ISO date-time's date changes and its time is held, the date stretch
+  * covers the separator too, and its separator field holds the separator's
+  * span, so the table step writes a space in its place.
+@@ -1764,7 +1765,7 @@ function classifyCell(input, options) {
+  *      date or time.
+  *   3. Each cell's numbers, dates, and times round and become patches.
+  *
+- * Core layer: reads no page and calls no Chrome. It depends only on
++ * Core: reads no page and calls no Chrome. It depends only on
+  * the bare names of the core folder's number files, loaded ahead of this
+  * file.
+  *

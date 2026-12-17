@@ -1,0 +1,42 @@
+diff --git a/chrome-extension/core/ladder.js b/chrome-extension/core/ladder.js
+index bcf6761..c5ebb75 100644
+--- a/chrome-extension/core/ladder.js
++++ b/chrome-extension/core/ladder.js
+@@ -92,7 +92,8 @@ function readDatesAndTimesHoldingRanges(text, heldRanges) {
+  * with no AM/PM in a cell that holds a clock time with one ("12:45" in
+  * "12:45 - 1:30 PM") are held. A held clock time with an AM/PM still counts
+  * for that last rule.
+- * When an ISO date-time's date changes and its time is held, the date stretch
++ * When an ISO date-time's date changes and its time takes no stretch (its
++ * time is held or impossible, or the times switch is off), the date stretch
+  * covers the separator too, and its separator field holds the separator's
+  * span, so the table step writes a space in its place.
+  */
+diff --git a/claude-code-plugin/hooks/library.js b/claude-code-plugin/hooks/library.js
+index 5d0f653..5de5184 100644
+--- a/claude-code-plugin/hooks/library.js
++++ b/claude-code-plugin/hooks/library.js
+@@ -1596,7 +1596,8 @@ function readDatesAndTimesHoldingRanges(text, heldRanges) {
+  * with no AM/PM in a cell that holds a clock time with one ("12:45" in
+  * "12:45 - 1:30 PM") are held. A held clock time with an AM/PM still counts
+  * for that last rule.
+- * When an ISO date-time's date changes and its time is held, the date stretch
++ * When an ISO date-time's date changes and its time takes no stretch (its
++ * time is held or impossible, or the times switch is off), the date stretch
+  * covers the separator too, and its separator field holds the separator's
+  * span, so the table step writes a space in its place.
+  */
+diff --git a/js/round_dynamic.js b/js/round_dynamic.js
+index 12be28d..501342d 100644
+--- a/js/round_dynamic.js
++++ b/js/round_dynamic.js
+@@ -1602,7 +1602,8 @@ function readDatesAndTimesHoldingRanges(text, heldRanges) {
+  * with no AM/PM in a cell that holds a clock time with one ("12:45" in
+  * "12:45 - 1:30 PM") are held. A held clock time with an AM/PM still counts
+  * for that last rule.
+- * When an ISO date-time's date changes and its time is held, the date stretch
++ * When an ISO date-time's date changes and its time takes no stretch (its
++ * time is held or impossible, or the times switch is off), the date stretch
+  * covers the separator too, and its separator field holds the separator's
+  * span, so the table step writes a space in its place.
+  */

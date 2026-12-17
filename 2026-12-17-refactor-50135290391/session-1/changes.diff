@@ -1,0 +1,123 @@
+diff --git a/chrome-extension/core/ladder.js b/chrome-extension/core/ladder.js
+index bcf6761..8af79f3 100644
+--- a/chrome-extension/core/ladder.js
++++ b/chrome-extension/core/ladder.js
+@@ -65,10 +65,10 @@ const valuesRead = ({ isoPairs, dates, times }) =>
+  * so the rules that read the values together still see it
+  * (dateTimeStretches).
+  *
+- * findDates reads a bare year only when the text holds nothing else, so a
+- * year beside a held date ("<a>2023-01-01</a> 2024") reads only once the held
+- * values are blanked. That second read runs once: bare years fill the text,
+- * so no third value can follow them.
++ * findDates reads bare years only when every non-blank line is a bare year,
++ * so a year beside a held date ("<a>2023-01-01</a> 2024") reads only once the
++ * held values are blanked. That second read runs once: bare years fill every
++ * non-blank line, so no third value can follow them.
+  */
+ function readDatesAndTimesHoldingRanges(text, heldRanges) {
+   const isInHeldRange = (v) => overlapsMaskedRange(heldRanges, v.start, v.end);
+@@ -92,9 +92,9 @@ function readDatesAndTimesHoldingRanges(text, heldRanges) {
+  * with no AM/PM in a cell that holds a clock time with one ("12:45" in
+  * "12:45 - 1:30 PM") are held. A held clock time with an AM/PM still counts
+  * for that last rule.
+- * When an ISO date-time's date changes and its time is held, the date stretch
+- * covers the separator too, and its separator field holds the separator's
+- * span, so the table step writes a space in its place.
++ * When an ISO date-time's date changes and its time does not change, the date
++ * stretch covers the separator too, and its separator field holds the
++ * separator's span, so the table step writes a space in its place.
+  */
+ function dateTimeStretches({ isoPairs, dates, times }, options) {
+   const isDateChanged = (d) => options.simplifyDates && !d.isHeld && !d.impossible;
+@@ -136,7 +136,7 @@ function maskedRanges(text, textWithoutSuperscripts, superscriptRanges, markupRa
+  * whole-cell shapes first. A cell that is one number (a pure cell, a
+  * bracketed number, or a unit number) gives one match over its digits alone,
+  * so the write-back leaves a sign, a bracket, a currency sign, a percent
+- * sign, a suffix, or a currency code where the page put it.
++ * sign, a magnitude suffix, or a currency code where the page put it.
+  */
+ function readNumberCell({ text, trimmedText, hasSuperscript, digitsSpanPieces }) {
+   // In a cell with a superscript, the classified text holds the base and
+diff --git a/claude-code-plugin/hooks/library.js b/claude-code-plugin/hooks/library.js
+index 5d0f653..37f743e 100644
+--- a/claude-code-plugin/hooks/library.js
++++ b/claude-code-plugin/hooks/library.js
+@@ -1569,10 +1569,10 @@ const valuesRead = ({ isoPairs, dates, times }) =>
+  * so the rules that read the values together still see it
+  * (dateTimeStretches).
+  *
+- * findDates reads a bare year only when the text holds nothing else, so a
+- * year beside a held date ("<a>2023-01-01</a> 2024") reads only once the held
+- * values are blanked. That second read runs once: bare years fill the text,
+- * so no third value can follow them.
++ * findDates reads bare years only when every non-blank line is a bare year,
++ * so a year beside a held date ("<a>2023-01-01</a> 2024") reads only once the
++ * held values are blanked. That second read runs once: bare years fill every
++ * non-blank line, so no third value can follow them.
+  */
+ function readDatesAndTimesHoldingRanges(text, heldRanges) {
+   const isInHeldRange = (v) => overlapsMaskedRange(heldRanges, v.start, v.end);
+@@ -1596,9 +1596,9 @@ function readDatesAndTimesHoldingRanges(text, heldRanges) {
+  * with no AM/PM in a cell that holds a clock time with one ("12:45" in
+  * "12:45 - 1:30 PM") are held. A held clock time with an AM/PM still counts
+  * for that last rule.
+- * When an ISO date-time's date changes and its time is held, the date stretch
+- * covers the separator too, and its separator field holds the separator's
+- * span, so the table step writes a space in its place.
++ * When an ISO date-time's date changes and its time does not change, the date
++ * stretch covers the separator too, and its separator field holds the
++ * separator's span, so the table step writes a space in its place.
+  */
+ function dateTimeStretches({ isoPairs, dates, times }, options) {
+   const isDateChanged = (d) => options.simplifyDates && !d.isHeld && !d.impossible;
+@@ -1640,7 +1640,7 @@ function maskedRanges(text, textWithoutSuperscripts, superscriptRanges, markupRa
+  * whole-cell shapes first. A cell that is one number (a pure cell, a
+  * bracketed number, or a unit number) gives one match over its digits alone,
+  * so the write-back leaves a sign, a bracket, a currency sign, a percent
+- * sign, a suffix, or a currency code where the page put it.
++ * sign, a magnitude suffix, or a currency code where the page put it.
+  */
+ function readNumberCell({ text, trimmedText, hasSuperscript, digitsSpanPieces }) {
+   // In a cell with a superscript, the classified text holds the base and
+diff --git a/js/round_dynamic.js b/js/round_dynamic.js
+index 12be28d..22bfea1 100644
+--- a/js/round_dynamic.js
++++ b/js/round_dynamic.js
+@@ -1575,10 +1575,10 @@ const valuesRead = ({ isoPairs, dates, times }) =>
+  * so the rules that read the values together still see it
+  * (dateTimeStretches).
+  *
+- * findDates reads a bare year only when the text holds nothing else, so a
+- * year beside a held date ("<a>2023-01-01</a> 2024") reads only once the held
+- * values are blanked. That second read runs once: bare years fill the text,
+- * so no third value can follow them.
++ * findDates reads bare years only when every non-blank line is a bare year,
++ * so a year beside a held date ("<a>2023-01-01</a> 2024") reads only once the
++ * held values are blanked. That second read runs once: bare years fill every
++ * non-blank line, so no third value can follow them.
+  */
+ function readDatesAndTimesHoldingRanges(text, heldRanges) {
+   const isInHeldRange = (v) => overlapsMaskedRange(heldRanges, v.start, v.end);
+@@ -1602,9 +1602,9 @@ function readDatesAndTimesHoldingRanges(text, heldRanges) {
+  * with no AM/PM in a cell that holds a clock time with one ("12:45" in
+  * "12:45 - 1:30 PM") are held. A held clock time with an AM/PM still counts
+  * for that last rule.
+- * When an ISO date-time's date changes and its time is held, the date stretch
+- * covers the separator too, and its separator field holds the separator's
+- * span, so the table step writes a space in its place.
++ * When an ISO date-time's date changes and its time does not change, the date
++ * stretch covers the separator too, and its separator field holds the
++ * separator's span, so the table step writes a space in its place.
+  */
+ function dateTimeStretches({ isoPairs, dates, times }, options) {
+   const isDateChanged = (d) => options.simplifyDates && !d.isHeld && !d.impossible;
+@@ -1646,7 +1646,7 @@ function maskedRanges(text, textWithoutSuperscripts, superscriptRanges, markupRa
+  * whole-cell shapes first. A cell that is one number (a pure cell, a
+  * bracketed number, or a unit number) gives one match over its digits alone,
+  * so the write-back leaves a sign, a bracket, a currency sign, a percent
+- * sign, a suffix, or a currency code where the page put it.
++ * sign, a magnitude suffix, or a currency code where the page put it.
+  */
+ function readNumberCell({ text, trimmedText, hasSuperscript, digitsSpanPieces }) {
+   // In a cell with a superscript, the classified text holds the base and

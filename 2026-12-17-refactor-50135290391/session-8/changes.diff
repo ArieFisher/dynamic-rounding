@@ -1,0 +1,286 @@
+diff --git a/chrome-extension/README.md b/chrome-extension/README.md
+index 132285f..2a31933 100644
+--- a/chrome-extension/README.md
++++ b/chrome-extension/README.md
+@@ -48,7 +48,7 @@ The extension uses the same offset model as the rest of the project. As of the `
+ 
+ The extension reads numbers in US style, strictly. A comma groups thousands only in the group shape — a first group of one to three digits, then groups of exactly three — and only before the decimal mark, and the dot is the only decimal mark. "1,234", "1,234.56" and "0.125" read as numbers. "13,63", "987,5", "1,0845", "1,234,56", "1.234,56" and "12.03.2024" do not, and a cell or a number inside words that holds one stays as written. So a European price such as "13,63 €" stays as written. A space groups thousands in the same shape, in a cell alone and inside words: "1 234 567" and "Revenue 1 034 567 units" each hold one number. Spaced groups outside the shape are several numbers inside words ("In 2024 12 stores opened") and an identifier shape as a whole cell ("416 555 1234"). A format mark between a text's first digit and its last gives no number, so "1$5" and "5%3" each hold two numbers.
+ 
+-Every rounded number is written back one way: its digits alone change, in place, grouped with commas and a dot, and the characters around it stay where the page put them. "up 12345 units" becomes "up 10,000 units", "$ 1,234" becomes "$ 1,000", "(1,234)" becomes "(1,000)", "+5%" stays "+5%", and a minus sign written as "−" stays "−". A space-grouped number comes back with commas: "1 234 567" becomes "1,000,000".
++Every rounded number is written back one way: the number's text alone is rewritten, in place, grouped with commas and a dot, and the characters around it stay where the page put them. "up 12345 units" becomes "up 10,000 units", "$ 1,234" becomes "$ 1,000", "(1,234)" becomes "(1,000)", "+5%" stays "+5%", and a minus sign written as "−" stays "−". A space-grouped number comes back with commas: "1 234 567" becomes "1,000,000".
+ 
+ ## Unit numbers
+ 
+diff --git a/chrome-extension/core/ladder.js b/chrome-extension/core/ladder.js
+index bcf6761..3725192 100644
+--- a/chrome-extension/core/ladder.js
++++ b/chrome-extension/core/ladder.js
+@@ -118,7 +118,7 @@ function dateTimeStretches({ isoPairs, dates, times }, options) {
+  * The cell's masked ranges, with the spans of its dates and times: one list,
+  * so a new kind of text whose numbers stay as written is one more source
+  * here, and classifyCell holds every number that overlaps an entry. The
+- * identifier scan reads the text without its superscripts (see classifyCell).
++ * identifier reader reads the text without its non-ordinal superscripts (see classifyCell).
+  */
+ function maskedRanges(text, textWithoutSuperscripts, superscriptRanges, markupRanges, dateTimeSpans) {
+   return [
+@@ -134,9 +134,9 @@ function maskedRanges(text, textWithoutSuperscripts, superscriptRanges, markupRa
+ /**
+  * The numbers of a cell that holds no date or time, read through the
+  * whole-cell shapes first. A cell that is one number (a pure cell, a
+- * bracketed number, or a unit number) gives one match over its digits alone,
+- * so the write-back leaves a sign, a bracket, a currency sign, a percent
+- * sign, a suffix, or a currency code where the page put it.
++ * bracketed number, or a unit number) gives one match over the number's own
++ * text, so the write-back leaves a sign, a bracket, a currency sign, a
++ * percent sign, a magnitude suffix, or a currency code where the page put it.
+  */
+ function readNumberCell({ text, trimmedText, hasSuperscript, digitsSpanPieces }) {
+   // In a cell with a superscript, the classified text holds the base and
+@@ -163,19 +163,22 @@ function readNumberCell({ text, trimmedText, hasSuperscript, digitsSpanPieces })
+ }
+ 
+ // True when the match overlaps a masked range. An identifier range is tested
+-// against the match's digits up to its first "E" only. A match holds an "E"
+-// only when toNumber reads the whole cell as one number: in scientific
+-// notation ("1.2E+05", "1.2E−05") the "E" starts the exponent, which is part
+-// of the number, though the identifier scan reads "05" as a leading-zero
+-// identifier. Among words and in a cell with a superscript,
+-// extractNumbersInText takes "1.2" and "05" as two numbers, so there "05"
+-// stays an identifier. Every other masked range (a link over the exponent
+-// digits, a superscript) is tested against the whole match.
++// against the match's digits up to its first "E" or "e" only. A match holds an
++// "E" or "e" only when toNumber reads the whole cell as one number: in
++// scientific notation ("1.2E+05", "1.2E−05", "1.2e+05") the "E" or "e" starts
++// the exponent, which is part of the number, though the identifier reader
++// reads "05" as a leading-zero identifier. Among words and in a cell with a
++// superscript, extractNumbersInText takes "1.2" and "05" as two numbers, so
++// there "05" stays an identifier. Every other masked range (a link over the
++// exponent digits, a superscript) is tested against the whole match.
+ function isMasked(masked, match) {
+   const end = match.index + match.numStr.length;
+   const exponentAt = match.numStr.search(/[eE]/);
+   const digitsEnd = exponentAt === -1 ? end : match.index + exponentAt;
+-  return masked.some((range) => overlapsMaskedRange([range], match.index, range.isIdentifier ? digitsEnd : end));
++  return masked.some((range) => {
++    const matchEnd = range.isIdentifier ? digitsEnd : end;
++    return match.index < range.end && matchEnd > range.start;
++  });
+ }
+ 
+ function numberStretch(match, takesPadding) {
+@@ -213,8 +216,8 @@ function classifyCell(input, options) {
+   if (isWholeCellQuoted(trimmedText)) return { stretches: [] };
+ 
+   // The address, date, time, and identifier readers read the text with each
+-  // superscript span blanked, so a footnote marker right after a value
+-  // ("2024-01-15<sup>2</sup>", "18:30<sup>2</sup>",
++  // non-ordinal superscript span blanked, so a footnote marker right after a
++  // value ("2024-01-15<sup>2</sup>", "18:30<sup>2</sup>",
+   // "416-555-1234<sup>1</sup>") never joins its digits. A superscript ordinal
+   // suffix ("January 1<sup>st</sup>, 2024") is part of its date and stays.
+   const nonOrdinalSuperscripts = superscriptRanges.filter((r) => !isOrdinalSuffix(text.slice(r.start, r.end)));
+diff --git a/chrome-extension/lib/dr-capture/redact.js b/chrome-extension/lib/dr-capture/redact.js
+index 8935fc2..0f34d1d 100644
+--- a/chrome-extension/lib/dr-capture/redact.js
++++ b/chrome-extension/lib/dr-capture/redact.js
+@@ -210,7 +210,7 @@ const REDACTION_SHAPE = {
+ // in any case (the month names, the "ISBN" word, "localhost", and the starts
+ // of a web address), and one for the rest. Four single letters have no list,
+ // so each stays only in one shape. Three stay in the shape the ladder reads
+-// them in: an exponent's "E" between a number's digits, which the number
++// them in: an exponent's "E" or "e" between a number's digits, which the number
+ // reader's conversion reads; an ISO date-time's "Z" after a clock time
+ // (ISO_DATE_TIME_RE in the date file); and an ISBN-10's check letter after
+ // nine digits (ISBN_BODY_PATTERN in the identifier file). The quarter's "Q"
+diff --git a/claude-code-plugin/hooks/library.js b/claude-code-plugin/hooks/library.js
+index 5d0f653..493bdc3 100644
+--- a/claude-code-plugin/hooks/library.js
++++ b/claude-code-plugin/hooks/library.js
+@@ -1622,7 +1622,7 @@ function dateTimeStretches({ isoPairs, dates, times }, options) {
+  * The cell's masked ranges, with the spans of its dates and times: one list,
+  * so a new kind of text whose numbers stay as written is one more source
+  * here, and classifyCell holds every number that overlaps an entry. The
+- * identifier scan reads the text without its superscripts (see classifyCell).
++ * identifier reader reads the text without its non-ordinal superscripts (see classifyCell).
+  */
+ function maskedRanges(text, textWithoutSuperscripts, superscriptRanges, markupRanges, dateTimeSpans) {
+   return [
+@@ -1638,9 +1638,9 @@ function maskedRanges(text, textWithoutSuperscripts, superscriptRanges, markupRa
+ /**
+  * The numbers of a cell that holds no date or time, read through the
+  * whole-cell shapes first. A cell that is one number (a pure cell, a
+- * bracketed number, or a unit number) gives one match over its digits alone,
+- * so the write-back leaves a sign, a bracket, a currency sign, a percent
+- * sign, a suffix, or a currency code where the page put it.
++ * bracketed number, or a unit number) gives one match over the number's own
++ * text, so the write-back leaves a sign, a bracket, a currency sign, a
++ * percent sign, a magnitude suffix, or a currency code where the page put it.
+  */
+ function readNumberCell({ text, trimmedText, hasSuperscript, digitsSpanPieces }) {
+   // In a cell with a superscript, the classified text holds the base and
+@@ -1667,19 +1667,22 @@ function readNumberCell({ text, trimmedText, hasSuperscript, digitsSpanPieces })
+ }
+ 
+ // True when the match overlaps a masked range. An identifier range is tested
+-// against the match's digits up to its first "E" only. A match holds an "E"
+-// only when toNumber reads the whole cell as one number: in scientific
+-// notation ("1.2E+05", "1.2E−05") the "E" starts the exponent, which is part
+-// of the number, though the identifier scan reads "05" as a leading-zero
+-// identifier. Among words and in a cell with a superscript,
+-// extractNumbersInText takes "1.2" and "05" as two numbers, so there "05"
+-// stays an identifier. Every other masked range (a link over the exponent
+-// digits, a superscript) is tested against the whole match.
++// against the match's digits up to its first "E" or "e" only. A match holds an
++// "E" or "e" only when toNumber reads the whole cell as one number: in
++// scientific notation ("1.2E+05", "1.2E−05", "1.2e+05") the "E" or "e" starts
++// the exponent, which is part of the number, though the identifier reader
++// reads "05" as a leading-zero identifier. Among words and in a cell with a
++// superscript, extractNumbersInText takes "1.2" and "05" as two numbers, so
++// there "05" stays an identifier. Every other masked range (a link over the
++// exponent digits, a superscript) is tested against the whole match.
+ function isMasked(masked, match) {
+   const end = match.index + match.numStr.length;
+   const exponentAt = match.numStr.search(/[eE]/);
+   const digitsEnd = exponentAt === -1 ? end : match.index + exponentAt;
+-  return masked.some((range) => overlapsMaskedRange([range], match.index, range.isIdentifier ? digitsEnd : end));
++  return masked.some((range) => {
++    const matchEnd = range.isIdentifier ? digitsEnd : end;
++    return match.index < range.end && matchEnd > range.start;
++  });
+ }
+ 
+ function numberStretch(match, takesPadding) {
+@@ -1717,8 +1720,8 @@ function classifyCell(input, options) {
+   if (isWholeCellQuoted(trimmedText)) return { stretches: [] };
+ 
+   // The address, date, time, and identifier readers read the text with each
+-  // superscript span blanked, so a footnote marker right after a value
+-  // ("2024-01-15<sup>2</sup>", "18:30<sup>2</sup>",
++  // non-ordinal superscript span blanked, so a footnote marker right after a
++  // value ("2024-01-15<sup>2</sup>", "18:30<sup>2</sup>",
+   // "416-555-1234<sup>1</sup>") never joins its digits. A superscript ordinal
+   // suffix ("January 1<sup>st</sup>, 2024") is part of its date and stays.
+   const nonOrdinalSuperscripts = superscriptRanges.filter((r) => !isOrdinalSuffix(text.slice(r.start, r.end)));
+diff --git a/docs/design.md b/docs/design.md
+index 0fbcf60..6873a24 100644
+--- a/docs/design.md
++++ b/docs/design.md
+@@ -105,7 +105,7 @@ The extension's core folder holds the shared library files: the core and the wri
+ - **The screenshot is off, behind one constant in the sidebar.** With the constant on, the sidebar takes one image of the bound tab's visible area at each sidebar submit, the capture holds a record of the take, and the service worker writes the image to the inbox as a second file beside the capture, under the same name. Why off: the product manager's choice of 2026-12-04.
+ - **The service worker drops a menu submit from an embedded frame.** That is a click whose click data holds a frame ID other than 0, and the service worker writes one debug row for it. Why: the comment on `isFromEmbeddedFrame` in `chrome-extension/background.js` holds the reason.
+ - **A capture is a redacted copy of the capture state.** The content script reads the capture state once for each request: the subject alone, from the registry and the page, and the redaction function copies a capture state field only when the redaction shape holds it. The subject's cell record reads the text of at most 2,000 cells; past that the row count still holds every row, and the column count holds the rightmost column among the cells read. The subject's metrics record reads every cell, under the cap on requests for a capture. Why: one collector serves every trigger, so two triggers cannot disagree about a table, and a capture of one table reads no cell of the page's other tables.
+-- **A capture holds only what the redaction shape lists.** The redaction function builds a new object from the shape, field by field: a number, a boolean, a word from a fixed list, the host, a class name the extension itself writes or reads, the extension's version, table settings, text that holds no page text, the remarks as typed, or redacted text. Why: no word the page wrote leaves the browser, so a page can state no sentence, and no instruction to the agent that reads the captures. The remarks are the one free text: a person typed them in the sidebar, and they go out as typed, cut at 2,000 characters, by the product manager's choice of 2026-12-04. Redacted text keeps every digit and symbol, and the words and letters that the classification ladder reads, such as month names, currency codes, and an exponent's "E", as the redacted text row of the vocabulary lists them, by the product manager's choice of 2026-12-04, so a rounding fault can be rebuilt from a capture; the kept words come from the number library's fixed lists, so they form no sentence. Four single letters have no list, an exponent's "E", an ISO date-time's "Z", the final "X" of an ISBN-10, and the quarter's "Q", and each stays only in one shape: "E" between a number's digits, "Z" after a clock time, and "X" after nine digits, the shapes the ladder reads them in, and "Q" before its digit, in either case, the shape the date rounding writes at quarter granularity. No two of them touch. The letter of a base prefix stays in a number of that base ("0x1E5"), and the range word "to" stays between two numbers, each from the number library's own patterns. One test compares the ladder's classification of each redacted text with its original's, over the texts with a digit in the ladder tests and the number tests, so a shape those tests gain fails that test until redacted text keeps the letters of that shape. A symbol that reads as a letter, such as a circled letter, is redacted as a letter. A number the page wrote, such as a phone number, leaves the browser as written: the inbox is private, and one person submits. The host also stays as written, by the product manager's choice. The shape holds a version number, and each capture carries it, so a reader of captures tells the shapes apart. The header comment in `chrome-extension/lib/dr-capture/redact.js` holds when the number goes up.
++- **A capture holds only what the redaction shape lists.** The redaction function builds a new object from the shape, field by field: a number, a boolean, a word from a fixed list, the host, a class name the extension itself writes or reads, the extension's version, table settings, text that holds no page text, the remarks as typed, or redacted text. Why: no word the page wrote leaves the browser, so a page can state no sentence, and no instruction to the agent that reads the captures. The remarks are the one free text: a person typed them in the sidebar, and they go out as typed, cut at 2,000 characters, by the product manager's choice of 2026-12-04. Redacted text keeps every digit and symbol, and the words and letters that the classification ladder reads, such as month names, currency codes, and an exponent's "E" or "e", as the redacted text row of the vocabulary lists them, by the product manager's choice of 2026-12-04, so a rounding fault can be rebuilt from a capture; the kept words come from the number library's fixed lists, so they form no sentence. Four single letters have no list, an exponent's "E" or "e", an ISO date-time's "Z", the final "X" of an ISBN-10, and the quarter's "Q", and each stays only in one shape: "E" or "e" between a number's digits, "Z" after a clock time, and "X" after nine digits, the shapes the ladder reads them in, and "Q" before its digit, in either case, the shape the date rounding writes at quarter granularity. No two of them touch. The letter of a base prefix stays in a number of that base ("0x1E5"), and the range word "to" stays between two numbers, each from the number library's own patterns. One test compares the ladder's classification of each redacted text with its original's, over the texts with a digit in the ladder tests and the number tests, so a shape those tests gain fails that test until redacted text keeps the letters of that shape. A symbol that reads as a letter, such as a circled letter, is redacted as a letter. A number the page wrote, such as a phone number, leaves the browser as written: the inbox is private, and one person submits. The host also stays as written, by the product manager's choice. The shape holds a version number, and each capture carries it, so a reader of captures tells the shapes apart. The header comment in `chrome-extension/lib/dr-capture/redact.js` holds when the number goes up.
+ - **A capture holds the subject's markup as a redacted seed.** The content script walks the subject's elements, bounded at 2,000 elements and 4,000 text pieces, and reads each span within the HTML limits, `aria-hidden` and `hidden` as booleans, and only the extension's marker class and the vendor grid classes the detection settings list. The redaction function then builds each node from the redaction shape: a tag from the shape's tag record, the role and scope as words, and each text as redacted text. Each element and text piece leaves out a field that has no value, where a field elsewhere in a capture that has no value holds null. A page-chosen class, id, attribute value, or comment never enters it. Why: a fixture rebuilt from the seed reproduces a table's structure without a string the page wrote, and the lists the walk reads already exist, so the seed adds no second list. Most fields of an element or a text piece have no value, and their nulls would hold about half of a seed's characters, enough to drop the seed of a table of about 1,000 cells. Past the character cap the seed drops before the cells, since the cells show the shape in less room.
+ - **A capture holds what a rounding fault needs to be rebuilt.** The subject holds its table settings, its frozen max magnitude, and its metrics record under those settings, the record holds the extension's version, the error state holds its rows with their stack traces, and the record holds a copy of the content script's log buffer. Why: the same cells round differently under other settings or another max magnitude, the version names the code that made the capture, and the log rows show what the extension did on the page before the submit. The metrics record comes from one classification pass of the subject with nothing written, so a report about the lens carries the figures it was about; the pairs stay out because each cell already holds its number's text. A table setting holds only values a person chose in the sidebar, and a log row holds no page text, under the log buffer's rule. The service worker reads the version from the manifest and adds it to every request, since it sends every request.
+ - **The table pillbox view runs four placement checks, and the content script publishes a placement fault at every feedback mode.** After a burst of positioning settles (one settle delay), the view checks that the drawn dot sits within 2 pixels of the last reposition's spot, that no other element covers the dot, that a hidden table pillbox does not sit over its visible table, and that no table pillbox remains for a table out of the page. A check changes nothing on the page, runs at most 20 times for a table, and publishes one fault for each table and code per page. The service worker drops the fault below feedback mode 2. Why: the content script never reads the mode, and gating the checks on the mode would cost one request to the service worker per page load for every user. The check reads the collapsed dot's centre from the drawn box's top-left corner, a point that stays on the dot with the button expanded, and it skips the element-at-a-point read outside the window, where the browser answers null.
+diff --git a/docs/vocabulary.md b/docs/vocabulary.md
+index 4c305e8..78b8a78 100644
+--- a/docs/vocabulary.md
++++ b/docs/vocabulary.md
+@@ -73,7 +73,7 @@ Figures that describe what one lens does to one dataset. Each one is computed fr
+ | stretch | One value the classification ladder reads in a cell: a number, a date, or a time, with its start and end in the classified text. A cell can hold stretches of every kind, each under its own switch: "Paid $12,345 on November 09 2026" holds a number stretch and a date stretch. | The table step builds one patch for each stretch whose new text differs from the stretch's text. | | "Paid 12,345 units" holds one number stretch, over "12,345". | |
+ | classified cell | A cell's text and grid column, together with its classification. | A caller can add its own fields, and the table step copies them through. The table step reads one classified cell per cell. | entry (a classified cell; "registry entry" and "status entry" stay) | The table step reads the classified cell for "$1,234" with one number stretch. | |
+ | pure cell | A cell whose whole text is one number. | Its classification holds one number stretch over its number span. | | "$1,234" is a pure cell. | |
+-| extracted cell | A cell whose numbers are replaced in place, digits alone, leaving every other character where the page put it: a pure cell, a bracketed number, a unit number, or a cell with numbers inside surrounding words. | The ladder reads one number stretch for each number the cell holds. | | "up 12345 units" is an extracted cell. | |
++| extracted cell | A cell whose numbers are replaced in place, each number's own text alone, leaving every other character where the page put it: a pure cell, a bracketed number, a unit number, or a cell with numbers inside surrounding words. | The ladder reads one number stretch for each number the cell holds. | | "up 12345 units" is an extracted cell. | |
+ | currency list | The one list of the currencies the extension, the Sheets library, and the plugin read: each row gives a currency's written signs and its ISO code. | | | The currency list holds "R" for the rand, with the code ZAR. | |
+ | format mark | A character that sits beside a number without belonging to it: a currency sign, a percent sign, whitespace. Whitespace between two digits is a group mark, and a bracketed number's brackets are its minus sign. | | | In "$ 1,234", the dollar sign and the space are format marks. | |
+ | number reader | The step that turns a cell's text, or a number found inside text, into a value. | It strips the format marks, keeps the whitespace between digits as a group mark, reads the brackets and dashes as a minus sign, runs the number shape test, and converts the run, or returns no number. A format mark between the text's first digit and its last gives no number: "1 E5" and "1$5" are not numbers. A base prefix gives no number either ("0x1E5"). | | The number reader turns "(1,234)" into -1234. | |
+@@ -82,7 +82,7 @@ Figures that describe what one lens does to one dataset. Each one is computed fr
+ | group shape | A first group of one to three digits, then groups of exactly three. "1,234,567" and "1 234" have it; "1,234,56" and "13,63" do not. | | | "1,234,567" has the group shape. | |
+ | number shape test | The number reader's rule for group marks: a group mark may appear only in the group shape, only before the decimal mark, and one kind to a run. "1,234" and "1 234 567" pass; "13,63" and "1.234,56" are not numbers. | A run with a second dot ("12.03.2024") is not a number. The number reader reads its marks from the number format function, and the code that finds a number inside text uses the same group shape. The rule holds on every platform. | | "13,63" fails the number shape test. | |
+ | number format function | The one function that returns the marks a number uses: a group mark and a decimal mark. | It returns US style, a comma and a dot. | | The number format function returns a comma and a dot. | |
+-| write-back | The step that turns a rounded value back into text. | One path covers every cell: the number's digits alone change, in place, grouped with the marks the number format function returns, and every character around them stays where the page put it. "up 12345 units" becomes "up 10,000 units"; "1 234 567" becomes "1,000,000". | | The write-back writes "up 10,000 units" for "up 12345 units". | |
++| write-back | The step that turns a rounded value back into text. | One path covers every cell: the number's text alone is rewritten, in place, grouped with the marks the number format function returns, and every character around it stays where the page put it. "up 12345 units" becomes "up 10,000 units"; "1 234 567" becomes "1,000,000". | | The write-back writes "up 10,000 units" for "up 12345 units". | |
+ | currency padding | The write-back rule for a number a currency sign or code touches: a result that keeps a fraction shows at least two decimals, and a whole result shows none. | Padding applies after rounding, so it changes only the zeros shown: "$0.101" becomes "$0.10" and "$4.80" becomes "$5". A number with a magnitude suffix, a percent, and a number with no sign of its own take no padding. It holds on every platform. | | Under currency padding, "$0.101" becomes "$0.10". | |
+ | bare year | A year from 1900 to 2099 that fills a whole line of a cell, apart from whitespace, superscript digits, and footnote markers. | The date reader reads a bare year when the cell's text is one bare year, or when every non-blank line of it is one: "2024" above "2025" holds two bare years. A year under a label line ("Units" above "2020"), beside a year outside the span ("2024" above "2100"), inside words ("FY 2024"), or in a range ("2024-2025") is no bare year. A bare year is a date, so it stays as written at the shipped defaults. | | "2024" is a bare year. | |
+ | number span | The part of a pure cell's text the write-back replaces: the text with its leading format marks and sign characters (a plus, a minus or dash, an opening bracket) and its trailing format marks (and a closing bracket) left out, around at most one final period, which stays too. "$ 1,234" has the number span "1,234", so the sign and its gap stay; "45%." has the number span "45", so the sign and the period stay. | | | The number span of "$ 1,234" is "1,234". | |
+@@ -100,7 +100,7 @@ Figures that describe what one lens does to one dataset. Each one is computed fr
+ | port number | The number after an IP address or a host name and a colon that stands for one service on that host: the 8080 in "example.com:8080". Not the extension's port, the interface under Parts of the extension. | A port number is part of the address, so it stays as written. | port (the number after an IP address) | | |
+ | identifier reader | The step that finds every identifier in a cell's text, and whether each fills the cell. | | | The identifier reader finds "416-555-1234" in "Call 416-555-1234 today". | |
+ | clock time | A time of day written as hours and minutes, seconds optional, with its AM/PM when it has one: "14:29", "3:45 PM", "14:29:30". | Every clock time follows the "times" switch, alone in a cell or inside words. A clock time with no AM/PM in a cell that holds one with AM/PM stays as written. A clock time followed by a decimal fraction ("Lap 3:43.13") or by a comma and three digits ("1:50,000") is not a time of day and stays as written. The number library holds the shape. | | | |
+-| masked range | A span of a cell's text whose numbers keep their digits while the cell's other numbers round: a markup range, text inside a pair of double quotes, an identifier shape, a superscript (text inside a `<sup>` or styled `vertical-align: super`), or a year with an era marker ("2898 AD"). | A number that overlaps a masked range, a date, or a time stays as written. The ladder builds one list of masked ranges for a cell and reads every date and time first, with two exceptions: it finds markup ranges and addresses before any date or time, and it reads dates and times with each superscript blanked. An ordinal suffix in a superscript ("1<sup>st</sup>") is part of its date. | | In "Call 416-555-1234 about 1,613,245 units", the phone number is a masked range. | |
++| masked range | A span of a cell's text whose numbers keep their digits while the cell's other numbers round: a markup range, text inside a pair of double quotes, an identifier shape, a superscript (text inside a `<sup>` or styled `vertical-align: super`), or a year with an era marker ("2898 AD"). | A number that overlaps a masked range, a date, or a time stays as written. The ladder builds one list of masked ranges for a cell and reads every date and time first, with two exceptions: it finds markup ranges and addresses before any date or time, and it reads dates and times with each non-ordinal superscript blanked. An ordinal suffix in a superscript ("1<sup>st</sup>") is part of its date. | | In "Call 416-555-1234 about 1,613,245 units", the phone number is a masked range. | |
+ | markup range | A span of a cell's text that its source marks as a link or as code. On a page: text inside an `<a>` or a `<code>` element of the cell. In markdown, as markdown draws it: a link or an image, `[text](target)` or `![text](target)`, target included; a reference link, `[text][label]`, `[text][]`, or `[text]`, label included, when the reply block defines its label as `[label]: target`; and a code span, text inside a pair of backtick runs of the same length. A backslash-escaped backtick or bracket is literal, and a code span binds before a link's brackets. | A markup range is a masked range; the masked range row holds the rule. | inline code | In "see [9,876,543](https://x.test) and 4,236,000", the link is a markup range, so 9,876,543 stays and 4,236,000 rounds. | `\binline code` |
+ | text piece | A run of plain text inside a cell with no HTML tag inside it. A cell may hold several: `<span>$</span><span>337.91</span>` holds two. | In the plugin, a `<br>` tag outside a markup range separates two text pieces. A stretch whose characters sit across the tag is a split value. | | `<span>$</span><span>337.91</span>` holds two text pieces. | |
+ | flat text | The join of a cell's text pieces in page order. A position in the flat text maps to exactly one text piece. | | | The flat text of `<span>$</span><span>337.91</span>` is "$337.91". | |
+@@ -247,7 +247,7 @@ Figures that describe what one lens does to one dataset. Each one is computed fr
+ | feedback mode | The number in the local configuration file that turns submits on: 0 off, 1 the menu submit and the sidebar submit, 2 those two and the placement checks. | A missing or unreadable file, or any other value, reads as 0. The service worker reads it on each use and holds no copy. At 0 the sidebar hides its capture section. | | At feedback mode 1, the right-click menu holds the menu submit. | |
+ | local configuration file | `chrome-extension/config.local.json`: a git-ignored file beside the manifest holding the feedback mode, the inbox repository, and the inbox token. | Only the service worker reads it, and it is never web-accessible. The [design document](design.md#feedback-mode) holds the rules. | | The product manager sets the feedback mode in the local configuration file and reloads the extension. | |
+ | redaction shape | The one list of the fields a capture can hold, each with one kind: a number, a boolean, one of a fixed list of words, a host, a class name the extension itself writes or reads, the extension's version, table settings, text that holds no page text, the remarks as typed, or redacted text. | A value outside its word list reads as "other". `chrome-extension/lib/dr-capture/redact.js` holds it. The header comment of `chrome-extension/lib/dr-capture/redact.js` holds when its version number goes up. | | The redaction function copies a new capture state field only when the redaction shape holds it. | |
+-| redacted text | Text with each word the page wrote replaced letter by letter, so it keeps a cell's length, its numbers, and its symbols, and holds no word but the listed words the classification ladder reads. | A letter becomes A when it is upper or title case and a otherwise, and a symbol that reads as a letter (a circled, parenthesized, squared, or regional-indicator letter, "™") counts as a letter. A combining mark, an invisible format character, a private-use, unassigned, or lone surrogate code point, and a Braille pattern become #. Every other character, a digit or a symbol, stays as written. These stay as written: a month name, a currency code or a currency sign written in letters, an era marker, the word "ISBN", or "localhost", when no letter touches it, the month name, "ISBN", and "localhost" in any case; the start of a web address ("http://", "https://", "www.", in any case) when no letter comes before it; an AM/PM, a magnitude suffix, or an ordinal suffix after a digit; an exponent's "E" between a number's digits; an ISO date-time's "T", and its "Z" after the clock time; the final "X" of an ISBN-10 after its nine digits, in either case; the letter of a base prefix in a number of that base ("0x1E5"); the range word "to" between two numbers, each with the marks and the currency sign or code it carries, up to six marks on a side; and the quarter's "Q" before its digit, in either case. Long text is cut, with the full length beside it. | | The redacted text of "Paid $1,234 on March 4" is "Aaaa $1,234 aa March 4". | |
++| redacted text | Text with each word the page wrote replaced letter by letter, so it keeps a cell's length, its numbers, and its symbols, and holds no word but the listed words the classification ladder reads. | A letter becomes A when it is upper or title case and a otherwise, and a symbol that reads as a letter (a circled, parenthesized, squared, or regional-indicator letter, "™") counts as a letter. A combining mark, an invisible format character, a private-use, unassigned, or lone surrogate code point, and a Braille pattern become #. Every other character, a digit or a symbol, stays as written. These stay as written: a month name, a currency code or a currency sign written in letters, an era marker, the word "ISBN", or "localhost", when no letter touches it, the month name, "ISBN", and "localhost" in any case; the start of a web address ("http://", "https://", "www.", in any case) when no letter comes before it; an AM/PM, a magnitude suffix, or an ordinal suffix after a digit; an exponent's "E" or "e" between a number's digits; an ISO date-time's "T", and its "Z" after the clock time; the final "X" of an ISBN-10 after its nine digits, in either case; the letter of a base prefix in a number of that base ("0x1E5"); the range word "to" between two numbers, each with the marks and the currency sign or code it carries, up to six marks on a side; and the quarter's "Q" before its digit, in either case. Long text is cut, with the full length beside it. | | The redacted text of "Paid $1,234 on March 4" is "Aaaa $1,234 aa March 4". | |
+ | redacted seed | The subject's markup in a capture, rebuilt by a bounded walk and never copied, so a synthetic regression fixture can be built from it: a list of elements and text pieces in document order, each with the index of its parent. | It keeps only the tags, attributes, and classes the redaction shape lists, and each text as redacted text. Each element and text piece leaves out a field with no value; a field elsewhere in a capture that has no value holds null. The [design document](design.md#feedback-mode) holds its limits. | | The redacted seed of a native table holds one element for each tag in it. | |
+ | inbox | The private repository, named in the local configuration file, where the service worker writes each capture. | The rule "The service worker writes each capture to the inbox as one file, in one call" in the [design document](design.md#feedback-mode) holds where each file goes. | | Each submit adds one file to the inbox. | |
+ | submit | To send one capture to the inbox. | Three triggers start one: the menu submit, the sidebar submit, and a placement fault. The service worker requests the capture from the tab and writes it to the inbox in one call, with no retry. The rule "The service worker writes each capture to the inbox as one file, in one call" in the [design document](design.md#feedback-mode) holds the log rows. | | The product manager submits a capture of a misplaced table pillbox. | |
+diff --git a/js/round_dynamic.js b/js/round_dynamic.js
+index 12be28d..3a866a3 100644
+--- a/js/round_dynamic.js
++++ b/js/round_dynamic.js
+@@ -1628,7 +1628,7 @@ function dateTimeStretches({ isoPairs, dates, times }, options) {
+  * The cell's masked ranges, with the spans of its dates and times: one list,
+  * so a new kind of text whose numbers stay as written is one more source
+  * here, and classifyCell holds every number that overlaps an entry. The
+- * identifier scan reads the text without its superscripts (see classifyCell).
++ * identifier reader reads the text without its non-ordinal superscripts (see classifyCell).
+  */
+ function maskedRanges(text, textWithoutSuperscripts, superscriptRanges, markupRanges, dateTimeSpans) {
+   return [
+@@ -1644,9 +1644,9 @@ function maskedRanges(text, textWithoutSuperscripts, superscriptRanges, markupRa
+ /**
+  * The numbers of a cell that holds no date or time, read through the
+  * whole-cell shapes first. A cell that is one number (a pure cell, a
+- * bracketed number, or a unit number) gives one match over its digits alone,
+- * so the write-back leaves a sign, a bracket, a currency sign, a percent
+- * sign, a suffix, or a currency code where the page put it.
++ * bracketed number, or a unit number) gives one match over the number's own
++ * text, so the write-back leaves a sign, a bracket, a currency sign, a
++ * percent sign, a magnitude suffix, or a currency code where the page put it.
+  */
+ function readNumberCell({ text, trimmedText, hasSuperscript, digitsSpanPieces }) {
+   // In a cell with a superscript, the classified text holds the base and
+@@ -1673,19 +1673,22 @@ function readNumberCell({ text, trimmedText, hasSuperscript, digitsSpanPieces })
+ }
+ 
+ // True when the match overlaps a masked range. An identifier range is tested
+-// against the match's digits up to its first "E" only. A match holds an "E"
+-// only when toNumber reads the whole cell as one number: in scientific
+-// notation ("1.2E+05", "1.2E−05") the "E" starts the exponent, which is part
+-// of the number, though the identifier scan reads "05" as a leading-zero
+-// identifier. Among words and in a cell with a superscript,
+-// extractNumbersInText takes "1.2" and "05" as two numbers, so there "05"
+-// stays an identifier. Every other masked range (a link over the exponent
+-// digits, a superscript) is tested against the whole match.
++// against the match's digits up to its first "E" or "e" only. A match holds an
++// "E" or "e" only when toNumber reads the whole cell as one number: in
++// scientific notation ("1.2E+05", "1.2E−05", "1.2e+05") the "E" or "e" starts
++// the exponent, which is part of the number, though the identifier reader
++// reads "05" as a leading-zero identifier. Among words and in a cell with a
++// superscript, extractNumbersInText takes "1.2" and "05" as two numbers, so
++// there "05" stays an identifier. Every other masked range (a link over the
++// exponent digits, a superscript) is tested against the whole match.
+ function isMasked(masked, match) {
+   const end = match.index + match.numStr.length;
+   const exponentAt = match.numStr.search(/[eE]/);
+   const digitsEnd = exponentAt === -1 ? end : match.index + exponentAt;
+-  return masked.some((range) => overlapsMaskedRange([range], match.index, range.isIdentifier ? digitsEnd : end));
++  return masked.some((range) => {
++    const matchEnd = range.isIdentifier ? digitsEnd : end;
++    return match.index < range.end && matchEnd > range.start;
++  });
+ }
+ 
+ function numberStretch(match, takesPadding) {
+@@ -1723,8 +1726,8 @@ function classifyCell(input, options) {
+   if (isWholeCellQuoted(trimmedText)) return { stretches: [] };
+ 
+   // The address, date, time, and identifier readers read the text with each
+-  // superscript span blanked, so a footnote marker right after a value
+-  // ("2024-01-15<sup>2</sup>", "18:30<sup>2</sup>",
++  // non-ordinal superscript span blanked, so a footnote marker right after a
++  // value ("2024-01-15<sup>2</sup>", "18:30<sup>2</sup>",
+   // "416-555-1234<sup>1</sup>") never joins its digits. A superscript ordinal
+   // suffix ("January 1<sup>st</sup>, 2024") is part of its date and stays.
+   const nonOrdinalSuperscripts = superscriptRanges.filter((r) => !isOrdinalSuffix(text.slice(r.start, r.end)));

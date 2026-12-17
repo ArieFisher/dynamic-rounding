@@ -1,0 +1,86 @@
+diff --git a/chrome-extension/core/ladder.js b/chrome-extension/core/ladder.js
+index bcf6761..2068330 100644
+--- a/chrome-extension/core/ladder.js
++++ b/chrome-extension/core/ladder.js
+@@ -223,6 +223,7 @@ function classifyCell(input, options) {
+   // ("https://example.com/2020-07-21/post"), and a changed date or time breaks
+   // the address, so the dates and times inside one are held like those inside
+   // a link. Its numbers stay as written through the identifier masked ranges.
++  // Documents point to this comment.
+   const addressRanges = getAddressRanges(textWithoutSuperscripts);
+   const read = readDatesAndTimesHoldingRanges(textWithoutSuperscripts, [...markupRanges, ...addressRanges]);
+   const dateTimeSpans = valuesRead(read);
+diff --git a/chrome-extension/tests/ladder-tests.js b/chrome-extension/tests/ladder-tests.js
+index 19fab78..9098411 100644
+--- a/chrome-extension/tests/ladder-tests.js
++++ b/chrome-extension/tests/ladder-tests.js
+@@ -554,7 +554,7 @@ const bracketOpts = Object.assign({}, DR_DEFAULTS, {
+ })();
+ 
+ (function plainNumberKeepsItsSign() {
+-  eq('bracketed: "1,234" holds one number stretch with the value 1234',
++  eq('plain number: "1,234" holds one number stretch with the value 1234',
+     classifyAt('1,234', bracketOpts).stretches,
+     [expectedNumberStretch(0, '1,234', 1234)]);
+ })();
+diff --git a/claude-code-plugin/hooks/library.js b/claude-code-plugin/hooks/library.js
+index 5d0f653..971105e 100644
+--- a/claude-code-plugin/hooks/library.js
++++ b/claude-code-plugin/hooks/library.js
+@@ -1727,6 +1727,7 @@ function classifyCell(input, options) {
+   // ("https://example.com/2020-07-21/post"), and a changed date or time breaks
+   // the address, so the dates and times inside one are held like those inside
+   // a link. Its numbers stay as written through the identifier masked ranges.
++  // Documents point to this comment.
+   const addressRanges = getAddressRanges(textWithoutSuperscripts);
+   const read = readDatesAndTimesHoldingRanges(textWithoutSuperscripts, [...markupRanges, ...addressRanges]);
+   const dateTimeSpans = valuesRead(read);
+diff --git a/docs/code-reasons.md b/docs/code-reasons.md
+index 3a0666c..5ccdb0e 100644
+--- a/docs/code-reasons.md
++++ b/docs/code-reasons.md
+@@ -156,6 +156,19 @@ later capture. docs/design.md ("Every user action targets the active
+ table") holds why tables carry no identifier across contexts.
+ ~~~
+ 
++## `chrome-extension/core/ladder.js`
++
++### The comment above `addressRanges`
++
++Pointed to from: `docs/design.md`.
++
++~~~text
++An address may hold a date or a time in its path or query
++("https://example.com/2020-07-21/post"), and a changed date or time breaks
++the address, so the dates and times inside one are held like those inside
++a link. Its numbers stay as written through the identifier masked ranges.
++~~~
++
+ ## `chrome-extension/lib/dr-capture/redact.js`
+ 
+ ### The header comment
+diff --git a/docs/design.md b/docs/design.md
+index 0fbcf60..b65f1b8 100644
+--- a/docs/design.md
++++ b/docs/design.md
+@@ -51,7 +51,7 @@ The extension's core folder holds the shared library files: the core and the wri
+ ## Reading a cell
+ 
+ - **One classification ladder reads every text cell in the extension, the plugin, and Sheets.** Python's own string reading is a refactor target, under [How the code is shared](#how-the-code-is-shared). Why: two readers of one cell would drift apart.
+-- **Every number, date, and time in a cell takes its own rule and switch.** The ladder reads each date and time before the numbers, so a number never takes a date's or a time's digits, and every value held back holds only its own characters. A markup range and an address each hold every value inside them, and an impossible date or time, a switch turned off, and a currency or percent sign that touches a number's digits while that sign's switch is off each hold one value; the cell's other values still change. Only the range expression, the exclusions (the first row and the first column), a quoted cell, and an identifier shape that fills the cell hold a whole cell. An address holds the dates and times inside it wherever it sits in the cell, because a date in its path or query is part of the address. Why: a cell that holds a date beside an amount reads as two facts, and no product reason ties the amount to the date's switch.
++- **Every number, date, and time in a cell takes its own rule and switch.** The ladder reads each date and time before the numbers, so a number never takes a date's or a time's digits, and every value held back holds only its own characters. A markup range and an address each hold every value inside them, and an impossible date or time, a switch turned off, and a currency or percent sign that touches a number's digits while that sign's switch is off each hold one value; the cell's other values still change. Only the range expression, the exclusions (the first row and the first column), a quoted cell, and an identifier shape that fills the cell hold a whole cell. An address holds the dates and times inside it wherever it sits in the cell; the comment above `addressRanges` in `chrome-extension/core/ladder.js` holds the reason. Why: a cell that holds a date beside an amount reads as two facts, and no product reason ties the amount to the date's switch.
+ - **When a reading is in doubt, the text stays as written.** An identifier shape, a split value, an impossible date, an impossible time, an ambiguous date the column post-pass cannot settle, and a number the number shape test rejects, such as "13,63", all stay as written. Why: a reader loses a little time on an unrounded number, and a reader misreads a wrongly rounded one.
+ - **One number format function holds the marks.** It returns a comma and a dot, US style, and both the number shape test and the write-back read it. Why: the code that reads a number and the code that writes it then use the same marks.
+ 
+diff --git a/js/round_dynamic.js b/js/round_dynamic.js
+index 12be28d..bc13e73 100644
+--- a/js/round_dynamic.js
++++ b/js/round_dynamic.js
+@@ -1733,6 +1733,7 @@ function classifyCell(input, options) {
+   // ("https://example.com/2020-07-21/post"), and a changed date or time breaks
+   // the address, so the dates and times inside one are held like those inside
+   // a link. Its numbers stay as written through the identifier masked ranges.
++  // Documents point to this comment.
+   const addressRanges = getAddressRanges(textWithoutSuperscripts);
+   const read = readDatesAndTimesHoldingRanges(textWithoutSuperscripts, [...markupRanges, ...addressRanges]);
+   const dateTimeSpans = valuesRead(read);
