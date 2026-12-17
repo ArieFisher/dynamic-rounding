@@ -1,0 +1,82 @@
+diff --git a/chrome-extension/core/ladder.js b/chrome-extension/core/ladder.js
+index bcf6761..9b7e344 100644
+--- a/chrome-extension/core/ladder.js
++++ b/chrome-extension/core/ladder.js
+@@ -141,8 +141,7 @@ function maskedRanges(text, textWithoutSuperscripts, superscriptRanges, markupRa
+ function readNumberCell({ text, trimmedText, hasSuperscript, digitsSpanPieces }) {
+   // In a cell with a superscript, the classified text holds the base and
+   // exponent digits joined ("10<sup>12</sup>" reads "1012"), which is not the
+-  // text the page shows. So no whole-cell shape is tested against it, and
+-  // classifyCell masks each superscript span.
++  // text the page shows.
+   if (hasSuperscript) return extractNumbersInText(text);
+ 
+   // An identifier is not a quantity, so the whole cell stays as written.
+@@ -185,7 +184,7 @@ function numberStretch(match, takesPadding) {
+ 
+ /**
+  * The cell's classification: { stretches }, the cell's stretches in text
+- * order, each with its start and end in text:
++ * order, each with its start and end in the classified text:
+  *
+  *   { kind: 'number', start, end, num, and takesPadding: true when the
+  *     number takes currency padding (takesCurrencyPadding) }
+diff --git a/chrome-extension/tests/ladder-tests.js b/chrome-extension/tests/ladder-tests.js
+index 19fab78..ba7d330 100644
+--- a/chrome-extension/tests/ladder-tests.js
++++ b/chrome-extension/tests/ladder-tests.js
+@@ -232,7 +232,7 @@
+   eq('stretch positions: "  14:29" holds one time stretch at 2 to 7',
+     classifyAt('  14:29', dateTimeOpts).stretches.map((s) => [s.kind, s.start, s.end]),
+     [['time', 2, 7]]);
+-  eq('stretch positions: " 14:29 " holds one time stretch over "14:29", the trimmed text',
++  eq('stretch positions: " 14:29 " holds one time stretch over "14:29"',
+     stretchTexts(' 14:29 ', classifyAt(' 14:29 ', dateTimeOpts)), ['14:29']);
+   eq('stretch positions: "  03/04/2020" holds one date stretch whose two number cuts sit after the leading spaces',
+     classifyAt('  03/04/2020', LADDER_OPTS).stretches.map((s) => [s.kind, s.start, s.end, s.n1Cut, s.n2Cut]),
+diff --git a/claude-code-plugin/hooks/library.js b/claude-code-plugin/hooks/library.js
+index 5d0f653..e650ad9 100644
+--- a/claude-code-plugin/hooks/library.js
++++ b/claude-code-plugin/hooks/library.js
+@@ -1645,8 +1645,7 @@ function maskedRanges(text, textWithoutSuperscripts, superscriptRanges, markupRa
+ function readNumberCell({ text, trimmedText, hasSuperscript, digitsSpanPieces }) {
+   // In a cell with a superscript, the classified text holds the base and
+   // exponent digits joined ("10<sup>12</sup>" reads "1012"), which is not the
+-  // text the page shows. So no whole-cell shape is tested against it, and
+-  // classifyCell masks each superscript span.
++  // text the page shows.
+   if (hasSuperscript) return extractNumbersInText(text);
+ 
+   // An identifier is not a quantity, so the whole cell stays as written.
+@@ -1689,7 +1688,7 @@ function numberStretch(match, takesPadding) {
+ 
+ /**
+  * The cell's classification: { stretches }, the cell's stretches in text
+- * order, each with its start and end in text:
++ * order, each with its start and end in the classified text:
+  *
+  *   { kind: 'number', start, end, num, and takesPadding: true when the
+  *     number takes currency padding (takesCurrencyPadding) }
+diff --git a/js/round_dynamic.js b/js/round_dynamic.js
+index 12be28d..005d505 100644
+--- a/js/round_dynamic.js
++++ b/js/round_dynamic.js
+@@ -1651,8 +1651,7 @@ function maskedRanges(text, textWithoutSuperscripts, superscriptRanges, markupRa
+ function readNumberCell({ text, trimmedText, hasSuperscript, digitsSpanPieces }) {
+   // In a cell with a superscript, the classified text holds the base and
+   // exponent digits joined ("10<sup>12</sup>" reads "1012"), which is not the
+-  // text the page shows. So no whole-cell shape is tested against it, and
+-  // classifyCell masks each superscript span.
++  // text the page shows.
+   if (hasSuperscript) return extractNumbersInText(text);
+ 
+   // An identifier is not a quantity, so the whole cell stays as written.
+@@ -1695,7 +1694,7 @@ function numberStretch(match, takesPadding) {
+ 
+ /**
+  * The cell's classification: { stretches }, the cell's stretches in text
+- * order, each with its start and end in text:
++ * order, each with its start and end in the classified text:
+  *
+  *   { kind: 'number', start, end, num, and takesPadding: true when the
+  *     number takes currency padding (takesCurrencyPadding) }

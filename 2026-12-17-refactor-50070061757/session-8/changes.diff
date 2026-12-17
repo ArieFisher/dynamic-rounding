@@ -1,0 +1,138 @@
+diff --git a/chrome-extension/core/ladder.js b/chrome-extension/core/ladder.js
+index bcf6761..12b9531 100644
+--- a/chrome-extension/core/ladder.js
++++ b/chrome-extension/core/ladder.js
+@@ -92,9 +92,9 @@ function readDatesAndTimesHoldingRanges(text, heldRanges) {
+  * with no AM/PM in a cell that holds a clock time with one ("12:45" in
+  * "12:45 - 1:30 PM") are held. A held clock time with an AM/PM still counts
+  * for that last rule.
+- * When an ISO date-time's date changes and its time is held, the date stretch
+- * covers the separator too, and its separator field holds the separator's
+- * span, so the table step writes a space in its place.
++ * When an ISO date-time's date changes and its time takes no stretch, the
++ * date stretch covers the separator too, and its separator field holds the
++ * separator's span, so the table step writes a space in its place.
+  */
+ function dateTimeStretches({ isoPairs, dates, times }, options) {
+   const isDateChanged = (d) => options.simplifyDates && !d.isHeld && !d.impossible;
+@@ -118,7 +118,8 @@ function dateTimeStretches({ isoPairs, dates, times }, options) {
+  * The cell's masked ranges, with the spans of its dates and times: one list,
+  * so a new kind of text whose numbers stay as written is one more source
+  * here, and classifyCell holds every number that overlaps an entry. The
+- * identifier scan reads the text without its superscripts (see classifyCell).
++ * identifier scan reads the text without its non-ordinal superscripts (see
++ * classifyCell).
+  */
+ function maskedRanges(text, textWithoutSuperscripts, superscriptRanges, markupRanges, dateTimeSpans) {
+   return [
+@@ -175,7 +176,8 @@ function isMasked(masked, match) {
+   const end = match.index + match.numStr.length;
+   const exponentAt = match.numStr.search(/[eE]/);
+   const digitsEnd = exponentAt === -1 ? end : match.index + exponentAt;
+-  return masked.some((range) => overlapsMaskedRange([range], match.index, range.isIdentifier ? digitsEnd : end));
++  const matchEnd = range => range.isIdentifier ? digitsEnd : end;
++  return masked.some((range) => match.index < range.end && matchEnd(range) > range.start);
+ }
+ 
+ function numberStretch(match, takesPadding) {
+@@ -185,7 +187,7 @@ function numberStretch(match, takesPadding) {
+ 
+ /**
+  * The cell's classification: { stretches }, the cell's stretches in text
+- * order, each with its start and end in text:
++ * order, each with its start and end in the classified text:
+  *
+  *   { kind: 'number', start, end, num, and takesPadding: true when the
+  *     number takes currency padding (takesCurrencyPadding) }
+diff --git a/claude-code-plugin/hooks/library.js b/claude-code-plugin/hooks/library.js
+index 5d0f653..fe54471 100644
+--- a/claude-code-plugin/hooks/library.js
++++ b/claude-code-plugin/hooks/library.js
+@@ -1596,9 +1596,9 @@ function readDatesAndTimesHoldingRanges(text, heldRanges) {
+  * with no AM/PM in a cell that holds a clock time with one ("12:45" in
+  * "12:45 - 1:30 PM") are held. A held clock time with an AM/PM still counts
+  * for that last rule.
+- * When an ISO date-time's date changes and its time is held, the date stretch
+- * covers the separator too, and its separator field holds the separator's
+- * span, so the table step writes a space in its place.
++ * When an ISO date-time's date changes and its time takes no stretch, the
++ * date stretch covers the separator too, and its separator field holds the
++ * separator's span, so the table step writes a space in its place.
+  */
+ function dateTimeStretches({ isoPairs, dates, times }, options) {
+   const isDateChanged = (d) => options.simplifyDates && !d.isHeld && !d.impossible;
+@@ -1622,7 +1622,8 @@ function dateTimeStretches({ isoPairs, dates, times }, options) {
+  * The cell's masked ranges, with the spans of its dates and times: one list,
+  * so a new kind of text whose numbers stay as written is one more source
+  * here, and classifyCell holds every number that overlaps an entry. The
+- * identifier scan reads the text without its superscripts (see classifyCell).
++ * identifier scan reads the text without its non-ordinal superscripts (see
++ * classifyCell).
+  */
+ function maskedRanges(text, textWithoutSuperscripts, superscriptRanges, markupRanges, dateTimeSpans) {
+   return [
+@@ -1679,7 +1680,8 @@ function isMasked(masked, match) {
+   const end = match.index + match.numStr.length;
+   const exponentAt = match.numStr.search(/[eE]/);
+   const digitsEnd = exponentAt === -1 ? end : match.index + exponentAt;
+-  return masked.some((range) => overlapsMaskedRange([range], match.index, range.isIdentifier ? digitsEnd : end));
++  const matchEnd = range => range.isIdentifier ? digitsEnd : end;
++  return masked.some((range) => match.index < range.end && matchEnd(range) > range.start);
+ }
+ 
+ function numberStretch(match, takesPadding) {
+@@ -1689,7 +1691,7 @@ function numberStretch(match, takesPadding) {
+ 
+ /**
+  * The cell's classification: { stretches }, the cell's stretches in text
+- * order, each with its start and end in text:
++ * order, each with its start and end in the classified text:
+  *
+  *   { kind: 'number', start, end, num, and takesPadding: true when the
+  *     number takes currency padding (takesCurrencyPadding) }
+diff --git a/js/round_dynamic.js b/js/round_dynamic.js
+index 12be28d..c88f658 100644
+--- a/js/round_dynamic.js
++++ b/js/round_dynamic.js
+@@ -1602,9 +1602,9 @@ function readDatesAndTimesHoldingRanges(text, heldRanges) {
+  * with no AM/PM in a cell that holds a clock time with one ("12:45" in
+  * "12:45 - 1:30 PM") are held. A held clock time with an AM/PM still counts
+  * for that last rule.
+- * When an ISO date-time's date changes and its time is held, the date stretch
+- * covers the separator too, and its separator field holds the separator's
+- * span, so the table step writes a space in its place.
++ * When an ISO date-time's date changes and its time takes no stretch, the
++ * date stretch covers the separator too, and its separator field holds the
++ * separator's span, so the table step writes a space in its place.
+  */
+ function dateTimeStretches({ isoPairs, dates, times }, options) {
+   const isDateChanged = (d) => options.simplifyDates && !d.isHeld && !d.impossible;
+@@ -1628,7 +1628,8 @@ function dateTimeStretches({ isoPairs, dates, times }, options) {
+  * The cell's masked ranges, with the spans of its dates and times: one list,
+  * so a new kind of text whose numbers stay as written is one more source
+  * here, and classifyCell holds every number that overlaps an entry. The
+- * identifier scan reads the text without its superscripts (see classifyCell).
++ * identifier scan reads the text without its non-ordinal superscripts (see
++ * classifyCell).
+  */
+ function maskedRanges(text, textWithoutSuperscripts, superscriptRanges, markupRanges, dateTimeSpans) {
+   return [
+@@ -1685,7 +1686,8 @@ function isMasked(masked, match) {
+   const end = match.index + match.numStr.length;
+   const exponentAt = match.numStr.search(/[eE]/);
+   const digitsEnd = exponentAt === -1 ? end : match.index + exponentAt;
+-  return masked.some((range) => overlapsMaskedRange([range], match.index, range.isIdentifier ? digitsEnd : end));
++  const matchEnd = range => range.isIdentifier ? digitsEnd : end;
++  return masked.some((range) => match.index < range.end && matchEnd(range) > range.start);
+ }
+ 
+ function numberStretch(match, takesPadding) {
+@@ -1695,7 +1697,7 @@ function numberStretch(match, takesPadding) {
+ 
+ /**
+  * The cell's classification: { stretches }, the cell's stretches in text
+- * order, each with its start and end in text:
++ * order, each with its start and end in the classified text:
+  *
+  *   { kind: 'number', start, end, num, and takesPadding: true when the
+  *     number takes currency padding (takesCurrencyPadding) }

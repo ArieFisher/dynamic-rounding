@@ -1,0 +1,75 @@
+diff --git a/chrome-extension/core/ladder.js b/chrome-extension/core/ladder.js
+index bcf6761..8763058 100644
+--- a/chrome-extension/core/ladder.js
++++ b/chrome-extension/core/ladder.js
+@@ -175,7 +175,7 @@ function isMasked(masked, match) {
+   const end = match.index + match.numStr.length;
+   const exponentAt = match.numStr.search(/[eE]/);
+   const digitsEnd = exponentAt === -1 ? end : match.index + exponentAt;
+-  return masked.some((range) => overlapsMaskedRange([range], match.index, range.isIdentifier ? digitsEnd : end));
++  return masked.some((range) => match.index < range.end && (range.isIdentifier ? digitsEnd : end) > range.start);
+ }
+ 
+ function numberStretch(match, takesPadding) {
+@@ -208,9 +208,8 @@ function classifyCell(input, options) {
+   } = input;
+   const trimmedText = text.trim();
+ 
+-  if (!isInRanges(rowIndex, columnIndex, ranges)) return { stretches: [] };
+-  if (getExclusionReason(columnIndex, options, rowIndex)) return { stretches: [] };
+-  if (isWholeCellQuoted(trimmedText)) return { stretches: [] };
++  if (!isInRanges(rowIndex, columnIndex, ranges) || getExclusionReason(columnIndex, options, rowIndex) ||
++    isWholeCellQuoted(trimmedText)) return { stretches: [] };
+ 
+   // The address, date, time, and identifier readers read the text with each
+   // superscript span blanked, so a footnote marker right after a value
+diff --git a/claude-code-plugin/hooks/library.js b/claude-code-plugin/hooks/library.js
+index 5d0f653..7da651a 100644
+--- a/claude-code-plugin/hooks/library.js
++++ b/claude-code-plugin/hooks/library.js
+@@ -1679,7 +1679,7 @@ function isMasked(masked, match) {
+   const end = match.index + match.numStr.length;
+   const exponentAt = match.numStr.search(/[eE]/);
+   const digitsEnd = exponentAt === -1 ? end : match.index + exponentAt;
+-  return masked.some((range) => overlapsMaskedRange([range], match.index, range.isIdentifier ? digitsEnd : end));
++  return masked.some((range) => match.index < range.end && (range.isIdentifier ? digitsEnd : end) > range.start);
+ }
+ 
+ function numberStretch(match, takesPadding) {
+@@ -1712,9 +1712,8 @@ function classifyCell(input, options) {
+   } = input;
+   const trimmedText = text.trim();
+ 
+-  if (!isInRanges(rowIndex, columnIndex, ranges)) return { stretches: [] };
+-  if (getExclusionReason(columnIndex, options, rowIndex)) return { stretches: [] };
+-  if (isWholeCellQuoted(trimmedText)) return { stretches: [] };
++  if (!isInRanges(rowIndex, columnIndex, ranges) || getExclusionReason(columnIndex, options, rowIndex) ||
++    isWholeCellQuoted(trimmedText)) return { stretches: [] };
+ 
+   // The address, date, time, and identifier readers read the text with each
+   // superscript span blanked, so a footnote marker right after a value
+diff --git a/js/round_dynamic.js b/js/round_dynamic.js
+index 12be28d..d29bf1b 100644
+--- a/js/round_dynamic.js
++++ b/js/round_dynamic.js
+@@ -1685,7 +1685,7 @@ function isMasked(masked, match) {
+   const end = match.index + match.numStr.length;
+   const exponentAt = match.numStr.search(/[eE]/);
+   const digitsEnd = exponentAt === -1 ? end : match.index + exponentAt;
+-  return masked.some((range) => overlapsMaskedRange([range], match.index, range.isIdentifier ? digitsEnd : end));
++  return masked.some((range) => match.index < range.end && (range.isIdentifier ? digitsEnd : end) > range.start);
+ }
+ 
+ function numberStretch(match, takesPadding) {
+@@ -1718,9 +1718,8 @@ function classifyCell(input, options) {
+   } = input;
+   const trimmedText = text.trim();
+ 
+-  if (!isInRanges(rowIndex, columnIndex, ranges)) return { stretches: [] };
+-  if (getExclusionReason(columnIndex, options, rowIndex)) return { stretches: [] };
+-  if (isWholeCellQuoted(trimmedText)) return { stretches: [] };
++  if (!isInRanges(rowIndex, columnIndex, ranges) || getExclusionReason(columnIndex, options, rowIndex) ||
++    isWholeCellQuoted(trimmedText)) return { stretches: [] };
+ 
+   // The address, date, time, and identifier readers read the text with each
+   // superscript span blanked, so a footnote marker right after a value
