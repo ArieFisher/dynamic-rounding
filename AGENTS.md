@@ -292,7 +292,7 @@ Never assert how a third-party platform behaves (Google Sheets, Chrome, Claude C
 ### Shell commands
 
 - Use absolute paths in place of `cd`. Never combine `cd` with output redirection; the hooks and the plugin that run `scripts/command-guard.sh` block such a command.
-- Run each read-only inspection as its own command, not joined with `;`, `&&`, `|`, or `$(…)`.
+- Run each read-only inspection as its own command, not joined with `;`, `&&`, or `$(…)`. A pipe is allowed when one command processes another's output.
 - Write a commit message to a file and run `git commit -F <file>`; no heredoc and no multi-line `-m`.
 - Inspect JSON and text with `jq`, `grep`, `rg`, `sed`, `sort`, `uniq`, `comm`, `cut`, `wc`, and `find` before writing a Python one-liner.
 
