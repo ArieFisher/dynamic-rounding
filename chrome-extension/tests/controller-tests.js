@@ -1481,6 +1481,11 @@ function issue328SettingsOf(table) {
   });
 })();
 
+// The settings of the database query grid after it registers fresh with a
+// fourth column: the shipped defaults, with the starting lens the lens choice
+// sets on the grid's values.
+const DQ_FRESH_SETTINGS = Object.assign({}, DR_DEFAULTS, { offsetTop: -0.25, offsetOther: -0.25 });
+
 // The redraw read runs the shape check before it answers, so a table the page
 // gave a new column registers fresh and the answer reads the fresh entry. On
 // this grid the fresh registration lands on the same element, so the fresh
@@ -1503,8 +1508,8 @@ function issue328SettingsOf(table) {
     eq('redraw read: a changed shape registers fresh and leaves the fresh table active',
       [fresh === grid.scrollPaneEl, (DR_MODEL.getTableFingerprint(grid.scrollPaneEl) || {}).columnCount],
       [true, 4]);
-    eq('redraw read: the answer holds the fresh entry\'s settings, the shipped defaults',
-      answer && answer.settings, Object.assign({}, DR_DEFAULTS));
+    eq('redraw read: the answer holds the fresh entry\'s settings, the shipped defaults at its starting lens',
+      answer && answer.settings, DQ_FRESH_SETTINGS);
     eq('redraw read: the shape change sends the table switch to the sidebar',
       sent.some((m) => m.topic === 'state:tableSwitched'), true);
 
@@ -1537,8 +1542,8 @@ function issue328SettingsOf(table) {
   });
 })();
 
-// A shape change registers a new table. It holds no settings, so it reads the
-// shipped defaults, and it shows the page's original values, the same as a table
+// A shape change registers a new table. It reads the shipped defaults at its
+// starting lens, and it shows the page's original values, the same as a table
 // found on page load. Nothing from the replaced table's settings reaches it.
 (function issue328_aShapeChangeRegistersANewTableUnderTheDefaults() {
   runPressFixture(({ writes, resetWrites }) => {
@@ -1556,8 +1561,8 @@ function issue328SettingsOf(table) {
 
     eq('per-table settings: the shape change registers a fresh table (precondition)',
       outcome && outcome.switched, true);
-    eq('per-table settings: the fresh table reads the shipped defaults',
-      fresh && DR_MODEL.getTableSettings(fresh), Object.assign({}, DR_DEFAULTS));
+    eq('per-table settings: the fresh table reads the shipped defaults at its starting lens',
+      fresh && DR_MODEL.getTableSettings(fresh), DQ_FRESH_SETTINGS);
     eq('per-table settings: the fresh table shows the original',
       fresh && showsSimplified(fresh), false);
     eq('per-table settings: the shape change writes no table\'s settings',
@@ -2175,7 +2180,7 @@ function issue328SettingsOf(table) {
 })();
 
 // --- A press on a table whose shape changed presses a new table: the press
-// turns it on under the shipped defaults, and nothing from the replaced
+// turns it on under the shipped defaults at its starting lens, and nothing from the replaced
 // table's settings reaches it. The press still applies once. ---
 
 (function shapeFingerprint_aShapeChangeOnAPressUsesTheDefaults() {
@@ -2196,16 +2201,16 @@ function issue328SettingsOf(table) {
     eq('fingerprint move: beside the press\'s settings change row, the shape change writes one row and no unregister row',
       rows.filter((text) => !/settings change/.test(text)),
       ['Dynamic Rounding: shape change · result: registered']);
-    eq('fingerprint move: the fresh table holds the shipped defaults with the press\'s on',
-      fresh && DR_MODEL.getTableSettings(fresh), Object.assign({}, DR_DEFAULTS, { enabled: true }));
+    eq('fingerprint move: the fresh table holds the shipped defaults at its starting lens with the press\'s on',
+      fresh && DR_MODEL.getTableSettings(fresh), Object.assign({}, DQ_FRESH_SETTINGS, { enabled: true }));
     eq('fingerprint move: a shape change still runs exactly one apply',
       sent.filter((m) => m.topic === 'state:rangeOk' || m.topic === 'state:rangeError').length, 1);
     eq('fingerprint move: a shape change publishes the table switch once',
       sent.filter((m) => m.topic === 'state:tableSwitched').length, 1);
     const notices = sent.filter((m) => m.topic === 'state:settingsChanged');
-    eq('fingerprint move: the press sends the one settings notice, holding its on under the defaults',
+    eq('fingerprint move: the press sends the one settings notice, holding its on under the defaults at its starting lens',
       notices.map((m) => [m.source, m.settings.enabled, m.settings.offsetTop, m.settings.rangeExpr]),
-      [['page', true, DR_DEFAULTS.offsetTop, '']]);
+      [['page', true, DQ_FRESH_SETTINGS.offsetTop, '']]);
 
     if (fresh) forgetRegisteredTable(fresh);
   });
