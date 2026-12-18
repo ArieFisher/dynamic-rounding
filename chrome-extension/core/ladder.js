@@ -207,7 +207,7 @@ function classifyCell(input, options) {
   const trimmedText = text.trim();
 
   if (!isInRanges(rowIndex, columnIndex, ranges)) return { stretches: [] };
-  if (isExcluded(columnIndex, options, rowIndex)) return { stretches: [] };
+  if (isExcluded(rowIndex, columnIndex, options)) return { stretches: [] };
   if (isWholeCellQuoted(trimmedText)) return { stretches: [] };
 
   // The identifier reader, for addresses and for identifiers, and the date
