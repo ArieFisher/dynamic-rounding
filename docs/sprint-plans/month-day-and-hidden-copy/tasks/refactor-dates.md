@@ -1,0 +1,14 @@
+---
+id: refactor-dates
+branch_prefix: refactor
+plan_version: 1
+---
+
+## Goal
+
+The refactor skill has run in `full` mode on `chrome-extension/core/dates.js`, as "How a refactor task runs the refactor skill" in `sprint.md` states, and the pull request holds every Group A cleanup the pass made and kept. When the pass finds no Group A cleanup, the task ends with a no-change result.
+
+## Acceptance tests
+
+- Every item under "Acceptance tests for every refactor task" in `sprint.md` passes.
+- When the pass keeps a cleanup, the first `refactor:` commit on the branch names `chrome-extension/core/dates.js`.
