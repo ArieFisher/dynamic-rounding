@@ -1162,7 +1162,7 @@ const PADDED_NUMBER_FORMAT = new Intl.NumberFormat('en-US', {
  * would double that sign ("(-1,200)").
  */
 function formatNumber(rounded, originalNumStr, takesPadding = false) {
-  // The rounding returns a plain 0 for "-0"; -Math.abs brings the minus back.
+  // The rounding returns a plain 0 for "-0", so the sign comes from the text.
   const signed = originalNumStr.startsWith('-') ? -Math.abs(rounded) : Math.abs(rounded);
   const format = takesPadding && !Number.isInteger(signed) ? PADDED_NUMBER_FORMAT : GROUPED_NUMBER_FORMAT;
   return withNumberMarks(format.format(signed));
