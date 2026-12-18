@@ -508,7 +508,7 @@ function matchUnitNumber(text) {
   return { numStr, num, index: lead + (pre || '').length };
 }
 
-function getExclusionReason(columnIndex, options, rowIndex) {
+function getExclusionReason(rowIndex, columnIndex, options) {
   if (!options.simplifyFirstRow && rowIndex === 0) return 'first-row';
   if (!options.simplifyFirstColumn && columnIndex === 0) return 'first-column';
   return null;
@@ -1513,17 +1513,17 @@ function getIdentifierMaskedRanges(text) {
 /**
  * The classification ladder: the ordered per-cell rules that determine
  * whether and how a cell simplifies. classifyTableCell (lib/dr-table) calls
- * classifyCell for the rounding pass, the lens preview, and the data test,
- * the Sheets input step calls it for each text cell, and the plugin's text
- * table step calls it for each markdown table cell.
+ * classifyCell for each cell of the rounding pass and the data test, the
+ * Sheets input step calls it for each text cell, and the plugin's text table
+ * step calls it for each markdown table cell.
  *
  * Core layer: reads no page and calls no Chrome. classifyCell takes the
- * cell's classified text, its row and column, the range expression, parsed
- * once per table, and the simplification options, and returns its
- * classification as data. Four more values come from the cell's source, and
- * the caller derives them: the markup ranges (getMarkupRanges in lib/dr-table
- * on a page, the markdown adapter in the plugin); whether the cell holds a
- * superscript; the superscript spans in the classified text
+ * cell's classified text, its literal row number and grid column, the range
+ * expression, parsed once per table, and the simplification options, and
+ * returns its classification as data. Four more values come from the cell's
+ * source, and the caller derives them: the markup ranges (getMarkupRanges in
+ * lib/dr-table on a page, the markdown adapter in the plugin); whether the
+ * cell holds a superscript; the superscript spans in the classified text
  * (getSuperscriptRanges); and whether the cell's digits sit in more than one
  * text piece (from the piece layout). The bare names the ladder calls come
  * from the core folder's number files, loaded ahead of this file.
@@ -1602,9 +1602,9 @@ function readDatesAndTimesHoldingRanges(text, heldRanges) {
  * with no AM/PM in a cell that holds a clock time with one ("12:45" in
  * "12:45 - 1:30 PM") are held. A held clock time with an AM/PM still counts
  * for that last rule.
- * When an ISO date-time's date changes and its time is held, the date stretch
- * covers the separator too, and its separator field holds the separator's
- * span, so the table step writes a space in its place.
+ * When an ISO date-time's date changes and its time stays as written, the
+ * date stretch covers the separator too, and its separator field holds the
+ * separator's span, so the table step writes a space in its place.
  */
 function dateTimeStretches({ isoPairs, dates, times }, options) {
   const isDateChanged = (d) => options.simplifyDates && !d.isHeld && !d.impossible;
@@ -1628,7 +1628,8 @@ function dateTimeStretches({ isoPairs, dates, times }, options) {
  * The cell's masked ranges, with the spans of its dates and times: one list,
  * so a new kind of text whose numbers stay as written is one more source
  * here, and classifyCell holds every number that overlaps an entry. The
- * identifier scan reads the text without its superscripts (see classifyCell).
+ * identifier reader reads the text without its superscripts (see
+ * classifyCell).
  */
 function maskedRanges(text, textWithoutSuperscripts, superscriptRanges, markupRanges, dateTimeSpans) {
   return [
@@ -1648,7 +1649,7 @@ function maskedRanges(text, textWithoutSuperscripts, superscriptRanges, markupRa
  * so the write-back leaves a sign, a bracket, a currency sign, a percent
  * sign, a suffix, or a currency code where the page put it.
  */
-function readNumberCell({ text, trimmedText, hasSuperscript, digitsSpanPieces }) {
+function readNumberCell({ text, hasSuperscript, digitsSpanPieces }) {
   // In a cell with a superscript, the classified text holds the base and
   // exponent digits joined ("10<sup>12</sup>" reads "1012"), which is not the
   // text the page shows. So no whole-cell shape is tested against it, and
@@ -1658,13 +1659,10 @@ function readNumberCell({ text, trimmedText, hasSuperscript, digitsSpanPieces })
   // An identifier is not a quantity, so the whole cell stays as written.
   // Checked before the number reader, which also reads a digit run with a
   // leading zero ("0012345678", "(0012345678)") as a number.
-  if (matchIdentifierShape(trimmedText, digitsSpanPieces)) return [];
+  if (matchIdentifierShape(text.trim(), digitsSpanPieces)) return [];
 
   const num = toNumber(text);
-  if (num !== null) {
-    const span = pureNumberSpan(text);
-    return [{ numStr: span.numStr, num, index: span.index }];
-  }
+  if (num !== null) return [{ ...pureNumberSpan(text), num }];
 
   const unit = matchUnitNumber(text);
   if (unit) return [unit];
@@ -1676,7 +1674,7 @@ function readNumberCell({ text, trimmedText, hasSuperscript, digitsSpanPieces })
 // against the match's digits up to its first "E" only. A match holds an "E"
 // only when toNumber reads the whole cell as one number: in scientific
 // notation ("1.2E+05", "1.2E−05") the "E" starts the exponent, which is part
-// of the number, though the identifier scan reads "05" as a leading-zero
+// of the number, though the identifier reader reads "05" as a leading-zero
 // identifier. Among words and in a cell with a superscript,
 // extractNumbersInText takes "1.2" and "05" as two numbers, so there "05"
 // stays an identifier. Every other masked range (a link over the exponent
@@ -1719,12 +1717,12 @@ function classifyCell(input, options) {
   const trimmedText = text.trim();
 
   if (!isInRanges(rowIndex, columnIndex, ranges)) return { stretches: [] };
-  if (getExclusionReason(columnIndex, options, rowIndex)) return { stretches: [] };
+  if (getExclusionReason(rowIndex, columnIndex, options)) return { stretches: [] };
   if (isWholeCellQuoted(trimmedText)) return { stretches: [] };
 
-  // The address, date, time, and identifier readers read the text with each
-  // superscript span blanked, so a footnote marker right after a value
-  // ("2024-01-15<sup>2</sup>", "18:30<sup>2</sup>",
+  // The identifier reader, for addresses and for identifiers, and the date
+  // reader read the text with each superscript span blanked, so a footnote
+  // marker right after a value ("2024-01-15<sup>2</sup>", "18:30<sup>2</sup>",
   // "416-555-1234<sup>1</sup>") never joins its digits. A superscript ordinal
   // suffix ("January 1<sup>st</sup>, 2024") is part of its date and stays.
   const nonOrdinalSuperscripts = superscriptRanges.filter((r) => !isOrdinalSuffix(text.slice(r.start, r.end)));
@@ -1739,7 +1737,7 @@ function classifyCell(input, options) {
   const masked = maskedRanges(text, textWithoutSuperscripts, superscriptRanges, markupRanges, dateTimeSpans);
   const numbers = dateTimeSpans.length > 0
     ? extractNumbersInText(text)
-    : readNumberCell({ text, trimmedText, hasSuperscript, digitsSpanPieces });
+    : readNumberCell({ text, hasSuperscript, digitsSpanPieces });
   const numberStretches = numbers
     .filter((m) => !isMasked(masked, m))
     .filter((m) => !touchesSwitchedOffSign(text, m, options))
