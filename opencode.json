@@ -30,8 +30,6 @@
     { "action": "shell", "resource": "head *", "effect": "allow" },
     { "action": "shell", "resource": "tail *", "effect": "allow" },
     { "action": "shell", "resource": "wc *", "effect": "allow" },
-    { "action": "shell", "resource": "sort *", "effect": "allow" },
-    { "action": "shell", "resource": "uniq *", "effect": "allow" },
     { "action": "shell", "resource": "cut *", "effect": "allow" },
     { "action": "shell", "resource": "comm *", "effect": "allow" },
     { "action": "shell", "resource": "date", "effect": "allow" },
@@ -62,9 +60,6 @@
     { "action": "shell", "resource": "sed * -i*", "effect": "deny" },
     { "action": "shell", "resource": "sed * -I*", "effect": "deny" },
     { "action": "shell", "resource": "sed *--in-place*", "effect": "deny" },
-    { "action": "shell", "resource": "sort *--compress*", "effect": "deny" },
-    { "action": "shell", "resource": "sort * -o*", "effect": "deny" },
-    { "action": "shell", "resource": "sort *--output*", "effect": "deny" },
     { "action": "webfetch", "resource": "https://developer.chrome.com/*", "effect": "allow" },
     { "action": "webfetch", "resource": "https://support.github.com/*", "effect": "allow" },
     { "action": "webfetch", "resource": "https://docs.github.com/*", "effect": "allow" }
