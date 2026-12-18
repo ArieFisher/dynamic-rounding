@@ -52,7 +52,7 @@ function pickDateFormatHint(ambiguousList) {
 // date stretch its day and month. A mixed or ambiguous column cannot be read
 // safely, so the post-pass removes every date stretch of each cell that holds
 // an ambiguous date, and a cell never changes some of its dates and holds
-// others. That cell's numbers and times still change.
+// others. That cell's number and time stretches still change.
 function resolveAmbiguousDates(classifiedCells) {
   const ambiguousDatesByCol = new Map();
   for (const { classification, columnIndex } of classifiedCells) {
