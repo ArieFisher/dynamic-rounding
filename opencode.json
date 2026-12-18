@@ -32,6 +32,7 @@
     { "action": "shell", "resource": "wc *", "effect": "allow" },
     { "action": "shell", "resource": "cut *", "effect": "allow" },
     { "action": "shell", "resource": "comm *", "effect": "allow" },
+    { "action": "shell", "resource": "echo *", "effect": "allow" },
     { "action": "shell", "resource": "date", "effect": "allow" },
     { "action": "shell", "resource": "date *", "effect": "allow" },
     { "action": "shell", "resource": "node js/tests.js", "effect": "allow" },
