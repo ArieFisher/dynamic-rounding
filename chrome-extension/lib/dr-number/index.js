@@ -40,7 +40,7 @@ const DR_NUMBER = {
   // numbers-in-text.js
   anyCaseSource,
   matchUnitNumber,
-  isExcluded,
+  getExclusionReason,
   touchesCurrencySign,
   touchesSwitchedOffSign,
   takesCurrencyPadding,

@@ -51,6 +51,26 @@
     { stretches: [] });
 })();
 
+(function classifyCell_unknownExclusionFailsClosed() {
+  // getExclusionReason today only ever returns 'first-row' | 'first-column' |
+  // null, but classifyCell's ladder must fail
+  // closed (no stretch) on any other non-null value a future exclusion rule
+  // returns, instead of silently falling through and simplifying the cell.
+  // classifyCell calls getExclusionReason as a bare same-scope identifier
+  // (not through an overridable namespace), so the override has to live in
+  // its own isolated scope built from the number reader, the number library
+  // files numberTextCode joins, and the ladder, with a stub getExclusionReason
+  // declared after the real one (last declaration of a name wins in the same
+  // scope).
+  const isolatedSrc = readerCode + '\n' + numberTextCode + '\n' +
+    'function getExclusionReason() { return "someFutureReason"; }\n' +
+    ladderCode + '\nreturn classifyCell;';
+  const isolatedClassifyCell = isolatedFunction(isolatedSrc)();
+  eq('classifyCell: "100" under an unrecognized exclusion holds no stretch',
+    isolatedClassifyCell({ text: '100', rowIndex: 1, columnIndex: 1, ranges: null }, LADDER_OPTS),
+    { stretches: [] });
+})();
+
 (function classifyCell_quoted() {
   eq('classifyCell: "\\"12345\\"" holds no stretch',
     classifyAt('"12345"', LADDER_OPTS),

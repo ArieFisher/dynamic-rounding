@@ -303,20 +303,20 @@ for (const [input, isDate, name] of FIND_DATES_CASES) {
 (function exclusionByPosition() {
   const bothOff = { simplifyFirstRow: false, simplifyFirstColumn: false };
   const cases = [
-    ['column 0 with the first-column switch off -> excluded', undefined, 0, { simplifyFirstColumn: false }, true],
-    ['column 1 with the first-column switch off -> not excluded', undefined, 1, { simplifyFirstColumn: false }, false],
-    ['row 0 with the first-row switch off -> excluded', 0, 1, { simplifyFirstRow: false }, true],
-    ['row 1 with the first-row switch off -> not excluded', 1, 1, { simplifyFirstRow: false }, false],
-    ['row 0 with the first-row switch on -> not excluded', 0, 1, { simplifyFirstRow: true }, false],
-    ['row 0 with the first-row switch unset -> excluded', 0, 1, {}, true],
-    ['row 0, column 0 with both switches off -> excluded', 0, 0, bothOff, true],
-    ['row 1, column 0 with both switches off -> excluded', 1, 0, bothOff, true],
-    ['row 1, column 1 with both switches off -> not excluded', 1, 1, bothOff, false],
-    ['row 1, column 0 with both switches on -> not excluded', 1, 0, { simplifyFirstRow: true, simplifyFirstColumn: true }, false],
-    ['row 1, column 0 with the first-column switch unset -> excluded', 1, 0, { simplifyFirstRow: true }, true],
+    ['column 0 with the first-column switch off -> "first-column"', undefined, 0, { simplifyFirstColumn: false }, 'first-column'],
+    ['column 1 with the first-column switch off -> no exclusion', undefined, 1, { simplifyFirstColumn: false }, null],
+    ['row 0 with the first-row switch off -> "first-row"', 0, 1, { simplifyFirstRow: false }, 'first-row'],
+    ['row 1 with the first-row switch off -> no exclusion', 1, 1, { simplifyFirstRow: false }, null],
+    ['row 0 with the first-row switch on -> no exclusion', 0, 1, { simplifyFirstRow: true }, null],
+    ['row 0 with the first-row switch unset -> "first-row"', 0, 1, {}, 'first-row'],
+    ['row 0, column 0 with both switches off -> "first-row"', 0, 0, bothOff, 'first-row'],
+    ['row 1, column 0 with both switches off -> "first-column"', 1, 0, bothOff, 'first-column'],
+    ['row 1, column 1 with both switches off -> no exclusion', 1, 1, bothOff, null],
+    ['row 1, column 0 with both switches on -> no exclusion', 1, 0, { simplifyFirstRow: true, simplifyFirstColumn: true }, null],
+    ['row 1, column 0 with the first-column switch unset -> "first-column"', 1, 0, { simplifyFirstRow: true }, 'first-column'],
   ];
   for (const [name, rowIndex, columnIndex, options, expected] of cases) {
-    eq('exclusion: ' + name, isExcluded(rowIndex, columnIndex, options), expected);
+    eq('exclusion: ' + name, getExclusionReason(rowIndex, columnIndex, options), expected);
   }
 })();
 

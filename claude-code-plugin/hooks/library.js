@@ -502,9 +502,10 @@ function matchUnitNumber(text) {
   return { numStr, num, index: lead + (pre || '').length };
 }
 
-function isExcluded(rowIndex, columnIndex, options) {
-  return (!options.simplifyFirstRow && rowIndex === 0) ||
-    (!options.simplifyFirstColumn && columnIndex === 0);
+function getExclusionReason(rowIndex, columnIndex, options) {
+  if (!options.simplifyFirstRow && rowIndex === 0) return 'first-row';
+  if (!options.simplifyFirstColumn && columnIndex === 0) return 'first-column';
+  return null;
 }
 
 // The {start, end} range of each match of a global regular expression in the
@@ -1710,7 +1711,7 @@ function classifyCell(input, options) {
   const trimmedText = text.trim();
 
   if (!isInRanges(rowIndex, columnIndex, ranges)) return { stretches: [] };
-  if (isExcluded(rowIndex, columnIndex, options)) return { stretches: [] };
+  if (getExclusionReason(rowIndex, columnIndex, options)) return { stretches: [] };
   if (isWholeCellQuoted(trimmedText)) return { stretches: [] };
 
   // The identifier reader, for addresses and for identifiers, and the date
