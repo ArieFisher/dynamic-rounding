@@ -115,10 +115,9 @@ function matchUnitNumber(text) {
   return { numStr, num, index: lead + (pre || '').length };
 }
 
-function getExclusionReason(columnIndex, options, rowIndex) {
-  if (!options.simplifyFirstRow && rowIndex === 0) return 'first-row';
-  if (!options.simplifyFirstColumn && columnIndex === 0) return 'first-column';
-  return null;
+function isExcluded(columnIndex, options, rowIndex) {
+  return (!options.simplifyFirstRow && rowIndex === 0) ||
+    (!options.simplifyFirstColumn && columnIndex === 0);
 }
 
 // The {start, end} range of each match of a global regular expression in the
