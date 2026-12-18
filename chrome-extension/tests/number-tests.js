@@ -226,7 +226,7 @@ eq('pure cell write: whole number with currency -> "$2"',
 eq('pure cell write: a whole result from the bracketed number "(2.85)" -> "(3)"',
   writePureCell(-3, '(2.85)'), '(3)');
 
-// --- Text holds a date when it holds a date shape, or a bare year from 1900 to 2099 alone ---
+// --- Text holds a date when it holds a date shape, or a bare year from 1900 to 2099 ---
 
 const FIND_DATES_CASES = [
   // [input, is a date, test name]
@@ -248,8 +248,8 @@ const FIND_DATES_CASES = [
   ['3/14/24', true, '"3/14/24" (two-digit year) is a date'],
   ['06/21/2020', true, '"06/21/2020" (month-day-year slash) is a date'],
   ['21 June 2020', true, '"21 June 2020" (day-month-year, named month) is a date'],
-  ['2020th', true, '"2020th" (ordinal on a bare year) is a date'],
-  ['7/21st/2020', true, '"7/21st/2020" (ordinal on a numeric part) is a date'],
+  ['2020th', true, '"2020th" (ordinal suffix on a bare year) is a date'],
+  ['7/21st/2020', true, '"7/21st/2020" (ordinal suffix on a numeric part) is a date'],
   ['market 21, 2015', false, '"market 21, 2015" (word starting like a month) is no date'],
   ['Marching 4, 2015', false, '"Marching 4, 2015" is no date'],
   ['Sept. 4, 1998', true, '"Sept. 4, 1998" is a date'],
@@ -391,8 +391,8 @@ for (const [input, isDate, name] of FIND_DATES_CASES) {
   }
 })();
 
-// An ordinal suffix on any part of a date keeps the cell a date, and the
-// suffix goes with the part it follows.
+// An ordinal suffix on a date part its shape accepts keeps the cell a date,
+// and the suffix goes with the part it follows.
 eq('roundDateText: "Jun 2015th" at decade -> "2010"', roundDateText('Jun 2015th', 'decade'), '2010');
 eq('roundDateText: "2015-07-21st" at month -> "2015-07"', roundDateText('2015-07-21st', 'month'), '2015-07');
 eq('roundDateText: "2015-07-21st" at year -> "2015"', roundDateText('2015-07-21st', 'year'), '2015');
@@ -567,7 +567,7 @@ eq('roundDateText: "2020-13-45" stays as written', roundDateText('2020-13-45', '
   }
 })();
 
-// --- A bare year from 1900 to 2099 alone in a cell is a date, and a bare number outside that span rounds ---
+// --- A bare year from 1900 to 2099 is a date, alone or on every non-blank line, and a pure cell whose number is outside that span rounds ---
 
 (function bareYearBounds() {
   const cases = [
