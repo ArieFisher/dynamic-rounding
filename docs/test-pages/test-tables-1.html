@@ -1147,44 +1147,44 @@
         currency or percent sign. The first column stays as written. With the
         currency switch off, the numbers a currency sign or code touches stay
         as written ("$1000", "$1,234", "1,234 USD"), and "Revenue (USD) 1,234"
-        still shows 1,000. With the percent switch off, the numbers a percent
+        still shows 1,250. With the percent switch off, the numbers a percent
         sign touches stay as written, and the 1,234 beside "53%" still shows
-        1,000. The date shows 2020 with either switch off. In the Range row,
+        1,250. The date shows 2020 with either switch off. In the Range row,
         both ends of a range stay as written when the switch for its sign is
         off: "12–18%" with the percent switch off, the other three with the
-        currency switch off. With both switches on, the row shows "10–20%",
-        "$1,000–2,000", "₹600–600 crore", and "1,000 to 1,500 USD".
-        The Unit price row shows "$0.10", "$4.50 / lb", "$5", and "$1.5m": a
+        currency switch off. With both switches on, the row shows "13–18%",
+        "$1,250–1,750", "₹625–625 crore", and "1,000 to 1,500 USD".
+        The Unit price row shows "$0.10", "$4.25 / lb", "$4.75", and "$1.5m": a
         currency amount that keeps a fraction shows at least two decimals, and
         an amount with a magnitude suffix shows its digits alone. A failure
-        shows "$0.1" or "$4.5 / lb". The <span class="col">Final period</span>
+        shows "$0.1". The <span class="col">Final period</span>
         row holds cells that end in a period: "45%.", "1,234 kr.", "(45%.)",
-        and "416 555 1234." show "45%.", "1,000 kr.", "(45%.)", and
-        "416 555 1234.". A failure shows "45", "1,000", "(45)", and
-        "400 550 1,000.".</p>
+        and "416 555 1234." show "45%.", "1,250 kr.", "(45%.)", and
+        "416 555 1234.". A failure shows "45", "1,250", "(45)", and
+        "425 550 1,250.".</p>
     </details>
     <!--
       $1000 -> $1,000
       $1530.000 -> $1,500
       $1,390 -> $1,500
-      $ 320 -> $ 300
-      53.00% -> 55%
-      -9.16% -> -9%
-      77% off -> 75% off
-      53% of 1,234 -> 55% of 1,000
-      Revenue (USD) 1,234 -> Revenue (USD) 1,000
-      $1,234 on Jun 2020 -> $1,000 on 2020
-      1,234 USD -> 1,000 USD
-      12–18% -> 10–20%
-      $1,230–1,870 -> $1,000–2,000
-      ₹615.71–623.33 crore -> ₹600–600 crore
+      $ 320 -> $ 325
+      53.00% -> 53%
+      -9.16% -> -9.25%
+      77% off -> 78% off
+      53% of 1,234 -> 53% of 1,250
+      Revenue (USD) 1,234 -> Revenue (USD) 1,250
+      $1,234 on Jun 2020 -> $1,250 on 2020
+      1,234 USD -> 1,250 USD
+      12–18% -> 13–18%
+      $1,230–1,870 -> $1,250–1,750
+      ₹615.71–623.33 crore -> ₹625–625 crore
       1,100 to 1,450 USD -> 1,000 to 1,500 USD
       $0.101 -> $0.10
-      $4.25 / lb -> $4.50 / lb
-      $4.80 -> $5
+      $4.25 / lb -> $4.25 / lb
+      $4.80 -> $4.75
       $1.4m -> $1.5m
       45%. -> 45%.
-      1,234 kr. -> 1,000 kr.
+      1,234 kr. -> 1,250 kr.
       (45%.) -> (45%.)
       416 555 1234. -> 416 555 1234.
     -->
@@ -2719,12 +2719,12 @@ TSLA,75,"248.09","18,606.75"
     </details>
 
     <h3>22a. A label column merged down</h3>
-    <p class="expect tester-note">Expect: every number rounds, 1,250,000 included, and
-      the max magnitude for the whole table comes from 1,250,000.</p>
+    <p class="expect tester-note">Expect: every number rounds, 1,263,418 included, and
+      the max magnitude for the whole table comes from 1,263,418.</p>
 
     <!--
       West / East      -> merged down over two rows each; first column, shows the original
-      1,250,000        -> rounds; sets the max magnitude for the whole table
+      1,263,418        -> rounds; sets the max magnitude for the whole table
       every other cell -> rounds in the other band
     -->
     <table>
@@ -2742,7 +2742,7 @@ TSLA,75,"248.09","18,606.75"
           <td>2,345</td>
         </tr>
         <tr>
-          <td>1,250,000</td>
+          <td>1,263,418</td>
           <td>3,210</td>
         </tr>
         <tr>
