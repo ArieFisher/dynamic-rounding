@@ -57,7 +57,7 @@ A sprint session in `run` mode runs the Orchestrator agent section of `.agents/s
 Each refactor task file points here. Each holds for the task's branch head, and the check scripts hold at each commit:
 
 - `node scripts/build-sheets.js --check`, `node js/tests.js`, `node js/doc-tests.js`, `node chrome-extension/tests.js`, and `node claude-code-plugin/tests.js` pass.
-- `scripts/check-files.sh --staged` and `scripts/check-vocab.sh --staged` pass at each commit.
+- `scripts/check-forbidden-files.sh --staged` and `scripts/check-vocab.sh --staged` pass at each commit.
 - Each commit message on the branch starts with `refactor:`, or `docs:` for a documentation-only fix under bucket 1 of "Review findings" in `AGENTS.md`.
 - No file under `docs/private/` is committed, and no findings file of the run is left in `docs/private/` when the session ends.
 - `pull-request.md` holds `## Tested`, `## Manual tests`, `## Cost`, and the line `Review: approved`, and no Group B finding.
@@ -99,4 +99,22 @@ Line counts are estimates from reading the code at `acd9ea7`, not from a prototy
 ## Dependency graph
 
 ```mermaid
+flowchart TD
+  t_hidden_copy["hidden-copy"]
+  t_month_day["month-day"]
+  t_refactor_content["refactor-content"]
+  t_refactor_dates["refactor-dates"]
+  t_refactor_identifiers["refactor-identifiers"]
+  t_refactor_numbers_in_text["refactor-numbers-in-text"]
+  t_refactor_reader["refactor-reader"]
+  t_refactor_table["refactor-table"]
+  t_refactor_write_back["refactor-write-back"]
+  t_refactor_content --> t_hidden_copy
+  t_hidden_copy --> t_month_day
+  t_refactor_reader --> t_refactor_content
+  t_refactor_numbers_in_text --> t_refactor_identifiers
+  t_refactor_write_back --> t_refactor_numbers_in_text
+  t_refactor_identifiers --> t_refactor_reader
+  t_refactor_dates --> t_refactor_table
+  t_refactor_table --> t_refactor_write_back
 ```
