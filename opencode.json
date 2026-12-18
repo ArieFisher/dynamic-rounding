@@ -1,11 +1,44 @@
 {
   "$schema": "https://opencode.ai/config.json",
+  "permissions": [
+    { "action": "shell", "resource": "*", "effect": "ask" }
+  ],
   "agents": {
     "build": {
       "permissions": [
         { "action": "external_directory", "resource": "*", "effect": "ask" },
-        { "action": "shell", "resource": "*", "effect": "ask" },
-        { "action": "shell", "resource": "jq *", "effect": "allow" }
+        { "action": "shell", "resource": "jq *", "effect": "allow" },
+        { "action": "shell", "resource": "ls *", "effect": "allow" },
+        { "action": "shell", "resource": "grep *", "effect": "allow" },
+        { "action": "shell", "resource": "npm --version", "effect": "allow" },
+        { "action": "shell", "resource": "npm root *", "effect": "allow" },
+        { "action": "shell", "resource": "command -v *", "effect": "allow" },
+        { "action": "shell", "resource": "git ls-files *", "effect": "allow" },
+        { "action": "shell", "resource": "git status *", "effect": "allow" },
+        { "action": "shell", "resource": "git log *", "effect": "allow" },
+        { "action": "shell", "resource": "git show *", "effect": "allow" },
+        { "action": "shell", "resource": "git blame *", "effect": "allow" },
+        { "action": "shell", "resource": "git ls-tree *", "effect": "allow" },
+        { "action": "shell", "resource": "git cat-file *", "effect": "allow" },
+        { "action": "shell", "resource": "git rev-parse *", "effect": "allow" },
+        { "action": "shell", "resource": "git check-ignore *", "effect": "allow" },
+        { "action": "shell", "resource": "git count-objects *", "effect": "allow" },
+        { "action": "shell", "resource": "git describe *", "effect": "allow" },
+        { "action": "shell", "resource": "git branch --list *", "effect": "allow" },
+        { "action": "shell", "resource": "git remote -v", "effect": "allow" },
+        { "action": "shell", "resource": "git diff *--out*", "effect": "deny" },
+        { "action": "shell", "resource": "git diff *--ext*", "effect": "deny" },
+        { "action": "shell", "resource": "git diff *--textc*", "effect": "deny" },
+        { "action": "shell", "resource": "git diff *--no-index*", "effect": "deny" },
+        { "action": "shell", "resource": "git log *--out*", "effect": "deny" },
+        { "action": "shell", "resource": "git log *--ext*", "effect": "deny" },
+        { "action": "shell", "resource": "git log *--textc*", "effect": "deny" },
+        { "action": "shell", "resource": "git show *--out*", "effect": "deny" },
+        { "action": "shell", "resource": "git show *--ext*", "effect": "deny" },
+        { "action": "shell", "resource": "git show *--textc*", "effect": "deny" },
+        { "action": "webfetch", "resource": "https://developer.chrome.com/*", "effect": "allow" },
+        { "action": "webfetch", "resource": "https://support.github.com/*", "effect": "allow" },
+        { "action": "webfetch", "resource": "https://docs.github.com/*", "effect": "allow" }
       ]
     }
   },
