@@ -1134,17 +1134,20 @@ function getEraYearMaskedRanges(text) {
  * useGrouping stays explicit so the grouping does not depend on the
  * JavaScript engine's default. Intl writes every digit of a large value,
  * where String() switches to exponent form from 1e21 up.
+ * maximumFractionDigits is 10 because Intl's default of 3 decimals would
+ * drop results finer than 3 decimals, such as 0.0004321 rounding to 0.00045.
  */
-const GROUPED_NUMBER_FORMAT = new Intl.NumberFormat('en-US', {
+const NUMBER_FORMAT_OPTIONS = {
   maximumFractionDigits: 10,
   useGrouping: true,
-});
+};
+
+const GROUPED_NUMBER_FORMAT = new Intl.NumberFormat('en-US', NUMBER_FORMAT_OPTIONS);
 
 // Currency padding (docs/vocabulary.md).
 const PADDED_NUMBER_FORMAT = new Intl.NumberFormat('en-US', {
   minimumFractionDigits: 2,
-  maximumFractionDigits: 10,
-  useGrouping: true,
+  ...NUMBER_FORMAT_OPTIONS,
 });
 
 /**
