@@ -47,7 +47,7 @@ const TABLE_STEP_EXPECTED_ROWS = [
 // Load the core folder's files, in manifest order, into a
 // fresh context with nothing on its global scope. extraSource runs after
 // them in the same script, so a function it declares replaces the one of the
-// same name. Returns null when the manifest lists none of the files.
+// same name. Returns null when the manifest does not list core/table.js.
 function loadTableStepAlone(extraSource) {
   const vm = require('vm');
   const files = contentScriptFiles.filter((file) => file.startsWith('core/'));
@@ -167,11 +167,15 @@ function tableStepCells(api, rows) {
 // number is above 12, and day-first when one date's first number is.
 
 (function pickDateFormatHint_readsTheColumn() {
-  eq('pickDateFormatHint: n1 > 12 only -> day-first', pickDateFormatHint([{ n1: 25, n2: 4 }]), 'day-first');
-  eq('pickDateFormatHint: n2 > 12 only -> month-first', pickDateFormatHint([{ n1: 3, n2: 25 }]), 'month-first');
-  eq('pickDateFormatHint: both > 12 across the column -> mixed',
-    pickDateFormatHint([{ n1: 25, n2: 4 }, { n1: 3, n2: 25 }]), 'mixed');
-  eq('pickDateFormatHint: neither > 12 -> ambiguous', pickDateFormatHint([{ n1: 3, n2: 4 }]), 'ambiguous');
+  const cases = [
+    ['n1 > 12 only -> day-first', [{ n1: 25, n2: 4 }], 'day-first'],
+    ['n2 > 12 only -> month-first', [{ n1: 3, n2: 25 }], 'month-first'],
+    ['both > 12 across the column -> mixed', [{ n1: 25, n2: 4 }, { n1: 3, n2: 25 }], 'mixed'],
+    ['neither > 12 -> ambiguous', [{ n1: 3, n2: 4 }], 'ambiguous'],
+  ];
+  for (const [name, column, expected] of cases) {
+    eq('pickDateFormatHint: ' + name, pickDateFormatHint(column), expected);
+  }
 })();
 
 (function columnPostPass_settlesEachAmbiguousDate() {
