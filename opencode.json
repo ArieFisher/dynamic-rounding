@@ -58,7 +58,6 @@
     { "action": "shell", "resource": "git show *--textc*", "effect": "deny" },
     { "action": "shell", "resource": "rg *--pre*", "effect": "deny" },
     { "action": "shell", "resource": "rg *--hostname-bin*", "effect": "deny" },
-    { "action": "shell", "resource": "echo *$*", "effect": "ask" },
     { "action": "shell", "resource": "echo *`*", "effect": "ask" },
     { "action": "shell", "resource": "echo *>*", "effect": "ask" },
     { "action": "shell", "resource": "sed * -i*", "effect": "deny" },
