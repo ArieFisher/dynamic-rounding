@@ -248,8 +248,8 @@ const FIND_DATES_CASES = [
   ['3/14/24', true, '"3/14/24" (two-digit year) is a date'],
   ['06/21/2020', true, '"06/21/2020" (month-day-year slash) is a date'],
   ['21 June 2020', true, '"21 June 2020" (day-month-year, named month) is a date'],
-  ['2020th', true, '"2020th" (ordinal on a bare year) is a date'],
-  ['7/21st/2020', true, '"7/21st/2020" (ordinal on a numeric part) is a date'],
+  ['2020th', true, '"2020th" (ordinal suffix on a bare year) is a date'],
+  ['7/21st/2020', true, '"7/21st/2020" (ordinal suffix on a numeric part) is a date'],
   ['market 21, 2015', false, '"market 21, 2015" (word starting like a month) is no date'],
   ['Marching 4, 2015', false, '"Marching 4, 2015" is no date'],
   ['Sept. 4, 1998', true, '"Sept. 4, 1998" is a date'],
@@ -567,7 +567,7 @@ eq('roundDateText: "2020-13-45" stays as written', roundDateText('2020-13-45', '
   }
 })();
 
-// --- A bare year from 1900 to 2099 is a date, alone or on every non-blank line, and a bare number outside that span rounds ---
+// --- A bare year from 1900 to 2099 is a date, alone or on every non-blank line, and a pure cell whose number is outside that span rounds ---
 
 (function bareYearBounds() {
   const cases = [

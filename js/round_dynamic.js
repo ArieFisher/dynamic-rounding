@@ -853,7 +853,7 @@ const DATE_SHAPES = [
     re: new RegExp(`${DATE_START}${MONTH_NAME}\\s+${YEAR}${DATE_END}`, 'gid'),
     read: (m) => knownDateFromMatch(m, monthNumber(m.groups.monthName), true, null),
   },
-  { // All numeric: N1 and N2 and a year of two to four digits, each separator
+  { // All-numeric: N1 and N2 and a year of two to four digits, each separator
     // a slash or a hyphen. Which part is the day depends on the column (see
     // the column post-pass), so the date carries both cuts: a part and the
     // separator after it.
@@ -889,13 +889,12 @@ const NOISE_ONLY_RE = new RegExp(`^${DATE_NOISE_CLASS}*$`);
 
 /**
  * Find every date in a cell's text, left to right: the non-overlapping
- * matches of the shapes in DATE_SHAPES, skipping any match that overlaps an
- * earlier one, or else a bare year on each line of a text whose every
- * non-blank line is one. Each date is a date with a known reading (see
- * knownDate), an all-numeric date (see the all-numeric shape), or an
- * impossible date ("2020-13-45"): { impossible: true, start, end }. findDates
- * reads the text it is given unchanged, so the positions it returns index
- * that same text.
+ * matches of the shapes in DATE_SHAPES, or else a bare year on each line of a
+ * text whose every non-blank line is one. Each date is a date with a known
+ * reading (see knownDate), an all-numeric date (see the all-numeric shape), or
+ * an impossible date ("2020-13-45"): { impossible: true, start, end }.
+ * findDates reads the text it is given unchanged, so the positions it returns
+ * index that same text.
  * @returns {object[]|null} the dates, or null when the text holds none.
  */
 function findDates(text) {
@@ -916,8 +915,8 @@ function findDates(text) {
   return findBareYears(text);
 }
 
-// One date per line of a text whose every non-blank line is a bare year from
-// 1900 to 2099, or null.
+// One date per line of a text whose every non-blank line is a bare year (see
+// BARE_YEAR_RE above), or null.
 function findBareYears(text) {
   const years = [];
   let lineStart = 0;
