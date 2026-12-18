@@ -226,7 +226,7 @@ eq('pure cell write: whole number with currency -> "$2"',
 eq('pure cell write: a whole result from the bracketed number "(2.85)" -> "(3)"',
   writePureCell(-3, '(2.85)'), '(3)');
 
-// --- Text holds a date when it holds a date shape, or a bare year from 1900 to 2099 alone ---
+// --- Text holds a date when it holds a date shape, or a bare year from 1900 to 2099 ---
 
 const FIND_DATES_CASES = [
   // [input, is a date, test name]
@@ -391,8 +391,8 @@ for (const [input, isDate, name] of FIND_DATES_CASES) {
   }
 })();
 
-// An ordinal suffix on any part of a date keeps the cell a date, and the
-// suffix goes with the part it follows.
+// An ordinal suffix on a date part keeps the cell a date, and the suffix goes
+// with the part it follows.
 eq('roundDateText: "Jun 2015th" at decade -> "2010"', roundDateText('Jun 2015th', 'decade'), '2010');
 eq('roundDateText: "2015-07-21st" at month -> "2015-07"', roundDateText('2015-07-21st', 'month'), '2015-07');
 eq('roundDateText: "2015-07-21st" at year -> "2015"', roundDateText('2015-07-21st', 'year'), '2015');
@@ -567,7 +567,7 @@ eq('roundDateText: "2020-13-45" stays as written', roundDateText('2020-13-45', '
   }
 })();
 
-// --- A bare year from 1900 to 2099 alone in a cell is a date, and a bare number outside that span rounds ---
+// --- A bare year from 1900 to 2099 is a date, alone or on every non-blank line, and a bare number outside that span rounds ---
 
 (function bareYearBounds() {
   const cases = [

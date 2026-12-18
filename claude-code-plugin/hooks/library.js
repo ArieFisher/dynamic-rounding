@@ -737,9 +737,9 @@ function takesCurrencyPadding(text, match, padsSuffixed = PAD_SUFFIXED_CURRENCY)
  */
 
 // A month name: the full name, its three-letter short form, or "Sept", with
-// an optional dot. Each date shape bounds the name with whitespace or the
-// date's own edge, so a word that only starts like a month ("market") is not
-// one.
+// an optional dot. Each date shape bounds the name with whitespace, a
+// punctuation mark (-, /, .), or the date's own edge, so a word that only
+// starts like a month ("market") is not one.
 const MONTH_WORDS = '(?:january|february|march|april|may|june|july|august|september|october|november|december' +
   '|jan|feb|mar|apr|jun|jul|aug|sept|sep|oct|nov|dec)';
 const MONTH_NAME_PATTERN = MONTH_WORDS + '\\.?';
@@ -756,11 +756,11 @@ const DATE_NOISE_CLASS = `[\\s${SUPERSCRIPT_DIGITS}${FOOTNOTE_MARKERS}]`;
 // underscore.
 const DATE_START = '(?<!\\w)';
 const DATE_END = '(?!\\w)';
-// Any digit run in a date may carry an ordinal suffix ("21st", "2020th"). A
-// day, month, or year group holds its suffix, so a cut includes the suffix with
-// its digits, and parseInt reads the digits alone. The all-numeric shape's
-// year group holds the digits alone, because the two-digit-year pivot depends
-// on their count.
+// A date's day, month, or year group holds an ordinal suffix ("21st",
+// "2020th") when its shape accepts one, so a cut includes the suffix with its
+// digits, and parseInt reads the digits alone. The punctuated named-month
+// shapes accept no suffix, and the all-numeric shape's year group holds the
+// digits alone, because the two-digit-year pivot depends on their count.
 const ORDINAL_SUFFIXES = '(?:st|nd|rd|th)';
 const ORDINAL_SUFFIX = `${ORDINAL_SUFFIXES}?`;
 const ORDINAL_SUFFIX_ALONE = new RegExp(`^${ORDINAL_SUFFIXES}$`, 'i');
@@ -869,8 +869,9 @@ const DATE_SHAPES = [
 ];
 
 // Bare year: 2020 (1900–2099), the whole line apart from whitespace,
-// superscript digits, and footnote markers. The anchors to the whole line keep
-// "Sales: 2020", "$2,020.00", and "version 2020.1.3" from reading as dates.
+// superscript digits, footnote markers, and an ordinal suffix on the year. The
+// anchors to the whole line keep "Sales: 2020", "$2,020.00", and
+// "version 2020.1.3" from reading as dates.
 // A text reads bare years only when it is one bare year or every non-blank
 // line of it is one, so "2024" above "2025" reads as two years while "Units"
 // above "2020" reads as none, where 2020 can be a count.
@@ -881,13 +882,14 @@ const BARE_YEAR_RE = new RegExp(`^${DATE_NOISE_CLASS}*${YEAR}${DATE_NOISE_CLASS}
 const NOISE_ONLY_RE = new RegExp(`^${DATE_NOISE_CLASS}*$`);
 
 /**
- * Find every date in a cell's text, left to right: each match of a shape
- * in DATE_SHAPES, or else a bare year on each line of a text whose every
- * non-blank line is one. Each date is a date
- * with a known reading (see knownDate), an all-numeric date (see the
- * all-numeric shape), or an impossible date ("2020-13-45"):
- * { impossible: true, start, end }. findDates reads the text it is given
- * unchanged, so the positions it returns index that same text.
+ * Find every date in a cell's text, left to right: the non-overlapping
+ * matches of the shapes in DATE_SHAPES, skipping any match that overlaps an
+ * earlier one, or else a bare year on each line of a text whose every
+ * non-blank line is one. Each date is a date with a known reading (see
+ * knownDate), an all-numeric date (see the all-numeric shape), or an
+ * impossible date ("2020-13-45"): { impossible: true, start, end }. findDates
+ * reads the text it is given unchanged, so the positions it returns index
+ * that same text.
  * @returns {object[]|null} the dates, or null when the text holds none.
  */
 function findDates(text) {
