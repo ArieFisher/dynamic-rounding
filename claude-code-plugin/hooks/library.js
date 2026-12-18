@@ -868,10 +868,10 @@ const DATE_SHAPES = [
   },
 ];
 
-// Bare year: 2020 (1900–2099), the whole line apart from whitespace,
-// superscript digits, footnote markers, and an ordinal suffix on the year. The
-// anchors to the whole line keep "Sales: 2020", "$2,020.00", and
-// "version 2020.1.3" from reading as dates.
+// Bare year: a year from 1900 to 2099, optionally with an ordinal suffix,
+// filling the whole line apart from whitespace, superscript digits, and
+// footnote markers. The anchors to the whole line keep "Sales: 2020",
+// "$2,020.00", and "version 2020.1.3" from reading as dates.
 // A text reads bare years only when it is one bare year or every non-blank
 // line of it is one, so "2024" above "2025" reads as two years while "Units"
 // above "2020" reads as none, where 2020 can be a count.

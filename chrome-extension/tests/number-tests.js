@@ -391,8 +391,8 @@ for (const [input, isDate, name] of FIND_DATES_CASES) {
   }
 })();
 
-// An ordinal suffix on a date part keeps the cell a date, and the suffix goes
-// with the part it follows.
+// An ordinal suffix on a date part its shape accepts keeps the cell a date,
+// and the suffix goes with the part it follows.
 eq('roundDateText: "Jun 2015th" at decade -> "2010"', roundDateText('Jun 2015th', 'decade'), '2010');
 eq('roundDateText: "2015-07-21st" at month -> "2015-07"', roundDateText('2015-07-21st', 'month'), '2015-07');
 eq('roundDateText: "2015-07-21st" at year -> "2015"', roundDateText('2015-07-21st', 'year'), '2015');
