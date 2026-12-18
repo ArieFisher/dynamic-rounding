@@ -170,9 +170,8 @@
       { hasSuperscript: true, superscriptRanges: [{ start: 5, end: 7 }] }),
     { stretches: [expectedNumberStretch(0, '20', 20)] });
 
-  // "5 %<sup>1</sup>" flattens to "5 %1", which the number reader reads as
-  // one number; the "5" sits outside the superscript's masked range over the
-  // footnote marker.
+  // "5 %<sup>1</sup>" flattens to "5 %1": the "1" match overlaps the
+  // superscript's masked range, and the "5" does not.
   eq('classifyCell: "5 %1" with "1" in a superscript holds one number stretch over "5"',
     classifyAt('5 %1', LADDER_OPTS,
       { hasSuperscript: true, superscriptRanges: [{ start: 3, end: 4 }] }),

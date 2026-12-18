@@ -115,7 +115,7 @@ function matchUnitNumber(text) {
   return { numStr, num, index: lead + (pre || '').length };
 }
 
-function getExclusionReason(columnIndex, options, rowIndex) {
+function getExclusionReason(rowIndex, columnIndex, options) {
   if (!options.simplifyFirstRow && rowIndex === 0) return 'first-row';
   if (!options.simplifyFirstColumn && columnIndex === 0) return 'first-column';
   return null;
