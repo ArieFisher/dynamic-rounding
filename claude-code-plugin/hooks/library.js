@@ -1130,8 +1130,8 @@ function getEraYearMaskedRanges(text) {
  */
 
 /**
- * Each formatter is built once, because a toLocaleString call with options
- * builds a new formatter on every call, which took most of a pass's time.
+ * Each formatter is built once: a toLocaleString call with options builds a
+ * new formatter on every call, which took most of a pass's time.
  * useGrouping stays explicit so the grouping does not depend on the
  * JavaScript engine's default. Intl writes every digit of a large value,
  * where String() switches to exponent form from 1e21 up.
@@ -1162,9 +1162,8 @@ const PADDED_NUMBER_FORMAT = new Intl.NumberFormat('en-US', {
  * would double that sign ("(-1,200)").
  */
 function formatNumber(rounded, originalNumStr, takesPadding = false) {
-  // The rounding returns a plain 0 for "-0", so the minus sign comes back here.
-  const negative = rounded === 0 ? -0 : rounded;
-  const signed = originalNumStr.startsWith('-') ? negative : Math.abs(rounded);
+  // The rounding returns a plain 0 for "-0", so the sign comes from the text.
+  const signed = originalNumStr.startsWith('-') ? -Math.abs(rounded) : Math.abs(rounded);
   const format = takesPadding && !Number.isInteger(signed) ? PADDED_NUMBER_FORMAT : GROUPED_NUMBER_FORMAT;
   return withNumberMarks(format.format(signed));
 }
