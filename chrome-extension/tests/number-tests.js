@@ -2408,7 +2408,7 @@ eq('group space: "1 234 USD" is a unit number',
     ['a final period stays outside', '1,234.', { numStr: '1,234', index: 0 }],
     ['a final period inside a closing bracket stays outside', '(45%.)', { numStr: '45', index: 1 }],
     ['a final period before a closing bracket stays outside', '(1,234).', { numStr: '1,234', index: 1 }],
-    ['a final period after a bracketed code stays outside', '(1,234 kr.)', { numStr: '1,234', index: 1 }],
+    ['a final period after a bracketed currency code stays outside', '(1,234 kr.)', { numStr: '1,234', index: 1 }],
     ['a minus sign and a final period stay outside', '-45%.', { numStr: '45', index: 1 }],
     ['whitespace around a final period stays outside', ' 45%. ', { numStr: '45', index: 1 }],
   ];
