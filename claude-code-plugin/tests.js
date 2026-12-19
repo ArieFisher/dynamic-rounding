@@ -251,6 +251,9 @@ const simplify = (text, settings = DR_DEFAULTS) =>
     simplify(lines('| Item | Sent |', '| --- | --- |', '| Mail | 8-Dec-2026 9:00:00 AM |')).split('\n')[2],
     '| Mail | 2026 9:00:00 AM |');
   eq('text table step: a cell with no number stays as written', written[3], '| Note | pending |');
+  eq('text table step: a month-day stays as written',
+    simplify(lines('| Item | Due |', '| --- | --- |', '| Tax | Nov 29 |')).split('\n')[2],
+    '| Tax | Nov 29 |');
 })();
 
 (function step_leavesFencedTablesAsWritten() {

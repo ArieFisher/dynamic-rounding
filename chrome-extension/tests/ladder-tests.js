@@ -715,6 +715,29 @@ const bracketOpts = Object.assign({}, DR_DEFAULTS, {
   }
 })();
 
+(function monthDaysStayAsWritten() {
+  const monthDays = ['Nov 29', '29 Nov', 'November 29', 'Nov 29th', 'Sept 3'];
+  const settingsCases = [
+    ['the shipped defaults', { simplifyTimes: false }],
+    ['dates at month', { dateGranularity: 'month' }],
+    ['dates off', { simplifyDates: false }],
+  ];
+  for (const [name, patch] of settingsCases) {
+    for (const text of monthDays) {
+      eq(`month-day: "${text}" with ${name} stays "${text}"`, simplifyColumn([text], patch), [text]);
+    }
+    eq(`month-day: "Due Nov 29, 12,345 units" with ${name} becomes "Due Nov 29, 10,000 units"`,
+      simplifyColumn(['Due Nov 29, 12,345 units'], patch), ['Due Nov 29, 10,000 units']);
+  }
+  eq('month-day: "Nov 29, 2026" with the shipped defaults becomes "2026"',
+    simplifyColumn(['Nov 29, 2026'], { simplifyTimes: false }), ['2026']);
+  eq('month-day: "Nov 29, 2026" with dates at month becomes "Nov 2026"',
+    simplifyColumn(['Nov 29, 2026'], { dateGranularity: 'month' }), ['Nov 2026']);
+  eq('month-day: "Nov 29a" with "a" in a superscript stays "Nov 29a"',
+    simplifyColumn(['Nov 29a'], {}, [{ ladder: { hasSuperscript: true, superscriptRanges: [{ start: 6, end: 7 }] } }]),
+    ['Nov 29a']);
+})();
+
 (function mixedCells_heldValuesLeaveTheOthers() {
   eq('mixed cell: "9:15 and 12:45 - 1:30 PM, 12,345" becomes "9:15 and 12:45 - 2:00 PM, 10,000"',
     simplifyColumn(['9:15 and 12:45 - 1:30 PM, 12,345'], {}), ['9:15 and 12:45 - 2:00 PM, 10,000']);
