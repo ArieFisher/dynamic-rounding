@@ -1429,19 +1429,19 @@ for (const [input, granularity, expected, covers] of ISO_DATE_TIME_CASES) {
     return found && { numStr: found.numStr, index: found.index };
   };
   const cases = [
-    ['a suffix directly after the number', '4.91tn', '4.91', 0],
-    ['a one-letter suffix', '41.31m', '41.31', 0],
-    ['a suffix after one space, any case', '5.2 Bn', '5.2', 0],
-    ['an upper-case suffix', '10K', '10', 0],
+    ['a magnitude suffix directly after the number', '4.91tn', '4.91', 0],
+    ['a one-letter magnitude suffix', '41.31m', '41.31', 0],
+    ['a magnitude suffix after one space, any case', '5.2 Bn', '5.2', 0],
+    ['an upper-case magnitude suffix', '10K', '10', 0],
     ['a currency code before the number', 'CAD45.67', '45.67', 3],
     ['a currency code then a currency sign', 'CAD$45.67', '45.67', 4],
     ['a currency sign then a currency code', '$CAD45.67', '45.67', 4],
     ['a currency code and one space', 'CAD 45.67', '45.67', 4],
-    ['a currency code and a suffix', 'CAD45.67m', '45.67', 3],
+    ['a currency code and a magnitude suffix', 'CAD45.67m', '45.67', 3],
     ['a currency code after the number', '45.67 CAD', '45.67', 0],
     ['a grouped number with a currency code after it', '1,234 USD', '1,234', 0],
-    ['a currency sign and a suffix', '$4.91tn', '4.91', 1],
-    ['a negative number with a suffix', '-2.5bn', '-2.5', 0],
+    ['a currency sign and a magnitude suffix', '$4.91tn', '4.91', 1],
+    ['a negative number with a magnitude suffix', '-2.5bn', '-2.5', 0],
     ['the index counts the text\'s own whitespace', ' 41.31m ', '41.31', 1],
   ];
   for (const [name, text, numStr, index] of cases) {

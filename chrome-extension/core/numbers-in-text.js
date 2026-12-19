@@ -2,24 +2,26 @@
 /**
  * Finding the numbers in a cell's text: the digit run, the unit number, the
  * exclusion, the masked ranges, the bracketed number, the number span of a
- * pure cell, the test for whether a currency or percent sign touches a
- * number's digits, and currency padding. Reads no source.
+ * pure cell, the test for whether a currency sign or currency code, or a
+ * percent sign, touches a number's digits, and currency padding. Reads no
+ * source.
  *
  * Loaded after core/reader.js. The code in this file builds its
  * patterns at load time from that file's currency list, format marks, and
  * group shape.
  */
 
-// The most characters before a number that the currency sign test
-// (touchesCurrencySign) reads. A sign that touches a number sits across
-// whitespace and marks, with at most the far end of a range between
-// ("$12m – 18"). Reading the cell's whole prefix for each number makes a long
-// cell take time that grows with the square of its length. A currency code
-// before a range's far end falls outside the limit when the currency code, the
-// figure after it, and the join together pass it ("USD 1,234,567,890.12 m to
-// 18"). The text after a number stays unbounded: its patterns are anchored at
-// the number, so each reads only the marks and the range end right after its
-// own number, and a long cell takes time in step with its length.
+// The most characters before a number that the currency sign or currency code
+// test (touchesCurrencySign) reads. A currency sign or currency code that
+// touches a number sits across whitespace and marks, with at most the far end
+// of a range between ("$12m – 18"). Reading the cell's whole prefix for each
+// number makes a long cell take time that grows with the square of its length.
+// A currency code before a range's far end falls outside the limit when the
+// currency code, the figure after it, and the join together pass it ("USD
+// 1,234,567,890.12 m to 18"). The text after a number stays unbounded: its
+// patterns are anchored at the number, so each reads only the marks and the
+// range end right after its own number, and a long cell takes time in step
+// with its length.
 const SIGN_LOOKBACK_CHARS = 24;
 
 // Whitespace between digit groups is a group mark only in the group shape
@@ -76,14 +78,11 @@ const CURRENCY_CODE_TOKEN = '(?<![A-Za-z])(?:' + CURRENCY_CODE_ALTERNATION + ')(
 function anyCaseSource(source) {
   return source.replace(/[A-Za-z]/g, (ch) => '[' + ch.toLowerCase() + ch.toUpperCase() + ']');
 }
-// Each suffix letter matches either case ("m", "M", "Bn", "TN").
+// Each magnitude suffix letter matches either case ("m", "M", "Bn", "TN").
 const MAGNITUDE_SUFFIX_ALTERNATION = MAGNITUDE_SUFFIXES.map(anyCaseSource).join('|');
-// A whole trimmed text of: an optional prefix (a currency code with a
-// currency sign before it, after it, both, or neither, then one optional
-// space; or a currency sign alone), the number, an optional suffix after one
-// optional space, and an optional currency code after one optional space.
 // matchUnitNumber adds the two rules a regular expression states badly: a
-// currency code on one side only, and a currency code or a suffix present.
+// currency code on one side only, and a currency code or a magnitude suffix
+// present.
 const SIGN_GROUP = '(?:' + CURRENCY_SIGN_ALTERNATION + ')';
 const UNIT_NUMBER_RE = new RegExp(
   '^(?<pre>' + SIGN_GROUP + '?(?<codeBefore>' + CURRENCY_CODE_ALTERNATION + ')' +
@@ -99,7 +98,8 @@ const UNIT_NUMBER_RE = new RegExp(
  * "CAD$45.67", "1,234 USD", "CAD45.67m"). Returns the number's digits, value,
  * and position in `text` as given, the same shape as extractNumbersInText's
  * matches, or null. An identifier such as "DT1234" is not a unit number,
- * because its letters are neither a listed currency code nor a suffix.
+ * because its letters are neither a listed currency code nor a magnitude
+ * suffix.
  */
 function matchUnitNumber(text) {
   if (typeof text !== 'string') return null;
@@ -262,9 +262,10 @@ function pureNumberSpan(text) {
 // before the digits, the pure cell's leading run (format marks, a plus or
 // minus sign, an opening bracket: "$-1,234", "$(1,234)"); after them, a
 // magnitude suffix as a unit number carries it ("45.67 m CAD"), then the pure
-// cell's trailing run ("(12.3)%"). A range of two numbers shares the sign on
-// one of its ends, so the sign touches both, and the far end carries the same
-// marks: "12–18%", "$12m–18m", "12 – $18", "(12) to (18)%". A sign elsewhere
+// cell's trailing run ("(12.3)%"). A range of two numbers shares a currency
+// sign, currency code, or percent sign on one of its ends, so it touches both,
+// and the far end carries the same marks: "12–18%", "$12m–18m", "12 – $18",
+// "(12) to (18)%". A currency sign, currency code, or percent sign elsewhere
 // in the cell belongs to no number, so "Revenue (USD) 12,345" holds none.
 const CURRENCY_TOKEN = '(?:' + CURRENCY_SIGN_ALTERNATION + '|' + CURRENCY_CODE_TOKEN + ')';
 const SUFFIX_TOKEN = ' ?(?:' + MAGNITUDE_SUFFIX_ALTERNATION + ')';
