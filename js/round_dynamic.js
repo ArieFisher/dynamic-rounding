@@ -1195,7 +1195,7 @@ const withNumberMarks = (formatted) => {
  * quantity — a phone number, an address (a web address, a host name or an IP
  * address with what may follow it, or an email address), a colon-joined run,
  * an ISBN, a postal code, a digit run with a leading zero, a number with a
- * base prefix, or digit groups split by whitespace outside thousands grouping.
+ * base prefix, or digit groups split by whitespace outside the group shape.
  *
  * The identifier reader, findIdentifiers, searches a cell's text once for
  * every shape and records, for each identifier it finds, whether the
@@ -1205,7 +1205,7 @@ const withNumberMarks = (formatted) => {
  * numbers-in-text.js), so "(416) 555-1234" and "$ 416-555-1234" fill their
  * cells.
  *
- * The ladder (core/ladder.js) reads the result through
+ * The classification ladder (core/ladder.js) reads the result through
  * getAddressRanges, matchIdentifierShape, and getIdentifierMaskedRanges, and
  * sets the order of those calls: see classifyCell there.
  *
@@ -1233,9 +1233,8 @@ const withNumberMarks = (formatted) => {
 const SPAN_START = '(?<![\\w.])';
 const SPAN_END = '(?!\\w|\\.\\w)';
 // An identifier made of digits, whitespace, and "+" alone, with at least one
-// whitespace, is digit groups split by whitespace, which count only when they
-// fill the cell. So a phone number split by whitespace alone ("416 555 1234",
-// "+1 416 555 1234") counts only when it fills the cell.
+// whitespace ("416 555 1234", "+1 416 555 1234"), is digit groups split by
+// whitespace: see the header.
 const SPACED_DIGITS_ONLY_RE = /^(?=.*\s)[+\d\s]+$/;
 // A digit run followed by a comma or a dot and a digit is part of a larger
 // number ("012,345", "0123.45", the 12 of "10.0.0.1:12,345"), so no digit
@@ -1460,8 +1459,9 @@ const IDENTIFIER_SHAPES = [
  */
 function findIdentifiers(text, digitsSpanPieces = false, shapes = IDENTIFIER_SHAPES) {
   if (typeof text !== 'string') return [];
-  // A text in thousands grouping is a quantity, so no identifier fills it: a
-  // ten- or thirteen-digit value written "1 234 567 890" never reads as an ISBN.
+  // A text in the group shape, split by whitespace, is a quantity, so no
+  // identifier fills it: a ten- or thirteen-digit value written
+  // "1 234 567 890" never reads as an ISBN.
   const quantity = GROUPED_DIGITS_QUANTITY_RE.test(text);
   const identifiers = [];
   for (const shape of shapes) {
