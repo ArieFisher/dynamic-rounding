@@ -295,10 +295,10 @@ const PERCENT_AFTER_RE = signAfterDigitsRe('%');
  * `text`.
  */
 function touchesCurrencySign(text, match) {
-  // A letter sign or currency code counts only as its own word, so a word the
-  // lookback limit cuts at its start drops: the cut leaves its tail, which
-  // would read as a currency code ("YEAR" cut to "R", "INDUSTRY" cut to
-  // "TRY").
+  // A letter currency sign or currency code counts only as its own word, so a
+  // word the lookback limit cuts at its start drops: the cut leaves its tail,
+  // which would read as a currency sign or currency code ("YEAR" cut to "R",
+  // "INDUSTRY" cut to "TRY").
   const start = Math.max(0, match.index - SIGN_LOOKBACK_CHARS);
   const cut = text.slice(start, match.index);
   const before = start > 0 && /[A-Za-z]/.test(text[start - 1]) ? cut.replace(/^[A-Za-z]+/, '') : cut;
