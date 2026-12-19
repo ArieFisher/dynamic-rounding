@@ -114,7 +114,7 @@ Offset is an order-of-magnitude adjustment. Negative = finer precision, positive
 - `"13,63"` → `"13,63"` (a comma counts only in the group shape, so a European decimal comma is not read)
 - `"1.234,56"` → `"1.234,56"` (a comma after the decimal dot is not read)
 
-**Currency signs:** Every sign and code in the currency list (`CURRENCIES` in [`core/reader.js`](../chrome-extension/core/reader.js)), letter signs included. A sign written in letters counts only as its own token, so the rand's "R" counts in "R47" and not in "Revenue". A currency code beside a number makes a unit number, so "CAD45.67" and "1,234 USD" round.
+**Currency signs:** Every currency sign and currency code in the currency list (`CURRENCIES` in [`core/reader.js`](../chrome-extension/core/reader.js)), letter currency signs included. A currency sign written in letters counts only as its own token, so the rand's "R" counts in "R47" and not in "Revenue". A currency code beside a number makes a unit number, so "CAD45.67" and "1,234 USD" round.
 
 **Identifier shapes:** A phone number, an address (a web address, an email address, or a host name or an IP address with an optional port number and then an optional path, query, or fragment, such as "example.com:8080/item/123"), digit groups joined by colons ("16:9", "100:250:375") or a key fingerprint, an ISBN, a postal code, a digit run with a leading zero ("02134"), a number with a base prefix ("0x1E5"), and digit groups split by whitespace outside thousands grouping stay as written.
 
