@@ -407,12 +407,12 @@ function resolveNumTop(value, fallback) {
 // (touchesCurrencySign) reads. A sign that touches a number sits across
 // whitespace and marks, with at most the far end of a range between
 // ("$12m – 18"). Reading the cell's whole prefix for each number makes a long
-// cell take time that grows with the square of its length. A code before a
-// range's far end falls outside the limit when the code, the figure after it,
-// and the join together pass it ("USD 1,234,567,890.12 m to 18"). The text
-// after a number stays unbounded: its patterns are anchored at the number, so
-// each reads only the marks and the range end right after its own number, and
-// a long cell takes time in step with its length.
+// cell take time that grows with the square of its length. A currency code
+// before a range's far end falls outside the limit when the currency code, the
+// figure after it, and the join together pass it ("USD 1,234,567,890.12 m to
+// 18"). The text after a number stays unbounded: its patterns are anchored at
+// the number, so each reads only the marks and the range end right after its
+// own number, and a long cell takes time in step with its length.
 const SIGN_LOOKBACK_CHARS = 24;
 
 // Whitespace between digit groups is a group mark only in the group shape
@@ -471,12 +471,12 @@ function anyCaseSource(source) {
 }
 // Each suffix letter matches either case ("m", "M", "Bn", "TN").
 const MAGNITUDE_SUFFIX_ALTERNATION = MAGNITUDE_SUFFIXES.map(anyCaseSource).join('|');
-// A whole trimmed text of: an optional prefix (a code with a currency sign
-// before it, after it, both, or neither, then one optional space; or a
-// currency sign alone), the number, an optional suffix after one optional
-// space, and an optional code after one optional space. matchUnitNumber adds
-// the two rules a regular expression states badly: a code on one side only,
-// and a code or a suffix present.
+// A whole trimmed text of: an optional prefix (a currency code with a
+// currency sign before it, after it, both, or neither, then one optional
+// space; or a currency sign alone), the number, an optional suffix after one
+// optional space, and an optional currency code after one optional space.
+// matchUnitNumber adds the two rules a regular expression states badly: a
+// currency code on one side only, and a currency code or a suffix present.
 const SIGN_GROUP = '(?:' + CURRENCY_SIGN_ALTERNATION + ')';
 const UNIT_NUMBER_RE = new RegExp(
   '^(?<pre>' + SIGN_GROUP + '?(?<codeBefore>' + CURRENCY_CODE_ALTERNATION + ')' +
@@ -492,7 +492,7 @@ const UNIT_NUMBER_RE = new RegExp(
  * "CAD$45.67", "1,234 USD", "CAD45.67m"). Returns the number's digits, value,
  * and position in `text` as given, the same shape as extractNumbersInText's
  * matches, or null. An identifier such as "DT1234" is not a unit number,
- * because its letters are neither a listed code nor a suffix.
+ * because its letters are neither a listed currency code nor a suffix.
  */
 function matchUnitNumber(text) {
   if (typeof text !== 'string') return null;
@@ -550,7 +550,6 @@ const BRACKET_CLOSE_RE = new RegExp('^' + FORMAT_MARK_ALTERNATION + '*\\)');
 // or hyphen between, marks a phone number rather than an amount
 // ("(416) 555-1234"), so the bracket pair is not a minus sign.
 const DIGIT_AFTER_BRACKET_RE = /^[\s-]?\d/;
-// A whole text made of format marks alone, or empty.
 const FORMAT_MARKS_ONLY_RE = new RegExp('^' + FORMAT_MARK_ALTERNATION + '*$');
 
 /**
@@ -650,21 +649,19 @@ function pureNumberSpan(text) {
   return { numStr: rest.slice(0, rest.length - trail), index };
 }
 
-// A currency sign or code, or a percent sign, belongs to the number whose
-// digits it touches: "$12,345", "12,345 USD", "5%". It touches when nothing
-// stands between it and the digits but the marks a number carries: before
-// the digits, the pure cell's leading run (format marks, a plus or minus
-// sign, an opening bracket: "$-1,234", "$(1,234)"); after them, a magnitude
-// suffix as a unit number carries it ("45.67 m CAD"), then the pure cell's
-// trailing run ("(12.3)%"). A range of two numbers shares the sign on one of
-// its ends, so the sign touches both, and the far end carries the same marks:
-// "12–18%", "$12m–18m", "12 – $18", "(12) to (18)%". A sign elsewhere in the
-// cell belongs to no number, so "Revenue (USD) 12,345" holds none.
+// A currency sign or currency code, or a percent sign, belongs to the number
+// whose digits it touches: "$12,345", "12,345 USD", "5%". It touches when
+// nothing stands between it and the digits but the marks a number carries:
+// before the digits, the pure cell's leading run (format marks, a plus or
+// minus sign, an opening bracket: "$-1,234", "$(1,234)"); after them, a
+// magnitude suffix as a unit number carries it ("45.67 m CAD"), then the pure
+// cell's trailing run ("(12.3)%"). A range of two numbers shares the sign on
+// one of its ends, so the sign touches both, and the far end carries the same
+// marks: "12–18%", "$12m–18m", "12 – $18", "(12) to (18)%". A sign elsewhere
+// in the cell belongs to no number, so "Revenue (USD) 12,345" holds none.
 const CURRENCY_TOKEN = '(?:' + CURRENCY_SIGN_ALTERNATION + '|' + CURRENCY_CODE_TOKEN + ')';
-// A magnitude suffix after a number's digits, after one optional space.
 const SUFFIX_TOKEN = ' ?(?:' + MAGNITUDE_SUFFIX_ALTERNATION + ')';
 const SUFFIX_AFTER_DIGITS = '(?:' + SUFFIX_TOKEN + ')?';
-// A number with the marks it carries on either side.
 const MARKED_NUMBER = PURE_LEAD_PATTERN + DIGIT_RUN_PATTERN + SUFFIX_AFTER_DIGITS + PURE_TRAIL_MARKS_PATTERN;
 // The trailing and leading runs on either side already match whitespace, so
 // the join holds no whitespace run of its own, only the one character that
@@ -686,13 +683,15 @@ const CURRENCY_AFTER_RE = signAfterDigitsRe(CURRENCY_TOKEN);
 const PERCENT_AFTER_RE = signAfterDigitsRe('%');
 
 /**
- * True when a currency sign or code touches the number's digits. `match` is a
- * number in the shape extractNumbersInText returns, positioned in `text`.
+ * True when a currency sign or currency code touches the number's digits.
+ * `match` is a number in the shape extractNumbersInText returns, positioned in
+ * `text`.
  */
 function touchesCurrencySign(text, match) {
-  // A letter sign or code counts only as its own word, so a word the lookback
-  // limit cuts at its start drops: the cut leaves its tail, which would read
-  // as a code ("YEAR" cut to "R", "INDUSTRY" cut to "TRY").
+  // A letter sign or currency code counts only as its own word, so a word the
+  // lookback limit cuts at its start drops: the cut leaves its tail, which
+  // would read as a currency code ("YEAR" cut to "R", "INDUSTRY" cut to
+  // "TRY").
   const start = Math.max(0, match.index - SIGN_LOOKBACK_CHARS);
   const cut = text.slice(start, match.index);
   const before = start > 0 && /[A-Za-z]/.test(text[start - 1]) ? cut.replace(/^[A-Za-z]+/, '') : cut;
@@ -701,15 +700,15 @@ function touchesCurrencySign(text, match) {
 }
 
 /**
- * True when a currency sign or code touches the number's digits and the
- * currency switch is off, or a percent sign touches them and the percent
+ * True when a currency sign or currency code touches the number's digits and
+ * the currency switch is off, or a percent sign touches them and the percent
  * switch is off. `match` is a number in the shape extractNumbersInText
  * returns, positioned in `text`.
  */
 function touchesSwitchedOffSign(text, match, options) {
   if (!options.simplifyMixedCurrency && touchesCurrencySign(text, match)) return true;
   const after = text.slice(match.index + match.numStr.length);
-  return !options.simplifyMixedPercent && (PERCENT_AFTER_RE.test(after) || match.numStr.includes('%'));
+  return !options.simplifyMixedPercent && PERCENT_AFTER_RE.test(after);
 }
 
 // A magnitude suffix right after a number's digits, as its own word: "1.2m"
@@ -724,8 +723,8 @@ const SUFFIX_FOLLOWS_RE = new RegExp('^' + SUFFIX_TOKEN + '(?![A-Za-z])');
 const PAD_SUFFIXED_CURRENCY = false;
 
 /**
- * True when the number takes currency padding (docs/vocabulary.md): a
- * currency sign or code touches its digits, and either no magnitude suffix
+ * True when the number takes currency padding (docs/vocabulary.md): a currency
+ * sign or currency code touches its digits, and either no magnitude suffix
  * follows them or padsSuffixed is true.
  */
 function takesCurrencyPadding(text, match, padsSuffixed = PAD_SUFFIXED_CURRENCY) {
