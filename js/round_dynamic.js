@@ -511,12 +511,14 @@ function getExclusionReason(rowIndex, columnIndex, options) {
 }
 
 // The {start, end} range of each match of a global regular expression in the
-// text, or, given a group name, of that named group (the regular expression
-// then needs the d flag).
-const matchRanges = (text, re, group) => (typeof text !== 'string' ? [] : Array.from(text.matchAll(re), (m) => {
-  const [start, end] = group ? m.indices.groups[group] : [m.index, m.index + m[0].length];
-  return { start, end };
-}));
+// text that `accepts` keeps, or, given a group name, of that named group (the
+// regular expression then needs the d flag).
+const matchRanges = (text, re, group, accepts) => (typeof text !== 'string' ? [] : Array.from(text.matchAll(re))
+  .filter((m) => !accepts || accepts(m))
+  .map((m) => {
+    const [start, end] = group ? m.indices.groups[group] : [m.index, m.index + m[0].length];
+    return { start, end };
+  }));
 
 /**
  * Returns an array of {start, end} ranges for all balanced ASCII double-quoted spans
@@ -772,6 +774,8 @@ const DAY = `(?<day>${DAY_DIGITS})`;
 const MONTH_NUM = `(?<month>\\d{2}${ORDINAL_SUFFIX})`;
 const YEAR = `(?<year>\\d{4}${ORDINAL_SUFFIX})`;
 const MONTH_NAME = `(?<monthName>${MONTH_NAME_PATTERN})`;
+const monthThenDay = (month, day) => `${month}\\s+${day}`;
+const dayThenMonth = (day, month) => `${day}\\s+${month}`;
 
 // A named-month date may also hold one punctuation mark twice between its
 // parts ("8-Dec-2026", "Dec.8.26"), with a two- or four-digit year. Its
@@ -832,17 +836,17 @@ const DATE_SHAPES = [
     read: readISODate,
   },
   { // Month DD, YYYY: June 21, 2020 → cut "21, "; Dec-8-26 → cut "8-"
-    re: new RegExp(`${DATE_START}(?:${MONTH_NAME}\\s+${DAY},?\\s+${YEAR}` +
+    re: new RegExp(`${DATE_START}(?:${monthThenDay(MONTH_NAME, DAY)},?\\s+${YEAR}` +
       `|${PUNCTUATED_MONTH_NAME}${PUNCTUATION_MARK}${PUNCTUATED_DAY}\\k<separator>${PUNCTUATED_YEAR})${DATE_END}`, 'gid'),
     read: (m) => namedMonthDate(m, true, { start: startOf(m, groupOf(m, 'day')), end: startOf(m, groupOf(m, 'year')) }),
   },
   { // DD Month YYYY: 21 June 2020 → cut "21 "; 8-Dec-26 → cut "8-"
-    re: new RegExp(`${DATE_START}(?:${DAY}\\s+${MONTH_NAME}\\s+${YEAR}` +
+    re: new RegExp(`${DATE_START}(?:${dayThenMonth(DAY, MONTH_NAME)}\\s+${YEAR}` +
       `|${PUNCTUATED_DAY}${PUNCTUATION_MARK}${PUNCTUATED_MONTH_NAME}\\k<separator>${PUNCTUATED_YEAR})${DATE_END}`, 'gid'),
     read: (m) => namedMonthDate(m, true, { start: startOf(m, groupOf(m, 'day')), end: startOf(m, groupOf(m, 'monthName')) }),
   },
   { // YYYY Month DD: 2020 June 21 → cut " 21"
-    re: new RegExp(`${DATE_START}${YEAR}\\s+${MONTH_NAME}\\s+${DAY}${DATE_END}`, 'gid'),
+    re: new RegExp(`${DATE_START}${YEAR}\\s+${monthThenDay(MONTH_NAME, DAY)}${DATE_END}`, 'gid'),
     read: (m) => namedMonthDate(m, false, { start: endOf(m, 'monthName'), end: endOf(m, 'day') }),
   },
   { // Month YYYY: Jun 2020
@@ -1125,29 +1129,23 @@ function getEraYearMaskedRanges(text) {
 }
 
 // --- Month-days (e.g. "Nov 29", "29 Nov", "November 29", "Nov 29th") ---
-// A month name beside a day number with no year is a month-day, a masked
-// range (see maskedRanges in ladder.js). It stays as written at every
-// granularity and under every switch.
-const MONTH_DAY_RES = [
-  new RegExp(`${DATE_START}${MONTH_NAME}\\s+${DAY}${DATE_END}`, 'gid'),
-  new RegExp(`${DATE_START}${DAY}\\s+${MONTH_NAME}${DATE_END}`, 'gid'),
-];
+// Month-days are masked ranges (see maskedRanges in ladder.js), so they stay
+// as written at every granularity and under every switch.
+const MONTH_DAY_RE = new RegExp(
+  `${DATE_START}(?:${monthThenDay(MONTH_NAME_PATTERN, `(?<dayAfterMonth>${DAY_DIGITS})`)}` +
+  `|${dayThenMonth(`(?<dayBeforeMonth>${DAY_DIGITS})`, MONTH_NAME_PATTERN)})${DATE_END}`, 'gid');
 
 /**
- * Return {start, end} ranges (positions in `text`) of every month-day: a month
- * name beside a day number with no year, in either order. A month-day that is
- * part of a full date ("Nov 29, 2026") is no month-day.
+ * Return {start, end} ranges (positions in `text`) of every month-day. A
+ * month-day inside a date with a year ("Nov 29, 2026") belongs to that date.
+ * `dates` holds the date spans already read for the text, or is omitted.
  */
-function getMonthDayMaskedRanges(text) {
-  if (typeof text !== 'string') return [];
-  const candidates = MONTH_DAY_RES.flatMap((re) => Array.from(text.matchAll(re),
-    (m) => ({ start: m.index, end: m.index + m[0].length, day: m.groups.day })))
-    .filter((r) => isDay(r.day));
+function getMonthDayMaskedRanges(text, dates) {
+  const candidates = matchRanges(text, MONTH_DAY_RE, null,
+    (m) => isDay(m.groups.dayAfterMonth || m.groups.dayBeforeMonth));
   if (candidates.length === 0) return [];
-  const dates = findDates(text) || [];
-  return candidates
-    .filter((r) => !overlapsMaskedRange(dates, r.start, r.end))
-    .map(({ start, end }) => ({ start, end }));
+  const dateSpans = dates || findDates(text) || [];
+  return candidates.filter((r) => !overlapsMaskedRange(dateSpans, r.start, r.end));
 }
 
 // ---- chrome-extension/core/write-back.js ----
@@ -1664,7 +1662,7 @@ function maskedRanges(text, textWithoutSuperscripts, superscriptRanges, markupRa
     ...getIdentifierMaskedRanges(textWithoutSuperscripts).map((r) => ({ ...r, isIdentifier: true })),
     ...superscriptRanges,
     ...getEraYearMaskedRanges(text),
-    ...getMonthDayMaskedRanges(text),
+    ...getMonthDayMaskedRanges(text, dateTimeSpans),
   ];
 }
 

@@ -122,12 +122,14 @@ function getExclusionReason(rowIndex, columnIndex, options) {
 }
 
 // The {start, end} range of each match of a global regular expression in the
-// text, or, given a group name, of that named group (the regular expression
-// then needs the d flag).
-const matchRanges = (text, re, group) => (typeof text !== 'string' ? [] : Array.from(text.matchAll(re), (m) => {
-  const [start, end] = group ? m.indices.groups[group] : [m.index, m.index + m[0].length];
-  return { start, end };
-}));
+// text that `accepts` keeps, or, given a group name, of that named group (the
+// regular expression then needs the d flag).
+const matchRanges = (text, re, group, accepts) => (typeof text !== 'string' ? [] : Array.from(text.matchAll(re))
+  .filter((m) => !accepts || accepts(m))
+  .map((m) => {
+    const [start, end] = group ? m.indices.groups[group] : [m.index, m.index + m[0].length];
+    return { start, end };
+  }));
 
 /**
  * Returns an array of {start, end} ranges for all balanced ASCII double-quoted spans

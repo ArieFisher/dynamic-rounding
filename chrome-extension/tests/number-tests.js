@@ -1204,8 +1204,8 @@ for (const [input, granularity, expected, covers] of ISO_DATE_TIME_CASES) {
 })();
 
 // ---------------------------------------------------------------------------
-// A month name beside a day number with no year is a month-day; a full date,
-// a month and year, a punctuated date, and a bare day are not.
+// A month name beside a day number with no year is a month-day; a date with a
+// year, a month and year, a punctuated date, and a bare day are not.
 // ---------------------------------------------------------------------------
 (function monthDayMaskedRanges() {
   const cases = [

@@ -715,8 +715,6 @@ const bracketOpts = Object.assign({}, DR_DEFAULTS, {
   }
 })();
 
-// A month-day is a masked range: it stays as written at every granularity
-// and under every switch, and the cell's other numbers round.
 (function monthDaysStayAsWritten() {
   const monthDays = ['Nov 29', '29 Nov', 'November 29', 'Nov 29th', 'Sept 3'];
   const settingsCases = [
