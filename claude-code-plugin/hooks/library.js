@@ -1656,7 +1656,7 @@ function maskedRanges(text, textWithoutSuperscripts, superscriptRanges, markupRa
     ...getIdentifierMaskedRanges(textWithoutSuperscripts).map((r) => ({ ...r, isIdentifier: true })),
     ...superscriptRanges,
     ...getEraYearMaskedRanges(text),
-    ...getMonthDayMaskedRanges(text, dateTimeSpans),
+    ...getMonthDayMaskedRanges(textWithoutSuperscripts, dateTimeSpans),
   ];
 }
 

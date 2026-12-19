@@ -733,6 +733,9 @@ const bracketOpts = Object.assign({}, DR_DEFAULTS, {
     simplifyColumn(['Nov 29, 2026'], { simplifyTimes: false }), ['2026']);
   eq('month-day: "Nov 29, 2026" with dates at month becomes "Nov 2026"',
     simplifyColumn(['Nov 29, 2026'], { dateGranularity: 'month' }), ['Nov 2026']);
+  eq('month-day: "Nov 29a" with "a" in a superscript stays "Nov 29a"',
+    simplifyColumn(['Nov 29a'], {}, [{ ladder: { hasSuperscript: true, superscriptRanges: [{ start: 6, end: 7 }] } }]),
+    ['Nov 29a']);
 })();
 
 (function mixedCells_heldValuesLeaveTheOthers() {
