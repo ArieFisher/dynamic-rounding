@@ -195,9 +195,7 @@ const BASE_PREFIX_FORMS = [['[xX]', '[0-9a-fA-F]+'], ['[oO]', '[0-7]+'], ['[bB]'
 const BASE_PREFIX_NUMBER_PATTERN = '0(?:' + BASE_PREFIX_FORMS.map(([letter, digits]) => letter + digits).join('|') + ')';
 const BASE_PREFIX_NUMBER_REGEX = new RegExp('^' + BASE_PREFIX_NUMBER_PATTERN + '$');
 // The characters toNumber reads as a minus sign, each normalized to an ASCII
-// "-" before the conversion. The code in core/numbers-in-text.js
-// reads the same class to find a pure cell's number span and to join the two
-// ends of a range in the test for whether a sign touches a number's digits.
+// "-" before the conversion.
 const DASH_CLASS = '[‐-―−﹘﹣－]';
 const DASH_REGEX = new RegExp(DASH_CLASS, 'g');
 
@@ -228,16 +226,14 @@ function groupShapePattern(markPattern) {
   return '\\d{1,3}(?:' + markPattern + '\\d{3})+';
 }
 
-// The group-shape test for each group mark, built once: toNumber runs on
+// The group shape test for each group mark, built once: toNumber runs on
 // every cell of every pass. The cache holds one entry for the number
-// format's mark and one for whitespace; it grows by one entry for each
-// distinct group mark the number format function returns later, never with
-// page content.
+// format's group mark and one for whitespace, never page content.
 const GROUP_SHAPE_CACHE = new Map();
-// Every whitespace character, line breaks included, unlike GROUP_SPACE_CLASS.
-// A line break between digits must fail the shape test here, because toNumber
-// strips all whitespace after the test and would join "125\n126" into 125126.
-const GROUP_SPACE_RE = /\s/;
+// Line breaks included, unlike GROUP_SPACE_CLASS. A line break between digits
+// must fail the shape test here, because toNumber strips all whitespace after
+// the test and would join "125\n126" into 125126.
+const WHITESPACE_REGEX = /\s/;
 
 /**
  * The number shape test. A group mark, the number format's mark or
@@ -252,11 +248,11 @@ function isNumberShape(run, marks) {
   const at = run.indexOf(marks.decimal);
   const whole = at === -1 ? run : run.slice(0, at);
   const fraction = at === -1 ? '' : run.slice(at + marks.decimal.length);
-  if (fraction.includes(marks.group) || GROUP_SPACE_RE.test(fraction)) return false;
+  if (fraction.includes(marks.group) || WHITESPACE_REGEX.test(fraction)) return false;
   const hasGroupMark = whole.includes(marks.group);
-  const hasGroupSpace = GROUP_SPACE_RE.test(whole);
-  if (!hasGroupMark && !hasGroupSpace) return true;
-  if (hasGroupMark && hasGroupSpace) return false;
+  const hasWhitespace = WHITESPACE_REGEX.test(whole);
+  if (!hasGroupMark && !hasWhitespace) return true;
+  if (hasGroupMark && hasWhitespace) return false;
   const mark = hasGroupMark ? escapeRegexSource(marks.group) : GROUP_SPACE_PATTERN;
   if (!GROUP_SHAPE_CACHE.has(mark)) {
     GROUP_SHAPE_CACHE.set(mark, new RegExp('^[+-]?' + groupShapePattern(mark) + '$'));
