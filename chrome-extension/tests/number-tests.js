@@ -1704,7 +1704,7 @@ for (const [input, granularity, expected, covers] of ISO_DATE_TIME_CASES) {
 })();
 
 // --- An identifier shape followed by a letter, a digit, an underscore, or a period and a word character holds no identifier ---
-// The comment above SPAN_END in core/identifiers.js holds the reason.
+// The comment above SPAN_START and SPAN_END in core/identifiers.js holds the reason.
 
 (function identifierEnd_aWordCharacterAfterAShapeHoldsNoIdentifier() {
   const cases = [
