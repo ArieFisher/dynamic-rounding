@@ -83,8 +83,9 @@ function classifyTableCell(cellObj, rowIndex, opts, ranges) {
   const layout = cellObj.getPieceLayout();
   const classifiedCell = (classification) =>
     ({ cellObj, text, classification, layout, columnIndex: cellObj.columnIndex });
-  // A null layout means the cell's piece count no longer matches its record
-  // (see getPieceLayout in cells.js).
+  // A null layout means the cell's piece count no longer matches its record,
+  // or the cell holds a hidden text piece and no shown text piece holds its
+  // value (see getPieceLayout in cells.js).
   if (!layout) return classifiedCell({ stretches: [] });
   const superscriptRanges = getSuperscriptRanges(cell, { layout });
   const markupRanges = getMarkupRanges(cell, layout);

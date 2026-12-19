@@ -35,7 +35,11 @@ function walkUp(start, cap, stopAt, found) {
  * With no real getComputedStyle it returns the style of a statically-positioned
  * block element, so detection runs where no styles exist, as in the test suite.
  * getBox returns null when the element draws no box (hidden, or a
- * `display: contents` row).
+ * `display: contents` row). isShown reads checkVisibility: false under
+ * display: none or content-visibility: hidden, on the element or an ancestor,
+ * and, with visibilityProperty, under visibility: hidden. A display: contents
+ * element under visibility: visible takes its nearest ancestor's result. With
+ * no element or no checkVisibility it returns true.
  */
 const DEFAULT_STYLE_PROBE = {
   getComputedStyle(el) {
@@ -53,6 +57,18 @@ const DEFAULT_STYLE_PROBE = {
     try { rect = el.getBoundingClientRect(); } catch (e) { return null; }
     if (!rect || !(rect.width > 0 || rect.height > 0)) return null;
     return { top: rect.top, left: rect.left, width: rect.width, height: rect.height };
+  },
+  isShown(el) {
+    if (!el || typeof el.checkVisibility !== 'function') return true;
+    if (el.checkVisibility({ visibilityProperty: true })) return true;
+    // checkVisibility returns false for an element with no box of its own, and
+    // a display: contents element draws none while its contents show, so
+    // isShown reads its nearest ancestor in its place. Its own visibility
+    // still holds, since its contents inherit it. No count cap: the walk ends
+    // at the root, as the comment on WALK_TO_ROOT in detect.js states.
+    const style = this.getComputedStyle(el);
+    return !!style && style.display === 'contents' && style.visibility === 'visible'
+      && this.isShown(el.parentElement);
   },
 };
 

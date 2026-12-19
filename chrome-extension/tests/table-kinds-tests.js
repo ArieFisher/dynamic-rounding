@@ -303,6 +303,76 @@ const TK_SETTINGS = [
   eq('hyphenated date: the grid gives the native result', tkCompare(native, tkRead('grid', pair, DR_DEFAULTS)), []);
 })();
 
+// A cell that holds its value twice, once in a text piece the browser does
+// not show and once in one it shows, rounds on screen in either order, and
+// the hidden piece keeps its text. Each cell's text below joins its pieces in
+// page order, the hidden piece included.
+(function tablekinds_aHiddenCopyOfAValueKeepsItsTextOnBothKinds() {
+  const hidden = (text) => ({ tag: 'span', text, hidden: true });
+  const shown = (text) => ({ tag: 'span', text });
+  const cases = [
+    { name: 'a value alone', pieces: '$109.00', text: '$100' },
+    { name: 'a hidden copy before the shown value', pieces: [hidden('$21.93'), shown('$21.93')], text: '$21.93$20' },
+    { name: 'a hidden copy after the shown value', pieces: [shown('$21.93'), hidden('$21.93')], text: '$20$21.93' },
+    { name: 'a hidden other value before the shown value', pieces: [hidden('$4.56'), shown('$21.93')], text: '$4.56$20' },
+  ];
+  const pair = { sections: [{ part: 'body', grouped: true,
+    rows: [['Item', 'Price']].concat(cases.map((c) => [c.name, c.pieces])) }] };
+  const native = tkRead('native', pair, DR_DEFAULTS);
+  eq('hidden copy: the native table is a data table', native.found, true);
+  for (const [r, c] of cases.entries()) {
+    eq(`hidden copy, ${c.name}: the native table shows the rounded value and keeps the hidden text`,
+      native.tables[0].find((cell) => cell.at === `${r + 1}:1`).text, c.text);
+  }
+  eq('hidden copy: the grid gives the native result', tkCompare(native, tkRead('grid', pair, DR_DEFAULTS)), []);
+})();
+
+// A cell whose value only a hidden text piece holds takes no patch, so it
+// carries no marker class and no hover text. The shown piece holds the value
+// in lower case and the cell's rendered text shows it in upper case, as under
+// a CSS text transform; the hidden piece holds the upper-case copy.
+(function tablekinds_aValueOnlyAHiddenPieceHoldsTakesNoPatchOnBothKinds() {
+  for (const kind of ['native', 'grid']) {
+    withRewritePage(() => {
+      const { table } = rwDrawTable(kind, [{ part: 'body', grouped: true, rows: [
+        ['Item', 'Price'], ['Shipping', '$109.00'],
+        ['Duty', [{ tag: 'span', text: 'USD 21.93', hidden: true }, { tag: 'span', text: 'usd 21.93' }]],
+      ] }], { gridRole: 'table' });
+      const handle = scannedHandles(rwEl('div', {}, [table]), { styleProbe: inlineStyleProbe })
+        .filter((el) => isDataTable(el))[0];
+      const duty = makeAdapter(handle).getRows()[2].getCells()[1].el;
+      Object.defineProperty(duty, 'innerText', { get: () => 'USD 21.93' });
+      try {
+        roundTableUnder(handle, DR_DEFAULTS);
+        eq(`hidden only, ${kind}: the cell keeps its text`, duty.textContent, 'USD 21.93usd 21.93');
+        eq(`hidden only, ${kind}: the cell carries no marker class and no hover text`,
+          [duty.classList.contains('dr-ext-rounded'), duty.title], [false, '']);
+      } finally {
+        resetTable(handle);
+        forgetRegisteredTable(handle);
+      }
+    });
+  }
+})();
+
+// A minimized synthetic copy of a checkout summary: the shipping price in one
+// text piece, a tax price held twice with its hidden copy first, and a total
+// drawn one character per element. The shipping and tax prices round on
+// screen, and the total is a split value, so it stays as written.
+(function tablekinds_aCheckoutSummaryRoundsItsPricesAndKeepsItsDrawnTotal() {
+  const total = '$130.93'.split('').map((ch) => ({ tag: 'span', text: ch }));
+  const pair = { sections: [{ part: 'body', grouped: true, rows: [
+    ['Item', 'Price'], ['Shipping', '$109.00'],
+    ['Tax', [{ tag: 'span', text: '$21.93', hidden: true }, { tag: 'span', text: '$21.93' }]],
+    ['Total', total],
+  ] }] };
+  const native = tkRead('native', pair, DR_DEFAULTS);
+  eq('checkout summary: the native table shows each price as expected',
+    native.tables[0].filter((cell) => cell.at !== '0:1' && cell.at.endsWith(':1')).map((cell) => cell.text),
+    ['$100', '$21.93$20', '$130.93']);
+  eq('checkout summary: the grid gives the native result', tkCompare(native, tkRead('grid', pair, DR_DEFAULTS)), []);
+})();
+
 // The lens choice: each worked dataset, drawn once as a native table and once
 // as a grid, simplifies at its starting lens on a table pillbox press under
 // the shipped defaults, and both kinds give the same result.

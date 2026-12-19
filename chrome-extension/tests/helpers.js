@@ -3029,15 +3029,20 @@ function rwEl(tagName, attrs, children) {
     // rendered text, and an element that is hidden itself, or sits inside a
     // hidden one, answers with its whole text.
     get innerText() {
-      for (let at = el; at && at.nodeType === 1; at = at.parentNode) {
-        if (at.getAttribute('hidden') !== null) return el.textContent;
-      }
+      if (!el.checkVisibility()) return el.textContent;
       return (function visible(node) {
         return node.childNodes.map((child) => {
           if (child.nodeType === 3) return child.nodeValue;
           return child.getAttribute('hidden') !== null ? '' : visible(child);
         }).join('');
       })(el);
+    },
+    // The browser lays out no box for a hidden element or anything inside it.
+    checkVisibility() {
+      for (let at = el; at && at.nodeType === 1; at = at.parentNode) {
+        if (at.getAttribute('hidden') !== null) return false;
+      }
+      return true;
     },
     get innerHTML() {
       const markup = el.childNodes.map(rwSerialize).join('');

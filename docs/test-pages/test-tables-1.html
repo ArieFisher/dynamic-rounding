@@ -6522,6 +6522,81 @@ TSLA,75,"248.09","18,606.75"
     </script>
   </section>
 
+  <section>
+    <h2>48. Prices held twice, once hidden</h2>
+    <details class="tester-notes">
+      <summary>Tester's notes</summary>
+      <p>A native table and a grid of the same checkout prices. The Tax,
+        Duty, and Fee cells each hold a second copy of a price in an element
+        the browser does not show: before the shown price, after it, or under
+        <code>visibility: hidden</code>. The Deposit cell holds a different
+        hidden price before its shown price. The Levy cell holds a hidden copy
+        before a shown price inside an element that draws no box of its own
+        (<code>display: contents</code>). The Total draws each character in
+        its own element.</p>
+      <p class="expect">Expect: table pillbox at load on both tables. After a
+        press on each: Shipping $100, Tax $23, Duty $23, Fee $23, Deposit $23,
+        Levy $23, and Total $130.93 as written. A failure shows $21.93 on
+        screen in a Tax, Duty, Fee, Deposit, or Levy cell, or an "Original" hover text on a
+        cell that still shows $21.93.</p>
+    </details>
+    <!--
+      $109.00 -> $100
+      $21.93 -> $23
+      $130.93 -> $130.93
+    -->
+    <table>
+      <thead>
+        <tr><th scope="col">Item</th><th scope="col">Price</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>Shipping</td><td>$109.00</td></tr>
+        <tr><td>Tax</td><td><span style="display: none">$21.93</span><span>$21.93</span></td></tr>
+        <tr><td>Duty</td><td><span>$21.93</span><span style="display: none">$21.93</span></td></tr>
+        <tr><td>Fee</td><td><span style="visibility: hidden; position: absolute">$21.93</span><span>$21.93</span></td></tr>
+        <tr><td>Deposit</td><td><span style="display: none">$4.56</span><span>$21.93</span></td></tr>
+        <tr><td>Levy</td><td><span style="display: none">$21.93</span><span style="display: contents">$21.93</span></td></tr>
+        <tr><td>Total</td><td><span>$</span><span>1</span><span>3</span><span>0</span><span>.</span><span>9</span><span>3</span></td></tr>
+      </tbody>
+    </table>
+    <div class="aria-grid" role="table" aria-label="Checkout prices">
+      <div class="g-row" role="row">
+        <span role="columnheader">Item</span>
+        <span role="columnheader">Price</span>
+      </div>
+      <div role="rowgroup">
+        <div class="g-row" role="row">
+          <span role="cell">Shipping</span>
+          <span role="cell">$109.00</span>
+        </div>
+        <div class="g-row" role="row">
+          <span role="cell">Tax</span>
+          <span role="cell"><span style="display: none">$21.93</span><span>$21.93</span></span>
+        </div>
+        <div class="g-row" role="row">
+          <span role="cell">Duty</span>
+          <span role="cell"><span>$21.93</span><span style="display: none">$21.93</span></span>
+        </div>
+        <div class="g-row" role="row">
+          <span role="cell">Fee</span>
+          <span role="cell"><span style="visibility: hidden; position: absolute">$21.93</span><span>$21.93</span></span>
+        </div>
+        <div class="g-row" role="row">
+          <span role="cell">Deposit</span>
+          <span role="cell"><span style="display: none">$4.56</span><span>$21.93</span></span>
+        </div>
+        <div class="g-row" role="row">
+          <span role="cell">Levy</span>
+          <span role="cell"><span style="display: none">$21.93</span><span style="display: contents">$21.93</span></span>
+        </div>
+        <div class="g-row" role="row">
+          <span role="cell">Total</span>
+          <span role="cell"><span>$</span><span>1</span><span>3</span><span>0</span><span>.</span><span>9</span><span>3</span></span>
+        </div>
+      </div>
+    </div>
+  </section>
+
   <footer class="site-footer">DynamicRounding ·
     <a href="https://github.com/ArieFisher/dynamic-rounding">Source on GitHub</a></footer>
 
