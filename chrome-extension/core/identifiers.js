@@ -76,7 +76,7 @@ const fillingRe = (pattern, flags = '') => new RegExp(`^${PURE_LEAD_PATTERN}(?:$
 const PHONE_NUMBER_PATTERN = '\\+?(?:1[-.\\s]?)?\\d{3}[-.\\s]\\d{3}[-.\\s]\\d{4}|(?:\\+?1[-.\\s]?)?\\(\\d{3}\\)\\s?\\d{3}[-.\\s]\\d{4}';
 
 // --- Digit groups split by whitespace ---
-// A digit run split by whitespace reads as thousands grouping only in the
+// A digit run split by whitespace reads as a quantity only in the
 // group shape (groupShapePattern, reader.js), with an optional decimal part
 // right after the last group ("1 234 567", "12 345.67"). Anything else with
 // whitespace between two digits — a first group over 3 digits, a later group
