@@ -31,8 +31,9 @@ const SIMPLIFIED_CLASS = 'dr-ext-rounded';
  *   stored text for a cell with a record, else the live text
  * @property {number[]|null} toFlat - for each position of the classified text,
  *   its position in the flat text that original joins to. A position with no
- *   known counterpart has no entry. Null when the classified text differs from
- *   the pieces in more than whitespace and no single piece holds the value.
+ *   known counterpart has no entry. Null when every text piece is shown, the
+ *   classified text differs from the pieces in more than whitespace, and no
+ *   single piece holds the value.
  */
 
 function originalHoverText(value) {
@@ -91,13 +92,21 @@ function makeCellObj(cellEl, port) {
     // Null when the cell no longer holds as many pieces as its record. A
     // caller that runs no sort first, such as the lens preview's sample read,
     // can get null; a pass that writes releases such a cell before it reads a
-    // layout.
+    // layout. Null too when the cell holds a text piece the browser does not
+    // show and no map onto the shown pieces exists: a null toFlat reads each
+    // position as the same position in the flat text, which can sit in the
+    // hidden piece, so the cell takes no patch.
     getPieceLayout() {
+      const pieces = collectTextPieces(cellEl);
       const record = recordOf();
-      if (record && record.pieces.length !== collectTextPieces(cellEl).length) return null;
+      if (record && record.pieces.length !== pieces.length) return null;
       const original = originalTexts(record);
       const text = getText();
-      const toFlat = mapRenderedToFlat(text, original.join('')) || mapValueToPiece(text, original);
+      const wholeMap = mapRenderedToFlat(text, original.join(''));
+      if (wholeMap) return { original, toFlat: wholeMap };
+      const shown = shownPieces(cellEl, pieces);
+      const toFlat = mapOntoShownPieces(text, original, shown);
+      if (!toFlat && shown.includes(false)) return null;
       return { original, toFlat };
     },
     // Returns how many patches landed. A write that lands no patch stores no
@@ -235,6 +244,43 @@ function mapValueToPiece(rendered, texts) {
   const toFlat = [];
   for (let k = 0; k < value.length; k++) toFlat[lead + k] = flatStart + k;
   return toFlat;
+}
+
+/**
+ * Whether the browser shows each text piece, read on the piece's parent
+ * element with checkVisibility: false under display: none or
+ * content-visibility: hidden, on the element or an ancestor, and, with
+ * visibilityProperty, under visibility: hidden. In a cell the browser does not
+ * lay out, the rendered text holds all of the cell's text, so every piece
+ * counts as shown; so does a piece where no visibility read exists, as in the
+ * test suite.
+ * @returns {boolean[]}
+ */
+function shownPieces(cellEl, pieces) {
+  const isShown = (el) => !el || typeof el.checkVisibility !== 'function'
+    || el.checkVisibility({ visibilityProperty: true });
+  if (!isShown(cellEl)) return pieces.map(() => true);
+  return pieces.map((piece) => isShown(piece.parentElement));
+}
+
+/**
+ * Where a cell's rendered text sits in its flat text, read from the text
+ * pieces the browser shows alone, so a hidden piece holds no position: the
+ * whitespace-tolerant map onto the shown pieces, else the one shown piece that
+ * holds the value. Null when neither maps.
+ * @returns {number[]|null}
+ */
+function mapOntoShownPieces(rendered, texts, shown) {
+  const kept = texts.map((_, i) => i).filter((i) => shown[i]);
+  const keptTexts = kept.map((i) => texts[i]);
+  const local = mapRenderedToFlat(rendered, keptTexts.join('')) || mapValueToPiece(rendered, keptTexts);
+  if (!local) return null;
+  const starts = pieceSpans(texts).map((span) => span.start);
+  const keptSpans = pieceSpans(keptTexts);
+  return local.map((at) => {
+    const span = pieceAt(keptSpans, at);
+    return span ? starts[kept[span.i]] + at - span.start : undefined;
+  });
 }
 
 /**

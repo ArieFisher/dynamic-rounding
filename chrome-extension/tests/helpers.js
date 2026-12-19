@@ -3039,6 +3039,13 @@ function rwEl(tagName, attrs, children) {
         }).join('');
       })(el);
     },
+    // The browser lays out no box for a hidden element or anything inside it.
+    checkVisibility() {
+      for (let at = el; at && at.nodeType === 1; at = at.parentNode) {
+        if (at.getAttribute('hidden') !== null) return false;
+      }
+      return true;
+    },
     get innerHTML() {
       const markup = el.childNodes.map(rwSerialize).join('');
       snapshots.set(markup, el.childNodes.map(rwClone));

@@ -561,6 +561,21 @@ const consistentCellCountStepPasses = (children) =>
     mapRenderedToFlat('5', '5 kg'), null);
 })();
 
+(function mapOntoShownPieces_positions() {
+  for (const [label, rendered, texts, shown, expected] of [
+    ['a hidden copy before the shown value maps into the shown piece',
+      '$21.93', ['$21.93', '$21.93'], [false, true], [6, 7, 8, 9, 10, 11]],
+    ['a hidden copy after the shown value maps into the shown piece',
+      '$21.93', ['$21.93', '$21.93'], [true, false], [0, 1, 2, 3, 4, 5]],
+    ['a shown sign and value around a hidden sort key map past the sort key',
+      '$7', ['7002300', '$', '7'], [false, true, true], [7, 8]],
+    ['a value only a hidden piece holds returns null',
+      'USD 1', ['USD 1', 'usd 1'], [false, true], null],
+  ]) {
+    eq(`mapOntoShownPieces: ${label}`, mapOntoShownPieces(rendered, texts, shown), expected);
+  }
+})();
+
 (function placeClassification_keepsTheNumbersThatSitInOnePiece() {
   const match = (numStr, index) => expectedNumberStretch(index, numStr, Number(numStr));
   const extracted = (...stretches) => ({ stretches });
