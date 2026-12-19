@@ -58,7 +58,14 @@ const DEFAULT_STYLE_PROBE = {
     return { top: rect.top, left: rect.left, width: rect.width, height: rect.height };
   },
   isShown(el) {
-    return !el || typeof el.checkVisibility !== 'function' || el.checkVisibility({ visibilityProperty: true });
+    if (!el || typeof el.checkVisibility !== 'function') return true;
+    if (el.checkVisibility({ visibilityProperty: true })) return true;
+    // checkVisibility returns false for an element with no box of its own, and
+    // a display: contents element draws none while its contents show, so its
+    // nearest ancestor answers for it. No count cap: the walk ends at the
+    // root, as the comment on WALK_TO_ROOT in detect.js states.
+    const style = this.getComputedStyle(el);
+    return !!style && style.display === 'contents' && this.isShown(el.parentElement);
   },
 };
 

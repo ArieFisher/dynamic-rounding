@@ -248,9 +248,10 @@ function mapValueToPiece(rendered, texts) {
 
 /**
  * Whether the browser shows each text piece, read on the piece's parent
- * element through the style probe. In a cell the browser does not lay out,
- * the rendered text holds all of the cell's text, so every piece counts as
- * shown.
+ * element through the style probe. Every piece counts as shown in a cell the
+ * browser does not show: one it does not lay out, whose rendered text holds
+ * all of its text, or one under visibility: hidden, whose rendered text is
+ * empty.
  * @returns {boolean[]}
  */
 function shownPieces(cellEl, pieces) {
