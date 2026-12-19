@@ -81,9 +81,9 @@ function makeCellObj(cellEl, port) {
     const record = recordOf();
     return record ? record.value : shownText();
   };
-  const originalTexts = (record) => (record
+  const originalTexts = (record, pieces = collectTextPieces(cellEl)) => (record
     ? record.pieces.map((piece) => piece.text)
-    : pieceTexts(collectTextPieces(cellEl)));
+    : pieceTexts(pieces));
   return {
     el: cellEl,
     isHeaderCell: isHeaderCellEl(cellEl),
@@ -100,14 +100,14 @@ function makeCellObj(cellEl, port) {
       const pieces = collectTextPieces(cellEl);
       const record = recordOf();
       if (record && record.pieces.length !== pieces.length) return null;
-      const original = originalTexts(record);
+      const original = originalTexts(record, pieces);
       const text = getText();
       const wholeMap = mapRenderedToFlat(text, original.join(''));
       if (wholeMap) return { original, toFlat: wholeMap };
       const shown = shownPieces(cellEl, pieces);
+      if (!shown.includes(false)) return { original, toFlat: mapValueToPiece(text, original) };
       const toFlat = mapOntoShownPieces(text, original, shown);
-      if (!toFlat && shown.includes(false)) return null;
-      return { original, toFlat };
+      return toFlat ? { original, toFlat } : null;
     },
     // Returns how many patches landed. A write that lands no patch stores no
     // record, marker class, or hover text: the cell's text stays as it was,
@@ -248,39 +248,26 @@ function mapValueToPiece(rendered, texts) {
 
 /**
  * Whether the browser shows each text piece, read on the piece's parent
- * element with checkVisibility: false under display: none or
- * content-visibility: hidden, on the element or an ancestor, and, with
- * visibilityProperty, under visibility: hidden. In a cell the browser does not
- * lay out, the rendered text holds all of the cell's text, so every piece
- * counts as shown; so does a piece where no visibility read exists, as in the
- * test suite.
+ * element through the style probe. In a cell the browser does not lay out,
+ * the rendered text holds all of the cell's text, so every piece counts as
+ * shown.
  * @returns {boolean[]}
  */
 function shownPieces(cellEl, pieces) {
-  const isShown = (el) => !el || typeof el.checkVisibility !== 'function'
-    || el.checkVisibility({ visibilityProperty: true });
-  if (!isShown(cellEl)) return pieces.map(() => true);
-  return pieces.map((piece) => isShown(piece.parentElement));
+  if (!DEFAULT_STYLE_PROBE.isShown(cellEl)) return pieces.map(() => true);
+  return pieces.map((piece) => DEFAULT_STYLE_PROBE.isShown(piece.parentElement));
 }
 
 /**
  * Where a cell's rendered text sits in its flat text, read from the text
- * pieces the browser shows alone, so a hidden piece holds no position: the
- * whitespace-tolerant map onto the shown pieces, else the one shown piece that
- * holds the value. Null when neither maps.
+ * pieces the browser shows alone: each hidden piece counts as spaces of its
+ * length, which hold no character of a value. The whitespace-tolerant map,
+ * else the one shown piece that holds the value; null when neither maps.
  * @returns {number[]|null}
  */
 function mapOntoShownPieces(rendered, texts, shown) {
-  const kept = texts.map((_, i) => i).filter((i) => shown[i]);
-  const keptTexts = kept.map((i) => texts[i]);
-  const local = mapRenderedToFlat(rendered, keptTexts.join('')) || mapValueToPiece(rendered, keptTexts);
-  if (!local) return null;
-  const starts = pieceSpans(texts).map((span) => span.start);
-  const keptSpans = pieceSpans(keptTexts);
-  return local.map((at) => {
-    const span = pieceAt(keptSpans, at);
-    return span ? starts[kept[span.i]] + at - span.start : undefined;
-  });
+  const blanked = texts.map((text, i) => (shown[i] ? text : ' '.repeat(text.length)));
+  return mapRenderedToFlat(rendered, blanked.join('')) || mapValueToPiece(rendered, blanked);
 }
 
 /**

@@ -35,7 +35,10 @@ function walkUp(start, cap, stopAt, found) {
  * With no real getComputedStyle it returns the style of a statically-positioned
  * block element, so detection runs where no styles exist, as in the test suite.
  * getBox returns null when the element draws no box (hidden, or a
- * `display: contents` row).
+ * `display: contents` row). isShown reads checkVisibility: false under
+ * display: none or content-visibility: hidden, on the element or an ancestor,
+ * and, with visibilityProperty, under visibility: hidden. With no element or
+ * no checkVisibility it returns true.
  */
 const DEFAULT_STYLE_PROBE = {
   getComputedStyle(el) {
@@ -53,6 +56,9 @@ const DEFAULT_STYLE_PROBE = {
     try { rect = el.getBoundingClientRect(); } catch (e) { return null; }
     if (!rect || !(rect.width > 0 || rect.height > 0)) return null;
     return { top: rect.top, left: rect.left, width: rect.width, height: rect.height };
+  },
+  isShown(el) {
+    return !el || typeof el.checkVisibility !== 'function' || el.checkVisibility({ visibilityProperty: true });
   },
 };
 

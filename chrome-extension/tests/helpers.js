@@ -3029,9 +3029,7 @@ function rwEl(tagName, attrs, children) {
     // rendered text, and an element that is hidden itself, or sits inside a
     // hidden one, answers with its whole text.
     get innerText() {
-      for (let at = el; at && at.nodeType === 1; at = at.parentNode) {
-        if (at.getAttribute('hidden') !== null) return el.textContent;
-      }
+      if (!el.checkVisibility()) return el.textContent;
       return (function visible(node) {
         return node.childNodes.map((child) => {
           if (child.nodeType === 3) return child.nodeValue;
