@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.6.32] - 2026-12-19
+
 ### Changed
 
 - **A month-day stays as written**: a month name beside a day number with no year ("Nov 29", "29 Nov", "November 29", "Nov 29th") keeps its digits, and the cell's other numbers round.
