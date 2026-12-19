@@ -66,6 +66,7 @@ const DR_NUMBER = {
   roundClockTime,
   roundTime,
   getEraYearMaskedRanges,
+  getMonthDayMaskedRanges,
 
   // write-back.js
   formatNumber,

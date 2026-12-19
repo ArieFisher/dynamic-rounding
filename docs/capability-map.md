@@ -7,7 +7,7 @@ What DynamicRounding does, grouped by kind, and how each platform does it. The [
 | Group | Capability | What it does | Extension | Plugin | Sheets | Python |
 | --- | --- | --- | --- | --- | --- | --- |
 | Core | Settings contract | Setting names and default values | shared | shared | own, fixed | own |
-| | Classification ladder | One cell at a time: number shapes, format and group marks, identifier shapes, dates and times | shared | shared | shared | own, pandas module only: a whole string read as one number ⚑ |
+| | Classification ladder | One cell at a time: number shapes, format and group marks, identifier shapes, dates, month-days, and times | shared | shared | shared | own, pandas module only: a whole string read as one number ⚑ |
 | | Table step | The whole table at once: the column post-pass for ambiguous dates, the max magnitude, and each cell's patches | shared | shared | shared; under the fixed settings the column post-pass reads no date | own, max magnitude only ⚑ |
 | | Simplify numbers | Round a plain number against its order of magnitude | shared | shared | shared | own ⚑ |
 | | Simplify dates and times | Drop the parts of a date finer than the granularity, e.g. day to year, and round a time to the nearest minute or hour | shared ⚑ | shared ⚑ | shared, off under the fixed settings ⚑ | — ⚑ |

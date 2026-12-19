@@ -153,7 +153,8 @@
       [['Name', 'Seen'], ['Tami', 'Seen 3:44 PM (37 minutes ago)']], true],
     ['a table whose only digits form a phone number fails',
       [['Name', 'Phone'], ['Tami', '416-555-1234'], ['Oren', '(647) 555-0198']], false],
-    ['a table whose only number sits in a date ("Nov 3") passes', [['Name', 'Joined'], ['Tami', 'Nov 3']], true],
+    ['a table whose only number sits in a date ("Nov 3, 2026") passes', [['Name', 'Joined'], ['Tami', 'Nov 3, 2026']], true],
+    ['a table whose only value is a month-day ("Nov 3") fails', [['Name', 'Joined'], ['Tami', 'Nov 3']], false],
     ['a table holding a pure cell ("$1,234") passes', [['Name', 'Sales'], ['Tami', '$1,234']], true],
     // The shipped defaults hold the Times switch off. The data test reads
     // every switch as on, so a clock time still counts.

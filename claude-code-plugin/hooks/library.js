@@ -728,8 +728,8 @@ function takesCurrencyPadding(text, match, padsSuffixed = PAD_SUFFIXED_CURRENCY)
 // Copyright (c) 2026 Arie Fisher | SPDX-License-Identifier: MIT
 /**
  * The date reader (findDates, findClockTimes, findISODateTimes,
- * getEraYearMaskedRanges), and the rounding of dates and times. Reads no
- * source.
+ * getEraYearMaskedRanges, getMonthDayMaskedRanges), and the rounding of dates
+ * and times. Reads no source.
  */
 
 // A month name: the full name, its three-letter short form, or "Sept", with
@@ -1116,6 +1116,32 @@ const ERA_YEAR_BEFORE_RE = new RegExp('(?<![A-Za-z])' + ERA_MARKER + '\\s*(?<yea
  */
 function getEraYearMaskedRanges(text) {
   return [ERA_YEAR_AFTER_RE, ERA_YEAR_BEFORE_RE].flatMap((re) => matchRanges(text, re, 'year'));
+}
+
+// --- Month-days (e.g. "Nov 29", "29 Nov", "November 29", "Nov 29th") ---
+// A month name beside a day number with no year is a month-day, a masked
+// range (see maskedRanges in ladder.js). It stays as written at every
+// granularity and under every switch.
+const MONTH_DAY_RES = [
+  new RegExp(`${DATE_START}${MONTH_NAME}\\s+${DAY}${DATE_END}`, 'gid'),
+  new RegExp(`${DATE_START}${DAY}\\s+${MONTH_NAME}${DATE_END}`, 'gid'),
+];
+
+/**
+ * Return {start, end} ranges (positions in `text`) of every month-day: a month
+ * name beside a day number with no year, in either order. A month-day that is
+ * part of a full date ("Nov 29, 2026") is no month-day.
+ */
+function getMonthDayMaskedRanges(text) {
+  if (typeof text !== 'string') return [];
+  const candidates = MONTH_DAY_RES.flatMap((re) => Array.from(text.matchAll(re),
+    (m) => ({ start: m.index, end: m.index + m[0].length, day: m.groups.day })))
+    .filter((r) => isDay(r.day));
+  if (candidates.length === 0) return [];
+  const dates = findDates(text) || [];
+  return candidates
+    .filter((r) => !overlapsMaskedRange(dates, r.start, r.end))
+    .map(({ start, end }) => ({ start, end }));
 }
 
 // ---- chrome-extension/core/write-back.js ----
@@ -1632,6 +1658,7 @@ function maskedRanges(text, textWithoutSuperscripts, superscriptRanges, markupRa
     ...getIdentifierMaskedRanges(textWithoutSuperscripts).map((r) => ({ ...r, isIdentifier: true })),
     ...superscriptRanges,
     ...getEraYearMaskedRanges(text),
+    ...getMonthDayMaskedRanges(text),
   ];
 }
 

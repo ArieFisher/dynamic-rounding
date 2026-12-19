@@ -282,6 +282,11 @@ test('a date and time returns the same date and time', ROUND_DYNAMIC(datetime1),
 // A named-month date written with a hyphen reads as a date, so its year never rounds as a number
 test('a day, a month name, and a year joined by hyphens, with a time, stay as written', ROUND_DYNAMIC('8-Dec-2026 9:00:00 AM'), '8-Dec-2026 9:00:00 AM');
 
+// A month name beside a day number with no year stays as written
+test('a month name beside a day number with no year stays as written', ROUND_DYNAMIC('Nov 29'), 'Nov 29');
+test('a day number beside a month name with no year stays as written', ROUND_DYNAMIC('29 Nov'), '29 Nov');
+test('a month-day beside a number stays as written while the number rounds', ROUND_DYNAMIC('Due Nov 29, 12,345 units'), 'Due Nov 29, 10,000 units');
+
 // Dataset mode with dates mixed in
 const mixedWithDates = [
     [4428910.41],

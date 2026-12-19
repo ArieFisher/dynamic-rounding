@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed
+
+- **A month-day stays as written**: a month name beside a day number with no year ("Nov 29", "29 Nov", "November 29", "Nov 29th") keeps its digits, and the cell's other numbers round.
+  Before: `ROUND_DYNAMIC("Nov 29")` → `"Nov 30"` and `ROUND_DYNAMIC("Due Nov 29, 12,345 units")` → `"Due Nov 30, 10,000 units"`
+  After: `ROUND_DYNAMIC("Nov 29")` → `"Nov 29"` and `ROUND_DYNAMIC("Due Nov 29, 12,345 units")` → `"Due Nov 29, 10,000 units"`
+
 ## [0.6.31] - 2026-12-18
 
 ## [0.6.30] - 2026-12-18

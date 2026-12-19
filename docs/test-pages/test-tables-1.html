@@ -6597,6 +6597,75 @@ TSLA,75,"248.09","18,606.75"
     </div>
   </section>
 
+  <section>
+    <h2>49. Month-days beside numbers</h2>
+    <details class="tester-notes">
+      <summary>Tester's notes</summary>
+      <p>A native table and a grid holding the same rows. Each Value cell holds
+        a month-day: a month name beside a day number with no year, in either
+        order, with a full or abbreviated month name and with or without an
+        ordinal suffix. The last row puts a month-day beside a number.</p>
+      <p class="expect">Expect: table pillbox at load on both tables. After a
+        press on each, both tables show the values the native table's
+        <code>&lt;input&gt; -&gt; &lt;output&gt;</code> comment lists. A failure
+        shows a day rounded, such as "Nov 30" or "30 Nov", or shows the number
+        beside a month-day unchanged.</p>
+    </details>
+    <!--
+      Nov 29                    -> Nov 29
+      29 Nov                    -> 29 Nov
+      November 29               -> November 29
+      Nov 29th                  -> Nov 29th
+      Sept 3                    -> Sept 3
+      Due Nov 29, 12,345 units  -> Due Nov 29, 10,000 units
+    -->
+    <table>
+      <thead>
+        <tr><th scope="col">Case</th><th scope="col">Value</th></tr>
+      </thead>
+      <tbody>
+        <tr><th scope="row">Month first</th><td>Nov 29</td></tr>
+        <tr><th scope="row">Day first</th><td>29 Nov</td></tr>
+        <tr><th scope="row">Full month name</th><td>November 29</td></tr>
+        <tr><th scope="row">Ordinal suffix</th><td>Nov 29th</td></tr>
+        <tr><th scope="row">Abbreviated September</th><td>Sept 3</td></tr>
+        <tr><th scope="row">Month-day beside a number</th><td>Due Nov 29, 12,345 units</td></tr>
+      </tbody>
+    </table>
+    <div class="aria-grid" role="grid" aria-label="Month-days beside numbers">
+      <div class="g-row" role="row">
+        <span role="columnheader">Case</span>
+        <span role="columnheader">Value</span>
+      </div>
+      <div role="rowgroup">
+        <div class="g-row" role="row">
+          <span role="rowheader">Month first</span>
+          <span role="cell">Nov 29</span>
+        </div>
+        <div class="g-row" role="row">
+          <span role="rowheader">Day first</span>
+          <span role="cell">29 Nov</span>
+        </div>
+        <div class="g-row" role="row">
+          <span role="rowheader">Full month name</span>
+          <span role="cell">November 29</span>
+        </div>
+        <div class="g-row" role="row">
+          <span role="rowheader">Ordinal suffix</span>
+          <span role="cell">Nov 29th</span>
+        </div>
+        <div class="g-row" role="row">
+          <span role="rowheader">Abbreviated September</span>
+          <span role="cell">Sept 3</span>
+        </div>
+        <div class="g-row" role="row">
+          <span role="rowheader">Month-day beside a number</span>
+          <span role="cell">Due Nov 29, 12,345 units</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
   <footer class="site-footer">DynamicRounding ·
     <a href="https://github.com/ArieFisher/dynamic-rounding">Source on GitHub</a></footer>
 

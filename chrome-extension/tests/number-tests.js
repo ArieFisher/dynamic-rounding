@@ -542,7 +542,7 @@ eq('roundDateText: "2020-13-45" stays as written', roundDateText('2020-13-45', '
 
 (function dateFollowedByAWordCharacter() {
   const cases = [
-    ['Jun 21, 2020x',  'Jun 20, 2,000x'],
+    ['Jun 21, 2020x',  'Jun 21, 2,000x'],
     ['2020-07-215',    '2,000-07-200'],
     ['Jun 21, 2020 sold', 'Q2 2020 sold'],
   ];
@@ -1200,6 +1200,34 @@ for (const [input, granularity, expected, covers] of ISO_DATE_TIME_CASES) {
     const index = text.indexOf(numStr);
     eq(`era: "${text}" -> ${numStr} ${expected ? 'is' : 'is not'} an era year`,
       overlapsMaskedRange(getEraYearMaskedRanges(text), index, index + numStr.length), expected);
+  }
+})();
+
+// ---------------------------------------------------------------------------
+// A month name beside a day number with no year is a month-day; a full date,
+// a month and year, a punctuated date, and a bare day are not.
+// ---------------------------------------------------------------------------
+(function monthDayMaskedRanges() {
+  const cases = [
+    // [text, spans of each month-day]
+    ['Nov 29', [[0, 6]]],
+    ['29 Nov', [[0, 6]]],
+    ['November 29', [[0, 11]]],
+    ['Nov 29th', [[0, 8]]],
+    ['Sept 3', [[0, 6]]],
+    ['Due Nov 29, 12,345 units', [[4, 10]]],
+    ['Nov 29, 2026', []],
+    ['29 Nov 2026', []],
+    ['2026 Nov 29', []],
+    ['Nov 2026', []],
+    ['Dec-8', []],
+    ['29', []],
+    ['Nov 45', []],
+  ];
+  for (const [text, spans] of cases) {
+    const named = spans.length === 0 ? 'no month-day' : `one month-day at ${spans[0][0]} to ${spans[0][1]}`;
+    eq(`month-day: "${text}" reads ${named}`,
+      getMonthDayMaskedRanges(text).map(({ start, end }) => [start, end]), spans);
   }
 })();
 
