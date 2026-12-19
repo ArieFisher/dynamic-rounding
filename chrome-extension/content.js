@@ -1,8 +1,8 @@
 // Copyright (c) 2026 Arie Fisher | SPDX-License-Identifier: MIT
 
 // Every detection call that checks the registry passes DR_MODEL.hasTable as
-// isRegistered: detection stays decoupled from the model (see
-// lib/dr-table/detect.js), and DR_MODEL.hasTable reads the registry.
+// isRegistered, so detection stays decoupled from the model (see
+// lib/dr-table/detect.js).
 const DETECT_OPTS = { isRegistered: DR_MODEL.hasTable };
 
 let lastRightClickedElement = null;
@@ -59,8 +59,6 @@ DR_BUS.subscribe('intent:toggleTable', ({ table: pressedTable }) => {
   if (!revalidated.table) return;
   const target = revalidated.table;
 
-  // Read before any write: a read after the write would return the written
-  // value.
   const nextEnabled = !DR_MODEL.isTableOn(target);
 
   // Activation precedes the write, so the sidebar receives the new active
@@ -77,8 +75,7 @@ DR_BUS.subscribe('intent:toggleTable', ({ table: pressedTable }) => {
 });
 
 // Re-apply observer state, one entry per table that is on and at or under the
-// cell cap, of either kind (see watchTable). Declared above the load-time scan,
-// which runs synchronously once the document has been parsed.
+// cell cap, of either kind (see watchTable).
 // reapplyObservers: table → { observer, target }: the MutationObserver and
 //                   the element it watches (see the re-apply observer
 //                   section below).
@@ -86,7 +83,8 @@ DR_BUS.subscribe('intent:toggleTable', ({ table: pressedTable }) => {
 const reapplyObservers = new WeakMap();
 const reapplyTimers = new WeakMap();
 
-// Pending table state, keyed by chain root.
+// Pending table state, keyed by chain root. Declared above the load-time scan,
+// which reads it and runs synchronously once the document has been parsed.
 // pendingRoots:        chainRootEl → { observer, retests }: the
 //                      MutationObserver watching the whole subtree, and the
 //                      failed re-tests so far, against
@@ -304,13 +302,10 @@ function holdPendingTable(chainRoot) {
     return;
   }
   const observer = new MutationObserver(
-    () => restartSettleWait(chainRoot, pendingRetestTimers, retestPendingTable));
+    () => restartSettleWait(chainRoot, pendingRetestTimers,
+      (root) => consumeNomination(nominateNest(root, DETECT_OPTS))));
   observer.observe(chainRoot, OBSERVED_CHANGES);
   pendingRoots.set(chainRoot, { observer, retests: 0 });
-}
-
-function retestPendingTable(chainRoot) {
-  consumeNomination(nominateNest(chainRoot, DETECT_OPTS));
 }
 
 // Safe on a root that holds no record.
@@ -609,10 +604,11 @@ function extractPreviewSamples(table) {
   }
   const { offsetTop, offsetOther, numTop } = rounding;
 
-  // Cells whose value changes under the band's offset come first, each group
-  // in document order. Picking the raw document-order cell can land on an
-  // already-round value (e.g. 250,000,000 → 250,000,000), making the lens
-  // preview line look like rounding does nothing.
+  // Number stretches whose value changes under the band's offset come first,
+  // each group in document order. Picking the first number stretch in document
+  // order can land on an already-round value (e.g. 250,000,000 →
+  // 250,000,000), making the lens preview line look like rounding does
+  // nothing.
   const demoFirst = (bucket, offset) => {
     const changes = (c) => roundWithOffset(c.num, offset) !== c.num;
     return bucket.filter(changes).concat(bucket.filter((c) => !changes(c)));
@@ -632,11 +628,9 @@ function extractPreviewSamples(table) {
   const top = inTopBand(largestMag, maxMag, numTop)
     ? [demoFirst(byMag.get(largestMag), offsetTop)[0]] : [];
 
-  // Other band: one sample per remaining order of magnitude, descending.
-  // Every other-band order of magnitude present gets its own sample, with no
-  // cap, so e.g. a dataset of 1234 / 123 / -12 yields a top-band 1k+ line
-  // plus other-band 100+ and 10+ lines. A negative value buckets by its
-  // absolute value.
+  // Other band: one sample per remaining order of magnitude, descending. e.g.
+  // a dataset of 1234 / 123 / -12 yields a top-band 1k+ line plus other-band
+  // 100+ and 10+ lines. A negative value buckets by its absolute value.
   const otherMags = Array.from(byMag.keys())
     .filter((m) => !inTopBand(m, maxMag, numTop))
     .sort((a, b) => b - a);
