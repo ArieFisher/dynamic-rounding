@@ -232,13 +232,13 @@ function groupShapePattern(markPattern) {
   return '\\d{1,3}(?:' + markPattern + '\\d{3})+';
 }
 
-// The group-shape test for each group mark, built once: toNumber runs on
-// every cell of every pass. The cache holds one entry per group mark (the
-// number format's mark and whitespace), never page content.
+// The group shape test for each group mark, built once: toNumber runs on
+// every cell of every pass. The cache holds one entry for the number
+// format's group mark and one for whitespace, never page content.
 const GROUP_SHAPE_CACHE = new Map();
-// Every whitespace character, line breaks included, unlike GROUP_SPACE_CLASS.
-// A line break between digits must fail the shape test here, because toNumber
-// strips all whitespace after the test and would join "125\n126" into 125126.
+// Line breaks included, unlike GROUP_SPACE_CLASS. A line break between digits
+// must fail the shape test here, because toNumber strips all whitespace after
+// the test and would join "125\n126" into 125126.
 const WHITESPACE_REGEX = /\s/;
 
 /**
@@ -256,9 +256,9 @@ function isNumberShape(run, marks) {
   const fraction = at === -1 ? '' : run.slice(at + marks.decimal.length);
   if (fraction.includes(marks.group) || WHITESPACE_REGEX.test(fraction)) return false;
   const hasGroupMark = whole.includes(marks.group);
-  const hasGroupSpace = WHITESPACE_REGEX.test(whole);
-  if (!hasGroupMark && !hasGroupSpace) return true;
-  if (hasGroupMark && hasGroupSpace) return false;
+  const hasWhitespace = WHITESPACE_REGEX.test(whole);
+  if (!hasGroupMark && !hasWhitespace) return true;
+  if (hasGroupMark && hasWhitespace) return false;
   const mark = hasGroupMark ? escapeRegexSource(marks.group) : GROUP_SPACE_PATTERN;
   if (!GROUP_SHAPE_CACHE.has(mark)) {
     GROUP_SHAPE_CACHE.set(mark, new RegExp('^[+-]?' + groupShapePattern(mark) + '$'));
