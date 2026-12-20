@@ -7,25 +7,38 @@
  *
  * A benchmark runs one skill on a list of files RUNS_EACH times for each of
  * its two runs inputs, every session on its own runner. A runs input holds
- * an agent, an LLM, and an optional effort: "agent, LLM[, effort]". Each
- * session runs on its runs input's LLM, with the provider of its agent's
- * coding row in the agent table, under the turn cap, and at its runs input's
- * effort, or at the row's effort when the runs input holds none; an effort
- * the runs input holds also holds for the session's subagents. The
- * comparison runs on Claude Code's planning row.
+ * an agent, an LLM, and an optional effort: "agent, LLM[, effort]", and an
+ * optional skill branch from the workflow input beside it. Each session runs
+ * on its runs input's LLM, with the provider of its agent's coding row in the
+ * agent table, under the turn cap, and at its runs input's effort, or at the
+ * row's effort when the runs input holds none; an effort the runs input holds
+ * also holds for the session's subagents. A session with a skill branch runs
+ * that branch's copy of the skill in place of main's, so a benchmark can
+ * compare two versions of one skill. The comparison runs on Claude Code's
+ * planning row.
  *
  * Usage, from the repository root:
  *   benchmark.js --plan
- *     Reads SKILL, FILES, RUNS_1, and RUNS_2, and prints the lines skill=,
+ *     Reads SKILL, FILES, RUNS_1, RUNS_2, SKILL_BRANCH_1, and SKILL_BRANCH_2,
+ *     and prints the lines skill=,
  *     max_turns=, compare_llm=, compare_effort=, suites=<test suite commands
  *     as JSON>, and matrix=<sessions as JSON>, for GITHUB_OUTPUT. Fails on a
  *     skill with no SKILL.md, a file outside the repository or missing, a
  *     runs input with an unknown agent, a missing LLM or one that is not one
- *     word, an unknown effort, or more than three parts, and on a tests
- *     workflow with no node suite command.
+ *     word, an unknown effort, or more than three parts, a skill branch that
+ *     is not a plain branch name, and on a tests workflow with no node suite
+ *     command.
  *   benchmark.js --prompt OUT
  *     Prints the session prompt for SKILL and FILES, with OUT as its output
- *     folder.
+ *     folder. With SKILL_BRANCH set, it first copies the skill's folder from
+ *     that branch to BRANCH_SKILL_DIR, and the prompt names that copy; fails
+ *     when the branch holds no SKILL.md for the skill.
+ *   benchmark.js --salvage OUT
+ *     For a session that stopped before its output file held a findings
+ *     section: writes the findings lines the skill left in the files at the
+ *     top of docs/private/ under that heading, at the top of OUT/output.md.
+ *     Changes nothing when the output file holds the heading or no such file
+ *     holds a findings line.
  *   benchmark.js --figures DIR
  *   benchmark.js --compare DIR
  *   benchmark.js --report DIR REPLY
@@ -48,6 +61,7 @@
 'use strict';
 
 const fs = require('fs');
+const childProcess = require('child_process');
 const path = require('path');
 const { CannotRun } = require('./sprint-plan.js');
 const { AGENTS, EFFORTS, TURN_CAP, agentRow, readSessionStats, mainModel, capText } = require('./sprint-controller.js');
@@ -68,6 +82,9 @@ const TEMPLATES = path.join(ROOT, '.github', 'benchmark');
 // Documents point to this comment.
 const RUNS_EACH = 5;
 const RUNS_INPUTS = ['RUNS_1', 'RUNS_2'];
+// docs/private/ is git-ignored, so the copy stays out of the session's
+// changes, and a branch the skill switches to keeps it.
+const BRANCH_SKILL_DIR = 'docs/private/benchmark-skill';
 // Claude Code takes no 'none' effort; its command-line help, read on
 // 2026-12-15, lists the other five.
 const BENCHMARK_EFFORTS = EFFORTS.filter((e) => e !== 'none');
@@ -110,7 +127,7 @@ const words = (text) => (text || '').trim().split(/\s+/).filter(Boolean);
 // digits, and . _ / : [ ] -, so it cannot break the figures' markdown tables.
 // Documents point to this comment.
 const squeeze = (text) => text.replace(/[\s_-]+/g, '').toLowerCase();
-function runsInput(name, text) {
+function runsInput(name, text, branchText) {
   const parts = (text || '').split(',').map((part) => part.trim());
   const [agentText, llm = ''] = parts;
   const effort = (parts[2] || '').toLowerCase();
@@ -120,7 +137,11 @@ function runsInput(name, text) {
   if (!row) throw new CannotRun(`${usage}, with the agent one of ${AGENTS.join(', ')}`);
   if (parts.length > 3 || !/^[\w./:[\]-]+$/.test(llm)) throw new CannotRun(usage);
   if (effort && !BENCHMARK_EFFORTS.includes(effort)) throw new CannotRun(`${usage}, with the effort one of ${BENCHMARK_EFFORTS.join(', ')}`);
-  return { agent: row.agent, llm, provider: row.provider, effort: effort || row.effort, subagent_effort: effort };
+  const branch = (branchText || '').trim();
+  if (branch && (!/^[\w./-]+$/.test(branch) || branch.startsWith('-') || branch.includes('..'))) {
+    throw new CannotRun(`the skill branch of ${name} is ${JSON.stringify(branch)}; write a branch name, or nothing for main`);
+  }
+  return { agent: row.agent, llm, provider: row.provider, effort: effort || row.effort, subagent_effort: effort, skill_branch: branch };
 }
 
 // The SKILL.md of one folder under .agents/skills/.
@@ -140,7 +161,7 @@ function plan(env) {
     const full = path.resolve(ROOT, file);
     if (!full.startsWith(ROOT + path.sep) || !fs.existsSync(full)) throw new CannotRun(`no file ${JSON.stringify(file)} in the repository`);
   }
-  const runs = RUNS_INPUTS.map((name) => runsInput(name, env[name]));
+  const runs = RUNS_INPUTS.map((name) => runsInput(name, env[name], env[name.replace('RUNS', 'SKILL_BRANCH')]));
   const sessions = runs.flatMap((run) => Array(RUNS_EACH).fill(run)).map((run, i) => ({ index: i + 1, ...run }));
   const compare = agentRow('planning', 'claude');
   return { skill, max_turns: TURN_CAP, compare_llm: compare.llm, compare_effort: compare.effort, suites: suiteCommands(), matrix: sessions };
@@ -153,9 +174,49 @@ function fill(template, values) {
   });
 }
 
-function sessionPrompt(env, out) {
+// Copies the skill's folder on the branch, as the checkout fetched it, to
+// BRANCH_SKILL_DIR. The checkout fetches every branch, so the script reads
+// the branch's remote-tracking ref; a fetch of the branch alone at depth 1
+// would make the checkout shallow and cut main's history at a merged branch.
+function copyBranchSkill(skill, branch, root = ROOT) {
+  const git = (...args) => childProcess.spawnSync('git', args, { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+  const ref = `refs/remotes/origin/${branch}`;
+  const folder = `.agents/skills/${skill}/`;
+  const listed = git('ls-tree', '-r', '-z', '--name-only', ref, '--', folder);
+  const files = listed.status === 0 ? listed.stdout.split('\0').filter(Boolean) : [];
+  if (!files.includes(`${folder}SKILL.md`)) throw new CannotRun(`the skill branch ${branch} holds no ${folder}SKILL.md`);
+  fs.rmSync(path.join(root, BRANCH_SKILL_DIR), { recursive: true, force: true });
+  for (const file of files) {
+    const shown = git('show', `${ref}:${file}`);
+    if (shown.status !== 0) throw new CannotRun(`cannot read ${file} from the skill branch ${branch}`);
+    const target = path.join(root, BRANCH_SKILL_DIR, file.slice(folder.length));
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+    fs.writeFileSync(target, shown.stdout);
+  }
+}
+
+// A findings line ends in its group, as the comparison instructions read it.
+const FINDINGS_LINE = /\[[AB]\]\s*$/;
+const FINDINGS_HEADING = /^## Findings[ \t]*$/m;
+
+function salvageFindings(out, root = ROOT) {
+  const outputFile = path.join(out, 'output.md');
+  const output = readText(outputFile) || '';
+  if (FINDINGS_HEADING.test(output)) return;
+  const dir = path.join(root, 'docs', 'private');
+  const files = fs.existsSync(dir) ? fs.readdirSync(dir, { withFileTypes: true }).filter((e) => e.isFile() && e.name.endsWith('.md')).map((e) => e.name).sort() : [];
+  const lines = files.flatMap((name) => fs.readFileSync(path.join(dir, name), 'utf8').split('\n').filter((line) => FINDINGS_LINE.test(line)));
+  if (!lines.length) return;
+  fs.writeFileSync(outputFile, ['## Findings', '', ...lines, '', output].join('\n'));
+}
+
+function sessionPrompt(env, out, root = ROOT) {
+  const skill = (env.SKILL || '').trim();
   const files = words(env.FILES).map((f) => `\`${f}\``).join(', ');
-  return fill(fs.readFileSync(path.join(TEMPLATES, 'session.md'), 'utf8'), { skill: (env.SKILL || '').trim(), files, out });
+  const branch = (env.SKILL_BRANCH || '').trim();
+  if (branch) copyBranchSkill(skill, branch, root);
+  const skillDir = branch ? BRANCH_SKILL_DIR : `.agents/skills/${skill}`;
+  return fill(fs.readFileSync(path.join(TEMPLATES, 'session.md'), 'utf8'), { skill, skill_dir: skillDir, files, out });
 }
 
 const readJson = (file) => {
@@ -244,7 +305,7 @@ const sessionModel = (stats, meta) => modelName(mainModel(stats) || meta.llm);
 function findingsReadable(output) {
   if (output === null || FAILED_LINE.test(output)) return false;
   const shown = cut(output);
-  const heading = /^## Findings[ \t]*$/m.exec(shown);
+  const heading = FINDINGS_HEADING.exec(shown);
   if (!heading) return false;
   return Buffer.byteLength(output, 'utf8') <= PART_BYTES || /^## /m.test(shown.slice(heading.index + heading[0].length));
 }
@@ -419,17 +480,19 @@ function poolSections(rows, findings, { size, count }) {
 }
 
 // The name of a combination comes from its first session's model. It shows
-// the subagent effort when the subagents run at their default, so two
-// combinations share a name only when their LLMs are one model typed two ways
-// ("opus" and "claude-opus-5-5").
+// the subagent effort when the subagents run at their default, and the skill
+// branch when the sessions ran one, so two combinations share a name only
+// when their LLMs are one model typed two ways ("opus" and
+// "claude-opus-5-5").
 // Documents point to this comment.
 function combinations(rows) {
   const byKey = new Map();
   for (const row of rows) {
-    const { agent, llm, provider, effort, subagent_effort: subagentEffort } = row.meta;
-    const key = JSON.stringify([agent, llm, provider, effort, subagentEffort]);
+    const { agent, llm, provider, effort, subagent_effort: subagentEffort, skill_branch: branch } = row.meta;
+    const key = JSON.stringify([agent, llm, provider, effort, subagentEffort, branch || '']);
     const efforts = subagentEffort ? effort : `${effort}, subagents at default`;
-    if (!byKey.has(key)) byKey.set(key, { name: `${row.tableRow.name} · ${row.model} (${row.tableRow.providerName}) · ${efforts}`, rows: [] });
+    const skill = branch ? ` · skill from ${branch}` : '';
+    if (!byKey.has(key)) byKey.set(key, { name: `${row.tableRow.name} · ${row.model} (${row.tableRow.providerName}) · ${efforts}${skill}`, rows: [] });
     byKey.get(key).rows.push(row);
   }
   return [...byKey.values()];
@@ -466,12 +529,12 @@ function figures(sessions, reply) {
     ['Cost at list prices, average per session', 'cost', (r) => r.stats.cost],
   ].map(([label, measure, value]) => [label, ...groups.map((g) => averageText(g.rows.map(value), measure))]));
   const sessionRows = rows.map(({ meta, stats, a, b, steps, failing, model, tableRow }) => [
-    meta.index, tableRow.name, model, tableRow.providerName, meta.effort, meta.subagent_effort || 'default',
+    meta.index, tableRow.name, model, tableRow.providerName, meta.effort, meta.subagent_effort || 'default', meta.skill_branch || 'main',
     orUnread(seconds(stats), (s) => MEASURES.time.text(s, s)), Number.isInteger(stats.num_turns) ? `${stats.num_turns}${capText(stats)}` : 'unread',
     orUnread(stats.cost, MEASURES.cost.text), orUnread(a, (v) => `${v} / ${b}`),
     number(newInput(stats)), number(stats.output), number(stats.cache_read), suitesText(failing), followedText(steps),
   ]);
-  return ['## Cost', '', ...cost, '', ...benefitSection(rows, groups, tally), '## Sessions', '', ...markdownTable(['Session', 'Agent', 'LLM', 'Provider', 'Effort', 'Subagent effort', 'Time', 'Turns', 'Cost',
+  return ['## Cost', '', ...cost, '', ...benefitSection(rows, groups, tally), '## Sessions', '', ...markdownTable(['Session', 'Agent', 'LLM', 'Provider', 'Effort', 'Subagent effort', 'Skill', 'Time', 'Turns', 'Cost',
     'Reported A / B findings', 'New input tokens', 'Output tokens', 'Cache read', 'Failing suites', 'Followed the skill'], sessionRows), '', ...(findings ? poolSections(rows, findings, tally) : [])].join('\n');
 }
 
@@ -481,6 +544,8 @@ function cut(text) {
   return bytes.length <= PART_BYTES ? text : `${bytes.subarray(0, PART_BYTES).toString('utf8')}\n[Cut here: the first ${PART_BYTES} of ${bytes.length} bytes.]`;
 }
 
+// The comparison reads the skill's rule for groups alone, from main's copy,
+// so sessions that ran a skill branch are judged by main's rule too.
 function comparePrompt(sessions, skill) {
   const parts = [fs.readFileSync(path.join(TEMPLATES, 'compare.md'), 'utf8'), '## Skill instructions', '', cut(fs.readFileSync(skillFile(skill), 'utf8')), ''];
   for (const { meta, path: p } of sessions) {
@@ -502,10 +567,11 @@ if (require.main === module) {
     const matrix = () => (process.env.MATRIX ? JSON.parse(process.env.MATRIX) : []);
     if (command === '--plan') process.stdout.write(planLines(process.env));
     else if (command === '--prompt' && arg) process.stdout.write(sessionPrompt(process.env, arg));
+    else if (command === '--salvage' && arg) salvageFindings(arg);
     else if (command === '--figures' && arg) process.stdout.write(figures(sessionsIn(arg, matrix())));
     else if (command === '--compare' && arg) process.stdout.write(comparePrompt(sessionsIn(arg, matrix()), process.env.SKILL));
     else if (command === '--report' && arg && replyFile) process.stdout.write(figures(sessionsIn(arg, matrix()), readText(replyFile) ?? ''));
-    else throw new CannotRun('usage: benchmark.js --plan | --prompt OUT | --figures DIR | --compare DIR | --report DIR REPLY');
+    else throw new CannotRun('usage: benchmark.js --plan | --prompt OUT | --salvage OUT | --figures DIR | --compare DIR | --report DIR REPLY');
   } catch (e) {
     if (!(e instanceof CannotRun)) throw e;
     process.stderr.write(`benchmark.js: ${e.message}\n`);
@@ -513,4 +579,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { plan, planLines, sessionPrompt, sessionsIn, figures, comparePrompt, findingsOf, findingsReadable, stepsNotFollowed, failingSuites, suiteCommands, averageText, modelName, sessionModel, RUNS_EACH, PART_BYTES };
+module.exports = { BRANCH_SKILL_DIR, plan, planLines, sessionPrompt, salvageFindings, sessionsIn, figures, comparePrompt, findingsOf, findingsReadable, stepsNotFollowed, failingSuites, suiteCommands, averageText, modelName, sessionModel, RUNS_EACH, PART_BYTES };

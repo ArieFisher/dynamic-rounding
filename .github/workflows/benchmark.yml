@@ -28,6 +28,12 @@ on:
         description: agent, model [, effort]
         required: true
         default: opencode, deepseek-ai/DeepSeek-V4.1-Flash-1214, high
+      skill_branch_1:
+        description: Branch whose copy of the skill the first runs input runs; blank for main
+        required: false
+      skill_branch_2:
+        description: Branch whose copy of the skill the second runs input runs; blank for main
+        required: false
 
 permissions:
   contents: read
@@ -37,6 +43,8 @@ env:
   FILES: ${{ inputs.files }}
   RUNS_1: ${{ inputs.runs_1 }}
   RUNS_2: ${{ inputs.runs_2 }}
+  SKILL_BRANCH_1: ${{ inputs.skill_branch_1 }}
+  SKILL_BRANCH_2: ${{ inputs.skill_branch_2 }}
 
 jobs:
   plan:
@@ -63,13 +71,26 @@ jobs:
         id: plan
         run: node scripts/benchmark.js --plan >> "$GITHUB_OUTPUT"
 
+      # The plan step has checked each name's form; this step checks that the
+      # branch exists, so a typo fails before any session starts.
+      - name: Check the skill branches
+        env:
+          MATRIX: ${{ steps.plan.outputs.matrix }}
+        run: |
+          for branch in $(jq -r '[.[].skill_branch | select(. != "")] | unique | .[]' <<< "$MATRIX"); do
+            git ls-remote --exit-code --heads origin "refs/heads/$branch" > /dev/null \
+              || { echo "::error::No branch $branch on origin"; exit 1; }
+          done
+
   # Each session job reads the sprint-session environment, which serves only
-  # runs on main. Only the run step of its own agent and the check step
-  # receive that agent's key; the check step reads it to compare it with the
-  # files to publish. The later steps run the copy of the agent session
-  # script the prepare step takes before the session starts. The job stops
-  # at 180 minutes; the run steps stop at 165, so a session that runs long
-  # still records and uploads what it wrote.
+  # runs on main. A session with a skill branch runs that branch's copy of
+  # the skill under that environment's key, so the person who starts the
+  # benchmark names only a branch they trust. Only the run step of its own
+  # agent and the check step receive that agent's key; the check step reads
+  # it to compare it with the files to publish. The later steps run the
+  # copy of the agent session script the prepare step takes before the
+  # session starts. The job stops at 180 minutes; the run steps stop at 165,
+  # so a session that runs long still records and uploads what it wrote.
   session:
     needs: plan
     runs-on: ubuntu-latest
@@ -84,6 +105,7 @@ jobs:
       LLM: ${{ matrix.session.llm }}
       PROVIDER: ${{ matrix.session.provider }}
       EFFORT: ${{ matrix.session.effort }}
+      SKILL_BRANCH: ${{ matrix.session.skill_branch }}
       MAX_TURNS: ${{ needs.plan.outputs.max_turns }}
       SESSION: ${{ toJSON(matrix.session) }}
     steps:
@@ -135,13 +157,19 @@ jobs:
       # The upload holds the files listed here alone: the session's main
       # thread, its figures, its changes against main, the exit status of
       # each test suite on those changes, and the session's record from the
-      # matrix, written after the session ends. The suites run after the diff,
-      # so a file a suite writes stays out of it. Each suite stops at 60
-      # seconds, and all of them together at 180, and a suite stopped or left
-      # unrun at either limit records exit status 124. The slowest suite took
-      # 12 seconds on main on 2026-12-16, so the limits leave room for a slower
-      # runner; the total keeps a session whose run step reached its 165
-      # minutes inside the job's 180, so its files still upload.
+      # matrix, written after the session ends. For a session that stopped
+      # before its output file held its findings, the salvage command adds the
+      # findings lines the skill left in its git-ignored files, so a session
+      # that ran out of turns or usage keeps them. It runs last, from the
+      # session's own copy of the script, which the session may have broken,
+      # so its failure leaves a warning and every other file still uploads.
+      # The suites run after the diff, so a file a suite writes stays out of
+      # it. Each suite stops at 60 seconds, and all of them together at 180,
+      # and a suite stopped or left unrun at either limit records exit status
+      # 124. The slowest suite took 12 seconds on main on 2026-12-16, so the
+      # limits leave room for a slower runner; the total keeps a session whose
+      # run step reached its 165 minutes inside the job's 180, so its files
+      # still upload.
       - name: Record the session's figures, changes, and suite results
         if: ${{ !cancelled() }}
         env:
@@ -160,6 +188,7 @@ jobs:
             else timeout "$((left < 60 ? left : 60))" bash -c "$suite" > /dev/null 2>&1 < /dev/null || status=$?; fi
             jq -nc --arg suite "$suite" --argjson exit "$status" '{suite: $suite, exit: $exit}'
           done < <(jq -r '.[]' <<< "$SUITES") | jq -s . > "$OUT/suites.json"
+          node scripts/benchmark.js --salvage "$OUT" || echo "::warning::The salvage command failed."
 
       - name: Check the session's files
         id: check
@@ -302,6 +331,8 @@ jobs:
             echo "- Files: $FILES"
             echo "- First runs input: $RUNS_1"
             echo "- Second runs input: $RUNS_2"
+            echo "- First skill branch: ${SKILL_BRANCH_1:-main}"
+            echo "- Second skill branch: ${SKILL_BRANCH_2:-main}"
             echo "- Workflow run: $RUN_URL"
             echo
             if [ -s "$RESULTS/comparison/comparison.md" ]; then

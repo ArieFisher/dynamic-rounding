@@ -14,7 +14,7 @@ const childProcess = require('child_process');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { plan, planLines, sessionPrompt, sessionsIn, figures, comparePrompt, findingsOf, findingsReadable, stepsNotFollowed, failingSuites, suiteCommands, averageText, modelName, sessionModel, RUNS_EACH, PART_BYTES } = require('./benchmark.js');
+const { BRANCH_SKILL_DIR, plan, planLines, sessionPrompt, salvageFindings, sessionsIn, figures, comparePrompt, findingsOf, findingsReadable, stepsNotFollowed, failingSuites, suiteCommands, averageText, modelName, sessionModel, RUNS_EACH, PART_BYTES } = require('./benchmark.js');
 const { CannotRun } = require('./sprint-plan.js');
 const { TURN_CAP, agentRow } = require('./sprint-controller.js');
 
@@ -38,8 +38,8 @@ const outcome = (fn) => {
 const coding = (agent) => agentRow('coding', agent);
 // The model ID an opencode session reports: its provider, then its LLM.
 const opencodeReported = `${coding('opencode').provider}/${coding('opencode').llm}`;
-const session = (index, agent, effort = '', llm = coding(agent).llm) => ({
-  index, agent, llm, provider: coding(agent).provider, effort: effort || coding(agent).effort, subagent_effort: effort,
+const session = (index, agent, effort = '', llm = coding(agent).llm, branch = '') => ({
+  index, agent, llm, provider: coding(agent).provider, effort: effort || coding(agent).effort, subagent_effort: effort, skill_branch: branch,
 });
 // The sessions of one runs input, from the given index on.
 const repeated = (first, ...args) => Array.from({ length: RUNS_EACH }, (_, i) => session(first + i, ...args));
@@ -75,6 +75,11 @@ const PLAN_CASES = [
   ['unknown effort: cannot run', { ...base, RUNS_1: 'claude, opus, extreme' }, 'cannot run'],
   ['effort none, which Claude Code does not take: cannot run', { ...base, RUNS_1: 'claude, opus, none' }, 'cannot run'],
   ['empty runs input: cannot run', { ...base, RUNS_2: '' }, 'cannot run'],
+  ['skill branch on the second runs input, with spaces around it: its sessions run that branch, trimmed', { ...base, SKILL_BRANCH_2: ' chore/thin ' },
+    [...baseClaude, ...repeated(second, 'opencode', 'max', 'deepseek-ai/DeepSeek-V4.1-Flash-1214', 'chore/thin')]],
+  ['skill branch with a space: cannot run', { ...base, SKILL_BRANCH_1: 'chore thin' }, 'cannot run'],
+  ['skill branch with two dots: cannot run', { ...base, SKILL_BRANCH_1: 'chore/../main' }, 'cannot run'],
+  ['skill branch starting with a hyphen: cannot run', { ...base, SKILL_BRANCH_1: '-x' }, 'cannot run'],
 ];
 for (const [name, env, expected] of PLAN_CASES) {
   const got = outcome(() => plan(env));
@@ -107,7 +112,63 @@ expectEqual('plan command with an unknown agent: exit 2, nothing printed', [ran.
 // ## Session prompt
 const prompt = sessionPrompt({ SKILL: 'refactor', FILES: 'a.js b.js' }, '/tmp/out');
 expectEqual('session prompt: the skill, the files, and the output file filled in',
-  [prompt.includes('.agents/skills/refactor/SKILL.md'), prompt.includes('`a.js`, `b.js`'), prompt.includes('/tmp/out/output.md'), prompt.includes('{{')], [true, true, true, false]);
+  [prompt.includes('read `.agents/skills/refactor/SKILL.md`'), prompt.includes('`a.js`, `b.js`'), prompt.includes('/tmp/out/output.md'), prompt.includes('{{')], [true, true, true, false]);
+
+// A repository whose remote-tracking ref for branch chore/thin holds a commit
+// of the given files.
+const git = (cwd, ...args) => childProcess.spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { cwd, encoding: 'utf8' });
+function fetchedRepository(files) {
+  const source = fs.mkdtempSync(path.join(os.tmpdir(), 'benchmark-branch-'));
+  const target = fs.mkdtempSync(path.join(os.tmpdir(), 'benchmark-session-'));
+  git(source, 'init', '-q');
+  for (const [file, text] of Object.entries(files)) {
+    fs.mkdirSync(path.dirname(path.join(source, file)), { recursive: true });
+    fs.writeFileSync(path.join(source, file), text);
+  }
+  git(source, 'add', '.');
+  git(source, 'commit', '-q', '-m', 'skill');
+  git(target, 'init', '-q');
+  git(target, 'fetch', '-q', source, '+HEAD:refs/remotes/origin/chore/thin');
+  return { target, cleanup: () => [source, target].forEach((d) => fs.rmSync(d, { recursive: true })) };
+}
+const withSkill = fetchedRepository({ '.agents/skills/refactor/SKILL.md': 'branch skill', '.agents/skills/refactor/notes/a part.md': 'part', '.agents/skills/other/SKILL.md': 'other' });
+fs.mkdirSync(path.join(withSkill.target, BRANCH_SKILL_DIR), { recursive: true });
+fs.writeFileSync(path.join(withSkill.target, BRANCH_SKILL_DIR, 'stale.md'), 'stale');
+const branchPrompt = sessionPrompt({ SKILL: 'refactor', FILES: 'a.js', SKILL_BRANCH: 'chore/thin' }, '/tmp/out', withSkill.target);
+const copied = (file) => fs.existsSync(path.join(withSkill.target, BRANCH_SKILL_DIR, file)) && fs.readFileSync(path.join(withSkill.target, BRANCH_SKILL_DIR, file), 'utf8');
+expectEqual('session prompt with a skill branch: names the copy, which holds the skill folder of the branch alone, a file name with a space included',
+  [branchPrompt.includes(`read \`${BRANCH_SKILL_DIR}/SKILL.md\``), copied('SKILL.md'), copied('notes/a part.md'), copied('stale.md'), branchPrompt.includes('{{')], [true, 'branch skill', 'part', false, false]);
+withSkill.cleanup();
+const noSkill = fetchedRepository({ '.agents/skills/other/SKILL.md': 'other' });
+expectEqual('session prompt with a skill branch that holds no SKILL.md for the skill: cannot run',
+  outcome(() => sessionPrompt({ SKILL: 'refactor', FILES: 'a.js', SKILL_BRANCH: 'chore/thin' }, '/tmp/out', noSkill.target)), 'cannot run');
+noSkill.cleanup();
+
+// ## Findings a stopped session left
+// Each row: the output file or null for none, the files under docs/private/,
+// and the output file after the salvage, or null for none.
+const SALVAGE_CASES = [
+  ['output with no findings heading: the left findings lines on top, sorted by file, other lines and folders left out',
+    'Commit abc\n', { 'b.md': 'x.js:1 one [B]\n', 'a.md': 'title\nx.js:2 two [A]\n', 'benchmark-skill/SKILL.md': 'y [A]\n' },
+    '## Findings\n\nx.js:2 two [A]\nx.js:1 one [B]\n\nCommit abc\n'],
+  ['no output file: one made with the findings', null, { 'a.md': 'x.js:2 two [A]\n' }, '## Findings\n\nx.js:2 two [A]\n\n'],
+  ['output with a findings heading: unchanged', '## Findings\n\nNone.\n', { 'a.md': 'x.js:2 two [A]\n' }, '## Findings\n\nNone.\n'],
+  ['no findings line left: no output file made', null, { 'a.md': 'title\n' }, null],
+];
+for (const [name, output, files, expected] of SALVAGE_CASES) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'benchmark-salvage-'));
+  const out = path.join(root, 'out');
+  fs.mkdirSync(out);
+  if (output !== null) fs.writeFileSync(path.join(out, 'output.md'), output);
+  for (const [file, text] of Object.entries(files)) {
+    fs.mkdirSync(path.dirname(path.join(root, 'docs', 'private', file)), { recursive: true });
+    fs.writeFileSync(path.join(root, 'docs', 'private', file), text);
+  }
+  salvageFindings(out, root);
+  const outputFile = path.join(out, 'output.md');
+  expectEqual(name, fs.existsSync(outputFile) ? fs.readFileSync(outputFile, 'utf8') : null, expected);
+  fs.rmSync(root, { recursive: true });
+}
 
 // ## Counts line in an output file
 // Each row: the output file, and its counts.
@@ -211,7 +272,7 @@ const shown = (agent) => ({ model: modelName(coding(agent).llm), provider: codin
 const claudeHigh = `Claude Code · Opus 5.5 (${shown('claude').provider}) · high`;
 const opencodeRow = `opencode · ${shown('opencode').model} (${shown('opencode').provider}) · ${coding('opencode').effort}, subagents at default`;
 const claudeDefault = `Claude Code · ${shown('claude').model} (${shown('claude').provider}) · ${coding('claude').effort}, subagents at default`;
-const sessionRow = (index, name, llm, provider, effort, subagent, rest) => `| ${index} | ${name} | ${llm} | ${provider} | ${effort} | ${subagent} | ${rest} |`;
+const sessionRow = (index, name, llm, provider, effort, subagent, rest) => `| ${index} | ${name} | ${llm} | ${provider} | ${effort} | ${subagent} | main | ${rest} |`;
 expectEqual('figures: one column per combination with its averages, then one row per planned session, a session with no upload unread, other folders left out',
   figures(sessionsIn(dir, matrix)).split('\n'), [
     '## Cost', '',
@@ -227,8 +288,8 @@ expectEqual('figures: one column per combination with its averages, then one row
     '',
     'A session followed the skill when its output file lists no step it did not follow; the session prompt asks for the list. The suites ran on each session\'s changes after the session ended.',
     '', '## Sessions', '',
-    '| Session | Agent | LLM | Provider | Effort | Subagent effort | Time | Turns | Cost | Reported A / B findings | New input tokens | Output tokens | Cache read | Failing suites | Followed the skill |',
-    '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |',
+    '| Session | Agent | LLM | Provider | Effort | Subagent effort | Skill | Time | Turns | Cost | Reported A / B findings | New input tokens | Output tokens | Cache read | Failing suites | Followed the skill |',
+    '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |',
     sessionRow(1, 'Claude Code', 'Opus 5.5', shown('claude').provider, 'high', 'high', '10.63 min | 17 | $6.27 | 9 / 3 | 512,071 | 46,312 | 7,415,405 | none | yes'),
     sessionRow(2, 'opencode', shown('opencode').model, shown('opencode').provider, coding('opencode').effort, 'default', '50 min | 120, stopped at the turn cap | $0.14 | unread | 1,000 | 20 | 3,000 | unread | unread'),
     sessionRow(3, 'Claude Code', shown('claude').model, shown('claude').provider, coding('claude').effort, 'default', 'unread | unread | unread | unread | unread | unread | unread | unread | unread'),
@@ -243,6 +304,15 @@ expectEqual('comparison prompt: instructions, the skill instructions, no figures
     compare.includes(`[Cut here: the first ${PART_BYTES} of ${PART_BYTES + 10} bytes.]`), compare.includes('```diff\n(none)\n```'), compare.includes('## Session 3')],
   [true, true, true, true, true, true, true]);
 expectEqual('comparison prompt for a skill with no SKILL.md: cannot run', outcome(() => comparePrompt(sessionsIn(dir, matrix), 'no-such-skill')), 'cannot run');
+
+const branchMatrix = [session(1, 'claude', 'high'), session(2, 'claude', 'high', coding('claude').llm, 'chore/thin')];
+const noUploads = fs.mkdtempSync(path.join(os.tmpdir(), 'benchmark-none-'));
+const branchFigures = figures(sessionsIn(noUploads, branchMatrix)).split('\n');
+fs.rmSync(noUploads, { recursive: true });
+const claudeHighDefault = `Claude Code · ${shown('claude').model} (${shown('claude').provider}) · high`;
+expectEqual('figures for one agent, LLM, and effort with and without a skill branch: two columns, the branch named',
+  [branchFigures[2], branchFigures.filter((line) => /^\| [12] \|/.test(line)).map((line) => line.split(' | ')[6])],
+  [`|  | ${claudeHighDefault} | ${claudeHighDefault} · skill from chore/thin |`, ['main', 'chore/thin']]);
 
 expectEqual('sessions of an empty folder with no plan: cannot run', outcome(() => sessionsIn(fs.mkdtempSync(path.join(os.tmpdir(), 'benchmark-empty-')), [])), 'cannot run');
 fs.rmSync(dir, { recursive: true });

@@ -410,25 +410,38 @@ figures.
 
 A benchmark runs one skill on a list of files RUNS_EACH times for each of
 its two runs inputs, every session on its own runner. A runs input holds
-an agent, an LLM, and an optional effort: "agent, LLM[, effort]". Each
-session runs on its runs input's LLM, with the provider of its agent's
-coding row in the agent table, under the turn cap, and at its runs input's
-effort, or at the row's effort when the runs input holds none; an effort
-the runs input holds also holds for the session's subagents. The
-comparison runs on Claude Code's planning row.
+an agent, an LLM, and an optional effort: "agent, LLM[, effort]", and an
+optional skill branch from the workflow input beside it. Each session runs
+on its runs input's LLM, with the provider of its agent's coding row in the
+agent table, under the turn cap, and at its runs input's effort, or at the
+row's effort when the runs input holds none; an effort the runs input holds
+also holds for the session's subagents. A session with a skill branch runs
+that branch's copy of the skill in place of main's, so a benchmark can
+compare two versions of one skill. The comparison runs on Claude Code's
+planning row.
 
 Usage, from the repository root:
   benchmark.js --plan
-    Reads SKILL, FILES, RUNS_1, and RUNS_2, and prints the lines skill=,
+    Reads SKILL, FILES, RUNS_1, RUNS_2, SKILL_BRANCH_1, and SKILL_BRANCH_2,
+    and prints the lines skill=,
     max_turns=, compare_llm=, compare_effort=, suites=<test suite commands
     as JSON>, and matrix=<sessions as JSON>, for GITHUB_OUTPUT. Fails on a
     skill with no SKILL.md, a file outside the repository or missing, a
     runs input with an unknown agent, a missing LLM or one that is not one
-    word, an unknown effort, or more than three parts, and on a tests
-    workflow with no node suite command.
+    word, an unknown effort, or more than three parts, a skill branch that
+    is not a plain branch name, and on a tests workflow with no node suite
+    command.
   benchmark.js --prompt OUT
     Prints the session prompt for SKILL and FILES, with OUT as its output
-    folder.
+    folder. With SKILL_BRANCH set, it first copies the skill's folder from
+    that branch to BRANCH_SKILL_DIR, and the prompt names that copy; fails
+    when the branch holds no SKILL.md for the skill.
+  benchmark.js --salvage OUT
+    For a session that stopped before its output file held a findings
+    section: writes the findings lines the skill left in the files at the
+    top of docs/private/ under that heading, at the top of OUT/output.md.
+    Changes nothing when the output file holds the heading or no such file
+    holds a findings line.
   benchmark.js --figures DIR
   benchmark.js --compare DIR
   benchmark.js --report DIR REPLY
@@ -527,9 +540,10 @@ Pointed to from: `docs/vocabulary.md`.
 
 ~~~text
 The name of a combination comes from its first session's model. It shows
-the subagent effort when the subagents run at their default, so two
-combinations share a name only when their LLMs are one model typed two ways
-("opus" and "claude-opus-5-5").
+the subagent effort when the subagents run at their default, and the skill
+branch when the sessions ran one, so two combinations share a name only
+when their LLMs are one model typed two ways ("opus" and
+"claude-opus-5-5").
 ~~~
 
 ### The comment on `newInput`
