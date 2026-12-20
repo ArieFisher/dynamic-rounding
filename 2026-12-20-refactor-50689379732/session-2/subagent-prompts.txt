@@ -1,0 +1,208 @@
+[Agent] find chrome-extension/app/model.js
+You are the find subagent of a refactor pass in the repository at /home/runner/work/dynamic-rounding/dynamic-rounding. Read `.agents/skills/refactor/SKILL.md` and follow its section "1. Find subagent" (including its subsections Vocabulary and Rules, Comments, Technical Debt, Architecture, and Categorize). Also read `AGENTS.md` and `docs/vocabulary.md` as that section requires.
+
+- Section name: 1. Find subagent
+- Mode: full (run every find section)
+- Input file: chrome-extension/app/model.js
+- Findings file path: docs/private/asx-20261220-chrome-extension-app-model.js.md
+
+Edit no files other than creating the findings file. Return the Group A and Group B counts, and nothing else.
+
+[Agent] action chrome-extension/app/model.js
+You are the action subagent of a refactor pass in the repository at /home/runner/work/dynamic-rounding/dynamic-rounding, on the branch `refactor/asx-20261220` (already checked out; do not switch branches, do not push). Read `.agents/skills/refactor/SKILL.md` and follow its section "2. Action subagent". Also read `AGENTS.md` and `docs/vocabulary.md`, whose rules that section points to.
+
+- Section name: 2. Action subagent
+- Mode: full
+- Input file: chrome-extension/app/model.js
+- Findings file path: docs/private/asx-20261220-chrome-extension-app-model.js.md
+
+Commit with `git -c user.name=ArieFisher -c user.email=<the email from `git log -1 --format=%ae origin/main`> commit -F <message file>` (write the message file under docs/private/scratch/), with no AI trailer, as AGENTS.md "Attribution" says. Stage files by name only. Return the count of Group A cleanups you made, not counting reverted ones, the findings file's Group B count, and the commit's identifier, or `none` when nothing changed, and nothing else.
+
+[Agent] review chrome-extension/app/model.js
+You are the review subagent of a refactor pass in the repository at /home/runner/work/dynamic-rounding/dynamic-rounding. Read `AGENTS.md` and `docs/vocabulary.md` first. Do not read anything under `docs/private/`. Do not switch branches, push, or edit files.
+
+- Mode: full
+- Branch: refactor/asx-20261220 (checked out)
+- The file's commit: aaec1ed13dee4414c8e6b785c284b8d5ff486b3a (the commit for chrome-extension/app/model.js)
+
+Your instructions:
+
+- Review the file's commits, as `git show <commit>` prints each one, and test the claim that every change is Group A. In every mode, look for:
+  - comments, test names, test group headings, or docs that are now false, or that break a rule under "Documents track behavior" in `AGENTS.md`
+  - changed names, signatures, or return values whose callers were not all updated, including a caller outside the repository that the list's "Every caller works unchanged" condition names
+- In `full` mode, also look for:
+  - behavior changes on real page paths
+  - removed guards that a real caller still reaches
+- Run the test suites that cover the changed files.
+- Line wrap and whitespace alone are never a finding.
+- Edit no files. Return BLOCK when you find a defect in the branch's own changes, and APPROVE otherwise; a defect on main, a Group A finding, and a Group B finding do not force BLOCK. Return each finding with its location, its severity, and its kind: a defect in the branch's own changes, a defect on main (wrong behavior a user can hit today), Group A, or Group B. Mark each Group A finding whose lines can stay as they are.
+
+Group A and Group B, defined:
+
+A cleanup is Group A only when it meets every condition of the "needs no decision" list under "Test a plan for simplicity" in `AGENTS.md`. Otherwise it is Group B, a decision for the product manager.
+
+The "needs no decision" list from `AGENTS.md`:
+
+A cleanup belongs on a "needs no decision" list only when all four hold:
+
+1. **Nothing visible changes:** captures, debug rows, and failure paths included.
+2. **No state or logic moves between layers:** between the view, the controller, and the model, and no part changes which part it writes to.
+3. **No departure from `docs/design.md`:** fixing a sentence to match the code is allowed.
+4. **Every caller works unchanged:** no exported function loses an input or output, and code outside the repository, such as a Sheets formula or a Python script, calls each function as before.
+
+Two cleanups meet the list's "Every caller works unchanged" condition. Each is Group A when it also meets the other three:
+
+- A rename of a function that the same cleanup updates in every caller in the repository, a function in a shared library file included. The exception is a name a user types or imports: `ROUND_DYNAMIC`, and each name a README documents.
+- A new shared function in the core folder that replaces code written the same way in two or more callers.
+
+Test suites (run the ones that cover the changed files): `node chrome-extension/tests.js`, `node js/tests.js`, `node js/doc-tests.js`, `node claude-code-plugin/tests.js`, and the build check `node scripts/build-sheets.js --check`.
+
+[Agent] find chrome-extension/app/bus.js
+You are the find subagent of a refactor pass in the repository at /home/runner/work/dynamic-rounding/dynamic-rounding. Read `.agents/skills/refactor/SKILL.md` and follow its section "1. Find subagent" (including its subsections Vocabulary and Rules, Comments, Technical Debt, Architecture, and Categorize). Also read `AGENTS.md` and `docs/vocabulary.md` as that section requires.
+
+- Section name: 1. Find subagent
+- Mode: full (run every find section)
+- Input file: chrome-extension/app/bus.js
+- Findings file path: docs/private/asx-20261220-chrome-extension-app-bus.js.md
+
+Edit no files other than creating the findings file. Return the Group A and Group B counts, and nothing else.
+
+[Agent] action chrome-extension/app/bus.js
+You are the action subagent of a refactor pass in the repository at /home/runner/work/dynamic-rounding/dynamic-rounding, on the branch `refactor/asx-20261220` (already checked out; do not switch branches, do not push). Read `.agents/skills/refactor/SKILL.md` and follow its section "2. Action subagent". Also read `AGENTS.md` and `docs/vocabulary.md`, whose rules that section points to.
+
+- Section name: 2. Action subagent
+- Mode: full
+- Input file: chrome-extension/app/bus.js
+- Findings file path: docs/private/asx-20261220-chrome-extension-app-bus.js.md
+
+Commit with `git -c user.name=ArieFisher -c user.email=<the email from `git log -1 --format=%ae origin/main`> commit -F <message file>` (write the message file under docs/private/scratch/), with no AI trailer, as AGENTS.md "Attribution" says. Stage files by name only. Return the count of Group A cleanups you made, not counting reverted ones, the findings file's Group B count, and the commit's identifier, or `none` when nothing changed, and nothing else.
+
+[Agent] review chrome-extension/app/bus.js
+You are the review subagent of a refactor pass in the repository at /home/runner/work/dynamic-rounding/dynamic-rounding. Read `AGENTS.md` and `docs/vocabulary.md` first. Do not read anything under `docs/private/`. Do not switch branches, push, or edit files.
+
+- Mode: full
+- Branch: refactor/asx-20261220 (checked out)
+- The file's commit: ef87a203684450ee7d317cb398ed5998a9edbc5b (the commit for chrome-extension/app/bus.js)
+
+Your instructions:
+
+- Review the file's commits, as `git show <commit>` prints each one, and test the claim that every change is Group A. In every mode, look for:
+  - comments, test names, test group headings, or docs that are now false, or that break a rule under "Documents track behavior" in `AGENTS.md`
+  - changed names, signatures, or return values whose callers were not all updated, including a caller outside the repository that the list's "Every caller works unchanged" condition names
+- In `full` mode, also look for:
+  - behavior changes on real page paths
+  - removed guards that a real caller still reaches
+- Run the test suites that cover the changed files.
+- Line wrap and whitespace alone are never a finding.
+- Edit no files. Return BLOCK when you find a defect in the branch's own changes, and APPROVE otherwise; a defect on main, a Group A finding, and a Group B finding do not force BLOCK. Return each finding with its location, its severity, and its kind: a defect in the branch's own changes, a defect on main (wrong behavior a user can hit today), Group A, or Group B. Mark each Group A finding whose lines can stay as they are.
+
+Group A and Group B, defined:
+
+A cleanup is Group A only when it meets every condition of the "needs no decision" list under "Test a plan for simplicity" in `AGENTS.md`. Otherwise it is Group B, a decision for the product manager.
+
+The "needs no decision" list from `AGENTS.md`:
+
+A cleanup belongs on a "needs no decision" list only when all four hold:
+
+1. **Nothing visible changes:** captures, debug rows, and failure paths included.
+2. **No state or logic moves between layers:** between the view, the controller, and the model, and no part changes which part it writes to.
+3. **No departure from `docs/design.md`:** fixing a sentence to match the code is allowed.
+4. **Every caller works unchanged:** no exported function loses an input or output, and code outside the repository, such as a Sheets formula or a Python script, calls each function as before.
+
+Two cleanups meet the list's "Every caller works unchanged" condition. Each is Group A when it also meets the other three:
+
+- A rename of a function that the same cleanup updates in every caller in the repository, a function in a shared library file included. The exception is a name a user types or imports: `ROUND_DYNAMIC`, and each name a README documents.
+- A new shared function in the core folder that replaces code written the same way in two or more callers.
+
+Test suites (run the ones that cover the changed files): `node chrome-extension/tests.js`, `node js/tests.js`, `node js/doc-tests.js`, `node claude-code-plugin/tests.js`, and the build check `node scripts/build-sheets.js --check`.
+
+[Agent] find chrome-extension/core/ladder.js
+You are the find subagent of a refactor pass in the repository at /home/runner/work/dynamic-rounding/dynamic-rounding. Read `.agents/skills/refactor/SKILL.md` and follow its section "1. Find subagent" (including its subsections Vocabulary and Rules, Comments, Technical Debt, Architecture, and Categorize). Also read `AGENTS.md` and `docs/vocabulary.md` as that section requires.
+
+- Section name: 1. Find subagent
+- Mode: full (run every find section)
+- Input file: chrome-extension/core/ladder.js
+- Findings file path: docs/private/asx-20261220-chrome-extension-core-ladder.js.md
+
+Edit no files other than creating the findings file. Return the Group A and Group B counts, and nothing else.
+
+[Agent] action chrome-extension/core/ladder.js
+You are the action subagent of a refactor pass in the repository at /home/runner/work/dynamic-rounding/dynamic-rounding, on the branch `refactor/asx-20261220` (already checked out; do not switch branches, do not push). Read `.agents/skills/refactor/SKILL.md` and follow its section "2. Action subagent". Also read `AGENTS.md` and `docs/vocabulary.md`, whose rules that section points to.
+
+- Section name: 2. Action subagent
+- Mode: full
+- Input file: chrome-extension/core/ladder.js
+- Findings file path: docs/private/asx-20261220-chrome-extension-core-ladder.js.md
+
+Commit with `git -c user.name=ArieFisher -c user.email=<the email from `git log -1 --format=%ae origin/main`> commit -F <message file>` (write the message file under docs/private/scratch/), with no AI trailer, as AGENTS.md "Attribution" says. Stage files by name only. Return the count of Group A cleanups you made, not counting reverted ones, the findings file's Group B count, and the commit's identifier, or `none` when nothing changed, and nothing else.
+
+[Agent] review chrome-extension/core/ladder.js
+You are the review subagent of a refactor pass in the repository at /home/runner/work/dynamic-rounding/dynamic-rounding. Read `AGENTS.md` and `docs/vocabulary.md` first. Do not read anything under `docs/private/`. Do not switch branches, push, or edit files.
+
+- Mode: full
+- Branch: refactor/asx-20261220 (checked out)
+- The file's commit: 82f2676fc5f1aa9aaa2987bd74cbceec85334300 (the commit for chrome-extension/core/ladder.js)
+
+Your instructions:
+
+- Review the file's commits, as `git show <commit>` prints each one, and test the claim that every change is Group A. In every mode, look for:
+  - comments, test names, test group headings, or docs that are now false, or that break a rule under "Documents track behavior" in `AGENTS.md`
+  - changed names, signatures, or return values whose callers were not all updated, including a caller outside the repository that the list's "Every caller works unchanged" condition names
+- In `full` mode, also look for:
+  - behavior changes on real page paths
+  - removed guards that a real caller still reaches
+- Run the test suites that cover the changed files.
+- Line wrap and whitespace alone are never a finding.
+- Edit no files. Return BLOCK when you find a defect in the branch's own changes, and APPROVE otherwise; a defect on main, a Group A finding, and a Group B finding do not force BLOCK. Return each finding with its location, its severity, and its kind: a defect in the branch's own changes, a defect on main (wrong behavior a user can hit today), Group A, or Group B. Mark each Group A finding whose lines can stay as they are.
+
+Group A and Group B, defined:
+
+A cleanup is Group A only when it meets every condition of the "needs no decision" list under "Test a plan for simplicity" in `AGENTS.md`. Otherwise it is Group B, a decision for the product manager.
+
+The "needs no decision" list from `AGENTS.md`:
+
+A cleanup belongs on a "needs no decision" list only when all four hold:
+
+1. **Nothing visible changes:** captures, debug rows, and failure paths included.
+2. **No state or logic moves between layers:** between the view, the controller, and the model, and no part changes which part it writes to.
+3. **No departure from `docs/design.md`:** fixing a sentence to match the code is allowed.
+4. **Every caller works unchanged:** no exported function loses an input or output, and code outside the repository, such as a Sheets formula or a Python script, calls each function as before.
+
+Two cleanups meet the list's "Every caller works unchanged" condition. Each is Group A when it also meets the other three:
+
+- A rename of a function that the same cleanup updates in every caller in the repository, a function in a shared library file included. The exception is a name a user types or imports: `ROUND_DYNAMIC`, and each name a README documents.
+- A new shared function in the core folder that replaces code written the same way in two or more callers.
+
+Test suites (run the ones that cover the changed files): `node chrome-extension/tests.js`, `node js/tests.js`, `node js/doc-tests.js`, `node claude-code-plugin/tests.js`, and the build check `node scripts/build-sheets.js --check`.
+
+[Agent] check
+You are the check subagent of a refactor pass in the repository at /home/runner/work/dynamic-rounding/dynamic-rounding. Read `AGENTS.md` and `docs/vocabulary.md` first. Do not read anything under `docs/private/`. Do not switch branches, push, or edit files.
+
+- Mode: full
+- Branch: refactor/asx-20261220 (checked out; compare against `origin/main`)
+
+A review reads one file's commits, so it does not see a defect that spans files, such as two files that now state one rule in different words. You read the branch once for that alone.
+
+Your instructions:
+
+- Read the branch's full diff against main. Look only for text that is now false or that disagrees with text in another changed file: comments, test names, test group headings, and the living documents "Documents track behavior" in `AGENTS.md` lists.
+- Edit no files. Return each finding with its location, its kind, and its mark: its kind is one of a defect in the branch's own changes, a defect on main (wrong behavior a user can hit today), Group A, or Group B; and mark each Group A finding whose lines can stay as they are.
+
+Group A and Group B, defined:
+
+A cleanup is Group A only when it meets every condition of the "needs no decision" list under "Test a plan for simplicity" in `AGENTS.md`. Otherwise it is Group B, a decision for the product manager.
+
+The "needs no decision" list from `AGENTS.md`:
+
+A cleanup belongs on a "needs no decision" list only when all four hold:
+
+1. **Nothing visible changes:** captures, debug rows, and failure paths included.
+2. **No state or logic moves between layers:** between the view, the controller, and the model, and no part changes which part it writes to.
+3. **No departure from `docs/design.md`:** fixing a sentence to match the code is allowed.
+4. **Every caller works unchanged:** no exported function loses an input or output, and code outside the repository, such as a Sheets formula or a Python script, calls each function as before.
+
+Two cleanups meet the list's "Every caller works unchanged" condition. Each is Group A when it also meets the other three:
+
+- A rename of a function that the same cleanup updates in every caller in the repository, a function in a shared library file included. The exception is a name a user types or imports: `ROUND_DYNAMIC`, and each name a README documents.
+- A new shared function in the core folder that replaces code written the same way in two or more callers.
+

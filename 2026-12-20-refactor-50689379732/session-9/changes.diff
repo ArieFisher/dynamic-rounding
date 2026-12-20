@@ -1,0 +1,542 @@
+diff --git a/chrome-extension/app/bus.js b/chrome-extension/app/bus.js
+index ee2f617c..4b99a1e6 100644
+--- a/chrome-extension/app/bus.js
++++ b/chrome-extension/app/bus.js
+@@ -73,9 +73,9 @@ const DR_BUS = (function () {
+     'state:rangeError': { family: STATE_CHANGE, route: ROUTE_EXTENSION_PAGES },
+     'state:rangeOk': { family: STATE_CHANGE, route: ROUTE_EXTENSION_PAGES },
+     'state:activeTableDiscarded': { family: STATE_CHANGE, route: ROUTE_EXTENSION_PAGES },
+-    // A table pillbox the view drew wrong: { code, place }, the fault code and
+-    // the table's index in the registry. The service worker answers it at
+-    // feedback mode 2 alone.
++    // A table pillbox the table pillbox view drew wrong: { code, place }, the
++    // fault code and the table's place in the registry. The service worker
++    // answers it at feedback mode 2 alone.
+     'state:placementFault': { family: STATE_CHANGE, route: ROUTE_EXTENSION_PAGES },
+   };
+ 
+@@ -99,9 +99,8 @@ const DR_BUS = (function () {
+ 
+   function decodeMessage(message) {
+     if (!message || typeof message[TOPIC_FIELD] !== 'string') return null;
+-    const payload = Object.assign({}, message);
+-    delete payload[TOPIC_FIELD];
+-    return { topic: message[TOPIC_FIELD], payload };
++    const { [TOPIC_FIELD]: topic, ...payload } = message;
++    return { topic, payload };
+   }
+ 
+   function subscribe(topic, handler) {
+@@ -117,8 +116,10 @@ const DR_BUS = (function () {
+   // Chrome attaches a sender record to every arriving message. The bus passes
+   // on one fact from it, the tab ID of the tab a content script sent from,
+   // and keeps the rest of Chrome's record out of its own contract. The sidebar
+-  // compares it with its bound tab's tab ID. A payload cannot carry that tab
+-  // ID, because a content script does not hold its own.
++  // compares it with its bound tab's tab ID, and the service worker reads it
++  // to address a placement fault's capture and to reject a submit request
++  // from a tab. A payload cannot carry that tab ID, because a content script
++  // does not hold its own.
+   function senderTabId(sender) {
+     return sender && sender.tab && typeof sender.tab.id === 'number' ? sender.tab.id : null;
+   }
+@@ -126,8 +127,8 @@ const DR_BUS = (function () {
+   // Same-context subscribers only, so the onMessage listener can redeliver an
+   // arriving message without sending it out again.
+   //
+-  // Delivery is synchronous: every handler runs, in subscription order,
+-  // before publish() returns.
++  // Delivery is immediate: every handler runs, in subscription order, before
++  // publish() returns.
+   //
+   // meta.tabId travels beside the payload, never inside it, so no handler can
+   // mistake it for data the publisher supplied.
+@@ -184,7 +185,7 @@ const DR_BUS = (function () {
+     }
+   }
+ 
+-  function sendToExtensionPages(topic, payload, opts, onAnswer) {
++  function sendToExtensionPages(topic, payload, onAnswer) {
+     const message = encodeMessage(topic, payload);
+     sendThenAnswer((answered) => chrome.runtime.sendMessage(message, answered), onAnswer);
+   }
+@@ -198,13 +199,12 @@ const DR_BUS = (function () {
+   // opts.tabId: the service worker does, for the right-clicked tab, and the
+   // sidebar does, for its bound tab. Otherwise the bus queries the tab in
+   // front of the current window.
+-  function sendToTab(topic, payload, opts, onAnswer) {
++  function sendToTab(topic, payload, onAnswer, opts) {
+     if (!hasTabCarrier()) {
+       // A context with no chrome.tabs (a content script) cannot reach a tab.
+       // A request's callback receives undefined, a case every requester
+       // already handles. A one-way publish throws: returning quietly would
+-      // leave a silent miss, a message sent that no context receives, with no
+-      // error and no log row.
++      // drop the message with no error and no log row.
+       if (onAnswer) {
+         onAnswer(undefined);
+         return;
+@@ -227,6 +227,10 @@ const DR_BUS = (function () {
+       });
+   }
+ 
++  function hasRuntime() {
++    return typeof chrome !== 'undefined' && !!chrome.runtime;
++  }
++
+   const CARRIERS = { [ROUTE_EXTENSION_PAGES]: sendToExtensionPages, [ROUTE_TAB]: sendToTab };
+ 
+   function publish(topic, payload, opts) {
+@@ -238,8 +242,8 @@ const DR_BUS = (function () {
+     withDepthGuard('publishing', topic, () => {
+       deliverLocally(topic, payload, null);
+       const route = TOPICS[topic].route;
+-      if (!route || typeof chrome === 'undefined' || !chrome.runtime) return;
+-      CARRIERS[route](topic, payload, opts, null);
++      if (!route || !hasRuntime()) return;
++      CARRIERS[route](topic, payload, null, opts);
+     });
+   }
+ 
+@@ -280,16 +284,16 @@ const DR_BUS = (function () {
+   function request(topic, payload, callback, opts) {
+     assertKnownTopic(topic);
+     assertRequestFamily(topic, 'request');
+-    if (typeof chrome === 'undefined' || !chrome.runtime) {
++    if (!hasRuntime()) {
+       callback(undefined);
+     } else {
+-      CARRIERS[TOPICS[topic].route](topic, payload, opts, callback);
++      CARRIERS[TOPICS[topic].route](topic, payload, callback, opts);
+     }
+   }
+ 
+   // The one Chrome message listener in each context. No other file registers
+   // one.
+-  if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.onMessage &&
++  if (hasRuntime() && chrome.runtime.onMessage &&
+       typeof chrome.runtime.onMessage.addListener === 'function') {
+     chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+       const decoded = decodeMessage(message);
+diff --git a/chrome-extension/app/model.js b/chrome-extension/app/model.js
+index 73bfe64c..22aa5bc7 100644
+--- a/chrome-extension/app/model.js
++++ b/chrome-extension/app/model.js
+@@ -6,8 +6,8 @@
+  *
+  * The fields are closed over, so a caller reads them through the getters and
+  * changes them only through the setters below. A publishing setter updates
+- * its field, then publishes the whole new value through DR_BUS. The model
+- * holds no DOM logic and calls no chrome API.
++ * its field, then publishes the change through DR_BUS. The model holds no DOM
++ * logic and calls no chrome API.
+  */
+ 
+ const DR_MODEL = (function () {
+@@ -19,17 +19,11 @@ const DR_MODEL = (function () {
+   // A redraw read stores the figures without publishing, because its answer
+   // already carries them. A re-apply pass stores them and publishes the lens
+   // metrics notice when they changed, because no settings notice follows a
+-  // pass. The record is plain-value data, so the notice can cross to the
+-  // extension's pages.
++  // pass.
+   let activeLensMetrics = null;
+ 
+   function copyLensMetrics(metrics) {
+-    if (!metrics) return null;
+-    return {
+-      roundingError: metrics.roundingError,
+-      distinctValues: Object.assign({}, metrics.distinctValues),
+-      significantDigits: Object.assign({}, metrics.significantDigits),
+-    };
++    return metrics ? JSON.parse(JSON.stringify(metrics)) : null;
+   }
+ 
+   function sameLensMetrics(a, b) {
+@@ -55,7 +49,6 @@ const DR_MODEL = (function () {
+   // One active-table notice for each kind of change; the active-table notice
+   // row in docs/vocabulary.md holds when the controller passes each. A switch
+   // to the same element still publishes, because its registry entry is new.
+-  // With no change, the setter publishes nothing.
+   const ACTIVE_TABLE_NOTICES = {
+     activated: 'state:tableActivated',
+     switched: 'state:tableSwitched',
+@@ -107,7 +100,7 @@ const DR_MODEL = (function () {
+   // script calls unregisterTable when the page removes or reshapes the table.
+   const tableRegistry = new Map();
+ 
+-  function _ensureEntry(table) {
++  function ensureEntry(table) {
+     let entry = tableRegistry.get(table);
+     if (!entry) {
+       entry = {
+@@ -134,10 +127,10 @@ const DR_MODEL = (function () {
+     return entry;
+   }
+ 
+-  // Every setter below also calls _ensureEntry, so a table can have an entry
++  // Every setter below also calls ensureEntry, so a table can have an entry
+   // without registerTable ever running for it.
+   function registerTable(table) {
+-    _ensureEntry(table);
++    ensureEntry(table);
+   }
+ 
+   function unregisterTable(table) {
+@@ -153,7 +146,7 @@ const DR_MODEL = (function () {
+   }
+ 
+   function setTableOriginal(table, cellEl, value) {
+-    _ensureEntry(table).originals.set(cellEl, value);
++    ensureEntry(table).originals.set(cellEl, value);
+   }
+ 
+   function getTableOriginal(table, cellEl) {
+@@ -185,7 +178,7 @@ const DR_MODEL = (function () {
+   // only some keys: a key it leaves out keeps its stored value.
+   function setTableSettings(table, settings, source) {
+     const stored = Object.assign(getTableSettings(table), settings);
+-    _ensureEntry(table).settings = stored;
++    ensureEntry(table).settings = stored;
+     DR_BUS.publish('state:settingsChanged', { source, settings: Object.assign({}, stored) });
+   }
+ 
+@@ -199,7 +192,7 @@ const DR_MODEL = (function () {
+   // The starting lens is where the table settings start, not a write to
+   // them, so the model publishes no settings notice for it.
+   function setTableStartingLens(table, lens) {
+-    _ensureEntry(table).settings = Object.assign({}, DR_DEFAULTS,
++    ensureEntry(table).settings = Object.assign({}, DR_DEFAULTS,
+       { offsetTop: lens.offsetTop, offsetOther: lens.offsetOther });
+   }
+ 
+@@ -217,7 +210,7 @@ const DR_MODEL = (function () {
+   }
+ 
+   function setTableMaxMagnitude(table, maxMagnitude) {
+-    _ensureEntry(table).maxMagnitude = maxMagnitude;
++    ensureEntry(table).maxMagnitude = maxMagnitude;
+   }
+ 
+   function getTableMaxMagnitude(table) {
+@@ -226,7 +219,7 @@ const DR_MODEL = (function () {
+   }
+ 
+   function setTableFingerprint(table, fingerprint) {
+-    _ensureEntry(table).fingerprint = fingerprint;
++    ensureEntry(table).fingerprint = fingerprint;
+   }
+ 
+   function getTableFingerprint(table) {
+diff --git a/chrome-extension/content.js b/chrome-extension/content.js
+index 0e339af5..70e49a2b 100644
+--- a/chrome-extension/content.js
++++ b/chrome-extension/content.js
+@@ -187,8 +187,8 @@ DR_BUS.respond('request:activeTable', () => {
+   const settings = DR_MODEL.getTableSettings(active);
+   if (!active) return { settings, samples: null, maxMag: null, lensMetrics: null };
+   const answer = Object.assign({ settings }, extractPreviewSamples(active));
+-  // The answer already carries the lens metrics, so the responder stores them
+-  // without publishing the lens metrics notice.
++  // The comment on activeLensMetrics in app/model.js holds why a redraw read
++  // stores the lens metrics without publishing.
+   DR_MODEL.setActiveLensMetrics(answer.lensMetrics);
+   return answer;
+ });
+@@ -955,10 +955,9 @@ function runReapplyPass(table) {
+   if (result.ms > DR_DETECTION_SETTINGS.passTargetMs) {
+     DR_LOG.debug(DR_LOG.formatRow('re-apply pass', { ms: result.ms }));
+   }
+-  // A re-apply pass sends no settings notice, so the model publishes the lens
+-  // metrics notice, and the sidebar sends a redraw read on it. The model
+-  // publishes only when the figures changed, and the observer collapses a
+-  // burst into this one pass.
++  // The comment on activeLensMetrics in app/model.js holds why a re-apply pass
++  // publishes the lens metrics notice. The observer collapses a burst into
++  // this one pass, so a burst publishes at most once.
+   if (wasActive) {
+     const stretches = numberStretches(result.cells);
+     DR_MODEL.setActiveLensMetrics(
+diff --git a/chrome-extension/core/ladder.js b/chrome-extension/core/ladder.js
+index e6ff19d9..35b7147d 100644
+--- a/chrome-extension/core/ladder.js
++++ b/chrome-extension/core/ladder.js
+@@ -21,9 +21,10 @@
+ 
+ // A quoted cell stays as written: the quotes mark the text as a direct quote,
+ // not a number to round.
+-function isWholeCellQuoted(trimmedText) {
+-  return trimmedText.startsWith('"') && trimmedText.endsWith('"') &&
+-    (trimmedText.match(/"/g) || []).length === 2;
++function isQuotedCell(text) {
++  const trimmed = text.trim();
++  return trimmed.startsWith('"') && trimmed.endsWith('"') &&
++    (trimmed.match(/"/g) || []).length === 2;
+ }
+ 
+ /**
+@@ -90,8 +91,9 @@ function readDatesAndTimesHoldingRanges(text, heldRanges) {
+  * switch. A value in a markup range or an address, an impossible date or
+  * time, a time that continues a number (see findClockTimes), and a clock time
+  * with no AM/PM in a cell that holds a clock time with one ("12:45" in
+- * "12:45 - 1:30 PM") are held. A held clock time with an AM/PM still counts
+- * for that last rule.
++ * "12:45 - 1:30 PM") are held. A clock time with an AM/PM held by a markup
++ * range or an address still counts for that last rule; an impossible one
++ * does not.
+  * When an ISO date-time's date changes and its time stays as written, the
+  * date stretch covers the separator too, and its separator field holds the
+  * separator's span, so the table step writes a space in its place.
+@@ -138,7 +140,7 @@ function maskedRanges(text, textWithoutSuperscripts, superscriptRanges, markupRa
+  * whole-cell shapes first. A cell that is one number (a pure cell, a
+  * bracketed number, or a unit number) gives one match over its digits alone,
+  * so the write-back leaves a sign, a bracket, a currency sign, a percent
+- * sign, a suffix, or a currency code where the page put it.
++ * sign, a magnitude suffix, or a currency code where the page put it.
+  */
+ function readNumberCell({ text, hasSuperscript, digitsSpanPieces }) {
+   // In a cell with a superscript, the classified text holds the base and
+@@ -194,10 +196,11 @@ function numberStretch(match, takesPadding) {
+  *     findISODateTimes reads }
+  *
+  * Every number, date, and time in a cell is its own stretch under its own
+- * switch. A value held stays as written and takes no stretch, and the
+- * readers after it never read its characters. dateTimeStretches holds the
+- * rules that hold a date or a time, and the filters below hold a number. The
+- * column post-pass settles the day and month of an ambiguous date stretch
++ * switch. A value held stays as written and takes no stretch, the date and
++ * time readers after it read the text with its characters blanked, and a
++ * number that overlaps it takes no stretch. dateTimeStretches holds the rules
++ * that hold a date or a time, and the filters below hold a number. The column
++ * post-pass settles the day and month of an ambiguous date stretch
+  * (isAmbiguousDate). The placement step adds split: true to a classification
+  * whose split values it removes.
+  */
+@@ -205,11 +208,10 @@ function classifyCell(input, options) {
+   const {
+     text, rowIndex, columnIndex, ranges, markupRanges = [], superscriptRanges = [], hasSuperscript, digitsSpanPieces,
+   } = input;
+-  const trimmedText = text.trim();
+ 
+   if (!isInRanges(rowIndex, columnIndex, ranges)) return { stretches: [] };
+   if (getExclusionReason(rowIndex, columnIndex, options)) return { stretches: [] };
+-  if (isWholeCellQuoted(trimmedText)) return { stretches: [] };
++  if (isQuotedCell(text)) return { stretches: [] };
+ 
+   // The identifier reader, for addresses and for identifiers, and the date
+   // reader read the text with each superscript span blanked, so a footnote
+diff --git a/chrome-extension/tests/bus-tests.js b/chrome-extension/tests/bus-tests.js
+index cad75b11..165808c9 100644
+--- a/chrome-extension/tests/bus-tests.js
++++ b/chrome-extension/tests/bus-tests.js
+@@ -22,7 +22,7 @@
+ })();
+ 
+ // ---------------------------------------------------------------------------
+-// Reentrancy. Same-context delivery is synchronous (see deliverLocally in
++// Reentrancy. Same-context delivery is immediate (see deliverLocally in
+ // app/bus.js), so a subscribed handler may itself call DR_BUS.publish() for a
+ // different topic before returning. A two-topic cycle — A's handler publishes
+ // B; B's handler increments a counter and, guarded to do so only once,
+@@ -605,10 +605,10 @@
+ // carrier, so one context publishing a crossing intent it also subscribes to
+ // would run its own handler on the way out. No such topic pairs that way
+ // today, and this fails at the commit if one starts to. Request topics stay
+-// out of the scan: request() sends only to a tab, never to its own context,
+-// and publish() throws on a request topic. State-change topics stay out too:
+-// the model publishes a state change, and every view redraws from it,
+-// including a view in the model's own context, such as the table pillbox view.
++// out of the scan: request() never delivers to its own context, and publish()
++// throws on a request topic. State-change topics stay out too: the model
++// publishes a state change, and every view redraws from it, including a view
++// in the model's own context, such as the table pillbox view.
+ (function noContextPublishesWhatItSubscribes() {
+   // Keyed by context, not by file: the content script's context loads
+   // table-pillbox-view.js and app/model.js into the same scope as content.js, so a
+diff --git a/chrome-extension/tests/controller-tests.js b/chrome-extension/tests/controller-tests.js
+index c0215785..698b40dc 100644
+--- a/chrome-extension/tests/controller-tests.js
++++ b/chrome-extension/tests/controller-tests.js
+@@ -178,9 +178,8 @@
+     /^const DR_MODEL\b/m.test(modelSrc), true);
+ 
+   // --- (a) discipline: DR_BUS.TOPICS enumerates every topic with a family,
+-  // and no topic falls outside the two families. ---
+-  // The third family, request: a topic whose one responder returns an
+-  // answer to the publisher.
++  // and no topic falls outside the three families (request: a topic whose one
++  // responder returns an answer to the publisher). ---
+   const KNOWN_FAMILIES = ['intent', 'state-change', 'request'];
+   const topics = DR_BUS.TOPICS;
+   const topicNames = Object.keys(topics);
+@@ -333,7 +332,7 @@
+     const assignRe = new RegExp('\\b' + name + '\\s*=[^=]');
+     return assignRe.test(tablePillboxViewSrcForScan) || assignRe.test(contentSrcForScan);
+   });
+-  eq("static scan (hardened): neither table-pillbox-view.js nor content.js assigns DR_MODEL's private field names directly",
++  eq("static scan: neither table-pillbox-view.js nor content.js assigns DR_MODEL's private field names directly",
+     modelFieldWrites, []);
+ })();
+ 
+@@ -2487,7 +2486,8 @@ const LENS_METRICS_GRID_AFTER = {
+ 
+ // A settings apply on an off table leaves the pass that writes nothing to the
+ // next redraw read, so the figures for the new lens arrive on the answer, and
+-// the lens metrics notice stays quiet: the answer already carries them.
++// the lens metrics notice stays quiet. The comment on activeLensMetrics in
++// app/model.js holds why.
+ (function lensMetrics_offTableRedrawAnswersTheFiguresForTheNewLens() {
+   runPressFixture(({ sent }) => {
+     const table = makeTablePillboxTestTable([
+@@ -2571,10 +2571,11 @@ const LENS_METRICS_GRID_AFTER = {
+   });
+ })();
+ 
+-// A re-apply pass sends no settings notice, so the model publishes the lens
+-// metrics notice when the figures change. The observer collapses a burst into
+-// one pass, so a burst publishes once. The sidebar answers the notice with one
+-// redraw read, which stores the figures and publishes no second notice.
++// A re-apply pass publishes the lens metrics notice when the figures change,
++// and the observer collapses a burst into one pass, so a burst publishes once.
++// The sidebar answers the notice with one redraw read, which stores the
++// figures and publishes no second notice. The comment on activeLensMetrics in
++// app/model.js holds why.
+ (function lensMetrics_aReapplyBurstPublishesOnceAndItsRedrawReadPublishesNone() {
+   let ctx;
+   try {
+diff --git a/claude-code-plugin/hooks/library.js b/claude-code-plugin/hooks/library.js
+index 80c2efef..4ea4601b 100644
+--- a/claude-code-plugin/hooks/library.js
++++ b/claude-code-plugin/hooks/library.js
+@@ -1548,9 +1548,10 @@ function getIdentifierMaskedRanges(text) {
+ 
+ // A quoted cell stays as written: the quotes mark the text as a direct quote,
+ // not a number to round.
+-function isWholeCellQuoted(trimmedText) {
+-  return trimmedText.startsWith('"') && trimmedText.endsWith('"') &&
+-    (trimmedText.match(/"/g) || []).length === 2;
++function isQuotedCell(text) {
++  const trimmed = text.trim();
++  return trimmed.startsWith('"') && trimmed.endsWith('"') &&
++    (trimmed.match(/"/g) || []).length === 2;
+ }
+ 
+ /**
+@@ -1617,8 +1618,9 @@ function readDatesAndTimesHoldingRanges(text, heldRanges) {
+  * switch. A value in a markup range or an address, an impossible date or
+  * time, a time that continues a number (see findClockTimes), and a clock time
+  * with no AM/PM in a cell that holds a clock time with one ("12:45" in
+- * "12:45 - 1:30 PM") are held. A held clock time with an AM/PM still counts
+- * for that last rule.
++ * "12:45 - 1:30 PM") are held. A clock time with an AM/PM held by a markup
++ * range or an address still counts for that last rule; an impossible one
++ * does not.
+  * When an ISO date-time's date changes and its time stays as written, the
+  * date stretch covers the separator too, and its separator field holds the
+  * separator's span, so the table step writes a space in its place.
+@@ -1665,7 +1667,7 @@ function maskedRanges(text, textWithoutSuperscripts, superscriptRanges, markupRa
+  * whole-cell shapes first. A cell that is one number (a pure cell, a
+  * bracketed number, or a unit number) gives one match over its digits alone,
+  * so the write-back leaves a sign, a bracket, a currency sign, a percent
+- * sign, a suffix, or a currency code where the page put it.
++ * sign, a magnitude suffix, or a currency code where the page put it.
+  */
+ function readNumberCell({ text, hasSuperscript, digitsSpanPieces }) {
+   // In a cell with a superscript, the classified text holds the base and
+@@ -1721,10 +1723,11 @@ function numberStretch(match, takesPadding) {
+  *     findISODateTimes reads }
+  *
+  * Every number, date, and time in a cell is its own stretch under its own
+- * switch. A value held stays as written and takes no stretch, and the
+- * readers after it never read its characters. dateTimeStretches holds the
+- * rules that hold a date or a time, and the filters below hold a number. The
+- * column post-pass settles the day and month of an ambiguous date stretch
++ * switch. A value held stays as written and takes no stretch, the date and
++ * time readers after it read the text with its characters blanked, and a
++ * number that overlaps it takes no stretch. dateTimeStretches holds the rules
++ * that hold a date or a time, and the filters below hold a number. The column
++ * post-pass settles the day and month of an ambiguous date stretch
+  * (isAmbiguousDate). The placement step adds split: true to a classification
+  * whose split values it removes.
+  */
+@@ -1732,11 +1735,10 @@ function classifyCell(input, options) {
+   const {
+     text, rowIndex, columnIndex, ranges, markupRanges = [], superscriptRanges = [], hasSuperscript, digitsSpanPieces,
+   } = input;
+-  const trimmedText = text.trim();
+ 
+   if (!isInRanges(rowIndex, columnIndex, ranges)) return { stretches: [] };
+   if (getExclusionReason(rowIndex, columnIndex, options)) return { stretches: [] };
+-  if (isWholeCellQuoted(trimmedText)) return { stretches: [] };
++  if (isQuotedCell(text)) return { stretches: [] };
+ 
+   // The identifier reader, for addresses and for identifiers, and the date
+   // reader read the text with each superscript span blanked, so a footnote
+diff --git a/js/round_dynamic.js b/js/round_dynamic.js
+index 1ea2b54c..13f4faed 100644
+--- a/js/round_dynamic.js
++++ b/js/round_dynamic.js
+@@ -1554,9 +1554,10 @@ function getIdentifierMaskedRanges(text) {
+ 
+ // A quoted cell stays as written: the quotes mark the text as a direct quote,
+ // not a number to round.
+-function isWholeCellQuoted(trimmedText) {
+-  return trimmedText.startsWith('"') && trimmedText.endsWith('"') &&
+-    (trimmedText.match(/"/g) || []).length === 2;
++function isQuotedCell(text) {
++  const trimmed = text.trim();
++  return trimmed.startsWith('"') && trimmed.endsWith('"') &&
++    (trimmed.match(/"/g) || []).length === 2;
+ }
+ 
+ /**
+@@ -1623,8 +1624,9 @@ function readDatesAndTimesHoldingRanges(text, heldRanges) {
+  * switch. A value in a markup range or an address, an impossible date or
+  * time, a time that continues a number (see findClockTimes), and a clock time
+  * with no AM/PM in a cell that holds a clock time with one ("12:45" in
+- * "12:45 - 1:30 PM") are held. A held clock time with an AM/PM still counts
+- * for that last rule.
++ * "12:45 - 1:30 PM") are held. A clock time with an AM/PM held by a markup
++ * range or an address still counts for that last rule; an impossible one
++ * does not.
+  * When an ISO date-time's date changes and its time stays as written, the
+  * date stretch covers the separator too, and its separator field holds the
+  * separator's span, so the table step writes a space in its place.
+@@ -1671,7 +1673,7 @@ function maskedRanges(text, textWithoutSuperscripts, superscriptRanges, markupRa
+  * whole-cell shapes first. A cell that is one number (a pure cell, a
+  * bracketed number, or a unit number) gives one match over its digits alone,
+  * so the write-back leaves a sign, a bracket, a currency sign, a percent
+- * sign, a suffix, or a currency code where the page put it.
++ * sign, a magnitude suffix, or a currency code where the page put it.
+  */
+ function readNumberCell({ text, hasSuperscript, digitsSpanPieces }) {
+   // In a cell with a superscript, the classified text holds the base and
+@@ -1727,10 +1729,11 @@ function numberStretch(match, takesPadding) {
+  *     findISODateTimes reads }
+  *
+  * Every number, date, and time in a cell is its own stretch under its own
+- * switch. A value held stays as written and takes no stretch, and the
+- * readers after it never read its characters. dateTimeStretches holds the
+- * rules that hold a date or a time, and the filters below hold a number. The
+- * column post-pass settles the day and month of an ambiguous date stretch
++ * switch. A value held stays as written and takes no stretch, the date and
++ * time readers after it read the text with its characters blanked, and a
++ * number that overlaps it takes no stretch. dateTimeStretches holds the rules
++ * that hold a date or a time, and the filters below hold a number. The column
++ * post-pass settles the day and month of an ambiguous date stretch
+  * (isAmbiguousDate). The placement step adds split: true to a classification
+  * whose split values it removes.
+  */
+@@ -1738,11 +1741,10 @@ function classifyCell(input, options) {
+   const {
+     text, rowIndex, columnIndex, ranges, markupRanges = [], superscriptRanges = [], hasSuperscript, digitsSpanPieces,
+   } = input;
+-  const trimmedText = text.trim();
+ 
+   if (!isInRanges(rowIndex, columnIndex, ranges)) return { stretches: [] };
+   if (getExclusionReason(rowIndex, columnIndex, options)) return { stretches: [] };
+-  if (isWholeCellQuoted(trimmedText)) return { stretches: [] };
++  if (isQuotedCell(text)) return { stretches: [] };
+ 
+   // The identifier reader, for addresses and for identifiers, and the date
+   // reader read the text with each superscript span blanked, so a footnote

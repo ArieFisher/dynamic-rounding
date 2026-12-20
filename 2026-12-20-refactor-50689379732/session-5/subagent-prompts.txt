@@ -1,0 +1,78 @@
+[Agent] find chrome-extension/app/model.js
+You are the find subagent of a refactor pass. Read `.agents/skills/refactor/SKILL.md` (in the repository at /home/runner/work/dynamic-rounding/dynamic-rounding) and follow its section "1. Find subagent". Wherever you are told to read a file under `.agents/skills/refactor/`, read that same file under `.agents/skills/refactor/`. Also read `AGENTS.md` and `docs/vocabulary.md` in full first, as `AGENTS.md` requires.
+
+- Section: 1. Find subagent
+- Mode: full (run every find section)
+- Input file: chrome-extension/app/model.js
+- Findings file: docs/private/asx-20261220-chrome-extension-app-model.js.md
+
+The current branch is `refactor/asx-20261220`. Edit no files other than the findings file. Return the Group A and Group B counts, and nothing else.
+
+[Agent] action chrome-extension/app/model.js
+You are the action subagent of a refactor pass. Read `.agents/skills/refactor/SKILL.md` (in the repository at /home/runner/work/dynamic-rounding/dynamic-rounding) and follow its section "2. Action subagent". Wherever you are told to read a file under `.agents/skills/refactor/`, read that same file under `.agents/skills/refactor/`. Also read `AGENTS.md` and `docs/vocabulary.md` in full first, as `AGENTS.md` requires.
+
+- Section: 2. Action subagent
+- Mode: full
+- Input file: chrome-extension/app/model.js
+- Findings file: docs/private/asx-20261220-chrome-extension-app-model.js.md
+
+The current branch is `refactor/asx-20261220`; commit on it and push nothing. Commit with `git -c user.name=ArieFisher -c user.email=ArieFisher@users.noreply.github.com commit -F <message file>`, writing the message file under /tmp; add no Co-Authored-By trailer or AI footer. Stage files by name only. Return the count of Group A cleanups you made (not counting reverted ones), the findings file's Group B count, and the commit's identifier, or `none` when nothing changed, and nothing else.
+
+[Agent] review chrome-extension/app/model.js
+Read the file /tmp/review-common.md in full and follow it: it holds your instructions, the Group A and Group B definitions, and the suite commands.
+
+The file under review: chrome-extension/app/model.js
+The file's commit: 20248979
+
+[Agent] find chrome-extension/app/bus.js
+You are the find subagent of a refactor pass. Read `.agents/skills/refactor/SKILL.md` (in the repository at /home/runner/work/dynamic-rounding/dynamic-rounding) and follow its section "1. Find subagent". Wherever you are told to read a file under `.agents/skills/refactor/`, read that same file under `.agents/skills/refactor/`. Also read `AGENTS.md` and `docs/vocabulary.md` in full first, as `AGENTS.md` requires.
+
+- Section: 1. Find subagent
+- Mode: full (run every find section)
+- Input file: chrome-extension/app/bus.js
+- Findings file: docs/private/asx-20261220-chrome-extension-app-bus.js.md
+
+The current branch is `refactor/asx-20261220`. Edit no files other than the findings file. Return the Group A and Group B counts, and nothing else.
+
+[Agent] action chrome-extension/app/bus.js
+You are the action subagent of a refactor pass. Read `.agents/skills/refactor/SKILL.md` (in the repository at /home/runner/work/dynamic-rounding/dynamic-rounding) and follow its section "2. Action subagent". Wherever you are told to read a file under `.agents/skills/refactor/`, read that same file under `.agents/skills/refactor/`. Also read `AGENTS.md` and `docs/vocabulary.md` in full first, as `AGENTS.md` requires.
+
+- Section: 2. Action subagent
+- Mode: full
+- Input file: chrome-extension/app/bus.js
+- Findings file: docs/private/asx-20261220-chrome-extension-app-bus.js.md
+
+The current branch is `refactor/asx-20261220`; commit on it and push nothing. Commit with `git -c user.name=ArieFisher -c user.email=ArieFisher@users.noreply.github.com commit -F <message file>`, writing the message file under /tmp; add no Co-Authored-By trailer or AI footer. Stage files by name only. Return the count of Group A cleanups you made (not counting reverted ones), the findings file's Group B count, and the commit's identifier, or `none` when nothing changed, and nothing else.
+
+[Agent] review chrome-extension/app/bus.js
+Read the file /tmp/review-common.md in full and follow it: it holds your instructions, the Group A and Group B definitions, and the suite commands.
+
+The file under review: chrome-extension/app/bus.js
+The file's commit: 719c7abb
+
+[Agent] find chrome-extension/core/ladder.js
+You are the find subagent of a refactor pass. Read `.agents/skills/refactor/SKILL.md` (in the repository at /home/runner/work/dynamic-rounding/dynamic-rounding) and follow its section "1. Find subagent". Wherever you are told to read a file under `.agents/skills/refactor/`, read that same file under `.agents/skills/refactor/`. Also read `AGENTS.md` and `docs/vocabulary.md` in full first, as `AGENTS.md` requires.
+
+- Section: 1. Find subagent
+- Mode: full (run every find section)
+- Input file: chrome-extension/core/ladder.js
+- Findings file: docs/private/asx-20261220-chrome-extension-core-ladder.js.md
+
+The current branch is `refactor/asx-20261220`. Edit no files other than the findings file. Return the Group A and Group B counts, and nothing else.
+
+[Agent] action chrome-extension/core/ladder.js
+You are the action subagent of a refactor pass. Read `.agents/skills/refactor/SKILL.md` (in the repository at /home/runner/work/dynamic-rounding/dynamic-rounding) and follow its section "2. Action subagent". Wherever you are told to read a file under `.agents/skills/refactor/`, read that same file under `.agents/skills/refactor/`. Also read `AGENTS.md` and `docs/vocabulary.md` in full first, as `AGENTS.md` requires.
+
+- Section: 2. Action subagent
+- Mode: full
+- Input file: chrome-extension/core/ladder.js
+- Findings file: docs/private/asx-20261220-chrome-extension-core-ladder.js.md
+
+The current branch is `refactor/asx-20261220`; commit on it and push nothing. Commit with `git -c user.name=ArieFisher -c user.email=ArieFisher@users.noreply.github.com commit -F <message file>`, writing the message file under /tmp; add no Co-Authored-By trailer or AI footer. Stage files by name only. Return the count of Group A cleanups you made (not counting reverted ones), the findings file's Group B count, and the commit's identifier, or `none` when nothing changed, and nothing else.
+
+[Agent] review chrome-extension/core/ladder.js
+Read the file /tmp/review-common.md in full and follow it: it holds your instructions, the Group A and Group B definitions, and the suite commands.
+
+The file under review: chrome-extension/core/ladder.js
+The file's commit: 89177b59
+

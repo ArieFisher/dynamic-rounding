@@ -1,0 +1,624 @@
+diff --git a/chrome-extension/app/bus.js b/chrome-extension/app/bus.js
+index ee2f617c..43d34b08 100644
+--- a/chrome-extension/app/bus.js
++++ b/chrome-extension/app/bus.js
+@@ -74,7 +74,7 @@ const DR_BUS = (function () {
+     'state:rangeOk': { family: STATE_CHANGE, route: ROUTE_EXTENSION_PAGES },
+     'state:activeTableDiscarded': { family: STATE_CHANGE, route: ROUTE_EXTENSION_PAGES },
+     // A table pillbox the view drew wrong: { code, place }, the fault code and
+-    // the table's index in the registry. The service worker answers it at
++    // the table's place in the registry. The service worker answers it at
+     // feedback mode 2 alone.
+     'state:placementFault': { family: STATE_CHANGE, route: ROUTE_EXTENSION_PAGES },
+   };
+@@ -116,9 +116,9 @@ const DR_BUS = (function () {
+ 
+   // Chrome attaches a sender record to every arriving message. The bus passes
+   // on one fact from it, the tab ID of the tab a content script sent from,
+-  // and keeps the rest of Chrome's record out of its own contract. The sidebar
+-  // compares it with its bound tab's tab ID. A payload cannot carry that tab
+-  // ID, because a content script does not hold its own.
++  // and keeps the rest of Chrome's record out of the meta object it hands a
++  // handler. The sidebar compares it with its bound tab's tab ID. A payload
++  // cannot carry that tab ID, because a content script does not hold its own.
+   function senderTabId(sender) {
+     return sender && sender.tab && typeof sender.tab.id === 'number' ? sender.tab.id : null;
+   }
+@@ -189,6 +189,10 @@ const DR_BUS = (function () {
+     sendThenAnswer((answered) => chrome.runtime.sendMessage(message, answered), onAnswer);
+   }
+ 
++  function hasRuntime() {
++    return typeof chrome !== 'undefined' && !!chrome.runtime;
++  }
++
+   function hasTabCarrier() {
+     return !!chrome.tabs && typeof chrome.tabs.sendMessage === 'function' &&
+       typeof chrome.tabs.query === 'function';
+@@ -238,7 +242,7 @@ const DR_BUS = (function () {
+     withDepthGuard('publishing', topic, () => {
+       deliverLocally(topic, payload, null);
+       const route = TOPICS[topic].route;
+-      if (!route || typeof chrome === 'undefined' || !chrome.runtime) return;
++      if (!route || !hasRuntime()) return;
+       CARRIERS[route](topic, payload, opts, null);
+     });
+   }
+@@ -252,6 +256,7 @@ const DR_BUS = (function () {
+   const responders = new Map();
+ 
+   function assertRequestFamily(topic, verb) {
++    assertKnownTopic(topic);
+     if (TOPICS[topic].family !== REQUEST) {
+       throw new Error('DR_BUS: ' + verb + '() needs a request topic; "' +
+         topic + '" is ' + TOPICS[topic].family);
+@@ -259,7 +264,6 @@ const DR_BUS = (function () {
+   }
+ 
+   function respond(topic, handler) {
+-    assertKnownTopic(topic);
+     assertRequestFamily(topic, 'respond');
+     if (responders.has(topic)) {
+       throw new Error('DR_BUS: topic "' + topic + '" already has a responder');
+@@ -278,9 +282,8 @@ const DR_BUS = (function () {
+   // period. A responder that answers later has no time limit here, so its
+   // requester holds its own longest wait.
+   function request(topic, payload, callback, opts) {
+-    assertKnownTopic(topic);
+     assertRequestFamily(topic, 'request');
+-    if (typeof chrome === 'undefined' || !chrome.runtime) {
++    if (!hasRuntime()) {
+       callback(undefined);
+     } else {
+       CARRIERS[TOPICS[topic].route](topic, payload, opts, callback);
+@@ -289,7 +292,7 @@ const DR_BUS = (function () {
+ 
+   // The one Chrome message listener in each context. No other file registers
+   // one.
+-  if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.onMessage &&
++  if (hasRuntime() && chrome.runtime.onMessage &&
+       typeof chrome.runtime.onMessage.addListener === 'function') {
+     chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+       const decoded = decodeMessage(message);
+diff --git a/chrome-extension/app/model.js b/chrome-extension/app/model.js
+index 73bfe64c..81cfab5e 100644
+--- a/chrome-extension/app/model.js
++++ b/chrome-extension/app/model.js
+@@ -6,7 +6,7 @@
+  *
+  * The fields are closed over, so a caller reads them through the getters and
+  * changes them only through the setters below. A publishing setter updates
+- * its field, then publishes the whole new value through DR_BUS. The model
++ * its field, then publishes a state-change topic through DR_BUS. The model
+  * holds no DOM logic and calls no chrome API.
+  */
+ 
+@@ -16,11 +16,9 @@ const DR_MODEL = (function () {
+ 
+   // --- The active table's lens metrics ---
+   //
+-  // A redraw read stores the figures without publishing, because its answer
+-  // already carries them. A re-apply pass stores them and publishes the lens
+-  // metrics notice when they changed, because no settings notice follows a
+-  // pass. The record is plain-value data, so the notice can cross to the
+-  // extension's pages.
++  // The caller determines whether a store publishes the lens metrics notice;
++  // the comments at the two calls in content.js hold why. A store that
++  // publishes does so only when the figures changed.
+   let activeLensMetrics = null;
+ 
+   function copyLensMetrics(metrics) {
+@@ -107,7 +105,7 @@ const DR_MODEL = (function () {
+   // script calls unregisterTable when the page removes or reshapes the table.
+   const tableRegistry = new Map();
+ 
+-  function _ensureEntry(table) {
++  function ensureEntry(table) {
+     let entry = tableRegistry.get(table);
+     if (!entry) {
+       entry = {
+@@ -134,10 +132,10 @@ const DR_MODEL = (function () {
+     return entry;
+   }
+ 
+-  // Every setter below also calls _ensureEntry, so a table can have an entry
++  // Every setter below also calls ensureEntry, so a table can have an entry
+   // without registerTable ever running for it.
+   function registerTable(table) {
+-    _ensureEntry(table);
++    ensureEntry(table);
+   }
+ 
+   function unregisterTable(table) {
+@@ -153,7 +151,7 @@ const DR_MODEL = (function () {
+   }
+ 
+   function setTableOriginal(table, cellEl, value) {
+-    _ensureEntry(table).originals.set(cellEl, value);
++    ensureEntry(table).originals.set(cellEl, value);
+   }
+ 
+   function getTableOriginal(table, cellEl) {
+@@ -185,7 +183,7 @@ const DR_MODEL = (function () {
+   // only some keys: a key it leaves out keeps its stored value.
+   function setTableSettings(table, settings, source) {
+     const stored = Object.assign(getTableSettings(table), settings);
+-    _ensureEntry(table).settings = stored;
++    ensureEntry(table).settings = stored;
+     DR_BUS.publish('state:settingsChanged', { source, settings: Object.assign({}, stored) });
+   }
+ 
+@@ -199,11 +197,10 @@ const DR_MODEL = (function () {
+   // The starting lens is where the table settings start, not a write to
+   // them, so the model publishes no settings notice for it.
+   function setTableStartingLens(table, lens) {
+-    _ensureEntry(table).settings = Object.assign({}, DR_DEFAULTS,
++    ensureEntry(table).settings = Object.assign({}, DR_DEFAULTS,
+       { offsetTop: lens.offsetTop, offsetOther: lens.offsetOther });
+   }
+ 
+-  // True for a table whose settings the lens choice or a write has set.
+   function hasTableSettings(table) {
+     const entry = tableRegistry.get(table);
+     return !!entry && entry.settings !== null;
+@@ -217,7 +214,7 @@ const DR_MODEL = (function () {
+   }
+ 
+   function setTableMaxMagnitude(table, maxMagnitude) {
+-    _ensureEntry(table).maxMagnitude = maxMagnitude;
++    ensureEntry(table).maxMagnitude = maxMagnitude;
+   }
+ 
+   function getTableMaxMagnitude(table) {
+@@ -226,7 +223,7 @@ const DR_MODEL = (function () {
+   }
+ 
+   function setTableFingerprint(table, fingerprint) {
+-    _ensureEntry(table).fingerprint = fingerprint;
++    ensureEntry(table).fingerprint = fingerprint;
+   }
+ 
+   function getTableFingerprint(table) {
+diff --git a/chrome-extension/core/ladder.js b/chrome-extension/core/ladder.js
+index e6ff19d9..9ee273cd 100644
+--- a/chrome-extension/core/ladder.js
++++ b/chrome-extension/core/ladder.js
+@@ -118,8 +118,8 @@ function dateTimeStretches({ isoPairs, dates, times }, options) {
+  * The cell's masked ranges, with the spans of its dates and times: one list,
+  * so a new kind of text whose numbers stay as written is one more source
+  * here, and classifyCell holds every number that overlaps an entry. The
+- * identifier reader reads the text without its superscripts (see
+- * classifyCell).
++ * identifier reader and the month-day read take the text without its
++ * superscripts (see classifyCell).
+  */
+ function maskedRanges(text, textWithoutSuperscripts, superscriptRanges, markupRanges, dateTimeSpans) {
+   return [
+@@ -138,7 +138,7 @@ function maskedRanges(text, textWithoutSuperscripts, superscriptRanges, markupRa
+  * whole-cell shapes first. A cell that is one number (a pure cell, a
+  * bracketed number, or a unit number) gives one match over its digits alone,
+  * so the write-back leaves a sign, a bracket, a currency sign, a percent
+- * sign, a suffix, or a currency code where the page put it.
++ * sign, a magnitude suffix, or a currency code where the page put it.
+  */
+ function readNumberCell({ text, hasSuperscript, digitsSpanPieces }) {
+   // In a cell with a superscript, the classified text holds the base and
+diff --git a/chrome-extension/tests/bus-tests.js b/chrome-extension/tests/bus-tests.js
+index cad75b11..7c3d4890 100644
+--- a/chrome-extension/tests/bus-tests.js
++++ b/chrome-extension/tests/bus-tests.js
+@@ -64,10 +64,10 @@
+ })();
+ 
+ // ---------------------------------------------------------------------------
+-// The depth guard itself. The guarded cycle above is self-limiting (a
+-// caller-side counter stops it after one bounce); this one is NOT — neither
+-// handler has a stop condition, so without the bus's own guard this would
+-// recurse until the real call stack overflows.
++// An unguarded publish cycle throws a catchable error. The guarded cycle
++// above is self-limiting (a caller-side counter stops it after one bounce);
++// this one is NOT — neither handler has a stop condition, so without the
++// bus's own guard this would recurse until the real call stack overflows.
+ // ---------------------------------------------------------------------------
+ (function busUnguardedCycleTerminatesSafely() {
+   const TOPIC_A = 'state:rangeOk';
+@@ -146,16 +146,17 @@
+ 
+ // --- The topic list gives every topic a family and a route ---
+ (function busTopicListGivesFamilyAndRoute() {
++  const FAMILIES = ['intent', 'state-change', 'request'];
+   const VALID_ROUTES = [null, 'extension-pages', 'tab'];
+   let allHaveFamily = true;
+   let allHaveValidRoute = true;
+   for (const topic in DR_BUS.TOPICS) {
+     const entry = DR_BUS.TOPICS[topic];
+-    if (typeof entry.family !== 'string' || entry.family.length === 0) allHaveFamily = false;
++    if (FAMILIES.indexOf(entry.family) === -1) allHaveFamily = false;
+     if (!Object.prototype.hasOwnProperty.call(entry, 'route')) { allHaveValidRoute = false; }
+     else if (VALID_ROUTES.indexOf(entry.route) === -1) { allHaveValidRoute = false; }
+   }
+-  eq('topic list: every topic carries a non-empty family', allHaveFamily, true);
++  eq('topic list: every topic belongs to one of the three families', allHaveFamily, true);
+   eq('topic list: every topic carries a route drawn from the three valid values',
+     allHaveValidRoute, true);
+ })();
+@@ -166,7 +167,7 @@
+   // context holds.
+ 
+   // A tab-routed topic with no explicit tab ID: the bus runs the tab-in-front
+-  // lookup. The payload here is the bus's contract under test, not the topic's
++  // lookup. The payload here is the message shape under test, not the topic's
+   // production payload — the menu click carries none.
+   const b = makeBusSandbox();
+   b.bus.publish('intent:menuClicked', { probe: 1 });
+@@ -252,19 +253,16 @@
+   eq('bus meta: a same-context publish reports no sending tab',
+     sameContext.length === 1 && sameContext[0] && sameContext[0].tabId === null, true);
+ 
+-  const b = makeBusSandbox();
+-  const fromTab = [];
+-  b.bus.subscribe('state:settingsChanged', (payload, meta) => { fromTab.push(meta); });
+-  b.fire({ topic: 'state:settingsChanged', settings: {} }, { tab: { id: 77 } });
+-  eq('bus meta: a message from a content script reports its tab ID',
+-    fromTab.length === 1 && fromTab[0].tabId === 77, true);
+-
+-  const c = makeBusSandbox();
+-  const fromPage = [];
+-  c.bus.subscribe('state:settingsChanged', (payload, meta) => { fromPage.push(meta); });
+-  c.fire({ topic: 'state:settingsChanged', settings: {} }, {});
+-  eq('bus meta: a message from an extension page reports no tab ID',
+-    fromPage.length === 1 && fromPage[0].tabId === null, true);
++  for (const [sender, tabId, name] of [
++    [{ tab: { id: 77 } }, 77, 'a message from a content script reports its tab ID'],
++    [{}, null, 'a message from an extension page reports no tab ID'],
++  ]) {
++    const b = makeBusSandbox();
++    const arrived = [];
++    b.bus.subscribe('state:settingsChanged', (payload, meta) => { arrived.push(meta); });
++    b.fire({ topic: 'state:settingsChanged', settings: {} }, sender);
++    eq('bus meta: ' + name, arrived.length === 1 && arrived[0].tabId === tabId, true);
++  }
+ 
+   // The payload stays exactly what the publisher sent. The reason sits on
+   // deliverLocally in app/bus.js.
+@@ -483,7 +481,7 @@
+   eq('topic list: every request-family topic carries the route "tab" or "extension-pages"', allRouted, true);
+ })();
+ 
+-(function busDepthGuardCoversResponders() {
++(function busResponderCycleThrowsDepthError() {
+   // The reason for the responder's depth guard sits at its call in the
+   // onMessage listener in app/bus.js. The cycle here goes from one responder
+   // to another, so the test fails with that guard deleted.
+@@ -520,7 +518,7 @@
+ //
+ // The sidebar never reads the answer's value, only whether anyone answered,
+ // and the bus serves that through its one answer path.
+-(function settingsApplyUsesRequestPath() {
++(function settingsApplyIsARequestNotAPublish() {
+   const sidebarSrc = fs.readFileSync(path.join(__dirname, 'sidebar.js'), 'utf8');
+   const contentSrc = sourceByName('content.js');
+ 
+@@ -571,13 +569,13 @@
+     sidebarSrc.includes('chrome.tabs.sendMessage'), false);
+   eq('one mechanism: the sidebar runs no tab-in-front lookup of its own',
+     sidebarSrc.includes('chrome.tabs.query'), false);
+-  eq('one mechanism: the worker holds no Chrome message listener',
++  eq('one mechanism: the service worker holds no Chrome message listener',
+     bgSrc.includes('chrome.runtime.onMessage.addListener'), false);
+ 
+   for (const [topic, responderSrc, responder] of [
+     ['request:activeTable', contentSrc, 'the content script'],
+-    ['request:submitsOn', bgSrc, 'the worker'],
+-    ['request:submitCapture', bgSrc, 'the worker'],
++    ['request:submitsOn', bgSrc, 'the service worker'],
++    ['request:submitCapture', bgSrc, 'the service worker'],
+   ]) {
+     eq('one mechanism: ' + responder + ' answers ' + topic,
+       responderSrc.includes("respond('" + topic + "'"), true);
+@@ -588,7 +586,7 @@
+     sidebarSrc.includes('chrome.runtime.sendMessage'), false);
+   eq('one mechanism: the content script answers request:capture',
+     contentSrc.includes("respond('request:capture'"), true);
+-  eq('one mechanism: the worker requests request:capture',
++  eq('one mechanism: the service worker requests request:capture',
+     bgSrc.includes("request('request:capture'"), true);
+ 
+   // Every topic name follows the bus's one naming style.
+@@ -605,10 +603,10 @@
+ // carrier, so one context publishing a crossing intent it also subscribes to
+ // would run its own handler on the way out. No such topic pairs that way
+ // today, and this fails at the commit if one starts to. Request topics stay
+-// out of the scan: request() sends only to a tab, never to its own context,
+-// and publish() throws on a request topic. State-change topics stay out too:
+-// the model publishes a state change, and every view redraws from it,
+-// including a view in the model's own context, such as the table pillbox view.
++// out of the scan: request() never delivers to its own context, and
++// publish() throws on a request topic. State-change topics stay out too: the
++// model publishes a state change, and every view redraws from it, including a
++// view in the model's own context, such as the table pillbox view.
+ (function noContextPublishesWhatItSubscribes() {
+   // Keyed by context, not by file: the content script's context loads
+   // table-pillbox-view.js and app/model.js into the same scope as content.js, so a
+diff --git a/chrome-extension/tests/controller-tests.js b/chrome-extension/tests/controller-tests.js
+index c0215785..091adadf 100644
+--- a/chrome-extension/tests/controller-tests.js
++++ b/chrome-extension/tests/controller-tests.js
+@@ -177,49 +177,34 @@
+   eq('app/model.js: the sole top-level declaration is DR_MODEL',
+     /^const DR_MODEL\b/m.test(modelSrc), true);
+ 
+-  // --- (a) discipline: DR_BUS.TOPICS enumerates every topic with a family,
+-  // and no topic falls outside the two families. ---
+-  // The third family, request: a topic whose one responder returns an
+-  // answer to the publisher.
+-  const KNOWN_FAMILIES = ['intent', 'state-change', 'request'];
++  // --- (a) discipline: DR_BUS.TOPICS enumerates every topic. ---
+   const topics = DR_BUS.TOPICS;
+   const topicNames = Object.keys(topics);
+   eq('DR_BUS.TOPICS: at least one topic is registered',
+     topicNames.length > 0, true);
+-  eq('DR_BUS.TOPICS: every topic belongs to one of the three known families',
+-    topicNames.every((t) => KNOWN_FAMILIES.includes(topics[t].family)), true);
++  // The comments in the topic list in app/bus.js hold each topic's publisher
++  // and audience.
+   eq('DR_BUS.TOPICS: enumerates exactly the expected topics',
+     topicNames.slice().sort(),
+     ['intent:activateTable', 'intent:toggleTable',
+-     // The model's error state, published to the toast view in the same context.
+      'state:errorRecorded',
+-     // The sidebar's two requests to the tab's content script, and its two
+-     // to the service worker.
+      'request:applySettings', 'request:activeTable',
+      'request:submitsOn', 'request:submitCapture',
+-     // The service worker's two: a click on the menu toggle or the menu
+-     // toggle with sidebar, and the pull of a capture, answered by
+-     // the tab's content script.
+      'intent:menuClicked', 'request:capture',
+-     // The content script's seven reports to the sidebar, the settings
+-     // notice and the lens metrics notice among them, and its placement fault
+-     // for the service worker.
+      'state:placementFault',
+      'state:settingsChanged', 'state:lensMetricsChanged',
+      'state:tableActivated', 'state:tableSwitched',
+      'state:rangeError', 'state:rangeOk',
+      'state:activeTableDiscarded'].sort());
+ 
+-  // Every moved topic, each with the family and route the topic list states.
+-  // A route is the one fact that determines which contexts a publish reaches,
+-  // so a wrong one here delivers to the wrong audience in silence.
+-  const WORKER_TOPICS = {
++  // Cross-context topics, each with the family and route the topic list
++  // states. A route is the one fact that determines which contexts a publish
++  // reaches, so a wrong one here delivers to the wrong audience in silence.
++  const CROSS_CONTEXT_TOPICS = {
+     'intent:menuClicked': ['intent', 'tab'],
+     'request:capture': ['request', 'tab'],
+     'request:submitsOn': ['request', 'extension-pages'],
+     'request:submitCapture': ['request', 'extension-pages'],
+-    // The content script's seven reports. Every one broadcasts: the content
+-    // script holds no tabs interface, and the sidebar is an extension page.
+     'state:settingsChanged': ['state-change', 'extension-pages'],
+     'state:lensMetricsChanged': ['state-change', 'extension-pages'],
+     'state:tableActivated': ['state-change', 'extension-pages'],
+@@ -228,8 +213,8 @@
+     'state:rangeOk': ['state-change', 'extension-pages'],
+     'state:activeTableDiscarded': ['state-change', 'extension-pages'],
+   };
+-  for (const name of Object.keys(WORKER_TOPICS)) {
+-    const [family, route] = WORKER_TOPICS[name];
++  for (const name of Object.keys(CROSS_CONTEXT_TOPICS)) {
++    const [family, route] = CROSS_CONTEXT_TOPICS[name];
+     eq('DR_BUS.TOPICS: ' + name + ' is in the ' + family + ' family',
+       topics[name] && topics[name].family, family);
+     eq('DR_BUS.TOPICS: ' + name + ' carries the ' + route + ' route',
+@@ -242,16 +227,15 @@
+   // subscriber) determines what a committed toggle does.
+   eq('DR_BUS.TOPICS: intent:toggleTable is in the intent family',
+     topics['intent:toggleTable'].family, 'intent');
+-  // The sidebar's settings apply. The content script answers it, and the
+-  // sidebar reads whether anyone answered to determine bound versus unbound,
+-  // so it is a request.
++  // The reason the settings apply is a request sits above
++  // settingsApplyIsARequestNotAPublish in the bus test piece.
+   eq('DR_BUS.TOPICS: request:applySettings is in the request family',
+     topics['request:applySettings'].family, 'request');
+   eq('DR_BUS.TOPICS: request:applySettings routes to one tab\'s content script (cross-context: sidebar page -> content script)',
+     topics['request:applySettings'].route, 'tab');
+ 
+   // Publishing to an unregistered topic is rejected rather than silently
+-  // dropped, so the registry stays authoritative rather than aspirational.
++  // dropped, so the topic list stays authoritative.
+   let unknownTopicThrew = null;
+   try {
+     DR_BUS.publish('not:a:real:topic', {});
+@@ -564,7 +548,7 @@
+ 
+ // --- (a) One restore path: a native table and a grid restore through the
+ // same restoreTable() call. ---
+-(function registrySprint_oneRestorePathForBothKinds() {
++(function registry_oneRestorePathForBothKinds() {
+   withCreateTreeWalker(function () {
+     // Native table: header row (excluded) + one data row.
+     const table = makeTablePillboxTestTable([
+@@ -601,7 +585,7 @@
+ // --- (b) The re-apply observer works from model state: a simulated grid
+ // redraw re-applies rounding correctly with every page attribute this cell
+ // might have carried stripped away first. ---
+-(function registrySprint_reapplyFromModelStateOnly() {
++(function registry_reapplyFromModelStateOnly() {
+   let ctx;
+   try {
+     ctx = setupVirtGrid([
+@@ -643,7 +627,7 @@
+ // Off resets, which clears the record, and the re-simplify reads the
+ // restored cell and writes a fresh record. The assertions read what the user
+ // sees. ---
+-(function registrySprint_originalsSurviveOffAndOnCycle() {
++(function registry_originalsSurviveOffAndOnCycle() {
+   withCreateTreeWalker(function () {
+     const table = makeTablePillboxTestTable([
+       [{ tag: 'td', text: 'Header' }],
+@@ -794,7 +778,7 @@
+ // peek-original -> peek-back cycle, not just a single toggle. The table pillbox
+ // test above pins one click; the guard matrix pins one
+ // intent:toggleTable dispatch. Neither exercises the 3-step peek cycle. ---
+-(function registrySprint_tableToggleStateAcrossPeekCycle() {
++(function registry_tableToggleStateAcrossPeekCycle() {
+   const savedActive = DR_MODEL.getActiveTable();
+   const sent = [];
+   const origSend = global.chrome.runtime.sendMessage;
+@@ -817,7 +801,7 @@
+     // innerHTML goes back to '12,345' but innerText stays on the stale
+     // rounded string, so the round-trip's re-round misclassifies the cell as
+     // already-rounded and skips it — a fixture artifact, not a product bug
+-    // (see the identical link in registrySprint_originalsSurviveOffAndOnCycle
++    // (see the identical link in registry_originalsSurviveOffAndOnCycle
+     // above, needed for the same reason on the 2-toggle case).
+     const dataCell = table._cells[3]; // row1/col1: 'Row' | '12,345'
+     let _text = dataCell.innerHTML;
+@@ -846,11 +830,11 @@
+   }
+ })();
+ 
+-// --- (h) Registry, part 1: a table re-added after removal starts with an
+-// empty registry entry. No cell original, table settings, or frozen max
+-// magnitude from before the removal survives. The same element reference
+-// comes back, as a virtualized grid recycling a detached node does. ---
+-(function registrySprint_reregisterAfterUnregisterGetsFreshEntry() {
++// --- A table re-added after removal starts with an empty registry entry.
++// No cell original, table settings, or frozen max magnitude from before the
++// removal survives. The same element reference comes back, as a virtualized
++// grid recycling a detached node does. ---
++(function registry_reregisterAfterUnregisterGetsFreshEntry() {
+   const table = { tagName: 'TABLE' }; // identity is all that matters here
+   const cell = { tagName: 'TD' };
+ 
+diff --git a/chrome-extension/tests/ladder-tests.js b/chrome-extension/tests/ladder-tests.js
+index 4256dd3b..00d6c5a7 100644
+--- a/chrome-extension/tests/ladder-tests.js
++++ b/chrome-extension/tests/ladder-tests.js
+@@ -52,16 +52,9 @@
+ })();
+ 
+ (function classifyCell_unknownExclusionFailsClosed() {
+-  // getExclusionReason today only ever returns 'first-row' | 'first-column' |
+-  // null, but classifyCell's ladder must fail
+-  // closed (no stretch) on any other non-null value a future exclusion rule
+-  // returns, instead of silently falling through and simplifying the cell.
+-  // classifyCell calls getExclusionReason as a bare same-scope identifier
+-  // (not through an overridable namespace), so the override has to live in
+-  // its own isolated scope built from the number reader, the number library
+-  // files numberTextCode joins, and the ladder, with a stub getExclusionReason
+-  // declared after the real one (last declaration of a name wins in the same
+-  // scope).
++  // classifyCell must hold no stretch for any non-null exclusion reason. It
++  // calls getExclusionReason as a bare name, so the stub sits in its own
++  // scope, declared after the real one, which it replaces.
+   const isolatedSrc = readerCode + '\n' + numberTextCode + '\n' +
+     'function getExclusionReason() { return "someFutureReason"; }\n' +
+     ladderCode + '\nreturn classifyCell;';
+diff --git a/chrome-extension/tests/source-checks-tests.js b/chrome-extension/tests/source-checks-tests.js
+index 340ea02b..28f8e8f6 100644
+--- a/chrome-extension/tests/source-checks-tests.js
++++ b/chrome-extension/tests/source-checks-tests.js
+@@ -492,9 +492,8 @@
+ 
+ // --- The keys simplifyDates/simplifyTimes reach every file that reads them ---
+ (function dateTimeSwitches_keysReachEveryReader() {
+-  // The simplifyDates/simplifyTimes option reads (and every other
+-  // classification-ladder rule) live in core/ladder.js; content.js
+-  // only calls classifyCell.
++  // The ladder in core/ladder.js reads the simplifyDates/simplifyTimes
++  // options; content.js reaches it only through classifyTableCell.
+   const ladderSrc = sourceByName('core/ladder.js');
+   if (constantsCode === null || ladderSrc === null) {
+     eq('date and time switches: source files present in manifest', false, true);
+@@ -503,8 +502,8 @@
+   const sidebarSrc  = fs.readFileSync(path.join(__dirname, 'sidebar.js'), 'utf8');
+ 
+   // simplifyDates and simplifyTimes must appear in each file.
+-  // content.js references them only transitively (via opts passed to
+-  // classifyCell) — the ladder is the actual point of use.
++  // content.js names neither: it passes the options on to
++  // classifyTableCell, and the ladder reads them.
+   eq('date and time switches: core/ladder.js references simplifyDates',
+     /\bsimplifyDates\b/.test(ladderSrc), true);
+   eq('date and time switches: core/ladder.js references simplifyTimes',
+diff --git a/chrome-extension/tests/table-registration-tests.js b/chrome-extension/tests/table-registration-tests.js
+index f3ad4e22..ae8e1a99 100644
+--- a/chrome-extension/tests/table-registration-tests.js
++++ b/chrome-extension/tests/table-registration-tests.js
+@@ -1024,16 +1024,16 @@ function makePlainBox(child) {
+   }
+ })();
+ 
+-// --- (h) Registry, part 2: the removed-node MutationObserver
+-// callback must find and unregister a table when the removedNodes entry is
+-// an ANCESTOR of the table, not the table itself — the real production
+-// callback (content.js's `tableObserver`), not a test's manual re-
+-// implementation of its cleanup steps. Exercised by re-evaluating the
+-// content-script bundle with a capturing MutationObserver installed first
+-// (mirrors appModelSelection_parentEquivalence_contextmenuSelectionFlow's
++// --- The removed-node MutationObserver callback must find and unregister a
++// table when the removedNodes entry is an ANCESTOR of the table, not the
++// table itself — the real production callback (content.js's
++// `tableObserver`), not a test's manual re-implementation of its cleanup
++// steps. Exercised by re-evaluating the content-script bundle with a
++// capturing MutationObserver installed first (mirrors
++// appModelSelection_parentEquivalence_contextmenuSelectionFlow's
+ // runContextmenuFixture technique above), so `tableObserver`'s real
+ // constructor closure is the one under test. ---
+-(function registrySprint_ancestorRemovalUnregistersDescendantTable() {
++(function registry_ancestorRemovalUnregistersDescendantTable() {
+   const capturedInstances = [];
+   class CapturingTableObserverMO {
+     constructor(cb) { this._cb = cb; this.disconnectCalled = false; capturedInstances.push(this); }
+diff --git a/claude-code-plugin/hooks/library.js b/claude-code-plugin/hooks/library.js
+index 80c2efef..4816e04a 100644
+--- a/claude-code-plugin/hooks/library.js
++++ b/claude-code-plugin/hooks/library.js
+@@ -1645,8 +1645,8 @@ function dateTimeStretches({ isoPairs, dates, times }, options) {
+  * The cell's masked ranges, with the spans of its dates and times: one list,
+  * so a new kind of text whose numbers stay as written is one more source
+  * here, and classifyCell holds every number that overlaps an entry. The
+- * identifier reader reads the text without its superscripts (see
+- * classifyCell).
++ * identifier reader and the month-day read take the text without its
++ * superscripts (see classifyCell).
+  */
+ function maskedRanges(text, textWithoutSuperscripts, superscriptRanges, markupRanges, dateTimeSpans) {
+   return [
+@@ -1665,7 +1665,7 @@ function maskedRanges(text, textWithoutSuperscripts, superscriptRanges, markupRa
+  * whole-cell shapes first. A cell that is one number (a pure cell, a
+  * bracketed number, or a unit number) gives one match over its digits alone,
+  * so the write-back leaves a sign, a bracket, a currency sign, a percent
+- * sign, a suffix, or a currency code where the page put it.
++ * sign, a magnitude suffix, or a currency code where the page put it.
+  */
+ function readNumberCell({ text, hasSuperscript, digitsSpanPieces }) {
+   // In a cell with a superscript, the classified text holds the base and
+diff --git a/js/round_dynamic.js b/js/round_dynamic.js
+index 1ea2b54c..f1764a2d 100644
+--- a/js/round_dynamic.js
++++ b/js/round_dynamic.js
+@@ -1651,8 +1651,8 @@ function dateTimeStretches({ isoPairs, dates, times }, options) {
+  * The cell's masked ranges, with the spans of its dates and times: one list,
+  * so a new kind of text whose numbers stay as written is one more source
+  * here, and classifyCell holds every number that overlaps an entry. The
+- * identifier reader reads the text without its superscripts (see
+- * classifyCell).
++ * identifier reader and the month-day read take the text without its
++ * superscripts (see classifyCell).
+  */
+ function maskedRanges(text, textWithoutSuperscripts, superscriptRanges, markupRanges, dateTimeSpans) {
+   return [
+@@ -1671,7 +1671,7 @@ function maskedRanges(text, textWithoutSuperscripts, superscriptRanges, markupRa
+  * whole-cell shapes first. A cell that is one number (a pure cell, a
+  * bracketed number, or a unit number) gives one match over its digits alone,
+  * so the write-back leaves a sign, a bracket, a currency sign, a percent
+- * sign, a suffix, or a currency code where the page put it.
++ * sign, a magnitude suffix, or a currency code where the page put it.
+  */
+ function readNumberCell({ text, hasSuperscript, digitsSpanPieces }) {
+   // In a cell with a superscript, the classified text holds the base and

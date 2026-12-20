@@ -1,0 +1,652 @@
+diff --git a/chrome-extension/app/bus.js b/chrome-extension/app/bus.js
+index ee2f617c..9b72a782 100644
+--- a/chrome-extension/app/bus.js
++++ b/chrome-extension/app/bus.js
+@@ -30,10 +30,8 @@
+  * subscriber that attaches after a publish never receives it, so a view that
+  * opens or reconnects reads the current value from the application model.
+  *
+- * All three contexts load this file. In the content script it loads after the
+- * core folder and the lib/ packages and before app/model.js, because the
+- * application model publishes through the bus. The service worker imports it at the top of
+- * background.js, and the sidebar page loads it before sidebar.js.
++ * All three contexts load this file before each file that calls DR_BUS at
++ * load time.
+  */
+ 
+ const DR_BUS = (function () {
+@@ -114,11 +112,10 @@ const DR_BUS = (function () {
+     };
+   }
+ 
+-  // Chrome attaches a sender record to every arriving message. The bus passes
+-  // on one fact from it, the tab ID of the tab a content script sent from,
+-  // and keeps the rest of Chrome's record out of its own contract. The sidebar
+-  // compares it with its bound tab's tab ID. A payload cannot carry that tab
+-  // ID, because a content script does not hold its own.
++  // The bus passes on the sender's tab ID alone, keeping the rest of Chrome's
++  // sender record out of its contract; the sidebar and the service worker read
++  // it. A payload cannot carry it, because a content script does not hold its
++  // own tab ID.
+   function senderTabId(sender) {
+     return sender && sender.tab && typeof sender.tab.id === 'number' ? sender.tab.id : null;
+   }
+@@ -163,8 +160,9 @@ const DR_BUS = (function () {
+     }
+   }
+ 
+-  // One Chrome send. onAnswer, when given, receives the responder's answer, or
+-  // undefined when nothing answered or nothing could be sent.
++  // One Chrome call that takes a callback: a send, or the query for the tab in
++  // front. onAnswer, when given, receives the value Chrome passes that
++  // callback, or undefined when the call throws.
+   function sendThenAnswer(send, onAnswer) {
+     try {
+       send((answer) => {
+@@ -189,6 +187,10 @@ const DR_BUS = (function () {
+     sendThenAnswer((answered) => chrome.runtime.sendMessage(message, answered), onAnswer);
+   }
+ 
++  function hasRuntime() {
++    return typeof chrome !== 'undefined' && !!chrome.runtime;
++  }
++
+   function hasTabCarrier() {
+     return !!chrome.tabs && typeof chrome.tabs.sendMessage === 'function' &&
+       typeof chrome.tabs.query === 'function';
+@@ -238,7 +240,7 @@ const DR_BUS = (function () {
+     withDepthGuard('publishing', topic, () => {
+       deliverLocally(topic, payload, null);
+       const route = TOPICS[topic].route;
+-      if (!route || typeof chrome === 'undefined' || !chrome.runtime) return;
++      if (!route || !hasRuntime()) return;
+       CARRIERS[route](topic, payload, opts, null);
+     });
+   }
+@@ -280,7 +282,7 @@ const DR_BUS = (function () {
+   function request(topic, payload, callback, opts) {
+     assertKnownTopic(topic);
+     assertRequestFamily(topic, 'request');
+-    if (typeof chrome === 'undefined' || !chrome.runtime) {
++    if (!hasRuntime()) {
+       callback(undefined);
+     } else {
+       CARRIERS[TOPICS[topic].route](topic, payload, opts, callback);
+@@ -289,7 +291,7 @@ const DR_BUS = (function () {
+ 
+   // The one Chrome message listener in each context. No other file registers
+   // one.
+-  if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.onMessage &&
++  if (hasRuntime() && chrome.runtime.onMessage &&
+       typeof chrome.runtime.onMessage.addListener === 'function') {
+     chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+       const decoded = decodeMessage(message);
+diff --git a/chrome-extension/app/model.js b/chrome-extension/app/model.js
+index 73bfe64c..ceebd31d 100644
+--- a/chrome-extension/app/model.js
++++ b/chrome-extension/app/model.js
+@@ -6,7 +6,7 @@
+  *
+  * The fields are closed over, so a caller reads them through the getters and
+  * changes them only through the setters below. A publishing setter updates
+- * its field, then publishes the whole new value through DR_BUS. The model
++ * its field, then publishes a state-change topic through DR_BUS. The model
+  * holds no DOM logic and calls no chrome API.
+  */
+ 
+@@ -16,20 +16,14 @@ const DR_MODEL = (function () {
+ 
+   // --- The active table's lens metrics ---
+   //
+-  // A redraw read stores the figures without publishing, because its answer
+-  // already carries them. A re-apply pass stores them and publishes the lens
+-  // metrics notice when they changed, because no settings notice follows a
+-  // pass. The record is plain-value data, so the notice can cross to the
+-  // extension's pages.
++  // The redraw read's responder stores the figures without publishing,
++  // because its answer already carries them. After a re-apply pass the
++  // content script stores them, and the setter publishes the lens metrics
++  // notice when they changed, because no settings notice follows a pass.
+   let activeLensMetrics = null;
+ 
+   function copyLensMetrics(metrics) {
+-    if (!metrics) return null;
+-    return {
+-      roundingError: metrics.roundingError,
+-      distinctValues: Object.assign({}, metrics.distinctValues),
+-      significantDigits: Object.assign({}, metrics.significantDigits),
+-    };
++    return metrics ? JSON.parse(JSON.stringify(metrics)) : null;
+   }
+ 
+   function sameLensMetrics(a, b) {
+@@ -53,9 +47,9 @@ const DR_MODEL = (function () {
+   }
+ 
+   // One active-table notice for each kind of change; the active-table notice
+-  // row in docs/vocabulary.md holds when the controller passes each. A switch
+-  // to the same element still publishes, because its registry entry is new.
+-  // With no change, the setter publishes nothing.
++  // row in docs/vocabulary.md holds when the controller passes each. The
++  // setter publishes a switch to the same element too, because its registry
++  // entry is new. With no change, the setter publishes nothing.
+   const ACTIVE_TABLE_NOTICES = {
+     activated: 'state:tableActivated',
+     switched: 'state:tableSwitched',
+@@ -63,8 +57,8 @@ const DR_MODEL = (function () {
+   };
+ 
+   function setActiveTable(table, change) {
+-    // The figures belong to the active table alone, so a switch drops the
+-    // previous table's.
++    // The figures belong to the active table alone, so the setter drops them
++    // when a different table becomes active.
+     if (table !== activeTable) activeLensMetrics = null;
+     activeTable = table;
+     if (change) DR_BUS.publish(ACTIVE_TABLE_NOTICES[change], {});
+diff --git a/chrome-extension/content.js b/chrome-extension/content.js
+index 0e339af5..e160ea3f 100644
+--- a/chrome-extension/content.js
++++ b/chrome-extension/content.js
+@@ -187,8 +187,8 @@ DR_BUS.respond('request:activeTable', () => {
+   const settings = DR_MODEL.getTableSettings(active);
+   if (!active) return { settings, samples: null, maxMag: null, lensMetrics: null };
+   const answer = Object.assign({ settings }, extractPreviewSamples(active));
+-  // The answer already carries the lens metrics, so the responder stores them
+-  // without publishing the lens metrics notice.
++  // The responder stores the lens metrics without publishing (see the
++  // comment on the active table's lens metrics in app/model.js).
+   DR_MODEL.setActiveLensMetrics(answer.lensMetrics);
+   return answer;
+ });
+@@ -955,10 +955,9 @@ function runReapplyPass(table) {
+   if (result.ms > DR_DETECTION_SETTINGS.passTargetMs) {
+     DR_LOG.debug(DR_LOG.formatRow('re-apply pass', { ms: result.ms }));
+   }
+-  // A re-apply pass sends no settings notice, so the model publishes the lens
+-  // metrics notice, and the sidebar sends a redraw read on it. The model
+-  // publishes only when the figures changed, and the observer collapses a
+-  // burst into this one pass.
++  // The model publishes the lens metrics notice (see the comment on the
++  // active table's lens metrics in app/model.js), and the sidebar sends a
++  // redraw read on it. The observer collapses a burst into this one pass.
+   if (wasActive) {
+     const stretches = numberStretches(result.cells);
+     DR_MODEL.setActiveLensMetrics(
+diff --git a/chrome-extension/core/ladder.js b/chrome-extension/core/ladder.js
+index e6ff19d9..9ccf4758 100644
+--- a/chrome-extension/core/ladder.js
++++ b/chrome-extension/core/ladder.js
+@@ -117,8 +117,8 @@ function dateTimeStretches({ isoPairs, dates, times }, options) {
+ /**
+  * The cell's masked ranges, with the spans of its dates and times: one list,
+  * so a new kind of text whose numbers stay as written is one more source
+- * here, and classifyCell holds every number that overlaps an entry. The
+- * identifier reader reads the text without its superscripts (see
++ * here, and classifyCell holds every number that overlaps one of these
++ * ranges. The identifier reader reads the text without its superscripts (see
+  * classifyCell).
+  */
+ function maskedRanges(text, textWithoutSuperscripts, superscriptRanges, markupRanges, dateTimeSpans) {
+@@ -138,7 +138,7 @@ function maskedRanges(text, textWithoutSuperscripts, superscriptRanges, markupRa
+  * whole-cell shapes first. A cell that is one number (a pure cell, a
+  * bracketed number, or a unit number) gives one match over its digits alone,
+  * so the write-back leaves a sign, a bracket, a currency sign, a percent
+- * sign, a suffix, or a currency code where the page put it.
++ * sign, a magnitude suffix, or a currency code where the page put it.
+  */
+ function readNumberCell({ text, hasSuperscript, digitsSpanPieces }) {
+   // In a cell with a superscript, the classified text holds the base and
+@@ -164,12 +164,11 @@ function readNumberCell({ text, hasSuperscript, digitsSpanPieces }) {
+ // True when the match overlaps a masked range. An identifier range is tested
+ // against the match's digits up to its first "E" only. A match holds an "E"
+ // only when toNumber reads the whole cell as one number: in scientific
+-// notation ("1.2E+05", "1.2E−05") the "E" starts the exponent, which is part
+-// of the number, though the identifier reader reads "05" as a leading-zero
++// notation ("1.2E+05") the "E" starts the exponent, which is part of the
++// number, though the identifier reader reads "05" as a leading-zero
+ // identifier. Among words and in a cell with a superscript,
+ // extractNumbersInText takes "1.2" and "05" as two numbers, so there "05"
+-// stays an identifier. Every other masked range (a link over the exponent
+-// digits, a superscript) is tested against the whole match.
++// stays an identifier.
+ function isMasked(masked, match) {
+   const end = match.index + match.numStr.length;
+   const exponentAt = match.numStr.search(/[eE]/);
+@@ -194,22 +193,22 @@ function numberStretch(match, takesPadding) {
+  *     findISODateTimes reads }
+  *
+  * Every number, date, and time in a cell is its own stretch under its own
+- * switch. A value held stays as written and takes no stretch, and the
+- * readers after it never read its characters. dateTimeStretches holds the
+- * rules that hold a date or a time, and the filters below hold a number. The
+- * column post-pass settles the day and month of an ambiguous date stretch
+- * (isAmbiguousDate). The placement step adds split: true to a classification
+- * whose split values it removes.
++ * switch. A value held stays as written and takes no stretch. The date and
++ * time readers read the text with the values before them blanked, and a
++ * number that overlaps a date or a time takes no stretch. dateTimeStretches
++ * holds the rules that hold a date or a time, and the filters below hold a
++ * number. The column post-pass settles the day and month of an ambiguous
++ * date stretch (isAmbiguousDate). The placement step adds split: true to a
++ * classification whose split values it removes.
+  */
+ function classifyCell(input, options) {
+   const {
+     text, rowIndex, columnIndex, ranges, markupRanges = [], superscriptRanges = [], hasSuperscript, digitsSpanPieces,
+   } = input;
+-  const trimmedText = text.trim();
+ 
+   if (!isInRanges(rowIndex, columnIndex, ranges)) return { stretches: [] };
+   if (getExclusionReason(rowIndex, columnIndex, options)) return { stretches: [] };
+-  if (isWholeCellQuoted(trimmedText)) return { stretches: [] };
++  if (isWholeCellQuoted(text.trim())) return { stretches: [] };
+ 
+   // The identifier reader, for addresses and for identifiers, and the date
+   // reader read the text with each superscript span blanked, so a footnote
+diff --git a/chrome-extension/tests/bus-tests.js b/chrome-extension/tests/bus-tests.js
+index cad75b11..5a634b9a 100644
+--- a/chrome-extension/tests/bus-tests.js
++++ b/chrome-extension/tests/bus-tests.js
+@@ -605,10 +605,10 @@
+ // carrier, so one context publishing a crossing intent it also subscribes to
+ // would run its own handler on the way out. No such topic pairs that way
+ // today, and this fails at the commit if one starts to. Request topics stay
+-// out of the scan: request() sends only to a tab, never to its own context,
+-// and publish() throws on a request topic. State-change topics stay out too:
+-// the model publishes a state change, and every view redraws from it,
+-// including a view in the model's own context, such as the table pillbox view.
++// out of the scan: request() never delivers to its own context, and publish()
++// throws on a request topic. State-change topics stay out too: the model
++// publishes a state change, and every view redraws from it, including a view
++// in the model's own context, such as the table pillbox view.
+ (function noContextPublishesWhatItSubscribes() {
+   // Keyed by context, not by file: the content script's context loads
+   // table-pillbox-view.js and app/model.js into the same scope as content.js, so a
+diff --git a/chrome-extension/tests/controller-tests.js b/chrome-extension/tests/controller-tests.js
+index c0215785..7b433c7e 100644
+--- a/chrome-extension/tests/controller-tests.js
++++ b/chrome-extension/tests/controller-tests.js
+@@ -266,7 +266,7 @@
+   try {
+     const fakeTable = { __fake: 'table-A' };
+     DR_BUS.publish('intent:activateTable', { table: fakeTable });
+-    eq('intent:activateTable: publishing the intent updates DR_MODEL.getActiveTable()',
++    eq('intent:activateTable: the published table becomes the active table',
+       DR_MODEL.getActiveTable(), fakeTable);
+   } finally {
+     DR_MODEL.setActiveTable(originalActive);
+diff --git a/chrome-extension/tests/ladder-tests.js b/chrome-extension/tests/ladder-tests.js
+index 4256dd3b..cc170579 100644
+--- a/chrome-extension/tests/ladder-tests.js
++++ b/chrome-extension/tests/ladder-tests.js
+@@ -3,49 +3,49 @@
+ 
+ (function classifyCell_outOfRange() {
+   const ranges = [{ colMin: 5, colMax: 10, rowMin: 0, rowMax: 100 }];
+-  eq('classifyCell: "100" outside the range expression holds no stretch',
++  eq('range expression: "100" outside the range expression holds no stretch',
+     classifyCell({ text: '100', rowIndex: 1, columnIndex: 0, ranges }, LADDER_OPTS),
+     { stretches: [] });
+-  eq('classifyCell: "100" inside the range expression holds one number stretch',
++  eq('range expression: "100" inside the range expression holds one number stretch',
+     classifyCell({ text: '100', rowIndex: 1, columnIndex: 6, ranges }, LADDER_OPTS),
+     { stretches: [expectedNumberStretch(0, '100', 100)] });
+ })();
+ 
+ (function classifyCell_firstRow() {
+-  eq('classifyCell: "100" in the first row holds no stretch when simplifyFirstRow is false',
++  eq('first row: "100" in the first row holds no stretch when simplifyFirstRow is false',
+     classifyCell({ text: '100', rowIndex: 0, columnIndex: 1, ranges: null }, LADDER_OPTS),
+     { stretches: [] });
+-  eq('classifyCell: "100" in the first row holds one number stretch when simplifyFirstRow is true',
++  eq('first row: "100" in the first row holds one number stretch when simplifyFirstRow is true',
+     classifyCell({ text: '100', rowIndex: 0, columnIndex: 1, ranges: null },
+       Object.assign({}, LADDER_OPTS, { simplifyFirstRow: true })),
+     { stretches: [expectedNumberStretch(0, '100', 100)] });
+ })();
+ 
+ (function classifyCell_firstColumn() {
+-  eq('classifyCell: "100" in the first column holds no stretch when simplifyFirstColumn is false',
++  eq('first column: "100" in the first column holds no stretch when simplifyFirstColumn is false',
+     classifyCell({ text: '100', rowIndex: 1, columnIndex: 0, ranges: null }, LADDER_OPTS),
+     { stretches: [] });
+-  eq('classifyCell: "100" in the first column holds one number stretch when simplifyFirstColumn is true',
++  eq('first column: "100" in the first column holds one number stretch when simplifyFirstColumn is true',
+     classifyCell({ text: '100', rowIndex: 1, columnIndex: 0, ranges: null },
+       Object.assign({}, LADDER_OPTS, { simplifyFirstColumn: true })),
+     { stretches: [expectedNumberStretch(0, '100', 100)] });
+ })();
+ 
+ (function classifyCell_percent() {
+-  eq('classifyCell: "50%" holds one number stretch over "50" when simplifyMixedPercent is true',
++  eq('percent switch: "50%" holds one number stretch over "50" when simplifyMixedPercent is true',
+     classifyAt('50%', LADDER_OPTS),
+     { stretches: [expectedNumberStretch(0, '50', 50)] });
+-  eq('classifyCell: "50%" holds no stretch when simplifyMixedPercent is false',
++  eq('percent switch: "50%" holds no stretch when simplifyMixedPercent is false',
+     classifyAt('50%',
+       Object.assign({}, LADDER_OPTS, { simplifyMixedPercent: false })),
+     { stretches: [] });
+ })();
+ 
+ (function classifyCell_currency() {
+-  eq('classifyCell: "$100" holds one number stretch over "100" when simplifyMixedCurrency is true',
++  eq('currency switch: "$100" holds one number stretch over "100" when simplifyMixedCurrency is true',
+     classifyAt('$100', LADDER_OPTS),
+     { stretches: [expectedCurrencyStretch(1, '100', 100)] });
+-  eq('classifyCell: "$100" holds no stretch when simplifyMixedCurrency is false',
++  eq('currency switch: "$100" holds no stretch when simplifyMixedCurrency is false',
+     classifyAt('$100',
+       LADDER_OPTS_CURRENCY_OFF),
+     { stretches: [] });
+@@ -66,43 +66,43 @@
+     'function getExclusionReason() { return "someFutureReason"; }\n' +
+     ladderCode + '\nreturn classifyCell;';
+   const isolatedClassifyCell = isolatedFunction(isolatedSrc)();
+-  eq('classifyCell: "100" under an unrecognized exclusion holds no stretch',
++  eq('exclusion: "100" under an unrecognized exclusion holds no stretch',
+     isolatedClassifyCell({ text: '100', rowIndex: 1, columnIndex: 1, ranges: null }, LADDER_OPTS),
+     { stretches: [] });
+ })();
+ 
+ (function classifyCell_quoted() {
+-  eq('classifyCell: "\\"12345\\"" holds no stretch',
++  eq('quoted cell: "\\"12345\\"" holds no stretch',
+     classifyAt('"12345"', LADDER_OPTS),
+     { stretches: [] });
+-  eq('classifyCell: "12345" with no quotes holds one number stretch',
++  eq('quoted cell: "12345" with no quotes holds one number stretch',
+     classifyAt('12345', LADDER_OPTS),
+     { stretches: [expectedNumberStretch(0, '12345', 12345)] });
+ })();
+ 
+ (function classifyCell_dates() {
+-  eq('classifyCell: "2020-01-01" holds no stretch when simplifyDates is false',
++  eq('dates: "2020-01-01" holds no stretch when simplifyDates is false',
+     classifyAt('2020-01-01',
+       Object.assign({}, LADDER_OPTS, { simplifyDates: false })),
+     { stretches: [] });
+-  eq('classifyCell: "2020-01-01" holds one date stretch with its month and day when simplifyDates is true',
++  eq('dates: "2020-01-01" holds one date stretch with its month and day when simplifyDates is true',
+     classifyAt('2020-01-01', LADDER_OPTS),
+     { stretches: [{
+       kind: 'date', year: 2020, month: 1, monthBeforeYear: false, start: 0, end: 10, dayCut: { start: 7, end: 10 } }] });
+-  eq('classifyCell: "03/04/2020" holds one ambiguous date stretch with both numbers unread',
++  eq('dates: "03/04/2020" holds one ambiguous date stretch with both numbers unread',
+     classifyAt('03/04/2020', LADDER_OPTS),
+     { stretches: [{
+       kind: 'date', year: 2020, n1: 3, n2: 4, start: 0, end: 10, n1Cut: { start: 0, end: 3 }, n2Cut: { start: 3, end: 6 } }] });
+-  eq('classifyCell: "2020-13-45", an impossible date, holds no stretch',
++  eq('dates: "2020-13-45", an impossible date, holds no stretch',
+     classifyAt('2020-13-45', LADDER_OPTS),
+     { stretches: [] });
+ })();
+ 
+ (function classifyCell_times() {
+-  eq('classifyCell: "3:45 PM" holds no stretch when simplifyTimes is false',
++  eq('times: "3:45 PM" holds no stretch when simplifyTimes is false',
+     classifyAt('3:45 PM', LADDER_OPTS),
+     { stretches: [] });
+-  eq('classifyCell: "3:45 PM" holds one time stretch over the whole text when simplifyTimes is true',
++  eq('times: "3:45 PM" holds one time stretch over the whole text when simplifyTimes is true',
+     classifyAt('3:45 PM',
+       Object.assign({}, LADDER_OPTS, { simplifyTimes: true })),
+     { stretches: [{
+@@ -111,11 +111,11 @@
+   // timestamp's digits never round as plain numbers. Its date still follows
+   // the Dates switch.
+   const timesOn = Object.assign({}, LADDER_OPTS, { simplifyTimes: true });
+-  eq('classifyCell: a cell holding an impossible time holds no time or number stretch',
++  eq('times: a cell holding an impossible time holds no time or number stretch',
+     ['24:00', '10:00:75', '0:30 AM', '2025-01-01T10:00:60', '2025-11-26T24:00'].map((text) =>
+       classifyAt(text, timesOn).stretches.map((s) => s.kind)),
+     [[], [], [], ['date'], ['date']]);
+-  eq('classifyCell: "2025-11-26T24:00" holds one date stretch over the date and the "T" when simplifyTimes is false',
++  eq('times: "2025-11-26T24:00" holds one date stretch over the date and the "T" when simplifyTimes is false',
+     classifyAt('2025-11-26T24:00', LADDER_OPTS),
+     { stretches: [{ kind: 'date', year: 2025, month: 11, monthBeforeYear: false, start: 0, end: 11,
+       dayCut: { start: 7, end: 10 }, separator: { start: 10, end: 11 } }] });
+@@ -123,32 +123,32 @@
+ 
+ (function classifyCell_markup() {
+   const whole = [{ start: 0, end: 2 }];
+-  eq('classifyCell: "42" whose number is a markup range holds no stretch',
++  eq('markup range: "42" whose number is a markup range holds no stretch',
+     classifyAt('42', LADDER_OPTS, { markupRanges: whole }),
+     { stretches: [] });
+   const twoNumbers = 'see 9,876,543 and 4,236,000';
+-  eq('classifyCell: "see 9,876,543 and 4,236,000" with the first number in a markup range holds a stretch over the second alone',
++  eq('markup range: "see 9,876,543 and 4,236,000" with the first number in a markup range holds a stretch over the second alone',
+     stretchTexts(twoNumbers, classifyAt(twoNumbers, LADDER_OPTS, { markupRanges: [{ start: 4, end: 13 }] })),
+     ['4,236,000']);
+-  eq('classifyCell: a cell whose every number sits in markup ranges holds no stretch',
++  eq('markup range: a cell whose every number sits in markup ranges holds no stretch',
+     classifyAt('[1,234,567](https://x.test)', LADDER_OPTS, { markupRanges: [{ start: 0, end: 27 }] }),
+     { stretches: [] });
+   const dateOpts = Object.assign({}, LADDER_OPTS, { simplifyDates: true, simplifyTimes: true });
+-  eq('classifyCell: "2024-01-15" inside a markup range holds no stretch',
++  eq('markup range: "2024-01-15" inside a markup range holds no stretch',
+     classifyAt('2024-01-15', dateOpts, { markupRanges: [{ start: 0, end: 10 }] }), { stretches: [] });
+-  eq('classifyCell: " 14:30 " with the time inside a markup range holds no stretch',
++  eq('markup range: " 14:30 " with the time inside a markup range holds no stretch',
+     classifyAt(' 14:30 ', dateOpts, { markupRanges: [{ start: 1, end: 6 }] }), { stretches: [] });
+-  eq('classifyCell: " x 2023-01-01 then 2024-03-15" with the first date in a markup range holds one date stretch at 19 to 29',
++  eq('markup range: " x 2023-01-01 then 2024-03-15" with the first date in a markup range holds one date stretch at 19 to 29',
+     classifyAt(' x 2023-01-01 then 2024-03-15', dateOpts,
+       { markupRanges: [{ start: 3, end: 13 }] }).stretches.map((s) => [s.kind, s.start, s.end]),
+     [['date', 19, 29]]);
+-  eq('classifyCell: "Jan 15, 2024" with "Jan 15" in a markup range holds no stretch',
++  eq('markup range: "Jan 15, 2024" with "Jan 15" in a markup range holds no stretch',
+     classifyAt('Jan 15, 2024', dateOpts, { markupRanges: [{ start: 0, end: 6 }] }), { stretches: [] });
+-  eq('classifyCell: "2023-01-01 2024" with the first date in a markup range holds one date stretch over the year 2024',
++  eq('markup range: "2023-01-01 2024" with the first date in a markup range holds one date stretch over the year 2024',
+     classifyAt('2023-01-01 2024', dateOpts,
+       { markupRanges: [{ start: 0, end: 10 }] }).stretches.map((s) => [s.kind, s.year, s.start]),
+     [['date', 2024, 11]]);
+-  eq('classifyCell: a superscript cell inside a markup range holds no stretch',
++  eq('markup range: a superscript cell inside a markup range holds no stretch',
+     classifyAt('1012', LADDER_OPTS,
+       { hasSuperscript: true, superscriptRanges: [{ start: 2, end: 4 }], markupRanges: [{ start: 0, end: 4 }] }),
+     { stretches: [] });
+@@ -157,7 +157,7 @@
+ (function classifyCell_superscript() {
+   // "10<sup>12</sup>" flattens to "1012", whose sole match overlaps the
+   // superscript's masked range.
+-  eq('classifyCell: "1012" with "12" in a superscript holds no stretch',
++  eq('superscript: "1012" with "12" in a superscript holds no stretch',
+     classifyAt('1012', LADDER_OPTS,
+       { hasSuperscript: true, superscriptRanges: [{ start: 2, end: 4 }] }),
+     { stretches: [] });
+@@ -165,14 +165,14 @@
+   // "20 <sup>15</sup>" flattens to "20 1015": the "1015" match overlaps the
+   // superscript's masked range, and the standalone "20" does not. "20 1015" is
+   // not one number, since its spaced groups are outside the group shape.
+-  eq('classifyCell: "20 1015" with "15" in a superscript holds one number stretch over "20"',
++  eq('superscript: "20 1015" with "15" in a superscript holds one number stretch over "20"',
+     classifyAt('20 1015', LADDER_OPTS,
+       { hasSuperscript: true, superscriptRanges: [{ start: 5, end: 7 }] }),
+     { stretches: [expectedNumberStretch(0, '20', 20)] });
+ 
+   // "5 %<sup>1</sup>" flattens to "5 %1": the "1" match overlaps the
+   // superscript's masked range, and the "5" does not.
+-  eq('classifyCell: "5 %1" with "1" in a superscript holds one number stretch over "5"',
++  eq('superscript: "5 %1" with "1" in a superscript holds one number stretch over "5"',
+     classifyAt('5 %1', LADDER_OPTS,
+       { hasSuperscript: true, superscriptRanges: [{ start: 3, end: 4 }] }),
+     { stretches: [expectedNumberStretch(0, '5', 5)] });
+@@ -187,7 +187,7 @@
+   ];
+   for (const [text, stretches] of rows) {
+     const result = stretches.length === 0 ? 'no stretch' : `one number stretch over "${stretchTexts(text, { stretches })[0]}"`;
+-    eq(`classifyCell: ${JSON.stringify(text)} holds ${result}`, classifyAt(text, LADDER_OPTS), { stretches });
++    eq(`numbers inside words: ${JSON.stringify(text)} holds ${result}`, classifyAt(text, LADDER_OPTS), { stretches });
+   }
+ })();
+ 
+@@ -200,18 +200,18 @@
+     ['$45.67', expectedCurrencyStretch(1, '45.67', 45.67)],
+   ];
+   for (const [text, stretch] of rows) {
+-    eq(`classifyCell: "${text}" holds one number stretch over "${stretchTexts(text, { stretches: [stretch] })[0]}"`,
++    eq(`unit number: "${text}" holds one number stretch over "${stretchTexts(text, { stretches: [stretch] })[0]}"`,
+       classifyAt(text, LADDER_OPTS), { stretches: [stretch] });
+   }
+-  eq('classifyCell: "CAD45.67" holds no stretch with the currency switch off',
++  eq('unit number: "CAD45.67" holds no stretch with the currency switch off',
+     classifyAt('CAD45.67', LADDER_OPTS_CURRENCY_OFF), { stretches: [] });
+-  eq('classifyCell: "45.67 USD" holds no stretch with the currency switch off',
++  eq('unit number: "45.67 USD" holds no stretch with the currency switch off',
+     classifyAt('45.67 USD', LADDER_OPTS_CURRENCY_OFF), { stretches: [] });
+-  eq('classifyCell: "7.5m" inside a markup range holds no stretch',
++  eq('unit number: "7.5m" inside a markup range holds no stretch',
+     classifyAt('7.5m', LADDER_OPTS, { markupRanges: [{ start: 0, end: 4 }] }), { stretches: [] });
+   // "4.91<sup>1</sup>tn" flattens to "4.911tn": the footnote digit must not
+   // join the unit number.
+-  eq('classifyCell: "4.911tn" with "1" in a superscript holds no stretch',
++  eq('unit number: "4.911tn" with "1" in a superscript holds no stretch',
+     classifyAt('4.911tn', LADDER_OPTS, { hasSuperscript: true, superscriptRanges: [{ start: 4, end: 5 }] }),
+     { stretches: [] });
+ })();
+diff --git a/claude-code-plugin/hooks/library.js b/claude-code-plugin/hooks/library.js
+index 80c2efef..af533a3b 100644
+--- a/claude-code-plugin/hooks/library.js
++++ b/claude-code-plugin/hooks/library.js
+@@ -1644,8 +1644,8 @@ function dateTimeStretches({ isoPairs, dates, times }, options) {
+ /**
+  * The cell's masked ranges, with the spans of its dates and times: one list,
+  * so a new kind of text whose numbers stay as written is one more source
+- * here, and classifyCell holds every number that overlaps an entry. The
+- * identifier reader reads the text without its superscripts (see
++ * here, and classifyCell holds every number that overlaps one of these
++ * ranges. The identifier reader reads the text without its superscripts (see
+  * classifyCell).
+  */
+ function maskedRanges(text, textWithoutSuperscripts, superscriptRanges, markupRanges, dateTimeSpans) {
+@@ -1665,7 +1665,7 @@ function maskedRanges(text, textWithoutSuperscripts, superscriptRanges, markupRa
+  * whole-cell shapes first. A cell that is one number (a pure cell, a
+  * bracketed number, or a unit number) gives one match over its digits alone,
+  * so the write-back leaves a sign, a bracket, a currency sign, a percent
+- * sign, a suffix, or a currency code where the page put it.
++ * sign, a magnitude suffix, or a currency code where the page put it.
+  */
+ function readNumberCell({ text, hasSuperscript, digitsSpanPieces }) {
+   // In a cell with a superscript, the classified text holds the base and
+@@ -1691,12 +1691,11 @@ function readNumberCell({ text, hasSuperscript, digitsSpanPieces }) {
+ // True when the match overlaps a masked range. An identifier range is tested
+ // against the match's digits up to its first "E" only. A match holds an "E"
+ // only when toNumber reads the whole cell as one number: in scientific
+-// notation ("1.2E+05", "1.2E−05") the "E" starts the exponent, which is part
+-// of the number, though the identifier reader reads "05" as a leading-zero
++// notation ("1.2E+05") the "E" starts the exponent, which is part of the
++// number, though the identifier reader reads "05" as a leading-zero
+ // identifier. Among words and in a cell with a superscript,
+ // extractNumbersInText takes "1.2" and "05" as two numbers, so there "05"
+-// stays an identifier. Every other masked range (a link over the exponent
+-// digits, a superscript) is tested against the whole match.
++// stays an identifier.
+ function isMasked(masked, match) {
+   const end = match.index + match.numStr.length;
+   const exponentAt = match.numStr.search(/[eE]/);
+@@ -1721,22 +1720,22 @@ function numberStretch(match, takesPadding) {
+  *     findISODateTimes reads }
+  *
+  * Every number, date, and time in a cell is its own stretch under its own
+- * switch. A value held stays as written and takes no stretch, and the
+- * readers after it never read its characters. dateTimeStretches holds the
+- * rules that hold a date or a time, and the filters below hold a number. The
+- * column post-pass settles the day and month of an ambiguous date stretch
+- * (isAmbiguousDate). The placement step adds split: true to a classification
+- * whose split values it removes.
++ * switch. A value held stays as written and takes no stretch. The date and
++ * time readers read the text with the values before them blanked, and a
++ * number that overlaps a date or a time takes no stretch. dateTimeStretches
++ * holds the rules that hold a date or a time, and the filters below hold a
++ * number. The column post-pass settles the day and month of an ambiguous
++ * date stretch (isAmbiguousDate). The placement step adds split: true to a
++ * classification whose split values it removes.
+  */
+ function classifyCell(input, options) {
+   const {
+     text, rowIndex, columnIndex, ranges, markupRanges = [], superscriptRanges = [], hasSuperscript, digitsSpanPieces,
+   } = input;
+-  const trimmedText = text.trim();
+ 
+   if (!isInRanges(rowIndex, columnIndex, ranges)) return { stretches: [] };
+   if (getExclusionReason(rowIndex, columnIndex, options)) return { stretches: [] };
+-  if (isWholeCellQuoted(trimmedText)) return { stretches: [] };
++  if (isWholeCellQuoted(text.trim())) return { stretches: [] };
+ 
+   // The identifier reader, for addresses and for identifiers, and the date
+   // reader read the text with each superscript span blanked, so a footnote
+diff --git a/js/round_dynamic.js b/js/round_dynamic.js
+index 1ea2b54c..ec93b179 100644
+--- a/js/round_dynamic.js
++++ b/js/round_dynamic.js
+@@ -1650,8 +1650,8 @@ function dateTimeStretches({ isoPairs, dates, times }, options) {
+ /**
+  * The cell's masked ranges, with the spans of its dates and times: one list,
+  * so a new kind of text whose numbers stay as written is one more source
+- * here, and classifyCell holds every number that overlaps an entry. The
+- * identifier reader reads the text without its superscripts (see
++ * here, and classifyCell holds every number that overlaps one of these
++ * ranges. The identifier reader reads the text without its superscripts (see
+  * classifyCell).
+  */
+ function maskedRanges(text, textWithoutSuperscripts, superscriptRanges, markupRanges, dateTimeSpans) {
+@@ -1671,7 +1671,7 @@ function maskedRanges(text, textWithoutSuperscripts, superscriptRanges, markupRa
+  * whole-cell shapes first. A cell that is one number (a pure cell, a
+  * bracketed number, or a unit number) gives one match over its digits alone,
+  * so the write-back leaves a sign, a bracket, a currency sign, a percent
+- * sign, a suffix, or a currency code where the page put it.
++ * sign, a magnitude suffix, or a currency code where the page put it.
+  */
+ function readNumberCell({ text, hasSuperscript, digitsSpanPieces }) {
+   // In a cell with a superscript, the classified text holds the base and
+@@ -1697,12 +1697,11 @@ function readNumberCell({ text, hasSuperscript, digitsSpanPieces }) {
+ // True when the match overlaps a masked range. An identifier range is tested
+ // against the match's digits up to its first "E" only. A match holds an "E"
+ // only when toNumber reads the whole cell as one number: in scientific
+-// notation ("1.2E+05", "1.2E−05") the "E" starts the exponent, which is part
+-// of the number, though the identifier reader reads "05" as a leading-zero
++// notation ("1.2E+05") the "E" starts the exponent, which is part of the
++// number, though the identifier reader reads "05" as a leading-zero
+ // identifier. Among words and in a cell with a superscript,
+ // extractNumbersInText takes "1.2" and "05" as two numbers, so there "05"
+-// stays an identifier. Every other masked range (a link over the exponent
+-// digits, a superscript) is tested against the whole match.
++// stays an identifier.
+ function isMasked(masked, match) {
+   const end = match.index + match.numStr.length;
+   const exponentAt = match.numStr.search(/[eE]/);
+@@ -1727,22 +1726,22 @@ function numberStretch(match, takesPadding) {
+  *     findISODateTimes reads }
+  *
+  * Every number, date, and time in a cell is its own stretch under its own
+- * switch. A value held stays as written and takes no stretch, and the
+- * readers after it never read its characters. dateTimeStretches holds the
+- * rules that hold a date or a time, and the filters below hold a number. The
+- * column post-pass settles the day and month of an ambiguous date stretch
+- * (isAmbiguousDate). The placement step adds split: true to a classification
+- * whose split values it removes.
++ * switch. A value held stays as written and takes no stretch. The date and
++ * time readers read the text with the values before them blanked, and a
++ * number that overlaps a date or a time takes no stretch. dateTimeStretches
++ * holds the rules that hold a date or a time, and the filters below hold a
++ * number. The column post-pass settles the day and month of an ambiguous
++ * date stretch (isAmbiguousDate). The placement step adds split: true to a
++ * classification whose split values it removes.
+  */
+ function classifyCell(input, options) {
+   const {
+     text, rowIndex, columnIndex, ranges, markupRanges = [], superscriptRanges = [], hasSuperscript, digitsSpanPieces,
+   } = input;
+-  const trimmedText = text.trim();
+ 
+   if (!isInRanges(rowIndex, columnIndex, ranges)) return { stretches: [] };
+   if (getExclusionReason(rowIndex, columnIndex, options)) return { stretches: [] };
+-  if (isWholeCellQuoted(trimmedText)) return { stretches: [] };
++  if (isWholeCellQuoted(text.trim())) return { stretches: [] };
+ 
+   // The identifier reader, for addresses and for identifiers, and the date
+   // reader read the text with each superscript span blanked, so a footnote
