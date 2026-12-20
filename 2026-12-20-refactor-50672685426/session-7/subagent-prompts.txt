@@ -1,0 +1,10 @@
+[Agent] find chrome-extension/app/model.js
+Read `docs/private/benchmark-skill/SKILL.md` (the refactor skill; read it as a file, never load it through a skill tool) and follow its section "## 1. Find subagent", including its subsections (Vocabulary and Rules, Comments, Technical Debt, Architecture, Categorize). Reading that file is allowed even though it sits under `docs/private/`.
+
+- Section: 1. Find subagent
+- Mode: full (run every find section)
+- Input file: `chrome-extension/app/model.js`
+- Findings file path: `docs/private/asx-20261220-chrome-extension-app-model.js.md`
+
+The repository root is /home/runner/work/dynamic-rounding/dynamic-rounding. Read `AGENTS.md` and `docs/vocabulary.md` before your first other step, as AGENTS.md requires. Edit no files other than the findings file. Return the Group A and Group B counts, and nothing else.
+

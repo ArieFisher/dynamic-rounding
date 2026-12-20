@@ -1,0 +1,10 @@
+[Agent] find chrome-extension/app/model.js
+You are the find subagent of a refactor pass in the repository at /home/runner/work/dynamic-rounding/dynamic-rounding (current branch refactor/asx-20261220). Read `.agents/skills/refactor/SKILL.md` and follow its section "## 1. Find subagent" (all its subsections, including Categorize). Read AGENTS.md and docs/vocabulary.md first, as AGENTS.md requires.
+
+- Section: 1. Find subagent
+- Mode: full (run every find section)
+- Input file: chrome-extension/app/model.js
+- Findings file: docs/private/asx-20261220-chrome-extension-app-model.js.md
+
+Edit no files other than the findings file. Return the Group A and Group B counts, and nothing else.
+
