@@ -155,7 +155,8 @@ jobs:
         run: bash "$RUNNER_TEMP/agent-session.sh" run
 
       # The upload holds the files listed here alone: the session's main
-      # thread, its figures, its changes against main, the exit status of
+      # thread, the full prompt of each subagent it started or sent a
+      # follow-up message to, its figures, its changes against main, the exit status of
       # each test suite on those changes, and the session's record from the
       # matrix, written after the session ends. For a session that stopped
       # before its output file held its findings, the salvage command adds the

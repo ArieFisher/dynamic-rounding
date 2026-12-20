@@ -243,13 +243,13 @@ record() {
   else
     items='if .type == "text" then {text: .part.text} elif .type == "tool_use" then {tool: .part.tool, input: .part.state.input} else empty end'
   fi
-  jq -rR "fromjson? | objects | $items | if .tool then \"[\(.tool)] \(.input | tostring | .[0:300])\" else .text end" \
+  jq -rR "fromjson? | objects | $items | if has(\"tool\") then \"[\(.tool)] \(.input | tostring | .[0:300])\" else .text end" \
     "$RUNNER_TEMP/session.jsonl" 2>/dev/null > "$RUNNER_TEMP/session-output.txt" || true
   # The full prompts go to a file of their own, so the diagnosis prompt's
   # clip of session-output.txt keeps the session's own lines. Claude Code
   # starts a subagent with Agent and sends a follow-up message with
   # SendMessage, as the benchmark session logs of 2026-12-20 show; opencode's
-  # tool documentation, read on 2026-12-20, names one subagent tool for both.
+  # tool documentation, read on 2026-12-20, holds one subagent tool for both.
   jq -rR "fromjson? | objects | $items | select(.tool == \"Agent\" or .tool == \"SendMessage\" or .tool == \"subagent\")
     | \"[\(.tool)] \(.input.description // .input.to // .input.sessionID // \"\")\n\(.input.prompt // .input.message // \"\")\n\"" \
     "$RUNNER_TEMP/session.jsonl" 2>/dev/null > "$RUNNER_TEMP/subagent-prompts.txt" || true
