@@ -177,7 +177,7 @@ jobs:
         run: |
           printf '%s\n' "$SESSION" > "$OUT/meta.json"
           bash "$RUNNER_TEMP/agent-session.sh" record "$OUT/session-stats.json"
-          cp "$RUNNER_TEMP/session-output.txt" "$OUT/" 2>/dev/null || true
+          cp "$RUNNER_TEMP/session-output.txt" "$RUNNER_TEMP/subagent-prompts.txt" "$OUT/" 2>/dev/null || true
           git add --all --intent-to-add
           git diff origin/main > "$OUT/changes.diff"
           deadline=$((SECONDS + 180))
@@ -206,6 +206,7 @@ jobs:
             ${{ runner.temp }}/benchmark-out/output.md
             ${{ runner.temp }}/benchmark-out/session-stats.json
             ${{ runner.temp }}/benchmark-out/session-output.txt
+            ${{ runner.temp }}/benchmark-out/subagent-prompts.txt
             ${{ runner.temp }}/benchmark-out/changes.diff
             ${{ runner.temp }}/benchmark-out/suites.json
 
