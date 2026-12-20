@@ -155,21 +155,22 @@ jobs:
         run: bash "$RUNNER_TEMP/agent-session.sh" run
 
       # The upload holds the files listed here alone: the session's main
-      # thread, its figures, its changes against main, the exit status of
-      # each test suite on those changes, and the session's record from the
-      # matrix, written after the session ends. For a session that stopped
-      # before its output file held its findings, the salvage command adds the
-      # findings lines the skill left in its git-ignored files, so a session
-      # that ran out of turns or usage keeps them. It runs last, from the
-      # session's own copy of the script, which the session may have broken,
-      # so its failure leaves a warning and every other file still uploads.
-      # The suites run after the diff, so a file a suite writes stays out of
-      # it. Each suite stops at 60 seconds, and all of them together at 180,
-      # and a suite stopped or left unrun at either limit records exit status
-      # 124. The slowest suite took 12 seconds on main on 2026-12-16, so the
-      # limits leave room for a slower runner; the total keeps a session whose
-      # run step reached its 165 minutes inside the job's 180, so its files
-      # still upload.
+      # thread, the full prompt of each subagent it started or sent a
+      # follow-up message to, its figures, its changes against main, the exit
+      # status of each test suite on those changes, and the session's record
+      # from the matrix, written after the session ends. For a session that
+      # stopped before its output file held its findings, the salvage command
+      # adds the findings lines the skill left in its git-ignored files, so a
+      # session that ran out of turns or usage keeps them. It runs last, from
+      # the session's own copy of the script, which the session may have
+      # broken, so its failure leaves a warning and every other file still
+      # uploads. The suites run after the diff, so a file a suite writes stays
+      # out of it. Each suite stops at 60 seconds, and all of them together at
+      # 180, and a suite stopped or left unrun at either limit records exit
+      # status 124. The slowest suite took 12 seconds on main on 2026-12-16,
+      # so the limits leave room for a slower runner; the total keeps a
+      # session whose run step reached its 165 minutes inside the job's 180,
+      # so its files still upload.
       - name: Record the session's figures, changes, and suite results
         if: ${{ !cancelled() }}
         env:
@@ -177,7 +178,7 @@ jobs:
         run: |
           printf '%s\n' "$SESSION" > "$OUT/meta.json"
           bash "$RUNNER_TEMP/agent-session.sh" record "$OUT/session-stats.json"
-          cp "$RUNNER_TEMP/session-output.txt" "$OUT/" 2>/dev/null || true
+          cp "$RUNNER_TEMP/session-output.txt" "$RUNNER_TEMP/subagent-prompts.txt" "$OUT/" 2>/dev/null || true
           git add --all --intent-to-add
           git diff origin/main > "$OUT/changes.diff"
           deadline=$((SECONDS + 180))
@@ -206,6 +207,7 @@ jobs:
             ${{ runner.temp }}/benchmark-out/output.md
             ${{ runner.temp }}/benchmark-out/session-stats.json
             ${{ runner.temp }}/benchmark-out/session-output.txt
+            ${{ runner.temp }}/benchmark-out/subagent-prompts.txt
             ${{ runner.temp }}/benchmark-out/changes.diff
             ${{ runner.temp }}/benchmark-out/suites.json
 

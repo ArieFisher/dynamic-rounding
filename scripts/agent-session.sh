@@ -18,7 +18,9 @@
 #     subagents run at that effort.
 #   agent-session.sh record STATS
 #     Writes the session's figures to STATS, in one shape for both agents,
-#     and its main thread's text and tool calls to session-output.txt.
+#     its main thread's text and tool calls to session-output.txt, and the
+#     full prompt of each subagent and follow-up message it sent to
+#     subagent-prompts.txt.
 #   agent-session.sh check DIR
 #     Fails, and empties DIR, when DIR holds anything but plain files and
 #     folders, or a file in DIR holds the value of KEY.
@@ -234,15 +236,23 @@ record() {
         duration_ms: $ms, models, model, effort: $effort, input, output, cache_read, cache_write, cost }' \
     "$RUNNER_TEMP/session.jsonl" 2>/dev/null > "$stats" ) || rm -f "$stats"
   [ -s "$stats" ] || rm -f "$stats"
+  local items
   if [ "$AGENT" = claude ]; then
-    jq -rR 'fromjson? | objects | select(.type == "assistant" and .parent_tool_use_id == null) | .message.content[]?
-      | if .type == "text" then .text elif .type == "tool_use" then "[\(.name)] \(.input | tostring | .[0:300])" else empty end' \
-      "$RUNNER_TEMP/session.jsonl" 2>/dev/null > "$RUNNER_TEMP/session-output.txt" || true
+    items='select(.type == "assistant" and .parent_tool_use_id == null) | .message.content[]?
+      | if .type == "text" then {text} elif .type == "tool_use" then {tool: .name, input} else empty end'
   else
-    jq -rR 'fromjson? | objects
-      | if .type == "text" then .part.text elif .type == "tool_use" then "[\(.part.tool)] \(.part.state.input | tostring | .[0:300])" else empty end' \
-      "$RUNNER_TEMP/session.jsonl" 2>/dev/null > "$RUNNER_TEMP/session-output.txt" || true
+    items='if .type == "text" then {text: .part.text} elif .type == "tool_use" then {tool: .part.tool, input: .part.state.input} else empty end'
   fi
+  jq -rR "fromjson? | objects | $items | if has(\"tool\") then \"[\(.tool)] \(.input | tostring | .[0:300])\" else .text end" \
+    "$RUNNER_TEMP/session.jsonl" 2>/dev/null > "$RUNNER_TEMP/session-output.txt" || true
+  # The full prompts go to a file of their own, so the diagnosis prompt's
+  # clip of session-output.txt keeps the session's own lines. Claude Code
+  # starts a subagent with Agent and sends a follow-up message with
+  # SendMessage, as the benchmark session logs of 2026-12-20 show; opencode's
+  # tool documentation, read on 2026-12-20, holds one subagent tool for both.
+  jq -rR "fromjson? | objects | $items | select(.tool == \"Agent\" or .tool == \"SendMessage\" or .tool == \"subagent\")
+    | \"[\(.tool)] \(.input.description // .input.to // .input.sessionID // \"\")\n\(.input.prompt // .input.message // \"\")\n\"" \
+    "$RUNNER_TEMP/session.jsonl" 2>/dev/null > "$RUNNER_TEMP/subagent-prompts.txt" || true
 }
 
 # Claude Code's command reference, read on 2026-12-14, holds that --tools ""

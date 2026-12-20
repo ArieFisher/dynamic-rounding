@@ -903,6 +903,33 @@ if (recordStats) {
   }
 }
 
+// ## Subagent prompts the record step writes for a benchmark
+// Each row: the agent, what the session printed, and the subagent-prompts.txt
+// the record step writes.
+if (recordStats) {
+  const longPrompt = 'p'.repeat(400);
+  const SUBAGENT_PROMPT_CASES = [
+    ['Claude Code: each subagent start and follow-up message in full, other tools and a subagent\'s own calls left out', 'claude', [
+      JSON.stringify({ type: 'assistant', message: { content: [
+        { type: 'tool_use', name: 'Agent', input: { description: 'find a.js', prompt: longPrompt } },
+        { type: 'tool_use', name: 'Bash', input: { command: 'ls' } },
+        { type: 'tool_use', name: 'SendMessage', input: { to: 'r1', message: 'Round 2.' } }] } }),
+      JSON.stringify({ type: 'assistant', parent_tool_use_id: 'x', message: { content: [{ type: 'tool_use', name: 'Agent', input: { description: 'nested', prompt: 'n' } }] } }),
+    ], `[Agent] find a.js\n${longPrompt}\n\n[SendMessage] r1\nRound 2.\n\n`],
+    ['opencode: each subagent call in full, a follow-up named by its session', 'opencode', [
+      JSON.stringify({ type: 'tool_use', part: { tool: 'subagent', state: { input: { description: 'find a.js', prompt: longPrompt } } } }),
+      JSON.stringify({ type: 'tool_use', part: { tool: 'subagent', state: { input: { sessionID: 's1', prompt: 'Round 2.' } } } }),
+      JSON.stringify({ type: 'tool_use', part: { tool: 'shell', state: { input: { command: 'ls' } } } }),
+    ], `[subagent] find a.js\n${longPrompt}\n\n[subagent] s1\nRound 2.\n\n`],
+    ['no subagent: an empty file', 'claude',
+      [JSON.stringify({ type: 'assistant', message: { content: [{ type: 'text', text: 'Done.' }] } })], ''],
+  ];
+  for (const [name, agent, lines, expected] of SUBAGENT_PROMPT_CASES) {
+    const ran = runStep(recordStats, marked({ 'session.jsonl': lines.join('\n') }), recordEnv(agent), ['subagent-prompts.txt']);
+    expectEqual(name, ran.kept['subagent-prompts.txt'], expected);
+  }
+}
+
 // ## Files the check command lets through
 // Each row: the files in the folder, the command's exit status, and the
 // files it leaves.
