@@ -1,0 +1,802 @@
+diff --git a/chrome-extension/app/bus.js b/chrome-extension/app/bus.js
+index ee2f617c..7ae740e2 100644
+--- a/chrome-extension/app/bus.js
++++ b/chrome-extension/app/bus.js
+@@ -7,9 +7,9 @@
+  * records the kind of message. The route records which carrier reaches the
+  * topic's audience. Three families:
+  *
+- *   - 'intent'       A gesture: the user did something. The publisher only
+- *                     publishes it. The controller, the one subscriber to
+- *                     intent topics, determines what changes.
++ *   - 'intent'       A gesture: the user did something. The controller, the
++ *                     one subscriber to intent topics, determines what
++ *                     changes.
+  *   - 'state-change' A fact: the application model or a table on the page
+  *                     changed. The component that made or detected the
+  *                     change publishes it after the change.
+@@ -63,8 +63,9 @@ const DR_BUS = (function () {
+     // content script answers.
+     'intent:menuClicked': { family: INTENT, route: ROUTE_TAB },
+     'request:capture': { family: REQUEST, route: ROUTE_TAB },
+-    // The content script's topics for the sidebar. The content script has no
+-    // chrome.tabs, and the sidebar is an extension page.
++    // The content script's topics for the sidebar and the service worker. The
++    // content script has no chrome.tabs, and the extension-pages route reaches
++    // both.
+     'state:settingsChanged': { family: STATE_CHANGE, route: ROUTE_EXTENSION_PAGES },
+     // The active table's lens metrics, after a re-apply pass changes them.
+     'state:lensMetricsChanged': { family: STATE_CHANGE, route: ROUTE_EXTENSION_PAGES },
+@@ -73,8 +74,8 @@ const DR_BUS = (function () {
+     'state:rangeError': { family: STATE_CHANGE, route: ROUTE_EXTENSION_PAGES },
+     'state:rangeOk': { family: STATE_CHANGE, route: ROUTE_EXTENSION_PAGES },
+     'state:activeTableDiscarded': { family: STATE_CHANGE, route: ROUTE_EXTENSION_PAGES },
+-    // A table pillbox the view drew wrong: { code, place }, the fault code and
+-    // the table's index in the registry. The service worker answers it at
++    // A failed placement check: { code, place }, the fault code and the
++    // table's place in the registry. The service worker answers it at
+     // feedback mode 2 alone.
+     'state:placementFault': { family: STATE_CHANGE, route: ROUTE_EXTENSION_PAGES },
+   };
+@@ -157,7 +158,7 @@ const DR_BUS = (function () {
+           ' while ' + action + ' "' + topic + '" — likely an unguarded reentrant publish cycle'
+         );
+       }
+-      deliver();
++      return deliver();
+     } finally {
+       publishDepth--;
+     }
+@@ -189,15 +190,19 @@ const DR_BUS = (function () {
+     sendThenAnswer((answered) => chrome.runtime.sendMessage(message, answered), onAnswer);
+   }
+ 
++  function hasRuntime() {
++    return typeof chrome !== 'undefined' && !!chrome.runtime;
++  }
++
+   function hasTabCarrier() {
+     return !!chrome.tabs && typeof chrome.tabs.sendMessage === 'function' &&
+       typeof chrome.tabs.query === 'function';
+   }
+ 
+   // A tab-routed send needs a tab ID. A caller holding one passes it as
+-  // opts.tabId: the service worker does, for the right-clicked tab, and the
+-  // sidebar does, for its bound tab. Otherwise the bus queries the tab in
+-  // front of the current window.
++  // opts.tabId: the service worker does, for the tab a menu click or a submit
++  // targets, and the sidebar does, for its bound tab. Otherwise the bus
++  // queries the tab in front of the current window.
+   function sendToTab(topic, payload, opts, onAnswer) {
+     if (!hasTabCarrier()) {
+       // A context with no chrome.tabs (a content script) cannot reach a tab.
+@@ -238,7 +243,7 @@ const DR_BUS = (function () {
+     withDepthGuard('publishing', topic, () => {
+       deliverLocally(topic, payload, null);
+       const route = TOPICS[topic].route;
+-      if (!route || typeof chrome === 'undefined' || !chrome.runtime) return;
++      if (!route || !hasRuntime()) return;
+       CARRIERS[route](topic, payload, opts, null);
+     });
+   }
+@@ -280,7 +285,7 @@ const DR_BUS = (function () {
+   function request(topic, payload, callback, opts) {
+     assertKnownTopic(topic);
+     assertRequestFamily(topic, 'request');
+-    if (typeof chrome === 'undefined' || !chrome.runtime) {
++    if (!hasRuntime()) {
+       callback(undefined);
+     } else {
+       CARRIERS[TOPICS[topic].route](topic, payload, opts, callback);
+@@ -289,7 +294,7 @@ const DR_BUS = (function () {
+ 
+   // The one Chrome message listener in each context. No other file registers
+   // one.
+-  if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.onMessage &&
++  if (hasRuntime() && chrome.runtime.onMessage &&
+       typeof chrome.runtime.onMessage.addListener === 'function') {
+     chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+       const decoded = decodeMessage(message);
+@@ -307,10 +312,7 @@ const DR_BUS = (function () {
+       if (!responder) return;
+       // A cycle from one responder to another never passes through publish(),
+       // so this guard alone limits it.
+-      let answer;
+-      withDepthGuard('responding to', topic, () => {
+-        answer = responder(payload, { tabId });
+-      });
++      const answer = withDepthGuard('responding to', topic, () => responder(payload, { tabId }));
+       if (!answer || typeof answer.then !== 'function') {
+         sendResponse(answer);
+         return;
+diff --git a/chrome-extension/app/model.js b/chrome-extension/app/model.js
+index 73bfe64c..2d6305b2 100644
+--- a/chrome-extension/app/model.js
++++ b/chrome-extension/app/model.js
+@@ -6,8 +6,10 @@
+  *
+  * The fields are closed over, so a caller reads them through the getters and
+  * changes them only through the setters below. A publishing setter updates
+- * its field, then publishes the whole new value through DR_BUS. The model
+- * holds no DOM logic and calls no chrome API.
++ * its field, then publishes through DR_BUS: recordError and setTableSettings
++ * publish the whole new value, and the active-table notices and the lens
++ * metrics notice carry no payload. The model holds no DOM logic and calls no
++ * chrome API.
+  */
+ 
+ const DR_MODEL = (function () {
+@@ -15,21 +17,10 @@ const DR_MODEL = (function () {
+   let activeTable = null;
+ 
+   // --- The active table's lens metrics ---
+-  //
+-  // A redraw read stores the figures without publishing, because its answer
+-  // already carries them. A re-apply pass stores them and publishes the lens
+-  // metrics notice when they changed, because no settings notice follows a
+-  // pass. The record is plain-value data, so the notice can cross to the
+-  // extension's pages.
+   let activeLensMetrics = null;
+ 
+   function copyLensMetrics(metrics) {
+-    if (!metrics) return null;
+-    return {
+-      roundingError: metrics.roundingError,
+-      distinctValues: Object.assign({}, metrics.distinctValues),
+-      significantDigits: Object.assign({}, metrics.significantDigits),
+-    };
++    return metrics ? JSON.parse(JSON.stringify(metrics)) : null;
+   }
+ 
+   function sameLensMetrics(a, b) {
+@@ -40,6 +31,10 @@ const DR_MODEL = (function () {
+     return copyLensMetrics(activeLensMetrics);
+   }
+ 
++  // A redraw read stores the figures without publishing, because its answer
++  // already carries them. A re-apply pass stores them and publishes the lens
++  // metrics notice when they changed, because no settings notice follows a
++  // pass.
+   function setActiveLensMetrics(metrics, publishes) {
+     const changed = !sameLensMetrics(activeLensMetrics, metrics);
+     activeLensMetrics = copyLensMetrics(metrics);
+@@ -107,7 +102,7 @@ const DR_MODEL = (function () {
+   // script calls unregisterTable when the page removes or reshapes the table.
+   const tableRegistry = new Map();
+ 
+-  function _ensureEntry(table) {
++  function ensureEntry(table) {
+     let entry = tableRegistry.get(table);
+     if (!entry) {
+       entry = {
+@@ -134,10 +129,10 @@ const DR_MODEL = (function () {
+     return entry;
+   }
+ 
+-  // Every setter below also calls _ensureEntry, so a table can have an entry
++  // Every setter below also calls ensureEntry, so a table can have an entry
+   // without registerTable ever running for it.
+   function registerTable(table) {
+-    _ensureEntry(table);
++    ensureEntry(table);
+   }
+ 
+   function unregisterTable(table) {
+@@ -153,17 +148,15 @@ const DR_MODEL = (function () {
+   }
+ 
+   function setTableOriginal(table, cellEl, value) {
+-    _ensureEntry(table).originals.set(cellEl, value);
++    ensureEntry(table).originals.set(cellEl, value);
+   }
+ 
+   function getTableOriginal(table, cellEl) {
+-    const entry = tableRegistry.get(table);
+-    return entry ? entry.originals.get(cellEl) : undefined;
++    return tableRegistry.get(table)?.originals.get(cellEl);
+   }
+ 
+   function hasTableOriginal(table, cellEl) {
+-    const entry = tableRegistry.get(table);
+-    return !!entry && entry.originals.has(cellEl);
++    return tableRegistry.get(table)?.originals.has(cellEl) ?? false;
+   }
+ 
+   function getTableOriginalText(table, cellEl) {
+@@ -172,8 +165,7 @@ const DR_MODEL = (function () {
+   }
+ 
+   function deleteTableOriginal(table, cellEl) {
+-    const entry = tableRegistry.get(table);
+-    if (entry) entry.originals.delete(cellEl);
++    tableRegistry.get(table)?.originals.delete(cellEl);
+   }
+ 
+   // Every write targets the active table. The settings notice crosses to the
+@@ -185,28 +177,25 @@ const DR_MODEL = (function () {
+   // only some keys: a key it leaves out keeps its stored value.
+   function setTableSettings(table, settings, source) {
+     const stored = Object.assign(getTableSettings(table), settings);
+-    _ensureEntry(table).settings = stored;
++    ensureEntry(table).settings = stored;
+     DR_BUS.publish('state:settingsChanged', { source, settings: Object.assign({}, stored) });
+   }
+ 
+   // A copy, so a caller cannot change the stored settings by changing what
+   // it read.
+   function getTableSettings(table) {
+-    const entry = tableRegistry.get(table);
+-    return Object.assign({}, entry && entry.settings ? entry.settings : DR_DEFAULTS);
++    return Object.assign({}, tableRegistry.get(table)?.settings ?? DR_DEFAULTS);
+   }
+ 
+   // The starting lens is where the table settings start, not a write to
+   // them, so the model publishes no settings notice for it.
+   function setTableStartingLens(table, lens) {
+-    _ensureEntry(table).settings = Object.assign({}, DR_DEFAULTS,
++    ensureEntry(table).settings = Object.assign({}, DR_DEFAULTS,
+       { offsetTop: lens.offsetTop, offsetOther: lens.offsetOther });
+   }
+ 
+-  // True for a table whose settings the lens choice or a write has set.
+   function hasTableSettings(table) {
+-    const entry = tableRegistry.get(table);
+-    return !!entry && entry.settings !== null;
++    return !!tableRegistry.get(table)?.settings;
+   }
+ 
+   // The on/off value the table pillbox and the sidebar pillbox both show. The
+@@ -217,21 +206,19 @@ const DR_MODEL = (function () {
+   }
+ 
+   function setTableMaxMagnitude(table, maxMagnitude) {
+-    _ensureEntry(table).maxMagnitude = maxMagnitude;
++    ensureEntry(table).maxMagnitude = maxMagnitude;
+   }
+ 
+   function getTableMaxMagnitude(table) {
+-    const entry = tableRegistry.get(table);
+-    return entry ? entry.maxMagnitude : null;
++    return tableRegistry.get(table)?.maxMagnitude ?? null;
+   }
+ 
+   function setTableFingerprint(table, fingerprint) {
+-    _ensureEntry(table).fingerprint = fingerprint;
++    ensureEntry(table).fingerprint = fingerprint;
+   }
+ 
+   function getTableFingerprint(table) {
+-    const entry = tableRegistry.get(table);
+-    return entry ? entry.fingerprint : null;
++    return tableRegistry.get(table)?.fingerprint ?? null;
+   }
+ 
+   return {
+diff --git a/chrome-extension/content.js b/chrome-extension/content.js
+index 0e339af5..7f1f2cb6 100644
+--- a/chrome-extension/content.js
++++ b/chrome-extension/content.js
+@@ -187,8 +187,8 @@ DR_BUS.respond('request:activeTable', () => {
+   const settings = DR_MODEL.getTableSettings(active);
+   if (!active) return { settings, samples: null, maxMag: null, lensMetrics: null };
+   const answer = Object.assign({ settings }, extractPreviewSamples(active));
+-  // The answer already carries the lens metrics, so the responder stores them
+-  // without publishing the lens metrics notice.
++  // The comment on setActiveLensMetrics in app/model.js holds why this call
++  // publishes nothing.
+   DR_MODEL.setActiveLensMetrics(answer.lensMetrics);
+   return answer;
+ });
+@@ -955,10 +955,9 @@ function runReapplyPass(table) {
+   if (result.ms > DR_DETECTION_SETTINGS.passTargetMs) {
+     DR_LOG.debug(DR_LOG.formatRow('re-apply pass', { ms: result.ms }));
+   }
+-  // A re-apply pass sends no settings notice, so the model publishes the lens
+-  // metrics notice, and the sidebar sends a redraw read on it. The model
+-  // publishes only when the figures changed, and the observer collapses a
+-  // burst into this one pass.
++  // The comment on setActiveLensMetrics in app/model.js holds when this call
++  // publishes the lens metrics notice. The observer collapses a burst into
++  // this one pass.
+   if (wasActive) {
+     const stretches = numberStretches(result.cells);
+     DR_MODEL.setActiveLensMetrics(
+diff --git a/chrome-extension/core/ladder.js b/chrome-extension/core/ladder.js
+index e6ff19d9..25ddcd32 100644
+--- a/chrome-extension/core/ladder.js
++++ b/chrome-extension/core/ladder.js
+@@ -8,15 +8,16 @@
+  * step calls it for each markdown table cell.
+  *
+  * Core layer: reads no page and calls no Chrome. classifyCell takes the
+- * cell's classified text, its literal row number and grid column, the range
+- * expression, parsed once per table, and the simplification options, and
+- * returns its classification as data. Four more values come from the cell's
+- * source, and the caller derives them: the markup ranges (getMarkupRanges in
+- * lib/dr-table on a page, the markdown adapter in the plugin); whether the
+- * cell holds a superscript; the superscript spans in the classified text
+- * (getSuperscriptRanges); and whether the cell's digits sit in more than one
+- * text piece (from the piece layout). The bare names the ladder calls come
+- * from the core folder's number files, loaded ahead of this file.
++ * cell's classified text, its literal row number and grid column, each less
++ * one, the range expression, parsed once per table, and the simplification
++ * options, and returns its classification as data. Four more values come
++ * from the cell's source, and the caller derives them: the markup ranges
++ * (getMarkupRanges in lib/dr-table on a page, the markdown adapter in the
++ * plugin); whether the cell holds a superscript; the superscript spans in the
++ * classified text (getSuperscriptRanges); and whether the cell's digits sit
++ * in more than one text piece (the piece layout on a page, the markdown
++ * adapter in the plugin). The bare names the ladder calls come from the core
++ * folder's number files, loaded ahead of this file.
+  */
+ 
+ // A quoted cell stays as written: the quotes mark the text as a direct quote,
+@@ -117,9 +118,7 @@ function dateTimeStretches({ isoPairs, dates, times }, options) {
+ /**
+  * The cell's masked ranges, with the spans of its dates and times: one list,
+  * so a new kind of text whose numbers stay as written is one more source
+- * here, and classifyCell holds every number that overlaps an entry. The
+- * identifier reader reads the text without its superscripts (see
+- * classifyCell).
++ * here, and classifyCell holds every number that overlaps an entry.
+  */
+ function maskedRanges(text, textWithoutSuperscripts, superscriptRanges, markupRanges, dateTimeSpans) {
+   return [
+@@ -138,7 +137,7 @@ function maskedRanges(text, textWithoutSuperscripts, superscriptRanges, markupRa
+  * whole-cell shapes first. A cell that is one number (a pure cell, a
+  * bracketed number, or a unit number) gives one match over its digits alone,
+  * so the write-back leaves a sign, a bracket, a currency sign, a percent
+- * sign, a suffix, or a currency code where the page put it.
++ * sign, a magnitude suffix, or a currency code where the page put it.
+  */
+ function readNumberCell({ text, hasSuperscript, digitsSpanPieces }) {
+   // In a cell with a superscript, the classified text holds the base and
+@@ -194,22 +193,21 @@ function numberStretch(match, takesPadding) {
+  *     findISODateTimes reads }
+  *
+  * Every number, date, and time in a cell is its own stretch under its own
+- * switch. A value held stays as written and takes no stretch, and the
+- * readers after it never read its characters. dateTimeStretches holds the
+- * rules that hold a date or a time, and the filters below hold a number. The
+- * column post-pass settles the day and month of an ambiguous date stretch
+- * (isAmbiguousDate). The placement step adds split: true to a classification
+- * whose split values it removes.
++ * switch. A value held stays as written and takes no stretch, the date and
++ * time readers after it never read its characters, and no number stretch
++ * overlaps them. dateTimeStretches holds the rules that hold a date or a
++ * time, and the filters below hold a number. The column post-pass settles the
++ * day and month of an ambiguous date stretch (isAmbiguousDate). The placement
++ * step adds split: true to a classification whose split values it removes.
+  */
+ function classifyCell(input, options) {
+   const {
+     text, rowIndex, columnIndex, ranges, markupRanges = [], superscriptRanges = [], hasSuperscript, digitsSpanPieces,
+   } = input;
+-  const trimmedText = text.trim();
+ 
+   if (!isInRanges(rowIndex, columnIndex, ranges)) return { stretches: [] };
+   if (getExclusionReason(rowIndex, columnIndex, options)) return { stretches: [] };
+-  if (isWholeCellQuoted(trimmedText)) return { stretches: [] };
++  if (isWholeCellQuoted(text.trim())) return { stretches: [] };
+ 
+   // The identifier reader, for addresses and for identifiers, and the date
+   // reader read the text with each superscript span blanked, so a footnote
+diff --git a/chrome-extension/tests/bus-tests.js b/chrome-extension/tests/bus-tests.js
+index cad75b11..600488f6 100644
+--- a/chrome-extension/tests/bus-tests.js
++++ b/chrome-extension/tests/bus-tests.js
+@@ -605,10 +605,10 @@
+ // carrier, so one context publishing a crossing intent it also subscribes to
+ // would run its own handler on the way out. No such topic pairs that way
+ // today, and this fails at the commit if one starts to. Request topics stay
+-// out of the scan: request() sends only to a tab, never to its own context,
+-// and publish() throws on a request topic. State-change topics stay out too:
+-// the model publishes a state change, and every view redraws from it,
+-// including a view in the model's own context, such as the table pillbox view.
++// out of the scan: request() never delivers to its own context, and publish()
++// throws on a request topic. State-change topics stay out too: a state change
++// reaches every subscriber, one in the publishing context included, such as
++// the table pillbox view.
+ (function noContextPublishesWhatItSubscribes() {
+   // Keyed by context, not by file: the content script's context loads
+   // table-pillbox-view.js and app/model.js into the same scope as content.js, so a
+diff --git a/chrome-extension/tests/controller-tests.js b/chrome-extension/tests/controller-tests.js
+index c0215785..e330a3dc 100644
+--- a/chrome-extension/tests/controller-tests.js
++++ b/chrome-extension/tests/controller-tests.js
+@@ -178,9 +178,8 @@
+     /^const DR_MODEL\b/m.test(modelSrc), true);
+ 
+   // --- (a) discipline: DR_BUS.TOPICS enumerates every topic with a family,
+-  // and no topic falls outside the two families. ---
+-  // The third family, request: a topic whose one responder returns an
+-  // answer to the publisher.
++  // and no topic falls outside the three families: intent, state-change, and
++  // request. ---
+   const KNOWN_FAMILIES = ['intent', 'state-change', 'request'];
+   const topics = DR_BUS.TOPICS;
+   const topicNames = Object.keys(topics);
+@@ -251,7 +250,7 @@
+     topics['request:applySettings'].route, 'tab');
+ 
+   // Publishing to an unregistered topic is rejected rather than silently
+-  // dropped, so the registry stays authoritative rather than aspirational.
++  // dropped, so the topic list holds every topic the bus carries.
+   let unknownTopicThrew = null;
+   try {
+     DR_BUS.publish('not:a:real:topic', {});
+@@ -272,9 +271,9 @@
+     DR_MODEL.setActiveTable(originalActive);
+   }
+ 
+-  // --- (c) reconnect: closing and reopening the sidebar must pull the
+-  // model's current snapshot, not depend on a state-change message the
+-  // sidebar could have missed while it was gone (the bus keeps no history). ---
++  // --- (c) reconnect: closing and reopening the sidebar must pull the active
++  // table from the model, not depend on a state-change message the sidebar
++  // could have missed while it was gone (the bus keeps no history). ---
+   const savedActive = DR_MODEL.getActiveTable();
+   try {
+     const reconnectTable = { __fake: 'table-B' };
+@@ -333,7 +332,7 @@
+     const assignRe = new RegExp('\\b' + name + '\\s*=[^=]');
+     return assignRe.test(tablePillboxViewSrcForScan) || assignRe.test(contentSrcForScan);
+   });
+-  eq("static scan (hardened): neither table-pillbox-view.js nor content.js assigns DR_MODEL's private field names directly",
++  eq("static scan: neither table-pillbox-view.js nor content.js assigns DR_MODEL's private field names directly",
+     modelFieldWrites, []);
+ })();
+ 
+@@ -559,7 +558,7 @@
+ 
+ // =============================================================================
+ // The registry of found tables, per-cell originals,
+-// and the simplified/original flag live in DR_MODEL.
++// and each table's on/off value live in DR_MODEL.
+ // =============================================================================
+ 
+ // --- (a) One restore path: a native table and a grid restore through the
+@@ -1326,12 +1325,6 @@
+ const ISSUE328_HEAVY = { enabled: true, offsetTop: 1, offsetOther: 1 };
+ const ISSUE328_LIGHT = { enabled: true, offsetTop: -2, offsetOther: -2 };
+ 
+-// A table's settings, or an empty object where the model answers none, so a
+-// failed read reports as a failed assertion rather than a thrown error.
+-function issue328SettingsOf(table) {
+-  return DR_MODEL.getTableSettings(table) || {};
+-}
+-
+ // Five steps: simplify A heavy, make B active and change it to
+ // light, make A active again, then change A.
+ (function issue328_twoTablesKeepTheirOwnSettings() {
+@@ -1361,9 +1354,9 @@ function issue328SettingsOf(table) {
+         settings: Object.assign({}, DR_DEFAULTS, ISSUE328_HEAVY, { simplifyFirstColumn: true }) });
+     });
+     eq('per-table settings: a change on A writes A\'s settings',
+-      issue328SettingsOf(tableA).simplifyFirstColumn, true);
++      DR_MODEL.getTableSettings(tableA).simplifyFirstColumn, true);
+     eq('per-table settings: a change on A leaves B\'s settings light',
+-      [issue328SettingsOf(tableB).offsetTop, issue328SettingsOf(tableB).simplifyFirstColumn],
++      [DR_MODEL.getTableSettings(tableB).offsetTop, DR_MODEL.getTableSettings(tableB).simplifyFirstColumn],
+       [-2, DR_DEFAULTS.simplifyFirstColumn]);
+     eq('per-table settings: a change on A leaves B\'s cells light',
+       tableB._cells[3].innerText, '8,580,000');
+@@ -1392,7 +1385,7 @@ function issue328SettingsOf(table) {
+     eq('per-table settings: the settings apply with no table active still answers',
+       applied, { ok: true });
+     eq('per-table settings: the settings apply with no table active writes no table\'s settings',
+-      issue328SettingsOf(table).rangeExpr, 'B2');
++      DR_MODEL.getTableSettings(table).rangeExpr, 'B2');
+   });
+ })();
+ 
+@@ -1409,11 +1402,11 @@ function issue328SettingsOf(table) {
+     withCreateTreeWalker(() => { DR_BUS.publish('intent:toggleTable', { table: pressed }); });
+ 
+     eq('per-table settings: a press on a table that is not active keeps the pressed table\'s range expression',
+-      issue328SettingsOf(pressed).rangeExpr, 'B2');
++      DR_MODEL.getTableSettings(pressed).rangeExpr, 'B2');
+     eq('per-table settings: a press on a table that is not active keeps the previous table\'s range expression',
+-      issue328SettingsOf(active).rangeExpr, 'B2');
++      DR_MODEL.getTableSettings(active).rangeExpr, 'B2');
+     eq('per-table settings: a press on a table that is not active flips the pressed table\'s on/off value alone',
+-      [issue328SettingsOf(pressed).enabled, issue328SettingsOf(active).enabled],
++      [DR_MODEL.getTableSettings(pressed).enabled, DR_MODEL.getTableSettings(active).enabled],
+       [true, false]);
+   });
+ })();
+@@ -1546,7 +1539,7 @@ function dqTwinSettings() {
+       table._cells[3].innerText, '8,580,000');
+     withCreateTreeWalker(() => { DR_BUS.publish('intent:toggleTable', { table }); });
+     eq('per-table settings: an off press keeps the table\'s offsets',
+-      [issue328SettingsOf(table).enabled, issue328SettingsOf(table).offsetTop], [false, -2]);
++      [DR_MODEL.getTableSettings(table).enabled, DR_MODEL.getTableSettings(table).offsetTop], [false, -2]);
+     withCreateTreeWalker(() => { DR_BUS.publish('intent:toggleTable', { table }); });
+     eq('per-table settings: the next on press simplifies under those offsets again',
+       table._cells[3].innerText, '8,580,000');
+diff --git a/chrome-extension/tests/ladder-tests.js b/chrome-extension/tests/ladder-tests.js
+index 4256dd3b..20b06b74 100644
+--- a/chrome-extension/tests/ladder-tests.js
++++ b/chrome-extension/tests/ladder-tests.js
+@@ -11,57 +11,43 @@
+     { stretches: [expectedNumberStretch(0, '100', 100)] });
+ })();
+ 
+-(function classifyCell_firstRow() {
+-  eq('classifyCell: "100" in the first row holds no stretch when simplifyFirstRow is false',
+-    classifyCell({ text: '100', rowIndex: 0, columnIndex: 1, ranges: null }, LADDER_OPTS),
+-    { stretches: [] });
+-  eq('classifyCell: "100" in the first row holds one number stretch when simplifyFirstRow is true',
+-    classifyCell({ text: '100', rowIndex: 0, columnIndex: 1, ranges: null },
+-      Object.assign({}, LADDER_OPTS, { simplifyFirstRow: true })),
+-    { stretches: [expectedNumberStretch(0, '100', 100)] });
+-})();
+-
+-(function classifyCell_firstColumn() {
+-  eq('classifyCell: "100" in the first column holds no stretch when simplifyFirstColumn is false',
+-    classifyCell({ text: '100', rowIndex: 1, columnIndex: 0, ranges: null }, LADDER_OPTS),
+-    { stretches: [] });
+-  eq('classifyCell: "100" in the first column holds one number stretch when simplifyFirstColumn is true',
+-    classifyCell({ text: '100', rowIndex: 1, columnIndex: 0, ranges: null },
+-      Object.assign({}, LADDER_OPTS, { simplifyFirstColumn: true })),
+-    { stretches: [expectedNumberStretch(0, '100', 100)] });
+-})();
+-
+-(function classifyCell_percent() {
+-  eq('classifyCell: "50%" holds one number stretch over "50" when simplifyMixedPercent is true',
+-    classifyAt('50%', LADDER_OPTS),
+-    { stretches: [expectedNumberStretch(0, '50', 50)] });
+-  eq('classifyCell: "50%" holds no stretch when simplifyMixedPercent is false',
+-    classifyAt('50%',
+-      Object.assign({}, LADDER_OPTS, { simplifyMixedPercent: false })),
+-    { stretches: [] });
+-})();
+-
+-(function classifyCell_currency() {
+-  eq('classifyCell: "$100" holds one number stretch over "100" when simplifyMixedCurrency is true',
+-    classifyAt('$100', LADDER_OPTS),
+-    { stretches: [expectedCurrencyStretch(1, '100', 100)] });
+-  eq('classifyCell: "$100" holds no stretch when simplifyMixedCurrency is false',
+-    classifyAt('$100',
+-      LADDER_OPTS_CURRENCY_OFF),
+-    { stretches: [] });
++(function classifyCell_switchesAndExclusions() {
++  const anyCell = ['', {}];
++  const firstRow = [' in the first row', { rowIndex: 0, columnIndex: 1 }];
++  const firstColumn = [' in the first column', { rowIndex: 1, columnIndex: 0 }];
++  const CASES = [
++    ['100', firstRow, 'simplifyFirstRow', false, 'no stretch', []],
++    ['100', firstRow, 'simplifyFirstRow', true, 'one number stretch', [expectedNumberStretch(0, '100', 100)]],
++    ['100', firstColumn, 'simplifyFirstColumn', false, 'no stretch', []],
++    ['100', firstColumn, 'simplifyFirstColumn', true, 'one number stretch', [expectedNumberStretch(0, '100', 100)]],
++    ['50%', anyCell, 'simplifyMixedPercent', true, 'one number stretch over "50"', [expectedNumberStretch(0, '50', 50)]],
++    ['50%', anyCell, 'simplifyMixedPercent', false, 'no stretch', []],
++    ['$100', anyCell, 'simplifyMixedCurrency', true,
++      'one number stretch over "100"', [expectedCurrencyStretch(1, '100', 100)]],
++    ['$100', anyCell, 'simplifyMixedCurrency', false, 'no stretch', []],
++    ['2020-01-01', anyCell, 'simplifyDates', false, 'no stretch', []],
++    ['2020-01-01', anyCell, 'simplifyDates', true, 'one date stretch with its month and day', [{
++      kind: 'date', year: 2020, month: 1, monthBeforeYear: false, start: 0, end: 10, dayCut: { start: 7, end: 10 } }]],
++    ['3:45 PM', anyCell, 'simplifyTimes', false, 'no stretch', []],
++    ['3:45 PM', anyCell, 'simplifyTimes', true, 'one time stretch over the whole text', [{
++      kind: 'time', start: 0, end: 7, hourText: '3', hour: 3, minute: 45, second: 0, meridiem: ' PM' }]],
++  ];
++  for (const [text, [where, position], setting, value, holds, stretches] of CASES) {
++    eq(`classifyCell: "${text}"${where} holds ${holds} when ${setting} is ${value}`,
++      classifyAt(text, Object.assign({}, LADDER_OPTS, { [setting]: value }), position),
++      { stretches });
++  }
+ })();
+ 
+ (function classifyCell_unknownExclusionFailsClosed() {
+-  // getExclusionReason today only ever returns 'first-row' | 'first-column' |
+-  // null, but classifyCell's ladder must fail
+-  // closed (no stretch) on any other non-null value a future exclusion rule
+-  // returns, instead of silently falling through and simplifying the cell.
+-  // classifyCell calls getExclusionReason as a bare same-scope identifier
+-  // (not through an overridable namespace), so the override has to live in
+-  // its own isolated scope built from the number reader, the number library
+-  // files numberTextCode joins, and the ladder, with a stub getExclusionReason
+-  // declared after the real one (last declaration of a name wins in the same
+-  // scope).
++  // getExclusionReason returns 'first-row', 'first-column', or null, but
++  // classifyCell must fail closed (no stretch) on any other non-null value a
++  // future exclusion rule returns. classifyCell calls getExclusionReason as a
++  // bare same-scope identifier (not through an overridable namespace), so the
++  // override has to live in its own isolated scope built from the number
++  // reader, the number library files numberTextCode joins, and the ladder,
++  // with a stub getExclusionReason declared after the real one (last
++  // declaration of a name wins in the same scope).
+   const isolatedSrc = readerCode + '\n' + numberTextCode + '\n' +
+     'function getExclusionReason() { return "someFutureReason"; }\n' +
+     ladderCode + '\nreturn classifyCell;';
+@@ -81,14 +67,6 @@
+ })();
+ 
+ (function classifyCell_dates() {
+-  eq('classifyCell: "2020-01-01" holds no stretch when simplifyDates is false',
+-    classifyAt('2020-01-01',
+-      Object.assign({}, LADDER_OPTS, { simplifyDates: false })),
+-    { stretches: [] });
+-  eq('classifyCell: "2020-01-01" holds one date stretch with its month and day when simplifyDates is true',
+-    classifyAt('2020-01-01', LADDER_OPTS),
+-    { stretches: [{
+-      kind: 'date', year: 2020, month: 1, monthBeforeYear: false, start: 0, end: 10, dayCut: { start: 7, end: 10 } }] });
+   eq('classifyCell: "03/04/2020" holds one ambiguous date stretch with both numbers unread',
+     classifyAt('03/04/2020', LADDER_OPTS),
+     { stretches: [{
+@@ -99,14 +77,6 @@
+ })();
+ 
+ (function classifyCell_times() {
+-  eq('classifyCell: "3:45 PM" holds no stretch when simplifyTimes is false',
+-    classifyAt('3:45 PM', LADDER_OPTS),
+-    { stretches: [] });
+-  eq('classifyCell: "3:45 PM" holds one time stretch over the whole text when simplifyTimes is true',
+-    classifyAt('3:45 PM',
+-      Object.assign({}, LADDER_OPTS, { simplifyTimes: true })),
+-    { stretches: [{
+-      kind: 'time', start: 0, end: 7, hourText: '3', hour: 3, minute: 45, second: 0, meridiem: ' PM' }] });
+   // An impossible time stays as written, like an impossible date, so a
+   // timestamp's digits never round as plain numbers. Its date still follows
+   // the Dates switch.
+diff --git a/claude-code-plugin/hooks/library.js b/claude-code-plugin/hooks/library.js
+index 80c2efef..fecb0dda 100644
+--- a/claude-code-plugin/hooks/library.js
++++ b/claude-code-plugin/hooks/library.js
+@@ -1535,15 +1535,16 @@ function getIdentifierMaskedRanges(text) {
+  * step calls it for each markdown table cell.
+  *
+  * Core layer: reads no page and calls no Chrome. classifyCell takes the
+- * cell's classified text, its literal row number and grid column, the range
+- * expression, parsed once per table, and the simplification options, and
+- * returns its classification as data. Four more values come from the cell's
+- * source, and the caller derives them: the markup ranges (getMarkupRanges in
+- * lib/dr-table on a page, the markdown adapter in the plugin); whether the
+- * cell holds a superscript; the superscript spans in the classified text
+- * (getSuperscriptRanges); and whether the cell's digits sit in more than one
+- * text piece (from the piece layout). The bare names the ladder calls come
+- * from the core folder's number files, loaded ahead of this file.
++ * cell's classified text, its literal row number and grid column, each less
++ * one, the range expression, parsed once per table, and the simplification
++ * options, and returns its classification as data. Four more values come
++ * from the cell's source, and the caller derives them: the markup ranges
++ * (getMarkupRanges in lib/dr-table on a page, the markdown adapter in the
++ * plugin); whether the cell holds a superscript; the superscript spans in the
++ * classified text (getSuperscriptRanges); and whether the cell's digits sit
++ * in more than one text piece (the piece layout on a page, the markdown
++ * adapter in the plugin). The bare names the ladder calls come from the core
++ * folder's number files, loaded ahead of this file.
+  */
+ 
+ // A quoted cell stays as written: the quotes mark the text as a direct quote,
+@@ -1644,9 +1645,7 @@ function dateTimeStretches({ isoPairs, dates, times }, options) {
+ /**
+  * The cell's masked ranges, with the spans of its dates and times: one list,
+  * so a new kind of text whose numbers stay as written is one more source
+- * here, and classifyCell holds every number that overlaps an entry. The
+- * identifier reader reads the text without its superscripts (see
+- * classifyCell).
++ * here, and classifyCell holds every number that overlaps an entry.
+  */
+ function maskedRanges(text, textWithoutSuperscripts, superscriptRanges, markupRanges, dateTimeSpans) {
+   return [
+@@ -1665,7 +1664,7 @@ function maskedRanges(text, textWithoutSuperscripts, superscriptRanges, markupRa
+  * whole-cell shapes first. A cell that is one number (a pure cell, a
+  * bracketed number, or a unit number) gives one match over its digits alone,
+  * so the write-back leaves a sign, a bracket, a currency sign, a percent
+- * sign, a suffix, or a currency code where the page put it.
++ * sign, a magnitude suffix, or a currency code where the page put it.
+  */
+ function readNumberCell({ text, hasSuperscript, digitsSpanPieces }) {
+   // In a cell with a superscript, the classified text holds the base and
+@@ -1721,22 +1720,21 @@ function numberStretch(match, takesPadding) {
+  *     findISODateTimes reads }
+  *
+  * Every number, date, and time in a cell is its own stretch under its own
+- * switch. A value held stays as written and takes no stretch, and the
+- * readers after it never read its characters. dateTimeStretches holds the
+- * rules that hold a date or a time, and the filters below hold a number. The
+- * column post-pass settles the day and month of an ambiguous date stretch
+- * (isAmbiguousDate). The placement step adds split: true to a classification
+- * whose split values it removes.
++ * switch. A value held stays as written and takes no stretch, the date and
++ * time readers after it never read its characters, and no number stretch
++ * overlaps them. dateTimeStretches holds the rules that hold a date or a
++ * time, and the filters below hold a number. The column post-pass settles the
++ * day and month of an ambiguous date stretch (isAmbiguousDate). The placement
++ * step adds split: true to a classification whose split values it removes.
+  */
+ function classifyCell(input, options) {
+   const {
+     text, rowIndex, columnIndex, ranges, markupRanges = [], superscriptRanges = [], hasSuperscript, digitsSpanPieces,
+   } = input;
+-  const trimmedText = text.trim();
+ 
+   if (!isInRanges(rowIndex, columnIndex, ranges)) return { stretches: [] };
+   if (getExclusionReason(rowIndex, columnIndex, options)) return { stretches: [] };
+-  if (isWholeCellQuoted(trimmedText)) return { stretches: [] };
++  if (isWholeCellQuoted(text.trim())) return { stretches: [] };
+ 
+   // The identifier reader, for addresses and for identifiers, and the date
+   // reader read the text with each superscript span blanked, so a footnote
+diff --git a/js/round_dynamic.js b/js/round_dynamic.js
+index 1ea2b54c..17bbac2f 100644
+--- a/js/round_dynamic.js
++++ b/js/round_dynamic.js
+@@ -1541,15 +1541,16 @@ function getIdentifierMaskedRanges(text) {
+  * step calls it for each markdown table cell.
+  *
+  * Core layer: reads no page and calls no Chrome. classifyCell takes the
+- * cell's classified text, its literal row number and grid column, the range
+- * expression, parsed once per table, and the simplification options, and
+- * returns its classification as data. Four more values come from the cell's
+- * source, and the caller derives them: the markup ranges (getMarkupRanges in
+- * lib/dr-table on a page, the markdown adapter in the plugin); whether the
+- * cell holds a superscript; the superscript spans in the classified text
+- * (getSuperscriptRanges); and whether the cell's digits sit in more than one
+- * text piece (from the piece layout). The bare names the ladder calls come
+- * from the core folder's number files, loaded ahead of this file.
++ * cell's classified text, its literal row number and grid column, each less
++ * one, the range expression, parsed once per table, and the simplification
++ * options, and returns its classification as data. Four more values come
++ * from the cell's source, and the caller derives them: the markup ranges
++ * (getMarkupRanges in lib/dr-table on a page, the markdown adapter in the
++ * plugin); whether the cell holds a superscript; the superscript spans in the
++ * classified text (getSuperscriptRanges); and whether the cell's digits sit
++ * in more than one text piece (the piece layout on a page, the markdown
++ * adapter in the plugin). The bare names the ladder calls come from the core
++ * folder's number files, loaded ahead of this file.
+  */
+ 
+ // A quoted cell stays as written: the quotes mark the text as a direct quote,
+@@ -1650,9 +1651,7 @@ function dateTimeStretches({ isoPairs, dates, times }, options) {
+ /**
+  * The cell's masked ranges, with the spans of its dates and times: one list,
+  * so a new kind of text whose numbers stay as written is one more source
+- * here, and classifyCell holds every number that overlaps an entry. The
+- * identifier reader reads the text without its superscripts (see
+- * classifyCell).
++ * here, and classifyCell holds every number that overlaps an entry.
+  */
+ function maskedRanges(text, textWithoutSuperscripts, superscriptRanges, markupRanges, dateTimeSpans) {
+   return [
+@@ -1671,7 +1670,7 @@ function maskedRanges(text, textWithoutSuperscripts, superscriptRanges, markupRa
+  * whole-cell shapes first. A cell that is one number (a pure cell, a
+  * bracketed number, or a unit number) gives one match over its digits alone,
+  * so the write-back leaves a sign, a bracket, a currency sign, a percent
+- * sign, a suffix, or a currency code where the page put it.
++ * sign, a magnitude suffix, or a currency code where the page put it.
+  */
+ function readNumberCell({ text, hasSuperscript, digitsSpanPieces }) {
+   // In a cell with a superscript, the classified text holds the base and
+@@ -1727,22 +1726,21 @@ function numberStretch(match, takesPadding) {
+  *     findISODateTimes reads }
+  *
+  * Every number, date, and time in a cell is its own stretch under its own
+- * switch. A value held stays as written and takes no stretch, and the
+- * readers after it never read its characters. dateTimeStretches holds the
+- * rules that hold a date or a time, and the filters below hold a number. The
+- * column post-pass settles the day and month of an ambiguous date stretch
+- * (isAmbiguousDate). The placement step adds split: true to a classification
+- * whose split values it removes.
++ * switch. A value held stays as written and takes no stretch, the date and
++ * time readers after it never read its characters, and no number stretch
++ * overlaps them. dateTimeStretches holds the rules that hold a date or a
++ * time, and the filters below hold a number. The column post-pass settles the
++ * day and month of an ambiguous date stretch (isAmbiguousDate). The placement
++ * step adds split: true to a classification whose split values it removes.
+  */
+ function classifyCell(input, options) {
+   const {
+     text, rowIndex, columnIndex, ranges, markupRanges = [], superscriptRanges = [], hasSuperscript, digitsSpanPieces,
+   } = input;
+-  const trimmedText = text.trim();
+ 
+   if (!isInRanges(rowIndex, columnIndex, ranges)) return { stretches: [] };
+   if (getExclusionReason(rowIndex, columnIndex, options)) return { stretches: [] };
+-  if (isWholeCellQuoted(trimmedText)) return { stretches: [] };
++  if (isWholeCellQuoted(text.trim())) return { stretches: [] };
+ 
+   // The identifier reader, for addresses and for identifiers, and the date
+   // reader read the text with each superscript span blanked, so a footnote
