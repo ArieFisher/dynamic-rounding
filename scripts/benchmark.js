@@ -31,9 +31,14 @@
  *   benchmark.js --prompt OUT
  *     Prints the session prompt for SKILL and FILES, with OUT as its output
  *     folder. With SKILL_BRANCH set, it first copies the skill's folder from
- *     FETCH_HEAD, which the workflow fetched from that branch, to
- *     BRANCH_SKILL_DIR, and the prompt names that copy; fails when FETCH_HEAD
- *     holds no SKILL.md for the skill.
+ *     that branch to BRANCH_SKILL_DIR, and the prompt names that copy; fails
+ *     when the branch holds no SKILL.md for the skill.
+ *   benchmark.js --salvage OUT
+ *     For a session that stopped before its output file held a findings
+ *     section: writes the findings lines the skill left in the files at the
+ *     top of docs/private/ under that heading, at the top of OUT/output.md.
+ *     Changes nothing when the output file holds the heading or no such file
+ *     holds a findings line.
  *   benchmark.js --figures DIR
  *   benchmark.js --compare DIR
  *   benchmark.js --report DIR REPLY
@@ -169,30 +174,49 @@ function fill(template, values) {
   });
 }
 
-// Copies the skill's folder at FETCH_HEAD to BRANCH_SKILL_DIR, and returns
-// the copy's SKILL.md, relative to the repository root.
-function copyBranchSkill(skill, root = ROOT) {
+// Copies the skill's folder on the branch, as the checkout fetched it, to
+// BRANCH_SKILL_DIR. The checkout fetches every branch, so the script reads
+// the branch's remote-tracking ref; a fetch of the branch alone at depth 1
+// would make the checkout shallow and cut main's history at a merged branch.
+function copyBranchSkill(skill, branch, root = ROOT) {
   const git = (...args) => childProcess.spawnSync('git', args, { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+  const ref = `refs/remotes/origin/${branch}`;
   const folder = `.agents/skills/${skill}/`;
-  const listed = git('ls-tree', '-r', '--name-only', 'FETCH_HEAD', '--', folder);
-  const files = listed.status === 0 ? words(listed.stdout) : [];
-  if (!files.includes(`${folder}SKILL.md`)) throw new CannotRun(`the fetched skill branch holds no ${folder}SKILL.md`);
+  const listed = git('ls-tree', '-r', '-z', '--name-only', ref, '--', folder);
+  const files = listed.status === 0 ? listed.stdout.split('\0').filter(Boolean) : [];
+  if (!files.includes(`${folder}SKILL.md`)) throw new CannotRun(`the skill branch ${branch} holds no ${folder}SKILL.md`);
   fs.rmSync(path.join(root, BRANCH_SKILL_DIR), { recursive: true, force: true });
   for (const file of files) {
-    const shown = git('show', `FETCH_HEAD:${file}`);
-    if (shown.status !== 0) throw new CannotRun(`cannot read ${file} from the fetched skill branch`);
+    const shown = git('show', `${ref}:${file}`);
+    if (shown.status !== 0) throw new CannotRun(`cannot read ${file} from the skill branch ${branch}`);
     const target = path.join(root, BRANCH_SKILL_DIR, file.slice(folder.length));
     fs.mkdirSync(path.dirname(target), { recursive: true });
     fs.writeFileSync(target, shown.stdout);
   }
-  return `${BRANCH_SKILL_DIR}/SKILL.md`;
+}
+
+// A findings line ends in its group, as the comparison instructions read it.
+const FINDINGS_LINE = /\[[AB]\]\s*$/;
+const FINDINGS_HEADING = /^## Findings[ \t]*$/m;
+
+function salvageFindings(out, root = ROOT) {
+  const outputFile = path.join(out, 'output.md');
+  const output = readText(outputFile) || '';
+  if (FINDINGS_HEADING.test(output)) return;
+  const dir = path.join(root, 'docs', 'private');
+  const files = fs.existsSync(dir) ? fs.readdirSync(dir, { withFileTypes: true }).filter((e) => e.isFile() && e.name.endsWith('.md')).map((e) => e.name).sort() : [];
+  const lines = files.flatMap((name) => fs.readFileSync(path.join(dir, name), 'utf8').split('\n').filter((line) => FINDINGS_LINE.test(line)));
+  if (!lines.length) return;
+  fs.writeFileSync(outputFile, ['## Findings', '', ...lines, '', output].join('\n'));
 }
 
 function sessionPrompt(env, out, root = ROOT) {
   const skill = (env.SKILL || '').trim();
   const files = words(env.FILES).map((f) => `\`${f}\``).join(', ');
-  const skillFileName = (env.SKILL_BRANCH || '').trim() ? copyBranchSkill(skill, root) : `.agents/skills/${skill}/SKILL.md`;
-  return fill(fs.readFileSync(path.join(TEMPLATES, 'session.md'), 'utf8'), { skill, skill_file: skillFileName, files, out });
+  const branch = (env.SKILL_BRANCH || '').trim();
+  if (branch) copyBranchSkill(skill, branch, root);
+  const skillDir = branch ? BRANCH_SKILL_DIR : `.agents/skills/${skill}`;
+  return fill(fs.readFileSync(path.join(TEMPLATES, 'session.md'), 'utf8'), { skill, skill_dir: skillDir, files, out });
 }
 
 const readJson = (file) => {
@@ -281,7 +305,7 @@ const sessionModel = (stats, meta) => modelName(mainModel(stats) || meta.llm);
 function findingsReadable(output) {
   if (output === null || FAILED_LINE.test(output)) return false;
   const shown = cut(output);
-  const heading = /^## Findings[ \t]*$/m.exec(shown);
+  const heading = FINDINGS_HEADING.exec(shown);
   if (!heading) return false;
   return Buffer.byteLength(output, 'utf8') <= PART_BYTES || /^## /m.test(shown.slice(heading.index + heading[0].length));
 }
@@ -543,10 +567,11 @@ if (require.main === module) {
     const matrix = () => (process.env.MATRIX ? JSON.parse(process.env.MATRIX) : []);
     if (command === '--plan') process.stdout.write(planLines(process.env));
     else if (command === '--prompt' && arg) process.stdout.write(sessionPrompt(process.env, arg));
+    else if (command === '--salvage' && arg) salvageFindings(arg);
     else if (command === '--figures' && arg) process.stdout.write(figures(sessionsIn(arg, matrix())));
     else if (command === '--compare' && arg) process.stdout.write(comparePrompt(sessionsIn(arg, matrix()), process.env.SKILL));
     else if (command === '--report' && arg && replyFile) process.stdout.write(figures(sessionsIn(arg, matrix()), readText(replyFile) ?? ''));
-    else throw new CannotRun('usage: benchmark.js --plan | --prompt OUT | --figures DIR | --compare DIR | --report DIR REPLY');
+    else throw new CannotRun('usage: benchmark.js --plan | --prompt OUT | --salvage OUT | --figures DIR | --compare DIR | --report DIR REPLY');
   } catch (e) {
     if (!(e instanceof CannotRun)) throw e;
     process.stderr.write(`benchmark.js: ${e.message}\n`);
@@ -554,4 +579,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { BRANCH_SKILL_DIR, plan, planLines, sessionPrompt, sessionsIn, figures, comparePrompt, findingsOf, findingsReadable, stepsNotFollowed, failingSuites, suiteCommands, averageText, modelName, sessionModel, RUNS_EACH, PART_BYTES };
+module.exports = { BRANCH_SKILL_DIR, plan, planLines, sessionPrompt, salvageFindings, sessionsIn, figures, comparePrompt, findingsOf, findingsReadable, stepsNotFollowed, failingSuites, suiteCommands, averageText, modelName, sessionModel, RUNS_EACH, PART_BYTES };

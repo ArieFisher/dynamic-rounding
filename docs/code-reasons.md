@@ -434,9 +434,14 @@ Usage, from the repository root:
   benchmark.js --prompt OUT
     Prints the session prompt for SKILL and FILES, with OUT as its output
     folder. With SKILL_BRANCH set, it first copies the skill's folder from
-    FETCH_HEAD, which the workflow fetched from that branch, to
-    BRANCH_SKILL_DIR, and the prompt names that copy; fails when FETCH_HEAD
-    holds no SKILL.md for the skill.
+    that branch to BRANCH_SKILL_DIR, and the prompt names that copy; fails
+    when the branch holds no SKILL.md for the skill.
+  benchmark.js --salvage OUT
+    For a session that stopped before its output file held a findings
+    section: writes the findings lines the skill left in the files at the
+    top of docs/private/ under that heading, at the top of OUT/output.md.
+    Changes nothing when the output file holds the heading or no such file
+    holds a findings line.
   benchmark.js --figures DIR
   benchmark.js --compare DIR
   benchmark.js --report DIR REPLY

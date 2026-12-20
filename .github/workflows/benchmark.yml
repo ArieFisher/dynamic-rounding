@@ -85,12 +85,12 @@ jobs:
   # Each session job reads the sprint-session environment, which serves only
   # runs on main. A session with a skill branch runs that branch's copy of
   # the skill under that environment's key, so the person who starts the
-  # benchmark names only a branch they trust. Only the run step of its own agent and the check step
-  # receive that agent's key; the check step reads it to compare it with the
-  # files to publish. The later steps run the copy of the agent session
-  # script the prepare step takes before the session starts. The job stops
-  # at 180 minutes; the run steps stop at 165, so a session that runs long
-  # still records and uploads what it wrote.
+  # benchmark names only a branch they trust. Only the run step of its own
+  # agent and the check step receive that agent's key; the check step reads
+  # it to compare it with the files to publish. The later steps run the
+  # copy of the agent session script the prepare step takes before the
+  # session starts. The job stops at 180 minutes; the run steps stop at 165,
+  # so a session that runs long still records and uploads what it wrote.
   session:
     needs: plan
     runs-on: ubuntu-latest
@@ -128,7 +128,6 @@ jobs:
           OUT="$RUNNER_TEMP/benchmark-out"
           echo "OUT=$OUT" >> "$GITHUB_ENV"
           mkdir -p "$OUT"
-          [ -z "$SKILL_BRANCH" ] || git fetch --no-tags --depth=1 origin "refs/heads/$SKILL_BRANCH"
           node scripts/benchmark.js --prompt "$OUT" > "$RUNNER_TEMP/prompt.md"
           bash "$RUNNER_TEMP/agent-session.sh" author "$OWNER"
 
@@ -158,8 +157,12 @@ jobs:
       # The upload holds the files listed here alone: the session's main
       # thread, its figures, its changes against main, the exit status of
       # each test suite on those changes, and the session's record from the
-      # matrix, written after the session ends. The suites run after the diff,
-      # so a file a suite writes stays out of it. Each suite stops at 60
+      # matrix, written after the session ends. For a session that stopped
+      # before its output file held its findings, the salvage command first
+      # adds the findings lines the skill left in its git-ignored files, so a
+      # session that ran out of turns or usage keeps them. The suites run
+      # after the diff, so a file a suite writes stays out of it. Each suite
+      # stops at 60
       # seconds, and all of them together at 180, and a suite stopped or left
       # unrun at either limit records exit status 124. The slowest suite took
       # 12 seconds on main on 2026-12-16, so the limits leave room for a slower
@@ -171,6 +174,7 @@ jobs:
           SUITES: ${{ needs.plan.outputs.suites }}
         run: |
           printf '%s\n' "$SESSION" > "$OUT/meta.json"
+          node scripts/benchmark.js --salvage "$OUT"
           bash "$RUNNER_TEMP/agent-session.sh" record "$OUT/session-stats.json"
           cp "$RUNNER_TEMP/session-output.txt" "$OUT/" 2>/dev/null || true
           git add --all --intent-to-add

@@ -14,7 +14,7 @@ const childProcess = require('child_process');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { BRANCH_SKILL_DIR, plan, planLines, sessionPrompt, sessionsIn, figures, comparePrompt, findingsOf, findingsReadable, stepsNotFollowed, failingSuites, suiteCommands, averageText, modelName, sessionModel, RUNS_EACH, PART_BYTES } = require('./benchmark.js');
+const { BRANCH_SKILL_DIR, plan, planLines, sessionPrompt, salvageFindings, sessionsIn, figures, comparePrompt, findingsOf, findingsReadable, stepsNotFollowed, failingSuites, suiteCommands, averageText, modelName, sessionModel, RUNS_EACH, PART_BYTES } = require('./benchmark.js');
 const { CannotRun } = require('./sprint-plan.js');
 const { TURN_CAP, agentRow } = require('./sprint-controller.js');
 
@@ -114,7 +114,8 @@ const prompt = sessionPrompt({ SKILL: 'refactor', FILES: 'a.js b.js' }, '/tmp/ou
 expectEqual('session prompt: the skill, the files, and the output file filled in',
   [prompt.includes('read `.agents/skills/refactor/SKILL.md`'), prompt.includes('`a.js`, `b.js`'), prompt.includes('/tmp/out/output.md'), prompt.includes('{{')], [true, true, true, false]);
 
-// A repository whose FETCH_HEAD holds a commit of the given files.
+// A repository whose remote-tracking ref for branch chore/thin holds a commit
+// of the given files.
 const git = (cwd, ...args) => childProcess.spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { cwd, encoding: 'utf8' });
 function fetchedRepository(files) {
   const source = fs.mkdtempSync(path.join(os.tmpdir(), 'benchmark-branch-'));
@@ -127,21 +128,47 @@ function fetchedRepository(files) {
   git(source, 'add', '.');
   git(source, 'commit', '-q', '-m', 'skill');
   git(target, 'init', '-q');
-  git(target, 'fetch', '-q', source, 'HEAD');
+  git(target, 'fetch', '-q', source, '+HEAD:refs/remotes/origin/chore/thin');
   return { target, cleanup: () => [source, target].forEach((d) => fs.rmSync(d, { recursive: true })) };
 }
-const withSkill = fetchedRepository({ '.agents/skills/refactor/SKILL.md': 'branch skill', '.agents/skills/refactor/part.md': 'part', '.agents/skills/other/SKILL.md': 'other' });
+const withSkill = fetchedRepository({ '.agents/skills/refactor/SKILL.md': 'branch skill', '.agents/skills/refactor/notes/a part.md': 'part', '.agents/skills/other/SKILL.md': 'other' });
 fs.mkdirSync(path.join(withSkill.target, BRANCH_SKILL_DIR), { recursive: true });
 fs.writeFileSync(path.join(withSkill.target, BRANCH_SKILL_DIR, 'stale.md'), 'stale');
 const branchPrompt = sessionPrompt({ SKILL: 'refactor', FILES: 'a.js', SKILL_BRANCH: 'chore/thin' }, '/tmp/out', withSkill.target);
 const copied = (file) => fs.existsSync(path.join(withSkill.target, BRANCH_SKILL_DIR, file)) && fs.readFileSync(path.join(withSkill.target, BRANCH_SKILL_DIR, file), 'utf8');
-expectEqual('session prompt with a skill branch: names the copy, which holds the fetched skill folder alone',
-  [branchPrompt.includes(`read \`${BRANCH_SKILL_DIR}/SKILL.md\``), copied('SKILL.md'), copied('part.md'), copied('stale.md'), branchPrompt.includes('{{')], [true, 'branch skill', 'part', false, false]);
+expectEqual('session prompt with a skill branch: names the copy, which holds the skill folder of the branch alone, a file name with a space included',
+  [branchPrompt.includes(`read \`${BRANCH_SKILL_DIR}/SKILL.md\``), copied('SKILL.md'), copied('notes/a part.md'), copied('stale.md'), branchPrompt.includes('{{')], [true, 'branch skill', 'part', false, false]);
 withSkill.cleanup();
 const noSkill = fetchedRepository({ '.agents/skills/other/SKILL.md': 'other' });
 expectEqual('session prompt with a skill branch that holds no SKILL.md for the skill: cannot run',
   outcome(() => sessionPrompt({ SKILL: 'refactor', FILES: 'a.js', SKILL_BRANCH: 'chore/thin' }, '/tmp/out', noSkill.target)), 'cannot run');
 noSkill.cleanup();
+
+// ## Findings a stopped session left
+// Each row: the output file or null for none, the files under docs/private/,
+// and the output file after the salvage, or null for none.
+const SALVAGE_CASES = [
+  ['output with no findings heading: the left findings lines on top, sorted by file, other lines and folders left out',
+    'Commit abc\n', { 'b.md': 'x.js:1 one [B]\n', 'a.md': 'title\nx.js:2 two [A]\n', 'benchmark-skill/SKILL.md': 'y [A]\n' },
+    '## Findings\n\nx.js:2 two [A]\nx.js:1 one [B]\n\nCommit abc\n'],
+  ['no output file: one made with the findings', null, { 'a.md': 'x.js:2 two [A]\n' }, '## Findings\n\nx.js:2 two [A]\n\n'],
+  ['output with a findings heading: unchanged', '## Findings\n\nNone.\n', { 'a.md': 'x.js:2 two [A]\n' }, '## Findings\n\nNone.\n'],
+  ['no findings line left: no output file made', null, { 'a.md': 'title\n' }, null],
+];
+for (const [name, output, files, expected] of SALVAGE_CASES) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'benchmark-salvage-'));
+  const out = path.join(root, 'out');
+  fs.mkdirSync(out);
+  if (output !== null) fs.writeFileSync(path.join(out, 'output.md'), output);
+  for (const [file, text] of Object.entries(files)) {
+    fs.mkdirSync(path.dirname(path.join(root, 'docs', 'private', file)), { recursive: true });
+    fs.writeFileSync(path.join(root, 'docs', 'private', file), text);
+  }
+  salvageFindings(out, root);
+  const outputFile = path.join(out, 'output.md');
+  expectEqual(name, fs.existsSync(outputFile) ? fs.readFileSync(outputFile, 'utf8') : null, expected);
+  fs.rmSync(root, { recursive: true });
+}
 
 // ## Counts line in an output file
 // Each row: the output file, and its counts.
