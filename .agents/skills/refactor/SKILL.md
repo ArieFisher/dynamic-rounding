@@ -89,8 +89,8 @@ Two cleanups meet the list's "Every caller works unchanged" condition. Each is G
 
 - Make each Group A cleanup in the findings file, one at a time.
 - If a cleanup raises a question you did not expect, answer it yourself when the answer is trivial or one option is clearly better for a reason you can give in one sentence. Otherwise, revert that cleanup.
-- After each cleanup, run the test suites that cover the changed files. If one fails, revert the cleanup.
-- After each cleanup that passes, stage its changes. To revert a failed cleanup, discard its unstaged changes and delete each untracked file made for it.
+- After each cleanup, run `node scripts/build-sheets.js`, which rewrites the generated libraries when the cleanup changed one of their sources. Then run the test suites that cover the changed files. If one fails, revert the cleanup.
+- After each cleanup that passes, stage its changes, the files the build rewrote included. To revert a failed cleanup, discard its unstaged changes and delete each untracked file made for it.
 - For every cleanup, also follow the two search rules under "Documents track behavior" in `AGENTS.md`.
 - After a cleanup changes a comment, wrap the comment to the line width of the comments around it. After it changes a pointed comment, run `node scripts/comment-pointers.js` and stage the file it writes.
 - When a cleanup changes text that another line points to, such as a test group heading a comment names, update the pointer in the same cleanup, in any file.
@@ -118,7 +118,7 @@ The orchestrator agent then, whether the reviewer returned APPROVE or BLOCK:
 - Makes every Group A finding, in any file, by the rules section 2 sets for a cleanup. A smaller change that removes the same problem counts as making it. It leaves unmade a finding that it can show false in one sentence, or that the reviewer marked as one that can stay, and holds each for the report in step 5 with that reason. In a later round, it gives the reviewer each finding left unmade with its reason, so the reviewer does not return it.
 - Files a `[follow-up]` issue for each defect on main, as bucket 3 of "Review findings" in `AGENTS.md` says.
 - Holds each Group B finding for the report in step 5, and acts on none of them.
-- Runs the suites that cover the changed files, and reverts the cleanup behind any fix that fails a suite. It then commits the round's fixes, reverts, and Group A changes as one `refactor:` follow-up commit for the file, staging only the files they changed. When the branch then holds the same tree as the commit before the file's action commit, it resets the branch to that commit.
+- Runs `node scripts/build-sheets.js` as section 2 says, then the suites that cover the changed files, and reverts the cleanup behind any fix that fails a suite. It then commits the round's fixes, reverts, and Group A changes as one `refactor:` follow-up commit for the file, staging only the files they changed. When the branch then holds the same tree as the commit before the file's action commit, it resets the branch to that commit.
 - In `full` mode, after a follow-up commit, sends it to the same reviewer. Each review runs at most three rounds, because each round of fixes outside the diff can surface new findings. After the third round, it reverts every cleanup that still has a defect, commits the reverts, and holds the Group A findings it did not make for the report in step 5.
 - In `vocab-comments` mode, each review runs one round, because fixes to text alone rarely lead to new findings. The orchestrator agent reverts each cleanup that has a defect instead of fixing it. It makes the review's Group A findings with no second round; the check subagent in section 4 reads those edits.
 
@@ -131,4 +131,4 @@ Give it the bullets below, word for word, with the kinds and the mark from the l
 - Read the branch's full diff against main. Look only for text that is now false or that disagrees with text in another changed file: comments, test names, test group headings, and the living documents "Documents track behavior" in `AGENTS.md` lists.
 - Edit no files. Return each finding with its location, its kind, and its mark, as section 3 names the kinds and the mark.
 
-The orchestrator agent acts on each finding as section 3 says, for one round, in every mode: it runs the suites, then commits the changes as one `refactor:` commit.
+The orchestrator agent acts on each finding as section 3 says, for one round, in every mode: it runs the Sheets build and the suites, then commits the changes as one `refactor:` commit.
