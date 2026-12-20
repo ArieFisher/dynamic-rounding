@@ -158,23 +158,24 @@ jobs:
       # thread, its figures, its changes against main, the exit status of
       # each test suite on those changes, and the session's record from the
       # matrix, written after the session ends. For a session that stopped
-      # before its output file held its findings, the salvage command first
-      # adds the findings lines the skill left in its git-ignored files, so a
-      # session that ran out of turns or usage keeps them. The suites run
-      # after the diff, so a file a suite writes stays out of it. Each suite
-      # stops at 60
-      # seconds, and all of them together at 180, and a suite stopped or left
-      # unrun at either limit records exit status 124. The slowest suite took
-      # 12 seconds on main on 2026-12-16, so the limits leave room for a slower
-      # runner; the total keeps a session whose run step reached its 165
-      # minutes inside the job's 180, so its files still upload.
+      # before its output file held its findings, the salvage command adds the
+      # findings lines the skill left in its git-ignored files, so a session
+      # that ran out of turns or usage keeps them. It runs last, from the
+      # session's own copy of the script, which the session may have broken,
+      # so its failure leaves a warning and every other file still uploads.
+      # The suites run after the diff, so a file a suite writes stays out of
+      # it. Each suite stops at 60 seconds, and all of them together at 180,
+      # and a suite stopped or left unrun at either limit records exit status
+      # 124. The slowest suite took 12 seconds on main on 2026-12-16, so the
+      # limits leave room for a slower runner; the total keeps a session whose
+      # run step reached its 165 minutes inside the job's 180, so its files
+      # still upload.
       - name: Record the session's figures, changes, and suite results
         if: ${{ !cancelled() }}
         env:
           SUITES: ${{ needs.plan.outputs.suites }}
         run: |
           printf '%s\n' "$SESSION" > "$OUT/meta.json"
-          node scripts/benchmark.js --salvage "$OUT"
           bash "$RUNNER_TEMP/agent-session.sh" record "$OUT/session-stats.json"
           cp "$RUNNER_TEMP/session-output.txt" "$OUT/" 2>/dev/null || true
           git add --all --intent-to-add
@@ -187,6 +188,7 @@ jobs:
             else timeout "$((left < 60 ? left : 60))" bash -c "$suite" > /dev/null 2>&1 < /dev/null || status=$?; fi
             jq -nc --arg suite "$suite" --argjson exit "$status" '{suite: $suite, exit: $exit}'
           done < <(jq -r '.[]' <<< "$SUITES") | jq -s . > "$OUT/suites.json"
+          node scripts/benchmark.js --salvage "$OUT" || echo "::warning::The salvage command failed."
 
       - name: Check the session's files
         id: check
