@@ -1,0 +1,614 @@
+diff --git a/chrome-extension/app/bus.js b/chrome-extension/app/bus.js
+index ee2f617c..112e1e15 100644
+--- a/chrome-extension/app/bus.js
++++ b/chrome-extension/app/bus.js
+@@ -148,7 +148,7 @@ const DR_BUS = (function () {
+   const MAX_PUBLISH_DEPTH = 20;
+   let publishDepth = 0;
+ 
+-  function withDepthGuard(action, topic, deliver) {
++  function withDepthGuard(action, topic, run) {
+     publishDepth++;
+     try {
+       if (publishDepth > MAX_PUBLISH_DEPTH) {
+@@ -157,14 +157,15 @@ const DR_BUS = (function () {
+           ' while ' + action + ' "' + topic + '" — likely an unguarded reentrant publish cycle'
+         );
+       }
+-      deliver();
++      run();
+     } finally {
+       publishDepth--;
+     }
+   }
+ 
+-  // One Chrome send. onAnswer, when given, receives the responder's answer, or
+-  // undefined when nothing answered or nothing could be sent.
++  // One Chrome call. onAnswer, when given, receives the call's result (a
++  // responder's answer, or the tabs a query found), or undefined when nothing
++  // answered or nothing could be sent.
+   function sendThenAnswer(send, onAnswer) {
+     try {
+       send((answer) => {
+@@ -189,6 +190,10 @@ const DR_BUS = (function () {
+     sendThenAnswer((answered) => chrome.runtime.sendMessage(message, answered), onAnswer);
+   }
+ 
++  function hasRuntime() {
++    return typeof chrome !== 'undefined' && !!chrome.runtime;
++  }
++
+   function hasTabCarrier() {
+     return !!chrome.tabs && typeof chrome.tabs.sendMessage === 'function' &&
+       typeof chrome.tabs.query === 'function';
+@@ -238,7 +243,7 @@ const DR_BUS = (function () {
+     withDepthGuard('publishing', topic, () => {
+       deliverLocally(topic, payload, null);
+       const route = TOPICS[topic].route;
+-      if (!route || typeof chrome === 'undefined' || !chrome.runtime) return;
++      if (!route || !hasRuntime()) return;
+       CARRIERS[route](topic, payload, opts, null);
+     });
+   }
+@@ -280,7 +285,7 @@ const DR_BUS = (function () {
+   function request(topic, payload, callback, opts) {
+     assertKnownTopic(topic);
+     assertRequestFamily(topic, 'request');
+-    if (typeof chrome === 'undefined' || !chrome.runtime) {
++    if (!hasRuntime()) {
+       callback(undefined);
+     } else {
+       CARRIERS[TOPICS[topic].route](topic, payload, opts, callback);
+@@ -289,7 +294,7 @@ const DR_BUS = (function () {
+ 
+   // The one Chrome message listener in each context. No other file registers
+   // one.
+-  if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.onMessage &&
++  if (hasRuntime() && chrome.runtime.onMessage &&
+       typeof chrome.runtime.onMessage.addListener === 'function') {
+     chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+       const decoded = decodeMessage(message);
+diff --git a/chrome-extension/app/model.js b/chrome-extension/app/model.js
+index 73bfe64c..0d0b26c1 100644
+--- a/chrome-extension/app/model.js
++++ b/chrome-extension/app/model.js
+@@ -6,8 +6,10 @@
+  *
+  * The fields are closed over, so a caller reads them through the getters and
+  * changes them only through the setters below. A publishing setter updates
+- * its field, then publishes the whole new value through DR_BUS. The model
+- * holds no DOM logic and calls no chrome API.
++ * its field, then publishes a notice through DR_BUS. The settings notice and
++ * state:errorRecorded carry the whole new value; the active-table notices and
++ * the lens metrics notice carry none. The model holds no DOM logic and calls
++ * no chrome API.
+  */
+ 
+ const DR_MODEL = (function () {
+@@ -19,8 +21,7 @@ const DR_MODEL = (function () {
+   // A redraw read stores the figures without publishing, because its answer
+   // already carries them. A re-apply pass stores them and publishes the lens
+   // metrics notice when they changed, because no settings notice follows a
+-  // pass. The record is plain-value data, so the notice can cross to the
+-  // extension's pages.
++  // pass.
+   let activeLensMetrics = null;
+ 
+   function copyLensMetrics(metrics) {
+@@ -55,7 +56,6 @@ const DR_MODEL = (function () {
+   // One active-table notice for each kind of change; the active-table notice
+   // row in docs/vocabulary.md holds when the controller passes each. A switch
+   // to the same element still publishes, because its registry entry is new.
+-  // With no change, the setter publishes nothing.
+   const ACTIVE_TABLE_NOTICES = {
+     activated: 'state:tableActivated',
+     switched: 'state:tableSwitched',
+@@ -63,8 +63,8 @@ const DR_MODEL = (function () {
+   };
+ 
+   function setActiveTable(table, change) {
+-    // The figures belong to the active table alone, so a switch drops the
+-    // previous table's.
++    // The figures belong to the active table alone, so a change of active
++    // table drops the previous table's.
+     if (table !== activeTable) activeLensMetrics = null;
+     activeTable = table;
+     if (change) DR_BUS.publish(ACTIVE_TABLE_NOTICES[change], {});
+@@ -181,8 +181,8 @@ const DR_MODEL = (function () {
+   // sidebar's apply, 'page' for every other writer) and a copy of the stored
+   // settings.
+   //
+-  // The one place the shipped defaults fill in on a write. settings may hold
+-  // only some keys: a key it leaves out keeps its stored value.
++  // settings may hold only some keys: a key it leaves out keeps its stored
++  // value, or takes the shipped default when the table holds no settings yet.
+   function setTableSettings(table, settings, source) {
+     const stored = Object.assign(getTableSettings(table), settings);
+     _ensureEntry(table).settings = stored;
+diff --git a/chrome-extension/content.js b/chrome-extension/content.js
+index 0e339af5..10e3549d 100644
+--- a/chrome-extension/content.js
++++ b/chrome-extension/content.js
+@@ -187,8 +187,9 @@ DR_BUS.respond('request:activeTable', () => {
+   const settings = DR_MODEL.getTableSettings(active);
+   if (!active) return { settings, samples: null, maxMag: null, lensMetrics: null };
+   const answer = Object.assign({ settings }, extractPreviewSamples(active));
+-  // The answer already carries the lens metrics, so the responder stores them
+-  // without publishing the lens metrics notice.
++  // The responder stores the lens metrics without publishing the lens metrics
++  // notice; the comment over activeLensMetrics in app/model.js holds the
++  // reason.
+   DR_MODEL.setActiveLensMetrics(answer.lensMetrics);
+   return answer;
+ });
+@@ -955,10 +956,9 @@ function runReapplyPass(table) {
+   if (result.ms > DR_DETECTION_SETTINGS.passTargetMs) {
+     DR_LOG.debug(DR_LOG.formatRow('re-apply pass', { ms: result.ms }));
+   }
+-  // A re-apply pass sends no settings notice, so the model publishes the lens
+-  // metrics notice, and the sidebar sends a redraw read on it. The model
+-  // publishes only when the figures changed, and the observer collapses a
+-  // burst into this one pass.
++  // The model publishes the lens metrics notice when the figures changed; the
++  // comment over activeLensMetrics in app/model.js holds the reason. The
++  // observer collapses a burst into this one pass.
+   if (wasActive) {
+     const stretches = numberStretches(result.cells);
+     DR_MODEL.setActiveLensMetrics(
+diff --git a/chrome-extension/core/identifiers.js b/chrome-extension/core/identifiers.js
+index 620d5be2..2d4a7786 100644
+--- a/chrome-extension/core/identifiers.js
++++ b/chrome-extension/core/identifiers.js
+@@ -16,7 +16,7 @@
+  * cells.
+  *
+  * The classification ladder (core/ladder.js) reads the result through
+- * getAddressRanges, matchIdentifierShape, and getIdentifierMaskedRanges, and
++ * findIdentifiers, matchIdentifierShape, and getIdentifierMaskedRanges, and
+  * sets the order of those calls: see classifyCell there.
+  *
+  * Some identifiers count only when they fill the cell, because inside a
+@@ -267,14 +267,14 @@ const IDENTIFIER_SHAPES = [
+  * whether it fills the cell, and whether it counts inside a cell with words.
+  * Identifiers from different shapes may overlap.
+  */
+-function findIdentifiers(text, digitsSpanPieces = false, shapes = IDENTIFIER_SHAPES) {
++function findIdentifiers(text, digitsSpanPieces = false) {
+   if (typeof text !== 'string') return [];
+   // A text in the group shape, split by whitespace, is a quantity, so no
+   // identifier fills it: a ten- or thirteen-digit value written
+   // "1 234 567 890" never reads as an ISBN.
+   const quantity = GROUPED_DIGITS_QUANTITY_RE.test(text);
+   const identifiers = [];
+-  for (const shape of shapes) {
++  for (const shape of IDENTIFIER_SHAPES) {
+     const matches = shape.span ? Array.from(text.matchAll(shape.span)) : [];
+     const runs = shape.groupOfNumber && matches.length > 0 ? numberRunSpans(text) : [];
+     // A shape's identifiers and the number runs both stand in text order and
+@@ -306,15 +306,8 @@ function matchIdentifierShape(text, digitsSpanPieces = false) {
+   return identifier ? identifier.name : null;
+ }
+ 
+-const ADDRESS_SHAPES = IDENTIFIER_SHAPES.filter((shape) => shape.name === 'address');
+-
+-// The {start, end} of every address in text, read from that one shape alone:
+-// see classifyCell.
+-function getAddressRanges(text) {
+-  return findIdentifiers(text, false, ADDRESS_SHAPES).map(({ start, end }) => ({ start, end }));
+-}
+-
+-// The masked ranges of every identifier that counts inside a cell with words.
+-function getIdentifierMaskedRanges(text) {
+-  return findIdentifiers(text).filter((identifier) => identifier.inText).map(({ start, end }) => ({ start, end }));
++// The masked ranges of every identifier, from findIdentifiers, that counts
++// inside a cell with words.
++function getIdentifierMaskedRanges(identifiers) {
++  return identifiers.filter((identifier) => identifier.inText).map(({ start, end }) => ({ start, end }));
+ }
+diff --git a/chrome-extension/core/ladder.js b/chrome-extension/core/ladder.js
+index e6ff19d9..1f018503 100644
+--- a/chrome-extension/core/ladder.js
++++ b/chrome-extension/core/ladder.js
+@@ -16,7 +16,7 @@
+  * cell holds a superscript; the superscript spans in the classified text
+  * (getSuperscriptRanges); and whether the cell's digits sit in more than one
+  * text piece (from the piece layout). The bare names the ladder calls come
+- * from the core folder's number files, loaded ahead of this file.
++ * from the core folder files loaded ahead of this file.
+  */
+ 
+ // A quoted cell stays as written: the quotes mark the text as a direct quote,
+@@ -118,15 +118,15 @@ function dateTimeStretches({ isoPairs, dates, times }, options) {
+  * The cell's masked ranges, with the spans of its dates and times: one list,
+  * so a new kind of text whose numbers stay as written is one more source
+  * here, and classifyCell holds every number that overlaps an entry. The
+- * identifier reader reads the text without its superscripts (see
++ * identifiers come from the text without its superscripts (see
+  * classifyCell).
+  */
+-function maskedRanges(text, textWithoutSuperscripts, superscriptRanges, markupRanges, dateTimeSpans) {
++function maskedRanges(text, textWithoutSuperscripts, identifiers, superscriptRanges, markupRanges, dateTimeSpans) {
+   return [
+     ...markupRanges,
+     ...dateTimeSpans,
+     ...getQuoteMaskedRanges(text),
+-    ...getIdentifierMaskedRanges(textWithoutSuperscripts).map((r) => ({ ...r, isIdentifier: true })),
++    ...getIdentifierMaskedRanges(identifiers).map((r) => ({ ...r, isIdentifier: true })),
+     ...superscriptRanges,
+     ...getEraYearMaskedRanges(text),
+     ...getMonthDayMaskedRanges(textWithoutSuperscripts, dateTimeSpans),
+@@ -138,7 +138,7 @@ function maskedRanges(text, textWithoutSuperscripts, superscriptRanges, markupRa
+  * whole-cell shapes first. A cell that is one number (a pure cell, a
+  * bracketed number, or a unit number) gives one match over its digits alone,
+  * so the write-back leaves a sign, a bracket, a currency sign, a percent
+- * sign, a suffix, or a currency code where the page put it.
++ * sign, a magnitude suffix, or a currency code where the page put it.
+  */
+ function readNumberCell({ text, hasSuperscript, digitsSpanPieces }) {
+   // In a cell with a superscript, the classified text holds the base and
+@@ -222,10 +222,11 @@ function classifyCell(input, options) {
+   // ("https://example.com/2020-07-21/post"), and a changed date or time breaks
+   // the address, so the dates and times inside one are held like those inside
+   // a link. Its numbers stay as written through the identifier masked ranges.
+-  const addressRanges = getAddressRanges(textWithoutSuperscripts);
++  const identifiers = findIdentifiers(textWithoutSuperscripts);
++  const addressRanges = identifiers.filter((identifier) => identifier.name === 'address');
+   const read = readDatesAndTimesHoldingRanges(textWithoutSuperscripts, [...markupRanges, ...addressRanges]);
+   const dateTimeSpans = valuesRead(read);
+-  const masked = maskedRanges(text, textWithoutSuperscripts, superscriptRanges, markupRanges, dateTimeSpans);
++  const masked = maskedRanges(text, textWithoutSuperscripts, identifiers, superscriptRanges, markupRanges, dateTimeSpans);
+   const numbers = dateTimeSpans.length > 0
+     ? extractNumbersInText(text)
+     : readNumberCell({ text, hasSuperscript, digitsSpanPieces });
+diff --git a/chrome-extension/lib/dr-number/index.js b/chrome-extension/lib/dr-number/index.js
+index f68655b7..0cf054f9 100644
+--- a/chrome-extension/lib/dr-number/index.js
++++ b/chrome-extension/lib/dr-number/index.js
+@@ -76,7 +76,6 @@ const DR_NUMBER = {
+   matchIdentifierShape,
+   getIdentifierMaskedRanges,
+   findIdentifiers,
+-  getAddressRanges,
+ 
+   // metrics.js
+   roundingError,
+diff --git a/chrome-extension/tests/bus-tests.js b/chrome-extension/tests/bus-tests.js
+index cad75b11..9ed4fd74 100644
+--- a/chrome-extension/tests/bus-tests.js
++++ b/chrome-extension/tests/bus-tests.js
+@@ -605,10 +605,11 @@
+ // carrier, so one context publishing a crossing intent it also subscribes to
+ // would run its own handler on the way out. No such topic pairs that way
+ // today, and this fails at the commit if one starts to. Request topics stay
+-// out of the scan: request() sends only to a tab, never to its own context,
+-// and publish() throws on a request topic. State-change topics stay out too:
+-// the model publishes a state change, and every view redraws from it,
+-// including a view in the model's own context, such as the table pillbox view.
++// out of the scan: request() sends only on its topic's carrier, never to its
++// own context, and publish() throws on a request topic. State-change topics
++// stay out too: the model publishes a state change, and every view redraws
++// from it, including a view in the model's own context, such as the table
++// pillbox view.
+ (function noContextPublishesWhatItSubscribes() {
+   // Keyed by context, not by file: the content script's context loads
+   // table-pillbox-view.js and app/model.js into the same scope as content.js, so a
+diff --git a/chrome-extension/tests/controller-tests.js b/chrome-extension/tests/controller-tests.js
+index c0215785..d5d187b5 100644
+--- a/chrome-extension/tests/controller-tests.js
++++ b/chrome-extension/tests/controller-tests.js
+@@ -178,7 +178,7 @@
+     /^const DR_MODEL\b/m.test(modelSrc), true);
+ 
+   // --- (a) discipline: DR_BUS.TOPICS enumerates every topic with a family,
+-  // and no topic falls outside the two families. ---
++  // and no topic falls outside the three families. ---
+   // The third family, request: a topic whose one responder returns an
+   // answer to the publisher.
+   const KNOWN_FAMILIES = ['intent', 'state-change', 'request'];
+@@ -251,7 +251,7 @@
+     topics['request:applySettings'].route, 'tab');
+ 
+   // Publishing to an unregistered topic is rejected rather than silently
+-  // dropped, so the registry stays authoritative rather than aspirational.
++  // dropped, so the topic list stays authoritative rather than aspirational.
+   let unknownTopicThrew = null;
+   try {
+     DR_BUS.publish('not:a:real:topic', {});
+@@ -273,7 +273,7 @@
+   }
+ 
+   // --- (c) reconnect: closing and reopening the sidebar must pull the
+-  // model's current snapshot, not depend on a state-change message the
++  // model's current state, not depend on a state-change message the
+   // sidebar could have missed while it was gone (the bus keeps no history). ---
+   const savedActive = DR_MODEL.getActiveTable();
+   try {
+@@ -382,7 +382,7 @@
+ // other key, and publishes the whole new value, and getTableSettings reads
+ // back a copy.
+ // ---------------------------------------------------------------------------
+-(function appModelSettings_storeTableSettings() {
++(function appModelSettings_aPartialWriteFillsTheDefaultsAndReadsBackACopy() {
+   const table = { tagName: 'TABLE' };
+   eq('DR_MODEL.getTableSettings: a table with no settings reads as the shipped defaults',
+     DR_MODEL.getTableSettings(table), Object.assign({}, DR_DEFAULTS));
+@@ -850,7 +850,7 @@
+ // empty registry entry. No cell original, table settings, or frozen max
+ // magnitude from before the removal survives. The same element reference
+ // comes back, as a virtualized grid recycling a detached node does. ---
+-(function registrySprint_reregisterAfterUnregisterGetsFreshEntry() {
++(function registry_aTableReAddedAfterRemovalStartsWithAnEmptyEntry() {
+   const table = { tagName: 'TABLE' }; // identity is all that matters here
+   const cell = { tagName: 'TD' };
+ 
+diff --git a/chrome-extension/tests/ladder-tests.js b/chrome-extension/tests/ladder-tests.js
+index 4256dd3b..24f065f7 100644
+--- a/chrome-extension/tests/ladder-tests.js
++++ b/chrome-extension/tests/ladder-tests.js
+@@ -414,10 +414,10 @@ const IDENTIFIER_SPAN_NEAR_MISSES = [
+     footnotedNumbers('416-555-12341 about 1,613,245 units', [{ start: 12, end: 13 }]),
+     ['1,613,245']);
+   eq('identifier shape inside text: "Call 416-555-1234 or sales@example.com" holds a masked range over the phone number and one over the email address',
+-    getIdentifierMaskedRanges('Call 416-555-1234 or sales@example.com'),
++    getIdentifierMaskedRanges(findIdentifiers('Call 416-555-1234 or sales@example.com')),
+     [{ start: 5, end: 17 }, { start: 21, end: 38 }]);
+   eq('identifier shape inside text: "About 1,613,245 people" holds no masked range',
+-    getIdentifierMaskedRanges('About 1,613,245 people'), []);
++    getIdentifierMaskedRanges(findIdentifiers('About 1,613,245 people')), []);
+ })();
+ 
+ // A digit run with a leading zero is an identifier in any cell where no letter
+diff --git a/chrome-extension/tests/number-tests.js b/chrome-extension/tests/number-tests.js
+index d1dd3b4b..2eb881be 100644
+--- a/chrome-extension/tests/number-tests.js
++++ b/chrome-extension/tests/number-tests.js
+@@ -1515,7 +1515,7 @@ for (const [input, granularity, expected, covers] of ISO_DATE_TIME_CASES) {
+     ' a.co:80/'.repeat(20000),
+   ];
+   const started = Date.now();
+-  for (const text of texts) getIdentifierMaskedRanges(text);
++  for (const text of texts) getIdentifierMaskedRanges(findIdentifiers(text));
+   eq('identifier shape inside text: fourteen texts of at least 100,000 characters scan in under a second',
+     Date.now() - started < 1000, true);
+   const wholeCellStarted = Date.now();
+@@ -1528,10 +1528,10 @@ for (const [input, granularity, expected, covers] of ISO_DATE_TIME_CASES) {
+ 
+ (function leadingZeroRuns_inALongCell() {
+   eq('identifier shape inside text: "a 1,034 b 007 c 1 034 567 d 0012 " three times keeps each "007" and "0012"',
+-    getIdentifierMaskedRanges('a 1,034 b 007 c 1 034 567 d 0012 '.repeat(3)),
++    getIdentifierMaskedRanges(findIdentifiers('a 1,034 b 007 c 1 034 567 d 0012 '.repeat(3))),
+     [0, 33, 66].flatMap((at) => [{ start: at + 10, end: at + 13 }, { start: at + 28, end: at + 32 }]));
+   eq('identifier shape inside text: a cell of 9,000 dates holds 18,000 leading-zero runs',
+-    getIdentifierMaskedRanges('2021-06-03 '.repeat(9000)).length, 18000);
++    getIdentifierMaskedRanges(findIdentifiers('2021-06-03 '.repeat(9000))).length, 18000);
+ })();
+ 
+ // --- The search for leading-zero runs takes time in step with the cell's length ---
+@@ -1539,7 +1539,7 @@ for (const [input, granularity, expected, covers] of ISO_DATE_TIME_CASES) {
+ (function leadingZeroRuns_scanTime() {
+   const text = '2021-06-03 '.repeat(9000);
+   const started = Date.now();
+-  getIdentifierMaskedRanges(text);
++  getIdentifierMaskedRanges(findIdentifiers(text));
+   eq('identifier shape inside text: a 99,000-character cell of 9,000 dates scans in under a second',
+     Date.now() - started < 1000, true);
+ })();
+diff --git a/claude-code-plugin/hooks/library.js b/claude-code-plugin/hooks/library.js
+index 80c2efef..845850cf 100644
+--- a/claude-code-plugin/hooks/library.js
++++ b/claude-code-plugin/hooks/library.js
+@@ -1220,7 +1220,7 @@ const withNumberMarks = (formatted) => {
+  * cells.
+  *
+  * The classification ladder (core/ladder.js) reads the result through
+- * getAddressRanges, matchIdentifierShape, and getIdentifierMaskedRanges, and
++ * findIdentifiers, matchIdentifierShape, and getIdentifierMaskedRanges, and
+  * sets the order of those calls: see classifyCell there.
+  *
+  * Some identifiers count only when they fill the cell, because inside a
+@@ -1471,14 +1471,14 @@ const IDENTIFIER_SHAPES = [
+  * whether it fills the cell, and whether it counts inside a cell with words.
+  * Identifiers from different shapes may overlap.
+  */
+-function findIdentifiers(text, digitsSpanPieces = false, shapes = IDENTIFIER_SHAPES) {
++function findIdentifiers(text, digitsSpanPieces = false) {
+   if (typeof text !== 'string') return [];
+   // A text in the group shape, split by whitespace, is a quantity, so no
+   // identifier fills it: a ten- or thirteen-digit value written
+   // "1 234 567 890" never reads as an ISBN.
+   const quantity = GROUPED_DIGITS_QUANTITY_RE.test(text);
+   const identifiers = [];
+-  for (const shape of shapes) {
++  for (const shape of IDENTIFIER_SHAPES) {
+     const matches = shape.span ? Array.from(text.matchAll(shape.span)) : [];
+     const runs = shape.groupOfNumber && matches.length > 0 ? numberRunSpans(text) : [];
+     // A shape's identifiers and the number runs both stand in text order and
+@@ -1510,17 +1510,10 @@ function matchIdentifierShape(text, digitsSpanPieces = false) {
+   return identifier ? identifier.name : null;
+ }
+ 
+-const ADDRESS_SHAPES = IDENTIFIER_SHAPES.filter((shape) => shape.name === 'address');
+-
+-// The {start, end} of every address in text, read from that one shape alone:
+-// see classifyCell.
+-function getAddressRanges(text) {
+-  return findIdentifiers(text, false, ADDRESS_SHAPES).map(({ start, end }) => ({ start, end }));
+-}
+-
+-// The masked ranges of every identifier that counts inside a cell with words.
+-function getIdentifierMaskedRanges(text) {
+-  return findIdentifiers(text).filter((identifier) => identifier.inText).map(({ start, end }) => ({ start, end }));
++// The masked ranges of every identifier, from findIdentifiers, that counts
++// inside a cell with words.
++function getIdentifierMaskedRanges(identifiers) {
++  return identifiers.filter((identifier) => identifier.inText).map(({ start, end }) => ({ start, end }));
+ }
+ 
+ // ---- chrome-extension/core/ladder.js ----
+@@ -1543,7 +1536,7 @@ function getIdentifierMaskedRanges(text) {
+  * cell holds a superscript; the superscript spans in the classified text
+  * (getSuperscriptRanges); and whether the cell's digits sit in more than one
+  * text piece (from the piece layout). The bare names the ladder calls come
+- * from the core folder's number files, loaded ahead of this file.
++ * from the core folder files loaded ahead of this file.
+  */
+ 
+ // A quoted cell stays as written: the quotes mark the text as a direct quote,
+@@ -1645,15 +1638,15 @@ function dateTimeStretches({ isoPairs, dates, times }, options) {
+  * The cell's masked ranges, with the spans of its dates and times: one list,
+  * so a new kind of text whose numbers stay as written is one more source
+  * here, and classifyCell holds every number that overlaps an entry. The
+- * identifier reader reads the text without its superscripts (see
++ * identifiers come from the text without its superscripts (see
+  * classifyCell).
+  */
+-function maskedRanges(text, textWithoutSuperscripts, superscriptRanges, markupRanges, dateTimeSpans) {
++function maskedRanges(text, textWithoutSuperscripts, identifiers, superscriptRanges, markupRanges, dateTimeSpans) {
+   return [
+     ...markupRanges,
+     ...dateTimeSpans,
+     ...getQuoteMaskedRanges(text),
+-    ...getIdentifierMaskedRanges(textWithoutSuperscripts).map((r) => ({ ...r, isIdentifier: true })),
++    ...getIdentifierMaskedRanges(identifiers).map((r) => ({ ...r, isIdentifier: true })),
+     ...superscriptRanges,
+     ...getEraYearMaskedRanges(text),
+     ...getMonthDayMaskedRanges(textWithoutSuperscripts, dateTimeSpans),
+@@ -1665,7 +1658,7 @@ function maskedRanges(text, textWithoutSuperscripts, superscriptRanges, markupRa
+  * whole-cell shapes first. A cell that is one number (a pure cell, a
+  * bracketed number, or a unit number) gives one match over its digits alone,
+  * so the write-back leaves a sign, a bracket, a currency sign, a percent
+- * sign, a suffix, or a currency code where the page put it.
++ * sign, a magnitude suffix, or a currency code where the page put it.
+  */
+ function readNumberCell({ text, hasSuperscript, digitsSpanPieces }) {
+   // In a cell with a superscript, the classified text holds the base and
+@@ -1749,10 +1742,11 @@ function classifyCell(input, options) {
+   // ("https://example.com/2020-07-21/post"), and a changed date or time breaks
+   // the address, so the dates and times inside one are held like those inside
+   // a link. Its numbers stay as written through the identifier masked ranges.
+-  const addressRanges = getAddressRanges(textWithoutSuperscripts);
++  const identifiers = findIdentifiers(textWithoutSuperscripts);
++  const addressRanges = identifiers.filter((identifier) => identifier.name === 'address');
+   const read = readDatesAndTimesHoldingRanges(textWithoutSuperscripts, [...markupRanges, ...addressRanges]);
+   const dateTimeSpans = valuesRead(read);
+-  const masked = maskedRanges(text, textWithoutSuperscripts, superscriptRanges, markupRanges, dateTimeSpans);
++  const masked = maskedRanges(text, textWithoutSuperscripts, identifiers, superscriptRanges, markupRanges, dateTimeSpans);
+   const numbers = dateTimeSpans.length > 0
+     ? extractNumbersInText(text)
+     : readNumberCell({ text, hasSuperscript, digitsSpanPieces });
+diff --git a/docs/vocabulary.md b/docs/vocabulary.md
+index 3a646e37..0287e0f0 100644
+--- a/docs/vocabulary.md
++++ b/docs/vocabulary.md
+@@ -224,7 +224,7 @@ Figures that describe what one lens does to one dataset. Each one is computed fr
+ | state-change topic | A topic carrying what changed in the application model or in a table on the page. | | | `state:errorRecorded` is a state-change topic. | |
+ | settings notice | The state-change topic the application model publishes after every write of a table's table settings. | Its payload holds the writer's source ('sidebar' or 'page') and the table's whole settings. On every notice the sidebar sends a redraw read, and it writes the read's settings to its controls only on a notice with the source 'page'. The table pillbox view redraws from every settings notice. | | After a table pillbox press, the application model publishes a settings notice with the source 'page'. | |
+ | active-table notice | One of the three state-change topics the application model publishes when a table becomes active, stays active after a right-click, or stops being active: `state:tableActivated`, `state:tableSwitched`, and `state:activeTableDiscarded`. | The model's setter of the active table publishes each one, from the kind of change the activate intent holds: `state:tableActivated` on a right-click on a table, the active table included; `state:tableSwitched` on a press on a table that is not active, and on a fresh registration after a shape change of the active table or the pressed table; `state:activeTableDiscarded` when the active table's registry entry is discarded. On each one the sidebar sends a redraw read. On `state:tableActivated` it also flashes, and on `state:tableSwitched` it writes a debug row. | | After a right-click on the active table, the model publishes an active-table notice. | |
+-| lens metrics notice | The state-change topic `state:lensMetricsChanged`, which the application model publishes when a re-apply pass changes the active table's lens metrics. | Its payload is empty. The sidebar sends a redraw read on it, so the lens preview and the lens metrics draw from one answer. A redraw read publishes none, because its answer already carries the figures. | | After the page rewrites a value in the active table, the model publishes a lens metrics notice. | |
++| lens metrics notice | The state-change topic `state:lensMetricsChanged`, which the application model publishes when a re-apply pass changes the active table's lens metrics. | Its payload is empty. The sidebar sends a redraw read on it, so the lens preview and the lens metrics draw from one answer. A redraw read publishes none. | | After the page rewrites a value in the active table, the model publishes a lens metrics notice. | |
+ | redraw read | The one request the sidebar sends to redraw itself, on `request:activeTable`. | The content script runs the shape check on the active table, then answers its table settings, lens preview samples, max magnitude, and lens metrics in one call; with no active table it answers the shipped defaults. The sidebar sends one on opening, on each activation or table switch, on every settings notice and every lens metrics notice, and when the active table's registry entry is discarded. | | On a table switch, the sidebar sends a redraw read and draws every control from its answer. | |
+ | plain-value | Data made only of text, numbers, booleans, and plain lists and objects — no live page elements, no functions. | | | A cell's text and position are plain-value data. | |
+ | snapshot | A plain-value copy of a table and its metadata:<br>- each cell's text, position, and role<br>- the table's kind and its row and column counts.<br><br>It holds one moment and never updates. | | | | |
+diff --git a/js/round_dynamic.js b/js/round_dynamic.js
+index 1ea2b54c..6730bfc0 100644
+--- a/js/round_dynamic.js
++++ b/js/round_dynamic.js
+@@ -1226,7 +1226,7 @@ const withNumberMarks = (formatted) => {
+  * cells.
+  *
+  * The classification ladder (core/ladder.js) reads the result through
+- * getAddressRanges, matchIdentifierShape, and getIdentifierMaskedRanges, and
++ * findIdentifiers, matchIdentifierShape, and getIdentifierMaskedRanges, and
+  * sets the order of those calls: see classifyCell there.
+  *
+  * Some identifiers count only when they fill the cell, because inside a
+@@ -1477,14 +1477,14 @@ const IDENTIFIER_SHAPES = [
+  * whether it fills the cell, and whether it counts inside a cell with words.
+  * Identifiers from different shapes may overlap.
+  */
+-function findIdentifiers(text, digitsSpanPieces = false, shapes = IDENTIFIER_SHAPES) {
++function findIdentifiers(text, digitsSpanPieces = false) {
+   if (typeof text !== 'string') return [];
+   // A text in the group shape, split by whitespace, is a quantity, so no
+   // identifier fills it: a ten- or thirteen-digit value written
+   // "1 234 567 890" never reads as an ISBN.
+   const quantity = GROUPED_DIGITS_QUANTITY_RE.test(text);
+   const identifiers = [];
+-  for (const shape of shapes) {
++  for (const shape of IDENTIFIER_SHAPES) {
+     const matches = shape.span ? Array.from(text.matchAll(shape.span)) : [];
+     const runs = shape.groupOfNumber && matches.length > 0 ? numberRunSpans(text) : [];
+     // A shape's identifiers and the number runs both stand in text order and
+@@ -1516,17 +1516,10 @@ function matchIdentifierShape(text, digitsSpanPieces = false) {
+   return identifier ? identifier.name : null;
+ }
+ 
+-const ADDRESS_SHAPES = IDENTIFIER_SHAPES.filter((shape) => shape.name === 'address');
+-
+-// The {start, end} of every address in text, read from that one shape alone:
+-// see classifyCell.
+-function getAddressRanges(text) {
+-  return findIdentifiers(text, false, ADDRESS_SHAPES).map(({ start, end }) => ({ start, end }));
+-}
+-
+-// The masked ranges of every identifier that counts inside a cell with words.
+-function getIdentifierMaskedRanges(text) {
+-  return findIdentifiers(text).filter((identifier) => identifier.inText).map(({ start, end }) => ({ start, end }));
++// The masked ranges of every identifier, from findIdentifiers, that counts
++// inside a cell with words.
++function getIdentifierMaskedRanges(identifiers) {
++  return identifiers.filter((identifier) => identifier.inText).map(({ start, end }) => ({ start, end }));
+ }
+ 
+ // ---- chrome-extension/core/ladder.js ----
+@@ -1549,7 +1542,7 @@ function getIdentifierMaskedRanges(text) {
+  * cell holds a superscript; the superscript spans in the classified text
+  * (getSuperscriptRanges); and whether the cell's digits sit in more than one
+  * text piece (from the piece layout). The bare names the ladder calls come
+- * from the core folder's number files, loaded ahead of this file.
++ * from the core folder files loaded ahead of this file.
+  */
+ 
+ // A quoted cell stays as written: the quotes mark the text as a direct quote,
+@@ -1651,15 +1644,15 @@ function dateTimeStretches({ isoPairs, dates, times }, options) {
+  * The cell's masked ranges, with the spans of its dates and times: one list,
+  * so a new kind of text whose numbers stay as written is one more source
+  * here, and classifyCell holds every number that overlaps an entry. The
+- * identifier reader reads the text without its superscripts (see
++ * identifiers come from the text without its superscripts (see
+  * classifyCell).
+  */
+-function maskedRanges(text, textWithoutSuperscripts, superscriptRanges, markupRanges, dateTimeSpans) {
++function maskedRanges(text, textWithoutSuperscripts, identifiers, superscriptRanges, markupRanges, dateTimeSpans) {
+   return [
+     ...markupRanges,
+     ...dateTimeSpans,
+     ...getQuoteMaskedRanges(text),
+-    ...getIdentifierMaskedRanges(textWithoutSuperscripts).map((r) => ({ ...r, isIdentifier: true })),
++    ...getIdentifierMaskedRanges(identifiers).map((r) => ({ ...r, isIdentifier: true })),
+     ...superscriptRanges,
+     ...getEraYearMaskedRanges(text),
+     ...getMonthDayMaskedRanges(textWithoutSuperscripts, dateTimeSpans),
+@@ -1671,7 +1664,7 @@ function maskedRanges(text, textWithoutSuperscripts, superscriptRanges, markupRa
+  * whole-cell shapes first. A cell that is one number (a pure cell, a
+  * bracketed number, or a unit number) gives one match over its digits alone,
+  * so the write-back leaves a sign, a bracket, a currency sign, a percent
+- * sign, a suffix, or a currency code where the page put it.
++ * sign, a magnitude suffix, or a currency code where the page put it.
+  */
+ function readNumberCell({ text, hasSuperscript, digitsSpanPieces }) {
+   // In a cell with a superscript, the classified text holds the base and
+@@ -1755,10 +1748,11 @@ function classifyCell(input, options) {
+   // ("https://example.com/2020-07-21/post"), and a changed date or time breaks
+   // the address, so the dates and times inside one are held like those inside
+   // a link. Its numbers stay as written through the identifier masked ranges.
+-  const addressRanges = getAddressRanges(textWithoutSuperscripts);
++  const identifiers = findIdentifiers(textWithoutSuperscripts);
++  const addressRanges = identifiers.filter((identifier) => identifier.name === 'address');
+   const read = readDatesAndTimesHoldingRanges(textWithoutSuperscripts, [...markupRanges, ...addressRanges]);
+   const dateTimeSpans = valuesRead(read);
+-  const masked = maskedRanges(text, textWithoutSuperscripts, superscriptRanges, markupRanges, dateTimeSpans);
++  const masked = maskedRanges(text, textWithoutSuperscripts, identifiers, superscriptRanges, markupRanges, dateTimeSpans);
+   const numbers = dateTimeSpans.length > 0
+     ? extractNumbersInText(text)
+     : readNumberCell({ text, hasSuperscript, digitsSpanPieces });
