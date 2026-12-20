@@ -89,7 +89,7 @@ Two cleanups meet the list's "Every caller works unchanged" condition. Each is G
 
 - Make each Group A cleanup in the findings file, one at a time.
 - If a cleanup raises a question you did not expect, answer it yourself when the answer is trivial or one option is clearly better for a reason you can give in one sentence. Otherwise, revert that cleanup.
-- After each cleanup, run `node scripts/build-sheets.js`, which rewrites the generated libraries when the cleanup changed one of their sources. Then run the test suites that cover the changed files. If one fails, revert the cleanup.
+- After each cleanup, run `node scripts/build-sheets.js`, which rewrites the generated libraries when the cleanup changed one of their sources. Then run the test suites that cover the changed files. If the build or a suite fails, revert the cleanup.
 - After each cleanup that passes, stage its changes, the files the build rewrote included. To revert a failed cleanup, discard its unstaged changes and delete each untracked file made for it.
 - For every cleanup, also follow the two search rules under "Documents track behavior" in `AGENTS.md`.
 - After a cleanup changes a comment, wrap the comment to the line width of the comments around it. After it changes a pointed comment, run `node scripts/comment-pointers.js` and stage the file it writes.
