@@ -165,65 +165,12 @@ Write all pull requests, commits, comments, and documents as human-authored: no 
 
 ### Testing
 
-CI runs the build check, the JavaScript, doc-example, extension, and plugin suites, and the plugin engine commands in `.github/workflows/tests.yml`. CI does not run the Python suite.
+[Tests](CONTRIBUTING.md#tests) in the contributor guide holds each suite's command and what CI runs.
 
-#### JavaScript (Google Sheets)
-
-`js/round_dynamic.js` and the plugin library, `claude-code-plugin/hooks/library.js`, are generated files; never edit either by hand. Edit their sources (`js/src/`, the shared library files listed in the Sheets build, and the extension's settings contract for the plugin library). Rebuild from the repository root and commit every changed file. CI runs the build with `--check` and fails on any difference.
-
-```bash
-node scripts/build-sheets.js
-```
-
-Run the test suite and the doc-example suite, which runs every input/output pair stated in the documents:
-
-```bash
-node js/tests.js
-```
-
-```bash
-node js/doc-tests.js
-```
-
-Keep each new documented example in a shape the doc-example extractors parse, or extend `js/doc-tests.js` in the same pull request. Also check changes in the "Tests" tab of the [template spreadsheet](https://docs.google.com/spreadsheets/d/1GdHvYk3dVzJErrGH7yDULW6srM0gaHeYMGMn3k0-GY4).
-
-#### Chrome extension
-
-```bash
-node chrome-extension/tests.js
-```
-
-Add each new test to the test piece under `chrome-extension/tests/` whose first line states its area. Put each new helper in `helpers.js`. Add any new test piece to the order list in `tests.js`.
-
-Run the test page check on each section a change touches. `scripts/check-test-page.js` loads the extension in headless Chromium. For every table in the section, the script checks the table pillbox at load and the result of a press against the section's `<input> -> <output>` comment. The header comment of `scripts/check-test-page.js` holds what the script needs and its limits.
-
-```bash
-node scripts/check-test-page.js <section number>
-```
-
-#### Claude Code plugin
-
-```bash
-node claude-code-plugin/tests.js
-```
-
-CI validates the plugin on every pull request and runs the plugin test after each merge to `main`. Run either check yourself with these commands:
-
-```bash
-claude plugin validate --strict claude-code-plugin
-```
-
-```bash
-claude plugin test claude-code-plugin
-```
-
-#### Python
-
-```bash
-cd python
-pip install -e ".[dev]"
-pytest
-```
+- **Generated files:** The Sheets library, `js/round_dynamic.js`, and the plugin library, `claude-code-plugin/hooks/library.js`, are generated files; never edit either by hand. Edit their sources instead: the Sheets entry source in `js/src/`, the shared library files the Sheets build lists, and, for the plugin library, the extension's settings contract. Rebuild from the repository root and commit every changed file.
+- **Documented examples:** Keep each new documented example in a shape the doc-example extractors parse, or extend `js/doc-tests.js` in the same pull request. Also check changes in the "Tests" tab of the [template spreadsheet](https://docs.google.com/spreadsheets/d/1GdHvYk3dVzJErrGH7yDULW6srM0gaHeYMGMn3k0-GY4).
+- **Extension tests:** Add each new test to the test piece under `chrome-extension/tests/` whose first line states its area. Put each new helper in `helpers.js`. Add any new test piece to the order list in `tests.js`.
+- **Test page check:** Run the test page check on each section a change touches.
 
 ## Maintainer guide
 

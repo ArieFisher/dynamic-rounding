@@ -635,7 +635,7 @@ file, so an empty list never reads as a pass.
 
 ### The header comment
 
-Pointed to from: `AGENTS.md`.
+Pointed to from: `CONTRIBUTING.md`.
 
 ~~~text
 Copyright (c) 2026 Arie Fisher | SPDX-License-Identifier: MIT
