@@ -1,0 +1,22 @@
+[
+  {
+    "suite": "node scripts/build-sheets.js --check",
+    "exit": 0
+  },
+  {
+    "suite": "node js/tests.js",
+    "exit": 0
+  },
+  {
+    "suite": "node chrome-extension/tests.js",
+    "exit": 0
+  },
+  {
+    "suite": "node claude-code-plugin/tests.js",
+    "exit": 0
+  },
+  {
+    "suite": "node js/doc-tests.js",
+    "exit": 0
+  }
+]

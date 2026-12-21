@@ -1,0 +1,112 @@
+diff --git a/chrome-extension/app/model.js b/chrome-extension/app/model.js
+index 73bfe64c..aaa13a0d 100644
+--- a/chrome-extension/app/model.js
++++ b/chrome-extension/app/model.js
+@@ -6,7 +6,7 @@
+  *
+  * The fields are closed over, so a caller reads them through the getters and
+  * changes them only through the setters below. A publishing setter updates
+- * its field, then publishes the whole new value through DR_BUS. The model
++ * its field, then publishes its state-change topic through DR_BUS. The model
+  * holds no DOM logic and calls no chrome API.
+  */
+ 
+@@ -19,8 +19,8 @@ const DR_MODEL = (function () {
+   // A redraw read stores the figures without publishing, because its answer
+   // already carries them. A re-apply pass stores them and publishes the lens
+   // metrics notice when they changed, because no settings notice follows a
+-  // pass. The record is plain-value data, so the notice can cross to the
+-  // extension's pages.
++  // pass. The record is plain-value data, so the redraw read's answer can
++  // cross to the extension's pages.
+   let activeLensMetrics = null;
+ 
+   function copyLensMetrics(metrics) {
+@@ -134,8 +134,8 @@ const DR_MODEL = (function () {
+     return entry;
+   }
+ 
+-  // Every setter below also calls _ensureEntry, so a table can have an entry
+-  // without registerTable ever running for it.
++  // Every setter below that stores a value calls _ensureEntry, so a table can
++  // have an entry without registerTable ever running for it.
+   function registerTable(table) {
+     _ensureEntry(table);
+   }
+diff --git a/chrome-extension/tests/controller-tests.js b/chrome-extension/tests/controller-tests.js
+index c0215785..5835769c 100644
+--- a/chrome-extension/tests/controller-tests.js
++++ b/chrome-extension/tests/controller-tests.js
+@@ -266,7 +266,7 @@
+   try {
+     const fakeTable = { __fake: 'table-A' };
+     DR_BUS.publish('intent:activateTable', { table: fakeTable });
+-    eq('intent:activateTable: publishing the intent updates DR_MODEL.getActiveTable()',
++    eq('intent:activateTable: publishing the intent makes the table active',
+       DR_MODEL.getActiveTable(), fakeTable);
+   } finally {
+     DR_MODEL.setActiveTable(originalActive);
+@@ -384,7 +384,7 @@
+ // ---------------------------------------------------------------------------
+ (function appModelSettings_storeTableSettings() {
+   const table = { tagName: 'TABLE' };
+-  eq('DR_MODEL.getTableSettings: a table with no settings reads as the shipped defaults',
++  eq('settings read: a table with no stored settings reads as the shipped defaults',
+     DR_MODEL.getTableSettings(table), Object.assign({}, DR_DEFAULTS));
+ 
+   let stateChangePayload = 'NOT_CALLED';
+@@ -396,17 +396,17 @@
+   } finally {
+     unsubscribe();
+   }
+-  eq('DR_MODEL.setTableSettings: getTableSettings reflects the new value',
++  eq('settings write: a table reads back the value a write stored',
+     DR_MODEL.getTableSettings(table).offsetTop, 0.25);
+-  eq('DR_MODEL.setTableSettings: the stored settings carry the shipped defaults for every key not written',
++  eq('settings write: the stored settings carry the shipped defaults for every key not written',
+     DR_MODEL.getTableSettings(table).simplifyDates, DR_DEFAULTS.simplifyDates);
+-  eq('DR_MODEL.setTableSettings: the settings notice carries the whole stored settings, not only the written keys',
++  eq('settings notice: the notice carries the whole stored settings, not only the written keys',
+     stateChangePayload && stateChangePayload.settings,
+     Object.assign({}, DR_DEFAULTS, { offsetTop: 0.25, rangeExpr: 'A1:C9' }));
+ 
+   const read = DR_MODEL.getTableSettings(table);
+   read.offsetTop = 999;
+-  eq('DR_MODEL.getTableSettings: mutating the settings it returns does not affect the application model',
++  eq('settings read: mutating the settings it returns does not affect the application model',
+     DR_MODEL.getTableSettings(table).offsetTop, 0.25);
+   DR_MODEL.unregisterTable(table);
+ })();
+@@ -415,11 +415,11 @@
+   const table = { tagName: 'TABLE' };
+   DR_MODEL.setTableSettings(table, { offsetTop: 0.25 }, 'page');
+   DR_MODEL.setTableSettings(table, { rangeExpr: 'A1:C9' }, 'page');
+-  eq('DR_MODEL.setTableSettings: a second partial write keeps the first write\'s key',
++  eq('settings write: a second partial write keeps the first write\'s key',
+     DR_MODEL.getTableSettings(table).offsetTop, 0.25);
+-  eq('DR_MODEL.setTableSettings: a second partial write stores its own key',
++  eq('settings write: a second partial write stores its own key',
+     DR_MODEL.getTableSettings(table).rangeExpr, 'A1:C9');
+-  eq('DR_MODEL.setTableSettings: a key neither write holds keeps the shipped default',
++  eq('settings write: a key neither write holds keeps the shipped default',
+     DR_MODEL.getTableSettings(table).simplifyDates, DR_DEFAULTS.simplifyDates);
+   DR_MODEL.unregisterTable(table);
+ })();
+@@ -892,7 +892,7 @@
+     DR_MODEL.getTableFingerprint(table), null);
+ 
+   DR_MODEL.registerTable(table);
+-  eq('fingerprint registry: registerTable on its own records no fingerprint',
++  eq('fingerprint registry: a newly registered table holds no fingerprint',
+     DR_MODEL.getTableFingerprint(table), null);
+ 
+   const recorded = { columnCount: 3, headerTexts: ['Region', 'Q1', 'Q2'] };
+@@ -903,7 +903,7 @@
+     JSON.parse(JSON.stringify(DR_MODEL.getTableFingerprint(table))), recorded);
+ 
+   DR_MODEL.unregisterTable(table);
+-  eq('fingerprint registry: unregisterTable drops the fingerprint with the entry',
++  eq('fingerprint registry: an unregistered table holds no fingerprint',
+     DR_MODEL.getTableFingerprint(table), null);
+ 
+   DR_MODEL.registerTable(table);

@@ -1,0 +1,79 @@
+[subagent] find chrome-extension/app/model.js
+Read `.agents/skills/refactor/SKILL.md` and follow the section named "1. Find subagent".
+
+Mode: full
+Input file: chrome-extension/app/model.js
+Findings file path: docs/private/asx-20261221-chrome-extension-app-model.js.md
+
+Follow the section exactly: read the input file in full, edit no files, write findings to the findings file path, and return the Group A and Group B counts and nothing else.
+
+[subagent] action chrome-extension/app/model.js
+Read `.agents/skills/refactor/SKILL.md` and follow the section named "2. Action subagent".
+
+Mode: full
+Input file: chrome-extension/app/model.js
+Findings file path: docs/private/asx-20261221-chrome-extension-app-model.js.md
+
+Follow the section exactly: make each Group A cleanup in the findings file, run the build and covering test suites, stage passing cleanups, make one `refactor:` commit if anything changed, write the `## Judgement calls` heading at the end of the findings file, and return the count of Group A cleanups made, the findings file's Group B count, and the commit identifier or `none`, and nothing else.
+
+[subagent] review chrome-extension/app/model.js
+You are the review subagent. Do not read `docs/private/`.
+
+Mode: full
+Branch name: refactor/asx-20261221
+File's commit: c7b32f4becdffa4887c5d48dc9bcba8c76be6a9d (chrome-extension/app/model.js)
+
+A cleanup is Group A only when it meets every condition of the "needs no decision" list under "Test a plan for simplicity" in `AGENTS.md`. Otherwise it is Group B, a decision for the product manager.
+
+The "needs no decision" list from `AGENTS.md`:
+
+A cleanup belongs on a "needs no decision" list only when all four hold:
+
+1. **Nothing visible changes:** captures, debug rows, and failure paths included.
+2. **No state or logic moves between layers:** between the view, the controller, and the model, and no part changes which part it writes to.
+3. **No departure from `docs/design.md`:** fixing a sentence to match the code is allowed.
+4. **Every caller works unchanged:** no exported function loses an input or output, and code outside the repository, such as a Sheets formula or a Python script, calls each function as before.
+
+Two cleanups meet the list's "Every caller works unchanged" condition. Each is Group A when it also meets the other three:
+
+- A rename of a function that the same cleanup updates in every caller in the repository, a function in a shared library file included. The exception is a name a user types or imports: `ROUND_DYNAMIC`, and each name a README documents.
+- A new shared function in the core folder that replaces code written the same way in two or more callers.
+
+Review the file's commits, as `git show <commit>` prints each one, and test the claim that every change is Group A. In every mode, look for:
+- comments, test names, test group headings, or docs that are now false, or that break a rule under "Documents track behavior" in `AGENTS.md`
+- changed names, signatures, or return values whose callers were not all updated, including a caller outside the repository that the list's "Every caller works unchanged" condition names
+- In `full` mode, also look for:
+  - behavior changes on real page paths
+  - removed guards that a real caller still reaches
+- Run the test suites that cover the changed files.
+- Line wrap and whitespace alone are never a finding.
+- Edit no files. Return BLOCK when you find a defect in the branch's own changes, and APPROVE otherwise; a defect on main, a Group A finding, and a Group B finding do not force BLOCK. Return each finding with its location, its severity, and its kind: a defect in the branch's own changes, a defect on main (wrong behavior a user can hit today), Group A, or Group B. Mark each Group A finding whose lines can stay as they are.
+
+Run `node scripts/build-sheets.js` and `node chrome-extension/tests.js` as the test suites that cover the changed files.
+
+[subagent] check
+You are the check subagent. Do not read `docs/private/`.
+
+Mode: full
+Branch name: refactor/asx-20261221
+
+A cleanup is Group A only when it meets every condition of the "needs no decision" list under "Test a plan for simplicity" in `AGENTS.md`. Otherwise it is Group B, a decision for the product manager.
+
+The "needs no decision" list from `AGENTS.md`:
+
+A cleanup belongs on a "needs no decision" list only when all four hold:
+
+1. **Nothing visible changes:** captures, debug rows, and failure paths included.
+2. **No state or logic moves between layers:** between the view, the controller, and the model, and no part changes which part it writes to.
+3. **No departure from `docs/design.md`:** fixing a sentence to match the code is allowed.
+4. **Every caller works unchanged:** no exported function loses an input or output, and code outside the repository, such as a Sheets formula or a Python script, calls each function as before.
+
+Two cleanups meet the list's "Every caller works unchanged" condition. Each is Group A when it also meets the other three:
+
+- A rename of a function that the same cleanup updates in every caller in the repository, a function in a shared library file included. The exception is a name a user types or imports: `ROUND_DYNAMIC`, and each name a README documents.
+- A new shared function in the core folder that replaces code written the same way in two or more callers.
+
+Read the branch's full diff against main. Look only for text that is now false or that disagrees with text in another changed file: comments, test names, test group headings, and the living documents "Documents track behavior" in `AGENTS.md` lists.
+
+Edit no files. Return each finding with its location, its kind, and its mark, as section 3 names the kinds and the mark. The kinds are: a defect in the branch's own changes, a defect on main (wrong behavior a user can hit today), Group A, or Group B. The mark is: mark each Group A finding whose lines can stay as they are.
+

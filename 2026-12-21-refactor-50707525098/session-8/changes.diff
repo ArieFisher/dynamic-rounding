@@ -1,0 +1,82 @@
+diff --git a/chrome-extension/app/model.js b/chrome-extension/app/model.js
+index 73bfe64c..94a64961 100644
+--- a/chrome-extension/app/model.js
++++ b/chrome-extension/app/model.js
+@@ -6,7 +6,7 @@
+  *
+  * The fields are closed over, so a caller reads them through the getters and
+  * changes them only through the setters below. A publishing setter updates
+- * its field, then publishes the whole new value through DR_BUS. The model
++ * its field, then publishes its state-change topic through DR_BUS. The model
+  * holds no DOM logic and calls no chrome API.
+  */
+ 
+@@ -19,8 +19,7 @@ const DR_MODEL = (function () {
+   // A redraw read stores the figures without publishing, because its answer
+   // already carries them. A re-apply pass stores them and publishes the lens
+   // metrics notice when they changed, because no settings notice follows a
+-  // pass. The record is plain-value data, so the notice can cross to the
+-  // extension's pages.
++  // pass.
+   let activeLensMetrics = null;
+ 
+   function copyLensMetrics(metrics) {
+@@ -63,9 +62,9 @@ const DR_MODEL = (function () {
+   };
+ 
+   function setActiveTable(table, change) {
+-    // The figures belong to the active table alone, so a switch drops the
+-    // previous table's.
+-    if (table !== activeTable) activeLensMetrics = null;
++    // The figures belong to the active table alone, so a change of table or a
++    // switch to a new registry entry drops them.
++    if (table !== activeTable || change === 'switched') activeLensMetrics = null;
+     activeTable = table;
+     if (change) DR_BUS.publish(ACTIVE_TABLE_NOTICES[change], {});
+   }
+@@ -157,13 +156,11 @@ const DR_MODEL = (function () {
+   }
+ 
+   function getTableOriginal(table, cellEl) {
+-    const entry = tableRegistry.get(table);
+-    return entry ? entry.originals.get(cellEl) : undefined;
++    return tableRegistry.get(table)?.originals.get(cellEl);
+   }
+ 
+   function hasTableOriginal(table, cellEl) {
+-    const entry = tableRegistry.get(table);
+-    return !!entry && entry.originals.has(cellEl);
++    return !!tableRegistry.get(table)?.originals.has(cellEl);
+   }
+ 
+   function getTableOriginalText(table, cellEl) {
+@@ -172,8 +169,7 @@ const DR_MODEL = (function () {
+   }
+ 
+   function deleteTableOriginal(table, cellEl) {
+-    const entry = tableRegistry.get(table);
+-    if (entry) entry.originals.delete(cellEl);
++    tableRegistry.get(table)?.originals.delete(cellEl);
+   }
+ 
+   // Every write targets the active table. The settings notice crosses to the
+@@ -221,8 +217,7 @@ const DR_MODEL = (function () {
+   }
+ 
+   function getTableMaxMagnitude(table) {
+-    const entry = tableRegistry.get(table);
+-    return entry ? entry.maxMagnitude : null;
++    return tableRegistry.get(table)?.maxMagnitude ?? null;
+   }
+ 
+   function setTableFingerprint(table, fingerprint) {
+@@ -230,8 +225,7 @@ const DR_MODEL = (function () {
+   }
+ 
+   function getTableFingerprint(table) {
+-    const entry = tableRegistry.get(table);
+-    return entry ? entry.fingerprint : null;
++    return tableRegistry.get(table)?.fingerprint ?? null;
+   }
+ 
+   return {

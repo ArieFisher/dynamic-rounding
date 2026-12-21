@@ -1,0 +1,155 @@
+diff --git a/chrome-extension/app/model.js b/chrome-extension/app/model.js
+index 73bfe64c..2996c0bf 100644
+--- a/chrome-extension/app/model.js
++++ b/chrome-extension/app/model.js
+@@ -6,8 +6,9 @@
+  *
+  * The fields are closed over, so a caller reads them through the getters and
+  * changes them only through the setters below. A publishing setter updates
+- * its field, then publishes the whole new value through DR_BUS. The model
+- * holds no DOM logic and calls no chrome API.
++ * its field, then publishes through DR_BUS: setTableSettings and recordError
++ * carry the new value, and setActiveTable and setActiveLensMetrics publish an
++ * empty object. The model holds no DOM logic and calls no chrome API.
+  */
+ 
+ const DR_MODEL = (function () {
+@@ -15,12 +16,6 @@ const DR_MODEL = (function () {
+   let activeTable = null;
+ 
+   // --- The active table's lens metrics ---
+-  //
+-  // A redraw read stores the figures without publishing, because its answer
+-  // already carries them. A re-apply pass stores them and publishes the lens
+-  // metrics notice when they changed, because no settings notice follows a
+-  // pass. The record is plain-value data, so the notice can cross to the
+-  // extension's pages.
+   let activeLensMetrics = null;
+ 
+   function copyLensMetrics(metrics) {
+@@ -40,6 +35,12 @@ const DR_MODEL = (function () {
+     return copyLensMetrics(activeLensMetrics);
+   }
+ 
++  // A redraw read stores the figures without publishing, because its answer
++  // already carries them. A re-apply pass stores them and publishes the lens
++  // metrics notice when they changed, because no settings notice follows a
++  // pass. The metrics record is plain-value data, so the redraw read's answer
++  // can cross to the extension's pages.
++  // Documents point to this comment.
+   function setActiveLensMetrics(metrics, publishes) {
+     const changed = !sameLensMetrics(activeLensMetrics, metrics);
+     activeLensMetrics = copyLensMetrics(metrics);
+diff --git a/chrome-extension/content.js b/chrome-extension/content.js
+index 0e339af5..82afaf93 100644
+--- a/chrome-extension/content.js
++++ b/chrome-extension/content.js
+@@ -187,8 +187,8 @@ DR_BUS.respond('request:activeTable', () => {
+   const settings = DR_MODEL.getTableSettings(active);
+   if (!active) return { settings, samples: null, maxMag: null, lensMetrics: null };
+   const answer = Object.assign({ settings }, extractPreviewSamples(active));
+-  // The answer already carries the lens metrics, so the responder stores them
+-  // without publishing the lens metrics notice.
++  // The comment on setActiveLensMetrics in app/model.js holds the reason the
++  // redraw read stores the figures without publishing.
+   DR_MODEL.setActiveLensMetrics(answer.lensMetrics);
+   return answer;
+ });
+@@ -955,10 +955,9 @@ function runReapplyPass(table) {
+   if (result.ms > DR_DETECTION_SETTINGS.passTargetMs) {
+     DR_LOG.debug(DR_LOG.formatRow('re-apply pass', { ms: result.ms }));
+   }
+-  // A re-apply pass sends no settings notice, so the model publishes the lens
+-  // metrics notice, and the sidebar sends a redraw read on it. The model
+-  // publishes only when the figures changed, and the observer collapses a
+-  // burst into this one pass.
++  // A re-apply pass sends no settings notice; the comment on
++  // setActiveLensMetrics in app/model.js holds why the model publishes the lens
++  // metrics notice. The observer collapses a burst into this one pass.
+   if (wasActive) {
+     const stretches = numberStretches(result.cells);
+     DR_MODEL.setActiveLensMetrics(
+diff --git a/chrome-extension/sidebar.js b/chrome-extension/sidebar.js
+index 92d7d525..e64af08a 100644
+--- a/chrome-extension/sidebar.js
++++ b/chrome-extension/sidebar.js
+@@ -542,8 +542,8 @@ boundTab.subscribe('state:settingsChanged', ({ source }) => {
+   redrawFromActiveTable(source === 'sidebar');
+ });
+ 
+-// A re-apply pass changes the active table's dataset with no settings notice,
+-// so the lens metrics notice stands for it. The sidebar answers it with a
++// The comment on setActiveLensMetrics in app/model.js holds why a re-apply
++// pass publishes the lens metrics notice. The sidebar answers it with a
+ // redraw read, so the lens preview and the Lens metrics section draw from the
+ // same dataset.
+ boundTab.subscribe('state:lensMetricsChanged', () => {
+diff --git a/chrome-extension/tests/controller-tests.js b/chrome-extension/tests/controller-tests.js
+index c0215785..20800da2 100644
+--- a/chrome-extension/tests/controller-tests.js
++++ b/chrome-extension/tests/controller-tests.js
+@@ -2486,8 +2486,9 @@ const LENS_METRICS_GRID_AFTER = {
+ };
+ 
+ // A settings apply on an off table leaves the pass that writes nothing to the
+-// next redraw read, so the figures for the new lens arrive on the answer, and
+-// the lens metrics notice stays quiet: the answer already carries them.
++// next redraw read, so the figures for the new lens arrive on the answer. The
++// comment on setActiveLensMetrics in app/model.js holds why the lens metrics
++// notice stays quiet.
+ (function lensMetrics_offTableRedrawAnswersTheFiguresForTheNewLens() {
+   runPressFixture(({ sent }) => {
+     const table = makeTablePillboxTestTable([
+@@ -2571,10 +2572,10 @@ const LENS_METRICS_GRID_AFTER = {
+   });
+ })();
+ 
+-// A re-apply pass sends no settings notice, so the model publishes the lens
+-// metrics notice when the figures change. The observer collapses a burst into
+-// one pass, so a burst publishes once. The sidebar answers the notice with one
+-// redraw read, which stores the figures and publishes no second notice.
++// The observer collapses a burst into one pass, so a burst publishes once. The
++// comment on setActiveLensMetrics in app/model.js holds why the model publishes
++// the lens metrics notice and why the redraw read that answers it publishes no
++// second notice.
+ (function lensMetrics_aReapplyBurstPublishesOnceAndItsRedrawReadPublishesNone() {
+   let ctx;
+   try {
+diff --git a/docs/code-reasons.md b/docs/code-reasons.md
+index 2774b2b8..22c2891f 100644
+--- a/docs/code-reasons.md
++++ b/docs/code-reasons.md
+@@ -81,6 +81,20 @@ synchronously"). A thenable that fails answers undefined, and the
+ failure is thrown again so the browser still reports it.
+ ~~~
+ 
++## `chrome-extension/app/model.js`
++
++### The comment on `setActiveLensMetrics`
++
++Pointed to from: `docs/vocabulary.md`.
++
++~~~text
++A redraw read stores the figures without publishing, because its answer
++already carries them. A re-apply pass stores them and publishes the lens
++metrics notice when they changed, because no settings notice follows a
++pass. The metrics record is plain-value data, so the redraw read's answer
++can cross to the extension's pages.
++~~~
++
+ ## `chrome-extension/background.js`
+ 
+ ### The comment on `LOCAL_CONFIGURATION_FILE`
+diff --git a/docs/vocabulary.md b/docs/vocabulary.md
+index 4414bddb..3991a95f 100644
+--- a/docs/vocabulary.md
++++ b/docs/vocabulary.md
+@@ -224,7 +224,7 @@ Figures that describe what one lens does to one dataset. Each one is computed fr
+ | state-change topic | A topic carrying what changed in the application model or in a table on the page. | | | `state:errorRecorded` is a state-change topic. | |
+ | settings notice | The state-change topic the application model publishes after every write of a table's table settings. | Its payload holds the writer's source ('sidebar' or 'page') and the table's whole settings. On every notice the sidebar sends a redraw read, and it writes the read's settings to its controls only on a notice with the source 'page'. The table pillbox view redraws from every settings notice. | | After a table pillbox press, the application model publishes a settings notice with the source 'page'. | |
+ | active-table notice | One of the three state-change topics the application model publishes when a table becomes active, stays active after a right-click, or stops being active: `state:tableActivated`, `state:tableSwitched`, and `state:activeTableDiscarded`. | The model's setter of the active table publishes each one, from the kind of change the activate intent holds: `state:tableActivated` on a right-click on a table, the active table included; `state:tableSwitched` on a press on a table that is not active, and on a fresh registration after a shape change of the active table or the pressed table; `state:activeTableDiscarded` when the active table's registry entry is discarded. On each one the sidebar sends a redraw read. On `state:tableActivated` it also flashes, and on `state:tableSwitched` it writes a debug row. | | After a right-click on the active table, the model publishes an active-table notice. | |
+-| lens metrics notice | The state-change topic `state:lensMetricsChanged`, which the application model publishes when a re-apply pass changes the active table's lens metrics. | Its payload is empty. The sidebar sends a redraw read on it, so the lens preview and the lens metrics draw from one answer. A redraw read publishes none, because its answer already carries the figures. | | After the page rewrites a value in the active table, the model publishes a lens metrics notice. | |
++| lens metrics notice | The state-change topic `state:lensMetricsChanged`, which the application model publishes when a re-apply pass changes the active table's lens metrics. | Its payload is empty. The sidebar sends a redraw read on it, so the lens preview and the lens metrics draw from one answer. The comment on `setActiveLensMetrics` in `chrome-extension/app/model.js` holds the reasons a redraw read publishes none and a re-apply pass publishes the notice. | | After the page rewrites a value in the active table, the model publishes a lens metrics notice. | |
+ | redraw read | The one request the sidebar sends to redraw itself, on `request:activeTable`. | The content script runs the shape check on the active table, then answers its table settings, lens preview samples, max magnitude, and lens metrics in one call; with no active table it answers the shipped defaults. The sidebar sends one on opening, on each activation or table switch, on every settings notice and every lens metrics notice, and when the active table's registry entry is discarded. | | On a table switch, the sidebar sends a redraw read and draws every control from its answer. | |
+ | plain-value | Data made only of text, numbers, booleans, and plain lists and objects — no live page elements, no functions. | | | A cell's text and position are plain-value data. | |
+ | snapshot | A plain-value copy of a table and its metadata:<br>- each cell's text, position, and role<br>- the table's kind and its row and column counts.<br><br>It holds one moment and never updates. | | | | |

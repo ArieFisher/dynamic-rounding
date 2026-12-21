@@ -1,0 +1,475 @@
+diff --git a/chrome-extension/app/model.js b/chrome-extension/app/model.js
+index 73bfe64c..a95fee51 100644
+--- a/chrome-extension/app/model.js
++++ b/chrome-extension/app/model.js
+@@ -6,7 +6,7 @@
+  *
+  * The fields are closed over, so a caller reads them through the getters and
+  * changes them only through the setters below. A publishing setter updates
+- * its field, then publishes the whole new value through DR_BUS. The model
++ * its field, then publishes its state-change topic through DR_BUS. The model
+  * holds no DOM logic and calls no chrome API.
+  */
+ 
+@@ -15,12 +15,6 @@ const DR_MODEL = (function () {
+   let activeTable = null;
+ 
+   // --- The active table's lens metrics ---
+-  //
+-  // A redraw read stores the figures without publishing, because its answer
+-  // already carries them. A re-apply pass stores them and publishes the lens
+-  // metrics notice when they changed, because no settings notice follows a
+-  // pass. The record is plain-value data, so the notice can cross to the
+-  // extension's pages.
+   let activeLensMetrics = null;
+ 
+   function copyLensMetrics(metrics) {
+@@ -32,16 +26,18 @@ const DR_MODEL = (function () {
+     };
+   }
+ 
+-  function sameLensMetrics(a, b) {
+-    return JSON.stringify(a) === JSON.stringify(b);
+-  }
+-
+   function getActiveLensMetrics() {
+     return copyLensMetrics(activeLensMetrics);
+   }
+ 
++  // A redraw read stores the figures without publishing, because its answer
++  // already carries them. A re-apply pass stores them and publishes the lens
++  // metrics notice when they changed, because no settings notice follows a
++  // pass. The record is plain-value data, so it can cross to the extension's
++  // pages in the redraw read's answer.
++  // Documents point to this comment.
+   function setActiveLensMetrics(metrics, publishes) {
+-    const changed = !sameLensMetrics(activeLensMetrics, metrics);
++    const changed = JSON.stringify(activeLensMetrics) !== JSON.stringify(metrics);
+     activeLensMetrics = copyLensMetrics(metrics);
+     if (publishes && changed) {
+       DR_BUS.publish('state:lensMetricsChanged', {});
+@@ -53,9 +49,9 @@ const DR_MODEL = (function () {
+   }
+ 
+   // One active-table notice for each kind of change; the active-table notice
+-  // row in docs/vocabulary.md holds when the controller passes each. A switch
+-  // to the same element still publishes, because its registry entry is new.
+-  // With no change, the setter publishes nothing.
++  // row in docs/vocabulary.md holds when the controller passes each. A table
++  // switch to the same element still publishes, because its registry entry is
++  // new. With no change, the setter publishes nothing.
+   const ACTIVE_TABLE_NOTICES = {
+     activated: 'state:tableActivated',
+     switched: 'state:tableSwitched',
+@@ -63,8 +59,8 @@ const DR_MODEL = (function () {
+   };
+ 
+   function setActiveTable(table, change) {
+-    // The figures belong to the active table alone, so a switch drops the
+-    // previous table's.
++    // The figures belong to the active table alone, so a change to a different
++    // table drops the previous table's figures.
+     if (table !== activeTable) activeLensMetrics = null;
+     activeTable = table;
+     if (change) DR_BUS.publish(ACTIVE_TABLE_NOTICES[change], {});
+@@ -72,7 +68,7 @@ const DR_MODEL = (function () {
+ 
+   // --- Error state ---
+   //
+-  // The rows are bounded so a warning logged on every scroll cannot grow the
++  // The rows are bounded so a warn row logged on every scroll cannot grow the
+   // model for the life of the page; errorCount still increments past the limit
+   // so the total stays readable. The model copies each row on the way in and
+   // on the way out, so a caller cannot change the stored rows through a row
+@@ -107,7 +103,12 @@ const DR_MODEL = (function () {
+   // script calls unregisterTable when the page removes or reshapes the table.
+   const tableRegistry = new Map();
+ 
+-  function _ensureEntry(table) {
++  function getEntryField(table, field, absent) {
++    const entry = tableRegistry.get(table);
++    return entry ? entry[field] : absent;
++  }
++
++  function ensureEntry(table) {
+     let entry = tableRegistry.get(table);
+     if (!entry) {
+       entry = {
+@@ -134,10 +135,10 @@ const DR_MODEL = (function () {
+     return entry;
+   }
+ 
+-  // Every setter below also calls _ensureEntry, so a table can have an entry
++  // Every setter below also calls ensureEntry, so a table can have an entry
+   // without registerTable ever running for it.
+   function registerTable(table) {
+-    _ensureEntry(table);
++    ensureEntry(table);
+   }
+ 
+   function unregisterTable(table) {
+@@ -152,18 +153,18 @@ const DR_MODEL = (function () {
+     return Array.from(tableRegistry.keys());
+   }
+ 
+-  function setTableOriginal(table, cellEl, value) {
+-    _ensureEntry(table).originals.set(cellEl, value);
++  function setTableOriginal(table, cellEl, record) {
++    ensureEntry(table).originals.set(cellEl, record);
+   }
+ 
+   function getTableOriginal(table, cellEl) {
+-    const entry = tableRegistry.get(table);
+-    return entry ? entry.originals.get(cellEl) : undefined;
++    const originals = getEntryField(table, 'originals', null);
++    return originals ? originals.get(cellEl) : undefined;
+   }
+ 
+   function hasTableOriginal(table, cellEl) {
+-    const entry = tableRegistry.get(table);
+-    return !!entry && entry.originals.has(cellEl);
++    const originals = getEntryField(table, 'originals', null);
++    return !!originals && originals.has(cellEl);
+   }
+ 
+   function getTableOriginalText(table, cellEl) {
+@@ -172,8 +173,8 @@ const DR_MODEL = (function () {
+   }
+ 
+   function deleteTableOriginal(table, cellEl) {
+-    const entry = tableRegistry.get(table);
+-    if (entry) entry.originals.delete(cellEl);
++    const originals = getEntryField(table, 'originals', null);
++    if (originals) originals.delete(cellEl);
+   }
+ 
+   // Every write targets the active table. The settings notice crosses to the
+@@ -185,28 +186,27 @@ const DR_MODEL = (function () {
+   // only some keys: a key it leaves out keeps its stored value.
+   function setTableSettings(table, settings, source) {
+     const stored = Object.assign(getTableSettings(table), settings);
+-    _ensureEntry(table).settings = stored;
++    ensureEntry(table).settings = stored;
+     DR_BUS.publish('state:settingsChanged', { source, settings: Object.assign({}, stored) });
+   }
+ 
+   // A copy, so a caller cannot change the stored settings by changing what
+   // it read.
+   function getTableSettings(table) {
+-    const entry = tableRegistry.get(table);
+-    return Object.assign({}, entry && entry.settings ? entry.settings : DR_DEFAULTS);
++    return Object.assign({}, getEntryField(table, 'settings', null) || DR_DEFAULTS);
+   }
+ 
+   // The starting lens is where the table settings start, not a write to
+   // them, so the model publishes no settings notice for it.
++  // Documents point to this comment.
+   function setTableStartingLens(table, lens) {
+-    _ensureEntry(table).settings = Object.assign({}, DR_DEFAULTS,
++    ensureEntry(table).settings = Object.assign({}, DR_DEFAULTS,
+       { offsetTop: lens.offsetTop, offsetOther: lens.offsetOther });
+   }
+ 
+   // True for a table whose settings the lens choice or a write has set.
+   function hasTableSettings(table) {
+-    const entry = tableRegistry.get(table);
+-    return !!entry && entry.settings !== null;
++    return getEntryField(table, 'settings', null) !== null;
+   }
+ 
+   // The on/off value the table pillbox and the sidebar pillbox both show. The
+@@ -217,21 +217,19 @@ const DR_MODEL = (function () {
+   }
+ 
+   function setTableMaxMagnitude(table, maxMagnitude) {
+-    _ensureEntry(table).maxMagnitude = maxMagnitude;
++    ensureEntry(table).maxMagnitude = maxMagnitude;
+   }
+ 
+   function getTableMaxMagnitude(table) {
+-    const entry = tableRegistry.get(table);
+-    return entry ? entry.maxMagnitude : null;
++    return getEntryField(table, 'maxMagnitude', null);
+   }
+ 
+   function setTableFingerprint(table, fingerprint) {
+-    _ensureEntry(table).fingerprint = fingerprint;
++    ensureEntry(table).fingerprint = fingerprint;
+   }
+ 
+   function getTableFingerprint(table) {
+-    const entry = tableRegistry.get(table);
+-    return entry ? entry.fingerprint : null;
++    return getEntryField(table, 'fingerprint', null);
+   }
+ 
+   return {
+diff --git a/chrome-extension/content.js b/chrome-extension/content.js
+index 0e339af5..b9c0f24c 100644
+--- a/chrome-extension/content.js
++++ b/chrome-extension/content.js
+@@ -187,8 +187,8 @@ DR_BUS.respond('request:activeTable', () => {
+   const settings = DR_MODEL.getTableSettings(active);
+   if (!active) return { settings, samples: null, maxMag: null, lensMetrics: null };
+   const answer = Object.assign({ settings }, extractPreviewSamples(active));
+-  // The answer already carries the lens metrics, so the responder stores them
+-  // without publishing the lens metrics notice.
++  // The responder stores the lens metrics without publishing; the comment on
++  // setActiveLensMetrics in app/model.js holds why.
+   DR_MODEL.setActiveLensMetrics(answer.lensMetrics);
+   return answer;
+ });
+@@ -327,9 +327,9 @@ function dropPendingTable(chainRoot) {
+ // The nomination step re-runs from nominationRootOf (lib/dr-table/detect.js),
+ // because a new result set can change which element of the nest passes the
+ // data test, so the fresh registration can land on a different element. The
+-// shape check activates the fresh registration as a switch even where it lands
+-// on the same element; the comment above setActiveTable in app/model.js holds
+-// the reason.
++// shape check activates the fresh registration as a table switch even where
++// it lands on the same element; the comment above setActiveTable in
++// app/model.js holds the reason.
+ //
+ // A table with no recorded fingerprint returns as a match (see the
+ // fingerprint field in app/model.js): discarding an entry over a reading
+@@ -955,10 +955,9 @@ function runReapplyPass(table) {
+   if (result.ms > DR_DETECTION_SETTINGS.passTargetMs) {
+     DR_LOG.debug(DR_LOG.formatRow('re-apply pass', { ms: result.ms }));
+   }
+-  // A re-apply pass sends no settings notice, so the model publishes the lens
+-  // metrics notice, and the sidebar sends a redraw read on it. The model
+-  // publishes only when the figures changed, and the observer collapses a
+-  // burst into this one pass.
++  // A re-apply pass publishes the lens metrics notice when the figures
++  // changed; the comment on setActiveLensMetrics in app/model.js holds why.
++  // The observer collapses a burst into this one pass.
+   if (wasActive) {
+     const stretches = numberStretches(result.cells);
+     DR_MODEL.setActiveLensMetrics(
+diff --git a/chrome-extension/sidebar.js b/chrome-extension/sidebar.js
+index 92d7d525..d3990e01 100644
+--- a/chrome-extension/sidebar.js
++++ b/chrome-extension/sidebar.js
+@@ -542,10 +542,10 @@ boundTab.subscribe('state:settingsChanged', ({ source }) => {
+   redrawFromActiveTable(source === 'sidebar');
+ });
+ 
+-// A re-apply pass changes the active table's dataset with no settings notice,
+-// so the lens metrics notice stands for it. The sidebar answers it with a
+-// redraw read, so the lens preview and the Lens metrics section draw from the
+-// same dataset.
++// A re-apply pass changes the active table's dataset and publishes the lens
++// metrics notice when the figures changed; the comment on setActiveLensMetrics
++// in app/model.js holds why. The sidebar answers it with a redraw read, so the
++// lens preview and the Lens metrics section draw from the same dataset.
+ boundTab.subscribe('state:lensMetricsChanged', () => {
+   redrawFromActiveTable(true);
+ });
+diff --git a/chrome-extension/tests/controller-tests.js b/chrome-extension/tests/controller-tests.js
+index c0215785..2d0e4a5b 100644
+--- a/chrome-extension/tests/controller-tests.js
++++ b/chrome-extension/tests/controller-tests.js
+@@ -266,7 +266,7 @@
+   try {
+     const fakeTable = { __fake: 'table-A' };
+     DR_BUS.publish('intent:activateTable', { table: fakeTable });
+-    eq('intent:activateTable: publishing the intent updates DR_MODEL.getActiveTable()',
++    eq('intent:activateTable: a published table becomes the active table',
+       DR_MODEL.getActiveTable(), fakeTable);
+   } finally {
+     DR_MODEL.setActiveTable(originalActive);
+@@ -333,7 +333,7 @@
+     const assignRe = new RegExp('\\b' + name + '\\s*=[^=]');
+     return assignRe.test(tablePillboxViewSrcForScan) || assignRe.test(contentSrcForScan);
+   });
+-  eq("static scan (hardened): neither table-pillbox-view.js nor content.js assigns DR_MODEL's private field names directly",
++  eq("static scan: neither table-pillbox-view.js nor content.js assigns DR_MODEL's private field names directly",
+     modelFieldWrites, []);
+ })();
+ 
+@@ -384,7 +384,7 @@
+ // ---------------------------------------------------------------------------
+ (function appModelSettings_storeTableSettings() {
+   const table = { tagName: 'TABLE' };
+-  eq('DR_MODEL.getTableSettings: a table with no settings reads as the shipped defaults',
++  eq('table settings: a table with no settings reads as the shipped defaults',
+     DR_MODEL.getTableSettings(table), Object.assign({}, DR_DEFAULTS));
+ 
+   let stateChangePayload = 'NOT_CALLED';
+@@ -396,17 +396,17 @@
+   } finally {
+     unsubscribe();
+   }
+-  eq('DR_MODEL.setTableSettings: getTableSettings reflects the new value',
++  eq('table settings: a write stores offsetTop so it reads back as 0.25',
+     DR_MODEL.getTableSettings(table).offsetTop, 0.25);
+-  eq('DR_MODEL.setTableSettings: the stored settings carry the shipped defaults for every key not written',
++  eq('table settings: a write stores the shipped defaults for every key not written',
+     DR_MODEL.getTableSettings(table).simplifyDates, DR_DEFAULTS.simplifyDates);
+-  eq('DR_MODEL.setTableSettings: the settings notice carries the whole stored settings, not only the written keys',
++  eq('table settings: a write publishes the whole stored settings on the settings notice',
+     stateChangePayload && stateChangePayload.settings,
+     Object.assign({}, DR_DEFAULTS, { offsetTop: 0.25, rangeExpr: 'A1:C9' }));
+ 
+   const read = DR_MODEL.getTableSettings(table);
+   read.offsetTop = 999;
+-  eq('DR_MODEL.getTableSettings: mutating the settings it returns does not affect the application model',
++  eq('table settings: changing a settings copy leaves the stored offsetTop alone',
+     DR_MODEL.getTableSettings(table).offsetTop, 0.25);
+   DR_MODEL.unregisterTable(table);
+ })();
+@@ -415,11 +415,11 @@
+   const table = { tagName: 'TABLE' };
+   DR_MODEL.setTableSettings(table, { offsetTop: 0.25 }, 'page');
+   DR_MODEL.setTableSettings(table, { rangeExpr: 'A1:C9' }, 'page');
+-  eq('DR_MODEL.setTableSettings: a second partial write keeps the first write\'s key',
++  eq('table settings: a second partial write keeps the first write\'s key',
+     DR_MODEL.getTableSettings(table).offsetTop, 0.25);
+-  eq('DR_MODEL.setTableSettings: a second partial write stores its own key',
++  eq('table settings: a second partial write stores its own key',
+     DR_MODEL.getTableSettings(table).rangeExpr, 'A1:C9');
+-  eq('DR_MODEL.setTableSettings: a key neither write holds keeps the shipped default',
++  eq('table settings: a key neither write holds keeps the shipped default',
+     DR_MODEL.getTableSettings(table).simplifyDates, DR_DEFAULTS.simplifyDates);
+   DR_MODEL.unregisterTable(table);
+ })();
+@@ -428,8 +428,8 @@
+ // A published intent:toggleTable runs the press, end to end.
+ // ---------------------------------------------------------------------------
+ (function intentToggleTableRunsThePress() {
+-  // DR_DEFAULTS excludes row 0 (firstRow) and col 0 (firstColumn) — use a
+-  // 2x2 table so [row1, col1] is processed.
++  // DR_DEFAULTS excludes row 0 (simplifyFirstRow) and col 0
++  // (simplifyFirstColumn) — use a 2x2 table so [row1, col1] is processed.
+   const table = makeTablePillboxTestTable([
+     [{ tag: 'td', text: 'Label' }, { tag: 'td', text: 'Values' }],
+     [{ tag: 'td', text: 'Row' },   { tag: 'td', text: '12,345' }],
+@@ -559,7 +559,7 @@
+ 
+ // =============================================================================
+ // The registry of found tables, per-cell originals,
+-// and the simplified/original flag live in DR_MODEL.
++// and each table's on/off value live in DR_MODEL.
+ // =============================================================================
+ 
+ // --- (a) One restore path: a native table and a grid restore through the
+@@ -892,7 +892,7 @@
+     DR_MODEL.getTableFingerprint(table), null);
+ 
+   DR_MODEL.registerTable(table);
+-  eq('fingerprint registry: registerTable on its own records no fingerprint',
++  eq('fingerprint registry: registering a table records no fingerprint',
+     DR_MODEL.getTableFingerprint(table), null);
+ 
+   const recorded = { columnCount: 3, headerTexts: ['Region', 'Q1', 'Q2'] };
+@@ -903,7 +903,7 @@
+     JSON.parse(JSON.stringify(DR_MODEL.getTableFingerprint(table))), recorded);
+ 
+   DR_MODEL.unregisterTable(table);
+-  eq('fingerprint registry: unregisterTable drops the fingerprint with the entry',
++  eq('fingerprint registry: unregistering a table drops its fingerprint',
+     DR_MODEL.getTableFingerprint(table), null);
+ 
+   DR_MODEL.registerTable(table);
+@@ -2487,7 +2487,8 @@ const LENS_METRICS_GRID_AFTER = {
+ 
+ // A settings apply on an off table leaves the pass that writes nothing to the
+ // next redraw read, so the figures for the new lens arrive on the answer, and
+-// the lens metrics notice stays quiet: the answer already carries them.
++// the lens metrics notice stays quiet; the comment on setActiveLensMetrics in
++// app/model.js holds why the redraw read publishes none.
+ (function lensMetrics_offTableRedrawAnswersTheFiguresForTheNewLens() {
+   runPressFixture(({ sent }) => {
+     const table = makeTablePillboxTestTable([
+@@ -2571,10 +2572,11 @@ const LENS_METRICS_GRID_AFTER = {
+   });
+ })();
+ 
+-// A re-apply pass sends no settings notice, so the model publishes the lens
+-// metrics notice when the figures change. The observer collapses a burst into
+-// one pass, so a burst publishes once. The sidebar answers the notice with one
+-// redraw read, which stores the figures and publishes no second notice.
++// A re-apply pass publishes the lens metrics notice when the figures change;
++// the comment on setActiveLensMetrics in app/model.js holds why. The observer
++// collapses a burst into one pass, so a burst publishes once. The sidebar
++// answers the notice with one redraw read, which stores the figures and
++// publishes no second notice.
+ (function lensMetrics_aReapplyBurstPublishesOnceAndItsRedrawReadPublishesNone() {
+   let ctx;
+   try {
+diff --git a/chrome-extension/tests/pillbox-tests.js b/chrome-extension/tests/pillbox-tests.js
+index 04a12111..55b546d4 100644
+--- a/chrome-extension/tests/pillbox-tests.js
++++ b/chrome-extension/tests/pillbox-tests.js
+@@ -1669,8 +1669,9 @@ const PLACEMENT_TABLE_RECT = { top: 200, bottom: 500, left: 100, right: 900, wid
+     contentSrc.includes('request:applySettings'), true);
+ 
+   // Dynamic guard: a press still takes a table on and back off; the intent
+-  // drives it. DR_DEFAULTS excludes row 0 (firstRow) and col 0 (firstColumn),
+-  // so only [row1, col1] is processed. Use 12,345, which rounds to 10,000.
++  // drives it. DR_DEFAULTS excludes row 0 (simplifyFirstRow) and col 0
++  // (simplifyFirstColumn), so only [row1, col1] is processed. Use 12,345,
++  // which rounds to 10,000.
+   const table = makeTablePillboxTestTable([
+     [{ tag: 'td', text: 'Label' }, { tag: 'td', text: 'Values' }],
+     [{ tag: 'td', text: 'Row' },   { tag: 'td', text: '12,345' }],
+diff --git a/docs/code-reasons.md b/docs/code-reasons.md
+index 2774b2b8..e29fe7d2 100644
+--- a/docs/code-reasons.md
++++ b/docs/code-reasons.md
+@@ -81,6 +81,29 @@ synchronously"). A thenable that fails answers undefined, and the
+ failure is thrown again so the browser still reports it.
+ ~~~
+ 
++## `chrome-extension/app/model.js`
++
++### The comment on `setActiveLensMetrics`
++
++Pointed to from: `docs/design.md`, `docs/vocabulary.md`.
++
++~~~text
++A redraw read stores the figures without publishing, because its answer
++already carries them. A re-apply pass stores them and publishes the lens
++metrics notice when they changed, because no settings notice follows a
++pass. The record is plain-value data, so it can cross to the extension's
++pages in the redraw read's answer.
++~~~
++
++### The comment on `setTableStartingLens`
++
++Pointed to from: `docs/design.md`.
++
++~~~text
++The starting lens is where the table settings start, not a write to
++them, so the model publishes no settings notice for it.
++~~~
++
+ ## `chrome-extension/background.js`
+ 
+ ### The comment on `LOCAL_CONFIGURATION_FILE`
+diff --git a/docs/design.md b/docs/design.md
+index 68966264..8c026d94 100644
+--- a/docs/design.md
++++ b/docs/design.md
+@@ -79,7 +79,7 @@ The extension's core folder holds the shared library files: the core and the wri
+ 
+ ## State and messages in the extension
+ 
+-- **The application model is the one holder of application state.** It sits in the content script and holds the registry, each table's table settings, the active table and its lens metrics, and the error state. Every write goes through a setter, and the setter of each field a view draws publishes the change. Why: the content script lives as long as the page and runs where the tables are, and with one holder, no copy can drift.
++- **The application model is the one holder of application state.** It sits in the content script and holds the registry, each table's table settings, the active table and its lens metrics, and the error state. Every write goes through a setter, and the setter of each field a view draws publishes the change, except that a redraw read stores the active table's lens metrics without publishing and the starting lens is stored without a settings notice; the comment on `setActiveLensMetrics` in `chrome-extension/app/model.js` holds why a redraw read publishes none, and the comment on `setTableStartingLens` in `chrome-extension/app/model.js` holds why the starting lens publishes no settings notice. Why: the content script lives as long as the page and runs where the tables are, and with one holder, no copy can drift.
+ - **The sidebar draws the lens metrics, and holds no dataset.** The content script computes the figures for the active table alone; the redraw read's answer carries them, beside the lens preview samples. After a re-apply pass, the sidebar sends a redraw read on the lens metrics notice, so the lens preview and the figures always come from the same dataset. Why: the sidebar holds no copy of the dataset and loads no metrics code, so the figures and the table's rounding come from one account of the band rule.
+ - **The lens choice runs once per registry entry, at the table's first activation.** The controller's subscriber to the activate intent runs it on the dataset the table holds then, and the model holds the result as the starting lens with no settings notice. Why: the content script publishes that intent on a right-click, a first press, and a shape change, each time before any settings write reaches the table, so the lens control shows the starting lens on a table that is off and the first simplification rounds at it. Running it again on a change to the data could move the lens while the user reads the table.
+ - **The lens choice takes -0.25 only when its gain in rounding error is large.** It reads the dataset's lens metrics twice, once with `offset_top` and `offset_other` both at -0.5 and once with both at -0.25, and takes -0.25 when either condition holds:
+diff --git a/docs/vocabulary.md b/docs/vocabulary.md
+index 4414bddb..7d4f7a2a 100644
+--- a/docs/vocabulary.md
++++ b/docs/vocabulary.md
+@@ -224,7 +224,7 @@ Figures that describe what one lens does to one dataset. Each one is computed fr
+ | state-change topic | A topic carrying what changed in the application model or in a table on the page. | | | `state:errorRecorded` is a state-change topic. | |
+ | settings notice | The state-change topic the application model publishes after every write of a table's table settings. | Its payload holds the writer's source ('sidebar' or 'page') and the table's whole settings. On every notice the sidebar sends a redraw read, and it writes the read's settings to its controls only on a notice with the source 'page'. The table pillbox view redraws from every settings notice. | | After a table pillbox press, the application model publishes a settings notice with the source 'page'. | |
+ | active-table notice | One of the three state-change topics the application model publishes when a table becomes active, stays active after a right-click, or stops being active: `state:tableActivated`, `state:tableSwitched`, and `state:activeTableDiscarded`. | The model's setter of the active table publishes each one, from the kind of change the activate intent holds: `state:tableActivated` on a right-click on a table, the active table included; `state:tableSwitched` on a press on a table that is not active, and on a fresh registration after a shape change of the active table or the pressed table; `state:activeTableDiscarded` when the active table's registry entry is discarded. On each one the sidebar sends a redraw read. On `state:tableActivated` it also flashes, and on `state:tableSwitched` it writes a debug row. | | After a right-click on the active table, the model publishes an active-table notice. | |
+-| lens metrics notice | The state-change topic `state:lensMetricsChanged`, which the application model publishes when a re-apply pass changes the active table's lens metrics. | Its payload is empty. The sidebar sends a redraw read on it, so the lens preview and the lens metrics draw from one answer. A redraw read publishes none, because its answer already carries the figures. | | After the page rewrites a value in the active table, the model publishes a lens metrics notice. | |
++| lens metrics notice | The state-change topic `state:lensMetricsChanged`, which the application model publishes when a re-apply pass changes the active table's lens metrics. | Its payload is empty. The sidebar sends a redraw read on it, so the lens preview and the lens metrics draw from one answer. The comment on `setActiveLensMetrics` in `chrome-extension/app/model.js` holds why a re-apply pass publishes it and a redraw read publishes none. | | After the page rewrites a value in the active table, the model publishes a lens metrics notice. | |
+ | redraw read | The one request the sidebar sends to redraw itself, on `request:activeTable`. | The content script runs the shape check on the active table, then answers its table settings, lens preview samples, max magnitude, and lens metrics in one call; with no active table it answers the shipped defaults. The sidebar sends one on opening, on each activation or table switch, on every settings notice and every lens metrics notice, and when the active table's registry entry is discarded. | | On a table switch, the sidebar sends a redraw read and draws every control from its answer. | |
+ | plain-value | Data made only of text, numbers, booleans, and plain lists and objects — no live page elements, no functions. | | | A cell's text and position are plain-value data. | |
+ | snapshot | A plain-value copy of a table and its metadata:<br>- each cell's text, position, and role<br>- the table's kind and its row and column counts.<br><br>It holds one moment and never updates. | | | | |

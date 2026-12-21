@@ -1,0 +1,46 @@
+diff --git a/chrome-extension/app/model.js b/chrome-extension/app/model.js
+index 73bfe64c..c5ef1c3a 100644
+--- a/chrome-extension/app/model.js
++++ b/chrome-extension/app/model.js
+@@ -6,7 +6,7 @@
+  *
+  * The fields are closed over, so a caller reads them through the getters and
+  * changes them only through the setters below. A publishing setter updates
+- * its field, then publishes the whole new value through DR_BUS. The model
++ * its field, then publishes a state-change topic through DR_BUS. The model
+  * holds no DOM logic and calls no chrome API.
+  */
+ 
+@@ -19,8 +19,8 @@ const DR_MODEL = (function () {
+   // A redraw read stores the figures without publishing, because its answer
+   // already carries them. A re-apply pass stores them and publishes the lens
+   // metrics notice when they changed, because no settings notice follows a
+-  // pass. The record is plain-value data, so the notice can cross to the
+-  // extension's pages.
++  // pass. The record is plain-value data, so the redraw read's answer can
++  // cross to the extension's pages.
+   let activeLensMetrics = null;
+ 
+   function copyLensMetrics(metrics) {
+@@ -134,8 +134,8 @@ const DR_MODEL = (function () {
+     return entry;
+   }
+ 
+-  // Every setter below also calls _ensureEntry, so a table can have an entry
+-  // without registerTable ever running for it.
++  // Every setter below except deleteTableOriginal calls _ensureEntry, so a
++  // table can have an entry without registerTable ever running for it.
+   function registerTable(table) {
+     _ensureEntry(table);
+   }
+@@ -181,8 +181,8 @@ const DR_MODEL = (function () {
+   // sidebar's apply, 'page' for every other writer) and a copy of the stored
+   // settings.
+   //
+-  // The one place the shipped defaults fill in on a write. settings may hold
+-  // only some keys: a key it leaves out keeps its stored value.
++  // The one place a partial write fills in the shipped defaults. settings may
++  // hold only some keys: a key it leaves out keeps its stored value.
+   function setTableSettings(table, settings, source) {
+     const stored = Object.assign(getTableSettings(table), settings);
+     _ensureEntry(table).settings = stored;

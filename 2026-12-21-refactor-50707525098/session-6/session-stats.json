@@ -1,0 +1,1 @@
+{"subtype":"success","num_turns":22,"duration_ms":685954,"models":["deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1214"],"model":"deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1214","effort":"high","input":309583,"output":21750,"cache_read":6991360,"cache_write":0,"cost":0.0752204684}
