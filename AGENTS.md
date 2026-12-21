@@ -179,18 +179,8 @@ Write all pull requests, commits, comments, and documents as human-authored: no 
 - CI runs only on pull requests based on `main`. To start checks on a pull request based elsewhere, merge `main` into its head branch and push.
 - Never delete a merged branch while an open pull request uses that branch as base: GitHub closes the dependent pull request, and the dependent pull request cannot be reopened. Retarget dependent pull requests first.
 - Raced version-bump pull requests hold identical diffs. GitHub merges the first pull request to pass its checks; close the rest with a comment.
-- Never enable auto-merge. The exceptions are the version-bump pull request under [How versions move](#how-versions-move) and the sprint task, replan, and retrospective pull requests under [Sprints](MAINTAINERS.md#sprints), which the sprint workflows and sprint controller merge once checks pass. I make every other merge decision.
-
-### How versions move
-
-After each merged pull request outside a sprint, the bump workflow `Bump package versions on merge` (`.github/workflows/bump-version.yml`) runs `scripts/bump-versions.py`. That script reads its package table and bumps each package modified by the pull request, documentation included. Never edit version lines or release headings by hand.
-
-- **Patch or minor:** The bump workflow bumps the patch version by default. When the merged pull request has the `minor` label, the bump workflow bumps the minor version and resets the patch to 0. Add the `minor` label before merging to release a minor version.
-- **JavaScript:** The bump workflow also runs the Sheets build and turns the `## [Unreleased]` heading in `js/CHANGELOG.md` into the new version's heading.
-- **Claude Code plugin:** The plugin's version file is its manifest, `claude-code-plugin/.claude-plugin/plugin.json`. No build follows its bump; the comment on `claude-code-plugin/.claude-plugin/plugin.json` in `scripts/bump-versions.py` holds the reason.
-- **Shared library files:** After a change to a shared library file, the Sheets build rewrites the Sheets library and plugin library. The bump workflow then bumps the extension, the Sheets library, and the plugin.
-- **During a sprint:** While a sprint is active, the bump workflow skips the bump. When the sprint ends, the sprint controller starts one bump covering every file changed on `main` since the sprint started. That bump is a minor bump when any pull request merged in that time has the `minor` label.
-- **The bump pull request:** The bump workflow opens a pull request titled `chore(version): bump after #NNN`, or `chore(version): bump after sprint <slug>`, using the [bump workflow token](MAINTAINERS.md#bump-workflow-token). The bump workflow enables auto-merge so GitHub merges the pull request once required checks pass. Any bump pull request that cannot merge stays open for me.
+- Never edit version lines or release headings by hand. The bump workflow moves them, as [How versions move](MAINTAINERS.md#how-versions-move) describes.
+- Never enable auto-merge. The exceptions are the version-bump pull request under [How versions move](MAINTAINERS.md#how-versions-move) and the sprint task, replan, and retrospective pull requests under [Sprints](MAINTAINERS.md#sprints), which the sprint workflows and sprint controller merge once checks pass. I make every other merge decision.
 
 ## Agents
 

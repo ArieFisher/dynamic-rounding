@@ -567,7 +567,7 @@ figure can come from cache misses as well as from more text.
 
 ### The comment on `claude-code-plugin/.claude-plugin/plugin.json`
 
-Pointed to from: `AGENTS.md`.
+Pointed to from: `MAINTAINERS.md`.
 
 ~~~text
 No build: the plugin library holds no version.
