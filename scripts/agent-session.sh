@@ -261,18 +261,22 @@ record() {
 # turns off every built-in tool, and its headless documentation that print
 # mode reads standard input beside the prompt.
 reply_claude() {
+  local status=0
   claude -p "Follow the instructions in the input." --model "$LLM" --effort "$EFFORT" --tools "" --output-format json \
-    < "$1" > "$RUNNER_TEMP/reply-output.txt"
-  jq -r '.result // empty' "$RUNNER_TEMP/reply-output.txt" > "$2"
+    < "$1" > "$RUNNER_TEMP/reply-output.txt" || status=$?
+  jq -r '.result // empty' "$RUNNER_TEMP/reply-output.txt" > "$2" || true
+  return "$status"
 }
 
 # With no message argument, opencode's run command reads the message from
 # standard input in full, as its source at version 2.5.1 holds; its diagnose
 # agent, which the install command configures, denies every tool.
 reply_opencode() {
+  local status=0
   opencode run --standalone --archived --agent diagnose --model "$PROVIDER/$LLM" --format json \
-    < "$1" > "$RUNNER_TEMP/reply-output.txt"
-  jq -rR 'fromjson? | objects | select(.type == "text") | .part.text' "$RUNNER_TEMP/reply-output.txt" > "$2"
+    < "$1" > "$RUNNER_TEMP/reply-output.txt" || status=$?
+  jq -rR 'fromjson? | objects | select(.type == "text") | .part.text' "$RUNNER_TEMP/reply-output.txt" > "$2" || true
+  return "$status"
 }
 
 # An agent can end a reply with no text and still exit 0: opencode 2.6.6 did,
@@ -284,6 +288,7 @@ reply_opencode() {
 reply() {
   local status=0 start
   start=$(date +%s)
+  rm -f "$RUNNER_TEMP/reply-output.txt" "$2"
   "reply_$AGENT" "$1" "$2" || status=$?
   {
     echo "agent: $AGENT"

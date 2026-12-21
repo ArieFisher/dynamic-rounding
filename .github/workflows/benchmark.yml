@@ -274,8 +274,9 @@ jobs:
         # The script builds the report from the pool in the reply. When the
         # reply holds no pool it can read, the report holds the figures, a
         # blank line that ends their last table, and a line saying why, so a
-        # failed comparison still leaves the figures in the report. The report
-        # lists the whole pool, so the reply itself is not published.
+        # failed comparison still leaves the figures in the report. The
+        # agent's raw output, the reply included, is published beside the
+        # reply's figures, so a failed reply shows its cause.
         run: |
           status=0
           bash scripts/agent-session.sh reply "$RUNNER_TEMP/compare-prompt.md" "$RUNNER_TEMP/reply.md" || status=$?
