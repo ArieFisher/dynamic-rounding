@@ -567,7 +567,7 @@ figure can come from cache misses as well as from more text.
 
 ### The comment on `claude-code-plugin/.claude-plugin/plugin.json`
 
-Pointed to from: `AGENTS.md`.
+Pointed to from: `MAINTAINERS.md`.
 
 ~~~text
 No build: the plugin library holds no version.
@@ -635,7 +635,7 @@ file, so an empty list never reads as a pass.
 
 ### The header comment
 
-Pointed to from: `AGENTS.md`.
+Pointed to from: `CONTRIBUTING.md`.
 
 ~~~text
 Copyright (c) 2026 Arie Fisher | SPDX-License-Identifier: MIT
