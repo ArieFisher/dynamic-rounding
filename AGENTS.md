@@ -40,7 +40,7 @@ Before adding a new code path (an adapter, a branch for a new surface, a writer)
 A native table and a grid are one product: a reader never learns which markup a table is built from. Every rule reaches both kinds with the same result, unless one kind's code can do something the other's cannot. [docs/table-kind-pairs.md](docs/table-kind-pairs.md) lists each table feature in its two forms.
 
 - **No report for parity:** A change reaching both kinds is this rule holding. Never report it to me as a consequence.
-- **Report a forced difference:** A change that leaves the kinds behaving differently goes to me with the reason it is forced, under [Flag only decision-changing consequences](#chat).
+- **Report a forced difference:** A change that leaves the kinds behaving differently goes to me with the reason it is forced, under [Consequences](#brevity-and-judgment).
 
 ### The repository is self-sufficient
 
@@ -253,24 +253,33 @@ I am the product manager and do not write the code. Lead with the mechanism in p
 
 ### Writing style
 
-These rules govern all prose: chat, documents, and GitHub text.
+These rules govern all prose: chat, reports, documentation, and GitHub text.
 
-- **Form:** Short, plain, declarative sentences in active voice. Not epigrammatic, not aphoristic.
-- **No personification:** An action verb names an operation (holds, determines, skips, detects, flags, stands for, contains, parses, publishes, reads), never a stance (owns, knows, decides, refuses, notices, warns, names, picks, rides, waits, speaks). The subject of an action verb (runs, reads, writes, checks, sends) is the part that performs it (the script, the build, the hook, the content script, the press handler, the person), never a measure, score, result, document, label, term, or event. A state verb such as holds, contains, or stands for takes any subject. "The script reads the file" passes; "the check refuses" and "a press reads the setting" fail. Similes are fine; replace a metaphor with its plain meaning: "the press handler reads the table's on/off value and writes the opposite value", never "a press picks its direction".
-- **Full words:** No contractions or abbreviations except i.e., e.g., etc., FYI, TL;DR, LLM, OoM, and DAG; OoM and DAG each fall under the rule in their vocabulary row. Write "application", not "app".
-- **Name the referent:** Say what a thing holds or does each time it comes up. Never refer back with a short label such as "the list" or "step 1".
-- **State when a fact holds:** For behavior that depends on timing (page load versus a re-apply pass, before versus after a merge), name the moment.
-- **Checked claims:** Say how each claim was arrived at, in 10 words or fewer. Mark guesses and estimates as such.
+#### When generating new text
 
-### Chat
+- Use plain, direct human voice; minimize cognitive complexity; cut filler.
+- Conclusion first, then support. Lead each paragraph with its takeaway.
+- One idea per sentence: split compound sentences, untangle preposition chains, place modifiers beside what they describe.
+- Actor and action first: active voice, concrete subjects ("Nothing checks...", never "the system"), short verbs over -tion/-ment nouns.
+- Given-New flow; replace vague back-references ("this", "one", "the list", "step 1") with exact nouns.
+- Keep technical terms identical, as [Vocabulary](#vocabulary) requires.
+- 2 to 4 sentence paragraphs, bullets for 3 or more items, subheadings only on topic shifts. Block-wide verification lines may stand alone.
+- No epigrams, aphorisms, personification, metaphors, or contractions.
+- No abbreviations except i.e., e.g., etc., FYI, TL;DR, LLM, OoM, DAG, and standard technical abbreviations such as API. OoM and DAG each fall under the rule in their vocabulary row.
 
-- **TL;DR first:** Conclusion, then support.
-- **Answer only what was asked:** A narrow question gets the answer and stops: no options, offers, framing, detail lists, or restated reasoning.
+#### When editing existing text
+
+- Keep every fact, number, technical identifier, and existing verification line verbatim.
+
+#### Brevity and judgment
+
+- **Answer only what was asked:** A narrow question stops at the answer, with no options, offers, framing, detail lists, or restated reasoning.
 - **Brief replies:** Keep replies short. A status report states the result and any decision for me, never how the work ran. Report a choice I did not specify only when I might want to reverse it, in one line.
 - **Explain ideas, not instructions:** State the problem, the change, and why the change removes the problem. Define or drop every term of art.
-- **Recommend on merits:** Recommend the better option on its merits, and state that reason. An existing document, such as the design document, describes the current state, and it is never a reason to favor an option.
+- **Checked claims (chat, reports, and GitHub text only):** State the basis of each empirical, codebase, or non-obvious factual claim in 10 words or fewer. Add no new verification lines to documentation or code comments. Label guesses and estimates.
+- **Recommendations:** Choose the better option on its merits and state why. Existing documents (e.g., design documents) show the current state only, never a reason to favor an option.
+- **Consequences:** Flag only decision-changing consequences, before implementing and never after: broken working behavior, changed visible UI, or product choices. Skip direct consequences of the requested change.
 - **Discuss before building:** When I state an understanding or an expectation, confirm or correct it, lay out the design choice, and stop. Build only on an explicit verb ("make", "fix", "go ahead").
-- **Flag only decision-changing consequences:** Raise a consequence that breaks working behavior, changes what a user sees on a page or a cell type I did not name, or needs a product choice, before implementing, never after. Skip a consequence that follows directly from the change I asked for.
 - **No unrequested scope:** Build only the rule I asked for. A related concern becomes a draft issue.
 - **Check a subagent's report:** Compare it with its durable output and open each code claim before relaying it. Leave out what you could not check, or ask me whether to check it.
 
