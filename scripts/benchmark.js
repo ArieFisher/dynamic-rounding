@@ -14,20 +14,21 @@
  * row's effort when the runs input holds none; an effort the runs input holds
  * also holds for the session's subagents. A session with a skill branch runs
  * that branch's copy of the skill in place of main's, so a benchmark can
- * compare two versions of one skill. The comparison runs on Claude Code's
- * planning row.
+ * compare two versions of one skill. The comparison runs on the compare
+ * input, written and read as a runs input with no skill branch, so a person
+ * chooses its agent, LLM, and effort at each start.
  *
  * Usage, from the repository root:
  *   benchmark.js --plan
- *     Reads SKILL, FILES, RUNS_1, RUNS_2, SKILL_BRANCH_1, and SKILL_BRANCH_2,
- *     and prints the lines skill=,
- *     max_turns=, compare_llm=, compare_effort=, suites=<test suite commands
- *     as JSON>, and matrix=<sessions as JSON>, for GITHUB_OUTPUT. Fails on a
- *     skill with no SKILL.md, a file outside the repository or missing, a
- *     runs input with an unknown agent, a missing LLM or one that is not one
- *     word, an unknown effort, or more than three parts, a skill branch that
- *     is not a plain branch name, and on a tests workflow with no node suite
- *     command.
+ *     Reads SKILL, FILES, RUNS_1, RUNS_2, SKILL_BRANCH_1, SKILL_BRANCH_2,
+ *     and COMPARE, and prints the lines skill=, max_turns=,
+ *     compare=<the comparison's agent, LLM, provider, and effort as JSON>,
+ *     suites=<test suite commands as JSON>, and matrix=<sessions as JSON>,
+ *     for GITHUB_OUTPUT. Fails on a skill with no SKILL.md, a file outside
+ *     the repository or missing, a runs input or compare input with an
+ *     unknown agent, a missing LLM or one that is not one word, an unknown
+ *     effort, or more than three parts, a skill branch that is not a plain
+ *     branch name, and on a tests workflow with no node suite command.
  *   benchmark.js --prompt OUT
  *     Prints the session prompt for SKILL and FILES, with OUT as its output
  *     folder. With SKILL_BRANCH set, it first copies the skill's folder from
@@ -163,8 +164,8 @@ function plan(env) {
   }
   const runs = RUNS_INPUTS.map((name) => runsInput(name, env[name], env[name.replace('RUNS', 'SKILL_BRANCH')]));
   const sessions = runs.flatMap((run) => Array(RUNS_EACH).fill(run)).map((run, i) => ({ index: i + 1, ...run }));
-  const compare = agentRow('planning', 'claude');
-  return { skill, max_turns: TURN_CAP, compare_llm: compare.llm, compare_effort: compare.effort, suites: suiteCommands(), matrix: sessions };
+  const { agent, llm, provider, effort } = runsInput('COMPARE', env.COMPARE);
+  return { skill, max_turns: TURN_CAP, compare: { agent, llm, provider, effort }, suites: suiteCommands(), matrix: sessions };
 }
 
 function fill(template, values) {

@@ -4,10 +4,10 @@ name: Benchmark skill
 # headless sessions for each of the two runs inputs, each on its own runner.
 # The header comment of scripts/benchmark.js holds how many and what each
 # session runs on.
-# A Claude Code session then compares the sessions, and a last job commits
-# every session's output and a README holding the benchmark report to the
-# benchmark-results branch, which never merges. The sessions publish nothing
-# else: no push, no pull request, no issue.
+# A session on the compare input then compares the sessions, and a last job
+# commits every session's output and a README holding the benchmark report to
+# the benchmark-results branch, which never merges. The sessions publish
+# nothing else: no push, no pull request, no issue.
 run-name: 'Benchmark `${{ inputs.skill }}` skill: (${{ inputs.runs_1 }}) vs. (${{ inputs.runs_2 }})'
 
 on:
@@ -34,6 +34,10 @@ on:
       skill_branch_2:
         description: Branch whose copy of the skill the second runs input runs; blank for main
         required: false
+      compare:
+        description: agent, model [, effort] of the comparison
+        required: true
+        default: opencode, deepseek-ai/DeepSeek-V4.1-Flash-1214, high
 
 permissions:
   contents: read
@@ -45,6 +49,7 @@ env:
   RUNS_2: ${{ inputs.runs_2 }}
   SKILL_BRANCH_1: ${{ inputs.skill_branch_1 }}
   SKILL_BRANCH_2: ${{ inputs.skill_branch_2 }}
+  COMPARE: ${{ inputs.compare }}
 
 jobs:
   plan:
@@ -53,8 +58,7 @@ jobs:
     outputs:
       skill: ${{ steps.plan.outputs.skill }}
       max_turns: ${{ steps.plan.outputs.max_turns }}
-      compare_llm: ${{ steps.plan.outputs.compare_llm }}
-      compare_effort: ${{ steps.plan.outputs.compare_effort }}
+      compare: ${{ steps.plan.outputs.compare }}
       suites: ${{ steps.plan.outputs.suites }}
       matrix: ${{ steps.plan.outputs.matrix }}
     steps:
@@ -221,9 +225,11 @@ jobs:
     environment: sprint-session
     timeout-minutes: 20
     env:
-      AGENT: claude
-      LLM: ${{ needs.plan.outputs.compare_llm }}
-      EFFORT: ${{ needs.plan.outputs.compare_effort }}
+      AGENT: ${{ fromJSON(needs.plan.outputs.compare).agent }}
+      LLM: ${{ fromJSON(needs.plan.outputs.compare).llm }}
+      PROVIDER: ${{ fromJSON(needs.plan.outputs.compare).provider }}
+      EFFORT: ${{ fromJSON(needs.plan.outputs.compare).effort }}
+      MAX_TURNS: ${{ needs.plan.outputs.max_turns }}
       MATRIX: ${{ needs.plan.outputs.matrix }}
     steps:
       - uses: actions/checkout@v7
@@ -255,7 +261,7 @@ jobs:
             echo "ready=true" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Install Claude Code
+      - name: Install the agent
         if: steps.prepare.outputs.ready == 'true'
         run: bash scripts/agent-session.sh install
 
@@ -263,7 +269,8 @@ jobs:
         if: steps.prepare.outputs.ready == 'true'
         continue-on-error: true
         env:
-          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ env.AGENT == 'claude' && secrets.CLAUDE_CODE_OAUTH_TOKEN || '' }}
+          DEEPINFRA_API_KEY: ${{ env.AGENT == 'opencode' && secrets.DEEPINFRA_API_KEY || '' }}
         # The script builds the report from the pool in the reply. When the
         # reply holds no pool it can read, the report holds the figures, a
         # blank line that ends their last table, and a line saying why, so a
@@ -286,7 +293,7 @@ jobs:
         id: check
         if: ${{ !cancelled() }}
         env:
-          KEY: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          KEY: ${{ env.AGENT == 'claude' && secrets.CLAUDE_CODE_OAUTH_TOKEN || secrets.DEEPINFRA_API_KEY }}
         run: bash scripts/agent-session.sh check "$COMPARISON"
 
       - uses: actions/upload-artifact@v7
@@ -335,6 +342,7 @@ jobs:
             echo "- Second runs input: $RUNS_2"
             echo "- First skill branch: ${SKILL_BRANCH_1:-main}"
             echo "- Second skill branch: ${SKILL_BRANCH_2:-main}"
+            echo "- Comparison: $COMPARE"
             echo "- Workflow run: $RUN_URL"
             echo
             if [ -s "$RESULTS/comparison/comparison.md" ]; then
