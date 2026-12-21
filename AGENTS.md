@@ -70,13 +70,13 @@ The development environment treats four parts as swappable, and assumes no one c
 
 A sprint plan, scope document, or chat plan is final only after the plan holds a section titled "Simplicity". Base each answer below on the code, not on the plan's description of the code.
 
-1. **Altitude:** Does the planned fix address the root cause or only a symptom? A special case on shared code shows a symptom fix. Give the simpler, more general change.
+1. **Altitude:** Does the planned fix sit at the root cause's depth, or at a symptom? A special case on shared code shows that the fix is too shallow. Give the simpler, more general change.
 2. **Size:** Does the change shrink the code, keep the code the same size, or enlarge the code? When the code grows, map each addition to a requirement.
 3. **Reuse and duplicates:** Which existing helper or test helper replaces code the plan would add? Search files beside each edited file. Which duplicated code does the change pass through? Each duplicate is a candidate to merge first, under [Collapse a path before opening a second one](#collapse-a-path-before-opening-a-second-one), in its own behavior-preserving `refactor/` pull request ahead of the change, so the existing test suite confirms identical behavior.
 4. **Removals:** Can you remove any added step, field, setting, branch, or state that other state determines without losing a requirement?
 5. **Orphans:** Does the change leave any function, field, or code path with no reader? Remove each unused item in the same change, even outside the planned scope.
 6. **Efficiency and bounds:** Name any repeated work the change adds with real cost at this project's size: repeated computation, repeated file or network reads and writes, calls to a rate-limited service, extra process starts, or repeated scans in loops. Cap every unbounded walk over page content, wait, retry, count, or queue. State the cap value, its reason, and the behavior at the cap.
-7. **Vocabulary:** Name the `docs/vocabulary.md` term for each concept the change modifies, and list each new concept that needs a row under [Vocabulary](#vocabulary).
+7. **Vocabulary:** Name the `docs/vocabulary.md` term for each concept the change touches, and list each new concept that needs a row under [Vocabulary](#vocabulary).
 8. **Current behavior:** Check every claim about current behavior against the code, not comments. Every defect in the plan must reproduce on `main`.
 
 Update the plan for every resulting change, and put product choices to me. Add a cleanup to a "needs no decision" list only when all four conditions hold:
@@ -119,7 +119,7 @@ A capture from the extension holds real page content. Never commit a raw capture
 `docs/test-pages/test-tables-1.html` holds one table per shape the extension handles, each with its expected result. I load this page for manual checks. Name only this page in a manual test of the extension.
 
 - **Tests:** For every change that adds a kind of test, name the table to test it on. Run every automated test (the suites, or the test page check in headless Chromium) and report results under `## Tested`. Give the section number in pull request manual tests and chat only for tests that cannot run automatically.
-- **Shapes:** When a change modifies an existing shape, point to its section. When a change involves a shape this page lacks (such as merged cells), add a section on the same branch. Judge by whether the shape matters to someone using the extension, not by the change's size.
+- **Shapes:** When a change touches a shape the page holds, point to its section. When a change involves a shape this page lacks (such as merged cells), add a section on the same branch. Judge by whether the shape matters to someone using the extension, not by the change's size.
 - **Tester's notes:** State what the table holds and what to expect. Where a pass looks like nothing happened, state what a failure looks like in the present tense. Never state what a setting does to the table, what the extension did before a change, or the issue behind a fixture. Link any row whose result depends on an open design decision to that decision's issue. Add "rounds" or "held" to a row label only when that row is the exception to the section's expectation.
 - **Puzzles:** A section can also be a puzzle. Never state what a setting does to the table in a puzzle.
 - **The Claude Code plugin:** A manual test of the plugin runs on the plugin test prompt in `claude-code-plugin/README.md`, on the table the prompt makes the model write, with the expected text under it. When a change involves a shape that table lacks, add the shape on the same branch.
@@ -195,7 +195,7 @@ node chrome-extension/tests.js
 
 Add each new test to the test piece under `chrome-extension/tests/` whose first line states its area. Put each new helper in `helpers.js`. Add any new test piece to the order list in `tests.js`.
 
-Run the test page check on each section a change modifies. `scripts/check-test-page.js` loads the extension in headless Chromium. For every table in the section, the script checks the table pillbox at load and the result of a press against the section's `<input> -> <output>` comment. The header comment of `scripts/check-test-page.js` holds what the script needs and its limits.
+Run the test page check on each section a change touches. `scripts/check-test-page.js` loads the extension in headless Chromium. For every table in the section, the script checks the table pillbox at load and the result of a press against the section's `<input> -> <output>` comment. The header comment of `scripts/check-test-page.js` holds what the script needs and its limits.
 
 ```bash
 node scripts/check-test-page.js <section number>
