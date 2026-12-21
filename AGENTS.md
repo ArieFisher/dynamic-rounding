@@ -68,25 +68,25 @@ The development environment treats four parts as swappable, and assumes no one c
 
 ### Test a plan for simplicity before it is final
 
-Every plan (sprint plan, scope document, or plan written in chat) is final only after it holds a section titled "Simplicity" with answers to these questions, drawn from the code, not from the plan's account of it:
+A sprint plan, scope document, or chat plan is final only after the plan holds a section titled "Simplicity". Base each answer below on the code, not on the plan's description of the code.
 
-1. **Altitude:** Does the planned fix sit at the root cause's depth, or at a symptom? A special case layered on shared code shows that the fix is too shallow; give the simpler, more general change.
-2. **Size:** Is the code smaller, the same size, or larger after the change? When it grows, map each addition to a requirement.
-3. **Reuse and duplicates:** Which existing helper, or test helper, serves in place of code the plan would add? Search the files beside each file the change touches. Which duplicated code does the change pass through? Each is a candidate to merge first, under [Collapse a path before opening a second one](#collapse-a-path-before-opening-a-second-one), in its own behavior-preserving `refactor/` pull request ahead of the change, so the existing suite proves it.
-4. **Removals:** Can any added step, field, setting, branch, or state that other state determines come out without losing a requirement?
-5. **Orphans:** Does the change leave a function, field, or path with no reader? Remove it in the same change, even outside the planned scope.
-6. **Efficiency and bounds:** Name any repeated work the change adds that costs something real at this project's size: repeated computation, repeated file or network reads and writes, calls to a rate-limited service, extra process starts, or repeated scans in loops. Cap every unbounded walk over page content, wait, retry, count, or queue with a stated value, a reason for the value, and the behavior at the cap.
-7. **Vocabulary:** Name the `docs/vocabulary.md` term for each concept the change touches, and each new concept that needs a row, under [Vocabulary](#vocabulary).
-8. **Current behavior:** Check every claim about current behavior against the code, not its comments. A defect the plan describes must reproduce on `main`.
+1. **Altitude:** Does the planned fix address the root cause or only a symptom? A special case on shared code shows a symptom fix. Give the simpler, more general change.
+2. **Size:** Does the change shrink the code, keep the code the same size, or enlarge the code? When the code grows, map each addition to a requirement.
+3. **Reuse and duplicates:** Which existing helper or test helper replaces code the plan would add? Search files beside each edited file. Which duplicated code does the change pass through? Each duplicate is a candidate to merge first, under [Collapse a path before opening a second one](#collapse-a-path-before-opening-a-second-one), in its own behavior-preserving `refactor/` pull request ahead of the change, so the existing test suite confirms identical behavior.
+4. **Removals:** Can you remove any added step, field, setting, branch, or state that other state determines without losing a requirement?
+5. **Orphans:** Does the change leave any function, field, or code path with no reader? Remove each unused item in the same change, even outside the planned scope.
+6. **Efficiency and bounds:** Name any repeated work the change adds with real cost at this project's size: repeated computation, repeated file or network reads and writes, calls to a rate-limited service, extra process starts, or repeated scans in loops. Cap every unbounded walk over page content, wait, retry, count, or queue. State the cap value, its reason, and the behavior at the cap.
+7. **Vocabulary:** Name the `docs/vocabulary.md` term for each concept the change modifies, and list each new concept that needs a row under [Vocabulary](#vocabulary).
+8. **Current behavior:** Check every claim about current behavior against the code, not comments. Every defect in the plan must reproduce on `main`.
 
-Update the plan for any resulting change, and put product choices to me. A cleanup belongs on a "needs no decision" list only when all four hold:
+Update the plan for every resulting change, and put product choices to me. Add a cleanup to a "needs no decision" list only when all four conditions hold:
 
-1. **Nothing visible changes:** captures, debug rows, and failure paths included.
-2. **No state or logic moves between layers:** between the view, the controller, and the model, and no part changes which part it writes to.
-3. **No departure from `docs/design.md`:** fixing a sentence to match the code is allowed.
-4. **Every caller works unchanged:** no exported function loses an input or output, and code outside the repository, such as a Sheets formula or a Python script, calls each function as before.
+1. **Nothing visible changes:** Captures, debug rows, and failure paths stay identical.
+2. **No state or logic moves between layers:** Neither state nor logic moves among the view, controller, and model. No part changes which part receives its writes.
+3. **No departure from `docs/design.md`:** Fixing a sentence to match the code is allowed.
+4. **Every caller works unchanged:** No exported function loses an input or output. Outside code, such as a Sheets formula or a Python script, calls each function as before.
 
-Put everything else to me with a question and a recommendation.
+Put every other change to me with a question and a recommendation.
 
 ### Versions
 
@@ -116,13 +116,13 @@ A capture from the extension holds real page content. Never commit a raw capture
 
 ### The manual test page
 
-`docs/test-pages/test-tables-1.html` holds one table per shape the extension handles, each with its expected result. It is the page I load to check a change by hand, and the only place to name in a manual test of the extension.
+`docs/test-pages/test-tables-1.html` holds one table per shape the extension handles, each with its expected result. I load this page for manual checks. Name only this page in a manual test of the extension.
 
-- **For every change that adds a kind of test, name the table to test it on.** Run every test that can run automatically, in the suites or on the page in a headless browser, and report it under `## Tested`. Give me the section number, in the pull request's manual tests and in chat, only for a test that cannot.
-- **Shapes:** When a change touches a shape the page holds, point to its section. When a change turns on a shape the page lacks, such as merged cells, add a section in the same branch. The measure is whether the shape matters to someone using the extension, not the size of the change.
-- **Tester's notes:** A section's tester's notes state what the table holds and what to expect. Where a pass looks like nothing happened, they state what a failure looks like, in the present tense. They never state what a setting does to the table, what the extension did before a change, or the issue behind a fixture. A row whose result waits on an open design decision links to that decision's issue. A row label carries "rounds" or "held" only when that row is the exception to the section's expectation.
-- **Puzzles:** A section can also be a puzzle. A puzzle never states what a setting does to the table.
-- **The Claude Code plugin:** A manual test of the plugin runs on the plugin test prompt in `claude-code-plugin/README.md`, on the table the prompt makes the model write, with the expected text under it. When a change turns on a shape that table lacks, add the shape in the same branch.
+- **Tests:** For every change that adds a kind of test, name the table to test it on. Run every automated test (the suites, or the test page check in headless Chromium) and report results under `## Tested`. Give the section number in pull request manual tests and chat only for tests that cannot run automatically.
+- **Shapes:** When a change modifies an existing shape, point to its section. When a change involves a shape this page lacks (such as merged cells), add a section on the same branch. Judge by whether the shape matters to someone using the extension, not by the change's size.
+- **Tester's notes:** State what the table holds and what to expect. Where a pass looks like nothing happened, state what a failure looks like in the present tense. Never state what a setting does to the table, what the extension did before a change, or the issue behind a fixture. Link any row whose result depends on an open design decision to that decision's issue. Add "rounds" or "held" to a row label only when that row is the exception to the section's expectation.
+- **Puzzles:** A section can also be a puzzle. Never state what a setting does to the table in a puzzle.
+- **The Claude Code plugin:** A manual test of the plugin runs on the plugin test prompt in `claude-code-plugin/README.md`, on the table the prompt makes the model write, with the expected text under it. When a change involves a shape that table lacks, add the shape on the same branch.
 
 ### Documents track behavior
 
@@ -165,17 +165,17 @@ Write all pull requests, commits, comments, and documents as human-authored: no 
 
 ### Testing
 
-CI runs the build check, the JavaScript, doc-example, extension, and plugin suites, and the plugin engine commands in `.github/workflows/tests.yml`. It does not run the Python suite.
+CI runs the build check, the JavaScript, doc-example, extension, and plugin suites, and the plugin engine commands in `.github/workflows/tests.yml`. CI does not run the Python suite.
 
 #### JavaScript (Google Sheets)
 
-`js/round_dynamic.js` and the plugin library, `claude-code-plugin/hooks/library.js`, are generated: never edit either by hand. Edit their sources (`js/src/`, the shared library files the Sheets build lists, and, for the plugin library, the extension's settings contract), then rebuild from the repository root and commit every file the rebuild changes. CI runs the build with `--check` and fails on any difference.
+`js/round_dynamic.js` and the plugin library, `claude-code-plugin/hooks/library.js`, are generated files; never edit either by hand. Edit their sources (`js/src/`, the shared library files listed in the Sheets build, and the extension's settings contract for the plugin library). Rebuild from the repository root and commit every changed file. CI runs the build with `--check` and fails on any difference.
 
 ```bash
 node scripts/build-sheets.js
 ```
 
-Run the test suite and the doc-example suite, which runs every input/output pair the documents state:
+Run the test suite and the doc-example suite, which runs every input/output pair stated in the documents:
 
 ```bash
 node js/tests.js
@@ -185,9 +185,7 @@ node js/tests.js
 node js/doc-tests.js
 ```
 
-Keep a new documented example in a shape the doc-example extractors parse, or extend `js/doc-tests.js` in the same pull request.
-
-Also verify in the [template spreadsheet](https://docs.google.com/spreadsheets/d/1GdHvYk3dVzJErrGH7yDULW6srM0gaHeYMGMn3k0-GY4) "Tests" tab.
+Keep each new documented example in a shape the doc-example extractors parse, or extend `js/doc-tests.js` in the same pull request. Also check changes in the "Tests" tab of the [template spreadsheet](https://docs.google.com/spreadsheets/d/1GdHvYk3dVzJErrGH7yDULW6srM0gaHeYMGMn3k0-GY4).
 
 #### Chrome extension
 
@@ -195,9 +193,9 @@ Also verify in the [template spreadsheet](https://docs.google.com/spreadsheets/d
 node chrome-extension/tests.js
 ```
 
-Add a test to the piece under `chrome-extension/tests/` whose first line states its area, put a new helper in `helpers.js`, and add any new piece to the order list in `tests.js`.
+Add each new test to the test piece under `chrome-extension/tests/` whose first line states its area. Put each new helper in `helpers.js`. Add any new test piece to the order list in `tests.js`.
 
-Run the test page check on each section a change touches. The script loads the extension in headless Chromium and, for every table in the section, checks the table pillbox at load and the result of a press against the section's `<input> -> <output>` comment. The header comment of `scripts/check-test-page.js` holds what the script needs and its limits.
+Run the test page check on each section a change modifies. `scripts/check-test-page.js` loads the extension in headless Chromium. For every table in the section, the script checks the table pillbox at load and the result of a press against the section's `<input> -> <output>` comment. The header comment of `scripts/check-test-page.js` holds what the script needs and its limits.
 
 ```bash
 node scripts/check-test-page.js <section number>
@@ -209,7 +207,7 @@ node scripts/check-test-page.js <section number>
 node claude-code-plugin/tests.js
 ```
 
-CI validates the plugin on every pull request and runs the plugin test after each merge to `main`. To run either yourself:
+CI validates the plugin on every pull request and runs the plugin test after each merge to `main`. Run either check yourself with these commands:
 
 ```bash
 claude plugin validate --strict claude-code-plugin
@@ -231,21 +229,21 @@ pytest
 
 ### Merge train
 
-- CI runs only on pull requests based on `main`. To start the checks on one based elsewhere, merge `main` into its head branch and push.
-- Never delete a merged branch while an open pull request uses it as base: GitHub closes the dependent, and it cannot be reopened. Retarget dependents first.
-- Raced version-bump pull requests carry identical diffs. The first to pass its checks merges; close the rest with a comment.
-- Never enable auto-merge. The exceptions are the version-bump pull request, under [How versions move](#how-versions-move), and the task, replan, and retrospective pull requests of a sprint, which the sprint workflows and the sprint controller merge once their checks pass, under [Sprints](MAINTAINERS.md#sprints). I own every other merge decision.
+- CI runs only on pull requests based on `main`. To start checks on a pull request based elsewhere, merge `main` into its head branch and push.
+- Never delete a merged branch while an open pull request uses that branch as base: GitHub closes the dependent pull request, and the dependent pull request cannot be reopened. Retarget dependent pull requests first.
+- Raced version-bump pull requests hold identical diffs. GitHub merges the first pull request to pass its checks; close the rest with a comment.
+- Never enable auto-merge. The exceptions are the version-bump pull request under [How versions move](#how-versions-move) and the sprint task, replan, and retrospective pull requests under [Sprints](MAINTAINERS.md#sprints), which the sprint workflows and sprint controller merge once checks pass. I make every other merge decision.
 
 ### How versions move
 
-After each merged pull request outside a sprint, the bump workflow, `Bump package versions on merge` (`.github/workflows/bump-version.yml`), runs `scripts/bump-versions.py`, which reads its package table and bumps each package the pull request touched, documentation included. Never edit version lines or release headings by hand.
+After each merged pull request outside a sprint, the bump workflow `Bump package versions on merge` (`.github/workflows/bump-version.yml`) runs `scripts/bump-versions.py`. That script reads its package table and bumps each package modified by the pull request, documentation included. Never edit version lines or release headings by hand.
 
-- **Patch or minor:** The workflow bumps the patch version, or the minor version with the patch reset to 0 when the merged pull request carries the `minor` label. To release a minor version, add the label before merging.
-- **JavaScript:** The workflow also runs the Sheets build and turns the `## [Unreleased]` heading in `js/CHANGELOG.md` into the new version's heading.
+- **Patch or minor:** The bump workflow bumps the patch version by default. When the merged pull request has the `minor` label, the bump workflow bumps the minor version and resets the patch to 0. Add the `minor` label before merging to release a minor version.
+- **JavaScript:** The bump workflow also runs the Sheets build and turns the `## [Unreleased]` heading in `js/CHANGELOG.md` into the new version's heading.
 - **Claude Code plugin:** The plugin's version file is its manifest, `claude-code-plugin/.claude-plugin/plugin.json`. No build follows its bump; the comment on `claude-code-plugin/.claude-plugin/plugin.json` in `scripts/bump-versions.py` holds the reason.
-- **Shared library files:** After a change to a shared library file, the Sheets build rewrites the Sheets library and the plugin library, so the bump workflow bumps the extension, the Sheets library, and the plugin.
-- **During a sprint:** While a sprint is active, the workflow skips the bump. When the sprint ends, the sprint controller starts one bump covering every file changed on `main` since the sprint started, as a minor bump when any pull request merged in that time carries the `minor` label.
-- **The bump pull request:** The workflow opens a pull request titled `chore(version): bump after #NNN`, or `chore(version): bump after sprint <slug>`, with the [bump workflow token](MAINTAINERS.md#bump-workflow-token), and turns on auto-merge, so GitHub merges it once the required checks pass. A bump pull request that cannot merge stays open for me.
+- **Shared library files:** After a change to a shared library file, the Sheets build rewrites the Sheets library and plugin library. The bump workflow then bumps the extension, the Sheets library, and the plugin.
+- **During a sprint:** While a sprint is active, the bump workflow skips the bump. When the sprint ends, the sprint controller starts one bump covering every file changed on `main` since the sprint started. That bump is a minor bump when any pull request merged in that time has the `minor` label.
+- **The bump pull request:** The bump workflow opens a pull request titled `chore(version): bump after #NNN`, or `chore(version): bump after sprint <slug>`, using the [bump workflow token](MAINTAINERS.md#bump-workflow-token). The bump workflow enables auto-merge so GitHub merges the pull request once required checks pass. Any bump pull request that cannot merge stays open for me.
 
 ## Agents
 
@@ -298,38 +296,38 @@ Never assert how a third-party platform behaves (Google Sheets, Chrome, Claude C
 
 ### Review findings
 
-Route every review finding to exactly one place. Never leave an actionable item as a note for me to remember and re-instruct.
+Route every review finding to one place. Never leave an actionable item as a note for me to remember and re-instruct.
 
-1. **Trivial and in-scope: fix now.** Trivial means no behavior change, and the green existing suite proves it. Three kinds qualify: an edit to lines already in the diff; a correction to a false comment, test name, or test group heading in any file, checked against the code (delete it only when the code no longer needs it); and a documentation-only fix, as a `docs:` commit on the nearest open pull request. Apply the fix, re-run the tests, and mention it in one line in chat, never in the pull request body.
-2. **In-scope behavior bug: fix now,** with a test that fails without the fix. Deferring it ships it.
-3. **Actionable and out-of-scope: a GitHub issue.** An unattended run opens it; an attended session drafts it and asks me first. Neither opens one for a weakness under [Security disclosure](#security-disclosure). This covers behavior changes outside the diff, untouched files (except a bucket 1 correction), judgement calls, and diff growth. Search open issues first and comment on a match rather than refiling. Use the title prefix `[follow-up]` and the label `follow-up`, plus `tech-debt` if apt; link the pull request, quote the finding, and add the issue to the pull request's `Follow-ups:` line.
-4. **FYI, no action:** nowhere.
+1. **Trivial and in-scope: fix now.** Trivial means no behavior change, confirmed by the passing existing test suite. Three kinds qualify: an edit to lines already in the diff; a correction to a false comment, test name, or test group heading in any file, checked against the code (delete the item only when the code no longer needs it); and a documentation-only fix as a `docs:` commit on the nearest open pull request. Apply the fix, re-run the tests, and report the fix in one line in chat, never in the pull request body.
+2. **In-scope behavior bug: fix now,** with a test that fails without the fix. Deferring an in-scope bug ships that bug.
+3. **Actionable and out-of-scope: open a GitHub issue.** An unattended run opens the issue. An attended session drafts the issue and asks me first. Neither opens an issue for a weakness under [Security disclosure](#security-disclosure). This bucket covers behavior changes outside the diff, untouched files (except a bucket 1 correction), judgment calls, and diff growth. Search open issues first and comment on a match instead of refiling. Use the title prefix `[follow-up]`, label `follow-up`, and `tech-debt` if apt. Link the pull request, quote the finding, and add the issue to the pull request's `Follow-ups:` line.
+4. **FYI, no action:** Put the finding nowhere.
 
-Behavior-changing pull requests get an independent code-reviewer pass before the pull request opens: commit, review, fix, re-review through the same reviewer, then push and open the pull request with the review line from [Text on GitHub](#text-on-github) in the body. Put product forks to me. A sprint session runs the same pass inside the session; the sprint-session skill holds where its findings go.
+Run an independent code-reviewer pass before opening any behavior-changing pull request: commit, review, fix, re-review through the same reviewer, then push and open the pull request with the review line from [Text on GitHub](#text-on-github) in the body. Put product choices to me. A sprint session runs the same pass inside the session; the sprint-session skill holds where its findings go.
 
 ### Issues
 
 Explain any issue, defect, or review finding in this order:
 
 1. **TL;DR:** Defect or clutter, user impact, and the decision to make.
-2. **Vocabulary:** Each term of art in one plain line, before its first use.
+2. **Vocabulary:** Each term of art in one plain line before its first use.
 3. **The problem:** What exists and why it is wrong. Describe code by its role, with no file paths or symbol names.
-4. **The change requested:** The fix, framed as paths to choose.
+4. **The change requested:** The fix, framed as options to choose.
 5. **The consequence of doing nothing:** Who pays the cost and how.
 6. **Priority:** A plain call with its reason.
 
-In a GitHub issue this goes on top, above an "Original finding" divider that holds the engineering finding. When merging one issue into another, write the finding into the target's sections as native text, with no history of the merge; the closed issue's only comment is "Merged into #N."
+Put those six sections at the top of a GitHub issue, above an "Original finding" divider that holds the engineering finding. When merging one issue into another, write the finding into the target's sections as native text with no merge history. Post only "Merged into #N." on the closed issue.
 
 ### GitHub access model
 
 github.com is the source of truth. Below, `API` stands for `https://api.github.com/repos/<owner>/<repo>`.
 
-- **Cloud session:** `origin` is a proxy mirror that can lag. The proxies authenticate through the connected GitHub App alone, not through a pasted token, so an invalid token in a proxied command can appear to work. The GitHub MCP server and proxied `curl` fail on writes with `403 Resource not accessible by integration`.
-  - Read branches, pull requests, commits, compare, and events with `curl --noproxy '*' API/...`; read merge settings with `gh api`.
-  - Push with `git push origin <branch>`, then confirm the branch arrived with that anonymous read.
+- **Cloud session:** `origin` is a proxy mirror that can lag. The proxies authenticate only through the connected GitHub App, not through a pasted token, so an invalid token in a proxied command can appear to work. The GitHub MCP server and proxied `curl` fail on writes with `403 Resource not accessible by integration`.
+  - Read branches, pull requests, commits, compare, and events with `curl --noproxy '*' API/...`. Read merge settings with `gh api`.
+  - Push with `git push origin <branch>`, then confirm the branch exists on GitHub with that anonymous read.
   - When `gh pr create` returns 403, post to `API/pulls` with `curl --noproxy '*' -H "Authorization: Bearer <token>" -d '{"title", "head", "base": "main", "body"}'`.
-- **Local checkout:** `origin` is GitHub, and `git` and `gh` use the stored login.
-  - When the login has expired (`gh` returns 401, or `git push` reports "could not read Username"), pass `GH_TOKEN=<token>` on each command, and push with `git -c credential.helper= -c 'credential.helper=!gh auth git-credential' push -u origin <branch>`.
+- **Local checkout:** `origin` is GitHub. Both `git` and `gh` use the stored login.
+  - When the login expires (`gh` returns 401, or `git push` reports "could not read Username"), pass `GH_TOKEN=<token>` on each command. Push with `git -c credential.helper= -c 'credential.helper=!gh auth git-credential' push -u origin <branch>`.
   - When `gh pr create` returns a GraphQL 403, use REST: `gh api repos/<owner>/<repo>/pulls -X POST -f base=main -f head=<branch> -f "title=..." -F body=@<file>`.
-- **Both:** Use `gh` first; ask me for a personal access token only after `gh` fails. Verify a token before first use: `curl --noproxy '*' -H "Authorization: Bearer <token>" https://api.github.com/user` in the cloud, `GH_TOKEN=<token> gh api user --jq .login` locally. When a 403 returns an HTML "Access Denied" page, a network security layer sent it: stop and ask me. Diagnose which layer blocked a call before retrying.
+- **Both environments:** Use `gh` first. Ask me for a personal access token only after `gh` fails. Check a token before first use: run `curl --noproxy '*' -H "Authorization: Bearer <token>" https://api.github.com/user` in the cloud, or `GH_TOKEN=<token> gh api user --jq .login` locally. When a 403 returns an HTML "Access Denied" page, a network security layer sent that page; stop and ask me. Diagnose which layer blocked a call before retrying.
 - **Token hygiene:** A token lives in session memory only: never in `.git/config`, `~/.git-credentials`, a commit message, a git URL, or a tracked file. After `git push -u <token-URL>`, check `.git/config` and unset the stored token URL.
