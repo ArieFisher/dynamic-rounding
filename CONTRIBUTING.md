@@ -10,7 +10,7 @@ Claude Code and Antigravity run a hook before each shell command an agent runs i
 
 ## Tests
 
-CI runs the build check, the JavaScript, doc-example, extension, and plugin suites, and the plugin engine commands in `.github/workflows/tests.yml`. CI does not run the Python suite. [Testing](AGENTS.md#testing) in `AGENTS.md` holds the rules for generated files, documented examples, and where a new test goes.
+CI runs the build check, the JavaScript, doc-example, extension, plugin, and Python suites, and the plugin engine commands in `.github/workflows/tests.yml`. CI runs the Python suite on the Python version in the tool versions file alone. [Testing](AGENTS.md#testing) in `AGENTS.md` holds the rules for generated files, documented examples, and where a new test goes.
 
 ### JavaScript (Google Sheets)
 
