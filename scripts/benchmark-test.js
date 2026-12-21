@@ -43,7 +43,7 @@ const session = (index, agent, effort = '', llm = coding(agent).llm, branch = ''
 });
 // The sessions of one runs input, from the given index on.
 const repeated = (first, ...args) => Array.from({ length: RUNS_EACH }, (_, i) => session(first + i, ...args));
-const base = { SKILL: 'refactor', FILES: 'chrome-extension/app/model.js', RUNS_1: 'Claude Code, opus, high', RUNS_2: 'opencode, deepseek-ai/DeepSeek-V4.1-Flash-1214, max' };
+const base = { SKILL: 'refactor', FILES: 'chrome-extension/app/model.js', RUNS_1: 'Claude Code, opus, high', RUNS_2: 'opencode, deepseek-ai/DeepSeek-V4.1-Flash-1214, max', COMPARE: 'opencode, deepseek-ai/DeepSeek-V4.1-Flash-1214' };
 const second = 1 + RUNS_EACH;
 // The sessions of each runs input in base.
 const baseClaude = repeated(1, 'claude', 'high', 'opus');
@@ -85,9 +85,23 @@ for (const [name, env, expected] of PLAN_CASES) {
   const got = outcome(() => plan(env));
   expectEqual(name, got === 'cannot run' ? got : got.matrix, expected);
 }
-const planning = agentRow('planning', 'claude');
-expectEqual('plan lines: the trimmed skill, the turn cap, the comparison row, then the sessions', planLines({ ...base, SKILL: ' refactor ' }).split('\n'),
-  ['skill=refactor', `max_turns=${TURN_CAP}`, `compare_llm=${planning.llm}`, `compare_effort=${planning.effort}`, `suites=${JSON.stringify(suiteCommands())}`, `matrix=${JSON.stringify(plan(base).matrix)}`, '']);
+
+// ## The comparison a benchmark runs
+// Each row: the compare input, and the comparison's agent, LLM, provider, and effort, or 'cannot run'.
+const COMPARE_CASES = [
+  ['opencode with no effort: the agent table coding row provider and effort', 'opencode, deepseek-ai/DeepSeek-V4.1-Flash-1214',
+    { agent: 'opencode', llm: 'deepseek-ai/DeepSeek-V4.1-Flash-1214', provider: coding('opencode').provider, effort: coding('opencode').effort }],
+  ['Claude Code with an effort: that effort', 'Claude Code, opus, max', { agent: 'claude', llm: 'opus', provider: coding('claude').provider, effort: 'max' }],
+  ['empty compare input: cannot run', '', 'cannot run'],
+  ['unknown agent: cannot run', 'other, opus', 'cannot run'],
+  ['compare input with no LLM: cannot run', 'opencode', 'cannot run'],
+];
+for (const [name, compare, expected] of COMPARE_CASES) {
+  const got = outcome(() => plan({ ...base, COMPARE: compare }));
+  expectEqual(name, got === 'cannot run' ? got : got.compare, expected);
+}
+expectEqual('plan lines: the trimmed skill, the turn cap, the comparison, then the sessions', planLines({ ...base, SKILL: ' refactor ' }).split('\n'),
+  ['skill=refactor', `max_turns=${TURN_CAP}`, `compare=${JSON.stringify(plan(base).compare)}`, `suites=${JSON.stringify(suiteCommands())}`, `matrix=${JSON.stringify(plan(base).matrix)}`, '']);
 
 // ## Test suites each session's changes run
 const suiteDir = fs.mkdtempSync(path.join(os.tmpdir(), 'benchmark-suites-'));
