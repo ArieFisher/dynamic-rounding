@@ -27,13 +27,18 @@ Update the [template spreadsheet](https://docs.google.com/spreadsheets/d/1GdHvYk
 
 ### Python
 
-To publish to PyPI:
+To publish to PyPI, run these from the repository root:
 
 ```bash
-cd python
-rm -rf dist build *.egg-info
-python3 -m build
-twine upload dist/*
+rm -rf python/dist python/build python/*.egg-info
+```
+
+```bash
+python3 -m build python
+```
+
+```bash
+twine upload python/dist/*
 ```
 
 ### Claude Code plugin
