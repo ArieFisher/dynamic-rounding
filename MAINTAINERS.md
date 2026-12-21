@@ -82,7 +82,7 @@ A benchmark runs one skill on a list of files under two runs inputs, several ben
 - **skill_branch_1** and **skill_branch_2:** optional. A branch whose copy of the skill the matching runs input's sessions run in place of main's, to compare two versions of one skill. Leave blank for main.
 - **compare:** the agent, LLM, and effort of the comparison, written and read as a runs input: `opencode, deepseek-ai/DeepSeek-V4.1-Flash-1214, high` by default.
 
-The benchmark sessions read the `sprint-session` environment's two keys, so they bill as sprint sessions do, and the comparison bills one more session, on the agent the compare input holds. The results land on the `benchmark-results` branch, in a folder named by the date, the skill, and the workflow run: its `README.md` holds the inputs and the benchmark report, and `session-N/` each session's output file, figures, changes, and test suite results. The benchmark report row in `docs/vocabulary.md` holds what the report shows.
+The benchmark sessions read the `sprint-session` environment's two keys, so they bill as sprint sessions do, and the comparison bills one more session, on the agent the compare input holds. The results land on the `benchmark-results` branch, in a folder named by the date, the skill, and the workflow run: its `README.md` holds the inputs and the benchmark report, `session-N/` each session's output file, figures, changes, and test suite results, and `comparison/` the comparison reply's figures and the agent's raw output. The benchmark report row in `docs/vocabulary.md` holds what the report shows.
 
 ## Changelog
 

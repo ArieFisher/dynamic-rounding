@@ -274,11 +274,17 @@ jobs:
         # The script builds the report from the pool in the reply. When the
         # reply holds no pool it can read, the report holds the figures, a
         # blank line that ends their last table, and a line saying why, so a
-        # failed comparison still leaves the figures in the report. The report
-        # lists the whole pool, so the reply itself is not published.
+        # failed comparison still leaves the figures in the report. The
+        # agent's raw output, the reply included, is published beside the
+        # reply's figures, so a failed reply shows its cause.
         run: |
           status=0
           bash scripts/agent-session.sh reply "$RUNNER_TEMP/compare-prompt.md" "$RUNNER_TEMP/reply.md" || status=$?
+          cp "$RUNNER_TEMP/reply-telemetry.txt" "$COMPARISON/" 2> /dev/null || true
+          # 1 MB holds a full reply on a prompt of the largest size the cut
+          # in scripts/benchmark.js allows, and keeps one stuck agent from
+          # filling the results branch; past it the copy ends mid-line.
+          head -c 1000000 "$RUNNER_TEMP/reply-output.txt" > "$COMPARISON/reply-output.txt" 2> /dev/null || true
           if ! node scripts/benchmark.js --report "$SESSIONS" "$RUNNER_TEMP/reply.md" > "$COMPARISON/comparison.md" 2> "$RUNNER_TEMP/report-error.txt"; then
             {
               cat "$RUNNER_TEMP/figures.md"
@@ -324,8 +330,9 @@ jobs:
         with:
           path: ${{ runner.temp }}/results
 
-      # The README holds the inputs and then the benchmark report, so the
-      # comparison folder itself is not published.
+      # The README holds the inputs and then the benchmark report. The
+      # comparison folder keeps the reply's telemetry and the agent's raw
+      # output, so a failed comparison shows its cause.
       - name: Commit the results to the results branch
         env:
           TOKEN: ${{ github.token }}
@@ -351,7 +358,7 @@ jobs:
               echo "No benchmark report: the comparison job uploaded none."
             fi
           } > "$RUNNER_TEMP/readme.md"
-          rm -rf "$RESULTS/comparison"
+          rm -f "$RESULTS/comparison/comparison.md"
           mv "$RUNNER_TEMP/readme.md" "$RESULTS/README.md"
           bash scripts/commit-to-branch.sh benchmark-results "Benchmark $GITHUB_RUN_ID" \
             "$RUNNER_TEMP/results" "$(date -u +%Y-%m-%d)-$PLANNED_SKILL-$GITHUB_RUN_ID"
