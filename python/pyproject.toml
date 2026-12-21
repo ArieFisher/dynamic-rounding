@@ -37,6 +37,7 @@ Documentation = "https://github.com/ArieFisher/dynamic-rounding#readme"
 
 [tool.setuptools.packages.find]
 where = ["."]
+include = ["dynamic_rounding*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
