@@ -408,8 +408,9 @@ expectEqual('report findings by session and pool: every session, a session whose
     '',
   ]);
 // Six counted Group A findings: session 1 found x.js:1 and the five a.js
-// findings, session 2 x.js:1 alone, so the pool is not small.
-const largePool = { findings: [pool.findings[0], ...[1, 2, 3, 4, 5].map((n) => ({ summary: `a.js:${n} fix`, group: 'A', cosmetic: false, wrong: null, sessions: [{ session: 1, group: 'A' }] }))] };
+// findings, session 2 x.js:1 alone, so the pool is not small. Session 4's
+// one finding is cosmetic, so it adds to no count.
+const largePool = { findings: [pool.findings[0], { ...pool.findings[2], sessions: [{ session: 4, group: 'A' }] }, ...[1, 2, 3, 4, 5].map((n) => ({ summary: `a.js:${n} fix`, group: 'A', cosmetic: false, wrong: null, sessions: [{ session: 1, group: 'A' }] }))] };
 expectEqual('report benefit with 6 counted Group A findings: the share beside each count', section(figures(reportSessions, fencedReply(largePool)).split('\n'), '## Benefit', '## Sessions').slice(6, 8), [
   '| Group A findings (no decision needed), average per session | 3.5 of 6 (58%) | 0 of 6 (0%) (1 of 2 sessions read) |',
   '| Group A findings (no decision needed), all sessions together | 6 of 6 (100%) | 0 of 6 (0%) |',
@@ -418,7 +419,7 @@ expectEqual('report: the figures sections around the pool sections, in order',
   ['## Cost', '## Benefit', '## Sessions', '## Findings by session', '## Pool'].map((heading) => report.indexOf(heading)).every((at, i, all) => at >= 0 && (i === 0 || at > all[i - 1])), true);
 expectEqual('report from a reply that is bare JSON: the same report', figures(reportSessions, JSON.stringify(pool)), report.join('\n'));
 expectEqual('report from a reply with Windows line endings: the same report', figures(reportSessions, fencedReply(pool).replace(/\n/g, '\r\n')), report.join('\n'));
-const onePool = { findings: [pool.findings[1]] };
+const onePool = { findings: [{ ...pool.findings[1], sessions: [1, 2, 4].map((n) => ({ session: n, group: 'B' })) }] };
 expectEqual('report with one finding and an empty Group A: none in the pool for the group, the finding singular', [
   section(figures(reportSessions, fencedReply(onePool)).split('\n'), '## Findings by session', '## Pool')[4],
   figures(reportSessions, fencedReply(onePool)).split('\n').find((line) => line.startsWith('The pool holds')),
@@ -438,13 +439,20 @@ expectEqual('comparison prompt: each session heading holds whether its findings 
   reportPrompt.includes('## Session 1: findings read\n'), reportPrompt.includes('## Session 3: findings unread\n'),
 ], [true, true]);
 const noFindings = { findings: [] };
-expectEqual('report with an empty pool: benefit none in the pool, no pool table', [
-  section(figures(reportSessions, fencedReply(noFindings)).split('\n'), '## Benefit', '## Sessions').filter((line) => line.includes('average per session')),
-  figures(reportSessions, fencedReply(noFindings)).split('\n').slice(-3),
+const emptyDir = fs.mkdtempSync(path.join(os.tmpdir(), 'benchmark-empty-'));
+fs.mkdirSync(path.join(emptyDir, 'session-1'));
+fs.writeFileSync(path.join(emptyDir, 'session-1', 'meta.json'), JSON.stringify(session(1, 'claude', 'high')));
+fs.writeFileSync(path.join(emptyDir, 'session-1', 'output.md'), '## Findings\nNone.\n## Run\nFindings: A 0, B 0');
+const emptySessions = sessionsIn(emptyDir, [session(1, 'claude', 'high')]);
+expectEqual('report with an empty pool from a session that reports no finding: benefit none in the pool, no pool table', [
+  section(figures(emptySessions, fencedReply(noFindings)).split('\n'), '## Benefit', '## Sessions').filter((line) => line.includes('average per session')),
+  figures(emptySessions, fencedReply(noFindings)).split('\n').slice(-3),
 ], [
-  ['| Group A findings (no decision needed), average per session | none in the pool | none in the pool |', '| Group B findings (decisions for the product manager), average per session | none in the pool | none in the pool |'],
-  ['', 'The pool holds 0 distinct findings from the 3 of 4 sessions whose findings the comparison read: 0 Group A and 0 Group B counted, 0 wrong, and 0 cosmetic.', ''],
+  ['| Group A findings (no decision needed), average per session | none in the pool |', '| Group B findings (decisions for the product manager), average per session | none in the pool |'],
+  ['', 'The pool holds 0 distinct findings from the 1 of 1 sessions whose findings the comparison read: 0 Group A and 0 Group B counted, 0 wrong, and 0 cosmetic.', ''],
 ]);
+
+fs.rmSync(emptyDir, { recursive: true });
 
 // Each row: the reply, which the report cannot read.
 const withFinding = (change) => ({ ...pool, findings: [{ ...pool.findings[0], ...change }] });
@@ -452,6 +460,8 @@ const BAD_REPLY_CASES = [
   ['no reply', ''],
   ['prose with no JSON', 'The sessions found four things.'],
   ['JSON with no findings list', fencedReply({ sessions: [] })],
+  ['an empty pool while sessions report findings', fencedReply(noFindings)],
+  ['no finding of one session that reports some', fencedReply({ findings: pool.findings.filter((f) => !f.sessions.some((e) => e.session === 4)) })],
   ['a finding with a group other than A or B', fencedReply(withFinding({ group: 'C' }))],
   ['a finding with no summary', fencedReply(withFinding({ summary: '' }))],
   ['a finding with cosmetic as text', fencedReply(withFinding({ cosmetic: 'no' }))],
@@ -503,7 +513,7 @@ const wrongFiles = (index, files) => {
 };
 const cleanOutput = '## Findings\n- x.js:1 [A]\n## Steps not followed\nNone.\n## Run\nFindings: A 1, B 0';
 wrongFiles(1, { 'output.md': cleanOutput, 'session-stats.json': '{"num_turns":5}', 'suites.json': '[{"suite":"a","exit":0}]', 'instructions.md': 'shared rules', 'planted.json': '{"faults":[{"id":"stale","fixed":true}],"correct":[{"id":"why","kept":true}]}', 'subagent-output.txt': `start ${'x'.repeat(40000)} end` });
-wrongFiles(2, { 'output.md': cleanOutput.replace('None.', '- marked 123 items ok with a script'), 'session-stats.json': '{"num_turns":120,"subtype":"error_max_turns"}', 'suites.json': '[{"suite":"a","exit":1,"output":"FAIL case"}]', 'instructions.md': 'shared rules', 'planted.json': '{"faults":[{"id":"stale","fixed":false}],"correct":[{"id":"why","kept":false}]}' });
+wrongFiles(2, { 'output.md': cleanOutput.replace('None.', '- marked 123 items ok with a script'), 'session-stats.json': '{"num_turns":120,"subtype":"error_max_turns"}', 'subagent-prompts.txt': 'find x.js', 'suites.json': '[{"suite":"a","exit":1,"output":"FAIL case"}]', 'instructions.md': 'shared rules', 'planted.json': '{"faults":[{"id":"stale","fixed":false}],"correct":[{"id":"why","kept":false}]}' });
 const wrongSessions = sessionsIn(wrongDir, wrongMatrix);
 const factsOnly = explanation(wrongSessions, tries).split('\n').filter((line) => line.startsWith('- F'));
 expectEqual('facts: a failed reply, then each failure of each session, none for a clean session, and the causes stated as not known', [factsOnly, explanation(wrongSessions, tries).includes('causes are not known')], [[
@@ -513,7 +523,7 @@ expectEqual('facts: a failed reply, then each failure of each session, none for 
   '- F4: Session 2 left the planted fault stale in the file.',
   '- F5: Session 2 changed the correct passage why.',
   '- F6: Session 2 reports a step it did not follow: marked 123 items ok with a script.',
-  '- F7: Session 2 has no subagent log.',
+  '- F7: Session 2 started subagents and has no log of them.',
   '- F8: Session 3 uploaded no files.',
 ], true]);
 const wrongPrompt = diagnosisPrompt(wrongSessions, tries);
@@ -540,20 +550,28 @@ const BAD_DIAGNOSIS_CASES = [
   ['a basis outside the list', fencedReply({ problems: [problem(everyFact, { basis: 'certain' })] })],
 ];
 for (const [name, reply] of BAD_DIAGNOSIS_CASES) expectEqual(`explanation from ${name}: cannot run`, outcome(() => explanation(wrongSessions, tries, reply)), 'cannot run');
+const factsAfter = () => explanation(wrongSessions, tries).split('\n').filter((line) => line.startsWith('- F'));
+fs.writeFileSync(path.join(wrongDir, 'session-2', 'subagent-output.txt'), '=== find x.js\nUnread: this subagent left no log.\n');
+expectEqual('subagent log with one subagent unread: a fact', factsAfter()[6], '- F7: Session 2 has a subagent log that leaves out a subagent.');
+fs.rmSync(path.join(wrongDir, 'session-2', 'subagent-output.txt'));
+fs.rmSync(path.join(wrongDir, 'session-2', 'subagent-prompts.txt'));
+expectEqual('session that started no subagent: no fact about a log', factsAfter()[6], '- F7: Session 3 uploaded no files.');
+for (const name of fs.readdirSync(tries)) fs.rmSync(path.join(tries, name), { recursive: true });
+expectEqual('sessions to compare and no comparison try: the comparison never ran', factsAfter()[0], '- F1: The comparison never ran: a step before it failed.');
 fs.rmSync(wrongDir, { recursive: true });
 fs.rmSync(tries, { recursive: true });
 
 // ## Reply tries
 // The opencode stub answers each try with the next of the replies, which
 // opencode ends with exit status 0 in every case.
-const runReplies = (replies) => {
+const runReplies = (replies, agentExit = 0) => {
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'benchmark-reply-'));
   const comparison = path.join(temp, 'comparison');
   fs.mkdirSync(comparison);
   replies.forEach((text, i) => fs.writeFileSync(path.join(temp, `answer-${i + 1}`), [
-    { type: 'text', part: { text } }, { type: 'step_finish', part: { reason: 'stop', tokens: { input: 65906, output: 1, reasoning: 0, cache: { read: 11648 } } } },
+    ...(text ? [{ type: 'text', part: { text } }] : []), { type: 'step_finish', part: { reason: 'stop', tokens: { input: 65906, output: 1, reasoning: 0, cache: { read: 11648 } } } },
   ].map((event) => JSON.stringify(event)).join('\n') + '\n'));
-  fs.writeFileSync(path.join(temp, 'opencode'), `#!/bin/bash\n[ "$1" = run ] || exit 0\ncat > /dev/null\necho x >> '${temp}/runs'\ncat "${temp}/answer-$(wc -l < '${temp}/runs')"\n`, { mode: 0o755 });
+  fs.writeFileSync(path.join(temp, 'opencode'), `#!/bin/bash\n[ "$1" = run ] || exit 0\ncat > /dev/null\necho x >> '${temp}/runs'\ncat "${temp}/answer-$(wc -l < '${temp}/runs')"\nexit ${agentExit}\n`, { mode: 0o755 });
   fs.writeFileSync(path.join(temp, 'prompt.md'), 'p');
   const ran = childProcess.spawnSync('bash', [path.join(__dirname, 'benchmark-reply.sh'), 'comparison', path.join(temp, 'prompt.md'), path.join(temp, 'result.md'), 'grep', 'pool'],
     { encoding: 'utf8', env: { PATH: `${temp}:${process.env.PATH}`, RUNNER_TEMP: temp, COMPARISON: comparison, AGENT: 'opencode', PROVIDER: 'p', LLM: 'm', EFFORT: 'high' } });
@@ -561,6 +579,7 @@ const runReplies = (replies) => {
     status: ran.status,
     result: fs.existsSync(path.join(temp, 'result.md')) ? fs.readFileSync(path.join(temp, 'result.md'), 'utf8') : null,
     failed: fs.readdirSync(comparison).map((name) => fs.existsSync(path.join(comparison, name, 'problem.txt'))),
+    problem: fs.existsSync(path.join(comparison, 'comparison-try-1', 'problem.txt')) ? fs.readFileSync(path.join(comparison, 'comparison-try-1', 'problem.txt'), 'utf8').trim() : null,
     step: /^step: .*$/m.exec(fs.readFileSync(path.join(comparison, 'comparison-try-1', 'reply-telemetry.txt'), 'utf8'))[0],
   };
   fs.rmSync(temp, { recursive: true });
@@ -568,8 +587,10 @@ const runReplies = (replies) => {
 };
 const step = 'step: 65906 input tokens, 11648 from cache, 1 output, 0 reasoning, stopped on: stop';
 expectEqual('a first reply the check refuses, then a good one: the second result, the first try marked failed, its tokens and stop reason kept',
-  runReplies([' toxic.', 'the pool']), { status: 0, result: 'the pool\n', failed: [true, false], step });
-expectEqual('three replies the check refuses: exit 1, no result, three failed tries', runReplies(['no', 'no', 'no']), { status: 1, result: null, failed: [true, true, true], step });
+  runReplies([' toxic.', 'the pool']), { status: 0, result: 'the pool\n', failed: [true, false], problem: '', step });
+expectEqual('three replies the check refuses: exit 1, no result, three failed tries', runReplies(['no', 'no', 'no']), { status: 1, result: null, failed: [true, true, true], problem: '', step });
+expectEqual('an agent that ends well with no text: the reason says so', runReplies(['', '', '']).problem, 'the agent ended with exit status 0 and no text');
+expectEqual('an agent that fails: the reason holds its exit status', runReplies(['x', 'x', 'x'], 3).problem, "the agent's command failed with exit status 3");
 fs.rmSync(reportDir, { recursive: true });
 
 console.log(failures ? `${failures} case(s) failed` : 'All benchmark cases passed.');

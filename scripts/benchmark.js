@@ -78,6 +78,7 @@ const fs = require('fs');
 const childProcess = require('child_process');
 const path = require('path');
 const { CannotRun } = require('./sprint-plan.js');
+const { UNREAD_LOG } = require('./subagent-log.js');
 const { EFFORTS, TURN_CAP, agentRow, agentsFor, readSessionStats, mainModel, capText } = require('./sprint-controller.js');
 const { FAILED_LINE } = require('./refactor-cost.js');
 const plantedFaults = require('./planted-faults.js');
@@ -108,9 +109,9 @@ const BENCHMARK_EFFORTS = EFFORTS.filter((e) => e !== 'none');
 // sessions of two parts each make 800,000 bytes, about 200,000 tokens
 // (estimate: 4 bytes a token for prose, fewer for code), which is not checked
 // against the comparison LLM's context; when the comparison step fails, the
-// benchmark report holds the figures and a line saying so. The largest of the
-// three benchmarks of 2026-12-15 held 188,000 bytes after the cut over 6
-// sessions, about 313,000 bytes at 10 sessions.
+// report's first section states why. The largest of the three benchmarks of
+// 2026-12-15 held 188,000 bytes after the cut over 6 sessions, about 313,000
+// bytes at 10 sessions.
 const PART_BYTES = 40000;
 // Below 5 counted findings in a group, one finding moves a share by 20 points
 // or more, so a share says more about the pool's size than about the
@@ -394,8 +395,9 @@ function replyJson(reply, name) {
 // The pool in the comparison reply, in the shape .github/benchmark/compare.md
 // asks for, checked against the benchmark's sessions. The script drops each
 // session whose findings are unread from a finding, and drops a finding with
-// no session left. Fails on a reply with no JSON, a field of the wrong kind, or a
-// session the benchmark does not hold.
+// no session left. Fails on a reply with no JSON, a field of the wrong kind, a
+// session the benchmark does not hold, or a pool that leaves out a session
+// that reports findings.
 function readPool(reply, rows) {
   const data = replyJson(reply, 'comparison');
   const bad = (what, value) => new CannotRun(`the comparison reply holds ${what}: ${JSON.stringify(value).slice(0, 200)}`);
@@ -411,6 +413,9 @@ function readPool(reply, rows) {
     const read = found.filter((e) => readable.has(e.session)).sort((x, y) => x.session - y.session);
     if (read.length) findings.push({ summary: cellText(f.summary), group: f.group, cosmetic: f.cosmetic, wrong: f.wrong && cellText(f.wrong), sessions: read });
   }
+  const pooled = new Set(findings.flatMap((f) => f.sessions.map((e) => e.session)));
+  const missing = rows.filter((r) => r.readable && r.a + r.b > 0 && !pooled.has(r.meta.index)).map((r) => r.meta.index);
+  if (missing.length) throw bad('no finding of sessions that report some', missing);
   return findings;
 }
 
@@ -617,12 +622,19 @@ function failedTries(comparison, reply) {
   });
 }
 
+// The most text of a session's failed suites the diagnosis prompt holds.
+const SUITES_CHARS = 6000;
+
 // What a script can see went wrong, one sentence for each fact.
-function failureFacts(sessions, tries) {
+function failureFacts(sessions, comparison, replies = ['comparison']) {
+  const tries = replies.flatMap((reply) => failedTries(comparison, reply));
+  const comparable = sessions.some(({ path: p }) => p && (readText(path.join(p, 'output.md')) || readText(path.join(p, 'changes.diff'))));
+  const compared = fs.readdirSync(comparison).some((name) => name.startsWith('comparison-try-'));
   const rows = sessions.map((session) => ({ ...sessionFigures(session), folder: session.path }));
   const scored = rows.some((r) => r.planted);
   const ofSession = (r) => {
     if (!r.folder) return ['uploaded no files'];
+    const log = readText(path.join(r.folder, 'subagent-output.txt'));
     return [
       !Number.isInteger(r.stats.num_turns) && 'left no figures',
       r.stats.subtype === 'error_max_turns' && 'stopped at the turn cap',
@@ -634,10 +646,12 @@ function failureFacts(sessions, tries) {
       ...((r.planted && r.planted.correct) || []).filter((c) => !c.kept).map((c) => `changed the correct passage ${c.id}`),
       r.steps === null && 'does not state which steps of the skill it did not follow',
       ...(r.steps || []).map((step) => `reports a step it did not follow: ${cellText(step)}`),
-      !readText(path.join(r.folder, 'subagent-output.txt')) && 'has no subagent log',
+      !log && readText(path.join(r.folder, 'subagent-prompts.txt')) && 'started subagents and has no log of them',
+      log && log.includes(`\n${UNREAD_LOG}\n`) && 'has a subagent log that leaves out a subagent',
     ].filter(Boolean);
   };
-  return [...tries.map(({ name, problem }) => `The reply ${name} failed: ${problem}`),
+  return [...(comparable && !compared ? ['The comparison never ran: a step before it failed.'] : []),
+    ...tries.map(({ name, problem }) => `The reply ${name} failed: ${problem}`),
     ...rows.flatMap((r) => ofSession(r).map((fact) => `Session ${r.meta.index} ${fact}.`))];
 }
 
@@ -651,20 +665,21 @@ function clipMiddle(text, size) {
   return text.length <= size ? text : `${text.slice(0, half)}\n[Cut here: ${text.length - 2 * half} of ${text.length} characters.]\n${text.slice(-half)}`;
 }
 
-// About 45,000 characters for each session keep 10 sessions near 130,000
-// tokens with the instructions (estimate: 4 characters a token). The subagent log gets the most,
-// since the other files hold what a session reports, not what it did.
+// About 45,000 characters for each session, and SUITES_CHARS more for one
+// with a failed suite, keep 10 sessions under 150,000 tokens with the
+// instructions (estimate: 4 characters a token). The subagent log gets the
+// most, since the other files hold what a session reports, not what it did.
 const EVIDENCE = { 'output.md': 12000, 'session-output.txt': 3000, 'subagent-output.txt': 30000 };
 const TRY_CHARS = 6000;
 
 function diagnosisPrompt(sessions, comparison) {
   const tries = failedTries(comparison, 'comparison');
-  const parts = [fs.readFileSync(path.join(TEMPLATES, 'diagnose.md'), 'utf8'), '## Facts', '', ...factLines(failureFacts(sessions, tries)), '',
+  const parts = [fs.readFileSync(path.join(TEMPLATES, 'diagnose.md'), 'utf8'), '## Facts', '', ...factLines(failureFacts(sessions, comparison)), '',
     readText(path.join(comparison, 'comparison.md')) || 'The benchmark has no report.', ''];
   for (const { name, problem, figures: telemetry, output } of tries) {
     parts.push(`## Failed reply: ${name}`, '', problem, '', telemetry, '### Raw output', '', clipMiddle(output, TRY_CHARS), '');
   }
-  if (failureFacts(sessions, []).some((fact) => /planted fault|correct passage/.test(fact))) {
+  if (failureFacts(sessions, comparison).some((fact) => /planted fault|correct passage/.test(fact))) {
     parts.push('## Planted faults', '', 'A fault counts as fixed when the file holds none of its `absent` texts, or at most `max` of each.', '', readText(path.join(ROOT, plantedFaults.LIST)), '');
   }
   const instructions = new Map();
@@ -675,9 +690,8 @@ function diagnosisPrompt(sessions, comparison) {
   for (const [text, indexes] of instructions) parts.push(`## Instructions of sessions ${indexes.join(', ')}`, '', cut(text), '');
   for (const { meta, path: folder } of sessions) {
     parts.push(`## Evidence of session ${meta.index}`, '');
-    for (const { suite, exit, output } of (folder && readJson(path.join(folder, 'suites.json'))) || []) {
-      if (exit !== 0) parts.push(`### Failed suite: ${suite}`, '', output || '(no output)', '');
-    }
+    const failed = ((folder && readJson(path.join(folder, 'suites.json'))) || []).filter((r) => r.exit !== 0);
+    if (failed.length) parts.push('### Failed suites', '', clipMiddle(failed.map((r) => `${r.suite}\n${r.output || '(no output)'}`).join('\n\n'), SUITES_CHARS), '');
     for (const [file, size] of Object.entries(EVIDENCE)) parts.push(`### ${file}`, '', clipMiddle(folder && readText(path.join(folder, file)), size), '');
   }
   return parts.join('\n');
@@ -689,12 +703,11 @@ const BASES = { shown: 'shown by the evidence', inferred: 'likely, not proven', 
 // exactly once, so a fact the LLM passed over fails the reply.
 function explanation(sessions, comparison, reply) {
   const head = ['## What went wrong', ''];
-  const compared = failedTries(comparison, 'comparison');
   if (reply === undefined) {
-    const facts = failureFacts(sessions, [...compared, ...failedTries(comparison, 'diagnosis')]);
+    const facts = failureFacts(sessions, comparison, ['comparison', 'diagnosis']);
     return [...head, 'No diagnosis explains these facts, so their causes are not known.', '', ...factLines(facts), ''].join('\n');
   }
-  const facts = failureFacts(sessions, compared);
+  const facts = failureFacts(sessions, comparison);
   const { problems } = replyJson(reply, 'diagnosis') || {};
   const fields = ['what', 'cause', 'evidence', 'affects', 'fix'];
   const fits = Array.isArray(problems) && problems.every((p) => p && Array.isArray(p.facts) && Object.hasOwn(BASES, p.basis) && fields.every((field) => nonEmpty(p[field])));

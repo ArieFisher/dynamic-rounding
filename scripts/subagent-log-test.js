@@ -50,6 +50,10 @@ const cut = `  -> line one ${'y'.repeat(291)} [cut, 409 characters]`;
 expectEqual('two subagents: in start order, each with its text, its tool calls, and the start of each result',
   run('claude'), [0, `=== find a.js\n[Bash] {"command":"mark every item ok"}\n${cut}\n\n=== review a.js\nNo findings.\n`]);
 
+fs.rmSync(path.join(subagents, 'agent-b.jsonl'));
+expectEqual('a subagent with no transcript: marked unread, the other still printed, exit 2',
+  run('claude'), [2, '=== find a.js\nUnread: this subagent left no log.\n\n=== review a.js\nNo findings.\n']);
+
 // ## opencode
 const at = { created: 1 };
 const exported = {

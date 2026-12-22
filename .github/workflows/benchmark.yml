@@ -308,15 +308,15 @@ jobs:
         env:
           CLAUDE_CODE_OAUTH_TOKEN: ${{ env.AGENT == 'claude' && secrets.CLAUDE_CODE_OAUTH_TOKEN || '' }}
           DEEPINFRA_API_KEY: ${{ env.AGENT == 'opencode' && secrets.DEEPINFRA_API_KEY || '' }}
-        # The script builds the report from the pool in the reply. When no try
-        # gives a pool it can read, the report holds the figures alone, and
+        # The script builds the report from the pool in the reply. When no
+        # reply try gives a pool it can read, the report holds the figures alone, and
         # the diagnosis below explains why.
         run: |
           bash scripts/benchmark-reply.sh comparison "$RUNNER_TEMP/compare-prompt.md" "$COMPARISON/comparison.md" \
             node scripts/benchmark.js --report "$SESSIONS"
 
       # The diagnosis runs on every benchmark, a clean one too: it also reads
-      # the logs for a problem no session reported. When no try gives a
+      # the logs for a problem no session reported. When no reply try gives a
       # diagnosis, the report holds the facts alone, the failed diagnosis
       # tries among them.
       - name: Explain what went wrong

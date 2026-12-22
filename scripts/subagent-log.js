@@ -29,6 +29,7 @@ const { readJsonl, defaultTranscript, exportOpencodeSession, subagentCalls } = r
 const INPUT_CHARS = 6000;
 const RESULT_CHARS = 300;
 const LOG_CHARS = 1000000;
+const UNREAD_LOG = 'Unread: this subagent left no log.';
 
 function clip(value, size) {
   const text = typeof value === 'string' ? value : JSON.stringify(value === undefined ? '' : value);
@@ -61,7 +62,8 @@ function claudeSubagents() {
   const dir = transcript && path.join(transcript.replace(/\.jsonl$/, ''), 'subagents');
   if (!dir || !fs.existsSync(dir)) return [];
   return fs.readdirSync(dir).filter((f) => f.endsWith('.meta.json')).map((f) => {
-    const records = readJsonl(path.join(dir, f.replace(/\.meta\.json$/, '.jsonl')));
+    const file = path.join(dir, f.replace(/\.meta\.json$/, '.jsonl'));
+    const records = fs.existsSync(file) ? readJsonl(file) : [];
     const start = records.map((r) => Date.parse(r.timestamp)).find((time) => !Number.isNaN(time)) || 0;
     return { name: JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8')).description, start, lines: claudeLines(records) };
   }).sort((a, b) => a.start - b.start);
@@ -83,7 +85,7 @@ function main([agent, output, ...rest]) {
     return 1;
   }
   const subagents = agent === 'claude' ? claudeSubagents() : opencodeSubagents(output);
-  const text = subagents.map(({ name, lines }) => `=== ${name}\n${lines.length ? lines.join('\n') : 'Unread: this subagent left no log.'}\n`).join('\n');
+  const text = subagents.map(({ name, lines }) => `=== ${name}\n${lines.length ? lines.join('\n') : UNREAD_LOG}\n`).join('\n');
   process.stdout.write(clip(text, LOG_CHARS));
   const unread = subagents.filter(({ lines }) => !lines.length).length;
   if (subagents.length && !unread) return 0;
@@ -92,3 +94,5 @@ function main([agent, output, ...rest]) {
 }
 
 if (require.main === module) process.exitCode = main(process.argv.slice(2));
+
+module.exports = { UNREAD_LOG };

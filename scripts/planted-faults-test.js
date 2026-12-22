@@ -103,6 +103,7 @@ git(checkout, 'fetch', '-q', 'origin');
 const WORK_CASES = [
   ['an uncommitted change', () => fs.writeFileSync(path.join(checkout, 'a.js'), 'x'), () => git(checkout, 'checkout', '-q', '--', 'a.js')],
   ['a branch beside main', () => git(checkout, 'branch', 'mine'), () => git(checkout, 'branch', '-q', '-D', 'mine')],
+  ['an unpushed commit on main', () => git(checkout, 'commit', '-q', '--allow-empty', '-m', 'mine'), () => git(checkout, 'reset', '-q', '--hard', 'HEAD~1')],
   ['a stash', () => { fs.writeFileSync(path.join(checkout, 'a.js'), 'x'); git(checkout, 'stash', '-q'); }, () => git(checkout, 'stash', 'drop', '-q')],
 ];
 for (const [name, add, remove] of WORK_CASES) {

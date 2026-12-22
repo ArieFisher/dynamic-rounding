@@ -95,11 +95,12 @@ function git(root, ...args) {
 }
 
 // Planting resets main and deletes every other ref, so it first refuses a
-// checkout that holds work it would lose: an uncommitted change, a stash, or a
-// local branch beside main. A benchmark's checkout holds none of them.
+// checkout that holds work it would lose: an uncommitted change, a stash, a
+// local branch beside main, or a commit no remote branch holds. A benchmark's checkout holds none of them.
 function refuseWork(root) {
   const others = git(root, 'for-each-ref', '--format=%(refname)', 'refs/heads', 'refs/stash').split('\n').filter((ref) => ref && ref !== 'refs/heads/main');
-  const found = git(root, 'status', '--porcelain') ? 'uncommitted changes' : others.join(', ');
+  const found = git(root, 'status', '--porcelain') ? 'uncommitted changes'
+    : others.join(', ') || (git(root, 'rev-list', '-n', '1', 'HEAD', 'refs/heads/main', '--not', '--remotes') && 'unpushed commits');
   if (found) throw new CannotRun(`${root} holds work that planting would delete (${found}): run it in a benchmark's own checkout`);
 }
 
