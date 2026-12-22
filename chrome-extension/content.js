@@ -292,7 +292,7 @@ function scanAndRegisterTables(roots = document) {
 
 // The one consumer of the nomination step's per-nest outcomes for the
 // load-time scan, the added-node pass, and the re-test of a pending table, on
-// both table kinds alike, so the pending record and its clearing sit behind
+// native tables and grids alike, so the pending record and its clearing sit behind
 // the step's outcome and never in a scanner. nominateNest
 // (lib/dr-table/detect.js) holds what each outcome means.
 //

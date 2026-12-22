@@ -161,8 +161,8 @@ function cellSpans(cellEl) {
 }
 
 /**
- * Number every cell by its grid column (issue #330). Both table kinds reach
- * it through buildRows, so one rule numbers the columns. The rule "The code
+ * Number every cell by its grid column (issue #330). Native tables and grids
+ * reach it through buildRows, so one rule numbers the columns. The rule "The code
  * for every column rule reads the grid column" in docs/design.md holds the
  * reason.
  *
@@ -580,6 +580,7 @@ class DelimitedBlockAdapter extends TableAdapter {
       const shown = block.getDisplayedText();
       return { shown, shownRead: readDelimitedText(shown, delimiter) };
     });
+    const layoutOf = (field) => layouts()(field.start, field.end);
     const makeFieldCell = (field, r, c) => ({
       el: this.el,
       isHeaderCell: false,
@@ -593,9 +594,9 @@ class DelimitedBlockAdapter extends TableAdapter {
         const shownField = shownRead?.rows[r]?.[c];
         return shownField ? shown.slice(shownField.start, shownField.end) : null;
       },
-      getPieceLayout: () => layouts()(field.start, field.end),
+      getPieceLayout: () => layoutOf(field),
       getRect: () => {
-        const layout = layouts()(field.start, field.end);
+        const layout = layoutOf(field);
         return layout && fieldRect(layout);
       },
       applyPatches: (patches) => block.applyPatches(patches, { value: text }),

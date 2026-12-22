@@ -138,14 +138,13 @@ function makeCellObj(cellEl, port, isBlock = false) {
     // minute.
     applyPatches(patches, { value }) {
       const record = recordOf();
-      const nodes = collectTextPieces(cellEl);
-      const original = originalTexts(record, nodes);
-      const { landed, texts } = writePatches(cellEl, patches, original, nodes);
+      const pieces = collectTextPieces(cellEl);
+      const original = originalTexts(record, pieces);
+      const { landed, texts } = writePatches(cellEl, patches, original, pieces);
       if (landed === 0) return 0;
       port.set(cellEl, {
         value,
-        pieces: original.map((text, i) => (isBlock
-          ? { text, written: texts[i], node: nodes[i] } : { text, written: texts[i] })),
+        pieces: original.map((text, i) => ({ text, written: texts[i], ...(isBlock && { node: pieces[i] }) })),
         pageTitle: pageHoverText(cellEl, record),
       });
       if (cellEl.classList) cellEl.classList.add(SIMPLIFIED_CLASS);

@@ -11,11 +11,11 @@
  * The {start, end} half-open ranges of the classified text whose text pieces
  * pass isInside. With no layout, or a layout whose toFlat is null, the ranges
  * count in the flat text instead. Spans come from the layout's original text
- * pieces, so the ranges hold on a simplified cell, whose current text pieces
- * hold the written text. The layout's text pieces match the cell's current
- * text pieces one for one. With no layout, the cell's current text pieces
- * stand for the original. The live text pieces come from the layout, because
- * the cell element of a field is the whole delimited block.
+ * pieces, so the ranges hold on a simplified cell, whose live text pieces hold
+ * the written text. The layout's originals match its live text pieces one for
+ * one. With no layout, the cell's live text pieces stand for the original. A
+ * field's live text pieces come from its layout, because the cell element of a
+ * field is the whole delimited block.
  * @returns {{start: number, end: number}[]}
  */
 function pieceRanges(cell, layout, isInside) {
