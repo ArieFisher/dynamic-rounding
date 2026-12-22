@@ -7182,6 +7182,57 @@ TSLA,75,"248.09","18,606.75"
     </script>
   </section>
 
+  <section>
+    <h2>54. A table that updates without a pause</h2>
+    <details class="tester-notes">
+      <summary>Tester's notes</summary>
+      <p>A table of trading volumes that starts empty and fills in just after the
+        page loads. The page then rewrites the last trade number again and again,
+        with no pause between changes.</p>
+      <p class="expect">Expect: a table pillbox at the table's top-right corner
+        within 5 seconds of page load. A failure shows no table pillbox. Press
+        the table pillbox: the four volumes round. The last trade number can
+        show every digit, because the page keeps rewriting it. Press the table
+        pillbox again: the four volumes show every digit.</p>
+    </details>
+    <!--
+      4,763,784 -> 4,750,000
+      2,894,503 -> 3,000,000
+      913,131 -> 925,000
+      1,723,208 -> 1,750,000
+    -->
+    <table class="constant-updates">
+      <thead><tr><th>Market</th><th>Volume</th></tr></thead>
+      <tbody>
+        <tr><td>North</td><td></td></tr>
+        <tr><td>South</td><td></td></tr>
+        <tr><td>East</td><td></td></tr>
+        <tr><td>West</td><td></td></tr>
+        <tr><td>Last trade</td><td></td></tr>
+      </tbody>
+    </table>
+    <script>
+      (function constantUpdates() {
+        const VOLUMES = ['4,763,784', '2,894,503', '913,131', '1,723,208'];
+        const FILL_DELAY_MS = 300;
+        const cells = document.querySelectorAll('.constant-updates td:last-child');
+        const lastTrade = cells[cells.length - 1];
+        let trade = 0;
+
+        function change() {
+          trade = (trade + 7) % 1000;
+          lastTrade.textContent = (412000 + trade).toLocaleString('en-US');
+          setTimeout(change, 0);
+        }
+
+        setTimeout(function () {
+          VOLUMES.forEach(function (volume, i) { cells[i].textContent = volume; });
+          change();
+        }, FILL_DELAY_MS);
+      })();
+    </script>
+  </section>
+
   <footer class="site-footer">DynamicRounding ·
     <a href="https://github.com/ArieFisher/dynamic-rounding">Source on GitHub</a></footer>
 

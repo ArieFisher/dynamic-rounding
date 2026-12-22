@@ -753,6 +753,78 @@ const LATE_FILL_EMPTY_ROWS = [['North', ''], ['South', '']];
   }
 })();
 
+// --- A settle wait ends at the longest wait on a page that never pauses ---
+//
+// Each change arrives before the timer that is due can run, so a change that
+// restarts the timer past the longest wait keeps it from ever running. Both
+// users of the settle wait take each case: a pending table's re-test and the
+// re-apply observer's pass.
+
+(function settleWait_endsAtTheLongestWaitOnAPageThatNeverPauses() {
+  const { settleDelayMs, settleMaxWaitMs } = DR_DETECTION_SETTINGS;
+  const stepMs = 30;
+  const USERS = [
+    { name: 'pending table', start: (t) => scanAndRegisterTables(t.table),
+      rows: LATE_FILL_EMPTY_ROWS, header: LATE_FILL_HEADER,
+      texts: ['Loading', 'Loading more'] },
+    { name: 're-apply observer', start: (t) => roundTableUnder(t.table, DR_DEFAULTS),
+      rows: [['North', '4,281,905'], ['South', '1,734,268']], header: ['Region', 'Visits'],
+      texts: ['4,281,906', '4,281,907'] },
+  ];
+  for (const user of USERS) {
+    for (const kind of ['native', 'grid']) {
+      const label = `settle wait (${user.name}, ${kind})`;
+      withRewritePage((page) => withTablePillboxDocumentMock(() => {
+        const t = rwBuildTable(kind, user.rows, { header: user.header });
+        let changes = 0;
+        const change = () => t.write(0, 1, user.texts[changes++ % 2]);
+        try {
+          user.start(t);
+
+          for (let i = 0; i < 3; i++) {
+            change();
+            page.advanceBusy(stepMs);
+          }
+          page.advance(settleDelayMs - 1);
+          eq(`${label}: a short burst runs nothing before one settle delay after its last change`,
+            page.passes(), 0);
+          page.advance(1);
+          eq(`${label}: a short burst runs its action one settle delay after its last change`,
+            page.passes(), 1);
+          page.settle();
+          eq(`${label}: a short burst runs its action once`, page.passes(), 1);
+
+          // The burst starts when its first change arrives.
+          change();
+          page.advanceBusy(stepMs);
+          const burstStart = page.now();
+          while (page.now() - burstStart + stepMs < settleMaxWaitMs) {
+            change();
+            page.advanceBusy(stepMs);
+          }
+          eq(`${label}: a constant burst runs nothing before the longest wait`, page.passes(), 1);
+          change();
+          page.advanceBusy(stepMs);
+          eq(`${label}: a constant burst runs its action at the first change past the longest wait`,
+            page.passes(), 2);
+
+          change();
+          page.advanceBusy(stepMs);
+          eq(`${label}: a change after the action starts a new burst`,
+            [page.passes(), page.pendingPasses()], [2, 1]);
+          page.advance(settleDelayMs);
+          eq(`${label}: the new burst runs its action one settle delay after its last change`,
+            page.passes(), 3);
+        } finally {
+          dropPendingTable(t.table);
+          resetTable(t.table);
+          forgetRegisteredTable(t.table);
+        }
+      }));
+    }
+  }
+})();
+
 // --- The page cap bounds how many tables are pending at once ---
 //
 // The cap counts both table kinds together. A table that fails the data test
