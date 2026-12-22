@@ -79,6 +79,8 @@ const PLAN_CASES = [
     [...baseClaude, ...repeated(second, 'opencode', 'max', 'deepseek-ai/DeepSeek-V4.1-Flash-1214', 'chore/thin')]],
   ['skill branch with a space: cannot run', { ...base, SKILL_BRANCH_1: 'chore thin' }, 'cannot run'],
   ['skill branch with two dots: cannot run', { ...base, SKILL_BRANCH_1: 'chore/../main' }, 'cannot run'],
+  ['planted faults on another file: cannot run', { ...base, PLANTED_FAULTS: 'true' }, 'cannot run'],
+  ['planted faults on two files: cannot run', { ...base, FILES: 'chrome-extension/app/model.js chrome-extension/core/ladder.js', PLANTED_FAULTS: 'true' }, 'cannot run'],
   ['skill branch starting with a hyphen: cannot run', { ...base, SKILL_BRANCH_1: '-x' }, 'cannot run'],
 ];
 for (const [name, env, expected] of PLAN_CASES) {
@@ -462,6 +464,30 @@ for (const [name, reply] of BAD_REPLY_CASES) expectEqual(`report from a reply wi
 const badReport = childProcess.spawnSync(process.execPath, [path.join(__dirname, 'benchmark.js'), '--report', reportDir, path.join(reportDir, 'no-such-reply.md')],
   { encoding: 'utf8', env: { PATH: process.env.PATH, MATRIX: JSON.stringify(reportMatrix) } });
 expectEqual('report command with no reply file: exit 2, nothing printed', [badReport.status, badReport.stdout], [2, '']);
+
+// ## Planted faults in the report
+expectEqual('report with no planted fault score: no planted fault rows', report.some((line) => /planted fault/i.test(line)), false);
+const writeScore = (index, fixed, kept) => fs.writeFileSync(path.join(reportDir, `session-${index}`, 'planted.json'), JSON.stringify({
+  faults: fixed.map((f, i) => ({ id: `fault-${i}`, kind: 'false comment', fixed: f })), correct: [{ id: 'reason', kept }],
+}));
+writeScore(1, [true, true, true, false, false], true);
+writeScore(2, [true, false, true, false, false], false);
+writeScore(3, [false, false, false, false, false], true);
+const plantedReport = figures(sessionsIn(reportDir, reportMatrix)).split('\n');
+expectEqual('report with scores: average counts in the benefit table, sessions per entry in their own table, a session with no score left out and counted', [
+  plantedReport.filter((line) => /^\| (Planted faults fixed|Correct passages kept)/.test(line)),
+  section(plantedReport, '## Planted faults', '## Sessions').filter((line) => /^\| (fault-[013]|reason) /.test(line)),
+], [
+  ['| Planted faults fixed, average per session | 2.5 of 5 (50%) | 0 of 5 (0%) (1 of 2 sessions read) |', '| Correct passages kept, average per session | 0.5 of 1 | 1 of 1 (1 of 2 sessions read) |'],
+  ['| fault-0 | false comment | 2 of 2 | 0 of 1 (1 of 2 sessions read) |', '| fault-1 | false comment | 1 of 2 | 0 of 1 (1 of 2 sessions read) |',
+    '| fault-3 | false comment | 0 of 2 | 0 of 1 (1 of 2 sessions read) |', '| reason | correct passage | 1 of 2 | 1 of 1 (1 of 2 sessions read) |'],
+]);
+expectEqual('report with scores: each session row starts its scores after the skill, unread for a session with none',
+  section(plantedReport, '## Sessions').filter((line) => /^\| [124] /.test(line)).map((line) => line.split(' | ')[7]), ['3 of 5', '2 of 5', 'unread']);
+fs.rmSync(path.join(reportDir, 'session-1', 'output.md'));
+expectEqual('score of a session that left no output file: unread, so a session that never ran adds no zero',
+  figures(sessionsIn(reportDir, reportMatrix)).split('\n').find((line) => line.startsWith('| Planted faults fixed')),
+  '| Planted faults fixed, average per session | 2 of 5 (40%) (1 of 2 sessions read) | 0 of 5 (0%) (1 of 2 sessions read) |');
 fs.rmSync(reportDir, { recursive: true });
 
 console.log(failures ? `${failures} case(s) failed` : 'All benchmark cases passed.');

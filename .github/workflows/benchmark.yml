@@ -38,6 +38,10 @@ on:
         description: agent, model [, effort] of the comparison
         required: true
         default: opencode, deepseek-ai/DeepSeek-V4.1-Flash-1214, high
+      planted_faults:
+        description: Plant known faults first; files must then be the file in .github/benchmark/planted-faults.json
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -73,6 +77,8 @@ jobs:
 
       - name: Read the sessions
         id: plan
+        env:
+          PLANTED_FAULTS: ${{ inputs.planted_faults }}
         run: node scripts/benchmark.js --plan >> "$GITHUB_OUTPUT"
 
       # The plan step has checked each name's form; this step checks that the
@@ -123,17 +129,22 @@ jobs:
         with:
           node-version-file: .tool-versions
 
+      # The faults go in last: planting removes every other branch from the
+      # checkout, and the prompt step reads the skill branch.
       - name: Prepare the session
         env:
+          PLANTED_FAULTS: ${{ inputs.planted_faults }}
           GH_TOKEN: ${{ github.token }}
           OWNER: ${{ github.repository_owner }}
         run: |
           cp scripts/agent-session.sh "$RUNNER_TEMP/agent-session.sh"
+          cp -R scripts "$RUNNER_TEMP/scripts"
           OUT="$RUNNER_TEMP/benchmark-out"
           echo "OUT=$OUT" >> "$GITHUB_ENV"
           mkdir -p "$OUT"
           node scripts/benchmark.js --prompt "$OUT" > "$RUNNER_TEMP/prompt.md"
           bash "$RUNNER_TEMP/agent-session.sh" author "$OWNER"
+          if [ "$PLANTED_FAULTS" = true ]; then node scripts/planted-faults.js --plant "$RUNNER_TEMP/record" "$RUNNER_TEMP/origin.git"; fi
 
       - name: Install the agent
         run: bash "$RUNNER_TEMP/agent-session.sh" install
@@ -161,17 +172,20 @@ jobs:
       # The upload holds the files listed here alone: the session's main
       # thread, the full prompt of each subagent it started or sent a
       # follow-up message to, its figures, its changes against main, the exit
-      # status of each test suite on those changes, and the session's record
-      # from the matrix, written after the session ends. For a session that
-      # stopped before its output file held its findings, the salvage command
-      # adds the findings lines the skill left in its git-ignored files, so a
+      # status of each test suite on those changes, its planted fault score
+      # when the benchmark plants faults, and the session's record from the
+      # matrix, written after the session ends. For a session that stopped
+      # before its output file held its findings, the salvage command adds
+      # the findings lines the skill left in its git-ignored files, so a
       # session that ran out of turns or usage keeps them. It runs last, from
       # the session's own copy of the script, which the session may have
       # broken, so its failure leaves a warning and every other file still
-      # uploads. The suites run after the diff, so a file a suite writes stays
-      # out of it. Each suite stops at 60 seconds, and all of them together at
-      # 180, and a suite stopped or left unrun at either limit records exit
-      # status 124. The slowest suite took 12 seconds on main on 2026-12-16,
+      # uploads. The suites run after the diff, so a file a suite writes
+      # stays out of it. Each suite stops at 60 seconds, and all of them
+      # together at 180, and a suite stopped or left unrun at either limit
+      # records exit status 124. The planted fault score runs from the copy
+      # of the scripts the prepare step took, before the suites, which can
+      # write files. The slowest suite took 12 seconds on main on 2026-12-16,
       # so the limits leave room for a slower runner; the total keeps a
       # session whose run step reached its 165 minutes inside the job's 180,
       # so its files still upload.
@@ -179,12 +193,17 @@ jobs:
         if: ${{ !cancelled() }}
         env:
           SUITES: ${{ needs.plan.outputs.suites }}
+          PLANTED_FAULTS: ${{ inputs.planted_faults }}
         run: |
           printf '%s\n' "$SESSION" > "$OUT/meta.json"
           bash "$RUNNER_TEMP/agent-session.sh" record "$OUT/session-stats.json"
           cp "$RUNNER_TEMP/session-output.txt" "$RUNNER_TEMP/subagent-prompts.txt" "$OUT/" 2>/dev/null || true
           git add --all --intent-to-add
           git diff origin/main > "$OUT/changes.diff"
+          if [ "$PLANTED_FAULTS" = true ]; then
+            node "$RUNNER_TEMP/scripts/planted-faults.js" --score "$RUNNER_TEMP/record" > "$OUT/planted.json" \
+              || echo "::warning::The session has no planted fault score."
+          fi
           deadline=$((SECONDS + 180))
           while IFS= read -r suite; do
             status=0
@@ -214,6 +233,7 @@ jobs:
             ${{ runner.temp }}/benchmark-out/subagent-prompts.txt
             ${{ runner.temp }}/benchmark-out/changes.diff
             ${{ runner.temp }}/benchmark-out/suites.json
+            ${{ runner.temp }}/benchmark-out/planted.json
 
   # The comparison reply has no tools: its prompt holds every session's
   # output and changes. It runs only when at least one session uploaded an
@@ -336,6 +356,7 @@ jobs:
       - name: Commit the results to the results branch
         env:
           TOKEN: ${{ github.token }}
+          PLANTED_FAULTS: ${{ inputs.planted_faults }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           RESULTS="$RUNNER_TEMP/results"
@@ -350,6 +371,7 @@ jobs:
             echo "- First skill branch: ${SKILL_BRANCH_1:-main}"
             echo "- Second skill branch: ${SKILL_BRANCH_2:-main}"
             echo "- Comparison: $COMPARE"
+            echo "- Planted faults: $PLANTED_FAULTS"
             echo "- Workflow run: $RUN_URL"
             echo
             if [ -s "$RESULTS/comparison/comparison.md" ]; then
