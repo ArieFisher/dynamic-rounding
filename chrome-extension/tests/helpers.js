@@ -483,7 +483,7 @@ function tablePillboxButtons(views) {
     has: (table) => views.has(table),
     get: (table) => (views.has(table) ? views.get(table).button : undefined),
     set: (table, button) => views.set(table, {
-      button, checksRun: 0, faultCodes: new Set(), checkTimer: null,
+      button, checkTimer: null,
     }),
     delete: (table) => views.delete(table),
   };
