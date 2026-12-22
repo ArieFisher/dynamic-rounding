@@ -39,7 +39,10 @@ function walkUp(start, cap, stopAt, found) {
  * display: none or content-visibility: hidden, on the element or an ancestor,
  * and, with visibilityProperty, under visibility: hidden. A display: contents
  * element under visibility: visible takes its nearest ancestor's result. With
- * no element or no checkVisibility it returns true.
+ * no element or no checkVisibility it returns true. isUndrawn returns true for
+ * an element the page shows but the browser has not drawn yet, because
+ * content-visibility: auto on an ancestor delays the drawing. With no
+ * checkVisibility it returns false.
  */
 const DEFAULT_STYLE_PROBE = {
   getComputedStyle(el) {
@@ -69,6 +72,13 @@ const DEFAULT_STYLE_PROBE = {
     const style = this.getComputedStyle(el);
     return !!style && style.display === 'contents' && style.visibility === 'visible'
       && this.isShown(el.parentElement);
+  },
+  isUndrawn(el) {
+    if (typeof el.checkVisibility !== 'function') return false;
+    if (el.checkVisibility({ contentVisibilityAuto: true })) return false;
+    // checkVisibility reads content-visibility on the ancestors alone, so an
+    // element that hides its own contents needs the style read.
+    return this.isShown(el) && this.getComputedStyle(el)?.contentVisibility !== 'hidden';
   },
 };
 

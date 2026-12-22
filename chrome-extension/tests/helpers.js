@@ -231,6 +231,30 @@ function hiddenTdCell(rawText) {
   return Object.assign(makeMockCell('td', rawText), { innerText: '' });
 }
 
+// A data cell that answers checkVisibility as Chromium does. `undrawn` stands
+// for content-visibility: auto on an ancestor that is off screen; `hiddenBy` is
+// 'visibility', 'ancestor' (display: none or content-visibility: hidden around
+// the cell), or 'own content-visibility'. withCellStyles supplies the last one's
+// style.
+function visibilityTdCell(rawText, { rendered = '', undrawn = false, hiddenBy = null } = {}) {
+  return Object.assign(makeMockCell('td', rawText), {
+    innerText: rendered,
+    _contentVisibility: hiddenBy === 'own content-visibility' ? 'hidden' : 'visible',
+    checkVisibility: ({ visibilityProperty = false, contentVisibilityAuto = false } = {}) =>
+      hiddenBy !== 'ancestor'
+      && !(visibilityProperty && hiddenBy === 'visibility')
+      && !(contentVisibilityAuto && undrawn),
+  });
+}
+
+function withCellStyles(fn) {
+  const saved = global.getComputedStyle;
+  global.getComputedStyle = (el) => ({
+    display: 'block', visibility: 'visible', contentVisibility: el._contentVisibility || 'visible',
+  });
+  try { fn(); } finally { global.getComputedStyle = saved; }
+}
+
 // The pass's plan for a table under the given settings, with no write and
 // no frozen max magnitude: { cells, maxMag }, one entry per cell, row-major.
 function planTablePass(table, opts) {

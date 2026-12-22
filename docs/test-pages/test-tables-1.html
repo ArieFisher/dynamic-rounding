@@ -7233,6 +7233,56 @@ TSLA,75,"248.09","18,606.75"
     </script>
   </section>
 
+  <section>
+    <h2>55. A long table whose rows the browser draws late</h2>
+    <details class="tester-notes">
+      <summary>Tester's notes</summary>
+      <p>A table of parcels handled at 120 depots. A script adds the rows while the
+        page loads, and the page's styles delay the drawing of each row until it
+        is near the visible part of the page.</p>
+      <p class="expect">Expect: a table pillbox at the table's top-right corner.
+        A failure shows no table pillbox. Press the table pillbox, then scroll
+        to the table's last row: every parcel count ends in at least four
+        zeros. A failure shows a row further down with every digit, such as
+        2,973,421. Scroll back up and press the table pillbox again: every row
+        shows every digit.</p>
+    </details>
+    <!--
+      4,763,784 -> 5,000,000
+      2,894,503 -> 3,000,000
+      9,131,127 -> 9,000,000
+      1,723,208 -> 1,500,000
+    -->
+    <style>
+      .late-rows tr {
+        display: grid;
+        grid-template-columns: 10rem 10rem;
+      }
+
+      .late-rows tbody tr {
+        content-visibility: auto;
+        contain-intrinsic-size: auto 2.5rem;
+      }
+    </style>
+    <table class="late-rows">
+      <thead><tr><th>Depot</th><th>Parcels</th></tr></thead>
+      <tbody></tbody>
+    </table>
+    <script>
+      (function lateRows() {
+        const ROW_COUNT = 120;
+        const FIRST_COUNTS = [4763784, 2894503, 9131127, 1723208];
+        const body = document.querySelector('.late-rows tbody');
+        for (let i = 0; i < ROW_COUNT; i++) {
+          const parcels = i < FIRST_COUNTS.length ? FIRST_COUNTS[i] : 1000001 + (i * 7654321) % 8999990;
+          const row = body.insertRow();
+          row.insertCell().textContent = 'Depot ' + String.fromCharCode(65 + i % 26) + (i + 1);
+          row.insertCell().textContent = parcels.toLocaleString('en-US');
+        }
+      })();
+    </script>
+  </section>
+
   <footer class="site-footer">DynamicRounding ·
     <a href="https://github.com/ArieFisher/dynamic-rounding">Source on GitHub</a></footer>
 

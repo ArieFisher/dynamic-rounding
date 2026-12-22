@@ -4125,6 +4125,51 @@ function cnAdapterCellEls(tableEl) {
     collectPreviewPool(table).map(c => c.num), [2.3]);
 })();
 
+// ---------------------------------------------------------------------------
+// Undrawn cells: content-visibility: auto delays a cell's drawing, and the
+// extension reads the cell's text before the browser draws it.
+// ---------------------------------------------------------------------------
+
+(function undrawnCells_renderedText() {
+  const noCall = visibilityTdCell('45,230', { undrawn: true });
+  delete noCall.checkVisibility;
+  const CASES = [
+    ['a drawn cell', visibilityTdCell('9945,230', { rendered: '45,230' }), '45,230'],
+    ['a drawn cell that shows no text', visibilityTdCell('45,230'), ''],
+    ['an undrawn cell', visibilityTdCell('45,230', { undrawn: true }), '45,230'],
+    ['a cell in a display: none row',
+      visibilityTdCell('45,230', { rendered: '45,230', hiddenBy: 'ancestor' }), '45,230'],
+    ['a cell under visibility: hidden', visibilityTdCell('45,230', { hiddenBy: 'visibility' }), ''],
+    ['an undrawn cell under visibility: hidden',
+      visibilityTdCell('45,230', { undrawn: true, hiddenBy: 'visibility' }), ''],
+    ['a cell under content-visibility: hidden', visibilityTdCell('45,230', { hiddenBy: 'ancestor' }), ''],
+    ['a cell with content-visibility: hidden of its own in an undrawn row',
+      visibilityTdCell('45,230', { undrawn: true, hiddenBy: 'own content-visibility' }), ''],
+    ['an undrawn cell in a browser with no checkVisibility call', noCall, ''],
+  ];
+  withCellStyles(() => {
+    for (const [label, cell, expected] of CASES) {
+      const table = makeTableOfCells([[cell]]);
+      eq(`undrawn cells: the rendered text of ${label} is "${expected}"`,
+        makeAdapter(table).getRows()[0].getCells()[0].getText(), expected);
+    }
+  });
+})();
+
+(function undrawnCells_theTableRegistersAndSimplifies() {
+  withCellStyles(() => {
+    const value = visibilityTdCell('4,523,789', { undrawn: true });
+    const table = makeTableOfCells([
+      [tdCell('Metric'), tdCell('Value')],
+      [visibilityTdCell('Revenue', { undrawn: true }), value],
+    ]);
+    eq('undrawn cells: a table whose only value sits in an undrawn cell passes the data test',
+      isDataTable(table), true);
+    roundTable(table, DR_DEFAULTS);
+    eq('undrawn cells: simplifying the table rounds the undrawn cell', value.textContent, '4,500,000');
+  });
+})();
+
 // --- Placement: a bracket may hold its own text piece ---
 
 (function bracketInItsOwnPieceKeepsItsNumber() {
