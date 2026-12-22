@@ -503,10 +503,19 @@ expectEqual('score of a session that left no output file: unread, so a session t
 const tries = fs.mkdtempSync(path.join(os.tmpdir(), 'benchmark-tries-'));
 fs.mkdirSync(path.join(tries, 'comparison-try-1'));
 fs.writeFileSync(path.join(tries, 'comparison-try-1', 'problem.txt'), 'the comparison reply holds no JSON\n');
-fs.writeFileSync(path.join(tries, 'comparison-try-1', 'reply-output.txt'), 'raw reply');
+const eventLines = (...events) => events.map((event) => JSON.stringify(event)).join('\n');
+fs.writeFileSync(path.join(tries, 'comparison-try-1', 'reply-output.txt'), `raw reply\n${eventLines(
+  { type: 'system', tools: 'setup'.repeat(2000) },
+  { type: 'assistant', message: { content: [{ type: 'thinking', thinking: 'claude reason' }, { type: 'text', text: 'claude text' }] } },
+  { type: 'reasoning', part: { type: 'reasoning', text: 'opencode reason' } }, { type: 'text', part: { type: 'text', text: 'opencode text' } },
+  { type: 'step_finish', part: { reason: 'stop' } }, { type: 'error', error: 'no visible output' },
+  { type: 'result', is_error: true, result: 'usage limit' }, { type: 'result', is_error: false, result: 'claude text', timing: 'x'.repeat(9000) })}`);
 fs.writeFileSync(path.join(tries, 'comparison-try-1', 'reply-telemetry.txt'), 'exit status: 0\nreasoning characters: 0\n');
 fs.mkdirSync(path.join(tries, 'comparison-try-2'));
 fs.writeFileSync(path.join(tries, 'comparison-try-2', 'reply-telemetry.txt'), 'exit status: 0\nreasoning characters: 12\n');
+fs.mkdirSync(path.join(tries, 'comparison-try-3'));
+fs.mkdirSync(path.join(tries, 'comparison-try-4'));
+fs.writeFileSync(path.join(tries, 'comparison-try-4', 'reply-telemetry.txt'), 'exit status: 0\nreasoning characters: unread\n');
 const wrongDir = fs.mkdtempSync(path.join(os.tmpdir(), 'benchmark-wrong-'));
 const wrongMatrix = [session(1, 'claude', 'high'), session(2, 'claude', 'high'), session(3, 'opencode')];
 const wrongFiles = (index, files) => {
@@ -518,7 +527,7 @@ wrongFiles(1, { 'output.md': cleanOutput, 'session-stats.json': '{"num_turns":5}
 wrongFiles(2, { 'output.md': cleanOutput.replace('None.', '- marked 123 items ok with a script'), 'session-stats.json': '{"num_turns":120,"subtype":"error_max_turns"}', 'session-output.txt': 'Told of [reasoning] lines.\n', 'subagent-prompts.txt': 'find x.js', 'suites.json': '[{"suite":"a","exit":1,"output":"FAIL case"}]', 'instructions.md': 'shared rules', 'planted.json': '{"faults":[{"id":"stale","fixed":false}],"correct":[{"id":"why","kept":false}]}' });
 const wrongSessions = sessionsIn(wrongDir, wrongMatrix);
 const factsOnly = explanation(wrongSessions, tries).split('\n').filter((line) => line.startsWith('- F'));
-expectEqual('facts: a failed reply, a reply with no reasoning, then each failure of each session, none for a clean session, and the causes stated as not known', [factsOnly, explanation(wrongSessions, tries).includes('causes are not known')], [[
+expectEqual('facts: a failed reply, a reply with no reasoning and none for one with no figures or an unread count, then each failure of each session, none for a clean session, and the causes stated as not known', [factsOnly, explanation(wrongSessions, tries).includes('causes are not known')], [[
   '- F1: The reply comparison-try-1 failed: the comparison reply holds no JSON',
   '- F2: The reply comparison-try-1 left no reasoning.',
   '- F3: Session 2 stopped at the turn cap.',
@@ -534,6 +543,10 @@ const wrongPrompt = diagnosisPrompt(wrongSessions, tries);
 expectEqual('diagnosis prompt: the facts, the failed reply with its raw output, the output of a failed suite, both ends of a long subagent log, the planted faults, and the shared instructions once',
   [factsOnly.every((line) => wrongPrompt.includes(line)), wrongPrompt.includes('raw reply'), wrongPrompt.includes('FAIL case'), wrongPrompt.includes('start\n[reasoning] x'), wrongPrompt.includes('x end'),
     wrongPrompt.includes('## Planted faults\n'), wrongPrompt.includes('## Instructions of sessions 1, 2\n\nshared rules')], Array(7).fill(true));
+expectEqual('diagnosis prompt, raw output of a failed reply: its reasoning, text, and errors in order, the agent\'s setup, step, and good result lines left out',
+  wrongPrompt.slice(wrongPrompt.indexOf('raw reply'), wrongPrompt.indexOf('\n\n', wrongPrompt.indexOf('raw reply'))),
+  ['raw reply', '[reasoning] claude reason', 'claude text', '[reasoning] opencode reason', 'opencode text', '{"type":"error","error":"no visible output"}',
+    '{"type":"result","is_error":true,"result":"usage limit"}'].join('\n'));
 const problem = (facts, change) => ({ facts, what: 'w', cause: 'c', basis: 'shown', evidence: 'e', affects: 'a', fix: 'f', ...change });
 const explained = explanation(wrongSessions, tries, fencedReply({ problems: [problem(['F1', 'F2', 'F3']), problem(['F4', 'F5', 'F6', 'F7', 'F8', 'F9', 'F10'], { basis: 'unknown' }), problem([])] }));
 expectEqual('explanation: each cause with its basis, and a problem no fact names marked as found by the diagnosis alone',
@@ -570,17 +583,20 @@ fs.rmSync(tries, { recursive: true });
 // ## Reply tries
 // The opencode stub answers each try with the next of the replies, which
 // opencode ends with exit status 0 in every case.
-const runReplies = (replies, { agentExit = 0, reasoning = '' } = {}) => {
+const runReplies = (replies, { agentExit = 0, reasoning = '', agent = 'opencode' } = {}) => {
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'benchmark-reply-'));
   const comparison = path.join(temp, 'comparison');
   fs.mkdirSync(comparison);
-  replies.forEach((text, i) => fs.writeFileSync(path.join(temp, `answer-${i + 1}`), [
+  replies.forEach((text, i) => fs.writeFileSync(path.join(temp, `answer-${i + 1}`), (agent === 'claude' ? [
+    { type: 'system', subtype: 'init' }, { type: 'assistant', message: { content: [{ type: 'thinking', thinking: reasoning }, { type: 'text', text }] } },
+    { type: 'result', subtype: 'success', result: text, stop_reason: 'end_turn', usage: { input_tokens: 2, cache_read_input_tokens: 3, output_tokens: 4 } },
+  ] : [
     ...(reasoning ? [{ type: 'reasoning', part: { text: reasoning } }] : []), ...(text ? [{ type: 'text', part: { text } }] : []), { type: 'step_finish', part: { reason: 'stop', tokens: { input: 65906, output: 1, reasoning: 0, cache: { read: 11648 } } } },
-  ].map((event) => JSON.stringify(event)).join('\n') + '\n'));
-  fs.writeFileSync(path.join(temp, 'opencode'), `#!/bin/bash\n[ "$1" = run ] || exit 0\ncat > /dev/null\necho x >> '${temp}/runs'\ncat "${temp}/answer-$(wc -l < '${temp}/runs')"\nexit ${agentExit}\n`, { mode: 0o755 });
+  ]).map((event) => JSON.stringify(event)).join('\n') + '\n'));
+  fs.writeFileSync(path.join(temp, agent), `#!/bin/bash\n[ "$1" = --version ] && exit 0\nprintf '%s\\n' "$@" > '${temp}/args'\ncat > /dev/null\necho x >> '${temp}/runs'\ncat "${temp}/answer-$(wc -l < '${temp}/runs')"\nexit ${agentExit}\n`, { mode: 0o755 });
   fs.writeFileSync(path.join(temp, 'prompt.md'), 'p');
   const ran = childProcess.spawnSync('bash', [path.join(__dirname, 'benchmark-reply.sh'), 'comparison', path.join(temp, 'prompt.md'), path.join(temp, 'result.md'), 'grep', 'pool'],
-    { encoding: 'utf8', env: { PATH: `${temp}:${process.env.PATH}`, RUNNER_TEMP: temp, COMPARISON: comparison, AGENT: 'opencode', PROVIDER: 'p', LLM: 'm', EFFORT: 'high' } });
+    { encoding: 'utf8', env: { PATH: `${temp}:${process.env.PATH}`, RUNNER_TEMP: temp, COMPARISON: comparison, AGENT: agent, PROVIDER: 'p', LLM: 'm', EFFORT: 'high' } });
   const got = {
     status: ran.status,
     result: fs.existsSync(path.join(temp, 'result.md')) ? fs.readFileSync(path.join(temp, 'result.md'), 'utf8') : null,
@@ -589,6 +605,8 @@ const runReplies = (replies, { agentExit = 0, reasoning = '' } = {}) => {
     reasoning: /^reasoning characters: .*$/m.exec(fs.readFileSync(path.join(comparison, 'comparison-try-1', 'reply-telemetry.txt'), 'utf8'))[0],
     step: /^step: .*$/m.exec(fs.readFileSync(path.join(comparison, 'comparison-try-1', 'reply-telemetry.txt'), 'utf8'))[0],
   };
+  const args = fs.readFileSync(path.join(temp, 'args'), 'utf8').split('\n');
+  Object.defineProperty(got, 'args', { value: args });
   fs.rmSync(temp, { recursive: true });
   return got;
 };
@@ -602,6 +620,11 @@ expectEqual('an agent that fails: the reason holds its exit status', runReplies(
 const reasoned = runReplies(['the pool'], { reasoning: 'Count first.' });
 expectEqual('a reply with reasoning: its length in the figures, though its step counts none, and none of it in the result',
   [reasoned.result, reasoned.reasoning, reasoned.step], ['the pool\n', 'reasoning characters: 12', step]);
+const fromClaude = runReplies(['the pool'], { agent: 'claude', reasoning: 'Count first.' });
+expectEqual('a Claude Code reply: its result alone, with the length of its reasoning and its step in the figures', fromClaude,
+  { status: 0, result: 'the pool\n', failed: [false], problem: null, reasoning: 'reasoning characters: 12', step: 'step: 2 input tokens, 3 from cache, 4 output, unread reasoning, stopped on: end_turn' });
+expectEqual('a Claude Code reply: asks for the reasoning, in the format that holds it',
+  [JSON.parse(fromClaude.args[fromClaude.args.indexOf('--settings') + 1]), fromClaude.args[fromClaude.args.indexOf('--output-format') + 1]], [{ showThinkingSummaries: true }, 'stream-json']);
 fs.rmSync(reportDir, { recursive: true });
 
 console.log(failures ? `${failures} case(s) failed` : 'All benchmark cases passed.');

@@ -2,9 +2,9 @@
 // Copyright (c) 2026 Arie Fisher | SPDX-License-Identifier: MIT
 /**
  * Prints what each subagent of a finished session did: its reasoning, its
- * text, its tool calls, and the start of each tool result. A session's own output holds none
- * of it, so without this log a benchmark shows only what a session reports
- * about its subagents.
+ * text, its tool calls, and the start of each tool result. The session's main
+ * log leaves all of it out, so without this log a benchmark shows only what a
+ * session reports about its subagents.
  *
  *   subagent-log.js claude                run from the session's checkout
  *   subagent-log.js opencode SESSION      SESSION holds the session's output
@@ -36,7 +36,7 @@ function clip(value, size) {
   return text.length <= size ? text : `${text.slice(0, size)} [cut, ${text.length} characters]`;
 }
 
-// scripts/agent-session.sh writes the same mark in a session's main log.
+// The mark before an LLM's reasoning in every log.
 const REASONING = '[reasoning] ';
 
 const callLine = (name, input) => `[${name}] ${clip(input, INPUT_CHARS)}`;

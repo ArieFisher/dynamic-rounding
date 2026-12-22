@@ -621,13 +621,28 @@ function comparePrompt(sessions, skill) {
 
 const replyTries = (comparison, reply) => fs.readdirSync(comparison).filter((name) => name.startsWith(`${reply}-try-`)).sort();
 
+// The parts of an agent's raw output that hold what its LLM wrote or why it
+// failed, so a clip of it keeps them. The lines left out hold the agent's own
+// setup, partial messages, and step figures, which the try's figures hold.
+const SETUP_EVENTS = ['system', 'stream_event', 'rate_limit_event', 'active_goal', 'autocompact_state', 'step_start', 'step_finish'];
+function replyEvents(output) {
+  return output.split('\n').flatMap((line) => {
+    let event = null;
+    try { event = JSON.parse(line); } catch (_) { return [line]; }
+    if (!event || SETUP_EVENTS.includes(event.type) || (event.type === 'result' && !event.is_error)) return [];
+    const parts = event.type === 'assistant' ? (event.message && event.message.content) || [] : [{ ...event.part, type: event.type }];
+    return parts.map((part) => (part.type === 'thinking' || part.type === 'reasoning' ? REASONING + (part.thinking || part.text || '')
+      : part.type === 'text' ? part.text : line));
+  }).join('\n');
+}
+
 // Every failed try of the named reply, with the reason and the try's figures.
 function failedTries(comparison, reply) {
   return replyTries(comparison, reply).flatMap((name) => {
     const problem = readText(path.join(comparison, name, 'problem.txt'));
     if (problem === null) return [];
     const read = (file) => readText(path.join(comparison, name, file)) || '(none)';
-    return [{ name, problem: cellText(problem) || 'the reply check gave no reason', figures: read('reply-telemetry.txt'), output: read('reply-output.txt') }];
+    return [{ name, problem: cellText(problem) || 'the reply check gave no reason', figures: read('reply-telemetry.txt'), output: replyEvents(read('reply-output.txt')) }];
   });
 }
 
@@ -642,7 +657,7 @@ function failureFacts(sessions, comparison, replies = ['comparison']) {
   // A reply that holds a result can still have lost its reasoning, so this
   // reads every try, not the failed ones alone.
   const unreasoned = replies.flatMap((reply) => replyTries(comparison, reply))
-    .filter((name) => !/^reasoning characters: [1-9]/m.test(readText(path.join(comparison, name, 'reply-telemetry.txt')) || ''));
+    .filter((name) => /^reasoning characters: 0$/m.test(readText(path.join(comparison, name, 'reply-telemetry.txt')) || ''));
   const noReasoning = (text) => text && !text.split('\n').some((line) => line.startsWith(REASONING));
   const rows = sessions.map((session) => ({ ...sessionFigures(session), folder: session.path }));
   const scored = rows.some((r) => r.planted);

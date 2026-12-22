@@ -60,7 +60,7 @@ install_claude() {
 # Never give the diagnose agent a step limit of 1. On an agent's last step
 # opencode ends the request with a message in the LLM's own name: "This is
 # your last step: tools won't run. Reply with what you did, what's left, and
-# what to do next." The comparison request of benchmark run 51162514527,
+# what to do next." The comparison prompt of benchmark run 51162514527,
 # sent to DeepSeek 10 times each way on 2026-12-22 and cut at 400 tokens,
 # gave no reasoning in any reply with that message, and 4 of the 10 stopped
 # after 1 or 2 tokens. All 10 replies without it began with reasoning.

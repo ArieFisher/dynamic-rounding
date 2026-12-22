@@ -894,20 +894,21 @@ if (!recordStats) {
 // Each row: the agent, what the session printed, and the session-output.txt
 // the record step writes.
 if (recordStats) {
+  const { REASONING } = require('./subagent-log.js');
   const SESSION_OUTPUT_CASES = [
     ['Claude Code: the main thread\'s reasoning, text, and tool calls, a subagent\'s line and a line that is not JSON left out', 'claude', [
       JSON.stringify({ type: 'assistant', message: { content: [{ type: 'thinking', thinking: '' }, { type: 'thinking', thinking: 'The tests come first.' }, { type: 'text', text: 'Running the tests.' }, { type: 'tool_use', name: 'Bash', input: { command: 'node js/tests.js' } }] } }),
       JSON.stringify({ type: 'assistant', parent_tool_use_id: 'x', message: { content: [{ type: 'thinking', thinking: 'A subagent reason.' }, { type: 'text', text: 'A subagent line.' }] } }),
       JSON.stringify({ type: 'user', message: { content: [{ type: 'tool_result', content: 'ok' }] } }),
       'not json',
-    ], '[reasoning] The tests come first.\nRunning the tests.\n[Bash] {"command":"node js/tests.js"}\n'],
+    ], `${REASONING}The tests come first.\nRunning the tests.\n[Bash] {"command":"node js/tests.js"}\n`],
     ['opencode: its reasoning, text, and tool calls, a step line left out', 'opencode', [
       JSON.stringify({ type: 'reasoning', part: { text: '' } }),
       JSON.stringify({ type: 'reasoning', part: { text: 'The tests come first.' } }),
       JSON.stringify({ type: 'text', part: { text: 'Running the tests.' } }),
       JSON.stringify({ type: 'tool_use', part: { tool: 'shell', state: { input: { command: 'node js/tests.js' } } } }),
       JSON.stringify({ type: 'step_finish', part: { reason: 'tool-calls' } }),
-    ], '[reasoning] The tests come first.\nRunning the tests.\n[shell] {"command":"node js/tests.js"}\n'],
+    ], `${REASONING}The tests come first.\nRunning the tests.\n[shell] {"command":"node js/tests.js"}\n`],
     ['tool input over 300 characters: its first 300', 'opencode',
       [JSON.stringify({ type: 'tool_use', part: { tool: 'write', state: { input: { text: 'x'.repeat(400) } } } })],
       `[write] ${`{"text":"${'x'.repeat(400)}"}`.slice(0, 300)}\n`],
