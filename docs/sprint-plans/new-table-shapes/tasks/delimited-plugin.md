@@ -19,7 +19,7 @@ While the plugin is on, each fenced code block in a reply block whose label's fi
 - A link or a backtick inside a labeled block is plain text, because markdown draws neither there.
 - The engine test, `claude-code-plugin/hooks/register.test.tsx`, holds a reply block with a `csv` block and expects its simplified text on every surface. `claude plugin validate --strict claude-code-plugin` passes.
 - The plugin test prompt in `claude-code-plugin/README.md` makes the model write a `csv` block and a `tsv` block, with the expected text under the prompt. The README's Use section, its list of what simplifies, and its known limits state the new rule.
-- The "markdown table" row of `docs/vocabulary.md`, `docs/design.md`, and `docs/capability-map.md` state that the plugin reads labeled blocks.
+- The "delimited block" and "markdown table" rows of `docs/vocabulary.md`, `docs/design.md`, and `docs/capability-map.md` state that the plugin reads labeled blocks.
 - The tests under "Acceptance tests for every task" in `sprint.md` pass.
 
 The pull request lists one manual test: the plugin test prompt in a terminal session. The TSV columns must stay aligned, which also checks that the terminal draws a tab at a width of 8.

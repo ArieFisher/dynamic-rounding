@@ -32,7 +32,7 @@ The reader's rules, each checked on a prototype:
 | Text | Result |
 | --- | --- |
 | rows ending in a line feed, or in a carriage return and a line feed | the line end belongs to no field |
-| a line break at the end of the text | no extra row |
+| a line break, or blank lines, at the end of the text | no extra row |
 | `a,"1,234"` | the quoted field is `1,234` |
 | `a,"say ""9"""` | a doubled quote does not close the field |
 | a line break inside quotes | part of the field |
@@ -144,7 +144,7 @@ Line counts come from prototypes of all three plans on `main` at `c1f3828`, befo
 4. **Removals.** No setting, topic, or switch is added.
 5. **Orphans.** None. The prototypes left no function without a caller.
 6. **Efficiency and bounds.** `stacked-table` must keep the scan in step with the count of inner tables, as its design states. `label-value-column` reads at most 10 rows, and only when widths differ. On the prototype, a block of 10,000 rows and 50,000 fields took about 1 second for a right-click and 2 seconds for a press. The re-apply observer's cell cap counts fields, so a page that keeps adding to a large block starts no unbounded pass. The reader stops at the first uneven row, so a right-click on ordinary code costs little.
-7. **Vocabulary.** New rows: "stacked table" and "inner table" in `stacked-table`, "label-and-value column" in `label-value-column`, and "delimited text", "delimited block", and "field" in the pull request before the sprint. Rows that change: "geometry probe", "hover text", "markup range", and "markdown table".
+7. **Vocabulary.** New rows: "stacked table" and "inner table" in `stacked-table`, "label-and-value column" in `label-value-column`, and "delimited text", "delimited block", and "field" in the pull request before the sprint. Rows that change: "geometry probe", "delimited block", "hover text", "markup range", and "markdown table".
 8. **Current behavior.** Run on `main` at `c1f3828`, where the build check and these suites pass: 6,307 extension, 113 plugin, 916 Sheets, and 92 doc-example checks.
    - A four-franchise model of the Wikipedia table, in headless Chromium, shows 4 table pillboxes, and each franchise row stays as written after a press. With the prototype it shows 1, ₹3,292.98 becomes ₹3,250, ₹1,602 becomes ₹1,500, and a second press restores every value. The real page was not reachable.
    - A model of the three Google Finance columns finds no table on a right-click. With the prototype, each column registers and simplifies. Three rows, badges beside labels, and a menu with no numbers find no table. The real page was not reachable.
