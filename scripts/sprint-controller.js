@@ -1275,6 +1275,10 @@ async function main(argv) {
   throw new plan.CannotRun('usage: sprint-controller.js [--active [TIME] | --new-sprint BASE HEAD | --usage-limit SLUG OUT | --plan-change SLUG TASK SUMMARY BODY | --no-change SLUG TASK PLAN_VERSION MODE OUT | --session-line MODE OUT | --recent-tries SLUG [TASK] | --dashboard SLUG | --retro-context SLUG OUT | --log-facts OUT | --agent-table MODE AGENT]');
 }
 
+// Above the entry point: a run of this script has sprint-plan.js read the
+// agents of the agent table from this file.
+module.exports = { decide, act, DASHBOARD_FILLS, elapsedText, capText, readSessionStats, mainModel, agentRow, agentsFor, TURN_CAP, EFFORTS, pullOf, halt, activeSprints, sprintIssue, readHalts, checkNewSprint, manualTests, parseRunTitle, mergedSince, readOpen, pass, noChangeLine, parseNoChange, readNoChange, postNoChange, planChangeAction, sessionRuns, recentRunTries, planChangeTasks, fiveHourReset, usageLimitBody, readUsageLimit, sessionLine, retroContext, PageFull, CAPS, AGENTS, AGENT_TABLE };
+
 if (require.main === module) {
   main(process.argv.slice(2)).then((code) => {
     process.exitCode = code;
@@ -1284,5 +1288,3 @@ if (require.main === module) {
     process.exitCode = 2;
   });
 }
-
-module.exports = { decide, act, DASHBOARD_FILLS, elapsedText, capText, readSessionStats, mainModel, agentRow, agentsFor, TURN_CAP, EFFORTS, pullOf, halt, activeSprints, sprintIssue, readHalts, checkNewSprint, manualTests, parseRunTitle, mergedSince, readOpen, pass, noChangeLine, parseNoChange, readNoChange, postNoChange, planChangeAction, sessionRuns, recentRunTries, planChangeTasks, fiveHourReset, usageLimitBody, readUsageLimit, sessionLine, retroContext, PageFull, CAPS, AGENTS, AGENT_TABLE };
