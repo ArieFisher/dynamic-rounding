@@ -2079,6 +2079,52 @@ function dqTwinSettings() {
   });
 })();
 
+// A sort that adds a sort mark to the header leaves an on table alone: it
+// stays on with the same range expression and lens, and the rows in their new
+// order show simplified values.
+(function shapeFingerprint_aSortMarkKeepsTheOnTablesRangeExpressionAndLens() {
+  runPressFixture(() => {
+    const table = makeTablePillboxTestTable([
+      [{ tag: 'th', text: 'Region' }, { tag: 'th', text: 'Score' }, { tag: 'th', text: 'Value' }, { tag: 'th', text: 'Units' }],
+      [{ tag: 'td', text: 'North' }, { tag: 'td', text: '1,482,391' }, { tag: 'td', text: '918,554' }, { tag: 'td', text: '55,120' }],
+      [{ tag: 'td', text: 'South' }, { tag: 'td', text: '7,314' }, { tag: 'td', text: '2,905' }, { tag: 'td', text: '12,345' }],
+      [{ tag: 'td', text: 'East' }, { tag: 'td', text: '8,120' }, { tag: 'td', text: '44,190' }, { tag: 'td', text: '3,006' }],
+    ]);
+    table._cells.forEach((cell) => {
+      cell.querySelectorAll = () => [];
+      cell.getBoundingClientRect = () => ({ top: 0, left: 0, width: 0, height: 0, bottom: 0, right: 0 });
+    });
+    registerFingerprintedTable(table);
+    DR_MODEL.setTableSettings(table,
+      { enabled: false, offsetTop: -1, offsetOther: -1, rangeExpr: 'B2:D4' }, 'page');
+    DR_MODEL.setActiveTable(table);
+    withCreateTreeWalker(() => { DR_BUS.publish('intent:toggleTable', { table }); });
+    const before = DR_MODEL.getTableSettings(table);
+    eq('sort mark: the press turns the table on with its range expression and lens (precondition)',
+      [before.enabled, before.rangeExpr, before.offsetTop, before.offsetOther], [true, 'B2:D4', -1, -1]);
+
+    const scoreHeader = table.rows[0].cells[1];
+    scoreHeader.textContent = 'Score 🔽';
+    scoreHeader.innerText = 'Score 🔽';
+    table.rows = [table.rows[0], table.rows[1], table.rows[3], table.rows[2]];
+
+    let outcome = null;
+    withTablePillboxDocumentMock(function () { outcome = revalidateTableShape(table); });
+    eq('sort mark: the sort keeps the registry entry', outcome.switched, false);
+    eq('sort mark: the table stays active', DR_MODEL.getActiveTable() === table, true);
+    eq('sort mark: the table stays on', DR_MODEL.isTableOn(table), true);
+    const after = DR_MODEL.getTableSettings(table);
+    eq('sort mark: the range expression and lens stay the same',
+      [after.rangeExpr, after.offsetTop, after.offsetOther],
+      [before.rangeExpr, before.offsetTop, before.offsetOther]);
+    eq('sort mark: the sorted rows show simplified values',
+      table.rows.slice(1).map((row) => row.cells.slice(1).map((cell) => cell.innerText)),
+      [['1,500,000', '920,000', '55,000'],
+        ['8,100', '44,000', '3,000'],
+        ['7,300', '2,900', '12,000']]);
+  });
+})();
+
 // --- A table with no recorded fingerprint compares against nothing. Only a
 // first write through the registry's setters creates such an entry. ---
 
