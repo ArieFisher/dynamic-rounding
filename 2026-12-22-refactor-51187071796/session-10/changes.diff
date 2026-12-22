@@ -1,0 +1,165 @@
+diff --git a/chrome-extension/core/ladder.js b/chrome-extension/core/ladder.js
+index 3fdfc63b..5e2edc19 100644
+--- a/chrome-extension/core/ladder.js
++++ b/chrome-extension/core/ladder.js
+@@ -20,7 +20,7 @@
+  */
+ 
+ // A quoted cell stays as written: the quotes mark the text as a direct quote,
+-// not a number to round.
++// not a value to simplify.
+ function isWholeCellQuoted(trimmedText) {
+   return trimmedText.startsWith('"') && trimmedText.endsWith('"') &&
+     (trimmedText.match(/"/g) || []).length === 2;
+@@ -117,9 +117,9 @@ function dateTimeStretches({ isoPairs, dates, times }, options) {
+ /**
+  * The cell's masked ranges, with the spans of its dates and times: one list,
+  * so a new kind of text whose numbers stay as written is one more source
+- * here, and classifyCell holds every number that overlaps an entry. The
+- * identifier reader reads the text without its superscripts (see
+- * classifyCell).
++ * here, and classifyCell holds every number that overlaps one, except an
++ * identifier range over the number's exponent (see isMasked). The identifier
++ * reader reads the text without its superscripts (see classifyCell).
+  */
+ function maskedRanges(text, textWithoutSuperscripts, superscriptRanges, markupRanges, dateTimeSpans) {
+   return [
+@@ -136,9 +136,9 @@ function maskedRanges(text, textWithoutSuperscripts, superscriptRanges, markupRa
+ /**
+  * The numbers of a cell that holds no date or time, read through the
+  * whole-cell shapes first. A cell that is one number (a pure cell, a
+- * bracketed number, or a unit number) gives one match over its digits alone,
+- * so the write-back leaves a sign, a bracket, a currency sign, a percent
+- * sign, a suffix, or a currency code where the page put it.
++ * bracketed number, or a unit number) gives one match, so the write-back
++ * leaves a sign, a bracket, a currency sign, a percent sign, a magnitude
++ * suffix, or a currency code where the page put it.
+  */
+ function readNumberCell({ text, hasSuperscript, digitsSpanPieces }) {
+   // In a cell with a superscript, the classified text holds the base and
+@@ -212,10 +212,11 @@ function classifyCell(input, options) {
+   if (isWholeCellQuoted(trimmedText)) return { stretches: [] };
+ 
+   // The identifier reader, for addresses and for identifiers, and the date
+-  // reader read the text with each superscript span blanked, so a footnote
+-  // marker right after a value ("2024-01-15<sup>2</sup>", "18:30<sup>2</sup>",
+-  // "416-555-1234<sup>1</sup>") never joins its digits. A superscript ordinal
+-  // suffix ("January 1<sup>st</sup>, 2024") is part of its date and stays.
++  // reader read the text with each non-ordinal superscript span blanked, so a
++  // footnote marker right after a value ("2024-01-15<sup>2</sup>",
++  // "18:30<sup>2</sup>", "416-555-1234<sup>1</sup>") never joins its digits.
++  // A superscript ordinal suffix ("January 1<sup>st</sup>, 2024") is part of
++  // its date and stays.
+   const nonOrdinalSuperscripts = superscriptRanges.filter((r) => !isOrdinalSuffix(text.slice(r.start, r.end)));
+   const textWithoutSuperscripts = blankRanges(text, nonOrdinalSuperscripts);
+   // An address may hold a date or a time in its path or query
+diff --git a/claude-code-plugin/hooks/library.js b/claude-code-plugin/hooks/library.js
+index efd1eeda..8aa1feb3 100644
+--- a/claude-code-plugin/hooks/library.js
++++ b/claude-code-plugin/hooks/library.js
+@@ -1552,7 +1552,7 @@ function getIdentifierMaskedRanges(text) {
+  */
+ 
+ // A quoted cell stays as written: the quotes mark the text as a direct quote,
+-// not a number to round.
++// not a value to simplify.
+ function isWholeCellQuoted(trimmedText) {
+   return trimmedText.startsWith('"') && trimmedText.endsWith('"') &&
+     (trimmedText.match(/"/g) || []).length === 2;
+@@ -1649,9 +1649,9 @@ function dateTimeStretches({ isoPairs, dates, times }, options) {
+ /**
+  * The cell's masked ranges, with the spans of its dates and times: one list,
+  * so a new kind of text whose numbers stay as written is one more source
+- * here, and classifyCell holds every number that overlaps an entry. The
+- * identifier reader reads the text without its superscripts (see
+- * classifyCell).
++ * here, and classifyCell holds every number that overlaps one, except an
++ * identifier range over the number's exponent (see isMasked). The identifier
++ * reader reads the text without its superscripts (see classifyCell).
+  */
+ function maskedRanges(text, textWithoutSuperscripts, superscriptRanges, markupRanges, dateTimeSpans) {
+   return [
+@@ -1668,9 +1668,9 @@ function maskedRanges(text, textWithoutSuperscripts, superscriptRanges, markupRa
+ /**
+  * The numbers of a cell that holds no date or time, read through the
+  * whole-cell shapes first. A cell that is one number (a pure cell, a
+- * bracketed number, or a unit number) gives one match over its digits alone,
+- * so the write-back leaves a sign, a bracket, a currency sign, a percent
+- * sign, a suffix, or a currency code where the page put it.
++ * bracketed number, or a unit number) gives one match, so the write-back
++ * leaves a sign, a bracket, a currency sign, a percent sign, a magnitude
++ * suffix, or a currency code where the page put it.
+  */
+ function readNumberCell({ text, hasSuperscript, digitsSpanPieces }) {
+   // In a cell with a superscript, the classified text holds the base and
+@@ -1744,10 +1744,11 @@ function classifyCell(input, options) {
+   if (isWholeCellQuoted(trimmedText)) return { stretches: [] };
+ 
+   // The identifier reader, for addresses and for identifiers, and the date
+-  // reader read the text with each superscript span blanked, so a footnote
+-  // marker right after a value ("2024-01-15<sup>2</sup>", "18:30<sup>2</sup>",
+-  // "416-555-1234<sup>1</sup>") never joins its digits. A superscript ordinal
+-  // suffix ("January 1<sup>st</sup>, 2024") is part of its date and stays.
++  // reader read the text with each non-ordinal superscript span blanked, so a
++  // footnote marker right after a value ("2024-01-15<sup>2</sup>",
++  // "18:30<sup>2</sup>", "416-555-1234<sup>1</sup>") never joins its digits.
++  // A superscript ordinal suffix ("January 1<sup>st</sup>, 2024") is part of
++  // its date and stays.
+   const nonOrdinalSuperscripts = superscriptRanges.filter((r) => !isOrdinalSuffix(text.slice(r.start, r.end)));
+   const textWithoutSuperscripts = blankRanges(text, nonOrdinalSuperscripts);
+   // An address may hold a date or a time in its path or query
+diff --git a/js/round_dynamic.js b/js/round_dynamic.js
+index 2dbb39f2..aa785656 100644
+--- a/js/round_dynamic.js
++++ b/js/round_dynamic.js
+@@ -1558,7 +1558,7 @@ function getIdentifierMaskedRanges(text) {
+  */
+ 
+ // A quoted cell stays as written: the quotes mark the text as a direct quote,
+-// not a number to round.
++// not a value to simplify.
+ function isWholeCellQuoted(trimmedText) {
+   return trimmedText.startsWith('"') && trimmedText.endsWith('"') &&
+     (trimmedText.match(/"/g) || []).length === 2;
+@@ -1655,9 +1655,9 @@ function dateTimeStretches({ isoPairs, dates, times }, options) {
+ /**
+  * The cell's masked ranges, with the spans of its dates and times: one list,
+  * so a new kind of text whose numbers stay as written is one more source
+- * here, and classifyCell holds every number that overlaps an entry. The
+- * identifier reader reads the text without its superscripts (see
+- * classifyCell).
++ * here, and classifyCell holds every number that overlaps one, except an
++ * identifier range over the number's exponent (see isMasked). The identifier
++ * reader reads the text without its superscripts (see classifyCell).
+  */
+ function maskedRanges(text, textWithoutSuperscripts, superscriptRanges, markupRanges, dateTimeSpans) {
+   return [
+@@ -1674,9 +1674,9 @@ function maskedRanges(text, textWithoutSuperscripts, superscriptRanges, markupRa
+ /**
+  * The numbers of a cell that holds no date or time, read through the
+  * whole-cell shapes first. A cell that is one number (a pure cell, a
+- * bracketed number, or a unit number) gives one match over its digits alone,
+- * so the write-back leaves a sign, a bracket, a currency sign, a percent
+- * sign, a suffix, or a currency code where the page put it.
++ * bracketed number, or a unit number) gives one match, so the write-back
++ * leaves a sign, a bracket, a currency sign, a percent sign, a magnitude
++ * suffix, or a currency code where the page put it.
+  */
+ function readNumberCell({ text, hasSuperscript, digitsSpanPieces }) {
+   // In a cell with a superscript, the classified text holds the base and
+@@ -1750,10 +1750,11 @@ function classifyCell(input, options) {
+   if (isWholeCellQuoted(trimmedText)) return { stretches: [] };
+ 
+   // The identifier reader, for addresses and for identifiers, and the date
+-  // reader read the text with each superscript span blanked, so a footnote
+-  // marker right after a value ("2024-01-15<sup>2</sup>", "18:30<sup>2</sup>",
+-  // "416-555-1234<sup>1</sup>") never joins its digits. A superscript ordinal
+-  // suffix ("January 1<sup>st</sup>, 2024") is part of its date and stays.
++  // reader read the text with each non-ordinal superscript span blanked, so a
++  // footnote marker right after a value ("2024-01-15<sup>2</sup>",
++  // "18:30<sup>2</sup>", "416-555-1234<sup>1</sup>") never joins its digits.
++  // A superscript ordinal suffix ("January 1<sup>st</sup>, 2024") is part of
++  // its date and stays.
+   const nonOrdinalSuperscripts = superscriptRanges.filter((r) => !isOrdinalSuffix(text.slice(r.start, r.end)));
+   const textWithoutSuperscripts = blankRanges(text, nonOrdinalSuperscripts);
+   // An address may hold a date or a time in its path or query

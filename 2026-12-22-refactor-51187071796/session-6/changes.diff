@@ -1,0 +1,213 @@
+diff --git a/chrome-extension/core/ladder.js b/chrome-extension/core/ladder.js
+index 3fdfc63b..4005703b 100644
+--- a/chrome-extension/core/ladder.js
++++ b/chrome-extension/core/ladder.js
+@@ -116,9 +116,9 @@ function dateTimeStretches({ isoPairs, dates, times }, options) {
+ 
+ /**
+  * The cell's masked ranges, with the spans of its dates and times: one list,
+- * so a new kind of text whose numbers stay as written is one more source
+- * here, and classifyCell holds every number that overlaps an entry. The
+- * identifier reader reads the text without its superscripts (see
++ * so a new kind of text whose numbers stay as written adds one more item
++ * here, and classifyCell leaves every number that overlaps one as written.
++ * The identifier reader reads the text without its superscripts (see
+  * classifyCell).
+  */
+ function maskedRanges(text, textWithoutSuperscripts, superscriptRanges, markupRanges, dateTimeSpans) {
+@@ -136,9 +136,10 @@ function maskedRanges(text, textWithoutSuperscripts, superscriptRanges, markupRa
+ /**
+  * The numbers of a cell that holds no date or time, read through the
+  * whole-cell shapes first. A cell that is one number (a pure cell, a
+- * bracketed number, or a unit number) gives one match over its digits alone,
+- * so the write-back leaves a sign, a bracket, a currency sign, a percent
+- * sign, a suffix, or a currency code where the page put it.
++ * bracketed number, or a unit number) gives one match over its digits, with
++ * a leading minus sign for a negative unit number, so a sign, a bracket, a
++ * currency sign, a percent sign, a magnitude suffix, or a currency code
++ * stays where the page put it.
+  */
+ function readNumberCell({ text, hasSuperscript, digitsSpanPieces }) {
+   // In a cell with a superscript, the classified text holds the base and
+@@ -147,9 +148,10 @@ function readNumberCell({ text, hasSuperscript, digitsSpanPieces }) {
+   // classifyCell masks each superscript span.
+   if (hasSuperscript) return extractNumbersInText(text);
+ 
+-  // An identifier is not a quantity, so the whole cell stays as written.
+-  // Checked before the number reader, which also reads a digit run with a
+-  // leading zero ("0012345678", "(0012345678)") as a number.
++  // An identifier shape that fills the cell is not a quantity, so the whole
++  // cell stays as written. Checked before the number reader, which also reads
++  // a digit run with a leading zero ("0012345678", "(0012345678)") as a
++  // number.
+   if (matchIdentifierShape(text.trim(), digitsSpanPieces)) return [];
+ 
+   const num = toNumber(text);
+@@ -184,7 +186,7 @@ function numberStretch(match, takesPadding) {
+ 
+ /**
+  * The cell's classification: { stretches }, the cell's stretches in text
+- * order, each with its start and end in text:
++ * order, each with its start and end in the classified text:
+  *
+  *   { kind: 'number', start, end, num, and takesPadding: true when the
+  *     number takes currency padding (takesCurrencyPadding) }
+@@ -193,11 +195,11 @@ function numberStretch(match, takesPadding) {
+  *   { kind: 'time', start, end, ...the time findClockTimes or
+  *     findISODateTimes reads }
+  *
+- * Every number, date, and time in a cell is its own stretch under its own
+- * switch. A value held stays as written and takes no stretch, and the
+- * readers after it never read its characters. dateTimeStretches holds the
+- * rules that hold a date or a time, and the filters below hold a number. The
+- * column post-pass settles the day and month of an ambiguous date stretch
++ * Each value that takes a stretch is its own stretch under its own switch.
++ * A value held stays as written and takes no stretch; no later reader turns
++ * its characters into another value. dateTimeStretches holds the rules that
++ * hold a date or a time, and the filters below hold a number. The column
++ * post-pass settles the day and month of an ambiguous date stretch
+  * (isAmbiguousDate). The placement step adds split: true to a classification
+  * whose split values it removes.
+  */
+diff --git a/claude-code-plugin/hooks/library.js b/claude-code-plugin/hooks/library.js
+index efd1eeda..d014994b 100644
+--- a/claude-code-plugin/hooks/library.js
++++ b/claude-code-plugin/hooks/library.js
+@@ -1648,9 +1648,9 @@ function dateTimeStretches({ isoPairs, dates, times }, options) {
+ 
+ /**
+  * The cell's masked ranges, with the spans of its dates and times: one list,
+- * so a new kind of text whose numbers stay as written is one more source
+- * here, and classifyCell holds every number that overlaps an entry. The
+- * identifier reader reads the text without its superscripts (see
++ * so a new kind of text whose numbers stay as written adds one more item
++ * here, and classifyCell leaves every number that overlaps one as written.
++ * The identifier reader reads the text without its superscripts (see
+  * classifyCell).
+  */
+ function maskedRanges(text, textWithoutSuperscripts, superscriptRanges, markupRanges, dateTimeSpans) {
+@@ -1668,9 +1668,10 @@ function maskedRanges(text, textWithoutSuperscripts, superscriptRanges, markupRa
+ /**
+  * The numbers of a cell that holds no date or time, read through the
+  * whole-cell shapes first. A cell that is one number (a pure cell, a
+- * bracketed number, or a unit number) gives one match over its digits alone,
+- * so the write-back leaves a sign, a bracket, a currency sign, a percent
+- * sign, a suffix, or a currency code where the page put it.
++ * bracketed number, or a unit number) gives one match over its digits, with
++ * a leading minus sign for a negative unit number, so a sign, a bracket, a
++ * currency sign, a percent sign, a magnitude suffix, or a currency code
++ * stays where the page put it.
+  */
+ function readNumberCell({ text, hasSuperscript, digitsSpanPieces }) {
+   // In a cell with a superscript, the classified text holds the base and
+@@ -1679,9 +1680,10 @@ function readNumberCell({ text, hasSuperscript, digitsSpanPieces }) {
+   // classifyCell masks each superscript span.
+   if (hasSuperscript) return extractNumbersInText(text);
+ 
+-  // An identifier is not a quantity, so the whole cell stays as written.
+-  // Checked before the number reader, which also reads a digit run with a
+-  // leading zero ("0012345678", "(0012345678)") as a number.
++  // An identifier shape that fills the cell is not a quantity, so the whole
++  // cell stays as written. Checked before the number reader, which also reads
++  // a digit run with a leading zero ("0012345678", "(0012345678)") as a
++  // number.
+   if (matchIdentifierShape(text.trim(), digitsSpanPieces)) return [];
+ 
+   const num = toNumber(text);
+@@ -1716,7 +1718,7 @@ function numberStretch(match, takesPadding) {
+ 
+ /**
+  * The cell's classification: { stretches }, the cell's stretches in text
+- * order, each with its start and end in text:
++ * order, each with its start and end in the classified text:
+  *
+  *   { kind: 'number', start, end, num, and takesPadding: true when the
+  *     number takes currency padding (takesCurrencyPadding) }
+@@ -1725,11 +1727,11 @@ function numberStretch(match, takesPadding) {
+  *   { kind: 'time', start, end, ...the time findClockTimes or
+  *     findISODateTimes reads }
+  *
+- * Every number, date, and time in a cell is its own stretch under its own
+- * switch. A value held stays as written and takes no stretch, and the
+- * readers after it never read its characters. dateTimeStretches holds the
+- * rules that hold a date or a time, and the filters below hold a number. The
+- * column post-pass settles the day and month of an ambiguous date stretch
++ * Each value that takes a stretch is its own stretch under its own switch.
++ * A value held stays as written and takes no stretch; no later reader turns
++ * its characters into another value. dateTimeStretches holds the rules that
++ * hold a date or a time, and the filters below hold a number. The column
++ * post-pass settles the day and month of an ambiguous date stretch
+  * (isAmbiguousDate). The placement step adds split: true to a classification
+  * whose split values it removes.
+  */
+diff --git a/js/round_dynamic.js b/js/round_dynamic.js
+index 2dbb39f2..c2473d72 100644
+--- a/js/round_dynamic.js
++++ b/js/round_dynamic.js
+@@ -1654,9 +1654,9 @@ function dateTimeStretches({ isoPairs, dates, times }, options) {
+ 
+ /**
+  * The cell's masked ranges, with the spans of its dates and times: one list,
+- * so a new kind of text whose numbers stay as written is one more source
+- * here, and classifyCell holds every number that overlaps an entry. The
+- * identifier reader reads the text without its superscripts (see
++ * so a new kind of text whose numbers stay as written adds one more item
++ * here, and classifyCell leaves every number that overlaps one as written.
++ * The identifier reader reads the text without its superscripts (see
+  * classifyCell).
+  */
+ function maskedRanges(text, textWithoutSuperscripts, superscriptRanges, markupRanges, dateTimeSpans) {
+@@ -1674,9 +1674,10 @@ function maskedRanges(text, textWithoutSuperscripts, superscriptRanges, markupRa
+ /**
+  * The numbers of a cell that holds no date or time, read through the
+  * whole-cell shapes first. A cell that is one number (a pure cell, a
+- * bracketed number, or a unit number) gives one match over its digits alone,
+- * so the write-back leaves a sign, a bracket, a currency sign, a percent
+- * sign, a suffix, or a currency code where the page put it.
++ * bracketed number, or a unit number) gives one match over its digits, with
++ * a leading minus sign for a negative unit number, so a sign, a bracket, a
++ * currency sign, a percent sign, a magnitude suffix, or a currency code
++ * stays where the page put it.
+  */
+ function readNumberCell({ text, hasSuperscript, digitsSpanPieces }) {
+   // In a cell with a superscript, the classified text holds the base and
+@@ -1685,9 +1686,10 @@ function readNumberCell({ text, hasSuperscript, digitsSpanPieces }) {
+   // classifyCell masks each superscript span.
+   if (hasSuperscript) return extractNumbersInText(text);
+ 
+-  // An identifier is not a quantity, so the whole cell stays as written.
+-  // Checked before the number reader, which also reads a digit run with a
+-  // leading zero ("0012345678", "(0012345678)") as a number.
++  // An identifier shape that fills the cell is not a quantity, so the whole
++  // cell stays as written. Checked before the number reader, which also reads
++  // a digit run with a leading zero ("0012345678", "(0012345678)") as a
++  // number.
+   if (matchIdentifierShape(text.trim(), digitsSpanPieces)) return [];
+ 
+   const num = toNumber(text);
+@@ -1722,7 +1724,7 @@ function numberStretch(match, takesPadding) {
+ 
+ /**
+  * The cell's classification: { stretches }, the cell's stretches in text
+- * order, each with its start and end in text:
++ * order, each with its start and end in the classified text:
+  *
+  *   { kind: 'number', start, end, num, and takesPadding: true when the
+  *     number takes currency padding (takesCurrencyPadding) }
+@@ -1731,11 +1733,11 @@ function numberStretch(match, takesPadding) {
+  *   { kind: 'time', start, end, ...the time findClockTimes or
+  *     findISODateTimes reads }
+  *
+- * Every number, date, and time in a cell is its own stretch under its own
+- * switch. A value held stays as written and takes no stretch, and the
+- * readers after it never read its characters. dateTimeStretches holds the
+- * rules that hold a date or a time, and the filters below hold a number. The
+- * column post-pass settles the day and month of an ambiguous date stretch
++ * Each value that takes a stretch is its own stretch under its own switch.
++ * A value held stays as written and takes no stretch; no later reader turns
++ * its characters into another value. dateTimeStretches holds the rules that
++ * hold a date or a time, and the filters below hold a number. The column
++ * post-pass settles the day and month of an ambiguous date stretch
+  * (isAmbiguousDate). The placement step adds split: true to a classification
+  * whose split values it removes.
+  */

@@ -1,0 +1,11 @@
+agent: claude
+agent version: 2.1.356 (Claude Code)
+model: anthropic/opus
+effort: high
+prompt bytes: 367058
+exit status: 0
+seconds: 98
+reply bytes: 21765
+reasoning characters: 6041
+output lines: 41
+step: 2 input tokens, 649 from cache, 14247 output, unread reasoning, stopped on: end_turn

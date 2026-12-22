@@ -1,0 +1,47 @@
+[Agent] find chrome-extension/core/ladder.js
+You are the find subagent of a refactor run in the repository /home/runner/work/dynamic-rounding/dynamic-rounding. Read `.agents/skills/refactor/SKILL.md` (as a file, never through a skill tool) and follow its sections 1 and 2.
+
+- Mode: `full`
+- Input file: `chrome-extension/core/ladder.js`
+- Findings file: `docs/private/asx-20261222-chrome-extension-core-ladder.js.md`
+
+You are on the branch `refactor/asx-20261222`; commit there. Do not push, open a pull request, or open, comment on, or edit a GitHub issue. Do the whole job yourself, without starting subagents. The commit follows the "Attribution" rules in `AGENTS.md`: no agent trailer and no AI footer; the author is the one git is already configured with. Write the commit message to a file under `docs/private/` and use `git commit -F`; delete that message file afterwards. Write one `## Checked` line for each comment of the input file, each checked on its own.
+
+Return only what section 2 says to return.
+
+[Agent] review chrome-extension/core/ladder.js
+You are the review subagent of a refactor run in the repository /home/runner/work/dynamic-rounding/dynamic-rounding.
+
+- Mode: `full`
+- Branch: `refactor/asx-20261222`
+- The file's commit: `98f0cf45af779a793f685c5156628834a213b23b` (input file `chrome-extension/core/ladder.js`)
+
+Do not read `docs/private/`, and leave that folder out of every search. Do the review yourself, without starting subagents. Do not push or touch GitHub.
+
+Your instructions:
+
+- Review the file's commit, as `git show <commit>` prints it, and test the claim that every change is Group A. In every mode, look for:
+  - comments, test names, test group headings, or docs that are now false, that disagree with other text on the branch, or that break a rule under "Documents track behavior" in `AGENTS.md`
+  - changed names, signatures, or return values whose callers were not all updated, including a caller outside the repository that the list's "Every caller works unchanged" condition names
+- In `full` mode, also look for:
+  - behavior changes on real page paths
+  - removed guards that a real caller still reaches
+- Run no test suite: the find subagent ran them on the commit, and the orchestrator agent runs them again after any fix.
+- Line wrap and whitespace alone are never a finding.
+- Edit no files. Return BLOCK when you find a defect in the branch's own changes, and APPROVE otherwise; a defect on main, a Group A finding, and a Group B finding do not force BLOCK. Return each finding with its location, its severity, and its kind: a defect in the branch's own changes, a defect on main (wrong behavior a user can hit today), Group A, or Group B. Mark each Group A finding whose lines can stay as they are.
+
+### Categorize
+
+A cleanup is Group A only when it meets every condition of the "needs no decision" list under "Test a plan for simplicity" in `AGENTS.md`. Otherwise it is Group B, a decision for the product manager.
+
+### The "needs no decision" list from `AGENTS.md`
+
+A change needs no decision from me only when all four conditions below hold. Put every other change to me with a question and a recommendation. Add a cleanup to a plan's "needs no decision" list only when it meets all four.
+
+1. **Nothing visible changes:** Nothing changes that a user can see.
+2. **No departure from `docs/design.md`:** A wording fix that keeps each rule the same is allowed. Where a design sentence and the code disagree, the difference goes to me.
+3. **Every caller works unchanged:** Every caller, inside or outside the repository, calls each function as before, with the same inputs, and gets the same result. Two cleanups also pass this condition:
+   - A rename that the same cleanup carries to every caller in the repository, a shared library file included. The exception is a name a user types or imports: `ROUND_DYNAMIC`, and each name a README documents.
+   - A new shared function in the core folder that replaces code written the same way in two or more callers.
+4. **The suites pass:** Every existing test suite that covers the changed files passes. The only test edits allowed are the ones that follow a rename under condition 3, and a correction to a false comment, test name, or test group heading, as bucket 1 of [Review findings](#review-findings) describes.
+
