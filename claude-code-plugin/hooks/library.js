@@ -2053,8 +2053,11 @@ function withoutNumberGroupMarks(classifiedCell, patches, marks) {
   const numberStarts = new Set(classifiedCell.classification.stretches
     .filter((stretch) => stretch.kind === 'number')
     .map((stretch) => stretch.start));
-  return patches.map((patch) => (numberStarts.has(patch.index)
-    ? { ...patch, newNum: withoutGroupMarks(patch.newNum, marks) } : patch));
+  return patches.flatMap((patch) => {
+    if (!numberStarts.has(patch.index)) return [patch];
+    const newNum = withoutGroupMarks(patch.newNum, marks);
+    return newNum === patch.numStr ? [] : [{ ...patch, newNum }];
+  });
 }
 
 // TSV: a shorter field gains spaces to keep its original length, and a longer
@@ -2080,27 +2083,25 @@ function fitTsvRow(indices, patchedCells, fittedCells, tabWidth, marks) {
       written = applyPatches(text, fitted);
       nextColumn = advanceAfterField(column, written, quoted, false, tabWidth);
     }
-    if (nextColumn < originalNext) {
-      const basePadding = Math.max(0, text.length - written.length);
-      let padding = 0;
-      if (basePadding > 0) {
-        const withBase = written + ' '.repeat(basePadding);
-        const baseNext = advanceAfterField(column, withBase, quoted, false, tabWidth);
-        if (baseNext === originalNext) padding = basePadding;
-        else if (baseNext < originalNext) {
-          padding = basePadding
-            + spacesToReachNext(column, withBase, quoted, originalNext, tabWidth);
-        } else {
-          padding = spacesToReachNext(column, written, quoted, originalNext, tabWidth);
-        }
-      } else {
+    let padding = 0;
+    const basePadding = Math.max(0, text.length - written.length);
+    if (basePadding > 0) {
+      const withBase = written + ' '.repeat(basePadding);
+      const baseNext = advanceAfterField(column, withBase, quoted, false, tabWidth);
+      if (baseNext === originalNext) padding = basePadding;
+      else if (baseNext < originalNext) {
+        padding = basePadding
+          + spacesToReachNext(column, withBase, quoted, originalNext, tabWidth);
+      } else if (nextColumn < originalNext) {
         padding = spacesToReachNext(column, written, quoted, originalNext, tabWidth);
       }
-      if (padding > 0) {
-        written += ' '.repeat(padding);
-        fitted = fitted.concat({ index: text.length, numStr: '', newNum: ' '.repeat(padding) });
-        nextColumn = advanceAfterField(column, written, quoted, false, tabWidth);
-      }
+    } else if (nextColumn < originalNext) {
+      padding = spacesToReachNext(column, written, quoted, originalNext, tabWidth);
+    }
+    if (padding > 0) {
+      written += ' '.repeat(padding);
+      fitted = fitted.concat({ index: text.length, numStr: '', newNum: ' '.repeat(padding) });
+      nextColumn = advanceAfterField(column, written, quoted, false, tabWidth);
     }
     fittedCells[index] = { classifiedCell, patches: fitted };
     column = nextColumn;

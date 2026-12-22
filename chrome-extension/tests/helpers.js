@@ -111,9 +111,8 @@ function simplifyColumn(texts, settingsPatch, cellInputs) {
     .map(({ classifiedCell, patches }) => applyPatches(classifiedCell.text, patches));
 }
 
-// A delimited text after the reader, the classification ladder, and the
-// table step, with each field's patches moved to its place in the whole text.
-function simplifyDelimitedText(text, settings) {
+// The reader and the table step's patched cells for a delimited text.
+function delimitedTableCells(text, settings) {
   const read = readDelimitedText(text);
   const cells = [];
   read.rows.forEach((row, rowIndex) => row.forEach((field, columnIndex) => {
@@ -124,11 +123,17 @@ function simplifyDelimitedText(text, settings) {
       delimited: { delimiter: read.delimiter, isQuoted: field.isQuoted },
     });
   }));
-  const patches = tablePatches(cells, settings).patchedCells.flatMap(
-    ({ classifiedCell, patches: cellPatches }) => {
-      const field = read.rows[classifiedCell.rowIndex][classifiedCell.columnIndex];
-      return cellPatches.map((patch) => ({ ...patch, index: patch.index + field.start }));
-    });
+  return { read, patchedCells: tablePatches(cells, settings).patchedCells };
+}
+
+// A delimited text after the reader, the classification ladder, and the
+// table step, with each field's patches moved to its place in the whole text.
+function simplifyDelimitedText(text, settings) {
+  const { read, patchedCells } = delimitedTableCells(text, settings);
+  const patches = patchedCells.flatMap(({ classifiedCell, patches: cellPatches }) => {
+    const field = read.rows[classifiedCell.rowIndex][classifiedCell.columnIndex];
+    return cellPatches.map((patch) => ({ ...patch, index: patch.index + field.start }));
+  });
   return applyPatches(text, patches);
 }
 

@@ -151,6 +151,21 @@ const DELIMITED_TSV_CASE = [
     ['k\tv\tz', 'a\t"10,000\nx"\tz'].join('\n'));
 })();
 
+(function tableStep_shorterTsvFieldKeepsItsLength() {
+  const tsv = ['k\tv\tz', 'a\t1234.5\tx'].join('\n');
+  eq('table step: a shorter TSV field keeps its length even when the next column holds',
+    simplifyDelimitedText(tsv, DR_DEFAULTS), ['k\tv\tz', 'a\t1,000 \tx'].join('\n'));
+})();
+
+(function tableStep_dropsNoOpPatchesAfterFitting() {
+  const csv = delimitedTableCells(['k,v', 'a,1000'].join('\n'), DR_DEFAULTS).patchedCells;
+  eq('table step: a CSV unquoted number unchanged after dropping group marks takes no patch',
+    csv[3].patches, []);
+  const tsv = delimitedTableCells(['k\tv\tz', 'a\t1000000\tx'].join('\n'), DR_DEFAULTS).patchedCells;
+  eq('table step: a TSV number unchanged after dropping group marks takes no patch',
+    tsv[4].patches, []);
+})();
+
 (function tableStep_plainCellKeepsItsPatches() {
   const classification = classifyCell({ text: '1234', rowIndex: 1, columnIndex: 1, ranges: null }, DR_DEFAULTS);
   const plain = { text: '1234', rowIndex: 1, columnIndex: 1, classification };
