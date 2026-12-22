@@ -274,14 +274,11 @@ function registeredStackedTableAround(table) {
 // Restore and discard every registered inner table of `table`, and drop every
 // pending one. Returns whether one of them was the active table.
 function discardInnerTables(table) {
-  const isInside = (other) => walkUp(parentOf(other), WALK_TO_ROOT, null, (node) => node === table) !== null;
-  const registeredInside = DR_MODEL.getRegisteredTables().filter(isInside);
-  const pendingInside = Array.from(pendingRoots.keys()).filter(isInside);
-  // Most tables hold neither, so this spares the read below.
-  if (registeredInside.length === 0 && pendingInside.length === 0) return false;
   const innerTables = new Set(innerTablesOf(table, DETECT_OPTS));
-  pendingInside.filter((chainRoot) => innerTables.has(chainRoot)).forEach(dropPendingTable);
-  const registered = registeredInside.filter((other) => innerTables.has(nestRootOf(other, DETECT_OPTS)));
+  if (innerTables.size === 0) return false;
+  innerTables.forEach(dropPendingTable);
+  const registered = DR_MODEL.getRegisteredTables()
+    .filter((other) => innerTables.has(nestRootOf(other, DETECT_OPTS)));
   const heldActive = registered.includes(DR_MODEL.getActiveTable());
   registered.forEach(restoreAndDiscardTable);
   if (registered.length > 0) DR_LOG.debug(DR_LOG.formatRow('unregister', { tables: registered.length }));
@@ -399,12 +396,12 @@ function revalidateTableShape(table, opts = {}) {
   // of its cells is a nest of its own, and registers through the load-time
   // scan or the added-node pass. Both passed over the inner tables of a
   // stacked table, so the scan runs again for them.
-  const tablesLeft = DR_MODEL.getRegisteredTables().length;
   const fresh = nominateTable(table, DETECT_OPTS).selected;
   if (fresh) registerDataTable(fresh);
+  const tablesBeforeScan = DR_MODEL.getRegisteredTables().length;
   if (recorded.isStacked) scanAndRegisterTables(table);
 
-  const registered = DR_MODEL.getRegisteredTables().length > tablesLeft;
+  const registered = fresh || DR_MODEL.getRegisteredTables().length > tablesBeforeScan;
   DR_LOG.debug(DR_LOG.formatRow('shape change', { result: registered ? 'registered' : 'none registered' }));
   if (!fresh) return { table: null, switched: false };
 
@@ -760,25 +757,11 @@ function buildCaptureResponse(request) {
   const subject = fromSidebar ? DR_MODEL.getActiveTable() : placed || lastRightClickSubject;
   const registered = DR_MODEL.hasTable(subject) ? subject : null;
   const spot = (registered || fromSidebar) ? null : lastRightClickedElement;
-  const seedSubject = registered || nearestTableElementAround(spot);
+  const seedSubject = registered || nearestTableFrom(spot);
   return DR_CAPTURE.redactCapture(readCaptureState(registered), Object.assign(
     { trigger, version, mark, remarks, screenshot,
       seed: seedSubject && DR_CAPTURE.readSeedNodes(seedSubject) },
     readElementChain(spot)));
-}
-
-// The seed's subject for a spot with no registered table: the element itself
-// or the nearest element above it that is a native table or carries a grid or
-// table role, within the clip walk's cap. Null when none.
-function nearestTableElementAround(target) {
-  if (!target) return null;
-  if (isNativeTableOrGridRole(target)) return target;
-  let found = null;
-  walkClipAncestors(target, (el) => {
-    if (isNativeTableOrGridRole(el)) found = el;
-    return !!found;
-  });
-  return found;
 }
 
 function readElementChain(target) {

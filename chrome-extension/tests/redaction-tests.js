@@ -633,6 +633,19 @@ function redactionStringsOf(value) {
     eq('capture responder: past the walk cap the chain holds the spot and the cap\'s count of elements above it, and elementChainCut true',
       answer && [answer.elementChain.length, answer.elementChainCut], [TABLE_PILLBOX_CLIP_WALK_CAP + 1, true]);
   });
+
+  withRightClickSandbox((ctx) => {
+    const word = rwEl('span', {}, [rwText('Zebra')]);
+    let inner = word;
+    for (let i = 0; i < TABLE_PILLBOX_CLIP_WALK_CAP + 50; i++) inner = rwEl('div', {}, [inner]);
+    const holder = rwEl('div', { role: 'grid' }, [inner]);
+    holder.parentNode = global.document.body;
+    holder.parentElement = global.document.body;
+    ctx.contextmenuHandler({ target: word });
+    const answer = ctx.ask({ topic: 'request:capture' });
+    eq('capture responder: a grid further above the spot than the walk cap still gives the capture its seed',
+      answer && [answer.subject, answer.elementChainCut, Array.isArray(answer.seed)], [null, true, true]);
+  });
 })();
 
 (function captureResponderCapsItsAnswers() {

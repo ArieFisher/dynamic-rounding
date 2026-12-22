@@ -219,9 +219,9 @@ function readRowCellEls(rows, readCellEls, cellBudget = Infinity) {
  * objects count the same row shape.
  * @returns {{isOutside?: boolean, isGrouped?: boolean, getCells(): object[]}[]}
  */
-function buildRows(rowCellEls, originalsPort, rowProps) {
+function buildRows({ rowCellEls, rowProps }, originalsPort) {
   const plan = assignGridColumns(rowCellEls.map((cellEls) => cellEls.map(cellSpans)));
-  return rowCellEls.map((cellEls, r) => Object.assign({}, rowProps && rowProps[r], {
+  return rowCellEls.map((cellEls, r) => Object.assign({}, rowProps[r], {
     getCells() {
       return cellEls.map((cellEl, c) => Object.assign({}, plan[r][c], makeCellObj(cellEl, originalsPort)));
     },
@@ -243,9 +243,9 @@ function _onlyTableIn(cellEl) {
 
 /**
  * The inner tables of a stacked table, in row order, each with its own rows,
- * or null when the table these rows belong to is not a stacked table. docs/design.md ("A stacked
- * table is one table") holds the rule. The first row of an ordinary table
- * ends the read.
+ * or null when the table these rows belong to is not a stacked table.
+ * docs/design.md ("A stacked table is one table") holds the rule. The first
+ * row of an ordinary table ends the read.
  * @returns {{table: Element, rows: object[]}[]|null}
  */
 function _innerTablesIn(outer, rowCellEls, opts) {
@@ -292,9 +292,7 @@ class TableAdapter {
     return innerTables && innerTables.map(({ table }) => table);
   }
 
-  getOwnRows() { return this._buildOwnRows(this._readOwnRows()); }
-
-  _buildOwnRows({ rowCellEls, rowProps }) { return buildRows(rowCellEls, this.originalsPort, rowProps); }
+  getOwnRows() { return buildRows(this._readOwnRows(), this.originalsPort); }
 
   /**
    * The table's rows: on a stacked table, every inner table's own rows in
@@ -306,7 +304,7 @@ class TableAdapter {
   getRows() {
     const own = this._readOwnRows();
     const innerTables = _innerTablesIn(this.el, own.rowCellEls, this.opts);
-    if (!innerTables) return this._buildOwnRows(own);
+    if (!innerTables) return buildRows(own, this.originalsPort);
     return innerTables.flatMap(({ rows }) => rows.map((row) => Object.assign(row, { isStacked: true })));
   }
 }
@@ -510,7 +508,8 @@ class GridAdapter extends TableAdapter {
     const children = Array.prototype.slice.call(this.el.children || [], 0, cellBudget);
     const entries = this._childRowEntries(children, true, cellBudget);
     const readCellEls = ({ el: rowEl, cellEls }) => cellEls || rowEl.children;
-    return this._buildOwnRows(this._ownRowsOf(entries, readRowCellEls(entries, readCellEls, cellBudget)));
+    const own = this._ownRowsOf(entries, readRowCellEls(entries, readCellEls, cellBudget));
+    return buildRows(own, this.originalsPort);
   }
 
   _ownRowsOf(entries, rowCellEls) {
