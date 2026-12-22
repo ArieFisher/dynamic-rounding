@@ -57,8 +57,7 @@ const PILLBOX_WAIT_MS = 5000;
 const PILLBOX_CORNER_TOLERANCE_PX = 20;
 // The content script writes the on/off value and simplifies the table in one
 // synchronous call after a press, so once the table pillbox shows on, the
-// cells hold the simplified text. At the cap the toggle check fails for that
-// table.
+// cells hold the simplified text. At the cap the check fails for that table.
 const PRESS_WAIT_MS = 5000;
 // The table pillbox view places a table pillbox 150 ms after it creates it,
 // so a short wait lets a table the load-time scan registers show before a
@@ -196,10 +195,10 @@ function readCellTexts(id) {
 async function checkTable(page, table, expected) {
   const failures = [];
   await page.locator('[data-page-check="' + table.id + '"]').scrollIntoViewIfNeeded();
-  const corner = { id: table.id, tolerance: PILLBOX_CORNER_TOLERANCE_PX };
+  const pillboxQuery = { id: table.id, tolerance: PILLBOX_CORNER_TOLERANCE_PX };
   if (table.rightClick) {
     await page.waitForTimeout(RIGHT_CLICK_SETTLE_MS);
-    if (await page.evaluate(findPillbox, corner)) {
+    if (await page.evaluate(findPillbox, pillboxQuery)) {
       failures.push('a table pillbox shows at its top-right corner before the right-click');
       return failures;
     }
@@ -210,7 +209,7 @@ async function checkTable(page, table, expected) {
     }
     await page.locator('[data-page-check-target="' + table.id + '"]').click({ button: 'right' });
   }
-  const found = await page.waitForFunction(findPillbox, corner, { timeout: PILLBOX_WAIT_MS })
+  const found = await page.waitForFunction(findPillbox, pillboxQuery, { timeout: PILLBOX_WAIT_MS })
     .then(async (handle) => (await handle.jsonValue()).index, () => -1);
   if (found < 0) {
     failures.push('no table pillbox at its top-right corner after ' +

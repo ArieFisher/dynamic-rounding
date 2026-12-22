@@ -112,8 +112,7 @@ function firstCellsAlign(children, candidateRows, styleProbe) {
     : (cell) => styleProbe.getOffsetWidth(cell);
   const extents = sample.map(row => row.children[0] ? extentOf(row.children[0]) : -1)
                         .filter(extent => extent > 0);
-  if (extents.length < 2) return true;
-  if (mostMatchFirst(extents)) return true;
+  if (extents.length < 2 || mostMatchFirst(extents)) return true;
   return !columnFirst && rowEdgesAlign(sample, styleProbe);
 }
 
