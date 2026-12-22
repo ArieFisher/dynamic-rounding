@@ -3738,16 +3738,19 @@ function afAddNode(node) {
   afWithPageMocks(function () { scanAndRegisterTables(node); });
 }
 
+// The table observer's callback, run with mutation records.
+function afObserve(records) {
+  afWithPageMocks(function () { tableObserver.callback(records); });
+}
+
 // The mutation record the table observer receives when an element's
 // aria-hidden attribute changes. A browser fills the node lists of an attribute
 // record with empty ones.
 function afFireAriaHiddenChange(el, oldValue) {
-  afWithPageMocks(function () {
-    tableObserver.callback([{
-      type: 'attributes', target: el, attributeName: 'aria-hidden', oldValue,
-      addedNodes: [], removedNodes: [],
-    }]);
-  });
+  afObserve([{
+    type: 'attributes', target: el, attributeName: 'aria-hidden', oldValue,
+    addedNodes: [], removedNodes: [],
+  }]);
 }
 
 // The page removes an element's aria-hidden attribute, and the table observer
@@ -4099,7 +4102,7 @@ function stDraw(kinds, rows) {
     addRow(cells) {
       const row = rwDrawTable(kinds.outer, [{ part: 'bare', rows: [cells] }]).table.children[0];
       rwSetChildren(body, body.childNodes.concat([row]));
-      stObserve([{ type: 'childList', target: body, addedNodes: [row], removedNodes: [] }]);
+      afObserve([{ type: 'childList', target: body, addedNodes: [row], removedNodes: [] }]);
       return row;
     },
   };
@@ -4108,10 +4111,6 @@ function stDraw(kinds, rows) {
 // One outer row per inner table.
 function stStack(kinds, innerTables) {
   return stDraw(kinds, innerTables.map((sections) => [stCell(kinds, sections)]));
-}
-
-function stObserve(records) {
-  afWithPageMocks(function () { tableObserver.callback(records); });
 }
 
 function stForget(page) {
@@ -4126,7 +4125,7 @@ function stPress(table) {
 
 // The text of every cell with no table in it, in page order.
 function stTexts(root) {
-  return root.querySelectorAll('td, th, [role="cell"], [role="columnheader"], [role="rowheader"]')
+  return root.querySelectorAll('td, th, ' + GRID_CELL_SELECTOR)
     .filter((cell) => afCandidates(cell).length === 0).map((cell) => cell.textContent);
 }
 

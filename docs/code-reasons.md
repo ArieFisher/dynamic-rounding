@@ -294,7 +294,7 @@ Pointed to from: `docs/vocabulary.md`.
 Read one table's shape fingerprint through the adapter: the column count
 (the widest row's cell count) and, where the table has a header row, that
 row's cell texts. isStacked holds whether the table is a stacked table: a
-stack can gain a row that ends it and keep its column count.
+stacked table can gain a row that ends it and keep its column count.
 
 The row count stays out: a virtualized grid creates and destroys rows on
 every scroll, so with a row count the controller would read a scroll as a

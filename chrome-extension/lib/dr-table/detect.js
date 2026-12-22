@@ -156,7 +156,7 @@ function findTargetTable(el, opts = {}) {
 function _targetAt(node, isRegistered, opts) {
   if (isRegistered(node)) return { handle: node, isNew: false };
   if (!_isNestRoot(node, opts)) return null;
-  const { selected } = nominateNest(nominationRootOf(node, opts), opts);
+  const { selected } = nominateTable(node, opts);
   return selected ? { handle: selected, isNew: true } : null;
 }
 
@@ -168,23 +168,30 @@ function nestRootOf(table, opts = {}) {
 }
 
 // The element the nomination step runs from for one table: its nest's root,
-// or, for an inner table of a stacked table, the stacked table's.
+// or, for an inner table of a stacked table, the root of the stacked table's.
 function nominationRootOf(table, opts = {}) {
-  return _outOfStack(nestRootOf(table, opts), opts);
+  return _outOfStackedTable(nestRootOf(table, opts), opts);
 }
 
-function _outOfStack(nestRoot, opts) {
-  const stacked = _stackedTableAround(nestRoot, opts);
-  return stacked ? nestRootOf(stacked, opts) : nestRoot;
+// `chainRoot` itself, or, when it is an inner table of a stacked table, the
+// root of the stacked table's nest.
+function _outOfStackedTable(chainRoot, opts) {
+  const cell = parentOf(chainRoot);
+  // A cell of a stacked table holds one element, so this spares the read of
+  // the table around any other chain root.
+  if (!cell || !cell.children || cell.children.length !== 1) return chainRoot;
+  const around = tableAround(chainRoot);
+  if (!around || !(innerTablesOf(around, opts) || []).includes(chainRoot)) return chainRoot;
+  return nestRootOf(around, opts);
 }
 
 /**
  * The inner tables of `el`, or null when `el` is not a stacked table.
  *
- * Every inner table of a stack asks this about the table around it, and each
- * answer reads the whole stack. scanTables passes opts.innerTableReads, a Map
- * that holds each answer for the length of one scan, so the scan reads a
- * stack once.
+ * Every inner table asks this about the table around it, and each answer reads
+ * the whole stacked table. _withInnerTableReads gives one operation's opts a
+ * Map that holds each answer, so the operation reads a stacked table once. The
+ * page must not change while the Map is in use.
  * @returns {Element[]|null}
  */
 function innerTablesOf(el, opts = {}) {
@@ -193,14 +200,17 @@ function innerTablesOf(el, opts = {}) {
   return reads.get(el);
 }
 
-// The stacked table that `nestRoot` is an inner table of, or null.
-function _stackedTableAround(nestRoot, opts) {
-  const cell = parentOf(nestRoot);
-  // A cell of a stacked table holds one element, so this spares the read of
-  // the table around any other nest root.
-  if (!cell || !cell.children || cell.children.length !== 1) return null;
-  const around = tableAround(nestRoot);
-  return around && (innerTablesOf(around, opts) || []).includes(nestRoot) ? around : null;
+function _withInnerTableReads(opts) {
+  return Object.assign({}, opts, { innerTableReads: new Map() });
+}
+
+/**
+ * Run the nomination step for one table, from its nomination root. Returns
+ * nominateNest's result, whose chainRoot is that root.
+ */
+function nominateTable(table, callerOpts = {}) {
+  const opts = _withInnerTableReads(callerOpts);
+  return nominateNest(nominationRootOf(table, opts), opts);
 }
 
 // The nearest native table or element carrying a grid or table role above
@@ -415,7 +425,7 @@ function isDataTable(table, opts = {}) {
  * Read one table's shape fingerprint through the adapter: the column count
  * (the widest row's cell count) and, where the table has a header row, that
  * row's cell texts. isStacked holds whether the table is a stacked table: a
- * stack can gain a row that ends it and keep its column count.
+ * stacked table can gain a row that ends it and keep its column count.
  *
  * The row count stays out: a virtualized grid creates and destroys rows on
  * every scroll, so with a row count the controller would read a scroll as a
@@ -480,7 +490,8 @@ function sameTableFingerprint(a, b) {
   if (a.columnCount !== b.columnCount || a.isStacked !== b.isStacked) return false;
   const left = a.headerTexts;
   const right = b.headerTexts;
-  // Two fingerprints with no header texts match on the column count alone.
+  // Two fingerprints with no header texts match here: the comparison above
+  // covers their other fields.
   // Header texts on one side only mean the table gained or lost its header row.
   if (left === null || right === null) return left === right;
   return left.length === right.length && left.every((text, i) => text === right[i]);
@@ -673,8 +684,8 @@ function _nativeTablesIn(root) {
 /**
  * The one table scan: run the nomination step over every nest under `roots`,
  * one element or a list, and return one result per nest, native tables first,
- * then grids, each kind in document order. An inner table's nest gives way to
- * its stacked table's. Both live scanners (the load-time scan and the
+ * then grids, each kind in document order. For an inner table, the step runs from
+ * its stacked table. Both live scanners (the load-time scan and the
  * added-node pass, both in content.js) call it, and the controller turns
  * each outcome into a registration or a pending table.
  *
@@ -686,17 +697,17 @@ function _nativeTablesIn(root) {
  * @returns {{chainRoot: Element, selected: Element|null, outcome: string}[]}
  */
 function scanTables(roots, callerOpts = {}) {
-  const opts = Object.assign({}, callerOpts, { innerTableReads: new Map() });
+  const opts = _withInnerTableReads(callerOpts);
   const isArtifact = _artifactCheck(opts);
   const scanned = [].concat(roots).filter((root) => root && typeof root.querySelectorAll === 'function');
 
-  const qualifying = scanned.flatMap((root) => (_isQualifyingElement(root, isArtifact, opts) ? [root] : [])
-    .concat(_qualifyingDescendants(root, isArtifact, opts)));
+  const qualifying = new Set(scanned.flatMap((root) => (_isQualifyingElement(root, isArtifact, opts) ? [root] : [])
+    .concat(_qualifyingDescendants(root, isArtifact, opts))));
 
   // A Set keeps insertion order, so the results stay in the order above.
   const chainRoots = new Set(scanned.flatMap(_nativeTablesIn));
   for (const el of qualifying) chainRoots.add(chainRootOf(el, opts, true));
-  const nominationRoots = new Set(Array.from(chainRoots, (chainRoot) => _outOfStack(chainRoot, opts)));
+  const nominationRoots = new Set(Array.from(chainRoots, (chainRoot) => _outOfStackedTable(chainRoot, opts)));
 
-  return Array.from(nominationRoots, (chainRoot) => nominateNest(chainRoot, opts));
+  return Array.from(nominationRoots, (nominationRoot) => nominateNest(nominationRoot, opts));
 }

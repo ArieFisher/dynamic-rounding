@@ -1411,7 +1411,7 @@ function makePlainBox(child) {
     const stack = stStack(kinds, ST_SERIES);
     const before = stTexts(stack.page);
     afScan(stack.page);
-    eq(`stacked table, ${kinds.name}: a header table above four group tables registers the outer table alone`,
+    eq(`stacked table, ${kinds.name}: a header inner table above four group inner tables registers the outer table alone`,
       afSame(afRegistered(stack.page), [stack.outer]), true);
     stPress(stack.outer);
     eq(`stacked table, ${kinds.name}: a press simplifies every row below the header row, hidden rows included`,
@@ -1526,7 +1526,7 @@ function makePlainBox(child) {
     const stack = stStack(kinds, ST_SERIES.slice(0, 3));
     afScan(stack.page);
     stack.addRow([stCell(kinds, ST_GROUPS[2])]);
-    eq(`stacked table, ${kinds.name}: one more group table leaves the outer table registered alone`,
+    eq(`stacked table, ${kinds.name}: one more inner table leaves the outer table registered alone`,
       afSame(afRegistered(stack.page), [stack.outer]), true);
     stPress(stack.outer);
     eq(`stacked table, ${kinds.name}: a press then simplifies the added rows`,
@@ -1535,7 +1535,7 @@ function makePlainBox(child) {
   }
 })();
 
-// The row that ends the stack holds as many cells as the inner tables in the
+// The row that ends the stacked table holds as many cells as the inner tables in the
 // second case, so the column count alone stays the same.
 (function stackedTable_aRowThatEndsTheStackRegistersEachInnerTableAtTheNextAction() {
   const cases = [
@@ -1553,7 +1553,7 @@ function makePlainBox(child) {
       eq(`stacked table ending, ${kinds.name}, ${name}: the outer table stays registered alone until the next action`,
         afSame(afRegistered(stack.page), [stack.outer]), true);
       stPress(stack.outer);
-      eq(`stacked table ending, ${kinds.name}, ${name}: the next press registers each inner table and not the stack`,
+      eq(`stacked table ending, ${kinds.name}, ${name}: the next press registers each inner table and not the outer table`,
         innerTables.map((table) => afRegistered(stack.page).includes(table)), [true, true]);
       eq(`stacked table ending, ${kinds.name}, ${name}: every original is back`,
         stTexts(stack.page), before.concat(cells));
@@ -1596,7 +1596,7 @@ function makePlainBox(child) {
   for (const kinds of ST_KINDS) {
     const hundred = readsOf(kinds, 100);
     const fourHundred = readsOf(kinds, 400);
-    eq(`stacked table, ${kinds.name}: stacks of 100 and 400 inner tables each register once`,
+    eq(`stacked table, ${kinds.name}: stacked tables of 100 and 400 inner tables each register once`,
       [hundred.registeredOnce, fourHundred.registeredOnce], [true, true]);
     eq(`stacked table, ${kinds.name}: the scan of 400 inner tables takes at most 5 times the row reads of 100`,
       hundred.reads > 0 && fourHundred.reads <= 5 * hundred.reads, true);
@@ -1612,7 +1612,7 @@ function makePlainBox(child) {
       afScan(stack.page);
       const added = stStack(kinds, Array.from({ length: 150 }, () => words)).body.children;
       rwSetChildren(stack.body, stack.body.childNodes.concat(added));
-      stObserve([{ type: 'childList', target: stack.body, addedNodes: added, removedNodes: [] }]);
+      afObserve([{ type: 'childList', target: stack.body, addedNodes: added, removedNodes: [] }]);
       eq(`stacked table, ${kinds.name}: 150 inner tables of words added at once count one re-test of the pending outer table`,
         afCandidates(stack.page).filter((el) => pendingRoots.has(el))
           .map((root) => [root === stack.outer, pendingRoots.get(root).retests]), [[true, 1]]);
@@ -1621,8 +1621,8 @@ function makePlainBox(child) {
   }
 })();
 
-// The second inner table holds no rows at load, so the stack does not exist
-// yet, and the page then fills the table in.
+// The second inner table holds no rows at load, so the outer table is no stacked
+// table yet, and the page then fills the table in.
 (function stackedTable_anInnerTableThatFillsLateFormsTheStack() {
   for (const kinds of ST_KINDS) {
     withPendingHarness(function () {

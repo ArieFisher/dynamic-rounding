@@ -243,14 +243,15 @@ function leftAsWrittenValue(counts = {}) {
 // Every caller passes an element that passed the data test: the nomination
 // step's selection, or a result findTargetTable() marks isNew.
 //
-// A stacked table and its inner tables never both hold a registry entry. The
-// inner tables of a new stacked table give theirs up, and a table that enters
-// from inside a stack the page has ended first discards the stack's entry. The
-// shape check then registers every inner table, this one included.
+// A stacked table and its inner tables never both hold a registry entry.
+// Registering a stacked table discards its inner tables' entries. Registering
+// a table inside a stacked table that the page has ended first discards the
+// stacked table's entry, and the shape check then registers each inner table,
+// this one included.
 function registerDataTable(table) {
-  const endedStack = registeredStackAround(table);
-  if (endedStack) {
-    revalidateTableShape(endedStack, { activates: DR_MODEL.getActiveTable() === endedStack });
+  const endedTable = registeredStackedTableAround(table);
+  if (endedTable) {
+    revalidateTableShape(endedTable, { activates: DR_MODEL.getActiveTable() === endedTable });
     if (DR_MODEL.hasTable(table)) return;
   }
   const replacedActive = discardInnerTables(table);
@@ -263,7 +264,7 @@ function registerDataTable(table) {
 }
 
 // The table around `table` when it registered as a stacked table, or null.
-function registeredStackAround(table) {
+function registeredStackedTableAround(table) {
   return findInNestAround(table, (node) => {
     const recorded = DR_MODEL.getTableFingerprint(node);
     return !!recorded && recorded.isStacked;
@@ -273,14 +274,14 @@ function registeredStackAround(table) {
 // Restore and discard every registered inner table of `table`. Returns
 // whether one of them was the active table.
 function discardInnerTables(table) {
+  // Most tables hold no registered table, so this spares the read below.
+  const inside = DR_MODEL.getRegisteredTables().filter((other) =>
+    walkUp(parentOf(other), WALK_TO_ROOT, null, (node) => node === table) !== null);
+  if (inside.length === 0) return false;
   const innerTables = new Set(innerTablesOf(table, DETECT_OPTS));
-  if (innerTables.size === 0) return false;
-  const registered = DR_MODEL.getRegisteredTables().filter((other) => innerTables.has(nestRootOf(other, DETECT_OPTS)));
+  const registered = inside.filter((other) => innerTables.has(nestRootOf(other, DETECT_OPTS)));
   const heldActive = registered.includes(DR_MODEL.getActiveTable());
-  for (const innerTable of registered) {
-    resetTable(innerTable);
-    teardownTableEntry(innerTable);
-  }
+  registered.forEach(restoreAndDiscardTable);
   if (registered.length > 0) DR_LOG.debug(DR_LOG.formatRow('unregister', { tables: registered.length }));
   return heldActive;
 }
@@ -303,7 +304,7 @@ function consumeNomination({ chainRoot, selected, outcome }) {
   if (outcome === 'selected') {
     dropPendingTable(chainRoot);
     // An earlier result of the same scan can register this one too, when it
-    // discards the ended stack around both.
+    // discards the ended stacked table around both.
     if (!DR_MODEL.hasTable(selected)) registerDataTable(selected);
     return;
   }
@@ -344,12 +345,12 @@ function holdPendingTable(chainRoot) {
   pendingRoots.set(chainRoot, { observer, retests: 0 });
 }
 
-// A pending table that became an inner table of a stacked table since its last
-// test gives way to the stacked table.
+// The step runs from the stacked table when the pending table became an inner
+// table since its last test, so the content script drops the pending table.
 function retestPendingTable(chainRoot) {
-  const nominationRoot = nominationRootOf(chainRoot, DETECT_OPTS);
-  if (nominationRoot !== chainRoot) dropPendingTable(chainRoot);
-  consumeNomination(nominateNest(nominationRoot, DETECT_OPTS));
+  const result = nominateTable(chainRoot, DETECT_OPTS);
+  if (result.chainRoot !== chainRoot) dropPendingTable(chainRoot);
+  consumeNomination(result);
 }
 
 // Safe on a root that holds no record.
@@ -390,21 +391,14 @@ function revalidateTableShape(table, opts = {}) {
     return { table, switched: false };
   }
 
-  // The restore runs before the teardown, against the old entry while it
-  // still holds the originals. A page that widens a table leaves the
-  // extension's simplified text on the surviving cells; discarding the entry
-  // first would leave the fresh registration reading that text as the cells'
-  // own, with no route back to the originals. Restoring first lets the fresh
-  // registration record its fingerprint over the original text.
-  resetTable(table);
-  teardownTableEntry(table);
+  restoreAndDiscardTable(table);
 
   // The nomination step reads the root's own nest alone. A table inside one
   // of its cells is a nest of its own, and registers through the load-time
   // scan or the added-node pass. Both passed over the inner tables of a
   // stacked table, so the scan runs again for them.
   const tablesLeft = DR_MODEL.getRegisteredTables().length;
-  const fresh = nominateNest(nominationRootOf(table, DETECT_OPTS), DETECT_OPTS).selected;
+  const fresh = nominateTable(table, DETECT_OPTS).selected;
   if (fresh) registerDataTable(fresh);
   if (recorded.isStacked) scanAndRegisterTables(table);
 
@@ -416,6 +410,17 @@ function revalidateTableShape(table, opts = {}) {
     DR_BUS.publish('intent:activateTable', { table: fresh, change: 'switched' });
   }
   return { table: fresh, switched: true };
+}
+
+// The restore runs before the teardown, against the old entry while it
+// still holds the originals. A page that widens a table leaves the
+// extension's simplified text on the surviving cells; discarding the entry
+// first would leave the fresh registration reading that text as the cells'
+// own, with no route back to the originals. Restoring first lets the fresh
+// registration record its fingerprint over the original text.
+function restoreAndDiscardTable(table) {
+  resetTable(table);
+  teardownTableEntry(table);
 }
 
 // Discard one table's registration and every per-table resource the
@@ -451,7 +456,7 @@ addScrollResizeListeners();
 // attribute stays an accessibility artifact.
 //
 // One scan covers every added element of the batch, so a page that adds a
-// stacked table row by row has the stack read once, and a pending table counts
+// stacked table row by row has that table read once, and a pending table counts
 // one re-test. An element the page removed again before the callback ran is
 // left out.
 const tableObserver = new MutationObserver((mutations) => {

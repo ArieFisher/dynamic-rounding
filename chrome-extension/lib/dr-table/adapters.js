@@ -242,23 +242,24 @@ function _onlyTableIn(cellEl) {
 }
 
 /**
- * The inner tables of a stacked table, in row order, or null when the table
- * these rows belong to is not a stacked table. docs/design.md ("A stacked
+ * The inner tables of a stacked table, in row order, each with its own rows,
+ * or null when the table these rows belong to is not a stacked table. docs/design.md ("A stacked
  * table is one table") holds the rule. The first row of an ordinary table
  * ends the read.
- * @returns {Element[]|null}
+ * @returns {{table: Element, rows: object[]}[]|null}
  */
 function _innerTablesIn(rowCellEls, opts) {
   if (rowCellEls.length < 2) return null;
   const innerTables = [];
   for (const cellEls of rowCellEls) {
-    const innerTable = cellEls.length === 1 ? _onlyTableIn(cellEls[0]) : null;
-    if (!innerTable) return null;
-    innerTables.push(innerTable);
+    const table = cellEls.length === 1 ? _onlyTableIn(cellEls[0]) : null;
+    if (!table) return null;
+    innerTables.push({ table, rows: null });
   }
   let width = null;
   for (const innerTable of innerTables) {
-    const [firstRow] = makeAdapter(innerTable, opts).getOwnRows();
+    innerTable.rows = makeAdapter(innerTable.table, opts).getOwnRows();
+    const [firstRow] = innerTable.rows;
     const cells = firstRow ? firstRow.getCells() : [];
     if (width === null) width = cells.length;
     else if (cells.length !== width || _hasHeaderRow(firstRow, cells)) return null;
@@ -279,7 +280,11 @@ class TableAdapter {
   }
   getElement() { return this.el; }
 
-  getInnerTables() { return _innerTablesIn(this._readOwnRows().rowCellEls, this.opts); }
+  /** @returns {Element[]|null} null when the element is not a stacked table */
+  getInnerTables() {
+    const innerTables = _innerTablesIn(this._readOwnRows().rowCellEls, this.opts);
+    return innerTables && innerTables.map(({ table }) => table);
+  }
 
   getOwnRows() { return this._buildOwnRows(this._readOwnRows()); }
 
@@ -296,8 +301,7 @@ class TableAdapter {
     const own = this._readOwnRows();
     const innerTables = _innerTablesIn(own.rowCellEls, this.opts);
     if (!innerTables) return this._buildOwnRows(own);
-    return innerTables.flatMap((innerTable) => makeAdapter(innerTable, this.opts).getOwnRows()
-      .map((row) => Object.assign(row, { isStacked: true })));
+    return innerTables.flatMap(({ rows }) => rows.map((row) => Object.assign(row, { isStacked: true })));
   }
 }
 
