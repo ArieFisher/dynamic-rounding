@@ -271,15 +271,17 @@ function registeredStackedTableAround(table) {
   });
 }
 
-// Restore and discard every registered inner table of `table`. Returns
-// whether one of them was the active table.
+// Restore and discard every registered inner table of `table`, and drop every
+// pending one. Returns whether one of them was the active table.
 function discardInnerTables(table) {
-  // Most tables hold no registered table, so this spares the read below.
-  const inside = DR_MODEL.getRegisteredTables().filter((other) =>
-    walkUp(parentOf(other), WALK_TO_ROOT, null, (node) => node === table) !== null);
-  if (inside.length === 0) return false;
+  const isInside = (other) => walkUp(parentOf(other), WALK_TO_ROOT, null, (node) => node === table) !== null;
+  const registeredInside = DR_MODEL.getRegisteredTables().filter(isInside);
+  const pendingInside = Array.from(pendingRoots.keys()).filter(isInside);
+  // Most tables hold neither, so this spares the read below.
+  if (registeredInside.length === 0 && pendingInside.length === 0) return false;
   const innerTables = new Set(innerTablesOf(table, DETECT_OPTS));
-  const registered = inside.filter((other) => innerTables.has(nestRootOf(other, DETECT_OPTS)));
+  pendingInside.filter((chainRoot) => innerTables.has(chainRoot)).forEach(dropPendingTable);
+  const registered = registeredInside.filter((other) => innerTables.has(nestRootOf(other, DETECT_OPTS)));
   const heldActive = registered.includes(DR_MODEL.getActiveTable());
   registered.forEach(restoreAndDiscardTable);
   if (registered.length > 0) DR_LOG.debug(DR_LOG.formatRow('unregister', { tables: registered.length }));

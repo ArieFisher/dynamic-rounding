@@ -265,12 +265,12 @@ const POSITIONED_VALUES = new Set(['relative', 'absolute', 'fixed', 'sticky']);
 
 /**
  * The nearest positioned ancestor of `el`, or `el` itself when it is
- * positioned; null when none is.
+ * positioned; null when none is below the node `stopAt` names.
  *
  * @returns {Element|null}
  */
-function _nearestPositionedAncestor(el, styleProbe) {
-  return walkUp(el, WALK_TO_ROOT, null, (node) => {
+function _nearestPositionedAncestor(el, styleProbe, stopAt) {
+  return walkUp(el, WALK_TO_ROOT, stopAt, (node) => {
     if (typeof node.getAttribute !== 'function') return false;
     const style = styleProbe.getComputedStyle(node);
     return !!(style && POSITIONED_VALUES.has(style.position));
@@ -282,23 +282,25 @@ function _nearestPositionedAncestor(el, styleProbe) {
  * a copy for one audience. True when the element or an ancestor carries
  * aria-hidden="true", which hides it from screen readers, or when the element,
  * or its nearest positioned ancestor, sits off-screen, which leaves it to
- * screen readers alone.
+ * screen readers alone. With `stopAt`, the read covers only the ancestors below
+ * the first node for which it returns true.
  *
  * @returns {boolean}
  */
-function isAccessibilityArtifact(el, opts = {}) {
+function isAccessibilityArtifact(el, opts = {}, stopAt = null) {
   if (!el || typeof el.getAttribute !== 'function') return false;
-  if (carriesHiddenMark(el)) return true;
+  if (carriesHiddenMark(el, stopAt)) return true;
   const styleProbe = _styleProbeOf(opts);
-  return sitsOffscreen(_nearestPositionedAncestor(el, styleProbe) || el, styleProbe);
+  return sitsOffscreen(_nearestPositionedAncestor(el, styleProbe, stopAt) || el, styleProbe);
 }
 
 /**
- * Whether `el` or an ancestor carries aria-hidden="true".
+ * Whether `el` or an ancestor carries aria-hidden="true". `stopAt` is the one
+ * isAccessibilityArtifact takes.
  * @returns {boolean}
  */
-function carriesHiddenMark(el) {
-  return walkUp(el, WALK_TO_ROOT, null,
+function carriesHiddenMark(el, stopAt = null) {
+  return walkUp(el, WALK_TO_ROOT, stopAt,
     (node) => typeof node.getAttribute === 'function' && node.getAttribute('aria-hidden') === 'true') !== null;
 }
 
@@ -394,6 +396,18 @@ const EXCLUDE_RULES = [isCalendarShape];
 
 function matchesExcludeRule(rows) {
   return EXCLUDE_RULES.some((rule) => rule(rows));
+}
+
+/**
+ * Whether detection leaves out an inner table of `outer` for a reason of the
+ * inner table's own: it is an accessibility artifact, or its own rows match an
+ * exclude rule. Marks on `outer` or above it do not count: a page that hides
+ * its main content while a modal is open would otherwise end every stacked
+ * table under it.
+ * @returns {boolean}
+ */
+function detectionSkipsInnerTable({ table, rows }, outer, opts) {
+  return _artifactCheck(opts)(table, opts, (node) => node === outer) || matchesExcludeRule(rows);
 }
 
 /**

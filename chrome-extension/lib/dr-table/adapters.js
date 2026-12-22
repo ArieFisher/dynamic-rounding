@@ -248,7 +248,7 @@ function _onlyTableIn(cellEl) {
  * ends the read.
  * @returns {{table: Element, rows: object[]}[]|null}
  */
-function _innerTablesIn(rowCellEls, opts) {
+function _innerTablesIn(outer, rowCellEls, opts) {
   if (rowCellEls.length < 2) return null;
   const innerTables = [];
   for (const cellEls of rowCellEls) {
@@ -263,7 +263,7 @@ function _innerTablesIn(rowCellEls, opts) {
     const cells = firstRow ? firstRow.getCells() : [];
     if (width === null) width = cells.length;
     else if (cells.length !== width || _hasHeaderRow(firstRow, cells)) return null;
-    if (width < 2) return null;
+    if (width < 2 || detectionSkipsInnerTable(innerTable, outer, opts)) return null;
   }
   return innerTables;
 }
@@ -282,7 +282,7 @@ class TableAdapter {
 
   /** @returns {Element[]|null} null when the element is not a stacked table */
   getInnerTables() {
-    const innerTables = _innerTablesIn(this._readOwnRows().rowCellEls, this.opts);
+    const innerTables = _innerTablesIn(this.el, this._readOwnRows().rowCellEls, this.opts);
     return innerTables && innerTables.map(({ table }) => table);
   }
 
@@ -299,7 +299,7 @@ class TableAdapter {
    */
   getRows() {
     const own = this._readOwnRows();
-    const innerTables = _innerTablesIn(own.rowCellEls, this.opts);
+    const innerTables = _innerTablesIn(this.el, own.rowCellEls, this.opts);
     if (!innerTables) return this._buildOwnRows(own);
     return innerTables.flatMap(({ rows }) => rows.map((row) => Object.assign(row, { isStacked: true })));
   }

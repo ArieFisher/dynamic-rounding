@@ -1445,6 +1445,8 @@ function makePlainBox(child) {
   const [first, second] = ST_GROUPS;
   const narrow = stInner([['Total', '9,412'], ['Average', '1,177']]);
   const single = stInner([['1,207'], ['3,111']]);
+  const titled = (name) => stInner([[{ pieces: name, colSpan: 3 }], ['Rising', '14', '$4,318.72'], ['Falling', '23', '$2,761']]);
+  const month = stInner(calendarMonthRows());
   const cases = [
     { name: 'a second inner table that opens with a header row', registers: [1, 2],
       rows: (cell) => [[cell(first)], [cell(stInner([stHeaderRow(['Series', 'Films', 'Gross']), ['Kestrel', '37', '$1,268']]))]] },
@@ -1457,6 +1459,9 @@ function makePlainBox(child) {
     // The outer row's two cells make the outer table a data table of its own,
     // except a grid around native tables, which is no qualifying element.
     { name: 'two cells in an outer row', registers: [0, 1, 2], rows: (cell) => [[cell(first)], [cell(second), 'Notes']] },
+    { name: 'inner tables that open with a one-cell title row', registers: [1, 2],
+      rows: (cell) => [[cell(titled('Tidewater'))], [cell(titled('Ember Road'))]] },
+    { name: 'two month calendars', registers: [], rows: (cell) => [[cell(month)], [cell(month)]] },
     { name: 'inner tables of one cell per row', registers: [], rows: (cell) => [[cell(single)], [cell(single)]] },
   ];
   for (const kinds of ST_KINDS) {
@@ -1566,10 +1571,74 @@ function makePlainBox(child) {
   for (const kinds of ST_KINDS) {
     const stack = stStack(kinds, ST_GROUPS.slice(0, 2));
     afScan(stack.page);
-    stack.addRow([stCell(kinds, stInner([stHeaderRow(['Series', 'Films', 'Gross']), ['Kestrel', '37', '$1,268']]))]);
+    const appended = stack.addRow([stCell(kinds, stInner([stHeaderRow(['Series', 'Films', 'Gross']), ['Kestrel', '37', '$1,268']]))]);
     eq(`stacked table, ${kinds.name}: an added inner table that opens with a header row registers each inner table alone`,
       afSame(afRegistered(stack.page), stack.innerTables()), true);
+    eq(`stacked table, ${kinds.name}: each of those three inner tables gets one table pillbox`, appended, 3);
     stForget(stack.page);
+  }
+})();
+
+// One inner table carries an accessibility artifact's marks, or every one does.
+(function stackedTable_anInnerTableThatIsAnAccessibilityArtifactJoinsNoStackedTable() {
+  const marks = [
+    { name: 'aria-hidden="true"', mark: (table) => afMark(table, { 'aria-hidden': 'true' }) },
+    { name: 'an off-screen position', mark: (table) => afMark(table, {}, { position: 'absolute', left: AF_OFFSCREEN_LEFT }) },
+  ];
+  for (const kinds of ST_KINDS) {
+    for (const { name, mark } of marks) {
+      const one = stStack(kinds, ST_GROUPS.slice(0, 2));
+      mark(one.innerTables()[1]);
+      afScan(one.page);
+      eq(`stacked table, ${kinds.name}: ${name} on one of two inner tables registers the other alone`,
+        afSame(afRegistered(one.page), [one.innerTables()[0]]), true);
+      stForget(one.page);
+
+      const every = stStack(kinds, ST_GROUPS.slice(0, 2));
+      every.innerTables().forEach(mark);
+      afScan(every.page);
+      eq(`stacked table, ${kinds.name}: ${name} on every inner table registers nothing`, afRegistered(every.page).length, 0);
+      stForget(every.page);
+    }
+  }
+})();
+
+(function stackedTable_aStackedTableUnderAnAncestorThePageHidesStaysOne() {
+  for (const kinds of ST_KINDS) {
+    const stack = stStack(kinds, ST_GROUPS.slice(0, 2));
+    afScan(stack.page);
+    stack.page.setAttribute('aria-hidden', 'true');
+    stPress(stack.outer);
+    eq(`stacked table, ${kinds.name}: a press while the page hides an ancestor from screen readers keeps the entry and simplifies`,
+      [DR_MODEL.isTableOn(stack.outer), stTexts(stack.page)[5]], [true, '$1,250']);
+    stForget(stack.page);
+  }
+})();
+
+(function stackedTable_aPendingInnerTableEndsWhenTheOuterTableRegisters() {
+  for (const kinds of ST_KINDS) {
+    withPendingHarness(function () {
+      const stack = stStack(kinds, ST_SERIES.slice(0, 1));
+      const [header] = stack.innerTables();
+      afScan(stack.page);
+      const pendingAtLoad = pendingRoots.has(header);
+      stack.addRow([stCell(kinds, ST_GROUPS[0])]);
+      eq(`stacked table, ${kinds.name}: a header inner table alone is pending, and a group inner table after it ends that pending table`,
+        [pendingAtLoad, afSame(afRegistered(stack.page), [stack.outer]), pendingRoots.has(header)], [true, true, false]);
+      stForget(stack.page);
+    });
+  }
+})();
+
+(function addedNodePass_anElementRemovedInTheSameBatchRegistersNothing() {
+  for (const kind of RW_KINDS) {
+    const page = afPage([]);
+    const table = afTable(kind);
+    table.isConnected = false;
+    afObserve([{ type: 'childList', target: page, addedNodes: [table], removedNodes: [] }]);
+    eq(`added-node pass, ${kind}: a table the page already removed when the callback runs registers nothing`,
+      DR_MODEL.hasTable(table), false);
+    forgetRegisteredTable(table);
   }
 })();
 

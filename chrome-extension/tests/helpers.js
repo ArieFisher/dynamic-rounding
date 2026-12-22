@@ -3718,10 +3718,10 @@ function afForget(page) {
 }
 
 function afWithPageMocks(fn) {
-  withTablePillboxDocumentMock(function () {
+  withTablePillboxDocumentMock(function (appendedToBody) {
     const saved = global.getComputedStyle;
     global.getComputedStyle = inlineStyleProbe.getComputedStyle;
-    try { fn(); } finally { global.getComputedStyle = saved; }
+    try { fn(appendedToBody); } finally { global.getComputedStyle = saved; }
   });
 }
 
@@ -3738,9 +3738,15 @@ function afAddNode(node) {
   afWithPageMocks(function () { scanAndRegisterTables(node); });
 }
 
-// The table observer's callback, run with mutation records.
+// The table observer's callback, run with mutation records. Returns how many
+// table pillboxes the callback put in the page.
 function afObserve(records) {
-  afWithPageMocks(function () { tableObserver.callback(records); });
+  let created = 0;
+  afWithPageMocks(function (appendedToBody) {
+    tableObserver.callback(records);
+    created = appendedToBody.length;
+  });
+  return created;
 }
 
 // The mutation record the table observer receives when an element's
@@ -4099,11 +4105,11 @@ function stDraw(kinds, rows) {
     outer, body, page: afPage([outer]),
     innerTables: () => afCandidates(outer),
     // The page adds one outer row, and the table observer receives the record.
+    // Returns afObserve's count.
     addRow(cells) {
       const row = rwDrawTable(kinds.outer, [{ part: 'bare', rows: [cells] }]).table.children[0];
       rwSetChildren(body, body.childNodes.concat([row]));
-      afObserve([{ type: 'childList', target: body, addedNodes: [row], removedNodes: [] }]);
-      return row;
+      return afObserve([{ type: 'childList', target: body, addedNodes: [row], removedNodes: [] }]);
     },
   };
 }
