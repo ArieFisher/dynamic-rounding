@@ -11,7 +11,7 @@ Pointed to from: `docs/vocabulary.md`.
 ~~~text
 Each sprint controller pass overwrites the sprint dashboard, and GitHub's
 REST API returns no earlier version of an issue's text. This workflow
-commits each version to the sprint-dashboard-history branch, one file per
+commits each version to the persist/sprint-history branch, one file per
 edit, so a sprint's dashboard can be replayed after the sprint ends. The
 controller edits the dashboard with the sprint App token, so its edits start
 this workflow. An Actions artifact would also hold the text, but reading one
