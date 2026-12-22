@@ -2980,7 +2980,7 @@ TSLA,75,"248.09","18,606.75"
       <li><b>Swap the column set</b>: the page replaces the headers and the first five rows,
         as a page that loads a different query result into the same table.
         Expect: the table pillbox stays on, and the new values show simplified
-        under the same offsets. The sidebar's active table and its values stay as
+        under the same lens. The sidebar's active table and its values stay as
         they were, except a range expression on the active table, which becomes
         blank.</li>
       <li><b>Rewrite as the table pillbox is pressed</b>: on the next table
@@ -7163,13 +7163,15 @@ TSLA,75,"248.09","18,606.75"
               cell.remove();
               cells.delete(month);
             });
-            for (let month = first; month < first + DRAWN_MONTHS; month++) {
-              if (cells.has(month)) continue;
-              const cell = document.createElement(r === 0 ? 'th' : 'td');
-              cell.textContent = texts[r][month];
-              const next = Array.from(cells.keys()).filter(function (m) { return m > month; });
-              row.insertBefore(cell, next.length > 0 ? cells.get(Math.min.apply(null, next)) : null);
-              cells.set(month, cell);
+            let next = null;
+            for (let month = first + DRAWN_MONTHS - 1; month >= first; month--) {
+              if (!cells.has(month)) {
+                const cell = document.createElement(r === 0 ? 'th' : 'td');
+                cell.textContent = texts[r][month];
+                row.insertBefore(cell, next);
+                cells.set(month, cell);
+              }
+              next = cells.get(month);
             }
           });
         }

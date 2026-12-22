@@ -324,8 +324,9 @@
         Object.assign({}, DR_DEFAULTS, { enabled, offsetTop: -1, offsetOther: 0, simplifyFirstRow: true }));
       eq(`${label} shows ${enabled ? 'simplified values in every column' : 'the page\'s text'}`, pre.textContent,
         enabled ? 'name,count,total\nalpha,1000,99000\nbeta,57000,4000\n' : wider);
-      if (enabled) press();
-      eq(`${label} shows the page's text once off`, pre.textContent, wider);
+      if (!enabled) return;
+      press();
+      eq(`${label} shows the page's text after a press turns it off`, pre.textContent, wider);
     });
   }
 })();

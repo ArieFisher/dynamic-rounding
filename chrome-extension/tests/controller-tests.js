@@ -2728,6 +2728,7 @@ const LENS_METRICS_GRID_AFTER = {
 (function rewrite10_aShapeChangeDuringAPassRegistersFresh() {
   eachRewriteKind(RW_KINDS, (kind, page, build) => {
     const header = ['Region', 'Q1', 'Q2'];
+    const settings = Object.assign({}, RW_OPTS, { simplifyFirstRow: false, enabled: true });
     const rows = [['North', '1,234', '5,678'], ['South', '2,468', '3,579']];
     const active = build(rows, { header });
     const other = build(rows, { header });
@@ -2738,11 +2739,10 @@ const LENS_METRICS_GRID_AFTER = {
       withTablePillboxDocumentMock(() => {
         registerDataTable(active.table);
         registerDataTable(other.table);
-        DR_MODEL.setTableSettings(active.table,
-          Object.assign({}, RW_OPTS, { simplifyFirstRow: false, enabled: true }), 'page');
+        DR_MODEL.setTableSettings(active.table, settings, 'page');
         DR_MODEL.setActiveTable(active.table);
         applyTableSettings(active.table);
-        roundTableUnder(other.table, Object.assign({}, RW_OPTS, { simplifyFirstRow: false, enabled: true }));
+        roundTableUnder(other.table, settings);
 
         other.headerWrite(2, 'Q3');
         page.settle();
@@ -2754,7 +2754,7 @@ const LENS_METRICS_GRID_AFTER = {
           { rounded: showsSimplified(other.table), texts: other.rowTexts(),
             settings: DR_MODEL.getTableSettings(other.table) },
           { rounded: true, texts: [['North', '1,200', '5,700'], ['South', '2,500', '3,600']],
-            settings: Object.assign({}, RW_OPTS, { simplifyFirstRow: false, enabled: true }) });
+            settings });
 
         active.headerWrite(2, 'Q3');
         page.settle();
@@ -2764,7 +2764,7 @@ const LENS_METRICS_GRID_AFTER = {
           { rounded: showsSimplified(active.table), texts: active.rowTexts(),
             settings: DR_MODEL.getTableSettings(active.table) },
           { rounded: true, texts: [['North', '1,200', '5,700'], ['South', '2,500', '3,600']],
-            settings: Object.assign({}, RW_OPTS, { simplifyFirstRow: false, enabled: true }) });
+            settings });
       });
     } finally {
       unsubscribe();
@@ -2880,7 +2880,6 @@ function eachColumnChange(settings, run) {
   eachColumnChange(Object.assign({}, COLUMN_CHANGE_SETTINGS, { enabled: true }),
     ({ kind, page, drawn, changeColumns }) => {
       const flashed = () => drawn.table.classList.contains('dr-ext-active-flash');
-      drawn.table.classList.remove('dr-ext-active-flash');
       changeColumns();
       page.settle();
       eq(`column change (${kind}): the table stays on and shows no pulse`,
@@ -3111,8 +3110,8 @@ function lcValueColumn(table) {
 })();
 
 // A second activation keeps the lens the table holds, even after the page
-// changes its data; a table that registers fresh runs the lens choice again on
-// the data it holds then.
+// changes its data; a table that leaves the registry and registers again runs
+// the lens choice on the data it holds then.
 (function lensChoice_runsOncePerRegistryEntry() {
   runPressFixture(() => {
     const table = makeLensChoiceTable(LC_FINE_VALUES);
@@ -3127,7 +3126,7 @@ function lcValueColumn(table) {
     DR_MODEL.unregisterTable(table);
     DR_MODEL.registerTable(table);
     withCreateTreeWalker(() => { DR_BUS.publish('intent:activateTable', { table }); });
-    eq('lens choice: a table that registers fresh runs the lens choice again and holds -0.5 for the new data',
+    eq('lens choice: a table that leaves the registry and registers again holds -0.5 for the new data',
       lcLensOf(table), [-0.5, -0.5]);
     forgetRegisteredTable(table);
   });

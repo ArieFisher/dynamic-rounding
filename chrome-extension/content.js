@@ -1025,9 +1025,9 @@ function reapplyRounding(table) {
 // starts the observer, and the reset that turns a table off stops it. On a
 // table turned on with nothing to simplify, the observer therefore simplifies
 // a number the page adds later.
-// The shape check runs before any cell is sorted: a table the page refilled
-// with a different shape registers fresh, the shape check simplifies the fresh
-// registration under the kept settings, and the pass stops there.
+// The shape check runs before any cell is sorted. On a shape change the pass
+// stops there, because the shape check has already simplified the fresh
+// registration.
 // Otherwise the pass runs the one simplification pass under the table's own
 // settings and its magnitude freeze, if it holds one, so neither a grid's
 // scroll nor a value the page writes shifts the table's max magnitude.
