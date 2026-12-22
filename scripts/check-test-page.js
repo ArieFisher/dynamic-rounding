@@ -56,8 +56,8 @@ const PILLBOX_CORNER_TOLERANCE_PX = 20;
 // table.
 const PRESS_WAIT_MS = 5000;
 // The table pillbox view places a table pillbox 150 ms after it creates it,
-// so a short wait lets a load-time registration show before a right-click
-// check expects none.
+// so a short wait lets a table the load-time scan registers show before a
+// right-click check expects none.
 const RIGHT_CLICK_SETTLE_MS = 500;
 
 const sections = process.argv.slice(2);
@@ -118,12 +118,9 @@ function readSection(number) {
     if (pairs.length > 0) comments.push({ node: walker.currentNode, pairs });
   }
   const rightClick = rightClickSelector !== null;
-  const matched = rightClick
-    ? [...section.querySelectorAll(rightClickSelector)]
-    : [...section.querySelectorAll(TABLE_SELECTOR)].filter((t) => !t.parentElement.closest(TABLE_SELECTOR));
-  const tables = rightClick
-    ? matched.filter((t) => !matched.some((other) => other !== t && other.contains(t)))
-    : matched;
+  const selector = rightClickSelector || TABLE_SELECTOR;
+  const tables = [...section.querySelectorAll(selector)]
+    .filter((t) => !t.parentElement.closest(selector));
   // A table reads the nearest expected-value comment above it, so a section
   // can hold one comment per table. A table with none above it reads the
   // section's first.
@@ -145,9 +142,9 @@ function readSection(number) {
   };
 }
 
-// Runs in the page. Returns one more than the index of the table pillbox at
-// the table's top-right corner, or 0 when none sits there. One more, so a
-// missing table pillbox is falsy and waitForFunction keeps waiting for it.
+// Runs in the page. Returns the table pillbox at the table's top-right corner
+// as { index }, or null when none sits there. The object is truthy, so
+// waitForFunction keeps waiting while no table pillbox sits there.
 function findPillbox({ id, tolerance }) {
   const table = document.querySelector('[data-page-check="' + id + '"]');
   const rect = table.getBoundingClientRect();
@@ -158,7 +155,7 @@ function findPillbox({ id, tolerance }) {
       Math.abs(box.left + box.width / 2 - rect.right) < tolerance &&
       Math.abs(box.top + box.height / 2 - rect.top) < tolerance;
   });
-  return index + 1;
+  return index >= 0 ? { index } : null;
 }
 
 // Runs in the page. A table's cell texts in document order: a native table's
@@ -188,15 +185,20 @@ function readCellTexts({ id, markTarget }) {
   return cells.map((cell) => cell.innerText.replace(/\s+/g, ' ').trim());
 }
 
+async function waitForPillbox(page, id) {
+  return page.waitForFunction(findPillbox, { id, tolerance: PILLBOX_CORNER_TOLERANCE_PX },
+    { timeout: PILLBOX_WAIT_MS })
+    .then(async (handle) => (await handle.jsonValue())?.index ?? -1, () => -1);
+}
+
 async function checkTable(page, table, expected) {
   const failures = [];
   await page.locator('[data-page-check="' + table.id + '"]').scrollIntoViewIfNeeded();
-  let found;
   let before;
   if (table.rightClick) {
     await page.waitForTimeout(RIGHT_CLICK_SETTLE_MS);
     const atLoad = await page.evaluate(findPillbox, { id: table.id, tolerance: PILLBOX_CORNER_TOLERANCE_PX });
-    if (atLoad > 0) {
+    if (atLoad) {
       failures.push('a table pillbox shows at its top-right corner before the right-click');
       return failures;
     }
@@ -206,21 +208,14 @@ async function checkTable(page, table, expected) {
       return failures;
     }
     await page.locator('[data-page-check-target="' + table.id + '"]').click({ button: 'right' });
-    found = await page.waitForFunction(findPillbox, { id: table.id, tolerance: PILLBOX_CORNER_TOLERANCE_PX },
-      { timeout: PILLBOX_WAIT_MS }).then(async (handle) => (await handle.jsonValue()) - 1, () => -1);
-    if (found < 0) {
-      failures.push('no table pillbox at its top-right corner after a right-click and ' + PILLBOX_WAIT_MS + ' ms');
-      return failures;
-    }
-  } else {
-    found = await page.waitForFunction(findPillbox, { id: table.id, tolerance: PILLBOX_CORNER_TOLERANCE_PX },
-      { timeout: PILLBOX_WAIT_MS }).then(async (handle) => (await handle.jsonValue()) - 1, () => -1);
-    if (found < 0) {
-      failures.push('no table pillbox at its top-right corner after ' + PILLBOX_WAIT_MS + ' ms');
-      return failures;
-    }
-    before = await page.evaluate(readCellTexts, { id: table.id, markTarget: false });
   }
+  const found = await waitForPillbox(page, table.id);
+  if (found < 0) {
+    failures.push('no table pillbox at its top-right corner after ' +
+      (table.rightClick ? 'a right-click and ' : '') + PILLBOX_WAIT_MS + ' ms');
+    return failures;
+  }
+  if (!table.rightClick) before = await page.evaluate(readCellTexts, { id: table.id, markTarget: false });
 
   const pillbox = page.locator('.dr-ext-table-pillbox').nth(found);
   await pillbox.click();

@@ -112,35 +112,37 @@ function firstCellsAlign(children, candidateRows, styleProbe) {
   if (extents.length < 2) return true;
   const firstExtent = extents[0];
   const matchCount = extents.filter(extent => extent === firstExtent).length;
-  if (matchCount / extents.length >= DR_DETECTION_SETTINGS.gridAlignmentAgreement) return true;
+  if (meetsAlignmentAgreement(matchCount, extents.length)) return true;
   return !columnFirst && rowEdgesAlign(sample, styleProbe);
+}
+
+function meetsAlignmentAgreement(matchCount, total) {
+  return matchCount / total >= DR_DETECTION_SETTINGS.gridAlignmentAgreement;
 }
 
 /**
  * Whether the sampled rows of a row-first grid share the same left and right
- * edges and each row's last cell sits to the right of its first. A probe that
- * reads no boxes gives no match.
+ * edges and each row's last cell sits to the right of its first. A style probe
+ * that reads no boxes gives no match.
  * @returns {boolean}
  */
 function rowEdgesAlign(sample, styleProbe) {
-  if (typeof styleProbe.getBox !== 'function') return false;
-  const rows = sample.map((row) => {
+  if (typeof styleProbe.getBox !== 'function' || sample.length === 0) return false;
+  let firstRow = null;
+  let matchCount = 0;
+  for (const row of sample) {
     const rowBox = styleProbe.getBox(row);
     const first = row.children[0];
     const last = row.children[row.children.length - 1];
     const firstBox = first ? styleProbe.getBox(first) : null;
     const lastBox = last ? styleProbe.getBox(last) : null;
-    if (!rowBox || !firstBox || !lastBox) return null;
-    return {
-      left: rowBox.left, right: rowBox.left + rowBox.width,
-      firstLeft: firstBox.left, lastLeft: lastBox.left,
-    };
-  });
-  if (rows.length === 0 || rows.some(row => !row)) return false;
-  if (rows.some(row => !(row.lastLeft > row.firstLeft))) return false;
-  const firstRow = rows[0];
-  const matchCount = rows.filter(row => row.left === firstRow.left && row.right === firstRow.right).length;
-  return matchCount / rows.length >= DR_DETECTION_SETTINGS.gridAlignmentAgreement;
+    if (!rowBox || !firstBox || !lastBox || !(lastBox.left > firstBox.left)) return false;
+    const left = rowBox.left;
+    const right = left + rowBox.width;
+    if (firstRow === null) firstRow = { left, right };
+    if (left === firstRow.left && right === firstRow.right) matchCount++;
+  }
+  return meetsAlignmentAgreement(matchCount, sample.length);
 }
 
 /**

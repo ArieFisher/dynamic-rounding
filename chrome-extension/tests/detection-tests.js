@@ -5384,11 +5384,11 @@ const LABEL_VALUE_ROWS = [
   });
 })();
 
-(function geometryProbe_aProbeThatReadsNoBoxesGivesNoMatchOnRowEdges() {
+(function geometryProbe_aStyleProbeThatReadsNoBoxesGivesNoMatchOnRowEdges() {
   const { column } = makeLabelValueColumn(LABEL_VALUE_ROWS);
   const probes = [
-    { name: 'a probe whose getBox returns null', probe: Object.assign(makeBoxlessStyleProbe(), { getBox: () => null }) },
-    { name: 'a probe with no getBox member', probe: makeBoxlessStyleProbe() },
+    { name: 'a style probe whose getBox returns null', probe: Object.assign(makeBoxlessStyleProbe(), { getBox: () => null }) },
+    { name: 'a style probe with no getBox member', probe: makeBoxlessStyleProbe() },
   ];
   for (const { name, probe } of probes) {
     let threw = null;
@@ -5403,35 +5403,35 @@ const LABEL_VALUE_ROWS = [
   }
 })();
 
-// --- Label-and-value panels register column by column or as one table ---
+// --- Groups of label-and-value columns register column by column or as one table ---
 
-(function labelValueColumns_aPanelOfThreeRegistersEachColumnAloneOnRightClick() {
+(function labelValueColumns_aGroupOfThreeRegistersEachColumnAloneOnRightClick() {
   const rows = LABEL_VALUE_ROWS;
-  const panel = makeLabelValuePanel([rows, rows, rows]);
+  const group = makeLabelValueGroup([rows, rows, rows]);
   withRightClickSandbox((ctx) => {
-    panel.panel.parentElement = global.document.body;
-    panel.panel.parentNode = global.document.body;
+    group.group.parentElement = global.document.body;
+    group.group.parentNode = global.document.body;
     for (let c = 0; c < 3; c++) {
-      ctx.contextmenuHandler({ target: panel.cellAt(c, 1, 1) });
-      eq(`label-and-value columns: a right-click in column ${c + 1} of three registers that column alone`,
-        [ctx.model.getActiveTable() === panel.columnAt(c),
-          ctx.model.hasTable(panel.panel),
-          panel.columns.every((_, i) => ctx.model.hasTable(panel.columnAt(i)) === (i <= c))],
+      ctx.contextmenuHandler({ target: group.cellAt(c, 1, 1) });
+      eq(`label-and-value columns: a right-click in column ${c + 1} of a group of three registers that column alone`,
+        [ctx.model.getActiveTable() === group.columnAt(c),
+          ctx.model.hasTable(group.group),
+          group.columns.every((_, i) => ctx.model.hasTable(group.columnAt(i)) === (i <= c))],
         [true, false, true]);
     }
   });
 })();
 
-(function labelValueColumns_aPanelOfFourRegistersAsOneTable() {
+(function labelValueColumns_aGroupOfFourRegistersAsOneTable() {
   const rows = LABEL_VALUE_ROWS;
-  const panel = makeLabelValuePanel([rows, rows, rows, rows]);
+  const group = makeLabelValueGroup([rows, rows, rows, rows]);
   withRightClickSandbox((ctx) => {
-    panel.panel.parentElement = global.document.body;
-    panel.panel.parentNode = global.document.body;
-    ctx.contextmenuHandler({ target: panel.cellAt(1, 1, 1) });
-    eq('label-and-value columns: a right-click in a panel of four registers the panel as one table',
-      [ctx.model.getActiveTable() === panel.panel,
-        ctx.model.getRegisteredTables().map((el) => el === panel.panel)],
+    group.group.parentElement = global.document.body;
+    group.group.parentNode = global.document.body;
+    ctx.contextmenuHandler({ target: group.cellAt(1, 1, 1) });
+    eq('label-and-value columns: a right-click in a group of four registers the group as one table',
+      [ctx.model.getActiveTable() === group.group,
+        ctx.model.getRegisteredTables().map((el) => el === group.group)],
       [true, [true]]);
   });
 })();

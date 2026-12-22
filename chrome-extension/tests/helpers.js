@@ -3634,19 +3634,22 @@ function makeRowFirstGrid(rows, opts = {}) {
   return { gridEl, rowEls, cellAt: (r, c) => rowEls[r].children[c] };
 }
 
+const LABEL_VALUE_WIDTH = 220;
+const LABEL_VALUE_TOP = 100;
+const LABEL_VALUE_ROW_HEIGHT = 32;
+
 /**
  * Draw a label-and-value column: a row-first grid whose rows each hold a label
  * at the left edge and a value at the right edge. `rows` is a list of
  * [label, value] pairs. Every row shares the column's left and right edges,
  * and the label cells differ in width unless opts.labelWidths gives them.
- * opts.left, opts.top, opts.width, opts.rowHeight place the column and size
- * it.
+ * opts.left, opts.top, and opts.width place the column and size it.
  */
 function makeLabelValueColumn(rows, opts = {}) {
   const left = opts.left === undefined ? 0 : opts.left;
-  const top = opts.top === undefined ? 100 : opts.top;
-  const width = opts.width === undefined ? 220 : opts.width;
-  const rowHeight = opts.rowHeight === undefined ? 32 : opts.rowHeight;
+  const top = opts.top === undefined ? LABEL_VALUE_TOP : opts.top;
+  const width = opts.width === undefined ? LABEL_VALUE_WIDTH : opts.width;
+  const rowHeight = LABEL_VALUE_ROW_HEIGHT;
   const rowEls = rows.map(([label, value], r) => {
     const rowTop = top + r * rowHeight;
     const labelWidth = opts.labelWidths ? opts.labelWidths[r] : 40 + (r % 4) * 20;
@@ -3669,21 +3672,21 @@ function makeLabelValueColumn(rows, opts = {}) {
 }
 
 /**
- * Draw a panel of label-and-value columns side by side. `columnsRows` is one
+ * Draw a group of label-and-value columns side by side. `columnsRows` is one
  * list of [label, value] rows per column.
  */
-function makeLabelValuePanel(columnsRows, opts = {}) {
-  const width = opts.width === undefined ? 220 : opts.width;
-  const top = opts.top === undefined ? 100 : opts.top;
+function makeLabelValueGroup(columnsRows, opts = {}) {
+  const width = opts.width === undefined ? LABEL_VALUE_WIDTH : opts.width;
+  const top = opts.top === undefined ? LABEL_VALUE_TOP : opts.top;
   const columns = columnsRows.map((rows, c) =>
     makeLabelValueColumn(rows, Object.assign({}, opts, { left: c * width, top })));
   const tallest = Math.max(...columns.map(({ column }) =>
     column.getBoundingClientRect().bottom - top));
-  const panel = makeBoxedNode('label-value-panel', columns.map(({ column }) => column),
+  const group = makeBoxedNode('label-value-group', columns.map(({ column }) => column),
     makeBoxRect(top, 0, width * columns.length, tallest));
-  panel._display = 'flex';
+  group._display = 'flex';
   return {
-    panel, columns,
+    group, columns,
     columnAt: (c) => columns[c].column,
     cellAt: (c, r, cellIndex) => columns[c].cellAt(r, cellIndex),
   };

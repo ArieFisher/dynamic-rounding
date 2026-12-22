@@ -896,7 +896,7 @@
       font-weight: 600;
     }
 
-    .label-value-panel {
+    .label-value-group {
       display: flex;
       width: fit-content;
       border-top: 1px solid var(--rule);
@@ -6886,24 +6886,24 @@ TSLA,75,"248.09","18,606.75"
   </section>
 
   <section>
-    <h2>51. A panel of label-and-value columns</h2>
+    <h2>51. A group of label-and-value columns</h2>
     <details class="tester-notes">
       <summary>Tester's notes</summary>
       <p>Three label-and-value columns side by side, with no table element and
         no role. Each row holds a label at the left edge and a value at the
         right edge; the labels differ in width, and every row of a column
-        shares both edges. One column holds four rows and the other two hold
-        five.</p>
+        shares the same left and right edges. One column holds four rows and
+        the other two hold five.</p>
       <p class="expect">Expect: no table pillbox at load. Right-click any cell
         in one column: a table pillbox appears on that column alone. After a
         press on it, that column's values below the top row show the values
         the <code>&lt;input&gt; -&gt; &lt;output&gt;</code> comment lists, and
         its top value and labels stay as written. A failure shows no table
-        pillbox, a table pillbox on the whole panel, or a value changing in
+        pillbox, a table pillbox on the whole group, or a value changing in
         another column.</p>
     </details>
     <!-- right-click: .label-value-column -->
-    <div class="label-value-panel">
+    <div class="label-value-group">
       <!--
         2,481,905,300 -> 2,481,905,300
         31.42 -> 30
