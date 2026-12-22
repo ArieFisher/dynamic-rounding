@@ -189,7 +189,8 @@ function readCellTexts(id) {
     cells = [...table.querySelectorAll('td, th, ' + GRID_CELLS)].filter((cell) => !holdsTable(cell));
   }
   cells[0]?.setAttribute('data-page-check-target', id);
-  // The browser gives an undrawn cell an empty innerText.
+  // checkVisibility returns false for an undrawn cell, whose innerText is
+  // empty, and for a cell the browser does not lay out.
   const textOf = (cell) => (cell.checkVisibility({ contentVisibilityAuto: true }) ? cell.innerText : cell.textContent);
   return cells.map((cell) => textOf(cell).replace(/\s+/g, ' ').trim());
 }

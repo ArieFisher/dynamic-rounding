@@ -75,9 +75,9 @@ function isHeaderCellEl(cellEl) {
  * a cell under visibility: hidden. A cell the browser does not lay out (a
  * display: none row) returns all of its text as rendered text. An undrawn cell
  * (isUndrawn) returns all of its text too: the browser gives it an empty
- * rendered text, and drawing it later changes nothing the observers see. The
- * raw text also stands in where the cell holds no rendered read at all, as in
- * the test suite.
+ * innerText, and drawing it later changes no text or element, so neither the
+ * re-apply observer nor a pending table's re-test runs. The flat text also
+ * stands in where the cell holds no innerText at all, as in the test suite.
  * getText returns the record's stored text for a cell with a record, else the
  * same read.
  * @returns {{getText(): string, getPieceLayout(text?: string): PieceLayout|null,
@@ -95,9 +95,9 @@ function isHeaderCellEl(cellEl) {
 function makeCellObj(cellEl, port, isBlock = false) {
   const shownText = () => {
     const rendered = cellEl.innerText;
-    const readsRaw = typeof rendered !== 'string'
+    const readsFlat = typeof rendered !== 'string'
       || (rendered === '' && DEFAULT_STYLE_PROBE.isUndrawn(cellEl));
-    return readsRaw ? cellEl.textContent || '' : rendered;
+    return readsFlat ? cellEl.textContent || '' : rendered;
   };
   const recordOf = () => port.get(cellEl) || null;
   const getText = () => {

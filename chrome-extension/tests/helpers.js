@@ -239,7 +239,7 @@ function hiddenTdCell(rawText) {
 function visibilityTdCell(rawText, { rendered = '', undrawn = false, hiddenBy = null } = {}) {
   return Object.assign(makeMockCell('td', rawText), {
     innerText: rendered,
-    _contentVisibility: hiddenBy === 'own content-visibility' ? 'hidden' : 'visible',
+    style: hiddenBy === 'own content-visibility' ? { contentVisibility: 'hidden' } : {},
     checkVisibility: ({ visibilityProperty = false, contentVisibilityAuto = false } = {}) =>
       hiddenBy !== 'ancestor'
       && !(visibilityProperty && hiddenBy === 'visibility')
@@ -249,9 +249,7 @@ function visibilityTdCell(rawText, { rendered = '', undrawn = false, hiddenBy = 
 
 function withCellStyles(fn) {
   const saved = global.getComputedStyle;
-  global.getComputedStyle = (el) => ({
-    display: 'block', visibility: 'visible', contentVisibility: el._contentVisibility || 'visible',
-  });
+  global.getComputedStyle = inlineStyleProbe.getComputedStyle;
   try { fn(); } finally { global.getComputedStyle = saved; }
 }
 

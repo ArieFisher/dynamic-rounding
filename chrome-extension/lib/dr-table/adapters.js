@@ -37,10 +37,10 @@ function walkUp(start, cap, stopAt, found) {
  * getBox returns null when the element draws no box (hidden, or a
  * `display: contents` row). isShown reads checkVisibility: false under
  * display: none on the element or an ancestor, under content-visibility: hidden
- * on an ancestor, and, with visibilityProperty, under visibility: hidden. A display: contents
- * element under visibility: visible takes its nearest ancestor's result. With
- * no element or no checkVisibility it returns true. isUndrawn returns true for
- * an element the page shows but the browser has not drawn yet, because
+ * on an ancestor, and under visibility: hidden. A display: contents element
+ * under visibility: visible takes its nearest ancestor's result. With no
+ * element or no checkVisibility it returns true. isUndrawn returns true for an
+ * element the page shows but the browser has not drawn yet, because
  * content-visibility: auto on an ancestor delays the drawing. With no
  * checkVisibility it returns false.
  */
