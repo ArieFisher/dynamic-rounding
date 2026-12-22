@@ -117,7 +117,7 @@ function delimitedTableCells(text, settings) {
   const cells = [];
   read.rows.forEach((row, rowIndex) => row.forEach((field, columnIndex) => {
     const fieldText = text.slice(field.start, field.end);
-    const classification = classifyCell({ text: fieldText, rowIndex, columnIndex, ranges: null }, settings);
+    const classification = classifyAt(fieldText, settings, { rowIndex, columnIndex });
     cells.push({
       text: fieldText, rowIndex, columnIndex, classification,
       delimited: { delimiter: read.delimiter, isQuoted: field.isQuoted },
@@ -138,13 +138,13 @@ function simplifyDelimitedText(text, settings) {
 }
 
 // The starting column of each field of each row of a TSV text, with tabs
-// expanded at tabWidth. Counts columns independently of advanceAfterField so
+// expanded at tabWidth. Counts columns independently of fitTsvField so
 // a tab-stop bug cannot make a before and after measurement agree.
 function tsvColumnStarts(text, tabWidth) {
   const read = readDelimitedText(text, '\t');
   return read.rows.map((row) => {
     let column = 0;
-    return row.map((field, index) => {
+    return row.map((field) => {
       const start = column;
       const fieldText = text.slice(field.start, field.end);
       const rendered = field.isQuoted ? '"' + fieldText + '"' : fieldText;
@@ -153,7 +153,7 @@ function tsvColumnStarts(text, tabWidth) {
         else if (character === '\n') column = 0;
         else column++;
       }
-      if (index < row.length - 1) column = (Math.floor(column / tabWidth) + 1) * tabWidth;
+      column = (Math.floor(column / tabWidth) + 1) * tabWidth;
       return start;
     });
   });

@@ -23,8 +23,10 @@
  *   classification  the ladder's classification (classifyCell)
  *   columnIndex     the cell's grid column
  * A cell from delimited text also carries rowIndex and
- * delimited: { delimiter, isQuoted }. The step copies every other field
- * through untouched, so a caller can carry its own per-cell data beside them.
+ * delimited: { delimiter, isQuoted }, and its text's cells come row by row,
+ * each row left to right with no field left out. The step copies every other
+ * field through untouched, so a caller can carry its own per-cell data beside
+ * them.
  */
 
 // True when a classification holds an ambiguous date stretch, which only the
