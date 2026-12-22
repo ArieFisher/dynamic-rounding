@@ -520,7 +520,7 @@ if (document.readyState === 'loading') {
   startLoadTimeScan();
 }
 
-// The originals port both adapters expect (see lib/dr-table/adapters.js): the
+// The originals port every adapter expects (see lib/dr-table/adapters.js): the
 // one place a cell's record enters the application model. Every adapter and
 // cell object that reads or writes a cell's record gets it (registryAdapter
 // and releaseCell).
@@ -543,8 +543,8 @@ function readFingerprintOverOriginals(table) {
 //
 // The content script can run a restore before a pass has processed a page
 // edit — within the wait for a pass, or on a table above the cell cap — so a
-// marked cell can be a rewritten cell. restoreTextPieces holds the rules that
-// keep the page's text in such a cell.
+// marked cell can be a rewritten cell. restoreTextPieces, or restoreBlockPieces
+// for a delimited block, holds the rules that keep the page's text there.
 //
 // KNOWN ACCEPTED COST: registry-held originals do not survive Chrome
 // re-injecting the content script. A re-injected content script starts a
@@ -809,7 +809,7 @@ function readElementChain(target) {
 // The pass settings:
 //   frozenMaxMag  the max magnitude to use instead of computing it from the
 //                 cells; null or undefined computes it. A re-apply pass,
-//                 on either table kind, passes the table's magnitude
+//                 on every table kind, passes the table's magnitude
 //                 freeze.
 //   writes        'first' writes every changed cell and stores the max
 //                 magnitude as the table's magnitude freeze. 'reapply'
@@ -950,8 +950,8 @@ function registryAdapter(table) {
 
 // --- The re-apply observer ---
 //
-// One watcher for every table that is on, native or grid: a MutationObserver
-// on the table's watched element (a native table itself, a grid's scroll
+// One watcher for every table that is on: a MutationObserver on the table's
+// watched element (a native table or a delimited block itself, a grid's scroll
 // container), for the changes OBSERVED_CHANGES lists. A grid redraws rows
 // on scroll and cells on sort; a page rewrites a cell's value in place or
 // adds a row. After each, the observer runs a pass.

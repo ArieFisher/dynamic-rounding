@@ -256,6 +256,26 @@ in its column's format hint.
   and with split: true
 ~~~
 
+## `chrome-extension/lib/dr-table/cells.js`
+
+### The comment on `restoreBlockPieces`
+
+Pointed to from: `docs/design.md`.
+
+~~~text
+The delimited block's form of restoreTextPieces, for a cell that holds a
+whole table: a value the page wrote as "1000" often equals another value's
+written text, and a pairing by text would put that value's original in its
+place. So each live piece pairs with the stored piece of the same text node.
+A text node the page made after the write pairs by position, and only when
+the block is intact or the stored piece holds a line break.
+
+A piece that holds a line break holds rows, and a page adds rows by making
+it longer. So when such a piece starts with its written text and goes on,
+its original is the stored original with the added text after it. In a
+value's own element, "5.1" after "5" is a new value.
+~~~
+
 ## `chrome-extension/lib/dr-table/detect.js`
 
 ### The comment on `WALK_TO_ROOT`

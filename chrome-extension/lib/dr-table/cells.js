@@ -19,7 +19,9 @@ const SIMPLIFIED_CLASS = 'dr-ext-rounded';
  * @typedef {object} CellRecord
  * @property {string} value - the text the pass classified (see applyPatches)
  * @property {{text: string, written: string}[]} pieces - one entry per text
- *   piece, in page order: text, its original; written, its text after this write
+ *   piece, in page order: text, its original; written, its text after this
+ *   write. A delimited block's record also holds node, the piece's text node
+ *   (see restoreBlockPieces)
  * @property {string} pageTitle - the cell's hover text as the page set it; ''
  *   when the page set none
  */
@@ -93,7 +95,7 @@ function makeCellObj(cellEl, port, isBlock = false) {
     const record = recordOf();
     return record ? record.value : shownText();
   };
-  const originalTexts = (record, pieces = collectTextPieces(cellEl)) => (record
+  const originalTexts = (record, pieces) => (record
     ? record.pieces.map((piece) => piece.text)
     : pieceTexts(pieces));
   return {
@@ -131,12 +133,14 @@ function makeCellObj(cellEl, port, isBlock = false) {
     // minute.
     applyPatches(patches, { value }) {
       const record = recordOf();
-      const original = originalTexts(record);
+      const nodes = collectTextPieces(cellEl);
+      const original = originalTexts(record, nodes);
       const { landed, texts } = writePatches(cellEl, patches, original);
       if (landed === 0) return 0;
       port.set(cellEl, {
         value,
-        pieces: original.map((text, i) => ({ text, written: texts[i] })),
+        pieces: original.map((text, i) => (isBlock
+          ? { text, written: texts[i], node: nodes[i] } : { text, written: texts[i] })),
         pageTitle: pageHoverText(cellEl, record),
       });
       if (cellEl.classList) cellEl.classList.add(SIMPLIFIED_CLASS);
@@ -152,7 +156,7 @@ function makeCellObj(cellEl, port, isBlock = false) {
       // clearing them would stand for a restore that did not happen, and would
       // drop the original the hover text may still hold.
       if (!record) return;
-      restoreTextPieces(cellEl, record.pieces, isBlock);
+      (isBlock ? restoreBlockPieces : restoreTextPieces)(cellEl, record.pieces);
       if (cellEl.classList) cellEl.classList.remove(SIMPLIFIED_CLASS);
       if (cellEl.title !== originalHoverText(record.value)) return;
       if (record.pageTitle) cellEl.title = record.pageTitle;
@@ -406,73 +410,55 @@ function sortCellByRecord(cell, record) {
 /**
  * Put a cell's original text back into every text piece that still shows the
  * extension's written text. A piece the page rewrote keeps the page's text.
- * keepsAddedText is the delimited block's rule (see originalOfPiece).
- *
- * With the piece count changed, restoreTextPieces first pairs the pieces that
- * still show their written text from the start of the cell, then from its end,
- * so a piece the page added or removed moves no other pair. Between the two,
- * only the first piece can hold text the page added at the piece's end. Each
- * other live piece there pairs with a stored piece whose written text differs
- * from its original and equals the live piece's text, in page order and at
- * most once per stored piece.
+ * With the piece count changed, restoreTextPieces pairs each live piece with a
+ * stored piece whose written text differs from its original and equals the
+ * live piece's text, in page order and at most once per stored piece.
  */
-function restoreTextPieces(cell, storedPieces, keepsAddedText = false) {
+function restoreTextPieces(cell, storedPieces) {
   const pieces = collectTextPieces(cell);
-  const restorePiece = (live, stored, keepsAdded) => {
-    const original = originalOfPiece(live.nodeValue, stored, keepsAdded);
-    if (original !== null) live.nodeValue = original;
-    return original !== null;
-  };
   if (pieces.length === storedPieces.length) {
-    storedPieces.forEach((stored, i) => restorePiece(pieces[i], stored, keepsAddedText));
+    storedPieces.forEach((piece, i) => {
+      if (piece.text !== piece.written && pieces[i].nodeValue === piece.written) pieces[i].nodeValue = piece.text;
+    });
     return;
   }
-  const shorter = Math.min(pieces.length, storedPieces.length);
-  let head = 0;
-  while (head < shorter && pieces[head].nodeValue === storedPieces[head].written) head++;
-  let tail = 0;
-  while (tail < shorter - head
-    && pieces[pieces.length - 1 - tail].nodeValue === storedPieces[storedPieces.length - 1 - tail].written) tail++;
-  for (let i = 0; i < head; i++) restorePiece(pieces[i], storedPieces[i], false);
-  for (let i = 1; i <= tail; i++) restorePiece(pieces[pieces.length - i], storedPieces[storedPieces.length - i], false);
-
-  const middle = pieces.slice(head, pieces.length - tail);
-  const storedMiddle = storedPieces.slice(head, storedPieces.length - tail);
+  const written = storedPieces.filter((piece) => piece.text !== piece.written);
   let next = 0;
-  if (keepsAddedText && middle.length > 0 && storedMiddle.length > 0
-    && restorePiece(middle[0], storedMiddle[0], true)) {
-    middle.shift();
-    next = 1;
-  }
-  // Each written text's places, so the search reads each stored piece once.
-  const placesByWritten = new Map();
-  storedMiddle.forEach(({ text, written }, k) => {
-    if (text === written) return;
-    if (!placesByWritten.has(written)) placesByWritten.set(written, []);
-    placesByWritten.get(written).push(k);
-  });
-  for (const live of middle) {
-    const places = placesByWritten.get(live.nodeValue) || [];
-    while (places.length > 0 && places[0] < next) places.shift();
-    if (places.length === 0) continue;
-    next = places.shift();
-    restorePiece(live, storedMiddle[next], false);
-    next++;
+  for (const live of pieces) {
+    const at = written.findIndex((piece, k) => k >= next && piece.written === live.nodeValue);
+    if (at < 0) continue;
+    live.nodeValue = written[at].text;
+    next = at + 1;
   }
 }
 
 /**
- * The original text of a live text piece that shows a stored piece's written
- * text, or null when the piece shows other text or took no change. With
- * keepsAddedText, a piece that starts with the written text and goes on holds
- * text the page added, and its original is the stored original with the added
- * text after it. A delimited block alone takes this rule: a page adds lines to
- * a block, while in a cell "1,000.50" after "1,000" is a new value.
- * @returns {string|null}
+ * The delimited block's form of restoreTextPieces, for a cell that holds a
+ * whole table: a value the page wrote as "1000" often equals another value's
+ * written text, and a pairing by text would put that value's original in its
+ * place. So each live piece pairs with the stored piece of the same text node.
+ * A text node the page made after the write pairs by position, and only when
+ * the block is intact or the stored piece holds a line break.
+ *
+ * A piece that holds a line break holds rows, and a page adds rows by making
+ * it longer. So when such a piece starts with its written text and goes on,
+ * its original is the stored original with the added text after it. In a
+ * value's own element, "5.1" after "5" is a new value.
+ * Documents point to this comment.
  */
-function originalOfPiece(liveText, { text, written }, keepsAddedText) {
-  if (text === written) return null;
-  if (liveText === written) return text;
-  return keepsAddedText && written !== '' && liveText.startsWith(written)
-    ? text + liveText.slice(written.length) : null;
+function restoreBlockPieces(blockEl, storedPieces) {
+  const pieces = collectTextPieces(blockEl);
+  const storedByNode = new Map(storedPieces.map((stored) => [stored.node, stored]));
+  const isIntact = sortCellByRecord(blockEl, { pieces: storedPieces }) === 'intact';
+  const sameCount = pieces.length === storedPieces.length;
+  pieces.forEach((live, i) => {
+    let stored = storedByNode.get(live);
+    if (!stored && sameCount && (isIntact || storedPieces[i].written.includes('\n'))) stored = storedPieces[i];
+    if (!stored || stored.text === stored.written) return;
+    const { text, written } = stored;
+    const shown = live.nodeValue;
+    if (shown === written || (written.includes('\n') && shown.startsWith(written))) {
+      live.nodeValue = text + shown.slice(written.length);
+    }
+  });
 }

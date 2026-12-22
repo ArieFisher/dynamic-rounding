@@ -180,15 +180,15 @@
 })();
 
 (function delimitedBlock_tabWidth() {
-  const tsv = 'k\tv\tz\na\t1234567 abc\tx\nb\t12345.67\tx\nc\t2024-03-15\tx';
+  const tsv = 'k\tv\tz\na\t1234567 abc\tx\nb\t12345.67\tx\nc\t2024-03-15\tx\nd\t1234567 abcdef\tx';
   for (const [tabSize, tabWidth, written] of [['4', 4, '1000000 abc'], ['8', 8, '1,000,000 abc'],
     ['32px', 8, '1,000,000 abc'], [undefined, 8, '1,000,000 abc']]) {
     dbWithBlock([dbEl('code', [tsv])], ({ pre, apply }) => {
       pre.children[0].style.tabSize = tabSize;
       apply({ enabled: true });
       eq(`delimited block: with the page's tab-size at ${tabSize}, every column keeps its start position at a tab width of ${tabWidth}`,
-        [tsvColumnStarts(pre.textContent, tabWidth), pre.textContent.split('\n')[1]],
-        [tsvColumnStarts(tsv, tabWidth), `a\t${written}\tx`]);
+        [tsvColumnStarts(pre.textContent, tabWidth), pre.textContent.split('\n')[1], pre.textContent.split('\n')[4]],
+        [tsvColumnStarts(tsv, tabWidth), `a\t${written}\tx`, 'd\t1000000 abcdef\tx']);
     });
   }
 })();
@@ -231,11 +231,11 @@
   });
 })();
 
-(function delimitedBlock_aChangedPieceCountRestoresEveryValue() {
-  // Unchanged values ("1000", "100") that start with another value's written
-  // text sit ahead of it, so a pairing by text alone would take the wrong one.
-  const values = ['1000', '1001', '100', '101', '10', '1234'];
-  const children = () => values.flatMap((value, i) => [`${i ? '\n' : ''}r${i},`, dbEl('span', [value])]);
+(function delimitedBlock_aPageEditRestoresEveryValue() {
+  // Unchanged values ("1000", "100") equal another value's written text, so a
+  // pairing by text would take the wrong one.
+  const values = ['1234', '1000', '1001', '100', '101', '10', '1234'];
+  const children = () => values.flatMap((value, i) => [rwText(`${i ? '\n' : ''}r${i},`), dbEl('span', [value])]);
   const added = () => rwText('\nr9,7654');
   const cases = [
     ['a node added at the end', (kids) => kids.concat([added()]), (text) => text + '\nr9,7654'],
@@ -243,20 +243,26 @@
     ['a row added in the middle', (kids) => kids.slice(0, 6).concat([added()], kids.slice(6)),
       (text) => text.replace('\nr3', '\nr9,7654\nr3')],
     ['the first row removed', (kids) => kids.slice(2), (text) => text.slice(text.indexOf('\n'))],
-    ['the last node made longer and a node added', (kids) => {
-      kids[kids.length - 1].childNodes[0].nodeValue += '5';
-      return kids.concat([added()]);
-    }, (text) => text + '5\nr9,7654'],
+    ['a value rewritten to one that starts with its written text', (kids) => {
+      kids[kids.length - 1].childNodes[0].nodeValue = '10005';
+      return kids;
+    }, (text) => text.replace(/1234$/, '10005')],
+    ['every node redrawn and a row added', () => children().concat([added()]), (text) => text + '\nr9,7654'],
+    ['every node redrawn and the first row removed', () => children().slice(2), (text) => text.slice(text.indexOf('\n'))],
+    ['every node redrawn in the reverse order', () => children().reverse(), (text, kids) => kids.reverse().map((kid) => kid.nodeValue || kid.textContent).join('')],
   ];
   for (const [name, change, wholeOf] of cases) {
-    dbWithBlock(children(), ({ pre, apply }) => {
-      const whole = wholeOf(pre.textContent);
-      apply({ enabled: true, simplifyFirstRow: true });
-      rwSetChildren(pre, change(pre.childNodes.slice()));
-      apply({ enabled: false });
-      eq(`delimited block: values in colored spans, with ${name}: a toggle off returns the page's text whole`,
-        pre.textContent, whole);
-    });
+    for (const waits of [true, false]) {
+      dbWithBlock(children(), ({ pre, apply, settle }) => {
+        const whole = wholeOf(pre.textContent, children());
+        apply({ enabled: true, simplifyFirstRow: true });
+        rwSetChildren(pre, change(pre.childNodes.slice()));
+        if (waits) settle();
+        if (DR_MODEL.hasTable(pre)) apply({ enabled: false });
+        eq(`delimited block: values in colored spans, with ${name}: a toggle off ${waits ? 'after' : 'before'} the pass returns the page's text whole`,
+          pre.textContent, whole);
+      });
+    }
   }
 })();
 
