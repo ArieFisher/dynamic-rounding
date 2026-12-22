@@ -71,7 +71,7 @@ With them, the core keeps a number inside a link or code as written, keeps a foo
 | Platform | How the input adapter lists the cells |
 | --- | --- |
 | Extension | Detection finds the table. The adapter reads each cell's rendered text and counts its row and column. For a delimited block, the adapter reads the block's rendered text once and divides it into fields. |
-| Plugin | The markdown adapter splits each row of a markdown table at its pipes, divides each fenced code block labeled `csv` or `tsv` into fields, and records each cell's position in the text. |
+| Plugin | The markdown adapter splits each row of a markdown table at its pipes, divides each labeled block with a closing fence into fields, and records each cell's position in the text. |
 | Sheets | The cell range arrives as rows of values. The Sheets input step sends a number cell straight to the rounding, past the classification ladder. |
 | Python | The values arrive as a value, a list, or a pandas series. |
 

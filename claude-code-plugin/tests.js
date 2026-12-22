@@ -24,7 +24,7 @@ const lines = (...rows) => rows.join('\n');
 const simplify = (text, settings = DR_DEFAULTS) =>
   simplifyTables(text, listTables(text), settings);
 
-// --- The markdown adapter presents each markdown table in a text as one list of cells. ---
+// --- The markdown adapter presents each markdown table and each delimited block in a text as one list of cells. ---
 
 (function adapter_presentsEachCellWithItsPosition() {
   const text = lines(
@@ -45,8 +45,8 @@ const simplify = (text, settings = DR_DEFAULTS) =>
     [[0, 0, 'Item'], [0, 1, 'Revenue'], [1, 0, 'Item 12'], [1, 1, '4,236,000'], [2, 0, 'Item 7'], [2, 1, '8,120']]);
   eq('adapter: each cell\'s start is the position of its text in the whole text',
     cells.every((cell) => text.slice(cell.start, cell.start + cell.text.length) === cell.text), true);
-  eq('adapter: a cell carries its text, row, column, start, markup ranges, and digitsSpanPieces, and nothing else',
-    Object.keys(cells[0]).sort(), ['columnIndex', 'digitsSpanPieces', 'markupRanges', 'rowIndex', 'start', 'text']);
+  eq('adapter: a cell carries its text, row, column, start, markup ranges, pieceBreaks, and digitsSpanPieces, and nothing else',
+    Object.keys(cells[0]).sort(), ['columnIndex', 'digitsSpanPieces', 'markupRanges', 'pieceBreaks', 'rowIndex', 'start', 'text']);
 })();
 
 (function adapter_marksLinksImagesAndCodeSpans() {

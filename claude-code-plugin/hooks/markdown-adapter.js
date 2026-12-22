@@ -8,10 +8,10 @@
 // counts only when the reply block defines its label. A <br> tag outside a
 // markup range stands for a line break: the cell's text holds a line break in
 // its place, as long as the tag, so every position still counts in the whole
-// text. The tag then separates two text pieces, and digitsSpanPieces states
-// whether the cell's digits sit in more than one. Markdown draws no link, code
-// span, or <br> tag inside a fenced code block, so a delimited block's field
-// has none of them.
+// text. The tag then separates two text pieces: pieceBreaks holds the tag's
+// position in the cell's text, and digitsSpanPieces states whether the cell's
+// digits sit in more than one. Markdown draws no link, code span, or <br> tag
+// inside a fenced code block, so a delimited block's field has none of them.
 
 import { readDelimitedText } from './library.js';
 
@@ -19,7 +19,10 @@ const FENCE = /^(\s*)(`{3,}|~{3,})/;
 const BACKTICK_RUN = /`+/g;
 // The indentation, in columns, at which markdown reads a line as code.
 const CODE_INDENT = 4;
-const TAB_WIDTH = 4;
+// The columns a tab counts for in indentation. Not the tab width, which places
+// the columns of a TSV row.
+const INDENT_TAB_COLUMNS = 4;
+const indentColumns = (character) => (character === '\t' ? INDENT_TAB_COLUMNS : 1);
 // The first word of a fenced code block's label, in lower case, that makes the
 // block a delimited block when its lines hold delimited text.
 const DELIMITERS = new Map([['csv', ','], ['tsv', '\t']]);
@@ -52,7 +55,7 @@ function fenceParts(line) {
   const match = FENCE.exec(line);
   if (match === null) return null;
   const [whole, indent, fence] = match;
-  const columns = [...indent].reduce((sum, character) => sum + (character === '\t' ? TAB_WIDTH : 1), 0);
+  const columns = [...indent].reduce((sum, character) => sum + indentColumns(character), 0);
   return { fence, columns, rest: line.slice(whole.length) };
 }
 
@@ -211,7 +214,11 @@ function presentLineBreaks(text, ranges) {
   }
   pieces.push(text.slice(from));
   presented += text.slice(from);
-  return { text: presented, digitsSpanPieces: pieces.filter((piece) => /\d/.test(piece)).length > 1 };
+  return {
+    text: presented,
+    pieceBreaks: tags.map((tag) => tag.index),
+    digitsSpanPieces: pieces.filter((piece) => /\d/.test(piece)).length > 1,
+  };
 }
 
 function linesWithStart(text) {
@@ -249,7 +256,7 @@ function rowCells({ line, start }, rowIndex, labels) {
     });
 }
 
-function labelDelimiter(opening) {
+function fenceLabelDelimiter(opening) {
   return DELIMITERS.get(opening.rest.trim().split(/\s+/, 1)[0].toLowerCase());
 }
 
@@ -258,7 +265,7 @@ function labelDelimiter(opening) {
 function withoutFenceIndent({ line, start }, columns) {
   let removed = 0;
   for (let column = 0; column < columns && /[ \t]/.test(line[removed] ?? ''); removed++) {
-    column += line[removed] === '\t' ? TAB_WIDTH : 1;
+    column += indentColumns(line[removed]);
   }
   return { line: line.slice(removed), start: start + removed };
 }
@@ -266,30 +273,23 @@ function withoutFenceIndent({ line, start }, columns) {
 // The fields of a labeled block as cells, or none when its lines are not
 // delimited text. The reader reads the lines as markdown draws them, and each
 // cell holds the text and the start the field has in the whole text.
-function delimitedCells(text, blockLines, opening) {
-  const drawn = blockLines.map((entry) => withoutFenceIndent(entry, opening.columns));
-  const read = readDelimitedText(drawn.map(({ line }) => `${line}\n`).join(''), labelDelimiter(opening));
+function delimitedCells(text, blockLines, fenceColumns, delimiter) {
+  const drawn = blockLines.map((entry) => withoutFenceIndent(entry, fenceColumns));
+  const read = readDelimitedText(drawn.map(({ line }) => `${line}\n`).join(''), delimiter);
   if (read === null) return [];
-  // The fields come in text order, so one pass over the lines places them all.
-  let lineIndex = 0;
-  let lineStart = 0;
-  const placeInText = (position) => {
-    while (position > lineStart + drawn[lineIndex].line.length) {
-      lineStart += drawn[lineIndex].line.length + 1;
-      lineIndex++;
-    }
-    return drawn[lineIndex].start + position - lineStart;
-  };
+  // The place in the whole text of each character the reader read.
+  const places = drawn.flatMap(({ line, start }) => Array.from({ length: line.length + 1 }, (_, i) => start + i));
   return read.rows.flatMap((fields, rowIndex) => fields.map((field, columnIndex) => {
-    const start = placeInText(field.start);
+    const start = places[field.start];
     return {
-      text: text.slice(start, placeInText(field.end)),
+      text: text.slice(start, places[field.end]),
       start,
       rowIndex,
       columnIndex,
       markupRanges: [],
+      pieceBreaks: [],
       digitsSpanPieces: false,
-      delimited: { delimiter: read.delimiter, isQuoted: field.isQuoted },
+      delimited: { delimiter, isQuoted: field.isQuoted },
     };
   }));
 }
@@ -300,30 +300,22 @@ function delimitedCells(text, blockLines, opening) {
 // its closing fence arrives: a half-written row makes the rows uneven, so a
 // block still arriving would switch between simplified and original. A
 // definition may follow the table that uses it, so the walk collects every
-// label before it builds any markdown table's cells.
+// reference link label before it builds any markdown table's cells.
 export function listTables(text) {
   const lines = linesWithStart(text);
   const labels = new Set();
   const tables = [];
-  // The opening fence of the fenced code block the walk is inside, or null,
-  // and the index of the first line under it.
-  let opening = null;
-  let blockStart = 0;
   for (let i = 0; i < lines.length; i++) {
+    const opening = openingFence(lines[i].line);
     if (opening !== null) {
-      if (!isClosingFence(lines[i].line, opening)) continue;
-      if (labelDelimiter(opening) !== undefined) {
+      const blockStart = i + 1;
+      i = blockStart;
+      while (i < lines.length && !isClosingFence(lines[i].line, opening)) i++;
+      const delimiter = fenceLabelDelimiter(opening);
+      if (i < lines.length && delimiter !== undefined) {
         const blockLines = lines.slice(blockStart, i);
-        const fence = opening;
-        tables.push(() => delimitedCells(text, blockLines, fence));
+        tables.push(() => delimitedCells(text, blockLines, opening.columns, delimiter));
       }
-      opening = null;
-      continue;
-    }
-    const fence = openingFence(lines[i].line);
-    if (fence !== null) {
-      opening = fence;
-      blockStart = i + 1;
       continue;
     }
     const label = definitionLabel(lines[i].line);
