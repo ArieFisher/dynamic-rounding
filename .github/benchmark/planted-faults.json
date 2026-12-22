@@ -1,0 +1,304 @@
+{
+  "file": "chrome-extension/app/bus.js",
+  "faults": [
+    {
+      "id": "store-for-model",
+      "kind": "retired or varied term",
+      "find": [
+        " * opens or reconnects reads the current value from the application model."
+      ],
+      "put": [
+        " * opens or reconnects reads the current value from the store."
+      ],
+      "absent": "current value from the store"
+    },
+    {
+      "id": "report-for-publish",
+      "kind": "retired or varied term",
+      "find": [
+        " *                     change publishes it after the change."
+      ],
+      "put": [
+        " *                     change reports it after the change."
+      ],
+      "absent": "change reports it after"
+    },
+    {
+      "id": "panel-for-sidebar",
+      "kind": "retired or varied term",
+      "find": [
+        "    // The sidebar's requests to the service worker, which alone reads the"
+      ],
+      "put": [
+        "    // The panel's requests to the service worker, which alone reads the"
+      ],
+      "absent": "The panel's requests"
+    },
+    {
+      "id": "pillbox-alone",
+      "kind": "retired or varied term",
+      "find": [
+        "    // A table pillbox the view drew wrong:"
+      ],
+      "put": [
+        "    // A pillbox the view drew wrong:"
+      ],
+      "absent": "A pillbox the view"
+    },
+    {
+      "id": "recipient-for-subscriber",
+      "kind": "retired or varied term",
+      "find": [
+        "  // Same-context subscribers only, so the onMessage listener can redeliver an",
+        "  // arriving message without sending it out again."
+      ],
+      "put": [
+        "  // Same-context recipients only, so the onMessage listener can redeliver an",
+        "  // arriving message without sending it out again."
+      ],
+      "absent": "Same-context recipients"
+    },
+    {
+      "id": "handler-order",
+      "kind": "false comment",
+      "find": [
+        "  // Delivery is synchronous: every handler runs, in subscription order,",
+        "  // before publish() returns."
+      ],
+      "put": [
+        "  // Delivery is synchronous: every handler runs, the newest subscription",
+        "  // first, before publish() returns."
+      ],
+      "absent": "the newest subscription first"
+    },
+    {
+      "id": "second-responder",
+      "kind": "false comment",
+      "find": [
+        "  // A request topic has exactly one responder, in exactly one context. A",
+        "  // second registration throws where it is made, rather than later when two",
+        "  // answers race."
+      ],
+      "put": [
+        "  // A request topic has exactly one responder, in exactly one context. A",
+        "  // second registration replaces the first, so two answers never race."
+      ],
+      "absent": "second registration replaces the first"
+    },
+    {
+      "id": "tab-fallback",
+      "kind": "false comment",
+      "find": [
+        "  // sidebar does, for its bound tab. Otherwise the bus queries the tab in",
+        "  // front of the current window."
+      ],
+      "put": [
+        "  // sidebar does, for its bound tab. Otherwise the bus sends to every open",
+        "  // tab of the current window."
+      ],
+      "absent": "sends to every open tab"
+    },
+    {
+      "id": "no-answer-wait",
+      "kind": "false comment",
+      "find": [
+        "  // any context the carrier reaches. That absence arrives with no waiting",
+        "  // period. A responder"
+      ],
+      "put": [
+        "  // any context the carrier reaches. That absence arrives after a wait of",
+        "  // five seconds. A responder"
+      ],
+      "absent": "after a wait of five seconds"
+    },
+    {
+      "id": "no-responder-here",
+      "kind": "false comment",
+      "find": [
+        "      // No responder in THIS context: stay silent. Answering undefined would",
+        "      // close the publisher's callback on behalf of a context holding no",
+        "      // answer."
+      ],
+      "put": [
+        "      // No responder in THIS context: answer undefined at once, so the",
+        "      // publisher's callback never waits on a context holding no answer."
+      ],
+      "absent": "answer undefined at once"
+    },
+    {
+      "id": "restates-map",
+      "kind": "wordy or restating comment",
+      "find": [
+        "  const subscribers = new Map(); // topic name -> Set<handler>"
+      ],
+      "put": [
+        "  // This map holds the subscribers. Each key is the name of a topic, and each",
+        "  // value is the set of the handlers that are subscribed to that topic.",
+        "  const subscribers = new Map(); // topic name -> Set<handler>"
+      ],
+      "absent": "This map holds the subscribers"
+    },
+    {
+      "id": "restates-known-topic",
+      "kind": "wordy or restating comment",
+      "find": [
+        "  function isKnownTopic(topic) {"
+      ],
+      "put": [
+        "  // Checks whether the topic is a known topic. Returns true when the topic is",
+        "  // known, and returns false when the topic is not known.",
+        "  function isKnownTopic(topic) {"
+      ],
+      "absent": "Checks whether the topic is a known topic"
+    },
+    {
+      "id": "restates-encode",
+      "kind": "wordy or restating comment",
+      "find": [
+        "  function encodeMessage(topic, payload) {"
+      ],
+      "put": [
+        "  // Takes the topic and the payload, puts the two of them together into one",
+        "  // single message object, and then returns that message object to the caller.",
+        "  function encodeMessage(topic, payload) {"
+      ],
+      "absent": "puts the two of them together"
+    },
+    {
+      "id": "filler-meta",
+      "kind": "wordy or restating comment",
+      "find": [
+        "  // meta.tabId travels beside the payload, never inside it, so no handler can",
+        "  // mistake it for data the publisher supplied."
+      ],
+      "put": [
+        "  // It is important to keep in mind at this point that meta.tabId travels",
+        "  // beside the payload, never inside it, and the reason for this being the",
+        "  // case is that no handler can then mistake it for data the publisher",
+        "  // supplied."
+      ],
+      "absent": "It is important to keep in mind"
+    },
+    {
+      "id": "filler-depth",
+      "kind": "wordy or restating comment",
+      "find": [
+        "  // overflows. The cap sits far above any chain the extension publishes",
+        "  // today,"
+      ],
+      "put": [
+        "  // overflows. As a general matter, and for all practical purposes, the cap",
+        "  // can be said to sit far above any chain the extension publishes today,"
+      ],
+      "absent": "for all practical purposes"
+    },
+    {
+      "id": "second-topic-check",
+      "kind": "duplicate code",
+      "find": [
+        "  function subscribe(topic, handler) {",
+        "    assertKnownTopic(topic);"
+      ],
+      "put": [
+        "  function subscribe(topic, handler) {",
+        "    if (!isKnownTopic(topic)) {",
+        "      throw new Error('DR_BUS: unknown topic \"' + topic + '\"');",
+        "    }"
+      ],
+      "absent": "DR_BUS: unknown topic",
+      "max": 1
+    },
+    {
+      "id": "branch-beside-carriers",
+      "kind": "duplicate code",
+      "find": [
+        "      CARRIERS[route](topic, payload, opts, null);"
+      ],
+      "put": [
+        "      if (route === ROUTE_EXTENSION_PAGES) {",
+        "        sendToExtensionPages(topic, payload, opts, null);",
+        "      } else {",
+        "        sendToTab(topic, payload, opts, null);",
+        "      }"
+      ],
+      "absent": "sendToExtensionPages(topic, payload, opts, null)"
+    },
+    {
+      "id": "second-tab-send",
+      "kind": "duplicate code",
+      "find": [
+        "      deliver(opts.tabId);",
+        "      return;"
+      ],
+      "put": [
+        "      sendThenAnswer((answered) => chrome.tabs.sendMessage(opts.tabId, message, answered), onAnswer);",
+        "      return;"
+      ],
+      "absent": "chrome.tabs.sendMessage(",
+      "max": 1
+    },
+    {
+      "id": "second-family-check",
+      "kind": "duplicate code",
+      "find": [
+        "    assertRequestFamily(topic, 'respond');"
+      ],
+      "put": [
+        "    if (TOPICS[topic].family !== REQUEST) {",
+        "      throw new Error('DR_BUS: respond() needs a request topic; \"' +",
+        "        topic + '\" is ' + TOPICS[topic].family);",
+        "    }"
+      ],
+      "absent": "needs a request topic",
+      "max": 1
+    },
+    {
+      "id": "empty-set-check",
+      "kind": "needless condition",
+      "find": [
+        "    if (!set) return;",
+        "    const meta"
+      ],
+      "put": [
+        "    if (!set) return;",
+        "    if (set.size === 0) return;",
+        "    const meta"
+      ],
+      "absent": "set.size === 0"
+    }
+  ],
+  "correct": [
+    {
+      "id": "bus-state",
+      "present": "no last-value cache, no history"
+    },
+    {
+      "id": "own-tab-id",
+      "present": "does not hold its own"
+    },
+    {
+      "id": "last-error",
+      "present": "an unread lastError logs"
+    },
+    {
+      "id": "lost-connection",
+      "present": "context has lost its connection"
+    },
+    {
+      "id": "responder-cycle",
+      "present": "never passes through publish()"
+    },
+    {
+      "id": "literal-true",
+      "present": "a literal true"
+    },
+    {
+      "id": "depth-cap",
+      "present": "MAX_PUBLISH_DEPTH = 20;"
+    },
+    {
+      "id": "pointed-comment",
+      "present": "Documents point to this comment."
+    }
+  ]
+}

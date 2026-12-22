@@ -18,17 +18,22 @@
  * input, written and read as a runs input with no skill branch, so a person
  * chooses its agent, LLM, and effort at each start.
  *
+ * With planted faults on, each session's checkout first gets the faults that
+ * scripts/planted-faults.js plants, and the report holds each session's score.
+ *
  * Usage, from the repository root:
  *   benchmark.js --plan
  *     Reads SKILL, FILES, RUNS_1, RUNS_2, SKILL_BRANCH_1, SKILL_BRANCH_2,
- *     and COMPARE, and prints the lines skill=, max_turns=,
+ *     COMPARE, and PLANTED_FAULTS, and prints the lines skill=, max_turns=,
  *     compare=<the comparison's agent, LLM, provider, and effort as JSON>,
  *     suites=<test suite commands as JSON>, and matrix=<sessions as JSON>,
  *     for GITHUB_OUTPUT. Fails on a skill with no SKILL.md, a file outside
  *     the repository or missing, a runs input or compare input with an
  *     unknown agent, a missing LLM or one that is not one word, an unknown
  *     effort, or more than three parts, a skill branch that is not a plain
- *     branch name, and on a tests workflow with no node suite command.
+ *     branch name, and on a tests workflow with no node suite command. With
+ *     PLANTED_FAULTS "true", also fails when FILES is not the planted fault
+ *     list's one file, or when the list no longer fits that file.
  *   benchmark.js --prompt OUT
  *     Prints the session prompt for SKILL and FILES, with OUT as its output
  *     folder. With SKILL_BRANCH set, it first copies the skill's folder from
@@ -67,6 +72,7 @@ const path = require('path');
 const { CannotRun } = require('./sprint-plan.js');
 const { EFFORTS, TURN_CAP, agentRow, agentsFor, readSessionStats, mainModel, capText } = require('./sprint-controller.js');
 const { FAILED_LINE } = require('./refactor-cost.js');
+const plantedFaults = require('./planted-faults.js');
 
 const ROOT = path.join(__dirname, '..');
 const TEMPLATES = path.join(ROOT, '.github', 'benchmark');
@@ -161,6 +167,11 @@ function plan(env) {
   for (const file of files) {
     const full = path.resolve(ROOT, file);
     if (!full.startsWith(ROOT + path.sep) || !fs.existsSync(full)) throw new CannotRun(`no file ${JSON.stringify(file)} in the repository`);
+  }
+  if (env.PLANTED_FAULTS === 'true') {
+    const list = plantedFaults.readList(path.join(ROOT, plantedFaults.LIST));
+    if (files.length !== 1 || files[0] !== list.file) throw new CannotRun(`planted faults run on ${list.file} alone`);
+    plantedFaults.plantedText(list, fs.readFileSync(path.join(ROOT, list.file), 'utf8'));
   }
   const runs = RUNS_INPUTS.map((name) => runsInput(name, env[name], env[name.replace('RUNS', 'SKILL_BRANCH')]));
   const sessions = runs.flatMap((run) => Array(RUNS_EACH).fill(run)).map((run, i) => ({ index: i + 1, ...run }));
@@ -347,6 +358,7 @@ function sessionFigures({ meta, path: p }) {
   const failing = failingSuites(p ? readJson(path.join(p, 'suites.json')) : null);
   return {
     meta, stats, ...findingsOf(output), readable: findingsReadable(output),
+    planted: p ? readJson(path.join(p, 'planted.json')) : null,
     steps, failing, followed: steps && !steps.length, passing: failing && !failing.length,
     model: sessionModel(stats, meta), tableRow: agentRow('coding', meta.agent),
   };
@@ -426,7 +438,7 @@ const suitesText = (failing) => (failing === null ? 'unread' : failing.length ? 
 
 // The benefit table: whether each combination's sessions followed the skill
 // and left every suite passing, then, given the pool's tally, its findings.
-function benefitSection(rows, groups, tally) {
+function benefitSection(rows, groups, tally, plantedRows) {
   const processRows = [['Sessions that followed the skill', 'followed'], ['Sessions with every suite passing', 'passing']]
     .map(([label, key]) => [label, ...groups.map((g) => sessionsText(g.rows.map((r) => r[key])))]);
   const notes = ['A session followed the skill when its output file lists no step it did not follow; the session prompt asks for the list. The suites ran on each session\'s changes after the session ended.'];
@@ -451,7 +463,25 @@ function benefitSection(rows, groups, tally) {
     }
     notes.push('Every table covers every session.', 'One LLM matched the findings by their text, with no tools, so each count is a judgement.');
   }
-  return ['## Benefit', '', ...markdownTable(['', ...groups.map((g) => g.name)], [...processRows, ...found]), '', ...notes, ''];
+  return ['## Benefit', '', ...markdownTable(['', ...groups.map((g) => g.name)], [...processRows, ...plantedRows, ...found]), '', ...notes, ''];
+}
+
+// The planted faults' part of the report: the benefit table's two rows, and a
+// section with one row for each fault and each correct passage. Both are empty
+// for a benchmark with no score, and a session with no score reads as unread.
+function plantedParts(rows, groups) {
+  const scored = rows.find((r) => r.planted);
+  if (!scored) return { benefit: [], section: [] };
+  const parts = [
+    { label: 'Planted faults fixed', list: 'faults', field: 'fixed', kind: (e) => e.kind },
+    { label: 'Correct passages kept', list: 'correct', field: 'kept', kind: () => 'correct passage' },
+  ];
+  const benefit = parts.map(({ label, list, field }) => [`${label}, average per session`,
+    ...groups.map((g) => benefitText(g.rows.map((r) => (r.planted ? r.planted[list].filter((e) => e[field]).length : null)), scored.planted[list].length))]);
+  const entries = parts.flatMap(({ list, field, kind }) => scored.planted[list].map((entry, i) => [entry.id, kind(entry),
+    ...groups.map((g) => sessionsText(g.rows.map((r) => (r.planted ? r.planted[list][i][field] : null))))]));
+  return { benefit, section: ['## Planted faults', '', ...markdownTable(['Name', 'Kind', ...groups.map((g) => g.name)], entries), '',
+    'A cell holds how many sessions fixed the planted fault, or kept the correct passage. A script reads both from the file each session left, so no LLM judges them.', ''] };
 }
 
 // Whether the pool holds as many findings for a session, in each group the
@@ -525,6 +555,7 @@ function figures(sessions, reply) {
   const groups = combinations(rows);
   const findings = reply === undefined ? null : readPool(reply, rows);
   const tally = findings && tallyOf(findings);
+  const planted = plantedParts(rows, groups);
   const cost = markdownTable(['', ...groups.map((g) => g.name)], [
     ['Time, average per session', 'time', (r) => seconds(r.stats)],
     ['Cost at list prices, average per session', 'cost', (r) => r.stats.cost],
@@ -535,7 +566,7 @@ function figures(sessions, reply) {
     orUnread(stats.cost, MEASURES.cost.text), orUnread(a, (v) => `${v} / ${b}`),
     number(newInput(stats)), number(stats.output), number(stats.cache_read), suitesText(failing), followedText(steps),
   ]);
-  return ['## Cost', '', ...cost, '', ...benefitSection(rows, groups, tally), '## Sessions', '', ...markdownTable(['Session', 'Agent', 'LLM', 'Provider', 'Effort', 'Subagent effort', 'Skill', 'Time', 'Turns', 'Cost',
+  return ['## Cost', '', ...cost, '', ...benefitSection(rows, groups, tally, planted.benefit), ...planted.section, '## Sessions', '', ...markdownTable(['Session', 'Agent', 'LLM', 'Provider', 'Effort', 'Subagent effort', 'Skill', 'Time', 'Turns', 'Cost',
     'Reported A / B findings', 'New input tokens', 'Output tokens', 'Cache read', 'Failing suites', 'Followed the skill'], sessionRows), '', ...(findings ? poolSections(rows, findings, tally) : [])].join('\n');
 }
 
