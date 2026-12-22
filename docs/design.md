@@ -32,7 +32,7 @@ Four platforms run the product: the Chrome extension, the Claude Code plugin, Go
 
 No tool checks directly that the core and the write-back read no source. The Sheets and plugin suites run the core in Node with no page, so a page call in the core fails them only where a test reaches it. The extension has no build step and no import statements: its content scripts share one scope, loaded in the order the manifest lists, so nothing stops one file from calling another. A reviewer checks that rule in the code no test reaches.
 
-The extension's core folder holds the shared library files: the core and the write-back, which the extension, Sheets, and the plugin run. The settings contract sits outside it, in the extension's constants file. The library folder's names predate the groups: it holds adapter and support code and the lens metrics side by side.
+The extension's core folder holds the shared library files: the core, the write-back, and the reader that divides delimited text into fields. The settings contract sits outside it, in the extension's constants file. The library folder's names predate the groups: it holds adapter and support code and the lens metrics side by side.
 
 ## How the code is shared
 

@@ -8,9 +8,8 @@
  *   claude-code-plugin/hooks/library.js  the plugin library, the shared code
  *                                        the plugin's hooks module imports
  *
- * Apps Script takes the library as one pasted file, and the rounding code,
- * the number reader, the classification ladder, and the table step live
- * once, in the extension's library. For the Sheets library this script
+ * Apps Script takes the library as one pasted file, and the shared code
+ * lives once, in the extension's core folder. For the Sheets library this script
  * joins, in order, the license header, the shared library files in
  * LIBRARY_FILES, and the Sheets entry source. For the plugin library it
  * joins the same shared library files, the extension's settings contract,
@@ -46,6 +45,7 @@ const LIBRARY_FILES = [
   'chrome-extension/core/identifiers.js',
   'chrome-extension/core/ladder.js',
   'chrome-extension/core/table.js',
+  'chrome-extension/core/delimited.js',
 ];
 const BUILD_COMMAND = 'node scripts/build-sheets.js';
 
@@ -88,7 +88,7 @@ function buildPluginLibrary() {
   return [
     notice(sources),
     ...sources.map(section),
-    'export { classifyCell, tablePatches, applyPatches, DR_DEFAULTS };\n',
+    'export { classifyCell, tablePatches, applyPatches, readDelimitedText, DR_DEFAULTS };\n',
   ].join('\n');
 }
 
