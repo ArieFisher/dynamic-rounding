@@ -1803,8 +1803,10 @@ function classifyCell(input, options) {
  *   classification  the ladder's classification (classifyCell)
  *   columnIndex     the cell's grid column
  * A cell from delimited text also carries rowIndex and
- * delimited: { delimiter, isQuoted }. The step copies every other field
- * through untouched, so a caller can carry its own per-cell data beside them.
+ * delimited: { delimiter, isQuoted }, and its text's cells come row by row,
+ * each row left to right with no field left out. The step copies every other
+ * field through untouched, so a caller can carry its own per-cell data beside
+ * them.
  */
 
 // True when a classification holds an ambiguous date stretch, which only the
@@ -1933,13 +1935,13 @@ function applyPatches(text, patches) {
 
 /**
  * Delimited text: rows of fields, one row to a line, with one delimiter, a
- * comma or a tab, between fields. This file divides a text into fields, reads
- * nothing inside one: the caller lists the fields as cells for the
- * classification ladder, and fitDelimitedPatches fits the table step's patches
+ * comma or a tab, between fields. readDelimitedText divides a text into fields
+ * and reads nothing inside one: the caller lists the fields as cells for the
+ * classification ladder. fitDelimitedPatches then fits the table step's patches
  * to the delimiter.
  *
- * Every read runs in time linear in the text's length and stops at the first
- * uneven row, so a caller can try any text.
+ * Every read of a text into fields runs in time linear in the text's length and
+ * stops at the first uneven row, so a caller can try any text.
  */
 
 /**
@@ -2017,116 +2019,69 @@ function isFieldEnd(text, position, delimiter) {
 }
 
 /**
- * The table step's patches with the delimited-text rules applied. A cell
- * without a delimited field keeps its patches unchanged. A cell from delimited
- * text carries { delimiter, isQuoted } and its rowIndex; tabWidth comes from
- * the settings, or 8 when settings holds none.
+ * The table step's patched cells with the delimited-text rules applied. A cell
+ * with no delimited field passes through unchanged. The cells of a delimited
+ * text arrive row by row, each row left to right with no field left out.
+ * The tab width is settings.tabWidth, or 8 when the settings hold none.
  */
 function fitDelimitedPatches(patchedCells, settings) {
-  const tabWidth = settings && Number.isFinite(settings.tabWidth) && settings.tabWidth > 0
-    ? settings.tabWidth : 8;
-  const marks = numberFormat();
-  let fittedCells = null;
-  const tsvRows = new Map();
-  patchedCells.forEach((cell, index) => {
-    const delimited = cell.classifiedCell.delimited;
-    if (!delimited) return;
-    if (!fittedCells) fittedCells = patchedCells.slice();
-    if (delimited.delimiter === ',') {
-      fittedCells[index] = fitCsvCell(cell, marks);
-    } else if (delimited.delimiter === '\t') {
-      const rowIndex = cell.classifiedCell.rowIndex;
-      if (!tsvRows.has(rowIndex)) tsvRows.set(rowIndex, []);
-      tsvRows.get(rowIndex).push(index);
+  const tabWidth = settings.tabWidth || 8;
+  let column = 0;
+  return patchedCells.map((patchedCell, i) => {
+    const { delimited, rowIndex } = patchedCell.classifiedCell;
+    if (!delimited) return patchedCell;
+    // CSV: an unquoted field's numbers take no group marks; a quoted field keeps them.
+    if (delimited.delimiter === ',') return delimited.isQuoted ? patchedCell : withoutNumberGroupMarks(patchedCell);
+    const next = patchedCells[i + 1];
+    if (!next || next.classifiedCell.rowIndex !== rowIndex) {
+      // No column follows a row's last field, so it takes no spaces.
+      column = 0;
+      return patchedCell;
     }
+    const fitted = fitTsvField(patchedCell, column, tabWidth);
+    column = fitted.nextColumn;
+    return fitted.patchedCell;
   });
-  if (!fittedCells) return patchedCells;
-  for (const indices of tsvRows.values()) {
-    indices.sort((a, b) => patchedCells[a].classifiedCell.columnIndex
-      - patchedCells[b].classifiedCell.columnIndex);
-    fitTsvRow(indices, patchedCells, fittedCells, tabWidth, marks);
-  }
-  return fittedCells;
 }
 
-// CSV: an unquoted field's numbers take no group marks; a quoted field keeps them.
-function fitCsvCell({ classifiedCell, patches }, marks) {
-  if (classifiedCell.delimited.isQuoted) return { classifiedCell, patches };
-  return { classifiedCell, patches: withoutNumberGroupMarks(classifiedCell, patches, marks) };
-}
-
-function withoutNumberGroupMarks(classifiedCell, patches, marks) {
+function withoutNumberGroupMarks({ classifiedCell, patches }) {
   const numberStarts = new Set(classifiedCell.classification.stretches
     .filter((stretch) => stretch.kind === 'number')
     .map((stretch) => stretch.start));
-  return patches.flatMap((patch) => {
+  return { classifiedCell, patches: patches.flatMap((patch) => {
     if (!numberStarts.has(patch.index)) return [patch];
-    const newNum = withoutGroupMarks(patch.newNum, marks);
+    const newNum = withoutGroupMarks(patch.newNum);
     return newNum === patch.numStr ? [] : [{ ...patch, newNum }];
-  });
+  }) };
 }
 
-// TSV: a shorter field gains spaces to keep its original length, and a longer
-// field drops group marks when they would move the next column. The last
-// field of a row takes no spaces because no column follows it.
-function fitTsvRow(indices, patchedCells, fittedCells, tabWidth, marks) {
-  let column = 0;
-  indices.forEach((index, position) => {
-    if (position === indices.length - 1) return;
-    const { classifiedCell, patches } = patchedCells[index];
-    const { text } = classifiedCell;
-    const quoted = classifiedCell.delimited.isQuoted;
-    const originalNext = advanceAfterField(column, text, quoted, false, tabWidth);
-    if (patches.length === 0) {
-      column = originalNext;
-      return;
-    }
-    let fitted = patches;
-    let written = applyPatches(text, patches);
-    let nextColumn = advanceAfterField(column, written, quoted, false, tabWidth);
-    if (nextColumn > originalNext) {
-      fitted = withoutNumberGroupMarks(classifiedCell, patches, marks);
-      written = applyPatches(text, fitted);
-      nextColumn = advanceAfterField(column, written, quoted, false, tabWidth);
-    }
-    let padding = 0;
-    const basePadding = Math.max(0, text.length - written.length);
-    if (basePadding > 0) {
-      const withBase = written + ' '.repeat(basePadding);
-      const baseNext = advanceAfterField(column, withBase, quoted, false, tabWidth);
-      if (baseNext === originalNext) padding = basePadding;
-      else if (baseNext < originalNext) {
-        padding = basePadding
-          + spacesToReachNext(column, withBase, quoted, originalNext, tabWidth);
-      } else if (nextColumn < originalNext) {
-        padding = spacesToReachNext(column, written, quoted, originalNext, tabWidth);
-      }
-    } else if (nextColumn < originalNext) {
-      padding = spacesToReachNext(column, written, quoted, originalNext, tabWidth);
-    }
-    if (padding > 0) {
-      written += ' '.repeat(padding);
-      fitted = fitted.concat({ index: text.length, numStr: '', newNum: ' '.repeat(padding) });
-      nextColumn = advanceAfterField(column, written, quoted, false, tabWidth);
-    }
-    fittedCells[index] = { classifiedCell, patches: fitted };
-    column = nextColumn;
-  });
-}
+// TSV: a longer field drops its numbers' group marks when they would move the
+// next column. A shorter field gains spaces to keep its original length, unless
+// that length would move the next column, and then any more spaces the next
+// column needs to start where it did. Returns the fitted cell and the column
+// the next field starts at.
+function fitTsvField(patchedCell, column, tabWidth) {
+  const { classifiedCell, patches } = patchedCell;
+  const { text, delimited } = classifiedCell;
+  const quote = delimited.isQuoted ? '"' : '';
+  const endColumn = (fieldText) => advanceColumns(column, quote + fieldText + quote, tabWidth);
+  const nextColumn = (fieldText) => nextTabStop(endColumn(fieldText), tabWidth);
+  const originalNext = nextColumn(text);
+  if (patches.length === 0) return { patchedCell, nextColumn: originalNext };
 
-// The spaces after a field that bring its next column to targetNext. A tab
-// after the field reaches targetNext once the field ends between targetNext
-// minus tabWidth and targetNext.
-function spacesToReachNext(column, text, quoted, targetNext, tabWidth) {
-  const endColumn = advanceColumns(column, quoted ? '"' + text + '"' : text, tabWidth);
-  return Math.max(0, targetNext - tabWidth - endColumn);
-}
-
-// The column after a field, with its quotes, its own tabs, and the delimiter
-// tab that follows it when a column follows.
-function advanceAfterField(column, text, quoted, isLast, tabWidth) {
-  const at = advanceColumns(column, quoted ? '"' + text + '"' : text, tabWidth);
-  return isLast ? at : nextTabStop(at, tabWidth);
+  let fitted = patches;
+  let written = applyPatches(text, fitted);
+  if (nextColumn(written) > originalNext) {
+    fitted = withoutNumberGroupMarks(patchedCell).patches;
+    written = applyPatches(text, fitted);
+  }
+  let spaces = ' '.repeat(Math.max(0, text.length - written.length));
+  if (nextColumn(written + spaces) > originalNext) spaces = '';
+  // The tab after the field reaches originalNext once the field ends within
+  // one tab width of it.
+  spaces += ' '.repeat(Math.max(0, originalNext - tabWidth - endColumn(written + spaces)));
+  if (spaces) fitted = fitted.concat({ index: text.length, numStr: '', newNum: spaces });
+  return { patchedCell: { classifiedCell, patches: fitted }, nextColumn: nextColumn(written + spaces) };
 }
 
 // One column per character, except a tab advances to the next tab stop and a

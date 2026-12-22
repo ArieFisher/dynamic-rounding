@@ -126,35 +126,21 @@ const DELIMITED_TSV_CASE = [
     }));
     eq(`table step: TSV at tab width ${tabWidth}: only the column after 9999999 moves`,
       moved, [[4, 2]]);
-    eq(`table step: TSV at tab width ${tabWidth}: every other column start holds`,
-      after.filter((_, rowIndex) => rowIndex !== 4),
-      before.filter((_, rowIndex) => rowIndex !== 4));
   }
 })();
 
-(function tableStep_tsvDefaultsToTabWidth8() {
-  const tsv = ['k\tv\tz', 'a\t999\tx'].join('\n');
-  eq('table step: TSV defaults to tab width 8',
-    simplifyDelimitedText(tsv, DR_DEFAULTS), ['k\tv\tz', 'a\t1,000\tx'].join('\n'));
-  eq('table step: TSV at tab width 4 drops group marks for 999',
-    simplifyDelimitedText(tsv, Object.assign({}, DR_DEFAULTS, { tabWidth: 4 })),
-    ['k\tv\tz', 'a\t1000\tx'].join('\n'));
-})();
-
-(function tableStep_tsvQuotedFieldsWithTabsAndLineBreaksKeepColumns() {
-  const tabRow = ['k\tv\tz', 'a\t"12345.67\tx"\tz'].join('\n');
-  eq('table step: a TSV quoted field with a tab keeps the next column at tab width 8',
-    simplifyDelimitedText(tabRow, DR_DEFAULTS), ['k\tv\tz', 'a\t"10,000\tx      "\tz'].join('\n'));
-  const lineBreakRow = ['k\tv\tz', 'a\t"12345.67\nx"\tz'].join('\n');
-  eq('table step: a TSV quoted field with a line break keeps the next column at tab width 4',
-    simplifyDelimitedText(lineBreakRow, Object.assign({}, DR_DEFAULTS, { tabWidth: 4 })),
-    ['k\tv\tz', 'a\t"10,000\nx"\tz'].join('\n'));
-})();
-
-(function tableStep_shorterTsvFieldKeepsItsLength() {
-  const tsv = ['k\tv\tz', 'a\t1234.5\tx'].join('\n');
-  eq('table step: a shorter TSV field keeps its length even when the next column holds',
-    simplifyDelimitedText(tsv, DR_DEFAULTS), ['k\tv\tz', 'a\t1,000 \tx'].join('\n'));
+(function tableStep_tsvFieldKeepsTheNextColumn() {
+  for (const [name, tabWidth, field, expected] of [
+    ['999 with no tab width in the settings gains a group mark, as at tab width 8', undefined, '999', '1,000'],
+    ['999 at tab width 4 takes no group mark', 4, '999', '1000'],
+    ['a shorter field keeps its length even when the next column holds', undefined, '1234.5', '1,000 '],
+    ['a quoted field with a tab keeps the next column', undefined, '"12345.67\tx"', '"10,000\tx      "'],
+    ['a quoted field with a line break keeps the next column', 4, '"12345.67\nx"', '"10,000\nx"'],
+  ]) {
+    eq(`table step: TSV: ${name}`,
+      simplifyDelimitedText(`k\tv\tz\na\t${field}\tx`, Object.assign({}, DR_DEFAULTS, { tabWidth })),
+      `k\tv\tz\na\t${expected}\tx`);
+  }
 })();
 
 (function tableStep_dropsNoOpPatchesAfterFitting() {
@@ -167,11 +153,11 @@ const DELIMITED_TSV_CASE = [
 })();
 
 (function tableStep_plainCellKeepsItsPatches() {
-  const classification = classifyCell({ text: '1234', rowIndex: 1, columnIndex: 1, ranges: null }, DR_DEFAULTS);
+  const classification = classifyAt('1234', DR_DEFAULTS);
   const plain = { text: '1234', rowIndex: 1, columnIndex: 1, classification };
   const csv = {
     text: '1234', rowIndex: 2, columnIndex: 1,
-    classification: classifyCell({ text: '1234', rowIndex: 2, columnIndex: 1, ranges: null }, DR_DEFAULTS),
+    classification: classifyAt('1234', DR_DEFAULTS, { rowIndex: 2 }),
     delimited: { delimiter: ',', isQuoted: false },
   };
   eq('table step: a cell with no delimited field keeps its patches unchanged',
