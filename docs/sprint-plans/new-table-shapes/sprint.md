@@ -32,7 +32,7 @@ The reader's rules, each checked on a prototype:
 | Text | Result |
 | --- | --- |
 | rows ending in a line feed, or in a carriage return and a line feed | the line end belongs to no field |
-| a line break, or blank lines, at the end of the text | no extra row |
+| blank lines before the first row or after the last | no extra row |
 | `a,"1,234"` | the quoted field is `1,234` |
 | `a,"say ""9"""` | a doubled quote does not close the field |
 | a line break inside quotes | part of the field |
