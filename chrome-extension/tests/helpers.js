@@ -3344,7 +3344,8 @@ function rwBuildLabelledGrid() {
  * inside the window, in due order. page.advanceBusy(ms) stands for a page that
  * never pauses: the queued records arrive before any timer runs, and a timer
  * they schedule waits for the next call. page.passes() counts the settle waits
- * that ran: timers an observer callback scheduled.
+ * that ended, each one a re-apply pass or a pending table's re-test: timers an
+ * observer callback scheduled.
  */
 function withRewritePage(fn) {
   const saved = {

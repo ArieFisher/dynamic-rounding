@@ -130,10 +130,8 @@ function restartSettleWait(key, waits, action) {
   const previous = waits.get(key);
   const burstStartMs = previous ? previous.burstStartMs : now;
   const untilLongest = burstStartMs + DR_DETECTION_SETTINGS.settleMaxWaitMs - now;
-  if (previous) {
-    if (untilLongest <= 0) return;
-    clearTimeout(previous.id);
-  }
+  if (untilLongest <= 0) return;
+  if (previous) clearTimeout(previous.id);
   const wait = Math.min(DR_DETECTION_SETTINGS.settleDelayMs, untilLongest);
   const id = setTimeout(() => {
     waits.delete(key);
