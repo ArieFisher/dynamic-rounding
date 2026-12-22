@@ -333,6 +333,7 @@ function replanBranch(slug, planVersion) {
 }
 
 const retroBranch = (slug) => `docs/${slug}-sprint-log`;
+const isRetroBranch = (name) => new RegExp(`^${retroBranch('.+')}$`).test(name);
 
 // A sprint folder merged before the kebab-case check can hold any character.
 function readReplanBranch(name, slug) {
@@ -453,5 +454,5 @@ if (require.main === module) {
 
 module.exports = {
   ROOT, ID, CannotRun, git, parseSprint, checkSprint, dependencyGraph, branchPrefixes, prefixesAt,
-  readSprintFolders, taskBranch, replanBranch, retroBranch, readReplanBranch, readTaskBranch, holdsLog,
+  readSprintFolders, taskBranch, replanBranch, retroBranch, isRetroBranch, readReplanBranch, readTaskBranch, holdsLog,
 };

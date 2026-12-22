@@ -860,13 +860,17 @@ reads the sprint's state writes the halt's cause into it.
 After it adds the sprint-complete label, the pass that completes the sprint
 starts the retrospective session: a sprint session in retro mode, on the
 agent table's planning row, that writes the sprint's log into its
-sprint.md. Its run counts as no try and no replan.
+sprint.md. Its run counts as no try and no replan. Its pull request opens
+once no pass reads its sprint, so every pass, with or without an active
+sprint, moves each open sprint log pull request with no failed check toward
+its merge.
 
 Usage, from a checkout of main with full history, with GH_TOKEN and
 GITHUB_REPOSITORY set:
   sprint-controller.js
     One controller pass. SPRINT_APP_SLUG must hold the sprint App's slug,
-    the account a no-change result or a usage-limit halt must come from.
+    the account a no-change result, a usage-limit halt, or a sprint log
+    pull request must come from.
   sprint-controller.js --active [TIME]
     Prints the slugs of the sprints active at TIME, an ISO 8601 time, or
     now, on one line.

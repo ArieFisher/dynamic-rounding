@@ -17,7 +17,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 
-const { checkSprint, branchPrefixes, taskBranch, readTaskBranch, replanBranch, readReplanBranch, retroBranch, holdsLog } = require('./sprint-plan.js');
+const { checkSprint, branchPrefixes, taskBranch, readTaskBranch, replanBranch, readReplanBranch, retroBranch, isRetroBranch, holdsLog } = require('./sprint-plan.js');
 
 const SCRIPT = path.join(__dirname, 'sprint-plan.js');
 const PREFIXES = ['feature', 'fix', 'chore', 'refactor', 'plan', 'docs'];
@@ -214,8 +214,15 @@ for (const [name, branch, expected] of REPLAN_CASES) expectEqualPlain(name, read
 expectEqualPlain('slug a.b, branch plan/aXb-v2: null', readReplanBranch('plan/aXb-v2', 'a.b'), null);
 expectEqualPlain('slug a.b, branch plan/a.b-v2: version', readReplanBranch('plan/a.b-v2', 'a.b'), 2);
 
-// ## Retrospective branch name
+// ## Retrospective branch names
 expectEqualPlain('sprint s: docs/s-sprint-log', retroBranch('s'), 'docs/s-sprint-log');
+const RETRO_CASES = [
+  ['written retrospective branch: true', retroBranch('a-b'), true],
+  ['no slug: false', 'docs/-sprint-log', false],
+  ['text after the name: false', 'docs/s-sprint-log-2', false],
+  ['another prefix: false', 'feature/docs/s-sprint-log', false],
+];
+for (const [name, branch, expected] of RETRO_CASES) expectEqualPlain(name, isRetroBranch(branch), expected);
 
 // ## A sprint.md that holds a sprint log
 const LOG_CASES = [

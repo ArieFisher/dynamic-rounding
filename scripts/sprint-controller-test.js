@@ -19,7 +19,7 @@ const os = require('os');
 const path = require('path');
 
 const {
-  decide, act, DASHBOARD_FILLS, elapsedText, pullOf, halt, activeSprints, sprintIssue, readHalts, checkNewSprint, manualTests, parseRunTitle, mergedSince, readOpen,
+  decide, act, DASHBOARD_FILLS, elapsedText, pullOf, halt, activeSprints, sprintIssue, readHalts, checkNewSprint, manualTests, parseRunTitle, mergedSince, readOpen, pass,
   noChangeLine, parseNoChange, readNoChange, postNoChange, planChangeAction, sessionRuns, recentRunTries, planChangeTasks, retroContext, fiveHourReset, usageLimitBody, readUsageLimit, sessionLine, PageFull, CAPS, AGENTS, AGENT_TABLE,
 } = require('./sprint-controller.js');
 
@@ -1602,6 +1602,7 @@ function workflowInputs(file) {
     commitOn('no-sprint', 'main', []);
     commitOn('plan-pull', 'main', ['four'], 'plan: four (#5)');
     process.chdir(dir);
+    console.log = () => {};
     console.error = () => {};
     const NEW_SPRINT_CASES = [
       ['new sprint while one is active: fails', 'add-two', [], 1],
@@ -1624,12 +1625,50 @@ function workflowInputs(file) {
     for (const [name, issuesNow, at, expected] of ACTIVE_CASES) {
       expectEqual(name, (await activeSprints(fakeGitHub({ [issues]: issuesNow }), 'main', at)).map((f) => f.slug), expected);
     }
+    // ## Open sprint log pull requests moved toward their merge
+    // Each row: the sprints whose dashboards hold the sprint-complete label,
+    // the pull request's fields that differ from an up-to-date sprint log the
+    // sprint App opened, with auto-merge on, the method GitHub rejects or
+    // null, the calls one pass writes, and its exit code. plan-pull is checked
+    // out, so sprints one and four are on HEAD, and a pass halts while both
+    // are active.
+    const LOG = 'docs/one-sprint-log';
+    const BEHIND = { mergeable_state: 'behind' };
+    const UPDATE = 'PUT pulls/1/update-branch';
+    const BOTH = ['one', 'four'];
+    const LOG_CASES = [
+      ['no active sprint, behind main with auto-merge on: branch updated', BOTH, BEHIND, null, [UPDATE], 0],
+      ['no active sprint, update rejected: exit 2', BOTH, BEHIND, 'put', [], 2],
+      ['halted pass, behind main with auto-merge on: branch updated', [], BEHIND, null, ['POST issues', 'POST issues/9/comments', UPDATE], 0],
+      ['halted pass, halt rejected: branch updated, exit 2', [], BEHIND, 'post', [UPDATE], 2],
+      ['up to date with auto-merge on: nothing written', BOTH, {}, null, [], 0],
+      ['up to date with auto-merge off: auto-merge turned on', BOTH, { auto_merge: null }, null, ['POST graphql'], 0],
+      ['able to merge with auto-merge off: merged', BOTH, { mergeable_state: 'clean', auto_merge: null }, null, ['PUT pulls/1/merge'], 0],
+      ['behind main with a failed check: nothing written', BOTH, { ...BEHIND, conclusion: 'failure' }, null, [], 0],
+      ['behind main, draft: nothing written', BOTH, { ...BEHIND, draft: true }, null, [], 0],
+      ['behind main, opened by a person: nothing written', BOTH, { ...BEHIND, user: { login: 'person' } }, null, [], 0],
+      ['behind main, from a fork: nothing written', BOTH, { ...BEHIND, head: head(LOG, 'outsider/r') }, null, [], 0],
+      ['behind main, on another branch: nothing written', BOTH, { ...BEHIND, head: head('docs/other', 'o/r') }, null, [], 0],
+    ];
+    git('checkout', '-q', 'plan-pull');
+    for (const [name, completed, { conclusion = 'success', ...fields }, rejected, writes, code] of LOG_CASES) {
+      const logPull = { number: 1, node_id: 'N1', user: { login: 'sprints[bot]' }, draft: false, auto_merge: {}, mergeable_state: 'blocked', head: head(LOG, 'o/r'), ...fields };
+      const passGh = fakeGitHub({
+        [issues]: completed.map((slug) => ({ title: `Sprint: ${slug}`, closed_at: null })),
+        issues: { number: 9 },
+        'pulls?state=open&per_page=100&page=1': [logPull],
+        'pulls/1': logPull,
+        [`commits/${logPull.head.sha}/check-runs?per_page=100&page=1`]: { check_runs: [{ conclusion }] },
+      });
+      if (rejected) passGh[rejected] = async () => { throw new Error('rejected'); };
+      const got = await pass(passGh, 'sprints');
+      expectEqual(`sprint log pull request, ${name}`, [passGh.calls.filter(([m]) => m !== 'GET').map(([m, p]) => `${m} ${p}`), got], [writes, code]);
+    }
     // ## No-change results posted
     // Each row: the sprint, the task, the plan version, the session's mode,
     // the files in its output folder, and the comment posted, nothing, or the
     // error. plan-pull is checked out, so the sprint four plan commit names #5
     // and the sprint one plan commit names none.
-    git('checkout', '-q', 'plan-pull');
     const NO_CHANGE = ['no-change.md'];
     const POSTED = ['POST issues/5/comments', 'No change: a v2\n\nThe goal already holds.\n'];
     const POST_CASES = [
@@ -1657,6 +1696,7 @@ function workflowInputs(file) {
       expectEqual(name, got, expected);
     }
   } finally {
+    console.log = log;
     console.error = error;
     process.chdir(__dirname);
     fs.rmSync(dir, { recursive: true, force: true });

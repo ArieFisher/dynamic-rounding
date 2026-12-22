@@ -95,13 +95,17 @@
  * After it adds the sprint-complete label, the pass that completes the sprint
  * starts the retrospective session: a sprint session in retro mode, on the
  * agent table's planning row, that writes the sprint's log into its
- * sprint.md. Its run counts as no try and no replan.
+ * sprint.md. Its run counts as no try and no replan. Its pull request opens
+ * once no pass reads its sprint, so every pass, with or without an active
+ * sprint, moves each open sprint log pull request with no failed check toward
+ * its merge.
  *
  * Usage, from a checkout of main with full history, with GH_TOKEN and
  * GITHUB_REPOSITORY set:
  *   sprint-controller.js
  *     One controller pass. SPRINT_APP_SLUG must hold the sprint App's slug,
- *     the account a no-change result or a usage-limit halt must come from.
+ *     the account a no-change result, a usage-limit halt, or a sprint log
+ *     pull request must come from.
  *   sprint-controller.js --active [TIME]
  *     Prints the slugs of the sprints active at TIME, an ISO 8601 time, or
  *     now, on one line.
@@ -476,6 +480,19 @@ function manualTests(body) {
 // Decisions. decide() reads a plain state object and returns the actions of
 // one pass, in order; it reads no network and no file.
 
+// The actions that move a pull request with nothing wrong toward its merge.
+// Auto-merge does not update a branch that falls behind main, and GitHub's
+// documentation offers auto-merge only on a pull request that cannot merge
+// yet, so one that can merge now merges directly.
+function advance(pull) {
+  if (pull.draft) return [];
+  if (pull.mergeableState === 'behind') return [{ kind: 'update', number: pull.number }];
+  if (pull.autoMerge) return [];
+  if (['clean', 'unstable'].includes(pull.mergeableState)) return [{ kind: 'merge', number: pull.number }];
+  if (pull.mergeableState === 'blocked') return [{ kind: 'auto-merge', number: pull.number, nodeId: pull.nodeId }];
+  return [];
+}
+
 // A halted pass ends no halt but a usage-limit halt past its reset. The
 // header comment holds when a pass writes the sprint dashboard. The sprint
 // ends when every task is done.
@@ -618,18 +635,6 @@ function planPass(s, caps, d, actions) {
     close(pull, comment);
   };
 
-  // Moves a pull request with nothing wrong toward its merge. Auto-merge
-  // does not update a branch that falls behind main, and GitHub's
-  // documentation offers auto-merge only on a pull request that cannot merge
-  // yet, so one that can merge now merges directly.
-  function advance(pull) {
-    if (pull.draft) return;
-    if (pull.mergeableState === 'behind') actions.push({ kind: 'update', number: pull.number });
-    else if (pull.autoMerge) return;
-    else if (['clean', 'unstable'].includes(pull.mergeableState)) actions.push({ kind: 'merge', number: pull.number });
-    else if (pull.mergeableState === 'blocked') actions.push({ kind: 'auto-merge', number: pull.number, nodeId: pull.nodeId });
-  }
-
   // 1. A replan answers every open plan-change issue at once. A replan pull
   // request that fails or conflicts closes, and a new replan runs. GitHub
   // closes the issues a replan answers about a second after it merges, so a
@@ -646,7 +651,7 @@ function planPass(s, caps, d, actions) {
     else if (pull.failed || pull.mergeableState === 'dirty') closeFailed(pull, 'A check failed or the replan conflicts with main, so a new replan runs.');
     else {
       replanOpen = true;
-      advance(pull);
+      actions.push(...advance(pull));
     }
   }
   if (replanPending && !replanRunning && !replanOpen && !replanMerged) {
@@ -691,7 +696,7 @@ function planPass(s, caps, d, actions) {
         planChange(task, `A check on the pull request of task ${task.id} failed again after a retry session. Its pull request was #${pull.number}.`);
       }
     } else {
-      advance(pull);
+      actions.push(...advance(pull));
     }
   }
 
@@ -903,27 +908,33 @@ async function mergedSince(gh, since) {
     .map((p) => ({ number: p.number, head: p.head.ref, body: p.body, labels: p.labels.map((l) => l.name), mergedAt: Date.parse(p.merged_at) }));
 }
 
+const listOpen = async (gh) => (await readPages(gh, 'pulls?state=open', 'open pull requests')).filter((p) => ownHead(gh, p));
+
+// One open pull request, with its merge state and whether a check failed.
+async function readPull(gh, number) {
+  const detail = await gh.get(`pulls/${number}`);
+  const checks = await readPages(gh, `commits/${detail.head.sha}/check-runs`, 'check runs on one commit', 'check_runs');
+  return {
+    number,
+    head: detail.head.ref,
+    created: Date.parse(detail.created_at),
+    nodeId: detail.node_id,
+    draft: detail.draft,
+    autoMerge: Boolean(detail.auto_merge),
+    mergeableState: detail.mergeable_state,
+    failed: checks.some((c) => ['failure', 'timed_out'].includes(c.conclusion)),
+  };
+}
+
 async function readOpen(gh, slug, ids) {
   const open = [];
-  for (const p of await readPages(gh, 'pulls?state=open', 'open pull requests')) {
+  for (const p of await listOpen(gh)) {
     const head = p.head.ref;
-    if (!ownHead(gh, p)) continue;
     if (!plan.readTaskBranch(head, slug, ids) && plan.readReplanBranch(head, slug) === null) {
       open.push({ number: p.number, head });
       continue;
     }
-    const detail = await gh.get(`pulls/${p.number}`);
-    const checks = await readPages(gh, `commits/${detail.head.sha}/check-runs`, 'check runs on one commit', 'check_runs');
-    open.push({
-      number: p.number,
-      head,
-      created: Date.parse(detail.created_at),
-      nodeId: detail.node_id,
-      draft: detail.draft,
-      autoMerge: Boolean(detail.auto_merge),
-      mergeableState: detail.mergeable_state,
-      failed: checks.some((c) => ['failure', 'timed_out'].includes(c.conclusion)),
-    });
+    open.push(await readPull(gh, p.number));
   }
   return open;
 }
@@ -1136,7 +1147,23 @@ async function openSprintIssue(gh, slug, body, labels) {
 async function pass(gh, appSlug) {
   if (!appSlug) throw new plan.CannotRun('SPRINT_APP_SLUG must be set');
   const active = await activeSprints(gh, 'HEAD');
-  if (!active.length) return 0;
+  const code = active.length ? await sprintPass(gh, active, appSlug) : 0;
+  return Math.max(code, await advanceLogs(gh, appSlug));
+}
+
+// Only a sprint log pull request the sprint App opened counts: a person can
+// give a branch the same form of name.
+async function advanceLogs(gh, appSlug) {
+  const actions = [];
+  for (const p of await listOpen(gh)) {
+    if (!plan.isRetroBranch(p.head.ref) || !byApp(p.user, appSlug)) continue;
+    const pull = await readPull(gh, p.number);
+    if (!pull.failed) actions.push(...advance(pull));
+  }
+  return actExit(gh, {}, actions);
+}
+
+async function sprintPass(gh, active, appSlug) {
   const slug = active[0].slug;
   let state;
   try {
@@ -1252,4 +1279,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { decide, act, DASHBOARD_FILLS, elapsedText, capText, readSessionStats, mainModel, agentRow, TURN_CAP, EFFORTS, pullOf, halt, activeSprints, sprintIssue, readHalts, checkNewSprint, manualTests, parseRunTitle, mergedSince, readOpen, noChangeLine, parseNoChange, readNoChange, postNoChange, planChangeAction, sessionRuns, recentRunTries, planChangeTasks, fiveHourReset, usageLimitBody, readUsageLimit, sessionLine, retroContext, PageFull, CAPS, AGENTS, AGENT_TABLE };
+module.exports = { decide, act, DASHBOARD_FILLS, elapsedText, capText, readSessionStats, mainModel, agentRow, TURN_CAP, EFFORTS, pullOf, halt, activeSprints, sprintIssue, readHalts, checkNewSprint, manualTests, parseRunTitle, mergedSince, readOpen, pass, noChangeLine, parseNoChange, readNoChange, postNoChange, planChangeAction, sessionRuns, recentRunTries, planChangeTasks, fiveHourReset, usageLimitBody, readUsageLimit, sessionLine, retroContext, PageFull, CAPS, AGENTS, AGENT_TABLE };
