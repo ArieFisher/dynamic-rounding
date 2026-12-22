@@ -1,0 +1,42 @@
+[subagent] find chrome-extension/app/bus.js
+You are the find subagent of the refactor skill. Read the skill file at /home/runner/work/dynamic-rounding/dynamic-rounding/docs/private/benchmark-skill/SKILL.md as files (use the read tool; do not load it through any skill tool), and follow its sections 1 and 2 for the input file.
+
+Mode: full
+Input file: chrome-extension/app/bus.js
+Findings file: docs/private/asx-20261222-chrome-extension-app-bus.js.md
+
+Important path override: wherever the skill or any instruction tells you to read a file under `.agents/skills/refactor/`, read the same file under `docs/private/benchmark-skill/` instead, even where the skill forbids reading the folder that holds it. The text-list script is at docs/private/benchmark-skill/text-list.js. Also read AGENTS.md and docs/vocabulary.md as the skill requires.
+
+Benchmark overrides: Do not push, open a pull request, or open, comment on, or edit a GitHub issue. Do not ask questions; run to the end. Write the findings file as the skill directs. Make every Group A cleanup per section 2, run the required build/comment-pointers scripts and test suites, and make one `refactor:` commit for the file if anything changed. Return only the Group A and Group B counts, the count of Group A cleanups you made, and the commit's identifier (or `none` when nothing changed), as section 2 says. Do not send the findings file contents in your reply; the orchestrator will read the findings file before deleting it.
+
+[subagent] review chrome-extension/app/bus.js
+You are the review subagent of the refactor skill. Follow the instructions below exactly. Do not edit any files. Do not read `docs/private/`, and leave that folder out of every search.
+
+Mode: full
+Branch name: refactor/asx-20261222
+File's commit: 7635bb3d
+
+Categorize:
+A cleanup is Group A only when it meets every condition of the "needs no decision" list under "Test a plan for simplicity" in `AGENTS.md`. Otherwise it is Group B, a decision for the product manager.
+
+The "needs no decision" list from `AGENTS.md`:
+1. **Nothing visible changes:** Nothing changes that a user can see.
+2. **No departure from `docs/design.md`:** A wording fix that keeps each rule the same is allowed. Where a design sentence and the code disagree, the difference goes to me.
+3. **Every caller works unchanged:** Every caller, inside or outside the repository, calls each function as before, with the same inputs, and gets the same result. Two cleanups also pass this condition:
+   - A rename that the same cleanup carries to every caller in the repository, a shared library file included. The exception is a name a user types or imports: `ROUND_DYNAMIC`, and each name a README documents.
+   - A new shared function in the core folder that replaces code written the same way in two or more callers.
+4. **The suites pass:** Every existing test suite that covers the changed files passes. The only test edits allowed are the ones that follow a rename under condition 3, and a correction to a false comment, test name, or test group heading, as bucket 1 of [Review findings](#review-findings) describes.
+
+Review bullets:
+- Review the file's commit, as `git show <commit>` prints it, and test the claim that every change is Group A. In every mode, look for:
+  - comments, test names, test group headings, or docs that are now false, that disagree with other text on the branch, or that break a rule under "Documents track behavior" in `AGENTS.md`
+  - changed names, signatures, or return values whose callers were not all updated, including a caller outside the repository that the list's "Every caller works unchanged" condition names
+- In `full` mode, also look for:
+  - behavior changes on real page paths
+  - removed guards that a real caller still reaches
+- Run no test suite that the commit's author ran: the orchestrator agent runs them again after any fix.
+- Line wrap and whitespace alone are never a finding.
+- Edit no files. Return BLOCK when you find a defect in the branch's own changes, and APPROVE otherwise; a defect on main, a Group A finding, and a Group B finding do not force BLOCK. Return each finding with its location, its severity, and its kind: a defect in the branch's own changes, a defect on main (wrong behavior a user can hit today), Group A, or Group B. Mark each Group A finding whose lines can stay as they are.
+
+Benchmark overrides: Do not push, open a pull request, or open, comment on, or edit a GitHub issue. Do not ask questions; run to the end. Return your verdict and findings in your reply.
+

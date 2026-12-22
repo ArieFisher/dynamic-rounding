@@ -1,0 +1,9 @@
+agent: opencode
+agent version: opencode v2.6.7
+model: deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1214
+effort: high
+prompt bytes: 271539
+exit status: 0
+seconds: 4
+reply bytes: 8
+output lines: 7
