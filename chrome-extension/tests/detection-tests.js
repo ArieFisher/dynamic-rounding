@@ -5441,20 +5441,37 @@ function columnsAfterPass(boxes, patch, columns) {
     readRows.size, DR_DETECTION_SETTINGS.gridSampleSize);
 })();
 
-(function geometryProbe_aBlockContainerOfFlexRowsWithNoValueTheExtensionCanRoundRegistersNothing() {
-  const grid = makeRowFirstGrid([
+(function geometryProbe_aBlockContainerOfFlexRowsRegistersOnlyWhenACellCanRound() {
+  const gridOf = (rows) => {
+    const grid = makeRowFirstGrid(rows);
+    grid.gridEl._display = 'block';
+    return grid;
+  };
+  const empty = gridOf([
     ['Depot', 'Parcels'],
     ['North', 'Empty'],
     ['South', 'None'],
     ['East', 'Idle'],
     ['West', 'Closed'],
   ]);
-  grid.gridEl._display = 'block';
+  const data = gridOf([
+    ['Depot', 'Parcels'],
+    ['North', '4,763,784'],
+    ['South', '2,894,503'],
+    ['East', '913,131'],
+    ['West', '1,723,208'],
+  ]);
   withRightClickSandbox((ctx) => {
-    attachToBody(grid.gridEl);
-    withElementDisplays(() => ctx.contextmenuHandler({ target: grid.cellAt(1, 1) }));
-    eq('geometry probe: a right-click in a block container of flex rows that hold no value the extension can round registers nothing',
-      ctx.model.getRegisteredTables().length, 0);
+    attachToBody(empty.gridEl);
+    attachToBody(data.gridEl);
+    withElementDisplays(() => {
+      ctx.contextmenuHandler({ target: empty.cellAt(1, 1) });
+      eq('geometry probe: a right-click in a block container of flex rows that hold no value the extension can round registers nothing',
+        ctx.model.getRegisteredTables().length, 0);
+      ctx.contextmenuHandler({ target: data.cellAt(1, 1) });
+      eq('geometry probe: a right-click in a block container of flex rows with a value the extension can round registers the table',
+        ctx.model.hasTable(data.gridEl) && ctx.model.getActiveTable() === data.gridEl, true);
+    });
   });
 })();
 
