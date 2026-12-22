@@ -23,6 +23,7 @@ const DR_NUMBER = {
 
   // reader.js
   numberFormat,
+  withoutGroupMarks,
   groupShapePattern,
   isNumberShape,
   toNumber,
