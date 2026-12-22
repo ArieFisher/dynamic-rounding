@@ -8,9 +8,8 @@
  *   claude-code-plugin/hooks/library.js  the plugin library, the shared code
  *                                        the plugin's hooks module imports
  *
- * Apps Script takes the library as one pasted file, and the rounding code,
- * the number reader, the classification ladder, and the table step live
- * once, in the extension's library. For the Sheets library this script
+ * Apps Script takes the library as one pasted file, and the shared code
+ * lives once, in the extension's core folder. For the Sheets library this script
  * joins, in order, the license header, the shared library files in
  * LIBRARY_FILES, and the Sheets entry source. For the plugin library it
  * joins the same shared library files, the extension's settings contract,
