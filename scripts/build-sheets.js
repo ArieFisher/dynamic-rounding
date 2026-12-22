@@ -46,6 +46,7 @@ const LIBRARY_FILES = [
   'chrome-extension/core/identifiers.js',
   'chrome-extension/core/ladder.js',
   'chrome-extension/core/table.js',
+  'chrome-extension/core/delimited.js',
 ];
 const BUILD_COMMAND = 'node scripts/build-sheets.js';
 
@@ -88,7 +89,7 @@ function buildPluginLibrary() {
   return [
     notice(sources),
     ...sources.map(section),
-    'export { classifyCell, tablePatches, applyPatches, DR_DEFAULTS };\n',
+    'export { classifyCell, tablePatches, applyPatches, readDelimitedText, DR_DEFAULTS };\n',
   ].join('\n');
 }
 
