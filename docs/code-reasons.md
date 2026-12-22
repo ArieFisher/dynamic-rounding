@@ -401,14 +401,16 @@ leg: in two runs on 2026-12-11, at a limit of 120, the main session took
 read for this. The main model is the provider and LLM the run command
 passed. The tokens and cost come from opencode's usage statistics for the
 day, which on a runner set up for one session hold that session alone, read
-in opencode 2.5.1's command help on 2026-12-15. A run on 2026-12-15 held
+in opencode 2.5.1's command help on 2026-12-15. opencode counts reasoning
+apart from output and Claude Code counts it in output, so the command adds
+the two. A run on 2026-12-15 held
 the tokens in a nested object and the cost at the top level; a shape the
 command does not match leaves its figures null. The command reads them
 before a diagnosis reply runs, so they leave the reply out. They come from
 a local database, so the command waits at most 30 seconds for them
 (estimate), and at the cap the figures are null.
-The command also writes the session's text and tool calls of its main
-thread, one line each, the tool's input cut at 300 characters, to
+The command also writes the reasoning, text, and tool calls of the session's
+main thread, the tool's input cut at 300 characters, to
 session-output.txt, which the diagnosis prompt step reads, so each agent's
 output format is read here alone.
 ~~~
@@ -433,10 +435,11 @@ the agent's raw output, and, for a failed try, problem.txt with the reason.
 Exits 0 when a try gives a RESULT, and 1 when none does.
 
 The check matters because an agent can exit 0 on a reply that is no answer:
-in benchmark run 51162514527 the whole reply was " toxic.", after the LLM
-ended two steps with 1 output token each. The next try can work, since the
-same LLM answered a prompt of about that length in run 51141840887. 3 tries,
-and 15 minutes for each, are estimates: that comparison took 4 minutes.
+in benchmark run 51162514527 the whole reply was " toxic.". The comment on
+the opencode setup in scripts/agent-session.sh holds what removed that one.
+The tries guard against a cause not found yet, and each failed one keeps
+its evidence. 3 tries, and 15 minutes for each, are estimates: the
+comparison of run 51141840887 took 4 minutes.
 ~~~
 
 ## `scripts/benchmark.js`

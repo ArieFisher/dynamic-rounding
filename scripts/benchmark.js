@@ -78,7 +78,7 @@ const fs = require('fs');
 const childProcess = require('child_process');
 const path = require('path');
 const { CannotRun } = require('./sprint-plan.js');
-const { UNREAD_LOG } = require('./subagent-log.js');
+const { UNREAD_LOG, REASONING } = require('./subagent-log.js');
 const { EFFORTS, TURN_CAP, agentRow, agentsFor, readSessionStats, mainModel, capText } = require('./sprint-controller.js');
 const { FAILED_LINE } = require('./refactor-cost.js');
 const plantedFaults = require('./planted-faults.js');
@@ -619,13 +619,34 @@ function comparePrompt(sessions, skill) {
   return parts.join('\n');
 }
 
+const replyTries = (comparison, reply) => fs.readdirSync(comparison).filter((name) => name.startsWith(`${reply}-try-`)).sort();
+
+// The parts of an agent's raw output that hold what its LLM wrote or why it
+// failed, so a clip of it keeps them. The lines left out hold the agent's own
+// setup, partial messages, a good result, which repeats the text, and step
+// figures, which the try's figures hold. A try the time limit stopped has no
+// figures, so its step figures stay.
+const SETUP_EVENTS = ['system', 'stream_event', 'rate_limit_event', 'active_goal', 'autocompact_state', 'step_start'];
+function replyEvents(output, hasFigures) {
+  const leftOut = hasFigures ? [...SETUP_EVENTS, 'step_finish'] : SETUP_EVENTS;
+  return output.split('\n').flatMap((line) => {
+    let event = null;
+    try { event = JSON.parse(line); } catch (_) { return [line]; }
+    if (!event || leftOut.includes(event.type) || (event.type === 'result' && !event.is_error)) return [];
+    const parts = event.type === 'assistant' ? (event.message && event.message.content) || [] : [{ ...event.part, type: event.type }];
+    return parts.map((part) => (part.type === 'thinking' || part.type === 'reasoning' ? REASONING + (part.thinking || part.text || '')
+      : part.type === 'text' ? part.text : line));
+  }).join('\n');
+}
+
 // Every failed try of the named reply, with the reason and the try's figures.
 function failedTries(comparison, reply) {
-  return fs.readdirSync(comparison).filter((name) => name.startsWith(`${reply}-try-`)).sort().flatMap((name) => {
+  return replyTries(comparison, reply).flatMap((name) => {
     const problem = readText(path.join(comparison, name, 'problem.txt'));
     if (problem === null) return [];
-    const read = (file) => readText(path.join(comparison, name, file)) || '(none)';
-    return [{ name, problem: cellText(problem) || 'the reply check gave no reason', figures: read('reply-telemetry.txt'), output: read('reply-output.txt') }];
+    const read = (file) => readText(path.join(comparison, name, file));
+    const figures = read('reply-telemetry.txt');
+    return [{ name, problem: cellText(problem) || 'the reply check gave no reason', figures: figures || '(none)', output: replyEvents(read('reply-output.txt') || '(none)', Boolean(figures)) }];
   });
 }
 
@@ -636,12 +657,18 @@ const SUITES_CHARS = 6000;
 function failureFacts(sessions, comparison, replies = ['comparison']) {
   const tries = replies.flatMap((reply) => failedTries(comparison, reply));
   const comparable = sessions.some(({ path: p }) => p && (readText(path.join(p, 'output.md')) || readText(path.join(p, 'changes.diff'))));
-  const compared = fs.readdirSync(comparison).some((name) => name.startsWith('comparison-try-'));
+  const compared = replyTries(comparison, 'comparison').length > 0;
+  // A reply that holds a result can still have lost its reasoning, so this
+  // reads every try, not the failed ones alone.
+  const unreasoned = replies.flatMap((reply) => replyTries(comparison, reply))
+    .filter((name) => /^reasoning characters: 0$/m.test(readText(path.join(comparison, name, 'reply-telemetry.txt')) || ''));
+  const noReasoning = (text) => text && !text.split('\n').some((line) => line.startsWith(REASONING));
   const rows = sessions.map((session) => ({ ...sessionFigures(session), folder: session.path }));
   const scored = rows.some((r) => r.planted);
   const ofSession = (r) => {
     if (!r.folder) return ['uploaded no files'];
     const log = readText(path.join(r.folder, 'subagent-output.txt'));
+    const unreadLog = log && log.includes(`\n${UNREAD_LOG}\n`);
     return [
       !Number.isInteger(r.stats.num_turns) && 'left no figures',
       r.stats.subtype === 'error_max_turns' && 'stopped at the turn cap',
@@ -654,11 +681,14 @@ function failureFacts(sessions, comparison, replies = ['comparison']) {
       r.steps === null && 'does not state which steps of the skill it did not follow',
       ...(r.steps || []).map((step) => `reports a step it did not follow: ${cellText(step)}`),
       !log && readText(path.join(r.folder, 'subagent-prompts.txt')) && 'started subagents and has no log of them',
-      log && log.includes(`\n${UNREAD_LOG}\n`) && 'has a subagent log that leaves out a subagent',
+      unreadLog && 'has a subagent log that leaves out a subagent',
+      noReasoning(readText(path.join(r.folder, 'session-output.txt'))) && 'has a main log that holds no reasoning',
+      !unreadLog && noReasoning(log) && 'has a subagent log that holds no reasoning',
     ].filter(Boolean);
   };
   return [...(comparable && !compared ? ['The comparison never ran: a step before it failed.'] : []),
     ...tries.map(({ name, problem }) => `The reply ${name} failed: ${problem}`),
+    ...unreasoned.map((name) => `The reply ${name} left no reasoning.`),
     ...rows.flatMap((r) => ofSession(r).map((fact) => `Session ${r.meta.index} ${fact}.`))];
 }
 
@@ -672,11 +702,11 @@ function clipMiddle(text, size) {
   return text.length <= size ? text : `${text.slice(0, half)}\n[Cut here: ${text.length - 2 * half} of ${text.length} characters.]\n${text.slice(-half)}`;
 }
 
-// About 45,000 characters for each session, and SUITES_CHARS more for one
+// About 48,000 characters for each session, and SUITES_CHARS more for one
 // with a failed suite, keep 10 sessions under 150,000 tokens with the
 // instructions (estimate: 4 characters a token). The subagent log gets the
 // most, since the other files hold what a session reports, not what it did.
-const EVIDENCE = { 'output.md': 12000, 'session-output.txt': 3000, 'subagent-output.txt': 30000 };
+const EVIDENCE = { 'output.md': 12000, 'session-output.txt': 6000, 'subagent-output.txt': 30000 };
 const TRY_CHARS = 6000;
 
 function diagnosisPrompt(sessions, comparison) {

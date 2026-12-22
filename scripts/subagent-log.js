@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 // Copyright (c) 2026 Arie Fisher | SPDX-License-Identifier: MIT
 /**
- * Prints what each subagent of a finished session did: its text, its tool
- * calls, and the start of each tool result. A session's own output holds none
- * of it, so without this log a benchmark shows only what a session reports
- * about its subagents.
+ * Prints what each subagent of a finished session did: its reasoning, its
+ * text, its tool calls, and the start of each tool result. The session's main
+ * log leaves all of it out, so without this log a benchmark shows only what a
+ * session reports about its subagents.
  *
  *   subagent-log.js claude                run from the session's checkout
  *   subagent-log.js opencode SESSION      SESSION holds the session's output
@@ -36,11 +36,15 @@ function clip(value, size) {
   return text.length <= size ? text : `${text.slice(0, size)} [cut, ${text.length} characters]`;
 }
 
+// The mark before an LLM's reasoning in every log.
+const REASONING = '[reasoning] ';
+
 const callLine = (name, input) => `[${name}] ${clip(input, INPUT_CHARS)}`;
 const resultLine = (result) => `  -> ${clip(result, RESULT_CHARS).replace(/\s+/g, ' ')}`;
 
 function claudeLines(records) {
   return records.flatMap(({ message }) => (message && Array.isArray(message.content) ? message.content : []).flatMap((part) => {
+    if (part.type === 'thinking') return part.thinking ? [REASONING + part.thinking] : [];
     if (part.type === 'text') return [part.text];
     if (part.type === 'tool_use') return [callLine(part.name, part.input)];
     if (part.type === 'tool_result') return [resultLine(part.content)];
@@ -50,6 +54,7 @@ function claudeLines(records) {
 
 function opencodeLines(session) {
   return (session.messages || []).filter((m) => m.type === 'assistant').flatMap((m) => (m.content || []).flatMap((part) => {
+    if (part.type === 'reasoning') return part.text ? [REASONING + part.text] : [];
     if (part.type === 'text') return [part.text];
     if (part.type !== 'tool') return [];
     const { input, ...rest } = part.state || {};
@@ -95,4 +100,4 @@ function main([agent, output, ...rest]) {
 
 if (require.main === module) process.exitCode = main(process.argv.slice(2));
 
-module.exports = { UNREAD_LOG };
+module.exports = { UNREAD_LOG, REASONING };

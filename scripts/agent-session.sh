@@ -18,9 +18,9 @@
 #     subagents run at that effort.
 #   agent-session.sh record STATS
 #     Writes the session's figures to STATS, in one shape for both agents,
-#     its main thread's text and tool calls to session-output.txt, and the
-#     full prompt of each subagent and follow-up message it sent to
-#     subagent-prompts.txt.
+#     its main thread's reasoning, text, and tool calls to
+#     session-output.txt, and the full prompt of each subagent and follow-up
+#     message it sent to subagent-prompts.txt.
 #   agent-session.sh check DIR
 #     Fails, and empties DIR, when DIR holds anything but plain files and
 #     folders, or a file in DIR holds the value of KEY.
@@ -53,12 +53,17 @@ install_claude() {
 # only a session's own choices into the runner's user folder, which opencode
 # merges with the checkout's configuration: the step limit, which is the turn
 # cap, the effort, the agent that writes a diagnosis, the web search
-# provider, and the automation tools. opencode's agent documentation and its
-# session runner, read at version 2.5.1 on 2026-12-14, hold that with a step
-# limit of 1 the first step is the last: opencode runs no tool call on it,
-# adds its own closing request for a summary, and ends the run. With every
-# permission denied, its request also offers no tool, as opencode's tool
-# registry source at that version holds.
+# provider, and the automation tools. With every permission denied, a
+# request offers the LLM no tool, as opencode's tool registry source at
+# version 2.5.1 holds, so the diagnose agent needs no step limit.
+#
+# Never give the diagnose agent a step limit of 1. On an agent's last step
+# opencode ends the request with a message in the LLM's own name: "This is
+# your last step: tools won't run. Reply with what you did, what's left, and
+# what to do next." The comparison prompt of benchmark run 51162514527,
+# sent to DeepSeek 10 times each way on 2026-12-22 and cut at 400 tokens,
+# gave no reasoning in any reply with that message, and 4 of the 10 stopped
+# after 1 or 2 tokens. All 10 replies without it began with reasoning.
 #
 # With no web search provider set, opencode's web search tool shows a form,
 # not a permission request, the first time a session or one of its subagents
@@ -94,7 +99,7 @@ install_opencode() {
   mkdir -p "$HOME/.config/opencode"
   jq -n --arg provider "$PROVIDER" --arg model "$LLM" --arg effort "$EFFORT" --argjson steps "$MAX_TURNS" '{
     providers: { ($provider): { models: { ($model): { body: { reasoning_effort: $effort } } } } },
-    agents: { build: { steps: $steps }, diagnose: { steps: 1, permissions: [{ action: "*", resource: "*", effect: "deny" }] } },
+    agents: { build: { steps: $steps }, diagnose: { permissions: [{ action: "*", resource: "*", effect: "deny" }] } },
     websearch: { provider: "random" },
     automations: false
   }' > "$HOME/.config/opencode/opencode.json"
@@ -132,11 +137,17 @@ install_opencode() {
 # the persist/benchmark-skill-results branch: session 5 waited 20 minutes on a timer after
 # a review its cost report times at under a minute, and session 2 resumed on
 # the reply.
+#
+# Claude Code keeps a summary of the LLM's reasoning only with the
+# showThinkingSummaries setting on, and a subagent's only with
+# --forward-subagent-text as well: in local runs of Claude Code 2.1.356 on
+# 2026-12-22, the reasoning's text was empty without them.
+CLAUDE_REASONING='{"showThinkingSummaries":true}'
 run_claude() {
   local status=0
   if [ -n "$SUBAGENT_EFFORT" ]; then export CLAUDE_CODE_SUBAGENT_EFFORT="$SUBAGENT_EFFORT"; fi
   exec 4> >(tee "$RUNNER_TEMP/session.err" >&2)
-  claude -p "$(cat "$RUNNER_TEMP/prompt.md")" --model "$LLM" --effort "$EFFORT" --max-turns "$MAX_TURNS" --permission-mode bypassPermissions --disallowedTools ScheduleWakeup --output-format stream-json --verbose \
+  claude -p "$(cat "$RUNNER_TEMP/prompt.md")" --model "$LLM" --effort "$EFFORT" --max-turns "$MAX_TURNS" --permission-mode bypassPermissions --disallowedTools ScheduleWakeup --settings "$CLAUDE_REASONING" --forward-subagent-text --output-format stream-json --verbose \
     > "$RUNNER_TEMP/session.jsonl" 2>&4 || status=$?
   exec 4>&-
   wait $! || true
@@ -145,10 +156,11 @@ run_claude() {
 }
 
 # --standalone runs a private server, which reads the key from the
-# environment.
+# environment. Without --thinking, opencode leaves the LLM's reasoning out of
+# its output: checked in local runs of opencode 2.6.7 on 2026-12-22.
 run_opencode() {
   local status=0
-  opencode run --standalone --auto --archived --agent build --model "$PROVIDER/$LLM" --format json "$(cat "$RUNNER_TEMP/prompt.md")" \
+  opencode run --standalone --auto --archived --agent build --model "$PROVIDER/$LLM" --format json --thinking "$(cat "$RUNNER_TEMP/prompt.md")" \
     > "$RUNNER_TEMP/session.jsonl" || status=$?
   cat "$RUNNER_TEMP/session.jsonl"
   return "$status"
@@ -186,14 +198,16 @@ run_opencode() {
 # read for this. The main model is the provider and LLM the run command
 # passed. The tokens and cost come from opencode's usage statistics for the
 # day, which on a runner set up for one session hold that session alone, read
-# in opencode 2.5.1's command help on 2026-12-15. A run on 2026-12-15 held
+# in opencode 2.5.1's command help on 2026-12-15. opencode counts reasoning
+# apart from output and Claude Code counts it in output, so the command adds
+# the two. A run on 2026-12-15 held
 # the tokens in a nested object and the cost at the top level; a shape the
 # command does not match leaves its figures null. The command reads them
 # before a diagnosis reply runs, so they leave the reply out. They come from
 # a local database, so the command waits at most 30 seconds for them
 # (estimate), and at the cap the figures are null.
-# The command also writes the session's text and tool calls of its main
-# thread, one line each, the tool's input cut at 300 characters, to
+# The command also writes the reasoning, text, and tool calls of the session's
+# main thread, the tool's input cut at 300 characters, to
 # session-output.txt, which the diagnosis prompt step reads, so each agent's
 # output format is read here alone.
 # Documents point to this comment.
@@ -230,7 +244,7 @@ record() {
             capped: any($legs[]; length >= $max and .[-1].part.reason == "tool-calls"),
             models: [$model],
             model: $model,
-            input: $found.input, output: $found.output,
+            input: $found.input, output: (if $found then $found.output + ($found.reasoning // 0) else null end),
             cache_read: ($found.cache.read? // null), cache_write: ($found.cache.write? // null),
             cost: (($reply | .cost? | numbers) // null) }
       end
@@ -241,9 +255,9 @@ record() {
   local items
   if [ "$AGENT" = claude ]; then
     items='select(.type == "assistant" and .parent_tool_use_id == null) | .message.content[]?
-      | if .type == "text" then {text} elif .type == "tool_use" then {tool: .name, input} else empty end'
+      | if .type == "thinking" and .thinking != "" then {text: "[reasoning] \(.thinking)"} elif .type == "text" then {text} elif .type == "tool_use" then {tool: .name, input} else empty end'
   else
-    items='if .type == "text" then {text: .part.text} elif .type == "tool_use" then {tool: .part.tool, input: .part.state.input} else empty end'
+    items='if .type == "reasoning" and .part.text != "" then {text: "[reasoning] \(.part.text)"} elif .type == "text" then {text: .part.text} elif .type == "tool_use" then {tool: .part.tool, input: .part.state.input} else empty end'
   fi
   jq -rR "fromjson? | objects | $items | if has(\"tool\") then \"[\(.tool)] \(.input | tostring | .[0:300])\" else .text end" \
     "$RUNNER_TEMP/session.jsonl" 2>/dev/null > "$RUNNER_TEMP/session-output.txt" || true
@@ -259,12 +273,14 @@ record() {
 
 # Claude Code's command reference, read on 2026-12-14, holds that --tools ""
 # turns off every built-in tool, and its headless documentation that print
-# mode reads standard input beside the prompt.
+# mode reads standard input beside the prompt. The json format holds the
+# result alone, so the reply runs in stream-json, which holds the reasoning
+# too.
 reply_claude() {
   local status=0
-  claude -p "Follow the instructions in the input." --model "$LLM" --effort "$EFFORT" --tools "" --output-format json \
+  claude -p "Follow the instructions in the input." --model "$LLM" --effort "$EFFORT" --tools "" --settings "$CLAUDE_REASONING" --output-format stream-json --verbose \
     < "$1" > "$RUNNER_TEMP/reply-output.txt" || status=$?
-  jq -r '.result // empty' "$RUNNER_TEMP/reply-output.txt" > "$2" || true
+  jq -rR 'fromjson? | objects | select(.type == "result") | .result // empty' "$RUNNER_TEMP/reply-output.txt" > "$2" || true
   return "$status"
 }
 
@@ -273,7 +289,7 @@ reply_claude() {
 # agent, which the install command configures, denies every tool.
 reply_opencode() {
   local status=0
-  opencode run --standalone --archived --agent diagnose --model "$PROVIDER/$LLM" --format json \
+  opencode run --standalone --archived --agent diagnose --model "$PROVIDER/$LLM" --format json --thinking \
     < "$1" > "$RUNNER_TEMP/reply-output.txt" || status=$?
   jq -rR 'fromjson? | objects | select(.type == "text") | .part.text' "$RUNNER_TEMP/reply-output.txt" > "$2" || true
   return "$status"
@@ -292,13 +308,23 @@ reply_steps() {
     | "step: \(.[0]) input tokens, \(.[1]) from cache, \(.[2]) output, \(.[3]) reasoning, stopped on: \(.[4])"' "$1" 2> /dev/null || true
 }
 
+# The length of the reasoning in the agent's output, on either agent. The step
+# lines' reasoning count is no substitute: opencode shows 0 when the provider
+# sends reasoning with no count, as a local run on 2026-12-22 showed.
+reply_reasoning() {
+  jq -nR '[inputs | fromjson? | objects
+    | if .type == "reasoning" then .part.text
+      elif .type == "assistant" then .message.content[]? | select(.type == "thinking") | .thinking
+      else empty end | strings | length] | add // 0' "$1" 2> /dev/null || echo unread
+}
+
 # An agent can end a reply with no text and still exit 0: opencode 2.6.6 did,
 # in benchmark run 50707525098, with its error in an event the text filter
 # drops. So a failed or empty reply fails the command, the job log holds the
 # agent's last output lines, its error among them, and reply-telemetry.txt
 # holds the figures a person needs to tell why: the agent's version, the
-# prompt's size, the exit status, the duration, the reply's size, and each
-# step's tokens and stop reason.
+# prompt's size, the exit status, the duration, the size of the reply and of
+# its reasoning, and each step's tokens and stop reason.
 reply() {
   local status=0 start
   start=$(date +%s)
@@ -313,6 +339,7 @@ reply() {
     echo "exit status: $status"
     echo "seconds: $(( $(date +%s) - start ))"
     echo "reply bytes: $(wc -c < "$2" 2> /dev/null || echo 0)"
+    echo "reasoning characters: $(reply_reasoning "$RUNNER_TEMP/reply-output.txt")"
     echo "output lines: $(wc -l < "$RUNNER_TEMP/reply-output.txt" 2> /dev/null || echo 0)"
     reply_steps "$RUNNER_TEMP/reply-output.txt"
   } > "$RUNNER_TEMP/reply-telemetry.txt"
