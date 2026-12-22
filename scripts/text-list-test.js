@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Arie Fisher | SPDX-License-Identifier: MIT
 /**
  * Self-test for .agents/skills/refactor/text-list.js, which numbers the
- * comments and test names the refactor skill's find subagent checks.
+ * comments the refactor skill's find subagent checks.
  *
  * Run with no arguments; exits 0 when every case passes and 1 when any case
  * fails. Node standard library only.
@@ -10,6 +10,10 @@
 
 'use strict';
 
+const childProcess = require('child_process');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
 const { retiredWords, textItems, format } = require('../.agents/skills/refactor/text-list.js');
 const reader = require('./comment-pointers.js');
 
@@ -58,6 +62,20 @@ for (const [name, text, expected] of [
   ['retired word beside its term: its term, with the sense', 'A kettle beside the red kettle.', ['   retired word "kettle" (alone; "tea kettle" stays): the term is "red kettle"']],
   ['longer word that starts with a retired word: no mark', 'A potato.', []],
 ]) expectEqual(name, marks(text), expected);
+
+// ## The command
+const root = fs.mkdtempSync(path.join(os.tmpdir(), 'text-list-'));
+const write = (file, text) => { fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true }); fs.writeFileSync(path.join(root, file), text); };
+write('docs/vocabulary.md', vocabulary);
+write('scripts/comment-pointers.js', `module.exports = require(${JSON.stringify(path.join(__dirname, 'comment-pointers.js'))});`);
+write('src/a.js', '// Opens the file.\nconst a = 1;\n');
+write('src/a-tests.js', "eq('open: a pot', 1, 1);\neq('open: a cup', 1, 1);\neq('shut: a pot', 1, 1);\n");
+childProcess.execFileSync('git', ['init', '-q'], { cwd: root });
+childProcess.execFileSync('git', ['add', 'src/a.js', 'src/a-tests.js'], { cwd: root });
+const listed = childProcess.execFileSync(process.execPath, [path.join(__dirname, '../.agents/skills/refactor/text-list.js'), 'src/a.js', '--tests', 'open'], { cwd: root, encoding: 'utf8' });
+expectEqual('file with tests: its own comments, then only the matching test items that hold a retired word',
+  listed.split('\n').filter((line) => /^\d/.test(line)), ['1. src/a.js:1 (comment)', '2. src/a-tests.js:1 (test name)']);
+fs.rmSync(root, { recursive: true });
 
 console.log(failures ? `${failures} text list case(s) failed.` : 'All text list cases passed.');
 process.exit(failures ? 1 : 0);

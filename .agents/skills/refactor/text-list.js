@@ -1,16 +1,17 @@
 #!/usr/bin/env node
 // Copyright (c) 2026 Arie Fisher | SPDX-License-Identifier: MIT
 /**
- * Numbers every comment and test name of a file, so the find subagent of the
- * refactor skill gives a result for each one and skips none.
+ * Numbers every comment of a file, so the find subagent of the refactor skill
+ * checks each one and skips none.
  *
  *   text-list.js <file> [--tests <regular expression>]
  *
  * Under each item it names each word the Not column of docs/vocabulary.md
  * retires, with the term that replaces it. The word can be right in another
- * sense, so the reader judges each one. --tests adds each test name and
- * comment of the test files whose text matches the expression, up to
- * TEST_ITEMS of them.
+ * sense, so the reader judges each one. --tests adds the test names and
+ * comments of the test files whose text matches the expression and holds a
+ * retired word, up to TEST_ITEMS of them. The others stay out: they gave the
+ * reader about 100 items per file with nothing to check them for.
  *
  * Run it from the repository root: the benchmark runs a copy of the skill from
  * another folder, so the script finds the repository by the working folder. It
@@ -70,12 +71,13 @@ function textItems(file, text, { readComments, commentText }) {
   return items.filter((item) => item.text.trim()).sort((a, b) => a.line - b.line).map((item) => ({ file, ...item }));
 }
 
+const marksOf = (item, words) => words.filter(({ term, pattern }) => pattern.test(item.text.toLowerCase().split(term.toLowerCase()).join(' ')));
+
 function format(items, words) {
   return items.map((item, i) => [
     `${i + 1}. ${item.file}:${item.line} (${item.kind})`,
     ...item.text.split('\n').map((line) => `   ${line}`.trimEnd()),
-    ...words.filter(({ term, pattern }) => pattern.test(item.text.toLowerCase().split(term.toLowerCase()).join(' ')))
-      .map(({ word, term, sense }) => `   retired word "${word}"${sense ? ` (${sense})` : ''}: the term is "${term}"`),
+    ...marksOf(item, words).map(({ word, term, sense }) => `   retired word "${word}"${sense ? ` (${sense})` : ''}: the term is "${term}"`),
   ].join('\n')).join('\n');
 }
 
@@ -101,9 +103,9 @@ function main(argv, root = process.cwd()) {
     const matches = new RegExp(expression);
     const tracked = childProcess.execFileSync('git', ['ls-files'], { cwd: root, encoding: 'utf8' }).split('\n');
     const found = tracked.filter((name) => name !== file && (TEST_FILE.test(name) || (/(^|\/)tests\//.test(name) && READABLE.test(name))))
-      .flatMap((name) => textItems(name, read(name), reader)).filter((item) => matches.test(item.text));
+      .flatMap((name) => textItems(name, read(name), reader)).filter((item) => matches.test(item.text) && marksOf(item, words).length);
     items.push(...found.slice(0, TEST_ITEMS));
-    if (found.length > TEST_ITEMS) process.stderr.write(`text-list: ${found.length} test items match and the list holds the first ${TEST_ITEMS}: use a narrower expression\n`);
+    if (found.length > TEST_ITEMS) process.stderr.write(`text-list: ${found.length} test items hold a retired word and the list holds the first ${TEST_ITEMS}: use a narrower expression\n`);
   }
   process.stdout.write(`${format(items, words)}\n`);
   return 0;
