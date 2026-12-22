@@ -503,11 +503,14 @@ const FILES = 'https://github.com/o/r/blob/main/docs/sprint-plans/s';
 const taskLink = (taskId) => `[${taskId}](${FILES}/tasks/${taskId}.md)`;
 const tableOf = (s) => /\n\| --- \| --- \| ---: \| ---: \| --- \|\n((?:\|.*\n)+)/.exec(dashboardOf(s).body)[1].trimEnd().split('\n');
 const TABLE_CASES = [
-  ['no session yet: every task in plan order, no tries, blank time and agent', state({ tasks: chain }),
+  ['no session yet: every task in task file order, no tries, blank time and agent', state({ tasks: chain }),
     [`| ${taskLink('a')} | running · try 1 of 2 | 0 |  |  |`, `| ${taskLink('b')} | waiting | 0 |  |  |`, `| ${taskLink('c')} | waiting | 0 |  |  |`, '| **Total** | 0 done | 0 | 0m |  |']],
   ['a later task tried first: its row before the tasks with no try',
     state({ tasks: [task('a'), task('b'), task('c')], runs: [timed('c', 'run', 1, 11, { active: true })] }),
     [`| ${taskLink('c')} | running · try 1 of 2 | 1 | 59m | Claude Code |`, `| ${taskLink('a')} | running · try 1 of 2 | 0 |  |  |`, `| ${taskLink('b')} | running · try 1 of 2 | 0 |  |  |`, '| **Total** | 0 done | 1 | 59m |  |']],
+  ['a replan and a task done with no try: the replan first, the task with no tries and blank time and agent',
+    state({ tasks: [task('a')], noChange: [noChange('a')], runs: [timed('-', 'replan', 5, 9, { published: true })] }),
+    ['| replan to v1 | published |  | 4m | Claude Code |', `| ${taskLink('a')} | no change | 0 |  |  |`, '| **Total** | 1 done | 0 | 4m |  |']],
   ['tasks in the order of their first try, with failed tries, agent time, and agent',
     state({ tasks: [task('a'), task('b')], open: [pull(A1)], runs: [timed('b', 'run', 1, 11, { agent: 'opencode' }), timed('a', 'run', 2, 5), timed('a', 'run', 6, 10, { published: true })] }),
     [`| ${taskLink('b')} | running · try 2 of 2 | 1 (1 failed) | 10m | opencode |`, `| ${taskLink('a')} | merging · #7 | 2 (1 failed) | 7m | Claude Code |`, '| **Total** | 0 done | 3 (2 failed) | 17m |  |']],
