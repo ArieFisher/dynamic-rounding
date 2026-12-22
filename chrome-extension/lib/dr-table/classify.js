@@ -14,7 +14,7 @@
  * pieces, so the ranges hold on a simplified cell, whose current text pieces
  * hold the written text. The layout's text pieces match the cell's current
  * text pieces one for one. With no layout, the cell's current text pieces
- * stand for the original. A field's layout holds its live text pieces, because
+ * stand for the original. The live text pieces come from the layout, because
  * the cell element of a field is the whole delimited block.
  * @returns {{start: number, end: number}[]}
  */

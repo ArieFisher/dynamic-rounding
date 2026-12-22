@@ -535,8 +535,10 @@ function readFingerprintOverOriginals(table) {
     { originalText: (cellEl) => DR_MODEL.getTableOriginalText(table, cellEl) });
 }
 
-// Restore a table's simplified cells to their originals: every marked cell
-// goes through releaseCell, on every table kind.
+// Restore a table's simplified cells to their originals: the table itself and
+// every marked cell go through releaseCell, on every table kind. A delimited
+// block holds its one record on the block itself; a native table or a grid
+// holds none there, and a release with no record changes nothing.
 //
 // The content script can run a restore before a pass has processed a page
 // edit — within the wait for a pass, or on a table above the cell cap — so a
@@ -551,11 +553,8 @@ function readFingerprintOverOriginals(table) {
 // reads that text as the cell's own, simplifies it again, and records it as
 // the original. A page reload clears it. The cost is accepted in exchange for
 // a single restore path.
-//
-// A delimited block holds its one record on the block itself.
 function restoreTable(table) {
-  if (DR_MODEL.hasTableOriginal(table, table)) releaseCell(table, table);
-  for (const cell of table.querySelectorAll(`.${SIMPLIFIED_CLASS}`)) {
+  for (const cell of [table, ...table.querySelectorAll(`.${SIMPLIFIED_CLASS}`)]) {
     releaseCell(table, cell);
   }
 }
@@ -563,7 +562,7 @@ function restoreTable(table) {
 // Put the originals back into the text pieces that still show written text,
 // and drop the cell's record.
 function releaseCell(table, cell) {
-  makeCellObj(cell, registryOriginalsPort(table), cell === table).restore();
+  makeCellObj(cell, registryOriginalsPort(table)).restore();
   DR_MODEL.deleteTableOriginal(table, cell);
 }
 
@@ -784,8 +783,8 @@ function readElementChain(target) {
 
 // --- The one simplification pass ---
 //
-// Every simplification of a table runs simplifyTableCells below, on both
-// table kinds: the first simplification (roundTable) and every pass the
+// Every simplification of a table runs simplifyTableCells below, on every
+// table kind: the first simplification (roundTable) and every pass the
 // re-apply observer runs (reapplyRounding). docs/design.md ("A native table
 // and a grid give the same result") holds the reason for one pass.
 //

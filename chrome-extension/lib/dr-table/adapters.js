@@ -558,8 +558,7 @@ class DelimitedBlockAdapter extends TableAdapter {
   // as a length with its unit ("32px"), which gives no count of characters.
   getTabWidth() {
     const tabPiece = collectTextPieces(this.el).find((piece) => piece.nodeValue.includes('\t'));
-    const style = tabPiece ? this.styleProbe.getComputedStyle(parentOf(tabPiece)) : null;
-    const tabSize = style ? String(style.tabSize) : '';
+    const tabSize = tabPiece && this.styleProbe.getComputedStyle(parentOf(tabPiece))?.tabSize;
     return /^[\d.]+$/.test(tabSize) ? Number(tabSize) : null;
   }
 
@@ -576,11 +575,10 @@ class DelimitedBlockAdapter extends TableAdapter {
     const read = readDelimitedText(text);
     if (!read) return [];
     const { delimiter } = read;
-    const layouts = onFirstCall(() => makeFieldLayouts(this.el, block.getPieceLayout()));
+    const layouts = onFirstCall(() => makeFieldLayouts(block.getPieceLayout(text)));
     const displayed = onFirstCall(() => {
       const shown = block.getDisplayedText();
-      const shownRead = readDelimitedText(shown, delimiter);
-      return { shown, rows: shownRead ? shownRead.rows : [] };
+      return { shown, shownRead: readDelimitedText(shown, delimiter) };
     });
     const makeFieldCell = (field, r, c) => ({
       el: this.el,
@@ -591,8 +589,8 @@ class DelimitedBlockAdapter extends TableAdapter {
       getText: () => text.slice(field.start, field.end),
       // null when the text the block shows no longer holds the field.
       getDisplayedText: () => {
-        const { shown, rows } = displayed();
-        const shownField = rows[r] && rows[r][c];
+        const { shown, shownRead } = displayed();
+        const shownField = shownRead?.rows[r]?.[c];
         return shownField ? shown.slice(shownField.start, shownField.end) : null;
       },
       getPieceLayout: () => layouts()(field.start, field.end),
@@ -608,13 +606,11 @@ class DelimitedBlockAdapter extends TableAdapter {
   }
 }
 
-// `read`, run on the first call alone; every call returns its result.
+// `read`, run on the first call alone; every call returns its result, which is
+// never null.
 function onFirstCall(read) {
   let result = null;
-  return () => {
-    if (!result) result = { value: read() };
-    return result.value;
-  };
+  return () => (result ??= read());
 }
 
 /**

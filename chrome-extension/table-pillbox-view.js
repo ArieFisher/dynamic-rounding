@@ -518,8 +518,7 @@ function flashRangePulse(table, ranges) {
 
   // An empty field of a delimited block draws no box.
   const half = RANGE_PULSE_CELL_CAP / 2;
-  const measuredCells = matchedCells.length <= RANGE_PULSE_CELL_CAP ? matchedCells
-    : matchedCells.slice(0, half).concat(matchedCells.slice(-half));
+  const measuredCells = matchedCells.filter((_, i) => i < half || i >= matchedCells.length - half);
   const rects = measuredCells.map((cellObj) => cellObj.getRect()).filter(Boolean);
   if (rects.length === 0) {
     flashActiveTable(table);
