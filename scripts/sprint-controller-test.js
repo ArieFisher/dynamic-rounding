@@ -19,7 +19,7 @@ const os = require('os');
 const path = require('path');
 
 const {
-  decide, act, DASHBOARD_FILLS, elapsedText, pullOf, halt, activeSprints, sprintIssue, readHalts, checkNewSprint, manualTests, parseRunTitle, mergedSince, readOpen, pass,
+  decide, act, DASHBOARD_FILLS, elapsedText, clockText, pullOf, halt, activeSprints, sprintIssue, readHalts, checkNewSprint, manualTests, parseRunTitle, mergedSince, readOpen, pass,
   noChangeLine, parseNoChange, readNoChange, postNoChange, planChangeAction, sessionRuns, recentRunTries, planChangeTasks, retroContext, fiveHourReset, usageLimitBody, readUsageLimit, sessionLine, PageFull, CAPS, AGENTS, AGENT_TABLE,
 } = require('./sprint-controller.js');
 
@@ -279,6 +279,10 @@ const DASHBOARD_CASES = [
   ['every task merged: closed', state({ tasks: chain, merged: mergedAll }), issueOf(A_MERGED_B_OPEN), 'patch closed'],
   ['every task done by a no-change result: closed', state({ tasks: chain, noChange: noChangeAll }), issueOf(A_MERGED_B_OPEN), 'patch closed'],
   ['halted: rewritten', state({ tasks: chain, halt: PERSON_HALT }), issueOf(A_MERGED_B_OPEN), 'patch open'],
+  ['halted, no session running, a later pass: nothing written',
+    state({ tasks: chain, halt: PERSON_HALT, now: T + 120 * MINUTE }), issueOf(state({ tasks: chain, halt: PERSON_HALT })), null],
+  ['running, a later pass: rewritten',
+    { ...A_MERGED_B_OPEN, now: T + 120 * MINUTE }, issueOf(A_MERGED_B_OPEN), 'patch open'],
   ['halted with every task merged: rewritten, left open', state({ tasks: chain, merged: mergedAll, halt: PERSON_HALT }), issueOf(A_MERGED_B_OPEN), 'patch open'],
   ['usage-limit halt ended by the pass: nothing written', state({ tasks: chain, halt: usageHalt(), now: AFTER_RESET }), issueOf(A_MERGED_B_OPEN), null],
   ['halted with a sprint folder that does not parse: nothing written',
@@ -503,26 +507,32 @@ const FILES = 'https://github.com/o/r/blob/main/docs/sprint-plans/s';
 const taskLink = (taskId) => `[${taskId}](${FILES}/tasks/${taskId}.md)`;
 const tableOf = (s) => /\n\| --- \| --- \| ---: \| ---: \| --- \|\n((?:\|.*\n)+)/.exec(dashboardOf(s).body)[1].trimEnd().split('\n');
 const TABLE_CASES = [
-  ['no session yet: every task in task file order, no tries, blank time and agent', state({ tasks: chain }),
-    [`| ${taskLink('a')} | running · try 1 of 2 | 0 |  |  |`, `| ${taskLink('b')} | waiting | 0 |  |  |`, `| ${taskLink('c')} | waiting | 0 |  |  |`, '| **Total** | 0 done | 0 | 0m |  |']],
-  ['a later task tried first: its row before the tasks with no try',
+  ['no session yet: every task in task file order, no tries, the pass\'s time on the task it starts, blank time and agent on the rest', state({ tasks: chain }),
+    [`| ${taskLink('a')} | running · try 1 of 2 | 0 | started 10:00 am |  |`, `| ${taskLink('b')} | waiting | 0 |  |  |`, `| ${taskLink('c')} | waiting | 0 |  |  |`, '| **Total** | 0 done | 0 | 0m |  |']],
+  ['a later task tried first: its row before the tasks with no try, with its session\'s start',
     state({ tasks: [task('a'), task('b'), task('c')], runs: [timed('c', 'run', 1, 11, { active: true })] }),
-    [`| ${taskLink('c')} | running · try 1 of 2 | 1 | 59m | Claude Code |`, `| ${taskLink('a')} | running · try 1 of 2 | 0 |  |  |`, `| ${taskLink('b')} | running · try 1 of 2 | 0 |  |  |`, '| **Total** | 0 done | 1 | 59m |  |']],
+    [`| ${taskLink('c')} | running · try 1 of 2 | 1 | started 9:01 am | Claude Code |`, `| ${taskLink('a')} | running · try 1 of 2 | 0 | started 10:00 am |  |`, `| ${taskLink('b')} | running · try 1 of 2 | 0 | started 10:00 am |  |`, '| **Total** | 0 done | 1 | 59m |  |']],
   ['a replan and a task done with no try: the replan first, the task with no tries and blank time and agent',
     state({ tasks: [task('a')], noChange: [noChange('a')], runs: [timed('-', 'replan', 5, 9, { published: true })] }),
     ['| replan to v1 | published |  | 4m | Claude Code |', `| ${taskLink('a')} | no change | 0 |  |  |`, '| **Total** | 1 done | 0 | 4m |  |']],
-  ['tasks in the order of their first try, with failed tries, agent time, and agent',
+  ['tasks in the order of their first try, with failed tries, agent time or start, and agent',
     state({ tasks: [task('a'), task('b')], open: [pull(A1)], runs: [timed('b', 'run', 1, 11, { agent: 'opencode' }), timed('a', 'run', 2, 5), timed('a', 'run', 6, 10, { published: true })] }),
-    [`| ${taskLink('b')} | running · try 2 of 2 | 1 (1 failed) | 10m | opencode |`, `| ${taskLink('a')} | merging · #7 | 2 (1 failed) | 7m | Claude Code |`, '| **Total** | 0 done | 3 (2 failed) | 17m |  |']],
+    [`| ${taskLink('b')} | running · try 2 of 2 | 1 (1 failed) | started 10:00 am | opencode |`, `| ${taskLink('a')} | merging · #7 | 2 (1 failed) | 7m | Claude Code |`, '| **Total** | 0 done | 3 (2 failed) | 17m |  |']],
   ['a replan between tries: its own row, no tries',
     state({ tasks: [task('a', { planVersion: 2 })], planVersion: 2, runs: [timed('a', 'run', 1, 4), timed('-', 'replan', 5, 9, { planVersion: 2, published: true }), timed('a', 'run', 10, 12, { planVersion: 2, active: true, agent: 'opencode' })] }),
-    [`| ${taskLink('a')} | running · try 1 of 2 | 2 (1 failed) | 53m | Claude Code, opencode |`, '| replan to v2 | published |  | 4m | Claude Code |', '| **Total** | 0 done | 2 (1 failed) | 57m |  |']],
+    [`| ${taskLink('a')} | running · try 1 of 2 | 2 (1 failed) | started 9:10 am | Claude Code, opencode |`, '| replan to v2 | published |  | 4m | Claude Code |', '| **Total** | 0 done | 2 (1 failed) | 57m |  |']],
+  ['a task merged while a session on it runs: its agent time to the pass',
+    state({ tasks: [task('a')], merged: [merged(A1)], runs: [timed('a', 'retry', 40, 40, { active: true })] }),
+    [`| ${taskLink('a')} | merged · #1 | 1 | 20m | Claude Code |`, '| **Total** | 1 done | 1 | 20m |  |']],
+  ['a replan running: its start, and the Total counts it to the pass',
+    state({ tasks: [task('a')], planChangeOpen: true, runs: [timed('a', 'run', 1, 4), timed('-', 'replan', 5, 5, { planVersion: 2, active: true })] }),
+    [`| ${taskLink('a')} | ready | 1 (1 failed) | 3m | Claude Code |`, '| replan to v2 | running |  | started 9:05 am | Claude Code |', '| **Total** | 0 done | 1 (1 failed) | 58m |  |']],
 ];
 for (const [name, s, expected] of TABLE_CASES) expectEqual(name, tableOf(s), expected);
 
 // ## Sprint dashboard text
 const TWO = [task('a'), task('b-c', { dependsOn: ['a'] })];
-expectEqual('two tasks, one merged after a failed try and one this pass starts: the alert, names with statuses, the fills, the Tasks table with linked names, the caption, and the plan link',
+expectEqual('two tasks, one merged after a failed try and one this pass starts: the alert, the time of the pass, names with statuses, the fills, the Tasks table with linked names, the caption, and the plan link',
   dashboardOf(state({
     tasks: TWO, now: T + 192 * MINUTE,
     merged: [merged(A1, { number: 11, mergedAt: T + 90 * MINUTE })],
@@ -535,6 +545,8 @@ expectEqual('two tasks, one merged after a failed try and one this pass starts: 
     '> - 1 of 2 tasks done',
     '> - 3h 12m elapsed',
     '> - 2 tries · 24m agent time',
+    '',
+    'Last updated Dec 7, 12:12 pm EST',
     '',
     '```mermaid',
     'flowchart TD',
@@ -554,17 +566,21 @@ expectEqual('two tasks, one merged after a failed try and one this pass starts: 
     '| Task | Result | Tries | Agent time | Ran on |',
     '| --- | --- | ---: | ---: | --- |',
     `| ${taskLink('a')} | merged · #11 | 2 (1 failed) | 24m | Claude Code |`,
-    `| ${taskLink('b-c')} | running · try 1 of 2 | 0 |  |  |`,
+    `| ${taskLink('b-c')} | running · try 1 of 2 | 0 | started 12:12 pm |  |`,
     '| **Total** | 1 done | 2 (1 failed) | 24m |  |',
     '',
     'Agent time: the total length of the sessions\' workflow runs.',
+    'While a session runs, its row shows when the session started, and the Total counts the session up to the last update.',
     '',
     'Claude Code runs `opus` at medium effort for tasks; Claude Code runs `opus` at high effort for replans and the retrospective session; opencode runs `deepseek-ai/DeepSeek-V4.1-Flash-1214` at high effort for tasks.',
     '',
     `Plan: [sprint.md](${FILES}/sprint.md)`,
     '',
   ].join('\n'));
-expectEqual('every task merged: no plan link', dashboardOf(state({ tasks: chain, merged: mergedAll })).body.includes('Plan: '), false);
+const COMPLETE_BODY = dashboardOf(state({ tasks: chain, merged: mergedAll })).body;
+expectEqual('every task merged: no plan link, no last update, and no line on a running session', ['Plan: ', 'Last updated', 'While a session runs'].filter((text) => COMPLETE_BODY.includes(text)), []);
+expectEqual('halted: the time of the pass under the alert',
+  dashboardOf(state({ halt: PERSON_HALT })).body.split('\n\n')[1], 'Last updated Dec 7, 10:00 am EST');
 
 // ## Contrast of the sprint dashboard fills
 // Each fill gives the node's text color a contrast of at least 4.5 to 1, the
@@ -633,6 +649,15 @@ const ELAPSED_CASES = [
   ['more than a day: hours keep counting', 26 * 60 * MINUTE + 5 * MINUTE, '26h 5m'],
 ];
 for (const [name, ms, expected] of ELAPSED_CASES) expectEqual(name, elapsedText(ms), expected);
+
+// ## Clock time written in the sprint dashboard's time zone
+const CLOCK_CASES = [
+  ['afternoon in winter: standard time', '2026-12-22T22:58:45Z', '5:58 pm'],
+  ['same UTC time in summer: daylight time', '2026-07-22T22:58:45Z', '6:58 pm'],
+  ['midnight: 12 am', '2026-12-22T05:00:00Z', '12:00 am'],
+  ['noon: 12 pm', '2026-12-22T17:00:00Z', '12:00 pm'],
+];
+for (const [name, time, expected] of CLOCK_CASES) expectEqual(name, clockText(Date.parse(time)), expected);
 
 // ## Plan pull request number read from the plan commit's subject
 const PULL_CASES = [
