@@ -4143,6 +4143,12 @@ function cnAdapterCellEls(tableEl) {
     ['a cell under content-visibility: hidden', visibilityTdCell('45,230', { hiddenBy: 'ancestor' }), ''],
     ['a cell with content-visibility: hidden of its own in an undrawn row',
       visibilityTdCell('45,230', { undrawn: true, hiddenBy: 'own content-visibility' }), ''],
+    ['a drawn display: contents cell that shows no text', contentsTdCell('45,230', {}), ''],
+    ['an undrawn display: contents cell', contentsTdCell('45,230', { undrawn: true }), '45,230'],
+    ['a display: contents cell in a row with content-visibility: auto',
+      contentsTdCell('45,230', {}, { contentVisibility: 'auto' }), '45,230'],
+    ['a display: contents cell in a row with content-visibility: hidden',
+      contentsTdCell('45,230', { hiddenBy: 'own content-visibility' }), ''],
     ['an undrawn cell in a browser with no checkVisibility call', hiddenTdCell('45,230'), ''],
   ];
   withCellStyles(() => {

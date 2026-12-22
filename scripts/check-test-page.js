@@ -190,7 +190,7 @@ function readCellTexts(id) {
   }
   cells[0]?.setAttribute('data-page-check-target', id);
   // checkVisibility returns false for an undrawn cell, whose innerText is
-  // empty, and for a cell the browser does not lay out.
+  // empty, and for a cell with no box of its own.
   const textOf = (cell) => (cell.checkVisibility({ contentVisibilityAuto: true }) ? cell.innerText : cell.textContent);
   return cells.map((cell) => textOf(cell).replace(/\s+/g, ' ').trim());
 }

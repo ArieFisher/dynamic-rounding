@@ -76,9 +76,16 @@ const DEFAULT_STYLE_PROBE = {
   isUndrawn(el) {
     if (typeof el.checkVisibility !== 'function') return false;
     if (el.checkVisibility({ contentVisibilityAuto: true })) return false;
-    // checkVisibility reads content-visibility on the ancestors alone, so an
-    // element that hides its own contents needs the style read.
-    return this.isShown(el) && this.getComputedStyle(el)?.contentVisibility !== 'hidden';
+    if (!this.isShown(el)) return false;
+    // A display: contents element has no box, so checkVisibility returns false
+    // for it even when it is drawn. Its nearest ancestor with a box answers.
+    let boxed = el;
+    while (this.getComputedStyle(boxed)?.display === 'contents') boxed = boxed.parentElement;
+    // checkVisibility reads content-visibility on the ancestors alone, so the
+    // element's own value needs the style read.
+    const own = this.getComputedStyle(boxed)?.contentVisibility;
+    if (own === 'hidden') return false;
+    return (boxed !== el && own === 'auto') || !boxed.checkVisibility({ contentVisibilityAuto: true });
   },
 };
 

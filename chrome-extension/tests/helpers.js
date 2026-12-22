@@ -247,6 +247,15 @@ function visibilityTdCell(rawText, { rendered = '', undrawn = false, hiddenBy = 
   });
 }
 
+// A display: contents cell: it has no box, so checkVisibility always returns
+// false, and its row's state comes from visibilityTdCell's options.
+function contentsTdCell(rawText, rowState, rowStyle) {
+  const row = visibilityTdCell('', rowState);
+  Object.assign(row.style, rowStyle);
+  return Object.assign(visibilityTdCell(rawText, { hiddenBy: 'ancestor' }),
+    { style: { display: 'contents' }, parentElement: row });
+}
+
 function withCellStyles(fn) {
   const saved = global.getComputedStyle;
   global.getComputedStyle = inlineStyleProbe.getComputedStyle;
