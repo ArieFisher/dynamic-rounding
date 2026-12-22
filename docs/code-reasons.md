@@ -644,16 +644,22 @@ Copyright (c) 2026 Arie Fisher | SPDX-License-Identifier: MIT
 Runs the extension on sections of the manual test page in headless
 Chromium, and checks two things for every table in each section:
 
-  1. A table pillbox shows at the table's top-right corner after page load.
+  1. A table pillbox shows at the table's top-right corner after page load,
+     or after a right-click when the section marks its tables that way.
   2. After a press on that table pillbox, each cell that holds an input
      listed in the expected-value comment above it shows the listed output.
 
 Usage: node scripts/check-test-page.js <section number> [...]
 
 An expected-value comment is an HTML comment in the section whose lines read
-`<input> -> <output>`. Each table reads the nearest one above it. The
-script changes no setting, so the extension simplifies under the shipped
-defaults, and the check holds only for a section whose comment expects them.
+`<input> -> <output>`. Each table reads the nearest one above it. A line
+`right-click: <selector>` in an HTML comment of the section marks its tables
+as right-click tables: the selector names them in place of the default
+native-table and marked-grid selectors, and the check requires no table
+pillbox at the table's corner before the right-click, then a table pillbox
+there after it. The script changes no setting, so the extension simplifies
+under the shipped defaults, and the check holds only for a section whose
+comment expects them.
 
 Needs Playwright and its own Chromium: Google Chrome and Microsoft Edge
 removed the command-line flags that load an unpacked extension, and

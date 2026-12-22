@@ -852,8 +852,8 @@ const consistentCellCountStepPasses = (children) =>
 
 // LG2: Pass — ARIA short-circuit (role="grid") skips the alignment step
 // The alignment step is skipped when role="grid". We prove this by
-// making column-0 offsetWidths NON-uniform (all different) — if the alignment step ran,
-// the 80% alignment check would fail and return false. With the ARIA
+// making column-0 offsetWidths NON-uniform (all different) on rows that draw
+// no boxes, so both width and row-edge alignment would fail. With the ARIA
 // short-circuit the function must still return true.
 (function looksLikeGrid_pass_ariaShortCircuit() {
   const rows = [
@@ -863,7 +863,8 @@ const consistentCellCountStepPasses = (children) =>
     makeGridRow([{text:'Qux',width:40},{text:'3456'}], 'row', 20),  // width 40
     makeGridRow([{text:'Etc',width:50},{text:'7890'}], 'row', 20),  // width 50
   ];
-  // All column-0 widths differ → the alignment step would reject; ARIA role must short-circuit before it.
+  // All column-0 widths differ and the mock rows draw no boxes, so the
+  // alignment step would reject; ARIA role must short-circuit before it.
   const container = makeGridContainer(rows, 'flex', 'grid', '');
   withGridComputedStyle(container, 'flex', function() {
     eq('looksLikeGrid: pass — ARIA role="grid" with non-uniform column-0 widths',
@@ -873,10 +874,11 @@ const consistentCellCountStepPasses = (children) =>
 
 // LG3: Pass — database query shape (library class "dg--" short-circuits the alignment step)
 // The wrapper contains a pinned pane and a scroll pane as children, but for
-// looksLikeGrid we test the wrapper itself: it has ≥5 row-like children,
-// repetitive structure, numeric content, and the "dg--" class which short-circuits
-// before the alignment step. Column-0 widths are deliberately non-uniform so that
-// if the alignment step ran it would fail — proving the short-circuit works.
+// looksLikeGrid we test the wrapper itself: it has four or more row-like
+// children, repetitive structure, numeric content, and the "dg--" class which
+// short-circuits before the alignment step. Column-0 widths are deliberately
+// non-uniform on rows that draw no boxes, so if the alignment step ran it
+// would fail — proving the short-circuit works.
 (function looksLikeGrid_pass_databaseQueryClass() {
   const rows = [
     makeGridRow([{text:'Header',width:10},{text:'0'}], 'dg--row', 20),
@@ -932,17 +934,17 @@ const consistentCellCountStepPasses = (children) =>
   });
 })();
 
-// LG6: Reject — too few children (< DR_DETECTION_SETTINGS.gridMinChildren = 5)
+// LG6: Reject — too few children (< DR_DETECTION_SETTINGS.gridMinChildren = 4)
 (function looksLikeGrid_reject_tooFewChildren() {
   const rows = [
     makeGridRow([{text:'Foo',width:100},{text:'1234'}], 'row', 20),
     makeGridRow([{text:'Bar',width:100},{text:'5678'}], 'row', 20),
     makeGridRow([{text:'Baz',width:100},{text:'9012'}], 'row', 20),
-    // only 3 rows — fewer than DR_DETECTION_SETTINGS.gridMinChildren (5)
+    // only 3 rows — fewer than DR_DETECTION_SETTINGS.gridMinChildren (4)
   ];
   const container = makeGridContainer(rows, 'flex', null, '');
   withGridComputedStyle(container, 'flex', function() {
-    eq('looksLikeGrid: reject — fewer than 5 children',
+    eq('looksLikeGrid: reject — fewer than 4 children',
       looksLikeGrid(container), false);
   });
 })();
@@ -963,9 +965,9 @@ const consistentCellCountStepPasses = (children) =>
   });
 })();
 
-// LG8: Reject — non-uniform column-0 widths (alignment step) when no short-circuit
-// Proves the geometry probe rejects grids where column widths are misaligned.
-// All widths differ so < 80% match → rejected.
+// LG8: Reject — non-uniform column-0 widths on rows that draw no boxes
+// (alignment step) when no short-circuit. All widths differ and the mock rows
+// draw no boxes, so both width and row-edge alignment fail → rejected.
 (function looksLikeGrid_reject_nonUniformColumnWidths() {
   const rows = [
     makeGridRow([{text:'Name',width:10},{text:'1234'}], 'row', 20),
@@ -977,7 +979,7 @@ const consistentCellCountStepPasses = (children) =>
   // No role, no library class → the alignment step runs and must reject.
   const container = makeGridContainer(rows, 'flex', null, '');
   withGridComputedStyle(container, 'flex', function() {
-    eq('looksLikeGrid: reject — non-uniform column-0 widths with no role or vendor class',
+    eq('looksLikeGrid: reject — non-uniform column-0 widths on rows with no boxes',
       looksLikeGrid(container), false);
   });
 })();
@@ -1339,10 +1341,10 @@ const consistentCellCountStepPasses = (children) =>
 // The two cases above resolve nothing because the geometry probe rejects them
 // as well. Six rows of one numeric cell each clear the geometry probe's steps
 // (six children holding the same count of children, a flex display, a numeric
-// cell, and either a grid role or first cells that line up) and fail the data
-// test at the two-cell gate. The layout counter records that the resolution
-// reached the geometry probe, so the null comes from the data test on the
-// probe's element.
+// cell, and either a grid role or first cells that line up, by width or by
+// shared row edges) and fail the data test at the two-cell gate. The layout
+// counter records that the resolution reached the geometry probe, so the null
+// comes from the data test on the probe's element.
 
 (function rightClickTarget_aGridThatPassesTheGeometryProbeAndFailsTheDataTestGivesNoTarget() {
   const sixOneCellRows = () => [0, 1, 2, 3, 4, 5].map((i) => makeDgRow(i, ['4,281,905']));
@@ -2530,7 +2532,7 @@ const detectionSandboxCode = [
 // declaration, because eq() compares through JSON.stringify.
 const EXPECTED_DETECTION_SETTINGS = {
   nestingDepth: 1,
-  gridMinChildren: 5,
+  gridMinChildren: 4,
   gridWalkDepthCap: 15,
   gridSampleSize: 10,
   gridAlignmentAgreement: 0.8,
@@ -2591,11 +2593,11 @@ const EXPECTED_DETECTION_SETTINGS = {
       };
       const uniformRows = () => [0, 1, 2, 3, 4].map(() => makeRow('row', [makeCell('1', 100)]));
 
-      // --- gridMinChildren (step 1): 4 children fails, 5 passes ---
+      // --- gridMinChildren (step 1): 3 children fails, 4 passes ---
+      const threeRows = [0, 1, 2].map(() => makeRow('row', [makeCell('5', 100)]));
       const fourRows = [0, 1, 2, 3].map(() => makeRow('row', [makeCell('5', 100)]));
-      const fiveRows = [0, 1, 2, 3, 4].map(() => makeRow('row', [makeCell('5', 100)]));
-      outcomes.minChildrenBelowFails = looksLikeGrid(makeEl(fourRows), { styleProbe: gridStyleProbe });
-      outcomes.minChildrenAtPasses = looksLikeGrid(makeEl(fiveRows), { styleProbe: gridStyleProbe });
+      outcomes.minChildrenBelowFails = looksLikeGrid(makeEl(threeRows), { styleProbe: gridStyleProbe });
+      outcomes.minChildrenAtPasses = looksLikeGrid(makeEl(fourRows), { styleProbe: gridStyleProbe });
 
       // --- gridRepetitionShare (the consistent-cell-count step): a share below the 0.5 floor
       // fails (3-of-8 sharing a child count); a share
@@ -2635,7 +2637,7 @@ const EXPECTED_DETECTION_SETTINGS = {
 
       // --- vendorProfiles (default, no opts override): with the class
       // 'dg--outer', looksLikeGrid accepts rows whose first cells differ in
-      // width; the same rows with no class fail ---
+      // width and draw no boxes; the same rows with no class fail ---
       const badWidthRows = [100, 200, 300, 400, 500].map(widthRow);
       outcomes.vendorClassShortCircuitsAccept = looksLikeGrid(
         Object.assign(makeEl(badWidthRows), { className: 'dg--outer' }), { styleProbe: gridStyleProbe });
@@ -2680,9 +2682,9 @@ const EXPECTED_DETECTION_SETTINGS = {
     sandbox.outcomes.settingsKeys, Object.keys(EXPECTED_DETECTION_SETTINGS).sort());
   eq('detection settings: DR_DETECTION_SETTINGS holds every expected value',
     sandbox.outcomes.settings, EXPECTED_DETECTION_SETTINGS);
-  eq('detection settings: looksLikeGrid rejects 4 children (below gridMinChildren)',
+  eq('detection settings: looksLikeGrid rejects 3 children (below gridMinChildren)',
     sandbox.outcomes.minChildrenBelowFails, false);
-  eq('detection settings: looksLikeGrid accepts 5 children (at gridMinChildren)',
+  eq('detection settings: looksLikeGrid accepts 4 children (at gridMinChildren)',
     sandbox.outcomes.minChildrenAtPasses, true);
   eq('detection settings: looksLikeGrid rejects a 3-of-8 share (below gridRepetitionShare)',
     sandbox.outcomes.repetitionBelowFloorFails, false);
@@ -2700,7 +2702,7 @@ const EXPECTED_DETECTION_SETTINGS = {
     sandbox.outcomes.displayInlineFlexPasses, true);
   eq('detection settings: looksLikeGrid rejects display:block (not in gridDisplayValues)',
     sandbox.outcomes.displayBlockFails, false);
-  eq('detection settings: looksLikeGrid accepts five rows of unequal first-cell widths with the class dg--outer',
+  eq('detection settings: looksLikeGrid accepts five rows of unequal first-cell widths with no boxes and the class dg--outer',
     sandbox.outcomes.vendorClassShortCircuitsAccept, true);
   eq('detection settings: looksLikeGrid rejects the same rows with no class',
     sandbox.outcomes.noVendorClassFailsWidthCheck, false);
@@ -5316,6 +5318,143 @@ function columnsAfterPass(boxes, patch, columns) {
         looksLikeGrid(gridWith(widths)), expected);
     });
   }
+})();
+
+// --- Label-and-value columns: row edges ---
+
+const LABEL_VALUE_ROWS = [
+  ['Market cap', '2,481,905,300'],
+  ['P/E ratio', '31.42'],
+  ['Dividend yield', '0.84%'],
+  ['Average volume', '18,204,115'],
+];
+
+(function geometryProbe_labelsOfDifferentWidthsInRowsThatShareBothEdgesPass() {
+  const { column } = makeLabelValueColumn(LABEL_VALUE_ROWS);
+  withElementDisplays(() => {
+    eq('geometry probe: labels of different widths in rows that share both edges pass the probe',
+      looksLikeGrid(column), true);
+  });
+})();
+
+(function geometryProbe_aGridOfFourRowsPasses() {
+  const { column } = makeLabelValueColumn(LABEL_VALUE_ROWS, { labelWidths: [80, 80, 80, 80] });
+  withElementDisplays(() => {
+    eq('geometry probe: a grid of four rows passes the probe', looksLikeGrid(column), true);
+  });
+})();
+
+(function geometryProbe_threeRowsFail() {
+  const { column } = makeLabelValueColumn(LABEL_VALUE_ROWS.slice(0, 3));
+  withElementDisplays(() => {
+    eq('geometry probe: a grid of three rows fails the probe', looksLikeGrid(column), false);
+  });
+})();
+
+(function geometryProbe_rowsWhoseRightEdgesDifferFail() {
+  const { column, rowEls } = makeLabelValueColumn(LABEL_VALUE_ROWS);
+  const box = rowEls[1].getBoundingClientRect();
+  rowEls[1].getBoundingClientRect = () => makeBoxRect(box.top, box.left, box.width - 40, box.height);
+  withElementDisplays(() => {
+    eq('geometry probe: rows whose right edges differ (a badge beside its label) fail the probe',
+      looksLikeGrid(column), false);
+  });
+})();
+
+(function geometryProbe_rowsWhoseLastCellDoesNotSitRightOfTheFirstFail() {
+  const { column, rowEls } = makeLabelValueColumn(LABEL_VALUE_ROWS);
+  rowEls.forEach((row) => {
+    const left = row.children[0].getBoundingClientRect().left;
+    const box = row.children[1].getBoundingClientRect();
+    row.children[1].getBoundingClientRect = () => makeBoxRect(box.top, left, box.width, box.height);
+  });
+  withElementDisplays(() => {
+    eq('geometry probe: rows whose last cell does not sit to the right of the first fail the probe',
+      looksLikeGrid(column), false);
+  });
+})();
+
+(function geometryProbe_menuRowsWithNoNumberFail() {
+  const { column } = makeLabelValueColumn([
+    ['Inbox', 'Empty'],
+    ['Sent', 'Empty'],
+    ['Drafts', 'Empty'],
+    ['Trash', 'Empty'],
+  ]);
+  withElementDisplays(() => {
+    eq('geometry probe: a menu whose rows hold no number fails the probe', looksLikeGrid(column), false);
+  });
+})();
+
+(function geometryProbe_aStyleProbeThatReadsNoBoxesGivesNoMatchOnRowEdges() {
+  const { column } = makeLabelValueColumn(LABEL_VALUE_ROWS);
+  const probes = [
+    { name: 'a style probe whose getBox returns null', probe: Object.assign(makeBoxlessStyleProbe(), { getBox: () => null }) },
+    { name: 'a style probe with no getBox member', probe: makeBoxlessStyleProbe() },
+  ];
+  for (const { name, probe } of probes) {
+    let threw = null;
+    let result;
+    try {
+      result = looksLikeGrid(column, { styleProbe: probe });
+    } catch (e) {
+      threw = e;
+    }
+    eq(`geometry probe: ${name} throws nothing on row edges`, threw, null);
+    eq(`geometry probe: ${name} gives no match on row edges`, result, false);
+  }
+})();
+
+// --- Groups of label-and-value columns register column by column or as one table ---
+
+(function labelValueColumns_aGroupOfThreeRegistersEachColumnAloneOnRightClick() {
+  const fourRows = LABEL_VALUE_ROWS;
+  const fiveRows = LABEL_VALUE_ROWS.concat([['Shares outstanding', '1,204,338']]);
+  const group = makeLabelValueGroup([fourRows, fiveRows, fiveRows]);
+  withRightClickSandbox((ctx) => {
+    group.group.parentElement = global.document.body;
+    group.group.parentNode = global.document.body;
+    for (let c = 0; c < 3; c++) {
+      ctx.contextmenuHandler({ target: group.cellAt(c, 1, 1) });
+      eq(`label-and-value columns: a right-click in column ${c + 1} of a group of three registers that column alone`,
+        [ctx.model.getActiveTable() === group.columnAt(c),
+          ctx.model.hasTable(group.group),
+          group.columns.every((_, i) => ctx.model.hasTable(group.columnAt(i)) === (i <= c))],
+        [true, false, true]);
+    }
+  });
+})();
+
+(function labelValueColumns_aGroupOfFourRegistersAsOneTable() {
+  const rows = LABEL_VALUE_ROWS;
+  const group = makeLabelValueGroup([rows, rows, rows, rows]);
+  withRightClickSandbox((ctx) => {
+    group.group.parentElement = global.document.body;
+    group.group.parentNode = global.document.body;
+    ctx.contextmenuHandler({ target: group.cellAt(1, 1, 1) });
+    eq('label-and-value columns: a right-click in a group of four registers the group as one table',
+      [ctx.model.getActiveTable() === group.group,
+        ctx.model.getRegisteredTables().map((el) => el === group.group)],
+      [true, [true]]);
+  });
+})();
+
+(function geometryProbe_section18ThreeRowGridFails() {
+  const grid = makeRowFirstGrid([
+    ['Item', 'Count', 'Rate', 'Net'],
+    ['One', '4,120', '0.51', '2,101'],
+    ['Two', '1,893', '0.22', '416'],
+  ]);
+  withElementDisplays(() => {
+    eq('geometry probe: section 18\'s grid of three rows fails the probe', looksLikeGrid(grid.gridEl), false);
+  });
+  withRightClickSandbox((ctx) => {
+    grid.gridEl.parentElement = global.document.body;
+    grid.gridEl.parentNode = global.document.body;
+    ctx.contextmenuHandler({ target: grid.cellAt(1, 1) });
+    eq('geometry probe: a right-click in section 18\'s grid registers no table',
+      ctx.model.getRegisteredTables().length, 0);
+  });
 })();
 
 

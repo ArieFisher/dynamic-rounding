@@ -57,7 +57,8 @@ function _registeredCheck(opts) {
 /**
  * The geometry probe: does `el` look like a grid built from generic elements?
  * An accessibility artifact fails before the first layout read. The
- * direction reader reads boxes, in the row read and again in firstCellsAlign.
+ * direction reader reads boxes, in the row read and again in firstCellsAlign,
+ * which reads row and cell boxes when first-cell widths differ.
  *
  * The probe reads at most as many children as the data test's cell budget;
  * every step, the repetition share included, reads only those children.
@@ -94,13 +95,16 @@ function carriesGridMark(el, vendorProfiles) {
 
 /**
  * Whether the first cells of the candidates line up: widths on a row-first
- * grid (column A), heights on a column-first grid (the first row). With fewer
- * than two measurable first cells the answer is true.
+ * grid (column A), heights on a column-first grid (the first row). A row-first
+ * grid whose first cells differ in width also passes when its rows share the
+ * same left and right edges and each row's last cell sits to the right of its
+ * first. With fewer than two measurable first cells the answer is true.
  * @returns {boolean}
  */
 function firstCellsAlign(children, candidateRows, styleProbe) {
   const sample = candidateRows.slice(0, DR_DETECTION_SETTINGS.gridSampleSize);
-  const extentOf = isColumnFirst(children, styleProbe)
+  const columnFirst = isColumnFirst(children, styleProbe);
+  const extentOf = columnFirst
     ? (cell) => { const box = styleProbe.getBox(cell); return box ? box.height : -1; }
     : (cell) => styleProbe.getOffsetWidth(cell);
   const extents = sample.map(row => row.children[0] ? extentOf(row.children[0]) : -1)
@@ -108,7 +112,37 @@ function firstCellsAlign(children, candidateRows, styleProbe) {
   if (extents.length < 2) return true;
   const firstExtent = extents[0];
   const matchCount = extents.filter(extent => extent === firstExtent).length;
-  return matchCount / extents.length >= DR_DETECTION_SETTINGS.gridAlignmentAgreement;
+  if (meetsAlignmentAgreement(matchCount, extents.length)) return true;
+  return !columnFirst && rowEdgesAlign(sample, styleProbe);
+}
+
+function meetsAlignmentAgreement(matchCount, total) {
+  return matchCount / total >= DR_DETECTION_SETTINGS.gridAlignmentAgreement;
+}
+
+/**
+ * Whether the sampled rows of a row-first grid share the same left and right
+ * edges and each row's last cell sits to the right of its first. A style probe
+ * that reads no boxes gives no match.
+ * @returns {boolean}
+ */
+function rowEdgesAlign(sample, styleProbe) {
+  if (typeof styleProbe.getBox !== 'function' || sample.length === 0) return false;
+  let firstRow = null;
+  let matchCount = 0;
+  for (const row of sample) {
+    const rowBox = styleProbe.getBox(row);
+    const first = row.children[0];
+    const last = row.children[row.children.length - 1];
+    const firstBox = first ? styleProbe.getBox(first) : null;
+    const lastBox = last ? styleProbe.getBox(last) : null;
+    if (!rowBox || !firstBox || !lastBox || !(lastBox.left > firstBox.left)) return false;
+    const left = rowBox.left;
+    const right = left + rowBox.width;
+    if (firstRow === null) firstRow = { left, right };
+    if (left === firstRow.left && right === firstRow.right) matchCount++;
+  }
+  return meetsAlignmentAgreement(matchCount, sample.length);
 }
 
 /**

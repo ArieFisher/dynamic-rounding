@@ -3634,6 +3634,64 @@ function makeRowFirstGrid(rows, opts = {}) {
   return { gridEl, rowEls, cellAt: (r, c) => rowEls[r].children[c] };
 }
 
+const LABEL_VALUE_WIDTH = 220;
+const LABEL_VALUE_TOP = 100;
+const LABEL_VALUE_ROW_HEIGHT = 32;
+
+/**
+ * Draw a label-and-value column: a row-first grid whose rows each hold a label
+ * at the left edge and a value at the right edge. `rows` is a list of
+ * [label, value] pairs. Every row shares the column's left and right edges,
+ * and the label cells differ in width unless opts.labelWidths gives them.
+ * opts.left, opts.top, and opts.width place the column and size it.
+ */
+function makeLabelValueColumn(rows, opts = {}) {
+  const left = opts.left === undefined ? 0 : opts.left;
+  const top = opts.top === undefined ? LABEL_VALUE_TOP : opts.top;
+  const width = opts.width === undefined ? LABEL_VALUE_WIDTH : opts.width;
+  const rowHeight = LABEL_VALUE_ROW_HEIGHT;
+  const rowEls = rows.map(([label, value], r) => {
+    const rowTop = top + r * rowHeight;
+    const labelWidth = opts.labelWidths ? opts.labelWidths[r] : 40 + (r % 4) * 20;
+    const cells = [
+      makeBoxedNode('label-value-label', [makeTextNode(label)],
+        makeBoxRect(rowTop, left, labelWidth, rowHeight)),
+      makeBoxedNode('label-value-value', [makeTextNode(value)],
+        makeBoxRect(rowTop, left + width - 80, 80, rowHeight)),
+    ];
+    cells.forEach((cell) => { cell._display = 'block'; });
+    const row = makeBoxedNode('label-value-row', [cells[0], makeTextNode(' '), cells[1]],
+      makeBoxRect(rowTop, left, width, rowHeight));
+    row._display = 'flex';
+    return row;
+  });
+  const column = makeBoxedNode('label-value-column', rowEls,
+    makeBoxRect(top, left, width, rowHeight * rows.length));
+  column._display = 'flex';
+  return { column, rowEls, cellAt: (r, c) => rowEls[r].children[c] };
+}
+
+/**
+ * Draw a group of label-and-value columns side by side. `columnsRows` is one
+ * list of [label, value] rows per column.
+ */
+function makeLabelValueGroup(columnsRows, opts = {}) {
+  const width = opts.width === undefined ? LABEL_VALUE_WIDTH : opts.width;
+  const top = opts.top === undefined ? LABEL_VALUE_TOP : opts.top;
+  const columns = columnsRows.map((rows, c) =>
+    makeLabelValueColumn(rows, Object.assign({}, opts, { left: c * width, top })));
+  const tallest = Math.max(...columns.map(({ column }) =>
+    column.getBoundingClientRect().bottom - top));
+  const group = makeBoxedNode('label-value-group', columns.map(({ column }) => column),
+    makeBoxRect(top, 0, width * columns.length, tallest));
+  group._display = 'flex';
+  return {
+    group, columns,
+    columnAt: (c) => columns[c].column,
+    cellAt: (c, r, cellIndex) => columns[c].cellAt(r, cellIndex),
+  };
+}
+
 // The unmarked grid section 12 of the manual test page holds, row by row.
 function unmarkedGridRows() {
   return [
