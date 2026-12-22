@@ -63,6 +63,9 @@ const LOG = '# Sprint Log\n\n## Simplicity\n\nA log line.\n';
 // A task body that differs from task()'s own, to change a task file.
 const OTHER_BODY = '## Goal\n\nDo one other thing.\n\n## Acceptance tests\n\n- The suite passes.\n';
 
+const simplifyBody = (text) => `## Goal\n\n${text}\n\n## Acceptance tests\n\n- The suite passes.\n`;
+const oneTask = (fields, body) => ({ 'sprint.md': sprint(), 'tasks/a.md': task('a', fields, body) });
+
 // ## Validity of a sprint folder
 // Each row: the folder at HEAD, the folder at the merge base (null for a new
 // sprint), and a fragment of each expected error. An empty list means valid.
@@ -108,6 +111,19 @@ const CASES = [
   ['Goal and Acceptance tests only inside a code fence: both missing',
     { 'sprint.md': sprint(), 'tasks/a.md': task('a', {}, '```\n## Goal\n\nDo.\n\n## Acceptance tests\n\n- Passes.\n```\n') }, null, ['no text under ## Goal', 'no - item under ## Acceptance tests']],
   ['depends_on not a list: error', { 'sprint.md': sprint(), 'tasks/a.md': task('a', { depends_on: 'b' }) }, null, ['depends_on is not a list']],
+  ['agent claude: valid', oneTask({ agent: 'claude' }), null, []],
+  ['agent opencode: valid', oneTask({ agent: 'opencode' }), null, []],
+  ['agent with no row in the agent table: error', oneTask({ agent: 'deepseek' }), null, ['agent is not one of claude, opencode']],
+  ['agent key with no value: error', oneTask({ agent: '' }), null, ['agent is not one of claude, opencode']],
+  ['agent written as a list: error', oneTask({ agent: ['claude'] }), null, ['agent is a list']],
+  ['task naming /simplify on claude: valid', oneTask({ agent: 'claude' }, simplifyBody('Run `/simplify` on the change.')), null, []],
+  ['task naming /simplify on opencode: error', oneTask({ agent: 'opencode' }, simplifyBody('Run `/simplify` on the change.')), null, ['agent must be claude']],
+  ['task naming /simplify at a sentence end with no agent: error', oneTask({}, simplifyBody('Run /simplify.')), null, ['agent must be claude']],
+  ['task naming /simplify-data with no agent: valid', oneTask({}, simplifyBody('`/simplify-data` toggles the plugin.')), null, []],
+  ['task naming a path through a simplify folder with no agent: valid', oneTask({}, simplifyBody('Edit lib/simplify/a.js and /simplify/b.js.')), null, []],
+  ['task naming the refactor skill on opencode: valid', oneTask({ agent: 'opencode' }, simplifyBody('Run the refactor skill.')), null, []],
+  ['replan changing a task\'s agent alone at the same version: error',
+    oneTask({ agent: 'opencode' }), ONE_TASK, ['plan_version is 1, expected 2', 'must be 2']],
   ['empty goal: error', { 'sprint.md': sprint(), 'tasks/a.md': task('a', {}, '## Goal\n\n## Acceptance tests\n\n- Passes.\n') }, null, ['no text under ## Goal']],
   ['no acceptance test item: error', { 'sprint.md': sprint(), 'tasks/a.md': task('a', {}, '## Goal\n\nDo it.\n\n## Acceptance tests\n\nSee above.\n') }, null, ['no - item under ## Acceptance tests']],
   ['plan_version not an integer: error', { 'sprint.md': sprint('one'), 'tasks/a.md': task('a') }, null, ['sprint.md: plan_version is not a positive integer']],

@@ -59,10 +59,12 @@
  *                   such as an expired Claude sign-in or an empty DeepInfra
  *                   balance, is fixed
  *   agent           what runs a session, among the agents the agent table
- *                   lists for the session's kind of work: for a task, each
- *                   in turn, by the task's place in the sprint's tasks in
- *                   id order, so each of a task's sessions runs on the same
- *                   agent until a replan adds or removes a task before it
+ *                   lists for the session's kind of work: for a task, the
+ *                   agent its task file holds; for a task that holds none,
+ *                   each in turn, by the task's place in id order among the
+ *                   sprint's tasks that hold none, so each of a task's
+ *                   sessions runs on the same agent until a replan changes
+ *                   that place or the agent in the task file
  *   agent table     AGENT_TABLE: for each agent and kind of work, the LLM,
  *                   provider, and effort of its sessions; the session
  *                   workflow and the dashboard both read it
@@ -199,9 +201,14 @@ const rowIndex = (mode, agent) => AGENT_TABLE.indexOf(agentRow(workOf(mode), age
 // session leg.
 const TURN_CAP = 120;
 
+const agentsFor = (work) => AGENT_TABLE.filter((row) => row.work === work).map((row) => row.agent);
+
+// taskId is empty for a replan and a retrospective session.
 function agentOf(tasks, mode, taskId) {
-  const agents = AGENT_TABLE.filter((row) => row.work === workOf(mode)).map((row) => row.agent);
-  const ids = tasks.map((t) => t.id).sort();
+  const own = tasks.find((t) => t.id === taskId)?.agent;
+  if (own) return own;
+  const agents = agentsFor(workOf(mode));
+  const ids = tasks.filter((t) => !t.agent).map((t) => t.id).sort();
   return agents[Math.max(0, ids.indexOf(taskId)) % agents.length];
 }
 
@@ -454,10 +461,9 @@ function dashboardBody(repo, slug, tasks, view) {
 // Reads the run-name the session workflow gives each run. A replan run
 // carries `-` for its task. A run-name with no agent comes from a run started
 // before the workflow took an agent, when every session ran on Claude Code.
-// The agent is read from the run, not from agentOf: a replan that adds or
-// removes a task changes agentOf's answer for the tasks after it. A run whose
-// mode and agent have no row in the agent table is no session: the workflow
-// stops it before it starts one.
+// The agent is read from the run, not from agentOf: a replan can change
+// agentOf's answer for a task. A run whose mode and agent have no row in the
+// agent table is no session: the workflow stops it before it starts one.
 function parseRunTitle(title, slug) {
   const match = /^sprint (\S+) (\S+) (\S+) v([1-9][0-9]*)(?: (\S+))?$/.exec(title);
   const agent = match && (match[5] || AGENTS[0]);
@@ -1279,4 +1285,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { decide, act, DASHBOARD_FILLS, elapsedText, capText, readSessionStats, mainModel, agentRow, TURN_CAP, EFFORTS, pullOf, halt, activeSprints, sprintIssue, readHalts, checkNewSprint, manualTests, parseRunTitle, mergedSince, readOpen, pass, noChangeLine, parseNoChange, readNoChange, postNoChange, planChangeAction, sessionRuns, recentRunTries, planChangeTasks, fiveHourReset, usageLimitBody, readUsageLimit, sessionLine, retroContext, PageFull, CAPS, AGENTS, AGENT_TABLE };
+module.exports = { decide, act, DASHBOARD_FILLS, elapsedText, capText, readSessionStats, mainModel, agentRow, agentsFor, TURN_CAP, EFFORTS, pullOf, halt, activeSprints, sprintIssue, readHalts, checkNewSprint, manualTests, parseRunTitle, mergedSince, readOpen, pass, noChangeLine, parseNoChange, readNoChange, postNoChange, planChangeAction, sessionRuns, recentRunTries, planChangeTasks, fiveHourReset, usageLimitBody, readUsageLimit, sessionLine, retroContext, PageFull, CAPS, AGENTS, AGENT_TABLE };
