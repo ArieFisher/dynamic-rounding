@@ -437,28 +437,29 @@ function restoreTextPieces(cell, storedPieces) {
  * whole table: a value the page wrote as "1000" often equals another value's
  * written text, and a pairing by text would put that value's original in its
  * place. So each live piece pairs with the stored piece of the same text node.
- * A text node the page made after the write pairs by position, and only when
- * the block is intact or the stored piece holds a line break.
- *
- * A piece that holds a line break holds rows, and a page adds rows by making
- * it longer. So when such a piece starts with its written text and goes on,
- * its original is the stored original with the added text after it. In a
- * value's own element, "5.1" after "5" is a new value.
+ * Text nodes the page made after the write pair by position, and only when the
+ * block starts with every stored piece's written text, in order: the page then
+ * copied the text the extension wrote, as innerHTML += does.
  * Documents point to this comment.
  */
 function restoreBlockPieces(blockEl, storedPieces) {
   const pieces = collectTextPieces(blockEl);
   const storedByNode = new Map(storedPieces.map((stored) => [stored.node, stored]));
-  const isIntact = sortCellByRecord(blockEl, { pieces: storedPieces }) === 'intact';
-  const sameCount = pieces.length === storedPieces.length;
+  const isCopy = pieces.length >= storedPieces.length
+    && storedPieces.every((stored, i) => showsWrittenText(stored, pieces[i].nodeValue));
   pieces.forEach((live, i) => {
-    let stored = storedByNode.get(live);
-    if (!stored && sameCount && (isIntact || storedPieces[i].written.includes('\n'))) stored = storedPieces[i];
-    if (!stored || stored.text === stored.written) return;
-    const { text, written } = stored;
-    const shown = live.nodeValue;
-    if (shown === written || (written.includes('\n') && shown.startsWith(written))) {
-      live.nodeValue = text + shown.slice(written.length);
-    }
+    const stored = storedByNode.get(live) || (isCopy ? storedPieces[i] : undefined);
+    if (!stored || stored.text === stored.written || !showsWrittenText(stored, live.nodeValue)) return;
+    live.nodeValue = stored.text + live.nodeValue.slice(stored.written.length);
   });
+}
+
+// Whether a delimited block's text piece shows its written text, alone or with
+// text the page added after it. A page adds rows by making a text piece
+// longer, so text after the written text counts as added when the piece holds
+// a line break or the text starts with one. Elsewhere "5.1" after "5" is a new
+// value.
+function showsWrittenText({ written }, shown) {
+  if (shown === written) return true;
+  return shown.startsWith(written) && (written.includes('\n') || shown[written.length] === '\n');
 }

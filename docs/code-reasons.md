@@ -267,13 +267,9 @@ The delimited block's form of restoreTextPieces, for a cell that holds a
 whole table: a value the page wrote as "1000" often equals another value's
 written text, and a pairing by text would put that value's original in its
 place. So each live piece pairs with the stored piece of the same text node.
-A text node the page made after the write pairs by position, and only when
-the block is intact or the stored piece holds a line break.
-
-A piece that holds a line break holds rows, and a page adds rows by making
-it longer. So when such a piece starts with its written text and goes on,
-its original is the stored original with the added text after it. In a
-value's own element, "5.1" after "5" is a new value.
+Text nodes the page made after the write pair by position, and only when the
+block starts with every stored piece's written text, in order: the page then
+copied the text the extension wrote, as innerHTML += does.
 ~~~
 
 ## `chrome-extension/lib/dr-table/detect.js`

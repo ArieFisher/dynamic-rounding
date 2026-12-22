@@ -109,6 +109,7 @@
       settle();
       rwTextNodesOf(pre)[0].nodeValue += 'ma,98765\n';
     }, DB_CSV + line, false],
+    ['a line added to the text in a new text node', (pre) => rwSetChildren(pre, [rwText(pre.textContent + line)]), DB_CSV + line, true],
     ['a new text node', (pre) => rwSetChildren(pre, pre.childNodes.concat([rwText(line)])), DB_CSV + line, true],
     ['a rewrite of the whole text', (pre) => { rwTextNodesOf(pre)[0].nodeValue = 'x,y\nz,4321\n'; }, 'x,y\nz,4321\n', true],
   ];
@@ -237,6 +238,9 @@
   const values = ['1234', '1000', '1001', '100', '101', '10', '1234'];
   const children = () => values.flatMap((value, i) => [rwText(`${i ? '\n' : ''}r${i},`), dbEl('span', [value])]);
   const added = () => rwText('\nr9,7654');
+  // New nodes that hold the text on screen, as innerHTML += makes them.
+  const copyOf = (kids) => kids.map((kid) => (kid.childNodes
+    ? dbEl('span', [kid.childNodes[0].nodeValue]) : rwText(kid.nodeValue)));
   const cases = [
     ['a node added at the end', (kids) => kids.concat([added()]), (text) => text + '\nr9,7654'],
     ['a node added at the start', (kids) => [rwText('r9,7654\n')].concat(kids), (text) => 'r9,7654\n' + text],
@@ -247,6 +251,12 @@
       kids[kids.length - 1].childNodes[0].nodeValue = '10005';
       return kids;
     }, (text) => text.replace(/1234$/, '10005')],
+    ['a line started in the last value\'s node and a node added', (kids) => {
+      kids[kids.length - 1].childNodes[0].nodeValue += '\nr9';
+      return kids.concat([rwText(',7654')]);
+    }, (text) => text + '\nr9,7654'],
+    ['every node copied', (kids) => copyOf(kids), (text) => text],
+    ['every node copied and a row added', (kids) => copyOf(kids).concat([added()]), (text) => text + '\nr9,7654'],
     ['every node redrawn and a row added', () => children().concat([added()]), (text) => text + '\nr9,7654'],
     ['every node redrawn and the first row removed', () => children().slice(2), (text) => text.slice(text.indexOf('\n'))],
     ['every node redrawn in the reverse order', () => children().reverse(), (text, kids) => kids.reverse().map((kid) => kid.nodeValue || kid.textContent).join('')],
