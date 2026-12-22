@@ -9,19 +9,22 @@
  *   2. The max magnitude is the one the caller passes, or else the largest
  *      order of magnitude among the number stretches; the step counts no
  *      date or time.
- *   3. Each cell's numbers, dates, and times round and become patches.
+ *   3. Each cell's numbers, dates, and times round and become patches, and
+ *      the patches of delimited text are fitted to its delimiter
+ *      (fitDelimitedPatches in delimited.js).
  *
- * Core layer: reads no page and calls no Chrome. It depends only on
- * the bare names of the core folder's number files, loaded ahead of this
- * file.
+ * Core layer: reads no page and calls no Chrome. It depends only on the bare
+ * names of the core folder's number files loaded ahead of this file and on
+ * fitDelimitedPatches in delimited.js, loaded after it.
  *
  * The step reads one classified cell per cell. A classified cell is any
  * object carrying:
  *   text            the classified text
  *   classification  the ladder's classification (classifyCell)
  *   columnIndex     the cell's grid column
- * The step copies every other field through untouched, so a caller can carry
- * its own per-cell data beside them.
+ * A cell from delimited text also carries rowIndex and
+ * delimited: { delimiter, isQuoted }. The step copies every other field
+ * through untouched, so a caller can carry its own per-cell data beside them.
  */
 
 // True when a classification holds an ambiguous date stretch, which only the
@@ -131,7 +134,7 @@ function tablePatches(classifiedCells, settings, passedMaxMag) {
   const maxMag = datasetMaxMagnitude(resolved, passedMaxMag);
   const patchedCells = resolved.map((classifiedCell) =>
     ({ classifiedCell, patches: classifiedCellPatches(classifiedCell, maxMag, settings) }));
-  return { maxMag, patchedCells };
+  return { maxMag, patchedCells: fitDelimitedPatches(patchedCells, settings) };
 }
 
 // Apply patches to a text, last patch first, so the positions of the earlier

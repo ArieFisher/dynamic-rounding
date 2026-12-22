@@ -96,6 +96,11 @@ function numberFormat() {
   return US_NUMBER_FORMAT;
 }
 
+// The text without the number format's group marks.
+function withoutGroupMarks(text, marks = numberFormat()) {
+  return text.split(marks.group).join('');
+}
+
 // Whitespace standing as a group mark between two digit groups ("1 234 567").
 // The class covers the narrow no-break space (U+202F) and the no-break space
 // (U+00A0) pages use for that grouping, alongside the plain space. A line
@@ -167,7 +172,7 @@ function toNumber(value) {
     const cleaned = stripped.replace(PARENS_REGEX, "-$1");
     if (cleaned === "") return null;
     if (!isNumberShape(cleaned, marks)) return null;
-    const ungrouped = cleaned.split(marks.group).join("").replace(/\s+/g, "");
+    const ungrouped = withoutGroupMarks(cleaned, marks).replace(/\s+/g, "");
     const plain = ungrouped.split(marks.decimal).join(".");
     if (BASE_PREFIX_NUMBER_REGEX.test(plain)) return null;
     const parsed = Number(plain);

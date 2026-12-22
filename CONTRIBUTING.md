@@ -8,6 +8,66 @@ Enable the repository hooks once per clone: `git config core.hooksPath .githooks
 
 Claude Code and Antigravity run a hook before each shell command an agent runs in this repository, and the hook needs [jq](https://jqlang.github.io/jq/). On macOS, install it with `brew install jq`; elsewhere, use the system's package manager. Without jq the hook blocks every shell command.
 
+## Tests
+
+CI runs the build check, the JavaScript, doc-example, extension, plugin, and Python suites, and the plugin engine commands in `.github/workflows/tests.yml`. CI runs the Python suite on the Python version in the tool versions file alone. [Testing](AGENTS.md#testing) in `AGENTS.md` holds the rules for generated files, documented examples, and where a new test goes.
+
+### JavaScript (Google Sheets)
+
+Rebuild the Sheets library and the plugin library from the repository root. CI runs the build with `--check` and fails on any difference.
+
+```bash
+node scripts/build-sheets.js
+```
+
+Run the test suite and the doc-example suite. The doc-example suite runs every input/output pair stated in the documents:
+
+```bash
+node js/tests.js
+```
+
+```bash
+node js/doc-tests.js
+```
+
+### Chrome extension
+
+```bash
+node chrome-extension/tests.js
+```
+
+The test page check loads the extension in headless Chromium. For every table in a section, it checks the table pillbox at load (or after a right-click, when an HTML comment in the section has a line `right-click: <selector>` naming its tables) and the result of a press against the section's `<input> -> <output>` comment. The header comment of `scripts/check-test-page.js` holds what the check needs and its limits.
+
+```bash
+node scripts/check-test-page.js <section number>
+```
+
+### Claude Code plugin
+
+```bash
+node claude-code-plugin/tests.js
+```
+
+CI validates the plugin on every pull request and runs the engine test after each merge to `main`. Run either check yourself:
+
+```bash
+claude plugin validate --strict claude-code-plugin
+```
+
+```bash
+claude plugin test claude-code-plugin
+```
+
+### Python
+
+```bash
+pip install -e "./python[dev]"
+```
+
+```bash
+pytest python
+```
+
 ## Commit checks
 
 ### CI forbidden-file script

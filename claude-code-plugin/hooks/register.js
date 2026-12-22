@@ -3,7 +3,7 @@
 import { atom, read, update } from 'claude-code';
 
 import { DR_DEFAULTS } from './library.js';
-import { markdownTables } from './markdown-adapter.js';
+import { listTables } from './markdown-adapter.js';
 import { simplifyTables } from './text-table.js';
 
 // False at every session start: nothing stores the value across sessions.
@@ -16,7 +16,7 @@ export const register = (on) => {
   on('session.start', async ($, e, next) => {
     await $.command.register({
       name: 'simplify-data',
-      description: 'Simplify the numbers in markdown tables, on or off',
+      description: 'Simplify the numbers in markdown tables and in CSV and TSV code blocks, on or off',
       immediate: true,
     });
     return next(e);
@@ -35,7 +35,7 @@ export const register = (on) => {
   // runs past its time limit, and draws the reply block as written.
   on('ui.render', { component: 'AssistantMessage' }, async ($, e, next) => {
     if (!(await read($, isOn))) return next(e);
-    const text = simplifyTables(e.props.text, markdownTables(e.props.text), DR_DEFAULTS);
+    const text = simplifyTables(e.props.text, listTables(e.props.text), DR_DEFAULTS);
     return next({ ...e, props: { ...e.props, text } });
   });
 };

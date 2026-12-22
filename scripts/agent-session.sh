@@ -18,13 +18,17 @@
 #     subagents run at that effort.
 #   agent-session.sh record STATS
 #     Writes the session's figures to STATS, in one shape for both agents,
-#     and its main thread's text and tool calls to session-output.txt.
+#     its main thread's text and tool calls to session-output.txt, and the
+#     full prompt of each subagent and follow-up message it sent to
+#     subagent-prompts.txt.
 #   agent-session.sh check DIR
 #     Fails, and empties DIR, when DIR holds anything but plain files and
 #     folders, or a file in DIR holds the value of KEY.
 #   agent-session.sh reply PROMPT REPLY
 #     Runs one reply with no tools on the instructions in PROMPT, and writes
-#     the reply's text to REPLY.
+#     the reply's text to REPLY, the agent's raw output to reply-output.txt,
+#     and the reply's figures to reply-telemetry.txt. Fails when the agent
+#     fails or the reply holds no text.
 set -eo pipefail
 
 # AGENTS.md sets the person as the author of every commit. The person is the
@@ -234,31 +238,76 @@ record() {
         duration_ms: $ms, models, model, effort: $effort, input, output, cache_read, cache_write, cost }' \
     "$RUNNER_TEMP/session.jsonl" 2>/dev/null > "$stats" ) || rm -f "$stats"
   [ -s "$stats" ] || rm -f "$stats"
+  local items
   if [ "$AGENT" = claude ]; then
-    jq -rR 'fromjson? | objects | select(.type == "assistant" and .parent_tool_use_id == null) | .message.content[]?
-      | if .type == "text" then .text elif .type == "tool_use" then "[\(.name)] \(.input | tostring | .[0:300])" else empty end' \
-      "$RUNNER_TEMP/session.jsonl" 2>/dev/null > "$RUNNER_TEMP/session-output.txt" || true
+    items='select(.type == "assistant" and .parent_tool_use_id == null) | .message.content[]?
+      | if .type == "text" then {text} elif .type == "tool_use" then {tool: .name, input} else empty end'
   else
-    jq -rR 'fromjson? | objects
-      | if .type == "text" then .part.text elif .type == "tool_use" then "[\(.part.tool)] \(.part.state.input | tostring | .[0:300])" else empty end' \
-      "$RUNNER_TEMP/session.jsonl" 2>/dev/null > "$RUNNER_TEMP/session-output.txt" || true
+    items='if .type == "text" then {text: .part.text} elif .type == "tool_use" then {tool: .part.tool, input: .part.state.input} else empty end'
   fi
+  jq -rR "fromjson? | objects | $items | if has(\"tool\") then \"[\(.tool)] \(.input | tostring | .[0:300])\" else .text end" \
+    "$RUNNER_TEMP/session.jsonl" 2>/dev/null > "$RUNNER_TEMP/session-output.txt" || true
+  # The full prompts go to a file of their own, so the diagnosis prompt's
+  # clip of session-output.txt keeps the session's own lines. Claude Code
+  # starts a subagent with Agent and sends a follow-up message with
+  # SendMessage, as the benchmark session logs of 2026-12-20 show; opencode's
+  # tool documentation, read on 2026-12-20, holds one subagent tool for both.
+  jq -rR "fromjson? | objects | $items | select(.tool == \"Agent\" or .tool == \"SendMessage\" or .tool == \"subagent\")
+    | \"[\(.tool)] \(.input.description // .input.to // .input.sessionID // \"\")\n\(.input.prompt // .input.message // \"\")\n\"" \
+    "$RUNNER_TEMP/session.jsonl" 2>/dev/null > "$RUNNER_TEMP/subagent-prompts.txt" || true
 }
 
 # Claude Code's command reference, read on 2026-12-14, holds that --tools ""
 # turns off every built-in tool, and its headless documentation that print
 # mode reads standard input beside the prompt.
 reply_claude() {
+  local status=0
   claude -p "Follow the instructions in the input." --model "$LLM" --effort "$EFFORT" --tools "" --output-format json \
-    < "$1" | jq -r '.result // empty' > "$2"
+    < "$1" > "$RUNNER_TEMP/reply-output.txt" || status=$?
+  jq -r '.result // empty' "$RUNNER_TEMP/reply-output.txt" > "$2" || true
+  return "$status"
 }
 
 # With no message argument, opencode's run command reads the message from
 # standard input in full, as its source at version 2.5.1 holds; its diagnose
 # agent, which the install command configures, denies every tool.
 reply_opencode() {
-  opencode run --standalone --archived --agent diagnose --model "$PROVIDER/$LLM" --format json < "$1" |
-    jq -rR 'fromjson? | objects | select(.type == "text") | .part.text' > "$2"
+  local status=0
+  opencode run --standalone --archived --agent diagnose --model "$PROVIDER/$LLM" --format json \
+    < "$1" > "$RUNNER_TEMP/reply-output.txt" || status=$?
+  jq -rR 'fromjson? | objects | select(.type == "text") | .part.text' "$RUNNER_TEMP/reply-output.txt" > "$2" || true
+  return "$status"
+}
+
+# An agent can end a reply with no text and still exit 0: opencode 2.6.6 did,
+# in benchmark run 50707525098, with its error in an event the text filter
+# drops. So a failed or empty reply fails the command, the job log holds the
+# agent's last output lines, its error among them, and reply-telemetry.txt
+# holds the figures a person needs to tell why: the agent's version, the
+# prompt's size, the exit status, the duration, and the reply's size.
+reply() {
+  local status=0 start
+  start=$(date +%s)
+  rm -f "$RUNNER_TEMP/reply-output.txt" "$2"
+  "reply_$AGENT" "$1" "$2" || status=$?
+  {
+    echo "agent: $AGENT"
+    echo "agent version: $("$AGENT" --version 2> /dev/null | head -n 1)"
+    echo "model: $PROVIDER/$LLM"
+    echo "effort: $EFFORT"
+    echo "prompt bytes: $(wc -c < "$1")"
+    echo "exit status: $status"
+    echo "seconds: $(( $(date +%s) - start ))"
+    echo "reply bytes: $(wc -c < "$2" 2> /dev/null || echo 0)"
+    echo "output lines: $(wc -l < "$RUNNER_TEMP/reply-output.txt" 2> /dev/null || echo 0)"
+  } > "$RUNNER_TEMP/reply-telemetry.txt"
+  cat "$RUNNER_TEMP/reply-telemetry.txt"
+  if [ "$status" -ne 0 ] || [ ! -s "$2" ]; then
+    echo "::error::The $AGENT reply failed (exit status $status) or holds no text. The agent's last output lines follow."
+    tail -n 20 "$RUNNER_TEMP/reply-output.txt" 2> /dev/null | cut -c1-2000
+    [ "$status" -ne 0 ] || status=1
+    exit "$status"
+  fi
 }
 
 check() {
@@ -280,7 +329,7 @@ case "$1" in
   # The record command reads the session's duration from this mark.
   run) date +%s%3N > "$RUNNER_TEMP/session-start-ms"; "run_$AGENT" ;;
   record) record "$2" ;;
-  reply) "reply_$AGENT" "$2" "$3" ;;
+  reply) reply "$2" "$3" ;;
   check) check "$2" ;;
   *) echo "agent-session.sh: unknown command: $1" >&2; exit 2 ;;
 esac

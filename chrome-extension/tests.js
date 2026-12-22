@@ -28,6 +28,8 @@ const PIECES = [
   'rounding-pass-tests.js',
   'table-kinds-tests.js',
   'table-step-tests.js',
+  'delimited-tests.js',
+  'delimited-block-tests.js',
   'sidebar-tests.js',
   'controller-tests.js',
   'bus-tests.js',

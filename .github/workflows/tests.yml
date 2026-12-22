@@ -18,6 +18,9 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version-file: .tool-versions
+      - uses: actions/setup-python@v7
+        with:
+          python-version-file: .tool-versions
       - name: Check the Sheets file and the plugin library match the build of their sources
         run: node scripts/build-sheets.js --check
       - name: Run ROUND_DYNAMIC (Google Sheets) tests
@@ -26,6 +29,10 @@ jobs:
         run: node chrome-extension/tests.js
       - name: Run Claude Code plugin tests
         run: node claude-code-plugin/tests.js
+      - name: Install the Python package and its test dependencies
+        run: pip install -e "./python[dev]"
+      - name: Run Python tests
+        run: pytest python
       - name: Install the newest Claude Code
         run: npm install -g @anthropic-ai/claude-code@latest
       - name: Validate the Claude Code plugin

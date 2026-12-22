@@ -4,7 +4,18 @@ This guide is for whoever releases and runs sprints. [AGENTS.md](AGENTS.md) and 
 
 ## Releasing
 
-By merge time, the bump workflow has already moved each touched package's version, as [How versions move](AGENTS.md#how-versions-move) describes.
+By merge time, the bump workflow has already moved each touched package's version, as [How versions move](#how-versions-move) describes.
+
+### How versions move
+
+After each merged pull request outside a sprint, the bump workflow `Bump package versions on merge` (`.github/workflows/bump-version.yml`) runs `scripts/bump-versions.py`. That script reads its package table and bumps each package modified by the pull request, documentation included.
+
+- **Patch or minor:** The bump workflow bumps the patch version by default. When the merged pull request has the `minor` label, the bump workflow bumps the minor version and resets the patch to 0. Add the `minor` label before merging to release a minor version.
+- **JavaScript:** The bump workflow also runs the Sheets build and turns the `## [Unreleased]` heading in `js/CHANGELOG.md` into the new version's heading.
+- **Claude Code plugin:** The plugin's version file is its manifest, `claude-code-plugin/.claude-plugin/plugin.json`. No build follows its bump; the comment on `claude-code-plugin/.claude-plugin/plugin.json` in `scripts/bump-versions.py` holds the reason.
+- **Shared library files:** After a change to a shared library file, the Sheets build rewrites the Sheets library and plugin library. The bump workflow then bumps the extension, the Sheets library, and the plugin.
+- **During a sprint:** While a sprint is active, the bump workflow skips the bump. When the sprint ends, the sprint controller starts one bump covering every file changed on `main` since the sprint started. That bump is a minor bump when any pull request merged in that time has the `minor` label.
+- **The bump pull request:** The bump workflow opens a pull request titled `chore(version): bump after #NNN`, or `chore(version): bump after sprint <slug>`, using the [bump workflow token](#bump-workflow-token). The bump workflow enables auto-merge so GitHub merges the pull request once required checks pass. Any bump pull request that cannot merge stays open for the product manager.
 
 ### Chrome extension
 
@@ -16,13 +27,18 @@ Update the [template spreadsheet](https://docs.google.com/spreadsheets/d/1GdHvYk
 
 ### Python
 
-To publish to PyPI:
+To publish to PyPI, run these from the repository root:
 
 ```bash
-cd python
-rm -rf dist build *.egg-info
-python3 -m build
-twine upload dist/*
+rm -rf python/dist python/build python/*.egg-info
+```
+
+```bash
+python3 -m build python
+```
+
+```bash
+twine upload python/dist/*
 ```
 
 ### Claude Code plugin
@@ -79,8 +95,10 @@ A benchmark runs one skill on a list of files under two runs inputs, several ben
 - **skill:** a folder name under `.agents/skills/`.
 - **files:** the files the skill runs on, separated by spaces.
 - **runs_1** and **runs_2:** the two runs inputs, each written `agent, model [, effort]`, as in `Claude Code, opus, high`. The model is the LLM's name as its provider writes it, without the provider: `deepseek-ai/DeepSeek-V4.1-Flash-1214`, not `deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1214`. The header comment of `scripts/benchmark.js` holds where each session's provider and effort come from, and the comment on `squeeze` in `scripts/benchmark.js` holds how each part is read and which spellings it accepts.
+- **skill_branch_1** and **skill_branch_2:** optional. A branch whose copy of the skill the matching runs input's sessions run in place of main's, to compare two versions of one skill. Leave blank for main.
+- **compare:** the agent, LLM, and effort of the comparison, written and read as a runs input: `opencode, deepseek-ai/DeepSeek-V4.1-Flash-1214, high` by default.
 
-The benchmark sessions read the `sprint-session` environment's two keys, so they bill as sprint sessions do, and the comparison bills one more Claude Code session. The results land on the `benchmark-results` branch, in a folder named by the date, the skill, and the workflow run: its `README.md` holds the inputs and the benchmark report, and `session-N/` each session's output file, figures, changes, and test suite results. The benchmark report row in `docs/vocabulary.md` holds what the report shows.
+The benchmark sessions read the `sprint-session` environment's two keys, so they bill as sprint sessions do, and the comparison bills one more session, on the agent the compare input holds. The results land on the `benchmark-results` branch, in a folder named by the date, the skill, and the workflow run: its `README.md` holds the inputs and the benchmark report, `session-N/` each session's output file, figures, changes, and test suite results, and `comparison/` the comparison reply's figures and the agent's raw output. The benchmark report row in `docs/vocabulary.md` holds what the report shows.
 
 ## Changelog
 

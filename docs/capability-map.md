@@ -8,11 +8,11 @@ What DynamicRounding does, grouped by kind, and how each platform does it. The [
 | --- | --- | --- | --- | --- | --- | --- |
 | Core | Settings contract | Setting names and default values | shared | shared | own, fixed | own |
 | | Classification ladder | One cell at a time: number shapes, format and group marks, identifier shapes, dates, month-days, and times | shared | shared | shared | own, pandas module only: a whole string read as one number ⚑ |
-| | Table step | The whole table at once: the column post-pass for ambiguous dates, the max magnitude, and each cell's patches | shared | shared | shared; under the fixed settings the column post-pass reads no date | own, max magnitude only ⚑ |
+| | Table step | The whole table at once: the column post-pass for ambiguous dates, the max magnitude, and each cell's patches, fitted to the delimiter for delimited text | shared | shared | shared; under the fixed settings the column post-pass reads no date | own, max magnitude only ⚑ |
 | | Simplify numbers | Round a plain number against its order of magnitude | shared | shared | shared | own ⚑ |
 | | Simplify dates and times | Drop the parts of a date finer than the granularity, e.g. day to year, and round a time to the nearest minute or hour | shared ⚑ | shared ⚑ | shared, off under the fixed settings ⚑ | — ⚑ |
 | Output format | Write-back | Turn a rounded value back into text: US group marks, trailing zeros trimmed, currency padding, the characters around the digits left as written | shared ⚑ | shared ⚑ | shared ⚑ | — (returns numbers) |
-| Adapters | Input adapter | Find the table and list its cells, each with its position, its value, and the facts its text does not show (e.g. a footnote mark, a link) | detection, then the native-table adapter or the grid adapter | markdown adapter | Sheets input step: the cell range passed to the formula | a value, a list, or a pandas series |
+| Adapters | Input adapter | Find the table and list its cells, each with its position, its value, and the facts its text does not show (e.g. a footnote mark, a link) | detection, then the native-table adapter, the grid adapter, or the delimited block adapter | markdown adapter | Sheets input step: the cell range passed to the formula | a value, a list, or a pandas series |
 | | Output writer | Apply each cell's patches at the cell's place in the source | patch writer: edits the page's text pieces | text table step: rewrites the markdown text | returns cell values | returns values or a series |
 | Application | Interaction | How the user starts, stops, and adjusts simplification | right-click, table pillbox, sidebar | toggle command, status entry | formula call | function call |
 | | Visual feedback | Show the user which cells a toggle or apply covers, and each simplified cell's original | pulse, hover text | — | — | — |
@@ -59,18 +59,19 @@ The code for three rules reads the row and column: the range expression, the fir
 
 The extension adds facts the text does not show, because only a page holds them:
 
-- the markup ranges: where the text sits inside a link or a code element
+- the markup ranges: where the text sits inside a link or a code element; in a delimited block, inside a link alone
 - where each superscript sits, e.g. a footnote mark
 - whether the cell's digits sit in more than one text piece
+- for a field of a delimited block, its delimiter and whether it is quoted; the pass settings hold the tab width the page draws the block at
 
-The markdown adapter finds the markup ranges in the text itself, from markdown's link and code span syntax.
+The markdown adapter finds the markup ranges in the text itself, from markdown's link and code span syntax. For a field of a delimited block, it lists no markup range, and it lists the delimiter and whether the field is quoted; its settings hold no tab width.
 
 With them, the core keeps a number inside a link or code as written, keeps a footnote mark out of a number, and does not read numbers in separate text pieces as one identifier.
 
 | Platform | How the input adapter lists the cells |
 | --- | --- |
-| Extension | Detection finds the table. The adapter reads each cell's rendered text and counts its row and column. |
-| Plugin | The markdown adapter splits each row at its pipes and records each cell's position in the text. |
+| Extension | Detection finds the table. The adapter reads each cell's rendered text and counts its row and column. For a delimited block, the adapter reads the block's rendered text once and divides it into fields. |
+| Plugin | The markdown adapter splits each row of a markdown table at its pipes, divides each labeled block with a closing fence into fields, and records each cell's position in the text. |
 | Sheets | The cell range arrives as rows of values. The Sheets input step sends a number cell straight to the rounding, past the classification ladder. |
 | Python | The values arrive as a value, a list, or a pandas series. |
 
@@ -92,3 +93,7 @@ A number goes in and a number comes out, so the platform formats it. Text goes i
 | `"today I ate 1,234 hotdogs"` | `"today I ate 1,000 hotdogs"` |
 
 The write-back applies one style to every number. It always adds US group marks, so "1234" gains a comma it never had, and it trims trailing zeros, except that a currency amount that keeps a fraction shows at least two decimals (currency padding).
+
+### Fitting patches to delimited text
+
+After the table step builds each cell's patches, it fits them to the delimiter for a cell from delimited text. In CSV, an unquoted field's numbers take no group marks, a quoted field keeps them, and no spaces are added. In TSV, a shorter field gains spaces at its end to keep the field at its original length, or to reach the next column's original start when the field holds a tab or line break; a longer field drops group marks when they would move the next column. A field with no room even without group marks moves the next column, and the last field of a row takes no added spaces. It reads the tab width from the settings, and uses 8 when the settings hold none.

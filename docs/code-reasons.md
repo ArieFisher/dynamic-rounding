@@ -256,6 +256,23 @@ in its column's format hint.
   and with split: true
 ~~~
 
+## `chrome-extension/lib/dr-table/cells.js`
+
+### The comment on `restoreBlockPieces`
+
+Pointed to from: `docs/design.md`.
+
+~~~text
+The delimited block's form of restoreTextPieces, for a cell that holds a
+whole table: a value the page wrote as "1000" often equals another value's
+written text, and a pairing by text would put that value's original in its
+place. So each live piece pairs with the stored piece of the same text node.
+Text nodes the page made after the write pair by position, and only when no
+text node the extension wrote is left and the block starts with every stored
+piece's written text, in order: the page then copied the text the extension
+wrote, as innerHTML += does.
+~~~
+
 ## `chrome-extension/lib/dr-table/detect.js`
 
 ### The comment on `WALK_TO_ROOT`
@@ -293,7 +310,8 @@ Pointed to from: `docs/vocabulary.md`.
 ~~~text
 Read one table's shape fingerprint through the adapter: the column count
 (the widest row's cell count) and, where the table has a header row, that
-row's cell texts.
+row's cell texts. isStacked holds whether the table is a stacked table: a
+stacked table can gain a row that ends it and keep its column count.
 
 The row count stays out: a virtualized grid creates and destroys rows on
 every scroll, so with a row count the controller would read a scroll as a
@@ -306,7 +324,7 @@ the originals and returns undefined for a cell with none. A fingerprint
 read through it stays the same while the extension simplifies the table's
 header cells, so the extension's writes do not read as a page change.
 
-@returns {{columnCount: number, headerTexts: string[]|null}}
+@returns {{columnCount: number, headerTexts: string[]|null, isStacked: boolean}}
 ~~~
 
 ## `chrome-extension/toast-view.js`
@@ -410,25 +428,39 @@ figures.
 
 A benchmark runs one skill on a list of files RUNS_EACH times for each of
 its two runs inputs, every session on its own runner. A runs input holds
-an agent, an LLM, and an optional effort: "agent, LLM[, effort]". Each
-session runs on its runs input's LLM, with the provider of its agent's
-coding row in the agent table, under the turn cap, and at its runs input's
-effort, or at the row's effort when the runs input holds none; an effort
-the runs input holds also holds for the session's subagents. The
-comparison runs on Claude Code's planning row.
+an agent, an LLM, and an optional effort: "agent, LLM[, effort]", and an
+optional skill branch from the workflow input beside it. Each session runs
+on its runs input's LLM, with the provider of its agent's coding row in the
+agent table, under the turn cap, and at its runs input's effort, or at the
+row's effort when the runs input holds none; an effort the runs input holds
+also holds for the session's subagents. A session with a skill branch runs
+that branch's copy of the skill in place of main's, so a benchmark can
+compare two versions of one skill. The comparison runs on the compare
+input, written and read as a runs input with no skill branch, so a person
+chooses its agent, LLM, and effort at each start.
 
 Usage, from the repository root:
   benchmark.js --plan
-    Reads SKILL, FILES, RUNS_1, and RUNS_2, and prints the lines skill=,
-    max_turns=, compare_llm=, compare_effort=, suites=<test suite commands
-    as JSON>, and matrix=<sessions as JSON>, for GITHUB_OUTPUT. Fails on a
-    skill with no SKILL.md, a file outside the repository or missing, a
-    runs input with an unknown agent, a missing LLM or one that is not one
-    word, an unknown effort, or more than three parts, and on a tests
-    workflow with no node suite command.
+    Reads SKILL, FILES, RUNS_1, RUNS_2, SKILL_BRANCH_1, SKILL_BRANCH_2,
+    and COMPARE, and prints the lines skill=, max_turns=,
+    compare=<the comparison's agent, LLM, provider, and effort as JSON>,
+    suites=<test suite commands as JSON>, and matrix=<sessions as JSON>,
+    for GITHUB_OUTPUT. Fails on a skill with no SKILL.md, a file outside
+    the repository or missing, a runs input or compare input with an
+    unknown agent, a missing LLM or one that is not one word, an unknown
+    effort, or more than three parts, a skill branch that is not a plain
+    branch name, and on a tests workflow with no node suite command.
   benchmark.js --prompt OUT
     Prints the session prompt for SKILL and FILES, with OUT as its output
-    folder.
+    folder. With SKILL_BRANCH set, it first copies the skill's folder from
+    that branch to BRANCH_SKILL_DIR, and the prompt names that copy; fails
+    when the branch holds no SKILL.md for the skill.
+  benchmark.js --salvage OUT
+    For a session that stopped before its output file held a findings
+    section: writes the findings lines the skill left in the files at the
+    top of docs/private/ under that heading, at the top of OUT/output.md.
+    Changes nothing when the output file holds the heading or no such file
+    holds a findings line.
   benchmark.js --figures DIR
   benchmark.js --compare DIR
   benchmark.js --report DIR REPLY
@@ -527,9 +559,10 @@ Pointed to from: `docs/vocabulary.md`.
 
 ~~~text
 The name of a combination comes from its first session's model. It shows
-the subagent effort when the subagents run at their default, so two
-combinations share a name only when their LLMs are one model typed two ways
-("opus" and "claude-opus-5-5").
+the subagent effort when the subagents run at their default, and the skill
+branch when the sessions ran one, so two combinations share a name only
+when their LLMs are one model typed two ways ("opus" and
+"claude-opus-5-5").
 ~~~
 
 ### The comment on `newInput`
@@ -552,7 +585,7 @@ figure can come from cache misses as well as from more text.
 
 ### The comment on `claude-code-plugin/.claude-plugin/plugin.json`
 
-Pointed to from: `AGENTS.md`.
+Pointed to from: `MAINTAINERS.md`.
 
 ~~~text
 No build: the plugin library holds no version.
@@ -620,7 +653,7 @@ file, so an empty list never reads as a pass.
 
 ### The header comment
 
-Pointed to from: `AGENTS.md`.
+Pointed to from: `CONTRIBUTING.md`.
 
 ~~~text
 Copyright (c) 2026 Arie Fisher | SPDX-License-Identifier: MIT
@@ -628,16 +661,23 @@ Copyright (c) 2026 Arie Fisher | SPDX-License-Identifier: MIT
 Runs the extension on sections of the manual test page in headless
 Chromium, and checks two things for every table in each section:
 
-  1. A table pillbox shows at the table's top-right corner after page load.
+  1. A table pillbox shows at the table's top-right corner after page load,
+     or after a right-click when the section marks its tables that way.
   2. After a press on that table pillbox, each cell that holds an input
      listed in the expected-value comment above it shows the listed output.
 
 Usage: node scripts/check-test-page.js <section number> [...]
 
 An expected-value comment is an HTML comment in the section whose lines read
-`<input> -> <output>`. Each table reads the nearest one above it. The
-script changes no setting, so the extension simplifies under the shipped
-defaults, and the check holds only for a section whose comment expects them.
+`<input> -> <output>`. Each table reads the nearest one above it. A line
+`right-click: <selector>` in an HTML comment of the section marks its tables
+as right-click tables: the selector, which can name a delimited block's
+<pre> element, names them in place of the default
+native-table and marked-grid selectors, and the check requires no table
+pillbox at the table's corner before the right-click, then a table pillbox
+there after it. The script changes no setting, so the extension simplifies
+under the shipped defaults, and the check holds only for a section whose
+comment expects them.
 
 Needs Playwright and its own Chromium: Google Chrome and Microsoft Edge
 removed the command-line flags that load an unpacked extension, and

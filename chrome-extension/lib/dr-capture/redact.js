@@ -84,7 +84,7 @@ const REDACTED_HOST_LIMIT = 253;
 const REDACTED_HOST_PATTERN = /^(?:[a-z0-9-]+\.)*[a-z0-9-]+$|^\[[0-9a-f:.]+\]$/;
 
 const REDACTION_SHAPE = {
-  "shapeVersion": 9,
+  "shapeVersion": 10,
   "records": {
     "box": { "fields": {
       "top": "number", "left": "number", "width": "number", "height": "number"
@@ -176,7 +176,7 @@ const REDACTION_SHAPE = {
       } }
     } },
     "subject": { "fields": {
-      "kind": { "words": ["native", "grid"] },
+      "kind": { "words": ["native", "grid", "delimited"] },
       "settings": "settings",
       "maxMagnitude": "number",
       "metricsRecord": "metrics",
