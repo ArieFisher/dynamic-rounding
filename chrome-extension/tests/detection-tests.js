@@ -5329,61 +5329,31 @@ const LABEL_VALUE_ROWS = [
   ['Average volume', '18,204,115'],
 ];
 
-(function geometryProbe_labelsOfDifferentWidthsInRowsThatShareBothEdgesPass() {
-  const { column } = makeLabelValueColumn(LABEL_VALUE_ROWS);
-  withElementDisplays(() => {
-    eq('geometry probe: labels of different widths in rows that share both edges pass the probe',
-      looksLikeGrid(column), true);
-  });
-})();
-
-(function geometryProbe_aGridOfFourRowsPasses() {
-  const { column } = makeLabelValueColumn(LABEL_VALUE_ROWS, { labelWidths: [80, 80, 80, 80] });
-  withElementDisplays(() => {
-    eq('geometry probe: a grid of four rows passes the probe', looksLikeGrid(column), true);
-  });
-})();
-
-(function geometryProbe_threeRowsFail() {
-  const { column } = makeLabelValueColumn(LABEL_VALUE_ROWS.slice(0, 3));
-  withElementDisplays(() => {
-    eq('geometry probe: a grid of three rows fails the probe', looksLikeGrid(column), false);
-  });
-})();
-
-(function geometryProbe_rowsWhoseRightEdgesDifferFail() {
-  const { column, rowEls } = makeLabelValueColumn(LABEL_VALUE_ROWS);
-  const box = rowEls[1].getBoundingClientRect();
-  rowEls[1].getBoundingClientRect = () => makeBoxRect(box.top, box.left, box.width - 40, box.height);
-  withElementDisplays(() => {
-    eq('geometry probe: rows whose right edges differ (a badge beside its label) fail the probe',
-      looksLikeGrid(column), false);
-  });
-})();
-
-(function geometryProbe_rowsWhoseLastCellDoesNotSitRightOfTheFirstFail() {
-  const { column, rowEls } = makeLabelValueColumn(LABEL_VALUE_ROWS);
-  rowEls.forEach((row) => {
-    const left = row.children[0].getBoundingClientRect().left;
-    const box = row.children[1].getBoundingClientRect();
-    row.children[1].getBoundingClientRect = () => makeBoxRect(box.top, left, box.width, box.height);
-  });
-  withElementDisplays(() => {
-    eq('geometry probe: rows whose last cell does not sit to the right of the first fail the probe',
-      looksLikeGrid(column), false);
-  });
-})();
-
-(function geometryProbe_menuRowsWithNoNumberFail() {
-  const { column } = makeLabelValueColumn([
-    ['Inbox', 'Empty'],
-    ['Sent', 'Empty'],
-    ['Drafts', 'Empty'],
-    ['Trash', 'Empty'],
-  ]);
-  withElementDisplays(() => {
-    eq('geometry probe: a menu whose rows hold no number fails the probe', looksLikeGrid(column), false);
-  });
+(function geometryProbe_aLabelAndValueColumnPassesOnlyWithFourRowsThatLineUpAndHoldANumber() {
+  const redraw = (el, change) => {
+    const box = el.getBoundingClientRect();
+    const { left, width } = Object.assign({ left: box.left, width: box.width }, change);
+    el.getBoundingClientRect = () => makeBoxRect(box.top, left, width, box.height);
+  };
+  const narrowSecondRow = (rowEls) => redraw(rowEls[1], { width: LABEL_VALUE_WIDTH - 40 });
+  const moveValuesToTheLeftEdge = (rowEls) => rowEls.forEach((row) =>
+    redraw(row.children[1], { left: row.children[0].getBoundingClientRect().left }));
+  const menuRows = [['Inbox', 'Empty'], ['Sent', 'Empty'], ['Drafts', 'Empty'], ['Trash', 'Empty']];
+  const cases = [
+    { name: 'labels of different widths in rows that share both edges pass the probe', expected: true },
+    { name: 'a grid of four rows passes the probe', opts: { labelWidths: [80, 80, 80, 80] }, expected: true },
+    { name: 'a grid of three rows fails the probe', rows: LABEL_VALUE_ROWS.slice(0, 3), expected: false },
+    { name: 'rows whose right edges differ (a badge beside its label) fail the probe', adjust: narrowSecondRow, expected: false },
+    { name: 'rows whose last cell does not sit to the right of the first fail the probe', adjust: moveValuesToTheLeftEdge, expected: false },
+    { name: 'a menu whose rows hold no number fails the probe', rows: menuRows, expected: false },
+  ];
+  for (const { name, rows = LABEL_VALUE_ROWS, opts, adjust = () => {}, expected } of cases) {
+    const { column, rowEls } = makeLabelValueColumn(rows, opts);
+    adjust(rowEls);
+    withElementDisplays(() => {
+      eq(`geometry probe: ${name}`, looksLikeGrid(column), expected);
+    });
+  }
 })();
 
 (function geometryProbe_aStyleProbeThatReadsNoBoxesGivesNoMatchOnRowEdges() {
