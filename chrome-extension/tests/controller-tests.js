@@ -895,7 +895,7 @@
   eq('fingerprint registry: registerTable on its own records no fingerprint',
     DR_MODEL.getTableFingerprint(table), null);
 
-  const recorded = { columnCount: 3, headerTexts: ['Region', 'Q1', 'Q2'] };
+  const recorded = { columnCount: 3, headerTexts: ['Region', 'Q1', 'Q2'], isStacked: false };
   DR_MODEL.setTableFingerprint(table, recorded);
   eq('fingerprint registry: the recorded fingerprint reads back whole',
     DR_MODEL.getTableFingerprint(table), recorded);
@@ -921,14 +921,14 @@
   withTablePillboxDocumentMock(function () { registerDataTable(grouped.wrapperEl); });
   eq('fingerprint registry: registering a grid with a row group records its header row',
     DR_MODEL.getTableFingerprint(grouped.wrapperEl),
-    { columnCount: 2, headerTexts: ['Region', 'Q1'] });
+    { columnCount: 2, headerTexts: ['Region', 'Q1'], isStacked: false });
   forgetRegisteredTable(grouped.wrapperEl);
 
   const grid = makeDatabaseQueryGrid();
   withTablePillboxDocumentMock(function () { registerDataTable(grid.scrollPaneEl); });
   eq('fingerprint registry: registering a groupless grid records its column count alone',
     DR_MODEL.getTableFingerprint(grid.scrollPaneEl),
-    { columnCount: 3, headerTexts: null });
+    { columnCount: 3, headerTexts: null, isStacked: false });
   forgetRegisteredTable(grid.scrollPaneEl);
 
   const nativeTable = makeTablePillboxTestTable([
@@ -938,7 +938,7 @@
   withTablePillboxDocumentMock(function () { registerDataTable(nativeTable); });
   eq('fingerprint registry: registering a native table records its header row',
     DR_MODEL.getTableFingerprint(nativeTable),
-    { columnCount: 2, headerTexts: ['Region', 'Q1'] });
+    { columnCount: 2, headerTexts: ['Region', 'Q1'], isStacked: false });
   forgetRegisteredTable(nativeTable);
 })();
 
@@ -1726,7 +1726,7 @@ function dqTwinSettings() {
       removedTablePillboxes.length, 1);
     eq('fingerprint grouped header: the fresh fingerprint carries the new header text',
       DR_MODEL.getTableFingerprint(g.wrapperEl),
-      { columnCount: 2, headerTexts: ['Region', 'Q2'] });
+      { columnCount: 2, headerTexts: ['Region', 'Q2'], isStacked: false });
 
     forgetRegisteredTable(g.wrapperEl);
   });
@@ -1749,7 +1749,7 @@ function dqTwinSettings() {
       const removedTablePillboxes = registerFingerprintedTable(table);
       DR_MODEL.setActiveTable(table);
       eq(`fingerprint header cells (${label}): registration records ${groups ? 'the header texts' : 'the column count alone'} (precondition)`,
-        DR_MODEL.getTableFingerprint(table), { columnCount: 2, headerTexts: groups ? ['Region', 'Q1'] : null });
+        DR_MODEL.getTableFingerprint(table), { columnCount: 2, headerTexts: groups ? ['Region', 'Q1'] : null, isStacked: false });
 
       const headerCell = grouped ? table.children[0].children[0].children[1] : table.children[0].children[1];
       rwTextNodesOf(headerCell)[0].nodeValue = 'Q2';
@@ -1760,7 +1760,7 @@ function dqTwinSettings() {
         removedTablePillboxes.length, groups ? 1 : 0);
       if (groups) {
         eq(`fingerprint header cells (${label}): the fresh fingerprint carries the new header text`,
-          DR_MODEL.getTableFingerprint(table), { columnCount: 2, headerTexts: ['Region', 'Q2'] });
+          DR_MODEL.getTableFingerprint(table), { columnCount: 2, headerTexts: ['Region', 'Q2'], isStacked: false });
       }
 
       forgetRegisteredTable(table);
@@ -2050,7 +2050,7 @@ function dqTwinSettings() {
     const removedTablePillboxes = registerFingerprintedTable(table);
     DR_MODEL.setActiveTable(table);
     eq('fingerprint native: registration records the header row (precondition)',
-      DR_MODEL.getTableFingerprint(table), { columnCount: 2, headerTexts: ['Region', 'Q1'] });
+      DR_MODEL.getTableFingerprint(table), { columnCount: 2, headerTexts: ['Region', 'Q1'], isStacked: false });
 
     // A data cell's text changes and the header row's does not.
     table.rows[1].cells[1].innerText = '918,554';
@@ -2073,7 +2073,7 @@ function dqTwinSettings() {
     eq('fingerprint native: the discard takes the old table pillbox off the page',
       removedTablePillboxes.length, 1);
     eq('fingerprint native: the fresh fingerprint carries the new header text',
-      DR_MODEL.getTableFingerprint(table), { columnCount: 2, headerTexts: ['Region', 'Q2'] });
+      DR_MODEL.getTableFingerprint(table), { columnCount: 2, headerTexts: ['Region', 'Q2'], isStacked: false });
 
     forgetRegisteredTable(table);
   });

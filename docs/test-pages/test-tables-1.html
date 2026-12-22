@@ -781,6 +781,17 @@
       font-variant-numeric: tabular-nums;
     }
 
+    .stacked-tables [hidden] {
+      display: none;
+    }
+
+    .stacked-tables td > table,
+    .stacked-tables [role="cell"] > [role="table"] {
+      margin: 0;
+      width: 100%;
+      table-layout: fixed;
+    }
+
     .aria-grid .g-row {
       display: grid;
       grid-auto-flow: column;
@@ -6664,6 +6675,165 @@ TSLA,75,"248.09","18,606.75"
         </div>
       </div>
     </div>
+  </section>
+
+  <section class="stacked-tables">
+    <h2>50. One table drawn as a stack of tables</h2>
+    <details class="tester-notes">
+      <summary>Tester's notes</summary>
+      <p>A stacked table drawn once with native tables and once with grids. Each
+        outer row holds one cell, and each of those cells holds only an inner
+        table: one for the header row, then one for each film series. The
+        Films button in a series row shows or hides that series' film rows,
+        which are hidden at load.</p>
+      <p class="expect">Expect: one table pillbox at load on each outer table,
+        at its top-right corner, and none on an inner table. After a press on
+        each, every series row and every film row shows the values the
+        <code>&lt;input&gt; -&gt; &lt;output&gt;</code> comment lists, film rows
+        shown after the press included, and the header row stays as written. A
+        second press restores every value. A failure shows a table pillbox on
+        an inner table, or a series row as written.</p>
+    </details>
+    <!--
+      14        -> 15
+      23        -> 23
+      12        -> 13
+      37        -> 38
+      $4,318.72 -> $4,250
+      $2,761    -> $2,750
+      $1,834.16 -> $1,750
+      $1,268    -> $1,250
+      $1,207.35 -> $1,250
+      $3,111.37 -> $3,000
+      $912.40   -> $900
+      $655.90   -> $650
+    -->
+    <table>
+      <tbody>
+        <tr><td>
+          <table>
+            <tr><th scope="col">Series</th><th scope="col">Films</th><th scope="col">Gross</th></tr>
+          </table>
+        </td></tr>
+        <tr><td>
+          <table>
+            <tr><td>Tidewater <button type="button" class="show-films">Films</button></td><td>14</td><td>$4,318.72</td></tr>
+            <tr hidden><td>Tidewater Rising</td><td>1</td><td>$1,207.35</td></tr>
+            <tr hidden><td>Low Tide</td><td>2</td><td>$3,111.37</td></tr>
+          </table>
+        </td></tr>
+        <tr><td>
+          <table>
+            <tr><td>Ember Road <button type="button" class="show-films">Films</button></td><td>23</td><td>$2,761</td></tr>
+            <tr hidden><td>Ember Road</td><td>1</td><td>$912.40</td></tr>
+          </table>
+        </td></tr>
+        <tr><td>
+          <table>
+            <tr><td>Paper Moons <button type="button" class="show-films">Films</button></td><td>12</td><td>$1,834.16</td></tr>
+            <tr hidden><td>Paper Moons</td><td>1</td><td>$1,834.16</td></tr>
+          </table>
+        </td></tr>
+        <tr><td>
+          <table>
+            <tr><td>Kestrel <button type="button" class="show-films">Films</button></td><td>37</td><td>$1,268</td></tr>
+            <tr hidden><td>Kestrel</td><td>1</td><td>$655.90</td></tr>
+          </table>
+        </td></tr>
+      </tbody>
+    </table>
+    <div class="aria-grid" role="table" aria-label="Film series by gross">
+      <div role="row">
+        <div role="cell">
+          <div role="table">
+            <div class="g-row" role="row">
+              <span role="columnheader">Series</span>
+              <span role="columnheader">Films</span>
+              <span role="columnheader">Gross</span>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div role="row">
+        <div role="cell">
+          <div role="table">
+            <div class="g-row" role="row">
+              <span role="cell">Tidewater <button type="button" class="show-films">Films</button></span>
+              <span role="cell">14</span>
+              <span role="cell">$4,318.72</span>
+            </div>
+            <div class="g-row" role="row" hidden>
+              <span role="cell">Tidewater Rising</span>
+              <span role="cell">1</span>
+              <span role="cell">$1,207.35</span>
+            </div>
+            <div class="g-row" role="row" hidden>
+              <span role="cell">Low Tide</span>
+              <span role="cell">2</span>
+              <span role="cell">$3,111.37</span>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div role="row">
+        <div role="cell">
+          <div role="table">
+            <div class="g-row" role="row">
+              <span role="cell">Ember Road <button type="button" class="show-films">Films</button></span>
+              <span role="cell">23</span>
+              <span role="cell">$2,761</span>
+            </div>
+            <div class="g-row" role="row" hidden>
+              <span role="cell">Ember Road</span>
+              <span role="cell">1</span>
+              <span role="cell">$912.40</span>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div role="row">
+        <div role="cell">
+          <div role="table">
+            <div class="g-row" role="row">
+              <span role="cell">Paper Moons <button type="button" class="show-films">Films</button></span>
+              <span role="cell">12</span>
+              <span role="cell">$1,834.16</span>
+            </div>
+            <div class="g-row" role="row" hidden>
+              <span role="cell">Paper Moons</span>
+              <span role="cell">1</span>
+              <span role="cell">$1,834.16</span>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div role="row">
+        <div role="cell">
+          <div role="table">
+            <div class="g-row" role="row">
+              <span role="cell">Kestrel <button type="button" class="show-films">Films</button></span>
+              <span role="cell">37</span>
+              <span role="cell">$1,268</span>
+            </div>
+            <div class="g-row" role="row" hidden>
+              <span role="cell">Kestrel</span>
+              <span role="cell">1</span>
+              <span role="cell">$655.90</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <script>
+      document.querySelectorAll('.stacked-tables .show-films').forEach(function (button) {
+        button.addEventListener('click', function () {
+          const seriesRow = button.closest('tr, .g-row');
+          Array.from(seriesRow.parentElement.children).slice(1).forEach(function (row) {
+            row.hidden = !row.hidden;
+          });
+        });
+      });
+    </script>
   </section>
 
   <footer class="site-footer">DynamicRounding ·

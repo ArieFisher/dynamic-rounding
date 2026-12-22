@@ -228,21 +228,95 @@ function buildRows(rowCellEls, originalsPort, rowProps) {
   }));
 }
 
-class NativeTableAdapter {
+/**
+ * The table a cell holds, or null when the cell holds anything beside one
+ * native table or one element carrying a grid or table role.
+ * @returns {Element|null}
+ */
+function _onlyTableIn(cellEl) {
+  const [only, ...others] = cellEl.children || [];
+  if (!only || others.length > 0 || !isNativeTableOrGridRole(only)) return null;
+  const holdsText = Array.from(cellEl.childNodes)
+    .some((node) => node.nodeType === 3 && node.nodeValue.trim() !== '');
+  return holdsText ? null : only;
+}
+
+/**
+ * The inner tables of a stacked table, in row order, each with its own rows,
+ * or null when the table these rows belong to is not a stacked table. docs/design.md ("A stacked
+ * table is one table") holds the rule. The first row of an ordinary table
+ * ends the read.
+ * @returns {{table: Element, rows: object[]}[]|null}
+ */
+function _innerTablesIn(outer, rowCellEls, opts) {
+  if (rowCellEls.length < 2) return null;
+  const innerTables = [];
+  for (const cellEls of rowCellEls) {
+    const table = cellEls.length === 1 ? _onlyTableIn(cellEls[0]) : null;
+    if (!table) return null;
+    innerTables.push({ table, rows: null });
+  }
+  let width = null;
+  for (const innerTable of innerTables) {
+    innerTable.rows = makeAdapter(innerTable.table, opts).getOwnRows();
+    const [firstRow] = innerTable.rows;
+    const cells = firstRow ? firstRow.getCells() : [];
+    if (width === null) width = cells.length;
+    else if (cells.length !== width || _hasHeaderRow(firstRow, cells)) return null;
+    if (width < 2 || detectionSkipsInnerTable(innerTable, outer, opts)) return null;
+  }
+  return innerTables;
+}
+
+/**
+ * What both adapters share. A subclass supplies _readOwnRows(), which returns
+ * the element's own rows as { rowCellEls, rowProps }.
+ */
+class TableAdapter {
   constructor(el, opts = {}) {
     this.el = el;
+    this.opts = opts;
     this.originalsPort = opts.originalsPort || DEFAULT_ORIGINALS_PORT;
   }
   getElement() { return this.el; }
+
+  /** @returns {Element[]|null} null when the element is not a stacked table */
+  getInnerTables() {
+    const innerTables = _innerTablesIn(this.el, this._readOwnRows().rowCellEls, this.opts);
+    return innerTables && innerTables.map(({ table }) => table);
+  }
+
+  getOwnRows() { return this._buildOwnRows(this._readOwnRows()); }
+
+  _buildOwnRows({ rowCellEls, rowProps }) { return buildRows(rowCellEls, this.originalsPort, rowProps); }
+
+  /**
+   * The table's rows: on a stacked table, every inner table's own rows in
+   * order, each marked isStacked. Each inner table counts its grid columns
+   * alone, so a merged cell in one never reaches into the next.
+   *
+   * @returns {{isOutside?: boolean, isGrouped?: boolean, isStacked?: boolean, getCells(): object[]}[]}
+   */
+  getRows() {
+    const own = this._readOwnRows();
+    const innerTables = _innerTablesIn(this.el, own.rowCellEls, this.opts);
+    if (!innerTables) return this._buildOwnRows(own);
+    return innerTables.flatMap(({ rows }) => rows.map((row) => Object.assign(row, { isStacked: true })));
+  }
+}
+
+class NativeTableAdapter extends TableAdapter {
   isGrid() { return false; }
   getWatchedElement() { return this.el; }
-  getRows() {
+  _readOwnRows() {
     const rows = Array.from(this.el.rows);
-    return buildRows(rows.map((row) => Array.from(row.cells)), this.originalsPort,
-      rows.map((row) => {
+    return {
+      rowCellEls: rows.map((row) => Array.from(row.cells)),
+      rowProps: rows.map((row) => {
         const parent = parentOf(row);
         return { isOutside: !!parent && parent.tagName === 'THEAD', isGrouped: true };
-      }));
+      }),
+    };
   }
 }
 
@@ -301,14 +375,12 @@ function _firstOwnDescendant(root, selectors, skip) {
   return null;
 }
 
-class GridAdapter {
+class GridAdapter extends TableAdapter {
   constructor(el, opts = {}) {
-    this.el = el;
+    super(el, opts);
     this.vendorProfiles = opts.vendorProfiles || GRID_VENDOR_PROFILES;
-    this.originalsPort = opts.originalsPort || DEFAULT_ORIGINALS_PORT;
     this.styleProbe = opts.styleProbe || DEFAULT_STYLE_PROBE;
   }
-  getElement() { return this.el; }
   isGrid() { return true; }
   // The re-apply observer watches the scroll container, where a grid redraws
   // its rows.
@@ -416,7 +488,7 @@ class GridAdapter {
    * 'full', the scope every table action reads: rows by role, vendor class,
    * or <tr> anywhere beneath the element, inside its scroll container, with a
    * pinned pane's cells joined to each row. It reads every row and takes no
-   * cell budget.
+   * cell budget. This scope alone joins the rows of a stacked table.
    *
    * 'ownChildren', the scope the geometry probe reads: the element's own
    * repeated children as rows and their children as cells, among the first
@@ -426,23 +498,22 @@ class GridAdapter {
    * inside it, so under the full scope the wrapper would pass on that
    * table's numbers and register over the same cells.
    *
-   * @returns {{isOutside?: boolean, isGrouped?: boolean, getCells(): object[]}[]}
+   * @returns {{isOutside?: boolean, isGrouped?: boolean, isStacked?: boolean, getCells(): object[]}[]}
    */
   getRows({ scope = 'full', cellBudget } = {}) {
-    const { entries, rowCellEls } = this._readScope(scope, cellBudget);
-    if (entries.length === 0) return [];
-    return buildRows(rowCellEls, this.originalsPort,
-      entries.map(({ isOutside, isGrouped }) => ({ isOutside, isGrouped })));
+    if (scope === 'full') return super.getRows();
+    if (scope !== 'ownChildren') throw new Error(`GridAdapter: unknown row scope "${scope}"`);
+    const children = Array.prototype.slice.call(this.el.children || [], 0, cellBudget);
+    const entries = this._childRowEntries(children, true, cellBudget);
+    const readCellEls = ({ el: rowEl, cellEls }) => cellEls || rowEl.children;
+    return this._buildOwnRows(this._ownRowsOf(entries, readRowCellEls(entries, readCellEls, cellBudget)));
   }
 
-  _readScope(scope, cellBudget) {
-    if (scope === 'ownChildren') {
-      const children = Array.prototype.slice.call(this.el.children || [], 0, cellBudget);
-      const entries = this._childRowEntries(children, true, cellBudget);
-      const readCellEls = ({ el: rowEl, cellEls }) => cellEls || rowEl.children;
-      return { entries, rowCellEls: readRowCellEls(entries, readCellEls, cellBudget) };
-    }
-    if (scope !== 'full') throw new Error(`GridAdapter: unknown row scope "${scope}"`);
+  _ownRowsOf(entries, rowCellEls) {
+    return { rowCellEls, rowProps: entries.map(({ isOutside, isGrouped }) => ({ isOutside, isGrouped })) };
+  }
+
+  _readOwnRows() {
     const scrollContainer = this._getScrollContainer();
     const pinnedPane = this._getPinnedPane(scrollContainer);
     const pinnedRows = pinnedPane ? this._getRowEntries(pinnedPane).map((entry) => entry.el) : [];
@@ -456,7 +527,7 @@ class GridAdapter {
       const pinned = pinnedRowEl ? this._getCellEls(pinnedRowEl) : [];
       return pinned.concat(this._getCellEls(rowEl));
     });
-    return { entries, rowCellEls };
+    return this._ownRowsOf(entries, rowCellEls);
   }
 }
 

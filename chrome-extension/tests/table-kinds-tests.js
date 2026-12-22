@@ -133,6 +133,14 @@ const TK_PAIRS = {
       ], grouped: true },
     ],
   },
+  'stacked-table': {
+    sections: [{ part: 'body', grouped: true, rows: [
+      [{ part: 'head', rows: [TK_HEADER] }],
+      [{ part: 'body', rows: TK_BODY.slice(0, 1), grouped: true }],
+      [{ part: 'body', rows: [TK_BODY[1], { cells: ['Coast', '1,482', '3,906'], hidden: true }], grouped: true }],
+      [{ part: 'body', rows: [TK_TOTAL], grouped: true }],
+    ].map((sections) => [{ pieces: [], nested: { sections, opts: { gridRole: 'table' } } }]) }],
+  },
   'accessibility-artifact': {
     sections: [{ part: 'body', rows: TK_BODY, grouped: true }],
   },
@@ -215,6 +223,15 @@ const TK_SETTINGS = [
       tkRead('native', pair, settings.opts).tables.length, 2);
     eq(`#527 under ${settings.name}: the grid page holds two data tables`,
       tkRead('grid', pair, settings.opts).tables.length, 2);
+  }
+})();
+
+// The comparison passes when both kinds find the same number of tables, so
+// this case pins the number: the outer table alone.
+(function tablekinds_aStackedTableIsOneTableOnBothKinds() {
+  for (const kind of RW_KINDS) {
+    eq(`a stacked table of four inner tables is one data table: ${kind}`,
+      tkRead(kind, TK_PAIRS['stacked-table'], DR_DEFAULTS).tables.length, 1);
   }
 })();
 
