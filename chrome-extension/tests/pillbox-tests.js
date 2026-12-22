@@ -794,7 +794,7 @@ const PAGE_AREA_BOX = { top: 100, bottom: 700, left: 0, right: 1000, width: 1000
 // A button the browser draws where the positioning put it: its window box is
 // its page left and top less the window scroll.
 function makeDrawnButton() {
-  const button = { style: {}, parentElement: { _name: 'body' } };
+  const button = { style: {}, parentElement: { _name: 'body', removeChild() {} } };
   button.getBoundingClientRect = () => {
     const side = TABLE_PILLBOX_DOT_PX + 2 * TABLE_PILLBOX_HIT_PAD_PX;
     return {
@@ -2626,6 +2626,14 @@ function withPlacementCheckLayout({ kind, ancestorSpecs = [], tableRect = PLACEM
     runPlacementChecks(ctx.table);
     runPlacementChecks(ctx.table);
     eq('placement checks: one table publishes one fault per code, however often the check runs',
+      ctx.faults.length, 1);
+
+    // A shape change takes the table pillbox off the page and draws another.
+    removeTablePillbox(ctx.table);
+    tablePillboxes.set(ctx.table, ctx.button);
+    positionTablePillbox(ctx.table);
+    runPlacementChecks(ctx.table);
+    eq('placement checks: a table whose table pillbox is drawn again publishes no second fault of a code',
       ctx.faults.length, 1);
   });
   withPlacementCheckLayout({ kind: 'native' }, (ctx) => {

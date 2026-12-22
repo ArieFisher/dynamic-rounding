@@ -56,10 +56,21 @@ const PLACEMENT_CHECK_TOLERANCE_PX = 2;
 // this many runs for one table, the view runs no further check for it.
 const PLACEMENT_CHECKS_PER_TABLE = 20;
 
-// A table (native or grid) → { button, lastSpot, checksRun, faultCodes,
-// checkTimer }. lastSpot is the spot of the last reposition, absent before the
-// first. faultCodes holds the codes already published for the table.
+// A table (native or grid) → { button, lastSpot, checkTimer }. lastSpot is the
+// spot of the last reposition, absent before the first.
 const tablePillboxViews = new WeakMap();
+
+// A table → { checksRun, faultCodes }. faultCodes holds the codes already
+// published for the table. Both limits hold for the life of the page, so they
+// sit apart from the view, which each shape change draws again.
+const placementCheckCounts = new WeakMap();
+
+function placementCheckCountsOf(table) {
+  if (!placementCheckCounts.has(table)) {
+    placementCheckCounts.set(table, { checksRun: 0, faultCodes: new Set() });
+  }
+  return placementCheckCounts.get(table);
+}
 
 // The view's one resize observer, created with the first table pillbox. A
 // frame in which several tables change size arrives as one callback, which
@@ -254,7 +265,7 @@ function positionTablePillbox(table) {
 // on the page. A burst of positioning restarts one wait per table, so a scroll
 // adds that wait and no other work.
 function schedulePlacementChecks(table, view) {
-  if (view.checksRun >= PLACEMENT_CHECKS_PER_TABLE) return;
+  if (placementCheckCountsOf(table).checksRun >= PLACEMENT_CHECKS_PER_TABLE) return;
   clearTimeout(view.checkTimer);
   view.checkTimer = setTimeout(() => runPlacementChecks(table), DR_DETECTION_SETTINGS.settleDelayMs);
 }
@@ -298,13 +309,14 @@ function runPlacementChecks(table) {
   const view = tablePillboxViews.get(table);
   if (!view) return;
   view.checkTimer = null;
-  view.checksRun++;
+  const counts = placementCheckCountsOf(table);
+  counts.checksRun++;
   // A table outside the registry has no place, and the capture would name the
   // table under the last right-click instead.
   const place = DR_MODEL.getRegisteredTables().indexOf(table);
   for (const code of findPlacementFaultCodes(table, view)) {
-    if (view.faultCodes.has(code)) continue;
-    view.faultCodes.add(code);
+    if (counts.faultCodes.has(code)) continue;
+    counts.faultCodes.add(code);
     if (place !== -1) DR_BUS.publish('state:placementFault', { code, place });
   }
 }
@@ -414,7 +426,7 @@ function createTablePillbox(table) {
   if (!tablePillboxResizeObserver) {
     tablePillboxResizeObserver = new ResizeObserver(repositionAllTablePillboxes);
   }
-  tablePillboxViews.set(table, { button, checksRun: 0, faultCodes: new Set(), checkTimer: null });
+  tablePillboxViews.set(table, { button, checkTimer: null });
   tablePillboxResizeObserver.observe(table);
 
   if (!globalTapCollapseAdded) {
