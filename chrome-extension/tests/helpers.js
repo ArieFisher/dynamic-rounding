@@ -3341,8 +3341,11 @@ function rwBuildLabelledGrid() {
  * Run one case against the page model: the observer stand-in, a fake clock
  * for every timer, and a tree walker over the model's text nodes.
  * page.advance(ms) delivers queued mutation records and runs every timer due
- * inside the window, in due order. page.passes() counts the re-apply timers
- * that ran: timers an observer callback scheduled.
+ * inside the window, in due order. page.advanceBusy(ms) stands for a page that
+ * never pauses: the queued records arrive before any timer runs, and a timer
+ * they schedule waits for the next call. page.passes() counts the settle waits
+ * that ended, each one a re-apply pass or a pending table's re-test: timers an
+ * observer callback scheduled.
  */
 function withRewritePage(fn) {
   const saved = {
@@ -3383,6 +3386,16 @@ function withRewritePage(fn) {
         due.callback();
       }
       clock.now = until;
+    },
+    advanceBusy(ms) {
+      const queued = timers.slice();
+      clock.now += ms;
+      rwDeliverMutations();
+      for (const timer of queued) {
+        if (timer.cancelled || timer.ran || timer.due > clock.now) continue;
+        timer.ran = true;
+        timer.callback();
+      }
     },
     settle() { page.advance(3000); },
     passes: () => timers.filter((t) => t.ran && t.fromObserver).length,
