@@ -5331,6 +5331,7 @@ const LABEL_VALUE_ROWS = [
 
 (function geometryProbe_aLabelAndValueColumnPassesOnlyWithFourRowsThatLineUpAndHoldANumber() {
   const narrowSecondRow = (rowEls) => rowEls[1].setBox({ width: LABEL_VALUE_WIDTH - 40 });
+  const indentSecondRow = (rowEls) => rowEls[1].setBox({ left: 40, width: LABEL_VALUE_WIDTH - 40 });
   const moveValuesToTheLeftEdge = (rowEls) => rowEls.forEach((row) =>
     row.children[1].setBox({ left: row.children[0].getBoundingClientRect().left }));
   const menuRows = [['Inbox', 'Empty'], ['Sent', 'Empty'], ['Drafts', 'Empty'], ['Trash', 'Empty']];
@@ -5339,6 +5340,7 @@ const LABEL_VALUE_ROWS = [
     { name: 'a grid of four rows passes the probe', opts: { labelWidths: [80, 80, 80, 80] }, expected: true },
     { name: 'a grid of three rows fails the probe', rows: LABEL_VALUE_ROWS.slice(0, 3), expected: false },
     { name: 'rows whose right edges differ (a badge beside its label) fail the probe', adjust: narrowSecondRow, expected: false },
+    { name: 'rows whose left edges alone differ fail the probe', adjust: indentSecondRow, expected: false },
     { name: 'rows whose last cell does not sit to the right of the first fail the probe', adjust: moveValuesToTheLeftEdge, expected: false },
     { name: 'a menu whose rows hold no number fails the probe', rows: menuRows, expected: false },
   ];
