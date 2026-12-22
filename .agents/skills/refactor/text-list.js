@@ -1,0 +1,114 @@
+#!/usr/bin/env node
+// Copyright (c) 2026 Arie Fisher | SPDX-License-Identifier: MIT
+/**
+ * Numbers every comment and test name of a file, so the find subagent of the
+ * refactor skill gives a result for each one and skips none.
+ *
+ *   text-list.js <file> [--tests <regular expression>]
+ *
+ * Under each item it names each word the Not column of docs/vocabulary.md
+ * retires, with the term that replaces it. The word can be right in another
+ * sense, so the reader judges each one. --tests adds each test name and
+ * comment of the test files whose text matches the expression, up to
+ * TEST_ITEMS of them.
+ *
+ * Run it from the repository root: the benchmark runs a copy of the skill from
+ * another folder, so the script finds the repository by the working folder. It
+ * leaves out a comment that shares its line with code in a file whose comments
+ * start with "#", and a test name held in a case table. Exits 1 on a usage
+ * error, and 2 when the vocabulary holds no retired word or the file's comments
+ * cannot be read. Node standard library only.
+ */
+
+'use strict';
+
+const childProcess = require('child_process');
+const fs = require('fs');
+const path = require('path');
+
+// Past this many, the list costs more to read than the tests it covers
+// (estimate).
+const TEST_ITEMS = 120;
+const READABLE = /\.(js|mjs|cjs|css|py|sh|ya?ml)$/;
+const TEST_FILE = /(^|\/)(tests\.js|test_[^/]*\.py|[^/]*-tests?\.(js|sh)|[^/]*\.test\.tsx)$/;
+const TEST_NAME = /^\s*(?:(?:eq|expectEqual|test|check)\(\s*(['"`])(.+?)\1\s*[,)]|def (test_\w+))/;
+const END_OF_LINE_COMMENT = /^(?:[^'"`]|'[^']*'|"[^"]*"|`[^`]*`)*?[\s;,{}()]\/\/ (.+)$/;
+
+const cells = (line) => line.replace(/\\\|/g, '\0').split('|').slice(1, -1).map((cell) => cell.replace(/\0/g, '|').trim());
+
+// Each retired word with the term that replaces it. The Not column separates
+// words with commas or semicolons and puts the retired sense in brackets.
+function retiredWords(vocabulary) {
+  const words = [];
+  let column = -1;
+  let inTable = false;
+  for (const line of vocabulary.split('\n')) {
+    if (!line.startsWith('|')) { inTable = false; continue; }
+    const row = cells(line);
+    if (!inTable) { inTable = true; column = row.indexOf('Not'); continue; }
+    if (column < 0 || !row[column] || /^-+$/.test(row[column])) continue;
+    for (const part of row[column].match(/(?:\([^)]*\)|[^,;(])+/g)) {
+      const word = part.replace(/\([^)]*\)/g, '').trim();
+      const sense = (part.match(/\(([^)]*)\)/) || [])[1];
+      if (word) words.push({ word, term: row[0], sense, pattern: new RegExp(`\\b${word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?:s|es|ed|ing)?\\b`, 'i') });
+    }
+  }
+  return words;
+}
+
+function textItems(file, text, { readComments, commentText }) {
+  const source = readComments(file, text);
+  const items = source.blocks.map((block) => ({ line: block.start + 1, kind: 'comment', text: commentText(file, source, block) }));
+  const inComment = new Set(source.blocks.flatMap((block) => source.lines.slice(block.start, block.end).map((_, i) => block.start + i)));
+  source.lines.forEach((line, i) => {
+    if (inComment.has(i)) return;
+    const comment = /\.(js|mjs|cjs)$/.test(file) && line.match(END_OF_LINE_COMMENT);
+    if (comment) items.push({ line: i + 1, kind: 'comment', text: comment[1] });
+    const name = TEST_FILE.test(file) && line.match(TEST_NAME);
+    if (name) items.push({ line: i + 1, kind: 'test name', text: name[2] || name[3] });
+  });
+  return items.filter((item) => item.text.trim()).sort((a, b) => a.line - b.line).map((item) => ({ file, ...item }));
+}
+
+function format(items, words) {
+  return items.map((item, i) => [
+    `${i + 1}. ${item.file}:${item.line} (${item.kind})`,
+    ...item.text.split('\n').map((line) => `   ${line}`.trimEnd()),
+    ...words.filter(({ term, pattern }) => pattern.test(item.text.toLowerCase().split(term.toLowerCase()).join(' ')))
+      .map(({ word, term, sense }) => `   retired word "${word}"${sense ? ` (${sense})` : ''}: the term is "${term}"`),
+  ].join('\n')).join('\n');
+}
+
+function main(argv, root = process.cwd()) {
+  const [file, flag, expression, ...rest] = argv;
+  if (!file || rest.length || (flag !== undefined && (flag !== '--tests' || !expression))) {
+    process.stderr.write('Usage: text-list.js <file> [--tests <regular expression>]\n');
+    return 1;
+  }
+  if (!READABLE.test(file)) {
+    process.stderr.write(`text-list: cannot read the comments of ${file}: read the file itself\n`);
+    return 2;
+  }
+  const read = (name) => fs.readFileSync(path.join(root, name), 'utf8');
+  const reader = require(path.join(root, 'scripts', 'comment-pointers.js'));
+  const words = retiredWords(read('docs/vocabulary.md'));
+  if (!words.length) {
+    process.stderr.write('text-list: docs/vocabulary.md holds no retired word\n');
+    return 2;
+  }
+  const items = textItems(file, read(file), reader);
+  if (flag) {
+    const matches = new RegExp(expression);
+    const tracked = childProcess.execFileSync('git', ['ls-files'], { cwd: root, encoding: 'utf8' }).split('\n');
+    const found = tracked.filter((name) => name !== file && (TEST_FILE.test(name) || (/(^|\/)tests\//.test(name) && READABLE.test(name))))
+      .flatMap((name) => textItems(name, read(name), reader)).filter((item) => matches.test(item.text));
+    items.push(...found.slice(0, TEST_ITEMS));
+    if (found.length > TEST_ITEMS) process.stderr.write(`text-list: ${found.length} test items match and the list holds the first ${TEST_ITEMS}: use a narrower expression\n`);
+  }
+  process.stdout.write(`${format(items, words)}\n`);
+  return 0;
+}
+
+if (require.main === module) process.exitCode = main(process.argv.slice(2));
+
+module.exports = { retiredWords, textItems, format };

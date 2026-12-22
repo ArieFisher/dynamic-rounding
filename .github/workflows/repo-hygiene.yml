@@ -73,6 +73,9 @@ jobs:
       - name: Self-test the comment pointer check
         run: node scripts/comment-pointers-test.js
 
+      - name: Self-test the refactor skill's text list
+        run: node scripts/text-list-test.js
+
       - name: Warn about a code file that lacks its license line
         run: node scripts/check-license-lines.js
 
