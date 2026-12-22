@@ -413,6 +413,32 @@ session-output.txt, which the diagnosis prompt step reads, so each agent's
 output format is read here alone.
 ~~~
 
+## `scripts/benchmark-reply.sh`
+
+### The header comment
+
+Pointed to from: `docs/vocabulary.md`.
+
+~~~text
+Copyright (c) 2026 Arie Fisher | SPDX-License-Identifier: MIT
+Gets one reply from a benchmark's comparison agent and checks it, with up to
+3 reply tries.
+
+  benchmark-reply.sh NAME PROMPT RESULT COMMAND [ARG ...]
+
+COMMAND reads the reply, whose path follows its arguments, and prints what
+the report holds of it into RESULT; it fails on a reply it cannot use. Each
+try leaves a folder NAME-try-<number> in COMPARISON: the reply's figures,
+the agent's raw output, and, for a failed try, problem.txt with the reason.
+Exits 0 when a try gives a RESULT, and 1 when none does.
+
+The check matters because an agent can exit 0 on a reply that is no answer:
+in benchmark run 51162514527 the whole reply was " toxic.", after the LLM
+ended two steps with 1 output token each. The next try can work, since the
+same LLM answered a prompt of about that length in run 51141840887. 3 tries,
+and 15 minutes for each, are estimates: that comparison took 4 minutes.
+~~~
+
 ## `scripts/benchmark.js`
 
 ### The header comment
@@ -480,6 +506,14 @@ Usage, from the repository root:
     instructions ask for. DIR holds one folder
     per session that uploaded its files; MATRIX, the plan's sessions, adds
     a row for each session that did not.
+  benchmark.js --diagnose DIR COMPARISON
+  benchmark.js --explain DIR COMPARISON [REPLY]
+    Print the prompt of the benchmark diagnosis: the instructions, the facts
+    this script finds in the sessions of DIR and in the reply tries in
+    COMPARISON, the report in COMPARISON, and the evidence. Or print the
+    report's section on what went wrong, from the diagnosis in REPLY; fails
+    when REPLY leaves out a fact or does not have the shape the instructions
+    ask for. With no REPLY the section holds the facts alone.
 Exits 0 on success and 2 when it cannot run.
 Node standard library only.
 ~~~

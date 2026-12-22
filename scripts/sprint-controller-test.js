@@ -1272,7 +1272,7 @@ expectEqual('opencode run command: selects that model', sessionFunction('run_ope
 // later session.
 const protectedList = /PROTECTED=\(([^)]*)\)/.exec(publishStep || '');
 const protectedPaths = protectedList ? protectedList[1].trim().split(/\s+/) : [];
-for (const p of ['.claude/', '.agents/', '.agent/', 'opencode.json', 'opencode.jsonc', '.opencode/', 'scripts/agent-session.sh', 'scripts/commit-to-branch.sh', 'scripts/benchmark.js']) {
+for (const p of ['.claude/', '.agents/', '.agent/', 'opencode.json', 'opencode.jsonc', '.opencode/', 'scripts/agent-session.sh', 'scripts/commit-to-branch.sh', 'scripts/benchmark.js', 'scripts/benchmark-reply.sh', 'scripts/subagent-log.js', 'scripts/planted-faults.js', 'scripts/refactor-cost.js']) {
   expectEqual(`publish step: ${p} protected`, protectedPaths.includes(p), true);
 }
 
