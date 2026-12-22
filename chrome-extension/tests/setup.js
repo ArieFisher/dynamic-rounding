@@ -268,6 +268,7 @@ globalThis.restoreTable = restoreTable;
 // through it.
 globalThis.resetTable = resetTable;
 globalThis.applyTableSettings = applyTableSettings;
+globalThis.writeTableSettings = writeTableSettings;
 `);
 
 let passed = 0;
