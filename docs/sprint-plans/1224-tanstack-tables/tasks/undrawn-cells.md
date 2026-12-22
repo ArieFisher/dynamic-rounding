@@ -7,7 +7,7 @@ plan_version: 1
 
 ## Goal
 
-The extension reads the text of a cell whose drawing the browser has put off under `content-visibility: auto`. A table whose rows are all undrawn at the load-time scan registers at that scan. On a table that is on, the rows below the visible part of the page hold simplified values before and after the user scrolls to them.
+The extension reads the text of a cell before the browser draws the cell, when `content-visibility: auto` delays the drawing. A table whose rows are all undrawn at the load-time scan registers at that scan. On a table that is on, the rows below the visible part of the page hold simplified values before and after the user scrolls to them.
 
 A cell the page hides keeps its current reading: `visibility: hidden`, `display: none`, `content-visibility: hidden`, and a shadow tree's fallback text in a drawn cell. `sprint.md` holds the reasoning under "Cells the browser has not drawn".
 

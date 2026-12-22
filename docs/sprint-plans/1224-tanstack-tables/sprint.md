@@ -6,7 +6,7 @@ plan_version: 1
 
 ## Intent
 
-TanStack Table is a code library for building tables. It draws no markup of its own, so a table built with it is a native table or a group of `<div>` elements that the page's developer wrote. The extension already finds most of these tables, but it misses some of them and turns others off while the user works.
+TanStack Table is a code library that sorts, filters, and pages a table's data. It supplies no HTML. The page's developer writes the HTML, as a native table or as a group of `<div>` elements. The extension already finds most of these tables, but it misses some of them and turns others off while the user works.
 
 TanStack publishes 63 React demos. On `main`, the extension finds a table at page load on 60 of them. Of the 37 demos whose table the test sorted, pinned, or grouped, the table stayed on in 12. Of the 7 demos whose table scrolls sideways, the table stayed on in 4.
 
@@ -15,7 +15,7 @@ Once this sprint ends:
 1. A table stays on, and keeps its range expression, when the user sorts it and the header shows the sort direction as text.
 2. A table stays on when the page changes its columns: a sideways scroll, a pinned column, a grouped column, or a hidden column.
 3. A table that the page updates without a pause registers.
-4. The extension reads a cell whose drawing the browser has put off.
+4. The extension reads the text of a cell before the browser draws the cell.
 5. A right-click finds a table built from `<div>` elements that set a flex or grid layout on their rows alone.
 
 No task names TanStack in the code. Each task changes a general rule, so tables built any other way gain the same behavior.
@@ -25,7 +25,7 @@ No task names TanStack in the code. Each task changes a general rule, so tables 
 - **Identifiers after a checkbox column.** The first-column exclusion counts position alone, so row numbers in the second column still round. The product manager rejected a rule that reads a column's content.
 - **Fast price feeds.** The re-apply observer runs one pass per longest wait while a table never stops changing, so a page that rewrites its cells faster shows originals between passes. The table registers after this sprint; its cells can still show originals.
 - **Wide tables.** The table pillbox hides while the table's top-right corner sits outside a page area. That holds for every wide table on `main`.
-- **A press while a server-drawn page is still starting.** React can then throw away the page's first copy of the table and draw a new one, which registers as a new table and shows the original. The same happens on `main`.
+- **A press while a server-drawn page is still starting.** React can then replace the table with a new one. The new table registers fresh and shows the original. The same happens on `main`.
 - **A column change that leaves nothing to simplify.** When the new columns hold no value the extension can round, the table leaves the registry, as on `main`, and its table settings are lost.
 
 ## Decisions
@@ -48,7 +48,7 @@ Recommended, and approved by merging this plan:
 
 The shape fingerprint holds the header row's cell texts and compares them character by character. A header that gains a sort mark, a symbol such as 🔽 or ▲ that shows the sort direction, therefore reads as a new header, and the table registers fresh. Of the 32 demos the test sorted, all 20 that turned off show the sort direction as text, and all 12 that stayed on show it as an icon.
 
-The comparison reads each header text with everything but letters and digits left out. The recorded fingerprint keeps the full text. Rejected: a list of sort marks, because pages use many symbols and a list would miss the next one. Rejected: dropping header texts from the fingerprint, because a table whose columns change while their count stays the same would then keep a range expression that points at other columns.
+The comparison reads each header text with everything but letters and digits left out. The recorded fingerprint keeps the full text. Rejected: a list of sort marks, because pages use many symbols and a list would miss the next one. Rejected: dropping header texts from the fingerprint, because a table whose columns change while their count stays the same would then keep a range expression written for other columns.
 
 ### Column changes: the settings carry over
 
@@ -66,9 +66,9 @@ Past the longest wait, a change leaves the timer in place. The pending table's r
 
 ### Cells the browser has not drawn
 
-A page can tell the browser to put off drawing elements that are off screen (`content-visibility: auto`). The browser then gives such a cell an empty rendered text. A table whose cells are all undrawn at the load-time scan fails the data test, and drawing them later changes nothing in the page, so no re-test runs. On a table that did register, the undrawn rows stay as written.
+A page's styles can delay the drawing of elements that are off screen (`content-visibility: auto`). The browser then gives such a cell an empty rendered text. A table whose cells are all undrawn at the load-time scan fails the data test, and drawing them later changes nothing in the page, so no re-test runs. On a table that did register, the undrawn rows stay as written.
 
-The rendered text of such a cell becomes all of the cell's text, which is the rule the vocabulary already holds for a cell the browser does not lay out. [MDN's page on `checkVisibility`](https://developer.mozilla.org/en-US/docs/Web/API/Element/checkVisibility) documents the browser call that tells an undrawn cell from a hidden one. A cell the page hides with `content-visibility: hidden` keeps its current reading.
+The rendered text of such a cell becomes all of the cell's text, which is the rule the vocabulary already holds for a cell the browser does not lay out. [MDN's page on `checkVisibility`](https://developer.mozilla.org/en-US/docs/Web/API/Element/checkVisibility) documents the browser call that distinguishes an undrawn cell from a hidden one. A cell the page hides with `content-visibility: hidden` keeps its current reading.
 
 Rejected: one more re-test after the page draws. A prototype of the re-test found the table on every load, but 122 of 200 rows stayed as written.
 
@@ -112,7 +112,7 @@ Measured on a prototype of all five changes on `main` at 4d51faf, run through th
 5. **Orphans.** The prototype leaves none. Each task checks again.
 6. **Efficiency and bounds.**
    - `column-change` runs a full simplification after a column change. On a native table of 9,900 cells in headless Chromium, the shape change took 1,064 to 1,108 ms against 529 to 634 ms on `main`, five runs each. The re-apply observer watches no table above the cell cap of 10,000 cells, and runs at most once per longest wait while the page keeps changing.
-   - `undrawn-cells` adds one browser call to each cell read, and a second one for a cell the browser lays out. Simplifying the same table took a median of 471 ms against 486 ms on `main`, five runs each, so the cost is inside the noise.
+   - `undrawn-cells` adds one browser call to each cell read, and a second one for a cell the browser lays out. Simplifying the same table took a median of 471 ms against 486 ms on `main`, five runs each, so the added calls show no measurable cost.
    - `div-tables` reads the layout of at most the sampled rows, 10 today, and only when the container has no listed layout.
    - `settle-wait-limit` and `sort-mark` add no repeated work of note: one comparison per page change, and one replacement per header cell.
 7. **Vocabulary.** The tasks touch "shape fingerprint", "register", "table settings", "settle wait", "rendered text", and "geometry probe". `sort-mark` adds one row, "sort mark".
@@ -120,7 +120,7 @@ Measured on a prototype of all five changes on `main` at 4d51faf, run through th
    - A sort on the virtualized rows demo turns the table off.
    - A sideways scroll on the virtualized columns and spreadsheet demos, a pin on the split pinning demo, and a hidden column on the column visibility demo each turn the table off.
    - The live trading demo, which updates without a pause, gets no table pillbox.
-   - The performant column resizing demo, which puts off drawing its rows, registered on 2 of 6 loads.
+   - The performant column resizing demo, which delays the drawing of its rows, registered on 2 of 6 loads.
    - A right-click on the `<div>` tables of the column resizing and column sizing demos finds no table.
    - With the prototype, each of these demos gives the result under "Intent", and the performant demo registered on 6 of 6 loads with all 200 rows simplified.
    - The counts under "Intent" come from `main` at 82bc904. The prototype on that commit found a table at load on 62 of the 63 demos; the last one holds only input boxes. Every table it sorted, pinned, grouped, or scrolled stayed on.
