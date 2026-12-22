@@ -124,7 +124,10 @@ The extension's core folder holds the shared library files: the core, the write-
 
 ## The Claude Code plugin
 
-- **The plugin adds no rounding code.** Its markdown adapter lists each markdown table's cells. Its text table step runs them through the classification ladder and the table step under the settings contract's defaults. Its hooks module holds the toggle command, the status entry, and the drawing hook.
+- **The plugin adds no rounding code.** Its markdown adapter lists each markdown table's cells and each delimited block's fields. Its text table step runs them through the classification ladder and the table step under the settings contract's defaults. Its hooks module holds the toggle command, the status entry, and the drawing hook.
+- **The plugin reads a fenced code block only when it is a labeled block, one whose label's first word is `csv` or `tsv`.** The label sets the delimiter, and uneven rows leave the block as written. Why: lines of code with matching counts of commas look like CSV, and the plugin has no right-click to tell data from code.
+- **A labeled block with no closing fence stays as written.** Why: while a reply arrives, a half-written row makes the rows uneven, so the block would switch between simplified and original as each row fills in.
+- **The plugin counts a tab width of 8.** Why: the drawing hook gets the reply block's text and not how the surface draws a tab, and 8 is the table step's own default. The cost: on a surface that draws tabs at another width, a TSV column can move.
 - **The plugin stores nothing.** The engine keeps each reply block's originals and the on/off value, and the drawing hook returns the simplified text while the value is on. Why: the engine already holds both, so a second copy could only drift.
 
 ## Google Sheets
