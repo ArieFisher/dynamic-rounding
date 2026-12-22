@@ -200,10 +200,8 @@ function opencodeReplies(session, since) {
 // that started it. A follow-up is a later call that names the child's session
 // identifier. Each call's result holds the child's identifier, and opencode
 // lists top-level sessions alone, so the parent's calls are the one list of
-// children. Returns null when a session does not export.
-function readOpencode(sessionId, since) {
-  const parent = exportOpencodeSession(sessionId);
-  if (!parent) return null;
+// children.
+function subagentCalls(parent, since) {
   const calls = [];
   for (const m of parent.messages || []) {
     for (const part of m.content || []) {
@@ -215,6 +213,14 @@ function readOpencode(sessionId, since) {
       if (child && time >= since) calls.push({ child, time, followUp: Boolean(followUp) });
     }
   }
+  return calls;
+}
+
+// Returns null when a session does not export.
+function readOpencode(sessionId, since) {
+  const parent = exportOpencodeSession(sessionId);
+  if (!parent) return null;
+  const calls = subagentCalls(parent, since);
   const agents = [];
   for (const id of new Set(calls.map((c) => c.child))) {
     const child = exportOpencodeSession(id);
@@ -406,4 +412,4 @@ function main(argv) {
 
 if (require.main === module) process.exitCode = main(process.argv.slice(2));
 
-module.exports = { main, FAILED_LINE };
+module.exports = { main, FAILED_LINE, readJsonl, defaultTranscript, exportOpencodeSession, subagentCalls };
