@@ -10,8 +10,7 @@
  * retires, with the term that replaces it. The word can be right in another
  * sense, so the reader judges each one. --tests adds the test names and
  * comments of the test files whose text matches the expression and holds a
- * retired word, up to TEST_ITEMS of them. The others stay out: they gave the
- * reader about 100 items per file with nothing to check them for.
+ * retired word, up to TEST_ITEMS of them. The others stay out.
  *
  * Run it from the repository root: the benchmark runs a copy of the skill from
  * another folder, so the script finds the repository by the working folder. It
