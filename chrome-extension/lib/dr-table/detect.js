@@ -220,7 +220,7 @@ function nominationRootOf(table, opts = {}) {
   // A cell of a stacked table holds one element, so this spares the read of
   // the table around any other chain root.
   if (!cell || !cell.children || cell.children.length !== 1) return chainRoot;
-  const around = tableAround(chainRoot);
+  const around = nearestTableFrom(cell);
   if (!around || !(innerTablesOf(around, opts) || []).includes(chainRoot)) return chainRoot;
   return nestRootOf(around, opts);
 }
@@ -255,17 +255,17 @@ function nominateTable(table, callerOpts = {}) {
   return nominateNest(nominationRootOf(table, opts), opts);
 }
 
-// The nearest native table or element carrying a grid or table role above
-// `el`, or null.
-function tableAround(el) {
-  return walkUp(parentOf(el), WALK_TO_ROOT, null, isNativeTableOrGridRole);
+// The nearest native table or element carrying a grid or table role, from
+// `start` itself upward, or null.
+function nearestTableFrom(start) {
+  return walkUp(start, WALK_TO_ROOT, null, isNativeTableOrGridRole);
 }
 
 // The nearest element for which `matches` returns true in the nest around
 // `el`, or null. A grid registers one element of its nest, so the walk goes on
 // from the table around `el` to the cell that holds the nest.
 function findInNestAround(el, matches) {
-  return walkUp(tableAround(el), WALK_TO_ROOT,
+  return walkUp(nearestTableFrom(parentOf(el)), WALK_TO_ROOT,
     (node) => node.tagName === 'TD' || node.tagName === 'TH' || _carriesCellRole(node), matches);
 }
 

@@ -757,25 +757,11 @@ function buildCaptureResponse(request) {
   const subject = fromSidebar ? DR_MODEL.getActiveTable() : placed || lastRightClickSubject;
   const registered = DR_MODEL.hasTable(subject) ? subject : null;
   const spot = (registered || fromSidebar) ? null : lastRightClickedElement;
-  const seedSubject = registered || nearestTableElementAround(spot);
+  const seedSubject = registered || nearestTableFrom(spot);
   return DR_CAPTURE.redactCapture(readCaptureState(registered), Object.assign(
     { trigger, version, mark, remarks, screenshot,
       seed: seedSubject && DR_CAPTURE.readSeedNodes(seedSubject) },
     readElementChain(spot)));
-}
-
-// The seed's subject for a spot with no registered table: the element itself
-// or the nearest element above it that is a native table or carries a grid or
-// table role, within the clip walk's cap. Null when none.
-function nearestTableElementAround(target) {
-  if (!target) return null;
-  if (isNativeTableOrGridRole(target)) return target;
-  let found = null;
-  walkClipAncestors(target, (el) => {
-    if (isNativeTableOrGridRole(el)) found = el;
-    return !!found;
-  });
-  return found;
 }
 
 function readElementChain(target) {
