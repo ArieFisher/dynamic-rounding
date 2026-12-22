@@ -6998,6 +6998,89 @@ TSLA,75,"248.09","18,606.75"
     </div>
   </section>
 
+  <section>
+    <h2>52. A sortable table whose header shows a sort mark</h2>
+    <details class="tester-notes">
+      <summary>Tester's notes</summary>
+      <p>A four-column table of regions with three numeric columns. Each header
+        holds a button. Pressing a header button sorts the rows by that column
+        and adds a sort mark to the header text.</p>
+      <p class="expect">Expect: a table pillbox at the table's top-right corner.
+        Press the table pillbox, then press a header button: the table pillbox
+        stays on, the header text gains its sort mark, and every row in its new
+        order shows the values the <code>&lt;input&gt; -&gt; &lt;output&gt;</code>
+        comment lists. A failure shows the table pillbox off, a header text
+        changed without its values, or a row in the new order showing its
+        original.</p>
+    </details>
+    <!--
+      1,482,391 -> 1,500,000
+      918,554   -> 900,000
+      55,120    -> 55,000
+      7,314     -> 7,500
+      2,905     -> 3,000
+      12,345    -> 10,000
+      8,120     -> 8,000
+      44,190    -> 45,000
+      3,006     -> 3,000
+    -->
+    <table class="sortable-table">
+      <thead>
+        <tr>
+          <th><button type="button">Region</button></th>
+          <th><button type="button">Score</button></th>
+          <th><button type="button">Value</button></th>
+          <th><button type="button">Units</button></th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr><td>North</td><td data-sort="1482391">1,482,391</td><td data-sort="918554">918,554</td><td data-sort="55120">55,120</td></tr>
+        <tr><td>South</td><td data-sort="7314">7,314</td><td data-sort="2905">2,905</td><td data-sort="12345">12,345</td></tr>
+        <tr><td>East</td><td data-sort="8120">8,120</td><td data-sort="44190">44,190</td><td data-sort="3006">3,006</td></tr>
+      </tbody>
+    </table>
+    <script>
+      (function sortableTable() {
+        const table = document.querySelector('.sortable-table');
+        const headers = Array.from(table.querySelectorAll('thead button'));
+        const labels = headers.map(function (button) { return button.textContent; });
+        const body = table.querySelector('tbody');
+
+        function sortKey(row, column) {
+          const cell = row.cells[column];
+          return cell.dataset.sort !== undefined ? Number(cell.dataset.sort) : cell.textContent;
+        }
+
+        function sortBy(column, descending) {
+          const rows = Array.from(body.rows);
+          rows.sort(function (a, b) {
+            const left = sortKey(a, column);
+            const right = sortKey(b, column);
+            if (left < right) return descending ? 1 : -1;
+            if (left > right) return descending ? -1 : 1;
+            return 0;
+          });
+          rows.forEach(function (row) { body.appendChild(row); });
+        }
+
+        function showSortMarks(activeColumn, descending) {
+          headers.forEach(function (button, column) {
+            button.textContent = labels[column] + (column === activeColumn ? (descending ? ' ▼' : ' ▲') : '');
+          });
+        }
+
+        headers.forEach(function (button, column) {
+          button.addEventListener('click', function () {
+            const descending = button.dataset.direction !== 'descending';
+            sortBy(column, descending);
+            showSortMarks(column, descending);
+            button.dataset.direction = descending ? 'descending' : 'ascending';
+          });
+        });
+      })();
+    </script>
+  </section>
+
   <footer class="site-footer">DynamicRounding ·
     <a href="https://github.com/ArieFisher/dynamic-rounding">Source on GitHub</a></footer>
 

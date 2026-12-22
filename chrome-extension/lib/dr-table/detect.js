@@ -527,7 +527,7 @@ function _fingerprintCellText(cellObj, opts) {
 /**
  * Whether two shape fingerprints describe the same shape: the same column
  * count, both or neither a stacked table, and the same header texts element by
- * element.
+ * element, each compared on its letters and digits alone.
  *
  * A missing fingerprint gives false.
  *
@@ -542,7 +542,20 @@ function sameTableFingerprint(a, b) {
   // covers their other fields.
   // Header texts on one side only mean the table gained or lost its header row.
   if (left === null || right === null) return left === right;
-  return left.length === right.length && left.every((text, i) => text === right[i]);
+  return left.length === right.length
+    && left.every((text, i) => text === right[i]
+      || _headerTextLettersAndDigits(text) === _headerTextLettersAndDigits(right[i]));
+}
+
+/**
+ * A header text reduced to its letters and digits, in any script. A header
+ * text that gains, changes, or loses a sort mark or other symbol has the same
+ * letters and digits, so it reads as the same header text.
+ *
+ * @returns {string}
+ */
+function _headerTextLettersAndDigits(text) {
+  return text.replace(/[^\p{L}\p{Nd}]/gu, '');
 }
 
 /**
