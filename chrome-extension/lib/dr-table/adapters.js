@@ -1,9 +1,9 @@
 // Copyright (c) 2026 Arie Fisher | SPDX-License-Identifier: MIT
 
 /**
- * The adapter layer of the lib/dr-table package: NativeTableAdapter and
- * GridAdapter (chosen by makeAdapter) present a table's rows and cells through
- * one interface.
+ * The adapter layer of the lib/dr-table package: NativeTableAdapter,
+ * GridAdapter, and DelimitedBlockAdapter (chosen by makeAdapter) present a
+ * table's rows and cells through one interface.
  */
 
 // All four roles count as cells, so a header cell at the start of a grid row is
@@ -161,8 +161,8 @@ function cellSpans(cellEl) {
 }
 
 /**
- * Number every cell by its grid column (issue #330). Both table kinds reach
- * it through buildRows, so one rule numbers the columns. The rule "The code
+ * Number every cell by its grid column (issue #330). Native tables and grids
+ * reach it through buildRows, so one rule numbers the columns. The rule "The code
  * for every column rule reads the grid column" in docs/design.md holds the
  * reason.
  *
@@ -219,30 +219,107 @@ function readRowCellEls(rows, readCellEls, cellBudget = Infinity) {
  * objects count the same row shape.
  * @returns {{isOutside?: boolean, isGrouped?: boolean, getCells(): object[]}[]}
  */
-function buildRows(rowCellEls, originalsPort, rowProps) {
+function buildRows({ rowCellEls, rowProps }, originalsPort) {
   const plan = assignGridColumns(rowCellEls.map((cellEls) => cellEls.map(cellSpans)));
-  return rowCellEls.map((cellEls, r) => Object.assign({}, rowProps && rowProps[r], {
+  return rowCellEls.map((cellEls, r) => Object.assign({}, rowProps[r], {
     getCells() {
       return cellEls.map((cellEl, c) => Object.assign({}, plan[r][c], makeCellObj(cellEl, originalsPort)));
     },
   }));
 }
 
-class NativeTableAdapter {
+/**
+ * The table a cell holds, or null when the cell holds anything beside one
+ * native table or one element carrying a grid or table role.
+ * @returns {Element|null}
+ */
+function _onlyTableIn(cellEl) {
+  const [only, ...others] = cellEl.children || [];
+  if (!only || others.length > 0 || !isNativeTableOrGridRole(only)) return null;
+  const holdsText = Array.from(cellEl.childNodes)
+    .some((node) => node.nodeType === 3 && node.nodeValue.trim() !== '');
+  return holdsText ? null : only;
+}
+
+/**
+ * The inner tables of a stacked table, in row order, each with its own rows,
+ * or null when the table these rows belong to is not a stacked table.
+ * docs/design.md ("A stacked table is one table") holds the rule. The first
+ * row of an ordinary table ends the read.
+ * @returns {{table: Element, rows: object[]}[]|null}
+ */
+function _innerTablesIn(outer, rowCellEls, opts) {
+  if (rowCellEls.length < 2) return null;
+  const innerTables = [];
+  for (const cellEls of rowCellEls) {
+    const table = cellEls.length === 1 ? _onlyTableIn(cellEls[0]) : null;
+    if (!table) return null;
+    innerTables.push({ table, rows: null });
+  }
+  let width = null;
+  for (const innerTable of innerTables) {
+    innerTable.rows = makeAdapter(innerTable.table, opts).getOwnRows();
+    const [firstRow] = innerTable.rows;
+    const cells = firstRow ? firstRow.getCells() : [];
+    if (width === null) width = cells.length;
+    else if (cells.length !== width || _hasHeaderRow(firstRow, cells)) return null;
+    if (width < 2 || detectionSkipsInnerTable(innerTable, outer, opts)) return null;
+  }
+  return innerTables;
+}
+
+/**
+ * What the adapters share. The native-table and grid adapters supply
+ * _readOwnRows(), which returns the element's own rows as
+ * { rowCellEls, rowProps }; the delimited block adapter supplies getRows().
+ */
+class TableAdapter {
   constructor(el, opts = {}) {
     this.el = el;
+    this.opts = opts;
     this.originalsPort = opts.originalsPort || DEFAULT_ORIGINALS_PORT;
+    this.styleProbe = opts.styleProbe || DEFAULT_STYLE_PROBE;
   }
   getElement() { return this.el; }
-  isGrid() { return false; }
   getWatchedElement() { return this.el; }
+
+  /** @returns {number|null} the tab width the fit to TSV text reads; null on a table with no tabs to keep */
+  getTabWidth() { return null; }
+
+  /** @returns {Element[]|null} null when the element is not a stacked table */
+  getInnerTables() {
+    const innerTables = _innerTablesIn(this.el, this._readOwnRows().rowCellEls, this.opts);
+    return innerTables && innerTables.map(({ table }) => table);
+  }
+
+  getOwnRows() { return buildRows(this._readOwnRows(), this.originalsPort); }
+
+  /**
+   * The table's rows: on a stacked table, every inner table's own rows in
+   * order, each marked isStacked. Each inner table counts its grid columns
+   * alone, so a merged cell in one never reaches into the next.
+   *
+   * @returns {{isOutside?: boolean, isGrouped?: boolean, isStacked?: boolean, getCells(): object[]}[]}
+   */
   getRows() {
+    const own = this._readOwnRows();
+    const innerTables = _innerTablesIn(this.el, own.rowCellEls, this.opts);
+    if (!innerTables) return buildRows(own, this.originalsPort);
+    return innerTables.flatMap(({ rows }) => rows.map((row) => Object.assign(row, { isStacked: true })));
+  }
+}
+
+class NativeTableAdapter extends TableAdapter {
+  getKind() { return 'native'; }
+  _readOwnRows() {
     const rows = Array.from(this.el.rows);
-    return buildRows(rows.map((row) => Array.from(row.cells)), this.originalsPort,
-      rows.map((row) => {
+    return {
+      rowCellEls: rows.map((row) => Array.from(row.cells)),
+      rowProps: rows.map((row) => {
         const parent = parentOf(row);
         return { isOutside: !!parent && parent.tagName === 'THEAD', isGrouped: true };
-      }));
+      }),
+    };
   }
 }
 
@@ -301,15 +378,12 @@ function _firstOwnDescendant(root, selectors, skip) {
   return null;
 }
 
-class GridAdapter {
+class GridAdapter extends TableAdapter {
   constructor(el, opts = {}) {
-    this.el = el;
+    super(el, opts);
     this.vendorProfiles = opts.vendorProfiles || GRID_VENDOR_PROFILES;
-    this.originalsPort = opts.originalsPort || DEFAULT_ORIGINALS_PORT;
-    this.styleProbe = opts.styleProbe || DEFAULT_STYLE_PROBE;
   }
-  getElement() { return this.el; }
-  isGrid() { return true; }
+  getKind() { return 'grid'; }
   // The re-apply observer watches the scroll container, where a grid redraws
   // its rows.
   getWatchedElement() { return this._getScrollContainer(); }
@@ -416,7 +490,7 @@ class GridAdapter {
    * 'full', the scope every table action reads: rows by role, vendor class,
    * or <tr> anywhere beneath the element, inside its scroll container, with a
    * pinned pane's cells joined to each row. It reads every row and takes no
-   * cell budget.
+   * cell budget. This scope alone joins the rows of a stacked table.
    *
    * 'ownChildren', the scope the geometry probe reads: the element's own
    * repeated children as rows and their children as cells, among the first
@@ -426,23 +500,23 @@ class GridAdapter {
    * inside it, so under the full scope the wrapper would pass on that
    * table's numbers and register over the same cells.
    *
-   * @returns {{isOutside?: boolean, isGrouped?: boolean, getCells(): object[]}[]}
+   * @returns {{isOutside?: boolean, isGrouped?: boolean, isStacked?: boolean, getCells(): object[]}[]}
    */
   getRows({ scope = 'full', cellBudget } = {}) {
-    const { entries, rowCellEls } = this._readScope(scope, cellBudget);
-    if (entries.length === 0) return [];
-    return buildRows(rowCellEls, this.originalsPort,
-      entries.map(({ isOutside, isGrouped }) => ({ isOutside, isGrouped })));
+    if (scope === 'full') return super.getRows();
+    if (scope !== 'ownChildren') throw new Error(`GridAdapter: unknown row scope "${scope}"`);
+    const children = Array.prototype.slice.call(this.el.children || [], 0, cellBudget);
+    const entries = this._childRowEntries(children, true, cellBudget);
+    const readCellEls = ({ el: rowEl, cellEls }) => cellEls || rowEl.children;
+    const own = this._ownRowsOf(entries, readRowCellEls(entries, readCellEls, cellBudget));
+    return buildRows(own, this.originalsPort);
   }
 
-  _readScope(scope, cellBudget) {
-    if (scope === 'ownChildren') {
-      const children = Array.prototype.slice.call(this.el.children || [], 0, cellBudget);
-      const entries = this._childRowEntries(children, true, cellBudget);
-      const readCellEls = ({ el: rowEl, cellEls }) => cellEls || rowEl.children;
-      return { entries, rowCellEls: readRowCellEls(entries, readCellEls, cellBudget) };
-    }
-    if (scope !== 'full') throw new Error(`GridAdapter: unknown row scope "${scope}"`);
+  _ownRowsOf(entries, rowCellEls) {
+    return { rowCellEls, rowProps: entries.map(({ isOutside, isGrouped }) => ({ isOutside, isGrouped })) };
+  }
+
+  _readOwnRows() {
     const scrollContainer = this._getScrollContainer();
     const pinnedPane = this._getPinnedPane(scrollContainer);
     const pinnedRows = pinnedPane ? this._getRowEntries(pinnedPane).map((entry) => entry.el) : [];
@@ -456,12 +530,93 @@ class GridAdapter {
       const pinned = pinnedRowEl ? this._getCellEls(pinnedRowEl) : [];
       return pinned.concat(this._getCellEls(rowEl));
     });
-    return { entries, rowCellEls };
+    return this._ownRowsOf(entries, rowCellEls);
   }
 }
 
 /**
- * A NativeTableAdapter for a <table> element, a GridAdapter otherwise. Plain
+ * Whether `el` can be a delimited block: a <pre> element that carries no grid
+ * or table role. The text it holds determines whether it is one.
+ * @returns {boolean}
+ */
+function isPreformattedText(el) {
+  return el.tagName === 'PRE' && !carriesGridRole(el);
+}
+
+/**
+ * A delimited block's fields as cells. No field has an element of its own, so
+ * every cell object carries the block as `el`, and its place in the block's
+ * text comes through its layout. A write through any field's cell object goes
+ * to the block's one record.
+ */
+class DelimitedBlockAdapter extends TableAdapter {
+  getKind() { return 'delimited'; }
+  getInnerTables() { return null; }
+
+  // Read on the element around the first tab, because a page can set tab-size
+  // on a <code> element inside the block. The browser reports a tab width set
+  // as a length with its unit ("32px"), which gives no count of characters.
+  getTabWidth() {
+    const tabPiece = collectTextPieces(this.el).find((piece) => piece.nodeValue.includes('\t'));
+    const tabSize = tabPiece && this.styleProbe.getComputedStyle(parentOf(tabPiece))?.tabSize;
+    return /^[\d.]+$/.test(tabSize) ? Number(tabSize) : null;
+  }
+
+  /**
+   * One row per row of the text, none when the text is not delimited text.
+   * The rows come from the block's text at the call, so a caller that restores
+   * the block reads them again.
+   *
+   * @returns {{getCells(): object[]}[]}
+   */
+  getRows() {
+    const block = makeCellObj(this.el, this.originalsPort, true);
+    const text = block.getText();
+    const read = readDelimitedText(text);
+    if (!read) return [];
+    const { delimiter } = read;
+    const layouts = onFirstCall(() => makeFieldLayouts(block.getPieceLayout(text)));
+    const displayed = onFirstCall(() => {
+      const shown = block.getDisplayedText();
+      return { shown, shownRead: readDelimitedText(shown, delimiter) };
+    });
+    const layoutOf = (field) => layouts()(field.start, field.end);
+    const makeFieldCell = (field, r, c) => ({
+      el: this.el,
+      isHeaderCell: false,
+      columnIndex: c,
+      columnSpan: 1,
+      delimited: { delimiter, isQuoted: field.isQuoted },
+      getText: () => text.slice(field.start, field.end),
+      // null when the text the block shows no longer holds the field.
+      getDisplayedText: () => {
+        const { shown, shownRead } = displayed();
+        const shownField = shownRead?.rows[r]?.[c];
+        return shownField ? shown.slice(shownField.start, shownField.end) : null;
+      },
+      getPieceLayout: () => layoutOf(field),
+      getRect: () => {
+        const layout = layoutOf(field);
+        return layout && fieldRect(layout);
+      },
+      applyPatches: (patches) => block.applyPatches(patches, { value: text }),
+    });
+    return read.rows.map((fields, r) => ({
+      getCells: () => fields.map((field, c) => makeFieldCell(field, r, c)),
+    }));
+  }
+}
+
+// `read`, run on the first call alone; every call returns its result, which is
+// never null.
+function onFirstCall(read) {
+  let result = null;
+  return () => (result ??= read());
+}
+
+/**
+ * A NativeTableAdapter for a <table> element, a DelimitedBlockAdapter for a
+ * <pre> element with no grid or table role, a GridAdapter otherwise. Plain
  * objects with a `rows` property and no tag name (test stubs) count as native
  * tables.
  */
@@ -469,5 +624,6 @@ function makeAdapter(el, opts = {}) {
   if (el.tagName === 'TABLE' || (el.tagName === undefined && el.rows)) {
     return new NativeTableAdapter(el, opts);
   }
+  if (isPreformattedText(el)) return new DelimitedBlockAdapter(el, opts);
   return new GridAdapter(el, opts);
 }

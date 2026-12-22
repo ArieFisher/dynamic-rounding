@@ -59,10 +59,12 @@
  *                   such as an expired Claude sign-in or an empty DeepInfra
  *                   balance, is fixed
  *   agent           what runs a session, among the agents the agent table
- *                   lists for the session's kind of work: for a task, each
- *                   in turn, by the task's place in the sprint's tasks in
- *                   id order, so each of a task's sessions runs on the same
- *                   agent until a replan adds or removes a task before it
+ *                   lists for the session's kind of work: for a task, the
+ *                   agent its task file holds; for a task that holds none,
+ *                   each in turn, by the task's place in id order among the
+ *                   sprint's tasks that hold none, so each of a task's
+ *                   sessions runs on the same agent until a replan changes
+ *                   that place or the agent in the task file
  *   agent table     AGENT_TABLE: for each agent and kind of work, the LLM,
  *                   provider, and effort of its sessions; the session
  *                   workflow and the dashboard both read it
@@ -78,11 +80,12 @@
  * done, its elapsed time (to the last task's end once it completes, else to
  * the pass) with the part spent halted, its tries and replans, and their
  * agent time; while it is halted, the halt's cause. Under the alert, the
- * dependency graph holds each task's name as a link to its task file and its
- * status after the pass (dashboardView holds the statuses), filled by state;
- * the Tasks table holds each task with a try since the sprint started and
- * each replan, with its result, tries, agent time, and agents, and a Total
- * row; a caption holds each row of the agent table. Until the sprint
+ * dependency graph holds each task's name and its status after the pass
+ * (dashboardView holds the statuses), filled by state; the Tasks table holds
+ * each task, its name a link to its task file, and each replan, with its
+ * result, tries, agent time, and agents, and a Total row; a caption holds
+ * each row of the agent table. The tasks with a try since the sprint started
+ * and the replans come first, by start, then the other tasks. Until the sprint
  * completes, a line links to the plan; once it completes, Manual tests holds
  * the unchecked manual tests of its task pull requests. Agent time is a
  * session run's length, from its start to its last update, or to the pass
@@ -95,13 +98,17 @@
  * After it adds the sprint-complete label, the pass that completes the sprint
  * starts the retrospective session: a sprint session in retro mode, on the
  * agent table's planning row, that writes the sprint's log into its
- * sprint.md. Its run counts as no try and no replan.
+ * sprint.md. Its run counts as no try and no replan. Its pull request opens
+ * once no pass reads its sprint, so every pass, with or without an active
+ * sprint, moves each open sprint log pull request with no failed check toward
+ * its merge.
  *
  * Usage, from a checkout of main with full history, with GH_TOKEN and
  * GITHUB_REPOSITORY set:
  *   sprint-controller.js
  *     One controller pass. SPRINT_APP_SLUG must hold the sprint App's slug,
- *     the account a no-change result or a usage-limit halt must come from.
+ *     the account a no-change result, a usage-limit halt, or a sprint log
+ *     pull request must come from.
  *   sprint-controller.js --active [TIME]
  *     Prints the slugs of the sprints active at TIME, an ISO 8601 time, or
  *     now, on one line.
@@ -195,9 +202,14 @@ const rowIndex = (mode, agent) => AGENT_TABLE.indexOf(agentRow(workOf(mode), age
 // session leg.
 const TURN_CAP = 120;
 
+const agentsFor = (work) => AGENT_TABLE.filter((row) => row.work === work).map((row) => row.agent);
+
+// taskId is empty for a replan and a retrospective session.
 function agentOf(tasks, mode, taskId) {
-  const agents = AGENT_TABLE.filter((row) => row.work === workOf(mode)).map((row) => row.agent);
-  const ids = tasks.map((t) => t.id).sort();
+  const own = tasks.find((t) => t.id === taskId)?.agent;
+  if (own) return own;
+  const agents = agentsFor(workOf(mode));
+  const ids = tasks.filter((t) => !t.agent).map((t) => t.id).sort();
   return agents[Math.max(0, ids.indexOf(taskId)) % agents.length];
 }
 
@@ -301,9 +313,7 @@ function usageLimitBody(message, caps = CAPS) {
 const readUsageLimit = (out) => usageLimitBody(fs.readFileSync(path.join(out, 'usage-limit.txt'), 'utf8').slice(0, 200).trim());
 
 // Each task state's fill on the sprint dashboard. A task waiting on a
-// dependency keeps Mermaid's own fill. GitHub draws a node's link in its
-// own link blue, #0969da, whatever color the label's style sets, so each
-// fill is pale enough for that blue to read on it.
+// dependency keeps Mermaid's own fill.
 const DASHBOARD_FILLS = {
   done: 'fill:#dafbe1,stroke:#1a7f37,color:#1f2328',
   progress: 'fill:#fff8c5,stroke:#9a6700,color:#1f2328',
@@ -407,7 +417,6 @@ function alertLines(status, totals) {
 }
 
 function tasksTable(rows, totals) {
-  if (!rows.length) return [];
   const total = { ...totals, task: '**Total**', result: `${totals.done} done`, ranOn: '' };
   const triesText = (r) => (r.tries === null ? '' : `${r.tries}${r.failed ? ` (${r.failed} failed)` : ''}`);
   const line = (cells) => `| ${cells.join(' | ')} |`;
@@ -416,7 +425,7 @@ function tasksTable(rows, totals) {
     '',
     line(['Task', 'Result', 'Tries', 'Agent time', 'Ran on']),
     '| --- | --- | ---: | ---: | --- |',
-    ...[...rows, total].map((r) => line([r.task, r.result, triesText(r), elapsedText(r.agentMs), r.ranOn])),
+    ...[...rows, total].map((r) => line([r.task, r.result, triesText(r), r.agentMs === null ? '' : elapsedText(r.agentMs), r.ranOn])),
     '',
     'Agent time: the total length of the sessions\' workflow runs.',
     '',
@@ -425,16 +434,16 @@ function tasksTable(rows, totals) {
   ];
 }
 
-// A label sits inside double quotes
-// in the Mermaid text, so its HTML attributes take single quotes; Mermaid
-// reads # followed by a word and a semicolon as an entity code, so a status
-// never ends a pull request number with a semicolon. An issue sits outside
-// the repository's files, so a link holds the full address. GitHub draws the
-// link in its own blue; the comment on DASHBOARD_FILLS holds what that asks
-// of the fills.
+// An issue sits outside the repository's files, so a link holds the full
+// address.
+const planFolder = (repo, slug) => `https://github.com/${repo}/blob/main/${plan.ROOT}${slug}`;
+
+// GitHub's iOS app shows an HTML link in a node's label as its raw markup, so
+// a label holds no link and the Tasks table holds each task's. Mermaid reads
+// # followed by a word and a semicolon as an entity code, so a status never
+// ends a pull request number with a semicolon.
 function dashboardBody(repo, slug, tasks, view) {
-  const files = `https://github.com/${repo}/blob/main/${plan.ROOT}${slug}`;
-  const labels = new Map(tasks.map((t) => [t.id, `<a style='text-decoration:underline' href='${files}/tasks/${t.id}.md'>${t.id}</a><br/>${view.nodes.get(t.id).text}`]));
+  const labels = new Map(tasks.map((t) => [t.id, `${t.id}<br/>${view.nodes.get(t.id).text}`]));
   const states = new Map(tasks.map((t) => [t.id, view.nodes.get(t.id).state]));
   return [
     ...alertLines(view.status, view.totals),
@@ -442,7 +451,7 @@ function dashboardBody(repo, slug, tasks, view) {
     plan.dependencyGraph(tasks, DASHBOARD_FILLS, states, labels),
     '',
     ...tasksTable(view.rows, view.totals),
-    ...(view.status.kind === 'complete' ? [] : [`Plan: [sprint.md](${files}/sprint.md)`, '']),
+    ...(view.status.kind === 'complete' ? [] : [`Plan: [sprint.md](${planFolder(repo, slug)}/sprint.md)`, '']),
     ...(view.manualTests.length ? ['### Manual tests', '', ...view.manualTests, ''] : []),
   ].join('\n');
 }
@@ -450,10 +459,9 @@ function dashboardBody(repo, slug, tasks, view) {
 // Reads the run-name the session workflow gives each run. A replan run
 // carries `-` for its task. A run-name with no agent comes from a run started
 // before the workflow took an agent, when every session ran on Claude Code.
-// The agent is read from the run, not from agentOf: a replan that adds or
-// removes a task changes agentOf's answer for the tasks after it. A run whose
-// mode and agent have no row in the agent table is no session: the workflow
-// stops it before it starts one.
+// The agent is read from the run, not from agentOf: a replan can change
+// agentOf's answer for a task. A run whose mode and agent have no row in the
+// agent table is no session: the workflow stops it before it starts one.
 function parseRunTitle(title, slug) {
   const match = /^sprint (\S+) (\S+) (\S+) v([1-9][0-9]*)(?: (\S+))?$/.exec(title);
   const agent = match && (match[5] || AGENTS[0]);
@@ -475,6 +483,19 @@ function manualTests(body) {
 // ---------------------------------------------------------------------------
 // Decisions. decide() reads a plain state object and returns the actions of
 // one pass, in order; it reads no network and no file.
+
+// The actions that move a pull request with nothing wrong toward its merge.
+// Auto-merge does not update a branch that falls behind main, and GitHub's
+// documentation offers auto-merge only on a pull request that cannot merge
+// yet, so one that can merge now merges directly.
+function advance(pull) {
+  if (pull.draft) return [];
+  if (pull.mergeableState === 'behind') return [{ kind: 'update', number: pull.number }];
+  if (pull.autoMerge) return [];
+  if (['clean', 'unstable'].includes(pull.mergeableState)) return [{ kind: 'merge', number: pull.number }];
+  if (pull.mergeableState === 'blocked') return [{ kind: 'auto-merge', number: pull.number, nodeId: pull.nodeId }];
+  return [];
+}
 
 // A halted pass ends no halt but a usage-limit halt past its reset. The
 // header comment holds when a pass writes the sprint dashboard. The sprint
@@ -618,18 +639,6 @@ function planPass(s, caps, d, actions) {
     close(pull, comment);
   };
 
-  // Moves a pull request with nothing wrong toward its merge. Auto-merge
-  // does not update a branch that falls behind main, and GitHub's
-  // documentation offers auto-merge only on a pull request that cannot merge
-  // yet, so one that can merge now merges directly.
-  function advance(pull) {
-    if (pull.draft) return;
-    if (pull.mergeableState === 'behind') actions.push({ kind: 'update', number: pull.number });
-    else if (pull.autoMerge) return;
-    else if (['clean', 'unstable'].includes(pull.mergeableState)) actions.push({ kind: 'merge', number: pull.number });
-    else if (pull.mergeableState === 'blocked') actions.push({ kind: 'auto-merge', number: pull.number, nodeId: pull.nodeId });
-  }
-
   // 1. A replan answers every open plan-change issue at once. A replan pull
   // request that fails or conflicts closes, and a new replan runs. GitHub
   // closes the issues a replan answers about a second after it merges, so a
@@ -646,7 +655,7 @@ function planPass(s, caps, d, actions) {
     else if (pull.failed || pull.mergeableState === 'dirty') closeFailed(pull, 'A check failed or the replan conflicts with main, so a new replan runs.');
     else {
       replanOpen = true;
-      advance(pull);
+      actions.push(...advance(pull));
     }
   }
   if (replanPending && !replanRunning && !replanOpen && !replanMerged) {
@@ -691,7 +700,7 @@ function planPass(s, caps, d, actions) {
         planChange(task, `A check on the pull request of task ${task.id} failed again after a retry session. Its pull request was #${pull.number}.`);
       }
     } else {
-      advance(pull);
+      actions.push(...advance(pull));
     }
   }
 
@@ -751,11 +760,10 @@ function dashboardView(s, caps, d, actions) {
   const ranOn = (runs) => [...new Set(runs.map((r) => AGENT_TABLE[rowIndex(r.mode, r.agent)].name))].join(', ');
   const taskRows = s.tasks
     .map((t) => ({ t, runs: s.runs.filter((r) => r.task === t.id && r.mode !== 'replan').sort(byStart) }))
-    .filter(({ runs }) => runs.length)
-    .map(({ t, runs }) => ({ created: runs[0].created, task: t.id, result: nodes.get(t.id).text, tries: runs.length, failed: runs.filter((r) => outcomeOf(r) === 'published nothing').length, agentMs: agentMs(runs), ranOn: ranOn(runs) }));
+    .map(({ t, runs }) => ({ created: runs[0]?.created, task: `[${t.id}](${planFolder(s.repo, s.slug)}/tasks/${t.id}.md)`, result: nodes.get(t.id).text, tries: runs.length, failed: runs.filter((r) => outcomeOf(r) === 'published nothing').length, agentMs: runs.length ? agentMs(runs) : null, ranOn: ranOn(runs) }));
   const replanRows = s.runs.filter((r) => r.mode === 'replan')
     .map((r) => ({ created: r.created, task: replanName(r), result: outcomeOf(r), tries: null, failed: 0, agentMs: agentMs([r]), ranOn: ranOn([r]) }));
-  const rows = [...taskRows, ...replanRows].sort(byStart);
+  const rows = [...[...taskRows.filter((r) => r.tries), ...replanRows].sort(byStart), ...taskRows.filter((r) => !r.tries)];
   const sum = (key) => rows.reduce((total, r) => total + (r[key] || 0), 0);
   const totals = { done: d.done.size, tries: sum('tries'), failed: sum('failed'), agentMs: sum('agentMs'), replans: replanRows.length };
   const end = d.complete ? Math.max(...[...d.ended.values()].map((e) => e.at)) : s.now;
@@ -903,27 +911,33 @@ async function mergedSince(gh, since) {
     .map((p) => ({ number: p.number, head: p.head.ref, body: p.body, labels: p.labels.map((l) => l.name), mergedAt: Date.parse(p.merged_at) }));
 }
 
+const listOpen = async (gh) => (await readPages(gh, 'pulls?state=open', 'open pull requests')).filter((p) => ownHead(gh, p));
+
+// One open pull request, with its merge state and whether a check failed.
+async function readPull(gh, number) {
+  const detail = await gh.get(`pulls/${number}`);
+  const checks = await readPages(gh, `commits/${detail.head.sha}/check-runs`, 'check runs on one commit', 'check_runs');
+  return {
+    number,
+    head: detail.head.ref,
+    created: Date.parse(detail.created_at),
+    nodeId: detail.node_id,
+    draft: detail.draft,
+    autoMerge: Boolean(detail.auto_merge),
+    mergeableState: detail.mergeable_state,
+    failed: checks.some((c) => ['failure', 'timed_out'].includes(c.conclusion)),
+  };
+}
+
 async function readOpen(gh, slug, ids) {
   const open = [];
-  for (const p of await readPages(gh, 'pulls?state=open', 'open pull requests')) {
+  for (const p of await listOpen(gh)) {
     const head = p.head.ref;
-    if (!ownHead(gh, p)) continue;
     if (!plan.readTaskBranch(head, slug, ids) && plan.readReplanBranch(head, slug) === null) {
       open.push({ number: p.number, head });
       continue;
     }
-    const detail = await gh.get(`pulls/${p.number}`);
-    const checks = await readPages(gh, `commits/${detail.head.sha}/check-runs`, 'check runs on one commit', 'check_runs');
-    open.push({
-      number: p.number,
-      head,
-      created: Date.parse(detail.created_at),
-      nodeId: detail.node_id,
-      draft: detail.draft,
-      autoMerge: Boolean(detail.auto_merge),
-      mergeableState: detail.mergeable_state,
-      failed: checks.some((c) => ['failure', 'timed_out'].includes(c.conclusion)),
-    });
+    open.push(await readPull(gh, p.number));
   }
   return open;
 }
@@ -1136,7 +1150,23 @@ async function openSprintIssue(gh, slug, body, labels) {
 async function pass(gh, appSlug) {
   if (!appSlug) throw new plan.CannotRun('SPRINT_APP_SLUG must be set');
   const active = await activeSprints(gh, 'HEAD');
-  if (!active.length) return 0;
+  const code = active.length ? await sprintPass(gh, active, appSlug) : 0;
+  return Math.max(code, await advanceLogs(gh, appSlug));
+}
+
+// Only a sprint log pull request the sprint App opened counts: a person can
+// give a branch the same form of name.
+async function advanceLogs(gh, appSlug) {
+  const actions = [];
+  for (const p of await listOpen(gh)) {
+    if (!plan.isRetroBranch(p.head.ref) || !byApp(p.user, appSlug)) continue;
+    const pull = await readPull(gh, p.number);
+    if (!pull.failed) actions.push(...advance(pull));
+  }
+  return actExit(gh, {}, actions);
+}
+
+async function sprintPass(gh, active, appSlug) {
   const slug = active[0].slug;
   let state;
   try {
@@ -1242,6 +1272,10 @@ async function main(argv) {
   throw new plan.CannotRun('usage: sprint-controller.js [--active [TIME] | --new-sprint BASE HEAD | --usage-limit SLUG OUT | --plan-change SLUG TASK SUMMARY BODY | --no-change SLUG TASK PLAN_VERSION MODE OUT | --session-line MODE OUT | --recent-tries SLUG [TASK] | --dashboard SLUG | --retro-context SLUG OUT | --log-facts OUT | --agent-table MODE AGENT]');
 }
 
+// Above the entry point: a run of this script has sprint-plan.js read the
+// agents of the agent table from this file.
+module.exports = { decide, act, DASHBOARD_FILLS, elapsedText, capText, readSessionStats, mainModel, agentRow, agentsFor, TURN_CAP, EFFORTS, pullOf, halt, activeSprints, sprintIssue, readHalts, checkNewSprint, manualTests, parseRunTitle, mergedSince, readOpen, pass, noChangeLine, parseNoChange, readNoChange, postNoChange, planChangeAction, sessionRuns, recentRunTries, planChangeTasks, fiveHourReset, usageLimitBody, readUsageLimit, sessionLine, retroContext, PageFull, CAPS, AGENTS, AGENT_TABLE };
+
 if (require.main === module) {
   main(process.argv.slice(2)).then((code) => {
     process.exitCode = code;
@@ -1251,5 +1285,3 @@ if (require.main === module) {
     process.exitCode = 2;
   });
 }
-
-module.exports = { decide, act, DASHBOARD_FILLS, elapsedText, capText, readSessionStats, mainModel, agentRow, TURN_CAP, EFFORTS, pullOf, halt, activeSprints, sprintIssue, readHalts, checkNewSprint, manualTests, parseRunTitle, mergedSince, readOpen, noChangeLine, parseNoChange, readNoChange, postNoChange, planChangeAction, sessionRuns, recentRunTries, planChangeTasks, fiveHourReset, usageLimitBody, readUsageLimit, sessionLine, retroContext, PageFull, CAPS, AGENTS, AGENT_TABLE };

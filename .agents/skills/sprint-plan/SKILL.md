@@ -1,6 +1,6 @@
 ---
 name: sprint-plan
-version: 6
+version: 7
 description: Plan a body of work as a sprint folder, one file per task, for sessions that run each task unattended on its own branch and pull request. Use when the user wants to break work into tasks, design before implementing, or plan a sprint. Triggers on phrases like "plan how to build X", "what order should we ship these in", "plan some work".
 ---
 
@@ -10,7 +10,7 @@ You write a sprint folder: a short plan and one task file per task. Later, one s
 
 The format of a sprint folder is defined once, in the header comment of `scripts/sprint-plan.js`. Read it before writing. The script validates the folder; CI runs it on every pull request.
 
-`sprint.md` holds the intent, the design reasoning with the alternatives rejected, the dependency graph, and the Simplicity section `AGENTS.md` requires of every plan. The dependency graph is a Mermaid block under `## Dependency graph` that the sprint plan check writes from the task files' `depends_on`: run the check and copy the block its error prints. Never draw the graph by hand. Each task file holds a goal, acceptance tests, dependencies, and the plan version.
+`sprint.md` holds the intent, the design reasoning with the alternatives rejected, the dependency graph, and the Simplicity section `AGENTS.md` requires of every plan. The dependency graph is a Mermaid block under `## Dependency graph` that the sprint plan check writes from the task files' `depends_on`: run the check and copy the block its error prints. Never draw the graph by hand. Each task file holds a goal, acceptance tests, dependencies, the plan version, and, where [Agents](#agents) calls for one, an agent.
 
 ## What a good plan holds
 
@@ -21,6 +21,15 @@ The format of a sprint folder is defined once, in the header comment of `scripts
 - **Chains where tasks would collide.** When two tasks would edit the same files, make one depend on the other, so no two sessions work on them at once and the dependency graph shows the order they run in. Put the risky task first, and order the tasks alphabetically when nothing argues otherwise. Generated files and files most changes edit (the vocabulary, the manual test page, the changelog's Unreleased section) are the usual collisions.
 - **Risky learning first.** When a task's result could invalidate later tasks, make them depend on it. When no ordinary task can answer the question, plan a spike: a task whose acceptance test is a recorded verdict, with no production code.
 - **Task size.** One task fits one session and one reviewable pull request.
+
+## Agents
+
+The `agent` key in a task file sets the agent of that task's sprint sessions. The header comment of `scripts/sprint-controller.js` holds which agent runs a task whose file has no `agent` key.
+
+- **A task that runs `/simplify`:** Name `/simplify` in the task file, so the sprint plan check can hold the task to the agent the header comment of `scripts/sprint-plan.js` requires.
+- **Any other task, a refactor pass included:** Write the agent the person asks for, or leave the key out.
+
+The person can ask for an agent for the whole sprint, for one kind of task, or for one task. `sprint.md` states each agent the task files hold, with its reason. Never choose a task's id to steer the alternation; write the key.
 
 ## Delivery
 

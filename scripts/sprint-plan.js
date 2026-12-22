@@ -22,9 +22,14 @@
  *                     branch_prefix: <a prefix AGENTS.md lists under "Prefixes",
  *                                     other than plan>
  *                     depends_on: [<id>, ...]   (optional; none when absent)
+ *                     agent: <an agent the agent table in sprint-controller.js
+ *                             lists for coding>   (optional; when absent, the
+ *                             sprint controller assigns one)
  *                     plan_version: <integer>
  *                   A body holding `## Goal` with text under it and
  *                   `## Acceptance tests` with at least one `- ` item.
+ *                   A task whose body names `/simplify` holds `agent: claude`,
+ *                   because that skill ships with Claude Code alone.
  *
  * Front matter sits between two `---` lines, one `key: value` per line; a
  * list is written `[a, b]`. It holds no other key and no key twice. A
@@ -83,7 +88,11 @@ class CannotRun extends Error {}
 // the active sprint alone, the range check reads a folder only when a
 // branch changes it, and the branch check reads only ids and versions.
 const SPRINT_KEYS = { plan_version: false };
-const TASK_KEYS = { id: false, branch_prefix: false, depends_on: true, plan_version: false };
+const TASK_KEYS = { id: false, branch_prefix: false, depends_on: true, agent: false, plan_version: false };
+
+// The skill's name on its own: not `/simplify-data`, the plugin's toggle
+// command, and not a part of a path.
+const SIMPLIFY = /(?<![\w./-])\/simplify(?![\w/-])/;
 
 // `plan/` is the prefix of a branch that changes a plan, so no task branch uses it.
 const PLAN_PREFIX = 'plan';
@@ -176,6 +185,15 @@ function readTask(id, text, prefixes, errors) {
   if (!taskPrefixes.includes(f.branch_prefix)) {
     errors.push(`${where}: branch_prefix is not one of ${taskPrefixes.join(', ')}`);
   }
+  // Required here, not at the top: sprint-controller.js requires this file
+  // when it loads.
+  const agents = require('./sprint-controller.js').agentsFor('coding');
+  if (f.agent !== undefined && !agents.includes(f.agent)) {
+    errors.push(`${where}: agent is not one of ${agents.join(', ')}`);
+  }
+  if (SIMPLIFY.test(front.body) && f.agent !== 'claude') {
+    errors.push(`${where}: names /simplify, which runs on Claude Code alone, so agent must be claude`);
+  }
   const sections = readSections(front.body);
   const goal = (sections.Goal || []).join('\n').trim();
   const tests = (sections['Acceptance tests'] || []).filter((line) => /^- \S/.test(line));
@@ -185,6 +203,7 @@ function readTask(id, text, prefixes, errors) {
     id,
     branchPrefix: f.branch_prefix,
     dependsOn: f.depends_on || [],
+    agent: f.agent,
     planVersion: readVersion(f, where, errors),
     goal,
     acceptanceTests: tests.map((line) => line.slice(2).trim()),
@@ -333,6 +352,7 @@ function replanBranch(slug, planVersion) {
 }
 
 const retroBranch = (slug) => `docs/${slug}-sprint-log`;
+const isRetroBranch = (name) => new RegExp(`^${retroBranch('.+')}$`).test(name);
 
 // A sprint folder merged before the kebab-case check can hold any character.
 function readReplanBranch(name, slug) {
@@ -441,6 +461,13 @@ function main(argv) {
   return failed ? 1 : 0;
 }
 
+// Above the entry point: a run of this script loads sprint-controller.js,
+// which requires this file.
+module.exports = {
+  ROOT, ID, CannotRun, git, parseSprint, checkSprint, dependencyGraph, branchPrefixes, prefixesAt,
+  readSprintFolders, taskBranch, replanBranch, retroBranch, isRetroBranch, readReplanBranch, readTaskBranch, holdsLog,
+};
+
 if (require.main === module) {
   try {
     process.exitCode = main(process.argv.slice(2));
@@ -450,8 +477,3 @@ if (require.main === module) {
     process.exitCode = 2;
   }
 }
-
-module.exports = {
-  ROOT, ID, CannotRun, git, parseSprint, checkSprint, dependencyGraph, branchPrefixes, prefixesAt,
-  readSprintFolders, taskBranch, replanBranch, retroBranch, readReplanBranch, readTaskBranch, holdsLog,
-};

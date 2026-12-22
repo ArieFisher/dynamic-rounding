@@ -111,6 +111,54 @@ function simplifyColumn(texts, settingsPatch, cellInputs) {
     .map(({ classifiedCell, patches }) => applyPatches(classifiedCell.text, patches));
 }
 
+// The reader and the table step's patched cells for a delimited text.
+function delimitedTableCells(text, settings) {
+  const read = readDelimitedText(text);
+  const cells = [];
+  read.rows.forEach((row, rowIndex) => row.forEach((field, columnIndex) => {
+    const fieldText = text.slice(field.start, field.end);
+    const classification = classifyAt(fieldText, settings, { rowIndex, columnIndex });
+    cells.push({
+      text: fieldText, rowIndex, columnIndex, classification,
+      delimited: { delimiter: read.delimiter, isQuoted: field.isQuoted },
+    });
+  }));
+  return { read, patchedCells: tablePatches(cells, settings).patchedCells };
+}
+
+// A delimited text after the reader, the classification ladder, and the
+// table step, with each field's patches moved to its place in the whole text.
+function simplifyDelimitedText(text, settings) {
+  const { read, patchedCells } = delimitedTableCells(text, settings);
+  const patches = patchedCells.flatMap(({ classifiedCell, patches: cellPatches }) => {
+    const field = read.rows[classifiedCell.rowIndex][classifiedCell.columnIndex];
+    return cellPatches.map((patch) => ({ ...patch, index: patch.index + field.start }));
+  });
+  return applyPatches(text, patches);
+}
+
+// The starting column of each field of each row of a TSV text, with tabs
+// expanded at tabWidth. Counts columns independently of fitTsvField so
+// a tab-stop bug cannot make a before and after measurement agree.
+function tsvColumnStarts(text, tabWidth) {
+  const read = readDelimitedText(text, '\t');
+  return read.rows.map((row) => {
+    let column = 0;
+    return row.map((field) => {
+      const start = column;
+      const fieldText = text.slice(field.start, field.end);
+      const rendered = field.isQuoted ? '"' + fieldText + '"' : fieldText;
+      for (const character of rendered) {
+        if (character === '\t') column = (Math.floor(column / tabWidth) + 1) * tabWidth;
+        else if (character === '\n') column = 0;
+        else column++;
+      }
+      column = (Math.floor(column / tabWidth) + 1) * tabWidth;
+      return start;
+    });
+  });
+}
+
 // A mock cell's one text piece, the way a page element holds its text: a
 // text node child whose value reads and writes the cell's text. The placement
 // step reads a native cell's text pieces, so a mock cell with no text node
@@ -186,7 +234,7 @@ function hiddenTdCell(rawText) {
 // The pass's plan for a table under the given settings, with no write and
 // no frozen max magnitude: { cells, maxMag }, one entry per cell, row-major.
 function planTablePass(table, opts) {
-  return simplifyTableCells(table, registryAdapter(table).getRows(), opts, { frozenMaxMag: null, writes: 'none' });
+  return simplifyTableCells(table, registryAdapter(table), opts, { frozenMaxMag: null, writes: 'none' });
 }
 
 // Simplify a table under the given settings the way the apply does: the
@@ -3087,6 +3135,7 @@ function rwEl(tagName, attrs, children) {
   }
   if (el.tagName === 'TR') {
     Object.defineProperty(el, 'cells', {
+      configurable: true,
       get() { return el.children.filter((c) => c.tagName === 'TD' || c.tagName === 'TH'); },
     });
   }
@@ -3117,8 +3166,8 @@ function rwPieces(spec) {
  * { pieces, header, colSpan, rowSpan, hidden, nested }: header 'col' draws a
  * <th> or the column-header role, 'row' a <th scope="row"> or the row-header
  * role; the spans draw the merge attributes of each kind; hidden draws a
- * hidden cell; nested, { sections, opts }, draws a table of the same kind
- * inside the cell, after its pieces.
+ * hidden cell; nested, { sections, opts, kind }, draws a table inside the
+ * cell, after its pieces, of the same kind unless `kind` names the other.
  *
  * Returns { table, sectionEls }: sectionEls holds each section's wrapper, or
  * the table itself for a section with none.
@@ -3143,7 +3192,7 @@ function rwDrawTable(kind, sections, opts) {
     }
     if (cell.hidden) attrs.hidden = '';
     const tag = isNative ? (cell.header ? 'th' : 'td') : 'div';
-    const nested = cell.nested ? [rwDrawTable(kind, cell.nested.sections, cell.nested.opts).table] : [];
+    const nested = cell.nested ? [rwDrawTable(cell.nested.kind || kind, cell.nested.sections, cell.nested.opts).table] : [];
     const el = rwEl(tag, attrs, rwPieces(cell.pieces).concat(nested));
     // A native cell answers its spans as properties: the value the drawn
     // cell gives, copied as written (a browser would clamp it), or 1 with none.
@@ -3482,7 +3531,7 @@ function makeNoBoxRect() {
 // pieces, the way a page element's textContent does after a write.
 function makeBoxedNode(className, childNodes, rect) {
   const node = makeDgNode('DIV', className, null, childNodes);
-  node.getBoundingClientRect = () => rect;
+  giveBox(node, rect);
   node.offsetWidth = rect.width;
   const text = () => gridCellTextPieces(node).map((piece) => piece.nodeValue).join('');
   Object.defineProperty(node, 'textContent', { get: text, set() {}, configurable: true });
@@ -3583,6 +3632,65 @@ function makeRowFirstGrid(rows, opts = {}) {
   const gridEl = makeBoxedNode('plain-grid', rowEls, makeBoxRect(top, 0, cellWidth * 4, rowHeight * rows.length));
   gridEl._display = 'grid';
   return { gridEl, rowEls, cellAt: (r, c) => rowEls[r].children[c] };
+}
+
+// Put a drawn element straight under the fake page's body, where the walk up
+// from a right-click ends.
+function attachToBody(el) {
+  el.parentElement = global.document.body;
+  el.parentNode = global.document.body;
+}
+
+const LABEL_VALUE_WIDTH = 220;
+const LABEL_VALUE_TOP = 100;
+const LABEL_VALUE_ROW_HEIGHT = 32;
+
+/**
+ * Draw a label-and-value column: a row-first grid whose rows each hold a label
+ * at the left edge and a value at the right edge. `rows` is a list of
+ * [label, value] pairs. Every row shares the column's left and right edges,
+ * and the label cells differ in width unless opts.labelWidths gives them.
+ * opts.left places the column.
+ */
+function makeLabelValueColumn(rows, opts = {}) {
+  const left = opts.left === undefined ? 0 : opts.left;
+  const rowEls = rows.map(([label, value], r) => {
+    const rowTop = LABEL_VALUE_TOP + r * LABEL_VALUE_ROW_HEIGHT;
+    const labelWidth = opts.labelWidths ? opts.labelWidths[r] : 40 + (r % 4) * 20;
+    const cells = [
+      makeBoxedNode('label-value-label', [makeTextNode(label)],
+        makeBoxRect(rowTop, left, labelWidth, LABEL_VALUE_ROW_HEIGHT)),
+      makeBoxedNode('label-value-value', [makeTextNode(value)],
+        makeBoxRect(rowTop, left + LABEL_VALUE_WIDTH - 80, 80, LABEL_VALUE_ROW_HEIGHT)),
+    ];
+    cells.forEach((cell) => { cell._display = 'block'; });
+    const row = makeBoxedNode('label-value-row', [cells[0], makeTextNode(' '), cells[1]],
+      makeBoxRect(rowTop, left, LABEL_VALUE_WIDTH, LABEL_VALUE_ROW_HEIGHT));
+    row._display = 'flex';
+    return row;
+  });
+  const column = makeBoxedNode('label-value-column', rowEls,
+    makeBoxRect(LABEL_VALUE_TOP, left, LABEL_VALUE_WIDTH, LABEL_VALUE_ROW_HEIGHT * rows.length));
+  column._display = 'flex';
+  return { column, rowEls, cellAt: (r, c) => rowEls[r].children[c] };
+}
+
+/**
+ * Draw a group of label-and-value columns side by side. `columnsRows` is one
+ * list of [label, value] rows per column.
+ */
+function makeLabelValueGroup(columnsRows) {
+  const columns = columnsRows.map((rows, c) => makeLabelValueColumn(rows, { left: c * LABEL_VALUE_WIDTH }));
+  const tallest = Math.max(...columns.map(({ column }) =>
+    column.getBoundingClientRect().bottom - LABEL_VALUE_TOP));
+  const group = makeBoxedNode('label-value-group', columns.map(({ column }) => column),
+    makeBoxRect(LABEL_VALUE_TOP, 0, LABEL_VALUE_WIDTH * columns.length, tallest));
+  group._display = 'flex';
+  return {
+    group, columns,
+    columnAt: (c) => columns[c].column,
+    cellAt: (c, r, cellIndex) => columns[c].cellAt(r, cellIndex),
+  };
 }
 
 // The unmarked grid section 12 of the manual test page holds, row by row.
@@ -3717,10 +3825,10 @@ function afForget(page) {
 }
 
 function afWithPageMocks(fn) {
-  withTablePillboxDocumentMock(function () {
+  withTablePillboxDocumentMock(function (appendedToBody) {
     const saved = global.getComputedStyle;
     global.getComputedStyle = inlineStyleProbe.getComputedStyle;
-    try { fn(); } finally { global.getComputedStyle = saved; }
+    try { fn(appendedToBody); } finally { global.getComputedStyle = saved; }
   });
 }
 
@@ -3737,16 +3845,25 @@ function afAddNode(node) {
   afWithPageMocks(function () { scanAndRegisterTables(node); });
 }
 
+// The table observer's callback, run with mutation records. Returns how many
+// table pillboxes the callback put in the page.
+function afObserve(records) {
+  let created = 0;
+  afWithPageMocks(function (appendedToBody) {
+    tableObserver.callback(records);
+    created = appendedToBody.length;
+  });
+  return created;
+}
+
 // The mutation record the table observer receives when an element's
 // aria-hidden attribute changes. A browser fills the node lists of an attribute
 // record with empty ones.
 function afFireAriaHiddenChange(el, oldValue) {
-  afWithPageMocks(function () {
-    tableObserver.callback([{
-      type: 'attributes', target: el, attributeName: 'aria-hidden', oldValue,
-      addedNodes: [], removedNodes: [],
-    }]);
-  });
+  afObserve([{
+    type: 'attributes', target: el, attributeName: 'aria-hidden', oldValue,
+    addedNodes: [], removedNodes: [],
+  }]);
 }
 
 // The page removes an element's aria-hidden attribute, and the table observer
@@ -3758,8 +3875,11 @@ function afRemoveAriaHidden(el) {
 
 // The right-click on the first cell of `table` inside `page`.
 function afRightClick(page, table) {
-  const cell = table.querySelectorAll('[role="cell"]')[0] || table.querySelectorAll('td')[0];
-  return findTargetTable(cell, {
+  return rightClickOn(page, table.querySelectorAll('[role="cell"]')[0] || table.querySelectorAll('td')[0]);
+}
+
+function rightClickOn(page, target) {
+  return findTargetTable(target, {
     doc: { body: page }, isRegistered: DR_MODEL.hasTable, styleProbe: inlineStyleProbe,
   });
 }
@@ -3856,17 +3976,17 @@ function makeCaptureModel(opts = {}) {
     getErrorState: () => opts.errorState || { hasError: false, count: 0, rows: [] },
     getTableSettings: (t) => opts.tableSettings?.get(t) || Object.assign({}, DR_DEFAULTS),
     getTableMaxMagnitude: (t) => opts.maxMags?.get(t) ?? null,
-    getTableOriginalText: (t, cellEl) => opts.originals?.get(cellEl),
+    hasTableOriginal: (t, cellEl) => !!opts.originals?.has(cellEl),
   };
 }
 
 // The table adapter for a table object that carries its own row spec:
-// _isGrid, and _rows, each row { isOutside, cells: [{ el, text, isHeaderCell }] }.
+// _isGrid, and _rows, each row { isOutside, cells: [{ el, text, original, isHeaderCell }] }.
 // The spec declares no merge, so each cell sits at its read position and
 // covers one column (see assignGridColumns).
 function captureAdapterFor(table) {
   return {
-    isGrid: () => !!table._isGrid,
+    getKind: () => (table._isGrid ? 'grid' : 'native'),
     getRows: () => table._rows.map((row) => ({
       isOutside: !!row.isOutside,
       getCells: () => row.cells.map((cell, c) => ({
@@ -3874,6 +3994,7 @@ function captureAdapterFor(table) {
         isHeaderCell: cell.isHeaderCell === true,
         columnIndex: c,
         columnSpan: 1,
+        getText: () => cell.original,
         getDisplayedText: () => cell.text,
       })),
     })),
@@ -4052,4 +4173,147 @@ function lcPressRead(kind, values) {
     }
   });
   return read;
+}
+
+// =============================================================================
+// Stacked table fixtures: a minimized synthetic copy of a page that draws one
+// table as an outer table holding one inner table per group. Invented names and
+// values.
+// =============================================================================
+
+// The kinds of the outer table and its inner tables, in every combination.
+const ST_KINDS = [
+  { name: 'native tables in a native table', outer: 'native', inner: 'native' },
+  { name: 'grids in a grid', outer: 'grid', inner: 'grid' },
+  { name: 'grids in a native table', outer: 'native', inner: 'grid' },
+  { name: 'native tables in a grid', outer: 'grid', inner: 'native' },
+];
+
+const stInner = (rows) => [{ part: 'body', grouped: true, rows }];
+const stHeaderRow = (texts) => texts.map((pieces) => ({ pieces, header: 'col' }));
+const ST_HEADER = stInner([stHeaderRow(['Series', 'Films', 'Gross'])]);
+const stGroup = (name, count, gross, films) => stInner([[name, count, gross]]
+  .concat(films.map((cells) => ({ cells, hidden: true }))));
+const ST_GROUPS = [
+  stGroup('Tidewater', '14', '$4,318.72', [['Tidewater Rising', '1', '$1,207.35'], ['Low Tide', '2', '$3,111.37']]),
+  stGroup('Ember Road', '23', '$2,761', [['Ember Road', '1', '$912.40']]),
+  stGroup('Paper Moons', '12', '$1,834.16', [['Paper Moons', '1', '$1,834.16']]),
+  stGroup('Kestrel', '37', '$1,268', [['Kestrel', '1', '$655.90']]),
+];
+const ST_SERIES = [ST_HEADER].concat(ST_GROUPS);
+const ST_HEADED_GROUP = stInner([stHeaderRow(['Series', 'Films', 'Gross']), ['Kestrel', '37', '$1,268']]);
+
+// One outer cell spec: the inner table alone, or beside `pieces`.
+function stCell(kinds, sections, pieces = []) {
+  return { pieces, nested: { kind: kinds.inner, sections, opts: { gridRole: 'table' } } };
+}
+
+// The page's outer table with one row per entry of `rows`, each a list of cell
+// specs, inside a body, with the inner tables in page order.
+function stDraw(kinds, rows) {
+  const { table: outer, sectionEls: [body] } = rwDrawTable(kinds.outer,
+    [{ part: 'body', grouped: true, rows }], { gridRole: 'table' });
+  return {
+    outer, body, page: afPage([outer]),
+    innerTables: () => afCandidates(outer),
+    // The page adds outer rows, and the table observer receives one record.
+    // Returns afObserve's count.
+    addRow(...rows) {
+      const added = rwDrawTable(kinds.outer, [{ part: 'bare', rows }]).table.children;
+      rwSetChildren(body, body.childNodes.concat(added));
+      return afObserve([{ type: 'childList', target: body, addedNodes: added, removedNodes: [] }]);
+    },
+  };
+}
+
+// One outer row per inner table.
+function stStack(kinds, innerTables) {
+  return stDraw(kinds, innerTables.map((sections) => [stCell(kinds, sections)]));
+}
+
+function stForget(page) {
+  afForget(page);
+  afCandidates(page).forEach(dropPendingTable);
+}
+
+// The table pillbox press on a table, as the view publishes it.
+function stPress(table) {
+  afWithPageMocks(function () { DR_BUS.publish('intent:toggleTable', { table }); });
+}
+
+// The text of every cell with no table in it, in page order.
+function stTexts(root) {
+  return root.querySelectorAll('td, th, ' + GRID_CELL_SELECTOR)
+    .filter((cell) => afCandidates(cell).length === 0).map((cell) => cell.textContent);
+}
+
+// How many times a run of `fn` asks a row of the page for its cells.
+function stCountRowReads(page, fn) {
+  let reads = 0;
+  for (const row of page.querySelectorAll('tr')) {
+    const cells = Object.getOwnPropertyDescriptor(row, 'cells').get;
+    Object.defineProperty(row, 'cells', { get() { reads++; return cells(); } });
+  }
+  for (const row of page.querySelectorAll('[role="row"]')) {
+    const query = row.querySelectorAll;
+    row.querySelectorAll = (selector) => { reads++; return query(selector); };
+  }
+  fn();
+  return reads;
+}
+
+// ---------------------------------------------------------------------------
+// Delimited blocks: a <pre> element in the page model
+// ---------------------------------------------------------------------------
+
+const DB_CSV = 'name,count\nalpha,1234\nbeta,56789\n';
+const DB_CSV_WRITTEN = 'name,count\nalpha,1000\nbeta,55000\n';
+const DB_TSV = 'name\tcount\tday\nalpha\t12345.67\t2024-03-15\nbeta\t1234567\t2023-01-02\n';
+
+// An element of the page model holding text nodes (from strings) and elements.
+function dbEl(tagName, children, attrs) {
+  return rwEl(tagName, attrs || {}, children.map((child) => (typeof child === 'string' ? rwText(child) : child)));
+}
+
+// A DOM Range over one text node, on a page that draws each character 10
+// pixels wide and each line 20 tall. `texts` gets the text of each box read.
+function dbMakeRange(texts) {
+  return {
+    setStart(node, offset) { this.node = node; this.start = offset; },
+    setEnd(node, offset) { this.end = offset; },
+    getBoundingClientRect() {
+      texts.push(this.node.nodeValue.slice(this.start, this.end));
+      const lines = this.node.nodeValue.slice(0, this.start).split('\n');
+      const left = lines[lines.length - 1].length * 10;
+      const top = (lines.length - 1) * 20;
+      return makeBoxRect(top, left, (this.end - this.start) * 10, 20);
+    },
+  };
+}
+
+// Run one case on a registered block of the page model with its clock:
+// run({ pre, press, settle, apply, boxTexts }). press is the table
+// pillbox press, settle lets every pass run, apply writes table settings, and
+// boxTexts lists the text of each box the pulse read. The registry entry goes
+// at the end.
+function dbWithBlock(children, run) {
+  const savedCreateRange = global.document.createRange;
+  const boxTexts = [];
+  global.document.createRange = () => dbMakeRange(boxTexts);
+  withRewritePage((page) => {
+    const pre = dbEl('pre', children);
+    afPage([pre]);
+    afWithPageMocks(() => registerDataTable(pre));
+    try {
+      run({
+        pre, boxTexts,
+        press: () => stPress(pre),
+        settle: () => afWithPageMocks(() => page.settle()),
+        apply: (settings) => afWithPageMocks(() => writeTableSettings(pre, settings, 'page')),
+      });
+    } finally {
+      afWithPageMocks(() => { resetTable(pre); forgetRegisteredTable(pre); });
+      global.document.createRange = savedCreateRange;
+    }
+  });
 }

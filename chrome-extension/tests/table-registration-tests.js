@@ -1400,3 +1400,332 @@ function makePlainBox(child) {
     }
   }
 })();
+
+// =============================================================================
+// A stacked table: one outer table whose every row holds one cell with only a
+// table in it. docs/design.md ("A stacked table is one table") holds the rule.
+// =============================================================================
+
+(function stackedTable_registersOnceAndSimplifiesEveryRowBelowTheHeader() {
+  for (const kinds of ST_KINDS) {
+    const stack = stStack(kinds, ST_SERIES);
+    const before = stTexts(stack.page);
+    afScan(stack.page);
+    eq(`stacked table, ${kinds.name}: a header inner table above four group inner tables registers the outer table alone`,
+      afSame(afRegistered(stack.page), [stack.outer]), true);
+    stPress(stack.outer);
+    eq(`stacked table, ${kinds.name}: a press simplifies every row below the header row, hidden rows included`,
+      stTexts(stack.page), [
+        'Series', 'Films', 'Gross',
+        'Tidewater', '15', '$4,250', 'Tidewater Rising', '1', '$1,250', 'Low Tide', '2', '$3,000',
+        'Ember Road', '23', '$2,750', 'Ember Road', '1', '$900',
+        'Paper Moons', '13', '$1,750', 'Paper Moons', '1', '$1,750',
+        'Kestrel', '38', '$1,250', 'Kestrel', '1', '$650',
+      ]);
+    stPress(stack.outer);
+    eq(`stacked table, ${kinds.name}: a second press restores every original`, stTexts(stack.page), before);
+    stForget(stack.page);
+  }
+})();
+
+(function stackedTable_twoInnerTablesWithNoHeaderRegisterOnce() {
+  for (const kinds of ST_KINDS) {
+    const stack = stStack(kinds, ST_GROUPS.slice(0, 2));
+    afScan(stack.page);
+    eq(`stacked table, ${kinds.name}: two inner tables of one width and no header register the outer table alone`,
+      afSame(afRegistered(stack.page), [stack.outer]), true);
+    stForget(stack.page);
+  }
+})();
+
+// Each layout breaks one condition of the rule. `registers` lists the places
+// of the tables that register, counting the outer table as 0 and the tables
+// inside it from 1, in page order.
+(function stackedTable_layoutsThatStaySeparate() {
+  const [first, second] = ST_GROUPS;
+  const narrow = stInner([['Total', '9,412'], ['Average', '1,177']]);
+  const single = stInner([['1,207'], ['3,111']]);
+  const titled = (name) => stInner([[{ pieces: name, colSpan: 3 }], ['Rising', '14', '$4,318.72'], ['Falling', '23', '$2,761']]);
+  const month = stInner(calendarMonthRows());
+  const cases = [
+    { name: 'a second inner table that opens with a header row', registers: [1, 2],
+      rows: (cell) => [[cell(first)], [cell(ST_HEADED_GROUP)]] },
+    { name: 'inner tables of different widths', registers: [1, 2], rows: (cell) => [[cell(first)], [cell(narrow)]] },
+    { name: 'text beside an inner table', registers: [1, 2], rows: (cell) => [[cell(first)], [cell(second, 'Updated weekly')]] },
+    { name: 'an element beside an inner table', registers: [1, 2],
+      rows: (cell) => [[cell(first)], [cell(second, [{ tag: 'span', text: 'Updated weekly' }])]] },
+    { name: 'a row with no table in it', registers: [1, 2], rows: (cell) => [[cell(first)], ['Updated weekly'], [cell(second)]] },
+    { name: 'one row alone', registers: [1], rows: (cell) => [[cell(first)]] },
+    // The outer row's two cells make the outer table a data table of its own,
+    // except a grid around native tables, which is no qualifying element.
+    { name: 'two cells in an outer row', registers: [0, 1, 2], rows: (cell) => [[cell(first)], [cell(second), 'Notes']] },
+    { name: 'inner tables that open with a one-cell title row', registers: [1, 2],
+      rows: (cell) => [[cell(titled('Tidewater'))], [cell(titled('Ember Road'))]] },
+    { name: 'two month calendars', registers: [], rows: (cell) => [[cell(month)], [cell(month)]] },
+    { name: 'inner tables of one cell per row', registers: [], rows: (cell) => [[cell(single)], [cell(single)]] },
+  ];
+  for (const kinds of ST_KINDS) {
+    for (const { name, rows, registers } of cases) {
+      const layout = stDraw(kinds, rows((sections, pieces) => stCell(kinds, sections, pieces)));
+      afScan(layout.page);
+      const tables = [layout.outer].concat(layout.innerTables());
+      const expected = kinds.outer === 'grid' && kinds.inner === 'native' ? registers.filter((place) => place > 0) : registers;
+      eq(`stacked table, ${kinds.name}: ${name} registers the tables at places [${expected}]`,
+        afRegistered(layout.page).map((table) => tables.indexOf(table)).sort(), expected);
+      stForget(layout.page);
+    }
+  }
+})();
+
+// The rule reads one level.
+(function stackedTable_anOuterTableOfStackedTablesRegistersEachStack() {
+  for (const kind of RW_KINDS) {
+    const kinds = { outer: kind, inner: kind };
+    const stackOf = (groups) => [{ part: 'body', grouped: true, rows: groups.map((group) => [stCell(kinds, group)]) }];
+    const layout = stStack(kinds, [stackOf(ST_GROUPS.slice(0, 2)), stackOf(ST_GROUPS.slice(2))]);
+    afScan(layout.page);
+    const stacks = layout.body.children.map((row) => row.children[0].children[0]);
+    eq(`stacked table, ${kind}: a table holding two stacked tables registers each stacked table`,
+      afSame(afRegistered(layout.page), stacks), true);
+    stForget(layout.page);
+  }
+})();
+
+(function stackedTable_aRightClickInAnInnerTableActivatesTheOuterTable() {
+  for (const kinds of ST_KINDS) {
+    withRightClickSandbox((ctx) => {
+      const stack = stStack(kinds, ST_SERIES);
+      stack.page.parentNode = global.document.body;
+      const cellOf = (innerTable) => makeAdapter(innerTable).getOwnRows()[0].getCells()[1].el;
+      ctx.contextmenuHandler({ target: cellOf(stack.innerTables()[2]) });
+      eq(`stacked table, ${kinds.name}: a right-click on a cell of an inner table makes the outer table active`,
+        [ctx.model.getActiveTable() === stack.outer, ctx.model.getRegisteredTables().length], [true, 1]);
+      ctx.contextmenuHandler({ target: cellOf(stack.innerTables()[4]) });
+      eq(`stacked table, ${kinds.name}: a right-click in another inner table keeps the outer table active`,
+        [ctx.model.getActiveTable() === stack.outer, ctx.model.getRegisteredTables().length], [true, 1]);
+    });
+  }
+})();
+
+(function stackedTable_aSecondInnerTableReplacesTheFirstOnesRegistration() {
+  for (const kinds of ST_KINDS) {
+    const stack = stStack(kinds, ST_GROUPS.slice(0, 1));
+    const [first] = stack.innerTables();
+    const before = stTexts(first);
+    afScan(stack.page);
+    stPress(first);
+    eq(`stacked table arriving, ${kinds.name}: one inner table alone registers and simplifies (precondition)`,
+      [afSame(afRegistered(stack.page), [first]), stTexts(first)[5] !== before[5]], [true, true]);
+    stack.addRow([stCell(kinds, ST_GROUPS[1])]);
+    eq(`stacked table arriving, ${kinds.name}: a second inner table registers the outer table alone`,
+      afSame(afRegistered(stack.page), [stack.outer]), true);
+    eq(`stacked table arriving, ${kinds.name}: the first inner table shows its originals`, stTexts(first), before);
+    eq(`stacked table arriving, ${kinds.name}: the outer table is active in place of the first inner table`,
+      DR_MODEL.getActiveTable() === stack.outer, true);
+    stForget(stack.page);
+  }
+})();
+
+(function stackedTable_anInnerTableAddedToARegisteredStackJoinsIt() {
+  for (const kinds of ST_KINDS) {
+    const stack = stStack(kinds, ST_SERIES.slice(0, 3));
+    afScan(stack.page);
+    stack.addRow([stCell(kinds, ST_GROUPS[2])]);
+    eq(`stacked table, ${kinds.name}: one more inner table leaves the outer table registered alone`,
+      afSame(afRegistered(stack.page), [stack.outer]), true);
+    stPress(stack.outer);
+    eq(`stacked table, ${kinds.name}: a press then simplifies the added rows`,
+      stTexts(stack.page).slice(-6), ['Paper Moons', '13', '$1,750', 'Paper Moons', '1', '$1,750']);
+    stForget(stack.page);
+  }
+})();
+
+// The row that ends the stacked table holds as many cells as the inner tables in the
+// second case, so the column count alone stays the same.
+(function stackedTable_aRowThatEndsTheStackRegistersEachInnerTableAtTheNextAction() {
+  const cases = [
+    { name: 'a row holding one cell of text', cells: ['Updated weekly'] },
+    { name: 'a row holding three cells of text', cells: ['Updated', 'weekly', 'online'] },
+  ];
+  for (const kinds of ST_KINDS) {
+    for (const { name, cells } of cases) {
+      const stack = stStack(kinds, ST_GROUPS.slice(0, 2));
+      const innerTables = stack.innerTables();
+      const before = stTexts(stack.page);
+      afScan(stack.page);
+      stPress(stack.outer);
+      stack.addRow(cells);
+      eq(`stacked table ending, ${kinds.name}, ${name}: the outer table stays registered alone until the next action`,
+        afSame(afRegistered(stack.page), [stack.outer]), true);
+      stPress(stack.outer);
+      eq(`stacked table ending, ${kinds.name}, ${name}: the next press registers each inner table and not the outer table`,
+        innerTables.map((table) => afRegistered(stack.page).includes(table)), [true, true]);
+      eq(`stacked table ending, ${kinds.name}, ${name}: every original is back`,
+        stTexts(stack.page), before.concat(cells));
+      stForget(stack.page);
+    }
+  }
+})();
+
+// The outer table's registration discards both inner tables' entries, so the
+// page then holds fewer registered tables than before the press.
+(function stackedTable_anOuterTableThatBecomesAStackWritesARegisteredRow() {
+  for (const kinds of ST_KINDS.filter(({ name }) => name !== 'native tables in a grid')) {
+    const [first, second] = ST_GROUPS;
+    const layout = stDraw(kinds, [[stCell(kinds, first)], [stCell(kinds, second), 'Notes']]);
+    afScan(layout.page);
+    eq(`stacked table forming, ${kinds.name}: a second cell in an outer row registers all three tables (precondition)`,
+      afRegistered(layout.page).length, 3);
+    const noted = layout.body.children[1];
+    rwSetChildren(noted, [noted.children[0]]);
+    const rows = logRowsDuring(() => stPress(layout.outer));
+    eq(`stacked table forming, ${kinds.name}: a press after the page removes that cell registers the outer table alone`,
+      afSame(afRegistered(layout.page), [layout.outer]), true);
+    eq(`stacked table forming, ${kinds.name}: the shape change row states a registration`,
+      rows.filter((text) => /shape change/.test(text)), ['Dynamic Rounding: shape change · result: registered']);
+    stForget(layout.page);
+  }
+})();
+
+(function stackedTable_anInnerTableThatEndsTheStackNeverSharesTheTablePillbox() {
+  for (const kinds of ST_KINDS) {
+    const stack = stStack(kinds, ST_GROUPS.slice(0, 2));
+    afScan(stack.page);
+    const opensWithHeader = [stCell(kinds, ST_HEADED_GROUP)];
+    const appended = stack.addRow(opensWithHeader, opensWithHeader);
+    eq(`stacked table, ${kinds.name}: two added inner tables that open with a header row register each inner table alone`,
+      afSame(afRegistered(stack.page), stack.innerTables()), true);
+    eq(`stacked table, ${kinds.name}: each of those four inner tables gets one table pillbox`, appended, 4);
+    stForget(stack.page);
+  }
+})();
+
+// One inner table carries an accessibility artifact's marks, or every one does.
+(function stackedTable_anInnerTableThatIsAnAccessibilityArtifactJoinsNoStackedTable() {
+  const marks = [
+    { name: 'aria-hidden="true"', mark: (table) => afMark(table, { 'aria-hidden': 'true' }) },
+    { name: 'an off-screen position', mark: (table) => afMark(table, {}, { position: 'absolute', left: AF_OFFSCREEN_LEFT }) },
+  ];
+  for (const kinds of ST_KINDS) {
+    for (const { name, mark } of marks) {
+      const one = stStack(kinds, ST_GROUPS.slice(0, 2));
+      mark(one.innerTables()[1]);
+      afScan(one.page);
+      eq(`stacked table, ${kinds.name}: ${name} on one of two inner tables registers the other alone`,
+        afSame(afRegistered(one.page), [one.innerTables()[0]]), true);
+      stForget(one.page);
+
+      const every = stStack(kinds, ST_GROUPS.slice(0, 2));
+      every.innerTables().forEach(mark);
+      afScan(every.page);
+      eq(`stacked table, ${kinds.name}: ${name} on every inner table registers nothing`, afRegistered(every.page).length, 0);
+      stForget(every.page);
+    }
+  }
+})();
+
+(function stackedTable_aStackedTableUnderAnAncestorThePageHidesStaysOne() {
+  for (const kinds of ST_KINDS) {
+    const stack = stStack(kinds, ST_GROUPS.slice(0, 2));
+    afScan(stack.page);
+    stack.page.setAttribute('aria-hidden', 'true');
+    stPress(stack.outer);
+    eq(`stacked table, ${kinds.name}: a press while the page hides an ancestor from screen readers keeps the entry and simplifies`,
+      [DR_MODEL.isTableOn(stack.outer), stTexts(stack.page)[5]], [true, '$1,250']);
+    stForget(stack.page);
+  }
+})();
+
+(function stackedTable_aPendingInnerTableEndsWhenTheOuterTableRegisters() {
+  for (const kinds of ST_KINDS) {
+    withPendingHarness(function () {
+      const stack = stStack(kinds, ST_SERIES.slice(0, 1));
+      const [header] = stack.innerTables();
+      afScan(stack.page);
+      const pendingAtLoad = pendingRoots.has(header);
+      stack.addRow([stCell(kinds, ST_GROUPS[0])]);
+      eq(`stacked table, ${kinds.name}: a header inner table alone is pending, and a group inner table after it ends that pending table`,
+        [pendingAtLoad, afSame(afRegistered(stack.page), [stack.outer]), pendingRoots.has(header)], [true, true, false]);
+      stForget(stack.page);
+    });
+  }
+})();
+
+(function addedNodePass_anElementRemovedInTheSameBatchRegistersNothing() {
+  for (const kind of RW_KINDS) {
+    const page = afPage([]);
+    const table = afTable(kind);
+    table.isConnected = false;
+    afObserve([{ type: 'childList', target: page, addedNodes: [table], removedNodes: [] }]);
+    eq(`added-node pass, ${kind}: a table the page already removed when the callback runs registers nothing`,
+      DR_MODEL.hasTable(table), false);
+    forgetRegisteredTable(table);
+  }
+})();
+
+// The first inner table spans three rows in its first column, past its end.
+(function stackedTable_aMergedCellStopsAtTheEndOfItsInnerTable() {
+  for (const kinds of ST_KINDS) {
+    const { outer } = stStack(kinds, [
+      stInner([[{ pieces: 'Tidewater', rowSpan: 3 }, '14', '$4,318.72']]),
+      stInner([['Ember Road', '23', '$2,761']]),
+    ]);
+    eq(`stacked table, ${kinds.name}: a cell merged down past the end of one inner table moves no grid column in the next`,
+      adapterColumnsOf(outer), [[0, 1, 2], [0, 1, 2]]);
+  }
+})();
+
+(function stackedTable_theLoadTimeScanReadsAStackOnce() {
+  const readsOf = (kinds, count) => {
+    const stack = stStack(kinds, Array.from({ length: count }, (_, i) => stInner([['Series ' + 'x'.repeat(i % 5), '14', '$4,318.72']])));
+    const reads = stCountRowReads(stack.page, () => afScan(stack.page));
+    const registeredOnce = afSame(afRegistered(stack.page), [stack.outer]);
+    stForget(stack.page);
+    return { reads, registeredOnce };
+  };
+  for (const kinds of ST_KINDS) {
+    const twentyFive = readsOf(kinds, 25);
+    const hundred = readsOf(kinds, 100);
+    eq(`stacked table, ${kinds.name}: stacked tables of 25 and 100 inner tables each register once`,
+      [twentyFive.registeredOnce, hundred.registeredOnce], [true, true]);
+    eq(`stacked table, ${kinds.name}: the scan of 100 inner tables takes at most 5 times the row reads of 25`,
+      twentyFive.reads > 0 && hundred.reads <= 5 * twentyFive.reads, true);
+  }
+})();
+
+// A pending table takes 100 re-tests, so 150 scans of one batch would drop it.
+(function stackedTable_oneBatchOfAddedInnerTablesIsOneScan() {
+  for (const kinds of ST_KINDS) {
+    withPendingHarness(function () {
+      const words = stInner([['Tidewater', 'pending', 'pending']]);
+      const stack = stStack(kinds, [words, words]);
+      afScan(stack.page);
+      stack.addRow(...Array.from({ length: 150 }, () => [stCell(kinds, words)]));
+      eq(`stacked table, ${kinds.name}: 150 inner tables of words added at once count one re-test of the pending outer table`,
+        afCandidates(stack.page).filter((el) => pendingRoots.has(el))
+          .map((root) => [root === stack.outer, pendingRoots.get(root).retests]), [[true, 1]]);
+      stForget(stack.page);
+    });
+  }
+})();
+
+// The second inner table holds no rows at load, so the outer table is no stacked
+// table yet, and the page then fills the table in.
+(function stackedTable_anInnerTableThatFillsLateFormsTheStack() {
+  for (const kinds of ST_KINDS) {
+    withPendingHarness(function () {
+      const stack = stStack(kinds, [ST_GROUPS[0], stInner([])]);
+      const [first, late] = stack.innerTables();
+      afScan(stack.page);
+      eq(`stacked table filling late, ${kinds.name}: the filled inner table registers alone at load (precondition)`,
+        afSame(afRegistered(stack.page), [first]), true);
+      const filled = rwDrawTable(kinds.inner, ST_GROUPS[1]).table.children[0];
+      rwSetChildren(late.children[0], filled.children);
+      afWithPageMocks(function () { retestPendingTable(late); });
+      eq(`stacked table filling late, ${kinds.name}: the re-test registers the outer table alone and ends both watches`,
+        [afSame(afRegistered(stack.page), [stack.outer]), pendingRoots.has(late), pendingRoots.has(stack.outer)],
+        [true, false, false]);
+      stForget(stack.page);
+    });
+  }
+})();

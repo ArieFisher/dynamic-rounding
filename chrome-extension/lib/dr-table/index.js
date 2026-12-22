@@ -20,6 +20,7 @@ const DR_TABLE = {
   // adapters.js
   NativeTableAdapter,
   GridAdapter,
+  DelimitedBlockAdapter,
   makeAdapter,
   // classify.js
   getSuperscriptRanges,

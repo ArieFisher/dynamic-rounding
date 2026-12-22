@@ -256,6 +256,23 @@ in its column's format hint.
   and with split: true
 ~~~
 
+## `chrome-extension/lib/dr-table/cells.js`
+
+### The comment on `restoreBlockPieces`
+
+Pointed to from: `docs/design.md`.
+
+~~~text
+The delimited block's form of restoreTextPieces, for a cell that holds a
+whole table: a value the page wrote as "1000" often equals another value's
+written text, and a pairing by text would put that value's original in its
+place. So each live piece pairs with the stored piece of the same text node.
+Text nodes the page made after the write pair by position, and only when no
+text node the extension wrote is left and the block starts with every stored
+piece's written text, in order: the page then copied the text the extension
+wrote, as innerHTML += does.
+~~~
+
 ## `chrome-extension/lib/dr-table/detect.js`
 
 ### The comment on `WALK_TO_ROOT`
@@ -293,7 +310,8 @@ Pointed to from: `docs/vocabulary.md`.
 ~~~text
 Read one table's shape fingerprint through the adapter: the column count
 (the widest row's cell count) and, where the table has a header row, that
-row's cell texts.
+row's cell texts. isStacked holds whether the table is a stacked table: a
+stacked table can gain a row that ends it and keep its column count.
 
 The row count stays out: a virtualized grid creates and destroys rows on
 every scroll, so with a row count the controller would read a scroll as a
@@ -306,7 +324,7 @@ the originals and returns undefined for a cell with none. A fingerprint
 read through it stays the same while the extension simplifies the table's
 header cells, so the extension's writes do not read as a page change.
 
-@returns {{columnCount: number, headerTexts: string[]|null}}
+@returns {{columnCount: number, headerTexts: string[]|null, isStacked: boolean}}
 ~~~
 
 ## `chrome-extension/toast-view.js`
@@ -643,16 +661,23 @@ Copyright (c) 2026 Arie Fisher | SPDX-License-Identifier: MIT
 Runs the extension on sections of the manual test page in headless
 Chromium, and checks two things for every table in each section:
 
-  1. A table pillbox shows at the table's top-right corner after page load.
+  1. A table pillbox shows at the table's top-right corner after page load,
+     or after a right-click when the section marks its tables that way.
   2. After a press on that table pillbox, each cell that holds an input
      listed in the expected-value comment above it shows the listed output.
 
 Usage: node scripts/check-test-page.js <section number> [...]
 
 An expected-value comment is an HTML comment in the section whose lines read
-`<input> -> <output>`. Each table reads the nearest one above it. The
-script changes no setting, so the extension simplifies under the shipped
-defaults, and the check holds only for a section whose comment expects them.
+`<input> -> <output>`. Each table reads the nearest one above it. A line
+`right-click: <selector>` in an HTML comment of the section marks its tables
+as right-click tables: the selector, which can name a delimited block's
+<pre> element, names them in place of the default
+native-table and marked-grid selectors, and the check requires no table
+pillbox at the table's corner before the right-click, then a table pillbox
+there after it. The script changes no setting, so the extension simplifies
+under the shipped defaults, and the check holds only for a section whose
+comment expects them.
 
 Needs Playwright and its own Chromium: Google Chrome and Microsoft Edge
 removed the command-line flags that load an unpacked extension, and
@@ -736,7 +761,7 @@ exits 2 when it finds no list, no document, or no pointer at all, so
 
 ### The header comment
 
-Pointed to from: `MAINTAINERS.md`, `docs/vocabulary.md`.
+Pointed to from: `MAINTAINERS.md`, `docs/vocabulary.md`, `.agents/skills/sprint-plan/SKILL.md`.
 
 ~~~text
 Copyright (c) 2026 Arie Fisher | SPDX-License-Identifier: MIT
@@ -799,10 +824,12 @@ State, derived on each pass:
                   such as an expired Claude sign-in or an empty DeepInfra
                   balance, is fixed
   agent           what runs a session, among the agents the agent table
-                  lists for the session's kind of work: for a task, each
-                  in turn, by the task's place in the sprint's tasks in
-                  id order, so each of a task's sessions runs on the same
-                  agent until a replan adds or removes a task before it
+                  lists for the session's kind of work: for a task, the
+                  agent its task file holds; for a task that holds none,
+                  each in turn, by the task's place in id order among the
+                  sprint's tasks that hold none, so each of a task's
+                  sessions runs on the same agent until a replan changes
+                  that place or the agent in the task file
   agent table     AGENT_TABLE: for each agent and kind of work, the LLM,
                   provider, and effort of its sessions; the session
                   workflow and the dashboard both read it
@@ -818,11 +845,12 @@ holds the sprint's state: while it runs or once it completes, its tasks
 done, its elapsed time (to the last task's end once it completes, else to
 the pass) with the part spent halted, its tries and replans, and their
 agent time; while it is halted, the halt's cause. Under the alert, the
-dependency graph holds each task's name as a link to its task file and its
-status after the pass (dashboardView holds the statuses), filled by state;
-the Tasks table holds each task with a try since the sprint started and
-each replan, with its result, tries, agent time, and agents, and a Total
-row; a caption holds each row of the agent table. Until the sprint
+dependency graph holds each task's name and its status after the pass
+(dashboardView holds the statuses), filled by state; the Tasks table holds
+each task, its name a link to its task file, and each replan, with its
+result, tries, agent time, and agents, and a Total row; a caption holds
+each row of the agent table. The tasks with a try since the sprint started
+and the replans come first, by start, then the other tasks. Until the sprint
 completes, a line links to the plan; once it completes, Manual tests holds
 the unchecked manual tests of its task pull requests. Agent time is a
 session run's length, from its start to its last update, or to the pass
@@ -835,13 +863,17 @@ reads the sprint's state writes the halt's cause into it.
 After it adds the sprint-complete label, the pass that completes the sprint
 starts the retrospective session: a sprint session in retro mode, on the
 agent table's planning row, that writes the sprint's log into its
-sprint.md. Its run counts as no try and no replan.
+sprint.md. Its run counts as no try and no replan. Its pull request opens
+once no pass reads its sprint, so every pass, with or without an active
+sprint, moves each open sprint log pull request with no failed check toward
+its merge.
 
 Usage, from a checkout of main with full history, with GH_TOKEN and
 GITHUB_REPOSITORY set:
   sprint-controller.js
     One controller pass. SPRINT_APP_SLUG must hold the sprint App's slug,
-    the account a no-change result or a usage-limit halt must come from.
+    the account a no-change result, a usage-limit halt, or a sprint log
+    pull request must come from.
   sprint-controller.js --active [TIME]
     Prints the slugs of the sprints active at TIME, an ISO 8601 time, or
     now, on one line.
@@ -967,7 +999,7 @@ published.
 
 ### The header comment
 
-Pointed to from: `CONTRIBUTING.md`, `docs/vocabulary.md`, `.agents/skills/sprint-plan/SKILL.md`.
+Pointed to from: `CONTRIBUTING.md`, `MAINTAINERS.md`, `docs/vocabulary.md`, `.agents/skills/sprint-plan/SKILL.md`.
 
 ~~~text
 Copyright (c) 2026 Arie Fisher | SPDX-License-Identifier: MIT
@@ -993,9 +1025,14 @@ exactly these files:
                     branch_prefix: <a prefix AGENTS.md lists under "Prefixes",
                                     other than plan>
                     depends_on: [<id>, ...]   (optional; none when absent)
+                    agent: <an agent the agent table in sprint-controller.js
+                            lists for coding>   (optional; when absent, the
+                            sprint controller assigns one)
                     plan_version: <integer>
                   A body holding `## Goal` with text under it and
                   `## Acceptance tests` with at least one `- ` item.
+                  A task whose body names `/simplify` holds `agent: claude`,
+                  because that skill ships with Claude Code alone.
 
 Front matter sits between two `---` lines, one `key: value` per line; a
 list is written `[a, b]`. It holds no other key and no key twice. A

@@ -20,7 +20,7 @@
   eq('manifest: "contextMenus" in permissions (the right-click menu needs it)',
     Array.isArray(manifest.permissions) && manifest.permissions.includes('contextMenus'), true);
 
-  eq('manifest: content_scripts load order is constants, log buffer, number library, dr-table package, placement step, ladder, table step, dr-capture package, event bus, application model, table pillbox view, toast view, content',
+  eq('manifest: content_scripts load order is constants, log buffer, number library, dr-table package, placement step, ladder, table step, delimited text reader, dr-capture package, event bus, application model, table pillbox view, toast view, content',
     JSON.stringify(manifest.content_scripts[0].js) === JSON.stringify([
       'constants.js',
       'lib/dr-log/index.js',
@@ -32,6 +32,7 @@
       'lib/dr-table/cells.js', 'lib/dr-table/adapters.js',
       'lib/dr-table/classify.js', 'lib/dr-table/detect.js', 'lib/dr-table/index.js',
       'lib/dr-simplify/placement.js', 'core/ladder.js', 'core/table.js',
+      'core/delimited.js',
       'lib/dr-capture/state.js', 'lib/dr-capture/redact.js', 'lib/dr-capture/index.js',
       'app/bus.js', 'app/model.js',
       'table-pillbox-view.js', 'toast-view.js', 'content.js',
@@ -890,6 +891,7 @@
     'lib/dr-table/cells.js', 'lib/dr-table/adapters.js',
     'lib/dr-table/classify.js', 'lib/dr-table/detect.js', 'lib/dr-table/index.js',
     'lib/dr-simplify/placement.js', 'core/ladder.js', 'core/table.js',
+    'core/delimited.js',
     'app/bus.js', 'app/model.js',
     'table-pillbox-view.js', 'toast-view.js', 'content.js',
   ];
@@ -1007,6 +1009,7 @@ checkPackageObjectMatchesDeclarations('dr-number', 'DR_NUMBER',
   const EXPECTED_DR_TABLE_NAMES = [
     'NativeTableAdapter',
     'GridAdapter',
+    'DelimitedBlockAdapter',
     'makeAdapter',
     'getSuperscriptRanges',
     'getMarkupRanges',
@@ -1196,8 +1199,8 @@ checkIndexDeclaresOnlyPackageObject('dr-capture', 'DR_CAPTURE');
   // the added-node pass share one function, and that function calls it.
   eq('nesting: the load-time scan calls the table scan',
     controllerSrc !== null && /scanTables\s*\(/.test(controllerSrc), true);
-  eq('nesting: the added-node pass passes each added element to the load-time scan function',
-    controllerSrc !== null && /scanAndRegisterTables\s*\(\s*node\s*\)/.test(controllerSrc), true);
+  eq('nesting: the added-node pass passes the added elements to the load-time scan function',
+    controllerSrc !== null && /scanAndRegisterTables\s*\(\s*scanRoots\b/.test(controllerSrc), true);
 })();
 
 // --- the living documents and the test page state the rule ---

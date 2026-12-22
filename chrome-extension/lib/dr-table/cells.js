@@ -1,8 +1,9 @@
 // Copyright (c) 2026 Arie Fisher | SPDX-License-Identifier: MIT
 
 /**
- * The cell layer of the lib/dr-table package: the cell object, which both
- * adapters build for every cell and the controller builds for a cell it
+ * The cell layer of the lib/dr-table package: the cell object, which the
+ * native-table and grid adapters build for every cell, the delimited block
+ * adapter builds for the whole block, and the controller builds for a cell it
  * releases, and the text-piece reads and writes under it.
  * Every cell write goes through the cell object. Text is written in place,
  * through nodeValue, so <sup>, <a>, and every other node keep their identity.
@@ -18,7 +19,9 @@ const SIMPLIFIED_CLASS = 'dr-ext-rounded';
  * @typedef {object} CellRecord
  * @property {string} value - the text the pass classified (see applyPatches)
  * @property {{text: string, written: string}[]} pieces - one entry per text
- *   piece, in page order: text, its original; written, its text after this write
+ *   piece, in page order: text, its original; written, its text after this
+ *   write. A delimited block's record also holds node, the piece's text node
+ *   (see restoreBlockPieces)
  * @property {string} pageTitle - the cell's hover text as the page set it; ''
  *   when the page set none
  */
@@ -34,6 +37,13 @@ const SIMPLIFIED_CLASS = 'dr-ext-rounded';
  *   known counterpart has no entry. Null when every text piece is shown, the
  *   classified text differs from the pieces in more than whitespace, and no
  *   single piece holds the value.
+ * @property {Text[]} pieces - the live text pieces, one for each entry of
+ *   original
+ *
+ * The layout of one field of a delimited block (makeFieldLayouts) covers the
+ * field's own characters and the text pieces that hold them alone, and adds:
+ * @property {number} [flatStart] - where the field starts in the block's flat text
+ * @property {number} [pieceOffset] - where the field starts in the first piece
  */
 
 function originalHoverText(value) {
@@ -58,20 +68,28 @@ function isHeaderCellEl(cellEl) {
 }
 
 /**
- * The cell object for a cell of either table kind. getDisplayedText reads the
- * rendered text alone, so in a cell the browser lays out, text the browser
- * does not show never counts toward the data test and never takes a patch: a
- * shadow tree's fallback text, a cell under visibility: hidden. A cell the
- * browser does not lay out (a display: none row) returns all of its text as
- * rendered text. It reads the raw text only where the cell
- * holds no rendered read at all, as in the test suite. getText returns the
- * record's stored text for a cell with a record, else the same read.
- * @returns {{getText(): string, getPieceLayout(): PieceLayout|null,
+ * The cell object for a cell of a native table or a grid, or for a whole
+ * delimited block. getDisplayedText reads the rendered text alone, so in a
+ * cell the browser lays out, text the browser does not show never counts
+ * toward the data test and never takes a patch: a shadow tree's fallback text,
+ * a cell under visibility: hidden. A cell the browser does not lay out (a
+ * display: none row) returns all of its text as rendered text. It reads the raw
+ * text only where the cell holds no rendered read at all, as in the test suite.
+ * getText returns the record's stored text for a cell with a record, else the
+ * same read.
+ * @returns {{getText(): string, getPieceLayout(text?: string): PieceLayout|null,
  *            applyPatches(patches: object[], opts: {value: string}): number,
  *            restore(): void,
- *            getDisplayedText(): string, el: Element, isHeaderCell: boolean}}
+ *            getDisplayedText(): string, getRect(): DOMRect,
+ *            el: Element, isHeaderCell: boolean}}
+ *
+ * isBlock marks a delimited block, whose one cell object holds the record of
+ * every field. The block shows no hover text, because its value is the whole
+ * block's text, and its record holds the text nodes its restore pairs by. The
+ * restore reads the record alone, so a caller that releases a cell passes no
+ * isBlock.
  */
-function makeCellObj(cellEl, port) {
+function makeCellObj(cellEl, port, isBlock = false) {
   const shownText = () => {
     const rendered = cellEl.innerText;
     return typeof rendered === 'string' ? rendered : cellEl.textContent || '';
@@ -81,7 +99,7 @@ function makeCellObj(cellEl, port) {
     const record = recordOf();
     return record ? record.value : shownText();
   };
-  const originalTexts = (record, pieces = collectTextPieces(cellEl)) => (record
+  const originalTexts = (record, pieces) => (record
     ? record.pieces.map((piece) => piece.text)
     : pieceTexts(pieces));
   return {
@@ -89,6 +107,7 @@ function makeCellObj(cellEl, port) {
     isHeaderCell: isHeaderCellEl(cellEl),
     getText,
     getDisplayedText: shownText,
+    getRect: () => cellEl.getBoundingClientRect(),
     // Null when the cell no longer holds as many pieces as its record. A
     // caller that runs no sort first, such as the lens preview's sample read,
     // can get null; a pass that writes releases such a cell before it reads a
@@ -96,18 +115,19 @@ function makeCellObj(cellEl, port) {
     // show and no map onto the shown pieces exists: a null toFlat reads each
     // position as the same position in the flat text, which can sit in the
     // hidden piece, so the cell takes no patch.
-    getPieceLayout() {
+    // A caller that already holds getText()'s result passes it, because each
+    // read of a delimited block's rendered text reads the whole block.
+    getPieceLayout(text = getText()) {
       const pieces = collectTextPieces(cellEl);
       const record = recordOf();
       if (record && record.pieces.length !== pieces.length) return null;
       const original = originalTexts(record, pieces);
-      const text = getText();
       const wholeMap = mapRenderedToFlat(text, original.join(''));
-      if (wholeMap) return { original, toFlat: wholeMap };
+      if (wholeMap) return { original, toFlat: wholeMap, pieces };
       const shown = shownPieces(cellEl, pieces);
-      if (!shown.includes(false)) return { original, toFlat: mapValueToPiece(text, original) };
+      if (!shown.includes(false)) return { original, toFlat: mapValueToPiece(text, original), pieces };
       const toFlat = mapOntoShownPieces(text, original, shown);
-      return toFlat ? { original, toFlat } : null;
+      return toFlat ? { original, toFlat, pieces } : null;
     },
     // Returns how many patches landed. A write that lands no patch stores no
     // record, marker class, or hover text: the cell's text stays as it was,
@@ -118,16 +138,17 @@ function makeCellObj(cellEl, port) {
     // minute.
     applyPatches(patches, { value }) {
       const record = recordOf();
-      const original = originalTexts(record);
-      const { landed, texts } = writePatches(cellEl, patches, original);
+      const pieces = collectTextPieces(cellEl);
+      const original = originalTexts(record, pieces);
+      const { landed, texts } = writePatches(cellEl, patches, original, pieces);
       if (landed === 0) return 0;
       port.set(cellEl, {
         value,
-        pieces: original.map((text, i) => ({ text, written: texts[i] })),
+        pieces: original.map((text, i) => ({ text, written: texts[i], ...(isBlock && { node: pieces[i] }) })),
         pageTitle: pageHoverText(cellEl, record),
       });
       if (cellEl.classList) cellEl.classList.add(SIMPLIFIED_CLASS);
-      cellEl.title = originalHoverText(value);
+      if (!isBlock) cellEl.title = originalHoverText(value);
       return landed;
     },
     // A cell whose page set no hover text ends with no title attribute: the
@@ -139,7 +160,7 @@ function makeCellObj(cellEl, port) {
       // clearing them would stand for a restore that did not happen, and would
       // drop the original the hover text may still hold.
       if (!record) return;
-      restoreTextPieces(cellEl, record.pieces);
+      (record.pieces[0].node ? restoreBlockPieces : restoreTextPieces)(cellEl, record.pieces);
       if (cellEl.classList) cellEl.classList.remove(SIMPLIFIED_CLASS);
       if (cellEl.title !== originalHoverText(record.value)) return;
       if (record.pageTitle) cellEl.title = record.pageTitle;
@@ -186,8 +207,64 @@ function pieceSpans(texts) {
   });
 }
 
+// A binary search: a delimited block can hold tens of thousands of text
+// pieces, and each field and each patch looks up its own.
 function pieceAt(spans, at) {
-  return spans.find((span) => span.start <= at && at < span.start + span.text.length) || null;
+  let low = 0;
+  let high = spans.length;
+  while (low < high) {
+    const middle = (low + high) >> 1;
+    if (spans[middle].start <= at) low = middle + 1;
+    else high = middle;
+  }
+  const span = spans[low - 1];
+  return span && at < span.start + span.text.length ? span : null;
+}
+
+/**
+ * The layouts of a delimited block's fields: a function that takes a field's
+ * start and end in the block's classified text and returns its PieceLayout,
+ * or null when the block's layout maps no positions. Each layout holds the
+ * field's own characters alone, so a read of one field never walks the whole
+ * block.
+ * @returns {function(number, number): PieceLayout|null}
+ */
+function makeFieldLayouts(blockLayout) {
+  if (!blockLayout || !blockLayout.toFlat) return () => null;
+  const { original, toFlat, pieces } = blockLayout;
+  const spans = pieceSpans(original);
+  const flatLength = original.join('').length;
+  return (start, end) => {
+    const positions = toFlat.slice(start, end);
+    const mapped = positions.filter((at) => at < flatLength);
+    if (mapped.length === 0) return { original: [], toFlat: positions.fill(undefined), pieces: [] };
+    const flatStart = mapped[0];
+    const flatEnd = mapped[mapped.length - 1] + 1;
+    const first = pieceAt(spans, flatStart);
+    const held = spans.slice(first.i, pieceAt(spans, flatEnd - 1).i + 1);
+    return {
+      original: held.map((span) => span.text.slice(Math.max(flatStart - span.start, 0), flatEnd - span.start)),
+      toFlat: positions.map((at) => (at === undefined ? undefined : at - flatStart)),
+      flatStart,
+      pieces: held.map((span) => pieces[span.i]),
+      pieceOffset: flatStart - first.start,
+    };
+  };
+}
+
+/**
+ * The box the browser draws a field in, or null for an empty field. The
+ * layout comes from the live text, not from a record, because the box is read
+ * at the field's place in the live text pieces.
+ * @returns {DOMRect|null}
+ */
+function fieldRect({ original, pieces, pieceOffset }) {
+  if (pieces.length === 0) return null;
+  const last = pieces.length - 1;
+  const range = document.createRange();
+  range.setStart(pieces[0], pieceOffset);
+  range.setEnd(pieces[last], (last === 0 ? pieceOffset : 0) + original[last].length);
+  return range.getBoundingClientRect();
 }
 
 /**
@@ -274,14 +351,14 @@ function mapOntoShownPieces(rendered, texts, shown) {
 /**
  * The patch writer: applies patches {index, numStr, newNum} to the text pieces
  * of a cell. `original` lists each piece's original text, and each index is a
- * position in the flat text they join to. A patch is skipped when no piece
+ * position in the flat text they join to. `pieces` lists the cell's live text
+ * pieces, for a caller that already holds them. A patch is skipped when no piece
  * holds its position or numStr is not at that position. With no patch landed,
  * or with a piece count that differs from `original`, nothing is written.
  * @returns {{landed: number, texts: string[]}} the landed count, and each
  *   piece's text after the call
  */
-function writePatches(cell, patches, original) {
-  const pieces = collectTextPieces(cell);
+function writePatches(cell, patches, original, pieces = collectTextPieces(cell)) {
   const live = pieceTexts(pieces);
   if (original.length !== live.length) return { landed: 0, texts: live };
   const { texts, landed } = patchPieceTexts(original, patches);
@@ -294,24 +371,25 @@ function writePatches(cell, patches, original) {
 
 /**
  * Each piece's text with its patches applied, and how many patches landed.
- * Patches apply right to left, so an earlier position is unaffected by a change
- * at a later one.
+ * Each piece is cut at its patches and joined once, so a delimited block, one
+ * piece with a patch for each field, is not copied once per patch.
  * @returns {{texts: string[], landed: number}}
  */
 function patchPieceTexts(texts, patches) {
   const spans = pieceSpans(texts);
-  const out = texts.slice();
+  const cuts = texts.map(() => ({ parts: [], end: 0 }));
   let landed = 0;
-  for (const { index, numStr, newNum } of patches.slice().sort((x, y) => y.index - x.index)) {
+  for (const { index, numStr, newNum } of patches.slice().sort((x, y) => x.index - y.index)) {
     const span = pieceAt(spans, index);
     if (!span) continue;
-    const text = out[span.i];
+    const cut = cuts[span.i];
     const at = index - span.start;
-    if (text.substring(at, at + numStr.length) !== numStr) continue;
-    out[span.i] = text.substring(0, at) + newNum + text.substring(at + numStr.length);
+    if (at < cut.end || !span.text.startsWith(numStr, at)) continue;
+    cut.parts.push(span.text.slice(cut.end, at), newNum);
+    cut.end = at + numStr.length;
     landed++;
   }
-  return { texts: out, landed };
+  return { texts: texts.map((text, i) => cuts[i].parts.join('') + text.slice(cuts[i].end)), landed };
 }
 
 /**
@@ -355,4 +433,38 @@ function restoreTextPieces(cell, storedPieces) {
     live.nodeValue = written[at].text;
     next = at + 1;
   }
+}
+
+/**
+ * The delimited block's form of restoreTextPieces, for a cell that holds a
+ * whole table: a value the page wrote as "1000" often equals another value's
+ * written text, and a pairing by text would put that value's original in its
+ * place. So each live piece pairs with the stored piece of the same text node.
+ * Text nodes the page made after the write pair by position, and only when no
+ * text node the extension wrote is left and the block starts with every stored
+ * piece's written text, in order: the page then copied the text the extension
+ * wrote, as innerHTML += does.
+ * Documents point to this comment.
+ */
+function restoreBlockPieces(blockEl, storedPieces) {
+  const pieces = collectTextPieces(blockEl);
+  const storedByNode = new Map(storedPieces.map((stored) => [stored.node, stored]));
+  const isCopy = !pieces.some((live) => storedByNode.has(live))
+    && pieces.length >= storedPieces.length
+    && storedPieces.every((stored, i) => showsWrittenText(stored, pieces[i].nodeValue));
+  pieces.forEach((live, i) => {
+    const stored = storedByNode.get(live) || (isCopy ? storedPieces[i] : undefined);
+    if (!stored || stored.text === stored.written || !showsWrittenText(stored, live.nodeValue)) return;
+    live.nodeValue = stored.text + live.nodeValue.slice(stored.written.length);
+  });
+}
+
+// Whether a delimited block's text piece shows its written text, alone or with
+// text the page added after it. A page adds rows by making a text piece
+// longer, so text after the written text counts as added when the piece holds
+// a line break or the text starts with one. Elsewhere "5.1" after "5" is a new
+// value.
+function showsWrittenText({ written }, shown) {
+  if (shown === written) return true;
+  return shown.startsWith(written) && (written.includes('\n') || shown[written.length] === '\n');
 }

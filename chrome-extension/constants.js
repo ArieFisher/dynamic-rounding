@@ -43,7 +43,7 @@ const DR_DETECTION_SETTINGS = {
   // holds real data stays outside the table at this depth.
   nestingDepth: 1,
   // --- Grid detection ---
-  gridMinChildren: 5,
+  gridMinChildren: 4,
   // The most ancestors a detection walk climbs, except a walk up to the
   // document root, which has no cap; the comment on WALK_TO_ROOT in
   // chrome-extension/lib/dr-table/detect.js holds the reason.

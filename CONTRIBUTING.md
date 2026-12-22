@@ -10,7 +10,7 @@ Claude Code and Antigravity run a hook before each shell command an agent runs i
 
 ## Tests
 
-CI runs the build check, the JavaScript, doc-example, extension, and plugin suites, and the plugin engine commands in `.github/workflows/tests.yml`. CI does not run the Python suite. [Testing](AGENTS.md#testing) in `AGENTS.md` holds the rules for generated files, documented examples, and where a new test goes.
+CI runs the build check, the JavaScript, doc-example, extension, plugin, and Python suites, and the plugin engine commands in `.github/workflows/tests.yml`. CI runs the Python suite on the Python version in the tool versions file alone. [Testing](AGENTS.md#testing) in `AGENTS.md` holds the rules for generated files, documented examples, and where a new test goes.
 
 ### JavaScript (Google Sheets)
 
@@ -36,7 +36,7 @@ node js/doc-tests.js
 node chrome-extension/tests.js
 ```
 
-The test page check loads the extension in headless Chromium. For every table in a section, it checks the table pillbox at load and the result of a press against the section's `<input> -> <output>` comment. The header comment of `scripts/check-test-page.js` holds what the check needs and its limits.
+The test page check loads the extension in headless Chromium. For every table in a section, it checks the table pillbox at load (or after a right-click, when an HTML comment in the section has a line `right-click: <selector>` naming its tables) and the result of a press against the section's `<input> -> <output>` comment. The header comment of `scripts/check-test-page.js` holds what the check needs and its limits.
 
 ```bash
 node scripts/check-test-page.js <section number>

@@ -19,7 +19,7 @@ const os = require('os');
 const path = require('path');
 
 const {
-  decide, act, DASHBOARD_FILLS, elapsedText, pullOf, halt, activeSprints, sprintIssue, readHalts, checkNewSprint, manualTests, parseRunTitle, mergedSince, readOpen,
+  decide, act, DASHBOARD_FILLS, elapsedText, pullOf, halt, activeSprints, sprintIssue, readHalts, checkNewSprint, manualTests, parseRunTitle, mergedSince, readOpen, pass,
   noChangeLine, parseNoChange, readNoChange, postNoChange, planChangeAction, sessionRuns, recentRunTries, planChangeTasks, retroContext, fiveHourReset, usageLimitBody, readUsageLimit, sessionLine, PageFull, CAPS, AGENTS, AGENT_TABLE,
 } = require('./sprint-controller.js');
 
@@ -245,6 +245,14 @@ const AGENT_CASES = [
     state({ tasks: [task('a'), task('b')], merged: [merged(A1)], open: [pull(B1, { failed: true })] }), ['retry b opencode']],
   ['conflict of the second task: opencode',
     state({ tasks: [task('a'), task('b')], merged: [merged(A1)], open: [pull(B1, { mergeableState: 'dirty' })] }), ['conflict b opencode']],
+  ['second task holding claude: claude, and the other two alternate',
+    state({ tasks: [task('a'), task('b', { agent: 'claude' }), task('c')] }), ['run a claude', 'run b claude', 'run c opencode']],
+  ['every task holding opencode: opencode alone',
+    state({ tasks: [task('a', { agent: 'opencode' }), task('b', { agent: 'opencode' })] }), ['run a opencode', 'run b opencode']],
+  ['retry of a task holding claude: claude',
+    state({ tasks: [task('a'), task('b', { agent: 'claude' })], merged: [merged(A1)], open: [pull(B1, { failed: true })] }), ['retry b claude']],
+  ['replan of a sprint whose task holds opencode: claude',
+    state({ tasks: [task('a', { agent: 'opencode' })], planChangeOpen: true, runs: [run('a', 'run', { active: true })] }), ['replan - claude']],
   ['replan: claude', state({ planChangeOpen: true, runs: [run('a', 'run', { active: true })] }), ['replan - claude']],
   ['retrospective session: claude', state({ merged: [merged(A1)] }), ['retro - claude']],
 ];
@@ -421,7 +429,7 @@ for (const [name, message, expected] of USAGE_LIMIT_CASES) expectEqual(name, usa
 // Each row: a sprint state, and each task's fill and status after the pass.
 function statusesOf(body) {
   const fills = new Map([...body.matchAll(/^ {2}class (\S+) (\w+)$/gm)].flatMap(([, nodes, fill]) => nodes.split(',').map((node) => [node, fill])));
-  return Object.fromEntries([...body.matchAll(/^ {2}(t_\w+)\["<a [^>]*>([^<]*)<\/a><br\/>(.*)"\]$/gm)].map(([, node, id, text]) => [id, `${fills.get(node) || 'no fill'}: ${text}`]));
+  return Object.fromEntries([...body.matchAll(/^ {2}(t_\w+)\["([^<]*)<br\/>(.*)"\]$/gm)].map(([, node, id, text]) => [id, `${fills.get(node) || 'no fill'}: ${text}`]));
 }
 const STATUS_CASES = [
   ['chain at the start: the first task on its first try, the rest waiting',
@@ -490,27 +498,31 @@ const ALERT_CASES = [
 for (const [name, s, expected] of ALERT_CASES) expectEqual(name, alertOf(s), expected);
 
 // ## Tasks table of the sprint dashboard
-// Each row: a sprint state and the table's rows, the Total row included, or
-// null for no table.
-const tableOf = (s) => {
-  const rows = /\n\| --- \| --- \| ---: \| ---: \| --- \|\n((?:\|.*\n)+)/.exec(dashboardOf(s).body);
-  return rows ? rows[1].trimEnd().split('\n') : null;
-};
+// Each row: a sprint state and the table's rows, the Total row included.
+const FILES = 'https://github.com/o/r/blob/main/docs/sprint-plans/s';
+const taskLink = (taskId) => `[${taskId}](${FILES}/tasks/${taskId}.md)`;
+const tableOf = (s) => /\n\| --- \| --- \| ---: \| ---: \| --- \|\n((?:\|.*\n)+)/.exec(dashboardOf(s).body)[1].trimEnd().split('\n');
 const TABLE_CASES = [
-  ['no session yet: no table', state({ tasks: chain }), null],
+  ['no session yet: every task in task file order, no tries, blank time and agent', state({ tasks: chain }),
+    [`| ${taskLink('a')} | running · try 1 of 2 | 0 |  |  |`, `| ${taskLink('b')} | waiting | 0 |  |  |`, `| ${taskLink('c')} | waiting | 0 |  |  |`, '| **Total** | 0 done | 0 | 0m |  |']],
+  ['a later task tried first: its row before the tasks with no try',
+    state({ tasks: [task('a'), task('b'), task('c')], runs: [timed('c', 'run', 1, 11, { active: true })] }),
+    [`| ${taskLink('c')} | running · try 1 of 2 | 1 | 59m | Claude Code |`, `| ${taskLink('a')} | running · try 1 of 2 | 0 |  |  |`, `| ${taskLink('b')} | running · try 1 of 2 | 0 |  |  |`, '| **Total** | 0 done | 1 | 59m |  |']],
+  ['a replan and a task done with no try: the replan first, the task with no tries and blank time and agent',
+    state({ tasks: [task('a')], noChange: [noChange('a')], runs: [timed('-', 'replan', 5, 9, { published: true })] }),
+    ['| replan to v1 | published |  | 4m | Claude Code |', `| ${taskLink('a')} | no change | 0 |  |  |`, '| **Total** | 1 done | 0 | 4m |  |']],
   ['tasks in the order of their first try, with failed tries, agent time, and agent',
     state({ tasks: [task('a'), task('b')], open: [pull(A1)], runs: [timed('b', 'run', 1, 11, { agent: 'opencode' }), timed('a', 'run', 2, 5), timed('a', 'run', 6, 10, { published: true })] }),
-    ['| b | running · try 2 of 2 | 1 (1 failed) | 10m | opencode |', '| a | merging · #7 | 2 (1 failed) | 7m | Claude Code |', '| **Total** | 0 done | 3 (2 failed) | 17m |  |']],
+    [`| ${taskLink('b')} | running · try 2 of 2 | 1 (1 failed) | 10m | opencode |`, `| ${taskLink('a')} | merging · #7 | 2 (1 failed) | 7m | Claude Code |`, '| **Total** | 0 done | 3 (2 failed) | 17m |  |']],
   ['a replan between tries: its own row, no tries',
     state({ tasks: [task('a', { planVersion: 2 })], planVersion: 2, runs: [timed('a', 'run', 1, 4), timed('-', 'replan', 5, 9, { planVersion: 2, published: true }), timed('a', 'run', 10, 12, { planVersion: 2, active: true, agent: 'opencode' })] }),
-    ['| a | running · try 1 of 2 | 2 (1 failed) | 53m | Claude Code, opencode |', '| replan to v2 | published |  | 4m | Claude Code |', '| **Total** | 0 done | 2 (1 failed) | 57m |  |']],
+    [`| ${taskLink('a')} | running · try 1 of 2 | 2 (1 failed) | 53m | Claude Code, opencode |`, '| replan to v2 | published |  | 4m | Claude Code |', '| **Total** | 0 done | 2 (1 failed) | 57m |  |']],
 ];
 for (const [name, s, expected] of TABLE_CASES) expectEqual(name, tableOf(s), expected);
 
 // ## Sprint dashboard text
 const TWO = [task('a'), task('b-c', { dependsOn: ['a'] })];
-const FILES = 'https://github.com/o/r/blob/main/docs/sprint-plans/s';
-expectEqual('two tasks, one merged after a failed try and one this pass starts: the alert, linked names with statuses, the fills, the Tasks table, the caption, and the plan link',
+expectEqual('two tasks, one merged after a failed try and one this pass starts: the alert, names with statuses, the fills, the Tasks table with linked names, the caption, and the plan link',
   dashboardOf(state({
     tasks: TWO, now: T + 192 * MINUTE,
     merged: [merged(A1, { number: 11, mergedAt: T + 90 * MINUTE })],
@@ -526,8 +538,8 @@ expectEqual('two tasks, one merged after a failed try and one this pass starts: 
     '',
     '```mermaid',
     'flowchart TD',
-    `  t_a["<a style='text-decoration:underline' href='${FILES}/tasks/a.md'>a</a><br/>merged · #11"]`,
-    `  t_b_c["<a style='text-decoration:underline' href='${FILES}/tasks/b-c.md'>b-c</a><br/>running · try 1 of 2"]`,
+    '  t_a["a<br/>merged · #11"]',
+    '  t_b_c["b-c<br/>running · try 1 of 2"]',
     '  t_a --> t_b_c',
     '  classDef done fill:#dafbe1,stroke:#1a7f37,color:#1f2328',
     '  class t_a done',
@@ -541,7 +553,8 @@ expectEqual('two tasks, one merged after a failed try and one this pass starts: 
     '',
     '| Task | Result | Tries | Agent time | Ran on |',
     '| --- | --- | ---: | ---: | --- |',
-    '| a | merged · #11 | 2 (1 failed) | 24m | Claude Code |',
+    `| ${taskLink('a')} | merged · #11 | 2 (1 failed) | 24m | Claude Code |`,
+    `| ${taskLink('b-c')} | running · try 1 of 2 | 0 |  |  |`,
     '| **Total** | 1 done | 2 (1 failed) | 24m |  |',
     '',
     'Agent time: the total length of the sessions\' workflow runs.',
@@ -554,9 +567,8 @@ expectEqual('two tasks, one merged after a failed try and one this pass starts: 
 expectEqual('every task merged: no plan link', dashboardOf(state({ tasks: chain, merged: mergedAll })).body.includes('Plan: '), false);
 
 // ## Contrast of the sprint dashboard fills
-// GitHub draws a node's link in its own blue, #0969da. Each fill gives that
-// blue and the node's text color a contrast of at least 4.5 to 1, the WCAG
-// minimum for text, computed with the WCAG relative luminance.
+// Each fill gives the node's text color a contrast of at least 4.5 to 1, the
+// WCAG minimum for text, computed with the WCAG relative luminance.
 const luminance = (hex) => {
   const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)
     .map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
@@ -570,7 +582,7 @@ expectEqual('contrast of white against black: 21', Math.round(contrast('#ffffff'
 for (const [state, style] of Object.entries(DASHBOARD_FILLS)) {
   const fill = /fill:(#[0-9a-f]{6})/.exec(style)[1];
   const color = /color:(#[0-9a-f]{6})/.exec(style)[1];
-  expectEqual(`${state} fill: link blue and text at 4.5 to 1 or more`, [contrast(fill, '#0969da') >= 4.5, contrast(fill, color) >= 4.5], [true, true]);
+  expectEqual(`${state} fill: text at 4.5 to 1 or more`, contrast(fill, color) >= 4.5, true);
 }
 
 // ## No-change result first line read back
@@ -1578,7 +1590,7 @@ function workflowInputs(file) {
     const base = path.join(dir, 'docs', 'sprint-plans', slug);
     fs.mkdirSync(path.join(base, 'tasks'), { recursive: true });
     fs.writeFileSync(path.join(base, 'sprint.md'), '---\nplan_version: 1\n---\n');
-    fs.writeFileSync(path.join(base, 'tasks', 'a.md'), '---\nid: a\n---\n');
+    fs.writeFileSync(path.join(base, 'tasks', 'a.md'), '---\nid: a\nplan_version: 1\n---\n');
   };
   const commitOn = (branch, from, slugs, subject = branch) => {
     if (from) git('checkout', '-q', '-B', branch, from);
@@ -1596,12 +1608,14 @@ function workflowInputs(file) {
   const oldForm = [{ title: 'Sprint complete: one', closed_at: new Date(Date.now() - 1000).toISOString() }];
   try {
     git('init', '-q', '-b', 'main');
+    fs.writeFileSync(path.join(dir, 'AGENTS.md'), '- **Prefixes,** `feature/` (x). Never `claude/`.\n');
     commitOn('main', null, ['one']);
     commitOn('add-two', 'main', ['two']);
     commitOn('add-both', 'main', ['two', 'three']);
     commitOn('no-sprint', 'main', []);
     commitOn('plan-pull', 'main', ['four'], 'plan: four (#5)');
     process.chdir(dir);
+    console.log = () => {};
     console.error = () => {};
     const NEW_SPRINT_CASES = [
       ['new sprint while one is active: fails', 'add-two', [], 1],
@@ -1624,12 +1638,69 @@ function workflowInputs(file) {
     for (const [name, issuesNow, at, expected] of ACTIVE_CASES) {
       expectEqual(name, (await activeSprints(fakeGitHub({ [issues]: issuesNow }), 'main', at)).map((f) => f.slug), expected);
     }
+    // ## Open sprint log pull requests moved toward their merge
+    // Each row: the sprints whose dashboards hold the sprint-complete label,
+    // the pull request's fields that differ from an up-to-date sprint log the
+    // sprint App opened, with auto-merge on, the method GitHub rejects or
+    // null, the calls one pass writes, and its exit code. plan-pull is checked
+    // out, so sprints one and four are on HEAD, and a pass halts while both
+    // are active.
+    const LOG = 'docs/one-sprint-log';
+    const BEHIND = { mergeable_state: 'behind' };
+    const UPDATE = 'PUT pulls/1/update-branch';
+    const BOTH = ['one', 'four'];
+    const LOG_CASES = [
+      ['no active sprint, behind main with auto-merge on: branch updated', BOTH, BEHIND, null, [UPDATE], 0],
+      ['no active sprint, update rejected: exit 2', BOTH, BEHIND, 'put', [], 2],
+      ['halted pass, behind main with auto-merge on: branch updated', [], BEHIND, null, ['POST issues', 'POST issues/9/comments', UPDATE], 0],
+      ['halted pass, halt rejected: branch updated, exit 2', [], BEHIND, 'post', [UPDATE], 2],
+      ['up to date with auto-merge on: nothing written', BOTH, {}, null, [], 0],
+      ['up to date with auto-merge off: auto-merge turned on', BOTH, { auto_merge: null }, null, ['POST graphql'], 0],
+      ['able to merge with auto-merge off: merged', BOTH, { mergeable_state: 'clean', auto_merge: null }, null, ['PUT pulls/1/merge'], 0],
+      ['behind main with a failed check: nothing written', BOTH, { ...BEHIND, conclusion: 'failure' }, null, [], 0],
+      ['behind main, draft: nothing written', BOTH, { ...BEHIND, draft: true }, null, [], 0],
+      ['behind main, opened by a person: nothing written', BOTH, { ...BEHIND, user: { login: 'person' } }, null, [], 0],
+      ['behind main, from a fork: nothing written', BOTH, { ...BEHIND, head: head(LOG, 'outsider/r') }, null, [], 0],
+      ['behind main, on another branch: nothing written', BOTH, { ...BEHIND, head: head('docs/other', 'o/r') }, null, [], 0],
+    ];
+    git('checkout', '-q', 'plan-pull');
+    for (const [name, completed, { conclusion = 'success', ...fields }, rejected, writes, code] of LOG_CASES) {
+      const logPull = { number: 1, node_id: 'N1', user: { login: 'sprints[bot]' }, draft: false, auto_merge: {}, mergeable_state: 'blocked', head: head(LOG, 'o/r'), ...fields };
+      const passGh = fakeGitHub({
+        [issues]: completed.map((slug) => ({ title: `Sprint: ${slug}`, closed_at: null })),
+        issues: { number: 9 },
+        'pulls?state=open&per_page=100&page=1': [logPull],
+        'pulls/1': logPull,
+        [`commits/${logPull.head.sha}/check-runs?per_page=100&page=1`]: { check_runs: [{ conclusion }] },
+      });
+      if (rejected) passGh[rejected] = async () => { throw new Error('rejected'); };
+      const got = await pass(passGh, 'sprints');
+      expectEqual(`sprint log pull request, ${name}`, [passGh.calls.filter(([m]) => m !== 'GET').map(([m, p]) => `${m} ${p}`), got], [writes, code]);
+    }
+    // ## Commands that read a sprint's tasks, run as the session workflow runs them
+    // Each row: the arguments, the exit status, and the lines printed. The
+    // stand-in for GitHub holds one finished run of task a and the dashboard
+    // of sprint four, and answers every other list with no item.
+    const standIn = path.join(dir, 'github.js');
+    fs.writeFileSync(standIn, `const run = { id: 3, display_title: 'sprint four run a v1 claude', status: 'completed', conclusion: 'success', created_at: '2026-12-07T14:00:00Z', updated_at: '2026-12-07T14:10:00Z' };
+const dashboard = { number: 9, title: 'Sprint: four', state: 'closed', body: 'b', labels: [] };
+global.fetch = async (url) => ({ ok: true, text: async () => JSON.stringify(
+  url.includes('/actions/') ? { workflow_runs: [run] } : url.includes('labels=sprint-dashboard') ? [dashboard] : []) });
+`);
+    const COMMAND_CASES = [
+      ['--recent-tries with a task: its finished run', ['--recent-tries', 'four', 'a'], 0, 'a 3\n'],
+      ['--retro-context: each session run, and whether it published', ['--retro-context', 'four', dir], 0, '3 true\n'],
+    ];
+    for (const [name, args, status, printed] of COMMAND_CASES) {
+      const ran = childProcess.spawnSync(process.execPath, ['--require', standIn, path.join(__dirname, 'sprint-controller.js'), ...args],
+        { cwd: dir, encoding: 'utf8', env: { PATH: process.env.PATH, GH_TOKEN: 't', GITHUB_REPOSITORY: 'o/r' } });
+      expectEqual(name, [ran.status, ran.stdout, ran.stderr], [status, printed, '']);
+    }
     // ## No-change results posted
     // Each row: the sprint, the task, the plan version, the session's mode,
     // the files in its output folder, and the comment posted, nothing, or the
     // error. plan-pull is checked out, so the sprint four plan commit names #5
     // and the sprint one plan commit names none.
-    git('checkout', '-q', 'plan-pull');
     const NO_CHANGE = ['no-change.md'];
     const POSTED = ['POST issues/5/comments', 'No change: a v2\n\nThe goal already holds.\n'];
     const POST_CASES = [
@@ -1657,6 +1728,7 @@ function workflowInputs(file) {
       expectEqual(name, got, expected);
     }
   } finally {
+    console.log = log;
     console.error = error;
     process.chdir(__dirname);
     fs.rmSync(dir, { recursive: true, force: true });

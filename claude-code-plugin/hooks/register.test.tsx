@@ -10,6 +10,11 @@ const ORIGINALS = [
   '| --- | ---: |',
   '| Item 12 | 4,236,000 |',
   '| Item 7 | 8,120 |',
+  '',
+  '```csv',
+  'Item,Revenue,Sent',
+  'Item 12,4236000,2024-05-17',
+  '```',
 ].join('\n')
 
 const WRITTEN_TEXT = [
@@ -19,6 +24,11 @@ const WRITTEN_TEXT = [
   '| --- | ---: |',
   '| Item 12 | 4,000,000 |',
   '| Item 7 | 8,000 |',
+  '',
+  '```csv',
+  'Item,Revenue,Sent',
+  'Item 12,4000000,2024',
+  '```',
 ].join('\n')
 
 const REPLY_BLOCK = {

@@ -39,7 +39,9 @@ Before adding a new code path (an adapter, a branch for a new surface, a writer)
 
 A native table and a grid are one product: a reader never learns which markup a table is built from. Every rule reaches both kinds with the same result, unless one kind's code can do something the other's cannot. [docs/table-kind-pairs.md](docs/table-kind-pairs.md) lists each table feature in its two forms.
 
-- **No report for parity:** A change reaching both kinds is this rule holding. Never report it to me as a consequence.
+A delimited block is a third table kind: a table the page holds as text, with no markup for its rows and cells. The same rule holds for it. The [table kind pairs](docs/table-kind-pairs.md#the-delimited-block) document lists each of its forced differences.
+
+- **No report for parity:** A change reaching every kind is this rule holding. Never report it to me as a consequence.
 - **Report a forced difference:** A change that leaves the kinds behaving differently goes to me with the reason it is forced, under [Consequences](#brevity-and-judgment).
 
 ### The repository is self-sufficient

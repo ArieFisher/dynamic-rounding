@@ -157,7 +157,7 @@ Data professionals may explore their data with python libraries.
 
 ### Platform 4. Claude Code plugin
 
-The plugin simplifies the numbers in the markdown tables of a Claude Code session, in place, in the transcript.
+The plugin simplifies the numbers in the markdown tables and the CSV and TSV code blocks of a Claude Code session, in place, in the transcript.
 
 - Install, in a terminal: `claude plugin install dynamic-rounding --marketplace ArieFisher/dynamic-rounding`
 - Run `/simplify-data` to turn it on, and again to turn it off
