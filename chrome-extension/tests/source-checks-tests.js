@@ -1102,8 +1102,8 @@ checkIndexDeclaresOnlyPackageObject('dr-capture', 'DR_CAPTURE');
     />=\s*0\.8\b/.test(src), false);
   eq('detection settings: the detection layer does not build a Set of the four display values',
     /new Set\(\s*\[\s*['"]grid['"]/.test(src), false);
-  eq('detection settings: the detection layer reads the display-value list through DR_DETECTION_SETTINGS.gridDisplayValues.includes(display)',
-    /DR_DETECTION_SETTINGS\.gridDisplayValues\.includes\(display\)/.test(src), true);
+  eq('detection settings: the detection layer reads the display-value list through DR_DETECTION_SETTINGS.gridDisplayValues.includes',
+    /DR_DETECTION_SETTINGS\.gridDisplayValues\.includes\(/.test(src), true);
 })();
 
 (function detectionSettings_noFallbackCopy() {

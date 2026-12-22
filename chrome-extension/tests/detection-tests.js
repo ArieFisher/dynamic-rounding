@@ -5395,6 +5395,86 @@ function columnsAfterPass(boxes, patch, columns) {
   }
 })();
 
+(function geometryProbe_theLayoutMaySitOnTheContainerOrOnEverySampledRow() {
+  const gridOf = (containerDisplay, rowDisplays) => {
+    const rows = rowDisplays.map((display, r) => {
+      const row = makeGridRow([{ text: 'Item ' + r, width: 100 }, { text: String(1200 + r), width: 100 }], 'row', 20);
+      row._display = display;
+      return row;
+    });
+    return makeGridContainer(rows, containerDisplay);
+  };
+  const cases = [
+    { name: 'a block container with flex rows', container: 'block', rows: ['flex', 'flex', 'flex', 'flex', 'flex'], expected: true },
+    { name: 'a block container with grid rows', container: 'block', rows: ['grid', 'grid', 'grid', 'grid', 'grid'], expected: true },
+    { name: 'a block container with block rows', container: 'block', rows: ['block', 'block', 'block', 'block', 'block'], expected: false },
+    { name: 'a block container where one sampled row has a block layout', container: 'block', rows: ['flex', 'flex', 'block', 'flex', 'flex'], expected: false },
+    { name: 'a flex container with block rows', container: 'flex', rows: ['block', 'block', 'block', 'block', 'block'], expected: true },
+  ];
+  withElementDisplays(() => {
+    for (const { name, container, rows, expected } of cases) {
+      eq(`geometry probe, ${name}: ${expected ? 'passes' : 'fails'} the layout step`,
+        looksLikeGrid(gridOf(container, rows)), expected);
+    }
+  });
+})();
+
+(function geometryProbe_readsNoMoreRowLayoutsThanTheSampleSize() {
+  const rows = Array.from({ length: DR_DETECTION_SETTINGS.gridSampleSize + 5 }, (_, r) => {
+    const row = makeGridRow([{ text: 'Item ' + r, width: 100 }, { text: String(1200 + r), width: 100 }], 'row', 20);
+    row._display = 'flex';
+    return row;
+  });
+  const grid = makeGridContainer(rows, 'block');
+  const rowSet = new Set(rows);
+  const readRows = new Set();
+  const baseProbe = makeBoxlessStyleProbe();
+  const probe = Object.assign({}, baseProbe, {
+    getComputedStyle(el) {
+      if (rowSet.has(el)) readRows.add(el);
+      return baseProbe.getComputedStyle(el);
+    },
+  });
+  eq('geometry probe: a block container with more flex rows than the sample passes the layout step',
+    looksLikeGrid(grid, { styleProbe: probe }), true);
+  eq('geometry probe: the probe reads the layout of no more rows than the sample size',
+    readRows.size, DR_DETECTION_SETTINGS.gridSampleSize);
+})();
+
+(function geometryProbe_aBlockContainerOfFlexRowsRegistersOnlyWhenACellCanRound() {
+  const gridOf = (rows) => {
+    const grid = makeRowFirstGrid(rows);
+    grid.gridEl._display = 'block';
+    return grid;
+  };
+  const empty = gridOf([
+    ['Depot', 'Parcels'],
+    ['North', 'Empty'],
+    ['South', 'None'],
+    ['East', 'Idle'],
+    ['West', 'Closed'],
+  ]);
+  const data = gridOf([
+    ['Depot', 'Parcels'],
+    ['North', '4,763,784'],
+    ['South', '2,894,503'],
+    ['East', '913,131'],
+    ['West', '1,723,208'],
+  ]);
+  withRightClickSandbox((ctx) => {
+    attachToBody(empty.gridEl);
+    attachToBody(data.gridEl);
+    withElementDisplays(() => {
+      ctx.contextmenuHandler({ target: empty.cellAt(1, 1) });
+      eq('geometry probe: a right-click in a block container of flex rows that hold no value the extension can round registers nothing',
+        ctx.model.getRegisteredTables().length, 0);
+      ctx.contextmenuHandler({ target: data.cellAt(1, 1) });
+      eq('geometry probe: a right-click in a block container of flex rows with a value the extension can round registers the table',
+        ctx.model.hasTable(data.gridEl) && ctx.model.getActiveTable() === data.gridEl, true);
+    });
+  });
+})();
+
 // --- Label-and-value columns: row edges ---
 
 const LABEL_VALUE_ROWS = [
