@@ -167,3 +167,74 @@ flowchart TD
   t_delimited_format --> t_label_value_column
   t_stacked_table --> t_label_value_column
 ```
+
+# Sprint Log
+
+## Sprint dashboard
+
+> [!TIP]
+> **Complete**
+>
+> - 5 of 5 tasks done
+> - 1h 40m elapsed
+> - 5 tries · 1h 58m agent time
+
+```mermaid
+flowchart TD
+  t_delimited_extension["<a style='text-decoration:underline' href='https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/new-table-shapes/tasks/delimited-extension.md'>delimited-extension</a><br/>merged · #1192"]
+  t_delimited_format["<a style='text-decoration:underline' href='https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/new-table-shapes/tasks/delimited-format.md'>delimited-format</a><br/>merged · #1189"]
+  t_delimited_plugin["<a style='text-decoration:underline' href='https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/new-table-shapes/tasks/delimited-plugin.md'>delimited-plugin</a><br/>merged · #1196"]
+  t_label_value_column["<a style='text-decoration:underline' href='https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/new-table-shapes/tasks/label-value-column.md'>label-value-column</a><br/>merged · #1191"]
+  t_stacked_table["<a style='text-decoration:underline' href='https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/new-table-shapes/tasks/stacked-table.md'>stacked-table</a><br/>merged · #1190"]
+  t_label_value_column --> t_delimited_extension
+  t_delimited_extension --> t_delimited_plugin
+  t_delimited_format --> t_label_value_column
+  t_stacked_table --> t_label_value_column
+  classDef done fill:#dafbe1,stroke:#1a7f37,color:#1f2328
+  class t_delimited_extension,t_delimited_format,t_delimited_plugin,t_label_value_column,t_stacked_table done
+  classDef progress fill:#fff8c5,stroke:#9a6700,color:#1f2328
+  classDef ready fill:#ffffff,stroke:#0969da,stroke-width:4px,color:#1f2328
+  classDef failed fill:#ffebe9,stroke:#cf222e,color:#1f2328
+```
+
+### Tasks
+
+| Task | Result | Tries | Agent time | Ran on |
+| --- | --- | ---: | ---: | --- |
+| delimited-format | merged · #1189 | 1 | 25m | opencode |
+| stacked-table | merged · #1190 | 1 | 25m | Claude Code |
+| label-value-column | merged · #1191 | 1 | 22m | opencode |
+| delimited-extension | merged · #1192 | 1 | 36m | Claude Code |
+| delimited-plugin | merged · #1196 | 1 | 8m | Claude Code |
+| **Total** | 5 done | 5 | 1h 58m |  |
+
+Agent time: the total length of the sessions' workflow runs.
+
+Claude Code runs `opus` at medium effort for tasks; Claude Code runs `opus` at high effort for replans and the retrospective session; opencode runs `deepseek-ai/DeepSeek-V4.1-Flash-1214` at high effort for tasks.
+
+### Manual tests
+
+- [ ] Run the plugin test prompt in `claude-code-plugin/README.md` in a terminal, and compare both code blocks with the expected text. In the `tsv` block, every column starts where it starts with the plugin off. (#1196)
+- [ ] On the manual test page, section 20: follow the tester's notes to apply a range expression from the sidebar. The pulse covers those fields alone, not the whole block. (#1192)
+- [ ] On a Google Finance quote page, a right-click on each column of key figures shows a table pillbox, and a press simplifies the column. (#1191)
+- [ ] On the Wikipedia page with the film franchises table, one table pillbox shows, and a press simplifies every franchise row, with a franchise collapsed and expanded. (#1190)
+
+## Session lines
+
+- [run delimited-format v1](https://github.com/ArieFisher/dynamic-rounding/actions/runs/50936383842), published: Sprint session in run mode: 92 turns, 23m, on `deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1214` at high effort.
+- [run stacked-table v1](https://github.com/ArieFisher/dynamic-rounding/actions/runs/50936386480), published: Sprint session in run mode: 54 turns, 24m, on `claude-opus-5-6` at medium effort.
+- [run label-value-column v1](https://github.com/ArieFisher/dynamic-rounding/actions/runs/50940926626), published: Sprint session in run mode: 110 turns, 21m, on `deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1214` at high effort.
+- [run delimited-extension v1](https://github.com/ArieFisher/dynamic-rounding/actions/runs/50944809024), published: Sprint session in run mode: 168 turns, 34m, on `claude-opus-5-6` at medium effort.
+- [run delimited-plugin v1](https://github.com/ArieFisher/dynamic-rounding/actions/runs/50950620278), published: Sprint session in run mode: 38 turns, 7m, on `claude-opus-5-6` at medium effort.
+
+## Improvements
+
+Read from the sprint dashboard, the run records, and each session's output folder. Every task merged on its first try, with no retry, conflict session, replan, or halt. No improvement below would have saved a try. The first could have saved agent time (estimate), and the other two save work after the sprint. The run records do not show how much time each review round took, so no saving is given in minutes.
+
+1. **Compare a new table shape with every existing rule that reads tables, in the plan.** In the two longest Claude Code sessions, the reviews found cases where the new shape met a rule the plan does not name.
+   - `stacked-table` ([run](https://github.com/ArieFisher/dynamic-rounding/actions/runs/50936386480), 25 minutes): the plan gives three conditions for a stacked table and mentions neither exclude rules nor accessibility artifacts. The independent reviewer showed that stacked month calendars would round their day numbers, so the session added a fourth condition. The reviewer also found two bugs and a pending table that stayed watched.
+   - `delimited-extension` ([run](https://github.com/ArieFisher/dynamic-rounding/actions/runs/50944809024), 36 minutes and 168 turns, the most in the sprint): the plan lists four page edits for the restore. The cleanup review and the independent reviewer then found more restore bugs, on blocks with colored values and on blocks the page edits while simplified. The plan also states that its prototype did not cover the range highlight, the sidebar, or the capture.
+
+   The change: when a task adds a table shape or a table kind, the sprint-plan skill has the plan list each existing rule that reads or writes a table, with the result for the new shape and an acceptance test where the two meet. The follow-up issue lists the rules.
+2. **Name the edges of an outside specification in the task file.** [#1118](https://github.com/ArieFisher/dynamic-rounding/issues/1118) already holds this change, and this sprint adds two cases. The plan's table of reader rules covers quotes, line ends, and blank lines in CSV, but not a space before an opening quote. On `main`, a `csv` block with the rows `A, "4,236,000"` and `B, "5,236,111"` now shows `B, "5,250,100"`, a wrong number ([#1194](https://github.com/ArieFisher/dynamic-rounding/issues/1194)). The plan also has the plugin read fenced code blocks, but does not say which of markdown's fence forms are in scope. A fence after a list marker is missed, and the markdown table after it stays as written ([#1195](https://github.com/ArieFisher/dynamic-rounding/issues/1195)). Both results come from a run of the plugin's code on `main`.
+3. **Give a run session the open follow-up issues.** `AGENTS.md` has a session search the open issues before it files one. A run session holds no GitHub credential, and the workflow writes `follow-up-issues.json` for a retrospective session alone. The `delimited-plugin` session ([run](https://github.com/ArieFisher/dynamic-rounding/actions/runs/50950620278)) wrote three follow-up issues and stated that it searched for no match. None of the three repeats an open follow-up issue, so the gap cost nothing this time. The change: the workflow writes the same file for a run session, and the sprint-session skill has the session read it before it writes a follow-up issue.
