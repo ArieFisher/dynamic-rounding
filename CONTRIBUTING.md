@@ -36,7 +36,7 @@ node js/doc-tests.js
 node chrome-extension/tests.js
 ```
 
-The test page check loads the extension in headless Chromium. For every table in a section, it checks the table pillbox at load and the result of a press against the section's `<input> -> <output>` comment. The header comment of `scripts/check-test-page.js` holds what the check needs and its limits.
+The test page check loads the extension in headless Chromium. For every table in a section, it checks the table pillbox at load (or after a right-click, when an HTML comment in the section has a line `right-click: <selector>` naming its tables) and the result of a press against the section's `<input> -> <output>` comment. The header comment of `scripts/check-test-page.js` holds what the check needs and its limits.
 
 ```bash
 node scripts/check-test-page.js <section number>

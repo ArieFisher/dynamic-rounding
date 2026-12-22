@@ -896,6 +896,38 @@
       font-weight: 600;
     }
 
+    .label-value-panel {
+      display: flex;
+      width: fit-content;
+      border-top: 1px solid var(--rule);
+      border-left: 1px solid var(--rule);
+      font-size: 0.875em;
+      line-height: 1.25;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .label-value-column {
+      display: flex;
+      flex-direction: column;
+      width: 220px;
+    }
+
+    .label-value-row {
+      display: flex;
+      justify-content: space-between;
+      gap: 16px;
+      box-sizing: border-box;
+      height: 32px;
+      padding: 6px 10px;
+      border-right: 1px solid var(--rule);
+      border-bottom: 1px solid var(--rule);
+      white-space: nowrap;
+    }
+
+    .label-value-value {
+      font-weight: 600;
+    }
+
     .dg--table-wrapper {
       display: flex;
       width: 460px;
@@ -2184,11 +2216,34 @@
       No table element, no ARIA role, no known vendor class. The load-time scan
       covers native tables and ARIA roots only, so this grid stays undiscovered
       until, on a right-click, the content script walks up from the clicked
-      cell: five or more repetitive children, consistent cell counts, a grid or
+      cell: four or more repetitive children, consistent cell counts, a grid or
       flex display, at least one cell the data test counts, and first cells
-      that line up make it a grid. The content script keeps climbing while the
-      parent also qualifies and takes the outermost match, so the table
-      pillbox lands on the whole grid, not the clicked row.
+      that line up (on a row-first grid, equal widths, or else rows that share
+      both edges with each row's last cell to the right of its first) make it
+      a grid. The content script keeps climbing while the parent also
+      qualifies and takes the outermost match, so the table pillbox lands on
+      the whole grid, not the clicked row.
+    -->
+    <!--
+      right-click: .plain-grid
+      64,120 -> 65,000
+      1,833 -> 2,000
+      62,287 -> 60,000
+      31,507 -> 30,000
+      402 -> 400
+      31,105 -> 30,000
+      18,266 -> 20,000
+      951 -> 950
+      17,315 -> 15,000
+      7,414 -> 7,500
+      1,208 -> 1,000
+      6,206 -> 6,000
+      2,893 -> 3,000
+      77 -> 75
+      2,816 -> 3,000
+      640 -> 650
+      12 -> 10
+      628 -> 650
     -->
     <div class="plain-grid">
       <div class="plain-row">
@@ -2617,8 +2672,8 @@
     <h2>18. Grid too small to qualify</h2>
     <details class="tester-notes">
       <summary>Tester's notes</summary>
-      <p>A grid of four rows, one short of the smallest grid the extension
-        reads.</p>
+      <p>A grid of three rows, its header row included. It is one short of
+        the smallest grid the extension reads.</p>
       <p class="expect">Expect: right-click any cell: no table pillbox appears.</p>
     </details>
     <div class="plain-grid">
@@ -2639,12 +2694,6 @@
         <span class="plain-cell">1,893</span>
         <span class="plain-cell">0.22</span>
         <span class="plain-cell">416</span>
-      </div>
-      <div class="plain-row">
-        <span class="plain-cell">Three</span>
-        <span class="plain-cell">644</span>
-        <span class="plain-cell">0.09</span>
-        <span class="plain-cell">58</span>
       </div>
     </div>
   </section>
@@ -6834,6 +6883,68 @@ TSLA,75,"248.09","18,606.75"
         });
       });
     </script>
+  </section>
+
+  <section>
+    <h2>51. A panel of label-and-value columns</h2>
+    <details class="tester-notes">
+      <summary>Tester's notes</summary>
+      <p>Three label-and-value columns side by side, with no table element and
+        no role. Each row holds a label at the left edge and a value at the
+        right edge; the labels differ in width, and every row of a column
+        shares both edges. One column holds four rows and the other two hold
+        five.</p>
+      <p class="expect">Expect: no table pillbox at load. Right-click any cell
+        in one column: a table pillbox appears on that column alone. After a
+        press on it, that column's values below the top row show the values
+        the <code>&lt;input&gt; -&gt; &lt;output&gt;</code> comment lists, and
+        its top value and labels stay as written. A failure shows no table
+        pillbox, a table pillbox on the whole panel, or a value changing in
+        another column.</p>
+    </details>
+    <!-- right-click: .label-value-column -->
+    <div class="label-value-panel">
+      <!--
+        2,481,905,300 -> 2,481,905,300
+        31.42 -> 30
+        0.84% -> 0.85%
+        18,204,115 -> 20,000,000
+      -->
+      <div class="label-value-column">
+        <div class="label-value-row"><span>Market cap</span><span class="label-value-value">2,481,905,300</span></div>
+        <div class="label-value-row"><span>P/E ratio</span><span class="label-value-value">31.42</span></div>
+        <div class="label-value-row"><span>Dividend yield</span><span class="label-value-value">0.84%</span></div>
+        <div class="label-value-row"><span>Average volume</span><span class="label-value-value">18,204,115</span></div>
+      </div>
+      <!--
+        6,412,880,000 -> 6,412,880,000
+        42.15% -> 43%
+        1,908,442,000 -> 2,000,000,000
+        7.18 -> 7.25
+        1.08 -> 1
+      -->
+      <div class="label-value-column">
+        <div class="label-value-row"><span>Revenue</span><span class="label-value-value">6,412,880,000</span></div>
+        <div class="label-value-row"><span>Gross margin</span><span class="label-value-value">42.15%</span></div>
+        <div class="label-value-row"><span>Net income</span><span class="label-value-value">1,908,442,000</span></div>
+        <div class="label-value-row"><span>EPS</span><span class="label-value-value">7.18</span></div>
+        <div class="label-value-row"><span>Beta</span><span class="label-value-value">1.08</span></div>
+      </div>
+      <!--
+        8,720,115,000 -> 8,720,115,000
+        2,310,440,000 -> 2,250,000,000
+        1,205,880,000 -> 1,250,000,000
+        142.36 -> 150
+        6.84 -> 6.75
+      -->
+      <div class="label-value-column">
+        <div class="label-value-row"><span>Assets</span><span class="label-value-value">8,720,115,000</span></div>
+        <div class="label-value-row"><span>Debt</span><span class="label-value-value">2,310,440,000</span></div>
+        <div class="label-value-row"><span>Cash</span><span class="label-value-value">1,205,880,000</span></div>
+        <div class="label-value-row"><span>Book value</span><span class="label-value-value">142.36</span></div>
+        <div class="label-value-row"><span>Price / book</span><span class="label-value-value">6.84</span></div>
+      </div>
+    </div>
   </section>
 
   <footer class="site-footer">DynamicRounding ·
