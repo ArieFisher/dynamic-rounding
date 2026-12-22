@@ -3103,6 +3103,7 @@ const GRID_ARIA_SELECTOR_TEXT = '[role="grid"], [role="table"]';
 //     that groups nothing reads no header row from its first row. The comment
 //     on readTableFingerprint holds the reason.
 //   - The row count stays out, for the reason that comment holds.
+//   - A stacked table and a table that is none never describe the same shape.
 //   - Two fingerprints describe the same shape when the column counts match
 //     and the header texts match element by element. Two readings that found
 //     no header row compare on the column count alone, and a reading that
@@ -3124,8 +3125,8 @@ const GRID_ARIA_SELECTOR_TEXT = '[role="grid"], [role="table"]';
     reading.columnCount, 3);
   eq('fingerprint reader: the reading carries the header row\'s cell texts',
     reading.headerTexts, ['Region', 'Q1', 'Q2']);
-  eq('fingerprint reader: the reading carries those two fields and no row count',
-    Object.keys(reading).sort(), ['columnCount', 'headerTexts']);
+  eq('fingerprint reader: the reading carries those three fields and no row count',
+    Object.keys(reading).sort(), ['columnCount', 'headerTexts', 'isStacked']);
 })();
 
 // A grid that groups no rows has a data row first. Its text describes the rows
@@ -3194,7 +3195,7 @@ const GRID_ARIA_SELECTOR_TEXT = '[role="grid"], [role="table"]';
       for (const header of ['col', 'row']) {
         eq(`header row (${label}, ${header} header cells): a first row of header cells alone ${groups ? 'carries the header texts' : 'carries the column count alone'}`,
           readTableFingerprint(draw(kind, grouped, headerRow(header, ['Region', 'Q1']))),
-          { columnCount: 2, headerTexts: groups ? ['Region', 'Q1'] : null });
+          { columnCount: 2, headerTexts: groups ? ['Region', 'Q1'] : null, isStacked: false });
         eq(`header row (${label}, ${header} header cells): new header texts at the same column count compare ${groups ? 'different' : 'the same'}`,
           sameTableFingerprint(
             readTableFingerprint(draw(kind, grouped, headerRow(header, ['Region', 'Q1']))),
@@ -3202,10 +3203,10 @@ const GRID_ARIA_SELECTOR_TEXT = '[role="grid"], [role="table"]';
       }
       eq(`header row (${label}): a first row holding a data cell beside a header cell carries the column count alone`,
         readTableFingerprint(draw(kind, grouped, [{ pieces: 'Region', header: 'col' }, 'Q1'])),
-        { columnCount: 2, headerTexts: null });
+        { columnCount: 2, headerTexts: null, isStacked: false });
       eq(`header row (${label}): a first row of data cells carries the column count alone`,
         readTableFingerprint(draw(kind, grouped, ['Region', 'Q1'])),
-        { columnCount: 2, headerTexts: null });
+        { columnCount: 2, headerTexts: null, isStacked: false });
       eq(`header row (${label}): new data texts in the first row at the same column count compare the same`,
         sameTableFingerprint(
           readTableFingerprint(draw(kind, grouped, ['Region', 'Q1'])),
@@ -3295,11 +3296,11 @@ const GRID_ARIA_SELECTOR_TEXT = '[role="grid"], [role="table"]';
   ])).table;
   for (const kind of ['native', 'grid']) {
     eq(`fingerprint reader (${kind}): a table with a header row, grouped body rows, and a total row carries the header row's texts`,
-      readTableFingerprint(draw(kind, true)), { columnCount: 2, headerTexts: ['Region', 'Q1'] });
+      readTableFingerprint(draw(kind, true)), { columnCount: 2, headerTexts: ['Region', 'Q1'], isStacked: false });
   }
   for (const kind of ['native', 'grid']) {
     eq(`fingerprint reader (${kind}): a table whose first row is a body row and whose total row is last carries no header texts`,
-      readTableFingerprint(draw(kind, false)), { columnCount: 2, headerTexts: null });
+      readTableFingerprint(draw(kind, false)), { columnCount: 2, headerTexts: null, isStacked: false });
   }
 })();
 
@@ -3328,15 +3329,15 @@ const GRID_ARIA_SELECTOR_TEXT = '[role="grid"], [role="table"]';
 // --- The comparison ---
 
 (function shapeFingerprint_theComparisonReadsColumnsAndHeaderTextsAlone() {
-  const base = { columnCount: 3, headerTexts: ['Region', 'Q1', 'Q2'] };
+  const base = { columnCount: 3, headerTexts: ['Region', 'Q1', 'Q2'], isStacked: false };
   eq('fingerprint comparison: two equal readings compare the same',
-    sameTableFingerprint(base, { columnCount: 3, headerTexts: ['Region', 'Q1', 'Q2'] }), true);
+    sameTableFingerprint(base, { columnCount: 3, headerTexts: ['Region', 'Q1', 'Q2'], isStacked: false }), true);
   eq('fingerprint comparison: a different column count compares different',
-    sameTableFingerprint(base, { columnCount: 4, headerTexts: ['Region', 'Q1', 'Q2'] }), false);
+    sameTableFingerprint(base, { columnCount: 4, headerTexts: ['Region', 'Q1', 'Q2'], isStacked: false }), false);
   eq('fingerprint comparison: one differing header text compares different',
-    sameTableFingerprint(base, { columnCount: 3, headerTexts: ['Region', 'Q1', 'Q3'] }), false);
+    sameTableFingerprint(base, { columnCount: 3, headerTexts: ['Region', 'Q1', 'Q3'], isStacked: false }), false);
   eq('fingerprint comparison: a shorter header list compares different',
-    sameTableFingerprint(base, { columnCount: 3, headerTexts: ['Region', 'Q1'] }), false);
+    sameTableFingerprint(base, { columnCount: 3, headerTexts: ['Region', 'Q1'], isStacked: false }), false);
   eq('fingerprint comparison: a missing reading compares different',
     sameTableFingerprint(base, null), false);
 })();
@@ -3344,15 +3345,15 @@ const GRID_ARIA_SELECTOR_TEXT = '[role="grid"], [role="table"]';
 // A table with no header row compares on the column count alone. A table that
 // gained or lost its header row compares different.
 (function shapeFingerprint_theComparisonReadsTwoHeaderlessReadingsOnTheColumnCount() {
-  const headerless = { columnCount: 3, headerTexts: null };
+  const headerless = { columnCount: 3, headerTexts: null, isStacked: false };
   eq('fingerprint comparison: two readings with no header row and one column count compare the same',
-    sameTableFingerprint(headerless, { columnCount: 3, headerTexts: null }), true);
+    sameTableFingerprint(headerless, { columnCount: 3, headerTexts: null, isStacked: false }), true);
   eq('fingerprint comparison: two readings with no header row and different column counts compare different',
-    sameTableFingerprint(headerless, { columnCount: 4, headerTexts: null }), false);
+    sameTableFingerprint(headerless, { columnCount: 4, headerTexts: null, isStacked: false }), false);
   eq('fingerprint comparison: a reading with a header row against one without compares different',
-    sameTableFingerprint(headerless, { columnCount: 3, headerTexts: ['Region', 'Q1', 'Q2'] }), false);
+    sameTableFingerprint(headerless, { columnCount: 3, headerTexts: ['Region', 'Q1', 'Q2'], isStacked: false }), false);
   eq('fingerprint comparison: that difference reads the same either way round',
-    sameTableFingerprint({ columnCount: 3, headerTexts: ['Region', 'Q1', 'Q2'] }, headerless), false);
+    sameTableFingerprint({ columnCount: 3, headerTexts: ['Region', 'Q1', 'Q2'], isStacked: false }, headerless), false);
 })();
 
 // The consequence on a groupless grid: a scroll changes the first row's text
@@ -5367,17 +5368,17 @@ function columnsAfterPass(boxes, patch, columns) {
     row(['Region', 'Q1'], 'columnheader'), row(['North', '2,345,678'], 'cell'), row(['South', '3,111,222'], 'cell'),
   ]);
   eq('shape fingerprint, unmarked rows whose first row holds column headers: the grid groups nothing, so it holds no header texts',
-    readTableFingerprint(rowFirst), { columnCount: 2, headerTexts: null });
+    readTableFingerprint(rowFirst), { columnCount: 2, headerTexts: null, isStacked: false });
   const { grid, columnEls } = drawColumnsOfItems([['Region', 'North', 'South'], ['Q1', '2,345,678', '3,111,222']],
     [{ top: 100, left: 0, width: 100, height: 40 }, { top: 100, left: 100, width: 100, height: 40 }]);
   columnEls.forEach((column) => column.children[0].setAttribute('role', 'columnheader'));
   eq('shape fingerprint, unmarked columns drawn side by side whose first items are column headers: the grid groups nothing, so it holds no header texts',
-    readTableFingerprint(grid), { columnCount: 2, headerTexts: null });
+    readTableFingerprint(grid), { columnCount: 2, headerTexts: null, isStacked: false });
   const headerCell = (text) => { const cell = rwEl('th', {}, [rwText(text)]); cell.colSpan = 1; cell.rowSpan = 1; return cell; };
   const sectionRow = (cells) => rwEl('tr', {}, cells);
   const sectionRows = [sectionRow(['Region', 'Q1'].map(headerCell)), sectionRow([rwEl('td', {}, [rwText('North')]), rwEl('td', {}, [rwText('2,345,678')])])];
   const section = rwEl('tbody', { role: 'grid' }, sectionRows);
   section.rows = sectionRows;
   eq('shape fingerprint, a tbody marked as a grid whose first row holds header cells: the grid groups nothing, so it holds no header texts',
-    readTableFingerprint(section), { columnCount: 2, headerTexts: null });
+    readTableFingerprint(section), { columnCount: 2, headerTexts: null, isStacked: false });
 })();

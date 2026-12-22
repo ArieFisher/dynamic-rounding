@@ -1198,8 +1198,8 @@ checkIndexDeclaresOnlyPackageObject('dr-capture', 'DR_CAPTURE');
   // the added-node pass share one function, and that function calls it.
   eq('nesting: the load-time scan calls the table scan',
     controllerSrc !== null && /scanTables\s*\(/.test(controllerSrc), true);
-  eq('nesting: the added-node pass passes each added element to the load-time scan function',
-    controllerSrc !== null && /scanAndRegisterTables\s*\(\s*node\s*\)/.test(controllerSrc), true);
+  eq('nesting: the added-node pass passes the added elements to the load-time scan function',
+    controllerSrc !== null && /scanAndRegisterTables\s*\(\s*scanRoots\b/.test(controllerSrc), true);
 })();
 
 // --- the living documents and the test page state the rule ---

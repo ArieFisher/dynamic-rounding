@@ -3087,6 +3087,7 @@ function rwEl(tagName, attrs, children) {
   }
   if (el.tagName === 'TR') {
     Object.defineProperty(el, 'cells', {
+      configurable: true,
       get() { return el.children.filter((c) => c.tagName === 'TD' || c.tagName === 'TH'); },
     });
   }
@@ -3117,8 +3118,8 @@ function rwPieces(spec) {
  * { pieces, header, colSpan, rowSpan, hidden, nested }: header 'col' draws a
  * <th> or the column-header role, 'row' a <th scope="row"> or the row-header
  * role; the spans draw the merge attributes of each kind; hidden draws a
- * hidden cell; nested, { sections, opts }, draws a table of the same kind
- * inside the cell, after its pieces.
+ * hidden cell; nested, { sections, opts, kind }, draws a table inside the
+ * cell, after its pieces, of the same kind unless `kind` names the other.
  *
  * Returns { table, sectionEls }: sectionEls holds each section's wrapper, or
  * the table itself for a section with none.
@@ -3143,7 +3144,7 @@ function rwDrawTable(kind, sections, opts) {
     }
     if (cell.hidden) attrs.hidden = '';
     const tag = isNative ? (cell.header ? 'th' : 'td') : 'div';
-    const nested = cell.nested ? [rwDrawTable(kind, cell.nested.sections, cell.nested.opts).table] : [];
+    const nested = cell.nested ? [rwDrawTable(cell.nested.kind || kind, cell.nested.sections, cell.nested.opts).table] : [];
     const el = rwEl(tag, attrs, rwPieces(cell.pieces).concat(nested));
     // A native cell answers its spans as properties: the value the drawn
     // cell gives, copied as written (a browser would clamp it), or 1 with none.
@@ -4052,4 +4053,94 @@ function lcPressRead(kind, values) {
     }
   });
   return read;
+}
+
+// =============================================================================
+// Stacked table fixtures: a minimized synthetic copy of a page that draws one
+// table as an outer table holding one inner table per group. Invented names and
+// values.
+// =============================================================================
+
+// The kinds of the outer table and its inner tables, in every combination.
+const ST_KINDS = [
+  { name: 'native tables in a native table', outer: 'native', inner: 'native' },
+  { name: 'grids in a grid', outer: 'grid', inner: 'grid' },
+  { name: 'grids in a native table', outer: 'native', inner: 'grid' },
+  { name: 'native tables in a grid', outer: 'grid', inner: 'native' },
+];
+
+const stInner = (rows) => [{ part: 'body', grouped: true, rows }];
+const stHeaderRow = (texts) => texts.map((pieces) => ({ pieces, header: 'col' }));
+const ST_HEADER = stInner([stHeaderRow(['Series', 'Films', 'Gross'])]);
+const stGroup = (name, count, gross, films) => stInner([[name, count, gross]]
+  .concat(films.map((cells) => ({ cells, hidden: true }))));
+const ST_GROUPS = [
+  stGroup('Tidewater', '14', '$4,318.72', [['Tidewater Rising', '1', '$1,207.35'], ['Low Tide', '2', '$3,111.37']]),
+  stGroup('Ember Road', '23', '$2,761', [['Ember Road', '1', '$912.40']]),
+  stGroup('Paper Moons', '12', '$1,834.16', [['Paper Moons', '1', '$1,834.16']]),
+  stGroup('Kestrel', '37', '$1,268', [['Kestrel', '1', '$655.90']]),
+];
+const ST_SERIES = [ST_HEADER].concat(ST_GROUPS);
+
+// One outer cell spec: the inner table alone, or beside `pieces`.
+function stCell(kinds, sections, pieces = []) {
+  return { pieces, nested: { kind: kinds.inner, sections, opts: { gridRole: 'table' } } };
+}
+
+// The page's outer table with one row per entry of `rows`, each a list of cell
+// specs, inside a body, with the inner tables in page order.
+function stDraw(kinds, rows) {
+  const { table: outer, sectionEls: [body] } = rwDrawTable(kinds.outer,
+    [{ part: 'body', grouped: true, rows }], { gridRole: 'table' });
+  return {
+    outer, body, page: afPage([outer]),
+    innerTables: () => afCandidates(outer),
+    // The page adds one outer row, and the table observer receives the record.
+    addRow(cells) {
+      const row = rwDrawTable(kinds.outer, [{ part: 'bare', rows: [cells] }]).table.children[0];
+      rwSetChildren(body, body.childNodes.concat([row]));
+      stObserve([{ type: 'childList', target: body, addedNodes: [row], removedNodes: [] }]);
+      return row;
+    },
+  };
+}
+
+// One outer row per inner table.
+function stStack(kinds, innerTables) {
+  return stDraw(kinds, innerTables.map((sections) => [stCell(kinds, sections)]));
+}
+
+function stObserve(records) {
+  afWithPageMocks(function () { tableObserver.callback(records); });
+}
+
+function stForget(page) {
+  afForget(page);
+  afCandidates(page).forEach(dropPendingTable);
+}
+
+// The table pillbox press on a table, as the view publishes it.
+function stPress(table) {
+  afWithPageMocks(function () { DR_BUS.publish('intent:toggleTable', { table }); });
+}
+
+// The text of every cell with no table in it, in page order.
+function stTexts(root) {
+  return root.querySelectorAll('td, th, [role="cell"], [role="columnheader"], [role="rowheader"]')
+    .filter((cell) => afCandidates(cell).length === 0).map((cell) => cell.textContent);
+}
+
+// How many times a run of `fn` asks a row of the page for its cells.
+function stCountRowReads(page, fn) {
+  let reads = 0;
+  for (const row of page.querySelectorAll('tr')) {
+    const cells = Object.getOwnPropertyDescriptor(row, 'cells').get;
+    Object.defineProperty(row, 'cells', { get() { reads++; return cells(); } });
+  }
+  for (const row of page.querySelectorAll('[role="row"]')) {
+    const query = row.querySelectorAll;
+    row.querySelectorAll = (selector) => { reads++; return query(selector); };
+  }
+  fn();
+  return reads;
 }

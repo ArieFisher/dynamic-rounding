@@ -293,7 +293,8 @@ Pointed to from: `docs/vocabulary.md`.
 ~~~text
 Read one table's shape fingerprint through the adapter: the column count
 (the widest row's cell count) and, where the table has a header row, that
-row's cell texts.
+row's cell texts. isStacked holds whether the table is a stacked table: a
+stack can gain a row that ends it and keep its column count.
 
 The row count stays out: a virtualized grid creates and destroys rows on
 every scroll, so with a row count the controller would read a scroll as a
@@ -306,7 +307,7 @@ the originals and returns undefined for a cell with none. A fingerprint
 read through it stays the same while the extension simplifies the table's
 header cells, so the extension's writes do not read as a page change.
 
-@returns {{columnCount: number, headerTexts: string[]|null}}
+@returns {{columnCount: number, headerTexts: string[]|null, isStacked: boolean}}
 ~~~
 
 ## `chrome-extension/toast-view.js`

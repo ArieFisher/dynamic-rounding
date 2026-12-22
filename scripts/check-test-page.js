@@ -133,12 +133,16 @@ function findPillbox({ id, tolerance }) {
   });
 }
 
-// Runs in the page.
+// Runs in the page. A native table whose every cell holds a table reads as the
+// cells of the tables inside it, as the extension reads a stacked table.
 function readCellTexts(id) {
   const table = document.querySelector('[data-page-check="' + id + '"]');
-  const cells = table.tagName === 'TABLE'
+  const GRID_CELLS = '[role="cell"], [role="gridcell"], [role="rowheader"], [role="columnheader"]';
+  const holdsTable = (cell) => cell.querySelector('table, [role="grid"], [role="table"]') !== null;
+  let cells = table.tagName === 'TABLE'
     ? [...table.rows].flatMap((row) => [...row.cells])
-    : [...table.querySelectorAll('[role="cell"], [role="gridcell"], [role="rowheader"], [role="columnheader"]')];
+    : [...table.querySelectorAll(GRID_CELLS)];
+  if (cells.every(holdsTable)) cells = [...table.querySelectorAll('td, th, ' + GRID_CELLS)].filter((cell) => !holdsTable(cell));
   return cells.map((cell) => cell.innerText.replace(/\s+/g, ' ').trim());
 }
 

@@ -122,7 +122,7 @@ const DR_MODEL = (function () {
         // The max magnitude the magnitude freeze holds. resetTable
         // (content.js) clears it to null.
         maxMagnitude: null,
-        // The shape fingerprint: { columnCount, headerTexts }, from
+        // The shape fingerprint: { columnCount, headerTexts, isStacked }, from
         // lib/dr-table's readTableFingerprint. The controller writes it once,
         // when it registers the table. An entry that a first write created
         // holds null, and the controller reads null as nothing to compare
