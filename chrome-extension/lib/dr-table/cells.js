@@ -77,7 +77,7 @@ function isHeaderCellEl(cellEl) {
  * text only where the cell holds no rendered read at all, as in the test suite.
  * getText returns the record's stored text for a cell with a record, else the
  * same read.
- * @returns {{getText(): string, getPieceLayout(): PieceLayout|null,
+ * @returns {{getText(): string, getPieceLayout(text?: string): PieceLayout|null,
  *            applyPatches(patches: object[], opts: {value: string}): number,
  *            restore(): void,
  *            getDisplayedText(): string, getRect(): DOMRect,
@@ -351,7 +351,8 @@ function mapOntoShownPieces(rendered, texts, shown) {
 /**
  * The patch writer: applies patches {index, numStr, newNum} to the text pieces
  * of a cell. `original` lists each piece's original text, and each index is a
- * position in the flat text they join to. A patch is skipped when no piece
+ * position in the flat text they join to. `pieces` lists the cell's live text
+ * pieces, for a caller that already holds them. A patch is skipped when no piece
  * holds its position or numStr is not at that position. With no patch landed,
  * or with a piece count that differs from `original`, nothing is written.
  * @returns {{landed: number, texts: string[]}} the landed count, and each
