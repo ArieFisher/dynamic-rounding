@@ -113,14 +113,13 @@ function firstCellsAlign(children, candidateRows, styleProbe) {
   const extents = sample.map(row => row.children[0] ? extentOf(row.children[0]) : -1)
                         .filter(extent => extent > 0);
   if (extents.length < 2) return true;
-  const firstExtent = extents[0];
-  const matchCount = extents.filter(extent => extent === firstExtent).length;
-  if (meetsAlignmentAgreement(matchCount, extents.length)) return true;
+  if (mostMatchFirst(extents)) return true;
   return !columnFirst && rowEdgesAlign(sample, styleProbe);
 }
 
-function meetsAlignmentAgreement(matchCount, total) {
-  return matchCount / total >= DR_DETECTION_SETTINGS.gridAlignmentAgreement;
+function mostMatchFirst(values) {
+  const matchCount = values.filter(value => value === values[0]).length;
+  return matchCount / values.length >= DR_DETECTION_SETTINGS.gridAlignmentAgreement;
 }
 
 /**
@@ -130,22 +129,16 @@ function meetsAlignmentAgreement(matchCount, total) {
  * @returns {boolean}
  */
 function rowEdgesAlign(sample, styleProbe) {
-  if (typeof styleProbe.getBox !== 'function' || sample.length === 0) return false;
-  let firstRow = null;
-  let matchCount = 0;
+  if (typeof styleProbe.getBox !== 'function') return false;
+  const edges = [];
   for (const row of sample) {
     const rowBox = styleProbe.getBox(row);
-    const first = row.children[0];
-    const last = row.children[row.children.length - 1];
-    const firstBox = first ? styleProbe.getBox(first) : null;
-    const lastBox = last ? styleProbe.getBox(last) : null;
+    const firstBox = styleProbe.getBox(row.children[0]);
+    const lastBox = styleProbe.getBox(row.children[row.children.length - 1]);
     if (!rowBox || !firstBox || !lastBox || !(lastBox.left > firstBox.left)) return false;
-    const left = rowBox.left;
-    const right = left + rowBox.width;
-    if (firstRow === null) firstRow = { left, right };
-    if (left === firstRow.left && right === firstRow.right) matchCount++;
+    edges.push(`${rowBox.left} ${rowBox.left + rowBox.width}`);
   }
-  return meetsAlignmentAgreement(matchCount, sample.length);
+  return mostMatchFirst(edges);
 }
 
 /**
