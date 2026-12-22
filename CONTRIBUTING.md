@@ -96,7 +96,7 @@ Before it reads any change, the script tests its pattern list and exits 2 when t
 
 `Repo hygiene` runs three sprint checks on every pull request. Each exits 0 when it passes, 1 when it fails, and 2 when it cannot run.
 
-- The sprint plan check, `node scripts/sprint-plan.js --range origin/main HEAD`, validates every sprint folder the pull request changes. The header comment of `scripts/sprint-plan.js` holds the format and the rules.
+- The sprint plan check, `node scripts/sprint-plan.js --range origin/main HEAD`, validates every sprint folder the pull request changes. The header comment of `scripts/sprint-plan.js` holds the format and the rules. `Repo hygiene` also passes the pull request's number, and the check then requires each new folder's name to start with it.
 - The plan version check, `node scripts/sprint-plan.js --branch <branch> origin/main`, fails a task branch built from a plan version the task file on `main` no longer carries.
 - The one-active-sprint check, `node scripts/sprint-controller.js --new-sprint origin/main HEAD`, fails a pull request that adds a sprint folder while another sprint is active. It reads GitHub, so it needs `GH_TOKEN` and `GITHUB_REPOSITORY` set.
 

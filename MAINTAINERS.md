@@ -67,7 +67,7 @@ The repository carries tags through `js-v0.2.4`, `py-v0.1.2`, and `v0.1.0`. Rele
 
 ## Sprints
 
-The [design](docs/sprint-plans/autonomous-sprints.md) holds the reasoning for sprints, and the header comment of `scripts/sprint-controller.js` holds the state each pass of the sprint controller reads, which determines what the pass does.
+The [design](docs/sprint-plans/0929-autonomous-sprints.md) holds the reasoning for sprints, and the header comment of `scripts/sprint-controller.js` holds the state each pass of the sprint controller reads, which determines what the pass does.
 
 - **Start:** Merge a pull request that adds a sprint folder, written with the sprint-plan skill.
 - **Watch:** Read the sprint dashboard, the `Sprint: <slug>` issue, which shows each task's state, its tries, and the agents that ran them. For each sprint session that publishes to a pull request, the sprint session workflow adds a comment there with the session's turns, its duration, and the models and effort it ran on. The `Sprint dashboard history` workflow commits each version of the dashboard's text to the dashboard history, so the sprint can be replayed after it ends.

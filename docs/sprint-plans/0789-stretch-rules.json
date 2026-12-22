@@ -2,7 +2,7 @@
   "title": "Each value in a cell takes its own rule",
   "base_branch": "main",
   "created": "2026-11-25",
-  "source_markdown": "docs/sprint-plans/stretch-rules.md",
+  "source_markdown": "docs/sprint-plans/0789-stretch-rules.md",
   "repo_conventions": {
     "version_files": [
       {"path": "chrome-extension/manifest.json", "format": "semver in `version` key"},

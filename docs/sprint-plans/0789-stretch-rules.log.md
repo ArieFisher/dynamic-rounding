@@ -1,7 +1,7 @@
 # Sprint Stack Run Log: Each value in a cell takes its own rule
 
-Plan: docs/sprint-plans/stretch-rules.md
-JSON: docs/sprint-plans/stretch-rules.json
+Plan: docs/sprint-plans/0789-stretch-rules.md
+JSON: docs/sprint-plans/0789-stretch-rules.json
 Base branch: main
 
 ## Run 1 — 2026-11-25 12:14 to 2026-11-25 13:05 (wave 1)
@@ -17,7 +17,7 @@ Before the sprint, the line references and the "today" results for sprint 1 were
 
 ### Waiting (after-merge only)
 - **stretch-list** — waits on **date-placement**, PR #790 open
-  - To continue: merge the PR, then re-run `/sprint-stack docs/sprint-plans/stretch-rules.json`
+  - To continue: merge the PR, then re-run `/sprint-stack docs/sprint-plans/0789-stretch-rules.json`
 - **mixed-cell-stretches** — waits on **stretch-list**
 
 ## Run 2 — 2026-11-25 13:05 to 2026-11-25 13:55 (wave 2)
@@ -35,7 +35,7 @@ Before the sprint, sprint 2's line references and reader list were checked again
 
 ### Waiting (after-merge only)
 - **mixed-cell-stretches** — waits on **stretch-list**, PR #793 open
-  - To continue: merge the PR, then re-run `/sprint-stack docs/sprint-plans/stretch-rules.json`
+  - To continue: merge the PR, then re-run `/sprint-stack docs/sprint-plans/0789-stretch-rules.json`
 
 ## Run 3 — 2026-11-25 15:12 to 2026-11-25 17:45 (wave 3)
 

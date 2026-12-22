@@ -58,7 +58,7 @@ jobs:
   session:
     runs-on: ubuntu-latest
     environment: sprint-session
-    # The guardrail table in `docs/sprint-plans/autonomous-sprints.md` holds
+    # The guardrail table in `docs/sprint-plans/0929-autonomous-sprints.md` holds
     # the reason for 60 minutes.
     timeout-minutes: 60
     env:

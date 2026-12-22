@@ -153,16 +153,16 @@ flowchart TD
 
 ```mermaid
 flowchart TD
-  t_canon_docs["<a style='text-decoration:underline' href='https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/issue-sweep/tasks/canon-docs.md'>canon-docs</a><br/>merged · #1101"]
-  t_capture_lens_metrics["<a style='text-decoration:underline' href='https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/issue-sweep/tasks/capture-lens-metrics.md'>capture-lens-metrics</a><br/>merged · #1111"]
-  t_menu_data_tables_only["<a style='text-decoration:underline' href='https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/issue-sweep/tasks/menu-data-tables-only.md'>menu-data-tables-only</a><br/>merged · #1107"]
-  t_plugin_markdown_ranges["<a style='text-decoration:underline' href='https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/issue-sweep/tasks/plugin-markdown-ranges.md'>plugin-markdown-ranges</a><br/>merged · #1113"]
-  t_preview_after_reapply["<a style='text-decoration:underline' href='https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/issue-sweep/tasks/preview-after-reapply.md'>preview-after-reapply</a><br/>merged · #1105"]
-  t_python_rounding_parity["<a style='text-decoration:underline' href='https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/issue-sweep/tasks/python-rounding-parity.md'>python-rounding-parity</a><br/>merged · #1106"]
-  t_seed_without_nulls["<a style='text-decoration:underline' href='https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/issue-sweep/tasks/seed-without-nulls.md'>seed-without-nulls</a><br/>merged · #1102"]
-  t_table_pillbox_observer["<a style='text-decoration:underline' href='https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/issue-sweep/tasks/table-pillbox-observer.md'>table-pillbox-observer</a><br/>merged · #1109"]
-  t_test_helper_fold["<a style='text-decoration:underline' href='https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/issue-sweep/tasks/test-helper-fold.md'>test-helper-fold</a><br/>merged · #1103"]
-  t_unhidden_rescan["<a style='text-decoration:underline' href='https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/issue-sweep/tasks/unhidden-rescan.md'>unhidden-rescan</a><br/>merged · #1112"]
+  t_canon_docs["<a style='text-decoration:underline' href='https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/1080-issue-sweep/tasks/canon-docs.md'>canon-docs</a><br/>merged · #1101"]
+  t_capture_lens_metrics["<a style='text-decoration:underline' href='https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/1080-issue-sweep/tasks/capture-lens-metrics.md'>capture-lens-metrics</a><br/>merged · #1111"]
+  t_menu_data_tables_only["<a style='text-decoration:underline' href='https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/1080-issue-sweep/tasks/menu-data-tables-only.md'>menu-data-tables-only</a><br/>merged · #1107"]
+  t_plugin_markdown_ranges["<a style='text-decoration:underline' href='https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/1080-issue-sweep/tasks/plugin-markdown-ranges.md'>plugin-markdown-ranges</a><br/>merged · #1113"]
+  t_preview_after_reapply["<a style='text-decoration:underline' href='https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/1080-issue-sweep/tasks/preview-after-reapply.md'>preview-after-reapply</a><br/>merged · #1105"]
+  t_python_rounding_parity["<a style='text-decoration:underline' href='https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/1080-issue-sweep/tasks/python-rounding-parity.md'>python-rounding-parity</a><br/>merged · #1106"]
+  t_seed_without_nulls["<a style='text-decoration:underline' href='https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/1080-issue-sweep/tasks/seed-without-nulls.md'>seed-without-nulls</a><br/>merged · #1102"]
+  t_table_pillbox_observer["<a style='text-decoration:underline' href='https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/1080-issue-sweep/tasks/table-pillbox-observer.md'>table-pillbox-observer</a><br/>merged · #1109"]
+  t_test_helper_fold["<a style='text-decoration:underline' href='https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/1080-issue-sweep/tasks/test-helper-fold.md'>test-helper-fold</a><br/>merged · #1103"]
+  t_unhidden_rescan["<a style='text-decoration:underline' href='https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/1080-issue-sweep/tasks/unhidden-rescan.md'>unhidden-rescan</a><br/>merged · #1112"]
   t_seed_without_nulls --> t_capture_lens_metrics
   t_test_helper_fold --> t_menu_data_tables_only
   t_test_helper_fold --> t_preview_after_reapply

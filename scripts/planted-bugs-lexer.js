@@ -3,7 +3,7 @@
  * The lexer and the planted bug table of scripts/planted-bugs.js. plantBugs
  * lexes the text of a product file and lists each planted bug that the
  * table's changes produce in that text.
- * docs/sprint-plans/test-dedup.md, section 3.2 and the Decisions Log entry on
+ * docs/sprint-plans/0829-test-dedup.md, section 3.2 and the Decisions Log entry on
  * patterns, holds the design.
  * Node standard library only.
  */

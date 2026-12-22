@@ -6,7 +6,7 @@ plan_version: 1
 
 ## Intent
 
-Finish the work of the capture-submit plan, `docs/sprint-plans/capture-submit.md`, which this sprint supersedes for the tasks not yet built. That plan's sprints `placement-record` and `menu-submit` merged in ArieFisher/dynamic-rounding#909 and ArieFisher/dynamic-rounding#917. This sprint builds the two that remain, and the spot timing step that one of them needs:
+Finish the work of the capture-submit plan, `docs/sprint-plans/0905-capture-submit.md`, which this sprint supersedes for the tasks not yet built. That plan's sprints `placement-record` and `menu-submit` merged in ArieFisher/dynamic-rounding#909 and ArieFisher/dynamic-rounding#917. This sprint builds the two that remain, and the spot timing step that one of them needs:
 
 - **Placement checks:** at feedback mode 2, a table pillbox the view drew in the wrong place, drew under another element, hid on a visible spot, or left behind, starts a redacted capture with no gesture.
 - **Redacted seed:** a redacted capture holds the subject's markup, rebuilt from an allowlist with every text redacted, so a synthetic regression fixture can be built from it.

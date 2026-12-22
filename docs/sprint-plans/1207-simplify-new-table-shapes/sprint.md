@@ -36,7 +36,7 @@ The four conditions under "Test a plan for simplicity before it is final" in `AG
 
 - **Product code first, in its own commits.** The existing suites pass on those commits with no test edit but a rename.
 - **Test code second, in its own commits.** A test cleanup may move cases into one case table or a shared helper. Each input and its expected result stay, unless another assertion repeats both exactly.
-- **A finding that needs a decision becomes a follow-up issue.** Examples are a visible change, a changed result, or a departure from `docs/design.md`. Search `docs/sprint-plans/new-table-shapes/sprint.md` first: a choice recorded there is settled and gets no issue.
+- **A finding that needs a decision becomes a follow-up issue.** Examples are a visible change, a changed result, or a departure from `docs/design.md`. Search `docs/sprint-plans/1186-new-table-shapes/sprint.md` first: a choice recorded there is settled and gets no issue.
 - **A comment that holds a reason stays,** unless the code no longer needs the reason.
 
 A task whose `/simplify` run leaves nothing to change ends with a no-change result.
@@ -92,9 +92,9 @@ flowchart TD
 
 ```mermaid
 flowchart TD
-  t_delimited_extension["<a style='text-decoration:underline' href='https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/simplify-new-table-shapes/tasks/delimited-extension.md'>delimited-extension</a><br/>merged · #1210"]
-  t_delimited_plugin["<a style='text-decoration:underline' href='https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/simplify-new-table-shapes/tasks/delimited-plugin.md'>delimited-plugin</a><br/>merged · #1213"]
-  t_label_value_column["<a style='text-decoration:underline' href='https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/simplify-new-table-shapes/tasks/label-value-column.md'>label-value-column</a><br/>merged · #1209"]
+  t_delimited_extension["<a style='text-decoration:underline' href='https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/1207-simplify-new-table-shapes/tasks/delimited-extension.md'>delimited-extension</a><br/>merged · #1210"]
+  t_delimited_plugin["<a style='text-decoration:underline' href='https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/1207-simplify-new-table-shapes/tasks/delimited-plugin.md'>delimited-plugin</a><br/>merged · #1213"]
+  t_label_value_column["<a style='text-decoration:underline' href='https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/1207-simplify-new-table-shapes/tasks/label-value-column.md'>label-value-column</a><br/>merged · #1209"]
   t_label_value_column --> t_delimited_extension
   t_delimited_extension --> t_delimited_plugin
   classDef done fill:#dafbe1,stroke:#1a7f37,color:#1f2328

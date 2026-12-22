@@ -4,7 +4,7 @@
  * The sprint controller reads the active sprint's state from git and GitHub
  * and acts on it. It holds no model and stores no state: each pass reads the
  * whole state again, so a pass that GitHub drops from its queue loses nothing.
- * docs/sprint-plans/autonomous-sprints.md holds the design; sprint-plan.js
+ * docs/sprint-plans/0929-autonomous-sprints.md holds the design; sprint-plan.js
  * defines the sprint folder format and the branch names.
  *
  * State, derived on each pass:
@@ -219,7 +219,7 @@ function agentTableLines(mode, agent) {
   return [`LLM=${row.llm}`, `PROVIDER=${row.provider}`, `EFFORT=${row.effort}`, `MAX_TURNS=${TURN_CAP}`];
 }
 
-// The guardrail table in `docs/sprint-plans/autonomous-sprints.md` holds the
+// The guardrail table in `docs/sprint-plans/0929-autonomous-sprints.md` holds the
 // reason for each value but tries, resumes, and stalled. TURN_CAP holds the
 // turn cap, and the session workflow the session wall time.
 // tries, 2: a task whose two sessions at one plan version leave it unmerged

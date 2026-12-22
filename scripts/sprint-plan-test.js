@@ -298,12 +298,18 @@ try {
   // main moves after the replan branches start, so the merge base differs
   // from main's tip.
   commitOn('main', 'main', { [`${S}sprint.md`]: sprint(2), [`${S}tasks/a.md`]: task('a', { plan_version: 2 }, OTHER_BODY) });
+  commitOn('numbered', 'main', { 'docs/sprint-plans/0945-n/sprint.md': sprint(), 'docs/sprint-plans/0945-n/tasks/a.md': task('a') });
   commitOn('bad-slug', 'main', { 'docs/sprint-plans/Bad.Slug/sprint.md': sprint(), 'docs/sprint-plans/Bad.Slug/tasks/a.md': task('a') });
 
   const EXIT_CASES = [
     ['valid new sprint folder: exit 0', dir, ['--range', 'main', 'valid'], 0],
     ['invalid sprint folder: exit 1', dir, ['--range', 'main', 'invalid'], 1],
     ['sprint folder name not kebab-case: exit 1', dir, ['--range', 'main', 'bad-slug'], 1],
+    ['new folder 0945-n, pull request 945: exit 0', dir, ['--range', 'main', 'numbered', '945'], 0],
+    ['new folder 0945-n, pull request 1945: exit 1', dir, ['--range', 'main', 'numbered', '1945'], 1],
+    ['new folder with no number, pull request 945: exit 1', dir, ['--range', 'root', 'valid', '945'], 1],
+    ['replan of a folder with no number, pull request 945: exit 0', dir, ['--range', 'main', 'replan-ok', '945'], 0],
+    ['pull request number not an integer: exit 2', dir, ['--range', 'main', 'numbered', 'x'], 2],
     ['change outside any sprint folder: exit 0', dir, ['--range', 'main', 'flat'], 0],
     ['stray file with a non-ASCII name: exit 1', dir, ['--range', 'valid', 'stray-non-ascii'], 1],
     ['replan raising the version from the merge base while main moved on: exit 0', dir, ['--range', 'main', 'replan-ok'], 0],

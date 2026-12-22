@@ -2,7 +2,7 @@
   "title": "Trim the extension tests without weakening them",
   "base_branch": "main",
   "created": "2026-11-27",
-  "source_markdown": "docs/sprint-plans/test-dedup.md",
+  "source_markdown": "docs/sprint-plans/0829-test-dedup.md",
   "repo_conventions": {
     "version_files": [
       {

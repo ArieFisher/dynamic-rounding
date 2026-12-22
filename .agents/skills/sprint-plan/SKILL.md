@@ -1,6 +1,6 @@
 ---
 name: sprint-plan
-version: 7
+version: 8
 description: Plan a body of work as a sprint folder, one file per task, for sessions that run each task unattended on its own branch and pull request. Use when the user wants to break work into tasks, design before implementing, or plan a sprint. Triggers on phrases like "plan how to build X", "what order should we ship these in", "plan some work".
 ---
 
@@ -33,8 +33,12 @@ The person can ask for an agent for the whole sprint, for one kind of task, or f
 
 ## Delivery
 
-1. Write the folder at `docs/sprint-plans/<slug>/`.
+The folder's name starts with the plan's pull request number, which exists only once the pull request opens, so the folder takes its number last. `<name>` below is the kebab-case name with no number.
+
+1. Write the folder at `docs/sprint-plans/<name>/`.
 2. Commit, then run `node scripts/sprint-plan.js --range origin/main HEAD` and fix every error it prints.
-3. Push the branch `plan/<slug>` and open a pull request to `main`, as "GitHub access model" in `AGENTS.md` describes.
+3. Push the branch `plan/<name>` and open a pull request to `main`, as "GitHub access model" in `AGENTS.md` describes. `Repo hygiene` fails on this push, because the folder has no number yet.
+4. Rename the folder to `<number>-<name>`, with the pull request's number padded to four digits, as in `0945-capture-submit-rest`. Change each path to the folder that the plan holds.
+5. Commit, run `node scripts/sprint-plan.js --range origin/main HEAD <number>`, fix every error it prints, and push.
 
 The person approves the plan by merging the pull request. The sprint controller then opens the sprint dashboard, an issue that shows each task's state on the dependency graph.

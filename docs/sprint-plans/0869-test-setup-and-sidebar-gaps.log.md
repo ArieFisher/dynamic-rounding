@@ -1,7 +1,7 @@
 # Sprint Stack Run Log: One fake page for the pillbox tests, and the sidebar's test gaps
 
-Plan: docs/sprint-plans/test-setup-and-sidebar-gaps.md
-JSON: docs/sprint-plans/test-setup-and-sidebar-gaps.json
+Plan: docs/sprint-plans/0869-test-setup-and-sidebar-gaps.md
+JSON: docs/sprint-plans/0869-test-setup-and-sidebar-gaps.json
 Base branch: main
 
 ## Run 1 — 2026-12-01
