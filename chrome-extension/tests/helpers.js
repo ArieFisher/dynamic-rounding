@@ -3531,7 +3531,7 @@ function makeNoBoxRect() {
 // pieces, the way a page element's textContent does after a write.
 function makeBoxedNode(className, childNodes, rect) {
   const node = makeDgNode('DIV', className, null, childNodes);
-  node.getBoundingClientRect = () => rect;
+  giveBox(node, rect);
   node.offsetWidth = rect.width;
   const text = () => gridCellTextPieces(node).map((piece) => piece.nodeValue).join('');
   Object.defineProperty(node, 'textContent', { get: text, set() {}, configurable: true });
@@ -3634,6 +3634,13 @@ function makeRowFirstGrid(rows, opts = {}) {
   return { gridEl, rowEls, cellAt: (r, c) => rowEls[r].children[c] };
 }
 
+// Put a drawn element straight under the fake page's body, where the walk up
+// from a right-click ends.
+function attachToBody(el) {
+  el.parentElement = global.document.body;
+  el.parentNode = global.document.body;
+}
+
 const LABEL_VALUE_WIDTH = 220;
 const LABEL_VALUE_TOP = 100;
 const LABEL_VALUE_ROW_HEIGHT = 32;
@@ -3643,30 +3650,27 @@ const LABEL_VALUE_ROW_HEIGHT = 32;
  * at the left edge and a value at the right edge. `rows` is a list of
  * [label, value] pairs. Every row shares the column's left and right edges,
  * and the label cells differ in width unless opts.labelWidths gives them.
- * opts.left, opts.top, and opts.width place the column and size it.
+ * opts.left places the column.
  */
 function makeLabelValueColumn(rows, opts = {}) {
   const left = opts.left === undefined ? 0 : opts.left;
-  const top = opts.top === undefined ? LABEL_VALUE_TOP : opts.top;
-  const width = opts.width === undefined ? LABEL_VALUE_WIDTH : opts.width;
-  const rowHeight = LABEL_VALUE_ROW_HEIGHT;
   const rowEls = rows.map(([label, value], r) => {
-    const rowTop = top + r * rowHeight;
+    const rowTop = LABEL_VALUE_TOP + r * LABEL_VALUE_ROW_HEIGHT;
     const labelWidth = opts.labelWidths ? opts.labelWidths[r] : 40 + (r % 4) * 20;
     const cells = [
       makeBoxedNode('label-value-label', [makeTextNode(label)],
-        makeBoxRect(rowTop, left, labelWidth, rowHeight)),
+        makeBoxRect(rowTop, left, labelWidth, LABEL_VALUE_ROW_HEIGHT)),
       makeBoxedNode('label-value-value', [makeTextNode(value)],
-        makeBoxRect(rowTop, left + width - 80, 80, rowHeight)),
+        makeBoxRect(rowTop, left + LABEL_VALUE_WIDTH - 80, 80, LABEL_VALUE_ROW_HEIGHT)),
     ];
     cells.forEach((cell) => { cell._display = 'block'; });
     const row = makeBoxedNode('label-value-row', [cells[0], makeTextNode(' '), cells[1]],
-      makeBoxRect(rowTop, left, width, rowHeight));
+      makeBoxRect(rowTop, left, LABEL_VALUE_WIDTH, LABEL_VALUE_ROW_HEIGHT));
     row._display = 'flex';
     return row;
   });
   const column = makeBoxedNode('label-value-column', rowEls,
-    makeBoxRect(top, left, width, rowHeight * rows.length));
+    makeBoxRect(LABEL_VALUE_TOP, left, LABEL_VALUE_WIDTH, LABEL_VALUE_ROW_HEIGHT * rows.length));
   column._display = 'flex';
   return { column, rowEls, cellAt: (r, c) => rowEls[r].children[c] };
 }
@@ -3675,15 +3679,12 @@ function makeLabelValueColumn(rows, opts = {}) {
  * Draw a group of label-and-value columns side by side. `columnsRows` is one
  * list of [label, value] rows per column.
  */
-function makeLabelValueGroup(columnsRows, opts = {}) {
-  const width = opts.width === undefined ? LABEL_VALUE_WIDTH : opts.width;
-  const top = opts.top === undefined ? LABEL_VALUE_TOP : opts.top;
-  const columns = columnsRows.map((rows, c) =>
-    makeLabelValueColumn(rows, Object.assign({}, opts, { left: c * width, top })));
+function makeLabelValueGroup(columnsRows) {
+  const columns = columnsRows.map((rows, c) => makeLabelValueColumn(rows, { left: c * LABEL_VALUE_WIDTH }));
   const tallest = Math.max(...columns.map(({ column }) =>
-    column.getBoundingClientRect().bottom - top));
+    column.getBoundingClientRect().bottom - LABEL_VALUE_TOP));
   const group = makeBoxedNode('label-value-group', columns.map(({ column }) => column),
-    makeBoxRect(top, 0, width * columns.length, tallest));
+    makeBoxRect(LABEL_VALUE_TOP, 0, LABEL_VALUE_WIDTH * columns.length, tallest));
   group._display = 'flex';
   return {
     group, columns,

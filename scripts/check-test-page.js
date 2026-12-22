@@ -57,8 +57,7 @@ const PILLBOX_WAIT_MS = 5000;
 const PILLBOX_CORNER_TOLERANCE_PX = 20;
 // The content script writes the on/off value and simplifies the table in one
 // synchronous call after a press, so once the table pillbox shows on, the
-// cells hold the simplified text. At the cap the toggle check fails for that
-// table.
+// cells hold the simplified text. At the cap the check fails for that table.
 const PRESS_WAIT_MS = 5000;
 // The table pillbox view places a table pillbox 150 ms after it creates it,
 // so a short wait lets a table the load-time scan registers show before a
@@ -122,7 +121,6 @@ function readSection(number) {
     }
     if (pairs.length > 0) comments.push({ node: walker.currentNode, pairs });
   }
-  const rightClick = rightClickSelector !== null;
   const selector = rightClickSelector || TABLE_SELECTOR;
   const tables = [...section.querySelectorAll(selector)]
     .filter((t) => !t.parentElement.closest(selector));
@@ -141,7 +139,7 @@ function readSection(number) {
     tables: tables.map((t, i) => ({
       id: number + '-' + i,
       kind: { TABLE: 'native table', PRE: 'delimited block' }[t.tagName] || 'grid',
-      rightClick,
+      rightClick: rightClickSelector !== null,
       expected: expectedFor(t),
     })),
   };
@@ -166,17 +164,16 @@ function findPillbox({ id, tolerance }) {
 // Runs in the page. A table's cell texts in document order: a native table's
 // cells, a marked grid's role cells, or an unmarked grid's row children. A
 // native table whose every cell holds a table reads as the cells of the tables
-// inside it, as the extension reads a stacked table. With markTarget, the
-// first cell is marked as the table's right-click target, and null means the
-// table holds no cell. A delimited block's texts are its fields, and the block
-// itself is the right-click target.
-function readCellTexts({ id, markTarget }) {
+// inside it, as the extension reads a stacked table. A delimited block's texts
+// are its fields. The read marks the table's right-click target: its first
+// cell, or the delimited block itself.
+function readCellTexts(id) {
   const table = document.querySelector('[data-page-check="' + id + '"]');
   if (table.tagName === 'PRE') {
     const text = table.innerText;
     const read = readDelimitedText(text);
-    if (!read) return markTarget ? null : [];
-    if (markTarget) table.setAttribute('data-page-check-target', id);
+    if (!read) return [];
+    table.setAttribute('data-page-check-target', id);
     return read.rows.flat().map((field) => text.slice(field.start, field.end).trim());
   }
   const GRID_CELLS = '[role="cell"], [role="gridcell"], [role="rowheader"], [role="columnheader"]';
@@ -191,44 +188,35 @@ function readCellTexts({ id, markTarget }) {
   if (cells.length > 0 && cells.every(holdsTable)) {
     cells = [...table.querySelectorAll('td, th, ' + GRID_CELLS)].filter((cell) => !holdsTable(cell));
   }
-  if (markTarget) {
-    if (cells.length === 0) return null;
-    cells[0].setAttribute('data-page-check-target', id);
-  }
+  cells[0]?.setAttribute('data-page-check-target', id);
   return cells.map((cell) => cell.innerText.replace(/\s+/g, ' ').trim());
-}
-
-async function waitForPillbox(page, id) {
-  return page.waitForFunction(findPillbox, { id, tolerance: PILLBOX_CORNER_TOLERANCE_PX },
-    { timeout: PILLBOX_WAIT_MS })
-    .then(async (handle) => (await handle.jsonValue())?.index ?? -1, () => -1);
 }
 
 async function checkTable(page, table, expected) {
   const failures = [];
   await page.locator('[data-page-check="' + table.id + '"]').scrollIntoViewIfNeeded();
-  let before;
+  const pillboxQuery = { id: table.id, tolerance: PILLBOX_CORNER_TOLERANCE_PX };
   if (table.rightClick) {
     await page.waitForTimeout(RIGHT_CLICK_SETTLE_MS);
-    const atLoad = await page.evaluate(findPillbox, { id: table.id, tolerance: PILLBOX_CORNER_TOLERANCE_PX });
-    if (atLoad) {
+    if (await page.evaluate(findPillbox, pillboxQuery)) {
       failures.push('a table pillbox shows at its top-right corner before the right-click');
       return failures;
     }
-    before = await page.evaluate(readCellTexts, { id: table.id, markTarget: true });
-    if (before === null) {
+    const texts = await page.evaluate(readCellTexts, table.id);
+    if (texts.length === 0) {
       failures.push('no cell to right-click');
       return failures;
     }
     await page.locator('[data-page-check-target="' + table.id + '"]').click({ button: 'right' });
   }
-  const found = await waitForPillbox(page, table.id);
+  const found = await page.waitForFunction(findPillbox, pillboxQuery, { timeout: PILLBOX_WAIT_MS })
+    .then(async (handle) => (await handle.jsonValue()).index, () => -1);
   if (found < 0) {
     failures.push('no table pillbox at its top-right corner after ' +
       (table.rightClick ? 'a right-click and ' : '') + PILLBOX_WAIT_MS + ' ms');
     return failures;
   }
-  if (!table.rightClick) before = await page.evaluate(readCellTexts, { id: table.id, markTarget: false });
+  const before = await page.evaluate(readCellTexts, table.id);
 
   const pillbox = page.locator('.dr-ext-table-pillbox').nth(found);
   await pillbox.click();
@@ -239,7 +227,7 @@ async function checkTable(page, table, expected) {
     failures.push('the table pillbox did not show on within ' + PRESS_WAIT_MS + ' ms of a press');
     return failures;
   }
-  const after = await page.evaluate(readCellTexts, { id: table.id, markTarget: false });
+  const after = await page.evaluate(readCellTexts, table.id);
 
   for (const { input, output } of expected) {
     const indexes = before.map((text, i) => (text === input ? i : -1)).filter((i) => i >= 0);
