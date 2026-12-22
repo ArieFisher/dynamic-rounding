@@ -437,15 +437,17 @@ function restoreTextPieces(cell, storedPieces) {
  * whole table: a value the page wrote as "1000" often equals another value's
  * written text, and a pairing by text would put that value's original in its
  * place. So each live piece pairs with the stored piece of the same text node.
- * Text nodes the page made after the write pair by position, and only when the
- * block starts with every stored piece's written text, in order: the page then
- * copied the text the extension wrote, as innerHTML += does.
+ * Text nodes the page made after the write pair by position, and only when no
+ * text node the extension wrote is left and the block starts with every stored
+ * piece's written text, in order: the page then copied the text the extension
+ * wrote, as innerHTML += does.
  * Documents point to this comment.
  */
 function restoreBlockPieces(blockEl, storedPieces) {
   const pieces = collectTextPieces(blockEl);
   const storedByNode = new Map(storedPieces.map((stored) => [stored.node, stored]));
-  const isCopy = pieces.length >= storedPieces.length
+  const isCopy = !pieces.some((live) => storedByNode.has(live))
+    && pieces.length >= storedPieces.length
     && storedPieces.every((stored, i) => showsWrittenText(stored, pieces[i].nodeValue));
   pieces.forEach((live, i) => {
     const stored = storedByNode.get(live) || (isCopy ? storedPieces[i] : undefined);

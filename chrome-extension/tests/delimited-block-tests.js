@@ -276,6 +276,28 @@
   }
 })();
 
+(function delimitedBlock_rowsAddedAtTheTopTakeNoOriginal() {
+  // Each row holds one label, so the rows on screen can match row for row.
+  const rowsOf = (values) => values.flatMap((value) => [rwText('x,'), dbEl('span', [value]), rwText('\n')]);
+  const textOf = (values) => values.map((value) => `x,${value}\n`).join('');
+  const values = ['1000', '1234', '1100'];
+  const cases = [
+    ['two rows added above the block\'s own nodes', ['1000', '1000'].concat(values),
+      (kids) => rowsOf(['1000', '1000']).concat(kids)],
+    ['every node redrawn under one more row', ['98765', '1000', '1234', '1100'],
+      () => rowsOf(['98765', '1000', '1234', '1100'])],
+  ];
+  for (const [name, after, change] of cases) {
+    dbWithBlock(rowsOf(values), ({ pre, apply }) => {
+      apply({ enabled: true, simplifyFirstRow: true });
+      rwSetChildren(pre, change(pre.childNodes.slice()));
+      apply({ enabled: false });
+      eq(`delimited block: rows with the same label, with ${name}: a toggle off returns the page's text whole`,
+        pre.textContent, textOf(after));
+    });
+  }
+})();
+
 (function delimitedBlock_thePulseStopsReadingBoxesAtItsCap() {
   const rows = Array.from({ length: 1200 }, (_, i) => `r${i},${2000 + i}`).join('\n');
   dbWithBlock([rows], ({ pre, boxTexts }) => {
