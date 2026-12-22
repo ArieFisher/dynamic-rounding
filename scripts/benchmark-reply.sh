@@ -12,10 +12,11 @@
 # Exits 0 when a try gives a RESULT, and 1 when none does.
 #
 # The check matters because an agent can exit 0 on a reply that is no answer:
-# in benchmark run 51162514527 the whole reply was " toxic.", after the LLM
-# ended two steps with 1 output token each. The next try can work, since the
-# same LLM answered a prompt of about that length in run 51141840887. 3 tries,
-# and 15 minutes for each, are estimates: that comparison took 4 minutes.
+# in benchmark run 51162514527 the whole reply was " toxic.". The comment on
+# the opencode setup in scripts/agent-session.sh holds what removed that one.
+# The tries guard against a cause not found yet, and each failed one keeps
+# its evidence. 3 tries, and 15 minutes for each, are estimates: the
+# comparison of run 51141840887 took 4 minutes.
 # Documents point to this comment.
 set -uo pipefail
 
