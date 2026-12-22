@@ -36,10 +36,13 @@ function walkUp(start, cap, stopAt, found) {
  * block element, so detection runs where no styles exist, as in the test suite.
  * getBox returns null when the element draws no box (hidden, or a
  * `display: contents` row). isShown reads checkVisibility: false under
- * display: none or content-visibility: hidden, on the element or an ancestor,
- * and, with visibilityProperty, under visibility: hidden. A display: contents
- * element under visibility: visible takes its nearest ancestor's result. With
- * no element or no checkVisibility it returns true.
+ * display: none on the element or an ancestor, under content-visibility: hidden
+ * on an ancestor, and under visibility: hidden. A display: contents element
+ * under visibility: visible takes its nearest ancestor's result. With no
+ * element or no checkVisibility it returns true. isUndrawn returns true for an
+ * element the page shows but the browser has not drawn yet, because
+ * content-visibility: auto on an ancestor delays the drawing. With no
+ * checkVisibility it returns false.
  */
 const DEFAULT_STYLE_PROBE = {
   getComputedStyle(el) {
@@ -69,6 +72,20 @@ const DEFAULT_STYLE_PROBE = {
     const style = this.getComputedStyle(el);
     return !!style && style.display === 'contents' && style.visibility === 'visible'
       && this.isShown(el.parentElement);
+  },
+  isUndrawn(el) {
+    if (typeof el.checkVisibility !== 'function') return false;
+    if (el.checkVisibility({ contentVisibilityAuto: true })) return false;
+    if (!this.isShown(el)) return false;
+    // A display: contents element has no box, so checkVisibility returns false
+    // for it even when it is drawn. Its nearest ancestor with a box answers.
+    let boxed = el;
+    while (this.getComputedStyle(boxed)?.display === 'contents') boxed = boxed.parentElement;
+    // checkVisibility reads content-visibility on the ancestors alone, so the
+    // element's own value needs the style read.
+    const own = this.getComputedStyle(boxed)?.contentVisibility;
+    if (own === 'hidden') return false;
+    return (boxed !== el && own === 'auto') || !boxed.checkVisibility({ contentVisibilityAuto: true });
   },
 };
 
