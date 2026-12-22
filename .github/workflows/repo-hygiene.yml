@@ -67,6 +67,9 @@ jobs:
       - name: Self-test the benchmark steps
         run: node scripts/benchmark-test.js
 
+      - name: Self-test the planted faults
+        run: node scripts/planted-faults-test.js
+
       - name: Self-test the comment pointer check
         run: node scripts/comment-pointers-test.js
 

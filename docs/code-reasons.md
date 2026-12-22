@@ -439,17 +439,22 @@ compare two versions of one skill. The comparison runs on the compare
 input, written and read as a runs input with no skill branch, so a person
 chooses its agent, LLM, and effort at each start.
 
+With planted faults on, each session's checkout first gets the faults that
+scripts/planted-faults.js plants, and the report holds each session's score.
+
 Usage, from the repository root:
   benchmark.js --plan
     Reads SKILL, FILES, RUNS_1, RUNS_2, SKILL_BRANCH_1, SKILL_BRANCH_2,
-    and COMPARE, and prints the lines skill=, max_turns=,
+    COMPARE, and PLANTED_FAULTS, and prints the lines skill=, max_turns=,
     compare=<the comparison's agent, LLM, provider, and effort as JSON>,
     suites=<test suite commands as JSON>, and matrix=<sessions as JSON>,
     for GITHUB_OUTPUT. Fails on a skill with no SKILL.md, a file outside
     the repository or missing, a runs input or compare input with an
     unknown agent, a missing LLM or one that is not one word, an unknown
     effort, or more than three parts, a skill branch that is not a plain
-    branch name, and on a tests workflow with no node suite command.
+    branch name, and on a tests workflow with no node suite command. With
+    PLANTED_FAULTS "true", also fails when FILES is not the planted fault
+    list's one file, or when the list no longer fits that file.
   benchmark.js --prompt OUT
     Prints the session prompt for SKILL and FILES, with OUT as its output
     folder. With SKILL_BRANCH set, it first copies the skill's folder from
@@ -755,6 +760,51 @@ refactor skill holds when a run does that.
 The script reads the list of living documents from AGENTS.md itself, and
 exits 2 when it finds no list, no document, or no pointer at all, so
 "found nothing" never reads as a pass. Exit 1 is a broken rule.
+~~~
+
+## `scripts/planted-faults.js`
+
+### The header comment
+
+Pointed to from: `MAINTAINERS.md`, `docs/vocabulary.md`.
+
+~~~text
+Copyright (c) 2026 Arie Fisher | SPDX-License-Identifier: MIT
+
+Plants known faults in one file before a benchmark session, and scores the
+file after the session, so a benchmark compares its sessions against a
+fixed answer and not against what the sessions happened to find.
+
+.github/benchmark/planted-faults.json holds the file, its planted faults,
+and its correct passages. Each planted fault replaces its `find` lines, which
+the file holds once, with its `put` lines, and leaves every test suite
+passing. It counts as fixed when the file holds each of its `absent` texts,
+in any case, at most `max` times, 0 when the fault names no `max`. A correct
+passage is text the file is right to hold; it counts as kept while the file
+holds its `present` text. The script compares text with comment marks and
+line breaks left out, so a comment wrapped again reads the same.
+
+Three limits of the score hold for every session alike: a deleted comment
+counts as a fixed one, a fault reworded past its `absent` texts counts as
+fixed even when it is still wrong, and a correct passage a session reworded
+counts as lost.
+
+Usage, from the root of a checkout made for one session:
+  planted-faults.js --plant KEEP ORIGIN
+    Plants the faults, removes the list from the checkout, and commits the
+    result with no parent. main and origin/main then name that commit, and
+    every other ref, tag, and reflog entry is gone, so no ref shows the
+    session what changed. origin becomes ORIGIN, a new repository that
+    holds that commit alone, so a fetch cannot bring the real main back.
+    KEEP holds the list and the commit for --score, apart from ORIGIN,
+    whose path a fetch prints. Nothing can read another branch from the
+    checkout afterwards.
+  planted-faults.js --score KEEP
+    Prints the score as JSON: each fault with `fixed`, and each correct
+    passage with `kept`. Fails when HEAD does not descend from the planted
+    commit, since the file then never held the faults.
+Exits 0 on success and 2 when it cannot run.
+Node standard library only.
 ~~~
 
 ## `scripts/sprint-controller.js`
