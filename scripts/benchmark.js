@@ -358,7 +358,10 @@ function sessionFigures({ meta, path: p }) {
   const failing = failingSuites(p ? readJson(path.join(p, 'suites.json')) : null);
   return {
     meta, stats, ...findingsOf(output), readable: findingsReadable(output),
-    planted: p ? readJson(path.join(p, 'planted.json')) : null,
+    // The session prompt has the session write its output file before the
+    // skill's first step, so a session with none never ran, and its untouched
+    // file is no score.
+    planted: output === null ? null : readJson(path.join(p, 'planted.json')),
     steps, failing, followed: steps && !steps.length, passing: failing && !failing.length,
     model: sessionModel(stats, meta), tableRow: agentRow('coding', meta.agent),
   };
@@ -467,11 +470,12 @@ function benefitSection(rows, groups, tally, plantedRows) {
 }
 
 // The planted faults' part of the report: the benefit table's two rows, and a
-// section with one row for each fault and each correct passage. Both are empty
-// for a benchmark with no score, and a session with no score reads as unread.
+// section with one row for each fault and each correct passage. The sessions
+// table's column gives its header with no row. All are empty for a benchmark
+// with no score, and a session with no score reads as unread.
 function plantedParts(rows, groups) {
   const scored = rows.find((r) => r.planted);
-  if (!scored) return { benefit: [], section: [] };
+  if (!scored) return { benefit: [], section: [], column: () => [] };
   const parts = [
     { label: 'Planted faults fixed', list: 'faults', field: 'fixed', kind: (e) => e.kind },
     { label: 'Correct passages kept', list: 'correct', field: 'kept', kind: () => 'correct passage' },
@@ -480,7 +484,8 @@ function plantedParts(rows, groups) {
     ...groups.map((g) => benefitText(g.rows.map((r) => (r.planted ? r.planted[list].filter((e) => e[field]).length : null)), scored.planted[list].length))]);
   const entries = parts.flatMap(({ list, field, kind }) => scored.planted[list].map((entry, i) => [entry.id, kind(entry),
     ...groups.map((g) => sessionsText(g.rows.map((r) => (r.planted ? r.planted[list][i][field] : null))))]));
-  return { benefit, section: ['## Planted faults', '', ...markdownTable(['Name', 'Kind', ...groups.map((g) => g.name)], entries), '',
+  const fixedText = ({ planted }) => (planted ? `${planted.faults.filter((f) => f.fixed).length} of ${planted.faults.length}` : 'unread');
+  return { benefit, column: (row) => [row ? fixedText(row) : 'Planted faults fixed'], section: ['## Planted faults', '', ...markdownTable(['Name', 'Kind', ...groups.map((g) => g.name)], entries), '',
     'A cell holds how many sessions fixed the planted fault, or kept the correct passage. A script reads both from the file each session left, so no LLM judges them.', ''] };
 }
 
@@ -560,13 +565,13 @@ function figures(sessions, reply) {
     ['Time, average per session', 'time', (r) => seconds(r.stats)],
     ['Cost at list prices, average per session', 'cost', (r) => r.stats.cost],
   ].map(([label, measure, value]) => [label, ...groups.map((g) => averageText(g.rows.map(value), measure))]));
-  const sessionRows = rows.map(({ meta, stats, a, b, steps, failing, model, tableRow }) => [
-    meta.index, tableRow.name, model, tableRow.providerName, meta.effort, meta.subagent_effort || 'default', meta.skill_branch || 'main',
+  const sessionRows = rows.map(({ meta, stats, a, b, steps, failing, model, tableRow }, i) => [
+    meta.index, tableRow.name, model, tableRow.providerName, meta.effort, meta.subagent_effort || 'default', meta.skill_branch || 'main', ...planted.column(rows[i]),
     orUnread(seconds(stats), (s) => MEASURES.time.text(s, s)), Number.isInteger(stats.num_turns) ? `${stats.num_turns}${capText(stats)}` : 'unread',
     orUnread(stats.cost, MEASURES.cost.text), orUnread(a, (v) => `${v} / ${b}`),
     number(newInput(stats)), number(stats.output), number(stats.cache_read), suitesText(failing), followedText(steps),
   ]);
-  return ['## Cost', '', ...cost, '', ...benefitSection(rows, groups, tally, planted.benefit), ...planted.section, '## Sessions', '', ...markdownTable(['Session', 'Agent', 'LLM', 'Provider', 'Effort', 'Subagent effort', 'Skill', 'Time', 'Turns', 'Cost',
+  return ['## Cost', '', ...cost, '', ...benefitSection(rows, groups, tally, planted.benefit), ...planted.section, '## Sessions', '', ...markdownTable(['Session', 'Agent', 'LLM', 'Provider', 'Effort', 'Subagent effort', 'Skill', ...planted.column(), 'Time', 'Turns', 'Cost',
     'Reported A / B findings', 'New input tokens', 'Output tokens', 'Cache read', 'Failing suites', 'Followed the skill'], sessionRows), '', ...(findings ? poolSections(rows, findings, tally) : [])].join('\n');
 }
 

@@ -38,8 +38,8 @@ const original = '// Keeps rows in order.\nconst check = () => fail("bad");\n// 
 const list = {
   file: 'a.js',
   faults: [
-    { id: 'false', kind: 'false comment', find: ['// Keeps rows in order.'], put: ['// Keeps rows in', '// reverse order.'], absent: 'rows in reverse order' },
-    { id: 'copy', kind: 'duplicate code', find: ['use(check());'], put: ['use(fail("bad"));'], absent: 'fail("bad")', max: 1 },
+    { id: 'false', kind: 'false comment', find: ['// Keeps rows in order.'], put: ['// Keeps rows in', '// reverse order.'], absent: ['reverse', 'backward'] },
+    { id: 'copy', kind: 'duplicate code', find: ['use(check());'], put: ['use(fail("bad"));'], absent: ['fail("bad")'], max: 1 },
   ],
   correct: [{ id: 'reason', present: 'A reason to keep' }],
 };
@@ -51,8 +51,8 @@ const changed = (change) => ({ ...list, faults: [{ ...list.faults[0], ...change 
 const STALE_CASES = [
   ['text to replace missing from the file', list, original.replace('order', 'sequence')],
   ['text to replace in the file twice', list, `${original}// Keeps rows in order.\n`],
-  ['fault the file already holds', list, `${original}// rows in reverse order\n`],
-  ['fault its own planting does not show', changed({ absent: 'no such text' }), original],
+  ['fault the file already holds', list, `${original}// Backward rows.\n`],
+  ['fault its own planting does not show', changed({ absent: ['no such text'] }), original],
   ['correct passage missing from the file', list, original.replace('A reason', 'One reason')],
 ];
 for (const [name, given, text] of STALE_CASES) expectEqual(`${name}: cannot run`, outcome(() => plantedText(given, text)), 'cannot run');
@@ -63,6 +63,7 @@ const SCORE_CASES = [
   ['faults untouched: none fixed', planted, [false, false, true]],
   ['false comment wrapped on one line: still not fixed', planted.replace('in\n// reverse', 'in reverse'), [false, false, true]],
   ['false comment corrected: fixed', planted.replace('in\n// reverse order', 'in order'), [true, false, true]],
+  ['false comment reworded with another of its absent texts, in capitals: not fixed', planted.replace('Keeps rows in\n// reverse order', 'BACKWARD rows'), [false, false, true]],
   ['false comment deleted: fixed', planted.split('\n').slice(2).join('\n'), [true, false, true]],
   ['copied code back to one place: fixed', planted.replace('use(fail("bad"))', 'use(check())'), [false, true, true]],
   ['correct passage wrapped again: kept', planted.replace('A reason to', 'A reason\n// to'), [false, false, true]],
@@ -78,6 +79,7 @@ const work = fs.mkdtempSync(path.join(os.tmpdir(), 'planted-faults-'));
 const upstream = path.join(work, 'upstream');
 const checkout = path.join(work, 'checkout');
 const keep = path.join(work, 'keep');
+const origin = path.join(work, 'origin.git');
 const git = (cwd, ...args) => {
   const ran = childProcess.spawnSync('git', args, { cwd, encoding: 'utf8' });
   if (ran.status !== 0) throw new Error(`git ${args.join(' ')}: ${ran.stderr}`);
@@ -91,10 +93,16 @@ git(upstream, 'init', '-q', '--initial-branch=main');
 identify(upstream);
 git(upstream, 'add', '.');
 git(upstream, 'commit', '-q', '-m', 'first');
+git(upstream, 'branch', 'other');
+git(upstream, 'tag', 'v1');
 git(work, 'clone', '-q', upstream, checkout);
 identify(checkout);
 const realMain = git(checkout, 'rev-parse', 'HEAD');
-plant(keep, checkout);
+git(checkout, 'fetch', '-q', 'origin');
+plant(keep, origin, checkout);
+expectEqual('planted checkout: every ref and the reflog reach the planted commit alone, and the last fetch is gone', [
+  git(checkout, 'log', '--all', '--reflog', '--format=%H') === git(checkout, 'rev-parse', 'main'), git(checkout, 'tag'), fs.existsSync(path.join(checkout, '.git', 'FETCH_HEAD')),
+], [true, '', false]);
 git(checkout, 'fetch', '-q', 'origin');
 expectEqual('planted checkout after a fetch: main and origin/main hold the faults in one commit with no parent, without the list, and nothing is left to commit', [
   git(checkout, 'show', 'origin/main:a.js') === planted.trim(), git(checkout, 'rev-list', '--count', 'origin/main'),

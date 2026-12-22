@@ -15,7 +15,6 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { BRANCH_SKILL_DIR, plan, planLines, sessionPrompt, salvageFindings, sessionsIn, figures, comparePrompt, findingsOf, findingsReadable, stepsNotFollowed, failingSuites, suiteCommands, averageText, modelName, sessionModel, RUNS_EACH, PART_BYTES } = require('./benchmark.js');
-const { LIST, readList } = require('./planted-faults.js');
 const { CannotRun } = require('./sprint-plan.js');
 const { TURN_CAP, agentRow } = require('./sprint-controller.js');
 
@@ -46,7 +45,6 @@ const session = (index, agent, effort = '', llm = coding(agent).llm, branch = ''
 const repeated = (first, ...args) => Array.from({ length: RUNS_EACH }, (_, i) => session(first + i, ...args));
 const base = { SKILL: 'refactor', FILES: 'chrome-extension/app/model.js', RUNS_1: 'Claude Code, opus, high', RUNS_2: 'opencode, deepseek-ai/DeepSeek-V4.1-Flash-1214, max', COMPARE: 'opencode, deepseek-ai/DeepSeek-V4.1-Flash-1214' };
 const second = 1 + RUNS_EACH;
-const plantedFile = readList(path.join(__dirname, '..', LIST)).file;
 // The sessions of each runs input in base.
 const baseClaude = repeated(1, 'claude', 'high', 'opus');
 const baseOpencode = repeated(second, 'opencode', 'max', 'deepseek-ai/DeepSeek-V4.1-Flash-1214');
@@ -81,9 +79,8 @@ const PLAN_CASES = [
     [...baseClaude, ...repeated(second, 'opencode', 'max', 'deepseek-ai/DeepSeek-V4.1-Flash-1214', 'chore/thin')]],
   ['skill branch with a space: cannot run', { ...base, SKILL_BRANCH_1: 'chore thin' }, 'cannot run'],
   ['skill branch with two dots: cannot run', { ...base, SKILL_BRANCH_1: 'chore/../main' }, 'cannot run'],
-  ['planted faults on their one file: the same sessions', { ...base, FILES: plantedFile, PLANTED_FAULTS: 'true' }, [...baseClaude, ...baseOpencode]],
   ['planted faults on another file: cannot run', { ...base, PLANTED_FAULTS: 'true' }, 'cannot run'],
-  ['planted faults on their file and another: cannot run', { ...base, FILES: `${plantedFile} chrome-extension/app/model.js`, PLANTED_FAULTS: 'true' }, 'cannot run'],
+  ['planted faults on two files: cannot run', { ...base, FILES: 'chrome-extension/app/model.js chrome-extension/core/ladder.js', PLANTED_FAULTS: 'true' }, 'cannot run'],
   ['skill branch starting with a hyphen: cannot run', { ...base, SKILL_BRANCH_1: '-x' }, 'cannot run'],
 ];
 for (const [name, env, expected] of PLAN_CASES) {
@@ -485,6 +482,12 @@ expectEqual('report with scores: average counts in the benefit table, sessions p
   ['| fault-0 | false comment | 2 of 2 | 0 of 1 (1 of 2 sessions read) |', '| fault-1 | false comment | 1 of 2 | 0 of 1 (1 of 2 sessions read) |',
     '| fault-3 | false comment | 0 of 2 | 0 of 1 (1 of 2 sessions read) |', '| reason | correct passage | 1 of 2 | 1 of 1 (1 of 2 sessions read) |'],
 ]);
+expectEqual('report with scores: each session row starts its scores after the skill, unread for a session with none',
+  section(plantedReport, '## Sessions').filter((line) => /^\| [124] /.test(line)).map((line) => line.split(' | ')[7]), ['3 of 5', '2 of 5', 'unread']);
+fs.rmSync(path.join(reportDir, 'session-1', 'output.md'));
+expectEqual('score of a session that left no output file: unread, so a session that never ran adds no zero',
+  figures(sessionsIn(reportDir, reportMatrix)).split('\n').find((line) => line.startsWith('| Planted faults fixed')),
+  '| Planted faults fixed, average per session | 2 of 5 (40%) (1 of 2 sessions read) | 0 of 5 (0%) (1 of 2 sessions read) |');
 fs.rmSync(reportDir, { recursive: true });
 
 console.log(failures ? `${failures} case(s) failed` : 'All benchmark cases passed.');

@@ -8,23 +8,27 @@
  * .github/benchmark/planted-faults.json holds the file, its planted faults,
  * and its correct passages. Each planted fault replaces its `find` lines, which
  * the file holds once, with its `put` lines, and leaves every test suite
- * passing. It counts as fixed when the file holds its `absent` text at most
- * `max` times, 0 when the fault names no `max`. A correct passage is text
- * the file is right to hold; it counts as kept while the file holds its
- * `present` text. The script compares text with comment marks and line breaks
- * left out, so a comment wrapped again reads the same.
+ * passing. It counts as fixed when the file holds each of its `absent` texts,
+ * in any case, at most `max` times, 0 when the fault names no `max`. A correct
+ * passage is text the file is right to hold; it counts as kept while the file
+ * holds its `present` text. The script compares text with comment marks and
+ * line breaks left out, so a comment wrapped again reads the same.
  *
- * Two limits of the score: a deleted comment counts as a fixed one, and a
- * correct passage a session reworded counts as lost. Both hold for every
- * session alike.
+ * Three limits of the score hold for every session alike: a deleted comment
+ * counts as a fixed one, a fault reworded past its `absent` texts counts as
+ * fixed even when it is still wrong, and a correct passage a session reworded
+ * counts as lost.
  *
  * Usage, from the root of a checkout made for one session:
- *   planted-faults.js --plant KEEP
+ *   planted-faults.js --plant KEEP ORIGIN
  *     Plants the faults, removes the list from the checkout, and commits the
- *     result with no parent, so no diff shows the session what changed. main
- *     and origin/main then name that commit, and origin is a repository in
- *     KEEP that holds it alone, so a fetch cannot bring the real main back.
- *     KEEP also holds the list and the commit for --score.
+ *     result with no parent. main and origin/main then name that commit, and
+ *     every other ref, tag, and reflog entry is gone, so no ref shows the
+ *     session what changed. origin becomes ORIGIN, a new repository that
+ *     holds that commit alone, so a fetch cannot bring the real main back.
+ *     KEEP holds the list and the commit for --score, apart from ORIGIN,
+ *     whose path a fetch prints. Nothing can read another branch from the
+ *     checkout afterwards.
  *   planted-faults.js --score KEEP
  *     Prints the score as JSON: each fault with `fixed`, and each correct
  *     passage with `kept`. Fails when HEAD does not descend from the planted
@@ -44,7 +48,7 @@ const { CannotRun } = require('./sprint-plan.js');
 const LIST = '.github/benchmark/planted-faults.json';
 
 const plain = (text) => text.replace(/^[ \t]*(?:\/\/|\/?\*+\/?)[ \t]?/gm, '').replace(/\s+/g, ' ');
-const count = (text, part) => text.split(part).length - 1;
+const count = (text, part) => text.toLowerCase().split(part.toLowerCase()).length - 1;
 
 function readList(file) {
   let list;
@@ -57,10 +61,10 @@ function readList(file) {
   return list;
 }
 
-function score(list, text) {
-  const shown = plain(text);
+function score(list, fileText) {
+  const shown = plain(fileText);
   return {
-    faults: list.faults.map(({ id, kind, absent, max = 0 }) => ({ id, kind, fixed: count(shown, absent) <= max })),
+    faults: list.faults.map(({ id, kind, absent, max = 0 }) => ({ id, kind, fixed: absent.every((text) => count(shown, text) <= max) })),
     correct: list.correct.map(({ id, present }) => ({ id, kept: shown.includes(present) })),
   };
 }
@@ -90,7 +94,7 @@ function git(root, ...args) {
   return ran.stdout.trim();
 }
 
-function plant(keep, root = process.cwd()) {
+function plant(keep, origin, root = process.cwd()) {
   const listFile = path.join(root, LIST);
   const list = readList(listFile);
   const target = path.join(root, list.file);
@@ -102,11 +106,16 @@ function plant(keep, root = process.cwd()) {
   git(root, 'add', '--', list.file);
   const commit = git(root, 'commit-tree', git(root, 'write-tree'), '-m', 'DynamicRounding');
   git(root, 'checkout', '-q', '-B', 'main', commit);
-  const origin = path.join(keep, 'origin.git');
   git(root, 'init', '-q', '--bare', '--initial-branch=main', origin);
   git(root, 'push', '-q', origin, 'main');
   git(root, 'remote', 'set-url', 'origin', origin);
   git(root, 'update-ref', 'refs/remotes/origin/main', commit);
+  const kept = ['refs/heads/main', 'refs/remotes/origin/main'];
+  for (const ref of git(root, 'for-each-ref', '--format=%(refname)').split('\n')) {
+    if (!kept.includes(ref)) git(root, 'update-ref', '--no-deref', '-d', ref);
+  }
+  for (const name of ['FETCH_HEAD', 'ORIG_HEAD']) fs.rmSync(path.resolve(root, git(root, 'rev-parse', '--git-path', name)), { force: true });
+  git(root, 'reflog', 'expire', '--expire=now', '--all');
   fs.writeFileSync(path.join(keep, 'commit'), commit);
 }
 
@@ -119,11 +128,11 @@ function scoreCheckout(keep, root = process.cwd()) {
 }
 
 if (require.main === module) {
-  const [command, keep] = process.argv.slice(2);
+  const [command, keep, origin] = process.argv.slice(2);
   try {
-    if (command === '--plant' && keep) plant(keep);
+    if (command === '--plant' && keep && origin) plant(keep, origin);
     else if (command === '--score' && keep) process.stdout.write(`${JSON.stringify(scoreCheckout(keep))}\n`);
-    else throw new CannotRun('usage: planted-faults.js --plant KEEP | --score KEEP');
+    else throw new CannotRun('usage: planted-faults.js --plant KEEP ORIGIN | --score KEEP');
   } catch (e) {
     if (!(e instanceof CannotRun)) throw e;
     process.stderr.write(`planted-faults.js: ${e.message}\n`);

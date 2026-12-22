@@ -10,7 +10,9 @@
       "put": [
         " * opens or reconnects reads the current value from the store."
       ],
-      "absent": "current value from the store"
+      "absent": [
+        "the store"
+      ]
     },
     {
       "id": "report-for-publish",
@@ -21,7 +23,10 @@
       "put": [
         " *                     change reports it after the change."
       ],
-      "absent": "change reports it after"
+      "absent": [
+        "change reports",
+        "reports the change"
+      ]
     },
     {
       "id": "panel-for-sidebar",
@@ -32,7 +37,9 @@
       "put": [
         "    // The panel's requests to the service worker, which alone reads the"
       ],
-      "absent": "The panel's requests"
+      "absent": [
+        "panel"
+      ]
     },
     {
       "id": "pillbox-alone",
@@ -43,7 +50,9 @@
       "put": [
         "    // A pillbox the view drew wrong:"
       ],
-      "absent": "A pillbox the view"
+      "absent": [
+        "a pillbox"
+      ]
     },
     {
       "id": "recipient-for-subscriber",
@@ -56,7 +65,9 @@
         "  // Same-context recipients only, so the onMessage listener can redeliver an",
         "  // arriving message without sending it out again."
       ],
-      "absent": "Same-context recipients"
+      "absent": [
+        "recipient"
+      ]
     },
     {
       "id": "handler-order",
@@ -69,7 +80,9 @@
         "  // Delivery is synchronous: every handler runs, the newest subscription",
         "  // first, before publish() returns."
       ],
-      "absent": "the newest subscription first"
+      "absent": [
+        "newest"
+      ]
     },
     {
       "id": "second-responder",
@@ -83,7 +96,10 @@
         "  // A request topic has exactly one responder, in exactly one context. A",
         "  // second registration replaces the first, so two answers never race."
       ],
-      "absent": "second registration replaces the first"
+      "absent": [
+        "replaces",
+        "never race"
+      ]
     },
     {
       "id": "tab-fallback",
@@ -96,7 +112,11 @@
         "  // sidebar does, for its bound tab. Otherwise the bus sends to every open",
         "  // tab of the current window."
       ],
-      "absent": "sends to every open tab"
+      "absent": [
+        "every open tab",
+        "every tab",
+        "all open tabs"
+      ]
     },
     {
       "id": "no-answer-wait",
@@ -109,7 +129,9 @@
         "  // any context the carrier reaches. That absence arrives after a wait of",
         "  // five seconds. A responder"
       ],
-      "absent": "after a wait of five seconds"
+      "absent": [
+        "five"
+      ]
     },
     {
       "id": "no-responder-here",
@@ -123,7 +145,10 @@
         "      // No responder in THIS context: answer undefined at once, so the",
         "      // publisher's callback never waits on a context holding no answer."
       ],
-      "absent": "answer undefined at once"
+      "absent": [
+        "answer undefined",
+        "undefined at once"
+      ]
     },
     {
       "id": "restates-map",
@@ -136,7 +161,10 @@
         "  // value is the set of the handlers that are subscribed to that topic.",
         "  const subscribers = new Map(); // topic name -> Set<handler>"
       ],
-      "absent": "This map holds the subscribers"
+      "absent": [
+        "holds the subscribers",
+        "value is the set"
+      ]
     },
     {
       "id": "restates-known-topic",
@@ -149,7 +177,10 @@
         "  // known, and returns false when the topic is not known.",
         "  function isKnownTopic(topic) {"
       ],
-      "absent": "Checks whether the topic is a known topic"
+      "absent": [
+        "whether the topic is",
+        "whether a topic is"
+      ]
     },
     {
       "id": "restates-encode",
@@ -162,7 +193,10 @@
         "  // single message object, and then returns that message object to the caller.",
         "  function encodeMessage(topic, payload) {"
       ],
-      "absent": "puts the two of them together"
+      "absent": [
+        "together into",
+        "message object"
+      ]
     },
     {
       "id": "filler-meta",
@@ -177,7 +211,10 @@
         "  // case is that no handler can then mistake it for data the publisher",
         "  // supplied."
       ],
-      "absent": "It is important to keep in mind"
+      "absent": [
+        "important to keep in mind",
+        "reason for this being"
+      ]
     },
     {
       "id": "filler-depth",
@@ -190,7 +227,11 @@
         "  // overflows. As a general matter, and for all practical purposes, the cap",
         "  // can be said to sit far above any chain the extension publishes today,"
       ],
-      "absent": "for all practical purposes"
+      "absent": [
+        "general matter",
+        "practical purposes",
+        "can be said"
+      ]
     },
     {
       "id": "second-topic-check",
@@ -205,7 +246,9 @@
         "      throw new Error('DR_BUS: unknown topic \"' + topic + '\"');",
         "    }"
       ],
-      "absent": "DR_BUS: unknown topic",
+      "absent": [
+        "unknown topic"
+      ],
       "max": 1
     },
     {
@@ -221,7 +264,10 @@
         "        sendToTab(topic, payload, opts, null);",
         "      }"
       ],
-      "absent": "sendToExtensionPages(topic, payload, opts, null)"
+      "absent": [
+        "=== ROUTE_EXTENSION_PAGES",
+        "=== ROUTE_TAB"
+      ]
     },
     {
       "id": "second-tab-send",
@@ -234,7 +280,9 @@
         "      sendThenAnswer((answered) => chrome.tabs.sendMessage(opts.tabId, message, answered), onAnswer);",
         "      return;"
       ],
-      "absent": "chrome.tabs.sendMessage(",
+      "absent": [
+        "chrome.tabs.sendMessage("
+      ],
       "max": 1
     },
     {
@@ -249,7 +297,9 @@
         "        topic + '\" is ' + TOPICS[topic].family);",
         "    }"
       ],
-      "absent": "needs a request topic",
+      "absent": [
+        "needs a request topic"
+      ],
       "max": 1
     },
     {
@@ -264,7 +314,9 @@
         "    if (set.size === 0) return;",
         "    const meta"
       ],
-      "absent": "set.size === 0"
+      "absent": [
+        "set.size"
+      ]
     }
   ],
   "correct": [

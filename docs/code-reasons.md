@@ -778,23 +778,27 @@ fixed answer and not against what the sessions happened to find.
 .github/benchmark/planted-faults.json holds the file, its planted faults,
 and its correct passages. Each planted fault replaces its `find` lines, which
 the file holds once, with its `put` lines, and leaves every test suite
-passing. It counts as fixed when the file holds its `absent` text at most
-`max` times, 0 when the fault names no `max`. A correct passage is text
-the file is right to hold; it counts as kept while the file holds its
-`present` text. The script compares text with comment marks and line breaks
-left out, so a comment wrapped again reads the same.
+passing. It counts as fixed when the file holds each of its `absent` texts,
+in any case, at most `max` times, 0 when the fault names no `max`. A correct
+passage is text the file is right to hold; it counts as kept while the file
+holds its `present` text. The script compares text with comment marks and
+line breaks left out, so a comment wrapped again reads the same.
 
-Two limits of the score: a deleted comment counts as a fixed one, and a
-correct passage a session reworded counts as lost. Both hold for every
-session alike.
+Three limits of the score hold for every session alike: a deleted comment
+counts as a fixed one, a fault reworded past its `absent` texts counts as
+fixed even when it is still wrong, and a correct passage a session reworded
+counts as lost.
 
 Usage, from the root of a checkout made for one session:
-  planted-faults.js --plant KEEP
+  planted-faults.js --plant KEEP ORIGIN
     Plants the faults, removes the list from the checkout, and commits the
-    result with no parent, so no diff shows the session what changed. main
-    and origin/main then name that commit, and origin is a repository in
-    KEEP that holds it alone, so a fetch cannot bring the real main back.
-    KEEP also holds the list and the commit for --score.
+    result with no parent. main and origin/main then name that commit, and
+    every other ref, tag, and reflog entry is gone, so no ref shows the
+    session what changed. origin becomes ORIGIN, a new repository that
+    holds that commit alone, so a fetch cannot bring the real main back.
+    KEEP holds the list and the commit for --score, apart from ORIGIN,
+    whose path a fetch prints. Nothing can read another branch from the
+    checkout afterwards.
   planted-faults.js --score KEEP
     Prints the score as JSON: each fault with `fixed`, and each correct
     passage with `kept`. Fails when HEAD does not descend from the planted
