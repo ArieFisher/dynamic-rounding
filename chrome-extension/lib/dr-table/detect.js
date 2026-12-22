@@ -56,9 +56,11 @@ function _registeredCheck(opts) {
 
 /**
  * The geometry probe: does `el` look like a grid built from generic elements?
- * An accessibility artifact fails before the first layout read. The
- * direction reader reads boxes, in the row read and again in firstCellsAlign,
- * which reads row and cell boxes when first-cell widths differ.
+ * The layout step passes when the element or every sampled row has a grid or
+ * flex layout. An accessibility artifact fails before the first layout read.
+ * The direction reader reads boxes, in the row read and again in
+ * firstCellsAlign, which reads row and cell boxes when first-cell widths
+ * differ.
  *
  * A <pre> element holds a table as text, so the probe leaves it to the
  * delimited block adapter.
@@ -77,12 +79,21 @@ function looksLikeGrid(el, opts = {}) {
   const { modalFreq, candidates: candidateRows } = childCountCandidates(children);
   if (modalFreq < children.length * DR_DETECTION_SETTINGS.gridRepetitionShare) return false;
   if (_artifactCheck(opts)(el, opts)) return false;
-  const display = styleProbe.getComputedStyle(el)?.display || '';
-  if (!DR_DETECTION_SETTINGS.gridDisplayValues.includes(display)) return false;
+  if (!hasGridDisplay(el, styleProbe)) {
+    const sample = candidateRows.slice(0, DR_DETECTION_SETTINGS.gridSampleSize);
+    if (!sample.every((row) => hasGridDisplay(row, styleProbe))) return false;
+  }
   const rows = new GridAdapter(el, opts).getRows({ scope: 'ownChildren', cellBudget });
   if (!holdsRoundableCell(rows) || matchesExcludeRule(rows)) return false;
   return carriesGridMark(el, opts.vendorProfiles || GRID_VENDOR_PROFILES)
     || firstCellsAlign(children, candidateRows, styleProbe);
+}
+
+// Whether an element's own display is one of the grid layouts the detection
+// settings list.
+function hasGridDisplay(el, styleProbe) {
+  return DR_DETECTION_SETTINGS.gridDisplayValues.includes(
+    styleProbe.getComputedStyle(el)?.display || '');
 }
 
 /**
