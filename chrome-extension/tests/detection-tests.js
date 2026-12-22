@@ -852,8 +852,8 @@ const consistentCellCountStepPasses = (children) =>
 
 // LG2: Pass — ARIA short-circuit (role="grid") skips the alignment step
 // The alignment step is skipped when role="grid". We prove this by
-// making column-0 offsetWidths NON-uniform (all different) — if the alignment step ran,
-// the 80% alignment check would fail and return false. With the ARIA
+// making column-0 offsetWidths NON-uniform (all different) on rows that draw
+// no boxes, so both width and row-edge alignment would fail. With the ARIA
 // short-circuit the function must still return true.
 (function looksLikeGrid_pass_ariaShortCircuit() {
   const rows = [
@@ -863,7 +863,8 @@ const consistentCellCountStepPasses = (children) =>
     makeGridRow([{text:'Qux',width:40},{text:'3456'}], 'row', 20),  // width 40
     makeGridRow([{text:'Etc',width:50},{text:'7890'}], 'row', 20),  // width 50
   ];
-  // All column-0 widths differ → the alignment step would reject; ARIA role must short-circuit before it.
+  // All column-0 widths differ and the mock rows draw no boxes, so the
+  // alignment step would reject; ARIA role must short-circuit before it.
   const container = makeGridContainer(rows, 'flex', 'grid', '');
   withGridComputedStyle(container, 'flex', function() {
     eq('looksLikeGrid: pass — ARIA role="grid" with non-uniform column-0 widths',
@@ -873,10 +874,11 @@ const consistentCellCountStepPasses = (children) =>
 
 // LG3: Pass — database query shape (library class "dg--" short-circuits the alignment step)
 // The wrapper contains a pinned pane and a scroll pane as children, but for
-// looksLikeGrid we test the wrapper itself: it has ≥5 row-like children,
-// repetitive structure, numeric content, and the "dg--" class which short-circuits
-// before the alignment step. Column-0 widths are deliberately non-uniform so that
-// if the alignment step ran it would fail — proving the short-circuit works.
+// looksLikeGrid we test the wrapper itself: it has four or more row-like
+// children, repetitive structure, numeric content, and the "dg--" class which
+// short-circuits before the alignment step. Column-0 widths are deliberately
+// non-uniform on rows that draw no boxes, so if the alignment step ran it
+// would fail — proving the short-circuit works.
 (function looksLikeGrid_pass_databaseQueryClass() {
   const rows = [
     makeGridRow([{text:'Header',width:10},{text:'0'}], 'dg--row', 20),
@@ -963,9 +965,9 @@ const consistentCellCountStepPasses = (children) =>
   });
 })();
 
-// LG8: Reject — non-uniform column-0 widths (alignment step) when no short-circuit
-// Proves the geometry probe rejects grids where column widths are misaligned.
-// All widths differ so < 80% match → rejected.
+// LG8: Reject — non-uniform column-0 widths on rows that draw no boxes
+// (alignment step) when no short-circuit. All widths differ and the mock rows
+// draw no boxes, so both width and row-edge alignment fail → rejected.
 (function looksLikeGrid_reject_nonUniformColumnWidths() {
   const rows = [
     makeGridRow([{text:'Name',width:10},{text:'1234'}], 'row', 20),
@@ -977,7 +979,7 @@ const consistentCellCountStepPasses = (children) =>
   // No role, no library class → the alignment step runs and must reject.
   const container = makeGridContainer(rows, 'flex', null, '');
   withGridComputedStyle(container, 'flex', function() {
-    eq('looksLikeGrid: reject — non-uniform column-0 widths with no role or vendor class',
+    eq('looksLikeGrid: reject — non-uniform column-0 widths on rows with no boxes',
       looksLikeGrid(container), false);
   });
 })();
@@ -2635,7 +2637,7 @@ const EXPECTED_DETECTION_SETTINGS = {
 
       // --- vendorProfiles (default, no opts override): with the class
       // 'dg--outer', looksLikeGrid accepts rows whose first cells differ in
-      // width; the same rows with no class fail ---
+      // width and draw no boxes; the same rows with no class fail ---
       const badWidthRows = [100, 200, 300, 400, 500].map(widthRow);
       outcomes.vendorClassShortCircuitsAccept = looksLikeGrid(
         Object.assign(makeEl(badWidthRows), { className: 'dg--outer' }), { styleProbe: gridStyleProbe });
@@ -2700,7 +2702,7 @@ const EXPECTED_DETECTION_SETTINGS = {
     sandbox.outcomes.displayInlineFlexPasses, true);
   eq('detection settings: looksLikeGrid rejects display:block (not in gridDisplayValues)',
     sandbox.outcomes.displayBlockFails, false);
-  eq('detection settings: looksLikeGrid accepts five rows of unequal first-cell widths with the class dg--outer',
+  eq('detection settings: looksLikeGrid accepts five rows of unequal first-cell widths with no boxes and the class dg--outer',
     sandbox.outcomes.vendorClassShortCircuitsAccept, true);
   eq('detection settings: looksLikeGrid rejects the same rows with no class',
     sandbox.outcomes.noVendorClassFailsWidthCheck, false);
@@ -5406,8 +5408,9 @@ const LABEL_VALUE_ROWS = [
 // --- Groups of label-and-value columns register column by column or as one table ---
 
 (function labelValueColumns_aGroupOfThreeRegistersEachColumnAloneOnRightClick() {
-  const rows = LABEL_VALUE_ROWS;
-  const group = makeLabelValueGroup([rows, rows, rows]);
+  const fourRows = LABEL_VALUE_ROWS;
+  const fiveRows = LABEL_VALUE_ROWS.concat([['Shares outstanding', '1,204,338']]);
+  const group = makeLabelValueGroup([fourRows, fiveRows, fiveRows]);
   withRightClickSandbox((ctx) => {
     group.group.parentElement = global.document.body;
     group.group.parentNode = global.document.body;
