@@ -3107,9 +3107,10 @@ const GRID_ARIA_SELECTOR_TEXT = '[role="grid"], [role="table"]';
 //   - The row count stays out, for the reason that comment holds.
 //   - A stacked table and a table that is none never describe the same shape.
 //   - Two fingerprints describe the same shape when the column counts match
-//     and the header texts match element by element. Two readings that found
-//     no header row compare on the column count alone, and a reading that
-//     found one against a reading that did not is a difference.
+//     and the header texts match element by element, each compared on its
+//     letters and digits alone, in any script. Two readings that found no
+//     header row compare on the column count alone, and a reading that found
+//     one against a reading that did not is a difference.
 //   - The originals port supplies a cell's stored pre-simplification text, so
 //     the extension's own writes to a header cell read as no change.
 //
@@ -3342,6 +3343,33 @@ const GRID_ARIA_SELECTOR_TEXT = '[role="grid"], [role="table"]';
     sameTableFingerprint(base, { columnCount: 3, headerTexts: ['Region', 'Q1'], isStacked: false }), false);
   eq('fingerprint comparison: a missing reading compares different',
     sameTableFingerprint(base, null), false);
+})();
+
+// One case table for the header text comparison, on a native table and on a
+// grid that has a header row. A sort mark or other symbol leaves the letters
+// and digits unchanged; a change to a letter or digit changes them.
+(function shapeFingerprint_headerTextsCompareOnLettersAndDigitsAlone() {
+  const cases = [
+    { name: 'a sort mark added', before: 'Age', after: 'Age 🔽', match: true },
+    { name: 'a sort mark changed', before: 'Age 🔽', after: 'Age ▲', match: true },
+    { name: 'a sort mark removed', before: 'Age 🔽', after: 'Age', match: true },
+    { name: 'a symbol with no space before it', before: 'Age', after: 'Age🔽', match: true },
+    { name: 'a non-Latin header with a sort mark', before: '年齢', after: '年齢 🔽', match: true },
+    { name: 'a changed digit', before: 'Q1', after: 'Q2', match: false },
+    { name: 'a changed word', before: 'Age', after: 'Visits', match: false },
+  ];
+  const draw = (kind, headerTexts) => rwDrawTable(kind, [
+    { part: 'head', rows: [headerTexts.map((pieces) => ({ pieces, header: 'col' }))] },
+    { part: 'body', grouped: true, rows: [['North', '1,482,391'], ['South', '918,554']] },
+  ]).table;
+  for (const kind of ['native', 'grid']) {
+    for (const { name, before, after, match } of cases) {
+      eq(`fingerprint comparison (${kind}): ${name} compares ${match ? 'the same' : 'different'}`,
+        sameTableFingerprint(
+          readTableFingerprint(draw(kind, ['Region', before])),
+          readTableFingerprint(draw(kind, ['Region', after]))), match);
+    }
+  }
 })();
 
 // A table with no header row compares on the column count alone. A table that
