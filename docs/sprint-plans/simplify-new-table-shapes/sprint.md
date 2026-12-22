@@ -78,3 +78,47 @@ flowchart TD
   t_label_value_column --> t_delimited_extension
   t_delimited_extension --> t_delimited_plugin
 ```
+
+# Sprint Log
+
+## Sprint dashboard
+
+> [!TIP]
+> **Complete**
+>
+> - 3 of 3 tasks done
+> - 33m elapsed
+> - 3 tries · 29m agent time
+
+```mermaid
+flowchart TD
+  t_delimited_extension["<a style='text-decoration:underline' href='https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/simplify-new-table-shapes/tasks/delimited-extension.md'>delimited-extension</a><br/>merged · #1210"]
+  t_delimited_plugin["<a style='text-decoration:underline' href='https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/simplify-new-table-shapes/tasks/delimited-plugin.md'>delimited-plugin</a><br/>merged · #1213"]
+  t_label_value_column["<a style='text-decoration:underline' href='https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/simplify-new-table-shapes/tasks/label-value-column.md'>label-value-column</a><br/>merged · #1209"]
+  t_label_value_column --> t_delimited_extension
+  t_delimited_extension --> t_delimited_plugin
+  classDef done fill:#dafbe1,stroke:#1a7f37,color:#1f2328
+  class t_delimited_extension,t_delimited_plugin,t_label_value_column done
+  classDef progress fill:#fff8c5,stroke:#9a6700,color:#1f2328
+  classDef ready fill:#ffffff,stroke:#0969da,stroke-width:4px,color:#1f2328
+  classDef failed fill:#ffebe9,stroke:#cf222e,color:#1f2328
+```
+
+### Tasks
+
+| Task | Result | Tries | Agent time | Ran on |
+| --- | --- | ---: | ---: | --- |
+| label-value-column | merged · #1209 | 1 | 8m | Claude Code |
+| delimited-extension | merged · #1210 | 1 | 11m | Claude Code |
+| delimited-plugin | merged · #1213 | 1 | 10m | Claude Code |
+| **Total** | 3 done | 3 | 29m |  |
+
+Agent time: the total length of the sessions' workflow runs.
+
+Claude Code runs `opus` at medium effort for tasks; Claude Code runs `opus` at high effort for replans and the retrospective session; opencode runs `deepseek-ai/DeepSeek-V4.1-Flash-1214` at high effort for tasks.
+
+## Session lines
+
+- [run label-value-column v1](https://github.com/ArieFisher/dynamic-rounding/actions/runs/50978311501), published: Sprint session in run mode: 43 turns, 6m, on `claude-opus-5-6` at medium effort.
+- [run delimited-extension v1](https://github.com/ArieFisher/dynamic-rounding/actions/runs/50979808848), published: Sprint session in run mode: 45 turns, 9m, on `claude-opus-5-6` at medium effort.
+- [run delimited-plugin v1](https://github.com/ArieFisher/dynamic-rounding/actions/runs/50981708457), published: Sprint session in run mode: 32 turns, 8m, on `claude-opus-5-6` at medium effort.
