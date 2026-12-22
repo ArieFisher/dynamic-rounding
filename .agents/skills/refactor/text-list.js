@@ -16,9 +16,11 @@
  * Run it from the repository root: the benchmark runs a copy of the skill from
  * another folder, so the script finds the repository by the working folder. It
  * leaves out a comment that shares its line with code in a file whose comments
- * start with "#", and a test name held in a case table. Exits 1 on a usage
- * error, and 2 when the vocabulary holds no retired word or the file's comments
- * cannot be read. Node standard library only.
+ * start with "#", a block comment after code on its line, a Python docstring,
+ * and a test name held in a case table or a printed heading. It prints how
+ * many test items matched, so an expression that matches none shows. Exits 1
+ * on a usage error, and 2 when the vocabulary holds no retired word or the
+ * file's comments cannot be read. Node standard library only.
  */
 
 'use strict';
@@ -32,10 +34,16 @@ const path = require('path');
 const TEST_ITEMS = 120;
 const READABLE = /\.(js|mjs|cjs|css|py|sh|ya?ml)$/;
 const TEST_FILE = /(^|\/)(tests\.js|test_[^/]*\.py|[^/]*-tests?\.(js|sh)|[^/]*\.test\.tsx)$/;
-const TEST_NAME = /^\s*(?:(?:eq|expectEqual|test|check)\(\s*(['"`])(.+?)\1\s*[,)]|def (test_\w+))/;
+const TEST_NAME = /^\s*(?:(?:eq|expectEqual|test\w*|check)\(\s*(['"`])(.+?)\1\s*[,)]|def (test_\w+))/;
 const END_OF_LINE_COMMENT = /^(?:[^'"`]|'[^']*'|"[^"]*"|`[^`]*`)*?[\s;,{}()]\/\/ (.+)$/;
 
 const cells = (line) => line.replace(/\\\|/g, '\0').split('|').slice(1, -1).map((cell) => cell.replace(/\0/g, '|').trim());
+
+// The word in any case, with a plural or verb ending.
+function wordPattern(word) {
+  const escaped = word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp(`\\b(?:${escaped}(?:s|es|ed|ing)?${/[^aeiou]y$/i.test(word) ? `|${escaped.slice(0, -1)}ies` : ''})\\b`, 'i');
+}
 
 // Each retired word with the term that replaces it. The Not column separates
 // words with commas or semicolons and puts the retired sense in brackets.
@@ -51,7 +59,7 @@ function retiredWords(vocabulary) {
     for (const part of row[column].match(/(?:\([^)]*\)|[^,;(])+/g)) {
       const word = part.replace(/\([^)]*\)/g, '').trim();
       const sense = (part.match(/\(([^)]*)\)/) || [])[1];
-      if (word) words.push({ word, term: row[0], sense, pattern: new RegExp(`\\b${word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?:s|es|ed|ing)?\\b`, 'i') });
+      if (word) words.push({ word, term: row[0], sense, pattern: wordPattern(word) });
     }
   }
   return words;
@@ -71,7 +79,12 @@ function textItems(file, text, { readComments, commentText }) {
   return items.filter((item) => item.text.trim()).sort((a, b) => a.line - b.line).map((item) => ({ file, ...item }));
 }
 
-const marksOf = (item, words) => words.filter(({ term, pattern }) => pattern.test(item.text.toLowerCase().split(term.toLowerCase()).join(' ')));
+// A comment can wrap inside a term, and a Python test name joins its words
+// with underscores, so both read as a space.
+function marksOf(item, words) {
+  const text = item.text.toLowerCase().replace(item.kind === 'test name' ? /[\s_]+/g : /\s+/g, ' ');
+  return words.filter(({ term, pattern }) => pattern.test(text.split(term.toLowerCase()).join(' ')));
+}
 
 function format(items, words) {
   return items.map((item, i) => [
@@ -91,6 +104,17 @@ function main(argv, root = process.cwd()) {
     process.stderr.write(`text-list: cannot read the comments of ${file}: read the file itself\n`);
     return 2;
   }
+  let matches;
+  try {
+    matches = flag && new RegExp(expression);
+  } catch (error) {
+    process.stderr.write(`text-list: ${error.message}\n`);
+    return 1;
+  }
+  if (!fs.existsSync(path.join(root, file))) {
+    process.stderr.write(`text-list: no file ${file} under ${root}\n`);
+    return 2;
+  }
   const read = (name) => fs.readFileSync(path.join(root, name), 'utf8');
   const reader = require(path.join(root, 'scripts', 'comment-pointers.js'));
   const words = retiredWords(read('docs/vocabulary.md'));
@@ -100,12 +124,13 @@ function main(argv, root = process.cwd()) {
   }
   const items = textItems(file, read(file), reader);
   if (flag) {
-    const matches = new RegExp(expression);
     const tracked = childProcess.execFileSync('git', ['ls-files'], { cwd: root, encoding: 'utf8' }).split('\n');
-    const found = tracked.filter((name) => name !== file && (TEST_FILE.test(name) || (/(^|\/)tests\//.test(name) && READABLE.test(name))))
-      .flatMap((name) => textItems(name, read(name), reader)).filter((item) => matches.test(item.text) && marksOf(item, words).length);
+    const matching = tracked.filter((name) => name !== file && (TEST_FILE.test(name) || (/(^|\/)tests\//.test(name) && READABLE.test(name))))
+      .flatMap((name) => textItems(name, read(name), reader)).filter((item) => matches.test(item.text));
+    const found = matching.filter((item) => marksOf(item, words).length);
     items.push(...found.slice(0, TEST_ITEMS));
-    if (found.length > TEST_ITEMS) process.stderr.write(`text-list: ${found.length} test items hold a retired word and the list holds the first ${TEST_ITEMS}: use a narrower expression\n`);
+    process.stderr.write(`text-list: ${matching.length} test items match, and ${found.length} of them hold a retired word\n`);
+    if (found.length > TEST_ITEMS) process.stderr.write(`text-list: the list holds the first ${TEST_ITEMS} of them: use a narrower expression\n`);
   }
   process.stdout.write(`${format(items, words)}\n`);
   return 0;
