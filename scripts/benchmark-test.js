@@ -442,9 +442,9 @@ const noFindings = { findings: [] };
 const emptyDir = fs.mkdtempSync(path.join(os.tmpdir(), 'benchmark-empty-'));
 fs.mkdirSync(path.join(emptyDir, 'session-1'));
 fs.writeFileSync(path.join(emptyDir, 'session-1', 'meta.json'), JSON.stringify(session(1, 'claude', 'high')));
-fs.writeFileSync(path.join(emptyDir, 'session-1', 'output.md'), '## Findings\nNone.\n## Run\nFindings: A 0, B 0');
+fs.writeFileSync(path.join(emptyDir, 'session-1', 'output.md'), '## Findings\nNone.\n## Run\nFindings: A 0, B 2');
 const emptySessions = sessionsIn(emptyDir, [session(1, 'claude', 'high')]);
-expectEqual('report with an empty pool from a session that reports no finding: benefit none in the pool, no pool table', [
+expectEqual('report with an empty pool from a session with no findings line, whatever its counts line says: benefit none in the pool, no pool table', [
   section(figures(emptySessions, fencedReply(noFindings)).split('\n'), '## Benefit', '## Sessions').filter((line) => line.includes('average per session')),
   figures(emptySessions, fencedReply(noFindings)).split('\n').slice(-3),
 ], [
@@ -460,8 +460,8 @@ const BAD_REPLY_CASES = [
   ['no reply', ''],
   ['prose with no JSON', 'The sessions found four things.'],
   ['JSON with no findings list', fencedReply({ sessions: [] })],
-  ['an empty pool while sessions report findings', fencedReply(noFindings)],
-  ['no finding of one session that reports some', fencedReply({ findings: pool.findings.filter((f) => !f.sessions.some((e) => e.session === 4)) })],
+  ['an empty pool while output files hold findings', fencedReply(noFindings)],
+  ['no finding of one session whose output file holds some', fencedReply({ findings: pool.findings.filter((f) => !f.sessions.some((e) => e.session === 4)) })],
   ['a finding with a group other than A or B', fencedReply(withFinding({ group: 'C' }))],
   ['a finding with no summary', fencedReply(withFinding({ summary: '' }))],
   ['a finding with cosmetic as text', fencedReply(withFinding({ cosmetic: 'no' }))],

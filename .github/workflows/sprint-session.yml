@@ -477,7 +477,9 @@ jobs:
           PROTECTED=(.github/ .claude/ .agents/ .agent/ opencode.json opencode.jsonc .opencode/
             scripts/command-guard.sh scripts/sprint-controller.js scripts/sprint-plan.js
             scripts/bump-versions.py scripts/build-sheets.js scripts/agent-session.sh
-            scripts/commit-to-branch.sh scripts/benchmark.js)
+            scripts/commit-to-branch.sh scripts/benchmark.js
+            scripts/benchmark-reply.sh scripts/subagent-log.js scripts/planted-faults.js
+            scripts/refactor-cost.js)
           if ! git diff --quiet --no-renames "origin/main...$WORK" -- "${PROTECTED[@]}"; then
             node scripts/sprint-controller.js --plan-change "$SPRINT" "$TASK" "needs a person" \
               "The sprint session changed a protected path, one the publish step of the sprint session workflow lists. A person makes that change, or a replan removes the need for it."

@@ -331,6 +331,13 @@ function findingsReadable(output) {
   return Buffer.byteLength(output, 'utf8') <= PART_BYTES || /^## /m.test(shown.slice(heading.index + heading[0].length));
 }
 
+// Whether the output file's findings section holds a finding.
+function holdsFinding(output) {
+  const heading = FINDINGS_HEADING.exec(output || '');
+  if (!heading) return false;
+  return output.slice(heading.index + heading[0].length).split(/^## /m)[0].split('\n').some((line) => FINDINGS_LINE.test(line));
+}
+
 // The lines of the session's steps-not-followed section, as the session
 // prompt asks for them: an empty list for one line "None", and null for no
 // section or an empty one, which leaves the session unread. The section ends
@@ -372,7 +379,7 @@ function sessionFigures({ meta, path: p }) {
     // an untouched file is no score.
     planted: output === null ? null : readJson(path.join(p, 'planted.json')),
     steps, failing, followed: steps && !steps.length, passing: failing && !failing.length,
-    model: sessionModel(stats, meta), tableRow: agentRow('coding', meta.agent),
+    holdsFinding: holdsFinding(output), model: sessionModel(stats, meta), tableRow: agentRow('coding', meta.agent),
   };
 }
 
@@ -397,7 +404,7 @@ function replyJson(reply, name) {
 // session whose findings are unread from a finding, and drops a finding with
 // no session left. Fails on a reply with no JSON, a field of the wrong kind, a
 // session the benchmark does not hold, or a pool that leaves out a session
-// that reports findings.
+// whose output file holds findings.
 function readPool(reply, rows) {
   const data = replyJson(reply, 'comparison');
   const bad = (what, value) => new CannotRun(`the comparison reply holds ${what}: ${JSON.stringify(value).slice(0, 200)}`);
@@ -414,8 +421,8 @@ function readPool(reply, rows) {
     if (read.length) findings.push({ summary: cellText(f.summary), group: f.group, cosmetic: f.cosmetic, wrong: f.wrong && cellText(f.wrong), sessions: read });
   }
   const pooled = new Set(findings.flatMap((f) => f.sessions.map((e) => e.session)));
-  const missing = rows.filter((r) => r.readable && r.a + r.b > 0 && !pooled.has(r.meta.index)).map((r) => r.meta.index);
-  if (missing.length) throw bad('no finding of sessions that report some', missing);
+  const missing = rows.filter((r) => r.readable && r.holdsFinding && !pooled.has(r.meta.index)).map((r) => r.meta.index);
+  if (missing.length) throw bad('no finding of sessions whose output files hold some', missing);
   return findings;
 }
 
