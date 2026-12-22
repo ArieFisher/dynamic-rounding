@@ -359,8 +359,8 @@ function sessionFigures({ meta, path: p }) {
   return {
     meta, stats, ...findingsOf(output), readable: findingsReadable(output),
     // The session prompt has the session write its output file before the
-    // skill's first step, so a session with none never ran, and its untouched
-    // file is no score.
+    // skill's first step, so a session with none most likely never ran, and
+    // an untouched file is no score.
     planted: output === null ? null : readJson(path.join(p, 'planted.json')),
     steps, failing, followed: steps && !steps.length, passing: failing && !failing.length,
     model: sessionModel(stats, meta), tableRow: agentRow('coding', meta.agent),

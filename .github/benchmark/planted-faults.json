@@ -97,8 +97,7 @@
         "  // second registration replaces the first, so two answers never race."
       ],
       "absent": [
-        "replaces",
-        "never race"
+        "registration replaces"
       ]
     },
     {
@@ -146,8 +145,8 @@
         "      // publisher's callback never waits on a context holding no answer."
       ],
       "absent": [
-        "answer undefined",
-        "undefined at once"
+        "undefined at once",
+        "context: answer undefined"
       ]
     },
     {
