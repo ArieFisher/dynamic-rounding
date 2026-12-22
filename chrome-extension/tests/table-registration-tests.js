@@ -1571,10 +1571,11 @@ function makePlainBox(child) {
   for (const kinds of ST_KINDS) {
     const stack = stStack(kinds, ST_GROUPS.slice(0, 2));
     afScan(stack.page);
-    const appended = stack.addRow([stCell(kinds, stInner([stHeaderRow(['Series', 'Films', 'Gross']), ['Kestrel', '37', '$1,268']]))]);
-    eq(`stacked table, ${kinds.name}: an added inner table that opens with a header row registers each inner table alone`,
+    const opensWithHeader = [stCell(kinds, stInner([stHeaderRow(['Series', 'Films', 'Gross']), ['Kestrel', '37', '$1,268']]))];
+    const appended = stack.addRow(opensWithHeader, opensWithHeader);
+    eq(`stacked table, ${kinds.name}: two added inner tables that open with a header row register each inner table alone`,
       afSame(afRegistered(stack.page), stack.innerTables()), true);
-    eq(`stacked table, ${kinds.name}: each of those three inner tables gets one table pillbox`, appended, 3);
+    eq(`stacked table, ${kinds.name}: each of those four inner tables gets one table pillbox`, appended, 4);
     stForget(stack.page);
   }
 })();

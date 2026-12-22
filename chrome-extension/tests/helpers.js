@@ -4104,12 +4104,12 @@ function stDraw(kinds, rows) {
   return {
     outer, body, page: afPage([outer]),
     innerTables: () => afCandidates(outer),
-    // The page adds one outer row, and the table observer receives the record.
+    // The page adds outer rows, and the table observer receives one record.
     // Returns afObserve's count.
-    addRow(cells) {
-      const row = rwDrawTable(kinds.outer, [{ part: 'bare', rows: [cells] }]).table.children[0];
-      rwSetChildren(body, body.childNodes.concat([row]));
-      return afObserve([{ type: 'childList', target: body, addedNodes: [row], removedNodes: [] }]);
+    addRow(...rows) {
+      const added = rwDrawTable(kinds.outer, [{ part: 'bare', rows }]).table.children;
+      rwSetChildren(body, body.childNodes.concat(added));
+      return afObserve([{ type: 'childList', target: body, addedNodes: added, removedNodes: [] }]);
     },
   };
 }
