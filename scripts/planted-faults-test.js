@@ -99,6 +99,18 @@ git(work, 'clone', '-q', upstream, checkout);
 identify(checkout);
 const realMain = git(checkout, 'rev-parse', 'HEAD');
 git(checkout, 'fetch', '-q', 'origin');
+// Each row: the work a checkout holds, how to add it, and how to remove it.
+const WORK_CASES = [
+  ['an uncommitted change', () => fs.writeFileSync(path.join(checkout, 'a.js'), 'x'), () => git(checkout, 'checkout', '-q', '--', 'a.js')],
+  ['a branch beside main', () => git(checkout, 'branch', 'mine'), () => git(checkout, 'branch', '-q', '-D', 'mine')],
+  ['a stash', () => { fs.writeFileSync(path.join(checkout, 'a.js'), 'x'); git(checkout, 'stash', '-q'); }, () => git(checkout, 'stash', 'drop', '-q')],
+];
+for (const [name, add, remove] of WORK_CASES) {
+  add();
+  const before = git(checkout, 'for-each-ref');
+  expectEqual(`checkout with ${name}: cannot run, and every ref stays`, [outcome(() => plant(keep, origin, checkout)), git(checkout, 'for-each-ref') === before], ['cannot run', true]);
+  remove();
+}
 plant(keep, origin, checkout);
 expectEqual('planted checkout: every ref and the reflog reach the planted commit alone, and the last fetch is gone', [
   git(checkout, 'log', '--all', '--reflog', '--format=%H') === git(checkout, 'rev-parse', 'main'), git(checkout, 'tag'), fs.existsSync(path.join(checkout, '.git', 'FETCH_HEAD')),

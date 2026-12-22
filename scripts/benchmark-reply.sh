@@ -1,0 +1,43 @@
+#!/bin/bash
+# Copyright (c) 2026 Arie Fisher | SPDX-License-Identifier: MIT
+# Gets one reply from a benchmark's comparison agent and checks it, with up to
+# 3 tries.
+#
+#   benchmark-reply.sh NAME PROMPT RESULT COMMAND [ARG ...]
+#
+# COMMAND reads the reply, whose path follows its arguments, and prints what
+# the report holds of it into RESULT; it fails on a reply it cannot use. Each
+# try leaves a folder NAME-try-<number> in COMPARISON: the reply's figures,
+# the agent's raw output, and, for a failed try, problem.txt with the reason.
+# Exits 0 when a try gives a RESULT, and 1 when none does.
+#
+# The check matters because an agent can exit 0 on a reply that is no answer:
+# in benchmark run 51162514527 the whole reply was " toxic.", after the LLM
+# ended two steps with 1 output token each. The next try can work, since the
+# same LLM answered a prompt of about that length in run 51141840887. 3 tries,
+# and 15 minutes for each, are estimates: that comparison took 4 minutes.
+set -uo pipefail
+
+name="$1" prompt="$2" result="$3"
+shift 3
+for try in 1 2 3; do
+  folder="$COMPARISON/$name-try-$try"
+  mkdir -p "$folder"
+  rm -f "$RUNNER_TEMP/reply-output.txt" "$RUNNER_TEMP/reply-telemetry.txt" "$RUNNER_TEMP/$name-reply.md"
+  status=0
+  timeout 900 bash "$(dirname "$0")/agent-session.sh" reply "$prompt" "$RUNNER_TEMP/$name-reply.md" || status=$?
+  cp "$RUNNER_TEMP/reply-telemetry.txt" "$folder/" 2> /dev/null || true
+  # 1 MB holds a full reply on a prompt of the largest size the cut in
+  # scripts/benchmark.js allows, and keeps one stuck agent from filling the
+  # results branch; past it the copy ends mid-line.
+  if [ -f "$RUNNER_TEMP/reply-output.txt" ]; then head -c 1000000 "$RUNNER_TEMP/reply-output.txt" > "$folder/reply-output.txt"; fi
+  if [ "$status" -ne 0 ]; then
+    echo "the agent's command failed with exit status $status; 124 is the 15-minute limit" > "$folder/problem.txt"
+  elif "$@" "$RUNNER_TEMP/$name-reply.md" > "$RUNNER_TEMP/$name-result.md" 2> "$folder/problem.txt"; then
+    rm -f "$folder/problem.txt"
+    mv "$RUNNER_TEMP/$name-result.md" "$result"
+    exit 0
+  fi
+  echo "::warning::The $name reply failed on try $try: $(head -c 1000 "$folder/problem.txt")"
+done
+exit 1

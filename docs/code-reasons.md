@@ -480,6 +480,14 @@ Usage, from the repository root:
     instructions ask for. DIR holds one folder
     per session that uploaded its files; MATRIX, the plan's sessions, adds
     a row for each session that did not.
+  benchmark.js --diagnose DIR COMPARISON
+  benchmark.js --explain DIR COMPARISON [REPLY]
+    Print the prompt of the benchmark diagnosis: the instructions, the facts
+    this script finds in the sessions of DIR and in the reply tries in
+    COMPARISON, the report in COMPARISON, and the evidence. Or print the
+    report's section on what went wrong, from the diagnosis in REPLY; fails
+    when REPLY leaves out a fact or does not have the shape the instructions
+    ask for. With no REPLY the section holds the facts alone.
 Exits 0 on success and 2 when it cannot run.
 Node standard library only.
 ~~~

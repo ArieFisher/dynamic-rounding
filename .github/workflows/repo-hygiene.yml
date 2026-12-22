@@ -67,6 +67,9 @@ jobs:
       - name: Self-test the benchmark steps
         run: node scripts/benchmark-test.js
 
+      - name: Self-test the subagent log
+        run: node scripts/subagent-log-test.js
+
       - name: Self-test the planted faults
         run: node scripts/planted-faults-test.js
 

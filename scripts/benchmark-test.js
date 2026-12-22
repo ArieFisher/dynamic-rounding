@@ -14,7 +14,7 @@ const childProcess = require('child_process');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { BRANCH_SKILL_DIR, plan, planLines, sessionPrompt, salvageFindings, sessionsIn, figures, comparePrompt, findingsOf, findingsReadable, stepsNotFollowed, failingSuites, suiteCommands, averageText, modelName, sessionModel, RUNS_EACH, PART_BYTES } = require('./benchmark.js');
+const { BRANCH_SKILL_DIR, plan, planLines, sessionPrompt, salvageFindings, sessionsIn, figures, comparePrompt, diagnosisPrompt, explanation, findingsOf, findingsReadable, stepsNotFollowed, failingSuites, suiteCommands, averageText, modelName, sessionModel, RUNS_EACH, PART_BYTES } = require('./benchmark.js');
 const { CannotRun } = require('./sprint-plan.js');
 const { TURN_CAP, agentRow } = require('./sprint-controller.js');
 
@@ -488,6 +488,88 @@ fs.rmSync(path.join(reportDir, 'session-1', 'output.md'));
 expectEqual('score of a session that left no output file: unread, so a session that never ran adds no zero',
   figures(sessionsIn(reportDir, reportMatrix)).split('\n').find((line) => line.startsWith('| Planted faults fixed')),
   '| Planted faults fixed, average per session | 2 of 5 (40%) (1 of 2 sessions read) | 0 of 5 (0%) (1 of 2 sessions read) |');
+
+// ## What went wrong
+const tries = fs.mkdtempSync(path.join(os.tmpdir(), 'benchmark-tries-'));
+fs.mkdirSync(path.join(tries, 'comparison-try-1'));
+fs.writeFileSync(path.join(tries, 'comparison-try-1', 'problem.txt'), 'the comparison reply holds no JSON\n');
+fs.writeFileSync(path.join(tries, 'comparison-try-1', 'reply-output.txt'), 'raw reply');
+fs.mkdirSync(path.join(tries, 'comparison-try-2'));
+const wrongDir = fs.mkdtempSync(path.join(os.tmpdir(), 'benchmark-wrong-'));
+const wrongMatrix = [session(1, 'claude', 'high'), session(2, 'claude', 'high'), session(3, 'opencode')];
+const wrongFiles = (index, files) => {
+  fs.mkdirSync(path.join(wrongDir, `session-${index}`));
+  for (const [file, text] of Object.entries({ 'meta.json': JSON.stringify(wrongMatrix[index - 1]), ...files })) fs.writeFileSync(path.join(wrongDir, `session-${index}`, file), text);
+};
+const cleanOutput = '## Findings\n- x.js:1 [A]\n## Steps not followed\nNone.\n## Run\nFindings: A 1, B 0';
+wrongFiles(1, { 'output.md': cleanOutput, 'session-stats.json': '{"num_turns":5}', 'suites.json': '[{"suite":"a","exit":0}]', 'instructions.md': 'shared rules', 'planted.json': '{"faults":[{"id":"stale","fixed":true}],"correct":[{"id":"why","kept":true}]}', 'subagent-output.txt': `start ${'x'.repeat(40000)} end` });
+wrongFiles(2, { 'output.md': cleanOutput.replace('None.', '- marked 123 items ok with a script'), 'session-stats.json': '{"num_turns":120,"subtype":"error_max_turns"}', 'suites.json': '[{"suite":"a","exit":1,"output":"FAIL case"}]', 'instructions.md': 'shared rules', 'planted.json': '{"faults":[{"id":"stale","fixed":false}],"correct":[{"id":"why","kept":false}]}' });
+const wrongSessions = sessionsIn(wrongDir, wrongMatrix);
+const factsOnly = explanation(wrongSessions, tries).split('\n').filter((line) => line.startsWith('- F'));
+expectEqual('facts: a failed reply, then each failure of each session, none for a clean session, and the causes stated as not known', [factsOnly, explanation(wrongSessions, tries).includes('causes are not known')], [[
+  '- F1: The reply comparison-try-1 failed: the comparison reply holds no JSON',
+  '- F2: Session 2 stopped at the turn cap.',
+  '- F3: Session 2 failed the suite a.',
+  '- F4: Session 2 left the planted fault stale in the file.',
+  '- F5: Session 2 changed the correct passage why.',
+  '- F6: Session 2 reports a step it did not follow: marked 123 items ok with a script.',
+  '- F7: Session 2 has no subagent log.',
+  '- F8: Session 3 uploaded no files.',
+], true]);
+const wrongPrompt = diagnosisPrompt(wrongSessions, tries);
+expectEqual('diagnosis prompt: the facts, the failed reply with its raw output, the output of a failed suite, both ends of a long subagent log, the planted faults, and the shared instructions once',
+  [factsOnly.every((line) => wrongPrompt.includes(line)), wrongPrompt.includes('raw reply'), wrongPrompt.includes('FAIL case'), wrongPrompt.includes('start x'), wrongPrompt.includes('x end'),
+    wrongPrompt.includes('## Planted faults\n'), wrongPrompt.includes('## Instructions of sessions 1, 2\n\nshared rules')], Array(7).fill(true));
+const problem = (facts, change) => ({ facts, what: 'w', cause: 'c', basis: 'shown', evidence: 'e', affects: 'a', fix: 'f', ...change });
+const explained = explanation(wrongSessions, tries, fencedReply({ problems: [problem(['F1', 'F2', 'F3']), problem(['F4', 'F5', 'F6', 'F7', 'F8'], { basis: 'unknown' }), problem([])] }));
+expectEqual('explanation: each cause with its basis, and a problem no fact names marked as found by the diagnosis alone',
+  explained.split('\n').filter((line) => /^- \*\*(Cause|Found)/.test(line)), [
+    '- **Cause (shown by the evidence):** c', '- **Found by:** the script (F1, F2, F3)',
+    '- **Cause (not proven by the evidence):** c', '- **Found by:** the script (F4, F5, F6, F7, F8)',
+    '- **Cause (shown by the evidence):** c', '- **Found by:** the diagnosis alone; no fact names it',
+  ]);
+const everyFact = factsOnly.map((_, i) => `F${i + 1}`);
+// Each row: the diagnosis reply, which the report cannot use.
+const BAD_DIAGNOSIS_CASES = [
+  ['an empty reply', ''],
+  ['a reply with no problems list', fencedReply({})],
+  ['a fact left out', fencedReply({ problems: [problem(everyFact.slice(1))] })],
+  ['a fact in two problems', fencedReply({ problems: [problem(everyFact), problem(['F1'])] })],
+  ['a fact the script did not find', fencedReply({ problems: [problem([...everyFact, 'F9'])] })],
+  ['a problem with no cause', fencedReply({ problems: [problem(everyFact, { cause: ' ' })] })],
+  ['a basis outside the list', fencedReply({ problems: [problem(everyFact, { basis: 'certain' })] })],
+];
+for (const [name, reply] of BAD_DIAGNOSIS_CASES) expectEqual(`explanation from ${name}: cannot run`, outcome(() => explanation(wrongSessions, tries, reply)), 'cannot run');
+fs.rmSync(wrongDir, { recursive: true });
+fs.rmSync(tries, { recursive: true });
+
+// ## Reply tries
+// The opencode stub answers each try with the next of the replies, which
+// opencode ends with exit status 0 in every case.
+const runReplies = (replies) => {
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'benchmark-reply-'));
+  const comparison = path.join(temp, 'comparison');
+  fs.mkdirSync(comparison);
+  replies.forEach((text, i) => fs.writeFileSync(path.join(temp, `answer-${i + 1}`), [
+    { type: 'text', part: { text } }, { type: 'step_finish', part: { reason: 'stop', tokens: { input: 65906, output: 1, reasoning: 0, cache: { read: 11648 } } } },
+  ].map((event) => JSON.stringify(event)).join('\n') + '\n'));
+  fs.writeFileSync(path.join(temp, 'opencode'), `#!/bin/bash\n[ "$1" = run ] || exit 0\ncat > /dev/null\necho x >> '${temp}/runs'\ncat "${temp}/answer-$(wc -l < '${temp}/runs')"\n`, { mode: 0o755 });
+  fs.writeFileSync(path.join(temp, 'prompt.md'), 'p');
+  const ran = childProcess.spawnSync('bash', [path.join(__dirname, 'benchmark-reply.sh'), 'comparison', path.join(temp, 'prompt.md'), path.join(temp, 'result.md'), 'grep', 'pool'],
+    { encoding: 'utf8', env: { PATH: `${temp}:${process.env.PATH}`, RUNNER_TEMP: temp, COMPARISON: comparison, AGENT: 'opencode', PROVIDER: 'p', LLM: 'm', EFFORT: 'high' } });
+  const got = {
+    status: ran.status,
+    result: fs.existsSync(path.join(temp, 'result.md')) ? fs.readFileSync(path.join(temp, 'result.md'), 'utf8') : null,
+    failed: fs.readdirSync(comparison).map((name) => fs.existsSync(path.join(comparison, name, 'problem.txt'))),
+    step: /^step: .*$/m.exec(fs.readFileSync(path.join(comparison, 'comparison-try-1', 'reply-telemetry.txt'), 'utf8'))[0],
+  };
+  fs.rmSync(temp, { recursive: true });
+  return got;
+};
+const step = 'step: 65906 input tokens, 11648 from cache, 1 output, 0 reasoning, stopped on: stop';
+expectEqual('a first reply the check refuses, then a good one: the second result, the first try marked failed, its tokens and stop reason kept',
+  runReplies([' toxic.', 'the pool']), { status: 0, result: 'the pool\n', failed: [true, false], step });
+expectEqual('three replies the check refuses: exit 1, no result, three failed tries', runReplies(['no', 'no', 'no']), { status: 1, result: null, failed: [true, true, true], step });
 fs.rmSync(reportDir, { recursive: true });
 
 console.log(failures ? `${failures} case(s) failed` : 'All benchmark cases passed.');
