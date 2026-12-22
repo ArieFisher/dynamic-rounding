@@ -761,7 +761,7 @@ exits 2 when it finds no list, no document, or no pointer at all, so
 
 ### The header comment
 
-Pointed to from: `MAINTAINERS.md`, `docs/vocabulary.md`.
+Pointed to from: `MAINTAINERS.md`, `docs/vocabulary.md`, `.agents/skills/sprint-plan/SKILL.md`.
 
 ~~~text
 Copyright (c) 2026 Arie Fisher | SPDX-License-Identifier: MIT
@@ -824,10 +824,12 @@ State, derived on each pass:
                   such as an expired Claude sign-in or an empty DeepInfra
                   balance, is fixed
   agent           what runs a session, among the agents the agent table
-                  lists for the session's kind of work: for a task, each
-                  in turn, by the task's place in the sprint's tasks in
-                  id order, so each of a task's sessions runs on the same
-                  agent until a replan adds or removes a task before it
+                  lists for the session's kind of work: for a task, the
+                  agent its task file holds; for a task that holds none,
+                  each in turn, by the task's place in id order among the
+                  sprint's tasks that hold none, so each of a task's
+                  sessions runs on the same agent until a replan changes
+                  that place or the agent in the task file
   agent table     AGENT_TABLE: for each agent and kind of work, the LLM,
                   provider, and effort of its sessions; the session
                   workflow and the dashboard both read it
@@ -996,7 +998,7 @@ published.
 
 ### The header comment
 
-Pointed to from: `CONTRIBUTING.md`, `docs/vocabulary.md`, `.agents/skills/sprint-plan/SKILL.md`.
+Pointed to from: `CONTRIBUTING.md`, `MAINTAINERS.md`, `docs/vocabulary.md`, `.agents/skills/sprint-plan/SKILL.md`.
 
 ~~~text
 Copyright (c) 2026 Arie Fisher | SPDX-License-Identifier: MIT
@@ -1022,9 +1024,14 @@ exactly these files:
                     branch_prefix: <a prefix AGENTS.md lists under "Prefixes",
                                     other than plan>
                     depends_on: [<id>, ...]   (optional; none when absent)
+                    agent: <an agent the agent table in sprint-controller.js
+                            lists for coding>   (optional; when absent, the
+                            sprint controller assigns one)
                     plan_version: <integer>
                   A body holding `## Goal` with text under it and
                   `## Acceptance tests` with at least one `- ` item.
+                  A task whose body names `/simplify` holds `agent: claude`,
+                  because that skill ships with Claude Code alone.
 
 Front matter sits between two `---` lines, one `key: value` per line; a
 list is written `[a, b]`. It holds no other key and no key twice. A
