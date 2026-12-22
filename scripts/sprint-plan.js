@@ -461,6 +461,13 @@ function main(argv) {
   return failed ? 1 : 0;
 }
 
+// Above the entry point: a run of this script loads sprint-controller.js,
+// which requires this file.
+module.exports = {
+  ROOT, ID, CannotRun, git, parseSprint, checkSprint, dependencyGraph, branchPrefixes, prefixesAt,
+  readSprintFolders, taskBranch, replanBranch, retroBranch, isRetroBranch, readReplanBranch, readTaskBranch, holdsLog,
+};
+
 if (require.main === module) {
   try {
     process.exitCode = main(process.argv.slice(2));
@@ -470,8 +477,3 @@ if (require.main === module) {
     process.exitCode = 2;
   }
 }
-
-module.exports = {
-  ROOT, ID, CannotRun, git, parseSprint, checkSprint, dependencyGraph, branchPrefixes, prefixesAt,
-  readSprintFolders, taskBranch, replanBranch, retroBranch, isRetroBranch, readReplanBranch, readTaskBranch, holdsLog,
-};

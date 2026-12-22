@@ -761,7 +761,7 @@ exits 2 when it finds no list, no document, or no pointer at all, so
 
 ### The header comment
 
-Pointed to from: `MAINTAINERS.md`, `docs/vocabulary.md`.
+Pointed to from: `MAINTAINERS.md`, `docs/vocabulary.md`, `.agents/skills/sprint-plan/SKILL.md`.
 
 ~~~text
 Copyright (c) 2026 Arie Fisher | SPDX-License-Identifier: MIT

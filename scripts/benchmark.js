@@ -65,7 +65,7 @@ const fs = require('fs');
 const childProcess = require('child_process');
 const path = require('path');
 const { CannotRun } = require('./sprint-plan.js');
-const { AGENTS, EFFORTS, TURN_CAP, agentRow, readSessionStats, mainModel, capText } = require('./sprint-controller.js');
+const { EFFORTS, TURN_CAP, agentRow, agentsFor, readSessionStats, mainModel, capText } = require('./sprint-controller.js');
 const { FAILED_LINE } = require('./refactor-cost.js');
 
 const ROOT = path.join(__dirname, '..');
@@ -133,9 +133,9 @@ function runsInput(name, text, branchText) {
   const [agentText, llm = ''] = parts;
   const effort = (parts[2] || '').toLowerCase();
   const said = squeeze(agentText);
-  const row = AGENTS.map((key) => agentRow('coding', key)).find((r) => [r.agent, r.name].some((n) => squeeze(n) === said));
+  const row = agentsFor('coding').map((key) => agentRow('coding', key)).find((r) => [r.agent, r.name].some((n) => squeeze(n) === said));
   const usage = `${name} is ${JSON.stringify(text || '')}; write "agent, model [, effort]"`;
-  if (!row) throw new CannotRun(`${usage}, with the agent one of ${AGENTS.join(', ')}`);
+  if (!row) throw new CannotRun(`${usage}, with the agent one of ${agentsFor('coding').join(', ')}`);
   if (parts.length > 3 || !/^[\w./:[\]-]+$/.test(llm)) throw new CannotRun(usage);
   if (effort && !BENCHMARK_EFFORTS.includes(effort)) throw new CannotRun(`${usage}, with the effort one of ${BENCHMARK_EFFORTS.join(', ')}`);
   const branch = (branchText || '').trim();

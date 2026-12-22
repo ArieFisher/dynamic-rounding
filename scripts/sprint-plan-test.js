@@ -44,27 +44,27 @@ function sprint(version = 1, graph = GRAPH_A) {
   return `---\nplan_version: ${version}\n---\n# Sprint\n\n## Dependency graph\n\n\`\`\`mermaid\n${graph}\n\`\`\`\n\n## Simplicity\n\n1. Size: smaller.\n`;
 }
 
-function task(id, fields = {}, body = null) {
+const goalBody = (goal) => `## Goal\n\n${goal}\n\n## Acceptance tests\n\n- The suite passes.\n`;
+
+function task(id, fields = {}, body = goalBody('Do one thing.')) {
   const f = { id, branch_prefix: 'feature', plan_version: 1, ...fields };
   const front = Object.entries(f)
     .filter(([, v]) => v !== undefined)
     .map(([k, v]) => `${k}: ${Array.isArray(v) ? `[${v.join(', ')}]` : v}`)
     .join('\n');
-  return `---\n${front}\n---\n${body ?? '## Goal\n\nDo one thing.\n\n## Acceptance tests\n\n- The suite passes.\n'}`;
+  return `---\n${front}\n---\n${body}`;
 }
 
 function folder(entries) {
   return new Map(Object.entries(entries));
 }
 
-const ONE_TASK = { 'sprint.md': sprint(), 'tasks/a.md': task('a') };
+const oneTask = (fields, body) => ({ 'sprint.md': sprint(), 'tasks/a.md': task('a', fields, body) });
+const ONE_TASK = oneTask();
 // A sprint log, with a heading of the plan's own name under it.
 const LOG = '# Sprint Log\n\n## Simplicity\n\nA log line.\n';
 // A task body that differs from task()'s own, to change a task file.
-const OTHER_BODY = '## Goal\n\nDo one other thing.\n\n## Acceptance tests\n\n- The suite passes.\n';
-
-const simplifyBody = (text) => `## Goal\n\n${text}\n\n## Acceptance tests\n\n- The suite passes.\n`;
-const oneTask = (fields, body) => ({ 'sprint.md': sprint(), 'tasks/a.md': task('a', fields, body) });
+const OTHER_BODY = goalBody('Do one other thing.');
 
 // ## Validity of a sprint folder
 // Each row: the folder at HEAD, the folder at the merge base (null for a new
@@ -116,12 +116,11 @@ const CASES = [
   ['agent with no row in the agent table: error', oneTask({ agent: 'deepseek' }), null, ['agent is not one of claude, opencode']],
   ['agent key with no value: error', oneTask({ agent: '' }), null, ['agent is not one of claude, opencode']],
   ['agent written as a list: error', oneTask({ agent: ['claude'] }), null, ['agent is a list']],
-  ['task naming /simplify on claude: valid', oneTask({ agent: 'claude' }, simplifyBody('Run `/simplify` on the change.')), null, []],
-  ['task naming /simplify on opencode: error', oneTask({ agent: 'opencode' }, simplifyBody('Run `/simplify` on the change.')), null, ['agent must be claude']],
-  ['task naming /simplify at a sentence end with no agent: error', oneTask({}, simplifyBody('Run /simplify.')), null, ['agent must be claude']],
-  ['task naming /simplify-data with no agent: valid', oneTask({}, simplifyBody('`/simplify-data` toggles the plugin.')), null, []],
-  ['task naming a path through a simplify folder with no agent: valid', oneTask({}, simplifyBody('Edit lib/simplify/a.js and /simplify/b.js.')), null, []],
-  ['task naming the refactor skill on opencode: valid', oneTask({ agent: 'opencode' }, simplifyBody('Run the refactor skill.')), null, []],
+  ['task naming /simplify on claude: valid', oneTask({ agent: 'claude' }, goalBody('Run `/simplify` on the change.')), null, []],
+  ['task naming /simplify on opencode: error', oneTask({ agent: 'opencode' }, goalBody('Run `/simplify` on the change.')), null, ['agent must be claude']],
+  ['task naming /simplify at a sentence end with no agent: error', oneTask({}, goalBody('Run /simplify.')), null, ['agent must be claude']],
+  ['task naming /simplify-data with no agent: valid', oneTask({}, goalBody('`/simplify-data` toggles the plugin.')), null, []],
+  ['task naming a path through a simplify folder with no agent: valid', oneTask({}, goalBody('Edit lib/simplify/a.js and /simplify/b.js.')), null, []],
   ['replan changing a task\'s agent alone at the same version: error',
     oneTask({ agent: 'opencode' }), ONE_TASK, ['plan_version is 1, expected 2', 'must be 2']],
   ['empty goal: error', { 'sprint.md': sprint(), 'tasks/a.md': task('a', {}, '## Goal\n\n## Acceptance tests\n\n- Passes.\n') }, null, ['no text under ## Goal']],

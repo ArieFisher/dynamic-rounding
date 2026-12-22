@@ -24,11 +24,10 @@ The format of a sprint folder is defined once, in the header comment of `scripts
 
 ## Agents
 
-The `agent` key in a task file holds the agent that runs every sprint session on that task. The sprint controller alternates the agents over the tasks with no `agent` key.
+The `agent` key in a task file sets the agent of that task's sprint sessions. The header comment of `scripts/sprint-controller.js` holds which agent runs a task whose file has no `agent` key.
 
-- **`/simplify`:** A task that runs `/simplify` names it in its task file and holds `agent: claude`, because `/simplify` ships with Claude Code alone. The sprint plan check enforces this rule.
-- **The refactor skill:** It runs on any agent. Write the agent the person asks for, or leave the key out so the tasks alternate.
-- **Any other task:** Leave the key out unless the person asks for an agent.
+- **A task that runs `/simplify`:** Name `/simplify` in the task file, so the sprint plan check can hold the task to the agent the header comment of `scripts/sprint-plan.js` requires.
+- **Any other task, a refactor pass included:** Write the agent the person asks for, or leave the key out.
 
 The person can ask for an agent for the whole sprint, for one kind of task, or for one task. `sprint.md` states each agent the task files hold, with its reason. Never choose a task's id to steer the alternation; write the key.
 
