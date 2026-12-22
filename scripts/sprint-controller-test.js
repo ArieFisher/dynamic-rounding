@@ -19,7 +19,7 @@ const os = require('os');
 const path = require('path');
 
 const {
-  decide, act, DASHBOARD_FILLS, elapsedText, pullOf, halt, activeSprints, sprintIssue, readHalts, checkNewSprint, manualTests, parseRunTitle, mergedSince, readOpen,
+  decide, act, DASHBOARD_FILLS, elapsedText, pullOf, halt, activeSprints, sprintIssue, readHalts, checkNewSprint, manualTests, parseRunTitle, mergedSince, readOpen, pass,
   noChangeLine, parseNoChange, readNoChange, postNoChange, planChangeAction, sessionRuns, recentRunTries, planChangeTasks, retroContext, fiveHourReset, usageLimitBody, readUsageLimit, sessionLine, PageFull, CAPS, AGENTS, AGENT_TABLE,
 } = require('./sprint-controller.js');
 
@@ -1624,12 +1624,46 @@ function workflowInputs(file) {
     for (const [name, issuesNow, at, expected] of ACTIVE_CASES) {
       expectEqual(name, (await activeSprints(fakeGitHub({ [issues]: issuesNow }), 'main', at)).map((f) => f.slug), expected);
     }
+    // ## Open sprint log pull requests moved toward their merge
+    // Each row: the sprints whose dashboards hold the sprint-complete label,
+    // the pull request's fields that differ from an up-to-date sprint log the
+    // sprint App opened, with auto-merge on, and the pull request calls one
+    // pass writes. plan-pull is checked out, so sprints one and four are on
+    // HEAD, and a pass halts while both are active.
+    const LOG = 'docs/one-sprint-log';
+    const BEHIND = { mergeable_state: 'behind' };
+    const UPDATED = ['PUT pulls/1/update-branch'];
+    const LOG_CASES = [
+      ['no active sprint, behind main with auto-merge on: branch updated', ['one', 'four'], BEHIND, UPDATED],
+      ['halted pass, behind main with auto-merge on: branch updated', [], BEHIND, UPDATED],
+      ['up to date with auto-merge on: nothing written', ['one', 'four'], {}, []],
+      ['able to merge with auto-merge off: merged', ['one', 'four'], { mergeable_state: 'clean', auto_merge: null }, ['PUT pulls/1/merge']],
+      ['behind main with a failed check: nothing written', ['one', 'four'], { ...BEHIND, conclusion: 'failure' }, []],
+      ['behind main, draft: nothing written', ['one', 'four'], { ...BEHIND, draft: true }, []],
+      ['behind main, opened by a person: nothing written', ['one', 'four'], { ...BEHIND, user: { login: 'person' } }, []],
+      ['behind main, from a fork: nothing written', ['one', 'four'], { ...BEHIND, head: head(LOG, 'outsider/r') }, []],
+      ['behind main, on another branch: nothing written', ['one', 'four'], { ...BEHIND, head: head('docs/other', 'o/r') }, []],
+    ];
+    git('checkout', '-q', 'plan-pull');
+    for (const [name, completed, { conclusion = 'success', ...fields }, expected] of LOG_CASES) {
+      const logPull = { number: 1, node_id: 'N1', user: { login: 'sprints[bot]' }, draft: false, auto_merge: {}, mergeable_state: 'blocked', created_at: '2026-12-04T00:00:00Z', head: head(LOG, 'o/r'), ...fields };
+      const passGh = fakeGitHub({
+        [issues]: completed.map((slug) => ({ title: `Sprint: ${slug}`, closed_at: null })),
+        issues: { number: 9 },
+        'pulls?state=open&per_page=100&page=1': [logPull],
+        'pulls/1': logPull,
+        [`commits/${logPull.head.sha}/check-runs?per_page=100&page=1`]: { check_runs: [{ conclusion }] },
+      });
+      console.log = () => {};
+      await pass(passGh, 'sprints');
+      console.log = log;
+      expectEqual(`sprint log pull request, ${name}`, passGh.calls.filter(([m, p]) => m !== 'GET' && p.startsWith('pulls/')).map(([m, p]) => `${m} ${p}`), expected);
+    }
     // ## No-change results posted
     // Each row: the sprint, the task, the plan version, the session's mode,
     // the files in its output folder, and the comment posted, nothing, or the
     // error. plan-pull is checked out, so the sprint four plan commit names #5
     // and the sprint one plan commit names none.
-    git('checkout', '-q', 'plan-pull');
     const NO_CHANGE = ['no-change.md'];
     const POSTED = ['POST issues/5/comments', 'No change: a v2\n\nThe goal already holds.\n'];
     const POST_CASES = [
@@ -1657,6 +1691,7 @@ function workflowInputs(file) {
       expectEqual(name, got, expected);
     }
   } finally {
+    console.log = log;
     console.error = error;
     process.chdir(__dirname);
     fs.rmSync(dir, { recursive: true, force: true });
