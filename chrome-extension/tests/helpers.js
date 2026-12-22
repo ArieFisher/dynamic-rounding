@@ -4286,13 +4286,13 @@ function dbMakeRange(texts) {
       const lines = this.node.nodeValue.slice(0, this.start).split('\n');
       const left = lines[lines.length - 1].length * 10;
       const top = (lines.length - 1) * 20;
-      return { left, top, right: left + (this.end - this.start) * 10, bottom: top + 20 };
+      return makeBoxRect(top, left, (this.end - this.start) * 10, 20);
     },
   };
 }
 
 // Run one case on a registered block of the page model with its clock:
-// run({ pre, page, press, settle, apply, boxTexts }). press is the table
+// run({ pre, press, settle, apply, boxTexts }). press is the table
 // pillbox press, settle lets every pass run, apply writes table settings, and
 // boxTexts lists the text of each box the pulse read. The registry entry goes
 // at the end.
@@ -4304,13 +4304,12 @@ function dbWithBlock(children, run) {
     const pre = dbEl('pre', children);
     afPage([pre]);
     afWithPageMocks(() => registerDataTable(pre));
-    const inPage = (fn) => afWithPageMocks(fn);
     try {
       run({
-        pre, page, boxTexts,
+        pre, boxTexts,
         press: () => stPress(pre),
-        settle: () => inPage(() => page.settle()),
-        apply: (settings) => inPage(() => {
+        settle: () => afWithPageMocks(() => page.settle()),
+        apply: (settings) => afWithPageMocks(() => {
           DR_MODEL.setTableSettings(pre, settings, 'page');
           applyTableSettings(pre);
         }),

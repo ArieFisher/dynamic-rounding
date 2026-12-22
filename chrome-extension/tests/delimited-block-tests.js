@@ -73,7 +73,7 @@
       eq(`delimited block: ${name}: no hover text while on`, [pre, ...pre.querySelectorAll('span, code, a')].map((el) => el.title).join(''), '');
       apply({ enabled: false });
       eq(`delimited block: ${name}: a toggle off returns the exact text in the page's own nodes`,
-        [pre.textContent === before, afSame(rwTextNodesOf(pre), nodes), pre.classList.contains('dr-ext-rounded')],
+        [pre.textContent === before, afSame(rwTextNodesOf(pre), nodes), isRounded(pre)],
         [true, true, false]);
     });
   }
@@ -239,8 +239,7 @@
   const children = () => values.flatMap((value, i) => [rwText(`${i ? '\n' : ''}r${i},`), dbEl('span', [value])]);
   const added = () => rwText('\nr9,7654');
   // New nodes that hold the text on screen, as innerHTML += makes them.
-  const copyOf = (kids) => kids.map((kid) => (kid.childNodes
-    ? dbEl('span', [kid.childNodes[0].nodeValue]) : rwText(kid.nodeValue)));
+  const copyOf = (kids) => kids.map(rwClone);
   const cases = [
     ['a node added at the end', (kids) => kids.concat([added()]), (text) => text + '\nr9,7654'],
     ['a node added at the start', (kids) => [rwText('r9,7654\n')].concat(kids), (text) => 'r9,7654\n' + text],
