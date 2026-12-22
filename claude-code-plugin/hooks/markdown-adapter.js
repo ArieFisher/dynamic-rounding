@@ -9,9 +9,9 @@
 // label. A <br> tag outside a markup range stands for a line break: the cell's
 // text holds a line break in its place, as long as the tag, so every position
 // still counts in the whole text. The tag then separates two text pieces, so
-// pieceBreaks holds its position. Markdown draws no link, code span, or <br>
-// tag inside a fenced code block, so a delimited block's field has none of
-// them.
+// pieceBreaks holds the tag's position in the cell's text. Markdown draws no
+// link, code span, or <br> tag inside a fenced code block, so a delimited
+// block's field has none of them.
 
 import { readDelimitedText } from './library.js';
 
@@ -200,8 +200,9 @@ function inRanges(index, ranges) {
 }
 
 // The cell's text with each <br> tag outside the markup ranges replaced by a
-// line break and spaces to the tag's length, and the cell's digit-holding
-// text pieces counted on the same tags.
+// line break and spaces to the tag's length, the position of each replaced
+// tag, and whether the cell's digits sit in more than one text piece. A cell
+// sits on one line of the whole text, so its only line breaks are those tags.
 function presentLineBreaks(text, ranges) {
   const pieceBreaks = [];
   const presented = text.replace(BR_TAG, (tag, index) => {
@@ -209,11 +210,10 @@ function presentLineBreaks(text, ranges) {
     pieceBreaks.push(index);
     return '\n'.padEnd(tag.length, ' ');
   });
-  const pieces = [0, ...pieceBreaks].map((start, i) => presented.slice(start, pieceBreaks[i]));
   return {
     text: presented,
     pieceBreaks,
-    digitsSpanPieces: pieces.filter((piece) => /\d/.test(piece)).length > 1,
+    digitsSpanPieces: presented.split('\n').filter((piece) => /\d/.test(piece)).length > 1,
   };
 }
 
