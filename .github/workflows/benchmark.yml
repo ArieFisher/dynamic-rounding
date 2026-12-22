@@ -6,7 +6,7 @@ name: Benchmark skill
 # session runs on.
 # A session on the compare input then compares the sessions, and a last job
 # commits every session's output and a README holding the benchmark report to
-# the benchmark-results branch, which never merges. The sessions publish
+# the persist/benchmark-skill-results branch, which never merges. The sessions publish
 # nothing else: no push, no pull request, no issue.
 run-name: 'Benchmark `${{ inputs.skill }}` skill: (${{ inputs.runs_1 }}) vs. (${{ inputs.runs_2 }})'
 
@@ -360,5 +360,5 @@ jobs:
           } > "$RUNNER_TEMP/readme.md"
           rm -f "$RESULTS/comparison/comparison.md"
           mv "$RUNNER_TEMP/readme.md" "$RESULTS/README.md"
-          bash scripts/commit-to-branch.sh benchmark-results "Benchmark $GITHUB_RUN_ID" \
+          bash scripts/commit-to-branch.sh persist/benchmark-skill-results "Benchmark $GITHUB_RUN_ID" \
             "$RUNNER_TEMP/results" "$(date -u +%Y-%m-%d)-$PLANNED_SKILL-$GITHUB_RUN_ID"
