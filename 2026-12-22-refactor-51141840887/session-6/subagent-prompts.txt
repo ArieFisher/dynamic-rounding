@@ -1,0 +1,79 @@
+[subagent] find chrome-extension/app/bus.js
+Read `.agents/skills/refactor/SKILL.md` as a file (do not load it through the skill tool) and follow its section "1. Find subagent" (section name: "Find subagent") in full.
+
+Mode: `full`.
+Input file: `chrome-extension/app/bus.js`.
+Findings file path: `docs/private/asx-20261222-chrome-extension-app-bus.js.md`.
+
+Also read `AGENTS.md` and `docs/vocabulary.md` as the skill requires. Follow the skill's find section exactly: edit no files other than writing findings to the findings file, return the Group A and Group B counts and nothing else.
+
+[subagent] action chrome-extension/app/bus.js
+Read `.agents/skills/refactor/SKILL.md` as a file (do not load it through the skill tool) and follow its section "2. Action subagent" (section name: "Action subagent") in full.
+
+Mode: `full`.
+Input file: `chrome-extension/app/bus.js`.
+Findings file path: `docs/private/asx-20261222-chrome-extension-app-bus.js.md`.
+
+Also read `AGENTS.md` and `docs/vocabulary.md` as the skill requires. Follow the skill's action section exactly: make each Group A cleanup in the findings file one at a time, run `node scripts/build-sheets.js` and the covering test suites after each, stage and revert as directed, make one `refactor:` commit for the file if anything changed, append `## Judgement calls` to the findings file, and return only the count of Group A cleanups made, the findings file's Group B count, and the commit identifier (or `none`).
+
+[subagent] review chrome-extension/app/bus.js
+Read `.agents/skills/refactor/SKILL.md` as a file (do not load it through the skill tool) and follow its section "3. Review subagent" (section name: "Review subagent").
+
+Mode: `full`.
+Branch name: `refactor/asx-20261222`.
+File's commit: `c3a6f447f31934d149d4723b736e3fc15c0991f7`.
+Do not read `docs/private/`.
+
+Review the file's commits, as `git show <commit>` prints each one, and test the claim that every change is Group A. In every mode, look for:
+  - comments, test names, test group headings, or docs that are now false, or that break a rule under "Documents track behavior" in `AGENTS.md`
+  - changed names, signatures, or return values whose callers were not all updated, including a caller outside the repository that the list's "Every caller works unchanged" condition names
+- In `full` mode, also look for:
+  - behavior changes on real page paths
+  - removed guards that a real caller still reaches
+- Run the test suites that cover the changed files.
+- Line wrap and whitespace alone are never a finding.
+- Edit no files. Return BLOCK when you find a defect in the branch's own changes, and APPROVE otherwise; a defect on main, a Group A finding, and a Group B finding do not force BLOCK. Return each finding with its location, its severity, and its kind: a defect in the branch's own changes, a defect on main (wrong behavior a user can hit today), Group A, or Group B. Mark each Group A finding whose lines can stay as they are.
+
+Categorize (defines Group A and Group B):
+A cleanup is Group A only when it meets every condition of the "needs no decision" list under "Test a plan for simplicity" in `AGENTS.md`. Otherwise it is Group B, a decision for the product manager.
+
+The "needs no decision" list from `AGENTS.md`:
+When an answer calls for a change, make it in the plan's steps. A change needs no decision from me only when all four conditions below hold. Put every other change to me with a question and a recommendation. Add a cleanup to a plan's "needs no decision" list only when it meets all four.
+
+1. **Nothing visible changes:** Nothing changes that a user can see.
+2. **No departure from `docs/design.md`:** A wording fix that keeps each rule the same is allowed. Where a design sentence and the code disagree, the difference goes to me.
+3. **Every caller works unchanged:** Every caller, inside or outside the repository, calls each function as before, with the same inputs, and gets the same result. Two cleanups also pass this condition:
+   - A rename that the same cleanup carries to every caller in the repository, a shared library file included. The exception is a name a user types or imports: `ROUND_DYNAMIC`, and each name a README documents.
+   - A new shared function in the core folder that replaces code written the same way in two or more callers.
+4. **The suites pass:** Every existing test suite that covers the changed files passes. The only test edits allowed are the ones that follow a rename under condition 3, and a correction to a false comment, test name, or test group heading, as bucket 1 of [Review findings](#review-findings) describes.
+
+Test suite commands are in `CONTRIBUTING.md`.
+
+[subagent] check
+Read `.agents/skills/refactor/SKILL.md` as a file (do not load it through the skill tool) and follow its section "4. Check subagent" (section name: "Check subagent").
+
+Mode: `full`.
+Branch name: `refactor/asx-20261222`.
+Do not read `docs/private/`.
+
+- Read the branch's full diff against main. Look only for text that is now false or that disagrees with text in another changed file: comments, test names, test group headings, and the living documents "Documents track behavior" in `AGENTS.md` lists.
+- Edit no files. Return each finding with its location, its kind, and its mark. The kinds are: a defect in the branch's own changes, a defect on main (wrong behavior a user can hit today), Group A, or Group B. The mark is: whether each Group A finding's lines can stay as they are.
+
+Categorize (defines Group A and Group B):
+A cleanup is Group A only when it meets every condition of the "needs no decision" list under "Test a plan for simplicity" in `AGENTS.md`. Otherwise it is Group B, a decision for the product manager.
+
+The "needs no decision" list from `AGENTS.md`:
+When an answer calls for a change, make it in the plan's steps. A change needs no decision from me only when all four conditions below hold. Put every other change to me with a question and a recommendation. Add a cleanup to a plan's "needs no decision" list only when it meets all four.
+
+1. **Nothing visible changes:** Nothing changes that a user can see.
+2. **No departure from `docs/design.md`:** A wording fix that keeps each rule the same is allowed. Where a design sentence and the code disagree, the difference goes to me.
+3. **Every caller works unchanged:** Every caller, inside or outside the repository, calls each function as before, with the same inputs, and gets the same result. Two cleanups also pass this condition:
+   - A rename that the same cleanup carries to every caller in the repository, a shared library file included. The exception is a name a user types or imports: `ROUND_DYNAMIC`, and each name a README documents.
+   - A new shared function in the core folder that replaces code written the same way in two or more callers.
+4. **The suites pass:** Every existing test suite that covers the changed files passes. The only test edits allowed are the ones that follow a rename under condition 3, and a correction to a false comment, test name, or test group heading, as bucket 1 of [Review findings](#review-findings) describes.
+
+[subagent] review chrome-extension/app/bus.js
+Round 2. Mode: `full`. Branch name: `refactor/asx-20261222`. Newest follow-up commit: `8cec9af96d53aa946861590a9a8e220314c2cd2a`.
+
+Review this file's newest follow-up commit as `git show <commit>` prints it, following the same section "3. Review subagent" rules from `.agents/skills/refactor/SKILL.md` (read as a file). Do not read `docs/private/`. Run the test suites that cover the changed files. Edit no files. Return APPROVE or BLOCK and any findings with location, severity, kind, and mark as before.
+

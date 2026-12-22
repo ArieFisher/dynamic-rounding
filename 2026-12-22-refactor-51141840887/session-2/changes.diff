@@ -1,0 +1,348 @@
+diff --git a/chrome-extension/app/bus.js b/chrome-extension/app/bus.js
+index 61f3fdb8..b17c0a6e 100644
+--- a/chrome-extension/app/bus.js
++++ b/chrome-extension/app/bus.js
+@@ -12,7 +12,7 @@
+  *                     intent topics, determines what changes.
+  *   - 'state-change' A fact: the application model or a table on the page
+  *                     changed. The component that made or detected the
+- *                     change reports it after the change.
++ *                     change publishes it after the change.
+  *   - 'request'      A question: the topic's one responder returns an answer
+  *                     to the publisher.
+  *
+@@ -28,12 +28,10 @@
+  *
+  * The bus keeps no message state: no last-value cache, no history. A
+  * subscriber that attaches after a publish never receives it, so a view that
+- * opens or reconnects reads the current value from the store.
++ * opens or reconnects reads the current value from the application model.
+  *
+- * All three contexts load this file. In the content script it loads after the
+- * core folder and the lib/ packages and before app/model.js, because the
+- * application model publishes through the bus. The service worker imports it at the top of
+- * background.js, and the sidebar page loads it before sidebar.js.
++ * All three contexts load this file. The content script loads it before
++ * app/model.js, because the application model publishes through the bus.
+  */
+ 
+ const DR_BUS = (function () {
+@@ -54,7 +52,7 @@ const DR_BUS = (function () {
+     // application model.
+     'request:applySettings': { family: REQUEST, route: ROUTE_TAB },
+     'request:activeTable': { family: REQUEST, route: ROUTE_TAB },
+-    // The panel's requests to the service worker, which alone reads the
++    // The sidebar's requests to the service worker, which alone reads the
+     // local configuration file: whether submits are on, and one submit.
+     'request:submitsOn': { family: REQUEST, route: ROUTE_EXTENSION_PAGES },
+     'request:submitCapture': { family: REQUEST, route: ROUTE_EXTENSION_PAGES },
+@@ -73,18 +71,14 @@ const DR_BUS = (function () {
+     'state:rangeError': { family: STATE_CHANGE, route: ROUTE_EXTENSION_PAGES },
+     'state:rangeOk': { family: STATE_CHANGE, route: ROUTE_EXTENSION_PAGES },
+     'state:activeTableDiscarded': { family: STATE_CHANGE, route: ROUTE_EXTENSION_PAGES },
+-    // A pillbox the view drew wrong: { code, place }, the fault code and
+-    // the table's index in the registry. The service worker answers it at
+-    // feedback mode 2 alone.
++    // A table pillbox the table pillbox view drew wrong: { code, place },
++    // the fault code and the table's index in the registry. The service
++    // worker answers it at feedback mode 2 alone.
+     'state:placementFault': { family: STATE_CHANGE, route: ROUTE_EXTENSION_PAGES },
+   };
+ 
+-  // This map holds the subscribers. Each key is the name of a topic, and each
+-  // value is the set of the handlers that are subscribed to that topic.
+   const subscribers = new Map(); // topic name -> Set<handler>
+ 
+-  // Checks whether the topic is a known topic. Returns true when the topic is
+-  // known, and returns false when the topic is not known.
+   function isKnownTopic(topic) {
+     return Object.prototype.hasOwnProperty.call(TOPICS, topic);
+   }
+@@ -97,8 +91,6 @@ const DR_BUS = (function () {
+ 
+   const TOPIC_FIELD = 'topic';
+ 
+-  // Takes the topic and the payload, puts the two of them together into one
+-  // single message object, and then returns that message object to the caller.
+   function encodeMessage(topic, payload) {
+     return Object.assign({ [TOPIC_FIELD]: topic }, payload);
+   }
+@@ -111,14 +103,11 @@ const DR_BUS = (function () {
+   }
+ 
+   function subscribe(topic, handler) {
+-    if (!isKnownTopic(topic)) {
+-      throw new Error('DR_BUS: unknown topic "' + topic + '"');
+-    }
++    assertKnownTopic(topic);
+     if (!subscribers.has(topic)) subscribers.set(topic, new Set());
+     subscribers.get(topic).add(handler);
+     return function unsubscribe() {
+-      const set = subscribers.get(topic);
+-      if (set) set.delete(handler);
++      subscribers.get(topic).delete(handler);
+     };
+   }
+ 
+@@ -131,20 +120,17 @@ const DR_BUS = (function () {
+     return sender && sender.tab && typeof sender.tab.id === 'number' ? sender.tab.id : null;
+   }
+ 
+-  // Same-context recipients only, so the onMessage listener can redeliver an
++  // Same-context subscribers only, so the onMessage listener can redeliver an
+   // arriving message without sending it out again.
+   //
+-  // Delivery is synchronous: every handler runs, the newest subscription
+-  // first, before publish() returns.
++  // Delivery is synchronous: every handler runs, in subscription order,
++  // before publish() returns.
+   //
+-  // It is important to keep in mind at this point that meta.tabId travels
+-  // beside the payload, never inside it, and the reason for this being the
+-  // case is that no handler can then mistake it for data the publisher
+-  // supplied.
++  // meta.tabId travels beside the payload, never inside it, so no handler can
++  // mistake it for data the publisher supplied.
+   function deliverLocally(topic, payload, tabId) {
+     const set = subscribers.get(topic);
+     if (!set) return;
+-    if (set.size === 0) return;
+     const meta = { tabId };
+     for (const handler of Array.from(set)) {
+       handler(payload, meta);
+@@ -153,8 +139,8 @@ const DR_BUS = (function () {
+ 
+   // A handler may publish again before it returns, so publish() recurses.
+   // A cycle with no caller-side guard would recurse until the real call stack
+-  // overflows. As a general matter, and for all practical purposes, the cap
+-  // can be said to sit far above any chain the extension publishes today, and turns an unguarded cycle into a clear, catchable error instead
++  // overflows. The cap sits far above any chain the extension publishes
++  // today, and turns an unguarded cycle into a clear, catchable error instead
+   // of a crash.
+   const MAX_PUBLISH_DEPTH = 20;
+   let publishDepth = 0;
+@@ -200,19 +186,14 @@ const DR_BUS = (function () {
+     sendThenAnswer((answered) => chrome.runtime.sendMessage(message, answered), onAnswer);
+   }
+ 
+-  function hasTabCarrier() {
+-    return !!chrome.tabs && typeof chrome.tabs.sendMessage === 'function' &&
+-      typeof chrome.tabs.query === 'function';
+-  }
+-
+   // A tab-routed send needs a tab ID. A caller holding one passes it as
+   // opts.tabId: the service worker does, for the right-clicked tab, and the
+-  // sidebar does, for its bound tab. Otherwise the bus sends to every open
+-  // tab of the current window.
++  // sidebar does, for its bound tab. Otherwise the bus sends to the tab in
++  // front of the current window.
+   function sendToTab(topic, payload, opts, onAnswer) {
+-    if (!hasTabCarrier()) {
++    if (!chrome.tabs) {
+       // A context with no chrome.tabs (a content script) cannot reach a tab.
+-      // A request's callback receives undefined, a case every requester
++      // A request's callback receives undefined, a case every publisher
+       // already handles. A one-way publish throws: returning quietly would
+       // leave a silent miss, a message sent that no context receives, with no
+       // error and no log row.
+@@ -228,7 +209,7 @@ const DR_BUS = (function () {
+       sendThenAnswer((answered) => chrome.tabs.sendMessage(tabId, message, answered), onAnswer);
+     };
+     if (opts && typeof opts.tabId === 'number') {
+-      sendThenAnswer((answered) => chrome.tabs.sendMessage(opts.tabId, message, answered), onAnswer);
++      deliver(opts.tabId);
+       return;
+     }
+     sendThenAnswer((answered) => chrome.tabs.query({ active: true, currentWindow: true }, answered),
+@@ -250,16 +231,12 @@ const DR_BUS = (function () {
+       deliverLocally(topic, payload, null);
+       const route = TOPICS[topic].route;
+       if (!route || typeof chrome === 'undefined' || !chrome.runtime) return;
+-      if (route === ROUTE_EXTENSION_PAGES) {
+-        sendToExtensionPages(topic, payload, opts, null);
+-      } else {
+-        sendToTab(topic, payload, opts, null);
+-      }
++      CARRIERS[route](topic, payload, opts, null);
+     });
+   }
+ 
+   // A request topic has exactly one responder, in exactly one context. A
+-  // second registration replaces the first, so two answers never race.
++  // second registration throws, so two answers never race.
+   //
+   // A responder returns its answer, or a thenable that settles with the
+   // answer later (see the onMessage listener below).
+@@ -274,10 +251,7 @@ const DR_BUS = (function () {
+ 
+   function respond(topic, handler) {
+     assertKnownTopic(topic);
+-    if (TOPICS[topic].family !== REQUEST) {
+-      throw new Error('DR_BUS: respond() needs a request topic; "' +
+-        topic + '" is ' + TOPICS[topic].family);
+-    }
++    assertRequestFamily(topic, 'respond');
+     if (responders.has(topic)) {
+       throw new Error('DR_BUS: topic "' + topic + '" already has a responder');
+     }
+@@ -291,9 +265,9 @@ const DR_BUS = (function () {
+   //
+   // The callback receives the responder's answer, or undefined when nothing
+   // answered: no tab, no content script on it, or no responder registered in
+-  // any context the carrier reaches. That absence arrives after a wait of
+-  // five seconds. A responder that answers later has no time limit here, so its
+-  // requester holds its own longest wait.
++  // any context the carrier reaches. That absence arrives at once, with no
++  // waiting period. A responder that answers later has no time limit here, so
++  // its publisher holds its own longest wait.
+   function request(topic, payload, callback, opts) {
+     assertKnownTopic(topic);
+     assertRequestFamily(topic, 'request');
+@@ -318,8 +292,8 @@ const DR_BUS = (function () {
+         return;
+       }
+       const responder = responders.get(topic);
+-      // No responder in THIS context: answer undefined at once, so the
+-      // publisher's callback never waits on a context holding no answer.
++      // No responder in THIS context: stay silent, so the context that holds
++      // the responder can answer.
+       if (!responder) return;
+       // A cycle from one responder to another never passes through publish(),
+       // so this guard alone limits it.
+diff --git a/chrome-extension/background.js b/chrome-extension/background.js
+index d1b95f4c..37c6608a 100644
+--- a/chrome-extension/background.js
++++ b/chrome-extension/background.js
+@@ -173,7 +173,7 @@ function uploadSubmit(inbox, capture, screenshotDataUrl) {
+ }
+ 
+ // The sidebar's two requests. The sidebar, an extension page, is the one
+-// requester, so a message from a tab gets no submit.
++// publisher, so a message from a tab gets no submit.
+ DR_BUS.respond('request:submitsOn', (payload, meta) => meta.tabId === null &&
+   readLocalConfiguration().then((config) => feedbackModeOf(config) !== 0));
+ 
+diff --git a/chrome-extension/tests/bus-tests.js b/chrome-extension/tests/bus-tests.js
+index cad75b11..23590c82 100644
+--- a/chrome-extension/tests/bus-tests.js
++++ b/chrome-extension/tests/bus-tests.js
+@@ -605,10 +605,10 @@
+ // carrier, so one context publishing a crossing intent it also subscribes to
+ // would run its own handler on the way out. No such topic pairs that way
+ // today, and this fails at the commit if one starts to. Request topics stay
+-// out of the scan: request() sends only to a tab, never to its own context,
+-// and publish() throws on a request topic. State-change topics stay out too:
+-// the model publishes a state change, and every view redraws from it,
+-// including a view in the model's own context, such as the table pillbox view.
++// out of the scan: request() sends on its topic's carrier alone, never to its
++// own context's subscribers, and publish() throws on a request topic.
++// State-change topics stay out too: a view in the publishing context can
++// subscribe to one, as the table pillbox view does to the settings notice.
+ (function noContextPublishesWhatItSubscribes() {
+   // Keyed by context, not by file: the content script's context loads
+   // table-pillbox-view.js and app/model.js into the same scope as content.js, so a
+diff --git a/chrome-extension/tests/controller-tests.js b/chrome-extension/tests/controller-tests.js
+index 66896b6a..bca65946 100644
+--- a/chrome-extension/tests/controller-tests.js
++++ b/chrome-extension/tests/controller-tests.js
+@@ -178,9 +178,7 @@
+     /^const DR_MODEL\b/m.test(modelSrc), true);
+ 
+   // --- (a) discipline: DR_BUS.TOPICS enumerates every topic with a family,
+-  // and no topic falls outside the two families. ---
+-  // The third family, request: a topic whose one responder returns an
+-  // answer to the publisher.
++  // and no topic falls outside the three families. ---
+   const KNOWN_FAMILIES = ['intent', 'state-change', 'request'];
+   const topics = DR_BUS.TOPICS;
+   const topicNames = Object.keys(topics);
+@@ -251,7 +249,7 @@
+     topics['request:applySettings'].route, 'tab');
+ 
+   // Publishing to an unregistered topic is rejected rather than silently
+-  // dropped, so the registry stays authoritative rather than aspirational.
++  // dropped, so the topic list stays authoritative.
+   let unknownTopicThrew = null;
+   try {
+     DR_BUS.publish('not:a:real:topic', {});
+diff --git a/chrome-extension/tests/helpers.js b/chrome-extension/tests/helpers.js
+index 77c09345..f2afb564 100644
+--- a/chrome-extension/tests/helpers.js
++++ b/chrome-extension/tests/helpers.js
+@@ -4012,9 +4012,7 @@ const WORKER_HARNESS_ORIGIN = 'chrome-extension://worker-harness/';
+ // The worker runs on the bus and the log module, so their sources go into the
+ // same function scope ahead of it, standing in for the importScripts the
+ // browser runs. The stub's chrome interfaces follow Chrome's callback
+-// contract, which is the one the bus calls: chrome.tabs.query must exist even
+-// though every publish here names its tab, because a tab-routed send with no
+-// query interface throws.
++// contract, which is the one the bus calls.
+ //
+ // sidePanel stands in for chrome.sidePanel. localConfig is the text of the
+ // local configuration file, or null for no file. answerTab returns the content
+diff --git a/chrome-extension/tests/pillbox-tests.js b/chrome-extension/tests/pillbox-tests.js
+index 04a12111..eaebbdf5 100644
+--- a/chrome-extension/tests/pillbox-tests.js
++++ b/chrome-extension/tests/pillbox-tests.js
+@@ -2008,9 +2008,8 @@ const PLACEMENT_TABLE_RECT = { top: 200, bottom: 500, left: 100, right: 900, wid
+   }
+ 
+   let contextmenuHandler = null;
+-  // Chrome hands an arriving message to every registered listener. The bus
+-  // registers one and content.js keeps one for the requests, so a stub that
+-  // held only the last registration would drop the bus's.
++  // Chrome hands an arriving message to every registered listener. The content
++  // script registers one, the bus's.
+   const messageListeners = [];
+   const fireMessage = (msg) => messageListeners.forEach((fn) => fn(msg, {}, () => {}));
+   const captureDoc = {
+diff --git a/chrome-extension/tests/sidebar-tests.js b/chrome-extension/tests/sidebar-tests.js
+index 94a3b6e2..cdde76a3 100644
+--- a/chrome-extension/tests/sidebar-tests.js
++++ b/chrome-extension/tests/sidebar-tests.js
+@@ -580,8 +580,8 @@
+   }
+ 
+   let contextmenuHandler = null;
+-  // Chrome hands an arriving message to every registered listener: the bus's
+-  // and the one content.js keeps for the requests.
++  // Chrome hands an arriving message to every registered listener. The content
++  // script registers one, the bus's.
+   const messageListeners = [];
+   const fireMessage = (msg) => messageListeners.forEach((fn) => fn(msg, {}, () => {}));
+   const captureDoc = {
+diff --git a/chrome-extension/tests/source-checks-tests.js b/chrome-extension/tests/source-checks-tests.js
+index ad18e3dd..0c427cca 100644
+--- a/chrome-extension/tests/source-checks-tests.js
++++ b/chrome-extension/tests/source-checks-tests.js
+@@ -673,7 +673,7 @@
+ // -------------------------------------------------------------------------
+ // request:applySettings is acknowledged (sendResponse fires synchronously)
+ //
+-// The content.js onMessage listener was registered at module-eval time against
++// The bus's onMessage listener was registered at module-eval time against
+ // a no-op stub. To capture the real listener we re-eval the full content-script
+ // stack with a capturing chrome stub in an isolated scope, then dispatch the
+ // message and verify the sendResponse callback fires.
+@@ -735,7 +735,7 @@
+     global.window   = savedWindow;
+   }
+ 
+-  eq('content.js onMessage listener was captured',
++  eq('the bus\'s onMessage listener was captured',
+     capturedListeners.length > 0, true);
+ 
+   if (capturedListeners.length === 0) return;
+@@ -1914,9 +1914,9 @@ checkIndexDeclaresOnlyPackageObject('dr-capture', 'DR_CAPTURE');
+     tabs: {
+       // The sidebar's own tab lookup is the first query, and Chrome answers
+       // it on a later task. Holding its answer here is what lets the
+-      // assertions below see the sidebar between opening and binding. Every
+-      // later query is the bus finding a tab for one of the sidebar's reads,
+-      // and answers at once.
++      // assertions below see the sidebar between opening and binding. A
++      // later query would come only from a request the sidebar sends with no
++      // tab ID, and answers at once.
+       query(q, cb) {
+         queryCalls++;
+         if (queryCalls === 1) {

@@ -1,0 +1,99 @@
+[Agent] find chrome-extension/app/bus.js
+You are the find subagent of a refactor run in the repository /home/runner/work/dynamic-rounding/dynamic-rounding, on the branch refactor/asx-20261222.
+
+Read `.agents/skills/refactor/SKILL.md` with a file read (never load it through a skill tool) and follow its section "1. Find subagent", Categorize included.
+
+- Section: 1. Find subagent
+- Mode: full (run every find section)
+- Input file: chrome-extension/app/bus.js
+- Findings file: docs/private/asx-20261222-chrome-extension-app-bus.js.md
+
+Do not push, and do not open or edit any GitHub issue or pull request. Ask no questions; run to the end. Edit no file other than the findings file. Return the Group A and Group B counts, and nothing else.
+
+[Agent] action chrome-extension/app/bus.js
+You are the action subagent of a refactor run in the repository /home/runner/work/dynamic-rounding/dynamic-rounding, on the branch refactor/asx-20261222 (already checked out; stay on it).
+
+Read `.agents/skills/refactor/SKILL.md` with a file read (never load it through a skill tool) and follow its section "2. Action subagent".
+
+- Section: 2. Action subagent
+- Mode: full
+- Input file: chrome-extension/app/bus.js
+- Findings file: docs/private/asx-20261222-chrome-extension-app-bus.js.md
+
+Commit rules: `AGENTS.md` overrides any default of your tool. Write the commit message to a file under docs/private/ and use `git commit -F <file>`, then delete that message file. Add no agent trailer, footer, or session link. The repository's git configuration already holds the right author; do not change it. Stage files by name.
+
+Do not push, and do not open or edit any GitHub issue or pull request. Ask no questions; run to the end. Return only what the section says to return.
+
+[Agent] review chrome-extension/app/bus.js
+You are the review subagent of a refactor run in the repository /home/runner/work/dynamic-rounding/dynamic-rounding.
+
+Mode: `full`
+Branch: refactor/asx-20261222 (checked out)
+The file's commit: b8253ab07e1e0fa0eb91a2ac596bc0151bc06820 (input file: chrome-extension/app/bus.js)
+
+Do not read `docs/private/`. Do not push, and do not open or edit any GitHub issue or pull request. Ask no questions; run to the end.
+
+Your instructions:
+
+- Review the file's commits, as `git show <commit>` prints each one, and test the claim that every change is Group A. In every mode, look for:
+  - comments, test names, test group headings, or docs that are now false, or that break a rule under "Documents track behavior" in `AGENTS.md`
+  - changed names, signatures, or return values whose callers were not all updated, including a caller outside the repository that the list's "Every caller works unchanged" condition names
+- In `full` mode, also look for:
+  - behavior changes on real page paths
+  - removed guards that a real caller still reaches
+- Run the test suites that cover the changed files.
+- Line wrap and whitespace alone are never a finding.
+- Edit no files. Return BLOCK when you find a defect in the branch's own changes, and APPROVE otherwise; a defect on main, a Group A finding, and a Group B finding do not force BLOCK. Return each finding with its location, its severity, and its kind: a defect in the branch's own changes, a defect on main (wrong behavior a user can hit today), Group A, or Group B. Mark each Group A finding whose lines can stay as they are.
+
+### Categorize
+
+A cleanup is Group A only when it meets every condition of the "needs no decision" list under "Test a plan for simplicity" in `AGENTS.md`. Otherwise it is Group B, a decision for the product manager.
+
+### The "needs no decision" list from `AGENTS.md`
+
+When an answer calls for a change, make it in the plan's steps. A change needs no decision from me only when all four conditions below hold. Put every other change to me with a question and a recommendation. Add a cleanup to a plan's "needs no decision" list only when it meets all four.
+
+1. **Nothing visible changes:** Nothing changes that a user can see.
+2. **No departure from `docs/design.md`:** A wording fix that keeps each rule the same is allowed. Where a design sentence and the code disagree, the difference goes to me.
+3. **Every caller works unchanged:** Every caller, inside or outside the repository, calls each function as before, with the same inputs, and gets the same result. Two cleanups also pass this condition:
+   - A rename that the same cleanup carries to every caller in the repository, a shared library file included. The exception is a name a user types or imports: `ROUND_DYNAMIC`, and each name a README documents.
+   - A new shared function in the core folder that replaces code written the same way in two or more callers.
+4. **The suites pass:** Every existing test suite that covers the changed files passes. The only test edits allowed are the ones that follow a rename under condition 3, and a correction to a false comment, test name, or test group heading, as bucket 1 of [Review findings](#review-findings) describes.
+
+### Commands you may need
+
+- `node chrome-extension/tests.js`
+- `node js/tests.js`
+- `node js/doc-tests.js`
+- `node claude-code-plugin/tests.js`
+- `node scripts/build-sheets.js --check`
+- `node scripts/comment-pointers.js --pairs <file>` prints each document sentence beside the comment it points to (read-only)
+
+[Agent] check
+You are the check subagent of a refactor run in the repository /home/runner/work/dynamic-rounding/dynamic-rounding.
+
+Mode: `full`
+Branch: refactor/asx-20261222 (checked out)
+
+Do not read `docs/private/`. Do not push, and do not open or edit any GitHub issue or pull request. Ask no questions; run to the end.
+
+Your instructions:
+
+- Read the branch's full diff against main. Look only for text that is now false or that disagrees with text in another changed file: comments, test names, test group headings, and the living documents "Documents track behavior" in `AGENTS.md` lists.
+- Edit no files. Return each finding with its location, its kind, and its mark: the kind is a defect in the branch's own changes, a defect on main (wrong behavior a user can hit today), Group A, or Group B. Mark each Group A finding whose lines can stay as they are.
+
+### Categorize
+
+A cleanup is Group A only when it meets every condition of the "needs no decision" list under "Test a plan for simplicity" in `AGENTS.md`. Otherwise it is Group B, a decision for the product manager.
+
+### The "needs no decision" list from `AGENTS.md`
+
+When an answer calls for a change, make it in the plan's steps. A change needs no decision from me only when all four conditions below hold. Put every other change to me with a question and a recommendation. Add a cleanup to a plan's "needs no decision" list only when it meets all four.
+
+1. **Nothing visible changes:** Nothing changes that a user can see.
+2. **No departure from `docs/design.md`:** A wording fix that keeps each rule the same is allowed. Where a design sentence and the code disagree, the difference goes to me.
+3. **Every caller works unchanged:** Every caller, inside or outside the repository, calls each function as before, with the same inputs, and gets the same result. Two cleanups also pass this condition:
+   - A rename that the same cleanup carries to every caller in the repository, a shared library file included. The exception is a name a user types or imports: `ROUND_DYNAMIC`, and each name a README documents.
+   - A new shared function in the core folder that replaces code written the same way in two or more callers.
+4. **The suites pass:** Every existing test suite that covers the changed files passes. The only test edits allowed are the ones that follow a rename under condition 3, and a correction to a false comment, test name, or test group heading, as bucket 1 of [Review findings](#review-findings) describes.
+
