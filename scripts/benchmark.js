@@ -27,8 +27,9 @@
  *     COMPARE, and PLANTED_FAULTS, and prints the lines skill=, max_turns=,
  *     compare=<the comparison's agent, LLM, provider, and effort as JSON>,
  *     suites=<test suite commands as JSON>, and matrix=<sessions as JSON>,
- *     for GITHUB_OUTPUT. Fails on a skill with no SKILL.md, a file outside
- *     the repository or missing, a runs input or compare input with an
+ *     for GITHUB_OUTPUT. Fails on a skill with no SKILL.md or one that names
+ *     a missing conventions file, a file outside the repository or missing, a
+ *     runs input or compare input with an
  *     unknown agent, a missing LLM or one that is not one word, an unknown
  *     effort, or more than three parts, a skill branch that is not a plain
  *     branch name, and on a tests workflow with no node suite command. With
@@ -51,9 +52,9 @@
  *     Print the figures: the cost table and the benefit table, one column for
  *     each combination of agent, LLM, provider, effort, and subagent effort,
  *     then one row for each session. Or print the comparison prompt: the
- *     instructions, SKILL's instructions, the figures, and each session's
- *     output and changes, each cut at PART_BYTES. Or print the benchmark
- *     report: the figures with the benefit table's findings rows, the findings
+ *     instructions, SKILL's instructions, each conventions file they name, and
+ *     each session's output and changes, each cut at PART_BYTES. Or print the
+ *     benchmark report: the figures with the benefit table's findings rows, the findings
  *     by session, and the pool, all computed from the pool in the comparison
  *     reply REPLY; fails when REPLY holds no pool in the shape the comparison
  *     instructions ask for. DIR holds one folder
@@ -168,9 +169,18 @@ function skillFile(name) {
   return file;
 }
 
+// The conventions files a skill's text names, each once.
+function conventionsFiles(skillText) {
+  const files = [...new Set(skillText.match(/docs\/conventions\/[\w-]+\.md/g))];
+  for (const file of files) {
+    if (!fs.existsSync(path.join(ROOT, file))) throw new CannotRun(`the skill names ${file}, which does not exist`);
+  }
+  return files;
+}
+
 function plan(env) {
   const skill = (env.SKILL || '').trim();
-  skillFile(skill);
+  conventionsFiles(fs.readFileSync(skillFile(skill), 'utf8'));
   const files = words(env.FILES);
   if (!files.length) throw new CannotRun('no files');
   for (const file of files) {
@@ -613,7 +623,7 @@ function cut(text) {
 function comparePrompt(sessions, skill) {
   const skillText = fs.readFileSync(skillFile(skill), 'utf8');
   const parts = [fs.readFileSync(path.join(TEMPLATES, 'compare.md'), 'utf8'), '## Skill instructions', '', cut(skillText), ''];
-  for (const file of new Set(skillText.match(/docs\/conventions\/[\w-]+\.md/g))) {
+  for (const file of conventionsFiles(skillText)) {
     parts.push(`## Conventions file ${file}`, '', cut(fs.readFileSync(path.join(ROOT, file), 'utf8')), '');
   }
   for (const { meta, path: p } of sessions) {
@@ -792,4 +802,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { BRANCH_SKILL_DIR, plan, planLines, sessionPrompt, salvageFindings, sessionsIn, figures, comparePrompt, diagnosisPrompt, explanation, findingsOf, findingsReadable, stepsNotFollowed, failingSuites, suiteCommands, averageText, modelName, sessionModel, RUNS_EACH, PART_BYTES };
+module.exports = { BRANCH_SKILL_DIR, conventionsFiles, plan, planLines, sessionPrompt, salvageFindings, sessionsIn, figures, comparePrompt, diagnosisPrompt, explanation, findingsOf, findingsReadable, stepsNotFollowed, failingSuites, suiteCommands, averageText, modelName, sessionModel, RUNS_EACH, PART_BYTES };

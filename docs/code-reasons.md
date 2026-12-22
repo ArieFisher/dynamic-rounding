@@ -477,8 +477,9 @@ Usage, from the repository root:
     COMPARE, and PLANTED_FAULTS, and prints the lines skill=, max_turns=,
     compare=<the comparison's agent, LLM, provider, and effort as JSON>,
     suites=<test suite commands as JSON>, and matrix=<sessions as JSON>,
-    for GITHUB_OUTPUT. Fails on a skill with no SKILL.md, a file outside
-    the repository or missing, a runs input or compare input with an
+    for GITHUB_OUTPUT. Fails on a skill with no SKILL.md or one that names
+    a missing conventions file, a file outside the repository or missing, a
+    runs input or compare input with an
     unknown agent, a missing LLM or one that is not one word, an unknown
     effort, or more than three parts, a skill branch that is not a plain
     branch name, and on a tests workflow with no node suite command. With
@@ -501,9 +502,9 @@ Usage, from the repository root:
     Print the figures: the cost table and the benefit table, one column for
     each combination of agent, LLM, provider, effort, and subagent effort,
     then one row for each session. Or print the comparison prompt: the
-    instructions, SKILL's instructions, the figures, and each session's
-    output and changes, each cut at PART_BYTES. Or print the benchmark
-    report: the figures with the benefit table's findings rows, the findings
+    instructions, SKILL's instructions, each conventions file they name, and
+    each session's output and changes, each cut at PART_BYTES. Or print the
+    benchmark report: the figures with the benefit table's findings rows, the findings
     by session, and the pool, all computed from the pool in the comparison
     reply REPLY; fails when REPLY holds no pool in the shape the comparison
     instructions ask for. DIR holds one folder

@@ -14,7 +14,7 @@ const childProcess = require('child_process');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { BRANCH_SKILL_DIR, plan, planLines, sessionPrompt, salvageFindings, sessionsIn, figures, comparePrompt, diagnosisPrompt, explanation, findingsOf, findingsReadable, stepsNotFollowed, failingSuites, suiteCommands, averageText, modelName, sessionModel, RUNS_EACH, PART_BYTES } = require('./benchmark.js');
+const { BRANCH_SKILL_DIR, conventionsFiles, plan, planLines, sessionPrompt, salvageFindings, sessionsIn, figures, comparePrompt, diagnosisPrompt, explanation, findingsOf, findingsReadable, stepsNotFollowed, failingSuites, suiteCommands, averageText, modelName, sessionModel, RUNS_EACH, PART_BYTES } = require('./benchmark.js');
 const { CannotRun } = require('./sprint-plan.js');
 const { TURN_CAP, agentRow } = require('./sprint-controller.js');
 
@@ -323,6 +323,8 @@ expectEqual('comparison prompt: each conventions file the skill names, once, bef
   [compare.split('## Conventions file docs/conventions/plans.md\n').length, compare.split('## Conventions file docs/conventions/reviews-and-issues.md\n').length,
     compare.includes('**Every caller works unchanged:**'), compare.lastIndexOf('## Conventions file') < compare.indexOf('## Session 1')],
   [2, 2, true, true]);
+expectEqual('conventions files of a skill that names none: none', conventionsFiles('Read `AGENTS.md`.'), []);
+expectEqual('conventions files of a skill that names a missing one: cannot run', outcome(() => conventionsFiles('Read `docs/conventions/no-such-file.md`.')), 'cannot run');
 expectEqual('comparison prompt for a skill with no SKILL.md: cannot run', outcome(() => comparePrompt(sessionsIn(dir, matrix), 'no-such-skill')), 'cannot run');
 
 const branchMatrix = [session(1, 'claude', 'high'), session(2, 'claude', 'high', coding('claude').llm, 'chore/thin')];
