@@ -429,7 +429,7 @@ for (const [name, message, expected] of USAGE_LIMIT_CASES) expectEqual(name, usa
 // Each row: a sprint state, and each task's fill and status after the pass.
 function statusesOf(body) {
   const fills = new Map([...body.matchAll(/^ {2}class (\S+) (\w+)$/gm)].flatMap(([, nodes, fill]) => nodes.split(',').map((node) => [node, fill])));
-  return Object.fromEntries([...body.matchAll(/^ {2}(t_\w+)\["<a [^>]*>([^<]*)<\/a><br\/>(.*)"\]$/gm)].map(([, node, id, text]) => [id, `${fills.get(node) || 'no fill'}: ${text}`]));
+  return Object.fromEntries([...body.matchAll(/^ {2}(t_\w+)\["([^<]*)<br\/>(.*)"\]$/gm)].map(([, node, id, text]) => [id, `${fills.get(node) || 'no fill'}: ${text}`]));
 }
 const STATUS_CASES = [
   ['chain at the start: the first task on its first try, the rest waiting',
@@ -498,27 +498,28 @@ const ALERT_CASES = [
 for (const [name, s, expected] of ALERT_CASES) expectEqual(name, alertOf(s), expected);
 
 // ## Tasks table of the sprint dashboard
-// Each row: a sprint state and the table's rows, the Total row included, or
-// null for no table.
-const tableOf = (s) => {
-  const rows = /\n\| --- \| --- \| ---: \| ---: \| --- \|\n((?:\|.*\n)+)/.exec(dashboardOf(s).body);
-  return rows ? rows[1].trimEnd().split('\n') : null;
-};
+// Each row: a sprint state and the table's rows, the Total row included.
+const FILES = 'https://github.com/o/r/blob/main/docs/sprint-plans/s';
+const taskLink = (taskId) => `[${taskId}](${FILES}/tasks/${taskId}.md)`;
+const tableOf = (s) => /\n\| --- \| --- \| ---: \| ---: \| --- \|\n((?:\|.*\n)+)/.exec(dashboardOf(s).body)[1].trimEnd().split('\n');
 const TABLE_CASES = [
-  ['no session yet: no table', state({ tasks: chain }), null],
+  ['no session yet: every task in plan order, no tries, blank time and agent', state({ tasks: chain }),
+    [`| ${taskLink('a')} | running · try 1 of 2 | 0 |  |  |`, `| ${taskLink('b')} | waiting | 0 |  |  |`, `| ${taskLink('c')} | waiting | 0 |  |  |`, '| **Total** | 0 done | 0 | 0m |  |']],
+  ['a later task tried first: its row before the tasks with no try',
+    state({ tasks: [task('a'), task('b'), task('c')], runs: [timed('c', 'run', 1, 11, { active: true })] }),
+    [`| ${taskLink('c')} | running · try 1 of 2 | 1 | 59m | Claude Code |`, `| ${taskLink('a')} | running · try 1 of 2 | 0 |  |  |`, `| ${taskLink('b')} | running · try 1 of 2 | 0 |  |  |`, '| **Total** | 0 done | 1 | 59m |  |']],
   ['tasks in the order of their first try, with failed tries, agent time, and agent',
     state({ tasks: [task('a'), task('b')], open: [pull(A1)], runs: [timed('b', 'run', 1, 11, { agent: 'opencode' }), timed('a', 'run', 2, 5), timed('a', 'run', 6, 10, { published: true })] }),
-    ['| b | running · try 2 of 2 | 1 (1 failed) | 10m | opencode |', '| a | merging · #7 | 2 (1 failed) | 7m | Claude Code |', '| **Total** | 0 done | 3 (2 failed) | 17m |  |']],
+    [`| ${taskLink('b')} | running · try 2 of 2 | 1 (1 failed) | 10m | opencode |`, `| ${taskLink('a')} | merging · #7 | 2 (1 failed) | 7m | Claude Code |`, '| **Total** | 0 done | 3 (2 failed) | 17m |  |']],
   ['a replan between tries: its own row, no tries',
     state({ tasks: [task('a', { planVersion: 2 })], planVersion: 2, runs: [timed('a', 'run', 1, 4), timed('-', 'replan', 5, 9, { planVersion: 2, published: true }), timed('a', 'run', 10, 12, { planVersion: 2, active: true, agent: 'opencode' })] }),
-    ['| a | running · try 1 of 2 | 2 (1 failed) | 53m | Claude Code, opencode |', '| replan to v2 | published |  | 4m | Claude Code |', '| **Total** | 0 done | 2 (1 failed) | 57m |  |']],
+    [`| ${taskLink('a')} | running · try 1 of 2 | 2 (1 failed) | 53m | Claude Code, opencode |`, '| replan to v2 | published |  | 4m | Claude Code |', '| **Total** | 0 done | 2 (1 failed) | 57m |  |']],
 ];
 for (const [name, s, expected] of TABLE_CASES) expectEqual(name, tableOf(s), expected);
 
 // ## Sprint dashboard text
 const TWO = [task('a'), task('b-c', { dependsOn: ['a'] })];
-const FILES = 'https://github.com/o/r/blob/main/docs/sprint-plans/s';
-expectEqual('two tasks, one merged after a failed try and one this pass starts: the alert, linked names with statuses, the fills, the Tasks table, the caption, and the plan link',
+expectEqual('two tasks, one merged after a failed try and one this pass starts: the alert, names with statuses, the fills, the Tasks table with linked names, the caption, and the plan link',
   dashboardOf(state({
     tasks: TWO, now: T + 192 * MINUTE,
     merged: [merged(A1, { number: 11, mergedAt: T + 90 * MINUTE })],
@@ -534,8 +535,8 @@ expectEqual('two tasks, one merged after a failed try and one this pass starts: 
     '',
     '```mermaid',
     'flowchart TD',
-    `  t_a["<a style='text-decoration:underline' href='${FILES}/tasks/a.md'>a</a><br/>merged · #11"]`,
-    `  t_b_c["<a style='text-decoration:underline' href='${FILES}/tasks/b-c.md'>b-c</a><br/>running · try 1 of 2"]`,
+    '  t_a["a<br/>merged · #11"]',
+    '  t_b_c["b-c<br/>running · try 1 of 2"]',
     '  t_a --> t_b_c',
     '  classDef done fill:#dafbe1,stroke:#1a7f37,color:#1f2328',
     '  class t_a done',
@@ -549,7 +550,8 @@ expectEqual('two tasks, one merged after a failed try and one this pass starts: 
     '',
     '| Task | Result | Tries | Agent time | Ran on |',
     '| --- | --- | ---: | ---: | --- |',
-    '| a | merged · #11 | 2 (1 failed) | 24m | Claude Code |',
+    `| ${taskLink('a')} | merged · #11 | 2 (1 failed) | 24m | Claude Code |`,
+    `| ${taskLink('b-c')} | running · try 1 of 2 | 0 |  |  |`,
     '| **Total** | 1 done | 2 (1 failed) | 24m |  |',
     '',
     'Agent time: the total length of the sessions\' workflow runs.',
@@ -562,9 +564,8 @@ expectEqual('two tasks, one merged after a failed try and one this pass starts: 
 expectEqual('every task merged: no plan link', dashboardOf(state({ tasks: chain, merged: mergedAll })).body.includes('Plan: '), false);
 
 // ## Contrast of the sprint dashboard fills
-// GitHub draws a node's link in its own blue, #0969da. Each fill gives that
-// blue and the node's text color a contrast of at least 4.5 to 1, the WCAG
-// minimum for text, computed with the WCAG relative luminance.
+// Each fill gives the node's text color a contrast of at least 4.5 to 1, the
+// WCAG minimum for text, computed with the WCAG relative luminance.
 const luminance = (hex) => {
   const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)
     .map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
@@ -578,7 +579,7 @@ expectEqual('contrast of white against black: 21', Math.round(contrast('#ffffff'
 for (const [state, style] of Object.entries(DASHBOARD_FILLS)) {
   const fill = /fill:(#[0-9a-f]{6})/.exec(style)[1];
   const color = /color:(#[0-9a-f]{6})/.exec(style)[1];
-  expectEqual(`${state} fill: link blue and text at 4.5 to 1 or more`, [contrast(fill, '#0969da') >= 4.5, contrast(fill, color) >= 4.5], [true, true]);
+  expectEqual(`${state} fill: text at 4.5 to 1 or more`, contrast(fill, color) >= 4.5, true);
 }
 
 // ## No-change result first line read back

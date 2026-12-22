@@ -845,11 +845,12 @@ holds the sprint's state: while it runs or once it completes, its tasks
 done, its elapsed time (to the last task's end once it completes, else to
 the pass) with the part spent halted, its tries and replans, and their
 agent time; while it is halted, the halt's cause. Under the alert, the
-dependency graph holds each task's name as a link to its task file and its
-status after the pass (dashboardView holds the statuses), filled by state;
-the Tasks table holds each task with a try since the sprint started and
-each replan, with its result, tries, agent time, and agents, and a Total
-row; a caption holds each row of the agent table. Until the sprint
+dependency graph holds each task's name and its status after the pass
+(dashboardView holds the statuses), filled by state; the Tasks table holds
+each task, its name a link to its task file, and each replan, with its
+result, tries, agent time, and agents, and a Total row; a caption holds
+each row of the agent table. The tasks with a try since the sprint started
+and the replans come first, by start, then the other tasks. Until the sprint
 completes, a line links to the plan; once it completes, Manual tests holds
 the unchecked manual tests of its task pull requests. Agent time is a
 session run's length, from its start to its last update, or to the pass
