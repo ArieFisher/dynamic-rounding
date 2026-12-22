@@ -607,9 +607,15 @@ function cut(text) {
 }
 
 // The comparison reads the skill's rule for groups alone, from main's copy,
-// so sessions that ran a skill branch are judged by main's rule too.
+// so sessions that ran a skill branch are judged by main's rule too. The
+// comparison has no tools, so the prompt also holds each conventions file the
+// skill names: the refactor skill's rule for groups sits in one.
 function comparePrompt(sessions, skill) {
-  const parts = [fs.readFileSync(path.join(TEMPLATES, 'compare.md'), 'utf8'), '## Skill instructions', '', cut(fs.readFileSync(skillFile(skill), 'utf8')), ''];
+  const skillText = fs.readFileSync(skillFile(skill), 'utf8');
+  const parts = [fs.readFileSync(path.join(TEMPLATES, 'compare.md'), 'utf8'), '## Skill instructions', '', cut(skillText), ''];
+  for (const file of new Set(skillText.match(/docs\/conventions\/[\w-]+\.md/g))) {
+    parts.push(`## Conventions file ${file}`, '', cut(fs.readFileSync(path.join(ROOT, file), 'utf8')), '');
+  }
   for (const { meta, path: p } of sessions) {
     const read = (file) => (p ? readText(path.join(p, file)) : null);
     const findings = findingsReadable(read('output.md')) ? 'findings read' : 'findings unread';

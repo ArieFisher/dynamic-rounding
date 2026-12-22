@@ -319,6 +319,10 @@ expectEqual('comparison prompt: instructions, the skill instructions, no figures
     compare.indexOf('## Session 1') < compare.indexOf('## Session 2'),
     compare.includes(`[Cut here: the first ${PART_BYTES} of ${PART_BYTES + 10} bytes.]`), compare.includes('```diff\n(none)\n```'), compare.includes('## Session 3')],
   [true, true, true, true, true, true, true]);
+expectEqual('comparison prompt: each conventions file the skill names, once, before the sessions, with the rule for groups',
+  [compare.split('## Conventions file docs/conventions/plans.md\n').length, compare.split('## Conventions file docs/conventions/reviews-and-issues.md\n').length,
+    compare.includes('**Every caller works unchanged:**'), compare.lastIndexOf('## Conventions file') < compare.indexOf('## Session 1')],
+  [2, 2, true, true]);
 expectEqual('comparison prompt for a skill with no SKILL.md: cannot run', outcome(() => comparePrompt(sessionsIn(dir, matrix), 'no-such-skill')), 'cannot run');
 
 const branchMatrix = [session(1, 'claude', 'high'), session(2, 'claude', 'high', coding('claude').llm, 'chore/thin')];

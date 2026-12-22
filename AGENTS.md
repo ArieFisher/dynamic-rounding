@@ -18,9 +18,9 @@ Each row is a rule: read the guide's named part before the work, once per sessio
 | write a commit message, a pull request, an issue, or a comment, or reach GitHub with `gh` or `git push` | [GitHub](docs/conventions/github.md) |
 | open a pull request, act on a review finding, or explain an issue or a defect | [Reviews and issues](docs/conventions/reviews-and-issues.md) |
 | change a hook, a plugin, a skill, a workflow, a setup script, or an agent's settings | [Development environment](docs/conventions/development-environment.md) |
-| add or change a test, a fixture, a generated file, a documented example, or a table shape the extension handles | [Tests](CONTRIBUTING.md#tests) in the contributor guide |
+| change code, a test, a fixture, a generated file, or a documented example, work from a capture, or write a manual test | [Tests](CONTRIBUTING.md#tests) in the contributor guide |
 | set up a checkout, or fix a failed check | the check's section in [CONTRIBUTING.md](CONTRIBUTING.md) |
-| merge a pull request, enable auto-merge, or delete a merged branch | [Merge train](MAINTAINERS.md#merge-train) in the maintainer guide |
+| merge a pull request, enable auto-merge, delete a merged branch, or edit a version line or a release heading | [Merge train](MAINTAINERS.md#merge-train) in the maintainer guide |
 | release a version, or run a sprint or a benchmark | its section in [MAINTAINERS.md](MAINTAINERS.md) |
 
 ## Contributor guide
@@ -29,7 +29,7 @@ Each row is a rule: read the guide's named part before the work, once per sessio
 
 `docs/vocabulary.md` is the term canon: one term per concept, across every platform and document. It is long, so read it in parts:
 
-1. **Before your first edit or plan,** print every term beside the synonyms it retires:
+1. **Before your first edit, plan, or GitHub text,** print every term beside the synonyms it retires:
 
    ```bash
    sed 's/\\|//g' docs/vocabulary.md | awk -F'|' 'NF > 6 {print $2 "|" $5}'
@@ -43,9 +43,7 @@ Each row is a rule: read the guide's named part before the work, once per sessio
 
 3. **Before you work on one part of the product,** read that part's section in full. `grep '^## ' docs/vocabulary.md` lists the sections.
 
-For every term:
-
-- Use its terms in everything you write, from code to pull request text. Never vary word choice for style.
+- Use the vocabulary's terms in everything you write, from code to pull request text. Never vary word choice for style.
 - **At every commit**, sweep the change's **new** lines: replace each retired synonym with its canonical term, and define each new concept in `docs/vocabulary.md` on the same branch. The [vocabulary check](CONTRIBUTING.md#vocabulary-check) blocks each retired synonym that has a block pattern.
 - Before adding a term, check whether an existing term can widen to cover the concept. When a vendor names a concept, use the vendor's term.
 
