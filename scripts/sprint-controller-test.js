@@ -868,6 +868,7 @@ if (!recordStats) {
     ['Claude Code, no result: no stats', 'claude', claudeInit(), null],
     ['opencode, tokens at the top: read, with the cost', 'opencode', JSON.stringify({ input: 5, output: 6, cache: { read: 7, write: 8 }, cost: 0.14 }),
       figures(5, 6, 7, 8, 0.14)],
+    ['opencode, reasoning counted apart: added to the output', 'opencode', JSON.stringify({ tokens: { input: 5, output: 6, reasoning: 20 } }), figures(5, 26)],
     ['opencode, tokens nested: the first match, depth first, no cache as null', 'opencode',
       JSON.stringify({ totals: { tokens: { input: 1, output: 2 } }, later: { input: 3, output: 4 } }), figures(1, 2)],
     ['opencode, no token counts: tokens null, the cost read', 'opencode', JSON.stringify({ days: [{ input: 'x' }], cost: 1 }), figures(null, null, null, null, 1)],
@@ -894,17 +895,19 @@ if (!recordStats) {
 // the record step writes.
 if (recordStats) {
   const SESSION_OUTPUT_CASES = [
-    ['Claude Code: the main thread\'s text and tool calls, a subagent\'s line and a line that is not JSON left out', 'claude', [
-      JSON.stringify({ type: 'assistant', message: { content: [{ type: 'text', text: 'Running the tests.' }, { type: 'tool_use', name: 'Bash', input: { command: 'node js/tests.js' } }] } }),
-      JSON.stringify({ type: 'assistant', parent_tool_use_id: 'x', message: { content: [{ type: 'text', text: 'A subagent line.' }] } }),
+    ['Claude Code: the main thread\'s reasoning, text, and tool calls, a subagent\'s line and a line that is not JSON left out', 'claude', [
+      JSON.stringify({ type: 'assistant', message: { content: [{ type: 'thinking', thinking: '' }, { type: 'thinking', thinking: 'The tests come first.' }, { type: 'text', text: 'Running the tests.' }, { type: 'tool_use', name: 'Bash', input: { command: 'node js/tests.js' } }] } }),
+      JSON.stringify({ type: 'assistant', parent_tool_use_id: 'x', message: { content: [{ type: 'thinking', thinking: 'A subagent reason.' }, { type: 'text', text: 'A subagent line.' }] } }),
       JSON.stringify({ type: 'user', message: { content: [{ type: 'tool_result', content: 'ok' }] } }),
       'not json',
-    ], 'Running the tests.\n[Bash] {"command":"node js/tests.js"}\n'],
-    ['opencode: its text and tool calls, a step line left out', 'opencode', [
+    ], '[reasoning] The tests come first.\nRunning the tests.\n[Bash] {"command":"node js/tests.js"}\n'],
+    ['opencode: its reasoning, text, and tool calls, a step line left out', 'opencode', [
+      JSON.stringify({ type: 'reasoning', part: { text: '' } }),
+      JSON.stringify({ type: 'reasoning', part: { text: 'The tests come first.' } }),
       JSON.stringify({ type: 'text', part: { text: 'Running the tests.' } }),
       JSON.stringify({ type: 'tool_use', part: { tool: 'shell', state: { input: { command: 'node js/tests.js' } } } }),
       JSON.stringify({ type: 'step_finish', part: { reason: 'tool-calls' } }),
-    ], 'Running the tests.\n[shell] {"command":"node js/tests.js"}\n'],
+    ], '[reasoning] The tests come first.\nRunning the tests.\n[shell] {"command":"node js/tests.js"}\n'],
     ['tool input over 300 characters: its first 300', 'opencode',
       [JSON.stringify({ type: 'tool_use', part: { tool: 'write', state: { input: { text: 'x'.repeat(400) } } } })],
       `[write] ${`{"text":"${'x'.repeat(400)}"}`.slice(0, 300)}\n`],
@@ -1049,8 +1052,7 @@ if (!promptStep) {
 }
 
 // ## Diagnosis steps of each agent
-// Each reads its own key alone, runs with no tools or a step limit of 1,
-// and leaves the run to the publish job when it fails or reaches its time
+// Each reads its own key alone, runs with no tools, and leaves the run to the publish job when it fails or reaches its time
 // limit.
 for (const [step, agent] of [['Diagnose the session on Claude Code', 'claude'], ['Diagnose the session on opencode', 'opencode']]) {
   expectEqual(`${step}: runs when a prompt was written, on its own agent`, stepKey(step, 'if'),
@@ -1060,6 +1062,10 @@ for (const [step, agent] of [['Diagnose the session on Claude Code', 'claude'], 
 }
 expectEqual('Claude Code reply: no tools', sessionFunction('reply_claude').includes('--tools ""'), true);
 expectEqual('opencode reply: the diagnose agent', sessionFunction('reply_opencode').includes('--agent diagnose'), true);
+for (const [name, option] of [['run_claude', '--settings "$CLAUDE_REASONING" --forward-subagent-text'], ['reply_claude', '--settings "$CLAUDE_REASONING"'],
+  ['run_opencode', '--thinking'], ['reply_opencode', '--thinking']]) {
+  expectEqual(`${name}: asks the agent for the LLM's reasoning`, sessionFunction(name).includes(option), true);
+}
 
 // ## Diagnosis and plan change read from the diagnosis's reply
 // Each row: the reply, or null for no reply file, and the files the step
@@ -1252,7 +1258,7 @@ if (!installOpencode) {
     expectEqual(`${name}; the runner's configuration holds the session's own choices alone`,
       JSON.parse(fs.readFileSync(path.join(home, '.config', 'opencode', 'opencode.json'), 'utf8')),
       { providers: { deepinfra: { models: { m: { body: { reasoning_effort: 'high' } } } } },
-        agents: { build: { steps: 80 }, diagnose: { steps: 1, permissions: [{ action: '*', resource: '*', effect: 'deny' }] } },
+        agents: { build: { steps: 80 }, diagnose: { permissions: [{ action: '*', resource: '*', effect: 'deny' }] } },
         websearch: { provider: 'random' }, automations: false });
     fs.rmSync(home, { recursive: true });
   }

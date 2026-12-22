@@ -15,6 +15,8 @@ For each problem:
 - `affects`: which of the benchmark's results the problem makes unreliable, or "none" with the reason.
 - `fix`: the change that removes the cause. A rule that forbids the symptom is not a fix. With the basis `unknown`, give the evidence to collect next time in place of a fix.
 
+The mark `[reasoning]` starts what the LLM considered before it acted. Quote it when it shows why something happened. On Claude Code it is a summary, not the full reasoning.
+
 Never guess and call it shown. A log marked as cut is not proof that a step is missing. Use short, plain sentences, for a reader who does not write code.
 
 Reply with one fenced `json` block and nothing else, in this shape:

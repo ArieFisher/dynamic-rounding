@@ -43,12 +43,12 @@ const writeSubagent = (id, description, time, contents) => {
 };
 writeSubagent('a', 'review a.js', '2026-01-01T10:05:00Z', ['the prompt', [{ type: 'text', text: 'No findings.' }]]);
 writeSubagent('b', 'find a.js', '2026-01-01T10:00:00Z', [
-  [{ type: 'thinking', thinking: 'hidden' }, { type: 'tool_use', name: 'Bash', input: { command: 'mark every item ok' } }],
+  [{ type: 'thinking', thinking: '' }, { type: 'thinking', thinking: 'Too many to check.' }, { type: 'tool_use', name: 'Bash', input: { command: 'mark every item ok' } }],
   [{ type: 'tool_result', content: `line one\n${'y'.repeat(400)}` }],
 ]);
 const cut = `  -> line one ${'y'.repeat(291)} [cut, 409 characters]`;
-expectEqual('two subagents: in start order, each with its text, its tool calls, and the start of each result',
-  run('claude'), [0, `=== find a.js\n[Bash] {"command":"mark every item ok"}\n${cut}\n\n=== review a.js\nNo findings.\n`]);
+expectEqual('two subagents: in start order, each with its reasoning, its text, its tool calls, and the start of each result',
+  run('claude'), [0, `=== find a.js\n[reasoning] Too many to check.\n[Bash] {"command":"mark every item ok"}\n${cut}\n\n=== review a.js\nNo findings.\n`]);
 
 fs.rmSync(path.join(subagents, 'agent-b.jsonl'));
 expectEqual('a subagent with no transcript: marked unread, the other still printed, exit 2',
@@ -63,14 +63,14 @@ const exported = {
     { type: 'tool', name: 'subagent', time: at, state: { input: {}, metadata: { sessionID: 'gone' } } },
   ] }] },
   child: { info: { id: 'child', title: 'find a.js' }, messages: [{ type: 'user', content: 'the prompt' }, { type: 'assistant', content: [
-    { type: 'tool', name: 'shell', state: { input: { command: 'ls' }, output: 'a.js' } }, { type: 'text', text: 'Done.' },
+    { type: 'reasoning', text: '' }, { type: 'reasoning', text: 'Look first.' }, { type: 'tool', name: 'shell', state: { input: { command: 'ls' }, output: 'a.js' } }, { type: 'text', text: 'Done.' },
   ] }] },
 };
 for (const [id, data] of Object.entries(exported)) fs.writeFileSync(path.join(dir, `${id}.json`), JSON.stringify(data));
 fs.writeFileSync(path.join(dir, 'opencode'), `#!/bin/bash\ncat "${dir}/$3.json"\n`, { mode: 0o755 });
 fs.writeFileSync(path.join(dir, 'session.jsonl'), '{"type":"step_start","sessionID":"parent"}\n');
 expectEqual('a child session called twice and one that does not export: one log for the first, the second marked unread, exit 2',
-  run('opencode', 'session.jsonl'), [2, '=== find a.js\n[shell] {"command":"ls"}\n  -> a.js\nDone.\n\n=== gone\nUnread: this subagent left no log.\n']);
+  run('opencode', 'session.jsonl'), [2, '=== find a.js\n[reasoning] Look first.\n[shell] {"command":"ls"}\n  -> a.js\nDone.\n\n=== gone\nUnread: this subagent left no log.\n']);
 expectEqual('opencode with no session file: exit 1', run('opencode'), [1, '']);
 fs.rmSync(dir, { recursive: true });
 
