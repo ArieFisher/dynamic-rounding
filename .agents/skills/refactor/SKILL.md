@@ -80,11 +80,6 @@ Search for code that breaks these principles:
 
 A cleanup is Group A only when it meets every condition of the "needs no decision" list under "Test a plan for simplicity" in `AGENTS.md`. Otherwise it is Group B, a decision for the product manager.
 
-Two cleanups meet the list's "Every caller works unchanged" condition. Each is Group A when it also meets the other three:
-
-- A rename of a function that the same cleanup updates in every caller in the repository, a function in a shared library file included. The exception is a name a user types or imports: `ROUND_DYNAMIC`, and each name a README documents.
-- A new shared function in the core folder that replaces code written the same way in two or more callers.
-
 ## 2. Action subagent
 
 - Make each Group A cleanup in the findings file, one at a time.
@@ -100,7 +95,7 @@ Two cleanups meet the list's "Every caller works unchanged" condition. Each is G
 
 ## 3. Review subagent
 
-Give it the bullets below, word for word, and not the part that starts "The orchestrator agent then", which the reviewer does not act on. Give it, word for word, the first paragraph of Categorize, which defines Group A and Group B, and the "needs no decision" list from `AGENTS.md` with the two cleanups Categorize adds to it. Also give it the mode, the branch name, and the file's commit, or in a later round the newest follow-up commit. Give it nothing from a findings file or from another subagent's reply, so it reads the commit with no account of why a change was made; what it needs to run, such as the suite commands, is fine. Tell it not to read `docs/private/`.
+Give it the bullets below, word for word, and not the part that starts "The orchestrator agent then", which the reviewer does not act on. Give it, word for word, Categorize, which defines Group A and Group B, and the "needs no decision" list from `AGENTS.md`. Also give it the mode, the branch name, and the file's commit, or in a later round the newest follow-up commit. Give it nothing from a findings file or from another subagent's reply, so it reads the commit with no account of why a change was made; what it needs to run, such as the suite commands, is fine. Tell it not to read `docs/private/`.
 
 - Review the file's commits, as `git show <commit>` prints each one, and test the claim that every change is Group A. In every mode, look for:
   - comments, test names, test group headings, or docs that are now false, or that break a rule under "Documents track behavior" in `AGENTS.md`
@@ -126,7 +121,7 @@ The orchestrator agent then, whether the reviewer returned APPROVE or BLOCK:
 
 A review reads one file's commits, so it does not see a defect that spans files, such as two files that now state one rule in different words. The check reads the branch once for that alone.
 
-Give it the bullets below, word for word, with the kinds and the mark from the last of section 3's bullets written out in place of "as section 3 names the kinds and the mark". Leave out the line after the bullets, which the check does not act on. Also give it the "needs no decision" list and the first paragraph of Categorize, as section 3 gives them to a review, the mode, and the branch name, and nothing from a findings file or from another subagent's reply, as section 3 says for a review. Tell it not to read `docs/private/`.
+Give it the bullets below, word for word, with the kinds and the mark from the last of section 3's bullets written out in place of "as section 3 names the kinds and the mark". Leave out the line after the bullets, which the check does not act on. Also give it the "needs no decision" list and Categorize, as section 3 gives them to a review, the mode, and the branch name, and nothing from a findings file or from another subagent's reply, as section 3 says for a review. Tell it not to read `docs/private/`.
 
 - Read the branch's full diff against main. Look only for text that is now false or that disagrees with text in another changed file: comments, test names, test group headings, and the living documents "Documents track behavior" in `AGENTS.md` lists.
 - Edit no files. Return each finding with its location, its kind, and its mark, as section 3 names the kinds and the mark.
