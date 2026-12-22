@@ -4309,10 +4309,7 @@ function dbWithBlock(children, run) {
         pre, boxTexts,
         press: () => stPress(pre),
         settle: () => afWithPageMocks(() => page.settle()),
-        apply: (settings) => afWithPageMocks(() => {
-          DR_MODEL.setTableSettings(pre, settings, 'page');
-          applyTableSettings(pre);
-        }),
+        apply: (settings) => afWithPageMocks(() => writeTableSettings(pre, settings, 'page')),
       });
     } finally {
       afWithPageMocks(() => { resetTable(pre); forgetRegisteredTable(pre); });
