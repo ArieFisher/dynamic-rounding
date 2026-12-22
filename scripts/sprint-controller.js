@@ -80,11 +80,12 @@
  * done, its elapsed time (to the last task's end once it completes, else to
  * the pass) with the part spent halted, its tries and replans, and their
  * agent time; while it is halted, the halt's cause. Under the alert, the
- * dependency graph holds each task's name as a link to its task file and its
- * status after the pass (dashboardView holds the statuses), filled by state;
- * the Tasks table holds each task with a try since the sprint started and
- * each replan, with its result, tries, agent time, and agents, and a Total
- * row; a caption holds each row of the agent table. Until the sprint
+ * dependency graph holds each task's name and its status after the pass
+ * (dashboardView holds the statuses), filled by state; the Tasks table holds
+ * each task, its name a link to its task file, and each replan, with its
+ * result, tries, agent time, and agents, and a Total row; a caption holds
+ * each row of the agent table. The tasks with a try since the sprint started
+ * and the replans come first, by start, then the other tasks. Until the sprint
  * completes, a line links to the plan; once it completes, Manual tests holds
  * the unchecked manual tests of its task pull requests. Agent time is a
  * session run's length, from its start to its last update, or to the pass
@@ -312,9 +313,7 @@ function usageLimitBody(message, caps = CAPS) {
 const readUsageLimit = (out) => usageLimitBody(fs.readFileSync(path.join(out, 'usage-limit.txt'), 'utf8').slice(0, 200).trim());
 
 // Each task state's fill on the sprint dashboard. A task waiting on a
-// dependency keeps Mermaid's own fill. GitHub draws a node's link in its
-// own link blue, #0969da, whatever color the label's style sets, so each
-// fill is pale enough for that blue to read on it.
+// dependency keeps Mermaid's own fill.
 const DASHBOARD_FILLS = {
   done: 'fill:#dafbe1,stroke:#1a7f37,color:#1f2328',
   progress: 'fill:#fff8c5,stroke:#9a6700,color:#1f2328',
@@ -418,7 +417,6 @@ function alertLines(status, totals) {
 }
 
 function tasksTable(rows, totals) {
-  if (!rows.length) return [];
   const total = { ...totals, task: '**Total**', result: `${totals.done} done`, ranOn: '' };
   const triesText = (r) => (r.tries === null ? '' : `${r.tries}${r.failed ? ` (${r.failed} failed)` : ''}`);
   const line = (cells) => `| ${cells.join(' | ')} |`;
@@ -427,7 +425,7 @@ function tasksTable(rows, totals) {
     '',
     line(['Task', 'Result', 'Tries', 'Agent time', 'Ran on']),
     '| --- | --- | ---: | ---: | --- |',
-    ...[...rows, total].map((r) => line([r.task, r.result, triesText(r), elapsedText(r.agentMs), r.ranOn])),
+    ...[...rows, total].map((r) => line([r.task, r.result, triesText(r), r.agentMs === null ? '' : elapsedText(r.agentMs), r.ranOn])),
     '',
     'Agent time: the total length of the sessions\' workflow runs.',
     '',
@@ -436,16 +434,16 @@ function tasksTable(rows, totals) {
   ];
 }
 
-// A label sits inside double quotes
-// in the Mermaid text, so its HTML attributes take single quotes; Mermaid
-// reads # followed by a word and a semicolon as an entity code, so a status
-// never ends a pull request number with a semicolon. An issue sits outside
-// the repository's files, so a link holds the full address. GitHub draws the
-// link in its own blue; the comment on DASHBOARD_FILLS holds what that asks
-// of the fills.
+// An issue sits outside the repository's files, so a link holds the full
+// address.
+const planFolder = (repo, slug) => `https://github.com/${repo}/blob/main/${plan.ROOT}${slug}`;
+
+// GitHub's iOS app shows an HTML link in a node's label as its raw markup, so
+// a label holds no link and the Tasks table holds each task's. Mermaid reads
+// # followed by a word and a semicolon as an entity code, so a status never
+// ends a pull request number with a semicolon.
 function dashboardBody(repo, slug, tasks, view) {
-  const files = `https://github.com/${repo}/blob/main/${plan.ROOT}${slug}`;
-  const labels = new Map(tasks.map((t) => [t.id, `<a style='text-decoration:underline' href='${files}/tasks/${t.id}.md'>${t.id}</a><br/>${view.nodes.get(t.id).text}`]));
+  const labels = new Map(tasks.map((t) => [t.id, `${t.id}<br/>${view.nodes.get(t.id).text}`]));
   const states = new Map(tasks.map((t) => [t.id, view.nodes.get(t.id).state]));
   return [
     ...alertLines(view.status, view.totals),
@@ -453,7 +451,7 @@ function dashboardBody(repo, slug, tasks, view) {
     plan.dependencyGraph(tasks, DASHBOARD_FILLS, states, labels),
     '',
     ...tasksTable(view.rows, view.totals),
-    ...(view.status.kind === 'complete' ? [] : [`Plan: [sprint.md](${files}/sprint.md)`, '']),
+    ...(view.status.kind === 'complete' ? [] : [`Plan: [sprint.md](${planFolder(repo, slug)}/sprint.md)`, '']),
     ...(view.manualTests.length ? ['### Manual tests', '', ...view.manualTests, ''] : []),
   ].join('\n');
 }
@@ -762,11 +760,10 @@ function dashboardView(s, caps, d, actions) {
   const ranOn = (runs) => [...new Set(runs.map((r) => AGENT_TABLE[rowIndex(r.mode, r.agent)].name))].join(', ');
   const taskRows = s.tasks
     .map((t) => ({ t, runs: s.runs.filter((r) => r.task === t.id && r.mode !== 'replan').sort(byStart) }))
-    .filter(({ runs }) => runs.length)
-    .map(({ t, runs }) => ({ created: runs[0].created, task: t.id, result: nodes.get(t.id).text, tries: runs.length, failed: runs.filter((r) => outcomeOf(r) === 'published nothing').length, agentMs: agentMs(runs), ranOn: ranOn(runs) }));
+    .map(({ t, runs }) => ({ created: runs[0]?.created, task: `[${t.id}](${planFolder(s.repo, s.slug)}/tasks/${t.id}.md)`, result: nodes.get(t.id).text, tries: runs.length, failed: runs.filter((r) => outcomeOf(r) === 'published nothing').length, agentMs: runs.length ? agentMs(runs) : null, ranOn: ranOn(runs) }));
   const replanRows = s.runs.filter((r) => r.mode === 'replan')
     .map((r) => ({ created: r.created, task: replanName(r), result: outcomeOf(r), tries: null, failed: 0, agentMs: agentMs([r]), ranOn: ranOn([r]) }));
-  const rows = [...taskRows, ...replanRows].sort(byStart);
+  const rows = [...[...taskRows.filter((r) => r.tries), ...replanRows].sort(byStart), ...taskRows.filter((r) => !r.tries)];
   const sum = (key) => rows.reduce((total, r) => total + (r[key] || 0), 0);
   const totals = { done: d.done.size, tries: sum('tries'), failed: sum('failed'), agentMs: sum('agentMs'), replans: replanRows.length };
   const end = d.complete ? Math.max(...[...d.ended.values()].map((e) => e.at)) : s.now;
