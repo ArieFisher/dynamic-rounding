@@ -20,7 +20,7 @@ Each turn of the orchestrator agent reads its whole conversation again. In the s
 
 ## Setup
 
-[Workflow run 50559460774](https://github.com/ArieFisher/dynamic-rounding/actions/runs/50559460774): the benchmark workflow, with the skill branch input that [ArieFisher/dynamic-rounding#1172](https://github.com/ArieFisher/dynamic-rounding/pull/1172) added. Both runs inputs were Claude Code on Opus 5.5 at high effort: 5 sessions on main's skill and 5 on the thin version, each on `chrome-extension/app/model.js`, `chrome-extension/app/bus.js`, and `chrome-extension/core/ladder.js`, in `full` mode. The benchmark report and each session's output sit on the `benchmark-results` branch, in the folder `2026-12-20-refactor-50559460774`.
+[Workflow run 50559460774](https://github.com/ArieFisher/dynamic-rounding/actions/runs/50559460774): the benchmark workflow, with the skill branch input that [ArieFisher/dynamic-rounding#1172](https://github.com/ArieFisher/dynamic-rounding/pull/1172) added. Both runs inputs were Claude Code on Opus 5.5 at high effort: 5 sessions on main's skill and 5 on the thin version, each on `chrome-extension/app/model.js`, `chrome-extension/app/bus.js`, and `chrome-extension/core/ladder.js`, in `full` mode. The benchmark report and each session's output sit on the `persist/benchmark-skill-results` branch, in the folder `2026-12-20-refactor-50559460774`.
 
 ## Results
 
