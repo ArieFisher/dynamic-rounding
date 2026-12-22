@@ -21,8 +21,14 @@ function eq(name, actual, expected) {
 }
 
 const lines = (...rows) => rows.join('\n');
+const crlfLines = (...rows) => rows.join('\r\n');
+// The other band rounds finer than the top band, so a value's band shows in
+// its result: 8,120 rounds to 8,100 beside 4,236,000 and to 8,000 alone.
+const TWO_BANDS = { ...DR_DEFAULTS, offsetOther: -1 };
 const simplify = (text, settings = DR_DEFAULTS) =>
   simplifyTables(text, listTables(text), settings);
+const startsMatchTexts = (text, cells) =>
+  cells.every((cell) => text.slice(cell.start, cell.start + cell.text.length) === cell.text);
 
 // --- The markdown adapter presents each markdown table and each delimited block in a text as one list of cells. ---
 
@@ -44,7 +50,7 @@ const simplify = (text, settings = DR_DEFAULTS) =>
     cells.map((cell) => [cell.rowIndex, cell.columnIndex, cell.text.trim()]),
     [[0, 0, 'Item'], [0, 1, 'Revenue'], [1, 0, 'Item 12'], [1, 1, '4,236,000'], [2, 0, 'Item 7'], [2, 1, '8,120']]);
   eq('adapter: each cell\'s start is the position of its text in the whole text',
-    cells.every((cell) => text.slice(cell.start, cell.start + cell.text.length) === cell.text), true);
+    startsMatchTexts(text, cells), true);
   eq('adapter: a cell carries its text, row, column, start, markup ranges, pieceBreaks, and digitsSpanPieces, and nothing else',
     Object.keys(cells[0]).sort(), ['columnIndex', 'digitsSpanPieces', 'markupRanges', 'pieceBreaks', 'rowIndex', 'start', 'text']);
 })();
@@ -195,7 +201,7 @@ const simplify = (text, settings = DR_DEFAULTS) =>
     ['a longer fence of the same character closes the block',
       lines('```', ...table, '`````', '', ...table)],
     ['a fence line that ends in a carriage return closes the block',
-      lines('```', ...table, '```', '', ...table).replaceAll('\n', '\r\n')],
+      crlfLines('```', ...table, '```', '', ...table)],
     ['a fence line indented four spaces deeper than the opening fence closes nothing',
       lines('```yaml', 'note: |', '    ```', ...table, '```', '', ...table)],
     ['a fence line indented one tab deeper than the opening fence closes nothing',
@@ -227,7 +233,7 @@ const simplify = (text, settings = DR_DEFAULTS) =>
     cells.map((cell) => [cell.rowIndex, cell.columnIndex, cell.text]),
     [[0, 0, 'Item'], [0, 1, 'Revenue'], [1, 0, 'Smith, J'], [1, 1, '4,236,000']]);
   eq('adapter: each field\'s start is the position of its text in the whole text',
-    cells.every((cell) => text.slice(cell.start, cell.start + cell.text.length) === cell.text), true);
+    startsMatchTexts(text, cells), true);
   eq('adapter: a field states its delimiter and whether it is quoted',
     cells.map((cell) => cell.delimited),
     [false, false, true, true].map((isQuoted) => ({ delimiter: ',', isQuoted })));
@@ -301,9 +307,6 @@ const simplify = (text, settings = DR_DEFAULTS) =>
 })();
 
 (function step_twoTablesAreTwoDatasets() {
-  // The offsets differ, so a value's band shows in its result: 8,120 rounds
-  // to 8,100 in the other band and to 8,000 in the top band.
-  const settings = { ...DR_DEFAULTS, offsetOther: -1 };
   const written = simplify(lines(
     '| Item | Revenue |',
     '| --- | --- |',
@@ -313,7 +316,7 @@ const simplify = (text, settings = DR_DEFAULTS) =>
     '| Item | Revenue |',
     '| --- | --- |',
     '| Item 7 | 8,120 |',
-  ), settings).split('\n');
+  ), TWO_BANDS).split('\n');
   eq('text table step: beside 4,236,000, the value 8,120 rounds in the other band', written[3], '| Item 7 | 8,100 |');
   eq('text table step: alone in a second table, 8,120 rounds in the top band', written[7], '| Item 7 | 8,000 |');
 })();
@@ -392,8 +395,7 @@ const simplify = (text, settings = DR_DEFAULTS) =>
       eq(`text table step: ${name}, and the definition line stays as written`, written[4], definition);
     }
   }
-  const crlf = lines('| a | b |', '| --- | --- |', '| x | [12,345][ref] |', '[ref]: x', 'After.')
-    .replaceAll('\n', '\r\n');
+  const crlf = crlfLines('| a | b |', '| --- | --- |', '| x | [12,345][ref] |', '[ref]: x', 'After.');
   eq('text table step: a definition line that ends in a carriage return defines its label',
     simplify(crlf).split('\r\n')[2], '| x | [12,345][ref] |');
 })();
@@ -416,9 +418,6 @@ const simplify = (text, settings = DR_DEFAULTS) =>
 })();
 
 (function step_simplifiesLabeledBlocks() {
-  // The other band rounds finer than the top band, so a value's band shows in
-  // its result: 8,120 rounds to 8,100 beside 4,236,000 and to 8,000 alone.
-  const twoBands = { ...DR_DEFAULTS, offsetOther: -1 };
   for (const [name, text, expected, settings] of [
     ['a csv block simplifies its numbers and dates, with no group marks',
       lines('```csv', 'Item,Units,Sent', 'A 12,4236000,2024-05-17', '```'),
@@ -445,7 +444,7 @@ const simplify = (text, settings = DR_DEFAULTS) =>
       lines('| Item | Units |', '| --- | --- |', '| A | 4,236,000 |', '| B | 8,120 |', '',
         '```csv', 'Item,Units', 'B,8120', '```'),
       lines('| Item | Units |', '| --- | --- |', '| A | 4,000,000 |', '| B | 8,100 |', '',
-        '```csv', 'Item,Units', 'B,8000', '```'), twoBands],
+        '```csv', 'Item,Units', 'B,8000', '```'), TWO_BANDS],
     ['a link and a backtick are plain text, so their numbers round',
       lines('```csv', 'Item,Link,Code', 'A,[4236000](x),`4236000`', '```'),
       lines('```csv', 'Item,Link,Code', 'A,[4000000](x),`4000000`', '```')],
@@ -456,11 +455,11 @@ const simplify = (text, settings = DR_DEFAULTS) =>
       lines('\t```tsv', '\tItem\tUnits', '\tA 12\t4236000', '\t```'),
       lines('\t```tsv', '\tItem\tUnits', '\tA 12\t4,000,000', '\t```')],
     ['a tsv block whose lines end in a carriage return',
-      lines('```tsv', 'Item\tSent\tUnits', 'A\t2024-05-17\t4236000', '```').replaceAll('\n', '\r\n'),
-      lines('```tsv', 'Item\tSent\tUnits', 'A\t2024      \t4,000,000', '```').replaceAll('\n', '\r\n')],
+      crlfLines('```tsv', 'Item\tSent\tUnits', 'A\t2024-05-17\t4236000', '```'),
+      crlfLines('```tsv', 'Item\tSent\tUnits', 'A\t2024      \t4,000,000', '```')],
     ['a csv block whose lines end in a carriage return',
-      lines('```csv', 'Item,Units', 'A,4236000', '```').replaceAll('\n', '\r\n'),
-      lines('```csv', 'Item,Units', 'A,4000000', '```').replaceAll('\n', '\r\n')],
+      crlfLines('```csv', 'Item,Units', 'A,4236000', '```'),
+      crlfLines('```csv', 'Item,Units', 'A,4000000', '```')],
   ]) {
     eq(`text table step: ${name}`, simplify(text, settings), expected);
   }

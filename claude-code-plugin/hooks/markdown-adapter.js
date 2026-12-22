@@ -2,16 +2,16 @@
 
 // The markdown adapter: presents the markdown tables and the delimited blocks
 // in a text as cells. listTables returns one list of cells per table, in the
-// form the text table step's header states. A markdown table cell's markup ranges are its links, images,
-// and code spans, as markdown draws them, so an escaped backtick or bracket is
-// literal, a code span binds before a link's brackets, and a reference link
-// counts only when the reply block defines its label. A <br> tag outside a
-// markup range stands for a line break: the cell's text holds a line break in
-// its place, as long as the tag, so every position still counts in the whole
-// text. The tag then separates two text pieces: pieceBreaks holds the tag's
-// position in the cell's text, and digitsSpanPieces states whether the cell's
-// digits sit in more than one. Markdown draws no link, code span, or <br> tag
-// inside a fenced code block, so a delimited block's field has none of them.
+// form the text table step's header states. A markdown table cell's markup
+// ranges are its links, images, and code spans, as markdown draws them, so an
+// escaped backtick or bracket is literal, a code span binds before a link's
+// brackets, and a reference link counts only when the reply block defines its
+// label. A <br> tag outside a markup range stands for a line break: the cell's
+// text holds a line break in its place, as long as the tag, so every position
+// still counts in the whole text. The tag then separates two text pieces, so
+// pieceBreaks holds the tag's position in the cell's text. Markdown draws no
+// link, code span, or <br> tag inside a fenced code block, so a delimited
+// block's field has none of them.
 
 import { readDelimitedText } from './library.js';
 
@@ -200,24 +200,20 @@ function inRanges(index, ranges) {
 }
 
 // The cell's text with each <br> tag outside the markup ranges replaced by a
-// line break and spaces to the tag's length, and the cell's digit-holding
-// text pieces counted on the same tags.
+// line break and spaces to the tag's length, the position of each replaced
+// tag, and whether the cell's digits sit in more than one text piece. A cell
+// sits on one line of the whole text, so its only line breaks are those tags.
 function presentLineBreaks(text, ranges) {
-  const tags = [...text.matchAll(BR_TAG)].filter((m) => !inRanges(m.index, ranges));
-  let presented = '';
-  const pieces = [];
-  let from = 0;
-  for (const tag of tags) {
-    pieces.push(text.slice(from, tag.index));
-    presented += text.slice(from, tag.index) + '\n'.padEnd(tag[0].length, ' ');
-    from = tag.index + tag[0].length;
-  }
-  pieces.push(text.slice(from));
-  presented += text.slice(from);
+  const pieceBreaks = [];
+  const presented = text.replace(BR_TAG, (tag, index) => {
+    if (inRanges(index, ranges)) return tag;
+    pieceBreaks.push(index);
+    return '\n'.padEnd(tag.length, ' ');
+  });
   return {
     text: presented,
-    pieceBreaks: tags.map((tag) => tag.index),
-    digitsSpanPieces: pieces.filter((piece) => /\d/.test(piece)).length > 1,
+    pieceBreaks,
+    digitsSpanPieces: presented.split('\n').filter((piece) => /\d/.test(piece)).length > 1,
   };
 }
 
@@ -264,8 +260,10 @@ function fenceLabelDelimiter(opening) {
 // its opening fence, up to the whitespace the line has.
 function withoutFenceIndent({ line, start }, columns) {
   let removed = 0;
-  for (let column = 0; column < columns && /[ \t]/.test(line[removed] ?? ''); removed++) {
+  let column = 0;
+  while (column < columns && (line[removed] === ' ' || line[removed] === '\t')) {
     column += indentColumns(line[removed]);
+    removed++;
   }
   return { line: line.slice(removed), start: start + removed };
 }
