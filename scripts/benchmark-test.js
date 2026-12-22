@@ -577,6 +577,12 @@ fs.rmSync(path.join(wrongDir, 'session-2', 'subagent-prompts.txt'));
 expectEqual('session that started no subagent: no fact about its log', factsAfter().slice(7), ['- F8: Session 2 has a main log that holds no reasoning.', '- F9: Session 3 uploaded no files.']);
 for (const name of fs.readdirSync(tries)) fs.rmSync(path.join(tries, name), { recursive: true });
 expectEqual('sessions to compare and no comparison try: the comparison never ran', factsAfter()[0], '- F1: The comparison never ran: a step before it failed.');
+const stepLines = eventLines({ type: 'step_start' }, { type: 'step_finish', part: { reason: 'stop', tokens: { output: 1 } } });
+fs.mkdirSync(path.join(tries, 'comparison-try-1'));
+fs.writeFileSync(path.join(tries, 'comparison-try-1', 'problem.txt'), 'the reply passed the 15-minute limit\n');
+fs.writeFileSync(path.join(tries, 'comparison-try-1', 'reply-output.txt'), stepLines);
+expectEqual('diagnosis prompt, a failed reply with no figures: the end of each step kept in its raw output',
+  diagnosisPrompt([], tries).split('### Raw output\n\n')[1].trim(), stepLines.split('\n')[1]);
 fs.rmSync(wrongDir, { recursive: true });
 fs.rmSync(tries, { recursive: true });
 

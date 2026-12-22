@@ -624,13 +624,15 @@ const replyTries = (comparison, reply) => fs.readdirSync(comparison).filter((nam
 // The parts of an agent's raw output that hold what its LLM wrote or why it
 // failed, so a clip of it keeps them. The lines left out hold the agent's own
 // setup, partial messages, a good result, which repeats the text, and step
-// figures, which the try's figures hold unless the time limit stopped it.
-const SETUP_EVENTS = ['system', 'stream_event', 'rate_limit_event', 'active_goal', 'autocompact_state', 'step_start', 'step_finish'];
-function replyEvents(output) {
+// figures, which the try's figures hold. A try the time limit stopped has no
+// figures, so its step figures stay.
+const SETUP_EVENTS = ['system', 'stream_event', 'rate_limit_event', 'active_goal', 'autocompact_state', 'step_start'];
+function replyEvents(output, hasFigures) {
+  const leftOut = hasFigures ? [...SETUP_EVENTS, 'step_finish'] : SETUP_EVENTS;
   return output.split('\n').flatMap((line) => {
     let event = null;
     try { event = JSON.parse(line); } catch (_) { return [line]; }
-    if (!event || SETUP_EVENTS.includes(event.type) || (event.type === 'result' && !event.is_error)) return [];
+    if (!event || leftOut.includes(event.type) || (event.type === 'result' && !event.is_error)) return [];
     const parts = event.type === 'assistant' ? (event.message && event.message.content) || [] : [{ ...event.part, type: event.type }];
     return parts.map((part) => (part.type === 'thinking' || part.type === 'reasoning' ? REASONING + (part.thinking || part.text || '')
       : part.type === 'text' ? part.text : line));
@@ -642,8 +644,9 @@ function failedTries(comparison, reply) {
   return replyTries(comparison, reply).flatMap((name) => {
     const problem = readText(path.join(comparison, name, 'problem.txt'));
     if (problem === null) return [];
-    const read = (file) => readText(path.join(comparison, name, file)) || '(none)';
-    return [{ name, problem: cellText(problem) || 'the reply check gave no reason', figures: read('reply-telemetry.txt'), output: replyEvents(read('reply-output.txt')) }];
+    const read = (file) => readText(path.join(comparison, name, file));
+    const figures = read('reply-telemetry.txt');
+    return [{ name, problem: cellText(problem) || 'the reply check gave no reason', figures: figures || '(none)', output: replyEvents(read('reply-output.txt') || '(none)', Boolean(figures)) }];
   });
 }
 
