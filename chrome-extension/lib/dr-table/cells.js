@@ -1,8 +1,9 @@
 // Copyright (c) 2026 Arie Fisher | SPDX-License-Identifier: MIT
 
 /**
- * The cell layer of the lib/dr-table package: the cell object, which both
- * adapters build for every cell and the controller builds for a cell it
+ * The cell layer of the lib/dr-table package: the cell object, which the
+ * native-table and grid adapters build for every cell, the delimited block
+ * adapter builds for the whole block, and the controller builds for a cell it
  * releases, and the text-piece reads and writes under it.
  * Every cell write goes through the cell object. Text is written in place,
  * through nodeValue, so <sup>, <a>, and every other node keep their identity.
@@ -64,9 +65,9 @@ function isHeaderCellEl(cellEl) {
 }
 
 /**
- * The cell object for a cell of either table kind. getDisplayedText reads the
- * rendered text alone, so in a cell the browser lays out, text the browser
- * does not show never counts toward the data test and never takes a patch: a
+ * The cell object for a cell of a native table or a grid, or for a whole
+ * delimited block. getDisplayedText reads the rendered text alone, so in a
+ * cell the browser lays out, text the browser does not show never counts toward the data test and never takes a patch: a
  * shadow tree's fallback text, a cell under visibility: hidden. A cell the
  * browser does not lay out (a display: none row) returns all of its text as
  * rendered text. It reads the raw text only where the cell
@@ -78,12 +79,11 @@ function isHeaderCellEl(cellEl) {
  *            getDisplayedText(): string, getRect(): DOMRect,
  *            el: Element, isHeaderCell: boolean}}
  *
- * A delimited block has one cell object, for the block itself, which holds
- * the record of every field. The block shows no hover text, because its value
- * is the whole block's text.
+ * isBlock marks a delimited block, whose one cell object holds the record of
+ * every field. The block shows no hover text, because its value is the whole
+ * block's text, and its restore keeps the text the page added.
  */
-function makeCellObj(cellEl, port) {
-  const isBlock = isPreformattedText(cellEl);
+function makeCellObj(cellEl, port, isBlock = false) {
   const shownText = () => {
     const rendered = cellEl.innerText;
     return typeof rendered === 'string' ? rendered : cellEl.textContent || '';
@@ -230,7 +230,7 @@ function makeFieldLayouts(blockEl, blockLayout) {
   return (start, end) => {
     const positions = toFlat.slice(start, end);
     const mapped = positions.filter((at) => at !== undefined && at < flatLength);
-    if (mapped.length === 0) return { original: [], toFlat: positions.fill(undefined), flatStart: 0, pieces: [], pieceOffset: 0 };
+    if (mapped.length === 0) return { original: [], toFlat: positions.fill(undefined), pieces: [] };
     const flatStart = mapped[0];
     const flatEnd = mapped[mapped.length - 1] + 1;
     const first = pieceAt(spans, flatStart);
@@ -406,29 +406,58 @@ function sortCellByRecord(cell, record) {
 /**
  * Put a cell's original text back into every text piece that still shows the
  * extension's written text. A piece the page rewrote keeps the page's text.
- * With the piece count changed, restoreTextPieces pairs each live piece with a
- * stored piece whose written text differs from its original and equals the
- * live piece's text, in page order and at most once per stored piece.
  * keepsAddedText is the delimited block's rule (see originalOfPiece).
+ *
+ * With the piece count changed, restoreTextPieces first pairs the pieces that
+ * still show their written text from the start of the cell, then from its end,
+ * so a piece the page added or removed moves no other pair. Between the two,
+ * only the first piece can hold text the page added at the piece's end. Each
+ * other live piece there pairs with a stored piece whose written text differs
+ * from its original and equals the live piece's text, in page order and at
+ * most once per stored piece.
  */
 function restoreTextPieces(cell, storedPieces, keepsAddedText = false) {
   const pieces = collectTextPieces(cell);
+  const restorePiece = (live, stored, keepsAdded) => {
+    const original = originalOfPiece(live.nodeValue, stored, keepsAdded);
+    if (original !== null) live.nodeValue = original;
+    return original !== null;
+  };
   if (pieces.length === storedPieces.length) {
-    storedPieces.forEach((piece, i) => {
-      const original = originalOfPiece(pieces[i].nodeValue, piece, keepsAddedText);
-      if (original !== null) pieces[i].nodeValue = original;
-    });
+    storedPieces.forEach((stored, i) => restorePiece(pieces[i], stored, keepsAddedText));
     return;
   }
+  const shorter = Math.min(pieces.length, storedPieces.length);
+  let head = 0;
+  while (head < shorter && pieces[head].nodeValue === storedPieces[head].written) head++;
+  let tail = 0;
+  while (tail < shorter - head
+    && pieces[pieces.length - 1 - tail].nodeValue === storedPieces[storedPieces.length - 1 - tail].written) tail++;
+  for (let i = 0; i < head; i++) restorePiece(pieces[i], storedPieces[i], false);
+  for (let i = 1; i <= tail; i++) restorePiece(pieces[pieces.length - i], storedPieces[storedPieces.length - i], false);
+
+  const middle = pieces.slice(head, pieces.length - tail);
+  const storedMiddle = storedPieces.slice(head, storedPieces.length - tail);
   let next = 0;
-  for (const live of pieces) {
-    for (let k = next; k < storedPieces.length; k++) {
-      const original = originalOfPiece(live.nodeValue, storedPieces[k], keepsAddedText);
-      if (original === null) continue;
-      live.nodeValue = original;
-      next = k + 1;
-      break;
-    }
+  if (keepsAddedText && middle.length > 0 && storedMiddle.length > 0
+    && restorePiece(middle[0], storedMiddle[0], true)) {
+    middle.shift();
+    next = 1;
+  }
+  // Each written text's places, so the search reads each stored piece once.
+  const placesByWritten = new Map();
+  storedMiddle.forEach(({ text, written }, k) => {
+    if (text === written) return;
+    if (!placesByWritten.has(written)) placesByWritten.set(written, []);
+    placesByWritten.get(written).push(k);
+  });
+  for (const live of middle) {
+    const places = placesByWritten.get(live.nodeValue) || [];
+    while (places.length > 0 && places[0] < next) places.shift();
+    if (places.length === 0) continue;
+    next = places.shift();
+    restorePiece(live, storedMiddle[next], false);
+    next++;
   }
 }
 

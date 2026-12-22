@@ -269,16 +269,19 @@ function _innerTablesIn(outer, rowCellEls, opts) {
 }
 
 /**
- * What both adapters share. A subclass supplies _readOwnRows(), which returns
- * the element's own rows as { rowCellEls, rowProps }.
+ * What the adapters share. The native-table and grid adapters supply
+ * _readOwnRows(), which returns the element's own rows as
+ * { rowCellEls, rowProps }; the delimited block adapter supplies getRows().
  */
 class TableAdapter {
   constructor(el, opts = {}) {
     this.el = el;
     this.opts = opts;
     this.originalsPort = opts.originalsPort || DEFAULT_ORIGINALS_PORT;
+    this.styleProbe = opts.styleProbe || DEFAULT_STYLE_PROBE;
   }
   getElement() { return this.el; }
+  getWatchedElement() { return this.el; }
 
   /** @returns {number|null} the tab width the fit to TSV text reads; null on a table with no tabs to keep */
   getTabWidth() { return null; }
@@ -310,7 +313,6 @@ class TableAdapter {
 
 class NativeTableAdapter extends TableAdapter {
   getKind() { return 'native'; }
-  getWatchedElement() { return this.el; }
   _readOwnRows() {
     const rows = Array.from(this.el.rows);
     return {
@@ -382,7 +384,6 @@ class GridAdapter extends TableAdapter {
   constructor(el, opts = {}) {
     super(el, opts);
     this.vendorProfiles = opts.vendorProfiles || GRID_VENDOR_PROFILES;
-    this.styleProbe = opts.styleProbe || DEFAULT_STYLE_PROBE;
   }
   getKind() { return 'grid'; }
   // The re-apply observer watches the scroll container, where a grid redraws
@@ -551,16 +552,14 @@ function isPreformattedText(el) {
  */
 class DelimitedBlockAdapter extends TableAdapter {
   getKind() { return 'delimited'; }
-  getWatchedElement() { return this.el; }
   getInnerTables() { return null; }
 
   // Read on the element around the first tab, because a page can set tab-size
   // on a <code> element inside the block. The browser reports a tab width set
   // as a length with its unit ("32px"), which gives no count of characters.
   getTabWidth() {
-    const styleProbe = this.opts.styleProbe || DEFAULT_STYLE_PROBE;
     const tabPiece = collectTextPieces(this.el).find((piece) => piece.nodeValue.includes('\t'));
-    const style = tabPiece ? styleProbe.getComputedStyle(parentOf(tabPiece)) : null;
+    const style = tabPiece ? this.styleProbe.getComputedStyle(parentOf(tabPiece)) : null;
     const tabSize = style ? String(style.tabSize) : '';
     return /^[\d.]+$/.test(tabSize) ? Number(tabSize) : null;
   }
@@ -573,44 +572,50 @@ class DelimitedBlockAdapter extends TableAdapter {
    * @returns {{getCells(): object[]}[]}
    */
   getRows() {
-    const block = makeCellObj(this.el, this.originalsPort);
+    const block = makeCellObj(this.el, this.originalsPort, true);
     const text = block.getText();
     const read = readDelimitedText(text);
     if (!read) return [];
     const { delimiter } = read;
-    let layouts = null;
-    const layoutOf = ({ start, end }) => {
-      if (!layouts) layouts = makeFieldLayouts(this.el, block.getPieceLayout());
-      return layouts(start, end);
-    };
-    let displayed = null;
-    // null when the text the block shows no longer holds the field.
-    const displayedFieldText = (r, c) => {
-      if (!displayed) {
-        const shown = block.getDisplayedText();
-        displayed = { shown, rows: (readDelimitedText(shown, delimiter) || { rows: [] }).rows };
-      }
-      const field = displayed.rows[r] && displayed.rows[r][c];
-      return field ? displayed.shown.slice(field.start, field.end) : null;
-    };
+    const layouts = onFirstCall(() => makeFieldLayouts(this.el, block.getPieceLayout()));
+    const displayed = onFirstCall(() => {
+      const shown = block.getDisplayedText();
+      const shownRead = readDelimitedText(shown, delimiter);
+      return { shown, rows: shownRead ? shownRead.rows : [] };
+    });
+    const makeFieldCell = (field, r, c) => ({
+      el: this.el,
+      isHeaderCell: false,
+      columnIndex: c,
+      columnSpan: 1,
+      delimited: { delimiter, isQuoted: field.isQuoted },
+      getText: () => text.slice(field.start, field.end),
+      // null when the text the block shows no longer holds the field.
+      getDisplayedText: () => {
+        const { shown, rows } = displayed();
+        const shownField = rows[r] && rows[r][c];
+        return shownField ? shown.slice(shownField.start, shownField.end) : null;
+      },
+      getPieceLayout: () => layouts()(field.start, field.end),
+      getRect: () => {
+        const layout = layouts()(field.start, field.end);
+        return layout && fieldRect(layout);
+      },
+      applyPatches: (patches) => block.applyPatches(patches, { value: text }),
+    });
     return read.rows.map((fields, r) => ({
-      getCells: () => fields.map((field, c) => ({
-        el: this.el,
-        isHeaderCell: false,
-        columnIndex: c,
-        columnSpan: 1,
-        delimited: { delimiter, isQuoted: field.isQuoted },
-        getText: () => text.slice(field.start, field.end),
-        getDisplayedText: () => displayedFieldText(r, c),
-        getPieceLayout: () => layoutOf(field),
-        getRect: () => {
-          const layout = layoutOf(field);
-          return layout && fieldRect(layout);
-        },
-        applyPatches: (patches) => block.applyPatches(patches, { value: text }),
-      })),
+      getCells: () => fields.map((field, c) => makeFieldCell(field, r, c)),
     }));
   }
+}
+
+// `read`, run on the first call alone; every call returns its result.
+function onFirstCall(read) {
+  let result = null;
+  return () => {
+    if (!result) result = { value: read() };
+    return result.value;
+  };
 }
 
 /**

@@ -4378,7 +4378,7 @@ function eachColumnMixedDateColumns() {
   const plan = makeColumnFirstGrid(planGridColumns());
   try {
     roundTableUnder(plan.gridEl, Object.assign({}, DR_DEFAULTS, { rangeExpr: 'B2:B5' }));
-    const tableRec = collectCaptureState(plan.gridEl).subject;
+    const tableRec = collectCaptureState(plan.gridEl, { adapterFor: registryAdapter }).subject;
     eq('column-first capture: the grid records five rows', tableRec && tableRec.rowCount, 5);
     eq('column-first capture: the grid records seven columns', tableRec && tableRec.columnCount, 7);
     const at = (r, c) => tableRec.cells.find((cell) => cell.row === r && cell.col === c);

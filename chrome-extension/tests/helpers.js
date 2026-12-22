@@ -3874,8 +3874,11 @@ function afRemoveAriaHidden(el) {
 
 // The right-click on the first cell of `table` inside `page`.
 function afRightClick(page, table) {
-  const cell = table.querySelectorAll('[role="cell"]')[0] || table.querySelectorAll('td')[0];
-  return findTargetTable(cell, {
+  return rightClickOn(page, table.querySelectorAll('[role="cell"]')[0] || table.querySelectorAll('td')[0]);
+}
+
+function rightClickOn(page, target) {
+  return findTargetTable(target, {
     doc: { body: page }, isRegistered: DR_MODEL.hasTable, styleProbe: inlineStyleProbe,
   });
 }
@@ -3972,12 +3975,12 @@ function makeCaptureModel(opts = {}) {
     getErrorState: () => opts.errorState || { hasError: false, count: 0, rows: [] },
     getTableSettings: (t) => opts.tableSettings?.get(t) || Object.assign({}, DR_DEFAULTS),
     getTableMaxMagnitude: (t) => opts.maxMags?.get(t) ?? null,
-    getTableOriginalText: (t, cellEl) => opts.originals?.get(cellEl),
+    hasTableOriginal: (t, cellEl) => !!opts.originals?.has(cellEl),
   };
 }
 
 // The table adapter for a table object that carries its own row spec:
-// _isGrid, and _rows, each row { isOutside, cells: [{ el, text, isHeaderCell }] }.
+// _isGrid, and _rows, each row { isOutside, cells: [{ el, text, original, isHeaderCell }] }.
 // The spec declares no merge, so each cell sits at its read position and
 // covers one column (see assignGridColumns).
 function captureAdapterFor(table) {
@@ -3990,6 +3993,7 @@ function captureAdapterFor(table) {
         isHeaderCell: cell.isHeaderCell === true,
         columnIndex: c,
         columnSpan: 1,
+        getText: () => cell.original,
         getDisplayedText: () => cell.text,
       })),
     })),
@@ -4269,17 +4273,6 @@ function dbEl(tagName, children, attrs) {
   return rwEl(tagName, attrs || {}, children.map((child) => (typeof child === 'string' ? rwText(child) : child)));
 }
 
-function dbPage(children) {
-  return rwEl('body', {}, children);
-}
-
-// The result of a right-click on `target`, or on the block itself.
-function dbRightClick(page, target) {
-  return findTargetTable(target, {
-    doc: { body: page }, isRegistered: DR_MODEL.hasTable, styleProbe: inlineStyleProbe,
-  });
-}
-
 // A DOM Range over one text node, on a page that draws each character 10
 // pixels wide and each line 20 tall. `texts` gets the text of each box read.
 function dbMakeRange(texts) {
@@ -4307,7 +4300,7 @@ function dbWithBlock(children, run) {
   global.document.createRange = () => dbMakeRange(boxTexts);
   withRewritePage((page) => {
     const pre = dbEl('pre', children);
-    dbPage([pre]);
+    afPage([pre]);
     afWithPageMocks(() => registerDataTable(pre));
     const inPage = (fn) => afWithPageMocks(fn);
     try {

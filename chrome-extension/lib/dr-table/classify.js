@@ -58,7 +58,7 @@ function getSuperscriptRanges(cell, opts = {}) {
 }
 
 const MARKUP_SELECTORS = ['a', 'code'];
-// Pages commonly write a preformatted block as <pre><code>, and some wrap each
+// Pages commonly write a delimited block as <pre><code>, and some wrap each
 // line in its own <code>, so in a delimited block a code element marks no
 // field as code.
 const FIELD_MARKUP_SELECTORS = ['a'];
@@ -69,11 +69,11 @@ const FIELD_MARKUP_SELECTORS = ['a'];
  * inside an <a> element of the block.
  * @returns {{start: number, end: number}[]}
  */
-function getMarkupRanges(cell, layout) {
+function getMarkupRanges(cell, layout, isField = false) {
   if (!cell || typeof cell.querySelectorAll !== 'function') return [];
   // The search of the element would read the whole delimited block once per
   // field, so a field goes straight to its own text pieces.
-  const selectors = layout && layout.pieces ? FIELD_MARKUP_SELECTORS
+  const selectors = isField ? FIELD_MARKUP_SELECTORS
     : MARKUP_SELECTORS.filter((selector) => cell.querySelectorAll(selector).length > 0);
   if (selectors.length === 0) return [];
   return pieceRanges(cell, layout, (piece) => selectors.some((selector) => {
@@ -97,7 +97,7 @@ function classifyTableCell(cellObj, rowIndex, opts, ranges) {
   // value (see getPieceLayout in cells.js).
   if (!layout) return classifiedCell({ stretches: [] });
   const superscriptRanges = getSuperscriptRanges(cell, { layout });
-  const markupRanges = getMarkupRanges(cell, layout);
+  const markupRanges = getMarkupRanges(cell, layout, !!delimited);
   // A superscript elsewhere in a delimited block is not the field's.
   const hasSuperscript = superscriptRanges.length > 0
     || (!delimited && !!(cell.querySelector && cell.querySelector('sup')));

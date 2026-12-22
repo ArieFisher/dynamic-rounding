@@ -566,7 +566,7 @@ function restoreTable(table) {
 // Put the originals back into the text pieces that still show written text,
 // and drop the cell's record.
 function releaseCell(table, cell) {
-  makeCellObj(cell, registryOriginalsPort(table)).restore();
+  makeCellObj(cell, registryOriginalsPort(table), cell === table).restore();
   DR_MODEL.deleteTableOriginal(table, cell);
 }
 
@@ -932,13 +932,13 @@ function writeTableCells(table, patchedCells, writes) {
     if (!cellsByElement.has(el)) cellsByElement.set(el, []);
     cellsByElement.get(el).push(cell);
   }
-  for (const [el, held] of cellsByElement) {
-    const { cellObj, text } = held[0].classifiedCell;
-    const patches = held.flatMap((cell) => cell.patches);
+  for (const [el, elementCells] of cellsByElement) {
+    const { cellObj, text } = elementCells[0].classifiedCell;
+    const patches = elementCells.flatMap((cell) => cell.patches);
     const intact = DR_MODEL.hasTableOriginal(table, el);
     const landed = patches.length > 0 ? cellObj.applyPatches(patches, { value: text }) : 0;
     if (landed > 0) continue;
-    textMismatchCells += held.filter((cell) => cell.patches.length > 0).length;
+    textMismatchCells += elementCells.filter((cell) => cell.patches.length > 0).length;
     if (intact) releaseCell(table, el);
   }
   return { cells, textMismatchCells };

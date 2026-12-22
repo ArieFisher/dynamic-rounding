@@ -16,9 +16,9 @@
   ];
   for (const [name, tag, children, registers] of cases) {
     const block = dbEl(tag, children);
-    const page = dbPage([block]);
+    const page = afPage([block]);
     const inner = block.children[0] || block;
-    const found = dbRightClick(page, inner);
+    const found = rightClickOn(page, inner);
     eq(`delimited block: a right-click on ${name} ${registers ? 'finds the block' : 'finds nothing'}`,
       [found !== null && found.handle === block, found !== null && found.isNew], [registers, registers]);
     eq(`delimited block: the load-time scan over ${name} finds nothing`, scanTables(page).length, 0);
@@ -26,12 +26,12 @@
 
   const hidden = dbEl('pre', [DB_CSV], { 'aria-hidden': 'true' });
   eq('delimited block: a right-click on a block hidden from screen readers finds nothing',
-    dbRightClick(dbPage([hidden]), hidden), null);
+    rightClickOn(afPage([hidden]), hidden), null);
 
   const inCell = dbEl('pre', [DB_CSV]);
   const grid = dbEl('div', [dbEl('div', [dbEl('div', [inCell], { role: 'cell' }), dbEl('div', ['5'], { role: 'cell' })],
     { role: 'row' })], { role: 'grid' });
-  const found = dbRightClick(dbPage([grid]), inCell);
+  const found = rightClickOn(afPage([grid]), inCell);
   eq('delimited block: a right-click on a block inside a grid cell finds the block', found !== null && found.handle === inCell, true);
 
   const marked = dbEl('pre', [DB_CSV], { role: 'table' });
@@ -183,13 +183,9 @@
   const tsv = 'k\tv\tz\na\t1234567 abc\tx\nb\t12345.67\tx\nc\t2024-03-15\tx';
   for (const [tabSize, tabWidth, written] of [['4', 4, '1000000 abc'], ['8', 8, '1,000,000 abc'],
     ['32px', 8, '1,000,000 abc'], [undefined, 8, '1,000,000 abc']]) {
-    dbWithBlock([dbEl('code', [tsv])], ({ pre, page }) => {
-      const code = pre.children[0];
-      code.style.tabSize = tabSize;
-      afWithPageMocks(() => {
-        DR_MODEL.setTableSettings(pre, { enabled: true }, 'page');
-        applyTableSettings(pre);
-      });
+    dbWithBlock([dbEl('code', [tsv])], ({ pre, apply }) => {
+      pre.children[0].style.tabSize = tabSize;
+      apply({ enabled: true });
       eq(`delimited block: with the page's tab-size at ${tabSize}, every column keeps its start position at a tab width of ${tabWidth}`,
         [tsvColumnStarts(pre.textContent, tabWidth), pre.textContent.split('\n')[1]],
         [tsvColumnStarts(tsv, tabWidth), `a\t${written}\tx`]);
@@ -232,5 +228,45 @@
     const layouts = makeAdapter(pre).getRows().flatMap((row) => row.getCells()).map((cell) => cell.getPieceLayout());
     eq('delimited block: a field\'s layout holds only the text pieces the field sits in',
       Math.max(...layouts.map((layout) => layout.original.length)), 1);
+  });
+})();
+
+(function delimitedBlock_aChangedPieceCountRestoresEveryValue() {
+  // Unchanged values ("1000", "100") that start with another value's written
+  // text sit ahead of it, so a pairing by text alone would take the wrong one.
+  const values = ['1000', '1001', '100', '101', '10', '1234'];
+  const children = () => values.flatMap((value, i) => [`${i ? '\n' : ''}r${i},`, dbEl('span', [value])]);
+  const added = () => rwText('\nr9,7654');
+  const cases = [
+    ['a node added at the end', (kids) => kids.concat([added()]), (text) => text + '\nr9,7654'],
+    ['a node added at the start', (kids) => [rwText('r9,7654\n')].concat(kids), (text) => 'r9,7654\n' + text],
+    ['a row added in the middle', (kids) => kids.slice(0, 6).concat([added()], kids.slice(6)),
+      (text) => text.replace('\nr3', '\nr9,7654\nr3')],
+    ['the first row removed', (kids) => kids.slice(2), (text) => text.slice(text.indexOf('\n'))],
+    ['the last node made longer and a node added', (kids) => {
+      kids[kids.length - 1].childNodes[0].nodeValue += '5';
+      return kids.concat([added()]);
+    }, (text) => text + '5\nr9,7654'],
+  ];
+  for (const [name, change, wholeOf] of cases) {
+    dbWithBlock(children(), ({ pre, apply }) => {
+      const whole = wholeOf(pre.textContent);
+      apply({ enabled: true, simplifyFirstRow: true });
+      rwSetChildren(pre, change(pre.childNodes.slice()));
+      apply({ enabled: false });
+      eq(`delimited block: values in colored spans, with ${name}: a toggle off returns the page's text whole`,
+        pre.textContent, whole);
+    });
+  }
+})();
+
+(function delimitedBlock_thePulseStopsReadingBoxesAtItsCap() {
+  const rows = Array.from({ length: 1200 }, (_, i) => `r${i},${2000 + i}`).join('\n');
+  dbWithBlock([rows], ({ pre, boxTexts }) => {
+    withTablePillboxDocumentMock((appendedToBody) => {
+      flashRangePulse(pre, parseRangeExpr('B:B').ranges);
+      eq('delimited block: a pulse over 1,200 fields reads 1,000 boxes and still reaches from the first row to the last',
+        [boxTexts.length, appendedToBody[0].style.top, appendedToBody[0].style.height], [1000, '0px', '24000px']);
+    });
   });
 })();

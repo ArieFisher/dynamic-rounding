@@ -3,13 +3,13 @@
 /**
  * DynamicRounding lib/dr-capture package: the capture state serializer.
  *
- * The dependencies arrive in one object with working defaults, the same
- * pattern as the table adapters' originals port, so tests hand in stand-ins.
+ * The dependencies arrive in one object, so tests hand in stand-ins. Each has
+ * a working default but the adapter, which a call with a subject must pass.
  * content.js passes readTablePillboxPlacement (table-pillbox-view.js) as the
  * placement read, its own read of the subject's metrics record as the metrics
- * read, and an adapter that reads the application model's originals. Each cell's text goes through the table adapter and the
- * application model, and the marker read checks the marker class alone, so
- * this file reads no table kind's markup and no storage shape.
+ * read, and an adapter that reads the application model's originals. Each
+ * cell's text goes through that adapter, and the marker read checks the marker
+ * class alone, so this file reads no table kind's markup and no storage shape.
  */
 
 // An estimate: enough cells to show a table's shape.
@@ -17,7 +17,7 @@ const CAPTURE_CELL_CAP = 2000;
 
 function collectCaptureState(subject, deps = {}) {
   const model = deps.model || DR_MODEL;
-  const adapterFor = deps.adapterFor || makeAdapter;
+  const { adapterFor } = deps;
   const placementFor = deps.placementFor || (() => null);
   const metricsFor = deps.metricsFor || (() => null);
 
@@ -37,16 +37,15 @@ function collectCaptureState(subject, deps = {}) {
         // not the widest row's cell count: a row whose cells are merged holds
         // fewer cells than the table has columns.
         columnCount = Math.max(columnCount, cellObj.columnIndex + cellObj.columnSpan);
-        const originalText = model.getTableOriginalText(subject, cellObj.el);
+        // A cell object with a record reads its original, and a field of a
+        // delimited block reads its own part of the block's.
+        const isSimplified = model.hasTableOriginal(subject, cellObj.el);
         cells.push({
           row: r,
           col: cellObj.columnIndex,
           role: cellObj.isHeaderCell ? 'th' : 'td',
           text: cellObj.getDisplayedText(),
-          // The record of a delimited block holds the whole block's text, and
-          // the field's cell object reads its own part of it.
-          original: originalText === undefined ? null
-            : (cellObj.delimited ? cellObj.getText() : originalText),
+          original: isSimplified ? cellObj.getText() : null,
           // The record holds a lost original as null and never rebuilds it.
           // The marker flag tells a lost original (marker, original: null)
           // from a cell that was never simplified (no marker, original: null).

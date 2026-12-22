@@ -34,6 +34,12 @@ const TABLE_PILLBOX_AUTO_COLLAPSE_MS = 3000;
 // 100 ancestors deep. Ancestors past the cap count as cutting off nothing, and
 // the placement record leaves them out of its chain.
 const TABLE_PILLBOX_CLIP_WALK_CAP = 100;
+// The most cells one pulse reads the box of. The browser reads the box of a
+// delimited block's field from the block's whole text, so 10,000 of them took
+// about 1.5 seconds. Past the cap the pulse reads the first and the last cells
+// of the range, half each: they hold its top and its bottom, and a wider field
+// between them can reach past the pulse's side.
+const RANGE_PULSE_CELL_CAP = 1000;
 // The resize observer places the table pillbox when its observation starts,
 // for a table with a size, and the view places it again after this wait, once
 // the page's entrance animations and centering have run.
@@ -511,7 +517,10 @@ function flashRangePulse(table, ranges) {
   }
 
   // An empty field of a delimited block draws no box.
-  const rects = matchedCells.map((cellObj) => cellObj.getRect()).filter(Boolean);
+  const half = RANGE_PULSE_CELL_CAP / 2;
+  const measuredCells = matchedCells.length <= RANGE_PULSE_CELL_CAP ? matchedCells
+    : matchedCells.slice(0, half).concat(matchedCells.slice(-half));
+  const rects = measuredCells.map((cellObj) => cellObj.getRect()).filter(Boolean);
   if (rects.length === 0) {
     flashActiveTable(table);
     return;
