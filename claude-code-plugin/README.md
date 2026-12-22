@@ -46,7 +46,10 @@ The markdown table in the plugin test prompt below holds a currency amount, a br
 - A number that identifies a thing rounds when it has no identifier shape: an issue number, or a line number written after a word. The transcript shows "#718" as "#700" and "line 148" as "line 150". An address keeps every digit, so a port number ("example.com:8080") and a path after a host name ("example.com/users/4217") keep theirs, and so does a line number after a file name ("entry.js:148"), which has the shape of a host name.
 - A path written outside a link and outside a code span rounds its numbers unless it starts with a host name: the transcript shows docs/sprint-12/plan.md as docs/sprint-10/plan.md.
 - A labeled block with uneven rows stays as written, and so does one with no closing fence. A reply that is still arriving therefore shows a labeled block as written until its closing fence arrives.
-- The plugin counts a tab width of 8 and one column for each character. On a surface that draws tabs at another width, or beside a character drawn two columns wide, a TSV column can move.
+- A labeled block whose opening fence shares its line with a list marker ("- ") or a block quote mark ("> ") stays as written. One indented under a list item simplifies. After a code block that opens on a list marker line, a later table or labeled block can stay as written too.
+- Whole numbers written as digits alone, one to a line in a quoted field, stay as written.
+- A space between the comma and an opening quote makes the quote a plain character, as in `A, "4,236,000"`, so the commas inside the quotes divide fields.
+- The plugin counts a tab width of 8 and one column for each character. On a surface that draws tabs at another width, beside a character drawn two columns wide, or after a quoted field that holds a line break in an indented block, a TSV column can move.
 - Text copied from a simplified CSV or TSV block holds the simplified numbers and the added spaces.
 
 Turn the plugin off to read such a table as written.
