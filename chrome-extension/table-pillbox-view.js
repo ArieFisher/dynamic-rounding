@@ -505,19 +505,20 @@ function flashRangePulse(table, ranges) {
     for (let c = 0; c < cells.length; c++) {
       // The grid column, the same number the rounding pass gates on.
       if (isInRanges(r, cells[c].columnIndex, ranges)) {
-        matchedCells.push(cells[c].el);
+        matchedCells.push(cells[c]);
       }
     }
   }
 
-  if (matchedCells.length === 0) {
+  // An empty field of a delimited block draws no box.
+  const rects = matchedCells.map((cellObj) => cellObj.getRect()).filter(Boolean);
+  if (rects.length === 0) {
     flashActiveTable(table);
     return;
   }
 
   let top = Infinity, left = Infinity, bottom = -Infinity, right = -Infinity;
-  for (const cell of matchedCells) {
-    const rect = cell.getBoundingClientRect();
+  for (const rect of rects) {
     if (rect.top    < top)    top    = rect.top;
     if (rect.left   < left)   left   = rect.left;
     if (rect.bottom > bottom) bottom = rect.bottom;

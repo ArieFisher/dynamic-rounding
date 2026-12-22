@@ -168,6 +168,7 @@
     [7, 'f1d8ab7f6a2d24962884e6f03dd953fe250d67a6a95c586143a5bbfed5110941'],
     [8, 'f776da7b31fa5c1cc0a836474113a868de53c0572512fb0b8c1bf078143f942e'],
     [9, '3356fba72f722699777e9c53d7b928606973ed843b11929e4f3b681ee34a6224'],
+    [10, '291f4529ec342fae3bba863e2d5cd8ea18dffc06ca7276679c3dddaacb6b0d3b'],
   ];
   const sortedKeys = (value) => (value && typeof value === 'object' && !Array.isArray(value)
     ? Object.fromEntries(Object.keys(value).sort().map((key) => [key, sortedKeys(value[key])]))

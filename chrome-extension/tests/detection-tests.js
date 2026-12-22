@@ -1458,7 +1458,7 @@ const consistentCellCountStepPasses = (children) =>
 // TA1: NativeTableAdapter round-trip
 // Build a native table element, wrap it with makeAdapter(), walk the adapter
 // API (getRows → getCells → getText) and assert values match what was put in.
-// Also assert isGrid() === false and getElement() returns the element.
+// Also assert getKind() and getElement() returns the element.
 (function nativeTableAdapter_roundTrip() {
   const tableEl = makeNativeTableEl([
     [{ tag: 'td', text: '1,234' }, { tag: 'td', text: '5,678' }],
@@ -1473,8 +1473,8 @@ const consistentCellCountStepPasses = (children) =>
   eq('NativeTableAdapter: getElement() returns the original element',
     adapter.getElement(), tableEl);
 
-  eq('NativeTableAdapter: isGrid() === false',
-    adapter.isGrid(), false);
+  eq('NativeTableAdapter: the kind is native',
+    adapter.getKind(), 'native');
 
   const rows = adapter.getRows();
   eq('NativeTableAdapter: getRows() returns 2 rows',
@@ -1633,8 +1633,8 @@ const consistentCellCountStepPasses = (children) =>
   eq('makeAdapter returns GridAdapter for div wrapper',
     adapter instanceof GridAdapter, true);
 
-  eq('isGrid() === true',
-    adapter.isGrid(), true);
+  eq('the kind is grid',
+    adapter.getKind(), 'grid');
 
   const rows = adapter.getRows();
   eq('getRows() returns 3 rows',

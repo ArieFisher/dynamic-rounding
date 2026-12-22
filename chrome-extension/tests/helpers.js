@@ -234,7 +234,7 @@ function hiddenTdCell(rawText) {
 // The pass's plan for a table under the given settings, with no write and
 // no frozen max magnitude: { cells, maxMag }, one entry per cell, row-major.
 function planTablePass(table, opts) {
-  return simplifyTableCells(table, registryAdapter(table).getRows(), opts, { frozenMaxMag: null, writes: 'none' });
+  return simplifyTableCells(table, registryAdapter(table), opts, { frozenMaxMag: null, writes: 'none' });
 }
 
 // Simplify a table under the given settings the way the apply does: the
@@ -3982,7 +3982,7 @@ function makeCaptureModel(opts = {}) {
 // covers one column (see assignGridColumns).
 function captureAdapterFor(table) {
   return {
-    isGrid: () => !!table._isGrid,
+    getKind: () => (table._isGrid ? 'grid' : 'native'),
     getRows: () => table._rows.map((row) => ({
       isOutside: !!row.isOutside,
       getCells: () => row.cells.map((cell, c) => ({
@@ -4254,4 +4254,75 @@ function stCountRowReads(page, fn) {
   }
   fn();
   return reads;
+}
+
+// ---------------------------------------------------------------------------
+// Delimited blocks: a <pre> element in the page model
+// ---------------------------------------------------------------------------
+
+const DB_CSV = 'name,count\nalpha,1234\nbeta,56789\n';
+const DB_CSV_WRITTEN = 'name,count\nalpha,1000\nbeta,55000\n';
+const DB_TSV = 'name\tcount\tday\nalpha\t12345.67\t2024-03-15\nbeta\t1234567\t2023-01-02\n';
+
+// An element of the page model holding text nodes (from strings) and elements.
+function dbEl(tagName, children, attrs) {
+  return rwEl(tagName, attrs || {}, children.map((child) => (typeof child === 'string' ? rwText(child) : child)));
+}
+
+function dbPage(children) {
+  return rwEl('body', {}, children);
+}
+
+// The result of a right-click on `target`, or on the block itself.
+function dbRightClick(page, target) {
+  return findTargetTable(target, {
+    doc: { body: page }, isRegistered: DR_MODEL.hasTable, styleProbe: inlineStyleProbe,
+  });
+}
+
+// A DOM Range over one text node, on a page that draws each character 10
+// pixels wide and each line 20 tall. `texts` gets the text of each box read.
+function dbMakeRange(texts) {
+  return {
+    setStart(node, offset) { this.node = node; this.start = offset; },
+    setEnd(node, offset) { this.end = offset; },
+    getBoundingClientRect() {
+      texts.push(this.node.nodeValue.slice(this.start, this.end));
+      const lines = this.node.nodeValue.slice(0, this.start).split('\n');
+      const left = lines[lines.length - 1].length * 10;
+      const top = (lines.length - 1) * 20;
+      return { left, top, right: left + (this.end - this.start) * 10, bottom: top + 20 };
+    },
+  };
+}
+
+// Run one case on a registered block of the page model with its clock:
+// run({ pre, page, press, settle, apply, boxTexts }). press is the table
+// pillbox press, settle lets every pass run, apply writes table settings, and
+// boxTexts lists the text of each box the pulse read. The registry entry goes
+// at the end.
+function dbWithBlock(children, run) {
+  const savedCreateRange = global.document.createRange;
+  const boxTexts = [];
+  global.document.createRange = () => dbMakeRange(boxTexts);
+  withRewritePage((page) => {
+    const pre = dbEl('pre', children);
+    dbPage([pre]);
+    afWithPageMocks(() => registerDataTable(pre));
+    const inPage = (fn) => afWithPageMocks(fn);
+    try {
+      run({
+        pre, page, boxTexts,
+        press: () => stPress(pre),
+        settle: () => inPage(() => page.settle()),
+        apply: (settings) => inPage(() => {
+          DR_MODEL.setTableSettings(pre, settings, 'page');
+          applyTableSettings(pre);
+        }),
+      });
+    } finally {
+      afWithPageMocks(() => { resetTable(pre); forgetRegisteredTable(pre); });
+      global.document.createRange = savedCreateRange;
+    }
+  });
 }

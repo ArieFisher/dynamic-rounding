@@ -6,8 +6,8 @@
  * The dependencies arrive in one object with working defaults, the same
  * pattern as the table adapters' originals port, so tests hand in stand-ins.
  * content.js passes readTablePillboxPlacement (table-pillbox-view.js) as the
- * placement read, and its own read of the subject's metrics record as the
- * metrics read. Each cell's text goes through the table adapter and the
+ * placement read, its own read of the subject's metrics record as the metrics
+ * read, and an adapter that reads the application model's originals. Each cell's text goes through the table adapter and the
  * application model, and the marker read checks the marker class alone, so
  * this file reads no table kind's markup and no storage shape.
  */
@@ -43,7 +43,10 @@ function collectCaptureState(subject, deps = {}) {
           col: cellObj.columnIndex,
           role: cellObj.isHeaderCell ? 'th' : 'td',
           text: cellObj.getDisplayedText(),
-          original: originalText === undefined ? null : originalText,
+          // The record of a delimited block holds the whole block's text, and
+          // the field's cell object reads its own part of it.
+          original: originalText === undefined ? null
+            : (cellObj.delimited ? cellObj.getText() : originalText),
           // The record holds a lost original as null and never rebuilds it.
           // The marker flag tells a lost original (marker, original: null)
           // from a cell that was never simplified (no marker, original: null).
@@ -53,7 +56,7 @@ function collectCaptureState(subject, deps = {}) {
       }
     }
     return {
-      kind: adapter.isGrid() ? 'grid' : 'native',
+      kind: adapter.getKind(),
       settings: model.getTableSettings(subject),
       maxMagnitude: model.getTableMaxMagnitude(subject),
       // A virtualized grid lists only the rows in the page at capture time.

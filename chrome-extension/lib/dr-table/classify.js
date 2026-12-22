@@ -14,11 +14,12 @@
  * pieces, so the ranges hold on a simplified cell, whose current text pieces
  * hold the written text. The layout's text pieces match the cell's current
  * text pieces one for one. With no layout, the cell's current text pieces
- * stand for the original.
+ * stand for the original. A field's layout holds its live text pieces, because
+ * the cell element of a field is the whole delimited block.
  * @returns {{start: number, end: number}[]}
  */
 function pieceRanges(cell, layout, isInside) {
-  const live = collectTextPieces(cell);
+  const live = (layout && layout.pieces) || collectTextPieces(cell);
   const spans = pieceSpans(layout ? layout.original : pieceTexts(live));
   const ranges = [];
   for (const span of spans) {
@@ -57,16 +58,23 @@ function getSuperscriptRanges(cell, opts = {}) {
 }
 
 const MARKUP_SELECTORS = ['a', 'code'];
+// Pages commonly write a preformatted block as <pre><code>, and some wrap each
+// line in its own <code>, so in a delimited block a code element marks no
+// field as code.
+const FIELD_MARKUP_SELECTORS = ['a'];
 
 /**
  * The markup ranges: the ranges of the classified text that sit inside an <a>
- * or a <code> element of the cell.
+ * or a <code> element of the cell, or, for a field of a delimited block,
+ * inside an <a> element of the block.
  * @returns {{start: number, end: number}[]}
  */
 function getMarkupRanges(cell, layout) {
   if (!cell || typeof cell.querySelectorAll !== 'function') return [];
-  const selectors = MARKUP_SELECTORS.filter((selector) =>
-    cell.querySelectorAll(selector).length > 0);
+  // The search of the element would read the whole delimited block once per
+  // field, so a field goes straight to its own text pieces.
+  const selectors = layout && layout.pieces ? FIELD_MARKUP_SELECTORS
+    : MARKUP_SELECTORS.filter((selector) => cell.querySelectorAll(selector).length > 0);
   if (selectors.length === 0) return [];
   return pieceRanges(cell, layout, (piece) => selectors.some((selector) => {
     const element = piece.parentElement.closest(selector);
@@ -81,22 +89,25 @@ function classifyTableCell(cellObj, rowIndex, opts, ranges) {
   const cell = cellObj.el;
   const text = cellObj.getText();
   const layout = cellObj.getPieceLayout();
+  const { columnIndex, delimited } = cellObj;
   const classifiedCell = (classification) =>
-    ({ cellObj, text, classification, layout, columnIndex: cellObj.columnIndex });
+    ({ cellObj, text, classification, layout, rowIndex, columnIndex, delimited });
   // A null layout means the cell's piece count no longer matches its record,
   // or the cell holds a hidden text piece and no shown text piece holds its
   // value (see getPieceLayout in cells.js).
   if (!layout) return classifiedCell({ stretches: [] });
   const superscriptRanges = getSuperscriptRanges(cell, { layout });
   const markupRanges = getMarkupRanges(cell, layout);
-  const hasSuperscript = superscriptRanges.length > 0 || !!(cell.querySelector && cell.querySelector('sup'));
+  // A superscript elsewhere in a delimited block is not the field's.
+  const hasSuperscript = superscriptRanges.length > 0
+    || (!delimited && !!(cell.querySelector && cell.querySelector('sup')));
   // With digits in more than one text piece, matchIdentifierShape does not
   // count the cell's digit groups as one identifier.
   const digitsSpanPieces = layout.original.filter((piece) => /\d/.test(piece)).length > 1;
   const classified = classifyCell({
     text,
     rowIndex,
-    columnIndex: cellObj.columnIndex,
+    columnIndex,
     ranges,
     markupRanges,
     hasSuperscript,

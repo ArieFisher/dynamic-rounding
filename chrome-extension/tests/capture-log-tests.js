@@ -287,7 +287,7 @@
   const cellReadRows = logRowsDuring(() => {
     errState = collectCaptureState({}, {
       model: makeCaptureModel(),
-      adapterFor: () => ({ isGrid: () => false, getRows: () => { throw new Error('hostile read'); } }),
+      adapterFor: () => ({ getKind: () => 'native', getRows: () => { throw new Error('hostile read'); } }),
     });
   });
   const CELL_READ_ROW = 'Dynamic Rounding: error · step: capture cells · error: Error';

@@ -1,6 +1,6 @@
 # Table kind pairs
 
-A native table and a grid are one product, so every table feature must give the same result on both kinds; [Table kinds behave alike](../AGENTS.md#table-kinds-behave-alike) holds the rule. Each table feature a page can use comes in a native form and a grid form, and the two forms of one feature make a pair. This table is the one list of pairs.
+A native table and a grid are one product, so every table feature must give the same result on both kinds; [Table kinds behave alike](../AGENTS.md#table-kinds-behave-alike) holds the rule. Each table feature a page can use comes in a native form and a grid form, and the two forms of one feature make a pair. The table below is the one list of pairs. [The delimited block](#the-delimited-block) holds the third table kind, which has no markup to pair.
 
 The extension's test suite reads the table: the Key column names a pair's comparison test, and the State column holds the result the test expects. Each comparison runs under the shipped defaults, and again with the first-row and first-column switches on and the top band rounding finer than the other band. The shipped defaults round both bands at the same offset, so only the second run shows a difference in which values feed the max magnitude.
 
@@ -39,3 +39,18 @@ A capture that shows a table feature this list lacks adds a row.
 | `row-index` | Row position on a grid that draws some of its rows | none | `aria-rowindex` and `aria-rowcount` | no pair | A native table holds every row. |
 | `tree-rows` | Rows that expand and collapse | none | `treegrid` role with `aria-level` | no pair | HTML defines no tree table. |
 | `column-first` | Cells listed column by column | none | generic children drawn side by side as columns, each holding one item per row | no pair | A native table lists its cells row by row. |
+
+## The delimited block
+
+A delimited block is one element that holds CSV or TSV text. The fields are its cells, and the content script runs the same pass, patch writer, and restore on it as on the other two kinds. It has none of the table features above, because text holds no header cell, merged cell, row group, or caption. It differs from a native table and a grid in these ways, each one forced:
+
+| Difference | What forces it |
+| --- | --- |
+| It registers on a right-click alone, never at page load. | Lines of code with matching counts of commas read as delimited text. Only the user's click tells data from code. |
+| It holds one record and one marker class, on the block itself. | A field has no element, and the extension never adds one. |
+| Its fields show no hover text. | The browser shows hover text for an element, and the only element is the whole block. |
+| Text the page adds to one of its text pieces joins the originals. | The page adds a row to a block by making a text piece longer. In a cell, a longer text is a new value. |
+| A number inside a `<code>` element rounds. A number inside a link stays as written, as on the other kinds. | Pages commonly write a block of text as `<pre><code>`, so the element marks the whole block and tells nothing about a field. |
+| An unquoted CSV number takes no group marks, and a TSV value keeps the next column's start position where it has room. | A comma divides fields, and a tab stop places the next column. |
+| A changed header row does not register the block fresh; a changed count of fields does. | Text does not mark a header row. |
+| Nothing rounds in a block whose shown text differs from its page text in more than whitespace, as under a CSS text transform. | The field positions come from the shown text, and no map leads them back to the page's text. |

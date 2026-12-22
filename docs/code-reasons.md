@@ -654,7 +654,8 @@ Usage: node scripts/check-test-page.js <section number> [...]
 An expected-value comment is an HTML comment in the section whose lines read
 `<input> -> <output>`. Each table reads the nearest one above it. A line
 `right-click: <selector>` in an HTML comment of the section marks its tables
-as right-click tables: the selector names them in place of the default
+as right-click tables: the selector, which can name a delimited block's
+<pre> element, names them in place of the default
 native-table and marked-grid selectors, and the check requires no table
 pillbox at the table's corner before the right-click, then a table pillbox
 there after it. The script changes no setting, so the extension simplifies

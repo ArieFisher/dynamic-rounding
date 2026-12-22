@@ -1009,6 +1009,7 @@ checkPackageObjectMatchesDeclarations('dr-number', 'DR_NUMBER',
   const EXPECTED_DR_TABLE_NAMES = [
     'NativeTableAdapter',
     'GridAdapter',
+    'DelimitedBlockAdapter',
     'makeAdapter',
     'getSuperscriptRanges',
     'getMarkupRanges',

@@ -1,9 +1,9 @@
 // Copyright (c) 2026 Arie Fisher | SPDX-License-Identifier: MIT
 
 /**
- * The adapter layer of the lib/dr-table package: NativeTableAdapter and
- * GridAdapter (chosen by makeAdapter) present a table's rows and cells through
- * one interface.
+ * The adapter layer of the lib/dr-table package: NativeTableAdapter,
+ * GridAdapter, and DelimitedBlockAdapter (chosen by makeAdapter) present a
+ * table's rows and cells through one interface.
  */
 
 // All four roles count as cells, so a header cell at the start of a grid row is
@@ -280,6 +280,9 @@ class TableAdapter {
   }
   getElement() { return this.el; }
 
+  /** @returns {number|null} the tab width the fit to TSV text reads; null on a table with no tabs to keep */
+  getTabWidth() { return null; }
+
   /** @returns {Element[]|null} null when the element is not a stacked table */
   getInnerTables() {
     const innerTables = _innerTablesIn(this.el, this._readOwnRows().rowCellEls, this.opts);
@@ -306,7 +309,7 @@ class TableAdapter {
 }
 
 class NativeTableAdapter extends TableAdapter {
-  isGrid() { return false; }
+  getKind() { return 'native'; }
   getWatchedElement() { return this.el; }
   _readOwnRows() {
     const rows = Array.from(this.el.rows);
@@ -381,7 +384,7 @@ class GridAdapter extends TableAdapter {
     this.vendorProfiles = opts.vendorProfiles || GRID_VENDOR_PROFILES;
     this.styleProbe = opts.styleProbe || DEFAULT_STYLE_PROBE;
   }
-  isGrid() { return true; }
+  getKind() { return 'grid'; }
   // The re-apply observer watches the scroll container, where a grid redraws
   // its rows.
   getWatchedElement() { return this._getScrollContainer(); }
@@ -532,7 +535,87 @@ class GridAdapter extends TableAdapter {
 }
 
 /**
- * A NativeTableAdapter for a <table> element, a GridAdapter otherwise. Plain
+ * Whether `el` can be a delimited block: a <pre> element that carries no grid
+ * or table role. The text it holds determines whether it is one.
+ * @returns {boolean}
+ */
+function isPreformattedText(el) {
+  return el.tagName === 'PRE' && !carriesGridRole(el);
+}
+
+/**
+ * A delimited block's fields as cells. No field has an element of its own, so
+ * every cell object carries the block as `el`, and its place in the block's
+ * text comes through its layout. A write through any field's cell object goes
+ * to the block's one record.
+ */
+class DelimitedBlockAdapter extends TableAdapter {
+  getKind() { return 'delimited'; }
+  getWatchedElement() { return this.el; }
+  getInnerTables() { return null; }
+
+  // Read on the element around the first tab, because a page can set tab-size
+  // on a <code> element inside the block. The browser reports a tab width set
+  // as a length with its unit ("32px"), which gives no count of characters.
+  getTabWidth() {
+    const styleProbe = this.opts.styleProbe || DEFAULT_STYLE_PROBE;
+    const tabPiece = collectTextPieces(this.el).find((piece) => piece.nodeValue.includes('\t'));
+    const style = tabPiece ? styleProbe.getComputedStyle(parentOf(tabPiece)) : null;
+    const tabSize = style ? String(style.tabSize) : '';
+    return /^[\d.]+$/.test(tabSize) ? Number(tabSize) : null;
+  }
+
+  /**
+   * One row per row of the text, none when the text is not delimited text.
+   * The rows come from the block's text at the call, so a caller that restores
+   * the block reads them again.
+   *
+   * @returns {{getCells(): object[]}[]}
+   */
+  getRows() {
+    const block = makeCellObj(this.el, this.originalsPort);
+    const text = block.getText();
+    const read = readDelimitedText(text);
+    if (!read) return [];
+    const { delimiter } = read;
+    let layouts = null;
+    const layoutOf = ({ start, end }) => {
+      if (!layouts) layouts = makeFieldLayouts(this.el, block.getPieceLayout());
+      return layouts(start, end);
+    };
+    let displayed = null;
+    // null when the text the block shows no longer holds the field.
+    const displayedFieldText = (r, c) => {
+      if (!displayed) {
+        const shown = block.getDisplayedText();
+        displayed = { shown, rows: (readDelimitedText(shown, delimiter) || { rows: [] }).rows };
+      }
+      const field = displayed.rows[r] && displayed.rows[r][c];
+      return field ? displayed.shown.slice(field.start, field.end) : null;
+    };
+    return read.rows.map((fields, r) => ({
+      getCells: () => fields.map((field, c) => ({
+        el: this.el,
+        isHeaderCell: false,
+        columnIndex: c,
+        columnSpan: 1,
+        delimited: { delimiter, isQuoted: field.isQuoted },
+        getText: () => text.slice(field.start, field.end),
+        getDisplayedText: () => displayedFieldText(r, c),
+        getPieceLayout: () => layoutOf(field),
+        getRect: () => {
+          const layout = layoutOf(field);
+          return layout && fieldRect(layout);
+        },
+        applyPatches: (patches) => block.applyPatches(patches, { value: text }),
+      })),
+    }));
+  }
+}
+
+/**
+ * A NativeTableAdapter for a <table> element, a DelimitedBlockAdapter for a
+ * <pre> element with no grid or table role, a GridAdapter otherwise. Plain
  * objects with a `rows` property and no tag name (test stubs) count as native
  * tables.
  */
@@ -540,5 +623,6 @@ function makeAdapter(el, opts = {}) {
   if (el.tagName === 'TABLE' || (el.tagName === undefined && el.rows)) {
     return new NativeTableAdapter(el, opts);
   }
+  if (isPreformattedText(el)) return new DelimitedBlockAdapter(el, opts);
   return new GridAdapter(el, opts);
 }

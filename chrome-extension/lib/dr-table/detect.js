@@ -60,13 +60,16 @@ function _registeredCheck(opts) {
  * direction reader reads boxes, in the row read and again in firstCellsAlign,
  * which reads row and cell boxes when first-cell widths differ.
  *
+ * A <pre> element holds a table as text, so the probe leaves it to the
+ * delimited block adapter.
+ *
  * The probe reads at most as many children as the data test's cell budget;
  * every step, the repetition share included, reads only those children.
  *
  * @returns {boolean}
  */
 function looksLikeGrid(el, opts = {}) {
-  if (!el || typeof el.children === 'undefined') return false;
+  if (!el || typeof el.children === 'undefined' || isPreformattedText(el)) return false;
   const styleProbe = _styleProbeOf(opts);
   const cellBudget = DR_DETECTION_SETTINGS.dataTestCellBudget;
   const children = Array.prototype.slice.call(el.children, 0, cellBudget);
@@ -147,9 +150,11 @@ function rowEdgesAlign(sample, styleProbe) {
 
 /**
  * Find the table the element `el` was right-clicked inside: the nearest table
- * of either kind around it. One walk goes up from `el` and ends at the first
+ * of any kind around it. One walk goes up from `el` and ends at the first
  * element for which opts.isRegistered returns true, or at the first native
- * table or chain root whose nest the nomination step selects an element in.
+ * table, delimited block, or chain root whose nest the nomination step selects
+ * an element in. No other path finds a delimited block, so one registers on a
+ * right-click alone.
  * The step applies the configured nesting depth to the whole nest, so the
  * selected element can sit outside the clicked element's ancestors: a click
  * in a vendor grid's row-number gutter resolves the scrolling pane beside it.
@@ -194,11 +199,17 @@ function _targetAt(node, isRegistered, opts) {
   return selected ? { handle: selected, isNew: true } : null;
 }
 
-// The root of the nest `table` sits in: a native table itself, else the chain
-// root of its nest, or the table itself when it sits in no nest, as an
+// A native table or a <pre> element is the one element of its nest: no
+// nesting depth applies to it.
+function _isNestOfOne(el) {
+  return el.tagName === 'TABLE' || isPreformattedText(el);
+}
+
+// The root of the nest `table` sits in: a nest of one's own element, else the
+// chain root of its nest, or the table itself when it sits in no nest, as an
 // unmarked grid does.
 function nestRootOf(table, opts = {}) {
-  return table.tagName === 'TABLE' ? table : (chainRootOf(table, opts) || table);
+  return _isNestOfOne(table) ? table : (chainRootOf(table, opts) || table);
 }
 
 // The element the nomination step runs from for one table: its nest's root,
@@ -266,9 +277,9 @@ function isNativeTableOrGridRole(el) {
   return String(el.tagName).toLowerCase() === 'table' || carriesGridRole(el);
 }
 
-// A native table or a chain root.
+// A native table, a <pre> element, or a chain root.
 function _isNestRoot(node, opts) {
-  if (node.tagName === 'TABLE') return true;
+  if (_isNestOfOne(node)) return true;
   return _isQualifyingElement(node, _artifactCheck(opts), opts) && chainRootOf(node, opts, true) === node;
 }
 
@@ -692,7 +703,7 @@ function nominateNest(chainRoot, opts = {}) {
   // -1), so a registered grid inside a cell never makes the grid around it
   // read as registered. The root's guards test no role, so an unmarked grid
   // the shape check passes in as its own root sits in its nest at depth 0.
-  const nest = chainRoot.tagName === 'TABLE' ? [{ el: chainRoot, depth: 0 }]
+  const nest = _isNestOfOne(chainRoot) ? [{ el: chainRoot, depth: 0 }]
     : [chainRoot].filter((el) => _passesQualifyingGuards(el, isArtifact, opts))
       .concat(_qualifyingDescendants(chainRoot, isArtifact, opts))
       .map((el) => ({ el, depth: _depthInChain(el, chainRoot, isArtifact, opts) }))
