@@ -1504,7 +1504,6 @@ function dqTwinSettings() {
 // the fresh fingerprint unchanged and publishes nothing.
 (function issue328_theRedrawReadAnswersFromAFreshTable() {
   runPressFixture(({ sent }) => {
-    const expectedSettings = dqTwinSettings();
     const grid = makeDatabaseQueryGrid();
     registerFingerprintedTable(grid.scrollPaneEl);
     DR_MODEL.setTableSettings(grid.scrollPaneEl,
@@ -1519,8 +1518,8 @@ function dqTwinSettings() {
     eq('redraw read: a changed shape registers fresh and leaves the fresh table active',
       [fresh === grid.scrollPaneEl, (DR_MODEL.getTableFingerprint(grid.scrollPaneEl) || {}).columnCount],
       [true, 4]);
-    eq('redraw read: the answer holds the fresh entry\'s settings, the shipped defaults at its starting lens',
-      answer && answer.settings, expectedSettings);
+    eq('redraw read: the answer holds the kept settings with a blank range expression',
+      answer && answer.settings, Object.assign({}, DR_DEFAULTS, ISSUE328_LIGHT));
     eq('redraw read: the shape change sends the table switch to the sidebar',
       sent.some((m) => m.topic === 'state:tableSwitched'), true);
 
@@ -1553,12 +1552,10 @@ function dqTwinSettings() {
   });
 })();
 
-// A shape change registers a new table. It reads the shipped defaults at its
-// starting lens, and it shows the page's original values, the same as a table
-// found on page load. Nothing from the replaced table's settings reaches it.
-(function issue328_aShapeChangeRegistersANewTableUnderTheDefaults() {
+// A shape change registers the table fresh and keeps its settings, except the
+// range expression, so a table that was on simplifies its new columns.
+(function issue328_aShapeChangeKeepsTheSettingsButTheRangeExpression() {
   runPressFixture(({ writes, resetWrites }) => {
-    const expectedSettings = dqTwinSettings();
     const grid = makeDatabaseQueryGrid();
     registerFingerprintedTable(grid.scrollPaneEl);
     DR_MODEL.setTableSettings(grid.scrollPaneEl,
@@ -1573,14 +1570,32 @@ function dqTwinSettings() {
 
     eq('per-table settings: the shape change registers a fresh table (precondition)',
       outcome && outcome.switched, true);
-    eq('per-table settings: the fresh table reads the shipped defaults at its starting lens',
-      fresh && DR_MODEL.getTableSettings(fresh), expectedSettings);
-    eq('per-table settings: the fresh table shows the original',
-      fresh && showsSimplified(fresh), false);
-    eq('per-table settings: the shape change writes no table\'s settings',
-      writes(), 0);
+    eq('per-table settings: the fresh table keeps the settings with a blank range expression',
+      fresh && DR_MODEL.getTableSettings(fresh), Object.assign({}, DR_DEFAULTS, ISSUE328_LIGHT));
+    eq('per-table settings: the fresh table shows simplified values',
+      fresh && showsSimplified(fresh), true);
+    eq('per-table settings: the shape change writes the table\'s settings once',
+      writes(), 1);
 
     if (fresh) forgetRegisteredTable(fresh);
+  });
+})();
+
+// A table that holds no settings of its own has none to keep.
+(function aShapeChangeOnATableWithNoSettingsRunsTheLensChoice() {
+  runPressFixture(({ writes, resetWrites }) => {
+    const expectedSettings = dqTwinSettings();
+    const grid = makeDatabaseQueryGrid();
+    registerFingerprintedTable(grid.scrollPaneEl);
+    grid.scrollRowEls.forEach((rowEl, i) => dgAppendRowCell(rowEl, String((i + 1) * 101)));
+
+    resetWrites();
+    withTablePillboxDocumentMock(function () { revalidateTableShape(grid.scrollPaneEl); });
+    eq('per-table settings: a table with no settings holds the shipped defaults at its starting lens after a shape change',
+      DR_MODEL.getTableSettings(grid.scrollPaneEl), expectedSettings);
+    eq('per-table settings: a shape change on a table with no settings writes none', writes(), 0);
+
+    forgetRegisteredTable(grid.scrollPaneEl);
   });
 })();
 
@@ -1622,8 +1637,8 @@ function dqTwinSettings() {
 //     discarded table was the active one.
 //   - A table with no recorded fingerprint compares against nothing and
 //     counts as a match.
-//   - The fresh table is a new table: it reads the shipped defaults and shows
-//     the original.
+//   - The fresh registration keeps the table settings, with a blank range
+//     expression.
 //
 // Every expected value below comes from that statement, never from the
 // controller's source.
@@ -1878,12 +1893,12 @@ function dqTwinSettings() {
       DR_MODEL.hasTable(grid.scrollPaneEl), true);
     eq('fingerprint column change: the fresh registration records the new column count',
       DR_MODEL.getTableFingerprint(grid.scrollPaneEl).columnCount, 4);
-    eq('fingerprint column change: the press after the change turns simplification on',
-      DR_MODEL.getTableSettings(grid.scrollPaneEl).enabled, true);
-    eq('fingerprint column change: the pane shows simplified values',
-      showsSimplified(grid.scrollPaneEl), true);
-    eq('fingerprint column change: the fresh entry\'s originals carry the new column\'s text',
-      DR_MODEL.getTableOriginalText(grid.scrollPaneEl, addedCell), '412,905');
+    eq('fingerprint column change: the press after the change turns simplification off',
+      DR_MODEL.getTableSettings(grid.scrollPaneEl).enabled, false);
+    eq('fingerprint column change: the pane shows no simplified value',
+      showsSimplified(grid.scrollPaneEl), false);
+    eq('fingerprint column change: the new column shows the page\'s text',
+      addedCell.childNodes[0].nodeValue, '412,905');
 
     forgetRegisteredTable(grid.scrollPaneEl);
   });
@@ -1917,18 +1932,18 @@ function dqTwinSettings() {
 
     eq('fingerprint added column: the pane registers fresh',
       DR_MODEL.hasTable(grid.scrollPaneEl), true);
-    eq('fingerprint added column: the fresh entry\'s originals carry the new column\'s text',
-      DR_MODEL.getTableOriginalText(grid.scrollPaneEl, addedCell), '412,905');
-    eq('fingerprint added column: the fresh entry\'s originals carry a surviving cell\'s raw text',
-      DR_MODEL.getTableOriginalText(grid.scrollPaneEl, countCell), '551,077');
+    eq('fingerprint added column: the press turns the table off, and the new column shows the page\'s text',
+      addedCell.childNodes[0].nodeValue, '412,905');
+    eq('fingerprint added column: the press turns the table off, and a surviving cell shows the page\'s text',
+      countCell.childNodes[0].nodeValue, '551,077');
 
     forgetRegisteredTable(grid.scrollPaneEl);
   });
 })();
 
 // The restore runs before the discard, against the old entry while it still
-// holds the originals, so a surviving cell shows the original at the moment the fresh
-// entry records.
+// holds the originals, so the fresh entry stores a surviving cell's original
+// from the page's text and never from the extension's.
 (function shapeFingerprint_theDiscardRestoresTheSurvivingCellsFirst() {
   runPressFixture(() => {
     const grid = makeDatabaseQueryGrid();
@@ -1949,12 +1964,13 @@ function dqTwinSettings() {
     withTablePillboxDocumentMock(function () { outcome = revalidateTableShape(grid.scrollPaneEl); });
 
     eq('fingerprint restore: the check reports a switch', outcome.switched, true);
-    eq('fingerprint restore: a surviving cell reads its raw text once the fresh entry records',
+    eq('fingerprint restore: the fresh entry\'s original for a surviving cell is the page\'s text',
+      DR_MODEL.getTableOriginalText(grid.scrollPaneEl, countCell), '551,077');
+    eq('fingerprint restore: that cell stays simplified',
+      countCell.classList.contains('dr-ext-rounded'), true);
+    withTablePillboxDocumentMock(function () { resetTable(grid.scrollPaneEl); });
+    eq('fingerprint restore: a later restore returns that cell to the page\'s text',
       countCell.childNodes[0].nodeValue, '551,077');
-    eq('fingerprint restore: that cell carries no simplified marker',
-      countCell.classList.contains('dr-ext-rounded'), false);
-    eq('fingerprint restore: the fresh entry holds no original for that cell',
-      DR_MODEL.hasTableOriginal(grid.scrollPaneEl, countCell), false);
 
     forgetRegisteredTable(grid.scrollPaneEl);
   });
@@ -2234,13 +2250,11 @@ function dqTwinSettings() {
   });
 })();
 
-// --- A press on a table whose shape changed presses a new table: the press
-// turns it on under the shipped defaults at its starting lens, and nothing from the replaced
-// table's settings reaches it. The press still applies once. ---
+// --- A press on an off table whose shape changed turns it on under its kept
+// settings, with a blank range expression. The press still simplifies once. ---
 
-(function shapeFingerprint_aShapeChangeOnAPressUsesTheDefaults() {
+(function shapeFingerprint_aShapeChangeOnAPressKeepsTheSettings() {
   runPressFixture(({ sent }) => {
-    const expectedSettings = dqTwinSettings();
     const grid = makeDatabaseQueryGrid();
     registerFingerprintedTable(grid.scrollPaneEl);
     DR_MODEL.setTableSettings(grid.scrollPaneEl,
@@ -2257,28 +2271,27 @@ function dqTwinSettings() {
     eq('fingerprint move: beside the press\'s settings change row, the shape change writes one row and no unregister row',
       rows.filter((text) => !/settings change/.test(text)),
       ['Dynamic Rounding: shape change · result: registered']);
-    eq('fingerprint move: the fresh table holds the shipped defaults at its starting lens with the press\'s on',
-      fresh && DR_MODEL.getTableSettings(fresh), Object.assign({}, expectedSettings, { enabled: true }));
+    eq('fingerprint move: the fresh table holds the kept settings with the press\'s on and a blank range expression',
+      fresh && DR_MODEL.getTableSettings(fresh), Object.assign({}, DR_DEFAULTS, { enabled: true, offsetTop: -2 }));
     eq('fingerprint move: a shape change still runs exactly one apply',
       sent.filter((m) => m.topic === 'state:rangeOk' || m.topic === 'state:rangeError').length, 1);
     eq('fingerprint move: a shape change publishes the table switch once',
       sent.filter((m) => m.topic === 'state:tableSwitched').length, 1);
     const notices = sent.filter((m) => m.topic === 'state:settingsChanged');
-    eq('fingerprint move: the press sends the one settings notice, holding its on under the defaults at its starting lens',
+    eq('fingerprint move: the shape change sends a settings notice with the kept settings, and the press sends one with its on',
       notices.map((m) => [m.source, m.settings.enabled, m.settings.offsetTop, m.settings.rangeExpr]),
-      [['page', true, expectedSettings.offsetTop, '']]);
+      [['page', false, -2, ''], ['page', true, -2, '']]);
 
     if (fresh) forgetRegisteredTable(fresh);
   });
 })();
 
-// --- A sidebar apply on a table the page refilled. No notice may reach the
-// sidebar with values from before the apply: it would redraw the controls to
-// them, and a keystroke before the switch's pull would land on a blanked
-// range box. The switch leads, and the one settings notice is the apply's
-// own. ---
+// --- A sidebar apply on a table the page refilled. The switch leads, then the
+// shape change's settings notice, then the apply's own. The sidebar answers
+// each with a redraw read, which the content script answers after the whole
+// apply, so no notice redraws the controls to values from before it. ---
 
-(function issue328_aSidebarApplyOnARefilledTableSendsOnlyTheWrittenSettings() {
+(function issue328_aSidebarApplyOnARefilledTableEndsWithTheWrittenSettings() {
   runPressFixture(({ sent }) => {
     const table = makeTablePillboxTestTable([
       [{ tag: 'th', text: 'Region' }, { tag: 'th', text: 'Q1' }],
@@ -2305,15 +2318,28 @@ function dqTwinSettings() {
         ? 'switched'
         : 'settings source=' + m.source + ' offsetTop=' +
           m.settings.offsetTop + ' range=' + m.settings.rangeExpr));
-    eq('refilled apply: the switch leads, and the apply sends the one settings notice',
+    eq('refilled apply: the switch leads, and the apply sends the last settings notice',
       sequence, [
         'switched',
+        'settings source=page offsetTop=-2 range=',
         'settings source=sidebar offsetTop=1 range=C3',
       ]);
     eq('refilled apply: the table stays the active one',
       DR_MODEL.getActiveTable() === table, true);
     eq('refilled apply: the table holds the written settings',
       DR_MODEL.getTableSettings(table), written);
+
+    // The sidebar sends every control's value, so a lens change alone still
+    // carries the range expression written for the replaced columns.
+    table.rows[0].cells[1].innerText = 'Q3';
+    table.rows[0].cells[1].textContent = 'Q3';
+    withCreateTreeWalker(function () {
+      withTablePillboxDocumentMock(function () {
+        askContentScript({ topic: 'request:applySettings', settings: Object.assign({}, written, { offsetTop: 0 }) });
+      });
+    });
+    eq('refilled apply: a range expression the table held before the change becomes blank',
+      DR_MODEL.getTableSettings(table), Object.assign({}, written, { offsetTop: 0, rangeExpr: '' }));
 
     forgetRegisteredTable(table);
   });
@@ -2696,8 +2722,9 @@ const LENS_METRICS_GRID_AFTER = {
   });
 })();
 
-// --- Test 10: a shape change during a pass. The table registers fresh; the
-// active table changes only when the changed table was the active one. ---
+// --- Test 10: a shape change during a pass. The table registers fresh and
+// stays on; the active table changes only when the changed table was the
+// active one. ---
 (function rewrite10_aShapeChangeDuringAPassRegistersFresh() {
   eachRewriteKind(RW_KINDS, (kind, page, build) => {
     const header = ['Region', 'Q1', 'Q2'];
@@ -2715,7 +2742,7 @@ const LENS_METRICS_GRID_AFTER = {
           Object.assign({}, RW_OPTS, { simplifyFirstRow: false, enabled: true }), 'page');
         DR_MODEL.setActiveTable(active.table);
         applyTableSettings(active.table);
-        roundTableUnder(other.table, Object.assign({}, RW_OPTS, { simplifyFirstRow: false }));
+        roundTableUnder(other.table, Object.assign({}, RW_OPTS, { simplifyFirstRow: false, enabled: true }));
 
         other.headerWrite(2, 'Q3');
         page.settle();
@@ -2723,21 +2750,21 @@ const LENS_METRICS_GRID_AFTER = {
           { selected: DR_MODEL.getActiveTable() === active.table, switches }, { selected: true, switches: 0 });
         eq(`#421 shape change (${kind}): the changed table registers fresh with the new header`,
           (DR_MODEL.getTableFingerprint(other.table) || {}).headerTexts, ['Region', 'Q1', 'Q3']);
-        eq(`#421 shape change (${kind}): the changed table shows the original, under the shipped defaults`,
+        eq(`#421 shape change (${kind}): the changed table stays simplified, under its own settings`,
           { rounded: showsSimplified(other.table), texts: other.rowTexts(),
             settings: DR_MODEL.getTableSettings(other.table) },
-          { rounded: false, texts: [['North', '1,234', '5,678'], ['South', '2,468', '3,579']],
-            settings: Object.assign({}, DR_DEFAULTS) });
+          { rounded: true, texts: [['North', '1,200', '5,700'], ['South', '2,500', '3,600']],
+            settings: Object.assign({}, RW_OPTS, { simplifyFirstRow: false, enabled: true }) });
 
         active.headerWrite(2, 'Q3');
         page.settle();
         eq(`#421 shape change (${kind}): a change on the active table moves the active table to the fresh entry`,
           { selected: DR_MODEL.getActiveTable() === active.table, switches }, { selected: true, switches: 1 });
-        eq(`#421 shape change (${kind}): the active table shows the original, under the shipped defaults`,
+        eq(`#421 shape change (${kind}): the active table stays simplified, under its own settings`,
           { rounded: showsSimplified(active.table), texts: active.rowTexts(),
             settings: DR_MODEL.getTableSettings(active.table) },
-          { rounded: false, texts: [['North', '1,234', '5,678'], ['South', '2,468', '3,579']],
-            settings: Object.assign({}, DR_DEFAULTS) });
+          { rounded: true, texts: [['North', '1,200', '5,700'], ['South', '2,500', '3,600']],
+            settings: Object.assign({}, RW_OPTS, { simplifyFirstRow: false, enabled: true }) });
       });
     } finally {
       unsubscribe();
@@ -2745,6 +2772,122 @@ const LENS_METRICS_GRID_AFTER = {
       DR_MODEL.setActiveTable(savedActive);
     }
   });
+})();
+
+// A page that changes a table's columns: it drops one column and draws another
+// in its place, and the cells of the columns that stay survive the change.
+const COLUMN_CHANGE_ROWS = [['North', '1,234', '5,678'], ['South', '2,468', '3,579']];
+const COLUMN_CHANGE_SETTINGS = Object.assign({}, DR_DEFAULTS, {
+  simplifyFirstRow: true, simplifyDates: false, simplifyTimes: true,
+  dateGranularity: 'decade', timeGranularity: 'minute', offsetTop: -1, offsetOther: 0,
+});
+
+function eachColumnChange(settings, run) {
+  eachRewriteKind(RW_KINDS, (kind, page, build) => {
+    const drawn = build(COLUMN_CHANGE_ROWS, { header: ['Region', 'Q1', 'Q2'] });
+    const other = build(COLUMN_CHANGE_ROWS, { header: ['Region', 'Q1', 'Q2'] });
+    const savedActive = DR_MODEL.getActiveTable();
+    const changeColumns = () => {
+      drawn.headerWrite(2, 'Q3');
+      drawn.redraw(0, 2, '98,765');
+      drawn.redraw(1, 2, '87,654');
+    };
+    try {
+      withTablePillboxDocumentMock(() => {
+        registerDataTable(drawn.table);
+        registerDataTable(other.table);
+        DR_MODEL.setActiveTable(drawn.table);
+        writeTableSettings(drawn.table, settings, 'page');
+        run({ kind, page, drawn, other, changeColumns });
+      });
+    } finally {
+      DR_MODEL.setActiveTable(savedActive);
+    }
+  });
+}
+
+(function columnChange_anOnTableStaysOnAndAPressRestoresThePagesText() {
+  eachColumnChange(Object.assign({}, COLUMN_CHANGE_SETTINGS, { enabled: true, rangeExpr: 'B2:B3' }),
+    ({ kind, page, drawn, changeColumns }) => {
+      eq(`column change (${kind}): the range expression limits the first simplification (precondition)`,
+        drawn.rowTexts(), [['North', '1,200', '5,678'], ['South', '2,500', '3,579']]);
+      changeColumns();
+      page.settle();
+      eq(`column change (${kind}): an on table keeps every setting but the range expression`,
+        DR_MODEL.getTableSettings(drawn.table),
+        Object.assign({}, COLUMN_CHANGE_SETTINGS, { enabled: true }));
+      eq(`column change (${kind}): every column rounds, under a max magnitude computed again`,
+        [drawn.rowTexts(), DR_MODEL.getTableMaxMagnitude(drawn.table)],
+        [[['North', '1,000', '99,000'], ['South', '2,000', '88,000']], 4]);
+
+      drawn.write(0, 2, '76,543');
+      page.settle();
+      eq(`column change (${kind}): a value the page writes after the change rounds`,
+        drawn.text(0, 2), '77,000');
+
+      DR_BUS.publish('intent:toggleTable', { table: drawn.table });
+      eq(`column change (${kind}): a press then turns the table off, and every cell shows the page's text`,
+        [DR_MODEL.isTableOn(drawn.table), drawn.rowTexts()],
+        [false, [['North', '1,234', '76,543'], ['South', '2,468', '87,654']]]);
+    });
+})();
+
+(function columnChange_anOffTableStaysOffAndKeepsItsLens() {
+  eachColumnChange(Object.assign({}, COLUMN_CHANGE_SETTINGS, { rangeExpr: 'B2:B3' }),
+    ({ kind, drawn, changeColumns }) => {
+      changeColumns();
+      const answer = askContentScript({ topic: 'request:activeTable' });
+      eq(`column change (${kind}): an off table stays off and keeps every setting but the range expression`,
+        answer.settings, COLUMN_CHANGE_SETTINGS);
+      eq(`column change (${kind}): an off table shows the page's text`,
+        [showsSimplified(drawn.table), drawn.rowTexts()],
+        [false, [['North', '1,234', '98,765'], ['South', '2,468', '87,654']]]);
+    });
+})();
+
+// The sidebar shows the active table alone, so a column change on another
+// table sends it no table switch and no range status. The changed table's own
+// table pillbox still shows on.
+(function columnChange_onATableThatIsNotActiveLeavesTheSidebarAsItWas() {
+  eachColumnChange(Object.assign({}, COLUMN_CHANGE_SETTINGS, { enabled: true }),
+    ({ kind, page, drawn, other, changeColumns }) => {
+      DR_MODEL.setActiveTable(other.table);
+      writeTableSettings(other.table, { offsetTop: -2, rangeExpr: 'C2' }, 'page');
+      const before = askContentScript({ topic: 'request:activeTable' });
+      const published = [];
+      const offs = ['state:tableSwitched', 'state:activeTableDiscarded', 'state:rangeOk', 'state:rangeError']
+        .map((topic) => DR_BUS.subscribe(topic, () => published.push(topic)));
+      try {
+        changeColumns();
+        page.settle();
+      } finally {
+        offs.forEach((off) => off());
+      }
+      eq(`column change (${kind}): the inactive table stays on (precondition)`,
+        [DR_MODEL.isTableOn(drawn.table), drawn.text(0, 2)], [true, '99,000']);
+      eq(`column change (${kind}): the inactive table's table pillbox shows on`,
+        tablePillboxes.get(drawn.table).getAttribute('aria-pressed'), 'true');
+      eq(`column change (${kind}): the active table stays active, and no notice of a switch or a range status goes out`,
+        [DR_MODEL.getActiveTable() === other.table, published], [true, []]);
+      eq(`column change (${kind}): the sidebar's redraw read answers the same values`,
+        askContentScript({ topic: 'request:activeTable' }), before);
+    });
+})();
+
+// The pulse answers a toggle or an apply, so a page that changes its columns
+// on every scroll never flashes the table.
+(function columnChange_showsNoPulse() {
+  eachColumnChange(Object.assign({}, COLUMN_CHANGE_SETTINGS, { enabled: true }),
+    ({ kind, page, drawn, changeColumns }) => {
+      const flashed = () => drawn.table.classList.contains('dr-ext-active-flash');
+      drawn.table.classList.remove('dr-ext-active-flash');
+      changeColumns();
+      page.settle();
+      eq(`column change (${kind}): the table stays on and shows no pulse`,
+        [DR_MODEL.isTableOn(drawn.table), flashed()], [true, false]);
+      DR_BUS.publish('intent:toggleTable', { table: drawn.table });
+      eq(`column change (${kind}): a press shows the pulse`, flashed(), true);
+    });
 })();
 
 // A cell whose patch lands nothing counts as left as written for a text

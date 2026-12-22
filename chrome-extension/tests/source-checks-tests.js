@@ -1420,12 +1420,8 @@ checkIndexDeclaresOnlyPackageObject('dr-capture', 'DR_CAPTURE');
       [{ tag: 'td', text: 'label' }, { tag: 'td', text: 'header' }],
       [{ tag: 'td', text: 'label' }, { tag: 'td', text: '1,234,567' }],
     ]);
-    // The apply ends with flashRangePulse, which flashes the whole-table
-    // outline via table.classList — a real <table> element has this; the bare
-    // mock from makeMockTable does not. It also opens with a reset through the
-    // marker-class selector, so the mock answers that selector with a live
-    // scan.
-    table.classList = { add() {}, remove() {} };
+    // The apply opens with a reset through the marker-class selector, so the
+    // mock answers that selector with a live scan.
     table.querySelectorAll = (sel) => {
       if (sel !== '.dr-ext-rounded') return [];
       const found = [];
@@ -1442,6 +1438,8 @@ checkIndexDeclaresOnlyPackageObject('dr-capture', 'DR_CAPTURE');
     }
     let threw = null;
     try {
+      // The apply publishes the range status of the active table alone.
+      sandbox.__DR_MODEL.setActiveTable(table);
       sandbox.__DR_MODEL.setTableSettings(table,
         Object.assign({}, sandbox.__DR_DEFAULTS, { enabled: true }), 'page');
       // The settings notice above belongs to the write, not the apply.

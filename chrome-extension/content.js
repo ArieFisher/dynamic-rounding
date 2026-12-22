@@ -24,13 +24,21 @@ DR_BUS.subscribe('intent:activateTable', ({ table, change }) => {
   if (DR_MODEL.hasTable(table) && !DR_MODEL.hasTableSettings(table)) chooseStartingLens(table);
 });
 
-// The controller's one write of a table's settings: the sidebar's apply and
-// the table pillbox press both write through it, each with the settings
-// notice's source (see setTableSettings in app/model.js). The caller passes
-// the table the shape check returns (see revalidateTableShape).
+// The controller's one write of a table's settings: the sidebar's apply, the
+// table pillbox press, and the shape check all write through it, each with the
+// settings notice's source (see setTableSettings in app/model.js). A caller
+// that acts on a registered table passes the table the shape check returns
+// (see revalidateTableShape).
 function writeTableSettings(table, settings, source) {
   DR_MODEL.setTableSettings(table, settings, source);
   applyTableSettings(table);
+}
+
+// The pulse answers a user's toggle or apply alone. The shape check's write
+// shows none, because a page that changes its columns on every sideways scroll
+// would otherwise flash the table each time.
+function pulseRangeExpression(table) {
+  flashRangePulse(table, parseRangeExpr(DR_MODEL.getTableSettings(table).rangeExpr).ranges);
 }
 
 // The log module (lib/dr-log/index.js) holds the error levels, with the reason
@@ -43,10 +51,19 @@ DR_LOG.onRow((row) => {
 // The sidebar's settings apply, written to the table the shape check returns
 // for the active table (see revalidateTableShape). The sidebar reads only
 // whether an answer arrived (see applyNow in sidebar.js).
+//
+// The sidebar sends every control's value, so an apply that finds a shape
+// change can hold the range expression written for the replaced columns. The
+// responder blanks that one and keeps a range expression the user just typed.
 DR_BUS.respond('request:applySettings', ({ settings }) => {
   const active = DR_MODEL.getActiveTable();
-  const target = active && revalidateTableShape(active).table;
-  if (target) writeTableSettings(target, settings, 'sidebar');
+  if (!active) return { ok: true };
+  const heldRangeExpr = DR_MODEL.getTableSettings(active).rangeExpr;
+  const { table: target, switched } = revalidateTableShape(active);
+  if (!target) return { ok: true };
+  const outdated = switched && settings.rangeExpr === heldRangeExpr;
+  writeTableSettings(target, outdated ? Object.assign({}, settings, { rangeExpr: '' }) : settings, 'sidebar');
+  pulseRangeExpression(target);
   return { ok: true };
 });
 
@@ -72,6 +89,7 @@ DR_BUS.subscribe('intent:toggleTable', ({ table: pressedTable }) => {
   }
 
   writeTableSettings(target, { enabled: nextEnabled }, 'page');
+  pulseRangeExpression(target);
 });
 
 // Re-apply observer state, one entry per table that is on and at or under the
@@ -220,13 +238,13 @@ function applyTableSettings(table) {
   resetTable(table);
   if (DR_MODEL.isTableOn(table)) {
     const result = roundTable(table, opts);
-    publishRangeStatus(result);
+    // The sidebar shows the active table's range status alone.
+    if (table === DR_MODEL.getActiveTable()) publishRangeStatus(result);
     DR_LOG.debug(DR_LOG.formatRow('settings change',
       { 'on/off': 'on', 'left as written': leftAsWrittenValue(result.leftAsWritten) }));
   } else {
     DR_LOG.debug(DR_LOG.formatRow('settings change', { 'on/off': 'off' }));
   }
-  flashRangePulse(table, parseRangeExpr(opts.rangeExpr).ranges);
 }
 
 // The settings change row's "left as written" value: each reason with a
@@ -365,8 +383,13 @@ function dropPendingTable(chainRoot) {
 // registered table runs this first, and acts on the element it returns: the
 // same table on a match, the fresh registration on a mismatch, or null when
 // nothing registers. An action on a table the page refilled therefore lands on the
-// fresh registration, never on an entry whose originals and settings belong
-// to cells no longer on the screen.
+// fresh registration, never on an entry whose originals belong to cells no
+// longer on the screen.
+//
+// The fresh registration takes over the table settings, with the range
+// expression blank; docs/design.md ("A table whose shape changes keeps its
+// settings") holds the reason. The write follows the activation, so the
+// sidebar receives the active table before the settings notice for it.
 //
 // The nomination step re-runs from nominationRootOf (lib/dr-table/detect.js),
 // because a new result set can change which element of the nest passes the
@@ -390,6 +413,8 @@ function revalidateTableShape(table, opts = {}) {
     return { table, switched: false };
   }
 
+  const keptSettings = DR_MODEL.hasTableSettings(table)
+    ? Object.assign(DR_MODEL.getTableSettings(table), { rangeExpr: '' }) : null;
   restoreAndDiscardTable(table);
 
   // The nomination step reads the root's own nest alone. A table inside one
@@ -408,6 +433,7 @@ function revalidateTableShape(table, opts = {}) {
   if (opts.activates !== false) {
     DR_BUS.publish('intent:activateTable', { table: fresh, change: 'switched' });
   }
+  if (keptSettings) writeTableSettings(fresh, keptSettings, 'page');
   return { table: fresh, switched: true };
 }
 
@@ -1000,7 +1026,8 @@ function reapplyRounding(table) {
 // table turned on with nothing to simplify, the observer therefore simplifies
 // a number the page adds later.
 // The shape check runs before any cell is sorted: a table the page refilled
-// with a different shape registers fresh, and the pass stops there.
+// with a different shape registers fresh, the shape check simplifies the fresh
+// registration under the kept settings, and the pass stops there.
 // Otherwise the pass runs the one simplification pass under the table's own
 // settings and its magnitude freeze, if it holds one, so neither a grid's
 // scroll nor a value the page writes shifts the table's max magnitude.

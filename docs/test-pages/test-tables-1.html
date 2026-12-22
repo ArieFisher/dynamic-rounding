@@ -906,6 +906,25 @@
       font-variant-numeric: tabular-nums;
     }
 
+    .column-window {
+      width: 640px;
+      max-width: 100%;
+      overflow-x: auto;
+    }
+
+    /* Wider than the box around it, so the box scrolls sideways. */
+    .column-window-track {
+      width: 2400px;
+    }
+
+    .column-window table {
+      position: sticky;
+      left: 0;
+      width: 620px;
+      margin: 0;
+      table-layout: fixed;
+    }
+
     .label-value-column {
       display: flex;
       flex-direction: column;
@@ -2960,11 +2979,10 @@ TSLA,75,"248.09","18,606.75"
         value arrives.</li>
       <li><b>Swap the column set</b>: the page replaces the headers and the first five rows,
         as a page that loads a different query result into the same table.
-        Expect: the extension detects a new table. It shows the original of
-        the new values with the table pillbox off, and the sidebar shows the default settings
-        for it, so pressing its table pillbox simplifies it under the defaults.
-        The sidebar's active table becomes the new table only when this table
-        was the active one.</li>
+        Expect: the table pillbox stays on, and the new values show simplified
+        under the same offsets. The sidebar's active table and its values stay as
+        they were, except a range expression on the active table, which becomes
+        blank.</li>
       <li><b>Rewrite as the table pillbox is pressed</b>: on the next table
         pillbox press on either table, the page first writes 925,006 into that
         table's South, Q1, in the same moment as the press. Press it with both tables
@@ -7077,6 +7095,87 @@ TSLA,75,"248.09","18,606.75"
             button.dataset.direction = descending ? 'descending' : 'ascending';
           });
         });
+      })();
+    </script>
+  </section>
+
+  <section>
+    <h2>53. A table that draws only the columns in view</h2>
+    <details class="tester-notes">
+      <summary>Tester's notes</summary>
+      <p>A table of monthly visits for four regions, twelve months wide, in a box
+        that scrolls sideways. The page draws the region column and four months at a
+        time. A sideways scroll removes the months that leave the view and adds
+        the months that enter it.</p>
+      <p class="expect">Expect: a table pillbox at the table's top-right corner.
+        Press the table pillbox, scroll the box to its right end, and scroll it
+        back. After each scroll the table pillbox stays on, and every number in
+        every drawn month ends in at least four zeros. A failure shows the table
+        pillbox off, or a month whose numbers show every digit, such as
+        2,973,421. Press the table pillbox again: every drawn month shows every
+        digit.</p>
+    </details>
+    <!--
+      4,763,784 -> 5,000,000
+      2,894,503 -> 3,000,000
+      913,131 -> 900,000
+      1,723,208 -> 1,500,000
+    -->
+    <div class="column-window">
+      <div class="column-window-track">
+        <table>
+          <thead><tr><th>Region</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </div>
+    <script>
+      (function columnWindow() {
+        const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+        const VISITS = {
+          North: ['4,763,784', '2,894,503', '1,723,208', '4,335,907', '1,878,159', '3,529,823', '4,634,799', '2,285,679', '1,850,501', '2,973,421', '2,373,440', '3,422,539'],
+          South: ['2,009,889', '913,131', '1,068,252', '1,698,795', '2,198,425', '1,620,280', '1,338,821', '2,242,957', '792,668', '2,059,210', '1,171,790', '945,037'],
+          East: ['1,610,625', '1,594,001', '1,783,924', '880,766', '1,611,078', '1,013,078', '871,991', '1,830,892', '1,600,414', '1,685,654', '1,494,406', '1,549,483'],
+          West: ['3,133,734', '4,681,231', '2,782,148', '2,399,681', '2,167,611', '4,195,824', '1,836,669', '2,574,842', '3,233,493', '2,720,947', '3,077,059', '3,618,281'],
+        };
+        const DRAWN_MONTHS = 4;
+        const box = document.querySelector('.column-window');
+        const table = box.querySelector('table');
+
+        Object.keys(VISITS).forEach(function (region) {
+          table.tBodies[0].insertRow().insertCell().textContent = region;
+        });
+
+        // Each row's texts by month: the header row, then one row per region.
+        const texts = [MONTHS].concat(Object.values(VISITS));
+        const drawnCells = Array.from(table.rows, function () { return new Map(); });
+
+        // A month that stays in view keeps its cells, so the page leaves the text
+        // in them alone.
+        function drawColumns() {
+          const scrollable = box.scrollWidth - box.clientWidth;
+          const share = scrollable > 0 ? box.scrollLeft / scrollable : 0;
+          const first = Math.round(share * (MONTHS.length - DRAWN_MONTHS));
+          Array.from(table.rows).forEach(function (row, r) {
+            const cells = drawnCells[r];
+            cells.forEach(function (cell, month) {
+              if (month >= first && month < first + DRAWN_MONTHS) return;
+              cell.remove();
+              cells.delete(month);
+            });
+            for (let month = first; month < first + DRAWN_MONTHS; month++) {
+              if (cells.has(month)) continue;
+              const cell = document.createElement(r === 0 ? 'th' : 'td');
+              cell.textContent = texts[r][month];
+              const next = Array.from(cells.keys()).filter(function (m) { return m > month; });
+              row.insertBefore(cell, next.length > 0 ? cells.get(Math.min.apply(null, next)) : null);
+              cells.set(month, cell);
+            }
+          });
+        }
+
+        box.addEventListener('scroll', drawColumns);
+        drawColumns();
       })();
     </script>
   </section>

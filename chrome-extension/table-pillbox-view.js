@@ -85,12 +85,12 @@ function removeTablePillbox(table) {
   tablePillboxViews.delete(table);
 }
 
-// Every settings write targets the active table, so on each settings notice
-// this subscriber redraws the active table's table pillbox. It runs before the
-// controller applies the written settings.
+// The settings notice names no table, and the shape check writes the settings
+// of a table that is not active, so on each settings notice this subscriber
+// redraws every table pillbox. It runs before the controller applies the
+// written settings.
 DR_BUS.subscribe('state:settingsChanged', () => {
-  const active = DR_MODEL.getActiveTable();
-  if (active) redrawTablePillbox(active);
+  DR_MODEL.getRegisteredTables().forEach(redrawTablePillbox);
 });
 
 function appendStyleSheet(cssText) {

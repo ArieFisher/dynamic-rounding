@@ -307,3 +307,25 @@
     });
   });
 })();
+
+(function delimitedBlock_aChangedCountOfFieldsKeepsTheSettings() {
+  const wider = 'name,count,total\nalpha,1234,98765\nbeta,56789,4321\n';
+  for (const enabled of [true, false]) {
+    dbWithBlock([DB_CSV], ({ pre, apply, settle, press }) => {
+      DR_MODEL.setActiveTable(pre);
+      apply({ enabled, offsetTop: -1, offsetOther: 0, simplifyFirstRow: true, rangeExpr: 'B2' });
+      pre.childNodes[0].nodeValue = wider;
+      settle();
+      // A block that is off has no observer, so the redraw read finds the change.
+      let settings = null;
+      afWithPageMocks(() => { settings = askContentScript({ topic: 'request:activeTable' }).settings; });
+      const label = `delimited block: after a change of its count of fields, a block that is ${enabled ? 'on' : 'off'}`;
+      eq(`${label} keeps every setting but the range expression`, settings,
+        Object.assign({}, DR_DEFAULTS, { enabled, offsetTop: -1, offsetOther: 0, simplifyFirstRow: true }));
+      eq(`${label} shows ${enabled ? 'simplified values in every column' : 'the page\'s text'}`, pre.textContent,
+        enabled ? 'name,count,total\nalpha,1000,99000\nbeta,57000,4000\n' : wider);
+      if (enabled) press();
+      eq(`${label} shows the page's text once off`, pre.textContent, wider);
+    });
+  }
+})();
