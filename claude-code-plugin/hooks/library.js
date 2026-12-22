@@ -2067,28 +2067,52 @@ function fitTsvRow(indices, patchedCells, fittedCells, tabWidth, marks) {
     const { classifiedCell, patches } = patchedCells[index];
     const { text } = classifiedCell;
     const quoted = classifiedCell.delimited.isQuoted;
+    const originalNext = advanceAfterField(column, text, quoted, false, tabWidth);
+    if (patches.length === 0) {
+      column = originalNext;
+      return;
+    }
     let fitted = patches;
     let written = applyPatches(text, patches);
-    let nextColumn = null;
-    if (written.length > text.length) {
-      const originalNext = advanceAfterField(column, text, quoted, false, tabWidth);
+    let nextColumn = advanceAfterField(column, written, quoted, false, tabWidth);
+    if (nextColumn > originalNext) {
+      fitted = withoutNumberGroupMarks(classifiedCell, patches, marks);
+      written = applyPatches(text, fitted);
       nextColumn = advanceAfterField(column, written, quoted, false, tabWidth);
-      if (nextColumn !== originalNext) {
-        fitted = withoutNumberGroupMarks(classifiedCell, patches, marks);
-        written = applyPatches(text, fitted);
+    }
+    if (nextColumn < originalNext) {
+      const basePadding = Math.max(0, text.length - written.length);
+      let padding = 0;
+      if (basePadding > 0) {
+        const withBase = written + ' '.repeat(basePadding);
+        const baseNext = advanceAfterField(column, withBase, quoted, false, tabWidth);
+        if (baseNext === originalNext) padding = basePadding;
+        else if (baseNext < originalNext) {
+          padding = basePadding
+            + spacesToReachNext(column, withBase, quoted, originalNext, tabWidth);
+        } else {
+          padding = spacesToReachNext(column, written, quoted, originalNext, tabWidth);
+        }
+      } else {
+        padding = spacesToReachNext(column, written, quoted, originalNext, tabWidth);
+      }
+      if (padding > 0) {
+        written += ' '.repeat(padding);
+        fitted = fitted.concat({ index: text.length, numStr: '', newNum: ' '.repeat(padding) });
         nextColumn = advanceAfterField(column, written, quoted, false, tabWidth);
       }
     }
-    if (written.length < text.length) {
-      const padding = text.length - written.length;
-      written += ' '.repeat(padding);
-      fitted = fitted.concat({ index: text.length, numStr: '', newNum: ' '.repeat(padding) });
-      nextColumn = advanceAfterField(column, written, quoted, false, tabWidth);
-    }
     fittedCells[index] = { classifiedCell, patches: fitted };
-    column = nextColumn !== null
-      ? nextColumn : advanceAfterField(column, written, quoted, false, tabWidth);
+    column = nextColumn;
   });
+}
+
+// The spaces after a field that bring its next column to targetNext. A tab
+// after the field reaches targetNext once the field ends between targetNext
+// minus tabWidth and targetNext.
+function spacesToReachNext(column, text, quoted, targetNext, tabWidth) {
+  const endColumn = advanceColumns(column, quoted ? '"' + text + '"' : text, tabWidth);
+  return Math.max(0, targetNext - tabWidth - endColumn);
 }
 
 // The column after a field, with its quotes, its own tabs, and the delimiter

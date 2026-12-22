@@ -132,6 +132,25 @@ const DELIMITED_TSV_CASE = [
   }
 })();
 
+(function tableStep_tsvDefaultsToTabWidth8() {
+  const tsv = ['k\tv\tz', 'a\t999\tx'].join('\n');
+  eq('table step: TSV defaults to tab width 8',
+    simplifyDelimitedText(tsv, DR_DEFAULTS), ['k\tv\tz', 'a\t1,000\tx'].join('\n'));
+  eq('table step: TSV at tab width 4 drops group marks for 999',
+    simplifyDelimitedText(tsv, Object.assign({}, DR_DEFAULTS, { tabWidth: 4 })),
+    ['k\tv\tz', 'a\t1000\tx'].join('\n'));
+})();
+
+(function tableStep_tsvQuotedFieldsWithTabsAndLineBreaksKeepColumns() {
+  const tabRow = ['k\tv\tz', 'a\t"12345.67\tx"\tz'].join('\n');
+  eq('table step: a TSV quoted field with a tab keeps the next column at tab width 8',
+    simplifyDelimitedText(tabRow, DR_DEFAULTS), ['k\tv\tz', 'a\t"10,000\tx      "\tz'].join('\n'));
+  const lineBreakRow = ['k\tv\tz', 'a\t"12345.67\nx"\tz'].join('\n');
+  eq('table step: a TSV quoted field with a line break keeps the next column at tab width 4',
+    simplifyDelimitedText(lineBreakRow, Object.assign({}, DR_DEFAULTS, { tabWidth: 4 })),
+    ['k\tv\tz', 'a\t"10,000\nx"\tz'].join('\n'));
+})();
+
 (function tableStep_plainCellKeepsItsPatches() {
   const classification = classifyCell({ text: '1234', rowIndex: 1, columnIndex: 1, ranges: null }, DR_DEFAULTS);
   const plain = { text: '1234', rowIndex: 1, columnIndex: 1, classification };
