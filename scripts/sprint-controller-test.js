@@ -245,6 +245,14 @@ const AGENT_CASES = [
     state({ tasks: [task('a'), task('b')], merged: [merged(A1)], open: [pull(B1, { failed: true })] }), ['retry b opencode']],
   ['conflict of the second task: opencode',
     state({ tasks: [task('a'), task('b')], merged: [merged(A1)], open: [pull(B1, { mergeableState: 'dirty' })] }), ['conflict b opencode']],
+  ['second task holding claude: claude, and the other two alternate',
+    state({ tasks: [task('a'), task('b', { agent: 'claude' }), task('c')] }), ['run a claude', 'run b claude', 'run c opencode']],
+  ['every task holding opencode: opencode alone',
+    state({ tasks: [task('a', { agent: 'opencode' }), task('b', { agent: 'opencode' })] }), ['run a opencode', 'run b opencode']],
+  ['retry of a task holding claude: claude',
+    state({ tasks: [task('a'), task('b', { agent: 'claude' })], merged: [merged(A1)], open: [pull(B1, { failed: true })] }), ['retry b claude']],
+  ['replan of a sprint whose task holds opencode: claude',
+    state({ tasks: [task('a', { agent: 'opencode' })], planChangeOpen: true, runs: [run('a', 'run', { active: true })] }), ['replan - claude']],
   ['replan: claude', state({ planChangeOpen: true, runs: [run('a', 'run', { active: true })] }), ['replan - claude']],
   ['retrospective session: claude', state({ merged: [merged(A1)] }), ['retro - claude']],
 ];
@@ -1578,7 +1586,7 @@ function workflowInputs(file) {
     const base = path.join(dir, 'docs', 'sprint-plans', slug);
     fs.mkdirSync(path.join(base, 'tasks'), { recursive: true });
     fs.writeFileSync(path.join(base, 'sprint.md'), '---\nplan_version: 1\n---\n');
-    fs.writeFileSync(path.join(base, 'tasks', 'a.md'), '---\nid: a\n---\n');
+    fs.writeFileSync(path.join(base, 'tasks', 'a.md'), '---\nid: a\nplan_version: 1\n---\n');
   };
   const commitOn = (branch, from, slugs, subject = branch) => {
     if (from) git('checkout', '-q', '-B', branch, from);
@@ -1596,6 +1604,7 @@ function workflowInputs(file) {
   const oldForm = [{ title: 'Sprint complete: one', closed_at: new Date(Date.now() - 1000).toISOString() }];
   try {
     git('init', '-q', '-b', 'main');
+    fs.writeFileSync(path.join(dir, 'AGENTS.md'), '- **Prefixes,** `feature/` (x). Never `claude/`.\n');
     commitOn('main', null, ['one']);
     commitOn('add-two', 'main', ['two']);
     commitOn('add-both', 'main', ['two', 'three']);
@@ -1663,6 +1672,25 @@ function workflowInputs(file) {
       if (rejected) passGh[rejected] = async () => { throw new Error('rejected'); };
       const got = await pass(passGh, 'sprints');
       expectEqual(`sprint log pull request, ${name}`, [passGh.calls.filter(([m]) => m !== 'GET').map(([m, p]) => `${m} ${p}`), got], [writes, code]);
+    }
+    // ## Commands that read a sprint's tasks, run as the session workflow runs them
+    // Each row: the arguments, the exit status, and the lines printed. The
+    // stand-in for GitHub holds one finished run of task a and the dashboard
+    // of sprint four, and answers every other list with no item.
+    const standIn = path.join(dir, 'github.js');
+    fs.writeFileSync(standIn, `const run = { id: 3, display_title: 'sprint four run a v1 claude', status: 'completed', conclusion: 'success', created_at: '2026-12-07T14:00:00Z', updated_at: '2026-12-07T14:10:00Z' };
+const dashboard = { number: 9, title: 'Sprint: four', state: 'closed', body: 'b', labels: [] };
+global.fetch = async (url) => ({ ok: true, text: async () => JSON.stringify(
+  url.includes('/actions/') ? { workflow_runs: [run] } : url.includes('labels=sprint-dashboard') ? [dashboard] : []) });
+`);
+    const COMMAND_CASES = [
+      ['--recent-tries with a task: its finished run', ['--recent-tries', 'four', 'a'], 0, 'a 3\n'],
+      ['--retro-context: each session run, and whether it published', ['--retro-context', 'four', dir], 0, '3 true\n'],
+    ];
+    for (const [name, args, status, printed] of COMMAND_CASES) {
+      const ran = childProcess.spawnSync(process.execPath, ['--require', standIn, path.join(__dirname, 'sprint-controller.js'), ...args],
+        { cwd: dir, encoding: 'utf8', env: { PATH: process.env.PATH, GH_TOKEN: 't', GITHUB_REPOSITORY: 'o/r' } });
+      expectEqual(name, [ran.status, ran.stdout, ran.stderr], [status, printed, '']);
     }
     // ## No-change results posted
     // Each row: the sprint, the task, the plan version, the session's mode,
