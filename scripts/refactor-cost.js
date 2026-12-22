@@ -2,9 +2,9 @@
 // Copyright (c) 2026 Arie Fisher | SPDX-License-Identifier: MIT
 /**
  * Cost report for one run of the refactor skill: time and tokens for the
- * orchestrator agent and the find, action, review, and check agents, split
- * into the first pass and fix passes, with the orchestrator agent's first
- * pass and the find, action, and review cost also given per file.
+ * orchestrator agent and the find and review subagents, split into the first
+ * pass and fix passes, with the orchestrator agent's first pass and the find
+ * and review cost also given per file.
  *
  * On Claude Code it reads the session transcript and its subagent
  * transcripts. On opencode, which sets OPENCODE_SESSION_ID in its shell tool,
@@ -33,7 +33,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 
-const ROLES = ['find', 'action', 'review', 'check'];
+const ROLES = ['find', 'review'];
 const failedLine = (file) => `Failed: ${file}, find subagent not run`;
 // A file name holds no line break, so one splits the line around its file.
 const FAILED_LINE = new RegExp(`^${failedLine('\n').split('\n').map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('.+')}$`, 'm');
@@ -200,10 +200,8 @@ function opencodeReplies(session, since) {
 // that started it. A follow-up is a later call that names the child's session
 // identifier. Each call's result holds the child's identifier, and opencode
 // lists top-level sessions alone, so the parent's calls are the one list of
-// children. Returns null when a session does not export.
-function readOpencode(sessionId, since) {
-  const parent = exportOpencodeSession(sessionId);
-  if (!parent) return null;
+// children.
+function subagentCalls(parent, since) {
   const calls = [];
   for (const m of parent.messages || []) {
     for (const part of m.content || []) {
@@ -215,6 +213,14 @@ function readOpencode(sessionId, since) {
       if (child && time >= since) calls.push({ child, time, followUp: Boolean(followUp) });
     }
   }
+  return calls;
+}
+
+// Returns null when a session does not export.
+function readOpencode(sessionId, since) {
+  const parent = exportOpencodeSession(sessionId);
+  if (!parent) return null;
+  const calls = subagentCalls(parent, since);
   const agents = [];
   for (const id of new Set(calls.map((c) => c.child))) {
     const child = exportOpencodeSession(id);
@@ -238,17 +244,15 @@ function measure({ session, since, findings }) {
   if (!finds.length) return null;
 
   // A file's fix interval runs from the end of its review's first round to
-  // the next file's find subagent, or to the check subagent after the last
-  // file. The orchestrator agent's turns after the check also count as fixes.
-  const check = agents.find((a) => a.role === 'check');
+  // the next file's find subagent. After the last file it runs to the end of
+  // the run, so the report and the pull request also count as fixes.
   const lastTime = Math.max(...mainReplies.map((r) => r.time), ...agents.flatMap((a) => a.segs.map((s) => s.end)));
-  const fileEnds = finds.map((a, i) => (i + 1 < finds.length ? finds[i + 1].start : (check ? check.start : Infinity)));
+  const fileEnds = finds.map((a, i) => (i + 1 < finds.length ? finds[i + 1].start : Infinity));
   const reviewOf = (file) => agents.find((b) => b.role === 'review' && b.file === file);
   const fixIntervals = finds.map((a, i) => {
     const review = reviewOf(a.file);
     return [review ? review.segs[0].end : fileEnds[i], fileEnds[i]];
   });
-  if (check) fixIntervals.push([check.segs[0].end, Infinity]);
   const isFix = (time) => fixIntervals.some(([from, to]) => time >= from && time < to);
   const fixMs = fixIntervals.reduce((t, [from, to]) => t + Math.max(0, Math.min(to, lastTime) - from), 0);
   const subMs = (first) => agents.reduce((acc, a) => acc + a.segs.filter((_, i) => (i === 0) === first).reduce((t, s) => t + s.ms, 0), 0);
@@ -284,7 +288,6 @@ function measure({ session, since, findings }) {
       context: window.length ? window[0].context : 0,
       orchestratorAgent: sum(window).tokens,
       find: firstTokens(a),
-      action: firstTokens(agents.find((b) => b.role === 'action' && b.file === a.file)),
       review: firstTokens(reviewOf(a.file)),
     };
   });
@@ -358,9 +361,9 @@ function format(result, label) {
     table(['File', 'Lines', 'Turns', 'Context at start', 'Tokens'],
       files.map((f) => [f.file, f.lines, f.turns, tokens(f.context), tokens(f.orchestratorAgent)])),
     '',
-    'Find, action, and review, by file',
-    table(['File', 'Lines', 'Findings', 'Find', 'Action', 'Review'],
-      files.map((f) => [f.file, f.lines, f.findings, tokens(f.find), tokens(f.action), tokens(f.review)])),
+    'Find and review, by file',
+    table(['File', 'Lines', 'Findings', 'Find', 'Review'],
+      files.map((f) => [f.file, f.lines, f.findings, tokens(f.find), tokens(f.review)])),
   ].join('\n');
 }
 
@@ -409,4 +412,4 @@ function main(argv) {
 
 if (require.main === module) process.exitCode = main(process.argv.slice(2));
 
-module.exports = { main, FAILED_LINE };
+module.exports = { main, FAILED_LINE, readJsonl, defaultTranscript, exportOpencodeSession, subagentCalls };

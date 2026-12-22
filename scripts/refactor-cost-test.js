@@ -5,7 +5,7 @@
  * skill's cost report.
  *
  * Builds one invented run with two files, a review per file, one of which
- * runs two rounds, a check, and a subagent from before the run. It writes the
+ * runs two rounds, and a subagent from before the run. It writes the
  * run as a Claude Code session transcript and as opencode session exports,
  * which a stand-in opencode command prints, then compares each report with
  * one answer worked out by hand from the timeline below. The last cases check
@@ -31,8 +31,8 @@ function at(clock) {
 }
 
 // The run starts at 10:00:00. The 09:59 reply and the 09:58 subagent sit
-// before it. Fix intervals: 10:11-10:12 after file a's review, 10:18-10:21
-// after file b's review's first round, and 10:24 to the end after the check.
+// before it. Fix intervals: 10:11-10:12 after file a's review, and 10:18 to
+// the end after file b's review's first round.
 // Reply fa1 holds the run's one cache write. Each reply is its time, its
 // request, its cache reads, its output, its reasoning, and its cache writes;
 // Claude Code counts reasoning in output. The orchestrator agent starts rvb
@@ -52,12 +52,9 @@ const MAIN = [
 const SUBAGENTS = [
   ['old', 'find old.js', '09:58:00', [['09:58:30', 'o1', 9000]]],
   ['fa', 'find src/a.js', '10:01:00', [['10:02:00', 'fa1', 5000, 0, 0, 5000], ['10:05:00', 'fa2', 25000, 10000]]],
-  ['aa', 'action src/a.js', '10:06:00', [['10:08:00', 'aa1', 40000]]],
   ['rva', 'review src/a.js', '10:09:00', [['10:11:00', 'rva1', 30000]]],
   ['fb', 'find src/b.js', '10:12:00', [['10:13:00', 'fb1', 5000]]],
-  ['ab', 'action src/b.js', '10:14:00', [['10:15:00', 'ab1', 8000]]],
   ['rvb', 'review src/b.js', '10:16:00', [['10:18:00', 'rvb1', 20000], ['10:20:30', 'rvb2', 21000]]],
-  ['ck', 'check', '10:21:00', [['10:24:00', 'ck1', 15000]]],
 ];
 
 function writeJsonl(file, records, tail = '') {
@@ -129,7 +126,7 @@ const parentMessages = MAIN.map((row) => opencodeMessage(row, calls
   .map(([clock, child, followUp]) => subagentCall(clock, child, followUp))));
 const writeExport = (id, info, messages) => fs.writeFileSync(path.join(exportsDir, `${id}.json`), JSON.stringify({ info: { id, ...info }, messages }));
 writeExport('ses_parent', { title: 'Refactor run', time: { created: Date.parse(at('09:58:50')) } }, [{ type: 'user', time: { created: Date.parse(at('09:58:50')) } }, ...parentMessages,
-  { type: 'synthetic', content: [{ type: 'tool', name: 'shell', state: {} }, { type: 'tool', name: 'subagent', state: { input: { sessionID: 'ck' } } }] }]);
+  { type: 'synthetic', content: [{ type: 'tool', name: 'shell', state: {} }, { type: 'tool', name: 'subagent', state: { input: { sessionID: 'fb' } } }] }]);
 for (const [id, description, start, rows] of SUBAGENTS) {
   const created = Date.parse(at(start));
   writeExport(id, { parentID: 'ses_parent', title: description, time: { created } }, [{ type: 'user', time: { created } }, ...rows.map((row) => opencodeMessage(row))]);
@@ -166,32 +163,30 @@ const squeeze = (text) => text.split('\n').map((l) => l.replace(/ {2,}/g, ' ').t
 
 const REPORT = [
   'Refactor cost: test run, 2 files (estimates)',
-  'Elapsed 25 min · 201k tokens · 92% cached · 2% written',
+  'Elapsed 25 min · 138k tokens · 89% cached · 4% written',
   '',
   'By agent and pass',
   'Agent Pass Runs Time Tokens Cached Written',
-  'orchestrator agent first 1 5 min 8k 100% 0%',
+  'orchestrator agent first 1 8 min 8k 100% 0%',
   'find first 2 5 min 50k 70% 10%',
-  'action first 2 3 min 48k 100% 0%',
   'review first 2 4 min 50k 100% 0%',
-  'check first 1 3 min 15k 100% 0%',
-  'orchestrator agent fixes 1 3 min 9k 97% 0%',
+  'orchestrator agent fixes 1 6 min 9k 97% 0%',
   'review fixes 1 2 min 21k 100% 0%',
   '',
   'By pass',
   'Agent Pass Runs Time Tokens Cached Written',
-  'first - - 20 min 171k 91% 3%',
-  'fixes - - 5 min 30k 99% 0%',
+  'first - - 17 min 108k 86% 5%',
+  'fixes - - 8 min 30k 99% 0%',
   '',
   'Orchestrator agent, first pass, by file (setup before the first file: 1 turns, 1k)',
   'File Lines Turns Context at start Tokens',
   'src/a.js 3 2 2k 3k',
   'src/b.js ? 2 2k 4k',
   '',
-  'Find, action, and review, by file',
-  'File Lines Findings Find Action Review',
-  'src/a.js 3 2 A / 1 B 45k 40k 30k',
-  'src/b.js ? ? 5k 8k 20k',
+  'Find and review, by file',
+  'File Lines Findings Find Review',
+  'src/a.js 3 2 A / 1 B 45k 30k',
+  'src/b.js ? ? 5k 20k',
   '',
 ].join('\n');
 
@@ -220,7 +215,7 @@ for (const [name, batch, since, failed, status] of [
 
 check('missing transcript exits 2', run(['--since', at('10:00:00'), ...BATCH, '--transcript', path.join(dir, 'none.jsonl')]).status, 2);
 check('an opencode session that does not export exits 2', run(['--since', at('10:00:00'), ...BATCH], 'ses_none').status, 2);
-fs.rmSync(path.join(exportsDir, 'ck.json'));
+fs.rmSync(path.join(exportsDir, 'fb.json'));
 check('an opencode subagent session that does not export exits 2', run(['--since', at('10:00:00'), ...BATCH], 'ses_parent').status, 2);
 check('unreadable start time exits 1', run(['--since', 'soon', ...BATCH, '--transcript', transcript]).status, 1);
 check('no batch exits 1', run(['--since', at('10:00:00'), '--transcript', transcript]).status, 1);

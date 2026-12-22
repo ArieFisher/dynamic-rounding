@@ -279,12 +279,26 @@ reply_opencode() {
   return "$status"
 }
 
+# One line for each step of the reply: its tokens and why it stopped. An LLM
+# that ends its reply at once shows as a step with 1 output token, which the
+# exit status and the reply's size do not tell from a cut connection. Each
+# agent's fields are the ones the record command reads.
+reply_steps() {
+  jq -rR 'fromjson? | objects
+    | if .type == "step_finish" then .part | [.tokens.input, .tokens.cache.read, .tokens.output, .tokens.reasoning, .reason]
+      elif .type == "result" then [.usage.input_tokens, .usage.cache_read_input_tokens, .usage.output_tokens, null, (.stop_reason // .subtype)]
+      else empty end
+    | map(. // "unread")
+    | "step: \(.[0]) input tokens, \(.[1]) from cache, \(.[2]) output, \(.[3]) reasoning, stopped on: \(.[4])"' "$1" 2> /dev/null || true
+}
+
 # An agent can end a reply with no text and still exit 0: opencode 2.6.6 did,
 # in benchmark run 50707525098, with its error in an event the text filter
 # drops. So a failed or empty reply fails the command, the job log holds the
 # agent's last output lines, its error among them, and reply-telemetry.txt
 # holds the figures a person needs to tell why: the agent's version, the
-# prompt's size, the exit status, the duration, and the reply's size.
+# prompt's size, the exit status, the duration, the reply's size, and each
+# step's tokens and stop reason.
 reply() {
   local status=0 start
   start=$(date +%s)
@@ -300,6 +314,7 @@ reply() {
     echo "seconds: $(( $(date +%s) - start ))"
     echo "reply bytes: $(wc -c < "$2" 2> /dev/null || echo 0)"
     echo "output lines: $(wc -l < "$RUNNER_TEMP/reply-output.txt" 2> /dev/null || echo 0)"
+    reply_steps "$RUNNER_TEMP/reply-output.txt"
   } > "$RUNNER_TEMP/reply-telemetry.txt"
   cat "$RUNNER_TEMP/reply-telemetry.txt"
   if [ "$status" -ne 0 ] || [ ! -s "$2" ]; then

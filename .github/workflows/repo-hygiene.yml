@@ -67,11 +67,17 @@ jobs:
       - name: Self-test the benchmark steps
         run: node scripts/benchmark-test.js
 
+      - name: Self-test the subagent log
+        run: node scripts/subagent-log-test.js
+
       - name: Self-test the planted faults
         run: node scripts/planted-faults-test.js
 
       - name: Self-test the comment pointer check
         run: node scripts/comment-pointers-test.js
+
+      - name: Self-test the refactor skill's text list
+        run: node scripts/text-list-test.js
 
       - name: Warn about a code file that lacks its license line
         run: node scripts/check-license-lines.js

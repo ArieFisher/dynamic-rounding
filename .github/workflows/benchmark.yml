@@ -37,7 +37,7 @@ on:
       compare:
         description: agent, model [, effort] of the comparison
         required: true
-        default: opencode, deepseek-ai/DeepSeek-V4.1-Flash-1214, high
+        default: Claude Code, opus, high
       planted_faults:
         description: Plant known faults first; files must then be the file in .github/benchmark/planted-faults.json
         type: boolean
@@ -143,6 +143,11 @@ jobs:
           echo "OUT=$OUT" >> "$GITHUB_ENV"
           mkdir -p "$OUT"
           node scripts/benchmark.js --prompt "$OUT" > "$RUNNER_TEMP/prompt.md"
+          # The diagnosis reads the instructions the session had: its prompt,
+          # and its copy of the skill, which a later push to a branch changes.
+          skill="docs/private/benchmark-skill/SKILL.md"
+          if [ ! -f "$skill" ]; then skill=".agents/skills/$SKILL/SKILL.md"; fi
+          { cat "$RUNNER_TEMP/prompt.md"; printf '\n--- SKILL.md ---\n\n'; cat "$skill"; } > "$OUT/instructions.md"
           bash "$RUNNER_TEMP/agent-session.sh" author "$OWNER"
           if [ "$PLANTED_FAULTS" = true ]; then node scripts/planted-faults.js --plant "$RUNNER_TEMP/record" "$RUNNER_TEMP/origin.git"; fi
 
@@ -198,6 +203,13 @@ jobs:
           printf '%s\n' "$SESSION" > "$OUT/meta.json"
           bash "$RUNNER_TEMP/agent-session.sh" record "$OUT/session-stats.json"
           cp "$RUNNER_TEMP/session-output.txt" "$RUNNER_TEMP/subagent-prompts.txt" "$OUT/" 2>/dev/null || true
+          if [ -s "$RUNNER_TEMP/session.err" ]; then
+            { printf '\nStandard error:\n'; tail -c 3000 "$RUNNER_TEMP/session.err"; } >> "$OUT/session-output.txt"
+          fi
+          log=(claude)
+          if [ "$AGENT" = opencode ]; then log=(opencode "$RUNNER_TEMP/session.jsonl"); fi
+          timeout 120 node "$RUNNER_TEMP/scripts/subagent-log.js" "${log[@]}" > "$OUT/subagent-output.txt" \
+            || echo "::warning::The session's subagent log is missing or not complete."
           git add --all --intent-to-add
           git diff origin/main > "$OUT/changes.diff"
           if [ "$PLANTED_FAULTS" = true ]; then
@@ -208,9 +220,12 @@ jobs:
           while IFS= read -r suite; do
             status=0
             left=$((deadline - SECONDS))
+            : > "$RUNNER_TEMP/suite.txt"
             if [ "$left" -le 0 ]; then status=124
-            else timeout "$((left < 60 ? left : 60))" bash -c "$suite" > /dev/null 2>&1 < /dev/null || status=$?; fi
-            jq -nc --arg suite "$suite" --argjson exit "$status" '{suite: $suite, exit: $exit}'
+            else timeout "$((left < 60 ? left : 60))" bash -c "$suite" > "$RUNNER_TEMP/suite.txt" 2>&1 < /dev/null || status=$?; fi
+            # A failed suite keeps its last lines, which hold why it failed.
+            jq -nc --arg suite "$suite" --argjson exit "$status" --arg output "$(tail -c 3000 "$RUNNER_TEMP/suite.txt" | iconv -c -t UTF-8)" \
+              '{suite: $suite, exit: $exit} + (if $exit == 0 then {} else {output: $output} end)'
           done < <(jq -r '.[]' <<< "$SUITES") | jq -s . > "$OUT/suites.json"
           node scripts/benchmark.js --salvage "$OUT" || echo "::warning::The salvage command failed."
 
@@ -228,22 +243,25 @@ jobs:
           path: |
             ${{ runner.temp }}/benchmark-out/meta.json
             ${{ runner.temp }}/benchmark-out/output.md
+            ${{ runner.temp }}/benchmark-out/instructions.md
             ${{ runner.temp }}/benchmark-out/session-stats.json
             ${{ runner.temp }}/benchmark-out/session-output.txt
             ${{ runner.temp }}/benchmark-out/subagent-prompts.txt
+            ${{ runner.temp }}/benchmark-out/subagent-output.txt
             ${{ runner.temp }}/benchmark-out/changes.diff
             ${{ runner.temp }}/benchmark-out/suites.json
             ${{ runner.temp }}/benchmark-out/planted.json
 
   # The comparison reply has no tools: its prompt holds every session's
   # output and changes. It runs only when at least one session uploaded an
-  # output file or changes.
+  # output file or changes; the benchmark diagnosis runs either way.
   compare:
     needs: [plan, session]
     if: ${{ !cancelled() && needs.plan.result == 'success' }}
     runs-on: ubuntu-latest
     environment: sprint-session
-    timeout-minutes: 20
+    # Two replies of up to 3 tries at 15 minutes each, and the setup.
+    timeout-minutes: 100
     env:
       AGENT: ${{ fromJSON(needs.plan.outputs.compare).agent }}
       LLM: ${{ fromJSON(needs.plan.outputs.compare).llm }}
@@ -282,7 +300,6 @@ jobs:
           fi
 
       - name: Install the agent
-        if: steps.prepare.outputs.ready == 'true'
         run: bash scripts/agent-session.sh install
 
       - name: Compare the sessions
@@ -291,29 +308,28 @@ jobs:
         env:
           CLAUDE_CODE_OAUTH_TOKEN: ${{ env.AGENT == 'claude' && secrets.CLAUDE_CODE_OAUTH_TOKEN || '' }}
           DEEPINFRA_API_KEY: ${{ env.AGENT == 'opencode' && secrets.DEEPINFRA_API_KEY || '' }}
-        # The script builds the report from the pool in the reply. When the
-        # reply holds no pool it can read, the report holds the figures, a
-        # blank line that ends their last table, and a line saying why, so a
-        # failed comparison still leaves the figures in the report. The
-        # agent's raw output, the reply included, is published beside the
-        # reply's figures, so a failed reply shows its cause.
+        # The script builds the report from the pool in the reply. When no
+        # reply try gives a pool it can read, the report holds the figures alone, and
+        # the diagnosis below explains why.
         run: |
-          status=0
-          bash scripts/agent-session.sh reply "$RUNNER_TEMP/compare-prompt.md" "$RUNNER_TEMP/reply.md" || status=$?
-          cp "$RUNNER_TEMP/reply-telemetry.txt" "$COMPARISON/" 2> /dev/null || true
-          # 1 MB holds a full reply on a prompt of the largest size the cut
-          # in scripts/benchmark.js allows, and keeps one stuck agent from
-          # filling the results branch; past it the copy ends mid-line.
-          head -c 1000000 "$RUNNER_TEMP/reply-output.txt" > "$COMPARISON/reply-output.txt" 2> /dev/null || true
-          if ! node scripts/benchmark.js --report "$SESSIONS" "$RUNNER_TEMP/reply.md" > "$COMPARISON/comparison.md" 2> "$RUNNER_TEMP/report-error.txt"; then
-            {
-              cat "$RUNNER_TEMP/figures.md"
-              echo
-              echo "The comparison step wrote no readable comparison. $(cat "$RUNNER_TEMP/report-error.txt")"
-            } > "$COMPARISON/comparison.md"
-            [ "$status" -ne 0 ] || status=1
-          fi
-          exit "$status"
+          bash scripts/benchmark-reply.sh comparison "$RUNNER_TEMP/compare-prompt.md" "$COMPARISON/comparison.md" \
+            node scripts/benchmark.js --report "$SESSIONS"
+
+      # The diagnosis runs on every benchmark, a clean one too: it also reads
+      # the logs for a problem no session reported. When no reply try gives a
+      # diagnosis, the report holds the facts alone, the failed diagnosis
+      # tries among them.
+      - name: Explain what went wrong
+        if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
+        continue-on-error: true
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ env.AGENT == 'claude' && secrets.CLAUDE_CODE_OAUTH_TOKEN || '' }}
+          DEEPINFRA_API_KEY: ${{ env.AGENT == 'opencode' && secrets.DEEPINFRA_API_KEY || '' }}
+        run: |
+          node scripts/benchmark.js --diagnose "$SESSIONS" "$COMPARISON" > "$RUNNER_TEMP/diagnosis-prompt.md"
+          bash scripts/benchmark-reply.sh diagnosis "$RUNNER_TEMP/diagnosis-prompt.md" "$COMPARISON/what-went-wrong.md" \
+            node scripts/benchmark.js --explain "$SESSIONS" "$COMPARISON" \
+            || node scripts/benchmark.js --explain "$SESSIONS" "$COMPARISON" > "$COMPARISON/what-went-wrong.md"
 
       - name: Check the comparison's files
         id: check
@@ -350,9 +366,9 @@ jobs:
         with:
           path: ${{ runner.temp }}/results
 
-      # The README holds the inputs and then the benchmark report. The
-      # comparison folder keeps the reply's telemetry and the agent's raw
-      # output, so a failed comparison shows its cause.
+      # The README holds the inputs, then what went wrong, so a reader meets
+      # it before the figures it affects, and then the benchmark report. The
+      # comparison folder keeps each reply try's figures and raw output.
       - name: Commit the results to the results branch
         env:
           TOKEN: ${{ github.token }}
@@ -374,13 +390,15 @@ jobs:
             echo "- Planted faults: $PLANTED_FAULTS"
             echo "- Workflow run: $RUN_URL"
             echo
+            cat "$RESULTS/comparison/what-went-wrong.md" 2> /dev/null || printf '## What went wrong\n\nNot known: the comparison job left no list of failures.\n'
+            echo
             if [ -s "$RESULTS/comparison/comparison.md" ]; then
               cat "$RESULTS/comparison/comparison.md"
             else
               echo "No benchmark report: the comparison job uploaded none."
             fi
           } > "$RUNNER_TEMP/readme.md"
-          rm -f "$RESULTS/comparison/comparison.md"
+          rm -f "$RESULTS/comparison/comparison.md" "$RESULTS/comparison/what-went-wrong.md"
           mv "$RUNNER_TEMP/readme.md" "$RESULTS/README.md"
           bash scripts/commit-to-branch.sh persist/benchmark-skill-results "Benchmark $GITHUB_RUN_ID" \
             "$RUNNER_TEMP/results" "$(date -u +%Y-%m-%d)-$PLANNED_SKILL-$GITHUB_RUN_ID"
