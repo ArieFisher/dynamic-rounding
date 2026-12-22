@@ -118,3 +118,82 @@ flowchart TD
   t_refactor_dates --> t_refactor_table
   t_refactor_table --> t_refactor_write_back
 ```
+
+# Sprint Log
+
+## Sprint dashboard
+
+> [!TIP]
+> **Complete**
+>
+> - 9 of 9 tasks done
+> - 3h 44m elapsed
+> - 9 tries · 3h 22m agent time
+
+```mermaid
+flowchart TD
+  t_hidden_copy["<a style='text-decoration:underline' href='https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/month-day-and-hidden-copy/tasks/hidden-copy.md'>hidden-copy</a><br/>merged · #1166"]
+  t_month_day["<a style='text-decoration:underline' href='https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/month-day-and-hidden-copy/tasks/month-day.md'>month-day</a><br/>merged · #1167"]
+  t_refactor_content["<a style='text-decoration:underline' href='https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/month-day-and-hidden-copy/tasks/refactor-content.md'>refactor-content</a><br/>merged · #1165"]
+  t_refactor_dates["<a style='text-decoration:underline' href='https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/month-day-and-hidden-copy/tasks/refactor-dates.md'>refactor-dates</a><br/>merged · #1159"]
+  t_refactor_identifiers["<a style='text-decoration:underline' href='https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/month-day-and-hidden-copy/tasks/refactor-identifiers.md'>refactor-identifiers</a><br/>merged · #1163"]
+  t_refactor_numbers_in_text["<a style='text-decoration:underline' href='https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/month-day-and-hidden-copy/tasks/refactor-numbers-in-text.md'>refactor-numbers-in-text</a><br/>merged · #1162"]
+  t_refactor_reader["<a style='text-decoration:underline' href='https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/month-day-and-hidden-copy/tasks/refactor-reader.md'>refactor-reader</a><br/>merged · #1164"]
+  t_refactor_table["<a style='text-decoration:underline' href='https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/month-day-and-hidden-copy/tasks/refactor-table.md'>refactor-table</a><br/>merged · #1160"]
+  t_refactor_write_back["<a style='text-decoration:underline' href='https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/month-day-and-hidden-copy/tasks/refactor-write-back.md'>refactor-write-back</a><br/>merged · #1161"]
+  t_refactor_content --> t_hidden_copy
+  t_hidden_copy --> t_month_day
+  t_refactor_reader --> t_refactor_content
+  t_refactor_numbers_in_text --> t_refactor_identifiers
+  t_refactor_write_back --> t_refactor_numbers_in_text
+  t_refactor_identifiers --> t_refactor_reader
+  t_refactor_dates --> t_refactor_table
+  t_refactor_table --> t_refactor_write_back
+  classDef done fill:#dafbe1,stroke:#1a7f37,color:#1f2328
+  class t_hidden_copy,t_month_day,t_refactor_content,t_refactor_dates,t_refactor_identifiers,t_refactor_numbers_in_text,t_refactor_reader,t_refactor_table,t_refactor_write_back done
+  classDef progress fill:#fff8c5,stroke:#9a6700,color:#1f2328
+  classDef ready fill:#ffffff,stroke:#0969da,stroke-width:4px,color:#1f2328
+  classDef failed fill:#ffebe9,stroke:#cf222e,color:#1f2328
+```
+
+### Tasks
+
+| Task | Result | Tries | Agent time | Ran on |
+| --- | --- | ---: | ---: | --- |
+| refactor-dates | merged · #1159 | 1 | 1h 3m | opencode |
+| refactor-table | merged · #1160 | 1 | 20m | opencode |
+| refactor-write-back | merged · #1161 | 1 | 8m | Claude Code |
+| refactor-numbers-in-text | merged · #1162 | 1 | 44m | opencode |
+| refactor-identifiers | merged · #1163 | 1 | 5m | Claude Code |
+| refactor-reader | merged · #1164 | 1 | 7m | Claude Code |
+| refactor-content | merged · #1165 | 1 | 8m | Claude Code |
+| hidden-copy | merged · #1166 | 1 | 18m | Claude Code |
+| month-day | merged · #1167 | 1 | 25m | opencode |
+| **Total** | 9 done | 9 | 3h 22m |  |
+
+Agent time: the total length of the sessions' workflow runs.
+
+Claude Code runs `opus` at medium effort for tasks; Claude Code runs `opus` at high effort for replans and the retrospective session; opencode runs `deepseek-ai/DeepSeek-V4.1-Flash-1214` at high effort for tasks.
+
+### Manual tests
+
+- [ ] Run the plugin test prompt in the plugin README in Claude Code; the Due column stays as written. (#1167)
+
+## Session lines
+
+- [run refactor-dates v1](https://github.com/ArieFisher/dynamic-rounding/actions/runs/50397700436), published: Sprint session in run mode: 58 turns, 56m, on `deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1214` at high effort.
+- [run refactor-table v1](https://github.com/ArieFisher/dynamic-rounding/actions/runs/50408352406), published: Sprint session in run mode: 38 turns, 19m, on `deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1214` at high effort.
+- [run refactor-write-back v1](https://github.com/ArieFisher/dynamic-rounding/actions/runs/50411442986), published: Sprint session in run mode: 30 turns, 6m, on `claude-opus-5-5` at medium effort.
+- [run refactor-numbers-in-text v1](https://github.com/ArieFisher/dynamic-rounding/actions/runs/50412681894), published: Sprint session in run mode: 59 turns, 42m, on `deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1214` at high effort.
+- [run refactor-identifiers v1](https://github.com/ArieFisher/dynamic-rounding/actions/runs/50418468923), published: Sprint session in run mode: 22 turns, 4m, on `claude-opus-5-5` at medium effort.
+- [run refactor-reader v1](https://github.com/ArieFisher/dynamic-rounding/actions/runs/50419342046), published: Sprint session in run mode: 42 turns, 6m, on `claude-opus-5-5` at medium effort.
+- [run refactor-content v1](https://github.com/ArieFisher/dynamic-rounding/actions/runs/50420436872), published: Sprint session in run mode: 31 turns, 7m, on `claude-opus-5-5` at medium effort.
+- [run hidden-copy v1](https://github.com/ArieFisher/dynamic-rounding/actions/runs/50421633567), published: Sprint session in run mode: 82 turns, 17m, on `claude-haiku-5-5`, `claude-opus-5-5` at medium effort.
+- [run month-day v1](https://github.com/ArieFisher/dynamic-rounding/actions/runs/50424527377), published: Sprint session in run mode: 72 turns, 24m, on `deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1214` at high effort.
+
+## Improvements
+
+Read from the sprint dashboard, the run records, and each session's output folder. The sprint ran 9 tasks in 9 tries, with no replan, no halt, and no plan-change issue, so neither improvement would have saved a try or a halt. Each improvement is also a follow-up issue; the retrospective pull request's `Follow-ups:` line links them. Ordered by the agent time each would have saved.
+
+1. **Let the plan set the agent of a task on a single chain.** The dependency graph was one chain of 9 tasks, so the sprint's elapsed time was the sum of its sessions. The sprint controller assigns agents in turn by task id, which put 4 tasks on opencode and 5 on Claude Code. The 4 opencode sessions hold 2 hours 32 minutes of the sprint's 3 hours 22 minutes of agent time. On the seven refactor tasks, which share one procedure, the 3 opencode sessions took 63, 20, and 44 minutes, and the 4 Claude Code sessions took 8, 5, 7, and 8 minutes (read from the run records). Per turn, the opencode sessions took 20 to 59 seconds and the Claude Code sessions 9 to 14 seconds (computed from each session's statistics). Estimate: the three opencode refactor sessions at the Claude Code mean would have taken about 21 minutes, about 1 hour 45 minutes less. The session statistics report the opposite trade in money: about $0.37 for the three opencode refactor sessions and about $4.80 for each Claude Code refactor session. The change: a key in a task file, or a rule for a single chain, that sets the agent for a task, so the product manager chooses time or cost per sprint. A sprint that leaves the key unset keeps the assignment in turn, and the comparison between agents it gives.
+2. **Hold the sprint form of a refactor pass in the refactor skill, once.** Each refactor sprint plan writes its own copy of how a sprint session runs the refactor skill: "How a task runs the refactor skill" in `extension-refactor-pass` and "How a refactor task runs the refactor skill" in this sprint. The two copies have drifted: the earlier one has a session whose pass finds no cleanup write `plan-change.md`, which starts a replan session for each such file, and this one writes `no-change.md`. Neither copy states whether the cleanup review runs. Two of the seven refactor sessions skipped it: `refactor-identifiers` ([run](https://github.com/ArieFisher/dynamic-rounding/actions/runs/50418468923)) stated that the refactor skill's review subagent and check subagent replace it, and `refactor-content` ([run](https://github.com/ArieFisher/dynamic-rounding/actions/runs/50420436872)) holds no row for the five cleanup review subagents in its cost report, where `refactor-reader` lists them as "other". In each of the five sessions that ran it, the cleanup review returned at least one cleanup the session made, six in `refactor-dates` (read from each session's summary). The change: one section of the refactor skill states the sprint form, the cleanup review included, and a sprint plan points to it. The saving in agent time is a guess: it prevents the replan session per file that a copy of the earlier text would start.
