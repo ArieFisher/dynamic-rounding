@@ -48,7 +48,8 @@ install_claude() {
 
 # docs/research/opencode-sprint-sessions.md holds the facts the opencode
 # setup rests on. The checkout holds what every opencode session needs, under
-# "The repository is self-sufficient" in AGENTS.md: the provider definitions
+# "The repository is self-sufficient" in
+# docs/conventions/development-environment.md: the provider definitions
 # in opencode.json and the guard plugin under .opencode/. This command writes
 # only a session's own choices into the runner's user folder, which opencode
 # merges with the checkout's configuration: the step limit, which is the turn

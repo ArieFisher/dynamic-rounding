@@ -4,7 +4,7 @@ version: 1
 description: Run a cleanup review of a finished change before its pull request opens. Five read-only subagents each read the diff for one angle (altitude, simplification, efficiency, reuse, vocabulary), and the session then acts on their findings for one round. Use when the sprint-session skill or the user names this skill.
 ---
 
-A cleanup review finds cleanups, never correctness bugs. The independent reviewer pass that "Review findings" in `AGENTS.md` requires finds those, and it runs after the cleanup review, so the reviewer reads the final code.
+A cleanup review finds cleanups, never correctness bugs. The independent reviewer pass that "Review findings" in `docs/conventions/reviews-and-issues.md` requires finds those, and it runs after the cleanup review, so the reviewer reads the final code.
 
 ## 1. The diff
 
@@ -29,14 +29,14 @@ proposed change, and its concrete cost. Reply "none" if clean. Under 250 words.
 
 The angles:
 
-- **ALTITUDE:** Read the "Altitude" question under "Test a plan for simplicity" in `AGENTS.md`, and apply it to the diff.
-- **SIMPLIFICATION:** Read the "Removals" and "Orphans" questions under "Test a plan for simplicity" in `AGENTS.md`, and apply them to the diff. Also flag deep nesting.
-- **EFFICIENCY:** Read the "Efficiency and bounds" question under "Test a plan for simplicity" in `AGENTS.md`, and apply it to the diff.
-- **REUSE:** Read the "Reuse and duplicates" question under "Test a plan for simplicity" in `AGENTS.md`, and apply it to the diff.
-- **VOCABULARY:** Read `docs/vocabulary.md` and "Code style" in `AGENTS.md`. Check three things on the diff's new and changed lines, and for the second, on the whole of each changed file. First: each concept name, in code and in prose, is the term `docs/vocabulary.md` defines; flag a different word for a defined concept, and a concept with no row. Second: a comment and its code use the same word for the same thing, whether the comment sits on the line, above the function, or elsewhere in the file. Third: each comment follows the comment rules under "Code style". Give the canonical term, the row to add, or the corrected comment.
+- **ALTITUDE:** Read the "Altitude" question under "Test a plan for simplicity" in `docs/conventions/plans.md`, and apply it to the diff.
+- **SIMPLIFICATION:** Read the "Removals" and "Orphans" questions under "Test a plan for simplicity" in `docs/conventions/plans.md`, and apply them to the diff. Also flag deep nesting.
+- **EFFICIENCY:** Read the "Efficiency and bounds" question under "Test a plan for simplicity" in `docs/conventions/plans.md`, and apply it to the diff.
+- **REUSE:** Read the "Reuse and duplicates" question under "Test a plan for simplicity" in `docs/conventions/plans.md`, and apply it to the diff.
+- **VOCABULARY:** Read `docs/vocabulary.md` in full and "Code style" in `AGENTS.md`. Check three things on the diff's new and changed lines, and for the second, on the whole of each changed file. First: each concept name, in code and in prose, is the term `docs/vocabulary.md` defines; flag a different word for a defined concept, and a concept with no row. Second: a comment and its code use the same word for the same thing, whether the comment sits on the line, above the function, or elsewhere in the file. Third: each comment follows the comment rules under "Code style". Give the canonical term, the row to add, or the corrected comment.
 
 ## 3. The findings
 
-Open the code each finding cites before acting on it, and drop a finding the code does not support. Route every other finding as "Review findings" in `AGENTS.md` says. A vocabulary finding's fix follows "Vocabulary" in `AGENTS.md`.
+Open the code each finding cites before acting on it, and drop a finding the code does not support. Route every other finding as "Review findings" in `docs/conventions/reviews-and-issues.md` says. A vocabulary finding's fix follows "Vocabulary" in `AGENTS.md`.
 
 The cleanup review runs for one round: start no cleanup subagent again after the fixes, because the independent reviewer pass reads them. When a fix changed a file, run the suites that cover the changed files, and commit.

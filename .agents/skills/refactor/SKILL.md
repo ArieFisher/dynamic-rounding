@@ -50,9 +50,9 @@ Give each finding one line, under a `## Findings` heading: where it is and what 
 
 Search the file, its tests, and the docs that describe it for:
 
-- Terms that differ from the vocabulary (`docs/vocabulary.md`), including old terms in a term's "Not" column.
+- Terms that differ from the vocabulary (`docs/vocabulary.md`, which you read in full first), including old terms in a term's "Not" column.
 - A comment and its code that use different words for the same thing.
-- Code, comments, test names, and living documents that break a rule in `AGENTS.md` or `docs/design.md`. See "Documents track behavior" in `AGENTS.md`.
+- Code, comments, test names, and living documents that break a rule in `AGENTS.md`, a guide it lists, or `docs/design.md`. See "Documents track behavior" in `AGENTS.md`.
 - Test names or group headings that break the test-name rule under "Code style" in `AGENTS.md`.
 
 ### Comments
@@ -86,7 +86,7 @@ Search for code that breaks these principles:
 
 ### Categorize
 
-A cleanup is Group A only when it meets every condition of the "needs no decision" list under "Test a plan for simplicity" in `AGENTS.md`. Otherwise it is Group B, a decision for the product manager.
+A cleanup is Group A only when it meets every condition of the "needs no decision" list under "Test a plan for simplicity" in `docs/conventions/plans.md`. Otherwise it is Group B, a decision for the product manager.
 
 ## 2. Make the cleanups
 
@@ -104,7 +104,7 @@ The find subagent goes on to this section once its findings file is complete.
 
 ## 3. Review subagent
 
-Give it the bullets below, word for word, and not the part that starts "The orchestrator agent then", which the reviewer does not act on. Give it, word for word, Categorize, which defines Group A and Group B, and the "needs no decision" list from `AGENTS.md`. Also give it the mode, the branch name, and the file's commit, or in a second round the follow-up commit. Give it nothing from a findings file or from another subagent's reply, so it reads the commit with no account of why a change was made. Tell it not to read `docs/private/`, and to leave that folder out of every search. For the last file of a batch of two or more, also give it the branch's full diff against main to read for the first of the points below alone, because two files' commits can state one rule in different words.
+Give it the bullets below, word for word, and not the part that starts "The orchestrator agent then", which the reviewer does not act on. Give it, word for word, Categorize, which defines Group A and Group B, and the "needs no decision" list from `docs/conventions/plans.md`. Also give it the mode, the branch name, and the file's commit, or in a second round the follow-up commit. Give it nothing from a findings file or from another subagent's reply, so it reads the commit with no account of why a change was made. Tell it not to read `docs/private/`, and to leave that folder out of every search. For the last file of a batch of two or more, also give it the branch's full diff against main to read for the first of the points below alone, because two files' commits can state one rule in different words.
 
 - Review the file's commit, as `git show <commit>` prints it, and test the claim that every change is Group A. In every mode, look for:
   - comments, test names, test group headings, or docs that are now false, that disagree with other text on the branch, or that break a rule under "Documents track behavior" in `AGENTS.md`
@@ -120,7 +120,7 @@ The orchestrator agent then, whether the reviewer returned APPROVE or BLOCK:
 
 - Fixes each defect in the branch's own changes or, in `vocab-comments` mode, reverts the cleanup that caused it. A revert restores the cleanup's lines to their text on the branch the run started from.
 - Makes every Group A finding, in any file. A smaller change that removes the same problem counts as making it. It leaves unmade a finding that it can show false in one sentence, or that the reviewer marked as one that can stay, and holds each for the report in step 4 with that reason.
-- Files a `[follow-up]` issue for each defect on main, as bucket 3 of "Review findings" in `AGENTS.md` says.
+- Files a `[follow-up]` issue for each defect on main, as bucket 3 of "Review findings" in `docs/conventions/reviews-and-issues.md` says.
 - Holds each Group B finding for the report in step 4, and acts on none of them.
 - After the last of these changes, runs the two scripts and the suites once, as section 2 says, and reverts the cleanup behind any fix that fails, by section 2's rule for a failed command. It then commits the changes as one `refactor:` follow-up commit for the file, staging only the files they changed. When the branch then holds the same tree as the commit before the file's first commit, it resets the branch to that commit.
 - Sends the follow-up commit to the same reviewer for a second round only in `full` mode, and only when the first round returned BLOCK or the follow-up commit changes code. There is no third round: it reverts every cleanup that still has a defect, runs the two scripts and the suites, commits the reverts, and holds the Group A findings it did not make for the report in step 4.

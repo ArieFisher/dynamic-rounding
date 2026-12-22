@@ -10,7 +10,7 @@ You write a sprint folder: a short plan and one task file per task. Later, one s
 
 The format of a sprint folder is defined once, in the header comment of `scripts/sprint-plan.js`. Read it before writing. The script validates the folder; CI runs it on every pull request.
 
-`sprint.md` holds the intent, the design reasoning with the alternatives rejected, the dependency graph, and the Simplicity section `AGENTS.md` requires of every plan. The dependency graph is a Mermaid block under `## Dependency graph` that the sprint plan check writes from the task files' `depends_on`: run the check and copy the block its error prints. Never draw the graph by hand. Each task file holds a goal, acceptance tests, dependencies, the plan version, and, where [Agents](#agents) calls for one, an agent.
+`sprint.md` holds the intent, the design reasoning with the alternatives rejected, the dependency graph, and the Simplicity section `docs/conventions/plans.md` requires of every plan. The dependency graph is a Mermaid block under `## Dependency graph` that the sprint plan check writes from the task files' `depends_on`: run the check and copy the block its error prints. Never draw the graph by hand. Each task file holds a goal, acceptance tests, dependencies, the plan version, and, where [Agents](#agents) calls for one, an agent.
 
 ## What a good plan holds
 
@@ -37,7 +37,7 @@ The folder's name starts with the plan's pull request number, which exists only 
 
 1. Write the folder at `docs/sprint-plans/<name>/`.
 2. Commit, then run `node scripts/sprint-plan.js --range origin/main HEAD` and fix every error it prints.
-3. Push the branch `plan/<name>` and open a pull request to `main`, as "GitHub access model" in `AGENTS.md` describes. `Repo hygiene` fails on this push, because the folder has no number yet.
+3. Push the branch `plan/<name>` and open a pull request to `main`, as "GitHub access model" in `docs/conventions/github.md` describes. `Repo hygiene` fails on this push, because the folder has no number yet.
 4. Rename the folder to `<number>-<name>`, with the pull request's number padded to four digits, as in `0945-capture-submit-rest`. Change each path to the folder that the plan holds.
 5. Commit, run `node scripts/sprint-plan.js --range origin/main HEAD <number>`, fix every error it prints, and push.
 

@@ -1102,8 +1102,9 @@ folders sort in the order their plans opened. The folder holds exactly
 these files:
 
   sprint.md       Front matter `plan_version: <integer>`. A body holding a
-                  `## Simplicity` section, which AGENTS.md requires of every
-                  plan ("Test a plan for simplicity before it is final"),
+                  `## Simplicity` section, which
+                  docs/conventions/plans.md requires of every plan ("Test
+                  a plan for simplicity before it is final"),
                   and a `## Dependency graph` section holding one
                   ```mermaid block: the text dependencyGraph() writes from
                   the task files. The check prints the block it expects.

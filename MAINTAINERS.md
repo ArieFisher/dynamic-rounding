@@ -1,6 +1,6 @@
 # Maintainers
 
-This guide is for whoever releases and runs sprints. [AGENTS.md](AGENTS.md) and [CONTRIBUTING.md](CONTRIBUTING.md) hold the conventions and setup for every contributor.
+This guide is for whoever merges, releases, and runs sprints. [AGENTS.md](AGENTS.md) and [CONTRIBUTING.md](CONTRIBUTING.md) hold the conventions and setup for every contributor.
 
 ## Releasing
 
@@ -64,6 +64,17 @@ When the token expires, the bump workflow fails at the pull request step. Genera
 ### Tags
 
 The repository carries tags through `js-v0.2.4`, `py-v0.1.2`, and `v0.1.0`. Releases since the bump automation are untagged; create a tag only when cutting a GitHub Release.
+
+## Merge train
+
+- **CI on other bases:** CI runs only on pull requests based on `main`. To start checks on a pull request based elsewhere, merge `main` into its head branch and push.
+- **Merged base branches:** Never delete a merged branch while an open pull request uses that branch as base. GitHub closes the dependent pull request, and the dependent pull request cannot be reopened. Retarget dependent pull requests first.
+- **Raced bumps:** When version-bump pull requests race, they hold identical diffs. GitHub merges the first pull request to pass its checks; close the rest with a comment.
+- **Version lines:** Never edit version lines or release headings by hand. The bump workflow moves them, as [How versions move](#how-versions-move) describes.
+- **Auto-merge:** Never enable auto-merge, except on these pull requests, which merge once checks pass:
+  - the version-bump pull request under [How versions move](#how-versions-move);
+  - the sprint task, replan, and retrospective pull requests under [Sprints](#sprints), which the sprint workflows and sprint controller merge.
+- The product manager makes every other merge decision.
 
 ## Sprints
 
