@@ -139,3 +139,65 @@ flowchart TD
   t_column_change --> t_settle_wait_limit
   t_settle_wait_limit --> t_undrawn_cells
 ```
+
+# Sprint Log
+
+## Sprint dashboard
+
+> [!TIP]
+> **Complete**
+>
+> - 5 of 5 tasks done
+> - 2h 9m elapsed
+> - 5 tries · 2h 2m agent time
+
+```mermaid
+flowchart TD
+  t_column_change["column-change<br/>merged · #1232"]
+  t_div_tables["div-tables<br/>merged · #1237"]
+  t_settle_wait_limit["settle-wait-limit<br/>merged · #1233"]
+  t_sort_mark["sort-mark<br/>merged · #1229"]
+  t_undrawn_cells["undrawn-cells<br/>merged · #1236"]
+  t_sort_mark --> t_column_change
+  t_undrawn_cells --> t_div_tables
+  t_column_change --> t_settle_wait_limit
+  t_settle_wait_limit --> t_undrawn_cells
+  classDef done fill:#dafbe1,stroke:#1a7f37,color:#1f2328
+  class t_column_change,t_div_tables,t_settle_wait_limit,t_sort_mark,t_undrawn_cells done
+  classDef progress fill:#fff8c5,stroke:#9a6700,color:#1f2328
+  classDef ready fill:#ffffff,stroke:#0969da,stroke-width:4px,color:#1f2328
+  classDef failed fill:#ffebe9,stroke:#cf222e,color:#1f2328
+```
+
+### Tasks
+
+| Task | Result | Tries | Agent time | Ran on |
+| --- | --- | ---: | ---: | --- |
+| [sort-mark](https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/1224-tanstack-tables/tasks/sort-mark.md) | merged · #1229 | 1 | 48m | opencode |
+| [column-change](https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/1224-tanstack-tables/tasks/column-change.md) | merged · #1232 | 1 | 14m | Claude Code |
+| [settle-wait-limit](https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/1224-tanstack-tables/tasks/settle-wait-limit.md) | merged · #1233 | 1 | 10m | Claude Code |
+| [undrawn-cells](https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/1224-tanstack-tables/tasks/undrawn-cells.md) | merged · #1236 | 1 | 12m | Claude Code |
+| [div-tables](https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/1224-tanstack-tables/tasks/div-tables.md) | merged · #1237 | 1 | 36m | opencode |
+| **Total** | 5 done | 5 | 2h 2m |  |
+
+Agent time: the total length of the sessions' workflow runs.
+
+Claude Code runs `opus` at medium effort for tasks; Claude Code runs `opus` at high effort for replans and the retrospective session; opencode runs `deepseek-ai/DeepSeek-V4.1-Flash-1214` at high effort for tasks.
+
+### Manual tests
+
+- [ ] On `docs/test-pages/test-tables-1.html`, section 56: right-click a body cell in each `<div>` table; a table pillbox appears on that table's body, and pressing it rounds the body rows while the header row and first body row stay as written. (#1237)
+- [ ] Section 55 of `docs/test-pages/test-tables-1.html`: follow its tester's notes. (#1236)
+- [ ] Open section 54 of `docs/test-pages/test-tables-1.html` and follow its tester's notes. (#1233)
+- [ ] On the manual test page, section 53: follow the tester's notes. (#1232)
+- [ ] On the manual test page, section 23a: press both table pillboxes on, then press "Swap the column set". (#1232)
+- [ ] On `docs/test-pages/test-tables-1.html` section 52, press the table pillbox and then a header button: the table pillbox stays on, the header text gains its sort mark, and every row in the new order shows the values the expected-value comment lists. (#1229)
+- [ ] Press a different header button and then the first again: the sort mark moves and changes direction, and the values stay simplified. (#1229)
+
+## Session lines
+
+- [run sort-mark v1](https://github.com/ArieFisher/dynamic-rounding/actions/runs/51174174817), published: Sprint session in run mode: 82 turns, 46m, on `deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1214` at high effort.
+- [run column-change v1](https://github.com/ArieFisher/dynamic-rounding/actions/runs/51184260016), published: Sprint session in run mode: 52 turns, 12m, on `claude-opus-5-6` at medium effort.
+- [run settle-wait-limit v1](https://github.com/ArieFisher/dynamic-rounding/actions/runs/51187498744), published: Sprint session in run mode: 34 turns, 9m, on `claude-opus-5-6` at medium effort.
+- [run undrawn-cells v1](https://github.com/ArieFisher/dynamic-rounding/actions/runs/51189785402), published: Sprint session in run mode: 32 turns, 10m, on `claude-opus-5-6` at medium effort.
+- [run div-tables v1](https://github.com/ArieFisher/dynamic-rounding/actions/runs/51192299622), published: Sprint session in run mode: 67 turns, 35m, on `deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1214` at high effort.
