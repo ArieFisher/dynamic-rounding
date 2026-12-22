@@ -581,8 +581,7 @@ fs.rmSync(wrongDir, { recursive: true });
 fs.rmSync(tries, { recursive: true });
 
 // ## Reply tries
-// The opencode stub answers each try with the next of the replies, which
-// opencode ends with exit status 0 in every case.
+// The agent's stub answers each try with the next of the replies.
 const runReplies = (replies, { agentExit = 0, reasoning = '', agent = 'opencode' } = {}) => {
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'benchmark-reply-'));
   const comparison = path.join(temp, 'comparison');

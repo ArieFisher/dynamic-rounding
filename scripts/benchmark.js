@@ -623,7 +623,8 @@ const replyTries = (comparison, reply) => fs.readdirSync(comparison).filter((nam
 
 // The parts of an agent's raw output that hold what its LLM wrote or why it
 // failed, so a clip of it keeps them. The lines left out hold the agent's own
-// setup, partial messages, and step figures, which the try's figures hold.
+// setup, partial messages, a good result, which repeats the text, and step
+// figures, which the try's figures hold unless the time limit stopped it.
 const SETUP_EVENTS = ['system', 'stream_event', 'rate_limit_event', 'active_goal', 'autocompact_state', 'step_start', 'step_finish'];
 function replyEvents(output) {
   return output.split('\n').flatMap((line) => {
