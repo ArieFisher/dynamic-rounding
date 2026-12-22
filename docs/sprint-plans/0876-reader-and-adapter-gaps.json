@@ -2,7 +2,7 @@
   "title": "The test gaps in the date reader, the table adapters, and the identifier reader",
   "base_branch": "main",
   "created": "2026-12-01",
-  "source_markdown": "docs/sprint-plans/reader-and-adapter-gaps.md",
+  "source_markdown": "docs/sprint-plans/0876-reader-and-adapter-gaps.md",
   "repo_conventions": {
     "version_files": [
       {

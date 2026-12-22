@@ -1,6 +1,6 @@
 # Plan: autonomous sprints
 
-**Status:** APPROVED. The sprint-lessons sprint later replaced task areas with chains of dependencies; `docs/sprint-plans/sprint-lessons/sprint.md` holds the reason.
+**Status:** APPROVED. The sprint-lessons sprint later replaced task areas with chains of dependencies; `docs/sprint-plans/1029-sprint-lessons/sprint.md` holds the reason.
 **Created:** 2026-12-03
 
 ## 1. Intent

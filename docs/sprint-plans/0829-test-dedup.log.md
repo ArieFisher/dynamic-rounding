@@ -1,7 +1,7 @@
 # Sprint Stack Run Log: Trim the extension tests without weakening them
 
-Plan: docs/sprint-plans/test-dedup.md
-JSON: docs/sprint-plans/test-dedup.json
+Plan: docs/sprint-plans/0829-test-dedup.md
+JSON: docs/sprint-plans/0829-test-dedup.json
 Base branch: main
 
 ## Run 1 — 2026-11-27 16:37 to 20:00 (EST)

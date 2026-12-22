@@ -5,8 +5,11 @@
  * format. A session running the sprint-plan skill writes this format, and
  * the skill points here.
  *
- * A sprint folder, docs/sprint-plans/<slug>/ with a kebab-case slug, holds
- * exactly these files:
+ * A sprint folder is docs/sprint-plans/<slug>/ with a kebab-case slug. The
+ * slug starts with the number of the pull request that adds the folder,
+ * padded with zeros to four digits, as in `0945-capture-submit-rest`, so the
+ * folders sort in the order their plans opened. The folder holds exactly
+ * these files:
  *
  *   sprint.md       Front matter `plan_version: <integer>`. A body holding a
  *                   `## Simplicity` section, which AGENTS.md requires of every
@@ -51,9 +54,11 @@
  * retrospective session's branch is `docs/<slug>-sprint-log`.
  *
  * Usage:
- *   sprint-plan.js --range BASE HEAD
+ *   sprint-plan.js --range BASE HEAD [PULL]
  *     Checks every sprint folder that HEAD changes since its merge base with
- *     BASE. A sprint folder HEAD removes is not checked.
+ *     BASE. A sprint folder HEAD removes is not checked. With PULL, the pull
+ *     request's number, also checks that the name of each folder HEAD adds
+ *     starts with it.
  *   sprint-plan.js --branch NAME BASE
  *     The plan version check: when NAME is a task branch of a sprint folder
  *     at BASE, checks that the task file at BASE carries the plan_version
@@ -437,10 +442,10 @@ function checkBranch(name, base) {
 
 function main(argv) {
   if (argv.length === 3 && argv[0] === '--branch') return checkBranch(argv[1], argv[2]);
-  if (argv.length !== 3 || argv[0] !== '--range') {
-    throw new CannotRun('usage: sprint-plan.js --range BASE HEAD | --branch NAME BASE');
+  const [mode, , head, pull] = argv;
+  if (argv.length < 3 || argv.length > 4 || mode !== '--range' || (pull !== undefined && !INTEGER.test(pull))) {
+    throw new CannotRun('usage: sprint-plan.js --range BASE HEAD [PULL] | --branch NAME BASE');
   }
-  const head = argv[2];
   const base = git(['merge-base', argv[1], head]).trim();
   const slugs = new Set();
   for (const p of gitPaths(['diff', '--name-only', '--no-renames', base, head, '--', ROOT])) {
@@ -453,7 +458,10 @@ function main(argv) {
   for (const slug of slugs) {
     const headFiles = readFolder(head, slug);
     if (!headFiles) continue;
-    const errors = checkSprint(headFiles, readFolder(base, slug), prefixes);
+    const baseFiles = readFolder(base, slug);
+    const errors = checkSprint(headFiles, baseFiles, prefixes);
+    const number = pull && `${pull.padStart(4, '0')}-`;
+    if (number && !baseFiles && !slug.startsWith(number)) errors.push(`the folder name does not start with this pull request's number: ${number}`);
     if (!ID.test(slug)) errors.push('the folder name is not a kebab-case slug');
     for (const error of errors) console.error(`${ROOT}${slug}/ ${error}`);
     failed = failed || errors.length > 0;

@@ -2,7 +2,7 @@
   "title": "One fake page for the pillbox tests, and the sidebar's test gaps",
   "base_branch": "main",
   "created": "2026-12-01",
-  "source_markdown": "docs/sprint-plans/test-setup-and-sidebar-gaps.md",
+  "source_markdown": "docs/sprint-plans/0869-test-setup-and-sidebar-gaps.md",
   "repo_conventions": {
     "version_files": [
       {

@@ -24,6 +24,7 @@ jobs:
       BASE_SHA: ${{ github.event.pull_request.base.sha }}
       HEAD_SHA: ${{ github.event.pull_request.head.sha }}
       HEAD_REF: ${{ github.event.pull_request.head.ref }}
+      PULL_NUMBER: ${{ github.event.pull_request.number }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -87,7 +88,7 @@ jobs:
 
       - name: Validate sprint folders changed by this pull request
         if: github.event_name == 'pull_request'
-        run: node scripts/sprint-plan.js --range "$BASE_SHA" "$HEAD_SHA"
+        run: node scripts/sprint-plan.js --range "$BASE_SHA" "$HEAD_SHA" "$PULL_NUMBER"
 
       - name: Check that a task branch matches the plan version on main
         if: github.event_name == 'pull_request'

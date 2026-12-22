@@ -441,7 +441,7 @@ function redactionStringsOf(value) {
 //
 // The record comes from the dataset read and the metrics build the redraw read
 // uses, under the subject's own table settings. The task file
-// docs/sprint-plans/issue-sweep/tasks/capture-lens-metrics.md holds the
+// docs/sprint-plans/1080-issue-sweep/tasks/capture-lens-metrics.md holds the
 // requirement.
 (function captureHoldsTheSubjectsMetricsRecord() {
   const rows = [['Tami', '4,236,000'], ['Ravi', '983,321'], ['Ada', '52,480']];

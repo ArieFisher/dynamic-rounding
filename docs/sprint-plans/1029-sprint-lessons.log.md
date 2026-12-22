@@ -2,7 +2,7 @@
 
 Historical record. The product manager watched the sprint run on 2026-12-10. Times are UTC.
 
-Plan: [docs/sprint-plans/sprint-lessons/sprint.md](sprint-lessons/sprint.md), plan version 1 in [#1029](https://github.com/ArieFisher/dynamic-rounding/pull/1029), plan version 2 in [#1034](https://github.com/ArieFisher/dynamic-rounding/pull/1034).
+Plan: [docs/sprint-plans/1029-sprint-lessons/sprint.md](1029-sprint-lessons/sprint.md), plan version 1 in [#1029](https://github.com/ArieFisher/dynamic-rounding/pull/1029), plan version 2 in [#1034](https://github.com/ArieFisher/dynamic-rounding/pull/1034).
 
 ## Timeline
 

@@ -4,7 +4,7 @@
  * Measures which planted bugs each assertion of the extension suite catches,
  * sorts the assertions by what they catch, and proves that a branch that
  * changes test pieces leaves every caught planted bug caught.
- * docs/sprint-plans/test-dedup.md, section 3, holds the original design. The
+ * docs/sprint-plans/0829-test-dedup.md, section 3, holds the original design. The
  * comment above prove holds the reason prove departs from it.
  * Node standard library only.
  */

@@ -11,7 +11,7 @@ When a table first becomes active since it registered, the content script runs t
 
 The redraw read the sidebar sends on activation answers the starting lens, so the lens control shows it on a table that is off. The first simplification rounds at it. A press makes one settings write, the on/off value, and sends one settings notice.
 
-The lens choice runs once per registry entry: a second activation, a toggle off and on, and a change to the table's data keep the lens the table holds; a sidebar apply replaces the lens as it does today; a table that registers fresh runs the lens choice again when it next becomes active. `docs/sprint-plans/lens-metrics-foundation/sprint.md` holds the rule, its edge cases, and the worked datasets.
+The lens choice runs once per registry entry: a second activation, a toggle off and on, and a change to the table's data keep the lens the table holds; a sidebar apply replaces the lens as it does today; a table that registers fresh runs the lens choice again when it next becomes active. `docs/sprint-plans/1048-lens-metrics-foundation/sprint.md` holds the rule, its edge cases, and the worked datasets.
 
 ## Acceptance tests
 

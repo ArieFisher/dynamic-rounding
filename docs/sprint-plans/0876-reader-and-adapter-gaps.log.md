@@ -1,7 +1,7 @@
 # Sprint Stack Run Log: The test gaps in the date reader, the table adapters, and the identifier reader
 
-Plan: docs/sprint-plans/reader-and-adapter-gaps.md
-JSON: docs/sprint-plans/reader-and-adapter-gaps.json
+Plan: docs/sprint-plans/0876-reader-and-adapter-gaps.md
+JSON: docs/sprint-plans/0876-reader-and-adapter-gaps.json
 Base branch: main
 
 ## Run 1 — 2026-12-01 to 2026-12-02

@@ -181,11 +181,11 @@ flowchart TD
 
 ```mermaid
 flowchart TD
-  t_delimited_extension["<a style='text-decoration:underline' href='https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/new-table-shapes/tasks/delimited-extension.md'>delimited-extension</a><br/>merged · #1192"]
-  t_delimited_format["<a style='text-decoration:underline' href='https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/new-table-shapes/tasks/delimited-format.md'>delimited-format</a><br/>merged · #1189"]
-  t_delimited_plugin["<a style='text-decoration:underline' href='https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/new-table-shapes/tasks/delimited-plugin.md'>delimited-plugin</a><br/>merged · #1196"]
-  t_label_value_column["<a style='text-decoration:underline' href='https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/new-table-shapes/tasks/label-value-column.md'>label-value-column</a><br/>merged · #1191"]
-  t_stacked_table["<a style='text-decoration:underline' href='https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/new-table-shapes/tasks/stacked-table.md'>stacked-table</a><br/>merged · #1190"]
+  t_delimited_extension["<a style='text-decoration:underline' href='https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/1186-new-table-shapes/tasks/delimited-extension.md'>delimited-extension</a><br/>merged · #1192"]
+  t_delimited_format["<a style='text-decoration:underline' href='https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/1186-new-table-shapes/tasks/delimited-format.md'>delimited-format</a><br/>merged · #1189"]
+  t_delimited_plugin["<a style='text-decoration:underline' href='https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/1186-new-table-shapes/tasks/delimited-plugin.md'>delimited-plugin</a><br/>merged · #1196"]
+  t_label_value_column["<a style='text-decoration:underline' href='https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/1186-new-table-shapes/tasks/label-value-column.md'>label-value-column</a><br/>merged · #1191"]
+  t_stacked_table["<a style='text-decoration:underline' href='https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/1186-new-table-shapes/tasks/stacked-table.md'>stacked-table</a><br/>merged · #1190"]
   t_label_value_column --> t_delimited_extension
   t_delimited_extension --> t_delimited_plugin
   t_delimited_format --> t_label_value_column

@@ -7,7 +7,7 @@
  * temporary folder, each with one small product file and a suite of a few
  * assertions that writes the record to TEST_RECORD_PATH, plus the suite
  * file. They run the three modes on them and compare each result with an
- * answer worked out by hand from docs/sprint-plans/test-dedup.md, section 3.
+ * answer worked out by hand from docs/sprint-plans/0829-test-dedup.md, section 3.
  * A last case runs the extension suite with and without a record path.
  *
  * Run with no arguments; exits 0 when every case passes and 1 when any case

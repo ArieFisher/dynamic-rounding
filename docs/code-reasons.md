@@ -769,7 +769,7 @@ Copyright (c) 2026 Arie Fisher | SPDX-License-Identifier: MIT
 The sprint controller reads the active sprint's state from git and GitHub
 and acts on it. It holds no model and stores no state: each pass reads the
 whole state again, so a pass that GitHub drops from its queue loses nothing.
-docs/sprint-plans/autonomous-sprints.md holds the design; sprint-plan.js
+docs/sprint-plans/0929-autonomous-sprints.md holds the design; sprint-plan.js
 defines the sprint folder format and the branch names.
 
 State, derived on each pass:
@@ -949,7 +949,7 @@ effort values.
 Pointed to from: `docs/vocabulary.md`.
 
 ~~~text
-The guardrail table in `docs/sprint-plans/autonomous-sprints.md` holds the
+The guardrail table in `docs/sprint-plans/0929-autonomous-sprints.md` holds the
 reason for each value but tries, resumes, and stalled. TURN_CAP holds the
 turn cap, and the session workflow the session wall time.
 tries, 2: a task whose two sessions at one plan version leave it unmerged
@@ -1008,8 +1008,11 @@ Parser and validator for sprint folders, and the one definition of their
 format. A session running the sprint-plan skill writes this format, and
 the skill points here.
 
-A sprint folder, docs/sprint-plans/<slug>/ with a kebab-case slug, holds
-exactly these files:
+A sprint folder is docs/sprint-plans/<slug>/ with a kebab-case slug. The
+slug starts with the number of the pull request that adds the folder,
+padded with zeros to four digits, as in `0945-capture-submit-rest`, so the
+folders sort in the order their plans opened. The folder holds exactly
+these files:
 
   sprint.md       Front matter `plan_version: <integer>`. A body holding a
                   `## Simplicity` section, which AGENTS.md requires of every
@@ -1054,9 +1057,11 @@ with the task's own plan_version. A replan's branch is
 retrospective session's branch is `docs/<slug>-sprint-log`.
 
 Usage:
-  sprint-plan.js --range BASE HEAD
+  sprint-plan.js --range BASE HEAD [PULL]
     Checks every sprint folder that HEAD changes since its merge base with
-    BASE. A sprint folder HEAD removes is not checked.
+    BASE. A sprint folder HEAD removes is not checked. With PULL, the pull
+    request's number, also checks that the name of each folder HEAD adds
+    starts with it.
   sprint-plan.js --branch NAME BASE
     The plan version check: when NAME is a task branch of a sprint folder
     at BASE, checks that the task file at BASE carries the plan_version

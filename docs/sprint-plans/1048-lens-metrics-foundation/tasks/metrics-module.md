@@ -6,7 +6,7 @@ plan_version: 1
 
 ## Goal
 
-The extension's number library holds one module of pure functions that turn a list of pairs, each an original value beside its simplified value, into the three lens metrics, and one pure function that holds the lens choice rule. The module reads no page, no settings, no bus, and no rounding function: which values join the list, and how each was simplified, is the caller's input. `docs/sprint-plans/lens-metrics-foundation/sprint.md` holds the definitions, the rule, and its edge cases.
+The extension's number library holds one module of pure functions that turn a list of pairs, each an original value beside its simplified value, into the three lens metrics, and one pure function that holds the lens choice rule. The module reads no page, no settings, no bus, and no rounding function: which values join the list, and how each was simplified, is the caller's input. `docs/sprint-plans/1048-lens-metrics-foundation/sprint.md` holds the definitions, the rule, and its edge cases.
 
 - Rounding error: the sum of each pair's absolute difference over the sum of the absolute originals, as a share; none when that sum is 0.
 - Distinct values: the count of different values in a list, by numeric value, for the originals and for the simplified values.

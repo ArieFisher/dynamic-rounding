@@ -16,7 +16,7 @@ Once this sprint merges, in the Chrome extension:
 
 ## Out of this sprint
 
-- The capture carrying the lens metrics. The October plan in `docs/sprint-plans/lens-metrics.md` held it; a later change adds it once the figures exist.
+- The capture carrying the lens metrics. The October plan in `docs/sprint-plans/0559-lens-metrics.md` held it; a later change adds it once the figures exist.
 - A Sheets or Python copy of the metrics module or the lens choice. Both platforms keep -0.5 as their default offset. The product manager scoped this sprint to the extension.
 - The plugin. It reads the extension's settings contract, so it keeps the shipped -0.5 lens and shows no figures. The lens choice runs in the content script, which the plugin does not load.
 - Crowding, in any display.
@@ -26,7 +26,7 @@ Once this sprint merges, in the Chrome extension:
 
 The product manager's choices on 2026-12-11:
 
-- **This sprint replaces the October plan.** `docs/sprint-plans/lens-metrics.md` was approved on 2026-10-19 and never built, and its account of the code no longer holds: the lens preview's samples now arrive on the redraw read, not on a request of their own. It gains a status marker pointing here.
+- **This sprint replaces the October plan.** `docs/sprint-plans/0559-lens-metrics.md` was approved on 2026-10-19 and never built, and its account of the code no longer holds: the lens preview's samples now arrive on the redraw read, not on a request of their own. It gains a status marker pointing here.
 - **The lens choice runs once per registry entry, when the table first becomes active, and its result is the table's starting lens.** A right-click, a first table pillbox press, and a shape change that registers the table fresh each make a table active. It runs on the dataset and the max magnitude the table holds at that moment. The sidebar binds only the active table, so the lens choice has run before any sidebar apply reaches the table, and an apply replaces the lens as it does today. A table that registers fresh runs the lens choice again when it next becomes active. Rejected: running it at the first simplification, which leaves a sidebar opened on a table that is off showing -0.5 until the press; and running it again on every change to the data, which can move the lens while the user reads the table.
 - **The lens choice sends no settings notice.** The starting lens is the table's default, not a change to it, so a press still makes one settings write and sends one settings notice.
 - **The application model holds the lens metrics of the active table alone.** A table that is not active holds no figures.
@@ -127,11 +127,11 @@ The final sprint dashboard, rebuilt in the form the sprint controller writes sin
 
 ```mermaid
 flowchart TD
-  t_lens_choice["<a style='text-decoration:underline' href='https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/lens-metrics-foundation/tasks/lens-choice.md'>lens-choice</a><br/>merged · #1064"]
-  t_metrics_in_model["<a style='text-decoration:underline' href='https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/lens-metrics-foundation/tasks/metrics-in-model.md'>metrics-in-model</a><br/>merged · #1060"]
-  t_metrics_module["<a style='text-decoration:underline' href='https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/lens-metrics-foundation/tasks/metrics-module.md'>metrics-module</a><br/>merged · #1051"]
-  t_metrics_redraw["<a style='text-decoration:underline' href='https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/lens-metrics-foundation/tasks/metrics-redraw.md'>metrics-redraw</a><br/>merged · #1062"]
-  t_metrics_widget["<a style='text-decoration:underline' href='https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/lens-metrics-foundation/tasks/metrics-widget.md'>metrics-widget</a><br/>merged · #1052"]
+  t_lens_choice["<a style='text-decoration:underline' href='https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/1048-lens-metrics-foundation/tasks/lens-choice.md'>lens-choice</a><br/>merged · #1064"]
+  t_metrics_in_model["<a style='text-decoration:underline' href='https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/1048-lens-metrics-foundation/tasks/metrics-in-model.md'>metrics-in-model</a><br/>merged · #1060"]
+  t_metrics_module["<a style='text-decoration:underline' href='https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/1048-lens-metrics-foundation/tasks/metrics-module.md'>metrics-module</a><br/>merged · #1051"]
+  t_metrics_redraw["<a style='text-decoration:underline' href='https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/1048-lens-metrics-foundation/tasks/metrics-redraw.md'>metrics-redraw</a><br/>merged · #1062"]
+  t_metrics_widget["<a style='text-decoration:underline' href='https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/1048-lens-metrics-foundation/tasks/metrics-widget.md'>metrics-widget</a><br/>merged · #1052"]
   t_metrics_redraw --> t_lens_choice
   t_metrics_module --> t_metrics_in_model
   t_metrics_in_model --> t_metrics_redraw
