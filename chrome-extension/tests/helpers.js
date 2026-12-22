@@ -111,6 +111,48 @@ function simplifyColumn(texts, settingsPatch, cellInputs) {
     .map(({ classifiedCell, patches }) => applyPatches(classifiedCell.text, patches));
 }
 
+// A delimited text after the reader, the classification ladder, and the
+// table step, with each field's patches moved to its place in the whole text.
+function simplifyDelimitedText(text, settings) {
+  const read = readDelimitedText(text);
+  const cells = [];
+  read.rows.forEach((row, rowIndex) => row.forEach((field, columnIndex) => {
+    const fieldText = text.slice(field.start, field.end);
+    const classification = classifyCell({ text: fieldText, rowIndex, columnIndex, ranges: null }, settings);
+    cells.push({
+      text: fieldText, rowIndex, columnIndex, classification,
+      delimited: { delimiter: read.delimiter, isQuoted: field.isQuoted },
+    });
+  }));
+  const patches = tablePatches(cells, settings).patchedCells.flatMap(
+    ({ classifiedCell, patches: cellPatches }) => {
+      const field = read.rows[classifiedCell.rowIndex][classifiedCell.columnIndex];
+      return cellPatches.map((patch) => ({ ...patch, index: patch.index + field.start }));
+    });
+  return applyPatches(text, patches);
+}
+
+// The starting column of each field of each row of a TSV text, with tabs
+// expanded at tabWidth.
+function tsvColumnStarts(text, tabWidth) {
+  const read = readDelimitedText(text, '\t');
+  return read.rows.map((row) => {
+    let column = 0;
+    return row.map((field, index) => {
+      const start = column;
+      const fieldText = text.slice(field.start, field.end);
+      const rendered = field.isQuoted ? '"' + fieldText + '"' : fieldText;
+      for (const character of rendered) {
+        if (character === '\t') column = (Math.floor(column / tabWidth) + 1) * tabWidth;
+        else if (character === '\n') column = 0;
+        else column++;
+      }
+      if (index < row.length - 1) column = (Math.floor(column / tabWidth) + 1) * tabWidth;
+      return start;
+    });
+  });
+}
+
 // A mock cell's one text piece, the way a page element holds its text: a
 // text node child whose value reads and writes the cell's text. The placement
 // step reads a native cell's text pieces, so a mock cell with no text node

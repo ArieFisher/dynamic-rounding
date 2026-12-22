@@ -1784,19 +1784,22 @@ function classifyCell(input, options) {
  *   2. The max magnitude is the one the caller passes, or else the largest
  *      order of magnitude among the number stretches; the step counts no
  *      date or time.
- *   3. Each cell's numbers, dates, and times round and become patches.
+ *   3. Each cell's numbers, dates, and times round and become patches, and
+ *      the patches of delimited text are fitted to its delimiter
+ *      (fitDelimitedPatches in delimited.js).
  *
- * Core layer: reads no page and calls no Chrome. It depends only on
- * the bare names of the core folder's number files, loaded ahead of this
- * file.
+ * Core layer: reads no page and calls no Chrome. It depends only on the bare
+ * names of the core folder's number files loaded ahead of this file and on
+ * fitDelimitedPatches in delimited.js, loaded after it.
  *
  * The step reads one classified cell per cell. A classified cell is any
  * object carrying:
  *   text            the classified text
  *   classification  the ladder's classification (classifyCell)
  *   columnIndex     the cell's grid column
- * The step copies every other field through untouched, so a caller can carry
- * its own per-cell data beside them.
+ * A cell from delimited text also carries rowIndex and
+ * delimited: { delimiter, isQuoted }. The step copies every other field
+ * through untouched, so a caller can carry its own per-cell data beside them.
  */
 
 // True when a classification holds an ambiguous date stretch, which only the
@@ -1906,7 +1909,7 @@ function tablePatches(classifiedCells, settings, passedMaxMag) {
   const maxMag = datasetMaxMagnitude(resolved, passedMaxMag);
   const patchedCells = resolved.map((classifiedCell) =>
     ({ classifiedCell, patches: classifiedCellPatches(classifiedCell, maxMag, settings) }));
-  return { maxMag, patchedCells };
+  return { maxMag, patchedCells: fitDelimitedPatches(patchedCells, settings) };
 }
 
 // Apply patches to a text, last patch first, so the positions of the earlier
@@ -1925,9 +1928,10 @@ function applyPatches(text, patches) {
 
 /**
  * Delimited text: rows of fields, one row to a line, with one delimiter, a
- * comma or a tab, between fields. This file divides a text into fields and
- * reads nothing inside one: the caller lists the fields as cells for the
- * classification ladder.
+ * comma or a tab, between fields. This file divides a text into fields, reads
+ * nothing inside one: the caller lists the fields as cells for the
+ * classification ladder, and fitDelimitedPatches fits the table step's patches
+ * to the delimiter.
  *
  * Every read runs in time linear in the text's length and stops at the first
  * uneven row, so a caller can try any text.
@@ -2005,6 +2009,114 @@ function closingQuote(text, open, delimiter) {
 function isFieldEnd(text, position, delimiter) {
   return position >= text.length || text[position] === delimiter || text[position] === '\n'
     || (text[position] === '\r' && text[position + 1] === '\n');
+}
+
+/**
+ * The table step's patches with the delimited-text rules applied. A cell
+ * without a delimited field keeps its patches unchanged. A delimited cell
+ * carries { delimiter, isQuoted } and its rowIndex; tabWidth comes from the
+ * settings, or 8 when settings holds none.
+ */
+function fitDelimitedPatches(patchedCells, settings) {
+  if (!patchedCells.some(({ classifiedCell }) => classifiedCell.delimited)) return patchedCells;
+  const tabWidth = settings && Number.isFinite(settings.tabWidth) && settings.tabWidth > 0
+    ? settings.tabWidth : 8;
+  const fittedCells = patchedCells.slice();
+  const tsvRows = new Map();
+  patchedCells.forEach((cell, index) => {
+    const delimited = cell.classifiedCell.delimited;
+    if (!delimited) return;
+    if (delimited.delimiter === ',') {
+      fittedCells[index] = fitCsvCell(cell);
+    } else if (delimited.delimiter === '\t') {
+      const rowIndex = cell.classifiedCell.rowIndex;
+      if (!tsvRows.has(rowIndex)) tsvRows.set(rowIndex, []);
+      tsvRows.get(rowIndex).push(index);
+    }
+  });
+  for (const indices of tsvRows.values()) {
+    indices.sort((a, b) => patchedCells[a].classifiedCell.columnIndex
+      - patchedCells[b].classifiedCell.columnIndex);
+    fitTsvRow(indices, patchedCells, fittedCells, tabWidth);
+  }
+  return fittedCells;
+}
+
+// CSV: an unquoted number takes no group marks; a quoted field keeps them.
+function fitCsvCell({ classifiedCell, patches }) {
+  if (classifiedCell.delimited.isQuoted) return { classifiedCell, patches };
+  return { classifiedCell, patches: withoutNumberGroupMarks(classifiedCell, patches) };
+}
+
+function withoutNumberGroupMarks(classifiedCell, patches) {
+  return patches.map((patch) => (isNumberPatch(classifiedCell, patch)
+    ? { ...patch, newNum: withoutGroupMarks(patch.newNum) } : patch));
+}
+
+function isNumberPatch(classifiedCell, patch) {
+  return classifiedCell.classification.stretches.some((stretch) =>
+    stretch.kind === 'number' && stretch.start === patch.index
+      && stretch.end === patch.index + patch.numStr.length);
+}
+
+function withoutGroupMarks(text) {
+  const group = numberFormat().group;
+  return text.split(group).join('');
+}
+
+// TSV: a shorter field gains spaces to keep its original length, and a longer
+// field drops group marks when they would move the next column. The last
+// field of a row takes no spaces because no column follows it.
+function fitTsvRow(indices, patchedCells, fittedCells, tabWidth) {
+  let column = 0;
+  indices.forEach((index, position) => {
+    const { classifiedCell, patches } = patchedCells[index];
+    const { text } = classifiedCell;
+    const quoted = classifiedCell.delimited.isQuoted;
+    const isLast = position === indices.length - 1;
+    if (patches.length === 0) {
+      column = advanceAfterField(column, text, quoted, isLast, tabWidth);
+      return;
+    }
+    let fitted = patches;
+    let written = applyPatches(text, patches);
+    if (!isLast && written.length > text.length
+      && advanceAfterField(column, written, quoted, false, tabWidth)
+        !== advanceAfterField(column, text, quoted, false, tabWidth)) {
+      fitted = withoutNumberGroupMarks(classifiedCell, patches);
+      written = applyPatches(text, fitted);
+    }
+    if (!isLast && written.length < text.length) {
+      const padding = text.length - written.length;
+      written += ' '.repeat(padding);
+      fitted = fitted.concat({ index: text.length, numStr: '', newNum: ' '.repeat(padding) });
+    }
+    fittedCells[index] = { classifiedCell, patches: fitted };
+    column = advanceAfterField(column, written, quoted, isLast, tabWidth);
+  });
+}
+
+// The column after a field, with its quotes, its own tabs, and the delimiter
+// tab that follows it when a column follows.
+function advanceAfterField(column, text, quoted, isLast, tabWidth) {
+  const at = advanceColumns(column, quoted ? '"' + text + '"' : text, tabWidth);
+  return isLast ? at : nextTabStop(at, tabWidth);
+}
+
+// One column per character, except a tab advances to the next tab stop and a
+// line break starts again at column 0.
+function advanceColumns(column, text, tabWidth) {
+  let at = column;
+  for (const character of text) {
+    if (character === '\t') at = nextTabStop(at, tabWidth);
+    else if (character === '\n') at = 0;
+    else at++;
+  }
+  return at;
+}
+
+function nextTabStop(column, tabWidth) {
+  return (Math.floor(column / tabWidth) + 1) * tabWidth;
 }
 
 // ---- js/src/entry.js ----

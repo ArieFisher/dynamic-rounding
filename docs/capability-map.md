@@ -8,7 +8,7 @@ What DynamicRounding does, grouped by kind, and how each platform does it. The [
 | --- | --- | --- | --- | --- | --- | --- |
 | Core | Settings contract | Setting names and default values | shared | shared | own, fixed | own |
 | | Classification ladder | One cell at a time: number shapes, format and group marks, identifier shapes, dates, month-days, and times | shared | shared | shared | own, pandas module only: a whole string read as one number ⚑ |
-| | Table step | The whole table at once: the column post-pass for ambiguous dates, the max magnitude, and each cell's patches | shared | shared | shared; under the fixed settings the column post-pass reads no date | own, max magnitude only ⚑ |
+| | Table step | The whole table at once: the column post-pass for ambiguous dates, the max magnitude, and each cell's patches, fitted to the delimiter for delimited text | shared | shared | shared; under the fixed settings the column post-pass reads no date | own, max magnitude only ⚑ |
 | | Simplify numbers | Round a plain number against its order of magnitude | shared | shared | shared | own ⚑ |
 | | Simplify dates and times | Drop the parts of a date finer than the granularity, e.g. day to year, and round a time to the nearest minute or hour | shared ⚑ | shared ⚑ | shared, off under the fixed settings ⚑ | — ⚑ |
 | Output format | Write-back | Turn a rounded value back into text: US group marks, trailing zeros trimmed, currency padding, the characters around the digits left as written | shared ⚑ | shared ⚑ | shared ⚑ | — (returns numbers) |
@@ -92,3 +92,7 @@ A number goes in and a number comes out, so the platform formats it. Text goes i
 | `"today I ate 1,234 hotdogs"` | `"today I ate 1,000 hotdogs"` |
 
 The write-back applies one style to every number. It always adds US group marks, so "1234" gains a comma it never had, and it trims trailing zeros, except that a currency amount that keeps a fraction shows at least two decimals (currency padding).
+
+### Fitting patches to delimited text
+
+After the table step builds each cell's patches, it fits them to the delimiter for a cell from delimited text. In CSV, an unquoted field's numbers take no group marks, a quoted field keeps them, and no spaces are added. In TSV, a shorter value gains spaces at its end to keep the field at its original length, and a longer value drops group marks when they would move the next column. A value with no room even without group marks moves the next column, and the last field of a row takes no added spaces. It reads the tab width from the settings, and uses 8 when the settings hold none.
