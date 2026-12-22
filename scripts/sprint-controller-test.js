@@ -1602,6 +1602,7 @@ function workflowInputs(file) {
     commitOn('no-sprint', 'main', []);
     commitOn('plan-pull', 'main', ['four'], 'plan: four (#5)');
     process.chdir(dir);
+    console.log = () => {};
     console.error = () => {};
     const NEW_SPRINT_CASES = [
       ['new sprint while one is active: fails', 'add-two', [], 1],
@@ -1627,58 +1628,41 @@ function workflowInputs(file) {
     // ## Open sprint log pull requests moved toward their merge
     // Each row: the sprints whose dashboards hold the sprint-complete label,
     // the pull request's fields that differ from an up-to-date sprint log the
-    // sprint App opened, with auto-merge on, and the pull request calls one
-    // pass writes. plan-pull is checked out, so sprints one and four are on
-    // HEAD, and a pass halts while both are active.
+    // sprint App opened, with auto-merge on, the method GitHub rejects or
+    // null, the calls one pass writes, and its exit code. plan-pull is checked
+    // out, so sprints one and four are on HEAD, and a pass halts while both
+    // are active.
     const LOG = 'docs/one-sprint-log';
     const BEHIND = { mergeable_state: 'behind' };
-    const UPDATED = ['PUT pulls/1/update-branch'];
+    const UPDATE = 'PUT pulls/1/update-branch';
+    const BOTH = ['one', 'four'];
     const LOG_CASES = [
-      ['no active sprint, behind main with auto-merge on: branch updated', ['one', 'four'], BEHIND, UPDATED],
-      ['halted pass, behind main with auto-merge on: branch updated', [], BEHIND, UPDATED],
-      ['up to date with auto-merge on: nothing written', ['one', 'four'], {}, []],
-      ['able to merge with auto-merge off: merged', ['one', 'four'], { mergeable_state: 'clean', auto_merge: null }, ['PUT pulls/1/merge']],
-      ['behind main with a failed check: nothing written', ['one', 'four'], { ...BEHIND, conclusion: 'failure' }, []],
-      ['behind main, draft: nothing written', ['one', 'four'], { ...BEHIND, draft: true }, []],
-      ['behind main, opened by a person: nothing written', ['one', 'four'], { ...BEHIND, user: { login: 'person' } }, []],
-      ['behind main, from a fork: nothing written', ['one', 'four'], { ...BEHIND, head: head(LOG, 'outsider/r') }, []],
-      ['behind main, on another branch: nothing written', ['one', 'four'], { ...BEHIND, head: head('docs/other', 'o/r') }, []],
+      ['no active sprint, behind main with auto-merge on: branch updated', BOTH, BEHIND, null, [UPDATE], 0],
+      ['no active sprint, update rejected: exit 2', BOTH, BEHIND, 'put', [], 2],
+      ['halted pass, behind main with auto-merge on: branch updated', [], BEHIND, null, ['POST issues', 'POST issues/9/comments', UPDATE], 0],
+      ['halted pass, halt rejected: branch updated, exit 2', [], BEHIND, 'post', [UPDATE], 2],
+      ['up to date with auto-merge on: nothing written', BOTH, {}, null, [], 0],
+      ['up to date with auto-merge off: auto-merge turned on', BOTH, { auto_merge: null }, null, ['POST graphql'], 0],
+      ['able to merge with auto-merge off: merged', BOTH, { mergeable_state: 'clean', auto_merge: null }, null, ['PUT pulls/1/merge'], 0],
+      ['behind main with a failed check: nothing written', BOTH, { ...BEHIND, conclusion: 'failure' }, null, [], 0],
+      ['behind main, draft: nothing written', BOTH, { ...BEHIND, draft: true }, null, [], 0],
+      ['behind main, opened by a person: nothing written', BOTH, { ...BEHIND, user: { login: 'person' } }, null, [], 0],
+      ['behind main, from a fork: nothing written', BOTH, { ...BEHIND, head: head(LOG, 'outsider/r') }, null, [], 0],
+      ['behind main, on another branch: nothing written', BOTH, { ...BEHIND, head: head('docs/other', 'o/r') }, null, [], 0],
     ];
     git('checkout', '-q', 'plan-pull');
-    const logGitHub = (completed, { conclusion = 'success', ...fields }) => {
-      const logPull = { number: 1, node_id: 'N1', user: { login: 'sprints[bot]' }, draft: false, auto_merge: {}, mergeable_state: 'blocked', created_at: '2026-12-04T00:00:00Z', head: head(LOG, 'o/r'), ...fields };
-      return fakeGitHub({
+    for (const [name, completed, { conclusion = 'success', ...fields }, rejected, writes, code] of LOG_CASES) {
+      const logPull = { number: 1, node_id: 'N1', user: { login: 'sprints[bot]' }, draft: false, auto_merge: {}, mergeable_state: 'blocked', head: head(LOG, 'o/r'), ...fields };
+      const passGh = fakeGitHub({
         [issues]: completed.map((slug) => ({ title: `Sprint: ${slug}`, closed_at: null })),
         issues: { number: 9 },
         'pulls?state=open&per_page=100&page=1': [logPull],
         'pulls/1': logPull,
         [`commits/${logPull.head.sha}/check-runs?per_page=100&page=1`]: { check_runs: [{ conclusion }] },
       });
-    };
-    for (const [name, completed, fields, expected] of LOG_CASES) {
-      const passGh = logGitHub(completed, fields);
-      console.log = () => {};
-      await pass(passGh, 'sprints');
-      console.log = log;
-      expectEqual(`sprint log pull request, ${name}`, passGh.calls.filter(([m, p]) => m !== 'GET' && p.startsWith('pulls/')).map(([m, p]) => `${m} ${p}`), expected);
-    }
-    // ## Exit code of a pass
-    // Each row: the sprints whose dashboards hold the sprint-complete label,
-    // the call GitHub rejects or null, whether the pass opens a halted sprint
-    // dashboard, and its exit code. One sprint log pull request is behind main.
-    const EXIT_CASES = [
-      ['no active sprint, nothing rejected: 0', ['one', 'four'], null, false, 0],
-      ['no active sprint, sprint log update rejected: 2', ['one', 'four'], 'put', false, 2],
-      ['two active sprints, nothing rejected: halted, 0', [], null, true, 0],
-      ['two active sprints, halt rejected: 2', [], 'post', false, 2],
-    ];
-    for (const [name, completed, rejected, halted, expected] of EXIT_CASES) {
-      const passGh = logGitHub(completed, BEHIND);
       if (rejected) passGh[rejected] = async () => { throw new Error('rejected'); };
-      console.log = () => {};
-      const code = await pass(passGh, 'sprints');
-      console.log = log;
-      expectEqual(`controller pass, ${name}`, [passGh.calls.some(([m, p]) => m === 'POST' && p === 'issues'), code], [halted, expected]);
+      const got = await pass(passGh, 'sprints');
+      expectEqual(`sprint log pull request, ${name}`, [passGh.calls.filter(([m]) => m !== 'GET').map(([m, p]) => `${m} ${p}`), got], [writes, code]);
     }
     // ## No-change results posted
     // Each row: the sprint, the task, the plan version, the session's mode,
