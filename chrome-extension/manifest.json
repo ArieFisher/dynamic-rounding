@@ -37,6 +37,7 @@
         "lib/dr-simplify/placement.js",
         "core/ladder.js",
         "core/table.js",
+        "core/delimited.js",
         "lib/dr-capture/state.js",
         "lib/dr-capture/redact.js",
         "lib/dr-capture/index.js",
