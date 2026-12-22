@@ -2090,10 +2090,7 @@ function dqTwinSettings() {
       [{ tag: 'td', text: 'South' }, { tag: 'td', text: '7,314' }, { tag: 'td', text: '2,905' }, { tag: 'td', text: '12,345' }],
       [{ tag: 'td', text: 'East' }, { tag: 'td', text: '8,120' }, { tag: 'td', text: '44,190' }, { tag: 'td', text: '3,006' }],
     ]);
-    table._cells.forEach((cell) => {
-      cell.querySelectorAll = () => [];
-      cell.getBoundingClientRect = () => ({ top: 0, left: 0, width: 0, height: 0, bottom: 0, right: 0 });
-    });
+    stubPressCellReads(table);
     registerFingerprintedTable(table);
     DR_MODEL.setTableSettings(table,
       { enabled: false, offsetTop: -1, offsetOther: -1, rangeExpr: 'B2:D4' }, 'page');

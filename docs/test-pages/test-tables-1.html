@@ -6999,7 +6999,7 @@ TSLA,75,"248.09","18,606.75"
   </section>
 
   <section>
-    <h2>52. A sortable table whose header shows the sort direction as text</h2>
+    <h2>52. A sortable table whose header shows a sort mark</h2>
     <details class="tester-notes">
       <summary>Tester's notes</summary>
       <p>A four-column table of regions with three numeric columns. Each header
@@ -7027,10 +7027,10 @@ TSLA,75,"248.09","18,606.75"
     <table class="sortable-table">
       <thead>
         <tr>
-          <th><button type="button" data-column="0">Region</button></th>
-          <th><button type="button" data-column="1">Score</button></th>
-          <th><button type="button" data-column="2">Value</button></th>
-          <th><button type="button" data-column="3">Units</button></th>
+          <th><button type="button">Region</button></th>
+          <th><button type="button">Score</button></th>
+          <th><button type="button">Value</button></th>
+          <th><button type="button">Units</button></th>
         </tr>
       </thead>
       <tbody>
@@ -7045,26 +7045,35 @@ TSLA,75,"248.09","18,606.75"
         const headers = Array.from(table.querySelectorAll('thead button'));
         const labels = headers.map(function (button) { return button.textContent; });
         const body = table.querySelector('tbody');
-        headers.forEach(function (button, index) {
+
+        function sortKey(row, column) {
+          const cell = row.cells[column];
+          return cell.dataset.sort !== undefined ? Number(cell.dataset.sort) : cell.textContent;
+        }
+
+        function sortBy(column, descending) {
+          const rows = Array.from(body.rows);
+          rows.sort(function (a, b) {
+            const left = sortKey(a, column);
+            const right = sortKey(b, column);
+            if (left < right) return descending ? 1 : -1;
+            if (left > right) return descending ? -1 : 1;
+            return 0;
+          });
+          rows.forEach(function (row) { body.appendChild(row); });
+        }
+
+        function showSortMarks(activeColumn, descending) {
+          headers.forEach(function (button, column) {
+            button.textContent = labels[column] + (column === activeColumn ? (descending ? ' ▼' : ' ▲') : '');
+          });
+        }
+
+        headers.forEach(function (button, column) {
           button.addEventListener('click', function () {
-            const column = Number(button.dataset.column);
             const descending = button.dataset.direction !== 'descending';
-            const keyOf = function (row) {
-              const cell = row.cells[column];
-              return cell.dataset.sort !== undefined ? Number(cell.dataset.sort) : cell.textContent;
-            };
-            const rows = Array.from(body.rows);
-            rows.sort(function (a, b) {
-              const left = keyOf(a);
-              const right = keyOf(b);
-              if (left < right) return descending ? 1 : -1;
-              if (left > right) return descending ? -1 : 1;
-              return 0;
-            });
-            rows.forEach(function (row) { body.appendChild(row); });
-            headers.forEach(function (other, otherIndex) {
-              other.textContent = labels[otherIndex] + (otherIndex === index ? (descending ? ' ▼' : ' ▲') : '');
-            });
+            sortBy(column, descending);
+            showSortMarks(column, descending);
             button.dataset.direction = descending ? 'descending' : 'ascending';
           });
         });

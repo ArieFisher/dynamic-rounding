@@ -2854,16 +2854,20 @@ function runPressFixture(setup) {
   }
 }
 
+// A press that keeps a range expression ends in a per-cell pulse, which
+// measures each cell in the range; the toggle-table mock has no layout.
+function stubPressCellReads(table) {
+  table._cells.forEach((cell) => {
+    cell.querySelectorAll = () => [];
+    cell.getBoundingClientRect = () => ({ top: 0, left: 0, width: 0, height: 0, bottom: 0, right: 0 });
+  });
+}
+
 // A header row, then one row per text, each text beside a label.
 function makePressTable(...texts) {
   const table = makeTablePillboxTestTable([[{ tag: 'td', text: 'H' }, { tag: 'td', text: 'V' }]]
     .concat(texts.map((text) => [{ tag: 'td', text: 'R' }, { tag: 'td', text }])));
-  table._cells.forEach((c) => {
-    c.querySelectorAll = () => [];
-    // A press that keeps a range expression ends in a per-cell pulse, which
-    // measures each cell in the range; the toggle-table mock has no layout.
-    c.getBoundingClientRect = () => ({ top: 0, left: 0, width: 0, height: 0, bottom: 0, right: 0 });
-  });
+  stubPressCellReads(table);
   injectTablePillboxEntry(table);
   return table;
 }

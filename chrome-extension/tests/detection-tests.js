@@ -3346,8 +3346,8 @@ const GRID_ARIA_SELECTOR_TEXT = '[role="grid"], [role="table"]';
 })();
 
 // One case table for the header text comparison, on a native table and on a
-// grid that has a header row. A sort mark or other symbol leaves the key
-// unchanged; a change to a letter or digit changes it.
+// grid that has a header row. A sort mark or other symbol leaves the letters
+// and digits unchanged; a change to a letter or digit changes them.
 (function shapeFingerprint_headerTextsCompareOnLettersAndDigitsAlone() {
   const cases = [
     { name: 'a sort mark added', before: 'Age', after: 'Age 🔽', match: true },

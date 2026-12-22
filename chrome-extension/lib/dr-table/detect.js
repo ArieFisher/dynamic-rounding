@@ -543,18 +543,19 @@ function sameTableFingerprint(a, b) {
   // Header texts on one side only mean the table gained or lost its header row.
   if (left === null || right === null) return left === right;
   return left.length === right.length
-    && left.every((text, i) => _headerTextKey(text) === _headerTextKey(right[i]));
+    && left.every((text, i) => text === right[i]
+      || _headerTextLettersAndDigits(text) === _headerTextLettersAndDigits(right[i]));
 }
 
 /**
  * A header text reduced to its letters and digits, in any script. A header
- * text that gains, changes, or loses a sort mark or other symbol keeps its
- * key, so it reads as the same header text.
+ * text that gains, changes, or loses a sort mark or other symbol has the same
+ * letters and digits, so it reads as the same header text.
  *
  * @returns {string}
  */
-function _headerTextKey(text) {
-  return text.replace(/[^\p{L}\p{N}]/gu, '');
+function _headerTextLettersAndDigits(text) {
+  return text.replace(/[^\p{L}\p{Nd}]/gu, '');
 }
 
 /**
