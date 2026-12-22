@@ -154,7 +154,7 @@ The extension never rewrites a cell's markup. Every cell, on a native table or a
 1. **Classify.** The classification ladder reads the cell's text and finds each number, date, and time in it.
 2. **Place.** The placement step checks each value against the cell's text pieces. A value whose characters sit in one text piece stands.
 3. **Build patches.** Once every cell is classified, the table step computes the max magnitude, or takes the frozen one, and builds each cell's patches.
-4. **Patch.** The patch writer replaces each patch's characters inside its one text piece, through `nodeValue`. No element is added, removed, or replaced.
+4. **Patch.** The patch writer applies each patch inside its one text piece, through `nodeValue`: it replaces the patch's characters, or inserts the new characters where the patch replaces none. No element is added, removed, or replaced.
 
 A number whose characters cross a piece boundary, such as the decimal-alignment example above, stays unchanged, and the cell's other numbers round. On both table kinds, the pass counts it under "left as written", and the settings change row holds the count.
 
