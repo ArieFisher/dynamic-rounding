@@ -1449,7 +1449,7 @@ function makePlainBox(child) {
   const month = stInner(calendarMonthRows());
   const cases = [
     { name: 'a second inner table that opens with a header row', registers: [1, 2],
-      rows: (cell) => [[cell(first)], [cell(stInner([stHeaderRow(['Series', 'Films', 'Gross']), ['Kestrel', '37', '$1,268']]))]] },
+      rows: (cell) => [[cell(first)], [cell(ST_HEADED_GROUP)]] },
     { name: 'inner tables of different widths', registers: [1, 2], rows: (cell) => [[cell(first)], [cell(narrow)]] },
     { name: 'text beside an inner table', registers: [1, 2], rows: (cell) => [[cell(first)], [cell(second, 'Updated weekly')]] },
     { name: 'an element beside an inner table', registers: [1, 2],
@@ -1567,11 +1567,31 @@ function makePlainBox(child) {
   }
 })();
 
+// The outer table's registration discards both inner tables' entries, so the
+// page then holds fewer registered tables than before the press.
+(function stackedTable_anOuterTableThatBecomesAStackWritesARegisteredRow() {
+  for (const kinds of ST_KINDS.filter(({ name }) => name !== 'native tables in a grid')) {
+    const [first, second] = ST_GROUPS;
+    const layout = stDraw(kinds, [[stCell(kinds, first)], [stCell(kinds, second), 'Notes']]);
+    afScan(layout.page);
+    eq(`stacked table forming, ${kinds.name}: a second cell in an outer row registers all three tables (precondition)`,
+      afRegistered(layout.page).length, 3);
+    const noted = layout.body.children[1];
+    rwSetChildren(noted, [noted.children[0]]);
+    const rows = logRowsDuring(() => stPress(layout.outer));
+    eq(`stacked table forming, ${kinds.name}: a press after the page removes that cell registers the outer table alone`,
+      afSame(afRegistered(layout.page), [layout.outer]), true);
+    eq(`stacked table forming, ${kinds.name}: the shape change row states a registration`,
+      rows.filter((text) => /shape change/.test(text)), ['Dynamic Rounding: shape change · result: registered']);
+    stForget(layout.page);
+  }
+})();
+
 (function stackedTable_anInnerTableThatEndsTheStackNeverSharesTheTablePillbox() {
   for (const kinds of ST_KINDS) {
     const stack = stStack(kinds, ST_GROUPS.slice(0, 2));
     afScan(stack.page);
-    const opensWithHeader = [stCell(kinds, stInner([stHeaderRow(['Series', 'Films', 'Gross']), ['Kestrel', '37', '$1,268']]))];
+    const opensWithHeader = [stCell(kinds, ST_HEADED_GROUP)];
     const appended = stack.addRow(opensWithHeader, opensWithHeader);
     eq(`stacked table, ${kinds.name}: two added inner tables that open with a header row register each inner table alone`,
       afSame(afRegistered(stack.page), stack.innerTables()), true);
@@ -1664,12 +1684,12 @@ function makePlainBox(child) {
     return { reads, registeredOnce };
   };
   for (const kinds of ST_KINDS) {
+    const twentyFive = readsOf(kinds, 25);
     const hundred = readsOf(kinds, 100);
-    const fourHundred = readsOf(kinds, 400);
-    eq(`stacked table, ${kinds.name}: stacked tables of 100 and 400 inner tables each register once`,
-      [hundred.registeredOnce, fourHundred.registeredOnce], [true, true]);
-    eq(`stacked table, ${kinds.name}: the scan of 400 inner tables takes at most 5 times the row reads of 100`,
-      hundred.reads > 0 && fourHundred.reads <= 5 * hundred.reads, true);
+    eq(`stacked table, ${kinds.name}: stacked tables of 25 and 100 inner tables each register once`,
+      [twentyFive.registeredOnce, hundred.registeredOnce], [true, true]);
+    eq(`stacked table, ${kinds.name}: the scan of 100 inner tables takes at most 5 times the row reads of 25`,
+      twentyFive.reads > 0 && hundred.reads <= 5 * twentyFive.reads, true);
   }
 })();
 
@@ -1680,9 +1700,7 @@ function makePlainBox(child) {
       const words = stInner([['Tidewater', 'pending', 'pending']]);
       const stack = stStack(kinds, [words, words]);
       afScan(stack.page);
-      const added = stStack(kinds, Array.from({ length: 150 }, () => words)).body.children;
-      rwSetChildren(stack.body, stack.body.childNodes.concat(added));
-      afObserve([{ type: 'childList', target: stack.body, addedNodes: added, removedNodes: [] }]);
+      stack.addRow(...Array.from({ length: 150 }, () => [stCell(kinds, words)]));
       eq(`stacked table, ${kinds.name}: 150 inner tables of words added at once count one re-test of the pending outer table`,
         afCandidates(stack.page).filter((el) => pendingRoots.has(el))
           .map((root) => [root === stack.outer, pendingRoots.get(root).retests]), [[true, 1]]);

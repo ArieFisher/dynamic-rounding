@@ -215,12 +215,7 @@ function nestRootOf(table, opts = {}) {
 // The element the nomination step runs from for one table: its nest's root,
 // or, for an inner table of a stacked table, the root of the stacked table's.
 function nominationRootOf(table, opts = {}) {
-  return _outOfStackedTable(nestRootOf(table, opts), opts);
-}
-
-// `chainRoot` itself, or, when it is an inner table of a stacked table, the
-// root of the stacked table's nest.
-function _outOfStackedTable(chainRoot, opts) {
+  const chainRoot = nestRootOf(table, opts);
   const cell = parentOf(chainRoot);
   // A cell of a stacked table holds one element, so this spares the read of
   // the table around any other chain root.
@@ -240,6 +235,8 @@ function _outOfStackedTable(chainRoot, opts) {
  * @returns {Element[]|null}
  */
 function innerTablesOf(el, opts = {}) {
+  // Most tables hold no table, so this spares the read of every row.
+  if (!el.querySelector?.(`table, ${GRID_ARIA_SELECTOR}`)) return null;
   const reads = opts.innerTableReads || new Map();
   if (!reads.has(el)) reads.set(el, makeAdapter(el, opts).getInnerTables());
   return reads.get(el);
@@ -764,9 +761,8 @@ function scanTables(roots, callerOpts = {}) {
     .concat(_qualifyingDescendants(root, isArtifact, opts))));
 
   // A Set keeps insertion order, so the results stay in the order above.
-  const chainRoots = new Set(scanned.flatMap(_nativeTablesIn));
-  for (const el of qualifying) chainRoots.add(chainRootOf(el, opts, true));
-  const nominationRoots = new Set(Array.from(chainRoots, (chainRoot) => _outOfStackedTable(chainRoot, opts)));
+  const nominationRoots = new Set([...scanned.flatMap(_nativeTablesIn), ...qualifying]
+    .map((table) => nominationRootOf(table, opts)));
 
   return Array.from(nominationRoots, (nominationRoot) => nominateNest(nominationRoot, opts));
 }

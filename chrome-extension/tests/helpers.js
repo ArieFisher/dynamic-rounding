@@ -4200,6 +4200,7 @@ const ST_GROUPS = [
   stGroup('Kestrel', '37', '$1,268', [['Kestrel', '1', '$655.90']]),
 ];
 const ST_SERIES = [ST_HEADER].concat(ST_GROUPS);
+const ST_HEADED_GROUP = stInner([stHeaderRow(['Series', 'Films', 'Gross']), ['Kestrel', '37', '$1,268']]);
 
 // One outer cell spec: the inner table alone, or beside `pieces`.
 function stCell(kinds, sections, pieces = []) {
