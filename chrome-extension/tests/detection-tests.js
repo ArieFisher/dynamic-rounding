@@ -5413,7 +5413,7 @@ function columnsAfterPass(boxes, patch, columns) {
   ];
   withElementDisplays(() => {
     for (const { name, container, rows, expected } of cases) {
-      eq(`geometry probe, ${name}: ${expected ? 'passes' : 'fails'} the layout condition`,
+      eq(`geometry probe, ${name}: ${expected ? 'passes' : 'fails'} the layout step`,
         looksLikeGrid(gridOf(container, rows)), expected);
     }
   });
@@ -5428,21 +5428,20 @@ function columnsAfterPass(boxes, patch, columns) {
   const grid = makeGridContainer(rows, 'block');
   const rowSet = new Set(rows);
   const readRows = new Set();
-  const probe = {
+  const baseProbe = makeBoxlessStyleProbe();
+  const probe = Object.assign({}, baseProbe, {
     getComputedStyle(el) {
       if (rowSet.has(el)) readRows.add(el);
-      return { display: el === grid ? 'block' : 'flex', visibility: 'visible', position: 'static', left: '' };
+      return baseProbe.getComputedStyle(el);
     },
-    getOffsetWidth(el) { return (el && typeof el.offsetWidth === 'number') ? el.offsetWidth : -1; },
-    getBox() { return null; },
-  };
-  eq('geometry probe: a block container with more flex rows than the sample passes the layout condition',
+  });
+  eq('geometry probe: a block container with more flex rows than the sample passes the layout step',
     looksLikeGrid(grid, { styleProbe: probe }), true);
   eq('geometry probe: the probe reads the layout of no more rows than the sample size',
     readRows.size, DR_DETECTION_SETTINGS.gridSampleSize);
 })();
 
-(function geometryProbe_aBlockContainerOfFlexRowsWithNoRoundableCellRegistersNothing() {
+(function geometryProbe_aBlockContainerOfFlexRowsWithNoValueTheExtensionCanRoundRegistersNothing() {
   const grid = makeRowFirstGrid([
     ['Depot', 'Parcels'],
     ['North', 'Empty'],

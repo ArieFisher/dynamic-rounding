@@ -79,18 +79,14 @@ function looksLikeGrid(el, opts = {}) {
   const { modalFreq, candidates: candidateRows } = childCountCandidates(children);
   if (modalFreq < children.length * DR_DETECTION_SETTINGS.gridRepetitionShare) return false;
   if (_artifactCheck(opts)(el, opts)) return false;
-  if (!hasGridDisplay(el, styleProbe)) {
-    const sample = candidateRows.slice(0, DR_DETECTION_SETTINGS.gridSampleSize);
-    if (!sample.every((row) => hasGridDisplay(row, styleProbe))) return false;
-  }
+  const sample = candidateRows.slice(0, DR_DETECTION_SETTINGS.gridSampleSize);
+  if (!hasGridDisplay(el, styleProbe) && !sample.every((row) => hasGridDisplay(row, styleProbe))) return false;
   const rows = new GridAdapter(el, opts).getRows({ scope: 'ownChildren', cellBudget });
   if (!holdsRoundableCell(rows) || matchesExcludeRule(rows)) return false;
   return carriesGridMark(el, opts.vendorProfiles || GRID_VENDOR_PROFILES)
-    || firstCellsAlign(children, candidateRows, styleProbe);
+    || firstCellsAlign(children, sample, styleProbe);
 }
 
-// Whether an element's own display is one of the grid layouts the detection
-// settings list.
 function hasGridDisplay(el, styleProbe) {
   return DR_DETECTION_SETTINGS.gridDisplayValues.includes(
     styleProbe.getComputedStyle(el)?.display || '');
@@ -115,8 +111,7 @@ function carriesGridMark(el, vendorProfiles) {
  * first. With fewer than two measurable first cells the answer is true.
  * @returns {boolean}
  */
-function firstCellsAlign(children, candidateRows, styleProbe) {
-  const sample = candidateRows.slice(0, DR_DETECTION_SETTINGS.gridSampleSize);
+function firstCellsAlign(children, sample, styleProbe) {
   const columnFirst = isColumnFirst(children, styleProbe);
   const extentOf = columnFirst
     ? (cell) => { const box = styleProbe.getBox(cell); return box ? box.height : -1; }
