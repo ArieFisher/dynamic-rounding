@@ -5330,14 +5330,9 @@ const LABEL_VALUE_ROWS = [
 ];
 
 (function geometryProbe_aLabelAndValueColumnPassesOnlyWithFourRowsThatLineUpAndHoldANumber() {
-  const redraw = (el, change) => {
-    const box = el.getBoundingClientRect();
-    const { left, width } = Object.assign({ left: box.left, width: box.width }, change);
-    el.getBoundingClientRect = () => makeBoxRect(box.top, left, width, box.height);
-  };
-  const narrowSecondRow = (rowEls) => redraw(rowEls[1], { width: LABEL_VALUE_WIDTH - 40 });
+  const narrowSecondRow = (rowEls) => rowEls[1].setBox({ width: LABEL_VALUE_WIDTH - 40 });
   const moveValuesToTheLeftEdge = (rowEls) => rowEls.forEach((row) =>
-    redraw(row.children[1], { left: row.children[0].getBoundingClientRect().left }));
+    row.children[1].setBox({ left: row.children[0].getBoundingClientRect().left }));
   const menuRows = [['Inbox', 'Empty'], ['Sent', 'Empty'], ['Drafts', 'Empty'], ['Trash', 'Empty']];
   const cases = [
     { name: 'labels of different widths in rows that share both edges pass the probe', expected: true },
@@ -5378,12 +5373,10 @@ const LABEL_VALUE_ROWS = [
 // --- Groups of label-and-value columns register column by column or as one table ---
 
 (function labelValueColumns_aGroupOfThreeRegistersEachColumnAloneOnRightClick() {
-  const fourRows = LABEL_VALUE_ROWS;
   const fiveRows = LABEL_VALUE_ROWS.concat([['Shares outstanding', '1,204,338']]);
-  const group = makeLabelValueGroup([fourRows, fiveRows, fiveRows]);
+  const group = makeLabelValueGroup([LABEL_VALUE_ROWS, fiveRows, fiveRows]);
   withRightClickSandbox((ctx) => {
-    group.group.parentElement = global.document.body;
-    group.group.parentNode = global.document.body;
+    attachToBody(group.group);
     for (let c = 0; c < 3; c++) {
       ctx.contextmenuHandler({ target: group.cellAt(c, 1, 1) });
       eq(`label-and-value columns: a right-click in column ${c + 1} of a group of three registers that column alone`,
@@ -5396,11 +5389,9 @@ const LABEL_VALUE_ROWS = [
 })();
 
 (function labelValueColumns_aGroupOfFourRegistersAsOneTable() {
-  const rows = LABEL_VALUE_ROWS;
-  const group = makeLabelValueGroup([rows, rows, rows, rows]);
+  const group = makeLabelValueGroup(Array(4).fill(LABEL_VALUE_ROWS));
   withRightClickSandbox((ctx) => {
-    group.group.parentElement = global.document.body;
-    group.group.parentNode = global.document.body;
+    attachToBody(group.group);
     ctx.contextmenuHandler({ target: group.cellAt(1, 1, 1) });
     eq('label-and-value columns: a right-click in a group of four registers the group as one table',
       [ctx.model.getActiveTable() === group.group,
@@ -5419,8 +5410,7 @@ const LABEL_VALUE_ROWS = [
     eq('geometry probe: section 18\'s grid of three rows fails the probe', looksLikeGrid(grid.gridEl), false);
   });
   withRightClickSandbox((ctx) => {
-    grid.gridEl.parentElement = global.document.body;
-    grid.gridEl.parentNode = global.document.body;
+    attachToBody(grid.gridEl);
     ctx.contextmenuHandler({ target: grid.cellAt(1, 1) });
     eq('geometry probe: a right-click in section 18\'s grid registers no table',
       ctx.model.getRegisteredTables().length, 0);
