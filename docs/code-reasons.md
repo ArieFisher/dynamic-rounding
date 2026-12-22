@@ -869,7 +869,8 @@ Usage, from a checkout of main with full history, with GH_TOKEN and
 GITHUB_REPOSITORY set:
   sprint-controller.js
     One controller pass. SPRINT_APP_SLUG must hold the sprint App's slug,
-    the account a no-change result or a usage-limit halt must come from.
+    the account a no-change result, a usage-limit halt, or a sprint log
+    pull request must come from.
   sprint-controller.js --active [TIME]
     Prints the slugs of the sprints active at TIME, an ISO 8601 time, or
     now, on one line.

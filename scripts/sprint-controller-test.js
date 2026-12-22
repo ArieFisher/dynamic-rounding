@@ -1645,19 +1645,40 @@ function workflowInputs(file) {
       ['behind main, on another branch: nothing written', ['one', 'four'], { ...BEHIND, head: head('docs/other', 'o/r') }, []],
     ];
     git('checkout', '-q', 'plan-pull');
-    for (const [name, completed, { conclusion = 'success', ...fields }, expected] of LOG_CASES) {
+    const logGitHub = (completed, { conclusion = 'success', ...fields }) => {
       const logPull = { number: 1, node_id: 'N1', user: { login: 'sprints[bot]' }, draft: false, auto_merge: {}, mergeable_state: 'blocked', created_at: '2026-12-04T00:00:00Z', head: head(LOG, 'o/r'), ...fields };
-      const passGh = fakeGitHub({
+      return fakeGitHub({
         [issues]: completed.map((slug) => ({ title: `Sprint: ${slug}`, closed_at: null })),
         issues: { number: 9 },
         'pulls?state=open&per_page=100&page=1': [logPull],
         'pulls/1': logPull,
         [`commits/${logPull.head.sha}/check-runs?per_page=100&page=1`]: { check_runs: [{ conclusion }] },
       });
+    };
+    for (const [name, completed, fields, expected] of LOG_CASES) {
+      const passGh = logGitHub(completed, fields);
       console.log = () => {};
       await pass(passGh, 'sprints');
       console.log = log;
       expectEqual(`sprint log pull request, ${name}`, passGh.calls.filter(([m, p]) => m !== 'GET' && p.startsWith('pulls/')).map(([m, p]) => `${m} ${p}`), expected);
+    }
+    // ## Exit code of a pass
+    // Each row: the sprints whose dashboards hold the sprint-complete label,
+    // the call GitHub rejects or null, whether the pass opens a halted sprint
+    // dashboard, and its exit code. One sprint log pull request is behind main.
+    const EXIT_CASES = [
+      ['no active sprint, nothing rejected: 0', ['one', 'four'], null, false, 0],
+      ['no active sprint, sprint log update rejected: 2', ['one', 'four'], 'put', false, 2],
+      ['two active sprints, nothing rejected: halted, 0', [], null, true, 0],
+      ['two active sprints, halt rejected: 2', [], 'post', false, 2],
+    ];
+    for (const [name, completed, rejected, halted, expected] of EXIT_CASES) {
+      const passGh = logGitHub(completed, BEHIND);
+      if (rejected) passGh[rejected] = async () => { throw new Error('rejected'); };
+      console.log = () => {};
+      const code = await pass(passGh, 'sprints');
+      console.log = log;
+      expectEqual(`controller pass, ${name}`, [passGh.calls.some(([m, p]) => m === 'POST' && p === 'issues'), code], [halted, expected]);
     }
     // ## No-change results posted
     // Each row: the sprint, the task, the plan version, the session's mode,
