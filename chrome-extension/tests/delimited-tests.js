@@ -57,7 +57,19 @@
 
 // --- The table step fits patches to the delimiter. ---
 
-(function delimitedFormat_csvKeepsFieldsWhole() {
+const DELIMITED_TSV_CASE = [
+  'k\tv\tz',
+  'a\t1234\tx',
+  'b\t1234567\tx',
+  'c\t1,234,567\tx',
+  'd\t9999999\tx',
+  'e\t12345.67\tx',
+  'f\t2024-03-15\tx',
+  'h\tx\t12345.67',
+  'i\tx\t1234567',
+].join('\n');
+
+(function tableStep_csvKeepsFieldsWhole() {
   const csv = [
     'name,value',
     'Revenue,1234',
@@ -79,25 +91,14 @@
     'Quoted,"1,000,000 units"',
   ].join('\n');
   const result = simplifyDelimitedText(csv, DR_DEFAULTS);
-  eq('delimited format: CSV rows keep their fields whole and drop group marks in unquoted fields',
+  eq('table step: CSV rows keep their fields whole and drop group marks in unquoted fields',
     result, expected);
-  eq('delimited format: reading the CSV result again gives the same field count in every row',
+  eq('table step: reading the CSV result again gives the same field count in every row',
     readDelimitedText(result).rows.map((row) => row.length),
     readDelimitedText(csv).rows.map((row) => row.length));
 })();
 
-(function delimitedFormat_tsvKeepsColumnsAndPadsShorterValues() {
-  const tsv = [
-    'k\tv\tz',
-    'a\t1234\tx',
-    'b\t1234567\tx',
-    'c\t1,234,567\tx',
-    'd\t9999999\tx',
-    'e\t12345.67\tx',
-    'f\t2024-03-15\tx',
-    'h\tx\t12345.67',
-    'i\tx\t1234567',
-  ].join('\n');
+(function tableStep_tsvKeepsColumnsAndPadsShorterValues() {
   const expected = [
     'k\tv\tz',
     'a\t1,000\tx',
@@ -109,40 +110,29 @@
     'h\tx\t10,000',
     'i\tx\t1,000,000',
   ].join('\n');
-  eq('delimited format: TSV values keep their columns, padding shorter values and dropping marks that would move a column',
-    simplifyDelimitedText(tsv, DR_DEFAULTS), expected);
+  eq('table step: TSV values keep their columns, padding shorter values and dropping marks that would move a column',
+    simplifyDelimitedText(DELIMITED_TSV_CASE, DR_DEFAULTS), expected);
 })();
 
-(function delimitedFormat_tsvKeepsColumnStartsAtTabWidths4And8() {
-  const tsv = [
-    'k\tv\tz',
-    'a\t1234\tx',
-    'b\t1234567\tx',
-    'c\t1,234,567\tx',
-    'd\t9999999\tx',
-    'e\t12345.67\tx',
-    'f\t2024-03-15\tx',
-    'h\tx\t12345.67',
-    'i\tx\t1234567',
-  ].join('\n');
+(function tableStep_tsvKeepsColumnStartsAtTabWidths4And8() {
   for (const tabWidth of [4, 8]) {
     const settings = Object.assign({}, DR_DEFAULTS, { tabWidth });
-    const result = simplifyDelimitedText(tsv, settings);
-    const before = tsvColumnStarts(tsv, tabWidth);
+    const result = simplifyDelimitedText(DELIMITED_TSV_CASE, settings);
+    const before = tsvColumnStarts(DELIMITED_TSV_CASE, tabWidth);
     const after = tsvColumnStarts(result, tabWidth);
     const moved = [];
     before.forEach((starts, rowIndex) => starts.forEach((start, columnIndex) => {
       if (after[rowIndex][columnIndex] !== start) moved.push([rowIndex, columnIndex]);
     }));
-    eq(`delimited format: TSV at tab width ${tabWidth}: only the column after 9999999 moves`,
+    eq(`table step: TSV at tab width ${tabWidth}: only the column after 9999999 moves`,
       moved, [[4, 2]]);
-    eq(`delimited format: TSV at tab width ${tabWidth}: every other column start holds`,
+    eq(`table step: TSV at tab width ${tabWidth}: every other column start holds`,
       after.filter((_, rowIndex) => rowIndex !== 4),
       before.filter((_, rowIndex) => rowIndex !== 4));
   }
 })();
 
-(function delimitedFormat_plainCellKeepsItsPatches() {
+(function tableStep_plainCellKeepsItsPatches() {
   const classification = classifyCell({ text: '1234', rowIndex: 1, columnIndex: 1, ranges: null }, DR_DEFAULTS);
   const plain = { text: '1234', rowIndex: 1, columnIndex: 1, classification };
   const csv = {
@@ -150,7 +140,7 @@
     classification: classifyCell({ text: '1234', rowIndex: 2, columnIndex: 1, ranges: null }, DR_DEFAULTS),
     delimited: { delimiter: ',', isQuoted: false },
   };
-  eq('delimited format: a cell with no delimited field keeps its patches unchanged',
+  eq('table step: a cell with no delimited field keeps its patches unchanged',
     tablePatches([plain, csv], DR_DEFAULTS).patchedCells.map((cell) => cell.patches),
     [[{ index: 0, numStr: '1234', newNum: '1,000' }],
       [{ index: 0, numStr: '1234', newNum: '1000' }]]);

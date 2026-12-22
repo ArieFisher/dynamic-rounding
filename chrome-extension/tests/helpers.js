@@ -141,13 +141,7 @@ function tsvColumnStarts(text, tabWidth) {
     return row.map((field, index) => {
       const start = column;
       const fieldText = text.slice(field.start, field.end);
-      const rendered = field.isQuoted ? '"' + fieldText + '"' : fieldText;
-      for (const character of rendered) {
-        if (character === '\t') column = (Math.floor(column / tabWidth) + 1) * tabWidth;
-        else if (character === '\n') column = 0;
-        else column++;
-      }
-      if (index < row.length - 1) column = (Math.floor(column / tabWidth) + 1) * tabWidth;
+      column = advanceAfterField(column, fieldText, field.isQuoted, index === row.length - 1, tabWidth);
       return start;
     });
   });
