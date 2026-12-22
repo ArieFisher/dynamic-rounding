@@ -256,6 +256,23 @@ in its column's format hint.
   and with split: true
 ~~~
 
+## `chrome-extension/lib/dr-table/cells.js`
+
+### The comment on `restoreBlockPieces`
+
+Pointed to from: `docs/design.md`.
+
+~~~text
+The delimited block's form of restoreTextPieces, for a cell that holds a
+whole table: a value the page wrote as "1000" often equals another value's
+written text, and a pairing by text would put that value's original in its
+place. So each live piece pairs with the stored piece of the same text node.
+Text nodes the page made after the write pair by position, and only when no
+text node the extension wrote is left and the block starts with every stored
+piece's written text, in order: the page then copied the text the extension
+wrote, as innerHTML += does.
+~~~
+
 ## `chrome-extension/lib/dr-table/detect.js`
 
 ### The comment on `WALK_TO_ROOT`
@@ -654,7 +671,8 @@ Usage: node scripts/check-test-page.js <section number> [...]
 An expected-value comment is an HTML comment in the section whose lines read
 `<input> -> <output>`. Each table reads the nearest one above it. A line
 `right-click: <selector>` in an HTML comment of the section marks its tables
-as right-click tables: the selector names them in place of the default
+as right-click tables: the selector, which can name a delimited block's
+<pre> element, names them in place of the default
 native-table and marked-grid selectors, and the check requires no table
 pillbox at the table's corner before the right-click, then a table pillbox
 there after it. The script changes no setting, so the extension simplifies

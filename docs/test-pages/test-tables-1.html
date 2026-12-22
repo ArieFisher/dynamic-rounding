@@ -2702,17 +2702,36 @@
     <h2>19. TSV, plain text</h2>
     <details class="tester-notes">
       <summary>Tester's notes</summary>
-      <p>Tab-separated text in a preformatted block, with no rows or cells. A
-        site that draws the same file as a native table gets a table pillbox, as in
-        section 1.</p>
-      <p class="expect">Expect: no table pillbox.</p>
+      <p>Tab-separated text in a preformatted block, with no rows or cells in
+        its markup. The population and GDP columns hold group marks, and the
+        area column holds none.</p>
+      <p class="expect">Expect: no table pillbox at load. Right-click any
+        value: a table pillbox appears at the block's top-right corner. After a
+        press on it, the values show what the
+        <code>&lt;input&gt; -&gt; &lt;output&gt;</code> comment lists, and
+        every column keeps its place. After a second press, the text is back as
+        it was. A failure shows a table pillbox at load, no table pillbox after
+        the right-click, or a value that moves the column after it.</p>
     </details>
+    <!-- right-click: pre -->
+    <!--
+      1,428,627,663 -> 1,500,000,000
+      3287263 -> 3250000
+      3,732,224,000,000 -> 3,750,000,000,000
+      216,422,446 -> 225,000,000
+      8515767 -> 8500000
+      55,100,586 -> 55,000,000
+      580367 -> 575,000
+      113,420,000,000 -> 125,000,000,000
+      375,318 -> 375,000
+      103125 -> 100,000
+    -->
     <pre>
-country	population	gdp_usd
-India	1,428,627,663	3,732,224,000,000
-Brazil	216,422,446	2,173,666,000,000
-Kenya	55,100,586	113,420,000,000
-Iceland	375,318	31,020,000,000
+country	population	area_km2	gdp_usd
+India	1,428,627,663	3287263	3,732,224,000,000
+Brazil	216,422,446	8515767	2,173,666,000,000
+Kenya	55,100,586	580367	113,420,000,000
+Iceland	375,318	103125	31,020,000,000
 </pre>
   </section>
 
@@ -2720,10 +2739,42 @@ Iceland	375,318	31,020,000,000
     <h2>20. CSV, plain text</h2>
     <details class="tester-notes">
       <summary>Tester's notes</summary>
-      <p>Comma-separated text in a preformatted block, the way the browser shows
-        a raw .csv file.</p>
-      <p class="expect">Expect: no table pillbox.</p>
+      <p>Comma-separated text in a preformatted block, with no rows or cells
+        in its markup. The shares column holds bare numbers, and the price and
+        market value columns hold quoted ones.</p>
+      <p class="expect">Expect: no table pillbox at load. Right-click any
+        value: a table pillbox appears at the block's top-right corner. After a
+        press on it, the values show what the
+        <code>&lt;input&gt; -&gt; &lt;output&gt;</code> comment lists, and the
+        quotes stay. A bare number takes no comma. A failure shows a comma
+        inside a bare number, or a missing quote.</p>
+      <ol class="expect">
+        <li><b>With the block off, right-click a value and choose "Simplify and
+          open sidebar".</b> Expect: the block simplifies and the sidebar
+          opens.</li>
+        <li><b>Show the sidebar's range field, which is hidden: right-click the
+          sidebar, choose Inspect, and run
+          <code>document.getElementById('rangeSection').hidden = false</code>
+          in the console.</b> Expect: a Range section at the bottom of the
+          sidebar.</li>
+        <li><b>Set the range expression to C2:D3.</b> Expect: a blue outline
+          pulses twice around the prices and market values of the AAPL and MSFT
+          rows alone, and every value outside those four shows as written. A
+          failure shows the outline around the whole block.</li>
+      </ol>
     </details>
+    <!-- right-click: pre -->
+    <!--
+      1200 -> 1250
+      189.44 -> 200
+      227,328.00 -> 225,000
+      402.10 -> 400
+      180,945.00 -> 175,000
+      61.22 -> 60
+      489,760.00 -> 500,000
+      248.09 -> 250
+      18,606.75 -> 17,500
+    -->
     <pre>
 symbol,shares,price,market_value
 AAPL,1200,"189.44","227,328.00"

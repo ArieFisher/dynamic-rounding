@@ -141,7 +141,7 @@
   ]);
   DR_MODEL.registerTable(table);
   try {
-    const record = collectCaptureState(table).subject;
+    const record = collectCaptureState(table, { adapterFor: registryAdapter }).subject;
     eq('capture-state: a table whose every row holds a merged cell records columnCount 3',
       record.columnCount, 3);
     eq('capture-state: the capture state records each cell at its grid column',
@@ -158,7 +158,7 @@
   const [a] = grid.cellEls;
   try {
     roundTable(grid.wrapperEl, PATCH_GRID_OPTS);
-    const tableRec = collectCaptureState(grid.wrapperEl).subject;
+    const tableRec = collectCaptureState(grid.wrapperEl, { adapterFor: registryAdapter }).subject;
     const cellRec = tableRec.cells.find((cell) => cell.row === 0 && cell.col === 0);
     eq('grid patch capture: a patched grid cell carries its original text',
       cellRec.original, ' 8,584,629 ');
@@ -223,7 +223,7 @@
     _rows: [
       { cells: [{ el: makeCaptureCellEl(false), isHeaderCell: true, text: 'Amount' }] },
       { cells: [
-        { el: a1, text: '99,000' },
+        { el: a1, text: '99,000', original: '98,765' },
         { el: makeCaptureCellEl(false), text: 'n/a' },
       ] },
       { isOutside: true, cells: [{ el: makeCaptureCellEl(false), text: 'Total' }] },
@@ -287,7 +287,7 @@
   const cellReadRows = logRowsDuring(() => {
     errState = collectCaptureState({}, {
       model: makeCaptureModel(),
-      adapterFor: () => ({ isGrid: () => false, getRows: () => { throw new Error('hostile read'); } }),
+      adapterFor: () => ({ getKind: () => 'native', getRows: () => { throw new Error('hostile read'); } }),
     });
   });
   const CELL_READ_ROW = 'Dynamic Rounding: error · step: capture cells · error: Error';
@@ -346,7 +346,7 @@
   const unmarked = makeCaptureCellEl(false);
   const lost = makeCaptureCellEl(true);
   const table = { _rows: [{ cells: [
-    { el: marked, text: '99,000' },
+    { el: marked, text: '99,000', original: '98,765' },
     { el: unmarked, text: 'Amount' },
     { el: lost, text: '99,000' },
   ] }] };

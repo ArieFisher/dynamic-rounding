@@ -14,7 +14,8 @@
  * An expected-value comment is an HTML comment in the section whose lines read
  * `<input> -> <output>`. Each table reads the nearest one above it. A line
  * `right-click: <selector>` in an HTML comment of the section marks its tables
- * as right-click tables: the selector names them in place of the default
+ * as right-click tables: the selector, which can name a delimited block's
+ * <pre> element, names them in place of the default
  * native-table and marked-grid selectors, and the check requires no table
  * pillbox at the table's corner before the right-click, then a table pillbox
  * there after it. The script changes no setting, so the extension simplifies
@@ -41,6 +42,10 @@ const REPO = path.join(__dirname, '..');
 const EXTENSION_DIR = path.join(REPO, 'chrome-extension');
 const PAGE_DIR = path.join(REPO, 'docs', 'test-pages');
 const PAGE_FILE = 'test-tables-1.html';
+// The page has no copy of the extension's reader, because the extension runs
+// in a context of its own, so the script loads the reader into the page to
+// divide a delimited block into fields.
+const DELIMITED_READER = path.join(EXTENSION_DIR, 'core', 'delimited.js');
 
 // The table pillbox view places each table pillbox 150 ms after it creates it,
 // and detection runs at page load; 5 seconds leaves wide room on a slow runner.
@@ -135,7 +140,7 @@ function readSection(number) {
     heading: heading.textContent.trim(),
     tables: tables.map((t, i) => ({
       id: number + '-' + i,
-      kind: t.tagName === 'TABLE' ? 'native table' : 'grid',
+      kind: { TABLE: 'native table', PRE: 'delimited block' }[t.tagName] || 'grid',
       rightClick,
       expected: expectedFor(t),
     })),
@@ -163,9 +168,17 @@ function findPillbox({ id, tolerance }) {
 // native table whose every cell holds a table reads as the cells of the tables
 // inside it, as the extension reads a stacked table. With markTarget, the
 // first cell is marked as the table's right-click target, and null means the
-// table holds no cell.
+// table holds no cell. A delimited block's texts are its fields, and the block
+// itself is the right-click target.
 function readCellTexts({ id, markTarget }) {
   const table = document.querySelector('[data-page-check="' + id + '"]');
+  if (table.tagName === 'PRE') {
+    const text = table.innerText;
+    const read = readDelimitedText(text);
+    if (!read) return markTarget ? null : [];
+    if (markTarget) table.setAttribute('data-page-check-target', id);
+    return read.rows.flat().map((field) => text.slice(field.start, field.end).trim());
+  }
   const GRID_CELLS = '[role="cell"], [role="gridcell"], [role="rowheader"], [role="columnheader"]';
   const holdsTable = (cell) => cell.querySelector('table, [role="grid"], [role="table"]') !== null;
   let cells;
@@ -251,6 +264,7 @@ async function main() {
     const pageErrors = [];
     page.on('pageerror', (e) => pageErrors.push(e.message));
     await page.goto('http://127.0.0.1:' + server.address().port + '/' + PAGE_FILE);
+    await page.addScriptTag({ path: DELIMITED_READER });
 
     for (const number of sections) {
       const section = await page.evaluate(readSection, number);

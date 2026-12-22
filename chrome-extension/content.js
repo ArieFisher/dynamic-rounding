@@ -75,7 +75,7 @@ DR_BUS.subscribe('intent:toggleTable', ({ table: pressedTable }) => {
 });
 
 // Re-apply observer state, one entry per table that is on and at or under the
-// cell cap, of either kind (see watchTable).
+// cell cap, of any kind (see watchTable).
 // reapplyObservers: table → { observer, target }: the MutationObserver and
 //                   the element it watches (see the re-apply observer
 //                   section below).
@@ -126,7 +126,7 @@ function cancelSettleWait(key, waits) {
 }
 
 // findTargetTable() only returns what it found and registers nothing. A table
-// of either kind it finds for the first time (found.isNew) has passed the data
+// of any kind it finds for the first time (found.isNew) has passed the data
 // test there, and registers here.
 function registerIfNew(found) {
   if (found.isNew) registerDataTable(found.handle);
@@ -520,7 +520,7 @@ if (document.readyState === 'loading') {
   startLoadTimeScan();
 }
 
-// The originals port both adapters expect (see lib/dr-table/adapters.js): the
+// The originals port every adapter expects (see lib/dr-table/adapters.js): the
 // one place a cell's record enters the application model. Every adapter and
 // cell object that reads or writes a cell's record gets it (registryAdapter
 // and releaseCell).
@@ -539,12 +539,12 @@ function readFingerprintOverOriginals(table) {
 }
 
 // Restore a table's simplified cells to their originals: every marked cell
-// goes through releaseCell, on both table kinds.
+// goes through releaseCell, on every table kind.
 //
 // The content script can run a restore before a pass has processed a page
 // edit — within the wait for a pass, or on a table above the cell cap — so a
-// marked cell can be a rewritten cell. restoreTextPieces holds the rules that
-// keep the page's text in such a cell.
+// marked cell can be a rewritten cell. restoreTextPieces, or restoreBlockPieces
+// for a delimited block, holds the rules that keep the page's text there.
 //
 // KNOWN ACCEPTED COST: registry-held originals do not survive Chrome
 // re-injecting the content script. A re-injected content script starts a
@@ -554,7 +554,10 @@ function readFingerprintOverOriginals(table) {
 // reads that text as the cell's own, simplifies it again, and records it as
 // the original. A page reload clears it. The cost is accepted in exchange for
 // a single restore path.
+//
+// A delimited block holds its one record on the block itself.
 function restoreTable(table) {
+  if (DR_MODEL.hasTableOriginal(table, table)) releaseCell(table, table);
   for (const cell of table.querySelectorAll(`.${SIMPLIFIED_CLASS}`)) {
     releaseCell(table, cell);
   }
@@ -563,7 +566,7 @@ function restoreTable(table) {
 // Put the originals back into the text pieces that still show written text,
 // and drop the cell's record.
 function releaseCell(table, cell) {
-  makeCellObj(cell, registryOriginalsPort(table)).restore();
+  makeCellObj(cell, registryOriginalsPort(table), cell === table).restore();
   DR_MODEL.deleteTableOriginal(table, cell);
 }
 
@@ -620,7 +623,7 @@ function lensMetricsForPass(stretches, maxMag, rounding) {
 // pass reads each simplified cell's stored original (see getText in
 // makeCellObj, lib/dr-table/cells.js).
 function readDataset(table, settings) {
-  const planned = simplifyTableCells(table, registryAdapter(table).getRows(), settings, {
+  const planned = simplifyTableCells(table, registryAdapter(table), settings, {
     frozenMaxMag: DR_MODEL.getTableMaxMagnitude(table),
     writes: 'none',
   });
@@ -733,6 +736,7 @@ function readCaptureState(subject) {
       viewport: readViewport(),
     },
   }, DR_CAPTURE.collectCaptureState(subject, {
+    adapterFor: registryAdapter,
     placementFor: readTablePillboxPlacement,
     metricsFor: (table) => readDatasetMetrics(table).lensMetrics,
   }));
@@ -805,7 +809,7 @@ function readElementChain(target) {
 // The pass settings:
 //   frozenMaxMag  the max magnitude to use instead of computing it from the
 //                 cells; null or undefined computes it. A re-apply pass,
-//                 on either table kind, passes the table's magnitude
+//                 on every table kind, passes the table's magnitude
 //                 freeze.
 //   writes        'first' writes every changed cell and stores the max
 //                 magnitude as the table's magnitude freeze. 'reapply'
@@ -844,7 +848,7 @@ function resolveRoundingSettings(opts) {
 }
 
 // Every cell of every row, in page order, with its row index: header, body,
-// and total rows alike, on both table kinds. The pass compares the count of
+// and total rows alike, on every table kind. The pass compares the count of
 // these cells with the cell cap.
 function tableCells(adapterRows) {
   const cells = [];
@@ -858,30 +862,39 @@ function tableCells(adapterRows) {
 
 // The pass's sort (sortCellByRecord in lib/dr-table defines the three
 // results): release every rewritten cell, so it holds only the page's text
-// and classifies fresh.
+// and classifies fresh. Returns whether it released one. Every field of a
+// delimited block carries the block's element, so the Set sorts the block once.
 function releaseRewrittenCells(table, allCells) {
-  for (const { cellObj } of allCells) {
-    const record = DR_MODEL.getTableOriginal(table, cellObj.el);
-    if (sortCellByRecord(cellObj.el, record) === 'rewritten') releaseCell(table, cellObj.el);
+  let released = false;
+  for (const el of new Set(allCells.map(({ cellObj }) => cellObj.el))) {
+    if (sortCellByRecord(el, DR_MODEL.getTableOriginal(table, el)) !== 'rewritten') continue;
+    releaseCell(table, el);
+    released = true;
   }
+  return released;
 }
 
 // The one simplification pass (see the section header above).
-function simplifyTableCells(table, adapterRows, opts, pass) {
+function simplifyTableCells(table, adapter, opts, pass) {
   const startedAt = Date.now();
   const { writes } = pass;
   const rangeParse = parseRangeExpr(opts.rangeExpr);
   const none = { cells: [], maxMag: null, cellCount: 0, overCap: false, rangeError: rangeParse.error };
-  if (rangeParse.error || adapterRows.length === 0) return none;
-  const allCells = tableCells(adapterRows);
+  if (rangeParse.error) return none;
+  let allCells = tableCells(adapter.getRows());
+  if (allCells.length === 0) return none;
   if (pass.cellCap !== undefined && allCells.length > pass.cellCap) {
     return Object.assign({}, none, { cellCount: allCells.length, overCap: true });
   }
-  if (writes !== 'none') releaseRewrittenCells(table, allCells);
+  // A delimited block's fields come from its text, so the pass reads the rows
+  // again once the release has changed that text. The cell cap read the rows
+  // before the page's change, so the pass after this one is the first to stop
+  // for a block that grew past the cap.
+  if (writes !== 'none' && releaseRewrittenCells(table, allCells)) allCells = tableCells(adapter.getRows());
   const classified = allCells.map(({ cellObj, rowIndex }) =>
     classifyTableCell(cellObj, rowIndex, opts, rangeParse.ranges));
   const settings = Object.assign(resolveRoundingSettings(opts),
-    { dateGranularity: opts.dateGranularity, timeGranularity: opts.timeGranularity });
+    { dateGranularity: opts.dateGranularity, timeGranularity: opts.timeGranularity, tabWidth: adapter.getTabWidth() });
   const { maxMag, patchedCells } = tablePatches(classified, settings, pass.frozenMaxMag);
   if (writes === 'first') DR_MODEL.setTableMaxMagnitude(table, maxMag);
 
@@ -904,18 +917,29 @@ function simplifyTableCells(table, adapterRows, opts, pass) {
 // intact cell on which no patch lands: either it has no patch, so its target
 // is its original, or none of its patches matches the text its pieces hold
 // (a text mismatch). Its record, marker class, and hover text go.
+//
+// The loop writes once per element: a table's cell is its own element, and
+// every field of a delimited block carries the block's, so the block takes one
+// write with every field's patches and holds one record.
 function writeTableCells(table, patchedCells, writes) {
-  const cells = [];
+  const cells = patchedCells.map(({ classifiedCell, patches }) =>
+    ({ classifiedCell, patches: flatPatches(patches, classifiedCell.layout) }));
   let textMismatchCells = 0;
-  for (const { classifiedCell, patches } of patchedCells) {
-    const flat = flatPatches(patches, classifiedCell.layout);
-    cells.push({ classifiedCell, patches: flat });
-    if (writes === 'none') continue;
-    const intact = DR_MODEL.hasTableOriginal(table, classifiedCell.cellObj.el);
-    const landed = flat.length > 0
-      ? classifiedCell.cellObj.applyPatches(flat, { value: classifiedCell.text }) : 0;
-    if (flat.length > 0 && landed === 0) textMismatchCells++;
-    if (landed === 0 && intact) releaseCell(table, classifiedCell.cellObj.el);
+  if (writes === 'none') return { cells, textMismatchCells };
+  const cellsByElement = new Map();
+  for (const cell of cells) {
+    const { el } = cell.classifiedCell.cellObj;
+    if (!cellsByElement.has(el)) cellsByElement.set(el, []);
+    cellsByElement.get(el).push(cell);
+  }
+  for (const [el, elementCells] of cellsByElement) {
+    const { cellObj, text } = elementCells[0].classifiedCell;
+    const patches = elementCells.flatMap((cell) => cell.patches);
+    const intact = DR_MODEL.hasTableOriginal(table, el);
+    const landed = patches.length > 0 ? cellObj.applyPatches(patches, { value: text }) : 0;
+    if (landed > 0) continue;
+    textMismatchCells += elementCells.filter((cell) => cell.patches.length > 0).length;
+    if (intact) releaseCell(table, el);
   }
   return { cells, textMismatchCells };
 }
@@ -926,8 +950,8 @@ function registryAdapter(table) {
 
 // --- The re-apply observer ---
 //
-// One watcher for every table that is on, native or grid: a MutationObserver
-// on the table's watched element (a native table itself, a grid's scroll
+// One watcher for every table that is on: a MutationObserver on the table's
+// watched element (a native table or a delimited block itself, a grid's scroll
 // container), for the changes OBSERVED_CHANGES lists. A grid redraws rows
 // on scroll and cells on sort; a page rewrites a cell's value in place or
 // adds a row. After each, the observer runs a pass.
@@ -1003,8 +1027,7 @@ function runReapplyPass(table) {
   const revalidated = revalidateTableShape(table, { activates: wasActive });
   if (revalidated.switched || !revalidated.table) return;
   const opts = DR_MODEL.getTableSettings(table);
-  const adapter = registryAdapter(table);
-  const result = simplifyTableCells(table, adapter.getRows(), opts, {
+  const result = simplifyTableCells(table, registryAdapter(table), opts, {
     frozenMaxMag: DR_MODEL.getTableMaxMagnitude(table),
     writes: 'reapply',
     cellCap: DR_DETECTION_SETTINGS.reapplyCellCap,
@@ -1034,7 +1057,7 @@ function runReapplyPass(table) {
 function roundTable(table, opts) {
   const adapter = registryAdapter(table);
   const { cellCount, leftAsWritten, rangeError } = simplifyTableCells(
-    table, adapter.getRows(), opts, { frozenMaxMag: null, writes: 'first' });
+    table, adapter, opts, { frozenMaxMag: null, writes: 'first' });
   if (rangeError) return { rangeStatus: 'error', error: rangeError };
   watchTable(table, adapter, cellCount);
   return { rangeStatus: 'ok', leftAsWritten };

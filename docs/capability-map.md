@@ -12,7 +12,7 @@ What DynamicRounding does, grouped by kind, and how each platform does it. The [
 | | Simplify numbers | Round a plain number against its order of magnitude | shared | shared | shared | own ⚑ |
 | | Simplify dates and times | Drop the parts of a date finer than the granularity, e.g. day to year, and round a time to the nearest minute or hour | shared ⚑ | shared ⚑ | shared, off under the fixed settings ⚑ | — ⚑ |
 | Output format | Write-back | Turn a rounded value back into text: US group marks, trailing zeros trimmed, currency padding, the characters around the digits left as written | shared ⚑ | shared ⚑ | shared ⚑ | — (returns numbers) |
-| Adapters | Input adapter | Find the table and list its cells, each with its position, its value, and the facts its text does not show (e.g. a footnote mark, a link) | detection, then the native-table adapter or the grid adapter | markdown adapter | Sheets input step: the cell range passed to the formula | a value, a list, or a pandas series |
+| Adapters | Input adapter | Find the table and list its cells, each with its position, its value, and the facts its text does not show (e.g. a footnote mark, a link) | detection, then the native-table adapter, the grid adapter, or the delimited block adapter | markdown adapter | Sheets input step: the cell range passed to the formula | a value, a list, or a pandas series |
 | | Output writer | Apply each cell's patches at the cell's place in the source | patch writer: edits the page's text pieces | text table step: rewrites the markdown text | returns cell values | returns values or a series |
 | Application | Interaction | How the user starts, stops, and adjusts simplification | right-click, table pillbox, sidebar | toggle command, status entry | formula call | function call |
 | | Visual feedback | Show the user which cells a toggle or apply covers, and each simplified cell's original | pulse, hover text | — | — | — |
@@ -59,9 +59,10 @@ The code for three rules reads the row and column: the range expression, the fir
 
 The extension adds facts the text does not show, because only a page holds them:
 
-- the markup ranges: where the text sits inside a link or a code element
+- the markup ranges: where the text sits inside a link or a code element; in a delimited block, inside a link alone
 - where each superscript sits, e.g. a footnote mark
 - whether the cell's digits sit in more than one text piece
+- for a field of a delimited block, its delimiter and whether it is quoted; the pass settings hold the tab width the page draws the block at
 
 The markdown adapter finds the markup ranges in the text itself, from markdown's link and code span syntax.
 
@@ -69,7 +70,7 @@ With them, the core keeps a number inside a link or code as written, keeps a foo
 
 | Platform | How the input adapter lists the cells |
 | --- | --- |
-| Extension | Detection finds the table. The adapter reads each cell's rendered text and counts its row and column. |
+| Extension | Detection finds the table. The adapter reads each cell's rendered text and counts its row and column. For a delimited block, the adapter reads the block's rendered text once and divides it into fields. |
 | Plugin | The markdown adapter splits each row at its pipes and records each cell's position in the text. |
 | Sheets | The cell range arrives as rows of values. The Sheets input step sends a number cell straight to the rounding, past the classification ladder. |
 | Python | The values arrive as a value, a list, or a pandas series. |

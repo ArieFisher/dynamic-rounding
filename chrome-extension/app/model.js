@@ -112,7 +112,7 @@ const DR_MODEL = (function () {
     if (!entry) {
       entry = {
         // Each cell's originals, keyed by cell element, one record shape for
-        // both kinds (CellRecord in lib/dr-table/cells.js). A WeakMap: nothing
+        // every kind (CellRecord in lib/dr-table/cells.js). A WeakMap: nothing
         // enumerates it, and the record of a cell the page removes (a
         // virtualized grid, a re-render) is freed with the cell.
         originals: new WeakMap(),
