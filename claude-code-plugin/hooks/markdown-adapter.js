@@ -1,21 +1,28 @@
 // Copyright (c) 2026 Arie Fisher | SPDX-License-Identifier: MIT
 
-// The markdown adapter: presents the markdown tables in a text as cells.
-// markdownTables returns one list of cells per table, in the form the text
-// table step's header states. A cell's markup ranges are its links, images,
+// The markdown adapter: presents the markdown tables and the delimited blocks
+// in a text as cells. listTables returns one list of cells per table, in the
+// form the text table step's header states. A markdown table cell's markup ranges are its links, images,
 // and code spans, as markdown draws them, so an escaped backtick or bracket is
 // literal, a code span binds before a link's brackets, and a reference link
 // counts only when the reply block defines its label. A <br> tag outside a
 // markup range stands for a line break: the cell's text holds a line break in
 // its place, as long as the tag, so every position still counts in the whole
 // text. The tag then separates two text pieces, and digitsSpanPieces states
-// whether the cell's digits sit in more than one.
+// whether the cell's digits sit in more than one. Markdown draws no link, code
+// span, or <br> tag inside a fenced code block, so a delimited block's field
+// has none of them.
+
+import { readDelimitedText } from './library.js';
 
 const FENCE = /^(\s*)(`{3,}|~{3,})/;
 const BACKTICK_RUN = /`+/g;
 // The indentation, in columns, at which markdown reads a line as code.
 const CODE_INDENT = 4;
 const TAB_WIDTH = 4;
+// The first word of a fenced code block's label, in lower case, that makes the
+// block a delimited block when its lines hold delimited text.
+const DELIMITERS = new Map([['csv', ','], ['tsv', '\t']]);
 // Matched against a trimmed line. With the outer whitespace in the pattern,
 // the match time grows with the square of a long run of spaces.
 const SEPARATOR_ROW = /^(?=.*\|)\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?$/;
@@ -242,24 +249,81 @@ function rowCells({ line, start }, rowIndex, labels) {
     });
 }
 
-// The header row is row 0 and the separator row presents no cells. A table
-// inside a fenced code block is not a markdown table, and an unclosed fence
-// covers the rest of the text. A definition may follow the table that uses it,
-// so the walk collects every label before it builds any cells.
-export function markdownTables(text) {
+function labelDelimiter(opening) {
+  return DELIMITERS.get(opening.rest.trim().split(/\s+/, 1)[0].toLowerCase());
+}
+
+// Markdown draws each line of a fenced code block without the indentation of
+// its opening fence, up to the whitespace the line has.
+function withoutFenceIndent({ line, start }, columns) {
+  let removed = 0;
+  for (let column = 0; column < columns && /[ \t]/.test(line[removed] ?? ''); removed++) {
+    column += line[removed] === '\t' ? TAB_WIDTH : 1;
+  }
+  return { line: line.slice(removed), start: start + removed };
+}
+
+// The fields of a labeled block as cells, or none when its lines are not
+// delimited text. The reader reads the lines as markdown draws them, and each
+// cell holds the text and the start the field has in the whole text.
+function delimitedCells(text, blockLines, opening) {
+  const drawn = blockLines.map((entry) => withoutFenceIndent(entry, opening.columns));
+  const read = readDelimitedText(drawn.map(({ line }) => `${line}\n`).join(''), labelDelimiter(opening));
+  if (read === null) return [];
+  // The fields come in text order, so one pass over the lines places them all.
+  let lineIndex = 0;
+  let lineStart = 0;
+  const placeInText = (position) => {
+    while (position > lineStart + drawn[lineIndex].line.length) {
+      lineStart += drawn[lineIndex].line.length + 1;
+      lineIndex++;
+    }
+    return drawn[lineIndex].start + position - lineStart;
+  };
+  return read.rows.flatMap((fields, rowIndex) => fields.map((field, columnIndex) => {
+    const start = placeInText(field.start);
+    return {
+      text: text.slice(start, placeInText(field.end)),
+      start,
+      rowIndex,
+      columnIndex,
+      markupRanges: [],
+      digitsSpanPieces: false,
+      delimited: { delimiter: read.delimiter, isQuoted: field.isQuoted },
+    };
+  }));
+}
+
+// In a markdown table, the header row is row 0 and the separator row presents
+// no cells. A table inside a fenced code block is not a markdown table, and an
+// unclosed fence covers the rest of the text. A labeled block counts only once
+// its closing fence arrives: a half-written row makes the rows uneven, so a
+// block still arriving would switch between simplified and original. A
+// definition may follow the table that uses it, so the walk collects every
+// label before it builds any markdown table's cells.
+export function listTables(text) {
   const lines = linesWithStart(text);
   const labels = new Set();
   const tables = [];
-  // The opening fence of the fenced code block the walk is inside, or null.
+  // The opening fence of the fenced code block the walk is inside, or null,
+  // and the index of the first line under it.
   let opening = null;
+  let blockStart = 0;
   for (let i = 0; i < lines.length; i++) {
     if (opening !== null) {
-      if (isClosingFence(lines[i].line, opening)) opening = null;
+      if (!isClosingFence(lines[i].line, opening)) continue;
+      if (labelDelimiter(opening) !== undefined) {
+        const blockLines = lines.slice(blockStart, i);
+        const fence = opening;
+        tables.push(() => delimitedCells(text, blockLines, fence));
+      }
+      opening = null;
       continue;
     }
     const fence = openingFence(lines[i].line);
     if (fence !== null) {
       opening = fence;
+      blockStart = i + 1;
       continue;
     }
     const label = definitionLabel(lines[i].line);
@@ -269,8 +333,8 @@ export function markdownTables(text) {
     const rows = [lines[i]];
     let j = i + 2;
     for (; isRow(lines[j]); j++) rows.push(lines[j]);
-    tables.push(rows);
+    tables.push(() => rows.flatMap((row, rowIndex) => rowCells(row, rowIndex, labels)));
     i = j - 1;
   }
-  return tables.map((rows) => rows.flatMap((row, rowIndex) => rowCells(row, rowIndex, labels)));
+  return tables.map((cellsOf) => cellsOf()).filter((cells) => cells.length > 0);
 }

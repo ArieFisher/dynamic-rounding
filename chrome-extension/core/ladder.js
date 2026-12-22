@@ -5,7 +5,7 @@
  * whether and how a cell simplifies. classifyTableCell (lib/dr-table) calls
  * classifyCell for each cell of the rounding pass and the data test, the
  * Sheets input step calls it for each text cell, and the plugin's text table
- * step calls it for each markdown table cell.
+ * step calls it for each cell of each table.
  *
  * Core layer: reads no page and calls no Chrome. classifyCell takes the
  * cell's classified text, its literal row number and grid column, the range

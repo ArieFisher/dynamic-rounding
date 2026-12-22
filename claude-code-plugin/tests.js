@@ -6,7 +6,7 @@
 import fs from 'node:fs';
 
 import { DR_DEFAULTS } from './hooks/library.js';
-import { markdownTables } from './hooks/markdown-adapter.js';
+import { listTables } from './hooks/markdown-adapter.js';
 import { simplifyTables } from './hooks/text-table.js';
 
 let passed = 0;
@@ -22,7 +22,7 @@ function eq(name, actual, expected) {
 
 const lines = (...rows) => rows.join('\n');
 const simplify = (text, settings = DR_DEFAULTS) =>
-  simplifyTables(text, markdownTables(text), settings);
+  simplifyTables(text, listTables(text), settings);
 
 // --- The markdown adapter presents each markdown table in a text as one list of cells. ---
 
@@ -37,7 +37,7 @@ const simplify = (text, settings = DR_DEFAULTS) =>
     '',
     'Both rows are estimates.',
   );
-  const tables = markdownTables(text);
+  const tables = listTables(text);
   eq('adapter: a text with one markdown table presents one table', tables.length, 1);
   const cells = tables[0];
   eq('adapter: the header row is row 0, and the separator row presents no cells',
@@ -50,7 +50,7 @@ const simplify = (text, settings = DR_DEFAULTS) =>
 })();
 
 (function adapter_marksLinksImagesAndCodeSpans() {
-  const rangesOf = (cellText) => markdownTables(lines('| a | b |', '| --- | --- |', `| x |${cellText}|`))[0][3].markupRanges;
+  const rangesOf = (cellText) => listTables(lines('| a | b |', '| --- | --- |', `| x |${cellText}|`))[0][3].markupRanges;
   const spans = (cellText) => rangesOf(cellText).map((r) => cellText.slice(r.start, r.end));
   for (const [name, cellText, expected] of [
     ['a link is a markup range, its target included',
@@ -69,7 +69,7 @@ const simplify = (text, settings = DR_DEFAULTS) =>
 })();
 
 (function adapter_presentsBrTagsAsLineBreaks() {
-  const cellOf = (cellText) => markdownTables(lines('| a | b |', '| --- | --- |', `| x |${cellText}|`))[0][3];
+  const cellOf = (cellText) => listTables(lines('| a | b |', '| --- | --- |', `| x |${cellText}|`))[0][3];
   for (const [name, cellText, expectedText, expectedPieces] of [
     ['<br>', ' 2024<br>2025 ', ' 2024\n   2025 ', true],
     ['<br/>', ' 2024<br/>2025 ', ' 2024\n    2025 ', true],
@@ -118,15 +118,15 @@ const simplify = (text, settings = DR_DEFAULTS) =>
     '| Item 7 | 8,120 |',
   );
   eq('adapter: a table ends at the first line holding no pipe',
-    markdownTables(text).map((cells) => cells.length), [4]);
+    listTables(text).map((cells) => cells.length), [4]);
 })();
 
 (function adapter_needsASeparatorRow() {
   eq('adapter: a line holding a pipe with no separator row under it is not a table',
-    markdownTables('Write a | b for either one. The total is 4,236,000.'), []);
+    listTables('Write a | b for either one. The total is 4,236,000.'), []);
   eq('adapter: a text with no pipe presents no table',
-    markdownTables('The total is 4,236,000.'), []);
-  eq('adapter: an empty text presents no table', markdownTables(''), []);
+    listTables('The total is 4,236,000.'), []);
+  eq('adapter: an empty text presents no table', listTables(''), []);
 })();
 
 (function adapter_readsOptionalOuterPipes() {
@@ -136,7 +136,7 @@ const simplify = (text, settings = DR_DEFAULTS) =>
     'Item 12 | 4,236,000',
   );
   eq('adapter: a table with no outer pipes presents the same cells',
-    markdownTables(text)[0].map((cell) => [cell.rowIndex, cell.columnIndex, cell.text.trim()]),
+    listTables(text)[0].map((cell) => [cell.rowIndex, cell.columnIndex, cell.text.trim()]),
     [[0, 0, 'Item'], [0, 1, 'Revenue'], [1, 0, 'Item 12'], [1, 1, '4,236,000']]);
 })();
 
@@ -147,7 +147,7 @@ const simplify = (text, settings = DR_DEFAULTS) =>
     '| A \\| B | 4,236,000 |',
   );
   eq('adapter: an escaped pipe stays inside its cell',
-    markdownTables(text)[0].filter((cell) => cell.rowIndex === 1).map((cell) => cell.text),
+    listTables(text)[0].filter((cell) => cell.rowIndex === 1).map((cell) => cell.text),
     [' A \\| B ', ' 4,236,000 ']);
 })();
 
@@ -158,36 +158,36 @@ const simplify = (text, settings = DR_DEFAULTS) =>
     'Item 12 | 4,236,000\\',
   );
   eq('adapter: a row ending in a backslash keeps its last cell',
-    markdownTables(text)[0].filter((cell) => cell.rowIndex === 1).map((cell) => cell.text),
+    listTables(text)[0].filter((cell) => cell.rowIndex === 1).map((cell) => cell.text),
     ['Item 12 ', ' 4,236,000\\']);
 })();
 
 (function adapter_skipsFencedCodeBlocks() {
   const table = ['| Item | Revenue |', '| --- | --- |', '| Item 12 | 4,236,000 |'];
   eq('adapter: a table inside a backtick fence is not a markdown table',
-    markdownTables(lines('```', ...table, '```')), []);
+    listTables(lines('```', ...table, '```')), []);
   eq('adapter: a table inside a tilde fence is not a markdown table',
-    markdownTables(lines('~~~text', ...table, '~~~')), []);
+    listTables(lines('~~~text', ...table, '~~~')), []);
   eq('adapter: an unclosed fence covers the rest of the text',
-    markdownTables(lines('Before.', '```', ...table)), []);
+    listTables(lines('Before.', '```', ...table)), []);
   eq('adapter: a table after a closed fence is a markdown table',
-    markdownTables(lines('```', ...table, '```', '', ...table)).length, 1);
+    listTables(lines('```', ...table, '```', '', ...table)).length, 1);
   eq('adapter: a fence line right under a table ends the table and opens the fenced code block',
-    markdownTables(lines(...table, '```', ...table, '```')).map((cells) => cells.length), [4]);
+    listTables(lines(...table, '```', ...table, '```')).map((cells) => cells.length), [4]);
   eq('adapter: a line that starts with a code span of three backticks opens nothing',
-    markdownTables(lines('```a``` is a code span.', '', ...table)).length, 1);
+    listTables(lines('```a``` is a code span.', '', ...table)).length, 1);
 })();
 
 (function adapter_closesAFencedCodeBlockOnlyAtItsOwnFence() {
   const table = ['| Item | Revenue |', '| --- | --- |', '| Item 12 | 4,236,000 |'];
   eq('adapter: a backtick fence line inside a tilde fence closes nothing',
-    markdownTables(lines('~~~', '```', ...table, '~~~')), []);
+    listTables(lines('~~~', '```', ...table, '~~~')), []);
   eq('adapter: a shorter fence inside a longer fence closes nothing',
-    markdownTables(lines('````', '```text', ...table, '```', '````')), []);
+    listTables(lines('````', '```text', ...table, '```', '````')), []);
   // Each text passed to firstCellStarts ends with the table, so the one table
   // to present is the last one. Its first cell starts one character into its
   // header row, after the outer pipe.
-  const firstCellStarts = (text) => markdownTables(text).map((cells) => cells[0].start);
+  const firstCellStarts = (text) => listTables(text).map((cells) => cells[0].start);
   const lastHeaderCell = (text) => text.lastIndexOf(table[0]) + 1;
   for (const [name, text] of [
     ['a fence line with text after the fence closes nothing, and the table after the block is a markdown table',
@@ -210,17 +210,30 @@ const simplify = (text, settings = DR_DEFAULTS) =>
 (function adapter_readsAnIndentedTable() {
   const text = lines('- Revenue:', '', '  | Item | Revenue |', '  | --- | --- |', '  | Item 12 | 4,236,000 |');
   eq('adapter: a table indented under a list item is a markdown table',
-    markdownTables(text).map((cells) => cells.map((cell) => cell.text.trim())),
+    listTables(text).map((cells) => cells.map((cell) => cell.text.trim())),
     [['Item', 'Revenue', 'Item 12', '4,236,000']]);
 })();
 
 (function adapter_presentsEachTableOnItsOwn() {
   const table = ['| Item | Revenue |', '| --- | --- |', '| Item 12 | 4,236,000 |'];
   eq('adapter: two tables in one text are two lists of cells',
-    markdownTables(lines(...table, '', 'Then:', '', ...table)).map((cells) => cells.length), [4, 4]);
+    listTables(lines(...table, '', 'Then:', '', ...table)).map((cells) => cells.length), [4, 4]);
 })();
 
-// --- The text table step simplifies each markdown table as one dataset and leaves the rest of the text as written. ---
+(function adapter_presentsADelimitedBlockAsFields() {
+  const text = lines('Revenue:', '', '  ```csv', '  Item,Revenue', '  "Smith, J","4,236,000"', '  ```');
+  const cells = listTables(text)[0];
+  eq('adapter: a labeled block presents each field with its row and column, without its quotes and its fence\'s indentation',
+    cells.map((cell) => [cell.rowIndex, cell.columnIndex, cell.text]),
+    [[0, 0, 'Item'], [0, 1, 'Revenue'], [1, 0, 'Smith, J'], [1, 1, '4,236,000']]);
+  eq('adapter: each field\'s start is the position of its text in the whole text',
+    cells.every((cell) => text.slice(cell.start, cell.start + cell.text.length) === cell.text), true);
+  eq('adapter: a field states its delimiter and whether it is quoted',
+    cells.map((cell) => cell.delimited),
+    [false, false, true, true].map((isQuoted) => ({ delimiter: ',', isQuoted })));
+})();
+
+// --- The text table step simplifies each table as one dataset and leaves the rest of the text as written. ---
 
 (function step_roundsEachValueAndKeepsTheHeaderRowAndFirstColumn() {
   const written = simplify(lines(
@@ -402,6 +415,72 @@ const simplify = (text, settings = DR_DEFAULTS) =>
     simplify(text).split('\n')[3], `[${label}]: https://x.test/a "b|1,000,000"`);
 })();
 
+(function step_simplifiesLabeledBlocks() {
+  // The other band rounds finer than the top band, so a value's band shows in
+  // its result: 8,120 rounds to 8,100 beside 4,236,000 and to 8,000 alone.
+  const twoBands = { ...DR_DEFAULTS, offsetOther: -1 };
+  for (const [name, text, expected, settings] of [
+    ['a csv block simplifies its numbers and dates, with no group marks',
+      lines('```csv', 'Item,Units,Sent', 'A 12,4236000,2024-05-17', '```'),
+      lines('```csv', 'Item,Units,Sent', 'A 12,4000000,2024', '```')],
+    ['a tsv block keeps the start of each column, and its last field takes no spaces',
+      lines('```tsv', 'Item\tSent\tUnits', 'A\t2024-05-17\t4236000', '```'),
+      lines('```tsv', 'Item\tSent\tUnits', 'A\t2024      \t4,000,000', '```')],
+    ['a tsv value has a tab width of 8, so group marks that pass column 16 drop',
+      lines('```tsv', 'Item\tUnits\tNote', 'A\t4236000\tx', '```'),
+      lines('```tsv', 'Item\tUnits\tNote', 'A\t4000000\tx', '```')],
+    ['a CSV label in capitals simplifies',
+      lines('```CSV', 'Item,Units', 'A,4236000', '```'), lines('```CSV', 'Item,Units', 'A,4000000', '```')],
+    ['a label with words after csv simplifies',
+      lines('``` csv title="q1 2,345"', 'Item,Units', 'A,4236000', '```'),
+      lines('``` csv title="q1 2,345"', 'Item,Units', 'A,4000000', '```')],
+    ['a fence of tildes simplifies',
+      lines('~~~csv', 'Item,Units', 'A,4236000', '~~~'), lines('~~~csv', 'Item,Units', 'A,4000000', '~~~')],
+    ['a quoted field takes group marks, and each number in one that holds a line break rounds',
+      lines('```csv', 'Item,Units', 'A,"4,236,000', '8120"', '```'),
+      lines('```csv', 'Item,Units', 'A,"4,000,000', '8,000"', '```')],
+    ['a date with a line break inside a quoted field simplifies',
+      lines('```csv', 'Item,Sent', 'A,"June 21,', '2020"', '```'), lines('```csv', 'Item,Sent', 'A,"2020"', '```')],
+    ['a markdown table above a csv block, each with its own max magnitude',
+      lines('| Item | Units |', '| --- | --- |', '| A | 4,236,000 |', '| B | 8,120 |', '',
+        '```csv', 'Item,Units', 'B,8120', '```'),
+      lines('| Item | Units |', '| --- | --- |', '| A | 4,000,000 |', '| B | 8,100 |', '',
+        '```csv', 'Item,Units', 'B,8000', '```'), twoBands],
+    ['a link and a backtick are plain text, so their numbers round',
+      lines('```csv', 'Item,Link,Code', 'A,[4236000](x),`4236000`', '```'),
+      lines('```csv', 'Item,Link,Code', 'A,[4000000](x),`4000000`', '```')],
+    ['an indented csv block with quoted fields in its first column',
+      lines('- Units:', '', '  ```csv', '  Item,Units', '  "Smith, J",4236000', '  ```'),
+      lines('- Units:', '', '  ```csv', '  Item,Units', '  "Smith, J",4000000', '  ```')],
+    ['a tsv block indented by one tab',
+      lines('\t```tsv', '\tItem\tUnits', '\tA 12\t4236000', '\t```'),
+      lines('\t```tsv', '\tItem\tUnits', '\tA 12\t4,000,000', '\t```')],
+    ['a csv block whose lines end in a carriage return',
+      lines('```csv', 'Item,Units', 'A,4236000', '```').replaceAll('\n', '\r\n'),
+      lines('```csv', 'Item,Units', 'A,4000000', '```').replaceAll('\n', '\r\n')],
+  ]) {
+    eq(`text table step: ${name}`, simplify(text, settings), expected);
+  }
+})();
+
+(function step_leavesOtherFencedCodeBlocksAsWritten() {
+  const rows = ['Item,Units', 'A,4236000'];
+  for (const [name, text] of [
+    ['a block with no label', lines('```', ...rows, '```')],
+    ['a json label over comma-separated numbers', lines('```json', '1234, 5678', '2345, 6789', '```')],
+    ['a label that only starts with csv', lines('```csvtk', ...rows, '```')],
+    ['a csv block with uneven rows', lines('```csv', ...rows, 'B,1234,5678', '```')],
+    ['a csv block with one field per row', lines('```csv', 'Units', '4236000', '```')],
+    ['a csv block with no lines', lines('```csv', '```')],
+    ['a csv block with no closing fence', lines('```csv', ...rows)],
+    ['a csv block inside a longer fence', lines('````markdown', '```csv', ...rows, '```', '````')],
+    ['a csv block of tab-separated rows', lines('```csv', 'Item\tUnits', 'A\t4236000', '```')],
+    ['a tsv block of comma-separated rows', lines('```tsv', ...rows, '```')],
+  ]) {
+    eq(`text table step: ${name} stays as written`, simplify(text), text);
+  }
+})();
+
 (function step_returnsATextWithNoTableUnchanged() {
   for (const [name, text] of [
     ['a text with no table returns unchanged', 'Revenue was 4,236,000 in 2024, up from 983,321.'],
@@ -433,24 +512,25 @@ const simplify = (text, settings = DR_DEFAULTS) =>
     ));
 })();
 
-// --- The written text under the plugin test prompt in the README is what the text table step writes for its table. ---
+// --- The written text under the plugin test prompt in the README is what the text table step writes for its tables. ---
 
-// The README states the table to send and the written text to expect. This
+// The README states the tables to send and the written text to expect. This
 // case runs the first through the step and compares, so the README cannot
 // state a result the plugin does not write. A README with no such section,
 // or with another count of text blocks in it, fails the case.
 (function readme_pluginTestPromptStatesWhatTheStepWrites() {
   const readme = fs.readFileSync(new URL('./README.md', import.meta.url), 'utf8');
   const section = readme.split(/^## /m).find((part) => part.startsWith('Plugin test prompt')) || '';
-  const blocks = [...section.matchAll(/^```text\n([\s\S]*?)^```$/gm)].map((match) => match[1]);
+  const blocks = [...section.matchAll(/^````text\n([\s\S]*?)^````$/gm)].map((match) => match[1]);
   eq('README: the plugin test prompt section holds two text blocks, the prompt and the written text',
     blocks.length, 2);
   if (blocks.length !== 2) return;
   const [prompt, written] = blocks;
-  const table = prompt.slice(prompt.indexOf('|'));
-  eq('README: the prompt holds one markdown table', markdownTables(table).length, 1);
-  eq('README: the written text to expect is what the text table step writes for the prompt\'s table',
-    simplify(table), written);
+  const reply = prompt.slice(prompt.indexOf('|'));
+  eq('README: the prompt holds one markdown table, one csv block, and one tsv block',
+    listTables(reply).map((cells) => cells[0].delimited?.delimiter), [undefined, ',', '\t']);
+  eq('README: the written text to expect is what the text table step writes for the prompt\'s tables',
+    simplify(reply), written);
 })();
 
 process.stdout.write('Passed: ' + passed + '\nFailed: ' + failures.length + '\n');

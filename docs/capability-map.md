@@ -64,14 +64,14 @@ The extension adds facts the text does not show, because only a page holds them:
 - whether the cell's digits sit in more than one text piece
 - for a field of a delimited block, its delimiter and whether it is quoted; the pass settings hold the tab width the page draws the block at
 
-The markdown adapter finds the markup ranges in the text itself, from markdown's link and code span syntax.
+The markdown adapter finds the markup ranges in the text itself, from markdown's link and code span syntax. For a field of a delimited block, it lists no markup range, and it lists the delimiter and whether the field is quoted; its settings hold no tab width.
 
 With them, the core keeps a number inside a link or code as written, keeps a footnote mark out of a number, and does not read numbers in separate text pieces as one identifier.
 
 | Platform | How the input adapter lists the cells |
 | --- | --- |
 | Extension | Detection finds the table. The adapter reads each cell's rendered text and counts its row and column. For a delimited block, the adapter reads the block's rendered text once and divides it into fields. |
-| Plugin | The markdown adapter splits each row at its pipes and records each cell's position in the text. |
+| Plugin | The markdown adapter splits each row of a markdown table at its pipes, divides each fenced code block labeled `csv` or `tsv` into fields, and records each cell's position in the text. |
 | Sheets | The cell range arrives as rows of values. The Sheets input step sends a number cell straight to the rounding, past the classification ladder. |
 | Python | The values arrive as a value, a list, or a pandas series. |
 
