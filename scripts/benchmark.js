@@ -350,7 +350,7 @@ function holdsFinding(output) {
 
 // The lines of the session's steps-not-followed section, as the session
 // prompt asks for them: an empty list for one line "None", and null for no
-// section or an empty one, which leaves the session unread. The section ends
+// section or an empty one, which the diagnosis gets as a fact. The section ends
 // at the next heading. Models vary the form the prompt asks for, so the
 // heading reads in any case and with words after it ("as written"), a "None"
 // line may carry a list marker and no period, and a line of rule marks
@@ -388,7 +388,7 @@ function sessionFigures({ meta, path: p }) {
     // skill's first step, so a session with none most likely never ran, and
     // an untouched file is no score.
     planted: output === null ? null : readJson(path.join(p, 'planted.json')),
-    steps, failing, followed: steps && !steps.length, passing: failing && !failing.length,
+    steps, failing, passing: failing && !failing.length,
     holdsFinding: holdsFinding(output), model: sessionModel(stats, meta), tableRow: agentRow('coding', meta.agent),
   };
 }
@@ -471,15 +471,13 @@ function sessionsText(values) {
   return read.length ? `${read.filter(Boolean).length} of ${read.length}${readNote(read, values)}` : 'unread';
 }
 
-const followedText = (steps) => (steps === null ? 'unread' : steps.length ? `no: ${cellText(steps.join('; '))}` : 'yes');
 const suitesText = (failing) => (failing === null ? 'unread' : failing.length ? failing.join(', ') : 'none');
 
-// The benefit table: whether each combination's sessions followed the skill
-// and left every suite passing, then, given the pool's tally, its findings.
+// The benefit table: whether each combination's sessions left every suite
+// passing, then, given the pool's tally, its findings.
 function benefitSection(rows, groups, tally, plantedRows) {
-  const processRows = [['Sessions that followed the skill', 'followed'], ['Sessions with every suite passing', 'passing']]
-    .map(([label, key]) => [label, ...groups.map((g) => sessionsText(g.rows.map((r) => r[key])))]);
-  const notes = ['A session followed the skill when its output file lists no step it did not follow; the session prompt asks for the list. The suites ran on each session\'s changes after the session ended.'];
+  const suitesRow = ['Sessions with every suite passing', ...groups.map((g) => sessionsText(g.rows.map((r) => r.passing)))];
+  const notes = ['The suites ran on each session\'s changes after the session ended.'];
   let found = [];
   if (tally) {
     const { size, found: foundBy, count } = tally;
@@ -501,7 +499,7 @@ function benefitSection(rows, groups, tally, plantedRows) {
     }
     notes.push('Every table covers every session.', 'One LLM matched the findings by their text, with no tools, so each count is a judgement.');
   }
-  return ['## Benefit', '', ...markdownTable(['', ...groups.map((g) => g.name)], [...processRows, ...plantedRows, ...found]), '', ...notes, ''];
+  return ['## Benefit', '', ...markdownTable(['', ...groups.map((g) => g.name)], [suitesRow, ...plantedRows, ...found]), '', ...notes, ''];
 }
 
 // The planted faults' part of the report: the benefit table's two rows, and a
@@ -600,14 +598,14 @@ function figures(sessions, reply) {
     ['Time, average per session', 'time', (r) => seconds(r.stats)],
     ['Cost at list prices, average per session', 'cost', (r) => r.stats.cost],
   ].map(([label, measure, value]) => [label, ...groups.map((g) => averageText(g.rows.map(value), measure))]));
-  const sessionRows = rows.map(({ meta, stats, a, b, steps, failing, model, tableRow }, i) => [
+  const sessionRows = rows.map(({ meta, stats, a, b, failing, model, tableRow }, i) => [
     meta.index, tableRow.name, model, tableRow.providerName, meta.effort, meta.subagent_effort || 'default', meta.skill_branch || 'main', ...planted.column(rows[i]),
     orUnread(seconds(stats), (s) => MEASURES.time.text(s, s)), Number.isInteger(stats.num_turns) ? `${stats.num_turns}${capText(stats)}` : 'unread',
     orUnread(stats.cost, MEASURES.cost.text), orUnread(a, (v) => `${v} / ${b}`),
-    number(newInput(stats)), number(stats.output), number(stats.cache_read), suitesText(failing), followedText(steps),
+    number(newInput(stats)), number(stats.output), number(stats.cache_read), suitesText(failing),
   ]);
   return ['## Cost', '', ...cost, '', ...benefitSection(rows, groups, tally, planted.benefit), ...planted.section, '## Sessions', '', ...markdownTable(['Session', 'Agent', 'LLM', 'Provider', 'Effort', 'Subagent effort', 'Skill', ...planted.column(), 'Time', 'Turns', 'Cost',
-    'Reported A / B findings', 'New input tokens', 'Output tokens', 'Cache read', 'Failing suites', 'Followed the skill'], sessionRows), '', ...(findings ? poolSections(rows, findings, tally) : [])].join('\n');
+    'Reported A / B findings', 'New input tokens', 'Output tokens', 'Cache read', 'Failing suites'], sessionRows), '', ...(findings ? poolSections(rows, findings, tally) : [])].join('\n');
 }
 
 function cut(text) {

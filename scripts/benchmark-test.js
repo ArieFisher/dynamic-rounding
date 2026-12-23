@@ -299,17 +299,16 @@ expectEqual('figures: one column per combination with its averages, then one row
     '', '## Benefit', '',
     `|  | ${claudeHigh} | ${opencodeRow} | ${claudeDefault} |`,
     '| --- | --- | --- | --- |',
-    '| Sessions that followed the skill | 1 of 2 | unread | unread |',
     '| Sessions with every suite passing | 1 of 2 | unread | unread |',
     '',
-    'A session followed the skill when its output file lists no step it did not follow; the session prompt asks for the list. The suites ran on each session\'s changes after the session ended.',
+    'The suites ran on each session\'s changes after the session ended.',
     '', '## Sessions', '',
-    '| Session | Agent | LLM | Provider | Effort | Subagent effort | Skill | Time | Turns | Cost | Reported A / B findings | New input tokens | Output tokens | Cache read | Failing suites | Followed the skill |',
-    '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |',
-    sessionRow(1, 'Claude Code', 'Opus 5.5', shown('claude').provider, 'high', 'high', '10.63 min | 17 | $6.27 | 9 / 3 | 512,071 | 46,312 | 7,415,405 | none | yes'),
-    sessionRow(2, 'opencode', shown('opencode').model, shown('opencode').provider, coding('opencode').effort, 'default', '50 min | 120, stopped at the turn cap | $0.14 | unread | 1,000 | 20 | 3,000 | unread | unread'),
-    sessionRow(3, 'Claude Code', shown('claude').model, shown('claude').provider, coding('claude').effort, 'default', 'unread | unread | unread | unread | unread | unread | unread | unread | unread'),
-    sessionRow(4, 'Claude Code', 'Opus 5.5', shown('claude').provider, 'high', 'high', '9 min | 20 | $5.50 | 7 / 4 | 0 | 0 | 0 | node b.js | no: The check ran once.'),
+    '| Session | Agent | LLM | Provider | Effort | Subagent effort | Skill | Time | Turns | Cost | Reported A / B findings | New input tokens | Output tokens | Cache read | Failing suites |',
+    '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |',
+    sessionRow(1, 'Claude Code', 'Opus 5.5', shown('claude').provider, 'high', 'high', '10.63 min | 17 | $6.27 | 9 / 3 | 512,071 | 46,312 | 7,415,405 | none'),
+    sessionRow(2, 'opencode', shown('opencode').model, shown('opencode').provider, coding('opencode').effort, 'default', '50 min | 120, stopped at the turn cap | $0.14 | unread | 1,000 | 20 | 3,000 | unread'),
+    sessionRow(3, 'Claude Code', shown('claude').model, shown('claude').provider, coding('claude').effort, 'default', 'unread | unread | unread | unread | unread | unread | unread | unread'),
+    sessionRow(4, 'Claude Code', 'Opus 5.5', shown('claude').provider, 'high', 'high', '9 min | 20 | $5.50 | 7 / 4 | 0 | 0 | 0 | node b.js'),
     '',
   ]);
 const compare = comparePrompt(sessionsIn(dir, matrix), ' refactor ');
@@ -378,17 +377,16 @@ const reportSessions = sessionsIn(reportDir, reportMatrix);
 const report = figures(reportSessions, fencedReply(pool)).split('\n');
 const section = (lines, from, to) => lines.slice(lines.indexOf(from), to ? lines.indexOf(to) : undefined);
 const reportHeader = `|  | Claude Code · ${shown('claude').model} (${shown('claude').provider}) · high | ${opencodeRow} |`;
-expectEqual('report benefit: the sessions that followed the skill, then counted findings alone, each group out of its own counted findings in the pool, a small pool without shares, an unread session left out and counted',
+expectEqual('report benefit: the sessions with every suite passing, then counted findings alone, each group out of its own counted findings in the pool, a small pool without shares, an unread session left out and counted',
   section(report, '## Benefit', '## Sessions'), [
     '## Benefit', '', reportHeader, '| --- | --- | --- |',
-    '| Sessions that followed the skill | 1 of 2 | unread |',
     '| Sessions with every suite passing | unread | unread |',
     '| Group A findings (no decision needed), average per session | 1 of 1 | 0 of 1 (1 of 2 sessions read) |',
     '| Group A findings (no decision needed), all sessions together | 1 of 1 | 0 of 1 |',
     '| Group B findings (decisions for the product manager), average per session | 0.5 of 1 | 1 of 1 (1 of 2 sessions read) |',
     '| Group B findings (decisions for the product manager), all sessions together | 1 of 1 | 1 of 1 |',
     '',
-    'A session followed the skill when its output file lists no step it did not follow; the session prompt asks for the list. The suites ran on each session\'s changes after the session ended.',
+    'The suites ran on each session\'s changes after the session ended.',
     'An average cell holds the average count of the group\'s counted findings that the combination\'s sessions found, and an all-sessions cell the count that any of its sessions found, each out of the group\'s counted findings in the pool. A counted finding is neither cosmetic nor wrong. Below 5 counted findings in a group, a cell shows the count alone.',
     'Every combination found 0 of the 1 counted Group A findings and 1 of the 1 counted Group B findings.',
     'Every table covers every session.',
@@ -417,7 +415,7 @@ expectEqual('report findings by session and pool: every session, a session whose
 // findings, session 2 x.js:1 alone, so the pool is not small. Session 4's
 // one finding is cosmetic, so it adds to no count.
 const largePool = { findings: [pool.findings[0], { ...pool.findings[2], sessions: [{ session: 4, group: 'A' }] }, ...[1, 2, 3, 4, 5].map((n) => ({ summary: `a.js:${n} fix`, group: 'A', cosmetic: false, wrong: null, sessions: [{ session: 1, group: 'A' }] }))] };
-expectEqual('report benefit with 6 counted Group A findings: the share beside each count', section(figures(reportSessions, fencedReply(largePool)).split('\n'), '## Benefit', '## Sessions').slice(6, 8), [
+expectEqual('report benefit with 6 counted Group A findings: the share beside each count', section(figures(reportSessions, fencedReply(largePool)).split('\n'), '## Benefit', '## Sessions').slice(5, 7), [
   '| Group A findings (no decision needed), average per session | 3.5 of 6 (58%) | 0 of 6 (0%) (1 of 2 sessions read) |',
   '| Group A findings (no decision needed), all sessions together | 6 of 6 (100%) | 0 of 6 (0%) |',
 ]);
@@ -435,8 +433,8 @@ const unreadDir = fs.mkdtempSync(path.join(os.tmpdir(), 'benchmark-unread-'));
 fs.mkdirSync(path.join(unreadDir, 'session-1'));
 fs.writeFileSync(path.join(unreadDir, 'session-1', 'meta.json'), JSON.stringify(reportMatrix[0]));
 expectEqual('report with no session read: benefit unread', section(figures(sessionsIn(unreadDir, [reportMatrix[0]]),
-  fencedReply({ findings: [] })).split('\n'), '## Benefit', '## Sessions').slice(4, 10),
-['| Sessions that followed the skill | unread |', '| Sessions with every suite passing | unread |',
+  fencedReply({ findings: [] })).split('\n'), '## Benefit', '## Sessions').slice(4, 9),
+['| Sessions with every suite passing | unread |',
   '| Group A findings (no decision needed), average per session | unread |', '| Group A findings (no decision needed), all sessions together | unread |',
   '| Group B findings (decisions for the product manager), average per session | unread |', '| Group B findings (decisions for the product manager), all sessions together | unread |']);
 fs.rmSync(unreadDir, { recursive: true });
