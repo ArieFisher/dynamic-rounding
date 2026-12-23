@@ -122,14 +122,17 @@ const OBSERVED_CHANGES = { childList: true, characterData: true, subtree: true }
 // Restart key's settle wait; action(key) runs when it ends. waits holds
 // key → { id, burstStartMs }: the pending setTimeout id, and the time the
 // current burst of page changes began. The detection settings' longest wait
-// (settleMaxWaitMs) bounds the wait from the burst's start.
+// (settleMaxWaitMs) bounds the wait from the burst's start. Once the burst has
+// lasted that long, a change leaves the timer in place: on a page that never
+// pauses, the next change would cancel a restarted timer before it could run.
 function restartSettleWait(key, waits, action) {
   const now = Date.now();
   const previous = waits.get(key);
-  if (previous) clearTimeout(previous.id);
   const burstStartMs = previous ? previous.burstStartMs : now;
   const untilLongest = burstStartMs + DR_DETECTION_SETTINGS.settleMaxWaitMs - now;
-  const wait = Math.max(0, Math.min(DR_DETECTION_SETTINGS.settleDelayMs, untilLongest));
+  if (untilLongest <= 0) return;
+  if (previous) clearTimeout(previous.id);
+  const wait = Math.min(DR_DETECTION_SETTINGS.settleDelayMs, untilLongest);
   const id = setTimeout(() => {
     waits.delete(key);
     action(key);

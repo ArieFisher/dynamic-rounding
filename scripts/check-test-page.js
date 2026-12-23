@@ -189,7 +189,10 @@ function readCellTexts(id) {
     cells = [...table.querySelectorAll('td, th, ' + GRID_CELLS)].filter((cell) => !holdsTable(cell));
   }
   cells[0]?.setAttribute('data-page-check-target', id);
-  return cells.map((cell) => cell.innerText.replace(/\s+/g, ' ').trim());
+  // checkVisibility returns false for an undrawn cell, whose innerText is
+  // empty, and for a cell with no box of its own.
+  const textOf = (cell) => (cell.checkVisibility({ contentVisibilityAuto: true }) ? cell.innerText : cell.textContent);
+  return cells.map((cell) => textOf(cell).replace(/\s+/g, ' ').trim());
 }
 
 async function checkTable(page, table, expected) {

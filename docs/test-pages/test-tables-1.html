@@ -7182,6 +7182,269 @@ TSLA,75,"248.09","18,606.75"
     </script>
   </section>
 
+  <section>
+    <h2>54. A table that updates without a pause</h2>
+    <details class="tester-notes">
+      <summary>Tester's notes</summary>
+      <p>A table of trading volumes that starts empty and fills in just after the
+        page loads. The page then rewrites the last trade number again and again,
+        with no pause between changes.</p>
+      <p class="expect">Expect: a table pillbox at the table's top-right corner
+        within 5 seconds of page load. A failure shows no table pillbox. Press
+        the table pillbox: the four volumes round. The last trade number can
+        show every digit, because the page keeps rewriting it. Press the table
+        pillbox again: the four volumes show every digit.</p>
+    </details>
+    <!--
+      4,763,784 -> 4,750,000
+      2,894,503 -> 3,000,000
+      913,131 -> 925,000
+      1,723,208 -> 1,750,000
+    -->
+    <table class="constant-updates">
+      <thead><tr><th>Market</th><th>Volume</th></tr></thead>
+      <tbody>
+        <tr><td>North</td><td></td></tr>
+        <tr><td>South</td><td></td></tr>
+        <tr><td>East</td><td></td></tr>
+        <tr><td>West</td><td></td></tr>
+        <tr><td>Last trade</td><td></td></tr>
+      </tbody>
+    </table>
+    <script>
+      (function constantUpdates() {
+        const VOLUMES = ['4,763,784', '2,894,503', '913,131', '1,723,208'];
+        const FILL_DELAY_MS = 300;
+        const cells = document.querySelectorAll('.constant-updates td:last-child');
+        const lastTrade = cells[cells.length - 1];
+        let trade = 0;
+
+        function change() {
+          trade = (trade + 7) % 1000;
+          lastTrade.textContent = (412000 + trade).toLocaleString('en-US');
+          setTimeout(change, 0);
+        }
+
+        setTimeout(function () {
+          VOLUMES.forEach(function (volume, i) { cells[i].textContent = volume; });
+          change();
+        }, FILL_DELAY_MS);
+      })();
+    </script>
+  </section>
+
+  <section>
+    <h2>55. A long table whose rows the browser draws late</h2>
+    <details class="tester-notes">
+      <summary>Tester's notes</summary>
+      <p>A table of parcels handled at 120 depots. A script adds the rows while the
+        page loads, and the page's styles delay the drawing of each row until it
+        is near the visible part of the page.</p>
+      <p class="expect">Expect: a table pillbox at the table's top-right corner.
+        A failure shows no table pillbox. Press the table pillbox, then scroll
+        to the table's last row: every parcel count ends in at least four
+        zeros. A failure shows a row further down with every digit, such as
+        2,973,421. Scroll back up and press the table pillbox again: every row
+        shows every digit.</p>
+    </details>
+    <!--
+      4,763,784 -> 5,000,000
+      2,894,503 -> 3,000,000
+      9,131,127 -> 9,000,000
+      1,723,208 -> 1,500,000
+    -->
+    <style>
+      .late-rows tr {
+        display: grid;
+        grid-template-columns: 10rem 10rem;
+      }
+
+      .late-rows tbody tr {
+        content-visibility: auto;
+        contain-intrinsic-size: auto 2.5rem;
+      }
+    </style>
+    <table class="late-rows">
+      <thead><tr><th>Depot</th><th>Parcels</th></tr></thead>
+      <tbody></tbody>
+    </table>
+    <script>
+      (function lateRows() {
+        const ROW_COUNT = 120;
+        const FIRST_COUNTS = [4763784, 2894503, 9131127, 1723208];
+        const body = document.querySelector('.late-rows tbody');
+        for (let i = 0; i < ROW_COUNT; i++) {
+          const parcels = i < FIRST_COUNTS.length ? FIRST_COUNTS[i] : 1000001 + (i * 7654321) % 8999990;
+          const row = body.insertRow();
+          row.insertCell().textContent = 'Depot ' + String.fromCharCode(65 + i % 26) + (i + 1);
+          row.insertCell().textContent = parcels.toLocaleString('en-US');
+        }
+      })();
+    </script>
+  </section>
+
+  <section>
+    <h2>56. A div table whose rows carry the layout</h2>
+    <details class="tester-notes">
+      <summary>Tester's notes</summary>
+      <p>Two tables built from <code>&lt;div&gt;</code> elements, with no table
+        element and no role. Each holds its header row in its own element above
+        a body of five rows. The first table's rows sit in normal flow; the
+        second table's rows are placed by absolute position. Each row lays out
+        its cells with flex, and the element around the rows is in the default
+        block layout.</p>
+      <p class="expect">Expect: no table pillbox at load. Right-click a body cell
+        in one table: a table pillbox appears at the top-right corner of that
+        table's body alone. Press it: the body cells below the first row show
+        the values the <code>&lt;input&gt; -&gt; &lt;output&gt;</code> comment
+        lists, and the header row in its own element and the body's first row
+        stay as written. A failure shows no table pillbox, a table pillbox on
+        the header row or the other table, or a body value with every digit.</p>
+    </details>
+    <!-- right-click: .div-table-flow .div-table-body, .div-table-absolute .div-table-body -->
+    <!--
+      4,763,784 -> 4,763,784
+      1,208 -> 1,208
+      2,894,503 -> 3,000,000
+      913,131 -> 900,000
+      1,723,208 -> 1,500,000
+      640,011 -> 650,000
+    -->
+    <div class="div-table div-table-flow">
+      <div class="div-table-head">
+        <div class="plain-row">
+          <span class="plain-cell">Depot</span>
+          <span class="plain-cell">Parcels</span>
+          <span class="plain-cell">Returns</span>
+          <span class="plain-cell">Net</span>
+        </div>
+      </div>
+      <div class="plain-grid div-table-body">
+        <div class="plain-row">
+          <span class="plain-cell">North</span>
+          <span class="plain-cell">4,763,784</span>
+          <span class="plain-cell">1,208</span>
+          <span class="plain-cell">4,763,784</span>
+        </div>
+        <div class="plain-row">
+          <span class="plain-cell">South</span>
+          <span class="plain-cell">2,894,503</span>
+          <span class="plain-cell">402</span>
+          <span class="plain-cell">2,894,503</span>
+        </div>
+        <div class="plain-row">
+          <span class="plain-cell">East</span>
+          <span class="plain-cell">913,131</span>
+          <span class="plain-cell">77</span>
+          <span class="plain-cell">913,131</span>
+        </div>
+        <div class="plain-row">
+          <span class="plain-cell">West</span>
+          <span class="plain-cell">1,723,208</span>
+          <span class="plain-cell">951</span>
+          <span class="plain-cell">1,723,208</span>
+        </div>
+        <div class="plain-row">
+          <span class="plain-cell">Central</span>
+          <span class="plain-cell">640,011</span>
+          <span class="plain-cell">12</span>
+          <span class="plain-cell">640,011</span>
+        </div>
+      </div>
+    </div>
+    <!--
+      8,120,441 -> 8,120,441
+      6,504 -> 6,504
+      2,481,905 -> 2,500,000
+      31,420 -> 32,500
+      1,005,882 -> 1,000,000
+      55,120 -> 55,000
+    -->
+    <div class="div-table div-table-absolute">
+      <div class="div-table-head">
+        <div class="plain-row">
+          <span class="plain-cell">Depot</span>
+          <span class="plain-cell">Parcels</span>
+          <span class="plain-cell">Returns</span>
+          <span class="plain-cell">Net</span>
+        </div>
+      </div>
+      <div class="plain-grid div-table-body">
+        <div class="plain-row">
+          <span class="plain-cell">North</span>
+          <span class="plain-cell">8,120,441</span>
+          <span class="plain-cell">6,504</span>
+          <span class="plain-cell">8,120,441</span>
+        </div>
+        <div class="plain-row">
+          <span class="plain-cell">South</span>
+          <span class="plain-cell">2,481,905</span>
+          <span class="plain-cell">3,208</span>
+          <span class="plain-cell">2,481,905</span>
+        </div>
+        <div class="plain-row">
+          <span class="plain-cell">East</span>
+          <span class="plain-cell">31,420</span>
+          <span class="plain-cell">207</span>
+          <span class="plain-cell">31,420</span>
+        </div>
+        <div class="plain-row">
+          <span class="plain-cell">West</span>
+          <span class="plain-cell">1,005,882</span>
+          <span class="plain-cell">4,911</span>
+          <span class="plain-cell">1,005,882</span>
+        </div>
+        <div class="plain-row">
+          <span class="plain-cell">Central</span>
+          <span class="plain-cell">55,120</span>
+          <span class="plain-cell">76</span>
+          <span class="plain-cell">55,120</span>
+        </div>
+      </div>
+    </div>
+    <style>
+      .div-table-flow,
+      .div-table-absolute {
+        font-size: 0.875em;
+        font-variant-numeric: tabular-nums;
+        margin-bottom: 24px;
+      }
+
+      .div-table .plain-row {
+        display: flex;
+        width: 440px;
+        height: 32px;
+      }
+
+      .div-table .plain-cell {
+        box-sizing: border-box;
+        width: 110px;
+        white-space: nowrap;
+      }
+
+      .div-table-body {
+        display: block;
+      }
+
+      .div-table-absolute .div-table-body {
+        position: relative;
+        width: 440px;
+        height: 160px;
+      }
+
+      .div-table-absolute .div-table-body .plain-row {
+        position: absolute;
+        left: 0;
+      }
+
+      .div-table-absolute .div-table-body .plain-row:nth-child(1) { top: 0; }
+      .div-table-absolute .div-table-body .plain-row:nth-child(2) { top: 32px; }
+      .div-table-absolute .div-table-body .plain-row:nth-child(3) { top: 64px; }
+      .div-table-absolute .div-table-body .plain-row:nth-child(4) { top: 96px; }
+      .div-table-absolute .div-table-body .plain-row:nth-child(5) { top: 128px; }
+    </style>
+  </section>
+
   <footer class="site-footer">DynamicRounding ·
     <a href="https://github.com/ArieFisher/dynamic-rounding">Source on GitHub</a></footer>
 

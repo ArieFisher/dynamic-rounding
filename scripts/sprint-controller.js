@@ -79,19 +79,24 @@
  * holds the sprint's state: while it runs or once it completes, its tasks
  * done, its elapsed time (to the last task's end once it completes, else to
  * the pass) with the part spent halted, its tries and replans, and their
- * agent time; while it is halted, the halt's cause. Under the alert, the
- * dependency graph holds each task's name and its status after the pass
- * (dashboardView holds the statuses), filled by state; the Tasks table holds
- * each task, its name a link to its task file, and each replan, with its
- * result, tries, agent time, and agents, and a Total row; a caption holds
- * each row of the agent table. The tasks with a try since the sprint started
- * and the replans come first, by start, then the other tasks. Until the sprint
- * completes, a line links to the plan; once it completes, Manual tests holds
- * the unchecked manual tests of its task pull requests. Agent time is a
- * session run's length, from its start to its last update, or to the pass
- * while it runs. The first pass after the plan merges opens the sprint
- * dashboard, and the pass that completes the sprint closes it and adds the
- * sprint-complete label. A pass that halts, ends a halt, or finds a sprint
+ * agent time; while it is halted, the halt's cause. Under the alert, until
+ * the sprint completes, a line holds the time of the pass that wrote the text.
+ * A change in that time alone writes nothing. The dependency
+ * graph holds each task's name and its status after the pass (dashboardView
+ * holds the statuses), filled by state; the Tasks table holds each task, its
+ * name a link to its task file, and each replan, with its result, tries,
+ * agent time, and agents, and a Total row; a caption holds each row of the
+ * agent table. The tasks with a try since the sprint started and the replans
+ * come first, by start, then the other tasks. Until the sprint completes, a
+ * line links to the plan; once it completes, Manual tests holds the unchecked
+ * manual tests of its task pull requests. Agent time is a session run's
+ * length, from its start to its last update, or to the pass while it runs.
+ * The row of a task that is not done, or of a replan, holds the start of its
+ * running session in place of its agent time: hours can go by before the next
+ * pass, so a length would go stale. For a session the pass itself starts, the
+ * row holds the time of the pass. The first pass after the plan merges opens the
+ * sprint dashboard, and the pass that completes the sprint closes it and adds
+ * the sprint-complete label. A pass that halts, ends a halt, or finds a sprint
  * folder that does not parse leaves its text as it stands; the next pass that
  * reads the sprint's state writes the halt's cause into it.
  *
@@ -326,6 +331,14 @@ function elapsedText(ms) {
   return minutes >= 60 ? `${Math.floor(minutes / 60)}h ${minutes % 60}m` : `${minutes}m`;
 }
 
+// The sprint dashboard is plain text, so every reader sees its clock times in
+// one time zone: the maintainer's.
+const DASHBOARD_TIME_ZONE = 'America/Toronto';
+function clockText(time, fields = {}) {
+  return new Intl.DateTimeFormat('en-US', { timeZone: DASHBOARD_TIME_ZONE, hour: 'numeric', minute: '2-digit', ...fields })
+    .format(time).replace(/\s([AP]M)/, (_, half) => ` ${half.toLowerCase()}`);
+}
+
 const count = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 // The sprint session workflow writes session-stats.json from the session's
@@ -416,18 +429,23 @@ function alertLines(status, totals) {
   ];
 }
 
-function tasksTable(rows, totals) {
+function tasksTable(rows, totals, complete) {
   const total = { ...totals, task: '**Total**', result: `${totals.done} done`, ranOn: '' };
   const triesText = (r) => (r.tries === null ? '' : `${r.tries}${r.failed ? ` (${r.failed} failed)` : ''}`);
+  const timeText = (r) => {
+    if (r.runningSince) return `started ${clockText(r.runningSince)}`;
+    return r.agentMs === null ? '' : elapsedText(r.agentMs);
+  };
   const line = (cells) => `| ${cells.join(' | ')} |`;
   return [
     '### Tasks',
     '',
     line(['Task', 'Result', 'Tries', 'Agent time', 'Ran on']),
     '| --- | --- | ---: | ---: | --- |',
-    ...[...rows, total].map((r) => line([r.task, r.result, triesText(r), r.agentMs === null ? '' : elapsedText(r.agentMs), r.ranOn])),
+    ...[...rows, total].map((r) => line([r.task, r.result, triesText(r), timeText(r), r.ranOn])),
     '',
     'Agent time: the total length of the sessions\' workflow runs.',
+    ...(complete ? [] : ['While a session runs, its row shows when the session started, and the Total counts the session up to the last update.']),
     '',
     `${AGENT_TABLE.map((row) => `${row.name} runs \`${row.llm}\` at ${row.effort} effort for ${row.work === 'planning' ? 'replans and the retrospective session' : 'tasks'}`).join('; ')}.`,
     '',
@@ -445,13 +463,15 @@ const planFolder = (repo, slug) => `https://github.com/${repo}/blob/main/${plan.
 function dashboardBody(repo, slug, tasks, view) {
   const labels = new Map(tasks.map((t) => [t.id, `${t.id}<br/>${view.nodes.get(t.id).text}`]));
   const states = new Map(tasks.map((t) => [t.id, view.nodes.get(t.id).state]));
+  const complete = view.status.kind === 'complete';
   return [
     ...alertLines(view.status, view.totals),
     '',
+    ...(complete ? [] : [`Last updated ${clockText(view.updated, { month: 'short', day: 'numeric', timeZoneName: 'short' })}`, '']),
     plan.dependencyGraph(tasks, DASHBOARD_FILLS, states, labels),
     '',
-    ...tasksTable(view.rows, view.totals),
-    ...(view.status.kind === 'complete' ? [] : [`Plan: [sprint.md](${planFolder(repo, slug)}/sprint.md)`, '']),
+    ...tasksTable(view.rows, view.totals, complete),
+    ...(complete ? [] : [`Plan: [sprint.md](${planFolder(repo, slug)}/sprint.md)`, '']),
     ...(view.manualTests.length ? ['### Manual tests', '', ...view.manualTests, ''] : []),
   ].join('\n');
 }
@@ -518,10 +538,13 @@ function decide(s, caps = CAPS) {
   const { complete } = d;
   const state = complete ? 'closed' : 'open';
   // GitHub may store an issue body with CRLF line ends, so the comparison
-  // ignores them.
+  // ignores them. It also leaves out the time of the last update: a halted
+  // sprint's text can hold no other change for days, and each write starts
+  // the dashboard history workflow.
+  const compared = (text) => (text || '').replace(/\r\n/g, '\n').replace(/\nLast updated .*\n/, '\n');
   if (!s.dashboard) {
     actions.push({ kind: 'open-dashboard', body, closed: complete });
-  } else if ((s.dashboard.body || '').replace(/\r\n/g, '\n') !== body || s.dashboard.state !== state) {
+  } else if (compared(s.dashboard.body) !== compared(body) || s.dashboard.state !== state) {
     actions.push({ kind: 'patch-dashboard', body, state });
   }
   // The retrospective session starts after the sprint-complete label, so a
@@ -741,10 +764,11 @@ function pullStatus(pull) {
 function dashboardView(s, caps, d, actions) {
   const closed = new Set(actions.filter((a) => a.kind === 'close').map((a) => a.branch));
   const onPull = (p) => (p ? ` · #${p.number}` : '');
+  const dispatchOf = (t) => actions.find((a) => a.kind === 'dispatch' && a.task === t.id);
   const node = (t) => {
     const end = d.ended.get(t.id);
     if (end) return { state: 'done', text: end.noChange ? 'no change' : `merged · #${end.pull}` };
-    const started = actions.find((a) => a.kind === 'dispatch' && a.task === t.id);
+    const started = dispatchOf(t);
     const run = d.activeRun.get(t.id);
     const mode = started ? started.mode : run?.mode;
     const pull = closed.has(d.openPull.get(t.id)?.head) ? undefined : d.openPull.get(t.id);
@@ -757,12 +781,16 @@ function dashboardView(s, caps, d, actions) {
   };
   const nodes = new Map(s.tasks.map((t) => [t.id, node(t)]));
   const agentMs = (runs) => runs.reduce((total, r) => total + Math.max(0, (r.active ? s.now : r.ended) - r.started), 0);
+  const runningSince = (t) => {
+    if (d.done.has(t.id)) return undefined;
+    return dispatchOf(t) ? s.now : d.activeRun.get(t.id)?.started;
+  };
   const ranOn = (runs) => [...new Set(runs.map((r) => AGENT_TABLE[rowIndex(r.mode, r.agent)].name))].join(', ');
   const taskRows = s.tasks
     .map((t) => ({ t, runs: s.runs.filter((r) => r.task === t.id && r.mode !== 'replan').sort(byStart) }))
-    .map(({ t, runs }) => ({ created: runs[0]?.created, task: `[${t.id}](${planFolder(s.repo, s.slug)}/tasks/${t.id}.md)`, result: nodes.get(t.id).text, tries: runs.length, failed: runs.filter((r) => outcomeOf(r) === 'published nothing').length, agentMs: runs.length ? agentMs(runs) : null, ranOn: ranOn(runs) }));
+    .map(({ t, runs }) => ({ created: runs[0]?.created, task: `[${t.id}](${planFolder(s.repo, s.slug)}/tasks/${t.id}.md)`, result: nodes.get(t.id).text, tries: runs.length, failed: runs.filter((r) => outcomeOf(r) === 'published nothing').length, agentMs: runs.length ? agentMs(runs) : null, runningSince: runningSince(t), ranOn: ranOn(runs) }));
   const replanRows = s.runs.filter((r) => r.mode === 'replan')
-    .map((r) => ({ created: r.created, task: replanName(r), result: outcomeOf(r), tries: null, failed: 0, agentMs: agentMs([r]), ranOn: ranOn([r]) }));
+    .map((r) => ({ created: r.created, task: replanName(r), result: outcomeOf(r), tries: null, failed: 0, agentMs: agentMs([r]), runningSince: r.active ? r.started : undefined, ranOn: ranOn([r]) }));
   const rows = [...[...taskRows.filter((r) => r.tries), ...replanRows].sort(byStart), ...taskRows.filter((r) => !r.tries)];
   const sum = (key) => rows.reduce((total, r) => total + (r[key] || 0), 0);
   const totals = { done: d.done.size, tries: sum('tries'), failed: sum('failed'), agentMs: sum('agentMs'), replans: replanRows.length };
@@ -774,6 +802,7 @@ function dashboardView(s, caps, d, actions) {
     haltedMs: s.haltSpans.reduce((total, [from, to]) => total + Math.max(0, Math.min(to ?? s.now, end) - from), 0),
   };
   return {
+    updated: s.now,
     status,
     totals,
     nodes,
@@ -1274,7 +1303,7 @@ async function main(argv) {
 
 // Above the entry point: a run of this script has sprint-plan.js read the
 // agents of the agent table from this file.
-module.exports = { decide, act, DASHBOARD_FILLS, elapsedText, capText, readSessionStats, mainModel, agentRow, agentsFor, TURN_CAP, EFFORTS, pullOf, halt, activeSprints, sprintIssue, readHalts, checkNewSprint, manualTests, parseRunTitle, mergedSince, readOpen, pass, noChangeLine, parseNoChange, readNoChange, postNoChange, planChangeAction, sessionRuns, recentRunTries, planChangeTasks, fiveHourReset, usageLimitBody, readUsageLimit, sessionLine, retroContext, PageFull, CAPS, AGENTS, AGENT_TABLE };
+module.exports = { decide, act, DASHBOARD_FILLS, elapsedText, clockText, capText, readSessionStats, mainModel, agentRow, agentsFor, TURN_CAP, EFFORTS, pullOf, halt, activeSprints, sprintIssue, readHalts, checkNewSprint, manualTests, parseRunTitle, mergedSince, readOpen, pass, noChangeLine, parseNoChange, readNoChange, postNoChange, planChangeAction, sessionRuns, recentRunTries, planChangeTasks, fiveHourReset, usageLimitBody, readUsageLimit, sessionLine, retroContext, PageFull, CAPS, AGENTS, AGENT_TABLE };
 
 if (require.main === module) {
   main(process.argv.slice(2)).then((code) => {

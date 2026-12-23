@@ -88,7 +88,7 @@ function getMarkupRanges(cell, layout, isField = false) {
 function classifyTableCell(cellObj, rowIndex, opts, ranges) {
   const cell = cellObj.el;
   const text = cellObj.getText();
-  const layout = cellObj.getPieceLayout();
+  const layout = cellObj.getPieceLayout(text);
   const { columnIndex, delimited } = cellObj;
   const classifiedCell = (classification) =>
     ({ cellObj, text, classification, layout, rowIndex, columnIndex, delimited });

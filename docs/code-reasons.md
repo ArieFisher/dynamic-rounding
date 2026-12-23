@@ -932,19 +932,24 @@ Each pass also rewrites the sprint dashboard. At its top, a GitHub alert
 holds the sprint's state: while it runs or once it completes, its tasks
 done, its elapsed time (to the last task's end once it completes, else to
 the pass) with the part spent halted, its tries and replans, and their
-agent time; while it is halted, the halt's cause. Under the alert, the
-dependency graph holds each task's name and its status after the pass
-(dashboardView holds the statuses), filled by state; the Tasks table holds
-each task, its name a link to its task file, and each replan, with its
-result, tries, agent time, and agents, and a Total row; a caption holds
-each row of the agent table. The tasks with a try since the sprint started
-and the replans come first, by start, then the other tasks. Until the sprint
-completes, a line links to the plan; once it completes, Manual tests holds
-the unchecked manual tests of its task pull requests. Agent time is a
-session run's length, from its start to its last update, or to the pass
-while it runs. The first pass after the plan merges opens the sprint
-dashboard, and the pass that completes the sprint closes it and adds the
-sprint-complete label. A pass that halts, ends a halt, or finds a sprint
+agent time; while it is halted, the halt's cause. Under the alert, until
+the sprint completes, a line holds the time of the pass that wrote the text.
+A change in that time alone writes nothing. The dependency
+graph holds each task's name and its status after the pass (dashboardView
+holds the statuses), filled by state; the Tasks table holds each task, its
+name a link to its task file, and each replan, with its result, tries,
+agent time, and agents, and a Total row; a caption holds each row of the
+agent table. The tasks with a try since the sprint started and the replans
+come first, by start, then the other tasks. Until the sprint completes, a
+line links to the plan; once it completes, Manual tests holds the unchecked
+manual tests of its task pull requests. Agent time is a session run's
+length, from its start to its last update, or to the pass while it runs.
+The row of a task that is not done, or of a replan, holds the start of its
+running session in place of its agent time: hours can go by before the next
+pass, so a length would go stale. For a session the pass itself starts, the
+row holds the time of the pass. The first pass after the plan merges opens the
+sprint dashboard, and the pass that completes the sprint closes it and adds
+the sprint-complete label. A pass that halts, ends a halt, or finds a sprint
 folder that does not parse leaves its text as it stands; the next pass that
 reads the sprint's state writes the halt's cause into it.
 

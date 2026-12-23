@@ -231,6 +231,37 @@ function hiddenTdCell(rawText) {
   return Object.assign(makeMockCell('td', rawText), { innerText: '' });
 }
 
+// A data cell that answers checkVisibility as Chromium does. `undrawn` stands
+// for content-visibility: auto on an ancestor that is off screen; `hiddenBy` is
+// 'visibility', 'ancestor' (display: none or content-visibility: hidden around
+// the cell), or 'own content-visibility'. withCellStyles supplies the last one's
+// style.
+function visibilityTdCell(rawText, { rendered = '', undrawn = false, hiddenBy = null } = {}) {
+  return Object.assign(makeMockCell('td', rawText), {
+    innerText: rendered,
+    style: hiddenBy === 'own content-visibility' ? { contentVisibility: 'hidden' } : {},
+    checkVisibility: ({ visibilityProperty = false, contentVisibilityAuto = false } = {}) =>
+      hiddenBy !== 'ancestor'
+      && !(visibilityProperty && hiddenBy === 'visibility')
+      && !(contentVisibilityAuto && undrawn),
+  });
+}
+
+// A display: contents cell: it has no box, so checkVisibility always returns
+// false, and its row's state comes from visibilityTdCell's options.
+function contentsTdCell(rawText, rowState, rowStyle) {
+  const row = visibilityTdCell('', rowState);
+  Object.assign(row.style, rowStyle);
+  return Object.assign(visibilityTdCell(rawText, { hiddenBy: 'ancestor' }),
+    { style: { display: 'contents' }, parentElement: row });
+}
+
+function withCellStyles(fn) {
+  const saved = global.getComputedStyle;
+  global.getComputedStyle = inlineStyleProbe.getComputedStyle;
+  try { fn(); } finally { global.getComputedStyle = saved; }
+}
+
 // The pass's plan for a table under the given settings, with no write and
 // no frozen max magnitude: { cells, maxMag }, one entry per cell, row-major.
 function planTablePass(table, opts) {
@@ -3341,8 +3372,11 @@ function rwBuildLabelledGrid() {
  * Run one case against the page model: the observer stand-in, a fake clock
  * for every timer, and a tree walker over the model's text nodes.
  * page.advance(ms) delivers queued mutation records and runs every timer due
- * inside the window, in due order. page.passes() counts the re-apply timers
- * that ran: timers an observer callback scheduled.
+ * inside the window, in due order. page.advanceBusy(ms) stands for a page that
+ * never pauses: the queued records arrive before any timer runs, and a timer
+ * they schedule waits for the next call. page.passes() counts the settle waits
+ * that ended, each one a re-apply pass or a pending table's re-test: timers an
+ * observer callback scheduled.
  */
 function withRewritePage(fn) {
   const saved = {
@@ -3383,6 +3417,16 @@ function withRewritePage(fn) {
         due.callback();
       }
       clock.now = until;
+    },
+    advanceBusy(ms) {
+      const queued = timers.slice();
+      clock.now += ms;
+      rwDeliverMutations();
+      for (const timer of queued) {
+        if (timer.cancelled || timer.ran || timer.due > clock.now) continue;
+        timer.ran = true;
+        timer.callback();
+      }
     },
     settle() { page.advance(3000); },
     passes: () => timers.filter((t) => t.ran && t.fromObserver).length,
