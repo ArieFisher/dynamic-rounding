@@ -10,7 +10,7 @@ Claude Code and Antigravity run a hook before each shell command an agent runs i
 
 ## Tests
 
-CI runs the build check, the JavaScript, doc-example, extension, plugin, and Python suites, and the plugin engine commands in `.github/workflows/tests.yml`. CI runs the Python suite on the Python version in the tool versions file alone. [Testing](AGENTS.md#testing) in `AGENTS.md` holds the rules for generated files, documented examples, and where a new test goes.
+CI runs the build check, the JavaScript, doc-example, extension, plugin, and Python suites, and the plugin engine commands in `.github/workflows/tests.yml`. CI runs the Python suite on the Python version in the tool versions file alone.
 
 ### JavaScript (Google Sheets)
 
@@ -67,6 +67,24 @@ pip install -e "./python[dev]"
 ```bash
 pytest python
 ```
+
+### Test rules
+
+- **Generated files:** The Sheets library, `js/round_dynamic.js`, and the plugin library, `claude-code-plugin/hooks/library.js`, are generated files; never edit either by hand. Edit their sources instead: the Sheets entry source in `js/src/`, the shared library files the Sheets build lists, and, for the plugin library, the extension's settings contract. Rebuild from the repository root and commit every changed file.
+- **Documented examples:** Keep each new documented example in a shape the doc-example extractors parse, or extend `js/doc-tests.js` in the same pull request. Also check changes in the "Tests" tab of the [template spreadsheet](https://docs.google.com/spreadsheets/d/1GdHvYk3dVzJErrGH7yDULW6srM0gaHeYMGMn3k0-GY4).
+- **Extension tests:** Add each new test to the test piece under `chrome-extension/tests/` whose first line states its area. Put each new helper in `helpers.js`. Add any new test piece to the order list in `tests.js`.
+- **Test page check:** Run the test page check on each section a change touches.
+
+### Regression fixtures
+
+Never commit a raw capture; commit only a minimized synthetic copy holding the failing structure rebuilt with invented values that still reproduce the defect. A capture holds real page content.
+
+### The manual test page
+
+`docs/test-pages/test-tables-1.html` holds one table per shape the extension handles, with its expected result. Name only this page in a manual test of the extension, and point to the section for the shape a change touches. When a change involves a shape the page lacks, add a section on the same branch; judge by whether the shape matters to a user, not by the change's size.
+
+- **Tester's notes:** State what the table holds and what to expect. Where a pass looks like nothing happened, state what a failure looks like. Never state what a setting does to the table (in notes or puzzles), what the extension did before a change, or the issue behind a fixture.
+- **The plugin:** A manual test runs on the plugin test prompt in `claude-code-plugin/README.md`. Add a missing shape to its table on the same branch.
 
 ## Commit checks
 
