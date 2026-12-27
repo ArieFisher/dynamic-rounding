@@ -5,8 +5,8 @@
  * and returns findings. It builds no table pillbox and keeps no registry:
  * "is this element registered" is the injected opts.isRegistered check. The
  * controller (content.js) checks the registry in DR_MODEL and, for a result
- * whose outcome is 'selected', or whose isNew is true once it passes the
- * data test, registers the table and builds the table pillbox.
+ * whose outcome is 'selected' or whose isNew is true, registers the table and
+ * builds the table pillbox.
  *
  * The style probe is the port for every computed style and box read, so
  * detection runs in a plain Node context with no browser globals. `document`
@@ -58,15 +58,9 @@ function _registeredCheck(opts) {
  * The geometry probe: does `el` look like a grid built from generic elements?
  * The layout step passes when the element or every sampled row has a grid or
  * flex layout. An accessibility artifact fails before the first layout read.
- * The direction reader reads boxes, in the row read and again in
- * firstCellsAlign, which reads row and cell boxes when first-cell widths
- * differ.
  *
  * A <pre> element holds a table as text, so the probe leaves it to the
  * delimited block adapter.
- *
- * The probe reads at most as many children as the data test's cell budget;
- * every step, the repetition share included, reads only those children.
  *
  * @returns {boolean}
  */
@@ -89,7 +83,7 @@ function looksLikeGrid(el, opts = {}) {
 
 function hasGridDisplay(el, styleProbe) {
   return DR_DETECTION_SETTINGS.gridDisplayValues.includes(
-    styleProbe.getComputedStyle(el)?.display || '');
+    styleProbe.getComputedStyle(el)?.display);
 }
 
 /**
@@ -99,16 +93,16 @@ function hasGridDisplay(el, styleProbe) {
  */
 function carriesGridMark(el, vendorProfiles) {
   if (carriesGridRole(el)) return true;
-  const elClass = (el.className && typeof el.className === 'string') ? el.className : '';
+  const elClass = typeof el.className === 'string' ? el.className : '';
   return vendorProfiles.some(profile => elClass.includes(profile.classToken));
 }
 
 /**
- * Whether the first cells of the candidates line up: widths on a row-first
- * grid (column A), heights on a column-first grid (the first row). A row-first
- * grid whose first cells differ in width also passes when its rows share the
- * same left and right edges and each row's last cell sits to the right of its
- * first. With fewer than two measurable first cells the answer is true.
+ * Whether the first cells of the sampled children line up: widths on a
+ * row-first grid (column A), heights on a column-first grid (the first row). A
+ * row-first grid whose first cells differ in width also passes when
+ * rowEdgesAlign returns true. With fewer than two measurable first cells the
+ * function returns true.
  * @returns {boolean}
  */
 function firstCellsAlign(children, sample, styleProbe) {
@@ -116,7 +110,7 @@ function firstCellsAlign(children, sample, styleProbe) {
   const extentOf = columnFirst
     ? (cell) => { const box = styleProbe.getBox(cell); return box ? box.height : -1; }
     : (cell) => styleProbe.getOffsetWidth(cell);
-  const extents = sample.map(row => row.children[0] ? extentOf(row.children[0]) : -1)
+  const extents = sample.map(row => extentOf(row.children[0]))
                         .filter(extent => extent > 0);
   if (extents.length < 2 || mostMatchFirst(extents)) return true;
   return !columnFirst && rowEdgesAlign(sample, styleProbe);
@@ -130,7 +124,7 @@ function mostMatchFirst(values) {
 /**
  * Whether the sampled rows of a row-first grid share the same left and right
  * edges and each row's last cell sits to the right of its first. A style probe
- * that reads no boxes gives no match.
+ * that reads no boxes gives false.
  * @returns {boolean}
  */
 function rowEdgesAlign(sample, styleProbe) {
@@ -186,7 +180,9 @@ function findTargetTable(el, opts = {}) {
   if (found) return found;
   const outermost = outermostGridAbove(el, docBody, opts);
   if (!outermost || !isDataTable(outermost, opts)) return null;
-  return { handle: outermost, isNew: !isRegistered(outermost) };
+  // The walk above passed every ancestor of `el` to isRegistered, this one
+  // included.
+  return { handle: outermost, isNew: true };
 }
 
 // The right-click target at one step of findTargetTable's walk, or null.
@@ -197,27 +193,27 @@ function _targetAt(node, isRegistered, opts) {
   return selected ? { handle: selected, isNew: true } : null;
 }
 
-// A native table or a <pre> element is the one element of its nest: no
-// nesting depth applies to it.
+// A native table, or a <pre> element with no grid or table role, is the one
+// element of its nest: no nesting depth applies to it.
 function _isNestOfOne(el) {
   return el.tagName === 'TABLE' || isPreformattedText(el);
 }
 
-// The root of the nest `table` sits in: a nest of one's own element, else the
-// chain root of its nest, or the table itself when it sits in no nest, as an
+// The root of the nest `table` sits in: the table itself in a nest of one, else
+// the nest's chain root, or the table itself when it sits in no nest, as an
 // unmarked grid does.
 function nestRootOf(table, opts = {}) {
   return _isNestOfOne(table) ? table : (chainRootOf(table, opts) || table);
 }
 
 // The element the nomination step runs from for one table: its nest's root,
-// or, for an inner table of a stacked table, the root of the stacked table's.
+// or, for an inner table, the root of the stacked table's nest.
 function nominationRootOf(table, opts = {}) {
   const chainRoot = nestRootOf(table, opts);
   const cell = parentOf(chainRoot);
   // A cell of a stacked table holds one element, so this spares the read of
   // the table around any other chain root.
-  if (!cell || !cell.children || cell.children.length !== 1) return chainRoot;
+  if (cell?.children?.length !== 1) return chainRoot;
   const around = nearestTableFrom(cell);
   if (!around || !(innerTablesOf(around, opts) || []).includes(chainRoot)) return chainRoot;
   return nestRootOf(around, opts);
@@ -226,10 +222,10 @@ function nominationRootOf(table, opts = {}) {
 /**
  * The inner tables of `el`, or null when `el` is not a stacked table.
  *
- * Every inner table asks this about the table around it, and each answer reads
- * the whole stacked table. _withInnerTableReads gives one operation's opts a
- * Map that holds each answer, so the operation reads a stacked table once. The
- * page must not change while the Map is in use.
+ * nominationRootOf calls this once for each inner table, on the table around
+ * it, and each read covers the whole stacked table. _withInnerTableReads gives
+ * one operation's opts a Map that holds each result, so the operation reads a
+ * stacked table once. The page must not change while the Map is in use.
  * @returns {Element[]|null}
  */
 function innerTablesOf(el, opts = {}) {
@@ -267,15 +263,13 @@ function findInNestAround(el, matches) {
     (node) => node.tagName === 'TD' || node.tagName === 'TH' || _carriesCellRole(node), matches);
 }
 
-// A native table or an element carrying a grid or table role.
 function isNativeTableOrGridRole(el) {
   return String(el.tagName).toLowerCase() === 'table' || carriesGridRole(el);
 }
 
-// A native table, a <pre> element, or a chain root.
 function _isNestRoot(node, opts) {
   if (_isNestOfOne(node)) return true;
-  return _isQualifyingElement(node, _artifactCheck(opts), opts) && chainRootOf(node, opts, true) === node;
+  return _isQualifyingElement(node, opts) && chainRootOf(node, opts, true) === node;
 }
 
 function _documentBody(opts) {
@@ -284,8 +278,8 @@ function _documentBody(opts) {
 }
 
 /**
- * The outermost element in an unbroken run of looksLikeGrid matches above
- * `el`, or null. The walk ends at the first non-match above a match.
+ * The outermost element in the nearest unbroken run of looksLikeGrid matches
+ * above `el`, within DR_DETECTION_SETTINGS.gridWalkDepthCap levels, or null.
  * @returns {Element|null}
  */
 function outermostGridAbove(el, docBody, opts) {
@@ -305,7 +299,8 @@ const POSITIONED_VALUES = new Set(['relative', 'absolute', 'fixed', 'sticky']);
 
 /**
  * The nearest positioned ancestor of `el`, or `el` itself when it is
- * positioned; null when none is below the node `stopAt` names.
+ * positioned; null when none is below the first node for which `stopAt`
+ * returns true.
  *
  * @returns {Element|null}
  */
@@ -318,12 +313,12 @@ function _nearestPositionedAncestor(el, styleProbe, stopAt) {
 }
 
 /**
- * Whether an element, a native table or a grid, is an accessibility artifact:
- * a copy for one audience. True when the element or an ancestor carries
+ * Whether an element, on any table kind, is an accessibility artifact: a copy
+ * for one audience. True when the element or an ancestor carries
  * aria-hidden="true", which hides it from screen readers, or when the element,
  * or its nearest positioned ancestor, sits off-screen, which leaves it to
  * screen readers alone. With `stopAt`, the read covers only the ancestors below
- * the first node for which it returns true.
+ * the first node for which `stopAt` returns true.
  *
  * @returns {boolean}
  */
@@ -344,28 +339,19 @@ function carriesHiddenMark(el, stopAt = null) {
     (node) => typeof node.getAttribute === 'function' && node.getAttribute('aria-hidden') === 'true') !== null;
 }
 
-/**
- * Whether `el` sits off-screen. The caller passes an element's nearest
- * positioned ancestor, or the element itself when none is positioned.
- * @returns {boolean}
- */
+// A `left` that holds no number, such as "auto", reads as NaN and gives false.
 function sitsOffscreen(el, styleProbe) {
-  const computed = styleProbe.getComputedStyle(el);
-  const left = parseFloat(computed && computed.left);
-  return !isNaN(left) && left <= DR_DETECTION_SETTINGS.offscreenLeftPx;
+  return parseFloat(styleProbe.getComputedStyle(el)?.left) <= DR_DETECTION_SETTINGS.offscreenLeftPx;
 }
 
 /**
- * Whether the rows hold a cell the extension can round. The data test reads
- * the rows the rounding pass reads; the geometry probe reads the grid
- * adapter's own-children scope (see GridAdapter.getRows). classifyTableCell
- * is the function the rounding pass calls for every cell.
+ * Whether the rows hold a cell the extension can round. classifyTableCell is
+ * the function the rounding pass calls for every cell.
  *
  * The walk spends one budget of DR_DETECTION_SETTINGS.dataTestCellBudget cell
  * reads across every row, and an empty cell counts as a read. The walk holds
  * each ambiguous date for the column post-pass, which reads the dates within
- * the budget alone. Each cell object in `rows` carries its grid column
- * (columnIndex).
+ * the budget alone.
  *
  * @returns {boolean}
  */
@@ -385,14 +371,13 @@ function holdsRoundableCell(rows) {
   return resolveAmbiguousDates(ambiguousCells).some((classifiedCell) => classifiedCell.classification.stretches.length > 0);
 }
 
-// The widest row's cell count, 0 with no rows.
 function widestRowLength(cellRows) {
   return cellRows.reduce((widest, cells) => Math.max(widest, cells.length), 0);
 }
 
 const CALENDAR_COLUMNS = 7;
 // A title row, a weekday row, and six weeks: the most rows a month needs. The
-// cap also bounds the rule's read to a few dozen cells on any table.
+// rule reads no cell of a table with more rows.
 const CALENDAR_MAX_ROWS = 8;
 // Two weeks of consecutive days, so a short run of small numbers in a
 // seven-column data table does not read as a calendar.
@@ -403,10 +388,10 @@ const DAY_NUMBER_CELL = /^\s*(\d{1,2})\s*$/;
  * Whether the rows form a month calendar, such as a date picker: seven
  * columns, at most CALENDAR_MAX_ROWS rows, and cells whose whole text is a
  * day number that runs up by one in reading order, back to 1 after day 28 or
- * later, for at least CALENDAR_MIN_DAYS days. A blank cell or a cell holding
- * other text, such as a weekday or the month's title, is skipped. A cell that
- * holds a day number and more, such as a fare calendar's price, is skipped
- * too, so a fare calendar whose day cells hold prices is no calendar here.
+ * later, for at least CALENDAR_MIN_DAYS days. A cell whose whole text is not a
+ * number of one or two digits is skipped: a blank cell, a weekday, the month's
+ * title, and a cell that holds a day number and more, so a fare calendar whose
+ * day cells hold prices is no calendar here.
  * @returns {boolean}
  * Documents point to this comment.
  */
@@ -431,7 +416,7 @@ function isCalendarShape(rows) {
 }
 
 // The exclude rules: shapes that hold values the extension can round but that
-// are not data tables. Each one reads the rows and returns true on a match.
+// are not data tables.
 const EXCLUDE_RULES = [isCalendarShape];
 
 function matchesExcludeRule(rows) {
@@ -467,10 +452,6 @@ function readDataTest(table, opts = {}) {
   return matchesExcludeRule(rows) ? 'excluded' : 'data';
 }
 
-/**
- * The data test (see readDataTest).
- * @returns {boolean}
- */
 function isDataTable(table, opts = {}) {
   return readDataTest(table, opts) === 'data';
 }
@@ -500,15 +481,11 @@ function readTableFingerprint(el, opts = {}) {
   const cellRows = rows.map((row) => row.getCells());
   const columnCount = widestRowLength(cellRows);
   const headerTexts = rows.length > 0 && _hasHeaderRow(rows[0], cellRows[0])
-    ? cellRows[0].map((cellObj) => _fingerprintCellText(cellObj, opts))
+    ? cellRows[0].map((cellObj) => opts.originalText?.(cellObj.el) ?? cellObj.getText())
     : null;
   return { columnCount, headerTexts, isStacked: rows.length > 0 && rows[0].isStacked === true };
 }
 
-/**
- * Whether the first row the adapter returns is a header row.
- * @returns {boolean}
- */
 function _hasHeaderRow(firstRow, firstRowCells) {
   if (firstRow.isOutside === true) return true;
   // readTableFingerprint's comment holds the reason for this test.
@@ -517,25 +494,9 @@ function _hasHeaderRow(firstRow, firstRowCells) {
 }
 
 /**
- * One header cell's text for the fingerprint: its text from the originals
- * where opts.originalText returns one, the cell's current text otherwise.
- *
- * @returns {string}
- */
-function _fingerprintCellText(cellObj, opts) {
-  if (typeof opts.originalText === 'function') {
-    const stored = opts.originalText(cellObj.el);
-    if (stored !== undefined) return stored;
-  }
-  return cellObj.getText();
-}
-
-/**
  * Whether two shape fingerprints describe the same shape: the same column
  * count, both or neither a stacked table, and the same header texts element by
  * element, each compared on its letters and digits alone.
- *
- * A missing fingerprint gives false.
  *
  * @returns {boolean}
  */
@@ -544,13 +505,11 @@ function sameTableFingerprint(a, b) {
   if (a.columnCount !== b.columnCount || a.isStacked !== b.isStacked) return false;
   const left = a.headerTexts;
   const right = b.headerTexts;
-  // Two fingerprints with no header texts match here: the comparison above
-  // covers their other fields.
-  // Header texts on one side only mean the table gained or lost its header row.
+  // Header texts on one side alone mean the table gained or lost its header
+  // row.
   if (left === null || right === null) return left === right;
   return left.length === right.length
-    && left.every((text, i) => text === right[i]
-      || _headerTextLettersAndDigits(text) === _headerTextLettersAndDigits(right[i]));
+    && left.every((text, i) => _headerTextLettersAndDigits(text) === _headerTextLettersAndDigits(right[i]));
 }
 
 /**
@@ -573,18 +532,19 @@ function _headerTextLettersAndDigits(text) {
  *
  * @returns {boolean}
  */
-function _passesQualifyingGuards(el, isArtifact, opts) {
+function _passesQualifyingGuards(el, opts) {
+  const isArtifact = _artifactCheck(opts);
   if (el.tagName === 'TABLE' || isArtifact(el, opts)) return false;
   return _nativeTablesIn(el).every((t) => isArtifact(t, opts)) || innerTablesOf(el, opts) !== null;
 }
 
-function _isQualifyingElement(el, isArtifact, opts) {
-  return carriesGridRole(el) && _passesQualifyingGuards(el, isArtifact, opts);
+function _isQualifyingElement(el, opts) {
+  return carriesGridRole(el) && _passesQualifyingGuards(el, opts);
 }
 
-function _qualifyingDescendants(root, isArtifact, opts) {
+function _qualifyingDescendants(root, opts) {
   return Array.from(root.querySelectorAll?.(GRID_ARIA_SELECTOR) || [])
-    .filter((el) => _passesQualifyingGuards(el, isArtifact, opts));
+    .filter((el) => _passesQualifyingGuards(el, opts));
 }
 
 /**
@@ -597,13 +557,13 @@ function _qualifyingDescendants(root, isArtifact, opts) {
  *
  * @returns {number}
  */
-function _depthInChain(el, chainRoot, isArtifact, opts) {
+function _depthInChain(el, chainRoot, opts) {
   if (el === chainRoot) return 0;
   let count = 0;
   const reached = walkUp(parentOf(el), DR_DETECTION_SETTINGS.gridWalkDepthCap,
     (node) => node !== chainRoot && _carriesCellRole(node), (node) => {
       if (node === chainRoot) return true;
-      if (_isQualifyingElement(node, isArtifact, opts)) count++;
+      if (_isQualifyingElement(node, opts)) count++;
       return false;
     });
   return reached ? count + 1 : -1;
@@ -613,15 +573,11 @@ function _depthInChain(el, chainRoot, isArtifact, opts) {
  * Apply the configured nesting depth to one containment chain and return the
  * element to register, or null.
  *
- * `byDepth` maps a nesting depth to the chain's elements at that depth — the
- * nest's elements that passed the data test, and those alone. Two edge rules
- * complete the selection:
- *   - The function clamps a configured depth past the chain to the chain's
- *     deepest depth.
- *   - When a depth does not hold exactly one element, the function moves
- *     outward to the nearest shallower depth holding exactly one.
- * When no depth from the clamped one outward holds exactly one element, the
- * function returns null and the nest registers nothing.
+ * `byDepth` maps a nesting depth to the chain's elements at that depth. The
+ * function clamps a configured depth past the chain to the chain's deepest
+ * depth. When a depth does not hold exactly one element, the function moves
+ * outward to the nearest shallower depth holding exactly one, and returns null
+ * when there is none.
  *
  * @returns {Element|null}
  */
@@ -636,9 +592,10 @@ function _selectAtNestingDepth(byDepth, configuredDepth) {
 
 /**
  * The chain root of the nest `el` sits in: the outermost qualifying element at
- * or above `el` that no cell separates from the nearest one, or null when no
- * qualifying element sits within DR_DETECTION_SETTINGS.gridWalkDepthCap
- * levels of `el`.
+ * or above `el` that no cell separates from the nearest one, or null when
+ * there is none. The walk to the nearest one and the walk from it to the
+ * outermost one each climb at most DR_DETECTION_SETTINGS.gridWalkDepthCap
+ * levels.
  *
  * The nearest qualifying element is found walking across cells, so a click in
  * a cell reaches the grid holding it. The walk up to the outermost one stops
@@ -651,11 +608,9 @@ function _selectAtNestingDepth(byDepth, configuredDepth) {
  * @returns {Element|null}
  */
 function chainRootOf(el, opts = {}, isQualifying = false) {
-  if (!el) return null;
-  const isArtifact = _artifactCheck(opts);
   const docBody = _documentBody(opts);
   const cap = DR_DETECTION_SETTINGS.gridWalkDepthCap;
-  const qualifies = (node) => _isQualifyingElement(node, isArtifact, opts);
+  const qualifies = (node) => _isQualifyingElement(node, opts);
   const nearest = isQualifying ? el : walkUp(el, cap, (node) => node === docBody, qualifies);
   let chainRoot = nearest;
   if (nearest) {
@@ -669,8 +624,7 @@ function chainRootOf(el, opts = {}, isQualifying = false) {
 
 /**
  * Run the nomination step on the nest under `chainRoot` and return the
- * outcome. _selectAtNestingDepth applies the configured nesting depth to the
- * nest's containment chain.
+ * outcome.
  *
  * The outcome holds the reason for the result, so the caller can tell a nest
  * worth watching from one worth leaving:
@@ -699,11 +653,10 @@ function chainRootOf(el, opts = {}, isQualifying = false) {
  * @returns {{chainRoot: Element, selected: Element|null, outcome: string}}
  */
 function nominateNest(chainRoot, opts = {}) {
-  const isArtifact = _artifactCheck(opts);
   const isRegistered = _registeredCheck(opts);
   const configuredDepth = opts.nestingDepth ?? DR_DETECTION_SETTINGS.nestingDepth;
 
-  if (isArtifact(chainRoot, opts)) {
+  if (_artifactCheck(opts)(chainRoot, opts)) {
     return { chainRoot, selected: null, outcome: 'artifact' };
   }
 
@@ -712,9 +665,9 @@ function nominateNest(chainRoot, opts = {}) {
   // read as registered. The root's guards test no role, so an unmarked grid
   // the shape check passes in as its own root sits in its nest at depth 0.
   const nest = _isNestOfOne(chainRoot) ? [{ el: chainRoot, depth: 0 }]
-    : [chainRoot].filter((el) => _passesQualifyingGuards(el, isArtifact, opts))
-      .concat(_qualifyingDescendants(chainRoot, isArtifact, opts))
-      .map((el) => ({ el, depth: _depthInChain(el, chainRoot, isArtifact, opts) }))
+    : [chainRoot].filter((el) => _passesQualifyingGuards(el, opts))
+      .concat(_qualifyingDescendants(chainRoot, opts))
+      .map((el) => ({ el, depth: _depthInChain(el, chainRoot, opts) }))
       .filter((member) => member.depth >= 0);
 
   if (nest.some(({ el }) => isRegistered(el))) {
@@ -737,24 +690,17 @@ function nominateNest(chainRoot, opts = {}) {
   return { chainRoot, selected: null, outcome: excluded ? 'excluded' : 'empty' };
 }
 
-/**
- * The native tables in `root`: `root` itself when it is a table, then every
- * descendant table, in document order.
- *
- * @returns {Element[]}
- */
 function _nativeTablesIn(root) {
   const own = root.tagName === 'TABLE' ? [root] : [];
-  return typeof root.querySelectorAll === 'function' ? own.concat(Array.from(root.querySelectorAll('table'))) : own;
+  return own.concat(Array.from(root.querySelectorAll?.('table') || []));
 }
 
 /**
  * The one table scan: run the nomination step over every nest under `roots`,
  * one element or a list, and return one result per nest, native tables first,
- * then grids, each kind in document order. For an inner table, the step runs from
- * its stacked table. Both live scanners (the load-time scan and the
- * added-node pass, both in content.js) call it, and the controller turns
- * each outcome into a registration or a pending table.
+ * then grids, each kind in document order. For an inner table, the step runs
+ * from its stacked table. The load-time scan, the added-node pass, and the
+ * shape check of a stacked table reach it through one function in content.js.
  *
  * A chain root can sit outside `roots` (an added node inside a wrapper already
  * in the page), so a second run over the same nest evaluates the whole nest
@@ -765,11 +711,10 @@ function _nativeTablesIn(root) {
  */
 function scanTables(roots, callerOpts = {}) {
   const opts = _withInnerTableReads(callerOpts);
-  const isArtifact = _artifactCheck(opts);
   const scanned = [].concat(roots).filter((root) => root && typeof root.querySelectorAll === 'function');
 
-  const qualifying = new Set(scanned.flatMap((root) => (_isQualifyingElement(root, isArtifact, opts) ? [root] : [])
-    .concat(_qualifyingDescendants(root, isArtifact, opts))));
+  const qualifying = new Set(scanned.flatMap((root) => (_isQualifyingElement(root, opts) ? [root] : [])
+    .concat(_qualifyingDescendants(root, opts))));
 
   // A Set keeps insertion order, so the results stay in the order above.
   const nominationRoots = new Set([...scanned.flatMap(_nativeTablesIn), ...qualifying]

@@ -296,10 +296,10 @@ Pointed to from: `docs/vocabulary.md`.
 Whether the rows form a month calendar, such as a date picker: seven
 columns, at most CALENDAR_MAX_ROWS rows, and cells whose whole text is a
 day number that runs up by one in reading order, back to 1 after day 28 or
-later, for at least CALENDAR_MIN_DAYS days. A blank cell or a cell holding
-other text, such as a weekday or the month's title, is skipped. A cell that
-holds a day number and more, such as a fare calendar's price, is skipped
-too, so a fare calendar whose day cells hold prices is no calendar here.
+later, for at least CALENDAR_MIN_DAYS days. A cell whose whole text is not a
+number of one or two digits is skipped: a blank cell, a weekday, the month's
+title, and a cell that holds a day number and more, so a fare calendar whose
+day cells hold prices is no calendar here.
 @returns {boolean}
 ~~~
 
