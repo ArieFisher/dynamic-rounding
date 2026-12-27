@@ -926,7 +926,7 @@
 
   const grid = makeDatabaseQueryGrid();
   withTablePillboxDocumentMock(function () { registerDataTable(grid.scrollPaneEl); });
-  eq('fingerprint registry: registering a groupless grid records its column count alone',
+  eq('fingerprint registry: registering a groupless grid records no header texts',
     DR_MODEL.getTableFingerprint(grid.scrollPaneEl),
     { columnCount: 3, headerTexts: null, isStacked: false });
   forgetRegisteredTable(grid.scrollPaneEl);
@@ -1763,7 +1763,7 @@ function dqTwinSettings() {
       const table = draw(['Region', 'Q1']);
       const removedTablePillboxes = registerFingerprintedTable(table);
       DR_MODEL.setActiveTable(table);
-      eq(`fingerprint header cells (${label}): registration records ${groups ? 'the header texts' : 'the column count alone'} (precondition)`,
+      eq(`fingerprint header cells (${label}): registration records ${groups ? 'the header texts' : 'no header texts'} (precondition)`,
         DR_MODEL.getTableFingerprint(table), { columnCount: 2, headerTexts: groups ? ['Region', 'Q1'] : null, isStacked: false });
 
       const headerCell = grouped ? table.children[0].children[0].children[1] : table.children[0].children[1];
