@@ -667,7 +667,7 @@ function withReactiveCreateTreeWalker(fn) {
 
 // Test page Table 21. A cell whose markup carries line breaks
 // and indentation around its text: the browser collapses them in the
-// rendered text the classifier reads, and the patch step counts positions in
+// rendered text the classifier reads, and the patch writer counts positions in
 // the flat text, where they remain. The rendered read below collapses the
 // flat text the way the browser does.
 function makePrettyPrintedCell(segments) {

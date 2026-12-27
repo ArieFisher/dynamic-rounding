@@ -11,10 +11,9 @@
  * The {start, end} half-open ranges of the classified text whose text pieces
  * pass isInside. With no layout, or a layout whose toFlat is null, the ranges
  * count in the flat text instead. Spans come from the layout's originals,
- * because a simplified cell's live text pieces hold the written text. The
- * originals match the live text pieces one for one. A field's live text pieces
- * come from its layout, because the cell element of a field is the whole
- * delimited block.
+ * because a simplified cell's live text pieces hold the written text. A
+ * field's live text pieces come from its layout, because the cell element of a
+ * field is the whole delimited block.
  * @returns {{start: number, end: number}[]}
  */
 function pieceRanges(cell, layout, isInside) {
@@ -24,13 +23,13 @@ function pieceRanges(cell, layout, isInside) {
     .map(({ start, text }) => ({ start, end: start + text.length }));
   const toFlat = layout?.toFlat;
   if (!toFlat) return ranges;
-  const classified = [];
+  const classifiedRanges = [];
   for (const { start, end } of ranges) {
     const isInRange = (at) => at >= start && at < end;
     const first = toFlat.findIndex(isInRange);
-    if (first !== -1) classified.push({ start: first, end: toFlat.findLastIndex(isInRange) + 1 });
+    if (first !== -1) classifiedRanges.push({ start: first, end: toFlat.findLastIndex(isInRange) + 1 });
   }
-  return classified;
+  return classifiedRanges;
 }
 
 const SUPERSCRIPT_TAG = 'SUP';
@@ -43,12 +42,12 @@ const SUPERSCRIPT_TAG = 'SUP';
 function getSuperscriptRanges(cell, opts = {}) {
   const styleProbe = opts.styleProbe || DEFAULT_STYLE_PROBE;
   if (!cell) return [];
+  const isSuperscript = (ancestor) => ancestor.tagName === SUPERSCRIPT_TAG
+    || styleProbe.getComputedStyle(ancestor)?.verticalAlign === 'super';
   // The walk ends at the cell and takes no count cap, for the reason the
   // comment on WALK_TO_ROOT in detect.js holds.
   return pieceRanges(cell, opts.layout, (piece) =>
-    walkUp(parentOf(piece), Infinity, (ancestor) => ancestor === cell, (ancestor) =>
-      ancestor.tagName === SUPERSCRIPT_TAG
-      || styleProbe.getComputedStyle(ancestor)?.verticalAlign === 'super') !== null);
+    walkUp(parentOf(piece), Infinity, (ancestor) => ancestor === cell, isSuperscript) !== null);
 }
 
 const MARKUP_SELECTORS = ['a', 'code'];
@@ -98,7 +97,7 @@ function classifyTableCell(cellObj, rowIndex, opts, ranges) {
   // With digits in more than one text piece, matchIdentifierShape does not
   // count the cell's digit groups as one identifier.
   const digitsSpanPieces = layout.original.filter((piece) => /\d/.test(piece)).length > 1;
-  const classified = classifyCell({
+  const classification = classifyCell({
     text,
     rowIndex,
     columnIndex,
@@ -108,5 +107,5 @@ function classifyTableCell(cellObj, rowIndex, opts, ranges) {
     superscriptRanges,
     digitsSpanPieces,
   }, opts);
-  return classifiedCell(placeClassification(classified, layout));
+  return classifiedCell(placeClassification(classification, layout));
 }

@@ -2,7 +2,7 @@
 // Finding tables and grids, adapters, text pieces, and patches (lib/dr-table).
 
 // ---------------------------------------------------------------------------
-// Numbers inside links and code elements
+// Numbers inside markup ranges
 // ---------------------------------------------------------------------------
 
 (function ac1_wholeLinkCell() {
@@ -96,9 +96,9 @@
   });
 })();
 
-// The patch step returns what it did: the landed count is the write path's
+// The patch writer returns what it did: the landed count is the write path's
 // only evidence that the screen changed.
-(function applyExtractedPatchesReturnsLandedCount() {
+(function patchWriter_returnsLandedCount() {
   global.document.createTreeWalker = function () {
     let done = false;
     return {
@@ -662,7 +662,7 @@ const consistentCellCountStepPasses = (children) =>
 // ---------------------------------------------------------------------------
 // Unit tests for writePatches
 // ---------------------------------------------------------------------------
-(function applyExtractedPatches_unitTests() {
+(function patchWriter_unitTests() {
 
   // AP1: single text node, single patch
   withSupCreateTreeWalker(function() {
@@ -737,7 +737,7 @@ const consistentCellCountStepPasses = (children) =>
 // Integration regression tests via roundTable
 // These reproduce the three Wikipedia bugs.
 // ---------------------------------------------------------------------------
-(function applyExtractedPatches_regressionTests() {
+(function patchWriter_regressionTests() {
 
   const makeSupTable = (cell) => ({
     rows: [{ cells: [cell] }],
@@ -831,7 +831,7 @@ const consistentCellCountStepPasses = (children) =>
 // A grid of numbers passes the geometry probe
 // ---------------------------------------------------------------------------
 
-// LG1: Pass — unlabelled div-grid, VARIABLE ROW HEIGHTS
+// LG1: Pass — unmarked div-grid, VARIABLE ROW HEIGHTS
 // Row height is NOT tested. Rows must have differing heights yet
 // the function must still return true. Column-0 offsetWidths are uniform (80px)
 // so the alignment step passes.
@@ -845,7 +845,7 @@ const consistentCellCountStepPasses = (children) =>
   ];
   const container = makeGridContainer(rows, 'flex', null, '');
   withGridComputedStyle(container, 'flex', function() {
-    eq('looksLikeGrid: pass — unlabelled, variable row heights',
+    eq('looksLikeGrid: pass — unmarked, variable row heights',
       looksLikeGrid(container), true);
   });
 })();
@@ -1590,7 +1590,7 @@ const consistentCellCountStepPasses = (children) =>
 })();
 
 // The writer returns the landed count with each piece's text after the write.
-(function applyExtractedPatchesReturnsPieceTexts() {
+(function patchWriter_returnsPieceTexts() {
   const cell = makeElementNode('', [makeTextNode('A 100 B 200'), makeTextNode(' C 300')]);
   const [first, second] = cell.childNodes;
   // The pieces walk runs with no tree walker in this suite's document.
@@ -1616,12 +1616,12 @@ const consistentCellCountStepPasses = (children) =>
 })();
 
 // ---------------------------------------------------------------------------
-// Unlabelled variable-row-height grid — structural extraction + rounding
+// Unmarked variable-row-height grid — structural extraction + rounding
 // The headline test: no ARIA roles, no dg-- classes. GridAdapter must fall back
 // to direct children as rows and direct row-children as cells.
 // ---------------------------------------------------------------------------
 
-(function gr1_unlabelledGrid_extractionAndRounding() {
+(function gr1_unmarkedGrid_extractionAndRounding() {
   // Build a 3×2 grid with numeric values at different magnitudes
   const grid = makeGridWrapper([
     ['8584629', '286'],
