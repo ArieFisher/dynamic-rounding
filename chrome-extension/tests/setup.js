@@ -243,8 +243,8 @@ globalThis.dropPendingTable = dropPendingTable;
 globalThis.retestPendingTable = retestPendingTable;
 globalThis.pendingRoots = pendingRoots;
 globalThis.pendingRetestTimers = pendingRetestTimers;
-// pendingTableCapLogged is a let; expose a getter/setter so the page cap case
-// can start from a page that has not yet written the cap row.
+// pendingTableCapLogged is a let; expose a getter/setter so the pending table
+// cap case can start from a page that has not yet written the cap row.
 Object.defineProperty(globalThis, 'pendingTableCapLogged', {
   get() { return pendingTableCapLogged; },
   set(v) { pendingTableCapLogged = v; },

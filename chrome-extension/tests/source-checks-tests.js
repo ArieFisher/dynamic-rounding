@@ -1032,7 +1032,8 @@ checkIndexDeclaresOnlyPackageObject('dr-capture', 'DR_CAPTURE');
 // the constants file, constants.js). The
 // table pillbox auto-collapse delay lives in the table pillbox view
 // (table-pillbox-view.js) as its own constant; the reason sits on that
-// constant. Four groups of tests:
+// constant. The tests that run the detection layer with and without the
+// constants file sit in detection-tests.js. Two groups of tests here:
 //   1. Source scan: none of the eight retired names carries a second
 //      const/let/var definition anywhere the manifest loads, and the two
 //      retired literal forms (the repetition-share division, the bare
@@ -1042,13 +1043,6 @@ checkIndexDeclaresOnlyPackageObject('dr-capture', 'DR_CAPTURE');
 //      read DR_DETECTION_SETTINGS as a bare global — no typeof guard, no
 //      OR-fallback, no reassignment — and the table pillbox view reads only
 //      settleDelayMs from it.
-//   3. Behavior: a sandbox that evaluates the constants file and then
-//      the detection layer holds the expected values, and looksLikeGrid,
-//      findTargetTable, isAccessibilityArtifact, and isDataTable give the
-//      outcomes those values determine.
-//   4. Behavior: a sandbox that evaluates the detection layer alone, with
-//      no constants file, fails at load with a ReferenceError naming
-//      DR_DETECTION_SETTINGS — before any function in the file runs.
 // ---------------------------------------------------------------------------
 
 (function detectionSettings_retiredNamesHaveNoSecondDefinition() {

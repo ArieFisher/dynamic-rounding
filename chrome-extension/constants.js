@@ -32,7 +32,8 @@ const DR_DEFAULTS = {
 
 /**
  * The detection settings. docs/vocabulary.md defines what they hold. Every
- * reader reads DR_DETECTION_SETTINGS as a bare global, with no fallback copy.
+ * reader reads DR_DETECTION_SETTINGS as a bare global, with no fallback copy,
+ * so a change is one edit in one place and a missing object fails at load.
  */
 const DR_DETECTION_SETTINGS = {
   // --- Nomination step ---
@@ -74,9 +75,7 @@ const DR_DETECTION_SETTINGS = {
     },
   ],
   // --- Re-apply observer ---
-  // How long a burst of page changes or positioning must stop before the
-  // re-apply observer runs its pass, the content script re-tests a pending
-  // table, or the table pillbox view runs its placement checks.
+  // The settle delay. docs/vocabulary.md lists what waits for it.
   settleDelayMs: 100,
   // The longest wait for a burst of page changes. Without it, a table that
   // the page changes more often than the settle delay would never get a pass
@@ -105,12 +104,11 @@ const DR_DETECTION_SETTINGS = {
   // Under a lower cap, a table whose query is slow stays unregistered when its
   // loading state keeps changing the subtree.
   pendingRetestCap: 100,
-  // The most pending tables on one page at once, native tables and grids
-  // together. A page that draws its data tables before their rows holds a few;
-  // a page laid out with tables, such as an email client, can hold hundreds
-  // that never pass the data test. 50 is an estimate between the two: room for
-  // the first, and no watch on every layout table of the second. Past it, a
-  // table that fails the data test is not watched.
+  // The pending table cap. docs/vocabulary.md states what it counts and what
+  // happens at it. A page that draws its data tables before their rows holds a
+  // few; a page laid out with tables, such as an email client, can hold
+  // hundreds that never pass the data test. 50 is an estimate between the two:
+  // room for the first, and no watch on every layout table of the second.
   pendingTableCap: 50,
   // --- Accessibility artifact check ---
   // An element whose computed left offset, in pixels, is at or below this

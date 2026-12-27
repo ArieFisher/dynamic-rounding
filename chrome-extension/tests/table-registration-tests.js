@@ -650,7 +650,7 @@ const PENDING_FILL_ROWS = [
   forgetRegisteredTable(grid.scrollPaneEl);
 })();
 
-// --- A table of either kind whose cells fill in after it appears registers ---
+// --- A native table or a grid whose cells fill in after it appears registers ---
 //
 // The table arrives with its number column empty, so it fails the data test,
 // and the page fills those cells in place afterwards, the way a folder listing
@@ -690,7 +690,7 @@ const LATE_FILL_EMPTY_ROWS = [['North', ''], ['South', '']];
     results.native, results.grid);
 })();
 
-// --- A table of either kind that never fills stops being watched at the cap ---
+// --- A native table or a grid that never fills stops being watched at the cap ---
 
 (function pendingRetest_aTableThatNeverFillsStopsAtTheCapOnBothKinds() {
   const results = {};
@@ -810,10 +810,10 @@ const LATE_FILL_EMPTY_ROWS = [['North', ''], ['South', '']];
   }
 })();
 
-// --- The page cap bounds how many tables are pending at once ---
+// --- The pending table cap bounds how many tables are pending at once ---
 //
 // The cap counts native tables and grids together. A table that fails the data
-// test past the cap is not held, the first such table writes one row, and a
+// test past the cap is not watched, the first such table writes one row, and a
 // pending table that registers frees its place.
 
 (function pendingTableCap_aTablePastTheCapIsNotWatchedUntilAPlaceFrees() {
@@ -829,13 +829,13 @@ const LATE_FILL_EMPTY_ROWS = [['North', ''], ['South', '']];
       .filter((row) => /pending table cap/.test(row.text)).map((row) => row.text);
   };
   const built = [];
-  eq('page cap: the detection settings ship a pending table cap of 50',
+  eq('pending table cap: the detection settings ship a pending table cap of 50',
     savedCap, 50);
 
   withRewritePage((page) => {
     withTablePillboxDocumentMock(() => {
       try {
-        eq('page cap: the case starts with no pending table', pendingRoots.size, 0);
+        eq('pending table cap: the case starts with no pending table', pendingRoots.size, 0);
         DR_DETECTION_SETTINGS.pendingTableCap = 2;
         pendingTableCapLogged = false;
         const build = (kind) => {
@@ -850,24 +850,24 @@ const LATE_FILL_EMPTY_ROWS = [['North', ''], ['South', '']];
         const rowsBefore = recordedRows();
 
         [first, second, third].forEach((t) => scanAndRegisterTables(t.table));
-        eq('page cap: the tables up to the cap are watched, native tables and grids alike',
+        eq('pending table cap: the tables up to the cap are watched, native tables and grids alike',
           [first, second].map((t) => pendingRoots.has(t.table)), [true, true]);
-        eq('page cap: a table past the cap is not watched', pendingRoots.has(third.table), false);
-        eq('page cap: the first table past the cap writes one row',
+        eq('pending table cap: a table past the cap is not watched', pendingRoots.has(third.table), false);
+        eq('pending table cap: the first table past the cap writes one row',
           capRowsSince(rowsBefore), ['Dynamic Rounding: pending table cap · tables: 2']);
 
         scanAndRegisterTables(fourth.table);
-        eq('page cap: a second table past the cap is not watched', pendingRoots.has(fourth.table), false);
-        eq('page cap: a second table past the cap writes no second row',
+        eq('pending table cap: a second table past the cap is not watched', pendingRoots.has(fourth.table), false);
+        eq('pending table cap: a second table past the cap writes no second row',
           capRowsSince(rowsBefore).length, 1);
 
         first.write(0, 1, '4,281,905');
         page.settle();
-        eq('page cap: the pending table that fills registers', DR_MODEL.hasTable(first.table), true);
-        eq('page cap: its registration frees a place', pendingRoots.has(first.table), false);
+        eq('pending table cap: the pending table that fills registers', DR_MODEL.hasTable(first.table), true);
+        eq('pending table cap: its registration frees a place', pendingRoots.has(first.table), false);
 
         scanAndRegisterTables(third.table);
-        eq('page cap: a table past the cap is watched once a place frees', pendingRoots.has(third.table), true);
+        eq('pending table cap: a table past the cap is watched once a place frees', pendingRoots.has(third.table), true);
       } finally {
         DR_DETECTION_SETTINGS.pendingTableCap = savedCap;
         for (const t of built) {
@@ -878,7 +878,7 @@ const LATE_FILL_EMPTY_ROWS = [['North', ''], ['South', '']];
       }
     });
   });
-  eq('page cap: the case leaves no pending table behind', pendingRoots.size, 0);
+  eq('pending table cap: the case leaves no pending table behind', pendingRoots.size, 0);
 })();
 
 // --- Adversarial: a re-test that finds the depth crowded ends the record ---
