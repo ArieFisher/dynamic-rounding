@@ -86,7 +86,7 @@ function classifyTableCell(cellObj, rowIndex, opts, ranges) {
   const { columnIndex, delimited } = cellObj;
   const classifiedCell = (classification) =>
     ({ cellObj, text, classification, layout, rowIndex, columnIndex, delimited });
-  // The comments on getPieceLayout and makeFieldLayouts in cells.js hold when
+  // The comments on getPieceLayout and makeFieldLayouts in cells.js state when
   // a layout is null.
   if (!layout) return classifiedCell({ stretches: [] });
   const superscriptRanges = getSuperscriptRanges(cell, { layout });
