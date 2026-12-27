@@ -7,8 +7,8 @@
 
 // A month name: the full name, its three-letter short form, or "Sept", with
 // an optional dot. Each date shape bounds the name with whitespace, a
-// punctuation mark (-, /, .), or the date's own edge, so a word that only
-// starts like a month ("market") is not one.
+// separator (-, /, .), or the date's own edge, so a word that only starts like
+// a month ("market") is not one.
 const MONTH_WORDS = '(?:january|february|march|april|may|june|july|august|september|october|november|december' +
   '|jan|feb|mar|apr|jun|jul|aug|sept|sep|oct|nov|dec)';
 const MONTH_NAME_PATTERN = MONTH_WORDS + '\\.?';
@@ -29,7 +29,7 @@ const DATE_END = '(?!\\w)';
 // "2020th") when its shape accepts one, so a cut includes the suffix with its
 // digits, and parseInt reads the digits alone. The punctuated named-month
 // shapes accept no suffix, and the all-numeric shape's year group holds the
-// digits alone, because the two-digit-year pivot depends on their count.
+// digits alone, because fullYear counts them.
 const ORDINAL_SUFFIXES = '(?:st|nd|rd|th)';
 const ORDINAL_SUFFIX = `${ORDINAL_SUFFIXES}?`;
 const ORDINAL_SUFFIX_ALONE = new RegExp(`^${ORDINAL_SUFFIXES}$`, 'i');
@@ -42,12 +42,13 @@ const MONTH_NAME = `(?<monthName>${MONTH_NAME_PATTERN})`;
 const monthThenDay = (month, day) => `${month}\\s+${day}`;
 const dayThenMonth = (day, month) => `${day}\\s+${month}`;
 
-// A named-month date may also hold one punctuation mark twice between its
-// parts ("8-Dec-2026", "Dec.8.26"), with a two- or four-digit year. Its
-// groups carry a P suffix, because a regex cannot name one group twice; the
-// month name takes no dot of its own, so the mark is never read as one. A
-// mixed pair of marks ("8-Dec/2026") matches nothing.
-const PUNCTUATION_MARK = '(?<separator>[-\\/.])';
+// A named-month date may also hold one separator twice between its parts
+// ("8-Dec-2026", "Dec.8.26"), with a two- or four-digit year. Its day, month
+// name, and year groups have names that end in P, because not every JavaScript
+// engine lets a regex name one group twice; the month name takes no dot of its
+// own, so a dot after it is the separator. A mixed pair of separators
+// ("8-Dec/2026") matches nothing.
+const PUNCTUATED_SEPARATOR = '(?<separator>[-\\/.])';
 const PUNCTUATED_YEAR = '(?<yearP>\\d{4}|\\d{2})';
 const PUNCTUATED_DAY = '(?<dayP>\\d{1,2})';
 const PUNCTUATED_MONTH_NAME = `(?<monthNameP>${MONTH_WORDS})`;
@@ -82,8 +83,8 @@ const readISODate = (m) => (isMonth(m.groups.month) && isDay(m.groups.day)
   ? knownDate(parseInt(m.groups.year, 10), parseInt(m.groups.month, 10), false, m.index, endOf(m, 'day'),
     { start: endOf(m, 'month'), end: endOf(m, 'day') })
   : null);
-// A named-month date, from a match of a shape that holds a day group and a
-// month name group, each with a P form.
+// The date of a match of a named-month shape with a day, or null for an
+// impossible date.
 const namedMonthDate = (m, monthBeforeYear, dayCut) => {
   const day = groupOf(m, 'day');
   if (!isDay(m.groups[day])) return null;
@@ -102,12 +103,12 @@ const DATE_SHAPES = [
   },
   { // Month DD, YYYY: June 21, 2020 → cut "21, "; Dec-8-26 → cut "8-"
     re: new RegExp(`${DATE_START}(?:${monthThenDay(MONTH_NAME, DAY)},?\\s+${YEAR}` +
-      `|${PUNCTUATED_MONTH_NAME}${PUNCTUATION_MARK}${PUNCTUATED_DAY}\\k<separator>${PUNCTUATED_YEAR})${DATE_END}`, 'gid'),
+      `|${PUNCTUATED_MONTH_NAME}${PUNCTUATED_SEPARATOR}${PUNCTUATED_DAY}\\k<separator>${PUNCTUATED_YEAR})${DATE_END}`, 'gid'),
     read: (m) => namedMonthDate(m, true, { start: startOf(m, groupOf(m, 'day')), end: startOf(m, groupOf(m, 'year')) }),
   },
   { // DD Month YYYY: 21 June 2020 → cut "21 "; 8-Dec-26 → cut "8-"
     re: new RegExp(`${DATE_START}(?:${dayThenMonth(DAY, MONTH_NAME)}\\s+${YEAR}` +
-      `|${PUNCTUATED_DAY}${PUNCTUATION_MARK}${PUNCTUATED_MONTH_NAME}\\k<separator>${PUNCTUATED_YEAR})${DATE_END}`, 'gid'),
+      `|${PUNCTUATED_DAY}${PUNCTUATED_SEPARATOR}${PUNCTUATED_MONTH_NAME}\\k<separator>${PUNCTUATED_YEAR})${DATE_END}`, 'gid'),
     read: (m) => namedMonthDate(m, true, { start: startOf(m, groupOf(m, 'day')), end: startOf(m, groupOf(m, 'monthName')) }),
   },
   { // YYYY Month DD: 2020 June 21 → cut " 21"
@@ -139,36 +140,29 @@ const DATE_SHAPES = [
   },
 ];
 
-// Bare year: a year from 1900 to 2099, optionally with an ordinal suffix,
-// filling the whole line apart from whitespace, superscript digits, and
+// A line that holds one year apart from whitespace, superscript digits, and
 // footnote markers. The anchors to the whole line keep "Sales: 2020",
 // "$2,020.00", and "version 2020.1.3" from reading as dates.
-// A text reads bare years only when it is one bare year or every non-blank
-// line of it is one, so "2024" above "2025" reads as two years while "Units"
-// above "2020" reads as none, where 2020 can be a count.
 const BARE_YEAR_RE = new RegExp(`^${DATE_NOISE_CLASS}*${YEAR}${DATE_NOISE_CLASS}*$`, 'id');
 
 // A line of whitespace, superscript digits, and footnote markers alone counts
 // as blank, so a marker on its own line after a year keeps the year bare.
-const NOISE_ONLY_RE = new RegExp(`^${DATE_NOISE_CLASS}*$`);
+const BLANK_LINE_RE = new RegExp(`^${DATE_NOISE_CLASS}*$`);
 
 /**
  * Find every date in a cell's text, left to right: the non-overlapping
- * matches of the shapes in DATE_SHAPES, or else a bare year on each line of a
- * text whose every non-blank line is one. Each date is a date with a known
- * reading (see knownDate), an all-numeric date (see the all-numeric shape), or
- * an impossible date ("2020-13-45"): { impossible: true, start, end }.
+ * matches of the shapes in DATE_SHAPES, or else its bare years (see
+ * findBareYears). Each date is a date with a known reading (see knownDate), an
+ * all-numeric date (see the all-numeric shape), or an impossible date
+ * ("2020-13-45"): { impossible: true, start, end }.
  * findDates reads the text it is given unchanged, so the positions it returns
  * index that same text.
  * @returns {object[]|null} the dates, or null when the text holds none.
  */
 function findDates(text) {
-  if (typeof text !== 'string') return null;
-  const found = [];
-  DATE_SHAPES.forEach((shape, rank) => {
-    for (const m of text.matchAll(shape.re)) found.push({ m, rank, shape });
-  });
-  found.sort((a, b) => a.m.index - b.m.index || a.rank - b.rank);
+  const found = DATE_SHAPES.flatMap((shape) => Array.from(text.matchAll(shape.re), (m) => ({ m, shape })));
+  // The sort is stable, so matches at the same position stay in shape order.
+  found.sort((a, b) => a.m.index - b.m.index);
   const dates = [];
   let readTo = 0;
   for (const { m, shape } of found) {
@@ -180,19 +174,20 @@ function findDates(text) {
   return findBareYears(text);
 }
 
-// One date per line of a text whose every non-blank line is a bare year (see
-// BARE_YEAR_RE above), or null.
+// The bare years, from 1900 to 2099, of a text whose every non-blank line is
+// one, or null. "2024" above "2025" holds two, while "Units" above "2020"
+// holds none, because 2020 can be a count there.
 function findBareYears(text) {
   const years = [];
-  let lineStart = 0;
+  let nextLineStart = 0;
   for (const line of text.split('\n')) {
-    const offset = lineStart;
-    lineStart += line.length + 1;
-    if (NOISE_ONLY_RE.test(line)) continue;
+    const lineStart = nextLineStart;
+    nextLineStart += line.length + 1;
+    if (BLANK_LINE_RE.test(line)) continue;
     const bare = BARE_YEAR_RE.exec(line);
     const y = bare && parseInt(bare.groups.year, 10);
     if (!bare || y < 1900 || y > 2099) return null;
-    years.push(knownDate(y, null, undefined, offset + startOf(bare, 'year'), offset + endOf(bare, 'year'), null));
+    years.push(knownDate(y, null, undefined, lineStart + startOf(bare, 'year'), lineStart + endOf(bare, 'year'), null));
   }
   return years.length > 0 ? years : null;
 }
@@ -209,7 +204,7 @@ function isAmbiguousDate(date) {
 // "192.168.1.1:22" read as a time here, and the ladder holds it as part of an
 // address.
 const CLOCK_TIME_SOURCE = '(?<![\\d:])(?<hour>\\d{1,2}):(?<minute>\\d{2})(?::(?<second>\\d{2}))?(?![\\d:])';
-// An AM/PM as its own token, and the same after optional whitespace.
+// An AM/PM with no letter after it, and the same after optional whitespace.
 const MERIDIEM_WORD = '[aApP]\\.?[mM]\\.?(?![A-Za-z])';
 const MERIDIEM_SOURCE = '\\s*' + MERIDIEM_WORD;
 const CLOCK_TIME_RE = new RegExp(CLOCK_TIME_SOURCE + '(?<meridiem>' + MERIDIEM_SOURCE + ')?', 'g');
@@ -224,22 +219,21 @@ const NUMBER_CONTINUES_AFTER_RE = /^(?:\.\d|,\d{3}(?![\d:]))/;
 // date followed by a twelve-hour time ("2026-11-09 7:30 PM") is a date and a
 // clock time, not an ISO date-time.
 const ISO_FRACTION_SOURCE = '\\.\\d{1,9}';
-const ISO_DATE_TIME_RE = new RegExp('(?<!\\w)(?<year>\\d{4})-(?<month>\\d{2})-(?<day>\\d{2})[T ]' +
+const ISO_DATE_TIME_RE = new RegExp(DATE_START + '(?<year>\\d{4})-(?<month>\\d{2})-(?<day>\\d{2})[T ]' +
   CLOCK_TIME_SOURCE + '(?:(?<=:\\d{2}:\\d{2})' + ISO_FRACTION_SOURCE + ')?(?:Z|[+-]\\d{2}:?\\d{2})?' +
   '(?![\\w:]|\\.\\d|' + MERIDIEM_SOURCE + ')', 'gd');
 
 // The one range check for a time's parts, for every clock time and ISO
 // date-time.
 function isClockTimeInRange(hour, minute, second, hasMeridiem) {
-  const hourInRange = hasMeridiem ? hour >= 1 && hour <= 12 : hour >= 0 && hour <= 23;
+  const hourInRange = hasMeridiem ? hour >= 1 && hour <= 12 : hour <= 23;
   return hourInRange && minute <= 59 && second <= 59;
 }
 
-// One time from the groups of a match of a pattern holding CLOCK_TIME_SOURCE
-// and, when the pattern has one, a meridiem group for an AM/PM, over
-// [start, end): its hour as written (hourText), hour, minute, second, and its
-// AM/PM as written (meridiem, '' for none). A time with a part out of range
-// ("24:00", "10:00:75") is { impossible: true, start, end }.
+// The time over [start, end), from the groups of a match of CLOCK_TIME_RE or
+// ISO_DATE_TIME_RE: its hour as written (hourText), hour, minute, second, and
+// its AM/PM as written (meridiem, '' for none). A time with a part out of
+// range ("24:00", "10:00:75") is { impossible: true, start, end }.
 function readClockTime(groups, start, end) {
   const meridiem = groups.meridiem || '';
   const time = {
@@ -292,8 +286,7 @@ function findISODateTimes(text) {
  * The new text of one date with a known reading (see knownDate), simplified
  * to the granularity. The date's bounds and its dayCut index text, so the
  * month result holds the date's own characters around the cut. A date with no
- * part finer than the granularity (no day at month, no month at quarter) comes
- * back as written.
+ * day at month, or with no month at quarter, comes back as written.
  */
 function roundDate(text, date, granularity) {
   const written = text.slice(date.start, date.end);
@@ -321,7 +314,7 @@ const TIME_STEP_SECONDS = { minute: SECONDS_PER_MINUTE, hour: SECONDS_PER_HOUR }
  * It takes the hour as written: isPm is true or false with an AM/PM and absent
  * without, and isTwentyFourHour is true for an ISO date-time, which is always
  * on the 24-hour clock. The result holds the hour in the convention it came
- * in, or null for a part out of range or an unknown granularity.
+ * in, and is null for a part out of range or an unknown granularity.
  */
 function roundClockTime({ hour, minute, second, isPm, isTwentyFourHour }, granularity) {
   const step = TIME_STEP_SECONDS[granularity];
@@ -357,10 +350,10 @@ function roundTime(time, granularity) {
   if (!rounded) return null;
   if (isTwentyFourHour) return ` ${pad(rounded.hour)}:${pad(rounded.minute)}`;
   const roundedHour = !meridiem && hourText.length === 2 ? pad(rounded.hour) : String(rounded.hour);
-  // Swap the a/p letter alone, so the suffix keeps its case, dots, and spacing.
-  const suffix = rounded.isPm ? meridiem.replace(/a/i, (c) => (c === 'A' ? 'P' : 'p'))
+  // Swap the a/p letter alone, so the AM/PM keeps its case, dots, and spacing.
+  const roundedMeridiem = rounded.isPm ? meridiem.replace(/a/i, (c) => (c === 'A' ? 'P' : 'p'))
     : meridiem.replace(/p/i, (c) => (c === 'P' ? 'A' : 'a'));
-  return `${roundedHour}:${pad(rounded.minute)}${suffix}`;
+  return `${roundedHour}:${pad(rounded.minute)}${roundedMeridiem}`;
 }
 
 // --- Era-marked calendar years (e.g. "2898 AD", "500 BC", "AD 79", "1200 CE") ---
@@ -403,12 +396,12 @@ const MONTH_DAY_RE = new RegExp(
 /**
  * Return {start, end} ranges (positions in `text`) of every month-day. A
  * month-day inside a date with a year ("Nov 29, 2026") belongs to that date.
- * `dates` holds the date spans already read for the text, or is omitted.
+ * `dateTimeSpans` holds the spans of the dates and times already read for the
+ * text, or is omitted.
  */
-function getMonthDayMaskedRanges(text, dates) {
+function getMonthDayMaskedRanges(text, dateTimeSpans) {
   const candidates = matchRanges(text, MONTH_DAY_RE, null,
     (m) => isDay(m.groups.dayAfterMonth || m.groups.dayBeforeMonth));
-  if (candidates.length === 0) return [];
-  const dateSpans = dates || findDates(text) || [];
-  return candidates.filter((r) => !overlapsMaskedRange(dateSpans, r.start, r.end));
+  const spansRead = dateTimeSpans || findDates(text) || [];
+  return candidates.filter((r) => !overlapsMaskedRange(spansRead, r.start, r.end));
 }
