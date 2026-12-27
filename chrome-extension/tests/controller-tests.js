@@ -208,7 +208,7 @@
      'state:rangeError', 'state:rangeOk',
      'state:activeTableDiscarded'].sort());
 
-  // Every moved topic, each with the family and route the topic list states.
+  // Cross-context topics, each with the family and route the topic list states.
   // A route is the one fact that determines which contexts a publish reaches,
   // so a wrong one here delivers to the wrong audience in silence.
   const WORKER_TOPICS = {

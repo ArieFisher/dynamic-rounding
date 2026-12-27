@@ -605,10 +605,10 @@
 // carrier, so one context publishing a crossing intent it also subscribes to
 // would run its own handler on the way out. No such topic pairs that way
 // today, and this fails at the commit if one starts to. Request topics stay
-// out of the scan: request() sends only to a tab, never to its own context,
-// and publish() throws on a request topic. State-change topics stay out too:
-// the model publishes a state change, and every view redraws from it,
-// including a view in the model's own context, such as the table pillbox view.
+// out of the scan: request() never delivers to its own context, and publish()
+// throws on a request topic. State-change topics stay out too: the model
+// publishes a state change, and every view redraws from it, including a view in
+// the model's own context, such as the table pillbox view.
 (function noContextPublishesWhatItSubscribes() {
   // Keyed by context, not by file: the content script's context loads
   // table-pillbox-view.js and app/model.js into the same scope as content.js, so a

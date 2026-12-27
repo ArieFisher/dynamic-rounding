@@ -173,7 +173,7 @@ function uploadSubmit(inbox, capture, screenshotDataUrl) {
 }
 
 // The sidebar's two requests. The sidebar, an extension page, is the one
-// requester, so a message from a tab gets no submit.
+// publisher, so a message from a tab gets no submit.
 DR_BUS.respond('request:submitsOn', (payload, meta) => meta.tabId === null &&
   readLocalConfiguration().then((config) => feedbackModeOf(config) !== 0));
 
