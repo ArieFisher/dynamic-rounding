@@ -3,8 +3,8 @@
 /**
  * The table pillbox view: the table pillbox's geometry, styles, creation and
  * positioning, the placement checks, the placement record read, the flash and
- * pulse highlights, and three reads content.js also calls: the ancestor walk,
- * the window's scroll offset, and an element's box as plain-value data.
+ * pulse highlights, and the reads of an element's ancestors, of the window's
+ * scroll offset, and of an element's box as plain-value data.
  *
  * Module-level state here is drawing state only: button elements, the resize
  * observer, per-table placement fields, and once-only flags. The registry and
@@ -58,13 +58,14 @@ const PLACEMENT_CHECK_TOLERANCE_PX = 2;
 const PLACEMENT_CHECKS_PER_TABLE = 20;
 
 // A table → { button, lastSpot, checkTimer }. lastSpot is the spot of the last
-// reposition, absent before the first.
+// reposition. A reposition sets lastSpot and checkTimer, so a new entry holds
+// neither.
 const tablePillboxViews = new WeakMap();
 
-// A table → { checksRun, faultCodes }. faultCodes holds the codes already
-// published for the table. Both limits hold for the life of the page, so they
-// sit apart from the table's entry in tablePillboxViews, which each shape
-// change replaces.
+// A table → { checksRun, faultCodes }. faultCodes holds the codes the
+// checks already found for the table. Both limits hold for the life of the
+// page, so they sit apart from the table's entry in tablePillboxViews, which
+// each shape change replaces.
 const placementCheckCounts = new WeakMap();
 
 function placementCheckCountsOf(table) {
@@ -270,8 +271,8 @@ function schedulePlacementChecks(table, view) {
   view.checkTimer = setTimeout(() => runPlacementChecks(table), DR_DETECTION_SETTINGS.settleDelayMs);
 }
 
-// document.elementFromPoint reads inside the window alone, so a point outside
-// it skips the read and gets the null the browser would return.
+// document.elementFromPoint returns null for a point outside the window, so the
+// window check only saves the read.
 function elementAtPoint(x, y) {
   const insideWindow = x >= 0 && y >= 0 && x < window.innerWidth && y < window.innerHeight;
   return insideWindow && typeof document.elementFromPoint === 'function'
@@ -390,7 +391,7 @@ function createTablePillbox(table) {
     pointerType = e.pointerType;
   });
 
-  let autoCollapseTimer = null;
+  let autoCollapseTimer;
 
   function scheduleAutoCollapse() {
     clearTimeout(autoCollapseTimer);
@@ -424,7 +425,7 @@ function createTablePillbox(table) {
   if (!tablePillboxResizeObserver) {
     tablePillboxResizeObserver = new ResizeObserver(repositionAllTablePillboxes);
   }
-  tablePillboxViews.set(table, { button, checkTimer: null });
+  tablePillboxViews.set(table, { button });
   tablePillboxResizeObserver.observe(table);
 
   if (!globalTapCollapseAdded) {
