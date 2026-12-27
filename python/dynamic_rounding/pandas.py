@@ -19,7 +19,7 @@ try:
 except ImportError:
     PANDAS_AVAILABLE = False
 
-from . import _round_with_offset, _validate_offset, _preserve_type, DEFAULT_OFFSET
+from . import _magnitude_of, _round_with_offset, _validate_offset, _preserve_type, DEFAULT_OFFSET
 
 # A partial copy of the format marks in the Chrome extension's
 # core/reader.js, holding only some of its currency signs.
@@ -157,7 +157,7 @@ def round_dynamic_series(
         dtype: int64
         >>> s = pd.Series(["$1,200", "(500)", "hello"])
         >>> round_dynamic_series(s)
-        0    1200.0
+        0    1000.0
         1    -500.0
         2     hello
         dtype: object
@@ -239,7 +239,7 @@ def _dataset_mode_series(
         if parsed == 0:
             return _preserve_type(0.0, original_val)
         
-        current_mag = math.floor(math.log10(abs(parsed)))
+        current_mag = _magnitude_of(parsed)
         if max_mag is not None and (max_mag - current_mag) < num_top:
             selected_offset = offset_top
         else:
@@ -259,7 +259,7 @@ def _find_max_magnitude_series(series: "pd.Series") -> Optional[int]:
             continue
         parsed = _parse_number(val)
         if parsed is not None and parsed != 0:
-            mag = math.floor(math.log10(abs(parsed)))
+            mag = _magnitude_of(parsed)
             if max_mag is None or mag > max_mag:
                 max_mag = mag
     return max_mag

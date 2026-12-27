@@ -6,8 +6,8 @@
  *
  * Loaded after those files, because this script reads each name below as it
  * loads. DR_NUMBER groups every top-level function declaration of those
- * files. Callers still call the bare names; only the package checks in the
- * tests read DR_NUMBER.
+ * files. Callers call the bare names; only the package checks in the tests
+ * read DR_NUMBER.
  */
 
 const DR_NUMBER = {
