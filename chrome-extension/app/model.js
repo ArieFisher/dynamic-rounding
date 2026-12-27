@@ -37,10 +37,10 @@ const DR_MODEL = (function () {
 
   // --- The active table's lens metrics ---
   //
-  // A redraw read stores the figures without publishing, because its answer
-  // already carries them. A re-apply pass stores them and publishes the lens
-  // metrics notice when they changed, because no settings notice follows a
-  // pass.
+  // A redraw read stores the lens metrics without publishing, because its
+  // answer already carries them. A re-apply pass stores them and publishes the
+  // lens metrics notice when they changed, because no settings notice follows
+  // a pass.
   let activeLensMetrics = null;
 
   function copyLensMetrics(metrics) {
@@ -106,11 +106,12 @@ const DR_MODEL = (function () {
     let entry = tableRegistry.get(table);
     if (!entry) {
       entry = {
-        // Each cell's originals, keyed by cell element; a delimited block
-        // holds one record, keyed by the block. One record shape for every
-        // table kind (CellRecord in lib/dr-table/cells.js). A WeakMap: nothing
-        // enumerates it, and the record of a cell the page removes (a
-        // virtualized grid, a re-render) is freed with the cell.
+        // Each simplified cell's record, which holds its originals, keyed by
+        // cell element; a delimited block holds one record, keyed by the
+        // block. One record shape for every table kind (CellRecord in
+        // lib/dr-table/cells.js). A WeakMap: nothing enumerates it, and the
+        // record of a cell the page removes (a virtualized grid, a re-render)
+        // is freed with the cell.
         originals: new WeakMap(),
         // The table settings. null until the lens choice or the first write;
         // getTableSettings reads null as the shipped defaults.

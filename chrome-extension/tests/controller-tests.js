@@ -789,11 +789,11 @@
 })();
 
 // --- (g) settings notice sequence: showsSimplified (reading the cell
-// markers) must report correctly to the sidebar across a full round ->
-// peek-original -> peek-back cycle, not just a single toggle. The table pillbox
-// test above pins one click; the guard matrix pins one
-// intent:toggleTable dispatch. Neither exercises the 3-step peek cycle. ---
-(function registrySprint_tableToggleStateAcrossPeekCycle() {
+// markers) must report correctly to the sidebar across a full on -> off -> on
+// cycle, not just a single toggle. The table pillbox test above pins one
+// click; the guard matrix pins one intent:toggleTable dispatch. Neither
+// exercises the 3-step cycle. ---
+(function registrySprint_tableToggleStateAcrossOnOffOnCycle() {
   const savedActive = DR_MODEL.getActiveTable();
   const sent = [];
   const origSend = global.chrome.runtime.sendMessage;
@@ -812,7 +812,7 @@
     // all derive from the same child-node tree, so writing one (restoreTable's
     // `cell.innerHTML = original.html`) is immediately visible through the
     // others (roundTable's re-classification reads getText() -> innerText).
-    // Without this link the mock desyncs after the peek-original restore:
+    // Without this link the mock desyncs after the toggle-off restore:
     // innerHTML goes back to '12,345' but innerText stays on the stale
     // rounded string, so the round-trip's re-round misclassifies the cell as
     // already-rounded and skips it — a fixture artifact, not a product bug
@@ -827,15 +827,15 @@
     });
 
     withCreateTreeWalker(function () {
-      DR_BUS.publish('intent:toggleTable', { table }); // round
-      DR_BUS.publish('intent:toggleTable', { table }); // peek original
-      DR_BUS.publish('intent:toggleTable', { table }); // peek back
+      DR_BUS.publish('intent:toggleTable', { table }); // on
+      DR_BUS.publish('intent:toggleTable', { table }); // off
+      DR_BUS.publish('intent:toggleTable', { table }); // on
     });
 
     const toggleMsgs = sent.filter(m => m.topic === 'state:settingsChanged').map(m => m.settings);
     eq('toggle-state cycle: exactly one settings notice per dispatch (3 total)',
       toggleMsgs.length, 3);
-    eq('toggle-state cycle: enabled sequence is true (rounded), false (peek original), true (peek back)',
+    eq('toggle-state cycle: enabled sequence is true (on), false (off), true (on)',
       toggleMsgs.map(m => m.enabled), [true, false, true]);
     eq('toggle-state cycle: showsSimplified agrees with the last reported state',
       showsSimplified(table), true);
@@ -1192,7 +1192,7 @@
 })();
 
 // --- A table with nothing to simplify. The table pillbox and the sidebar
-// table pillbox show the one on/off value, so such a table stands at on after the
+// pillbox show the one on/off value, so such a table stands at on after the
 // first press and at off after the next, though no cell changes either way. ---
 (function partOne_pressesOnATableWithNothingToSimplifyAlternate() {
   runPressFixture(() => {
