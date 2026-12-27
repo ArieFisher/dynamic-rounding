@@ -278,10 +278,10 @@
 // Switch order, retired option phrases, shipped defaults, switch wrappers, and time granularity order
 // ---------------------------------------------------------------------------
 
-(function sidebarTidyup() {
+(function sidebarOptionsSection() {
   const sidebarHtml = fs.readFileSync(path.join(__dirname, 'sidebar.html'), 'utf8');
 
-  // ──: options section has exactly six switch rows in the canonical order ──
+  // ── options section has exactly six switch rows in the canonical order ──
   // Take the options section's contents by walking its nested divs.
   const optsSectionRaw = (() => {
     const start = sidebarHtml.indexOf('id="optionsSection"');
@@ -316,7 +316,7 @@
   eq('sidebar options: switch rows are in canonical order',
     labelTexts, expectedOrder);
 
-  // ──: forbidden phrases do not appear anywhere in the options section ──
+  // ── forbidden phrases do not appear anywhere in the options section ──
 
   const forbidden = [
     'Include numbers in cells containing',
@@ -329,7 +329,7 @@
       sidebarHtml.includes(phrase), false);
   }
 
-  // ──: DR_DEFAULTS holds the expected option switch and granularity defaults ──
+  // ── DR_DEFAULTS holds the expected option switch and granularity defaults ──
 
   eq('sidebar options: DR_DEFAULTS.simplifyMixedCurrency is true',
     DR_DEFAULTS.simplifyMixedCurrency, true);
@@ -348,7 +348,7 @@
   eq('sidebar options: DR_DEFAULTS.timeGranularity is "hour"',
     DR_DEFAULTS.timeGranularity, 'hour');
 
-  // ──: every option-row checkbox is wrapped in a .switch element ──
+  // ── every option-row checkbox is wrapped in a .switch element ──
   // For each of the six option inputs by id, verify there is a parent
   // element with class "switch" enclosing the input.
   const optionInputIds = [
@@ -367,7 +367,7 @@
       switchWrapRe.test(sidebarHtml), true);
   }
 
-  // ──: #timeGranularity <select> lists hour first, minute second ──
+  // ── #timeGranularity <select> lists hour first, minute second ──
   // Extract the <select id="timeGranularity"> element and check option order.
   const timeSelectMatch = sidebarHtml.match(/<select[^>]*id="timeGranularity"[^>]*>([\s\S]*?)<\/select>/);
   const timeSelectHtml = timeSelectMatch ? timeSelectMatch[1] : '';
@@ -388,16 +388,14 @@
 })();
 
 // =============================================================================
-// The switch appears left of its label in every row
+// The switch comes before its label in the first column, dates, and times rows
 // =============================================================================
 //
 // Checked here:
-//   - In every option row the switch (<label class="switch">) comes before
-//        the .switch-label text node — verified by comparing indexOf positions
-//        of the checkbox <input> vs <span class="switch-label"> within each row.
-//   - On the dates/times rows the <select id="dateGranularity"> /
-//        <select id="timeGranularity"> is the last element — its index appears
-//        AFTER the .switch-label in the row substring.
+//   - In the first column, dates, and times rows the switch's <input> comes
+//        before the <span class="switch-label">.
+//   - In the dates and times rows the granularity <select> comes after the
+//        .switch-label.
 //   - sidebar.html does NOT contain "row-reverse" anywhere.
 //   - The .switch-row CSS block does NOT contain "justify-content: space-between".
 
@@ -429,7 +427,7 @@
     return fromDiv.slice(0, closeIdx + '</div>'.length);
   }
 
-  // --- switch appears before .switch-label in each option row ---
+  // --- switch comes before .switch-label in the first column, dates, and times rows ---
   // Rows to check: simplifyFirstColumn (simple), simplifyDates, simplifyTimes.
   const simpleRows = ['simplifyFirstColumn'];
   for (const id of simpleRows) {
@@ -458,7 +456,7 @@
     }
   }
 
-  // --- <select> is the last element (after .switch-label) in dates/times rows ---
+  // --- <select> comes after .switch-label in the dates and times rows ---
   const selectPairs = [
     { rowId: 'simplifyDates',  selectId: 'dateGranularity' },
     { rowId: 'simplifyTimes',  selectId: 'timeGranularity' },
@@ -626,20 +624,20 @@
 })();
 
 // ---------------------------------------------------------------------------
-// Coupled-state other thumb/label colour change
-// - Coupled-state other thumb background is #c48a6a (brown).
-// - Decoupled-state other thumb is still #b3623d (unchanged).
-// - Coupled-state other LABEL color matches the coupled thumb (same hex #c48a6a).
+// Colors of the other thumb and its label
+// - The coupled other thumb's background is #c48a6a.
+// - The decoupled other thumb's background is #b3623d.
+// - The coupled other label has the coupled thumb's color.
 // ---------------------------------------------------------------------------
 
-(function advancedLowerDotBrown() {
+(function otherThumbAndLabelColors() {
   const sidebarHtml = fs.readFileSync(path.join(__dirname, 'sidebar.html'), 'utf8');
 
   // --- .dual-thumb.other.coupled background is #c48a6a ---
   eq('lens control: .dual-thumb.other.coupled background is #c48a6a',
     /\.dual-thumb\.other\.coupled\s*\{[^}]*background\s*:\s*#c48a6a/.test(sidebarHtml), true);
 
-  // --- .dual-thumb.other (decoupled) background is still #b3623d ---
+  // --- .dual-thumb.other (decoupled) background is #b3623d ---
   // The rule may be a multi-line block; match the .dual-thumb.other { ... } block
   // that is NOT the .coupled variant, and confirm it contains #b3623d.
   // Strategy: find the line/block for the rule selector without .coupled.

@@ -23,7 +23,7 @@
       font-weight: 600;
       margin: 0;
     }
-    /* ----- Sidebar pillbox and switches ----- */
+    /* ----- Sidebar pillbox, switches, and sections ----- */
     .switch {
       position: relative;
       display: inline-block;
@@ -71,12 +71,15 @@
       opacity: 0.4;
       pointer-events: none;
     }
-    .section-title {
+    .section-title,
+    details.disclosure summary {
       font-size: 12px;
       font-weight: 600;
       text-transform: uppercase;
       letter-spacing: 0.04em;
       color: #5f6368;
+    }
+    .section-title {
       margin-bottom: 8px;
     }
     .switch-row {
@@ -101,16 +104,16 @@
     .switch-row select:disabled {
       opacity: 0.4;
     }
+    .divider {
+      border: none;
+      border-top: 1px solid #e8eaed;
+      margin: 4px 0;
+    }
     details.disclosure {
       margin-top: 4px;
     }
     details.disclosure summary {
       cursor: pointer;
-      font-size: 12px;
-      font-weight: 600;
-      text-transform: uppercase;
-      letter-spacing: 0.04em;
-      color: #5f6368;
       padding: 6px 0;
       user-select: none;
     }
@@ -122,9 +125,6 @@
       padding-top: 4px;
     }
     .label-row {
-      display: flex;
-      justify-content: space-between;
-      align-items: baseline;
       font-size: 12px;
       color: #5f6368;
       font-variant-numeric: tabular-nums;
@@ -142,10 +142,10 @@
       height: 4px; background: #d6d9de; border-radius: 999px;
     }
     .dual-ticks {
+      /* 20px centres each 12px tick on the top thumb's centre, at 26px. */
       position: absolute; left: 0; right: 0; top: 20px;
       display: grid;
       pointer-events: none;
-      /* top: 20px centres each 12px tick (top + 6px) on the top thumb's centre at 26px */
     }
     .dual-ticks .t {
       height: 12px; width: 2px; background: #b5b9c0;
@@ -161,7 +161,7 @@
       border: 2px solid #fff;
       box-shadow: 0 1px 3px rgba(0,0,0,.25);
       cursor: pointer;
-      transition: left .12s ease, background .15s, opacity .15s, top .15s ease;
+      transition: left .12s ease, background .15s;
       touch-action: none;
     }
     .dual-thumb.top { background: #1a73e8; z-index: 2; }
@@ -172,7 +172,11 @@
       top: 42px;
     }
     .dual-thumb.other.coupled { background: #c48a6a; }
-    .dual-thumb:focus-visible { outline: 2px solid #1a73e8; outline-offset: 2px; }
+    .dual-thumb:focus-visible,
+    .capture-mark:focus-visible {
+      outline: 2px solid #1a73e8;
+      outline-offset: 2px;
+    }
     /* Lens preview: each row uses display: contents, so every row shares the
        grid's columns and the "→" column lines up. */
     .lens-preview {
@@ -202,6 +206,7 @@
     #topPreview .step-header .num { color: #1a73e8; }
     #topPreview .from,
     #topPreview .num { white-space: nowrap; }
+    /* ----- Lens metrics ----- */
     .lens-metrics {
       display: grid;
       grid-template-columns: 1fr auto auto;
@@ -218,6 +223,7 @@
     }
     .lens-metrics .metric-heading { font-size: 11px; }
     .lens-metrics .metric-value.metric-high { color: #a50e0e; }
+    /* ----- Range expression and status line ----- */
     #rangeExpr {
       width: 100%;
       box-sizing: border-box;
@@ -252,17 +258,10 @@
       font-size: 13px;
       font-weight: 500;
     }
-    .divider {
-      border: none;
-      border-top: 1px solid #e8eaed;
-      margin: 4px 0;
-    }
+    /* ----- Sidebar flash ----- */
     @keyframes drSidebarFlash {
-      0%   { box-shadow: inset 0 0 0 2px rgba(66, 133, 244, 0.0); }
-      25%  { box-shadow: inset 0 0 0 2px rgba(66, 133, 244, 0.45); }
-      50%  { box-shadow: inset 0 0 0 2px rgba(66, 133, 244, 0.0); }
-      75%  { box-shadow: inset 0 0 0 2px rgba(66, 133, 244, 0.45); }
-      100% { box-shadow: inset 0 0 0 2px rgba(66, 133, 244, 0.0); }
+      0%, 50%, 100% { box-shadow: inset 0 0 0 2px rgba(66, 133, 244, 0.0); }
+      25%, 75% { box-shadow: inset 0 0 0 2px rgba(66, 133, 244, 0.45); }
     }
     .dr-sidebar-flash {
       animation: drSidebarFlash 0.6s ease-in-out;
@@ -289,10 +288,6 @@
     .capture-mark[aria-pressed="true"] {
       border-color: #1a73e8;
       background: #e8f0fe;
-    }
-    .capture-mark:focus-visible {
-      outline: 2px solid #1a73e8;
-      outline-offset: 2px;
     }
     #captureForm {
       margin-top: 10px;
@@ -328,7 +323,7 @@
       background: #fff;
       cursor: pointer;
     }
-    .capture-actions #captureSubmit {
+    #captureSubmit {
       background: #1a73e8;
       border-color: #1a73e8;
       color: #fff;
@@ -347,7 +342,7 @@
   <div class="section" id="lensSection">
     <div class="lens-control" id="lensControl">
       <div class="label-row">
-        <span class="lbl top" id="topLabel">largest numbers</span>
+        <span class="lbl top">largest numbers</span>
       </div>
       <div class="lens-preview" id="topPreview"></div>
       <div class="dual-wrap" id="dualWrap">
@@ -359,7 +354,7 @@
              aria-label="largest numbers offset"></div>
       </div>
       <div class="label-row">
-        <span class="lbl other" id="otherLabel">all other numbers</span>
+        <span class="lbl other">all other numbers</span>
       </div>
       <div class="lens-preview" id="otherPreview"></div>
     </div>
