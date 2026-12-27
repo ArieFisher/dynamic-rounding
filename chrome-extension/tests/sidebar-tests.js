@@ -464,7 +464,7 @@
     h.enabledEl.fire('change');
     eq('settings apply answer: a sidebar pillbox change sends one settings apply',
       h.tabMessages.filter((m) => m.topic === 'request:applySettings').length, 1);
-    eq('settings apply answer: a settings apply that nothing answers shows the sidebar unbound, with its pillbox off',
+    eq('settings apply answer: a settings apply that nothing answers shows the sidebar unbound, with the sidebar pillbox off',
       [h.bodyClasses.has('unbound'), h.enabledEl.checked], [true, false]);
   });
 })();
@@ -474,7 +474,7 @@
 // ---------------------------------------------------------------------------
 (function openingOnABoundTableDrawsItsSettings() {
   withSidebarHarness('opening', {}, (h) => {
-    eq('opening: a sidebar opened on a bound table whose settings hold enabled:false shows the sidebar bound, with its pillbox off',
+    eq('opening: a sidebar opened on a bound table whose settings hold enabled:false shows the sidebar bound, with the sidebar pillbox off',
       [h.bodyClasses.has('unbound'), h.enabledEl.checked], [false, false]);
   });
 })();
@@ -491,8 +491,8 @@
     eq('table switch: sidebar onMessage handler was captured', h.hasHandler(), true);
     if (h.evalError !== null || !h.hasHandler()) return;
 
-    // Drift the sidebar away from the model: the switch shows on (as a
-    // defaults reset would leave it) and the range expression is blank.
+    // Drift the sidebar away from the model: the sidebar pillbox shows
+    // on (as a defaults reset would leave it) and the range expression is blank.
     h.enabledEl.checked = true;
     h.rangeExprEl.value = '';
 
@@ -531,14 +531,14 @@
 })();
 
 // ---------------------------------------------------------------------------
-// The context-menu toggle must go through the same controller branch a
+// The menu toggle must go through the same controller branch a
 // table pillbox press uses. The right-click that opens the menu already activates
 // the table (the contextmenu handler publishes intent:activateTable), so with the
 // sidebar open, the menu toggle on that table must write the table's settings
 // and send them (the settings notice). A menu path that simplified the table
 // directly would leave the settings and the sidebar stale, and the next
 // reopen or switch would re-impose the stale settings. Fresh-eval fixture modeled on the
-// double-invocation test above; same minimal grid, real captured handlers.
+// double-invocation test in pillbox-tests.js; same minimal grid, real captured handlers.
 // ---------------------------------------------------------------------------
 (function issue275_menuToggleOnActiveTableWritesTableSettings() {
   function makeCell(text) { return withTextPiece({ nodeType: 1, textContent: text, children: [] }); }
@@ -1860,8 +1860,8 @@ function shownLensMetrics(h) {
 })();
 
 (function lensArrowKeys() {
-  // Each row: the key and the step it moves a thumb from the fifth stop. An arrow to the right or up moves one stop right;
-  // an arrow to the left or down moves one stop left.
+  // Each row: the key, and how many stops it moves a thumb from the fifth stop,
+  // with a move to the right positive.
   const KEY_CASES = [
     ['ArrowRight', 1], ['ArrowUp', 1], ['ArrowLeft', -1], ['ArrowDown', -1],
   ];
@@ -1982,7 +1982,7 @@ function shownLensMetrics(h) {
   switchNames.forEach((name) => { drawn[name] = !DR_DEFAULTS[name]; });
   h.answers['request:activeTable'] = { settings: drawn, samples: { top: [], other: [] }, maxMag: 0 };
   h.dispatch({ topic: 'state:tableSwitched' });
-  eq('draw controls: the pillbox, both steps, and the range expression show the settings',
+  eq('draw controls: the sidebar pillbox, both granularities, and the range expression show the settings',
     [h.enabledEl.checked, h.el('dateGranularity').value, h.el('timeGranularity').value, h.rangeExprEl.value],
     [drawn.enabled, 'drawn-date-step', 'drawn-time-step', 'F4:H9']);
   eq('draw controls: each switch shows its setting',
@@ -2002,13 +2002,13 @@ function shownLensMetrics(h) {
   // A setting the object lacks takes the shipped default.
   h.answers['request:activeTable'] = { settings: { enabled: true }, samples: { top: [], other: [] }, maxMag: 0 };
   h.dispatch({ topic: 'state:tableSwitched' });
-  eq('draw controls: settings holding only the pillbox draw every other control at its default',
+  eq('draw controls: settings holding only the on/off value draw every other control at its default',
     [h.enabledEl.checked, h.el('dateGranularity').value, h.el('timeGranularity').value, h.rangeExprEl.value,
       lens.indexOf(topThumb), lens.indexOf(otherThumb), otherThumb.classList.contains('coupled')],
     [true, DR_DEFAULTS.dateGranularity, DR_DEFAULTS.timeGranularity, DR_DEFAULTS.rangeExpr,
       LENS_STOPS.indexOf(DR_DEFAULTS.offsetTop), LENS_STOPS.indexOf(DR_DEFAULTS.offsetOther),
       DR_DEFAULTS.offsetTop === DR_DEFAULTS.offsetOther]);
-  eq('draw controls: settings holding only the pillbox draw each switch at its default',
+  eq('draw controls: settings holding only the on/off value draw each switch at its default',
     switchNames.map((name) => h.el(name).checked), switchNames.map((name) => !!DR_DEFAULTS[name]));
 
   h.answers['request:activeTable'] = { settings: null, samples: { top: [], other: [] }, maxMag: 0 };
@@ -2233,7 +2233,7 @@ function shownLensMetrics(h) {
   withSidebarHarness('status text', {}, (h) => {
     h.answers['request:activeTable'] = STATUS_UNBOUND_ANSWER;
     h.dispatch({ topic: 'state:tableSwitched' });
-    eq('status text: an unbound sidebar shows its pillbox off, and the options disabled',
+    eq('status text: an unbound sidebar shows the sidebar pillbox off, and the options disabled',
       [h.enabledEl.checked, h.el('optionsSection').classList.contains('disabled')], [false, true]);
     h.answers['request:applySettings'] = { ok: true };
     h.enabledEl.checked = true;
