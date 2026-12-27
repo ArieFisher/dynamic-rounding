@@ -7,8 +7,8 @@
 
 // A month name: the full name, its three-letter short form, or "Sept", with
 // an optional dot. Each date shape bounds the name with whitespace, a
-// punctuation mark (-, /, .), or the date's own edge, so a word that only
-// starts like a month ("market") is not one.
+// separator (-, /, .), or the date's own edge, so a word that only starts like
+// a month ("market") is not one.
 const MONTH_WORDS = '(?:january|february|march|april|may|june|july|august|september|october|november|december' +
   '|jan|feb|mar|apr|jun|jul|aug|sept|sep|oct|nov|dec)';
 const MONTH_NAME_PATTERN = MONTH_WORDS + '\\.?';
@@ -42,12 +42,13 @@ const MONTH_NAME = `(?<monthName>${MONTH_NAME_PATTERN})`;
 const monthThenDay = (month, day) => `${month}\\s+${day}`;
 const dayThenMonth = (day, month) => `${day}\\s+${month}`;
 
-// A named-month date may also hold one punctuation mark twice between its
-// parts ("8-Dec-2026", "Dec.8.26"), with a two- or four-digit year. Its
-// group names end in P, because not every JavaScript engine lets a regex name
-// one group twice; the month name takes no dot of its own, so the mark is
-// never read as one. A mixed pair of marks ("8-Dec/2026") matches nothing.
-const PUNCTUATION_MARK = '(?<separator>[-\\/.])';
+// A named-month date may also hold one separator twice between its parts
+// ("8-Dec-2026", "Dec.8.26"), with a two- or four-digit year. Its day, month
+// name, and year groups have names that end in P, because not every JavaScript
+// engine lets a regex name one group twice; the month name takes no dot of its
+// own, so a dot after it is the separator. A mixed pair of separators
+// ("8-Dec/2026") matches nothing.
+const PUNCTUATED_SEPARATOR = '(?<separator>[-\\/.])';
 const PUNCTUATED_YEAR = '(?<yearP>\\d{4}|\\d{2})';
 const PUNCTUATED_DAY = '(?<dayP>\\d{1,2})';
 const PUNCTUATED_MONTH_NAME = `(?<monthNameP>${MONTH_WORDS})`;
@@ -102,12 +103,12 @@ const DATE_SHAPES = [
   },
   { // Month DD, YYYY: June 21, 2020 → cut "21, "; Dec-8-26 → cut "8-"
     re: new RegExp(`${DATE_START}(?:${monthThenDay(MONTH_NAME, DAY)},?\\s+${YEAR}` +
-      `|${PUNCTUATED_MONTH_NAME}${PUNCTUATION_MARK}${PUNCTUATED_DAY}\\k<separator>${PUNCTUATED_YEAR})${DATE_END}`, 'gid'),
+      `|${PUNCTUATED_MONTH_NAME}${PUNCTUATED_SEPARATOR}${PUNCTUATED_DAY}\\k<separator>${PUNCTUATED_YEAR})${DATE_END}`, 'gid'),
     read: (m) => namedMonthDate(m, true, { start: startOf(m, groupOf(m, 'day')), end: startOf(m, groupOf(m, 'year')) }),
   },
   { // DD Month YYYY: 21 June 2020 → cut "21 "; 8-Dec-26 → cut "8-"
     re: new RegExp(`${DATE_START}(?:${dayThenMonth(DAY, MONTH_NAME)}\\s+${YEAR}` +
-      `|${PUNCTUATED_DAY}${PUNCTUATION_MARK}${PUNCTUATED_MONTH_NAME}\\k<separator>${PUNCTUATED_YEAR})${DATE_END}`, 'gid'),
+      `|${PUNCTUATED_DAY}${PUNCTUATED_SEPARATOR}${PUNCTUATED_MONTH_NAME}\\k<separator>${PUNCTUATED_YEAR})${DATE_END}`, 'gid'),
     read: (m) => namedMonthDate(m, true, { start: startOf(m, groupOf(m, 'day')), end: startOf(m, groupOf(m, 'monthName')) }),
   },
   { // YYYY Month DD: 2020 June 21 → cut " 21"
@@ -146,7 +147,7 @@ const BARE_YEAR_RE = new RegExp(`^${DATE_NOISE_CLASS}*${YEAR}${DATE_NOISE_CLASS}
 
 // A line of whitespace, superscript digits, and footnote markers alone counts
 // as blank, so a marker on its own line after a year keeps the year bare.
-const NOISE_ONLY_RE = new RegExp(`^${DATE_NOISE_CLASS}*$`);
+const BLANK_LINE_RE = new RegExp(`^${DATE_NOISE_CLASS}*$`);
 
 /**
  * Find every date in a cell's text, left to right: the non-overlapping
@@ -182,7 +183,7 @@ function findBareYears(text) {
   for (const line of text.split('\n')) {
     const lineStart = nextLineStart;
     nextLineStart += line.length + 1;
-    if (NOISE_ONLY_RE.test(line)) continue;
+    if (BLANK_LINE_RE.test(line)) continue;
     const bare = BARE_YEAR_RE.exec(line);
     const y = bare && parseInt(bare.groups.year, 10);
     if (!bare || y < 1900 || y > 2099) return null;
