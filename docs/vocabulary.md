@@ -58,6 +58,7 @@ Figures that describe what one lens does to one dataset. Each one is computed fr
 | menu toggle with sidebar | The "Simplify and open sidebar" item in the extension's right-click menu. | Toggles the active table and opens the sidebar for that tab. | | The user right-clicks a table and chooses the menu toggle with sidebar. | |
 | toolbar icon | The extension's icon in Chrome's toolbar. | A click on it opens the sidebar for the tab in front. | | | |
 | pulse | A brief highlight flashed over the range expression's cells after a toggle or apply, as visual feedback. | With a blank range expression it covers the whole table. A shape change shows none. | | After an apply, the pulse covers the range expression's cells. | |
+| sidebar flash | A brief highlight around the sidebar's edge. | The sidebar shows it on each `state:tableActivated`. The pulse covers cells on the page instead. | | After a right-click on a table, the open sidebar shows the sidebar flash. | |
 | lens | One pair of `offset_top` and `offset_other` values, as the lens control sets them. | | | Under a lens of -1 and -0.5, the top band rounds finer than the other band. | |
 | lens control | The control at the top of the sidebar, under the title, where the user changes `offset_top` and `offset_other`. | | | The user sets `offset_top` to -1 in the lens control. | |
 | stop | One of the offsets a thumb of the lens control can rest on. | The stops run by step, finest on the left, not by offset. | | An arrow key moves a thumb one stop. | |
