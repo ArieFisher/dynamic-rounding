@@ -124,14 +124,13 @@
       gap: 8px;
       padding-top: 4px;
     }
-    .label-row {
+    .lbl {
       font-size: 12px;
-      color: #5f6368;
       font-variant-numeric: tabular-nums;
     }
-    .label-row .lbl.top { color: #1a73e8; }
-    .label-row .lbl.other { color: #b3623d; }
-    #lensControl.coupled .label-row .lbl.other { color: #c48a6a; }
+    .lbl.top { color: #1a73e8; }
+    .lbl.other { color: #b3623d; }
+    #lensControl.coupled .lbl.other { color: #c48a6a; }
     .dual-wrap {
       position: relative;
       height: 56px;
@@ -276,14 +275,17 @@
       display: flex;
       gap: 8px;
     }
-    .capture-mark {
-      font-size: 16px;
-      line-height: 1;
-      padding: 6px 10px;
+    .capture-mark,
+    .capture-actions button {
       border: 1px solid #dadce0;
       border-radius: 6px;
       background: #fff;
       cursor: pointer;
+    }
+    .capture-mark {
+      font-size: 16px;
+      line-height: 1;
+      padding: 6px 10px;
     }
     .capture-mark[aria-pressed="true"] {
       border-color: #1a73e8;
@@ -318,10 +320,6 @@
     .capture-actions button {
       font-size: 13px;
       padding: 5px 12px;
-      border-radius: 6px;
-      border: 1px solid #dadce0;
-      background: #fff;
-      cursor: pointer;
     }
     #captureSubmit {
       background: #1a73e8;
@@ -341,9 +339,7 @@
 
   <div class="section" id="lensSection">
     <div class="lens-control" id="lensControl">
-      <div class="label-row">
-        <span class="lbl top">largest numbers</span>
-      </div>
+      <div class="lbl top">largest numbers</div>
       <div class="lens-preview" id="topPreview"></div>
       <div class="dual-wrap" id="dualWrap">
         <div class="dual-track"></div>
@@ -353,9 +349,7 @@
         <div class="dual-thumb top" id="topThumb" tabindex="0" role="slider"
              aria-label="largest numbers offset"></div>
       </div>
-      <div class="label-row">
-        <span class="lbl other">all other numbers</span>
-      </div>
+      <div class="lbl other">all other numbers</div>
       <div class="lens-preview" id="otherPreview"></div>
     </div>
   </div>

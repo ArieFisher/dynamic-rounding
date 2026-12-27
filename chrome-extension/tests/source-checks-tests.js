@@ -275,7 +275,7 @@
 })();
 
 // ---------------------------------------------------------------------------
-// Switch order, retired option phrases, shipped defaults, switch wrappers, and time granularity order
+// Switch order, forbidden phrases, shipped defaults, switch wrappers, and time granularity order
 // ---------------------------------------------------------------------------
 
 (function sidebarOptionsSection() {
@@ -316,14 +316,13 @@
   eq('sidebar options: switch rows are in canonical order',
     labelTexts, expectedOrder);
 
-  // ── forbidden phrases do not appear anywhere in the options section ──
+  // ── forbidden phrases do not appear anywhere in sidebar.html ──
 
   const forbidden = [
     'Include numbers in cells containing',
     'Exclude:',
     'round to:'
   ];
-  // The full HTML holds none of the forbidden phrases.
   for (const phrase of forbidden) {
     eq(`sidebar options (full HTML): "${phrase}" absent`,
       sidebarHtml.includes(phrase), false);
@@ -348,7 +347,7 @@
   eq('sidebar options: DR_DEFAULTS.timeGranularity is "hour"',
     DR_DEFAULTS.timeGranularity, 'hour');
 
-  // ── every option-row checkbox is wrapped in a .switch element ──
+  // ── every switch row's checkbox is wrapped in a .switch element ──
   // For each of the six option inputs by id, verify there is a parent
   // element with class "switch" enclosing the input.
   const optionInputIds = [
@@ -390,14 +389,6 @@
 // =============================================================================
 // The switch comes before its label in the first column, dates, and times rows
 // =============================================================================
-//
-// Checked here:
-//   - In the first column, dates, and times rows the switch's <input> comes
-//        before the <span class="switch-label">.
-//   - In the dates and times rows the granularity <select> comes after the
-//        .switch-label.
-//   - sidebar.html does NOT contain "row-reverse" anywhere.
-//   - The .switch-row CSS block does NOT contain "justify-content: space-between".
 
 (function sidebarSwitchLeft() {
   const sidebarPath = path.join(__dirname, 'sidebar.html');
@@ -625,9 +616,6 @@
 
 // ---------------------------------------------------------------------------
 // Colors of the other thumb and its label
-// - The coupled other thumb's background is #c48a6a.
-// - The decoupled other thumb's background is #b3623d.
-// - The coupled other label has the coupled thumb's color.
 // ---------------------------------------------------------------------------
 
 (function otherThumbAndLabelColors() {
@@ -649,7 +637,7 @@
     decoupledRule.includes('#b3623d'), true);
 
   // --- Coupled-state other LABEL color is #c48a6a (matches the thumb) ---
-  // Rule: #lensControl.coupled .label-row .lbl.other { color: #c48a6a; }
+  // Rule: #lensControl.coupled .lbl.other { color: #c48a6a; }
   eq('lens control: #lensControl.coupled .lbl.other color is #c48a6a',
     /#lensControl\.coupled[^{]*\.lbl\.other\s*\{[^}]*color\s*:\s*#c48a6a/.test(sidebarHtml), true);
 
