@@ -61,8 +61,7 @@ function createBoundTab(tabsApi, bus) {
     },
 
     // Subscribe to one of the content script's topics. Every such message
-    // passes through here, so the comparison lives in one place rather than
-    // at each subscription.
+    // passes through here, so one place compares the tab IDs.
     subscribe(topic, handler) {
       return bus.subscribe(topic, (payload, meta) => {
         if (!isBoundTabMessage(meta)) return;
@@ -176,14 +175,12 @@ const timeGranularityEl = document.getElementById('timeGranularity');
 const rangeExprEl = document.getElementById('rangeExpr');
 
 // ----- Lens control -----
-// Stops are ordered so the *step* changes monotonically across the
-// track (finest step on the left, coarsest on the right), NOT by offset value.
-// stepForOffset is non-monotonic in the offset because half-step offsets
-// interleave with the integer ones: e.g. at an order of magnitude of 6 the
-// steps run
+// The stops are ordered by step, finest on the left and coarsest on the right,
+// not by offset. The two orders differ at one pair: between -1 and 0, the step
+// is the offset's size times 10^order of magnitude, so -0.25 gives a finer
+// step than -0.5. e.g. at an order of magnitude of 6 the steps run
 //   -2:10k  -1.5:50k  -1:100k  -0.25:250k  -0.5:500k
 //    0:1M   0.25:2.5M  0.5:5M    1:10M
-// Hence -0.25 precedes -0.5.
 const STOPS = [-2, -1.5, -1, -0.25, -0.5, 0, 0.25, 0.5, 1];
 
 const lensControlEl = document.getElementById('lensControl');
@@ -323,7 +320,7 @@ function renderTopPreview(el, rows, offset, maxMag) {
 // rounded value with the step it rounds to, e.g. "5,234 (1k+) → 5,000 (500)".
 function renderOtherPreview(el, rows, offset) {
   el.innerHTML = '';
-  if (!rows || rows.length === 0) return;
+  if (!rows) return;
 
   for (const { num } of rows) {
     const cells = appendSampleRow(el, 'row',
@@ -346,14 +343,13 @@ function renderLensPreview() {
   renderOtherPreview(otherPreviewEl, cachedSamples && cachedSamples.other, otherVal);
 }
 
-function metricText(value, decimals, suffix) {
+function metricText(value, decimals, suffix = '') {
   if (typeof value !== 'number') return '';
-  return String(Number(value.toFixed(decimals))) + (suffix || '');
+  return String(Number(value.toFixed(decimals))) + suffix;
 }
 
-// The number library returns a null rounding error for a dataset whose
-// absolute originals sum to 0, and a null mean of significant digits for an
-// empty dataset.
+// The record is null on an unbound sidebar and for an empty dataset. Its
+// rounding error is null for a dataset whose absolute originals sum to 0.
 function drawLensMetrics(metricsRecord) {
   const record = metricsRecord || {};
   const distinct = record.distinctValues || {};
@@ -493,11 +489,9 @@ function updateDisabledState() {
 }
 
 // The content script writes the settings to the active table's table settings
-// and answers.
-//
-// The answer's value is never read — only whether one arrived. Nothing
-// answering means no content script on the tab, which is exactly the unbound
-// state.
+// and answers. The sidebar reads only whether an answer arrived, never its
+// value: no answer means no content script on the tab, so the sidebar shows
+// the unbound state.
 function applyNow() {
   DR_BUS.request('request:applySettings', { settings: currentSettings() }, (answer) => {
     if (!answer) {
@@ -543,9 +537,7 @@ boundTab.subscribe('state:settingsChanged', ({ source }) => {
 });
 
 // A re-apply pass changes the active table's dataset with no settings notice,
-// so the lens metrics notice stands for it. The sidebar answers it with a
-// redraw read, so the lens preview and the Lens metrics section draw from the
-// same dataset.
+// so the sidebar redraws on the lens metrics notice instead.
 boundTab.subscribe('state:lensMetricsChanged', () => {
   redrawFromActiveTable(true);
 });
@@ -601,7 +593,7 @@ const CAPTURE_REMARKS_PLACEHOLDERS = {
   'looks-wrong': 'expected / observed / cause (if known)',
 };
 
-// The pressed mark, as its token — null while the form is folded.
+// The pressed mark, or null while the form is folded.
 let captureMark = null;
 
 function renderCaptureMarks() {
@@ -641,10 +633,9 @@ const CAPTURE_SCREENSHOT_ON = false;
 const CAPTURE_SCREENSHOT_QUALITY = 85;
 
 // The bound tab's visible area as one image data URL, with the record of the
-// take the capture holds. The tabs interface arrives as a parameter so the
-// suite drives this with a stub. chrome.tabs.captureVisibleTab runs from
-// extension pages, and Chrome settles its promise on every documented failure
-// (no grant, quota, protected page), so no timer guards it.
+// take the capture holds. chrome.tabs.captureVisibleTab runs from extension
+// pages, and Chrome settles its promise on every documented failure (no grant,
+// quota, protected page), so the take needs no timer of its own.
 function takeCaptureScreenshot(tabsApi, windowId, done) {
   const fail = (thrown) => {
     DR_LOG.warnError('screenshot', thrown);
@@ -658,7 +649,7 @@ function takeCaptureScreenshot(tabsApi, windowId, done) {
   const args = typeof windowId === 'number' ? [windowId, options] : [options];
   let pending;
   try {
-    pending = tabsApi.captureVisibleTab.apply(tabsApi, args);
+    pending = tabsApi.captureVisibleTab(...args);
   } catch (e) {
     fail(e);
     return;
@@ -672,7 +663,7 @@ function takeCaptureScreenshot(tabsApi, windowId, done) {
       fail();
       return;
     }
-    done({ dataUrl: dataUrl, record: { taken: true, format: 'jpeg', chars: dataUrl.length } });
+    done({ dataUrl, record: { taken: true, format: 'jpeg', chars: dataUrl.length } });
   }, fail);
 }
 
@@ -754,9 +745,8 @@ drawLensScale();
 
 setTableBound(false);
 
-// Defensively clear rangeExpr so browser autofill can never leak a stale
-// value into a hidden field before the redraw read below (which sets it
-// from the model) resolves.
+// Clear the hidden range expression field, so browser autofill leaves no stale
+// value in it before the answer to the redraw read below sets it.
 rangeExprEl.value = '';
 
 boundTab.resolve(() => {
