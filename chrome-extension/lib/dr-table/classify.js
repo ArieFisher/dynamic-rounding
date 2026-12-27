@@ -3,30 +3,26 @@
 /**
  * The classification layer of the lib/dr-table package: the read that turns a
  * cell object into a classified cell (classifyTableCell).
- * Page reads go to the page directly; only the vertical-align check of
- * getSuperscriptRanges reads opts.styleProbe.
+ * The vertical-align check of getSuperscriptRanges is the layer's one read that
+ * goes through the style probe.
  */
 
 /**
  * The {start, end} half-open ranges of the classified text whose text pieces
  * pass isInside. With no layout, or a layout whose toFlat is null, the ranges
- * count in the flat text instead. Spans come from the layout's original text
- * pieces, so the ranges hold on a simplified cell, whose live text pieces hold
- * the written text. The layout's originals match its live text pieces one for
- * one. With no layout, the cell's live text pieces stand for the original. A
- * field's live text pieces come from its layout, because the cell element of a
- * field is the whole delimited block.
+ * count in the flat text instead. Spans come from the layout's originals,
+ * because a simplified cell's live text pieces hold the written text. The
+ * originals match the live text pieces one for one. A field's live text pieces
+ * come from its layout, because the cell element of a field is the whole
+ * delimited block.
  * @returns {{start: number, end: number}[]}
  */
 function pieceRanges(cell, layout, isInside) {
-  const live = (layout && layout.pieces) || collectTextPieces(cell);
-  const spans = pieceSpans(layout ? layout.original : pieceTexts(live));
-  const ranges = [];
-  for (const span of spans) {
-    if (span.text.length === 0) continue;
-    if (isInside(live[span.i])) ranges.push({ start: span.start, end: span.start + span.text.length });
-  }
-  const toFlat = layout ? layout.toFlat : null;
+  const live = layout?.pieces || collectTextPieces(cell);
+  const ranges = pieceSpans(layout ? layout.original : pieceTexts(live))
+    .filter((span) => span.text.length > 0 && isInside(live[span.i]))
+    .map(({ start, text }) => ({ start, end: start + text.length }));
+  const toFlat = layout?.toFlat;
   if (!toFlat) return ranges;
   const classified = [];
   for (const { start, end } of ranges) {
@@ -47,14 +43,12 @@ const SUPERSCRIPT_TAG = 'SUP';
 function getSuperscriptRanges(cell, opts = {}) {
   const styleProbe = opts.styleProbe || DEFAULT_STYLE_PROBE;
   if (!cell) return [];
-  // No count cap: the walk ends at the cell, so the page's depth bounds it,
-  // as the comment on WALK_TO_ROOT in detect.js states for a walk to the root.
+  // The walk ends at the cell and takes no count cap, for the reason the
+  // comment on WALK_TO_ROOT in detect.js holds.
   return pieceRanges(cell, opts.layout, (piece) =>
-    walkUp(parentOf(piece), Infinity, (ancestor) => ancestor === cell, (ancestor) => {
-      if (ancestor.tagName === SUPERSCRIPT_TAG) return true;
-      const style = styleProbe.getComputedStyle(ancestor);
-      return !!(style && style.verticalAlign === 'super');
-    }) !== null);
+    walkUp(parentOf(piece), Infinity, (ancestor) => ancestor === cell, (ancestor) =>
+      ancestor.tagName === SUPERSCRIPT_TAG
+      || styleProbe.getComputedStyle(ancestor)?.verticalAlign === 'super') !== null);
 }
 
 const MARKUP_SELECTORS = ['a', 'code'];
@@ -78,9 +72,10 @@ function getMarkupRanges(cell, layout, isField = false) {
   if (selectors.length === 0) return [];
   return pieceRanges(cell, layout, (piece) => selectors.some((selector) => {
     const element = piece.parentElement.closest(selector);
-    // closest() searches ancestors past the cell, so without this check every
-    // cell inside a link or code element around the table would hold a
-    // markup range.
+    // closest() searches ancestors past the cell. Without this check, a link
+    // around a delimited block would put every field in a markup range, and a
+    // link or code element around a table would do the same to each cell that
+    // holds an element of the same kind.
     return !!element && cell.contains(element);
   }));
 }
@@ -92,15 +87,14 @@ function classifyTableCell(cellObj, rowIndex, opts, ranges) {
   const { columnIndex, delimited } = cellObj;
   const classifiedCell = (classification) =>
     ({ cellObj, text, classification, layout, rowIndex, columnIndex, delimited });
-  // A null layout means the cell's piece count no longer matches its record,
-  // or the cell holds a hidden text piece and no shown text piece holds its
-  // value (see getPieceLayout in cells.js).
+  // The comments on getPieceLayout and makeFieldLayouts in cells.js hold when
+  // a layout is null.
   if (!layout) return classifiedCell({ stretches: [] });
   const superscriptRanges = getSuperscriptRanges(cell, { layout });
   const markupRanges = getMarkupRanges(cell, layout, !!delimited);
   // A superscript elsewhere in a delimited block is not the field's.
   const hasSuperscript = superscriptRanges.length > 0
-    || (!delimited && !!(cell.querySelector && cell.querySelector('sup')));
+    || (!delimited && !!cell.querySelector?.('sup'));
   // With digits in more than one text piece, matchIdentifierShape does not
   // count the cell's digit groups as one identifier.
   const digitsSpanPieces = layout.original.filter((piece) => /\d/.test(piece)).length > 1;

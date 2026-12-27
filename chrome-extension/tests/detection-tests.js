@@ -2,7 +2,7 @@
 // Finding tables and grids, adapters, text pieces, and patches (lib/dr-table).
 
 // ---------------------------------------------------------------------------
-// Numbers inside links
+// Numbers inside links and code elements
 // ---------------------------------------------------------------------------
 
 (function ac1_wholeLinkCell() {
