@@ -193,7 +193,7 @@ Its kinds:
                        contract (DR_DEFAULTS), kept when its value has the
                        type of the option's default; a number option is
                        kept only when finite, and a text option only when
-                       the extension reads it
+                       isKeptSettingText() returns true
   a name in records    the kind the records object holds under that name
   { "words": [...] }   one of the listed words; any other value is "other"
   { "list": kind }     a list of values of that kind
@@ -201,8 +201,6 @@ Its kinds:
   { "fields": {...}, "omitAbsent": true }
                        the same record, with each field that has no value
                        left out
-A field with no value holds null, but a record marked omitAbsent leaves it
-out.
 
 
 Layout needs a cell's length, not a paragraph.
