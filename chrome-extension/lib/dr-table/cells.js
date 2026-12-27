@@ -343,7 +343,8 @@ function shownPieces(cellEl, pieces) {
 /**
  * Where a cell's rendered text sits in its flat text, read from the text
  * pieces the browser shows alone: each hidden piece counts as spaces of its
- * length, which hold no character of a value. Null when neither map exists.
+ * length, which hold no character of a value. Null when neither
+ * mapRenderedToFlat nor mapValueToPiece finds a map.
  * @returns {number[]|null}
  */
 function mapOntoShownPieces(rendered, texts, shown) {
@@ -356,9 +357,9 @@ function mapOntoShownPieces(rendered, texts, shown) {
  * of a cell. `original` lists each piece's original text, and each index is a
  * position in the flat text they join to. `pieces` lists the cell's live text
  * pieces, for a caller that already holds them. A patch is skipped when no piece
- * holds its position, numStr is not at that position, or it overlaps the patch
- * before it. With no patch landed, or with a piece count that differs from
- * `original`, nothing is written.
+ * holds its position, numStr is not at that position, or it overlaps a patch
+ * that landed before it. With no patch landed, or with a piece count that
+ * differs from `original`, nothing is written.
  * @returns {{landed: number, texts: string[]}} the landed count, and each
  *   piece's text after the call
  */

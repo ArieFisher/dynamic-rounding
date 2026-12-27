@@ -1180,7 +1180,7 @@ function makeCountingStyleProbe() {
 }
 
 // Helper: build a minimal native-table stub that NativeTableAdapter can wrap.
-// el.rows is an array of row objects with .cells arrays of cell objects.
+// el.rows is an array of row objects with .cells arrays of cell elements.
 // Each cell has .innerText, .textContent, .tagName, .classList, .dataset,
 // .innerHTML, .querySelector (for compatibility with roundTable internals).
 function makeNativeTableEl(rowsSpec) {
