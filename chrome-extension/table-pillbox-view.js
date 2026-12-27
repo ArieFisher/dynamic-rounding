@@ -2,8 +2,9 @@
 
 /**
  * The table pillbox view: the table pillbox's geometry, styles, creation and
- * positioning, the placement checks, the placement record read, the ancestor
- * walk that content.js also calls, and the flash and pulse highlights.
+ * positioning, the placement checks, the placement record read, the flash and
+ * pulse highlights, and the reads of an element's ancestors, of the window's
+ * scroll offset, and of an element's box as plain-value data.
  *
  * Module-level state here is drawing state only: button elements, the resize
  * observer, per-table placement fields, and once-only flags. The registry and
@@ -56,13 +57,15 @@ const PLACEMENT_CHECK_TOLERANCE_PX = 2;
 // this many runs for one table, the view runs no further check for it.
 const PLACEMENT_CHECKS_PER_TABLE = 20;
 
-// A table (native or grid) → { button, lastSpot, checkTimer }. lastSpot is the
-// spot of the last reposition, absent before the first.
+// A table → { button, lastSpot, checkTimer }. lastSpot is the spot of the last
+// reposition. A reposition sets lastSpot and checkTimer, so a new entry holds
+// neither.
 const tablePillboxViews = new WeakMap();
 
-// A table → { checksRun, faultCodes }. faultCodes holds the codes already
-// published for the table. Both limits hold for the life of the page, so they
-// sit apart from the view, which each shape change draws again.
+// A table → { checksRun, faultCodes }. faultCodes holds the codes the
+// checks already found for the table. Both limits hold for the life of the
+// page, so they sit apart from the table's entry in tablePillboxViews, which
+// each shape change replaces.
 const placementCheckCounts = new WeakMap();
 
 function placementCheckCountsOf(table) {
@@ -73,10 +76,8 @@ function placementCheckCountsOf(table) {
 }
 
 // The view's one resize observer, created with the first table pillbox. A
-// frame in which several tables change size arrives as one callback, which
-// carries every table that resized, so the view repositions every table
-// pillbox once. A table stops being observed when its table pillbox is
-// removed.
+// frame in which several tables change size arrives as one callback, so the
+// view repositions every table pillbox once.
 let tablePillboxResizeObserver = null;
 
 function redrawTablePillbox(table) {
@@ -239,8 +240,8 @@ function computeTablePillboxPlacement(table) {
 }
 
 // A settings write can register a table that has no table pillbox, and the
-// create-time wait can end after removeTablePillbox, so the function skips a
-// table with no view.
+// create-time wait can end after removeTablePillbox, so the function skips
+// such a table.
 function positionTablePillbox(table) {
   const view = tablePillboxViews.get(table);
   if (!view) return;
@@ -270,8 +271,8 @@ function schedulePlacementChecks(table, view) {
   view.checkTimer = setTimeout(() => runPlacementChecks(table), DR_DETECTION_SETTINGS.settleDelayMs);
 }
 
-// document.elementFromPoint reads inside the window alone: outside it, the
-// browser returns null, which would read as nothing covering the spot.
+// document.elementFromPoint returns null for a point outside the window, so the
+// window check only saves the read.
 function elementAtPoint(x, y) {
   const insideWindow = x >= 0 && y >= 0 && x < window.innerWidth && y < window.innerHeight;
   return insideWindow && typeof document.elementFromPoint === 'function'
@@ -308,7 +309,6 @@ function findPlacementFaultCodes(table, view) {
 function runPlacementChecks(table) {
   const view = tablePillboxViews.get(table);
   if (!view) return;
-  view.checkTimer = null;
   const counts = placementCheckCountsOf(table);
   counts.checksRun++;
   // A table outside the registry has no place, and the capture would name the
@@ -352,7 +352,7 @@ function readTablePillboxPlacement(table) {
     shown,
     hiddenReason,
     spot: { x: spotX, y: spotY },
-    lastSpot: view && view.lastSpot ? { x: view.lastSpot.x, y: view.lastSpot.y } : null,
+    lastSpot: (view && view.lastSpot) || null,
     drawnBox: shown ? plainBox(button.getBoundingClientRect()) : null,
     tableBox: plainBox(rect),
     chain,
@@ -388,16 +388,15 @@ function createTablePillbox(table) {
 
   let pointerType = '';
   button.addEventListener('pointerdown', (e) => {
-    pointerType = e.pointerType || '';
+    pointerType = e.pointerType;
   });
 
-  let autoCollapseTimer = null;
+  let autoCollapseTimer;
 
   function scheduleAutoCollapse() {
     clearTimeout(autoCollapseTimer);
     autoCollapseTimer = setTimeout(() => {
       button.classList.remove('expanded');
-      autoCollapseTimer = null;
     }, TABLE_PILLBOX_AUTO_COLLAPSE_MS);
   }
 
@@ -426,7 +425,7 @@ function createTablePillbox(table) {
   if (!tablePillboxResizeObserver) {
     tablePillboxResizeObserver = new ResizeObserver(repositionAllTablePillboxes);
   }
-  tablePillboxViews.set(table, { button, checkTimer: null });
+  tablePillboxViews.set(table, { button });
   tablePillboxResizeObserver.observe(table);
 
   if (!globalTapCollapseAdded) {
@@ -516,34 +515,23 @@ function flashRangePulse(table, ranges) {
     return;
   }
 
-  const adapterRows = makeAdapter(table).getRows();
-  const matchedCells = [];
-  for (let r = 0; r < adapterRows.length; r++) {
-    const cells = adapterRows[r].getCells();
-    for (let c = 0; c < cells.length; c++) {
-      // The grid column, the same number the rounding pass gates on.
-      if (isInRanges(r, cells[c].columnIndex, ranges)) {
-        matchedCells.push(cells[c]);
-      }
-    }
-  }
+  // The grid column, the same number the rounding pass gates on.
+  const matchedCells = makeAdapter(table).getRows().flatMap((row, r) =>
+    row.getCells().filter((cellObj) => isInRanges(r, cellObj.columnIndex, ranges)));
 
-  // An empty field of a delimited block draws no box.
   const half = RANGE_PULSE_CELL_CAP / 2;
   const measuredCells = matchedCells.filter((_, i) => i < half || i >= matchedCells.length - half);
+  // An empty field of a delimited block draws no box.
   const rects = measuredCells.map((cellObj) => cellObj.getRect()).filter(Boolean);
   if (rects.length === 0) {
     flashActiveTable(table);
     return;
   }
 
-  let top = Infinity, left = Infinity, bottom = -Infinity, right = -Infinity;
-  for (const rect of rects) {
-    if (rect.top    < top)    top    = rect.top;
-    if (rect.left   < left)   left   = rect.left;
-    if (rect.bottom > bottom) bottom = rect.bottom;
-    if (rect.right  > right)  right  = rect.right;
-  }
+  const top = Math.min(...rects.map((rect) => rect.top));
+  const left = Math.min(...rects.map((rect) => rect.left));
+  const bottom = Math.max(...rects.map((rect) => rect.bottom));
+  const right = Math.max(...rects.map((rect) => rect.right));
 
   // Page coordinates, so the overlay stays put on scrollable pages.
   const { x: scrollX, y: scrollY } = windowScrollOffset();
