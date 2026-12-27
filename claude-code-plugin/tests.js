@@ -67,7 +67,7 @@ const startsMatchTexts = (text, cells) =>
     ['a code span is a markup range', ' set `9,876,543` here ', ['`9,876,543`']],
     ['a code span closes only at a backtick run of its own length', ' ``a ` 12`` and 34 ', ['``a ` 12``']],
     ['a backtick with no partner opens no code span', ' 1,234` and 5,678 ', []],
-    ['brackets with no target are no link', ' [12] and 34 ', []],
+    ['brackets with no target and no defined label are no link', ' [12] and 34 ', []],
     ['a cell with no link and no code holds no markup range', ' 4,236,000 ', []],
   ]) {
     eq(`adapter: ${name}`, spans(cellText), expected);
@@ -263,7 +263,7 @@ const startsMatchTexts = (text, cells) =>
     '| Start | 2096-12-13 |',
     '| Note | pending |',
   )).split('\n').slice(2);
-  eq('text table step: a unit number rounds its digits and keeps its suffix', written[0], '| Assets | 5tn |');
+  eq('text table step: a unit number rounds its digits and keeps its magnitude suffix', written[0], '| Assets | 5tn |');
   eq('text table step: a bracketed number rounds its digits and keeps its brackets', written[1], '| Loss | (1,000) |');
   eq('text table step: a date simplifies to the year', written[2], '| Start | 2096 |');
   eq('text table step: a named-month date written with hyphens simplifies to the year',
