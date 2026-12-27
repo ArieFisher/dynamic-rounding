@@ -93,3 +93,18 @@ The sprint controller starts up to 4 sessions in one pass (`CAPS.perPass` in `sc
 
 ## Dependency graph
 
+```mermaid
+flowchart TD
+  t_constants["constants"]
+  t_dates["dates"]
+  t_delimited["delimited"]
+  t_event_bus["event-bus"]
+  t_lens_metrics["lens-metrics"]
+  t_number_library["number-library"]
+  t_python_package["python-package"]
+  t_redaction["redaction"]
+  t_sidebar_page["sidebar-page"]
+  t_text_table["text-table"]
+  t_dates --> t_constants
+  t_delimited --> t_dates
+```
