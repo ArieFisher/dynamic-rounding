@@ -108,3 +108,87 @@ flowchart TD
   t_dates --> t_constants
   t_delimited --> t_dates
 ```
+
+# Sprint Log
+
+## Sprint dashboard
+
+> [!TIP]
+> **Complete**
+>
+> - 10 of 10 tasks done
+> - 35m elapsed
+> - 11 tries · 1h 9m agent time
+
+```mermaid
+flowchart TD
+  t_constants["constants<br/>merged · #1272"]
+  t_dates["dates<br/>merged · #1271"]
+  t_delimited["delimited<br/>merged · #1264"]
+  t_event_bus["event-bus<br/>merged · #1266"]
+  t_lens_metrics["lens-metrics<br/>merged · #1261"]
+  t_number_library["number-library<br/>merged · #1263"]
+  t_python_package["python-package<br/>merged · #1268"]
+  t_redaction["redaction<br/>merged · #1270"]
+  t_sidebar_page["sidebar-page<br/>merged · #1265"]
+  t_text_table["text-table<br/>merged · #1262"]
+  t_dates --> t_constants
+  t_delimited --> t_dates
+  classDef done fill:#dafbe1,stroke:#1a7f37,color:#1f2328
+  class t_constants,t_dates,t_delimited,t_event_bus,t_lens_metrics,t_number_library,t_python_package,t_redaction,t_sidebar_page,t_text_table done
+  classDef progress fill:#fff8c5,stroke:#9a6700,color:#1f2328
+  classDef ready fill:#ffffff,stroke:#0969da,stroke-width:4px,color:#1f2328
+  classDef failed fill:#ffebe9,stroke:#cf222e,color:#1f2328
+```
+
+### Tasks
+
+| Task | Result | Tries | Agent time | Ran on |
+| --- | --- | ---: | ---: | --- |
+| [delimited](https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/1259-refactor-next-files/tasks/delimited.md) | merged · #1264 | 1 | 6m | Claude Code |
+| [event-bus](https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/1259-refactor-next-files/tasks/event-bus.md) | merged · #1266 | 2 | 9m | Claude Code |
+| [lens-metrics](https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/1259-refactor-next-files/tasks/lens-metrics.md) | merged · #1261 | 1 | 5m | Claude Code |
+| [number-library](https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/1259-refactor-next-files/tasks/number-library.md) | merged · #1263 | 1 | 6m | Claude Code |
+| [python-package](https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/1259-refactor-next-files/tasks/python-package.md) | merged · #1268 | 1 | 7m | Claude Code |
+| [redaction](https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/1259-refactor-next-files/tasks/redaction.md) | merged · #1270 | 1 | 7m | Claude Code |
+| [sidebar-page](https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/1259-refactor-next-files/tasks/sidebar-page.md) | merged · #1265 | 1 | 6m | Claude Code |
+| [text-table](https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/1259-refactor-next-files/tasks/text-table.md) | merged · #1262 | 1 | 5m | Claude Code |
+| [dates](https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/1259-refactor-next-files/tasks/dates.md) | merged · #1271 | 1 | 7m | Claude Code |
+| [constants](https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/1259-refactor-next-files/tasks/constants.md) | merged · #1272 | 1 | 7m | Claude Code |
+| **Total** | 10 done | 11 | 1h 9m |  |
+
+Agent time: the total length of the sessions' workflow runs.
+
+Claude Code runs `opus` at medium effort for tasks; Claude Code runs `opus` at high effort for replans and the retrospective session; opencode runs `deepseek-ai/DeepSeek-V4.1-Flash-1214` at high effort for tasks.
+
+## Session lines
+
+- [run delimited v1](https://github.com/ArieFisher/dynamic-rounding/actions/runs/52187189480), published: Sprint session in run mode: 30 turns, 5m, on `claude-opus-5-6` at medium effort.
+- [run event-bus v1](https://github.com/ArieFisher/dynamic-rounding/actions/runs/52187191455), published: Sprint session in run mode: 32 turns, 6m, on `claude-opus-5-6` at medium effort.
+- [run lens-metrics v1](https://github.com/ArieFisher/dynamic-rounding/actions/runs/52187193488), published: Sprint session in run mode: 23 turns, 4m, on `claude-opus-5-6` at medium effort.
+- [run number-library v1](https://github.com/ArieFisher/dynamic-rounding/actions/runs/52187195306), published: Sprint session in run mode: 36 turns, 5m, on `claude-opus-5-6` at medium effort.
+- [run python-package v1](https://github.com/ArieFisher/dynamic-rounding/actions/runs/52187292265), published: Sprint session in run mode: 36 turns, 5m, on `claude-opus-5-6` at medium effort.
+- [run redaction v1](https://github.com/ArieFisher/dynamic-rounding/actions/runs/52187294286), published: Sprint session in run mode: 25 turns, 6m, on `claude-opus-5-6` at medium effort.
+- [run sidebar-page v1](https://github.com/ArieFisher/dynamic-rounding/actions/runs/52187296093), published: Sprint session in run mode: 45 turns, 5m, on `claude-opus-5-6` at medium effort.
+- [run text-table v1](https://github.com/ArieFisher/dynamic-rounding/actions/runs/52187298253), published: Sprint session in run mode: 35 turns, 4m, on `claude-opus-5-6` at medium effort.
+- [run event-bus v1](https://github.com/ArieFisher/dynamic-rounding/actions/runs/52189055624), published: Sprint session in run mode: 11 turns, 1m, on `claude-opus-5-6` at medium effort.
+- [run dates v1](https://github.com/ArieFisher/dynamic-rounding/actions/runs/52189181778), published: Sprint session in run mode: 25 turns, 5m, on `claude-haiku-5-5`, `claude-opus-5-6` at medium effort.
+- [run constants v1](https://github.com/ArieFisher/dynamic-rounding/actions/runs/52190161556), published: Sprint session in run mode: 29 turns, 5m, on `claude-opus-5-6` at medium effort.
+
+## Improvements
+
+Read from the sprint dashboard, the run records, each session's output folder, the commits on `main`, and the sprint controller's code. The sprint had no retry, conflict session, replan, or halt. The first improvement would have shortened the sprint by about 9 minutes (estimate). The second would have saved its one extra try.
+
+1. **Merge the pull request that other tasks wait on first.** `delimited` heads the sprint's one chain, and its pull request merged last of the first eight.
+   - **The wait:** [#1264](https://github.com/ArieFisher/dynamic-rounding/pull/1264) opened at 23:26:06 UTC and merged at 23:37:09. `dates` started 4 seconds later, and `constants` waited on `dates`.
+   - **The cause:** `main` accepts only an up-to-date branch, so each merge puts every other open pull request behind. A controller pass then updates each one that is behind, in no order that looks at the dependency graph (read from the code). The eight pull requests merged one at a time, about 90 seconds apart, and `delimited` came eighth.
+   - **Estimate:** Merged second, at about 23:28:30, `delimited` would have let `dates` start about 9 minutes sooner. The sprint would then have taken about 26 minutes, not 35, for the same agent time.
+
+   The change: a pass updates one task pull request at a time, starting with the one that the most unfinished tasks wait on. Updating one at a time also avoids check runs on branches that the next merge puts behind again.
+2. **Read the merged pull requests last in a controller pass.** `event-bus` ran twice. Its pull request [#1266](https://github.com/ArieFisher/dynamic-rounding/pull/1266) merged at 23:35:59 UTC, and a second session ([run](https://github.com/ArieFisher/dynamic-rounding/actions/runs/52189055624)) started at 23:36:04. The second session found the work done and ended with a no-change result, after 1m 49s of agent time and about $0.45.
+   - **The likely cause:** A pass reads the merged pull requests first and the open ones after. A pull request that merges between the two reads is in neither list, so its task looks ready. The times fit, but no log of that pass was available, so the cause is not proven.
+   - **What the code does in that case:** Given a task in neither list, the pass's decision function starts the task again. When the task has already used its 2 tries, the function opens a plan-change issue instead, which starts a replan for a finished task. Given a task in both lists, it treats the task as done (checked by running the function on invented states).
+
+   The change: a pass reads the session runs first, then the open pull requests, then the merged ones and the no-change results. A task that moves on during the pass then shows in at least one list.
+3. **Run the refactor passes of different files side by side.** [#1257](https://github.com/ArieFisher/dynamic-rounding/issues/1257) already holds this change to the sprint-plan skill, and this sprint is its first test. Eight sessions ran at once, and no pull request needed a conflict session. The sprint took 35 minutes for 1 hour 9 minutes of agent time. Sprint `refactor-changed-files` took 1 hour 28 minutes for ten tasks in one chain, with 1 hour 15 minutes of agent time. Tasks that ran at once did edit the same files: `lens-metrics` and `number-library` both changed the number library's file, and `number-library` and `sidebar-page` both changed the vocabulary and the source check tests (read from the commits on `main`).
+4. **Give a run session the open issues.** [#1199](https://github.com/ArieFisher/dynamic-rounding/issues/1199) already holds this change for the open follow-up issues, and this sprint shows that those alone can be too few. The `python-package` session ([run](https://github.com/ArieFisher/dynamic-rounding/actions/runs/52187292265)) reports that text such as "inf" in a Series still makes the whole call fail on `main`. It knew of [#224](https://github.com/ArieFisher/dynamic-rounding/issues/224) only from a research note, could not check whether that issue is still open, and wrote no new one. The list of open follow-up issues does not hold #224, so the issue is closed or lacks the label. If it is closed, no open follow-up issue holds the defect.
