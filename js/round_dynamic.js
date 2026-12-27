@@ -1999,7 +1999,7 @@ function readField(text, start, delimiter) {
   return { start, end, isQuoted: false };
 }
 
-// The first quote after `open` that is not one of a doubled pair closes the
+// The first quote after `open` that is not part of a doubled quote closes the
 // field, when the field ends there. Otherwise -1: the opening quote is a plain
 // character.
 function closingQuote(text, open, delimiter) {
@@ -2036,7 +2036,7 @@ function fitDelimitedPatches(patchedCells, settings) {
       return patchedCell;
     }
     const fitted = fitTsvField(patchedCell, column, tabWidth);
-    column = fitted.nextColumn;
+    column = fitted.nextFieldColumn;
     return fitted.patchedCell;
   });
 }
@@ -2061,23 +2061,23 @@ function fitTsvField(patchedCell, column, tabWidth) {
   const { text, delimited } = classifiedCell;
   const quote = delimited.isQuoted ? '"' : '';
   const endColumn = (fieldText) => advanceColumns(column, quote + fieldText + quote, tabWidth);
-  const nextColumn = (fieldText) => nextTabStop(endColumn(fieldText), tabWidth);
-  const originalNext = nextColumn(text);
-  if (patches.length === 0) return { patchedCell, nextColumn: originalNext };
+  const nextFieldColumn = (fieldText) => nextTabStop(endColumn(fieldText), tabWidth);
+  const originalNextFieldColumn = nextFieldColumn(text);
+  if (patches.length === 0) return { patchedCell, nextFieldColumn: originalNextFieldColumn };
 
   let fitted = patches;
   let written = applyPatches(text, fitted);
-  if (nextColumn(written) > originalNext) {
+  if (nextFieldColumn(written) > originalNextFieldColumn) {
     fitted = withoutNumberGroupMarks(patchedCell).patches;
     written = applyPatches(text, fitted);
   }
   let spaces = ' '.repeat(Math.max(0, text.length - written.length));
-  if (nextColumn(written + spaces) > originalNext) spaces = '';
-  // The tab after the field reaches originalNext once the field ends within
-  // one tab width of it.
-  spaces += ' '.repeat(Math.max(0, originalNext - tabWidth - endColumn(written + spaces)));
+  if (nextFieldColumn(written + spaces) > originalNextFieldColumn) spaces = '';
+  // The tab after the field reaches originalNextFieldColumn once the field ends
+  // within one tab width of it.
+  spaces += ' '.repeat(Math.max(0, originalNextFieldColumn - tabWidth - endColumn(written + spaces)));
   if (spaces) fitted = fitted.concat({ index: text.length, numStr: '', newNum: spaces });
-  return { patchedCell: { classifiedCell, patches: fitted }, nextColumn: nextColumn(written + spaces) };
+  return { patchedCell: { classifiedCell, patches: fitted }, nextFieldColumn: nextFieldColumn(written + spaces) };
 }
 
 function advanceColumns(column, text, tabWidth) {
