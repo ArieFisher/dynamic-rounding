@@ -2794,7 +2794,7 @@ const EXPECTED_DETECTION_SETTINGS = {
 // detection layer's source.
 
 // The selector text the load-time scan's fixtures answer, spelled the way the
-// load-time scan tests above spell it.
+// scanner suites above spell it.
 const GRID_ARIA_SELECTOR_TEXT = '[role="grid"], [role="table"]';
 
 // --- the database query shape registers the scrolling pane alone ---
