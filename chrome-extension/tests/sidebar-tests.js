@@ -491,8 +491,8 @@
     eq('table switch: sidebar onMessage handler was captured', h.hasHandler(), true);
     if (h.evalError !== null || !h.hasHandler()) return;
 
-    // Drift the sidebar away from the model: the switch shows on (as a
-    // defaults reset would leave it) and the range expression is blank.
+    // Drift the sidebar away from the model: the sidebar pillbox shows
+    // on (as a defaults reset would leave it) and the range expression is blank.
     h.enabledEl.checked = true;
     h.rangeExprEl.value = '';
 
@@ -1860,8 +1860,8 @@ function shownLensMetrics(h) {
 })();
 
 (function lensArrowKeys() {
-  // Each row: the key and the step it moves a thumb from the fifth stop. An arrow to the right or up moves one stop right;
-  // an arrow to the left or down moves one stop left.
+  // Each row: the key, and how many stops it moves a thumb from the fifth stop,
+  // with a move to the right positive.
   const KEY_CASES = [
     ['ArrowRight', 1], ['ArrowUp', 1], ['ArrowLeft', -1], ['ArrowDown', -1],
   ];

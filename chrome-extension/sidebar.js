@@ -176,9 +176,8 @@ const rangeExprEl = document.getElementById('rangeExpr');
 
 // ----- Lens control -----
 // The stops are ordered by step, finest on the left and coarsest on the right,
-// not by offset. The two orders differ at one pair: between -1 and 0, the step
-// is the offset's size times 10^order of magnitude, so -0.25 gives a finer
-// step than -0.5. e.g. at an order of magnitude of 6 the steps run
+// not by offset. The two orders differ at one pair: stepForOffset gives -0.25 a
+// finer step than -0.5. e.g. at an order of magnitude of 6 the steps run
 //   -2:10k  -1.5:50k  -1:100k  -0.25:250k  -0.5:500k
 //    0:1M   0.25:2.5M  0.5:5M    1:10M
 const STOPS = [-2, -1.5, -1, -0.25, -0.5, 0, 0.25, 0.5, 1];
@@ -306,7 +305,7 @@ function appendSampleRow(el, className, fromText, numText) {
 // The content script sends a max magnitude whenever it sends a sample.
 function renderTopPreview(el, rows, offset, maxMag) {
   el.innerHTML = '';
-  if (!rows || rows.length === 0) return;
+  if (rows.length === 0) return;
 
   const step = stepForOffset(Math.pow(10, maxMag), offset);
   appendSampleRow(el, 'row ' + STEP_HEADER_CLASS,
@@ -320,8 +319,6 @@ function renderTopPreview(el, rows, offset, maxMag) {
 // rounded value with the step it rounds to, e.g. "5,234 (1k+) → 5,000 (500)".
 function renderOtherPreview(el, rows, offset) {
   el.innerHTML = '';
-  if (!rows) return;
-
   for (const { num } of rows) {
     const cells = appendSampleRow(el, 'row',
       formatSample(num), formatSample(roundWithOffset(num, offset)));
@@ -339,8 +336,9 @@ function appendLabel(cell, className, text) {
 }
 
 function renderLensPreview() {
-  renderTopPreview(topPreviewEl, cachedSamples && cachedSamples.top, topVal, cachedMaxMag);
-  renderOtherPreview(otherPreviewEl, cachedSamples && cachedSamples.other, otherVal);
+  const { top, other } = cachedSamples || { top: [], other: [] };
+  renderTopPreview(topPreviewEl, top, topVal, cachedMaxMag);
+  renderOtherPreview(otherPreviewEl, other, otherVal);
 }
 
 function metricText(value, decimals, suffix = '') {
@@ -348,8 +346,8 @@ function metricText(value, decimals, suffix = '') {
   return String(Number(value.toFixed(decimals))) + suffix;
 }
 
-// The record is null on an unbound sidebar and for an empty dataset. Its
-// rounding error is null for a dataset whose absolute originals sum to 0.
+// The metrics record is null on an unbound sidebar and for an empty dataset.
+// Its rounding error can also be null. A null figure shows as blank.
 function drawLensMetrics(metricsRecord) {
   const record = metricsRecord || {};
   const distinct = record.distinctValues || {};
