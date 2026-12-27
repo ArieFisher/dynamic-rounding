@@ -36,7 +36,7 @@ A fenced code block simplifies when the first word of its label is `csv` or `tsv
 
 - A `csv` label reads commas alone, and a `tsv` label reads tabs alone.
 - In CSV, an unquoted number takes no group marks, so it stays one field. A number in double quotes takes them.
-- In TSV, a value that gets shorter takes spaces after it, so the next column stays in place. A value that gets longer drops its group marks when they would move the next column. The last field of a row takes no spaces.
+- In TSV, a value that gets shorter takes spaces after it, so the next column stays in place. A value drops its group marks when they would move the next column. The last field of a row takes no spaces.
 - A link, a backtick, and a `<br>` tag are plain text inside a code block, so a number beside or inside one rounds.
 
 The markdown table in the plugin test prompt below holds a currency amount, a bracketed number, a percentage, a unit number, a date, a date beside a number, a month-day in a Due column, a link, a code span, three IP addresses, one with a port number and one that ends in an IPv4 address, a host name, and a host name with a port number and a path that holds a date; and a cell of two years with a `<br>` tag between them.
