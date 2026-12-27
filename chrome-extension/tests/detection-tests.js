@@ -1042,7 +1042,7 @@ const consistentCellCountStepPasses = (children) =>
   });
 })();
 
-// FT2: findTargetTable — does NOT overshoot to <body> and respects depth cap
+// FT2: findTargetTable — does NOT overshoot to <body>
 // A chain of 3 containers where only the first two pass looksLikeGrid;
 // the third fails. The walk must stop at the second (outermost passing) container,
 // not continue to body.
@@ -1226,10 +1226,11 @@ const consistentCellCountStepPasses = (children) =>
 // ---------------------------------------------------------------------------
 //
 // The route these assertions pin:
-//   - A right-click resolves the nearest table of either kind: one walk up
+//   - A right-click resolves the nearest table of any kind: one walk up
 //     from the clicked element ends at the first registered element, or at
-//     the first native table or chain root whose nest the nomination step
-//     selects an element in. The geometry probe runs after the walk.
+//     the first native table, delimited block, or chain root whose nest the
+//     nomination step selects an element in. When the walk ends with no table,
+//     the geometry probe runs.
 //   - The step returns the element the configured nesting depth selects.
 //     That element can sit outside the clicked element's ancestors, so a
 //     click in a database query grid's row-number gutter resolves the
@@ -3093,24 +3094,24 @@ const GRID_ARIA_SELECTOR_TEXT = '[role="grid"], [role="table"]';
 // =============================================================================
 //
 // The rule these assertions pin:
-//   - A shape fingerprint is the column count, and the header row's cell
-//     texts where the table has a header row, recorded for a table when it
-//     enters the registry.
+//   - A shape fingerprint is the column count, whether the table is a stacked
+//     table, and the header row's cell texts where the table has a header row,
+//     recorded for a table when it enters the registry.
 //   - The column count is the widest row's cell count.
 //   - A grid has a header row where it groups its data rows and its first row
 //     sits outside every group, or where it has a row group and its first
 //     row holds header cells alone. A native table has one where its first
 //     row sits in the head section or holds header cells alone.
-//   - A table with no header row carries the column count alone, and a grid
-//     that groups nothing reads no header row from its first row. The comment
-//     on readTableFingerprint holds the reason.
+//   - A table with no header row carries no header texts, and a grid that
+//     groups nothing reads no header row from its first row. The comment on
+//     readTableFingerprint holds the reason.
 //   - The row count stays out, for the reason that comment holds.
 //   - A stacked table and a table that is none never describe the same shape.
 //   - Two fingerprints describe the same shape when the column counts match
 //     and the header texts match element by element, each compared on its
 //     letters and digits alone, in any script. Two readings that found no
-//     header row compare on the column count alone, and a reading that found
-//     one against a reading that did not is a difference.
+//     header row compare on the other two fields alone, and a reading that
+//     found one against a reading that did not is a difference.
 //   - The originals port supplies a cell's stored pre-simplification text, so
 //     the extension's own writes to a header cell read as no change.
 //
@@ -3165,8 +3166,8 @@ const GRID_ARIA_SELECTOR_TEXT = '[role="grid"], [role="table"]';
     grouplessReading.headerTexts, null);
 })();
 
-// Two native-table forms. A native table's adapter carries no
-// outside-row mark, so the head section is read from the row.
+// Two native-table forms. The native-table adapter marks a row in the head
+// section as an outside row.
 (function shapeFingerprint_aNativeTablesHeaderRowIsItsHeadSection() {
   const headSection = makeHeadSectionTable(['Region', 'Q1'], [['North', '1,482,391']]);
   eq('fingerprint reader: a native table whose first row sits in a head section carries header texts',
@@ -3184,7 +3185,7 @@ const GRID_ARIA_SELECTOR_TEXT = '[role="grid"], [role="table"]';
 // The header-row test is one rule on both kinds: the first row sits in the head
 // section or outside every row group, or it holds header cells alone and the
 // table groups its rows. A native table always groups its rows. A grid with no
-// row group keeps the column count alone, because a virtualized grid can
+// row group carries no header texts, because a virtualized grid can
 // scroll its first row away.
 (function shapeFingerprint_aFirstRowOfHeaderCellsAloneCarriesHeaderTextsOnATableThatGroupsItsRows() {
   const headerRow = (header, texts) => texts.map((pieces) => ({ pieces, header }));
@@ -3196,7 +3197,7 @@ const GRID_ARIA_SELECTOR_TEXT = '[role="grid"], [role="table"]';
       const groups = kind === 'native' || grouped;
       const label = `${kind}, ${grouped ? 'with' : 'no'} row group`;
       for (const header of ['col', 'row']) {
-        eq(`header row (${label}, ${header} header cells): a first row of header cells alone ${groups ? 'carries the header texts' : 'carries the column count alone'}`,
+        eq(`header row (${label}, ${header} header cells): a first row of header cells alone ${groups ? 'carries the header texts' : 'carries no header texts'}`,
           readTableFingerprint(draw(kind, grouped, headerRow(header, ['Region', 'Q1']))),
           { columnCount: 2, headerTexts: groups ? ['Region', 'Q1'] : null, isStacked: false });
         eq(`header row (${label}, ${header} header cells): new header texts at the same column count compare ${groups ? 'different' : 'the same'}`,
@@ -3204,10 +3205,10 @@ const GRID_ARIA_SELECTOR_TEXT = '[role="grid"], [role="table"]';
             readTableFingerprint(draw(kind, grouped, headerRow(header, ['Region', 'Q1']))),
             readTableFingerprint(draw(kind, grouped, headerRow(header, ['Region', 'Q2'])))), !groups);
       }
-      eq(`header row (${label}): a first row holding a data cell beside a header cell carries the column count alone`,
+      eq(`header row (${label}): a first row holding a data cell beside a header cell carries no header texts`,
         readTableFingerprint(draw(kind, grouped, [{ pieces: 'Region', header: 'col' }, 'Q1'])),
         { columnCount: 2, headerTexts: null, isStacked: false });
-      eq(`header row (${label}): a first row of data cells carries the column count alone`,
+      eq(`header row (${label}): a first row of data cells carries no header texts`,
         readTableFingerprint(draw(kind, grouped, ['Region', 'Q1'])),
         { columnCount: 2, headerTexts: null, isStacked: false });
       eq(`header row (${label}): new data texts in the first row at the same column count compare the same`,
@@ -3372,8 +3373,9 @@ const GRID_ARIA_SELECTOR_TEXT = '[role="grid"], [role="table"]';
   }
 })();
 
-// A table with no header row compares on the column count alone. A table that
-// gained or lost its header row compares different.
+// A table with no header row compares on the column count and on whether
+// it is a stacked table. A table that gained or lost its header row compares
+// different.
 (function shapeFingerprint_theComparisonReadsTwoHeaderlessReadingsOnTheColumnCount() {
   const headerless = { columnCount: 3, headerTexts: null, isStacked: false };
   eq('fingerprint comparison: two readings with no header row and one column count compare the same',
