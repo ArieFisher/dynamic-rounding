@@ -17,11 +17,11 @@ import { classifyCell, tablePatches, applyPatches } from './library.js';
 export function simplifyTables(text, tables, settings) {
   return applyPatches(text, tables.flatMap((cells) => {
     const classifiedCells = cells.map((cell) => {
-      const { stretches, ...rest } = classifyCell(cell, settings);
+      const { stretches } = classifyCell(cell, settings);
       // A stretch that spans two text pieces is a split value and stays as
       // written.
       const isInOnePiece = (s) => !cell.pieceBreaks.some((at) => at >= s.start && at < s.end);
-      return { ...cell, classification: { ...rest, stretches: stretches.filter(isInOnePiece) } };
+      return { ...cell, classification: { stretches: stretches.filter(isInOnePiece) } };
     });
     return tablePatches(classifiedCells, settings).patchedCells.flatMap(
       ({ classifiedCell, patches }) =>
