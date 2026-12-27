@@ -983,10 +983,6 @@
   eq('number library: validateOffset stays deleted', typeof validateOffset, 'undefined');
 })();
 
-// ---------------------------------------------------------------------------
-// lib/dr-number/index.js has one job: to put every top-level function
-// declaration of the number files onto DR_NUMBER.
-// ---------------------------------------------------------------------------
 checkIndexDeclaresOnlyPackageObject('dr-number', 'DR_NUMBER');
 
 checkPackageObjectMatchesDeclarations('dr-number', 'DR_NUMBER',
@@ -1185,13 +1181,13 @@ checkIndexDeclaresOnlyPackageObject('dr-capture', 'DR_CAPTURE');
     adapterDefault._getScrollContainer(), wrapperEl);
 })();
 
-// --- both live scanners run the step and hold no ARIA pass of their own ---
+// --- the load-time scan and the added-node pass run the step and hold no ARIA pass of their own ---
 
-(function gridNesting_neitherLiveScannerHoldsAnAriaPass() {
+(function gridNesting_neitherDetectionPassHoldsAnAriaPass() {
   const controllerSrc = sourceByName('content.js');
 
   eq('nesting: the controller is listed in the manifest', controllerSrc !== null, true);
-  eq('nesting: the controller, which holds both scanners, names no grid or table role selector',
+  eq('nesting: the controller, which holds both detection passes, names no grid or table role selector',
     controllerSrc !== null &&
       (controllerSrc.includes('GRID_ARIA_SELECTOR') || controllerSrc.includes('role="grid"')),
     false);
@@ -1295,19 +1291,19 @@ checkIndexDeclaresOnlyPackageObject('dr-capture', 'DR_CAPTURE');
 
 // ---------------------------------------------------------------------------
 // Static purity scan.
-// The simplification engine in content.js (roundTable, the one
+// The simplification functions in content.js (roundTable, the one
 // simplification pass — simplifyTableCells, writeTableCells — and
-// reapplyRounding) must never call chrome.* directly — it returns result
-// values instead, and the controller sends the messages. Mirrors the
+// reapplyRounding) must never call chrome.* directly: roundTable returns the
+// range status, and publishRangeStatus sends it. Mirrors the
 // detectionFunctions_sourceScan_noPageWrites pattern above.
 // ---------------------------------------------------------------------------
-(function engineFunctions_sourceScan_noChromeCalls() {
+(function simplificationFunctions_sourceScan_noChromeCalls() {
   const contentSrc = sourceByName('content.js');
   if (contentSrc === null) {
-    eq('engine purity scan: source file content.js present in manifest', false, true);
+    eq('simplification purity scan: source file content.js present in manifest', false, true);
     return;
   }
-  const ENGINE_FNS = ['roundTable', 'simplifyTableCells', 'writeTableCells', 'reapplyRounding'];
+  const SIMPLIFICATION_FNS = ['roundTable', 'simplifyTableCells', 'writeTableCells', 'reapplyRounding'];
 
   // Extract a top-level `function name(` body by brace-matching from the
   // opening brace to its balanced close (same approach as the detection
@@ -1329,11 +1325,11 @@ checkIndexDeclaresOnlyPackageObject('dr-capture', 'DR_CAPTURE');
     return null;
   }
 
-  for (const fnName of ENGINE_FNS) {
+  for (const fnName of SIMPLIFICATION_FNS) {
     const body = extractFunctionBody(contentSrc, fnName);
-    eq(`engine purity scan: ${fnName} body located in content.js`, body !== null, true);
+    eq(`simplification purity scan: ${fnName} body located in content.js`, body !== null, true);
     if (body === null) continue;
-    eq(`engine purity scan: ${fnName} does not reference "chrome."`,
+    eq(`simplification purity scan: ${fnName} does not reference "chrome."`,
       body.includes('chrome.'), false);
   }
 })();
@@ -1352,7 +1348,7 @@ checkIndexDeclaresOnlyPackageObject('dr-capture', 'DR_CAPTURE');
 // range-validity branch) are literals, so a future change cannot silently
 // drop or duplicate a message.
 // ---------------------------------------------------------------------------
-(function engineReturnsResults_rangeStatusMessageSequence() {
+(function fullApply_rangeStatusMessageSequence() {
   const contentSrc = sourceByName('content.js');
   if (contentSrc === null) {
     eq('range-status sequence: source file content.js present in manifest', false, true);
@@ -1846,7 +1842,7 @@ checkIndexDeclaresOnlyPackageObject('dr-capture', 'DR_CAPTURE');
 // The section above drives the unit directly, so it passes whether or not the
 // sidebar ever calls it. This one evaluates the whole sidebar against stubs,
 // captures the message listener and the activation listener it registers, and
-// drives a report and a tab switch through the real path.
+// drives a published range error and a tab switch through the real path.
 (function boundTabWiringSection() {
   const roundingSrc = sourceByName('core/rounding.js');
   const readerSrc = sourceByName('core/reader.js');
@@ -1987,16 +1983,16 @@ checkIndexDeclaresOnlyPackageObject('dr-capture', 'DR_CAPTURE');
       typeof activationListener, 'function');
     if (typeof activationListener !== 'function') return;
 
-    // A range error reported from another tab must not reach the controls.
-    // The report writes the status line.
+    // A range error published from another tab must not reach the controls.
+    // The message writes the status line.
     statusEl.textContent = '';
     messageListener({ topic: 'state:rangeError', error: 'from another tab' }, { tab: { id: OTHER_TAB } }, () => {});
-    eq('bound tab wiring: a range error reported by another tab leaves the status line alone',
+    eq('bound tab wiring: a range error published by another tab leaves the status line alone',
       statusEl.textContent, '');
 
-    // The same report from the bound tab does reach them.
+    // The same message from the bound tab does reach them.
     messageListener({ topic: 'state:rangeError', error: 'from the bound tab' }, { tab: { id: BOUND_TAB } }, () => {});
-    eq('bound tab wiring: a range error reported by the bound tab writes the status line',
+    eq('bound tab wiring: a range error published by the bound tab writes the status line',
       statusEl.textContent, 'from the bound tab');
 
     // Switching to another tab in the sidebar's own window closes it.
