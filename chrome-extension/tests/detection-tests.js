@@ -2787,7 +2787,8 @@ const EXPECTED_DETECTION_SETTINGS = {
 //     the configured depth, the step clamps to the chain's deepest depth. An
 //     empty chain registers nothing.
 //     A nest holding a registered element registers nothing more.
-//   - The step returns and registers nothing. Both live scanners run it.
+//   - The step returns and registers nothing. The load-time scan and the
+//     added-node pass both run it.
 //
 // Every expected value below comes from that statement, never from the
 // detection layer's source.
@@ -4070,8 +4071,9 @@ function cnAdapterCellEls(tableEl) {
 })();
 
 // ---------------------------------------------------------------------------
-// Hidden cells: the data test and the engine read a cell's rendered text
-// alone (see makeCellObj), so text the browser does not show stays out.
+// Hidden cells: the data test, roundTable, and the lens preview pool read a
+// cell's rendered text alone (see makeCellObj), so text the browser does not
+// show stays out.
 // ---------------------------------------------------------------------------
 
 // (a) The data test counts only a value the browser shows.
@@ -4108,7 +4110,7 @@ function cnAdapterCellEls(tableEl) {
 
 // (d) A visible cell whose rendered text is "+2.3%" and whose flat text is
 // "700023000+2.3%" (a display:none sort key ahead of the visible percent)
-// reads as "+2.3%" — through the real adapter, and through the engine.
+// reads as "+2.3%" — through the real adapter, and in the lens preview pool.
 (function hiddenCells_visibleCellReadsRenderedTextNotSortKey() {
   const sortKeyCell = tdCell('+2.3%');
   sortKeyCell.textContent = '700023000+2.3%';
@@ -4123,7 +4125,7 @@ function cnAdapterCellEls(tableEl) {
   eq('hidden cells: the adapter reads the visible cell\'s rendered text, not its raw sort-key-prefixed text',
     adapterCell.getText(), '+2.3%');
 
-  eq('hidden cells: the engine extracts 2.3 from the cell, never the hidden sort key 700023000',
+  eq('hidden cells: the lens preview pool extracts 2.3 from the cell, never the hidden sort key 700023000',
     collectPreviewPool(table).map(c => c.num), [2.3]);
 })();
 
