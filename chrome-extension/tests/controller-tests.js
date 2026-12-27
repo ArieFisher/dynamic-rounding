@@ -178,9 +178,7 @@
     /^const DR_MODEL\b/m.test(modelSrc), true);
 
   // --- (a) discipline: DR_BUS.TOPICS enumerates every topic with a family,
-  // and no topic falls outside the two families. ---
-  // The third family, request: a topic whose one responder returns an
-  // answer to the publisher.
+  // and no topic falls outside the three families. ---
   const KNOWN_FAMILIES = ['intent', 'state-change', 'request'];
   const topics = DR_BUS.TOPICS;
   const topicNames = Object.keys(topics);
@@ -252,7 +250,7 @@
     topics['request:applySettings'].route, 'tab');
 
   // Publishing to an unregistered topic is rejected rather than silently
-  // dropped, so the registry stays authoritative rather than aspirational.
+  // dropped, so the topic list always holds every topic in use.
   let unknownTopicThrew = null;
   try {
     DR_BUS.publish('not:a:real:topic', {});
@@ -274,7 +272,7 @@
   }
 
   // --- (c) reconnect: closing and reopening the sidebar must pull the
-  // model's current snapshot, not depend on a state-change message the
+  // model's current values, not depend on a state-change message the
   // sidebar could have missed while it was gone (the bus keeps no history). ---
   const savedActive = DR_MODEL.getActiveTable();
   try {
