@@ -356,7 +356,7 @@ function redactByShape(kind, value) {
 // class is a name the page chose, so it never leaves. docs/design.md
 // ("Feedback mode") holds the reason.
 const REDACTED_SEED_CLASSES = new Set(DR_DETECTION_SETTINGS.vendorProfiles
-  .flatMap((profile) => (profile.scrollContainerSelectors || []).concat(profile.pinnedPaneSelectors || []))
+  .flatMap((profile) => profile.scrollContainerSelectors.concat(profile.pinnedPaneSelectors))
   .flatMap((selector) => selector.match(/\.[A-Za-z0-9_-]+/g) || [])
   .map((withDot) => withDot.slice(1))
   .concat(SIMPLIFIED_CLASS));
@@ -365,7 +365,7 @@ const REDACTED_SEED_CLASSES = new Set(DR_DETECTION_SETTINGS.vendorProfiles
 // them reads as null, so a page cannot write a long run of digits into a span.
 function seedSpan(value, min, max) {
   const number = parseInt(value, 10);
-  return Number.isFinite(number) && number >= min && number <= max ? number : null;
+  return number >= min && number <= max ? number : null;
 }
 
 // Reads root and the markup under it as a list of nodes in document order,
