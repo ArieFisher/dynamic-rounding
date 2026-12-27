@@ -2972,7 +2972,7 @@ const SETTINGS_CHANGE_ROWS = [[['6,7', { tag: 'b', text: '18,245' }],
 //
 // The lens choice runs when a table first becomes active since it registered,
 // and its result is the table's starting lens. The rewritten data below is a
-// dataset with no rounding error at -0.5, where the rule keeps -0.5.
+// dataset with a rounding error of 0 at -0.5, where the rule keeps -0.5.
 // ===========================================================================
 
 // The sprint's third worked dataset, where the rule sets -0.25.
