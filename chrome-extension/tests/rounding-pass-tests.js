@@ -2073,7 +2073,7 @@ const KEY_STATS_OPTS = Object.assign({}, PATCH_GRID_OPTS, { simplifyDates: true 
 
 // ---------------------------------------------------------------------------
 // A burst of page changes runs one pass: five rapid changes leave one live
-// settle wait, and its pass schedules no further timer.
+// settle wait, and its pass starts no further settle wait.
 // ---------------------------------------------------------------------------
 (function reapplyObserver_aBurstRunsOnePass() {
   let ctx;
@@ -2095,7 +2095,7 @@ const KEY_STATS_OPTS = Object.assign({}, PATCH_GRID_OPTS, { simplifyDates: true 
 
     flushTimers(pendingTimers);
     const newTimers = pendingTimers.filter(function(t, i) { return i >= 5; });
-    eq('re-apply observer burst: the one pass schedules no further timer',
+    eq('re-apply observer burst: the one pass starts no further settle wait',
       newTimers.filter(function(t) { return !t.cancelled; }).length, 0);
   } finally {
     restoreVirtGridGlobals(ctx);

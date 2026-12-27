@@ -1020,8 +1020,8 @@ function runReapplyPass(table) {
   if (result.ms > DR_DETECTION_SETTINGS.passTargetMs) {
     DR_LOG.debug(DR_LOG.formatRow('re-apply pass', { ms: result.ms }));
   }
-  // This write publishes the lens metrics notice when the figures changed; the
-  // comment on activeLensMetrics in app/model.js holds the reason.
+  // This write publishes the lens metrics notice when the lens metrics changed;
+  // the comment on activeLensMetrics in app/model.js holds the reason.
   if (wasActive) {
     const stretches = numberStretches(result.cells);
     DR_MODEL.setActiveLensMetrics(
