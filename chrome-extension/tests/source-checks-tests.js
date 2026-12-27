@@ -1293,8 +1293,8 @@ checkIndexDeclaresOnlyPackageObject('dr-capture', 'DR_CAPTURE');
 // Static purity scan.
 // The simplification functions in content.js (roundTable, the one
 // simplification pass — simplifyTableCells, writeTableCells — and
-// reapplyRounding) must never call chrome.* directly — they return result
-// values instead, and the controller sends the messages. Mirrors the
+// reapplyRounding) must never call chrome.* directly: roundTable returns the
+// range status, and publishRangeStatus sends it. Mirrors the
 // detectionFunctions_sourceScan_noPageWrites pattern above.
 // ---------------------------------------------------------------------------
 (function simplificationFunctions_sourceScan_noChromeCalls() {
