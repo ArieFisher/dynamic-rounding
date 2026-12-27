@@ -23,9 +23,9 @@ const SEPARATOR_ROW = /^(?=.*\|)\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?$/;
 
 // A link reference definition line: a label, a colon, a target, and an optional
 // title. It defines its label for the whole reply block and is no table row.
-const DEFINITION_LINE = /^ {0,3}\[((?:[^\\[\]]|\\.)+)\]:[ \t]*(?:<(?:\\.|[^<>\n])*>|\S+)(?:[ \t]+(?:"(?:\\.|[^"\n])*"|'(?:\\.|[^'\n])*'|\((?:\\.|[^)\n])*\)))?$/;
+const DEFINITION_LINE = /^ {0,3}\[((?:[^\\[\]]|\\.)+)\]:[ \t]*(?:<(?:\\[<>]|[^<>])*>|\S+)(?:[ \t]+(?:"(?:\\"|[^"])*"|'(?:\\'|[^'])*'|\((?:\\\)|[^)])*\)))?$/;
 
-// A link label holds at most 999 characters, as markdown reads it.
+// A reference link label holds at most 999 characters, as markdown reads it.
 const LABEL_LIMIT = 999;
 
 // Markdown matches a label whatever its case and the spacing of its words. A
@@ -112,7 +112,7 @@ function linkTargetEnd(text, open) {
   return -1;
 }
 
-// A reference link's label holds no unescaped bracket.
+// A reference link label holds no unescaped bracket.
 function labelEnd(text, open) {
   for (let i = open + 1; i < text.length; i++) {
     if (text[i] === '\\') {
@@ -137,12 +137,10 @@ function linkRangeAt(text, open, close, labels) {
     if (targetEnd !== -1) return { start: at, end: targetEnd + 1 };
   }
   const textLabel = text.slice(open + 1, close);
-  if (text[afterText] === '[') {
-    const end = labelEnd(text, afterText);
-    if (end !== -1) {
-      const label = text.slice(afterText + 1, end) || textLabel;
-      if (labels.has(labelKey(label))) return { start: at, end: end + 1 };
-    }
+  const end = text[afterText] === '[' ? labelEnd(text, afterText) : -1;
+  if (end !== -1) {
+    const label = text.slice(afterText + 1, end) || textLabel;
+    if (labels.has(labelKey(label))) return { start: at, end: end + 1 };
   }
   return labels.has(labelKey(textLabel)) ? { start: at, end: afterText } : null;
 }

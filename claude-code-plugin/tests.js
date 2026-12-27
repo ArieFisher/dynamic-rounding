@@ -68,7 +68,7 @@ const startsMatchTexts = (text, cells) =>
     ['a code span closes only at a backtick run of its own length', ' ``a ` 12`` and 34 ', ['``a ` 12``']],
     ['a backtick with no partner opens no code span', ' 1,234` and 5,678 ', []],
     ['brackets with no target and no defined label are no link', ' [12] and 34 ', []],
-    ['a cell with no link and no code holds no markup range', ' 4,236,000 ', []],
+    ['a cell with no link and no code span holds no markup range', ' 4,236,000 ', []],
   ]) {
     eq(`adapter: ${name}`, spans(cellText), expected);
   }
@@ -379,7 +379,7 @@ const startsMatchTexts = (text, cells) =>
       '[12,345][ref] 67,890', '[ref]: /u "a \\" b"', '[12,345][ref] 70,000'],
     ['a reference link whose definition target holds a space',
       '[12,345][ref]', '[ref]: a\\ b', '[10,000][ref]'],
-    ['a link reference definition line is no table cell',
+    ['a link reference definition line is no table row',
       '12,345', '[ref]: https://x.test/a "b|1234567"', '10,000'],
   ]) {
     const text = lines(
