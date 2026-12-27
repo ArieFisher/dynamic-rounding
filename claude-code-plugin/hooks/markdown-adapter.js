@@ -2,16 +2,7 @@
 
 // The markdown adapter: presents the markdown tables and the delimited blocks
 // in a text as cells. listTables returns one list of cells per table, in the
-// form the text table step's header states. A markdown table cell's markup
-// ranges are its links, images, and code spans, as markdown draws them, so an
-// escaped backtick or bracket is literal, a code span binds before a link's
-// brackets, and a reference link counts only when the reply block defines its
-// label. A <br> tag outside a markup range stands for a line break: the cell's
-// text holds a line break in its place, as long as the tag, so every position
-// still counts in the whole text. The tag then separates two text pieces, so
-// pieceBreaks holds the tag's position in the cell's text. Markdown draws no
-// link, code span, or <br> tag inside a fenced code block, so a delimited
-// block's field has none of them.
+// form the text table step's header states.
 
 import { readDelimitedText } from './library.js';
 
@@ -23,28 +14,29 @@ const CODE_INDENT = 4;
 // the columns of a TSV row.
 const INDENT_TAB_COLUMNS = 4;
 const indentColumns = (character) => (character === '\t' ? INDENT_TAB_COLUMNS : 1);
-// The first word of a fenced code block's label, in lower case, that makes the
-// block a delimited block when its lines hold delimited text.
+// The first word of a labeled block's label, in lower case, and the delimiter it
+// sets.
 const DELIMITERS = new Map([['csv', ','], ['tsv', '\t']]);
 // Matched against a trimmed line. With the outer whitespace in the pattern,
 // the match time grows with the square of a long run of spaces.
 const SEPARATOR_ROW = /^(?=.*\|)\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?$/;
 
 // A link reference definition line: a label, a colon, a target, and an optional
-// quoted title. It defines its label for the whole reply block and is no table
-// cell.
-const DEFINITION_LINE = /^ {0,3}\[((?:[^\\[\]]|\\.)+)\]:[ \t]*(?:<(?:\\.|[^<>\n])*>|\S+)(?:[ \t]+(?:"(?:\\.|[^"\n])*"|'(?:\\.|[^'\n])*'|\((?:\\.|[^)\n])*\)))?[ \t]*$/;
+// title. It defines its label for the whole reply block and is no table row.
+const DEFINITION_LINE = /^ {0,3}\[((?:[^\\[\]]|\\.)+)\]:[ \t]*(?:<(?:\\[<>]|[^<>])*>|\S+)(?:[ \t]+(?:"(?:\\"|[^"])*"|'(?:\\'|[^'])*'|\((?:\\\)|[^)])*\)))?$/;
 
-// A link label holds at most 999 characters, as markdown reads it.
+// A reference link label holds at most 999 characters, as markdown reads it.
 const LABEL_LIMIT = 999;
 
-// Markdown matches a label whatever its case and the spacing of its words.
-const labelKey = (label) => label.trim().replace(/\s+/g, ' ').toLowerCase();
+// Markdown matches a label whatever its case and the spacing of its words. A
+// label past the limit has no key, so it matches none.
+const labelKey = (label) => (label.length > LABEL_LIMIT
+  ? null
+  : label.trim().replace(/\s+/g, ' ').toLowerCase());
 
 const definitionLabel = (line) => {
   const match = DEFINITION_LINE.exec(line.trimEnd());
-  if (match === null || match[1].length > LABEL_LIMIT) return null;
-  return labelKey(match[1]);
+  return match === null ? null : labelKey(match[1]);
 };
 
 const isSeparatorRow = (entry) => entry !== undefined && SEPARATOR_ROW.test(entry.line.trim());
@@ -59,9 +51,9 @@ function fenceParts(line) {
   return { fence, columns, rest: line.slice(whole.length) };
 }
 
-// A line with a backtick after its backtick fence is a code span, and holds no
-// opening fence. The indentation has no limit here, because a fence inside a
-// list item sits as deep as the item's text.
+// A backtick fence with another backtick later on its line opens no block. The
+// indentation has no limit here, because a fence inside a list item sits as
+// deep as the item's text.
 function openingFence(line) {
   const parts = fenceParts(line);
   if (parts === null) return null;
@@ -77,7 +69,7 @@ function isClosingFence(line, opening) {
 }
 
 // A backslash makes the character after it literal, so an escaped backtick
-// opens no code span and an escaped bracket closes no link text.
+// opens no code span and an escaped exclamation mark starts no image.
 function isEscaped(text, index) {
   let backslashes = 0;
   for (let i = index - 1; i >= 0 && text[i] === '\\'; i--) backslashes++;
@@ -110,16 +102,17 @@ function backtickRuns(text) {
   return runs;
 }
 
-// A link's target holds no parenthesis and no line break.
+// The end of a link's target, or -1. A target that holds an opening parenthesis
+// is not read.
 function linkTargetEnd(text, open) {
   for (let i = open + 1; i < text.length; i++) {
-    if (text[i] === '(' || text[i] === '\n') return -1;
+    if (text[i] === '(') return -1;
     if (text[i] === ')') return i;
   }
   return -1;
 }
 
-// A reference link's label holds no unescaped bracket.
+// A reference link label holds no unescaped bracket.
 function labelEnd(text, open) {
   for (let i = open + 1; i < text.length; i++) {
     if (text[i] === '\\') {
@@ -130,12 +123,6 @@ function labelEnd(text, open) {
     if (text[i] === ']') return i;
   }
   return -1;
-}
-
-// The label between two positions, or null when it is longer than markdown
-// reads a label.
-function labelBetween(text, start, end) {
-  return end - start <= LABEL_LIMIT ? text.slice(start, end) : null;
 }
 
 // The link or image whose text closes at close, with its target or label, or
@@ -149,20 +136,18 @@ function linkRangeAt(text, open, close, labels) {
     const targetEnd = linkTargetEnd(text, afterText);
     if (targetEnd !== -1) return { start: at, end: targetEnd + 1 };
   }
-  const textLabel = labelBetween(text, open + 1, close);
-  if (text[afterText] === '[') {
-    const end = labelEnd(text, afterText);
-    if (end !== -1) {
-      const written = labelBetween(text, afterText + 1, end);
-      const label = written === '' ? textLabel : written;
-      if (label !== null && labels.has(labelKey(label))) return { start: at, end: end + 1 };
-    }
+  const textLabel = text.slice(open + 1, close);
+  const end = text[afterText] === '[' ? labelEnd(text, afterText) : -1;
+  if (end !== -1) {
+    const label = text.slice(afterText + 1, end) || textLabel;
+    if (labels.has(labelKey(label))) return { start: at, end: end + 1 };
   }
-  return textLabel !== null && labels.has(labelKey(textLabel)) ? { start: at, end: afterText } : null;
+  return labels.has(labelKey(textLabel)) ? { start: at, end: afterText } : null;
 }
 
-// The cell's markup ranges: its links and images, and its code spans, as
-// markdown draws them. One walk keeps the scan linear in the cell's length.
+// The cell's markup ranges: its links, images, and code spans, as markdown
+// draws them. An escaped bracket is literal, and a code span binds before a
+// link's brackets. One walk keeps the scan linear in the cell's length.
 function markupRanges(text, labels) {
   const runs = backtickRuns(text);
   const ranges = [];
@@ -200,9 +185,11 @@ function inRanges(index, ranges) {
 }
 
 // The cell's text with each <br> tag outside the markup ranges replaced by a
-// line break and spaces to the tag's length, the position of each replaced
-// tag, and whether the cell's digits sit in more than one text piece. A cell
-// sits on one line of the whole text, so its only line breaks are those tags.
+// line break, the position of each replaced tag, and whether the cell's digits
+// sit in more than one text piece. Spaces fill the line break to the tag's
+// length, so every position still counts in the whole text. A cell sits on one
+// line of the whole text, so its only line breaks are those tags, and each one
+// separates two text pieces.
 function presentLineBreaks(text, ranges) {
   const pieceBreaks = [];
   const presented = text.replace(BR_TAG, (tag, index) => {
@@ -270,7 +257,9 @@ function withoutFenceIndent({ line, start }, columns) {
 
 // The fields of a labeled block as cells, or none when its lines are not
 // delimited text. The reader reads the lines as markdown draws them, and each
-// cell holds the text and the start the field has in the whole text.
+// cell holds the text and the start the field has in the whole text. Markdown
+// draws no link, code span, or <br> tag inside a fenced code block, so a field
+// has no markup range and is one text piece.
 function delimitedCells(text, blockLines, fenceColumns, delimiter) {
   const drawn = blockLines.map((entry) => withoutFenceIndent(entry, fenceColumns));
   const read = readDelimitedText(drawn.map(({ line }) => `${line}\n`).join(''), delimiter);
