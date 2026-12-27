@@ -132,3 +132,88 @@ flowchart TD
   t_table_adapters --> t_table_detection
   t_model --> t_table_pillbox_view
 ```
+
+# Sprint Log
+
+## Sprint dashboard
+
+> [!TIP]
+> **Complete**
+>
+> - 10 of 10 tasks done
+> - 1h 28m elapsed
+> - 10 tries · 1h 15m agent time
+
+```mermaid
+flowchart TD
+  t_capture_state["capture-state<br/>merged · #1254"]
+  t_cells["cells<br/>merged · #1249"]
+  t_classify["classify<br/>merged · #1255"]
+  t_content["content<br/>merged · #1250"]
+  t_markdown_adapter["markdown-adapter<br/>merged · #1245"]
+  t_model["model<br/>merged · #1251"]
+  t_sidebar["sidebar<br/>merged · #1253"]
+  t_table_adapters["table-adapters<br/>merged · #1247"]
+  t_table_detection["table-detection<br/>merged · #1248"]
+  t_table_pillbox_view["table-pillbox-view<br/>merged · #1252"]
+  t_sidebar --> t_capture_state
+  t_table_detection --> t_cells
+  t_capture_state --> t_classify
+  t_cells --> t_content
+  t_content --> t_model
+  t_table_pillbox_view --> t_sidebar
+  t_markdown_adapter --> t_table_adapters
+  t_table_adapters --> t_table_detection
+  t_model --> t_table_pillbox_view
+  classDef done fill:#dafbe1,stroke:#1a7f37,color:#1f2328
+  class t_capture_state,t_cells,t_classify,t_content,t_markdown_adapter,t_model,t_sidebar,t_table_adapters,t_table_detection,t_table_pillbox_view done
+  classDef progress fill:#fff8c5,stroke:#9a6700,color:#1f2328
+  classDef ready fill:#ffffff,stroke:#0969da,stroke-width:4px,color:#1f2328
+  classDef failed fill:#ffebe9,stroke:#cf222e,color:#1f2328
+```
+
+### Tasks
+
+| Task | Result | Tries | Agent time | Ran on |
+| --- | --- | ---: | ---: | --- |
+| [markdown-adapter](https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/1242-refactor-changed-files/tasks/markdown-adapter.md) | merged · #1245 | 1 | 8m | Claude Code |
+| [table-adapters](https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/1242-refactor-changed-files/tasks/table-adapters.md) | merged · #1247 | 1 | 9m | Claude Code |
+| [table-detection](https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/1242-refactor-changed-files/tasks/table-detection.md) | merged · #1248 | 1 | 9m | Claude Code |
+| [cells](https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/1242-refactor-changed-files/tasks/cells.md) | merged · #1249 | 1 | 7m | Claude Code |
+| [content](https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/1242-refactor-changed-files/tasks/content.md) | merged · #1250 | 1 | 8m | Claude Code |
+| [model](https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/1242-refactor-changed-files/tasks/model.md) | merged · #1251 | 1 | 6m | Claude Code |
+| [table-pillbox-view](https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/1242-refactor-changed-files/tasks/table-pillbox-view.md) | merged · #1252 | 1 | 6m | Claude Code |
+| [sidebar](https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/1242-refactor-changed-files/tasks/sidebar.md) | merged · #1253 | 1 | 6m | Claude Code |
+| [capture-state](https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/1242-refactor-changed-files/tasks/capture-state.md) | merged · #1254 | 1 | 6m | Claude Code |
+| [classify](https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/1242-refactor-changed-files/tasks/classify.md) | merged · #1255 | 1 | 7m | Claude Code |
+| **Total** | 10 done | 10 | 1h 15m |  |
+
+Agent time: the total length of the sessions' workflow runs.
+
+Claude Code runs `opus` at medium effort for tasks; Claude Code runs `opus` at high effort for replans and the retrospective session; opencode runs `deepseek-ai/DeepSeek-V4.1-Flash-1214` at high effort for tasks.
+
+## Session lines
+
+- [run markdown-adapter v1](https://github.com/ArieFisher/dynamic-rounding/actions/runs/52145097240), published: Sprint session in run mode: 25 turns, 6m, on `claude-opus-5-6` at medium effort.
+- [run table-adapters v1](https://github.com/ArieFisher/dynamic-rounding/actions/runs/52146250168), published: Sprint session in run mode: 32 turns, 7m, on `claude-haiku-5-5`, `claude-opus-5-6` at medium effort.
+- [run table-detection v1](https://github.com/ArieFisher/dynamic-rounding/actions/runs/52147467826), published: Sprint session in run mode: 29 turns, 8m, on `claude-opus-5-6` at medium effort.
+- [run cells v1](https://github.com/ArieFisher/dynamic-rounding/actions/runs/52148709912), published: Sprint session in run mode: 26 turns, 5m, on `claude-opus-5-6` at medium effort.
+- [run content v1](https://github.com/ArieFisher/dynamic-rounding/actions/runs/52149748764), published: Sprint session in run mode: 29 turns, 7m, on `claude-opus-5-6` at medium effort.
+- [run model v1](https://github.com/ArieFisher/dynamic-rounding/actions/runs/52151054280), published: Sprint session in run mode: 22 turns, 5m, on `claude-opus-5-6` at medium effort.
+- [run table-pillbox-view v1](https://github.com/ArieFisher/dynamic-rounding/actions/runs/52152019503), published: Sprint session in run mode: 28 turns, 5m, on `claude-opus-5-6` at medium effort.
+- [run sidebar v1](https://github.com/ArieFisher/dynamic-rounding/actions/runs/52152983999), published: Sprint session in run mode: 33 turns, 5m, on `claude-opus-5-6` at medium effort.
+- [run capture-state v1](https://github.com/ArieFisher/dynamic-rounding/actions/runs/52153944154), published: Sprint session in run mode: 31 turns, 5m, on `claude-opus-5-6` at medium effort.
+- [run classify v1](https://github.com/ArieFisher/dynamic-rounding/actions/runs/52154917372), published: Sprint session in run mode: 35 turns, 5m, on `claude-opus-5-6` at medium effort.
+
+## Improvements
+
+Read from the sprint dashboard, the run records, each session's output folder, and the commits on `main`. Every task merged on its first try, with no retry, conflict session, replan, or halt, so neither improvement would have saved a try or a halt. The first would have shortened the sprint (estimate), and the second would have saved planning work.
+
+1. **Run the refactor passes of different files side by side.** The plan put the ten tasks in one chain because parallel tasks "would conflict". The merged changes do not bear that out.
+   - **Time:** The ten sessions hold 1 hour 15 minutes of the 1 hour 28 minutes elapsed, and the waits between them hold about 12 minutes (computed from the run records). No two sessions ran at once.
+   - **Conflicts:** Nine of the ten merged changes apply with no conflict to the commit the sprint started from. No two of those nine conflict with each other, and the three test suites pass on each one alone (checked by replaying the commits with git). Five changes edit the vocabulary and four edit the detection tests, on different lines.
+   - **The one exception:** `capture-state` rewrote a test comment that `cells` had already changed. One dependency between the two tasks, or one conflict session, covers that case. The two conflict sessions of sprint `issue-sweep` took 4 minutes together.
+   - **Estimate:** The sprint controller starts up to 4 ready tasks in one pass. Three groups of sessions, each as long as the longest session here (9 minutes), would have taken about 30 to 35 minutes, for the same agent time and cost. Sessions that run side by side do not see each other's cleanups, so their changes could overlap more than these did.
+
+   The change: the sprint-plan skill has a refactor sprint add a dependency only where two passes rewrite the same generated library or are expected to edit the same lines. A shared vocabulary or test file alone does not call for one.
+2. **Hold the sprint form of a refactor pass in the refactor skill, once.** [#1170](https://github.com/ArieFisher/dynamic-rounding/issues/1170) already holds this change. "How a task runs the refactor skill" in this plan is the third copy, as the plan's "Simplicity" says. This copy is the first to state that the cleanup review runs. All ten sessions ran it, and in each one it led to at least one cleanup the session made (read from each `summary.md` and cost report). In sprint `month-day-and-hidden-copy`, whose plan did not say, two of seven refactor sessions skipped it. This copy is therefore the text to move into the skill.
