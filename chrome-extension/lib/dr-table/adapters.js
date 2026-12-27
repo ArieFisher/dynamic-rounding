@@ -428,8 +428,7 @@ class GridAdapter extends TableAdapter {
    * cannot change the choice. The result is the container-wide match list in
    * document order, so a row's position is its literal row number.
    *
-   * isOutside marks an outside row. Its only reader is _hasHeaderRow
-   * in detect.js.
+   * isOutside marks an outside row.
    *
    * A row from the children fallback on a column-first grid has no row
    * element: its entry holds el: null and cellEls.
@@ -489,7 +488,7 @@ class GridAdapter extends TableAdapter {
   }
 
   _getRowKey(rowEl, domIndex) {
-    const { row, index } = rowEl?.dataset || {};
+    const { row, index } = rowEl.dataset || {};
     return row ?? index ?? String(domIndex);
   }
 
@@ -528,7 +527,9 @@ class GridAdapter extends TableAdapter {
   _readOwnRows() {
     const scrollContainer = this._getScrollContainer();
     const pinnedPane = this._getPinnedPane(scrollContainer);
-    const pinnedRows = pinnedPane ? this._getRowEntries(pinnedPane).map((entry) => entry.el) : [];
+    // The rows of a column-first pinned pane have no row element to join.
+    const pinnedRows = pinnedPane
+      ? this._getRowEntries(pinnedPane).map((entry) => entry.el).filter(Boolean) : [];
     const pinnedByKey = new Map(pinnedRows.map((pr, idx) => [this._getRowKey(pr, idx), pr]));
     const entries = this._getRowEntries(scrollContainer);
     // A row read from a column-first grid has no row element, so it takes no

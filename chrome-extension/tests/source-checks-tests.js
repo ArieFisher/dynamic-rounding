@@ -2041,9 +2041,8 @@ checkIndexDeclaresOnlyPackageObject('dr-capture', 'DR_CAPTURE');
 (function everyRow_theOutsideRowMarkFeedsNoDatasetRead() {
   // Every row joins the dataset and the lens preview pool, so no content
   // script reads the outside-row mark to choose which values join them. The
-  // mark's one reader is _hasHeaderRow (firstRow.isOutside), which the shape
-  // fingerprint and the stacked table rule both call; the adapters set the
-  // mark. Comment lines are skipped, so a prose mention of the mark is no
+  // mark's one reader is _hasHeaderRow (firstRow.isOutside); the adapters set
+  // the mark. Comment lines are skipped, so a prose mention of the mark is no
   // reader.
   const codeLines = (src) => src.split('\n').filter((line) => !/^\s*(\/\/|\/\*|\*)/.test(line));
   const filesWithTheMark = [];

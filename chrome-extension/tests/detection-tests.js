@@ -4212,7 +4212,7 @@ function cnAdapterCellEls(tableEl) {
   eq('#330: a cell merged across spans the columns it covers', widths, [2, 1]);
 })();
 
-(function anOverlappingMergeKeepsTheOlderHold() {
+(function anOverlappingMergedCellKeepsTheLongerHold() {
   // Markup a table model calls an error, still laid out: the second row's
   // cell is wide enough to reach a column the three-row merged cell above
   // already holds. Both cells keep the shared slot, so the cursor carries the
