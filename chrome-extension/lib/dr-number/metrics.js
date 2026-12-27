@@ -54,9 +54,9 @@ function lensChoice(coarse, fine) {
   const digits = fine.significantDigits.simplified;
   const allowance = Math.max(1, Math.floor(coarse.distinctValues.simplified / 10));
   const withinAllowance = fine.distinctValues.simplified <= coarse.distinctValues.simplified + allowance;
-  // A dataset of zeros, or an empty one, has a null rounding error in both
-  // records. null compares as 0, and 0 is not below 0, so neither condition
-  // holds.
+  // A dataset of zeros, or an empty one, has no rounding error, so both
+  // records hold null. null compares as 0, and 0 is not below 0, so neither
+  // condition holds.
   const roundingErrorFellBelow = (fraction) => fine.roundingError < coarse.roundingError * fraction;
   const firstCondition = digits < 2 && roundingErrorFellBelow(withinAllowance ? 1 : 0.5);
   const secondCondition = digits < 3 && withinAllowance && roundingErrorFellBelow(0.3);
