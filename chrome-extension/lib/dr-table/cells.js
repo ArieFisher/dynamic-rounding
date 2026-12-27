@@ -17,7 +17,7 @@ const SIMPLIFIED_CLASS = 'dr-ext-rounded';
  * goes stale.
  *
  * @typedef {object} CellRecord
- * @property {string} value - the text the pass classified (see applyPatches)
+ * @property {string} value - the cell's classified text (see applyPatches)
  * @property {{text: string, written: string}[]} pieces - one entry per text
  *   piece, in page order: text, its original; written, its text after this
  *   write. In a delimited block's record, each piece also holds node, its
@@ -78,8 +78,8 @@ function isHeaderCellEl(cellEl) {
  * innerText, and drawing it later changes no text or element, so neither the
  * re-apply observer nor a pending table's re-test runs. The flat text also
  * stands in where the cell holds no innerText at all, as in the test suite.
- * getText returns the record's stored text for a cell with a record, else the
- * same read.
+ * getText returns the classified text: the record's value for a cell with a
+ * record, else the same read.
  * @returns {{getText(): string, getPieceLayout(text?: string): PieceLayout|null,
  *            applyPatches(patches: object[], opts: {value: string}): number,
  *            restore(): void,
@@ -99,9 +99,8 @@ function makeCellObj(cellEl, port, isBlock = false) {
       || (rendered === '' && DEFAULT_STYLE_PROBE.isUndrawn(cellEl));
     return readsFlat ? cellEl.textContent || '' : rendered;
   };
-  const recordOf = () => port.get(cellEl);
   const getText = () => {
-    const record = recordOf();
+    const record = port.get(cellEl);
     return record ? record.value : shownText();
   };
   const originalTexts = (record, pieces) => (record
@@ -124,7 +123,7 @@ function makeCellObj(cellEl, port, isBlock = false) {
     // read of a delimited block's rendered text reads the whole block.
     getPieceLayout(text = getText()) {
       const pieces = collectTextPieces(cellEl);
-      const record = recordOf();
+      const record = port.get(cellEl);
       if (record && record.pieces.length !== pieces.length) return null;
       const original = originalTexts(record, pieces);
       const wholeMap = mapRenderedToFlat(text, original.join(''));
@@ -142,7 +141,7 @@ function makeCellObj(cellEl, port, isBlock = false) {
     // another cell's write: once per cell, a 10,000-cell table takes most of a
     // minute.
     applyPatches(patches, { value }) {
-      const record = recordOf();
+      const record = port.get(cellEl);
       const pieces = collectTextPieces(cellEl);
       const original = originalTexts(record, pieces);
       const { landed, texts } = writePatches(cellEl, patches, original, pieces);
@@ -160,7 +159,7 @@ function makeCellObj(cellEl, port, isBlock = false) {
     // record holds no difference between an absent attribute and an empty
     // one. The caller drops the record.
     restore() {
-      const record = recordOf();
+      const record = port.get(cellEl);
       // A cell with no record keeps its marker class, hover text, and text:
       // clearing them would stand for a restore that did not happen, and would
       // drop the original the hover text may still hold.
@@ -344,8 +343,7 @@ function shownPieces(cellEl, pieces) {
 /**
  * Where a cell's rendered text sits in its flat text, read from the text
  * pieces the browser shows alone: each hidden piece counts as spaces of its
- * length, which hold no character of a value. Returns mapRenderedToFlat's
- * map, else mapValueToPiece's; null when neither maps.
+ * length, which hold no character of a value. Null when neither map exists.
  * @returns {number[]|null}
  */
 function mapOntoShownPieces(rendered, texts, shown) {
