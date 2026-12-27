@@ -92,11 +92,6 @@ const DR_BUS = (function () {
     return Object.assign({ topic }, payload);
   }
 
-  function decodeMessage(message) {
-    const { topic, ...payload } = message || {};
-    return typeof topic === 'string' ? { topic, payload } : null;
-  }
-
   function subscribe(topic, handler) {
     assertKnownTopic(topic);
     if (!subscribers.has(topic)) subscribers.set(topic, new Set());
@@ -189,10 +184,10 @@ const DR_BUS = (function () {
   function sendToTab(topic, payload, opts, onAnswer) {
     if (!chrome.tabs) {
       // A context with no chrome.tabs (a content script) cannot reach a tab.
-      // A request's callback receives undefined, a case every requester
-      // already handles. A one-way publish throws: returning quietly would
-      // leave a silent miss, a message sent that no context receives, with no
-      // error and no log row.
+      // A request's callback receives undefined, a case every publisher
+      // of a request already handles. A one-way publish throws: returning
+      // quietly would leave a silent miss, a message sent that no context
+      // receives, with no error and no log row.
       if (onAnswer) {
         onAnswer(undefined);
         return;
@@ -250,13 +245,13 @@ const DR_BUS = (function () {
     }
   }
 
-  function respond(topic, handler) {
+  function respond(topic, responder) {
     assertKnownTopic(topic);
     assertRequestFamily(topic, 'respond');
     if (responders.has(topic)) {
       throw new Error('DR_BUS: topic "' + topic + '" already has a responder');
     }
-    responders.set(topic, handler);
+    responders.set(topic, responder);
   }
 
   // A request addresses exactly one context, the one that holds the topic's
@@ -268,7 +263,7 @@ const DR_BUS = (function () {
   // answered: no tab, no content script on it, or no responder registered in
   // any context the carrier reaches. That absence arrives with no waiting
   // period. A responder that answers later has no time limit here, so a
-  // requester that needs one holds its own longest wait.
+  // publisher that needs a time limit holds its own longest wait.
   function request(topic, payload, callback, opts) {
     assertKnownTopic(topic);
     assertRequestFamily(topic, 'request');
@@ -282,9 +277,8 @@ const DR_BUS = (function () {
   // The one Chrome message listener in each context.
   if (hasChromeRuntime()) {
     chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
-      const decoded = decodeMessage(message);
-      if (!decoded || !isKnownTopic(decoded.topic)) return;
-      const { topic, payload } = decoded;
+      const { topic, ...payload } = message || {};
+      if (typeof topic !== 'string' || !isKnownTopic(topic)) return;
       const tabId = senderTabId(sender);
       if (TOPICS[topic].family !== REQUEST) {
         deliverLocally(topic, payload, tabId);
