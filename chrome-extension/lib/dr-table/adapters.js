@@ -31,18 +31,18 @@ function walkUp(start, cap, stopAt, found) {
 }
 
 /**
- * The style probe: every guarded style, offsetWidth, and box read goes here.
- * With no real getComputedStyle it returns the style of a statically-positioned
- * block element, so detection runs where no styles exist, as in the test suite.
- * getBox returns null when the element draws no box (hidden, or a
- * `display: contents` row). isShown reads checkVisibility: false under
- * display: none on the element or an ancestor, under content-visibility: hidden
- * on an ancestor, and under visibility: hidden. A display: contents element
- * under visibility: visible takes its nearest ancestor's result. With no
- * element or no checkVisibility it returns true. isUndrawn returns true for an
- * element the page shows but the browser has not drawn yet, because
- * content-visibility: auto on an ancestor delays the drawing. With no
- * checkVisibility it returns false.
+ * The style probe: every guarded style, offsetWidth, and box read of the
+ * lib/dr-table package goes here. With no real getComputedStyle it returns the
+ * style of a statically-positioned block element, so detection runs where no
+ * styles exist, as in the test suite. getBox returns null when the element
+ * draws no box (hidden, or a `display: contents` row). isShown reads
+ * checkVisibility: false under display: none on the element or an ancestor,
+ * under content-visibility: hidden on an ancestor, and under visibility:
+ * hidden. A display: contents element under visibility: visible takes its
+ * nearest ancestor's result. With no element or no checkVisibility it returns
+ * true. isUndrawn returns true for an element the page shows but the browser
+ * has not drawn yet, because content-visibility: auto on an ancestor delays the
+ * drawing. With no checkVisibility it returns false.
  */
 const DEFAULT_STYLE_PROBE = {
   getComputedStyle(el) {
@@ -77,8 +77,8 @@ const DEFAULT_STYLE_PROBE = {
     if (typeof el.checkVisibility !== 'function') return false;
     if (el.checkVisibility({ contentVisibilityAuto: true })) return false;
     if (!this.isShown(el)) return false;
-    // A display: contents element has no box, so checkVisibility returns false
-    // for it even when it is drawn. Its nearest ancestor with a box answers.
+    // As in isShown, an ancestor stands in for a display: contents element: here
+    // the nearest one with a box.
     let boxed = el;
     while (this.getComputedStyle(boxed)?.display === 'contents') boxed = boxed.parentElement;
     // checkVisibility reads content-visibility on the ancestors alone, so the
@@ -142,7 +142,7 @@ function isColumnFirst(children, styleProbe) {
 }
 
 // This statement reads DR_DETECTION_SETTINGS at load, so it throws when the
-// object is missing, before any function in this file runs.
+// object is missing.
 const GRID_VENDOR_PROFILES = DR_DETECTION_SETTINGS.vendorProfiles;
 
 /**
@@ -178,23 +178,22 @@ function cellSpans(cellEl) {
 }
 
 /**
- * Number every cell by its grid column (issue #330). Native tables and grids
- * reach it through buildRows, so one rule numbers the columns. The rule "The code
- * for every column rule reads the grid column" in docs/design.md holds the
- * reason.
+ * Number every cell by its grid column. Native tables and grids reach it
+ * through buildRows. The rule "The code for every column rule reads the grid
+ * column" in docs/design.md holds the reason.
  *
  * @returns {{columnIndex: number, columnSpan: number}[][]}
  */
 function assignGridColumns(rowSpans) {
-  // Per column, how many further rows a merge above holds it for.
+  // Per column, how many further rows a merged cell above holds it for.
   const held = [];
   return rowSpans.map((cells) => {
     let cursor = 0;
     const placed = cells.map(({ colSpan, rowSpan }) => {
       while (held[cursor] > 0) cursor += 1;
       const columnIndex = cursor;
-      // Where a cell merged across reaches a column that a merge above still
-      // holds, the column keeps the longer of the two holds.
+      // Where a cell merged across reaches a column that a merged cell above
+      // still holds, the column keeps the longer of the two holds.
       for (let col = cursor; col < cursor + colSpan; col++) {
         held[col] = Math.max(held[col] || 0, rowSpan);
       }
@@ -211,12 +210,12 @@ function assignGridColumns(rowSpans) {
 /**
  * Each row's cell elements, row by row, until the count of cells read reaches
  * `cellBudget`; the rows after that stay unread, and the last row read keeps
- * only the cells within the budget, so one very wide row ends there too.
- * `readCellEls` returns a row's cells as a list or a live collection, which
- * this function copies only up to the budget. Every row of the own-children
- * scope holds at least one cell, so the rows read are no more than the budget.
- * assignGridColumns places a cell from the cells before it alone, so the
- * cells read get the same grid columns as in a read of every row.
+ * only the cells within the budget. `readCellEls` returns a row's cells as a
+ * list or a live collection, which this function copies only up to the budget.
+ * Every row of the own-children scope holds at least one cell, so the rows read
+ * are no more than the budget. assignGridColumns places a cell from the cells
+ * before it alone, so the cells read get the same grid columns as in a read of
+ * every row.
  * @returns {Element[][]}
  */
 function readRowCellEls(rows, readCellEls, cellBudget = Infinity) {
@@ -246,8 +245,8 @@ function buildRows({ rowCellEls, rowProps }, originalsPort) {
 }
 
 /**
- * The table a cell holds, or null when the cell holds anything beside one
- * native table or one element carrying a grid or table role.
+ * The table a cell holds, or null unless the cell holds one native table or one
+ * element carrying a grid or table role, and no other element or text.
  * @returns {Element|null}
  */
 function _onlyTableIn(cellEl) {
@@ -261,8 +260,8 @@ function _onlyTableIn(cellEl) {
 /**
  * The inner tables of a stacked table, in row order, each with its own rows,
  * or null when the table these rows belong to is not a stacked table.
- * docs/design.md ("A stacked table is one table") holds the rule. The first
- * row of an ordinary table ends the read.
+ * docs/design.md ("A stacked table is one table") holds the rule. The check
+ * of an ordinary table ends at its first row.
  * @returns {{table: Element, rows: object[]}[]|null}
  */
 function _innerTablesIn(outer, rowCellEls, opts) {
@@ -300,7 +299,7 @@ class TableAdapter {
   getElement() { return this.el; }
   getWatchedElement() { return this.el; }
 
-  /** @returns {number|null} the tab width the fit to TSV text reads; null on a table with no tabs to keep */
+  /** @returns {number|null} the tab width the page draws a delimited block at; null when the table gives none */
   getTabWidth() { return null; }
 
   /** @returns {Element[]|null} null when the element is not a stacked table */
@@ -360,7 +359,7 @@ function _carriesCellRole(el) {
  * @returns {Element[]}
  */
 function _ownDescendants(root, selector) {
-  if (!root || typeof root.querySelectorAll !== 'function') return [];
+  if (typeof root.querySelectorAll !== 'function') return [];
   // Element → whether a cell sits between it (itself included) and `root`.
   const insideCell = new Map();
   const isInsideCell = (start) => {
@@ -429,8 +428,8 @@ class GridAdapter extends TableAdapter {
    * cannot change the choice. The result is the container-wide match list in
    * document order, so a row's position is its literal row number.
    *
-   * isOutside marks an outside row. Its only reader is _hasHeaderRow,
-   * in the shape fingerprint code.
+   * isOutside marks an outside row. Its only reader is _hasHeaderRow
+   * in detect.js.
    *
    * A row from the children fallback on a column-first grid has no row
    * element: its entry holds el: null and cellEls.
@@ -438,9 +437,6 @@ class GridAdapter extends TableAdapter {
    * @returns {{el: Element|null, isOutside: boolean, isGrouped: boolean, cellEls?: Element[]}[]}
    */
   _getRowEntries(container) {
-    if (!container.querySelectorAll) {
-      return this._childRowEntries(Array.from(container.children || []), false);
-    }
     const rowgroups = _ownDescendants(container, '[role="rowgroup"]');
     const isGrouped = rowgroups.length > 0;
     const scopes = isGrouped ? rowgroups : [container];
@@ -461,12 +457,12 @@ class GridAdapter extends TableAdapter {
   /**
    * Rows from an element's children: the full scope's fallback when no row
    * selector matches, and the whole of the own-children scope. On a
-   * column-first grid each child is a column; only columns with the most
-   * common item count count, so every row holds one cell per column. On a
-   * row-first grid `isRepeatedOnly` keeps the children with the most common
-   * child count, the rows the geometry probe measures. With a `cellBudget`,
-   * a column-first grid turns no more rows than the budget reaches, so a
-   * column of many items is read no further than the budget.
+   * column-first grid each child is a column, and the columns with the most
+   * common item count alone are read, so every row holds one cell per column.
+   * On a row-first grid `isRepeatedOnly` keeps the children with the most
+   * common child count, the rows the geometry probe measures. With a
+   * `cellBudget`, a column-first grid turns no more rows than the budget
+   * reaches, so a column of many items is read no further than the budget.
    *
    * @returns {{el: Element|null, isOutside: boolean, isGrouped: boolean, cellEls?: Element[]}[]}
    */
@@ -485,20 +481,16 @@ class GridAdapter extends TableAdapter {
   }
 
   _getCellEls(rowEl) {
-    let cells = _ownDescendants(rowEl, GRID_CELL_SELECTOR);
-    if (cells.length > 0) return cells;
-    cells = _ownDescendants(rowEl, '.dg--cell');
-    if (cells.length > 0) return cells;
-    if (rowEl.children) return Array.from(rowEl.children);
-    return [];
+    for (const sel of [GRID_CELL_SELECTOR, '.dg--cell']) {
+      const cells = _ownDescendants(rowEl, sel);
+      if (cells.length > 0) return cells;
+    }
+    return Array.from(rowEl.children || []);
   }
 
   _getRowKey(rowEl, domIndex) {
-    if (rowEl && rowEl.dataset) {
-      if (rowEl.dataset.row !== undefined) return rowEl.dataset.row;
-      if (rowEl.dataset.index !== undefined) return rowEl.dataset.index;
-    }
-    return String(domIndex);
+    const { row, index } = rowEl?.dataset || {};
+    return row ?? index ?? String(domIndex);
   }
 
   /**
@@ -512,10 +504,10 @@ class GridAdapter extends TableAdapter {
    * 'ownChildren', the scope the geometry probe reads: the element's own
    * repeated children as rows and their children as cells, among the first
    * `cellBudget` children, stopping at `cellBudget` cells (see
-   * readRowCellEls). The probe tests an element no page marked, often a
-   * layout wrapper; a row found anywhere beneath a wrapper belongs to a table
-   * inside it, so under the full scope the wrapper would pass on that
-   * table's numbers and register over the same cells.
+   * readRowCellEls). The probe tests elements around a right-click, marked or
+   * not, often a layout wrapper; a row found anywhere beneath a wrapper belongs
+   * to a table inside it, so under the full scope the wrapper would pass on
+   * that table's numbers and register over the same cells.
    *
    * @returns {{isOutside?: boolean, isGrouped?: boolean, isStacked?: boolean, getCells(): object[]}[]}
    */

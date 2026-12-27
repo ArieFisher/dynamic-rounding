@@ -1564,7 +1564,7 @@ const consistentCellCountStepPasses = (children) =>
 // TA1b: a native cell writes only through applyPatches, which patches each
 // text piece in place and records the original. A writer that assigns a
 // cell's textContent or innerHTML flattens the markup of a mixed cell and
-// skips that record, so the restore and the sidebar preview read the rounded
+// skips that record, so the restore and the lens preview read the rounded
 // text as the original. A writer added to this class must patch text pieces
 // in place and record the original, as applyPatches does.
 (function nativeTableAdapter_hasNoSetText() {
@@ -4214,9 +4214,9 @@ function cnAdapterCellEls(tableEl) {
 
 (function anOverlappingMergeKeepsTheOlderHold() {
   // Markup a table model calls an error, still laid out: the second row's
-  // cell is wide enough to reach a column the third-row merge above already
-  // holds. Both cells keep the shared slot, so the cursor carries the longer
-  // hold and the last row's third cell lands past it.
+  // cell is wide enough to reach a column the three-row merged cell above
+  // already holds. Both cells keep the shared slot, so the cursor carries the
+  // longer hold and the last row's third cell lands past it.
   const table = makeMockTable([
     [{ tag: 'td', text: 'A', rowSpan: 2 }, { tag: 'td', text: 'B' }, { tag: 'td', text: 'C', rowSpan: 3 }],
     [{ tag: 'td', text: 'D', colSpan: 2 }],
@@ -4524,7 +4524,7 @@ function eachColumnMixedDateColumns() {
 
 // --- The direction reader skips a child with no box ---
 
-(function columnFirst_theDirectionReadSkipsAHiddenSecondChild() {
+(function columnFirst_theDirectionReaderSkipsAHiddenSecondChild() {
   const plan = makeColumnFirstGrid(planGridColumns(), { hiddenColumns: [1] });
   eq('column-first hidden child: a hidden second column leaves the read column-first, by the third column\'s box',
     makeAdapter(plan.gridEl).getRows().length, 5);
@@ -4532,7 +4532,7 @@ function eachColumnMixedDateColumns() {
     adapterRowTexts(makeAdapter(plan.gridEl))[1][0], 'Credits per month');
 })();
 
-(function columnFirst_theDirectionReadSkipsAHiddenFirstChild() {
+(function columnFirst_theDirectionReaderSkipsAHiddenFirstChild() {
   const plan = makeColumnFirstGrid(planGridColumns(), { hiddenColumns: [0] });
   eq('column-first hidden child: a hidden first column leaves the read column-first, by the next two boxes',
     makeAdapter(plan.gridEl).getRows().length, 5);
@@ -5334,7 +5334,7 @@ function columnsAfterPass(boxes, patch, columns) {
   }
 })();
 
-(function columnFirst_theDirectionReadMeasuresTwoChildrenAtMost() {
+(function columnFirst_theDirectionReaderMeasuresTwoChildrenAtMost() {
   const { grid } = drawColumnsOfItems(
     [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map(() => COLUMN_FIRST_ITEMS[0]),
     [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map((c) => ({ top: 100, left: 100 * c, width: 100, height: 40 })));
