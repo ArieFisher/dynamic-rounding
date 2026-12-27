@@ -204,3 +204,16 @@ Claude Code runs `opus` at medium effort for tasks; Claude Code runs `opus` at h
 - [run sidebar v1](https://github.com/ArieFisher/dynamic-rounding/actions/runs/52152983999), published: Sprint session in run mode: 33 turns, 5m, on `claude-opus-5-6` at medium effort.
 - [run capture-state v1](https://github.com/ArieFisher/dynamic-rounding/actions/runs/52153944154), published: Sprint session in run mode: 31 turns, 5m, on `claude-opus-5-6` at medium effort.
 - [run classify v1](https://github.com/ArieFisher/dynamic-rounding/actions/runs/52154917372), published: Sprint session in run mode: 35 turns, 5m, on `claude-opus-5-6` at medium effort.
+
+## Improvements
+
+Read from the sprint dashboard, the run records, each session's output folder, and the commits on `main`. Every task merged on its first try, with no retry, conflict session, replan, or halt, so neither improvement would have saved a try or a halt. The first would have shortened the sprint (estimate), and the second would have saved planning work.
+
+1. **Run the refactor passes of different files side by side.** The plan put the ten tasks in one chain because parallel tasks "would conflict". The merged changes do not bear that out.
+   - **Time:** The ten sessions hold 1 hour 15 minutes of the 1 hour 28 minutes elapsed, and the waits between them hold about 12 minutes (computed from the run records). No two sessions ran at once.
+   - **Conflicts:** Nine of the ten merged changes apply with no conflict to the commit the sprint started from. No two of those nine conflict with each other, and the three test suites pass on each one alone (checked by replaying the commits with git). Five changes edit the vocabulary and four edit the detection tests, on different lines.
+   - **The one exception:** `capture-state` rewrote a test comment that `cells` had already changed. One dependency between the two tasks, or one conflict session, covers that case. The two conflict sessions of sprint `issue-sweep` took 4 minutes together.
+   - **Estimate:** The sprint controller starts up to 4 ready tasks in one pass. Three groups of sessions, each as long as the longest session here (9 minutes), would have taken about 30 to 35 minutes, for the same agent time and cost. Sessions that run side by side do not see each other's cleanups, so their changes could overlap more than these did.
+
+   The change: the sprint-plan skill has a refactor sprint add a dependency only where two passes rewrite the same generated library or are expected to edit the same lines. A shared vocabulary or test file alone does not call for one.
+2. **Hold the sprint form of a refactor pass in the refactor skill, once.** [#1170](https://github.com/ArieFisher/dynamic-rounding/issues/1170) already holds this change. "How a task runs the refactor skill" in this plan is the third copy, as the plan's "Simplicity" says. This copy is the first to state that the cleanup review runs. All ten sessions ran it, and in each one it led to at least one cleanup the session made (read from each `summary.md` and cost report). In sprint `month-day-and-hidden-copy`, whose plan did not say, two of seven refactor sessions skipped it. This copy is therefore the text to move into the skill.
