@@ -51,7 +51,7 @@ const startsMatchTexts = (text, cells) =>
     [[0, 0, 'Item'], [0, 1, 'Revenue'], [1, 0, 'Item 12'], [1, 1, '4,236,000'], [2, 0, 'Item 7'], [2, 1, '8,120']]);
   eq('adapter: each cell\'s start is the position of its text in the whole text',
     startsMatchTexts(text, cells), true);
-  eq('adapter: a cell carries its text, row, column, start, markup ranges, pieceBreaks, and digitsSpanPieces, and nothing else',
+  eq('adapter: a markdown table\'s cell carries its text, row, column, start, markup ranges, pieceBreaks, and digitsSpanPieces, and nothing else',
     Object.keys(cells[0]).sort(), ['columnIndex', 'digitsSpanPieces', 'markupRanges', 'pieceBreaks', 'rowIndex', 'start', 'text']);
 })();
 
