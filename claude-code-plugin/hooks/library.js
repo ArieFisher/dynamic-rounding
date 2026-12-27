@@ -2085,7 +2085,7 @@ function nextTabStop(column, tabWidth) {
 
 // Copyright (c) 2026 Arie Fisher | SPDX-License-Identifier: MIT
 /**
- * Every shared constant in the extension.
+ * The settings contract and the detection settings.
  *
  * The content script loads this file through the manifest's content_scripts,
  * and the sidebar page through a script tag. The service worker does not load
@@ -2117,7 +2117,8 @@ const DR_DEFAULTS = {
 
 /**
  * The detection settings. docs/vocabulary.md defines what they hold. Every
- * reader reads DR_DETECTION_SETTINGS as a bare global, with no fallback copy.
+ * reader reads DR_DETECTION_SETTINGS as a bare global, with no fallback copy,
+ * so a change is one edit in one place and a missing object fails at load.
  */
 const DR_DETECTION_SETTINGS = {
   // --- Nomination step ---
@@ -2159,15 +2160,11 @@ const DR_DETECTION_SETTINGS = {
     },
   ],
   // --- Re-apply observer ---
-  // The observer runs one pass for a burst of page edits inside a table that
-  // is on once the edits stop for this long. The content script waits the
-  // same before it re-tests a pending table, and the table pillbox view waits
-  // the same after a burst of positioning before it runs its placement checks.
+  // The settle delay. docs/vocabulary.md lists what waits for it.
   settleDelayMs: 100,
-  // The longest wait for a burst of page changes. A page that changes a table
-  // more often than the settle delay never stops for a whole settle delay, so
-  // the observer runs a pass, or the content script re-tests a pending table,
-  // once a burst has lasted this long.
+  // The longest wait for a burst of page changes. Without it, a table that
+  // the page changes more often than the settle delay would never get a pass
+  // or a re-test.
   settleMaxWaitMs: 1000,
   // In Chrome on the manual test page, a pass over 10,000 cells took 44 to 57
   // milliseconds.
@@ -2192,12 +2189,11 @@ const DR_DETECTION_SETTINGS = {
   // Under a lower cap, a table whose query is slow stays unregistered when its
   // loading state keeps changing the subtree.
   pendingRetestCap: 100,
-  // The most pending tables of both kinds on one page at once. A page that
-  // draws its data tables before their rows holds a few; a page laid out with
-  // tables, such as an email client, can hold hundreds that never pass the
-  // data test. 50 is an estimate between the two: room for the first, and no
-  // watch on every layout table of the second. Past it, a table that fails the
-  // data test is not watched.
+  // The pending table cap. docs/vocabulary.md states what it counts and what
+  // happens at it. A page that draws its data tables before their rows holds a
+  // few; a page laid out with tables, such as an email client, can hold
+  // hundreds that never pass the data test. 50 is an estimate between the two:
+  // room for the first, and no watch on every layout table of the second.
   pendingTableCap: 50,
   // --- Accessibility artifact check ---
   // An element whose computed left offset, in pixels, is at or below this

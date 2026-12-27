@@ -2715,13 +2715,13 @@ const EXPECTED_DETECTION_SETTINGS = {
     sandbox.outcomes.offscreenInsideThresholdIsNotArtifact, false);
 })();
 
-// A fresh sandbox with no configuration file: the detection layer reads
+// A fresh sandbox with no constants file: the detection layer reads
 // DR_DETECTION_SETTINGS as a bare global with no fallback, so evaluating it alone throws
 // a ReferenceError naming DR_DETECTION_SETTINGS — at load, before any function in the
 // file runs. The try/catch sits outside vm.runInContext, so a caught error
 // here can only have come from evaluating the source itself, never from a
 // function call the script goes on to make.
-(function detectionSettings_detectionFailsClosedWithNoConfigurationFile() {
+(function detectionSettings_detectionFailsClosedWithNoConstantsFile() {
   if (detectCode === null) {
     eq('detection settings: the detection layer\'s source files are in the manifest', false, true);
     return;
@@ -2734,7 +2734,7 @@ const EXPECTED_DETECTION_SETTINGS = {
   } catch (e) {
     caught = { name: e.name, message: e.message };
   }
-  eq('detection settings: evaluating the detection layer with no configuration file throws at load',
+  eq('detection settings: evaluating the detection layer with no constants file throws at load',
     caught !== null, true);
   eq('detection settings: the load-time failure is a ReferenceError',
     caught && caught.name, 'ReferenceError');
