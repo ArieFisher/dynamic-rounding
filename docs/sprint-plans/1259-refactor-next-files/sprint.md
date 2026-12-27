@@ -1,0 +1,110 @@
+---
+plan_version: 1
+---
+
+# Sprint: refactor the next ten changed files
+
+## Intent
+
+The product manager asked on 2026-12-27 for a second sprint that refactors ten more files. The first, [1242](https://github.com/ArieFisher/dynamic-rounding/pull/1242), covered the ten most changed product files.
+
+Once this sprint ends, each file below has had a `full`-mode pass of the refactor skill, and every Group A cleanup the pass made and kept has merged. Nothing a user can see changes.
+
+| Task | File | Lines | Lines added since its last pass | Last pass |
+| --- | --- | ---: | ---: | --- |
+| `delimited` | `chrome-extension/core/delimited.js` | 168 | 168 | none |
+| `event-bus` | `chrome-extension/app/bus.js` | 333 | 84 | [918](https://github.com/ArieFisher/dynamic-rounding/pull/918) |
+| `lens-metrics` | `chrome-extension/lib/dr-number/metrics.js` | 70 | 70 | none |
+| `sidebar-page` | `chrome-extension/sidebar.html` | 474 | 35 | [918](https://github.com/ArieFisher/dynamic-rounding/pull/918) |
+| `dates` | `chrome-extension/core/dates.js` | 414 | 27 | [1159](https://github.com/ArieFisher/dynamic-rounding/pull/1159) |
+| `python-package` | `python/dynamic_rounding/__init__.py` | 272 | 27 | [862](https://github.com/ArieFisher/dynamic-rounding/pull/862) |
+| `redaction` | `chrome-extension/lib/dr-capture/redact.js` | 465 | 26 | [983](https://github.com/ArieFisher/dynamic-rounding/pull/983) |
+| `number-library` | `chrome-extension/lib/dr-number/index.js` | 90 | 23 | [903](https://github.com/ArieFisher/dynamic-rounding/pull/903) |
+| `constants` | `chrome-extension/constants.js` | 121 | 19 | [856](https://github.com/ArieFisher/dynamic-rounding/pull/856) |
+| `text-table` | `claude-code-plugin/hooks/text-table.js` | 33 | 14 | [865](https://github.com/ArieFisher/dynamic-rounding/pull/865) |
+
+The line counts come from `git diff --numstat` between each last pass and `main` at c212c26. A last pass is a refactor pull request that covered the whole file, in either mode of the skill. A cleanup of one pull request's change does not count as one, so `delimited.js`, which [1202](https://github.com/ArieFisher/dynamic-rounding/pull/1202) cleaned up for one change, has none. A file with no pass counts every line.
+
+## Out of this sprint
+
+- **Every Group B finding.** The pass discards each one: no issue, no plan-change issue, and no text in the pull request. A later pass can find it again.
+- **Every file outside the table,** except the edits a Group A cleanup in a listed file makes to other files under the refactor skill's own rules.
+- **Every protected path,** which the publish step of `.github/workflows/sprint-session.yml` lists. A sprint session cannot publish a change to one.
+
+## Decisions
+
+The product manager's choice on 2026-12-27:
+
+- **The passes run side by side.** Only the three tasks whose files feed the same generated libraries wait for each other. Rejected: one chain of ten tasks, about 1 hour 30 minutes.
+
+Recommended, and approved by merging this plan:
+
+- **The next ten product files with the most lines added since their last pass.** The file after them, `chrome-extension/core/table.js`, has 12.
+- **Claude Code runs every task,** as in sprint 1242. Every task file holds `agent: claude`. Estimate: 35 to 45 minutes and $48, from about $4.80 for each refactor session in sprint 1157. Rejected: opencode, where a refactor session took 20 to 63 minutes in that sprint.
+- **One task per file, Group B findings discarded, and the cleanup review in every task,** as in sprint 1242. In each of that sprint's ten sessions, the cleanup review led to at least one cleanup.
+
+## How a task runs the refactor skill
+
+Follow the section of the same name in `docs/sprint-plans/1242-refactor-changed-files/sprint.md`, on the one file the task names, with these changes:
+
+- **Known open issues:** The list below replaces that plan's list.
+- **The review subagent:** Other tasks merge while this one runs. Compare the branch with its merge base, as `git diff origin/main...HEAD` does, so no other task's change shows in the diff.
+- **Another task's file:** Leave a cleanup in a file the table gives to another task to that task, unless a cleanup in this task's own file needs the edit.
+
+## Known open issues
+
+A sprint session cannot search the open issues. These already hold known limits of the listed files. Leave each limit as it is, and open no second issue for it:
+
+- [1104](https://github.com/ArieFisher/dynamic-rounding/issues/1104): the lens preview keeps old samples after a page edit that leaves the lens metrics unchanged.
+- [1193](https://github.com/ArieFisher/dynamic-rounding/issues/1193): numbers on separate lines of one quoted CSV or TSV field stay as written.
+- [1194](https://github.com/ArieFisher/dynamic-rounding/issues/1194): a space before a quoted CSV number splits the number.
+- [1212](https://github.com/ArieFisher/dynamic-rounding/issues/1212): the text table step could work out a cell's text piece facts.
+
+## Acceptance tests for every task
+
+Each task file points here. The items are those under "Acceptance tests for every task" in `docs/sprint-plans/1242-refactor-changed-files/sprint.md`. The `python-package` task file adds one for the Python tests.
+
+## Design
+
+### Side by side, with one chain
+
+Two pull requests conflict only when they change the same or neighboring lines. In sprint 1242, which ran as one chain, nine of the ten merged changes applied with no conflict to the commit the sprint started from, and no two of the nine conflicted ([1257](https://github.com/ArieFisher/dynamic-rounding/issues/1257)). A shared vocabulary or test file therefore adds no dependency here. When two tasks do conflict, one short conflict session resolves the conflict.
+
+The sprint-plan skill still says to chain tasks that edit the same files. This sprint departs from that text by the product manager's choice above, and issue 1257 holds the change to the skill.
+
+`delimited`, `dates`, and `constants` form the one chain, most added lines first. The Sheets build joins `delimited.js` and `dates.js` into both generated libraries, and `constants.js` into the plugin library. Each of the three passes rebuilds a library, so a conflict there would sit in a generated file.
+
+`number-library` stays outside the chain. Its file lists the functions of the number files, so a pass that adds or removes a function in `dates.js` or `metrics.js` also edits that list. Such a cleanup is rare, and a conflict session covers it.
+
+### How many sessions run at once
+
+The sprint controller starts up to 4 sessions in one pass (`CAPS.perPass` in `scripts/sprint-controller.js`), and a later pass can start more while those run. Eight tasks have no dependency, so up to eight sessions can run at once. If they reach Claude's 5-hour usage limit, the sprint halts, and the sprint controller ends that usage-limit halt after the limit resets.
+
+## Simplicity
+
+1. **Altitude.** The plan fixes no defect. Each pass reads a whole file, so it can merge code that several pull requests added separately, which a cleanup of one pull request's change cannot see.
+2. **Size.** The plan adds this sprint folder and no product code. Each task's size is unknown until its find subagent runs, and its pull request shows the line counts.
+3. **Reuse and duplicates.** The plan uses the refactor skill, the cleanup review, and the sprint workflows as they stand. It points to sprint 1242's text for the sprint form of a refactor pass and for the acceptance tests, so it adds no copy. [1170](https://github.com/ArieFisher/dynamic-rounding/issues/1170) asks for that text in the skill, a protected path that a person changes.
+4. **Removals.** `number-library` and `text-table` hold short files and could come out. They stay because a file with no cleanup ends with a no-change result at the cost of one short session.
+5. **Orphans.** None from the plan. A pass removes each function it finds with no caller, when the removal is Group A.
+6. **Efficiency and bounds.** 10 tasks, with a longest path of three. Each pass runs one find subagent, one cleanup review of five subagents, and at most two review rounds; after the second round, the session reverts each cleanup that still has a defect. A task gets 2 tries at one plan version, and the sprint gets 3 replans (`CAPS` in `scripts/sprint-controller.js`).
+7. **Vocabulary.** The plan uses "cleanup review", "no-change result", and "agent" as the vocabulary defines them. It adds no concept.
+8. **Current behavior.** The plan claims no defect. On `main` at c212c26, every listed file exists with the line count above, and every command in the first acceptance test passes, as does `pytest python`.
+
+## Dependency graph
+
+```mermaid
+flowchart TD
+  t_constants["constants"]
+  t_dates["dates"]
+  t_delimited["delimited"]
+  t_event_bus["event-bus"]
+  t_lens_metrics["lens-metrics"]
+  t_number_library["number-library"]
+  t_python_package["python-package"]
+  t_redaction["redaction"]
+  t_sidebar_page["sidebar-page"]
+  t_text_table["text-table"]
+  t_dates --> t_constants
+  t_delimited --> t_dates
+```
