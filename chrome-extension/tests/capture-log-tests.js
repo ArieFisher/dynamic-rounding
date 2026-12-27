@@ -3,14 +3,14 @@
 
 // --- capture: the displayed-text read and the plain-original-text read ---
 //
-// The capture records what the screen shows AND what each cell held before.
-// Two reads serve it. (1) The cell object's getDisplayedText() reads the live
-// rendered text, never the originals port. On a rounded cell of any table
-// kind, getText() returns the ORIGINAL (see getText in makeCellObj), so a
-// capture reading getText() would record the original in place of what the
-// screen shows. (2) The registry stores a cell's original as one
-// record shape ({ value, pieces, pageTitle }); DR_MODEL.getTableOriginalText()
-// returns its value field, or undefined when nothing is stored.
+// The capture state records what the screen shows AND what each cell held
+// before. The cell object's getDisplayedText() reads the live rendered text,
+// never the originals port, so it gives the first. On a simplified cell of any
+// table kind, getText() returns the original (see getText in makeCellObj), so
+// it gives the second. DR_MODEL.getTableOriginalText(), which
+// capturePlainOriginalTextRead() tests, reads the same original from the
+// registry: the value field of the cell's record, or undefined when nothing is
+// stored.
 
 (function captureDisplayedTextRead() {
   // Native cell: the displayed text is the live text, the same read getText()
@@ -211,9 +211,7 @@
 // --- The capture state holds the subject's kind, settings, counts, and cells ---
 //
 // These tests drive collectCaptureState() with stand-in dependencies and no
-// DOM. A cell carrying the marker class with no stored original serializes
-// as original: null; the comment beside the wearsMarker field in
-// lib/dr-capture/state.js holds the rule.
+// DOM.
 
 (function captureStateSerializer() {
   // Table A: native, simplified: a header row, a data row of two cells, and a
@@ -364,7 +362,7 @@
   }
 })();
 
-// --- lib/dr-capture: the capture state holds the error state ---
+// --- lib/dr-capture: the capture state holds the error state and the log buffer ---
 
 (function captureCarriesErrorState() {
   const errorState = {
