@@ -8,7 +8,7 @@ MIT License
 import math
 from decimal import Decimal, ROUND_HALF_UP
 from importlib.metadata import version, PackageNotFoundError
-from typing import Union, List, Optional, Any
+from typing import Union, List, Optional, Any, Callable
 
 try:
     __version__ = version("dynamic-rounding")
@@ -18,6 +18,8 @@ except PackageNotFoundError:
 DEFAULT_OFFSET = -0.5
 X_FLOOR_THRESHOLD: float = 1
 VALIDATION_LIMIT = 20
+# The comment above EPSILON in the Chrome extension's core/rounding.js gives the
+# reason.
 EPSILON = 1e-9
 
 
@@ -37,7 +39,7 @@ def round_dynamic(
         Dataset: round_dynamic([list of values], offset_top=-0.5, offset_other=-0.5)
     
     Args:
-        data: A single number or list of numbers to round.
+        data: A single number, or a list or tuple of numbers, to round.
         offset: OoM offset for single mode (default: -0.5).
         offset_top: OoM offset for the top band in dataset mode (default: -0.5).
         offset_other: OoM offset for the other band in dataset mode
@@ -78,20 +80,8 @@ def _single_mode(
     if offset is None:
         offset = DEFAULT_OFFSET
     _validate_offset(offset, "offset")
-    
-    if value is None:
-        return None
-    
-    if value == 0:
-        return _preserve_type(0.0, value)
-    
-    if not isinstance(value, (int, float)) or not math.isfinite(value):
-        if enforce_numeric:
-            raise ValueError(f"Cannot round non-numeric value: {value}")
-        return value
-    
-    result = _round_with_offset(value, offset)
-    return _preserve_type(result, value)
+
+    return _round_value(value, lambda _: offset, enforce_numeric)
 
 
 def _dataset_mode(
@@ -111,64 +101,65 @@ def _dataset_mode(
     _validate_offset(offset_other, "offset_other")
     
     max_mag = _find_max_magnitude(values)
-    
-    result = []
-    for value in values:
-        if value is None:
-            result.append(None)
-        elif value == 0:
-            result.append(_preserve_type(0.0, value))
-        elif not isinstance(value, (int, float)) or not math.isfinite(value):
-            if enforce_numeric:
-                raise ValueError(f"Cannot round non-numeric value: {value}")
-            result.append(value)
-        else:
-            current_mag = math.floor(math.log10(abs(value)))
-            if max_mag is not None and (max_mag - current_mag) < num_top:
-                selected_offset = offset_top
-            else:
-                selected_offset = offset_other
-            rounded = _round_with_offset(value, selected_offset)
-            result.append(_preserve_type(rounded, value))
-    
-    return result
+
+    def select_offset(value: float) -> float:
+        in_top_band = max_mag - _magnitude_of(value) < num_top
+        return offset_top if in_top_band else offset_other
+
+    return [_round_value(value, select_offset, enforce_numeric) for value in values]
+
+
+def _round_value(
+    value: Any,
+    select_offset: Callable[[float], float],
+    enforce_numeric: bool,
+) -> Union[int, float, None, Any]:
+    """Round one value at the offset select_offset returns for it."""
+    if value is None:
+        return None
+
+    if value == 0:
+        return _preserve_type(0.0, value)
+
+    if not isinstance(value, (int, float)) or not math.isfinite(value):
+        if enforce_numeric:
+            raise ValueError(f"Cannot round non-numeric value: {value}")
+        return value
+
+    return _preserve_type(_round_with_offset(value, select_offset(value)), value)
+
+
+def _magnitude_of(value: float) -> int:
+    """Return the order of magnitude of a nonzero number."""
+    return math.floor(math.log10(abs(value)))
 
 
 def _find_max_magnitude(values: List[Any]) -> Optional[int]:
-    """Find the maximum order of magnitude in a list of numbers."""
-    max_mag = None
-    for value in values:
-        if value is not None and isinstance(value, (int, float)) and value != 0:
-            try:
-                if math.isfinite(value):
-                    mag = math.floor(math.log10(abs(value)))
-                    if max_mag is None or mag > max_mag:
-                        max_mag = mag
-            except (ValueError, TypeError):
-                continue
-    return max_mag
+    """Find the max magnitude of a list, or None when it holds no nonzero number."""
+    return max(
+        (
+            _magnitude_of(value)
+            for value in values
+            if isinstance(value, (int, float)) and value != 0 and math.isfinite(value)
+        ),
+        default=None,
+    )
 
 
 def _strip_noise_12sig(value: float) -> float:
     """
-    Round a non-negative float to 12 significant digits, ties away from zero.
+    Round a non-negative number to 12 significant digits, ties away from zero.
 
     Matches JavaScript's ``Number(x.toPrecision(12))`` bit-for-bit, including
     at exact half-tie boundaries. Python's own ``f'{x:.12g}'`` formatting
     rounds ties to even (banker's rounding), which disagrees with JavaScript
     at values like 1234567890125 -> JavaScript 1234567890130, ``.12g``
     1234567890120.
-    ``_round_with_offset`` only ever calls this on a non-negative value (the
-    sign is re-applied by the caller afterward), so away-from-zero and
-    away-from-positive-infinity coincide here.
     """
-    if value == 0:
-        return 0.0
-    # Decimal(value) captures the exact binary value of the float, the same
-    # value JavaScript's toPrecision(12) rounds from -- not the shortest
-    # round-trip decimal string (which Decimal(str(value)) or
-    # Decimal(repr(value)) would give, and which can disagree with the exact
-    # value at the digit a half-tie is decided on).
+    # Decimal(value) holds the exact binary value, which JavaScript's
+    # toPrecision(12) rounds from. Decimal(str(value)) holds the shortest
+    # round-trip decimal string, which can differ at the digit that settles a
+    # tie.
     exact = Decimal(value)
     exponent = exact.adjusted()  # position of the most-significant digit
     quantum = Decimal(1).scaleb(exponent - 11)  # 12 significant digits
@@ -205,18 +196,17 @@ def _round_with_offset(value: float, offset: float) -> float:
         +1.5 -> half-step toward two OoMs larger     (e.g. 87M -> 100M after
                 the integer offset floor)
 
-    A result of 10 or more in size is a whole number, half up, as the
-    JavaScript rounding does. Rounding runs on the absolute value, and the
-    sign is re-applied after.
-    """
-    if value == 0:
-        return 0
+    Under the whole-number snap, a result of 10 or more in size is a whole
+    number, half up.
 
+    The value is never 0, which has no order of magnitude.
+    """
     sign = -1 if value < 0 else 1
     absval = abs(value)
-    current_mag = math.floor(math.log10(absval))
+    current_mag = _magnitude_of(absval)
+    is_integer_offset = float(offset).is_integer()
 
-    if float(offset).is_integer():
+    if is_integer_offset:
         target_mag = current_mag + int(offset)
         step = 10 ** target_mag
     else:
@@ -234,11 +224,10 @@ def _round_with_offset(value: float, offset: float) -> float:
     # The integer offset floor: docs/design.md "At a fractional offset above 1
     # in size, the result is never smaller than the result at the integer
     # offset nearer zero".
-    if not float(offset).is_integer():
+    if not is_integer_offset:
         int_offset = math.trunc(offset)
         if abs(int_offset) >= X_FLOOR_THRESHOLD:
-            int_offset_result = _round_with_offset(absval, int_offset)
-            result = max(result, abs(int_offset_result))
+            result = max(result, _round_with_offset(absval, int_offset))
 
     if result >= 10:
         result = _round_half_up(result)
@@ -251,22 +240,16 @@ def _round_with_offset(value: float, offset: float) -> float:
 
 def _preserve_type(result: float, original_value: Any) -> Union[int, float]:
     """
-    Preserve input type when possible, and trim trailing zeros for small results.
-
-    Returns int if:
-        - original_value was int and result is a whole number, OR
-        - |result| < 10 and result is a whole number (trim trailing zeros)
-    Otherwise returns float.
+    Return a whole-number result as an int when the original value was an int
+    or the result is under 10 in size, and any other result unchanged.
     """
-    if isinstance(original_value, int) and result == int(result):
-        return int(result)
-    if abs(result) < 10 and result == int(result):
+    if (isinstance(original_value, int) or abs(result) < 10) and result == int(result):
         return int(result)
     return result
 
 
 def _validate_offset(offset: float, param_name: str) -> None:
-    """Validate that offset is within acceptable range."""
+    """Raise ValueError when the offset is over VALIDATION_LIMIT in size."""
     if offset < -VALIDATION_LIMIT or offset > VALIDATION_LIMIT:
         raise ValueError(
             f"{param_name} must be between -{VALIDATION_LIMIT} and {VALIDATION_LIMIT}, got {offset}"
