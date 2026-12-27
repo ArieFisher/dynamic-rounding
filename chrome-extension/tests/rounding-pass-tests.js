@@ -2073,7 +2073,7 @@ const KEY_STATS_OPTS = Object.assign({}, PATCH_GRID_OPTS, { simplifyDates: true 
 
 // ---------------------------------------------------------------------------
 // A burst of page changes runs one pass: five rapid changes leave one live
-// settle-delay timer, and its pass schedules no further timer.
+// settle wait, and its pass schedules no further timer.
 // ---------------------------------------------------------------------------
 (function reapplyObserver_aBurstRunsOnePass() {
   let ctx;
@@ -2090,7 +2090,7 @@ const KEY_STATS_OPTS = Object.assign({}, PATCH_GRID_OPTS, { simplifyDates: true 
     }
 
     const activeCnt = pendingTimers.filter(function(t) { return !t.cancelled; }).length;
-    eq('re-apply observer burst: five rapid changes leave exactly one live settle-delay timer',
+    eq('re-apply observer burst: five rapid changes leave exactly one live settle wait',
       activeCnt, 1);
 
     flushTimers(pendingTimers);
@@ -2153,7 +2153,7 @@ const KEY_STATS_OPTS = Object.assign({}, PATCH_GRID_OPTS, { simplifyDates: true 
 
     eq('re-apply observer restore: the restore removes the observer entry',
       reapplyObservers.has(grid.wrapperEl), false);
-    eq('re-apply observer restore: the restore removes the timer entry',
+    eq('re-apply observer restore: the restore removes the settle wait',
       reapplyTimers.has(grid.wrapperEl), false);
     eq('re-apply observer restore: the restore disconnects the observer',
       obs.disconnectCount >= 1, true);
@@ -2207,7 +2207,7 @@ const KEY_STATS_OPTS = Object.assign({}, PATCH_GRID_OPTS, { simplifyDates: true 
       grid.cellEls[0].childNodes[0].nodeValue, '8584629');
 
     // The restore writes fire characterData mutations the observer listens
-    // for; the stub fires one, and the settle-delay timer runs.
+    // for; the stub fires one, and the settle wait ends.
     obs.trigger([{ type: 'characterData' }]);
     flushTimers(pendingTimers);
 
@@ -2287,22 +2287,21 @@ const KEY_STATS_OPTS = Object.assign({}, PATCH_GRID_OPTS, { simplifyDates: true 
 
     obs.trigger([{ type: 'childList' }]);
 
-    eq('re-apply observer removed grid (setup): a settle-delay timer is pending',
+    eq('re-apply observer removed grid (setup): a settle wait is pending',
       pendingTimers.filter(function(t) { return !t.cancelled; }).length, 1);
     eq('re-apply observer removed grid (setup): the grid holds an observer entry',
       reapplyObservers.has(grid.wrapperEl), true);
 
-    // The removed-node observer in content.js (the tableObserver that watches
-    // document.body) runs teardownTableEntry when it detects a tracked table was
-    // removed from the DOM. In the test harness the tableObserver is a no-op
-    // stub, so the teardown runs directly.
+    // The table observer in content.js runs teardownTableEntry when the page
+    // removes a registered table. The suite's stub fires on no page change, so
+    // the test runs the teardown directly.
     teardownTableEntry(grid.wrapperEl);
 
     eq('re-apply observer removed grid: the teardown disconnects the observer',
       obs.disconnectCount >= 1, true);
     eq('re-apply observer removed grid: the teardown deletes the observer entry',
       reapplyObservers.has(grid.wrapperEl), false);
-    eq('re-apply observer removed grid: the teardown deletes the timer entry',
+    eq('re-apply observer removed grid: the teardown deletes the settle wait',
       reapplyTimers.has(grid.wrapperEl), false);
     eq('re-apply observer removed grid: the teardown cancels the settle wait',
       pendingTimers.filter(function(t) { return !t.cancelled; }).length, 0);

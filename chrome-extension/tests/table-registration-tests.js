@@ -1081,7 +1081,7 @@ function makePlainBox(child) {
   }
 })();
 
-// --- (h) Registry, part 2: the removed-node MutationObserver
+// --- (h) Registry, part 2: the table observer's
 // callback must find and unregister a table when the removedNodes entry is
 // an ANCESTOR of the table, not the table itself — the real production
 // callback (content.js's `tableObserver`), not a test's manual re-
@@ -1154,7 +1154,7 @@ function makePlainBox(child) {
     const container = {
       nodeType: 1,
       // The only DOM relationship the real removal loop consults: does this
-      // removed node CONTAIN the tracked table (a real Node.contains check
+      // removed node CONTAIN the registered table (a real Node.contains check
       // on a real ancestor, stubbed here to report the containment we set up).
       contains(el) { return el === table; },
     };
