@@ -6,7 +6,7 @@
  *
  * The fields are closed over, so a caller reads them through the getters and
  * changes them only through the setters below. A publishing setter updates
- * its field, then publishes the whole new value through DR_BUS. The model
+ * its field, then publishes a state-change topic through DR_BUS. The model
  * holds no DOM logic and calls no chrome API.
  */
 
@@ -14,13 +14,33 @@ const DR_MODEL = (function () {
   // --- Active table ---
   let activeTable = null;
 
+  function getActiveTable() {
+    return activeTable;
+  }
+
+  // One active-table notice for each kind of change; the active-table notice
+  // row in docs/vocabulary.md holds when the controller passes each. A switch
+  // to the same element still publishes, because its registry entry is new.
+  const ACTIVE_TABLE_NOTICES = {
+    activated: 'state:tableActivated',
+    switched: 'state:tableSwitched',
+    discarded: 'state:activeTableDiscarded',
+  };
+
+  function setActiveTable(table, change) {
+    // The lens metrics belong to the active table alone, so a switch drops
+    // the previous table's.
+    if (table !== activeTable) activeLensMetrics = null;
+    activeTable = table;
+    if (change) DR_BUS.publish(ACTIVE_TABLE_NOTICES[change], {});
+  }
+
   // --- The active table's lens metrics ---
   //
-  // A redraw read stores the figures without publishing, because its answer
-  // already carries them. A re-apply pass stores them and publishes the lens
-  // metrics notice when they changed, because no settings notice follows a
-  // pass. The record is plain-value data, so the notice can cross to the
-  // extension's pages.
+  // A redraw read stores the lens metrics without publishing, because its
+  // answer already carries them. A re-apply pass stores them and publishes the
+  // lens metrics notice when they changed, because no settings notice follows
+  // a pass.
   let activeLensMetrics = null;
 
   function copyLensMetrics(metrics) {
@@ -32,51 +52,25 @@ const DR_MODEL = (function () {
     };
   }
 
-  function sameLensMetrics(a, b) {
-    return JSON.stringify(a) === JSON.stringify(b);
-  }
-
   function getActiveLensMetrics() {
     return copyLensMetrics(activeLensMetrics);
   }
 
   function setActiveLensMetrics(metrics, publishes) {
-    const changed = !sameLensMetrics(activeLensMetrics, metrics);
+    const changed = JSON.stringify(activeLensMetrics) !== JSON.stringify(metrics);
     activeLensMetrics = copyLensMetrics(metrics);
     if (publishes && changed) {
       DR_BUS.publish('state:lensMetricsChanged', {});
     }
   }
 
-  function getActiveTable() {
-    return activeTable;
-  }
-
-  // One active-table notice for each kind of change; the active-table notice
-  // row in docs/vocabulary.md holds when the controller passes each. A switch
-  // to the same element still publishes, because its registry entry is new.
-  // With no change, the setter publishes nothing.
-  const ACTIVE_TABLE_NOTICES = {
-    activated: 'state:tableActivated',
-    switched: 'state:tableSwitched',
-    discarded: 'state:activeTableDiscarded',
-  };
-
-  function setActiveTable(table, change) {
-    // The figures belong to the active table alone, so a switch drops the
-    // previous table's.
-    if (table !== activeTable) activeLensMetrics = null;
-    activeTable = table;
-    if (change) DR_BUS.publish(ACTIVE_TABLE_NOTICES[change], {});
-  }
-
   // --- Error state ---
   //
   // The rows are bounded so a warning logged on every scroll cannot grow the
   // model for the life of the page; errorCount still increments past the limit
-  // so the total stays readable. The model copies each row on the way in and
-  // on the way out, so a caller cannot change the stored rows through a row
-  // it passed in or read back.
+  // so the total stays readable. The model copies each row in and out, so a
+  // caller cannot change the stored rows through a row it passed in or read
+  // back.
   const ERROR_ROW_LIMIT = 50;
   const errorRows = [];
   let errorCount = 0;
@@ -104,17 +98,20 @@ const DR_MODEL = (function () {
   //
   // The Map holds a strong reference to each table, so an entry stays until
   // unregisterTable runs, even after the page removes the table. The content
-  // script calls unregisterTable when the page removes or reshapes the table.
+  // script calls unregisterTable when the page removes or reshapes the table,
+  // and when a stacked table registers in place of its inner tables.
   const tableRegistry = new Map();
 
   function _ensureEntry(table) {
     let entry = tableRegistry.get(table);
     if (!entry) {
       entry = {
-        // Each cell's originals, keyed by cell element, one record shape for
-        // every kind (CellRecord in lib/dr-table/cells.js). A WeakMap: nothing
-        // enumerates it, and the record of a cell the page removes (a
-        // virtualized grid, a re-render) is freed with the cell.
+        // Each simplified cell's record, which holds its originals, keyed by
+        // cell element; a delimited block holds one record, keyed by the
+        // block. One record shape for every table kind (CellRecord in
+        // lib/dr-table/cells.js). A WeakMap: nothing enumerates it, and the
+        // record of a cell the page removes (a virtualized grid, a re-render)
+        // is freed with the cell.
         originals: new WeakMap(),
         // The table settings. null until the lens choice or the first write;
         // getTableSettings reads null as the shipped defaults.
@@ -152,28 +149,24 @@ const DR_MODEL = (function () {
     return Array.from(tableRegistry.keys());
   }
 
-  function setTableOriginal(table, cellEl, value) {
-    _ensureEntry(table).originals.set(cellEl, value);
+  function setTableOriginal(table, cellEl, record) {
+    _ensureEntry(table).originals.set(cellEl, record);
   }
 
   function getTableOriginal(table, cellEl) {
-    const entry = tableRegistry.get(table);
-    return entry ? entry.originals.get(cellEl) : undefined;
+    return tableRegistry.get(table)?.originals.get(cellEl);
   }
 
   function hasTableOriginal(table, cellEl) {
-    const entry = tableRegistry.get(table);
-    return !!entry && entry.originals.has(cellEl);
+    return !!tableRegistry.get(table)?.originals.has(cellEl);
   }
 
   function getTableOriginalText(table, cellEl) {
-    const original = getTableOriginal(table, cellEl);
-    return original === undefined ? undefined : original.value;
+    return getTableOriginal(table, cellEl)?.value;
   }
 
   function deleteTableOriginal(table, cellEl) {
-    const entry = tableRegistry.get(table);
-    if (entry) entry.originals.delete(cellEl);
+    tableRegistry.get(table)?.originals.delete(cellEl);
   }
 
   // A user's write targets the active table; the shape check also writes the
@@ -182,8 +175,8 @@ const DR_MODEL = (function () {
   // sidebar's apply, 'page' for every other writer) and a copy of the stored
   // settings.
   //
-  // The one place the shipped defaults fill in on a write. settings may hold
-  // only some keys: a key it leaves out keeps its stored value.
+  // settings may hold only some keys: a key it leaves out keeps its stored
+  // value, or the shipped default when the table has no settings yet.
   function setTableSettings(table, settings, source) {
     const stored = Object.assign(getTableSettings(table), settings);
     _ensureEntry(table).settings = stored;
@@ -193,21 +186,17 @@ const DR_MODEL = (function () {
   // A copy, so a caller cannot change the stored settings by changing what
   // it read.
   function getTableSettings(table) {
-    const entry = tableRegistry.get(table);
-    return Object.assign({}, entry && entry.settings ? entry.settings : DR_DEFAULTS);
+    return Object.assign({}, tableRegistry.get(table)?.settings ?? DR_DEFAULTS);
   }
 
   // The starting lens is where the table settings start, not a write to
   // them, so the model publishes no settings notice for it.
   function setTableStartingLens(table, lens) {
-    _ensureEntry(table).settings = Object.assign({}, DR_DEFAULTS,
-      { offsetTop: lens.offsetTop, offsetOther: lens.offsetOther });
+    _ensureEntry(table).settings = Object.assign({}, DR_DEFAULTS, lens);
   }
 
-  // True for a table whose settings the lens choice or a write has set.
   function hasTableSettings(table) {
-    const entry = tableRegistry.get(table);
-    return !!entry && entry.settings !== null;
+    return !!tableRegistry.get(table)?.settings;
   }
 
   // The on/off value the table pillbox and the sidebar pillbox both show. The
@@ -222,8 +211,7 @@ const DR_MODEL = (function () {
   }
 
   function getTableMaxMagnitude(table) {
-    const entry = tableRegistry.get(table);
-    return entry ? entry.maxMagnitude : null;
+    return tableRegistry.get(table)?.maxMagnitude ?? null;
   }
 
   function setTableFingerprint(table, fingerprint) {
@@ -231,8 +219,7 @@ const DR_MODEL = (function () {
   }
 
   function getTableFingerprint(table) {
-    const entry = tableRegistry.get(table);
-    return entry ? entry.fingerprint : null;
+    return tableRegistry.get(table)?.fingerprint ?? null;
   }
 
   return {

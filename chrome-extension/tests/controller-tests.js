@@ -178,9 +178,7 @@
     /^const DR_MODEL\b/m.test(modelSrc), true);
 
   // --- (a) discipline: DR_BUS.TOPICS enumerates every topic with a family,
-  // and no topic falls outside the two families. ---
-  // The third family, request: a topic whose one responder returns an
-  // answer to the publisher.
+  // and no topic falls outside the three families. ---
   const KNOWN_FAMILIES = ['intent', 'state-change', 'request'];
   const topics = DR_BUS.TOPICS;
   const topicNames = Object.keys(topics);
@@ -252,7 +250,7 @@
     topics['request:applySettings'].route, 'tab');
 
   // Publishing to an unregistered topic is rejected rather than silently
-  // dropped, so the registry stays authoritative rather than aspirational.
+  // dropped, so the topic list always holds every topic in use.
   let unknownTopicThrew = null;
   try {
     DR_BUS.publish('not:a:real:topic', {});
@@ -274,7 +272,7 @@
   }
 
   // --- (c) reconnect: closing and reopening the sidebar must pull the
-  // model's current snapshot, not depend on a state-change message the
+  // model's current values, not depend on a state-change message the
   // sidebar could have missed while it was gone (the bus keeps no history). ---
   const savedActive = DR_MODEL.getActiveTable();
   try {
@@ -654,13 +652,10 @@
     injectTablePillboxEntry(table);
     const opts = Object.assign({}, DR_DEFAULTS, { simplifyFirstRow: false, simplifyFirstColumn: true });
     const cell = table._cells[1];
-    // withCreateTreeWalker's fake tree walker writes rounded text through
-    // innerText/textContent (mirroring the DOM's own child-node/serialization
-    // relationship, which a plain mock object does not have for free) — link
-    // all three properties to one backing value so a write through any of
-    // them (the round path via the walker, the restore path via a direct
-    // innerHTML assignment) is visible through all three, the way a real
-    // <td> keeps them in sync.
+    // A simplification and a restore both write the text piece, and
+    // withCreateTreeWalker's fake text piece passes the write to innerText and
+    // textContent alone. Link innerHTML to the same value, so the mock cell
+    // keeps all three in step, as a real <td> does.
     let _text = cell.innerHTML;
     Object.defineProperties(cell, {
       innerHTML: { get() { return _text; }, set(v) { _text = v; }, configurable: true },
@@ -791,11 +786,11 @@
 })();
 
 // --- (g) settings notice sequence: showsSimplified (reading the cell
-// markers) must report correctly to the sidebar across a full round ->
-// peek-original -> peek-back cycle, not just a single toggle. The table pillbox
-// test above pins one click; the guard matrix pins one
-// intent:toggleTable dispatch. Neither exercises the 3-step peek cycle. ---
-(function registrySprint_tableToggleStateAcrossPeekCycle() {
+// markers) must report correctly to the sidebar across a full on -> off -> on
+// cycle, not just a single toggle. The table pillbox test above pins one
+// click; the guard matrix pins one intent:toggleTable dispatch. Neither
+// exercises the 3-step cycle. ---
+(function registrySprint_tableToggleStateAcrossOnOffOnCycle() {
   const savedActive = DR_MODEL.getActiveTable();
   const sent = [];
   const origSend = global.chrome.runtime.sendMessage;
@@ -809,17 +804,8 @@
     injectTablePillboxEntry(table);
     DR_MODEL.setActiveTable(table);
 
-    // makeTablePillboxTestCell gives innerHTML/innerText/textContent as three
-    // INDEPENDENT properties. A real <td>'s innerHTML/innerText/textContent
-    // all derive from the same child-node tree, so writing one (restoreTable's
-    // `cell.innerHTML = original.html`) is immediately visible through the
-    // others (roundTable's re-classification reads getText() -> innerText).
-    // Without this link the mock desyncs after the peek-original restore:
-    // innerHTML goes back to '12,345' but innerText stays on the stale
-    // rounded string, so the round-trip's re-round misclassifies the cell as
-    // already-rounded and skips it — a fixture artifact, not a product bug
-    // (see the identical link in registrySprint_originalsSurviveOffAndOnCycle
-    // above, needed for the same reason on the 2-toggle case).
+    // Link the mock cell's three text properties, for the reason in
+    // registrySprint_originalsSurviveOffAndOnCycle above.
     const dataCell = table._cells[3]; // row1/col1: 'Row' | '12,345'
     let _text = dataCell.innerHTML;
     Object.defineProperties(dataCell, {
@@ -829,15 +815,15 @@
     });
 
     withCreateTreeWalker(function () {
-      DR_BUS.publish('intent:toggleTable', { table }); // round
-      DR_BUS.publish('intent:toggleTable', { table }); // peek original
-      DR_BUS.publish('intent:toggleTable', { table }); // peek back
+      DR_BUS.publish('intent:toggleTable', { table }); // on
+      DR_BUS.publish('intent:toggleTable', { table }); // off
+      DR_BUS.publish('intent:toggleTable', { table }); // on
     });
 
     const toggleMsgs = sent.filter(m => m.topic === 'state:settingsChanged').map(m => m.settings);
     eq('toggle-state cycle: exactly one settings notice per dispatch (3 total)',
       toggleMsgs.length, 3);
-    eq('toggle-state cycle: enabled sequence is true (rounded), false (peek original), true (peek back)',
+    eq('toggle-state cycle: enabled sequence is true (on), false (off), true (on)',
       toggleMsgs.map(m => m.enabled), [true, false, true]);
     eq('toggle-state cycle: showsSimplified agrees with the last reported state',
       showsSimplified(table), true);
@@ -1194,7 +1180,7 @@
 })();
 
 // --- A table with nothing to simplify. The table pillbox and the sidebar
-// table pillbox show the one on/off value, so such a table stands at on after the
+// pillbox show the one on/off value, so such a table stands at on after the
 // first press and at off after the next, though no cell changes either way. ---
 (function partOne_pressesOnATableWithNothingToSimplifyAlternate() {
   runPressFixture(() => {
