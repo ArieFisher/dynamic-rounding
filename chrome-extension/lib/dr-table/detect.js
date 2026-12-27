@@ -42,8 +42,8 @@ const WALK_TO_ROOT = Infinity;
 const DETECTION_OPTIONS = Object.freeze(Object.fromEntries(
   Object.keys(DR_DEFAULTS).filter((key) => key.startsWith('simplify')).map((key) => [key, true])));
 
-function _artifactCheck(opts) {
-  return opts.isArtifact || isAccessibilityArtifact;
+function _isArtifact(el, opts, stopAt) {
+  return (opts.isArtifact || isAccessibilityArtifact)(el, opts, stopAt);
 }
 
 function _styleProbeOf(opts) {
@@ -72,7 +72,7 @@ function looksLikeGrid(el, opts = {}) {
   if (children.length < DR_DETECTION_SETTINGS.gridMinChildren) return false;
   const { modalFreq, candidates: candidateRows } = childCountCandidates(children);
   if (modalFreq < children.length * DR_DETECTION_SETTINGS.gridRepetitionShare) return false;
-  if (_artifactCheck(opts)(el, opts)) return false;
+  if (_isArtifact(el, opts)) return false;
   const sample = candidateRows.slice(0, DR_DETECTION_SETTINGS.gridSampleSize);
   if (!hasGridDisplay(el, styleProbe) && !sample.every((row) => hasGridDisplay(row, styleProbe))) return false;
   const rows = new GridAdapter(el, opts).getRows({ scope: 'ownChildren', cellBudget });
@@ -108,7 +108,7 @@ function carriesGridMark(el, vendorProfiles) {
 function firstCellsAlign(children, sample, styleProbe) {
   const columnFirst = isColumnFirst(children, styleProbe);
   const extentOf = columnFirst
-    ? (cell) => { const box = styleProbe.getBox(cell); return box ? box.height : -1; }
+    ? (cell) => styleProbe.getBox(cell)?.height
     : (cell) => styleProbe.getOffsetWidth(cell);
   const extents = sample.map(row => extentOf(row.children[0]))
                         .filter(extent => extent > 0);
@@ -199,15 +199,14 @@ function _isNestOfOne(el) {
   return el.tagName === 'TABLE' || isPreformattedText(el);
 }
 
-// The root of the nest `table` sits in: the table itself in a nest of one, else
-// the nest's chain root, or the table itself when it sits in no nest, as an
-// unmarked grid does.
+// The chain root of the nest `table` sits in, or `table` itself when it sits in
+// no nest, as an unmarked grid does.
 function nestRootOf(table, opts = {}) {
   return _isNestOfOne(table) ? table : (chainRootOf(table, opts) || table);
 }
 
-// The element the nomination step runs from for one table: its nest's root,
-// or, for an inner table, the root of the stacked table's nest.
+// The element the nomination step runs from for one table: its nest's chain
+// root, or, for an inner table, the chain root of the stacked table's nest.
 function nominationRootOf(table, opts = {}) {
   const chainRoot = nestRootOf(table, opts);
   const cell = parentOf(chainRoot);
@@ -307,13 +306,12 @@ const POSITIONED_VALUES = new Set(['relative', 'absolute', 'fixed', 'sticky']);
 function _nearestPositionedAncestor(el, styleProbe, stopAt) {
   return walkUp(el, WALK_TO_ROOT, stopAt, (node) => {
     if (typeof node.getAttribute !== 'function') return false;
-    const style = styleProbe.getComputedStyle(node);
-    return !!(style && POSITIONED_VALUES.has(style.position));
+    return POSITIONED_VALUES.has(styleProbe.getComputedStyle(node)?.position);
   });
 }
 
 /**
- * Whether an element, on any table kind, is an accessibility artifact: a copy
+ * Whether `el`, a table of any table kind, is an accessibility artifact: a copy
  * for one audience. True when the element or an ancestor carries
  * aria-hidden="true", which hides it from screen readers, or when the element,
  * or its nearest positioned ancestor, sits off-screen, which leaves it to
@@ -432,7 +430,7 @@ function matchesExcludeRule(rows) {
  * @returns {boolean}
  */
 function detectionSkipsInnerTable({ table, rows }, outer, opts) {
-  return _artifactCheck(opts)(table, opts, (node) => node === outer) || matchesExcludeRule(rows);
+  return _isArtifact(table, opts, (node) => node === outer) || matchesExcludeRule(rows);
 }
 
 /**
@@ -533,9 +531,8 @@ function _headerTextLettersAndDigits(text) {
  * @returns {boolean}
  */
 function _passesQualifyingGuards(el, opts) {
-  const isArtifact = _artifactCheck(opts);
-  if (el.tagName === 'TABLE' || isArtifact(el, opts)) return false;
-  return _nativeTablesIn(el).every((t) => isArtifact(t, opts)) || innerTablesOf(el, opts) !== null;
+  if (el.tagName === 'TABLE' || _isArtifact(el, opts)) return false;
+  return _nativeTablesIn(el).every((t) => _isArtifact(t, opts)) || innerTablesOf(el, opts) !== null;
 }
 
 function _isQualifyingElement(el, opts) {
@@ -612,13 +609,12 @@ function chainRootOf(el, opts = {}, isQualifying = false) {
   const cap = DR_DETECTION_SETTINGS.gridWalkDepthCap;
   const qualifies = (node) => _isQualifyingElement(node, opts);
   const nearest = isQualifying ? el : walkUp(el, cap, (node) => node === docBody, qualifies);
+  if (!nearest) return null;
   let chainRoot = nearest;
-  if (nearest) {
-    walkUp(parentOf(nearest), cap, (node) => node === docBody || _carriesCellRole(node), (node) => {
-      if (qualifies(node)) chainRoot = node;
-      return false;
-    });
-  }
+  walkUp(parentOf(nearest), cap, (node) => node === docBody || _carriesCellRole(node), (node) => {
+    if (qualifies(node)) chainRoot = node;
+    return false;
+  });
   return chainRoot;
 }
 
@@ -656,7 +652,7 @@ function nominateNest(chainRoot, opts = {}) {
   const isRegistered = _registeredCheck(opts);
   const configuredDepth = opts.nestingDepth ?? DR_DETECTION_SETTINGS.nestingDepth;
 
-  if (_artifactCheck(opts)(chainRoot, opts)) {
+  if (_isArtifact(chainRoot, opts)) {
     return { chainRoot, selected: null, outcome: 'artifact' };
   }
 
