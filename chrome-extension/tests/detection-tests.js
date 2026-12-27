@@ -672,7 +672,7 @@ const consistentCellCountStepPasses = (children) =>
       cell._textNodes[0].nodeValue, 'Revenue 2k USD');
   });
 
-  // AP2: two patches in the same node, right-to-left order preserved
+  // AP2: two patches in the same text piece
   withSupCreateTreeWalker(function() {
     const cell = makeExtractedCell([{ text: '1500 and 2500' }]);
     writePatches(cell, [
@@ -4106,7 +4106,7 @@ function cnAdapterCellEls(tableEl) {
     collectPreviewPool(table).some(c => c.num === 45230), false);
 })();
 
-// (d) A visible cell whose rendered text is "+2.3%" and whose raw text is
+// (d) A visible cell whose rendered text is "+2.3%" and whose flat text is
 // "700023000+2.3%" (a display:none sort key ahead of the visible percent)
 // reads as "+2.3%" — through the real adapter, and through the engine.
 (function hiddenCells_visibleCellReadsRenderedTextNotSortKey() {

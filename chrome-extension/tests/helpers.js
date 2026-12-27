@@ -226,7 +226,7 @@ function thCell(text) {
 }
 
 // A data cell the browser does not show: its rendered text is empty and its
-// raw text holds the value.
+// flat text holds the value.
 function hiddenTdCell(rawText) {
   return Object.assign(makeMockCell('td', rawText), { innerText: '' });
 }

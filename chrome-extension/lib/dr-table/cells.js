@@ -1,10 +1,10 @@
 // Copyright (c) 2026 Arie Fisher | SPDX-License-Identifier: MIT
 
 /**
- * The cell layer of the lib/dr-table package: the cell object, which the
- * native-table and grid adapters build for every cell, the delimited block
- * adapter builds for the whole block, and the controller builds for a cell it
- * releases, and the text-piece reads and writes under it.
+ * The cell layer of the lib/dr-table package: the cell object, and the
+ * text-piece reads and writes under it. The native-table and grid adapters
+ * build a cell object for every cell, the delimited block adapter builds one
+ * for the whole block, and the controller builds one for a cell it releases.
  * Every cell write goes through the cell object. Text is written in place,
  * through nodeValue, so <sup>, <a>, and every other node keep their identity.
  */
@@ -20,8 +20,8 @@ const SIMPLIFIED_CLASS = 'dr-ext-rounded';
  * @property {string} value - the text the pass classified (see applyPatches)
  * @property {{text: string, written: string}[]} pieces - one entry per text
  *   piece, in page order: text, its original; written, its text after this
- *   write. A delimited block's record also holds node, the piece's text node
- *   (see restoreBlockPieces)
+ *   write. In a delimited block's record, each piece also holds node, its
+ *   text node (see restoreBlockPieces)
  * @property {string} pageTitle - the cell's hover text as the page set it; ''
  *   when the page set none
  */
@@ -99,7 +99,7 @@ function makeCellObj(cellEl, port, isBlock = false) {
       || (rendered === '' && DEFAULT_STYLE_PROBE.isUndrawn(cellEl));
     return readsFlat ? cellEl.textContent || '' : rendered;
   };
-  const recordOf = () => port.get(cellEl) || null;
+  const recordOf = () => port.get(cellEl);
   const getText = () => {
     const record = recordOf();
     return record ? record.value : shownText();
@@ -229,9 +229,9 @@ function pieceAt(spans, at) {
 /**
  * The layouts of a delimited block's fields: a function that takes a field's
  * start and end in the block's classified text and returns its PieceLayout,
- * or null when the block's layout maps no positions. Each layout holds the
- * field's own characters alone, so a read of one field never walks the whole
- * block.
+ * or null when the block has no layout or its layout maps no positions. Each
+ * layout holds the field's own characters alone, so a read of one field never
+ * walks the whole block.
  * @returns {function(number, number): PieceLayout|null}
  */
 function makeFieldLayouts(blockLayout) {
@@ -285,7 +285,7 @@ function mapRenderedToFlat(rendered, flat) {
   const toFlat = [];
   let j = 0;
   for (let i = 0; i < rendered.length;) {
-    if (j < flat.length && rendered[i] === flat[j]) {
+    if (rendered[i] === flat[j]) {
       toFlat.push(j++);
       i++;
     } else if (isSpace(rendered[i])) {
@@ -322,7 +322,7 @@ function mapValueToPiece(rendered, texts) {
   if (candidates.length !== 1) return null;
   const i = candidates[0];
   const flatStart = pieceSpans(texts)[i].start + texts[i].indexOf(value);
-  const lead = rendered.length - rendered.trimStart().length;
+  const lead = rendered.indexOf(value);
   const toFlat = [];
   for (let k = 0; k < value.length; k++) toFlat[lead + k] = flatStart + k;
   return toFlat;
@@ -344,8 +344,8 @@ function shownPieces(cellEl, pieces) {
 /**
  * Where a cell's rendered text sits in its flat text, read from the text
  * pieces the browser shows alone: each hidden piece counts as spaces of its
- * length, which hold no character of a value. The whitespace-tolerant map,
- * else the one shown piece that holds the value; null when neither maps.
+ * length, which hold no character of a value. Returns mapRenderedToFlat's
+ * map, else mapValueToPiece's; null when neither maps.
  * @returns {number[]|null}
  */
 function mapOntoShownPieces(rendered, texts, shown) {
@@ -358,8 +358,9 @@ function mapOntoShownPieces(rendered, texts, shown) {
  * of a cell. `original` lists each piece's original text, and each index is a
  * position in the flat text they join to. `pieces` lists the cell's live text
  * pieces, for a caller that already holds them. A patch is skipped when no piece
- * holds its position or numStr is not at that position. With no patch landed,
- * or with a piece count that differs from `original`, nothing is written.
+ * holds its position, numStr is not at that position, or it overlaps the patch
+ * before it. With no patch landed, or with a piece count that differs from
+ * `original`, nothing is written.
  * @returns {{landed: number, texts: string[]}} the landed count, and each
  *   piece's text after the call
  */
