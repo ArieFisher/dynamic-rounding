@@ -812,9 +812,9 @@ const LATE_FILL_EMPTY_ROWS = [['North', ''], ['South', '']];
 
 // --- The page cap bounds how many tables are pending at once ---
 //
-// The cap counts both table kinds together. A table that fails the data test
-// past the cap is not held, the first such table writes one row, and a pending
-// table that registers frees its place.
+// The cap counts native tables and grids together. A table that fails the data
+// test past the cap is not held, the first such table writes one row, and a
+// pending table that registers frees its place.
 
 (function pendingTableCap_aTablePastTheCapIsNotWatchedUntilAPlaceFrees() {
   const savedCap = DR_DETECTION_SETTINGS.pendingTableCap;
@@ -850,7 +850,7 @@ const LATE_FILL_EMPTY_ROWS = [['North', ''], ['South', '']];
         const rowsBefore = recordedRows();
 
         [first, second, third].forEach((t) => scanAndRegisterTables(t.table));
-        eq('page cap: the tables up to the cap are watched, of both kinds',
+        eq('page cap: the tables up to the cap are watched, native tables and grids alike',
           [first, second].map((t) => pendingRoots.has(t.table)), [true, true]);
         eq('page cap: a table past the cap is not watched', pendingRoots.has(third.table), false);
         eq('page cap: the first table past the cap writes one row',
