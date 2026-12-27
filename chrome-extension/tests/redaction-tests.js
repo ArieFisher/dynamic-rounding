@@ -96,7 +96,7 @@
   eq('redacted text: 100 texts of "XCG " repeated to 92 characters redact in under a second', redactedCount, 100);
 })();
 
-// --- lib/dr-capture: the settings, version, plain, and metrics kinds keep a value of their kind alone ---
+// --- lib/dr-capture: the settings, version, plain, remarks, and metrics kinds keep a value of their kind alone ---
 
 (function redactionKindsKeepAValueOfTheirKind() {
   const settings = Object.assign({}, DR_DEFAULTS, {
@@ -377,7 +377,7 @@ function redactionStringsOf(value) {
   eq('capture: a failed take\'s record holds taken false alone',
     redactCapture(redactionFixtureState(), Object.assign({}, ON_SUBJECT, { screenshot: { taken: false } })).screenshot,
     { taken: false, format: null, chars: null });
-  eq('capture: a mark outside the three tokens is "other"',
+  eq('capture: a mark outside its word list is "other"',
     redactCapture(redactionFixtureState(), Object.assign({}, ON_SUBJECT, { mark: 'Zebra' })).mark, 'other');
   const fromMenu = redactCapture(redactionFixtureState(), Object.assign({}, ON_SUBJECT, { trigger: 'menu' }));
   eq('capture: a capture from another trigger holds a null mark, null remarks, and a null screenshot record',
@@ -727,7 +727,7 @@ const workerRows = (ctx) => ctx.consoleCalls
 const decodedUpload = (call) => JSON.parse(Buffer.from(JSON.parse(call.init.body).content, 'base64').toString('utf8'));
 
 (function uploadWritesOneFileToTheInbox() {
-  // Text outside ASCII checks the encoding; no capture holds any today.
+  // Text outside ASCII checks the encoding.
   const capture = { shapeVersion: 4, trigger: 'menu', probe: 'é ✓ 漢' };
   const ctx = loadBackground({
     localConfig: submitConfig({ feedbackMode: 1 }),
@@ -997,7 +997,7 @@ function rebuildSeed(nodes, kind) {
     [['table', [], null], ['other', [SIMPLIFIED_CLASS], null], [null, null, 'aaaaa9']]);
 })();
 
-(function redactedSeedReadsNoDigitsOfThePagesChoice() {
+(function redactedSeedReadsSpansWithinTheHtmlLimits() {
   const cell = rwEl('td', { colspan: '72101108108111', rowspan: '70000', 'aria-colspan': '2', 'aria-rowspan': '0' }, []);
   const read = readSeedNodes(cell).nodes[0];
   eq('redacted seed: a span outside the HTML limits reads as null and a span inside them stays',
@@ -1041,7 +1041,7 @@ function rebuildSeed(nodes, kind) {
   const redacted = redactCapture(redactionFixtureState(), {
     elementChain: null, elementChainCut: null, seed: readSeedNodes(cell),
   });
-  eq('redacted seed: an element node with no role, span, or scope and a text node each hold only the fields that have a value',
+  eq('redacted seed: an element with no role, span, or scope and a text piece each hold only the fields that have a value',
     redacted.seed.map((node) => Object.keys(node)),
     [['tag', 'ariaHidden', 'hidden', 'classes'], ['parent', 'text']]);
 })();

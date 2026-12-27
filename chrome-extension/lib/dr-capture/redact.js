@@ -28,7 +28,7 @@
  *                        contract (DR_DEFAULTS), kept when its value has the
  *                        type of the option's default; a number option is
  *                        kept only when finite, and a text option only when
- *                        the extension reads it
+ *                        isKeptSettingText() returns true
  *   a name in records    the kind the records object holds under that name
  *   { "words": [...] }   one of the listed words; any other value is "other"
  *   { "list": kind }     a list of values of that kind
@@ -36,8 +36,6 @@
  *   { "fields": {...}, "omitAbsent": true }
  *                        the same record, with each field that has no value
  *                        left out
- * A field with no value holds null, but a record marked omitAbsent leaves it
- * out.
  */
 
 // Layout needs a cell's length, not a paragraph.
@@ -232,15 +230,15 @@ function keptWords() {
   const suffixes = [MAGNITUDE_SUFFIX_ALTERNATION, anyCaseSource(ORDINAL_SUFFIXES), MERIDIEM_WORD];
   const decimalMark = escapeRegexSource(numberFormat().decimal);
   // The marks between a range's number and its range word: the format marks,
-  // a currency code, and the sign or bracket characters of that side, at most
-  // RANGE_MARK_LIMIT of them.
+  // a currency code, and the sign or bracket characters of that side.
   const rangeMarks = (signs) => '(?:' + FORMAT_MARK_ALTERNATION + '|' + CURRENCY_CODE_TOKEN + '|' + signs + '){0,' +
     RANGE_MARK_LIMIT + '}';
   keptWordPatterns = [
     new RegExp(wholeWord([MONTH_NAME_PATTERN, ISBN_PREFIX_PATTERN, LOCAL_HOST_NAME].join('|')) +
       '|(?<!\\p{L})(?:' + WEB_ADDRESS_STARTS.join('|') + ')', 'giu'),
     new RegExp(wholeWord([ERA_MARKER].concat(CURRENCY_CODES, letterSigns).join('|')) +
-      // After a digit or the decimal mark, before the exponent's sign and digits.
+      // After a digit and any decimal mark, before the exponent's sign, if
+      // any, and digits.
       '|(?<=\\p{Nd}' + decimalMark + '?)[eE](?=(?:[+-]|' + DASH_CLASS + ')?\\p{Nd})' +
       // After a clock time and its fraction of a second.
       '|(?<=:\\d{2}(?:' + ISO_FRACTION_SOURCE + ')?)Z(?!\\p{L})' +
@@ -265,7 +263,7 @@ function keptWords() {
 // circled or parenthesized letter, "™"), or a squared or regional-indicator
 // letter, reads as a letter.
 function redactedChar(ch) {
-  // Characters that can carry text a reader does not see or that a model
+  // Characters that can carry text a reader does not see or that an LLM
   // reads as words: combining marks, invisible format characters (the tag
   // characters among them), private-use, unassigned, and lone surrogate code
   // points, and Braille patterns.
@@ -295,10 +293,10 @@ function redactedText(text) {
   return { text: Array.from(redacted).slice(0, REDACTED_TEXT_LIMIT).join(''), length };
 }
 
-// The text options the extension reads: the range expression when it parses,
-// and any other text option when it is one word. A range expression is text
-// that holds no page text, so it takes the plain kind's limit. A longer one
-// is null, not cut, since a cut expression can parse as another range.
+// The text options a capture keeps: the range expression when it parses, and
+// any other text option when it is one word. A range expression is text that
+// holds no page text, so it takes the plain kind's limit. A longer one is null,
+// not cut, since a cut expression can parse as another range.
 function isKeptSettingText(name, value) {
   if (name === 'rangeExpr') return value.length <= REDACTED_PLAIN_LIMIT && !parseRangeExpr(value).error;
   return REDACTED_SETTING_WORD_PATTERN.test(value);
@@ -319,27 +317,27 @@ function redactedSettings(settings) {
 
 function redactByShape(kind, value) {
   if (value === null || value === undefined) return null;
+  const isText = typeof value === 'string';
   switch (kind) {
     case 'number': return Number.isFinite(value) ? value : null;
     case 'boolean': return typeof value === 'boolean' ? value : null;
     case 'host':
-      return typeof value === 'string' && value.length <= REDACTED_HOST_LIMIT &&
-        REDACTED_HOST_PATTERN.test(value) ? value : null;
+      return isText && value.length <= REDACTED_HOST_LIMIT && REDACTED_HOST_PATTERN.test(value) ? value : null;
     case 'text': return redactedText(value);
-    case 'plain': return typeof value === 'string' ? value.slice(0, REDACTED_PLAIN_LIMIT) : null;
-    case 'remarks': return typeof value === 'string' ? value.slice(0, REDACTED_REMARKS_LIMIT) : null;
-    case 'version': return typeof value === 'string' && REDACTED_VERSION_PATTERN.test(value) ? value : null;
+    case 'plain': return isText ? value.slice(0, REDACTED_PLAIN_LIMIT) : null;
+    case 'remarks': return isText ? value.slice(0, REDACTED_REMARKS_LIMIT) : null;
+    case 'version': return isText && REDACTED_VERSION_PATTERN.test(value) ? value : null;
     case 'settings': return redactedSettings(value);
-    case 'class': return typeof value === 'string' && isRedactedSeedClass(value) ? value : null;
+    case 'class': return REDACTED_SEED_CLASSES.has(value) ? value : null;
   }
-  if (typeof kind === 'string' && Object.prototype.hasOwnProperty.call(REDACTION_SHAPE.records, kind)) {
+  if (Object.hasOwn(REDACTION_SHAPE.records, kind)) {
     return redactByShape(REDACTION_SHAPE.records[kind], value);
   }
-  if (kind && Array.isArray(kind.words)) return kind.words.includes(value) ? value : 'other';
-  if (kind && kind.list) {
+  if (kind.words) return kind.words.includes(value) ? value : 'other';
+  if (kind.list) {
     return Array.isArray(value) ? value.map((item) => redactByShape(kind.list, item)) : null;
   }
-  if (kind && kind.fields) {
+  if (kind.fields) {
     if (typeof value !== 'object' || Array.isArray(value)) return null;
     const record = {};
     for (const name of Object.keys(kind.fields)) {
@@ -357,28 +355,25 @@ function redactByShape(kind, value) {
 // grid classes that the detection settings list in their selectors. Any other
 // class is a name the page chose, so it never leaves. docs/design.md
 // ("Feedback mode") holds the reason.
-function isRedactedSeedClass(name) {
-  const vendorClasses = DR_DETECTION_SETTINGS.vendorProfiles
-    .flatMap((profile) => (profile.scrollContainerSelectors || []).concat(profile.pinnedPaneSelectors || []))
-    .flatMap((selector) => selector.match(/\.[A-Za-z0-9_-]+/g) || [])
-    .map((withDot) => withDot.slice(1));
-  return name === SIMPLIFIED_CLASS || vendorClasses.includes(name);
-}
+const REDACTED_SEED_CLASSES = new Set(DR_DETECTION_SETTINGS.vendorProfiles
+  .flatMap((profile) => (profile.scrollContainerSelectors || []).concat(profile.pinnedPaneSelectors || []))
+  .flatMap((selector) => selector.match(/\.[A-Za-z0-9_-]+/g) || [])
+  .map((withDot) => withDot.slice(1))
+  .concat(SIMPLIFIED_CLASS));
 
-// The HTML standard's own limits for a span (1 to 1000 columns, 0 to 65534
-// rows). A value outside them reads as null, so a page cannot write digits of
-// its choosing into a span.
+// min and max are the HTML standard's own limits for the span. A value outside
+// them reads as null, so a page cannot write a long run of digits into a span.
 function seedSpan(value, min, max) {
   const number = parseInt(value, 10);
   return Number.isFinite(number) && number >= min && number <= max ? number : null;
 }
 
-// Reads the markup under root as a list of nodes in document order, each with
-// the index of its parent: the elements and text pieces alone, so a comment
-// never enters the list. The walk reads each span as a number within the HTML
-// limits, aria-hidden and hidden as booleans, and only the classes a seed
-// keeps. It lowercases the tag. The role, scope, and text stay as the page
-// wrote them until redactCapture reduces them to words and redacted text.
+// Reads root and the markup under it as a list of nodes in document order,
+// each with the index of its parent: the elements and text pieces alone, so a
+// comment never enters the list. The walk reads each span as a number within
+// the HTML limits, aria-hidden and hidden as booleans, and only the classes a
+// seed keeps. The role, scope, and text stay as the page wrote them until
+// redactCapture reduces them to words and redacted text.
 // Returns { nodes: null, cut } past either cap.
 function readSeedNodes(root) {
   const nodes = [];
@@ -407,12 +402,14 @@ function readSeedNodes(root) {
       scope: attr('scope'),
       ariaHidden: attr('aria-hidden') === 'true',
       hidden: attr('hidden') !== null,
-      classes: className.split(/\s+/).filter((name) => name && isRedactedSeedClass(name)),
+      classes: className.split(/\s+/).filter((name) => REDACTED_SEED_CLASSES.has(name)),
     });
     const self = nodes.length - 1;
-    // The caps count a node when it is read, so a stack that holds more than
-    // the two caps together means a cap fires on a later pop.
-    const children = el.childNodes || [];
+    // Past the two caps together, a stack of elements and text pieces reaches a
+    // cap on a later pop, so the walk needs no more children. A comment counts
+    // against neither cap, so an element with comments among that many children
+    // can lose its last children with no cap reached.
+    const children = el.childNodes;
     for (let i = Math.min(children.length, REDACTED_SEED_ELEMENT_CAP + REDACTED_SEED_TEXT_CAP + 1) - 1; i >= 0; i--) {
       stack.push([children[i], self]);
     }
@@ -431,7 +428,7 @@ function hostOf(url) {
 function redactCapture(captureState, {
   trigger, version, mark, remarks, screenshot, elementChain, elementChainCut, seed,
 }) {
-  const page = captureState.page || {};
+  const { page } = captureState;
   const redacted = redactByShape(REDACTION_SHAPE.capture, {
     shapeVersion: REDACTION_SHAPE.shapeVersion,
     version,
@@ -441,8 +438,8 @@ function redactCapture(captureState, {
     mark,
     remarks,
     screenshot,
-    seed: seed ? seed.nodes : null,
-    seedCut: seed ? seed.cut : null,
+    seed: seed?.nodes,
+    seedCut: seed?.cut,
     elementChain,
     elementChainCut,
     errorState: captureState.errorState,
