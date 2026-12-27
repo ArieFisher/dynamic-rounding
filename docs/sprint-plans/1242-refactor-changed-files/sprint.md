@@ -132,3 +132,75 @@ flowchart TD
   t_table_adapters --> t_table_detection
   t_model --> t_table_pillbox_view
 ```
+
+# Sprint Log
+
+## Sprint dashboard
+
+> [!TIP]
+> **Complete**
+>
+> - 10 of 10 tasks done
+> - 1h 28m elapsed
+> - 10 tries · 1h 15m agent time
+
+```mermaid
+flowchart TD
+  t_capture_state["capture-state<br/>merged · #1254"]
+  t_cells["cells<br/>merged · #1249"]
+  t_classify["classify<br/>merged · #1255"]
+  t_content["content<br/>merged · #1250"]
+  t_markdown_adapter["markdown-adapter<br/>merged · #1245"]
+  t_model["model<br/>merged · #1251"]
+  t_sidebar["sidebar<br/>merged · #1253"]
+  t_table_adapters["table-adapters<br/>merged · #1247"]
+  t_table_detection["table-detection<br/>merged · #1248"]
+  t_table_pillbox_view["table-pillbox-view<br/>merged · #1252"]
+  t_sidebar --> t_capture_state
+  t_table_detection --> t_cells
+  t_capture_state --> t_classify
+  t_cells --> t_content
+  t_content --> t_model
+  t_table_pillbox_view --> t_sidebar
+  t_markdown_adapter --> t_table_adapters
+  t_table_adapters --> t_table_detection
+  t_model --> t_table_pillbox_view
+  classDef done fill:#dafbe1,stroke:#1a7f37,color:#1f2328
+  class t_capture_state,t_cells,t_classify,t_content,t_markdown_adapter,t_model,t_sidebar,t_table_adapters,t_table_detection,t_table_pillbox_view done
+  classDef progress fill:#fff8c5,stroke:#9a6700,color:#1f2328
+  classDef ready fill:#ffffff,stroke:#0969da,stroke-width:4px,color:#1f2328
+  classDef failed fill:#ffebe9,stroke:#cf222e,color:#1f2328
+```
+
+### Tasks
+
+| Task | Result | Tries | Agent time | Ran on |
+| --- | --- | ---: | ---: | --- |
+| [markdown-adapter](https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/1242-refactor-changed-files/tasks/markdown-adapter.md) | merged · #1245 | 1 | 8m | Claude Code |
+| [table-adapters](https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/1242-refactor-changed-files/tasks/table-adapters.md) | merged · #1247 | 1 | 9m | Claude Code |
+| [table-detection](https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/1242-refactor-changed-files/tasks/table-detection.md) | merged · #1248 | 1 | 9m | Claude Code |
+| [cells](https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/1242-refactor-changed-files/tasks/cells.md) | merged · #1249 | 1 | 7m | Claude Code |
+| [content](https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/1242-refactor-changed-files/tasks/content.md) | merged · #1250 | 1 | 8m | Claude Code |
+| [model](https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/1242-refactor-changed-files/tasks/model.md) | merged · #1251 | 1 | 6m | Claude Code |
+| [table-pillbox-view](https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/1242-refactor-changed-files/tasks/table-pillbox-view.md) | merged · #1252 | 1 | 6m | Claude Code |
+| [sidebar](https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/1242-refactor-changed-files/tasks/sidebar.md) | merged · #1253 | 1 | 6m | Claude Code |
+| [capture-state](https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/1242-refactor-changed-files/tasks/capture-state.md) | merged · #1254 | 1 | 6m | Claude Code |
+| [classify](https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/1242-refactor-changed-files/tasks/classify.md) | merged · #1255 | 1 | 7m | Claude Code |
+| **Total** | 10 done | 10 | 1h 15m |  |
+
+Agent time: the total length of the sessions' workflow runs.
+
+Claude Code runs `opus` at medium effort for tasks; Claude Code runs `opus` at high effort for replans and the retrospective session; opencode runs `deepseek-ai/DeepSeek-V4.1-Flash-1214` at high effort for tasks.
+
+## Session lines
+
+- [run markdown-adapter v1](https://github.com/ArieFisher/dynamic-rounding/actions/runs/52145097240), published: Sprint session in run mode: 25 turns, 6m, on `claude-opus-5-6` at medium effort.
+- [run table-adapters v1](https://github.com/ArieFisher/dynamic-rounding/actions/runs/52146250168), published: Sprint session in run mode: 32 turns, 7m, on `claude-haiku-5-5`, `claude-opus-5-6` at medium effort.
+- [run table-detection v1](https://github.com/ArieFisher/dynamic-rounding/actions/runs/52147467826), published: Sprint session in run mode: 29 turns, 8m, on `claude-opus-5-6` at medium effort.
+- [run cells v1](https://github.com/ArieFisher/dynamic-rounding/actions/runs/52148709912), published: Sprint session in run mode: 26 turns, 5m, on `claude-opus-5-6` at medium effort.
+- [run content v1](https://github.com/ArieFisher/dynamic-rounding/actions/runs/52149748764), published: Sprint session in run mode: 29 turns, 7m, on `claude-opus-5-6` at medium effort.
+- [run model v1](https://github.com/ArieFisher/dynamic-rounding/actions/runs/52151054280), published: Sprint session in run mode: 22 turns, 5m, on `claude-opus-5-6` at medium effort.
+- [run table-pillbox-view v1](https://github.com/ArieFisher/dynamic-rounding/actions/runs/52152019503), published: Sprint session in run mode: 28 turns, 5m, on `claude-opus-5-6` at medium effort.
+- [run sidebar v1](https://github.com/ArieFisher/dynamic-rounding/actions/runs/52152983999), published: Sprint session in run mode: 33 turns, 5m, on `claude-opus-5-6` at medium effort.
+- [run capture-state v1](https://github.com/ArieFisher/dynamic-rounding/actions/runs/52153944154), published: Sprint session in run mode: 31 turns, 5m, on `claude-opus-5-6` at medium effort.
+- [run classify v1](https://github.com/ArieFisher/dynamic-rounding/actions/runs/52154917372), published: Sprint session in run mode: 35 turns, 5m, on `claude-opus-5-6` at medium effort.
