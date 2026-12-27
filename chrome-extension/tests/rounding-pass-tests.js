@@ -246,7 +246,7 @@ const SEAT_ROWS = [
 
 // A failed extracted-cell patch records nothing.
 //
-// The patch step skips when the number is not at its flat-text position in
+// The patch writer skips when the number is not at its flat-text position in
 // the live nodes (the text moved between classification and patching). A
 // cell whose patches all skip gets no stored original, no hover text, and no
 // marker, and the pass counts it as left as written for a text mismatch.
