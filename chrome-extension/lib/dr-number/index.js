@@ -85,6 +85,5 @@ const DR_NUMBER = {
   significantDigitCount,
   meanSignificantDigits,
   lensMetrics,
-  roundingErrorFellBelow,
   lensChoice,
 };
