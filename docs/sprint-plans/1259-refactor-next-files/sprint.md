@@ -108,3 +108,69 @@ flowchart TD
   t_dates --> t_constants
   t_delimited --> t_dates
 ```
+
+# Sprint Log
+
+## Sprint dashboard
+
+> [!TIP]
+> **Complete**
+>
+> - 10 of 10 tasks done
+> - 35m elapsed
+> - 11 tries · 1h 9m agent time
+
+```mermaid
+flowchart TD
+  t_constants["constants<br/>merged · #1272"]
+  t_dates["dates<br/>merged · #1271"]
+  t_delimited["delimited<br/>merged · #1264"]
+  t_event_bus["event-bus<br/>merged · #1266"]
+  t_lens_metrics["lens-metrics<br/>merged · #1261"]
+  t_number_library["number-library<br/>merged · #1263"]
+  t_python_package["python-package<br/>merged · #1268"]
+  t_redaction["redaction<br/>merged · #1270"]
+  t_sidebar_page["sidebar-page<br/>merged · #1265"]
+  t_text_table["text-table<br/>merged · #1262"]
+  t_dates --> t_constants
+  t_delimited --> t_dates
+  classDef done fill:#dafbe1,stroke:#1a7f37,color:#1f2328
+  class t_constants,t_dates,t_delimited,t_event_bus,t_lens_metrics,t_number_library,t_python_package,t_redaction,t_sidebar_page,t_text_table done
+  classDef progress fill:#fff8c5,stroke:#9a6700,color:#1f2328
+  classDef ready fill:#ffffff,stroke:#0969da,stroke-width:4px,color:#1f2328
+  classDef failed fill:#ffebe9,stroke:#cf222e,color:#1f2328
+```
+
+### Tasks
+
+| Task | Result | Tries | Agent time | Ran on |
+| --- | --- | ---: | ---: | --- |
+| [delimited](https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/1259-refactor-next-files/tasks/delimited.md) | merged · #1264 | 1 | 6m | Claude Code |
+| [event-bus](https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/1259-refactor-next-files/tasks/event-bus.md) | merged · #1266 | 2 | 9m | Claude Code |
+| [lens-metrics](https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/1259-refactor-next-files/tasks/lens-metrics.md) | merged · #1261 | 1 | 5m | Claude Code |
+| [number-library](https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/1259-refactor-next-files/tasks/number-library.md) | merged · #1263 | 1 | 6m | Claude Code |
+| [python-package](https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/1259-refactor-next-files/tasks/python-package.md) | merged · #1268 | 1 | 7m | Claude Code |
+| [redaction](https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/1259-refactor-next-files/tasks/redaction.md) | merged · #1270 | 1 | 7m | Claude Code |
+| [sidebar-page](https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/1259-refactor-next-files/tasks/sidebar-page.md) | merged · #1265 | 1 | 6m | Claude Code |
+| [text-table](https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/1259-refactor-next-files/tasks/text-table.md) | merged · #1262 | 1 | 5m | Claude Code |
+| [dates](https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/1259-refactor-next-files/tasks/dates.md) | merged · #1271 | 1 | 7m | Claude Code |
+| [constants](https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/1259-refactor-next-files/tasks/constants.md) | merged · #1272 | 1 | 7m | Claude Code |
+| **Total** | 10 done | 11 | 1h 9m |  |
+
+Agent time: the total length of the sessions' workflow runs.
+
+Claude Code runs `opus` at medium effort for tasks; Claude Code runs `opus` at high effort for replans and the retrospective session; opencode runs `deepseek-ai/DeepSeek-V4.1-Flash-1214` at high effort for tasks.
+
+## Session lines
+
+- [run delimited v1](https://github.com/ArieFisher/dynamic-rounding/actions/runs/52187189480), published: Sprint session in run mode: 30 turns, 5m, on `claude-opus-5-6` at medium effort.
+- [run event-bus v1](https://github.com/ArieFisher/dynamic-rounding/actions/runs/52187191455), published: Sprint session in run mode: 32 turns, 6m, on `claude-opus-5-6` at medium effort.
+- [run lens-metrics v1](https://github.com/ArieFisher/dynamic-rounding/actions/runs/52187193488), published: Sprint session in run mode: 23 turns, 4m, on `claude-opus-5-6` at medium effort.
+- [run number-library v1](https://github.com/ArieFisher/dynamic-rounding/actions/runs/52187195306), published: Sprint session in run mode: 36 turns, 5m, on `claude-opus-5-6` at medium effort.
+- [run python-package v1](https://github.com/ArieFisher/dynamic-rounding/actions/runs/52187292265), published: Sprint session in run mode: 36 turns, 5m, on `claude-opus-5-6` at medium effort.
+- [run redaction v1](https://github.com/ArieFisher/dynamic-rounding/actions/runs/52187294286), published: Sprint session in run mode: 25 turns, 6m, on `claude-opus-5-6` at medium effort.
+- [run sidebar-page v1](https://github.com/ArieFisher/dynamic-rounding/actions/runs/52187296093), published: Sprint session in run mode: 45 turns, 5m, on `claude-opus-5-6` at medium effort.
+- [run text-table v1](https://github.com/ArieFisher/dynamic-rounding/actions/runs/52187298253), published: Sprint session in run mode: 35 turns, 4m, on `claude-opus-5-6` at medium effort.
+- [run event-bus v1](https://github.com/ArieFisher/dynamic-rounding/actions/runs/52189055624), published: Sprint session in run mode: 11 turns, 1m, on `claude-opus-5-6` at medium effort.
+- [run dates v1](https://github.com/ArieFisher/dynamic-rounding/actions/runs/52189181778), published: Sprint session in run mode: 25 turns, 5m, on `claude-haiku-5-5`, `claude-opus-5-6` at medium effort.
+- [run constants v1](https://github.com/ArieFisher/dynamic-rounding/actions/runs/52190161556), published: Sprint session in run mode: 29 turns, 5m, on `claude-opus-5-6` at medium effort.
