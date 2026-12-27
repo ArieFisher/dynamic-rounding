@@ -98,7 +98,7 @@ const DELIMITED_TSV_CASE = [
     readDelimitedText(csv).rows.map((row) => row.length));
 })();
 
-(function tableStep_tsvKeepsColumnsAndPadsShorterValues() {
+(function tableStep_tsvAddsSpacesAndDropsGroupMarks() {
   const expected = [
     'k\tv\tz',
     'a\t1,000\tx',
@@ -110,7 +110,7 @@ const DELIMITED_TSV_CASE = [
     'h\tx\t10,000',
     'i\tx\t1,000,000',
   ].join('\n');
-  eq('table step: TSV values keep their columns, padding shorter values and dropping marks that would move a column',
+  eq('table step: shorter TSV fields gain spaces, and TSV fields drop group marks that would move the next column',
     simplifyDelimitedText(DELIMITED_TSV_CASE, DR_DEFAULTS), expected);
 })();
 
@@ -160,7 +160,7 @@ const DELIMITED_TSV_CASE = [
     classification: classifyAt('1234', DR_DEFAULTS, { rowIndex: 2 }),
     delimited: { delimiter: ',', isQuoted: false },
   };
-  eq('table step: a cell with no delimited field keeps its patches unchanged',
+  eq('table step: a cell that is not from delimited text keeps its patches unchanged',
     tablePatches([plain, csv], DR_DEFAULTS).patchedCells.map((cell) => cell.patches),
     [[{ index: 0, numStr: '1234', newNum: '1,000' }],
       [{ index: 0, numStr: '1234', newNum: '1000' }]]);

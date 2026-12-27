@@ -1934,14 +1934,12 @@ function applyPatches(text, patches) {
 // Copyright (c) 2026 Arie Fisher | SPDX-License-Identifier: MIT
 
 /**
- * Delimited text: rows of fields, one row to a line, with one delimiter, a
- * comma or a tab, between fields. readDelimitedText divides a text into fields
- * and reads nothing inside one: the caller lists the fields as cells for the
- * classification ladder. fitDelimitedPatches then fits the table step's patches
- * to the delimiter.
+ * The reader of delimited text, and the fit of the table step's patches to the
+ * delimiter. The reader reads nothing inside a field: the caller lists the
+ * fields as cells for the classification ladder.
  *
- * Every read of a text into fields runs in time linear in the text's length and
- * stops at the first uneven row, so a caller can try any text.
+ * A read takes time linear in the text's length and stops at the first uneven
+ * row, so a caller can try any text.
  */
 
 /**
@@ -1955,7 +1953,7 @@ function readDelimitedText(text, delimiter) {
   if (delimiter === undefined) {
     return readDelimitedText(text, '\t') || readDelimitedText(text, ',');
   }
-  const span = rowSpan(text, delimiter);
+  const span = spanWithoutBlankLines(text, delimiter);
   const rows = [];
   let row = [];
   let position = span.start;
@@ -1978,7 +1976,7 @@ function readDelimitedText(text, delimiter) {
 // Blank lines before the first row and after the last hold no row. A line of
 // tabs alone is blank in comma-separated text; in tab-separated text it is a
 // row of empty fields.
-function rowSpan(text, delimiter) {
+function spanWithoutBlankLines(text, delimiter) {
   const blank = delimiter === '\t' ? ' \r\n' : ' \t\r\n';
   let start = 0;
   let end = text.length;
@@ -2019,10 +2017,9 @@ function isFieldEnd(text, position, delimiter) {
 }
 
 /**
- * The table step's patched cells with the delimited-text rules applied. A cell
- * with no delimited field passes through unchanged. The cells of a delimited
- * text arrive row by row, each row left to right with no field left out.
- * The tab width is settings.tabWidth, or 8 when the settings hold none.
+ * The table step's patched cells, with each patch fitted to its text's
+ * delimiter. A cell that is not from delimited text passes through unchanged.
+ * The header of table.js holds the order a delimited text's cells arrive in.
  */
 function fitDelimitedPatches(patchedCells, settings) {
   const tabWidth = settings.tabWidth || 8;
@@ -2030,11 +2027,11 @@ function fitDelimitedPatches(patchedCells, settings) {
   return patchedCells.map((patchedCell, i) => {
     const { delimited, rowIndex } = patchedCell.classifiedCell;
     if (!delimited) return patchedCell;
-    // CSV: an unquoted field's numbers take no group marks; a quoted field keeps them.
+    // In CSV the group mark is the delimiter, so it would split an unquoted field.
     if (delimited.delimiter === ',') return delimited.isQuoted ? patchedCell : withoutNumberGroupMarks(patchedCell);
     const next = patchedCells[i + 1];
     if (!next || next.classifiedCell.rowIndex !== rowIndex) {
-      // No column follows a row's last field, so it takes no spaces.
+      // No column follows a row's last field, so its patches need no fitting.
       column = 0;
       return patchedCell;
     }
@@ -2055,11 +2052,10 @@ function withoutNumberGroupMarks({ classifiedCell, patches }) {
   }) };
 }
 
-// TSV: a longer field drops its numbers' group marks when they would move the
-// next column. A shorter field gains spaces to keep its original length, unless
-// that length would move the next column, and then any more spaces the next
-// column needs to start where it did. Returns the fitted cell and the column
-// the next field starts at.
+// A field drops its numbers' group marks when they would move the next column.
+// A shorter field gains spaces to keep its original length, unless that length
+// would move the next column, and then any more spaces the next column needs to
+// start where it did.
 function fitTsvField(patchedCell, column, tabWidth) {
   const { classifiedCell, patches } = patchedCell;
   const { text, delimited } = classifiedCell;
@@ -2084,8 +2080,6 @@ function fitTsvField(patchedCell, column, tabWidth) {
   return { patchedCell: { classifiedCell, patches: fitted }, nextColumn: nextColumn(written + spaces) };
 }
 
-// One column per character, except a tab advances to the next tab stop and a
-// line break starts again at column 0.
 function advanceColumns(column, text, tabWidth) {
   let at = column;
   for (const character of text) {
