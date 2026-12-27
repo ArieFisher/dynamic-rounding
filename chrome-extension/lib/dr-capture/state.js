@@ -65,7 +65,7 @@ function collectCaptureState(subject, deps = {}) {
   }
 
   // Each read of the subject stands alone: a failed read writes a quiet row and
-  // returns null, so the capture keeps what the other reads return.
+  // returns null, so the capture state keeps what the other reads return.
   function readOrNull(step, read) {
     try {
       return read();
