@@ -1653,19 +1653,19 @@ const PLACEMENT_TABLE_RECT = { top: 200, bottom: 500, left: 100, right: 900, wid
 //      state (regression guard).
 //
 // The sidebar-to-table path goes through content.js's request:applySettings
-// message handler. We test: (a) static guard the handler exists, (b) dynamic
+// responder. We test: (a) static guard the responder exists, (b) dynamic
 // guard that a press still takes a table through the full round trip.
 // ---------------------------------------------------------------------------
 
 (function tablePillbox_sidebarToTablePath_regression() {
   // Static guard: content.js must still contain the request:applySettings
-  // message handler that triggers rounding when the sidebar changes settings.
+  // responder that triggers rounding when the sidebar changes settings.
   const contentSrc = sourceByName('content.js');
   if (contentSrc === null) {
     eq('regression: source file content.js present in manifest', false, true);
     return;
   }
-  eq('regression: content.js still handles request:applySettings message',
+  eq('regression: content.js still holds the request:applySettings responder',
     contentSrc.includes('request:applySettings'), true);
 
   // Dynamic guard: a press still takes a table on and back off; the intent

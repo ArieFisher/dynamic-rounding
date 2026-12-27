@@ -78,12 +78,11 @@ DR_BUS.subscribe('intent:toggleTable', ({ table: pressedTable }) => {
 
   const nextEnabled = !DR_MODEL.isTableOn(target);
 
-  // Activation precedes the write, so the sidebar receives the new active
-  // table before the settings notice for it. A shape change already
-  // activated the fresh table inside the shape check, so the handler
-  // activates only a pressed table that is not active. It publishes the
-  // activate intent rather than writing the model, so that intent stays the
-  // single place a table becomes active.
+  // The activation precedes the write, for the reason in the comment on
+  // revalidateTableShape. A shape change already activated the fresh table
+  // inside the shape check, so the handler activates only a pressed table that
+  // is not active. It publishes the activate intent rather than writing the
+  // model, so that intent stays the single place a table becomes active.
   if (!revalidated.switched && target !== DR_MODEL.getActiveTable()) {
     DR_BUS.publish('intent:activateTable', { table: target, change: 'switched' });
   }
@@ -92,22 +91,21 @@ DR_BUS.subscribe('intent:toggleTable', ({ table: pressedTable }) => {
   pulseRangeExpression(target);
 });
 
-// Re-apply observer state, one entry per table that is on and at or under the
-// cell cap, of any kind (see watchTable).
+// Re-apply observer state, for tables of any kind.
 // reapplyObservers: table → { observer, target }: the MutationObserver and
-//                   the element it watches (see the re-apply observer
-//                   section below).
+//                   the element it watches. The re-apply observer section
+//                   below holds which tables have one.
 // reapplyTimers:    table → its settle wait (see restartSettleWait).
 const reapplyObservers = new WeakMap();
 const reapplyTimers = new WeakMap();
 
 // Pending table state, keyed by chain root. Declared above the load-time scan,
 // which reads it and runs synchronously once the document has been parsed.
-// pendingRoots:        chainRootEl → { observer, retests }: the
+// pendingRoots:        chainRoot → { observer, retests }: the
 //                      MutationObserver watching the whole subtree, and the
 //                      failed re-tests so far, against
 //                      DR_DETECTION_SETTINGS.pendingRetestCap.
-// pendingRetestTimers: chainRootEl → its settle wait (see restartSettleWait).
+// pendingRetestTimers: chainRoot → its settle wait (see restartSettleWait).
 const pendingRoots = new Map();
 const pendingRetestTimers = new WeakMap();
 // True once a table past DR_DETECTION_SETTINGS.pendingTableCap went unwatched
@@ -146,9 +144,8 @@ function cancelSettleWait(key, waits) {
   waits.delete(key);
 }
 
-// findTargetTable() only returns what it found and registers nothing. A table
-// of any kind it finds for the first time (found.isNew) has passed the data
-// test there, and registers here.
+// findTargetTable() registers nothing, so a table of any kind it finds for the
+// first time (found.isNew) registers here.
 function registerIfNew(found) {
   if (found.isNew) registerDataTable(found.handle);
   return found.handle;
@@ -177,10 +174,8 @@ function publishRangeStatus(result) {
   }
 }
 
-// The subscriber below handles the menu toggle and the menu toggle with
-// sidebar as a press on the table under the last right-click: it finds that
-// table again from the right-clicked element and publishes the toggle intent
-// for it.
+// A click on the menu toggle or the menu toggle with sidebar counts as a press
+// on the table under the last right-click.
 DR_BUS.subscribe('intent:menuClicked', () => {
   if (!lastRightClickedElement) return;
   const found = findTargetTable(lastRightClickedElement, DETECT_OPTS);
@@ -197,9 +192,10 @@ DR_BUS.subscribe('intent:menuClicked', () => {
 //
 // The redraw read takes the settings, the lens preview, and the lens metrics
 // from one active table in one call. With no table active, the responder
-// answers the shipped defaults with null samples, a null max magnitude, and no
-// figures: the sidebar reads a null samples field as the unbound state, and an
-// unanswered request reaches it as that same unbound state by a different path.
+// answers the shipped defaults with null samples, a null max magnitude, and
+// null lens metrics: the sidebar reads a null samples field as the unbound
+// state, and an unanswered request reaches it as that same unbound state by a
+// different path.
 DR_BUS.respond('request:activeTable', () => {
   // A table whose shape changed since the last read registers fresh, and the
   // check makes the fresh table active, before the responder reads it.
@@ -208,8 +204,8 @@ DR_BUS.respond('request:activeTable', () => {
   const settings = DR_MODEL.getTableSettings(active);
   if (!active) return { settings, samples: null, maxMag: null, lensMetrics: null };
   const answer = Object.assign({ settings }, extractPreviewSamples(active));
-  // The answer already carries the lens metrics, so the responder stores them
-  // without publishing the lens metrics notice.
+  // This write publishes no lens metrics notice; the comment on
+  // activeLensMetrics in app/model.js holds the reason.
   DR_MODEL.setActiveLensMetrics(answer.lensMetrics);
   return answer;
 });
@@ -252,7 +248,7 @@ function applyTableSettings(table) {
 
 // The settings change row's "left as written" value: each reason with a
 // non-zero count, e.g. "split value 2, text mismatch 1". counts is absent
-// when the pass did not run, and the value is empty when nothing was left as
+// when the pass read no cell, and the value is empty when nothing was left as
 // written.
 function leftAsWrittenValue(counts = {}) {
   return [['split value', counts.splitValue], ['text mismatch', counts.textMismatch]]
@@ -286,10 +282,7 @@ function registerDataTable(table) {
 
 // The table around `table` when it registered as a stacked table, or null.
 function registeredStackedTableAround(table) {
-  return findInNestAround(table, (node) => {
-    const recorded = DR_MODEL.getTableFingerprint(node);
-    return !!recorded && recorded.isStacked;
-  });
+  return findInNestAround(table, (node) => DR_MODEL.getTableFingerprint(node)?.isStacked);
 }
 
 // Restore and discard every registered inner table of `table`, and drop every
@@ -311,28 +304,23 @@ function scanAndRegisterTables(roots = document) {
   scanTables(roots, DETECT_OPTS).forEach(consumeNomination);
 }
 
-// The one consumer of the nomination step's per-nest outcomes for the
-// load-time scan, the added-node pass, and the re-test of a pending table, on
-// native tables and grids alike, so the pending record and its clearing sit behind
-// the step's outcome and never in a scanner. nominateNest
+// The one consumer of the nomination step's per-nest outcomes for every scan
+// and for the re-test of a pending table, on native tables and grids alike, so
+// no scanner holds or drops a pending table itself. nominateNest
 // (lib/dr-table/detect.js) holds what each outcome means.
 //
 // A registration through another path (a right-click) leaves the pending
 // record standing until the next re-test returns 'registered', which drops it
 // here.
 function consumeNomination({ chainRoot, selected, outcome }) {
-  if (outcome === 'selected') {
-    dropPendingTable(chainRoot);
-    // An earlier result of the same scan can register this one too, when it
-    // discards the ended stacked table around both.
-    if (!DR_MODEL.hasTable(selected)) registerDataTable(selected);
-    return;
-  }
   if (outcome === 'empty') {
     holdPendingTable(chainRoot);
     return;
   }
   dropPendingTable(chainRoot);
+  // An earlier result of the same scan can register this one too, when it
+  // discards the ended stacked table around both.
+  if (selected && !DR_MODEL.hasTable(selected)) registerDataTable(selected);
 }
 
 // Hold a chain root as a pending table, or count a re-test that failed again.
@@ -373,7 +361,6 @@ function retestPendingTable(chainRoot) {
   consumeNomination(result);
 }
 
-// Safe on a root that holds no record.
 function dropPendingTable(chainRoot) {
   cancelSettleWait(chainRoot, pendingRetestTimers);
   const record = pendingRoots.get(chainRoot);
@@ -385,9 +372,9 @@ function dropPendingTable(chainRoot) {
 // recorded, and recover when the two differ. The handler of every action on a
 // registered table runs this first, and acts on the element it returns: the
 // same table on a match, the fresh registration on a mismatch, or null when
-// nothing registers. An action on a table the page refilled therefore lands on the
-// fresh registration, never on an entry whose originals belong to cells no
-// longer on the screen.
+// the nomination step selects no element. An action on a table the page
+// refilled therefore lands on the fresh registration, never on an entry whose
+// originals belong to cells no longer on the screen.
 //
 // The fresh registration takes over the table settings, with the range
 // expression blank; docs/design.md ("A table whose shape changes keeps its
@@ -405,10 +392,10 @@ function dropPendingTable(chainRoot) {
 // fingerprint field in app/model.js): discarding an entry over a reading
 // that never happened would throw away originals for no finding.
 //
-// opts.activates false leaves the active table where it stands: the
-// re-apply observer passes it for a table that is not the active one, so a
-// page change to a table the user is not working with never moves the
-// sidebar's binding.
+// opts.activates false leaves the active table where it stands: a caller acting
+// on a page change passes it for a table that is not the active one, so a
+// change to a table the user is not working with never moves the sidebar's
+// binding.
 function revalidateTableShape(table, opts = {}) {
   const recorded = DR_MODEL.getTableFingerprint(table);
   if (!recorded) return { table, switched: false };
@@ -440,12 +427,11 @@ function revalidateTableShape(table, opts = {}) {
   return { table: fresh, switched: true };
 }
 
-// The restore runs before the teardown, against the old entry while it
-// still holds the originals. A page that widens a table leaves the
-// extension's simplified text on the surviving cells; discarding the entry
-// first would leave the fresh registration reading that text as the cells'
-// own, with no route back to the originals. Restoring first lets the fresh
-// registration record its fingerprint over the original text.
+// The restore runs before the teardown, while the entry still holds the
+// originals. A page that widens a table leaves the extension's simplified text
+// on the surviving cells; with the entry discarded first, the fresh
+// registration would read that text, its fingerprint included, as the cells'
+// own, with no route back to the originals.
 function restoreAndDiscardTable(table) {
   resetTable(table);
   teardownTableEntry(table);
@@ -557,8 +543,9 @@ function registryOriginalsPort(table) {
   };
 }
 
-// The recorded and the compared fingerprint both read the stored originals, so
-// the extension's own writes never read as a page change.
+// Both the recorded and the compared fingerprint come from this read; the
+// comment on readTableFingerprint in lib/dr-table/detect.js holds why it reads
+// the originals.
 function readFingerprintOverOriginals(table) {
   return readTableFingerprint(table,
     { originalText: (cellEl) => DR_MODEL.getTableOriginalText(table, cellEl) });
@@ -660,9 +647,8 @@ function readDataset(table, settings) {
 
 // The table's dataset and its metrics record under the table's own settings,
 // not the shipped defaults: otherwise the lens preview and the table disagree
-// under a starting lens, a lens control change, or a switch. One
-// classification pass with nothing written serves the lens preview, the
-// capture, and the lens choice.
+// under a starting lens, a lens control change, or a switch. The lens preview,
+// the capture, and the lens choice each read through this function.
 function readDatasetMetrics(table) {
   const settings = DR_MODEL.getTableSettings(table);
   const { stretches, maxMag } = readDataset(table, settings);
@@ -694,16 +680,6 @@ function extractPreviewSamples(table) {
   }
   const { offsetTop, offsetOther, numTop } = rounding;
 
-  // Number stretches whose value changes under the band's offset come first,
-  // each group in document order. Picking the first number stretch in document
-  // order can land on an already-round value (e.g. 250,000,000 →
-  // 250,000,000), making the lens preview line look like rounding does
-  // nothing.
-  const demoFirst = (bucket, offset) => {
-    const changes = (c) => roundWithOffset(c.num, offset) !== c.num;
-    return bucket.filter(changes).concat(bucket.filter((c) => !changes(c)));
-  };
-
   const byMag = new Map();
   for (const c of pool) {
     const mag = magnitudeOf(c.num);
@@ -711,27 +687,31 @@ function extractPreviewSamples(table) {
     byMag.get(mag).push(c);
   }
 
+  // The sample is the first number stretch in page order whose value changes
+  // under the band's offset, or else the first one. An already-round value
+  // (e.g. 250,000,000 → 250,000,000) makes the lens preview line look like
+  // rounding does nothing.
+  const sampleAt = (mag, offset) => {
+    const bucket = byMag.get(mag);
+    const { text, num } = bucket.find((c) => roundWithOffset(c.num, offset) !== c.num) || bucket[0];
+    return { original: text, num };
+  };
+
   // Top band (see inTopBand in core/rounding.js): the one sample
   // comes from the largest order of magnitude present, which a frozen maxMag
   // can sit above or below.
   const largestMag = Math.max(...byMag.keys());
-  const top = inTopBand(largestMag, maxMag, numTop)
-    ? [demoFirst(byMag.get(largestMag), offsetTop)[0]] : [];
+  const top = inTopBand(largestMag, maxMag, numTop) ? [sampleAt(largestMag, offsetTop)] : [];
 
   // Other band: one sample per remaining order of magnitude, descending. e.g.
   // a dataset of 1234 / 123 / -12 yields a top-band 1k+ line plus other-band
   // 100+ and 10+ lines. A negative value buckets by its absolute value.
-  const otherMags = Array.from(byMag.keys())
-    .filter((m) => !inTopBand(m, maxMag, numTop))
-    .sort((a, b) => b - a);
-  const other = otherMags.map((m) => demoFirst(byMag.get(m), offsetOther)[0]);
+  const other = Array.from(byMag.keys())
+    .filter((mag) => !inTopBand(mag, maxMag, numTop))
+    .sort((a, b) => b - a)
+    .map((mag) => sampleAt(mag, offsetOther));
 
-  const toRow = c => ({ original: c.text, num: c.num });
-  return {
-    samples: { top: top.map(toRow), other: other.map(toRow) },
-    maxMag,
-    lensMetrics: metrics,
-  };
+  return { samples: { top, other }, maxMag, lensMetrics: metrics };
 }
 
 // --- Capture state (read by the service worker, redacted, over
@@ -847,7 +827,6 @@ function readElementChain(target) {
 // The table step reads only what classification captured, never the page,
 // so a write to one cell leaves the patches of the cells after it unchanged.
 
-// The offsets and num_top, resolved once for the whole table.
 function resolveRoundingSettings(opts) {
   const offsetTop = resolveOffset(opts.offsetTop, DR_DEFAULTS.offsetTop);
   const offsetOther = resolveOffset(opts.offsetOther, offsetTop);
@@ -859,19 +838,12 @@ function resolveRoundingSettings(opts) {
 }
 
 // Every cell of every row, in page order, with its row index: header, body,
-// and total rows alike, on every table kind. The pass compares the count of
-// these cells with the cell cap.
+// and total rows alike, on every table kind.
 function tableCells(adapterRows) {
-  const cells = [];
-  for (let r = 0; r < adapterRows.length; r++) {
-    for (const cellObj of adapterRows[r].getCells()) {
-      cells.push({ cellObj, rowIndex: r });
-    }
-  }
-  return cells;
+  return adapterRows.flatMap((row, rowIndex) => row.getCells().map((cellObj) => ({ cellObj, rowIndex })));
 }
 
-// The pass's sort (sortCellByRecord in lib/dr-table defines the three
+// The pass's sort (sortCellByRecord in lib/dr-table/cells.js defines the three
 // results): release every rewritten cell, so it holds only the page's text
 // and classifies fresh. Returns whether it released one. Every field of a
 // delimited block carries the block's element, so the Set sorts the block once.
@@ -885,7 +857,6 @@ function releaseRewrittenCells(table, allCells) {
   return released;
 }
 
-// The one simplification pass (see the section header above).
 function simplifyTableCells(table, adapter, opts, pass) {
   const startedAt = Date.now();
   const { writes } = pass;
@@ -961,19 +932,22 @@ function registryAdapter(table) {
 
 // --- The re-apply observer ---
 //
-// One watcher for every table that is on: a MutationObserver on the table's
-// watched element (a native table or a delimited block itself, a grid's scroll
-// container), for the changes OBSERVED_CHANGES lists. A grid redraws rows
-// on scroll and cells on sort; a page rewrites a cell's value in place or
-// adds a row. After each, the observer runs a pass.
+// One watcher for every table that is on, apart from the two exceptions below:
+// a MutationObserver on the table's watched element (a native table or a
+// delimited block itself, a grid's scroll container), for the changes
+// OBSERVED_CHANGES lists. A grid redraws rows on scroll and cells on sort; a
+// page rewrites a cell's value in place or adds a row. After each, the observer
+// runs a pass.
 //
 // The observer is off during the extension's own writes: a pass disconnects
 // it before it writes and reconnects it after, and resetTable holds the rule
 // for the restore. A burst of page edits collapses into one pass under the
 // settle delay and the longest wait (settleDelayMs and settleMaxWaitMs in
-// the detection settings). A table above the cell cap (reapplyCellCap) takes
-// no observer, and a pass that finds its table above the cap stops the
-// observer.
+// the detection settings).
+//
+// A table whose range expression is invalid takes no observer. Neither does a
+// table above the cell cap (reapplyCellCap), and a pass that finds its table
+// above the cap stops the observer.
 
 // Start watching a table after its first simplification. The first
 // simplification's own writes are done by then, so they run no pass.
@@ -985,17 +959,11 @@ function watchTable(table, adapter, cellCount) {
   }
   const observer = new MutationObserver(
     () => restartSettleWait(table, reapplyTimers, reapplyRounding));
-  reapplyObservers.set(table, { observer, target: adapter.getWatchedElement() });
-  observeTable(table);
+  const target = adapter.getWatchedElement();
+  reapplyObservers.set(table, { observer, target });
+  observer.observe(target, OBSERVED_CHANGES);
 }
 
-function observeTable(table) {
-  const watcher = reapplyObservers.get(table);
-  if (watcher) watcher.observer.observe(watcher.target, OBSERVED_CHANGES);
-}
-
-// Stop watching a table: its settle wait and its observer.
-// Safe on a table that holds none.
 function unwatchTable(table) {
   cancelSettleWait(table, reapplyTimers);
   const watcher = reapplyObservers.get(table);
@@ -1019,7 +987,7 @@ function reapplyRounding(table) {
   try {
     runReapplyPass(table);
   } finally {
-    if (reapplyObservers.get(table) === watcher) observeTable(table);
+    if (reapplyObservers.get(table) === watcher) watcher.observer.observe(watcher.target, OBSERVED_CHANGES);
   }
 }
 
@@ -1052,10 +1020,8 @@ function runReapplyPass(table) {
   if (result.ms > DR_DETECTION_SETTINGS.passTargetMs) {
     DR_LOG.debug(DR_LOG.formatRow('re-apply pass', { ms: result.ms }));
   }
-  // A re-apply pass sends no settings notice, so the model publishes the lens
-  // metrics notice, and the sidebar sends a redraw read on it. The model
-  // publishes only when the figures changed, and the observer collapses a
-  // burst into this one pass.
+  // This write publishes the lens metrics notice when the lens metrics changed;
+  // the comment on activeLensMetrics in app/model.js holds the reason.
   if (wasActive) {
     const stretches = numberStretches(result.cells);
     DR_MODEL.setActiveLensMetrics(
@@ -1063,9 +1029,6 @@ function runReapplyPass(table) {
   }
 }
 
-// roundTable publishes nothing itself: it returns { rangeStatus: 'ok'|'error',
-// error, leftAsWritten }, and its call site publishes the range status
-// through publishRangeStatus.
 function roundTable(table, opts) {
   const adapter = registryAdapter(table);
   const { cellCount, leftAsWritten, rangeError } = simplifyTableCells(

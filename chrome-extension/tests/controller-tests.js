@@ -201,9 +201,9 @@
      // toggle with sidebar, and the pull of a capture, answered by
      // the tab's content script.
      'intent:menuClicked', 'request:capture',
-     // The content script's seven reports to the sidebar, the settings
-     // notice and the lens metrics notice among them, and its placement fault
-     // for the service worker.
+     // The content script's seven state-change topics for the sidebar, the
+     // settings notice and the lens metrics notice among them, and its
+     // placement fault for the service worker.
      'state:placementFault',
      'state:settingsChanged', 'state:lensMetricsChanged',
      'state:tableActivated', 'state:tableSwitched',
@@ -218,8 +218,9 @@
     'request:capture': ['request', 'tab'],
     'request:submitsOn': ['request', 'extension-pages'],
     'request:submitCapture': ['request', 'extension-pages'],
-    // The content script's seven reports. Every one broadcasts: the content
-    // script holds no tabs interface, and the sidebar is an extension page.
+    // The content script's seven state-change topics for the sidebar. Every
+    // one broadcasts: the content script holds no tabs interface, and the
+    // sidebar is an extension page.
     'state:settingsChanged': ['state-change', 'extension-pages'],
     'state:lensMetricsChanged': ['state-change', 'extension-pages'],
     'state:tableActivated': ['state-change', 'extension-pages'],
