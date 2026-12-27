@@ -985,7 +985,7 @@
 
 // ---------------------------------------------------------------------------
 // lib/dr-number/index.js has one job: to put every top-level function
-// declaration of the number files onto DR_NUMBER.
+// declaration of the number library onto DR_NUMBER.
 // ---------------------------------------------------------------------------
 checkIndexDeclaresOnlyPackageObject('dr-number', 'DR_NUMBER');
 
