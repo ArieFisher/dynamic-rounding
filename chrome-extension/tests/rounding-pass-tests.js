@@ -1838,10 +1838,10 @@ const KEY_STATS_OPTS = Object.assign({}, PATCH_GRID_OPTS, { simplifyDates: true 
     result.samples.other.map((sample) => sample.num), [286]);
 })();
 
-// The cell read falls back to the raw text where the cell holds no rendered
-// read at all, as these stubs hold none (see makeCellObj): every text piece, joined
-// in page order, however deep the pieces sit. Both table kinds make this read.
-(function cellRead_fallsBackToTheRawText() {
+// The cell read falls back to the flat text where the cell holds no innerText
+// at all, as these stubs hold none (see makeCellObj): every text piece, joined
+// in page order, however deep the pieces sit. Every table kind makes this read.
+(function cellRead_fallsBackToTheFlatText() {
   const readOf = (cell) => makeCellObj(cell, new GridAdapter({}).originalsPort).getText();
   eq('cell read: a piece inside nested elements is read',
     readOf(makeElementNode('cell', [makeElementNode('inner', [makeTextNode('42')])])), '42');

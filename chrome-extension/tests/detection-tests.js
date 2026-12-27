@@ -672,7 +672,7 @@ const consistentCellCountStepPasses = (children) =>
       cell._textNodes[0].nodeValue, 'Revenue 2k USD');
   });
 
-  // AP2: two patches in the same node, right-to-left order preserved
+  // AP2: two patches in the same text piece
   withSupCreateTreeWalker(function() {
     const cell = makeExtractedCell([{ text: '1500 and 2500' }]);
     writePatches(cell, [
@@ -1719,7 +1719,7 @@ const consistentCellCountStepPasses = (children) =>
 // guard. Forbidden: cell.textContent=, cell.innerHTML=, removeChild,
 // appendChild on a cell during a write. gr3_nodeIdentityPreservation above
 // checks that the text node keeps its identity; this test scans the
-// source for the critical prohibition: the cell object both kinds share
+// source for the critical prohibition: the cell object every kind shares
 // (applyPatches), the patch writer it calls, and the piece restore.
 // ---------------------------------------------------------------------------
 
@@ -1822,10 +1822,10 @@ const consistentCellCountStepPasses = (children) =>
 // text piece" in docs/design.md): the cell object's applyPatches calls
 // writePatches, which assigns nodeValue, never cell.innerHTML.
 //
-// Source-level assertion: the cell object both kinds share, the patch
+// Source-level assertion: the cell object every kind shares, the patch
 // writer, the piece restore, and the controller's restore hold no
 // innerHTML= assignment. A native restore writes text pieces too, so no
-// write path on either kind assigns markup.
+// write path on any kind assigns markup.
 (function gr6j_writePath_sourceGuard_noInnerHTML() {
   const src = allContentSrc;
   const bodies = ['function makeCellObj(', 'function writePatches(', 'function restoreTextPieces(',
@@ -4106,7 +4106,7 @@ function cnAdapterCellEls(tableEl) {
     collectPreviewPool(table).some(c => c.num === 45230), false);
 })();
 
-// (d) A visible cell whose rendered text is "+2.3%" and whose raw text is
+// (d) A visible cell whose rendered text is "+2.3%" and whose flat text is
 // "700023000+2.3%" (a display:none sort key ahead of the visible percent)
 // reads as "+2.3%" — through the real adapter, and through the engine.
 (function hiddenCells_visibleCellReadsRenderedTextNotSortKey() {
