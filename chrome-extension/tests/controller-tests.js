@@ -652,13 +652,10 @@
     injectTablePillboxEntry(table);
     const opts = Object.assign({}, DR_DEFAULTS, { simplifyFirstRow: false, simplifyFirstColumn: true });
     const cell = table._cells[1];
-    // withCreateTreeWalker's fake tree walker writes rounded text through
-    // innerText/textContent (mirroring the DOM's own child-node/serialization
-    // relationship, which a plain mock object does not have for free) — link
-    // all three properties to one backing value so a write through any of
-    // them (the round path via the walker, the restore path via a direct
-    // innerHTML assignment) is visible through all three, the way a real
-    // <td> keeps them in sync.
+    // A simplification and a restore both write the text piece, and
+    // withCreateTreeWalker's fake text piece passes the write to innerText and
+    // textContent alone. Link innerHTML to the same value, so the mock cell
+    // keeps all three in step, as a real <td> does.
     let _text = cell.innerHTML;
     Object.defineProperties(cell, {
       innerHTML: { get() { return _text; }, set(v) { _text = v; }, configurable: true },
@@ -807,17 +804,8 @@
     injectTablePillboxEntry(table);
     DR_MODEL.setActiveTable(table);
 
-    // makeTablePillboxTestCell gives innerHTML/innerText/textContent as three
-    // INDEPENDENT properties. A real <td>'s innerHTML/innerText/textContent
-    // all derive from the same child-node tree, so writing one (restoreTable's
-    // `cell.innerHTML = original.html`) is immediately visible through the
-    // others (roundTable's re-classification reads getText() -> innerText).
-    // Without this link the mock desyncs after the toggle-off restore:
-    // innerHTML goes back to '12,345' but innerText stays on the stale
-    // rounded string, so the round-trip's re-round misclassifies the cell as
-    // already-rounded and skips it — a fixture artifact, not a product bug
-    // (see the identical link in registrySprint_originalsSurviveOffAndOnCycle
-    // above, needed for the same reason on the 2-toggle case).
+    // Link the mock cell's three text properties, for the reason in
+    // registrySprint_originalsSurviveOffAndOnCycle above.
     const dataCell = table._cells[3]; // row1/col1: 'Row' | '12,345'
     let _text = dataCell.innerHTML;
     Object.defineProperties(dataCell, {
