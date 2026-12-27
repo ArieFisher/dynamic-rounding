@@ -211,9 +211,7 @@
 // --- The capture state holds the subject's kind, settings, counts, and cells ---
 //
 // These tests drive collectCaptureState() with stand-in dependencies and no
-// DOM. A cell carrying the marker class with no stored original serializes
-// as original: null; the comment beside the wearsMarker field in
-// lib/dr-capture/state.js holds the rule.
+// DOM.
 
 (function captureStateSerializer() {
   // Table A: native, simplified: a header row, a data row of two cells, and a
@@ -364,7 +362,7 @@
   }
 })();
 
-// --- lib/dr-capture: the capture state holds the error state ---
+// --- lib/dr-capture: the capture state holds the error state and the log buffer ---
 
 (function captureCarriesErrorState() {
   const errorState = {
