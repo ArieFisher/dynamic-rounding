@@ -4174,10 +4174,10 @@ const LC_WORKED_DATASETS = [
   { name: 'significant digits above 2 and a rounding error above three tenths', lens: -0.5,
     values: ['4,236,000', '1,813,000', '962,000', '7,451,000', '3,120,000'],
     texts: ['4,000,000', '2,000,000', '950,000', '7,500,000', '3,000,000'] },
-  { name: 'no rounding error to fall', lens: -0.5,
+  { name: 'a rounding error at -0.5 of 0', lens: -0.5,
     values: ['1,000,000', '2,000,000', '3,000,000'],
     texts: ['1,000,000', '2,000,000', '3,000,000'] },
-  { name: 'nine values across two orders of magnitude', lens: -0.25,
+  { name: 'nine values in one order of magnitude', lens: -0.25,
     values: ['3,253,708', '3,336,949', '2,763,708', '2,817,035', '2,301,846', '2,229,385', '1,541,236', '1,521,116', '1,457,295'],
     texts: ['3,250,000', '3,250,000', '2,750,000', '2,750,000', '2,250,000', '2,250,000', '1,500,000', '1,500,000', '1,500,000'] },
 ];

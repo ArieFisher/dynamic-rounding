@@ -119,7 +119,7 @@
       }
     },
     {
-      "description": "a value already round has no rounding error",
+      "description": "a value already round has a rounding error of 0",
       "originals": [
         4200000
       ],
@@ -161,7 +161,7 @@
       }
     },
     {
-      "description": "decimals count every digit after the decimal mark",
+      "description": "digits after the decimal mark count as significant digits",
       "originals": [
         0.25,
         3.14159
@@ -385,7 +385,7 @@
       "expected": -0.5
     },
     {
-      "description": "worked dataset 1000000; 2000000; 3000000: no rounding error to fall",
+      "description": "worked dataset 1000000; 2000000; 3000000: a rounding error at -0.5 of 0 cannot fall",
       "coarse": {
         "roundingError": 0,
         "distinctValues": {
