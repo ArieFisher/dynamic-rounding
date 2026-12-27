@@ -135,7 +135,7 @@ def _magnitude_of(value: float) -> int:
 
 
 def _find_max_magnitude(values: List[Any]) -> Optional[int]:
-    """Find the max magnitude of a list, or None when it holds no nonzero number."""
+    """Find the max magnitude of a list, or None with no finite nonzero number."""
     return max(
         (
             _magnitude_of(value)
@@ -181,7 +181,7 @@ def _round_half_up(value: float) -> int:
 
 def _round_with_offset(value: float, offset: float) -> float:
     """
-    Round a number using the offset model.
+    Round a nonzero number to the step its offset gives.
 
     Integer offsets:
         0  -> the value's own order of magnitude (OoM)
@@ -198,8 +198,6 @@ def _round_with_offset(value: float, offset: float) -> float:
 
     Under the whole-number snap, a result of 10 or more in size is a whole
     number, half up.
-
-    The value is never 0, which has no order of magnitude.
     """
     sign = -1 if value < 0 else 1
     absval = abs(value)
