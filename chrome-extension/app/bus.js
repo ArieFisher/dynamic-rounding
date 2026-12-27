@@ -30,10 +30,7 @@
  * subscriber that attaches after a publish never receives it, so a view that
  * opens or reconnects reads the current value from the application model.
  *
- * All three contexts load this file. In the content script it loads after the
- * core folder and the lib/ packages and before app/model.js, because the
- * application model publishes through the bus. The service worker imports it at the top of
- * background.js, and the sidebar page loads it before sidebar.js.
+ * All three contexts load this file, each before every file that uses it.
  */
 
 const DR_BUS = (function () {
@@ -91,17 +88,13 @@ const DR_BUS = (function () {
     }
   }
 
-  const TOPIC_FIELD = 'topic';
-
   function encodeMessage(topic, payload) {
-    return Object.assign({ [TOPIC_FIELD]: topic }, payload);
+    return Object.assign({ topic }, payload);
   }
 
   function decodeMessage(message) {
-    if (!message || typeof message[TOPIC_FIELD] !== 'string') return null;
-    const payload = Object.assign({}, message);
-    delete payload[TOPIC_FIELD];
-    return { topic: message[TOPIC_FIELD], payload };
+    const { topic, ...payload } = message || {};
+    return typeof topic === 'string' ? { topic, payload } : null;
   }
 
   function subscribe(topic, handler) {
@@ -109,8 +102,7 @@ const DR_BUS = (function () {
     if (!subscribers.has(topic)) subscribers.set(topic, new Set());
     subscribers.get(topic).add(handler);
     return function unsubscribe() {
-      const set = subscribers.get(topic);
-      if (set) set.delete(handler);
+      subscribers.get(topic).delete(handler);
     };
   }
 
@@ -148,7 +140,7 @@ const DR_BUS = (function () {
   const MAX_PUBLISH_DEPTH = 20;
   let publishDepth = 0;
 
-  function withDepthGuard(action, topic, deliver) {
+  function withDepthGuard(action, topic, run) {
     publishDepth++;
     try {
       if (publishDepth > MAX_PUBLISH_DEPTH) {
@@ -157,14 +149,15 @@ const DR_BUS = (function () {
           ' while ' + action + ' "' + topic + '" — likely an unguarded reentrant publish cycle'
         );
       }
-      deliver();
+      return run();
     } finally {
       publishDepth--;
     }
   }
 
-  // One Chrome send. onAnswer, when given, receives the responder's answer, or
-  // undefined when nothing answered or nothing could be sent.
+  // One Chrome call: a send, or the query for the tab in front. onAnswer, when
+  // given, receives the call's answer, or undefined when nothing answered or
+  // nothing could be sent.
   function sendThenAnswer(send, onAnswer) {
     try {
       send((answer) => {
@@ -189,17 +182,12 @@ const DR_BUS = (function () {
     sendThenAnswer((answered) => chrome.runtime.sendMessage(message, answered), onAnswer);
   }
 
-  function hasTabCarrier() {
-    return !!chrome.tabs && typeof chrome.tabs.sendMessage === 'function' &&
-      typeof chrome.tabs.query === 'function';
-  }
-
   // A tab-routed send needs a tab ID. A caller holding one passes it as
-  // opts.tabId: the service worker does, for the right-clicked tab, and the
+  // opts.tabId: the service worker does, for the tab it acts on, and the
   // sidebar does, for its bound tab. Otherwise the bus queries the tab in
   // front of the current window.
   function sendToTab(topic, payload, opts, onAnswer) {
-    if (!hasTabCarrier()) {
+    if (!chrome.tabs) {
       // A context with no chrome.tabs (a content script) cannot reach a tab.
       // A request's callback receives undefined, a case every requester
       // already handles. A one-way publish throws: returning quietly would
@@ -229,6 +217,10 @@ const DR_BUS = (function () {
 
   const CARRIERS = { [ROUTE_EXTENSION_PAGES]: sendToExtensionPages, [ROUTE_TAB]: sendToTab };
 
+  function hasChromeRuntime() {
+    return typeof chrome !== 'undefined' && !!chrome.runtime;
+  }
+
   function publish(topic, payload, opts) {
     assertKnownTopic(topic);
     if (TOPICS[topic].family === REQUEST) {
@@ -238,7 +230,7 @@ const DR_BUS = (function () {
     withDepthGuard('publishing', topic, () => {
       deliverLocally(topic, payload, null);
       const route = TOPICS[topic].route;
-      if (!route || typeof chrome === 'undefined' || !chrome.runtime) return;
+      if (!route || !hasChromeRuntime()) return;
       CARRIERS[route](topic, payload, opts, null);
     });
   }
@@ -275,22 +267,20 @@ const DR_BUS = (function () {
   // The callback receives the responder's answer, or undefined when nothing
   // answered: no tab, no content script on it, or no responder registered in
   // any context the carrier reaches. That absence arrives with no waiting
-  // period. A responder that answers later has no time limit here, so its
-  // requester holds its own longest wait.
+  // period. A responder that answers later has no time limit here, so a
+  // requester that needs one holds its own longest wait.
   function request(topic, payload, callback, opts) {
     assertKnownTopic(topic);
     assertRequestFamily(topic, 'request');
-    if (typeof chrome === 'undefined' || !chrome.runtime) {
+    if (!hasChromeRuntime()) {
       callback(undefined);
     } else {
       CARRIERS[TOPICS[topic].route](topic, payload, opts, callback);
     }
   }
 
-  // The one Chrome message listener in each context. No other file registers
-  // one.
-  if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.onMessage &&
-      typeof chrome.runtime.onMessage.addListener === 'function') {
+  // The one Chrome message listener in each context.
+  if (hasChromeRuntime()) {
     chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       const decoded = decodeMessage(message);
       if (!decoded || !isKnownTopic(decoded.topic)) return;
@@ -307,10 +297,7 @@ const DR_BUS = (function () {
       if (!responder) return;
       // A cycle from one responder to another never passes through publish(),
       // so this guard alone limits it.
-      let answer;
-      withDepthGuard('responding to', topic, () => {
-        answer = responder(payload, { tabId });
-      });
+      const answer = withDepthGuard('responding to', topic, () => responder(payload, { tabId }));
       if (!answer || typeof answer.then !== 'function') {
         sendResponse(answer);
         return;
