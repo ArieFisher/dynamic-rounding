@@ -19,7 +19,7 @@ const os = require('os');
 const path = require('path');
 
 const {
-  decide, act, DASHBOARD_FILLS, elapsedText, clockText, pullOf, halt, activeSprints, sprintIssue, readHalts, checkNewSprint, manualTests, parseRunTitle, mergedSince, readOpen, pass,
+  decide, act, DASHBOARD_FILLS, elapsedText, clockText, pullOf, halt, activeSprints, sprintIssue, readHalts, checkNewSprint, manualTests, parseRunTitle, mergedSince, readOpen, pass, advanceLogs,
   noChangeLine, parseNoChange, readNoChange, postNoChange, planChangeAction, sessionRuns, recentRunTries, planChangeTasks, retroContext, fiveHourReset, usageLimitBody, readUsageLimit, sessionLine, PageFull, CAPS, AGENTS, AGENT_TABLE,
 } = require('./sprint-controller.js');
 const { dependencyGraph } = require('./sprint-plan.js');
@@ -44,7 +44,7 @@ const task = (id, fields = {}) => ({ id, branchPrefix: 'feature', dependsOn: [],
 const T = Date.parse('2026-12-07T14:00:00Z');
 const MINUTE = 60000;
 const merged = (head, fields = {}) => ({ number: 1, head, body: '', labels: [], mergedAt: T + 30 * MINUTE, ...fields });
-const pull = (head, fields = {}) => ({ number: 7, head, created: 5, nodeId: 'N7', draft: false, autoMerge: true, mergeableState: 'blocked', failed: false, ...fields });
+const pull = (head, fields = {}) => ({ number: 7, head, created: 5, nodeId: 'N7', draft: false, autoMerge: true, mergeableState: 'blocked', checking: true, failed: false, ...fields });
 const run = (taskId, mode = 'run', fields = {}) => ({ mode, task: taskId, planVersion: 1, agent: 'claude', active: false, created: 10, started: 0, ended: 0, published: false, ...fields });
 const runs = (n, taskId, mode, fields = {}) => Array.from({ length: n }, () => run(taskId, mode, fields));
 const noChange = (taskId, fields = {}) => ({ task: taskId, planVersion: 1, created: T + 30 * MINUTE, ...fields });
@@ -89,9 +89,40 @@ function stalledHalt() {
   return decide(state(STALLED)).find((a) => a.kind === 'halt');
 }
 
+// Three open pull requests, #1 to #3, newest first, as GitHub lists them. Task
+// d waits on b, and e on d. The arguments hold the fields that differ from a
+// pull request behind main, for #1, #2, and #3.
+function threeOpen(a = {}, b = {}, c = {}, fields = {}) {
+  const behind = (number, head, own) => pull(head, { number, mergeableState: 'behind', ...own });
+  return state({
+    tasks: [task('a'), task('b'), task('c'), task('d', { dependsOn: ['b'] }), task('e', { dependsOn: ['d'] })],
+    open: [behind(3, C1, c), behind(2, B1, b), behind(1, A1, a)],
+    ...fields,
+  });
+}
+const CHECKING = { mergeableState: 'blocked', checking: true };
+
 // Each row: a sprint state and the pass's actions, in order. The sprint
 // dashboard actions have their own cases below.
 const PASS_CASES = [
+  ['three behind main: the one two tasks wait on first, then the oldest', threeOpen(), ['update #2', 'update #1', 'update #3']],
+  ['one waited on by one task, a newer one by a chain of two: the newer first',
+    threeOpen({}, {}, {}, { tasks: [task('a'), task('b'), task('c'), task('d', { dependsOn: ['b'] }), task('e', { dependsOn: ['d'] }), task('f', { dependsOn: ['a'] })] }), ['update #2', 'update #1', 'update #3']],
+  ['one waited on only by a done task: no place before an older one',
+    threeOpen({}, {}, {}, { tasks: [task('a'), task('b'), task('c'), task('d', { dependsOn: ['b'] })], merged: [merged('feature/s-d-v1')] }), ['update #1', 'update #2', 'update #3']],
+  ['one able to merge, a more waited on one behind main: the merge first', threeOpen({ mergeableState: 'clean', checking: false, autoMerge: false }), ['merge #1', 'update #2', 'update #3']],
+  ['one with checks running, two behind main: nothing', threeOpen(CHECKING), []],
+  ['one with its merge state unknown and checks running, two behind main: nothing', threeOpen({ mergeableState: 'unknown' }), []],
+  ['one blocked with every check finished, two behind main: both updated, the most waited on first', threeOpen({ ...CHECKING, checking: false }), ['update #2', 'update #3']],
+  ['one draft with checks running, two behind main: both updated, the most waited on first', threeOpen({ ...CHECKING, draft: true }), ['update #2', 'update #3']],
+  ['most waited on is a draft: the others updated', threeOpen({}, { draft: true }), ['update #1', 'update #3']],
+  ['most waited on has an unknown merge state and no check running: the others updated', threeOpen({}, { mergeableState: 'unknown', checking: false }), ['update #1', 'update #3']],
+  ['most waited on failed a check: retry session for it, the others updated', threeOpen({}, { failed: true }), ['dispatch retry b feature/s-b-v1', 'update #1', 'update #3']],
+  ['most waited on conflicts: conflict session for it, the others updated', threeOpen({}, { mergeableState: 'dirty' }), ['dispatch conflict b feature/s-b-v1', 'update #1', 'update #3']],
+  ['most waited on has a session running: the others updated', threeOpen({}, CHECKING, {}, { runs: [run('b', 'retry', { active: true })] }), ['update #1', 'update #3']],
+  ['one with checks running and auto-merge off, two behind main: auto-merge turned on, none updated', threeOpen({ ...CHECKING, autoMerge: false }), ['auto-merge #1']],
+  ['replan pull request and task pull requests behind main: the replan pull request first',
+    threeOpen({}, {}, {}, { planChangeOpen: true, open: [pull(B1, { number: 2, mergeableState: 'behind' }), pull('plan/s-v2', { number: 8, mergeableState: 'behind' })] }), ['update #8', 'update #2']],
   ['one ready task: run dispatched', state(), [`dispatch run a ${A1}`]],
   ['person\'s halt after the reset time: nothing', state({ halt: PERSON_HALT, now: AFTER_RESET }), []],
   ['usage-limit halt before its reset: nothing', state({ halt: usageHalt() }), []],
@@ -1354,27 +1385,27 @@ function workflowInputs(file) {
     ['POST actions/workflows/bump-version.yml/dispatches bump', 'POST issues/9/labels sprint-complete', 'POST actions/workflows/sprint-session.yml/dispatches retro']);
   expectEqual('complete: no issue opened', gh.calls.filter(([m, p]) => m === 'POST' && p === 'issues'), []);
 
+  const actQuietly = async (actGh, issue, actions) => {
+    console.log = () => {};
+    console.error = () => {};
+    const failed = await act(actGh, { slug: 's', issue }, actions);
+    console.log = log;
+    console.error = error;
+    return failed;
+  };
   const rejecting = fakeGitHub();
   rejecting.put = async () => { throw new Error('rejected'); };
-  console.log = () => {};
-  console.error = () => {};
-  const failedCount = await act(rejecting, { slug: 's', issue: 9 }, [
+  const failedCount = await actQuietly(rejecting, 9, [
     { kind: 'update', number: 7 },
     { kind: 'delete-branch', branch: B1 },
   ]);
-  console.log = log;
-  console.error = error;
   const closeFails = fakeGitHub();
   closeFails.patch = async () => { throw new Error('rejected'); };
-  console.log = () => {};
-  console.error = () => {};
-  const closeFailures = await act(closeFails, { slug: 's', issue: 9 }, [
+  const closeFailures = await actQuietly(closeFails, 9, [
     { kind: 'close', number: 7, branch: A1, comment: 'c' },
     { kind: 'dispatch', mode: 'run', task: 'a', agent: 'claude', planVersion: 1, branch: A1 },
     { kind: 'dispatch', mode: 'run', task: 'b', agent: 'opencode', planVersion: 1, branch: B1 },
   ]);
-  console.log = log;
-  console.error = error;
   expectEqual('failed close: the dispatch on its branch skipped, the other dispatch runs',
     [closeFailures, closeFails.calls.filter(([, p]) => p.endsWith('/dispatches')).map(([, , b]) => b.inputs.branch)], [2, [B1]]);
   expectEqual('rejected action: counted, and the next action still runs',
@@ -1396,17 +1427,33 @@ function workflowInputs(file) {
   ];
   const lastPass = fakeGitHub();
   lastPass.patch = async () => { throw new Error('rejected'); };
-  console.log = () => {};
-  console.error = () => {};
-  const lastPassFailures = await act(lastPass, { slug: 's', issue: 9 }, [
+  const lastPassFailures = await actQuietly(lastPass, 9, [
     { kind: 'patch-dashboard', body: 'b', state: 'closed' },
     { kind: 'complete', minor: false, since: 'abc123' },
     { kind: 'dispatch', mode: 'retro', task: '', agent: 'claude', planVersion: 1, branch: 'docs/s-sprint-log' },
   ]);
-  console.log = log;
-  console.error = error;
   expectEqual('failed dashboard close: no sprint-complete label, no bump, and no retrospective session in this pass',
     [lastPassFailures, lastPass.calls.filter(([m]) => m === 'POST').length], [3, 0]);
+
+  // ## One pull request moved in a call
+  // Each row: the actions, the pull requests GitHub rejects a merge or an
+  // update of, the calls accepted, and the count of failed actions.
+  const move = (kind, number) => ({ kind, number });
+  const MOVED_CASES = [
+    ['three updates, the first rejected: the second alone', [move('update', 1), move('update', 2), move('update', 3)], [1], ['PUT pulls/2/update-branch'], 1],
+    ['a merge, then an update: the merge alone', [move('merge', 1), move('update', 2)], [], ['PUT pulls/1/merge'], 0],
+    ['auto-merge turned on, then an update: both', [move('auto-merge', 1), move('update', 2)], [], ['POST graphql', 'PUT pulls/2/update-branch'], 0],
+  ];
+  for (const [name, actions, rejected, expected, failuresExpected] of MOVED_CASES) {
+    const moveGh = fakeGitHub();
+    const put = moveGh.put;
+    moveGh.put = async (p, body) => {
+      if (rejected.some((number) => p.startsWith(`pulls/${number}/`))) throw new Error('rejected');
+      return put(p, body);
+    };
+    const failed = await actQuietly(moveGh, 9, actions);
+    expectEqual(name, [moveGh.calls.map(([m, p]) => `${m} ${p}`), failed], [expected, failuresExpected]);
+  }
 
   for (const [name, labelExists, issue, actions, expected, failuresExpected] of DASHBOARD_ACT_CASES) {
     const dashGh = fakeGitHub({ issues: { number: 9 } });
@@ -1418,11 +1465,7 @@ function workflowInputs(file) {
       }
       return get(p, body);
     };
-    console.log = () => {};
-    console.error = () => {};
-    const failed = await act(dashGh, { slug: 's', issue }, actions);
-    console.log = log;
-    console.error = error;
+    const failed = await actQuietly(dashGh, issue, actions);
     expectEqual(name, [dashGh.calls.map(([m, p, b]) => {
       if (m === 'POST' && p === 'issues') return `${m} ${p} ${b.title} ${b.labels.join(',')}`;
       if (m === 'POST' && b.labels) return `${m} ${p} ${b.labels.join(',')}`;
@@ -1531,6 +1574,39 @@ function workflowInputs(file) {
   const open = await readOpen(openGh, 's', new Set(['a', 'b']));
   expectEqual('fork pull request on a task branch name: dropped; own task and other pull requests: kept', open.map((p) => p.number), [1, 3]);
   expectEqual('task pull request with a timed-out check: failed', open[0].failed, true);
+
+  // Each row: the check runs on the pull request's commit, and whether the
+  // pull request counts as checking.
+  const CHECKING_CASES = [
+    ['one of two checks unfinished', [{ status: 'completed' }, { status: 'in_progress' }], true],
+    ['every check finished', [{ status: 'completed' }, { status: 'completed' }], false],
+    ['no check yet', [], false],
+  ];
+  // Each row: the merge state each read of the pull request returns in turn,
+  // the state kept, and the count of pauses.
+  const STATE_CASES = [
+    ['known at once: no second read', ['behind'], 'behind', 0],
+    ['unknown twice: read until known', ['unknown', 'unknown', 'behind', 'clean'], 'behind', 2],
+    ['unknown four times: left unknown', ['unknown', 'unknown', 'unknown', 'unknown', 'behind'], 'unknown', 3],
+  ];
+  const readOne = async (states, checkRuns = []) => {
+    let read = 0;
+    const oneGh = fakeGitHub({
+      'pulls?state=open&per_page=100&page=1': [{ number: 1, head: head(A1, 'o/r') }, { number: 3, head: head('docs/other', 'o/r') }],
+      get 'pulls/1'() { return { mergeable_state: states[read++], head: head(A1, 'o/r') }; },
+      [`commits/sha-${A1}/check-runs?per_page=100&page=1`]: { check_runs: checkRuns },
+    });
+    let pauses = 0;
+    const [first] = await readOpen(oneGh, 's', new Set(['a']), async () => { pauses += 1; });
+    return { ...first, pauses };
+  };
+  for (const [name, checkRuns, expected] of CHECKING_CASES) {
+    expectEqual(`checks of an open task pull request, ${name}`, (await readOne(['blocked'], checkRuns)).checking, expected);
+  }
+  for (const [name, states, expected, pauses] of STATE_CASES) {
+    const got = await readOne(states);
+    expectEqual(`merge state of an open task pull request, ${name}`, [got.mergeableState, got.pauses], [expected, pauses]);
+  }
 
   // ## Session runs read with their outcomes
   const runAt = (id, title, status, conclusion, createdAt) => ({
@@ -1696,6 +1772,29 @@ function workflowInputs(file) {
       ['behind main, from a fork: nothing written', BOTH, { ...BEHIND, head: head(LOG, 'outsider/r') }, null, [], 0],
       ['behind main, on another branch: nothing written', BOTH, { ...BEHIND, head: head('docs/other', 'o/r') }, null, [], 0],
     ];
+    // Each row: the merge states GitHub returns for each open sprint log pull
+    // request in turn, the status of the check on each one's commit, the calls
+    // written, and the count of pauses. Pull request #1 is the oldest, and
+    // GitHub lists it last.
+    const LOG_ORDER_CASES = [
+      ['two behind main: the oldest updated alone', [['behind'], ['behind']], ['completed', 'completed'], [UPDATE], 0],
+      ['one with its check running, a newer one behind main: nothing', [['blocked'], ['behind']], ['in_progress', 'completed'], [], 0],
+      ['merge state unknown, then behind main: updated in the same pass', [['unknown', 'behind']], ['completed'], [UPDATE], 1],
+      ['merge state unknown on every read: nothing', [['unknown', 'unknown', 'unknown', 'unknown', 'behind']], ['completed'], [], 3],
+    ];
+    for (const [name, states, checks, writes, expectedPauses] of LOG_ORDER_CASES) {
+      const logs = states.map((_, i) => ({ number: i + 1, user: { login: 'sprints[bot]' }, draft: false, auto_merge: {}, head: head(`docs/s${i + 1}-sprint-log`, 'o/r') }));
+      const pages = { 'pulls?state=open&per_page=100&page=1': [...logs].reverse() };
+      logs.forEach((log, i) => {
+        let read = 0;
+        Object.defineProperty(pages, `pulls/${log.number}`, { get: () => ({ ...log, mergeable_state: states[i][read++] }) });
+        pages[`commits/${log.head.sha}/check-runs?per_page=100&page=1`] = { check_runs: [{ status: checks[i], conclusion: null }] };
+      });
+      const logGh = fakeGitHub(pages);
+      let pauses = 0;
+      const code = await advanceLogs(logGh, 'sprints', async () => { pauses += 1; });
+      expectEqual(`sprint log pull requests, ${name}`, [logGh.calls.filter(([m]) => m !== 'GET').map(([m, p]) => `${m} ${p}`), pauses, code], [writes, expectedPauses, 0]);
+    }
     git('checkout', '-q', 'plan-pull');
     for (const [name, completed, { conclusion = 'success', ...fields }, rejected, writes, code] of LOG_CASES) {
       const logPull = { number: 1, node_id: 'N1', user: { login: 'sprints[bot]' }, draft: false, auto_merge: {}, mergeable_state: 'blocked', head: head(LOG, 'o/r'), ...fields };

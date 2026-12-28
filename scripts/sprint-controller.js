@@ -105,8 +105,8 @@
  * agent table's planning row, that writes the sprint's log into its
  * sprint.md. Its run counts as no try and no replan. Its pull request opens
  * once no pass reads its sprint, so every pass, with or without an active
- * sprint, moves each open sprint log pull request with no failed check toward
- * its merge.
+ * sprint, moves the open sprint log pull requests with no failed check toward
+ * their merge, in the order advanceInOrder() gives.
  *
  * Usage, from a checkout of main with full history, with GH_TOKEN and
  * GITHUB_REPOSITORY set:
@@ -517,6 +517,31 @@ function advance(pull) {
   return [];
 }
 
+// How many unfinished tasks wait on the task, directly or through others.
+function waitingOn(tasks, done, id) {
+  const reached = new Set([id]);
+  // The loop also visits each id added while it runs.
+  for (const from of reached) {
+    for (const t of tasks) if (t.dependsOn.includes(from)) reached.add(t.id);
+  }
+  return [...reached].filter((other) => other !== id && !done.has(other)).length;
+}
+
+// The actions that move the pull requests with nothing wrong toward their
+// merge, in the order act() tries them: the ones behind main last, then
+// the most waited on first, then the oldest first. None is updated while the
+// checks run on one that is not behind, because it merges next. Only running
+// checks hold the updates back, since checks end: a pull request that waits on
+// anything else could hold them forever.
+function advanceInOrder(waiting) {
+  const behind = (pull) => pull.mergeableState === 'behind';
+  const hold = waiting.some(({ pull }) => !behind(pull) && !pull.draft && pull.checking);
+  return waiting
+    .filter(({ pull }) => !(hold && behind(pull)))
+    .sort((a, b) => behind(a.pull) - behind(b.pull) || b.tasks - a.tasks || a.pull.number - b.pull.number)
+    .flatMap(({ pull }) => advance(pull));
+}
+
 // A halted pass ends no halt but a usage-limit halt past its reset. The
 // header comment holds when a pass writes the sprint dashboard. The sprint
 // ends when every task is done.
@@ -672,13 +697,16 @@ function planPass(s, caps, d, actions) {
   const replanMerged = s.merged.some((p) => p.head === replanBranch);
   const replanRunning = s.runs.some((r) => r.active && r.mode === 'replan');
   let replanOpen = false;
+  // The pull requests with nothing wrong, each with the count of tasks that
+  // wait on it. Every task waits on a replan.
+  const waiting = [];
   for (const pull of s.open.filter((p) => plan.readReplanBranch(p.head, s.slug) !== null)) {
     if (pull.head !== replanBranch) close(pull, `Built from an older sprint plan version than ${s.planVersion}.`);
     else if (replanRunning || replanMerged) continue;
     else if (pull.failed || pull.mergeableState === 'dirty') closeFailed(pull, 'A check failed or the replan conflicts with main, so a new replan runs.');
     else {
       replanOpen = true;
-      actions.push(...advance(pull));
+      waiting.push({ pull, tasks: s.tasks.length });
     }
   }
   if (replanPending && !replanRunning && !replanOpen && !replanMerged) {
@@ -723,9 +751,10 @@ function planPass(s, caps, d, actions) {
         planChange(task, `A check on the pull request of task ${task.id} failed again after a retry session. Its pull request was #${pull.number}.`);
       }
     } else {
-      actions.push(...advance(pull));
+      waiting.push({ pull, tasks: waitingOn(s.tasks, done, task.id) });
     }
   }
+  actions.push(...advanceInOrder(waiting));
 
   // 3. Dead branches, then ready tasks. A dispatch of a task whose branch
   // still exists replaces the branch, so the order is for tidiness only.
@@ -942,7 +971,8 @@ async function mergedSince(gh, since) {
 
 const listOpen = async (gh) => (await readPages(gh, 'pulls?state=open', 'open pull requests')).filter((p) => ownHead(gh, p));
 
-// One open pull request, with its merge state and whether a check failed.
+// One open pull request, with its merge state, whether a check still runs,
+// and whether one failed.
 async function readPull(gh, number) {
   const detail = await gh.get(`pulls/${number}`);
   const checks = await readPages(gh, `commits/${detail.head.sha}/check-runs`, 'check runs on one commit', 'check_runs');
@@ -954,11 +984,31 @@ async function readPull(gh, number) {
     draft: detail.draft,
     autoMerge: Boolean(detail.auto_merge),
     mergeableState: detail.mergeable_state,
+    checking: checks.some((c) => c.status !== 'completed'),
     failed: checks.some((c) => ['failure', 'timed_out'].includes(c.conclusion)),
   };
 }
 
-async function readOpen(gh, slug, ids) {
+// GitHub works out a merge state in the background, after the first read that
+// needs it, and its documentation says to read again. The pauses total 6
+// seconds at most for the sprint's pull requests and 6 for the sprint log ones
+// (estimate of what GitHub needs), and each adds one request for each unknown
+// pull request. One still unknown waits for the next pass.
+const STATE_REREADS = 3;
+const STATE_PAUSE_MS = 2000;
+const statePause = () => new Promise((resolve) => { setTimeout(resolve, STATE_PAUSE_MS); });
+
+async function rereadUnknown(gh, pulls, pause) {
+  for (let i = 0; i < STATE_REREADS; i += 1) {
+    const unknown = pulls.filter((p) => p.mergeableState === 'unknown');
+    if (!unknown.length) break;
+    await pause();
+    await Promise.all(unknown.map(async (p) => { p.mergeableState = (await gh.get(`pulls/${p.number}`)).mergeable_state; }));
+  }
+  return pulls;
+}
+
+async function readOpen(gh, slug, ids, pause = statePause) {
   const open = [];
   for (const p of await listOpen(gh)) {
     const head = p.head.ref;
@@ -968,7 +1018,7 @@ async function readOpen(gh, slug, ids) {
     }
     open.push(await readPull(gh, p.number));
   }
-  return open;
+  return rereadUnknown(gh, open, pause);
 }
 
 // The no-change results on the plan's pull request.
@@ -1099,12 +1149,19 @@ async function readState(gh, slug, files, appSlug) {
 // adds the label, and starts the session. The pass still exits 2, so the
 // failed run shows in the Actions tab. s.issue holds the sprint dashboard's
 // number, or null until an action opens it.
+// main accepts only an up-to-date branch, so a merge puts every other open
+// pull request behind, and an update to a second one is wasted. After one
+// merge or update GitHub accepts, this call skips the rest. A rejected one
+// does not count, so it never holds the others back.
 async function act(gh, s, actions) {
   let failed = 0;
+  let moved = false;
   const blocked = new Set();
   const sprintEnd = (a) => a.kind === 'complete' || a.kind.endsWith('-dashboard') || a.mode === 'retro';
   const targets = (a) => [a.branch, a.number && `#${a.number}`, sprintEnd(a) && 'sprint end'].filter(Boolean);
   for (const a of actions) {
+    const moves = ['merge', 'update'].includes(a.kind);
+    if (moves && moved) continue;
     console.log(JSON.stringify(a));
     if (targets(a).some((t) => blocked.has(t))) {
       failed += 1;
@@ -1113,6 +1170,7 @@ async function act(gh, s, actions) {
     }
     try {
       await actOne(gh, s, a);
+      if (moves) moved = true;
     } catch (err) {
       failed += 1;
       targets(a).forEach((t) => blocked.add(t));
@@ -1192,15 +1250,16 @@ async function pass(gh, appSlug) {
 }
 
 // Only a sprint log pull request the sprint App opened counts: a person can
-// give a branch the same form of name.
-async function advanceLogs(gh, appSlug) {
-  const actions = [];
+// give a branch the same form of name. No task waits on a sprint log.
+async function advanceLogs(gh, appSlug, pause = statePause) {
+  const logs = [];
   for (const p of await listOpen(gh)) {
     if (!plan.isRetroBranch(p.head.ref) || !byApp(p.user, appSlug)) continue;
     const pull = await readPull(gh, p.number);
-    if (!pull.failed) actions.push(...advance(pull));
+    if (!pull.failed) logs.push(pull);
   }
-  return actExit(gh, {}, actions);
+  const waiting = (await rereadUnknown(gh, logs, pause)).map((pull) => ({ pull, tasks: 0 }));
+  return actExit(gh, {}, advanceInOrder(waiting));
 }
 
 async function sprintPass(gh, active, appSlug) {
@@ -1311,7 +1370,7 @@ async function main(argv) {
 
 // Above the entry point: a run of this script has sprint-plan.js read the
 // agents of the agent table from this file.
-module.exports = { decide, act, DASHBOARD_FILLS, elapsedText, clockText, capText, readSessionStats, mainModel, agentRow, agentsFor, TURN_CAP, EFFORTS, pullOf, halt, activeSprints, sprintIssue, readHalts, checkNewSprint, manualTests, parseRunTitle, mergedSince, readOpen, pass, noChangeLine, parseNoChange, readNoChange, postNoChange, planChangeAction, sessionRuns, recentRunTries, planChangeTasks, fiveHourReset, usageLimitBody, readUsageLimit, sessionLine, retroContext, PageFull, CAPS, AGENTS, AGENT_TABLE };
+module.exports = { decide, act, DASHBOARD_FILLS, elapsedText, clockText, capText, readSessionStats, mainModel, agentRow, agentsFor, TURN_CAP, EFFORTS, pullOf, halt, activeSprints, sprintIssue, readHalts, checkNewSprint, manualTests, parseRunTitle, mergedSince, readOpen, pass, advanceLogs, noChangeLine, parseNoChange, readNoChange, postNoChange, planChangeAction, sessionRuns, recentRunTries, planChangeTasks, fiveHourReset, usageLimitBody, readUsageLimit, sessionLine, retroContext, PageFull, CAPS, AGENTS, AGENT_TABLE };
 
 if (require.main === module) {
   main(process.argv.slice(2)).then((code) => {

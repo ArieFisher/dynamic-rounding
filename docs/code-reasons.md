@@ -956,8 +956,8 @@ starts the retrospective session: a sprint session in retro mode, on the
 agent table's planning row, that writes the sprint's log into its
 sprint.md. Its run counts as no try and no replan. Its pull request opens
 once no pass reads its sprint, so every pass, with or without an active
-sprint, moves each open sprint log pull request with no failed check toward
-its merge.
+sprint, moves the open sprint log pull requests with no failed check toward
+their merge, in the order advanceInOrder() gives.
 
 Usage, from a checkout of main with full history, with GH_TOKEN and
 GITHUB_REPOSITORY set:
