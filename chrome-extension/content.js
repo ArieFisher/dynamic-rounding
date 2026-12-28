@@ -377,7 +377,7 @@ function dropPendingTable(chainRoot) {
 // same table on a match, the fresh registration on a mismatch, or null when
 // the nomination step selects no element. An action on a table the page
 // refilled therefore lands on the fresh registration, never on an entry whose
-// originals belong to cells no longer on the screen.
+// shape fingerprint describes the old columns.
 //
 // The fresh registration takes over the table settings, with the range
 // expression blank; docs/design.md ("A table whose shape changes keeps its
@@ -417,14 +417,19 @@ function revalidateTableShape(table, opts = {}) {
     ? Object.assign(DR_MODEL.getTableSettings(table), { rangeExpr: '' }) : null;
   const originals = DR_MODEL.getTableOriginals(table);
   restoreAndDiscardTable(table);
-  for (const el of table.querySelectorAll('*')) originals.delete(el);
 
   // The nomination step reads the root's own nest alone. A table inside one
   // of its cells is a nest of its own, and registers through the load-time
   // scan or the added-node pass. Both passed over the inner tables of a
   // stacked table, so the scan runs again for them.
   const fresh = nominateTable(table, DETECT_OPTS).selected;
-  if (fresh) registerDataTable(fresh, originals);
+  if (fresh) {
+    // The restore drops the records of marked cells alone, so this walk drops
+    // the rest. It has no cap, because a record past one would reach the fresh
+    // entry.
+    for (const el of table.querySelectorAll('*')) originals.delete(el);
+    registerDataTable(fresh, originals);
+  }
   const tablesBeforeScan = DR_MODEL.getRegisteredTables().length;
   if (recorded.isStacked) scanAndRegisterTables(table);
 

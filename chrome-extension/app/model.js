@@ -151,8 +151,8 @@ const DR_MODEL = (function () {
     return Array.from(tableRegistry.keys());
   }
 
-  // The entry's whole map of records, for the shape check alone, which passes
-  // it to registerTable. Undefined for a table with no entry.
+  // The entry's whole map of records, for the shape check alone, which hands it
+  // to the fresh registration.
   function getTableOriginals(table) {
     return tableRegistry.get(table)?.originals;
   }

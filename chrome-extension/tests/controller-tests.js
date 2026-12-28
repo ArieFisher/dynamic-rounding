@@ -2771,9 +2771,9 @@ const COLUMN_CHANGE_SETTINGS = Object.assign({}, DR_DEFAULTS, {
   dateGranularity: 'decade', timeGranularity: 'minute', offsetTop: -1, offsetOther: 0,
 });
 
-function eachColumnChange(settings, run) {
+function eachColumnChange(settings, run, rows = COLUMN_CHANGE_ROWS) {
   eachRewriteKind(RW_KINDS, (kind, page, build) => {
-    const drawn = build(COLUMN_CHANGE_ROWS, { header: ['Region', 'Q1', 'Q2'] });
+    const drawn = build(rows, { header: ['Region', 'Q1', 'Q2'] });
     const other = build(COLUMN_CHANGE_ROWS, { header: ['Region', 'Q1', 'Q2'] });
     const savedActive = DR_MODEL.getActiveTable();
     const changeColumns = () => {
@@ -2883,10 +2883,9 @@ function eachColumnChange(settings, run) {
 const RETURNING_COLUMN_ROWS = [['North', '1,234', '98,765'], ['South', '2,468', '87,654']];
 
 function eachReturningColumn(run) {
-  eachRewriteKind(RW_KINDS, (kind, page, build) => {
-    const drawn = build(RETURNING_COLUMN_ROWS, { header: ['Region', 'Q1', 'Q2'] });
-    const headerRow = kind === 'native' ? drawn.table.rows[0] : drawn.table.children[0];
-    const rowEls = [headerRow, drawn.cell(0, 0).parentNode, drawn.cell(1, 0).parentNode];
+  const settings = Object.assign({}, COLUMN_CHANGE_SETTINGS, { enabled: true });
+  eachColumnChange(settings, ({ kind, page, drawn }) => {
+    const rowEls = drawn.table.querySelectorAll('tr, [role="row"]');
     const takeOut = () => rowEls.map((rowEl) => {
       const cell = rowEl.children[2];
       rwSetChildren(rowEl, rowEl.children.slice(0, 2));
@@ -2896,18 +2895,8 @@ function eachReturningColumn(run) {
     });
     const putBack = (cells) => rowEls.forEach((rowEl, r) => rwSetChildren(rowEl, rowEl.children.concat([cells[r]])));
     const press = () => DR_BUS.publish('intent:toggleTable', { table: drawn.table });
-    const savedActive = DR_MODEL.getActiveTable();
-    try {
-      withTablePillboxDocumentMock(() => {
-        registerDataTable(drawn.table);
-        DR_MODEL.setActiveTable(drawn.table);
-        writeTableSettings(drawn.table, Object.assign({}, COLUMN_CHANGE_SETTINGS, { enabled: true }), 'page');
-        run({ kind, page, drawn, takeOut, putBack, press });
-      });
-    } finally {
-      DR_MODEL.setActiveTable(savedActive);
-    }
-  });
+    run({ kind, page, drawn, takeOut, putBack, press });
+  }, RETURNING_COLUMN_ROWS);
 }
 
 (function returningColumn_roundsFromItsOriginalsAndTurnsOffToThePagesText() {
