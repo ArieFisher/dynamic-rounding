@@ -47,7 +47,7 @@ The markdown table in the plugin test prompt below holds a currency amount, a br
 - A path written outside a link and outside a code span rounds its numbers unless it starts with a host name: the transcript shows docs/sprint-12/plan.md as docs/sprint-10/plan.md.
 - Digits that touch an underscore stay as written, and the plugin does not read underscores as emphasis marks, so the number in `_Total 12,345_` stays as written. The number in `*Total 12,345*` rounds.
 - A labeled block with uneven rows stays as written, and so does one with no closing fence. A reply that is still arriving therefore shows a labeled block as written until its closing fence arrives.
-- A labeled block whose opening fence shares its line with a list marker ("- ") or a block quote mark ("> ") stays as written. One indented under a list item simplifies. After a code block that opens on a list marker line, a later table or labeled block can stay as written too.
+- A labeled block whose opening fence shares its line with a block quote mark ("> ") stays as written.
 - Whole numbers written as digits alone, one to a line in a quoted field, stay as written.
 - In TSV, a space between the tab and an opening quote makes the quote a plain character, so a tab inside the quotes divides fields, and a number alone in the quotes stays as written.
 - The plugin counts a tab width of 8 and one column for each character. On a surface that draws tabs at another width, beside a character drawn two columns wide, or after a quoted field that holds a line break in an indented block, a TSV column can move.

@@ -7,6 +7,10 @@
 import { readDelimitedText } from './library.js';
 
 const FENCE = /^(\s*)(`{3,}|~{3,})/;
+// The list markers at the start of a line, with the indentation before them.
+// Markdown reads five or more spaces after a marker as the indentation of code,
+// and a number of 10 or more digits as no marker.
+const LIST_MARKERS = /^\s*(?:(?:[-+*]|\d{1,9}[.)]) {1,4})+(?=\S)/;
 const BACKTICK_RUN = /`+/g;
 // The indentation, in columns, at which markdown reads a line as code.
 const CODE_INDENT = 4;
@@ -53,9 +57,10 @@ function fenceParts(line) {
 
 // A backtick fence with another backtick later on its line opens no block. The
 // indentation has no limit here, because a fence inside a list item sits as
-// deep as the item's text.
+// deep as the item's text. A list marker before the fence counts as spaces,
+// because markdown draws the block's lines without the marker's width.
 function openingFence(line) {
-  const parts = fenceParts(line);
+  const parts = fenceParts(line.replace(LIST_MARKERS, (markers) => markers.replace(/\S/g, ' ')));
   if (parts === null) return null;
   return parts.fence[0] === '`' && parts.rest.includes('`') ? null : parts;
 }
