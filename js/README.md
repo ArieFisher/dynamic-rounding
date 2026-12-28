@@ -124,7 +124,7 @@ Offset is an order-of-magnitude adjustment. Negative = finer precision, positive
 
 **Fixed settings:** Numbers inside text, currency, and percent round. Dates, month-days, and times stay as written, and a number beside one in the same text still rounds. The first row and the first column round, so the whole dataset rounds. No formula parameter changes these.
 
-**Dataset mode:** The max magnitude spans every number in the range: each number cell, and each number read inside a text cell.
+**Dataset mode:** The max magnitude spans every number in the dataset: each number cell, and each number read inside a text cell.
 
 **Commas:** A comma groups thousands only in the group shape: a first group of one to three digits, then groups of exactly three, all before the decimal dot. `"1,234"` and `"1,234.56"` read as numbers. Any other comma leaves that run unread, so `"987,5"` and `"1,234,56"` pass through unchanged. The dot is the only decimal mark.
 

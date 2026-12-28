@@ -3,9 +3,9 @@
  * Sheets suite piece: the Sheets input step, the classification ladder, and
  * the result kind in ROUND_DYNAMIC.
  *
- * js/tests.js loads this piece and passes its harness. Every case runs the
- * built file under both values of the result kind: the piece reads the
- * built file's text, writes the RESULT_KIND line with each value in memory,
+ * js/tests.js loads this piece and passes its test helpers. Every case
+ * runs the built file under both values of the result kind: the piece reads
+ * the built file's text, writes the RESULT_KIND line with each value in memory,
  * and runs each copy in its own context. The committed sources never change.
  */
 
@@ -41,7 +41,7 @@ module.exports = function runSheetsLadder(h) {
     const kinds = Object.fromEntries(RESULT_KINDS.map((kind) => [kind, loadResultKind(kind)]));
 
     // Runs one single-mode case and its one-cell dataset twin under one
-    // result kind. A one-cell range at the same offsets returns the same
+    // result kind. A one-cell dataset at the same offsets returns the same
     // result as the single value.
     function bothModes(kind, label, input, expected) {
         const RD = kinds[kind].ROUND_DYNAMIC;
@@ -83,19 +83,19 @@ module.exports = function runSheetsLadder(h) {
             kinds[kind].ROUND_DYNAMIC([['4.91tn', 'CAD45.67m', 'DT1234']]), [['5tn', 'CAD45m', 'DT1234']]);
     }
 
-    // A range that mixes the cell kinds: each cell follows its own rule.
-    testArrayExact('[text] dataset mode: a pure cell, words, and a bracketed number in one range',
+    // A dataset that mixes the cell kinds: each cell follows its own rule.
+    testArrayExact('[text] dataset mode: a pure cell, words, and a bracketed number in one dataset',
         kinds.text.ROUND_DYNAMIC([['$1,011', 'about 1,234 users', '(1,234)']]),
         [['$1,000', 'about 1,000 users', '(1,000)']]);
-    testArrayExact('[number] dataset mode: a pure cell, words, and a bracketed number in one range',
+    testArrayExact('[number] dataset mode: a pure cell, words, and a bracketed number in one dataset',
         kinds.number.ROUND_DYNAMIC([['$1,011', 'about 1,234 users', '(1,234)']]),
         [[1000, 'about 1,000 users', -1000]]);
 
     // A number cell and a text cell holding the same one number round to the
     // same value: a number under 'number', and the number's text under 'text'.
-    testArrayExact('[number] dataset mode: the number 1234 and the text "1,234" in one range both return 1000',
+    testArrayExact('[number] dataset mode: the number 1234 and the text "1,234" in one dataset both return 1000',
         kinds.number.ROUND_DYNAMIC([[1234, '1,234']]), [[1000, 1000]]);
-    testArrayExact('[text] dataset mode: the number 1234 and the text "1,234" in one range return 1000 and "1,000"',
+    testArrayExact('[text] dataset mode: the number 1234 and the text "1,234" in one dataset return 1000 and "1,000"',
         kinds.text.ROUND_DYNAMIC([[1234, '1,234']]), [[1000, '1,000']]);
 
     // --- values that are not text -----------------------------
@@ -115,7 +115,7 @@ module.exports = function runSheetsLadder(h) {
         bothModes(kind, 'the boolean true returns unchanged', true, true);
         bothModes(kind, 'the boolean false returns unchanged', false, false);
         bothModes(kind, 'an empty cell returns an empty cell', '', '');
-        testArrayExact(`[${kind}] dataset mode: a number, a date, booleans, and empty cells in one range`,
+        testArrayExact(`[${kind}] dataset mode: a number, a date, booleans, and empty cells in one dataset`,
             RD([[1234, date, true, false, '']]), [[1000, date, true, false, '']]);
     }
 
@@ -142,19 +142,19 @@ module.exports = function runSheetsLadder(h) {
         ['a bare year typed as text', '2020'],
         ['a bare year on each of two lines', '2024\n2025'],
         ['a bare year with a footnote marker on each of two lines', '2024*\n2025*'],
-        ['a code with a leading zero', '0012345678'],
+        ['a digit run with a leading zero', '0012345678'],
         ['digit groups split by whitespace with a final period', '416 555 1234.'],
     ];
     for (const [label, input] of unchanged) everyKind(`${label} "${input}" stays`, input, input);
     bothModes('text', 'a pure cell "45%." keeps its sign and period', '45%.', '45%.');
-    bothModes('text', 'a pure cell "1,234 kr." keeps its code and period', '1,234 kr.', '1,000 kr.');
+    bothModes('text', 'a pure cell "1,234 kr." keeps its currency sign and period', '1,234 kr.', '1,000 kr.');
     everyKind('a year inside text "Q3 2020" rounds', 'Q3 2020', 'Q3 2,000');
     everyKind('inside text, a phone number keeps its digits and the other number rounds',
         'Call 416-555-1234 about 1,613,245 units', 'Call 416-555-1234 about 1,500,000 units');
-    everyKind('inside text, a code with a leading zero keeps its digits and the other number rounds',
+    everyKind('inside text, a digit run with a leading zero keeps its digits and the other number rounds',
         'Account 00012345 holds 1,613,245', 'Account 00012345 holds 1,500,000');
     for (const kind of RESULT_KINDS) {
-        testArrayExact(`[${kind}] dataset mode: identifier shapes and date and time text in one range stay`,
+        testArrayExact(`[${kind}] dataset mode: identifier shapes and date and time text in one dataset stay`,
             kinds[kind].ROUND_DYNAMIC([['416-555-1234', '2024-01-15', '9:30', '2020', 'Q3 2020']]),
             [['416-555-1234', '2024-01-15', '9:30', '2020', 'Q3 2,000']]);
     }
@@ -188,8 +188,8 @@ module.exports = function runSheetsLadder(h) {
     testArrayExact('[number] max magnitude: a larger bracketed number puts a plain number outside the top band',
         kinds.number.ROUND_DYNAMIC([[1600, '(98,765)']], -0.5, 0, 1), [[2000, -100000]]);
 
-    // The first row and the first column round: every cell of this range is
-    // text in the first row or the first column except 9,876.
+    // The first row and the first column round: every cell of this dataset
+    // is text in the first row or the first column except 9,876.
     const firstRowAndColumn = [['$1,234', 'about 5,678 users'], ['4,321 units', 9876]];
     testArrayExact('[text] dataset mode: the first row and the first column round',
         kinds.text.ROUND_DYNAMIC(firstRowAndColumn), [['$1,000', 'about 5,500 users'], ['4,500 units', 10000]]);

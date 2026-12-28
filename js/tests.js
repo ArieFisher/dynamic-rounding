@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Arie Fisher | SPDX-License-Identifier: MIT
 /**
- * Test suite for ROUND_DYNAMIC v0.2.x
+ * Test suite for ROUND_DYNAMIC
  * Run: node tests.js
  */
 
