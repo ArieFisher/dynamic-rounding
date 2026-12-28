@@ -1811,9 +1811,9 @@ function isAmbiguousDateClassification(classification) {
 
 // The format hint for a column's ambiguous dates (e.g. "03/04/2020"), from
 // each date's n1 and n2: a number above 12 cannot be a month.
-function pickDateFormatHint(ambiguousList) {
-  const hasDayFirst = ambiguousList.some(({ n1 }) => n1 > 12);
-  const hasMonthFirst = ambiguousList.some(({ n2 }) => n2 > 12);
+function pickDateFormatHint(ambiguousDates) {
+  const hasDayFirst = ambiguousDates.some(({ n1 }) => n1 > 12);
+  const hasMonthFirst = ambiguousDates.some(({ n2 }) => n2 > 12);
   if (hasDayFirst && hasMonthFirst) return 'mixed';
   if (hasDayFirst) return 'day-first';
   if (hasMonthFirst) return 'month-first';
@@ -1880,9 +1880,10 @@ function roundStretch(text, stretch, stretchText, maxMag, settings) {
 function classifiedCellPatches(classifiedCell, maxMag, settings) {
   const { text, classification } = classifiedCell;
   return classification.stretches.flatMap((stretch) => {
-    const numStr = text.slice(stretch.start, stretch.end);
-    const newNum = roundStretch(text, stretch, numStr, maxMag, settings);
-    return newNum === null || newNum === numStr ? [] : [{ index: stretch.start, numStr, newNum }];
+    const stretchText = text.slice(stretch.start, stretch.end);
+    const newText = roundStretch(text, stretch, stretchText, maxMag, settings);
+    return newText === null || newText === stretchText
+      ? [] : [{ index: stretch.start, numStr: stretchText, newNum: newText }];
   });
 }
 
@@ -1908,9 +1909,8 @@ function tablePatches(classifiedCells, settings, passedMaxMag) {
 }
 
 // Apply patches to a text, last patch first, so the positions of the earlier
-// patches stay valid. A caller with no page writes through it, and
-// fitDelimitedPatches measures a field's new text with it. The extension
-// writes through the patch writer, one text piece at a time.
+// patches stay valid. The extension writes to the page through the patch
+// writer instead, one text piece at a time.
 function applyPatches(text, patches) {
   return patches
     .slice()

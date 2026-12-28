@@ -3,13 +3,10 @@
 // magnitude over the dataset, and each cell's patches, run over plain
 // classified cells with no page.
 //
-// The sections that call loadTableStepAlone load the core folder alone, in a
-// fresh context that holds no page, no browser, no registry, and no log
-// buffer, and run the table step there. The column post-pass section calls the
-// suite's own copy of its functions. The later sections run the same cells
-// through the one simplification pass on a native table and compare, check a
-// date across two text pieces on both table kinds, and check where the table
-// step's code lives.
+// Each test that calls loadTableStepAlone runs the table step in a fresh
+// context that holds the core folder alone: no page, no browser, no registry,
+// and no log buffer. Every other test that runs the table step's code calls
+// the suite's own copy.
 
 // The table step's settings for every case below: the offsets differ, so a
 // cell's band shows in its result.
