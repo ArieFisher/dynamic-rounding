@@ -395,14 +395,14 @@ function resolveNumTop(value, fallback) {
 // Copyright (c) 2026 Arie Fisher | SPDX-License-Identifier: MIT
 /**
  * Finding the numbers in a cell's text: the digit run, the unit number, the
- * exclusion, the masked ranges, the bracketed number, the number span of a
- * pure cell, the test for whether a currency sign or currency code, or a
- * percent sign, touches a number's digits, and currency padding. Reads no
- * source.
+ * exclusion, the masked ranges in double quotes, the bracketed number, the
+ * number span of a pure cell, the test for whether a currency sign or
+ * currency code, or a percent sign, touches a number's digits, and currency
+ * padding. Reads no source.
  *
  * Loaded after core/reader.js. The code in this file builds its
- * patterns at load time from that file's currency list, format marks, and
- * group shape.
+ * patterns at load time from that file's currency list, format marks, group
+ * shape, and dash class.
  */
 
 // The most characters before a number that the currency sign or currency code
@@ -458,7 +458,7 @@ const DIGIT_RUN_PATTERN = '(?:' + SPACED_DIGIT_RUN_PATTERN + '|\\d(?:[\\d.,]*\\d
 // positive. A minus sign reads as a sign only at the same clean boundary,
 // e.g. at the start of the text or after whitespace ("down -1,200 units");
 // after a dot or comma ("x,-5"), the digits stay positive. "-?" takes an
-// ASCII hyphen alone, so a hyphen range reads the same as an en-dash range
+// ASCII hyphen alone, so the number after an en dash stays positive too
 // ("₹615.71–623.33 crore").
 const NUMBER_IN_TEXT_PATTERN = '(?<![\\w.,@])-?' + DIGIT_RUN_PATTERN;
 const NUMBER_IN_TEXT_REGEX_GLOBAL = new RegExp(NUMBER_IN_TEXT_PATTERN, 'g');
@@ -472,12 +472,11 @@ const CURRENCY_CODE_TOKEN = '(?<![A-Za-z])(?:' + CURRENCY_CODE_ALTERNATION + ')(
 function anyCaseSource(source) {
   return source.replace(/[A-Za-z]/g, (ch) => '[' + ch.toLowerCase() + ch.toUpperCase() + ']');
 }
-// Each magnitude suffix letter matches either case ("m", "M", "Bn", "TN").
 const MAGNITUDE_SUFFIX_ALTERNATION = MAGNITUDE_SUFFIXES.map(anyCaseSource).join('|');
+const SIGN_GROUP = '(?:' + CURRENCY_SIGN_ALTERNATION + ')';
 // matchUnitNumber adds the two rules a regular expression states badly: a
 // currency code on one side only, and a currency code or a magnitude suffix
 // present.
-const SIGN_GROUP = '(?:' + CURRENCY_SIGN_ALTERNATION + ')';
 const UNIT_NUMBER_RE = new RegExp(
   '^(?<pre>' + SIGN_GROUP + '?(?<codeBefore>' + CURRENCY_CODE_ALTERNATION + ')' +
     SIGN_GROUP + '? ?|' + SIGN_GROUP + ')?' +
@@ -496,7 +495,6 @@ const UNIT_NUMBER_RE = new RegExp(
  * suffix.
  */
 function matchUnitNumber(text) {
-  if (typeof text !== 'string') return null;
   const trimmed = text.trim();
   const m = UNIT_NUMBER_RE.exec(trimmed);
   if (!m) return null;
@@ -516,18 +514,18 @@ function getExclusionReason(rowIndex, columnIndex, options) {
 }
 
 // The {start, end} range of each match of a global regular expression in the
-// text that `accepts` keeps, or, given a group name, of that named group (the
-// regular expression then needs the d flag).
-const matchRanges = (text, re, group, accepts) => (typeof text !== 'string' ? [] : Array.from(text.matchAll(re))
-  .filter((m) => !accepts || accepts(m))
+// text, or of the named group in each match when `group` is given (the
+// regular expression then needs the d flag). `accepts` picks the matches.
+const matchRanges = (text, re, group, accepts = () => true) => Array.from(text.matchAll(re))
+  .filter((m) => accepts(m))
   .map((m) => {
     const [start, end] = group ? m.indices.groups[group] : [m.index, m.index + m[0].length];
     return { start, end };
-  }));
+  });
 
 /**
- * Returns an array of {start, end} ranges for all balanced ASCII double-quoted spans
- * in the given string. Unbalanced quotes produce no range for the unpaired quote.
+ * The {start, end} range of each balanced ASCII double-quoted span in the
+ * text. An unpaired quote gives no range.
  */
 function getQuoteMaskedRanges(text) {
   return matchRanges(text, /"[^"]*"/g);
@@ -564,7 +562,6 @@ const FORMAT_MARKS_ONLY_RE = new RegExp('^' + FORMAT_MARK_ALTERNATION + '*$');
  * read once rather than twice.
  */
 function bracketSignSpan(text, index, numStr) {
-  if (typeof text !== 'string' || typeof numStr !== 'string') return null;
   if (numStr.startsWith('-')) return null;
   BRACKET_OPEN_RE.lastIndex = index;
   const open = BRACKET_OPEN_RE.exec(text);
@@ -585,7 +582,6 @@ function isBracketedNegative(text, index, numStr) {
 }
 
 function extractNumbersInText(text) {
-  if (typeof text !== 'string') return [];
   const matches = [];
   for (const m of text.matchAll(NUMBER_IN_TEXT_REGEX_GLOBAL)) {
     const num = toNumber(m[0]);
@@ -621,11 +617,10 @@ function matchBracketedNumber(text) {
 // plus and minus, the dash class toNumber reads as a minus sign, and the
 // opening bracket of a bracketed number. The trailing run: format marks and
 // the closing bracket, around at most one period, so a sentence's final period
-// stays outside the number span ("45%." keeps its sign). Both are built from
-// the one format-mark list. The identifier reader (identifiers.js) reads the
-// same two runs to test whether an identifier fills its cell, and the
-// redaction function (redact.js) reads the two sign lists for the marks
-// around a range word.
+// stays outside the number span ("45%." keeps its sign). The identifier
+// reader (identifiers.js) reads the same two runs to test whether an
+// identifier fills its cell, and the redaction function (redact.js) reads the
+// two sign lists for the marks around a range word.
 const LEAD_SIGN_ALTERNATION = '[+\\-(]|' + DASH_CLASS;
 const TRAIL_SIGN_ALTERNATION = '\\)';
 const PURE_LEAD_PATTERN = '(?:' + FORMAT_MARK_ALTERNATION + '|' + LEAD_SIGN_ALTERNATION + ')*';
@@ -638,12 +633,11 @@ const PURE_LEAD_RE = new RegExp('^' + PURE_LEAD_PATTERN);
 const PURE_TRAIL_RE = new RegExp(PURE_TRAIL_PATTERN + '$');
 
 /**
- * The number span of a pure cell: its text with the leading run of format
- * marks and sign characters and the trailing run of format marks and closing
- * bracket, around at most one final period, left out. The write-back replaces this span alone, so a minus sign
- * or dash, a bracket, a currency sign and its gap, a percent sign, and a plus
- * stay where the page put them. The span never starts with a minus sign (see
- * formatNumber for why). index counts into `text` as given, untrimmed.
+ * The number span of a pure cell: its text with the leading run and the
+ * trailing run left out. The write-back replaces this span alone, so every
+ * character of the two runs stays where the page put it. The span never
+ * starts with a minus sign (see formatNumber for why). index counts into
+ * `text` as given, untrimmed.
  */
 function pureNumberSpan(text) {
   const index = PURE_LEAD_RE.exec(text)[0].length;
@@ -686,6 +680,8 @@ const CURRENCY_BEFORE_RE = signBeforeDigitsRe(CURRENCY_TOKEN);
 const CURRENCY_AFTER_RE = signAfterDigitsRe(CURRENCY_TOKEN);
 const PERCENT_AFTER_RE = signAfterDigitsRe('%');
 
+const textAfter = (text, match) => text.slice(match.index + match.numStr.length);
+
 /**
  * True when a currency sign or currency code touches the number's digits.
  * `match` is a number in the shape extractNumbersInText returns, positioned in
@@ -699,8 +695,7 @@ function touchesCurrencySign(text, match) {
   const start = Math.max(0, match.index - SIGN_LOOKBACK_CHARS);
   const cut = text.slice(start, match.index);
   const before = start > 0 && /[A-Za-z]/.test(text[start - 1]) ? cut.replace(/^[A-Za-z]+/, '') : cut;
-  const after = text.slice(match.index + match.numStr.length);
-  return CURRENCY_BEFORE_RE.test(before) || CURRENCY_AFTER_RE.test(after);
+  return CURRENCY_BEFORE_RE.test(before) || CURRENCY_AFTER_RE.test(textAfter(text, match));
 }
 
 /**
@@ -711,8 +706,7 @@ function touchesCurrencySign(text, match) {
  */
 function touchesSwitchedOffSign(text, match, options) {
   if (!options.simplifyMixedCurrency && touchesCurrencySign(text, match)) return true;
-  const after = text.slice(match.index + match.numStr.length);
-  return !options.simplifyMixedPercent && PERCENT_AFTER_RE.test(after);
+  return !options.simplifyMixedPercent && PERCENT_AFTER_RE.test(textAfter(text, match));
 }
 
 // A magnitude suffix right after a number's digits, as its own word: "1.2m"
@@ -720,10 +714,9 @@ function touchesSwitchedOffSign(text, match, options) {
 const SUFFIX_FOLLOWS_RE = new RegExp('^' + SUFFIX_TOKEN + '(?![A-Za-z])');
 
 // Off: a currency amount with a magnitude suffix ("$1.2m") takes no currency
-// padding. On, it takes padding too ("$1.20m"). The switch is a constant in
-// the number library, not a setting in the settings contract, because no
-// control sets it and the extension, the Sheets library, and the plugin all
-// read this file.
+// padding. On, it takes padding too ("$1.20m"). A constant here, not a
+// setting in the settings contract, because no control sets it and the
+// extension, the Sheets library, and the plugin all read this file.
 const PAD_SUFFIXED_CURRENCY = false;
 
 /**
@@ -733,7 +726,7 @@ const PAD_SUFFIXED_CURRENCY = false;
  */
 function takesCurrencyPadding(text, match, padsSuffixed = PAD_SUFFIXED_CURRENCY) {
   if (!touchesCurrencySign(text, match)) return false;
-  return padsSuffixed || !SUFFIX_FOLLOWS_RE.test(text.slice(match.index + match.numStr.length));
+  return padsSuffixed || !SUFFIX_FOLLOWS_RE.test(textAfter(text, match));
 }
 
 // ---- chrome-extension/core/dates.js ----

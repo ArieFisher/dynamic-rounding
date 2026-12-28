@@ -147,7 +147,7 @@
     out, '₹600–600 crore');
 })();
 
-// --- A comma that ends a number is punctuation, not a separator ---
+// --- A comma that ends a number is punctuation, not a group mark ---
 // The match string ends in a digit. DIGIT_RUN_PATTERN (numbers-in-text.js)
 // holds the reason.
 eq('extractNumbersInText: comma after a number is left out of the match',
@@ -2069,8 +2069,7 @@ eq('empty cell: "" stays empty', simplifyColumn([''], {}), ['']);
     }
   }
 
-  // Every currency code the list holds is read by both the currency switch
-  // and matchUnitNumber.
+  // The currency switch reads every currency code the list holds.
   for (const { name, code } of CURRENCIES) {
     eq('currencies: the currency code ' + code + ' (' + name + ') holds "450 ' + code + '" with the currency switch off',
       classifyAt('450 ' + code, LADDER_OPTS_CURRENCY_OFF).stretches, []);
