@@ -1447,6 +1447,7 @@ function workflowInputs(file) {
     ['three updates: the first alone', [move('update', 1), move('update', 2), move('update', 3)], [], ['PUT pulls/1/update-branch'], 0],
     ['three updates, the first rejected: the second alone', [move('update', 1), move('update', 2), move('update', 3)], [1], ['PUT pulls/2/update-branch'], 1],
     ['a merge, then an update: the merge alone', [move('merge', 1), move('update', 2)], [], ['PUT pulls/1/merge'], 0],
+    ['auto-merge turned on, then an update: both', [move('auto-merge', 1), move('update', 2)], [], ['POST graphql', 'PUT pulls/2/update-branch'], 0],
     ['a rejected merge, then an update: the update', [move('merge', 1), move('update', 2)], [1], ['PUT pulls/2/update-branch'], 1],
   ];
   for (const [name, actions, rejected, expected, failuresExpected] of MOVED_CASES) {
