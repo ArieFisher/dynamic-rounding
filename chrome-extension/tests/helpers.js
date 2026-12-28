@@ -2865,8 +2865,8 @@ function runPressFixture(setup) {
   let settingsWrites = 0;
   const unsub = DR_BUS.subscribe('state:settingsChanged', () => { settingsWrites++; });
   // A press that carries a range expression ends in a per-range pulse, which
-  // builds overlay elements. The suite's shared document stub has no
-  // createElement; supply one for the length of the press.
+  // builds overlay elements. An element of the suite's shared document stub has
+  // no style; supply full fake elements for the length of the press.
   const origCreateElement = global.document.createElement;
   global.document.createElement = (tag) => makeFakeElement(tag);
   // The first apply injects the highlight style into the document head.
@@ -3387,8 +3387,8 @@ function withRewritePage(fn) {
     walker: global.document.createTreeWalker,
     createElement: global.document.createElement,
   };
-  // No element factory, so the toast view draws nothing for the cap's
-  // warning rows; the shape-change case supplies its own for the table pillbox.
+  // The page model has no createElement; a case that draws an element, such as
+  // a table pillbox, supplies its own.
   delete global.document.createElement;
   const clock = { now: 5000000 };
   const timers = [];
