@@ -12,12 +12,9 @@
 
 // Copyright (c) 2026 Arie Fisher | SPDX-License-Identifier: MIT
 /**
- * DynamicRounding shared rounding helpers: the one JavaScript copy of the
- * rounding arithmetic. docs/design.md "How the code is shared" lists where it loads.
- * Two rules in docs/design.md state what it may hold: "The core and the
- * write-back read no source", under "The parts", and "The plugin library is
- * a built copy", under "How the code is shared". Every symbol is a top-level
- * name in whichever script holds this file.
+ * The rounding of numbers, and the text of a step in the lens preview. Reads
+ * no source. docs/design.md "How the code is shared" holds where this file
+ * loads and why it holds no export line.
  */
 
 // Through floating-point error, absnum / step can be just below a value
@@ -34,13 +31,12 @@ function roundWithOffset(num, offset) {
 
   const sign = num < 0 ? -1 : 1;
   const absnum = Math.abs(num);
-  const current_mag = magnitudeOf(absnum);
   const step = stepForOffset(absnum, offset);
 
   const raw = Math.round(absnum / step + EPSILON) * step;
   // The order of magnitude floor: docs/design.md "A result never falls below
   // the value's own order of magnitude".
-  const floor_oom = Math.pow(10, current_mag);
+  const floor_oom = Math.pow(10, magnitudeOf(absnum));
   let result = Math.max(raw, floor_oom);
 
   // The integer offset floor: docs/design.md "At a fractional offset above 1
@@ -61,8 +57,7 @@ function roundWithOffset(num, offset) {
   return sign * result;
 }
 
-// The top band: the num_top largest orders of magnitude, counting down from
-// max_mag. With no max magnitude, every value sits in the other band.
+// A dataset of zeros has no max magnitude, so its values sit in the other band.
 function inTopBand(mag, max_mag, num_top) {
   return max_mag !== null && (max_mag - mag) < num_top;
 }
@@ -73,7 +68,6 @@ function roundValueSetAware(num, max_mag, offset_top, offset_other, num_top) {
 }
 
 function stepForOffset(num, offset) {
-  if (num === 0) return 0;
   const current_mag = magnitudeOf(num);
   if (Number.isInteger(offset)) {
     return Math.pow(10, current_mag + offset);
@@ -86,10 +80,9 @@ function stepForOffset(num, offset) {
 // preview shows it.
 function formatStep(step) {
   if (!isFinite(step)) return "0";
-  const abs = Math.abs(step);
-  if (abs >= 1e9) return trimNum(step / 1e9) + "B";
-  if (abs >= 1e6) return trimNum(step / 1e6) + "M";
-  if (abs >= 1e3) return trimNum(step / 1e3) + "k";
+  if (step >= 1e9) return trimNum(step / 1e9) + "B";
+  if (step >= 1e6) return trimNum(step / 1e6) + "M";
+  if (step >= 1e3) return trimNum(step / 1e3) + "k";
   return trimNum(step);
 }
 
@@ -101,7 +94,7 @@ function findMaxMagnitude(dataset) {
   let max_mag = null;
   for (const row of dataset) {
     for (const num of row) {
-      if (num !== null && num !== 0 && isFinite(num)) {
+      if (Number.isFinite(num) && num !== 0) {
         const mag = magnitudeOf(num);
         if (max_mag === null || mag > max_mag) {
           max_mag = mag;

@@ -157,7 +157,8 @@
   const realRenderOtherPreview = renderHelpers.renderOtherPreview;
   const realRenderTopPreview = renderHelpers.renderTopPreview;
 
-  // Each row: an order of magnitude and its label, across every suffix.
+  // Each row: an order of magnitude and its label, across every magnitude
+  // suffix.
   const OOM_LABEL_CASES = [
     [9, '1B+'], [8, '100M+'], [7, '10M+'], [6, '1M+'], [5, '100k+'], [4, '10k+'],
     [3, '1k+'], [2, '100+'], [1, '10+'], [0, '1+'], [-1, '0.1+'], [-2, '0.01+'],
