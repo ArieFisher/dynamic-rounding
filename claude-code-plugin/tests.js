@@ -74,6 +74,16 @@ const startsMatchTexts = (text, cells) =>
   }
 })();
 
+(function adapter_readsACellOfManyLinkOpeningsQuickly() {
+  const cellText = '[]('.repeat(40000);
+  const text = lines('| a | b |', '| --- | --- |', `| x | ${cellText} |`);
+  const started = Date.now();
+  eq('adapter: a cell of 40,000 link openings holds no markup range',
+    listTables(text)[0][3].markupRanges, []);
+  eq('adapter: a cell of 40,000 link openings is read in under one second',
+    Date.now() - started < 1000, true);
+})();
+
 (function adapter_presentsBrTagsAsLineBreaks() {
   const cellOf = (cellText) => listTables(lines('| a | b |', '| --- | --- |', `| x |${cellText}|`))[0][3];
   for (const [name, cellText, expectedText, expectedPieces] of [
@@ -398,6 +408,40 @@ const startsMatchTexts = (text, cells) =>
   const crlf = crlfLines('| a | b |', '| --- | --- |', '| x | [12,345][ref] |', '[ref]: x', 'After.');
   eq('text table step: a definition line that ends in a carriage return defines its label',
     simplify(crlf).split('\r\n')[2], '| x | [12,345][ref] |');
+})();
+
+(function step_readsLinkTargetsWithParenthesesAsMarkdownDrawsThem() {
+  for (const [name, cellText, expected] of [
+    ['a link target with balanced parentheses keeps the link\'s digits',
+      '[12,345](https://x.test/a_(b))', '[12,345](https://x.test/a_(b))'],
+    ['a link target with nested parentheses keeps the link\'s digits',
+      '[12,345](a(b(c(d))))', '[12,345](a(b(c(d))))'],
+    ['a link target with a backslash-escaped parenthesis keeps the link\'s digits',
+      '[12,345](a\\(b)', '[12,345](a\\(b)'],
+    ['a link with balanced parentheses in its target keeps its digits, and the other number rounds',
+      '[12,345](a(b)c) 67,890', '[12,345](a(b)c) 70,000'],
+    ['a link whose target has unbalanced parentheses is no link, so its number rounds',
+      '[12,345](a(b)', '[10,000](a(b)'],
+  ]) {
+    const text = lines('| a | b |', '| --- | --- |', `| x | ${cellText} |`);
+    eq(`text table step: ${name}`, simplify(text).split('\n')[2], `| x | ${expected} |`);
+  }
+})();
+
+(function step_readsABacktickAfterABackslashAsMarkdownDrawsIt() {
+  for (const [name, cellText, expected] of [
+    ['a backslash before one backtick makes it literal, so the numbers round',
+      '\\`12,345 67,890', '\\`10,000 70,000'],
+    ['a backslash before two backticks starts the run at the next backtick, so its code span keeps its digits',
+      '\\``12,345` 67,890', '\\``12,345` 70,000'],
+    ['a backslash before three backticks starts a two-backtick run at the next backtick, so its code span keeps its digits',
+      '\\```12,345`` 67,890', '\\```12,345`` 70,000'],
+  ]) {
+    const text = lines('| a | b |', '| --- | --- |', `| x | ${cellText} |`, '| y | 67,890 |');
+    const written = simplify(text).split('\n');
+    eq(`text table step: ${name}`, written[2], `| x | ${expected} |`);
+    eq(`text table step: ${name}, and the other cells round`, written[3], '| y | 70,000 |');
+  }
 })();
 
 (function step_boundsALinkLabelAt999Characters() {

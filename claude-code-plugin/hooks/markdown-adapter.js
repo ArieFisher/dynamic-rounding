@@ -7,7 +7,6 @@
 import { readDelimitedText } from './library.js';
 
 const FENCE = /^(\s*)(`{3,}|~{3,})/;
-const BACKTICK_RUN = /`+/g;
 // The indentation, in columns, at which markdown reads a line as code.
 const CODE_INDENT = 4;
 // The columns a tab counts for in indentation. Not the tab width, which places
@@ -68,8 +67,8 @@ function isClosingFence(line, opening) {
     && parts.columns - opening.columns < CODE_INDENT;
 }
 
-// A backslash makes the character after it literal, so an escaped backtick
-// opens no code span and an escaped exclamation mark starts no image.
+// A backslash makes the character after it literal, so an escaped exclamation
+// mark starts no image.
 function isEscaped(text, index) {
   let backslashes = 0;
   for (let i = index - 1; i >= 0 && text[i] === '\\'; i--) backslashes++;
@@ -77,15 +76,26 @@ function isEscaped(text, index) {
 }
 
 // A code span opens at a run of backticks and closes at the next run of the
-// same length, so a run with no such partner is a literal backtick, and a
-// backslash before a run makes that run literal. Maps the start of each run to
-// where the scan continues after it, and whether that run opened a span.
+// same length, so a run with no such partner is a literal backtick. A backslash
+// makes the next backtick literal, and a run starts at the next backtick. Maps
+// the start of each run to where the scan continues after it, and whether that
+// run opened a span.
 function backtickRuns(text) {
-  const found = [...text.matchAll(BACKTICK_RUN)].map((m) => ({
-    start: m.index,
-    end: m.index + m[0].length,
-    literal: isEscaped(text, m.index),
-  }));
+  const found = [];
+  for (let i = 0; i < text.length;) {
+    if (text[i] === '\\') {
+      i += 2;
+      continue;
+    }
+    if (text[i] !== '`') {
+      i++;
+      continue;
+    }
+    let end = i + 1;
+    while (end < text.length && text[end] === '`') end++;
+    found.push({ start: i, end });
+    i = end;
+  }
   const nextOfLength = new Map();
   const partner = found.map(() => -1);
   for (let i = found.length - 1; i >= 0; i--) {
@@ -95,19 +105,37 @@ function backtickRuns(text) {
   }
   const runs = new Map(found.map((run) => [run.start, { end: run.end, span: false }]));
   for (let i = 0; i < found.length; i++) {
-    if (found[i].literal || partner[i] === -1) continue;
+    if (partner[i] === -1) continue;
     runs.set(found[i].start, { end: found[partner[i]].end, span: true });
     i = partner[i];
   }
   return runs;
 }
 
-// The end of a link's target, or -1. A target that holds an opening parenthesis
-// is not read.
+// The deepest nesting of parentheses a link target may hold. The markdown
+// specification asks for at least three levels and allows a limit; this cap
+// stops a cell of thousands of opening parentheses from taking quadratic time.
+const LINK_TARGET_NESTING_LIMIT = 32;
+
+// The end of a link's target, or -1. A target holds balanced parentheses, and
+// a backslash makes the character after it literal. A target nested deeper than
+// LINK_TARGET_NESTING_LIMIT is not read.
 function linkTargetEnd(text, open) {
+  let depth = 0;
   for (let i = open + 1; i < text.length; i++) {
-    if (text[i] === '(') return -1;
-    if (text[i] === ')') return i;
+    if (text[i] === '\\') {
+      i++;
+      continue;
+    }
+    if (text[i] === '(') {
+      depth++;
+      if (depth > LINK_TARGET_NESTING_LIMIT) return -1;
+      continue;
+    }
+    if (text[i] === ')') {
+      if (depth === 0) return i;
+      depth--;
+    }
   }
   return -1;
 }
