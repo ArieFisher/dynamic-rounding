@@ -444,7 +444,14 @@ const DIGIT_RUN_PATTERN = '(?:' + SPACED_DIGIT_RUN_PATTERN + '|\\d(?:[\\d.,]*\\d
 // after a dot or comma ("x,-5"), the digits stay positive. "-?" takes an
 // ASCII hyphen alone, so the number after an en dash stays positive too
 // ("₹615.71–623.33 crore").
-const NUMBER_IN_TEXT_PATTERN = '(?<![\\w.,@])-?' + DIGIT_RUN_PATTERN;
+//
+// An underscore on either side of the digits makes them part of a label
+// ("order_12345", "2024_01"). The boundary above drops a number right after
+// an underscore. The pattern takes an underscore right after a number into
+// the match, and toNumber (reader.js) then reads no number. A pattern that
+// rejected the underscore instead would give up the last digit and match
+// "1234" in "12345_east", or match "234" on its own in "1 234 567_east".
+const NUMBER_IN_TEXT_PATTERN = '(?<![\\w.,@])-?' + DIGIT_RUN_PATTERN + '_?';
 const NUMBER_IN_TEXT_REGEX_GLOBAL = new RegExp(NUMBER_IN_TEXT_PATTERN, 'g');
 
 // The magnitude suffixes that may follow a number. This is the one copy of
@@ -1411,7 +1418,7 @@ const POSTAL_CODE_PATTERN = [
 const LEADING_ZERO_PATTERN = `0\\d+${NOT_PART_OF_A_LARGER_NUMBER}`;
 
 // The {start, end} of every run the pattern that finds a number inside text
-// (numbers-in-text.js) takes as one number, in text order. That pattern is
+// (numbers-in-text.js) matches, in text order. That pattern is
 // built from the one copy of a number's digit run (DIGIT_RUN_PATTERN), so a
 // group of a space-grouped or comma-grouped number is never read a second way
 // here. A run's span starts after its minus sign, because the sign is not

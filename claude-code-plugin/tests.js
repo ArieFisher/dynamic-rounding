@@ -115,6 +115,17 @@ const startsMatchTexts = (text, cells) =>
   eq('text table step: a cell of 5,000 stacked years runs in under one second', Date.now() - started < 1000, true);
 })();
 
+(function textTable_numberRightBeforeAnUnderscore() {
+  for (const [cellText, expected] of [
+    ['2024_01', '2024_01'],
+    ['12 345_east', '12 345_east'],
+    ['5,678 and 12345_east', '5,500 and 12345_east'],
+  ]) {
+    const text = lines('| a | b |', '| --- | --- |', `| x | ${cellText} |`);
+    eq(`text table step: "${cellText}" becomes "${expected}"`, simplify(text).split('\n')[2], `| x | ${expected} |`);
+  }
+})();
+
 (function adapter_tableEndsAtTheFirstLineWithNoPipe() {
   const text = lines(
     '| Item | Revenue |',
