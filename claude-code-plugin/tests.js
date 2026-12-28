@@ -434,6 +434,10 @@ const rangesOf = (cellText) => listTables(lines('| a | b |', '| --- | --- |', `|
       '\\``12,345` 67,890', '\\``12,345` 70,000'],
     ['a backslash before three backticks starts a two-backtick run at the next backtick, so its code span keeps its digits',
       '\\```12,345`` 67,890', '\\```12,345`` 70,000'],
+    ['a backslash before a closing backtick inside a code span is literal, and the code span keeps its digits',
+      '`12,345\\` 67,890', '`12,345\\` 70,000'],
+    ['a code span ends at a backtick after a backslash, so the text after it rounds',
+      '`foo\\`12,345` 67,890', '`foo\\`10,000` 70,000'],
   ]) {
     const text = lines('| a | b |', '| --- | --- |', `| x | ${cellText} |`, '| y | 67,890 |');
     const written = simplify(text).split('\n');
