@@ -20,7 +20,7 @@ function pieceRanges(cell, layout, isInside) {
   const live = layout?.pieces || collectTextPieces(cell);
   const ranges = pieceSpans(layout ? layout.original : pieceTexts(live))
     .filter((span) => span.text.length > 0 && isInside(live[span.i]))
-    .map(({ start, text }) => ({ start, end: start + text.length }));
+    .map(({ start, end }) => ({ start, end }));
   const toFlat = layout?.toFlat;
   if (!toFlat) return ranges;
   const classifiedRanges = [];

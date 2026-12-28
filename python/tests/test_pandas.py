@@ -45,7 +45,7 @@ class TestTypePreservation:
 
 
 class TestStringParsing:
-    """Tests for JS-compatible string parsing in pandas."""
+    """A formatted string rounds as its number, and any other string passes through unchanged."""
     
     def test_parses_currency_dollar(self):
         s = pd.Series(["$1,200"])
