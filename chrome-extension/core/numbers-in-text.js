@@ -79,13 +79,13 @@ function anyCaseSource(source) {
   return source.replace(/[A-Za-z]/g, (ch) => '[' + ch.toLowerCase() + ch.toUpperCase() + ']');
 }
 const MAGNITUDE_SUFFIX_ALTERNATION = MAGNITUDE_SUFFIXES.map(anyCaseSource).join('|');
-const SIGN_GROUP = '(?:' + CURRENCY_SIGN_ALTERNATION + ')';
+const CURRENCY_SIGN_GROUP = '(?:' + CURRENCY_SIGN_ALTERNATION + ')';
 // matchUnitNumber adds the two rules a regular expression states badly: a
 // currency code on one side only, and a currency code or a magnitude suffix
 // present.
 const UNIT_NUMBER_RE = new RegExp(
-  '^(?<pre>' + SIGN_GROUP + '?(?<codeBefore>' + CURRENCY_CODE_ALTERNATION + ')' +
-    SIGN_GROUP + '? ?|' + SIGN_GROUP + ')?' +
+  '^(?<pre>' + CURRENCY_SIGN_GROUP + '?(?<codeBefore>' + CURRENCY_CODE_ALTERNATION + ')' +
+    CURRENCY_SIGN_GROUP + '? ?|' + CURRENCY_SIGN_GROUP + ')?' +
   '(?<num>-?' + DIGIT_RUN_PATTERN + ')' +
   '(?: ?(?<suffix>' + MAGNITUDE_SUFFIX_ALTERNATION + '))?' +
   '(?: ?(?<codeAfter>' + CURRENCY_CODE_ALTERNATION + '))?$'
@@ -123,7 +123,7 @@ function getExclusionReason(rowIndex, columnIndex, options) {
 // text, or of the named group in each match when `group` is given (the
 // regular expression then needs the d flag). `accepts` picks the matches.
 const matchRanges = (text, re, group, accepts = () => true) => Array.from(text.matchAll(re))
-  .filter((m) => accepts(m))
+  .filter(accepts)
   .map((m) => {
     const [start, end] = group ? m.indices.groups[group] : [m.index, m.index + m[0].length];
     return { start, end };
@@ -172,11 +172,12 @@ function bracketSignSpan(text, index, numStr) {
   BRACKET_OPEN_RE.lastIndex = index;
   const open = BRACKET_OPEN_RE.exec(text);
   if (!open) return null;
-  const after = text.slice(index + numStr.length);
+  const numberEnd = index + numStr.length;
+  const after = text.slice(numberEnd);
   const close = after.match(BRACKET_CLOSE_RE);
   if (!close) return null;
   if (DIGIT_AFTER_BRACKET_RE.test(after.slice(close[0].length))) return null;
-  return { start: index - open[1].length, end: index + numStr.length + close[0].length };
+  return { start: index - open[1].length, end: numberEnd + close[0].length };
 }
 
 /**
@@ -198,6 +199,8 @@ function extractNumbersInText(text) {
   }
   return matches;
 }
+
+const endOfMatch = (match) => match.index + match.numStr.length;
 
 /**
  * Match a whole text that is one number wrapped in a bracket pair standing as
@@ -264,9 +267,9 @@ function pureNumberSpan(text) {
 // "(12) to (18)%". A currency sign, currency code, or percent sign elsewhere
 // in the cell belongs to no number, so "Revenue (USD) 12,345" holds none.
 const CURRENCY_TOKEN = '(?:' + CURRENCY_SIGN_ALTERNATION + '|' + CURRENCY_CODE_TOKEN + ')';
-const SUFFIX_TOKEN = ' ?(?:' + MAGNITUDE_SUFFIX_ALTERNATION + ')';
-const SUFFIX_AFTER_DIGITS = '(?:' + SUFFIX_TOKEN + ')?';
-const MARKED_NUMBER = PURE_LEAD_PATTERN + DIGIT_RUN_PATTERN + SUFFIX_AFTER_DIGITS + PURE_TRAIL_MARKS_PATTERN;
+const MAGNITUDE_SUFFIX_TOKEN = ' ?(?:' + MAGNITUDE_SUFFIX_ALTERNATION + ')';
+const MAGNITUDE_SUFFIX_AFTER_DIGITS = '(?:' + MAGNITUDE_SUFFIX_TOKEN + ')?';
+const MARKED_NUMBER = PURE_LEAD_PATTERN + DIGIT_RUN_PATTERN + MAGNITUDE_SUFFIX_AFTER_DIGITS + PURE_TRAIL_MARKS_PATTERN;
 // The trailing and leading runs on either side already match whitespace, so
 // the join holds no whitespace run of its own, only the one character that
 // sets "to" apart as a word. With a second place for the same whitespace,
@@ -280,13 +283,13 @@ const signBeforeDigitsRe = (sign) => new RegExp(sign +
   '(?:(?:' + MARKED_NUMBER + '|' + PURE_TRAIL_MARKS_PATTERN + ')' + RANGE_JOIN + ')?' + PURE_LEAD_PATTERN + '$');
 // The sign after the digits: in the number's own trailing run, or after the
 // range's far end, or before it (that end's leading run then holds the sign).
-const signAfterDigitsRe = (sign) => new RegExp('^' + SUFFIX_AFTER_DIGITS + PURE_TRAIL_MARKS_PATTERN +
+const signAfterDigitsRe = (sign) => new RegExp('^' + MAGNITUDE_SUFFIX_AFTER_DIGITS + PURE_TRAIL_MARKS_PATTERN +
   '(?:' + RANGE_JOIN + '(?:' + MARKED_NUMBER + '|' + PURE_LEAD_PATTERN + '))?' + sign);
 const CURRENCY_BEFORE_RE = signBeforeDigitsRe(CURRENCY_TOKEN);
 const CURRENCY_AFTER_RE = signAfterDigitsRe(CURRENCY_TOKEN);
 const PERCENT_AFTER_RE = signAfterDigitsRe('%');
 
-const textAfter = (text, match) => text.slice(match.index + match.numStr.length);
+const textAfter = (text, match) => text.slice(endOfMatch(match));
 
 /**
  * True when a currency sign or currency code touches the number's digits.
@@ -317,7 +320,7 @@ function touchesSwitchedOffSign(text, match, options) {
 
 // A magnitude suffix right after a number's digits, as its own word: "1.2m"
 // and "1.2 bn", not the "m" of "1.2 months".
-const SUFFIX_FOLLOWS_RE = new RegExp('^' + SUFFIX_TOKEN + '(?![A-Za-z])');
+const MAGNITUDE_SUFFIX_FOLLOWS_RE = new RegExp('^' + MAGNITUDE_SUFFIX_TOKEN + '(?![A-Za-z])');
 
 // Off: a currency amount with a magnitude suffix ("$1.2m") takes no currency
 // padding. On, it takes padding too ("$1.20m"). A constant here, not a
@@ -332,5 +335,5 @@ const PAD_SUFFIXED_CURRENCY = false;
  */
 function takesCurrencyPadding(text, match, padsSuffixed = PAD_SUFFIXED_CURRENCY) {
   if (!touchesCurrencySign(text, match)) return false;
-  return padsSuffixed || !SUFFIX_FOLLOWS_RE.test(textAfter(text, match));
+  return padsSuffixed || !MAGNITUDE_SUFFIX_FOLLOWS_RE.test(textAfter(text, match));
 }

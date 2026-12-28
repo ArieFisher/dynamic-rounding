@@ -171,14 +171,14 @@ function readNumberCell({ text, hasSuperscript, digitsSpanPieces }) {
 // stays an identifier. Every other masked range (a link over the exponent
 // digits, a superscript) is tested against the whole match.
 function isMasked(masked, match) {
-  const end = match.index + match.numStr.length;
+  const end = endOfMatch(match);
   const exponentAt = match.numStr.search(/[eE]/);
   const digitsEnd = exponentAt === -1 ? end : match.index + exponentAt;
   return masked.some((range) => overlapsMaskedRange([range], match.index, range.isIdentifier ? digitsEnd : end));
 }
 
 function numberStretch(match, takesPadding) {
-  const stretch = { kind: 'number', start: match.index, end: match.index + match.numStr.length, num: match.num };
+  const stretch = { kind: 'number', start: match.index, end: endOfMatch(match), num: match.num };
   return takesPadding ? { ...stretch, takesPadding: true } : stretch;
 }
 

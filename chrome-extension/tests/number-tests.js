@@ -2093,7 +2093,7 @@ eq('empty cell: "" stays empty', simplifyColumn([''], {}), ['']);
 })();
 
 (function currencies_roundingKeepsTheSign() {
-  // The code that finds the pure number span steps past every sign the one
+  // The code that finds the number span steps past every sign the one
   // list holds, so a cell marked with any listed currency keeps its sign.
   for (const { name, signs } of CURRENCIES) {
     for (const sign of signs) {
@@ -2440,6 +2440,6 @@ eq('group space: "1 234 USD" is a unit number',
     ['whitespace around a final period stays outside', ' 45%. ', { numStr: '45', index: 1 }],
   ];
   for (const [name, text, expected] of cases) {
-    eq('pure number span: ' + name, pureNumberSpan(text), expected);
+    eq('number span: ' + name, pureNumberSpan(text), expected);
   }
 })();
