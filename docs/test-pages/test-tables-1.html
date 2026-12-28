@@ -1203,7 +1203,8 @@
         number, a currency amount beside a date, and a number with a currency
         code after it. The <span class="col">Range</span> row holds ranges of
         two numbers with a sign on one end, including a percent sign on the
-        first end. The <span class="col">Unit price</span>
+        first end; the <span class="col">Range, second end</span> row holds a
+        range with a percent sign on the second end. The <span class="col">Unit price</span>
         row holds currency amounts under one dollar, a price per pound, and an
         amount in millions.</p>
       <p class="expect">Expect: table pillbox at load. Each number rounds and keeps its
@@ -1212,12 +1213,12 @@
         as written ("$1000", "$1,234", "1,234 USD"), and "Revenue (USD) 1,234"
         still shows 1,250. With the percent switch off, the numbers a percent
         sign touches stay as written, and the 1,234 beside "53%" still shows
-        1,250. The date shows 2020 with either switch off. In the Range row,
-        both ends of a range stay as written when the switch for its sign is
-        off: "12%–18" and "12–18%" with the percent switch off, the other three
-        with the currency switch off. With both switches on, the Range row shows
-        "13%–18", "$1,250–1,750", "₹625–625 crore", and "1,000 to 1,500 USD",
-        and "12–18%" shows "13–18%".
+        1,250. The date shows 2020 with either switch off. In the Range and
+        Range, second end rows, both ends of a range stay as written when the
+        switch for its sign is off: "12%–18" and "12–18%" with the percent
+        switch off, the other three with the currency switch off. With both
+        switches on, the Range row shows "13%–18", "$1,250–1,750", "₹625–625
+        crore", and "1,000 to 1,500 USD", and "12–18%" shows "13–18%".
         The Unit price row shows "$0.10", "$4.25 / lb", "$4.75", and "$1.5m": a
         currency amount that keeps a fraction shows at least two decimals, and
         an amount with a magnitude suffix shows its digits alone. A failure
