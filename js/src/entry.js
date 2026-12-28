@@ -116,9 +116,11 @@ function textResult(classifiedCell, patches, roundNumber) {
   return applyPatches(classifiedCell.text, patches);
 }
 
-// An offset from a cell formatted as plain text arrives as text.
+// An offset from a cell formatted as plain text arrives as text. An offset in a
+// one-cell array counts as the value in the cell.
 function readOffset(value, fallback, paramName) {
-  const offset = toNumber(orDefault(value, fallback));
+  const cells = [value].flat(2);
+  const offset = toNumber(orDefault(cells.length === 1 ? cells[0] : value, fallback));
   if (offset === null) {
     throw new Error(paramName + ' must be a number, got "' + value + '"');
   }
