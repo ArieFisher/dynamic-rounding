@@ -296,8 +296,8 @@ function toNumber(value) {
  * expression. Reads no source.
  */
 
-// The largest offset, either way, that a setting value may hold.
-const VALIDATION_LIMIT = 20;
+// The largest offset a user may set, either way.
+const OFFSET_LIMIT = 20;
 
 function lettersToColIndex(letters) {
   const up = letters.toUpperCase();
@@ -356,25 +356,17 @@ function parseRangeExpr(expr) {
 
 function isInRanges(rowIndex, columnIndex, ranges) {
   if (!ranges) return true;
-  for (const range of ranges) {
-    if (rowIndex >= range.rowMin && rowIndex <= range.rowMax &&
-        columnIndex >= range.colMin && columnIndex <= range.colMax) {
-      return true;
-    }
-  }
-  return false;
+  return ranges.some((range) =>
+    rowIndex >= range.rowMin && rowIndex <= range.rowMax &&
+    columnIndex >= range.colMin && columnIndex <= range.colMax);
 }
 
 function resolveOffset(value, fallback) {
-  if (value === null || value === undefined || value === '') return fallback;
   const num = typeof value === 'number' ? value : parseFloat(value);
-  if (!isFinite(num)) return fallback;
-  if (num < -VALIDATION_LIMIT || num > VALIDATION_LIMIT) return fallback;
-  return num;
+  return Math.abs(num) <= OFFSET_LIMIT ? num : fallback;
 }
 
 function resolveNumTop(value, fallback) {
-  if (value === null || value === undefined || value === '') return fallback;
   const num = typeof value === 'number' ? value : parseInt(value, 10);
   if (!isFinite(num) || num < 1) return fallback;
   return Math.floor(num);
@@ -2192,7 +2184,7 @@ function textResult(classifiedCell, patches, roundNumber) {
 }
 
 function validateOffset(offset, paramName) {
-  if (offset < -VALIDATION_LIMIT || offset > VALIDATION_LIMIT) {
-    throw new Error(paramName + " must be between -" + VALIDATION_LIMIT + " and " + VALIDATION_LIMIT + ", got " + offset);
+  if (offset < -OFFSET_LIMIT || offset > OFFSET_LIMIT) {
+    throw new Error(paramName + " must be between -" + OFFSET_LIMIT + " and " + OFFSET_LIMIT + ", got " + offset);
   }
 }

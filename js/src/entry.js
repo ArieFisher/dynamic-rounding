@@ -120,7 +120,7 @@ function textResult(classifiedCell, patches, roundNumber) {
 }
 
 function validateOffset(offset, paramName) {
-  if (offset < -VALIDATION_LIMIT || offset > VALIDATION_LIMIT) {
-    throw new Error(paramName + " must be between -" + VALIDATION_LIMIT + " and " + VALIDATION_LIMIT + ", got " + offset);
+  if (offset < -OFFSET_LIMIT || offset > OFFSET_LIMIT) {
+    throw new Error(paramName + " must be between -" + OFFSET_LIMIT + " and " + OFFSET_LIMIT + ", got " + offset);
   }
 }
