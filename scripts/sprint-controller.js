@@ -673,9 +673,8 @@ function planPass(s, caps, d, actions) {
   const replanRunning = s.runs.some((r) => r.active && r.mode === 'replan');
   let replanOpen = false;
   for (const pull of s.open.filter((p) => plan.readReplanBranch(p.head, s.slug) !== null)) {
-    if (replanMerged && pull.head === replanBranch) continue;
     if (pull.head !== replanBranch) close(pull, `Built from an older sprint plan version than ${s.planVersion}.`);
-    else if (replanRunning) replanOpen = true;
+    else if (replanRunning || replanMerged) continue;
     else if (pull.failed || pull.mergeableState === 'dirty') closeFailed(pull, 'A check failed or the replan conflicts with main, so a new replan runs.');
     else {
       replanOpen = true;
