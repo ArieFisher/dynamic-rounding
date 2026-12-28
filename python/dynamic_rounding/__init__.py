@@ -45,7 +45,8 @@ def round_dynamic(
         offset_other: OoM offset for the other band in dataset mode
             (default: offset_top).
         num_top: How many orders of magnitude, counting down from the max
-            magnitude and including it, form the top band (default: 1).
+            magnitude and including it, form the top band (default: 1). Must
+            be a whole number of 1 or more; any other value raises ValueError.
         enforce_numeric: If True, raise ValueError for non-numeric values.
             If False (default), non-numeric values pass through unchanged.
     
@@ -112,6 +113,7 @@ def _select_offset_by_band(
     """
     offset_top = _resolve_offset(offset_top, DEFAULT_OFFSET, "offset_top")
     offset_other = _resolve_offset(offset_other, offset_top, "offset_other")
+    num_top = _resolve_num_top(num_top)
 
     # When numbers holds no nonzero number, any number rounded later is in the
     # other band.
@@ -275,3 +277,18 @@ def _resolve_offset(offset: Optional[float], default: float, param_name: str) ->
             f"{param_name} must be between -{OFFSET_LIMIT} and {OFFSET_LIMIT}, got {offset}"
         )
     return offset
+
+
+def _resolve_num_top(num_top: Any) -> int:
+    """
+    Return num_top as a whole number of 1 or more. Raise ValueError otherwise.
+    """
+    if isinstance(num_top, bool) or not isinstance(num_top, (int, float)):
+        raise ValueError(f"num_top must be a whole number of 1 or more, got {num_top!r}")
+    if isinstance(num_top, float):
+        if not math.isfinite(num_top) or not num_top.is_integer():
+            raise ValueError(f"num_top must be a whole number of 1 or more, got {num_top!r}")
+        num_top = int(num_top)
+    if num_top < 1:
+        raise ValueError(f"num_top must be a whole number of 1 or more, got {num_top!r}")
+    return num_top

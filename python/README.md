@@ -72,7 +72,7 @@ round_dynamic_series(s)  # → [1000.0, -500.0, 4500000.0]
 - `data`: List of numbers to round
 - `offset_top`: OoM adjustment for the top band (default: -0.5)
 - `offset_other`: OoM adjustment for the other band (defaults to matching `offset_top`)
-- `num_top`: How many orders of magnitude, counting down from the max magnitude and including it, form the top band (default: 1)
+- `num_top`: How many orders of magnitude, counting down from the max magnitude and including it, form the top band (default: 1). Must be a whole number of 1 or more; a whole-valued float such as `2.0` counts, and text does not.
 - `enforce_numeric`: If `True`, raises `ValueError` for non-numeric values in list
 
 ### `round_dynamic_series(series, offset=None, offset_top=None, offset_other=None, num_top=1, enforce_numeric=False)`
@@ -103,7 +103,7 @@ Same parameters as `round_dynamic`, but operates on a pandas Series.
 
 **12 significant digits:** Results are trimmed to 12 significant digits, with ties rounding away from zero. `round_dynamic(1234567890123, offset=-12)` returns `1234567890120`.
 
-**Limits:** Offset must be between -20 and 20; values outside that raise `ValueError`.
+**Limits:** Offset must be between -20 and 20; values outside that raise `ValueError`. `num_top` must be a whole number of 1 or more; any other value raises `ValueError` that names `num_top`.
 
 ## Development
 

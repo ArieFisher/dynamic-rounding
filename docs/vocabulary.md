@@ -28,7 +28,7 @@ One term per concept, across every platform and every document. Each row gives a
 | offset | Python only. Order-of-magnitude adjustment for a single value. | The Sheets function takes a single value's offset as `offset_top`. | | `round_dynamic(4236000, offset=-1)` returns 4,200,000. | |
 | offset_top | Order-of-magnitude adjustment for the top band. | | | With `offset_top=-1`, the top band rounds one order of magnitude finer than its own. | |
 | offset_other | Order-of-magnitude adjustment for the other band. | | | With `offset_other=0`, the other band rounds to its own order of magnitude. | |
-| num_top | How many orders of magnitude, counting down from the max magnitude and including it, form the top band. | | | With `num_top=2`, values one order of magnitude below the max magnitude also count as the top band. | |
+| num_top | How many orders of magnitude, counting down from the max magnitude and including it, form the top band. | A whole number of 1 or more. Google Sheets: a blank takes the default of 1, and a number typed as text or held in a one-cell array counts as its number. Python: a whole-valued float such as 2.0 counts, and text does not. Any other value returns an error that names the parameter. | | With `num_top=2`, values one order of magnitude below the max magnitude also count as the top band. | |
 | enforce_numeric | Python only. If `True`, raises `ValueError` for non-numeric input. | | | `round_dynamic("n/a", enforce_numeric=True)` raises `ValueError`. | |
 
 ## Lens metrics

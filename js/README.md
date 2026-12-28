@@ -77,7 +77,7 @@ Offset is an order-of-magnitude adjustment. Negative = finer precision, positive
 
 **12 significant digits:** Results are trimmed to 12 significant digits, with ties rounding away from zero. This strips floating-point noise from sub-unit steps and is a real precision loss at fine offsets on large or highly precise inputs.
 
-**Limits:** Offset must be a number between -20 and 20. A number typed as text counts as its number. Any other offset returns an error that names the parameter.
+**Limits:** Offset must be a number between -20 and 20. A number typed as text counts as its number. Any other offset returns an error that names the parameter. `num_top` must be a whole number of 1 or more; a blank takes the default of 1, and a number typed as text or held in a one-cell array counts as its number. Any other `num_top` returns an error that names the parameter.
 
 ---
 
@@ -154,7 +154,7 @@ Offset is an order-of-magnitude adjustment. Negative = finer precision, positive
 | range | required | The dataset: the values to round, and the source of the max magnitude |
 | offset_top | -0.5 | Offset for top magnitude(s) |
 | offset_other | matches offset_top | Offset for other magnitudes |
-| num_top | 1 | How many top orders get offset_top |
+| num_top | 1 | How many top orders get offset_top; a whole number of 1 or more |
 
 ---
 

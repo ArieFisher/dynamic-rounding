@@ -2114,7 +2114,7 @@ const SHEETS_LADDER_OPTIONS = Object.freeze({
  * @param {number|Array} values The value or range of values to round.
  * @param {number} offset_top The OoM offset for the single value, or, the numbers in the largest order of magnitude of a dataset (default -0.5).
  * @param {number} offset_other The OoM offset for other magnitudes in a dataset (defaults to matching offset_top).
- * @param {number} num_top How many top orders of magnitude get offset_top (default 1).
+ * @param {number} num_top How many top orders of magnitude get offset_top, a whole number of 1 or more (default 1).
  * @return Simplified data.
  * @customfunction
  */
@@ -2139,7 +2139,7 @@ function singleMode(value, offset) {
 function datasetMode(dataset, offset_top, offset_other, num_top) {
   offset_top = readOffset(offset_top, DEFAULT_OFFSET_TOP, "offset_top");
   offset_other = readOffset(offset_other, offset_top, "offset_other");
-  num_top = orDefault(num_top, DEFAULT_NUM_TOP);
+  num_top = readNumTop(num_top, DEFAULT_NUM_TOP);
 
   if (!Array.isArray(dataset[0])) {
     dataset = [dataset];
@@ -2195,16 +2195,30 @@ function textResult(classifiedCell, patches, roundNumber) {
   return applyPatches(classifiedCell.text, patches);
 }
 
-// An offset from a cell formatted as plain text arrives as text. An offset in a
-// one-cell array counts as the value in the cell.
-function readOffset(value, fallback, paramName) {
+// A parameter from a cell formatted as plain text arrives as text. A parameter
+// in a one-cell array counts as the value in the cell.
+function readParameterNumber(value, fallback, paramName) {
   const cells = [value].flat(2);
-  const offset = toNumber(orDefault(cells.length === 1 ? cells[0] : value, fallback));
-  if (offset === null) {
+  const number = toNumber(orDefault(cells.length === 1 ? cells[0] : value, fallback));
+  if (number === null) {
     throw new Error(paramName + ' must be a number, got "' + value + '"');
   }
+  return number;
+}
+
+function readOffset(value, fallback, paramName) {
+  const offset = readParameterNumber(value, fallback, paramName);
   if (offset < -OFFSET_LIMIT || offset > OFFSET_LIMIT) {
     throw new Error(paramName + " must be between -" + OFFSET_LIMIT + " and " + OFFSET_LIMIT + ", got " + offset);
   }
   return offset;
+}
+
+// num_top counts orders of magnitude, so it takes a whole number of 1 or more.
+function readNumTop(value, fallback) {
+  const numTop = readParameterNumber(value, fallback, "num_top");
+  if (!Number.isInteger(numTop) || numTop < 1) {
+    throw new Error("num_top must be a whole number of 1 or more, got " + numTop);
+  }
+  return numTop;
 }
