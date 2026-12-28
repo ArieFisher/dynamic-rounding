@@ -966,7 +966,7 @@
   eq('number library: ROUND_DYNAMIC stays deleted', typeof ROUND_DYNAMIC, 'undefined');
   eq('number library: singleMode stays deleted', typeof singleMode, 'undefined');
   eq('number library: datasetMode stays deleted', typeof datasetMode, 'undefined');
-  eq('number library: readOffset stays deleted', typeof readOffset, 'undefined');
+  eq('number library: readOffset is not declared in the extension', typeof readOffset, 'undefined');
 })();
 
 checkIndexDeclaresOnlyPackageObject('dr-number', 'DR_NUMBER');
