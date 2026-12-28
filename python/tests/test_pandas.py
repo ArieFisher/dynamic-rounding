@@ -102,6 +102,15 @@ class TestStringParsing:
     def test_a_format_mark_inside_a_number_or_a_base_prefix_passes_through(self, text):
         assert round_dynamic_series(pd.Series([text]))[0] == text
 
+    @pytest.mark.parametrize("text", ["2024_01", "1_234", "$1_234", "(1_234)", "1.5_0", "1e1_0"])
+    def test_text_with_an_underscore_passes_through(self, text):
+        assert round_dynamic_series(pd.Series([text]))[0] == text
+
+    @pytest.mark.parametrize("options", [{}, {"offset_top": -0.5}], ids=["single mode", "dataset mode"])
+    @pytest.mark.parametrize("text", ["inf", "-inf", "Infinity", "$inf", "(inf)", "nan", "NaN", "1e400", "-1e400"])
+    def test_text_that_reads_as_infinity_or_nan_passes_through_and_its_neighbor_rounds(self, text, options):
+        assert list(round_dynamic_series(pd.Series([text, "1234"]), **options)) == [text, 1000.0]
+
     @pytest.mark.parametrize("text, expected", [("1.2E+05", 100000.0), ("1  234", 1000.0), ("(1  234 567)", -1000000.0)])
     def test_a_number_with_no_format_mark_inside_still_parses(self, text, expected):
         assert round_dynamic_series(pd.Series([text]))[0] == expected
@@ -110,8 +119,9 @@ class TestStringParsing:
 class TestEnforceNumeric:
     """With enforce_numeric, a value that is not a number raises ValueError, and a formatted string still rounds."""
     
-    def test_enforce_numeric_raises_on_unparseable(self):
-        s = pd.Series(["hello"])
+    @pytest.mark.parametrize("text", ["hello", "2024_01", "inf", "nan", "1e400"])
+    def test_enforce_numeric_raises_on_unparseable(self, text):
+        s = pd.Series([text])
         with pytest.raises(ValueError, match="Cannot round non-numeric"):
             round_dynamic_series(s, enforce_numeric=True)
     

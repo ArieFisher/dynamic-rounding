@@ -81,15 +81,18 @@ def _parse_number(value) -> Optional[float]:
     if not _is_number_shape(cleaned):
         return None
     plain = GROUP_MARK_REGEX.sub('', cleaned)
-    # float() reads non-ASCII digits (e.g. fullwidth "５０"), and JavaScript's
-    # Number() does not. The Chrome extension is the source of truth, so a
-    # string with non-ASCII digits is not a number here either.
-    if not plain.isascii():
+    # float() reads non-ASCII digits (e.g. fullwidth "５０") and an underscore
+    # between digits ("2024_01"), and JavaScript's Number() does not. The Chrome
+    # extension is the source of truth, so a string with either is not a number
+    # here.
+    if not plain.isascii() or '_' in plain:
         return None
     try:
-        return float(plain)
+        number = float(plain)
     except ValueError:
         return None
+    # float() also reads "inf" and "nan", and reads "1e400" as infinity.
+    return number if math.isfinite(number) else None
 
 
 def round_dynamic_series(
