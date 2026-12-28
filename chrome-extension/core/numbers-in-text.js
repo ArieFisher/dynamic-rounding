@@ -67,12 +67,12 @@ const DIGIT_RUN_PATTERN = '(?:' + SPACED_DIGIT_RUN_PATTERN + '|\\d(?:[\\d.,]*\\d
 // ASCII hyphen alone, so the number after an en dash stays positive too
 // ("₹615.71–623.33 crore").
 //
-// An underscore on either side of the digits makes them part of a label
-// ("order_12345", "2024_01"). The boundary above drops a number right after
-// an underscore. The pattern takes an underscore right after a number into
-// the match, and toNumber (reader.js) then reads no number. A pattern that
-// rejected the underscore instead would give up the last digit and match
-// "1234" in "12345_east", or match "234" on its own in "1 234 567_east".
+// An underscore on either side of the digits joins them to a longer name
+// ("order_12345", "2024_01"), so the number stays as written. The pattern
+// takes an underscore right after a number into the match, and toNumber
+// (reader.js) then reads no number. A pattern that rejected the underscore
+// instead would give up the last digit and match "1234" in "12345_east", or
+// match "234" on its own in "1 234 567_east".
 const NUMBER_IN_TEXT_PATTERN = '(?<![\\w.,@])-?' + DIGIT_RUN_PATTERN + '_?';
 const NUMBER_IN_TEXT_REGEX_GLOBAL = new RegExp(NUMBER_IN_TEXT_PATTERN, 'g');
 

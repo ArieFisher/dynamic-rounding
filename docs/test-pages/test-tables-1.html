@@ -1796,8 +1796,8 @@
       <p class="expect">Expect: table pillbox at load. Each quantity inside the text
         rounds, both ends of a range included, and the words and markup around it
         stay as written. The serial number, the quoted span, the era years
-        ("2898 AD", "AD 79", "500 BC"), and the label "2024_01" stay as
-        written. A label that reads "2,000_01" is a failure.</p>
+        ("2898 AD", "AD 79", "500 BC"), and "2024_01" stay as written. A cell that
+        shows "2,000_01" is a failure.</p>
     </details>
 
     <!--
@@ -1816,15 +1816,16 @@
       Serial XR47182913MKB07 -> Serial XR47182913MKB07
       The quoted span is masked, and 3,500 rounds to itself:
       SKU "8421" ships in 3,500 boxes -> SKU "8421" ships in 3,500 boxes
-      An era year is a masked range:
+      A year with an era marker is a masked range:
       Founded 2898 AD -> Founded 2898 AD
       AD 79 eruption displaced 11,000 -> AD 79 eruption displaced 10,000
       Minted 500 BC, value 4,250 drachmae -> Minted 500 BC, value 4,500 drachmae
-      A decimal is never an era year. A failure leaves 12.75 as written:
+      A decimal is never a year with an era marker. A failure leaves 12.75 as written:
       Batch BC 12.75 kg -> Batch BC 15 kg
       Lowercase bp is basis points, not Before Present:
       Spread widened 120 bp -> Spread widened 100 bp
-      An underscore right before or right after a number holds that number:
+      A number with an underscore right before or right after it stays as
+      written, and 5,678 rounds:
       Batch 2024_01 holds 5,678 units -> Batch 2024_01 holds 5,500 units
       The bold markup survives the patch:
       1,234 units shipped -> 1,000 units shipped
@@ -1886,7 +1887,7 @@
           <td>Spread widened 120 bp</td>
         </tr>
         <tr>
-          <th scope="row">Label with an underscore</th>
+          <th scope="row">Number beside an underscore</th>
           <td>Batch 2024_01 holds 5,678 units</td>
         </tr>
         <tr>
