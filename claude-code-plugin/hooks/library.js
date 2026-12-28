@@ -6,9 +6,9 @@
 
 // Copyright (c) 2026 Arie Fisher | SPDX-License-Identifier: MIT
 /**
- * The rounding of numbers, and the text of a step in the lens preview. Reads
- * no source. docs/design.md "How the code is shared" holds where this file
- * loads and why it holds no export line.
+ * The rounding of numbers, and the text of the steps and order of magnitude
+ * labels in the lens preview. Reads no source. docs/design.md "How the code is
+ * shared" holds where this file loads and why it holds no export line.
  */
 
 // Through floating-point error, absnum / step can be just below a value
@@ -86,14 +86,11 @@ function trimNum(n) {
 
 function findMaxMagnitude(dataset) {
   let max_mag = null;
-  for (const row of dataset) {
-    for (const num of row) {
-      if (Number.isFinite(num) && num !== 0) {
-        const mag = magnitudeOf(num);
-        if (max_mag === null || mag > max_mag) {
-          max_mag = mag;
-        }
-      }
+  for (const num of dataset.flat()) {
+    if (!Number.isFinite(num) || num === 0) continue;
+    const mag = magnitudeOf(num);
+    if (max_mag === null || mag > max_mag) {
+      max_mag = mag;
     }
   }
   return max_mag;
