@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.6.39] - 2026-12-28
+
 ### Fixed
 
 - **A number right before an underscore stays as written**, as a number right after one already did, and the text's other numbers still round.
