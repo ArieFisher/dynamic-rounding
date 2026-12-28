@@ -174,3 +174,24 @@ Claude Code runs `opus` at medium effort for tasks; Claude Code runs `opus` at h
 - [run rounding v1](https://github.com/ArieFisher/dynamic-rounding/actions/runs/52361638390), published: Sprint session in run mode: 40 turns, 5m, on `claude-opus-5-6` at medium effort.
 - [run sheets-entry v1](https://github.com/ArieFisher/dynamic-rounding/actions/runs/52363038097), published: Sprint session in run mode: 26 turns, 8m, on `claude-opus-5-6` at medium effort.
 - [run settings v1](https://github.com/ArieFisher/dynamic-rounding/actions/runs/52365098475), published: Sprint session in run mode: 28 turns, 3m, on `claude-opus-5-6` at medium effort.
+
+## Improvements
+
+Read from the sprint dashboard, the run records, each session's output folder, the commits on `main`, and the sprint controller's code. Every task ended on its first try, with no retry, conflict session, replan, or halt, so no improvement would have saved a try or a halt. The first two would have shortened the sprint, and the last two would have closed gaps in what a session can check.
+
+1. **Run refactor passes side by side even when they rewrite the same generated library.** The plan put five tasks in one chain, mainly because each can rewrite the Sheets library or the plugin library. The merged changes do not bear that reason out.
+   - **Time:** The chain ran from 18:30:04 to 19:14:00 UTC, nearly all of the 45 minutes elapsed. Its five sessions hold about 35 minutes, and the waits between them about 8. The other five tasks had all ended by 18:43:11 (computed from the run records and the commits).
+   - **Conflicts:** Each pair of the five changes merges with no conflict, generated libraries included. All five merged together match a fresh Sheets build, and the four JavaScript suites pass on them (checked by replaying the commits with git on bf925341, the commit the sprint started from).
+   - **The one conflict:** `settings` and `pandas-module` both changed the Python package's core module. The plan had no dependency between them. They met no conflict only because `settings` started 24 minutes after the `pandas-module` change merged. One conflict session would cover that case.
+   - **Estimate:** With all ten tasks side by side, the sprint would have taken about 25 minutes, for about the same agent time. The last of nine merges, one about every 100 seconds, would then set the length.
+   - **Limit of the check:** The five sessions ran in order, so each one saw the cleanups before it. Sessions that run side by side could overlap more.
+
+   The change: [#1257](https://github.com/ArieFisher/dynamic-rounding/issues/1257) already asks the sprint-plan skill to run refactor passes side by side, but it keeps a dependency for passes that rewrite the same generated library. Drop that exception, and keep a dependency only where two passes are expected to edit the same lines of a source.
+2. **Start the task that the most unfinished tasks wait on first.** Six tasks were ready at the start, and a controller pass starts at most four. The pass took them in alphabetical order, so `table-step`, which four tasks waited on, started in the second pass.
+   - **The wait:** The first four sessions started from 18:29:19 to 18:29:22 UTC, and `table-step` at 18:30:04, about 42 seconds later. None of the first four had a task waiting on it.
+   - **The merge turn:** The `table-package-object` pull request was ready about 17 seconds before the `table-step` one, so it merged first, and `table-step` merged 87 seconds after it.
+   - **Estimate:** Started in the first pass, `table-step` would have been ready first and merged about 2 minutes sooner, and the whole chain with it.
+
+   The change: a pass sorts its ready tasks by the count of unfinished tasks that wait on each. The sprint controller already computes that count to order the merges, since [#1278](https://github.com/ArieFisher/dynamic-rounding/pull/1278).
+3. **Give every session the Python test tools.** The runner holds no pytest. The `settings` session changed the Python package and could not run its suite, so it called the package directly and left the suite to the pull request's checks ([#1295](https://github.com/ArieFisher/dynamic-rounding/pull/1295)). The checks passed. A failure there would have cost a retry session. Only the `pandas-module` task file told its session to install the tools, because the plan expected no other task to change Python.
+4. **Give a run session the open follow-up issues.** [#1199](https://github.com/ArieFisher/dynamic-rounding/issues/1199) already holds this change. Three of the four sessions that wrote a follow-up issue state that they could not search the open issues for a match: `numbers-in-text`, `rounding`, and `sheets-entry`. None of the sprint's five new issues repeats another open follow-up issue, so the gap cost nothing this time. The plan listed three known issues by hand to cover it.
