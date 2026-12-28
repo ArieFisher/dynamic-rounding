@@ -107,3 +107,70 @@ flowchart TD
   t_sheets_entry --> t_settings
   t_rounding --> t_sheets_entry
 ```
+
+# Sprint Log
+
+## Sprint dashboard
+
+> [!TIP]
+> **Complete**
+>
+> - 10 of 10 tasks done
+> - 45m elapsed
+> - 10 tries · 1h 5m agent time
+
+```mermaid
+flowchart TD
+  t_hooks_module["hooks-module<br/>no change"]
+  t_numbers_in_text["numbers-in-text<br/>merged · #1290"]
+  t_pandas_module["pandas-module<br/>merged · #1288"]
+  t_placement_step["placement-step<br/>merged · #1284"]
+  t_rounding["rounding<br/>merged · #1292"]
+  t_settings["settings<br/>merged · #1295"]
+  t_sheets_entry["sheets-entry<br/>merged · #1294"]
+  t_table_package_object["table-package-object<br/>merged · #1282"]
+  t_table_step["table-step<br/>merged · #1283"]
+  t_toast_view["toast-view<br/>merged · #1285"]
+  t_table_step --> t_numbers_in_text
+  t_numbers_in_text --> t_rounding
+  t_sheets_entry --> t_settings
+  t_rounding --> t_sheets_entry
+  classDef done fill:#dafbe1,stroke:#1a7f37,color:#1f2328
+  class t_hooks_module,t_numbers_in_text,t_pandas_module,t_placement_step,t_rounding,t_settings,t_sheets_entry,t_table_package_object,t_table_step,t_toast_view done
+  classDef progress fill:#fff8c5,stroke:#9a6700,color:#1f2328
+  classDef ready fill:#ffffff,stroke:#0969da,stroke-width:4px,color:#1f2328
+  classDef failed fill:#ffebe9,stroke:#cf222e,color:#1f2328
+```
+
+### Tasks
+
+| Task | Result | Tries | Agent time | Ran on |
+| --- | --- | ---: | ---: | --- |
+| [hooks-module](https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/1280-refactor-remaining-files/tasks/hooks-module.md) | no change | 1 | 2m | Claude Code |
+| [pandas-module](https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/1280-refactor-remaining-files/tasks/pandas-module.md) | merged · #1288 | 1 | 9m | Claude Code |
+| [placement-step](https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/1280-refactor-remaining-files/tasks/placement-step.md) | merged · #1284 | 1 | 6m | Claude Code |
+| [table-package-object](https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/1280-refactor-remaining-files/tasks/table-package-object.md) | merged · #1282 | 1 | 5m | Claude Code |
+| [table-step](https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/1280-refactor-remaining-files/tasks/table-step.md) | merged · #1283 | 1 | 5m | Claude Code |
+| [toast-view](https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/1280-refactor-remaining-files/tasks/toast-view.md) | merged · #1285 | 1 | 6m | Claude Code |
+| [numbers-in-text](https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/1280-refactor-remaining-files/tasks/numbers-in-text.md) | merged · #1290 | 1 | 7m | Claude Code |
+| [rounding](https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/1280-refactor-remaining-files/tasks/rounding.md) | merged · #1292 | 1 | 6m | Claude Code |
+| [sheets-entry](https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/1280-refactor-remaining-files/tasks/sheets-entry.md) | merged · #1294 | 1 | 10m | Claude Code |
+| [settings](https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/1280-refactor-remaining-files/tasks/settings.md) | merged · #1295 | 1 | 5m | Claude Code |
+| **Total** | 10 done | 10 | 1h 5m |  |
+
+Agent time: the total length of the sessions' workflow runs.
+
+Claude Code runs `opus` at medium effort for tasks; Claude Code runs `opus` at high effort for replans and the retrospective session; opencode runs `deepseek-ai/DeepSeek-V4.1-Flash-1214` at high effort for tasks.
+
+## Session lines
+
+- [run hooks-module v1](https://github.com/ArieFisher/dynamic-rounding/actions/runs/52358394674), published: Sprint session in run mode: 10 turns, 1m, on `claude-opus-5-6` at medium effort.
+- [run pandas-module v1](https://github.com/ArieFisher/dynamic-rounding/actions/runs/52358397630), published: Sprint session in run mode: 22 turns, 8m, on `claude-opus-5-6` at medium effort.
+- [run placement-step v1](https://github.com/ArieFisher/dynamic-rounding/actions/runs/52358400857), published: Sprint session in run mode: 32 turns, 4m, on `claude-opus-5-6` at medium effort.
+- [run table-package-object v1](https://github.com/ArieFisher/dynamic-rounding/actions/runs/52358404039), published: Sprint session in run mode: 32 turns, 4m, on `claude-opus-5-6` at medium effort.
+- [run table-step v1](https://github.com/ArieFisher/dynamic-rounding/actions/runs/52358525616), published: Sprint session in run mode: 30 turns, 3m, on `claude-opus-5-6` at medium effort.
+- [run toast-view v1](https://github.com/ArieFisher/dynamic-rounding/actions/runs/52358529695), published: Sprint session in run mode: 36 turns, 4m, on `claude-opus-5-6` at medium effort.
+- [run numbers-in-text v1](https://github.com/ArieFisher/dynamic-rounding/actions/runs/52359936905), published: Sprint session in run mode: 35 turns, 6m, on `claude-opus-5-6` at medium effort.
+- [run rounding v1](https://github.com/ArieFisher/dynamic-rounding/actions/runs/52361638390), published: Sprint session in run mode: 40 turns, 5m, on `claude-opus-5-6` at medium effort.
+- [run sheets-entry v1](https://github.com/ArieFisher/dynamic-rounding/actions/runs/52363038097), published: Sprint session in run mode: 26 turns, 8m, on `claude-opus-5-6` at medium effort.
+- [run settings v1](https://github.com/ArieFisher/dynamic-rounding/actions/runs/52365098475), published: Sprint session in run mode: 28 turns, 3m, on `claude-opus-5-6` at medium effort.
