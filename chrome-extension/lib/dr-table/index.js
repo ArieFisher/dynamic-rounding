@@ -2,11 +2,10 @@
 /**
  * DynamicRounding lib/dr-table package object.
  *
- * Loaded LAST within lib/dr-table. The other files declare their functions as
- * bare top-level names, and their callers call those bare names. This file
- * adds a single DR_TABLE object that groups functions and classes from those
- * files, so a caller can depend on DR_TABLE.x instead. No code outside the
- * tests reads DR_TABLE.x yet.
+ * Loaded LAST within lib/dr-table, because this script reads each name below
+ * as it loads. DR_TABLE groups functions and classes that the other files
+ * declare as bare top-level names. Callers use the bare names; only the
+ * package checks in the tests read DR_TABLE.
  */
 
 const DR_TABLE = {
