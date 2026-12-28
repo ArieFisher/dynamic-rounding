@@ -136,12 +136,11 @@ jobs:
       # retry, the open plan-change issues for a replan, and the open
       # follow-up issues for a run or a retrospective session, each list up to
       # 1,000 issues, far above the 38 follow-up issues open on 2026-12-28.
-      # For a run, and
-      # for a replan of each task an open plan-change issue names, it adds
-      # the diagnosis each of the task's newest tries saved, when it stopped
-      # at the turn cap; a failed lookup or download leaves it out. The
-      # comment on recentRunTries in scripts/sprint-controller.js holds which
-      # tries. For a retrospective session, the sprint controller's
+      # For a run, and for a replan of each task an open plan-change issue
+      # names, it adds the diagnosis each of the task's newest tries saved,
+      # when it stopped at the turn cap; a failed lookup or download leaves it
+      # out. The comment on recentRunTries in scripts/sprint-controller.js
+      # holds which tries. For a retrospective session, the sprint controller's
       # --retro-context command writes the files the comment on retroContext
       # in scripts/sprint-controller.js lists, and fails when sprint.md
       # already holds a sprint log; this step adds each session run's saved
