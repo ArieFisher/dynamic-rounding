@@ -19,7 +19,7 @@ const os = require('os');
 const path = require('path');
 
 const {
-  decide, act, DASHBOARD_FILLS, elapsedText, clockText, pullOf, halt, activeSprints, sprintIssue, readHalts, checkNewSprint, manualTests, parseRunTitle, mergedSince, readOpen, pass,
+  decide, act, DASHBOARD_FILLS, elapsedText, clockText, pullOf, halt, activeSprints, sprintIssue, readHalts, checkNewSprint, manualTests, parseRunTitle, mergedSince, readOpen, pass, advanceLogs,
   noChangeLine, parseNoChange, readNoChange, postNoChange, planChangeAction, sessionRuns, recentRunTries, planChangeTasks, retroContext, fiveHourReset, usageLimitBody, readUsageLimit, sessionLine, PageFull, CAPS, AGENTS, AGENT_TABLE,
 } = require('./sprint-controller.js');
 
@@ -1771,6 +1771,29 @@ function workflowInputs(file) {
       ['behind main, from a fork: nothing written', BOTH, { ...BEHIND, head: head(LOG, 'outsider/r') }, null, [], 0],
       ['behind main, on another branch: nothing written', BOTH, { ...BEHIND, head: head('docs/other', 'o/r') }, null, [], 0],
     ];
+    // Each row: the merge states GitHub returns for each open sprint log pull
+    // request in turn, the status of the check on each one's commit, the calls
+    // written, and the count of pauses. Pull request #1 is the oldest, and
+    // GitHub lists it last.
+    const LOG_ORDER_CASES = [
+      ['two behind main: the oldest updated alone', [['behind'], ['behind']], ['completed', 'completed'], [UPDATE], 0],
+      ['one with its check running, a newer one behind main: nothing', [['blocked'], ['behind']], ['in_progress', 'completed'], [], 0],
+      ['merge state unknown, then behind main: updated in the same pass', [['unknown', 'behind']], ['completed'], [UPDATE], 1],
+      ['merge state unknown on every read: nothing', [['unknown', 'unknown', 'unknown', 'unknown', 'behind']], ['completed'], [], 3],
+    ];
+    for (const [name, states, checks, writes, expectedPauses] of LOG_ORDER_CASES) {
+      const logs = states.map((_, i) => ({ number: i + 1, user: { login: 'sprints[bot]' }, draft: false, auto_merge: {}, head: head(`docs/s${i + 1}-sprint-log`, 'o/r') }));
+      const pages = { 'pulls?state=open&per_page=100&page=1': [...logs].reverse() };
+      logs.forEach((log, i) => {
+        let read = 0;
+        Object.defineProperty(pages, `pulls/${log.number}`, { get: () => ({ ...log, mergeable_state: states[i][read++] }) });
+        pages[`commits/${log.head.sha}/check-runs?per_page=100&page=1`] = { check_runs: [{ status: checks[i], conclusion: null }] };
+      });
+      const logGh = fakeGitHub(pages);
+      let pauses = 0;
+      const code = await advanceLogs(logGh, 'sprints', async () => { pauses += 1; });
+      expectEqual(`sprint log pull requests, ${name}`, [logGh.calls.filter(([m]) => m !== 'GET').map(([m, p]) => `${m} ${p}`), pauses, code], [writes, expectedPauses, 0]);
+    }
     git('checkout', '-q', 'plan-pull');
     for (const [name, completed, { conclusion = 'success', ...fields }, rejected, writes, code] of LOG_CASES) {
       const logPull = { number: 1, node_id: 'N1', user: { login: 'sprints[bot]' }, draft: false, auto_merge: {}, mergeable_state: 'blocked', head: head(LOG, 'o/r'), ...fields };

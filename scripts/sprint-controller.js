@@ -105,8 +105,8 @@
  * agent table's planning row, that writes the sprint's log into its
  * sprint.md. Its run counts as no try and no replan. Its pull request opens
  * once no pass reads its sprint, so every pass, with or without an active
- * sprint, moves each open sprint log pull request with no failed check toward
- * its merge.
+ * sprint, moves the open sprint log pull requests with no failed check toward
+ * their merge, in the order advanceInOrder() gives.
  *
  * Usage, from a checkout of main with full history, with GH_TOKEN and
  * GITHUB_REPOSITORY set:
@@ -527,8 +527,8 @@ function waitingOn(tasks, done, id) {
   return [...reached].filter((other) => other !== id && !done.has(other)).length;
 }
 
-// The actions that move the sprint's pull requests with nothing wrong toward
-// their merge, in the order act() tries them: the ones behind main last, then
+// The actions that move the pull requests with nothing wrong toward their
+// merge, in the order act() tries them: the ones behind main last, then
 // the most waited on first, then the oldest first. None is updated while the
 // checks run on one that is not behind, because it merges next. Only running
 // checks hold the updates back, since checks end: a pull request that waits on
@@ -991,11 +991,22 @@ async function readPull(gh, number) {
 
 // GitHub works out a merge state in the background, after the first read that
 // needs it, and its documentation says to read again. The pauses total 6
-// seconds at most (estimate of what GitHub needs), and each adds one request
-// for each unknown pull request. One still unknown waits for the next pass.
+// seconds at most for the sprint's pull requests and 6 for the sprint log ones
+// (estimate of what GitHub needs), and each adds one request for each unknown
+// pull request. One still unknown waits for the next pass.
 const STATE_REREADS = 3;
 const STATE_PAUSE_MS = 2000;
 const statePause = () => new Promise((resolve) => { setTimeout(resolve, STATE_PAUSE_MS); });
+
+async function rereadUnknown(gh, pulls, pause) {
+  for (let i = 0; i < STATE_REREADS; i += 1) {
+    const unknown = pulls.filter((p) => p.mergeableState === 'unknown');
+    if (!unknown.length) break;
+    await pause();
+    await Promise.all(unknown.map(async (p) => { p.mergeableState = (await gh.get(`pulls/${p.number}`)).mergeable_state; }));
+  }
+  return pulls;
+}
 
 async function readOpen(gh, slug, ids, pause = statePause) {
   const open = [];
@@ -1007,13 +1018,7 @@ async function readOpen(gh, slug, ids, pause = statePause) {
     }
     open.push(await readPull(gh, p.number));
   }
-  for (let i = 0; i < STATE_REREADS; i += 1) {
-    const unknown = open.filter((p) => p.mergeableState === 'unknown');
-    if (!unknown.length) break;
-    await pause();
-    await Promise.all(unknown.map(async (p) => { p.mergeableState = (await gh.get(`pulls/${p.number}`)).mergeable_state; }));
-  }
-  return open;
+  return rereadUnknown(gh, open, pause);
 }
 
 // The no-change results on the plan's pull request.
@@ -1237,15 +1242,16 @@ async function pass(gh, appSlug) {
 }
 
 // Only a sprint log pull request the sprint App opened counts: a person can
-// give a branch the same form of name.
-async function advanceLogs(gh, appSlug) {
-  const actions = [];
+// give a branch the same form of name. No task waits on a sprint log.
+async function advanceLogs(gh, appSlug, pause = statePause) {
+  const logs = [];
   for (const p of await listOpen(gh)) {
     if (!plan.isRetroBranch(p.head.ref) || !byApp(p.user, appSlug)) continue;
     const pull = await readPull(gh, p.number);
-    if (!pull.failed) actions.push(...advance(pull));
+    if (!pull.failed) logs.push(pull);
   }
-  return actExit(gh, {}, actions);
+  const waiting = (await rereadUnknown(gh, logs, pause)).map((pull) => ({ pull, tasks: 0 }));
+  return actExit(gh, {}, advanceInOrder(waiting));
 }
 
 async function sprintPass(gh, active, appSlug) {
@@ -1356,7 +1362,7 @@ async function main(argv) {
 
 // Above the entry point: a run of this script has sprint-plan.js read the
 // agents of the agent table from this file.
-module.exports = { decide, act, DASHBOARD_FILLS, elapsedText, clockText, capText, readSessionStats, mainModel, agentRow, agentsFor, TURN_CAP, EFFORTS, pullOf, halt, activeSprints, sprintIssue, readHalts, checkNewSprint, manualTests, parseRunTitle, mergedSince, readOpen, pass, noChangeLine, parseNoChange, readNoChange, postNoChange, planChangeAction, sessionRuns, recentRunTries, planChangeTasks, fiveHourReset, usageLimitBody, readUsageLimit, sessionLine, retroContext, PageFull, CAPS, AGENTS, AGENT_TABLE };
+module.exports = { decide, act, DASHBOARD_FILLS, elapsedText, clockText, capText, readSessionStats, mainModel, agentRow, agentsFor, TURN_CAP, EFFORTS, pullOf, halt, activeSprints, sprintIssue, readHalts, checkNewSprint, manualTests, parseRunTitle, mergedSince, readOpen, pass, advanceLogs, noChangeLine, parseNoChange, readNoChange, postNoChange, planChangeAction, sessionRuns, recentRunTries, planChangeTasks, fiveHourReset, usageLimitBody, readUsageLimit, sessionLine, retroContext, PageFull, CAPS, AGENTS, AGENT_TABLE };
 
 if (require.main === module) {
   main(process.argv.slice(2)).then((code) => {
