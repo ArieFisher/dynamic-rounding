@@ -37,6 +37,10 @@ GROUP_MARK_REGEX = re.compile(r'[,\s]')
 # never groups digits. [0-9] rather than \d, because \d matches non-ASCII
 # digits in Python.
 GROUP_SHAPE_REGEX = re.compile(r'^[+-]?[0-9]{1,3}(?:(?:,[0-9]{3})+|(?:[^\S\r\n]+[0-9]{3})+)$')
+# The decimal numbers JavaScript's Number() reads. float() reads more: non-ASCII
+# digits (e.g. fullwidth "５０"), an underscore between digits ("2024_01"),
+# "inf", and "nan". The Chrome extension is the source of truth.
+DECIMAL_NUMBER_REGEX = re.compile(r'[+-]?(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:[eE][+-]?[0-9]+)?')
 # The Unicode dashes and minus signs that read as an ASCII "-", e.g. a pasted
 # en dash.
 DASH_REGEX = re.compile(r'[‐-―−﹘﹣－]')
@@ -81,17 +85,10 @@ def _parse_number(value) -> Optional[float]:
     if not _is_number_shape(cleaned):
         return None
     plain = GROUP_MARK_REGEX.sub('', cleaned)
-    # float() reads non-ASCII digits (e.g. fullwidth "５０") and an underscore
-    # between digits ("2024_01"), and JavaScript's Number() does not. The Chrome
-    # extension is the source of truth, so a string with either is not a number
-    # here.
-    if not plain.isascii() or '_' in plain:
+    if not DECIMAL_NUMBER_REGEX.fullmatch(plain):
         return None
-    try:
-        number = float(plain)
-    except ValueError:
-        return None
-    # float() also reads "inf" and "nan", and reads "1e400" as infinity.
+    number = float(plain)
+    # float() reads "1e400" as infinity.
     return number if math.isfinite(number) else None
 
 

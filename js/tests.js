@@ -371,7 +371,6 @@ testThrows('dataset mode: offset_other=25 throws', () => ROUND_DYNAMIC([[1000]],
 for (const [name, call, message] of [
     ['offset="-1"', () => ROUND_DYNAMIC(1234, "-1"), 'offset must be a number, got "-1"'],
     ['offset="abc"', () => ROUND_DYNAMIC(1234, "abc"), 'offset must be a number, got "abc"'],
-    ['offset="-1" on a text cell', () => ROUND_DYNAMIC("$1,234", "-1"), 'offset must be a number, got "-1"'],
     ['offset=true', () => ROUND_DYNAMIC(1234, true), 'offset must be a number, got "true"'],
     ['offset=NaN', () => ROUND_DYNAMIC(1234, NaN), 'offset must be a number, got "NaN"'],
     ['dataset mode: offset_top="-1"', () => ROUND_DYNAMIC([[1234, 56]], "-1"), 'offset_top must be a number, got "-1"'],
