@@ -674,7 +674,7 @@ function planPass(s, caps, d, actions) {
   let replanOpen = false;
   for (const pull of s.open.filter((p) => plan.readReplanBranch(p.head, s.slug) !== null)) {
     if (pull.head !== replanBranch) close(pull, `Built from an older sprint plan version than ${s.planVersion}.`);
-    else if (replanRunning) replanOpen = true;
+    else if (replanRunning || replanMerged) continue;
     else if (pull.failed || pull.mergeableState === 'dirty') closeFailed(pull, 'A check failed or the replan conflicts with main, so a new replan runs.');
     else {
       replanOpen = true;
@@ -1057,10 +1057,18 @@ async function retroContext(gh, slug, startTime, ids) {
   };
 }
 
+// GitHub changes while a pass reads it, so the reads follow the order a task
+// moves in: its session, what a session leaves behind (a halt, a plan-change
+// issue, an open pull request), then what ends a task (a merge, a no-change
+// result). A task that moves on during the pass then shows in at least one
+// read; in another order it can show in none, and its session starts again. A
+// task in two reads is safe: a merge or a no-change result counts over an open
+// pull request, and a running session keeps its task from starting again.
 async function readState(gh, slug, files, appSlug) {
   const parsed = plan.parseSprint(files, plan.prefixesAt('HEAD'));
   const { sha: startSha, time: startTime, pull: planPull } = startOf('HEAD', slug);
   const ids = new Set(parsed.tasks.map((t) => t.id));
+  const runs = await sessionRuns(gh, slug, startTime);
   const dashboard = await sprintIssue(gh, slug, startTime);
   return {
     repo: gh.repo,
@@ -1074,10 +1082,10 @@ async function readState(gh, slug, files, appSlug) {
     ...await readHalts(gh, dashboard, startTime, appSlug),
     dashboard,
     planChangeOpen: (await listIssues(gh, LABELS.planChange, 'open')).length > 0,
-    noChange: await readNoChange(gh, planPull, appSlug),
-    merged: await mergedSince(gh, startTime),
+    runs,
     open: await readOpen(gh, slug, ids),
-    runs: await sessionRuns(gh, slug, startTime),
+    merged: await mergedSince(gh, startTime),
+    noChange: await readNoChange(gh, planPull, appSlug),
     branches: plan.git(['ls-remote', '--heads', 'origin']).split('\n').filter(Boolean)
       .map((line) => line.split('\t')[1].replace(/^refs\/heads\//, '')),
   };
