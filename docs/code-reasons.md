@@ -344,7 +344,7 @@ hold drawing state only.
 
 The view never logs. If it logged a row the controller records in the error
 state, the application model would publish that row to this view, and the
-view would log again, until the event bus's publish depth cap stopped it.
+view would log again, until the event bus threw an error.
 
 Loaded after app/bus.js, because it subscribes at load, and before
 content.js, so the subscription exists before content.js registers the row
@@ -356,7 +356,7 @@ listener that writes rows into the error state.
 Pointed to from: `chrome-extension/README.md`, `docs/vocabulary.md`.
 
 ~~~text
-show reuses the one element, so the page holds one toast while a warning
+show reuses the one element, so the page holds one toast while a log row
 repeats on every scroll.
 ~~~
 

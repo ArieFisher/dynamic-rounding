@@ -3387,8 +3387,8 @@ function withRewritePage(fn) {
     walker: global.document.createTreeWalker,
     createElement: global.document.createElement,
   };
-  // No element factory; a case that draws an element, such as a table
-  // pillbox, supplies its own.
+  // The page model has no createElement; a case that draws an element, such as
+  // a table pillbox, supplies its own.
   delete global.document.createElement;
   const clock = { now: 5000000 };
   const timers = [];
