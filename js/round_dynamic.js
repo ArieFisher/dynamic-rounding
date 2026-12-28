@@ -2114,7 +2114,7 @@ const SHEETS_LADDER_OPTIONS = Object.freeze({
 function ROUND_DYNAMIC(values, offset_top, offset_other, num_top) {
   return Array.isArray(values)
     ? datasetMode(values, offset_top, offset_other, num_top)
-    : singleValueMode(values, offset_top);
+    : singleMode(values, offset_top);
 }
 
 function orDefault(value, fallback) {
@@ -2123,7 +2123,7 @@ function orDefault(value, fallback) {
 
 // Single mode: rounds one value as a one-cell dataset, so both return the same
 // result at the same offset.
-function singleValueMode(value, offset) {
+function singleMode(value, offset) {
   offset = orDefault(offset, DEFAULT_OFFSET_TOP);
   validateOffset(offset, "offset");
   const settings = { offsetTop: offset, offsetOther: offset, numTop: DEFAULT_NUM_TOP };
@@ -2154,16 +2154,15 @@ function datasetMode(dataset, offset_top, offset_other, num_top) {
  *   anything else (a date, a boolean) returns unchanged
  */
 function roundValues(dataset, settings) {
-  const numberCells = [];
   const textCells = [];
   dataset.forEach((row, rowIndex) => row.forEach((value, columnIndex) => {
-    if (Number.isFinite(value)) {
-      numberCells.push({ classification: { stretches: [{ kind: "number", num: value }] } });
-    } else if (typeof value === "string" && value !== "") {
+    if (typeof value === "string" && value !== "") {
       const cell = { text: value, rowIndex, columnIndex };
       textCells.push({ ...cell, classification: classifyCell(cell, SHEETS_LADDER_OPTIONS) });
     }
   }));
+  const numberCells = dataset.flat().filter(Number.isFinite)
+    .map((num) => ({ classification: { stretches: [{ kind: "number", num }] } }));
   const maxMag = datasetMaxMagnitude(numberCells.concat(textCells));
   const roundNumber = (num) => roundValueSetAware(num, maxMag,
     settings.offsetTop, settings.offsetOther, settings.numTop);
@@ -2179,10 +2178,10 @@ function roundValues(dataset, settings) {
   return results;
 }
 
-// toNumber reads no number in a cell with words or a unit number, so that cell
-// returns text under both result kinds. The number stretch check keeps a cell
-// the classification ladder leaves as written, such as the bare year "2020" or
-// the identifier "0012345678", though toNumber reads a number in it.
+// toNumber reads no number in a cell with words or a unit number. The number
+// stretch check keeps a cell the classification ladder leaves as written, such
+// as the bare year "2020" or the identifier "0012345678", though toNumber reads
+// a number in it.
 function textResult(classifiedCell, patches, roundNumber) {
   if (RESULT_KIND === "number" && classifiedCell.classification.stretches.some((stretch) => stretch.kind === "number")) {
     const bracketed = matchBracketedNumber(classifiedCell.text);
