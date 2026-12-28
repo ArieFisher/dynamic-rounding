@@ -102,7 +102,9 @@ const DR_MODEL = (function () {
   // and when a stacked table registers in place of its inner tables.
   const tableRegistry = new Map();
 
-  function _ensureEntry(table) {
+  // originals is the map a new entry starts with; an entry that exists keeps
+  // its own.
+  function _ensureEntry(table, originals = new WeakMap()) {
     let entry = tableRegistry.get(table);
     if (!entry) {
       entry = {
@@ -112,7 +114,7 @@ const DR_MODEL = (function () {
         // lib/dr-table/cells.js). A WeakMap: nothing enumerates it, and the
         // record of a cell the page removes (a virtualized grid, a re-render)
         // is freed with the cell.
-        originals: new WeakMap(),
+        originals,
         // The table settings. null until the lens choice or the first write;
         // getTableSettings reads null as the shipped defaults.
         settings: null,
@@ -133,8 +135,8 @@ const DR_MODEL = (function () {
 
   // Every setter below also calls _ensureEntry, so a table can have an entry
   // without registerTable ever running for it.
-  function registerTable(table) {
-    _ensureEntry(table);
+  function registerTable(table, originals) {
+    _ensureEntry(table, originals);
   }
 
   function unregisterTable(table) {
@@ -147,6 +149,12 @@ const DR_MODEL = (function () {
 
   function getRegisteredTables() {
     return Array.from(tableRegistry.keys());
+  }
+
+  // The entry's whole map of records, for the shape check alone, which passes
+  // it to registerTable. Undefined for a table with no entry.
+  function getTableOriginals(table) {
+    return tableRegistry.get(table)?.originals;
   }
 
   function setTableOriginal(table, cellEl, record) {
@@ -233,6 +241,7 @@ const DR_MODEL = (function () {
     unregisterTable,
     hasTable,
     getRegisteredTables,
+    getTableOriginals,
     setTableOriginal,
     getTableOriginal,
     getTableOriginalText,
