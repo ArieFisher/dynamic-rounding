@@ -1615,7 +1615,8 @@ function dqTwinSettings() {
 //   - Every action on a registered table compares the table's current shape
 //     against the fingerprint the registry recorded, before it acts.
 //   - A match changes nothing.
-//   - A mismatch discards the entry whole, re-runs the nomination step from
+//   - A mismatch discards the entry, all but the originals of cells outside
+//     the table, re-runs the nomination step from
 //     the nest's chain root, and registers the result. Unless a re-apply pass
 //     found the mismatch on a table that is not active, it makes the result
 //     active and publishes the table-switched topic. The fresh registration
@@ -1963,7 +1964,8 @@ function dqTwinSettings() {
   });
 })();
 
-// --- a discarded entry's originals never reach the fresh entry. ---
+// --- a discarded entry's originals of cells still in the table never reach
+// the fresh entry. ---
 
 (function shapeFingerprint_criterion3_aDiscardedEntrysOriginalsStayBehind() {
   runPressFixture(() => {
@@ -2769,9 +2771,9 @@ const COLUMN_CHANGE_SETTINGS = Object.assign({}, DR_DEFAULTS, {
   dateGranularity: 'decade', timeGranularity: 'minute', offsetTop: -1, offsetOther: 0,
 });
 
-function eachColumnChange(settings, run) {
+function eachColumnChange(settings, run, rows = COLUMN_CHANGE_ROWS) {
   eachRewriteKind(RW_KINDS, (kind, page, build) => {
-    const drawn = build(COLUMN_CHANGE_ROWS, { header: ['Region', 'Q1', 'Q2'] });
+    const drawn = build(rows, { header: ['Region', 'Q1', 'Q2'] });
     const other = build(COLUMN_CHANGE_ROWS, { header: ['Region', 'Q1', 'Q2'] });
     const savedActive = DR_MODEL.getActiveTable();
     const changeColumns = () => {
@@ -2874,6 +2876,93 @@ function eachColumnChange(settings, run) {
       DR_BUS.publish('intent:toggleTable', { table: drawn.table });
       eq(`column change (${kind}): a press shows the pulse`, flashed(), true);
     });
+})();
+
+// A page that takes the last column out of an on table and later puts the same
+// cells back. takeOut returns the cells it took, the header cell first.
+const RETURNING_COLUMN_ROWS = [['North', '1,234', '98,765'], ['South', '2,468', '87,654']];
+
+function eachReturningColumn(run) {
+  const settings = Object.assign({}, COLUMN_CHANGE_SETTINGS, { enabled: true });
+  eachColumnChange(settings, ({ kind, page, drawn }) => {
+    const rowEls = drawn.table.querySelectorAll('tr, [role="row"]');
+    const takeOut = () => rowEls.map((rowEl) => {
+      const cell = rowEl.children[2];
+      rwSetChildren(rowEl, rowEl.children.slice(0, 2));
+      cell.parentNode = null;
+      cell.parentElement = null;
+      return cell;
+    });
+    const putBack = (cells) => rowEls.forEach((rowEl, r) => rwSetChildren(rowEl, rowEl.children.concat([cells[r]])));
+    const press = () => DR_BUS.publish('intent:toggleTable', { table: drawn.table });
+    run({ kind, page, drawn, takeOut, putBack, press });
+  }, RETURNING_COLUMN_ROWS);
+}
+
+(function returningColumn_roundsFromItsOriginalsAndTurnsOffToThePagesText() {
+  eachReturningColumn(({ kind, page, drawn, takeOut, putBack, press }) => {
+    const cells = takeOut();
+    page.settle();
+    eq(`returning column (${kind}): the table stays on with the column out, and the cells outside keep their simplified text (precondition)`,
+      [drawn.rowTexts(), cells.map((cell) => cell.textContent)],
+      [[['North', '1,200'], ['South', '2,500']], ['Q2', '99,000', '88,000']]);
+    putBack(cells);
+    page.settle();
+    eq(`returning column (${kind}): the cells that come back show the values their originals round to`,
+      drawn.rowTexts(), [['North', '1,000', '99,000'], ['South', '2,000', '88,000']]);
+    writeTableSettings(drawn.table, { offsetTop: -2 }, 'page');
+    eq(`returning column (${kind}): a lens change rounds the cells that come back from their originals`,
+      drawn.rowTexts(), [['North', '1,000', '98,800'], ['South', '2,000', '87,700']]);
+    press();
+    eq(`returning column (${kind}): turning the table off shows the page's text in every cell`,
+      [DR_MODEL.isTableOn(drawn.table), drawn.rowTexts()], [false, RETURNING_COLUMN_ROWS]);
+  });
+})();
+
+(function returningColumn_outAcrossTwoShapeChangesKeepsItsOriginals() {
+  eachReturningColumn(({ kind, page, drawn, takeOut, putBack, press }) => {
+    const cells = takeOut();
+    page.settle();
+    drawn.headerWrite(1, 'Q3');
+    page.settle();
+    putBack(cells);
+    page.settle();
+    press();
+    eq(`returning column (${kind}): a second shape change while the column is out, then the column back and the table off, shows the page's text`,
+      drawn.rowTexts(), RETURNING_COLUMN_ROWS);
+  });
+})();
+
+(function returningColumn_aCellThePageRewritesWhileOutKeepsThePagesNewText() {
+  eachReturningColumn(({ kind, page, drawn, takeOut, putBack, press }) => {
+    const cells = takeOut();
+    page.settle();
+    rwTextNodesOf(cells[1])[0].nodeValue = '76,543';
+    putBack(cells);
+    page.settle();
+    eq(`returning column (${kind}): a cell rewritten while out rounds from the page's new text`,
+      drawn.text(0, 2), '77,000');
+    press();
+    eq(`returning column (${kind}): a cell rewritten while out shows the page's new text once the table is off`,
+      drawn.rowTexts(), [['North', '1,234', '76,543'], ['South', '2,468', '87,654']]);
+  });
+})();
+
+(function returningColumn_backAfterTheTableTurnedOffRecoversOnTheNextPress() {
+  eachReturningColumn(({ kind, page, drawn, takeOut, putBack, press }) => {
+    const cells = takeOut();
+    page.settle();
+    press();
+    putBack(cells);
+    page.settle();
+    press();
+    eq(`returning column (${kind}): the press after a return to an off table turns it on, and every value rounds from its original`,
+      [DR_MODEL.isTableOn(drawn.table), drawn.rowTexts()],
+      [true, [['North', '1,000', '99,000'], ['South', '2,000', '88,000']]]);
+    press();
+    eq(`returning column (${kind}): the press after that shows the page's text in every cell`,
+      [DR_MODEL.isTableOn(drawn.table), drawn.rowTexts()], [false, RETURNING_COLUMN_ROWS]);
+  });
 })();
 
 // A cell whose patch lands nothing counts as left as written for a text

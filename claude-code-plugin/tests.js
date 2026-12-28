@@ -29,6 +29,7 @@ const simplify = (text, settings = DR_DEFAULTS) =>
   simplifyTables(text, listTables(text), settings);
 const startsMatchTexts = (text, cells) =>
   cells.every((cell) => text.slice(cell.start, cell.start + cell.text.length) === cell.text);
+const rangesOf = (cellText) => listTables(lines('| a | b |', '| --- | --- |', `| x |${cellText}|`))[0][3].markupRanges;
 
 // --- The markdown adapter presents each markdown table and each delimited block in a text as one list of cells. ---
 
@@ -56,7 +57,6 @@ const startsMatchTexts = (text, cells) =>
 })();
 
 (function adapter_marksLinksImagesAndCodeSpans() {
-  const rangesOf = (cellText) => listTables(lines('| a | b |', '| --- | --- |', `| x |${cellText}|`))[0][3].markupRanges;
   const spans = (cellText) => rangesOf(cellText).map((r) => cellText.slice(r.start, r.end));
   for (const [name, cellText, expected] of [
     ['a link is a markup range, its target included',
@@ -72,6 +72,14 @@ const startsMatchTexts = (text, cells) =>
   ]) {
     eq(`adapter: ${name}`, spans(cellText), expected);
   }
+})();
+
+(function adapter_readsACellOfManyLinkOpeningsQuickly() {
+  const cellText = ` ${'[]('.repeat(40000)} `;
+  const started = Date.now();
+  eq('adapter: a cell of 40,000 link openings holds no markup range', rangesOf(cellText), []);
+  eq('adapter: a cell of 40,000 link openings is read in under one second',
+    Date.now() - started < 1000, true);
 })();
 
 (function adapter_presentsBrTagsAsLineBreaks() {
@@ -404,6 +412,44 @@ const startsMatchTexts = (text, cells) =>
   const crlf = crlfLines('| a | b |', '| --- | --- |', '| x | [12,345][ref] |', '[ref]: x', 'After.');
   eq('text table step: a definition line that ends in a carriage return defines its label',
     simplify(crlf).split('\r\n')[2], '| x | [12,345][ref] |');
+})();
+
+(function step_readsLinkTargetsWithParenthesesAsMarkdownDrawsThem() {
+  for (const [name, cellText, expected] of [
+    ['a link target with balanced parentheses keeps the link\'s digits',
+      '[12,345](https://x.test/a_(b))', '[12,345](https://x.test/a_(b))'],
+    ['a link target with nested parentheses keeps the link\'s digits',
+      '[12,345](a(b(c(d))))', '[12,345](a(b(c(d))))'],
+    ['a link target with a backslash-escaped parenthesis keeps the link\'s digits',
+      '[12,345](a\\(b)', '[12,345](a\\(b)'],
+    ['a link with balanced parentheses in its target keeps its digits, and the other number rounds',
+      '[12,345](a(b)c) 67,890', '[12,345](a(b)c) 70,000'],
+    ['a link whose target has unbalanced parentheses is no link, so its number rounds',
+      '[12,345](a(b)', '[10,000](a(b)'],
+  ]) {
+    const text = lines('| a | b |', '| --- | --- |', `| x | ${cellText} |`);
+    eq(`text table step: ${name}`, simplify(text).split('\n')[2], `| x | ${expected} |`);
+  }
+})();
+
+(function step_readsABacktickAfterABackslashAsMarkdownDrawsIt() {
+  for (const [name, cellText, expected] of [
+    ['a backslash before one backtick makes it literal, so the numbers round',
+      '\\`12,345 67,890', '\\`10,000 70,000'],
+    ['a backslash before two backticks starts the run at the next backtick, so its code span keeps its digits',
+      '\\``12,345` 67,890', '\\``12,345` 70,000'],
+    ['a backslash before three backticks starts a two-backtick run at the next backtick, so its code span keeps its digits',
+      '\\```12,345`` 67,890', '\\```12,345`` 70,000'],
+    ['a backslash before a closing backtick inside a code span is literal, and the code span keeps its digits',
+      '`12,345\\` 67,890', '`12,345\\` 70,000'],
+    ['a code span ends at a backtick after a backslash, so the text after it rounds',
+      '`foo\\`12,345` 67,890', '`foo\\`10,000` 70,000'],
+  ]) {
+    const text = lines('| a | b |', '| --- | --- |', `| x | ${cellText} |`, '| y | 67,890 |');
+    const written = simplify(text).split('\n');
+    eq(`text table step: ${name}`, written[2], `| x | ${expected} |`);
+    eq(`text table step: ${name}, and the other cells round`, written[3], '| y | 70,000 |');
+  }
 })();
 
 (function step_boundsALinkLabelAt999Characters() {
