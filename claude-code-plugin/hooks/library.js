@@ -1952,9 +1952,9 @@ function spanWithoutBlankLines(text, delimiter) {
   return { start, end };
 }
 
-// Spaces before an opening quote are skipped in comma-separated text alone:
-// fitTsvField counts a field's columns from its text and one quote, so a
-// skipped space would move the next column.
+// Spaces before an opening quote are left out in comma-separated text alone:
+// fitTsvField counts a field's columns from its text and outer quotes, so a
+// space left out would move the next column.
 function readField(text, start, delimiter) {
   let open = start;
   while (delimiter === ',' && text[open] === ' ') open++;
