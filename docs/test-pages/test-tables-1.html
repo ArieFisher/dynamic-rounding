@@ -7463,6 +7463,56 @@ NVDA,950,"131.26", "124,697.00"
     </style>
   </section>
 
+  <section>
+    <h2>57. A table with a column that goes and comes back</h2>
+    <details class="tester-notes">
+      <summary>Tester's notes</summary>
+      <p>A table of parcels and returns for three depots, with a button above it.
+        Pressing the button takes the Returns column out of the table. Pressing
+        it again puts the same cells back.</p>
+      <p class="expect">Expect: a table pillbox at the table's top-right corner.
+        Press the table pillbox, press the button, wait a second, and press the
+        button again. The table pillbox stays on, and every cell shows the value
+        the <code>&lt;input&gt; -&gt; &lt;output&gt;</code> comment lists. Press
+        the table pillbox again: every cell shows every digit, with 98,765,
+        87,654, and 65,432 in the Returns column. A failure shows a rounded
+        value in the Returns column while the table pillbox is off.</p>
+    </details>
+    <!--
+      4,763,784 -> 4,750,000
+      98,765 -> 100,000
+      2,894,503 -> 3,000,000
+      87,654 -> 87,500
+      1,723,208 -> 1,750,000
+      65,432 -> 65,000
+    -->
+    <p><button type="button" class="returning-column-button">Take the Returns column out</button></p>
+    <table class="returning-column">
+      <thead><tr><th>Depot</th><th>Parcels</th><th>Returns</th></tr></thead>
+      <tbody>
+        <tr><td>North</td><td>4,763,784</td><td>98,765</td></tr>
+        <tr><td>South</td><td>2,894,503</td><td>87,654</td></tr>
+        <tr><td>East</td><td>1,723,208</td><td>65,432</td></tr>
+      </tbody>
+    </table>
+    <script>
+      (function returningColumn() {
+        const button = document.querySelector('.returning-column-button');
+        const rows = Array.from(document.querySelector('.returning-column').rows);
+        const cells = rows.map(function (row) { return row.cells[2]; });
+
+        button.addEventListener('click', function () {
+          const isOut = !cells[0].isConnected;
+          rows.forEach(function (row, r) {
+            if (isOut) row.appendChild(cells[r]);
+            else cells[r].remove();
+          });
+          button.textContent = isOut ? 'Take the Returns column out' : 'Put the Returns column back';
+        });
+      })();
+    </script>
+  </section>
+
   <footer class="site-footer">DynamicRounding ·
     <a href="https://github.com/ArieFisher/dynamic-rounding">Source on GitHub</a></footer>
 
