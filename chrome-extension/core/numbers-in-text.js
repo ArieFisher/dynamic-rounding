@@ -289,23 +289,29 @@ const RANGE_WORD = 'to';
 const RANGE_JOIN = '(?:-|' + DASH_CLASS + '|\\s' + RANGE_WORD + '(?=\\s))';
 // The sign before the digits: in the number's own leading run, or before the
 // range's far end, or after it (that end's trailing run then holds the sign).
-const signBeforeDigitsRe = (sign) => new RegExp(sign +
-  '(?:(?:' + MARKED_NUMBER + '|' + PURE_TRAIL_MARKS_PATTERN + ')' + RANGE_JOIN + ')?' + PURE_LEAD_PATTERN + '$');
+// A percent sign before the digits must sit on the near end of a range, so
+// `rangeOnly` requires the join.
+const signBeforeDigitsRe = (sign, rangeOnly = false) => new RegExp(sign +
+  (rangeOnly
+    ? PURE_TRAIL_MARKS_PATTERN + RANGE_JOIN
+    : '(?:(?:' + MARKED_NUMBER + '|' + PURE_TRAIL_MARKS_PATTERN + ')' + RANGE_JOIN + ')?') +
+  PURE_LEAD_PATTERN + '$');
 // The sign after the digits: in the number's own trailing run, or after the
 // range's far end, or before it (that end's leading run then holds the sign).
 const signAfterDigitsRe = (sign) => new RegExp('^' + MAGNITUDE_SUFFIX_AFTER_DIGITS + PURE_TRAIL_MARKS_PATTERN +
   '(?:' + RANGE_JOIN + '(?:' + MARKED_NUMBER + '|' + PURE_LEAD_PATTERN + '))?' + sign);
 const CURRENCY_BEFORE_RE = signBeforeDigitsRe(CURRENCY_TOKEN);
 const CURRENCY_AFTER_RE = signAfterDigitsRe(CURRENCY_TOKEN);
-// A percent sign before the digits counts only through a range join after its
-// own trailing run: "12%–18" holds both ends, while "5% 18" holds only 5.
-const PERCENT_BEFORE_RE = new RegExp('%' + PURE_TRAIL_MARKS_PATTERN + RANGE_JOIN + PURE_LEAD_PATTERN + '$');
+// A percent sign before the digits counts only through a range join after the
+// first number's trailing run: "12%–18" holds both ends, while "5% 18" holds
+// only 5.
+const PERCENT_BEFORE_RE = signBeforeDigitsRe('%', true);
 const PERCENT_AFTER_RE = signAfterDigitsRe('%');
 
 const textAfter = (text, match) => text.slice(endOfMatch(match));
 
-// The text before the number within the sign lookback limit, and the index
-// where that slice starts in `text`.
+// The cut before the number within the sign lookback limit, and the index
+// where that cut starts in `text`.
 const textBefore = (text, match) => {
   const start = Math.max(0, match.index - SIGN_LOOKBACK_CHARS);
   return { start, cut: text.slice(start, match.index) };
@@ -332,12 +338,14 @@ function touchesCurrencySign(text, match) {
  * `text`.
  */
 function touchesPercentSign(text, match) {
+  if (PERCENT_AFTER_RE.test(textAfter(text, match))) return true;
   const { cut } = textBefore(text, match);
   // A hyphen right before the far end is part of that number's match, so it
-  // counts as the range join only when no space stands before it: "12%-18"
-  // shares the percent sign, while "5% -18" reads the hyphen as a minus sign.
+  // counts as the range join only when no whitespace stands before it:
+  // "12%-18" shares the percent sign, while "5% -18" reads the hyphen as a
+  // minus sign.
   const joinHyphen = match.numStr.startsWith('-') && !/\s/.test(text[match.index - 1] ?? '') ? '-' : '';
-  return PERCENT_BEFORE_RE.test(cut + joinHyphen) || PERCENT_AFTER_RE.test(textAfter(text, match));
+  return PERCENT_BEFORE_RE.test(cut + joinHyphen);
 }
 
 /**

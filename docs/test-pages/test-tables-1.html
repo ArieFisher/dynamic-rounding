@@ -1214,9 +1214,10 @@
         sign touches stay as written, and the 1,234 beside "53%" still shows
         1,250. The date shows 2020 with either switch off. In the Range row,
         both ends of a range stay as written when the switch for its sign is
-        off: "12%–18" with the percent switch off, the other three with the
-        currency switch off. With both switches on, the row shows "13%–18",
-        "$1,250–1,750", "₹625–625 crore", and "1,000 to 1,500 USD".
+        off: "12%–18" and "12–18%" with the percent switch off, the other three
+        with the currency switch off. With both switches on, the Range row shows
+        "13%–18", "$1,250–1,750", "₹625–625 crore", and "1,000 to 1,500 USD",
+        and "12–18%" shows "13–18%".
         The Unit price row shows "$0.10", "$4.25 / lb", "$4.75", and "$1.5m": a
         currency amount that keeps a fraction shows at least two decimals, and
         an amount with a magnitude suffix shows its digits alone. A failure
@@ -1239,6 +1240,7 @@
       $1,234 on Jun 2020 -> $1,250 on 2020
       1,234 USD -> 1,250 USD
       12%–18 -> 13%–18
+      12–18% -> 13–18%
       $1,230–1,870 -> $1,250–1,750
       ₹615.71–623.33 crore -> ₹625–625 crore
       1,100 to 1,450 USD -> 1,000 to 1,500 USD
@@ -1289,6 +1291,13 @@
           <td>$1,230–1,870</td>
           <td>₹615.71–623.33 crore</td>
           <td>1,100 to 1,450 USD</td>
+        </tr>
+        <tr>
+          <th scope="row">Range, second end</th>
+          <td>12–18%</td>
+          <td>-</td>
+          <td>-</td>
+          <td>-</td>
         </tr>
         <tr>
           <th scope="row">Unit price</th>
