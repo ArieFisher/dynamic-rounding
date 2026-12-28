@@ -95,7 +95,7 @@
 
 // ---------------------------------------------------------------------------
 // Lens preview layout
-// order of magnitude labels at each suffix boundary
+// order of magnitude labels at each magnitude suffix boundary
 // the other band's preview lists its samples in the order they arrive
 // step labels in both bands' previews
 // ---------------------------------------------------------------------------
@@ -157,7 +157,8 @@
   const realRenderOtherPreview = renderHelpers.renderOtherPreview;
   const realRenderTopPreview = renderHelpers.renderTopPreview;
 
-  // Each row: an order of magnitude and its label, across every suffix.
+  // Each row: an order of magnitude and its label, across every magnitude
+  // suffix.
   const OOM_LABEL_CASES = [
     [9, '1B+'], [8, '100M+'], [7, '10M+'], [6, '1M+'], [5, '100k+'], [4, '10k+'],
     [3, '1k+'], [2, '100+'], [1, '10+'], [0, '1+'], [-1, '0.1+'], [-2, '0.01+'],
@@ -2595,7 +2596,8 @@ const SUBMIT_FAILED_TEXT = 'Submit failed; your remarks are kept.';
 
 // ---------------------------------------------------------------------------
 // Lens control: more cases of a thumb already at its stop, the first state of
-// the thumbs, a setting with no offset, and a preview of a magnitude below 1.
+// the thumbs, a setting with no offset, and a preview of an order of magnitude
+// below 0.
 // ---------------------------------------------------------------------------
 (function lensThumbAtItsStopSendsNoWriteWhileUncoupled() {
   withSidebarLens(7, 1, (h, lens, topThumb, otherThumb) => {
@@ -2634,14 +2636,14 @@ const SUBMIT_FAILED_TEXT = 'Submit failed; your remarks are kept.';
   });
 })();
 
-(function lensPreviewOfAMagnitudeBelowOne() {
+(function lensPreviewOfAnOrderOfMagnitudeBelowZero() {
   withSidebarHarness('lens preview', {}, (h) => {
     h.answers['request:activeTable'] = {
       settings: Object.assign({}, DR_DEFAULTS, { offsetTop: 0, offsetOther: 0 }),
       samples: { top: [{ original: '0.34', num: 0.34 }], other: [] }, maxMag: -1,
     };
     h.dispatch({ topic: 'state:tableSwitched' });
-    eq('lens preview: a top band for magnitude -1 at offset 0 shows its label and the step 0.1',
+    eq('lens preview: a top band for order of magnitude -1 at offset 0 shows its label and the step 0.1',
       h.el('topPreview').children[0].children.map((cell) => cell.textContent), ['0.1+', '→', 'nearest 0.1']);
   });
 })();

@@ -697,9 +697,8 @@ function extractPreviewSamples(table) {
     return { original: text, num };
   };
 
-  // Top band (see inTopBand in core/rounding.js): the one sample
-  // comes from the largest order of magnitude present, which a frozen maxMag
-  // can sit above or below.
+  // Top band: the one sample comes from the largest order of magnitude
+  // present, which a frozen maxMag can sit above or below.
   const largestMag = Math.max(...byMag.keys());
   const top = inTopBand(largestMag, maxMag, numTop) ? [sampleAt(largestMag, offsetTop)] : [];
 
