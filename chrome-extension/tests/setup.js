@@ -215,7 +215,8 @@ globalThis.readTableFingerprint = readTableFingerprint;
 globalThis.sameTableFingerprint = sameTableFingerprint;
 globalThis.teardownTableEntry = teardownTableEntry;
 globalThis.revalidateTableShape = revalidateTableShape;
-// Expose both adapters and makeAdapter for the adapter tests.
+// Expose the native-table adapter, the grid adapter, and makeAdapter for the
+// adapter tests.
 globalThis.makeAdapter = makeAdapter;
 globalThis.NativeTableAdapter = NativeTableAdapter;
 globalThis.GridAdapter = GridAdapter;

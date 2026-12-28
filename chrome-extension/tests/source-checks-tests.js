@@ -976,16 +976,9 @@ checkPackageObjectMatchesDeclarations('dr-number', 'DR_NUMBER',
     'core/write-back.js', 'core/identifiers.js', 'lib/dr-number/metrics.js']);
 
 // ---------------------------------------------------------------------------
-// The lib/dr-table package (cells.js, adapters.js, classify.js, detect.js,
-// index.js) follows the number library's package structure and checks above.
-// Four groups of tests:
-//   1. DR_TABLE is compared against a hand-written list, not against every
-//      top-level function, because DR_TABLE leaves out the package's
-//      private helpers and some functions another package calls.
-//   2. The jsdom-less criterion: detection runs with no browser globals at all.
-//   3. VendorProfiles: a custom list replaces (not merges with) the default.
-//   4. The table scan's isArtifact: the default drops accessibility artifacts; a
-//      filter that drops nothing keeps it.
+// DR_TABLE is compared against a hand-written list, not against every
+// top-level function as DR_NUMBER is above, because DR_TABLE leaves out the
+// lib/dr-table package's private helpers and some functions content.js calls.
 // ---------------------------------------------------------------------------
 (function drTablePackageObjectIsPublished() {
   const EXPECTED_DR_TABLE_NAMES = [
