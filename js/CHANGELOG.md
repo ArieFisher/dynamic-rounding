@@ -8,9 +8,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **A whole-number offset typed as text rounds as its number**, as a fractional one already did.
+  Before: `ROUND_DYNAMIC(1234, "-1")` → `NaN`
+  After: `ROUND_DYNAMIC(1234, "-1")` → `1200`
 - **An offset that is not a number returns a clear error**: the error names the parameter and shows the value.
-  Before: `ROUND_DYNAMIC(1234, "-1")` → `NaN`, and `ROUND_DYNAMIC(1234, "abc")` → an error about the call stack
-  After: both return an error, such as `offset must be a number, got "-1"`
+  Before: `ROUND_DYNAMIC(1234, "abc")` → an error about the call stack
+  After: `ROUND_DYNAMIC(1234, "abc")` → the error `offset must be a number, got "abc"`
 
 ## [0.6.37] - 2026-12-28
 

@@ -77,7 +77,7 @@ Offset is an order-of-magnitude adjustment. Negative = finer precision, positive
 
 **12 significant digits:** Results are trimmed to 12 significant digits, with ties rounding away from zero. This strips floating-point noise from sub-unit steps and is a real precision loss at fine offsets on large or highly precise inputs.
 
-**Limits:** Offset must be a number between -20 and 20. Any other offset, a number typed as text included, returns an error that names the parameter.
+**Limits:** Offset must be a number between -20 and 20. A number typed as text counts as its number. Any other offset returns an error that names the parameter.
 
 ---
 
