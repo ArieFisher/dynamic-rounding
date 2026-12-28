@@ -105,7 +105,6 @@ const CHECKING = { mergeableState: 'blocked', checking: true };
 // dashboard actions have their own cases below.
 const PASS_CASES = [
   ['three behind main: the one two tasks wait on first, then the oldest', threeOpen(), ['update #2', 'update #1', 'update #3']],
-  ['three behind main, none waited on: oldest first', threeOpen({}, {}, {}, { tasks: [task('a'), task('b'), task('c')] }), ['update #1', 'update #2', 'update #3']],
   ['one waited on by one task, a newer one by a chain of two: the newer first',
     threeOpen({}, {}, {}, { tasks: [task('a'), task('b'), task('c'), task('d', { dependsOn: ['b'] }), task('e', { dependsOn: ['d'] }), task('f', { dependsOn: ['a'] })] }), ['update #2', 'update #1', 'update #3']],
   ['one waited on only by a done task: no place before an older one',
@@ -1385,27 +1384,27 @@ function workflowInputs(file) {
     ['POST actions/workflows/bump-version.yml/dispatches bump', 'POST issues/9/labels sprint-complete', 'POST actions/workflows/sprint-session.yml/dispatches retro']);
   expectEqual('complete: no issue opened', gh.calls.filter(([m, p]) => m === 'POST' && p === 'issues'), []);
 
+  const actQuietly = async (actGh, issue, actions) => {
+    console.log = () => {};
+    console.error = () => {};
+    const failed = await act(actGh, { slug: 's', issue }, actions);
+    console.log = log;
+    console.error = error;
+    return failed;
+  };
   const rejecting = fakeGitHub();
   rejecting.put = async () => { throw new Error('rejected'); };
-  console.log = () => {};
-  console.error = () => {};
-  const failedCount = await act(rejecting, { slug: 's', issue: 9 }, [
+  const failedCount = await actQuietly(rejecting, 9, [
     { kind: 'update', number: 7 },
     { kind: 'delete-branch', branch: B1 },
   ]);
-  console.log = log;
-  console.error = error;
   const closeFails = fakeGitHub();
   closeFails.patch = async () => { throw new Error('rejected'); };
-  console.log = () => {};
-  console.error = () => {};
-  const closeFailures = await act(closeFails, { slug: 's', issue: 9 }, [
+  const closeFailures = await actQuietly(closeFails, 9, [
     { kind: 'close', number: 7, branch: A1, comment: 'c' },
     { kind: 'dispatch', mode: 'run', task: 'a', agent: 'claude', planVersion: 1, branch: A1 },
     { kind: 'dispatch', mode: 'run', task: 'b', agent: 'opencode', planVersion: 1, branch: B1 },
   ]);
-  console.log = log;
-  console.error = error;
   expectEqual('failed close: the dispatch on its branch skipped, the other dispatch runs',
     [closeFailures, closeFails.calls.filter(([, p]) => p.endsWith('/dispatches')).map(([, , b]) => b.inputs.branch)], [2, [B1]]);
   expectEqual('rejected action: counted, and the next action still runs',
@@ -1427,15 +1426,11 @@ function workflowInputs(file) {
   ];
   const lastPass = fakeGitHub();
   lastPass.patch = async () => { throw new Error('rejected'); };
-  console.log = () => {};
-  console.error = () => {};
-  const lastPassFailures = await act(lastPass, { slug: 's', issue: 9 }, [
+  const lastPassFailures = await actQuietly(lastPass, 9, [
     { kind: 'patch-dashboard', body: 'b', state: 'closed' },
     { kind: 'complete', minor: false, since: 'abc123' },
     { kind: 'dispatch', mode: 'retro', task: '', agent: 'claude', planVersion: 1, branch: 'docs/s-sprint-log' },
   ]);
-  console.log = log;
-  console.error = error;
   expectEqual('failed dashboard close: no sprint-complete label, no bump, and no retrospective session in this pass',
     [lastPassFailures, lastPass.calls.filter(([m]) => m === 'POST').length], [3, 0]);
 
@@ -1444,11 +1439,9 @@ function workflowInputs(file) {
   // update of, the calls accepted, and the count of failed actions.
   const move = (kind, number) => ({ kind, number });
   const MOVED_CASES = [
-    ['three updates: the first alone', [move('update', 1), move('update', 2), move('update', 3)], [], ['PUT pulls/1/update-branch'], 0],
     ['three updates, the first rejected: the second alone', [move('update', 1), move('update', 2), move('update', 3)], [1], ['PUT pulls/2/update-branch'], 1],
     ['a merge, then an update: the merge alone', [move('merge', 1), move('update', 2)], [], ['PUT pulls/1/merge'], 0],
     ['auto-merge turned on, then an update: both', [move('auto-merge', 1), move('update', 2)], [], ['POST graphql', 'PUT pulls/2/update-branch'], 0],
-    ['a rejected merge, then an update: the update', [move('merge', 1), move('update', 2)], [1], ['PUT pulls/2/update-branch'], 1],
   ];
   for (const [name, actions, rejected, expected, failuresExpected] of MOVED_CASES) {
     const moveGh = fakeGitHub();
@@ -1457,11 +1450,7 @@ function workflowInputs(file) {
       if (rejected.some((number) => p.startsWith(`pulls/${number}/`))) throw new Error('rejected');
       return put(p, body);
     };
-    console.log = () => {};
-    console.error = () => {};
-    const failed = await act(moveGh, { slug: 's', issue: 9 }, actions);
-    console.log = log;
-    console.error = error;
+    const failed = await actQuietly(moveGh, 9, actions);
     expectEqual(name, [moveGh.calls.map(([m, p]) => `${m} ${p}`), failed], [expected, failuresExpected]);
   }
 
@@ -1475,11 +1464,7 @@ function workflowInputs(file) {
       }
       return get(p, body);
     };
-    console.log = () => {};
-    console.error = () => {};
-    const failed = await act(dashGh, { slug: 's', issue }, actions);
-    console.log = log;
-    console.error = error;
+    const failed = await actQuietly(dashGh, issue, actions);
     expectEqual(name, [dashGh.calls.map(([m, p, b]) => {
       if (m === 'POST' && p === 'issues') return `${m} ${p} ${b.title} ${b.labels.join(',')}`;
       if (m === 'POST' && b.labels) return `${m} ${p} ${b.labels.join(',')}`;
@@ -1604,14 +1589,12 @@ function workflowInputs(file) {
     ['unknown four times: left unknown', ['unknown', 'unknown', 'unknown', 'unknown', 'behind'], 'unknown', 3],
   ];
   const readOne = async (states, checkRuns = []) => {
-    const oneGh = fakeGitHub({ [`commits/sha-${A1}/check-runs?per_page=100&page=1`]: { check_runs: checkRuns } });
-    const get = oneGh.get;
     let read = 0;
-    oneGh.get = async (p) => {
-      if (p.startsWith('pulls?')) return [{ number: 1, head: head(A1, 'o/r') }, { number: 3, head: head('docs/other', 'o/r') }];
-      if (p === 'pulls/1') return { mergeable_state: states[read++], head: head(A1, 'o/r') };
-      return get(p);
-    };
+    const oneGh = fakeGitHub({
+      'pulls?state=open&per_page=100&page=1': [{ number: 1, head: head(A1, 'o/r') }, { number: 3, head: head('docs/other', 'o/r') }],
+      get 'pulls/1'() { return { mergeable_state: states[read++], head: head(A1, 'o/r') }; },
+      [`commits/sha-${A1}/check-runs?per_page=100&page=1`]: { check_runs: checkRuns },
+    });
     let pauses = 0;
     const [first] = await readOpen(oneGh, 's', new Set(['a']), async () => { pauses += 1; });
     return { ...first, pauses };

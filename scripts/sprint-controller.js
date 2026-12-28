@@ -518,28 +518,28 @@ function advance(pull) {
 }
 
 // How many unfinished tasks wait on the task, directly or through others.
-function waitingOn(tasks, done, id, seen = new Set()) {
-  for (const t of tasks) {
-    if (!t.dependsOn.includes(id) || seen.has(t.id)) continue;
-    seen.add(t.id);
-    waitingOn(tasks, done, t.id, seen);
+function waitingOn(tasks, done, id) {
+  const reached = new Set([id]);
+  // The loop also visits each id added while it runs.
+  for (const from of reached) {
+    for (const t of tasks) if (t.dependsOn.includes(from)) reached.add(t.id);
   }
-  return [...seen].filter((other) => !done.has(other)).length;
+  return [...reached].filter((other) => other !== id && !done.has(other)).length;
 }
 
 // The actions that move the sprint's pull requests with nothing wrong toward
-// their merge: first the one the most unfinished tasks wait on, then the
-// oldest. act() skips every merge and update after the first one GitHub accepts.
-// None is updated while the checks run on one that is not behind, because it
-// merges next. Only running checks hold the updates back, since checks end: a pull
-// request that waits on anything else could hold them forever.
+// their merge, in the order act() tries them: the ones behind main last, then
+// the most waited on first, then the oldest first. None is updated while the
+// checks run on one that is not behind, because it merges next. Only running
+// checks hold the updates back, since checks end: a pull request that waits on
+// anything else could hold them forever.
 function advanceInOrder(waiting) {
-  const hold = waiting.some(({ pull }) => !pull.draft && pull.checking && pull.mergeableState !== 'behind');
-  const actions = [...waiting]
-    .sort((a, b) => b.tasks - a.tasks || a.pull.number - b.pull.number)
+  const behind = (pull) => pull.mergeableState === 'behind';
+  const hold = waiting.some(({ pull }) => !behind(pull) && !pull.draft && pull.checking);
+  return waiting
+    .filter(({ pull }) => !(hold && behind(pull)))
+    .sort((a, b) => behind(a.pull) - behind(b.pull) || b.tasks - a.tasks || a.pull.number - b.pull.number)
     .flatMap(({ pull }) => advance(pull));
-  const updates = actions.filter((a) => a.kind === 'update');
-  return [...actions.filter((a) => a.kind !== 'update'), ...(hold ? [] : updates)];
 }
 
 // A halted pass ends no halt but a usage-limit halt past its reset. The
@@ -1011,7 +1011,7 @@ async function readOpen(gh, slug, ids, pause = statePause) {
     const unknown = open.filter((p) => p.mergeableState === 'unknown');
     if (!unknown.length) break;
     await pause();
-    for (const p of unknown) p.mergeableState = (await gh.get(`pulls/${p.number}`)).mergeable_state;
+    await Promise.all(unknown.map(async (p) => { p.mergeableState = (await gh.get(`pulls/${p.number}`)).mergeable_state; }));
   }
   return open;
 }
@@ -1157,7 +1157,7 @@ async function act(gh, s, actions) {
     }
     try {
       await actOne(gh, s, a);
-      moved = moved || moves;
+      if (moves) moved = true;
     } catch (err) {
       failed += 1;
       targets(a).forEach((t) => blocked.add(t));
