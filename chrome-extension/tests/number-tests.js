@@ -1933,6 +1933,17 @@ eq('empty cell: "" stays empty', simplifyColumn([''], {}), ['']);
     roundedTexts('12' + ' '.repeat(30) + '- 18 USD'), []);
 })();
 
+// --- With the percent switch off, a percent sign holds a number only within 24 characters before it ---
+
+(function percentSign_inALongCell() {
+  const percentOff = Object.assign({}, LADDER_OPTS, { simplifyMixedPercent: false });
+  const roundedTexts = (text) => stretchTexts(text, classifyAt(text, percentOff));
+  eq('percent sign: "12%" and 20 spaces then "to 18" holds both numbers with the percent switch off',
+    roundedTexts('12%' + ' '.repeat(20) + 'to 18'), []);
+  eq('percent sign: "12%" and 21 spaces then "to 18" rounds "18" with the percent switch off',
+    roundedTexts('12%' + ' '.repeat(21) + 'to 18'), ['18']);
+})();
+
 // ---------------------------------------------------------------------------
 // Sign-aware half-step, the order of magnitude floor, and the integer offset floor
 // ---------------------------------------------------------------------------
