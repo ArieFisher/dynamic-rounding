@@ -265,16 +265,19 @@ function leftAsWrittenValue(counts = {}) {
 // a table inside a stacked table that the page has ended first discards the
 // stacked table's entry, and the shape check then registers each inner table,
 // this one included.
-function registerDataTable(table) {
+//
+// The shape check alone passes originals: the records the new entry starts
+// with (see revalidateTableShape).
+function registerDataTable(table, originals) {
   const endedTable = registeredStackedTableAround(table);
   if (endedTable) {
     revalidateTableShape(endedTable, { activates: DR_MODEL.getActiveTable() === endedTable });
     if (DR_MODEL.hasTable(table)) return;
   }
   const replacedActive = discardInnerTables(table);
-  DR_MODEL.registerTable(table);
-  // A new registry entry holds no originals, so this read takes the cells as
-  // they stand.
+  DR_MODEL.registerTable(table, originals);
+  // A new registry entry holds no original of a cell that stayed in the table,
+  // so this read takes those cells as they stand.
   DR_MODEL.setTableFingerprint(table, readFingerprintOverOriginals(table));
   createTablePillbox(table);
   if (replacedActive) DR_BUS.publish('intent:activateTable', { table, change: 'switched' });
@@ -374,12 +377,20 @@ function dropPendingTable(chainRoot) {
 // same table on a match, the fresh registration on a mismatch, or null when
 // the nomination step selects no element. An action on a table the page
 // refilled therefore lands on the fresh registration, never on an entry whose
-// originals belong to cells no longer on the screen.
+// shape fingerprint describes the old columns.
 //
 // The fresh registration takes over the table settings, with the range
 // expression blank; docs/design.md ("A table whose shape changes keeps its
 // settings") holds the reason. The write follows the activation, so the
 // sidebar receives the active table before the settings notice for it.
+//
+// The fresh registration also takes over the record of each cell outside the
+// table. A cell the page has taken out keeps its simplified text, and its
+// record is the one route back to its original if the page puts the cell back.
+// The record of each cell still in the table goes with the old entry: the
+// restore has already put those originals back, and the fresh registration
+// reads the cells as they stand. docs/design.md holds the costs beside the
+// same rule.
 //
 // The nomination step re-runs from nominationRootOf (lib/dr-table/detect.js),
 // because a new result set can change which element of the nest passes the
@@ -405,6 +416,7 @@ function revalidateTableShape(table, opts = {}) {
 
   const keptSettings = DR_MODEL.hasTableSettings(table)
     ? Object.assign(DR_MODEL.getTableSettings(table), { rangeExpr: '' }) : null;
+  const originals = DR_MODEL.getTableOriginals(table);
   restoreAndDiscardTable(table);
 
   // The nomination step reads the root's own nest alone. A table inside one
@@ -412,7 +424,13 @@ function revalidateTableShape(table, opts = {}) {
   // scan or the added-node pass. Both passed over the inner tables of a
   // stacked table, so the scan runs again for them.
   const fresh = nominateTable(table, DETECT_OPTS).selected;
-  if (fresh) registerDataTable(fresh);
+  if (fresh) {
+    // The restore drops the records of marked cells alone, so this walk drops
+    // the rest. It has no cap, because a record past one would reach the fresh
+    // entry.
+    for (const el of table.querySelectorAll('*')) originals.delete(el);
+    registerDataTable(fresh, originals);
+  }
   const tablesBeforeScan = DR_MODEL.getRegisteredTables().length;
   if (recorded.isStacked) scanAndRegisterTables(table);
 
@@ -441,7 +459,8 @@ function restoreAndDiscardTable(table) {
 // extension holds beside it: the table pillbox and the view's observation of
 // the table, the re-apply observer and its settle wait, so a removed
 // table cannot re-apply rounding, and the registry entry with the cell
-// originals inside it. Each caller writes its own row.
+// originals inside it, of which the shape check keeps some (see
+// revalidateTableShape). Each caller writes its own row.
 //
 // A discarded active table stops being active, so the sidebar shows the
 // unbound state rather than describe an entry that is gone.

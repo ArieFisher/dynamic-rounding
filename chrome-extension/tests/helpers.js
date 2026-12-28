@@ -1330,9 +1330,10 @@ function makeGridWrapper(rowData, opts) {
 
 // Match one node against the selector forms this file's fixtures are queried
 // with: a comma-separated list whose parts are an attribute selector on role,
-// a single class, or a tag name.
+// a single class, a tag name, or * for every element.
 function dgNodeMatches(node, selector) {
   return String(selector).split(',').map((part) => part.trim()).filter(Boolean).some((part) => {
+    if (part === '*') return true;
     const roleMatch = /^\[role="([^"]+)"\]$/.exec(part);
     if (roleMatch) return node.getAttribute('role') === roleMatch[1];
     if (part.charAt(0) === '.') return node.classList.contains(part.slice(1));
