@@ -148,3 +148,87 @@ flowchart TD
   t_plugin_cell_markup --> t_plugin_list_fences
   t_number_before_underscore --> t_range_percent_sign
 ```
+
+# Sprint Log
+
+## Sprint dashboard
+
+> [!TIP]
+> **Complete**
+>
+> - 7 of 7 tasks done
+> - 27m elapsed
+> - 7 tries · 1h 6m agent time
+
+```mermaid
+flowchart TD
+  t_csv_quote_space["csv-quote-space<br/>merged · #1308"]
+  t_num_top_check["num-top-check<br/>merged · #1317"]
+  t_number_before_underscore["number-before-underscore<br/>merged · #1313"]
+  t_plugin_cell_markup["plugin-cell-markup<br/>merged · #1314"]
+  t_plugin_list_fences["plugin-list-fences<br/>merged · #1319"]
+  t_range_percent_sign["range-percent-sign<br/>merged · #1320"]
+  t_returning_column["returning-column<br/>merged · #1316"]
+  t_number_before_underscore --> t_num_top_check
+  t_csv_quote_space --> t_plugin_list_fences
+  t_plugin_cell_markup --> t_plugin_list_fences
+  t_number_before_underscore --> t_range_percent_sign
+  classDef done fill:#dafbe1,stroke:#1a7f37,color:#1f2328
+  class t_csv_quote_space,t_num_top_check,t_number_before_underscore,t_plugin_cell_markup,t_plugin_list_fences,t_range_percent_sign,t_returning_column done
+  classDef progress fill:#fff8c5,stroke:#9a6700,color:#1f2328
+  classDef ready fill:#ffffff,stroke:#0969da,stroke-width:4px,color:#1f2328
+  classDef failed fill:#ffebe9,stroke:#cf222e,color:#1f2328
+```
+
+### Tasks
+
+| Task | Result | Tries | Agent time | Ran on |
+| --- | --- | ---: | ---: | --- |
+| [number-before-underscore](https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/1305-silent-wrong-numbers/tasks/number-before-underscore.md) | merged · #1313 | 1 | 9m | Claude Code |
+| [csv-quote-space](https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/1305-silent-wrong-numbers/tasks/csv-quote-space.md) | merged · #1308 | 1 | 5m | Claude Code |
+| [plugin-cell-markup](https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/1305-silent-wrong-numbers/tasks/plugin-cell-markup.md) | merged · #1314 | 1 | 11m | opencode |
+| [returning-column](https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/1305-silent-wrong-numbers/tasks/returning-column.md) | merged · #1316 | 1 | 12m | Claude Code |
+| [num-top-check](https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/1305-silent-wrong-numbers/tasks/num-top-check.md) | merged · #1317 | 1 | 7m | opencode |
+| [range-percent-sign](https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/1305-silent-wrong-numbers/tasks/range-percent-sign.md) | merged · #1320 | 1 | 14m | opencode |
+| [plugin-list-fences](https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/1305-silent-wrong-numbers/tasks/plugin-list-fences.md) | merged · #1319 | 1 | 5m | Claude Code |
+| **Total** | 7 done | 7 | 1h 6m |  |
+
+Agent time: the total length of the sessions' workflow runs.
+
+Claude Code runs `opus` at medium effort for tasks; Claude Code runs `opus` at high effort for replans and the retrospective session; opencode runs `deepseek-ai/DeepSeek-V4.1-Flash-1214` at high effort for tasks.
+
+### Manual tests
+
+- [ ] Open section 2 of the manual test page, press the table pillbox, and check that the Range row shows "13%–18" and the Range, second end row shows "13–18%". Turn the percent switch off and check that both rows keep their numbers as written. (#1320)
+- [ ] On `docs/test-pages/test-tables-1.html`, section 57: press the table pillbox, press the button, wait a second, and press the button again. The Returns column shows rounded numbers. Press the table pillbox again: the column shows 98,765, 87,654, and 65,432. (#1316)
+- [ ] Run the plugin test prompt in `claude-code-plugin/README.md` in Claude Code: the link whose target holds parentheses and the code span after a backslash before two backticks keep their digits, and the table matches the expected text under the prompt. (#1314)
+
+## Session lines
+
+- [run number-before-underscore v1](https://github.com/ArieFisher/dynamic-rounding/actions/runs/52398161927), published: Sprint session in run mode: 36 turns, 7m, on `claude-opus-5-6` at medium effort.
+- [run csv-quote-space v1](https://github.com/ArieFisher/dynamic-rounding/actions/runs/52398164601), published: Sprint session in run mode: 33 turns, 4m, on `claude-opus-5-6` at medium effort.
+- [run plugin-cell-markup v1](https://github.com/ArieFisher/dynamic-rounding/actions/runs/52398167533), published: Sprint session in run mode: 69 turns, 9m, on `deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1214` at high effort.
+- [run returning-column v1](https://github.com/ArieFisher/dynamic-rounding/actions/runs/52398170381), published: Sprint session in run mode: 51 turns, 10m, on `claude-opus-5-6` at medium effort.
+- [run num-top-check v1](https://github.com/ArieFisher/dynamic-rounding/actions/runs/52399986689), published: Sprint session in run mode: 47 turns, 5m, on `deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1214` at high effort.
+- [run range-percent-sign v1](https://github.com/ArieFisher/dynamic-rounding/actions/runs/52399989140), published: Sprint session in run mode: 94 turns, 12m, on `deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1214` at high effort.
+- [run plugin-list-fences v1](https://github.com/ArieFisher/dynamic-rounding/actions/runs/52400421897), published: Sprint session in run mode: 22 turns, 3m, on `claude-opus-5-6` at medium effort.
+
+## Sprint skill retro
+
+Read from the sprint dashboard, the run records, each session's output folder, and the commits on `main`. Every task ended on its first try, with no retry, conflict session, replan, or halt, so no change would have saved a try or a halt. The first change below would have shortened the sprint. The other two would have saved work inside `number-before-underscore`, by an amount the records do not show.
+
+1. **Chain two tasks only where they are expected to edit the same lines.** The sprint-plan skill chains tasks that edit the same files, and since [#1304](https://github.com/ArieFisher/dynamic-rounding/pull/1304) it exempts refactor passes alone. This sprint's fixes show the same pattern as those passes.
+   - **Time:** `range-percent-sign` waited for `number-before-underscore`, started at 22:33:13 UTC, and merged last, at 22:49:12. The other six tasks had merged by 22:43:54.
+   - **Conflicts:** The six changes other than `num-top-check` merge with no conflict on b7db80f8, the commit the sprint started from, although several rewrite the same generated libraries. The merged result passes the Sheets build check and the four JavaScript suites (checked by replaying the commits with git). `range-percent-sign` and `plugin-list-fences` each pass them alone on that commit too.
+   - **The dependency that held:** `num-top-check` without `number-before-underscore` conflicts in one file, the changelog, where both add to the Unreleased section.
+   - **Estimate:** With that one dependency kept, the sprint would have ended at about 22:43, 6 minutes sooner, for about the same agent time.
+   - **Limit of the check:** The chained sessions saw the changes before theirs. Sessions that run side by side could overlap more.
+
+2. **Run each acceptance check on `main` before the plan is final.** Every task had to pass the test page check on each section it changed. Section 6 could not pass, because all 13 of its expected values were prose, such as "the negative rounds, sign kept", and the check compares exact text. `number-before-underscore` rewrote the section's expected values, which its task file did not mention.
+   - **What remains:** At the sprint's start, 7 more of the page's 56 sections stated some results as prose, and 29 held no expected value, which the check also rejects. These counts come from reading the page with the check's own line pattern, not from running the check.
+
+3. **Try a planned mechanism on inputs the task's cases do not list.** The plan prescribed a check before the digits for [#1300](https://github.com/ArieFisher/dynamic-rounding/issues/1300), and its prototype passed. The session found two gaps ([#1313](https://github.com/ArieFisher/dynamic-rounding/pull/1313)).
+   - **A wrong number:** The planned check passes all nine cases in the task file, and still rounds the middle group of "1 234 567_east" (checked with a pattern built from the plan's description). The cases held a number of two groups and none of three. The session replaced the mechanism.
+   - **A cost nobody approved:** `_Total 12,345_` in a markdown table no longer rounds in the plugin. The plan's decisions do not name that cost, so it reached the product manager only in the pull request and in [#1309](https://github.com/ArieFisher/dynamic-rounding/issues/1309).
+
+Two open issues that the plan left for a person are already done: #1304 made the changes that [#1297](https://github.com/ArieFisher/dynamic-rounding/issues/1297) and [#1298](https://github.com/ArieFisher/dynamic-rounding/issues/1298) recommend, before this sprint started. Both can close.
