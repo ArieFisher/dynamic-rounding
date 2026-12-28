@@ -115,6 +115,12 @@ const startsMatchTexts = (text, cells) =>
   eq('text table step: a cell of 5,000 stacked years runs in under one second', Date.now() - started < 1000, true);
 })();
 
+(function textTable_numberRightBeforeAnUnderscore() {
+  eq('text table step: "5,678 and 12345_east" becomes "5,500 and 12345_east"',
+    simplify(lines('| a | b |', '| --- | --- |', '| x | 5,678 and 12345_east |')),
+    lines('| a | b |', '| --- | --- |', '| x | 5,500 and 12345_east |'));
+})();
+
 (function adapter_tableEndsAtTheFirstLineWithNoPipe() {
   const text = lines(
     '| Item | Revenue |',

@@ -1795,32 +1795,40 @@
       <summary>Tester's notes</summary>
       <p class="expect">Expect: table pillbox at load. Each quantity inside the text
         rounds, both ends of a range included, and the words and markup around it
-        stay as written. The serial number, the quoted span, and the era years
-        ("2898 AD", "AD 79", "500 BC") stay as written.</p>
+        stay as written. The serial number, the quoted span, the era years
+        ("2898 AD", "AD 79", "500 BC"), and "2024_01" stay as written. A cell that
+        shows "2,000_01" is a failure.</p>
     </details>
 
     <!--
-      Revenue grew 12,345 units in Q3      -> 12,345 rounds; Q3 is an identifier
-      Revenue 1 034 567 units              -> a space groups thousands: one number,
-                                              written back as 1,000,000
-      Inventory down -1,200 units          -> the negative rounds, sign kept
-      Ships in lots of 10-20 units         -> a hyphen after a digit is a
-                                              separator, not a minus: 10 and 20
-                                              round independently and stay positive
-      ₹615.71–623.33 crore                 -> both endpoints of the en-dash range round
-      Serial XR47182913MKB07               -> digits welded to letters are an
-                                              identifier; held
-      SKU "8421" ships in 3,500 boxes      -> the quoted span is masked; 3,500 rounds
-      Founded 2898 AD                      -> an era-marked year is a masked
-                                              range; held
-      AD 79 eruption displaced 11,000      -> 79 held (era year), 11,000 rounds
-      Minted 500 BC, value 4,250 drachmae  -> 500 held, 4,250 rounds
-      Batch BC 12.75 kg                    -> a decimal is never an era year;
-                                              12.75 rounds. A failure leaves
-                                              12.75 as written
-      Spread widened 120 bp                -> lowercase bp is basis points, not
-                                              Before Present; 120 rounds
-      <b>1,234</b> units shipped           -> the bold markup survives the patch
+      Q3 is an identifier:
+      Revenue grew 12,345 units in Q3 -> Revenue grew 10,000 units in Q3
+      A space groups thousands, so this is one number:
+      Revenue 1 034 567 units -> Revenue 1,000,000 units
+      The negative rounds, sign kept:
+      Inventory down -1,200 units -> Inventory down -1,000 units
+      A hyphen after a digit is a separator, not a minus sign, so 10 and 20
+      round independently and stay positive:
+      Ships in lots of 10-20 units -> Ships in lots of 10-20 units
+      Both ends of the en-dash range round:
+      ₹615.71–623.33 crore -> ₹600–600 crore
+      Digits right after a letter belong to an identifier:
+      Serial XR47182913MKB07 -> Serial XR47182913MKB07
+      The quoted span is masked, and 3,500 rounds to itself:
+      SKU "8421" ships in 3,500 boxes -> SKU "8421" ships in 3,500 boxes
+      A year with an era marker is a masked range:
+      Founded 2898 AD -> Founded 2898 AD
+      AD 79 eruption displaced 11,000 -> AD 79 eruption displaced 10,000
+      Minted 500 BC, value 4,250 drachmae -> Minted 500 BC, value 4,500 drachmae
+      A decimal is never a year with an era marker. A failure leaves 12.75 as written:
+      Batch BC 12.75 kg -> Batch BC 15 kg
+      Lowercase bp is basis points, not Before Present:
+      Spread widened 120 bp -> Spread widened 100 bp
+      A number with an underscore right before or right after it stays as
+      written, and 5,678 rounds:
+      Batch 2024_01 holds 5,678 units -> Batch 2024_01 holds 5,500 units
+      The bold markup survives the patch:
+      1,234 units shipped -> 1,000 units shipped
     -->
     <table>
       <thead>
@@ -1877,6 +1885,10 @@
         <tr>
           <th scope="row">Lowercase unit, not an era</th>
           <td>Spread widened 120 bp</td>
+        </tr>
+        <tr>
+          <th scope="row">Number beside an underscore</th>
+          <td>Batch 2024_01 holds 5,678 units</td>
         </tr>
         <tr>
           <th scope="row">Number inside markup</th>
