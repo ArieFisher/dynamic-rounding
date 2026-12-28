@@ -280,15 +280,10 @@ def _resolve_offset(offset: Optional[float], default: float, param_name: str) ->
 
 
 def _resolve_num_top(num_top: Any) -> int:
-    """
-    Return num_top as a whole number of 1 or more. Raise ValueError otherwise.
-    """
-    if isinstance(num_top, bool) or not isinstance(num_top, (int, float)):
+    """num_top counts orders of magnitude, so it must be a whole number of 1 or more."""
+    whole = isinstance(num_top, int) and not isinstance(num_top, bool)
+    if isinstance(num_top, float) and math.isfinite(num_top) and num_top.is_integer():
+        whole = True
+    if not whole or num_top < 1:
         raise ValueError(f"num_top must be a whole number of 1 or more, got {num_top!r}")
-    if isinstance(num_top, float):
-        if not math.isfinite(num_top) or not num_top.is_integer():
-            raise ValueError(f"num_top must be a whole number of 1 or more, got {num_top!r}")
-        num_top = int(num_top)
-    if num_top < 1:
-        raise ValueError(f"num_top must be a whole number of 1 or more, got {num_top!r}")
-    return num_top
+    return int(num_top)

@@ -60,7 +60,7 @@ function singleMode(value, offset) {
 function datasetMode(dataset, offset_top, offset_other, num_top) {
   offset_top = readOffset(offset_top, DEFAULT_OFFSET_TOP, "offset_top");
   offset_other = readOffset(offset_other, offset_top, "offset_other");
-  num_top = readNumTop(num_top, DEFAULT_NUM_TOP);
+  num_top = readNumTop(num_top);
 
   if (!Array.isArray(dataset[0])) {
     dataset = [dataset];
@@ -136,8 +136,8 @@ function readOffset(value, fallback, paramName) {
 }
 
 // num_top counts orders of magnitude, so it takes a whole number of 1 or more.
-function readNumTop(value, fallback) {
-  const numTop = readParameterNumber(value, fallback, "num_top");
+function readNumTop(value) {
+  const numTop = readParameterNumber(value, DEFAULT_NUM_TOP, "num_top");
   if (!Number.isInteger(numTop) || numTop < 1) {
     throw new Error("num_top must be a whole number of 1 or more, got " + numTop);
   }

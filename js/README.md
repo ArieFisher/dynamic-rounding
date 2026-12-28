@@ -154,7 +154,7 @@ Offset is an order-of-magnitude adjustment. Negative = finer precision, positive
 | range | required | The dataset: the values to round, and the source of the max magnitude |
 | offset_top | -0.5 | Offset for top magnitude(s) |
 | offset_other | matches offset_top | Offset for other magnitudes |
-| num_top | 1 | How many top orders get offset_top; a whole number of 1 or more |
+| num_top | 1 | How many orders of magnitude, counting down from the max magnitude and including it, form the top band; a whole number of 1 or more |
 
 ---
 
