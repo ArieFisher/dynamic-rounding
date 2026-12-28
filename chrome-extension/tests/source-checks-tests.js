@@ -1031,7 +1031,7 @@ checkIndexDeclaresOnlyPackageObject('dr-capture', 'DR_CAPTURE');
 //      const/let/var definition anywhere the manifest loads, and the two
 //      retired literal forms (the repetition-share division, the bare
 //      column-width-agreement literal) and the retired Set are gone from
-//      the detection layer (lib/dr-table/detect.js).
+//      the detection layer (detectCode in setup.js).
 //   2. Source scan: the detection layer and the controller (content.js)
 //      read DR_DETECTION_SETTINGS as a bare global — no typeof guard, no
 //      OR-fallback, no reassignment — and the table pillbox view reads only

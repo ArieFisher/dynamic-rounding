@@ -215,8 +215,7 @@ globalThis.readTableFingerprint = readTableFingerprint;
 globalThis.sameTableFingerprint = sameTableFingerprint;
 globalThis.teardownTableEntry = teardownTableEntry;
 globalThis.revalidateTableShape = revalidateTableShape;
-// Expose the native-table adapter, the grid adapter, and makeAdapter for the
-// adapter tests.
+// For the adapter tests.
 globalThis.makeAdapter = makeAdapter;
 globalThis.NativeTableAdapter = NativeTableAdapter;
 globalThis.GridAdapter = GridAdapter;
@@ -237,8 +236,8 @@ globalThis.reapplyTimers = reapplyTimers;
 globalThis.chainRootOf = chainRootOf;
 globalThis.nominateNest = nominateNest;
 globalThis.scanTables = scanTables;
-// Expose the controller's pending-table state and the two functions that
-// hold and drop a pending record.
+// Expose the controller's pending-table state and the functions that hold,
+// drop, and re-test a pending table.
 globalThis.holdPendingTable = holdPendingTable;
 globalThis.dropPendingTable = dropPendingTable;
 globalThis.retestPendingTable = retestPendingTable;
@@ -265,7 +264,7 @@ globalThis.registerIfNew = registerIfNew;
 // silently diverge from what the real call sites do.
 globalThis.registryOriginalsPort = registryOriginalsPort;
 globalThis.restoreTable = restoreTable;
-// resetTable is the one way back to the original, so tests reach the original values
+// resetTable is the one way back to the originals, so tests restore them
 // through it.
 globalThis.resetTable = resetTable;
 globalThis.applyTableSettings = applyTableSettings;
