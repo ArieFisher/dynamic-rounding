@@ -529,9 +529,9 @@ function waitingOn(tasks, done, id, seen = new Set()) {
 
 // The actions that move the sprint's pull requests with nothing wrong toward
 // their merge: first the one the most unfinished tasks wait on, then the
-// oldest. act() stops at the first merge or update GitHub accepts. None is
-// updated while the checks run on one that is not behind, because it merges
-// next. Only running checks hold the updates back, since checks end: a pull
+// oldest. act() skips every merge and update after the first one GitHub accepts.
+// None is updated while the checks run on one that is not behind, because it
+// merges next. Only running checks hold the updates back, since checks end: a pull
 // request that waits on anything else could hold them forever.
 function advanceInOrder(waiting) {
   const hold = waiting.some(({ pull }) => !pull.draft && pull.checking && pull.mergeableState !== 'behind');
@@ -1138,7 +1138,7 @@ async function readState(gh, slug, files, appSlug) {
 // number, or null until an action opens it.
 // main accepts only an up-to-date branch, so a merge puts every other open
 // pull request behind, and an update to a second one is wasted. After one
-// merge or update GitHub accepts, the pass skips the rest. A rejected one
+// merge or update GitHub accepts, this call skips the rest. A rejected one
 // does not count, so it never holds the others back.
 async function act(gh, s, actions) {
   let failed = 0;

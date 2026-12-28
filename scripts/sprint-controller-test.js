@@ -1439,7 +1439,7 @@ function workflowInputs(file) {
   expectEqual('failed dashboard close: no sprint-complete label, no bump, and no retrospective session in this pass',
     [lastPassFailures, lastPass.calls.filter(([m]) => m === 'POST').length], [3, 0]);
 
-  // ## One pull request moved in a pass
+  // ## One pull request moved in a call
   // Each row: the actions, the pull requests GitHub rejects a merge or an
   // update of, the calls accepted, and the count of failed actions.
   const move = (kind, number) => ({ kind, number });
