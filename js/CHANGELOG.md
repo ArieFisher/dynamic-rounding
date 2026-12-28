@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed
+
+- **An offset that is not a number returns a clear error**: the error names the parameter and shows the value.
+  Before: `ROUND_DYNAMIC(1234, "-1")` → `NaN`, and `ROUND_DYNAMIC(1234, "abc")` → an error about the call stack
+  After: both return an error, such as `offset must be a number, got "-1"`
+
 ## [0.6.37] - 2026-12-28
 
 ## [0.6.36] - 2026-12-27

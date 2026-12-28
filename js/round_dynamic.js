@@ -2186,6 +2186,9 @@ function textResult(classifiedCell, patches, roundNumber) {
 }
 
 function validateOffset(offset, paramName) {
+  if (typeof offset !== "number" || Number.isNaN(offset)) {
+    throw new Error(paramName + ' must be a number, got "' + offset + '"');
+  }
   if (offset < -OFFSET_LIMIT || offset > OFFSET_LIMIT) {
     throw new Error(paramName + " must be between -" + OFFSET_LIMIT + " and " + OFFSET_LIMIT + ", got " + offset);
   }
