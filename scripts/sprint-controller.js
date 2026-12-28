@@ -173,7 +173,7 @@ const fs = require('fs');
 const path = require('path');
 const plan = require('./sprint-plan.js');
 
-const LABELS = { halt: 'sprint-halt', planChange: 'plan-change', complete: 'sprint-complete', dashboard: 'sprint-dashboard', followUp: 'follow-up' };
+const LABELS = { halt: 'sprint-halt', planChange: 'plan-change', complete: 'sprint-complete', dashboard: 'sprint-dashboard' };
 const SESSION_WORKFLOW = 'sprint-session.yml';
 const BUMP_WORKFLOW = 'bump-version.yml';
 const MODES = ['run', 'retry', 'conflict', 'replan', 'retro'];
@@ -765,9 +765,12 @@ function planPass(s, caps, d, actions) {
     }
   }
   if (!replanPending) {
-    for (const task of s.tasks) {
-      if (done.has(task.id) || holding.has(task.id) || running.has(task.id)) continue;
-      if (!dependenciesDone(task)) continue;
+    // The most waited on first, so that the cap on one pass's sessions holds
+    // back a task that fewer wait on. A tie keeps the order of the tasks.
+    const ready = s.tasks
+      .filter((task) => !done.has(task.id) && !holding.has(task.id) && !running.has(task.id) && dependenciesDone(task))
+      .sort((a, b) => waitingOn(s.tasks, done, b.id) - waitingOn(s.tasks, done, a.id));
+    for (const task of ready) {
       if (tries(task) >= caps.tries) {
         planChange(task, `Task ${task.id} ended without a merged pull request or a no-change result in ${count(tries(task), 'try', 'tries')} at plan version ${task.planVersion}.`);
         break;
@@ -1085,8 +1088,8 @@ function planChangeTasks(titles, slug, ids) {
 // What a retrospective session reads of its sprint, by output file, from the
 // readers a pass uses: the sprint dashboard; the session runs; the task and
 // replan pull requests and the plan-change issues since the sprint started;
-// each of those issues and pull requests with its comments; and the open
-// follow-up issues. The sprint start bounds each read but the last.
+// and each of those issues and pull requests with its comments. The sprint
+// start bounds each read.
 async function retroContext(gh, slug, startTime, ids) {
   const dashboard = await sprintIssue(gh, slug, startTime);
   if (!dashboard) throw new plan.CannotRun(`sprint ${slug} has no sprint dashboard`);
@@ -1103,7 +1106,6 @@ async function retroContext(gh, slug, startTime, ids) {
     'runs.json': await sessionRuns(gh, slug, startTime),
     'pull-requests.json': await withComments(pulls, (p) => ({ number: p.number, title: p.title, head: p.head.ref, state: p.state, merged: Boolean(p.merged_at), body: p.body })),
     'plan-change-issues.json': await withComments(planChanges, (i) => ({ number: i.number, title: i.title, state: i.state, body: i.body })),
-    'follow-up-issues.json': (await listIssues(gh, LABELS.followUp, 'open')).map((i) => ({ number: i.number, title: i.title, body: i.body })),
   };
 }
 

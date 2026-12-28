@@ -174,6 +174,9 @@ const PASS_CASES = [
   ['five ready tasks: four dispatched, the per-pass cap',
     state({ tasks: ['a', 'b', 'c', 'd', 'e'].map((id) => task(id)) }),
     ['a', 'b', 'c', 'd'].map((id) => `dispatch run ${id} feature/s-${id}-v1`)],
+  ['five ready tasks, a chain of two waiting on the last and one task on the fourth: those two first, the third left out',
+    state({ tasks: [...['a', 'b', 'c', 'd', 'e'].map((id) => task(id)), task('f', { dependsOn: ['e'] }), task('g', { dependsOn: ['f'] }), task('h', { dependsOn: ['d'] })] }),
+    ['e', 'd', 'a', 'b'].map((id) => `dispatch run ${id} feature/s-${id}-v1`)],
   ['sprint tries at three per task: halt',
     state({ runs: runs(3, 'a', 'conflict') }), ['halt']],
   ['sprint tries at the cap before the last halt ended: dispatched',
@@ -1058,8 +1061,30 @@ if (!gatherStep) {
       'bin/node': `#!/bin/sh\necho "$@" > "$RUNNER_TEMP/node-args"\n${lookup === null ? 'exit 2' : `printf '%b' '${lookup}'`}\n`,
       'bin/gh': `#!/bin/sh\n[ "$3" = 13 ] && exit 1\nmkdir -p "$7"\ncase " ${diagnosed.join(' ')} " in *" $3 "*) echo "Verdict: restart for $3" > "$7/diagnosis.md" ;; esac\n`,
     }, { MODE: mode, SPRINT: 's', TASK: taskId, START: 'abc123' }, ['node-args']);
-    expectEqual(name, [ran.status, Object.fromEntries(Object.entries(ran.left).filter(([f]) => f !== 'plan-change-issues.json')), ran.kept['node-args']],
+    expectEqual(name, [ran.status, Object.fromEntries(Object.entries(ran.left).filter(([f]) => f.startsWith('diagnoses/'))), ran.kept['node-args']],
       [0, expected, `scripts/sprint-controller.js --recent-tries s${taskId ? ` ${taskId}` : ''}\n`]);
+  }
+}
+
+// ## Open issues the gather step gives a session
+// Each row: the mode, and the label of the issues each file the step leaves
+// holds. gh prints the label it is asked for. The retro row's step fails
+// after it writes its list, because the invented sprint has no folder, so
+// the rows compare no exit status.
+if (gatherStep) {
+  const ISSUE_GATHER_CASES = [
+    ['run: the open follow-up issues', 'run', { 'follow-up-issues.json': 'follow-up\n' }],
+    ['retro: the open follow-up issues', 'retro', { 'follow-up-issues.json': 'follow-up\n' }],
+    ['replan: the open plan-change issues', 'replan', { 'plan-change-issues.json': 'plan-change\n' }],
+    ['retry: no issues', 'retry', {}],
+    ['conflict: no issues', 'conflict', {}],
+  ];
+  for (const [name, mode, expected] of ISSUE_GATHER_CASES) {
+    const ran = runStep(gatherStep, {
+      'bin/node': '#!/bin/sh\n',
+      'bin/gh': '#!/bin/sh\n[ "$1 $2 $3 $5 $6" = "issue list --label --state open" ] || exit 0\necho "$4"\n',
+    }, { MODE: mode, SPRINT: 's', TASK: 'a', START: 'abc123' });
+    expectEqual(`issues gathered, ${name}`, ran.left, expected);
   }
 }
 
@@ -1659,18 +1684,16 @@ function workflowInputs(file) {
         { number: 30, title: 'Plan change: s/a: needs a person', state: 'closed', body: 'p' },
         { number: 31, title: 'Plan change: s-x/a', state: 'open', body: 'q' },
       ],
-      'issues?labels=follow-up&state=open&per_page=100&page=1': [{ number: 40, title: '[follow-up] One', body: 'f' }],
     });
     const context = await retroContext(contextGh, 's', T, new Set(['a']));
     expectEqual('retrospective context: one file for each thing the session reads', Object.keys(context),
-      ['dashboard.json', 'runs.json', 'pull-requests.json', 'plan-change-issues.json', 'follow-up-issues.json']);
+      ['dashboard.json', 'runs.json', 'pull-requests.json', 'plan-change-issues.json']);
     expectEqual('retrospective context: the sprint dashboard with its comments',
       context['dashboard.json'], { number: 12, url: 'https://x.test/12', body: 'd', comments: [{ body: 'Halted.', created: '2026-12-07T14:20:00.000Z', url: 'https://x.test/12#c' }] });
     expectEqual('retrospective context: the session runs a pass reads, each with its run id', context['runs.json'].map((r) => r.id), [1, 2, 3, 4]);
     expectEqual('retrospective context: the task and replan pull requests opened since the sprint started',
       context['pull-requests.json'].map((p) => [p.number, p.head, p.merged]), [[20, A1, true], [21, 'plan/s-v2', false]]);
     expectEqual('retrospective context: the sprint\'s plan-change issues', context['plan-change-issues.json'].map((i) => i.number), [30]);
-    expectEqual('retrospective context: the open follow-up issues', context['follow-up-issues.json'], [{ number: 40, title: '[follow-up] One', body: 'f' }]);
   }
 
   // ## No-change results read from the plan pull request

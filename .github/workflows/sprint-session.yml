@@ -85,6 +85,18 @@ jobs:
           npm install --no-save playwright@1
           npx playwright install --with-deps chromium
 
+      # A task on any file can change the Python package, so every session
+      # that runs a test can run the Python suite. The install points at the
+      # checkout, so the suite reads the session's own changes.
+      - uses: actions/setup-python@v7
+        if: inputs.mode != 'retro'
+        with:
+          python-version-file: .tool-versions
+
+      - name: Install the Python package and its test dependencies
+        if: inputs.mode != 'retro'
+        run: pip install -e "./python[dev]"
+
       # The agent table command reads the session's LLM, provider, effort, and turn cap from
       # the agent table in scripts/sprint-controller.js into the environment
       # of the steps after this one, and fails the run when the table holds
@@ -121,12 +133,14 @@ jobs:
 
       # The session reads no GitHub, so this step writes what it needs into its
       # output folder: the failed check logs of the branch's head commit for a
-      # retry, and the open plan-change issues for a replan. For a run, and
-      # for a replan of each task an open plan-change issue names, it adds
-      # the diagnosis each of the task's newest tries saved, when it stopped
-      # at the turn cap; a failed lookup or download leaves it out. The
-      # comment on recentRunTries in scripts/sprint-controller.js holds which
-      # tries. For a retrospective session, the sprint controller's
+      # retry, the open plan-change issues for a replan, and the open
+      # follow-up issues for a run or a retrospective session, each list up to
+      # 1,000 issues, far above the 38 follow-up issues open on 2026-12-28.
+      # For a run, and for a replan of each task an open plan-change issue
+      # names, it adds the diagnosis each of the task's newest tries saved,
+      # when it stopped at the turn cap; a failed lookup or download leaves it
+      # out. The comment on recentRunTries in scripts/sprint-controller.js
+      # holds which tries. For a retrospective session, the sprint controller's
       # --retro-context command writes the files the comment on retroContext
       # in scripts/sprint-controller.js lists, and fails when sprint.md
       # already holds a sprint log; this step adds each session run's saved
@@ -141,6 +155,7 @@ jobs:
           START: ${{ steps.prepare.outputs.start }}
         run: |
           OUT="$RUNNER_TEMP/sprint-out"
+          open_issues() { gh issue list --label "$1" --state open --limit 1000 --json number,title,body > "$OUT/$1-issues.json"; }
           if [ "$MODE" = run ] || [ "$MODE" = replan ]; then
             { node scripts/sprint-controller.js --recent-tries "$SPRINT" ${TASK:+"$TASK"} || true; } | while read -r task id; do
               SAVED="$RUNNER_TEMP/recent-tries/$id"
@@ -151,12 +166,15 @@ jobs:
               fi
             done
           fi
+          if [ "$MODE" = run ] || [ "$MODE" = retro ]; then
+            open_issues follow-up
+          fi
           if [ "$MODE" = retry ]; then
             gh run list --commit "$START" --status failure --limit 5 --json databaseId --jq '.[].databaseId' |
               while read -r id; do gh run view "$id" --log-failed | tail -n 400 > "$OUT/failed-run-$id.log" || true; done
           fi
           if [ "$MODE" = replan ]; then
-            gh issue list --label plan-change --state open --json number,title,body > "$OUT/plan-change-issues.json"
+            open_issues plan-change
           fi
           if [ "$MODE" = retro ]; then
             set -o pipefail
@@ -363,7 +381,7 @@ jobs:
           fi
 
       # The publish job reads none of what the gather step downloaded into
-      # runs/.
+      # runs/, nor the open follow-up issues.
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:
@@ -371,6 +389,7 @@ jobs:
           path: |
             ${{ runner.temp }}/sprint-out
             !${{ runner.temp }}/sprint-out/runs
+            !${{ runner.temp }}/sprint-out/follow-up-issues.json
 
   publish:
     needs: session
