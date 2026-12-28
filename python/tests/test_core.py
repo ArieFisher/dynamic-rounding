@@ -121,6 +121,24 @@ class TestDatasetMode:
         assert result[2] == 40000
 
 
+class TestNumTop:
+    """num_top takes a whole number of 1 or more in dataset mode."""
+
+    @pytest.mark.parametrize("num_top,expected", [
+        (1, [4000000, 980000, 42000]),
+        (2, [4000000, 1000000, 42000]),
+        (2.0, [4000000, 1000000, 42000]),
+    ])
+    def test_num_top_whole_number_returns_expected(self, num_top, expected):
+        result = round_dynamic([4428910, 983321, 42109], offset_top=0, offset_other=-1, num_top=num_top)
+        assert result == expected
+
+    @pytest.mark.parametrize("num_top", [0, -1, 1.5, "2", "abc", None])
+    def test_num_top_other_value_raises_value_error_naming_num_top(self, num_top):
+        with pytest.raises(ValueError, match="num_top"):
+            round_dynamic([4428910, 983321, 42109], offset_top=0, offset_other=-1, num_top=num_top)
+
+
 class TestValidation:
     """Tests for parameter validation."""
     
