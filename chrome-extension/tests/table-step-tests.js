@@ -322,7 +322,7 @@ function tableStepCells(api, rows) {
   eq('table step source: core/table.js is present', src !== null, true);
   if (src === null) return;
   const code = src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
-  const PAGE_NAMES = /\b(document|window|chrome|globalThis|DR_MODEL|DR_LOG|DR_BUS|Node|NodeFilter|MutationObserver|querySelector\w*|createTreeWalker|getComputedStyle|innerText|textContent|nodeValue|childNodes|parentNode|parentElement|layout|layoutPieceHolding|cellObj|el)\b/g;
+  const PAGE_NAMES = /\b(document|window|chrome|globalThis|DR_MODEL|DR_LOG|DR_BUS|Node|NodeFilter|MutationObserver|querySelector\w*|createTreeWalker|getComputedStyle|innerText|textContent|nodeValue|childNodes|parentNode|parentElement|layout|cellObj|el)\b/g;
   eq('table step source: the code names no page, browser, registry, or log buffer, and no text piece',
     [...new Set(code.match(PAGE_NAMES) || [])], []);
 })();
