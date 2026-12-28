@@ -1913,9 +1913,10 @@ function applyPatches(text, patches) {
 /**
  * Returns { delimiter, rows }, where each row lists its fields as
  * { start, end, isQuoted }: positions in the text, with a quoted field's outer
- * quotes left out. Returns null unless every row holds the same count of
- * fields, two or more. With no delimiter, a text that tabs divide into even
- * rows reads as tab-separated, and any other text as comma-separated.
+ * quotes, and any spaces before them, left out. Returns null unless every row
+ * holds the same count of fields, two or more. With no delimiter, a text that
+ * tabs divide into even rows reads as tab-separated, and any other text as
+ * comma-separated.
  */
 function readDelimitedText(text, delimiter) {
   if (delimiter === undefined) {
@@ -1957,10 +1958,15 @@ function spanWithoutBlankLines(text, delimiter) {
   return { start, end };
 }
 
+// Spaces before an opening quote are left out in comma-separated text alone:
+// fitTsvField counts a field's columns from its text and outer quotes, so a
+// space left out would move the next column.
 function readField(text, start, delimiter) {
-  if (text[start] === '"') {
-    const close = closingQuote(text, start, delimiter);
-    if (close !== -1) return { start: start + 1, end: close, isQuoted: true };
+  let open = start;
+  while (delimiter === ',' && text[open] === ' ') open++;
+  if (text[open] === '"') {
+    const close = closingQuote(text, open, delimiter);
+    if (close !== -1) return { start: open + 1, end: close, isQuoted: true };
   }
   let end = start;
   while (!isFieldEnd(text, end, delimiter)) end++;
