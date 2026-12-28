@@ -264,8 +264,6 @@ globalThis.registerIfNew = registerIfNew;
 // silently diverge from what the real call sites do.
 globalThis.registryOriginalsPort = registryOriginalsPort;
 globalThis.restoreTable = restoreTable;
-// resetTable is the one way back to the originals, so tests restore them
-// through it.
 globalThis.resetTable = resetTable;
 globalThis.applyTableSettings = applyTableSettings;
 globalThis.writeTableSettings = writeTableSettings;

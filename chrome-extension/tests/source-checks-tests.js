@@ -978,7 +978,8 @@ checkPackageObjectMatchesDeclarations('dr-number', 'DR_NUMBER',
 // ---------------------------------------------------------------------------
 // DR_TABLE is compared against a hand-written list, not against every
 // top-level function as DR_NUMBER is above, because DR_TABLE leaves out the
-// lib/dr-table package's private helpers and some functions content.js calls.
+// lib/dr-table package's private helpers and some functions that code outside
+// the package calls.
 // ---------------------------------------------------------------------------
 (function drTablePackageObjectIsPublished() {
   const EXPECTED_DR_TABLE_NAMES = [
