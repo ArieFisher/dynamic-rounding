@@ -212,3 +212,23 @@ Claude Code runs `opus` at medium effort for tasks; Claude Code runs `opus` at h
 - [run num-top-check v1](https://github.com/ArieFisher/dynamic-rounding/actions/runs/52399986689), published: Sprint session in run mode: 47 turns, 5m, on `deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1214` at high effort.
 - [run range-percent-sign v1](https://github.com/ArieFisher/dynamic-rounding/actions/runs/52399989140), published: Sprint session in run mode: 94 turns, 12m, on `deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1214` at high effort.
 - [run plugin-list-fences v1](https://github.com/ArieFisher/dynamic-rounding/actions/runs/52400421897), published: Sprint session in run mode: 22 turns, 3m, on `claude-opus-5-6` at medium effort.
+
+## Sprint skill retro
+
+Read from the sprint dashboard, the run records, each session's output folder, and the commits on `main`. Every task ended on its first try, with no retry, conflict session, replan, or halt, so no change would have saved a try or a halt. The first change below would have shortened the sprint. The other two would have saved work inside `number-before-underscore`, by an amount the records do not show.
+
+1. **Chain two tasks only where they are expected to edit the same lines.** The sprint-plan skill chains tasks that edit the same files, and since [#1304](https://github.com/ArieFisher/dynamic-rounding/pull/1304) it exempts refactor passes alone. This sprint's fixes show the same pattern as those passes.
+   - **Time:** `range-percent-sign` waited for `number-before-underscore`, started at 22:33:13 UTC, and merged last, at 22:49:12. The other six tasks had merged by 22:43:54.
+   - **Conflicts:** The six changes other than `num-top-check` merge with no conflict on b7db80f8, the commit the sprint started from, although several rewrite the same generated libraries. The merged result passes the Sheets build check and the four JavaScript suites (checked by replaying the commits with git). `range-percent-sign` and `plugin-list-fences` each pass them alone on that commit too.
+   - **The dependency that held:** `num-top-check` without `number-before-underscore` conflicts in one file, the changelog, where both add to the Unreleased section.
+   - **Estimate:** With that one dependency kept, the sprint would have ended at about 22:43, 6 minutes sooner, for about the same agent time.
+   - **Limit of the check:** The chained sessions saw the changes before theirs. Sessions that run side by side could overlap more.
+
+2. **Run each acceptance check on `main` before the plan is final.** Every task had to pass the test page check on each section it changed. Section 6 could not pass, because all 13 of its expected values were prose, such as "the negative rounds, sign kept", and the check compares exact text. `number-before-underscore` rewrote the section's expected values, which its task file did not mention.
+   - **What remains:** At the sprint's start, 7 more of the page's 56 sections stated some results as prose, and 29 held no expected value, which the check also rejects. These counts come from reading the page with the check's own line pattern, not from running the check.
+
+3. **Try a planned mechanism on inputs the task's cases do not list.** The plan prescribed a check before the digits for [#1300](https://github.com/ArieFisher/dynamic-rounding/issues/1300), and its prototype passed. The session found two gaps ([#1313](https://github.com/ArieFisher/dynamic-rounding/pull/1313)).
+   - **A wrong number:** The planned check passes all nine cases in the task file, and still rounds the middle group of "1 234 567_east" (checked with a pattern built from the plan's description). The cases held a number of two groups and none of three. The session replaced the mechanism.
+   - **A cost nobody approved:** `_Total 12,345_` in a markdown table no longer rounds in the plugin. The plan's decisions do not name that cost, so it reached the product manager only in the pull request and in [#1309](https://github.com/ArieFisher/dynamic-rounding/issues/1309).
+
+Two open issues that the plan left for a person are already done: #1304 made the changes that [#1297](https://github.com/ArieFisher/dynamic-rounding/issues/1297) and [#1298](https://github.com/ArieFisher/dynamic-rounding/issues/1298) recommend, before this sprint started. Both can close.
