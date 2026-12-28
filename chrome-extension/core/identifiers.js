@@ -268,7 +268,6 @@ const IDENTIFIER_SHAPES = [
  * Identifiers from different shapes may overlap.
  */
 function findIdentifiers(text, digitsSpanPieces = false, shapes = IDENTIFIER_SHAPES) {
-  if (typeof text !== 'string') return [];
   // A text in the group shape, split by whitespace, is a quantity, so no
   // identifier fills it: a ten- or thirteen-digit value written
   // "1 234 567 890" never reads as an ISBN.
