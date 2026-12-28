@@ -39,8 +39,10 @@ GROUP_MARK_REGEX = re.compile(r'[,\s]')
 GROUP_SHAPE_REGEX = re.compile(r'^[+-]?[0-9]{1,3}(?:(?:,[0-9]{3})+|(?:[^\S\r\n]+[0-9]{3})+)$')
 # The decimal numbers JavaScript's Number() reads. float() reads more: non-ASCII
 # digits (e.g. fullwidth "５０"), an underscore between digits ("2024_01"),
-# "inf", and "nan". The Chrome extension is the source of truth.
-DECIMAL_NUMBER_REGEX = re.compile(r'[+-]?(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:[eE][+-]?[0-9]+)?')
+# "inf", and "nan". The Chrome extension is the source of truth. The digits
+# after the dot match only with the dot, so a long digit run matches one way
+# and a failed match takes linear time.
+DECIMAL_NUMBER_REGEX = re.compile(r'[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?')
 # The Unicode dashes and minus signs that read as an ASCII "-", e.g. a pasted
 # en dash.
 DASH_REGEX = re.compile(r'[‐-―−﹘﹣－]')
