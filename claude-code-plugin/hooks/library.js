@@ -440,7 +440,7 @@ const DIGIT_RUN_PATTERN = '(?:' + SPACED_DIGIT_RUN_PATTERN + '|\\d(?:[\\d.,]*\\d
 // ("₹615.71–623.33 crore").
 //
 // An underscore on either side of the digits joins them to a longer name
-// ("order_12345", "2024_01"), so the number stays as written. The pattern
+// ("order_12345", "2024_01"), so those digits stay as written. The pattern
 // takes an underscore right after a number into the match, and toNumber
 // (reader.js) then reads no number. A pattern that rejected the underscore
 // instead would give up the last digit and match "1234" in "12345_east", or
