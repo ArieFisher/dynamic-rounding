@@ -104,20 +104,25 @@ const CHECKING = { mergeableState: 'blocked', checking: true };
 // Each row: a sprint state and the pass's actions, in order. The sprint
 // dashboard actions have their own cases below.
 const PASS_CASES = [
-  ['three behind main: only the one two tasks wait on updated', threeOpen(), ['update #2']],
-  ['three behind main, none waited on: only the oldest updated', threeOpen({}, {}, {}, { tasks: [task('a'), task('b'), task('c')] }), ['update #1']],
+  ['three behind main: the one two tasks wait on first, then the oldest', threeOpen(), ['update #2', 'update #1', 'update #3']],
+  ['three behind main, none waited on: oldest first', threeOpen({}, {}, {}, { tasks: [task('a'), task('b'), task('c')] }), ['update #1', 'update #2', 'update #3']],
+  ['one waited on by one task, a newer one by a chain of two: the newer first',
+    threeOpen({}, {}, {}, { tasks: [task('a'), task('b'), task('c'), task('d', { dependsOn: ['b'] }), task('e', { dependsOn: ['d'] }), task('f', { dependsOn: ['a'] })] }), ['update #2', 'update #1', 'update #3']],
+  ['one waited on only by a done task: no place before an older one',
+    threeOpen({}, {}, {}, { tasks: [task('a'), task('b'), task('c'), task('d', { dependsOn: ['b'] })], merged: [merged('feature/s-d-v1')] }), ['update #1', 'update #2', 'update #3']],
+  ['one able to merge, a more waited on one behind main: the merge first', threeOpen({ mergeableState: 'clean', checking: false, autoMerge: false }), ['merge #1', 'update #2', 'update #3']],
   ['one with checks running, two behind main: nothing', threeOpen(CHECKING), []],
   ['one with its merge state unknown and checks running, two behind main: nothing', threeOpen({ mergeableState: 'unknown' }), []],
-  ['one blocked with every check finished, two behind main: the most waited on updated', threeOpen({ ...CHECKING, checking: false }), ['update #2']],
-  ['one draft with checks running, two behind main: the most waited on updated', threeOpen({ ...CHECKING, draft: true }), ['update #2']],
-  ['most waited on is a draft: next one updated', threeOpen({}, { draft: true }), ['update #1']],
-  ['most waited on has an unknown merge state and no check running: next one updated', threeOpen({}, { mergeableState: 'unknown', checking: false }), ['update #1']],
-  ['most waited on failed a check: retry session for it, next one updated', threeOpen({}, { failed: true }), ['dispatch retry b feature/s-b-v1', 'update #1']],
-  ['most waited on conflicts: conflict session for it, next one updated', threeOpen({}, { mergeableState: 'dirty' }), ['dispatch conflict b feature/s-b-v1', 'update #1']],
-  ['most waited on has a session running: next one updated', threeOpen({}, CHECKING, {}, { runs: [run('b', 'retry', { active: true })] }), ['update #1']],
+  ['one blocked with every check finished, two behind main: both updated, the most waited on first', threeOpen({ ...CHECKING, checking: false }), ['update #2', 'update #3']],
+  ['one draft with checks running, two behind main: both updated, the most waited on first', threeOpen({ ...CHECKING, draft: true }), ['update #2', 'update #3']],
+  ['most waited on is a draft: the others updated', threeOpen({}, { draft: true }), ['update #1', 'update #3']],
+  ['most waited on has an unknown merge state and no check running: the others updated', threeOpen({}, { mergeableState: 'unknown', checking: false }), ['update #1', 'update #3']],
+  ['most waited on failed a check: retry session for it, the others updated', threeOpen({}, { failed: true }), ['dispatch retry b feature/s-b-v1', 'update #1', 'update #3']],
+  ['most waited on conflicts: conflict session for it, the others updated', threeOpen({}, { mergeableState: 'dirty' }), ['dispatch conflict b feature/s-b-v1', 'update #1', 'update #3']],
+  ['most waited on has a session running: the others updated', threeOpen({}, CHECKING, {}, { runs: [run('b', 'retry', { active: true })] }), ['update #1', 'update #3']],
   ['one with checks running and auto-merge off, two behind main: auto-merge turned on, none updated', threeOpen({ ...CHECKING, autoMerge: false }), ['auto-merge #1']],
-  ['replan pull request and task pull requests behind main: only the replan pull request updated',
-    threeOpen({}, {}, {}, { planChangeOpen: true, open: [pull(B1, { number: 2, mergeableState: 'behind' }), pull('plan/s-v2', { number: 8, mergeableState: 'behind' })] }), ['update #8']],
+  ['replan pull request and task pull requests behind main: the replan pull request first',
+    threeOpen({}, {}, {}, { planChangeOpen: true, open: [pull(B1, { number: 2, mergeableState: 'behind' }), pull('plan/s-v2', { number: 8, mergeableState: 'behind' })] }), ['update #8', 'update #2']],
   ['one ready task: run dispatched', state(), [`dispatch run a ${A1}`]],
   ['person\'s halt after the reset time: nothing', state({ halt: PERSON_HALT, now: AFTER_RESET }), []],
   ['usage-limit halt before its reset: nothing', state({ halt: usageHalt() }), []],
@@ -1433,6 +1438,31 @@ function workflowInputs(file) {
   console.error = error;
   expectEqual('failed dashboard close: no sprint-complete label, no bump, and no retrospective session in this pass',
     [lastPassFailures, lastPass.calls.filter(([m]) => m === 'POST').length], [3, 0]);
+
+  // ## One pull request moved in a pass
+  // Each row: the actions, the pull requests GitHub rejects a merge or an
+  // update of, the calls accepted, and the count of failed actions.
+  const move = (kind, number) => ({ kind, number });
+  const MOVED_CASES = [
+    ['three updates: the first alone', [move('update', 1), move('update', 2), move('update', 3)], [], ['PUT pulls/1/update-branch'], 0],
+    ['three updates, the first rejected: the second alone', [move('update', 1), move('update', 2), move('update', 3)], [1], ['PUT pulls/2/update-branch'], 1],
+    ['a merge, then an update: the merge alone', [move('merge', 1), move('update', 2)], [], ['PUT pulls/1/merge'], 0],
+    ['a rejected merge, then an update: the update', [move('merge', 1), move('update', 2)], [1], ['PUT pulls/2/update-branch'], 1],
+  ];
+  for (const [name, actions, rejected, expected, failuresExpected] of MOVED_CASES) {
+    const moveGh = fakeGitHub();
+    const put = moveGh.put;
+    moveGh.put = async (p, body) => {
+      if (rejected.some((number) => p.startsWith(`pulls/${number}/`))) throw new Error('rejected');
+      return put(p, body);
+    };
+    console.log = () => {};
+    console.error = () => {};
+    const failed = await act(moveGh, { slug: 's', issue: 9 }, actions);
+    console.log = log;
+    console.error = error;
+    expectEqual(name, [moveGh.calls.map(([m, p]) => `${m} ${p}`), failed], [expected, failuresExpected]);
+  }
 
   for (const [name, labelExists, issue, actions, expected, failuresExpected] of DASHBOARD_ACT_CASES) {
     const dashGh = fakeGitHub({ issues: { number: 9 } });

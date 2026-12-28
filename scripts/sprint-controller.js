@@ -528,24 +528,18 @@ function waitingOn(tasks, done, id, seen = new Set()) {
 }
 
 // The actions that move the sprint's pull requests with nothing wrong toward
-// their merge. main accepts only an up-to-date branch, so each merge puts
-// every other open pull request behind, and an update to more than one is
-// wasted. One is updated at a time: the one the most unfinished tasks wait
-// on, then the oldest. None is while the checks run on one that is not
-// behind, because it merges next. Only running checks hold the others back,
-// since checks end: a pull request that waits on anything else could hold
-// them forever.
-function advanceInTurn(waiting) {
-  let hold = waiting.some(({ pull }) => !pull.draft && pull.checking && pull.mergeableState !== 'behind');
-  return [...waiting]
+// their merge: first the one the most unfinished tasks wait on, then the
+// oldest. act() stops at the first merge or update GitHub accepts. None is
+// updated while the checks run on one that is not behind, because it merges
+// next. Only running checks hold the updates back, since checks end: a pull
+// request that waits on anything else could hold them forever.
+function advanceInOrder(waiting) {
+  const hold = waiting.some(({ pull }) => !pull.draft && pull.checking && pull.mergeableState !== 'behind');
+  const actions = [...waiting]
     .sort((a, b) => b.tasks - a.tasks || a.pull.number - b.pull.number)
-    .flatMap(({ pull }) => advance(pull))
-    .filter((action) => {
-      if (action.kind !== 'update') return true;
-      const first = !hold;
-      hold = true;
-      return first;
-    });
+    .flatMap(({ pull }) => advance(pull));
+  const updates = actions.filter((a) => a.kind === 'update');
+  return [...actions.filter((a) => a.kind !== 'update'), ...(hold ? [] : updates)];
 }
 
 // A halted pass ends no halt but a usage-limit halt past its reset. The
@@ -760,7 +754,7 @@ function planPass(s, caps, d, actions) {
       waiting.push({ pull, tasks: waitingOn(s.tasks, done, task.id) });
     }
   }
-  actions.push(...advanceInTurn(waiting));
+  actions.push(...advanceInOrder(waiting));
 
   // 3. Dead branches, then ready tasks. A dispatch of a task whose branch
   // still exists replaces the branch, so the order is for tidiness only.
@@ -996,9 +990,9 @@ async function readPull(gh, number) {
 }
 
 // GitHub works out a merge state in the background, after the first read that
-// needs it, and its documentation says to read again. The rereads take 6
-// seconds at most, however many pull requests are open (estimate of what
-// GitHub needs); one still unknown then waits for the next pass.
+// needs it, and its documentation says to read again. The pauses total 6
+// seconds at most (estimate of what GitHub needs), and each adds one request
+// for each unknown pull request. One still unknown waits for the next pass.
 const STATE_REREADS = 3;
 const STATE_PAUSE_MS = 2000;
 const statePause = () => new Promise((resolve) => { setTimeout(resolve, STATE_PAUSE_MS); });
@@ -1142,12 +1136,19 @@ async function readState(gh, slug, files, appSlug) {
 // adds the label, and starts the session. The pass still exits 2, so the
 // failed run shows in the Actions tab. s.issue holds the sprint dashboard's
 // number, or null until an action opens it.
+// main accepts only an up-to-date branch, so a merge puts every other open
+// pull request behind, and an update to a second one is wasted. After one
+// merge or update GitHub accepts, the pass skips the rest. A rejected one
+// does not count, so it never holds the others back.
 async function act(gh, s, actions) {
   let failed = 0;
+  let moved = false;
   const blocked = new Set();
   const sprintEnd = (a) => a.kind === 'complete' || a.kind.endsWith('-dashboard') || a.mode === 'retro';
   const targets = (a) => [a.branch, a.number && `#${a.number}`, sprintEnd(a) && 'sprint end'].filter(Boolean);
   for (const a of actions) {
+    const moves = ['merge', 'update'].includes(a.kind);
+    if (moves && moved) continue;
     console.log(JSON.stringify(a));
     if (targets(a).some((t) => blocked.has(t))) {
       failed += 1;
@@ -1156,6 +1157,7 @@ async function act(gh, s, actions) {
     }
     try {
       await actOne(gh, s, a);
+      moved = moved || moves;
     } catch (err) {
       failed += 1;
       targets(a).forEach((t) => blocked.add(t));
