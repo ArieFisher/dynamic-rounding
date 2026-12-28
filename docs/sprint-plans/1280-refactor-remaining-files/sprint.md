@@ -1,0 +1,109 @@
+---
+plan_version: 1
+---
+
+# Sprint: refactor the remaining product files
+
+## Intent
+
+The product manager asked on 2026-12-28 for a third sprint that refactors ten files. The first two, [1242](https://github.com/ArieFisher/dynamic-rounding/pull/1242) and [1259](https://github.com/ArieFisher/dynamic-rounding/pull/1259), covered the twenty product files with the most lines added since their last pass.
+
+Once this sprint ends, each file below has had a `full`-mode pass of the refactor skill, and every Group A cleanup the pass made and kept has merged. Nothing a user can see changes.
+
+| Task | File | Lines | Lines added since its last pass | Last pass | Mode of that pass |
+| --- | --- | ---: | ---: | --- | --- |
+| `pandas-module` | `python/dynamic_rounding/pandas.py` | 265 | 13 | [862](https://github.com/ArieFisher/dynamic-rounding/pull/862) | `vocab-comments` |
+| `placement-step` | `chrome-extension/lib/dr-simplify/placement.js` | 74 | 9 | [860](https://github.com/ArieFisher/dynamic-rounding/pull/860) | `vocab-comments` |
+| `rounding` | `chrome-extension/core/rounding.js` | 101 | 7 | [856](https://github.com/ArieFisher/dynamic-rounding/pull/856) | `vocab-comments` |
+| `hooks-module` | `claude-code-plugin/hooks/register.js` | 41 | 3 | [862](https://github.com/ArieFisher/dynamic-rounding/pull/862) | `vocab-comments` |
+| `sheets-entry` | `js/src/entry.js` | 142 | 2 | [865](https://github.com/ArieFisher/dynamic-rounding/pull/865) | `vocab-comments` |
+| `toast-view` | `chrome-extension/toast-view.js` | 85 | 2 | [865](https://github.com/ArieFisher/dynamic-rounding/pull/865) | `vocab-comments` |
+| `table-package-object` | `chrome-extension/lib/dr-table/index.js` | 39 | 1 | [860](https://github.com/ArieFisher/dynamic-rounding/pull/860) | `vocab-comments` |
+| `settings` | `chrome-extension/core/settings.js` | 90 | 0 | [856](https://github.com/ArieFisher/dynamic-rounding/pull/856) | `vocab-comments` |
+| `table-step` | `chrome-extension/core/table.js` | 150 | 12 | [1160](https://github.com/ArieFisher/dynamic-rounding/pull/1160) | `full` |
+| `numbers-in-text` | `chrome-extension/core/numbers-in-text.js` | 343 | 8 | [1162](https://github.com/ArieFisher/dynamic-rounding/pull/1162) | `full` |
+
+The added lines come from `git diff --numstat` between each last pass and `main` at c1bbabe. A last pass is a refactor pull request that covered the whole file, in either mode of the skill.
+
+## Out of this sprint
+
+- **Every Group B finding.** The pass discards each one: no issue, no plan-change issue, and no text in the pull request. A later pass can find it again.
+- **Every file outside the table,** except the edits a Group A cleanup in a listed file makes to other files under the refactor skill's own rules.
+- **Every protected path,** which the publish step of `.github/workflows/sprint-session.yml` lists. A sprint session cannot publish a change to one.
+- **`js/src/header.js`,** whose last pass was also `vocab-comments`. It holds the license text alone.
+
+## Decisions
+
+The product manager's choice on 2026-12-28:
+
+- **The product files whose last pass covered only vocabulary and comments.** A `full` pass also looks for repeated code, needless conditions, and code in the wrong layer. Rejected: the rule of the last two sprints, because no remaining product file has gained more than 13 lines since its last pass; and the ten largest test files.
+
+Recommended, and approved by merging this plan:
+
+- **`table-step` and `numbers-in-text` fill the last two places.** Eight files fit the choice above. These two have gained the most lines among the files whose last pass was `full`.
+- **Claude Code runs every task,** as in sprints 1242 and 1259. Every task file holds `agent: claude`. Estimate: 45 to 55 minutes and at most $48, from about $4.80 for each refactor session in sprint 1157. Rejected: opencode, where a refactor session took 20 to 63 minutes in that sprint.
+- **Five tasks run side by side, and five form one chain,** by the rule of sprint 1259. "Design" holds the reason.
+- **One task per file, Group B findings discarded, and the cleanup review in every task,** as in both earlier sprints.
+
+## How a task runs the refactor skill
+
+Follow the section of the same name in `docs/sprint-plans/1242-refactor-changed-files/sprint.md`, on the one file the task names, with the changes the section of the same name in `docs/sprint-plans/1259-refactor-next-files/sprint.md` lists. Where that text names a list of known open issues or a table of files, use the ones in this plan.
+
+## Known open issues
+
+A sprint session cannot search the open issues. These already hold known limits of the listed files. Leave each limit as it is, and open no second issue for it:
+
+- [1193](https://github.com/ArieFisher/dynamic-rounding/issues/1193): numbers on separate lines of one quoted CSV or TSV field stay as written.
+- [1212](https://github.com/ArieFisher/dynamic-rounding/issues/1212): the text table step could work out a cell's text piece facts.
+- [1267](https://github.com/ArieFisher/dynamic-rounding/issues/1267): numbers at the limits of a float raise an error in Python and lose their value in Google Sheets.
+
+One defect in a listed file has no open issue. In `python/dynamic_rounding/pandas.py`, a Series that holds the text "inf" or "nan" makes the whole call raise an error. [224](https://github.com/ArieFisher/dynamic-rounding/issues/224) reported it and was closed as outdated, but it still happens on `main` at c1bbabe. The `pandas-module` task leaves the behavior as it is and writes one `follow-up-<n>.md` that links 224. When the task ends with a no-change result, which allows no such file, `no-change.md` states the defect instead.
+
+## Acceptance tests for every task
+
+Each task file points here. The items are those under "Acceptance tests for every task" in `docs/sprint-plans/1242-refactor-changed-files/sprint.md`. The `pandas-module`, `hooks-module`, and `sheets-entry` task files each add one.
+
+## Design
+
+### Five side by side, and one chain
+
+`table-step`, `numbers-in-text`, `rounding`, `sheets-entry`, and `settings` form the chain, most added lines first. The Sheets build joins all five files into the Sheets library, and all but `sheets-entry` into the plugin library, so each pass can rewrite a generated file. The five files also call each other's functions, so one pass can rename a function another file calls.
+
+The other five tasks feed no generated library and have no dependency. A shared vocabulary or test file adds none: in sprint 1259, eight sessions ran at once and no pull request needed a conflict session. When two tasks do conflict, one short conflict session resolves the conflict. The sprint-plan skill still says to chain tasks that edit the same files; [1257](https://github.com/ArieFisher/dynamic-rounding/issues/1257) holds that change.
+
+Rejected: all ten side by side, which would save about 20 minutes (estimate) but risk conflicts inside generated files.
+
+### How many sessions run at once
+
+Six tasks have no unfinished dependency at the start. The sprint controller starts up to 4 sessions in one pass (`CAPS.perPass` in `scripts/sprint-controller.js`), and a later pass can start the rest while those run.
+
+## Simplicity
+
+1. **Altitude.** The plan fixes no defect. Each pass reads a whole file, so it can find problems that a review of one pull request's change cannot see.
+2. **Size.** The plan adds this sprint folder and no product code. Each task's size is unknown until its find subagent runs, and its pull request shows the line counts.
+3. **Reuse and duplicates.** The plan uses the refactor skill, the cleanup review, and the sprint workflows as they stand. It points to the two earlier sprints for the sprint form of a refactor pass and for the acceptance tests, so it adds no copy. [1170](https://github.com/ArieFisher/dynamic-rounding/issues/1170) asks for that text in the skill, a protected path that a person changes.
+4. **Removals.** `hooks-module` and `table-package-object` hold about 40 lines each and could come out. They stay because the product manager chose them, and a file with no cleanup ends with a no-change result at the cost of one short session.
+5. **Orphans.** None from the plan. A pass removes each function it finds with no caller, when the removal is Group A.
+6. **Efficiency and bounds.** 10 tasks, with a longest path of five. Each pass runs one find subagent, one cleanup review of five subagents, and at most two review rounds; after the second round, the session reverts each cleanup that still has a defect. A task gets 2 tries at one plan version, and the sprint gets 3 replans (`CAPS` in `scripts/sprint-controller.js`).
+7. **Vocabulary.** The plan uses "cleanup review", "hooks module", "no-change result", "package object", "placement step", and "table step" as the vocabulary defines them. It adds no concept.
+8. **Current behavior.** The one defect the plan names reproduces on `main` at c1bbabe: a Series of "inf" and "1234" raises `OverflowError`, and one of "nan" and "1234" raises `ValueError`. On the same commit, every listed file exists with the line count above, and every command in the first shared acceptance test passes, as do `pytest python` and `claude plugin validate --strict claude-code-plugin`.
+
+## Dependency graph
+
+```mermaid
+flowchart TD
+  t_hooks_module["hooks-module"]
+  t_numbers_in_text["numbers-in-text"]
+  t_pandas_module["pandas-module"]
+  t_placement_step["placement-step"]
+  t_rounding["rounding"]
+  t_settings["settings"]
+  t_sheets_entry["sheets-entry"]
+  t_table_package_object["table-package-object"]
+  t_table_step["table-step"]
+  t_toast_view["toast-view"]
+  t_table_step --> t_numbers_in_text
+  t_numbers_in_text --> t_rounding
+  t_sheets_entry --> t_settings
+  t_rounding --> t_sheets_entry
+```
