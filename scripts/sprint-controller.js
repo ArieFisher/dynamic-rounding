@@ -769,9 +769,8 @@ function planPass(s, caps, d, actions) {
     // back a task that fewer wait on. A tie keeps the order of the tasks.
     const ready = s.tasks
       .filter((task) => !done.has(task.id) && !holding.has(task.id) && !running.has(task.id) && dependenciesDone(task))
-      .map((task) => ({ task, tasks: waitingOn(s.tasks, done, task.id) }))
-      .sort((a, b) => b.tasks - a.tasks);
-    for (const { task } of ready) {
+      .sort((a, b) => waitingOn(s.tasks, done, b.id) - waitingOn(s.tasks, done, a.id));
+    for (const task of ready) {
       if (tries(task) >= caps.tries) {
         planChange(task, `Task ${task.id} ended without a merged pull request or a no-change result in ${count(tries(task), 'try', 'tries')} at plan version ${task.planVersion}.`);
         break;
@@ -1090,8 +1089,7 @@ function planChangeTasks(titles, slug, ids) {
 // readers a pass uses: the sprint dashboard; the session runs; the task and
 // replan pull requests and the plan-change issues since the sprint started;
 // and each of those issues and pull requests with its comments. The sprint
-// start bounds each read. The session workflow's gather step writes the open
-// follow-up issues, which a run session reads too.
+// start bounds each read.
 async function retroContext(gh, slug, startTime, ids) {
   const dashboard = await sprintIssue(gh, slug, startTime);
   if (!dashboard) throw new plan.CannotRun(`sprint ${slug} has no sprint dashboard`);

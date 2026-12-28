@@ -134,8 +134,9 @@ jobs:
       # The session reads no GitHub, so this step writes what it needs into its
       # output folder: the failed check logs of the branch's head commit for a
       # retry, the open plan-change issues for a replan, and the open
-      # follow-up issues for a run or a retrospective session, up to 1,000 of
-      # them, far above the 38 open on 2026-12-28. For a run, and
+      # follow-up issues for a run or a retrospective session, each list up to
+      # 1,000 issues, far above the 38 follow-up issues open on 2026-12-28.
+      # For a run, and
       # for a replan of each task an open plan-change issue names, it adds
       # the diagnosis each of the task's newest tries saved, when it stopped
       # at the turn cap; a failed lookup or download leaves it out. The
@@ -144,10 +145,9 @@ jobs:
       # --retro-context command writes the files the comment on retroContext
       # in scripts/sprint-controller.js lists, and fails when sprint.md
       # already holds a sprint log; this step adds each session run's saved
-      # output folder but its bundle and its copy of the open follow-up
-      # issues, and for a run that published nothing, the last 400 lines of
-      # its session job's log. It then commits the facts of the sprint's log,
-      # so the session writes judgement alone.
+      # output folder but its bundle, and for a run that published nothing,
+      # the last 400 lines of its session job's log. It then commits the
+      # facts of the sprint's log, so the session writes judgement alone.
       # A step with no shell set runs without pipefail, so the branch sets it:
       # a failed read must fail the run, not leave an empty file.
       - name: Gather GitHub context
@@ -156,6 +156,7 @@ jobs:
           START: ${{ steps.prepare.outputs.start }}
         run: |
           OUT="$RUNNER_TEMP/sprint-out"
+          open_issues() { gh issue list --label "$1" --state open --limit 1000 --json number,title,body > "$OUT/$1-issues.json"; }
           if [ "$MODE" = run ] || [ "$MODE" = replan ]; then
             { node scripts/sprint-controller.js --recent-tries "$SPRINT" ${TASK:+"$TASK"} || true; } | while read -r task id; do
               SAVED="$RUNNER_TEMP/recent-tries/$id"
@@ -167,21 +168,21 @@ jobs:
             done
           fi
           if [ "$MODE" = run ] || [ "$MODE" = retro ]; then
-            gh issue list --label follow-up --state open --limit 1000 --json number,title,body > "$OUT/follow-up-issues.json"
+            open_issues follow-up
           fi
           if [ "$MODE" = retry ]; then
             gh run list --commit "$START" --status failure --limit 5 --json databaseId --jq '.[].databaseId' |
               while read -r id; do gh run view "$id" --log-failed | tail -n 400 > "$OUT/failed-run-$id.log" || true; done
           fi
           if [ "$MODE" = replan ]; then
-            gh issue list --label plan-change --state open --json number,title,body > "$OUT/plan-change-issues.json"
+            open_issues plan-change
           fi
           if [ "$MODE" = retro ]; then
             set -o pipefail
             node scripts/sprint-controller.js --retro-context "$SPRINT" "$OUT" | while read -r id published; do
               mkdir -p "$OUT/runs/$id"
               gh run download "$id" --name sprint-out --dir "$OUT/runs/$id" || true
-              rm -f "$OUT/runs/$id/work.bundle" "$OUT/runs/$id/follow-up-issues.json"
+              rm -f "$OUT/runs/$id/work.bundle"
               if [ "$published" != true ]; then gh run view "$id" --log | grep '^session' | tail -n 400 > "$OUT/runs/$id/run.log" || true; fi
             done
             SPRINT_FILE="docs/sprint-plans/$SPRINT/sprint.md"
@@ -381,7 +382,7 @@ jobs:
           fi
 
       # The publish job reads none of what the gather step downloaded into
-      # runs/.
+      # runs/, nor the open follow-up issues.
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:
@@ -389,6 +390,7 @@ jobs:
           path: |
             ${{ runner.temp }}/sprint-out
             !${{ runner.temp }}/sprint-out/runs
+            !${{ runner.temp }}/sprint-out/follow-up-issues.json
 
   publish:
     needs: session
