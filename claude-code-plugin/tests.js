@@ -545,6 +545,47 @@ const rangesOf = (cellText) => listTables(lines('| a | b |', '| --- | --- |', `|
   }
 })();
 
+(function step_readsAFenceAfterListMarkers() {
+  const table = ['| Item | Units |', '| --- | --- |', '| A | 4,236,000 |'];
+  const simplifiedTable = ['| Item | Units |', '| --- | --- |', '| A | 4,000,000 |'];
+  for (const [name, block, expectedTable, expectedBlock = block] of [
+    ['a js block after "1. " stays as written, and the table after it simplifies',
+      ['1. ```js', '   f(4236000, 1);', '   ```'], simplifiedTable],
+    ['a csv block after "- " and the table after it simplify',
+      ['- ```csv', '  Item,Units', '  "Smith, J",4236000', '  ```'], simplifiedTable,
+      ['- ```csv', '  Item,Units', '  "Smith, J",4000000', '  ```']],
+    ['a csv block of tildes after "10) " and the table after it simplify',
+      ['10) ~~~csv', '    Item,Units', '    A,4236000', '    ~~~'], simplifiedTable,
+      ['10) ~~~csv', '    Item,Units', '    A,4000000', '    ~~~']],
+    ['a csv block after "- 1. " and the table after it simplify',
+      ['- 1. ```csv', '     Item,Units', '     A,4236000', '     ```'], simplifiedTable,
+      ['- 1. ```csv', '     Item,Units', '     A,4000000', '     ```']],
+    ['a csv block after an indented "+" and four spaces, and the table after it, simplify',
+      ['  +    ```csv', '       Item,Units', '       A,4236000', '       ```'], simplifiedTable,
+      ['  +    ```csv', '       Item,Units', '       A,4000000', '       ```']],
+    ['"- " and a fence inside an open fenced code block close nothing, and the table after the block simplifies',
+      ['```text', '- ```', ...table, '```'], simplifiedTable],
+    ['a fence after a list marker and five spaces opens nothing, so its closing fence covers the table after it',
+      ['-     ```csv', '      Item,Units', '      A,4236000', '      ```'], table],
+    ['a fence after a number of 10 digits opens nothing, so its closing fence covers the table after it',
+      ['1234567890. ```csv', 'Item,Units', 'A,4236000', '```'], table],
+    ['a csv block in a block quote stays as written, and the table after it simplifies',
+      ['> ```csv', '> Item,Units', '> A,4236000', '> ```'], simplifiedTable],
+    ['a csv block after "- " with no closing fence stays as written, and so does the table after it',
+      ['- ```csv', '  Item,Units', '  A,4236000'], table],
+  ]) {
+    eq(`text table step: ${name}`,
+      simplify(lines(...block, '', ...table)), lines(...expectedBlock, '', ...expectedTable));
+  }
+})();
+
+(function adapter_boundsALineOfListMarkers() {
+  const started = Date.now();
+  const tables = listTables(lines('- '.repeat(50000) + '```csv', 'Item,Units', 'A,4236000', '```'));
+  eq('adapter: a csv block after 50,000 list markers is read in under one second',
+    [tables.length, Date.now() - started < 1000], [1, true]);
+})();
+
 (function step_returnsATextWithNoTableUnchanged() {
   for (const [name, text] of [
     ['a text with no table returns unchanged', 'Revenue was 4,236,000 in 2024, up from 983,321.'],

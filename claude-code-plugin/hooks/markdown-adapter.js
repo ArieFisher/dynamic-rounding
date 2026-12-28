@@ -7,6 +7,10 @@
 import { readDelimitedText } from './library.js';
 
 const FENCE = /^(\s*)(`{3,}|~{3,})/;
+// A fence, also after list markers on its line. Markdown reads five or more
+// spaces after a list marker as the indentation of code, and a number of 10 or
+// more digits as no list marker.
+const OPENING_FENCE = /^(\s*(?:(?:[-+*]|\d{1,9}[.)]) {1,4})*)(`{3,}|~{3,})/;
 const BACKTICK_RUN = /`+/g;
 // The indentation, in columns, at which markdown reads a line as code.
 const CODE_INDENT = 4;
@@ -43,8 +47,8 @@ const isSeparatorRow = (entry) => entry !== undefined && SEPARATOR_ROW.test(entr
 const isRow = (entry) => entry !== undefined && entry.line.includes('|')
   && openingFence(entry.line) === null && definitionLabel(entry.line) === null;
 
-function fenceParts(line) {
-  const match = FENCE.exec(line);
+function fenceParts(line, pattern) {
+  const match = pattern.exec(line);
   if (match === null) return null;
   const [whole, indent, fence] = match;
   const columns = [...indent].reduce((sum, character) => sum + indentColumns(character), 0);
@@ -53,16 +57,18 @@ function fenceParts(line) {
 
 // A backtick fence with another backtick later on its line opens no block. The
 // indentation has no limit here, because a fence inside a list item sits as
-// deep as the item's text.
+// deep as the item's text. List markers before the fence count as
+// indentation, because markdown draws the block's lines without their width.
 function openingFence(line) {
-  const parts = fenceParts(line);
+  const parts = fenceParts(line, OPENING_FENCE);
   if (parts === null) return null;
   return parts.fence[0] === '`' && parts.rest.includes('`') ? null : parts;
 }
 
-// A fence line that fails this test is a line of the block.
+// A fence line that fails this test is a line of the block, and so is a fence
+// after a list marker.
 function isClosingFence(line, opening) {
-  const parts = fenceParts(line);
+  const parts = fenceParts(line, FENCE);
   return parts !== null && parts.fence[0] === opening.fence[0]
     && parts.fence.length >= opening.fence.length && parts.rest.trim() === ''
     && parts.columns - opening.columns < CODE_INDENT;
@@ -282,7 +288,7 @@ function fenceLabelDelimiter(opening) {
 }
 
 // Markdown draws each line of a fenced code block without the indentation of
-// its opening fence, up to the whitespace the line has.
+// its opening fence, list markers included, up to the whitespace the line has.
 function withoutFenceIndent({ line, start }, columns) {
   let removed = 0;
   let column = 0;
