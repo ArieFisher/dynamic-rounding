@@ -824,7 +824,7 @@
     ]
   },
   {
-    "description": "The number reader reads no number in a whole text with an underscore between digits, or in one that reads as infinity or as not a number, and a number beside it rounds (Python float() reads a number in each)",
+    "description": "The number reader reads no number in a whole text with an underscore between digits, or in one that reads as infinity or as not a number, and a number beside it rounds (Python float() reads a value in each once its format marks are removed)",
     "cases": [
       {
         "input": "1_234",
