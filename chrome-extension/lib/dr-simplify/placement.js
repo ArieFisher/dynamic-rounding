@@ -1,55 +1,39 @@
 // Copyright (c) 2026 Arie Fisher | SPDX-License-Identifier: MIT
 
 /**
- * The placement step. placeClassification and flatPatches read plain-value
- * data, so neither reads the page.
+ * The placement step (placeClassification), and the move of each patch into
+ * the flat text (flatPatches). Neither reads the page: a PieceLayout also holds
+ * live text pieces, and both functions leave those alone.
  */
 
-function pieceHolding(spans, start, length) {
-  const span = pieceAt(spans, start);
-  return span && start + length <= span.start + span.text.length ? span : null;
-}
-
-// A range of the classified text, moved into the flat text where toFlat
-// converts both its ends. Where it does not, converted is false and the range
-// keeps its positions in the classified text.
-function flatRange(layout, start, length) {
-  if (!layout.toFlat) return { start, length, converted: false };
+// The range of the flat text that a range of the classified text stands for,
+// or null where toFlat does not convert both its ends.
+function flatRange(toFlat, start, end) {
+  if (!toFlat) return null;
   // A patch that replaces nothing goes right after the character before it.
-  if (length === 0 && layout.toFlat[start - 1] !== undefined) {
-    return { start: layout.toFlat[start - 1] + 1, length, converted: true };
+  if (start === end && toFlat[start - 1] !== undefined) {
+    const at = toFlat[start - 1] + 1;
+    return { start: at, end: at };
   }
-  const first = layout.toFlat[start];
-  const last = layout.toFlat[start + length - 1];
-  if (first === undefined || last === undefined) return { start, length, converted: false };
-  return { start: first, length: last + 1 - first, converted: true };
-}
-
-/**
- * The text piece that holds every character of a range of the classified
- * text, or null when none does.
- * @returns {{i: number, start: number, text: string}|null}
- */
-function layoutPieceHolding(layout, start, length) {
-  const range = flatRange(layout, start, length);
-  return pieceHolding(pieceSpans(layout.original), range.start, range.length);
+  const first = toFlat[start];
+  const last = toFlat[end - 1];
+  return first === undefined || last === undefined ? null : { start: first, end: last + 1 };
 }
 
 /**
  * Move patches measured in the classified text into the flat text of the
- * cell's original text pieces, the positions the patch writer counts in.
- * Where toFlat converts positions, numStr becomes the flat text of the
- * converted range, so a line break the browser collapsed inside a value still
- * matches. A patch whose range toFlat does not convert stays as it is. A
- * field's layout starts at flatStart, so its patches move to the field's place
- * in the delimited block.
+ * cell's originals, the positions the patch writer counts in. Where toFlat
+ * converts positions, numStr becomes the flat text of the converted range, so a
+ * line break the browser collapsed inside a value still matches. A patch whose
+ * range toFlat does not convert stays as it is. A field's PieceLayout starts at
+ * flatStart, so its patches move to the field's place in the delimited block.
  * @returns {{index: number, numStr: string, newNum: string}[]}
  */
 function flatPatches(patches, layout) {
   return patches.map((patch) => {
-    const range = flatRange(layout, patch.index, patch.numStr.length);
-    if (!range.converted) return patch;
-    const numStr = layout.original.join('').substring(range.start, range.start + range.length);
+    const range = flatRange(layout.toFlat, patch.index, patch.index + patch.numStr.length);
+    if (!range) return patch;
+    const numStr = layout.original.join('').slice(range.start, range.end);
     return Object.assign({}, patch, { index: (layout.flatStart || 0) + range.start, numStr });
   });
 }
@@ -68,7 +52,12 @@ function flatPatches(patches, layout) {
  */
 function placeClassification(classification, layout) {
   const { stretches } = classification;
-  const inOnePiece = stretches.filter((s) => layoutPieceHolding(layout, s.start, s.end - s.start));
+  const spans = pieceSpans(layout.original);
+  const inOnePiece = stretches.filter((stretch) => {
+    const { start, end } = flatRange(layout.toFlat, stretch.start, stretch.end) || stretch;
+    const span = pieceAt(spans, start);
+    return span && end <= span.end;
+  });
   if (inOnePiece.length === stretches.length) return classification;
   return Object.assign({}, classification, { stretches: inOnePiece, split: true });
 }
