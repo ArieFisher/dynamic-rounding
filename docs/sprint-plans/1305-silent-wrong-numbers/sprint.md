@@ -6,7 +6,7 @@ plan_version: 1
 
 ## Intent
 
-On 2026-12-28 the repository holds 32 open issues. This sprint fixes 8 of them: 7 where a user reads a wrong number, a changed label, or an unrounded table with no sign of the cause, and 1 plugin failure in the same file as two of the 7.
+On 2026-12-28 the repository holds 33 open issues. This sprint fixes 8 of them: 7 where a user reads a wrong number, a changed label, or an unrounded table with no sign of the cause, and 1 plugin failure in the same file as two of the 7.
 
 Once this sprint ends:
 
