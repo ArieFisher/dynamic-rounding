@@ -389,7 +389,8 @@ function dropPendingTable(chainRoot) {
 // record is the one route back to its original if the page puts the cell back.
 // The record of each cell still in the table goes with the old entry: the
 // restore has already put those originals back, and the fresh registration
-// reads the cells as they stand.
+// reads the cells as they stand. docs/design.md holds the costs beside the
+// same rule.
 //
 // The nomination step re-runs from nominationRootOf (lib/dr-table/detect.js),
 // because a new result set can change which element of the nest passes the
