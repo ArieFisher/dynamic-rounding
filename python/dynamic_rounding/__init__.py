@@ -17,7 +17,7 @@ except PackageNotFoundError:
 
 DEFAULT_OFFSET = -0.5
 X_FLOOR_THRESHOLD: float = 1
-VALIDATION_LIMIT = 20
+OFFSET_LIMIT = 20
 # The comment above EPSILON in the Chrome extension's core/rounding.js gives the
 # reason.
 EPSILON = 1e-9
@@ -266,12 +266,12 @@ def _preserve_type(result: float, original_value: Any) -> Union[int, float]:
 def _resolve_offset(offset: Optional[float], default: float, param_name: str) -> float:
     """
     Return the offset, or the default when it is None. Raise ValueError when
-    the result is over VALIDATION_LIMIT in size.
+    the result is over OFFSET_LIMIT in size.
     """
     if offset is None:
         offset = default
-    if offset < -VALIDATION_LIMIT or offset > VALIDATION_LIMIT:
+    if offset < -OFFSET_LIMIT or offset > OFFSET_LIMIT:
         raise ValueError(
-            f"{param_name} must be between -{VALIDATION_LIMIT} and {VALIDATION_LIMIT}, got {offset}"
+            f"{param_name} must be between -{OFFSET_LIMIT} and {OFFSET_LIMIT}, got {offset}"
         )
     return offset

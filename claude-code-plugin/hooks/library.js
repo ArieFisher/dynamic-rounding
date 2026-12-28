@@ -291,7 +291,7 @@ function toNumber(value) {
  */
 
 // The largest offset a user may set, either way.
-const VALIDATION_LIMIT = 20;
+const OFFSET_LIMIT = 20;
 
 function lettersToColIndex(letters) {
   const up = letters.toUpperCase();
@@ -357,7 +357,7 @@ function isInRanges(rowIndex, columnIndex, ranges) {
 
 function resolveOffset(value, fallback) {
   const num = typeof value === 'number' ? value : parseFloat(value);
-  return Math.abs(num) <= VALIDATION_LIMIT ? num : fallback;
+  return Math.abs(num) <= OFFSET_LIMIT ? num : fallback;
 }
 
 function resolveNumTop(value, fallback) {
