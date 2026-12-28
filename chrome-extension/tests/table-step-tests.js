@@ -3,9 +3,10 @@
 // magnitude over the dataset, and each cell's patches, run over plain
 // classified cells with no page.
 //
-// The first sections load the core folder alone, in a
+// The sections that call loadTableStepAlone load the core folder alone, in a
 // fresh context that holds no page, no browser, no registry, and no log
-// buffer, and run the table step there. The later sections run the same cells
+// buffer, and run the table step there. The column post-pass section calls the
+// suite's own copy of its functions. The later sections run the same cells
 // through the one simplification pass on a native table and compare, check a
 // date across two text pieces on both table kinds, and check where the table
 // step's code lives.
@@ -96,7 +97,7 @@ function tableStepCells(api, rows) {
   const at = (r, c) => result.patchedCells[r * TABLE_STEP_ROWS[0].length + c];
   eq('table step alone: the max magnitude comes from every number in the dataset, extracted cells included',
     result.maxMag, 6);
-  eq('table step alone: one result per cell, in input order',
+  eq('table step alone: one patched cell per classified cell, in input order',
     result.patchedCells.map((cell) => cell.classifiedCell.text), TABLE_STEP_ROWS.flat());
   eq('table step alone: a pure cell takes one patch over its number span, after its leading whitespace',
     at(0, 0).patches,

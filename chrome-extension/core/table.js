@@ -33,21 +33,17 @@
 // column post-pass can read. The data test also calls it, to set such a cell
 // aside until the post-pass reads its column.
 function isAmbiguousDateClassification(classification) {
-  return classification.stretches.some((stretch) => stretch.kind === 'date' && isAmbiguousDate(stretch));
+  return classification.stretches.some(isAmbiguousDate);
 }
 
 // The format hint for a column's ambiguous dates (e.g. "03/04/2020"), from
 // each date's n1 and n2: a number above 12 cannot be a month.
 function pickDateFormatHint(ambiguousList) {
-  let hasN1gt12 = false;
-  let hasN2gt12 = false;
-  for (const { n1, n2 } of ambiguousList) {
-    if (n1 > 12) hasN1gt12 = true;
-    if (n2 > 12) hasN2gt12 = true;
-  }
-  if (hasN1gt12 && !hasN2gt12) return 'day-first';
-  if (hasN2gt12 && !hasN1gt12) return 'month-first';
-  if (hasN1gt12 && hasN2gt12) return 'mixed';
+  const hasDayFirst = ambiguousList.some(({ n1 }) => n1 > 12);
+  const hasMonthFirst = ambiguousList.some(({ n2 }) => n2 > 12);
+  if (hasDayFirst && hasMonthFirst) return 'mixed';
+  if (hasDayFirst) return 'day-first';
+  if (hasMonthFirst) return 'month-first';
   return 'ambiguous';
 }
 
@@ -74,7 +70,7 @@ function resolveAmbiguousDates(classifiedCells) {
     const stretches = hint === 'month-first' || hint === 'day-first'
       ? classification.stretches.map((s) => (isAmbiguousDate(s) ? readAmbiguousDate(s, hint === 'month-first') : s))
       : classification.stretches.filter((s) => s.kind !== 'date');
-    return Object.assign({}, classifiedCell, { classification: Object.assign({}, classification, { stretches }) });
+    return { ...classifiedCell, classification: { ...classification, stretches } };
   });
 }
 
@@ -83,8 +79,7 @@ function readAmbiguousDate(stretch, isMonthFirst) {
   return { kind: 'date', ...knownDate(year, isMonthFirst ? n1 : n2, true, start, end, isMonthFirst ? n2Cut : n1Cut) };
 }
 
-function datasetMaxMagnitude(classifiedCells, passedMaxMag) {
-  if (passedMaxMag != null) return passedMaxMag;
+function datasetMaxMagnitude(classifiedCells) {
   const allNums = classifiedCells.flatMap(({ classification }) => classification.stretches
     .filter((stretch) => stretch.kind === 'number').map((stretch) => stretch.num));
   return findMaxMagnitude([allNums]);
@@ -120,11 +115,11 @@ function classifiedCellPatches(classifiedCell, maxMag, settings) {
 
 /**
  * The table step (see the file header). settings holds the resolved
- * offsetTop, offsetOther, and numTop, and the dateGranularity and
- * timeGranularity. When passedMaxMag is neither null nor undefined, the step
- * rounds against it and computes none: the extension passes the table's
- * frozen max magnitude, and Sheets the max magnitude over the dataset, number
- * cells included.
+ * offsetTop, offsetOther, and numTop, the dateGranularity and
+ * timeGranularity, and, for tab-separated text, an optional tabWidth. When
+ * passedMaxMag is neither null nor undefined, the step rounds against it and
+ * computes none: the extension passes the table's frozen max magnitude, and
+ * Sheets the max magnitude over the dataset, number cells included.
  *
  * @returns {{maxMag: number|null,
  *            patchedCells: Array<{classifiedCell: object, patches: object[]}>}}
@@ -133,15 +128,16 @@ function classifiedCellPatches(classifiedCell, maxMag, settings) {
  */
 function tablePatches(classifiedCells, settings, passedMaxMag) {
   const resolved = resolveAmbiguousDates(classifiedCells);
-  const maxMag = datasetMaxMagnitude(resolved, passedMaxMag);
+  const maxMag = passedMaxMag ?? datasetMaxMagnitude(resolved);
   const patchedCells = resolved.map((classifiedCell) =>
     ({ classifiedCell, patches: classifiedCellPatches(classifiedCell, maxMag, settings) }));
   return { maxMag, patchedCells: fitDelimitedPatches(patchedCells, settings) };
 }
 
 // Apply patches to a text, last patch first, so the positions of the earlier
-// patches stay valid. For a caller with no page: the extension writes through
-// the patch writer, one text piece at a time.
+// patches stay valid. A caller with no page writes through it, and
+// fitDelimitedPatches measures a field's new text with it. The extension
+// writes through the patch writer, one text piece at a time.
 function applyPatches(text, patches) {
   return patches
     .slice()
