@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed
+
+- **A number right before an underscore stays as written**, as a number right after one already did, and the text's other numbers still round.
+  Before: `ROUND_DYNAMIC("2024_01")` → `"2,000_01"` and `ROUND_DYNAMIC("5,678 and 12345_east")` → `"5,500 and 10,000_east"`
+  After: `ROUND_DYNAMIC("2024_01")` → `"2024_01"` and `ROUND_DYNAMIC("5,678 and 12345_east")` → `"5,500 and 12345_east"`
+
 ## [0.6.38] - 2026-12-28
 
 ### Fixed

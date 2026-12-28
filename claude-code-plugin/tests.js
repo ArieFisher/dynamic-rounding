@@ -123,6 +123,12 @@ const rangesOf = (cellText) => listTables(lines('| a | b |', '| --- | --- |', `|
   eq('text table step: a cell of 5,000 stacked years runs in under one second', Date.now() - started < 1000, true);
 })();
 
+(function textTable_numberRightBeforeAnUnderscore() {
+  eq('text table step: "5,678 and 12345_east" becomes "5,500 and 12345_east"',
+    simplify(lines('| a | b |', '| --- | --- |', '| x | 5,678 and 12345_east |')),
+    lines('| a | b |', '| --- | --- |', '| x | 5,500 and 12345_east |'));
+})();
+
 (function adapter_tableEndsAtTheFirstLineWithNoPipe() {
   const text = lines(
     '| Item | Revenue |',
@@ -484,6 +490,15 @@ const rangesOf = (cellText) => listTables(lines('| a | b |', '| --- | --- |', `|
     ['a quoted field takes group marks, and each number in one that holds a line break rounds',
       lines('```csv', 'Item,Units', 'A,"4,236,000', '8120"', '```'),
       lines('```csv', 'Item,Units', 'A,"4,000,000', '8,000"', '```')],
+    ['a number in a quoted field after a space rounds whole, with the first row on',
+      lines('```csv', 'A, "4,236,000"', 'B, "5,236,111"', '```'),
+      lines('```csv', 'A, "4,000,000"', 'B, "5,000,000"', '```'), { ...DR_DEFAULTS, simplifyFirstRow: true }],
+    ['a number in a quoted field after a space rounds whole under a header row',
+      lines('```csv', 'Name, Units', 'B, "5,236,111"', '```'),
+      lines('```csv', 'Name, Units', 'B, "5,000,000"', '```')],
+    ['a tab inside quotes after a space divides fields in a tsv block',
+      lines('```tsv', 'Item\tUnits\tSold', 'A\t "4,236,000\t5,236,111"', '```'),
+      lines('```tsv', 'Item\tUnits\tSold', 'A\t "4,000,000\t5,000,000"', '```')],
     ['a date with a line break inside a quoted field simplifies',
       lines('```csv', 'Item,Sent', 'A,"June 21,', '2020"', '```'), lines('```csv', 'Item,Sent', 'A,"2020"', '```')],
     ['a markdown table above a csv block, each with its own max magnitude',
@@ -524,6 +539,7 @@ const rangesOf = (cellText) => listTables(lines('| a | b |', '| --- | --- |', `|
     ['a csv block inside a longer fence', lines('````markdown', '```csv', ...rows, '```', '````')],
     ['a csv block of tab-separated rows', lines('```csv', 'Item\tUnits', 'A\t4236000', '```')],
     ['a tsv block of comma-separated rows', lines('```tsv', ...rows, '```')],
+    ['a tsv number in quotes after a space', lines('```tsv', 'Item\tUnits', 'A\t "4,236,000"', '```')],
   ]) {
     eq(`text table step: ${name} stays as written`, simplify(text), text);
   }

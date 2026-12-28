@@ -824,6 +824,81 @@
     ]
   },
   {
+    "description": "Inside text, a number with an underscore right before or right after it stays as written, and the cell's other numbers round",
+    "cases": [
+      {
+        "input": "2024_01",
+        "params": {},
+        "expected": "2024_01",
+        "expected_text": "2024_01",
+        "expected_number": "2024_01"
+      },
+      {
+        "input": "12_345",
+        "params": {},
+        "expected": "12_345",
+        "expected_text": "12_345",
+        "expected_number": "12_345"
+      },
+      {
+        "input": "12345_east",
+        "params": {},
+        "expected": "12345_east",
+        "expected_text": "12345_east",
+        "expected_number": "12345_east"
+      },
+      {
+        "input": "1,234_x",
+        "params": {},
+        "expected": "1,234_x",
+        "expected_text": "1,234_x",
+        "expected_number": "1,234_x"
+      },
+      {
+        "input": "$1,234.50_x",
+        "params": {},
+        "expected": "$1,234.50_x",
+        "expected_text": "$1,234.50_x",
+        "expected_number": "$1,234.50_x"
+      },
+      {
+        "input": "12 345_east",
+        "params": {},
+        "expected": "12 345_east",
+        "expected_text": "12 345_east",
+        "expected_number": "12 345_east"
+      },
+      {
+        "input": "1 234 567_east",
+        "params": {},
+        "expected": "1 234 567_east",
+        "expected_text": "1 234 567_east",
+        "expected_number": "1 234 567_east"
+      },
+      {
+        "input": "order_12345",
+        "params": {},
+        "expected": "order_12345",
+        "expected_text": "order_12345",
+        "expected_number": "order_12345"
+      },
+      {
+        "input": "5,678 and 12345_east",
+        "params": {},
+        "expected": "5,678 and 12345_east",
+        "expected_text": "5,500 and 12345_east",
+        "expected_number": "5,500 and 12345_east"
+      },
+      {
+        "input": "12345 _x",
+        "params": {},
+        "expected": "12345 _x",
+        "expected_text": "10,000 _x",
+        "expected_number": "10,000 _x"
+      }
+    ]
+  },
+  {
     "description": "The number reader reads no number in a whole text with an underscore between digits, or in one that reads as infinity or as not a number, and a number beside it rounds (Python float() reads a value in each once its format marks are removed)",
     "cases": [
       {
