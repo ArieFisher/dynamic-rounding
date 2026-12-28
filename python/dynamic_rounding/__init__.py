@@ -8,7 +8,7 @@ MIT License
 import math
 from decimal import Decimal, ROUND_HALF_UP
 from importlib.metadata import version, PackageNotFoundError
-from typing import Union, List, Optional, Any, Callable
+from typing import Union, Iterable, List, Optional, Any, Callable
 
 try:
     __version__ = version("dynamic-rounding")
@@ -77,9 +77,7 @@ def _single_mode(
     enforce_numeric: bool,
 ) -> Union[int, float, None, Any]:
     """Round a single value based on its own order of magnitude."""
-    if offset is None:
-        offset = DEFAULT_OFFSET
-    _validate_offset(offset, "offset")
+    offset = _resolve_offset(offset, DEFAULT_OFFSET, "offset")
 
     return _round_value(value, lambda _: offset, enforce_numeric)
 
@@ -92,21 +90,38 @@ def _dataset_mode(
     enforce_numeric: bool,
 ) -> List[Any]:
     """Round a list set-aware, against the list's max magnitude."""
-    if offset_top is None:
-        offset_top = DEFAULT_OFFSET
-    if offset_other is None:
-        offset_other = offset_top
-    
-    _validate_offset(offset_top, "offset_top")
-    _validate_offset(offset_other, "offset_other")
-    
-    max_mag = _find_max_magnitude(values)
-
-    def select_offset(value: float) -> float:
-        in_top_band = max_mag - _magnitude_of(value) < num_top
-        return offset_top if in_top_band else offset_other
+    magnitudes = (
+        _magnitude_of(value)
+        for value in values
+        if isinstance(value, (int, float)) and value != 0 and math.isfinite(value)
+    )
+    select_offset = _select_offset_by_band(magnitudes, offset_top, offset_other, num_top)
 
     return [_round_value(value, select_offset, enforce_numeric) for value in values]
+
+
+def _select_offset_by_band(
+    magnitudes: Iterable[int],
+    offset_top: Optional[float],
+    offset_other: Optional[float],
+    num_top: int,
+) -> Callable[[float], float]:
+    """
+    Return the function that gives a nonzero number its band's offset, against
+    the max of the magnitudes.
+    """
+    offset_top = _resolve_offset(offset_top, DEFAULT_OFFSET, "offset_top")
+    offset_other = _resolve_offset(offset_other, offset_top, "offset_other")
+
+    max_mag = max(magnitudes, default=None)
+
+    def select_offset(value: float) -> float:
+        # pandas also rounds the unused categories of a categorical Series, so
+        # a number can arrive when the Series itself holds none.
+        in_top_band = max_mag is not None and max_mag - _magnitude_of(value) < num_top
+        return offset_top if in_top_band else offset_other
+
+    return select_offset
 
 
 def _round_value(
@@ -132,18 +147,6 @@ def _round_value(
 def _magnitude_of(value: float) -> int:
     """Return the order of magnitude of a nonzero number."""
     return math.floor(math.log10(abs(value)))
-
-
-def _find_max_magnitude(values: List[Any]) -> Optional[int]:
-    """Find the max magnitude of a list, or None with no finite nonzero number."""
-    return max(
-        (
-            _magnitude_of(value)
-            for value in values
-            if isinstance(value, (int, float)) and value != 0 and math.isfinite(value)
-        ),
-        default=None,
-    )
 
 
 def _strip_noise_12sig(value: float) -> float:
@@ -246,9 +249,15 @@ def _preserve_type(result: float, original_value: Any) -> Union[int, float]:
     return result
 
 
-def _validate_offset(offset: float, param_name: str) -> None:
-    """Raise ValueError when the offset is over VALIDATION_LIMIT in size."""
+def _resolve_offset(offset: Optional[float], default: float, param_name: str) -> float:
+    """
+    Return the offset, or the default when it is None. Raise ValueError when
+    the result is over VALIDATION_LIMIT in size.
+    """
+    if offset is None:
+        offset = default
     if offset < -VALIDATION_LIMIT or offset > VALIDATION_LIMIT:
         raise ValueError(
             f"{param_name} must be between -{VALIDATION_LIMIT} and {VALIDATION_LIMIT}, got {offset}"
         )
+    return offset
