@@ -8,9 +8,9 @@
  * model publishes after every log row the controller records). Its variables
  * hold drawing state only.
  *
- * The view never logs. If it logged, the controller would record the row in
- * the error state, the application model would publish that row to this view,
- * the view would log again, and the calls would repeat without end.
+ * The view never logs. If it logged a row the controller records in the error
+ * state, the application model would publish that row to this view, and the
+ * view would log again, until the event bus's publish depth cap stopped it.
  *
  * Loaded after app/bus.js, because it subscribes at load, and before
  * content.js, so the subscription exists before content.js registers the row
@@ -70,8 +70,8 @@ const DR_TOAST = (function () {
       toastEl.addEventListener('click', hide);
       (document.body || document.documentElement).appendChild(toastEl);
     }
-    // The text goes in through textContent, so the page never parses a log
-    // row's text as markup.
+    // The text goes in through textContent, so the browser never parses a
+    // log row's text as markup.
     toastEl.textContent = text;
     clearTimeout(hideTimer);
     hideTimer = setTimeout(hide, TOAST_HIDE_MS);

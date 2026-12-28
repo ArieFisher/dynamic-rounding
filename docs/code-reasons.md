@@ -342,9 +342,9 @@ state's state-change topic (state:errorRecorded, which the application
 model publishes after every log row the controller records). Its variables
 hold drawing state only.
 
-The view never logs. If it logged, the controller would record the row in
-the error state, the application model would publish that row to this view,
-the view would log again, and the calls would repeat without end.
+The view never logs. If it logged a row the controller records in the error
+state, the application model would publish that row to this view, and the
+view would log again, until the event bus's publish depth cap stopped it.
 
 Loaded after app/bus.js, because it subscribes at load, and before
 content.js, so the subscription exists before content.js registers the row
