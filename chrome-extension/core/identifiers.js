@@ -223,7 +223,7 @@ const POSTAL_CODE_PATTERN = [
 const LEADING_ZERO_PATTERN = `0\\d+${NOT_PART_OF_A_LARGER_NUMBER}`;
 
 // The {start, end} of every run the pattern that finds a number inside text
-// (numbers-in-text.js) takes as one number, in text order. That pattern is
+// (numbers-in-text.js) matches, in text order. That pattern is
 // built from the one copy of a number's digit run (DIGIT_RUN_PATTERN), so a
 // group of a space-grouped or comma-grouped number is never read a second way
 // here. A run's span starts after its minus sign, because the sign is not

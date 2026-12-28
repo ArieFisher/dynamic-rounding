@@ -29,6 +29,7 @@ const simplify = (text, settings = DR_DEFAULTS) =>
   simplifyTables(text, listTables(text), settings);
 const startsMatchTexts = (text, cells) =>
   cells.every((cell) => text.slice(cell.start, cell.start + cell.text.length) === cell.text);
+const rangesOf = (cellText) => listTables(lines('| a | b |', '| --- | --- |', `| x |${cellText}|`))[0][3].markupRanges;
 
 // --- The markdown adapter presents each markdown table and each delimited block in a text as one list of cells. ---
 
@@ -56,7 +57,6 @@ const startsMatchTexts = (text, cells) =>
 })();
 
 (function adapter_marksLinksImagesAndCodeSpans() {
-  const rangesOf = (cellText) => listTables(lines('| a | b |', '| --- | --- |', `| x |${cellText}|`))[0][3].markupRanges;
   const spans = (cellText) => rangesOf(cellText).map((r) => cellText.slice(r.start, r.end));
   for (const [name, cellText, expected] of [
     ['a link is a markup range, its target included',
@@ -72,6 +72,14 @@ const startsMatchTexts = (text, cells) =>
   ]) {
     eq(`adapter: ${name}`, spans(cellText), expected);
   }
+})();
+
+(function adapter_readsACellOfManyLinkOpeningsQuickly() {
+  const cellText = ` ${'[]('.repeat(40000)} `;
+  const started = Date.now();
+  eq('adapter: a cell of 40,000 link openings holds no markup range', rangesOf(cellText), []);
+  eq('adapter: a cell of 40,000 link openings is read in under one second',
+    Date.now() - started < 1000, true);
 })();
 
 (function adapter_presentsBrTagsAsLineBreaks() {
@@ -113,6 +121,12 @@ const startsMatchTexts = (text, cells) =>
   const started = Date.now();
   eq('text table step: a cell of 5,000 stacked years stays as written', simplify(many), many);
   eq('text table step: a cell of 5,000 stacked years runs in under one second', Date.now() - started < 1000, true);
+})();
+
+(function textTable_numberRightBeforeAnUnderscore() {
+  eq('text table step: "5,678 and 12345_east" becomes "5,500 and 12345_east"',
+    simplify(lines('| a | b |', '| --- | --- |', '| x | 5,678 and 12345_east |')),
+    lines('| a | b |', '| --- | --- |', '| x | 5,500 and 12345_east |'));
 })();
 
 (function adapter_tableEndsAtTheFirstLineWithNoPipe() {
@@ -400,6 +414,44 @@ const startsMatchTexts = (text, cells) =>
     simplify(crlf).split('\r\n')[2], '| x | [12,345][ref] |');
 })();
 
+(function step_readsLinkTargetsWithParenthesesAsMarkdownDrawsThem() {
+  for (const [name, cellText, expected] of [
+    ['a link target with balanced parentheses keeps the link\'s digits',
+      '[12,345](https://x.test/a_(b))', '[12,345](https://x.test/a_(b))'],
+    ['a link target with nested parentheses keeps the link\'s digits',
+      '[12,345](a(b(c(d))))', '[12,345](a(b(c(d))))'],
+    ['a link target with a backslash-escaped parenthesis keeps the link\'s digits',
+      '[12,345](a\\(b)', '[12,345](a\\(b)'],
+    ['a link with balanced parentheses in its target keeps its digits, and the other number rounds',
+      '[12,345](a(b)c) 67,890', '[12,345](a(b)c) 70,000'],
+    ['a link whose target has unbalanced parentheses is no link, so its number rounds',
+      '[12,345](a(b)', '[10,000](a(b)'],
+  ]) {
+    const text = lines('| a | b |', '| --- | --- |', `| x | ${cellText} |`);
+    eq(`text table step: ${name}`, simplify(text).split('\n')[2], `| x | ${expected} |`);
+  }
+})();
+
+(function step_readsABacktickAfterABackslashAsMarkdownDrawsIt() {
+  for (const [name, cellText, expected] of [
+    ['a backslash before one backtick makes it literal, so the numbers round',
+      '\\`12,345 67,890', '\\`10,000 70,000'],
+    ['a backslash before two backticks starts the run at the next backtick, so its code span keeps its digits',
+      '\\``12,345` 67,890', '\\``12,345` 70,000'],
+    ['a backslash before three backticks starts a two-backtick run at the next backtick, so its code span keeps its digits',
+      '\\```12,345`` 67,890', '\\```12,345`` 70,000'],
+    ['a backslash before a closing backtick inside a code span is literal, and the code span keeps its digits',
+      '`12,345\\` 67,890', '`12,345\\` 70,000'],
+    ['a code span ends at a backtick after a backslash, so the text after it rounds',
+      '`foo\\`12,345` 67,890', '`foo\\`10,000` 70,000'],
+  ]) {
+    const text = lines('| a | b |', '| --- | --- |', `| x | ${cellText} |`, '| y | 67,890 |');
+    const written = simplify(text).split('\n');
+    eq(`text table step: ${name}`, written[2], `| x | ${expected} |`);
+    eq(`text table step: ${name}, and the other cells round`, written[3], '| y | 70,000 |');
+  }
+})();
+
 (function step_boundsALinkLabelAt999Characters() {
   for (const [name, length, kept] of [
     ['a 999-character reference label keeps the link\'s digits', 999, true],
@@ -438,6 +490,15 @@ const startsMatchTexts = (text, cells) =>
     ['a quoted field takes group marks, and each number in one that holds a line break rounds',
       lines('```csv', 'Item,Units', 'A,"4,236,000', '8120"', '```'),
       lines('```csv', 'Item,Units', 'A,"4,000,000', '8,000"', '```')],
+    ['a number in a quoted field after a space rounds whole, with the first row on',
+      lines('```csv', 'A, "4,236,000"', 'B, "5,236,111"', '```'),
+      lines('```csv', 'A, "4,000,000"', 'B, "5,000,000"', '```'), { ...DR_DEFAULTS, simplifyFirstRow: true }],
+    ['a number in a quoted field after a space rounds whole under a header row',
+      lines('```csv', 'Name, Units', 'B, "5,236,111"', '```'),
+      lines('```csv', 'Name, Units', 'B, "5,000,000"', '```')],
+    ['a tab inside quotes after a space divides fields in a tsv block',
+      lines('```tsv', 'Item\tUnits\tSold', 'A\t "4,236,000\t5,236,111"', '```'),
+      lines('```tsv', 'Item\tUnits\tSold', 'A\t "4,000,000\t5,000,000"', '```')],
     ['a date with a line break inside a quoted field simplifies',
       lines('```csv', 'Item,Sent', 'A,"June 21,', '2020"', '```'), lines('```csv', 'Item,Sent', 'A,"2020"', '```')],
     ['a markdown table above a csv block, each with its own max magnitude',
@@ -478,6 +539,7 @@ const startsMatchTexts = (text, cells) =>
     ['a csv block inside a longer fence', lines('````markdown', '```csv', ...rows, '```', '````')],
     ['a csv block of tab-separated rows', lines('```csv', 'Item\tUnits', 'A\t4236000', '```')],
     ['a tsv block of comma-separated rows', lines('```tsv', ...rows, '```')],
+    ['a tsv number in quotes after a space', lines('```tsv', 'Item\tUnits', 'A\t "4,236,000"', '```')],
   ]) {
     eq(`text table step: ${name} stays as written`, simplify(text), text);
   }

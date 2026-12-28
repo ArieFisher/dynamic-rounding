@@ -1527,6 +1527,15 @@ for (const [input, granularity, expected, covers] of ISO_DATE_TIME_CASES) {
     Date.now() - wholeCellStarted < 1000, true);
 })();
 
+// --- A cell of 100,000 digits and then an underscore holds no number, and the scan ends within 100 ms ---
+
+(function extractNumbersInText_longDigitRunBeforeAnUnderscore() {
+  const text = '1'.repeat(100000) + '_';
+  const started = Date.now();
+  eq('extractNumbersInText: 100,000 digits and then an underscore hold no number', extractNumbersInText(text), []);
+  eq('extractNumbersInText: 100,000 digits and then an underscore scan within 100 ms', Date.now() - started <= 100, true);
+})();
+
 // --- In a cell of many numbers, a leading-zero run that stands alone is an identifier, and one that is a group of a longer number is not ---
 
 (function leadingZeroRuns_inALongCell() {
@@ -1742,7 +1751,7 @@ for (const [input, granularity, expected, covers] of ISO_DATE_TIME_CASES) {
     ['Rate 416-555-1234.5 and 12,345', 'Rate 400-550-1,000 and 10,000'],
     ['Rate 416-555-1234.a and 12,345', 'Rate 400-550-1,000.a and 10,000'],
     ['Rate 416-555-1234x and 12,345', 'Rate 400-550-1,000x and 10,000'],
-    ['Rate 416-555-1234_ and 12,345', 'Rate 400-550-1,000_ and 10,000'],
+    ['Rate 416-555-1234_ and 12,345', 'Rate 400-550-1234_ and 10,000'],
     ['416-555-12345', '400-550-10,000'],
   ];
   for (const [text, expected] of cases) {

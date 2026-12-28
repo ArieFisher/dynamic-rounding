@@ -32,6 +32,18 @@
     ['a quote inside a field', '5" pipe,1200\n6" pipe,900', undefined, ',', [['5" pipe', '1200'], ['6" pipe', '900']]],
     ['an opening quote with no closing quote', '"a,1\nb,2', undefined, ',', [['"a', '1'], ['b', '2']]],
     ['text after a closing quote', '"a"b,1\nc,2', undefined, ',', [['"a"b', '1'], ['c', '2']]],
+    ['one space before an opening quote', 'a, "1,234"\nb,5', undefined, ',', [['a', Q('1,234')], ['b', '5']]],
+    ['several spaces before an opening quote', 'a,   "1,234"\nb,5', undefined, ',', [['a', Q('1,234')], ['b', '5']]],
+    ['a space before an opening quote at the start of each row', ' "a,b",1\n "c,d",2', undefined, ',',
+      [[Q('a,b'), '1'], [Q('c,d'), '2']]],
+    ['a space before a quoted field that holds a doubled quote', 'a, "say ""9"", twice"\nb,5', undefined, ',',
+      [['a', Q('say ""9"", twice')], ['b', '5']]],
+    ['a space before a quoted field that holds a line break', 'a, "1\n2"\nb,5', undefined, ',',
+      [['a', Q('1\n2')], ['b', '5']]],
+    ['a space before an opening quote with no closing quote', 'a, "1\nb,2', undefined, ',', [['a', ' "1'], ['b', '2']]],
+    ['a space before an unquoted field', 'a, 1\nb,2', undefined, ',', [['a', ' 1'], ['b', '2']]],
+    ['a space before an opening quote in tab-separated text', 'a\t "1,234"\nb\t5', undefined, '\t',
+      [['a', ' "1,234"'], ['b', '5']]],
     ['a comma asked for, over text that tabs also divide', 'a\t1,2\nb\t3,4', ',', ',', [['a\t1', '2'], ['b\t3', '4']]],
   ];
   for (const [name, text, delimiter, expectedDelimiter, expectedRows] of cases) {

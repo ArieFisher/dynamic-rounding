@@ -438,7 +438,14 @@ const DIGIT_RUN_PATTERN = '(?:' + SPACED_DIGIT_RUN_PATTERN + '|\\d(?:[\\d.,]*\\d
 // after a dot or comma ("x,-5"), the digits stay positive. "-?" takes an
 // ASCII hyphen alone, so the number after an en dash stays positive too
 // ("₹615.71–623.33 crore").
-const NUMBER_IN_TEXT_PATTERN = '(?<![\\w.,@])-?' + DIGIT_RUN_PATTERN;
+//
+// An underscore on either side of the digits joins them to a longer name
+// ("order_12345", "2024_01"), so those digits stay as written. The pattern
+// takes an underscore right after a number into the match, and toNumber
+// (reader.js) then reads no number. A pattern that rejected the underscore
+// instead would give up the last digit and match "1234" in "12345_east", or
+// match "234" on its own in "1 234 567_east".
+const NUMBER_IN_TEXT_PATTERN = '(?<![\\w.,@])-?' + DIGIT_RUN_PATTERN + '_?';
 const NUMBER_IN_TEXT_REGEX_GLOBAL = new RegExp(NUMBER_IN_TEXT_PATTERN, 'g');
 
 // The magnitude suffixes that may follow a number. This is the one copy of
@@ -1405,7 +1412,7 @@ const POSTAL_CODE_PATTERN = [
 const LEADING_ZERO_PATTERN = `0\\d+${NOT_PART_OF_A_LARGER_NUMBER}`;
 
 // The {start, end} of every run the pattern that finds a number inside text
-// (numbers-in-text.js) takes as one number, in text order. That pattern is
+// (numbers-in-text.js) matches, in text order. That pattern is
 // built from the one copy of a number's digit run (DIGIT_RUN_PATTERN), so a
 // group of a space-grouped or comma-grouped number is never read a second way
 // here. A run's span starts after its minus sign, because the sign is not
@@ -1907,9 +1914,10 @@ function applyPatches(text, patches) {
 /**
  * Returns { delimiter, rows }, where each row lists its fields as
  * { start, end, isQuoted }: positions in the text, with a quoted field's outer
- * quotes left out. Returns null unless every row holds the same count of
- * fields, two or more. With no delimiter, a text that tabs divide into even
- * rows reads as tab-separated, and any other text as comma-separated.
+ * quotes, and any spaces before them, left out. Returns null unless every row
+ * holds the same count of fields, two or more. With no delimiter, a text that
+ * tabs divide into even rows reads as tab-separated, and any other text as
+ * comma-separated.
  */
 function readDelimitedText(text, delimiter) {
   if (delimiter === undefined) {
@@ -1951,10 +1959,15 @@ function spanWithoutBlankLines(text, delimiter) {
   return { start, end };
 }
 
+// Spaces before an opening quote are left out in comma-separated text alone:
+// fitTsvField counts a field's columns from its text and outer quotes, so a
+// space left out would move the next column.
 function readField(text, start, delimiter) {
-  if (text[start] === '"') {
-    const close = closingQuote(text, start, delimiter);
-    if (close !== -1) return { start: start + 1, end: close, isQuoted: true };
+  let open = start;
+  while (delimiter === ',' && text[open] === ' ') open++;
+  if (text[open] === '"') {
+    const close = closingQuote(text, open, delimiter);
+    if (close !== -1) return { start: open + 1, end: close, isQuoted: true };
   }
   let end = start;
   while (!isFieldEnd(text, end, delimiter)) end++;
