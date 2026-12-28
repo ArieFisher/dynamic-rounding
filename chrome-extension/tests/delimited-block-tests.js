@@ -89,6 +89,18 @@
   });
 })();
 
+(function delimitedBlock_aSpaceBeforeAQuotedNumber() {
+  const csv = 'A, "4,236,000"\nB, "5,236,111"\n';
+  dbWithBlock([csv], ({ pre, apply, press }) => {
+    apply({ enabled: false, simplifyFirstRow: true });
+    press();
+    eq('delimited block: a press rounds a quoted number after a space whole', pre.textContent,
+      'A, "4,000,000"\nB, "5,000,000"\n');
+    press();
+    eq('delimited block: a second press returns the text of a block with a space before a quoted number', pre.textContent, csv);
+  });
+})();
+
 (function delimitedBlock_aPassOnUnchangedTextWritesNothing() {
   dbWithBlock([DB_CSV], ({ pre, apply }) => {
     apply({ enabled: true });
