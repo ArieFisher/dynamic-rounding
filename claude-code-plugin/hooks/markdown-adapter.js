@@ -7,6 +7,7 @@
 import { readDelimitedText } from './library.js';
 
 const FENCE = /^(\s*)(`{3,}|~{3,})/;
+const BACKTICK_RUN = /`+/g;
 // The indentation, in columns, at which markdown reads a line as code.
 const CODE_INDENT = 4;
 // The columns a tab counts for in indentation. Not the tab width, which places
@@ -68,7 +69,7 @@ function isClosingFence(line, opening) {
 }
 
 // A backslash makes the character after it literal, so an escaped exclamation
-// mark starts no image.
+// mark starts no image and an escaped backtick is no run start.
 function isEscaped(text, index) {
   let backslashes = 0;
   for (let i = index - 1; i >= 0 && text[i] === '\\'; i--) backslashes++;
@@ -77,25 +78,16 @@ function isEscaped(text, index) {
 
 // A code span opens at a run of backticks and closes at the next run of the
 // same length, so a run with no such partner is a literal backtick. A backslash
-// makes the next backtick literal, and a run starts at the next backtick. Maps
-// the start of each run to where the scan continues after it, and whether that
-// run opened a span.
+// makes the character after it literal, so an escaped backtick is dropped and
+// the rest of its backticks start the next run. Maps the start of each run to
+// where the scan continues after it, and whether that run opened a span.
 function backtickRuns(text) {
-  const found = [];
-  for (let i = 0; i < text.length;) {
-    if (text[i] === '\\') {
-      i += 2;
-      continue;
-    }
-    if (text[i] !== '`') {
-      i++;
-      continue;
-    }
-    let end = i + 1;
-    while (end < text.length && text[end] === '`') end++;
-    found.push({ start: i, end });
-    i = end;
-  }
+  const found = [...text.matchAll(BACKTICK_RUN)]
+    .map((match) => ({
+      start: match.index + (isEscaped(text, match.index) ? 1 : 0),
+      end: match.index + match[0].length,
+    }))
+    .filter((run) => run.start < run.end);
   const nextOfLength = new Map();
   const partner = found.map(() => -1);
   for (let i = found.length - 1; i >= 0; i--) {

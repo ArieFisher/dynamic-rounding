@@ -29,6 +29,7 @@ const simplify = (text, settings = DR_DEFAULTS) =>
   simplifyTables(text, listTables(text), settings);
 const startsMatchTexts = (text, cells) =>
   cells.every((cell) => text.slice(cell.start, cell.start + cell.text.length) === cell.text);
+const rangesOf = (cellText) => listTables(lines('| a | b |', '| --- | --- |', `| x |${cellText}|`))[0][3].markupRanges;
 
 // --- The markdown adapter presents each markdown table and each delimited block in a text as one list of cells. ---
 
@@ -56,7 +57,6 @@ const startsMatchTexts = (text, cells) =>
 })();
 
 (function adapter_marksLinksImagesAndCodeSpans() {
-  const rangesOf = (cellText) => listTables(lines('| a | b |', '| --- | --- |', `| x |${cellText}|`))[0][3].markupRanges;
   const spans = (cellText) => rangesOf(cellText).map((r) => cellText.slice(r.start, r.end));
   for (const [name, cellText, expected] of [
     ['a link is a markup range, its target included',
@@ -75,11 +75,9 @@ const startsMatchTexts = (text, cells) =>
 })();
 
 (function adapter_readsACellOfManyLinkOpeningsQuickly() {
-  const cellText = '[]('.repeat(40000);
-  const text = lines('| a | b |', '| --- | --- |', `| x | ${cellText} |`);
+  const cellText = ` ${'[]('.repeat(40000)} `;
   const started = Date.now();
-  eq('adapter: a cell of 40,000 link openings holds no markup range',
-    listTables(text)[0][3].markupRanges, []);
+  eq('adapter: a cell of 40,000 link openings holds no markup range', rangesOf(cellText), []);
   eq('adapter: a cell of 40,000 link openings is read in under one second',
     Date.now() - started < 1000, true);
 })();
