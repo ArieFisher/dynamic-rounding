@@ -205,9 +205,9 @@ function pieceTexts(pieces) {
 function pieceSpans(texts) {
   let at = 0;
   return texts.map((text, i) => {
-    const span = { i, start: at, text };
+    const start = at;
     at += text.length;
-    return span;
+    return { i, start, end: at, text };
   });
 }
 
@@ -222,7 +222,7 @@ function pieceAt(spans, at) {
     else high = middle;
   }
   const span = spans[low - 1];
-  return span && at < span.start + span.text.length ? span : null;
+  return span && at < span.end ? span : null;
 }
 
 /**
