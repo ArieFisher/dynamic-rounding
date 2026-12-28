@@ -2,8 +2,8 @@
 
 /**
  * The placement step (placeClassification), and the move of each patch into
- * the flat text (flatPatches). Neither reads the page: a layout also holds live
- * text pieces, and both functions leave those alone.
+ * the flat text (flatPatches). Neither reads the page: a PieceLayout also holds
+ * live text pieces, and both functions leave those alone.
  */
 
 // The range of the flat text that a range of the classified text stands for,
@@ -21,12 +21,12 @@ function flatRange(toFlat, start, end) {
 }
 
 /**
- * Move patches measured in the classified text into the cell's flat text, the
- * positions the patch writer counts in. Where toFlat converts positions, numStr
- * becomes the flat text of the converted range, so a line break the browser
- * collapsed inside a value still matches. A patch whose range toFlat does not
- * convert stays as it is. A field's layout starts at flatStart, so its patches
- * move to the field's place in the delimited block.
+ * Move patches measured in the classified text into the flat text of the
+ * cell's originals, the positions the patch writer counts in. Where toFlat
+ * converts positions, numStr becomes the flat text of the converted range, so a
+ * line break the browser collapsed inside a value still matches. A patch whose
+ * range toFlat does not convert stays as it is. A field's PieceLayout starts at
+ * flatStart, so its patches move to the field's place in the delimited block.
  * @returns {{index: number, numStr: string, newNum: string}[]}
  */
 function flatPatches(patches, layout) {
@@ -56,7 +56,7 @@ function placeClassification(classification, layout) {
   const inOnePiece = stretches.filter((stretch) => {
     const { start, end } = flatRange(layout.toFlat, stretch.start, stretch.end) || stretch;
     const span = pieceAt(spans, start);
-    return span && end <= span.start + span.text.length;
+    return span && end <= span.end;
   });
   if (inOnePiece.length === stretches.length) return classification;
   return Object.assign({}, classification, { stretches: inOnePiece, split: true });
