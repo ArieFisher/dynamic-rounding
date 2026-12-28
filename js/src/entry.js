@@ -6,18 +6,16 @@
 const DEFAULT_OFFSET_TOP = -0.5;
 const DEFAULT_NUM_TOP = 1;
 
-// The result kind: what a text cell that holds one number returns, a pure
-// cell ("$1,011", "12.5%") or a bracketed number ("(1,234)").
+// The result kind: what a text cell returns when it holds one number, as a
+// pure cell ("$1,011", "12.5%") or a bracketed number ("(1,234)") does.
 //   'text'   returns the write-back's text, "$1,000": the typed sign stays.
 //   'number' returns the rounded value, 1000: the typed sign goes.
 // A cell with words or a unit number returns text under both values.
 const RESULT_KIND = 'text';
 
 // The classification ladder's options, fixed: no formula parameter changes
-// them. Numbers beside a currency sign or a percent sign round, as under the
-// extension's defaults. Dates and times stay as written, so the table
-// step never receives a date or a time stretch. The first row and the first
-// column round, so the whole dataset rounds.
+// them. Dates and times stay as written, so the table step never receives a
+// date or a time stretch.
 const SHEETS_LADDER_OPTIONS = Object.freeze({
   simplifyFirstRow: true,
   simplifyFirstColumn: true,
@@ -44,29 +42,22 @@ const SHEETS_LADDER_OPTIONS = Object.freeze({
 function ROUND_DYNAMIC(values, offset_top, offset_other, num_top) {
   return Array.isArray(values)
     ? datasetMode(values, offset_top, offset_other, num_top)
-    : singleValueMode(values, offset_top);
+    : singleMode(values, offset_top);
 }
 
 function orDefault(value, fallback) {
   return value === undefined || value === "" ? fallback : value;
 }
 
-/**
- * Single mode: rounds one value against its own order of magnitude. Every
- * value takes the one-cell dataset path, so a single value and a one-cell
- * dataset at the same offset return the same result.
- */
-function singleValueMode(value, offset) {
+// Single mode: rounds one value as a one-cell dataset, so both return the same
+// result at the same offset.
+function singleMode(value, offset) {
   offset = orDefault(offset, DEFAULT_OFFSET_TOP);
   validateOffset(offset, "offset");
   const settings = { offsetTop: offset, offsetOther: offset, numTop: DEFAULT_NUM_TOP };
   return roundValues([[value]], settings)[0][0];
 }
 
-/**
- * Dataset mode: rounds a dataset set-aware. Values in the top band round at
- * offset_top, and values in the other band at offset_other.
- */
 function datasetMode(dataset, offset_top, offset_other, num_top) {
   offset_top = orDefault(offset_top, DEFAULT_OFFSET_TOP);
   offset_other = orDefault(offset_other, offset_top);
@@ -86,46 +77,39 @@ function datasetMode(dataset, offset_top, offset_other, num_top) {
  *   number      a finite one rounds and returns a number; one that is not
  *               finite returns unchanged
  *   text        the classification ladder reads it, the table step rounds
- *               it, and the text returns with its patches applied, or, for
- *               a pure cell or a bracketed number under the result kind
- *               'number', the rounded value (see textResult)
+ *               it, and textResult picks what returns
  *   "" or null  returns ""
  *   anything else (a date, a boolean) returns unchanged
- * The max magnitude spans every number in the dataset: the number cells and
- * every number the ladder reads in a text cell.
  */
 function roundValues(dataset, settings) {
-  const numberCells = [];
   const textCells = [];
-  dataset.forEach((row, r) => row.forEach((value, c) => {
-    if (typeof value === "number" && isFinite(value)) {
-      numberCells.push({ r, c, num: value, classification: { stretches: [{ kind: "number", num: value }] } });
-    } else if (typeof value === "string" && value !== "") {
-      const classification = classifyCell({ text: value, rowIndex: r, columnIndex: c, ranges: null },
-        SHEETS_LADDER_OPTIONS);
-      textCells.push({ r, columnIndex: c, text: value, classification });
+  dataset.forEach((row, rowIndex) => row.forEach((value, columnIndex) => {
+    if (typeof value === "string" && value !== "") {
+      const cell = { text: value, rowIndex, columnIndex };
+      textCells.push({ ...cell, classification: classifyCell(cell, SHEETS_LADDER_OPTIONS) });
     }
   }));
+  const numberCells = dataset.flat().filter(Number.isFinite)
+    .map((num) => ({ classification: { stretches: [{ kind: "number", num }] } }));
   const maxMag = datasetMaxMagnitude(numberCells.concat(textCells));
   const roundNumber = (num) => roundValueSetAware(num, maxMag,
     settings.offsetTop, settings.offsetOther, settings.numTop);
 
-  const results = dataset.map((row) => row.map((value) => (value === null ? "" : value)));
-  for (const { r, c, num } of numberCells) {
-    results[r][c] = roundNumber(num);
-  }
+  const results = dataset.map((row) => row.map((value) => {
+    if (Number.isFinite(value)) return roundNumber(value);
+    return value === null ? "" : value;
+  }));
   const { patchedCells } = tablePatches(textCells, settings, maxMag);
   for (const { classifiedCell, patches } of patchedCells) {
-    results[classifiedCell.r][classifiedCell.columnIndex] = textResult(classifiedCell, patches, roundNumber);
+    results[classifiedCell.rowIndex][classifiedCell.columnIndex] = textResult(classifiedCell, patches, roundNumber);
   }
   return results;
 }
 
-// Under the result kind 'number', only a pure cell or a bracketed number
-// returns the rounded value: toNumber reads no number in a cell with words
-// or a unit number. The number stretch check keeps a cell the classification
-// ladder leaves as written, such as the bare year "2020" or the identifier
-// "0012345678", though toNumber reads a number in it.
+// toNumber reads no number in a cell with words or a unit number. The number
+// stretch check keeps a cell the classification ladder leaves as written, such
+// as the bare year "2020" or the identifier "0012345678", though toNumber reads
+// a number in it.
 function textResult(classifiedCell, patches, roundNumber) {
   if (RESULT_KIND === "number" && classifiedCell.classification.stretches.some((stretch) => stretch.kind === "number")) {
     const bracketed = matchBracketedNumber(classifiedCell.text);
