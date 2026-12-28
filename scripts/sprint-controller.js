@@ -1062,8 +1062,9 @@ async function retroContext(gh, slug, startTime, ids) {
 // moves in: its session, what a session leaves behind (a halt, a plan-change
 // issue, an open pull request), then what ends a task (a merge, a no-change
 // result). A task that moves on during the pass then shows in at least one
-// read, and decide() takes the later state when it shows in two. In any other
-// order it can show in none, and its session starts again.
+// read; in another order it can show in none, and its session starts again. A
+// task in two reads is safe: a merge or a no-change result counts over an open
+// pull request, and a running session keeps its task from starting again.
 async function readState(gh, slug, files, appSlug) {
   const parsed = plan.parseSprint(files, plan.prefixesAt('HEAD'));
   const { sha: startSha, time: startTime, pull: planPull } = startOf('HEAD', slug);

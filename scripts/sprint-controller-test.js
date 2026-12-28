@@ -1712,8 +1712,9 @@ function workflowInputs(file) {
     }
     // ## A sprint that moves on while a pass reads it
     // Each row: what GitHub holds before and after the move. The move lands
-    // before each read of the pass in turn, and no pass may start the session
-    // named, or write to a pull request.
+    // before each read of the pass in turn. A pass may write to the sprint
+    // dashboard and start a session in another mode than the one named, and
+    // nothing else.
     const sprintFive = path.join(dir, 'docs', 'sprint-plans', 'five');
     git('checkout', '-q', '-b', 'moving', 'main');
     fs.mkdirSync(path.join(sprintFive, 'tasks'), { recursive: true });
@@ -1762,7 +1763,8 @@ function workflowInputs(file) {
         };
         const code = await pass(moveGh, 'sprints');
         reads = Math.max(reads, read);
-        const wrote = moveGh.calls.filter(([m, p, b]) => (p.includes('/dispatches') && b.inputs.mode === mode) || (m === 'PUT' && p.startsWith('pulls/')));
+        const expected = ([m, p, b]) => m === 'GET' || /^issues\/4(\/labels)?$/.test(p) || (p.includes('/dispatches') && b.inputs.mode !== mode);
+        const wrote = moveGh.calls.filter((call) => !expected(call));
         if (wrote.length || code) wrong.push(`before read ${moveAt + 1}: ${wrote.map(([, p]) => p)} exit ${code}`);
       }
       expectEqual(`${name} during a pass: no second session, no write to a pull request`, [reads > 5, wrong], [true, []]);
