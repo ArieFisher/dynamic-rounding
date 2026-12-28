@@ -52,18 +52,15 @@ function orDefault(value, fallback) {
 // Single mode: rounds one value as a one-cell dataset, so both return the same
 // result at the same offset.
 function singleMode(value, offset) {
-  offset = orDefault(offset, DEFAULT_OFFSET_TOP);
-  validateOffset(offset, "offset");
+  offset = readOffset(offset, DEFAULT_OFFSET_TOP, "offset");
   const settings = { offsetTop: offset, offsetOther: offset, numTop: DEFAULT_NUM_TOP };
   return roundValues([[value]], settings)[0][0];
 }
 
 function datasetMode(dataset, offset_top, offset_other, num_top) {
-  offset_top = orDefault(offset_top, DEFAULT_OFFSET_TOP);
-  offset_other = orDefault(offset_other, offset_top);
+  offset_top = readOffset(offset_top, DEFAULT_OFFSET_TOP, "offset_top");
+  offset_other = readOffset(offset_other, offset_top, "offset_other");
   num_top = orDefault(num_top, DEFAULT_NUM_TOP);
-  validateOffset(offset_top, "offset_top");
-  validateOffset(offset_other, "offset_other");
 
   if (!Array.isArray(dataset[0])) {
     dataset = [dataset];
@@ -119,8 +116,16 @@ function textResult(classifiedCell, patches, roundNumber) {
   return applyPatches(classifiedCell.text, patches);
 }
 
-function validateOffset(offset, paramName) {
+// An offset from a cell formatted as plain text arrives as text. An offset in a
+// one-cell array counts as the value in the cell.
+function readOffset(value, fallback, paramName) {
+  const cells = [value].flat(2);
+  const offset = toNumber(orDefault(cells.length === 1 ? cells[0] : value, fallback));
+  if (offset === null) {
+    throw new Error(paramName + ' must be a number, got "' + value + '"');
+  }
   if (offset < -OFFSET_LIMIT || offset > OFFSET_LIMIT) {
     throw new Error(paramName + " must be between -" + OFFSET_LIMIT + " and " + OFFSET_LIMIT + ", got " + offset);
   }
+  return offset;
 }

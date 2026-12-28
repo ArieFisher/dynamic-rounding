@@ -964,6 +964,9 @@ for (const [input, granularity, expected, covers] of ISO_DATE_TIME_CASES) {
     [1e9, '1B'],
     [2.5, '2.5'],
     [0.25, '0.25'],
+    [0.0025, '0.0025'],
+    [0.00005, '0.00005'],
+    [5e-7, '5e-7'],
     [1, '1'],
     [0, '0'],
   ];

@@ -77,7 +77,7 @@ Offset is an order-of-magnitude adjustment. Negative = finer precision, positive
 
 **12 significant digits:** Results are trimmed to 12 significant digits, with ties rounding away from zero. This strips floating-point noise from sub-unit steps and is a real precision loss at fine offsets on large or highly precise inputs.
 
-**Limits:** Offset must be between -20 and 20.
+**Limits:** Offset must be a number between -20 and 20. A number typed as text counts as its number. Any other offset returns an error that names the parameter.
 
 ---
 
@@ -178,7 +178,7 @@ The test suite covers:
 - Single mode: offset variations, magnitudes, text cells
 - Dataset mode: default/custom parameters, mixed data types
 - Date/time handling: dates pass through unchanged
-- Parameter validation: offset must be between -20 and 20
+- Parameter validation: offset must be a number between -20 and 20
 - Edge cases: undefined, NaN, Infinity, booleans, empty arrays
 - Half-step, quarter-step, and floor semantics
 - The shared case table (`round-dynamic-cases.json`) — the cross-platform contract that also runs against the Chrome extension and the Python port. Each row's `expected` holds the rounded value of what the number reader reads, or the input when the number reader reads no number, and the extension and Python suites read it. A row whose input holds text also holds `expected_text` and `expected_number`, the Sheets result under each value of the result kind. For a text row this suite reads the field that matches `RESULT_KIND`, so flipping the constant needs no change to the table

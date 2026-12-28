@@ -824,6 +824,112 @@
     ]
   },
   {
+    "description": "The number reader reads no number in a whole text with an underscore between digits, or in one that reads as infinity or as not a number, and a number beside it rounds (Python float() reads a value in each once its format marks are removed)",
+    "cases": [
+      {
+        "input": "1_234",
+        "params": {},
+        "expected": "1_234",
+        "expected_text": "1_234",
+        "expected_number": "1_234"
+      },
+      {
+        "input": "$1_234",
+        "params": {},
+        "expected": "$1_234",
+        "expected_text": "$1_234",
+        "expected_number": "$1_234"
+      },
+      {
+        "input": "1.5_0",
+        "params": {},
+        "expected": "1.5_0",
+        "expected_text": "1.5_0",
+        "expected_number": "1.5_0"
+      },
+      {
+        "input": "inf",
+        "params": {},
+        "expected": "inf",
+        "expected_text": "inf",
+        "expected_number": "inf"
+      },
+      {
+        "input": "$inf",
+        "params": {},
+        "expected": "$inf",
+        "expected_text": "$inf",
+        "expected_number": "$inf"
+      },
+      {
+        "input": "(inf)",
+        "params": {},
+        "expected": "(inf)",
+        "expected_text": "(inf)",
+        "expected_number": "(inf)"
+      },
+      {
+        "input": "Infinity",
+        "params": {},
+        "expected": "Infinity",
+        "expected_text": "Infinity",
+        "expected_number": "Infinity"
+      },
+      {
+        "input": "nan",
+        "params": {},
+        "expected": "nan",
+        "expected_text": "nan",
+        "expected_number": "nan"
+      },
+      {
+        "input": "1e400",
+        "params": {},
+        "expected": "1e400",
+        "expected_text": "1e400",
+        "expected_number": "1e400"
+      },
+      {
+        "input": [
+          "nan",
+          "1234"
+        ],
+        "params": {},
+        "expected": [
+          "nan",
+          1000
+        ],
+        "expected_text": [
+          "nan",
+          "1,000"
+        ],
+        "expected_number": [
+          "nan",
+          1000
+        ]
+      },
+      {
+        "input": [
+          "1e400",
+          "1234"
+        ],
+        "params": {},
+        "expected": [
+          "1e400",
+          1000
+        ],
+        "expected_text": [
+          "1e400",
+          "1,000"
+        ],
+        "expected_number": [
+          "1e400",
+          1000
+        ]
+      }
+    ]
+  },
+  {
     "description": "Tie-rounding at the 12-significant-digit noise-strip boundary (JS toPrecision(12) rounds half-away-from-zero)",
     "cases": [
       {

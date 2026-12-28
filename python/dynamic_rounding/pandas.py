@@ -37,6 +37,12 @@ GROUP_MARK_REGEX = re.compile(r'[,\s]')
 # never groups digits. [0-9] rather than \d, because \d matches non-ASCII
 # digits in Python.
 GROUP_SHAPE_REGEX = re.compile(r'^[+-]?[0-9]{1,3}(?:(?:,[0-9]{3})+|(?:[^\S\r\n]+[0-9]{3})+)$')
+# The decimal numbers JavaScript's Number() reads. float() reads more: non-ASCII
+# digits (e.g. fullwidth "５０"), an underscore between digits ("2024_01"),
+# "inf", and "nan". The Chrome extension is the source of truth. The digits
+# after the dot match only with the dot, so a long digit run matches one way
+# and a failed match takes linear time.
+DECIMAL_NUMBER_REGEX = re.compile(r'[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?')
 # The Unicode dashes and minus signs that read as an ASCII "-", e.g. a pasted
 # en dash.
 DASH_REGEX = re.compile(r'[‐-―−﹘﹣－]')
@@ -81,15 +87,11 @@ def _parse_number(value) -> Optional[float]:
     if not _is_number_shape(cleaned):
         return None
     plain = GROUP_MARK_REGEX.sub('', cleaned)
-    # float() reads non-ASCII digits (e.g. fullwidth "５０"), and JavaScript's
-    # Number() does not. The Chrome extension is the source of truth, so a
-    # string with non-ASCII digits is not a number here either.
-    if not plain.isascii():
+    if not DECIMAL_NUMBER_REGEX.fullmatch(plain):
         return None
-    try:
-        return float(plain)
-    except ValueError:
-        return None
+    number = float(plain)
+    # float() reads "1e400" as infinity.
+    return number if math.isfinite(number) else None
 
 
 def round_dynamic_series(
