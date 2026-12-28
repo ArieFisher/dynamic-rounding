@@ -11,7 +11,7 @@ Usage:
 
 import math
 import re
-from typing import Iterator, Optional
+from typing import Optional
 
 try:
     import pandas as pd
@@ -19,14 +19,7 @@ try:
 except ImportError:
     PANDAS_AVAILABLE = False
 
-from . import (
-    DEFAULT_OFFSET,
-    _magnitude_of,
-    _preserve_type,
-    _resolve_offset,
-    _round_with_offset,
-    _select_offset_by_band,
-)
+from . import DEFAULT_OFFSET, _resolve_offset, _round_number, _select_offset_by_band
 
 # A partial copy of the format marks in the Chrome extension's
 # core/reader.js, holding only some of its currency signs.
@@ -65,10 +58,10 @@ def _parse_number(value) -> Optional[float]:
 
     Handles:
         - Currency signs: $, €, £, ¥
-        - Group marks: commas and spaces ("1,234", "1 234 567"), under
+        - Group marks: commas and whitespace ("1,234", "1 234 567"), under
           the number shape test
         - Percent signs: 50% → 50
-        - Unicode dash/minus variants normalized to "-"
+        - Unicode dashes and minus signs: read as "-"
         - Bracketed numbers: (500) → -500
 
     Returns:
@@ -151,9 +144,10 @@ def round_dynamic_series(
         raise ImportError("pandas is required for this function. Install with: pip install pandas")
     
     if offset_top is not None or offset_other is not None:
-        select_offset = _select_offset_by_band(
-            _series_magnitudes(series), offset_top, offset_other, num_top
-        )
+        # A categorical Series also rounds its unused categories, which are not
+        # among these numbers.
+        numbers = (_parse_number(val) for val in series if not pd.isna(val))
+        select_offset = _select_offset_by_band(numbers, offset_top, offset_other, num_top)
     else:
         single_offset = _resolve_offset(offset, DEFAULT_OFFSET, "offset")
         select_offset = lambda _: single_offset
@@ -162,23 +156,6 @@ def round_dynamic_series(
         if pd.isna(val):
             return val
 
-        parsed = _parse_number(val)
-        if parsed is None:
-            if enforce_numeric:
-                raise ValueError(f"Cannot round non-numeric value: {val}")
-            return val
-
-        if parsed == 0:
-            return _preserve_type(0.0, val)
-
-        return _preserve_type(_round_with_offset(parsed, select_offset(parsed)), val)
+        return _round_number(_parse_number(val), val, select_offset, enforce_numeric)
 
     return series.apply(round_value)
-
-
-def _series_magnitudes(series: "pd.Series") -> Iterator[int]:
-    """Yield the order of magnitude of each nonzero number in a Series, parsed strings included."""
-    for val in series:
-        parsed = None if pd.isna(val) else _parse_number(val)
-        if parsed:
-            yield _magnitude_of(parsed)

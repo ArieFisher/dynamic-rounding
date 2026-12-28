@@ -90,35 +90,35 @@ def _dataset_mode(
     enforce_numeric: bool,
 ) -> List[Any]:
     """Round a list set-aware, against the list's max magnitude."""
-    magnitudes = (
-        _magnitude_of(value)
+    numbers = (
+        value
         for value in values
-        if isinstance(value, (int, float)) and value != 0 and math.isfinite(value)
+        if isinstance(value, (int, float)) and math.isfinite(value)
     )
-    select_offset = _select_offset_by_band(magnitudes, offset_top, offset_other, num_top)
+    select_offset = _select_offset_by_band(numbers, offset_top, offset_other, num_top)
 
     return [_round_value(value, select_offset, enforce_numeric) for value in values]
 
 
 def _select_offset_by_band(
-    magnitudes: Iterable[int],
+    numbers: Iterable[Optional[float]],
     offset_top: Optional[float],
     offset_other: Optional[float],
     num_top: int,
 ) -> Callable[[float], float]:
     """
     Return the function that gives a nonzero number its band's offset, against
-    the max of the magnitudes.
+    the max magnitude of the numbers. A None or a zero has no magnitude.
     """
     offset_top = _resolve_offset(offset_top, DEFAULT_OFFSET, "offset_top")
     offset_other = _resolve_offset(offset_other, offset_top, "offset_other")
 
-    max_mag = max(magnitudes, default=None)
+    # When numbers holds no nonzero number, any number rounded later is in the
+    # other band.
+    max_mag = max((_magnitude_of(number) for number in numbers if number), default=math.inf)
 
     def select_offset(value: float) -> float:
-        # pandas also rounds the unused categories of a categorical Series, so
-        # a number can arrive when the Series itself holds none.
-        in_top_band = max_mag is not None and max_mag - _magnitude_of(value) < num_top
+        in_top_band = max_mag - _magnitude_of(value) < num_top
         return offset_top if in_top_band else offset_other
 
     return select_offset
@@ -133,15 +133,29 @@ def _round_value(
     if value is None:
         return None
 
-    if value == 0:
-        return _preserve_type(0.0, value)
+    is_number = value == 0 or (isinstance(value, (int, float)) and math.isfinite(value))
+    return _round_number(value if is_number else None, value, select_offset, enforce_numeric)
 
-    if not isinstance(value, (int, float)) or not math.isfinite(value):
+
+def _round_number(
+    number: Optional[float],
+    original_value: Any,
+    select_offset: Callable[[float], float],
+    enforce_numeric: bool,
+) -> Any:
+    """
+    Round the number read from original_value. With no number, pass
+    original_value through or, with enforce_numeric, raise ValueError.
+    """
+    if number is None:
         if enforce_numeric:
-            raise ValueError(f"Cannot round non-numeric value: {value}")
-        return value
+            raise ValueError(f"Cannot round non-numeric value: {original_value}")
+        return original_value
 
-    return _preserve_type(_round_with_offset(value, select_offset(value)), value)
+    if number == 0:
+        return _preserve_type(0.0, original_value)
+
+    return _preserve_type(_round_with_offset(number, select_offset(number)), original_value)
 
 
 def _magnitude_of(value: float) -> int:
