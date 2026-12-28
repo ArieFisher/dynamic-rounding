@@ -394,6 +394,35 @@ for (const [name, call, message] of [
 }
 test('1234, blank offset, returns 1000', ROUND_DYNAMIC(1234, ""), 1000);
 
+// num_top takes a whole number of 1 or more. A blank takes the default of 1,
+// and a number typed as text or held in a one-cell array counts as that number.
+const numTopData = [4428910, 983321, 42109];
+for (const [numTop, expected] of [
+    [1, [4000000, 980000, 42000]],
+    ["", [4000000, 980000, 42000]],
+    [undefined, [4000000, 980000, 42000]],
+    [2, [4000000, 1000000, 42000]],
+    ["2", [4000000, 1000000, 42000]],
+    [[[2]], [4000000, 1000000, 42000]],
+]) {
+    testArray('dataset mode: num_top=' + JSON.stringify(numTop) + ' gives ' + JSON.stringify(expected),
+        ROUND_DYNAMIC(numTopData, 0, -1, numTop), expected);
+}
+for (const [numTop, expectedMessage] of [
+    ["abc", 'num_top must be a number, got "abc"'],
+    [0, 'num_top must be a whole number of 1 or more, got 0'],
+    ["0", 'num_top must be a whole number of 1 or more, got 0'],
+    [-1, 'num_top must be a whole number of 1 or more, got -1'],
+    [1.5, 'num_top must be a whole number of 1 or more, got 1.5'],
+    ["1,0", 'num_top must be a number, got "1,0"'],
+    [true, 'num_top must be a number, got "true"'],
+    [null, 'num_top must be a number, got "null"'],
+    [NaN, 'num_top must be a number, got "NaN"'],
+]) {
+    testThrows('dataset mode: num_top=' + String(numTop) + ' throws',
+        () => ROUND_DYNAMIC(numTopData, 0, -1, numTop), expectedMessage);
+}
+
 
 
 // =============================================================================

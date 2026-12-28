@@ -116,7 +116,8 @@ def round_dynamic_series(
         offset_other: OoM offset for the other band in dataset mode
             (default: offset_top).
         num_top: How many orders of magnitude, counting down from the max
-            magnitude and including it, form the top band (default: 1).
+            magnitude and including it, form the top band (default: 1). Must
+            be a whole number of 1 or more; any other value raises ValueError.
         enforce_numeric: If True, raise ValueError for unparseable non-numeric values.
             If False (default), unparseable values pass through unchanged.
     

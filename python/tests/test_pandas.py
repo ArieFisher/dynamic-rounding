@@ -163,6 +163,16 @@ class TestDatasetModeSeries:
         assert result[2] == 40000.0
 
 
+class TestNumTop:
+    """num_top takes a whole number of 1 or more in dataset mode."""
+
+    @pytest.mark.parametrize("num_top", [0, -1, 1.5, "2", "abc", None])
+    def test_num_top_other_value_raises_value_error_naming_num_top(self, num_top):
+        s = pd.Series([4428910, 983321, 42109])
+        with pytest.raises(ValueError, match="num_top"):
+            round_dynamic_series(s, offset_top=0, offset_other=-1, num_top=num_top)
+
+
 class TestEdgeCases:
     """An empty or all-NaN Series returns its values unchanged, and a negative value rounds by its size."""
     

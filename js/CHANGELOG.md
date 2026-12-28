@@ -11,6 +11,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **A number right before an underscore stays as written**, as a number right after one already did, and the text's other numbers still round.
   Before: `ROUND_DYNAMIC("2024_01")` → `"2,000_01"` and `ROUND_DYNAMIC("5,678 and 12345_east")` → `"5,500 and 10,000_east"`
   After: `ROUND_DYNAMIC("2024_01")` → `"2024_01"` and `ROUND_DYNAMIC("5,678 and 12345_east")` → `"5,500 and 12345_east"`
+- **`num_top` takes a whole number of 1 or more**: any other value returns an error that names the parameter and shows the value.
+  Before: `ROUND_DYNAMIC(A1:A3, 0, -1, 0)` → `[4400000, 980000, 42000]`
+  After: `ROUND_DYNAMIC(A1:A3, 0, -1, 0)` → the error `num_top must be a whole number of 1 or more, got 0`
 
 ## [0.6.38] - 2026-12-28
 

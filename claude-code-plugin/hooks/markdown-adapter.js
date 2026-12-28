@@ -7,6 +7,10 @@
 import { readDelimitedText } from './library.js';
 
 const FENCE = /^(\s*)(`{3,}|~{3,})/;
+// A fence, also after list markers on its line. Markdown reads five or more
+// spaces after a list marker as the indentation of code, and a number of 10 or
+// more digits as no list marker.
+const OPENING_FENCE = /^(\s*(?:(?:[-+*]|\d{1,9}[.)]) {1,4})*)(`{3,}|~{3,})/;
 const BACKTICK_RUN = /`+/g;
 // The indentation, in columns, at which markdown reads a line as code.
 const CODE_INDENT = 4;
@@ -43,8 +47,8 @@ const isSeparatorRow = (entry) => entry !== undefined && SEPARATOR_ROW.test(entr
 const isRow = (entry) => entry !== undefined && entry.line.includes('|')
   && openingFence(entry.line) === null && definitionLabel(entry.line) === null;
 
-function fenceParts(line) {
-  const match = FENCE.exec(line);
+function fenceParts(line, pattern) {
+  const match = pattern.exec(line);
   if (match === null) return null;
   const [whole, indent, fence] = match;
   const columns = [...indent].reduce((sum, character) => sum + indentColumns(character), 0);
@@ -53,23 +57,25 @@ function fenceParts(line) {
 
 // A backtick fence with another backtick later on its line opens no block. The
 // indentation has no limit here, because a fence inside a list item sits as
-// deep as the item's text.
+// deep as the item's text. List markers before the fence count as
+// indentation, because markdown draws the block's lines without their width.
 function openingFence(line) {
-  const parts = fenceParts(line);
+  const parts = fenceParts(line, OPENING_FENCE);
   if (parts === null) return null;
   return parts.fence[0] === '`' && parts.rest.includes('`') ? null : parts;
 }
 
-// A fence line that fails this test is a line of the block.
+// A fence line that fails this test is a line of the block, and so is a fence
+// after a list marker.
 function isClosingFence(line, opening) {
-  const parts = fenceParts(line);
+  const parts = fenceParts(line, FENCE);
   return parts !== null && parts.fence[0] === opening.fence[0]
     && parts.fence.length >= opening.fence.length && parts.rest.trim() === ''
     && parts.columns - opening.columns < CODE_INDENT;
 }
 
-// A backslash makes the character after it literal, so an escaped backtick
-// opens no code span and an escaped exclamation mark starts no image.
+// A backslash makes the character after it literal, so an escaped exclamation
+// mark starts no image and an escaped backtick starts no run.
 function isEscaped(text, index) {
   let backslashes = 0;
   for (let i = index - 1; i >= 0 && text[i] === '\\'; i--) backslashes++;
@@ -77,37 +83,75 @@ function isEscaped(text, index) {
 }
 
 // A code span opens at a run of backticks and closes at the next run of the
-// same length, so a run with no such partner is a literal backtick, and a
-// backslash before a run makes that run literal. Maps the start of each run to
-// where the scan continues after it, and whether that run opened a span.
+// same length, so a run with no such partner is a literal backtick. Outside a
+// code span a backslash makes the character after it literal, so an escaped
+// backtick is dropped and the rest of its backticks form the next run; inside
+// a code span a backslash is literal. Maps the start of each run to where the
+// scan continues after it, and whether that run opened a span.
 function backtickRuns(text) {
-  const found = [...text.matchAll(BACKTICK_RUN)].map((m) => ({
-    start: m.index,
-    end: m.index + m[0].length,
-    literal: isEscaped(text, m.index),
+  const found = [...text.matchAll(BACKTICK_RUN)].map((match) => ({
+    start: match.index,
+    end: match.index + match[0].length,
   }));
-  const nextOfLength = new Map();
-  const partner = found.map(() => -1);
-  for (let i = found.length - 1; i >= 0; i--) {
-    const length = found[i].end - found[i].start;
-    partner[i] = nextOfLength.get(length) ?? -1;
-    nextOfLength.set(length, i);
-  }
+  const indicesByLength = new Map();
+  found.forEach((run, index) => {
+    const length = run.end - run.start;
+    if (!indicesByLength.has(length)) indicesByLength.set(length, []);
+    indicesByLength.get(length).push(index);
+  });
+  const cursors = new Map();
+  const nextRunOfLength = (length, after) => {
+    const indices = indicesByLength.get(length);
+    if (indices === undefined) return -1;
+    let cursor = cursors.get(length) ?? 0;
+    while (cursor < indices.length && indices[cursor] <= after) cursor++;
+    cursors.set(length, cursor);
+    return cursor < indices.length ? indices[cursor] : -1;
+  };
   const runs = new Map(found.map((run) => [run.start, { end: run.end, span: false }]));
-  for (let i = 0; i < found.length; i++) {
-    if (found[i].literal || partner[i] === -1) continue;
-    runs.set(found[i].start, { end: found[partner[i]].end, span: true });
-    i = partner[i];
+  for (let i = 0; i < found.length;) {
+    const run = found[i];
+    const start = run.start + (isEscaped(text, run.start) ? 1 : 0);
+    if (start === run.end) {
+      i++;
+      continue;
+    }
+    const partner = nextRunOfLength(run.end - start, i);
+    if (partner === -1) {
+      runs.set(start, { end: run.end, span: false });
+      i++;
+      continue;
+    }
+    runs.set(start, { end: found[partner].end, span: true });
+    i = partner + 1;
   }
   return runs;
 }
 
-// The end of a link's target, or -1. A target that holds an opening parenthesis
-// is not read.
+// The deepest nesting of parentheses a link target may hold: 32. The markdown
+// specification asks for at least three levels and allows a limit; 32 stops a
+// cell of thousands of opening parentheses from taking quadratic time.
+const LINK_TARGET_NESTING_LIMIT = 32;
+
+// The end of a link's target, or -1. A target holds balanced parentheses, and
+// a backslash makes the character after it literal. A target nested deeper than
+// LINK_TARGET_NESTING_LIMIT is not read.
 function linkTargetEnd(text, open) {
+  let depth = 0;
   for (let i = open + 1; i < text.length; i++) {
-    if (text[i] === '(') return -1;
-    if (text[i] === ')') return i;
+    if (text[i] === '\\') {
+      i++;
+      continue;
+    }
+    if (text[i] === '(') {
+      depth++;
+      if (depth > LINK_TARGET_NESTING_LIMIT) return -1;
+      continue;
+    }
+    if (text[i] === ')') {
+      if (depth === 0) return i;
+      depth--;
+    }
   }
   return -1;
 }
@@ -244,7 +288,7 @@ function fenceLabelDelimiter(opening) {
 }
 
 // Markdown draws each line of a fenced code block without the indentation of
-// its opening fence, up to the whitespace the line has.
+// its opening fence, list markers included, up to the whitespace the line has.
 function withoutFenceIndent({ line, start }, columns) {
   let removed = 0;
   let column = 0;
