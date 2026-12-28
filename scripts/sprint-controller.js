@@ -517,6 +517,37 @@ function advance(pull) {
   return [];
 }
 
+// How many unfinished tasks wait on the task, directly or through others.
+function waitingOn(tasks, done, id, seen = new Set()) {
+  for (const t of tasks) {
+    if (!t.dependsOn.includes(id) || seen.has(t.id)) continue;
+    seen.add(t.id);
+    waitingOn(tasks, done, t.id, seen);
+  }
+  return [...seen].filter((other) => !done.has(other)).length;
+}
+
+// The actions that move the sprint's pull requests with nothing wrong toward
+// their merge. main accepts only an up-to-date branch, so each merge puts
+// every other open pull request behind, and an update to more than one is
+// wasted. One is updated at a time: the one the most unfinished tasks wait
+// on, then the oldest. None is while the checks run on one that is not
+// behind, because it merges next. Only running checks hold the others back,
+// since checks end: a pull request that waits on anything else could hold
+// them forever.
+function advanceInTurn(waiting) {
+  let hold = waiting.some(({ pull }) => !pull.draft && pull.checking && pull.mergeableState !== 'behind');
+  return [...waiting]
+    .sort((a, b) => b.tasks - a.tasks || a.pull.number - b.pull.number)
+    .flatMap(({ pull }) => advance(pull))
+    .filter((action) => {
+      if (action.kind !== 'update') return true;
+      const first = !hold;
+      hold = true;
+      return first;
+    });
+}
+
 // A halted pass ends no halt but a usage-limit halt past its reset. The
 // header comment holds when a pass writes the sprint dashboard. The sprint
 // ends when every task is done.
@@ -672,13 +703,16 @@ function planPass(s, caps, d, actions) {
   const replanMerged = s.merged.some((p) => p.head === replanBranch);
   const replanRunning = s.runs.some((r) => r.active && r.mode === 'replan');
   let replanOpen = false;
+  // The pull requests with nothing wrong, each with the count of tasks that
+  // wait on it. Every task waits on a replan.
+  const waiting = [];
   for (const pull of s.open.filter((p) => plan.readReplanBranch(p.head, s.slug) !== null)) {
     if (pull.head !== replanBranch) close(pull, `Built from an older sprint plan version than ${s.planVersion}.`);
     else if (replanRunning) replanOpen = true;
     else if (pull.failed || pull.mergeableState === 'dirty') closeFailed(pull, 'A check failed or the replan conflicts with main, so a new replan runs.');
     else {
       replanOpen = true;
-      actions.push(...advance(pull));
+      waiting.push({ pull, tasks: s.tasks.length });
     }
   }
   if (replanPending && !replanRunning && !replanOpen && !replanMerged) {
@@ -723,9 +757,10 @@ function planPass(s, caps, d, actions) {
         planChange(task, `A check on the pull request of task ${task.id} failed again after a retry session. Its pull request was #${pull.number}.`);
       }
     } else {
-      actions.push(...advance(pull));
+      waiting.push({ pull, tasks: waitingOn(s.tasks, done, task.id) });
     }
   }
+  actions.push(...advanceInTurn(waiting));
 
   // 3. Dead branches, then ready tasks. A dispatch of a task whose branch
   // still exists replaces the branch, so the order is for tidiness only.
@@ -942,7 +977,8 @@ async function mergedSince(gh, since) {
 
 const listOpen = async (gh) => (await readPages(gh, 'pulls?state=open', 'open pull requests')).filter((p) => ownHead(gh, p));
 
-// One open pull request, with its merge state and whether a check failed.
+// One open pull request, with its merge state, whether a check still runs,
+// and whether one failed.
 async function readPull(gh, number) {
   const detail = await gh.get(`pulls/${number}`);
   const checks = await readPages(gh, `commits/${detail.head.sha}/check-runs`, 'check runs on one commit', 'check_runs');
@@ -954,11 +990,20 @@ async function readPull(gh, number) {
     draft: detail.draft,
     autoMerge: Boolean(detail.auto_merge),
     mergeableState: detail.mergeable_state,
+    checking: checks.some((c) => c.status !== 'completed'),
     failed: checks.some((c) => ['failure', 'timed_out'].includes(c.conclusion)),
   };
 }
 
-async function readOpen(gh, slug, ids) {
+// GitHub works out a merge state in the background, after the first read that
+// needs it, and its documentation says to read again. The rereads take 6
+// seconds at most, however many pull requests are open (estimate of what
+// GitHub needs); one still unknown then waits for the next pass.
+const STATE_REREADS = 3;
+const STATE_PAUSE_MS = 2000;
+const statePause = () => new Promise((resolve) => { setTimeout(resolve, STATE_PAUSE_MS); });
+
+async function readOpen(gh, slug, ids, pause = statePause) {
   const open = [];
   for (const p of await listOpen(gh)) {
     const head = p.head.ref;
@@ -967,6 +1012,12 @@ async function readOpen(gh, slug, ids) {
       continue;
     }
     open.push(await readPull(gh, p.number));
+  }
+  for (let i = 0; i < STATE_REREADS; i += 1) {
+    const unknown = open.filter((p) => p.mergeableState === 'unknown');
+    if (!unknown.length) break;
+    await pause();
+    for (const p of unknown) p.mergeableState = (await gh.get(`pulls/${p.number}`)).mergeable_state;
   }
   return open;
 }

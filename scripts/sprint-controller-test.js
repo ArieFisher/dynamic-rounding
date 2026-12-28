@@ -43,7 +43,7 @@ const task = (id, fields = {}) => ({ id, branchPrefix: 'feature', dependsOn: [],
 const T = Date.parse('2026-12-07T14:00:00Z');
 const MINUTE = 60000;
 const merged = (head, fields = {}) => ({ number: 1, head, body: '', labels: [], mergedAt: T + 30 * MINUTE, ...fields });
-const pull = (head, fields = {}) => ({ number: 7, head, created: 5, nodeId: 'N7', draft: false, autoMerge: true, mergeableState: 'blocked', failed: false, ...fields });
+const pull = (head, fields = {}) => ({ number: 7, head, created: 5, nodeId: 'N7', draft: false, autoMerge: true, mergeableState: 'blocked', checking: true, failed: false, ...fields });
 const run = (taskId, mode = 'run', fields = {}) => ({ mode, task: taskId, planVersion: 1, agent: 'claude', active: false, created: 10, started: 0, ended: 0, published: false, ...fields });
 const runs = (n, taskId, mode, fields = {}) => Array.from({ length: n }, () => run(taskId, mode, fields));
 const noChange = (taskId, fields = {}) => ({ task: taskId, planVersion: 1, created: T + 30 * MINUTE, ...fields });
@@ -88,9 +88,36 @@ function stalledHalt() {
   return decide(state(STALLED)).find((a) => a.kind === 'halt');
 }
 
+// Three open pull requests, #1 to #3, newest first, as GitHub lists them. Task
+// d waits on b, and e on d. The arguments hold the fields that differ from a
+// pull request behind main, for #1, #2, and #3.
+function threeOpen(a = {}, b = {}, c = {}, fields = {}) {
+  const behind = (number, head, own) => pull(head, { number, mergeableState: 'behind', ...own });
+  return state({
+    tasks: [task('a'), task('b'), task('c'), task('d', { dependsOn: ['b'] }), task('e', { dependsOn: ['d'] })],
+    open: [behind(3, C1, c), behind(2, B1, b), behind(1, A1, a)],
+    ...fields,
+  });
+}
+const CHECKING = { mergeableState: 'blocked', checking: true };
+
 // Each row: a sprint state and the pass's actions, in order. The sprint
 // dashboard actions have their own cases below.
 const PASS_CASES = [
+  ['three behind main: only the one two tasks wait on updated', threeOpen(), ['update #2']],
+  ['three behind main, none waited on: only the oldest updated', threeOpen({}, {}, {}, { tasks: [task('a'), task('b'), task('c')] }), ['update #1']],
+  ['one with checks running, two behind main: nothing', threeOpen(CHECKING), []],
+  ['one with its merge state unknown and checks running, two behind main: nothing', threeOpen({ mergeableState: 'unknown' }), []],
+  ['one blocked with every check finished, two behind main: the most waited on updated', threeOpen({ ...CHECKING, checking: false }), ['update #2']],
+  ['one draft with checks running, two behind main: the most waited on updated', threeOpen({ ...CHECKING, draft: true }), ['update #2']],
+  ['most waited on is a draft: next one updated', threeOpen({}, { draft: true }), ['update #1']],
+  ['most waited on has an unknown merge state and no check running: next one updated', threeOpen({}, { mergeableState: 'unknown', checking: false }), ['update #1']],
+  ['most waited on failed a check: retry session for it, next one updated', threeOpen({}, { failed: true }), ['dispatch retry b feature/s-b-v1', 'update #1']],
+  ['most waited on conflicts: conflict session for it, next one updated', threeOpen({}, { mergeableState: 'dirty' }), ['dispatch conflict b feature/s-b-v1', 'update #1']],
+  ['most waited on has a session running: next one updated', threeOpen({}, CHECKING, {}, { runs: [run('b', 'retry', { active: true })] }), ['update #1']],
+  ['one with checks running and auto-merge off, two behind main: auto-merge turned on, none updated', threeOpen({ ...CHECKING, autoMerge: false }), ['auto-merge #1']],
+  ['replan pull request and task pull requests behind main: only the replan pull request updated',
+    threeOpen({}, {}, {}, { planChangeOpen: true, open: [pull(B1, { number: 2, mergeableState: 'behind' }), pull('plan/s-v2', { number: 8, mergeableState: 'behind' })] }), ['update #8']],
   ['one ready task: run dispatched', state(), [`dispatch run a ${A1}`]],
   ['person\'s halt after the reset time: nothing', state({ halt: PERSON_HALT, now: AFTER_RESET }), []],
   ['usage-limit halt before its reset: nothing', state({ halt: usageHalt() }), []],
@@ -1530,6 +1557,41 @@ function workflowInputs(file) {
   const open = await readOpen(openGh, 's', new Set(['a', 'b']));
   expectEqual('fork pull request on a task branch name: dropped; own task and other pull requests: kept', open.map((p) => p.number), [1, 3]);
   expectEqual('task pull request with a timed-out check: failed', open[0].failed, true);
+
+  // Each row: the check runs on the pull request's commit, and whether the
+  // pull request counts as checking.
+  const CHECKING_CASES = [
+    ['one of two checks unfinished', [{ status: 'completed' }, { status: 'in_progress' }], true],
+    ['every check finished', [{ status: 'completed' }, { status: 'completed' }], false],
+    ['no check yet', [], false],
+  ];
+  // Each row: the merge state each read of the pull request returns in turn,
+  // the state kept, and the count of pauses.
+  const STATE_CASES = [
+    ['known at once: no second read', ['behind'], 'behind', 0],
+    ['unknown twice: read until known', ['unknown', 'unknown', 'behind', 'clean'], 'behind', 2],
+    ['unknown four times: left unknown', ['unknown', 'unknown', 'unknown', 'unknown', 'behind'], 'unknown', 3],
+  ];
+  const readOne = async (states, checkRuns = []) => {
+    const oneGh = fakeGitHub({ [`commits/sha-${A1}/check-runs?per_page=100&page=1`]: { check_runs: checkRuns } });
+    const get = oneGh.get;
+    let read = 0;
+    oneGh.get = async (p) => {
+      if (p.startsWith('pulls?')) return [{ number: 1, head: head(A1, 'o/r') }, { number: 3, head: head('docs/other', 'o/r') }];
+      if (p === 'pulls/1') return { mergeable_state: states[read++], head: head(A1, 'o/r') };
+      return get(p);
+    };
+    let pauses = 0;
+    const [first] = await readOpen(oneGh, 's', new Set(['a']), async () => { pauses += 1; });
+    return { ...first, pauses };
+  };
+  for (const [name, checkRuns, expected] of CHECKING_CASES) {
+    expectEqual(`checks of an open task pull request, ${name}`, (await readOne(['blocked'], checkRuns)).checking, expected);
+  }
+  for (const [name, states, expected, pauses] of STATE_CASES) {
+    const got = await readOne(states);
+    expectEqual(`merge state of an open task pull request, ${name}`, [got.mergeableState, got.pauses], [expected, pauses]);
+  }
 
   // ## Session runs read with their outcomes
   const runAt = (id, title, status, conclusion, createdAt) => ({
