@@ -1202,7 +1202,8 @@
         percent beside a plain number, a currency code that does not touch its
         number, a currency amount beside a date, and a number with a currency
         code after it. The <span class="col">Range</span> row holds ranges of
-        two numbers with a sign on one end. The <span class="col">Unit price</span>
+        two numbers with a sign on one end, including a percent sign on the
+        first end. The <span class="col">Unit price</span>
         row holds currency amounts under one dollar, a price per pound, and an
         amount in millions.</p>
       <p class="expect">Expect: table pillbox at load. Each number rounds and keeps its
@@ -1213,8 +1214,8 @@
         sign touches stay as written, and the 1,234 beside "53%" still shows
         1,250. The date shows 2020 with either switch off. In the Range row,
         both ends of a range stay as written when the switch for its sign is
-        off: "12–18%" with the percent switch off, the other three with the
-        currency switch off. With both switches on, the row shows "13–18%",
+        off: "12%–18" with the percent switch off, the other three with the
+        currency switch off. With both switches on, the row shows "13%–18",
         "$1,250–1,750", "₹625–625 crore", and "1,000 to 1,500 USD".
         The Unit price row shows "$0.10", "$4.25 / lb", "$4.75", and "$1.5m": a
         currency amount that keeps a fraction shows at least two decimals, and
@@ -1237,7 +1238,7 @@
       Revenue (USD) 1,234 -> Revenue (USD) 1,250
       $1,234 on Jun 2020 -> $1,250 on 2020
       1,234 USD -> 1,250 USD
-      12–18% -> 13–18%
+      12%–18 -> 13%–18
       $1,230–1,870 -> $1,250–1,750
       ₹615.71–623.33 crore -> ₹625–625 crore
       1,100 to 1,450 USD -> 1,000 to 1,500 USD
@@ -1284,7 +1285,7 @@
         </tr>
         <tr>
           <th scope="row">Range</th>
-          <td>12–18%</td>
+          <td>12%–18</td>
           <td>$1,230–1,870</td>
           <td>₹615.71–623.33 crore</td>
           <td>1,100 to 1,450 USD</td>

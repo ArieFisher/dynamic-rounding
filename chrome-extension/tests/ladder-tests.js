@@ -786,6 +786,8 @@ const bracketOpts = Object.assign({}, DR_DEFAULTS, {
     simplifyColumn(['Room 1234. $5 off'], currencyOff), ['Room 1,000. $5 off']);
   eq('sign beside a number: "12–18%" with the percent switch on becomes "10–20%"',
     simplifyColumn(['12–18%'], {}), ['10–20%']);
+  eq('sign beside a number: "12%–18" with the percent switch on becomes "10%–20"',
+    simplifyColumn(['12%–18'], {}), ['10%–20']);
   eq('sign beside a number: "₹615.71–623.33 crore" with the currency switch on becomes "₹600–600 crore"',
     simplifyColumn(['₹615.71–623.33 crore'], {}), ['₹600–600 crore']);
   eq('sign beside a number: "$12m–18m" with the currency switch on becomes "$10m–20m"',
@@ -798,6 +800,32 @@ const bracketOpts = Object.assign({}, DR_DEFAULTS, {
   const longRangeResult = simplifyColumn([longRange], percentOff);
   eq('sign beside a number: "5", 1,000 spaces, "to", 1,000 spaces, "18 pts" with the percent switch off becomes "… 20 pts" in under a second',
     [longRangeResult[0].endsWith('to' + spaces + '20 pts'), Date.now() - started < 1000], [true, true]);
+})();
+
+(function percentSign_holdsRangeEnds() {
+  const percentOff = { simplifyMixedPercent: false };
+  const cases = [
+    ['12%–18', ['12', '18']],
+    ['12% to 18', ['12', '18']],
+    ['12%-18', ['12', '18']],
+    ['(12)% to (18)', ['12', '18']],
+    ['12–18%', ['12', '18']],
+    ['12%–18%', ['12', '18']],
+    ['5% 18', ['5']],
+    ['5% -18', ['5']],
+    ['rose 5%, 18 units', ['5']],
+    ['5% to do 18', ['5']],
+    ['12%/18', ['12']],
+    ['12%–18 – 24', ['12', '18']],
+  ];
+  for (const [text, expectedHeld] of cases) {
+    const stretches = classifyAt(text, percentOff).stretches.filter((s) => s.kind === 'number');
+    const held = extractNumbersInText(text)
+      .filter((m) => !stretches.some((s) => s.start === m.index))
+      .map((m) => m.numStr.replace(/^-/, ''));
+    eq(`percent range: "${text}" with the percent switch off holds ${expectedHeld.map((n) => `"${n}"`).join(', ')}`,
+      held, expectedHeld);
+  }
 })();
 
 (function markupHoldsOneValueOfAPair() {

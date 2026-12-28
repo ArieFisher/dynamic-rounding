@@ -43,6 +43,7 @@ const DR_NUMBER = {
   matchUnitNumber,
   getExclusionReason,
   touchesCurrencySign,
+  touchesPercentSign,
   touchesSwitchedOffSign,
   takesCurrencyPadding,
   getQuoteMaskedRanges,

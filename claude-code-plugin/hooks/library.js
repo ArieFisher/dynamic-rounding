@@ -383,17 +383,17 @@ function resolveNumTop(value, fallback) {
  * shape, and dash class.
  */
 
-// The most characters before a number that the currency sign or currency code
-// test (touchesCurrencySign) reads. A currency sign or currency code that
-// touches a number sits across whitespace and marks, with at most the far end
-// of a range between ("$12m – 18"). Reading the cell's whole prefix for each
-// number makes a long cell take time that grows with the square of its length.
-// A currency code before a range's far end falls outside the limit when the
-// currency code, the figure after it, and the join together pass it ("USD
-// 1,234,567,890.12 m to 18"). The text after a number stays unbounded: its
-// patterns are anchored at the number, so each reads only the marks and the
-// range end right after its own number, and a long cell takes time in step
-// with its length.
+// The most characters before a number that the currency sign, currency code,
+// and percent sign tests (touchesCurrencySign, touchesPercentSign) read. A
+// currency sign or currency code that touches a number sits across whitespace
+// and marks, with at most the far end of a range between ("$12m – 18"). Reading
+// the cell's whole prefix for each number makes a long cell take time that
+// grows with the square of its length. A currency code before a range's far end
+// falls outside the limit when the currency code, the figure after it, and the
+// join together pass it ("USD 1,234,567,890.12 m to 18"). The text after a
+// number stays unbounded: its patterns are anchored at the number, so each
+// reads only the marks and the range end right after its own number, and a
+// long cell takes time in step with its length.
 const SIGN_LOOKBACK_CHARS = 24;
 
 // Whitespace between digit groups is a group mark only in the group shape
@@ -642,9 +642,12 @@ function pureNumberSpan(text) {
 // magnitude suffix as a unit number carries it ("45.67 m CAD"), then the pure
 // cell's trailing run ("(12.3)%"). A range of two numbers shares a currency
 // sign, currency code, or percent sign on one of its ends, so it touches both,
-// and the far end carries the same marks: "12–18%", "$12m–18m", "12 – $18",
-// "(12) to (18)%". A currency sign, currency code, or percent sign elsewhere
-// in the cell belongs to no number, so "Revenue (USD) 12,345" holds none.
+// and the far end carries the same marks: "12–18%", "12%–18", "$12m–18m",
+// "12 – $18", "(12) to (18)%". A percent sign before a number counts only
+// through a range join, because "5% 18" is two values, while a currency sign
+// before a number counts alone ("$ 18"). A currency sign, currency code, or
+// percent sign elsewhere in the cell belongs to no number, so "Revenue (USD)
+// 12,345" holds none.
 const CURRENCY_TOKEN = '(?:' + CURRENCY_SIGN_ALTERNATION + '|' + CURRENCY_CODE_TOKEN + ')';
 const MAGNITUDE_SUFFIX_TOKEN = ' ?(?:' + MAGNITUDE_SUFFIX_ALTERNATION + ')';
 const MAGNITUDE_SUFFIX_AFTER_DIGITS = '(?:' + MAGNITUDE_SUFFIX_TOKEN + ')?';
@@ -666,9 +669,19 @@ const signAfterDigitsRe = (sign) => new RegExp('^' + MAGNITUDE_SUFFIX_AFTER_DIGI
   '(?:' + RANGE_JOIN + '(?:' + MARKED_NUMBER + '|' + PURE_LEAD_PATTERN + '))?' + sign);
 const CURRENCY_BEFORE_RE = signBeforeDigitsRe(CURRENCY_TOKEN);
 const CURRENCY_AFTER_RE = signAfterDigitsRe(CURRENCY_TOKEN);
+// A percent sign before the digits counts only through a range join after its
+// own trailing run: "12%–18" holds both ends, while "5% 18" holds only 5.
+const PERCENT_BEFORE_RE = new RegExp('%' + PURE_TRAIL_MARKS_PATTERN + RANGE_JOIN + PURE_LEAD_PATTERN + '$');
 const PERCENT_AFTER_RE = signAfterDigitsRe('%');
 
 const textAfter = (text, match) => text.slice(endOfMatch(match));
+
+// The text before the number within the sign lookback limit, and the index
+// where that slice starts in `text`.
+const textBefore = (text, match) => {
+  const start = Math.max(0, match.index - SIGN_LOOKBACK_CHARS);
+  return { start, cut: text.slice(start, match.index) };
+};
 
 /**
  * True when a currency sign or currency code touches the number's digits.
@@ -680,10 +693,23 @@ function touchesCurrencySign(text, match) {
   // word the lookback limit cuts at its start drops: the cut leaves its tail,
   // which would read as a currency sign or currency code ("YEAR" cut to "R",
   // "INDUSTRY" cut to "TRY").
-  const start = Math.max(0, match.index - SIGN_LOOKBACK_CHARS);
-  const cut = text.slice(start, match.index);
+  const { start, cut } = textBefore(text, match);
   const before = start > 0 && /[A-Za-z]/.test(text[start - 1]) ? cut.replace(/^[A-Za-z]+/, '') : cut;
   return CURRENCY_BEFORE_RE.test(before) || CURRENCY_AFTER_RE.test(textAfter(text, match));
+}
+
+/**
+ * True when a percent sign touches the number's digits.
+ * `match` is a number in the shape extractNumbersInText returns, positioned in
+ * `text`.
+ */
+function touchesPercentSign(text, match) {
+  const { cut } = textBefore(text, match);
+  // A hyphen right before the far end is part of that number's match, so it
+  // counts as the range join only when no space stands before it: "12%-18"
+  // shares the percent sign, while "5% -18" reads the hyphen as a minus sign.
+  const joinHyphen = match.numStr.startsWith('-') && !/\s/.test(text[match.index - 1] ?? '') ? '-' : '';
+  return PERCENT_BEFORE_RE.test(cut + joinHyphen) || PERCENT_AFTER_RE.test(textAfter(text, match));
 }
 
 /**
@@ -694,7 +720,7 @@ function touchesCurrencySign(text, match) {
  */
 function touchesSwitchedOffSign(text, match, options) {
   if (!options.simplifyMixedCurrency && touchesCurrencySign(text, match)) return true;
-  return !options.simplifyMixedPercent && PERCENT_AFTER_RE.test(textAfter(text, match));
+  return !options.simplifyMixedPercent && touchesPercentSign(text, match);
 }
 
 // A magnitude suffix right after a number's digits, as its own word: "1.2m"
