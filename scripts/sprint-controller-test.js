@@ -22,6 +22,7 @@ const {
   decide, act, DASHBOARD_FILLS, elapsedText, clockText, pullOf, halt, activeSprints, sprintIssue, readHalts, checkNewSprint, manualTests, parseRunTitle, mergedSince, readOpen, pass, advanceLogs,
   noChangeLine, parseNoChange, readNoChange, postNoChange, planChangeAction, sessionRuns, recentRunTries, planChangeTasks, retroContext, fiveHourReset, usageLimitBody, readUsageLimit, sessionLine, PageFull, CAPS, AGENTS, AGENT_TABLE,
 } = require('./sprint-controller.js');
+const { dependencyGraph } = require('./sprint-plan.js');
 
 const WORKFLOWS = path.join(__dirname, '..', '.github', 'workflows');
 let failures = 0;
@@ -1697,8 +1698,8 @@ function workflowInputs(file) {
   const folder = (slug) => {
     const base = path.join(dir, 'docs', 'sprint-plans', slug);
     fs.mkdirSync(path.join(base, 'tasks'), { recursive: true });
-    fs.writeFileSync(path.join(base, 'sprint.md'), '---\nplan_version: 1\n---\n');
-    fs.writeFileSync(path.join(base, 'tasks', 'a.md'), '---\nid: a\nplan_version: 1\n---\n');
+    fs.writeFileSync(path.join(base, 'sprint.md'), `---\nplan_version: 1\n---\n\n## Simplicity\n\nS.\n\n## Dependency graph\n\n${dependencyGraph([task('a')])}\n`);
+    fs.writeFileSync(path.join(base, 'tasks', 'a.md'), '---\nid: a\nbranch_prefix: feature\nplan_version: 1\n---\n\n## Goal\n\nG.\n\n## Acceptance tests\n\n- T.\n');
   };
   const commitOn = (branch, from, slugs, subject = branch) => {
     if (from) git('checkout', '-q', '-B', branch, from);
@@ -1808,6 +1809,62 @@ function workflowInputs(file) {
       const got = await pass(passGh, 'sprints');
       expectEqual(`sprint log pull request, ${name}`, [passGh.calls.filter(([m]) => m !== 'GET').map(([m, p]) => `${m} ${p}`), got], [writes, code]);
     }
+    // ## A sprint that moves on while a pass reads it
+    // Each row: what GitHub holds before and after the move. The move lands
+    // before each read of the pass in turn. A pass may write to the sprint
+    // dashboard and start a session in another mode than the one named, and
+    // nothing else.
+    commitOn('moving', 'main', ['five'], 'plan: five (#6)');
+    git('remote', 'add', 'origin', dir);
+    const later = new Date(Date.now() + MINUTE).toISOString();
+    const sessionPage = (mode, taskId, version, conclusion = null) => ({
+      'actions/': { workflow_runs: [runAt(3, `sprint five ${mode} ${taskId} v${version} claude`, conclusion ? 'completed' : 'in_progress', conclusion, later)] },
+    });
+    const sprintPull = (ref, fields = {}) => ({ number: 7, node_id: 'N7', draft: false, auto_merge: {}, mergeable_state: 'blocked', created_at: later, updated_at: later, merged_at: null, body: '', labels: [], head: head(ref, 'o/r'), ...fields });
+    const openPull = (ref) => ({ 'pulls?state=open': [sprintPull(ref)], 'pulls/7': sprintPull(ref) });
+    // GitHub can report a pull request behind main once it merged.
+    const mergedPull = (ref) => ({ 'pulls?state=closed': [sprintPull(ref, { merged_at: later })], 'pulls/7': sprintPull(ref, { mergeable_state: 'behind' }) });
+    const planChangeIssue = { 'issues?labels=plan-change': [{ number: 8, title: 'Plan change: five/a' }] };
+    const dashboardFive = (...labels) => ({ 'issues?labels=sprint-dashboard': [dashboardIssue('Sprint: five', ['sprint-dashboard', ...labels])] });
+    const TASK = 'feature/five-a-v1';
+    const REPLAN = 'plan/five-v2';
+    const MOVE_CASES = [
+      ['task pull request merges', 'run', { ...sessionPage('run', 'a', 1, 'success'), ...openPull(TASK) }, { ...sessionPage('run', 'a', 1, 'success'), ...mergedPull(TASK) }],
+      ['session opens its pull request', 'run', sessionPage('run', 'a', 1), { ...sessionPage('run', 'a', 1, 'success'), ...openPull(TASK) }],
+      ['session posts a no-change result', 'run', sessionPage('run', 'a', 1), { ...sessionPage('run', 'a', 1, 'success'), 'issues/6/comments': [comment('sprints[bot]', 'No change: a v1', later)] }],
+      ['session opens a plan-change issue', 'run', sessionPage('run', 'a', 1), { ...sessionPage('run', 'a', 1, 'success'), ...planChangeIssue }],
+      ['session halts the sprint', 'run', sessionPage('run', 'a', 1), { ...sessionPage('run', 'a', 1, 'failure'), ...dashboardFive('sprint-halt') }],
+      ['replan session opens its pull request', 'replan', { ...sessionPage('replan', '-', 2), ...planChangeIssue }, { ...sessionPage('replan', '-', 2, 'success'), ...planChangeIssue, ...openPull(REPLAN) }],
+      ['replan pull request merges', 'replan', { ...sessionPage('replan', '-', 2, 'success'), ...planChangeIssue, ...openPull(REPLAN) }, { ...sessionPage('replan', '-', 2, 'success'), ...planChangeIssue, ...mergedPull(REPLAN) }],
+    ];
+    const alwaysHeld = {
+      'issues?labels=sprint-complete': BOTH.map((slug) => ({ title: `Sprint: ${slug}`, closed_at: null })),
+      ...dashboardFive(),
+      'commits/': { check_runs: [] },
+    };
+    for (const [name, mode, before, after] of MOVE_CASES) {
+      const wrong = [];
+      // A move before a read it does not change gives the same pass as a move
+      // before the next read, so only the reads it changes are tried.
+      const moves = [Infinity];
+      for (const moveAt of moves) {
+        const moveGh = fakeGitHub();
+        let read = 0;
+        moveGh.get = async (p) => {
+          const pages = { ...alwaysHeld, ...(read >= moveAt ? after : before) };
+          const key = Object.keys({ ...pages, ...after }).find((k) => p.startsWith(k));
+          if (moveAt === Infinity && before[key] !== after[key]) moves.push(read);
+          read += 1;
+          return pages[key] ?? [];
+        };
+        const code = await pass(moveGh, 'sprints');
+        const expected = ([m, p, b]) => m === 'GET' || /^issues\/4(\/labels)?$/.test(p) || (p.includes('/dispatches') && b.inputs.mode !== mode);
+        const wrote = moveGh.calls.filter((call) => !expected(call));
+        if (wrote.length || code) wrong.push(`before read ${moveAt + 1}: ${wrote.map(([, p]) => p)} exit ${code}`);
+      }
+      expectEqual(`${name} during a pass: no second session, no write to a pull request`, [moves.length > 1, wrong], [true, []]);
+    }
+    git('checkout', '-q', 'plan-pull');
     // ## Commands that read a sprint's tasks, run as the session workflow runs them
     // Each row: the arguments, the exit status, and the lines printed. The
     // stand-in for GitHub holds one finished run of task a and the dashboard
