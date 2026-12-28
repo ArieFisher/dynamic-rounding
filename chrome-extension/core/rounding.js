@@ -74,8 +74,10 @@ function formatStep(step) {
   return trimNum(step);
 }
 
+// Three significant digits hold the step of every stop in full, such as 250 or
+// 0.0025, and cut floating-point noise.
 function trimNum(n) {
-  return String(Math.round(n * 1000) / 1000);
+  return String(Number(n.toPrecision(3)));
 }
 
 function findMaxMagnitude(dataset) {

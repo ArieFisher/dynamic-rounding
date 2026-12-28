@@ -367,6 +367,33 @@ test('-9999, offset=2, returns -1000', ROUND_DYNAMIC(-9999, 2), -1000);
 testThrows('dataset mode: offset_top=25 throws', () => ROUND_DYNAMIC([[1000]], 25, 0, 1), 'offset_top must be between -20 and 20');
 testThrows('dataset mode: offset_other=25 throws', () => ROUND_DYNAMIC([[1000]], 0, 25, 1), 'offset_other must be between -20 and 20');
 
+// An offset typed as text rounds as its number
+for (const [offset, expected] of [["-1", 88000000], ["-0.5", 90000000], ["\u22120.5", 90000000], ["0", 90000000], [" -1 ", 88000000]]) {
+    test('87654321, offset="' + offset + '", returns ' + expected, ROUND_DYNAMIC(87654321, offset), expected);
+}
+testArray('dataset mode: offset_top="0" and offset_other="-1" round as 0 and -1',
+    ROUND_DYNAMIC([[4428910, 983321, 42109]], "0", "-1"), [[4000000, 980000, 42000]]);
+
+// An offset in a one-cell array rounds as the value in the cell
+for (const [offset, expected] of [[[[-0.5]], 90000000], [[[-1]], 88000000], [[["-1"]], 88000000], [[[""]], 90000000]]) {
+    test('87654321, offset=' + JSON.stringify(offset) + ', returns ' + expected, ROUND_DYNAMIC(87654321, offset), expected);
+}
+
+// An offset that holds no number throws, and a blank offset takes the default
+for (const [name, call, message] of [
+    ['offset="abc"', () => ROUND_DYNAMIC(1234, "abc"), 'offset must be a number, got "abc"'],
+    ['offset=" "', () => ROUND_DYNAMIC(1234, " "), 'offset must be a number, got " "'],
+    ['offset=true', () => ROUND_DYNAMIC(1234, true), 'offset must be a number, got "true"'],
+    ['offset=NaN', () => ROUND_DYNAMIC(1234, NaN), 'offset must be a number, got "NaN"'],
+    ['offset=[[-1, -2]]', () => ROUND_DYNAMIC(1234, [[-1, -2]]), 'offset must be a number, got "-1,-2"'],
+    ['offset="25"', () => ROUND_DYNAMIC(1234, "25"), 'offset must be between -20 and 20, got 25'],
+    ['dataset mode: offset_top="abc"', () => ROUND_DYNAMIC([[1234, 56]], "abc"), 'offset_top must be a number, got "abc"'],
+    ['dataset mode: offset_other="abc"', () => ROUND_DYNAMIC([[1234, 56]], 0, "abc"), 'offset_other must be a number, got "abc"'],
+]) {
+    testThrows(name + ' throws', call, message);
+}
+test('1234, blank offset, returns 1000', ROUND_DYNAMIC(1234, ""), 1000);
+
 
 
 // =============================================================================

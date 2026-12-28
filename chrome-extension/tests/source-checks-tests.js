@@ -955,7 +955,7 @@
 })();
 
 // ---------------------------------------------------------------------------
-// ROUND_DYNAMIC, singleMode, datasetMode, and validateOffset belong to
+// ROUND_DYNAMIC, singleMode, datasetMode, and readOffset belong to
 // the Sheets library, not the extension: nothing in the extension calls
 // them. These typeof checks read the top-level function declarations the
 // content scripts leave on the global scope, so a reintroduced declaration in
@@ -966,7 +966,7 @@
   eq('number library: ROUND_DYNAMIC stays deleted', typeof ROUND_DYNAMIC, 'undefined');
   eq('number library: singleMode stays deleted', typeof singleMode, 'undefined');
   eq('number library: datasetMode stays deleted', typeof datasetMode, 'undefined');
-  eq('number library: validateOffset stays deleted', typeof validateOffset, 'undefined');
+  eq('number library: readOffset is not declared in the extension', typeof readOffset, 'undefined');
 })();
 
 checkIndexDeclaresOnlyPackageObject('dr-number', 'DR_NUMBER');

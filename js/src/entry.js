@@ -30,7 +30,7 @@ const SHEETS_LADDER_OPTIONS = Object.freeze({
  * [MODE 1] single value: =ROUND_DYNAMIC(value, [offset])
  * [MODE 2] dataset: =ROUND_DYNAMIC(range, [offset_top], [offset_other], [num_top])
  * [INSTRUCTIONS] HTTPS://github.com/ArieFisher/dynamic-rounding
- * [VERSION] 0.6.37
+ * [VERSION] 0.6.38
  *
  * @param {number|Array} values The value or range of values to round.
  * @param {number} offset_top The OoM offset for the single value, or, the numbers in the largest order of magnitude of a dataset (default -0.5).
@@ -52,18 +52,15 @@ function orDefault(value, fallback) {
 // Single mode: rounds one value as a one-cell dataset, so both return the same
 // result at the same offset.
 function singleMode(value, offset) {
-  offset = orDefault(offset, DEFAULT_OFFSET_TOP);
-  validateOffset(offset, "offset");
+  offset = readOffset(offset, DEFAULT_OFFSET_TOP, "offset");
   const settings = { offsetTop: offset, offsetOther: offset, numTop: DEFAULT_NUM_TOP };
   return roundValues([[value]], settings)[0][0];
 }
 
 function datasetMode(dataset, offset_top, offset_other, num_top) {
-  offset_top = orDefault(offset_top, DEFAULT_OFFSET_TOP);
-  offset_other = orDefault(offset_other, offset_top);
+  offset_top = readOffset(offset_top, DEFAULT_OFFSET_TOP, "offset_top");
+  offset_other = readOffset(offset_other, offset_top, "offset_other");
   num_top = orDefault(num_top, DEFAULT_NUM_TOP);
-  validateOffset(offset_top, "offset_top");
-  validateOffset(offset_other, "offset_other");
 
   if (!Array.isArray(dataset[0])) {
     dataset = [dataset];
@@ -119,8 +116,16 @@ function textResult(classifiedCell, patches, roundNumber) {
   return applyPatches(classifiedCell.text, patches);
 }
 
-function validateOffset(offset, paramName) {
+// An offset from a cell formatted as plain text arrives as text. An offset in a
+// one-cell array counts as the value in the cell.
+function readOffset(value, fallback, paramName) {
+  const cells = [value].flat(2);
+  const offset = toNumber(orDefault(cells.length === 1 ? cells[0] : value, fallback));
+  if (offset === null) {
+    throw new Error(paramName + ' must be a number, got "' + value + '"');
+  }
   if (offset < -OFFSET_LIMIT || offset > OFFSET_LIMIT) {
     throw new Error(paramName + " must be between -" + OFFSET_LIMIT + " and " + OFFSET_LIMIT + ", got " + offset);
   }
+  return offset;
 }

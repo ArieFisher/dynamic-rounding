@@ -1,6 +1,8 @@
 # Copyright (c) 2026 Arie Fisher | SPDX-License-Identifier: MIT
 """Tests for pandas integration."""
 
+import time
+
 import pytest
 
 pd = pytest.importorskip("pandas")
@@ -101,6 +103,15 @@ class TestStringParsing:
     @pytest.mark.parametrize("text", ["1 E5", "1.2 E+05", "1E$5", "1$5", "5%3", "$5\n$6", "0x1E5"])
     def test_a_format_mark_inside_a_number_or_a_base_prefix_passes_through(self, text):
         assert round_dynamic_series(pd.Series([text]))[0] == text
+
+    def test_a_label_with_an_underscore_passes_through(self):
+        assert round_dynamic_series(pd.Series(["2024_01"]))[0] == "2024_01"
+
+    def test_a_long_digit_run_that_ends_in_a_letter_passes_through_in_under_a_second(self):
+        text = "1" * 20000 + "x"
+        start = time.perf_counter()
+        assert round_dynamic_series(pd.Series([text]))[0] == text
+        assert time.perf_counter() - start < 1
 
     @pytest.mark.parametrize("text, expected", [("1.2E+05", 100000.0), ("1  234", 1000.0), ("(1  234 567)", -1000000.0)])
     def test_a_number_with_no_format_mark_inside_still_parses(self, text, expected):

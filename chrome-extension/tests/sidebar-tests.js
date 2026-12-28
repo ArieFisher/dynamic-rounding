@@ -162,6 +162,7 @@
   const OOM_LABEL_CASES = [
     [9, '1B+'], [8, '100M+'], [7, '10M+'], [6, '1M+'], [5, '100k+'], [4, '10k+'],
     [3, '1k+'], [2, '100+'], [1, '10+'], [0, '1+'], [-1, '0.1+'], [-2, '0.01+'],
+    [-5, '0.00001+'],
   ];
   for (const [mag, label] of OOM_LABEL_CASES) {
     eq('order of magnitude label: ' + mag + ' labels as "' + label + '"', fmtOom(mag), label);
