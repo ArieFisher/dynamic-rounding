@@ -47,10 +47,10 @@ function blankRanges(text, ranges) {
  * with a space or a "T" stays one pair; then findDates; then clock times.
  */
 function readDatesAndTimes(text) {
-  const isoPairs = findISODateTimes(text);
+  const isoPairs = DR_DATES.findISODateTimes(text);
   const dateText = blankRanges(text, isoPairs.map(({ date, time }) => ({ start: date.start, end: time.end })));
-  const dates = findDates(dateText) || [];
-  const times = findClockTimes(blankRanges(dateText, dates));
+  const dates = DR_DATES.findDates(dateText) || [];
+  const times = DR_DATES.findClockTimes(blankRanges(dateText, dates));
   return { isoPairs, dates, times };
 }
 
@@ -71,13 +71,13 @@ const valuesRead = ({ isoPairs, dates, times }) =>
  * so no third value can follow them.
  */
 function readDatesAndTimesHoldingRanges(text, heldRanges) {
-  const isInHeldRange = (v) => overlapsMaskedRange(heldRanges, v.start, v.end);
+  const isInHeldRange = (v) => DR_NUMBERS_IN_TEXT.overlapsMaskedRange(heldRanges, v.start, v.end);
   const mark = (v) => (isInHeldRange(v) ? { ...v, isHeld: true } : v);
   const read = readDatesAndTimes(text);
   const values = valuesRead(read);
   const heldValues = values.filter(isInHeldRange);
-  const datesBesideHeld = heldValues.length === 0 ? [] : (findDates(blankRanges(text, heldValues)) || [])
-    .filter((d) => !overlapsMaskedRange(values, d.start, d.end));
+  const datesBesideHeld = heldValues.length === 0 ? [] : (DR_DATES.findDates(blankRanges(text, heldValues)) || [])
+    .filter((d) => !DR_NUMBERS_IN_TEXT.overlapsMaskedRange(values, d.start, d.end));
   return {
     isoPairs: read.isoPairs.map(({ date, time }) => ({ date: mark(date), time: mark(time) })),
     dates: [...read.dates, ...datesBesideHeld].map(mark),
@@ -125,11 +125,11 @@ function maskedRanges(text, textWithoutSuperscripts, superscriptRanges, markupRa
   return [
     ...markupRanges,
     ...dateTimeSpans,
-    ...getQuoteMaskedRanges(text),
-    ...getIdentifierMaskedRanges(textWithoutSuperscripts).map((r) => ({ ...r, isIdentifier: true })),
+    ...DR_NUMBERS_IN_TEXT.getQuoteMaskedRanges(text),
+    ...DR_IDENTIFIERS.getIdentifierMaskedRanges(textWithoutSuperscripts).map((r) => ({ ...r, isIdentifier: true })),
     ...superscriptRanges,
-    ...getEraYearMaskedRanges(text),
-    ...getMonthDayMaskedRanges(textWithoutSuperscripts, dateTimeSpans),
+    ...DR_DATES.getEraYearMaskedRanges(text),
+    ...DR_DATES.getMonthDayMaskedRanges(textWithoutSuperscripts, dateTimeSpans),
   ];
 }
 
@@ -138,27 +138,27 @@ function maskedRanges(text, textWithoutSuperscripts, superscriptRanges, markupRa
  * whole-cell shapes first. A cell that is one number (a pure cell, a
  * bracketed number, or a unit number) gives one match over its digits alone,
  * so the write-back leaves a sign, a bracket, a currency sign, a percent
- * sign, a suffix, or a currency code where the page put it.
+ * sign, a magnitude suffix, or a currency code where the page put it.
  */
 function readNumberCell({ text, hasSuperscript, digitsSpanPieces }) {
   // In a cell with a superscript, the classified text holds the base and
   // exponent digits joined ("10<sup>12</sup>" reads "1012"), which is not the
   // text the page shows. So no whole-cell shape is tested against it, and
   // classifyCell masks each superscript span.
-  if (hasSuperscript) return extractNumbersInText(text);
+  if (hasSuperscript) return DR_NUMBERS_IN_TEXT.extractNumbersInText(text);
 
   // An identifier is not a quantity, so the whole cell stays as written.
   // Checked before the number reader, which also reads a digit run with a
   // leading zero ("0012345678", "(0012345678)") as a number.
-  if (matchIdentifierShape(text.trim(), digitsSpanPieces)) return [];
+  if (DR_IDENTIFIERS.matchIdentifierShape(text.trim(), digitsSpanPieces)) return [];
 
   const num = DR_READER.toNumber(text);
-  if (num !== null) return [{ ...pureNumberSpan(text), num }];
+  if (num !== null) return [{ ...DR_NUMBERS_IN_TEXT.pureNumberSpan(text), num }];
 
-  const unit = matchUnitNumber(text);
+  const unit = DR_NUMBERS_IN_TEXT.matchUnitNumber(text);
   if (unit) return [unit];
 
-  return extractNumbersInText(text);
+  return DR_NUMBERS_IN_TEXT.extractNumbersInText(text);
 }
 
 // True when the match overlaps a masked range. An identifier range is tested
@@ -171,14 +171,15 @@ function readNumberCell({ text, hasSuperscript, digitsSpanPieces }) {
 // stays an identifier. Every other masked range (a link over the exponent
 // digits, a superscript) is tested against the whole match.
 function isMasked(masked, match) {
-  const end = endOfMatch(match);
+  const end = DR_NUMBERS_IN_TEXT.endOfMatch(match);
   const exponentAt = match.numStr.search(/[eE]/);
   const digitsEnd = exponentAt === -1 ? end : match.index + exponentAt;
-  return masked.some((range) => overlapsMaskedRange([range], match.index, range.isIdentifier ? digitsEnd : end));
+  return masked.some((range) =>
+    DR_NUMBERS_IN_TEXT.overlapsMaskedRange([range], match.index, range.isIdentifier ? digitsEnd : end));
 }
 
 function numberStretch(match, takesPadding) {
-  const stretch = { kind: 'number', start: match.index, end: endOfMatch(match), num: match.num };
+  const stretch = { kind: 'number', start: match.index, end: DR_NUMBERS_IN_TEXT.endOfMatch(match), num: match.num };
   return takesPadding ? { ...stretch, takesPadding: true } : stretch;
 }
 
@@ -208,7 +209,7 @@ function classifyCell(input, options) {
   const trimmedText = text.trim();
 
   if (!DR_SETTINGS.isInRanges(rowIndex, columnIndex, ranges)) return { stretches: [] };
-  if (getExclusionReason(rowIndex, columnIndex, options)) return { stretches: [] };
+  if (DR_NUMBERS_IN_TEXT.getExclusionReason(rowIndex, columnIndex, options)) return { stretches: [] };
   if (isWholeCellQuoted(trimmedText)) return { stretches: [] };
 
   // The identifier reader, for addresses and for identifiers, and the date
@@ -216,23 +217,23 @@ function classifyCell(input, options) {
   // marker right after a value ("2024-01-15<sup>2</sup>", "18:30<sup>2</sup>",
   // "416-555-1234<sup>1</sup>") never joins its digits. A superscript ordinal
   // suffix ("January 1<sup>st</sup>, 2024") is part of its date and stays.
-  const nonOrdinalSuperscripts = superscriptRanges.filter((r) => !isOrdinalSuffix(text.slice(r.start, r.end)));
+  const nonOrdinalSuperscripts = superscriptRanges.filter((r) => !DR_DATES.isOrdinalSuffix(text.slice(r.start, r.end)));
   const textWithoutSuperscripts = blankRanges(text, nonOrdinalSuperscripts);
   // An address may hold a date or a time in its path or query
   // ("https://example.com/2020-07-21/post"), and a changed date or time breaks
   // the address, so the dates and times inside one are held like those inside
   // a link. Its numbers stay as written through the identifier masked ranges.
-  const addressRanges = getAddressRanges(textWithoutSuperscripts);
+  const addressRanges = DR_IDENTIFIERS.getAddressRanges(textWithoutSuperscripts);
   const read = readDatesAndTimesHoldingRanges(textWithoutSuperscripts, [...markupRanges, ...addressRanges]);
   const dateTimeSpans = valuesRead(read);
   const masked = maskedRanges(text, textWithoutSuperscripts, superscriptRanges, markupRanges, dateTimeSpans);
   const numbers = dateTimeSpans.length > 0
-    ? extractNumbersInText(text)
+    ? DR_NUMBERS_IN_TEXT.extractNumbersInText(text)
     : readNumberCell({ text, hasSuperscript, digitsSpanPieces });
   const numberStretches = numbers
     .filter((m) => !isMasked(masked, m))
-    .filter((m) => !touchesSwitchedOffSign(text, m, options))
-    .map((m) => numberStretch(m, takesCurrencyPadding(text, m)));
+    .filter((m) => !DR_NUMBERS_IN_TEXT.touchesSwitchedOffSign(text, m, options))
+    .map((m) => numberStretch(m, DR_NUMBERS_IN_TEXT.takesCurrencyPadding(text, m)));
   const stretches = [...dateTimeStretches(read, options), ...numberStretches]
     .sort((a, b) => a.start - b.start);
   return { stretches };

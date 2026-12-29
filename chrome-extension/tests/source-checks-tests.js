@@ -959,9 +959,6 @@
 // file that is not sealed, and on a sealed file still listed here.
 // Documents point to this comment.
 const UNSEALED_FILES = [
-  'chrome-extension/core/numbers-in-text.js',
-  'chrome-extension/core/dates.js',
-  'chrome-extension/core/identifiers.js',
   'chrome-extension/core/ladder.js',
   'chrome-extension/core/table.js',
   'chrome-extension/core/delimited.js',

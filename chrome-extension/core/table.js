@@ -33,7 +33,7 @@
 // column post-pass can read. The data test also calls it, to set such a cell
 // aside until the post-pass reads its column.
 function isAmbiguousDateClassification(classification) {
-  return classification.stretches.some(isAmbiguousDate);
+  return classification.stretches.some(DR_DATES.isAmbiguousDate);
 }
 
 // The format hint for a column's ambiguous dates (e.g. "03/04/2020"), from
@@ -59,7 +59,7 @@ function resolveAmbiguousDates(classifiedCells) {
   for (const { classification, columnIndex } of classifiedCells) {
     if (!isAmbiguousDateClassification(classification)) continue;
     if (!ambiguousDatesByCol.has(columnIndex)) ambiguousDatesByCol.set(columnIndex, []);
-    ambiguousDatesByCol.get(columnIndex).push(...classification.stretches.filter(isAmbiguousDate));
+    ambiguousDatesByCol.get(columnIndex).push(...classification.stretches.filter(DR_DATES.isAmbiguousDate));
   }
   const hintByCol = new Map(Array.from(ambiguousDatesByCol,
     ([columnIndex, ambiguousDates]) => [columnIndex, pickDateFormatHint(ambiguousDates)]));
@@ -68,7 +68,8 @@ function resolveAmbiguousDates(classifiedCells) {
     if (!isAmbiguousDateClassification(classification)) return classifiedCell;
     const hint = hintByCol.get(columnIndex);
     const stretches = hint === 'month-first' || hint === 'day-first'
-      ? classification.stretches.map((s) => (isAmbiguousDate(s) ? readAmbiguousDate(s, hint === 'month-first') : s))
+      ? classification.stretches.map((s) =>
+        (DR_DATES.isAmbiguousDate(s) ? readAmbiguousDate(s, hint === 'month-first') : s))
       : classification.stretches.filter((s) => s.kind !== 'date');
     return { ...classifiedCell, classification: { ...classification, stretches } };
   });
@@ -76,7 +77,7 @@ function resolveAmbiguousDates(classifiedCells) {
 
 function readAmbiguousDate(stretch, isMonthFirst) {
   const { year, n1, n2, start, end, n1Cut, n2Cut } = stretch;
-  return { kind: 'date', ...knownDate(year, isMonthFirst ? n1 : n2, true, start, end, isMonthFirst ? n2Cut : n1Cut) };
+  return { kind: 'date', ...DR_DATES.knownDate(year, isMonthFirst ? n1 : n2, true, start, end, isMonthFirst ? n2Cut : n1Cut) };
 }
 
 function datasetMaxMagnitude(classifiedCells) {
@@ -91,10 +92,10 @@ function datasetMaxMagnitude(classifiedCells) {
 // ends in a space in the separator's place.
 function roundStretch(text, stretch, stretchText, maxMag, settings) {
   if (stretch.kind === 'date' && stretch.separator) {
-    return roundDate(text, { ...stretch, end: stretch.separator.start }, settings.dateGranularity) + ' ';
+    return DR_DATES.roundDate(text, { ...stretch, end: stretch.separator.start }, settings.dateGranularity) + ' ';
   }
-  if (stretch.kind === 'date') return roundDate(text, stretch, settings.dateGranularity);
-  if (stretch.kind === 'time') return roundTime(stretch, settings.timeGranularity);
+  if (stretch.kind === 'date') return DR_DATES.roundDate(text, stretch, settings.dateGranularity);
+  if (stretch.kind === 'time') return DR_DATES.roundTime(stretch, settings.timeGranularity);
   const { offsetTop, offsetOther, numTop } = settings;
   return DR_WRITE_BACK.formatNumber(
     DR_ROUNDING.roundValueSetAware(stretch.num, maxMag, offsetTop, offsetOther, numTop), stretchText,
