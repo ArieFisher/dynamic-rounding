@@ -12,7 +12,7 @@ plan_version: 1
 
 The Sheets entry source also declares `ROUND_DYNAMIC` at the top level, with its comment block unchanged, so Google Sheets still shows the help card and the bump workflow still finds the version line.
 
-The plugin library exports the package objects its readers use and the settings contract, through `js/src/plugin-exports.js`, and the plugin's own files read functions through those objects. When that file does not exist on `main`, write a plan change: "Before this plan merges" in `sprint.md` was not met.
+The plugin's own files import the package objects and read functions through them. The build script needs no change, because it exports every top-level name.
 
 `js/CHANGELOG.md` holds an Unreleased entry: the pasted library now exposes `ROUND_DYNAMIC` and names that start with `DR_`, so a script that called one of its helper functions no longer can.
 

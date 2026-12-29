@@ -1,5 +1,6 @@
 ---
 plan_version: 1
+claude_effort: high
 ---
 
 # Sprint: sealed files
@@ -17,11 +18,12 @@ Once this sprint ends:
 
 Nothing a user can see changes, with one exception under "Decisions".
 
-## Before this plan merges
+## What merges with this plan
 
-The build script holds the plugin library's export line as text, and the export line names four functions. A sprint session cannot change the build script, because it is a protected path. `seal-table-step` seals the files that declare those functions, so the plugin library would then fail to load.
+The plan's pull request also holds two changes to protected paths, which no sprint session can make:
 
-A person first merges one pull request that moves the export line into a source file, `js/src/plugin-exports.js`, which the build joins last. In a prototype, two lines of the build changed, the exported names stayed the same, and the build, plugin, and Sheets tests passed. `seal-table-step` then edits that source file.
+- **The build works out the plugin library's export line.** The build script held a list of five names. Sealing `core/ladder.js`, `core/table.js`, and `core/delimited.js` would have broken the list. The build now exports every name the joined files declare at the top level: 238 names today, and 12 once the core files are sealed. The plugin's own import statements name what it reads, and the plugin fails to load on a name the library lacks.
+- **A plan can hold the effort of its task sessions on Claude Code.** The `claude_effort` key applies to one sprint. A plan without the key runs at the agent table's effort, which is medium.
 
 ## Decisions
 
@@ -31,7 +33,7 @@ The product manager's choice on 2026-12-29:
 - **Tasks whose files share a scope form a chain,** as [#1326](https://github.com/ArieFisher/dynamic-rounding/issues/1326) asks for refactor passes.
 - **The Sheets library's helper functions are no longer callable.** The library documents `ROUND_DYNAMIC` alone. A user's own script that calls one of the library's helpers, such as `toNumber`, stops working. The task adds a changelog entry.
 - **`content.js`, `sidebar.js`, and `background.js` are sealed too, last.** Each is the last script its context loads. With every other file sealed, none of the three can replace another file's name, so the last two tasks add one uniform rule and strict mode, and no further protection. Their cost is about 25 to 30 minutes and two sessions (estimate).
-- **Claude Code runs every task, on Opus at high effort.** Every task file holds `agent: claude`. In one chain, each slow session delays the whole sprint. The agent table sets the effort, and holds medium for tasks today, so a person raises it before the sprint starts.
+- **Claude Code runs every task, on Opus at high effort.** Every task file holds `agent: claude`. In one chain, each slow session delays the whole sprint. The plan's `claude_effort` key sets the effort for this sprint alone.
 
 Recommended, and approved by merging this plan:
 
