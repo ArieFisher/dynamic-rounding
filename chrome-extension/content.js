@@ -895,7 +895,7 @@ function simplifyTableCells(table, adapter, opts, pass) {
     classifyTableCell(cellObj, rowIndex, opts, rangeParse.ranges));
   const settings = Object.assign(resolveRoundingSettings(opts),
     { dateGranularity: opts.dateGranularity, timeGranularity: opts.timeGranularity, tabWidth: adapter.getTabWidth() });
-  const { maxMag, patchedCells } = tablePatches(classified, settings, pass.frozenMaxMag);
+  const { maxMag, patchedCells } = DR_TABLE_STEP.tablePatches(classified, settings, pass.frozenMaxMag);
   if (writes === 'first') DR_MODEL.setTableMaxMagnitude(table, maxMag);
 
   const { cells, textMismatchCells } = writeTableCells(table, patchedCells, writes);

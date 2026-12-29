@@ -959,9 +959,6 @@
 // file that is not sealed, and on a sealed file still listed here.
 // Documents point to this comment.
 const UNSEALED_FILES = [
-  'chrome-extension/core/ladder.js',
-  'chrome-extension/core/table.js',
-  'chrome-extension/core/delimited.js',
   'chrome-extension/lib/dr-table/cells.js',
   'chrome-extension/lib/dr-table/adapters.js',
   'chrome-extension/lib/dr-table/classify.js',
@@ -975,7 +972,6 @@ const UNSEALED_FILES = [
   'chrome-extension/content.js',
   'chrome-extension/sidebar.js',
   'chrome-extension/background.js',
-  'js/src/entry.js',
 ];
 
 (function sealCheck() {

@@ -573,8 +573,8 @@ const EXTRACTED_PATCH_OPTS = roundTableOpts({ simplifyMixedPercent: true, simpli
 
 (function lensPreview_extractPreviewSamples_tableStepMaxMagnitude() {
   // The lens preview splits its samples under the max magnitude the table
-  // step's datasetMaxMagnitude returns for the classified cells, the one the
-  // simplification pass rounds against. A stub returning 3 for a dataset
+  // step computes for the classified cells, the one the simplification pass
+  // rounds against. A findMaxMagnitude stub returning 3 for a dataset
   // whose largest number has magnitude 7 moves 27,000,000 and 4,080 into the
   // top band and leaves 312 in the other band. The top band's one sample comes
   // from the largest order of magnitude, so 4,080 gets no top-band sample.
@@ -584,20 +584,18 @@ const EXTRACTED_PATCH_OPTS = roundTableOpts({ simplifyMixedPercent: true, simpli
       { cells: [thCell('Row'), tdCell('27,000,000'), tdCell('4,080'), tdCell('312')] },
     ],
   };
-  const realDatasetMaxMagnitude = datasetMaxMagnitude;
+  const realFindMaxMagnitude = findMaxMagnitude;
   const passed = [];
-  datasetMaxMagnitude = (classifiedCells) => { passed.push(classifiedCells); return 3; };
+  findMaxMagnitude = (dataset) => { passed.push(dataset); return 3; };
   let result;
   try {
     result = extractPreviewSamples(table);
   } finally {
-    datasetMaxMagnitude = realDatasetMaxMagnitude;
+    findMaxMagnitude = realFindMaxMagnitude;
   }
   eq('lens preview of 27M, 4,080, and 312 under a max magnitude of 3: the max magnitude is read once', passed.length, 1);
   eq('lens preview of 27M, 4,080, and 312 under a max magnitude of 3: the max magnitude reads 27M, 4,080, and 312',
-    (passed[0] || []).flatMap((classifiedCell) => classifiedCell.classification.stretches
-      .filter((stretch) => stretch.kind === 'number').map((stretch) => stretch.num)),
-    [27000000, 4080, 312]);
+    (passed[0] || []).flat(), [27000000, 4080, 312]);
   eq('lens preview of 27M, 4,080, and 312 under a max magnitude of 3: maxMag is 3', result.maxMag, 3);
   eq('lens preview of 27M, 4,080, and 312 under a max magnitude of 3: the top band holds 27M alone', result.samples.top.map((row) => row.num),
     [27000000]);
