@@ -582,13 +582,13 @@ class DelimitedBlockAdapter extends TableAdapter {
   getRows() {
     const block = makeCellObj(this.el, this.originalsPort, true);
     const text = block.getText();
-    const read = readDelimitedText(text);
+    const read = DR_DELIMITED.readDelimitedText(text);
     if (!read) return [];
     const { delimiter } = read;
     const layouts = onFirstCall(() => makeFieldLayouts(block.getPieceLayout(text)));
     const displayed = onFirstCall(() => {
       const shown = block.getDisplayedText();
-      return { shown, shownRead: readDelimitedText(shown, delimiter) };
+      return { shown, shownRead: DR_DELIMITED.readDelimitedText(shown, delimiter) };
     });
     const layoutOf = (field) => layouts()(field.start, field.end);
     const makeFieldCell = (field, r, c) => ({

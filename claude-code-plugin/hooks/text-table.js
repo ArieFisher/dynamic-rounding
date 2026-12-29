@@ -12,10 +12,10 @@
 // no field for its adapter, so a caller can add a second adapter's tables to
 // the same list.
 
-import { classifyCell, tablePatches, applyPatches } from './library.js';
+import { DR_LADDER, DR_TABLE_STEP } from './library.js';
 
 function toClassifiedCell(cell, settings) {
-  const { stretches } = classifyCell(cell, settings);
+  const { stretches } = DR_LADDER.classifyCell(cell, settings);
   // A stretch that spans two text pieces is a split value and stays as
   // written.
   const isInOnePiece = (s) => !cell.pieceBreaks.some((at) => at >= s.start && at < s.end);
@@ -23,9 +23,9 @@ function toClassifiedCell(cell, settings) {
 }
 
 export function simplifyTables(text, tables, settings) {
-  return applyPatches(text, tables.flatMap((cells) => {
+  return DR_TABLE_STEP.applyPatches(text, tables.flatMap((cells) => {
     const classifiedCells = cells.map((cell) => toClassifiedCell(cell, settings));
-    return tablePatches(classifiedCells, settings).patchedCells.flatMap(
+    return DR_TABLE_STEP.tablePatches(classifiedCells, settings).patchedCells.flatMap(
       ({ classifiedCell, patches }) =>
         // tablePatches positions each patch in the classified text. Moved
         // into the whole text, every table's patches go to one applyPatches

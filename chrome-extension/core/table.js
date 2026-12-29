@@ -29,120 +29,135 @@
  * them.
  */
 
-// True when a classification holds an ambiguous date stretch, which only the
-// column post-pass can read. The data test also calls it, to set such a cell
-// aside until the post-pass reads its column.
-function isAmbiguousDateClassification(classification) {
-  return classification.stretches.some(DR_DATES.isAmbiguousDate);
-}
+const DR_TABLE_STEP = (() => {
+  'use strict';
 
-// The format hint for a column's ambiguous dates (e.g. "03/04/2020"), from
-// each date's n1 and n2: a number above 12 cannot be a month.
-function pickDateFormatHint(ambiguousDates) {
-  const hasDayFirst = ambiguousDates.some(({ n1 }) => n1 > 12);
-  const hasMonthFirst = ambiguousDates.some(({ n2 }) => n2 > 12);
-  if (hasDayFirst && hasMonthFirst) return 'mixed';
-  if (hasDayFirst) return 'day-first';
-  if (hasMonthFirst) return 'month-first';
-  return 'ambiguous';
-}
-
-// The column post-pass. It groups cells by grid column, so a merged cell
-// cannot split one column into two groups that read 7/4/99 as July in one row
-// and April in another. A month-first or day-first hint gives each ambiguous
-// date stretch its day and month. A mixed or ambiguous column cannot be read
-// safely, so the post-pass removes every date stretch of each cell that holds
-// an ambiguous date, and a cell never changes some of its dates and holds
-// others. That cell's number and time stretches still change.
-function resolveAmbiguousDates(classifiedCells) {
-  const ambiguousDatesByCol = new Map();
-  for (const { classification, columnIndex } of classifiedCells) {
-    if (!isAmbiguousDateClassification(classification)) continue;
-    if (!ambiguousDatesByCol.has(columnIndex)) ambiguousDatesByCol.set(columnIndex, []);
-    ambiguousDatesByCol.get(columnIndex).push(...classification.stretches.filter(DR_DATES.isAmbiguousDate));
+  // True when a classification holds an ambiguous date stretch, which only the
+  // column post-pass can read. The data test also calls it, to set such a cell
+  // aside until the post-pass reads its column.
+  function isAmbiguousDateClassification(classification) {
+    return classification.stretches.some(DR_DATES.isAmbiguousDate);
   }
-  const hintByCol = new Map(Array.from(ambiguousDatesByCol,
-    ([columnIndex, ambiguousDates]) => [columnIndex, pickDateFormatHint(ambiguousDates)]));
-  return classifiedCells.map((classifiedCell) => {
-    const { classification, columnIndex } = classifiedCell;
-    if (!isAmbiguousDateClassification(classification)) return classifiedCell;
-    const hint = hintByCol.get(columnIndex);
-    const stretches = hint === 'month-first' || hint === 'day-first'
-      ? classification.stretches.map((s) =>
-        (DR_DATES.isAmbiguousDate(s) ? readAmbiguousDate(s, hint === 'month-first') : s))
-      : classification.stretches.filter((s) => s.kind !== 'date');
-    return { ...classifiedCell, classification: { ...classification, stretches } };
-  });
-}
 
-function readAmbiguousDate(stretch, isMonthFirst) {
-  const { year, n1, n2, start, end, n1Cut, n2Cut } = stretch;
-  return { kind: 'date', ...DR_DATES.knownDate(year, isMonthFirst ? n1 : n2, true, start, end, isMonthFirst ? n2Cut : n1Cut) };
-}
-
-function datasetMaxMagnitude(classifiedCells) {
-  const allNums = classifiedCells.flatMap(({ classification }) => classification.stretches
-    .filter((stretch) => stretch.kind === 'number').map((stretch) => stretch.num));
-  return DR_ROUNDING.findMaxMagnitude([allNums]);
-}
-
-// One stretch's new text: a number rounds against the max magnitude, and a
-// date or a time to its granularity. null for a time the step cannot round.
-// For a date stretch that covers an ISO date-time's separator, the new text
-// ends in a space in the separator's place.
-function roundStretch(text, stretch, stretchText, maxMag, settings) {
-  if (stretch.kind === 'date' && stretch.separator) {
-    return DR_DATES.roundDate(text, { ...stretch, end: stretch.separator.start }, settings.dateGranularity) + ' ';
+  // The format hint for a column's ambiguous dates (e.g. "03/04/2020"), from
+  // each date's n1 and n2: a number above 12 cannot be a month.
+  function pickDateFormatHint(ambiguousDates) {
+    const hasDayFirst = ambiguousDates.some(({ n1 }) => n1 > 12);
+    const hasMonthFirst = ambiguousDates.some(({ n2 }) => n2 > 12);
+    if (hasDayFirst && hasMonthFirst) return 'mixed';
+    if (hasDayFirst) return 'day-first';
+    if (hasMonthFirst) return 'month-first';
+    return 'ambiguous';
   }
-  if (stretch.kind === 'date') return DR_DATES.roundDate(text, stretch, settings.dateGranularity);
-  if (stretch.kind === 'time') return DR_DATES.roundTime(stretch, settings.timeGranularity);
-  const { offsetTop, offsetOther, numTop } = settings;
-  return DR_WRITE_BACK.formatNumber(
-    DR_ROUNDING.roundValueSetAware(stretch.num, maxMag, offsetTop, offsetOther, numTop), stretchText,
-    stretch.takesPadding);
-}
 
-// One cell's patches, positioned in the classified text: one patch per
-// stretch whose new text differs from the stretch's text, so a cell with no
-// stretch takes none. A number whose value stays but whose display simplifies
-// (e.g. "35.0" to "35") still takes a patch, because its new text differs.
-function classifiedCellPatches(classifiedCell, maxMag, settings) {
-  const { text, classification } = classifiedCell;
-  return classification.stretches.flatMap((stretch) => {
-    const stretchText = text.slice(stretch.start, stretch.end);
-    const newText = roundStretch(text, stretch, stretchText, maxMag, settings);
-    return newText === null || newText === stretchText
-      ? [] : [{ index: stretch.start, numStr: stretchText, newNum: newText }];
-  });
-}
+  // The column post-pass. It groups cells by grid column, so a merged cell
+  // cannot split one column into two groups that read 7/4/99 as July in one row
+  // and April in another. A month-first or day-first hint gives each ambiguous
+  // date stretch its day and month. A mixed or ambiguous column cannot be read
+  // safely, so the post-pass removes every date stretch of each cell that holds
+  // an ambiguous date, and a cell never changes some of its dates and holds
+  // others. That cell's number and time stretches still change.
+  function resolveAmbiguousDates(classifiedCells) {
+    const ambiguousDatesByCol = new Map();
+    for (const { classification, columnIndex } of classifiedCells) {
+      if (!isAmbiguousDateClassification(classification)) continue;
+      if (!ambiguousDatesByCol.has(columnIndex)) ambiguousDatesByCol.set(columnIndex, []);
+      ambiguousDatesByCol.get(columnIndex).push(...classification.stretches.filter(DR_DATES.isAmbiguousDate));
+    }
+    const hintByCol = new Map(Array.from(ambiguousDatesByCol,
+      ([columnIndex, ambiguousDates]) => [columnIndex, pickDateFormatHint(ambiguousDates)]));
+    return classifiedCells.map((classifiedCell) => {
+      const { classification, columnIndex } = classifiedCell;
+      if (!isAmbiguousDateClassification(classification)) return classifiedCell;
+      const hint = hintByCol.get(columnIndex);
+      const stretches = hint === 'month-first' || hint === 'day-first'
+        ? classification.stretches.map((s) =>
+          (DR_DATES.isAmbiguousDate(s) ? readAmbiguousDate(s, hint === 'month-first') : s))
+        : classification.stretches.filter((s) => s.kind !== 'date');
+      return { ...classifiedCell, classification: { ...classification, stretches } };
+    });
+  }
 
-/**
- * The table step (see the file header). settings holds the resolved
- * offsetTop, offsetOther, and numTop, the dateGranularity and
- * timeGranularity, and, for tab-separated text, an optional tabWidth. When
- * passedMaxMag is neither null nor undefined, the step rounds against it and
- * computes none: the extension passes the table's frozen max magnitude, and
- * Sheets the max magnitude over the dataset, number cells included.
- *
- * @returns {{maxMag: number|null,
- *            patchedCells: Array<{classifiedCell: object, patches: object[]}>}}
- *   One patched cell per classified cell, in input order: the classified
- *   cell after the column post-pass, and its patches in the classified text.
- */
-function tablePatches(classifiedCells, settings, passedMaxMag) {
-  const resolved = resolveAmbiguousDates(classifiedCells);
-  const maxMag = passedMaxMag ?? datasetMaxMagnitude(resolved);
-  const patchedCells = resolved.map((classifiedCell) =>
-    ({ classifiedCell, patches: classifiedCellPatches(classifiedCell, maxMag, settings) }));
-  return { maxMag, patchedCells: fitDelimitedPatches(patchedCells, settings) };
-}
+  function readAmbiguousDate(stretch, isMonthFirst) {
+    const { year, n1, n2, start, end, n1Cut, n2Cut } = stretch;
+    return { kind: 'date', ...DR_DATES.knownDate(year, isMonthFirst ? n1 : n2, true, start, end, isMonthFirst ? n2Cut : n1Cut) };
+  }
 
-// Apply patches to a text, last patch first, so the positions of the earlier
-// patches stay valid. The extension writes to the page through the patch
-// writer instead, one text piece at a time.
-function applyPatches(text, patches) {
-  return patches
-    .slice()
-    .sort((a, b) => b.index - a.index)
-    .reduce((out, p) => out.slice(0, p.index) + p.newNum + out.slice(p.index + p.numStr.length), text);
-}
+  function datasetMaxMagnitude(classifiedCells) {
+    const allNums = classifiedCells.flatMap(({ classification }) => classification.stretches
+      .filter((stretch) => stretch.kind === 'number').map((stretch) => stretch.num));
+    return DR_ROUNDING.findMaxMagnitude([allNums]);
+  }
+
+  // One stretch's new text: a number rounds against the max magnitude, and a
+  // date or a time to its granularity. null for a time the step cannot round.
+  // For a date stretch that covers an ISO date-time's separator, the new text
+  // ends in a space in the separator's place.
+  function roundStretch(text, stretch, stretchText, maxMag, settings) {
+    if (stretch.kind === 'date' && stretch.separator) {
+      return DR_DATES.roundDate(text, { ...stretch, end: stretch.separator.start }, settings.dateGranularity) + ' ';
+    }
+    if (stretch.kind === 'date') return DR_DATES.roundDate(text, stretch, settings.dateGranularity);
+    if (stretch.kind === 'time') return DR_DATES.roundTime(stretch, settings.timeGranularity);
+    const { offsetTop, offsetOther, numTop } = settings;
+    return DR_WRITE_BACK.formatNumber(
+      DR_ROUNDING.roundValueSetAware(stretch.num, maxMag, offsetTop, offsetOther, numTop), stretchText,
+      stretch.takesPadding);
+  }
+
+  // One cell's patches, positioned in the classified text: one patch per
+  // stretch whose new text differs from the stretch's text, so a cell with no
+  // stretch takes none. A number whose value stays but whose display simplifies
+  // (e.g. "35.0" to "35") still takes a patch, because its new text differs.
+  function classifiedCellPatches(classifiedCell, maxMag, settings) {
+    const { text, classification } = classifiedCell;
+    return classification.stretches.flatMap((stretch) => {
+      const stretchText = text.slice(stretch.start, stretch.end);
+      const newText = roundStretch(text, stretch, stretchText, maxMag, settings);
+      return newText === null || newText === stretchText
+        ? [] : [{ index: stretch.start, numStr: stretchText, newNum: newText }];
+    });
+  }
+
+  /**
+   * The table step (see the file header). settings holds the resolved
+   * offsetTop, offsetOther, and numTop, the dateGranularity and
+   * timeGranularity, and, for tab-separated text, an optional tabWidth. When
+   * passedMaxMag is neither null nor undefined, the step rounds against it and
+   * computes none: the extension passes the table's frozen max magnitude, and
+   * Sheets the max magnitude over the dataset, number cells included.
+   *
+   * @returns {{maxMag: number|null,
+   *            patchedCells: Array<{classifiedCell: object, patches: object[]}>}}
+   *   One patched cell per classified cell, in input order: the classified
+   *   cell after the column post-pass, and its patches in the classified text.
+   */
+  function tablePatches(classifiedCells, settings, passedMaxMag) {
+    const resolved = resolveAmbiguousDates(classifiedCells);
+    const maxMag = passedMaxMag ?? datasetMaxMagnitude(resolved);
+    const patchedCells = resolved.map((classifiedCell) =>
+      ({ classifiedCell, patches: classifiedCellPatches(classifiedCell, maxMag, settings) }));
+    return { maxMag, patchedCells: DR_DELIMITED.fitDelimitedPatches(patchedCells, settings) };
+  }
+
+  // Apply patches to a text, last patch first, so the positions of the earlier
+  // patches stay valid. The extension writes to the page through the patch
+  // writer instead, one text piece at a time.
+  function applyPatches(text, patches) {
+    return patches
+      .slice()
+      .sort((a, b) => b.index - a.index)
+      .reduce((out, p) => out.slice(0, p.index) + p.newNum + out.slice(p.index + p.numStr.length), text);
+  }
+
+  return {
+    isAmbiguousDateClassification,
+    resolveAmbiguousDates,
+    datasetMaxMagnitude,
+    tablePatches,
+    applyPatches,
+
+    // Only the tests read this name.
+    pickDateFormatHint,
+  };
+})();

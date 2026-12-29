@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed
+
+- **The Sheets library exposes only `ROUND_DYNAMIC` and names that start with `DR_`**: its helper functions, such as `toNumber`, are no longer top-level names, so a script of your own that called one no longer can. Formulas return the same results.
+
 ## [0.6.39] - 2026-12-28
 
 ### Fixed

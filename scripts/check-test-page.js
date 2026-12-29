@@ -171,7 +171,7 @@ function readCellTexts(id) {
   const table = document.querySelector('[data-page-check="' + id + '"]');
   if (table.tagName === 'PRE') {
     const text = table.innerText;
-    const read = readDelimitedText(text);
+    const read = DR_DELIMITED.readDelimitedText(text);
     if (!read) return [];
     table.setAttribute('data-page-check-target', id);
     return read.rows.flat().map((field) => text.slice(field.start, field.end).trim());

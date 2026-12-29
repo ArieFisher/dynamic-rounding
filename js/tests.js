@@ -641,7 +641,7 @@ const sharedCaseGroups = JSON.parse(
 
 // The result kind the built file holds. A file with no RESULT_KIND line, or
 // a value with no field below, fails the run.
-const RESULT_KIND_LINE = /^const RESULT_KIND = '(\w+)';$/m;
+const RESULT_KIND_LINE = /^ *const RESULT_KIND = '(\w+)';$/m;
 const resultKindMatch = code.match(RESULT_KIND_LINE);
 const RESULT_KIND_FIELD = { text: 'expected_text', number: 'expected_number' };
 if (!resultKindMatch || !RESULT_KIND_FIELD[resultKindMatch[1]]) {

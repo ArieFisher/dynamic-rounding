@@ -225,9 +225,6 @@ globalThis.GridAdapter = GridAdapter;
 globalThis.GRID_CELL_SELECTOR = GRID_CELL_SELECTOR;
 // Expose the lib/dr-table package object for the package checks.
 globalThis.DR_TABLE = DR_TABLE;
-globalThis.classifyCell = classifyCell;
-globalThis.pickDateFormatHint = pickDateFormatHint;
-globalThis.resolveAmbiguousDates = resolveAmbiguousDates;
 // Expose grid-virtualization internals for the grid-virtualization test suite.
 globalThis.reapplyRounding = reapplyRounding;
 globalThis.simplifyTableCells = simplifyTableCells;

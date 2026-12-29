@@ -52,7 +52,7 @@ function loadTableStepAlone() {
   const context = vm.createContext({});
   const source = joinedSources(files) + `
 ;({
-  tablePatches, classifyCell, applyPatches, DR_ROUNDING,
+  ...DR_TABLE_STEP, ...DR_LADDER, DR_ROUNDING,
   globals: {
     document: typeof document, window: typeof window, chrome: typeof chrome,
     DR_MODEL: typeof DR_MODEL, DR_LOG: typeof DR_LOG,

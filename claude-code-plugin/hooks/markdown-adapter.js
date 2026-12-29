@@ -4,7 +4,7 @@
 // in a text as cells. listTables returns one list of cells per table, in the
 // form the text table step's header states.
 
-import { readDelimitedText } from './library.js';
+import { DR_DELIMITED } from './library.js';
 
 const FENCE = /^(\s*)(`{3,}|~{3,})/;
 // A fence, also after list markers on its line. Markdown reads five or more
@@ -306,7 +306,7 @@ function withoutFenceIndent({ line, start }, columns) {
 // has no markup range and is one text piece.
 function delimitedCells(text, blockLines, fenceColumns, delimiter) {
   const drawn = blockLines.map((entry) => withoutFenceIndent(entry, fenceColumns));
-  const read = readDelimitedText(drawn.map(({ line }) => `${line}\n`).join(''), delimiter);
+  const read = DR_DELIMITED.readDelimitedText(drawn.map(({ line }) => `${line}\n`).join(''), delimiter);
   if (read === null) return [];
   // The place in the whole text of each character the reader read.
   const places = drawn.flatMap(({ line, start }) => Array.from({ length: line.length + 1 }, (_, i) => start + i));

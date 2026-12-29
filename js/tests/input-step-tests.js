@@ -29,7 +29,7 @@ module.exports = function runSheetsLadder(h) {
             throw new Error('round_dynamic.js holds no RESULT_KIND line this piece writes');
         }
         const source = h.code.replace(h.RESULT_KIND_LINE, `const RESULT_KIND = '${kind}';`)
-            + '\nthis.__sheetsLadderProbe = { RESULT_KIND, CURRENCIES: DR_READER.CURRENCIES };\n';
+            + '\nthis.__sheetsLadderProbe = { RESULT_KIND: DR_SHEETS_ENTRY.RESULT_KIND, CURRENCIES: DR_READER.CURRENCIES };\n';
         const context = vm.createContext({});
         vm.runInContext(source, context, { filename: `round_dynamic.js (RESULT_KIND '${kind}')` });
         const probe = context.__sheetsLadderProbe;

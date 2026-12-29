@@ -324,13 +324,15 @@ function declarationReadCases() {
 function builtFileCases() {
   const built = readRoot(OUTPUT);
 
-  check('the Sheets library declares each top-level name once', () => {
+  // Every name here is one a user's own script in the same Apps Script project
+  // can call or collide with.
+  check('the Sheets library declares ROUND_DYNAMIC and the package objects, each once, and no other top-level name', () => {
+    const expected = [
+      'DR_ROUNDING', 'DR_READER', 'DR_SETTINGS', 'DR_NUMBERS_IN_TEXT', 'DR_DATES', 'DR_WRITE_BACK',
+      'DR_IDENTIFIERS', 'DR_LADDER', 'DR_TABLE_STEP', 'DR_DELIMITED', 'DR_SHEETS_ENTRY', 'ROUND_DYNAMIC',
+    ];
     const names = topLevelNames(built);
-    for (const name of ['ROUND_DYNAMIC', 'DR_ROUNDING', 'DR_READER']) {
-      if (!names.includes(name)) return 'the read found no top-level ' + name;
-    }
-    const repeated = repeats(names);
-    return repeated.length === 0 ? null : 'declared more than once: ' + repeated.join(', ');
+    return names.join() === expected.join() ? null : 'declares ' + names.join(', ');
   });
 
   check('every line that opens a top-level declaration is one the declaration read lists', () => {

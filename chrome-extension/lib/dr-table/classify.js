@@ -97,7 +97,7 @@ function classifyTableCell(cellObj, rowIndex, opts, ranges) {
   // With digits in more than one text piece, matchIdentifierShape does not
   // count the cell's digit groups as one identifier.
   const digitsSpanPieces = layout.original.filter((piece) => /\d/.test(piece)).length > 1;
-  const classification = classifyCell({
+  const classification = DR_LADDER.classifyCell({
     text,
     rowIndex,
     columnIndex,

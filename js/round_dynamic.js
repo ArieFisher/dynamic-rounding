@@ -1709,225 +1709,233 @@ const DR_IDENTIFIERS = (() => {
  * come from the number library, loaded ahead of this file.
  */
 
-// A quoted cell stays as written: the quotes mark the text as a direct quote,
-// not a number to round.
-function isWholeCellQuoted(trimmedText) {
-  return trimmedText.startsWith('"') && trimmedText.endsWith('"') &&
-    (trimmedText.match(/"/g) || []).length === 2;
-}
+const DR_LADDER = (() => {
+  'use strict';
 
-/**
- * The text with each range blanked to spaces. The blanks keep every position
- * in place, so a position in the result is the same position in the text.
- */
-function blankRanges(text, ranges) {
-  if (ranges.length === 0) return text;
-  // One array of the text's characters, not one copy of the text per range:
-  // a cell holding thousands of dates would otherwise copy its text thousands
-  // of times.
-  const blanked = text.split('');
-  ranges.forEach((r) => blanked.fill(' ', r.start, r.end));
-  return blanked.join('');
-}
+  // A quoted cell stays as written: the quotes mark the text as a direct quote,
+  // not a number to round.
+  function isWholeCellQuoted(trimmedText) {
+    return trimmedText.startsWith('"') && trimmedText.endsWith('"') &&
+      (trimmedText.match(/"/g) || []).length === 2;
+  }
 
-/**
- * Every date and time in the text. Each reader reads the text with the spans
- * of the readers before it blanked, so a reader earlier in the list keeps
- * the characters it reads: an ISO date-time first, so a date-time written
- * with a space or a "T" stays one pair; then findDates; then clock times.
- */
-function readDatesAndTimes(text) {
-  const isoPairs = DR_DATES.findISODateTimes(text);
-  const dateText = blankRanges(text, isoPairs.map(({ date, time }) => ({ start: date.start, end: time.end })));
-  const dates = DR_DATES.findDates(dateText) || [];
-  const times = DR_DATES.findClockTimes(blankRanges(dateText, dates));
-  return { isoPairs, dates, times };
-}
+  /**
+   * The text with each range blanked to spaces. The blanks keep every position
+   * in place, so a position in the result is the same position in the text.
+   */
+  function blankRanges(text, ranges) {
+    if (ranges.length === 0) return text;
+    // One array of the text's characters, not one copy of the text per range:
+    // a cell holding thousands of dates would otherwise copy its text thousands
+    // of times.
+    const blanked = text.split('');
+    ranges.forEach((r) => blanked.fill(' ', r.start, r.end));
+    return blanked.join('');
+  }
 
-const valuesRead = ({ isoPairs, dates, times }) =>
-  [...isoPairs.flatMap(({ date, time }) => [date, time]), ...dates, ...times];
+  /**
+   * Every date and time in the text. Each reader reads the text with the spans
+   * of the readers before it blanked, so a reader earlier in the list keeps
+   * the characters it reads: an ISO date-time first, so a date-time written
+   * with a space or a "T" stays one pair; then findDates; then clock times.
+   */
+  function readDatesAndTimes(text) {
+    const isoPairs = DR_DATES.findISODateTimes(text);
+    const dateText = blankRanges(text, isoPairs.map(({ date, time }) => ({ start: date.start, end: time.end })));
+    const dates = DR_DATES.findDates(dateText) || [];
+    const times = DR_DATES.findClockTimes(blankRanges(dateText, dates));
+    return { isoPairs, dates, times };
+  }
 
-/**
- * Every date and time in the text (readDatesAndTimes), with isHeld: true on
- * each one that overlaps a held range: a markup range or an address. A value
- * only partly inside a link ("<a>Jan 15</a>, 2024") is held whole. A held
- * value keeps its place in its ISO date-time and among the cell's clock times,
- * so the rules that read the values together still see it
- * (dateTimeStretches).
- *
- * findDates reads a bare year only when the text holds nothing else, so a
- * year beside a held date ("<a>2023-01-01</a> 2024") reads only once the held
- * values are blanked. That second read runs once: bare years fill the text,
- * so no third value can follow them.
- */
-function readDatesAndTimesHoldingRanges(text, heldRanges) {
-  const isInHeldRange = (v) => DR_NUMBERS_IN_TEXT.overlapsMaskedRange(heldRanges, v.start, v.end);
-  const mark = (v) => (isInHeldRange(v) ? { ...v, isHeld: true } : v);
-  const read = readDatesAndTimes(text);
-  const values = valuesRead(read);
-  const heldValues = values.filter(isInHeldRange);
-  const datesBesideHeld = heldValues.length === 0 ? [] : (DR_DATES.findDates(blankRanges(text, heldValues)) || [])
-    .filter((d) => !DR_NUMBERS_IN_TEXT.overlapsMaskedRange(values, d.start, d.end));
+  const valuesRead = ({ isoPairs, dates, times }) =>
+    [...isoPairs.flatMap(({ date, time }) => [date, time]), ...dates, ...times];
+
+  /**
+   * Every date and time in the text (readDatesAndTimes), with isHeld: true on
+   * each one that overlaps a held range: a markup range or an address. A value
+   * only partly inside a link ("<a>Jan 15</a>, 2024") is held whole. A held
+   * value keeps its place in its ISO date-time and among the cell's clock times,
+   * so the rules that read the values together still see it
+   * (dateTimeStretches).
+   *
+   * findDates reads a bare year only when the text holds nothing else, so a
+   * year beside a held date ("<a>2023-01-01</a> 2024") reads only once the held
+   * values are blanked. That second read runs once: bare years fill the text,
+   * so no third value can follow them.
+   */
+  function readDatesAndTimesHoldingRanges(text, heldRanges) {
+    const isInHeldRange = (v) => DR_NUMBERS_IN_TEXT.overlapsMaskedRange(heldRanges, v.start, v.end);
+    const mark = (v) => (isInHeldRange(v) ? { ...v, isHeld: true } : v);
+    const read = readDatesAndTimes(text);
+    const values = valuesRead(read);
+    const heldValues = values.filter(isInHeldRange);
+    const datesBesideHeld = heldValues.length === 0 ? [] : (DR_DATES.findDates(blankRanges(text, heldValues)) || [])
+      .filter((d) => !DR_NUMBERS_IN_TEXT.overlapsMaskedRange(values, d.start, d.end));
+    return {
+      isoPairs: read.isoPairs.map(({ date, time }) => ({ date: mark(date), time: mark(time) })),
+      dates: [...read.dates, ...datesBesideHeld].map(mark),
+      times: read.times.map(mark),
+    };
+  }
+
+  /**
+   * The date and time stretches among the values read, each under its own
+   * switch. A value in a markup range or an address, an impossible date or
+   * time, a time that continues a number (see findClockTimes), and a clock time
+   * with no AM/PM in a cell that holds a clock time with one ("12:45" in
+   * "12:45 - 1:30 PM") are held. A held clock time with an AM/PM still counts
+   * for that last rule.
+   * When an ISO date-time's date changes and its time stays as written, the
+   * date stretch covers the separator too, and its separator field holds the
+   * separator's span, so the table step writes a space in its place.
+   */
+  function dateTimeStretches({ isoPairs, dates, times }, options) {
+    const isDateChanged = (d) => options.simplifyDates && !d.isHeld && !d.impossible;
+    const isTimeChanged = (t) => options.simplifyTimes && !t.isHeld && !t.impossible && !t.continuesANumber;
+    const hasMeridiemTime = times.some((t) => t.meridiem);
+    const isoStretches = isoPairs.flatMap(({ date, time }) => {
+      const timeStretches = isTimeChanged(time) ? [{ kind: 'time', ...time }] : [];
+      if (!isDateChanged(date)) return timeStretches;
+      if (timeStretches.length > 0) return [{ kind: 'date', ...date }, ...timeStretches];
+      const separator = { start: date.end, end: date.end + 1 };
+      return [{ kind: 'date', ...date, end: separator.end, separator }];
+    });
+    return [
+      ...isoStretches,
+      ...dates.filter(isDateChanged).map((d) => ({ kind: 'date', ...d })),
+      ...times.filter((t) => isTimeChanged(t) && (t.meridiem || !hasMeridiemTime)).map((t) => ({ kind: 'time', ...t })),
+    ];
+  }
+
+  /**
+   * The cell's masked ranges, with the spans of its dates and times: one list,
+   * so a new kind of text whose numbers stay as written is one more source
+   * here, and classifyCell holds every number that overlaps an entry. The
+   * identifier reader reads the text without its superscripts (see
+   * classifyCell).
+   */
+  function maskedRanges(text, textWithoutSuperscripts, superscriptRanges, markupRanges, dateTimeSpans) {
+    return [
+      ...markupRanges,
+      ...dateTimeSpans,
+      ...DR_NUMBERS_IN_TEXT.getQuoteMaskedRanges(text),
+      ...DR_IDENTIFIERS.getIdentifierMaskedRanges(textWithoutSuperscripts).map((r) => ({ ...r, isIdentifier: true })),
+      ...superscriptRanges,
+      ...DR_DATES.getEraYearMaskedRanges(text),
+      ...DR_DATES.getMonthDayMaskedRanges(textWithoutSuperscripts, dateTimeSpans),
+    ];
+  }
+
+  /**
+   * The numbers of a cell that holds no date or time, read through the
+   * whole-cell shapes first. A cell that is one number (a pure cell, a
+   * bracketed number, or a unit number) gives one match over its digits alone,
+   * so the write-back leaves a sign, a bracket, a currency sign, a percent
+   * sign, a magnitude suffix, or a currency code where the page put it.
+   */
+  function readNumberCell({ text, hasSuperscript, digitsSpanPieces }) {
+    // In a cell with a superscript, the classified text holds the base and
+    // exponent digits joined ("10<sup>12</sup>" reads "1012"), which is not the
+    // text the page shows. So no whole-cell shape is tested against it, and
+    // classifyCell masks each superscript span.
+    if (hasSuperscript) return DR_NUMBERS_IN_TEXT.extractNumbersInText(text);
+
+    // An identifier is not a quantity, so the whole cell stays as written.
+    // Checked before the number reader, which also reads a digit run with a
+    // leading zero ("0012345678", "(0012345678)") as a number.
+    if (DR_IDENTIFIERS.matchIdentifierShape(text.trim(), digitsSpanPieces)) return [];
+
+    const num = DR_READER.toNumber(text);
+    if (num !== null) return [{ ...DR_NUMBERS_IN_TEXT.pureNumberSpan(text), num }];
+
+    const unit = DR_NUMBERS_IN_TEXT.matchUnitNumber(text);
+    if (unit) return [unit];
+
+    return DR_NUMBERS_IN_TEXT.extractNumbersInText(text);
+  }
+
+  // True when the match overlaps a masked range. An identifier range is tested
+  // against the match's digits up to its first "E" only. A match holds an "E"
+  // only when toNumber reads the whole cell as one number: in scientific
+  // notation ("1.2E+05", "1.2E−05") the "E" starts the exponent, which is part
+  // of the number, though the identifier reader reads "05" as a leading-zero
+  // identifier. Among words and in a cell with a superscript,
+  // extractNumbersInText takes "1.2" and "05" as two numbers, so there "05"
+  // stays an identifier. Every other masked range (a link over the exponent
+  // digits, a superscript) is tested against the whole match.
+  function isMasked(masked, match) {
+    const end = DR_NUMBERS_IN_TEXT.endOfMatch(match);
+    const exponentAt = match.numStr.search(/[eE]/);
+    const digitsEnd = exponentAt === -1 ? end : match.index + exponentAt;
+    return masked.some((range) =>
+      DR_NUMBERS_IN_TEXT.overlapsMaskedRange([range], match.index, range.isIdentifier ? digitsEnd : end));
+  }
+
+  function numberStretch(match, takesPadding) {
+    const stretch = { kind: 'number', start: match.index, end: DR_NUMBERS_IN_TEXT.endOfMatch(match), num: match.num };
+    return takesPadding ? { ...stretch, takesPadding: true } : stretch;
+  }
+
+  /**
+   * The cell's classification: { stretches }, the cell's stretches in text
+   * order, each with its start and end in text:
+   *
+   *   { kind: 'number', start, end, num, and takesPadding: true when the
+   *     number takes currency padding (takesCurrencyPadding) }
+   *   { kind: 'date', start, end, ...the date findDates or findISODateTimes
+   *     reads, and separator (see dateTimeStretches) }
+   *   { kind: 'time', start, end, ...the time findClockTimes or
+   *     findISODateTimes reads }
+   *
+   * Every number, date, and time in a cell is its own stretch under its own
+   * switch. A value held stays as written and takes no stretch, and the
+   * readers after it never read its characters. dateTimeStretches holds the
+   * rules that hold a date or a time, and the filters below hold a number. The
+   * column post-pass settles the day and month of an ambiguous date stretch
+   * (isAmbiguousDate). The placement step adds split: true to a classification
+   * whose split values it removes.
+   */
+  function classifyCell(input, options) {
+    const {
+      text, rowIndex, columnIndex, ranges, markupRanges = [], superscriptRanges = [], hasSuperscript, digitsSpanPieces,
+    } = input;
+    const trimmedText = text.trim();
+
+    if (!DR_SETTINGS.isInRanges(rowIndex, columnIndex, ranges)) return { stretches: [] };
+    if (DR_NUMBERS_IN_TEXT.getExclusionReason(rowIndex, columnIndex, options)) return { stretches: [] };
+    if (isWholeCellQuoted(trimmedText)) return { stretches: [] };
+
+    // The identifier reader, for addresses and for identifiers, and the date
+    // reader read the text with each superscript span blanked, so a footnote
+    // marker right after a value ("2024-01-15<sup>2</sup>", "18:30<sup>2</sup>",
+    // "416-555-1234<sup>1</sup>") never joins its digits. A superscript ordinal
+    // suffix ("January 1<sup>st</sup>, 2024") is part of its date and stays.
+    const nonOrdinalSuperscripts = superscriptRanges.filter((r) => !DR_DATES.isOrdinalSuffix(text.slice(r.start, r.end)));
+    const textWithoutSuperscripts = blankRanges(text, nonOrdinalSuperscripts);
+    // An address may hold a date or a time in its path or query
+    // ("https://example.com/2020-07-21/post"), and a changed date or time breaks
+    // the address, so the dates and times inside one are held like those inside
+    // a link. Its numbers stay as written through the identifier masked ranges.
+    const addressRanges = DR_IDENTIFIERS.getAddressRanges(textWithoutSuperscripts);
+    const read = readDatesAndTimesHoldingRanges(textWithoutSuperscripts, [...markupRanges, ...addressRanges]);
+    const dateTimeSpans = valuesRead(read);
+    const masked = maskedRanges(text, textWithoutSuperscripts, superscriptRanges, markupRanges, dateTimeSpans);
+    const numbers = dateTimeSpans.length > 0
+      ? DR_NUMBERS_IN_TEXT.extractNumbersInText(text)
+      : readNumberCell({ text, hasSuperscript, digitsSpanPieces });
+    const numberStretches = numbers
+      .filter((m) => !isMasked(masked, m))
+      .filter((m) => !DR_NUMBERS_IN_TEXT.touchesSwitchedOffSign(text, m, options))
+      .map((m) => numberStretch(m, DR_NUMBERS_IN_TEXT.takesCurrencyPadding(text, m)));
+    const stretches = [...dateTimeStretches(read, options), ...numberStretches]
+      .sort((a, b) => a.start - b.start);
+    return { stretches };
+  }
+
   return {
-    isoPairs: read.isoPairs.map(({ date, time }) => ({ date: mark(date), time: mark(time) })),
-    dates: [...read.dates, ...datesBesideHeld].map(mark),
-    times: read.times.map(mark),
+    classifyCell,
   };
-}
-
-/**
- * The date and time stretches among the values read, each under its own
- * switch. A value in a markup range or an address, an impossible date or
- * time, a time that continues a number (see findClockTimes), and a clock time
- * with no AM/PM in a cell that holds a clock time with one ("12:45" in
- * "12:45 - 1:30 PM") are held. A held clock time with an AM/PM still counts
- * for that last rule.
- * When an ISO date-time's date changes and its time stays as written, the
- * date stretch covers the separator too, and its separator field holds the
- * separator's span, so the table step writes a space in its place.
- */
-function dateTimeStretches({ isoPairs, dates, times }, options) {
-  const isDateChanged = (d) => options.simplifyDates && !d.isHeld && !d.impossible;
-  const isTimeChanged = (t) => options.simplifyTimes && !t.isHeld && !t.impossible && !t.continuesANumber;
-  const hasMeridiemTime = times.some((t) => t.meridiem);
-  const isoStretches = isoPairs.flatMap(({ date, time }) => {
-    const timeStretches = isTimeChanged(time) ? [{ kind: 'time', ...time }] : [];
-    if (!isDateChanged(date)) return timeStretches;
-    if (timeStretches.length > 0) return [{ kind: 'date', ...date }, ...timeStretches];
-    const separator = { start: date.end, end: date.end + 1 };
-    return [{ kind: 'date', ...date, end: separator.end, separator }];
-  });
-  return [
-    ...isoStretches,
-    ...dates.filter(isDateChanged).map((d) => ({ kind: 'date', ...d })),
-    ...times.filter((t) => isTimeChanged(t) && (t.meridiem || !hasMeridiemTime)).map((t) => ({ kind: 'time', ...t })),
-  ];
-}
-
-/**
- * The cell's masked ranges, with the spans of its dates and times: one list,
- * so a new kind of text whose numbers stay as written is one more source
- * here, and classifyCell holds every number that overlaps an entry. The
- * identifier reader reads the text without its superscripts (see
- * classifyCell).
- */
-function maskedRanges(text, textWithoutSuperscripts, superscriptRanges, markupRanges, dateTimeSpans) {
-  return [
-    ...markupRanges,
-    ...dateTimeSpans,
-    ...DR_NUMBERS_IN_TEXT.getQuoteMaskedRanges(text),
-    ...DR_IDENTIFIERS.getIdentifierMaskedRanges(textWithoutSuperscripts).map((r) => ({ ...r, isIdentifier: true })),
-    ...superscriptRanges,
-    ...DR_DATES.getEraYearMaskedRanges(text),
-    ...DR_DATES.getMonthDayMaskedRanges(textWithoutSuperscripts, dateTimeSpans),
-  ];
-}
-
-/**
- * The numbers of a cell that holds no date or time, read through the
- * whole-cell shapes first. A cell that is one number (a pure cell, a
- * bracketed number, or a unit number) gives one match over its digits alone,
- * so the write-back leaves a sign, a bracket, a currency sign, a percent
- * sign, a magnitude suffix, or a currency code where the page put it.
- */
-function readNumberCell({ text, hasSuperscript, digitsSpanPieces }) {
-  // In a cell with a superscript, the classified text holds the base and
-  // exponent digits joined ("10<sup>12</sup>" reads "1012"), which is not the
-  // text the page shows. So no whole-cell shape is tested against it, and
-  // classifyCell masks each superscript span.
-  if (hasSuperscript) return DR_NUMBERS_IN_TEXT.extractNumbersInText(text);
-
-  // An identifier is not a quantity, so the whole cell stays as written.
-  // Checked before the number reader, which also reads a digit run with a
-  // leading zero ("0012345678", "(0012345678)") as a number.
-  if (DR_IDENTIFIERS.matchIdentifierShape(text.trim(), digitsSpanPieces)) return [];
-
-  const num = DR_READER.toNumber(text);
-  if (num !== null) return [{ ...DR_NUMBERS_IN_TEXT.pureNumberSpan(text), num }];
-
-  const unit = DR_NUMBERS_IN_TEXT.matchUnitNumber(text);
-  if (unit) return [unit];
-
-  return DR_NUMBERS_IN_TEXT.extractNumbersInText(text);
-}
-
-// True when the match overlaps a masked range. An identifier range is tested
-// against the match's digits up to its first "E" only. A match holds an "E"
-// only when toNumber reads the whole cell as one number: in scientific
-// notation ("1.2E+05", "1.2E−05") the "E" starts the exponent, which is part
-// of the number, though the identifier reader reads "05" as a leading-zero
-// identifier. Among words and in a cell with a superscript,
-// extractNumbersInText takes "1.2" and "05" as two numbers, so there "05"
-// stays an identifier. Every other masked range (a link over the exponent
-// digits, a superscript) is tested against the whole match.
-function isMasked(masked, match) {
-  const end = DR_NUMBERS_IN_TEXT.endOfMatch(match);
-  const exponentAt = match.numStr.search(/[eE]/);
-  const digitsEnd = exponentAt === -1 ? end : match.index + exponentAt;
-  return masked.some((range) =>
-    DR_NUMBERS_IN_TEXT.overlapsMaskedRange([range], match.index, range.isIdentifier ? digitsEnd : end));
-}
-
-function numberStretch(match, takesPadding) {
-  const stretch = { kind: 'number', start: match.index, end: DR_NUMBERS_IN_TEXT.endOfMatch(match), num: match.num };
-  return takesPadding ? { ...stretch, takesPadding: true } : stretch;
-}
-
-/**
- * The cell's classification: { stretches }, the cell's stretches in text
- * order, each with its start and end in text:
- *
- *   { kind: 'number', start, end, num, and takesPadding: true when the
- *     number takes currency padding (takesCurrencyPadding) }
- *   { kind: 'date', start, end, ...the date findDates or findISODateTimes
- *     reads, and separator (see dateTimeStretches) }
- *   { kind: 'time', start, end, ...the time findClockTimes or
- *     findISODateTimes reads }
- *
- * Every number, date, and time in a cell is its own stretch under its own
- * switch. A value held stays as written and takes no stretch, and the
- * readers after it never read its characters. dateTimeStretches holds the
- * rules that hold a date or a time, and the filters below hold a number. The
- * column post-pass settles the day and month of an ambiguous date stretch
- * (isAmbiguousDate). The placement step adds split: true to a classification
- * whose split values it removes.
- */
-function classifyCell(input, options) {
-  const {
-    text, rowIndex, columnIndex, ranges, markupRanges = [], superscriptRanges = [], hasSuperscript, digitsSpanPieces,
-  } = input;
-  const trimmedText = text.trim();
-
-  if (!DR_SETTINGS.isInRanges(rowIndex, columnIndex, ranges)) return { stretches: [] };
-  if (DR_NUMBERS_IN_TEXT.getExclusionReason(rowIndex, columnIndex, options)) return { stretches: [] };
-  if (isWholeCellQuoted(trimmedText)) return { stretches: [] };
-
-  // The identifier reader, for addresses and for identifiers, and the date
-  // reader read the text with each superscript span blanked, so a footnote
-  // marker right after a value ("2024-01-15<sup>2</sup>", "18:30<sup>2</sup>",
-  // "416-555-1234<sup>1</sup>") never joins its digits. A superscript ordinal
-  // suffix ("January 1<sup>st</sup>, 2024") is part of its date and stays.
-  const nonOrdinalSuperscripts = superscriptRanges.filter((r) => !DR_DATES.isOrdinalSuffix(text.slice(r.start, r.end)));
-  const textWithoutSuperscripts = blankRanges(text, nonOrdinalSuperscripts);
-  // An address may hold a date or a time in its path or query
-  // ("https://example.com/2020-07-21/post"), and a changed date or time breaks
-  // the address, so the dates and times inside one are held like those inside
-  // a link. Its numbers stay as written through the identifier masked ranges.
-  const addressRanges = DR_IDENTIFIERS.getAddressRanges(textWithoutSuperscripts);
-  const read = readDatesAndTimesHoldingRanges(textWithoutSuperscripts, [...markupRanges, ...addressRanges]);
-  const dateTimeSpans = valuesRead(read);
-  const masked = maskedRanges(text, textWithoutSuperscripts, superscriptRanges, markupRanges, dateTimeSpans);
-  const numbers = dateTimeSpans.length > 0
-    ? DR_NUMBERS_IN_TEXT.extractNumbersInText(text)
-    : readNumberCell({ text, hasSuperscript, digitsSpanPieces });
-  const numberStretches = numbers
-    .filter((m) => !isMasked(masked, m))
-    .filter((m) => !DR_NUMBERS_IN_TEXT.touchesSwitchedOffSign(text, m, options))
-    .map((m) => numberStretch(m, DR_NUMBERS_IN_TEXT.takesCurrencyPadding(text, m)));
-  const stretches = [...dateTimeStretches(read, options), ...numberStretches]
-    .sort((a, b) => a.start - b.start);
-  return { stretches };
-}
+})();
 
 // ---- chrome-extension/core/table.js ----
 
@@ -1962,123 +1970,138 @@ function classifyCell(input, options) {
  * them.
  */
 
-// True when a classification holds an ambiguous date stretch, which only the
-// column post-pass can read. The data test also calls it, to set such a cell
-// aside until the post-pass reads its column.
-function isAmbiguousDateClassification(classification) {
-  return classification.stretches.some(DR_DATES.isAmbiguousDate);
-}
+const DR_TABLE_STEP = (() => {
+  'use strict';
 
-// The format hint for a column's ambiguous dates (e.g. "03/04/2020"), from
-// each date's n1 and n2: a number above 12 cannot be a month.
-function pickDateFormatHint(ambiguousDates) {
-  const hasDayFirst = ambiguousDates.some(({ n1 }) => n1 > 12);
-  const hasMonthFirst = ambiguousDates.some(({ n2 }) => n2 > 12);
-  if (hasDayFirst && hasMonthFirst) return 'mixed';
-  if (hasDayFirst) return 'day-first';
-  if (hasMonthFirst) return 'month-first';
-  return 'ambiguous';
-}
-
-// The column post-pass. It groups cells by grid column, so a merged cell
-// cannot split one column into two groups that read 7/4/99 as July in one row
-// and April in another. A month-first or day-first hint gives each ambiguous
-// date stretch its day and month. A mixed or ambiguous column cannot be read
-// safely, so the post-pass removes every date stretch of each cell that holds
-// an ambiguous date, and a cell never changes some of its dates and holds
-// others. That cell's number and time stretches still change.
-function resolveAmbiguousDates(classifiedCells) {
-  const ambiguousDatesByCol = new Map();
-  for (const { classification, columnIndex } of classifiedCells) {
-    if (!isAmbiguousDateClassification(classification)) continue;
-    if (!ambiguousDatesByCol.has(columnIndex)) ambiguousDatesByCol.set(columnIndex, []);
-    ambiguousDatesByCol.get(columnIndex).push(...classification.stretches.filter(DR_DATES.isAmbiguousDate));
+  // True when a classification holds an ambiguous date stretch, which only the
+  // column post-pass can read. The data test also calls it, to set such a cell
+  // aside until the post-pass reads its column.
+  function isAmbiguousDateClassification(classification) {
+    return classification.stretches.some(DR_DATES.isAmbiguousDate);
   }
-  const hintByCol = new Map(Array.from(ambiguousDatesByCol,
-    ([columnIndex, ambiguousDates]) => [columnIndex, pickDateFormatHint(ambiguousDates)]));
-  return classifiedCells.map((classifiedCell) => {
-    const { classification, columnIndex } = classifiedCell;
-    if (!isAmbiguousDateClassification(classification)) return classifiedCell;
-    const hint = hintByCol.get(columnIndex);
-    const stretches = hint === 'month-first' || hint === 'day-first'
-      ? classification.stretches.map((s) =>
-        (DR_DATES.isAmbiguousDate(s) ? readAmbiguousDate(s, hint === 'month-first') : s))
-      : classification.stretches.filter((s) => s.kind !== 'date');
-    return { ...classifiedCell, classification: { ...classification, stretches } };
-  });
-}
 
-function readAmbiguousDate(stretch, isMonthFirst) {
-  const { year, n1, n2, start, end, n1Cut, n2Cut } = stretch;
-  return { kind: 'date', ...DR_DATES.knownDate(year, isMonthFirst ? n1 : n2, true, start, end, isMonthFirst ? n2Cut : n1Cut) };
-}
-
-function datasetMaxMagnitude(classifiedCells) {
-  const allNums = classifiedCells.flatMap(({ classification }) => classification.stretches
-    .filter((stretch) => stretch.kind === 'number').map((stretch) => stretch.num));
-  return DR_ROUNDING.findMaxMagnitude([allNums]);
-}
-
-// One stretch's new text: a number rounds against the max magnitude, and a
-// date or a time to its granularity. null for a time the step cannot round.
-// For a date stretch that covers an ISO date-time's separator, the new text
-// ends in a space in the separator's place.
-function roundStretch(text, stretch, stretchText, maxMag, settings) {
-  if (stretch.kind === 'date' && stretch.separator) {
-    return DR_DATES.roundDate(text, { ...stretch, end: stretch.separator.start }, settings.dateGranularity) + ' ';
+  // The format hint for a column's ambiguous dates (e.g. "03/04/2020"), from
+  // each date's n1 and n2: a number above 12 cannot be a month.
+  function pickDateFormatHint(ambiguousDates) {
+    const hasDayFirst = ambiguousDates.some(({ n1 }) => n1 > 12);
+    const hasMonthFirst = ambiguousDates.some(({ n2 }) => n2 > 12);
+    if (hasDayFirst && hasMonthFirst) return 'mixed';
+    if (hasDayFirst) return 'day-first';
+    if (hasMonthFirst) return 'month-first';
+    return 'ambiguous';
   }
-  if (stretch.kind === 'date') return DR_DATES.roundDate(text, stretch, settings.dateGranularity);
-  if (stretch.kind === 'time') return DR_DATES.roundTime(stretch, settings.timeGranularity);
-  const { offsetTop, offsetOther, numTop } = settings;
-  return DR_WRITE_BACK.formatNumber(
-    DR_ROUNDING.roundValueSetAware(stretch.num, maxMag, offsetTop, offsetOther, numTop), stretchText,
-    stretch.takesPadding);
-}
 
-// One cell's patches, positioned in the classified text: one patch per
-// stretch whose new text differs from the stretch's text, so a cell with no
-// stretch takes none. A number whose value stays but whose display simplifies
-// (e.g. "35.0" to "35") still takes a patch, because its new text differs.
-function classifiedCellPatches(classifiedCell, maxMag, settings) {
-  const { text, classification } = classifiedCell;
-  return classification.stretches.flatMap((stretch) => {
-    const stretchText = text.slice(stretch.start, stretch.end);
-    const newText = roundStretch(text, stretch, stretchText, maxMag, settings);
-    return newText === null || newText === stretchText
-      ? [] : [{ index: stretch.start, numStr: stretchText, newNum: newText }];
-  });
-}
+  // The column post-pass. It groups cells by grid column, so a merged cell
+  // cannot split one column into two groups that read 7/4/99 as July in one row
+  // and April in another. A month-first or day-first hint gives each ambiguous
+  // date stretch its day and month. A mixed or ambiguous column cannot be read
+  // safely, so the post-pass removes every date stretch of each cell that holds
+  // an ambiguous date, and a cell never changes some of its dates and holds
+  // others. That cell's number and time stretches still change.
+  function resolveAmbiguousDates(classifiedCells) {
+    const ambiguousDatesByCol = new Map();
+    for (const { classification, columnIndex } of classifiedCells) {
+      if (!isAmbiguousDateClassification(classification)) continue;
+      if (!ambiguousDatesByCol.has(columnIndex)) ambiguousDatesByCol.set(columnIndex, []);
+      ambiguousDatesByCol.get(columnIndex).push(...classification.stretches.filter(DR_DATES.isAmbiguousDate));
+    }
+    const hintByCol = new Map(Array.from(ambiguousDatesByCol,
+      ([columnIndex, ambiguousDates]) => [columnIndex, pickDateFormatHint(ambiguousDates)]));
+    return classifiedCells.map((classifiedCell) => {
+      const { classification, columnIndex } = classifiedCell;
+      if (!isAmbiguousDateClassification(classification)) return classifiedCell;
+      const hint = hintByCol.get(columnIndex);
+      const stretches = hint === 'month-first' || hint === 'day-first'
+        ? classification.stretches.map((s) =>
+          (DR_DATES.isAmbiguousDate(s) ? readAmbiguousDate(s, hint === 'month-first') : s))
+        : classification.stretches.filter((s) => s.kind !== 'date');
+      return { ...classifiedCell, classification: { ...classification, stretches } };
+    });
+  }
 
-/**
- * The table step (see the file header). settings holds the resolved
- * offsetTop, offsetOther, and numTop, the dateGranularity and
- * timeGranularity, and, for tab-separated text, an optional tabWidth. When
- * passedMaxMag is neither null nor undefined, the step rounds against it and
- * computes none: the extension passes the table's frozen max magnitude, and
- * Sheets the max magnitude over the dataset, number cells included.
- *
- * @returns {{maxMag: number|null,
- *            patchedCells: Array<{classifiedCell: object, patches: object[]}>}}
- *   One patched cell per classified cell, in input order: the classified
- *   cell after the column post-pass, and its patches in the classified text.
- */
-function tablePatches(classifiedCells, settings, passedMaxMag) {
-  const resolved = resolveAmbiguousDates(classifiedCells);
-  const maxMag = passedMaxMag ?? datasetMaxMagnitude(resolved);
-  const patchedCells = resolved.map((classifiedCell) =>
-    ({ classifiedCell, patches: classifiedCellPatches(classifiedCell, maxMag, settings) }));
-  return { maxMag, patchedCells: fitDelimitedPatches(patchedCells, settings) };
-}
+  function readAmbiguousDate(stretch, isMonthFirst) {
+    const { year, n1, n2, start, end, n1Cut, n2Cut } = stretch;
+    return { kind: 'date', ...DR_DATES.knownDate(year, isMonthFirst ? n1 : n2, true, start, end, isMonthFirst ? n2Cut : n1Cut) };
+  }
 
-// Apply patches to a text, last patch first, so the positions of the earlier
-// patches stay valid. The extension writes to the page through the patch
-// writer instead, one text piece at a time.
-function applyPatches(text, patches) {
-  return patches
-    .slice()
-    .sort((a, b) => b.index - a.index)
-    .reduce((out, p) => out.slice(0, p.index) + p.newNum + out.slice(p.index + p.numStr.length), text);
-}
+  function datasetMaxMagnitude(classifiedCells) {
+    const allNums = classifiedCells.flatMap(({ classification }) => classification.stretches
+      .filter((stretch) => stretch.kind === 'number').map((stretch) => stretch.num));
+    return DR_ROUNDING.findMaxMagnitude([allNums]);
+  }
+
+  // One stretch's new text: a number rounds against the max magnitude, and a
+  // date or a time to its granularity. null for a time the step cannot round.
+  // For a date stretch that covers an ISO date-time's separator, the new text
+  // ends in a space in the separator's place.
+  function roundStretch(text, stretch, stretchText, maxMag, settings) {
+    if (stretch.kind === 'date' && stretch.separator) {
+      return DR_DATES.roundDate(text, { ...stretch, end: stretch.separator.start }, settings.dateGranularity) + ' ';
+    }
+    if (stretch.kind === 'date') return DR_DATES.roundDate(text, stretch, settings.dateGranularity);
+    if (stretch.kind === 'time') return DR_DATES.roundTime(stretch, settings.timeGranularity);
+    const { offsetTop, offsetOther, numTop } = settings;
+    return DR_WRITE_BACK.formatNumber(
+      DR_ROUNDING.roundValueSetAware(stretch.num, maxMag, offsetTop, offsetOther, numTop), stretchText,
+      stretch.takesPadding);
+  }
+
+  // One cell's patches, positioned in the classified text: one patch per
+  // stretch whose new text differs from the stretch's text, so a cell with no
+  // stretch takes none. A number whose value stays but whose display simplifies
+  // (e.g. "35.0" to "35") still takes a patch, because its new text differs.
+  function classifiedCellPatches(classifiedCell, maxMag, settings) {
+    const { text, classification } = classifiedCell;
+    return classification.stretches.flatMap((stretch) => {
+      const stretchText = text.slice(stretch.start, stretch.end);
+      const newText = roundStretch(text, stretch, stretchText, maxMag, settings);
+      return newText === null || newText === stretchText
+        ? [] : [{ index: stretch.start, numStr: stretchText, newNum: newText }];
+    });
+  }
+
+  /**
+   * The table step (see the file header). settings holds the resolved
+   * offsetTop, offsetOther, and numTop, the dateGranularity and
+   * timeGranularity, and, for tab-separated text, an optional tabWidth. When
+   * passedMaxMag is neither null nor undefined, the step rounds against it and
+   * computes none: the extension passes the table's frozen max magnitude, and
+   * Sheets the max magnitude over the dataset, number cells included.
+   *
+   * @returns {{maxMag: number|null,
+   *            patchedCells: Array<{classifiedCell: object, patches: object[]}>}}
+   *   One patched cell per classified cell, in input order: the classified
+   *   cell after the column post-pass, and its patches in the classified text.
+   */
+  function tablePatches(classifiedCells, settings, passedMaxMag) {
+    const resolved = resolveAmbiguousDates(classifiedCells);
+    const maxMag = passedMaxMag ?? datasetMaxMagnitude(resolved);
+    const patchedCells = resolved.map((classifiedCell) =>
+      ({ classifiedCell, patches: classifiedCellPatches(classifiedCell, maxMag, settings) }));
+    return { maxMag, patchedCells: DR_DELIMITED.fitDelimitedPatches(patchedCells, settings) };
+  }
+
+  // Apply patches to a text, last patch first, so the positions of the earlier
+  // patches stay valid. The extension writes to the page through the patch
+  // writer instead, one text piece at a time.
+  function applyPatches(text, patches) {
+    return patches
+      .slice()
+      .sort((a, b) => b.index - a.index)
+      .reduce((out, p) => out.slice(0, p.index) + p.newNum + out.slice(p.index + p.numStr.length), text);
+  }
+
+  return {
+    isAmbiguousDateClassification,
+    resolveAmbiguousDates,
+    datasetMaxMagnitude,
+    tablePatches,
+    applyPatches,
+
+    // Only the tests read this name.
+    pickDateFormatHint,
+  };
+})();
 
 // ---- chrome-extension/core/delimited.js ----
 
@@ -2093,163 +2116,172 @@ function applyPatches(text, patches) {
  * row, so a caller can try any text.
  */
 
-/**
- * Returns { delimiter, rows }, where each row lists its fields as
- * { start, end, isQuoted }: positions in the text, with a quoted field's outer
- * quotes, and any spaces before them, left out. Returns null unless every row
- * holds the same count of fields, two or more. With no delimiter, a text that
- * tabs divide into even rows reads as tab-separated, and any other text as
- * comma-separated.
- */
-function readDelimitedText(text, delimiter) {
-  if (delimiter === undefined) {
-    return readDelimitedText(text, '\t') || readDelimitedText(text, ',');
-  }
-  const span = spanWithoutBlankLines(text, delimiter);
-  const rows = [];
-  let row = [];
-  let position = span.start;
-  for (;;) {
-    const field = readField(text, position, delimiter);
-    row.push(field);
-    position = field.isQuoted ? field.end + 1 : field.end;
-    if (text[position] === delimiter) {
-      position++;
-      continue;
+const DR_DELIMITED = (() => {
+  'use strict';
+
+  /**
+   * Returns { delimiter, rows }, where each row lists its fields as
+   * { start, end, isQuoted }: positions in the text, with a quoted field's outer
+   * quotes, and any spaces before them, left out. Returns null unless every row
+   * holds the same count of fields, two or more. With no delimiter, a text that
+   * tabs divide into even rows reads as tab-separated, and any other text as
+   * comma-separated.
+   */
+  function readDelimitedText(text, delimiter) {
+    if (delimiter === undefined) {
+      return readDelimitedText(text, '\t') || readDelimitedText(text, ',');
     }
-    if (row.length < 2 || (rows.length > 0 && row.length !== rows[0].length)) return null;
-    rows.push(row);
-    if (position >= span.end) return { delimiter, rows };
-    position += text[position] === '\r' ? 2 : 1;
-    row = [];
-  }
-}
-
-// Blank lines before the first row and after the last hold no row. A line of
-// tabs alone is blank in comma-separated text; in tab-separated text it is a
-// row of empty fields.
-function spanWithoutBlankLines(text, delimiter) {
-  const blank = delimiter === '\t' ? ' \r\n' : ' \t\r\n';
-  let start = 0;
-  let end = text.length;
-  for (let i = 0; i < text.length && blank.includes(text[i]); i++) {
-    if (text[i] === '\n') start = i + 1;
-  }
-  for (let i = text.length - 1; i >= 0 && blank.includes(text[i]); i--) {
-    if (text[i] === '\n') end = text[i - 1] === '\r' ? i - 1 : i;
-  }
-  return { start, end };
-}
-
-// Spaces before an opening quote are left out in comma-separated text alone:
-// fitTsvField counts a field's columns from its text and outer quotes, so a
-// space left out would move the next column.
-function readField(text, start, delimiter) {
-  let open = start;
-  while (delimiter === ',' && text[open] === ' ') open++;
-  if (text[open] === '"') {
-    const close = closingQuote(text, open, delimiter);
-    if (close !== -1) return { start: open + 1, end: close, isQuoted: true };
-  }
-  let end = start;
-  while (!isFieldEnd(text, end, delimiter)) end++;
-  return { start, end, isQuoted: false };
-}
-
-// The first quote after `open` that is not part of a doubled quote closes the
-// field, when the field ends there. Otherwise -1: the opening quote is a plain
-// character.
-function closingQuote(text, open, delimiter) {
-  for (let i = open + 1; i < text.length; i++) {
-    if (text[i] !== '"') continue;
-    if (text[i + 1] !== '"') return isFieldEnd(text, i + 1, delimiter) ? i : -1;
-    i++;
-  }
-  return -1;
-}
-
-function isFieldEnd(text, position, delimiter) {
-  return position >= text.length || text[position] === delimiter || text[position] === '\n'
-    || (text[position] === '\r' && text[position + 1] === '\n');
-}
-
-/**
- * The table step's patched cells, with each patch fitted to its text's
- * delimiter. A cell that is not from delimited text passes through unchanged.
- * The header of table.js holds the order a delimited text's cells arrive in.
- */
-function fitDelimitedPatches(patchedCells, settings) {
-  const tabWidth = settings.tabWidth || 8;
-  let column = 0;
-  return patchedCells.map((patchedCell, i) => {
-    const { delimited, rowIndex } = patchedCell.classifiedCell;
-    if (!delimited) return patchedCell;
-    // In CSV the group mark is the delimiter, so it would split an unquoted field.
-    if (delimited.delimiter === ',') return delimited.isQuoted ? patchedCell : withoutNumberGroupMarks(patchedCell);
-    const next = patchedCells[i + 1];
-    if (!next || next.classifiedCell.rowIndex !== rowIndex) {
-      // No column follows a row's last field, so its patches need no fitting.
-      column = 0;
-      return patchedCell;
+    const span = spanWithoutBlankLines(text, delimiter);
+    const rows = [];
+    let row = [];
+    let position = span.start;
+    for (;;) {
+      const field = readField(text, position, delimiter);
+      row.push(field);
+      position = field.isQuoted ? field.end + 1 : field.end;
+      if (text[position] === delimiter) {
+        position++;
+        continue;
+      }
+      if (row.length < 2 || (rows.length > 0 && row.length !== rows[0].length)) return null;
+      rows.push(row);
+      if (position >= span.end) return { delimiter, rows };
+      position += text[position] === '\r' ? 2 : 1;
+      row = [];
     }
-    const fitted = fitTsvField(patchedCell, column, tabWidth);
-    column = fitted.nextFieldColumn;
-    return fitted.patchedCell;
-  });
-}
-
-function withoutNumberGroupMarks({ classifiedCell, patches }) {
-  const numberStarts = new Set(classifiedCell.classification.stretches
-    .filter((stretch) => stretch.kind === 'number')
-    .map((stretch) => stretch.start));
-  return { classifiedCell, patches: patches.flatMap((patch) => {
-    if (!numberStarts.has(patch.index)) return [patch];
-    const newNum = DR_READER.withoutGroupMarks(patch.newNum);
-    return newNum === patch.numStr ? [] : [{ ...patch, newNum }];
-  }) };
-}
-
-// A field drops its numbers' group marks when they would move the next column.
-// A shorter field gains spaces to keep its original length, unless that length
-// would move the next column, and then any more spaces the next column needs to
-// start where it did.
-function fitTsvField(patchedCell, column, tabWidth) {
-  const { classifiedCell, patches } = patchedCell;
-  const { text, delimited } = classifiedCell;
-  const quote = delimited.isQuoted ? '"' : '';
-  const endColumn = (fieldText) => advanceColumns(column, quote + fieldText + quote, tabWidth);
-  const nextFieldColumn = (fieldText) => nextTabStop(endColumn(fieldText), tabWidth);
-  const originalNextFieldColumn = nextFieldColumn(text);
-  if (patches.length === 0) return { patchedCell, nextFieldColumn: originalNextFieldColumn };
-
-  let fitted = patches;
-  let written = applyPatches(text, fitted);
-  if (nextFieldColumn(written) > originalNextFieldColumn) {
-    fitted = withoutNumberGroupMarks(patchedCell).patches;
-    written = applyPatches(text, fitted);
   }
-  let spaces = ' '.repeat(Math.max(0, text.length - written.length));
-  if (nextFieldColumn(written + spaces) > originalNextFieldColumn) spaces = '';
-  // The tab after the field reaches originalNextFieldColumn once the field ends
-  // within one tab width of it.
-  spaces += ' '.repeat(Math.max(0, originalNextFieldColumn - tabWidth - endColumn(written + spaces)));
-  if (spaces) fitted = fitted.concat({ index: text.length, numStr: '', newNum: spaces });
-  return { patchedCell: { classifiedCell, patches: fitted }, nextFieldColumn: nextFieldColumn(written + spaces) };
-}
 
-function advanceColumns(column, text, tabWidth) {
-  let at = column;
-  for (const character of text) {
-    if (character === '\t') at = nextTabStop(at, tabWidth);
-    else if (character === '\n') at = 0;
-    else at++;
+  // Blank lines before the first row and after the last hold no row. A line of
+  // tabs alone is blank in comma-separated text; in tab-separated text it is a
+  // row of empty fields.
+  function spanWithoutBlankLines(text, delimiter) {
+    const blank = delimiter === '\t' ? ' \r\n' : ' \t\r\n';
+    let start = 0;
+    let end = text.length;
+    for (let i = 0; i < text.length && blank.includes(text[i]); i++) {
+      if (text[i] === '\n') start = i + 1;
+    }
+    for (let i = text.length - 1; i >= 0 && blank.includes(text[i]); i--) {
+      if (text[i] === '\n') end = text[i - 1] === '\r' ? i - 1 : i;
+    }
+    return { start, end };
   }
-  return at;
-}
 
-function nextTabStop(column, tabWidth) {
-  return (Math.floor(column / tabWidth) + 1) * tabWidth;
-}
+  // Spaces before an opening quote are left out in comma-separated text alone:
+  // fitTsvField counts a field's columns from its text and outer quotes, so a
+  // space left out would move the next column.
+  function readField(text, start, delimiter) {
+    let open = start;
+    while (delimiter === ',' && text[open] === ' ') open++;
+    if (text[open] === '"') {
+      const close = closingQuote(text, open, delimiter);
+      if (close !== -1) return { start: open + 1, end: close, isQuoted: true };
+    }
+    let end = start;
+    while (!isFieldEnd(text, end, delimiter)) end++;
+    return { start, end, isQuoted: false };
+  }
+
+  // The first quote after `open` that is not part of a doubled quote closes the
+  // field, when the field ends there. Otherwise -1: the opening quote is a plain
+  // character.
+  function closingQuote(text, open, delimiter) {
+    for (let i = open + 1; i < text.length; i++) {
+      if (text[i] !== '"') continue;
+      if (text[i + 1] !== '"') return isFieldEnd(text, i + 1, delimiter) ? i : -1;
+      i++;
+    }
+    return -1;
+  }
+
+  function isFieldEnd(text, position, delimiter) {
+    return position >= text.length || text[position] === delimiter || text[position] === '\n'
+      || (text[position] === '\r' && text[position + 1] === '\n');
+  }
+
+  /**
+   * The table step's patched cells, with each patch fitted to its text's
+   * delimiter. A cell that is not from delimited text passes through unchanged.
+   * The header of table.js holds the order a delimited text's cells arrive in.
+   */
+  function fitDelimitedPatches(patchedCells, settings) {
+    const tabWidth = settings.tabWidth || 8;
+    let column = 0;
+    return patchedCells.map((patchedCell, i) => {
+      const { delimited, rowIndex } = patchedCell.classifiedCell;
+      if (!delimited) return patchedCell;
+      // In CSV the group mark is the delimiter, so it would split an unquoted field.
+      if (delimited.delimiter === ',') return delimited.isQuoted ? patchedCell : withoutNumberGroupMarks(patchedCell);
+      const next = patchedCells[i + 1];
+      if (!next || next.classifiedCell.rowIndex !== rowIndex) {
+        // No column follows a row's last field, so its patches need no fitting.
+        column = 0;
+        return patchedCell;
+      }
+      const fitted = fitTsvField(patchedCell, column, tabWidth);
+      column = fitted.nextFieldColumn;
+      return fitted.patchedCell;
+    });
+  }
+
+  function withoutNumberGroupMarks({ classifiedCell, patches }) {
+    const numberStarts = new Set(classifiedCell.classification.stretches
+      .filter((stretch) => stretch.kind === 'number')
+      .map((stretch) => stretch.start));
+    return { classifiedCell, patches: patches.flatMap((patch) => {
+      if (!numberStarts.has(patch.index)) return [patch];
+      const newNum = DR_READER.withoutGroupMarks(patch.newNum);
+      return newNum === patch.numStr ? [] : [{ ...patch, newNum }];
+    }) };
+  }
+
+  // A field drops its numbers' group marks when they would move the next column.
+  // A shorter field gains spaces to keep its original length, unless that length
+  // would move the next column, and then any more spaces the next column needs to
+  // start where it did.
+  function fitTsvField(patchedCell, column, tabWidth) {
+    const { classifiedCell, patches } = patchedCell;
+    const { text, delimited } = classifiedCell;
+    const quote = delimited.isQuoted ? '"' : '';
+    const endColumn = (fieldText) => advanceColumns(column, quote + fieldText + quote, tabWidth);
+    const nextFieldColumn = (fieldText) => nextTabStop(endColumn(fieldText), tabWidth);
+    const originalNextFieldColumn = nextFieldColumn(text);
+    if (patches.length === 0) return { patchedCell, nextFieldColumn: originalNextFieldColumn };
+
+    let fitted = patches;
+    let written = DR_TABLE_STEP.applyPatches(text, fitted);
+    if (nextFieldColumn(written) > originalNextFieldColumn) {
+      fitted = withoutNumberGroupMarks(patchedCell).patches;
+      written = DR_TABLE_STEP.applyPatches(text, fitted);
+    }
+    let spaces = ' '.repeat(Math.max(0, text.length - written.length));
+    if (nextFieldColumn(written + spaces) > originalNextFieldColumn) spaces = '';
+    // The tab after the field reaches originalNextFieldColumn once the field ends
+    // within one tab width of it.
+    spaces += ' '.repeat(Math.max(0, originalNextFieldColumn - tabWidth - endColumn(written + spaces)));
+    if (spaces) fitted = fitted.concat({ index: text.length, numStr: '', newNum: spaces });
+    return { patchedCell: { classifiedCell, patches: fitted }, nextFieldColumn: nextFieldColumn(written + spaces) };
+  }
+
+  function advanceColumns(column, text, tabWidth) {
+    let at = column;
+    for (const character of text) {
+      if (character === '\t') at = nextTabStop(at, tabWidth);
+      else if (character === '\n') at = 0;
+      else at++;
+    }
+    return at;
+  }
+
+  function nextTabStop(column, tabWidth) {
+    return (Math.floor(column / tabWidth) + 1) * tabWidth;
+  }
+
+  return {
+    readDelimitedText,
+    fitDelimitedPatches,
+  };
+})();
 
 // ---- js/src/entry.js ----
 
@@ -2258,27 +2290,139 @@ function nextTabStop(column, tabWidth) {
 // scripts/build-sheets.js joins it after the shared library files it lists,
 // which declare every other name here.
 
-const DEFAULT_OFFSET_TOP = -0.5;
-const DEFAULT_NUM_TOP = 1;
+const DR_SHEETS_ENTRY = (() => {
+  'use strict';
 
-// The result kind: what a text cell returns when it holds one number, as a
-// pure cell ("$1,011", "12.5%") or a bracketed number ("(1,234)") does.
-//   'text'   returns the write-back's text, "$1,000": the typed sign stays.
-//   'number' returns the rounded value, 1000: the typed sign goes.
-// A cell with words or a unit number returns text under both values.
-const RESULT_KIND = 'text';
+  const DEFAULT_OFFSET_TOP = -0.5;
+  const DEFAULT_NUM_TOP = 1;
 
-// The classification ladder's options, fixed: no formula parameter changes
-// them. Dates and times stay as written, so the table step never receives a
-// date or a time stretch.
-const SHEETS_LADDER_OPTIONS = Object.freeze({
-  simplifyFirstRow: true,
-  simplifyFirstColumn: true,
-  simplifyMixedCurrency: true,
-  simplifyMixedPercent: true,
-  simplifyDates: false,
-  simplifyTimes: false,
-});
+  // The result kind: what a text cell returns when it holds one number, as a
+  // pure cell ("$1,011", "12.5%") or a bracketed number ("(1,234)") does.
+  //   'text'   returns the write-back's text, "$1,000": the typed sign stays.
+  //   'number' returns the rounded value, 1000: the typed sign goes.
+  // A cell with words or a unit number returns text under both values.
+  const RESULT_KIND = 'text';
+
+  // The classification ladder's options, fixed: no formula parameter changes
+  // them. Dates and times stay as written, so the table step never receives a
+  // date or a time stretch.
+  const SHEETS_LADDER_OPTIONS = Object.freeze({
+    simplifyFirstRow: true,
+    simplifyFirstColumn: true,
+    simplifyMixedCurrency: true,
+    simplifyMixedPercent: true,
+    simplifyDates: false,
+    simplifyTimes: false,
+  });
+
+  function orDefault(value, fallback) {
+    return value === undefined || value === "" ? fallback : value;
+  }
+
+  // Single mode: rounds one value as a one-cell dataset, so both return the same
+  // result at the same offset.
+  function singleMode(value, offset) {
+    offset = readOffset(offset, DEFAULT_OFFSET_TOP, "offset");
+    const settings = { offsetTop: offset, offsetOther: offset, numTop: DEFAULT_NUM_TOP };
+    return roundValues([[value]], settings)[0][0];
+  }
+
+  function datasetMode(dataset, offset_top, offset_other, num_top) {
+    offset_top = readOffset(offset_top, DEFAULT_OFFSET_TOP, "offset_top");
+    offset_other = readOffset(offset_other, offset_top, "offset_other");
+    num_top = readNumTop(num_top);
+
+    if (!Array.isArray(dataset[0])) {
+      dataset = [dataset];
+    }
+    return roundValues(dataset, { offsetTop: offset_top, offsetOther: offset_other, numTop: num_top });
+  }
+
+  /**
+   * The Sheets input step: sort each value by its type, round the dataset,
+   * and return each cell as a value Sheets writes.
+   *   number      a finite one rounds and returns a number; one that is not
+   *               finite returns unchanged
+   *   text        the classification ladder reads it, the table step rounds
+   *               it, and textResult picks what returns
+   *   "" or null  returns ""
+   *   anything else (a date, a boolean) returns unchanged
+   */
+  function roundValues(dataset, settings) {
+    const textCells = [];
+    dataset.forEach((row, rowIndex) => row.forEach((value, columnIndex) => {
+      if (typeof value === "string" && value !== "") {
+        const cell = { text: value, rowIndex, columnIndex };
+        textCells.push({ ...cell, classification: DR_LADDER.classifyCell(cell, SHEETS_LADDER_OPTIONS) });
+      }
+    }));
+    const numberCells = dataset.flat().filter(Number.isFinite)
+      .map((num) => ({ classification: { stretches: [{ kind: "number", num }] } }));
+    const maxMag = DR_TABLE_STEP.datasetMaxMagnitude(numberCells.concat(textCells));
+    const roundNumber = (num) => DR_ROUNDING.roundValueSetAware(num, maxMag,
+      settings.offsetTop, settings.offsetOther, settings.numTop);
+
+    const results = dataset.map((row) => row.map((value) => {
+      if (Number.isFinite(value)) return roundNumber(value);
+      return value === null ? "" : value;
+    }));
+    const { patchedCells } = DR_TABLE_STEP.tablePatches(textCells, settings, maxMag);
+    for (const { classifiedCell, patches } of patchedCells) {
+      results[classifiedCell.rowIndex][classifiedCell.columnIndex] = textResult(classifiedCell, patches, roundNumber);
+    }
+    return results;
+  }
+
+  // toNumber reads no number in a cell with words or a unit number. The number
+  // stretch check keeps a cell the classification ladder leaves as written, such
+  // as the bare year "2020" or the identifier "0012345678", though toNumber reads
+  // a number in it.
+  function textResult(classifiedCell, patches, roundNumber) {
+    if (RESULT_KIND === "number" && classifiedCell.classification.stretches.some((stretch) => stretch.kind === "number")) {
+      const bracketed = DR_NUMBERS_IN_TEXT.matchBracketedNumber(classifiedCell.text);
+      const num = bracketed ? bracketed.num : DR_READER.toNumber(classifiedCell.text);
+      if (num !== null) return roundNumber(num);
+    }
+    return DR_TABLE_STEP.applyPatches(classifiedCell.text, patches);
+  }
+
+  // A parameter from a cell formatted as plain text arrives as text. A parameter
+  // in a one-cell array counts as the value in the cell.
+  function readParameterNumber(value, fallback, paramName) {
+    const cells = [value].flat(2);
+    const number = DR_READER.toNumber(orDefault(cells.length === 1 ? cells[0] : value, fallback));
+    if (number === null) {
+      throw new Error(paramName + ' must be a number, got "' + value + '"');
+    }
+    return number;
+  }
+
+  function readOffset(value, fallback, paramName) {
+    const offset = readParameterNumber(value, fallback, paramName);
+    if (offset < -DR_SETTINGS.OFFSET_LIMIT || offset > DR_SETTINGS.OFFSET_LIMIT) {
+      throw new Error(paramName + " must be between -" + DR_SETTINGS.OFFSET_LIMIT
+        + " and " + DR_SETTINGS.OFFSET_LIMIT + ", got " + offset);
+    }
+    return offset;
+  }
+
+  // num_top counts orders of magnitude, so it takes a whole number of 1 or more.
+  function readNumTop(value) {
+    const numTop = readParameterNumber(value, DEFAULT_NUM_TOP, "num_top");
+    if (!Number.isInteger(numTop) || numTop < 1) {
+      throw new Error("num_top must be a whole number of 1 or more, got " + numTop);
+    }
+    return numTop;
+  }
+
+  return {
+    singleMode,
+    datasetMode,
+
+    // Only the tests read this name.
+    RESULT_KIND,
+  };
+})();
 
 /**
  * Dynamic rounding against each number's order of magnitude.
@@ -2296,106 +2440,6 @@ const SHEETS_LADDER_OPTIONS = Object.freeze({
  */
 function ROUND_DYNAMIC(values, offset_top, offset_other, num_top) {
   return Array.isArray(values)
-    ? datasetMode(values, offset_top, offset_other, num_top)
-    : singleMode(values, offset_top);
-}
-
-function orDefault(value, fallback) {
-  return value === undefined || value === "" ? fallback : value;
-}
-
-// Single mode: rounds one value as a one-cell dataset, so both return the same
-// result at the same offset.
-function singleMode(value, offset) {
-  offset = readOffset(offset, DEFAULT_OFFSET_TOP, "offset");
-  const settings = { offsetTop: offset, offsetOther: offset, numTop: DEFAULT_NUM_TOP };
-  return roundValues([[value]], settings)[0][0];
-}
-
-function datasetMode(dataset, offset_top, offset_other, num_top) {
-  offset_top = readOffset(offset_top, DEFAULT_OFFSET_TOP, "offset_top");
-  offset_other = readOffset(offset_other, offset_top, "offset_other");
-  num_top = readNumTop(num_top);
-
-  if (!Array.isArray(dataset[0])) {
-    dataset = [dataset];
-  }
-  return roundValues(dataset, { offsetTop: offset_top, offsetOther: offset_other, numTop: num_top });
-}
-
-/**
- * The Sheets input step: sort each value by its type, round the dataset,
- * and return each cell as a value Sheets writes.
- *   number      a finite one rounds and returns a number; one that is not
- *               finite returns unchanged
- *   text        the classification ladder reads it, the table step rounds
- *               it, and textResult picks what returns
- *   "" or null  returns ""
- *   anything else (a date, a boolean) returns unchanged
- */
-function roundValues(dataset, settings) {
-  const textCells = [];
-  dataset.forEach((row, rowIndex) => row.forEach((value, columnIndex) => {
-    if (typeof value === "string" && value !== "") {
-      const cell = { text: value, rowIndex, columnIndex };
-      textCells.push({ ...cell, classification: classifyCell(cell, SHEETS_LADDER_OPTIONS) });
-    }
-  }));
-  const numberCells = dataset.flat().filter(Number.isFinite)
-    .map((num) => ({ classification: { stretches: [{ kind: "number", num }] } }));
-  const maxMag = datasetMaxMagnitude(numberCells.concat(textCells));
-  const roundNumber = (num) => DR_ROUNDING.roundValueSetAware(num, maxMag,
-    settings.offsetTop, settings.offsetOther, settings.numTop);
-
-  const results = dataset.map((row) => row.map((value) => {
-    if (Number.isFinite(value)) return roundNumber(value);
-    return value === null ? "" : value;
-  }));
-  const { patchedCells } = tablePatches(textCells, settings, maxMag);
-  for (const { classifiedCell, patches } of patchedCells) {
-    results[classifiedCell.rowIndex][classifiedCell.columnIndex] = textResult(classifiedCell, patches, roundNumber);
-  }
-  return results;
-}
-
-// toNumber reads no number in a cell with words or a unit number. The number
-// stretch check keeps a cell the classification ladder leaves as written, such
-// as the bare year "2020" or the identifier "0012345678", though toNumber reads
-// a number in it.
-function textResult(classifiedCell, patches, roundNumber) {
-  if (RESULT_KIND === "number" && classifiedCell.classification.stretches.some((stretch) => stretch.kind === "number")) {
-    const bracketed = DR_NUMBERS_IN_TEXT.matchBracketedNumber(classifiedCell.text);
-    const num = bracketed ? bracketed.num : DR_READER.toNumber(classifiedCell.text);
-    if (num !== null) return roundNumber(num);
-  }
-  return applyPatches(classifiedCell.text, patches);
-}
-
-// A parameter from a cell formatted as plain text arrives as text. A parameter
-// in a one-cell array counts as the value in the cell.
-function readParameterNumber(value, fallback, paramName) {
-  const cells = [value].flat(2);
-  const number = DR_READER.toNumber(orDefault(cells.length === 1 ? cells[0] : value, fallback));
-  if (number === null) {
-    throw new Error(paramName + ' must be a number, got "' + value + '"');
-  }
-  return number;
-}
-
-function readOffset(value, fallback, paramName) {
-  const offset = readParameterNumber(value, fallback, paramName);
-  if (offset < -DR_SETTINGS.OFFSET_LIMIT || offset > DR_SETTINGS.OFFSET_LIMIT) {
-    throw new Error(paramName + " must be between -" + DR_SETTINGS.OFFSET_LIMIT
-      + " and " + DR_SETTINGS.OFFSET_LIMIT + ", got " + offset);
-  }
-  return offset;
-}
-
-// num_top counts orders of magnitude, so it takes a whole number of 1 or more.
-function readNumTop(value) {
-  const numTop = readParameterNumber(value, DEFAULT_NUM_TOP, "num_top");
-  if (!Number.isInteger(numTop) || numTop < 1) {
-    throw new Error("num_top must be a whole number of 1 or more, got " + numTop);
-  }
-  return numTop;
+    ? DR_SHEETS_ENTRY.datasetMode(values, offset_top, offset_other, num_top)
+    : DR_SHEETS_ENTRY.singleMode(values, offset_top);
 }

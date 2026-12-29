@@ -362,11 +362,11 @@ function holdsRoundableCell(rows) {
       if (cellsRead >= DR_DETECTION_SETTINGS.dataTestCellBudget) break walk;
       cellsRead++;
       const { classification, columnIndex } = classifyTableCell(cellObj, i, DETECTION_OPTIONS, null);
-      if (isAmbiguousDateClassification(classification)) ambiguousCells.push({ classification, columnIndex });
+      if (DR_TABLE_STEP.isAmbiguousDateClassification(classification)) ambiguousCells.push({ classification, columnIndex });
       else if (classification.stretches.length > 0) return true;
     }
   }
-  return resolveAmbiguousDates(ambiguousCells).some((classifiedCell) => classifiedCell.classification.stretches.length > 0);
+  return DR_TABLE_STEP.resolveAmbiguousDates(ambiguousCells).some((classifiedCell) => classifiedCell.classification.stretches.length > 0);
 }
 
 function widestRowLength(cellRows) {
