@@ -462,7 +462,7 @@
 (function dateTimeSwitches_keysReachEveryReader() {
   // The simplifyDates/simplifyTimes option reads (and every other
   // classification-ladder rule) live in core/ladder.js; content.js
-  // only calls classifyCell.
+  // only passes the options to classifyTableCell, which calls classifyCell.
   const ladderSrc = sourceByName('core/ladder.js');
   if (constantsCode === null || ladderSrc === null) {
     eq('date and time switches: source files present in manifest', false, true);
@@ -471,8 +471,7 @@
   const sidebarSrc  = fs.readFileSync(path.join(__dirname, 'sidebar.js'), 'utf8');
 
   // simplifyDates and simplifyTimes must appear in each file.
-  // content.js references them only transitively (via opts passed to
-  // classifyCell) — the ladder is the actual point of use.
+  // content.js names neither one — the ladder is the actual point of use.
   eq('date and time switches: core/ladder.js references simplifyDates',
     /\bsimplifyDates\b/.test(ladderSrc), true);
   eq('date and time switches: core/ladder.js references simplifyTimes',
