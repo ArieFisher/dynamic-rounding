@@ -220,11 +220,15 @@ def _round_with_offset(value: float, offset: float) -> float:
     sign = -1 if value < 0 else 1
     absval = abs(value)
     current_mag = _magnitude_of(absval)
+    is_integer_offset = float(offset).is_integer()
 
-    int_offset = math.trunc(offset)
-    fraction = abs(offset - int_offset)
-    target_mag = current_mag + math.ceil(offset)
-    step = (fraction or 1) * 10 ** target_mag
+    if is_integer_offset:
+        target_mag = current_mag + int(offset)
+        step = 10 ** target_mag
+    else:
+        target_mag = current_mag + math.ceil(offset)
+        fraction = abs(offset - math.trunc(offset))
+        step = fraction * (10 ** target_mag)
 
     raw = _round_half_up(absval / step + EPSILON) * step
     # The order of magnitude floor: docs/design.md "A result never falls below
@@ -236,8 +240,10 @@ def _round_with_offset(value: float, offset: float) -> float:
     # The integer offset floor: docs/design.md "At a fractional offset above 1
     # in size, the result is never smaller than the result at the integer
     # offset nearer zero".
-    if fraction and abs(int_offset) >= INTEGER_OFFSET_FLOOR_THRESHOLD:
-        result = max(result, _round_with_offset(absval, int_offset))
+    if not is_integer_offset:
+        int_offset = math.trunc(offset)
+        if abs(int_offset) >= INTEGER_OFFSET_FLOOR_THRESHOLD:
+            result = max(result, _round_with_offset(absval, int_offset))
 
     if result >= 10:
         result = _round_half_up(result)
