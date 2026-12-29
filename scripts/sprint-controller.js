@@ -67,7 +67,9 @@
  *                   that place or the agent in the task file
  *   agent table     AGENT_TABLE: for each agent and kind of work, the LLM,
  *                   provider, and effort of its sessions; the session
- *                   workflow and the dashboard both read it
+ *                   workflow and the dashboard both read it. A sprint's plan
+ *                   can replace an effort; the header comment of
+ *                   scripts/sprint-plan.js holds the key
  *
  * A halt adds the sprint-halt label to the sprint dashboard and posts its
  * cause as a comment there, since GitHub's notification documentation lists
@@ -157,10 +159,10 @@
  *     to its sprint.md before a retrospective session starts, from OUT, the
  *     session's output folder after --retro-context and the download of
  *     each run's saved output folder into runs/<id>/. Needs no GH_TOKEN.
- *   sprint-controller.js --agent-table MODE AGENT
- *     Prints the LLM, provider, and effort the agent table holds for a
- *     session in MODE on AGENT, and the turn cap, one NAME=value line each,
- *     for the session workflow. Needs no GH_TOKEN.
+ *   sprint-controller.js --agent-table MODE AGENT SLUG
+ *     Prints the LLM, provider, and effort of a session of sprint SLUG in
+ *     MODE on AGENT, and the turn cap, one NAME=value line each, for the
+ *     session workflow. Needs no GH_TOKEN.
  * Exits 0 on success, 1 when the one-active-sprint check fails, and 2 when
  * it cannot run.
  * Node standard library only.
@@ -180,8 +182,9 @@ const MODES = ['run', 'retry', 'conflict', 'replan', 'retro'];
 
 // The agent table: one row per agent and kind of work, planning for a replan
 // and a retrospective session, and coding for every other mode. The session
-// workflow reads a session's LLM, provider, and effort from its row, and the
-// sprint dashboard's caption shows each row. llm is the name the agent's
+// workflow reads a session's LLM, provider, and effort from its row, unless
+// the sprint's plan holds the effort, and the sprint dashboard's caption shows
+// each row. llm is the name the agent's
 // command takes; for opencode, opencode.json defines it under the provider.
 // providerName is the provider's own spelling of its name, which the
 // benchmark report shows.
@@ -198,7 +201,10 @@ const AGENT_TABLE = [
 const AGENTS = [...new Set(AGENT_TABLE.map((row) => row.agent))];
 const workOf = (mode) => (['replan', 'retro'].includes(mode) ? 'planning' : 'coding');
 const agentRow = (work, agent) => AGENT_TABLE.find((row) => row.agent === agent && row.work === work);
-const rowIndex = (mode, agent) => AGENT_TABLE.indexOf(agentRow(workOf(mode), agent));
+const sessionRow = (mode, agent) => agentRow(workOf(mode), agent);
+// The effort a row's sessions run at in a sprint. claudeEffort is the sprint's
+// claude_effort, undefined when its plan holds none.
+const effortOf = (row, claudeEffort) => (claudeEffort && row === agentRow('coding', 'claude') ? claudeEffort : row.effort);
 
 // The turn cap of every session leg. 120 turns: three opencode sessions on
 // one task each ran out at 80 turns, the last one step before its commit; 120
@@ -218,10 +224,10 @@ function agentOf(tasks, mode, taskId) {
   return agents[Math.max(0, ids.indexOf(taskId)) % agents.length];
 }
 
-function agentTableLines(mode, agent) {
-  const row = MODES.includes(mode) ? AGENT_TABLE[rowIndex(mode, agent)] : undefined;
+function agentTableLines(mode, agent, claudeEffort) {
+  const row = MODES.includes(mode) ? sessionRow(mode, agent) : undefined;
   if (!row) throw new plan.CannotRun(`the agent table holds no row for a session in ${mode} mode on ${agent}`);
-  return [`LLM=${row.llm}`, `PROVIDER=${row.provider}`, `EFFORT=${row.effort}`, `MAX_TURNS=${TURN_CAP}`];
+  return [`LLM=${row.llm}`, `PROVIDER=${row.provider}`, `EFFORT=${effortOf(row, claudeEffort)}`, `MAX_TURNS=${TURN_CAP}`];
 }
 
 // The guardrail table in `docs/sprint-plans/0929-autonomous-sprints.md` holds the
@@ -356,6 +362,9 @@ const count = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const MODEL_NAME = /^(?![Ww][Ww][Ww]\.)(?!.*:\/\/)[A-Za-z0-9._/:-]{1,100}$/;
 const MAX_MODELS = 5;
 const EFFORTS = ['none', 'low', 'medium', 'high', 'xhigh', 'max'];
+// The efforts a person can ask a session for: Claude Code takes no 'none'. The
+// comment on AGENT_TABLE holds the source.
+const SESSION_EFFORTS = EFFORTS.filter((e) => e !== 'none');
 const isModelName = (m) => typeof m === 'string' && MODEL_NAME.test(m);
 // The model names in session stats that MODEL_NAME admits.
 const reportedModels = (stats) => (stats && Array.isArray(stats.models) ? stats.models : []).filter(isModelName);
@@ -429,7 +438,7 @@ function alertLines(status, totals) {
   ];
 }
 
-function tasksTable(rows, totals, complete) {
+function tasksTable({ rows, totals, claudeEffort }, complete) {
   const total = { ...totals, task: '**Total**', result: `${totals.done} done`, ranOn: '' };
   const triesText = (r) => (r.tries === null ? '' : `${r.tries}${r.failed ? ` (${r.failed} failed)` : ''}`);
   const timeText = (r) => {
@@ -447,7 +456,7 @@ function tasksTable(rows, totals, complete) {
     'Agent time: the total length of the sessions\' workflow runs.',
     ...(complete ? [] : ['While a session runs, its row shows when the session started, and the Total counts the session up to the last update.']),
     '',
-    `${AGENT_TABLE.map((row) => `${row.name} runs \`${row.llm}\` at ${row.effort} effort for ${row.work === 'planning' ? 'replans and the retrospective session' : 'tasks'}`).join('; ')}.`,
+    `${AGENT_TABLE.map((row) => `${row.name} runs \`${row.llm}\` at ${effortOf(row, claudeEffort)} effort for ${row.work === 'planning' ? 'replans and the retrospective session' : 'tasks'}`).join('; ')}.`,
     '',
   ];
 }
@@ -470,7 +479,7 @@ function dashboardBody(repo, slug, tasks, view) {
     ...(complete ? [] : [`Last updated ${clockText(view.updated, { month: 'short', day: 'numeric', timeZoneName: 'short' })}`, '']),
     plan.dependencyGraph(tasks, DASHBOARD_FILLS, states, labels),
     '',
-    ...tasksTable(view.rows, view.totals, complete),
+    ...tasksTable(view, complete),
     ...(complete ? [] : [`Plan: [sprint.md](${planFolder(repo, slug)}/sprint.md)`, '']),
     ...(view.manualTests.length ? ['### Manual tests', '', ...view.manualTests, ''] : []),
   ].join('\n');
@@ -485,7 +494,7 @@ function dashboardBody(repo, slug, tasks, view) {
 function parseRunTitle(title, slug) {
   const match = /^sprint (\S+) (\S+) (\S+) v([1-9][0-9]*)(?: (\S+))?$/.exec(title);
   const agent = match && (match[5] || AGENTS[0]);
-  if (!match || match[1] !== slug || !MODES.includes(match[2]) || rowIndex(match[2], agent) < 0) return null;
+  if (!match || match[1] !== slug || !MODES.includes(match[2]) || !sessionRow(match[2], agent)) return null;
   return { mode: match[2], task: match[3], planVersion: Number(match[4]), agent };
 }
 
@@ -817,7 +826,7 @@ function dashboardView(s, caps, d, actions) {
     if (d.done.has(t.id)) return undefined;
     return dispatchOf(t) ? s.now : d.activeRun.get(t.id)?.started;
   };
-  const ranOn = (runs) => [...new Set(runs.map((r) => AGENT_TABLE[rowIndex(r.mode, r.agent)].name))].join(', ');
+  const ranOn = (runs) => [...new Set(runs.map((r) => sessionRow(r.mode, r.agent).name))].join(', ');
   const taskRows = s.tasks
     .map((t) => ({ t, runs: s.runs.filter((r) => r.task === t.id && r.mode !== 'replan').sort(byStart) }))
     .map(({ t, runs }) => ({ created: runs[0]?.created, task: `[${t.id}](${planFolder(s.repo, s.slug)}/tasks/${t.id}.md)`, result: nodes.get(t.id).text, tries: runs.length, failed: runs.filter((r) => outcomeOf(r) === 'published nothing').length, agentMs: runs.length ? agentMs(runs) : null, runningSince: runningSince(t), ranOn: ranOn(runs) }));
@@ -839,6 +848,7 @@ function dashboardView(s, caps, d, actions) {
     totals,
     nodes,
     rows,
+    claudeEffort: s.claudeEffort,
     manualTests: d.complete ? s.merged.filter((p) => d.readBranch(p.head)).flatMap((p) => manualTests(p.body).map((line) => `${line} (#${p.number})`)) : [],
   };
 }
@@ -1127,6 +1137,7 @@ async function readState(gh, slug, files, appSlug) {
     slug,
     planVersion: parsed.planVersion,
     tasks: parsed.tasks,
+    claudeEffort: parsed.claudeEffort,
     errors: parsed.errors,
     startSha,
     startTime,
@@ -1301,16 +1312,16 @@ async function checkNewSprint(gh, base, head) {
   return 1;
 }
 
-// Sprint slug's folder on HEAD and its parsed tasks.
-function sprintTasks(slug) {
-  const folder = plan.readSprintFolders('HEAD').find((f) => f.slug === slug);
-  if (!folder) throw new plan.CannotRun(`no sprint folder ${slug} on HEAD`);
-  return { folder, tasks: plan.parseSprint(folder.files, plan.prefixesAt('HEAD')).tasks };
+// The files of sprint slug's folder on HEAD, and its parsed plan.
+function readSprint(slug) {
+  const files = plan.readFolder('HEAD', slug);
+  if (!files?.has('sprint.md')) throw new plan.CannotRun(`no sprint folder ${slug} on HEAD`);
+  return { files, ...plan.parseSprint(files, plan.prefixesAt('HEAD')) };
 }
 
 async function main(argv) {
-  if (argv.length === 3 && argv[0] === '--agent-table') {
-    console.log(agentTableLines(argv[1], argv[2]).join('\n'));
+  if (argv.length === 4 && argv[0] === '--agent-table') {
+    console.log(agentTableLines(argv[1], argv[2], readSprint(argv[3]).claudeEffort).join('\n'));
     return 0;
   }
   if (argv.length === 2 && argv[0] === '--log-facts') {
@@ -1344,8 +1355,8 @@ async function main(argv) {
     return 0;
   }
   if (argv.length === 3 && argv[0] === '--retro-context') {
-    const { folder, tasks } = sprintTasks(argv[1]);
-    if (plan.holdsLog(folder.files.get('sprint.md'))) throw new plan.CannotRun(`the sprint.md of ${argv[1]} already holds a sprint log`);
+    const { files, tasks } = readSprint(argv[1]);
+    if (plan.holdsLog(files.get('sprint.md'))) throw new plan.CannotRun(`the sprint.md of ${argv[1]} already holds a sprint log`);
     const ids = new Set(tasks.map((t) => t.id));
     const context = await retroContext(gh, argv[1], startOf('HEAD', argv[1]).time, ids);
     for (const [file, value] of Object.entries(context)) fs.writeFileSync(path.join(argv[2], file), JSON.stringify(value, null, 2));
@@ -1354,7 +1365,7 @@ async function main(argv) {
   }
   if ((argv.length === 2 || argv.length === 3) && argv[0] === '--recent-tries') {
     const [slug, only] = argv.slice(1);
-    const versions = new Map(sprintTasks(slug).tasks.map((t) => [t.id, t.planVersion]));
+    const versions = new Map(readSprint(slug).tasks.map((t) => [t.id, t.planVersion]));
     const [issues, runs] = await Promise.all([only ? [] : listIssues(gh, LABELS.planChange, 'open'), sessionRuns(gh, slug, startOf('HEAD', slug).time)]);
     const named = only ? [only].filter((id) => versions.has(id)) : planChangeTasks(issues.map((i) => i.title), slug, versions);
     for (const id of named) {
@@ -1367,12 +1378,12 @@ async function main(argv) {
     if (line) console.log(line);
     return 0;
   }
-  throw new plan.CannotRun('usage: sprint-controller.js [--active [TIME] | --new-sprint BASE HEAD | --usage-limit SLUG OUT | --plan-change SLUG TASK SUMMARY BODY | --no-change SLUG TASK PLAN_VERSION MODE OUT | --session-line MODE OUT | --recent-tries SLUG [TASK] | --dashboard SLUG | --retro-context SLUG OUT | --log-facts OUT | --agent-table MODE AGENT]');
+  throw new plan.CannotRun('usage: sprint-controller.js [--active [TIME] | --new-sprint BASE HEAD | --usage-limit SLUG OUT | --plan-change SLUG TASK SUMMARY BODY | --no-change SLUG TASK PLAN_VERSION MODE OUT | --session-line MODE OUT | --recent-tries SLUG [TASK] | --dashboard SLUG | --retro-context SLUG OUT | --log-facts OUT | --agent-table MODE AGENT SLUG]');
 }
 
 // Above the entry point: a run of this script has sprint-plan.js read the
 // agents of the agent table from this file.
-module.exports = { decide, act, DASHBOARD_FILLS, elapsedText, clockText, capText, readSessionStats, mainModel, agentRow, agentsFor, TURN_CAP, EFFORTS, pullOf, halt, activeSprints, sprintIssue, readHalts, checkNewSprint, manualTests, parseRunTitle, mergedSince, readOpen, pass, advanceLogs, noChangeLine, parseNoChange, readNoChange, postNoChange, planChangeAction, sessionRuns, recentRunTries, planChangeTasks, fiveHourReset, usageLimitBody, readUsageLimit, sessionLine, retroContext, PageFull, CAPS, AGENTS, AGENT_TABLE };
+module.exports = { decide, act, DASHBOARD_FILLS, elapsedText, clockText, capText, readSessionStats, mainModel, agentRow, agentsFor, agentTableLines, TURN_CAP, SESSION_EFFORTS, pullOf, halt, activeSprints, sprintIssue, readHalts, checkNewSprint, manualTests, parseRunTitle, mergedSince, readOpen, pass, advanceLogs, noChangeLine, parseNoChange, readNoChange, postNoChange, planChangeAction, sessionRuns, recentRunTries, planChangeTasks, fiveHourReset, usageLimitBody, readUsageLimit, sessionLine, retroContext, PageFull, CAPS, AGENTS, AGENT_TABLE };
 
 if (require.main === module) {
   main(process.argv.slice(2)).then((code) => {

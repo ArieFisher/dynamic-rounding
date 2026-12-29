@@ -1,6 +1,6 @@
 ---
 name: sprint-plan
-version: 8
+version: 9
 description: Plan a body of work as a sprint folder, one file per task, for sessions that run each task unattended on its own branch and pull request. Use when the user wants to break work into tasks, design before implementing, or plan a sprint. Triggers on phrases like "plan how to build X", "what order should we ship these in", "plan some work".
 ---
 
@@ -28,6 +28,8 @@ The `agent` key in a task file sets the agent of that task's sprint sessions. Th
 
 - **A task that runs `/simplify`:** Name `/simplify` in the task file, so the sprint plan check can hold the task to the agent the header comment of `scripts/sprint-plan.js` requires.
 - **Any other task, a refactor pass included:** Write the agent the person asks for, or leave the key out.
+
+Write the `claude_effort` key in `sprint.md` only when the person asks for an effort. The header comment of `scripts/sprint-plan.js` holds what it sets.
 
 The person can ask for an agent for the whole sprint, for one kind of task, or for one task. `sprint.md` states each agent the task files hold, with its reason. Never choose a task's id to steer the alternation; write the key.
 

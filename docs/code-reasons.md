@@ -918,7 +918,9 @@ State, derived on each pass:
                   that place or the agent in the task file
   agent table     AGENT_TABLE: for each agent and kind of work, the LLM,
                   provider, and effort of its sessions; the session
-                  workflow and the dashboard both read it
+                  workflow and the dashboard both read it. A sprint's plan
+                  can replace an effort; the header comment of
+                  scripts/sprint-plan.js holds the key
 
 A halt adds the sprint-halt label to the sprint dashboard and posts its
 cause as a comment there, since GitHub's notification documentation lists
@@ -1008,10 +1010,10 @@ GITHUB_REPOSITORY set:
     to its sprint.md before a retrospective session starts, from OUT, the
     session's output folder after --retro-context and the download of
     each run's saved output folder into runs/<id>/. Needs no GH_TOKEN.
-  sprint-controller.js --agent-table MODE AGENT
-    Prints the LLM, provider, and effort the agent table holds for a
-    session in MODE on AGENT, and the turn cap, one NAME=value line each,
-    for the session workflow. Needs no GH_TOKEN.
+  sprint-controller.js --agent-table MODE AGENT SLUG
+    Prints the LLM, provider, and effort of a session of sprint SLUG in
+    MODE on AGENT, and the turn cap, one NAME=value line each, for the
+    session workflow. Needs no GH_TOKEN.
 Exits 0 on success, 1 when the one-active-sprint check fails, and 2 when
 it cannot run.
 Node standard library only.
@@ -1024,8 +1026,9 @@ Pointed to from: `MAINTAINERS.md`, `docs/vocabulary.md`.
 ~~~text
 The agent table: one row per agent and kind of work, planning for a replan
 and a retrospective session, and coding for every other mode. The session
-workflow reads a session's LLM, provider, and effort from its row, and the
-sprint dashboard's caption shows each row. llm is the name the agent's
+workflow reads a session's LLM, provider, and effort from its row, unless
+the sprint's plan holds the effort, and the sprint dashboard's caption shows
+each row. llm is the name the agent's
 command takes; for opencode, opencode.json defines it under the provider.
 providerName is the provider's own spelling of its name, which the
 benchmark report shows.
@@ -1105,7 +1108,12 @@ padded with zeros to four digits, as in `0945-capture-submit-rest`, so the
 folders sort in the order their plans opened. The folder holds exactly
 these files:
 
-  sprint.md       Front matter `plan_version: <integer>`. A body holding a
+  sprint.md       Front matter:
+                    plan_version: <integer>
+                    claude_effort: <the effort of the sprint's task
+                            sessions on Claude Code>   (optional; when
+                            absent, the agent table's)
+                  A body holding a
                   `## Simplicity` section, which
                   docs/conventions/plans.md requires of every plan ("Test
                   a plan for simplicity before it is final"),

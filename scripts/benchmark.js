@@ -80,7 +80,7 @@ const childProcess = require('child_process');
 const path = require('path');
 const { CannotRun } = require('./sprint-plan.js');
 const { UNREAD_LOG, REASONING } = require('./subagent-log.js');
-const { EFFORTS, TURN_CAP, agentRow, agentsFor, readSessionStats, mainModel, capText } = require('./sprint-controller.js');
+const { SESSION_EFFORTS, TURN_CAP, agentRow, agentsFor, readSessionStats, mainModel, capText } = require('./sprint-controller.js');
 const { FAILED_LINE } = require('./refactor-cost.js');
 const plantedFaults = require('./planted-faults.js');
 
@@ -102,9 +102,6 @@ const RUNS_INPUTS = ['RUNS_1', 'RUNS_2'];
 // docs/private/ is git-ignored, so the copy stays out of the session's
 // changes, and a branch the skill switches to keeps it.
 const BRANCH_SKILL_DIR = 'docs/private/benchmark-skill';
-// Claude Code takes no 'none' effort; its command-line help, read on
-// 2026-12-15, lists the other five.
-const BENCHMARK_EFFORTS = EFFORTS.filter((e) => e !== 'none');
 // The most bytes of each session's output and of its changes the comparison
 // prompt holds, so one long session cannot fill the prompt. At the cap, 10
 // sessions of two parts each make 800,000 bytes, about 200,000 tokens
@@ -153,7 +150,7 @@ function runsInput(name, text, branchText) {
   const usage = `${name} is ${JSON.stringify(text || '')}; write "agent, model [, effort]"`;
   if (!row) throw new CannotRun(`${usage}, with the agent one of ${agentsFor('coding').join(', ')}`);
   if (parts.length > 3 || !/^[\w./:[\]-]+$/.test(llm)) throw new CannotRun(usage);
-  if (effort && !BENCHMARK_EFFORTS.includes(effort)) throw new CannotRun(`${usage}, with the effort one of ${BENCHMARK_EFFORTS.join(', ')}`);
+  if (effort && !SESSION_EFFORTS.includes(effort)) throw new CannotRun(`${usage}, with the effort one of ${SESSION_EFFORTS.join(', ')}`);
   const branch = (branchText || '').trim();
   if (branch && (!/^[\w./-]+$/.test(branch) || branch.startsWith('-') || branch.includes('..'))) {
     throw new CannotRun(`the skill branch of ${name} is ${JSON.stringify(branch)}; write a branch name, or nothing for main`);

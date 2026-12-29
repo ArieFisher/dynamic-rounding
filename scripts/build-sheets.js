@@ -82,14 +82,15 @@ function buildSheetsLibrary() {
 // The engine loads ES modules only, and an installed plugin is a copy of its
 // own folder, so the plugin cannot import the shared library files where they
 // sit. The extension loads those files as content scripts, which cannot hold
-// an export line, so the build adds it here.
+// an export line, so the build adds it here. The line exports every top-level
+// name, so the build holds no list to edit when a source renames one: the
+// plugin's own import statements name what it reads, and the load fails on a
+// name the sources lack.
 function buildPluginLibrary() {
   const sources = [...LIBRARY_FILES, SETTINGS_CONTRACT];
-  return [
-    notice(sources),
-    ...sources.map(section),
-    'export { classifyCell, tablePatches, applyPatches, readDelimitedText, DR_DEFAULTS };\n',
-  ].join('\n');
+  const library = sources.map(section).join('\n');
+  const names = [...library.matchAll(/^(?:const|let|class|function) (\w+)/gm)].map((match) => match[1]);
+  return [notice(sources), library, `export { ${names.join(', ')} };\n`].join('\n');
 }
 
 const OUTPUTS = [

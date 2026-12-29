@@ -570,15 +570,15 @@ function builtFileCases() {
   });
 
   // Node reads a .mjs file as an ES module whatever its text holds, as the
-  // engine reads every plugin file. A name the export line lists and no
-  // source declares fails the load.
-  check('the plugin library loads as one ES module with at least one export', () => {
+  // engine reads every plugin file.
+  check('the plugin library loads as one ES module that exports each top-level name', () => {
     const dir = scratchTree(['library.mjs'], () => readRoot(PLUGIN_OUTPUT));
     const result = childProcess.spawnSync(process.execPath, ['--input-type=module', '--eval',
-      'import * as library from "./library.mjs"; process.stdout.write(String(Object.keys(library).length));'],
+      'import * as library from "./library.mjs"; process.stdout.write(Object.keys(library).join());'],
     { cwd: dir, encoding: 'utf8' });
     if (result.status !== 0) return 'the load exited ' + result.status + ': ' + result.stderr;
-    return Number(result.stdout) > 0 ? null : 'the module exports ' + result.stdout + ' names';
+    const names = topLevelNames(readRoot(PLUGIN_OUTPUT)).sort().join();
+    return names && result.stdout === names ? null : 'it declares ' + names + ' and exports ' + result.stdout;
   });
 }
 

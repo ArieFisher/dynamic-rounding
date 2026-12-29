@@ -98,9 +98,10 @@ jobs:
         run: pip install -e "./python[dev]"
 
       # The agent table command reads the session's LLM, provider, effort, and turn cap from
-      # the agent table in scripts/sprint-controller.js into the environment
-      # of the steps after this one, and fails the run when the table holds
-      # no row for the session's mode and agent. The later steps run the copy
+      # the agent table in scripts/sprint-controller.js, or the effort from
+      # the sprint's plan when the plan holds one, into the environment of
+      # the steps after this one, and fails the run when the table holds no
+      # row for the session's mode and agent. The later steps run the copy
       # of scripts/agent-session.sh this step takes from main, before the
       # branch is checked out, so a session's change to the script reaches no
       # step of its own run.
@@ -119,7 +120,7 @@ jobs:
             Output folder: ${{ runner.temp }}/sprint-out
         run: |
           cp scripts/agent-session.sh "$RUNNER_TEMP/agent-session.sh"
-          node scripts/sprint-controller.js --agent-table "$MODE" "$AGENT" >> "$GITHUB_ENV"
+          node scripts/sprint-controller.js --agent-table "$MODE" "$AGENT" "$SPRINT" >> "$GITHUB_ENV"
           echo "PREPARED_AT=$(date +%s)" >> "$GITHUB_ENV"
           bash "$RUNNER_TEMP/agent-session.sh" author "$OWNER"
           case "$MODE" in
