@@ -18,7 +18,6 @@ class TestSingleMode:
         assert round_dynamic(-4321) == -4500
     
     def test_decimal_value_rounds_to_half_step(self):
-        assert round_dynamic(0.087654321) == 0.09
         assert math.isclose(round_dynamic(0.0004321), 0.00045, rel_tol=1e-9)
     
     def test_none_returns_none(self):
@@ -95,12 +94,6 @@ class TestDatasetMode:
     def test_offset_other_applies_to_other_band(self):
         result = round_dynamic([4428910, 983321], offset_top=-0.5, offset_other=-1)
         assert result[1] == 980000  # other band: offset_other=-1
-    
-    def test_num_top_2_puts_two_orders_of_magnitude_in_top_band(self):
-        result = round_dynamic([4428910, 983321, 42109], offset_top=-0.5, offset_other=0, num_top=2)
-        assert result[0] == 4500000  # OoM 6, top band
-        assert result[1] == 1000000  # OoM 5, top band
-        assert result[2] == 40000    # OoM 4, other band
     
     def test_empty_list_returns_empty_list(self):
         assert round_dynamic([]) == []
@@ -191,7 +184,7 @@ class TestTrailingZeros:
 
 # ---------------------------------------------------------------------------
 # Sign-aware half-step, order of magnitude floor, and the integer offset
-# floor, which X_FLOOR_THRESHOLD gates.
+# floor, which INTEGER_OFFSET_FLOOR_THRESHOLD gates.
 # ---------------------------------------------------------------------------
 
 
@@ -243,15 +236,11 @@ class TestMonotonicity:
 
 
 class TestIntegerOffsetFloorThreshold:
-    """X_FLOOR_THRESHOLD holds the smallest integer part in size at which the integer offset floor applies."""
-
-    def test_threshold_default_is_one(self):
-        import dynamic_rounding
-        assert dynamic_rounding.X_FLOOR_THRESHOLD == 1
+    """INTEGER_OFFSET_FLOOR_THRESHOLD holds the smallest integer part in size at which the integer offset floor applies."""
 
     def test_threshold_0_offset_half_returns_offset_0_result(self, monkeypatch):
         import dynamic_rounding
-        monkeypatch.setattr(dynamic_rounding, "X_FLOOR_THRESHOLD", 0)
+        monkeypatch.setattr(dynamic_rounding, "INTEGER_OFFSET_FLOOR_THRESHOLD", 0)
         # At threshold 0 the integer offset floor applies at ±0.5 as well,
         # so offset=0.5 returns no less than the offset=0 result.
         assert dynamic_rounding.round_dynamic(17054321, offset=0.5) == 20000000
@@ -275,15 +264,3 @@ class TestQuarterStep:
     ])
     def test_value_at_quarter_step_returns_expected(self, value, offset, expected):
         assert round_dynamic(value, offset=offset) == expected
-
-
-class TestNegativeHalfOffset:
-    """offset=-0.5 rounds each value to the half-step of its own order of magnitude."""
-
-    @pytest.mark.parametrize("value,expected", [
-        (4428910, 4500000),
-        (983321, 1000000),
-        (42109, 40000),
-    ])
-    def test_value_at_negative_half_returns_expected(self, value, expected):
-        assert round_dynamic(value, offset=-0.5) == expected

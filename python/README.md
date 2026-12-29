@@ -103,7 +103,7 @@ Same parameters as `round_dynamic`, but operates on a pandas Series.
 
 **12 significant digits:** Results are trimmed to 12 significant digits, with ties rounding away from zero. `round_dynamic(1234567890123, offset=-12)` returns `1234567890120`.
 
-**Limits:** Offset must be between -20 and 20; values outside that raise `ValueError`. `num_top` must be a whole number of 1 or more; any other value raises `ValueError` that names `num_top`.
+**Limits:** Offset must be between -20 and 20; values outside that raise `ValueError`. In dataset mode, `num_top` must be a whole number of 1 or more; any other value raises `ValueError` that names `num_top`.
 
 ## Development
 
