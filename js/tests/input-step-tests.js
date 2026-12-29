@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Arie Fisher | SPDX-License-Identifier: MIT
 /**
- * Sheets suite piece: the Sheets input step, the classification ladder, and
- * the result kind in ROUND_DYNAMIC.
+ * Sheets suite piece: the Sheets input step, the classification ladder, the
+ * result kind in ROUND_DYNAMIC, and the shared case table.
  *
  * js/tests.js loads this piece and passes its test helpers. Every case
  * runs the built file under both values of the result kind: the piece reads
@@ -16,6 +16,7 @@ const path = require('path');
 const vm = require('vm');
 
 const RESULT_KINDS = ['text', 'number'];
+const RESULT_KIND_LINE = /^ *const RESULT_KIND = '(\w+)';$/m;
 
 module.exports = function runSheetsLadder(h) {
     const { testExact, testArrayExact } = h;
@@ -25,10 +26,10 @@ module.exports = function runSheetsLadder(h) {
     // fails the run: a copy that kept the committed value would test one
     // value twice.
     function loadResultKind(kind) {
-        if (!h.RESULT_KIND_LINE.test(h.code)) {
+        if (!RESULT_KIND_LINE.test(h.code)) {
             throw new Error('round_dynamic.js holds no RESULT_KIND line this piece writes');
         }
-        const source = h.code.replace(h.RESULT_KIND_LINE, `const RESULT_KIND = '${kind}';`)
+        const source = h.code.replace(RESULT_KIND_LINE, `const RESULT_KIND = '${kind}';`)
             + '\nthis.__sheetsLadderProbe = { RESULT_KIND: DR_SHEETS_ENTRY.RESULT_KIND, CURRENCIES: DR_READER.CURRENCIES };\n';
         const context = vm.createContext({});
         vm.runInContext(source, context, { filename: `round_dynamic.js (RESULT_KIND '${kind}')` });
@@ -244,28 +245,27 @@ module.exports = function runSheetsLadder(h) {
         testExact('README currency-sign line: lists no subset of the signs', /\$, €, £/.test(currencyLine), false);
     }
 
-    // --- the field the Sheets suite reads ---------------------
-    // The built file holds the same constant as the Sheets entry source, so
-    // the field the suite reads matches the constant in that source.
+    // --- the result kind in the Sheets entry source and the built file ---
     const entry = fs.readFileSync(path.join(__dirname, '..', 'src', 'entry.js'), 'utf8');
-    const entryKind = (entry.match(h.RESULT_KIND_LINE) || [])[1];
-    const builtKind = (h.code.match(h.RESULT_KIND_LINE) || [])[1];
+    const entryKind = (entry.match(RESULT_KIND_LINE) || [])[1];
+    const builtKind = (h.code.match(RESULT_KIND_LINE) || [])[1];
     testExact('result kind: the Sheets entry source holds a RESULT_KIND line', RESULT_KINDS.includes(entryKind), true);
     testExact('result kind: the built file holds the entry source\'s value', builtKind, entryKind);
 
-    // The whole shared case table under each value of the result kind, read
-    // the way the suite reads it: `expected` for a row of numbers, and the
-    // value's field for a row that holds text (`expected_text` under 'text',
-    // `expected_number` under 'number'). A flip of the constant needs no
-    // change to the case table, so every row holds a correct expectation
-    // under both values.
+    // --- the shared case table (js/round-dynamic-cases.json) --
+    // The table also runs against chrome-extension/tests.js and python/tests/;
+    // docs/design.md "Python runs its own copy, held to one case table" holds
+    // the reason, and js/README.md "Testing" says what each row's fields hold.
+    const sharedCaseGroups = JSON.parse(
+        fs.readFileSync(path.join(__dirname, '..', 'round-dynamic-cases.json'), 'utf8')
+    );
+    const holdsText = (input) => (Array.isArray(input) ? input.some((v) => typeof v === 'string') : typeof input === 'string');
     for (const kind of RESULT_KINDS) {
         const RD = kinds[kind].ROUND_DYNAMIC;
-        const field = h.RESULT_KIND_FIELD[kind];
-        for (const group of h.sharedCaseGroups) {
+        for (const group of sharedCaseGroups) {
             for (const c of group.cases) {
                 const name = `[${kind}, shared] ${group.description}: ${JSON.stringify(c.input)}`;
-                const rowField = h.holdsText(c.input) ? field : 'expected';
+                const rowField = holdsText(c.input) ? `expected_${kind}` : 'expected';
                 if (!(rowField in c)) {
                     h.fail(name, `no ${rowField} field`, `a ${rowField} field`);
                     continue;
