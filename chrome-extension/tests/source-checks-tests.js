@@ -579,7 +579,7 @@
   const FORBIDDEN = ['classList.add', 'createElement', 'appendChild', 'createTablePillbox'];
   const DETECTION_FNS = ['findTargetTable', 'scanTables', 'nominateNest', 'looksLikeGrid', 'isDataTable', 'isAccessibilityArtifact'];
 
-  // Extract a top-level `function name(` body by brace-matching from the
+  // Extract a `function name(` body by brace-matching from the
   // opening brace to its balanced close. Good enough for this file's flat,
   // non-string-brace-heavy source.
   function extractFunctionBody(src, fnName) {

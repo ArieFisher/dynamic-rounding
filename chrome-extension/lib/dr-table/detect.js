@@ -739,7 +739,6 @@ const DR_DETECTION = (() => {
     scanTables,
 
     // Only the tests read these names.
-    DR_TABLE_ELEMENT_NODE,
     looksLikeGrid,
     isAccessibilityArtifact,
     isDataTable,

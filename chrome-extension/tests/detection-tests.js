@@ -2652,7 +2652,7 @@ const EXPECTED_DETECTION_SETTINGS = {
           label,
           className: '',
           getAttribute: () => null,
-          nodeType: DR_DETECTION.DR_TABLE_ELEMENT_NODE,
+          nodeType: 1,
           children: [0, 1, 2, 3, 4].map(() => makeRow('row', [makeCell('1', 100), makeCell('2', 100)])),
           parentElement: null,
         };

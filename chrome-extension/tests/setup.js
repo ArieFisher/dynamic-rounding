@@ -207,8 +207,8 @@ Object.defineProperty(globalThis, 'activeTable', {
 // model and bus tests.
 globalThis.DR_MODEL = DR_MODEL;
 globalThis.DR_BUS = DR_BUS;
-// The controller's two users of the shape fingerprint: the teardown a
-// mismatch runs and the shape check every action on a registered table runs.
+// The shape check every action on a registered table runs, and the teardown
+// that discards a registry entry.
 globalThis.teardownTableEntry = teardownTableEntry;
 globalThis.revalidateTableShape = revalidateTableShape;
 // Expose grid-virtualization internals for the grid-virtualization test suite.
@@ -231,8 +231,6 @@ Object.defineProperty(globalThis, 'pendingTableCapLogged', {
   set(v) { pendingTableCapLogged = v; },
   configurable: true,
 });
-// Expose the accessibility artifact threshold for tests
-globalThis.OFFSCREEN_LEFT_PX_THRESHOLD = DR_DETECTION_SETTINGS.offscreenLeftPx;
 // Expose content.js's registration of a table findTargetTable found for the
 // first time, for direct unit testing.
 globalThis.registerIfNew = registerIfNew;
