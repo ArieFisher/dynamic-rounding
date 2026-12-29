@@ -405,7 +405,7 @@ function isCalendarShape(rows) {
       if (!match) continue;
       const day = Number(match[1]);
       const followsPrevious = previous === null || day === previous + 1 || (day === 1 && previous >= 28);
-      if (!isDay(match[1]) || !followsPrevious) return false;
+      if (!DR_DATES.isDay(match[1]) || !followsPrevious) return false;
       previous = day;
       days++;
     }

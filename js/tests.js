@@ -9,7 +9,9 @@ const path = require('path');
 
 // Load round_dynamic.js (written for Google Apps Script, runs in Node)
 const code = fs.readFileSync(path.join(__dirname, 'round_dynamic.js'), 'utf8');
-eval(code);
+// The eval keeps the package objects to itself, and its result is the last
+// line's value.
+const { extractNumbersInText } = eval(code + '\nDR_NUMBERS_IN_TEXT;');
 
 // Test runner
 let passed = 0;

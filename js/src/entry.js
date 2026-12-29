@@ -109,7 +109,7 @@ function roundValues(dataset, settings) {
 // a number in it.
 function textResult(classifiedCell, patches, roundNumber) {
   if (RESULT_KIND === "number" && classifiedCell.classification.stretches.some((stretch) => stretch.kind === "number")) {
-    const bracketed = matchBracketedNumber(classifiedCell.text);
+    const bracketed = DR_NUMBERS_IN_TEXT.matchBracketedNumber(classifiedCell.text);
     const num = bracketed ? bracketed.num : DR_READER.toNumber(classifiedCell.text);
     if (num !== null) return roundNumber(num);
   }

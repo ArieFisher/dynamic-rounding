@@ -56,14 +56,11 @@
   // null, but classifyCell's ladder must fail
   // closed (no stretch) on any other non-null value a future exclusion rule
   // returns, instead of silently falling through and simplifying the cell.
-  // classifyCell calls getExclusionReason as a bare same-scope identifier
-  // (not through an overridable namespace), so the override has to live in
-  // its own isolated scope built from the number reader, the number library
-  // files numberTextCode joins, and the ladder, with a stub getExclusionReason
-  // declared after the real one (last declaration of a name wins in the same
-  // scope).
+  // The stub replaces getExclusionReason on a package object built in an
+  // isolated scope, from the number reader, the number library files
+  // numberTextCode joins, and the ladder, so no other test meets it.
   const isolatedSrc = readerCode + '\n' + numberTextCode + '\n' +
-    'function getExclusionReason() { return "someFutureReason"; }\n' +
+    'DR_NUMBERS_IN_TEXT.getExclusionReason = () => "someFutureReason";\n' +
     ladderCode + '\nreturn classifyCell;';
   const isolatedClassifyCell = isolatedFunction(isolatedSrc)();
   eq('classifyCell: "100" under an unrecognized exclusion holds no stretch',

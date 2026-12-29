@@ -35,285 +35,302 @@
  * holds the load-order rule.
  */
 
-// Where a shape inside text may start and end: not right after a letter, a
-// digit, an underscore, or a dot, and not right before a letter, a digit, an
-// underscore, or a dot followed by one. So "12416-555-1234" and
-// "192.168.0.1.5" hold no shape, and a sentence's closing period after one
-// ("call 416-555-1234.") still ends it.
-const SPAN_START = '(?<![\\w.])';
-const SPAN_END = '(?!\\w|\\.\\w)';
-// An identifier made of digits, whitespace, and "+" alone, with at least one
-// whitespace ("416 555 1234", "+1 416 555 1234"), is digit groups split by
-// whitespace: see the header.
-const SPACED_DIGITS_ONLY_RE = /^(?=.*\s)[+\d\s]+$/;
-// A digit run followed by a comma or a dot and a digit is part of a larger
-// number ("012,345", "0123.45", the 12 of "10.0.0.1:12,345"), so no digit
-// shape ends there.
-const NOT_PART_OF_A_LARGER_NUMBER = '(?![.,]\\d)';
-// Where a shape whose first part takes a long unbroken run may start inside
-// text: after whitespace, an opening bracket, or at the text's start. A start
-// after every punctuation mark of a long unbroken string would read that
-// string again from each mark. A whole cell starts at the text's start, so
-// this edge never narrows it.
-const RUN_START = '(?<=^|[\\s(\\[])';
+const DR_IDENTIFIERS = (() => {
+  'use strict';
 
-// An identifier found anywhere inside text between the edges above.
-const spanRe = (pattern, flags = '') => new RegExp(`${SPAN_START}(?:${pattern})${SPAN_END}`, `${flags}g`);
-// The text before and after an identifier that fills its cell, and a pattern
-// that fills the cell on its own.
-const CELL_LEAD_RE = new RegExp(`^${PURE_LEAD_PATTERN}$`);
-const CELL_TRAIL_RE = new RegExp(`^${PURE_TRAIL_PATTERN}$`);
-const fillingRe = (pattern, flags = '') => new RegExp(`^${PURE_LEAD_PATTERN}(?:${pattern})${PURE_TRAIL_PATTERN}$`, flags);
+  // Where a shape inside text may start and end: not right after a letter, a
+  // digit, an underscore, or a dot, and not right before a letter, a digit, an
+  // underscore, or a dot followed by one. So "12416-555-1234" and
+  // "192.168.0.1.5" hold no shape, and a sentence's closing period after one
+  // ("call 416-555-1234.") still ends it.
+  const SPAN_START = '(?<![\\w.])';
+  const SPAN_END = '(?!\\w|\\.\\w)';
+  // An identifier made of digits, whitespace, and "+" alone, with at least one
+  // whitespace ("416 555 1234", "+1 416 555 1234"), is digit groups split by
+  // whitespace: see the header.
+  const SPACED_DIGITS_ONLY_RE = /^(?=.*\s)[+\d\s]+$/;
+  // A digit run followed by a comma or a dot and a digit is part of a larger
+  // number ("012,345", "0123.45", the 12 of "10.0.0.1:12,345"), so no digit
+  // shape ends there.
+  const NOT_PART_OF_A_LARGER_NUMBER = '(?![.,]\\d)';
+  // Where a shape whose first part takes a long unbroken run may start inside
+  // text: after whitespace, an opening bracket, or at the text's start. A start
+  // after every punctuation mark of a long unbroken string would read that
+  // string again from each mark. A whole cell starts at the text's start, so
+  // this edge never narrows it.
+  const RUN_START = '(?<=^|[\\s(\\[])';
 
-// --- Phone numbers ---
-// Two written shapes: digits split by dashes, dots, or spaces in a 3-3-4
-// group with an optional lead of "1", "+1", or "+" ("416-555-1234",
-// "416.555.1234", "416 555-1234", "1-800-555-0199"), or a bracketed area code
-// with an optional lead of "1" or "+1" and an optional space after the
-// bracket ("(416) 555-1234", "(416)555-1234", "(416) 555 1234",
-// "+1 (416) 555-1234"). "100-200" is two groups, not three, so it is not
-// this shape and keeps rounding as an extracted cell.
-const PHONE_NUMBER_PATTERN = '\\+?(?:1[-.\\s]?)?\\d{3}[-.\\s]\\d{3}[-.\\s]\\d{4}|(?:\\+?1[-.\\s]?)?\\(\\d{3}\\)\\s?\\d{3}[-.\\s]\\d{4}';
+  // An identifier found anywhere inside text between the edges above.
+  const spanRe = (pattern, flags = '') => new RegExp(`${SPAN_START}(?:${pattern})${SPAN_END}`, `${flags}g`);
+  // The text before and after an identifier that fills its cell, and a pattern
+  // that fills the cell on its own.
+  const CELL_LEAD_RE = new RegExp(`^${DR_NUMBERS_IN_TEXT.PURE_LEAD_PATTERN}$`);
+  const CELL_TRAIL_RE = new RegExp(`^${DR_NUMBERS_IN_TEXT.PURE_TRAIL_PATTERN}$`);
+  const fillingRe = (pattern, flags = '') => new RegExp(
+    `^${DR_NUMBERS_IN_TEXT.PURE_LEAD_PATTERN}(?:${pattern})${DR_NUMBERS_IN_TEXT.PURE_TRAIL_PATTERN}$`, flags);
 
-// --- Digit groups split by whitespace ---
-// A digit run split by whitespace reads as a quantity only in the
-// group shape (groupShapePattern, reader.js), with an optional decimal part
-// right after the last group ("1 234 567", "12 345.67"). Anything else with
-// whitespace between two digits — a first group over 3 digits, a later group
-// not exactly 3 — is not that shape, so it reads as an identifier instead of
-// a quantity. It counts only when the cell's digits sit in one text piece:
-// the rendered text of a cell with "1500" above "1600" in separate pieces
-// holds whitespace between the pieces, and that text is several numbers, not
-// digit groups split by whitespace.
-const GROUPED_DIGITS_RE = fillingRe('\\d+(?:\\s+\\d+)+(?:\\.\\d+)?');
-const GROUPED_DIGITS_QUANTITY_RE = fillingRe(DR_READER.groupShapePattern(DR_READER.GROUP_SPACE_PATTERN) + '(?:\\.\\d+)?');
+  // --- Phone numbers ---
+  // Two written shapes: digits split by dashes, dots, or spaces in a 3-3-4
+  // group with an optional lead of "1", "+1", or "+" ("416-555-1234",
+  // "416.555.1234", "416 555-1234", "1-800-555-0199"), or a bracketed area code
+  // with an optional lead of "1" or "+1" and an optional space after the
+  // bracket ("(416) 555-1234", "(416)555-1234", "(416) 555 1234",
+  // "+1 (416) 555-1234"). "100-200" is two groups, not three, so it is not
+  // this shape and keeps rounding as an extracted cell.
+  const PHONE_NUMBER_PATTERN = '\\+?(?:1[-.\\s]?)?\\d{3}[-.\\s]\\d{3}[-.\\s]\\d{4}|(?:\\+?1[-.\\s]?)?\\(\\d{3}\\)\\s?\\d{3}[-.\\s]\\d{4}';
 
-// --- IP addresses ---
-// IPv4: four dot-separated groups, each 0-255. "192.5" and "1.5" are two
-// groups, not four, so they are not this shape and keep rounding. IPv6: hex
-// groups joined by colons, with "::" standing for one run of zero groups,
-// and optionally an IPv4 address in place of the last two groups
-// ("64:ff9b::192.0.2.33", "::ffff:192.0.2.128"). Every form short of eight
-// groups needs a "::", so no clock time ("12:30:45") matches. A port number
-// belongs to the address: after an IPv4 address ("0.0.0.0:8080"), and after
-// an IPv6 address in square brackets ("[2001:db8::1]:8080"). A bare IPv6
-// address takes no port number, since a colon also joins its groups.
-const IPV4_OCTET = '(?:25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)';
-const HEX_GROUP = '[0-9a-fA-F]{1,4}';
-const IPV4_PATTERN = `(?:${IPV4_OCTET}\\.){3}${IPV4_OCTET}`;
-const PORT_NUMBER_PATTERN = `:\\d{1,5}${NOT_PART_OF_A_LARGER_NUMBER}`;
-// The IPv6 group shapes (the full form, and every placement of one "::"
-// run), each built from bounded repeats of a fixed hex-group-plus-colon
-// atom — no group repeats another repeating group, so matching stays linear.
-// The forms that end in an IPv4 address come first: a hex group can also be
-// an IPv4 address's first group, so a form of hex groups alone would match
-// "64:ff9b::192" and leave the rest. The closing lookahead stops an early
-// form from matching only a prefix of a longer address ("1020::3040" of
-// "1020::3040:5060").
-const IPV6_PATTERN = '(?:' + [
-  `(?:${HEX_GROUP}:){6}${IPV4_PATTERN}`,
-  `(?:${HEX_GROUP}:){1,5}:${IPV4_PATTERN}`,
-  `(?:${HEX_GROUP}:){1,4}:${HEX_GROUP}:${IPV4_PATTERN}`,
-  `(?:${HEX_GROUP}:){1,3}(?::${HEX_GROUP}){1,2}:${IPV4_PATTERN}`,
-  `(?:${HEX_GROUP}:){1,2}(?::${HEX_GROUP}){1,3}:${IPV4_PATTERN}`,
-  `${HEX_GROUP}:(?::${HEX_GROUP}){1,4}:${IPV4_PATTERN}`,
-  `:(?::${HEX_GROUP}){0,5}:${IPV4_PATTERN}`,
-  `(?:${HEX_GROUP}:){7}${HEX_GROUP}`,
-  `(?:${HEX_GROUP}:){1,7}:`,
-  `(?:${HEX_GROUP}:){1,6}:${HEX_GROUP}`,
-  `(?:${HEX_GROUP}:){1,5}(?::${HEX_GROUP}){1,2}`,
-  `(?:${HEX_GROUP}:){1,4}(?::${HEX_GROUP}){1,3}`,
-  `(?:${HEX_GROUP}:){1,3}(?::${HEX_GROUP}){1,4}`,
-  `(?:${HEX_GROUP}:){1,2}(?::${HEX_GROUP}){1,5}`,
-  `${HEX_GROUP}:(?::${HEX_GROUP}){1,6}`,
-  `:(?:(?::${HEX_GROUP}){1,7}|:)`,
-].join('|') + ')(?!:[0-9a-fA-F])';
-// A shape made of groups joined by colons starts at the run's first group: a
-// start at each later group of a long run (a key fingerprint) would read the
-// run again from there. A label before the run ("IPv6:2001:db8::1",
-// "MD5:43:51:...") is no group of it, since a letter or digit touches the
-// label's last hex characters.
-const COLON_RUN_START = '(?<!(?:^|[^\\w.])[0-9a-fA-F]+:)';
+  // --- Digit groups split by whitespace ---
+  // A digit run split by whitespace reads as a quantity only in the
+  // group shape (groupShapePattern, reader.js), with an optional decimal part
+  // right after the last group ("1 234 567", "12 345.67"). Anything else with
+  // whitespace between two digits — a first group over 3 digits, a later group
+  // not exactly 3 — is not that shape, so it reads as an identifier instead of
+  // a quantity. It counts only when the cell's digits sit in one text piece:
+  // the rendered text of a cell with "1500" above "1600" in separate pieces
+  // holds whitespace between the pieces, and that text is several numbers, not
+  // digit groups split by whitespace.
+  const GROUPED_DIGITS_RE = fillingRe('\\d+(?:\\s+\\d+)+(?:\\.\\d+)?');
+  const GROUPED_DIGITS_QUANTITY_RE = fillingRe(DR_READER.groupShapePattern(DR_READER.GROUP_SPACE_PATTERN) + '(?:\\.\\d+)?');
 
-// --- Colon-joined runs ---
-// Digit groups joined by colons with no space name a thing or a proportion,
-// not one quantity: a verse ("John 3:16"), a ratio ("16:9", "100:250:375"), a
-// timestamp past 99 hours ("125:30:00"). A clock time is read before any
-// identifier, so it follows the times switch. Three or more hex groups joined
-// by colons are a key fingerprint or a MAC address, whose digit groups sit
-// between letter groups ("43:a1:12:b5"). A word or a single letter before a
-// colon is no group, so "Total:12345" and "Grade B:8512" keep rounding. A
-// comma-grouped number is one group ("Score 3:1,234", "Scale 1:50,000"), so
-// a run never starts or ends inside one. The hex form comes first, so a
-// fingerprint is one run, not its first digits.
-const COLON_RUN_DIGIT_GROUP = `(?:${DR_READER.groupShapePattern(',')}(?!\\d)|\\d+)`;
-const COLON_JOINED_RUN_PATTERN = `${COLON_RUN_START}(?<!\\d,)(?:${HEX_GROUP}(?::${HEX_GROUP}){2,}|${COLON_RUN_DIGIT_GROUP}(?::${COLON_RUN_DIGIT_GROUP})+)${NOT_PART_OF_A_LARGER_NUMBER}`;
+  // --- IP addresses ---
+  // IPv4: four dot-separated groups, each 0-255. "192.5" and "1.5" are two
+  // groups, not four, so they are not this shape and keep rounding. IPv6: hex
+  // groups joined by colons, with "::" standing for one run of zero groups,
+  // and optionally an IPv4 address in place of the last two groups
+  // ("64:ff9b::192.0.2.33", "::ffff:192.0.2.128"). Every form short of eight
+  // groups needs a "::", so no clock time ("12:30:45") matches. A port number
+  // belongs to the address: after an IPv4 address ("0.0.0.0:8080"), and after
+  // an IPv6 address in square brackets ("[2001:db8::1]:8080"). A bare IPv6
+  // address takes no port number, since a colon also joins its groups.
+  const IPV4_OCTET = '(?:25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)';
+  const HEX_GROUP = '[0-9a-fA-F]{1,4}';
+  const IPV4_PATTERN = `(?:${IPV4_OCTET}\\.){3}${IPV4_OCTET}`;
+  const PORT_NUMBER_PATTERN = `:\\d{1,5}${NOT_PART_OF_A_LARGER_NUMBER}`;
+  // The IPv6 group shapes (the full form, and every placement of one "::"
+  // run), each built from bounded repeats of a fixed hex-group-plus-colon
+  // atom — no group repeats another repeating group, so matching stays linear.
+  // The forms that end in an IPv4 address come first: a hex group can also be
+  // an IPv4 address's first group, so a form of hex groups alone would match
+  // "64:ff9b::192" and leave the rest. The closing lookahead stops an early
+  // form from matching only a prefix of a longer address ("1020::3040" of
+  // "1020::3040:5060").
+  const IPV6_PATTERN = '(?:' + [
+    `(?:${HEX_GROUP}:){6}${IPV4_PATTERN}`,
+    `(?:${HEX_GROUP}:){1,5}:${IPV4_PATTERN}`,
+    `(?:${HEX_GROUP}:){1,4}:${HEX_GROUP}:${IPV4_PATTERN}`,
+    `(?:${HEX_GROUP}:){1,3}(?::${HEX_GROUP}){1,2}:${IPV4_PATTERN}`,
+    `(?:${HEX_GROUP}:){1,2}(?::${HEX_GROUP}){1,3}:${IPV4_PATTERN}`,
+    `${HEX_GROUP}:(?::${HEX_GROUP}){1,4}:${IPV4_PATTERN}`,
+    `:(?::${HEX_GROUP}){0,5}:${IPV4_PATTERN}`,
+    `(?:${HEX_GROUP}:){7}${HEX_GROUP}`,
+    `(?:${HEX_GROUP}:){1,7}:`,
+    `(?:${HEX_GROUP}:){1,6}:${HEX_GROUP}`,
+    `(?:${HEX_GROUP}:){1,5}(?::${HEX_GROUP}){1,2}`,
+    `(?:${HEX_GROUP}:){1,4}(?::${HEX_GROUP}){1,3}`,
+    `(?:${HEX_GROUP}:){1,3}(?::${HEX_GROUP}){1,4}`,
+    `(?:${HEX_GROUP}:){1,2}(?::${HEX_GROUP}){1,5}`,
+    `${HEX_GROUP}:(?::${HEX_GROUP}){1,6}`,
+    `:(?:(?::${HEX_GROUP}){1,7}|:)`,
+  ].join('|') + ')(?!:[0-9a-fA-F])';
+  // A shape made of groups joined by colons starts at the run's first group: a
+  // start at each later group of a long run (a key fingerprint) would read the
+  // run again from there. A label before the run ("IPv6:2001:db8::1",
+  // "MD5:43:51:...") is no group of it, since a letter or digit touches the
+  // label's last hex characters.
+  const COLON_RUN_START = '(?<!(?:^|[^\\w.])[0-9a-fA-F]+:)';
 
-// --- Host names ---
-// One word is not a host name, so "Total:12345" keeps rounding. A file name
-// has the same shape, so "report-2024.pdf" and a line number after one
-// ("entry.js:148") stay as written too. The last label is letters alone, so
-// "approx. 12.5m" and "12.5km" hold no host name. Labels exclude the dot
-// that joins them, so a failed match reads each label at most twice more.
-const LOCAL_HOST_NAME = 'localhost';
-const HOST_NAME_PATTERN = LOCAL_HOST_NAME + '|(?:[a-z0-9-]+\\.)+[a-z]{2,}';
+  // --- Colon-joined runs ---
+  // Digit groups joined by colons with no space name a thing or a proportion,
+  // not one quantity: a verse ("John 3:16"), a ratio ("16:9", "100:250:375"), a
+  // timestamp past 99 hours ("125:30:00"). A clock time is read before any
+  // identifier, so it follows the times switch. Three or more hex groups joined
+  // by colons are a key fingerprint or a MAC address, whose digit groups sit
+  // between letter groups ("43:a1:12:b5"). A word or a single letter before a
+  // colon is no group, so "Total:12345" and "Grade B:8512" keep rounding. A
+  // comma-grouped number is one group ("Score 3:1,234", "Scale 1:50,000"), so
+  // a run never starts or ends inside one. The hex form comes first, so a
+  // fingerprint is one run, not its first digits.
+  const COLON_RUN_DIGIT_GROUP = `(?:${DR_READER.groupShapePattern(',')}(?!\\d)|\\d+)`;
+  const COLON_JOINED_RUN_PATTERN = `${COLON_RUN_START}(?<!\\d,)(?:${HEX_GROUP}(?::${HEX_GROUP}){2,}|${COLON_RUN_DIGIT_GROUP}(?::${COLON_RUN_DIGIT_GROUP})+)${NOT_PART_OF_A_LARGER_NUMBER}`;
 
-// --- Addresses ---
-// An address runs to the next whitespace: a web address ("http://…",
-// "https://…", "www.…"); an email address; a host name, an IPv4 address, or
-// an IPv6 address in square brackets, with an optional port number and then
-// an optional path, query, or fragment ("example.com/users/4217",
-// "localhost:3000?q=12"); or a bare IPv6 address with an optional path,
-// query, or fragment ("fe80::1/64"). Every character of an address stays as
-// written, a date or a time included, wherever the address sits: see
-// classifyCell. An email address comes before a host name, so
-// "first.last@example.com" is one address, not the host name "first.last".
-// An email address and a host name start at a run start: the first part of
-// each takes a long unbroken run. The domain's labels exclude the dot that
-// joins them, so each character has one place to match.
-const EMAIL_PATTERN = '[^\\s@]+@[^\\s@.]+(?:\\.[^\\s@.]+)+';
-const HOST_PATTERN = `${RUN_START}(?:${HOST_NAME_PATTERN})|${IPV4_PATTERN}|\\[${IPV6_PATTERN}\\]`;
-const PATH_QUERY_OR_FRAGMENT_PATTERN = '[/?#]\\S*';
-const WEB_ADDRESS_STARTS = ['https?:\\/\\/', 'www\\.'];
-const ADDRESS_PATTERN = [
-  ...WEB_ADDRESS_STARTS.map((start) => start + '\\S+'),
-  `${RUN_START}(?:${EMAIL_PATTERN})`,
-  `(?:${HOST_PATTERN})(?:${PORT_NUMBER_PATTERN})?(?:${PATH_QUERY_OR_FRAGMENT_PATTERN})?`,
-  `${COLON_RUN_START}${IPV6_PATTERN}(?:${PATH_QUERY_OR_FRAGMENT_PATTERN})?`,
-].join('|');
+  // --- Host names ---
+  // One word is not a host name, so "Total:12345" keeps rounding. A file name
+  // has the same shape, so "report-2024.pdf" and a line number after one
+  // ("entry.js:148") stay as written too. The last label is letters alone, so
+  // "approx. 12.5m" and "12.5km" hold no host name. Labels exclude the dot
+  // that joins them, so a failed match reads each label at most twice more.
+  const LOCAL_HOST_NAME = 'localhost';
+  const HOST_NAME_PATTERN = LOCAL_HOST_NAME + '|(?:[a-z0-9-]+\\.)+[a-z]{2,}';
 
-// --- ISBN-10 and ISBN-13 ---
-// An optional "ISBN" word (with an optional "-10"/"-13" and an optional
-// colon), then the digits with at most one dash or space between any two: 13
-// digits starting 978 or 979 (ISBN-13), or 9 digits and a final digit or X
-// (ISBN-10). Counting digits with an optional separator between each, rather
-// than one pattern per grouping, covers every real grouping style
-// (registration-group and publisher-prefix lengths vary by country and
-// imprint) without hardcoding one. Without the "ISBN" word the digits must
-// carry a dash or a space, the way an ISBN is printed: a bare 10- or
-// 13-digit run ("1234567890") is a quantity written without group marks,
-// and keeps rounding. The colon takes the whitespace before it, so a run of
-// whitespace after the word has one way to match.
-const ISBN_PREFIX_PATTERN = 'isbn(?:-1[03])?(?:\\s*:)?\\s*';
-const ISBN_10_DIGITS_PATTERN = '\\d(?:[- ]?\\d){8}[- ]?';
-const ISBN_BODY_PATTERN = '97[89](?:[- ]?\\d){10}|' + ISBN_10_DIGITS_PATTERN + '[\\dX]';
-const ISBN_WITHOUT_WORD_RE = fillingRe(`(${ISBN_BODY_PATTERN})`, 'i');
+  // --- Addresses ---
+  // An address runs to the next whitespace: a web address ("http://…",
+  // "https://…", "www.…"); an email address; a host name, an IPv4 address, or
+  // an IPv6 address in square brackets, with an optional port number and then
+  // an optional path, query, or fragment ("example.com/users/4217",
+  // "localhost:3000?q=12"); or a bare IPv6 address with an optional path,
+  // query, or fragment ("fe80::1/64"). Every character of an address stays as
+  // written, a date or a time included, wherever the address sits: see
+  // classifyCell. An email address comes before a host name, so
+  // "first.last@example.com" is one address, not the host name "first.last".
+  // An email address and a host name start at a run start: the first part of
+  // each takes a long unbroken run. The domain's labels exclude the dot that
+  // joins them, so each character has one place to match.
+  const EMAIL_PATTERN = '[^\\s@]+@[^\\s@.]+(?:\\.[^\\s@.]+)+';
+  const HOST_PATTERN = `${RUN_START}(?:${HOST_NAME_PATTERN})|${IPV4_PATTERN}|\\[${IPV6_PATTERN}\\]`;
+  const PATH_QUERY_OR_FRAGMENT_PATTERN = '[/?#]\\S*';
+  const WEB_ADDRESS_STARTS = ['https?:\\/\\/', 'www\\.'];
+  const ADDRESS_PATTERN = [
+    ...WEB_ADDRESS_STARTS.map((start) => start + '\\S+'),
+    `${RUN_START}(?:${EMAIL_PATTERN})`,
+    `(?:${HOST_PATTERN})(?:${PORT_NUMBER_PATTERN})?(?:${PATH_QUERY_OR_FRAGMENT_PATTERN})?`,
+    `${COLON_RUN_START}${IPV6_PATTERN}(?:${PATH_QUERY_OR_FRAGMENT_PATTERN})?`,
+  ].join('|');
 
-// --- Postal codes ---
-// Canadian (letter-digit-letter, digit-letter-digit: "M5V 2T6"), UK (one or
-// two letters, a digit, an optional letter or digit, digit, two letters:
-// "SW1A 1AA", "M1 1AE"), and US ZIP+4 (five digits, a dash, four digits:
-// "90210-1234"). A bare five-digit ZIP ("90210") matches none of these and
-// keeps rounding.
-const POSTAL_CODE_PATTERN = [
-  '[A-Za-z]\\d[A-Za-z]\\s?\\d[A-Za-z]\\d',
-  '[A-Za-z]{1,2}\\d[A-Za-z\\d]?\\s?\\d[A-Za-z]{2}',
-  '\\d{5}-\\d{4}',
-].join('|');
+  // --- ISBN-10 and ISBN-13 ---
+  // An optional "ISBN" word (with an optional "-10"/"-13" and an optional
+  // colon), then the digits with at most one dash or space between any two: 13
+  // digits starting 978 or 979 (ISBN-13), or 9 digits and a final digit or X
+  // (ISBN-10). Counting digits with an optional separator between each, rather
+  // than one pattern per grouping, covers every real grouping style
+  // (registration-group and publisher-prefix lengths vary by country and
+  // imprint) without hardcoding one. Without the "ISBN" word the digits must
+  // carry a dash or a space, the way an ISBN is printed: a bare 10- or
+  // 13-digit run ("1234567890") is a quantity written without group marks,
+  // and keeps rounding. The colon takes the whitespace before it, so a run of
+  // whitespace after the word has one way to match.
+  const ISBN_PREFIX_PATTERN = 'isbn(?:-1[03])?(?:\\s*:)?\\s*';
+  const ISBN_10_DIGITS_PATTERN = '\\d(?:[- ]?\\d){8}[- ]?';
+  const ISBN_BODY_PATTERN = '97[89](?:[- ]?\\d){10}|' + ISBN_10_DIGITS_PATTERN + '[\\dX]';
+  const ISBN_WITHOUT_WORD_RE = fillingRe(`(${ISBN_BODY_PATTERN})`, 'i');
 
-// --- Leading zero ---
-// A digit run that starts with "0" followed by another digit: "007",
-// "01234", "0012345678". A quantity is not written with a leading zero, and
-// an account number or a US ZIP code in New England ("02134") often is. "0"
-// is not this shape, since no digit follows its zero, and "0.5" and "0.0625"
-// are not, since a decimal mark follows their zero. The run carries no group
-// mark and no decimal mark. A sentence's comma or period after the run ("ID
-// 0000123, late") still ends it. A run that is one group of a larger number
-// ("034" in "1,034" or "1 034 567") is not an identifier either.
-const LEADING_ZERO_PATTERN = `0\\d+${NOT_PART_OF_A_LARGER_NUMBER}`;
+  // --- Postal codes ---
+  // Canadian (letter-digit-letter, digit-letter-digit: "M5V 2T6"), UK (one or
+  // two letters, a digit, an optional letter or digit, digit, two letters:
+  // "SW1A 1AA", "M1 1AE"), and US ZIP+4 (five digits, a dash, four digits:
+  // "90210-1234"). A bare five-digit ZIP ("90210") matches none of these and
+  // keeps rounding.
+  const POSTAL_CODE_PATTERN = [
+    '[A-Za-z]\\d[A-Za-z]\\s?\\d[A-Za-z]\\d',
+    '[A-Za-z]{1,2}\\d[A-Za-z\\d]?\\s?\\d[A-Za-z]{2}',
+    '\\d{5}-\\d{4}',
+  ].join('|');
 
-// The {start, end} of every run the pattern that finds a number inside text
-// (numbers-in-text.js) matches, in text order. That pattern is
-// built from the one copy of a number's digit run (DIGIT_RUN_PATTERN), so a
-// group of a space-grouped or comma-grouped number is never read a second way
-// here. A run's span starts after its minus sign, because the sign is not
-// part of a group ("-0123").
-const numberRunSpans = (text) => Array.from(text.matchAll(NUMBER_IN_TEXT_REGEX_GLOBAL), (run) => ({
-  start: run.index + (run[0].startsWith('-') ? 1 : 0),
-  end: run.index + run[0].length,
-}));
+  // --- Leading zero ---
+  // A digit run that starts with "0" followed by another digit: "007",
+  // "01234", "0012345678". A quantity is not written with a leading zero, and
+  // an account number or a US ZIP code in New England ("02134") often is. "0"
+  // is not this shape, since no digit follows its zero, and "0.5" and "0.0625"
+  // are not, since a decimal mark follows their zero. The run carries no group
+  // mark and no decimal mark. A sentence's comma or period after the run ("ID
+  // 0000123, late") still ends it. A run that is one group of a larger number
+  // ("034" in "1,034" or "1 034 567") is not an identifier either.
+  const LEADING_ZERO_PATTERN = `0\\d+${NOT_PART_OF_A_LARGER_NUMBER}`;
 
-// The one list of identifier shapes; a new shape is one more entry. Each
-// entry holds the shape's name; span, if any, the pattern for an identifier
-// inside text; fillsOnly, for a form that counts only when it fills the cell,
-// a test of the text and whether the cell's digits span several text pieces;
-// and groupOfNumber, set for a shape whose identifier findIdentifiers drops
-// when it is one group of a longer number run. Phone numbers come before digit
-// groups split by whitespace so "416 555 1234" takes the phone name.
-const IDENTIFIER_SHAPES = [
-  { name: 'phone-number', span: spanRe(PHONE_NUMBER_PATTERN) },
-  { name: 'grouped-digits', fillsOnly: (text, digitsSpanPieces) => !digitsSpanPieces && GROUPED_DIGITS_RE.test(text) },
-  { name: 'address', span: spanRe(ADDRESS_PATTERN, 'i') },
-  { name: 'colon-joined-run', span: spanRe(COLON_JOINED_RUN_PATTERN) },
-  {
-    name: 'isbn',
-    span: spanRe(`${ISBN_PREFIX_PATTERN}(?:${ISBN_BODY_PATTERN})`, 'i'),
-    fillsOnly: (text) => {
-      const match = ISBN_WITHOUT_WORD_RE.exec(text);
-      return match !== null && /[- ]/.test(match[1]);
+  // The {start, end} of every run the pattern that finds a number inside text
+  // (numbers-in-text.js) matches, in text order. That pattern is
+  // built from the one copy of a number's digit run (DIGIT_RUN_PATTERN), so a
+  // group of a space-grouped or comma-grouped number is never read a second way
+  // here. A run's span starts after its minus sign, because the sign is not
+  // part of a group ("-0123").
+  const numberRunSpans = (text) => Array.from(text.matchAll(DR_NUMBERS_IN_TEXT.NUMBER_IN_TEXT_REGEX_GLOBAL), (run) => ({
+    start: run.index + (run[0].startsWith('-') ? 1 : 0),
+    end: run.index + run[0].length,
+  }));
+
+  // The one list of identifier shapes; a new shape is one more entry. Each
+  // entry holds the shape's name; span, if any, the pattern for an identifier
+  // inside text; fillsOnly, for a form that counts only when it fills the cell,
+  // a test of the text and whether the cell's digits span several text pieces;
+  // and groupOfNumber, set for a shape whose identifier findIdentifiers drops
+  // when it is one group of a longer number run. Phone numbers come before digit
+  // groups split by whitespace so "416 555 1234" takes the phone name.
+  const IDENTIFIER_SHAPES = [
+    { name: 'phone-number', span: spanRe(PHONE_NUMBER_PATTERN) },
+    { name: 'grouped-digits', fillsOnly: (text, digitsSpanPieces) => !digitsSpanPieces && GROUPED_DIGITS_RE.test(text) },
+    { name: 'address', span: spanRe(ADDRESS_PATTERN, 'i') },
+    { name: 'colon-joined-run', span: spanRe(COLON_JOINED_RUN_PATTERN) },
+    {
+      name: 'isbn',
+      span: spanRe(`${ISBN_PREFIX_PATTERN}(?:${ISBN_BODY_PATTERN})`, 'i'),
+      fillsOnly: (text) => {
+        const match = ISBN_WITHOUT_WORD_RE.exec(text);
+        return match !== null && /[- ]/.test(match[1]);
+      },
     },
-  },
-  { name: 'postal-code', span: spanRe(POSTAL_CODE_PATTERN) },
-  { name: 'leading-zero', span: spanRe(LEADING_ZERO_PATTERN), groupOfNumber: true },
-  // A number written with its base prefix stands for a value a machine
-  // reads. Without this shape the zero of the prefix would read as a number
-  // of its own.
-  { name: 'base-prefix-number', span: spanRe(DR_READER.BASE_PREFIX_NUMBER_PATTERN) },
-];
+    { name: 'postal-code', span: spanRe(POSTAL_CODE_PATTERN) },
+    { name: 'leading-zero', span: spanRe(LEADING_ZERO_PATTERN), groupOfNumber: true },
+    // A number written with its base prefix stands for a value a machine
+    // reads. Without this shape the zero of the prefix would read as a number
+    // of its own.
+    { name: 'base-prefix-number', span: spanRe(DR_READER.BASE_PREFIX_NUMBER_PATTERN) },
+  ];
 
-/**
- * Every identifier in text, in list order: its shape's name, its
- * {start, end} in text, in the positions extractNumbersInText reports,
- * whether it fills the cell, and whether it counts inside a cell with words.
- * Identifiers from different shapes may overlap.
- */
-function findIdentifiers(text, digitsSpanPieces = false, shapes = IDENTIFIER_SHAPES) {
-  // A text in the group shape, split by whitespace, is a quantity, so no
-  // identifier fills it: a ten- or thirteen-digit value written
-  // "1 234 567 890" never reads as an ISBN.
-  const quantity = GROUPED_DIGITS_QUANTITY_RE.test(text);
-  const identifiers = [];
-  for (const shape of shapes) {
-    const matches = shape.span ? Array.from(text.matchAll(shape.span)) : [];
-    const runs = shape.groupOfNumber && matches.length > 0 ? numberRunSpans(text) : [];
-    // A shape's identifiers and the number runs both stand in text order and
-    // never overlap, so the only run that can hold an identifier is the first
-    // run that ends at or after the identifier, and the next identifier's run
-    // never lies before it. A cell of thousands of dates holds thousands of
-    // leading-zero identifiers, and a walk over every run for each identifier
-    // takes time that grows with the square of the cell's length.
-    let runIndex = 0;
-    for (const match of matches) {
-      const start = match.index;
-      const end = start + match[0].length;
-      while (runIndex < runs.length && runs[runIndex].end < end) runIndex += 1;
-      const run = runs[runIndex];
-      if (run !== undefined && run.start <= start && run.end - run.start > end - start) continue;
-      const fillsCell = !quantity
-        && CELL_LEAD_RE.test(text.slice(0, start)) && CELL_TRAIL_RE.test(text.slice(end));
-      identifiers.push({ name: shape.name, start, end, fillsCell, inText: !SPACED_DIGITS_ONLY_RE.test(match[0]) });
+  /**
+   * Every identifier in text, in list order: its shape's name, its
+   * {start, end} in text, in the positions extractNumbersInText reports,
+   * whether it fills the cell, and whether it counts inside a cell with words.
+   * Identifiers from different shapes may overlap.
+   */
+  function findIdentifiers(text, digitsSpanPieces = false, shapes = IDENTIFIER_SHAPES) {
+    // A text in the group shape, split by whitespace, is a quantity, so no
+    // identifier fills it: a ten- or thirteen-digit value written
+    // "1 234 567 890" never reads as an ISBN.
+    const quantity = GROUPED_DIGITS_QUANTITY_RE.test(text);
+    const identifiers = [];
+    for (const shape of shapes) {
+      const matches = shape.span ? Array.from(text.matchAll(shape.span)) : [];
+      const runs = shape.groupOfNumber && matches.length > 0 ? numberRunSpans(text) : [];
+      // A shape's identifiers and the number runs both stand in text order and
+      // never overlap, so the only run that can hold an identifier is the first
+      // run that ends at or after the identifier, and the next identifier's run
+      // never lies before it. A cell of thousands of dates holds thousands of
+      // leading-zero identifiers, and a walk over every run for each identifier
+      // takes time that grows with the square of the cell's length.
+      let runIndex = 0;
+      for (const match of matches) {
+        const start = match.index;
+        const end = start + match[0].length;
+        while (runIndex < runs.length && runs[runIndex].end < end) runIndex += 1;
+        const run = runs[runIndex];
+        if (run !== undefined && run.start <= start && run.end - run.start > end - start) continue;
+        const fillsCell = !quantity
+          && CELL_LEAD_RE.test(text.slice(0, start)) && CELL_TRAIL_RE.test(text.slice(end));
+        identifiers.push({ name: shape.name, start, end, fillsCell, inText: !SPACED_DIGITS_ONLY_RE.test(match[0]) });
+      }
+      if (shape.fillsOnly && !quantity && shape.fillsOnly(text, digitsSpanPieces)) {
+        identifiers.push({ name: shape.name, start: 0, end: text.length, fillsCell: true, inText: false });
+      }
     }
-    if (shape.fillsOnly && !quantity && shape.fillsOnly(text, digitsSpanPieces)) {
-      identifiers.push({ name: shape.name, start: 0, end: text.length, fillsCell: true, inText: false });
-    }
+    return identifiers;
   }
-  return identifiers;
-}
 
-function matchIdentifierShape(text, digitsSpanPieces = false) {
-  const identifier = findIdentifiers(text, digitsSpanPieces).find((found) => found.fillsCell);
-  return identifier ? identifier.name : null;
-}
+  function matchIdentifierShape(text, digitsSpanPieces = false) {
+    const identifier = findIdentifiers(text, digitsSpanPieces).find((found) => found.fillsCell);
+    return identifier ? identifier.name : null;
+  }
 
-const ADDRESS_SHAPES = IDENTIFIER_SHAPES.filter((shape) => shape.name === 'address');
+  const ADDRESS_SHAPES = IDENTIFIER_SHAPES.filter((shape) => shape.name === 'address');
 
-// The {start, end} of every address in text, read from that one shape alone:
-// see classifyCell.
-function getAddressRanges(text) {
-  return findIdentifiers(text, false, ADDRESS_SHAPES).map(({ start, end }) => ({ start, end }));
-}
+  // The {start, end} of every address in text, read from that one shape alone:
+  // see classifyCell.
+  function getAddressRanges(text) {
+    return findIdentifiers(text, false, ADDRESS_SHAPES).map(({ start, end }) => ({ start, end }));
+  }
 
-// The masked ranges of every identifier that counts inside a cell with words.
-function getIdentifierMaskedRanges(text) {
-  return findIdentifiers(text).filter((identifier) => identifier.inText).map(({ start, end }) => ({ start, end }));
-}
+  // The masked ranges of every identifier that counts inside a cell with words.
+  function getIdentifierMaskedRanges(text) {
+    return findIdentifiers(text).filter((identifier) => identifier.inText).map(({ start, end }) => ({ start, end }));
+  }
+
+  return {
+    SPAN_START,
+    SPAN_END,
+    LOCAL_HOST_NAME,
+    WEB_ADDRESS_STARTS,
+    ISBN_PREFIX_PATTERN,
+    ISBN_10_DIGITS_PATTERN,
+    matchIdentifierShape,
+    getAddressRanges,
+    getIdentifierMaskedRanges,
+  };
+})();

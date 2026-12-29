@@ -179,8 +179,6 @@ globalThis.isDataTable = isDataTable;
 globalThis.collectPreviewPool = (table, options) =>
   previewPool(readDataset(table, Object.assign({}, DR_DEFAULTS, options)).stretches);
 globalThis.extractPreviewSamples = extractPreviewSamples;
-globalThis.getEraYearMaskedRanges = getEraYearMaskedRanges;
-globalThis.getMonthDayMaskedRanges = getMonthDayMaskedRanges;
 // Expose the table pillbox geometry constants (all are const, so direct assignment works)
 globalThis.TABLE_PILLBOX_DOT_PX = TABLE_PILLBOX_DOT_PX;
 globalThis.TABLE_PILLBOX_EXPANDED_HEIGHT_PX = TABLE_PILLBOX_EXPANDED_HEIGHT_PX;
