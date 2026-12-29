@@ -709,9 +709,9 @@
   eq('sendResponse called with {ok:true}',
     sendResponseCalledWith && sendResponseCalledWith.ok, true);
 
-  // The branch must NOT return true (that would leave the message port open
+  // The bus's listener must NOT return true (that would leave the message port open
   // for an async response that will never arrive).
-  eq('request:applySettings branch does NOT return true (synchronous)',
+  eq('request:applySettings: the bus\'s listener does NOT return true (synchronous)',
     returnValue === true, false);
 })();
 

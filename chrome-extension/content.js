@@ -147,6 +147,14 @@ const DR_CONTROLLER = (() => {
     waits.delete(key);
   }
 
+  // End the watch on key: its settle wait, its observer, and its record in
+  // records.
+  function stopWatching(key, waits, records) {
+    cancelSettleWait(key, waits);
+    records.get(key)?.observer.disconnect();
+    records.delete(key);
+  }
+
   // findTargetTable() registers nothing, so a table of any kind it finds for the
   // first time (found.isNew) registers here.
   function registerIfNew(found) {
@@ -366,9 +374,7 @@ const DR_CONTROLLER = (() => {
   }
 
   function dropPendingTable(chainRoot) {
-    cancelSettleWait(chainRoot, pendingRetestTimers);
-    pendingRoots.get(chainRoot)?.observer.disconnect();
-    pendingRoots.delete(chainRoot);
+    stopWatching(chainRoot, pendingRetestTimers, pendingRoots);
   }
 
   // Check a registered table's shape against the fingerprint the registry
@@ -456,7 +462,7 @@ const DR_CONTROLLER = (() => {
   // Discard one table's registration and every per-table resource the
   // extension holds beside it: the table pillbox and the view's observation of
   // the table, the re-apply observer and its settle wait, so no pass runs on a
-  // removed table, and the registry entry with the cell originals inside it, of
+  // discarded table, and the registry entry with the cell originals inside it, of
   // which the shape check keeps some (see revalidateTableShape). Each caller
   // writes its own row.
   //
@@ -603,7 +609,7 @@ const DR_CONTROLLER = (() => {
     // The re-apply observer stops BEFORE the cell restore, so the restore's
     // own writes run no pass and a queued pass cannot fire after the reset.
     unwatchTable(table);
-    // Also clear the magnitude freeze, so the lens preview and the capture
+    // Also clear the frozen max magnitude, so the lens preview and the capture
     // state of a table that is off read no max magnitude from an earlier
     // simplification. The table's settings stay: a reset changes the cells,
     // never what the table is set to.
@@ -808,19 +814,13 @@ const DR_CONTROLLER = (() => {
   //
   // The pass settings:
   //   frozenMaxMag  the max magnitude to use instead of computing it from the
-  //                 cells; null or undefined computes it. A re-apply pass
-  //                 and readDataset pass the table's magnitude freeze, on
-  //                 every table kind.
+  //                 cells; null or undefined computes it
   //   writes        'first' writes every changed cell and stores the max
-  //                 magnitude as the table's magnitude freeze. 'reapply'
+  //                 magnitude as the table's frozen max magnitude. 'reapply'
   //                 writes every changed cell and nothing else. 'none' sorts
-  //                 no cell, writes nothing, and returns each cell's patches;
-  //                 readDataset passes it, to read the table's cells with the
-  //                 page left unchanged.
+  //                 no cell, writes nothing, and returns each cell's patches
   //   cellCap       the most cells the pass reads; above it the pass writes
-  //                 nothing and returns overCap. The re-apply observer passes
-  //                 the detection settings' reapplyCellCap; every other
-  //                 caller passes none.
+  //                 nothing and returns overCap
   //
   // The pass returns cells (every cell in page order with its patches; no
   // patches means the cell's target text is its original), maxMag, cellCount
@@ -973,9 +973,7 @@ const DR_CONTROLLER = (() => {
   }
 
   function unwatchTable(table) {
-    cancelSettleWait(table, reapplyTimers);
-    reapplyObservers.get(table)?.observer.disconnect();
-    reapplyObservers.delete(table);
+    stopWatching(table, reapplyTimers, reapplyObservers);
   }
 
   function logAboveCellCap(cellCount) {
@@ -1004,12 +1002,12 @@ const DR_CONTROLLER = (() => {
   // stops there, because the shape check has already simplified the fresh
   // registration.
   // Otherwise the pass runs the one simplification pass under the table's own
-  // settings and its magnitude freeze, if it holds one, so neither a grid's
+  // settings and its frozen max magnitude, if it holds one, so neither a grid's
   // scroll nor a value the page writes shifts the table's max magnitude.
   function runReapplyPass(table) {
     const wasActive = DR_MODEL.getActiveTable() === table;
-    const revalidated = revalidateTableShape(table, { activates: wasActive });
-    if (revalidated.switched || !revalidated.table) return;
+    const { table: target, switched } = revalidateTableShape(table, { activates: wasActive });
+    if (switched || !target) return;
     const opts = DR_MODEL.getTableSettings(table);
     const result = simplifyTableCells(table, registryAdapter(table), opts, {
       frozenMaxMag: DR_MODEL.getTableMaxMagnitude(table),

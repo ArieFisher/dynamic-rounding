@@ -1950,9 +1950,8 @@ const PLACEMENT_TABLE_RECT = { top: 200, bottom: 500, left: 100, right: 900, wid
   }
 
   let contextmenuHandler = null;
-  // Chrome hands an arriving message to every registered listener. The bus
-  // registers the only one today; a stub that held only the last registration
-  // would drop the bus's if a second one appeared.
+  // One stub for every listener; the comment above capturedListeners in
+  // source-checks-tests.js holds the reason.
   const messageListeners = [];
   const fireMessage = (msg) => messageListeners.forEach((fn) => fn(msg, {}, () => {}));
   const captureDoc = {
