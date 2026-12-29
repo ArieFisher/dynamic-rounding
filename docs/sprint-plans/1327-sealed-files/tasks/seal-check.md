@@ -1,6 +1,7 @@
 ---
 id: seal-check
 branch_prefix: refactor
+agent: claude
 plan_version: 1
 ---
 

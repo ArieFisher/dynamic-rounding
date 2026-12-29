@@ -2,6 +2,7 @@
 id: seal-table-step
 branch_prefix: refactor
 depends_on: [seal-text-files]
+agent: claude
 plan_version: 1
 ---
 

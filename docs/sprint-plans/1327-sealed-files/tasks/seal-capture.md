@@ -2,6 +2,7 @@
 id: seal-capture
 branch_prefix: refactor
 depends_on: [seal-table-adapters]
+agent: claude
 plan_version: 1
 ---
 

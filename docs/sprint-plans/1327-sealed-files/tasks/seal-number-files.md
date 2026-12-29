@@ -2,6 +2,7 @@
 id: seal-number-files
 branch_prefix: refactor
 depends_on: [seal-check]
+agent: claude
 plan_version: 1
 ---
 

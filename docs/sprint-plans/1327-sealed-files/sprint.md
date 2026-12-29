@@ -29,15 +29,15 @@ The product manager's choice on 2026-12-29:
 
 - **Each file is sealed and exposes one public name, and a check holds the rule.** Rejected: JavaScript's import statements. The extension would need a build step and a bundling tool, and would ship generated code.
 - **Tasks whose files share a scope form a chain,** as [#1326](https://github.com/ArieFisher/dynamic-rounding/issues/1326) asks for refactor passes.
+- **The Sheets library's helper functions are no longer callable.** The library documents `ROUND_DYNAMIC` alone. A user's own script that calls one of the library's helpers, such as `toNumber`, stops working. The task adds a changelog entry.
+- **`content.js`, `sidebar.js`, and `background.js` are sealed too, last.** Each is the last script its context loads. With every other file sealed, none of the three can replace another file's name, so the last two tasks add one uniform rule and strict mode, and no further protection. Their cost is about 25 to 30 minutes and two sessions (estimate).
+- **Claude Code runs every task, on Opus at high effort.** Every task file holds `agent: claude`. In one chain, each slow session delays the whole sprint. The agent table sets the effort, and holds medium for tasks today, so a person raises it before the sprint starts.
 
 Recommended, and approved by merging this plan:
 
-- **The Sheets library's helper functions are no longer callable.** The library documents `ROUND_DYNAMIC` alone. A user's own script that calls one of the library's helpers, such as `toNumber`, stops working. The task adds a changelog entry.
 - **A name only the tests read joins the package object, under a comment that says so.** 75 names are in this group (count by script). Rejected: rewriting each test to go through public functions, a larger change that belongs in its own sprint.
 - **The tests keep their bare names.** The suite's setup copies each package object's names into the suite's scope, so about 2,500 references in the tests stay as they are.
 - **The number library's, table package's, and capture package's index files go.** Each one groups names that the sealed files' own package objects then hold.
-- **`content.js`, `sidebar.js`, and `background.js` are sealed last.** Each is the last script its context loads. With every other file sealed, none of the three can replace another file's name, so the last two tasks add one uniform rule and strict mode, and no further protection. They can come out of the plan with one line added to the check.
-- **No task file holds an agent,** so the sprint controller assigns one to each task.
 
 ## Design
 
@@ -120,7 +120,7 @@ One chain of nine tasks. Each task rewrites calls in files that other tasks seal
 - The core files come next, in load order. They feed all three platforms, and they hold the most names.
 - `seal-sidebar` goes last and removes the list.
 
-Estimate: 1.5 to 2 hours, from the 1 hour 28 minutes that sprint 1242 took for a chain of ten.
+Estimate: 1.5 to 2 hours, from the 1 hour 28 minutes that sprint 1242 took for a chain of ten. Those sessions ran at medium effort, so high effort can take longer.
 
 ## Acceptance tests for every task
 
@@ -141,7 +141,7 @@ Measured on a prototype that sealed 20 of the files by script, on `main` at 89d5
 1. **Altitude.** The seal removes the shared scope, which is the cause. The check alone would find repeated names and leave every private helper open to other files.
 2. **Size.** The code grows. The wrappers and package objects add 170 lines for the ten core files and 370 for all 20. The three index files take 145 lines away. About 300 references between files change. Most of each diff is indentation, which a reviewer can hide. `sidebar.js`, `background.js`, and the entry source are not measured.
 3. **Reuse and duplicates.** The form is the one four files already have. The check extends the suite's existing test for one top-level declaration.
-4. **Removals.** Three index files, and the tests that hold two of them in line with their sources. The last two tasks can also come out, as "Decisions" states.
+4. **Removals.** Three index files, and the tests that hold two of them in line with their sources.
 5. **Orphans.** The index files lose their last readers, so the tasks that seal their sources delete them.
 6. **Efficiency and bounds.** Rounding a table of 20,000 cells took 1,151 ms before and 1,139 ms after in the Sheets library, with the same result. The check reads each source once.
 7. **Vocabulary.** "Package object" widens to the one public name of any sealed file. "Sealed file" is new and needs a row. The rows "number library" and "package object" name the index files, and change with them.

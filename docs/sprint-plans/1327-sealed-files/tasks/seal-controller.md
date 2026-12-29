@@ -2,6 +2,7 @@
 id: seal-controller
 branch_prefix: refactor
 depends_on: [seal-pillbox-view]
+agent: claude
 plan_version: 1
 ---
 

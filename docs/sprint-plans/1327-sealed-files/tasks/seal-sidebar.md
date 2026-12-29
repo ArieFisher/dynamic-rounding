@@ -2,6 +2,7 @@
 id: seal-sidebar
 branch_prefix: refactor
 depends_on: [seal-controller]
+agent: claude
 plan_version: 1
 ---
 
