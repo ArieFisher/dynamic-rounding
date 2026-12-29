@@ -9,6 +9,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const { repeats, sectionFiles, tokenize, topLevelNames } = require('../scripts/script-reader.js');
 
 // The content script's one message listener, the bus's. The first
 // registration is the content-script bundle's below; a later eval that
@@ -130,6 +131,11 @@ const vm = require('vm');
 for (const file of contentScriptFiles) {
   vm.runInThisContext(contentScriptSources.get(file), { filename: path.join(__dirname, file) });
 }
+// A test calls a sealed content script's function by its bare name.
+bindPackageObjectNames(SUITE_SCOPE, contentScriptFiles
+  .map((file) => readSealedFile(file, contentScriptSources.get(file))?.objectName)
+  .filter(Boolean)
+  .map((objectName) => vm.runInThisContext(objectName)));
 vm.runInThisContext(`
 globalThis.DR_DEFAULTS = DR_DEFAULTS;
 globalThis.DR_DETECTION_SETTINGS = DR_DETECTION_SETTINGS;

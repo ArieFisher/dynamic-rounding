@@ -19,6 +19,8 @@
  */
 
 const DR_TOAST = (function () {
+  'use strict';
+
   const TOAST_CLASS = 'dr-ext-toast';
   const TOAST_HIDE_MS = 5000;
   let toastEl = null;
