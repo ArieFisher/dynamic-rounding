@@ -758,7 +758,7 @@ function readCaptureState(subject) {
       url: typeof location !== 'undefined' ? location.href : null,
       viewport: readViewport(),
     },
-  }, DR_CAPTURE.collectCaptureState(subject, {
+  }, DR_CAPTURE_STATE.collectCaptureState(subject, {
     adapterFor: registryAdapter,
     placementFor: readTablePillboxPlacement,
     metricsFor: (table) => readDatasetMetrics(table).lensMetrics,
@@ -784,9 +784,9 @@ function buildCaptureResponse(request) {
   const registered = DR_MODEL.hasTable(subject) ? subject : null;
   const spot = (registered || fromSidebar) ? null : lastRightClickedElement;
   const seedSubject = registered || DR_DETECTION.nearestTableFrom(spot);
-  return DR_CAPTURE.redactCapture(readCaptureState(registered), Object.assign(
+  return DR_REDACTION.redactCapture(readCaptureState(registered), Object.assign(
     { trigger, version, mark, remarks, screenshot,
-      seed: seedSubject && DR_CAPTURE.readSeedNodes(seedSubject) },
+      seed: seedSubject && DR_REDACTION.readSeedNodes(seedSubject) },
     readElementChain(spot)));
 }
 

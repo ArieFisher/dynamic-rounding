@@ -146,9 +146,7 @@ globalThis.DR_DEFAULTS = DR_DEFAULTS;
 globalThis.DR_DETECTION_SETTINGS = DR_DETECTION_SETTINGS;
 // Expose the log buffer (lib/dr-log) for the dr-log test suite.
 globalThis.DR_LOG = DR_LOG;
-// Expose the capture state serializer (lib/dr-capture) and content.js's
-// read of the capture state for the capture test suites.
-globalThis.collectCaptureState = collectCaptureState;
+// Expose content.js's read of the capture state for the capture test suites.
 globalThis.readCaptureState = readCaptureState;
 // Expose table pillbox infrastructure for tests
 globalThis.tablePillboxViews = tablePillboxViews;
