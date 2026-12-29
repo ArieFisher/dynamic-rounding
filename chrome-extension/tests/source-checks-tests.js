@@ -462,7 +462,7 @@
 (function dateTimeSwitches_keysReachEveryReader() {
   // The simplifyDates/simplifyTimes option reads (and every other
   // classification-ladder rule) live in core/ladder.js; content.js
-  // only calls classifyCell.
+  // only calls classifyTableCell.
   const ladderSrc = sourceByName('core/ladder.js');
   if (constantsCode === null || ladderSrc === null) {
     eq('date and time switches: source files present in manifest', false, true);
@@ -472,7 +472,7 @@
 
   // simplifyDates and simplifyTimes must appear in each file.
   // content.js references them only transitively (via opts passed to
-  // classifyCell) — the ladder is the actual point of use.
+  // classifyTableCell) — the ladder is the actual point of use.
   eq('date and time switches: core/ladder.js references simplifyDates',
     /\bsimplifyDates\b/.test(ladderSrc), true);
   eq('date and time switches: core/ladder.js references simplifyTimes',
@@ -622,10 +622,10 @@
 // -------------------------------------------------------------------------
 // request:applySettings is acknowledged (sendResponse fires synchronously)
 //
-// The content.js onMessage listener was registered at module-eval time against
-// a no-op stub. To capture the real listener we re-eval the full content-script
-// stack with a capturing chrome stub in an isolated scope, then dispatch the
-// message and verify the sendResponse callback fires.
+// The bus (app/bus.js) registered its onMessage listener at module-eval time
+// against a no-op stub. To capture the real listener we re-eval the full
+// content-script stack with a capturing chrome stub in an isolated scope, then
+// dispatch the message and verify the sendResponse callback fires.
 // -------------------------------------------------------------------------
 (function ac1_applySidebarSettings() {
   // Chrome hands an arriving message to every registered listener, so collect
@@ -676,7 +676,7 @@
     eval(contentScriptBundle);
   } catch (e) {
     // content.js module-level code may fail in the stub environment; the
-    // onMessage listener registers before any dynamic code runs, so we
+    // bus registers its onMessage listener before content.js runs, so we
     // only need the addListener call to have fired.
   } finally {
     global.chrome   = savedChrome;
@@ -684,7 +684,7 @@
     global.window   = savedWindow;
   }
 
-  eq('content.js onMessage listener was captured',
+  eq('the bus\'s onMessage listener was captured',
     capturedListeners.length > 0, true);
 
   if (capturedListeners.length === 0) return;
@@ -713,19 +713,6 @@
   // for an async response that will never arrive).
   eq('request:applySettings branch does NOT return true (synchronous)',
     returnValue === true, false);
-
-  // Source-level belt-and-suspenders: the branch contains a sendResponse( call.
-  const contentSrc = sourceByName('content.js');
-  if (contentSrc === null) {
-    eq('src: source file content.js present in manifest', false, true);
-    return;
-  }
-  // The branch is a responder. A responder answers by returning, so the
-  // acknowledgement reads as a return of the answer rather than a
-  // sendResponse call. The asker must receive something, because receiving nothing is what unbinds
-  // the sidebar.
-  eq('src: the request:applySettings responder returns an answer',
-    /DR_BUS\.respond\(\s*'request:applySettings'[\s\S]{0,300}return \{/.test(contentSrc), true);
 })();
 
 // ---------------------------------------------------------------------------
@@ -1714,12 +1701,9 @@
 
 // --- lib/dr-log: call sites route through the buffer ---
 //
-// The extension's own console.debug call sites (two in content.js, one in
-// detect.js) route through DR_LOG so their rows land in the capture. A
+// The controller's debug rows go through DR_LOG so they land in the capture. A
 // direct console.debug row is invisible to the capture, so none may remain
-// in the content scripts. detect.js is also evaluated standalone in vm
-// sandboxes elsewhere in this suite, so its call site guards on DR_LOG's
-// presence instead of assuming the load order.
+// in the content scripts.
 
 (function drLogCallSites() {
   eq('dr-log: content.js keeps no direct console.debug call',

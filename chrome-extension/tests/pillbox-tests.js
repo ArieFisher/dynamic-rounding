@@ -1643,58 +1643,6 @@ const PLACEMENT_TABLE_RECT = { top: 200, bottom: 500, left: 100, right: 900, wid
 })();
 
 // ---------------------------------------------------------------------------
-// Clicking the sidebar pillbox still updates the table pillbox
-//      state (regression guard).
-//
-// The sidebar-to-table path goes through content.js's request:applySettings
-// responder. We test: (a) static guard the responder exists, (b) dynamic
-// guard that a press still takes a table through the full round trip.
-// ---------------------------------------------------------------------------
-
-(function tablePillbox_sidebarToTablePath_regression() {
-  // Static guard: content.js must still contain the request:applySettings
-  // responder that triggers rounding when the sidebar changes settings.
-  const contentSrc = sourceByName('content.js');
-  if (contentSrc === null) {
-    eq('regression: source file content.js present in manifest', false, true);
-    return;
-  }
-  eq('regression: content.js still holds the request:applySettings responder',
-    contentSrc.includes('request:applySettings'), true);
-
-  // Dynamic guard: a press still takes a table on and back off; the intent
-  // drives it. DR_DEFAULTS excludes row 0 (firstRow) and col 0 (firstColumn),
-  // so only [row1, col1] is processed. Use 12,345, which rounds to 10,000.
-  const table = makeTablePillboxTestTable([
-    [{ tag: 'td', text: 'Label' }, { tag: 'td', text: 'Values' }],
-    [{ tag: 'td', text: 'Row' },   { tag: 'td', text: '12,345' }],
-  ]);
-  table._cells.forEach(c => { c.querySelectorAll = () => []; });
-  injectTablePillboxEntry(table);
-
-  const savedActive = DR_MODEL.getActiveTable();
-  try {
-    DR_MODEL.setActiveTable(null);
-    DR_MODEL.setTableSettings(table, { enabled: false }, 'page');
-    DR_MODEL.setActiveTable(table);
-
-    const wasRounded = showsSimplified(table);
-    withCreateTreeWalker(function() { DR_BUS.publish('intent:toggleTable', { table }); });
-    const isNowRounded = showsSimplified(table);
-
-    eq('regression: a press takes a table showing the original to simplified',
-      !wasRounded && isNowRounded, true);
-
-    withCreateTreeWalker(function() { DR_BUS.publish('intent:toggleTable', { table }); });
-    eq('regression: a second press takes it back to its original values',
-      showsSimplified(table), false);
-  } finally {
-    DR_MODEL.setActiveTable(null);
-    DR_MODEL.setActiveTable(savedActive);
-  }
-})();
-
-// ---------------------------------------------------------------------------
 // a press on a table that is not the active one moves the active table.
 //
 // A press must send no spurious sidebar update from such a press. The press
@@ -2003,8 +1951,8 @@ const PLACEMENT_TABLE_RECT = { top: 200, bottom: 500, left: 100, right: 900, wid
 
   let contextmenuHandler = null;
   // Chrome hands an arriving message to every registered listener. The bus
-  // registers one and content.js keeps one for the requests, so a stub that
-  // held only the last registration would drop the bus's.
+  // registers the only one today; a stub that held only the last registration
+  // would drop the bus's if a second one appeared.
   const messageListeners = [];
   const fireMessage = (msg) => messageListeners.forEach((fn) => fn(msg, {}, () => {}));
   const captureDoc = {

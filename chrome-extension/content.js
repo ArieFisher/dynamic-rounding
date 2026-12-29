@@ -9,9 +9,9 @@ const DR_CONTROLLER = (() => {
   const DETECT_OPTS = { isRegistered: DR_MODEL.hasTable };
 
   let lastRightClickedElement = null;
-  // The table under the last right-click, or null: the capture's
-  // subject. Kept apart from the active table, because a right-click on a spot
-  // with no table leaves an older table active.
+  // The table under the last right-click, or null: the subject of a menu
+  // submit's capture. Kept apart from the active table, because a right-click on
+  // a spot with no table leaves an older table active.
   let lastRightClickSubject = null;
 
   // docs/design.md ("The lens choice runs once per registry entry, at the
@@ -76,9 +76,8 @@ const DR_CONTROLLER = (() => {
   // as a press. The intent:menuClicked subscriber below publishes the same
   // intent for the menu toggle and the menu toggle with sidebar.
   DR_BUS.subscribe('intent:toggleTable', ({ table: pressedTable }) => {
-    const revalidated = revalidateTableShape(pressedTable);
-    if (!revalidated.table) return;
-    const target = revalidated.table;
+    const { table: target, switched } = revalidateTableShape(pressedTable);
+    if (!target) return;
 
     const nextEnabled = !DR_MODEL.isTableOn(target);
 
@@ -87,7 +86,7 @@ const DR_CONTROLLER = (() => {
     // inside the shape check, so the handler activates only a pressed table that
     // is not active. It publishes the activate intent rather than writing the
     // model, so that intent stays the single place a table becomes active.
-    if (!revalidated.switched && target !== DR_MODEL.getActiveTable()) {
+    if (!switched && target !== DR_MODEL.getActiveTable()) {
       DR_BUS.publish('intent:activateTable', { table: target, change: 'switched' });
     }
 
@@ -234,8 +233,6 @@ const DR_CONTROLLER = (() => {
     return capture;
   });
 
-  // An unrestorable cell keeps its simplified text through the reset (see
-  // restoreTable's KNOWN ACCEPTED COST).
   function applyTableSettings(table) {
     const opts = DR_MODEL.getTableSettings(table);
     resetTable(table);
@@ -306,7 +303,8 @@ const DR_CONTROLLER = (() => {
     return heldActive;
   }
 
-  // The load-time scan, and the added-node pass over a list of elements.
+  // The load-time scan, the added-node pass over a list of elements, and the
+  // shape check's scan of a stacked table.
   function scanAndRegisterTables(roots = document) {
     DR_DETECTION.scanTables(roots, DETECT_OPTS).forEach(consumeNomination);
   }
@@ -335,8 +333,7 @@ const DR_CONTROLLER = (() => {
   // data.
   //
   // One observer per chain root, whatever the number of qualifying elements
-  // under it: the nomination step keys its results by chain root, so a nest of
-  // three qualifying elements produces one outcome and one watch.
+  // under it, because the nomination step returns one outcome per chain root.
   function holdPendingTable(chainRoot) {
     const record = pendingRoots.get(chainRoot);
     if (record) {
@@ -370,8 +367,7 @@ const DR_CONTROLLER = (() => {
 
   function dropPendingTable(chainRoot) {
     cancelSettleWait(chainRoot, pendingRetestTimers);
-    const record = pendingRoots.get(chainRoot);
-    if (record) record.observer.disconnect();
+    pendingRoots.get(chainRoot)?.observer.disconnect();
     pendingRoots.delete(chainRoot);
   }
 
@@ -407,14 +403,12 @@ const DR_CONTROLLER = (() => {
   // fingerprint field in app/model.js): discarding an entry over a reading
   // that never happened would throw away originals for no finding.
   //
-  // opts.activates false leaves the active table where it stands: a caller acting
-  // on a page change passes it for a table that is not the active one, so a
-  // change to a table the user is not working with never moves the sidebar's
-  // binding.
-  function revalidateTableShape(table, opts = {}) {
+  // activates false leaves the active table where it stands: a caller acting on a
+  // page change passes it for a table that is not the active one, so a change to
+  // a table the user is not working with never moves the sidebar's binding.
+  function revalidateTableShape(table, { activates = true } = {}) {
     const recorded = DR_MODEL.getTableFingerprint(table);
-    if (!recorded) return { table, switched: false };
-    if (DR_DETECTION.sameTableFingerprint(recorded, readFingerprintOverOriginals(table))) {
+    if (!recorded || DR_DETECTION.sameTableFingerprint(recorded, readFingerprintOverOriginals(table))) {
       return { table, switched: false };
     }
 
@@ -442,7 +436,7 @@ const DR_CONTROLLER = (() => {
     DR_LOG.debug(DR_LOG.formatRow('shape change', { result: registered ? 'registered' : 'none registered' }));
     if (!fresh) return { table: null, switched: false };
 
-    if (opts.activates !== false) {
+    if (activates) {
       DR_BUS.publish('intent:activateTable', { table: fresh, change: 'switched' });
     }
     if (keptSettings) writeTableSettings(fresh, keptSettings, 'page');
@@ -461,10 +455,10 @@ const DR_CONTROLLER = (() => {
 
   // Discard one table's registration and every per-table resource the
   // extension holds beside it: the table pillbox and the view's observation of
-  // the table, the re-apply observer and its settle wait, so a removed
-  // table cannot re-apply rounding, and the registry entry with the cell
-  // originals inside it, of which the shape check keeps some (see
-  // revalidateTableShape). Each caller writes its own row.
+  // the table, the re-apply observer and its settle wait, so no pass runs on a
+  // removed table, and the registry entry with the cell originals inside it, of
+  // which the shape check keeps some (see revalidateTableShape). Each caller
+  // writes its own row.
   //
   // A discarded active table stops being active, so the sidebar shows the
   // unbound state rather than describe an entry that is gone.
@@ -623,8 +617,7 @@ const DR_CONTROLLER = (() => {
 
   // The dataset's number stretches, from a pass's cells: each number stretch the
   // extension rounds in the table, with its cell's trimmed text, zero included.
-  // Number stretches alone count: dates and times stay out even though the
-  // ladder classifies them.
+  // Dates and times stay out, because the lens changes numbers alone.
   function numberStretches(passCells) {
     const out = [];
     for (const { classifiedCell: { text, classification } } of passCells) {
@@ -658,14 +651,11 @@ const DR_CONTROLLER = (() => {
   // pass reads each simplified cell's stored original (see getText in
   // makeCellObj, lib/dr-table/cells.js).
   function readDataset(table, settings) {
-    const planned = simplifyTableCells(table, registryAdapter(table), settings, {
+    const { cells, maxMag } = simplifyTableCells(table, registryAdapter(table), settings, {
       frozenMaxMag: DR_MODEL.getTableMaxMagnitude(table),
       writes: 'none',
     });
-    return {
-      stretches: numberStretches(planned.cells),
-      maxMag: planned.maxMag,
-    };
+    return { stretches: numberStretches(cells), maxMag };
   }
 
   // The table's dataset and its metrics record under the table's own settings,
@@ -696,12 +686,11 @@ const DR_CONTROLLER = (() => {
   // preview shows the offset_top and offset_other split that roundValueSetAware
   // applies to the table.
   function extractPreviewSamples(table) {
-    const { stretches, maxMag, rounding, lensMetrics: metrics } = readDatasetMetrics(table);
+    const { stretches, maxMag, rounding: { offsetTop, offsetOther, numTop }, lensMetrics } = readDatasetMetrics(table);
     const pool = previewPool(stretches);
     if (pool.length === 0) {
-      return { samples: { top: [], other: [] }, maxMag: null, lensMetrics: metrics };
+      return { samples: { top: [], other: [] }, maxMag: null, lensMetrics };
     }
-    const { offsetTop, offsetOther, numTop } = rounding;
 
     const byMag = new Map();
     for (const c of pool) {
@@ -725,15 +714,15 @@ const DR_CONTROLLER = (() => {
     const largestMag = Math.max(...byMag.keys());
     const top = DR_ROUNDING.inTopBand(largestMag, maxMag, numTop) ? [sampleAt(largestMag, offsetTop)] : [];
 
-    // Other band: one sample per remaining order of magnitude, descending. e.g.
-    // a dataset of 1234 / 123 / -12 yields a top-band 1k+ line plus other-band
+    // Other band: one sample per order of magnitude in it, descending. e.g. a
+    // dataset of 1234 / 123 / -12 yields a top-band 1k+ line plus other-band
     // 100+ and 10+ lines. A negative value buckets by its absolute value.
     const other = Array.from(byMag.keys())
       .filter((mag) => !DR_ROUNDING.inTopBand(mag, maxMag, numTop))
       .sort((a, b) => b - a)
       .map((mag) => sampleAt(mag, offsetOther));
 
-    return { samples: { top, other }, maxMag, lensMetrics: metrics };
+    return { samples: { top, other }, maxMag, lensMetrics };
   }
 
   // --- Capture state (read by the service worker, redacted, over
@@ -751,11 +740,9 @@ const DR_CONTROLLER = (() => {
     };
   }
 
-  // The subject as the serializer reads it (lib/dr-capture/state.js), plus what
-  // only this context holds: the page's own address and the window's size and
-  // scroll offset. The subject's metrics record comes from the dataset read and
-  // the metrics build the redraw read uses, under the subject's own settings, so
-  // a capture holds no second way to build the pairs.
+  // The capture state: the subject as the serializer reads it
+  // (lib/dr-capture/state.js), plus the page's address and the window's size and
+  // scroll offset.
   function readCaptureState(subject) {
     return Object.assign({
       page: {
@@ -821,9 +808,9 @@ const DR_CONTROLLER = (() => {
   //
   // The pass settings:
   //   frozenMaxMag  the max magnitude to use instead of computing it from the
-  //                 cells; null or undefined computes it. A re-apply pass,
-  //                 on every table kind, passes the table's magnitude
-  //                 freeze.
+  //                 cells; null or undefined computes it. A re-apply pass
+  //                 and readDataset pass the table's magnitude freeze, on
+  //                 every table kind.
   //   writes        'first' writes every changed cell and stores the max
   //                 magnitude as the table's magnitude freeze. 'reapply'
   //                 writes every changed cell and nothing else. 'none' sorts
@@ -832,8 +819,8 @@ const DR_CONTROLLER = (() => {
   //                 page left unchanged.
   //   cellCap       the most cells the pass reads; above it the pass writes
   //                 nothing and returns overCap. The re-apply observer passes
-  //                 the detection settings' reapplyCellCap; the first
-  //                 simplification passes none.
+  //                 the detection settings' reapplyCellCap; every other
+  //                 caller passes none.
   //
   // The pass returns cells (every cell in page order with its patches; no
   // patches means the cell's target text is its original), maxMag, cellCount
@@ -879,15 +866,14 @@ const DR_CONTROLLER = (() => {
     return released;
   }
 
-  function simplifyTableCells(table, adapter, opts, pass) {
+  function simplifyTableCells(table, adapter, opts, { frozenMaxMag, writes, cellCap = Infinity }) {
     const startedAt = Date.now();
-    const { writes } = pass;
     const rangeParse = DR_SETTINGS.parseRangeExpr(opts.rangeExpr);
     const none = { cells: [], maxMag: null, cellCount: 0, overCap: false, rangeError: rangeParse.error };
     if (rangeParse.error) return none;
     let allCells = tableCells(adapter.getRows());
     if (allCells.length === 0) return none;
-    if (pass.cellCap !== undefined && allCells.length > pass.cellCap) {
+    if (allCells.length > cellCap) {
       return Object.assign({}, none, { cellCount: allCells.length, overCap: true });
     }
     // A delimited block's fields come from its text, so the pass reads the rows
@@ -899,7 +885,7 @@ const DR_CONTROLLER = (() => {
       DR_CLASSIFY.classifyTableCell(cellObj, rowIndex, opts, rangeParse.ranges));
     const settings = Object.assign(resolveRoundingSettings(opts),
       { dateGranularity: opts.dateGranularity, timeGranularity: opts.timeGranularity, tabWidth: adapter.getTabWidth() });
-    const { maxMag, patchedCells } = DR_TABLE_STEP.tablePatches(classified, settings, pass.frozenMaxMag);
+    const { maxMag, patchedCells } = DR_TABLE_STEP.tablePatches(classified, settings, frozenMaxMag);
     if (writes === 'first') DR_MODEL.setTableMaxMagnitude(table, maxMag);
 
     const { cells, textMismatchCells } = writeTableCells(table, patchedCells, writes);
@@ -988,14 +974,10 @@ const DR_CONTROLLER = (() => {
 
   function unwatchTable(table) {
     cancelSettleWait(table, reapplyTimers);
-    const watcher = reapplyObservers.get(table);
-    if (watcher) {
-      watcher.observer.disconnect();
-      reapplyObservers.delete(table);
-    }
+    reapplyObservers.get(table)?.observer.disconnect();
+    reapplyObservers.delete(table);
   }
 
-  // A debug row raises no toast.
   function logAboveCellCap(cellCount) {
     DR_LOG.debug(DR_LOG.formatRow('above cell cap', { cells: cellCount }));
   }
