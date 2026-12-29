@@ -580,6 +580,12 @@ function builtFileCases() {
     if (result.status !== 0) return 'the load exited ' + result.status + ': ' + result.stderr;
     return Number(result.stdout) > 0 ? null : 'the module exports ' + result.stdout + ' names';
   });
+
+  check('the plugin library exports each name it declares at its top level', () => {
+    const [body, exported] = readRoot(PLUGIN_OUTPUT).split(/^export \{ (.*) \};\n$/m);
+    const names = topLevelNames(body);
+    return exported === names.join(', ') ? null : 'it declares ' + names.join(', ') + ' and exports ' + exported;
+  });
 }
 
 function main() {
