@@ -74,7 +74,7 @@ global.Node = { ELEMENT_NODE: 1 };
 // loaded in the order manifest.json lists them under content_scripts[0].js.
 // Read that list from the manifest, so the suite loads the files Chrome loads,
 // in the same order. After the content scripts run below, one more script
-// copies DR_DEFAULTS and the per-table pillbox infrastructure, declared with
+// copies DR_DEFAULTS and the table pillbox view's names, declared with
 // const/let, onto globalThis for the test pieces that read them.
 const manifest = JSON.parse(fs.readFileSync(path.join(__dirname, 'manifest.json'), 'utf8'));
 const contentScriptFiles = manifest.content_scripts[0].js;
@@ -97,22 +97,27 @@ const contentScriptBundle = contentScriptFiles
   .map((file) => contentScriptSources.get(file))
   .join('\n');
 const readerCode = sourceByName('core/reader.js');
-// The core files from settings.js through write-back.js, in manifest
-// order; null when the manifest lacks one of them.
+// The sources of the files, joined; null when the manifest lacks one of them.
+function joinedSources(files) {
+  return files.some((file) => sourceByName(file) === null) ? null : files.map(sourceByName).join('\n');
+}
+// The core files from settings.js through write-back.js, in manifest order.
 const numberTextFiles = [
   'core/settings.js', 'core/numbers-in-text.js',
   'core/dates.js', 'core/write-back.js',
 ];
-const numberTextCode = numberTextFiles.some((file) => sourceByName(file) === null)
-  ? null : numberTextFiles.map(sourceByName).join('\n');
+const numberTextCode = joinedSources(numberTextFiles);
+// The files sidebar.html loads, in its order, and the source of the core files
+// among them.
+const sidebarPageFiles = [...fs.readFileSync(path.join(__dirname, 'sidebar.html'), 'utf8')
+  .matchAll(/<script\b[^>]*\ssrc="([^"]+)"/g)].map((match) => match[1]);
+const sidebarCoreCode = joinedSources(sidebarPageFiles.filter((file) => file.startsWith('core/')));
 // The detection layer's source: the four lib/dr-table files and the placement
-// step, in manifest order; null when the manifest lacks one of them.
-const detectionFiles = [
+// step, in manifest order.
+const detectCode = joinedSources([
   'lib/dr-table/cells.js', 'lib/dr-table/adapters.js', 'lib/dr-table/classify.js',
   'lib/dr-table/detect.js', 'lib/dr-simplify/placement.js',
-];
-const detectCode = detectionFiles.some((file) => sourceByName(file) === null)
-  ? null : detectionFiles.map(sourceByName).join('\n');
+]);
 const ladderCode = sourceByName('core/ladder.js');
 const constantsCode = sourceByName('constants.js');
 // background.js pulls its files in with importScripts, which Node has no
@@ -139,7 +144,6 @@ bindPackageObjectNames(SUITE_SCOPE, contentScriptFiles
 vm.runInThisContext(`
 globalThis.DR_DEFAULTS = DR_DEFAULTS;
 globalThis.DR_DETECTION_SETTINGS = DR_DETECTION_SETTINGS;
-globalThis.DR_NUMBER = DR_NUMBER;
 // Expose the log buffer (lib/dr-log) for the dr-log test suite.
 globalThis.DR_LOG = DR_LOG;
 // Expose the capture state serializer (lib/dr-capture) and content.js's
@@ -175,11 +179,6 @@ globalThis.isDataTable = isDataTable;
 globalThis.collectPreviewPool = (table, options) =>
   previewPool(readDataset(table, Object.assign({}, DR_DEFAULTS, options)).stretches);
 globalThis.extractPreviewSamples = extractPreviewSamples;
-// The one currency list and what it derives, so the currency suite reads the
-// canon rather than restating any part of it.
-globalThis.CURRENCIES = CURRENCIES;
-globalThis.CURRENCY_SIGNS = CURRENCY_SIGNS;
-globalThis.CLEAN_REGEX = CLEAN_REGEX;
 globalThis.getEraYearMaskedRanges = getEraYearMaskedRanges;
 globalThis.getMonthDayMaskedRanges = getMonthDayMaskedRanges;
 // Expose the table pillbox geometry constants (all are const, so direct assignment works)
@@ -226,7 +225,7 @@ globalThis.makeAdapter = makeAdapter;
 globalThis.NativeTableAdapter = NativeTableAdapter;
 globalThis.GridAdapter = GridAdapter;
 globalThis.GRID_CELL_SELECTOR = GRID_CELL_SELECTOR;
-// Expose the lib/dr-table package object, mirroring DR_NUMBER above.
+// Expose the lib/dr-table package object for the package checks.
 globalThis.DR_TABLE = DR_TABLE;
 globalThis.classifyCell = classifyCell;
 globalThis.pickDateFormatHint = pickDateFormatHint;

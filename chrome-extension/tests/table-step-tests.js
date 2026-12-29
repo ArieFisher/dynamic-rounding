@@ -42,18 +42,17 @@ const TABLE_STEP_EXPECTED_ROWS = [
   ['11:00', '2,500', '4/2024', '3/2024'],
 ];
 
-// Load the core folder's files, in manifest order, into a
-// fresh context with nothing on its global scope. extraSource runs after
-// them in the same script, so a function it declares replaces the one of the
-// same name. Returns null when the manifest does not list core/table.js.
-function loadTableStepAlone(extraSource) {
+// Load the core folder's files, in manifest order, into a fresh context with
+// nothing on its global scope. Returns null when the manifest does not list
+// core/table.js.
+function loadTableStepAlone() {
   const vm = require('vm');
   const files = contentScriptFiles.filter((file) => file.startsWith('core/'));
   if (!files.includes('core/table.js')) return null;
   const context = vm.createContext({});
-  const source = files.map((file) => sourceByName(file)).join('\n') + '\n' + (extraSource || '') + `
+  const source = joinedSources(files) + `
 ;({
-  tablePatches, classifyCell, applyPatches,
+  tablePatches, classifyCell, applyPatches, DR_ROUNDING,
   globals: {
     document: typeof document, window: typeof window, chrome: typeof chrome,
     DR_MODEL: typeof DR_MODEL, DR_LOG: typeof DR_LOG,
@@ -253,12 +252,10 @@ function tableStepCells(api, rows) {
 })();
 
 (function tableStep_frozenMaxMagnitudeComputesNone() {
-  // A stub declared after the real one replaces it in the same scope, so a
-  // call to it throws.
-  const loaded = loadTableStepAlone(
-    'function findMaxMagnitude() { throw new Error("the table step computed a max magnitude"); }\n');
+  const loaded = loadTableStepAlone();
   if (loaded === null) return;
   const { api } = loaded;
+  api.DR_ROUNDING.findMaxMagnitude = () => { throw new Error('the table step computed a max magnitude'); };
   const cells = tableStepCells(api, TABLE_STEP_ROWS);
   const run = (frozenMaxMag) => {
     try { return api.tablePatches(cells, TABLE_STEP_SETTINGS, frozenMaxMag).maxMag; } catch (e) { return String(e.message); }

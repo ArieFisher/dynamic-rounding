@@ -326,7 +326,7 @@ function builtFileCases() {
 
   check('the Sheets library declares each top-level name once', () => {
     const names = topLevelNames(built);
-    for (const name of ['ROUND_DYNAMIC', 'roundWithOffset', 'roundValueSetAware', 'EPSILON']) {
+    for (const name of ['ROUND_DYNAMIC', 'DR_ROUNDING', 'DR_READER']) {
       if (!names.includes(name)) return 'the read found no top-level ' + name;
     }
     const repeated = repeats(names);

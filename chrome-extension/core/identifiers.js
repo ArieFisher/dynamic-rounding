@@ -86,7 +86,7 @@ const PHONE_NUMBER_PATTERN = '\\+?(?:1[-.\\s]?)?\\d{3}[-.\\s]\\d{3}[-.\\s]\\d{4}
 // holds whitespace between the pieces, and that text is several numbers, not
 // digit groups split by whitespace.
 const GROUPED_DIGITS_RE = fillingRe('\\d+(?:\\s+\\d+)+(?:\\.\\d+)?');
-const GROUPED_DIGITS_QUANTITY_RE = fillingRe(groupShapePattern(GROUP_SPACE_PATTERN) + '(?:\\.\\d+)?');
+const GROUPED_DIGITS_QUANTITY_RE = fillingRe(DR_READER.groupShapePattern(DR_READER.GROUP_SPACE_PATTERN) + '(?:\\.\\d+)?');
 
 // --- IP addresses ---
 // IPv4: four dot-separated groups, each 0-255. "192.5" and "1.5" are two
@@ -146,7 +146,7 @@ const COLON_RUN_START = '(?<!(?:^|[^\\w.])[0-9a-fA-F]+:)';
 // comma-grouped number is one group ("Score 3:1,234", "Scale 1:50,000"), so
 // a run never starts or ends inside one. The hex form comes first, so a
 // fingerprint is one run, not its first digits.
-const COLON_RUN_DIGIT_GROUP = `(?:${groupShapePattern(',')}(?!\\d)|\\d+)`;
+const COLON_RUN_DIGIT_GROUP = `(?:${DR_READER.groupShapePattern(',')}(?!\\d)|\\d+)`;
 const COLON_JOINED_RUN_PATTERN = `${COLON_RUN_START}(?<!\\d,)(?:${HEX_GROUP}(?::${HEX_GROUP}){2,}|${COLON_RUN_DIGIT_GROUP}(?::${COLON_RUN_DIGIT_GROUP})+)${NOT_PART_OF_A_LARGER_NUMBER}`;
 
 // --- Host names ---
@@ -258,7 +258,7 @@ const IDENTIFIER_SHAPES = [
   // A number written with its base prefix stands for a value a machine
   // reads. Without this shape the zero of the prefix would read as a number
   // of its own.
-  { name: 'base-prefix-number', span: spanRe(BASE_PREFIX_NUMBER_PATTERN) },
+  { name: 'base-prefix-number', span: spanRe(DR_READER.BASE_PREFIX_NUMBER_PATTERN) },
 ];
 
 /**

@@ -29,7 +29,7 @@ module.exports = function runSheetsLadder(h) {
             throw new Error('round_dynamic.js holds no RESULT_KIND line this piece writes');
         }
         const source = h.code.replace(h.RESULT_KIND_LINE, `const RESULT_KIND = '${kind}';`)
-            + '\nthis.__sheetsLadderProbe = { RESULT_KIND, CURRENCIES };\n';
+            + '\nthis.__sheetsLadderProbe = { RESULT_KIND, CURRENCIES: DR_READER.CURRENCIES };\n';
         const context = vm.createContext({});
         vm.runInContext(source, context, { filename: `round_dynamic.js (RESULT_KIND '${kind}')` });
         const probe = context.__sheetsLadderProbe;
@@ -238,7 +238,7 @@ module.exports = function runSheetsLadder(h) {
         testExact('README currency-sign line: names the currency list CURRENCIES', name, 'CURRENCIES');
         const linked = link ? path.join(__dirname, '..', link) : null;
         testExact('README currency-sign line: links the file that declares the list',
-            linked !== null && fs.existsSync(linked) && /^const CURRENCIES = \[/m.test(fs.readFileSync(linked, 'utf8')), true);
+            linked !== null && fs.existsSync(linked) && /^ *const CURRENCIES = \[/m.test(fs.readFileSync(linked, 'utf8')), true);
         testExact('README currency-sign line: the linked file is the one the Sheets build joins',
             linked !== null && h.code.includes('// ---- ' + path.relative(path.join(__dirname, '..', '..'), linked) + ' ----'), true);
         testExact('README currency-sign line: lists no subset of the signs', /\$, €, £/.test(currencyLine), false);

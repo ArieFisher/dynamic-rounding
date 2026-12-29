@@ -28,7 +28,6 @@
       'core/settings.js', 'core/numbers-in-text.js',
       'core/dates.js', 'core/write-back.js',
       'core/identifiers.js', 'lib/dr-number/metrics.js',
-      'lib/dr-number/index.js',
       'lib/dr-table/cells.js', 'lib/dr-table/adapters.js',
       'lib/dr-table/classify.js', 'lib/dr-table/detect.js', 'lib/dr-table/index.js',
       'lib/dr-simplify/placement.js', 'core/ladder.js', 'core/table.js',
@@ -257,15 +256,12 @@
     /core\/rounding\.js[\s\S]*core\/reader\.js[\s\S]*sidebar\.js/.test(sidebarHtml), true);
   eq('sidebar.html loads core/write-back.js after core/reader.js and before sidebar.js',
     /core\/reader\.js[\s\S]*core\/write-back\.js[\s\S]*sidebar\.js/.test(sidebarHtml), true);
-  for (const file of numberTextFiles.filter((name) => name !== 'core/write-back.js')) {
+  for (const file of [
+    ...numberTextFiles.filter((name) => name !== 'core/write-back.js'), 'lib/dr-number/metrics.js',
+    'lib/dr-table/detect.js', 'lib/dr-table/index.js', 'core/ladder.js', 'table-pillbox-view.js', 'toast-view.js',
+  ]) {
     eq('sidebar.html does not load content-only ' + file, sidebarHtml.includes(file), false);
   }
-  eq('sidebar.html does not load content-only lib/dr-number/index.js', sidebarHtml.includes('lib/dr-number/index.js'), false);
-  eq('sidebar.html does not load content-only lib/dr-table/detect.js', sidebarHtml.includes('lib/dr-table/detect.js'), false);
-  eq('sidebar.html does not load content-only lib/dr-table/index.js', sidebarHtml.includes('lib/dr-table/index.js'), false);
-  eq('sidebar.html does not load content-only core/ladder.js', sidebarHtml.includes('core/ladder.js'), false);
-  eq('sidebar.html does not load content-only table-pillbox-view.js', sidebarHtml.includes('table-pillbox-view.js'), false);
-  eq('sidebar.html does not load content-only toast-view.js', sidebarHtml.includes('toast-view.js'), false);
 })();
 
 (function lensPreview_sidebarHtmlHasTopAndBottom() {
@@ -868,20 +864,6 @@
 // hardcoded content-script filenames or silently load zero scripts.
 // ---------------------------------------------------------------------------
 (function manifestDrivenSourceLoading() {
-  const CONTENT_SCRIPT_FILES = [
-    'constants.js',
-    'core/rounding.js', 'core/reader.js',
-    'core/settings.js', 'core/numbers-in-text.js',
-    'core/dates.js', 'core/write-back.js',
-    'lib/dr-number/index.js',
-    'lib/dr-table/cells.js', 'lib/dr-table/adapters.js',
-    'lib/dr-table/classify.js', 'lib/dr-table/detect.js', 'lib/dr-table/index.js',
-    'lib/dr-simplify/placement.js', 'core/ladder.js', 'core/table.js',
-    'core/delimited.js',
-    'app/bus.js', 'app/model.js',
-    'table-pillbox-view.js', 'toast-view.js', 'content.js',
-  ];
-
   // no content-script filename literal reaches readFileSync/path.join
   // anywhere in the suite, whether directly (`readFileSync('content.js')`,
   // or `path.join(__dirname, 'content.js')` assigned to a path variable
@@ -894,7 +876,7 @@
   // eq()/comment text that merely name a file are not reads and are stripped
   // first so they cannot hide a real violation or false-positive one.
   const testsSelfSource = SUITE_SOURCE;
-  const literalAlternation = CONTENT_SCRIPT_FILES.join('|').replace(/\./g, '\\.');
+  const literalAlternation = contentScriptFiles.join('|').replace(/\./g, '\\.');
   const literalNamePattern = new RegExp(`['"](${literalAlternation})['"]`);
 
   function findContentScriptFilenameLeaks(source) {
@@ -957,16 +939,14 @@
 // ---------------------------------------------------------------------------
 // ROUND_DYNAMIC, singleMode, datasetMode, and readOffset belong to
 // the Sheets library, not the extension: nothing in the extension calls
-// them. These typeof checks read the top-level function declarations the
-// content scripts leave on the global scope, so a reintroduced declaration in
-// the number library flips a result from 'undefined' to 'function' even if nobody
-// re-adds a globalThis bridge or a DR_NUMBER entry for it.
+// them. The checks read the content scripts' text, so a declaration that comes
+// back inside a sealed file fails here even when no package object holds it.
 // ---------------------------------------------------------------------------
 (function deletedRoundingEntryPointsStayDeleted() {
-  eq('number library: ROUND_DYNAMIC stays deleted', typeof ROUND_DYNAMIC, 'undefined');
-  eq('number library: singleMode stays deleted', typeof singleMode, 'undefined');
-  eq('number library: datasetMode stays deleted', typeof datasetMode, 'undefined');
-  eq('number library: readOffset is not declared in the extension', typeof readOffset, 'undefined');
+  const isDeclared = (name) => new RegExp(`\\b(function|const|let|var)\\s+${name}\\b`).test(contentScriptBundle);
+  for (const name of ['ROUND_DYNAMIC', 'singleMode', 'datasetMode', 'readOffset']) {
+    eq(`content scripts: ${name} is not declared`, isDeclared(name), false);
+  }
 })();
 
 // ---------------------------------------------------------------------------
@@ -979,18 +959,12 @@
 // file that is not sealed, and on a sealed file still listed here.
 // Documents point to this comment.
 const UNSEALED_FILES = [
-  'chrome-extension/core/rounding.js',
-  'chrome-extension/core/reader.js',
-  'chrome-extension/core/settings.js',
   'chrome-extension/core/numbers-in-text.js',
   'chrome-extension/core/dates.js',
-  'chrome-extension/core/write-back.js',
   'chrome-extension/core/identifiers.js',
   'chrome-extension/core/ladder.js',
   'chrome-extension/core/table.js',
   'chrome-extension/core/delimited.js',
-  'chrome-extension/lib/dr-number/metrics.js',
-  'chrome-extension/lib/dr-number/index.js',
   'chrome-extension/lib/dr-table/cells.js',
   'chrome-extension/lib/dr-table/adapters.js',
   'chrome-extension/lib/dr-table/classify.js',
@@ -1106,17 +1080,11 @@ const UNSEALED_FILES = [
   eq('suite scope: a name two package objects hold throws an error that names it', error, 'Cannot redefine property: both');
 })();
 
-checkIndexDeclaresOnlyPackageObject('dr-number', 'DR_NUMBER');
-
-checkPackageObjectMatchesDeclarations('dr-number', 'DR_NUMBER',
-  ['core/rounding.js', 'core/reader.js', 'core/settings.js', 'core/numbers-in-text.js', 'core/dates.js',
-    'core/write-back.js', 'core/identifiers.js', 'lib/dr-number/metrics.js']);
-
 // ---------------------------------------------------------------------------
 // DR_TABLE is compared against a hand-written list, not against every
-// top-level function as DR_NUMBER is above, because DR_TABLE leaves out the
-// lib/dr-table package's private helpers and some functions that code outside
-// the package calls.
+// top-level function of the lib/dr-table package, because DR_TABLE leaves out
+// the package's private helpers and some functions that code outside the
+// package calls.
 // ---------------------------------------------------------------------------
 (function drTablePackageObjectIsPublished() {
   const EXPECTED_DR_TABLE_NAMES = [
@@ -1955,9 +1923,7 @@ checkIndexDeclaresOnlyPackageObject('dr-capture', 'DR_CAPTURE');
 // captures the message listener and the activation listener it registers, and
 // drives a published range error and a tab switch through the real path.
 (function boundTabWiringSection() {
-  const roundingSrc = sourceByName('core/rounding.js');
-  const readerSrc = sourceByName('core/reader.js');
-  if (constantsCode === null || roundingSrc === null || readerSrc === null || busCode === null) {
+  if (constantsCode === null || sidebarCoreCode === null || busCode === null) {
     eq('bound tab wiring: source files present in manifest', false, true);
     return;
   }
@@ -2060,8 +2026,7 @@ checkIndexDeclaresOnlyPackageObject('dr-capture', 'DR_CAPTURE');
   try {
     eval(
       constantsCode + '\n' +
-      roundingSrc + '\n' +
-      readerSrc + '\n' +
+      sidebarCoreCode + '\n' +
       busCode + '\n' +
       fs.readFileSync(path.join(__dirname, 'sidebar.js'), 'utf8')
     );

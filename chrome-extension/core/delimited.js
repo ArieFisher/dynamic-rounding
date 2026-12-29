@@ -120,7 +120,7 @@ function withoutNumberGroupMarks({ classifiedCell, patches }) {
     .map((stretch) => stretch.start));
   return { classifiedCell, patches: patches.flatMap((patch) => {
     if (!numberStarts.has(patch.index)) return [patch];
-    const newNum = withoutGroupMarks(patch.newNum);
+    const newNum = DR_READER.withoutGroupMarks(patch.newNum);
     return newNum === patch.numStr ? [] : [{ ...patch, newNum }];
   }) };
 }

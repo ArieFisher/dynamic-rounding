@@ -517,7 +517,7 @@ function flashRangePulse(table, ranges) {
 
   // The grid column, the same number the rounding pass gates on.
   const matchedCells = makeAdapter(table).getRows().flatMap((row, r) =>
-    row.getCells().filter((cellObj) => isInRanges(r, cellObj.columnIndex, ranges)));
+    row.getCells().filter((cellObj) => DR_SETTINGS.isInRanges(r, cellObj.columnIndex, ranges)));
 
   const half = RANGE_PULSE_CELL_CAP / 2;
   const measuredCells = matchedCells.filter((_, i) => i < half || i >= matchedCells.length - half);

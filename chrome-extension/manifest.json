@@ -28,7 +28,6 @@
         "core/write-back.js",
         "core/identifiers.js",
         "lib/dr-number/metrics.js",
-        "lib/dr-number/index.js",
         "lib/dr-table/cells.js",
         "lib/dr-table/adapters.js",
         "lib/dr-table/classify.js",

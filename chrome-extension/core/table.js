@@ -13,9 +13,9 @@
  *      the patches of delimited text are fitted to its delimiter
  *      (fitDelimitedPatches in delimited.js).
  *
- * Core layer: reads no page and calls no Chrome. It depends only on the bare
- * names of the core folder's number files loaded ahead of this file and on
- * fitDelimitedPatches in delimited.js, loaded after it.
+ * Core layer: reads no page and calls no Chrome. It depends only on the
+ * number library, loaded ahead of this file, and on fitDelimitedPatches in
+ * delimited.js, loaded after it.
  *
  * The step reads one classified cell per cell. A classified cell is any
  * object carrying:
@@ -82,7 +82,7 @@ function readAmbiguousDate(stretch, isMonthFirst) {
 function datasetMaxMagnitude(classifiedCells) {
   const allNums = classifiedCells.flatMap(({ classification }) => classification.stretches
     .filter((stretch) => stretch.kind === 'number').map((stretch) => stretch.num));
-  return findMaxMagnitude([allNums]);
+  return DR_ROUNDING.findMaxMagnitude([allNums]);
 }
 
 // One stretch's new text: a number rounds against the max magnitude, and a
@@ -96,7 +96,8 @@ function roundStretch(text, stretch, stretchText, maxMag, settings) {
   if (stretch.kind === 'date') return roundDate(text, stretch, settings.dateGranularity);
   if (stretch.kind === 'time') return roundTime(stretch, settings.timeGranularity);
   const { offsetTop, offsetOther, numTop } = settings;
-  return formatNumber(roundValueSetAware(stretch.num, maxMag, offsetTop, offsetOther, numTop), stretchText,
+  return DR_WRITE_BACK.formatNumber(
+    DR_ROUNDING.roundValueSetAware(stretch.num, maxMag, offsetTop, offsetOther, numTop), stretchText,
     stretch.takesPadding);
 }
 
