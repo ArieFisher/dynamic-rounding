@@ -21,6 +21,7 @@ const path = require('path');
 const {
   decide, act, DASHBOARD_FILLS, elapsedText, clockText, pullOf, halt, activeSprints, sprintIssue, readHalts, checkNewSprint, manualTests, parseRunTitle, mergedSince, readOpen, pass, advanceLogs,
   noChangeLine, parseNoChange, readNoChange, postNoChange, planChangeAction, sessionRuns, recentRunTries, planChangeTasks, retroContext, fiveHourReset, usageLimitBody, readUsageLimit, sessionLine, PageFull, CAPS, AGENTS, AGENT_TABLE,
+  agentTableLines,
 } = require('./sprint-controller.js');
 const { dependencyGraph } = require('./sprint-plan.js');
 
@@ -612,6 +613,9 @@ expectEqual('two tasks, one merged after a failed try and one this pass starts: 
     `Plan: [sprint.md](${FILES}/sprint.md)`,
     '',
   ].join('\n'));
+expectEqual('sprint at high effort: the caption holds it for task sessions on Claude Code alone',
+  dashboardOf(state({ claudeEffort: 'high' })).body.split('\n').find((line) => line.startsWith('Claude Code runs')),
+  'Claude Code runs `opus` at high effort for tasks; Claude Code runs `opus` at high effort for replans and the retrospective session; opencode runs `deepseek-ai/DeepSeek-V4.1-Flash-1214` at high effort for tasks.');
 const COMPLETE_BODY = dashboardOf(state({ tasks: chain, merged: mergedAll })).body;
 expectEqual('every task merged: no plan link, no last update, and no line on a running session', ['Plan: ', 'Last updated', 'While a session runs'].filter((text) => COMPLETE_BODY.includes(text)), []);
 expectEqual('halted: the time of the pass under the alert',
@@ -1289,7 +1293,8 @@ expectEqual('prepare step: unknown agent fails the run', [unknownAgent.status, u
 
 // ## Agent table lines the session workflow reads
 // Each row: a mode, an agent, the command's exit status, and the lines it
-// prints.
+// prints for a sprint whose plan holds no claude_effort.
+const SPRINT_WITH_NO_EFFORT = '1305-silent-wrong-numbers';
 const AGENT_TABLE_CASES = [
   ['run on Claude Code: opus at medium effort', 'run', 'claude', 0, 'LLM=opus\nPROVIDER=anthropic\nEFFORT=medium\nMAX_TURNS=120\n'],
   ['retry on Claude Code: opus at medium effort', 'retry', 'claude', 0, 'LLM=opus\nPROVIDER=anthropic\nEFFORT=medium\nMAX_TURNS=120\n'],
@@ -1301,11 +1306,22 @@ const AGENT_TABLE_CASES = [
   ['unknown mode: no row, nothing printed', 'fix', 'claude', 2, ''],
 ];
 for (const [name, mode, agent, status, printed] of AGENT_TABLE_CASES) {
-  const ran = childProcess.spawnSync(process.execPath, [path.join(__dirname, 'sprint-controller.js'), '--agent-table', mode, agent], { encoding: 'utf8', env: { PATH: process.env.PATH } });
+  const ran = childProcess.spawnSync(process.execPath, [path.join(__dirname, 'sprint-controller.js'), '--agent-table', mode, agent, SPRINT_WITH_NO_EFFORT], { cwd: __dirname, encoding: 'utf8', env: { PATH: process.env.PATH } });
   expectEqual(name, [ran.status, ran.stdout], [status, printed]);
 }
-expectEqual('prepare step: reads the agent table into the environment of the later steps',
-  prepareStep.includes('node scripts/sprint-controller.js --agent-table "$MODE" "$AGENT" >> "$GITHUB_ENV"'), true);
+// Each row: a mode, an agent, and the effort of its session in a sprint whose
+// plan holds claude_effort: xhigh, a value no row of the agent table holds.
+const PLAN_EFFORT_CASES = [
+  ['plan effort: a run on Claude Code takes it', 'run', 'claude', 'EFFORT=xhigh'],
+  ['plan effort: a conflict session on Claude Code takes it', 'conflict', 'claude', 'EFFORT=xhigh'],
+  ['plan effort: a replan keeps the agent table effort', 'replan', 'claude', 'EFFORT=high'],
+  ['plan effort: a run on opencode keeps the agent table effort', 'run', 'opencode', 'EFFORT=high'],
+];
+for (const [name, mode, agent, effort] of PLAN_EFFORT_CASES) {
+  expectEqual(name, agentTableLines(mode, agent, 'xhigh')[2], effort);
+}
+expectEqual('prepare step: reads the agent table and the plan into the environment of the later steps',
+  prepareStep.includes('node scripts/sprint-controller.js --agent-table "$MODE" "$AGENT" "$SPRINT" >> "$GITHUB_ENV"'), true);
 expectEqual('Claude Code run command: passes the model and the effort', sessionFunction('run_claude').includes('--model "$LLM" --effort "$EFFORT"'), true);
 expectEqual('Claude Code run command: denies the wake-up timer', sessionFunction('run_claude').includes('--disallowedTools ScheduleWakeup'), true);
 

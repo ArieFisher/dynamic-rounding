@@ -61,6 +61,7 @@ function folder(entries) {
 
 const oneTask = (fields, body) => ({ 'sprint.md': sprint(), 'tasks/a.md': task('a', fields, body) });
 const ONE_TASK = oneTask();
+const withEffort = (effort) => sprint().replace('plan_version: 1', `plan_version: 1\nclaude_effort: ${effort}`);
 // A sprint log, with a heading of the plan's own name under it.
 const LOG = '# Sprint Log\n\n## Simplicity\n\nA log line.\n';
 // A task body that differs from task()'s own, to change a task file.
@@ -111,6 +112,10 @@ const CASES = [
   ['Goal and Acceptance tests only inside a code fence: both missing',
     { 'sprint.md': sprint(), 'tasks/a.md': task('a', {}, '```\n## Goal\n\nDo.\n\n## Acceptance tests\n\n- Passes.\n```\n') }, null, ['no text under ## Goal', 'no - item under ## Acceptance tests']],
   ['depends_on not a list: error', { 'sprint.md': sprint(), 'tasks/a.md': task('a', { depends_on: 'b' }) }, null, ['depends_on is not a list']],
+  ['claude_effort high: valid', { ...ONE_TASK, 'sprint.md': withEffort('high') }, null, []],
+  ['claude_effort none: error', { ...ONE_TASK, 'sprint.md': withEffort('none') }, null, ['claude_effort is not one of low, medium, high, xhigh, max']],
+  ['claude_effort with no value: error', { ...ONE_TASK, 'sprint.md': withEffort('') }, null, ['claude_effort is not one of']],
+  ['claude_effort in a task file: unknown key error', oneTask({ claude_effort: 'high' }), null, ['unknown front matter key: claude_effort']],
   ['agent claude: valid', oneTask({ agent: 'claude' }), null, []],
   ['agent opencode: valid', oneTask({ agent: 'opencode' }), null, []],
   ['agent with no row in the agent table: error', oneTask({ agent: 'deepseek' }), null, ['agent is not one of claude, opencode']],

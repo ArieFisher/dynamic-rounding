@@ -11,7 +11,12 @@
  * folders sort in the order their plans opened. The folder holds exactly
  * these files:
  *
- *   sprint.md       Front matter `plan_version: <integer>`. A body holding a
+ *   sprint.md       Front matter:
+ *                     plan_version: <integer>
+ *                     claude_effort: <the effort of the sprint's task
+ *                             sessions on Claude Code>   (optional; when
+ *                             absent, the agent table's)
+ *                   A body holding a
  *                   `## Simplicity` section, which
  *                   docs/conventions/plans.md requires of every plan ("Test
  *                   a plan for simplicity before it is final"),
@@ -93,7 +98,7 @@ class CannotRun extends Error {}
 // replaced areas still hold `area`, and still run: the controller parses
 // the active sprint alone, the range check reads a folder only when a
 // branch changes it, and the branch check reads only ids and versions.
-const SPRINT_KEYS = { plan_version: false };
+const SPRINT_KEYS = { plan_version: false, claude_effort: false };
 const TASK_KEYS = { id: false, branch_prefix: false, depends_on: true, agent: false, plan_version: false };
 
 // The skill's name on its own: not `/simplify-data`, the plugin's toggle
@@ -180,6 +185,18 @@ function readVersion(fields, where, errors) {
   return Number(fields.plan_version);
 }
 
+// Read on each call, not at the top: sprint-controller.js requires this file
+// when it loads.
+const controller = () => require('./sprint-controller.js');
+
+function readClaudeEffort(fields, errors) {
+  const efforts = controller().SESSION_EFFORTS;
+  if (fields.claude_effort !== undefined && !efforts.includes(fields.claude_effort)) {
+    errors.push(`${SPRINT_FILE}: claude_effort is not one of ${efforts.join(', ')}`);
+  }
+  return fields.claude_effort;
+}
+
 function readTask(id, text, prefixes, errors) {
   const where = `tasks/${id}.md`;
   const front = readFrontMatter(text, TASK_KEYS, where, errors);
@@ -191,9 +208,7 @@ function readTask(id, text, prefixes, errors) {
   if (!taskPrefixes.includes(f.branch_prefix)) {
     errors.push(`${where}: branch_prefix is not one of ${taskPrefixes.join(', ')}`);
   }
-  // Required here, not at the top: sprint-controller.js requires this file
-  // when it loads.
-  const agents = require('./sprint-controller.js').agentsFor('coding');
+  const agents = controller().agentsFor('coding');
   if (f.agent !== undefined && !agents.includes(f.agent)) {
     errors.push(`${where}: agent is not one of ${agents.join(', ')}`);
   }
@@ -277,6 +292,7 @@ function parseSprint(files, prefixes) {
   const errors = [];
   const tasks = [];
   let planVersion = null;
+  let claudeEffort;
   let graph = null;
   for (const [file, raw] of files) {
     const text = planText(file, raw);
@@ -285,6 +301,7 @@ function parseSprint(files, prefixes) {
       const front = readFrontMatter(text, SPRINT_KEYS, SPRINT_FILE, errors);
       if (!front) continue;
       planVersion = readVersion(front.fields, SPRINT_FILE, errors);
+      claudeEffort = readClaudeEffort(front.fields, errors);
       const sections = readSections(front.body);
       if (!('Simplicity' in sections)) errors.push(`${SPRINT_FILE}: no ## Simplicity section`);
       graph = mermaidBlock(sections[GRAPH_SECTION] || []);
@@ -297,7 +314,7 @@ function parseSprint(files, prefixes) {
   }
   if (!files.has(SPRINT_FILE)) errors.push(`no ${SPRINT_FILE}`);
   if (!tasks.length) errors.push('no task file');
-  return { planVersion, tasks, graph, errors };
+  return { planVersion, claudeEffort, tasks, graph, errors };
 }
 
 function checkSprint(headFiles, baseFiles, prefixes) {

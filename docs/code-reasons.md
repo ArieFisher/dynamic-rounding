@@ -918,7 +918,9 @@ State, derived on each pass:
                   that place or the agent in the task file
   agent table     AGENT_TABLE: for each agent and kind of work, the LLM,
                   provider, and effort of its sessions; the session
-                  workflow and the dashboard both read it
+                  workflow and the dashboard both read it. A sprint whose
+                  sprint.md holds claude_effort runs its task sessions on
+                  Claude Code at that effort in place of the row's
 
 A halt adds the sprint-halt label to the sprint dashboard and posts its
 cause as a comment there, since GitHub's notification documentation lists
@@ -1008,10 +1010,10 @@ GITHUB_REPOSITORY set:
     to its sprint.md before a retrospective session starts, from OUT, the
     session's output folder after --retro-context and the download of
     each run's saved output folder into runs/<id>/. Needs no GH_TOKEN.
-  sprint-controller.js --agent-table MODE AGENT
-    Prints the LLM, provider, and effort the agent table holds for a
-    session in MODE on AGENT, and the turn cap, one NAME=value line each,
-    for the session workflow. Needs no GH_TOKEN.
+  sprint-controller.js --agent-table MODE AGENT SLUG
+    Prints the LLM, provider, and effort of a session of sprint SLUG in
+    MODE on AGENT, and the turn cap, one NAME=value line each, for the
+    session workflow. Needs no GH_TOKEN.
 Exits 0 on success, 1 when the one-active-sprint check fails, and 2 when
 it cannot run.
 Node standard library only.
@@ -1105,7 +1107,12 @@ padded with zeros to four digits, as in `0945-capture-submit-rest`, so the
 folders sort in the order their plans opened. The folder holds exactly
 these files:
 
-  sprint.md       Front matter `plan_version: <integer>`. A body holding a
+  sprint.md       Front matter:
+                    plan_version: <integer>
+                    claude_effort: <the effort of the sprint's task
+                            sessions on Claude Code>   (optional; when
+                            absent, the agent table's)
+                  A body holding a
                   `## Simplicity` section, which
                   docs/conventions/plans.md requires of every plan ("Test
                   a plan for simplicity before it is final"),
