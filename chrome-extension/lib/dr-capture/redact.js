@@ -42,8 +42,8 @@
 const DR_REDACTION = (() => {
   'use strict';
 
-  // Layout needs a cell's length, which the redacted text holds in full, so the
-  // text itself can be cut.
+  // Layout needs a cell's length, not its whole text, so a long text is cut and
+  // its full length stays beside it.
   const REDACTED_TEXT_LIMIT = 80;
   // An estimate: a capture of mostly Latin text stays under one megabyte once
   // encoded as Base64. A character outside ASCII takes up to three bytes, so a
@@ -394,19 +394,19 @@ const DR_REDACTION = (() => {
     let texts = 0;
     const stack = [[root, null]];
     while (stack.length) {
-      const [el, parent] = stack.pop();
-      if (el.nodeType === 3) {
+      const [node, parent] = stack.pop();
+      if (node.nodeType === 3) {
         if (++texts > REDACTED_SEED_TEXT_CAP) return { nodes: null, cut: 'text-cap' };
-        nodes.push({ parent, tag: null, text: el.nodeValue });
+        nodes.push({ parent, tag: null, text: node.nodeValue });
         continue;
       }
-      if (el.nodeType !== 1) continue;
+      if (node.nodeType !== 1) continue;
       if (++elements > REDACTED_SEED_ELEMENT_CAP) return { nodes: null, cut: 'element-cap' };
-      const attr = (name) => el.getAttribute(name);
-      const className = typeof el.className === 'string' ? el.className : '';
+      const attr = (name) => node.getAttribute(name);
+      const className = typeof node.className === 'string' ? node.className : '';
       nodes.push({
         parent,
-        tag: String(el.tagName).toLowerCase(),
+        tag: String(node.tagName).toLowerCase(),
         role: attr('role'),
         colspan: seedSpan(attr('colspan'), 1, 1000),
         rowspan: seedSpan(attr('rowspan'), 0, 65534),
@@ -422,7 +422,7 @@ const DR_REDACTION = (() => {
       // cap on a later pop, so the walk needs no more children. A comment counts
       // against neither cap, so an element with comments among that many children
       // can lose its last children with no cap reached.
-      const children = el.childNodes;
+      const children = node.childNodes;
       for (let i = Math.min(children.length, REDACTED_SEED_ELEMENT_CAP + REDACTED_SEED_TEXT_CAP + 1) - 1; i >= 0; i--) {
         stack.push([children[i], self]);
       }
