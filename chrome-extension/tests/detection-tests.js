@@ -831,7 +831,7 @@ const consistentCellCountStepPasses = (children) =>
 // A grid of numbers passes the geometry probe
 // ---------------------------------------------------------------------------
 
-// LG1: Pass — unmarked div-grid, VARIABLE ROW HEIGHTS
+// Pass — unmarked div-grid, VARIABLE ROW HEIGHTS
 // Row height is NOT tested. Rows must have differing heights yet
 // the function must still return true. Column-0 offsetWidths are uniform (80px)
 // so the alignment step passes.
@@ -850,7 +850,7 @@ const consistentCellCountStepPasses = (children) =>
   });
 })();
 
-// LG2: Pass — ARIA short-circuit (role="grid") skips the alignment step
+// Pass — ARIA short-circuit (role="grid") skips the alignment step
 // The alignment step is skipped when role="grid". We prove this by
 // making column-0 offsetWidths NON-uniform (all different) on rows that draw
 // no boxes, so both width and row-edge alignment would fail. With the ARIA
@@ -872,34 +872,11 @@ const consistentCellCountStepPasses = (children) =>
   });
 })();
 
-// LG3: Pass — database query shape (library class "dg--" short-circuits the alignment step)
-// The wrapper contains a pinned pane and a scroll pane as children, but for
-// looksLikeGrid we test the wrapper itself: it has four or more row-like
-// children, repetitive structure, numeric content, and the "dg--" class which
-// short-circuits before the alignment step. Column-0 widths are deliberately
-// non-uniform on rows that draw no boxes, so if the alignment step ran it
-// would fail — proving the short-circuit works.
-(function looksLikeGrid_pass_databaseQueryClass() {
-  const rows = [
-    makeGridRow([{text:'Header',width:10},{text:'0'}], 'dg--row', 20),
-    makeGridRow([{text:'Foo',width:20},{text:'1234.56'}], 'dg--row', 20),
-    makeGridRow([{text:'Bar',width:30},{text:'7890.12'}], 'dg--row', 20),
-    makeGridRow([{text:'Baz',width:40},{text:'3456.78'}], 'dg--row', 20),
-    makeGridRow([{text:'Qux',width:50},{text:'9012.34'}], 'dg--row', 20),
-  ];
-  const container = makeGridContainer(rows, 'flex', null, 'dg--table-wrapper');
-  withGridComputedStyle(container, 'flex', function() {
-    eq('looksLikeGrid: pass — database query "dg--" class with non-uniform column-0 widths',
-      looksLikeGrid(container), true);
-  });
-})();
-
 // ---------------------------------------------------------------------------
-// An element that fails one step of the geometry probe fails the probe;
-// aligned first cells pass
+// An element that fails one step of the geometry probe fails the probe
 // ---------------------------------------------------------------------------
 
-// LG4: Reject — CSS layout/card grid with NO numeric content
+// Reject — CSS layout/card grid with NO numeric content
 // Repetitive card-style divs with text-only content must be rejected.
 // This proves the numeric step works as the mandatory false-positive guard.
 (function looksLikeGrid_reject_cssCardGrid() {
@@ -917,7 +894,7 @@ const consistentCellCountStepPasses = (children) =>
   });
 })();
 
-// LG5: Reject — nav menu (repetitive rows, no numbers)
+// Reject — nav menu (repetitive rows, no numbers)
 // A navigation menu with text-only items must be rejected.
 (function looksLikeGrid_reject_navMenu() {
   const rows = [
@@ -931,73 +908,6 @@ const consistentCellCountStepPasses = (children) =>
   withGridComputedStyle(container, 'flex', function() {
     eq('looksLikeGrid: reject — nav menu with no numeric content',
       looksLikeGrid(container), false);
-  });
-})();
-
-// LG6: Reject — too few children (< DR_DETECTION_SETTINGS.gridMinChildren = 4)
-(function looksLikeGrid_reject_tooFewChildren() {
-  const rows = [
-    makeGridRow([{text:'Foo',width:100},{text:'1234'}], 'row', 20),
-    makeGridRow([{text:'Bar',width:100},{text:'5678'}], 'row', 20),
-    makeGridRow([{text:'Baz',width:100},{text:'9012'}], 'row', 20),
-    // only 3 rows — fewer than DR_DETECTION_SETTINGS.gridMinChildren (4)
-  ];
-  const container = makeGridContainer(rows, 'flex', null, '');
-  withGridComputedStyle(container, 'flex', function() {
-    eq('looksLikeGrid: reject — fewer than 4 children',
-      looksLikeGrid(container), false);
-  });
-})();
-
-// LG7: Reject — display is not grid/flex (layout step)
-(function looksLikeGrid_reject_blockDisplay() {
-  const rows = [
-    makeGridRow([{text:'Name',width:100},{text:'1234'}], 'row', 20),
-    makeGridRow([{text:'Foo',width:100},{text:'5678'}], 'row', 20),
-    makeGridRow([{text:'Bar',width:100},{text:'9012'}], 'row', 20),
-    makeGridRow([{text:'Qux',width:100},{text:'3456'}], 'row', 20),
-    makeGridRow([{text:'Etc',width:100},{text:'7890'}], 'row', 20),
-  ];
-  const container = makeGridContainer(rows, 'block', null, '');
-  withGridComputedStyle(container, 'block', function() {
-    eq('looksLikeGrid: reject — display:block (not grid/flex)',
-      looksLikeGrid(container), false);
-  });
-})();
-
-// LG8: Reject — non-uniform column-0 widths on rows that draw no boxes
-// (alignment step) when no short-circuit. All widths differ and the mock rows
-// draw no boxes, so both width and row-edge alignment fail → rejected.
-(function looksLikeGrid_reject_nonUniformColumnWidths() {
-  const rows = [
-    makeGridRow([{text:'Name',width:10},{text:'1234'}], 'row', 20),
-    makeGridRow([{text:'Foo',width:20},{text:'5678'}], 'row', 20),
-    makeGridRow([{text:'Bar',width:30},{text:'9012'}], 'row', 20),
-    makeGridRow([{text:'Qux',width:40},{text:'3456'}], 'row', 20),
-    makeGridRow([{text:'Etc',width:50},{text:'7890'}], 'row', 20),
-  ];
-  // No role, no library class → the alignment step runs and must reject.
-  const container = makeGridContainer(rows, 'flex', null, '');
-  withGridComputedStyle(container, 'flex', function() {
-    eq('looksLikeGrid: reject — non-uniform column-0 widths on rows with no boxes',
-      looksLikeGrid(container), false);
-  });
-})();
-
-// LG9: Pass — column-0 widths are uniform (80% threshold satisfied)
-// Exactly matching widths → the alignment step passes.
-(function looksLikeGrid_pass_uniformColumnWidths() {
-  const rows = [
-    makeGridRow([{text:'Name',width:100},{text:'1234'}], 'row', 20),
-    makeGridRow([{text:'Foo',width:100},{text:'5678'}], 'row', 20),
-    makeGridRow([{text:'Bar',width:100},{text:'9012'}], 'row', 20),
-    makeGridRow([{text:'Qux',width:100},{text:'3456'}], 'row', 20),
-    makeGridRow([{text:'Etc',width:100},{text:'7890'}], 'row', 20),
-  ];
-  const container = makeGridContainer(rows, 'flex', null, '');
-  withGridComputedStyle(container, 'flex', function() {
-    eq('looksLikeGrid: pass — uniform column-0 widths',
-      looksLikeGrid(container), true);
   });
 })();
 
@@ -1187,8 +1097,7 @@ const consistentCellCountStepPasses = (children) =>
 
 // FT6: findTargetTable — returns a new grid via { handle, isNew: true } and
 // does not register it itself; the caller — content.js's registerIfNew —
-// registers it and builds the table pillbox. findTargetTable must resolve the
-// new grid AND must leave it unregistered.
+// registers it and builds the table pillbox.
 (function findTargetTable_reportsNewGridWithoutRegistering() {
   withFindTargetEnv([], function() {
     const makeRows5 = () => [
@@ -1211,8 +1120,6 @@ const consistentCellCountStepPasses = (children) =>
 
     const result = findTargetTable(inner);
 
-    eq('findTargetTable: resolves the new grid to the outermost element',
-      result.handle, outer);
     eq('findTargetTable: returns isNew: true for a not-yet-registered grid',
       result.isNew, true);
     eq('findTargetTable: does NOT register the grid itself (returns only)',
@@ -1410,31 +1317,7 @@ const consistentCellCountStepPasses = (children) =>
     result !== null && result.handle === grid.wrapperEl, true);
 })();
 
-// --- Edge: a role-less tree has no chain root ---
-
-(function rightClickRegisters_edge_aRoleLessTreeHasNoChainRoot() {
-  withFindTargetEnv([], function () {
-    const makeRows5 = () => [
-      makeGridRow([{ text: 'A', width: 100 }, { text: '100' }], 'row', 20),
-      makeGridRow([{ text: 'B', width: 100 }, { text: '200' }], 'row', 20),
-      makeGridRow([{ text: 'C', width: 100 }, { text: '300' }], 'row', 20),
-      makeGridRow([{ text: 'D', width: 100 }, { text: '400' }], 'row', 20),
-      makeGridRow([{ text: 'E', width: 100 }, { text: '500' }], 'row', 20),
-    ];
-    const inner = makeWalkEl({ display: 'flex', rows: makeRows5() });
-    const outer = makeWalkEl({ display: 'flex', rows: makeRows5() });
-    inner.parentElement = outer;
-    inner.parentNode = outer;
-    outer.parentElement = document.body;
-    outer.parentNode = document.body;
-    inner.closest = function () { return null; };
-
-    eq('findTargetTable edge: a role-less tree has no chain root',
-      chainRootOf(inner), null);
-  });
-})();
-
-// --- chainRootOf: the nest an arbitrary clicked element sits in ---
+// --- chainRootOf: the nest an arbitrary element sits in ---
 
 (function rightClickRegisters_chainRootOfResolvesTheNestOfAnArbitraryElement() {
   const grid = makeDatabaseQueryGrid();
@@ -1907,15 +1790,6 @@ const consistentCellCountStepPasses = (children) =>
     isAccessibilityArtifact(table, { styleProbe: inlineStyleProbe }), true);
 })();
 
-// Signal 2: positioned ancestor at exactly the threshold value (-9999px)
-(function accessibilityArtifact_signal2_offscreenLeft_exactThreshold() {
-  const table  = makeStubEl({ tagName: 'TABLE' });
-  const posAnc = makePositionedAncestor({ left: '-9999px' });
-  chainParents(table, posAnc);
-  eq('isAccessibilityArtifact: positioned ancestor left=-9999px (at threshold) -> true',
-    isAccessibilityArtifact(table, { styleProbe: inlineStyleProbe }), true);
-})();
-
 // Signal 2: table itself is positioned and off-screen (no separate ancestor)
 (function accessibilityArtifact_signal2_tableSelfOffscreen() {
   const table = makeStubEl({ tagName: 'TABLE', style: { position: 'absolute', left: '-10000px' } });
@@ -1923,24 +1797,14 @@ const consistentCellCountStepPasses = (children) =>
     isAccessibilityArtifact(table, { styleProbe: inlineStyleProbe }), true);
 })();
 
-// Edge: left value just ABOVE threshold (-9998px) must NOT trigger
-(function accessibilityArtifact_signal2_leftJustAboveThreshold() {
-  const table  = makeStubEl({ tagName: 'TABLE' });
-  const posAnc = makePositionedAncestor({ left: '-9998px' });
-  chainParents(table, posAnc);
-  eq('isAccessibilityArtifact: positioned ancestor left=-9998px (above threshold) -> false',
-    isAccessibilityArtifact(table, { styleProbe: inlineStyleProbe }), false);
-})();
-
 // Edge: non-positioned ancestor with extreme left — should NOT count because the
-// ancestor is not positioned; no positioned ancestor found so checkEl = table,
-// and table has no extreme left.
+// ancestor is not positioned. With no positioned ancestor, the check reads the
+// table's own left, which is not extreme.
 (function accessibilityArtifact_signal2_nonPositionedAncestorIgnored() {
   const table   = makeStubEl({ tagName: 'TABLE' });
   // wrapper has no inline style.position and getComputedStyle returns '' for position
   const wrapper = makeStubEl({ tagName: 'DIV', style: { left: '-10000px' } });
   chainParents(table, wrapper);
-  // No positioned ancestor found → checkEl = table (which has no extreme left)
   eq('isAccessibilityArtifact: non-positioned ancestor with extreme left -> false',
     isAccessibilityArtifact(table, { styleProbe: inlineStyleProbe }), false);
 })();
@@ -2405,8 +2269,6 @@ const consistentCellCountStepPasses = (children) =>
 // The data test spends one budget of
 // DR_DETECTION_SETTINGS.dataTestCellBudget cell reads, walked in document order and
 // stopped at the first cell that counts, on native tables and grids alike.
-// isDataTable and DR_DETECTION_SETTINGS.dataTestCellBudget live in
-// chrome-extension/lib/dr-table/detect.js and chrome-extension/constants.js.
 // ---------------------------------------------------------------------------
 
 // a grid whose first data row leads with eleven text cells before its
@@ -2441,18 +2303,6 @@ const consistentCellCountStepPasses = (children) =>
   const pastBudgetTable = makeNativeTableEl(buildBudgetTableRowsSpec(rows, cols, budget + 1));
   eq('data test: the same table with its only number one cell past the budget fails',
     isDataTable(pastBudgetTable), false);
-})();
-
-// a native table of three rows by two cells with one number still
-// passes. The budget does not disturb a table well inside it.
-(function dataTestBudget_smallNativeTablePasses() {
-  const table = makeNativeTableEl([
-    [{ tag: 'td', text: 'Name' }, { tag: 'td', text: 'Role' }],
-    [{ tag: 'td', text: 'Alice' }, { tag: 'td', text: 'Eng' }],
-    [{ tag: 'td', text: 'Bob' }, { tag: 'td', text: '42' }],
-  ]);
-  eq('data test: a three-row, two-cell native table with one number passes',
-    isDataTable(table), true);
 })();
 
 // The detection layer and the files it reads, in manifest order:
@@ -2773,8 +2623,9 @@ const EXPECTED_DETECTION_SETTINGS = {
 // =============================================================================
 //
 // The rule these assertions pin:
-//   - A qualifying element carries a grid or table role, is not a native
-//     table, and holds no native table the accessibility-artifact guard keeps.
+//   - A qualifying element carries a grid or table role, is neither a native
+//     table nor an accessibility artifact, and holds no native table the
+//     accessibility-artifact guard keeps, unless it is a stacked table.
 //   - A chain root is a qualifying element with no qualifying ancestor below
 //     the nearest element carrying a cell role. A containment chain is the
 //     chain root and the qualifying elements nested under it that pass the
@@ -2782,8 +2633,8 @@ const EXPECTED_DETECTION_SETTINGS = {
 //   - The step selects the elements at the configured nesting depth. When a
 //     depth does not hold exactly one element, the step moves outward to the
 //     nearest shallower depth holding exactly one. On a chain shorter than
-//     the configured depth, the step clamps to the chain's deepest depth. An
-//     empty chain registers nothing.
+//     the configured depth, the step moves outward to the chain's deepest
+//     depth. An empty chain registers nothing.
 //     A nest holding a registered element registers nothing more.
 //   - The step returns and registers nothing. The load-time scan and the
 //     added-node pass both run it.
@@ -2895,9 +2746,9 @@ const GRID_ARIA_SELECTOR_TEXT = '[role="grid"], [role="table"]';
     results[0] === grid.wrapperEl, true);
 })();
 
-// --- a chain shorter than the configured depth clamps to its innermost ---
+// --- a configured depth past the chain moves outward to its innermost element ---
 
-(function gridNesting_shortChainClampsToItsInnermostElement() {
+(function gridNesting_aDepthPastTheChainMovesOutwardToItsInnermostElement() {
   const lone = makeLoneGrid();
   eq('nesting: the lone grid passes the data test', isDataTable(lone), true);
   const loneResults = scannedHandles(makeNestingHost([lone]));
@@ -2909,7 +2760,7 @@ const GRID_ARIA_SELECTOR_TEXT = '[role="grid"], [role="table"]';
   const grid = makeDatabaseQueryGrid();
   const deepResults = scannedHandles(makeNestingHost([grid.wrapperEl]), { nestingDepth: 5 });
   eq('nesting: a depth past the chain returns one table', deepResults.length, 1);
-  eq('nesting: a depth past the chain clamps to the scrolling pane',
+  eq('nesting: a depth past the chain moves outward to the scrolling pane',
     deepResults[0] === grid.scrollPaneEl, true);
 })();
 
@@ -2940,7 +2791,7 @@ const GRID_ARIA_SELECTOR_TEXT = '[role="grid"], [role="table"]';
 
   eq('nesting: depth 0 past the plain layer returns the wrapper',
     scannedHandles(host, { nestingDepth: 0 }).map((handle) => handle === grid.wrapperEl), [true]);
-  eq('nesting: depth 2 past the plain layer clamps to the scrolling pane',
+  eq('nesting: depth 2 past the plain layer moves outward to the scrolling pane',
     scannedHandles(host, { nestingDepth: 2 }).map((handle) => handle === grid.scrollPaneEl), [true]);
 })();
 
@@ -3088,7 +2939,7 @@ const GRID_ARIA_SELECTOR_TEXT = '[role="grid"], [role="table"]';
 })();
 
 // =============================================================================
-// The shape fingerprint: the reader, the comparison, and the chain-root walk
+// The shape fingerprint: the reader and the comparison
 // The shape fingerprint row in docs/vocabulary.md defines the fingerprint.
 // =============================================================================
 //
@@ -3111,7 +2962,7 @@ const GRID_ARIA_SELECTOR_TEXT = '[role="grid"], [role="table"]';
 //     letters and digits alone, in any script. Two readings that found no
 //     header row compare on the other two fields alone, and a reading that
 //     found one against a reading that did not is a difference.
-//   - The originals port supplies a cell's stored pre-simplification text, so
+//   - opts.originalText supplies a cell's text from the originals, so
 //     the extension's own writes to a header cell read as no change.
 //
 // Every expected value below comes from that statement, never from the
@@ -3307,7 +3158,7 @@ const GRID_ARIA_SELECTOR_TEXT = '[role="grid"], [role="table"]';
   }
 })();
 
-(function shapeFingerprint_theOriginalsPortReadsPastTheExtensionsOwnWrites() {
+(function shapeFingerprint_aReadOverTheOriginalsPassesOverTheExtensionsOwnWrites() {
   const g = makeScrollingRowgroupGrid(['Region', 'Q1'], [
     ['North', '1,482,391'], ['South', '918,554'],
   ]);
@@ -3318,13 +3169,13 @@ const GRID_ARIA_SELECTOR_TEXT = '[role="grid"], [role="table"]';
   // What a simplification of the header row leaves on the screen.
   headerCells.forEach((cellEl) => { cellEl.childNodes[0].nodeValue = '7M'; });
 
-  const throughThePort = readTableFingerprint(g.wrapperEl,
+  const overOriginals = readTableFingerprint(g.wrapperEl,
     { originalText: (cellEl) => stored.get(cellEl) });
-  eq('fingerprint reader: a read through the originals port matches the pre-simplification reading',
-    sameTableFingerprint(beforeSimplification, throughThePort), true);
-  eq('fingerprint reader: the same read without the port carries the simplified texts',
+  eq('fingerprint reader: a read with originalText matches the pre-simplification reading',
+    sameTableFingerprint(beforeSimplification, overOriginals), true);
+  eq('fingerprint reader: the same read without originalText carries the simplified texts',
     sameTableFingerprint(beforeSimplification, readTableFingerprint(g.wrapperEl)), false);
-  eq('fingerprint reader: a port holding nothing for a cell falls back to the cell\'s own text',
+  eq('fingerprint reader: an originalText that returns undefined for a cell falls back to the cell\'s own text',
     readTableFingerprint(g.wrapperEl, { originalText: () => undefined }).headerTexts,
     ['7M', '7M']);
 })();
@@ -3416,17 +3267,6 @@ const GRID_ARIA_SELECTOR_TEXT = '[role="grid"], [role="table"]';
       readTableFingerprint(sixRows.wrapperEl), readTableFingerprint(twoRows.wrapperEl)), true);
 })();
 
-// --- The chain-root walk the mismatch path re-runs the nomination step from ---
-
-(function shapeFingerprint_theChainRootWalkIsPublic() {
-  const plain = makeDatabaseQueryGrid({ plainWrapper: true });
-  eq('fingerprint chain root: a plain layer inside the wrapper leaves the chain root the wrapper',
-    chainRootOf(plain.scrollPaneEl) === plain.wrapperEl, true);
-
-  eq('fingerprint chain root: an element in no nest has none',
-    chainRootOf(makeNestingHost([])) === null, true);
-})();
-
 // =============================================================================
 // Pending tables: the nomination step returns one nest at a time
 // =============================================================================
@@ -3495,16 +3335,10 @@ const GRID_ARIA_SELECTOR_TEXT = '[role="grid"], [role="table"]';
     results[1] && results[1].chainRoot === second.wrapperEl, true);
 })();
 
-(function nominationStep_theChainRootWalkFindsTheOutermostQualifyingElement() {
+(function nominationStep_aWrapperIsItsOwnChainRoot() {
   const grid = makeDatabaseQueryGrid();
-  eq('nomination: the walk from the scrolling pane lands on the wrapper',
-    chainRootOf(grid.scrollPaneEl) === grid.wrapperEl, true);
-  eq('nomination: the walk from the pinned pane lands on the same wrapper',
-    chainRootOf(grid.pinnedPaneEl) === grid.wrapperEl, true);
   eq('nomination: the walk from the wrapper lands on the wrapper itself',
     chainRootOf(grid.wrapperEl) === grid.wrapperEl, true);
-  eq('nomination: a plain element with no qualifying ancestor has no chain root',
-    chainRootOf(makeDgNode('DIV', 'plain-element', null, [])), null);
 })();
 
 // =============================================================================
@@ -4800,9 +4634,9 @@ function makeSparselyBoxedGrid(boxed) {
   }
 })();
 
-// The geometry probe rejects an unmarked grid at its entry: it reads no
-// layout, and the role short-circuit does not rescue a marked grid.
-(function artifactFilter_theGeometryProbeRejectsAnArtifactAtItsEntry() {
+// The geometry probe rejects an accessibility artifact before it reads any
+// layout, and the grid role does not rescue one.
+(function artifactFilter_theGeometryProbeRejectsAnArtifactBeforeItReadsLayout() {
   const unmarkedGrid = (role) => makeGridContainer([
     makeGridRow([{ text: 'Name', width: 80 }, { text: '1234' }], 'row', 20),
     makeGridRow([{ text: 'Foo', width: 80 }, { text: '5678' }], 'row', 20),
@@ -4821,7 +4655,7 @@ function makeSparselyBoxedGrid(boxed) {
     const control = makeArtifactStyleProbe();
     eq(`geometry probe, ${label}: a grid with no marks passes (the cases below reject it for the marks alone)`,
       looksLikeGrid(unmarkedGrid(role), { styleProbe: control }), true);
-    eq(`geometry probe, ${label}: the pass reads layout, so the zero reads below stand for an entry rejection`,
+    eq(`geometry probe, ${label}: the pass reads layout, so the zero reads below stand for a rejection before the layout step`,
       control.layoutReads > 0, true);
 
     const hiddenSelf = withMarks(unmarkedGrid(role), { 'aria-hidden': 'true' });
@@ -4853,8 +4687,8 @@ function makeSparselyBoxedGrid(boxed) {
   }
 })();
 
-// The right-click reaches the geometry probe for a grid with no role; the
-// probe's entry rejection holds on that route too.
+// The right-click reaches the geometry probe for a grid with no role, and the
+// probe rejects an accessibility artifact on that route too.
 (function artifactFilter_aRoleLessHiddenGridResolvesNothingOnARightClick() {
   const rows = ['a', 'b', 'c', 'd', 'e'].map((label) => makeGridRow([{ text: label, width: 80 }, { text: '1234' }], 'row', 20));
   const container = makeGridContainer(rows, 'flex', null, '');

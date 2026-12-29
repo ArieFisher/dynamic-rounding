@@ -27,7 +27,7 @@ const DR_DETECTION = (() => {
 
   // Node.ELEMENT_NODE, which the DOM fixes at 1. A literal, because a plain Node
   // context holds no `Node` global.
-  const DR_TABLE_ELEMENT_NODE = 1;
+  const ELEMENT_NODE = 1;
 
   // The cap of a walk from an element up to the document root: none. The page's
   // depth bounds the walk, one step per ancestor, so it ends on every page. A
@@ -125,9 +125,10 @@ const DR_DETECTION = (() => {
   }
 
   /**
-   * Whether the sampled rows of a row-first grid share the same left and right
-   * edges and each row's last cell sits to the right of its first. A style probe
-   * that reads no boxes gives false.
+   * Whether enough of the sampled rows of a row-first grid share the first
+   * row's left and right edges (see mostMatchFirst), and every row's last cell
+   * sits to the right of its first. A style probe that reads no boxes gives
+   * false.
    * @returns {boolean}
    */
   function rowEdgesAlign(sample, styleProbe) {
@@ -155,19 +156,18 @@ const DR_DETECTION = (() => {
    * in a vendor grid's row-number gutter resolves the scrolling pane beside it.
    *
    * The walk passes over a nest the step selects nothing in and goes on to the
-   * table around it: a native table that is an accessibility artifact or fails
-   * the data test, a grid nest whose outcome is 'empty', 'excluded', or
-   * 'crowded', and a nest that holds a registered element off the walk's path,
-   * as after a click in a sibling pane of a registered scrolling pane. When the
-   * walk ends with no table, the result comes from the geometry probe, through
-   * outermostGridAbove, and only when that element passes the data test, so a
-   * right-click, the menu toggle, and the menu toggle with sidebar act only on a
-   * data table.
+   * table around it: a native table or a <pre> element that is an accessibility
+   * artifact or fails the data test, a grid nest whose outcome is 'empty',
+   * 'excluded', or 'crowded', and a nest that holds a registered element off the
+   * walk's path, as after a click in a sibling pane of a registered scrolling
+   * pane. When the walk ends with no table, the result comes from the geometry
+   * probe, through outermostGridAbove, and only when that element passes the data
+   * test, so a right-click, the menu toggle, and the menu toggle with sidebar act
+   * only on a data table.
    *
    * `isNew` is true when the caller still has to register the element and build
    * its table pillbox. Without opts.isRegistered every result holds isNew:
    * true.
-   * Returns null if nothing matches.
    *
    * @returns {{handle: Element, isNew: boolean}|null}
    */
@@ -203,7 +203,7 @@ const DR_DETECTION = (() => {
   }
 
   // The chain root of the nest `table` sits in, or `table` itself when it sits in
-  // no nest, as an unmarked grid does.
+  // no nest, as an unmarked grid with no qualifying element above it does.
   function nestRootOf(table, opts = {}) {
     return _isNestOfOne(table) ? table : (chainRootOf(table, opts) || table);
   }
@@ -226,7 +226,7 @@ const DR_DETECTION = (() => {
    *
    * nominationRootOf calls this once for each inner table, on the table around
    * it, and each read covers the whole stacked table. _withInnerTableReads gives
-   * one operation's opts a Map that holds each result, so the operation reads a
+   * one operation's opts a Map that holds each result, so these calls read a
    * stacked table once. The page must not change while the Map is in use.
    * @returns {Element[]|null}
    */
@@ -287,7 +287,7 @@ const DR_DETECTION = (() => {
   function outermostGridAbove(el, docBody, opts) {
     let outermost = null;
     DR_ADAPTERS.walkUp(DR_ADAPTERS.parentOf(el), DR_DETECTION_SETTINGS.gridWalkDepthCap, (node) => node === docBody, (node) => {
-      if (node.nodeType !== DR_TABLE_ELEMENT_NODE) return false;
+      if (node.nodeType !== ELEMENT_NODE) return false;
       if (looksLikeGrid(node, opts)) {
         outermost = node;
         return false;
@@ -441,7 +441,7 @@ const DR_DETECTION = (() => {
    * a row with two or more cells, and a cell the extension can round, and
    * matches no exclude rule; 'excluded' when it passes all of that but matches
    * an exclude rule; 'none' otherwise. nominateNest reads 'excluded' for its
-   * 'excluded' outcome, which ends a pending table.
+   * 'excluded' outcome.
    *
    * @returns {'data'|'excluded'|'none'}
    */
@@ -466,7 +466,7 @@ const DR_DETECTION = (() => {
    * The row count stays out: a virtualized grid creates and destroys rows on
    * every scroll, so with a row count the controller would read a scroll as a
    * shape change. For the same reason a grid that groups nothing has no header
-   * texts (see _hasHeaderRow): its first row is a data row that a scroll
+   * texts (see hasHeaderRow): its first row is a data row that a scroll
    * redraws.
    *
    * opts.originalText, when the caller supplies it, reads a cell's text from
@@ -481,13 +481,13 @@ const DR_DETECTION = (() => {
     const rows = DR_ADAPTERS.makeAdapter(el, opts).getRows();
     const cellRows = rows.map((row) => row.getCells());
     const columnCount = widestRowLength(cellRows);
-    const headerTexts = rows.length > 0 && _hasHeaderRow(rows[0], cellRows[0])
+    const headerTexts = rows.length > 0 && hasHeaderRow(rows[0], cellRows[0])
       ? cellRows[0].map((cellObj) => opts.originalText?.(cellObj.el) ?? cellObj.getText())
       : null;
-    return { columnCount, headerTexts, isStacked: rows.length > 0 && rows[0].isStacked === true };
+    return { columnCount, headerTexts, isStacked: rows[0]?.isStacked === true };
   }
 
-  function _hasHeaderRow(firstRow, firstRowCells) {
+  function hasHeaderRow(firstRow, firstRowCells) {
     if (firstRow.isOutside === true) return true;
     // readTableFingerprint's comment holds the reason for this test.
     if (firstRow.isGrouped !== true) return false;
@@ -573,19 +573,18 @@ const DR_DETECTION = (() => {
    * Apply the configured nesting depth to one containment chain and return the
    * element to register, or null.
    *
-   * `byDepth` maps a nesting depth to the chain's elements at that depth. The
-   * function clamps a configured depth past the chain to the chain's deepest
-   * depth. When a depth does not hold exactly one element, the function moves
-   * outward to the nearest shallower depth holding exactly one, and returns null
-   * when there is none.
+   * `chain` holds the chain's elements, each with its nesting depth. When a
+   * depth does not hold exactly one element, the function moves outward to the
+   * nearest shallower depth holding exactly one, and returns null when there is
+   * none. A depth past the chain holds no element, so a configured depth past
+   * the chain moves outward to the chain's deepest depth.
    *
    * @returns {Element|null}
    */
-  function _selectAtNestingDepth(byDepth, configuredDepth) {
-    const deepest = Math.max(...byDepth.keys());
-    for (let depth = Math.min(configuredDepth, deepest); depth >= 0; depth--) {
-      const atDepth = byDepth.get(depth) || [];
-      if (atDepth.length === 1) return atDepth[0];
+  function _selectAtNestingDepth(chain, configuredDepth) {
+    for (let depth = configuredDepth; depth >= 0; depth--) {
+      const atDepth = chain.filter((member) => member.depth === depth);
+      if (atDepth.length === 1) return atDepth[0].el;
     }
     return null;
   }
@@ -597,10 +596,10 @@ const DR_DETECTION = (() => {
    * outermost one each climb at most DR_DETECTION_SETTINGS.gridWalkDepthCap
    * levels.
    *
-   * The nearest qualifying element is found walking across cells, so a click in
-   * a cell reaches the grid holding it. The walk up to the outermost one stops
-   * at the first cell-role ancestor and continues past a plain wrapper, because
-   * a page may put a plain wrapper between two qualifying elements of one nest.
+   * The walk to the nearest one passes through cells. The walk up to the
+   * outermost one stops at the first cell-role ancestor and continues past a
+   * plain wrapper, because a page may put a plain wrapper between two qualifying
+   * elements of one nest.
    *
    * A caller that already holds `el` as a qualifying element passes
    * `isQualifying` true, which skips the walk to the nearest one.
@@ -646,8 +645,7 @@ const DR_DETECTION = (() => {
    *                    pillbox on one table.
    *
    * opts.nestingDepth, when the caller supplies it, replaces
-   * DR_DETECTION_SETTINGS.nestingDepth. Zero is a legal depth, so the override
-   * test is a nullish check.
+   * DR_DETECTION_SETTINGS.nestingDepth. Zero is a legal depth.
    *
    * @returns {{chainRoot: Element, selected: Element|null, outcome: string}}
    */
@@ -673,20 +671,13 @@ const DR_DETECTION = (() => {
       return { chainRoot, selected: null, outcome: 'registered' };
     }
 
-    const byDepth = new Map();
-    let excluded = false;
-    for (const { el, depth } of nest) {
-      const result = readDataTest(el, opts);
-      if (result === 'excluded') excluded = true;
-      if (result !== 'data') continue;
-      if (!byDepth.has(depth)) byDepth.set(depth, []);
-      byDepth.get(depth).push(el);
-    }
-
-    const selected = _selectAtNestingDepth(byDepth, configuredDepth);
+    const tested = nest.map(({ el, depth }) => ({ el, depth, result: readDataTest(el, opts) }));
+    const chain = tested.filter(({ result }) => result === 'data');
+    const selected = _selectAtNestingDepth(chain, configuredDepth);
     if (selected) return { chainRoot, selected, outcome: 'selected' };
-    if (byDepth.size > 0) return { chainRoot, selected: null, outcome: 'crowded' };
-    return { chainRoot, selected: null, outcome: excluded ? 'excluded' : 'empty' };
+    if (chain.length > 0) return { chainRoot, selected: null, outcome: 'crowded' };
+    const isExcluded = tested.some(({ result }) => result === 'excluded');
+    return { chainRoot, selected: null, outcome: isExcluded ? 'excluded' : 'empty' };
   }
 
   function _nativeTablesIn(root) {
@@ -734,7 +725,7 @@ const DR_DETECTION = (() => {
     carriesHiddenMark,
     detectionSkipsInnerTable,
     readTableFingerprint,
-    _hasHeaderRow,
+    hasHeaderRow,
     sameTableFingerprint,
     scanTables,
 

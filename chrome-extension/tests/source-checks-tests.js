@@ -462,7 +462,7 @@
 (function dateTimeSwitches_keysReachEveryReader() {
   // The simplifyDates/simplifyTimes option reads (and every other
   // classification-ladder rule) live in core/ladder.js; content.js
-  // only calls classifyTableCell.
+  // only passes the options to classifyTableCell, which calls classifyCell.
   const ladderSrc = sourceByName('core/ladder.js');
   if (constantsCode === null || ladderSrc === null) {
     eq('date and time switches: source files present in manifest', false, true);
@@ -471,8 +471,6 @@
   const sidebarSrc  = fs.readFileSync(path.join(__dirname, 'sidebar.js'), 'utf8');
 
   // simplifyDates and simplifyTimes must appear in each file.
-  // content.js references them only transitively (via opts passed to
-  // classifyTableCell) — the ladder is the actual point of use.
   eq('date and time switches: core/ladder.js references simplifyDates',
     /\bsimplifyDates\b/.test(ladderSrc), true);
   eq('date and time switches: core/ladder.js references simplifyTimes',
@@ -1841,7 +1839,7 @@ withSidebarHarness('bound tab wiring', { holdTabLookup: true, windowId: 5 }, (h)
 (function everyRow_theOutsideRowMarkFeedsNoDatasetRead() {
   // Every row joins the dataset and the lens preview pool, so no content
   // script reads the outside-row mark to choose which values join them. The
-  // mark's one reader is _hasHeaderRow (firstRow.isOutside); the adapters set
+  // mark's one reader is hasHeaderRow (firstRow.isOutside); the adapters set
   // the mark. Comment lines are skipped, so a prose mention of the mark is no
   // reader.
   const codeLines = (src) => src.split('\n').filter((line) => !/^\s*(\/\/|\/\*|\*)/.test(line));

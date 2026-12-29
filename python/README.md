@@ -95,7 +95,7 @@ Same parameters as `round_dynamic`, but operates on a pandas Series.
 
 **Sign convention for fractional offsets:** The sign of the offset chooses the direction of the half-step. `+0.5` rounds to half of the *next-larger* OoM, `-0.5` to half of the *current* OoM. More generally, the step is `|frac(offset)| * 10 ** (OoM + ceil(offset))`.
 
-**Order of magnitude floor:** After rounding, the magnitude of the result is at least `10 ** floor(log10(abs(value)))` — so a tens-of-millions value can never collapse to `0`.
+**Order of magnitude floor:** After rounding, the result is at least `10 ** floor(log10(abs(value)))` in size — so a tens-of-millions value can never collapse to `0`.
 
 **Integer offset floor:** At a fractional offset above 1 in size, the result is never smaller than the result at the integer offset nearer zero. At a coarse offset, this keeps a large step from dropping the value to its own OoM: `round_dynamic(87054321, offset=1.5)` returns `100000000`, the `1` result, not `10000000`. At a fine offset, it lifts the result: `round_dynamic(87054321, offset=-2.5)` returns `87100000`, the `-2` result, not `87050000`.
 
@@ -103,7 +103,7 @@ Same parameters as `round_dynamic`, but operates on a pandas Series.
 
 **12 significant digits:** Results are trimmed to 12 significant digits, with ties rounding away from zero. `round_dynamic(1234567890123, offset=-12)` returns `1234567890120`.
 
-**Limits:** Offset must be between -20 and 20; values outside that raise `ValueError`. `num_top` must be a whole number of 1 or more; any other value raises `ValueError` that names `num_top`.
+**Limits:** Offset must be between -20 and 20; values outside that raise `ValueError`. In dataset mode, `num_top` must be a whole number of 1 or more; any other value raises `ValueError` that names `num_top`.
 
 ## Development
 
