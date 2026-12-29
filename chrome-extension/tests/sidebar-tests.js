@@ -110,34 +110,32 @@ withSidebarHarness('lens preview layout', {}, ({ sidebar }) => {
   // stops follow the step, not the offset. Assert stepForOffset strictly
   // increases across STOPS for several magnitudes.
   // -------------------------------------------------------------------------
-  (function lensControlStops_stepsIncrease() {
-    const { STOPS } = sidebar;
-    eq('lens control stops: STOPS has 9 stops', STOPS.length, 9);
+  const { STOPS } = sidebar;
+  eq('lens control stops: STOPS has 9 stops', STOPS.length, 9);
 
-    for (const mag of [6, 5, 3, 9]) {
-      const oomVal = Math.pow(10, mag);
-      let monotonic = true;
-      let firstBreak = null;
-      for (let i = 1; i < STOPS.length; i++) {
-        const prev = stepForOffset(oomVal, STOPS[i - 1]);
-        const cur = stepForOffset(oomVal, STOPS[i]);
-        if (!(cur > prev)) {
-          monotonic = false;
-          firstBreak = STOPS[i - 1] + '→' + STOPS[i] + ' (' + prev + '≮' + cur + ')';
-          break;
-        }
+  for (const mag of [6, 5, 3, 9]) {
+    const oomVal = Math.pow(10, mag);
+    let monotonic = true;
+    let firstBreak = null;
+    for (let i = 1; i < STOPS.length; i++) {
+      const prev = stepForOffset(oomVal, STOPS[i - 1]);
+      const cur = stepForOffset(oomVal, STOPS[i]);
+      if (!(cur > prev)) {
+        monotonic = false;
+        firstBreak = STOPS[i - 1] + '→' + STOPS[i] + ' (' + prev + '≮' + cur + ')';
+        break;
       }
-      eq('lens control stops at mag=' + mag + ': steps at 10^mag strictly increase across the lens control\'s stops' +
-        (firstBreak ? ' [break at ' + firstBreak + ']' : ''), monotonic, true);
     }
+    eq('lens control stops at mag=' + mag + ': steps at 10^mag strictly increase across the lens control\'s stops' +
+      (firstBreak ? ' [break at ' + firstBreak + ']' : ''), monotonic, true);
+  }
 
-    // Spot-check the exact step sweep at mag 6 against the worked example.
-    const expectAtMag6 = [10e3, 50e3, 100e3, 250e3, 500e3, 1e6, 2.5e6, 5e6, 10e6];
-    STOPS.forEach((offset, i) => {
-      eq('lens control stops at mag=6: offset ' + offset + ' → step ' + expectAtMag6[i],
-        stepForOffset(1e6, offset), expectAtMag6[i]);
-    });
-  })();
+  // Spot-check the exact step sweep at mag 6 against the worked example.
+  const expectAtMag6 = [10e3, 50e3, 100e3, 250e3, 500e3, 1e6, 2.5e6, 5e6, 10e6];
+  STOPS.forEach((offset, i) => {
+    eq('lens control stops at mag=6: offset ' + offset + ' → step ' + expectAtMag6[i],
+      stepForOffset(1e6, offset), expectAtMag6[i]);
+  });
 
   // -------------------------------------------------------------------------
   // Call renderOtherPreview with rows in the order content.js sends the other
@@ -1048,7 +1046,6 @@ function shownLensMetrics(h) {
 // interface and its event bus as parameters.
 withSidebarHarness('bound tab', {}, ({ sidebar: { createBoundTab } }) => {
   const sidebarSrc = fs.readFileSync(path.join(__dirname, 'sidebar.js'), 'utf8');
-  eq('bound tab: createBoundTab is a function', typeof createBoundTab, 'function');
 
   // A bus stub recording every subscription, so a test can deliver a message
   // on a topic with any sending tab it likes.
@@ -1381,7 +1378,9 @@ withSidebarHarness('bound tab', {}, ({ sidebar: { createBoundTab } }) => {
     eq('bound tab: an opening read that throws is thrown again and runs once',
       [thrown && thrown.message, ran], ['opening read failed', 1]);
   })();
+});
 
+(function boundTabPageSection() {
   // --- The sidebar page ignores a message that is not from its tab ---
   (function sidebarPageIgnoresOtherSenders() {
     withSidebarHarness('bound tab page', {}, (h) => {
@@ -1458,6 +1457,7 @@ withSidebarHarness('bound tab', {}, ({ sidebar: { createBoundTab } }) => {
   // makes the scan fail closed, so a regex that matches nothing cannot read
   // as a pass.
   (function everyContentMessageIsGated() {
+    const sidebarSrc = fs.readFileSync(path.join(__dirname, 'sidebar.js'), 'utf8');
     const contentSrc = sourceByName('content.js');
     eq('bound tab: the content script source is readable (fails closed on a rename)',
       typeof contentSrc, 'string');
@@ -1474,7 +1474,7 @@ withSidebarHarness('bound tab', {}, ({ sidebar: { createBoundTab } }) => {
     eq('bound tab: every content-script message the sidebar subscribes goes through the bound-tab gate',
       contentMessages.filter((topic) => ungated(sidebarSrc, topic)), []);
   })();
-});
+})();
 
 // ---------------------------------------------------------------------------
 // The settings the sidebar sends are read against the settings contract. The

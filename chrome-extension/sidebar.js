@@ -19,8 +19,8 @@ const DR_SIDEBAR = (() => {
   // simplifies its rows again would make the sidebar redraw against a table
   // the user cannot see. The sidebar serves its bound tab alone.
   //
-  // The tabs interface and the event bus arrive as parameters so the whole
-  // concern runs in the suite with stubs, without the sidebar's page elements.
+  // The tabs interface and the event bus arrive as parameters, so a test can
+  // pass stubs for both.
   function createBoundTab(tabsApi, bus) {
     let boundTabId = null;
     let boundWindowId = null;

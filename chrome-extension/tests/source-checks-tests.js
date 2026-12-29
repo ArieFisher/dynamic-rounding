@@ -976,6 +976,7 @@
   const bus = 'chrome-extension/app/bus.js';
   const entry = 'js/src/entry.js';
   const register = 'claude-code-plugin/hooks/register.js';
+  const newFile = 'chrome-extension/new-file.js';
   for (const [fault, change, message] of [
     ['a function name in two files',
       added({ [cells]: 'function addedName() {}', [redact]: 'function addedName() {}' }),
@@ -989,8 +990,9 @@
     ['a second top-level name in a sealed file', added({ [toastView]: 'const ADDED = 1;' }),
       `${toastView}: not a sealed file`],
     ['a new file that is not sealed',
-      { loadLists: { ...files.loadLists, 'content scripts': [added] }, texts: new Map([...files.texts, [added, 'const ADDED = 1;']]) },
-      `${added}: not a sealed file`],
+      { loadLists: { ...files.loadLists, 'content scripts': [newFile] },
+        texts: new Map([...files.texts, [newFile, 'const ADDED = 1;']]) },
+      `${newFile}: not a sealed file`],
     ['a read of a name the package object lacks', added({ [sidebar]: 'DR_LOG.addedName();' }),
       `${sidebar}: reads DR_LOG.addedName, a name DR_LOG does not hold`],
     ['an optional read of a name the package object lacks', added({ [entry]: 'DR_LOG?.addedName;' }),
