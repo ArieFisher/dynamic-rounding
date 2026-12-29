@@ -220,13 +220,11 @@ const DR_TABLE_PILLBOX_VIEW = (() => {
     };
   }
 
-  // The one computation of where the table pillbox goes and whether it hides,
-  // shared by positionTablePillbox, findPlacementFaultCodes, and
-  // readTablePillboxPlacement; docs/design.md ("A capture holds where its
-  // subject's table pillbox goes and where the browser drew it") holds the
-  // reason. spotX and spotY are the centre of the dot, over the table's
-  // top-right corner, in window coordinates. hiddenReason is null when the table
-  // pillbox shows.
+  // The one computation of where the table pillbox goes and whether it hides;
+  // docs/design.md ("A capture holds where its subject's table pillbox goes and
+  // where the browser drew it") holds the reason. spotX and spotY are the centre
+  // of the dot, over the table's top-right corner, in window coordinates.
+  // hiddenReason is null when the table pillbox shows.
   function computeTablePillboxPlacement(table) {
     const rect = table.getBoundingClientRect();
     const spotX = rect.right + TABLE_PILLBOX_DOT_OVERHANG_PX - TABLE_PILLBOX_DOT_PX / 2;
@@ -278,8 +276,7 @@ const DR_TABLE_PILLBOX_VIEW = (() => {
   // window check only saves the read.
   function elementAtPoint(x, y) {
     const insideWindow = x >= 0 && y >= 0 && x < window.innerWidth && y < window.innerHeight;
-    return insideWindow && typeof document.elementFromPoint === 'function'
-      ? document.elementFromPoint(x, y) : null;
+    return insideWindow ? document.elementFromPoint(x, y) : null;
   }
 
   function findPlacementFaultCodes(table, view) {
@@ -305,7 +302,7 @@ const DR_TABLE_PILLBOX_VIEW = (() => {
       codes.push('spot-mismatch');
     }
     const atDot = elementAtPoint(dotX, dotY);
-    if (atDot && atDot !== button && !button.contains(atDot)) codes.push('covered');
+    if (atDot && !button.contains(atDot)) codes.push('covered');
     return codes;
   }
 
@@ -459,8 +456,8 @@ const DR_TABLE_PILLBOX_VIEW = (() => {
 
   // A scroll event fires on the element that scrolled and does not bubble, so
   // the scroll listener runs in the capture phase: it runs on a page area's
-  // scroll as well as the window's.
-  // The browser fires at most one scroll event per scrolling element per frame.
+  // scroll as well as the window's. The listener needs no throttle, because the
+  // browser fires at most one scroll event per scrolling element per frame.
   function addScrollResizeListeners() {
     window.addEventListener('scroll', repositionAllTablePillboxes, { capture: true, passive: true });
     window.addEventListener('resize', repositionAllTablePillboxes, { passive: true });
