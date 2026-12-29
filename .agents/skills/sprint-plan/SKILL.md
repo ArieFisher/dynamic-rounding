@@ -29,7 +29,7 @@ The `agent` key in a task file sets the agent of that task's sprint sessions. Th
 - **A task that runs `/simplify`:** Name `/simplify` in the task file, so the sprint plan check can hold the task to the agent the header comment of `scripts/sprint-plan.js` requires.
 - **Any other task, a refactor pass included:** Write the agent the person asks for, or leave the key out.
 
-The `claude_effort` key in `sprint.md` sets the effort of the sprint's task sessions on Claude Code. Write it only when the person asks for an effort; without it, the agent table's effort holds.
+Write the `claude_effort` key in `sprint.md` only when the person asks for an effort. The header comment of `scripts/sprint-plan.js` holds what it sets.
 
 The person can ask for an agent for the whole sprint, for one kind of task, or for one task. `sprint.md` states each agent the task files hold, with its reason. Never choose a task's id to steer the alternation; write the key.
 

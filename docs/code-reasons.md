@@ -918,9 +918,9 @@ State, derived on each pass:
                   that place or the agent in the task file
   agent table     AGENT_TABLE: for each agent and kind of work, the LLM,
                   provider, and effort of its sessions; the session
-                  workflow and the dashboard both read it. A sprint whose
-                  sprint.md holds claude_effort runs its task sessions on
-                  Claude Code at that effort in place of the row's
+                  workflow and the dashboard both read it. A sprint's plan
+                  can replace an effort; the header comment of
+                  scripts/sprint-plan.js holds the key
 
 A halt adds the sprint-halt label to the sprint dashboard and posts its
 cause as a comment there, since GitHub's notification documentation lists
@@ -1026,8 +1026,9 @@ Pointed to from: `MAINTAINERS.md`, `docs/vocabulary.md`.
 ~~~text
 The agent table: one row per agent and kind of work, planning for a replan
 and a retrospective session, and coding for every other mode. The session
-workflow reads a session's LLM, provider, and effort from its row, and the
-sprint dashboard's caption shows each row. llm is the name the agent's
+workflow reads a session's LLM, provider, and effort from its row, unless
+the sprint's plan holds the effort, and the sprint dashboard's caption shows
+each row. llm is the name the agent's
 command takes; for opencode, opencode.json defines it under the provider.
 providerName is the provider's own spelling of its name, which the
 benchmark report shows.

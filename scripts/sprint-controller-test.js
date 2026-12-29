@@ -23,7 +23,7 @@ const {
   noChangeLine, parseNoChange, readNoChange, postNoChange, planChangeAction, sessionRuns, recentRunTries, planChangeTasks, retroContext, fiveHourReset, usageLimitBody, readUsageLimit, sessionLine, PageFull, CAPS, AGENTS, AGENT_TABLE,
   agentTableLines,
 } = require('./sprint-controller.js');
-const { dependencyGraph } = require('./sprint-plan.js');
+const { CannotRun, dependencyGraph } = require('./sprint-plan.js');
 
 const WORKFLOWS = path.join(__dirname, '..', '.github', 'workflows');
 let failures = 0;
@@ -613,9 +613,9 @@ expectEqual('two tasks, one merged after a failed try and one this pass starts: 
     `Plan: [sprint.md](${FILES}/sprint.md)`,
     '',
   ].join('\n'));
-expectEqual('sprint at high effort: the caption holds it for task sessions on Claude Code alone',
-  dashboardOf(state({ claudeEffort: 'high' })).body.split('\n').find((line) => line.startsWith('Claude Code runs')),
-  'Claude Code runs `opus` at high effort for tasks; Claude Code runs `opus` at high effort for replans and the retrospective session; opencode runs `deepseek-ai/DeepSeek-V4.1-Flash-1214` at high effort for tasks.');
+expectEqual('sprint at xhigh effort: the caption holds it for task sessions on Claude Code alone',
+  /^Claude Code runs .*$/m.exec(dashboardOf(state({ claudeEffort: 'xhigh' })).body)[0].match(/at \w+ effort/g),
+  ['at xhigh effort', 'at high effort', 'at high effort']);
 const COMPLETE_BODY = dashboardOf(state({ tasks: chain, merged: mergedAll })).body;
 expectEqual('every task merged: no plan link, no last update, and no line on a running session', ['Plan: ', 'Last updated', 'While a session runs'].filter((text) => COMPLETE_BODY.includes(text)), []);
 expectEqual('halted: the time of the pass under the alert',
@@ -1288,38 +1288,42 @@ const AGENT_SESSION_STEP_CASES = [
 for (const [step, command] of AGENT_SESSION_STEP_CASES) {
   expectEqual(`${step}: runs the ${command} command`, (workflowStep(step) || '').startsWith(`bash "$RUNNER_TEMP/agent-session.sh" ${command}`), true);
 }
-const unknownAgent = runStep(prepareStep, {}, { MODE: 'run', AGENT: 'other', GITHUB_ENV: '/dev/null' });
+// A sprint whose plan holds no claude_effort.
+const SPRINT_WITH_NO_EFFORT = '1305-silent-wrong-numbers';
+const unknownAgent = runStep(prepareStep, {}, { MODE: 'run', AGENT: 'other', SPRINT: SPRINT_WITH_NO_EFFORT, GITHUB_ENV: '/dev/null' });
 expectEqual('prepare step: unknown agent fails the run', [unknownAgent.status, unknownAgent.printed], [2, '']);
 
 // ## Agent table lines the session workflow reads
-// Each row: a mode, an agent, the command's exit status, and the lines it
-// prints for a sprint whose plan holds no claude_effort.
-const SPRINT_WITH_NO_EFFORT = '1305-silent-wrong-numbers';
+// Each row: a mode, an agent, the claude_effort of the sprint's plan, and the
+// lines, or null when the agent table holds no row for the session. xhigh is
+// a value no row of the agent table holds.
+const OPUS = (effort) => ['LLM=opus', 'PROVIDER=anthropic', `EFFORT=${effort}`, 'MAX_TURNS=120'];
+const DEEPSEEK = ['LLM=deepseek-ai/DeepSeek-V4.1-Flash-1214', 'PROVIDER=deepinfra', 'EFFORT=high', 'MAX_TURNS=120'];
 const AGENT_TABLE_CASES = [
-  ['run on Claude Code: opus at medium effort', 'run', 'claude', 0, 'LLM=opus\nPROVIDER=anthropic\nEFFORT=medium\nMAX_TURNS=120\n'],
-  ['retry on Claude Code: opus at medium effort', 'retry', 'claude', 0, 'LLM=opus\nPROVIDER=anthropic\nEFFORT=medium\nMAX_TURNS=120\n'],
-  ['replan on Claude Code: opus at high effort', 'replan', 'claude', 0, 'LLM=opus\nPROVIDER=anthropic\nEFFORT=high\nMAX_TURNS=120\n'],
-  ['retrospective on Claude Code: opus at high effort', 'retro', 'claude', 0, 'LLM=opus\nPROVIDER=anthropic\nEFFORT=high\nMAX_TURNS=120\n'],
-  ['conflict on opencode: the DeepInfra model at high effort', 'conflict', 'opencode', 0, 'LLM=deepseek-ai/DeepSeek-V4.1-Flash-1214\nPROVIDER=deepinfra\nEFFORT=high\nMAX_TURNS=120\n'],
-  ['replan on opencode: no row, nothing printed', 'replan', 'opencode', 2, ''],
-  ['unknown agent: no row, nothing printed', 'run', 'other', 2, ''],
-  ['unknown mode: no row, nothing printed', 'fix', 'claude', 2, ''],
+  ['run on Claude Code: opus at medium effort', 'run', 'claude', undefined, OPUS('medium')],
+  ['retry on Claude Code: opus at medium effort', 'retry', 'claude', undefined, OPUS('medium')],
+  ['replan on Claude Code: opus at high effort', 'replan', 'claude', undefined, OPUS('high')],
+  ['retrospective on Claude Code: opus at high effort', 'retro', 'claude', undefined, OPUS('high')],
+  ['conflict on opencode: the DeepInfra model at high effort', 'conflict', 'opencode', undefined, DEEPSEEK],
+  ['run on Claude Code, plan at xhigh: xhigh effort', 'run', 'claude', 'xhigh', OPUS('xhigh')],
+  ['conflict on Claude Code, plan at xhigh: xhigh effort', 'conflict', 'claude', 'xhigh', OPUS('xhigh')],
+  ['replan on Claude Code, plan at xhigh: high effort', 'replan', 'claude', 'xhigh', OPUS('high')],
+  ['run on opencode, plan at xhigh: high effort', 'run', 'opencode', 'xhigh', DEEPSEEK],
+  ['replan on opencode: no row', 'replan', 'opencode', undefined, null],
+  ['unknown agent: no row', 'run', 'other', undefined, null],
+  ['unknown mode: no row', 'fix', 'claude', undefined, null],
 ];
-for (const [name, mode, agent, status, printed] of AGENT_TABLE_CASES) {
-  const ran = childProcess.spawnSync(process.execPath, [path.join(__dirname, 'sprint-controller.js'), '--agent-table', mode, agent, SPRINT_WITH_NO_EFFORT], { cwd: __dirname, encoding: 'utf8', env: { PATH: process.env.PATH } });
-  expectEqual(name, [ran.status, ran.stdout], [status, printed]);
+for (const [name, mode, agent, claudeEffort, lines] of AGENT_TABLE_CASES) {
+  let read = null;
+  try {
+    read = agentTableLines(mode, agent, claudeEffort);
+  } catch (err) {
+    if (!(err instanceof CannotRun)) throw err;
+  }
+  expectEqual(name, read, lines);
 }
-// Each row: a mode, an agent, and the effort of its session in a sprint whose
-// plan holds claude_effort: xhigh, a value no row of the agent table holds.
-const PLAN_EFFORT_CASES = [
-  ['plan effort: a run on Claude Code takes it', 'run', 'claude', 'EFFORT=xhigh'],
-  ['plan effort: a conflict session on Claude Code takes it', 'conflict', 'claude', 'EFFORT=xhigh'],
-  ['plan effort: a replan keeps the agent table effort', 'replan', 'claude', 'EFFORT=high'],
-  ['plan effort: a run on opencode keeps the agent table effort', 'run', 'opencode', 'EFFORT=high'],
-];
-for (const [name, mode, agent, effort] of PLAN_EFFORT_CASES) {
-  expectEqual(name, agentTableLines(mode, agent, 'xhigh')[2], effort);
-}
+const agentTableCommand = childProcess.spawnSync(process.execPath, [path.join(__dirname, 'sprint-controller.js'), '--agent-table', 'run', 'claude', SPRINT_WITH_NO_EFFORT], { cwd: __dirname, encoding: 'utf8', env: { PATH: process.env.PATH } });
+expectEqual('agent table command: one line each', [agentTableCommand.status, agentTableCommand.stdout], [0, `${OPUS('medium').join('\n')}\n`]);
 expectEqual('prepare step: reads the agent table and the plan into the environment of the later steps',
   prepareStep.includes('node scripts/sprint-controller.js --agent-table "$MODE" "$AGENT" "$SPRINT" >> "$GITHUB_ENV"'), true);
 expectEqual('Claude Code run command: passes the model and the effort', sessionFunction('run_claude').includes('--model "$LLM" --effort "$EFFORT"'), true);

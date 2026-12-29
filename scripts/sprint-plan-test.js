@@ -61,7 +61,7 @@ function folder(entries) {
 
 const oneTask = (fields, body) => ({ 'sprint.md': sprint(), 'tasks/a.md': task('a', fields, body) });
 const ONE_TASK = oneTask();
-const withEffort = (effort) => sprint().replace('plan_version: 1', `plan_version: 1\nclaude_effort: ${effort}`);
+const sprintWith = (line) => sprint().replace('plan_version: 1', `plan_version: 1\n${line}`);
 // A sprint log, with a heading of the plan's own name under it.
 const LOG = '# Sprint Log\n\n## Simplicity\n\nA log line.\n';
 // A task body that differs from task()'s own, to change a task file.
@@ -102,7 +102,7 @@ const CASES = [
   ['depends_on written twice: repeated key error',
     { 'sprint.md': sprint(), 'tasks/a.md': '---\nid: a\nbranch_prefix: feature\ndepends_on: [b]\ndepends_on: []\nplan_version: 1\n---\n## Goal\n\nDo.\n\n## Acceptance tests\n\n- Passes.\n', 'tasks/b.md': task('b') },
     null, ['repeated front matter key: depends_on']],
-  ['unknown key in sprint.md: error', { 'sprint.md': sprint().replace('plan_version: 1', 'plan_version: 1\nowner: x'), 'tasks/a.md': task('a') }, null, ['sprint.md: unknown front matter key: owner']],
+  ['unknown key in sprint.md: error', { 'sprint.md': sprintWith('owner: x'), 'tasks/a.md': task('a') }, null, ['sprint.md: unknown front matter key: owner']],
   ['key named constructor: unknown key error', { 'sprint.md': sprint(), 'tasks/a.md': task('a', { constructor: 'x' }) }, null, ['unknown front matter key: constructor']],
   ['tilde fence inside a backtick fence: Acceptance tests still inside code',
     { 'sprint.md': sprint(), 'tasks/a.md': task('a', {}, '## Goal\n\nDo.\n```\n~~~\n## Acceptance tests\n\n- P.\n```\n') }, null, ['no - item under ## Acceptance tests']],
@@ -112,9 +112,9 @@ const CASES = [
   ['Goal and Acceptance tests only inside a code fence: both missing',
     { 'sprint.md': sprint(), 'tasks/a.md': task('a', {}, '```\n## Goal\n\nDo.\n\n## Acceptance tests\n\n- Passes.\n```\n') }, null, ['no text under ## Goal', 'no - item under ## Acceptance tests']],
   ['depends_on not a list: error', { 'sprint.md': sprint(), 'tasks/a.md': task('a', { depends_on: 'b' }) }, null, ['depends_on is not a list']],
-  ['claude_effort high: valid', { ...ONE_TASK, 'sprint.md': withEffort('high') }, null, []],
-  ['claude_effort none: error', { ...ONE_TASK, 'sprint.md': withEffort('none') }, null, ['claude_effort is not one of low, medium, high, xhigh, max']],
-  ['claude_effort with no value: error', { ...ONE_TASK, 'sprint.md': withEffort('') }, null, ['claude_effort is not one of']],
+  ['claude_effort high: valid', { ...ONE_TASK, 'sprint.md': sprintWith('claude_effort: high') }, null, []],
+  ['claude_effort none: error', { ...ONE_TASK, 'sprint.md': sprintWith('claude_effort: none') }, null, ['claude_effort is not one of low, medium, high, xhigh, max']],
+  ['claude_effort with no value: error', { ...ONE_TASK, 'sprint.md': sprintWith('claude_effort:') }, null, ['claude_effort is not one of']],
   ['claude_effort in a task file: unknown key error', oneTask({ claude_effort: 'high' }), null, ['unknown front matter key: claude_effort']],
   ['agent claude: valid', oneTask({ agent: 'claude' }), null, []],
   ['agent opencode: valid', oneTask({ agent: 'opencode' }), null, []],

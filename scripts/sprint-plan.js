@@ -189,12 +189,8 @@ function readVersion(fields, where, errors) {
 // when it loads.
 const controller = () => require('./sprint-controller.js');
 
-function readClaudeEffort(fields, errors) {
-  const efforts = controller().SESSION_EFFORTS;
-  if (fields.claude_effort !== undefined && !efforts.includes(fields.claude_effort)) {
-    errors.push(`${SPRINT_FILE}: claude_effort is not one of ${efforts.join(', ')}`);
-  }
-  return fields.claude_effort;
+function checkOneOf(fields, key, allowed, where, errors) {
+  if (!allowed.includes(fields[key])) errors.push(`${where}: ${key} is not one of ${allowed.join(', ')}`);
 }
 
 function readTask(id, text, prefixes, errors) {
@@ -205,13 +201,8 @@ function readTask(id, text, prefixes, errors) {
   const taskPrefixes = prefixes.filter((p) => p !== PLAN_PREFIX);
   if (!ID.test(id)) errors.push(`${where}: the file name is not a kebab-case id`);
   if (f.id !== id) errors.push(`${where}: id does not match the file name`);
-  if (!taskPrefixes.includes(f.branch_prefix)) {
-    errors.push(`${where}: branch_prefix is not one of ${taskPrefixes.join(', ')}`);
-  }
-  const agents = controller().agentsFor('coding');
-  if (f.agent !== undefined && !agents.includes(f.agent)) {
-    errors.push(`${where}: agent is not one of ${agents.join(', ')}`);
-  }
+  checkOneOf(f, 'branch_prefix', taskPrefixes, where, errors);
+  if (f.agent !== undefined) checkOneOf(f, 'agent', controller().agentsFor('coding'), where, errors);
   if (SIMPLIFY.test(front.body) && f.agent !== 'claude') {
     errors.push(`${where}: names /simplify, which runs on Claude Code alone, so agent must be claude`);
   }
@@ -301,7 +292,8 @@ function parseSprint(files, prefixes) {
       const front = readFrontMatter(text, SPRINT_KEYS, SPRINT_FILE, errors);
       if (!front) continue;
       planVersion = readVersion(front.fields, SPRINT_FILE, errors);
-      claudeEffort = readClaudeEffort(front.fields, errors);
+      claudeEffort = front.fields.claude_effort;
+      if (claudeEffort !== undefined) checkOneOf(front.fields, 'claude_effort', controller().SESSION_EFFORTS, SPRINT_FILE, errors);
       const sections = readSections(front.body);
       if (!('Simplicity' in sections)) errors.push(`${SPRINT_FILE}: no ## Simplicity section`);
       graph = mermaidBlock(sections[GRAPH_SECTION] || []);
@@ -491,7 +483,7 @@ function main(argv) {
 // which requires this file.
 module.exports = {
   ROOT, ID, CannotRun, git, parseSprint, checkSprint, dependencyGraph, branchPrefixes, prefixesAt,
-  readSprintFolders, taskBranch, replanBranch, retroBranch, isRetroBranch, readReplanBranch, readTaskBranch, holdsLog,
+  readFolder, readSprintFolders, taskBranch, replanBranch, retroBranch, isRetroBranch, readReplanBranch, readTaskBranch, holdsLog,
 };
 
 if (require.main === module) {
