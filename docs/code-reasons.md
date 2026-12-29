@@ -963,9 +963,9 @@ running session in place of its agent time: hours can go by before the next
 pass, so a length would go stale. For a session the pass itself starts, the
 row holds the time of the pass. The first pass after the plan merges opens the
 sprint dashboard, and the pass that completes the sprint closes it and adds
-the sprint-complete label. A pass that halts, ends a halt, or finds a sprint
-folder that does not parse leaves its text as it stands; the next pass that
-reads the sprint's state writes the halt's cause into it.
+the sprint-complete label. A pass that halts, ends a halt, holds an old plan,
+or finds a sprint folder that does not parse leaves its text as it stands;
+the next pass that reads the sprint's state writes the halt's cause into it.
 
 After it adds the sprint-complete label, the pass that completes the sprint
 starts the retrospective session: a sprint session in retro mode, on the

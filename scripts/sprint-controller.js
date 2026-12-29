@@ -103,9 +103,9 @@
  * pass, so a length would go stale. For a session the pass itself starts, the
  * row holds the time of the pass. The first pass after the plan merges opens the
  * sprint dashboard, and the pass that completes the sprint closes it and adds
- * the sprint-complete label. A pass that halts, ends a halt, or finds a sprint
- * folder that does not parse leaves its text as it stands; the next pass that
- * reads the sprint's state writes the halt's cause into it.
+ * the sprint-complete label. A pass that halts, ends a halt, holds an old plan,
+ * or finds a sprint folder that does not parse leaves its text as it stands;
+ * the next pass that reads the sprint's state writes the halt's cause into it.
  *
  * After it adds the sprint-complete label, the pass that completes the sprint
  * starts the retrospective session: a sprint session in retro mode, on the
@@ -560,10 +560,9 @@ function advanceInOrder(waiting) {
 // header comment holds when a pass writes the sprint dashboard. The sprint
 // ends when every task is done.
 function decide(s, caps = CAPS) {
-  const nextReplan = plan.replanBranch(s.slug, s.planVersion + 1);
-  if (s.merged.some((p) => p.head === nextReplan)) return [];
   const actions = [];
   const d = derive(s);
+  if (s.merged.some((p) => p.head === d.replanBranch)) return actions;
   let resumed = false;
   try {
     if (s.errors.length && !s.halt) throw new Halt(`The sprint folder on main does not parse:\n${s.errors.map((e) => `- ${e}`).join('\n')}`);
@@ -646,6 +645,7 @@ function derive(s) {
     counted,
     activeRun,
     openPull,
+    replanBranch: plan.replanBranch(s.slug, s.planVersion + 1),
     running: new Set(activeRun.keys()),
     dependenciesDone: (task) => task.dependsOn.every((id) => done.has(id)),
     tries: (task, planVersion = task.planVersion) => counted.filter((r) => r.task === task.id && r.planVersion === planVersion).length,
@@ -653,7 +653,7 @@ function derive(s) {
 }
 
 function planPass(s, caps, d, actions) {
-  const { readBranch, taskOf, done, running, counted, dependenciesDone, tries } = d;
+  const { readBranch, taskOf, done, running, counted, dependenciesDone, tries, replanBranch } = d;
   let sprintTries = counted.filter((r) => r.mode !== 'replan').length;
   const sprintTryCap = caps.sprintTriesPerTask * s.tasks.length;
   const replans = counted.filter((r) => r.mode === 'replan').length;
@@ -705,7 +705,6 @@ function planPass(s, caps, d, actions) {
 
   // 1. A replan answers every open plan-change issue at once. A replan pull
   // request that fails or conflicts closes, and a new replan runs.
-  const replanBranch = plan.replanBranch(s.slug, s.planVersion + 1);
   const replanRunning = s.runs.some((r) => r.active && r.mode === 'replan');
   let replanOpen = false;
   // The pull requests with nothing wrong, each with the count of tasks that
