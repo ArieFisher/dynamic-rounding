@@ -34,7 +34,7 @@ const DR_WRITE_BACK = (() => {
    * The characters around the number stay where the source put them, so a minus
    * sign is written only when originalNumStr itself starts with one. A negative
    * whose number holds no minus sign carries its sign outside the patched
-   * characters: in the brackets around it (see isBracketedNegative), or in a
+   * characters: in the brackets around it (see bracketSignSpan), or in a
    * pure cell's own leading sign (see pureNumberSpan). A minus written here
    * would double that sign ("(-1,200)").
    */

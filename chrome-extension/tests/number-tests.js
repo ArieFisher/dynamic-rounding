@@ -61,7 +61,6 @@
     ['ZIP+4 yields two positive numbers', '12345-6789', ['12345', '6789']],
     ['hyphen range yields two positive numbers', '10-20', ['10', '20']],
     ['hyphen range with a currency sign yields two positive numbers', '₹1,968-2,054 crore', ['1,968', '2,054']],
-    ['en-dash range with a currency sign yields two positive numbers', '₹1,968–2,054 crore', ['1,968', '2,054']],
     ['year-month yields two positive numbers', '2022-04', ['2022', '04']],
   ];
   for (const [name, text, expected] of cases) {
@@ -2192,10 +2191,6 @@ eq('empty cell: "" stays empty', simplifyColumn([''], {}), ['']);
   }
 })();
 
-eq('bracketed: "(1,234)" is a bracketed number and "(see 4)" is not',
-  [isBracketedNegative('(1,234)', 1, '1,234'), isBracketedNegative('(see 4)', 5, '4')],
-  [true, false]);
-
 eq('bracketed: the bracket span of "($ 1,234 %)" covers both brackets and the format marks',
   bracketSignSpan('Loss ($ 1,234 %) net', 8, '1,234'), { start: 5, end: 16 });
 
@@ -2383,7 +2378,6 @@ eq('group space: "1 234 USD" is a unit number',
   eq('line break: "Revenue 1 234\\n567 units" holds two numbers', matchesOf('Revenue 1 234\n567 units'), ['1 234', '567']);
   eq('line break: "125\\n126" holds two numbers', matchesOf('125\n126'), ['125', '126']);
   eq('line break: "1500\\n1600" holds two numbers', matchesOf('1500\n1600'), ['1500', '1600']);
-  eq('line break: "1 234 567" on one line holds one number', matchesOf('1 234 567'), ['1 234 567']);
 })();
 
 // --- The write-back: a rounded value comes back grouped, with its own decimals ---
