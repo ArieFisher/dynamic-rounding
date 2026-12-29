@@ -969,6 +969,143 @@
   eq('number library: readOffset is not declared in the extension', typeof readOffset, 'undefined');
 })();
 
+// ---------------------------------------------------------------------------
+// The seal check: every file that loads with others is a sealed file. The
+// rule and its reason are in docs/design.md, "How the code is shared".
+// ---------------------------------------------------------------------------
+
+// The files not sealed yet. A change that seals a file, or removes one, takes
+// the file off this list, and no change adds one: the check fails on a new
+// file that is not sealed, and on a sealed file still listed here.
+// Documents point to this comment.
+const UNSEALED_FILES = [
+  'chrome-extension/core/rounding.js',
+  'chrome-extension/core/reader.js',
+  'chrome-extension/core/settings.js',
+  'chrome-extension/core/numbers-in-text.js',
+  'chrome-extension/core/dates.js',
+  'chrome-extension/core/write-back.js',
+  'chrome-extension/core/identifiers.js',
+  'chrome-extension/core/ladder.js',
+  'chrome-extension/core/table.js',
+  'chrome-extension/core/delimited.js',
+  'chrome-extension/lib/dr-number/metrics.js',
+  'chrome-extension/lib/dr-number/index.js',
+  'chrome-extension/lib/dr-table/cells.js',
+  'chrome-extension/lib/dr-table/adapters.js',
+  'chrome-extension/lib/dr-table/classify.js',
+  'chrome-extension/lib/dr-table/detect.js',
+  'chrome-extension/lib/dr-table/index.js',
+  'chrome-extension/lib/dr-simplify/placement.js',
+  'chrome-extension/lib/dr-capture/state.js',
+  'chrome-extension/lib/dr-capture/redact.js',
+  'chrome-extension/lib/dr-capture/index.js',
+  'chrome-extension/table-pillbox-view.js',
+  'chrome-extension/content.js',
+  'chrome-extension/sidebar.js',
+  'chrome-extension/background.js',
+  'js/src/entry.js',
+];
+
+(function sealCheck() {
+  const files = readSealCheckFiles();
+  eq('seal check: the files that load together hold no fault', sealFaults(files, UNSEALED_FILES), []);
+
+  // Each row plants a fault in the real files, as code added at the end of the
+  // named files, and holds one message the check then gives.
+  const toastView = 'chrome-extension/toast-view.js';
+  for (const [planted, additions, message] of [
+    ['a function name in two files',
+      { 'chrome-extension/lib/dr-table/cells.js': 'function plantedName() {}',
+        'chrome-extension/lib/dr-capture/redact.js': 'function plantedName() {}' },
+      'content scripts: plantedName is declared more than once, in '
+        + 'chrome-extension/lib/dr-table/cells.js, chrome-extension/lib/dr-capture/redact.js'],
+    ['a constant name in two files',
+      { 'chrome-extension/table-pillbox-view.js': 'const PLANTED = 1;',
+        'chrome-extension/content.js': 'const PLANTED = 2;' },
+      'content scripts: PLANTED is declared more than once, in '
+        + 'chrome-extension/table-pillbox-view.js, chrome-extension/content.js'],
+    ['a name twice in one file', { 'chrome-extension/background.js': 'const PLANTED = 1; function PLANTED() {}' },
+      'service worker: PLANTED is declared more than once, in chrome-extension/background.js'],
+    ['a second top-level name in a sealed file', { [toastView]: 'const PLANTED = 1;' },
+      `${toastView}: not a sealed file`],
+    ['a read of a name the package object lacks', { 'chrome-extension/sidebar.js': 'DR_LOG.plantedName();' },
+      'chrome-extension/sidebar.js: reads DR_LOG.plantedName, a name DR_LOG does not hold'],
+    ['an optional read of a name the package object lacks', { 'js/src/entry.js': 'DR_LOG?.plantedName;' },
+      'js/src/entry.js: reads DR_LOG.plantedName, a name DR_LOG does not hold'],
+    ['a read in a plugin file of a name the package object lacks',
+      { 'claude-code-plugin/hooks/register.js': 'DR_BUS.plantedName();' },
+      'claude-code-plugin/hooks/register.js: reads DR_BUS.plantedName, a name DR_BUS does not hold'],
+  ]) {
+    const texts = new Map(files.texts);
+    for (const [file, code] of Object.entries(additions)) texts.set(file, `${texts.get(file)}\n${code}\n`);
+    const faults = sealFaults({ ...files, texts }, UNSEALED_FILES);
+    eq(`seal check: ${planted} fails`, faults.includes(message) ? message : faults, message);
+  }
+
+  for (const [listed, file, message] of [
+    ['a sealed file', toastView, `${toastView}: sealed, and still on the list of files not sealed yet`],
+    ['a file nothing loads', 'chrome-extension/gone.js',
+      'chrome-extension/gone.js: on the list of files not sealed yet, and never loaded'],
+  ]) {
+    eq(`seal check: ${listed} on the list of files not sealed yet fails`,
+      sealFaults(files, [...UNSEALED_FILES, file]), [message]);
+  }
+
+  for (const listName of Object.keys(files.loadLists)) {
+    const loadLists = { ...files.loadLists, [listName]: [] };
+    eq(`seal check: an empty list of files fails: ${listName}`,
+      sealFaults({ ...files, loadLists }, UNSEALED_FILES).includes(`${listName}: no file found`), true);
+  }
+  eq('seal check: an empty list of plugin files fails',
+    sealFaults({ ...files, pluginFiles: [] }, UNSEALED_FILES), ['plugin files: no file found']);
+})();
+
+// Each row: the form, the file's text, and what the read of a sealed file gives.
+(function sealedFileRead() {
+  const body = "{\n  'use strict';\n\n  const inner = 1;\n";
+  const helpCard = 'function ROUND_DYNAMIC(value) { return DR_A.f(value); }\n';
+  const entry = 'js/src/entry.js';
+  for (const [form, source, expected, file = 'a.js'] of [
+    ['an arrow function', `const DR_A = (() => ${body}  return { inner };\n})();\n`,
+      { objectName: 'DR_A', heldNames: ['inner'] }],
+    ['a function expression', `const DR_A = (function () ${body}  return { inner };\n})();\n`,
+      { objectName: 'DR_A', heldNames: ['inner'] }],
+    ['no top-level name', `(() => ${body}})();\n`, { objectName: null, heldNames: [] }],
+    ['an accessor pair, a value, and a trailing comma',
+      `const DR_A = (() => ${body}  return { get a() { return [1, x]; }, set a(v) { x = { v, w }; }, b: f(1, 2), get, };\n})();\n`,
+      { objectName: 'DR_A', heldNames: ['a', 'a', 'b', 'get'] }],
+    ['an object an inner function returns', `const DR_A = (() => ${body}  return { f };\n  function f() { return { g }; }\n})();\n`,
+      { objectName: 'DR_A', heldNames: ['f'] }],
+    ['no strict mode line', 'const DR_A = (() => {\n  return {};\n})();\n', null],
+    ['a plain object', 'const DR_A = { inner };\n', null],
+    ['a statement after the call', `const DR_A = (() => ${body}})();\nDR_A.f();\n`, null],
+    ['ROUND_DYNAMIC beside it, in the Sheets entry source',
+      `const DR_A = (() => ${body}  return { f };\n})();\n${helpCard}`, { objectName: 'DR_A', heldNames: ['f'] }, entry],
+    ['ROUND_DYNAMIC above it, in the Sheets entry source',
+      `${helpCard}const DR_A = (() => ${body}  return { f };\n})();\n`, { objectName: 'DR_A', heldNames: ['f'] }, entry],
+    ['ROUND_DYNAMIC beside it, in any other file',
+      `const DR_A = (() => ${body}  return { f };\n})();\n${helpCard}`, null],
+  ]) {
+    eq(`sealed file read: ${form}`, readSealedFile(file, source), expected);
+  }
+})();
+
+(function packageObjectNamesInTheSuite() {
+  eq('suite scope: a sealed content script\'s function is callable by its bare name', copyBuffer().limit, 50);
+  eq('suite scope: no name of a package object reaches the global object', 'copyBuffer' in globalThis, false);
+
+  let value = 1;
+  const scope = {};
+  const first = { get reset() { return value; }, set reset(v) { value = v; }, both: 1 };
+  bindPackageObjectNames(scope, [first, { both: 2 }]);
+  value = 2;
+  eq('suite scope: a bare name reads the current value behind a getter', scope.reset, 2);
+  scope.reset = 3;
+  eq('suite scope: a write to a bare name reaches the package object', value, 3);
+  eq('suite scope: a name two package objects hold is no bare name', 'both' in scope, false);
+})();
+
 checkIndexDeclaresOnlyPackageObject('dr-number', 'DR_NUMBER');
 
 checkPackageObjectMatchesDeclarations('dr-number', 'DR_NUMBER',

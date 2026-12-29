@@ -11,6 +11,8 @@
  */
 
 const DR_MODEL = (function () {
+  'use strict';
+
   // --- Active table ---
   let activeTable = null;
 

@@ -34,6 +34,8 @@
  */
 
 const DR_BUS = (function () {
+  'use strict';
+
   const INTENT = 'intent';
   const STATE_CHANGE = 'state-change';
 

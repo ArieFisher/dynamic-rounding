@@ -3968,6 +3968,146 @@ function afSame(actual, expected) {
   return actual.length === expected.length && actual.every((el, i) => el === expected[i]);
 }
 
+// ---------------------------------------------------------------------------
+// Sealed files and the seal check
+// ---------------------------------------------------------------------------
+
+// Reads a sealed file: its package object's name, null when it declares none,
+// and the names that object holds. Returns null for a file that is not sealed.
+// The Sheets entry source may also declare ROUND_DYNAMIC, because Google Sheets
+// reads the help card from there.
+function readSealedFile(file, source) {
+  const tokens = tokenize(source);
+  let outline = tokens.filter((token) => token.depth === 0).map((token) => token.value).join(' ');
+  if (file === 'js/src/entry.js') {
+    outline = outline.replace(/ ?\bfunction ROUND_DYNAMIC \( \) \{ \} ?/, '');
+  }
+  const oneCall = outline.match(/^(?:const ([\w$]+) = )?\( \) \( \) ;$/);
+  const opensInStrictMode =
+    /^(?:const [\w$]+ = )?\((?:function \(\)|\(\) =>) \{\n {2}'use strict';$/m.test(source);
+  if (!oneCall || !opensInStrictMode) return null;
+  return { objectName: oneCall[1] || null, heldNames: returnedNames(tokens) };
+}
+
+// The keys of the object literal a sealed file's function returns last. A key
+// that is not a plain word, such as a spread, throws, because this read cannot
+// list its names.
+function returnedNames(tokens) {
+  const start = tokens.findLastIndex((token, i) =>
+    token.depth === 2 && token.value === 'return' && tokens[i + 1].value === '{');
+  if (start === -1) return [];
+  const names = [];
+  for (let i = start + 2; tokens[i].depth > 2; i++) {
+    const opensEntry = i === start + 2 || (tokens[i - 1].depth === 3 && tokens[i - 1].value === ',');
+    if (!opensEntry) continue;
+    const isAccessor = ['get', 'set'].includes(tokens[i].value) && tokens[i + 1].type === 'word';
+    const key = isAccessor ? tokens[i + 1] : tokens[i];
+    if (key.type !== 'word') throw new Error('a package object key this read cannot list');
+    names.push(key.value);
+  }
+  return names;
+}
+
+// Makes each name the package objects hold a key of the scope. A read or a
+// write of the key reaches the package object, so a variable behind a getter
+// shows its current value, and a test that replaces a function replaces it for
+// every caller. A name two package objects hold gets no key, because it could
+// mean either: a test reads it through its package object.
+function bindPackageObjectNames(scope, packageObjects) {
+  const shared = repeats(packageObjects.flatMap(Object.keys));
+  for (const packageObject of packageObjects) {
+    for (const name of Object.keys(packageObject)) {
+      if (shared.includes(name)) continue;
+      Object.defineProperty(scope, name, {
+        get: () => packageObject[name],
+        set: (value) => { packageObject[name] = value; },
+      });
+    }
+  }
+}
+
+// Every file the seal check reads, by its path from the repository root.
+// loadLists holds the files that load together, each list read from the place
+// that defines it, and pluginFiles the plugin's own files.
+function readSealCheckFiles() {
+  const root = path.join(__dirname, '..');
+  const texts = new Map();
+  const read = (file) => {
+    if (!texts.has(file)) texts.set(file, fs.readFileSync(path.join(root, file), 'utf8'));
+    return texts.get(file);
+  };
+  const inExtension = (files) => files.map((file) => 'chrome-extension/' + file);
+  const matches = (text, pattern) => [...text.matchAll(pattern)].map((match) => match[1]);
+
+  const worker = manifest.background.service_worker;
+  const importCall = matches(read('chrome-extension/' + worker), /^\s*importScripts\(([^)]*)\)/gm).join();
+  const imported = matches(importCall, /['"]([^'"]+)['"]/g);
+  const pluginFolder = 'claude-code-plugin/hooks/';
+  const pluginLibrary = pluginFolder + 'library.js';
+  const loadLists = {
+    'content scripts': inExtension(contentScriptFiles),
+    'sidebar page': inExtension(matches(read('chrome-extension/sidebar.html'), /<script\b[^>]*\ssrc="([^"]+)"/g)),
+    // The worker itself never hides an import call this read misses.
+    'service worker': imported.length === 0 ? [] : inExtension([...imported, worker]),
+    'Sheets library': sectionFiles(read('js/round_dynamic.js')),
+    'plugin library': sectionFiles(read(pluginLibrary)),
+  };
+  const pluginFiles = fs.readdirSync(path.join(root, pluginFolder))
+    .filter((name) => name.endsWith('.js')).map((name) => pluginFolder + name)
+    .filter((file) => file !== pluginLibrary);
+  [...Object.values(loadLists), pluginFiles].flat().forEach(read);
+  return { loadLists, pluginFiles, texts };
+}
+
+// The seal check: one message for each fault in the files that load together.
+// The check cannot see a name built while the code runs, such as
+// DR_LOG[name], or a read through a local copy of a package object.
+function sealFaults({ loadLists, pluginFiles, texts }, unsealedFiles) {
+  const constantsFile = 'chrome-extension/constants.js';
+  const faults = [];
+  const loaded = [...new Set(Object.values(loadLists).flat())];
+  const declared = new Map(loaded.map((file) => [file, topLevelNames(texts.get(file))]));
+  const sealedFiles = new Map(loaded.map((file) => [file, readSealedFile(file, texts.get(file))]));
+
+  for (const [listName, files] of Object.entries({ ...loadLists, 'plugin files': pluginFiles })) {
+    if (files.length === 0) faults.push(`${listName}: no file found`);
+  }
+
+  for (const [listName, files] of Object.entries(loadLists)) {
+    for (const name of repeats(files.flatMap((file) => declared.get(file)))) {
+      const holders = files.filter((file) => declared.get(file).includes(name));
+      faults.push(`${listName}: ${name} is declared more than once, in ${holders.join(', ')}`);
+    }
+  }
+
+  for (const [file, sealedFile] of sealedFiles) {
+    if (file === constantsFile) continue;
+    const isListed = unsealedFiles.includes(file);
+    if (sealedFile === null && !isListed) faults.push(`${file}: not a sealed file`);
+    if (sealedFile !== null && isListed) faults.push(`${file}: sealed, and still on the list of files not sealed yet`);
+  }
+  for (const file of unsealedFiles) {
+    if (!loaded.includes(file)) faults.push(`${file}: on the list of files not sealed yet, and never loaded`);
+  }
+
+  const heldNames = new Map([...sealedFiles.values()]
+    .filter((sealedFile) => sealedFile !== null && sealedFile.objectName !== null)
+    .map((sealedFile) => [sealedFile.objectName, sealedFile.heldNames]));
+  for (const file of [...loaded, ...pluginFiles]) {
+    const tokens = tokenize(texts.get(file));
+    tokens.forEach((token, i) => {
+      if (token.type !== 'word' || !heldNames.has(token.value)) return;
+      const dot = tokens[i + 1]?.value === '?' ? i + 2 : i + 1;
+      const name = tokens[dot + 1];
+      if (tokens[dot]?.value !== '.' || name.type !== 'word') return;
+      if (!heldNames.get(token.value).includes(name.value)) {
+        faults.push(`${file}: reads ${token.value}.${name.value}, a name ${token.value} does not hold`);
+      }
+    });
+  }
+  return faults;
+}
+
 // A package's index.js must declare exactly one top-level name, its package
 // object. A check of the object's keys alone would miss a stray second
 // top-level const or function, which lands on the shared content-script scope.

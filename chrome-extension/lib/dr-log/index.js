@@ -23,6 +23,8 @@
  */
 
 const DR_LOG = (function () {
+  'use strict';
+
   const ROW_LIMIT = 50;
   const TEXT_LIMIT = 2000;
   // The levels whose rows are extension errors. A row at one of these levels

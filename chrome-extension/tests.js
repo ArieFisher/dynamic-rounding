@@ -7,7 +7,8 @@
  * PIECES order and runs the joined suite as one script, so every piece shares
  * one scope: a function one piece defines is callable from every piece, and
  * state one piece leaves behind reaches the pieces after it. The joined suite
- * receives its own text as SUITE_SOURCE, for the checks that scan the suite.
+ * receives its own text as SUITE_SOURCE, for the checks that scan the suite,
+ * and SUITE_SCOPE, an object whose keys every piece reads as bare names.
  */
 
 const fs = require('fs');
@@ -118,7 +119,12 @@ process.on('uncaughtException', (error) => {
   console.error(mapToPieces(error && error.stack ? error.stack : error, startLines));
   process.exit(1);
 });
-const runSuite = vm.compileFunction(source, ['require', '__dirname', 'SUITE_SOURCE', 'recordAssertion'],
-  { filename: JOINED_FILENAME });
-runSuite.call(module.exports, require, __dirname, source,
+// The setup fills this object. Its keys stay off the global object, where a
+// content script could read one without its package object's name: that read
+// would pass here and fail in Chrome.
+const suiteScope = Object.create(null);
+const runSuite = vm.compileFunction(source,
+  ['require', '__dirname', 'SUITE_SOURCE', 'SUITE_SCOPE', 'recordAssertion'],
+  { filename: JOINED_FILENAME, contextExtensions: [suiteScope] });
+runSuite.call(module.exports, require, __dirname, source, suiteScope,
   assertionRecorder(process.env.TEST_RECORD_PATH, startLines));
