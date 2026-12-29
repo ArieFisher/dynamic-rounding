@@ -311,42 +311,6 @@ withSidebarHarness('thumb position', {}, (h) => {
       Math.abs(actual - expected) < TOL ? expected : actual, expected);
   });
 
-  // Key exact values — extremes and the zero stop (index 5 of 9).
-  const pctNeg2 = stopPosition(-2);
-  const pctZero = stopPosition(0);
-  const pctPos1 = stopPosition(1);
-
-  eq('thumb position: stopPosition(-2) ≈ 5.5556% (1st cell centre)',
-    Math.abs(pctNeg2 - 0.5 / N * 100) < TOL, true);
-  eq('thumb position: stopPosition(0) ≈ 61.1111% (6th cell centre, asymmetric range)',
-    Math.abs(pctZero - 5.5 / N * 100) < TOL, true);
-  eq('thumb position: stopPosition(1) ≈ 94.4444% (9th cell centre)',
-    Math.abs(pctPos1 - 8.5 / N * 100) < TOL, true);
-
-  // the extremes are inset by half a cell, never flush at 0/100.
-  // A value-proportional formula would push an end stop to 0 or 100; the
-  // index-based formula keeps both ends a half-cell in.
-  eq('thumb position: stopPosition(-2) is NOT 0 (end stop is inset by half a cell)',
-    stopPosition(-2) !== 0, true);
-  eq('thumb position: stopPosition(1) is NOT 100 (end stop is inset by half a cell)',
-    stopPosition(1) !== 100, true);
-
-  // Monotonic — stopPosition is strictly increasing across all 9 stops.
-  let monotonic = true;
-  for (let i = 1; i < stops.length; i++) {
-    if (stopPosition(stops[i]) <= stopPosition(stops[i - 1])) { monotonic = false; break; }
-  }
-  eq('thumb position: stopPosition() is strictly increasing across all 9 stops', monotonic, true);
-
-  // Equal columns — adjacent stops are exactly one cell (100/N %) apart,
-  // regardless of the uneven numeric spacing of the stop values.
-  let equalCols = true;
-  const cell = 100 / N;
-  for (let i = 1; i < stops.length; i++) {
-    if (Math.abs((stopPosition(stops[i]) - stopPosition(stops[i - 1])) - cell) > TOL) { equalCols = false; break; }
-  }
-  eq('thumb position: adjacent stops are one equal column (100/N %) apart', equalCols, true);
-
   // --- The drawn ticks: the stopPosition formula assumes N equal columns ---
   const ticksEl = h.el('dualWrap').querySelector('.dual-ticks');
   eq('thumb position: the nine stops draw nine ticks, the sixth (0) marked zero',
@@ -392,17 +356,7 @@ withSidebarHarness('thumb position', {}, (h) => {
 })();
 
 (function issue251_tableSwitchMirrorsModelSettings() {
-  const h = makeIssue251SidebarHarness();
-  if (!h) {
-    eq('table switch: source files (constants/core files/bus) present in manifest',
-      false, true);
-    return;
-  }
-  try {
-    eq('table switch: sidebar.js loaded with no stub gaps', h.evalError, null);
-    eq('table switch: sidebar onMessage handler was captured', h.hasHandler(), true);
-    if (h.evalError !== null || !h.hasHandler()) return;
-
+  withSidebarHarness('table switch', {}, (h) => {
     // Drift the sidebar away from the model: the sidebar pillbox shows
     // on (as a defaults reset would leave it) and the range expression is blank.
     h.enabledEl.checked = true;
@@ -414,32 +368,18 @@ withSidebarHarness('thumb position', {}, (h) => {
       h.enabledEl.checked, false);
     eq('table switch: the range expression mirrors the model after a switch (redraw read, not defaults reset)',
       h.rangeExprEl.value, 'B2:E8');
-  } finally {
-    h.restore();
-  }
+  });
 })();
 
 (function issue251_activeTableDiscardMirrorsModelSettings() {
-  const h = makeIssue251SidebarHarness();
-  if (!h) {
-    eq('discarded active table: source files (constants/core files/bus) present in manifest',
-      false, true);
-    return;
-  }
-  try {
-    eq('discarded active table: sidebar.js loaded with no stub gaps', h.evalError, null);
-    eq('discarded active table: sidebar onMessage handler was captured', h.hasHandler(), true);
-    if (h.evalError !== null || !h.hasHandler()) return;
-
+  withSidebarHarness('discarded active table', {}, (h) => {
     // Drift the sidebar pillbox on, then deliver the discard. A redraw that
     // drew the lens preview alone would leave it on; the model says off.
     h.enabledEl.checked = true;
     h.dispatch({ topic: 'state:activeTableDiscarded' });
     eq('discarded active table: the sidebar pillbox mirrors the model\'s enabled:false after the discard',
       h.enabledEl.checked, false);
-  } finally {
-    h.restore();
-  }
+  });
 })();
 
 // ---------------------------------------------------------------------------
@@ -569,15 +509,7 @@ const ISSUE328_PAGE_SETTINGS = Object.assign({}, DR_DEFAULTS,
   { enabled: true, rangeExpr: 'C3', offsetTop: 1, offsetOther: 1 });
 
 (function issue328_aPageNoticeForTheActiveTableRedrawsTheSidebar() {
-  const h = makeIssue251SidebarHarness();
-  if (!h) {
-    eq('settings notice: source files (constants/core files/bus) present in manifest', false, true);
-    return;
-  }
-  try {
-    eq('settings notice: sidebar.js loaded with no stub gaps', h.evalError, null);
-    if (h.evalError !== null) return;
-
+  withSidebarHarness('settings notice', {}, (h) => {
     // The model publishes the notice after its write, so it holds the
     // notice's settings by the time the sidebar reads.
     Object.assign(h.modelSettings, ISSUE328_PAGE_SETTINGS);
@@ -594,21 +526,11 @@ const ISSUE328_PAGE_SETTINGS = Object.assign({}, DR_DEFAULTS,
     const applyMsg = h.tabMessages.find((m) => m.topic === 'request:applySettings');
     eq('settings notice: the next apply carries the redrawn lens control',
       applyMsg && [applyMsg.settings.offsetTop, applyMsg.settings.offsetOther], [1, 1]);
-  } finally {
-    h.restore();
-  }
+  });
 })();
 
 (function issue328_theSidebarSkipsItsOwnNotices() {
-  const h = makeIssue251SidebarHarness();
-  if (!h) {
-    eq('settings notice skip: source files (constants/core files/bus) present in manifest', false, true);
-    return;
-  }
-  try {
-    eq('settings notice skip: sidebar.js loaded with no stub gaps', h.evalError, null);
-    if (h.evalError !== null) return;
-
+  withSidebarHarness('settings notice skip', {}, (h) => {
     Object.assign(h.modelSettings, ISSUE328_PAGE_SETTINGS);
     h.tabMessages.length = 0;
     h.dispatch({ topic: 'state:settingsChanged', source: 'sidebar',
@@ -616,23 +538,13 @@ const ISSUE328_PAGE_SETTINGS = Object.assign({}, DR_DEFAULTS,
     eq('settings notice skip: the sidebar\'s own write redraws no control', h.rangeExprEl.value, 'B2:E8');
     eq('settings notice skip: the sidebar\'s own write refreshes the lens preview',
       h.tabMessages.map((m) => m.topic), ['request:activeTable']);
-  } finally {
-    h.restore();
-  }
+  });
 })();
 
 // A right-click makes another table active, so the controls must describe
 // that table: the sidebar reads its settings and lens preview.
 (function issue328_rightClickActivationRedrawsTheSettings() {
-  const h = makeIssue251SidebarHarness();
-  if (!h) {
-    eq('activation: source files (constants/core files/bus) present in manifest', false, true);
-    return;
-  }
-  try {
-    eq('activation: sidebar.js loaded with no stub gaps', h.evalError, null);
-    if (h.evalError !== null) return;
-
+  withSidebarHarness('activation', {}, (h) => {
     h.rangeExprEl.value = '';
     h.enabledEl.checked = true;
     h.tabMessages.length = 0;
@@ -641,9 +553,7 @@ const ISSUE328_PAGE_SETTINGS = Object.assign({}, DR_DEFAULTS,
       h.tabMessages.map((m) => m.topic), ['request:activeTable']);
     eq('activation: the controls describe the newly active table',
       [h.rangeExprEl.value, h.enabledEl.checked], ['B2:E8', false]);
-  } finally {
-    h.restore();
-  }
+  });
 })();
 
 // ---------------------------------------------------------------------------
@@ -656,15 +566,7 @@ const SINGLE_READ_SAMPLES = {
 };
 
 (function singleRead_aRedrawSendsOneRequestAndDrawsFromItsAnswer() {
-  const h = makeIssue251SidebarHarness();
-  if (!h) {
-    eq('single read: source files (constants/core files/bus) present in manifest', false, true);
-    return;
-  }
-  try {
-    eq('single read: sidebar.js loaded with no stub gaps', h.evalError, null);
-    if (h.evalError !== null) return;
-
+  withSidebarHarness('single read', {}, (h) => {
     h.answers['request:activeTable'] = {
       settings: Object.assign({}, DR_DEFAULTS, { enabled: true, rangeExpr: 'C3' }),
       samples: SINGLE_READ_SAMPLES,
@@ -686,21 +588,11 @@ const SINGLE_READ_SAMPLES = {
     h.dispatch({ topic: 'state:tableSwitched' });
     eq('single read: an answer with null samples redraws the sidebar unbound',
       [h.bodyClasses.has('unbound'), h.enabledEl.checked], [true, false]);
-  } finally {
-    h.restore();
-  }
+  });
 })();
 
 (function singleRead_anEchoKeepsANewerControlAndRefreshesTheLensPreview() {
-  const h = makeIssue251SidebarHarness();
-  if (!h) {
-    eq('echo keeps control: source files (constants/core files/bus) present in manifest', false, true);
-    return;
-  }
-  try {
-    eq('echo keeps control: sidebar.js loaded with no stub gaps', h.evalError, null);
-    if (h.evalError !== null) return;
-
+  withSidebarHarness('echo keeps control', {}, (h) => {
     // The user types a range expression, which sends a write, then types
     // more before the write's notice arrives. The model still holds the
     // first value when the sidebar reads.
@@ -721,23 +613,13 @@ const SINGLE_READ_SAMPLES = {
       h.tabMessages.map((m) => m.topic), ['request:activeTable']);
     eq('echo keeps control: the lens preview redraws from the read',
       h.el('otherPreview').children.length, SINGLE_READ_SAMPLES.other.length);
-  } finally {
-    h.restore();
-  }
+  });
 })();
 
 // A sidebar whose tab has sent no answer yet shows the unbound state from
 // load, and an answer without samples brings the state back.
 (function unbound_aSidebarThatNoPageAnswersShowsTheUnboundMessageWithOptionsDisabled() {
-  const h = makeIssue251SidebarHarness({ pageAnswers: false });
-  if (!h) {
-    eq('unbound: source files (constants/core files/bus) present in manifest', false, true);
-    return;
-  }
-  try {
-    eq('unbound: sidebar.js loaded with no stub gaps', h.evalError, null);
-    if (h.evalError !== null) return;
-
+  withSidebarHarness('unbound', { pageAnswers: false }, (h) => {
     eq('unbound: a sidebar opened with no page answer carries the unbound class',
       h.bodyClasses.has('unbound'), true);
     eq('unbound: a sidebar opened with no page answer shows the unbound message',
@@ -766,22 +648,12 @@ const SINGLE_READ_SAMPLES = {
       [h.bodyClasses.has('unbound'), h.statusEl.textContent, h.enabledEl.checked,
         h.el('optionsSection').classList.contains('disabled')],
       [true, 'Right-click a table to connect it here.', false, true]);
-  } finally {
-    h.restore();
-  }
+  });
 })();
 
 // The lens control's thumbs sit at the centre of their stops' columns.
 (function lensControl_anAnswerWithOffsetsPlacesEachThumbAtItsStopColumn() {
-  const h = makeIssue251SidebarHarness();
-  if (!h) {
-    eq('lens thumbs: source files (constants/core files/bus) present in manifest', false, true);
-    return;
-  }
-  try {
-    eq('lens thumbs: sidebar.js loaded with no stub gaps', h.evalError, null);
-    if (h.evalError !== null) return;
-
+  withSidebarHarness('lens thumbs', {}, (h) => {
     h.answers['request:activeTable'] = {
       settings: Object.assign({}, DR_DEFAULTS, { offsetTop: -2, offsetOther: 1 }),
       samples: SINGLE_READ_SAMPLES,
@@ -792,9 +664,7 @@ const SINGLE_READ_SAMPLES = {
     eq('lens thumbs: offsets -2 and 1 place the top thumb in the first column and the other thumb in the last',
       [h.el('topThumb').style.left, h.el('otherThumb').style.left],
       [(0.5 / COLUMN_COUNT * 100) + '%', (8.5 / COLUMN_COUNT * 100) + '%']);
-  } finally {
-    h.restore();
-  }
+  });
 })();
 
 // --- sidebar: section order ---
@@ -1145,16 +1015,18 @@ withSidebarHarness('bound tab', {}, ({ sidebar: { createBoundTab } }) => {
     eq('bound tab: tabId() stays null when there is no tab to bind to',
       noTab.tabId(), null);
 
-    // Every request the sidebar sends to a tab addresses the bound tab.
-    const tabTopics = Object.keys(DR_BUS.TOPICS).filter((topic) =>
-      DR_BUS.TOPICS[topic].family === 'request' && DR_BUS.TOPICS[topic].route === 'tab' &&
-      sidebarSrc.includes("DR_BUS.request('" + topic + "'"));
-    const calls = sidebarSrc.match(/DR_BUS\.request\('[^']+'[\s\S]*?\n {4}\}[^\n]*\);/g) || [];
-    const tabCalls = calls.filter((call) => tabTopics.some((topic) => call.startsWith("DR_BUS.request('" + topic + "'")));
-    eq('bound tab: the sidebar sends at least one request to a tab (fails closed on a lost match)',
-      tabTopics.length > 0 && tabCalls.length === tabTopics.length, true);
-    eq('bound tab: every sidebar request to a tab passes the bound tab ID',
-      tabCalls.every((call) => call.endsWith('}, { tabId: boundTab.tabId() });')), true);
+    // A request that names no tab goes to the tab in front, which the harness
+    // makes another tab.
+    const sentToTabs = Object.keys(DR_BUS.TOPICS).filter((topic) =>
+      DR_BUS.TOPICS[topic].route === 'tab' && sidebarSrc.includes("DR_BUS.request('" + topic + "'"));
+    withSidebarHarness('bound tab requests', {}, (h) => {
+      h.dispatch({ topic: 'state:tableSwitched' });
+      h.el('dateGranularity').fire('change');
+      eq('bound tab: the harness sends every request the sidebar holds for a tab',
+        [...new Set(h.tabRequests.map((request) => request.topic))].sort(), sentToTabs.sort());
+      eq('bound tab: every sidebar request to a tab names the bound tab',
+        h.tabRequests.filter((request) => request.tabId !== SIDEBAR_HARNESS_TAB), []);
+    });
   })();
 
   // No tab to bind to: the sidebar still runs its opening read, which falls
@@ -1428,14 +1300,7 @@ withSidebarHarness('bound tab', {}, ({ sidebar: { createBoundTab } }) => {
   // A page with no tabs interface still draws from its opening read, which
   // finds nothing answering and shows the unbound state.
   (function sidebarPageWithNoTabsInterface() {
-    const h = makeIssue251SidebarHarness({ noTabs: true });
-    if (!h) {
-      eq('bound tab page: source files (constants/core files/bus) present in manifest', false, true);
-      return;
-    }
-    try {
-      eq('bound tab page: a page with no tabs interface loads with no stub gaps', h.evalError, null);
-      if (h.evalError !== null) return;
+    withSidebarHarness('bound tab page', { noTabs: true }, (h) => {
       const lens = sidebarLens(h);
       eq('bound tab page: a page with no tabs interface runs its opening read, which draws the defaults',
         [lens.indexOf(h.el('topThumb')), lens.indexOf(h.el('otherThumb'))],
@@ -1444,9 +1309,7 @@ withSidebarHarness('bound tab', {}, ({ sidebar: { createBoundTab } }) => {
         [h.bodyClasses.has('unbound'), h.statusEl.textContent], [true, SIDEBAR_UNBOUND_MESSAGE]);
       eq('bound tab page: a page with no tabs interface sends no message',
         h.tabMessages.length, 0);
-    } finally {
-      h.restore();
-    }
+    });
   })();
 
   // --- Every content-script message goes through the gate ---
@@ -1500,34 +1363,16 @@ withSidebarHarness('bound tab', {}, ({ sidebar: { createBoundTab } }) => {
 // ---------------------------------------------------------------------------
 
 (function sidebarBodyClickSendsNoSettingsWrite() {
-  const h = makeIssue251SidebarHarness();
-  if (!h) {
-    eq('body click: source files (constants/core files/bus) present in manifest', false, true);
-    return;
-  }
-  try {
-    eq('body click: sidebar.js loaded with no stub gaps', h.evalError, null);
-    if (h.evalError !== null) return;
-
+  withSidebarHarness('body click', {}, (h) => {
     h.tabMessages.length = 0;
     h.fireBody('click', { target: sidebarEventTarget('SPAN') });
     eq('body click: a click on the sidebar outside any control sends no settings write',
       h.tabMessages.filter((m) => m.topic === 'request:applySettings').length, 0);
-  } finally {
-    h.restore();
-  }
+  });
 })();
 
 (function sidebarSwitchLabelClickSendsOneSettingsWrite() {
-  const h = makeIssue251SidebarHarness();
-  if (!h) {
-    eq('label click: source files (constants/core files/bus) present in manifest', false, true);
-    return;
-  }
-  try {
-    eq('label click: sidebar.js loaded with no stub gaps', h.evalError, null);
-    if (h.evalError !== null) return;
-
+  withSidebarHarness('label click', {}, (h) => {
     const input = sidebarEventTarget('INPUT', h.el('simplifyDates'));
     h.tabMessages.length = 0;
     h.fireBody('click', { target: sidebarEventTarget('LABEL') });
@@ -1536,21 +1381,11 @@ withSidebarHarness('bound tab', {}, ({ sidebar: { createBoundTab } }) => {
     input.fire('change');
     eq('label click: a click on a switch\'s label sends one settings write, from the change',
       h.tabMessages.filter((m) => m.topic === 'request:applySettings').length, 1);
-  } finally {
-    h.restore();
-  }
+  });
 })();
 
 (function sidebarBodyClickKeepsTheUnboundMessage() {
-  const h = makeIssue251SidebarHarness();
-  if (!h) {
-    eq('unbound body click: source files (constants/core files/bus) present in manifest', false, true);
-    return;
-  }
-  try {
-    eq('unbound body click: sidebar.js loaded with no stub gaps', h.evalError, null);
-    if (h.evalError !== null) return;
-
+  withSidebarHarness('unbound body click', {}, (h) => {
     // A content script with no active table answers every read with the
     // shipped defaults and null samples, and answers a settings write.
     const answerWrite = h.chromeMock.tabs.sendMessage;
@@ -1566,9 +1401,7 @@ withSidebarHarness('bound tab', {}, ({ sidebar: { createBoundTab } }) => {
     h.fireBody('click', { target: sidebarEventTarget('SPAN') });
     eq('unbound body click: a click on the body leaves the unbound message on the status line',
       h.statusEl.textContent, SIDEBAR_UNBOUND_MESSAGE);
-  } finally {
-    h.restore();
-  }
+  });
 })();
 
 (function lensControlKeyboardRecoupling() {
