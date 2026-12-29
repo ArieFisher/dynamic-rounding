@@ -7,7 +7,7 @@ claude_effort: medium
 
 ## Intent
 
-The product manager asked on 2026-12-29 for a sprint that refactors ten files on Opus at medium effort. Since the last refactor sprint, [1280](https://github.com/ArieFisher/dynamic-rounding/pull/1280), sprint 1305-silent-wrong-numbers added number rules and sprint 1327-sealed-files put each source file behind one package object. No pass has read a whole file since.
+The product manager asked on 2026-12-29 for a sprint that refactors ten files on Opus at medium effort. Since the last refactor sprint, [1280](https://github.com/ArieFisher/dynamic-rounding/pull/1280), sprint 1305-silent-wrong-numbers added number rules and sprint 1327-sealed-files sealed the scripts the extension loads and the Sheets entry source. No pass has read a whole file since.
 
 Once this sprint ends, each file below has had a `full`-mode pass of the refactor skill, and every Group A cleanup the pass made and kept has merged. Nothing a user can see changes.
 
@@ -40,9 +40,9 @@ The product manager's choice on 2026-12-29:
 
 Recommended, and approved by merging this plan:
 
-- **The ten product files with the most lines added since their last pass,** the rule of sprints 1242 and 1259. The next file, `chrome-extension/lib/dr-table/adapters.js`, has 32. Rejected: the ten largest test files, and the repository scripts, most of which are protected paths.
+- **The ten product files with the most lines added since their last pass,** the rule of sprints 1242 and 1259. The next file, `chrome-extension/lib/dr-table/adapters.js`, has 32. Rejected: the ten largest test files, and the repository scripts, many of which are protected paths.
 - **All ten tasks run side by side.** "Design" holds the reason. Estimate: 25 to 35 minutes and at most $48, from 35 minutes in sprint 1259, where eight sessions ran at once, and about $4.80 for each refactor session in sprint 1157. Rejected: one chain, which took sprint 1242 1 hour 28 minutes.
-- **A task can delete a test that another test repeats.** The refactor skill allows no such edit, so the last sprints left repeated tests in place.
+- **A task can delete a test that another test repeats.** The refactor skill allows no such edit, so without this choice a pass would leave a repeated test in place.
 - **One task per file, Group B findings discarded, and the cleanup review in every task,** as in the three earlier refactor sprints.
 
 ## How a task runs the refactor skill
@@ -85,4 +85,16 @@ The sprint controller starts up to 4 sessions in one pass (`CAPS.perPass` in `sc
 
 ## Dependency graph
 
-GRAPH
+```mermaid
+flowchart TD
+  t_content["content"]
+  t_ladder["ladder"]
+  t_markdown_adapter["markdown-adapter"]
+  t_number_reader["number-reader"]
+  t_numbers_in_text["numbers-in-text"]
+  t_python_package["python-package"]
+  t_redaction["redaction"]
+  t_sheets_entry["sheets-entry"]
+  t_table_detection["table-detection"]
+  t_table_pillbox_view["table-pillbox-view"]
+```
