@@ -19,7 +19,7 @@ try:
 except ImportError:
     PANDAS_AVAILABLE = False
 
-from . import DEFAULT_OFFSET, _resolve_offset, _round_number, _select_offset_by_band
+from . import DEFAULT_OFFSET, _is_finite_number, _resolve_offset, _round_number, _select_offset_by_band
 
 # A partial copy of the format marks in the Chrome extension's
 # core/reader.js, holding only some of its currency signs.
@@ -27,9 +27,9 @@ from . import DEFAULT_OFFSET, _resolve_offset, _round_number, _select_offset_by_
 # reader.js gives the reason. A whitespace run goes when it starts after a
 # non-digit or ends before a non-digit.
 CLEAN_REGEX = re.compile(r'[$€£¥%]|(?<![0-9\s])\s+|(?<=[0-9])\s+(?![\s0-9])')
-PARENS_REGEX = re.compile(r'^\((.+)\)$')
-# A string from its first digit to its last. A format mark removed from inside
-# it would join two parts that were written apart ("1 E5", "1$5").
+BRACKETS_REGEX = re.compile(r'^\((.+)\)$')
+# A string from its first digit to its last. The comment above the same name in
+# reader.js gives the reason a format mark inside it gives no number.
 FIRST_TO_LAST_DIGIT_REGEX = re.compile(r'[0-9].*[0-9]', re.DOTALL)
 GROUP_MARK_REGEX = re.compile(r'[,\s]')
 # The group shape: a first group of one to three digits, then groups of
@@ -73,8 +73,8 @@ def _parse_number(value) -> Optional[float]:
     Returns:
         Parsed float, or None if parsing fails.
     """
-    if isinstance(value, (int, float)):
-        return float(value) if math.isfinite(value) else None
+    if _is_finite_number(value):
+        return float(value)
 
     if not isinstance(value, str):
         return None
@@ -83,7 +83,7 @@ def _parse_number(value) -> Optional[float]:
     if digits and CLEAN_REGEX.search(digits.group(0)):
         return None
     cleaned = CLEAN_REGEX.sub('', DASH_REGEX.sub('-', value))
-    cleaned = PARENS_REGEX.sub(r'-\1', cleaned)
+    cleaned = BRACKETS_REGEX.sub(r'-\1', cleaned)
     if not _is_number_shape(cleaned):
         return None
     plain = GROUP_MARK_REGEX.sub('', cleaned)
@@ -116,8 +116,9 @@ def round_dynamic_series(
         offset_other: OoM offset for the other band in dataset mode
             (default: offset_top).
         num_top: How many orders of magnitude, counting down from the max
-            magnitude and including it, form the top band (default: 1). Must
-            be a whole number of 1 or more; any other value raises ValueError.
+            magnitude and including it, form the top band in dataset mode
+            (default: 1). In that mode, any value but a whole number of 1 or
+            more raises ValueError.
         enforce_numeric: If True, raise ValueError for unparseable non-numeric values.
             If False (default), unparseable values pass through unchanged.
     
