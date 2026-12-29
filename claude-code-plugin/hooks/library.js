@@ -506,8 +506,7 @@ const DR_NUMBERS_IN_TEXT = (() => {
   const NUMBER_IN_TEXT_PATTERN = '(?<![\\w.,@])-?' + DIGIT_RUN_PATTERN + '_?';
   const NUMBER_IN_TEXT_REGEX_GLOBAL = new RegExp(NUMBER_IN_TEXT_PATTERN, 'g');
 
-  // The magnitude suffixes that may follow a number. This is the one copy of
-  // that list: the docs point here instead of restating it.
+  // The one list of magnitude suffixes: the docs point here.
   const MAGNITUDE_SUFFIXES = ['bn', 'tn', 'k', 'm', 'b', 't'];
   const CURRENCY_CODE_ALTERNATION = DR_READER.CURRENCY_CODES.join('|');
   const CURRENCY_CODE_TOKEN = '(?<![A-Za-z])(?:' + CURRENCY_CODE_ALTERNATION + ')(?![A-Za-z])';
@@ -601,8 +600,8 @@ const DR_NUMBERS_IN_TEXT = (() => {
    * [index, index + numStr.length) in `text`, as {start, end} offsets covering
    * the brackets themselves, or null when the number carries no such pair. The
    * pair must hold nothing but that number and its own format marks. A number
-   * that already carries a written minus sign never takes one, so "(-1,234)" is
-   * read once rather than twice.
+   * that already carries a written minus sign never takes one: a second minus
+   * sign would make "(-1,234)" read as 1,234.
    */
   function bracketSignSpan(text, index, numStr) {
     if (numStr.startsWith('-')) return null;
@@ -617,21 +616,13 @@ const DR_NUMBERS_IN_TEXT = (() => {
     return { start: index - open[1].length, end: numberEnd + close[0].length };
   }
 
-  /**
-   * True when the number at [index, index + numStr.length) in `text` sits in a
-   * bracket pair standing as its minus sign.
-   */
-  function isBracketedNegative(text, index, numStr) {
-    return bracketSignSpan(text, index, numStr) !== null;
-  }
-
   function extractNumbersInText(text) {
     const matches = [];
     for (const m of text.matchAll(NUMBER_IN_TEXT_REGEX_GLOBAL)) {
       const num = DR_READER.toNumber(m[0]);
       if (num !== null) {
-        const signed = isBracketedNegative(text, m.index, m[0]) ? -num : num;
-        matches.push({ numStr: m[0], num: signed, index: m.index });
+        const isBracketed = bracketSignSpan(text, m.index, m[0]) !== null;
+        matches.push({ numStr: m[0], num: isBracketed ? -num : num, index: m.index });
       }
     }
     return matches;
@@ -688,8 +679,7 @@ const DR_NUMBERS_IN_TEXT = (() => {
   function pureNumberSpan(text) {
     const index = PURE_LEAD_RE.exec(text)[0].length;
     const rest = text.slice(index);
-    const trail = PURE_TRAIL_RE.exec(rest)[0].length;
-    return { numStr: rest.slice(0, rest.length - trail), index };
+    return { numStr: rest.slice(0, PURE_TRAIL_RE.exec(rest).index), index };
   }
 
   // A currency sign or currency code, or a percent sign, belongs to the number
@@ -719,8 +709,8 @@ const DR_NUMBERS_IN_TEXT = (() => {
   const RANGE_JOIN = '(?:-|' + DR_READER.DASH_CLASS + '|\\s' + RANGE_WORD + '(?=\\s))';
   // The sign before the digits: in the number's own leading run, or before the
   // range's far end, or after it (that end's trailing run then holds the sign).
-  // A percent sign before the digits must sit on the near end of a range, so
-  // `rangeOnly` requires the join.
+  // A percent sign counts here only right after the far end, so `rangeOnly`
+  // requires the join and allows no number between the sign and the join.
   const signBeforeDigitsRe = (sign, rangeOnly = false) => new RegExp(sign +
     (rangeOnly
       ? PURE_TRAIL_MARKS_PATTERN + RANGE_JOIN
@@ -732,58 +722,39 @@ const DR_NUMBERS_IN_TEXT = (() => {
     '(?:' + RANGE_JOIN + '(?:' + MARKED_NUMBER + '|' + PURE_LEAD_PATTERN + '))?' + sign);
   const CURRENCY_BEFORE_RE = signBeforeDigitsRe(CURRENCY_TOKEN);
   const CURRENCY_AFTER_RE = signAfterDigitsRe(CURRENCY_TOKEN);
-  // A percent sign before the digits counts only through a range join after the
-  // first number's trailing run: "12%–18" holds both ends, while "5% 18" holds
-  // only 5.
   const PERCENT_BEFORE_RE = signBeforeDigitsRe('%', true);
   const PERCENT_AFTER_RE = signAfterDigitsRe('%');
 
+  // Here and in the functions below, `match` is a number in the shape
+  // extractNumbersInText returns, positioned in `text`.
   const textAfter = (text, match) => text.slice(endOfMatch(match));
 
-  // The cut before the number within the sign lookback limit, and the index
-  // where that cut starts in `text`.
+  // The text before the number, within the sign lookback limit. A letter
+  // currency sign or currency code counts only as its own word, so a word the
+  // limit cuts at its start drops: its tail would read as a currency sign or
+  // currency code ("YEAR" cut to "R", "INDUSTRY" cut to "TRY").
   const textBefore = (text, match) => {
     const start = Math.max(0, match.index - SIGN_LOOKBACK_CHARS);
-    return { start, cut: text.slice(start, match.index) };
+    const cut = text.slice(start, match.index);
+    return start > 0 && /[A-Za-z]/.test(text[start - 1]) ? cut.replace(/^[A-Za-z]+/, '') : cut;
   };
 
-  /**
-   * True when a currency sign or currency code touches the number's digits.
-   * `match` is a number in the shape extractNumbersInText returns, positioned in
-   * `text`.
-   */
+  // True when a currency sign or currency code touches the number's digits.
   function touchesCurrencySign(text, match) {
-    // A letter currency sign or currency code counts only as its own word, so a
-    // word the lookback limit cuts at its start drops: the cut leaves its tail,
-    // which would read as a currency sign or currency code ("YEAR" cut to "R",
-    // "INDUSTRY" cut to "TRY").
-    const { start, cut } = textBefore(text, match);
-    const before = start > 0 && /[A-Za-z]/.test(text[start - 1]) ? cut.replace(/^[A-Za-z]+/, '') : cut;
-    return CURRENCY_BEFORE_RE.test(before) || CURRENCY_AFTER_RE.test(textAfter(text, match));
+    return CURRENCY_BEFORE_RE.test(textBefore(text, match)) || CURRENCY_AFTER_RE.test(textAfter(text, match));
   }
 
-  /**
-   * True when a percent sign touches the number's digits.
-   * `match` is a number in the shape extractNumbersInText returns, positioned in
-   * `text`.
-   */
   function touchesPercentSign(text, match) {
     if (PERCENT_AFTER_RE.test(textAfter(text, match))) return true;
-    const { cut } = textBefore(text, match);
-    // A hyphen right before the far end is part of that number's match, so it
-    // counts as the range join only when no whitespace stands before it:
-    // "12%-18" shares the percent sign, while "5% -18" reads the hyphen as a
-    // minus sign.
-    const joinHyphen = match.numStr.startsWith('-') && !/\s/.test(text[match.index - 1] ?? '') ? '-' : '';
-    return PERCENT_BEFORE_RE.test(cut + joinHyphen);
+    const before = textBefore(text, match);
+    // A hyphen right before a range's second number is part of that number's
+    // match, so it counts as the range join only when no whitespace stands
+    // before it: "12%-18" shares the percent sign, while "5% -18" reads the
+    // hyphen as a minus sign.
+    const joinHyphen = match.numStr.startsWith('-') && !/\s$/.test(before) ? '-' : '';
+    return PERCENT_BEFORE_RE.test(before + joinHyphen);
   }
 
-  /**
-   * True when a currency sign or currency code touches the number's digits and
-   * the currency switch is off, or a percent sign touches them and the percent
-   * switch is off. `match` is a number in the shape extractNumbersInText
-   * returns, positioned in `text`.
-   */
   function touchesSwitchedOffSign(text, match, options) {
     if (!options.simplifyMixedCurrency && touchesCurrencySign(text, match)) return true;
     return !options.simplifyMixedPercent && touchesPercentSign(text, match);
@@ -832,9 +803,8 @@ const DR_NUMBERS_IN_TEXT = (() => {
     touchesSwitchedOffSign,
     takesCurrencyPadding,
 
-    // Only the tests read these names.
+    // Only the tests read this name.
     bracketSignSpan,
-    isBracketedNegative,
   };
 })();
 
@@ -1312,7 +1282,7 @@ const DR_WRITE_BACK = (() => {
    * The characters around the number stay where the source put them, so a minus
    * sign is written only when originalNumStr itself starts with one. A negative
    * whose number holds no minus sign carries its sign outside the patched
-   * characters: in the brackets around it (see isBracketedNegative), or in a
+   * characters: in the brackets around it (see bracketSignSpan), or in a
    * pure cell's own leading sign (see pureNumberSpan). A minus written here
    * would double that sign ("(-1,200)").
    */
