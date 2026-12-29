@@ -1307,8 +1307,7 @@ const PLACEMENT_TABLE_RECT = { top: 200, bottom: 500, left: 100, right: 900, wid
   eq('rebind mouse: a click on tableB\'s table pillbox makes tableB the active table',
     reboundToB_mouse, true);
 
-  // The switch apply rounds tableB (the model's enabled is on)
-  eq('rebind mouse: the switch apply rounded tableB',
+  eq('rebind mouse: the press rounded tableB',
     hasRounded_mouse, true);
 })();
 
@@ -1344,7 +1343,7 @@ const PLACEMENT_TABLE_RECT = { top: 200, bottom: 500, left: 100, right: 900, wid
   eq('rebind touch: a second touch tap on tableB\'s table pillbox makes tableB the active table',
     reboundToB_touch, true);
 
-  eq('rebind touch: the switch apply rounded tableB',
+  eq('rebind touch: the press rounded tableB',
     hasRounded_touch, true);
 })();
 
@@ -1412,7 +1411,6 @@ const PLACEMENT_TABLE_RECT = { top: 200, bottom: 500, left: 100, right: 900, wid
     [{ tag: 'td', text: 'ColA' },      { tag: 'td', text: 'ColB' }],
     [{ tag: 'td', text: '5,000,000' }, { tag: 'td', text: '200' }],
   ]);
-  table._cells.forEach(c => { c.querySelectorAll = () => []; });
 
   fireMouseClick(createTablePillboxWithSpies(table));
 
@@ -1691,12 +1689,12 @@ const PLACEMENT_TABLE_RECT = { top: 200, bottom: 500, left: 100, right: 900, wid
 
     eq('double-invocation: intent:menuClicked on an already registered grid builds NO table pillbox',
       buttonCreateCount, 1);
-    // Exact sequence, not presence. The right-click above CONNECTED this
-    // grid, and the press path, which reads nothing about the sidebar, makes a
-    // toggle on the connected table take the settings path with the sidebar
+    // Exact sequence, not presence. The right-click above made this grid the
+    // active table, and the press path, which reads nothing about the sidebar,
+    // makes a toggle on the active table take the settings path with the sidebar
     // closed too: the table's settings notice from the write, then
     // state:rangeOk from the round.
-    eq('double-invocation: a sidebar-closed intent:menuClicked on the connected grid takes the settings path',
+    eq('double-invocation: a sidebar-closed intent:menuClicked on the active grid takes the settings path',
       sentMessages.slice(beforeMenuClick).map((m) => m.topic),
       ['state:settingsChanged', 'state:rangeOk']);
   } finally {
@@ -1708,19 +1706,18 @@ const PLACEMENT_TABLE_RECT = { top: 200, bottom: 500, left: 100, right: 900, wid
 
 // ---------------------------------------------------------------------------
 // The right-click handler
-// registers what the new route resolves and makes it active.
+// registers the table findTargetTable returns and makes it active.
 // ---------------------------------------------------------------------------
 //
-// The resolver half of these criteria sits with the findTargetTable tests
-// further up this file. "Registers" and "makes it active" are controller
-// facts, so they run through the real captured contextmenu listener against a
-// fresh evaluation of the content scripts, and read that evaluation's own
-// application model and table pillbox bookkeeping.
+// The findTargetTable tests in detection-tests.js cover which table it returns.
+// "Registers" and "makes it active" are controller facts, so they run through
+// the real captured contextmenu listener against a fresh evaluation of the
+// content scripts, and read that evaluation's own application model and table
+// pillbox bookkeeping.
 //
 // The MutationObserver stub is capturing rather than no-op so the observer
-// counts around one right-click are readable: this branch carries no pending
-// table and no subtree observer, and the criterion is that the route needs
-// neither.
+// counts around one right-click are readable: a right-click that registers a
+// table adds no observer.
 
 // --- a right-click in the scrolling pane registers it and makes it active ---
 
