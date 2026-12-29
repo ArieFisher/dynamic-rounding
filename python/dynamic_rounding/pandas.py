@@ -27,9 +27,9 @@ from . import DEFAULT_OFFSET, _is_finite_number, _resolve_offset, _round_number,
 # reader.js gives the reason. A whitespace run goes when it starts after a
 # non-digit or ends before a non-digit.
 CLEAN_REGEX = re.compile(r'[$€£¥%]|(?<![0-9\s])\s+|(?<=[0-9])\s+(?![\s0-9])')
-PARENS_REGEX = re.compile(r'^\((.+)\)$')
-# A string from its first digit to its last. A format mark removed from inside
-# it would join two parts that were written apart ("1 E5", "1$5").
+BRACKETS_REGEX = re.compile(r'^\((.+)\)$')
+# A string from its first digit to its last. The comment above the same name in
+# reader.js gives the reason a format mark inside it gives no number.
 FIRST_TO_LAST_DIGIT_REGEX = re.compile(r'[0-9].*[0-9]', re.DOTALL)
 GROUP_MARK_REGEX = re.compile(r'[,\s]')
 # The group shape: a first group of one to three digits, then groups of
@@ -83,7 +83,7 @@ def _parse_number(value) -> Optional[float]:
     if digits and CLEAN_REGEX.search(digits.group(0)):
         return None
     cleaned = CLEAN_REGEX.sub('', DASH_REGEX.sub('-', value))
-    cleaned = PARENS_REGEX.sub(r'-\1', cleaned)
+    cleaned = BRACKETS_REGEX.sub(r'-\1', cleaned)
     if not _is_number_shape(cleaned):
         return None
     plain = GROUP_MARK_REGEX.sub('', cleaned)
