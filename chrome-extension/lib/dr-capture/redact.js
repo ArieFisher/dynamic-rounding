@@ -9,7 +9,7 @@
  * shape alone: a field the shape does not list never leaves the content
  * script, and each field holds a value of its kind or null, or, in a record
  * marked omitAbsent, is left out.
- * readSeedNodes() walks the subject's markup for the redacted seed.
+ * readSeedNodes() walks a table's markup for the redacted seed.
  * docs/design.md ("Feedback mode") holds the reasons.
  *
  * The redaction shape's shapeVersion goes up by one with every change to a
@@ -42,11 +42,13 @@
 const DR_REDACTION = (() => {
   'use strict';
 
-  // Layout needs a cell's length, not a paragraph.
+  // Layout needs a cell's length, not its whole text, so a long text is cut and
+  // its full length stays beside it.
   const REDACTED_TEXT_LIMIT = 80;
-  // An estimate: a capture of mostly Latin text stays near one megabyte once
-  // encoded. A character outside ASCII takes up to three bytes, so a capture of
-  // symbols and digits from other scripts can reach about two megabytes.
+  // An estimate: a capture of mostly Latin text stays under one megabyte once
+  // encoded as Base64. A character outside ASCII takes up to three bytes, so a
+  // capture of symbols and digits from other scripts can reach about two
+  // megabytes.
   const CAPTURE_CHAR_CAP = 500000;
   // An estimate: a table of 2,000 elements shows its shape. Past the cap the
   // capture holds no seed. The character cap can drop a seed sooner.
@@ -290,8 +292,8 @@ const DR_REDACTION = (() => {
   // UTF-16 code units, so twice the head's length in code units holds the head.
   function redactedText(text) {
     if (typeof text !== 'string') return null;
-    const head = Array.from(text.slice(0, 2 * (REDACTED_TEXT_LIMIT + REDACTED_TEXT_MARGIN)))
-      .slice(0, REDACTED_TEXT_LIMIT + REDACTED_TEXT_MARGIN).join('');
+    const headLength = REDACTED_TEXT_LIMIT + REDACTED_TEXT_MARGIN;
+    const head = Array.from(text.slice(0, 2 * headLength)).slice(0, headLength).join('');
     const kept = new Set();
     for (const pattern of keptWords()) {
       for (const match of head.matchAll(pattern)) {
@@ -383,8 +385,8 @@ const DR_REDACTION = (() => {
   // each with the index of its parent: the elements and text pieces alone, so a
   // comment never enters the list. The walk reads each span as a number within
   // the HTML limits, aria-hidden and hidden as booleans, and only the classes a
-  // seed keeps. The role, scope, and text stay as the page wrote them until
-  // redactCapture reduces them to words and redacted text.
+  // seed keeps. The tag, role, scope, and text can hold the page's own words
+  // until redactCapture reduces them to listed words and redacted text.
   // Returns { nodes: null, cut } past either cap.
   function readSeedNodes(root) {
     const nodes = [];
@@ -392,19 +394,19 @@ const DR_REDACTION = (() => {
     let texts = 0;
     const stack = [[root, null]];
     while (stack.length) {
-      const [el, parent] = stack.pop();
-      const attr = (name) => el.getAttribute(name);
-      if (el.nodeType === 3) {
+      const [node, parent] = stack.pop();
+      if (node.nodeType === 3) {
         if (++texts > REDACTED_SEED_TEXT_CAP) return { nodes: null, cut: 'text-cap' };
-        nodes.push({ parent, tag: null, text: el.nodeValue });
+        nodes.push({ parent, tag: null, text: node.nodeValue });
         continue;
       }
-      if (el.nodeType !== 1) continue;
+      if (node.nodeType !== 1) continue;
       if (++elements > REDACTED_SEED_ELEMENT_CAP) return { nodes: null, cut: 'element-cap' };
-      const className = typeof el.className === 'string' ? el.className : '';
+      const attr = (name) => node.getAttribute(name);
+      const className = typeof node.className === 'string' ? node.className : '';
       nodes.push({
         parent,
-        tag: String(el.tagName).toLowerCase(),
+        tag: String(node.tagName).toLowerCase(),
         role: attr('role'),
         colspan: seedSpan(attr('colspan'), 1, 1000),
         rowspan: seedSpan(attr('rowspan'), 0, 65534),
@@ -420,7 +422,7 @@ const DR_REDACTION = (() => {
       // cap on a later pop, so the walk needs no more children. A comment counts
       // against neither cap, so an element with comments among that many children
       // can lose its last children with no cap reached.
-      const children = el.childNodes;
+      const children = node.childNodes;
       for (let i = Math.min(children.length, REDACTED_SEED_ELEMENT_CAP + REDACTED_SEED_TEXT_CAP + 1) - 1; i >= 0; i--) {
         stack.push([children[i], self]);
       }

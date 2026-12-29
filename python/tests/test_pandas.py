@@ -61,7 +61,7 @@ class TestStringParsing:
         # 1200 rounds to 1000 with default offset -0.5
         assert result[0] == 1000.0
     
-    def test_parses_accounting_parentheses(self):
+    def test_bracketed_number_reads_as_negative(self):
         s = pd.Series(["(500)"])
         result = round_dynamic_series(s)
         assert result[0] == -500.0

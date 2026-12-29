@@ -174,7 +174,7 @@ script reads from the page. It builds a new object from the redaction
 shape alone: a field the shape does not list never leaves the content
 script, and each field holds a value of its kind or null, or, in a record
 marked omitAbsent, is left out.
-readSeedNodes() walks the subject's markup for the redacted seed.
+readSeedNodes() walks a table's markup for the redacted seed.
 docs/design.md ("Feedback mode") holds the reasons.
 
 The redaction shape's shapeVersion goes up by one with every change to a
