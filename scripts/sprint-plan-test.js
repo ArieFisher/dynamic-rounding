@@ -17,7 +17,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 
-const { checkSprint, branchPrefixes, taskBranch, readTaskBranch, replanBranch, readReplanBranch, retroBranch, isRetroBranch, holdsLog } = require('./sprint-plan.js');
+const { checkSprint, branchPrefixes, taskBranch, readTaskBranch, replanBranch, isReplanBranch, retroBranch, isRetroBranch, holdsLog } = require('./sprint-plan.js');
 
 const SCRIPT = path.join(__dirname, 'sprint-plan.js');
 const PREFIXES = ['feature', 'fix', 'chore', 'refactor', 'plan', 'docs'];
@@ -223,17 +223,17 @@ for (const [name, branch, ids, expected] of BRANCH_CASES) {
   const got = readTaskBranch(branch, 's', new Set(ids));
   if (JSON.stringify(got) !== JSON.stringify(expected)) fail(name, `expected ${JSON.stringify(expected)}, got ${JSON.stringify(got)}`);
 }
-// ## Replan branch names read back
+// ## Replan branch names
 const REPLAN_CASES = [
-  ['replan branch: version', 'plan/s-v3', 3],
-  ['plan branch of a sprint whose slug starts with s-v: null', 'plan/s-visual-v1', null],
-  ['plan branch with no version: null', 'plan/s', null],
-  ['task branch: null', 'feature/s-a-v1', null],
-  ['written replan branch: reads back', replanBranch('s', 4), 4],
+  ['replan branch: true', 'plan/s-v3', true],
+  ['plan branch of a sprint whose slug starts with s-v: false', 'plan/s-visual-v1', false],
+  ['plan branch with no version: false', 'plan/s', false],
+  ['task branch: false', 'feature/s-a-v1', false],
+  ['written replan branch: true', replanBranch('s', 4), true],
 ];
-for (const [name, branch, expected] of REPLAN_CASES) expectEqualPlain(name, readReplanBranch(branch, 's'), expected);
-expectEqualPlain('slug a.b, branch plan/aXb-v2: null', readReplanBranch('plan/aXb-v2', 'a.b'), null);
-expectEqualPlain('slug a.b, branch plan/a.b-v2: version', readReplanBranch('plan/a.b-v2', 'a.b'), 2);
+for (const [name, branch, expected] of REPLAN_CASES) expectEqualPlain(name, isReplanBranch(branch, 's'), expected);
+expectEqualPlain('slug a.b, branch plan/aXb-v2: false', isReplanBranch('plan/aXb-v2', 'a.b'), false);
+expectEqualPlain('slug a.b, branch plan/a.b-v2: true', isReplanBranch('plan/a.b-v2', 'a.b'), true);
 
 // ## Retrospective branch names
 expectEqualPlain('sprint s: docs/s-sprint-log', retroBranch('s'), 'docs/s-sprint-log');

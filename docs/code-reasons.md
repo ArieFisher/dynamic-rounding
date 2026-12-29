@@ -631,6 +631,22 @@ sent again after its cache entry expires counts again, so a gap in this
 figure can come from cache misses as well as from more text.
 ~~~
 
+## `scripts/build-sheets.js`
+
+### The comment on `buildPluginLibrary`
+
+Pointed to from: `docs/design.md`.
+
+~~~text
+The engine loads ES modules only, and an installed plugin is a copy of its
+own folder, so the plugin cannot import the shared library files where they
+sit. The extension loads those files as content scripts, which cannot hold
+an export line, so the build adds it here. The line exports every top-level
+name, so the build holds no list to edit when a source renames one: the
+plugin's own import statements name what it reads, and the load fails on a
+name the sources lack.
+~~~
+
 ## `scripts/bump-versions.py`
 
 ### The comment on `claude-code-plugin/.claude-plugin/plugin.json`
@@ -899,11 +915,8 @@ State, derived on each pass:
   replan pending  an open plan-change issue; a replan starts unless one
                   runs or has an open pull request
   main moved      main on origin holds another commit than the pass's
-                  checkout, so a merge landed during the pass; the pass
-                  does nothing for the sprint, and the push that moved
-                  main, or at the latest the hourly schedule, starts the
-                  next one. "The sprint controller" in docs/design.md
-                  holds the reason
+                  checkout, so the pass does nothing for the sprint; "The
+                  sprint controller" in docs/design.md holds the reason
   halted          the sprint dashboard holds the sprint-halt label; the
                   halt began at the label's last labeled event, and the
                   account that added it made the halt

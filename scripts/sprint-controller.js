@@ -39,11 +39,8 @@
  *   replan pending  an open plan-change issue; a replan starts unless one
  *                   runs or has an open pull request
  *   main moved      main on origin holds another commit than the pass's
- *                   checkout, so a merge landed during the pass; the pass
- *                   does nothing for the sprint, and the push that moved
- *                   main, or at the latest the hourly schedule, starts the
- *                   next one. "The sprint controller" in docs/design.md
- *                   holds the reason
+ *                   checkout, so the pass does nothing for the sprint; "The
+ *                   sprint controller" in docs/design.md holds the reason
  *   halted          the sprint dashboard holds the sprint-halt label; the
  *                   halt began at the label's last labeled event, and the
  *                   account that added it made the halt
@@ -711,7 +708,7 @@ function planPass(s, caps, d, actions) {
   // The pull requests with nothing wrong, each with the count of tasks that
   // wait on it. Every task waits on a replan.
   const waiting = [];
-  for (const pull of s.open.filter((p) => plan.readReplanBranch(p.head, s.slug) !== null)) {
+  for (const pull of s.open.filter((p) => plan.isReplanBranch(p.head, s.slug))) {
     if (pull.head !== replanBranch) close(pull, `Built from an older sprint plan version than ${s.planVersion}.`);
     else if (replanRunning) continue;
     else if (pull.failed || pull.mergeableState === 'dirty') closeFailed(pull, 'A check failed or the replan conflicts with main, so a new replan runs.');
@@ -1027,7 +1024,7 @@ async function readOpen(gh, slug, ids, pause = statePause) {
   const open = [];
   for (const p of await listOpen(gh)) {
     const head = p.head.ref;
-    if (!plan.readTaskBranch(head, slug, ids) && plan.readReplanBranch(head, slug) === null) {
+    if (!plan.readTaskBranch(head, slug, ids) && !plan.isReplanBranch(head, slug)) {
       open.push({ number: p.number, head });
       continue;
     }
@@ -1108,7 +1105,7 @@ async function retroContext(gh, slug, startTime, ids) {
   const comments = async (number) => (await readComments(gh, number, `comments on #${number}`, null))
     .map((c) => ({ body: c.body, created: new Date(c.created).toISOString(), url: c.url }));
   const withComments = (items, fields) => Promise.all(items.map(async (item) => ({ ...fields(item), comments: await comments(item.number) })));
-  const ofSprint = (head) => Boolean(plan.readTaskBranch(head, slug, ids)) || plan.readReplanBranch(head, slug) !== null;
+  const ofSprint = (head) => Boolean(plan.readTaskBranch(head, slug, ids)) || plan.isReplanBranch(head, slug);
   const pulls = (await readPages(gh, 'pulls?state=all&sort=created&direction=desc', 'pull requests opened since the sprint started', null,
     (page) => Date.parse(page[page.length - 1].created_at) < startTime))
     .filter((p) => Date.parse(p.created_at) >= startTime && ownHead(gh, p) && ofSprint(p.head.ref));
@@ -1158,9 +1155,9 @@ async function readState(gh, slug, files, appSlug) {
 // The branches on origin, and whether main moved since this checkout. Read
 // last, so that a merge any earlier read shows has already moved main.
 function readHeads() {
-  const heads = new Map(plan.git(['ls-remote', '--heads', 'origin']).split('\n').filter(Boolean)
-    .map((line) => line.split('\t')).map(([sha, ref]) => [ref.replace(/^refs\/heads\//, ''), sha]));
-  return { branches: [...heads.keys()], mainMoved: heads.get('main') !== plan.git(['rev-parse', 'HEAD']).trim() };
+  const heads = plan.git(['ls-remote', '--heads', 'origin']).split('\n').filter(Boolean);
+  const checkedOut = `${plan.git(['rev-parse', 'HEAD']).trim()}\trefs/heads/main`;
+  return { branches: heads.map((line) => line.split('\t')[1].replace(/^refs\/heads\//, '')), mainMoved: !heads.includes(checkedOut) };
 }
 
 // An action GitHub rejects does not stop the actions after it, except the

@@ -373,10 +373,9 @@ const retroBranch = (slug) => `docs/${slug}-sprint-log`;
 const isRetroBranch = (name) => new RegExp(`^${retroBranch('.+')}$`).test(name);
 
 // A sprint folder merged before the kebab-case check can hold any character.
-function readReplanBranch(name, slug) {
+function isReplanBranch(name, slug) {
   const literal = slug.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const match = new RegExp(`^${PLAN_PREFIX}/${literal}-v([1-9][0-9]*)$`).exec(name);
-  return match ? Number(match[1]) : null;
+  return new RegExp(`^${PLAN_PREFIX}/${literal}-v[1-9][0-9]*$`).test(name);
 }
 
 // The regular expression takes the last `-v<digits>`, so an id that itself
@@ -443,7 +442,7 @@ function checkBranch(name, base, head) {
   const prefixes = prefixesAt(base);
   for (const { slug, files } of readSprintFolders(base)) {
     const { planVersion, tasks } = parseSprint(files, prefixes);
-    if (readReplanBranch(name, slug) !== null) {
+    if (isReplanBranch(name, slug)) {
       const expected = planVersion + 1;
       const raised = parseSprint(readFolder(head, slug) || new Map(), prefixes).planVersion;
       if (name === replanBranch(slug, expected) && raised === expected) return 0;
@@ -493,7 +492,7 @@ function main(argv) {
 // which requires this file.
 module.exports = {
   ROOT, ID, CannotRun, git, parseSprint, checkSprint, dependencyGraph, branchPrefixes, prefixesAt,
-  readFolder, readSprintFolders, taskBranch, replanBranch, retroBranch, isRetroBranch, readReplanBranch, readTaskBranch, holdsLog,
+  readFolder, readSprintFolders, taskBranch, replanBranch, retroBranch, isRetroBranch, isReplanBranch, readTaskBranch, holdsLog,
 };
 
 if (require.main === module) {
