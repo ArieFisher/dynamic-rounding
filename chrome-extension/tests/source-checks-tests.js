@@ -1416,11 +1416,8 @@ const UNSEALED_FILES = [
     };
     const vm = require('vm');
     const ctx = vm.createContext(sandbox);
-    const bundle = contentScriptFiles
-      .map((file) => (file === 'content.js' ? contentSrc : contentScriptSources.get(file)))
-      .join('\n');
     vm.runInContext(
-      bundle + '\nthis.__applyTableSettings = DR_CONTROLLER.applyTableSettings; this.__DR_DEFAULTS = DR_DEFAULTS; this.__DR_MODEL = DR_MODEL;',
+      contentScriptBundle + '\nthis.__applyTableSettings = DR_CONTROLLER.applyTableSettings; this.__DR_DEFAULTS = DR_DEFAULTS; this.__DR_MODEL = DR_MODEL;',
       ctx
     );
 

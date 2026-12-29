@@ -59,9 +59,9 @@ console.warn = () => {};
 
 // Stub observer constructors BEFORE the content scripts run: content.js builds
 // its table observer at load. The ResizeObserver stub is a no-op. The
-// MutationObserver stub keeps its callback and its observe call, and the setup
-// exposes the table observer below, so a test drives it with the mutation
-// records a page change produces.
+// MutationObserver stub keeps its callback and its observe call, and
+// DR_CONTROLLER holds the table observer, so a test drives it with the
+// mutation records a page change produces.
 global.MutationObserver = class {
   constructor(callback) { this.callback = callback; }
   observe(target, options) { this.options = options; }

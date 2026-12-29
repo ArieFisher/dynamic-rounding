@@ -294,7 +294,9 @@
 
   // --- (d) no file writes another file's variables: build the list of
   // variables content.js declares for its whole file, then confirm
-  // table-pillbox-view.js contains no assignment to any of them. ---
+  // table-pillbox-view.js contains no assignment to any of them. A file's
+  // variables sit one level inside its function; anchoring on that 2-space
+  // indent skips the locals of the functions inside it. ---
   const contentSrcForScan = sourceByName('content.js');
   const tablePillboxViewSrcForScan = sourceByName('table-pillbox-view.js');
   const fileVariableNames = (src) => {
@@ -318,12 +320,8 @@
   // --- (e) the model's fields: the scan above reads only content.js's
   // variables, so this one reads DR_MODEL's private field names from
   // app/model.js and checks that neither content.js nor table-pillbox-view.js
-  // assigns them. The fields sit one level inside the IIFE (2-space indent);
-  // anchoring on that indent skips the per-call locals inside the registry
-  // functions.
-  const modelFieldNames = Array.from(modelSrc.matchAll(/^ {2}(?:let|const)\s+([A-Za-z_$][A-Za-z0-9_$]*)/gm))
-    .map((m) => m[1])
-    .filter((name) => name !== 'DR_MODEL');
+  // assigns them.
+  const modelFieldNames = fileVariableNames(modelSrc);
   eq('static scan: app/model.js declares its seven private fields (sanity check on the scan itself)',
     modelFieldNames.slice().sort(),
     ['ACTIVE_TABLE_NOTICES', 'ERROR_ROW_LIMIT', 'errorCount', 'errorRows',

@@ -1077,7 +1077,6 @@ const DR_CONTROLLER = (() => {
     dropPendingTable,
     revalidateTableShape,
     teardownTableEntry,
-    registryOriginalsPort,
     registryAdapter,
     simplifyTableCells,
     resolveRoundingSettings,

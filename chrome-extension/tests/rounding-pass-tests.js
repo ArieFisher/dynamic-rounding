@@ -1862,9 +1862,7 @@ const KEY_STATS_OPTS = Object.assign({}, PATCH_GRID_OPTS, { simplifyDates: true 
 // A re-round starts from restored text: every apply restores the table first.
 (function gridWrite_theRegistryOriginalIsStoredOnce() {
   const grid = makeGridWrapper([['12345']]);
-  // Without the registry's port, makeAdapter keeps originals in a private store
-  // the application model never reads, unlike every call the controller makes.
-  const adapter = makeAdapter(grid.wrapperEl, { originalsPort: registryOriginalsPort(grid.wrapperEl) });
+  const adapter = registryAdapter(grid.wrapperEl);
   const cellObj = adapter.getRows()[0].getCells()[0];
 
   // First write: original should be stored
