@@ -601,16 +601,17 @@ function assertMonotonic(label, values, offset) {
     test(`${label} values in ascending order, offset=${offset}, return results that never decrease`, ok, true);
 }
 
-// Inputs spread across five magnitudes, from 73 to 400,000.
+// Inputs spread across four orders of magnitude, from 73 to 400,000.
 const originatingValues = [73, 4591, 63538, 162583, 400000];
 assertMonotonic('originating', originatingValues, -0.5);
 assertMonotonic('originating', originatingValues, -1);
 
-// Sanity: a wider mixed range stays monotonic across positive offsets.
-const wideRange = [73, 4591, 17054, 63538, 162583, 400000, 1750000, 17054321, 47054321, 87054321];
-assertMonotonic('wide range', wideRange, 1);
-assertMonotonic('wide range', wideRange, 1.5);
-assertMonotonic('wide range', wideRange, 0.5);
+// Sanity: values across more orders of magnitude stay monotonic at positive
+// offsets.
+const wideValues = [73, 4591, 17054, 63538, 162583, 400000, 1750000, 17054321, 47054321, 87054321];
+assertMonotonic('widely spread', wideValues, 1);
+assertMonotonic('widely spread', wideValues, 1.5);
+assertMonotonic('widely spread', wideValues, 0.5);
 
 // Negative-value mirror.
 test('negative grid -87054321, offset=0.5, returns -100000000', ROUND_DYNAMIC(-87054321, 0.5), -100000000);

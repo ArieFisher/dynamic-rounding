@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Arie Fisher | SPDX-License-Identifier: MIT
 /**
- * Sheets suite piece: the Sheets input step, the classification ladder, the
- * result kind, and the shared case table in ROUND_DYNAMIC.
+ * Sheets suite piece: the Sheets input step, the classification ladder, and
+ * the result kind in ROUND_DYNAMIC, and the shared case table.
  *
  * js/tests.js loads this piece and passes its test helpers. Every case
  * runs the built file under both values of the result kind: the piece reads
@@ -245,7 +245,7 @@ module.exports = function runSheetsLadder(h) {
         testExact('README currency-sign line: lists no subset of the signs', /\$, €, £/.test(currencyLine), false);
     }
 
-    // --- the result kind in the source and the built file -----
+    // --- the result kind in the Sheets entry source and the built file ---
     const entry = fs.readFileSync(path.join(__dirname, '..', 'src', 'entry.js'), 'utf8');
     const entryKind = (entry.match(RESULT_KIND_LINE) || [])[1];
     const builtKind = (h.code.match(RESULT_KIND_LINE) || [])[1];
@@ -255,23 +255,17 @@ module.exports = function runSheetsLadder(h) {
     // --- the shared case table (js/round-dynamic-cases.json) --
     // The table also runs against chrome-extension/tests.js and python/tests/;
     // docs/design.md "Python runs its own copy, held to one case table" holds
-    // the reason. Every row's `expected` holds the rounded value of what the
-    // number reader reads, or the input when it reads no number, and the other
-    // two suites read it on every row. A row whose input holds text also holds
-    // what ROUND_DYNAMIC returns under each result kind, `expected_text` and
-    // `expected_number`, and this suite reads the kind's field.
+    // the reason, and js/README.md "Testing" says what each row's fields hold.
     const sharedCaseGroups = JSON.parse(
         fs.readFileSync(path.join(__dirname, '..', 'round-dynamic-cases.json'), 'utf8')
     );
-    const RESULT_KIND_FIELD = { text: 'expected_text', number: 'expected_number' };
     const holdsText = (input) => (Array.isArray(input) ? input.some((v) => typeof v === 'string') : typeof input === 'string');
     for (const kind of RESULT_KINDS) {
         const RD = kinds[kind].ROUND_DYNAMIC;
-        const field = RESULT_KIND_FIELD[kind];
         for (const group of sharedCaseGroups) {
             for (const c of group.cases) {
                 const name = `[${kind}, shared] ${group.description}: ${JSON.stringify(c.input)}`;
-                const rowField = holdsText(c.input) ? field : 'expected';
+                const rowField = holdsText(c.input) ? `expected_${kind}` : 'expected';
                 if (!(rowField in c)) {
                     h.fail(name, `no ${rowField} field`, `a ${rowField} field`);
                     continue;
