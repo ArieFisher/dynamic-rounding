@@ -898,12 +898,11 @@ State, derived on each pass:
                   budget start, against CAPS.tries
   replan pending  an open plan-change issue; a replan starts unless one
                   runs or has an open pull request
-  old plan        the plan a pass holds when it checked out main before a
-                  replan for the next plan version merged; the pass does
-                  nothing for the sprint, and the next pass reads the new
-                  plan. The plan version check in scripts/sprint-plan.js
-                  lets no replan merge without raising the plan version,
-                  so the next pass never holds the old plan
+  main moved      main on origin holds another commit than the pass's
+                  checkout, so a merge landed during the pass; the pass
+                  does nothing for the sprint, and the push that moved
+                  main starts the next one. "The sprint controller" in
+                  docs/design.md holds the reason
   halted          the sprint dashboard holds the sprint-halt label; the
                   halt began at the label's last labeled event, and the
                   account that added it made the halt
@@ -963,9 +962,10 @@ running session in place of its agent time: hours can go by before the next
 pass, so a length would go stale. For a session the pass itself starts, the
 row holds the time of the pass. The first pass after the plan merges opens the
 sprint dashboard, and the pass that completes the sprint closes it and adds
-the sprint-complete label. A pass that halts, ends a halt, holds an old plan,
-or finds a sprint folder that does not parse leaves its text as it stands;
-the next pass that reads the sprint's state writes the halt's cause into it.
+the sprint-complete label. A pass that halts, ends a halt, finds that main
+moved, or finds a sprint folder that does not parse leaves its text as it
+stands; the next pass that reads the sprint's state writes the halt's cause
+into it.
 
 After it adds the sprint-complete label, the pass that completes the sprint
 starts the retrospective session: a sprint session in retro mode, on the
@@ -1181,9 +1181,8 @@ Usage:
     at BASE, checks that the task file at BASE carries the plan_version
     the branch name holds. When NAME is a replan's branch of one, checks
     that the name and the sprint.md at HEAD both hold the plan_version one
-    above the sprint.md at BASE. --range passes a branch that leaves the
-    sprint folder alone, and the sprint controller reads a merged replan's
-    name as proof that the plan_version rose.
+    above the sprint.md at BASE, because --range passes a branch that leaves
+    the sprint folder alone.
 Exits 0 when the check passes or has nothing to check, 1 when it fails,
 and 2 when it cannot run.
 Node standard library only.
