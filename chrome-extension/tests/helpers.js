@@ -973,7 +973,8 @@ function makeGridRow(cellSpecs, className, height) {
   return {
     className: cls,
     children: cells,
-    // A plain array works: detection reads row.children by length and index.
+    // A plain array works: detection reads children.length and passes
+    // row.children to Array.from.
     nodeType: 1,
     offsetHeight: (height === undefined ? 20 : height),
   };
