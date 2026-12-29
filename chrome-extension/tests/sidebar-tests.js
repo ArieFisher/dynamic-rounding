@@ -432,8 +432,8 @@ withSidebarHarness('thumb position', {}, (h) => {
   }
 
   let contextmenuHandler = null;
-  // Chrome hands an arriving message to every registered listener: the bus's
-  // and the one content.js keeps for the requests.
+  // One stub for every listener; the comment above capturedListeners in
+  // source-checks-tests.js holds the reason.
   const messageListeners = [];
   const fireMessage = (msg) => messageListeners.forEach((fn) => fn(msg, {}, () => {}));
   const captureDoc = {
