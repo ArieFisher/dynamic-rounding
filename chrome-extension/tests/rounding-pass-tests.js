@@ -575,7 +575,7 @@ const EXTRACTED_PATCH_OPTS = roundTableOpts({ simplifyMixedPercent: true, simpli
   // The lens preview splits its samples under the max magnitude the table
   // step computes for the classified cells, the one the simplification pass
   // rounds against. A findMaxMagnitude stub returning 3 for a dataset
-  // whose largest number has magnitude 7 moves 27,000,000 and 4,080 into the
+  // whose max magnitude is 7 moves 27,000,000 and 4,080 into the
   // top band and leaves 312 in the other band. The top band's one sample comes
   // from the largest order of magnitude, so 4,080 gets no top-band sample.
   const table = {
