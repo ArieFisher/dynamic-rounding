@@ -2294,10 +2294,6 @@ const DR_SHEETS_ENTRY = (() => {
     simplifyTimes: false,
   });
 
-  function orDefault(value, fallback) {
-    return value === undefined || value === "" ? fallback : value;
-  }
-
   // Single mode: rounds one value as a one-cell dataset, so both return the same
   // result at the same offset.
   function singleMode(value, offset) {
@@ -2369,7 +2365,9 @@ const DR_SHEETS_ENTRY = (() => {
   // in a one-cell array counts as the value in the cell.
   function readParameterNumber(value, fallback, paramName) {
     const cells = [value].flat(2);
-    const number = DR_READER.toNumber(orDefault(cells.length === 1 ? cells[0] : value, fallback));
+    const entered = cells.length === 1 ? cells[0] : value;
+    const isBlank = entered === undefined || entered === "";
+    const number = DR_READER.toNumber(isBlank ? fallback : entered);
     if (number === null) {
       throw new Error(paramName + ' must be a number, got "' + value + '"');
     }
