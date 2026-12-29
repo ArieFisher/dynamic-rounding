@@ -8,13 +8,13 @@ A cleanup review finds cleanups, never correctness bugs. The independent reviewe
 
 ## 1. The diff
 
-Commit the change first. The diff covers the merge base of `origin/main` and `HEAD` up to `HEAD`. When the diff is empty, end here and start no subagent.
+Commit the change first. The diff covers the merge base of `origin/main` and `HEAD` up to `HEAD`, with white space ignored (`git diff -w`) and generated files left out. When the diff is empty, end here and start no subagent.
 
-The size of the diff sets the most findings each angle returns, `<LIMIT>` in the shared prompt: 5 for up to 300 added lines, 10 for up to 600, and 15 above that. Count the added lines with white space ignored (`git diff --numstat -w`), and leave out generated files. The sizes are a starting guess.
+The size of the diff sets the most findings each angle returns, `<LIMIT>` in the shared prompt: 5 for up to 300 added lines, 10 for up to 600, and 15 above that. The sizes are a starting guess.
 
 ## 2. The subagents
 
-Start five read-only subagents in parallel, in one message, one per angle. Give each one the shared prompt with its angle's name and paragraph and the limit, the intent of the change, and the full diff, and nothing else. In a sprint session, the intent is the task file's goal; in any other session, it is the request.
+Start five read-only subagents in parallel, in one message, one per angle. Give each one the shared prompt with its angle's name and paragraph and the limit, the intent of the change, and the whole diff, and nothing else. In a sprint session, the intent is the task file's goal; in any other session, it is the request.
 
 The shared prompt:
 
