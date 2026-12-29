@@ -75,7 +75,7 @@ function isClosingFence(line, opening) {
 }
 
 // A backslash makes the character after it literal, so an escaped exclamation
-// mark starts no image and an escaped backtick starts no run.
+// mark starts no image.
 function isEscaped(text, index) {
   let backslashes = 0;
   for (let i = index - 1; i >= 0 && text[i] === '\\'; i--) backslashes++;
@@ -87,36 +87,33 @@ function isEscaped(text, index) {
 // an escaped backtick is no part of the run after it; inside a code span a
 // backslash is literal. Maps the start of each run to where the scan continues
 // after it, and whether that run opens a code span. Each run gets an entry
-// before the pairing, because a scan that continues after a link can meet a run
-// the pairing skips.
+// before the search for partners, because a scan that continues after a link can
+// meet a run that search skips.
 function backtickRuns(text) {
   const found = [...text.matchAll(BACKTICK_RUN)].map((match) => ({
     start: match.index,
     end: match.index + match[0].length,
   }));
-  // Each list holds its last run first, so the passed runs drop off its end.
+  // Each list holds its last run's index first, so the indices of passed runs
+  // drop off its end.
   const indicesByLength = new Map();
   for (let i = found.length - 1; i >= 0; i--) {
     const length = found[i].end - found[i].start;
     if (!indicesByLength.has(length)) indicesByLength.set(length, []);
     indicesByLength.get(length).push(i);
   }
-  const nextRunOfLength = (length, after) => {
+  // The index of the next run of that length, or index when there is none.
+  const partnerOf = (index, length) => {
     const indices = indicesByLength.get(length) ?? [];
-    while (indices.at(-1) <= after) indices.pop();
-    return indices.at(-1) ?? -1;
+    while (indices.at(-1) <= index) indices.pop();
+    return indices.at(-1) ?? index;
   };
   const runs = new Map(found.map((run) => [run.start, { end: run.end, opensCodeSpan: false }]));
   for (let i = 0; i < found.length;) {
     const run = found[i];
     const start = run.start + (isEscaped(text, run.start) ? 1 : 0);
-    const partner = nextRunOfLength(run.end - start, i);
-    if (partner === -1) {
-      runs.set(start, { end: run.end, opensCodeSpan: false });
-      i++;
-      continue;
-    }
-    runs.set(start, { end: found[partner].end, opensCodeSpan: true });
+    const partner = partnerOf(i, run.end - start);
+    runs.set(start, { end: found[partner].end, opensCodeSpan: partner !== i });
     i = partner + 1;
   }
   return runs;

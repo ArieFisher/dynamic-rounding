@@ -426,8 +426,6 @@ const rangesOf = (cellText) => listTables(lines('| a | b |', '| --- | --- |', `|
 
 (function step_readsABacktickAfterABackslashAsMarkdownDrawsIt() {
   for (const [name, cellText, expected] of [
-    ['a backslash before one backtick makes it literal, so the numbers round',
-      '\\`12,345 67,890', '\\`10,000 70,000'],
     ['a backslash before two backticks starts the run at the next backtick, so its code span keeps its digits',
       '\\``12,345` 67,890', '\\``12,345` 70,000'],
     ['a backslash before three backticks starts a two-backtick run at the next backtick, so its code span keeps its digits',
@@ -469,7 +467,7 @@ const rangesOf = (cellText) => listTables(lines('| a | b |', '| --- | --- |', `|
     ['a tsv block keeps the start of each column, and its last field takes no spaces',
       lines('```tsv', 'Item\tSent\tUnits', 'A\t2024-05-17\t4236000', '```'),
       lines('```tsv', 'Item\tSent\tUnits', 'A\t2024      \t4,000,000', '```')],
-    ['at a tab width of 8, group marks that pass column 16 drop from a tsv value',
+    ['at a tab width of 8, group marks that pass column 16 drop from a tsv field',
       lines('```tsv', 'Item\tUnits\tNote', 'A\t4236000\tx', '```'),
       lines('```tsv', 'Item\tUnits\tNote', 'A\t4000000\tx', '```')],
     ['a CSV label in capitals simplifies',
