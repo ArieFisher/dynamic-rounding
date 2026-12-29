@@ -107,7 +107,7 @@ Two files stay special:
 
 The check is a test in the extension suite. It reads each list of files that load together from the place that defines the list: the manifest for the content scripts, the sidebar's page, the service worker's own import call, and the section markers of the two built libraries. An empty list fails.
 
-1. No two files that load together declare the same top-level name.
+1. No two files that load together declare the same top-level name. The check reads the names with the build self-test's own reader, `topLevelNames`.
 2. Each file is sealed, apart from the two special files above and the files on one list in the check, the files not sealed yet. A sealed file on that list also fails, so each task shortens the list. The last task removes it.
 3. Each read of a name on a package object, in a source or in the plugin's own files, is a name that object holds.
 
@@ -143,7 +143,7 @@ Measured on a prototype that sealed 20 of the files by script, on `main` at 89d5
 
 1. **Altitude.** The seal removes the shared scope, which is the cause. The check alone would find repeated names and leave every private helper open to other files.
 2. **Size.** The code grows. The wrappers and package objects add 170 lines for the ten core files and 370 for all 20. The three index files take 145 lines away. About 300 references between files change. Most of each diff is indentation, which a reviewer can hide. `sidebar.js`, `background.js`, and the entry source are not measured.
-3. **Reuse and duplicates.** The form is the one four files already have. The check extends the suite's existing test for one top-level declaration.
+3. **Reuse and duplicates.** The form is the one four files already have. The check reads top-level names with `topLevelNames` and `repeats` from `scripts/build-sheets-test.js`, which a task moves to a file both suites load. Run on the 30 sources of the extension, `topLevelNames` gave the same names as a line pattern.
 4. **Removals.** Three index files, and the tests that hold two of them in line with their sources.
 5. **Orphans.** The index files lose their last readers, so the tasks that seal their sources delete them.
 6. **Efficiency and bounds.** Rounding a table of 20,000 cells took 1,151 ms before and 1,139 ms after in the Sheets library, with the same result. The check reads each source once.
