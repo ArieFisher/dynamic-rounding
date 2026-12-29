@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Arie Fisher | SPDX-License-Identifier: MIT
 /**
- * Sheets suite piece: the Sheets input step, the classification ladder, and
- * the result kind in ROUND_DYNAMIC, and the shared case table.
+ * Sheets suite piece: the Sheets input step, the classification ladder, the
+ * result kind in ROUND_DYNAMIC, and the shared case table.
  *
  * js/tests.js loads this piece and passes its test helpers. Every case
  * runs the built file under both values of the result kind: the piece reads

@@ -1,5 +1,5 @@
 # Copyright (c) 2026 Arie Fisher | SPDX-License-Identifier: MIT
-"""Runs the shared rounding case table (js/round-dynamic-cases.json) against
+"""Runs the shared case table (js/round-dynamic-cases.json) against
 the Python port, so this copy stays in agreement with the Chrome extension
 (the source of truth) and the Google Sheets custom function.
 

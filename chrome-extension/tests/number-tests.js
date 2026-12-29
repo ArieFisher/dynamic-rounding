@@ -2005,7 +2005,7 @@ eq('empty cell: "" stays empty', simplifyColumn([''], {}), ['']);
   }
 })();
 
-// --- Shared rounding case table (js/round-dynamic-cases.json) ---
+// --- Shared case table (js/round-dynamic-cases.json) ---
 // js/tests.js and python/tests/ run the same table; docs/design.md "Python
 // runs its own copy, held to one case table" holds the reason.
 (function sharedCaseTable() {
