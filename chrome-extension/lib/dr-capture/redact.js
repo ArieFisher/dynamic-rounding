@@ -222,30 +222,30 @@ const REDACTION_SHAPE = {
 let keptWordPatterns = null;
 function keptWords() {
   if (keptWordPatterns) return keptWordPatterns;
-  const letterSigns = CURRENCY_SIGNS.filter((sign) => /\p{L}/u.test(sign)).map(escapeRegexSource);
+  const letterSigns = DR_READER.CURRENCY_SIGNS.filter((sign) => /\p{L}/u.test(sign)).map(DR_READER.escapeRegexSource);
   const wholeWord = (source) => '(?<!\\p{L})(?:' + source + ')(?!\\p{L})';
   // A suffix right after a digit, with one space character at most between
   // them: Chrome writes a narrow no-break space before an AM/PM ("1:46 AM").
   // An AM/PM goes here too, so the word "am" in a sentence stays redacted.
   const suffixes = [MAGNITUDE_SUFFIX_ALTERNATION, anyCaseSource(ORDINAL_SUFFIXES), MERIDIEM_WORD];
-  const decimalMark = escapeRegexSource(numberFormat().decimal);
+  const decimalMark = DR_READER.escapeRegexSource(DR_READER.numberFormat().decimal);
   // The marks between a range's number and its range word: the format marks,
   // a currency code, and the sign or bracket characters of that side.
-  const rangeMarks = (signs) => '(?:' + FORMAT_MARK_ALTERNATION + '|' + CURRENCY_CODE_TOKEN + '|' + signs + '){0,' +
+  const rangeMarks = (signs) => '(?:' + DR_READER.FORMAT_MARK_ALTERNATION + '|' + CURRENCY_CODE_TOKEN + '|' + signs + '){0,' +
     RANGE_MARK_LIMIT + '}';
   keptWordPatterns = [
     new RegExp(wholeWord([MONTH_NAME_PATTERN, ISBN_PREFIX_PATTERN, LOCAL_HOST_NAME].join('|')) +
       '|(?<!\\p{L})(?:' + WEB_ADDRESS_STARTS.join('|') + ')', 'giu'),
-    new RegExp(wholeWord([ERA_MARKER].concat(CURRENCY_CODES, letterSigns).join('|')) +
+    new RegExp(wholeWord([ERA_MARKER].concat(DR_READER.CURRENCY_CODES, letterSigns).join('|')) +
       // After a digit and any decimal mark, before the exponent's sign, if
       // any, and digits.
-      '|(?<=\\p{Nd}' + decimalMark + '?)[eE](?=(?:[+-]|' + DASH_CLASS + ')?\\p{Nd})' +
+      '|(?<=\\p{Nd}' + decimalMark + '?)[eE](?=(?:[+-]|' + DR_READER.DASH_CLASS + ')?\\p{Nd})' +
       // After a clock time and its fraction of a second.
       '|(?<=:\\d{2}(?:' + ISO_FRACTION_SOURCE + ')?)Z(?!\\p{L})' +
       '|(?<=' + ISBN_10_DIGITS_PATTERN + ')[xX](?!\\p{L})' +
       // The letter of a base prefix, in a number of that base ("0x1E5"). A
       // redacted hex letter is "A" or "a", which is a hex digit too.
-      BASE_PREFIX_FORMS.map(([letter, digits]) =>
+      DR_READER.BASE_PREFIX_FORMS.map(([letter, digits]) =>
         '|(?<=' + SPAN_START + '0)' + letter + '(?=' + digits + SPAN_END + ')').join('') +
       // The range word between two numbers, each with the marks and the
       // currency sign or code it carries ("$12m to 18m", "(12) to (18)%",
@@ -298,7 +298,7 @@ function redactedText(text) {
 // holds no page text, so it takes the plain kind's limit. A longer one is null,
 // not cut, since a cut expression can parse as another range.
 function isKeptSettingText(name, value) {
-  if (name === 'rangeExpr') return value.length <= REDACTED_PLAIN_LIMIT && !parseRangeExpr(value).error;
+  if (name === 'rangeExpr') return value.length <= REDACTED_PLAIN_LIMIT && !DR_SETTINGS.parseRangeExpr(value).error;
   return REDACTED_SETTING_WORD_PATTERN.test(value);
 }
 

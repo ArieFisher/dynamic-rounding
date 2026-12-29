@@ -15,8 +15,8 @@
  * lib/dr-table on a page, the markdown adapter in the plugin); whether the
  * cell holds a superscript; the superscript spans in the classified text
  * (getSuperscriptRanges); and whether the cell's digits sit in more than one
- * text piece (from the piece layout). The bare names the ladder calls come
- * from the core folder's number files, loaded ahead of this file.
+ * text piece (from the piece layout). The other functions the ladder calls
+ * come from the core folder's number files, loaded ahead of this file.
  */
 
 // A quoted cell stays as written: the quotes mark the text as a direct quote,
@@ -152,7 +152,7 @@ function readNumberCell({ text, hasSuperscript, digitsSpanPieces }) {
   // leading zero ("0012345678", "(0012345678)") as a number.
   if (matchIdentifierShape(text.trim(), digitsSpanPieces)) return [];
 
-  const num = toNumber(text);
+  const num = DR_READER.toNumber(text);
   if (num !== null) return [{ ...pureNumberSpan(text), num }];
 
   const unit = matchUnitNumber(text);
@@ -207,7 +207,7 @@ function classifyCell(input, options) {
   } = input;
   const trimmedText = text.trim();
 
-  if (!isInRanges(rowIndex, columnIndex, ranges)) return { stretches: [] };
+  if (!DR_SETTINGS.isInRanges(rowIndex, columnIndex, ranges)) return { stretches: [] };
   if (getExclusionReason(rowIndex, columnIndex, options)) return { stretches: [] };
   if (isWholeCellQuoted(trimmedText)) return { stretches: [] };
 

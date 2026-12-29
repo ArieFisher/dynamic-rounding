@@ -17,92 +17,106 @@
  * shared" holds where this file loads and why it holds no export line.
  */
 
-// Through floating-point error, absnum / step can be just below a value
-// ending in .5 (1.15 / 0.1 is 11.499999999999998). Without this addition,
-// 1.15 at offset -1 returns 1.1, not 1.2.
-const EPSILON = 1e-9;
+const DR_ROUNDING = (() => {
+  'use strict';
 
-function magnitudeOf(num) {
-  return Math.floor(Math.log10(Math.abs(num)));
-}
+  // Through floating-point error, absnum / step can be just below a value
+  // ending in .5 (1.15 / 0.1 is 11.499999999999998). Without this addition,
+  // 1.15 at offset -1 returns 1.1, not 1.2.
+  const EPSILON = 1e-9;
 
-function roundWithOffset(num, offset) {
-  if (num === 0) return 0;
-
-  const sign = num < 0 ? -1 : 1;
-  const absnum = Math.abs(num);
-  const step = stepForOffset(absnum, offset);
-
-  const raw = Math.round(absnum / step + EPSILON) * step;
-  // The order of magnitude floor: docs/design.md "A result never falls below
-  // the value's own order of magnitude".
-  const floor_oom = Math.pow(10, magnitudeOf(absnum));
-  let result = Math.max(raw, floor_oom);
-
-  // The integer offset floor: docs/design.md "At a fractional offset above 1
-  // in size, the result is never smaller than the result at the integer
-  // offset nearer zero".
-  const int_offset = Math.trunc(offset);
-  if (!Number.isInteger(offset) && int_offset !== 0) {
-    result = Math.max(result, roundWithOffset(absnum, int_offset));
+  function magnitudeOf(num) {
+    return Math.floor(Math.log10(Math.abs(num)));
   }
 
-  if (result >= 10) {
-    result = Math.round(result);
-  }
+  function roundWithOffset(num, offset) {
+    if (num === 0) return 0;
 
-  // docs/design.md "Results hold at most 12 significant digits".
-  result = Number(result.toPrecision(12));
+    const sign = num < 0 ? -1 : 1;
+    const absnum = Math.abs(num);
+    const step = stepForOffset(absnum, offset);
 
-  return sign * result;
-}
+    const raw = Math.round(absnum / step + EPSILON) * step;
+    // The order of magnitude floor: docs/design.md "A result never falls below
+    // the value's own order of magnitude".
+    const floor_oom = Math.pow(10, magnitudeOf(absnum));
+    let result = Math.max(raw, floor_oom);
 
-// A dataset of zeros has no max magnitude, so its values sit in the other band.
-function inTopBand(mag, max_mag, num_top) {
-  return max_mag !== null && (max_mag - mag) < num_top;
-}
-
-function roundValueSetAware(num, max_mag, offset_top, offset_other, num_top) {
-  const offset = inTopBand(magnitudeOf(num), max_mag, num_top) ? offset_top : offset_other;
-  return roundWithOffset(num, offset);
-}
-
-function stepForOffset(num, offset) {
-  const current_mag = magnitudeOf(num);
-  if (Number.isInteger(offset)) {
-    return Math.pow(10, current_mag + offset);
-  }
-  const f = Math.abs(offset - Math.trunc(offset));
-  return f * Math.pow(10, current_mag + Math.ceil(offset));
-}
-
-// A step, or the power of ten in an order of magnitude label, as the lens
-// preview shows it.
-function formatStep(step) {
-  if (!isFinite(step)) return "0";
-  if (step >= 1e9) return trimNum(step / 1e9) + "B";
-  if (step >= 1e6) return trimNum(step / 1e6) + "M";
-  if (step >= 1e3) return trimNum(step / 1e3) + "k";
-  return trimNum(step);
-}
-
-// Three significant digits hold the step of every stop in full, such as 250 or
-// 0.0025, and cut floating-point noise.
-function trimNum(n) {
-  return String(Number(n.toPrecision(3)));
-}
-
-function findMaxMagnitude(dataset) {
-  let max_mag = null;
-  for (const num of dataset.flat()) {
-    if (!Number.isFinite(num) || num === 0) continue;
-    const mag = magnitudeOf(num);
-    if (max_mag === null || mag > max_mag) {
-      max_mag = mag;
+    // The integer offset floor: docs/design.md "At a fractional offset above 1
+    // in size, the result is never smaller than the result at the integer
+    // offset nearer zero".
+    const int_offset = Math.trunc(offset);
+    if (!Number.isInteger(offset) && int_offset !== 0) {
+      result = Math.max(result, roundWithOffset(absnum, int_offset));
     }
+
+    if (result >= 10) {
+      result = Math.round(result);
+    }
+
+    // docs/design.md "Results hold at most 12 significant digits".
+    result = Number(result.toPrecision(12));
+
+    return sign * result;
   }
-  return max_mag;
-}
+
+  // A dataset of zeros has no max magnitude, so its values sit in the other band.
+  function inTopBand(mag, max_mag, num_top) {
+    return max_mag !== null && (max_mag - mag) < num_top;
+  }
+
+  function roundValueSetAware(num, max_mag, offset_top, offset_other, num_top) {
+    const offset = inTopBand(magnitudeOf(num), max_mag, num_top) ? offset_top : offset_other;
+    return roundWithOffset(num, offset);
+  }
+
+  function stepForOffset(num, offset) {
+    const current_mag = magnitudeOf(num);
+    if (Number.isInteger(offset)) {
+      return Math.pow(10, current_mag + offset);
+    }
+    const f = Math.abs(offset - Math.trunc(offset));
+    return f * Math.pow(10, current_mag + Math.ceil(offset));
+  }
+
+  // A step, or the power of ten in an order of magnitude label, as the lens
+  // preview shows it.
+  function formatStep(step) {
+    if (!isFinite(step)) return "0";
+    if (step >= 1e9) return trimNum(step / 1e9) + "B";
+    if (step >= 1e6) return trimNum(step / 1e6) + "M";
+    if (step >= 1e3) return trimNum(step / 1e3) + "k";
+    return trimNum(step);
+  }
+
+  // Three significant digits hold the step of every stop in full, such as 250 or
+  // 0.0025, and cut floating-point noise.
+  function trimNum(n) {
+    return String(Number(n.toPrecision(3)));
+  }
+
+  function findMaxMagnitude(dataset) {
+    let max_mag = null;
+    for (const num of dataset.flat()) {
+      if (!Number.isFinite(num) || num === 0) continue;
+      const mag = magnitudeOf(num);
+      if (max_mag === null || mag > max_mag) {
+        max_mag = mag;
+      }
+    }
+    return max_mag;
+  }
+
+  return {
+    magnitudeOf,
+    roundWithOffset,
+    inTopBand,
+    roundValueSetAware,
+    stepForOffset,
+    formatStep,
+    findMaxMagnitude,
+  };
+})();
 
 // ---- chrome-extension/core/reader.js ----
 
@@ -115,179 +129,204 @@ function findMaxMagnitude(dataset) {
  * docs/design.md "How the code is shared" lists where this file loads. Two
  * rules in docs/design.md state what it may hold: "The core and the
  * write-back read no source", under "The parts", and "The plugin library is
- * a built copy", under "How the code is shared". Every symbol is a top-level
- * name in whichever script holds this file, so the extension, the
- * Sheets library, and the plugin share one currency list and one toNumber.
+ * a built copy", under "How the code is shared". The extension, the Sheets
+ * library, and the plugin each hold this file, so they share one currency list
+ * and one toNumber.
  */
 
-// No other content script spells the signs out.
-const CURRENCIES = [
-  { name: 'Euro',                       signs: ['€'],             code: 'EUR' },
-  { name: 'United States dollar',       signs: ['$'],             code: 'USD' },
-  { name: 'Sterling',                   signs: ['£'],             code: 'GBP' },
-  { name: 'Japanese yen',               signs: ['¥'],             code: 'JPY' },
-  { name: 'Australian dollar',          signs: ['$'],             code: 'AUD' },
-  { name: 'Eastern Caribbean dollar',   signs: ['EC$'],           code: 'XCD' },
-  { name: 'West African CFA franc',     signs: ['Fr', 'F.CFA'],   code: 'XOF' },
-  { name: 'New Zealand dollar',         signs: ['$'],             code: 'NZD' },
-  { name: 'Norwegian krone',            signs: ['kr'],            code: 'NOK' },
-  { name: 'Central African CFA franc',  signs: ['Fr', 'F.CFA'],   code: 'XAF' },
-  { name: 'South African rand',         signs: ['R'],             code: 'ZAR' },
-  { name: 'CFP franc',                  signs: ['₣', 'F', 'Fr'],  code: 'XPF' },
-  { name: 'Chilean peso',               signs: ['$'],             code: 'CLP' },
-  { name: 'Danish krone',               signs: ['kr'],            code: 'DKK' },
-  { name: 'Indian rupee',               signs: ['₹'],             code: 'INR' },
-  { name: 'Russian ruble',              signs: ['₽'],             code: 'RUB' },
-  { name: 'Turkish lira',               signs: ['₺'],             code: 'TRY' },
-  { name: 'Swiss franc',                signs: ['Fr'],            code: 'CHF' },
-  { name: 'Brunei dollar',              signs: ['B$'],            code: 'BND' },
-  { name: 'Singapore dollar',           signs: ['$', 'S$'],       code: 'SGD' },
-  { name: 'Caribbean guilder',          signs: ['Cg', 'XCG'],     code: 'XCG' },
-  { name: 'Saint Helena pound',         signs: ['£'],             code: 'SHP' },
-  { name: 'Falkland Islands pound',     signs: ['£'],             code: 'FKP' },
-  { name: 'Canadian dollar',            signs: [],                code: 'CAD' },
-  { name: 'Chinese yuan',               signs: ['¥'],             code: 'CNY' },
-  { name: 'Hong Kong dollar',           signs: [],                code: 'HKD' },
-  { name: 'Mexican peso',               signs: [],                code: 'MXN' },
-  { name: 'Brazilian real',             signs: [],                code: 'BRL' },
-  { name: 'South Korean won',           signs: [],                code: 'KRW' },
-];
+const DR_READER = (() => {
+  'use strict';
 
-const CURRENCY_CODES = Array.from(new Set(CURRENCIES.map((c) => c.code)));
-// Signs sort longest first: an alternation takes the first branch that
-// matches, so "F.CFA" must be offered before "F".
-const CURRENCY_SIGNS = Array.from(new Set(CURRENCIES.flatMap((c) => c.signs)))
-  .sort((a, b) => b.length - a.length);
-// A text as a regex source that matches the text itself.
-function escapeRegexSource(text) {
-  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}
+  // No other content script spells the signs out.
+  const CURRENCIES = [
+    { name: 'Euro',                       signs: ['€'],             code: 'EUR' },
+    { name: 'United States dollar',       signs: ['$'],             code: 'USD' },
+    { name: 'Sterling',                   signs: ['£'],             code: 'GBP' },
+    { name: 'Japanese yen',               signs: ['¥'],             code: 'JPY' },
+    { name: 'Australian dollar',          signs: ['$'],             code: 'AUD' },
+    { name: 'Eastern Caribbean dollar',   signs: ['EC$'],           code: 'XCD' },
+    { name: 'West African CFA franc',     signs: ['Fr', 'F.CFA'],   code: 'XOF' },
+    { name: 'New Zealand dollar',         signs: ['$'],             code: 'NZD' },
+    { name: 'Norwegian krone',            signs: ['kr'],            code: 'NOK' },
+    { name: 'Central African CFA franc',  signs: ['Fr', 'F.CFA'],   code: 'XAF' },
+    { name: 'South African rand',         signs: ['R'],             code: 'ZAR' },
+    { name: 'CFP franc',                  signs: ['₣', 'F', 'Fr'],  code: 'XPF' },
+    { name: 'Chilean peso',               signs: ['$'],             code: 'CLP' },
+    { name: 'Danish krone',               signs: ['kr'],            code: 'DKK' },
+    { name: 'Indian rupee',               signs: ['₹'],             code: 'INR' },
+    { name: 'Russian ruble',              signs: ['₽'],             code: 'RUB' },
+    { name: 'Turkish lira',               signs: ['₺'],             code: 'TRY' },
+    { name: 'Swiss franc',                signs: ['Fr'],            code: 'CHF' },
+    { name: 'Brunei dollar',              signs: ['B$'],            code: 'BND' },
+    { name: 'Singapore dollar',           signs: ['$', 'S$'],       code: 'SGD' },
+    { name: 'Caribbean guilder',          signs: ['Cg', 'XCG'],     code: 'XCG' },
+    { name: 'Saint Helena pound',         signs: ['£'],             code: 'SHP' },
+    { name: 'Falkland Islands pound',     signs: ['£'],             code: 'FKP' },
+    { name: 'Canadian dollar',            signs: [],                code: 'CAD' },
+    { name: 'Chinese yuan',               signs: ['¥'],             code: 'CNY' },
+    { name: 'Hong Kong dollar',           signs: [],                code: 'HKD' },
+    { name: 'Mexican peso',               signs: [],                code: 'MXN' },
+    { name: 'Brazilian real',             signs: [],                code: 'BRL' },
+    { name: 'South Korean won',           signs: [],                code: 'KRW' },
+  ];
 
-const CURRENCY_SIGN_ALTERNATION = CURRENCY_SIGNS
-  .map((sign) => {
-    const escaped = escapeRegexSource(sign);
-    const before = /^[A-Za-z]/.test(sign) ? '(?<![A-Za-z])' : '';
-    const after = /[A-Za-z]$/.test(sign) ? '(?![A-Za-z])' : '';
-    return before + escaped + after;
-  })
-  .join('|');
-
-// A bracket is not a format mark: it is the number's minus sign, and adding
-// it here would strip it before PARENS_REGEX below could read it.
-const FORMAT_MARK_ALTERNATION = '(?:' + CURRENCY_SIGN_ALTERNATION + '|[\\s%])';
-// Everything dropped from a text before it reads as a number: the format
-// marks, except whitespace between two digits. That whitespace is a group
-// mark ("1 234 567"), not a format mark, so it stays, as a comma does, for
-// the number shape test below to test where it stands.
-const CLEAN_REGEX = new RegExp('(?!(?<=\\d\\s*)\\s(?=\\s*\\d))' + FORMAT_MARK_ALTERNATION, 'g');
-const PARENS_REGEX = /^\((.+)\)$/;
-// A text from its first digit to its last. A format mark stripped from inside
-// it would join two parts that were written apart ("1 E5", "1$5").
-const FIRST_TO_LAST_DIGIT_REGEX = /\d.*\d/s;
-// A number written with a base prefix ("0x1E5", "0o17", "0b101"): each
-// form's prefix letter and its digits. The conversion below reads the
-// prefix, and the digits after it are not decimal digits, so toNumber reads
-// no number there. The identifier reader (identifiers.js) lists the same
-// pattern as an identifier shape.
-const BASE_PREFIX_FORMS = [['[xX]', '[0-9a-fA-F]+'], ['[oO]', '[0-7]+'], ['[bB]', '[01]+']];
-const BASE_PREFIX_NUMBER_PATTERN = '0(?:' + BASE_PREFIX_FORMS.map(([letter, digits]) => letter + digits).join('|') + ')';
-const BASE_PREFIX_NUMBER_REGEX = new RegExp('^' + BASE_PREFIX_NUMBER_PATTERN + '$');
-// The characters toNumber reads as a minus sign, each normalized to an ASCII
-// "-" before the conversion.
-const DASH_CLASS = '[‐-―−﹘﹣－]';
-const DASH_REGEX = new RegExp(DASH_CLASS, 'g');
-
-// Frozen, so no caller can change the marks another caller reads.
-const US_NUMBER_FORMAT = Object.freeze({ group: ',', decimal: '.' });
-
-function numberFormat() {
-  return US_NUMBER_FORMAT;
-}
-
-// The text without the number format's group marks.
-function withoutGroupMarks(text, marks = numberFormat()) {
-  return text.split(marks.group).join('');
-}
-
-// Whitespace standing as a group mark between two digit groups ("1 234 567").
-// The class covers the narrow no-break space (U+202F) and the no-break space
-// (U+00A0) pages use for that grouping, alongside the plain space. A line
-// break is no group mark: the browser shows the digits on two lines, which
-// read as two numbers ("125" above "126").
-const GROUP_SPACE_CLASS = '[^\\S\\r\\n]';
-const GROUP_SPACE_PATTERN = GROUP_SPACE_CLASS + '+';
-
-/**
- * The group shape for one group mark: a first group of one to three digits,
- * then groups of exactly three, each after the mark. This is the one copy of
- * the shape. The number shape test reads it with the number format's group
- * mark and with whitespace; the pattern that finds a number inside text
- * (numbers-in-text.js) and the identifier shape for digit groups split by
- * whitespace (identifiers.js) read it with whitespace.
- */
-function groupShapePattern(markPattern) {
-  return '\\d{1,3}(?:' + markPattern + '\\d{3})+';
-}
-
-// The group shape test for each group mark, built once: toNumber runs on
-// every cell of every pass. The cache holds one entry for the number
-// format's group mark and one for whitespace, never page content.
-const GROUP_SHAPE_CACHE = new Map();
-// Line breaks included, unlike GROUP_SPACE_CLASS. A line break between digits
-// must fail the shape test here, because toNumber strips all whitespace after
-// the test and would join "125\n126" into 125126.
-const WHITESPACE_REGEX = /\s/;
-
-/**
- * The number shape test. A group mark, the number format's mark or
- * whitespace, may appear only in the group shape and only before the decimal
- * mark, and a run holds one kind of group mark. A run with no group mark
- * passes, and toNumber converts it, so ".300", "5." and "1.2E+05" read as
- * numbers and a run with a second dot gives no number. `run` is a text with
- * its format marks stripped, its dashes normalized, and its brackets turned
- * into a minus sign.
- */
-function isNumberShape(run, marks) {
-  const at = run.indexOf(marks.decimal);
-  const whole = at === -1 ? run : run.slice(0, at);
-  const fraction = at === -1 ? '' : run.slice(at + marks.decimal.length);
-  if (fraction.includes(marks.group) || WHITESPACE_REGEX.test(fraction)) return false;
-  const hasGroupMark = whole.includes(marks.group);
-  const hasWhitespace = WHITESPACE_REGEX.test(whole);
-  if (!hasGroupMark && !hasWhitespace) return true;
-  if (hasGroupMark && hasWhitespace) return false;
-  const mark = hasGroupMark ? escapeRegexSource(marks.group) : GROUP_SPACE_PATTERN;
-  if (!GROUP_SHAPE_CACHE.has(mark)) {
-    GROUP_SHAPE_CACHE.set(mark, new RegExp('^[+-]?' + groupShapePattern(mark) + '$'));
+  const CURRENCY_CODES = Array.from(new Set(CURRENCIES.map((c) => c.code)));
+  // Signs sort longest first: an alternation takes the first branch that
+  // matches, so "F.CFA" must be offered before "F".
+  const CURRENCY_SIGNS = Array.from(new Set(CURRENCIES.flatMap((c) => c.signs)))
+    .sort((a, b) => b.length - a.length);
+  // A text as a regex source that matches the text itself.
+  function escapeRegexSource(text) {
+    return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   }
-  return GROUP_SHAPE_CACHE.get(mark).test(whole);
-}
 
-function toNumber(value) {
-  if (typeof value === "number") {
-    return isFinite(value) ? value : null;
+  const CURRENCY_SIGN_ALTERNATION = CURRENCY_SIGNS
+    .map((sign) => {
+      const escaped = escapeRegexSource(sign);
+      const before = /^[A-Za-z]/.test(sign) ? '(?<![A-Za-z])' : '';
+      const after = /[A-Za-z]$/.test(sign) ? '(?![A-Za-z])' : '';
+      return before + escaped + after;
+    })
+    .join('|');
+
+  // A bracket is not a format mark: it is the number's minus sign, and adding
+  // it here would strip it before PARENS_REGEX below could read it.
+  const FORMAT_MARK_ALTERNATION = '(?:' + CURRENCY_SIGN_ALTERNATION + '|[\\s%])';
+  // Everything dropped from a text before it reads as a number: the format
+  // marks, except whitespace between two digits. That whitespace is a group
+  // mark ("1 234 567"), not a format mark, so it stays, as a comma does, for
+  // the number shape test below to test where it stands.
+  const CLEAN_REGEX = new RegExp('(?!(?<=\\d\\s*)\\s(?=\\s*\\d))' + FORMAT_MARK_ALTERNATION, 'g');
+  const PARENS_REGEX = /^\((.+)\)$/;
+  // A text from its first digit to its last. A format mark stripped from inside
+  // it would join two parts that were written apart ("1 E5", "1$5").
+  const FIRST_TO_LAST_DIGIT_REGEX = /\d.*\d/s;
+  // A number written with a base prefix ("0x1E5", "0o17", "0b101"): each
+  // form's prefix letter and its digits. The conversion below reads the
+  // prefix, and the digits after it are not decimal digits, so toNumber reads
+  // no number there. The identifier reader (identifiers.js) lists the same
+  // pattern as an identifier shape.
+  const BASE_PREFIX_FORMS = [['[xX]', '[0-9a-fA-F]+'], ['[oO]', '[0-7]+'], ['[bB]', '[01]+']];
+  const BASE_PREFIX_NUMBER_PATTERN = '0(?:' + BASE_PREFIX_FORMS.map(([letter, digits]) => letter + digits).join('|') + ')';
+  const BASE_PREFIX_NUMBER_REGEX = new RegExp('^' + BASE_PREFIX_NUMBER_PATTERN + '$');
+  // The characters toNumber reads as a minus sign, each normalized to an ASCII
+  // "-" before the conversion.
+  const DASH_CLASS = '[‐-―−﹘﹣－]';
+  const DASH_REGEX = new RegExp(DASH_CLASS, 'g');
+
+  // Frozen, so no caller can change the marks another caller reads.
+  const US_NUMBER_FORMAT = Object.freeze({ group: ',', decimal: '.' });
+
+  function numberFormat() {
+    return US_NUMBER_FORMAT;
   }
-  if (typeof value === "string") {
-    const marks = numberFormat();
-    const dashed = value.replace(DASH_REGEX, "-");
-    const stripped = dashed.replace(CLEAN_REGEX, "");
-    // Asked only of a text that lost a format mark, so a text with none is
-    // scanned once.
-    if (stripped.length !== dashed.length) {
-      const digits = FIRST_TO_LAST_DIGIT_REGEX.exec(value);
-      if (digits && digits[0].search(CLEAN_REGEX) !== -1) return null;
+
+  // The text without the number format's group marks.
+  function withoutGroupMarks(text, marks = numberFormat()) {
+    return text.split(marks.group).join('');
+  }
+
+  // Whitespace standing as a group mark between two digit groups ("1 234 567").
+  // The class covers the narrow no-break space (U+202F) and the no-break space
+  // (U+00A0) pages use for that grouping, alongside the plain space. A line
+  // break is no group mark: the browser shows the digits on two lines, which
+  // read as two numbers ("125" above "126").
+  const GROUP_SPACE_CLASS = '[^\\S\\r\\n]';
+  const GROUP_SPACE_PATTERN = GROUP_SPACE_CLASS + '+';
+
+  /**
+   * The group shape for one group mark: a first group of one to three digits,
+   * then groups of exactly three, each after the mark. This is the one copy of
+   * the shape. The number shape test reads it with the number format's group
+   * mark and with whitespace; the pattern that finds a number inside text
+   * (numbers-in-text.js) and the identifier shape for digit groups split by
+   * whitespace (identifiers.js) read it with whitespace.
+   */
+  function groupShapePattern(markPattern) {
+    return '\\d{1,3}(?:' + markPattern + '\\d{3})+';
+  }
+
+  // The group shape test for each group mark, built once: toNumber runs on
+  // every cell of every pass. The cache holds one entry for the number
+  // format's group mark and one for whitespace, never page content.
+  const GROUP_SHAPE_CACHE = new Map();
+  // Line breaks included, unlike GROUP_SPACE_CLASS. A line break between digits
+  // must fail the shape test here, because toNumber strips all whitespace after
+  // the test and would join "125\n126" into 125126.
+  const WHITESPACE_REGEX = /\s/;
+
+  /**
+   * The number shape test. A group mark, the number format's mark or
+   * whitespace, may appear only in the group shape and only before the decimal
+   * mark, and a run holds one kind of group mark. A run with no group mark
+   * passes, and toNumber converts it, so ".300", "5." and "1.2E+05" read as
+   * numbers and a run with a second dot gives no number. `run` is a text with
+   * its format marks stripped, its dashes normalized, and its brackets turned
+   * into a minus sign.
+   */
+  function isNumberShape(run, marks) {
+    const at = run.indexOf(marks.decimal);
+    const whole = at === -1 ? run : run.slice(0, at);
+    const fraction = at === -1 ? '' : run.slice(at + marks.decimal.length);
+    if (fraction.includes(marks.group) || WHITESPACE_REGEX.test(fraction)) return false;
+    const hasGroupMark = whole.includes(marks.group);
+    const hasWhitespace = WHITESPACE_REGEX.test(whole);
+    if (!hasGroupMark && !hasWhitespace) return true;
+    if (hasGroupMark && hasWhitespace) return false;
+    const mark = hasGroupMark ? escapeRegexSource(marks.group) : GROUP_SPACE_PATTERN;
+    if (!GROUP_SHAPE_CACHE.has(mark)) {
+      GROUP_SHAPE_CACHE.set(mark, new RegExp('^[+-]?' + groupShapePattern(mark) + '$'));
     }
-    const cleaned = stripped.replace(PARENS_REGEX, "-$1");
-    if (cleaned === "") return null;
-    if (!isNumberShape(cleaned, marks)) return null;
-    const ungrouped = withoutGroupMarks(cleaned, marks).replace(/\s+/g, "");
-    const plain = ungrouped.split(marks.decimal).join(".");
-    if (BASE_PREFIX_NUMBER_REGEX.test(plain)) return null;
-    const parsed = Number(plain);
-    return isFinite(parsed) ? parsed : null;
+    return GROUP_SHAPE_CACHE.get(mark).test(whole);
   }
-  return null;
-}
+
+  function toNumber(value) {
+    if (typeof value === "number") {
+      return isFinite(value) ? value : null;
+    }
+    if (typeof value === "string") {
+      const marks = numberFormat();
+      const dashed = value.replace(DASH_REGEX, "-");
+      const stripped = dashed.replace(CLEAN_REGEX, "");
+      // Asked only of a text that lost a format mark, so a text with none is
+      // scanned once.
+      if (stripped.length !== dashed.length) {
+        const digits = FIRST_TO_LAST_DIGIT_REGEX.exec(value);
+        if (digits && digits[0].search(CLEAN_REGEX) !== -1) return null;
+      }
+      const cleaned = stripped.replace(PARENS_REGEX, "-$1");
+      if (cleaned === "") return null;
+      if (!isNumberShape(cleaned, marks)) return null;
+      const ungrouped = withoutGroupMarks(cleaned, marks).replace(/\s+/g, "");
+      const plain = ungrouped.split(marks.decimal).join(".");
+      if (BASE_PREFIX_NUMBER_REGEX.test(plain)) return null;
+      const parsed = Number(plain);
+      return isFinite(parsed) ? parsed : null;
+    }
+    return null;
+  }
+
+  return {
+    CURRENCY_CODES,
+    CURRENCY_SIGNS,
+    CURRENCY_SIGN_ALTERNATION,
+    FORMAT_MARK_ALTERNATION,
+    BASE_PREFIX_FORMS,
+    BASE_PREFIX_NUMBER_PATTERN,
+    DASH_CLASS,
+    GROUP_SPACE_CLASS,
+    GROUP_SPACE_PATTERN,
+    escapeRegexSource,
+    numberFormat,
+    withoutGroupMarks,
+    groupShapePattern,
+    toNumber,
+
+    // Only the tests read these names.
+    CURRENCIES,
+    isNumberShape,
+  };
+})();
 
 // ---- chrome-extension/core/settings.js ----
 
@@ -298,81 +337,96 @@ function toNumber(value) {
  * expression. Reads no source.
  */
 
-// The largest offset a user may set, either way.
-const OFFSET_LIMIT = 20;
+const DR_SETTINGS = (() => {
+  'use strict';
 
-function lettersToColIndex(letters) {
-  const up = letters.toUpperCase();
-  let n = 0;
-  for (let i = 0; i < up.length; i++) {
-    const code = up.charCodeAt(i);
-    if (code < 65 || code > 90) return null;
-    n = n * 26 + (code - 64);
+  // The largest offset a user may set, either way.
+  const OFFSET_LIMIT = 20;
+
+  function lettersToColIndex(letters) {
+    const up = letters.toUpperCase();
+    let n = 0;
+    for (let i = 0; i < up.length; i++) {
+      const code = up.charCodeAt(i);
+      if (code < 65 || code > 90) return null;
+      n = n * 26 + (code - 64);
+    }
+    return n - 1;
   }
-  return n - 1;
-}
 
-function parseRangeEndpoint(token) {
-  const m = token.trim().match(/^([A-Za-z]+)?(\d+)?$/);
-  if (!m || (!m[1] && !m[2])) return null;
-  const col = m[1] ? lettersToColIndex(m[1]) : null;
-  const row = m[2] ? parseInt(m[2], 10) - 1 : null;
-  if (m[2] && (row < 0 || !isFinite(row))) return null;
-  return { col, row };
-}
+  function parseRangeEndpoint(token) {
+    const m = token.trim().match(/^([A-Za-z]+)?(\d+)?$/);
+    if (!m || (!m[1] && !m[2])) return null;
+    const col = m[1] ? lettersToColIndex(m[1]) : null;
+    const row = m[2] ? parseInt(m[2], 10) - 1 : null;
+    if (m[2] && (row < 0 || !isFinite(row))) return null;
+    return { col, row };
+  }
 
-function parseRangeToken(token) {
-  const parts = token.split(':');
-  if (parts.length > 2) return null;
-  const left = parseRangeEndpoint(parts[0]);
-  const right = parseRangeEndpoint(parts[parts.length - 1]);
-  if (!left || !right) return null;
-  // An endpoint with no column or no row leaves that side open: the left side
-  // from the first column or row, the right side to the last.
-  const leftCol = left.col ?? 0;
-  const rightCol = right.col ?? Infinity;
-  const leftRow = left.row ?? 0;
-  const rightRow = right.row ?? Infinity;
+  function parseRangeToken(token) {
+    const parts = token.split(':');
+    if (parts.length > 2) return null;
+    const left = parseRangeEndpoint(parts[0]);
+    const right = parseRangeEndpoint(parts[parts.length - 1]);
+    if (!left || !right) return null;
+    // An endpoint with no column or no row leaves that side open: the left side
+    // from the first column or row, the right side to the last.
+    const leftCol = left.col ?? 0;
+    const rightCol = right.col ?? Infinity;
+    const leftRow = left.row ?? 0;
+    const rightRow = right.row ?? Infinity;
+    return {
+      colMin: Math.min(leftCol, rightCol),
+      colMax: Math.max(leftCol, rightCol),
+      rowMin: Math.min(leftRow, rightRow),
+      rowMax: Math.max(leftRow, rightRow)
+    };
+  }
+
+  function parseRangeExpr(expr) {
+    // No ranges stands for the whole table, as a blank range expression does.
+    if (typeof expr !== 'string') return { ranges: null };
+    const stripped = expr.trim().replace(/^\{/, '').replace(/\}$/, '');
+    const tokens = stripped.split(/[,;]/).map(t => t.trim()).filter(Boolean);
+    if (tokens.length === 0) return { ranges: null };
+    const ranges = [];
+    for (const token of tokens) {
+      const range = parseRangeToken(token);
+      if (!range) return { error: `Invalid range: "${token}"` };
+      ranges.push(range);
+    }
+    return { ranges };
+  }
+
+  function isInRanges(rowIndex, columnIndex, ranges) {
+    if (!ranges) return true;
+    return ranges.some((range) =>
+      rowIndex >= range.rowMin && rowIndex <= range.rowMax &&
+      columnIndex >= range.colMin && columnIndex <= range.colMax);
+  }
+
+  function resolveOffset(value, fallback) {
+    const num = typeof value === 'number' ? value : parseFloat(value);
+    return Math.abs(num) <= OFFSET_LIMIT ? num : fallback;
+  }
+
+  function resolveNumTop(value, fallback) {
+    const num = typeof value === 'number' ? value : parseInt(value, 10);
+    if (!isFinite(num) || num < 1) return fallback;
+    return Math.floor(num);
+  }
+
   return {
-    colMin: Math.min(leftCol, rightCol),
-    colMax: Math.max(leftCol, rightCol),
-    rowMin: Math.min(leftRow, rightRow),
-    rowMax: Math.max(leftRow, rightRow)
+    OFFSET_LIMIT,
+    parseRangeExpr,
+    isInRanges,
+    resolveOffset,
+    resolveNumTop,
+
+    // Only the tests read this name.
+    lettersToColIndex,
   };
-}
-
-function parseRangeExpr(expr) {
-  // No ranges stands for the whole table, as a blank range expression does.
-  if (typeof expr !== 'string') return { ranges: null };
-  const stripped = expr.trim().replace(/^\{/, '').replace(/\}$/, '');
-  const tokens = stripped.split(/[,;]/).map(t => t.trim()).filter(Boolean);
-  if (tokens.length === 0) return { ranges: null };
-  const ranges = [];
-  for (const token of tokens) {
-    const range = parseRangeToken(token);
-    if (!range) return { error: `Invalid range: "${token}"` };
-    ranges.push(range);
-  }
-  return { ranges };
-}
-
-function isInRanges(rowIndex, columnIndex, ranges) {
-  if (!ranges) return true;
-  return ranges.some((range) =>
-    rowIndex >= range.rowMin && rowIndex <= range.rowMax &&
-    columnIndex >= range.colMin && columnIndex <= range.colMax);
-}
-
-function resolveOffset(value, fallback) {
-  const num = typeof value === 'number' ? value : parseFloat(value);
-  return Math.abs(num) <= OFFSET_LIMIT ? num : fallback;
-}
-
-function resolveNumTop(value, fallback) {
-  const num = typeof value === 'number' ? value : parseInt(value, 10);
-  if (!isFinite(num) || num < 1) return fallback;
-  return Math.floor(num);
-}
+})();
 
 // ---- chrome-extension/core/numbers-in-text.js ----
 
@@ -411,8 +465,9 @@ const SIGN_LOOKBACK_CHARS = 24;
 // not match, so a spaced run is the whole chain or nothing. A dot or comma
 // part may follow the last group ("1 234 567.50"). A comma part makes the run
 // read as no number ("12 345,67"), so no group of it rounds on its own.
-const SPACED_DIGIT_RUN_PATTERN = '(?<!\\d' + GROUP_SPACE_PATTERN + ')' + groupShapePattern(GROUP_SPACE_PATTERN) +
-  '(?!' + GROUP_SPACE_CLASS + '*\\d)(?:[.,]\\d+)?';
+const SPACED_DIGIT_RUN_PATTERN = '(?<!\\d' + DR_READER.GROUP_SPACE_PATTERN + ')' +
+  DR_READER.groupShapePattern(DR_READER.GROUP_SPACE_PATTERN) +
+  '(?!' + DR_READER.GROUP_SPACE_CLASS + '*\\d)(?:[.,]\\d+)?';
 // The one copy of a number's digit run: every number pattern in this file is
 // built from it, and the identifier reader (identifiers.js) reads the
 // pattern that finds a number inside text.
@@ -457,14 +512,14 @@ const NUMBER_IN_TEXT_REGEX_GLOBAL = new RegExp(NUMBER_IN_TEXT_PATTERN, 'g');
 // The magnitude suffixes that may follow a number. This is the one copy of
 // that list: the docs point here instead of restating it.
 const MAGNITUDE_SUFFIXES = ['bn', 'tn', 'k', 'm', 'b', 't'];
-const CURRENCY_CODE_ALTERNATION = CURRENCY_CODES.join('|');
+const CURRENCY_CODE_ALTERNATION = DR_READER.CURRENCY_CODES.join('|');
 const CURRENCY_CODE_TOKEN = '(?<![A-Za-z])(?:' + CURRENCY_CODE_ALTERNATION + ')(?![A-Za-z])';
 // A regex source of literal letters, with each letter matching either case.
 function anyCaseSource(source) {
   return source.replace(/[A-Za-z]/g, (ch) => '[' + ch.toLowerCase() + ch.toUpperCase() + ']');
 }
 const MAGNITUDE_SUFFIX_ALTERNATION = MAGNITUDE_SUFFIXES.map(anyCaseSource).join('|');
-const CURRENCY_SIGN_GROUP = '(?:' + CURRENCY_SIGN_ALTERNATION + ')';
+const CURRENCY_SIGN_GROUP = '(?:' + DR_READER.CURRENCY_SIGN_ALTERNATION + ')';
 // matchUnitNumber adds the two rules a regular expression states badly: a
 // currency code on one side only, and a currency code or a magnitude suffix
 // present.
@@ -492,7 +547,7 @@ function matchUnitNumber(text) {
   const { pre, codeBefore, num: numStr, suffix, codeAfter } = m.groups;
   if (codeBefore && codeAfter) return null;
   if (!codeBefore && !codeAfter && !suffix) return null;
-  const num = toNumber(numStr);
+  const num = DR_READER.toNumber(numStr);
   if (num === null) return null;
   const lead = text.length - text.trimStart().length;
   return { numStr, num, index: lead + (pre || '').length };
@@ -536,13 +591,13 @@ function overlapsMaskedRange(maskedRanges, matchStart, matchEnd) {
 // number, starts a match at every opening bracket in that text: a cell of
 // thousands of brackets then takes time that grows with the square of its
 // length.
-const BRACKET_OPEN_RE = new RegExp('(?<=(\\(' + FORMAT_MARK_ALTERNATION + '*))', 'y');
-const BRACKET_CLOSE_RE = new RegExp('^' + FORMAT_MARK_ALTERNATION + '*\\)');
+const BRACKET_OPEN_RE = new RegExp('(?<=(\\(' + DR_READER.FORMAT_MARK_ALTERNATION + '*))', 'y');
+const BRACKET_CLOSE_RE = new RegExp('^' + DR_READER.FORMAT_MARK_ALTERNATION + '*\\)');
 // A digit after the closing bracket, with at most one whitespace character
 // or hyphen between, marks a phone number rather than an amount
 // ("(416) 555-1234"), so the bracket pair is not a minus sign.
 const DIGIT_AFTER_BRACKET_RE = /^[\s-]?\d/;
-const FORMAT_MARKS_ONLY_RE = new RegExp('^' + FORMAT_MARK_ALTERNATION + '*$');
+const FORMAT_MARKS_ONLY_RE = new RegExp('^' + DR_READER.FORMAT_MARK_ALTERNATION + '*$');
 
 /**
  * The span of the bracket pair standing as the minus sign of the number at
@@ -576,7 +631,7 @@ function isBracketedNegative(text, index, numStr) {
 function extractNumbersInText(text) {
   const matches = [];
   for (const m of text.matchAll(NUMBER_IN_TEXT_REGEX_GLOBAL)) {
-    const num = toNumber(m[0]);
+    const num = DR_READER.toNumber(m[0]);
     if (num !== null) {
       const signed = isBracketedNegative(text, m.index, m[0]) ? -num : num;
       matches.push({ numStr: m[0], num: signed, index: m.index });
@@ -615,13 +670,13 @@ function matchBracketedNumber(text) {
 // reader (identifiers.js) reads the same two runs to test whether an
 // identifier fills its cell, and the redaction function (redact.js) reads the
 // two sign lists for the marks around a range word.
-const LEAD_SIGN_ALTERNATION = '[+\\-(]|' + DASH_CLASS;
+const LEAD_SIGN_ALTERNATION = '[+\\-(]|' + DR_READER.DASH_CLASS;
 const TRAIL_SIGN_ALTERNATION = '\\)';
-const PURE_LEAD_PATTERN = '(?:' + FORMAT_MARK_ALTERNATION + '|' + LEAD_SIGN_ALTERNATION + ')*';
+const PURE_LEAD_PATTERN = '(?:' + DR_READER.FORMAT_MARK_ALTERNATION + '|' + LEAD_SIGN_ALTERNATION + ')*';
 // The run with no period is the one a sign touches a number through: with the
 // period, the sign of the next amount would touch a number that ends a
 // sentence ("Rate 1.25. $5 fee").
-const PURE_TRAIL_MARKS_PATTERN = '(?:' + FORMAT_MARK_ALTERNATION + '|' + TRAIL_SIGN_ALTERNATION + ')*';
+const PURE_TRAIL_MARKS_PATTERN = '(?:' + DR_READER.FORMAT_MARK_ALTERNATION + '|' + TRAIL_SIGN_ALTERNATION + ')*';
 const PURE_TRAIL_PATTERN = PURE_TRAIL_MARKS_PATTERN + '(?:\\.' + PURE_TRAIL_MARKS_PATTERN + ')?';
 const PURE_LEAD_RE = new RegExp('^' + PURE_LEAD_PATTERN);
 const PURE_TRAIL_RE = new RegExp(PURE_TRAIL_PATTERN + '$');
@@ -654,7 +709,7 @@ function pureNumberSpan(text) {
 // before a number counts alone ("$ 18"). A currency sign, currency code, or
 // percent sign elsewhere in the cell belongs to no number, so "Revenue (USD)
 // 12,345" holds none.
-const CURRENCY_TOKEN = '(?:' + CURRENCY_SIGN_ALTERNATION + '|' + CURRENCY_CODE_TOKEN + ')';
+const CURRENCY_TOKEN = '(?:' + DR_READER.CURRENCY_SIGN_ALTERNATION + '|' + CURRENCY_CODE_TOKEN + ')';
 const MAGNITUDE_SUFFIX_TOKEN = ' ?(?:' + MAGNITUDE_SUFFIX_ALTERNATION + ')';
 const MAGNITUDE_SUFFIX_AFTER_DIGITS = '(?:' + MAGNITUDE_SUFFIX_TOKEN + ')?';
 const MARKED_NUMBER = PURE_LEAD_PATTERN + DIGIT_RUN_PATTERN + MAGNITUDE_SUFFIX_AFTER_DIGITS + PURE_TRAIL_MARKS_PATTERN;
@@ -664,7 +719,7 @@ const MARKED_NUMBER = PURE_LEAD_PATTERN + DIGIT_RUN_PATTERN + MAGNITUDE_SUFFIX_A
 // the regular expression engine tests every split of the run on a failed
 // match, in time that grows with the cube of the run's length.
 const RANGE_WORD = 'to';
-const RANGE_JOIN = '(?:-|' + DASH_CLASS + '|\\s' + RANGE_WORD + '(?=\\s))';
+const RANGE_JOIN = '(?:-|' + DR_READER.DASH_CLASS + '|\\s' + RANGE_WORD + '(?=\\s))';
 // The sign before the digits: in the number's own leading run, or before the
 // range's far end, or after it (that end's trailing run then holds the sign).
 // A percent sign before the digits must sit on the near end of a range, so
@@ -1174,56 +1229,65 @@ function getMonthDayMaskedRanges(text, dateTimeSpans) {
  * The write-back: turning a rounded value back into text. Reads no source.
  */
 
-/**
- * Each formatter is built once: a toLocaleString call with options builds a
- * new formatter on every call, which took most of a pass's time.
- * useGrouping stays explicit so the grouping does not depend on the
- * JavaScript engine's default. Intl writes every digit of a large value,
- * where String() switches to exponent form from 1e21 up.
- * maximumFractionDigits is 10 because Intl's default of 3 decimals would
- * drop results finer than 3 decimals, such as 0.0004321 rounding to 0.00045.
- */
-const NUMBER_FORMAT_OPTIONS = {
-  maximumFractionDigits: 10,
-  useGrouping: true,
-};
+const DR_WRITE_BACK = (() => {
+  'use strict';
 
-const GROUPED_NUMBER_FORMAT = new Intl.NumberFormat('en-US', NUMBER_FORMAT_OPTIONS);
+  /**
+   * Each formatter is built once: a toLocaleString call with options builds a
+   * new formatter on every call, which took most of a pass's time.
+   * useGrouping stays explicit so the grouping does not depend on the
+   * JavaScript engine's default. Intl writes every digit of a large value,
+   * where String() switches to exponent form from 1e21 up.
+   * maximumFractionDigits is 10 because Intl's default of 3 decimals would
+   * drop results finer than 3 decimals, such as 0.0004321 rounding to 0.00045.
+   */
+  const NUMBER_FORMAT_OPTIONS = {
+    maximumFractionDigits: 10,
+    useGrouping: true,
+  };
 
-// Currency padding (docs/vocabulary.md).
-const PADDED_NUMBER_FORMAT = new Intl.NumberFormat('en-US', {
-  minimumFractionDigits: 2,
-  ...NUMBER_FORMAT_OPTIONS,
-});
+  const GROUPED_NUMBER_FORMAT = new Intl.NumberFormat('en-US', NUMBER_FORMAT_OPTIONS);
 
-/**
- * The result replaces a number's digits in place, for every cell.
- *
- * The characters around the number stay where the source put them, so a minus
- * sign is written only when originalNumStr itself starts with one. A negative
- * whose number holds no minus sign carries its sign outside the patched
- * characters: in the brackets around it (see isBracketedNegative), or in a
- * pure cell's own leading sign (see pureNumberSpan). A minus written here
- * would double that sign ("(-1,200)").
- */
-function formatNumber(rounded, originalNumStr, takesPadding = false) {
-  // The rounding returns a plain 0 for "-0", so the sign comes from the text.
-  const signed = originalNumStr.startsWith('-') ? -Math.abs(rounded) : Math.abs(rounded);
-  const format = takesPadding && !Number.isInteger(signed) ? PADDED_NUMBER_FORMAT : GROUPED_NUMBER_FORMAT;
-  return withNumberMarks(format.format(signed));
-}
+  // Currency padding (docs/vocabulary.md).
+  const PADDED_NUMBER_FORMAT = new Intl.NumberFormat('en-US', {
+    minimumFractionDigits: 2,
+    ...NUMBER_FORMAT_OPTIONS,
+  });
 
-// For the sidebar's lens preview.
-function groupedNumberText(value) {
-  return withNumberMarks(GROUPED_NUMBER_FORMAT.format(value));
-}
+  /**
+   * The result replaces a number's digits in place, for every cell.
+   *
+   * The characters around the number stay where the source put them, so a minus
+   * sign is written only when originalNumStr itself starts with one. A negative
+   * whose number holds no minus sign carries its sign outside the patched
+   * characters: in the brackets around it (see isBracketedNegative), or in a
+   * pure cell's own leading sign (see pureNumberSpan). A minus written here
+   * would double that sign ("(-1,200)").
+   */
+  function formatNumber(rounded, originalNumStr, takesPadding = false) {
+    // The rounding returns a plain 0 for "-0", so the sign comes from the text.
+    const signed = originalNumStr.startsWith('-') ? -Math.abs(rounded) : Math.abs(rounded);
+    const format = takesPadding && !Number.isInteger(signed) ? PADDED_NUMBER_FORMAT : GROUPED_NUMBER_FORMAT;
+    return withNumberMarks(format.format(signed));
+  }
 
-// Intl writes US marks; this swaps in the ones the number format function
-// returns.
-const withNumberMarks = (formatted) => {
-  const marks = numberFormat();
-  return formatted.replace(/[,.]/g, (mark) => (mark === ',' ? marks.group : marks.decimal));
-};
+  // For the sidebar's lens preview.
+  function groupedNumberText(value) {
+    return withNumberMarks(GROUPED_NUMBER_FORMAT.format(value));
+  }
+
+  // Intl writes US marks; this swaps in the ones the number format function
+  // returns.
+  const withNumberMarks = (formatted) => {
+    const marks = DR_READER.numberFormat();
+    return formatted.replace(/[,.]/g, (mark) => (mark === ',' ? marks.group : marks.decimal));
+  };
+
+  return {
+    formatNumber,
+    groupedNumberText,
+  };
+})();
 
 // ---- chrome-extension/core/identifiers.js ----
 
@@ -1315,7 +1379,7 @@ const PHONE_NUMBER_PATTERN = '\\+?(?:1[-.\\s]?)?\\d{3}[-.\\s]\\d{3}[-.\\s]\\d{4}
 // holds whitespace between the pieces, and that text is several numbers, not
 // digit groups split by whitespace.
 const GROUPED_DIGITS_RE = fillingRe('\\d+(?:\\s+\\d+)+(?:\\.\\d+)?');
-const GROUPED_DIGITS_QUANTITY_RE = fillingRe(groupShapePattern(GROUP_SPACE_PATTERN) + '(?:\\.\\d+)?');
+const GROUPED_DIGITS_QUANTITY_RE = fillingRe(DR_READER.groupShapePattern(DR_READER.GROUP_SPACE_PATTERN) + '(?:\\.\\d+)?');
 
 // --- IP addresses ---
 // IPv4: four dot-separated groups, each 0-255. "192.5" and "1.5" are two
@@ -1375,7 +1439,7 @@ const COLON_RUN_START = '(?<!(?:^|[^\\w.])[0-9a-fA-F]+:)';
 // comma-grouped number is one group ("Score 3:1,234", "Scale 1:50,000"), so
 // a run never starts or ends inside one. The hex form comes first, so a
 // fingerprint is one run, not its first digits.
-const COLON_RUN_DIGIT_GROUP = `(?:${groupShapePattern(',')}(?!\\d)|\\d+)`;
+const COLON_RUN_DIGIT_GROUP = `(?:${DR_READER.groupShapePattern(',')}(?!\\d)|\\d+)`;
 const COLON_JOINED_RUN_PATTERN = `${COLON_RUN_START}(?<!\\d,)(?:${HEX_GROUP}(?::${HEX_GROUP}){2,}|${COLON_RUN_DIGIT_GROUP}(?::${COLON_RUN_DIGIT_GROUP})+)${NOT_PART_OF_A_LARGER_NUMBER}`;
 
 // --- Host names ---
@@ -1487,7 +1551,7 @@ const IDENTIFIER_SHAPES = [
   // A number written with its base prefix stands for a value a machine
   // reads. Without this shape the zero of the prefix would read as a number
   // of its own.
-  { name: 'base-prefix-number', span: spanRe(BASE_PREFIX_NUMBER_PATTERN) },
+  { name: 'base-prefix-number', span: spanRe(DR_READER.BASE_PREFIX_NUMBER_PATTERN) },
 ];
 
 /**
@@ -1566,8 +1630,8 @@ function getIdentifierMaskedRanges(text) {
  * lib/dr-table on a page, the markdown adapter in the plugin); whether the
  * cell holds a superscript; the superscript spans in the classified text
  * (getSuperscriptRanges); and whether the cell's digits sit in more than one
- * text piece (from the piece layout). The bare names the ladder calls come
- * from the core folder's number files, loaded ahead of this file.
+ * text piece (from the piece layout). The other functions the ladder calls
+ * come from the core folder's number files, loaded ahead of this file.
  */
 
 // A quoted cell stays as written: the quotes mark the text as a direct quote,
@@ -1703,7 +1767,7 @@ function readNumberCell({ text, hasSuperscript, digitsSpanPieces }) {
   // leading zero ("0012345678", "(0012345678)") as a number.
   if (matchIdentifierShape(text.trim(), digitsSpanPieces)) return [];
 
-  const num = toNumber(text);
+  const num = DR_READER.toNumber(text);
   if (num !== null) return [{ ...pureNumberSpan(text), num }];
 
   const unit = matchUnitNumber(text);
@@ -1758,7 +1822,7 @@ function classifyCell(input, options) {
   } = input;
   const trimmedText = text.trim();
 
-  if (!isInRanges(rowIndex, columnIndex, ranges)) return { stretches: [] };
+  if (!DR_SETTINGS.isInRanges(rowIndex, columnIndex, ranges)) return { stretches: [] };
   if (getExclusionReason(rowIndex, columnIndex, options)) return { stretches: [] };
   if (isWholeCellQuoted(trimmedText)) return { stretches: [] };
 
@@ -1806,8 +1870,8 @@ function classifyCell(input, options) {
  *      the patches of delimited text are fitted to its delimiter
  *      (fitDelimitedPatches in delimited.js).
  *
- * Core layer: reads no page and calls no Chrome. It depends only on the bare
- * names of the core folder's number files loaded ahead of this file and on
+ * Core layer: reads no page and calls no Chrome. It depends only on the core
+ * folder's number files loaded ahead of this file and on
  * fitDelimitedPatches in delimited.js, loaded after it.
  *
  * The step reads one classified cell per cell. A classified cell is any
@@ -1875,7 +1939,7 @@ function readAmbiguousDate(stretch, isMonthFirst) {
 function datasetMaxMagnitude(classifiedCells) {
   const allNums = classifiedCells.flatMap(({ classification }) => classification.stretches
     .filter((stretch) => stretch.kind === 'number').map((stretch) => stretch.num));
-  return findMaxMagnitude([allNums]);
+  return DR_ROUNDING.findMaxMagnitude([allNums]);
 }
 
 // One stretch's new text: a number rounds against the max magnitude, and a
@@ -1889,7 +1953,8 @@ function roundStretch(text, stretch, stretchText, maxMag, settings) {
   if (stretch.kind === 'date') return roundDate(text, stretch, settings.dateGranularity);
   if (stretch.kind === 'time') return roundTime(stretch, settings.timeGranularity);
   const { offsetTop, offsetOther, numTop } = settings;
-  return formatNumber(roundValueSetAware(stretch.num, maxMag, offsetTop, offsetOther, numTop), stretchText,
+  return DR_WRITE_BACK.formatNumber(
+    DR_ROUNDING.roundValueSetAware(stretch.num, maxMag, offsetTop, offsetOther, numTop), stretchText,
     stretch.takesPadding);
 }
 
@@ -2062,7 +2127,7 @@ function withoutNumberGroupMarks({ classifiedCell, patches }) {
     .map((stretch) => stretch.start));
   return { classifiedCell, patches: patches.flatMap((patch) => {
     if (!numberStarts.has(patch.index)) return [patch];
-    const newNum = withoutGroupMarks(patch.newNum);
+    const newNum = DR_READER.withoutGroupMarks(patch.newNum);
     return newNum === patch.numStr ? [] : [{ ...patch, newNum }];
   }) };
 }
@@ -2202,7 +2267,7 @@ function roundValues(dataset, settings) {
   const numberCells = dataset.flat().filter(Number.isFinite)
     .map((num) => ({ classification: { stretches: [{ kind: "number", num }] } }));
   const maxMag = datasetMaxMagnitude(numberCells.concat(textCells));
-  const roundNumber = (num) => roundValueSetAware(num, maxMag,
+  const roundNumber = (num) => DR_ROUNDING.roundValueSetAware(num, maxMag,
     settings.offsetTop, settings.offsetOther, settings.numTop);
 
   const results = dataset.map((row) => row.map((value) => {
@@ -2223,7 +2288,7 @@ function roundValues(dataset, settings) {
 function textResult(classifiedCell, patches, roundNumber) {
   if (RESULT_KIND === "number" && classifiedCell.classification.stretches.some((stretch) => stretch.kind === "number")) {
     const bracketed = matchBracketedNumber(classifiedCell.text);
-    const num = bracketed ? bracketed.num : toNumber(classifiedCell.text);
+    const num = bracketed ? bracketed.num : DR_READER.toNumber(classifiedCell.text);
     if (num !== null) return roundNumber(num);
   }
   return applyPatches(classifiedCell.text, patches);
@@ -2233,7 +2298,7 @@ function textResult(classifiedCell, patches, roundNumber) {
 // in a one-cell array counts as the value in the cell.
 function readParameterNumber(value, fallback, paramName) {
   const cells = [value].flat(2);
-  const number = toNumber(orDefault(cells.length === 1 ? cells[0] : value, fallback));
+  const number = DR_READER.toNumber(orDefault(cells.length === 1 ? cells[0] : value, fallback));
   if (number === null) {
     throw new Error(paramName + ' must be a number, got "' + value + '"');
   }
@@ -2242,8 +2307,9 @@ function readParameterNumber(value, fallback, paramName) {
 
 function readOffset(value, fallback, paramName) {
   const offset = readParameterNumber(value, fallback, paramName);
-  if (offset < -OFFSET_LIMIT || offset > OFFSET_LIMIT) {
-    throw new Error(paramName + " must be between -" + OFFSET_LIMIT + " and " + OFFSET_LIMIT + ", got " + offset);
+  if (offset < -DR_SETTINGS.OFFSET_LIMIT || offset > DR_SETTINGS.OFFSET_LIMIT) {
+    throw new Error(paramName + " must be between -" + DR_SETTINGS.OFFSET_LIMIT
+      + " and " + DR_SETTINGS.OFFSET_LIMIT + ", got " + offset);
   }
   return offset;
 }

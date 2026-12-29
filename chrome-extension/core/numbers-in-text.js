@@ -33,8 +33,9 @@ const SIGN_LOOKBACK_CHARS = 24;
 // not match, so a spaced run is the whole chain or nothing. A dot or comma
 // part may follow the last group ("1 234 567.50"). A comma part makes the run
 // read as no number ("12 345,67"), so no group of it rounds on its own.
-const SPACED_DIGIT_RUN_PATTERN = '(?<!\\d' + GROUP_SPACE_PATTERN + ')' + groupShapePattern(GROUP_SPACE_PATTERN) +
-  '(?!' + GROUP_SPACE_CLASS + '*\\d)(?:[.,]\\d+)?';
+const SPACED_DIGIT_RUN_PATTERN = '(?<!\\d' + DR_READER.GROUP_SPACE_PATTERN + ')' +
+  DR_READER.groupShapePattern(DR_READER.GROUP_SPACE_PATTERN) +
+  '(?!' + DR_READER.GROUP_SPACE_CLASS + '*\\d)(?:[.,]\\d+)?';
 // The one copy of a number's digit run: every number pattern in this file is
 // built from it, and the identifier reader (identifiers.js) reads the
 // pattern that finds a number inside text.
@@ -79,14 +80,14 @@ const NUMBER_IN_TEXT_REGEX_GLOBAL = new RegExp(NUMBER_IN_TEXT_PATTERN, 'g');
 // The magnitude suffixes that may follow a number. This is the one copy of
 // that list: the docs point here instead of restating it.
 const MAGNITUDE_SUFFIXES = ['bn', 'tn', 'k', 'm', 'b', 't'];
-const CURRENCY_CODE_ALTERNATION = CURRENCY_CODES.join('|');
+const CURRENCY_CODE_ALTERNATION = DR_READER.CURRENCY_CODES.join('|');
 const CURRENCY_CODE_TOKEN = '(?<![A-Za-z])(?:' + CURRENCY_CODE_ALTERNATION + ')(?![A-Za-z])';
 // A regex source of literal letters, with each letter matching either case.
 function anyCaseSource(source) {
   return source.replace(/[A-Za-z]/g, (ch) => '[' + ch.toLowerCase() + ch.toUpperCase() + ']');
 }
 const MAGNITUDE_SUFFIX_ALTERNATION = MAGNITUDE_SUFFIXES.map(anyCaseSource).join('|');
-const CURRENCY_SIGN_GROUP = '(?:' + CURRENCY_SIGN_ALTERNATION + ')';
+const CURRENCY_SIGN_GROUP = '(?:' + DR_READER.CURRENCY_SIGN_ALTERNATION + ')';
 // matchUnitNumber adds the two rules a regular expression states badly: a
 // currency code on one side only, and a currency code or a magnitude suffix
 // present.
@@ -114,7 +115,7 @@ function matchUnitNumber(text) {
   const { pre, codeBefore, num: numStr, suffix, codeAfter } = m.groups;
   if (codeBefore && codeAfter) return null;
   if (!codeBefore && !codeAfter && !suffix) return null;
-  const num = toNumber(numStr);
+  const num = DR_READER.toNumber(numStr);
   if (num === null) return null;
   const lead = text.length - text.trimStart().length;
   return { numStr, num, index: lead + (pre || '').length };
@@ -158,13 +159,13 @@ function overlapsMaskedRange(maskedRanges, matchStart, matchEnd) {
 // number, starts a match at every opening bracket in that text: a cell of
 // thousands of brackets then takes time that grows with the square of its
 // length.
-const BRACKET_OPEN_RE = new RegExp('(?<=(\\(' + FORMAT_MARK_ALTERNATION + '*))', 'y');
-const BRACKET_CLOSE_RE = new RegExp('^' + FORMAT_MARK_ALTERNATION + '*\\)');
+const BRACKET_OPEN_RE = new RegExp('(?<=(\\(' + DR_READER.FORMAT_MARK_ALTERNATION + '*))', 'y');
+const BRACKET_CLOSE_RE = new RegExp('^' + DR_READER.FORMAT_MARK_ALTERNATION + '*\\)');
 // A digit after the closing bracket, with at most one whitespace character
 // or hyphen between, marks a phone number rather than an amount
 // ("(416) 555-1234"), so the bracket pair is not a minus sign.
 const DIGIT_AFTER_BRACKET_RE = /^[\s-]?\d/;
-const FORMAT_MARKS_ONLY_RE = new RegExp('^' + FORMAT_MARK_ALTERNATION + '*$');
+const FORMAT_MARKS_ONLY_RE = new RegExp('^' + DR_READER.FORMAT_MARK_ALTERNATION + '*$');
 
 /**
  * The span of the bracket pair standing as the minus sign of the number at
@@ -198,7 +199,7 @@ function isBracketedNegative(text, index, numStr) {
 function extractNumbersInText(text) {
   const matches = [];
   for (const m of text.matchAll(NUMBER_IN_TEXT_REGEX_GLOBAL)) {
-    const num = toNumber(m[0]);
+    const num = DR_READER.toNumber(m[0]);
     if (num !== null) {
       const signed = isBracketedNegative(text, m.index, m[0]) ? -num : num;
       matches.push({ numStr: m[0], num: signed, index: m.index });
@@ -237,13 +238,13 @@ function matchBracketedNumber(text) {
 // reader (identifiers.js) reads the same two runs to test whether an
 // identifier fills its cell, and the redaction function (redact.js) reads the
 // two sign lists for the marks around a range word.
-const LEAD_SIGN_ALTERNATION = '[+\\-(]|' + DASH_CLASS;
+const LEAD_SIGN_ALTERNATION = '[+\\-(]|' + DR_READER.DASH_CLASS;
 const TRAIL_SIGN_ALTERNATION = '\\)';
-const PURE_LEAD_PATTERN = '(?:' + FORMAT_MARK_ALTERNATION + '|' + LEAD_SIGN_ALTERNATION + ')*';
+const PURE_LEAD_PATTERN = '(?:' + DR_READER.FORMAT_MARK_ALTERNATION + '|' + LEAD_SIGN_ALTERNATION + ')*';
 // The run with no period is the one a sign touches a number through: with the
 // period, the sign of the next amount would touch a number that ends a
 // sentence ("Rate 1.25. $5 fee").
-const PURE_TRAIL_MARKS_PATTERN = '(?:' + FORMAT_MARK_ALTERNATION + '|' + TRAIL_SIGN_ALTERNATION + ')*';
+const PURE_TRAIL_MARKS_PATTERN = '(?:' + DR_READER.FORMAT_MARK_ALTERNATION + '|' + TRAIL_SIGN_ALTERNATION + ')*';
 const PURE_TRAIL_PATTERN = PURE_TRAIL_MARKS_PATTERN + '(?:\\.' + PURE_TRAIL_MARKS_PATTERN + ')?';
 const PURE_LEAD_RE = new RegExp('^' + PURE_LEAD_PATTERN);
 const PURE_TRAIL_RE = new RegExp(PURE_TRAIL_PATTERN + '$');
@@ -276,7 +277,7 @@ function pureNumberSpan(text) {
 // before a number counts alone ("$ 18"). A currency sign, currency code, or
 // percent sign elsewhere in the cell belongs to no number, so "Revenue (USD)
 // 12,345" holds none.
-const CURRENCY_TOKEN = '(?:' + CURRENCY_SIGN_ALTERNATION + '|' + CURRENCY_CODE_TOKEN + ')';
+const CURRENCY_TOKEN = '(?:' + DR_READER.CURRENCY_SIGN_ALTERNATION + '|' + CURRENCY_CODE_TOKEN + ')';
 const MAGNITUDE_SUFFIX_TOKEN = ' ?(?:' + MAGNITUDE_SUFFIX_ALTERNATION + ')';
 const MAGNITUDE_SUFFIX_AFTER_DIGITS = '(?:' + MAGNITUDE_SUFFIX_TOKEN + ')?';
 const MARKED_NUMBER = PURE_LEAD_PATTERN + DIGIT_RUN_PATTERN + MAGNITUDE_SUFFIX_AFTER_DIGITS + PURE_TRAIL_MARKS_PATTERN;
@@ -286,7 +287,7 @@ const MARKED_NUMBER = PURE_LEAD_PATTERN + DIGIT_RUN_PATTERN + MAGNITUDE_SUFFIX_A
 // the regular expression engine tests every split of the run on a failed
 // match, in time that grows with the cube of the run's length.
 const RANGE_WORD = 'to';
-const RANGE_JOIN = '(?:-|' + DASH_CLASS + '|\\s' + RANGE_WORD + '(?=\\s))';
+const RANGE_JOIN = '(?:-|' + DR_READER.DASH_CLASS + '|\\s' + RANGE_WORD + '(?=\\s))';
 // The sign before the digits: in the number's own leading run, or before the
 // range's far end, or after it (that end's trailing run then holds the sign).
 // A percent sign before the digits must sit on the near end of a range, so

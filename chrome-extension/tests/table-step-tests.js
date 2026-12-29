@@ -44,8 +44,7 @@ const TABLE_STEP_EXPECTED_ROWS = [
 
 // Load the core folder's files, in manifest order, into a
 // fresh context with nothing on its global scope. extraSource runs after
-// them in the same script, so a function it declares replaces the one of the
-// same name. Returns null when the manifest does not list core/table.js.
+// them in the same script, so it can replace a function on a package object. Returns null when the manifest does not list core/table.js.
 function loadTableStepAlone(extraSource) {
   const vm = require('vm');
   const files = contentScriptFiles.filter((file) => file.startsWith('core/'));
@@ -253,10 +252,10 @@ function tableStepCells(api, rows) {
 })();
 
 (function tableStep_frozenMaxMagnitudeComputesNone() {
-  // A stub declared after the real one replaces it in the same scope, so a
-  // call to it throws.
+  // The stub replaces the function on its package object, so the table step's
+  // call throws.
   const loaded = loadTableStepAlone(
-    'function findMaxMagnitude() { throw new Error("the table step computed a max magnitude"); }\n');
+    'DR_ROUNDING.findMaxMagnitude = () => { throw new Error("the table step computed a max magnitude"); };\n');
   if (loaded === null) return;
   const { api } = loaded;
   const cells = tableStepCells(api, TABLE_STEP_ROWS);

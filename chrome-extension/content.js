@@ -38,7 +38,7 @@ function writeTableSettings(table, settings, source) {
 // shows none, because a page that changes its columns on every sideways scroll
 // would otherwise flash the table each time.
 function pulseRangeExpression(table) {
-  flashRangePulse(table, parseRangeExpr(DR_MODEL.getTableSettings(table).rangeExpr).ranges);
+  flashRangePulse(table, DR_SETTINGS.parseRangeExpr(DR_MODEL.getTableSettings(table).rangeExpr).ranges);
 }
 
 // The log module (lib/dr-log/index.js) holds the error levels, with the reason
@@ -643,10 +643,10 @@ function previewPool(stretches) {
 function lensMetricsForPass(stretches, maxMag, rounding) {
   const pairs = stretches.map(({ num }) => ({
     original: num,
-    simplified: roundValueSetAware(num, maxMag,
+    simplified: DR_ROUNDING.roundValueSetAware(num, maxMag,
       rounding.offsetTop, rounding.offsetOther, rounding.numTop),
   }));
-  return pairs.length === 0 ? null : lensMetrics(pairs);
+  return pairs.length === 0 ? null : DR_LENS_METRICS.lensMetrics(pairs);
 }
 
 // The dataset's number stretches and its max magnitude under the table's own
@@ -683,7 +683,7 @@ function chooseStartingLens(table) {
   const metricsAt = (offset) =>
     lensMetricsForPass(stretches, maxMag, { offsetTop: offset, offsetOther: offset, numTop });
   const coarse = metricsAt(-0.5);
-  const offset = coarse ? lensChoice(coarse, metricsAt(-0.25)) : -0.5;
+  const offset = coarse ? DR_LENS_METRICS.lensChoice(coarse, metricsAt(-0.25)) : -0.5;
   DR_MODEL.setTableStartingLens(table, { offsetTop: offset, offsetOther: offset });
 }
 
@@ -701,7 +701,7 @@ function extractPreviewSamples(table) {
 
   const byMag = new Map();
   for (const c of pool) {
-    const mag = magnitudeOf(c.num);
+    const mag = DR_ROUNDING.magnitudeOf(c.num);
     if (!byMag.has(mag)) byMag.set(mag, []);
     byMag.get(mag).push(c);
   }
@@ -712,20 +712,20 @@ function extractPreviewSamples(table) {
   // rounding does nothing.
   const sampleAt = (mag, offset) => {
     const bucket = byMag.get(mag);
-    const { text, num } = bucket.find((c) => roundWithOffset(c.num, offset) !== c.num) || bucket[0];
+    const { text, num } = bucket.find((c) => DR_ROUNDING.roundWithOffset(c.num, offset) !== c.num) || bucket[0];
     return { original: text, num };
   };
 
   // Top band: the one sample comes from the largest order of magnitude
   // present, which a frozen maxMag can sit above or below.
   const largestMag = Math.max(...byMag.keys());
-  const top = inTopBand(largestMag, maxMag, numTop) ? [sampleAt(largestMag, offsetTop)] : [];
+  const top = DR_ROUNDING.inTopBand(largestMag, maxMag, numTop) ? [sampleAt(largestMag, offsetTop)] : [];
 
   // Other band: one sample per remaining order of magnitude, descending. e.g.
   // a dataset of 1234 / 123 / -12 yields a top-band 1k+ line plus other-band
   // 100+ and 10+ lines. A negative value buckets by its absolute value.
   const other = Array.from(byMag.keys())
-    .filter((mag) => !inTopBand(mag, maxMag, numTop))
+    .filter((mag) => !DR_ROUNDING.inTopBand(mag, maxMag, numTop))
     .sort((a, b) => b - a)
     .map((mag) => sampleAt(mag, offsetOther));
 
@@ -846,12 +846,12 @@ function readElementChain(target) {
 // so a write to one cell leaves the patches of the cells after it unchanged.
 
 function resolveRoundingSettings(opts) {
-  const offsetTop = resolveOffset(opts.offsetTop, DR_DEFAULTS.offsetTop);
-  const offsetOther = resolveOffset(opts.offsetOther, offsetTop);
+  const offsetTop = DR_SETTINGS.resolveOffset(opts.offsetTop, DR_DEFAULTS.offsetTop);
+  const offsetOther = DR_SETTINGS.resolveOffset(opts.offsetOther, offsetTop);
   return {
     offsetTop,
     offsetOther,
-    numTop: resolveNumTop(opts.numTop, DR_DEFAULTS.numTop),
+    numTop: DR_SETTINGS.resolveNumTop(opts.numTop, DR_DEFAULTS.numTop),
   };
 }
 
@@ -878,7 +878,7 @@ function releaseRewrittenCells(table, allCells) {
 function simplifyTableCells(table, adapter, opts, pass) {
   const startedAt = Date.now();
   const { writes } = pass;
-  const rangeParse = parseRangeExpr(opts.rangeExpr);
+  const rangeParse = DR_SETTINGS.parseRangeExpr(opts.rangeExpr);
   const none = { cells: [], maxMag: null, cellCount: 0, overCap: false, rangeError: rangeParse.error };
   if (rangeParse.error) return none;
   let allCells = tableCells(adapter.getRows());

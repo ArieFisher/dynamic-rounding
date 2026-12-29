@@ -131,7 +131,7 @@
     createElement(tag) { return makeFakeElement(tag); }
   };
 
-  const renderSrc = '(function(document, formatSample, roundWithOffset, stepForOffset, formatStep, magnitudeOf) {\n' +
+  const renderSrc = '(function(document, formatSample, DR_ROUNDING) {\n' +
     constBlock[0] + '\n' +
     formatOomLabelFn[0] + '\n' +
     renderHelperFns.map((m) => m[0]).join('\n') + '\n' +
@@ -145,9 +145,9 @@
     const realFormatSample = extractSidebarFormatSample(sidebarSrc);
     if (!realFormatSample) throw new Error('formatSample is not found in sidebar.js');
     renderHelpers = (isolatedFunction(
-      'document', 'formatSample', 'roundWithOffset', 'stepForOffset', 'formatStep', 'magnitudeOf',
-      'return ' + renderSrc + '(document, formatSample, roundWithOffset, stepForOffset, formatStep, magnitudeOf);'
-    ))(stubDocument, realFormatSample, roundWithOffset, stepForOffset, formatStep, magnitudeOf);
+      'document', 'formatSample', 'DR_ROUNDING',
+      'return ' + renderSrc + '(document, formatSample, DR_ROUNDING);'
+    ))(stubDocument, realFormatSample, DR_ROUNDING);
   } catch (e) {
     eq('lens preview layout: the sidebar functions evaluate', String(e), '');
     return;

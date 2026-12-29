@@ -89,7 +89,7 @@ function roundValues(dataset, settings) {
   const numberCells = dataset.flat().filter(Number.isFinite)
     .map((num) => ({ classification: { stretches: [{ kind: "number", num }] } }));
   const maxMag = datasetMaxMagnitude(numberCells.concat(textCells));
-  const roundNumber = (num) => roundValueSetAware(num, maxMag,
+  const roundNumber = (num) => DR_ROUNDING.roundValueSetAware(num, maxMag,
     settings.offsetTop, settings.offsetOther, settings.numTop);
 
   const results = dataset.map((row) => row.map((value) => {
@@ -110,7 +110,7 @@ function roundValues(dataset, settings) {
 function textResult(classifiedCell, patches, roundNumber) {
   if (RESULT_KIND === "number" && classifiedCell.classification.stretches.some((stretch) => stretch.kind === "number")) {
     const bracketed = matchBracketedNumber(classifiedCell.text);
-    const num = bracketed ? bracketed.num : toNumber(classifiedCell.text);
+    const num = bracketed ? bracketed.num : DR_READER.toNumber(classifiedCell.text);
     if (num !== null) return roundNumber(num);
   }
   return applyPatches(classifiedCell.text, patches);
@@ -120,7 +120,7 @@ function textResult(classifiedCell, patches, roundNumber) {
 // in a one-cell array counts as the value in the cell.
 function readParameterNumber(value, fallback, paramName) {
   const cells = [value].flat(2);
-  const number = toNumber(orDefault(cells.length === 1 ? cells[0] : value, fallback));
+  const number = DR_READER.toNumber(orDefault(cells.length === 1 ? cells[0] : value, fallback));
   if (number === null) {
     throw new Error(paramName + ' must be a number, got "' + value + '"');
   }
@@ -129,8 +129,9 @@ function readParameterNumber(value, fallback, paramName) {
 
 function readOffset(value, fallback, paramName) {
   const offset = readParameterNumber(value, fallback, paramName);
-  if (offset < -OFFSET_LIMIT || offset > OFFSET_LIMIT) {
-    throw new Error(paramName + " must be between -" + OFFSET_LIMIT + " and " + OFFSET_LIMIT + ", got " + offset);
+  if (offset < -DR_SETTINGS.OFFSET_LIMIT || offset > DR_SETTINGS.OFFSET_LIMIT) {
+    throw new Error(paramName + " must be between -" + DR_SETTINGS.OFFSET_LIMIT
+      + " and " + DR_SETTINGS.OFFSET_LIMIT + ", got " + offset);
   }
   return offset;
 }

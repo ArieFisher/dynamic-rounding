@@ -2473,9 +2473,7 @@ function makeCrowdedNest() {
 //   - fakeTimers: timers wait until the test calls runTimers.
 //   - screenshotOn: the sidebar loads with its screenshot constant on.
 function makeIssue251SidebarHarness(opts) {
-  const roundingSrc = sourceByName('core/rounding.js');
-  const readerSrc = sourceByName('core/reader.js');
-  if (constantsCode === null || roundingSrc === null || readerSrc === null || busCode === null) {
+  if (constantsCode === null || sidebarNumberCode === null || busCode === null) {
     return null;
   }
 
@@ -2590,7 +2588,7 @@ function makeIssue251SidebarHarness(opts) {
     sidebarSrc = sidebarSrc.replace(off, 'const CAPTURE_SCREENSHOT_ON = true;');
   }
   try {
-    eval(constantsCode + '\n' + roundingSrc + '\n' + readerSrc + '\n' + busCode + '\n' + sidebarSrc);
+    eval(constantsCode + '\n' + sidebarNumberCode + '\n' + busCode + '\n' + sidebarSrc);
   } catch (e) {
     evalError = e;
   }
@@ -2644,15 +2642,14 @@ function makeIssue251SidebarHarness(opts) {
 }
 
 // formatSample from sidebar.js source, with its two decimal limits, evaluated
-// beside the number library's numberFormat and groupedNumberText. Null when
-// the source holds no match.
+// beside the package objects it reads. Null when the source holds no match.
 function extractSidebarFormatSample(sidebarSrc) {
   const limits = sidebarSrc.match(
     /const PREVIEW_DECIMAL_THRESHOLD\s*=.*?;\s*const PREVIEW_MAX_DECIMALS\s*=.*?;/);
   const formatSampleFn = sidebarSrc.match(/function formatSample\([\s\S]*?\n\}/);
   if (!limits || !formatSampleFn) return null;
-  return isolatedFunction('numberFormat', 'groupedNumberText',
-    limits[0] + '\n' + formatSampleFn[0] + '\nreturn formatSample;')(numberFormat, groupedNumberText);
+  return isolatedFunction('DR_READER', 'DR_WRITE_BACK',
+    limits[0] + '\n' + formatSampleFn[0] + '\nreturn formatSample;')(DR_READER, DR_WRITE_BACK);
 }
 
 // The nine stops of the sidebar's lens control, left to right, and the stop
@@ -4122,28 +4119,6 @@ function checkIndexDeclaresOnlyPackageObject(packageDir, objectName) {
     topLevelDeclarations.length, 1);
   eq(`${indexPath}: the sole top-level declaration is ${objectName}`,
     new RegExp(`^const ${objectName}\\b`, 'm').test(indexSrc), true);
-}
-
-// Derives the expected keys of a package object from the top-level
-// `function name(...)` declarations in the package's source files, given by
-// their paths in the manifest, so a function added to or removed from one of
-// them without a matching index.js edit fails here.
-function checkPackageObjectMatchesDeclarations(packageDir, objectName, sourceFiles) {
-  const FUNCTION_DECL_RE = /^function\s+([A-Za-z_$][A-Za-z0-9_$]*)/gm;
-  const declaredNames = sourceFiles.flatMap((file) => {
-    const code = sourceByName(file);
-    eq(`${file}: source present in manifest`, code !== null, true);
-    return code === null ? [] : [...code.matchAll(FUNCTION_DECL_RE)].map((m) => m[1]);
-  }).sort();
-  const packageObject = globalThis[objectName] || {};
-  eq(`lib/${packageDir} package object: source files declared at least one top-level function`,
-    declaredNames.length > 0, true);
-  eq(`lib/${packageDir}/index.js: ${objectName} exists on the global scope`,
-    typeof globalThis[objectName], 'object');
-  eq(`lib/${packageDir} package object: ${objectName} keys are exactly the top-level functions declared in ${sourceFiles.join(', ')}`,
-    Object.keys(packageObject).sort(), declaredNames);
-  eq(`lib/${packageDir} package object: every ${objectName} entry is itself a function`,
-    declaredNames.every((n) => typeof packageObject[n] === 'function'), true);
 }
 
 // ---------------------------------------------------------------------------

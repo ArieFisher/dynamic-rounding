@@ -259,8 +259,8 @@ const PREVIEW_MAX_DECIMALS = 4;
 // limit are cut off, never rounded.
 function formatSample(num) {
   const abs = Math.abs(num);
-  const marks = numberFormat();
-  const intStr = groupedNumberText(Math.trunc(abs));
+  const marks = DR_READER.numberFormat();
+  const intStr = DR_WRITE_BACK.groupedNumberText(Math.trunc(abs));
   // toString() gives the shortest decimal that reads back as the same value,
   // so cutting its text truncates without rounding. A value it writes in
   // exponent form, such as 1e-7, holds no digit within the decimals shown.
@@ -280,7 +280,7 @@ const STEP_HEADER_CLASS = 'step-header';
 
 // e.g. mag=5 → "100k+", mag=3 → "1k+", mag=0 → "1+", mag=-1 → "0.1+"
 function formatOomLabel(mag) {
-  return formatStep(Math.pow(10, mag)) + '+';
+  return DR_ROUNDING.formatStep(Math.pow(10, mag)) + '+';
 }
 
 // Append one row to a lens preview element: a from cell, an arrow cell, and a
@@ -307,12 +307,12 @@ function renderTopPreview(el, rows, offset, maxMag) {
   el.innerHTML = '';
   if (rows.length === 0) return;
 
-  const step = stepForOffset(Math.pow(10, maxMag), offset);
+  const step = DR_ROUNDING.stepForOffset(Math.pow(10, maxMag), offset);
   appendSampleRow(el, 'row ' + STEP_HEADER_CLASS,
-    formatOomLabel(maxMag), 'nearest ' + formatStep(step));
+    formatOomLabel(maxMag), 'nearest ' + DR_ROUNDING.formatStep(step));
   const num = rows[0].num;
   appendSampleRow(el, 'row example',
-    'e.g. ' + formatSample(num), formatSample(roundWithOffset(num, offset)));
+    'e.g. ' + formatSample(num), formatSample(DR_ROUNDING.roundWithOffset(num, offset)));
 }
 
 // One line per sample: the sample with its order of magnitude label, then the
@@ -321,9 +321,9 @@ function renderOtherPreview(el, rows, offset) {
   el.innerHTML = '';
   for (const { num } of rows) {
     const cells = appendSampleRow(el, 'row',
-      formatSample(num), formatSample(roundWithOffset(num, offset)));
-    appendLabel(cells.from, OOM_LABEL_CLASS, formatOomLabel(magnitudeOf(num)));
-    appendLabel(cells.num, STEP_LABEL_CLASS, formatStep(stepForOffset(num, offset)));
+      formatSample(num), formatSample(DR_ROUNDING.roundWithOffset(num, offset)));
+    appendLabel(cells.from, OOM_LABEL_CLASS, formatOomLabel(DR_ROUNDING.magnitudeOf(num)));
+    appendLabel(cells.num, STEP_LABEL_CLASS, DR_ROUNDING.formatStep(DR_ROUNDING.stepForOffset(num, offset)));
   }
 }
 
