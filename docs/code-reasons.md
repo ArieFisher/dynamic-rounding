@@ -901,8 +901,9 @@ State, derived on each pass:
   main moved      main on origin holds another commit than the pass's
                   checkout, so a merge landed during the pass; the pass
                   does nothing for the sprint, and the push that moved
-                  main starts the next one. "The sprint controller" in
-                  docs/design.md holds the reason
+                  main, or at the latest the hourly schedule, starts the
+                  next one. "The sprint controller" in docs/design.md
+                  holds the reason
   halted          the sprint dashboard holds the sprint-halt label; the
                   halt began at the label's last labeled event, and the
                   account that added it made the halt
