@@ -21,7 +21,7 @@
     Array.isArray(manifest.permissions) && manifest.permissions.includes('contextMenus'), true);
 
   eq('manifest: content_scripts load order is constants, log buffer, number library, dr-table package, placement step, ladder, table step, delimited text reader, dr-capture package, event bus, application model, table pillbox view, toast view, content',
-    JSON.stringify(manifest.content_scripts[0].js) === JSON.stringify([
+    JSON.stringify(contentScriptFiles) === JSON.stringify([
       'constants.js',
       'lib/dr-log/index.js',
       'core/rounding.js', 'core/reader.js',
@@ -1086,7 +1086,7 @@
   ];
   // Every file the manifest loads, plus this suite itself — a retired name
   // could resurface as a second definition in either.
-  const scannedSources = manifest.content_scripts[0].js
+  const scannedSources = contentScriptFiles
     .map((file) => sourceByName(file) || '')
     .concat([SUITE_SOURCE])
     .join('\n');
