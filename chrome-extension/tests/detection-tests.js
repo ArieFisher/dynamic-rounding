@@ -2633,8 +2633,8 @@ const EXPECTED_DETECTION_SETTINGS = {
 //   - The step selects the elements at the configured nesting depth. When a
 //     depth does not hold exactly one element, the step moves outward to the
 //     nearest shallower depth holding exactly one. On a chain shorter than
-//     the configured depth, the step clamps to the chain's deepest depth. An
-//     empty chain registers nothing.
+//     the configured depth, the step moves outward to the chain's deepest
+//     depth. An empty chain registers nothing.
 //     A nest holding a registered element registers nothing more.
 //   - The step returns and registers nothing. The load-time scan and the
 //     added-node pass both run it.
@@ -2746,9 +2746,9 @@ const GRID_ARIA_SELECTOR_TEXT = '[role="grid"], [role="table"]';
     results[0] === grid.wrapperEl, true);
 })();
 
-// --- a chain shorter than the configured depth clamps to its innermost ---
+// --- a configured depth past the chain moves outward to its innermost element ---
 
-(function gridNesting_shortChainClampsToItsInnermostElement() {
+(function gridNesting_aDepthPastTheChainMovesOutwardToItsInnermostElement() {
   const lone = makeLoneGrid();
   eq('nesting: the lone grid passes the data test', isDataTable(lone), true);
   const loneResults = scannedHandles(makeNestingHost([lone]));
@@ -2760,7 +2760,7 @@ const GRID_ARIA_SELECTOR_TEXT = '[role="grid"], [role="table"]';
   const grid = makeDatabaseQueryGrid();
   const deepResults = scannedHandles(makeNestingHost([grid.wrapperEl]), { nestingDepth: 5 });
   eq('nesting: a depth past the chain returns one table', deepResults.length, 1);
-  eq('nesting: a depth past the chain clamps to the scrolling pane',
+  eq('nesting: a depth past the chain moves outward to the scrolling pane',
     deepResults[0] === grid.scrollPaneEl, true);
 })();
 
@@ -2791,7 +2791,7 @@ const GRID_ARIA_SELECTOR_TEXT = '[role="grid"], [role="table"]';
 
   eq('nesting: depth 0 past the plain layer returns the wrapper',
     scannedHandles(host, { nestingDepth: 0 }).map((handle) => handle === grid.wrapperEl), [true]);
-  eq('nesting: depth 2 past the plain layer clamps to the scrolling pane',
+  eq('nesting: depth 2 past the plain layer moves outward to the scrolling pane',
     scannedHandles(host, { nestingDepth: 2 }).map((handle) => handle === grid.scrollPaneEl), [true]);
 })();
 
@@ -2962,7 +2962,7 @@ const GRID_ARIA_SELECTOR_TEXT = '[role="grid"], [role="table"]';
 //     letters and digits alone, in any script. Two readings that found no
 //     header row compare on the other two fields alone, and a reading that
 //     found one against a reading that did not is a difference.
-//   - opts.originalText supplies a cell's stored pre-simplification text, so
+//   - opts.originalText supplies a cell's text from the originals, so
 //     the extension's own writes to a header cell read as no change.
 //
 // Every expected value below comes from that statement, never from the
