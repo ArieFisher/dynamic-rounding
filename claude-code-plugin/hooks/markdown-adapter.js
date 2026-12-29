@@ -86,9 +86,9 @@ function isEscaped(text, index) {
 // same length, so a run with no such partner is literal. Outside a code span,
 // an escaped backtick is no part of the run after it; inside a code span a
 // backslash is literal. Maps the start of each run to where the scan continues
-// after it, and whether that run opens a code span. Each run gets an entry
-// before the search for partners, because a scan that continues after a link can
-// meet a run that search skips.
+// after it, and whether that run opens a code span. Each run gets an entry at
+// its first backtick, escaped or not, before the search for partners, because a
+// scan that continues after a link can meet a run that search skips.
 function backtickRuns(text) {
   const found = [...text.matchAll(BACKTICK_RUN)].map((match) => ({
     start: match.index,
