@@ -83,59 +83,52 @@ function isEscaped(text, index) {
 }
 
 // A code span opens at a run of backticks and closes at the next run of the
-// same length, so a run with no such partner is a literal backtick. Outside a
-// code span a backslash makes the character after it literal, so an escaped
-// backtick is dropped and the rest of its backticks form the next run; inside
-// a code span a backslash is literal. Maps the start of each run to where the
-// scan continues after it, and whether that run opened a span.
+// same length, so a run with no such partner is literal. Outside a code span,
+// an escaped backtick is no part of the run after it; inside a code span a
+// backslash is literal. Maps the start of each run to where the scan continues
+// after it, and whether that run opens a code span. Each run gets an entry
+// before the pairing, because a scan that continues after a link can meet a run
+// the pairing skips.
 function backtickRuns(text) {
   const found = [...text.matchAll(BACKTICK_RUN)].map((match) => ({
     start: match.index,
     end: match.index + match[0].length,
   }));
+  // Each list holds its last run first, so the passed runs drop off its end.
   const indicesByLength = new Map();
-  found.forEach((run, index) => {
-    const length = run.end - run.start;
+  for (let i = found.length - 1; i >= 0; i--) {
+    const length = found[i].end - found[i].start;
     if (!indicesByLength.has(length)) indicesByLength.set(length, []);
-    indicesByLength.get(length).push(index);
-  });
-  const cursors = new Map();
+    indicesByLength.get(length).push(i);
+  }
   const nextRunOfLength = (length, after) => {
-    const indices = indicesByLength.get(length);
-    if (indices === undefined) return -1;
-    let cursor = cursors.get(length) ?? 0;
-    while (cursor < indices.length && indices[cursor] <= after) cursor++;
-    cursors.set(length, cursor);
-    return cursor < indices.length ? indices[cursor] : -1;
+    const indices = indicesByLength.get(length) ?? [];
+    while (indices.at(-1) <= after) indices.pop();
+    return indices.at(-1) ?? -1;
   };
-  const runs = new Map(found.map((run) => [run.start, { end: run.end, span: false }]));
+  const runs = new Map(found.map((run) => [run.start, { end: run.end, opensCodeSpan: false }]));
   for (let i = 0; i < found.length;) {
     const run = found[i];
     const start = run.start + (isEscaped(text, run.start) ? 1 : 0);
-    if (start === run.end) {
-      i++;
-      continue;
-    }
     const partner = nextRunOfLength(run.end - start, i);
     if (partner === -1) {
-      runs.set(start, { end: run.end, span: false });
+      runs.set(start, { end: run.end, opensCodeSpan: false });
       i++;
       continue;
     }
-    runs.set(start, { end: found[partner].end, span: true });
+    runs.set(start, { end: found[partner].end, opensCodeSpan: true });
     i = partner + 1;
   }
   return runs;
 }
 
-// The deepest nesting of parentheses a link target may hold: 32. The markdown
-// specification asks for at least three levels and allows a limit; 32 stops a
-// cell of thousands of opening parentheses from taking quadratic time.
+// The deepest nesting of parentheses a link target may hold. The markdown
+// specification asks for at least three levels and allows a limit; this one
+// stops a cell of thousands of opening parentheses from taking quadratic time.
 const LINK_TARGET_NESTING_LIMIT = 32;
 
-// The end of a link's target, or -1. A target holds balanced parentheses, and
-// a backslash makes the character after it literal. A target nested deeper than
-// LINK_TARGET_NESTING_LIMIT is not read.
+// The position of the parenthesis that closes a link's target, or -1. A target
+// holds balanced parentheses, and an escaped one does not count.
 function linkTargetEnd(text, open) {
   let depth = 0;
   for (let i = open + 1; i < text.length; i++) {
@@ -173,20 +166,20 @@ function labelEnd(text, open) {
 // null. A reference link resolves only against a label the reply block
 // defines.
 function linkRangeAt(text, open, close, labels) {
-  const hasImageMark = open > 0 && text[open - 1] === '!' && !isEscaped(text, open - 1);
-  const at = hasImageMark ? open - 1 : open;
+  const hasImageMark = text[open - 1] === '!' && !isEscaped(text, open - 1);
+  const start = hasImageMark ? open - 1 : open;
   const afterText = close + 1;
   if (text[afterText] === '(') {
     const targetEnd = linkTargetEnd(text, afterText);
-    if (targetEnd !== -1) return { start: at, end: targetEnd + 1 };
+    if (targetEnd !== -1) return { start, end: targetEnd + 1 };
   }
   const textLabel = text.slice(open + 1, close);
   const end = text[afterText] === '[' ? labelEnd(text, afterText) : -1;
   if (end !== -1) {
     const label = text.slice(afterText + 1, end) || textLabel;
-    if (labels.has(labelKey(label))) return { start: at, end: end + 1 };
+    if (labels.has(labelKey(label))) return { start, end: end + 1 };
   }
-  return labels.has(labelKey(textLabel)) ? { start: at, end: afterText } : null;
+  return labels.has(labelKey(textLabel)) ? { start, end: afterText } : null;
 }
 
 // The cell's markup ranges: its links, images, and code spans, as markdown
@@ -204,7 +197,7 @@ function markupRanges(text, labels) {
     }
     if (character === '`') {
       const run = runs.get(i);
-      if (run.span) ranges.push({ start: i, end: run.end });
+      if (run.opensCodeSpan) ranges.push({ start: i, end: run.end });
       i = run.end;
       continue;
     }
@@ -272,9 +265,9 @@ function rowCells({ line, start }, rowIndex, labels) {
   }
   // The outer pipes are optional: a blank segment before the first pipe or
   // after the last one is no cell.
-  const isOutside = (segment) => segment.text.trim() === '';
+  const isBlank = (segment) => segment.text.trim() === '';
   return segments
-    .slice(isOutside(segments[0]) ? 1 : 0, isOutside(segments.at(-1)) ? -1 : undefined)
+    .slice(isBlank(segments[0]) ? 1 : 0, isBlank(segments.at(-1)) ? -1 : undefined)
     .map((segment, columnIndex) => {
       const ranges = markupRanges(segment.text, labels);
       return {
@@ -308,12 +301,12 @@ function delimitedCells(text, blockLines, fenceColumns, delimiter) {
   const drawn = blockLines.map((entry) => withoutFenceIndent(entry, fenceColumns));
   const read = DR_DELIMITED.readDelimitedText(drawn.map(({ line }) => `${line}\n`).join(''), delimiter);
   if (read === null) return [];
-  // The place in the whole text of each character the reader read.
-  const places = drawn.flatMap(({ line, start }) => Array.from({ length: line.length + 1 }, (_, i) => start + i));
+  // The position in the whole text of each character the reader read.
+  const positions = drawn.flatMap(({ line, start }) => Array.from({ length: line.length + 1 }, (_, i) => start + i));
   return read.rows.flatMap((fields, rowIndex) => fields.map((field, columnIndex) => {
-    const start = places[field.start];
+    const start = positions[field.start];
     return {
-      text: text.slice(start, places[field.end]),
+      text: text.slice(start, positions[field.end]),
       start,
       rowIndex,
       columnIndex,
