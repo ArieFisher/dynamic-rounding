@@ -172,3 +172,112 @@ flowchart TD
   t_seal_text_files --> t_seal_table_step
   t_seal_number_files --> t_seal_text_files
 ```
+
+# Sprint Log
+
+## Sprint dashboard
+
+> [!TIP]
+> **Complete**
+>
+> - 9 of 9 tasks done
+> - 2h 8m elapsed
+> - 9 tries · 1h 54m agent time
+
+```mermaid
+flowchart TD
+  t_seal_capture["seal-capture<br/>merged · #1341"]
+  t_seal_check["seal-check<br/>merged · #1332"]
+  t_seal_controller["seal-controller<br/>merged · #1347"]
+  t_seal_number_files["seal-number-files<br/>merged · #1333"]
+  t_seal_pillbox_view["seal-pillbox-view<br/>merged · #1344"]
+  t_seal_sidebar["seal-sidebar<br/>merged · #1350"]
+  t_seal_table_adapters["seal-table-adapters<br/>merged · #1339"]
+  t_seal_table_step["seal-table-step<br/>merged · #1336"]
+  t_seal_text_files["seal-text-files<br/>merged · #1334"]
+  t_seal_table_adapters --> t_seal_capture
+  t_seal_pillbox_view --> t_seal_controller
+  t_seal_check --> t_seal_number_files
+  t_seal_capture --> t_seal_pillbox_view
+  t_seal_controller --> t_seal_sidebar
+  t_seal_table_step --> t_seal_table_adapters
+  t_seal_text_files --> t_seal_table_step
+  t_seal_number_files --> t_seal_text_files
+  classDef done fill:#dafbe1,stroke:#1a7f37,color:#1f2328
+  class t_seal_capture,t_seal_check,t_seal_controller,t_seal_number_files,t_seal_pillbox_view,t_seal_sidebar,t_seal_table_adapters,t_seal_table_step,t_seal_text_files done
+  classDef progress fill:#fff8c5,stroke:#9a6700,color:#1f2328
+  classDef ready fill:#ffffff,stroke:#0969da,stroke-width:4px,color:#1f2328
+  classDef failed fill:#ffebe9,stroke:#cf222e,color:#1f2328
+```
+
+### Tasks
+
+| Task | Result | Tries | Agent time | Ran on |
+| --- | --- | ---: | ---: | --- |
+| [seal-check](https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/1327-sealed-files/tasks/seal-check.md) | merged · #1332 | 1 | 17m | Claude Code |
+| [seal-number-files](https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/1327-sealed-files/tasks/seal-number-files.md) | merged · #1333 | 1 | 15m | Claude Code |
+| [seal-text-files](https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/1327-sealed-files/tasks/seal-text-files.md) | merged · #1334 | 1 | 11m | Claude Code |
+| [seal-table-step](https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/1327-sealed-files/tasks/seal-table-step.md) | merged · #1336 | 1 | 10m | Claude Code |
+| [seal-table-adapters](https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/1327-sealed-files/tasks/seal-table-adapters.md) | merged · #1339 | 1 | 13m | Claude Code |
+| [seal-capture](https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/1327-sealed-files/tasks/seal-capture.md) | merged · #1341 | 1 | 6m | Claude Code |
+| [seal-pillbox-view](https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/1327-sealed-files/tasks/seal-pillbox-view.md) | merged · #1344 | 1 | 13m | Claude Code |
+| [seal-controller](https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/1327-sealed-files/tasks/seal-controller.md) | merged · #1347 | 1 | 11m | Claude Code |
+| [seal-sidebar](https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/1327-sealed-files/tasks/seal-sidebar.md) | merged · #1350 | 1 | 14m | Claude Code |
+| **Total** | 9 done | 9 | 1h 54m |  |
+
+Agent time: the total length of the sessions' workflow runs.
+
+Claude Code runs `opus` at high effort for tasks; Claude Code runs `opus` at high effort for replans and the retrospective session; opencode runs `deepseek-ai/DeepSeek-V4.1-Flash-1214` at high effort for tasks.
+
+### Manual tests
+
+- [ ] Click the toolbar icon. The sidebar opens. (#1350)
+- [ ] Right-click the table and choose "Simplify". The sidebar connects to the table and shows its lens preview. (#1350)
+- [ ] Move the top thumb, then the other thumb. The lens preview and the table change with each move. (#1350)
+- [ ] With feedback mode on in the local configuration file, right-click the table and choose "Submit snapshot". A new capture appears in the inbox. (#1350)
+- [ ] Press the table pillbox to turn the table on, then press it again. The numbers round, then return to the originals. (#1347)
+- [ ] With the table on and the sidebar open, change the lens. The table and the lens preview both follow. (#1347)
+- [ ] Right-click the table and choose the menu toggle. The table turns on, and a second use turns it off. (#1347)
+- [ ] **Press:** in sections 1 and 10, press the table pillbox twice. The table simplifies, then shows its originals. (#1344)
+- [ ] **Collapse:** in section 1, with touch emulation on in the browser's developer tools, tap the table pillbox once. It expands, and collapses on its own after about 3 seconds. Tap it again, then tap elsewhere on the page: it collapses at once. (#1344)
+- [ ] **Scroll:** in section 32, scroll inside the framed area. Each table pillbox stays on its table's top-right corner, and disappears once the whole table has left the area. (#1344)
+- [ ] Paste `js/round_dynamic.js` into Apps Script in a test spreadsheet. Type `=ROUND_DYNAMIC(` in a cell: the help card shows the two modes and the version line. (#1336)
+- [ ] In the same spreadsheet, enter `=ROUND_DYNAMIC(87054321)`: the cell shows 85,000,000. (#1336)
+- [ ] Enter 4428910, 983321, and 42109 in A1:A3, then `=ROUND_DYNAMIC(A1:A3)` in B1: the cells show 4,500,000, 1,000,000, and 40,000. (#1336)
+
+## Session lines
+
+- [run seal-check v1](https://github.com/ArieFisher/dynamic-rounding/actions/runs/52564850077), published: Sprint session in run mode: 46 turns, 16m, on `claude-opus-5-6` at high effort.
+- [run seal-number-files v1](https://github.com/ArieFisher/dynamic-rounding/actions/runs/52568497392), published: Sprint session in run mode: 67 turns, 13m, on `claude-opus-5-6` at high effort.
+- [run seal-text-files v1](https://github.com/ArieFisher/dynamic-rounding/actions/runs/52571650810), published: Sprint session in run mode: 78 turns, 9m, on `claude-opus-5-6` at high effort.
+- [run seal-table-step v1](https://github.com/ArieFisher/dynamic-rounding/actions/runs/52574053419), published: Sprint session in run mode: 46 turns, 8m, on `claude-opus-5-6` at high effort.
+- [run seal-table-adapters v1](https://github.com/ArieFisher/dynamic-rounding/actions/runs/52576232365), published: Sprint session in run mode: 62 turns, 11m, on `claude-opus-5-6` at high effort.
+- [run seal-capture v1](https://github.com/ArieFisher/dynamic-rounding/actions/runs/52578934440), published: Sprint session in run mode: 50 turns, 5m, on `claude-opus-5-6` at high effort.
+- [run seal-pillbox-view v1](https://github.com/ArieFisher/dynamic-rounding/actions/runs/52580425190), published: Sprint session in run mode: 60 turns, 11m, on `claude-opus-5-6` at high effort.
+- [run seal-controller v1](https://github.com/ArieFisher/dynamic-rounding/actions/runs/52583266611), published: Sprint session in run mode: 49 turns, 9m, on `claude-opus-5-6` at high effort.
+- [run seal-sidebar v1](https://github.com/ArieFisher/dynamic-rounding/actions/runs/52585579632), published: Sprint session in run mode: 57 turns, 12m, on `claude-opus-5-6` at high effort.
+
+## Sprint skill retro
+
+Read from the sprint dashboard, the run records, each session's output folder, and the commits on `main`. Every task merged on its first try, with no retry, conflict session, replan, or halt, so no change would have saved a try or a halt. The improvements below save time. Only the first has a saving the records can measure.
+
+The 2 hours 8 minutes split into 98 minutes inside the sessions, 17 minutes of workflow steps around them, and 13 minutes between one run's end and the next run's start (sums from the run records and session statistics).
+
+1. **Join small neighboring tasks of a chain.** The sprint-plan skill sets an upper limit on a task's size and no lower one. Each task in a chain adds a fixed cost, whatever its size.
+   - **Fixed cost:** A run spent 97 to 127 seconds outside its session, and the next run started 74 to 113 seconds after the last one ended. Each task also ran five cleanup review subagents and an independent reviewer pass.
+   - **Small tasks:** The last four tasks, `seal-capture`, `seal-pillbox-view`, `seal-controller`, and `seal-sidebar`, together added 273 lines and removed 417, with white space ignored. `seal-number-files` alone added 407 and removed 360, and took 67 turns.
+   - **Estimate:** One task in place of those four would have ended the sprint about 10 minutes sooner, with about 6 minutes less agent time, before counting three fewer rounds of reviews.
+   - **Limit:** A failed try of a larger task loses more work.
+
+2. **Keep a plan's prototype for the sessions that repeat its work.** The planner sealed 20 of the 23 files by script in a scratch copy, measured the result, and left the script out of the repository. Seven sessions then produced the wrappers, package objects, and rewritten calls of those 20 files again. The sprint plan check rejects any file in a sprint folder but `sprint.md` and the task files, so the plan had no place for the script. The records do not show how much of the 70 minutes in those seven sessions the script would have saved.
+
+3. **Let a task delete a test that another test repeats.** The plan's acceptance tests kept every existing assertion. The same pull request had the cleanup review start to look for repeated tests. The review then found repeats that no session could remove: [#1340](https://github.com/ArieFisher/dynamic-rounding/issues/1340), [#1342](https://github.com/ArieFisher/dynamic-rounding/issues/1342), [#1346](https://github.com/ArieFisher/dynamic-rounding/issues/1346), and [#1348](https://github.com/ArieFisher/dynamic-rounding/issues/1348) each state that rule as the reason the tests stayed. Two of the four, #1340 and #1346, cover tests that the seal check or the seal itself made unnecessary. Four of the sprint's ten follow-up issues now need later work on files a session already had open.
+
+4. **Have the test page check compare a branch with `main`.** The check passes on 19 of the page's 57 sections, fails on 9, and cannot run on 29 ([#1333](https://github.com/ArieFisher/dynamic-rounding/pull/1333)). A failure therefore says nothing until the same section runs on `main`. Four sessions made that comparison themselves: `seal-number-files` on all 57 sections, `seal-table-adapters` on 28, and `seal-table-step` and `seal-controller` on section 39. [#1323](https://github.com/ArieFisher/dynamic-rounding/issues/1323) covers what a planner requires of the check, and not this comparison.
+
+5. **Give a session the summaries of the tasks it depends on.** Four of the nine sessions wrote notes for the tasks after them in `summary.md`: `seal-check`, `seal-text-files`, `seal-table-adapters`, and `seal-capture`. The workflow gives a session in `run` mode the diagnoses of its own task and the open follow-up issues, and no other task's summary. One note warns that a search for bare calls misses a call right after a spread. Another says how sealing a file can separate a header comment from the comment below it, which the comment pointer check reads. No try was lost, and the records do not show what finding these facts again cost.
+
+Three open issues need a second look:
+
+- [#1297](https://github.com/ArieFisher/dynamic-rounding/issues/1297) and [#1298](https://github.com/ArieFisher/dynamic-rounding/issues/1298) are done on `main`, as the log of sprint 1305-silent-wrong-numbers already states. Both can close.
+- [#1326](https://github.com/ArieFisher/dynamic-rounding/issues/1326) asks to chain refactor passes because their files share one scope. The files are now sealed, so one file's private names no longer reach another file. Check whether the rule still has a reason before adding it.
