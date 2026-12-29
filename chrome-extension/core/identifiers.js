@@ -31,8 +31,8 @@
  *
  * Loaded after core/reader.js and core/numbers-in-text.js.
  * The code in this file builds its patterns at load time from names those
- * files declare; the comment on LIBRARY_FILES in scripts/build-sheets.js
- * holds the load-order rule.
+ * files' package objects hold; the comment on LIBRARY_FILES in
+ * scripts/build-sheets.js holds the load-order rule.
  */
 
 const DR_IDENTIFIERS = (() => {

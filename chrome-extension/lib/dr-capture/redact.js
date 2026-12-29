@@ -69,11 +69,11 @@ const REDACTED_TEXT_MARGIN = 12;
 // letters, which hold symbols, not letters. NFKC normalization turns only
 // some of them into letters.
 const REDACTED_LETTER_SYMBOL_PATTERN = /[\u{1F130}-\u{1F1AD}\u{1F1E6}-\u{1F1FF}]/u;
-// An estimate: a range's number carries a space, a sign or a code, and a
-// bracket before its range word, and seldom a mark more. Past the limit the
-// range word is redacted like any other word. A mark can match in more than
-// one way ("XCG" is a sign and a code), so a repeat with no limit tries every
-// combination over a long run of marks.
+// An estimate: a range's number carries a space, a currency sign or currency
+// code, and a bracket before its range word, and seldom a mark more. Past the
+// limit the range word is redacted like any other word. A mark can match in
+// more than one way ("XCG" is a currency sign and a currency code), so a
+// repeat with no limit tries every combination over a long run of marks.
 const RANGE_MARK_LIMIT = 6;
 const REDACTED_VERSION_PATTERN = /^\d+(?:\.\d+){0,3}$/;
 
@@ -237,10 +237,11 @@ function keptWords() {
   // a currency code, and the sign or bracket characters of that side.
   const rangeMarks = (signs) => '(?:' + DR_READER.FORMAT_MARK_ALTERNATION + '|' +
     DR_NUMBERS_IN_TEXT.CURRENCY_CODE_TOKEN + '|' + signs + '){0,' + RANGE_MARK_LIMIT + '}';
+  const anyCaseWords = [
+    DR_DATES.MONTH_NAME_PATTERN, DR_IDENTIFIERS.ISBN_PREFIX_PATTERN, DR_IDENTIFIERS.LOCAL_HOST_NAME,
+  ];
   keptWordPatterns = [
-    new RegExp(wholeWord([
-      DR_DATES.MONTH_NAME_PATTERN, DR_IDENTIFIERS.ISBN_PREFIX_PATTERN, DR_IDENTIFIERS.LOCAL_HOST_NAME,
-    ].join('|')) +
+    new RegExp(wholeWord(anyCaseWords.join('|')) +
       '|(?<!\\p{L})(?:' + DR_IDENTIFIERS.WEB_ADDRESS_STARTS.join('|') + ')', 'giu'),
     new RegExp(wholeWord([DR_DATES.ERA_MARKER].concat(DR_READER.CURRENCY_CODES, letterSigns).join('|')) +
       // After a digit and any decimal mark, before the exponent's sign, if
@@ -254,8 +255,8 @@ function keptWords() {
       DR_READER.BASE_PREFIX_FORMS.map(([letter, digits]) =>
         '|(?<=' + DR_IDENTIFIERS.SPAN_START + '0)' + letter + '(?=' + digits + DR_IDENTIFIERS.SPAN_END + ')').join('') +
       // The range word between two numbers, each with the marks and the
-      // currency sign or code it carries ("$12m to 18m", "(12) to (18)%",
-      // "12 USD to 18").
+      // currency sign or currency code it carries ("$12m to 18m",
+      // "(12) to (18)%", "12 USD to 18").
       '|(?<=\\p{Nd}' + DR_NUMBERS_IN_TEXT.MAGNITUDE_SUFFIX_AFTER_DIGITS +
         rangeMarks(DR_NUMBERS_IN_TEXT.TRAIL_SIGN_ALTERNATION) + '\\s)' + DR_NUMBERS_IN_TEXT.RANGE_WORD +
         '(?=\\s' + rangeMarks(DR_NUMBERS_IN_TEXT.LEAD_SIGN_ALTERNATION) + '\\p{Nd})' +

@@ -138,7 +138,7 @@ function maskedRanges(text, textWithoutSuperscripts, superscriptRanges, markupRa
  * whole-cell shapes first. A cell that is one number (a pure cell, a
  * bracketed number, or a unit number) gives one match over its digits alone,
  * so the write-back leaves a sign, a bracket, a currency sign, a percent
- * sign, a suffix, or a currency code where the page put it.
+ * sign, a magnitude suffix, or a currency code where the page put it.
  */
 function readNumberCell({ text, hasSuperscript, digitsSpanPieces }) {
   // In a cell with a superscript, the classified text holds the base and
