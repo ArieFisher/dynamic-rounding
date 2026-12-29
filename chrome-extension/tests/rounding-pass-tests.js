@@ -1862,7 +1862,7 @@ const KEY_STATS_OPTS = Object.assign({}, PATCH_GRID_OPTS, { simplifyDates: true 
 // A re-round starts from restored text: every apply restores the table first.
 (function gridWrite_theRegistryOriginalIsStoredOnce() {
   const grid = makeGridWrapper([['12345']]);
-  const adapter = makeAdapter(grid.wrapperEl, { originalsPort: registryOriginalsPort(grid.wrapperEl) });
+  const adapter = registryAdapter(grid.wrapperEl);
   const cellObj = adapter.getRows()[0].getCells()[0];
 
   // First write: original should be stored
@@ -3230,7 +3230,7 @@ function everyRowRead(kind, largeIn) {
 
   let threw = null;
   try {
-    vm.runInContext(contentScriptBundle + '\nthis.__roundTable = roundTable;', ctx);
+    vm.runInContext(contentScriptBundle + '\nthis.__roundTable = DR_CONTROLLER.roundTable;', ctx);
   } catch (e) {
     threw = e.message;
   }
@@ -3411,7 +3411,7 @@ function everyRowRead(kind, largeIn) {
     // irrelevant to this mechanism) with DR_DEFAULTS, same as the apply
     // path's fresh round. ---
     eval(contentScriptBundle + `
-      globalThis.__ri1_roundTable = roundTable;
+      globalThis.__ri1_roundTable = DR_CONTROLLER.roundTable;
     `);
     global.__ri1_roundTable(restoreCaseTable, DR_DEFAULTS);
     global.__ri1_roundTable(applyCaseTable, DR_DEFAULTS);
@@ -3439,9 +3439,9 @@ function everyRowRead(kind, largeIn) {
     let ri2Listener = null;
     global.chrome.runtime.onMessage.addListener = (fn) => { ri2Listener = fn; };
     eval(contentScriptBundle + `
-      globalThis.__ri2_resetTable = resetTable;
+      globalThis.__ri2_resetTable = DR_CONTROLLER.resetTable;
       globalThis.__ri2_DR_MODEL = DR_MODEL;
-      globalThis.__ri2_roundTable = roundTable;
+      globalThis.__ri2_roundTable = DR_CONTROLLER.roundTable;
       globalThis.__ri2_redrawTablePillbox = DR_TABLE_PILLBOX_VIEW.redrawTablePillbox;
       globalThis.__ri2_tablePillboxes = tablePillboxButtons(DR_TABLE_PILLBOX_VIEW.tablePillboxViews);
     `);

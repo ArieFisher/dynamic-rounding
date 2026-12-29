@@ -59,9 +59,9 @@ console.warn = () => {};
 
 // Stub observer constructors BEFORE the content scripts run: content.js builds
 // its table observer at load. The ResizeObserver stub is a no-op. The
-// MutationObserver stub keeps its callback and its observe call, and the setup
-// exposes the table observer below, so a test drives it with the mutation
-// records a page change produces.
+// MutationObserver stub keeps its callback and its observe call, and
+// DR_CONTROLLER holds the table observer, so a test drives it with the
+// mutation records a page change produces.
 global.MutationObserver = class {
   constructor(callback) { this.callback = callback; }
   observe(target, options) { this.options = options; }
@@ -74,8 +74,8 @@ global.Node = { ELEMENT_NODE: 1 };
 // loaded in the order manifest.json lists them under content_scripts[0].js.
 // Read that list from the manifest, so the suite loads the files Chrome loads,
 // in the same order. After the content scripts run below, one more script
-// copies the top-level names the test pieces read, such as DR_DEFAULTS and
-// content.js's own names, onto globalThis.
+// copies the top-level names the test pieces read, such as DR_DEFAULTS, onto
+// globalThis.
 const manifest = JSON.parse(fs.readFileSync(path.join(__dirname, 'manifest.json'), 'utf8'));
 const contentScriptFiles = manifest.content_scripts[0].js;
 // Map from manifest filename to its individual source text, built FROM the
@@ -146,18 +146,6 @@ globalThis.DR_DEFAULTS = DR_DEFAULTS;
 globalThis.DR_DETECTION_SETTINGS = DR_DETECTION_SETTINGS;
 // Expose the log buffer (lib/dr-log) for the dr-log test suite.
 globalThis.DR_LOG = DR_LOG;
-// Expose content.js's read of the capture state for the test pieces that call it.
-globalThis.readCaptureState = readCaptureState;
-globalThis.registerDataTable = registerDataTable;
-globalThis.scanAndRegisterTables = scanAndRegisterTables;
-// The table observer, so a test drives its callback with the mutation records
-// a page change produces.
-globalThis.tableObserver = tableObserver;
-// The lens preview's sample pool for one table, built from the two steps
-// extractPreviewSamples runs, so a test reads the pool without the bucketing.
-globalThis.collectPreviewPool = (table, options) =>
-  previewPool(readDataset(table, Object.assign({}, DR_DEFAULTS, options)).stretches);
-globalThis.extractPreviewSamples = extractPreviewSamples;
 // activeTable reads and writes the active table through DR_MODEL's getter and
 // setter.
 Object.defineProperty(globalThis, 'activeTable', {
@@ -169,45 +157,12 @@ Object.defineProperty(globalThis, 'activeTable', {
 // model and bus tests.
 globalThis.DR_MODEL = DR_MODEL;
 globalThis.DR_BUS = DR_BUS;
-// The shape check every action on a registered table runs, and the teardown
-// that discards a registry entry.
-globalThis.teardownTableEntry = teardownTableEntry;
-globalThis.revalidateTableShape = revalidateTableShape;
-// Expose grid-virtualization internals for the grid-virtualization test suite.
-globalThis.reapplyRounding = reapplyRounding;
-globalThis.simplifyTableCells = simplifyTableCells;
-globalThis.registryAdapter = registryAdapter;
-globalThis.reapplyObservers = reapplyObservers;
-globalThis.reapplyTimers = reapplyTimers;
-// Expose the controller's pending-table state and the functions that hold,
-// drop, and re-test a pending table.
-globalThis.holdPendingTable = holdPendingTable;
-globalThis.dropPendingTable = dropPendingTable;
-globalThis.retestPendingTable = retestPendingTable;
-globalThis.pendingRoots = pendingRoots;
-globalThis.pendingRetestTimers = pendingRetestTimers;
-// pendingTableCapLogged is a let; expose a getter/setter so the pending table
-// cap case can start from a page that has not yet written the cap row.
-Object.defineProperty(globalThis, 'pendingTableCapLogged', {
-  get() { return pendingTableCapLogged; },
-  set(v) { pendingTableCapLogged = v; },
-  configurable: true,
-});
-// Expose content.js's registration of a table findTargetTable found for the
-// first time, for direct unit testing.
-globalThis.registerIfNew = registerIfNew;
-// Expose the DR_MODEL-backed originals port so grid-adapter tests can build
-// an adapter the way registryAdapter builds one for roundTable,
-// extractPreviewSamples, and runReapplyPass — a plain
-// makeAdapter(el) with no opts uses lib/dr-table's private default port
-// instead, which is invisible to DR_MODEL and would make a test's setup
-// silently diverge from what the real call sites do.
-globalThis.registryOriginalsPort = registryOriginalsPort;
-globalThis.restoreTable = restoreTable;
-globalThis.resetTable = resetTable;
-globalThis.applyTableSettings = applyTableSettings;
-globalThis.writeTableSettings = writeTableSettings;
 `);
+// The lens preview's sample pool for one table, built from the two steps
+// extractPreviewSamples runs, so a test reads the pool without the bucketing.
+function collectPreviewPool(table, options) {
+  return previewPool(readDataset(table, Object.assign({}, DR_DEFAULTS, options)).stretches);
+}
 
 let passed = 0;
 let failed = 0;

@@ -959,7 +959,6 @@
 // file that is not sealed, and on a sealed file still listed here.
 // Documents point to this comment.
 const UNSEALED_FILES = [
-  'chrome-extension/content.js',
   'chrome-extension/sidebar.js',
   'chrome-extension/background.js',
 ];
@@ -1322,8 +1321,8 @@ const UNSEALED_FILES = [
   }
   const SIMPLIFICATION_FNS = ['roundTable', 'simplifyTableCells', 'writeTableCells', 'reapplyRounding'];
 
-  // Extract a top-level `function name(` body by brace-matching from the
-  // opening brace to its balanced close (same approach as the detection
+  // Extract a `function name(` body by brace-matching from the opening
+  // brace to its balanced close (same approach as the detection
   // purity scan above).
   function extractFunctionBody(src, fnName) {
     const sig = new RegExp(`function ${fnName}\\s*\\(`);
@@ -1417,11 +1416,8 @@ const UNSEALED_FILES = [
     };
     const vm = require('vm');
     const ctx = vm.createContext(sandbox);
-    const bundle = contentScriptFiles
-      .map((file) => (file === 'content.js' ? contentSrc : contentScriptSources.get(file)))
-      .join('\n');
     vm.runInContext(
-      bundle + '\nthis.__applyTableSettings = applyTableSettings; this.__DR_DEFAULTS = DR_DEFAULTS; this.__DR_MODEL = DR_MODEL;',
+      contentScriptBundle + '\nthis.__applyTableSettings = DR_CONTROLLER.applyTableSettings; this.__DR_DEFAULTS = DR_DEFAULTS; this.__DR_MODEL = DR_MODEL;',
       ctx
     );
 
