@@ -334,18 +334,6 @@ content script could read one without its package object's name: that read
 would pass here and fail in Chrome.
 ~~~
 
-## `chrome-extension/tests/source-checks-tests.js`
-
-### The comment on `UNSEALED_FILES`
-
-Pointed to from: `docs/design.md`.
-
-~~~text
-The files not sealed yet. A change that seals a file, or removes one, takes
-the file off this list, and no change adds one: the check fails on a new
-file that is not sealed, and on a sealed file still listed here.
-~~~
-
 ## `chrome-extension/toast-view.js`
 
 ### The header comment

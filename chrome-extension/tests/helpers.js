@@ -2487,7 +2487,7 @@ function makeIssue251SidebarHarness(opts) {
   const captureBody = makeEl('BODY', bodyClasses);
   Object.defineProperty(captureBody, 'offsetWidth', { get() { return 0; } });
 
-  // Memoized: sidebar.js grabs each control once at module level and attaches
+  // Memoized: sidebar.js grabs each control once as it loads and attaches
   // listeners to it; a test must be able to reach that SAME element (via
   // el(id) on the returned harness) to fire those listeners.
   const elsById = { status: statusEl, enabled: enabledEl, rangeExpr: rangeExprEl };
@@ -2582,19 +2582,22 @@ function makeIssue251SidebarHarness(opts) {
 
   let sidebarSrc = fs.readFileSync(path.join(__dirname, 'sidebar.js'), 'utf8');
   let evalError = null;
+  let sidebar = null;
   if (opts && opts.screenshotOn) {
     const off = 'const CAPTURE_SCREENSHOT_ON = false;';
     if (!sidebarSrc.includes(off)) evalError = new Error('sidebar.js holds no screenshot constant set to off');
     sidebarSrc = sidebarSrc.replace(off, 'const CAPTURE_SCREENSHOT_ON = true;');
   }
   try {
-    eval(constantsCode + '\n' + sidebarCoreCode + '\n' + busCode + '\n' + sidebarSrc);
+    sidebar = eval(constantsCode + '\n' + sidebarCoreCode + '\n' + busCode + '\n' + sidebarSrc + '\nDR_SIDEBAR;');
   } catch (e) {
     evalError = e;
   }
 
   return {
     statusEl, enabledEl, rangeExprEl, bodyClasses, evalError, tabMessages, captureMarkEls,
+    // The sidebar's package object, or null when the sidebar did not load.
+    sidebar,
     // The requests the sidebar sent to the service worker.
     pageMessages,
     // The page body, for the listeners the sidebar registers there.
@@ -2639,17 +2642,6 @@ function makeIssue251SidebarHarness(opts) {
       global.window = savedWindow;
     },
   };
-}
-
-// formatSample from sidebar.js source, with its two decimal limits, evaluated
-// beside the package objects it reads. Null when the source holds no match.
-function extractSidebarFormatSample(sidebarSrc) {
-  const limits = sidebarSrc.match(
-    /const PREVIEW_DECIMAL_THRESHOLD\s*=.*?;\s*const PREVIEW_MAX_DECIMALS\s*=.*?;/);
-  const formatSampleFn = sidebarSrc.match(/function formatSample\([\s\S]*?\n\}/);
-  if (!limits || !formatSampleFn) return null;
-  return isolatedFunction('DR_READER', 'DR_WRITE_BACK',
-    limits[0] + '\n' + formatSampleFn[0] + '\nreturn formatSample;')(DR_READER, DR_WRITE_BACK);
 }
 
 // The nine stops of the sidebar's lens control, left to right, and the stop
@@ -4052,7 +4044,7 @@ function readSealCheckFiles() {
 }
 
 // The seal check: one message for each fault in the files that load together.
-function sealFaults({ loadLists, pluginFiles, texts }, unsealedFiles) {
+function sealFaults({ loadLists, pluginFiles, texts }) {
   const loaded = [...new Set(Object.values(loadLists).flat())];
   const sealedFiles = new Map(loaded.map((file) => [file, readSealedFile(file, texts.get(file))]));
   const emptyLists = Object.entries({ ...loadLists, 'plugin files': pluginFiles })
@@ -4060,7 +4052,7 @@ function sealFaults({ loadLists, pluginFiles, texts }, unsealedFiles) {
   return [
     ...emptyLists,
     ...Object.entries(loadLists).flatMap(([listName, files]) => repeatedNameFaults(listName, files, texts)),
-    ...unsealedFileFaults(sealedFiles, unsealedFiles),
+    ...unsealedFileFaults(sealedFiles),
     ...packageObjectReadFaults([...loaded, ...pluginFiles], texts, sealedFiles),
   ];
 }
@@ -4073,16 +4065,10 @@ function repeatedNameFaults(listName, files, texts) {
   });
 }
 
-function unsealedFileFaults(sealedFiles, unsealedFiles) {
-  const faults = [];
-  for (const [file, sealedFile] of sealedFiles) {
-    if (file === 'chrome-extension/constants.js') continue;
-    const isListed = unsealedFiles.includes(file);
-    if (!sealedFile && !isListed) faults.push(`${file}: not a sealed file`);
-    if (sealedFile && isListed) faults.push(`${file}: sealed, and still on the list of files not sealed yet`);
-  }
-  const neverLoaded = unsealedFiles.filter((file) => !sealedFiles.has(file));
-  return [...faults, ...neverLoaded.map((file) => `${file}: on the list of files not sealed yet, and never loaded`)];
+function unsealedFileFaults(sealedFiles) {
+  return [...sealedFiles]
+    .filter(([file, sealedFile]) => !sealedFile && file !== 'chrome-extension/constants.js')
+    .map(([file]) => `${file}: not a sealed file`);
 }
 
 // Reads each name written after a package object's name. This read cannot see

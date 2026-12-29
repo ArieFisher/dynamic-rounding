@@ -954,20 +954,11 @@
 // rule and its reason are in docs/design.md, "How the code is shared".
 // ---------------------------------------------------------------------------
 
-// The files not sealed yet. A change that seals a file, or removes one, takes
-// the file off this list, and no change adds one: the check fails on a new
-// file that is not sealed, and on a sealed file still listed here.
-// Documents point to this comment.
-const UNSEALED_FILES = [
-  'chrome-extension/sidebar.js',
-  'chrome-extension/background.js',
-];
-
 (function sealCheck() {
   const files = readSealCheckFiles();
-  eq('seal check: the files that load together hold no fault', sealFaults(files, UNSEALED_FILES), []);
+  eq('seal check: the files that load together hold no fault', sealFaults(files), []);
 
-  // Each row changes the real files or the list to break the rule, and holds one
+  // Each row changes the real files or their lists to break the rule, and holds one
   // message the check then gives. Code added to a sealed file also gives the
   // message that the file is not sealed.
   const added = (additions) => {
@@ -985,7 +976,7 @@ const UNSEALED_FILES = [
   const bus = 'chrome-extension/app/bus.js';
   const entry = 'js/src/entry.js';
   const register = 'claude-code-plugin/hooks/register.js';
-  for (const [fault, change, message, alsoListed = []] of [
+  for (const [fault, change, message] of [
     ['a function name in two files',
       added({ [cells]: 'function addedName() {}', [redact]: 'function addedName() {}' }),
       `content scripts: addedName is declared more than once, in ${cells}, ${redact}`],
@@ -997,10 +988,9 @@ const UNSEALED_FILES = [
       `sidebar page: DR_BUS is declared more than once, in ${bus}, ${bus}`],
     ['a second top-level name in a sealed file', added({ [toastView]: 'const ADDED = 1;' }),
       `${toastView}: not a sealed file`],
-    ['a sealed file on the list of files not sealed yet', {},
-      `${toastView}: sealed, and still on the list of files not sealed yet`, [toastView]],
-    ['a file nothing loads on the list of files not sealed yet', {},
-      'chrome-extension/gone.js: on the list of files not sealed yet, and never loaded', ['chrome-extension/gone.js']],
+    ['a new file that is not sealed',
+      { loadLists: { ...files.loadLists, 'content scripts': [added] }, texts: new Map([...files.texts, [added, 'const ADDED = 1;']]) },
+      `${added}: not a sealed file`],
     ['a read of a name the package object lacks', added({ [sidebar]: 'DR_LOG.addedName();' }),
       `${sidebar}: reads DR_LOG.addedName, a name DR_LOG does not hold`],
     ['an optional read of a name the package object lacks', added({ [entry]: 'DR_LOG?.addedName;' }),
@@ -1011,7 +1001,7 @@ const UNSEALED_FILES = [
       { loadLists: { ...files.loadLists, [listName]: [] } }, `${listName}: no file found`]),
     ['no file in the list "plugin files"', { pluginFiles: [] }, 'plugin files: no file found'],
   ]) {
-    const faults = sealFaults({ ...files, ...change }, [...UNSEALED_FILES, ...alsoListed]);
+    const faults = sealFaults({ ...files, ...change });
     eq(`seal check: ${fault} fails`, faults.includes(message) ? message : faults, message);
   }
 })();

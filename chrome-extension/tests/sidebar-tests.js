@@ -41,13 +41,7 @@
 // ---------------------------------------------------------------------------
 // Sample text: the text the lens preview shows for a sample value.
 // ---------------------------------------------------------------------------
-(function sampleTextTests() {
-  const fmtSample = extractSidebarFormatSample(fs.readFileSync(path.join(__dirname, 'sidebar.js'), 'utf8'));
-  if (!fmtSample) {
-    eq('sample text: formatSample and its two limits are found in sidebar.js', false, true);
-    return;
-  }
-
+withSidebarHarness('sample text', {}, ({ sidebar }) => {
   // Each row: a value, and the text the lens preview shows for it. The rows
   // that sit just under a decimal limit hold digits a rounding implementation
   // would carry up, so they fail if the cut ever rounds.
@@ -89,9 +83,9 @@
     [-1.5e-7, '0'],
   ];
   for (const [input, expected] of SAMPLE_TEXT_CASES) {
-    eq('sample text: ' + input + ' shows as "' + expected + '"', fmtSample(input), expected);
+    eq('sample text: ' + input + ' shows as "' + expected + '"', sidebar.formatSample(input), expected);
   }
-})();
+});
 
 // ---------------------------------------------------------------------------
 // Lens preview layout
@@ -99,60 +93,7 @@
 // the other band's preview lists its samples in the order they arrive
 // step labels in both bands' previews
 // ---------------------------------------------------------------------------
-(function lensPreviewLayoutTests() {
-  const sidebarSrc = fs.readFileSync(path.join(__dirname, 'sidebar.js'), 'utf8');
-
-  // -------------------------------------------------------------------------
-  // Extract formatOomLabel, renderTopPreview, renderOtherPreview, and their
-  // helpers from sidebar.js source, and evaluate them against DOM stubs.
-  // -------------------------------------------------------------------------
-  const constBlock = sidebarSrc.match(
-    /const OOM_LABEL_CLASS\s*=[\s\S]*?const STEP_HEADER_CLASS\s*=.*?;/
-  );
-  const formatOomLabelFn = sidebarSrc.match(
-    /function formatOomLabel\([\s\S]*?\n\}/
-  );
-  const renderOtherPreviewFn = sidebarSrc.match(
-    /function renderOtherPreview\([\s\S]*?\n\}/
-  );
-  const renderTopPreviewFn = sidebarSrc.match(
-    /function renderTopPreview\([\s\S]*?\n\}/
-  );
-  const renderHelperFns = ['appendSampleRow', 'appendLabel'].map((name) =>
-    sidebarSrc.match(new RegExp('function ' + name + '\\([\\s\\S]*?\\n\\}')));
-
-  if (!constBlock || !formatOomLabelFn || !renderOtherPreviewFn || !renderTopPreviewFn ||
-    renderHelperFns.some((m) => !m)) {
-    eq('lens preview layout: formatOomLabel, renderOtherPreview, renderTopPreview and their helpers are found in sidebar.js', false, true);
-    return;
-  }
-
-  const stubDocument = {
-    createElement(tag) { return makeFakeElement(tag); }
-  };
-
-  const renderSrc = constBlock[0] + '\n' +
-    formatOomLabelFn[0] + '\n' +
-    renderHelperFns.map((m) => m[0]).join('\n') + '\n' +
-    renderTopPreviewFn[0] + '\n' +
-    renderOtherPreviewFn[0] + '\n' +
-    'return { formatOomLabel: formatOomLabel, renderOtherPreview: renderOtherPreview, renderTopPreview: renderTopPreview };';
-
-  let renderHelpers;
-  try {
-    const realFormatSample = extractSidebarFormatSample(sidebarSrc);
-    if (!realFormatSample) throw new Error('formatSample is not found in sidebar.js');
-    renderHelpers = isolatedFunction('document', 'formatSample', 'DR_ROUNDING', renderSrc)(
-      stubDocument, realFormatSample, DR_ROUNDING);
-  } catch (e) {
-    eq('lens preview layout: the sidebar functions evaluate', String(e), '');
-    return;
-  }
-
-  const fmtOom = renderHelpers.formatOomLabel;
-  const realRenderOtherPreview = renderHelpers.renderOtherPreview;
-  const realRenderTopPreview = renderHelpers.renderTopPreview;
-
+withSidebarHarness('lens preview layout', {}, ({ sidebar }) => {
   // Each row: an order of magnitude and its label, across every magnitude
   // suffix.
   const OOM_LABEL_CASES = [
@@ -161,22 +102,16 @@
     [-5, '0.00001+'],
   ];
   for (const [mag, label] of OOM_LABEL_CASES) {
-    eq('order of magnitude label: ' + mag + ' labels as "' + label + '"', fmtOom(mag), label);
+    eq('order of magnitude label: ' + mag + ' labels as "' + label + '"', sidebar.formatOomLabel(mag), label);
   }
 
   // -------------------------------------------------------------------------
   // Lens control stops: the comment beside STOPS in sidebar.js holds why the
-  // stops follow the step, not the offset. Read STOPS straight from sidebar.js
-  // and assert stepForOffset strictly increases across it for several
-  // magnitudes.
+  // stops follow the step, not the offset. Assert stepForOffset strictly
+  // increases across STOPS for several magnitudes.
   // -------------------------------------------------------------------------
   (function lensControlStops_stepsIncrease() {
-    const m = sidebarSrc.match(/const STOPS\s*=\s*\[([^\]]*)\]/);
-    if (!m) {
-      eq('lens control stops: STOPS array found in sidebar.js', false, true);
-      return;
-    }
-    const STOPS = m[1].split(',').map((s) => parseFloat(s.trim()));
+    const { STOPS } = sidebar;
     eq('lens control stops: STOPS has 9 stops', STOPS.length, 9);
 
     for (const mag of [6, 5, 3, 9]) {
@@ -216,7 +151,7 @@
   ];
 
   const bandEl = makeFakeElement('div');
-  realRenderOtherPreview(bandEl, rowsDescending, -0.5, 4);
+  sidebar.renderOtherPreview(bandEl, rowsDescending, -0.5, 4);
 
   eq('other band of 50,000, 5,000, 500, and 50: 4 rows', bandEl.children.length, 4);
 
@@ -229,7 +164,7 @@
     renderedFromTexts, ['50,000 (10k+)', '5,000 (1k+)', '500 (100+)', '50 (10+)']);
 
   const emptyEl = makeFakeElement('div');
-  realRenderOtherPreview(emptyEl, [], -0.5, 0);
+  sidebar.renderOtherPreview(emptyEl, [], -0.5, 0);
   eq('other band: no rows draw nothing', emptyEl.children.length, 0);
 
   // -------------------------------------------------------------------------
@@ -241,7 +176,7 @@
   // -------------------------------------------------------------------------
 
   const otherPreviewEl2 = makeFakeElement('div');
-  realRenderOtherPreview(otherPreviewEl2, [{ num: 1000, original: '1,000' }], -0.5, 3);
+  sidebar.renderOtherPreview(otherPreviewEl2, [{ num: 1000, original: '1,000' }], -0.5, 3);
   eq('other band: a preview row has exactly 3 cells (from/arrow/num)',
     otherPreviewEl2.children[0].children.length, 3);
   const otherNumSpan = otherPreviewEl2.children[0].children[2];
@@ -253,7 +188,7 @@
     otherNumSpan.children[0] ? otherNumSpan.children[0].textContent : '', ' (500)');
 
   const topPreviewEl2 = makeFakeElement('div');
-  realRenderTopPreview(topPreviewEl2, [{ num: 100000, original: '100,000' }], -0.5, 5);
+  sidebar.renderTopPreview(topPreviewEl2, [{ num: 100000, original: '100,000' }], -0.5, 5);
   const topExamplePair = topPreviewEl2.children[1];
   eq('top band: the example has exactly 3 cells (from/arrow/num, no step)',
     topExamplePair.children.length, 3);
@@ -263,7 +198,7 @@
     topExamplePair.children[2].children.length, 0);
 
   const stripBandEl = makeFakeElement('div');
-  realRenderTopPreview(stripBandEl, [{ num: 2000, original: '₹2,000 crore' }], -0.5, 3);
+  sidebar.renderTopPreview(stripBandEl, [{ num: 2000, original: '₹2,000 crore' }], -0.5, 3);
   eq('top band: a sample written as "₹2,000 crore" shows its example "from" as "e.g. 2,000"',
     stripBandEl.children[1].children[0].textContent, 'e.g. 2,000');
 
@@ -271,7 +206,7 @@
   // from|arrow|num rows in the same band container.
   {
     const topWithHdr = makeFakeElement('div');
-    realRenderTopPreview(topWithHdr, [{ num: 8584629, original: '8,584,629' }], -0.5, 6);
+    sidebar.renderTopPreview(topWithHdr, [{ num: 8584629, original: '8,584,629' }], -0.5, 6);
     eq('top preview appends 2 elements (step header + example)',
       topWithHdr.children.length, 2);
     const stepHeaderRow = topWithHdr.children[0];
@@ -311,7 +246,7 @@
   // Each row of the other preview holds an oom-label span inside its
   // from-span.
   const oomLabelBandEl = makeFakeElement('div');
-  realRenderOtherPreview(oomLabelBandEl, [{ num: 5000, original: '5,000' }], -0.5, 3);
+  sidebar.renderOtherPreview(oomLabelBandEl, [{ num: 5000, original: '5,000' }], -0.5, 3);
   const fromSpan = oomLabelBandEl.children[0].children[0];
   eq('oom-label: from-span has oom-label child appended',
     fromSpan.children.length >= 1, true);
@@ -319,7 +254,7 @@
     fromSpan.children[0] ? fromSpan.children[0].className : '', 'oom-label');
   eq('oom-label: oom-label text contains "(1k+)"',
     fromSpan.children[0] ? fromSpan.children[0].textContent.includes('1k+') : false, true);
-})();
+});
 
 // ---------------------------------------------------------------------------
 // Sidebar unbound state
@@ -360,95 +295,76 @@
 // and the drawn ticks line up with the thumbs.
 // ---------------------------------------------------------------------------
 
-(function thumbsAndTicksLineUp() {
-  const sidebarJsSrc = fs.readFileSync(path.join(__dirname, 'sidebar.js'), 'utf8');
+withSidebarHarness('thumb position', {}, (h) => {
   const sidebarHtmlSrc = fs.readFileSync(path.join(__dirname, 'sidebar.html'), 'utf8');
 
-  // --- Extract stopPosition() from sidebar.js and instantiate it for runtime testing ---
-  // We locate the function body with a regex (same pattern used elsewhere for
-  // source-level extraction) and wrap it in isolatedFunction so we can call it.
-  const pctMatch = sidebarJsSrc.match(/function stopPosition\(v\)\s*\{([\s\S]*?)\n\}/);
-  const stopsMatch = sidebarJsSrc.match(/const STOPS\s*=\s*\[([^\]]*)\]/);
-  const snapMatch = sidebarJsSrc.match(/function snap\(v\)\s*\{([\s\S]*?)\n\}/);
-  const allFound = Boolean(pctMatch && stopsMatch && snapMatch);
-  eq('thumb position: stopPosition(), STOPS, and snap() found in sidebar.js', allFound, true);
-  if (allFound) {
-    // stopPosition() closes over STOPS and snap(); both come from sidebar.js
-    // so the extracted body runs standalone against the real stops.
-    const stops = stopsMatch[1].split(',').map((s) => parseFloat(s.trim()));
-    const N = stops.length;
-    const snapRaw = isolatedFunction('STOPS', 'v', snapMatch[1]);
-    const snap = (v) => snapRaw(stops, v);
-    const pctRaw = isolatedFunction('STOPS', 'snap', 'v', pctMatch[1]);
-    const stopPosition = (v) => pctRaw(stops, snap, v);
-    const TOL = 1e-6;
+  const { STOPS: stops, stopPosition } = h.sidebar;
+  const N = stops.length;
+  const TOL = 1e-6;
 
-    // Each stop maps to the centre of its grid cell in an N-equal-column grid.
-    // Cell k centre = (k + 0.5) / N * 100.
-    stops.forEach((v, k) => {
-      const expected = (k + 0.5) / N * 100;
-      const actual = stopPosition(v);
-      // Within tolerance, the expected value stands in for the actual one,
-      // so a failure prints both numbers.
-      eq(`thumb position: stopPosition(${v}) === cell-${k}-centre (${expected.toFixed(6)}%)`,
-        Math.abs(actual - expected) < TOL ? expected : actual, expected);
-    });
+  // Each stop maps to the centre of its grid cell in an N-equal-column grid.
+  // Cell k centre = (k + 0.5) / N * 100.
+  stops.forEach((v, k) => {
+    const expected = (k + 0.5) / N * 100;
+    const actual = stopPosition(v);
+    // Within tolerance, the expected value stands in for the actual one,
+    // so a failure prints both numbers.
+    eq(`thumb position: stopPosition(${v}) === cell-${k}-centre (${expected.toFixed(6)}%)`,
+      Math.abs(actual - expected) < TOL ? expected : actual, expected);
+  });
 
-    // Key exact values — extremes and the zero stop (index 5 of 9).
-    const pctNeg2 = stopPosition(-2);
-    const pctZero = stopPosition(0);
-    const pctPos1 = stopPosition(1);
+  // Key exact values — extremes and the zero stop (index 5 of 9).
+  const pctNeg2 = stopPosition(-2);
+  const pctZero = stopPosition(0);
+  const pctPos1 = stopPosition(1);
 
-    eq('thumb position: stopPosition(-2) ≈ 5.5556% (1st cell centre)',
-      Math.abs(pctNeg2 - 0.5 / N * 100) < TOL, true);
-    eq('thumb position: stopPosition(0) ≈ 61.1111% (6th cell centre, asymmetric range)',
-      Math.abs(pctZero - 5.5 / N * 100) < TOL, true);
-    eq('thumb position: stopPosition(1) ≈ 94.4444% (9th cell centre)',
-      Math.abs(pctPos1 - 8.5 / N * 100) < TOL, true);
+  eq('thumb position: stopPosition(-2) ≈ 5.5556% (1st cell centre)',
+    Math.abs(pctNeg2 - 0.5 / N * 100) < TOL, true);
+  eq('thumb position: stopPosition(0) ≈ 61.1111% (6th cell centre, asymmetric range)',
+    Math.abs(pctZero - 5.5 / N * 100) < TOL, true);
+  eq('thumb position: stopPosition(1) ≈ 94.4444% (9th cell centre)',
+    Math.abs(pctPos1 - 8.5 / N * 100) < TOL, true);
 
-    // the extremes are inset by half a cell, never flush at 0/100.
-    // A value-proportional formula would push an end stop to 0 or 100; the
-    // index-based formula keeps both ends a half-cell in.
-    eq('thumb position: stopPosition(-2) is NOT 0 (end stop is inset by half a cell)',
-      stopPosition(-2) !== 0, true);
-    eq('thumb position: stopPosition(1) is NOT 100 (end stop is inset by half a cell)',
-      stopPosition(1) !== 100, true);
+  // the extremes are inset by half a cell, never flush at 0/100.
+  // A value-proportional formula would push an end stop to 0 or 100; the
+  // index-based formula keeps both ends a half-cell in.
+  eq('thumb position: stopPosition(-2) is NOT 0 (end stop is inset by half a cell)',
+    stopPosition(-2) !== 0, true);
+  eq('thumb position: stopPosition(1) is NOT 100 (end stop is inset by half a cell)',
+    stopPosition(1) !== 100, true);
 
-    // Monotonic — stopPosition is strictly increasing across all 9 stops.
-    let monotonic = true;
-    for (let i = 1; i < stops.length; i++) {
-      if (stopPosition(stops[i]) <= stopPosition(stops[i - 1])) { monotonic = false; break; }
-    }
-    eq('thumb position: stopPosition() is strictly increasing across all 9 stops', monotonic, true);
-
-    // Equal columns — adjacent stops are exactly one cell (100/N %) apart,
-    // regardless of the uneven numeric spacing of the stop values.
-    let equalCols = true;
-    const cell = 100 / N;
-    for (let i = 1; i < stops.length; i++) {
-      if (Math.abs((stopPosition(stops[i]) - stopPosition(stops[i - 1])) - cell) > TOL) { equalCols = false; break; }
-    }
-    eq('thumb position: adjacent stops are one equal column (100/N %) apart', equalCols, true);
+  // Monotonic — stopPosition is strictly increasing across all 9 stops.
+  let monotonic = true;
+  for (let i = 1; i < stops.length; i++) {
+    if (stopPosition(stops[i]) <= stopPosition(stops[i - 1])) { monotonic = false; break; }
   }
+  eq('thumb position: stopPosition() is strictly increasing across all 9 stops', monotonic, true);
+
+  // Equal columns — adjacent stops are exactly one cell (100/N %) apart,
+  // regardless of the uneven numeric spacing of the stop values.
+  let equalCols = true;
+  const cell = 100 / N;
+  for (let i = 1; i < stops.length; i++) {
+    if (Math.abs((stopPosition(stops[i]) - stopPosition(stops[i - 1])) - cell) > TOL) { equalCols = false; break; }
+  }
+  eq('thumb position: adjacent stops are one equal column (100/N %) apart', equalCols, true);
 
   // --- The drawn ticks: the stopPosition formula assumes N equal columns ---
-  withSidebarHarness('thumb position', {}, (h) => {
-    const ticksEl = h.el('dualWrap').querySelector('.dual-ticks');
-    eq('thumb position: the nine stops draw nine ticks, the sixth (0) marked zero',
-      ticksEl.children.map((tick) => tick.className),
-      ['t', 't', 't', 't', 't', 't zero', 't', 't', 't']);
-    eq('thumb position: the nine stops draw a grid of nine equal columns',
-      ticksEl.style.gridTemplateColumns, 'repeat(9, 1fr)');
-    eq('thumb position: the stops from -2 to 1 give each thumb the range -2 to 1',
-      ['topThumb', 'otherThumb'].map((id) =>
-        [h.el(id).getAttribute('aria-valuemin'), h.el(id).getAttribute('aria-valuemax')]),
-      [['-2', '1'], ['-2', '1']]);
-  });
+  const ticksEl = h.el('dualWrap').querySelector('.dual-ticks');
+  eq('thumb position: the nine stops draw nine ticks, the sixth (0) marked zero',
+    ticksEl.children.map((tick) => tick.className),
+    ['t', 't', 't', 't', 't', 't zero', 't', 't', 't']);
+  eq('thumb position: the nine stops draw a grid of nine equal columns',
+    ticksEl.style.gridTemplateColumns, 'repeat(9, 1fr)');
+  eq('thumb position: the stops from -2 to 1 give each thumb the range -2 to 1',
+    ['topThumb', 'otherThumb'].map((id) =>
+      [h.el(id).getAttribute('aria-valuemin'), h.el(id).getAttribute('aria-valuemax')]),
+    [['-2', '1'], ['-2', '1']]);
 
   // --- Vertical CSS — .dual-ticks uses top: 20px ---
   eq('thumb position: .dual-ticks CSS top is 20px',
     /\.dual-ticks\s*\{[^}]*top:\s*20px/.test(sidebarHtmlSrc), true);
-})();
+});
 
 // ---------------------------------------------------------------------------
 // Settings apply answer: a settings apply that nothing answers shows the
@@ -943,26 +859,14 @@ function readLensMetricsText(getElement) {
   return LENS_METRICS_VALUE_IDS.map((id) => getElement(id).textContent);
 }
 
-(function lensMetricsText() {
-  const sidebarSrc = fs.readFileSync(path.join(__dirname, 'sidebar.js'), 'utf8');
-  const fns = ['metricText', 'drawLensMetrics'].map((name) =>
-    sourceBodyOf(sidebarSrc, 'function ' + name + '('));
-  if (fns.some((fn) => fn === '')) {
-    eq('lens metrics text: metricText and drawLensMetrics are found in sidebar.js', false, true);
-    return;
-  }
+withSidebarHarness('lens metrics text', {}, ({ sidebar: { drawLensMetrics }, el }) => {
   const html = fs.readFileSync(path.join(__dirname, 'sidebar.html'), 'utf8');
   eq('lens metrics text: sidebar.html holds one value element for each figure',
     LENS_METRICS_VALUE_IDS.every((id) => html.includes('id="' + id + '"')), true);
 
-  const els = {};
-  const stubDocument = { getElementById(id) { return els[id]; } };
-  const drawLensMetrics = isolatedFunction('document',
-    fns.join('\n') + '\nreturn drawLensMetrics;')(stubDocument);
   const draw = (record) => {
     LENS_METRICS_VALUE_IDS.forEach((id) => {
-      els[id] = makeFakeElement('span');
-      els[id].textContent = 'stale';
+      el(id).textContent = 'stale';
     });
     drawLensMetrics(record);
   };
@@ -987,7 +891,7 @@ function readLensMetricsText(getElement) {
   ];
   for (const [description, input, expected] of LENS_METRICS_TEXT_CASES) {
     draw(input);
-    eq('lens metrics text: ' + description, readLensMetricsText((id) => els[id]), expected);
+    eq('lens metrics text: ' + description, readLensMetricsText(el), expected);
   }
 
   // Each row: a description, a metrics record, and whether each value
@@ -1009,9 +913,9 @@ function readLensMetricsText(getElement) {
   for (const [description, input, expected] of LENS_METRICS_DARK_RED_CASES) {
     drawLensMetrics(input);
     eq('lens metrics dark red: ' + description,
-      LENS_METRICS_VALUE_IDS.map((id) => els[id].classList.contains('metric-high')), expected);
+      LENS_METRICS_VALUE_IDS.map((id) => el(id).classList.contains('metric-high')), expected);
   }
-})();
+});
 
 // --- sidebar: lens metrics redraw ---
 //
@@ -1142,14 +1046,8 @@ function shownLensMetrics(h) {
 // The comment on createBoundTab in sidebar.js holds the reason the sidebar
 // drops a message from any other tab, and the reason it takes its tabs
 // interface and its event bus as parameters.
-(function boundTabSection() {
+withSidebarHarness('bound tab', {}, ({ sidebar: { createBoundTab } }) => {
   const sidebarSrc = fs.readFileSync(path.join(__dirname, 'sidebar.js'), 'utf8');
-  const factory = sidebarSrc.match(/function createBoundTab\([\s\S]*?\n\}/);
-
-  eq('bound tab: createBoundTab extracted from sidebar.js', !!factory, true);
-  if (!factory) return;
-
-  const createBoundTab = (isolatedFunction('return ' + factory[0] + ';'))();
   eq('bound tab: createBoundTab is a function', typeof createBoundTab, 'function');
 
   // A bus stub recording every subscription, so a test can deliver a message
@@ -1254,7 +1152,7 @@ function shownLensMetrics(h) {
     const tabTopics = Object.keys(DR_BUS.TOPICS).filter((topic) =>
       DR_BUS.TOPICS[topic].family === 'request' && DR_BUS.TOPICS[topic].route === 'tab' &&
       sidebarSrc.includes("DR_BUS.request('" + topic + "'"));
-    const calls = sidebarSrc.match(/DR_BUS\.request\('[^']+'[\s\S]*?\n  \}[^\n]*\);/g) || [];
+    const calls = sidebarSrc.match(/DR_BUS\.request\('[^']+'[\s\S]*?\n {4}\}[^\n]*\);/g) || [];
     const tabCalls = calls.filter((call) => tabTopics.some((topic) => call.startsWith("DR_BUS.request('" + topic + "'")));
     eq('bound tab: the sidebar sends at least one request to a tab (fails closed on a lost match)',
       tabTopics.length > 0 && tabCalls.length === tabTopics.length, true);
@@ -1576,7 +1474,7 @@ function shownLensMetrics(h) {
     eq('bound tab: every content-script message the sidebar subscribes goes through the bound-tab gate',
       contentMessages.filter((topic) => ungated(sidebarSrc, topic)), []);
   })();
-})();
+});
 
 // ---------------------------------------------------------------------------
 // The settings the sidebar sends are read against the settings contract. The
