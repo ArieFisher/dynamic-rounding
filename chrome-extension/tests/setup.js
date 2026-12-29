@@ -74,7 +74,7 @@ global.Node = { ELEMENT_NODE: 1 };
 // loaded in the order manifest.json lists them under content_scripts[0].js.
 // Read that list from the manifest, so the suite loads the files Chrome loads,
 // in the same order. After the content scripts run below, one more script
-// copies DR_DEFAULTS and the per-table pillbox infrastructure, declared with
+// copies DR_DEFAULTS and the table pillbox view's names, declared with
 // const/let, onto globalThis for the test pieces that read them.
 const manifest = JSON.parse(fs.readFileSync(path.join(__dirname, 'manifest.json'), 'utf8'));
 const contentScriptFiles = manifest.content_scripts[0].js;
@@ -107,8 +107,11 @@ const numberTextFiles = [
   'core/dates.js', 'core/write-back.js',
 ];
 const numberTextCode = joinedSources(numberTextFiles);
-// The core files sidebar.html loads, in its order.
-const sidebarNumberCode = joinedSources(['core/rounding.js', 'core/reader.js', 'core/write-back.js']);
+// The files sidebar.html loads, in its order, and the source of the core files
+// among them.
+const sidebarPageFiles = [...fs.readFileSync(path.join(__dirname, 'sidebar.html'), 'utf8')
+  .matchAll(/<script\b[^>]*\ssrc="([^"]+)"/g)].map((match) => match[1]);
+const sidebarCoreCode = joinedSources(sidebarPageFiles.filter((file) => file.startsWith('core/')));
 // The detection layer's source: the four lib/dr-table files and the placement
 // step, in manifest order.
 const detectCode = joinedSources([

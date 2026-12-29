@@ -16,7 +16,7 @@
  * cell holds a superscript; the superscript spans in the classified text
  * (getSuperscriptRanges); and whether the cell's digits sit in more than one
  * text piece (from the piece layout). The other functions the ladder calls
- * come from the core folder's number files, loaded ahead of this file.
+ * come from the number library, loaded ahead of this file.
  */
 
 // A quoted cell stays as written: the quotes mark the text as a direct quote,

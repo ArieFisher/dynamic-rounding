@@ -256,15 +256,12 @@
     /core\/rounding\.js[\s\S]*core\/reader\.js[\s\S]*sidebar\.js/.test(sidebarHtml), true);
   eq('sidebar.html loads core/write-back.js after core/reader.js and before sidebar.js',
     /core\/reader\.js[\s\S]*core\/write-back\.js[\s\S]*sidebar\.js/.test(sidebarHtml), true);
-  for (const file of numberTextFiles.filter((name) => name !== 'core/write-back.js')) {
+  for (const file of [
+    ...numberTextFiles.filter((name) => name !== 'core/write-back.js'), 'lib/dr-number/metrics.js',
+    'lib/dr-table/detect.js', 'lib/dr-table/index.js', 'core/ladder.js', 'table-pillbox-view.js', 'toast-view.js',
+  ]) {
     eq('sidebar.html does not load content-only ' + file, sidebarHtml.includes(file), false);
   }
-  eq('sidebar.html does not load content-only lib/dr-number/metrics.js', sidebarHtml.includes('lib/dr-number/metrics.js'), false);
-  eq('sidebar.html does not load content-only lib/dr-table/detect.js', sidebarHtml.includes('lib/dr-table/detect.js'), false);
-  eq('sidebar.html does not load content-only lib/dr-table/index.js', sidebarHtml.includes('lib/dr-table/index.js'), false);
-  eq('sidebar.html does not load content-only core/ladder.js', sidebarHtml.includes('core/ladder.js'), false);
-  eq('sidebar.html does not load content-only table-pillbox-view.js', sidebarHtml.includes('table-pillbox-view.js'), false);
-  eq('sidebar.html does not load content-only toast-view.js', sidebarHtml.includes('toast-view.js'), false);
 })();
 
 (function lensPreview_sidebarHtmlHasTopAndBottom() {
@@ -867,20 +864,6 @@
 // hardcoded content-script filenames or silently load zero scripts.
 // ---------------------------------------------------------------------------
 (function manifestDrivenSourceLoading() {
-  const CONTENT_SCRIPT_FILES = [
-    'constants.js',
-    'core/rounding.js', 'core/reader.js',
-    'core/settings.js', 'core/numbers-in-text.js',
-    'core/dates.js', 'core/write-back.js',
-    'lib/dr-number/metrics.js',
-    'lib/dr-table/cells.js', 'lib/dr-table/adapters.js',
-    'lib/dr-table/classify.js', 'lib/dr-table/detect.js', 'lib/dr-table/index.js',
-    'lib/dr-simplify/placement.js', 'core/ladder.js', 'core/table.js',
-    'core/delimited.js',
-    'app/bus.js', 'app/model.js',
-    'table-pillbox-view.js', 'toast-view.js', 'content.js',
-  ];
-
   // no content-script filename literal reaches readFileSync/path.join
   // anywhere in the suite, whether directly (`readFileSync('content.js')`,
   // or `path.join(__dirname, 'content.js')` assigned to a path variable
@@ -893,7 +876,7 @@
   // eq()/comment text that merely name a file are not reads and are stripped
   // first so they cannot hide a real violation or false-positive one.
   const testsSelfSource = SUITE_SOURCE;
-  const literalAlternation = CONTENT_SCRIPT_FILES.join('|').replace(/\./g, '\\.');
+  const literalAlternation = contentScriptFiles.join('|').replace(/\./g, '\\.');
   const literalNamePattern = new RegExp(`['"](${literalAlternation})['"]`);
 
   function findContentScriptFilenameLeaks(source) {
@@ -962,7 +945,7 @@
 (function deletedRoundingEntryPointsStayDeleted() {
   const isDeclared = (name) => new RegExp(`\\b(function|const|let|var)\\s+${name}\\b`).test(contentScriptBundle);
   for (const name of ['ROUND_DYNAMIC', 'singleMode', 'datasetMode', 'readOffset']) {
-    eq(`number library: ${name} is not declared in the extension`, isDeclared(name), false);
+    eq(`content scripts: ${name} is not declared`, isDeclared(name), false);
   }
 })();
 
@@ -1940,7 +1923,7 @@ checkIndexDeclaresOnlyPackageObject('dr-capture', 'DR_CAPTURE');
 // captures the message listener and the activation listener it registers, and
 // drives a published range error and a tab switch through the real path.
 (function boundTabWiringSection() {
-  if (constantsCode === null || sidebarNumberCode === null || busCode === null) {
+  if (constantsCode === null || sidebarCoreCode === null || busCode === null) {
     eq('bound tab wiring: source files present in manifest', false, true);
     return;
   }
@@ -2043,7 +2026,7 @@ checkIndexDeclaresOnlyPackageObject('dr-capture', 'DR_CAPTURE');
   try {
     eval(
       constantsCode + '\n' +
-      sidebarNumberCode + '\n' +
+      sidebarCoreCode + '\n' +
       busCode + '\n' +
       fs.readFileSync(path.join(__dirname, 'sidebar.js'), 'utf8')
     );

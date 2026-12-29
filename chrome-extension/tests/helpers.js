@@ -2473,7 +2473,7 @@ function makeCrowdedNest() {
 //   - fakeTimers: timers wait until the test calls runTimers.
 //   - screenshotOn: the sidebar loads with its screenshot constant on.
 function makeIssue251SidebarHarness(opts) {
-  if (constantsCode === null || sidebarNumberCode === null || busCode === null) {
+  if (constantsCode === null || sidebarCoreCode === null || busCode === null) {
     return null;
   }
 
@@ -2588,7 +2588,7 @@ function makeIssue251SidebarHarness(opts) {
     sidebarSrc = sidebarSrc.replace(off, 'const CAPTURE_SCREENSHOT_ON = true;');
   }
   try {
-    eval(constantsCode + '\n' + sidebarNumberCode + '\n' + busCode + '\n' + sidebarSrc);
+    eval(constantsCode + '\n' + sidebarCoreCode + '\n' + busCode + '\n' + sidebarSrc);
   } catch (e) {
     evalError = e;
   }
@@ -4037,7 +4037,7 @@ function readSealCheckFiles() {
   const pluginLibrary = pluginFolder + 'library.js';
   const loadLists = {
     'content scripts': inExtension(contentScriptFiles),
-    'sidebar page': inExtension(matches(read('chrome-extension/sidebar.html'), /<script\b[^>]*\ssrc="([^"]+)"/g)),
+    'sidebar page': inExtension(sidebarPageFiles),
     // With no import found, the list stays empty, so the check fails. A list
     // of the service worker's own file alone would hide a missed import call.
     'service worker': imported.length === 0 ? [] : inExtension([...imported, worker]),

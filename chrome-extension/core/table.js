@@ -13,9 +13,9 @@
  *      the patches of delimited text are fitted to its delimiter
  *      (fitDelimitedPatches in delimited.js).
  *
- * Core layer: reads no page and calls no Chrome. It depends only on the core
- * folder's number files loaded ahead of this file and on
- * fitDelimitedPatches in delimited.js, loaded after it.
+ * Core layer: reads no page and calls no Chrome. It depends only on the
+ * number library, loaded ahead of this file, and on fitDelimitedPatches in
+ * delimited.js, loaded after it.
  *
  * The step reads one classified cell per cell. A classified cell is any
  * object carrying:
