@@ -71,13 +71,13 @@ global.ResizeObserver  = class { observe() {} unobserve() {} disconnect() {} };
 global.Node = { ELEMENT_NODE: 1 };
 
 // In a browser/extension the content scripts share a single top-level scope,
-// loaded in the order manifest.json lists them under content_scripts[0].js.
+// loaded in the order manifest.json lists them under content_scripts.
 // Read that list from the manifest, so the suite loads the files Chrome loads,
 // in the same order. After the content scripts run below, one more script
 // copies the top-level names the test pieces read, such as DR_DEFAULTS, onto
 // globalThis.
 const manifest = JSON.parse(fs.readFileSync(path.join(__dirname, 'manifest.json'), 'utf8'));
-const contentScriptFiles = manifest.content_scripts[0].js;
+const contentScriptFiles = manifest.content_scripts.flatMap(({ js = [] }) => js);
 // Map from manifest filename to its individual source text, built FROM the
 // manifest list. A few tests still need one file's text by name (a patched
 // copy of a single constant, or a fragment check scoped to one file) — they
