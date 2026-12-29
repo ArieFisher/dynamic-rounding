@@ -3442,8 +3442,8 @@ function everyRowRead(kind, largeIn) {
       globalThis.__ri2_resetTable = resetTable;
       globalThis.__ri2_DR_MODEL = DR_MODEL;
       globalThis.__ri2_roundTable = roundTable;
-      globalThis.__ri2_redrawTablePillbox = redrawTablePillbox;
-      globalThis.__ri2_tablePillboxes = tablePillboxButtons(tablePillboxViews);
+      globalThis.__ri2_redrawTablePillbox = DR_TABLE_PILLBOX_VIEW.redrawTablePillbox;
+      globalThis.__ri2_tablePillboxes = tablePillboxButtons(DR_TABLE_PILLBOX_VIEW.tablePillboxViews);
     `);
 
     // --- Scenario A: a restore. The screen still shows rounded text, so the

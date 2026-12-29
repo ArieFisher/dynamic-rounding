@@ -1808,8 +1808,8 @@ const PLACEMENT_TABLE_RECT = { top: 200, bottom: 500, left: 100, right: 900, wid
 // already-evaluated code.  The outline on a right-click and the activation send
 // for a non-table click are therefore verified in two layers:
 //   (a) live runtime: call flashActiveTable() directly and assert its effect
-//       (it is in global scope after the eval), confirming that the mechanism
-//       the handler uses actually works.
+//       (the suite scope holds it), confirming that the mechanism the
+//       handler uses actually works.
 //   (b) a second eval with a capturing stub exercises the contextmenu handler
 //       end-to-end for those two results.
 // The sidebar flash, and that the worker neither publishes nor subscribes to
@@ -2319,8 +2319,7 @@ const PLACEMENT_TABLE_RECT = { top: 200, bottom: 500, left: 100, right: 900, wid
   });
 })();
 
-// flashActiveTable (already in global scope from the main eval)
-// adds 'dr-ext-active-flash' to the passed table's classList.
+// flashActiveTable adds 'dr-ext-active-flash' to the passed table's classList.
 (function tableContextmenuActivation_flashFn() {
   const addedClasses = [];
   const mockTable = {
@@ -2684,44 +2683,44 @@ function registeredTablePillboxes(count) {
   return tables;
 }
 
+// How many times fn positions each table's table pillbox. One positioning
+// reads the table's own box once.
+function countTablePillboxPositions(tables, fn) {
+  const counts = tables.map(() => 0);
+  const savedReads = tables.map((table) => table.getBoundingClientRect);
+  tables.forEach((table, i) => {
+    table.getBoundingClientRect = () => { counts[i]++; return savedReads[i].call(table); };
+  });
+  try {
+    fn();
+  } finally {
+    tables.forEach((table, i) => { table.getBoundingClientRect = savedReads[i]; });
+  }
+  return counts;
+}
+
 (function tablePillbox_aTableResizeRepositionsEveryTablePillbox() {
-  const savedPosition = positionTablePillbox;
-  const positioned = [];
-  let tables;
+  let positions;
   withTablePillboxResizeObserver(({ resize }) => {
-    try {
-      withTablePillboxDocumentMock(() => {
-        tables = registeredTablePillboxes(2);
-        positionTablePillbox = (table) => positioned.push(table);
-        resize();
-      });
-    } finally {
-      positionTablePillbox = savedPosition;
-    }
+    withTablePillboxDocumentMock(() => {
+      positions = countTablePillboxPositions(registeredTablePillboxes(2), resize);
+    });
   });
   eq('table-pillbox: a resize callback repositions the table pillbox of every registered table',
-    tables.every((t) => positioned.includes(t)), true);
+    positions.length === 2 && positions.every((count) => count > 0), true);
 })();
 
 (function tablePillbox_oneResizeCallbackRepositionsEveryTablePillboxOnce() {
-  const savedPosition = positionTablePillbox;
-  const positions = new Map();
-  let tables;
+  let positions;
   let observerCount;
   withTablePillboxResizeObserver(({ resize, observerCount: countObservers }) => {
-    try {
-      withTablePillboxDocumentMock(() => {
-        tables = registeredTablePillboxes(3);
-        positionTablePillbox = (table) => positions.set(table, (positions.get(table) || 0) + 1);
-        resize();
-        observerCount = countObservers();
-      });
-    } finally {
-      positionTablePillbox = savedPosition;
-    }
+    withTablePillboxDocumentMock(() => {
+      positions = countTablePillboxPositions(registeredTablePillboxes(3), resize);
+      observerCount = countObservers();
+    });
   });
   eq('table-pillbox: three registered tables share one resize observer, and one callback repositions each table pillbox once',
-    [observerCount, tables.map((t) => positions.get(t))], [1, [1, 1, 1]]);
+    [observerCount, positions], [1, [1, 1, 1]]);
 })();
 
 (function tablePillbox_removingATablePillboxStopsObservingThatTable() {

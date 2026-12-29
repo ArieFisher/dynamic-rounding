@@ -212,7 +212,7 @@
   // The CSS function body should contain interpolations of the constants, not bare literals.
   // We extract the ensureTablePillboxStyleInjected function body as a rough string.
   const fnStart = src.indexOf('function ensureTablePillboxStyleInjected');
-  const fnEnd = src.indexOf('\nfunction ', fnStart + 1);
+  const fnEnd = src.indexOf('\n  function ', fnStart + 1);
   const fnBody = fnStart !== -1 ? src.slice(fnStart, fnEnd !== -1 ? fnEnd : fnStart + 3000) : '';
 
   eq('expanding-table-pillbox: TABLE_PILLBOX_HIT_PAD_PX referenced in ensureTablePillboxStyleInjected',
@@ -230,7 +230,7 @@
 
   // positionTablePillbox body should reference the geometry constants
   const ptStart = src.indexOf('function positionTablePillbox');
-  const ptEnd = src.indexOf('\nfunction ', ptStart + 1);
+  const ptEnd = src.indexOf('\n  function ', ptStart + 1);
   const ptBody = ptStart !== -1 ? src.slice(ptStart, ptEnd !== -1 ? ptEnd : ptStart + 1000) : '';
 
   eq('expanding-table-pillbox: TABLE_PILLBOX_HIT_PAD_PX referenced in positionTablePillbox',
@@ -240,7 +240,7 @@
   // The spot comes from computeTablePillboxPlacement, which positioning, the
   // placement checks, and the placement record share.
   const cpStart = src.indexOf('function computeTablePillboxPlacement');
-  const cpEnd = src.indexOf('\nfunction ', cpStart + 1);
+  const cpEnd = src.indexOf('\n  function ', cpStart + 1);
   const cpBody = cpStart !== -1 ? src.slice(cpStart, cpEnd !== -1 ? cpEnd : cpStart + 1000) : '';
   eq('expanding-table-pillbox: TABLE_PILLBOX_DOT_OVERLAP_PX referenced in computeTablePillboxPlacement',
     cpBody.includes('TABLE_PILLBOX_DOT_OVERLAP_PX'), true);
@@ -959,7 +959,6 @@
 // file that is not sealed, and on a sealed file still listed here.
 // Documents point to this comment.
 const UNSEALED_FILES = [
-  'chrome-extension/table-pillbox-view.js',
   'chrome-extension/content.js',
   'chrome-extension/sidebar.js',
   'chrome-extension/background.js',
@@ -1150,7 +1149,7 @@ const UNSEALED_FILES = [
 (function detectionSettings_pillboxViewHoldsItsOwnDelay() {
   const src = tablePillboxViewCode || '';
   eq('detection settings: table-pillbox-view.js defines TABLE_PILLBOX_AUTO_COLLAPSE_MS as its own constant',
-    /^const TABLE_PILLBOX_AUTO_COLLAPSE_MS = 3000;/m.test(src), true);
+    /^ {2}const TABLE_PILLBOX_AUTO_COLLAPSE_MS = 3000;/m.test(src), true);
   eq('detection settings: table-pillbox-view.js reads no DR_DETECTION_SETTINGS key but settleDelayMs',
     src.replace(/DR_DETECTION_SETTINGS\.settleDelayMs/g, '').includes('DR_DETECTION_SETTINGS'), false);
   eq('detection settings: the auto-collapse timer takes the view\'s own constant',
