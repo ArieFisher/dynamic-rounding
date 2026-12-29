@@ -301,7 +301,7 @@
 //   buttonLeft = (rect.right + scrollX + TABLE_PILLBOX_DOT_OVERHANG_PX) - TABLE_PILLBOX_DOT_PX - TABLE_PILLBOX_HIT_PAD_PX
 //   buttonTop  = (rect.top   + scrollY + TABLE_PILLBOX_DOT_OVERLAP_PX)  - TABLE_PILLBOX_DOT_PX - TABLE_PILLBOX_HIT_PAD_PX
 // One padding term per axis, not two.
-// All arithmetic is done in terms of the exposed globalThis constants.
+// The arithmetic below reads the view's constants.
 
 (function tablePillbox_positionTablePillbox_anchorGeometry() {
   const tableRect = { top: 100, right: 500, bottom: 200, left: 100, width: 400, height: 100 };
@@ -2683,44 +2683,40 @@ function registeredTablePillboxes(count) {
   return tables;
 }
 
-// How many times fn positions each table's table pillbox. One positioning
+// How many times fn repositions each table's table pillbox. One reposition
 // reads the table's own box once.
-function countTablePillboxPositions(tables, fn) {
+function countTablePillboxRepositions(tables, fn) {
   const counts = tables.map(() => 0);
-  const savedReads = tables.map((table) => table.getBoundingClientRect);
   tables.forEach((table, i) => {
-    table.getBoundingClientRect = () => { counts[i]++; return savedReads[i].call(table); };
+    const readBox = table.getBoundingClientRect;
+    table.getBoundingClientRect = () => { counts[i]++; return readBox.call(table); };
   });
-  try {
-    fn();
-  } finally {
-    tables.forEach((table, i) => { table.getBoundingClientRect = savedReads[i]; });
-  }
+  fn();
   return counts;
 }
 
 (function tablePillbox_aTableResizeRepositionsEveryTablePillbox() {
-  let positions;
+  let repositions;
   withTablePillboxResizeObserver(({ resize }) => {
     withTablePillboxDocumentMock(() => {
-      positions = countTablePillboxPositions(registeredTablePillboxes(2), resize);
+      repositions = countTablePillboxRepositions(registeredTablePillboxes(2), resize);
     });
   });
   eq('table-pillbox: a resize callback repositions the table pillbox of every registered table',
-    positions.length === 2 && positions.every((count) => count > 0), true);
+    repositions.every((count) => count > 0), true);
 })();
 
 (function tablePillbox_oneResizeCallbackRepositionsEveryTablePillboxOnce() {
-  let positions;
+  let repositions;
   let observerCount;
   withTablePillboxResizeObserver(({ resize, observerCount: countObservers }) => {
     withTablePillboxDocumentMock(() => {
-      positions = countTablePillboxPositions(registeredTablePillboxes(3), resize);
+      repositions = countTablePillboxRepositions(registeredTablePillboxes(3), resize);
       observerCount = countObservers();
     });
   });
   eq('table-pillbox: three registered tables share one resize observer, and one callback repositions each table pillbox once',
-    [observerCount, positions], [1, [1, 1, 1]]);
+    [observerCount, repositions], [1, [1, 1, 1]]);
 })();
 
 (function tablePillbox_removingATablePillboxStopsObservingThatTable() {

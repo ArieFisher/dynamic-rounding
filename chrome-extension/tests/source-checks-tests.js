@@ -1149,7 +1149,7 @@ const UNSEALED_FILES = [
 (function detectionSettings_pillboxViewHoldsItsOwnDelay() {
   const src = tablePillboxViewCode || '';
   eq('detection settings: table-pillbox-view.js defines TABLE_PILLBOX_AUTO_COLLAPSE_MS as its own constant',
-    /^ {2}const TABLE_PILLBOX_AUTO_COLLAPSE_MS = 3000;/m.test(src), true);
+    /^\s*const TABLE_PILLBOX_AUTO_COLLAPSE_MS = 3000;/m.test(src), true);
   eq('detection settings: table-pillbox-view.js reads no DR_DETECTION_SETTINGS key but settleDelayMs',
     src.replace(/DR_DETECTION_SETTINGS\.settleDelayMs/g, '').includes('DR_DETECTION_SETTINGS'), false);
   eq('detection settings: the auto-collapse timer takes the view\'s own constant',

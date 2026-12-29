@@ -568,8 +568,8 @@ const DR_TABLE_PILLBOX_VIEW = (() => {
     flashActiveTable,
     flashRangePulse,
 
-    // Only the tests read these names. The tests also reset the last four, so
-    // each of those has a getter and a setter.
+    // Only the tests read these names. A plain key would keep the value from
+    // the load, so each variable the tests reset has a getter and a setter.
     TABLE_PILLBOX_DOT_PX,
     TABLE_PILLBOX_KNOB_TRAVEL_PX,
     TABLE_PILLBOX_HIT_PAD_PX,
