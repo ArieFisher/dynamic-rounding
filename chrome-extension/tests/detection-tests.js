@@ -1575,12 +1575,10 @@ const consistentCellCountStepPasses = (children) =>
     eq('TA1b: the detection layer\'s source files are in the manifest', false, true);
     return;
   }
-  const start = detectCode.indexOf('class NativeTableAdapter');
-  const rest = detectCode.slice(start);
-  const classBody = rest.slice(0, rest.indexOf('\n}\n'));
+  const classBody = sourceBodyOf(detectCode, 'class NativeTableAdapter');
 
   eq('TA1b (setup): NativeTableAdapter class body located',
-    start >= 0 && classBody.length > 0, true);
+    classBody.length > 0, true);
 
   eq('TA1b: NativeTableAdapter class body has no textContent= assignment',
     /textContent\s*=[^=]/.test(classBody), false);
@@ -2505,9 +2503,9 @@ const detectionSandboxCode = [
   vm.runInContext(
     detectionSandboxCode + `
     try {
-      var found = scanTables(fakeDoc);
+      var found = DR_DETECTION.scanTables(fakeDoc);
       results = {
-        isDataTable: isDataTable(fakeTable),
+        isDataTable: DR_DETECTION.isDataTable(fakeTable),
         tablesFound: found.length,
         firstIsFakeTable: found[0].outcome === 'selected' && found[0].selected === fakeTable,
       };
@@ -2597,8 +2595,8 @@ const EXPECTED_DETECTION_SETTINGS = {
       // --- gridMinChildren (step 1): 3 children fails, 4 passes ---
       const threeRows = [0, 1, 2].map(() => makeRow('row', [makeCell('5', 100)]));
       const fourRows = [0, 1, 2, 3].map(() => makeRow('row', [makeCell('5', 100)]));
-      outcomes.minChildrenBelowFails = looksLikeGrid(makeEl(threeRows), { styleProbe: gridStyleProbe });
-      outcomes.minChildrenAtPasses = looksLikeGrid(makeEl(fourRows), { styleProbe: gridStyleProbe });
+      outcomes.minChildrenBelowFails = DR_DETECTION.looksLikeGrid(makeEl(threeRows), { styleProbe: gridStyleProbe });
+      outcomes.minChildrenAtPasses = DR_DETECTION.looksLikeGrid(makeEl(fourRows), { styleProbe: gridStyleProbe });
 
       // --- gridRepetitionShare (the consistent-cell-count step): a share below the 0.5 floor
       // fails (3-of-8 sharing a child count); a share
@@ -2613,11 +2611,11 @@ const EXPECTED_DETECTION_SETTINGS = {
         makeRow('y4', [makeCell('1', 100), makeCell('2', 100), makeCell('3', 100), makeCell('4', 100), makeCell('5', 100)]),
         makeRow('y5', [makeCell('1', 100), makeCell('2', 100), makeCell('3', 100), makeCell('4', 100), makeCell('5', 100), makeCell('6', 100)]),
       ];
-      outcomes.repetitionBelowFloorFails = looksLikeGrid(makeEl(belowFloorRows), { styleProbe: gridStyleProbe });
+      outcomes.repetitionBelowFloorFails = DR_DETECTION.looksLikeGrid(makeEl(belowFloorRows), { styleProbe: gridStyleProbe });
 
       const atFloorRows = [0, 1, 2, 3, 4].map(() => makeRow('row-a', [makeCell('10', 50), makeCell('20', 50)]))
         .concat([0, 1, 2, 3, 4].map(() => makeRow('row-b', [makeCell('1', 50), makeCell('2', 50), makeCell('3', 50)])));
-      outcomes.repetitionAtFloorPasses = looksLikeGrid(makeEl(atFloorRows), { styleProbe: gridStyleProbe });
+      outcomes.repetitionAtFloorPasses = DR_DETECTION.looksLikeGrid(makeEl(atFloorRows), { styleProbe: gridStyleProbe });
 
       // --- gridSampleSize + gridAlignmentAgreement (alignment step): the
       // sample is bounded to the first 10 of 12 uniform rows; 8-of-10
@@ -2625,24 +2623,24 @@ const EXPECTED_DETECTION_SETTINGS = {
       const widthRow = (w) => makeRow('row', [makeCell('1', w)]);
       const widths8of10 = [100, 100, 100, 100, 100, 100, 100, 100, 999, 999, 999, 999].map(widthRow);
       const widths7of10 = [100, 100, 100, 100, 100, 100, 100, 999, 999, 999, 100, 100].map(widthRow);
-      outcomes.widthAgreementAtThresholdPasses = looksLikeGrid(makeEl(widths8of10), { styleProbe: gridStyleProbe });
-      outcomes.widthAgreementBelowThresholdFails = looksLikeGrid(makeEl(widths7of10), { styleProbe: gridStyleProbe });
+      outcomes.widthAgreementAtThresholdPasses = DR_DETECTION.looksLikeGrid(makeEl(widths8of10), { styleProbe: gridStyleProbe });
+      outcomes.widthAgreementBelowThresholdFails = DR_DETECTION.looksLikeGrid(makeEl(widths7of10), { styleProbe: gridStyleProbe });
 
       // --- gridDisplayValues: each of the four values passes, a fifth fails.
       // The gridMinChildren case above holds the grid value ---
       const probeForDisplay = (display) => ({ getComputedStyle: () => ({ display }), getOffsetWidth: gridStyleProbe.getOffsetWidth });
-      outcomes.displayFlexPasses = looksLikeGrid(makeEl(uniformRows()), { styleProbe: probeForDisplay('flex') });
-      outcomes.displayInlineGridPasses = looksLikeGrid(makeEl(uniformRows()), { styleProbe: probeForDisplay('inline-grid') });
-      outcomes.displayInlineFlexPasses = looksLikeGrid(makeEl(uniformRows()), { styleProbe: probeForDisplay('inline-flex') });
-      outcomes.displayBlockFails = looksLikeGrid(makeEl(uniformRows()), { styleProbe: probeForDisplay('block') });
+      outcomes.displayFlexPasses = DR_DETECTION.looksLikeGrid(makeEl(uniformRows()), { styleProbe: probeForDisplay('flex') });
+      outcomes.displayInlineGridPasses = DR_DETECTION.looksLikeGrid(makeEl(uniformRows()), { styleProbe: probeForDisplay('inline-grid') });
+      outcomes.displayInlineFlexPasses = DR_DETECTION.looksLikeGrid(makeEl(uniformRows()), { styleProbe: probeForDisplay('inline-flex') });
+      outcomes.displayBlockFails = DR_DETECTION.looksLikeGrid(makeEl(uniformRows()), { styleProbe: probeForDisplay('block') });
 
       // --- vendorProfiles (default, no opts override): with the class
       // 'dg--outer', looksLikeGrid accepts rows whose first cells differ in
       // width and draw no boxes; the same rows with no class fail ---
       const badWidthRows = [100, 200, 300, 400, 500].map(widthRow);
-      outcomes.vendorClassShortCircuitsAccept = looksLikeGrid(
+      outcomes.vendorClassShortCircuitsAccept = DR_DETECTION.looksLikeGrid(
         Object.assign(makeEl(badWidthRows), { className: 'dg--outer' }), { styleProbe: gridStyleProbe });
-      outcomes.noVendorClassFailsWidthCheck = looksLikeGrid(
+      outcomes.noVendorClassFailsWidthCheck = DR_DETECTION.looksLikeGrid(
         Object.assign(makeEl(badWidthRows), { className: '' }), { styleProbe: gridStyleProbe });
 
       // --- gridWalkDepthCap (findTargetTable's geometry probe): a
@@ -2654,7 +2652,7 @@ const EXPECTED_DETECTION_SETTINGS = {
           label,
           className: '',
           getAttribute: () => null,
-          nodeType: DR_TABLE_ELEMENT_NODE,
+          nodeType: 1,
           children: [0, 1, 2, 3, 4].map(() => makeRow('row', [makeCell('1', 100), makeCell('2', 100)])),
           parentElement: null,
         };
@@ -2662,15 +2660,15 @@ const EXPECTED_DETECTION_SETTINGS = {
       const chain = [];
       for (let i = 0; i < 20; i++) chain.push(makeAncestor(i));
       for (let i = 0; i < chain.length - 1; i++) chain[i].parentElement = chain[i + 1];
-      const walkResult = findTargetTable({ parentElement: chain[0] }, { styleProbe: gridStyleProbe });
+      const walkResult = DR_DETECTION.findTargetTable({ parentElement: chain[0] }, { styleProbe: gridStyleProbe });
       outcomes.walkDepthCapLabel = walkResult && walkResult.handle.label;
 
       // --- offscreenLeftPx (isAccessibilityArtifact signal 2): at the threshold
       // counts as off-screen; just inside it does not ---
       const offscreenProbe = { styleProbe: { getComputedStyle: (el) => el.style } };
       const offscreenTable = (left) => ({ getAttribute: () => null, style: { position: 'static', left: left + 'px' } });
-      outcomes.offscreenAtThresholdIsArtifact = isAccessibilityArtifact(offscreenTable(-9999), offscreenProbe);
-      outcomes.offscreenInsideThresholdIsNotArtifact = isAccessibilityArtifact(offscreenTable(-9998), offscreenProbe);
+      outcomes.offscreenAtThresholdIsArtifact = DR_DETECTION.isAccessibilityArtifact(offscreenTable(-9999), offscreenProbe);
+      outcomes.offscreenInsideThresholdIsNotArtifact = DR_DETECTION.isAccessibilityArtifact(offscreenTable(-9998), offscreenProbe);
     } catch (e) {
       threw = e.message;
     }

@@ -156,7 +156,7 @@ function registerIfNew(found) {
 document.addEventListener('contextmenu', (event) => {
   lastRightClickedElement = tableOfTablePillbox(event.target) || event.target;
   lastRightClickSubject = null;
-  const found = findTargetTable(lastRightClickedElement, DETECT_OPTS);
+  const found = DR_DETECTION.findTargetTable(lastRightClickedElement, DETECT_OPTS);
   if (found) {
     const table = registerIfNew(found);
     lastRightClickSubject = table;
@@ -178,7 +178,7 @@ function publishRangeStatus(result) {
 // on the table under the last right-click.
 DR_BUS.subscribe('intent:menuClicked', () => {
   if (!lastRightClickedElement) return;
-  const found = findTargetTable(lastRightClickedElement, DETECT_OPTS);
+  const found = DR_DETECTION.findTargetTable(lastRightClickedElement, DETECT_OPTS);
   if (!found) {
     DR_LOG.debug(DR_LOG.formatRow('no table found'));
     return;
@@ -285,17 +285,17 @@ function registerDataTable(table, originals) {
 
 // The table around `table` when it registered as a stacked table, or null.
 function registeredStackedTableAround(table) {
-  return findInNestAround(table, (node) => DR_MODEL.getTableFingerprint(node)?.isStacked);
+  return DR_DETECTION.findInNestAround(table, (node) => DR_MODEL.getTableFingerprint(node)?.isStacked);
 }
 
 // Restore and discard every registered inner table of `table`, and drop every
 // pending one. Returns whether one of them was the active table.
 function discardInnerTables(table) {
-  const innerTables = new Set(innerTablesOf(table, DETECT_OPTS));
+  const innerTables = new Set(DR_DETECTION.innerTablesOf(table, DETECT_OPTS));
   if (innerTables.size === 0) return false;
   innerTables.forEach(dropPendingTable);
   const registered = DR_MODEL.getRegisteredTables()
-    .filter((other) => innerTables.has(nestRootOf(other, DETECT_OPTS)));
+    .filter((other) => innerTables.has(DR_DETECTION.nestRootOf(other, DETECT_OPTS)));
   const heldActive = registered.includes(DR_MODEL.getActiveTable());
   registered.forEach(restoreAndDiscardTable);
   if (registered.length > 0) DR_LOG.debug(DR_LOG.formatRow('unregister', { tables: registered.length }));
@@ -304,7 +304,7 @@ function discardInnerTables(table) {
 
 // The load-time scan, and the added-node pass over a list of elements.
 function scanAndRegisterTables(roots = document) {
-  scanTables(roots, DETECT_OPTS).forEach(consumeNomination);
+  DR_DETECTION.scanTables(roots, DETECT_OPTS).forEach(consumeNomination);
 }
 
 // The one consumer of the nomination step's per-nest outcomes for every scan
@@ -359,7 +359,7 @@ function holdPendingTable(chainRoot) {
 // The step runs from the stacked table when the pending table became an inner
 // table since its last test, so the content script drops the pending table.
 function retestPendingTable(chainRoot) {
-  const result = nominateTable(chainRoot, DETECT_OPTS);
+  const result = DR_DETECTION.nominateTable(chainRoot, DETECT_OPTS);
   if (result.chainRoot !== chainRoot) dropPendingTable(chainRoot);
   consumeNomination(result);
 }
@@ -410,7 +410,7 @@ function dropPendingTable(chainRoot) {
 function revalidateTableShape(table, opts = {}) {
   const recorded = DR_MODEL.getTableFingerprint(table);
   if (!recorded) return { table, switched: false };
-  if (sameTableFingerprint(recorded, readFingerprintOverOriginals(table))) {
+  if (DR_DETECTION.sameTableFingerprint(recorded, readFingerprintOverOriginals(table))) {
     return { table, switched: false };
   }
 
@@ -423,7 +423,7 @@ function revalidateTableShape(table, opts = {}) {
   // of its cells is a nest of its own, and registers through the load-time
   // scan or the added-node pass. Both passed over the inner tables of a
   // stacked table, so the scan runs again for them.
-  const fresh = nominateTable(table, DETECT_OPTS).selected;
+  const fresh = DR_DETECTION.nominateTable(table, DETECT_OPTS).selected;
   if (fresh) {
     // The restore drops the records of marked cells alone, so this walk drops
     // the rest. It has no cap, because a record past one would reach the fresh
@@ -498,7 +498,7 @@ const tableObserver = new MutationObserver((mutations) => {
   const scanRoots = [];
   for (const mutation of mutations) {
     if (mutation.type === 'attributes') {
-      if (mutation.oldValue === 'true' && !carriesHiddenMark(mutation.target)) {
+      if (mutation.oldValue === 'true' && !DR_DETECTION.carriesHiddenMark(mutation.target)) {
         scanRoots.push(mutation.target);
       }
       continue;
@@ -566,7 +566,7 @@ function registryOriginalsPort(table) {
 // comment on readTableFingerprint in lib/dr-table/detect.js holds why it reads
 // the originals.
 function readFingerprintOverOriginals(table) {
-  return readTableFingerprint(table,
+  return DR_DETECTION.readTableFingerprint(table,
     { originalText: (cellEl) => DR_MODEL.getTableOriginalText(table, cellEl) });
 }
 
@@ -589,7 +589,7 @@ function readFingerprintOverOriginals(table) {
 // the original. A page reload clears it. The cost is accepted in exchange for
 // a single restore path.
 function restoreTable(table) {
-  for (const cell of [table, ...table.querySelectorAll(`.${SIMPLIFIED_CLASS}`)]) {
+  for (const cell of [table, ...table.querySelectorAll(`.${DR_CELLS.SIMPLIFIED_CLASS}`)]) {
     releaseCell(table, cell);
   }
 }
@@ -597,7 +597,7 @@ function restoreTable(table) {
 // Put the originals back into the text pieces that still show written text,
 // and drop the cell's record.
 function releaseCell(table, cell) {
-  makeCellObj(cell, registryOriginalsPort(table)).restore();
+  DR_CELLS.makeCellObj(cell, registryOriginalsPort(table)).restore();
   DR_MODEL.deleteTableOriginal(table, cell);
 }
 
@@ -783,7 +783,7 @@ function buildCaptureResponse(request) {
   const subject = fromSidebar ? DR_MODEL.getActiveTable() : placed || lastRightClickSubject;
   const registered = DR_MODEL.hasTable(subject) ? subject : null;
   const spot = (registered || fromSidebar) ? null : lastRightClickedElement;
-  const seedSubject = registered || nearestTableFrom(spot);
+  const seedSubject = registered || DR_DETECTION.nearestTableFrom(spot);
   return DR_CAPTURE.redactCapture(readCaptureState(registered), Object.assign(
     { trigger, version, mark, remarks, screenshot,
       seed: seedSubject && DR_CAPTURE.readSeedNodes(seedSubject) },
@@ -868,7 +868,7 @@ function tableCells(adapterRows) {
 function releaseRewrittenCells(table, allCells) {
   let released = false;
   for (const el of new Set(allCells.map(({ cellObj }) => cellObj.el))) {
-    if (sortCellByRecord(el, DR_MODEL.getTableOriginal(table, el)) !== 'rewritten') continue;
+    if (DR_CELLS.sortCellByRecord(el, DR_MODEL.getTableOriginal(table, el)) !== 'rewritten') continue;
     releaseCell(table, el);
     released = true;
   }
@@ -892,7 +892,7 @@ function simplifyTableCells(table, adapter, opts, pass) {
   // for a block that grew past the cap.
   if (writes !== 'none' && releaseRewrittenCells(table, allCells)) allCells = tableCells(adapter.getRows());
   const classified = allCells.map(({ cellObj, rowIndex }) =>
-    classifyTableCell(cellObj, rowIndex, opts, rangeParse.ranges));
+    DR_CLASSIFY.classifyTableCell(cellObj, rowIndex, opts, rangeParse.ranges));
   const settings = Object.assign(resolveRoundingSettings(opts),
     { dateGranularity: opts.dateGranularity, timeGranularity: opts.timeGranularity, tabWidth: adapter.getTabWidth() });
   const { maxMag, patchedCells } = DR_TABLE_STEP.tablePatches(classified, settings, pass.frozenMaxMag);
@@ -923,7 +923,7 @@ function simplifyTableCells(table, adapter, opts, pass) {
 // write with every field's patches and holds one record.
 function writeTableCells(table, patchedCells, writes) {
   const cells = patchedCells.map(({ classifiedCell, patches }) =>
-    ({ classifiedCell, patches: flatPatches(patches, classifiedCell.layout) }));
+    ({ classifiedCell, patches: DR_PLACEMENT.flatPatches(patches, classifiedCell.layout) }));
   let textMismatchCells = 0;
   if (writes === 'none') return { cells, textMismatchCells };
   const cellsByElement = new Map();
@@ -945,7 +945,7 @@ function writeTableCells(table, patchedCells, writes) {
 }
 
 function registryAdapter(table) {
-  return makeAdapter(table, { originalsPort: registryOriginalsPort(table) });
+  return DR_ADAPTERS.makeAdapter(table, { originalsPort: registryOriginalsPort(table) });
 }
 
 // --- The re-apply observer ---

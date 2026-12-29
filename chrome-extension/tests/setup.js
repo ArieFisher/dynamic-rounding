@@ -173,7 +173,6 @@ globalThis.scanAndRegisterTables = scanAndRegisterTables;
 // The table observer, so a test drives its callback with the mutation records
 // a page change produces.
 globalThis.tableObserver = tableObserver;
-globalThis.isDataTable = isDataTable;
 // The lens preview's sample pool for one table, built from the two steps
 // extractPreviewSamples runs, so a test reads the pool without the bucketing.
 globalThis.collectPreviewPool = (table, options) =>
@@ -208,34 +207,16 @@ Object.defineProperty(globalThis, 'activeTable', {
 // model and bus tests.
 globalThis.DR_MODEL = DR_MODEL;
 globalThis.DR_BUS = DR_BUS;
-// Expose grid-detection helpers for the grid-detection test suite.
-globalThis.looksLikeGrid = looksLikeGrid;
-globalThis.findTargetTable = findTargetTable;
-// The shape fingerprint: the detection layer's reader and comparison, and
-// the controller's two users of them — the teardown a mismatch runs and the
-// shape check every action on a registered table runs.
-globalThis.readTableFingerprint = readTableFingerprint;
-globalThis.sameTableFingerprint = sameTableFingerprint;
+// The shape check every action on a registered table runs, and the teardown
+// that discards a registry entry.
 globalThis.teardownTableEntry = teardownTableEntry;
 globalThis.revalidateTableShape = revalidateTableShape;
-// For the adapter tests.
-globalThis.makeAdapter = makeAdapter;
-globalThis.NativeTableAdapter = NativeTableAdapter;
-globalThis.GridAdapter = GridAdapter;
-globalThis.GRID_CELL_SELECTOR = GRID_CELL_SELECTOR;
-// Expose the lib/dr-table package object for the package checks.
-globalThis.DR_TABLE = DR_TABLE;
 // Expose grid-virtualization internals for the grid-virtualization test suite.
 globalThis.reapplyRounding = reapplyRounding;
 globalThis.simplifyTableCells = simplifyTableCells;
 globalThis.registryAdapter = registryAdapter;
 globalThis.reapplyObservers = reapplyObservers;
 globalThis.reapplyTimers = reapplyTimers;
-// Expose the nomination step (lib/dr-table/detect.js) for the nesting and
-// pending-table suites.
-globalThis.chainRootOf = chainRootOf;
-globalThis.nominateNest = nominateNest;
-globalThis.scanTables = scanTables;
 // Expose the controller's pending-table state and the functions that hold,
 // drop, and re-test a pending table.
 globalThis.holdPendingTable = holdPendingTable;
@@ -250,9 +231,6 @@ Object.defineProperty(globalThis, 'pendingTableCapLogged', {
   set(v) { pendingTableCapLogged = v; },
   configurable: true,
 });
-// Expose the accessibility artifact predicate and its threshold constant for tests
-globalThis.isAccessibilityArtifact = isAccessibilityArtifact;
-globalThis.OFFSCREEN_LEFT_PX_THRESHOLD = DR_DETECTION_SETTINGS.offscreenLeftPx;
 // Expose content.js's registration of a table findTargetTable found for the
 // first time, for direct unit testing.
 globalThis.registerIfNew = registerIfNew;

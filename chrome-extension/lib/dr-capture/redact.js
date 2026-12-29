@@ -367,7 +367,7 @@ const REDACTED_SEED_CLASSES = new Set(DR_DETECTION_SETTINGS.vendorProfiles
   .flatMap((profile) => profile.scrollContainerSelectors.concat(profile.pinnedPaneSelectors))
   .flatMap((selector) => selector.match(/\.[A-Za-z0-9_-]+/g) || [])
   .map((withDot) => withDot.slice(1))
-  .concat(SIMPLIFIED_CLASS));
+  .concat(DR_CELLS.SIMPLIFIED_CLASS));
 
 // min and max are the HTML standard's own limits for the span. A value outside
 // them reads as null, so a page cannot write a long run of digits into a span.

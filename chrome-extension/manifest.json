@@ -32,7 +32,6 @@
         "lib/dr-table/adapters.js",
         "lib/dr-table/classify.js",
         "lib/dr-table/detect.js",
-        "lib/dr-table/index.js",
         "lib/dr-simplify/placement.js",
         "core/ladder.js",
         "core/table.js",
