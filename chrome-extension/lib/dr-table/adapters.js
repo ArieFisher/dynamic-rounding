@@ -281,7 +281,7 @@ const DR_ADAPTERS = (() => {
       const [firstRow] = innerTable.rows;
       const cells = firstRow ? firstRow.getCells() : [];
       if (width === null) width = cells.length;
-      else if (cells.length !== width || DR_DETECTION._hasHeaderRow(firstRow, cells)) return null;
+      else if (cells.length !== width || DR_DETECTION.hasHeaderRow(firstRow, cells)) return null;
       if (width < 2 || DR_DETECTION.detectionSkipsInnerTable(innerTable, outer, opts)) return null;
     }
     return innerTables;

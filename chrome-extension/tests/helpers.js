@@ -1042,7 +1042,7 @@ function withGridComputedStyle(targetEl, displayVal, fn) {
  * Provides: parentElement, classList, nodeType.
  */
 function makeWalkEl(opts) {
-  // opts: { passesLooksLikeGrid, display, className, role, rows }
+  // opts: { display, className, role, rows, initialClasses }
   const disp = opts.display || 'flex';
   const rows = opts.rows || (function() {
     // Default: a grid with 5 rows, numeric content, uniform col-0 widths
