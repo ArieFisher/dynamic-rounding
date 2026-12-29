@@ -4011,8 +4011,9 @@ function returnedNames(tokens) {
 // Makes each name the package objects hold a key of the scope. A read or a
 // write of the key reaches the package object, so a variable behind a getter
 // shows its current value, and a test that replaces a function replaces it for
-// every caller. A name two package objects hold throws, because the bare name
-// could mean either.
+// every caller that reads it through the package object. A caller inside the
+// function's own file keeps the original. A name two package objects hold
+// throws, because the bare name could mean either.
 function bindPackageObjectNames(scope, packageObjects) {
   for (const packageObject of packageObjects) {
     for (const name of Object.keys(packageObject)) {
@@ -4069,7 +4070,7 @@ function sealFaults({ loadLists, pluginFiles, texts }, unsealedFiles) {
 
 function repeatedNameFaults(listName, files, texts) {
   const declared = new Map(files.map((file) => [file, topLevelNames(texts.get(file))]));
-  return repeats([...declared.values()].flat()).map((name) => {
+  return repeats(files.flatMap((file) => declared.get(file))).map((name) => {
     const holders = files.filter((file) => declared.get(file).includes(name));
     return `${listName}: ${name} is declared more than once, in ${holders.join(', ')}`;
   });

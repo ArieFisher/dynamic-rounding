@@ -1026,6 +1026,7 @@ const UNSEALED_FILES = [
   const worker = 'chrome-extension/background.js';
   const toastView = 'chrome-extension/toast-view.js';
   const sidebar = 'chrome-extension/sidebar.js';
+  const bus = 'chrome-extension/app/bus.js';
   const entry = 'js/src/entry.js';
   const register = 'claude-code-plugin/hooks/register.js';
   for (const [fault, change, message, alsoListed = []] of [
@@ -1036,6 +1037,8 @@ const UNSEALED_FILES = [
       `content scripts: ADDED is declared more than once, in ${pillboxView}, ${content}`],
     ['a name twice in one file', added({ [worker]: 'const ADDED = 1; function ADDED() {}' }),
       `service worker: ADDED is declared more than once, in ${worker}`],
+    ['a file loaded twice', { loadLists: { ...files.loadLists, 'sidebar page': [bus, bus, sidebar] } },
+      `sidebar page: DR_BUS is declared more than once, in ${bus}, ${bus}`],
     ['a second top-level name in a sealed file', added({ [toastView]: 'const ADDED = 1;' }),
       `${toastView}: not a sealed file`],
     ['a sealed file on the list of files not sealed yet', {},
