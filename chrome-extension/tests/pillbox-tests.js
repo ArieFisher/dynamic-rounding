@@ -2683,13 +2683,12 @@ function registeredTablePillboxes(count) {
   return tables;
 }
 
-// How many times fn repositions each table's table pillbox. One reposition
-// reads the table's own box once.
+// How many times fn repositions each table's table pillbox. Each reposition,
+// and nothing else in the view, records the table's last spot once.
 function countTablePillboxRepositions(tables, fn) {
   const counts = tables.map(() => 0);
   tables.forEach((table, i) => {
-    const readBox = table.getBoundingClientRect;
-    table.getBoundingClientRect = () => { counts[i]++; return readBox.call(table); };
+    Object.defineProperty(tablePillboxViews.get(table), 'lastSpot', { set() { counts[i]++; } });
   });
   fn();
   return counts;
