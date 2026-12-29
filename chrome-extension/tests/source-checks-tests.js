@@ -32,7 +32,7 @@
       'lib/dr-table/classify.js', 'lib/dr-table/detect.js',
       'lib/dr-simplify/placement.js', 'core/ladder.js', 'core/table.js',
       'core/delimited.js',
-      'lib/dr-capture/state.js', 'lib/dr-capture/redact.js', 'lib/dr-capture/index.js',
+      'lib/dr-capture/state.js', 'lib/dr-capture/redact.js',
       'app/bus.js', 'app/model.js',
       'table-pillbox-view.js', 'toast-view.js', 'content.js',
     ]), true);
@@ -959,9 +959,6 @@
 // file that is not sealed, and on a sealed file still listed here.
 // Documents point to this comment.
 const UNSEALED_FILES = [
-  'chrome-extension/lib/dr-capture/state.js',
-  'chrome-extension/lib/dr-capture/redact.js',
-  'chrome-extension/lib/dr-capture/index.js',
   'chrome-extension/table-pillbox-view.js',
   'chrome-extension/content.js',
   'chrome-extension/sidebar.js',
@@ -1066,8 +1063,6 @@ const UNSEALED_FILES = [
   try { bindPackageObjectNames({}, [{ both: 1 }, { both: 2 }]); } catch (e) { error = e.message; }
   eq('suite scope: a name two package objects hold throws an error that names it', error, 'Cannot redefine property: both');
 })();
-
-checkIndexDeclaresOnlyPackageObject('dr-capture', 'DR_CAPTURE');
 
 // ---------------------------------------------------------------------------
 // Every detection setting and both lookup

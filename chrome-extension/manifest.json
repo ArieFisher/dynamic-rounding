@@ -38,7 +38,6 @@
         "core/delimited.js",
         "lib/dr-capture/state.js",
         "lib/dr-capture/redact.js",
-        "lib/dr-capture/index.js",
         "app/bus.js",
         "app/model.js",
         "table-pillbox-view.js",

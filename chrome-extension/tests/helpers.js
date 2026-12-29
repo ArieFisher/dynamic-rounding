@@ -4104,23 +4104,6 @@ function packageObjectReadFaults(files, texts, sealedFiles) {
   });
 }
 
-// A package's index.js must declare exactly one top-level name, its package
-// object. A check of the object's keys alone would miss a stray second
-// top-level const or function, which lands on the shared content-script scope.
-function checkIndexDeclaresOnlyPackageObject(packageDir, objectName) {
-  const indexPath = `lib/${packageDir}/index.js`;
-  const indexSrc = sourceByName(indexPath);
-  if (indexSrc === null) {
-    eq(`${indexPath}: source present in manifest`, false, true);
-    return;
-  }
-  const topLevelDeclarations = indexSrc.match(/^(const|let|var|function\b|class\b)/gm) || [];
-  eq(`${indexPath}: exactly one top-level declaration in the file`,
-    topLevelDeclarations.length, 1);
-  eq(`${indexPath}: the sole top-level declaration is ${objectName}`,
-    new RegExp(`^const ${objectName}\\b`, 'm').test(indexSrc), true);
-}
-
 // ---------------------------------------------------------------------------
 // collectCaptureState: stand-ins for its deps object
 // ---------------------------------------------------------------------------

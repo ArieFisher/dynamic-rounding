@@ -201,9 +201,6 @@ Its kinds:
   { "fields": {...}, "omitAbsent": true }
                        the same record, with each field that has no value
                        left out
-
-
-Layout needs a cell's length, not a paragraph.
 ~~~
 
 ## `chrome-extension/lib/dr-log/index.js`
