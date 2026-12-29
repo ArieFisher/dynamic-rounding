@@ -91,7 +91,7 @@ def _dataset_mode(
     num_top: int,
     enforce_numeric: bool,
 ) -> List[Any]:
-    """Round a list set-aware, against the list's max magnitude."""
+    """Round a dataset set-aware, against its max magnitude."""
     numbers = (value for value in values if _is_finite_number(value))
     select_offset = _select_offset_by_band(numbers, offset_top, offset_other, num_top)
 

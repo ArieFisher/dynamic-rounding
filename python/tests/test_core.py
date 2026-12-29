@@ -182,12 +182,6 @@ class TestTrailingZeros:
         assert isinstance(result[1], float)
 
 
-# ---------------------------------------------------------------------------
-# Sign-aware half-step, order of magnitude floor, and the integer offset
-# floor, which INTEGER_OFFSET_FLOOR_THRESHOLD gates.
-# ---------------------------------------------------------------------------
-
-
 class TestSignAwareOffsets:
     """Offsets from -2 to 2, 0.5 apart, round each value from its own order of magnitude."""
 
@@ -236,7 +230,7 @@ class TestMonotonicity:
 
 
 class TestIntegerOffsetFloorThreshold:
-    """INTEGER_OFFSET_FLOOR_THRESHOLD holds the smallest integer part in size at which the integer offset floor applies."""
+    """The integer offset floor applies when the integer offset nearer zero is at least INTEGER_OFFSET_FLOOR_THRESHOLD in size."""
 
     def test_threshold_0_offset_half_returns_offset_0_result(self, monkeypatch):
         import dynamic_rounding
