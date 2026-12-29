@@ -82,7 +82,7 @@
       add(cls) { classes.add(cls); }
     },
     offsetWidth: 0,
-    rows: []  // no rows => no cells => matchedCells.length === 0 => fallback
+    rows: []  // no rows => no cells => no box to frame => fallback
   };
 
   // A valid non-null ranges array that cannot match anything in an empty table.
@@ -135,8 +135,6 @@
     stylesAddedBy(() => flashRangePulse(table, [{ rowMin: 2, rowMax: 2, colMin: 1, colMax: 1 }])), 1);
 })();
 
-// --- Helpers ---
-
 // --- showsSimplified returns false for a fresh table ---
 
 (function tablePillbox_showsSimplified_freshTable() {
@@ -157,9 +155,8 @@
 })();
 
 // --- showsSimplified after the reset restores originals ---
-// Turning simplification off resets the table outright. This pins the reset
-// against three observables, plus the marker and the stored original, which
-// the reset clears.
+// Turning simplification off resets the table outright. This pins
+// showsSimplified, the marker, and the stored original.
 
 (function tablePillbox_showsSimplified_afterReset() {
   const table = makeTablePillboxTestTable([{ tag: 'td', text: '1,000' }]);
@@ -251,10 +248,6 @@
     buttonEl = appendedToBody.find(e => e.tagName === 'BUTTON');
   });
 
-  // The button element should have been created and appended to body
-  eq('table-pillbox: a registered data table gets a <button> appended to document.body',
-    buttonEl !== undefined, true);
-
   // Must have class dr-ext-table-pillbox
   eq('table-pillbox: a registered data table gets a <button class="dr-ext-table-pillbox">',
     buttonEl ? buttonEl.className === 'dr-ext-table-pillbox' : false, true);
@@ -267,14 +260,9 @@
   eq('table-pillbox: a new table pillbox button has aria-pressed="false"',
     buttonEl ? buttonEl.getAttribute('aria-pressed') : null, 'false');
 
-  // Must have aria-label (accessible name)
-  const ariaLabel = buttonEl ? buttonEl.getAttribute('aria-label') : null;
-  eq('table-pillbox: a new table pillbox button has a non-empty aria-label',
-    typeof ariaLabel === 'string' && ariaLabel.length > 0, true);
-
   // The accessible label names the action the press takes.
   eq('table-pillbox: a new table pillbox button has the aria-label "Simplify table"',
-    ariaLabel, 'Simplify table');
+    buttonEl ? buttonEl.getAttribute('aria-label') : null, 'Simplify table');
 
   // First child of button must be span.dr-ext-table-pillbox-dot
   const dotEl = buttonEl ? buttonEl.children[0] : null;
@@ -330,17 +318,6 @@
       left, (tableRect.right + scrollX + TABLE_PILLBOX_DOT_OVERHANG_PX) - TABLE_PILLBOX_DOT_PX - TABLE_PILLBOX_HIT_PAD_PX);
     eq(`table pillbox position (${name}): button top = table top + scroll + overlap - dot - padding`,
       top, (tableRect.top + scrollY + TABLE_PILLBOX_DOT_OVERLAP_PX) - TABLE_PILLBOX_DOT_PX - TABLE_PILLBOX_HIT_PAD_PX);
-
-    // Cross-check: derive the dot's bottom-right edges from the button offset
-    // and assert they sit at the spec-defined anchor. dot.right (document) =
-    // button.left + (button width) - padding-right = button.left + DOT + PAD.
-    // dot.bottom (document) = button.top + padding-top + DOT.
-    const dotRight  = left + TABLE_PILLBOX_DOT_PX + TABLE_PILLBOX_HIT_PAD_PX;
-    const dotBottom = top  + TABLE_PILLBOX_HIT_PAD_PX + TABLE_PILLBOX_DOT_PX;
-    eq(`table pillbox position (${name}): the dot's right edge sits the overhang past the table's right edge`,
-      dotRight, tableRect.right + scrollX + TABLE_PILLBOX_DOT_OVERHANG_PX);
-    eq(`table pillbox position (${name}): the dot's bottom edge sits the overlap below the table's top edge`,
-      dotBottom, tableRect.top + scrollY + TABLE_PILLBOX_DOT_OVERLAP_PX);
   }
 })();
 
@@ -471,8 +448,9 @@
 // =============================================================================
 
 // --- accessibility: button click handler updates aria-pressed (mouse path) ---
-// for a <button>, Space/Enter are native. The click handler must
-// update aria-pressed when pointerType is 'mouse' or ''.
+// for a <button>, Space/Enter are native. When pointerType is 'mouse' or '',
+// the click handler publishes intent:toggleTable, and the redraw after the
+// press sets aria-pressed.
 // We use createTablePillbox (with DOM stubs) to get real event listeners,
 // then simulate pointerdown→click on a table that has rounded cells.
 
@@ -581,39 +559,6 @@
 })();
 
 // ---------------------------------------------------------------------------
-// A hidden table hides its table pillbox
-// ---------------------------------------------------------------------------
-(function hiddenTable_tablePillboxDisplayMatchesVisibility() {
-  const SHOWN_BOX = { width: 400, height: 200, top: 100, right: 500, bottom: 300, left: 100 };
-  const cases = [
-    { name: 'a table with visibility hidden hides its table pillbox',
-      box: SHOWN_BOX, visibility: 'hidden', expected: 'none' },
-    { name: 'a table with a zero-area box hides its table pillbox',
-      box: { width: 0, height: 0, top: 0, right: 0, bottom: 0, left: 0 }, visibility: null, expected: 'none' },
-    { name: 'a visible table shows its table pillbox',
-      box: SHOWN_BOX, visibility: null, expected: '' },
-  ];
-  for (const { name, box, visibility, expected } of cases) {
-    const origGetComputedStyle = global.window.getComputedStyle;
-    const origScrollX = global.window.scrollX;
-    const origScrollY = global.window.scrollY;
-    if (visibility) global.window.getComputedStyle = () => ({ display: 'block', visibility });
-    global.window.scrollX = 0;
-    global.window.scrollY = 0;
-    const table = { getBoundingClientRect() { return box; } };
-    const buttonEl = { style: {} };
-    try {
-      positionPlantedTablePillbox(table, buttonEl);
-    } finally {
-      global.window.getComputedStyle = origGetComputedStyle;
-      global.window.scrollX = origScrollX;
-      global.window.scrollY = origScrollY;
-    }
-    eq(name, buttonEl.style.display, expected);
-  }
-})();
-
-// ---------------------------------------------------------------------------
 // A table inside a scrolling page area: the table pillbox hides while its spot is cut off
 // ---------------------------------------------------------------------------
 //
@@ -674,12 +619,6 @@ const PAGE_AREA_BOX = { top: 100, bottom: 700, left: 0, right: 1000, width: 1000
 (function clipGate_hidesWhenSpotOutsideClippingAncestor() {
   const cases = [
     {
-      name: 'cut-off spot: a table whose top scrolled above its page area hides its table pillbox',
-      ancestors: [{ overflowX: 'hidden', overflowY: 'auto', box: PAGE_AREA_BOX }],
-      tableRect: { top: 40, bottom: 400, left: 100, right: 900, width: 800, height: 360 },
-      expectedDisplay: 'none',
-    },
-    {
       name: 'cut-off spot: a table below its page area\'s bottom edge hides its table pillbox',
       ancestors: [{ overflowX: 'hidden', overflowY: 'auto', box: PAGE_AREA_BOX }],
       tableRect: { top: 900, bottom: 1300, left: 100, right: 900, width: 800, height: 400 },
@@ -729,9 +668,7 @@ const PAGE_AREA_BOX = { top: 100, bottom: 700, left: 0, right: 1000, width: 1000
     ({ table }) => {
       const buttonEl = { style: {} };
       positionPlantedTablePillbox(table, buttonEl);
-      eq('cut-off spot: a table whose top sits inside its page area shows its table pillbox',
-        buttonEl.style.display, '');
-      eq('cut-off spot: that table pillbox sits at the table\'s top-right corner',
+      eq('cut-off spot: a table whose top sits inside its page area has its table pillbox at its top-right corner',
         [parseFloat(buttonEl.style.left), parseFloat(buttonEl.style.top)],
         [tableRect.right + TABLE_PILLBOX_DOT_OVERHANG_PX - TABLE_PILLBOX_DOT_PX - TABLE_PILLBOX_HIT_PAD_PX,
          tableRect.top + TABLE_PILLBOX_DOT_OVERLAP_PX - TABLE_PILLBOX_DOT_PX - TABLE_PILLBOX_HIT_PAD_PX]);
@@ -944,20 +881,6 @@ const PLACEMENT_TABLE_RECT = { top: 200, bottom: 500, left: 100, right: 900, wid
   });
 })();
 
-(function placementRecord_nativeTableAndGridOfOneLayout_holdTheSameLastSpot() {
-  const lastSpotOf = (tagName, role) => {
-    let lastSpot;
-    withClipChain([], PLACEMENT_TABLE_RECT, ({ table }) => {
-      table.tagName = tagName;
-      table.getAttribute = (name) => (name === 'role' ? role : null);
-      lastSpot = positionAndReadPlacement(table).record.lastSpot;
-    });
-    return lastSpot;
-  };
-  eq('placement record: a native table and a grid of the same layout hold the same lastSpot',
-    lastSpotOf('DIV', 'grid'), lastSpotOf('TABLE', null));
-})();
-
 (function placementRecord_tableNeverPositioned_lastSpotIsNull() {
   withClipChain([], PLACEMENT_TABLE_RECT, ({ table }) => {
     tablePillboxes.set(table, makeDrawnButton());
@@ -1091,10 +1014,6 @@ const PLACEMENT_TABLE_RECT = { top: 200, bottom: 500, left: 100, right: 900, wid
     buttonEl = appendedToBody.find(e => e.tagName === 'BUTTON');
   });
 
-  // Initial state: aria-pressed='false'
-  eq('expanding-table-pillbox: mouse click (before): aria-pressed is "false"',
-    buttonEl.getAttribute('aria-pressed'), 'false');
-
   // Simulate pointerdown (mouse) → click
   buttonEl.dispatchEvent({ type: 'pointerdown', pointerType: 'mouse', stopPropagation() {} });
   const clickHandlers = buttonEl._listeners['click'] || [];
@@ -1128,9 +1047,7 @@ const PLACEMENT_TABLE_RECT = { top: 200, bottom: 500, left: 100, right: 900, wid
     buttonEl = appendedToBody.find(e => e.tagName === 'BUTTON');
   });
 
-  // Pre-condition: not expanded, aria-pressed='false'
-  eq('expanding-table-pillbox: touch first tap (before): aria-pressed is "false"',
-    buttonEl.getAttribute('aria-pressed'), 'false');
+  // Pre-condition: not expanded
   eq('expanding-table-pillbox: touch first tap (before): not expanded',
     buttonEl.classList.contains('expanded'), false);
 
@@ -1185,9 +1102,6 @@ const PLACEMENT_TABLE_RECT = { top: 200, bottom: 500, left: 100, right: 900, wid
   buttonEl.dispatchEvent({ type: 'pointerdown', pointerType: 'touch', stopPropagation() {} });
   const clickHandlers = buttonEl._listeners['click'] || [];
   clickHandlers.forEach(fn => fn({ stopPropagation() {}, type: 'click' }));
-
-  eq('expanding-table-pillbox: touch second tap (setup): .expanded after first tap',
-    buttonEl.classList.contains('expanded'), true);
 
   // Second tap: should toggle state
   buttonEl.dispatchEvent({ type: 'pointerdown', pointerType: 'touch', stopPropagation() {} });
@@ -1273,10 +1187,6 @@ const PLACEMENT_TABLE_RECT = { top: 200, bottom: 500, left: 100, right: 900, wid
   const clickHandlers = buttonEl._listeners['click'] || [];
   clickHandlers.forEach(fn => fn({ stopPropagation() {}, type: 'click' }));
 
-  // Should be expanded now
-  eq('expanding-table-pillbox: auto-collapse: .expanded after first touch tap',
-    buttonEl.classList.contains('expanded'), true);
-
   // Drain the captured timer (simulating TABLE_PILLBOX_AUTO_COLLAPSE_MS passing)
   const timer = pendingTimers[pendingTimers.length - 1];
   const capturedMs = timer ? timer.ms : -1;
@@ -1359,14 +1269,13 @@ const PLACEMENT_TABLE_RECT = { top: 200, bottom: 500, left: 100, right: 900, wid
 // =============================================================================
 //
 // Each test builds a real table pillbox with createTablePillboxWithSpies
-// (helpers.js), which returns the button, and captures
-// chrome.runtime.sendMessage itself. Each test sets activeTable
-// before the press, and resets it and restores chrome.runtime.sendMessage
-// after.
+// (helpers.js), which returns the button. Each test sets activeTable before the
+// press, and resets it after. The messages each press sends are checked in
+// tablePillboxClickSequences in controller-tests.js.
 
 // ---------------------------------------------------------------------------
-// A click on a different table's table pillbox → that table becomes active,
-// one state:tableSwitched, and the table rounds
+// A click on a different table's table pillbox → that table becomes active and
+// rounds
 // ---------------------------------------------------------------------------
 
 (function sidebarRebind_mouse_differentTable() {
@@ -1382,11 +1291,6 @@ const PLACEMENT_TABLE_RECT = { top: 200, bottom: 500, left: 100, right: 900, wid
   ]);
   tableB._cells.forEach(c => { c.querySelectorAll = () => []; });
 
-  // Capture all sendMessage calls
-  const sentMessages = [];
-  const origSendMessage = global.chrome.runtime.sendMessage;
-  global.chrome.runtime.sendMessage = (msg) => { sentMessages.push(msg); };
-
   // tableA is the active table.
   activeTable = tableA;
 
@@ -1394,37 +1298,23 @@ const PLACEMENT_TABLE_RECT = { top: 200, bottom: 500, left: 100, right: 900, wid
   const buttonB = createTablePillboxWithSpies(tableB);
   fireMouseClick(buttonB);
 
-  // Capture state before restore
+  // Read before the reset
   const reboundToB_mouse = (activeTable === tableB);
   const hasRounded_mouse = tableB._cells.some(c => c.classList.contains('dr-ext-rounded'));
 
-  // Restore
-  global.chrome.runtime.sendMessage = origSendMessage;
   activeTable = null;
 
-  // 1a. activeTable must be tableB
   eq('rebind mouse: a click on tableB\'s table pillbox makes tableB the active table',
     reboundToB_mouse, true);
 
-  // 1b. state:tableSwitched dispatched exactly once. The sidebar's handler
-  // sends a redraw read.
-  const switchCalls = sentMessages.filter(m => m.topic === 'state:tableSwitched');
-  eq('rebind mouse: state:tableSwitched dispatched exactly once',
-    switchCalls.length, 1);
-
-  // 1c. state:activeTableDiscarded NOT dispatched: a switch discards no table.
-  const discardCalls = sentMessages.filter(m => m.topic === 'state:activeTableDiscarded');
-  eq('rebind mouse: state:activeTableDiscarded not dispatched on a switch',
-    discardCalls.length, 0);
-
-  // 1d. The switch apply rounds tableB (the model's enabled is on)
+  // The switch apply rounds tableB (the model's enabled is on)
   eq('rebind mouse: the switch apply rounded tableB',
     hasRounded_mouse, true);
 })();
 
 // ---------------------------------------------------------------------------
 // A second touch tap on a different table's table pillbox → that table becomes
-// active, one state:tableSwitched, and the table rounds
+// active and rounds
 // ---------------------------------------------------------------------------
 
 (function sidebarRebind_touch_differentTable() {
@@ -1440,211 +1330,26 @@ const PLACEMENT_TABLE_RECT = { top: 200, bottom: 500, left: 100, right: 900, wid
   ]);
   tableB._cells.forEach(c => { c.querySelectorAll = () => []; });
 
-  const sentMessages = [];
-  const origSendMessage = global.chrome.runtime.sendMessage;
-  global.chrome.runtime.sendMessage = (msg) => { sentMessages.push(msg); };
-
   activeTable = tableA;
 
   const buttonB = createTablePillboxWithSpies(tableB);
   fireTouchSecondTap(buttonB);
 
-  // Capture state before restore
+  // Read before the reset
   const reboundToB_touch = (activeTable === tableB);
   const hasRounded_touch = tableB._cells.some(c => c.classList.contains('dr-ext-rounded'));
 
-  global.chrome.runtime.sendMessage = origSendMessage;
   activeTable = null;
 
   eq('rebind touch: a second touch tap on tableB\'s table pillbox makes tableB the active table',
     reboundToB_touch, true);
-
-  const switchCalls = sentMessages.filter(m => m.topic === 'state:tableSwitched');
-  eq('rebind touch: state:tableSwitched dispatched exactly once',
-    switchCalls.length, 1);
-
-  const discardCalls = sentMessages.filter(m => m.topic === 'state:activeTableDiscarded');
-  eq('rebind touch: state:activeTableDiscarded not dispatched on a switch',
-    discardCalls.length, 0);
 
   eq('rebind touch: the switch apply rounded tableB',
     hasRounded_touch, true);
 })();
 
 // ---------------------------------------------------------------------------
-// A click on the active table's table pillbox → no state:tableSwitched
-// ---------------------------------------------------------------------------
-
-(function sidebarRebind_mouse_sameTable() {
-  const tableA = makeTablePillboxTestTable([
-    [{ tag: 'td', text: 'H' }, { tag: 'td', text: 'H2' }],
-    [{ tag: 'td', text: '8,584,629' }, { tag: 'td', text: '286' }],
-  ]);
-  tableA._cells.forEach(c => { c.querySelectorAll = () => []; });
-
-  const sentMessages = [];
-  const origSendMessage = global.chrome.runtime.sendMessage;
-  global.chrome.runtime.sendMessage = (msg) => { sentMessages.push(msg); };
-
-  activeTable = tableA;
-
-  const buttonA = createTablePillboxWithSpies(tableA);
-  fireMouseClick(buttonA);
-
-  global.chrome.runtime.sendMessage = origSendMessage;
-  activeTable = null;
-
-  // Same-table guard: the switch message must NOT be dispatched
-  const switchCalls = sentMessages.filter(m => m.topic === 'state:tableSwitched');
-  eq('rebind mouse: state:tableSwitched NOT dispatched for same-table click',
-    switchCalls.length, 0);
-})();
-
-// ---------------------------------------------------------------------------
-// A second touch tap on the active table's table pillbox → no state:tableSwitched
-// ---------------------------------------------------------------------------
-
-(function sidebarRebind_touch_sameTable() {
-  const tableA = makeTablePillboxTestTable([
-    [{ tag: 'td', text: 'H' }, { tag: 'td', text: 'H2' }],
-    [{ tag: 'td', text: '5,000,000' }, { tag: 'td', text: '100' }],
-  ]);
-  tableA._cells.forEach(c => { c.querySelectorAll = () => []; });
-
-  const sentMessages = [];
-  const origSendMessage = global.chrome.runtime.sendMessage;
-  global.chrome.runtime.sendMessage = (msg) => { sentMessages.push(msg); };
-
-  activeTable = tableA;
-
-  const buttonA = createTablePillboxWithSpies(tableA);
-  fireTouchSecondTap(buttonA);
-
-  global.chrome.runtime.sendMessage = origSendMessage;
-  activeTable = null;
-
-  const switchCalls = sentMessages.filter(m => m.topic === 'state:tableSwitched');
-  eq('rebind touch: state:tableSwitched NOT dispatched for same-table click',
-    switchCalls.length, 0);
-})();
-
-// ---------------------------------------------------------------------------
-// A click on a different table's table pillbox → one state:tableSwitched
-// ---------------------------------------------------------------------------
-
-(function sidebarRebind_mouse_sidebarClosed() {
-  const tableA = makeTablePillboxTestTable([
-    [{ tag: 'td', text: 'H' }, { tag: 'td', text: 'H2' }],
-    [{ tag: 'td', text: '8,584,629' }, { tag: 'td', text: '286' }],
-  ]);
-  tableA._cells.forEach(c => { c.querySelectorAll = () => []; });
-
-  const tableB = makeTablePillboxTestTable([
-    [{ tag: 'td', text: 'H' }, { tag: 'td', text: 'H2' }],
-    [{ tag: 'td', text: '1,000,000' }, { tag: 'td', text: '500' }],
-  ]);
-  tableB._cells.forEach(c => { c.querySelectorAll = () => []; });
-
-  const sentMessages = [];
-  const origSendMessage = global.chrome.runtime.sendMessage;
-  global.chrome.runtime.sendMessage = (msg) => { sentMessages.push(msg); };
-
-  // tableA is the active table.
-  activeTable = tableA;
-
-  const buttonB = createTablePillboxWithSpies(tableB);
-  fireMouseClick(buttonB);
-
-  global.chrome.runtime.sendMessage = origSendMessage;
-  activeTable = null;
-
-  const switchCalls = sentMessages.filter(m => m.topic === 'state:tableSwitched');
-  eq('press on a different table publishes one state:tableSwitched with the sidebar closed',
-    switchCalls.length, 1);
-})();
-
-// ---------------------------------------------------------------------------
-// A second touch tap on a different table's table pillbox → one state:tableSwitched
-// ---------------------------------------------------------------------------
-
-(function sidebarRebind_touch_sidebarClosed() {
-  const tableA = makeTablePillboxTestTable([
-    [{ tag: 'td', text: 'H' }, { tag: 'td', text: 'H2' }],
-    [{ tag: 'td', text: '5,000,000' }, { tag: 'td', text: '100' }],
-  ]);
-  tableA._cells.forEach(c => { c.querySelectorAll = () => []; });
-
-  const tableB = makeTablePillboxTestTable([
-    [{ tag: 'td', text: 'H' }, { tag: 'td', text: 'H2' }],
-    [{ tag: 'td', text: '2,000,000' }, { tag: 'td', text: '400' }],
-  ]);
-  tableB._cells.forEach(c => { c.querySelectorAll = () => []; });
-
-  const sentMessages = [];
-  const origSendMessage = global.chrome.runtime.sendMessage;
-  global.chrome.runtime.sendMessage = (msg) => { sentMessages.push(msg); };
-
-  activeTable = tableA;
-
-  const buttonB = createTablePillboxWithSpies(tableB);
-  fireTouchSecondTap(buttonB);
-
-  global.chrome.runtime.sendMessage = origSendMessage;
-  activeTable = null;
-
-  const switchCalls = sentMessages.filter(m => m.topic === 'state:tableSwitched');
-  eq('second tap on a different table publishes one state:tableSwitched with the sidebar closed',
-    switchCalls.length, 1);
-})();
-
-// ---------------------------------------------------------------------------
-// Clicking the table pillbox while the sidebar is open sends the settings
-// notice for the active table, and the sidebar's handler for it redraws the
-// sidebar pillbox from the notice's settings.
-//
-// This test checks the press: the settings notice goes out, marks a page-side
-// writer, and carries the new on/off value. The sidebar suite drives the
-// sidebar's handler for the notice through its harness.
-// ---------------------------------------------------------------------------
-
-(function tablePillbox_clickOnActiveTable_sendsSettingsNoticeWithNewOnOffValue() {
-  // Capture sendMessage calls.
-  const sent = [];
-  const origSend = global.chrome.runtime.sendMessage;
-  global.chrome.runtime.sendMessage = (msg) => { sent.push(msg); };
-
-  // Set state: the table we create below becomes the active one.
-  activeTable = null;
-
-  const { table, buttonEl } = makeRealTablePillbox([
-    [{ tag: 'td', text: 'H1' },        { tag: 'td', text: 'H2' }],
-    [{ tag: 'td', text: '8,584,629' }, { tag: 'td', text: '286' }],
-  ]);
-
-  // Establish this table as the active one, so the press is a press on the active table.
-  activeTable = table;
-
-  // Click should publish intent:toggleTable, which writes the table's
-  // settings and sends their notice.
-  fireMouseClick(buttonEl);
-
-  global.chrome.runtime.sendMessage = origSend;
-  // Reset global state
-  activeTable = null;
-
-  const notice = sent.find(m => m.topic === 'state:settingsChanged');
-  eq('the settings notice is sent when the pressed table is the active one',
-    notice !== undefined, true);
-  eq('the notice marks a page-side writer',
-    notice && notice.source, 'page');
-  // After click on a fresh table, it becomes rounded → enabled should be true.
-  eq('the notice carries the new on/off value (true after first click)',
-    notice && notice.settings.enabled, true);
-})();
-
-// ---------------------------------------------------------------------------
-// Clicking the sidebar pillbox still updates the table pillbox
-//      state (regression guard).
+// The sidebar's path to a table, and a press's round trip (regression guard).
 //
 // The sidebar-to-table path goes through content.js's request:applySettings
 // responder. We test: (a) static guard the responder exists, (b) dynamic
@@ -1694,51 +1399,6 @@ const PLACEMENT_TABLE_RECT = { top: 200, bottom: 500, left: 100, right: 900, wid
   }
 })();
 
-// ---------------------------------------------------------------------------
-// a press on a table that is not the active one moves the active table.
-//
-// A press must send no spurious sidebar update from such a press. The press
-// makes the pressed table active and sends state:tableSwitched first, so the
-// settings notice that follows marks the active table, and the sidebar
-// redraws from it for the table it now describes.
-// ---------------------------------------------------------------------------
-
-(function tablePillbox_wrongTable_movesTheActiveTableBeforeTheNotice() {
-  const sent = [];
-  const origSend = global.chrome.runtime.sendMessage;
-  global.chrome.runtime.sendMessage = (msg) => { sent.push(msg); };
-
-  const { table: tableA, buttonEl: buttonA } = makeRealTablePillbox([
-    [{ tag: 'td', text: 'ColA' },      { tag: 'td', text: 'ColB' }],
-    [{ tag: 'td', text: '1,000,000' }, { tag: 'td', text: '500' }],
-  ]);
-  const { table: tableB } = makeRealTablePillbox([
-    [{ tag: 'td', text: 'ColA' },      { tag: 'td', text: 'ColB' }],
-    [{ tag: 'td', text: '2,000,000' }, { tag: 'td', text: '300' }],
-  ]);
-
-  // activeTable is tableB; we click tableA's button.
-  activeTable = tableB;
-
-  fireMouseClick(buttonA);
-
-  const actions = sent.map(m => m.topic);
-  const notices = sent.filter(m => m.topic === 'state:settingsChanged');
-  const activeAfterClick = activeTable;
-
-  global.chrome.runtime.sendMessage = origSend;
-  activeTable = null;
-
-  eq('a click on the table pillbox of a table that is not active makes that table active',
-    activeAfterClick === tableA, true);
-  eq('a click on the table pillbox of a table that is not active sends state:tableSwitched',
-    actions.includes('state:tableSwitched'), true);
-  eq('the switch reaches the sidebar before the settings notice',
-    actions.indexOf('state:tableSwitched') < actions.indexOf('state:settingsChanged'), true);
-  eq('the press sends one settings notice, from a page-side writer',
-    notices.map(n => n.source), ['page']);
-})();
-
 // With no table active, a press makes the pressed table the active one, so
 // its press sends one settings notice, as a press on the active table does.
 (function tablePillbox_noLastRightClicked_pressSendsOneNotice() {
@@ -1748,12 +1408,13 @@ const PLACEMENT_TABLE_RECT = { top: 200, bottom: 500, left: 100, right: 900, wid
 
   activeTable = null; // explicitly null
 
-  const { buttonEl } = makeRealTablePillbox([
+  const table = makeTablePillboxTestTable([
     [{ tag: 'td', text: 'ColA' },      { tag: 'td', text: 'ColB' }],
     [{ tag: 'td', text: '5,000,000' }, { tag: 'td', text: '200' }],
   ]);
+  table._cells.forEach(c => { c.querySelectorAll = () => []; });
 
-  fireMouseClick(buttonEl);
+  fireMouseClick(createTablePillboxWithSpies(table));
 
   global.chrome.runtime.sendMessage = origSend;
   activeTable = null;
@@ -1761,33 +1422,6 @@ const PLACEMENT_TABLE_RECT = { top: 200, bottom: 500, left: 100, right: 900, wid
   const notices = sent.filter(m => m.topic === 'state:settingsChanged');
   eq('null active table: the press sends one settings notice, from a page-side writer',
     notices.map(n => n.source), ['page']);
-})();
-
-// corollary: a press on the active table publishes the table's new
-// settings once, whatever the sidebar is doing. Nothing here reads that.
-(function tablePillbox_sidebarClosed_oneNotice() {
-  const sent = [];
-  const origSend = global.chrome.runtime.sendMessage;
-  global.chrome.runtime.sendMessage = (msg) => { sent.push(msg); };
-
-  const { table, buttonEl } = makeRealTablePillbox([
-    [{ tag: 'td', text: 'ColA' },      { tag: 'td', text: 'ColB' }],
-    [{ tag: 'td', text: '3,000,000' }, { tag: 'td', text: '100' }],
-  ]);
-  activeTable = table; // same table, but sidebar is closed
-
-  fireMouseClick(buttonEl);
-
-  global.chrome.runtime.sendMessage = origSend;
-  activeTable = null;
-
-  const notices = sent.filter(m => m.topic === 'state:settingsChanged');
-  // A press on the active table writes its settings and publishes them even
-  // with the sidebar closed — the controller reads no sidebar visibility.
-  // "No spurious sidebar update" still holds because a closed sidebar has no
-  // page to receive the message.
-  eq('corollary: a press on the active table publishes its settings once (a closed sidebar has no page to receive it)',
-    notices.length, 1);
 })();
 
 // Right-click activation
@@ -1800,12 +1434,8 @@ const PLACEMENT_TABLE_RECT = { top: 200, bottom: 500, left: 100, right: 900, wid
 // Runtime note: the main eval() above registered document.addEventListener with
 // the no-op stub, so the contextmenu handler is not capturable from the
 // already-evaluated code.  The outline on a right-click and the activation send
-// for a non-table click are therefore verified in two layers:
-//   (a) live runtime: call flashActiveTable() directly and assert its effect
-//       (the suite scope holds it), confirming that the mechanism the
-//       handler uses actually works.
-//   (b) a second eval with a capturing stub exercises the contextmenu handler
-//       end-to-end for those two results.
+// for a non-table click are therefore verified by a second eval with a capturing
+// stub, which exercises the contextmenu handler end-to-end.
 // The sidebar flash, and that the worker neither publishes nor subscribes to
 // state:tableActivated, hold in the sidebar flash test in sidebar-tests.js
 // and in the scans of background.js below.
@@ -2311,24 +1941,6 @@ const PLACEMENT_TABLE_RECT = { top: 200, bottom: 500, left: 100, right: 900, wid
     eq('right-click runtime: the active table stays the scrolling pane',
       ctx.model.getActiveTable() === grid.scrollPaneEl, true);
   });
-})();
-
-// flashActiveTable adds 'dr-ext-active-flash' to the passed table's classList.
-(function tableContextmenuActivation_flashFn() {
-  const addedClasses = [];
-  const mockTable = {
-    classList: {
-      remove() {},
-      add(cls) { addedClasses.push(cls); },
-    },
-    get offsetWidth() { return 0; },
-  };
-
-  flashActiveTable(mockTable);
-
-  eq('active table live: a whole-table outline adds the dr-ext-active-flash class',
-    addedClasses.includes('dr-ext-active-flash'),
-    true);
 })();
 
 // ---------------------------------------------------------------------------

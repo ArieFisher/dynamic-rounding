@@ -2187,30 +2187,6 @@ function buildBudgetTableRowsSpec(rows, cols, numberPosition) {
   return spec;
 }
 
-// ---------------------------------------------------------------------------
-// Shared helper: create a real button via createTablePillbox with full DOM
-// stubs so its click-handler closure captures the real module-level variables.
-// Returns { table, buttonEl }.
-// ---------------------------------------------------------------------------
-function makeRealTablePillbox(tableSpec, docMock) {
-  let table;
-  let buttonEl;
-  withTablePillboxDocumentMock((appendedToBody) => {
-    const createFakeElement = global.document.createElement;
-    global.document.createElement = (tag) => {
-      const el = createFakeElement(tag);
-      if (docMock && docMock.onCreateElement) docMock.onCreateElement(el, tag);
-      return el;
-    };
-    tablePillboxStyleInjected = false;
-    table = makeTablePillboxTestTable(tableSpec);
-    table._cells.forEach(c => { c.querySelectorAll = () => []; });
-    registerDataTable(table);
-    buttonEl = appendedToBody.find(e => e.tagName === 'BUTTON');
-  });
-  return { table, buttonEl };
-}
-
 // Helper: fire a mouse click on a button element (pointerdown + click).
 function fireMouseClick(buttonEl, fn) {
   buttonEl.dispatchEvent({ type: 'pointerdown', pointerType: 'mouse', stopPropagation() {} });
