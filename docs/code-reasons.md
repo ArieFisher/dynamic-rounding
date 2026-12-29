@@ -325,6 +325,18 @@ header cells, so the extension's writes do not read as a page change.
 @returns {{columnCount: number, headerTexts: string[]|null, isStacked: boolean}}
 ~~~
 
+## `chrome-extension/tests.js`
+
+### The comment on `suiteScope`
+
+Pointed to from: `docs/vocabulary.md`.
+
+~~~text
+The setup fills this object. Its keys stay off the global object, where a
+content script could read one without its package object's name: that read
+would pass here and fail in Chrome.
+~~~
+
 ## `chrome-extension/tests/source-checks-tests.js`
 
 ### The comment on `UNSEALED_FILES`

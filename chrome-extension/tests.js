@@ -122,6 +122,7 @@ process.on('uncaughtException', (error) => {
 // The setup fills this object. Its keys stay off the global object, where a
 // content script could read one without its package object's name: that read
 // would pass here and fail in Chrome.
+// Documents point to this comment.
 const suiteScope = Object.create(null);
 const runSuite = vm.compileFunction(source,
   ['require', '__dirname', 'SUITE_SOURCE', 'SUITE_SCOPE', 'recordAssertion'],

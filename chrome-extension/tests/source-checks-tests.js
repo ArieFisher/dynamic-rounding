@@ -1011,54 +1011,50 @@ const UNSEALED_FILES = [
   const files = readSealCheckFiles();
   eq('seal check: the files that load together hold no fault', sealFaults(files, UNSEALED_FILES), []);
 
-  // Each row plants a fault in the real files, as code added at the end of the
-  // named files, and holds one message the check then gives.
-  const toastView = 'chrome-extension/toast-view.js';
-  for (const [planted, additions, message] of [
-    ['a function name in two files',
-      { 'chrome-extension/lib/dr-table/cells.js': 'function plantedName() {}',
-        'chrome-extension/lib/dr-capture/redact.js': 'function plantedName() {}' },
-      'content scripts: plantedName is declared more than once, in '
-        + 'chrome-extension/lib/dr-table/cells.js, chrome-extension/lib/dr-capture/redact.js'],
-    ['a constant name in two files',
-      { 'chrome-extension/table-pillbox-view.js': 'const PLANTED = 1;',
-        'chrome-extension/content.js': 'const PLANTED = 2;' },
-      'content scripts: PLANTED is declared more than once, in '
-        + 'chrome-extension/table-pillbox-view.js, chrome-extension/content.js'],
-    ['a name twice in one file', { 'chrome-extension/background.js': 'const PLANTED = 1; function PLANTED() {}' },
-      'service worker: PLANTED is declared more than once, in chrome-extension/background.js'],
-    ['a second top-level name in a sealed file', { [toastView]: 'const PLANTED = 1;' },
-      `${toastView}: not a sealed file`],
-    ['a read of a name the package object lacks', { 'chrome-extension/sidebar.js': 'DR_LOG.plantedName();' },
-      'chrome-extension/sidebar.js: reads DR_LOG.plantedName, a name DR_LOG does not hold'],
-    ['an optional read of a name the package object lacks', { 'js/src/entry.js': 'DR_LOG?.plantedName;' },
-      'js/src/entry.js: reads DR_LOG.plantedName, a name DR_LOG does not hold'],
-    ['a read in a plugin file of a name the package object lacks',
-      { 'claude-code-plugin/hooks/register.js': 'DR_BUS.plantedName();' },
-      'claude-code-plugin/hooks/register.js: reads DR_BUS.plantedName, a name DR_BUS does not hold'],
-  ]) {
+  // Each row changes the real files or the list to break the rule, and holds one
+  // message the check then gives. Code added to a sealed file also gives the
+  // message that the file is not sealed.
+  const added = (additions) => {
     const texts = new Map(files.texts);
     for (const [file, code] of Object.entries(additions)) texts.set(file, `${texts.get(file)}\n${code}\n`);
-    const faults = sealFaults({ ...files, texts }, UNSEALED_FILES);
-    eq(`seal check: ${planted} fails`, faults.includes(message) ? message : faults, message);
-  }
-
-  for (const [listed, file, message] of [
-    ['a sealed file', toastView, `${toastView}: sealed, and still on the list of files not sealed yet`],
-    ['a file nothing loads', 'chrome-extension/gone.js',
-      'chrome-extension/gone.js: on the list of files not sealed yet, and never loaded'],
+    return { texts };
+  };
+  const cells = 'chrome-extension/lib/dr-table/cells.js';
+  const redact = 'chrome-extension/lib/dr-capture/redact.js';
+  const pillboxView = 'chrome-extension/table-pillbox-view.js';
+  const content = 'chrome-extension/content.js';
+  const worker = 'chrome-extension/background.js';
+  const toastView = 'chrome-extension/toast-view.js';
+  const sidebar = 'chrome-extension/sidebar.js';
+  const entry = 'js/src/entry.js';
+  const register = 'claude-code-plugin/hooks/register.js';
+  for (const [fault, change, message, alsoListed = []] of [
+    ['a function name in two files',
+      added({ [cells]: 'function addedName() {}', [redact]: 'function addedName() {}' }),
+      `content scripts: addedName is declared more than once, in ${cells}, ${redact}`],
+    ['a constant name in two files', added({ [pillboxView]: 'const ADDED = 1;', [content]: 'const ADDED = 2;' }),
+      `content scripts: ADDED is declared more than once, in ${pillboxView}, ${content}`],
+    ['a name twice in one file', added({ [worker]: 'const ADDED = 1; function ADDED() {}' }),
+      `service worker: ADDED is declared more than once, in ${worker}`],
+    ['a second top-level name in a sealed file', added({ [toastView]: 'const ADDED = 1;' }),
+      `${toastView}: not a sealed file`],
+    ['a sealed file on the list of files not sealed yet', {},
+      `${toastView}: sealed, and still on the list of files not sealed yet`, [toastView]],
+    ['a file nothing loads on the list of files not sealed yet', {},
+      'chrome-extension/gone.js: on the list of files not sealed yet, and never loaded', ['chrome-extension/gone.js']],
+    ['a read of a name the package object lacks', added({ [sidebar]: 'DR_LOG.addedName();' }),
+      `${sidebar}: reads DR_LOG.addedName, a name DR_LOG does not hold`],
+    ['an optional read of a name the package object lacks', added({ [entry]: 'DR_LOG?.addedName;' }),
+      `${entry}: reads DR_LOG.addedName, a name DR_LOG does not hold`],
+    ['a read in a plugin file of a name the package object lacks', added({ [register]: 'DR_BUS.addedName();' }),
+      `${register}: reads DR_BUS.addedName, a name DR_BUS does not hold`],
+    ...Object.keys(files.loadLists).map((listName) => [`no file in the list "${listName}"`,
+      { loadLists: { ...files.loadLists, [listName]: [] } }, `${listName}: no file found`]),
+    ['no file in the list "plugin files"', { pluginFiles: [] }, 'plugin files: no file found'],
   ]) {
-    eq(`seal check: ${listed} on the list of files not sealed yet fails`,
-      sealFaults(files, [...UNSEALED_FILES, file]), [message]);
+    const faults = sealFaults({ ...files, ...change }, [...UNSEALED_FILES, ...alsoListed]);
+    eq(`seal check: ${fault} fails`, faults.includes(message) ? message : faults, message);
   }
-
-  for (const listName of Object.keys(files.loadLists)) {
-    const loadLists = { ...files.loadLists, [listName]: [] };
-    eq(`seal check: an empty list of files fails: ${listName}`,
-      sealFaults({ ...files, loadLists }, UNSEALED_FILES).includes(`${listName}: no file found`), true);
-  }
-  eq('seal check: an empty list of plugin files fails',
-    sealFaults({ ...files, pluginFiles: [] }, UNSEALED_FILES), ['plugin files: no file found']);
 })();
 
 // Each row: the form, the file's text, and what the read of a sealed file gives.
@@ -1097,13 +1093,14 @@ const UNSEALED_FILES = [
 
   let value = 1;
   const scope = {};
-  const first = { get reset() { return value; }, set reset(v) { value = v; }, both: 1 };
-  bindPackageObjectNames(scope, [first, { both: 2 }]);
+  bindPackageObjectNames(scope, [{ get reset() { return value; }, set reset(v) { value = v; } }]);
   value = 2;
   eq('suite scope: a bare name reads the current value behind a getter', scope.reset, 2);
   scope.reset = 3;
   eq('suite scope: a write to a bare name reaches the package object', value, 3);
-  eq('suite scope: a name two package objects hold is no bare name', 'both' in scope, false);
+  let error = null;
+  try { bindPackageObjectNames({}, [{ both: 1 }, { both: 2 }]); } catch (e) { error = e.message; }
+  eq('suite scope: a name two package objects hold throws an error that names it', error, 'Cannot redefine property: both');
 })();
 
 checkIndexDeclaresOnlyPackageObject('dr-number', 'DR_NUMBER');

@@ -133,9 +133,9 @@ for (const file of contentScriptFiles) {
 }
 // A test calls a sealed content script's function by its bare name.
 bindPackageObjectNames(SUITE_SCOPE, contentScriptFiles
-  .map((file) => readSealedFile(file, contentScriptSources.get(file)))
-  .filter((sealedFile) => sealedFile !== null && sealedFile.objectName !== null)
-  .map((sealedFile) => vm.runInThisContext(sealedFile.objectName)));
+  .map((file) => readSealedFile(file, contentScriptSources.get(file))?.objectName)
+  .filter(Boolean)
+  .map((objectName) => vm.runInThisContext(objectName)));
 vm.runInThisContext(`
 globalThis.DR_DEFAULTS = DR_DEFAULTS;
 globalThis.DR_DETECTION_SETTINGS = DR_DETECTION_SETTINGS;

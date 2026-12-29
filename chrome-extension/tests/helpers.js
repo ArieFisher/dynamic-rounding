@@ -6,7 +6,7 @@
 // goes here; a test section goes in the piece for the area it tests.
 
 // Takes the same arguments as new Function, but compiles in an empty context.
-// The setup runs the content scripts in the suite's global scope, so under
+// The setup runs the content scripts in the global scope, so under
 // new Function a name the test forgets to pass in would reach the real
 // extension code; here it throws a ReferenceError and the test fails.
 function isolatedFunction(...paramsAndBody) {
@@ -3974,8 +3974,8 @@ function afSame(actual, expected) {
 
 // Reads a sealed file: its package object's name, null when it declares none,
 // and the names that object holds. Returns null for a file that is not sealed.
-// The Sheets entry source may also declare ROUND_DYNAMIC, because Google Sheets
-// reads the help card from there.
+// The Sheets entry source may also declare ROUND_DYNAMIC; the rule "Each file
+// is sealed" in docs/design.md holds the reason.
 function readSealedFile(file, source) {
   const tokens = tokenize(source);
   let outline = tokens.filter((token) => token.depth === 0).map((token) => token.value).join(' ');
@@ -3984,7 +3984,7 @@ function readSealedFile(file, source) {
   }
   const oneCall = outline.match(/^(?:const ([\w$]+) = )?\( \) \( \) ;$/);
   const opensInStrictMode =
-    /^(?:const [\w$]+ = )?\((?:function \(\)|\(\) =>) \{\n {2}'use strict';$/m.test(source);
+    /^(?:const [\w$]+ = )?\((?:function \(\)|\(\) =>) \{\n {2}(['"])use strict\1;$/m.test(source);
   if (!oneCall || !opensInStrictMode) return null;
   return { objectName: oneCall[1] || null, heldNames: returnedNames(tokens) };
 }
@@ -4011,13 +4011,11 @@ function returnedNames(tokens) {
 // Makes each name the package objects hold a key of the scope. A read or a
 // write of the key reaches the package object, so a variable behind a getter
 // shows its current value, and a test that replaces a function replaces it for
-// every caller. A name two package objects hold gets no key, because it could
-// mean either: a test reads it through its package object.
+// every caller. A name two package objects hold throws, because the bare name
+// could mean either.
 function bindPackageObjectNames(scope, packageObjects) {
-  const shared = repeats(packageObjects.flatMap(Object.keys));
   for (const packageObject of packageObjects) {
     for (const name of Object.keys(packageObject)) {
-      if (shared.includes(name)) continue;
       Object.defineProperty(scope, name, {
         get: () => packageObject[name],
         set: (value) => { packageObject[name] = value; },
@@ -4030,12 +4028,7 @@ function bindPackageObjectNames(scope, packageObjects) {
 // loadLists holds the files that load together, each list read from the place
 // that defines it, and pluginFiles the plugin's own files.
 function readSealCheckFiles() {
-  const root = path.join(__dirname, '..');
-  const texts = new Map();
-  const read = (file) => {
-    if (!texts.has(file)) texts.set(file, fs.readFileSync(path.join(root, file), 'utf8'));
-    return texts.get(file);
-  };
+  const read = (file) => fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
   const inExtension = (files) => files.map((file) => 'chrome-extension/' + file);
   const matches = (text, pattern) => [...text.matchAll(pattern)].map((match) => match[1]);
 
@@ -4047,65 +4040,70 @@ function readSealCheckFiles() {
   const loadLists = {
     'content scripts': inExtension(contentScriptFiles),
     'sidebar page': inExtension(matches(read('chrome-extension/sidebar.html'), /<script\b[^>]*\ssrc="([^"]+)"/g)),
-    // The worker itself never hides an import call this read misses.
+    // With no import found, the list stays empty, so the check fails. A list
+    // of the service worker's own file alone would hide a missed import call.
     'service worker': imported.length === 0 ? [] : inExtension([...imported, worker]),
     'Sheets library': sectionFiles(read('js/round_dynamic.js')),
     'plugin library': sectionFiles(read(pluginLibrary)),
   };
-  const pluginFiles = fs.readdirSync(path.join(root, pluginFolder))
+  const pluginFiles = fs.readdirSync(path.join(__dirname, '..', pluginFolder))
     .filter((name) => name.endsWith('.js')).map((name) => pluginFolder + name)
     .filter((file) => file !== pluginLibrary);
-  [...Object.values(loadLists), pluginFiles].flat().forEach(read);
+  const texts = new Map([...Object.values(loadLists), pluginFiles].flat().map((file) => [file, read(file)]));
   return { loadLists, pluginFiles, texts };
 }
 
 // The seal check: one message for each fault in the files that load together.
-// The check cannot see a name built while the code runs, such as
-// DR_LOG[name], or a read through a local copy of a package object.
 function sealFaults({ loadLists, pluginFiles, texts }, unsealedFiles) {
-  const constantsFile = 'chrome-extension/constants.js';
-  const faults = [];
   const loaded = [...new Set(Object.values(loadLists).flat())];
-  const declared = new Map(loaded.map((file) => [file, topLevelNames(texts.get(file))]));
   const sealedFiles = new Map(loaded.map((file) => [file, readSealedFile(file, texts.get(file))]));
+  const emptyLists = Object.entries({ ...loadLists, 'plugin files': pluginFiles })
+    .filter(([, files]) => files.length === 0).map(([listName]) => `${listName}: no file found`);
+  return [
+    ...emptyLists,
+    ...Object.entries(loadLists).flatMap(([listName, files]) => repeatedNameFaults(listName, files, texts)),
+    ...unsealedFileFaults(sealedFiles, unsealedFiles),
+    ...packageObjectReadFaults([...loaded, ...pluginFiles], texts, sealedFiles),
+  ];
+}
 
-  for (const [listName, files] of Object.entries({ ...loadLists, 'plugin files': pluginFiles })) {
-    if (files.length === 0) faults.push(`${listName}: no file found`);
-  }
+function repeatedNameFaults(listName, files, texts) {
+  const declared = new Map(files.map((file) => [file, topLevelNames(texts.get(file))]));
+  return repeats([...declared.values()].flat()).map((name) => {
+    const holders = files.filter((file) => declared.get(file).includes(name));
+    return `${listName}: ${name} is declared more than once, in ${holders.join(', ')}`;
+  });
+}
 
-  for (const [listName, files] of Object.entries(loadLists)) {
-    for (const name of repeats(files.flatMap((file) => declared.get(file)))) {
-      const holders = files.filter((file) => declared.get(file).includes(name));
-      faults.push(`${listName}: ${name} is declared more than once, in ${holders.join(', ')}`);
-    }
-  }
-
+function unsealedFileFaults(sealedFiles, unsealedFiles) {
+  const faults = [];
   for (const [file, sealedFile] of sealedFiles) {
-    if (file === constantsFile) continue;
+    if (file === 'chrome-extension/constants.js') continue;
     const isListed = unsealedFiles.includes(file);
-    if (sealedFile === null && !isListed) faults.push(`${file}: not a sealed file`);
-    if (sealedFile !== null && isListed) faults.push(`${file}: sealed, and still on the list of files not sealed yet`);
+    if (!sealedFile && !isListed) faults.push(`${file}: not a sealed file`);
+    if (sealedFile && isListed) faults.push(`${file}: sealed, and still on the list of files not sealed yet`);
   }
-  for (const file of unsealedFiles) {
-    if (!loaded.includes(file)) faults.push(`${file}: on the list of files not sealed yet, and never loaded`);
-  }
+  const neverLoaded = unsealedFiles.filter((file) => !sealedFiles.has(file));
+  return [...faults, ...neverLoaded.map((file) => `${file}: on the list of files not sealed yet, and never loaded`)];
+}
 
-  const heldNames = new Map([...sealedFiles.values()]
-    .filter((sealedFile) => sealedFile !== null && sealedFile.objectName !== null)
-    .map((sealedFile) => [sealedFile.objectName, sealedFile.heldNames]));
-  for (const file of [...loaded, ...pluginFiles]) {
+// Reads each name written after a package object's name. This read cannot see
+// a name built while the code runs, such as DR_LOG[name], or a read through a
+// local copy of a package object.
+function packageObjectReadFaults(files, texts, sealedFiles) {
+  const heldNames = new Map([...sealedFiles.values()].filter(Boolean)
+    .map(({ objectName, heldNames: names }) => [objectName, names]));
+  return files.flatMap((file) => {
     const tokens = tokenize(texts.get(file));
-    tokens.forEach((token, i) => {
-      if (token.type !== 'word' || !heldNames.has(token.value)) return;
+    const nameReadAt = (i) => {
       const dot = tokens[i + 1]?.value === '?' ? i + 2 : i + 1;
-      const name = tokens[dot + 1];
-      if (tokens[dot]?.value !== '.' || name.type !== 'word') return;
-      if (!heldNames.get(token.value).includes(name.value)) {
-        faults.push(`${file}: reads ${token.value}.${name.value}, a name ${token.value} does not hold`);
-      }
-    });
-  }
-  return faults;
+      return tokens[dot]?.value === '.' ? tokens[dot + 1].value : null;
+    };
+    return tokens
+      .map(({ value }, i) => ({ objectName: value, name: heldNames.has(value) ? nameReadAt(i) : null }))
+      .filter(({ objectName, name }) => name !== null && !heldNames.get(objectName).includes(name))
+      .map(({ objectName, name }) => `${file}: reads ${objectName}.${name}, a name ${objectName} does not hold`);
+  });
 }
 
 // A package's index.js must declare exactly one top-level name, its package

@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Arie Fisher | SPDX-License-Identifier: MIT
 /**
  * Reads the project's JavaScript as text: the names a script declares at its
- * top level, and the source files a built library joins.
+ * top level, and the source files a built file joins.
  *
  * The Sheets build's self-test (scripts/build-sheets-test.js) and the
  * extension suite load this file. The self-test holds the cases for the
@@ -13,7 +13,7 @@
 
 const SECTION_MARKER = /^\/\/ ---- (\S+) ----$/gm;
 
-// The source files a built library joins, in order, from the section markers
+// The source files a built file joins, in order, from the section markers
 // the Sheets build writes. An empty list means the text holds no marker.
 function sectionFiles(built) {
   return [...built.matchAll(SECTION_MARKER)].map((m) => m[1]);
@@ -24,12 +24,20 @@ const REGEX_AFTER_WORD = new Set([
   'throw', 'case', 'do', 'else', 'yield', 'await',
 ]);
 
+// A caller reads one source several times, for its names and for its tokens.
+const tokensBySource = new Map();
+
 // Splits source into code tokens: identifiers and keywords as words, every
 // other code character as a punctuator. A string, a template, a number, or a
 // regular expression becomes one literal token without its text, and a comment
 // becomes none, so a word inside one is never read as code. Each token carries
 // the count of brackets open around it.
 function tokenize(source) {
+  if (!tokensBySource.has(source)) tokensBySource.set(source, splitTokens(source));
+  return tokensBySource.get(source);
+}
+
+function splitTokens(source) {
   const tokens = [];
   const stack = [];
   let i = 0;
