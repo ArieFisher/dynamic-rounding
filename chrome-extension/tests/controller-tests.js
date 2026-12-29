@@ -152,30 +152,16 @@
 })();
 // ---------------------------------------------------------------------------
 // The application model (app/model.js, DR_MODEL)
-// and the typed event bus (app/bus.js, DR_BUS): one declaration per file, the
-// topic list, an intent publish that sets the active table, the active table
-// surviving a sidebar reconnect, and no file writing another file's variables
-// or the model's fields.
+// and the typed event bus (app/bus.js, DR_BUS): the topic list, an intent
+// publish that sets the active table, the active table surviving a sidebar
+// reconnect, and no file writing the model's fields.
 // ---------------------------------------------------------------------------
 (function applicationModelAndBus() {
-  const busSrc = sourceByName('app/bus.js');
   const modelSrc = sourceByName('app/model.js');
-  if (busSrc === null || modelSrc === null) {
-    eq('application model and bus: app/bus.js and app/model.js are present in the manifest', false, true);
+  if (modelSrc === null) {
+    eq('application model and bus: app/model.js is present in the manifest', false, true);
     return;
   }
-
-  // --- (a) discipline: one top-level declaration per file, its package
-  // object. ---
-  const topLevelDecls = (src) => src.match(/^(const|let|var|function\b|class\b)/gm) || [];
-  eq('app/bus.js: exactly one top-level declaration in the file',
-    topLevelDecls(busSrc).length, 1);
-  eq('app/bus.js: the sole top-level declaration is DR_BUS',
-    /^const DR_BUS\b/m.test(busSrc), true);
-  eq('app/model.js: exactly one top-level declaration in the file',
-    topLevelDecls(modelSrc).length, 1);
-  eq('app/model.js: the sole top-level declaration is DR_MODEL',
-    /^const DR_MODEL\b/m.test(modelSrc), true);
 
   // --- (a) discipline: DR_BUS.TOPICS enumerates every topic with a family,
   // and no topic falls outside the three families. ---
@@ -292,11 +278,10 @@
     DR_MODEL.setActiveTable(savedActive);
   }
 
-  // --- (d) no file writes another file's variables: build the list of
-  // variables content.js declares for its whole file, then confirm
-  // table-pillbox-view.js contains no assignment to any of them. A file's
-  // variables sit one level inside its function; anchoring on that 2-space
-  // indent skips the locals of the functions inside it. ---
+  // --- (d) the model's fields: neither content.js nor table-pillbox-view.js
+  // assigns one of DR_MODEL's private field names, read from app/model.js. A
+  // file's variables sit one level inside its function; anchoring on that
+  // 2-space indent skips the locals of the functions inside it. ---
   const contentSrcForScan = sourceByName('content.js');
   const tablePillboxViewSrcForScan = sourceByName('table-pillbox-view.js');
   const fileVariableNames = (src) => {
@@ -306,21 +291,6 @@
     while ((match = re.exec(src))) names.push(match[1]);
     return names;
   };
-  const contentVariableNames = fileVariableNames(contentSrcForScan);
-  eq('static scan: content.js still declares its usual variables (sanity check on the scan itself)',
-    contentVariableNames.includes('lastRightClickedElement') && contentVariableNames.includes('reapplyObservers'),
-    true);
-  const crossFileWrites = contentVariableNames.filter((name) => {
-    const assignRe = new RegExp('\\b' + name + '\\s*=[^=]');
-    return assignRe.test(tablePillboxViewSrcForScan);
-  });
-  eq("static scan: table-pillbox-view.js assigns none of content.js's variables",
-    crossFileWrites, []);
-
-  // --- (e) the model's fields: the scan above reads only content.js's
-  // variables, so this one reads DR_MODEL's private field names from
-  // app/model.js and checks that neither content.js nor table-pillbox-view.js
-  // assigns them.
   const modelFieldNames = fileVariableNames(modelSrc);
   eq('static scan: app/model.js declares its seven private fields (sanity check on the scan itself)',
     modelFieldNames.slice().sort(),
@@ -330,7 +300,7 @@
     const assignRe = new RegExp('\\b' + name + '\\s*=[^=]');
     return assignRe.test(tablePillboxViewSrcForScan) || assignRe.test(contentSrcForScan);
   });
-  eq("static scan (hardened): neither table-pillbox-view.js nor content.js assigns DR_MODEL's private field names directly",
+  eq("static scan: neither table-pillbox-view.js nor content.js assigns DR_MODEL's private field names directly",
     modelFieldWrites, []);
 })();
 

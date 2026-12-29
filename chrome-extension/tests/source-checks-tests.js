@@ -136,37 +136,19 @@
 (function tablePillbox_staticAnalysis() {
   eq('table-pillbox: DR_MODEL.isTableOn is defined',
     typeof DR_MODEL.isTableOn, 'function');
-  eq('table-pillbox: redrawTablePillbox is defined',
-    typeof redrawTablePillbox, 'function');
-  eq('table-pillbox: positionTablePillbox is defined',
-    typeof positionTablePillbox, 'function');
-  eq('table-pillbox: createTablePillbox is defined',
-    typeof createTablePillbox, 'function');
   eq('table-pillbox: resetTable is defined',
     typeof resetTable, 'function');
-  eq('table-pillbox: tablePillboxViews WeakMap is defined',
-    tablePillboxViews instanceof WeakMap, true);
-  eq('table-pillbox: removeTablePillbox is defined',
-    typeof removeTablePillbox, 'function');
 })();
 
-// --- Regression guard: the content-script source declares the table pillbox's
-// functions, view map, and CSS class ---
+// --- Regression guard: the content-script source declares the table state
+// read, the page scan, and the table pillbox's CSS class ---
 
 (function tablePillbox_contentScriptDeclarations() {
   // Table pillbox infrastructure lives in table-pillbox-view.js;
   // scan the combined content-script source so the contract is location-agnostic.
   const src = allContentSrc;
-  eq('table-pillbox: declares tablePillboxViews WeakMap',
-    /const\s+tablePillboxViews\s*=\s*new\s+WeakMap/.test(src), true);
   eq('table-pillbox: defines isTableOn',
     /function\s+isTableOn\b/.test(src), true);
-  eq('table-pillbox: defines redrawTablePillbox',
-    /function\s+redrawTablePillbox\b/.test(src), true);
-  eq('table-pillbox: defines positionTablePillbox',
-    /function\s+positionTablePillbox\b/.test(src), true);
-  eq('table-pillbox: defines createTablePillbox',
-    /function\s+createTablePillbox\b/.test(src), true);
   eq('table-pillbox: defines scanAndRegisterTables',
     /function\s+scanAndRegisterTables\b/.test(src), true);
   // The table pillbox must use the new dr-ext-table-pillbox CSS class
@@ -577,36 +559,21 @@
     return;
   }
   const FORBIDDEN = ['classList.add', 'createElement', 'appendChild', 'createTablePillbox'];
-  const DETECTION_FNS = ['findTargetTable', 'scanTables', 'nominateNest', 'looksLikeGrid', 'isDataTable', 'isAccessibilityArtifact'];
-
-  // Extract a `function name(` body by brace-matching from the
-  // opening brace to its balanced close. Good enough for this file's flat,
-  // non-string-brace-heavy source.
-  function extractFunctionBody(src, fnName) {
-    const sig = new RegExp(`function ${fnName}\\s*\\(`);
-    const m = sig.exec(src);
-    if (!m) return null;
-    const braceStart = src.indexOf('{', m.index);
-    if (braceStart === -1) return null;
-    let depth = 0;
-    for (let i = braceStart; i < src.length; i++) {
-      if (src[i] === '{') depth++;
-      else if (src[i] === '}') {
-        depth--;
-        if (depth === 0) return src.slice(braceStart, i + 1);
-      }
-    }
-    return null;
+  for (const fnName of ['findTargetTable', 'scanTables', 'nominateNest', 'looksLikeGrid', 'isDataTable', 'isAccessibilityArtifact']) {
+    const body = sourceBodyOf(detectSource, `function ${fnName}(`);
+    eq(`purity scan: ${fnName} is found and holds no page write`,
+      body ? FORBIDDEN.filter((token) => body.includes(token)) : 'not found', []);
   }
+})();
 
-  for (const fnName of DETECTION_FNS) {
-    const body = extractFunctionBody(detectSource, fnName);
-    eq(`purity scan: ${fnName} body located in lib/dr-table/detect.js`, body !== null, true);
-    if (body === null) continue;
-    for (const token of FORBIDDEN) {
-      eq(`purity scan: ${fnName} does not call/reference "${token}"`,
-        body.includes(token), false);
-    }
+// Each row: the form, the text, and what the read of f's source gives.
+(function sourceBodyRead() {
+  for (const [form, source, expected] of [
+    ['a default value of {}', 'function f(a, opts = {}) { g({}); } h();', 'function f(a, opts = {}) { g({}); }'],
+    ['a destructured input', 'function f({ a = {} } = {}) { g(); } h();', 'function f({ a = {} } = {}) { g(); }'],
+    ['no function of that name', 'function g() { f(); }', ''],
+  ]) {
+    eq(`source body read: ${form}`, sourceBodyOf(source, 'function f('), expected);
   }
 })();
 
@@ -974,6 +941,7 @@
   const toastView = 'chrome-extension/toast-view.js';
   const sidebar = 'chrome-extension/sidebar.js';
   const bus = 'chrome-extension/app/bus.js';
+  const constants = 'chrome-extension/constants.js';
   const entry = 'js/src/entry.js';
   const register = 'claude-code-plugin/hooks/register.js';
   const newFile = 'chrome-extension/new-file.js';
@@ -993,6 +961,8 @@
       { loadLists: { ...files.loadLists, 'content scripts': [newFile] },
         texts: new Map([...files.texts, [newFile, 'const ADDED = 1;']]) },
       `${newFile}: not a sealed file`],
+    ['a function in the constants file', added({ [constants]: 'function addedName() {}' }),
+      `${constants}: declares addedName, which is neither of its two constants`],
     ['a read of a name the package object lacks', added({ [sidebar]: 'DR_LOG.addedName();' }),
       `${sidebar}: reads DR_LOG.addedName, a name DR_LOG does not hold`],
     ['an optional read of a name the package object lacks', added({ [entry]: 'DR_LOG?.addedName;' }),
@@ -1313,32 +1283,10 @@
   }
   const SIMPLIFICATION_FNS = ['roundTable', 'simplifyTableCells', 'writeTableCells', 'reapplyRounding'];
 
-  // Extract a `function name(` body by brace-matching from the opening
-  // brace to its balanced close (same approach as the detection
-  // purity scan above).
-  function extractFunctionBody(src, fnName) {
-    const sig = new RegExp(`function ${fnName}\\s*\\(`);
-    const m = sig.exec(src);
-    if (!m) return null;
-    const braceStart = src.indexOf('{', m.index);
-    if (braceStart === -1) return null;
-    let depth = 0;
-    for (let i = braceStart; i < src.length; i++) {
-      if (src[i] === '{') depth++;
-      else if (src[i] === '}') {
-        depth--;
-        if (depth === 0) return src.slice(braceStart, i + 1);
-      }
-    }
-    return null;
-  }
-
   for (const fnName of SIMPLIFICATION_FNS) {
-    const body = extractFunctionBody(contentSrc, fnName);
-    eq(`simplification purity scan: ${fnName} body located in content.js`, body !== null, true);
-    if (body === null) continue;
-    eq(`simplification purity scan: ${fnName} does not reference "chrome."`,
-      body.includes('chrome.'), false);
+    const body = sourceBodyOf(contentSrc, `function ${fnName}(`);
+    eq(`simplification purity scan: ${fnName} is found and does not reference "chrome."`,
+      body ? body.includes('chrome.') : 'not found', false);
   }
 })();
 
@@ -1848,176 +1796,46 @@
 // sidebar ever calls it. This one evaluates the whole sidebar against stubs,
 // captures the message listener and the activation listener it registers, and
 // drives a published range error and a tab switch through the real path.
-(function boundTabWiringSection() {
-  if (constantsCode === null || sidebarCoreCode === null || busCode === null) {
-    eq('bound tab wiring: source files present in manifest', false, true);
-    return;
-  }
+withSidebarHarness('bound tab wiring', { holdTabLookup: true, windowId: 5 }, (h) => {
+  const OTHER_TAB = SIDEBAR_HARNESS_TAB + 1;
+  const { tabListeners, statusEl } = h;
 
-  const BOUND_TAB = 21;
-  const OTHER_TAB = 22;
-  const BOUND_WINDOW = 5;
+  // Between opening and binding. Nothing may go out to a page yet: the
+  // sidebar has no tab to compare an answer or a message against, and an
+  // activation arriving now would have nothing to compare either.
+  eq('bound tab wiring: no read goes out before the tab lookup answers', h.tabRequests, []);
+  eq('bound tab wiring: no tab change is watched before the tab lookup answers', Object.keys(tabListeners), []);
 
-  function makeEl() {
-    return {
-      addEventListener() {}, removeEventListener() {},
-      classList: { add() {}, remove() {}, contains() { return false; }, toggle() {} },
-      style: {}, value: '', checked: false, disabled: false, textContent: '', innerHTML: '',
-      appendChild() {}, querySelector() { return makeEl(); }, querySelectorAll() { return []; },
-      getBoundingClientRect() { return { top: 0, left: 0, width: 0, height: 0, bottom: 0, right: 0 }; },
-      matches() { return false; }, closest() { return null; }, dataset: {},
-      setAttribute() {}, removeAttribute() {},
-    };
-  }
+  h.answerTabLookup();
 
-  const statusEl = makeEl();
-  const bodyClasses = new Set();
-  const captureBody = {
-    classList: {
-      add(cls) { bodyClasses.add(cls); },
-      remove(cls) { bodyClasses.delete(cls); },
-      contains(cls) { return bodyClasses.has(cls); },
-      toggle(cls, force) {
-        if (force === undefined) {
-          if (bodyClasses.has(cls)) bodyClasses.delete(cls); else bodyClasses.add(cls);
-        } else if (force) bodyClasses.add(cls); else bodyClasses.delete(cls);
-      },
-    },
-    addEventListener() {},
-    get offsetWidth() { return 0; },
-  };
-  const captureDoc = {
-    addEventListener() {},
-    querySelectorAll: () => [],
-    readyState: 'complete',
-    body: captureBody,
-    getElementById(id) { return id === 'status' ? statusEl : makeEl(); },
-    createElement() { return makeEl(); },
-  };
+  eq('bound tab wiring: the opening read goes to the bound tab once the lookup answers',
+    h.tabRequests, [{ topic: 'request:activeTable', tabId: SIDEBAR_HARNESS_TAB }]);
 
-  let activationListener = null;
-  let updateListener = null;
-  let removeListener = null;
-  let messageListener = null;
-  let pendingLookup = null;
-  let queryCalls = 0;
-  const settingsReads = [];
-  const captureChrome = {
-    runtime: {
-      onMessage: { addListener(fn) { messageListener = fn; } },
-      sendMessage() {},
-      lastError: null,
-    },
-    tabs: {
-      // The sidebar's own tab lookup is the first query, and Chrome answers
-      // it on a later task. Holding its answer here is what lets the
-      // assertions below see the sidebar between opening and binding. Every
-      // later query is the bus finding a tab for one of the sidebar's reads,
-      // and answers at once.
-      query(q, cb) {
-        queryCalls++;
-        if (queryCalls === 1) {
-          pendingLookup = cb;
-          return;
-        }
-        cb([{ id: BOUND_TAB, windowId: BOUND_WINDOW }]);
-      },
-      sendMessage(tabId, msg, cb) {
-        if (msg.topic === 'request:activeTable') {
-          settingsReads.push(tabId);
-          cb({ settings: Object.assign({}, DR_DEFAULTS), samples: null, maxMag: null });
-          return;
-        }
-        cb(undefined);
-      },
-      onActivated: { addListener(fn) { activationListener = fn; } },
-      onUpdated: { addListener(fn) { updateListener = fn; } },
-      onRemoved: { addListener(fn) { removeListener = fn; } },
-    },
-  };
+  // A range error published from another tab must not reach the controls.
+  // The message writes the status line.
+  statusEl.textContent = '';
+  h.dispatch({ topic: 'state:rangeError', error: 'from another tab' }, { tab: { id: OTHER_TAB } });
+  eq('bound tab wiring: a range error published by another tab leaves the status line alone',
+    statusEl.textContent, '');
 
-  let closes = 0;
-  const savedDoc = global.document;
-  const savedChrome = global.chrome;
-  const savedWindow = global.window;
-  global.document = captureDoc;
-  global.chrome = captureChrome;
-  global.window = {
-    addEventListener() {},
-    close() { closes++; },
-    getComputedStyle: () => ({ display: 'block' }),
-  };
+  // The same message from the bound tab does reach them.
+  h.dispatch({ topic: 'state:rangeError', error: 'from the bound tab' });
+  eq('bound tab wiring: a range error published by the bound tab writes the status line',
+    statusEl.textContent, 'from the bound tab');
 
-  let evalError = null;
-  try {
-    eval(
-      constantsCode + '\n' +
-      sidebarCoreCode + '\n' +
-      busCode + '\n' +
-      fs.readFileSync(path.join(__dirname, 'sidebar.js'), 'utf8')
-    );
-  } catch (e) {
-    evalError = e;
-  }
+  // Switching to another tab in the sidebar's own window closes it.
+  eq('bound tab wiring: the sidebar is open before any switch', h.windowCloses(), 0);
+  tabListeners.activated({ tabId: OTHER_TAB, windowId: 5 });
+  eq('bound tab wiring: switching to another tab closes the sidebar', h.windowCloses(), 1);
 
-  try {
-    eq('bound tab wiring: the sidebar evaluated without error',
-      evalError === null ? 'none' : evalError.message, 'none');
-    eq('bound tab wiring: the sidebar registered a message listener',
-      typeof messageListener, 'function');
-    if (typeof messageListener !== 'function') return;
-
-    // Between opening and binding. Nothing may go out to a page yet: the
-    // sidebar has no tab to compare an answer or a message against, and an
-    // activation arriving now would have nothing to compare either.
-    eq('bound tab wiring: the sidebar asked which tab it was opened for',
-      queryCalls, 1);
-    eq('bound tab wiring: no read goes out before the tab lookup answers',
-      settingsReads, []);
-    eq('bound tab wiring: no activation is watched before the tab lookup answers',
-      activationListener, null);
-
-    pendingLookup([{ id: BOUND_TAB, windowId: BOUND_WINDOW }]);
-
-    eq('bound tab wiring: the opening read goes to the bound tab once the lookup answers',
-      settingsReads, [BOUND_TAB]);
-    eq('bound tab wiring: the sidebar registered an activation listener',
-      typeof activationListener, 'function');
-    if (typeof activationListener !== 'function') return;
-
-    // A range error published from another tab must not reach the controls.
-    // The message writes the status line.
-    statusEl.textContent = '';
-    messageListener({ topic: 'state:rangeError', error: 'from another tab' }, { tab: { id: OTHER_TAB } }, () => {});
-    eq('bound tab wiring: a range error published by another tab leaves the status line alone',
-      statusEl.textContent, '');
-
-    // The same message from the bound tab does reach them.
-    messageListener({ topic: 'state:rangeError', error: 'from the bound tab' }, { tab: { id: BOUND_TAB } }, () => {});
-    eq('bound tab wiring: a range error published by the bound tab writes the status line',
-      statusEl.textContent, 'from the bound tab');
-
-    // Switching to another tab in the sidebar's own window closes it.
-    eq('bound tab wiring: the sidebar is open before any switch', closes, 0);
-    activationListener({ tabId: OTHER_TAB, windowId: BOUND_WINDOW });
-    eq('bound tab wiring: switching to another tab closes the sidebar', closes, 1);
-
-    eq('bound tab wiring: the sidebar registered a tab update listener and a tab removal listener',
-      [typeof updateListener, typeof removeListener], ['function', 'function']);
-    if (typeof updateListener !== 'function' || typeof removeListener !== 'function') return;
-    updateListener(OTHER_TAB, { status: 'loading' });
-    removeListener(OTHER_TAB, { windowId: BOUND_WINDOW, isWindowClosing: false });
-    eq('bound tab wiring: another tab loading or closing leaves the sidebar open', closes, 1);
-    updateListener(BOUND_TAB, { status: 'loading' });
-    eq('bound tab wiring: the bound tab reloading closes the sidebar', closes, 2);
-    removeListener(BOUND_TAB, { windowId: BOUND_WINDOW, isWindowClosing: false });
-    eq('bound tab wiring: the bound tab closing closes the sidebar', closes, 3);
-  } finally {
-    global.document = savedDoc;
-    global.chrome = savedChrome;
-    global.window = savedWindow;
-  }
-})();
+  tabListeners.updated(OTHER_TAB, { status: 'loading' });
+  tabListeners.removed(OTHER_TAB, { windowId: 5, isWindowClosing: false });
+  eq('bound tab wiring: another tab loading or closing leaves the sidebar open', h.windowCloses(), 1);
+  tabListeners.updated(SIDEBAR_HARNESS_TAB, { status: 'loading' });
+  eq('bound tab wiring: the bound tab reloading closes the sidebar', h.windowCloses(), 2);
+  tabListeners.removed(SIDEBAR_HARNESS_TAB, { windowId: 5, isWindowClosing: false });
+  eq('bound tab wiring: the bound tab closing closes the sidebar', h.windowCloses(), 3);
+});
 
 (function currencies_noSecondList() {
   // Fail closed on a restated list. A second copy of the signs necessarily

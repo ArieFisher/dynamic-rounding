@@ -1305,11 +1305,6 @@ const PLACEMENT_TABLE_RECT = { top: 200, bottom: 500, left: 100, right: 900, wid
       targetFor: (button) => button, expanded: true },
   ];
   for (const { name, targetFor, expanded } of cases) {
-    // Reset globalTapCollapseAdded so createTablePillbox re-registers the
-    // document listener on the stub below.
-    const origTapCollapseAdded = globalTapCollapseAdded;
-    globalTapCollapseAdded = false;
-
     const docListeners = {};
     const origDocAddListener = global.document.addEventListener;
     global.document.addEventListener = (evt, fn) => {
@@ -1353,7 +1348,6 @@ const PLACEMENT_TABLE_RECT = { top: 200, bottom: 500, left: 100, right: 900, wid
     global.document.querySelectorAll = origQSA;
     global.setTimeout = origSetTimeout;
     global.clearTimeout = origClearTimeout;
-    globalTapCollapseAdded = origTapCollapseAdded;
 
     eq(`expanding-table-pillbox: ${name}`,
       buttonEl.classList.contains('expanded'), expanded);
@@ -2693,17 +2687,6 @@ function countTablePillboxRepositions(tables, fn) {
   fn();
   return counts;
 }
-
-(function tablePillbox_aTableResizeRepositionsEveryTablePillbox() {
-  let repositions;
-  withTablePillboxResizeObserver(({ resize }) => {
-    withTablePillboxDocumentMock(() => {
-      repositions = countTablePillboxRepositions(registeredTablePillboxes(2), resize);
-    });
-  });
-  eq('table-pillbox: a resize callback repositions the table pillbox of every registered table',
-    repositions.every((count) => count > 0), true);
-})();
 
 (function tablePillbox_oneResizeCallbackRepositionsEveryTablePillboxOnce() {
   let repositions;
