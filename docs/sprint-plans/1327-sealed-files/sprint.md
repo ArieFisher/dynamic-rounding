@@ -172,3 +172,87 @@ flowchart TD
   t_seal_text_files --> t_seal_table_step
   t_seal_number_files --> t_seal_text_files
 ```
+
+# Sprint Log
+
+## Sprint dashboard
+
+> [!TIP]
+> **Complete**
+>
+> - 9 of 9 tasks done
+> - 2h 8m elapsed
+> - 9 tries · 1h 54m agent time
+
+```mermaid
+flowchart TD
+  t_seal_capture["seal-capture<br/>merged · #1341"]
+  t_seal_check["seal-check<br/>merged · #1332"]
+  t_seal_controller["seal-controller<br/>merged · #1347"]
+  t_seal_number_files["seal-number-files<br/>merged · #1333"]
+  t_seal_pillbox_view["seal-pillbox-view<br/>merged · #1344"]
+  t_seal_sidebar["seal-sidebar<br/>merged · #1350"]
+  t_seal_table_adapters["seal-table-adapters<br/>merged · #1339"]
+  t_seal_table_step["seal-table-step<br/>merged · #1336"]
+  t_seal_text_files["seal-text-files<br/>merged · #1334"]
+  t_seal_table_adapters --> t_seal_capture
+  t_seal_pillbox_view --> t_seal_controller
+  t_seal_check --> t_seal_number_files
+  t_seal_capture --> t_seal_pillbox_view
+  t_seal_controller --> t_seal_sidebar
+  t_seal_table_step --> t_seal_table_adapters
+  t_seal_text_files --> t_seal_table_step
+  t_seal_number_files --> t_seal_text_files
+  classDef done fill:#dafbe1,stroke:#1a7f37,color:#1f2328
+  class t_seal_capture,t_seal_check,t_seal_controller,t_seal_number_files,t_seal_pillbox_view,t_seal_sidebar,t_seal_table_adapters,t_seal_table_step,t_seal_text_files done
+  classDef progress fill:#fff8c5,stroke:#9a6700,color:#1f2328
+  classDef ready fill:#ffffff,stroke:#0969da,stroke-width:4px,color:#1f2328
+  classDef failed fill:#ffebe9,stroke:#cf222e,color:#1f2328
+```
+
+### Tasks
+
+| Task | Result | Tries | Agent time | Ran on |
+| --- | --- | ---: | ---: | --- |
+| [seal-check](https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/1327-sealed-files/tasks/seal-check.md) | merged · #1332 | 1 | 17m | Claude Code |
+| [seal-number-files](https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/1327-sealed-files/tasks/seal-number-files.md) | merged · #1333 | 1 | 15m | Claude Code |
+| [seal-text-files](https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/1327-sealed-files/tasks/seal-text-files.md) | merged · #1334 | 1 | 11m | Claude Code |
+| [seal-table-step](https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/1327-sealed-files/tasks/seal-table-step.md) | merged · #1336 | 1 | 10m | Claude Code |
+| [seal-table-adapters](https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/1327-sealed-files/tasks/seal-table-adapters.md) | merged · #1339 | 1 | 13m | Claude Code |
+| [seal-capture](https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/1327-sealed-files/tasks/seal-capture.md) | merged · #1341 | 1 | 6m | Claude Code |
+| [seal-pillbox-view](https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/1327-sealed-files/tasks/seal-pillbox-view.md) | merged · #1344 | 1 | 13m | Claude Code |
+| [seal-controller](https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/1327-sealed-files/tasks/seal-controller.md) | merged · #1347 | 1 | 11m | Claude Code |
+| [seal-sidebar](https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/1327-sealed-files/tasks/seal-sidebar.md) | merged · #1350 | 1 | 14m | Claude Code |
+| **Total** | 9 done | 9 | 1h 54m |  |
+
+Agent time: the total length of the sessions' workflow runs.
+
+Claude Code runs `opus` at high effort for tasks; Claude Code runs `opus` at high effort for replans and the retrospective session; opencode runs `deepseek-ai/DeepSeek-V4.1-Flash-1214` at high effort for tasks.
+
+### Manual tests
+
+- [ ] Click the toolbar icon. The sidebar opens. (#1350)
+- [ ] Right-click the table and choose "Simplify". The sidebar connects to the table and shows its lens preview. (#1350)
+- [ ] Move the top thumb, then the other thumb. The lens preview and the table change with each move. (#1350)
+- [ ] With feedback mode on in the local configuration file, right-click the table and choose "Submit snapshot". A new capture appears in the inbox. (#1350)
+- [ ] Press the table pillbox to turn the table on, then press it again. The numbers round, then return to the originals. (#1347)
+- [ ] With the table on and the sidebar open, change the lens. The table and the lens preview both follow. (#1347)
+- [ ] Right-click the table and choose the menu toggle. The table turns on, and a second use turns it off. (#1347)
+- [ ] **Press:** in sections 1 and 10, press the table pillbox twice. The table simplifies, then shows its originals. (#1344)
+- [ ] **Collapse:** in section 1, with touch emulation on in the browser's developer tools, tap the table pillbox once. It expands, and collapses on its own after about 3 seconds. Tap it again, then tap elsewhere on the page: it collapses at once. (#1344)
+- [ ] **Scroll:** in section 32, scroll inside the framed area. Each table pillbox stays on its table's top-right corner, and disappears once the whole table has left the area. (#1344)
+- [ ] Paste `js/round_dynamic.js` into Apps Script in a test spreadsheet. Type `=ROUND_DYNAMIC(` in a cell: the help card shows the two modes and the version line. (#1336)
+- [ ] In the same spreadsheet, enter `=ROUND_DYNAMIC(87054321)`: the cell shows 85,000,000. (#1336)
+- [ ] Enter 4428910, 983321, and 42109 in A1:A3, then `=ROUND_DYNAMIC(A1:A3)` in B1: the cells show 4,500,000, 1,000,000, and 40,000. (#1336)
+
+## Session lines
+
+- [run seal-check v1](https://github.com/ArieFisher/dynamic-rounding/actions/runs/52564850077), published: Sprint session in run mode: 46 turns, 16m, on `claude-opus-5-6` at high effort.
+- [run seal-number-files v1](https://github.com/ArieFisher/dynamic-rounding/actions/runs/52568497392), published: Sprint session in run mode: 67 turns, 13m, on `claude-opus-5-6` at high effort.
+- [run seal-text-files v1](https://github.com/ArieFisher/dynamic-rounding/actions/runs/52571650810), published: Sprint session in run mode: 78 turns, 9m, on `claude-opus-5-6` at high effort.
+- [run seal-table-step v1](https://github.com/ArieFisher/dynamic-rounding/actions/runs/52574053419), published: Sprint session in run mode: 46 turns, 8m, on `claude-opus-5-6` at high effort.
+- [run seal-table-adapters v1](https://github.com/ArieFisher/dynamic-rounding/actions/runs/52576232365), published: Sprint session in run mode: 62 turns, 11m, on `claude-opus-5-6` at high effort.
+- [run seal-capture v1](https://github.com/ArieFisher/dynamic-rounding/actions/runs/52578934440), published: Sprint session in run mode: 50 turns, 5m, on `claude-opus-5-6` at high effort.
+- [run seal-pillbox-view v1](https://github.com/ArieFisher/dynamic-rounding/actions/runs/52580425190), published: Sprint session in run mode: 60 turns, 11m, on `claude-opus-5-6` at high effort.
+- [run seal-controller v1](https://github.com/ArieFisher/dynamic-rounding/actions/runs/52583266611), published: Sprint session in run mode: 49 turns, 9m, on `claude-opus-5-6` at high effort.
+- [run seal-sidebar v1](https://github.com/ArieFisher/dynamic-rounding/actions/runs/52585579632), published: Sprint session in run mode: 57 turns, 12m, on `claude-opus-5-6` at high effort.
