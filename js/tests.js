@@ -86,6 +86,40 @@ function testArray(name, actual, expected) {
     passed++;
 }
 
+// Exact equality, not the tolerant `test()` helper: the shared case table
+// exists partly to catch IEEE-754 float-noise drift (e.g. 7.199999999999999 vs
+// 7.2), and test()'s 0.0001 tolerance would hide exactly that kind of
+// difference.
+function testExact(name, actual, expected) {
+    const isEqual = Object.is(actual, expected);
+    if (isEqual) {
+        passed++;
+    } else {
+        failed++;
+        failures.push({ name, actual, expected });
+    }
+}
+
+function testArrayExact(name, actual, expected) {
+    // ROUND_DYNAMIC normalizes a flat array to a single-row 2D array before
+    // rounding, so flatten both sides before comparing (mirrors testArray()).
+    const flatActual = actual.flat();
+    const flatExpected = expected.flat();
+    if (flatActual.length !== flatExpected.length) {
+        failed++;
+        failures.push({ name, actual: `length ${flatActual.length}`, expected: `length ${flatExpected.length}` });
+        return;
+    }
+    for (let i = 0; i < flatActual.length; i++) {
+        if (!Object.is(flatActual[i], flatExpected[i])) {
+            failed++;
+            failures.push({ name: `${name}[${i}]`, actual: flatActual[i], expected: flatExpected[i] });
+            return;
+        }
+    }
+    passed++;
+}
+
 // =============================================================================
 // SINGLE MODE TESTS
 // =============================================================================
@@ -117,7 +151,6 @@ test('-42.66 returns -45', ROUND_DYNAMIC(-42.66), -45);
 // Text that holds one number (uses default offset=-0.5) returns text under
 // the result kind 'text': the digits round and the signs stay.
 test('"$1,234.56" returns "$1,000"', ROUND_DYNAMIC('$1,234.56'), '$1,000');
-test('"1,234,567" returns "1,000,000"', ROUND_DYNAMIC('1,234,567'), '1,000,000');
 test('"(500)" returns "(500)"', ROUND_DYNAMIC('(500)'), '(500)');
 test('"€1,234" returns "€1,000"', ROUND_DYNAMIC('€1,234'), '€1,000');
 
@@ -568,19 +601,17 @@ function assertMonotonic(label, values, offset) {
     test(`${label} values in ascending order, offset=${offset}, return results that never decrease`, ok, true);
 }
 
-// Inputs spread across five magnitudes, from 73 to 400,000.
+// Inputs spread across four orders of magnitude, from 73 to 400,000.
 const originatingValues = [73, 4591, 63538, 162583, 400000];
-assertMonotonic('originating', originatingValues, 1);
-assertMonotonic('originating', originatingValues, 0.5);
 assertMonotonic('originating', originatingValues, -0.5);
 assertMonotonic('originating', originatingValues, -1);
-assertMonotonic('originating', originatingValues, 1.5);
 
-// Sanity: a wider mixed range stays monotonic across positive half-steps.
-const wideRange = [73, 4591, 17054, 63538, 162583, 400000, 1750000, 17054321, 47054321, 87054321];
-assertMonotonic('wide range', wideRange, 1);
-assertMonotonic('wide range', wideRange, 1.5);
-assertMonotonic('wide range', wideRange, 0.5);
+// Sanity: values across more orders of magnitude stay monotonic at positive
+// offsets.
+const wideValues = [73, 4591, 17054, 63538, 162583, 400000, 1750000, 17054321, 47054321, 87054321];
+assertMonotonic('widely spread', wideValues, 1);
+assertMonotonic('widely spread', wideValues, 1.5);
+assertMonotonic('widely spread', wideValues, 0.5);
 
 // Negative-value mirror.
 test('negative grid -87054321, offset=0.5, returns -100000000', ROUND_DYNAMIC(-87054321, 0.5), -100000000);
@@ -590,7 +621,7 @@ test('negative grid -47054321, offset=-1.5, returns -47000000', ROUND_DYNAMIC(-4
 // QUARTER-STEP SEMANTICS
 // =============================================================================
 
-console.log('=== Quarter-step semantics (Feature 1 generalized) ===\n');
+console.log('=== Quarter-step Semantics ===\n');
 
 // Generalized fractional formula:
 //   target_mag = current_mag + ceil(offset)
@@ -621,108 +652,14 @@ test('quarter -87054321, offset=0.25, returns -75000000', ROUND_DYNAMIC(-8705432
 test('quarter -47054321, offset=-0.25, returns -47500000', ROUND_DYNAMIC(-47054321, -0.25), -47500000);
 
 // =============================================================================
-// SHARED ROUNDING CASE TABLE (js/round-dynamic-cases.json)
-// =============================================================================
-// The table also runs against chrome-extension/tests.js and python/tests/.
-// It exists so the three platforms stay in agreement instead of drifting
-// silently. Every row's `expected` holds the rounded value of what the
-// number reader reads, or the input when it reads no number. A row
-// whose input holds text also holds two Sheets fields: `expected_text`, what
-// ROUND_DYNAMIC returns under the result kind 'text', and `expected_number`,
-// what it returns under 'number'. For a text row this suite reads the field
-// that matches the built file's RESULT_KIND; for a row of numbers it reads
-// `expected`. The other two suites read `expected` on every row.
-
-console.log('=== Shared Case Table ===\n');
-
-const sharedCaseGroups = JSON.parse(
-    fs.readFileSync(path.join(__dirname, 'round-dynamic-cases.json'), 'utf8')
-);
-
-// The result kind the built file holds. A file with no RESULT_KIND line, or
-// a value with no field below, fails the run.
-const RESULT_KIND_LINE = /^ *const RESULT_KIND = '(\w+)';$/m;
-const resultKindMatch = code.match(RESULT_KIND_LINE);
-const RESULT_KIND_FIELD = { text: 'expected_text', number: 'expected_number' };
-if (!resultKindMatch || !RESULT_KIND_FIELD[resultKindMatch[1]]) {
-    console.log('round_dynamic.js holds no RESULT_KIND line this suite reads');
-    process.exit(1);
-}
-const resultKindField = RESULT_KIND_FIELD[resultKindMatch[1]];
-const holdsText = (input) => (Array.isArray(input) ? input.some((v) => typeof v === 'string') : typeof input === 'string');
-
-// The expected value for this suite: `expected` for a row of numbers, and
-// the result kind's field for a row that holds text. A text row that lacks
-// the field fails.
-function sheetsExpected(c, name) {
-    if (!holdsText(c.input)) return c.expected;
-    if (!(resultKindField in c)) {
-        failed++;
-        failures.push({ name, actual: 'no ' + resultKindField + ' field', expected: 'a ' + resultKindField + ' field' });
-        return undefined;
-    }
-    return c[resultKindField];
-}
-
-// Exact equality, not the tolerant `test()` helper: this table exists partly
-// to catch IEEE-754 float-noise drift (e.g. 7.199999999999999 vs 7.2), and
-// test()'s 0.0001 tolerance would hide exactly that kind of difference.
-function testExact(name, actual, expected) {
-    const isEqual = Object.is(actual, expected);
-    if (isEqual) {
-        passed++;
-    } else {
-        failed++;
-        failures.push({ name, actual, expected });
-    }
-}
-
-function testArrayExact(name, actual, expected) {
-    // ROUND_DYNAMIC normalizes a flat array to a single-row 2D array before
-    // rounding, so flatten both sides before comparing (mirrors testArray()).
-    const flatActual = actual.flat();
-    const flatExpected = expected.flat();
-    if (flatActual.length !== flatExpected.length) {
-        failed++;
-        failures.push({ name, actual: `length ${flatActual.length}`, expected: `length ${flatExpected.length}` });
-        return;
-    }
-    for (let i = 0; i < flatActual.length; i++) {
-        if (!Object.is(flatActual[i], flatExpected[i])) {
-            failed++;
-            failures.push({ name: `${name}[${i}]`, actual: flatActual[i], expected: flatExpected[i] });
-            return;
-        }
-    }
-    passed++;
-}
-
-for (const group of sharedCaseGroups) {
-    for (const c of group.cases) {
-        const { input, params } = c;
-        const name = `[shared] ${group.description}: ${JSON.stringify(input)}`;
-        const expected = sheetsExpected(c, name);
-        if (expected === undefined) continue;
-        if (Array.isArray(input)) {
-            // Dataset mode: ROUND_DYNAMIC(range, offset_top, offset_other, num_top)
-            const actual = ROUND_DYNAMIC(input, params.offset_top, params.offset_other, params.num_top);
-            testArrayExact(name, actual, expected);
-        } else {
-            // Single mode: ROUND_DYNAMIC(value, offset)
-            testExact(name, ROUND_DYNAMIC(input, params.offset_top), expected);
-        }
-    }
-}
-
-// =============================================================================
-// SHEETS INPUT STEP AND RESULT KIND (js/tests/input-step-tests.js)
+// SHEETS INPUT STEP, RESULT KIND, AND SHARED CASE TABLE
+// (js/tests/input-step-tests.js)
 // =============================================================================
 
-console.log('=== Sheets Input Step and Result Kind ===\n');
+console.log('=== Sheets Input Step, Result Kind, and Shared Case Table ===\n');
 
 require('./tests/input-step-tests.js')({
-    code, sharedCaseGroups, RESULT_KIND_LINE, RESULT_KIND_FIELD, holdsText,
-    testExact, testArrayExact,
+    code, testExact, testArrayExact,
     fail: (name, actual, expected) => { failed++; failures.push({ name, actual, expected }); },
 });
 

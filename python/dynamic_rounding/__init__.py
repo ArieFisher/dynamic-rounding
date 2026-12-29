@@ -8,7 +8,7 @@ MIT License
 import math
 from decimal import Decimal, ROUND_HALF_UP
 from importlib.metadata import version, PackageNotFoundError
-from typing import Union, Iterable, List, Optional, Any, Callable
+from typing import Union, Iterable, List, Optional, Any, Callable, Sequence
 
 try:
     __version__ = version("dynamic-rounding")
@@ -16,7 +16,7 @@ except PackageNotFoundError:
     __version__ = "0.0.0+unknown"
 
 DEFAULT_OFFSET = -0.5
-X_FLOOR_THRESHOLD: float = 1
+INTEGER_OFFSET_FLOOR_THRESHOLD: float = 1
 OFFSET_LIMIT = 20
 # The comment above EPSILON in the Chrome extension's core/rounding.js gives the
 # reason.
@@ -45,8 +45,9 @@ def round_dynamic(
         offset_other: OoM offset for the other band in dataset mode
             (default: offset_top).
         num_top: How many orders of magnitude, counting down from the max
-            magnitude and including it, form the top band (default: 1). Must
-            be a whole number of 1 or more; any other value raises ValueError.
+            magnitude and including it, form the top band in dataset mode
+            (default: 1). In that mode, any value but a whole number of 1 or
+            more raises ValueError.
         enforce_numeric: If True, raise ValueError for non-numeric values.
             If False (default), non-numeric values pass through unchanged.
     
@@ -67,7 +68,7 @@ def round_dynamic(
         'hello'
     """
     if isinstance(data, (list, tuple)):
-        return _dataset_mode(list(data), offset_top, offset_other, num_top, enforce_numeric)
+        return _dataset_mode(data, offset_top, offset_other, num_top, enforce_numeric)
     else:
         return _single_mode(data, offset, enforce_numeric)
 
@@ -84,18 +85,14 @@ def _single_mode(
 
 
 def _dataset_mode(
-    values: List[Any],
+    values: Sequence[Any],
     offset_top: Optional[float],
     offset_other: Optional[float],
     num_top: int,
     enforce_numeric: bool,
 ) -> List[Any]:
-    """Round a list set-aware, against the list's max magnitude."""
-    numbers = (
-        value
-        for value in values
-        if isinstance(value, (int, float)) and math.isfinite(value)
-    )
+    """Round a dataset set-aware, against its max magnitude."""
+    numbers = (value for value in values if _is_finite_number(value))
     select_offset = _select_offset_by_band(numbers, offset_top, offset_other, num_top)
 
     return [_round_value(value, select_offset, enforce_numeric) for value in values]
@@ -126,6 +123,10 @@ def _select_offset_by_band(
     return select_offset
 
 
+def _is_finite_number(value: Any) -> bool:
+    return isinstance(value, (int, float)) and math.isfinite(value)
+
+
 def _round_value(
     value: Any,
     select_offset: Callable[[float], float],
@@ -135,7 +136,7 @@ def _round_value(
     if value is None:
         return None
 
-    is_number = value == 0 or (isinstance(value, (int, float)) and math.isfinite(value))
+    is_number = value == 0 or _is_finite_number(value)
     return _round_number(value if is_number else None, value, select_offset, enforce_numeric)
 
 
@@ -155,7 +156,7 @@ def _round_number(
         return original_value
 
     if number == 0:
-        return _preserve_type(0.0, original_value)
+        return 0
 
     return _preserve_type(_round_with_offset(number, select_offset(number)), original_value)
 
@@ -169,11 +170,9 @@ def _strip_noise_12sig(value: float) -> float:
     """
     Round a non-negative number to 12 significant digits, ties away from zero.
 
-    Matches JavaScript's ``Number(x.toPrecision(12))`` bit-for-bit, including
-    at exact half-tie boundaries. Python's own ``f'{x:.12g}'`` formatting
-    rounds ties to even (banker's rounding), which disagrees with JavaScript
-    at values like 1234567890125 -> JavaScript 1234567890130, ``.12g``
-    1234567890120.
+    Matches JavaScript's ``Number(x.toPrecision(12))``, ties included. Python's
+    ``f'{x:.12g}'`` sends a tie to the even neighbor instead: 1234567890125
+    gives 1234567890130 in JavaScript and 1234567890120 under ``.12g``.
     """
     # Decimal(value) holds the exact binary value, which JavaScript's
     # toPrecision(12) rounds from. Decimal(str(value)) holds the shortest
@@ -243,7 +242,7 @@ def _round_with_offset(value: float, offset: float) -> float:
     # offset nearer zero".
     if not is_integer_offset:
         int_offset = math.trunc(offset)
-        if abs(int_offset) >= X_FLOOR_THRESHOLD:
+        if abs(int_offset) >= INTEGER_OFFSET_FLOOR_THRESHOLD:
             result = max(result, _round_with_offset(absval, int_offset))
 
     if result >= 10:
@@ -281,9 +280,11 @@ def _resolve_offset(offset: Optional[float], default: float, param_name: str) ->
 
 def _resolve_num_top(num_top: Any) -> int:
     """num_top counts orders of magnitude, so it must be a whole number of 1 or more."""
-    whole = isinstance(num_top, int) and not isinstance(num_top, bool)
-    if isinstance(num_top, float) and math.isfinite(num_top) and num_top.is_integer():
-        whole = True
-    if not whole or num_top < 1:
+    is_whole = (
+        num_top.is_integer()
+        if isinstance(num_top, float)
+        else isinstance(num_top, int) and not isinstance(num_top, bool)
+    )
+    if not is_whole or num_top < 1:
         raise ValueError(f"num_top must be a whole number of 1 or more, got {num_top!r}")
     return int(num_top)

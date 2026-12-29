@@ -655,8 +655,8 @@
 })();
 
 // --- (f) The magnitude freeze: roundTable stores the max magnitude at the
-// first simplification, and every later re-apply pass reads it (see
-// frozenMaxMag in the pass settings above simplifyTableCells in content.js).
+// first simplification, and every later re-apply pass reads it (see the
+// comment above runReapplyPass in content.js).
 // offsetTop and offsetOther differ, so a change of band shows in the written
 // text, not just in the stored number. ---
 (function gridMaxMagnitudeHeldAfterLargerRowScrollsIn() {
