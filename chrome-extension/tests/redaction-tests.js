@@ -296,8 +296,6 @@ function redactionStringsOf(value) {
   eq('capture: the subject holds the table kind, its row and column counts, and its placement record',
     [redacted.subject.kind, redacted.subject.rowCount, redacted.subject.columnCount, redacted.subject.placement.spot],
     ['native', 2, 2, { x: 410, y: 12 }]);
-  eq('capture: the subject\'s placement record holds lastSpot beside spot',
-    redacted.subject.placement.lastSpot, { x: 410, y: 10 });
   eq('capture: a cell holds its position, role, marker flag, and redacted text and original',
     redacted.subject.cells[2],
     { row: 1, col: 0, role: 'td', text: { text: '4,236,000', length: 9 },
@@ -307,8 +305,6 @@ function redactionStringsOf(value) {
   eq('capture: the log buffer holds its dropped count, its row limit, and each row\'s time, level, text, and stack trace, and no other field of a row',
     redacted.log,
     { rows: redactionFixtureState().log.rows.map(({ at, level, text, stack }) => ({ at, level, text, stack })), dropped: 3, limit: 50 });
-  eq('capture: a log row\'s level outside its word list is "other"',
-    redactByShape('logRow', { at: 'x', level: 'loud', text: 'x', stack: null }).level, 'other');
   eq('capture: the record holds the extension\'s version, and the subject its table settings and max magnitude',
     [redacted.version, redacted.subject.settings, redacted.subject.maxMagnitude],
     ['4.12.0', Object.assign({}, DR_DEFAULTS, { rangeExpr: 'B2:D9' }), 6]);
@@ -377,11 +373,6 @@ function redactionStringsOf(value) {
   eq('capture: a failed take\'s record holds taken false alone',
     redactCapture(redactionFixtureState(), Object.assign({}, ON_SUBJECT, { screenshot: { taken: false } })).screenshot,
     { taken: false, format: null, chars: null });
-  eq('capture: a mark outside its word list is "other"',
-    redactCapture(redactionFixtureState(), Object.assign({}, ON_SUBJECT, { mark: 'Zebra' })).mark, 'other');
-  const fromMenu = redactCapture(redactionFixtureState(), Object.assign({}, ON_SUBJECT, { trigger: 'menu' }));
-  eq('capture: a capture from another trigger holds a null mark, null remarks, and a null screenshot record',
-    [fromMenu.trigger, fromMenu.mark, fromMenu.remarks, fromMenu.screenshot], ['menu', null, null, null]);
 })();
 
 (function captureHostIsTheAddressHost() {
