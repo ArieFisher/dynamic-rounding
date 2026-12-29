@@ -250,11 +250,11 @@ const DR_READER = (() => {
     const whole = at === -1 ? run : run.slice(0, at);
     const fraction = at === -1 ? '' : run.slice(at + marks.decimal.length);
     if (fraction.includes(marks.group) || WHITESPACE_REGEX.test(fraction)) return false;
-    const hasGroupMark = whole.includes(marks.group);
+    const hasFormatGroupMark = whole.includes(marks.group);
     const hasWhitespace = WHITESPACE_REGEX.test(whole);
-    if (!hasGroupMark && !hasWhitespace) return true;
-    if (hasGroupMark && hasWhitespace) return false;
-    const mark = hasGroupMark ? escapeRegexSource(marks.group) : GROUP_SPACE_PATTERN;
+    if (!hasFormatGroupMark && !hasWhitespace) return true;
+    if (hasFormatGroupMark && hasWhitespace) return false;
+    const mark = hasFormatGroupMark ? escapeRegexSource(marks.group) : GROUP_SPACE_PATTERN;
     if (!GROUP_SHAPE_CACHE.has(mark)) {
       GROUP_SHAPE_CACHE.set(mark, new RegExp('^[+-]?' + groupShapePattern(mark) + '$'));
     }
