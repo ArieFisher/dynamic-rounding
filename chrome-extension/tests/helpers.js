@@ -2282,7 +2282,7 @@ function withRightClickSandbox(run) {
       globalThis.__rcr_tablePillboxes = tablePillboxButtons(DR_TABLE_PILLBOX_VIEW.tablePillboxViews);
       globalThis.__rcr_DR_LOG = DR_LOG;
       globalThis.__rcr_DR_BUS = DR_BUS;
-      globalThis.__rcr_holdPendingTable = holdPendingTable;
+      globalThis.__rcr_holdPendingTable = DR_CONTROLLER.holdPendingTable;
     `);
     run({
       get contextmenuHandler() { return contextmenuHandler; },

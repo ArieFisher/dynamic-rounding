@@ -1300,9 +1300,9 @@ function makePlainBox(child) {
 
   try {
     eval(contentScriptBundle + `
-      globalThis.__pending_pendingRoots = pendingRoots;
-      globalThis.__pending_pendingRetestTimers = pendingRetestTimers;
-      globalThis.__pending_holdPendingTable = holdPendingTable;
+      globalThis.__pending_pendingRoots = DR_CONTROLLER.pendingRoots;
+      globalThis.__pending_pendingRetestTimers = DR_CONTROLLER.pendingRetestTimers;
+      globalThis.__pending_holdPendingTable = DR_CONTROLLER.holdPendingTable;
     `);
 
     eq('pending: exactly one observer stands after the load (the table observer)',

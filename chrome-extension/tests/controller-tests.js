@@ -293,30 +293,30 @@
   }
 
   // --- (d) no file writes another file's variables: build the list of
-  // identifiers content.js declares at its top level, then confirm
+  // variables content.js declares for its whole file, then confirm
   // table-pillbox-view.js contains no assignment to any of them. ---
   const contentSrcForScan = sourceByName('content.js');
   const tablePillboxViewSrcForScan = sourceByName('table-pillbox-view.js');
-  const topLevelBindingNames = (src) => {
+  const fileVariableNames = (src) => {
     const names = [];
-    const re = /^(?:const|let|var)\s+([A-Za-z_$][A-Za-z0-9_$]*)/gm;
+    const re = /^ {2}(?:const|let|var)\s+([A-Za-z_$][A-Za-z0-9_$]*)/gm;
     let match;
     while ((match = re.exec(src))) names.push(match[1]);
     return names;
   };
-  const contentTopLevelNames = topLevelBindingNames(contentSrcForScan);
-  eq('static scan: content.js still declares its usual top-level bindings (sanity check on the scan itself)',
-    contentTopLevelNames.includes('lastRightClickedElement') && contentTopLevelNames.includes('reapplyObservers'),
+  const contentVariableNames = fileVariableNames(contentSrcForScan);
+  eq('static scan: content.js still declares its usual variables (sanity check on the scan itself)',
+    contentVariableNames.includes('lastRightClickedElement') && contentVariableNames.includes('reapplyObservers'),
     true);
-  const crossFileWrites = contentTopLevelNames.filter((name) => {
+  const crossFileWrites = contentVariableNames.filter((name) => {
     const assignRe = new RegExp('\\b' + name + '\\s*=[^=]');
     return assignRe.test(tablePillboxViewSrcForScan);
   });
-  eq("static scan: table-pillbox-view.js assigns none of content.js's top-level bindings",
+  eq("static scan: table-pillbox-view.js assigns none of content.js's variables",
     crossFileWrites, []);
 
   // --- (e) the model's fields: the scan above reads only content.js's
-  // top-level bindings, so this one reads DR_MODEL's private field names from
+  // variables, so this one reads DR_MODEL's private field names from
   // app/model.js and checks that neither content.js nor table-pillbox-view.js
   // assigns them. The fields sit one level inside the IIFE (2-space indent);
   // anchoring on that indent skips the per-call locals inside the registry
