@@ -20,10 +20,11 @@ Nothing a user can see changes, with one exception under "Decisions".
 
 ## What merges with this plan
 
-The plan's pull request also holds two changes to protected paths, which no sprint session can make:
+The plan's pull request also holds three changes to protected paths, which no sprint session can make:
 
 - **The build works out the plugin library's export line.** The build script held a list of five names. Sealing `core/ladder.js`, `core/table.js`, and `core/delimited.js` would have broken the list. The build now exports every name the joined files declare at the top level: 238 names today, and 12 once the core files are sealed. The plugin's own import statements name what it reads, and the plugin fails to load on a name the library lacks.
 - **A plan can hold the effort of its task sessions on Claude Code.** The `claude_effort` key applies to one sprint. A plan without the key runs at the agent table's effort, which is medium.
+- **The cleanup review checks the rule for tests, and its limit on findings grows with the change,** as [#1215](https://github.com/ArieFisher/dynamic-rounding/issues/1215) asks. Each task's session runs that review. The product manager chose this over a `/simplify` run in each task, which would repeat most of the review.
 
 ## Decisions
 
