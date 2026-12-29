@@ -48,7 +48,7 @@ function collectCaptureState(subject, deps = {}) {
           // A lost original stays null, never rebuilt. The marker class tells
           // it from the null of a cell that was never simplified, which wears
           // no marker class.
-          wearsMarker: cellObj.el.classList.contains(SIMPLIFIED_CLASS),
+          wearsMarker: cellObj.el.classList.contains(DR_CELLS.SIMPLIFIED_CLASS),
         });
       }
     }

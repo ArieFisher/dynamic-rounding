@@ -29,7 +29,7 @@
       'core/dates.js', 'core/write-back.js',
       'core/identifiers.js', 'lib/dr-number/metrics.js',
       'lib/dr-table/cells.js', 'lib/dr-table/adapters.js',
-      'lib/dr-table/classify.js', 'lib/dr-table/detect.js', 'lib/dr-table/index.js',
+      'lib/dr-table/classify.js', 'lib/dr-table/detect.js',
       'lib/dr-simplify/placement.js', 'core/ladder.js', 'core/table.js',
       'core/delimited.js',
       'lib/dr-capture/state.js', 'lib/dr-capture/redact.js', 'lib/dr-capture/index.js',
@@ -258,7 +258,7 @@
     /core\/reader\.js[\s\S]*core\/write-back\.js[\s\S]*sidebar\.js/.test(sidebarHtml), true);
   for (const file of [
     ...numberTextFiles.filter((name) => name !== 'core/write-back.js'), 'lib/dr-number/metrics.js',
-    'lib/dr-table/detect.js', 'lib/dr-table/index.js', 'core/ladder.js', 'table-pillbox-view.js', 'toast-view.js',
+    'lib/dr-table/detect.js', 'core/ladder.js', 'table-pillbox-view.js', 'toast-view.js',
   ]) {
     eq('sidebar.html does not load content-only ' + file, sidebarHtml.includes(file), false);
   }
@@ -959,12 +959,6 @@
 // file that is not sealed, and on a sealed file still listed here.
 // Documents point to this comment.
 const UNSEALED_FILES = [
-  'chrome-extension/lib/dr-table/cells.js',
-  'chrome-extension/lib/dr-table/adapters.js',
-  'chrome-extension/lib/dr-table/classify.js',
-  'chrome-extension/lib/dr-table/detect.js',
-  'chrome-extension/lib/dr-table/index.js',
-  'chrome-extension/lib/dr-simplify/placement.js',
   'chrome-extension/lib/dr-capture/state.js',
   'chrome-extension/lib/dr-capture/redact.js',
   'chrome-extension/lib/dr-capture/index.js',
@@ -1072,49 +1066,6 @@ const UNSEALED_FILES = [
   try { bindPackageObjectNames({}, [{ both: 1 }, { both: 2 }]); } catch (e) { error = e.message; }
   eq('suite scope: a name two package objects hold throws an error that names it', error, 'Cannot redefine property: both');
 })();
-
-// ---------------------------------------------------------------------------
-// DR_TABLE is compared against a hand-written list, not against every
-// top-level function of the lib/dr-table package, because DR_TABLE leaves out
-// the package's private helpers and some functions that code outside the
-// package calls.
-// ---------------------------------------------------------------------------
-(function drTablePackageObjectIsPublished() {
-  const EXPECTED_DR_TABLE_NAMES = [
-    'NativeTableAdapter',
-    'GridAdapter',
-    'DelimitedBlockAdapter',
-    'makeAdapter',
-    'getSuperscriptRanges',
-    'getMarkupRanges',
-    'classifyTableCell',
-    'makeCellObj',
-    'collectTextPieces',
-    'mapRenderedToFlat',
-    'writePatches',
-    'restoreTextPieces',
-    'sortCellByRecord',
-    'looksLikeGrid',
-    'findTargetTable',
-    'scanTables',
-    'chainRootOf',
-    'nominateNest',
-    'isAccessibilityArtifact',
-    'isDataTable',
-    'readTableFingerprint',
-    'sameTableFingerprint',
-  ].sort();
-
-  eq('lib/dr-table/index.js: DR_TABLE exists on the global scope',
-    typeof globalThis.DR_TABLE, 'object');
-  eq('lib/dr-table/index.js: DR_TABLE holds exactly the listed names',
-    Object.keys(globalThis.DR_TABLE || {}).sort(), EXPECTED_DR_TABLE_NAMES);
-  eq('lib/dr-table/index.js: every DR_TABLE entry is itself a function',
-    EXPECTED_DR_TABLE_NAMES.every((n) => typeof (globalThis.DR_TABLE || {})[n] === 'function'),
-    true);
-})();
-
-checkIndexDeclaresOnlyPackageObject('dr-table', 'DR_TABLE');
 
 checkIndexDeclaresOnlyPackageObject('dr-capture', 'DR_CAPTURE');
 
