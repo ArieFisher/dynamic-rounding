@@ -228,6 +228,14 @@ const PASS_CASES = [
     state({ planChangeOpen: true, open: [pull('plan/s-v2')] }), []],
   ['plan-change issue open after the replan for the next plan version merged: no replan, no task',
     state({ planChangeOpen: true, tasks: [task('a'), task('b')], merged: [merged('plan/s-v2')] }), []],
+  ['replan for the next plan version merged, no plan-change issue open: no task',
+    state({ tasks: [task('a'), task('b')], merged: [merged('plan/s-v2')] }), []],
+  ['replan for the next plan version merged, a task pull request with a failed check: no retry session',
+    state({ merged: [merged('plan/s-v2')], open: [pull(A1, { failed: true })] }), []],
+  ['replan for the next plan version merged, every task of the old plan done: sprint not completed',
+    state({ merged: [merged(A1), merged('plan/s-v2')] }), []],
+  ['replan for this plan version merged, no plan-change issue open: task dispatched',
+    state({ planVersion: 2, merged: [merged('plan/s-v2')] }), [`dispatch run a ${A1}`]],
   ['plan-change issue open after a replan for this plan version merged: replan dispatched',
     state({ planChangeOpen: true, planVersion: 2, merged: [merged('plan/s-v2')] }), ['dispatch replan - plan/s-v3']],
   ['replan pull request behind main: branch updated, no second replan',
@@ -1879,6 +1887,7 @@ function workflowInputs(file) {
       ['session halts the sprint', 'run', sessionPage('run', 'a', 1), { ...sessionPage('run', 'a', 1, 'failure'), ...dashboardFive('sprint-halt') }],
       ['replan session opens its pull request', 'replan', { ...sessionPage('replan', '-', 2), ...planChangeIssue }, { ...sessionPage('replan', '-', 2, 'success'), ...planChangeIssue, ...openPull(REPLAN) }],
       ['replan pull request merges', 'replan', { ...sessionPage('replan', '-', 2, 'success'), ...planChangeIssue, ...openPull(REPLAN) }, { ...sessionPage('replan', '-', 2, 'success'), ...planChangeIssue, ...mergedPull(REPLAN) }],
+      ['replan pull request merges and its plan-change issue closes', 'run', { ...sessionPage('replan', '-', 2, 'success'), ...planChangeIssue, ...openPull(REPLAN) }, { ...sessionPage('replan', '-', 2, 'success'), ...mergedPull(REPLAN) }],
     ];
     const alwaysHeld = {
       'issues?labels=sprint-complete': BOTH.map((slug) => ({ title: `Sprint: ${slug}`, closed_at: null })),

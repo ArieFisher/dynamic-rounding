@@ -65,10 +65,14 @@
  *     BASE. A sprint folder HEAD removes is not checked. With PULL, the pull
  *     request's number, also checks that the name of each folder HEAD adds
  *     starts with it.
- *   sprint-plan.js --branch NAME BASE
- *     The plan version check: when NAME is a task branch of a sprint folder
+ *   sprint-plan.js --branch NAME BASE HEAD
+ *     The plan version check. When NAME is a task branch of a sprint folder
  *     at BASE, checks that the task file at BASE carries the plan_version
- *     the branch name holds.
+ *     the branch name holds. When NAME is a replan's branch of one, checks
+ *     that the name and the sprint.md at HEAD both hold the plan_version one
+ *     above the sprint.md at BASE. --range passes a branch that leaves the
+ *     sprint folder alone, and the sprint controller reads a merged replan's
+ *     name as proof that the plan_version rose.
  * Exits 0 when the check passes or has nothing to check, 1 when it fails,
  * and 2 when it cannot run.
  * Node standard library only.
@@ -436,10 +440,22 @@ function prefixesAt(rev) {
   return branchPrefixes(git(['show', `${rev}:AGENTS.md`]));
 }
 
-function checkBranch(name, base) {
+function checkReplan(name, slug, named, basePlan, headPlan) {
+  const expected = basePlan.planVersion + 1;
+  if (named === expected && headPlan.planVersion === expected) return 0;
+  console.error(`${name}: a replan raises plan_version to ${expected}, but the branch name holds ${named} and ${ROOT}${slug}/${SPRINT_FILE} holds ${headPlan.planVersion ?? 'none'}`);
+  return 1;
+}
+
+function checkBranch(name, base, head) {
   const prefixes = prefixesAt(base);
   for (const { slug, files } of readSprintFolders(base)) {
-    const { tasks } = parseSprint(files, prefixes);
+    const basePlan = parseSprint(files, prefixes);
+    const replanVersion = readReplanBranch(name, slug);
+    if (replanVersion !== null) {
+      return checkReplan(name, slug, replanVersion, basePlan, parseSprint(readFolder(head, slug) || new Map(), prefixes));
+    }
+    const { tasks } = basePlan;
     const branch = readTaskBranch(name, slug, new Set(tasks.map((t) => t.id)));
     if (!branch) continue;
     const task = tasks.find((t) => t.id === branch.id);
@@ -451,10 +467,10 @@ function checkBranch(name, base) {
 }
 
 function main(argv) {
-  if (argv.length === 3 && argv[0] === '--branch') return checkBranch(argv[1], argv[2]);
+  if (argv.length === 4 && argv[0] === '--branch') return checkBranch(argv[1], argv[2], argv[3]);
   const [mode, , head, pull] = argv;
   if (argv.length < 3 || argv.length > 4 || mode !== '--range' || (pull !== undefined && !INTEGER.test(pull))) {
-    throw new CannotRun('usage: sprint-plan.js --range BASE HEAD [PULL] | --branch NAME BASE');
+    throw new CannotRun('usage: sprint-plan.js --range BASE HEAD [PULL] | --branch NAME BASE HEAD');
   }
   const base = git(['merge-base', argv[1], head]).trim();
   const slugs = new Set();

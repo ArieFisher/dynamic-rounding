@@ -297,6 +297,7 @@ try {
   git('branch', '-f', 'main', 'valid');
   commitOn('replan-ok', 'main', { [`${S}sprint.md`]: sprint(2), [`${S}tasks/a.md`]: task('a', { plan_version: 2 }) });
   commitOn('replan-bad', 'main', { [`${S}tasks/a.md`]: task('a', {}, OTHER_BODY) });
+  commitOn('replan-none', 'main', { 'README.md': 'x\n' });
   commitOn('removed', 'main', {}, [S]);
   commitOn('broken-base', 'main', { [`${S}sprint.md`]: '---\n---\n## Simplicity\n' });
   commitOn('on-broken', 'broken-base', { [`${S}sprint.md`]: sprint(2), [`${S}tasks/a.md`]: task('a', { plan_version: 2 }) });
@@ -325,10 +326,18 @@ try {
     ['AGENTS.md with no prefixes: exit 2', dir, ['--range', 'main', 'no-prefixes'], 2],
     ['unknown revision: exit 2', dir, ['--range', 'main', 'nowhere'], 2],
     ['no arguments: exit 2', dir, [], 2],
-    ['task branch at the task\'s plan version on main: exit 0', dir, ['--branch', 'feature/s-a-v2', 'main'], 0],
-    ['task branch from an older plan version: exit 1', dir, ['--branch', 'feature/s-a-v1', 'main'], 1],
-    ['branch of no task: exit 0', dir, ['--branch', 'feature/unrelated', 'main'], 0],
-    ['replan branch: exit 0', dir, ['--branch', 'plan/s-v3', 'main'], 0],
+    ['task branch at the task\'s plan version on main: exit 0', dir, ['--branch', 'feature/s-a-v2', 'main', 'main'], 0],
+    ['task branch from an older plan version: exit 1', dir, ['--branch', 'feature/s-a-v1', 'main', 'main'], 1],
+    ['branch of no task: exit 0', dir, ['--branch', 'feature/unrelated', 'main', 'main'], 0],
+    ['--branch with no HEAD: exit 2', dir, ['--branch', 'feature/s-a-v2', 'main'], 2],
+    // The sprint is at version 1 on valid, and at 2 on main and replan-ok.
+    ['replan branch v2 raising version 1 to 2: exit 0', dir, ['--branch', 'plan/s-v2', 'valid', 'replan-ok'], 0],
+    ['replan that leaves the sprint folder alone, --range: exit 0', dir, ['--range', 'valid', 'replan-none'], 0],
+    ['replan branch v2 that leaves the sprint folder alone: exit 1', dir, ['--branch', 'plan/s-v2', 'valid', 'replan-none'], 1],
+    ['replan branch v3 raising version 1 to 2: exit 1', dir, ['--branch', 'plan/s-v3', 'valid', 'replan-ok'], 1],
+    ['replan branch v2 when the sprint on main is at 2: exit 1', dir, ['--branch', 'plan/s-v2', 'main', 'replan-ok'], 1],
+    ['replan branch that removes the sprint folder: exit 1', dir, ['--branch', 'plan/s-v2', 'valid', 'removed'], 1],
+    ['plan branch with no version: exit 0', dir, ['--branch', 'plan/s', 'valid', 'replan-none'], 0],
   ];
   for (const [name, cwd, args, expected] of EXIT_CASES) {
     const status = run(cwd, ...args);
