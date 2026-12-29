@@ -1577,7 +1577,13 @@ function makeKeyStatsGrid() {
 function sourceBodyOf(src, signature) {
   const start = src.indexOf(signature);
   if (start < 0) return '';
-  const open = src.indexOf('{', start);
+  // The body opens at the first brace outside the input list, whose default
+  // values can hold braces of their own.
+  let open = start;
+  for (let parens = 0; open < src.length && (src[open] !== '{' || parens > 0); open++) {
+    if (src[open] === '(') parens++;
+    else if (src[open] === ')') parens--;
+  }
   let depth = 0;
   for (let k = open; k < src.length; k++) {
     if (src[k] === '{') depth++;
@@ -2516,6 +2522,10 @@ function makeIssue251SidebarHarness(opts) {
   const modelSettings = Object.assign({}, DR_DEFAULTS, { enabled: false, rangeExpr: 'B2:E8' });
   let onMessageHandler = null;
   const tabMessages = [];
+  // Every request sent to a tab, with the tab it names. A test never clears it.
+  const tabRequests = [];
+  const tabLookups = [];
+  const tabListeners = {};
   const pageMessages = [];
   // The answers a request gets: holdTopics keep the answer until the test
   // releases it; answers[topic] (a value, or a function of the request)
@@ -2533,6 +2543,7 @@ function makeIssue251SidebarHarness(opts) {
       answerDefault();
     }
   };
+  const answerTabLookup = () => tabLookups[0]([{ id: SIDEBAR_HARNESS_TAB, windowId: opts && opts.windowId }]);
   const captureChrome = {
     runtime: {
       onMessage: { addListener(fn) { onMessageHandler = fn; } },
@@ -2545,9 +2556,20 @@ function makeIssue251SidebarHarness(opts) {
       lastError: null,
     },
     tabs: {
-      query(q, cb) { cb([{ id: SIDEBAR_HARNESS_TAB, windowId: opts && opts.windowId }]); },
+      // The first query is the sidebar asking for its own tab; holdTabLookup
+      // keeps that answer until the test calls answerTabLookup. The bus sends
+      // any later query, for a request that names no tab, and gets another tab.
+      query(q, cb) {
+        tabLookups.push(cb);
+        if (tabLookups.length > 1) cb([{ id: SIDEBAR_HARNESS_TAB + 1 }]);
+        else if (!(opts && opts.holdTabLookup)) answerTabLookup();
+      },
+      onActivated: { addListener(fn) { tabListeners.activated = fn; } },
+      onUpdated: { addListener(fn) { tabListeners.updated = fn; } },
+      onRemoved: { addListener(fn) { tabListeners.removed = fn; } },
       sendMessage(tabId, msg, cb) {
         tabMessages.push(msg);
+        tabRequests.push({ topic: msg.topic, tabId });
         answerRequest(msg, cb, () => {
           if (opts && opts.pageAnswers === false) return;
           if (msg.topic === 'request:activeTable') {
@@ -2595,7 +2617,11 @@ function makeIssue251SidebarHarness(opts) {
   }
 
   return {
-    statusEl, enabledEl, rangeExprEl, bodyClasses, evalError, tabMessages, captureMarkEls,
+    statusEl, enabledEl, rangeExprEl, bodyClasses, evalError, tabMessages, tabRequests, captureMarkEls,
+    answerTabLookup,
+    // The listeners the sidebar registered on the tabs interface: activated,
+    // updated, and removed.
+    tabListeners,
     // The sidebar's package object, or null when the sidebar did not load.
     sidebar,
     // The requests the sidebar sent to the service worker.
@@ -2631,7 +2657,6 @@ function makeIssue251SidebarHarness(opts) {
     // Drive the listeners the sidebar registered on the document.
     fireDocument(type, evt) { captureDoc.fire(type, evt); },
     documentListenerCount(type) { return captureDoc.listenerCount(type); },
-    hasHandler() { return typeof onMessageHandler === 'function'; },
     // Run every listener the sidebar registered on the page body for one
     // event type, as an event that bubbled up from a page element would.
     fireBody(type, evt) { captureBody.fire(type, evt); },
@@ -4053,6 +4078,7 @@ function sealFaults({ loadLists, pluginFiles, texts }) {
     ...emptyLists,
     ...Object.entries(loadLists).flatMap(([listName, files]) => repeatedNameFaults(listName, files, texts)),
     ...unsealedFileFaults(sealedFiles),
+    ...constantsFileFaults(texts.get(CONSTANTS_FILE)),
     ...packageObjectReadFaults([...loaded, ...pluginFiles], texts, sealedFiles),
   ];
 }
@@ -4065,9 +4091,18 @@ function repeatedNameFaults(listName, files, texts) {
   });
 }
 
+// The one file that loads with others and is not sealed: it holds data alone.
+const CONSTANTS_FILE = 'chrome-extension/constants.js';
+
+function constantsFileFaults(text) {
+  return topLevelNames(text)
+    .filter((name) => !['DR_DEFAULTS', 'DR_DETECTION_SETTINGS'].includes(name))
+    .map((name) => `${CONSTANTS_FILE}: declares ${name}, which is neither of its two constants`);
+}
+
 function unsealedFileFaults(sealedFiles) {
   return [...sealedFiles]
-    .filter(([file, sealedFile]) => !sealedFile && file !== 'chrome-extension/constants.js')
+    .filter(([file, sealedFile]) => !sealedFile && file !== CONSTANTS_FILE)
     .map(([file]) => `${file}: not a sealed file`);
 }
 

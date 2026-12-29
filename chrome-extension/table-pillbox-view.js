@@ -363,8 +363,6 @@ const DR_TABLE_PILLBOX_VIEW = (() => {
     };
   }
 
-  let globalTapCollapseAdded = false;
-
   function createTablePillbox(table) {
     ensureTablePillboxStyleInjected();
 
@@ -431,16 +429,17 @@ const DR_TABLE_PILLBOX_VIEW = (() => {
     tablePillboxViews.set(table, { button });
     tablePillboxResizeObserver.observe(table);
 
-    if (!globalTapCollapseAdded) {
-      globalTapCollapseAdded = true;
-      document.addEventListener('pointerdown', (e) => {
-        document.querySelectorAll('.dr-ext-table-pillbox.expanded').forEach((btn) => {
-          if (!btn.contains(e.target)) {
-            btn.classList.remove('expanded');
-          }
-        });
-      });
-    }
+    // The page keeps one listener however many table pillboxes register it,
+    // because addEventListener ignores a function it already holds.
+    document.addEventListener('pointerdown', collapseOnTapOutside);
+  }
+
+  function collapseOnTapOutside(e) {
+    document.querySelectorAll('.dr-ext-table-pillbox.expanded').forEach((btn) => {
+      if (!btn.contains(e.target)) {
+        btn.classList.remove('expanded');
+      }
+    });
   }
 
   function repositionAllTablePillboxes() {
@@ -587,8 +586,6 @@ const DR_TABLE_PILLBOX_VIEW = (() => {
     set tablePillboxResizeObserver(value) { tablePillboxResizeObserver = value; },
     get tablePillboxStyleInjected() { return tablePillboxStyleInjected; },
     set tablePillboxStyleInjected(value) { tablePillboxStyleInjected = value; },
-    get globalTapCollapseAdded() { return globalTapCollapseAdded; },
-    set globalTapCollapseAdded(value) { globalTapCollapseAdded = value; },
     get highlightStyleInjected() { return highlightStyleInjected; },
     set highlightStyleInjected(value) { highlightStyleInjected = value; },
   };
