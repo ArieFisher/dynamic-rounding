@@ -301,7 +301,7 @@
 //   buttonLeft = (rect.right + scrollX + TABLE_PILLBOX_DOT_OVERHANG_PX) - TABLE_PILLBOX_DOT_PX - TABLE_PILLBOX_HIT_PAD_PX
 //   buttonTop  = (rect.top   + scrollY + TABLE_PILLBOX_DOT_OVERLAP_PX)  - TABLE_PILLBOX_DOT_PX - TABLE_PILLBOX_HIT_PAD_PX
 // One padding term per axis, not two.
-// All arithmetic is done in terms of the exposed globalThis constants.
+// The arithmetic below reads the view's constants.
 
 (function tablePillbox_positionTablePillbox_anchorGeometry() {
   const tableRect = { top: 100, right: 500, bottom: 200, left: 100, width: 400, height: 100 };
@@ -1808,8 +1808,8 @@ const PLACEMENT_TABLE_RECT = { top: 200, bottom: 500, left: 100, right: 900, wid
 // already-evaluated code.  The outline on a right-click and the activation send
 // for a non-table click are therefore verified in two layers:
 //   (a) live runtime: call flashActiveTable() directly and assert its effect
-//       (it is in global scope after the eval), confirming that the mechanism
-//       the handler uses actually works.
+//       (the suite scope holds it), confirming that the mechanism the
+//       handler uses actually works.
 //   (b) a second eval with a capturing stub exercises the contextmenu handler
 //       end-to-end for those two results.
 // The sidebar flash, and that the worker neither publishes nor subscribes to
@@ -2319,8 +2319,7 @@ const PLACEMENT_TABLE_RECT = { top: 200, bottom: 500, left: 100, right: 900, wid
   });
 })();
 
-// flashActiveTable (already in global scope from the main eval)
-// adds 'dr-ext-active-flash' to the passed table's classList.
+// flashActiveTable adds 'dr-ext-active-flash' to the passed table's classList.
 (function tableContextmenuActivation_flashFn() {
   const addedClasses = [];
   const mockTable = {
@@ -2684,44 +2683,39 @@ function registeredTablePillboxes(count) {
   return tables;
 }
 
+// How many times fn repositions each table's table pillbox. Each reposition,
+// and nothing else in the view, records the table's last spot once.
+function countTablePillboxRepositions(tables, fn) {
+  const counts = tables.map(() => 0);
+  tables.forEach((table, i) => {
+    Object.defineProperty(tablePillboxViews.get(table), 'lastSpot', { set() { counts[i]++; } });
+  });
+  fn();
+  return counts;
+}
+
 (function tablePillbox_aTableResizeRepositionsEveryTablePillbox() {
-  const savedPosition = positionTablePillbox;
-  const positioned = [];
-  let tables;
+  let repositions;
   withTablePillboxResizeObserver(({ resize }) => {
-    try {
-      withTablePillboxDocumentMock(() => {
-        tables = registeredTablePillboxes(2);
-        positionTablePillbox = (table) => positioned.push(table);
-        resize();
-      });
-    } finally {
-      positionTablePillbox = savedPosition;
-    }
+    withTablePillboxDocumentMock(() => {
+      repositions = countTablePillboxRepositions(registeredTablePillboxes(2), resize);
+    });
   });
   eq('table-pillbox: a resize callback repositions the table pillbox of every registered table',
-    tables.every((t) => positioned.includes(t)), true);
+    repositions.every((count) => count > 0), true);
 })();
 
 (function tablePillbox_oneResizeCallbackRepositionsEveryTablePillboxOnce() {
-  const savedPosition = positionTablePillbox;
-  const positions = new Map();
-  let tables;
+  let repositions;
   let observerCount;
   withTablePillboxResizeObserver(({ resize, observerCount: countObservers }) => {
-    try {
-      withTablePillboxDocumentMock(() => {
-        tables = registeredTablePillboxes(3);
-        positionTablePillbox = (table) => positions.set(table, (positions.get(table) || 0) + 1);
-        resize();
-        observerCount = countObservers();
-      });
-    } finally {
-      positionTablePillbox = savedPosition;
-    }
+    withTablePillboxDocumentMock(() => {
+      repositions = countTablePillboxRepositions(registeredTablePillboxes(3), resize);
+      observerCount = countObservers();
+    });
   });
   eq('table-pillbox: three registered tables share one resize observer, and one callback repositions each table pillbox once',
-    [observerCount, tables.map((t) => positions.get(t))], [1, [1, 1, 1]]);
+    [observerCount, repositions], [1, [1, 1, 1]]);
 })();
 
 (function tablePillbox_removingATablePillboxStopsObservingThatTable() {

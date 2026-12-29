@@ -74,8 +74,8 @@ global.Node = { ELEMENT_NODE: 1 };
 // loaded in the order manifest.json lists them under content_scripts[0].js.
 // Read that list from the manifest, so the suite loads the files Chrome loads,
 // in the same order. After the content scripts run below, one more script
-// copies DR_DEFAULTS and the table pillbox view's names, declared with
-// const/let, onto globalThis for the test pieces that read them.
+// copies the top-level names the test pieces read, such as DR_DEFAULTS and
+// content.js's own names, onto globalThis.
 const manifest = JSON.parse(fs.readFileSync(path.join(__dirname, 'manifest.json'), 'utf8'));
 const contentScriptFiles = manifest.content_scripts[0].js;
 // Map from manifest filename to its individual source text, built FROM the
@@ -148,24 +148,6 @@ globalThis.DR_DETECTION_SETTINGS = DR_DETECTION_SETTINGS;
 globalThis.DR_LOG = DR_LOG;
 // Expose content.js's read of the capture state for the test pieces that call it.
 globalThis.readCaptureState = readCaptureState;
-// Expose table pillbox infrastructure for tests
-globalThis.tablePillboxViews = tablePillboxViews;
-// tablePillboxStyleInjected is a let; expose a getter/setter so tests can reset it.
-Object.defineProperty(globalThis, 'tablePillboxStyleInjected', {
-  get() { return tablePillboxStyleInjected; },
-  set(v) { tablePillboxStyleInjected = v; },
-  configurable: true,
-});
-// highlightStyleInjected is a let as well: the range-pulse CSS test resets it
-// to capture the injection, and an apply earlier in the suite sets it.
-Object.defineProperty(globalThis, 'highlightStyleInjected', {
-  get() { return highlightStyleInjected; },
-  set(v) { highlightStyleInjected = v; },
-  configurable: true,
-});
-globalThis.redrawTablePillbox = redrawTablePillbox;
-globalThis.positionTablePillbox = positionTablePillbox;
-globalThis.createTablePillbox = createTablePillbox;
 globalThis.registerDataTable = registerDataTable;
 globalThis.scanAndRegisterTables = scanAndRegisterTables;
 // The table observer, so a test drives its callback with the mutation records
@@ -176,26 +158,8 @@ globalThis.tableObserver = tableObserver;
 globalThis.collectPreviewPool = (table, options) =>
   previewPool(readDataset(table, Object.assign({}, DR_DEFAULTS, options)).stretches);
 globalThis.extractPreviewSamples = extractPreviewSamples;
-// Expose the table pillbox geometry constants (all are const, so direct assignment works)
-globalThis.TABLE_PILLBOX_DOT_PX = TABLE_PILLBOX_DOT_PX;
-globalThis.TABLE_PILLBOX_EXPANDED_HEIGHT_PX = TABLE_PILLBOX_EXPANDED_HEIGHT_PX;
-globalThis.TABLE_PILLBOX_KNOB_TRAVEL_PX = TABLE_PILLBOX_KNOB_TRAVEL_PX;
-globalThis.TABLE_PILLBOX_HIT_PAD_PX = TABLE_PILLBOX_HIT_PAD_PX;
-globalThis.TABLE_PILLBOX_DOT_OVERLAP_PX = TABLE_PILLBOX_DOT_OVERLAP_PX;
-globalThis.TABLE_PILLBOX_DOT_OVERHANG_PX = TABLE_PILLBOX_DOT_OVERHANG_PX;
-globalThis.TABLE_PILLBOX_COLOR_ON = TABLE_PILLBOX_COLOR_ON;
-globalThis.TABLE_PILLBOX_AUTO_COLLAPSE_MS = TABLE_PILLBOX_AUTO_COLLAPSE_MS;
-globalThis.TABLE_PILLBOX_CLIP_WALK_CAP = TABLE_PILLBOX_CLIP_WALK_CAP;
-globalThis.addScrollResizeListeners = addScrollResizeListeners;
-// globalTapCollapseAdded is a let; expose getter/setter so tests can reset it.
-Object.defineProperty(globalThis, 'globalTapCollapseAdded', {
-  get() { return globalTapCollapseAdded; },
-  set(v) { globalTapCollapseAdded = v; },
-  configurable: true,
-});
 // activeTable reads and writes the active table through DR_MODEL's getter and
-// setter, as the tablePillboxStyleInjected and globalTapCollapseAdded shims
-// above do for their own file-level lets.
+// setter.
 Object.defineProperty(globalThis, 'activeTable', {
   get() { return DR_MODEL.getActiveTable(); },
   set(v) { DR_MODEL.setActiveTable(v); },

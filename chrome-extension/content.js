@@ -38,7 +38,8 @@ function writeTableSettings(table, settings, source) {
 // shows none, because a page that changes its columns on every sideways scroll
 // would otherwise flash the table each time.
 function pulseRangeExpression(table) {
-  flashRangePulse(table, DR_SETTINGS.parseRangeExpr(DR_MODEL.getTableSettings(table).rangeExpr).ranges);
+  DR_TABLE_PILLBOX_VIEW.flashRangePulse(table,
+    DR_SETTINGS.parseRangeExpr(DR_MODEL.getTableSettings(table).rangeExpr).ranges);
 }
 
 // The log module (lib/dr-log/index.js) holds the error levels, with the reason
@@ -154,7 +155,7 @@ function registerIfNew(found) {
 // A right-click on a table pillbox stands for a right-click on its table, so
 // every menu item reads the same table from it.
 document.addEventListener('contextmenu', (event) => {
-  lastRightClickedElement = tableOfTablePillbox(event.target) || event.target;
+  lastRightClickedElement = DR_TABLE_PILLBOX_VIEW.tableOfTablePillbox(event.target) || event.target;
   lastRightClickSubject = null;
   const found = DR_DETECTION.findTargetTable(lastRightClickedElement, DETECT_OPTS);
   if (found) {
@@ -162,7 +163,7 @@ document.addEventListener('contextmenu', (event) => {
     lastRightClickSubject = table;
     DR_BUS.publish('intent:activateTable', { table, change: 'activated' });
     DR_LOG.debug(DR_LOG.formatRow('activate'));
-    flashActiveTable(table);
+    DR_TABLE_PILLBOX_VIEW.flashActiveTable(table);
   }
 }, true);
 
@@ -279,7 +280,7 @@ function registerDataTable(table, originals) {
   // A new registry entry holds no original of a cell that stayed in the table,
   // so this read takes those cells as they stand.
   DR_MODEL.setTableFingerprint(table, readFingerprintOverOriginals(table));
-  createTablePillbox(table);
+  DR_TABLE_PILLBOX_VIEW.createTablePillbox(table);
   if (replacedActive) DR_BUS.publish('intent:activateTable', { table, change: 'switched' });
 }
 
@@ -465,7 +466,7 @@ function restoreAndDiscardTable(table) {
 // A discarded active table stops being active, so the sidebar shows the
 // unbound state rather than describe an entry that is gone.
 function teardownTableEntry(table) {
-  removeTablePillbox(table);
+  DR_TABLE_PILLBOX_VIEW.removeTablePillbox(table);
   unwatchTable(table);
   DR_MODEL.unregisterTable(table);
   if (DR_MODEL.getActiveTable() === table) {
@@ -473,7 +474,7 @@ function teardownTableEntry(table) {
   }
 }
 
-addScrollResizeListeners();
+DR_TABLE_PILLBOX_VIEW.addScrollResizeListeners();
 
 // The table observer. It watches added nodes, removed nodes, and the
 // aria-hidden attribute.
@@ -738,7 +739,7 @@ function extractPreviewSamples(table) {
 // The window's size and scroll offset, the frame the placement records'
 // window coordinates sit in.
 function readViewport() {
-  const scroll = windowScrollOffset();
+  const scroll = DR_TABLE_PILLBOX_VIEW.windowScrollOffset();
   return {
     width: typeof window.innerWidth === 'number' ? window.innerWidth : null,
     height: typeof window.innerHeight === 'number' ? window.innerHeight : null,
@@ -760,7 +761,7 @@ function readCaptureState(subject) {
     },
   }, DR_CAPTURE_STATE.collectCaptureState(subject, {
     adapterFor: registryAdapter,
-    placementFor: readTablePillboxPlacement,
+    placementFor: DR_TABLE_PILLBOX_VIEW.readTablePillboxPlacement,
     metricsFor: (table) => readDatasetMetrics(table).lensMetrics,
   }));
 }
@@ -799,12 +800,12 @@ function readElementChain(target) {
       role: el.getAttribute('role'),
       childCount: el.children.length,
       display: window.getComputedStyle(el).display,
-      box: plainBox(el.getBoundingClientRect()),
+      box: DR_TABLE_PILLBOX_VIEW.plainBox(el.getBoundingClientRect()),
     });
     return false;
   };
   visit(target);
-  const elementChainCut = walkClipAncestors(target, visit);
+  const elementChainCut = DR_TABLE_PILLBOX_VIEW.walkClipAncestors(target, visit);
   return { elementChain, elementChainCut };
 }
 

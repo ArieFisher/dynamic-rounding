@@ -611,7 +611,7 @@
 // the model's own context, such as the table pillbox view.
 (function noContextPublishesWhatItSubscribes() {
   // Keyed by context, not by file: the content script's context loads
-  // table-pillbox-view.js and app/model.js into the same scope as content.js, so a
+  // table-pillbox-view.js and app/model.js beside content.js, so a
   // publish in one and a subscription in another is the same loopback.
   const SOURCES = {
     'the content script': [sourceByName('content.js'), sourceByName('table-pillbox-view.js'),

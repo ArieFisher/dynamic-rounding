@@ -1127,7 +1127,7 @@ function makePlainBox(child) {
     // after eval() returns — same trick the setup's exposure script uses.
     eval(contentScriptBundle + `
       globalThis.__rt_DR_MODEL = DR_MODEL;
-      globalThis.__rt_tablePillboxes = tablePillboxButtons(tablePillboxViews);
+      globalThis.__rt_tablePillboxes = tablePillboxButtons(DR_TABLE_PILLBOX_VIEW.tablePillboxViews);
     `);
 
     eq('ancestor removal: exactly one MutationObserver constructed (the tableObserver watching document.body)',
