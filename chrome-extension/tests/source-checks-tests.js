@@ -471,7 +471,6 @@
   const sidebarSrc  = fs.readFileSync(path.join(__dirname, 'sidebar.js'), 'utf8');
 
   // simplifyDates and simplifyTimes must appear in each file.
-  // content.js names neither one — the ladder is the actual point of use.
   eq('date and time switches: core/ladder.js references simplifyDates',
     /\bsimplifyDates\b/.test(ladderSrc), true);
   eq('date and time switches: core/ladder.js references simplifyTimes',
