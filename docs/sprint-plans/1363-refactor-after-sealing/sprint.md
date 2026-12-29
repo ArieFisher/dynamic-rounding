@@ -163,3 +163,25 @@ Claude Code runs `opus` at medium effort for tasks; Claude Code runs `opus` at h
 - [run table-pillbox-view v1](https://github.com/ArieFisher/dynamic-rounding/actions/runs/52628126788), published: Sprint session in run mode: 37 turns, 9m, on `claude-opus-5-6` at medium effort.
 - [conflict table-pillbox-view v1](https://github.com/ArieFisher/dynamic-rounding/actions/runs/52630341566), published: Sprint session in conflict mode: 17 turns, 1m, on `claude-opus-5-6` at medium effort.
 - [conflict ladder v1](https://github.com/ArieFisher/dynamic-rounding/actions/runs/52630344791), published: Sprint session in conflict mode: 18 turns, 1m, on `claude-opus-5-6` at medium effort.
+
+## Sprint skill retro
+
+Read from the sprint dashboard, the run records, each session's output folder, the commits on `main`, and the sprint controller's code. Every task merged from its first `run` session, with no retry, replan, or halt. Two conflict sessions were the only extra tries.
+
+Running the ten passes side by side worked. The sprint took 26 minutes, inside the plan's 25 to 35, where sprint 1242 took 1 hour 28 minutes for ten tasks in one chain. The two conflicts were in test files, and none was in a generated library. The sessions reported a cost of $54.80 in total, above the plan's "at most $48" (sum of the session statistics).
+
+The 1 hour 51 minutes of agent time split into 90 minutes inside the sessions and 21 minutes of workflow steps around them.
+
+1. **Shorten the wait between one merge and the next.** Half of the sprint was a queue of finished pull requests.
+   - **The wait:** The last `run` session ended at 22:43:45 UTC, with seven pull requests still open. They merged one at a time, and the last merged at 22:56:57, 13 minutes later.
+   - **The cause:** `main` accepts only an up-to-date branch, so the sprint controller updates one pull request, its checks run, it merges, and the next update starts. Each turn took 85 to 131 seconds.
+   - **Where a turn goes:** The four JavaScript suites and the Sheets build check took about 16 seconds together, run one after another in this session. Most of a turn is therefore something else: setup, installs, the other checks, and the sprint controller's passes. The records given to this session do not split it further.
+   - **Estimate:** A turn of 1 minute would have ended the sprint about 6 minutes sooner. One check run for all seven pull requests would have saved about 10 minutes. Neither changes the agent time much.
+
+2. **Give each shared test file to one task.** The plan's rule on another task's file covers the ten product files alone, and the sessions also edited the tests.
+   - **The conflicts:** `content` and `table-pillbox-view` both deleted repeated press tests in the table pillbox tests. `content` and `ladder` both corrected the same false comment in the source check tests.
+   - **The cost:** Two of the sprint's 12 tries, 5 minutes of agent time, and $1.36. The conflicts did not lengthen the sprint, because other pull requests merged while both sessions ran.
+   - **Other shared test files:** Three tasks changed the number tests, and two changed the test helpers, with no conflict.
+   - **Related:** [#1119](https://github.com/ArieFisher/dynamic-rounding/issues/1119) asks for a similar check on sections of the design document.
+
+3. **Tell the cleanup review which test edits a refactor pass can make.** In three of the ten sessions, `number-reader`, `numbers-in-text`, and `table-pillbox-view`, the cleanup review proposed test changes that the session had to drop. A Group A cleanup allows few test edits, and the cleanup review's prompt does not say so: it holds the intent of the change and the diff, and nothing else. The five cleanup review subagents used about 18% of the tokens in the ten cost reports. The records do not show how much of that went to the dropped findings.
