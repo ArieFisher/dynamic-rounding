@@ -99,9 +99,9 @@ jobs:
         if: github.event_name == 'pull_request'
         run: node scripts/sprint-plan.js --range "$BASE_SHA" "$HEAD_SHA" "$PULL_NUMBER"
 
-      - name: Check that a task branch matches the plan version on main
+      - name: Check the plan version of a task branch or a replan's branch
         if: github.event_name == 'pull_request'
-        run: node scripts/sprint-plan.js --branch "$HEAD_REF" "$BASE_SHA"
+        run: node scripts/sprint-plan.js --branch "$HEAD_REF" "$BASE_SHA" "$HEAD_SHA"
 
       - name: Check that no second sprint starts while one is active
         if: github.event_name == 'pull_request'

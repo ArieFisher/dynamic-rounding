@@ -897,8 +897,13 @@ State, derived on each pass:
                   a task's tries count at its plan version since the
                   budget start, against CAPS.tries
   replan pending  an open plan-change issue; a replan starts unless one
-                  runs, has an open pull request, or merged for the next
-                  plan version
+                  runs or has an open pull request
+  old plan        the plan a pass holds when it checked out main before a
+                  replan for the next plan version merged; the pass does
+                  nothing for the sprint, and the next pass reads the new
+                  plan. The plan version check in scripts/sprint-plan.js
+                  lets no replan merge without raising the plan version,
+                  so the next pass never holds the old plan
   halted          the sprint dashboard holds the sprint-halt label; the
                   halt began at the label's last labeled event, and the
                   account that added it made the halt
@@ -1171,10 +1176,14 @@ Usage:
     BASE. A sprint folder HEAD removes is not checked. With PULL, the pull
     request's number, also checks that the name of each folder HEAD adds
     starts with it.
-  sprint-plan.js --branch NAME BASE
-    The plan version check: when NAME is a task branch of a sprint folder
+  sprint-plan.js --branch NAME BASE HEAD
+    The plan version check. When NAME is a task branch of a sprint folder
     at BASE, checks that the task file at BASE carries the plan_version
-    the branch name holds.
+    the branch name holds. When NAME is a replan's branch of one, checks
+    that the name and the sprint.md at HEAD both hold the plan_version one
+    above the sprint.md at BASE. --range passes a branch that leaves the
+    sprint folder alone, and the sprint controller reads a merged replan's
+    name as proof that the plan_version rose.
 Exits 0 when the check passes or has nothing to check, 1 when it fails,
 and 2 when it cannot run.
 Node standard library only.
