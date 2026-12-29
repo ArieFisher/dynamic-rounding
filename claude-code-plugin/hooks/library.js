@@ -1879,12 +1879,12 @@ const DR_LADDER = (() => {
    *     findISODateTimes reads }
    *
    * Every number, date, and time in a cell is its own stretch under its own
-   * switch. A value that stays as written takes no stretch, and no number takes
-   * the digits of a date or a time, changed or not. dateTimeStretches applies
-   * the rules that leave a date or a time as written, and the filters below do
-   * the same for a number. The column post-pass settles the day and month of an
-   * ambiguous date stretch (isAmbiguousDate). The placement step adds
-   * split: true to a classification whose split values it removes.
+   * switch. dateTimeStretches leaves out each date or time that a rule keeps as
+   * written, and the filters below do the same for a number. No number takes
+   * the digits of a date or a time, whether or not that value has a stretch.
+   * The column post-pass settles the day and month of an ambiguous date stretch
+   * (isAmbiguousDate). The placement step adds split: true to a classification
+   * whose split values it removes.
    */
   function classifyCell(input, options) {
     const {
