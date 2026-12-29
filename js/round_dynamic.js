@@ -452,11 +452,11 @@ const DR_NUMBERS_IN_TEXT = (() => {
   // and marks, with at most the far end of a range between ("$12m – 18"). Reading
   // the cell's whole prefix for each number makes a long cell take time that
   // grows with the square of its length. A currency code before a range's far end
-  // falls outside the limit when the currency code, the figure after it, and the
+  // falls outside the limit when the currency code, the number after it, and the
   // join together pass it ("USD 1,234,567,890.12 m to 18"). The text after a
   // number stays unbounded: its patterns are anchored at the number, so each
-  // reads only the marks and the range end right after its own number, and a
-  // long cell takes time in step with its length.
+  // reads only the marks and the range's far end right after its own number, and
+  // a long cell takes time in step with its length.
   const SIGN_LOOKBACK_CHARS = 24;
 
   // Whitespace between digit groups is a group mark only in the group shape
@@ -713,22 +713,18 @@ const DR_NUMBERS_IN_TEXT = (() => {
   // match, in time that grows with the cube of the run's length.
   const RANGE_WORD = 'to';
   const RANGE_JOIN = '(?:-|' + DR_READER.DASH_CLASS + '|\\s' + RANGE_WORD + '(?=\\s))';
-  // The sign before the digits: in the number's own leading run, or before the
-  // range's far end, or after it (that end's trailing run then holds the sign).
-  // A percent sign counts here only right after the far end, so `rangeOnly`
-  // requires the join and allows no number between the sign and the join.
-  const signBeforeDigitsRe = (sign, rangeOnly = false) => new RegExp(sign +
-    (rangeOnly
-      ? PURE_TRAIL_MARKS_PATTERN + RANGE_JOIN
-      : '(?:(?:' + MARKED_NUMBER + '|' + PURE_TRAIL_MARKS_PATTERN + ')' + RANGE_JOIN + ')?') +
-    PURE_LEAD_PATTERN + '$');
+  // A currency sign or currency code before the digits: in the number's own
+  // leading run, or before the range's far end, or after it (that end's trailing
+  // run then holds the sign).
+  const CURRENCY_BEFORE_RE = new RegExp(CURRENCY_TOKEN +
+    '(?:(?:' + MARKED_NUMBER + '|' + PURE_TRAIL_MARKS_PATTERN + ')' + RANGE_JOIN + ')?' + PURE_LEAD_PATTERN + '$');
+  // A percent sign before the digits counts only right after the range's far end.
+  const PERCENT_BEFORE_RE = new RegExp('%' + PURE_TRAIL_MARKS_PATTERN + RANGE_JOIN + PURE_LEAD_PATTERN + '$');
   // The sign after the digits: in the number's own trailing run, or after the
   // range's far end, or before it (that end's leading run then holds the sign).
   const signAfterDigitsRe = (sign) => new RegExp('^' + MAGNITUDE_SUFFIX_AFTER_DIGITS + PURE_TRAIL_MARKS_PATTERN +
     '(?:' + RANGE_JOIN + '(?:' + MARKED_NUMBER + '|' + PURE_LEAD_PATTERN + '))?' + sign);
-  const CURRENCY_BEFORE_RE = signBeforeDigitsRe(CURRENCY_TOKEN);
   const CURRENCY_AFTER_RE = signAfterDigitsRe(CURRENCY_TOKEN);
-  const PERCENT_BEFORE_RE = signBeforeDigitsRe('%', true);
   const PERCENT_AFTER_RE = signAfterDigitsRe('%');
 
   // Here and in the functions below, `match` is a number in the shape
