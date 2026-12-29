@@ -61,7 +61,7 @@ const AFTER_RESET = T + 81 * MINUTE;
 function state(fields = {}) {
   return {
     repo: 'o/r', slug: 's', planVersion: 1, tasks: [task('a')], errors: [], startSha: 'abc123', startTime: T, now: T + 60 * MINUTE, budgetStart: 0,
-    halt: null, resumes: 0, haltSpans: [], planChangeOpen: false, merged: [], open: [], runs: [], branches: [], noChange: [], ...fields,
+    halt: null, resumes: 0, haltSpans: [], planChangeOpen: false, merged: [], open: [], runs: [], branches: [], noChange: [], mainMoved: false, ...fields,
   };
 }
 
@@ -226,18 +226,10 @@ const PASS_CASES = [
     state({ planChangeOpen: true, runs: [run('-', 'replan', { active: true })] }), []],
   ['plan-change issue open with a replan pull request open: nothing',
     state({ planChangeOpen: true, open: [pull('plan/s-v2')] }), []],
-  ['plan-change issue open after the replan for the next plan version merged: no replan, no task',
-    state({ planChangeOpen: true, tasks: [task('a'), task('b')], merged: [merged('plan/s-v2')] }), []],
-  ['replan for the next plan version merged, no plan-change issue open: no task',
-    state({ tasks: [task('a'), task('b')], merged: [merged('plan/s-v2')] }), []],
-  ['replan for the next plan version merged, a task pull request with a failed check: no retry session',
-    state({ merged: [merged('plan/s-v2')], open: [pull(A1, { failed: true })] }), []],
-  ['replan for the next plan version merged, every task of the old plan done: sprint not completed',
-    state({ merged: [merged(A1), merged('plan/s-v2')] }), []],
-  ['replan for this plan version merged, no plan-change issue open: task dispatched',
-    state({ planVersion: 2, merged: [merged('plan/s-v2')] }), [`dispatch run a ${A1}`]],
-  ['plan-change issue open after a replan for this plan version merged: replan dispatched',
-    state({ planChangeOpen: true, planVersion: 2, merged: [merged('plan/s-v2')] }), ['dispatch replan - plan/s-v3']],
+  ['main moved during the pass, every task done: sprint not completed',
+    state({ mainMoved: true, merged: [merged(A1)] }), []],
+  ['plan-change issue open at plan version 2: replan to version 3 dispatched',
+    state({ planChangeOpen: true, planVersion: 2 }), ['dispatch replan - plan/s-v3']],
   ['replan pull request behind main: branch updated, no second replan',
     state({ planChangeOpen: true, open: [pull('plan/s-v2', { mergeableState: 'behind' })] }), ['update #7']],
   ['replan pull request with a failed check: closed, new replan dispatched',
@@ -1861,10 +1853,13 @@ function workflowInputs(file) {
       expectEqual(`sprint log pull request, ${name}`, [passGh.calls.filter(([m]) => m !== 'GET').map(([m, p]) => `${m} ${p}`), got], [writes, code]);
     }
     // ## A sprint that moves on while a pass reads it
-    // Each row: what GitHub holds before and after the move. The move lands
+    // Each row: what GitHub holds before and after the move, and the branch
+    // whose commit main then holds, if main moves. The move lands
     // before each read of the pass in turn. A pass may write to the sprint
     // dashboard and start a session in another mode than the one named, and
-    // nothing else.
+    // nothing else. A replan's merge also moves main. The merge of a task's
+    // pull request leaves main alone here, so that row tests the order of the
+    // reads by itself.
     commitOn('moving', 'main', ['five'], 'plan: five (#6)');
     git('remote', 'add', 'origin', dir);
     const later = new Date(Date.now() + MINUTE).toISOString();
@@ -1886,15 +1881,15 @@ function workflowInputs(file) {
       ['session opens a plan-change issue', 'run', sessionPage('run', 'a', 1), { ...sessionPage('run', 'a', 1, 'success'), ...planChangeIssue }],
       ['session halts the sprint', 'run', sessionPage('run', 'a', 1), { ...sessionPage('run', 'a', 1, 'failure'), ...dashboardFive('sprint-halt') }],
       ['replan session opens its pull request', 'replan', { ...sessionPage('replan', '-', 2), ...planChangeIssue }, { ...sessionPage('replan', '-', 2, 'success'), ...planChangeIssue, ...openPull(REPLAN) }],
-      ['replan pull request merges', 'replan', { ...sessionPage('replan', '-', 2, 'success'), ...planChangeIssue, ...openPull(REPLAN) }, { ...sessionPage('replan', '-', 2, 'success'), ...planChangeIssue, ...mergedPull(REPLAN) }],
-      ['replan pull request merges and its plan-change issue closes', 'run', { ...sessionPage('replan', '-', 2, 'success'), ...planChangeIssue, ...openPull(REPLAN) }, { ...sessionPage('replan', '-', 2, 'success'), ...mergedPull(REPLAN) }],
+      ['replan pull request merges', 'replan', { ...sessionPage('replan', '-', 2, 'success'), ...planChangeIssue, ...openPull(REPLAN) }, { ...sessionPage('replan', '-', 2, 'success'), ...planChangeIssue, ...mergedPull(REPLAN) }, 'plan-pull'],
+      ['replan pull request merges and its plan-change issue closes', 'run', { ...sessionPage('replan', '-', 2, 'success'), ...planChangeIssue, ...openPull(REPLAN) }, { ...sessionPage('replan', '-', 2, 'success'), ...mergedPull(REPLAN) }, 'plan-pull'],
     ];
     const alwaysHeld = {
       'issues?labels=sprint-complete': BOTH.map((slug) => ({ title: `Sprint: ${slug}`, closed_at: null })),
       ...dashboardFive(),
       'commits/': { check_runs: [] },
     };
-    for (const [name, mode, before, after] of MOVE_CASES) {
+    for (const [name, mode, before, after, mainAfter = 'moving'] of MOVE_CASES) {
       const wrong = [];
       // A move before a read it does not change gives the same pass as a move
       // before the next read, so only the reads it changes are tried.
@@ -1902,7 +1897,9 @@ function workflowInputs(file) {
       for (const moveAt of moves) {
         const moveGh = fakeGitHub();
         let read = 0;
+        git('branch', '-f', 'main', 'moving');
         moveGh.get = async (p) => {
+          if (read === moveAt) git('branch', '-f', 'main', mainAfter);
           const pages = { ...alwaysHeld, ...(read >= moveAt ? after : before) };
           const key = Object.keys({ ...pages, ...after }).find((k) => p.startsWith(k));
           if (moveAt === Infinity && before[key] !== after[key]) moves.push(read);
@@ -1912,6 +1909,9 @@ function workflowInputs(file) {
         const code = await pass(moveGh, 'sprints');
         const expected = ([m, p, b]) => m === 'GET' || /^issues\/4(\/labels)?$/.test(p) || (p.includes('/dispatches') && b.inputs.mode !== mode);
         const wrote = moveGh.calls.filter((call) => !expected(call));
+        // With no move, the pass writes the sprint dashboard. Without this test,
+        // a pass that never acts would meet every row.
+        if (moveAt === Infinity && !moveGh.calls.some(([m, p]) => m === 'PATCH' && p === 'issues/4')) wrong.push('no move: no dashboard write');
         if (wrote.length || code) wrong.push(`before read ${moveAt + 1}: ${wrote.map(([, p]) => p)} exit ${code}`);
       }
       expectEqual(`${name} during a pass: no second session, no write to a pull request`, [moves.length > 1, wrong], [true, []]);

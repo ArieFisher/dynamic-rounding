@@ -86,6 +86,7 @@ function buildSheetsLibrary() {
 // name, so the build holds no list to edit when a source renames one: the
 // plugin's own import statements name what it reads, and the load fails on a
 // name the sources lack.
+// Documents point to this comment.
 function buildPluginLibrary() {
   const sources = [...LIBRARY_FILES, SETTINGS_CONTRACT];
   const library = sources.map(section).join('\n');

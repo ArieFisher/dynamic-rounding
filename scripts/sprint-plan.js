@@ -70,9 +70,8 @@
  *     at BASE, checks that the task file at BASE carries the plan_version
  *     the branch name holds. When NAME is a replan's branch of one, checks
  *     that the name and the sprint.md at HEAD both hold the plan_version one
- *     above the sprint.md at BASE. --range passes a branch that leaves the
- *     sprint folder alone, and the sprint controller reads a merged replan's
- *     name as proof that the plan_version rose.
+ *     above the sprint.md at BASE, because --range passes a branch that leaves
+ *     the sprint folder alone.
  * Exits 0 when the check passes or has nothing to check, 1 when it fails,
  * and 2 when it cannot run.
  * Node standard library only.
@@ -374,10 +373,9 @@ const retroBranch = (slug) => `docs/${slug}-sprint-log`;
 const isRetroBranch = (name) => new RegExp(`^${retroBranch('.+')}$`).test(name);
 
 // A sprint folder merged before the kebab-case check can hold any character.
-function readReplanBranch(name, slug) {
+function isReplanBranch(name, slug) {
   const literal = slug.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const match = new RegExp(`^${PLAN_PREFIX}/${literal}-v([1-9][0-9]*)$`).exec(name);
-  return match ? Number(match[1]) : null;
+  return new RegExp(`^${PLAN_PREFIX}/${literal}-v[1-9][0-9]*$`).test(name);
 }
 
 // The regular expression takes the last `-v<digits>`, so an id that itself
@@ -440,22 +438,17 @@ function prefixesAt(rev) {
   return branchPrefixes(git(['show', `${rev}:AGENTS.md`]));
 }
 
-function checkReplan(name, slug, named, basePlan, headPlan) {
-  const expected = basePlan.planVersion + 1;
-  if (named === expected && headPlan.planVersion === expected) return 0;
-  console.error(`${name}: a replan raises plan_version to ${expected}, but the branch name holds ${named} and ${ROOT}${slug}/${SPRINT_FILE} holds ${headPlan.planVersion ?? 'none'}`);
-  return 1;
-}
-
 function checkBranch(name, base, head) {
   const prefixes = prefixesAt(base);
   for (const { slug, files } of readSprintFolders(base)) {
-    const basePlan = parseSprint(files, prefixes);
-    const replanVersion = readReplanBranch(name, slug);
-    if (replanVersion !== null) {
-      return checkReplan(name, slug, replanVersion, basePlan, parseSprint(readFolder(head, slug) || new Map(), prefixes));
+    const { planVersion, tasks } = parseSprint(files, prefixes);
+    if (isReplanBranch(name, slug)) {
+      const expected = planVersion + 1;
+      const raised = parseSprint(readFolder(head, slug) || new Map(), prefixes).planVersion;
+      if (name === replanBranch(slug, expected) && raised === expected) return 0;
+      console.error(`${name}: a replan raises plan_version to ${expected}, on the branch ${replanBranch(slug, expected)}; ${ROOT}${slug}/${SPRINT_FILE} holds ${raised ?? 'none'}`);
+      return 1;
     }
-    const { tasks } = basePlan;
     const branch = readTaskBranch(name, slug, new Set(tasks.map((t) => t.id)));
     if (!branch) continue;
     const task = tasks.find((t) => t.id === branch.id);
@@ -499,7 +492,7 @@ function main(argv) {
 // which requires this file.
 module.exports = {
   ROOT, ID, CannotRun, git, parseSprint, checkSprint, dependencyGraph, branchPrefixes, prefixesAt,
-  readFolder, readSprintFolders, taskBranch, replanBranch, retroBranch, isRetroBranch, readReplanBranch, readTaskBranch, holdsLog,
+  readFolder, readSprintFolders, taskBranch, replanBranch, retroBranch, isRetroBranch, isReplanBranch, readTaskBranch, holdsLog,
 };
 
 if (require.main === module) {
