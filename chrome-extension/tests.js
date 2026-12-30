@@ -98,19 +98,27 @@ function mapToPieces(stack, startLines) {
 
 // scripts/planted-bugs.js sets TEST_RECORD_PATH. With it set, the runner
 // writes one entry per assertion to that file at process exit, so an
-// assertion that runs after a timer is in the record.
+// assertion that runs after a timer is in the record. A run that would pass
+// fails when the record and the report count different numbers of assertions.
+// CI sets the path too, so its one run of the suite also tests the record.
 function assertionRecorder(recordPath, startLines) {
   if (!recordPath) return () => {};
   const repositoryRoot = path.join(__dirname, '..');
   const entries = [];
-  process.on('exit', () => fs.writeFileSync(recordPath, JSON.stringify(entries)));
-  return (name, passed) => {
+  process.on('exit', (exitCode) => {
+    fs.writeFileSync(recordPath, JSON.stringify(entries));
+    if (exitCode === 0 && entries.length !== record.reportedAssertions) {
+      exitWithError(`the record holds ${entries.length} assertions, the report ${record.reportedAssertions}`);
+    }
+  });
+  const record = (name, passed) => {
     // The first frame of the joined suite is eq itself; the second is its call site.
     const callSite = [...new Error().stack.matchAll(JOINED_FRAME)][1];
     const { piece, line } = pieceAt(Number(callSite[1]), startLines);
     const piecePath = path.relative(repositoryRoot, path.join(PIECES_DIR, piece)).split(path.sep).join('/');
     entries.push({ piece: piecePath, line, name, passed });
   };
+  return record;
 }
 
 checkPieces();
