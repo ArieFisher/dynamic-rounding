@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.6.43] - 2026-12-30
+
 ### Fixed
 
 - **A number of three or more space-separated groups right after an underscore, "@", a dot, or a comma stays as written**, as one right after a letter already did, instead of rounding each group on its own.
