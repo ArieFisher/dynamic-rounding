@@ -45,7 +45,7 @@ const DR_READER = (() => {
   // Words for money in letters outside A to Z. Each one right before a number
   // marks a price ("Kč12,345"), so the number is no part of a name. They are not
   // in CURRENCIES, so no currency switch or currency padding reads them.
-  // Each counts in lower case, in upper case, and with a capital first letter.
+  // Each counts in any case.
   const CURRENCY_WORDS = [
     'Kč', 'zł', 'руб', 'грн', 'лв', 'лей', 'ден', 'дин', 'сом', 'ብር', 'रु', 'रू', 'රු', 'ரூ', 'บาท',
     '元', '円', '圆', '圓', '원', '人民币', '人民幣', '美元', '欧元', '日元', '港元',

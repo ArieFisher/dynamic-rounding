@@ -78,7 +78,7 @@ const DR_REDACTION = (() => {
   // part of the letter for the pattern that finds a number inside text, so
   // every such mark becomes the same one: as "#", it would let digits after it
   // round.
-  const LETTER_MARK_OR_CHAR_REGEX = new RegExp('(?<=' + DR_NUMBERS_IN_TEXT.LETTER_PATTERN + '\\p{M}*)(\\p{M})|.', 'gsu');
+  const LETTER_MARK_OR_CHAR_REGEX = new RegExp('(?<=' + DR_NUMBERS_IN_TEXT.LETTER_PATTERN + ')(\\p{M})|.', 'gsu');
   const REDACTED_LETTER_MARK = '\u0301';
   // An estimate: a range's number carries a space, a currency sign or currency
   // code, and a bracket before its range word, and seldom a mark more. Past the
