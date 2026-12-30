@@ -1,0 +1,124 @@
+---
+plan_version: 1
+---
+
+# Sprint: wrong and half-restored numbers
+
+## Intent
+
+On 2026-12-30 the repository holds 44 open issues. This sprint fixes 7 of them: the ones where a user reads a wrong number, or a table that is half simplified or half restored, with no sign of it.
+
+Once this sprint ends:
+
+1. "order_1 234 567" stays as written on every platform. Today it becomes "order_1 250 550".
+2. With the currency switch off, "$(12)-18" keeps both ends.
+3. A CSV number in quotes rounds whole when a space comes after the closing quote.
+4. A backtick inside a link's target no longer makes the plugin round a number inside code, or leave a whole reply as written.
+5. A table that is off shows no rounded number, even when the page reset a cell's class.
+6. When a stacked table ends, every part of it stays on or turns off together.
+7. A cell merged down more than 1,000 rows holds its column to its last row.
+
+## The issues
+
+| Issue | Task |
+| --- | --- |
+| [#1310](https://github.com/ArieFisher/dynamic-rounding/issues/1310) space-grouped number after a mark, [#1368](https://github.com/ArieFisher/dynamic-rounding/issues/1368) hyphen range after a bracketed amount | `numbers-in-text` |
+| [#1307](https://github.com/ArieFisher/dynamic-rounding/issues/1307) space after a quoted CSV number | `csv-space-after-quote` |
+| [#1375](https://github.com/ArieFisher/dynamic-rounding/issues/1375) backtick inside a link's target | `backtick-in-link-target` |
+| [#1315](https://github.com/ArieFisher/dynamic-rounding/issues/1315) reset class, [#1231](https://github.com/ArieFisher/dynamic-rounding/issues/1231) stacked table that ends | `restore-and-stack-end` |
+| [#1246](https://github.com/ArieFisher/dynamic-rounding/issues/1246) cell merged down more than 1,000 rows | `tall-merged-cell` |
+
+Every other open issue stays open. The product defects among them leave the original number in place, raise a visible error, or need rarer input. The six rated medium each change a protected path, so a person makes them.
+
+## Decisions
+
+Each decision is recommended. Merging this plan approves them all. The first five differ from what an issue asks for, or name a cost it does not. Each came from trying a prototype on inputs the issues do not list.
+
+- **[#1310](https://github.com/ArieFisher/dynamic-rounding/issues/1310) also covers a dot and a comma before the number.** "v.1 234 567" becomes "v.1 250 550" today, for the same reason.
+- **[#1310](https://github.com/ArieFisher/dynamic-rounding/issues/1310): a number of two groups still rounds its second group.** "order_12 345" still becomes "order_12 350". The issue asks for every later group to stay. After a letter, two groups already read as a label and a number, as in "Q3 234 units", and one rule should cover both.
+- **[#1368](https://github.com/ArieFisher/dynamic-rounding/issues/1368): a hyphen right after a bracketed currency label joins it to the number.** With the currency switch off, "Total (USD)-18.5" stays as written. An en dash there already does so. With the switch on, a number that shares a currency sign this way also takes currency padding: "$(1.24)-1.86" at an offset of -1 becomes "$(1.20)-1.90", not "$(1.20)-1.9".
+- **[#1315](https://github.com/ArieFisher/dynamic-rounding/issues/1315): every restore finds cells by their stored originals, not by the marker class.** The issue recommends the narrower choice, a shape change alone. On `main`, a page that resets a cell's class and changes nothing else also leaves the rounded number after the table turns off. The cost: a press that turns off a table of 9,900 cells took 124 ms, against 115 ms on `main`.
+- **[#1231](https://github.com/ArieFisher/dynamic-rounding/issues/1231): each inner table below the top one starts with the First row switch on.** The issue asks for the stacked table's settings unchanged. The first row of each inner table would then return to its original number, because each inner table leaves out its own first row. The sidebar shows the First row switch on for those tables.
+- **[#1231](https://github.com/ArieFisher/dynamic-rounding/issues/1231): a press or a sidebar apply that ends a stacked table sets one on/off value for every part.** Without this rule, a press meant to turn the table off would leave its inner tables on. An apply's other values reach the active table alone.
+- **[#1307](https://github.com/ArieFisher/dynamic-rounding/issues/1307): spaces alone, and CSV alone,** as before an opening quote. A tab or a word after the closing quote still makes the quotes plain characters. The TSV difference is forced: the step that keeps TSV columns aligned counts from the start of a field's text.
+- **[#1375](https://github.com/ArieFisher/dynamic-rounding/issues/1375) and [#1246](https://github.com/ArieFisher/dynamic-rounding/issues/1246):** the recommended option of each issue stands.
+
+## Design
+
+### Numbers in text
+
+One pattern already matches a number of three or more groups right after a letter and rounds none of it. That pattern takes the underscore, "@", dot, and comma beside the letter.
+
+The percent sign test adds a number's own leading hyphen to the text before it, when no whitespace stands before the hyphen. The step moves to the function that both sign tests read. "$5 -18" still holds the 5 alone.
+
+### Backticks
+
+The plugin pairs the backticks of a whole cell first and finds the links second. The two readings disagree after a link whose target holds a backtick. The fix pairs a run of backticks when the walk over the cell reaches it. The starts of the runs, listed by length, keep the walk linear.
+
+Under CommonMark 0.31.2, a link whose closing bracket comes before the backtick binds first, so its target keeps the backtick. In scope: inline links and images. Out of scope: any change to how the plugin finds a target, a reference link, or a code span that opens before a link.
+
+### Restore
+
+The restore looks up each element of the table in the registry entry and restores each one with a record. The shape check then needs no second walk to drop records.
+
+### A stacked table that ends
+
+The shape check returns the inner tables it registered, beside the outer table. Each handler that acts on a press or an apply writes the on/off value to all of them. An inner table that opens the stack keeps the First row switch as it was, because its first row was the stack's first row. The code that finds that inner table belongs with table detection: an existing assertion fails when the controller names a grid or table role selector.
+
+Each inner table's write sends one settings notice, and an open sidebar redraws once for each. The count of inner tables bounds the redraws.
+
+### Side by side, with no chain
+
+No task needs another task's code, and no two tasks change the same source file. `numbers-in-text` and `csv-space-after-quote` each rebuild the plugin library, in different parts. A conflict session covers a collision there, in the vocabulary, or in `docs/code-reasons.md`.
+
+[#1310](https://github.com/ArieFisher/dynamic-rounding/issues/1310) and [#1368](https://github.com/ArieFisher/dynamic-rounding/issues/1368) share a source file, and [#1315](https://github.com/ArieFisher/dynamic-rounding/issues/1315) and [#1231](https://github.com/ArieFisher/dynamic-rounding/issues/1231) share a function, so each pair is one task.
+
+No task file holds an agent, so the sprint controller assigns one to each task.
+
+## Acceptance tests for every task
+
+Each task file points here. The items are those under "Acceptance tests for every task" in `docs/sprint-plans/1305-silent-wrong-numbers/sprint.md`.
+
+Sections 6, 20, 50, and 57 of the manual test page pass the test page check on `main`. Section 22, on merged cells, fails it, so no task here changes that section.
+
+## Simplicity
+
+Measured on a prototype of all 7 fixes on `main` at d85a818, run through the suites and headless Chromium, and then discarded.
+
+1. **Altitude.** Each fix sits in the rule that causes the defect. The restore changes at its one path, so it covers a class reset with a shape change and without one.
+2. **Size.** The product sources shrink by 6 lines, 54 added and 60 removed, before new comments, tests, and generated files:
+   - `numbers-in-text`: 5 lines fewer.
+   - `csv-space-after-quote`: 5 lines more, for one helper that reads the spaces on either side of the quotes.
+   - `backtick-in-link-target`: 13 lines fewer.
+   - `restore-and-stack-end`: 7 lines more, for the inner tables' settings.
+   - `tall-merged-cell`: no change.
+3. **Reuse and duplicates.** `numbers-in-text` reuses the pattern for a number after a letter, and merges the hyphen step of the two sign tests. `csv-space-after-quote` reads both runs of spaces through one helper.
+4. **Removals.** The walk that drops records after a shape change comes out, and so does the plugin's first reading of a cell's backticks.
+5. **Orphans.** The prototype leaves none. Each task checks again.
+6. **Efficiency and bounds.** Times are from one run each on one machine.
+   - The restore walks every element of the table, with one lookup each. The pass that simplifies the table already reads every cell.
+   - A cell of 65,000 characters with 5,000 links and 10,000 code spans took 141 ms, against 205 ms on `main`.
+   - A CSV text with two runs of 50,000 spaces after a closing quote took 4 ms.
+   - A run of 20,000 space-separated groups after an underscore took under 1 ms.
+   - The row limit of 65,534 is the HTML limit. The count of rows a merged cell holds is one number for each column, so a larger limit adds no work.
+7. **Vocabulary.** The tasks touch "currency padding", "field", "grid column", "inner table", "marker class", "markup range", "merged cell", "originals", "restore", "shape change", "stacked table", and "table settings". None needs a new row.
+8. **Current behavior.** Each defect reproduces on `main` at d85a818:
+   - [#1310](https://github.com/ArieFisher/dynamic-rounding/issues/1310): "order_1 234 567" and "@1 234 567" lose their later groups in the Sheets library, the plugin, and the extension. The issue's third case, "DT1 234 567", already stays as written.
+   - [#1368](https://github.com/ArieFisher/dynamic-rounding/issues/1368): the test holds 12 and not 18 in "$(12)-18" and "($12)-18".
+   - [#1307](https://github.com/ArieFisher/dynamic-rounding/issues/1307): `B,"5,236,111" ,6` becomes `B,"5,250,100" ,6` in the plugin. On a page, `"7,654,321" ` becomes `"7,650,325" `.
+   - [#1375](https://github.com/ArieFisher/dynamic-rounding/issues/1375): the first cell in the issue rounds the number in its code span, and the second makes the adapter throw.
+   - [#1315](https://github.com/ArieFisher/dynamic-rounding/issues/1315): in headless Chromium, 98,765 shows as 100,000 in a table that is off, on a native table and on a grid.
+   - [#1231](https://github.com/ArieFisher/dynamic-rounding/issues/1231): in headless Chromium, a "Total" row leaves the outer table on and the inner tables off.
+   - [#1246](https://github.com/ArieFisher/dynamic-rounding/issues/1246): in headless Chromium, with a first cell merged down 1,200 rows, the second column rounds in row 1,000 and not in rows 1,001 to 1,200.
+   - With the prototype, all 7 give the result under "Intent". The Sheets, doc example, and plugin suites pass. Three assertions of the extension suite fail. Two use a test stand-in for a grid that answers a query for the marker class alone. The third is the role selector assertion under "A stacked table that ends". The prototype also taught two other stand-ins to answer a query for every element.
+
+## Dependency graph
+
+```mermaid
+flowchart TD
+  t_backtick_in_link_target["backtick-in-link-target"]
+  t_csv_space_after_quote["csv-space-after-quote"]
+  t_numbers_in_text["numbers-in-text"]
+  t_restore_and_stack_end["restore-and-stack-end"]
+  t_tall_merged_cell["tall-merged-cell"]
+```
