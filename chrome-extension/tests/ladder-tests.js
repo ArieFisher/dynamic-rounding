@@ -804,9 +804,8 @@ const bracketOpts = Object.assign({}, DR_DEFAULTS, {
     [longRangeResult[0].endsWith('to' + spaces + '20 pts'), Date.now() - started < 1000], [true, true]);
 })();
 
-(function percentSign_holdsRangeEnds() {
-  const percentOff = { simplifyMixedPercent: false };
-  const cases = [
+(function signs_holdRangeEnds() {
+  const percentCases = [
     ['12%–18', ['12', '18']],
     ['12% to 18', ['12', '18']],
     ['12%-18', ['12', '18']],
@@ -820,14 +819,7 @@ const bracketOpts = Object.assign({}, DR_DEFAULTS, {
     ['12%/18', ['12']],
     ['12%–18 – 24', ['12', '18']],
   ];
-  for (const [text, expectedHeld] of cases) {
-    eq(`percent range: "${text}" with the percent switch off holds ${expectedHeld.map((n) => `"${n}"`).join(', ')}`,
-      heldNumbers(text, percentOff), expectedHeld);
-  }
-})();
-
-(function currencySign_holdsHyphenRangeEnds() {
-  const cases = [
+  const currencyCases = [
     ['$(12)-18', ['12', '18']],
     ['($12)-18', ['12', '18']],
     ['€(12)-18', ['12', '18']],
@@ -837,9 +829,14 @@ const bracketOpts = Object.assign({}, DR_DEFAULTS, {
     ['$(12) -18', ['12']],
     ['$(1,234)-5,678 and 9,876', ['1,234', '5,678']],
   ];
-  for (const [text, expectedHeld] of cases) {
-    eq(`currency range: "${text}" with the currency switch off holds ${expectedHeld.map((n) => `"${n}"`).join(', ')}`,
-      heldNumbers(text, LADDER_OPTS_CURRENCY_OFF), expectedHeld);
+  for (const [name, settings, cases] of [
+    ['percent', Object.assign({}, LADDER_OPTS, { simplifyMixedPercent: false }), percentCases],
+    ['currency', LADDER_OPTS_CURRENCY_OFF, currencyCases],
+  ]) {
+    for (const [text, expectedHeld] of cases) {
+      eq(`${name} range: "${text}" with the ${name} switch off holds ${expectedHeld.map((n) => `"${n}"`).join(', ')}`,
+        heldNumbers(text, settings), expectedHeld);
+    }
   }
 })();
 

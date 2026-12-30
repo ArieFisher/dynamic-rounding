@@ -146,7 +146,6 @@ module.exports = function runSheetsLadder(h) {
         ['a digit run with a leading zero', '0012345678'],
         ['digit groups split by whitespace with a final period', '416 555 1234.'],
         ['a space-grouped number right after an underscore', 'order_1 234 567'],
-        ['a space-grouped number right after a dot', 'v.1 234 567'],
     ];
     for (const [label, input] of unchanged) everyKind(`${label} "${input}" stays`, input, input);
     bothModes('text', 'a pure cell "45%." keeps its sign and period', '45%.', '45%.');

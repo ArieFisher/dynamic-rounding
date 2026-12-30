@@ -75,7 +75,7 @@
 
 // --- A space-grouped number of three or more groups right after a joining character stays as written ---
 
-(function joinedRuns_stayAsWritten() {
+(function spacedNumberAfterAJoiningCharacter_staysAsWritten() {
   const cases = [
     ['order_1 234 567', 'order_1 234 567'],
     ['@1 234 567', '@1 234 567'],
@@ -92,7 +92,7 @@
     ['Kč1 234 567', 'Kč1,000,000'],
   ];
   for (const [text, expected] of cases) {
-    eq(`joined run: ${JSON.stringify(text)} becomes ${JSON.stringify(expected)}`, simplifyColumn([text], {}), [expected]);
+    eq(`space-grouped number after a joining character: ${JSON.stringify(text)} becomes ${JSON.stringify(expected)}`, simplifyColumn([text], {}), [expected]);
   }
 })();
 
@@ -1576,22 +1576,18 @@ for (const [input, granularity, expected, covers] of ISO_DATE_TIME_CASES) {
   eq('numbers in text: a text with 20,000 combining marks scans in under a second', Date.now() - started < 1000, true);
 })();
 
-// --- A cell of 100,000 digits and then an underscore holds no number, and the scan ends within 100 ms ---
+// --- A long run beside an underscore holds no number, and the scan ends within 100 ms ---
 
-(function extractNumbersInText_longDigitRunBeforeAnUnderscore() {
-  const text = '1'.repeat(100000) + '_';
-  const started = Date.now();
-  eq('extractNumbersInText: 100,000 digits and then an underscore hold no number', extractNumbersInText(text), []);
-  eq('extractNumbersInText: 100,000 digits and then an underscore scan within 100 ms', Date.now() - started <= 100, true);
-})();
-
-// --- "x_1" and then 20,000 groups of " 234" hold no number, and the scan ends within 100 ms ---
-
-(function extractNumbersInText_longJoinedRun() {
-  const text = 'x_1' + ' 234'.repeat(20000);
-  const started = Date.now();
-  eq('extractNumbersInText: "x_1" and 20,000 groups of " 234" hold no number', extractNumbersInText(text), []);
-  eq('extractNumbersInText: "x_1" and 20,000 groups of " 234" scan within 100 ms', Date.now() - started <= 100, true);
+(function extractNumbersInText_longRunBesideAnUnderscore() {
+  const cases = [
+    ['100,000 digits and then an underscore', '1'.repeat(100000) + '_'],
+    ['"x_1" and then 20,000 groups of " 234"', 'x_1' + ' 234'.repeat(20000)],
+  ];
+  for (const [name, text] of cases) {
+    const started = Date.now();
+    eq(`extractNumbersInText: ${name} hold no number`, extractNumbersInText(text), []);
+    eq(`extractNumbersInText: ${name} scan within 100 ms`, Date.now() - started <= 100, true);
+  }
 })();
 
 // --- In a cell of many numbers, a leading-zero run that stands alone is an identifier, and one that is a group of a longer number is not ---

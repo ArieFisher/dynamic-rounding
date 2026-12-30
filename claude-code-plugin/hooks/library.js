@@ -484,10 +484,9 @@ const DR_NUMBERS_IN_TEXT = (() => {
   // word does not ("Kč12,345").
   const JOINING_CHARACTER_PATTERN = '(?:[_@.,]|' + LETTER_PATTERN + '(?<!' + CURRENCY_WORD_PATTERN + '))';
 
-  // A number inside text starts at a clean boundary: the character before it
-  // is no digit and no joining character. The mark that ends an emoji follows no
-  // letter, so digits right after an emoji still match. So do digits right after
-  // a currency word.
+  // A number inside text starts at a clean boundary: after no digit
+  // and no joining character. The mark that ends an emoji follows no letter, so
+  // digits right after an emoji still match.
   //
   // After "@", the digits belong to an at-name or an address ("@2020vision",
   // "name@123.example"). After a letter, they belong to an identifier
@@ -512,16 +511,16 @@ const DR_NUMBERS_IN_TEXT = (() => {
   // match "234" on its own in "1 234 567_east".
   //
   // A spaced run of three or more groups right after a joining character is one
-  // match, in the group joinedRun, and holds no number. Without that match, the
-  // scan would read each group after the first as its own number ("A1 234 567",
-  // "order_1 234 567"). Two groups stay out, because "Q3 234 units" holds a
-  // label and a number.
-  const JOINED_RUN_PATTERN = '(?<joinedRun>(?<=' + JOINING_CHARACTER_PATTERN + ')(?=(?:\\d+' +
+  // match, in the group afterJoiningCharacter, and holds no number. Without that
+  // match, the scan would read each group after the first as its own number
+  // ("A1 234 567", "order_1 234 567"). Two groups stay out, because
+  // "Q3 234 units" holds a label and a number.
+  const RUN_AFTER_JOINING_CHARACTER_PATTERN = '(?<afterJoiningCharacter>(?<=' + JOINING_CHARACTER_PATTERN + ')(?=(?:\\d+' +
     DR_READER.GROUP_SPACE_PATTERN + '){2}\\d)' + SPACED_DIGIT_RUN_PATTERN + ')';
   // The pattern tests for a digit first. A letter test at every character would
   // read a long run of combining marks again from each mark, in time that grows
   // with the square of the run's length.
-  const NUMBER_IN_TEXT_PATTERN = '(?=-?\\d)(?:' + JOINED_RUN_PATTERN +
+  const NUMBER_IN_TEXT_PATTERN = '(?=-?\\d)(?:' + RUN_AFTER_JOINING_CHARACTER_PATTERN +
     '|(?<!\\d|' + JOINING_CHARACTER_PATTERN + ')-?' + DIGIT_RUN_PATTERN + '_?)';
   const NUMBER_IN_TEXT_REGEX_GLOBAL = new RegExp(NUMBER_IN_TEXT_PATTERN, 'gu');
 
@@ -638,7 +637,7 @@ const DR_NUMBERS_IN_TEXT = (() => {
   function extractNumbersInText(text) {
     const matches = [];
     for (const m of text.matchAll(NUMBER_IN_TEXT_REGEX_GLOBAL)) {
-      if (m.groups.joinedRun) continue;
+      if (m.groups.afterJoiningCharacter) continue;
       const num = DR_READER.toNumber(m[0]);
       if (num !== null) {
         const isBracketed = bracketSignSpan(text, m.index, m[0]) !== null;
@@ -749,10 +748,10 @@ const DR_NUMBERS_IN_TEXT = (() => {
   // currency sign or currency code counts only as its own word, so a word the
   // limit cuts at its start drops: its tail would read as a currency sign or
   // currency code ("YEAR" cut to "R", "INDUSTRY" cut to "TRY").
-  // A hyphen right before a range's second number is part of that number's
-  // match, so it counts as the range join, and joins the text before the number,
-  // only when no whitespace stands before it: "12%-18" and "$(12)-18" share
-  // their sign, while "5% -18" and "$5 -18" read the hyphen as a minus sign.
+  // A hyphen right before a range's far end is part of that number's match. It
+  // counts as the range join, and this text then ends with it, only when no
+  // whitespace stands before it: "12%-18" shares its percent sign and "$(12)-18"
+  // its currency sign, while "5% -18" and "$5 -18" hold a minus sign.
   const textBefore = (text, match) => {
     const start = Math.max(0, match.index - SIGN_LOOKBACK_CHARS);
     const cut = text.slice(start, match.index);
