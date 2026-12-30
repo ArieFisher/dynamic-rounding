@@ -122,3 +122,87 @@ flowchart TD
   t_restore_and_stack_end["restore-and-stack-end"]
   t_tall_merged_cell["tall-merged-cell"]
 ```
+
+# Sprint Log
+
+## Sprint dashboard
+
+> [!TIP]
+> **Complete**
+>
+> - 5 of 5 tasks done
+> - 24m elapsed
+> - 5 tries · 1h 0m agent time
+
+```mermaid
+flowchart TD
+  t_backtick_in_link_target["backtick-in-link-target<br/>merged · #1393"]
+  t_csv_space_after_quote["csv-space-after-quote<br/>merged · #1398"]
+  t_numbers_in_text["numbers-in-text<br/>merged · #1395"]
+  t_restore_and_stack_end["restore-and-stack-end<br/>merged · #1399"]
+  t_tall_merged_cell["tall-merged-cell<br/>merged · #1397"]
+  classDef done fill:#dafbe1,stroke:#1a7f37,color:#1f2328
+  class t_backtick_in_link_target,t_csv_space_after_quote,t_numbers_in_text,t_restore_and_stack_end,t_tall_merged_cell done
+  classDef progress fill:#fff8c5,stroke:#9a6700,color:#1f2328
+  classDef ready fill:#ffffff,stroke:#0969da,stroke-width:4px,color:#1f2328
+  classDef failed fill:#ffebe9,stroke:#cf222e,color:#1f2328
+```
+
+### Tasks
+
+| Task | Result | Tries | Agent time | Ran on |
+| --- | --- | ---: | ---: | --- |
+| [backtick-in-link-target](https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/1390-wrong-and-half-restored-numbers/tasks/backtick-in-link-target.md) | merged · #1393 | 1 | 6m | Claude Code |
+| [csv-space-after-quote](https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/1390-wrong-and-half-restored-numbers/tasks/csv-space-after-quote.md) | merged · #1398 | 1 | 11m | opencode |
+| [numbers-in-text](https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/1390-wrong-and-half-restored-numbers/tasks/numbers-in-text.md) | merged · #1395 | 1 | 10m | Claude Code |
+| [restore-and-stack-end](https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/1390-wrong-and-half-restored-numbers/tasks/restore-and-stack-end.md) | merged · #1399 | 1 | 22m | opencode |
+| [tall-merged-cell](https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/1390-wrong-and-half-restored-numbers/tasks/tall-merged-cell.md) | merged · #1397 | 1 | 9m | Claude Code |
+| **Total** | 5 done | 5 | 1h 0m |  |
+
+Agent time: the total length of the sessions' workflow runs.
+
+Claude Code runs `opus` at medium effort for tasks; Claude Code runs `opus` at high effort for replans and the retrospective session; opencode runs `deepseek-ai/DeepSeek-V4.1-Flash-1214` at high effort for tasks.
+
+### Manual tests
+
+- [ ] On section 57 of `docs/test-pages/test-tables-1.html`, press the table pillbox, press "Reset the Returns cells' marker class", and press the table pillbox again: every cell shows every digit, with 98,765, 87,654, and 65,432 in the Returns column. (#1399)
+- [ ] On section 50, press the table pillbox on each outer table and press its "Add a total row" button: every inner table that holds numbers gets its own table pillbox showing on, and every series row and film row keeps the listed simplified values, each series' first row below the header included. (#1399)
+- [ ] On section 57, take the Returns column out and put it back, reset its marker class, and turn the table off: every cell shows every digit. (#1399)
+- [ ] Section 20 of the manual test page: the AMZN row keeps the spaces after its quoted price and market value, and its values show as the section comment lists. (#1398)
+
+## Session lines
+
+- [run backtick-in-link-target v1](https://github.com/ArieFisher/dynamic-rounding/actions/runs/52858294766), published: Sprint session in run mode: 21 turns, 4m, on `claude-opus-5-6` at medium effort.
+- [run csv-space-after-quote v1](https://github.com/ArieFisher/dynamic-rounding/actions/runs/52858296859), published: Sprint session in run mode: 99 turns, 10m, on `deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1214` at high effort.
+- [run numbers-in-text v1](https://github.com/ArieFisher/dynamic-rounding/actions/runs/52858299128), published: Sprint session in run mode: 55 turns, 8m, on `claude-opus-5-6` at medium effort.
+- [run restore-and-stack-end v1](https://github.com/ArieFisher/dynamic-rounding/actions/runs/52858301792), published: Sprint session in run mode: 123 turns, 20m, on `deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1214` at high effort.
+- [run tall-merged-cell v1](https://github.com/ArieFisher/dynamic-rounding/actions/runs/52858410079), published: Sprint session in run mode: 47 turns, 8m, on `claude-opus-5-6` at medium effort.
+
+## Sprint skill retro
+
+Read from the sprint dashboard, the run records, each session's output folder, and the commits on `main`. Every task merged on its first try, with no retry, conflict session, replan, or halt, so no change would have saved a try or a halt. The first change below would have shortened this sprint. The others protect later sprints, or save work the records do not measure.
+
+The 1 hour of agent time split into 53 minutes inside the sessions and 8 minutes of workflow steps around them (sums from the run records and session statistics). The sessions reported a cost of $11.30 in total.
+
+1. **Plan for the longest task when a sprint runs side by side.** One task set the length of the whole sprint.
+   - **The wait:** The other four tasks had merged by 23:17:43 UTC. `restore-and-stack-end` ended its session at 23:25:15 and merged at 23:26:49, 9 minutes after them.
+   - **Its size:** The plan joined two issues in this task, because they share a function. It added 350 lines, twice as many as the next largest task, and took 123 turns.
+   - **Its agent:** The task file holds no agent, so the alternation by task id gave the longest task to opencode. The two opencode sessions took 10 and 20 minutes and cost $0.11 and $0.27. The three Claude Code sessions took 4 to 8 minutes and cost $2.21 to $4.86, on other tasks.
+   - **Estimate:** Two tasks in its place, or Claude Code on it, would have ended the sprint at most 6 to 8 minutes sooner. Two tasks could also have conflicted in the shared function.
+   - **Related:** [#1239](https://github.com/ArieFisher/dynamic-rounding/issues/1239) asks the planner to raise the choice of agent for a sprint of one chain. This sprint had no chain, so that rule would not have applied.
+
+2. **Chain two tasks only where they are expected to edit the same lines.** The sprint-plan skill chains every two tasks that edit the same files, and exempts refactor passes alone. This plan ran five fixes side by side instead, and no conflict followed.
+   - **The shared files:** Four tasks changed the vocabulary. Three changed the manual test page, three the plugin suite, and three the extension suite's helpers. Two changed both generated libraries.
+   - **A shared source:** `tall-merged-cell` and `restore-and-stack-end` both changed the table adapters, although the plan states that no two tasks change the same source file. The edits were in different functions.
+   - **The cost of the rule as written:** These files link all five tasks, so the rule asks for one chain. The five runs add up to 1 hour, against the 24 minutes the sprint took.
+   - **Earlier evidence:** The log of sprint 1305-silent-wrong-numbers made the same proposal, from six fixes that merged with no conflict in a replay. The skill's rule has not changed since.
+
+3. **Keep a plan's prototype for the sessions that repeat its work.** [#1353](https://github.com/ArieFisher/dynamic-rounding/issues/1353) holds this change, and this sprint adds a case. The planner built all 7 fixes, ran the suites and headless Chromium on them, and discarded the result. Five sessions then wrote the same fixes again. #1353 covers a mechanical change across several tasks, and these fixes were not mechanical. The records do not show how much of the 53 minutes the prototype would have saved.
+
+4. **State again when a pull request lists a manual test.** The sprint-session skill has a session list a manual test only where the contributor guide's section on the manual test page calls for one. [#1182](https://github.com/ArieFisher/dynamic-rounding/pull/1182) removed that condition from the section, so the skill points to a rule that no longer exists.
+   - **The result:** The two opencode sessions left a person four manual tests, on sections 20, 50, and 57. The three Claude Code sessions listed none.
+   - **What the test page check leaves out:** It passed on all three sections. It does not press a section's own buttons, and it ignores the spaces around a field, so it covers these four tests in part.
+   - **What a session can do:** `tall-merged-cell` checked its own table in headless Chromium. A session can press a section's buttons the same way.
+   - **The saving:** A person's time, and no agent time.
+
+The queue of finished pull requests in [#1381](https://github.com/ArieFisher/dynamic-rounding/issues/1381) did not set the length of this sprint. The three pull requests in it merged 1 to 3 minutes after their sessions ended, while `restore-and-stack-end` still ran.
