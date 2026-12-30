@@ -71,31 +71,17 @@ const DR_DELIMITED = (() => {
   function readField(text, start, delimiter) {
     const open = skipSpaces(text, start, delimiter);
     if (text[open] === '"') {
-      const close = closingQuote(text, open, delimiter);
-      if (close !== -1) {
-        return {
-          field: { start: open + 1, end: close, isQuoted: true },
-          next: skipSpaces(text, close + 1, delimiter),
-        };
+      for (let i = open + 1; i < text.length; i++) {
+        if (text[i] !== '"') continue;
+        if (text[i + 1] === '"') { i++; continue; }
+        const next = skipSpaces(text, i + 1, delimiter);
+        if (!isFieldEnd(text, next, delimiter)) break;
+        return { field: { start: open + 1, end: i, isQuoted: true }, next };
       }
     }
     let end = start;
     while (!isFieldEnd(text, end, delimiter)) end++;
     return { field: { start, end, isQuoted: false }, next: end };
-  }
-
-  // The first quote after `open` that is not part of a doubled quote closes the
-  // field, when the field ends there. Otherwise -1: the opening quote is a plain
-  // character.
-  function closingQuote(text, open, delimiter) {
-    for (let i = open + 1; i < text.length; i++) {
-      if (text[i] !== '"') continue;
-      if (text[i + 1] !== '"') {
-        return isFieldEnd(text, skipSpaces(text, i + 1, delimiter), delimiter) ? i : -1;
-      }
-      i++;
-    }
-    return -1;
   }
 
   function isFieldEnd(text, position, delimiter) {
