@@ -1806,7 +1806,7 @@
       <summary>Tester's notes</summary>
       <p class="expect">Expect: table pillbox at load. Each quantity inside the text
         rounds, both ends of a range included, and the words and markup around it
-        stay as written. The serial number, the quoted span, the era years
+        stay as written. The serial number, the part number "Ä12345", the quoted span, the era years
         ("2898 AD", "AD 79", "500 BC"), and "2024_01" stay as written. A cell that
         shows "2,000_01" is a failure.</p>
     </details>
@@ -1825,6 +1825,8 @@
       ₹615.71–623.33 crore -> ₹600–600 crore
       Digits right after a letter belong to an identifier:
       Serial XR47182913MKB07 -> Serial XR47182913MKB07
+      The letter can be of any alphabet, and 6,789 rounds:
+      Part Ä12345 costs 6,789 -> Part Ä12345 costs 7,000
       The quoted span is masked, and 3,500 rounds to itself:
       SKU "8421" ships in 3,500 boxes -> SKU "8421" ships in 3,500 boxes
       A year with an era marker is a masked range:
@@ -1872,6 +1874,10 @@
         <tr>
           <th scope="row">Identifier, held</th>
           <td>Serial XR47182913MKB07</td>
+        </tr>
+        <tr>
+          <th scope="row">Accented letter, held</th>
+          <td>Part Ä12345 costs 6,789</td>
         </tr>
         <tr>
           <th scope="row">Quoted span masked</th>

@@ -24,6 +24,8 @@
     ['x² ½ ①', 'a² ½ ①'],
     ['12' + String.fromCodePoint(0xE0049, 0xE0047) + '34', '12##34'],
     ['a\u200Bb \uE000', 'a#a #'],
+    ['की12345', 'aa12345'],
+    ['की 12345', 'a# 12345'],
     ['⠊⠛⠝⠕⠗⠑ 🆗', '###### A'],
     ['Signed March 4, 1999', 'Aaaaaa March 4, 1999'],
     ['Sept. 3 and sept 4', 'Sept. 3 aaa sept 4'],

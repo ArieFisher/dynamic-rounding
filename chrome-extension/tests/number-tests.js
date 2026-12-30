@@ -47,9 +47,16 @@
     ['zero-padded code "MKB07" yields no numbers', 'MKB07'],
     ['label "Q3" yields no numbers', 'Q3'],
     ['"abc1,200" yields no numbers', 'abc1,200'],
+    ['accented letter "Ä12345" yields no numbers', 'Ä12345'],
+    ['accent as its own character "É12345" yields no numbers', 'É12345'.normalize('NFD')],
+    ['Cyrillic "Привет12345" yields no numbers', 'Привет12345'],
+    ['Devanagari vowel sign "की12345" yields no numbers', 'की12345'],
+    ['Chinese "約12,345" yields no numbers', '約12,345'],
+    ['minus sign after a letter "é-12345" yields a positive number', 'é-12345', ['12345']],
+    ['emoji "⬆️12345" yields its number', '⬆️12345', ['12345']],
   ];
-  for (const [name, text] of cases) {
-    eq('extractNumbersInText: ' + name, numStrs(text), []);
+  for (const [name, text, expected = []] of cases) {
+    eq('extractNumbersInText: ' + name, numStrs(text), expected);
   }
 })();
 

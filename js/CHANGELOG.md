@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed
+
+- **Digits right after a letter of any alphabet stay as written**, as digits right after the letters A to Z already did. A quantity written directly after a word with no space, as in Chinese or Japanese, no longer rounds.
+  Before: `ROUND_DYNAMIC("Ä12345")` → `"Ä10,000"` and `ROUND_DYNAMIC("約12,345")` → `"約10,000"`
+  After: `ROUND_DYNAMIC("Ä12345")` → `"Ä12345"` and `ROUND_DYNAMIC("約12,345")` → `"約12,345"`
+
 ## [0.6.41] - 2026-12-29
 
 ## [0.6.40] - 2026-12-29

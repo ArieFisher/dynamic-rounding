@@ -293,7 +293,11 @@ const DR_REDACTION = (() => {
   function redactedText(text) {
     if (typeof text !== 'string') return null;
     const headLength = REDACTED_TEXT_LIMIT + REDACTED_TEXT_MARGIN;
-    const head = Array.from(text.slice(0, 2 * headLength)).slice(0, headLength).join('');
+    // A combining mark between a letter and a number becomes a letter, because
+    // the pattern that finds a number inside text reads the two as one letter.
+    // As "#", it would let the number after it round.
+    const head = Array.from(text.slice(0, 2 * headLength)).slice(0, headLength).join('')
+      .replace(/(\p{L}\p{M}*)\p{M}(?=-?\d)/gu, '$1a');
     const kept = new Set();
     for (const pattern of keptWords()) {
       for (const match of head.matchAll(pattern)) {
