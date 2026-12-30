@@ -1538,7 +1538,8 @@ const DR_IDENTIFIERS = (() => {
   // built from the one copy of a number's digit run (DIGIT_RUN_PATTERN), so a
   // group of a space-grouped or comma-grouped number is never read a second way
   // here. A run's span starts after its minus sign, because the sign is not
-  // part of a group ("-0123").
+  // part of a group ("-0123"). A run right after a letter starts at the letter
+  // and still holds each of its groups.
   const numberRunSpans = (text) => Array.from(text.matchAll(DR_NUMBERS_IN_TEXT.NUMBER_IN_TEXT_REGEX_GLOBAL), (run) => ({
     start: run.index + (run[0].startsWith('-') ? 1 : 0),
     end: run.index + run[0].length,
