@@ -82,41 +82,31 @@ function isEscaped(text, index) {
   return backslashes % 2 === 1;
 }
 
-// A code span opens at a run of backticks and closes at the next run of the
-// same length, so a run with no such partner is literal. Outside a code span,
-// an escaped backtick is no part of the run after it; inside a code span a
-// backslash is literal. Maps the start of each run to where the scan continues
-// after it, and whether that run opens a code span. Each run gets an entry at
-// its first backtick, escaped or not, before the search for partners, because a
-// scan that continues after a link can meet a run that search skips.
-function backtickRuns(text) {
-  const found = [...text.matchAll(BACKTICK_RUN)].map((match) => ({
-    start: match.index,
-    end: match.index + match[0].length,
-  }));
-  // Each list holds its last run's index first, so the indices of passed runs
-  // drop off its end.
-  const indicesByLength = new Map();
-  for (let i = found.length - 1; i >= 0; i--) {
-    const length = found[i].end - found[i].start;
-    if (!indicesByLength.has(length)) indicesByLength.set(length, []);
-    indicesByLength.get(length).push(i);
+// Returns the function that reads the run of backticks at a position: where the
+// walk continues, and whether the run opens a code span. A code span closes at
+// the next run of the same length, so a run with no such partner is literal. A
+// backslash inside a code span is literal, so it shortens no partner. Each call
+// takes a later position than the last one: a call drops the starts the walk
+// has passed, which keeps the walk linear.
+function backtickRunReader(text) {
+  // Each list holds its last run's start first, so the passed starts drop off
+  // its end.
+  const startsByLength = new Map();
+  for (const { 0: { length }, index } of [...text.matchAll(BACKTICK_RUN)].reverse()) {
+    if (!startsByLength.has(length)) startsByLength.set(length, []);
+    startsByLength.get(length).push(index);
   }
-  // The index of the next run of that length, or index when there is none.
-  const partnerOf = (index, length) => {
-    const indices = indicesByLength.get(length) ?? [];
-    while (indices.at(-1) <= index) indices.pop();
-    return indices.at(-1) ?? index;
+  return (start) => {
+    let end = start;
+    while (text[end] === '`') end++;
+    const length = end - start;
+    const starts = startsByLength.get(length) ?? [];
+    while (starts.at(-1) <= start) starts.pop();
+    const partner = starts.at(-1);
+    return partner === undefined
+      ? { end, opensCodeSpan: false }
+      : { end: partner + length, opensCodeSpan: true };
   };
-  const runs = new Map(found.map((run) => [run.start, { end: run.end, opensCodeSpan: false }]));
-  for (let i = 0; i < found.length;) {
-    const run = found[i];
-    const start = run.start + (isEscaped(text, run.start) ? 1 : 0);
-    const partner = partnerOf(i, run.end - start);
-    runs.set(start, { end: found[partner].end, opensCodeSpan: partner !== i });
-    i = partner + 1;
-  }
-  return runs;
 }
 
 // The deepest nesting of parentheses a link target may hold. The markdown
@@ -180,10 +170,15 @@ function linkRangeAt(text, open, close, labels) {
 }
 
 // The cell's markup ranges: its links, images, and code spans, as markdown
-// draws them. An escaped bracket is literal, and a code span binds before a
-// link's brackets. One walk keeps the scan linear in the cell's length.
+// draws them. One walk reads the cell from left to right, which keeps the scan
+// linear in the cell's length. The walk pairs a run of backticks only when it
+// reaches the run. A code span that opens inside a link's text therefore hides
+// the brackets it holds, and a backtick inside a link's target belongs to the
+// target and pairs with no later backtick. Outside a code span, a backslash
+// makes the character after it literal, so a run starts after an escaped
+// backtick.
 function markupRanges(text, labels) {
-  const runs = backtickRuns(text);
+  const readBacktickRun = backtickRunReader(text);
   const ranges = [];
   const open = [];
   for (let i = 0; i < text.length;) {
@@ -193,7 +188,7 @@ function markupRanges(text, labels) {
       continue;
     }
     if (character === '`') {
-      const run = runs.get(i);
+      const run = readBacktickRun(i);
       if (run.opensCodeSpan) ranges.push({ start: i, end: run.end });
       i = run.end;
       continue;

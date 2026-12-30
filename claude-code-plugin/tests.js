@@ -442,6 +442,44 @@ const rangesOf = (cellText) => listTables(lines('| a | b |', '| --- | --- |', `|
   }
 })();
 
+(function step_readsABacktickInALinkTargetAsMarkdownDrawsIt() {
+  for (const [name, cellText, expected] of [
+    ['a code span after a link whose target holds a backtick keeps its digits',
+      '[a](b`c) 7 `12,345`', '[a](b`c) 7 `12,345`'],
+    ['a code span after an image whose target holds a backtick keeps its digits, and the plain number rounds',
+      '![a](b`c) `12,345` 98,765', '![a](b`c) `12,345` 100,000'],
+    ['a code span after two links whose targets each hold a backtick keeps its digits, and the plain number rounds',
+      '[a](b`c) [d](e`f) `12,345` 98,765', '[a](b`c) [d](e`f) `12,345` 100,000'],
+    ['code spans of one and two backticks after a link whose target holds two backticks keep their digits',
+      '[a](b``c) `12,345` ``9,876``', '[a](b``c) `12,345` ``9,876``'],
+    ['a code span in the text of a link whose target holds a backtick, and one after the link, keep their digits',
+      '[`1,234`](u`v) `5,678`', '[`1,234`](u`v) `5,678`'],
+    ['a number after a link target that holds a backtick, an escaped backtick, and a code span rounds',
+      '[a](`x) \\`` ` 12,345', '[a](`x) \\`` ` 10,000'],
+    ['a code span that opens before a link ends at the backtick in the target, so the number after it rounds',
+      '`x [a](b`c) 12,345`', '`x [a](b`c) 10,000`'],
+    ['a code span that opens in the label of a reference link with no definition ends at the next backtick, so the number after it rounds',
+      '[a][r`x] `12,345`', '[a][r`x] `10,000`'],
+  ]) {
+    const text = lines('| a | b |', '| --- | --- |', `| x | ${cellText} |`, '| y | 67,890 |');
+    const written = simplify(text).split('\n');
+    eq(`text table step: ${name}`, written[2], `| x | ${expected} |`);
+    eq(`text table step: ${name}, and the other row rounds`, written[3], '| y | 70,000 |');
+  }
+})();
+
+(function adapter_readsACellOfManyBacktickRunsQuickly() {
+  const runLengths = Array.from({ length: 600 }, (_, i) => (i % 300) + 1);
+  for (const [name, cellText, rangeCount] of [
+    ['5,000 links whose targets hold a backtick, each before a code span', '[a](b`c) `1` '.repeat(5000), 10000],
+    ['600 backtick runs of 1 to 300 backticks', runLengths.map((length) => '`'.repeat(length)).join(' '), 1],
+  ]) {
+    const started = Date.now();
+    eq(`adapter: a cell of ${name} holds ${rangeCount} markup range(s)`, rangesOf(cellText).length, rangeCount);
+    eq(`adapter: a cell of ${name} is read in under one second`, Date.now() - started < 1000, true);
+  }
+})();
+
 (function step_boundsALinkLabelAt999Characters() {
   for (const [name, length, kept] of [
     ['a 999-character reference label keeps the link\'s digits', 999, true],
