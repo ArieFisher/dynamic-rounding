@@ -491,11 +491,13 @@ function makeTablePillboxTestTable(rowsOrCells, extra) {
       }
       return null;
     },
-    // querySelectorAll('.dr-ext-rounded') — used by restoreTable / resetTable
+    // querySelectorAll('.dr-ext-rounded') — used by showsSimplified; '*'
+    // — used by restoreTable / resetTable
     querySelectorAll(sel) {
       if (sel === '.dr-ext-rounded') {
         return this._cells.filter(c => c.classList.contains('dr-ext-rounded'));
       }
+      if (sel === '*') return this._cells;
       return [];
     },
     getBoundingClientRect() {
@@ -1319,6 +1321,7 @@ function makeGridWrapper(rowData, opts) {
   wrapper.querySelectorAll = function(sel) {
     if (useDgClasses && sel === '.dg--virtual-row') return rowEls;
     if (sel === '[role="row"]') return [];
+    if (sel === '*') return allCellEls;
     // For _getPinnedPane selectors — return nothing (single-pane grid)
     return [];
   };
@@ -1608,6 +1611,7 @@ function makeE2EGridWrapper(rowData) {
 
   // Override wrapper querySelectorAll:
   // - '.dr-ext-rounded': walk allCells and return those carrying the class.
+  // - '*': return every cell, for the restore's lookup.
   // - other selectors: delegate to the original stub (returns []).
   grid.wrapperEl.querySelectorAll = function(sel) {
     if (sel === '.dr-ext-rounded') {
@@ -1615,6 +1619,7 @@ function makeE2EGridWrapper(rowData) {
         return c.classList.contains('dr-ext-rounded');
       });
     }
+    if (sel === '*') return allCells;
     // _getRowEntries fallback path in GridAdapter uses children, not querySelectorAll,
     // so returning [] for other selectors is safe.
     return [];

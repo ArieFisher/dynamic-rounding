@@ -2006,6 +2006,7 @@ const KEY_STATS_OPTS = Object.assign({}, PATCH_GRID_OPTS, { simplifyDates: true 
       if (sel === '.dr-ext-rounded') {
         return allCells.filter(function(c) { return c.classList.contains('dr-ext-rounded'); });
       }
+      if (sel === '*') return allCells;
       return [];
     };
 
@@ -3270,11 +3271,11 @@ function everyRowRead(kind, largeIn) {
 (function gridReuse_offAndOnRoundTripWithAReplacedCell() {
   const grid = makeGridWrapper([['87654321', '1234567']]);
   grid.wrapperEl.querySelectorAll = function(sel) {
-    if (sel !== '.dr-ext-rounded') return [];
+    if (sel !== '.dr-ext-rounded' && sel !== '*') return [];
     const found = [];
     for (const row of grid.wrapperEl.children) {
       for (const cell of row.children) {
-        if (cell.classList && cell.classList.contains('dr-ext-rounded')) found.push(cell);
+        if (sel === '*' || (cell.classList && cell.classList.contains('dr-ext-rounded'))) found.push(cell);
       }
     }
     return found;

@@ -1624,6 +1624,145 @@ function makePlainBox(child) {
   }
 })();
 
+// With the stacked table on, the pass that finds the row that ends the stack
+// registers each inner table with the stack's table settings: every one that
+// registers is on, every number the user saw simplified stays simplified, and
+// each inner table below the top one turns the First row switch on.
+(function stackedTableEnding_aPassKeepsEveryInnerTableOnAndSimplified() {
+  const cases = [
+    { name: 'a total row the outer table registers with', cells: ['Total', '12,345'] },
+    { name: 'a row of one text cell', cells: ['Updated weekly'] },
+  ];
+  const stacks = [
+    { name: 'a header inner table above four groups', groups: ST_SERIES },
+    { name: 'two groups with no header', groups: ST_GROUPS.slice(0, 2) },
+  ];
+  for (const kinds of ST_KINDS) {
+    for (const { name, cells } of cases) {
+      for (const { name: stackName, groups } of stacks) {
+        const stack = stStack(kinds, groups);
+        const innerTables = stack.innerTables();
+        afScan(stack.page);
+        stPress(stack.outer);
+        const seen = innerTables.map((table) => stTexts(table));
+        stack.addRow(cells);
+        afWithPageMocks(() => reapplyRounding(stack.outer));
+        const registered = innerTables.filter((table) => DR_MODEL.hasTable(table));
+        const label = `stacked table ending (${kinds.name}, ${stackName}, ${name})`;
+        eq(`${label}: inner tables register`, registered.length > 0, true);
+        eq(`${label}: every registered inner table is on`,
+          registered.every((table) => DR_MODEL.isTableOn(table)), true);
+        eq(`${label}: every inner table shows the values it showed before the row arrived`,
+          innerTables.map((table) => stTexts(table)), seen);
+        eq(`${label}: only inner tables below the top one turn the First row switch on`,
+          innerTables.map((table) => DR_MODEL.getTableSettings(table).simplifyFirstRow),
+          innerTables.map((table, i) => i > 0));
+        stForget(stack.page);
+      }
+    }
+  }
+})();
+
+// With the stacked table off, the same row that ends the stack leaves every
+// inner table off and shows the page's text.
+(function stackedTableEnding_aPassLeavesEveryInnerTableOffWhenTheStackIsOff() {
+  const cases = [
+    { name: 'a total row the outer table registers with', cells: ['Total', '12,345'] },
+    { name: 'a row of one text cell', cells: ['Updated weekly'] },
+  ];
+  for (const kinds of ST_KINDS) {
+    for (const { name, cells } of cases) {
+      const stack = stStack(kinds, ST_GROUPS.slice(0, 2));
+      const innerTables = stack.innerTables();
+      const before = innerTables.map((table) => stTexts(table));
+      afScan(stack.page);
+      stack.addRow(cells);
+      afWithPageMocks(() => revalidateTableShape(stack.outer));
+      const registered = innerTables.filter((table) => DR_MODEL.hasTable(table));
+      const label = `stacked table ending off (${kinds.name}, ${name})`;
+      eq(`${label}: inner tables register`, registered.length > 0, true);
+      eq(`${label}: every registered inner table is off`,
+        registered.every((table) => !DR_MODEL.isTableOn(table)), true);
+      eq(`${label}: every inner table shows its originals`,
+        innerTables.map((table) => stTexts(table)), before);
+      stForget(stack.page);
+    }
+  }
+})();
+
+// A press that ends a stacked table that was off turns every part on, and a
+// press that ends one that was on turns every part off with its originals
+// back (the existing ending assertions cover the off direction).
+(function stackedTableEnding_aPressSetsTheOnValueOnEveryPart() {
+  for (const kinds of ST_KINDS) {
+    const stack = stStack(kinds, ST_GROUPS.slice(0, 2));
+    const innerTables = stack.innerTables();
+    afScan(stack.page);
+    stack.addRow(['Updated weekly']);
+    stPress(stack.outer);
+    const registered = innerTables.filter((table) => DR_MODEL.hasTable(table));
+    eq(`stacked table ending press on (${kinds.name}): every registered inner table is on`,
+      registered.every((table) => DR_MODEL.isTableOn(table)), true);
+    stForget(stack.page);
+  }
+})();
+
+// A sidebar apply that ends the stack gives every part its on/off value, and
+// its other values reach the active table alone.
+(function stackedTableEnding_aSidebarApplySetsTheOnValueOnEveryPart() {
+  const cases = [
+    { name: 'a total row the outer table registers with', cells: ['Total', '12,345'] },
+    { name: 'a row of one text cell', cells: ['Updated weekly'] },
+  ];
+  for (const kinds of ST_KINDS) {
+    for (const { name, cells } of cases) {
+      const stack = stStack(kinds, ST_GROUPS.slice(0, 2));
+      const innerTables = stack.innerTables();
+      afScan(stack.page);
+      stPress(stack.outer);
+      const keptOffsetTop = DR_MODEL.getTableSettings(stack.outer).offsetTop;
+      stack.addRow(cells);
+      const settings = Object.assign({}, DR_DEFAULTS, { enabled: false, offsetTop: -1 });
+      afWithPageMocks(() => askContentScript({ topic: 'request:applySettings', settings }));
+      const registered = innerTables.filter((table) => DR_MODEL.hasTable(table));
+      const label = `stacked table ending apply (${kinds.name}, ${name})`;
+      eq(`${label}: every registered inner table takes the apply's off value`,
+        registered.every((table) => !DR_MODEL.isTableOn(table)), true);
+      eq(`${label}: the apply's other values reach no inner table`,
+        registered.map((table) => DR_MODEL.getTableSettings(table).offsetTop),
+        registered.map(() => keptOffsetTop));
+      stForget(stack.page);
+    }
+  }
+})();
+
+// No inner table becomes the active table, and the sidebar reads the active
+// table's settings.
+(function stackedTableEnding_noInnerTableBecomesActive() {
+  const cases = [
+    { name: 'a total row the outer table registers with', cells: ['Total', '12,345'] },
+    { name: 'a row of one text cell', cells: ['Updated weekly'] },
+  ];
+  for (const kinds of ST_KINDS) {
+    for (const { name, cells } of cases) {
+      const stack = stStack(kinds, ST_GROUPS.slice(0, 2));
+      const innerTables = stack.innerTables();
+      afScan(stack.page);
+      stPress(stack.outer);
+      stack.addRow(cells);
+      afWithPageMocks(() => revalidateTableShape(stack.outer));
+      let answer;
+      afWithPageMocks(() => { answer = askContentScript({ topic: 'request:activeTable' }); });
+      const active = DR_MODEL.getActiveTable();
+      const label = `stacked table ending active (${kinds.name}, ${name})`;
+      eq(`${label}: no inner table becomes active`, innerTables.includes(active), false);
+      eq(`${label}: the sidebar reads the active table's settings`,
+        answer.settings, DR_MODEL.getTableSettings(active));
+      stForget(stack.page);
+    }
+  }
+})();
+
 // The outer table's registration discards both inner tables' entries, so the
 // page then holds fewer registered tables than before the press.
 (function stackedTable_anOuterTableThatBecomesAStackWritesARegisteredRow() {

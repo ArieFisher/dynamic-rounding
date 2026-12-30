@@ -63,11 +63,14 @@ const DR_CONTROLLER = (() => {
     const active = DR_MODEL.getActiveTable();
     if (!active) return { ok: true };
     const heldRangeExpr = DR_MODEL.getTableSettings(active).rangeExpr;
-    const { table: target, switched } = revalidateTableShape(active);
-    if (!target) return { ok: true };
+    const { table: target, switched, innerTables } = revalidateTableShape(active);
+    if (!target && innerTables.length === 0) return { ok: true };
     const outdated = switched && settings.rangeExpr === heldRangeExpr;
-    writeTableSettings(target, outdated ? Object.assign({}, settings, { rangeExpr: '' }) : settings, 'sidebar');
-    pulseRangeExpression(target);
+    if (target) {
+      writeTableSettings(target, outdated ? Object.assign({}, settings, { rangeExpr: '' }) : settings, 'sidebar');
+      pulseRangeExpression(target);
+    }
+    for (const inner of innerTables) writeTableSettings(inner, { enabled: settings.enabled }, 'sidebar');
     return { ok: true };
   });
 
@@ -76,22 +79,25 @@ const DR_CONTROLLER = (() => {
   // as a press. The intent:menuClicked subscriber below publishes the same
   // intent for the menu toggle and the menu toggle with sidebar.
   DR_BUS.subscribe('intent:toggleTable', ({ table: pressedTable }) => {
-    const { table: target, switched } = revalidateTableShape(pressedTable);
-    if (!target) return;
+    const { table: target, switched, innerTables } = revalidateTableShape(pressedTable);
+    if (!target && innerTables.length === 0) return;
 
-    const nextEnabled = !DR_MODEL.isTableOn(target);
+    const nextEnabled = !DR_MODEL.isTableOn(target || innerTables[0]);
 
     // The activation precedes the write, for the reason in the comment on
     // revalidateTableShape. A shape change already activated the fresh table
     // inside the shape check, so the handler activates only a pressed table that
     // is not active. It publishes the activate intent rather than writing the
     // model, so that intent stays the single place a table becomes active.
-    if (!switched && target !== DR_MODEL.getActiveTable()) {
+    if (!switched && target && target !== DR_MODEL.getActiveTable()) {
       DR_BUS.publish('intent:activateTable', { table: target, change: 'switched' });
     }
 
-    writeTableSettings(target, { enabled: nextEnabled }, 'page');
-    pulseRangeExpression(target);
+    if (target) {
+      writeTableSettings(target, { enabled: nextEnabled }, 'page');
+      pulseRangeExpression(target);
+    }
+    for (const inner of innerTables) writeTableSettings(inner, { enabled: nextEnabled }, 'page');
   });
 
   // Re-apply observer state, for tables of any kind.
@@ -379,16 +385,25 @@ const DR_CONTROLLER = (() => {
 
   // Check a registered table's shape against the fingerprint the registry
   // recorded, and recover when the two differ. The handler of every action on a
-  // registered table runs this first, and acts on the element it returns: the
-  // same table on a match, the fresh registration on a mismatch, or null when
-  // the nomination step selects no element. An action on a table the page
-  // refilled therefore lands on the fresh registration, never on an entry whose
-  // shape fingerprint describes the old columns.
+  // registered table runs this first, and acts on the element it returns and the
+  // inner tables it returns beside it: the same table on a match, the fresh
+  // registration on a mismatch, or null when the nomination step selects no
+  // element. An action on a table the page refilled therefore lands on the fresh
+  // registration, never on an entry whose shape fingerprint describes the old
+  // columns.
   //
   // The fresh registration takes over the table settings, with the range
   // expression blank; docs/design.md ("A table whose shape changes keeps its
   // settings") holds the reason. The write follows the activation, so the
   // sidebar receives the active table before the settings notice for it.
+  //
+  // A stacked table that ends registers each inner table that passes the data
+  // test, and the result holds those inner tables beside the outer table. Each
+  // inner table takes the stacked table's settings, with the range expression
+  // blank, and each inner table below the top one turns the First row switch on:
+  // its first row was a row below the stack's first row. A press or an apply
+  // that ends the stack writes its on/off value to every inner table too.
+  // docs/design.md ("A stacked table is one table") holds the reason.
   //
   // The fresh registration also takes over the record of each cell outside the
   // table. A cell the page has taken out keeps its simplified text, and its
@@ -415,7 +430,7 @@ const DR_CONTROLLER = (() => {
   function revalidateTableShape(table, { activates = true } = {}) {
     const recorded = DR_MODEL.getTableFingerprint(table);
     if (!recorded || DR_DETECTION.sameTableFingerprint(recorded, readFingerprintOverOriginals(table))) {
-      return { table, switched: false };
+      return { table, switched: false, innerTables: [] };
     }
 
     const keptSettings = DR_MODEL.hasTableSettings(table)
@@ -428,25 +443,30 @@ const DR_CONTROLLER = (() => {
     // scan or the added-node pass. Both passed over the inner tables of a
     // stacked table, so the scan runs again for them.
     const fresh = DR_DETECTION.nominateTable(table, DETECT_OPTS).selected;
-    if (fresh) {
-      // The restore drops the records of marked cells alone, so this walk drops
-      // the rest. It has no cap, because a record past one would reach the fresh
-      // entry.
-      for (const el of table.querySelectorAll('*')) originals.delete(el);
-      registerDataTable(fresh, originals);
+    if (fresh) registerDataTable(fresh, originals);
+    let innerTables = [];
+    if (recorded.isStacked) {
+      const registeredBeforeScan = new Set(DR_MODEL.getRegisteredTables());
+      scanAndRegisterTables(table);
+      innerTables = DR_MODEL.getRegisteredTables().filter((other) => !registeredBeforeScan.has(other));
     }
-    const tablesBeforeScan = DR_MODEL.getRegisteredTables().length;
-    if (recorded.isStacked) scanAndRegisterTables(table);
 
-    const registered = fresh || DR_MODEL.getRegisteredTables().length > tablesBeforeScan;
-    DR_LOG.debug(DR_LOG.formatRow('shape change', { result: registered ? 'registered' : 'none registered' }));
-    if (!fresh) return { table: null, switched: false };
-
-    if (activates) {
+    DR_LOG.debug(DR_LOG.formatRow('shape change',
+      { result: fresh || innerTables.length > 0 ? 'registered' : 'none registered' }));
+    if (fresh && activates) {
       DR_BUS.publish('intent:activateTable', { table: fresh, change: 'switched' });
     }
-    if (keptSettings) writeTableSettings(fresh, keptSettings, 'page');
-    return { table: fresh, switched: true };
+    if (keptSettings && fresh) writeTableSettings(fresh, keptSettings, 'page');
+    if (innerTables.length > 0) {
+      const settings = keptSettings || DR_MODEL.getTableSettings(table);
+      const topInner = DR_DETECTION.topInnerTableOf(table, DETECT_OPTS);
+      for (const inner of innerTables) {
+        writeTableSettings(inner, inner === topInner ? settings
+          : Object.assign({}, settings, { simplifyFirstRow: true }), 'page');
+      }
+    }
+    if (!fresh) return { table: null, switched: false, innerTables };
+    return { table: fresh, switched: true, innerTables };
   }
 
   // The restore runs before the teardown, while the entry still holds the
@@ -574,10 +594,11 @@ const DR_CONTROLLER = (() => {
       { originalText: (cellEl) => DR_MODEL.getTableOriginalText(table, cellEl) });
   }
 
-  // Restore a table's simplified cells to their originals: the table itself and
-  // every marked cell go through releaseCell, on every table kind. A delimited
-  // block holds its one record on the block itself; a native table or a grid
-  // holds none there, and a release with no record changes nothing.
+  // Restore every cell whose original the registry entry holds, whatever class
+  // the page left on the cell: the table itself and every element under it go
+  // through releaseCell, on every table kind. A delimited block holds its one
+  // record on the block itself; a native table or a grid holds none there, and
+  // an element with no record changes nothing.
   //
   // The content script can run a restore before a pass has processed a page
   // edit — within the wait for a pass, or on a table above the cell cap — so a
@@ -593,8 +614,11 @@ const DR_CONTROLLER = (() => {
   // the original. A page reload clears it. The cost is accepted in exchange for
   // a single restore path.
   function restoreTable(table) {
-    for (const cell of [table, ...table.querySelectorAll(`.${DR_CELLS.SIMPLIFIED_CLASS}`)]) {
-      releaseCell(table, cell);
+    const originals = DR_MODEL.getTableOriginals(table);
+    if (!originals) return;
+    if (originals.has(table)) releaseCell(table, table);
+    for (const cell of table.querySelectorAll('*')) {
+      if (originals.has(cell)) releaseCell(table, cell);
     }
   }
 

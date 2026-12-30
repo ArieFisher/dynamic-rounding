@@ -6846,6 +6846,13 @@ NVDA,950,"131.26", "124,697.00"
         shown after the press included, and the header row stays as written. A
         second press restores every value. A failure shows a table pillbox on
         an inner table, or a series row as written.</p>
+      <p>Each outer table has an Add a total row button. Press the table
+        pillbox on an outer table, then its button: every inner table that holds
+        numbers gets its own table pillbox, every such table pillbox shows on,
+        and every series row and film row keeps the values the comment lists,
+        the first row of each series below the header included. The header row
+        stays as written. A failure shows an inner table's table pillbox off,
+        or a series' first row as written.</p>
     </details>
     <!--
       14        -> 15
@@ -6861,7 +6868,8 @@ NVDA,950,"131.26", "124,697.00"
       $912.40   -> $900
       $655.90   -> $650
     -->
-    <table>
+    <p><button type="button" class="end-stack-button" data-stack="native">Add a total row to the native table</button></p>
+    <table class="stacked-native">
       <tbody>
         <tr><td>
           <table>
@@ -6895,7 +6903,8 @@ NVDA,950,"131.26", "124,697.00"
         </td></tr>
       </tbody>
     </table>
-    <div class="aria-grid" role="table" aria-label="Film series by gross">
+    <p><button type="button" class="end-stack-button" data-stack="grid">Add a total row to the grid</button></p>
+    <div class="aria-grid stacked-grid" role="table" aria-label="Film series by gross">
       <div role="row">
         <div role="cell">
           <div role="table">
@@ -6984,6 +6993,21 @@ NVDA,950,"131.26", "124,697.00"
           Array.from(seriesRow.parentElement.children).slice(1).forEach(function (row) {
             row.hidden = !row.hidden;
           });
+        });
+      });
+      document.querySelectorAll('.end-stack-button').forEach(function (button) {
+        button.addEventListener('click', function () {
+          const isNative = button.dataset.stack === 'native';
+          const row = document.createElement(isNative ? 'tr' : 'div');
+          if (!isNative) row.setAttribute('role', 'row');
+          ['Total', '12,345'].forEach(function (text) {
+            const cell = document.createElement(isNative ? 'td' : 'span');
+            if (!isNative) cell.setAttribute('role', 'cell');
+            cell.textContent = text;
+            row.appendChild(cell);
+          });
+          if (isNative) document.querySelector('.stacked-native tbody').appendChild(row);
+          else document.querySelector('.stacked-grid').appendChild(row);
         });
       });
     </script>
@@ -7494,6 +7518,11 @@ NVDA,950,"131.26", "124,697.00"
         the table pillbox again: every cell shows every digit, with 98,765,
         87,654, and 65,432 in the Returns column. A failure shows a rounded
         value in the Returns column while the table pillbox is off.</p>
+      <p>The second button resets the class of every cell in the Returns
+        column. Press the table pillbox, press that button, and press the table
+        pillbox again: every cell shows every digit, with 98,765, 87,654, and
+        65,432 in the Returns column. A failure shows a rounded value in the
+        Returns column while the table pillbox is off.</p>
     </details>
     <!--
       4,763,784 -> 4,750,000
@@ -7503,7 +7532,10 @@ NVDA,950,"131.26", "124,697.00"
       1,723,208 -> 1,750,000
       65,432 -> 65,000
     -->
-    <p><button type="button" class="returning-column-button">Take the Returns column out</button></p>
+    <p>
+      <button type="button" class="returning-column-button">Take the Returns column out</button>
+      <button type="button" class="reset-returns-class-button">Reset the Returns cells' class</button>
+    </p>
     <table class="returning-column">
       <thead><tr><th>Depot</th><th>Parcels</th><th>Returns</th></tr></thead>
       <tbody>
@@ -7525,6 +7557,10 @@ NVDA,950,"131.26", "124,697.00"
             else cells[r].remove();
           });
           button.textContent = isOut ? 'Take the Returns column out' : 'Put the Returns column back';
+        });
+
+        document.querySelector('.reset-returns-class-button').addEventListener('click', function () {
+          cells.forEach(function (cell) { cell.className = ''; });
         });
       })();
     </script>
