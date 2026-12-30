@@ -2790,12 +2790,14 @@ Iceland	375,318	103125	31,020,000,000
       <p>Comma-separated text in a preformatted block, with no rows or cells
         in its markup. The shares column holds bare numbers, and the price and
         market value columns hold quoted ones. The NVDA row's market value has a
-        space before its opening quote.</p>
+        space before its opening quote. The AMZN row's price has a space after
+        its closing quote, and its market value has one after its closing quote
+        at the end of the row.</p>
       <p class="expect">Expect: no table pillbox at load. Right-click any
         value: a table pillbox appears at the block's top-right corner. After a
         press on it, the values show what the
         <code>&lt;input&gt; -&gt; &lt;output&gt;</code> comment lists, and the
-        quotes and the space before one stay. A bare number takes no comma. A
+        quotes and the spaces around them stay. A bare number takes no comma. A
         failure shows a comma inside a bare number, a missing quote or space, or
         no table pillbox after the right-click.</p>
       <ol class="expect">
@@ -2827,6 +2829,9 @@ Iceland	375,318	103125	31,020,000,000
       950 -> 950
       131.26 -> 125
       124,697.00 -> 125,000
+      1600 -> 1500
+      175.00 -> 175
+      125,000.00 -> 125,000
     -->
     <pre>
 symbol,shares,price,market_value
@@ -2835,6 +2840,7 @@ MSFT,450,"402.10","180,945.00"
 KO,8000,"61.22","489,760.00"
 TSLA,75,"248.09","18,606.75"
 NVDA,950,"131.26", "124,697.00"
+AMZN,1600,"175.00" ,"125,000.00" 
 </pre>
   </section>
 
