@@ -4848,7 +4848,7 @@ function spanRowsAfterPass(kind, firstCell, rangeExpr) {
     { name: 'colspan 999 against column ALL', span: 999, range: 'ALL1:ALL2', rounded: 1 },
     { name: 'colspan 1000 against column ALM', span: 1000, range: 'ALM1:ALM2', rounded: 1 },
     { name: 'colspan 1001 against column ALM', span: 1001, range: 'ALM1:ALM2', rounded: 1 },
-    { name: 'colspan 5000 against column ALM', span: 5000, range: 'ALM1:ALM2', rounded: 1 },
+    { name: 'colspan 2000 against column ALM', span: 2000, range: 'ALM1:ALM2', rounded: 1 },
   ];
   for (const kind of ['native', 'grid']) {
     for (const { name, span, range, rounded } of cases) {
@@ -4883,8 +4883,6 @@ function rowspanRoundedPositions(kind, firstCell) {
     { name: 'rowspan 2', span: 2, positions: [1, 0, 1, 1] },
     { name: 'rowspan 3', span: 3, positions: [1, 0, 0, 1] },
     { name: 'rowspan 0, held to the table\'s end', span: 0, positions: [1, 0, 0, 0] },
-    { name: 'rowspan 1000', span: 1000, positions: [1, 0, 0, 0] },
-    { name: 'rowspan 1001', span: 1001, positions: [1, 0, 0, 0] },
     { name: 'rowspan ""', span: '', positions: [1, 1, 1, 1] },
     { name: 'rowspan -1', span: -1, positions: [1, 1, 1, 1] },
     { name: 'rowspan "abc"', span: 'abc', positions: [1, 1, 1, 1] },
@@ -4893,6 +4891,21 @@ function rowspanRoundedPositions(kind, firstCell) {
     for (const { name, span, positions } of cases) {
       eq(`merge spans (${kind}), ${name}: the cell in column B sits at these positions, row by row`,
         rowspanRoundedPositions(kind, span === undefined ? {} : { rowSpan: span }), positions);
+    }
+  }
+})();
+
+(function mergeSpans_aTallMergedCellHoldsItsColumnUpToTheHtmlLimit() {
+  // A row the merged cell covers starts at columnIndex 1. The 65,535-row table
+  // takes seconds to build, so one kind draws it: both kinds share one span reader.
+  const cases = [
+    { kinds: ['native', 'grid'], span: 1200, rowCount: 1201, rowNumbers: [2, 1000, 1001, 1200, 1201], columns: [1, 1, 1, 1, 0] },
+    { kinds: ['native'], span: 70000, rowCount: 65535, rowNumbers: [2, 65534, 65535], columns: [1, 1, 0] },
+  ];
+  for (const { kinds, span, rowCount, rowNumbers, columns } of cases) {
+    for (const kind of kinds) {
+      eq(`merge spans (${kind}), rowspan ${span} in a table of ${rowCount} rows: the first cells of rows ${rowNumbers.join(', ')} have these columnIndex values`,
+        firstColumnsUnder(kind, span, rowCount, rowNumbers), columns);
     }
   }
 })();
