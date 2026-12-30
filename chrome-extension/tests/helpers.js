@@ -500,11 +500,13 @@ function makeTablePillboxTestTable(rowsOrCells, extra) {
       }
       return null;
     },
-    // querySelectorAll('.dr-ext-rounded') — used by restoreTable / resetTable
+    // querySelectorAll('.dr-ext-rounded') — used by showsSimplified; '*'
+    // — used by restoreTable / resetTable to find cells with a record
     querySelectorAll(sel) {
       if (sel === '.dr-ext-rounded') {
         return this._cells.filter(c => c.classList.contains('dr-ext-rounded'));
       }
+      if (sel === '*') return this._cells;
       return [];
     },
     getBoundingClientRect() {
@@ -1328,6 +1330,7 @@ function makeGridWrapper(rowData, opts) {
   wrapper.querySelectorAll = function(sel) {
     if (useDgClasses && sel === '.dg--virtual-row') return rowEls;
     if (sel === '[role="row"]') return [];
+    if (sel === '*') return allCellEls;
     // For _getPinnedPane selectors — return nothing (single-pane grid)
     return [];
   };
@@ -1602,12 +1605,12 @@ function sourceBodyOf(src, signature) {
 }
 
 /**
- * Build a self-contained div-grid wrapper whose querySelectorAll('.dr-ext-rounded')
- * dynamically reflects which cells currently carry that class.
+ * Build a self-contained div-grid wrapper whose querySelectorAll answers both
+ * '.dr-ext-rounded' and '*' from the live cells, so showsSimplified finds the
+ * cells with the marker class and resetTable finds every cell with a record.
  *
  * Uses makeGridWrapper for the DOM stub, then overwrites the querySelectorAll
- * stub on the wrapper so resetTable can find rounded cells after roundTable
- * has run.
+ * stub on the wrapper.
  */
 function makeE2EGridWrapper(rowData) {
   const grid = makeGridWrapper(rowData);
@@ -1617,6 +1620,7 @@ function makeE2EGridWrapper(rowData) {
 
   // Override wrapper querySelectorAll:
   // - '.dr-ext-rounded': walk allCells and return those carrying the class.
+  // - '*': return every cell, for the restore's lookup.
   // - other selectors: delegate to the original stub (returns []).
   grid.wrapperEl.querySelectorAll = function(sel) {
     if (sel === '.dr-ext-rounded') {
@@ -1624,6 +1628,7 @@ function makeE2EGridWrapper(rowData) {
         return c.classList.contains('dr-ext-rounded');
       });
     }
+    if (sel === '*') return allCells;
     // _getRowEntries fallback path in GridAdapter uses children, not querySelectorAll,
     // so returning [] for other selectors is safe.
     return [];

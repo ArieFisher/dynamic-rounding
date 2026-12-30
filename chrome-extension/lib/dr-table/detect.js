@@ -238,6 +238,16 @@ const DR_DETECTION = (() => {
     return reads.get(el);
   }
 
+  /**
+   * The first inner table of the stacked table `el`: the first table held alone
+   * in one of `el`'s own row cells, or null. It reads the page after the stacked
+   * table has ended, when innerTablesOf finds no stacked table.
+   * @returns {Element|null}
+   */
+  function firstInnerTableOf(el, opts = {}) {
+    return DR_ADAPTERS.makeAdapter(el, opts).getFirstInnerTable();
+  }
+
   function _withInnerTableReads(opts) {
     return Object.assign({}, opts, { innerTableReads: new Map() });
   }
@@ -718,6 +728,7 @@ const DR_DETECTION = (() => {
     findTargetTable,
     nestRootOf,
     innerTablesOf,
+    firstInnerTableOf,
     nominateTable,
     nearestTableFrom,
     findInNestAround,

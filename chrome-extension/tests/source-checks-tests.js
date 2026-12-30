@@ -1354,14 +1354,14 @@
       [{ tag: 'td', text: 'label' }, { tag: 'td', text: 'header' }],
       [{ tag: 'td', text: 'label' }, { tag: 'td', text: '1,234,567' }],
     ]);
-    // The apply opens with a reset through the marker-class selector, so the
-    // mock answers that selector with a live scan.
+    // The apply opens with a restore over every element, so the mock answers
+    // both the '*' selector and the marker class selector with a live scan.
     table.querySelectorAll = (sel) => {
-      if (sel !== '.dr-ext-rounded') return [];
+      if (sel !== '.dr-ext-rounded' && sel !== '*') return [];
       const found = [];
       for (const row of table.rows) {
         for (const cell of row.cells) {
-          if (cell.classList && cell.classList.contains('dr-ext-rounded')) found.push(cell);
+          if (sel === '*' || (cell.classList && cell.classList.contains('dr-ext-rounded'))) found.push(cell);
         }
       }
       return found;
