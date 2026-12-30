@@ -101,24 +101,24 @@ function mapToPieces(stack, startLines) {
 // assertion that runs after a timer is in the record. A run that would pass
 // fails when the record and the report count different numbers of assertions.
 // CI sets the path too, so its one run of the suite also tests the record.
-function assertionRecorder(recordPath, startLines, suiteScope) {
+function assertionRecorder(recordPath, startLines) {
   if (!recordPath) return () => {};
   const repositoryRoot = path.join(__dirname, '..');
   const entries = [];
   process.on('exit', (exitCode) => {
     fs.writeFileSync(recordPath, JSON.stringify(entries));
-    if (exitCode === 0 && entries.length !== suiteScope.reportedAssertions) {
-      console.error(`tests.js: the record holds ${entries.length} assertions, the report ${suiteScope.reportedAssertions}`);
-      process.exitCode = 1;
+    if (exitCode === 0 && entries.length !== record.reportedAssertions) {
+      exitWithError(`the record holds ${entries.length} assertions, the report ${record.reportedAssertions}`);
     }
   });
-  return (name, passed) => {
+  const record = (name, passed) => {
     // The first frame of the joined suite is eq itself; the second is its call site.
     const callSite = [...new Error().stack.matchAll(JOINED_FRAME)][1];
     const { piece, line } = pieceAt(Number(callSite[1]), startLines);
     const piecePath = path.relative(repositoryRoot, path.join(PIECES_DIR, piece)).split(path.sep).join('/');
     entries.push({ piece: piecePath, line, name, passed });
   };
+  return record;
 }
 
 checkPieces();
@@ -136,4 +136,4 @@ const runSuite = vm.compileFunction(source,
   ['require', '__dirname', 'SUITE_SOURCE', 'SUITE_SCOPE', 'recordAssertion'],
   { filename: JOINED_FILENAME, contextExtensions: [suiteScope] });
 runSuite.call(module.exports, require, __dirname, source, suiteScope,
-  assertionRecorder(process.env.TEST_RECORD_PATH, startLines, suiteScope));
+  assertionRecorder(process.env.TEST_RECORD_PATH, startLines));

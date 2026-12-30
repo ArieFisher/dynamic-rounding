@@ -14,13 +14,14 @@ The size of the diff sets the most findings each angle returns, `<LIMIT>` in the
 
 ## 2. The subagents
 
-Start five read-only subagents in parallel, in one message, one per angle. Give each one the shared prompt with its angle's name and paragraph and the limit, the intent of the change, the changes allowed, and the whole diff, and nothing else. In a sprint session, the intent is the task file's goal; in any other session, it is the request. The changes allowed are "any", except in a refactor pass: there, they are the changes that meet the four conditions for a change that needs no decision, under "Test a plan for simplicity" in `docs/conventions/plans.md`, and any other test edit the task file or the sprint plan allows.
+Start five read-only subagents in parallel, in one message, one per angle. Give each one the shared prompt with its angle's name and paragraph and the limit, the intent of the change, and the whole diff, and nothing else. In a sprint session, the intent is the task file's goal; in any other session, it is the request.
+
+When the request, the task file, its sprint plan, or a skill one of them names limits which changes are allowed, add one line after the intent: `Changes allowed: <the limits, copied>. Propose no other change.` In a refactor pass, the limits are the conditions under "Categorize" in `.agents/skills/refactor/SKILL.md` and any other test edit the task file or its sprint plan allows.
 
 The shared prompt:
 
 ```text
 Cleanup review of a diff, <ANGLE> angle only. Intent of the change: <intent>.
-Changes allowed: <changes allowed>. Propose no other change.
 You may read any file in the repository. Edit no file. Do not look for
 correctness bugs.
 
