@@ -649,6 +649,11 @@ const bracketOpts = Object.assign({}, DR_DEFAULTS, {
   }
 })();
 
+(function currencyPadding_bothEndsOfAHyphenRangeTakeIt() {
+  eq('currency padding: "$(1.24)-1.86" at offset -1 becomes "$(1.20)-1.90"',
+    simplifyColumn(['$(1.24)-1.86'], { offsetTop: -1, offsetOther: -1 }), ['$(1.20)-1.90']);
+})();
+
 (function currencyPadding_aSuffixedAmountTakesPaddingWhenTheConstantIsOn() {
   const rows = [
     ['$1.4m', false, false],
@@ -799,9 +804,8 @@ const bracketOpts = Object.assign({}, DR_DEFAULTS, {
     [longRangeResult[0].endsWith('to' + spaces + '20 pts'), Date.now() - started < 1000], [true, true]);
 })();
 
-(function percentSign_holdsRangeEnds() {
-  const percentOff = { simplifyMixedPercent: false };
-  const cases = [
+(function signs_holdRangeEnds() {
+  const percentCases = [
     ['12%–18', ['12', '18']],
     ['12% to 18', ['12', '18']],
     ['12%-18', ['12', '18']],
@@ -815,13 +819,24 @@ const bracketOpts = Object.assign({}, DR_DEFAULTS, {
     ['12%/18', ['12']],
     ['12%–18 – 24', ['12', '18']],
   ];
-  for (const [text, expectedHeld] of cases) {
-    const stretches = classifyAt(text, percentOff).stretches.filter((s) => s.kind === 'number');
-    const held = extractNumbersInText(text)
-      .filter((m) => !stretches.some((s) => s.start === m.index))
-      .map((m) => m.numStr.replace(/^-/, ''));
-    eq(`percent range: "${text}" with the percent switch off holds ${expectedHeld.map((n) => `"${n}"`).join(', ')}`,
-      held, expectedHeld);
+  const currencyCases = [
+    ['$(12)-18', ['12', '18']],
+    ['($12)-18', ['12', '18']],
+    ['€(12)-18', ['12', '18']],
+    ['(12 USD)-18', ['12', '18']],
+    ['Total (USD)-18.5', ['18.5']],
+    ['$5 -18', ['5']],
+    ['$(12) -18', ['12']],
+    ['$(1,234)-5,678 and 9,876', ['1,234', '5,678']],
+  ];
+  for (const [name, settings, cases] of [
+    ['percent', Object.assign({}, LADDER_OPTS, { simplifyMixedPercent: false }), percentCases],
+    ['currency', LADDER_OPTS_CURRENCY_OFF, currencyCases],
+  ]) {
+    for (const [text, expectedHeld] of cases) {
+      eq(`${name} range: "${text}" with the ${name} switch off holds ${expectedHeld.map((n) => `"${n}"`).join(', ')}`,
+        heldNumbers(text, settings), expectedHeld);
+    }
   }
 })();
 
