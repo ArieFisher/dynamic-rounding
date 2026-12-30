@@ -1624,21 +1624,23 @@ function makePlainBox(child) {
   }
 })();
 
-// With the stacked table on, the pass that finds the row that ends the stack
-// registers each inner table with the stack's table settings: every one that
-// registers is on, every number the user saw simplified stays simplified, and
-// each inner table below the top one turns the First row switch on.
+const ST_ENDING_CASES = [
+  { name: 'a total row the outer table registers with', cells: ['Total', '12,345'] },
+  { name: 'a row of one text cell', cells: ['Updated weekly'] },
+];
+
+// With the stacked table on, the pass that finds the row that ends the stacked
+// table registers each inner table with the stacked table's settings: every one
+// that registers is on, every number the user saw simplified stays simplified,
+// and each inner table below the first inner table turns the first-row switch
+// on.
 (function stackedTableEnding_aPassKeepsEveryInnerTableOnAndSimplified() {
-  const cases = [
-    { name: 'a total row the outer table registers with', cells: ['Total', '12,345'] },
-    { name: 'a row of one text cell', cells: ['Updated weekly'] },
-  ];
   const stacks = [
     { name: 'a header inner table above four groups', groups: ST_SERIES },
     { name: 'two groups with no header', groups: ST_GROUPS.slice(0, 2) },
   ];
   for (const kinds of ST_KINDS) {
-    for (const { name, cells } of cases) {
+    for (const { name, cells } of ST_ENDING_CASES) {
       for (const { name: stackName, groups } of stacks) {
         const stack = stStack(kinds, groups);
         const innerTables = stack.innerTables();
@@ -1654,7 +1656,7 @@ function makePlainBox(child) {
           registered.every((table) => DR_MODEL.isTableOn(table)), true);
         eq(`${label}: every inner table shows the values it showed before the row arrived`,
           innerTables.map((table) => stTexts(table)), seen);
-        eq(`${label}: only inner tables below the top one turn the First row switch on`,
+        eq(`${label}: only inner tables below the first inner table turn the first-row switch on`,
           innerTables.map((table) => DR_MODEL.getTableSettings(table).simplifyFirstRow),
           innerTables.map((table, i) => i > 0));
         stForget(stack.page);
@@ -1663,15 +1665,11 @@ function makePlainBox(child) {
   }
 })();
 
-// With the stacked table off, the same row that ends the stack leaves every
-// inner table off and shows the page's text.
-(function stackedTableEnding_aPassLeavesEveryInnerTableOffWhenTheStackIsOff() {
-  const cases = [
-    { name: 'a total row the outer table registers with', cells: ['Total', '12,345'] },
-    { name: 'a row of one text cell', cells: ['Updated weekly'] },
-  ];
+// With the stacked table off, the same row that ends the stacked table leaves
+// every inner table off and shows the page's text.
+(function stackedTableEnding_aPassLeavesEveryInnerTableOffWhenTheStackedTableIsOff() {
   for (const kinds of ST_KINDS) {
-    for (const { name, cells } of cases) {
+    for (const { name, cells } of ST_ENDING_CASES) {
       const stack = stStack(kinds, ST_GROUPS.slice(0, 2));
       const innerTables = stack.innerTables();
       const before = innerTables.map((table) => stTexts(table));
@@ -1690,32 +1688,31 @@ function makePlainBox(child) {
   }
 })();
 
-// A press that ends a stacked table that was off turns every part on, and a
-// press that ends one that was on turns every part off with its originals
-// back (the existing ending assertions cover the off direction).
-(function stackedTableEnding_aPressSetsTheOnValueOnEveryPart() {
+// A press that ends a stacked table that was off turns every inner table on,
+// and a press that ends one that was on turns every inner table off with its
+// originals back (the existing ending assertions cover the off direction).
+(function stackedTableEnding_aPressSetsTheOnOffValueOnEveryInnerTable() {
   for (const kinds of ST_KINDS) {
-    const stack = stStack(kinds, ST_GROUPS.slice(0, 2));
-    const innerTables = stack.innerTables();
-    afScan(stack.page);
-    stack.addRow(['Updated weekly']);
-    stPress(stack.outer);
-    const registered = innerTables.filter((table) => DR_MODEL.hasTable(table));
-    eq(`stacked table ending press on (${kinds.name}): every registered inner table is on`,
-      registered.every((table) => DR_MODEL.isTableOn(table)), true);
-    stForget(stack.page);
+    for (const { name, cells } of ST_ENDING_CASES) {
+      const stack = stStack(kinds, ST_GROUPS.slice(0, 2));
+      const innerTables = stack.innerTables();
+      afScan(stack.page);
+      stack.addRow(cells);
+      stPress(stack.outer);
+      const registered = innerTables.filter((table) => DR_MODEL.hasTable(table));
+      eq(`stacked table ending press on (${kinds.name}, ${name}): every registered inner table is on`,
+        registered.every((table) => DR_MODEL.isTableOn(table)), true);
+      stForget(stack.page);
+    }
   }
 })();
 
-// A sidebar apply that ends the stack gives every part its on/off value, and
-// its other values reach the active table alone.
-(function stackedTableEnding_aSidebarApplySetsTheOnValueOnEveryPart() {
-  const cases = [
-    { name: 'a total row the outer table registers with', cells: ['Total', '12,345'] },
-    { name: 'a row of one text cell', cells: ['Updated weekly'] },
-  ];
+// A sidebar apply that ends the stacked table gives every inner table and the
+// outer table its on/off value, and its other values reach the active table
+// alone.
+(function stackedTableEnding_aSidebarApplySetsTheOnOffValueOnEveryInnerTable() {
   for (const kinds of ST_KINDS) {
-    for (const { name, cells } of cases) {
+    for (const { name, cells } of ST_ENDING_CASES) {
       const stack = stStack(kinds, ST_GROUPS.slice(0, 2));
       const innerTables = stack.innerTables();
       afScan(stack.page);
@@ -1739,12 +1736,8 @@ function makePlainBox(child) {
 // No inner table becomes the active table, and the sidebar reads the active
 // table's settings.
 (function stackedTableEnding_noInnerTableBecomesActive() {
-  const cases = [
-    { name: 'a total row the outer table registers with', cells: ['Total', '12,345'] },
-    { name: 'a row of one text cell', cells: ['Updated weekly'] },
-  ];
   for (const kinds of ST_KINDS) {
-    for (const { name, cells } of cases) {
+    for (const { name, cells } of ST_ENDING_CASES) {
       const stack = stStack(kinds, ST_GROUPS.slice(0, 2));
       const innerTables = stack.innerTables();
       afScan(stack.page);

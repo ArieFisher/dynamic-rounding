@@ -2933,61 +2933,63 @@ function eachReturningColumn(run) {
   });
 })();
 
+const CLASS_RESET_SETTINGS = Object.assign({}, COLUMN_CHANGE_SETTINGS, { enabled: true });
+
+function resetMarkerClass(drawn) {
+  drawn.table.querySelectorAll('tr, [role="row"]')
+    .forEach((row) => row.children[2].classList.remove('dr-ext-rounded'));
+}
+
 // A page that resets a column's marker class: the restore still finds those
 // cells by their stored originals, so turning the table off shows the page's
 // text exactly.
-(function restore_aClassResetColumnShowsThePagesTextWhenTheTableTurnsOff() {
-  const settings = Object.assign({}, COLUMN_CHANGE_SETTINGS, { enabled: true });
-  eachColumnChange(settings, ({ kind, drawn }) => {
-    eq(`class reset (${kind}): the table is simplified before the page resets the class (precondition)`,
+(function restore_aMarkerClassResetColumnShowsThePagesTextWhenTheTableTurnsOff() {
+  eachColumnChange(CLASS_RESET_SETTINGS, ({ kind, drawn }) => {
+    eq(`marker class reset (${kind}): the table is simplified before the page resets the marker class (precondition)`,
       drawn.rowTexts()[0][2] !== COLUMN_CHANGE_ROWS[0][2], true);
-    drawn.table.querySelectorAll('tr, [role="row"]')
-      .forEach((row) => row.children[2].classList.remove('dr-ext-rounded'));
+    resetMarkerClass(drawn);
     DR_BUS.publish('intent:toggleTable', { table: drawn.table });
-    eq(`class reset (${kind}): turning the table off shows every cell's page text`,
+    eq(`marker class reset (${kind}): turning the table off shows every cell's page text`,
       drawn.rowTexts(), COLUMN_CHANGE_ROWS);
   });
 })();
 
 // The same reset on a column the page then takes out, lets the pass run, and
 // puts back.
-(function restore_aClassResetColumnThatGoesAndComesBackShowsThePagesTextWhenTheTableTurnsOff() {
+(function restore_aMarkerClassResetColumnThatGoesAndComesBackShowsThePagesTextWhenTheTableTurnsOff() {
   eachReturningColumn(({ kind, page, drawn, takeOut, putBack, press }) => {
-    drawn.table.querySelectorAll('tr, [role="row"]')
-      .forEach((row) => row.children[2].classList.remove('dr-ext-rounded'));
+    resetMarkerClass(drawn);
     const cells = takeOut();
     page.settle();
     putBack(cells);
     page.settle();
     press();
-    eq(`class reset returning column (${kind}): turning the table off shows every cell's page text`,
+    eq(`marker class reset returning column (${kind}): turning the table off shows every cell's page text`,
       drawn.rowTexts(), RETURNING_COLUMN_ROWS);
   });
 })();
 
-// A cell whose class the page resets and whose text the page rewrites keeps
-// the page's new text when the table turns off, and its record goes.
-(function restore_aClassResetRewrittenCellKeepsThePagesText() {
-  const settings = Object.assign({}, COLUMN_CHANGE_SETTINGS, { enabled: true });
-  eachColumnChange(settings, ({ kind, drawn }) => {
+// A cell whose marker class the page resets and whose text the page rewrites
+// keeps the page's new text when the table turns off, and its record goes.
+(function restore_aMarkerClassResetRewrittenCellKeepsThePagesText() {
+  eachColumnChange(CLASS_RESET_SETTINGS, ({ kind, drawn }) => {
     const cell = drawn.cell(0, 2);
     cell.classList.remove('dr-ext-rounded');
     drawn.write(0, 2, '76,543');
     DR_BUS.publish('intent:toggleTable', { table: drawn.table });
-    eq(`class reset rewrite (${kind}): the rewritten cell keeps the page's text`,
+    eq(`marker class reset rewrite (${kind}): the rewritten cell keeps the page's text`,
       cell.textContent, '76,543');
-    eq(`class reset rewrite (${kind}): the rewritten cell keeps no record`,
+    eq(`marker class reset rewrite (${kind}): the rewritten cell keeps no record`,
       DR_MODEL.hasTableOriginal(drawn.table, cell), false);
-    eq(`class reset rewrite (${kind}): the other cells show the page's text`,
-      drawn.rowTexts(), [['North', '1,234', '76,543'], ['South', '2,468', '3,579']]);
+    eq(`marker class reset rewrite (${kind}): the other cells show the page's text`,
+      drawn.rowTexts(), COLUMN_CHANGE_ROWS.map((row, r) => [row[0], row[1], r === 0 ? '76,543' : row[2]]));
   });
 })();
 
 // A cell that carries the marker class and has no record keeps its text and
-// its class through a restore.
-(function restore_aMarkedCellWithNoRecordKeepsItsTextAndClass() {
-  const settings = Object.assign({}, COLUMN_CHANGE_SETTINGS, { enabled: true });
-  eachColumnChange(settings, ({ kind, drawn }) => {
+// its marker class through a restore.
+(function restore_aMarkedCellWithNoRecordKeepsItsTextAndMarkerClass() {
+  eachColumnChange(CLASS_RESET_SETTINGS, ({ kind, drawn }) => {
     const cell = drawn.cell(0, 0);
     cell.classList.add('dr-ext-rounded');
     DR_BUS.publish('intent:toggleTable', { table: drawn.table });

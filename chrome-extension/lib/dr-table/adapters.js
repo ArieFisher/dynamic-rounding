@@ -312,7 +312,7 @@ const DR_ADAPTERS = (() => {
     }
 
     /** @returns {Element|null} the first table held alone in one of the table's own row cells */
-    getTopInnerTable() {
+    getFirstInnerTable() {
       for (const cellEls of this._readOwnRows().rowCellEls) {
         if (cellEls.length !== 1) continue;
         const table = _onlyTableIn(cellEls[0]);
@@ -575,7 +575,7 @@ const DR_ADAPTERS = (() => {
   class DelimitedBlockAdapter extends TableAdapter {
     getKind() { return 'delimited'; }
     getInnerTables() { return null; }
-    getTopInnerTable() { return null; }
+    getFirstInnerTable() { return null; }
 
     // Read on the element around the first tab, because a page can set tab-size
     // on a <code> element inside the block. The browser reports a tab width set

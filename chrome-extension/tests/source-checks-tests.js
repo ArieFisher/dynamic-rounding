@@ -1355,7 +1355,7 @@
       [{ tag: 'td', text: 'label' }, { tag: 'td', text: '1,234,567' }],
     ]);
     // The apply opens with a restore over every element, so the mock answers
-    // both that selector and the marker-class selector with a live scan.
+    // both the '*' selector and the marker class selector with a live scan.
     table.querySelectorAll = (sel) => {
       if (sel !== '.dr-ext-rounded' && sel !== '*') return [];
       const found = [];

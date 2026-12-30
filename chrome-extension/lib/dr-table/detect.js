@@ -239,14 +239,13 @@ const DR_DETECTION = (() => {
   }
 
   /**
-   * The inner table that opened `el` as a stacked table: the first table held
-   * alone in one of `el`'s own row cells, or null. It reads the page after the
-   * stack has ended, when innerTablesOf finds no stacked table.
+   * The first inner table of the stacked table `el`: the first table held alone
+   * in one of `el`'s own row cells, or null. It reads the page after the stacked
+   * table has ended, when innerTablesOf finds no stacked table.
    * @returns {Element|null}
    */
-  function topInnerTableOf(el, opts = {}) {
-    if (!el.querySelector?.(`table, ${GRID_ARIA_SELECTOR}`)) return null;
-    return DR_ADAPTERS.makeAdapter(el, opts).getTopInnerTable();
+  function firstInnerTableOf(el, opts = {}) {
+    return DR_ADAPTERS.makeAdapter(el, opts).getFirstInnerTable();
   }
 
   function _withInnerTableReads(opts) {
@@ -729,7 +728,7 @@ const DR_DETECTION = (() => {
     findTargetTable,
     nestRootOf,
     innerTablesOf,
-    topInnerTableOf,
+    firstInnerTableOf,
     nominateTable,
     nearestTableFrom,
     findInNestAround,

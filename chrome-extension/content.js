@@ -37,6 +37,10 @@ const DR_CONTROLLER = (() => {
     applyTableSettings(table);
   }
 
+  function writeInnerEnabled(innerTables, enabled, source) {
+    for (const inner of innerTables) writeTableSettings(inner, { enabled }, source);
+  }
+
   // The pulse answers a user's toggle or apply alone. The shape check's write
   // shows none, because a page that changes its columns on every sideways scroll
   // would otherwise flash the table each time.
@@ -70,7 +74,7 @@ const DR_CONTROLLER = (() => {
       writeTableSettings(target, outdated ? Object.assign({}, settings, { rangeExpr: '' }) : settings, 'sidebar');
       pulseRangeExpression(target);
     }
-    for (const inner of innerTables) writeTableSettings(inner, { enabled: settings.enabled }, 'sidebar');
+    writeInnerEnabled(innerTables, settings.enabled, 'sidebar');
     return { ok: true };
   });
 
@@ -97,7 +101,7 @@ const DR_CONTROLLER = (() => {
       writeTableSettings(target, { enabled: nextEnabled }, 'page');
       pulseRangeExpression(target);
     }
-    for (const inner of innerTables) writeTableSettings(inner, { enabled: nextEnabled }, 'page');
+    writeInnerEnabled(innerTables, nextEnabled, 'page');
   });
 
   // Re-apply observer state, for tables of any kind.
@@ -320,7 +324,9 @@ const DR_CONTROLLER = (() => {
   // The load-time scan, the added-node pass over a list of elements, and the
   // shape check's scan of a stacked table.
   function scanAndRegisterTables(roots = document) {
-    DR_DETECTION.scanTables(roots, DETECT_OPTS).forEach(consumeNomination);
+    return DR_DETECTION.scanTables(roots, DETECT_OPTS)
+      .map(consumeNomination)
+      .filter((table) => table !== null);
   }
 
   // The one consumer of the nomination step's per-nest outcomes for every scan
@@ -334,12 +340,16 @@ const DR_CONTROLLER = (() => {
   function consumeNomination({ chainRoot, selected, outcome }) {
     if (outcome === 'empty') {
       holdPendingTable(chainRoot);
-      return;
+      return null;
     }
     dropPendingTable(chainRoot);
     // An earlier result of the same scan can register this one too, when it
     // discards the ended stacked table around both.
-    if (selected && !DR_MODEL.hasTable(selected)) registerDataTable(selected);
+    if (selected && !DR_MODEL.hasTable(selected)) {
+      registerDataTable(selected);
+      return selected;
+    }
+    return null;
   }
 
   // Hold a chain root as a pending table, or count a re-test that failed again.
@@ -400,10 +410,11 @@ const DR_CONTROLLER = (() => {
   // A stacked table that ends registers each inner table that passes the data
   // test, and the result holds those inner tables beside the outer table. Each
   // inner table takes the stacked table's settings, with the range expression
-  // blank, and each inner table below the top one turns the First row switch on:
-  // its first row was a row below the stack's first row. A press or an apply
-  // that ends the stack writes its on/off value to every inner table too.
-  // docs/design.md ("A stacked table is one table") holds the reason.
+  // blank, and each inner table below the first inner table turns the first-row
+  // switch on: its first row was a row below the stacked table's first row. A
+  // press or an apply that ends the stacked table writes its on/off value to
+  // every inner table too. docs/design.md ("A stacked table is one table") holds
+  // the reason.
   //
   // The fresh registration also takes over the record of each cell outside the
   // table. A cell the page has taken out keeps its simplified text, and its
@@ -444,12 +455,7 @@ const DR_CONTROLLER = (() => {
     // stacked table, so the scan runs again for them.
     const fresh = DR_DETECTION.nominateTable(table, DETECT_OPTS).selected;
     if (fresh) registerDataTable(fresh, originals);
-    let innerTables = [];
-    if (recorded.isStacked) {
-      const registeredBeforeScan = new Set(DR_MODEL.getRegisteredTables());
-      scanAndRegisterTables(table);
-      innerTables = DR_MODEL.getRegisteredTables().filter((other) => !registeredBeforeScan.has(other));
-    }
+    const innerTables = recorded.isStacked ? scanAndRegisterTables(table) : [];
 
     DR_LOG.debug(DR_LOG.formatRow('shape change',
       { result: fresh || innerTables.length > 0 ? 'registered' : 'none registered' }));
@@ -459,14 +465,13 @@ const DR_CONTROLLER = (() => {
     if (keptSettings && fresh) writeTableSettings(fresh, keptSettings, 'page');
     if (innerTables.length > 0) {
       const settings = keptSettings || DR_MODEL.getTableSettings(table);
-      const topInner = DR_DETECTION.topInnerTableOf(table, DETECT_OPTS);
+      const belowSettings = Object.assign({}, settings, { simplifyFirstRow: true });
+      const firstInner = DR_DETECTION.firstInnerTableOf(table, DETECT_OPTS);
       for (const inner of innerTables) {
-        writeTableSettings(inner, inner === topInner ? settings
-          : Object.assign({}, settings, { simplifyFirstRow: true }), 'page');
+        writeTableSettings(inner, inner === firstInner ? settings : belowSettings, 'page');
       }
     }
-    if (!fresh) return { table: null, switched: false, innerTables };
-    return { table: fresh, switched: true, innerTables };
+    return { table: fresh, switched: !!fresh, innerTables };
   }
 
   // The restore runs before the teardown, while the entry still holds the
@@ -594,11 +599,11 @@ const DR_CONTROLLER = (() => {
       { originalText: (cellEl) => DR_MODEL.getTableOriginalText(table, cellEl) });
   }
 
-  // Restore every cell whose original the registry entry holds, whatever class
-  // the page left on the cell: the table itself and every element under it go
-  // through releaseCell, on every table kind. A delimited block holds its one
-  // record on the block itself; a native table or a grid holds none there, and
-  // an element with no record changes nothing.
+  // Restore every cell whose original the registry entry holds, whatever marker
+  // class the page left on the cell, or none: the table itself and every
+  // element under it go through releaseCell, on every table kind. A delimited
+  // block holds its one record on the block itself; a native table or a grid
+  // holds none there, and an element with no record changes nothing.
   //
   // The content script can run a restore before a pass has processed a page
   // edit — within the wait for a pass, or on a table above the cell cap — so a
