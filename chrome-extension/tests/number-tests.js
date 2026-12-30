@@ -73,6 +73,29 @@
   }
 })();
 
+// --- A space-grouped number of three or more groups right after a joining character stays as written ---
+
+(function joinedRuns_stayAsWritten() {
+  const cases = [
+    ['order_1 234 567', 'order_1 234 567'],
+    ['@1 234 567', '@1 234 567'],
+    ['v.1 234 567', 'v.1 234 567'],
+    ['x,1 234 567', 'x,1 234 567'],
+    ['order_1 234 567 890', 'order_1 234 567 890'],
+    ['order_1 234 567.50', 'order_1 234 567.50'],
+    ['order_1 234 567,89', 'order_1 234 567,89'],
+    ['_1 234 567_', '_1 234 567_'],
+    ['order_1\u00a0234\u00a0567', 'order_1\u00a0234\u00a0567'],
+    ['order_1 234 567 and 98,765', 'order_1 234 567 and 100,000'],
+    ['order_12 345', 'order_12 350'],
+    ['ref 12, 1 234 567', 'ref 10, 1,000,000'],
+    ['Kč1 234 567', 'Kč1,000,000'],
+  ];
+  for (const [text, expected] of cases) {
+    eq(`joined run: ${JSON.stringify(text)} becomes ${JSON.stringify(expected)}`, simplifyColumn([text], {}), [expected]);
+  }
+})();
+
 // --- A hyphen after a digit is a separator, not a minus sign ---
 
 (function extractNumbersInText_hyphenAfterDigit() {
@@ -1560,6 +1583,15 @@ for (const [input, granularity, expected, covers] of ISO_DATE_TIME_CASES) {
   const started = Date.now();
   eq('extractNumbersInText: 100,000 digits and then an underscore hold no number', extractNumbersInText(text), []);
   eq('extractNumbersInText: 100,000 digits and then an underscore scan within 100 ms', Date.now() - started <= 100, true);
+})();
+
+// --- "x_1" and then 20,000 groups of " 234" hold no number, and the scan ends within 100 ms ---
+
+(function extractNumbersInText_longJoinedRun() {
+  const text = 'x_1' + ' 234'.repeat(20000);
+  const started = Date.now();
+  eq('extractNumbersInText: "x_1" and 20,000 groups of " 234" hold no number', extractNumbersInText(text), []);
+  eq('extractNumbersInText: "x_1" and 20,000 groups of " 234" scan within 100 ms', Date.now() - started <= 100, true);
 })();
 
 // --- In a cell of many numbers, a leading-zero run that stands alone is an identifier, and one that is a group of a longer number is not ---

@@ -649,6 +649,11 @@ const bracketOpts = Object.assign({}, DR_DEFAULTS, {
   }
 })();
 
+(function currencyPadding_bothEndsOfAHyphenRangeTakeIt() {
+  eq('currency padding: "$(1.24)-1.86" at offset -1 becomes "$(1.20)-1.90"',
+    simplifyColumn(['$(1.24)-1.86'], { offsetTop: -1, offsetOther: -1 }), ['$(1.20)-1.90']);
+})();
+
 (function currencyPadding_aSuffixedAmountTakesPaddingWhenTheConstantIsOn() {
   const rows = [
     ['$1.4m', false, false],
@@ -816,12 +821,25 @@ const bracketOpts = Object.assign({}, DR_DEFAULTS, {
     ['12%–18 – 24', ['12', '18']],
   ];
   for (const [text, expectedHeld] of cases) {
-    const stretches = classifyAt(text, percentOff).stretches.filter((s) => s.kind === 'number');
-    const held = extractNumbersInText(text)
-      .filter((m) => !stretches.some((s) => s.start === m.index))
-      .map((m) => m.numStr.replace(/^-/, ''));
     eq(`percent range: "${text}" with the percent switch off holds ${expectedHeld.map((n) => `"${n}"`).join(', ')}`,
-      held, expectedHeld);
+      heldNumbers(text, percentOff), expectedHeld);
+  }
+})();
+
+(function currencySign_holdsHyphenRangeEnds() {
+  const cases = [
+    ['$(12)-18', ['12', '18']],
+    ['($12)-18', ['12', '18']],
+    ['€(12)-18', ['12', '18']],
+    ['(12 USD)-18', ['12', '18']],
+    ['Total (USD)-18.5', ['18.5']],
+    ['$5 -18', ['5']],
+    ['$(12) -18', ['12']],
+    ['$(1,234)-5,678 and 9,876', ['1,234', '5,678']],
+  ];
+  for (const [text, expectedHeld] of cases) {
+    eq(`currency range: "${text}" with the currency switch off holds ${expectedHeld.map((n) => `"${n}"`).join(', ')}`,
+      heldNumbers(text, LADDER_OPTS_CURRENCY_OFF), expectedHeld);
   }
 })();
 

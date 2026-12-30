@@ -120,10 +120,15 @@ const rangesOf = (cellText) => listTables(lines('| a | b |', '| --- | --- |', `|
   eq('text table step: a cell of 5,000 stacked years runs in under one second', Date.now() - started < 1000, true);
 })();
 
-(function textTable_numberRightBeforeAnUnderscore() {
-  eq('text table step: "5,678 and 12345_east" becomes "5,500 and 12345_east"',
-    simplify(lines('| a | b |', '| --- | --- |', '| x | 5,678 and 12345_east |')),
-    lines('| a | b |', '| --- | --- |', '| x | 5,500 and 12345_east |'));
+(function textTable_numberBesideAnUnderscore() {
+  for (const [cellText, expected] of [
+    ['5,678 and 12345_east', '5,500 and 12345_east'],
+    ['order_1 234 567 and 98,765', 'order_1 234 567 and 100,000'],
+  ]) {
+    eq(`text table step: "${cellText}" becomes "${expected}"`,
+      simplify(lines('| a | b |', '| --- | --- |', `| x | ${cellText} |`)),
+      lines('| a | b |', '| --- | --- |', `| x | ${expected} |`));
+  }
 })();
 
 (function adapter_tableEndsAtTheFirstLineWithNoPipe() {
