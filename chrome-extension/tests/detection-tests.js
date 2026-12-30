@@ -4895,16 +4895,6 @@ function rowspanRoundedPositions(kind, firstCell) {
   }
 })();
 
-// The columnIndex, counted from 0, of the first cell in each row `rowNumbers`
-// names, counted from 1. The table holds `rowCount` rows of one cell each, and
-// its first cell carries `span` as its rowspan.
-function firstColumnsUnder(kind, span, rowCount, rowNumbers) {
-  const cells = Array.from({ length: rowCount }, () => [{ text: 'A' }]);
-  cells[0][0].rowSpan = span;
-  const rows = makeAdapter(drawBareMarkupTable(kind, cells)).getRows();
-  return rowNumbers.map((rowNumber) => rows[rowNumber - 1].getCells()[0].columnIndex);
-}
-
 (function mergeSpans_aTallMergedCellHoldsItsColumnUpToTheHtmlLimit() {
   // A row the merged cell covers starts at columnIndex 1. The 65,535-row table
   // takes seconds to build, so one kind draws it: both kinds share one span reader.

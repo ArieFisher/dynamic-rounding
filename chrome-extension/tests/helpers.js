@@ -3799,6 +3799,16 @@ function readColumnPlacement(table) {
     .map((row) => row.getCells().map((cell) => [cell.columnIndex, cell.columnSpan]));
 }
 
+// The columnIndex, counted from 0, of the first cell in each row `rowNumbers`
+// names, counted from 1. The table holds `rowCount` rows of one cell each, and
+// its first cell carries `span` as its rowspan.
+function firstColumnsUnder(kind, span, rowCount, rowNumbers) {
+  const cells = Array.from({ length: rowCount }, () => ['A']);
+  cells[0] = [{ pieces: 'A', rowSpan: span }];
+  const rows = makeAdapter(rwDrawTable(kind, [{ part: 'body', grouped: true, rows: cells }]).table).getRows();
+  return rowNumbers.map((rowNumber) => rows[rowNumber - 1].getCells()[0].columnIndex);
+}
+
 // =============================================================================
 // Accessibility artifact fixtures: one data table of either kind, placed in a
 // page the way a hidden or off-screen copy sits in a real page. The model
