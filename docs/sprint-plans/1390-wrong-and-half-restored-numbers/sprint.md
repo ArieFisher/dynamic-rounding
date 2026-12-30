@@ -177,3 +177,32 @@ Claude Code runs `opus` at medium effort for tasks; Claude Code runs `opus` at h
 - [run numbers-in-text v1](https://github.com/ArieFisher/dynamic-rounding/actions/runs/52858299128), published: Sprint session in run mode: 55 turns, 8m, on `claude-opus-5-6` at medium effort.
 - [run restore-and-stack-end v1](https://github.com/ArieFisher/dynamic-rounding/actions/runs/52858301792), published: Sprint session in run mode: 123 turns, 20m, on `deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1214` at high effort.
 - [run tall-merged-cell v1](https://github.com/ArieFisher/dynamic-rounding/actions/runs/52858410079), published: Sprint session in run mode: 47 turns, 8m, on `claude-opus-5-6` at medium effort.
+
+## Sprint skill retro
+
+Read from the sprint dashboard, the run records, each session's output folder, and the commits on `main`. Every task merged on its first try, with no retry, conflict session, replan, or halt, so no change would have saved a try or a halt. The first change below would have shortened this sprint. The others protect later sprints, or save work the records do not measure.
+
+The 1 hour of agent time split into 53 minutes inside the sessions and 8 minutes of workflow steps around them (sums from the run records and session statistics). The sessions reported a cost of $11.30 in total.
+
+1. **Plan for the longest task when a sprint runs side by side.** One task set the length of the whole sprint.
+   - **The wait:** The other four tasks had merged by 23:17:43 UTC. `restore-and-stack-end` ended its session at 23:25:15 and merged at 23:26:49, 9 minutes after them.
+   - **Its size:** The plan joined two issues in this task, because they share a function. It added 350 lines, twice as many as the next largest task, and took 123 turns.
+   - **Its agent:** The task file holds no agent, so the alternation by task id gave the longest task to opencode. The two opencode sessions took 10 and 20 minutes and cost $0.11 and $0.27. The three Claude Code sessions took 4 to 8 minutes and cost $2.21 to $4.86, on other tasks.
+   - **Estimate:** Two tasks in its place, or Claude Code on it, would have ended the sprint at most 6 to 8 minutes sooner. Two tasks could also have conflicted in the shared function.
+   - **Related:** [#1239](https://github.com/ArieFisher/dynamic-rounding/issues/1239) asks the planner to raise the choice of agent for a sprint of one chain. This sprint had no chain, so that rule would not have applied.
+
+2. **Chain two tasks only where they are expected to edit the same lines.** The sprint-plan skill chains every two tasks that edit the same files, and exempts refactor passes alone. This plan ran five fixes side by side instead, and no conflict followed.
+   - **The shared files:** Four tasks changed the vocabulary. Three changed the manual test page, three the plugin suite, and three the extension suite's helpers. Two changed both generated libraries.
+   - **A shared source:** `tall-merged-cell` and `restore-and-stack-end` both changed the table adapters, although the plan states that no two tasks change the same source file. The edits were in different functions.
+   - **The cost of the rule as written:** These files link all five tasks, so the rule asks for one chain. The five runs add up to 1 hour, against the 24 minutes the sprint took.
+   - **Earlier evidence:** The log of sprint 1305-silent-wrong-numbers made the same proposal, from six fixes that merged with no conflict in a replay. The skill's rule has not changed since.
+
+3. **Keep a plan's prototype for the sessions that repeat its work.** [#1353](https://github.com/ArieFisher/dynamic-rounding/issues/1353) holds this change, and this sprint adds a case. The planner built all 7 fixes, ran the suites and headless Chromium on them, and discarded the result. Five sessions then wrote the same fixes again. #1353 covers a mechanical change across several tasks, and these fixes were not mechanical. The records do not show how much of the 53 minutes the prototype would have saved.
+
+4. **State again when a pull request lists a manual test.** The sprint-session skill has a session list a manual test only where the contributor guide's section on the manual test page calls for one. [#1182](https://github.com/ArieFisher/dynamic-rounding/pull/1182) removed that condition from the section, so the skill points to a rule that no longer exists.
+   - **The result:** The two opencode sessions left a person four manual tests, on sections 20, 50, and 57. The three Claude Code sessions listed none.
+   - **What the test page check leaves out:** It passed on all three sections. It does not press a section's own buttons, and it ignores the spaces around a field, so it covers these four tests in part.
+   - **What a session can do:** `tall-merged-cell` checked its own table in headless Chromium. A session can press a section's buttons the same way.
+   - **The saving:** A person's time, and no agent time.
+
+The queue of finished pull requests in [#1381](https://github.com/ArieFisher/dynamic-rounding/issues/1381) did not set the length of this sprint. The three pull requests in it merged 1 to 3 minutes after their sessions ended, while `restore-and-stack-end` still ran.
