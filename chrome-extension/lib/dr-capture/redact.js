@@ -74,10 +74,11 @@ const DR_REDACTION = (() => {
   // letters, which hold symbols, not letters. NFKC normalization turns only
   // some of them into letters.
   const REDACTED_LETTER_SYMBOL_PATTERN = /[\u{1F130}-\u{1F1AD}\u{1F1E6}-\u{1F1FF}]/u;
-  // The combining marks after a letter, or any one character. The marks count
-  // as part of the letter for the pattern that finds a number inside text, so
-  // each becomes the same mark: as "#", they would let digits after them round.
-  const LETTER_MARKS_OR_CHAR_REGEX = new RegExp('(?<=' + DR_NUMBERS_IN_TEXT.LETTER_PATTERN + ')(\\p{M}+)|.', 'gsu');
+  // A combining mark after a letter, or any one character. The mark counts as
+  // part of the letter for the pattern that finds a number inside text, so
+  // every such mark becomes the same one: as "#", it would let digits after it
+  // round.
+  const LETTER_MARK_OR_CHAR_REGEX = new RegExp('(?<=' + DR_NUMBERS_IN_TEXT.LETTER_PATTERN + '\\p{M}*)(\\p{M})|.', 'gsu');
   const REDACTED_LETTER_MARK = '\u0301';
   // An estimate: a range's number carries a space, a currency sign or currency
   // code, and a bracket before its range word, and seldom a mark more. Past the
@@ -253,7 +254,7 @@ const DR_REDACTION = (() => {
     keptWordPatterns = [
       new RegExp(wholeWord(anyCaseWords.join('|')) +
         '|(?<!\\p{L})(?:' + DR_IDENTIFIERS.WEB_ADDRESS_STARTS.join('|') + ')', 'giu'),
-      new RegExp(wholeWord([DR_DATES.ERA_MARKER].concat(DR_READER.CURRENCY_CODES, letterSigns).join('|')) +
+      new RegExp(wholeWord([DR_DATES.ERA_MARKER, DR_NUMBERS_IN_TEXT.CURRENCY_WORD_ALTERNATION].concat(DR_READER.CURRENCY_CODES, letterSigns).join('|')) +
         // After a digit and any decimal mark, before the exponent's sign, if
         // any, and digits.
         '|(?<=\\p{Nd}' + decimalMark + '?)[eE](?=(?:[+-]|' + DR_READER.DASH_CLASS + ')?\\p{Nd})' +
@@ -305,9 +306,9 @@ const DR_REDACTION = (() => {
         for (let i = match.index; i < match.index + match[0].length; i++) kept.add(i);
       }
     }
-    const redacted = head.replace(LETTER_MARKS_OR_CHAR_REGEX, (match, letterMarks, at) => {
-      if (letterMarks) return Array.from(letterMarks, () => REDACTED_LETTER_MARK).join('');
-      return kept.has(at) ? match : redactedChar(match);
+    const redacted = head.replace(LETTER_MARK_OR_CHAR_REGEX, (ch, letterMark, at) => {
+      if (kept.has(at)) return ch;
+      return letterMark ? REDACTED_LETTER_MARK : redactedChar(ch);
     });
     let length = 0;
     for (const _ of text) length++;

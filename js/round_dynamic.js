@@ -164,6 +164,12 @@ const DR_READER = (() => {
     { name: 'South Korean won',           signs: [],                code: 'KRW' },
   ];
 
+  // Words for money in letters outside A to Z. Each one right before a number
+  // marks a price ("Kč12,345"), so the number is no part of a name. They are not
+  // in CURRENCIES, so no currency switch or currency padding reads them.
+  const CURRENCY_WORDS = ['Kč', 'zł', 'руб', 'грн', 'лв', 'лей', 'ден', 'дин', 'сом', 'ብር', 'ریال', 'रु', 'रू', 'රු',
+    '元', '円', '圆', '圓', '원', '人民币', '美元', '欧元', '日元', '港元'];
+
   const CURRENCY_CODES = CURRENCIES.map((c) => c.code);
   // Signs sort longest first: an alternation takes the first branch that
   // matches, so "F.CFA" must be offered before "F".
@@ -286,6 +292,7 @@ const DR_READER = (() => {
   }
 
   return {
+    CURRENCY_WORDS,
     CURRENCY_CODES,
     CURRENCY_SIGNS,
     CURRENCY_SIGN_ALTERNATION,
@@ -468,11 +475,19 @@ const DR_NUMBERS_IN_TEXT = (() => {
   // one emoji character that Unicode lists as a letter, and it stands for no
   // letter of a word.
   const LETTER_PATTERN = '(?!\\u2139)\\p{L}';
+  // The listed currency words, each also with its accent as its own character.
+  const CURRENCY_WORD_ALTERNATION = '(?:' + Array.from(new Set(
+    DR_READER.CURRENCY_WORDS.flatMap((word) => [word, word.normalize('NFD')]))).join('|') + ')';
+  // The end of a letter that touches the digits after it as part of a name. A
+  // currency word that stands as its own word does not ("Kč12,345").
+  const NAME_LETTER_PATTERN = LETTER_PATTERN + '\\p{M}*(?<!(?<!' + LETTER_PATTERN + '\\p{M}*)' +
+    CURRENCY_WORD_ALTERNATION + ')';
 
   // A number inside text starts at a clean boundary: the character before it
   // is not a letter, digit, underscore, dot, comma, or "@". A combining mark
   // after a letter counts as part of the letter. The mark that ends an emoji
-  // follows no letter, so digits right after an emoji still match.
+  // follows no letter, so digits right after an emoji still match. So do digits
+  // right after a currency word.
   //
   // After "@", the digits belong to an at-name or an address ("@2020vision",
   // "name@123.example"). After a letter, they belong to an identifier
@@ -500,10 +515,10 @@ const DR_NUMBERS_IN_TEXT = (() => {
   // the group afterLetter, and holds no number. Without that match, the scan
   // would read each group after the first as its own number ("A1 234 567").
   // Two groups stay out, because "Q3 234 units" holds a label and a number.
-  const RUN_AFTER_LETTER_PATTERN = '(?<afterLetter>' + LETTER_PATTERN + '\\p{M}*(?=(?:\\d+' +
+  const RUN_AFTER_LETTER_PATTERN = '(?<afterLetter>' + NAME_LETTER_PATTERN + '(?=(?:\\d+' +
     DR_READER.GROUP_SPACE_PATTERN + '){2}\\d)' + SPACED_DIGIT_RUN_PATTERN + ')';
   const NUMBER_IN_TEXT_PATTERN = RUN_AFTER_LETTER_PATTERN +
-    '|(?<![\\w.,@]|' + LETTER_PATTERN + '\\p{M}*)-?' + DIGIT_RUN_PATTERN + '_?';
+    '|(?<![\\w.,@]|' + NAME_LETTER_PATTERN + ')-?' + DIGIT_RUN_PATTERN + '_?';
   const NUMBER_IN_TEXT_REGEX_GLOBAL = new RegExp(NUMBER_IN_TEXT_PATTERN, 'gu');
 
   // The one list of magnitude suffixes: the docs point here.
@@ -779,6 +794,7 @@ const DR_NUMBERS_IN_TEXT = (() => {
 
   return {
     LETTER_PATTERN,
+    CURRENCY_WORD_ALTERNATION,
     NUMBER_IN_TEXT_REGEX_GLOBAL,
     CURRENCY_CODE_TOKEN,
     anyCaseSource,

@@ -42,6 +42,12 @@ const DR_READER = (() => {
     { name: 'South Korean won',           signs: [],                code: 'KRW' },
   ];
 
+  // Words for money in letters outside A to Z. Each one right before a number
+  // marks a price ("Kč12,345"), so the number is no part of a name. They are not
+  // in CURRENCIES, so no currency switch or currency padding reads them.
+  const CURRENCY_WORDS = ['Kč', 'zł', 'руб', 'грн', 'лв', 'лей', 'ден', 'дин', 'сом', 'ብር', 'ریال', 'रु', 'रू', 'රු',
+    '元', '円', '圆', '圓', '원', '人民币', '美元', '欧元', '日元', '港元'];
+
   const CURRENCY_CODES = CURRENCIES.map((c) => c.code);
   // Signs sort longest first: an alternation takes the first branch that
   // matches, so "F.CFA" must be offered before "F".
@@ -164,6 +170,7 @@ const DR_READER = (() => {
   }
 
   return {
+    CURRENCY_WORDS,
     CURRENCY_CODES,
     CURRENCY_SIGNS,
     CURRENCY_SIGN_ALTERNATION,

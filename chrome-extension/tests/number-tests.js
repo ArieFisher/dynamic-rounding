@@ -59,6 +59,12 @@
     ['spaced run after an accent as its own character "é1 034 567" yields no numbers', 'é1 034 567'.normalize('NFD')],
     ['spaced run after a letter from A to Z "A1 034 567" yields no numbers', 'A1 034 567'],
     ['spaced run after a letter currency sign inside text "Cost R1 234 567 net" yields no numbers', 'Cost R1 234 567 net'],
+    ['currency word "Kč12,345" yields its number', 'Kč12,345', ['12,345']],
+    ['currency word with its accent as its own character "Kč12,345" yields its number', 'Kč12,345'.normalize('NFD'), ['12,345']],
+    ['currency word inside text "Cena zł12,345 netto" yields its number', 'Cena zł12,345 netto', ['12,345']],
+    ['currency word before a spaced run "Kč1 234 567" yields one number', 'Kč1 234 567', ['1 234 567']],
+    ['currency word ending in a vowel sign "रु12,345" yields its number', 'रु12,345', ['12,345']],
+    ['longer word that ends in a currency word "公元2024" yields no numbers', '公元2024'],
     ['label "Q3" before a number "Q3 234 units" yields that number', 'Q3 234 units', ['234']],
   ];
   for (const [name, text, expected = []] of cases) {
