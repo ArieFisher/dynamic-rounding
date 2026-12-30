@@ -158,8 +158,8 @@ const DR_ADAPTERS = (() => {
    * Read one span value. A missing or unreadable value is 1. An explicit zero
    * is the "to the end" form, which HTML and ARIA define for rowspan and
    * not for colspan, so the caller passes what zero means. The caller also
-   * passes the limit from SPAN_LIMITS, which keeps a malformed value from
-   * stretching the column cursor.
+   * passes the limit from SPAN_LIMITS, so a malformed value cannot move the
+   * column cursor or hold a column past it.
    *
    * @returns {number}
    */

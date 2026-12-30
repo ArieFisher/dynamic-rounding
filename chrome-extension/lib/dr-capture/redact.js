@@ -384,8 +384,8 @@ const DR_REDACTION = (() => {
     .map((withDot) => withDot.slice(1))
     .concat(DR_CELLS.SIMPLIFIED_CLASS));
 
-  // min and max are the HTML limits for the span. A value outside
-  // them reads as null, so a page cannot write a long run of digits into a span.
+  // min and max are the HTML limits for the span. A value outside them reads as
+  // null, so a page cannot write a long run of digits into a span.
   function seedSpan(value, min, max) {
     const number = parseInt(value, 10);
     return number >= min && number <= max ? number : null;
@@ -399,6 +399,7 @@ const DR_REDACTION = (() => {
   // until redactCapture reduces them to listed words and redacted text.
   // Returns { nodes: null, cut } past either cap.
   function readSeedNodes(root) {
+    const spanLimits = DR_ADAPTERS.SPAN_LIMITS;
     const nodes = [];
     let elements = 0;
     let texts = 0;
@@ -418,10 +419,10 @@ const DR_REDACTION = (() => {
         parent,
         tag: String(node.tagName).toLowerCase(),
         role: attr('role'),
-        colspan: seedSpan(attr('colspan'), 1, DR_ADAPTERS.SPAN_LIMITS.colSpan),
-        rowspan: seedSpan(attr('rowspan'), 0, DR_ADAPTERS.SPAN_LIMITS.rowSpan),
-        ariaColspan: seedSpan(attr('aria-colspan'), 1, DR_ADAPTERS.SPAN_LIMITS.colSpan),
-        ariaRowspan: seedSpan(attr('aria-rowspan'), 0, DR_ADAPTERS.SPAN_LIMITS.rowSpan),
+        colspan: seedSpan(attr('colspan'), 1, spanLimits.colSpan),
+        rowspan: seedSpan(attr('rowspan'), 0, spanLimits.rowSpan),
+        ariaColspan: seedSpan(attr('aria-colspan'), 1, spanLimits.colSpan),
+        ariaRowspan: seedSpan(attr('aria-rowspan'), 0, spanLimits.rowSpan),
         scope: attr('scope'),
         ariaHidden: attr('aria-hidden') === 'true',
         hidden: attr('hidden') !== null,

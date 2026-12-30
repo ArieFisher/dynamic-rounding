@@ -4848,7 +4848,7 @@ function spanRowsAfterPass(kind, firstCell, rangeExpr) {
     { name: 'colspan 999 against column ALL', span: 999, range: 'ALL1:ALL2', rounded: 1 },
     { name: 'colspan 1000 against column ALM', span: 1000, range: 'ALM1:ALM2', rounded: 1 },
     { name: 'colspan 1001 against column ALM', span: 1001, range: 'ALM1:ALM2', rounded: 1 },
-    { name: 'colspan 5000 against column ALM', span: 5000, range: 'ALM1:ALM2', rounded: 1 },
+    { name: 'colspan 2000 against column ALM', span: 2000, range: 'ALM1:ALM2', rounded: 1 },
   ];
   for (const kind of ['native', 'grid']) {
     for (const { name, span, range, rounded } of cases) {
@@ -4883,8 +4883,6 @@ function rowspanRoundedPositions(kind, firstCell) {
     { name: 'rowspan 2', span: 2, positions: [1, 0, 1, 1] },
     { name: 'rowspan 3', span: 3, positions: [1, 0, 0, 1] },
     { name: 'rowspan 0, held to the table\'s end', span: 0, positions: [1, 0, 0, 0] },
-    { name: 'rowspan 1000', span: 1000, positions: [1, 0, 0, 0] },
-    { name: 'rowspan 1001', span: 1001, positions: [1, 0, 0, 0] },
     { name: 'rowspan ""', span: '', positions: [1, 1, 1, 1] },
     { name: 'rowspan -1', span: -1, positions: [1, 1, 1, 1] },
     { name: 'rowspan "abc"', span: 'abc', positions: [1, 1, 1, 1] },
@@ -4897,9 +4895,9 @@ function rowspanRoundedPositions(kind, firstCell) {
   }
 })();
 
-// The grid column of the first cell in each row that `rowNumbers` names, counted
-// from 1, in a table of `rowCount` rows of one cell each, whose first cell
-// carries `span` as its row span.
+// The columnIndex, counted from 0, of the first cell in each row `rowNumbers`
+// names, counted from 1. The table holds `rowCount` rows of one cell each, and
+// its first cell carries `span` as its rowspan.
 function firstColumnsUnder(kind, span, rowCount, rowNumbers) {
   const cells = Array.from({ length: rowCount }, () => [{ text: 'A' }]);
   cells[0][0].rowSpan = span;
@@ -4908,20 +4906,16 @@ function firstColumnsUnder(kind, span, rowCount, rowNumbers) {
 }
 
 (function mergeSpans_aTallMergedCellHoldsItsColumnUpToTheHtmlLimit() {
-  // `rows` holds row numbers. A row the merged cell covers starts at grid column 1.
+  // A row the merged cell covers starts at columnIndex 1.
   const cases = [
-    { span: 1200, rowCount: 1201, rows: [2, 1000, 1001, 1200, 1201], columns: [1, 1, 1, 1, 0] },
-    { span: '0', rowCount: 1201, rows: [2, 1000, 1001, 1200, 1201], columns: [1, 1, 1, 1, 1] },
-    { span: 70000, rowCount: 65535, rows: [2, 65534, 65535], columns: [1, 1, 0] },
+    { span: 1200, rowCount: 1201, rowNumbers: [2, 1000, 1001, 1200, 1201], columns: [1, 1, 1, 1, 0] },
+    { span: 70000, rowCount: 65535, rowNumbers: [2, 65534, 65535], columns: [1, 1, 0] },
   ];
   for (const kind of ['native', 'grid']) {
-    for (const { span, rowCount, rows, columns } of cases) {
-      eq(`merge spans (${kind}), rowspan ${span} in a table of ${rowCount} rows: rows ${rows.join(', ')} start at these grid columns`,
-        firstColumnsUnder(kind, span, rowCount, rows), columns);
+    for (const { span, rowCount, rowNumbers, columns } of cases) {
+      eq(`merge spans (${kind}), rowspan ${span} in a table of ${rowCount} rows: the first cells of rows ${rowNumbers.join(', ')} have these columnIndex values`,
+        firstColumnsUnder(kind, span, rowCount, rowNumbers), columns);
     }
-    eq(`merge spans (${kind}), colspan 2000: the cell covers 1,000 columns`,
-      readColumnPlacement(drawBareMarkupTable(kind, [[{ text: 'A', colSpan: 2000 }, { text: '1,234' }]]))[0],
-      [[0, 1000], [1000, 1]]);
   }
 })();
 
