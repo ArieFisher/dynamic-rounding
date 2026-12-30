@@ -25,7 +25,9 @@ jobs:
         run: node scripts/build-sheets.js --check
       - name: Run ROUND_DYNAMIC (Google Sheets) tests
         run: node js/tests.js
-      - name: Run chrome extension tests
+      - name: Run chrome extension tests and check their record
+        env:
+          TEST_RECORD_PATH: ${{ runner.temp }}/extension-record.json
         run: node chrome-extension/tests.js
       - name: Run Claude Code plugin tests
         run: node claude-code-plugin/tests.js

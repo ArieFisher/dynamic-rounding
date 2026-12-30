@@ -1,6 +1,6 @@
 ---
 name: cleanup-review
-version: 2
+version: 3
 description: Run a cleanup review of a finished change before its pull request opens. Five read-only subagents each read the diff for one angle (altitude, simplification, efficiency, reuse, vocabulary), and the session then acts on their findings for one round. Use when the sprint-session skill or the user names this skill.
 ---
 
@@ -15,6 +15,8 @@ The size of the diff sets the most findings each angle returns, `<LIMIT>` in the
 ## 2. The subagents
 
 Start five read-only subagents in parallel, in one message, one per angle. Give each one the shared prompt with its angle's name and paragraph and the limit, the intent of the change, and the whole diff, and nothing else. In a sprint session, the intent is the task file's goal; in any other session, it is the request.
+
+When the request, the task file, its sprint plan, or a skill one of them names limits which changes are allowed, add one line after the intent: `Changes allowed: <the limits, copied>. Propose no other change.` In a refactor pass, the limits are the conditions under "Categorize" in `.agents/skills/refactor/SKILL.md` and any other test edit the task file or its sprint plan allows.
 
 The shared prompt:
 

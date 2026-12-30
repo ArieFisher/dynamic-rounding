@@ -1,5 +1,6 @@
 // Copyright (c) 2026 Arie Fisher | SPDX-License-Identifier: MIT
 // --- Report ---
+recordAssertion.reportedAssertions = passed + failed;
 console.log(`Passed: ${passed}`);
 console.log(`Failed: ${failed}`);
 if (failed > 0) {

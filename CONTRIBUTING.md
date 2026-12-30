@@ -138,7 +138,7 @@ The check proves that a pointed comment exists, not that it still holds what the
 - Keep the result file out of the repository.
 - A proof reads the branch's last commit, not the checkout, so commit a cleanup before its proof.
 
-`node scripts/planted-bugs-test.js` runs the three modes on synthetic repositories with a hand-worked answer for each, and checks that the extension suite counts the same assertions with and without a record path. `node scripts/planted-bugs-lexer-test.js` lists the planted bugs in short snippets of code against a hand-worked answer, and checks that each planted bug leaves the code parseable. Run both after any change to the script, to its lexer and planted bug table in `scripts/planted-bugs-lexer.js`, or to the runner's record; `Repo hygiene` runs both too.
+`node scripts/planted-bugs-test.js` runs the three modes on synthetic repositories with a hand-worked answer for each. `node scripts/planted-bugs-lexer-test.js` lists the planted bugs in short snippets of code against a hand-worked answer, and checks that each planted bug leaves the code parseable. Run both after any change to the script or to its lexer and planted bug table in `scripts/planted-bugs-lexer.js`; `Repo hygiene` runs both too. After a change to the runner's record, run `TEST_RECORD_PATH=<file> node chrome-extension/tests.js`, as the `Tests` workflow does.
 
 ## Questions
 
