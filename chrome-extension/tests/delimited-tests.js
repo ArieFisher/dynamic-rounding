@@ -44,6 +44,22 @@
     ['a space before an unquoted field', 'a, 1\nb,2', undefined, ',', [['a', ' 1'], ['b', '2']]],
     ['a space before an opening quote in tab-separated text', 'a\t "1,234"\nb\t5', undefined, '\t',
       [['a', ' "1,234"'], ['b', '5']]],
+    ['one space after a closing quote', 'a,"1,234" \nb,5', undefined, ',', [['a', Q('1,234')], ['b', '5']]],
+    ['several spaces after a closing quote', 'a,"1,234"   \nb,5', undefined, ',', [['a', Q('1,234')], ['b', '5']]],
+    ['a space after the last field of each row', 'a,"1,234" \nb,"5,678" ', undefined, ',',
+      [['a', Q('1,234')], ['b', Q('5,678')]]],
+    ['spaces on both sides of the quotes', 'a, "1,234" \nb,5', undefined, ',', [['a', Q('1,234')], ['b', '5']]],
+    ['a space after a quoted field that holds a doubled quote', 'a,"say ""9""" \nb,5', undefined, ',',
+      [['a', Q('say ""9""')], ['b', '5']]],
+    ['a space after a quoted field that holds a line break', '"a\nb" ,1\r\n"c" ,2', undefined, ',',
+      [[Q('a\nb'), '1'], [Q('c'), '2']]],
+    ['a space after an empty quoted field', 'a,"" \n"",b', undefined, ',', [['a', Q('')], [Q(''), 'b']]],
+    ['rows ending in a carriage return and a line feed with a space after a closing quote',
+      'a,"1,234" \r\nb,"5,678" \r\n', undefined, ',', [['a', Q('1,234')], ['b', Q('5,678')]]],
+    ['a tab after a closing quote in comma-separated text', 'a,"1234"\tx\nb,5', undefined, ',',
+      [['a', '"1234"\tx'], ['b', '5']]],
+    ['a space after a closing quote in tab-separated text', 'a\t"1,234" \nb\t5', undefined, '\t',
+      [['a', '"1,234" '], ['b', '5']]],
     ['a comma asked for, over text that tabs also divide', 'a\t1,2\nb\t3,4', ',', ',', [['a\t1', '2'], ['b\t3', '4']]],
   ];
   for (const [name, text, delimiter, expectedDelimiter, expectedRows] of cases) {
@@ -65,6 +81,18 @@
   ]) {
     eq(`delimited text: ${name}: null`, readDelimitedText(text, delimiter), null);
   }
+})();
+
+// --- A text whose rows hold 50,000 spaces after a closing quote is read within 100 ms ---
+
+(function delimitedText_longRunsOfSpacesAfterAClosingQuote() {
+  const spaces = ' '.repeat(50000);
+  const text = `a,"1,234"${spaces}\nb,"5,678"${spaces}`;
+  const started = Date.now();
+  const read = readDelimitedText(text);
+  eq('delimited text: rows holding 50,000 spaces after a closing quote read within 100 ms',
+    [read.rows.map((row) => row.map(({ isQuoted }) => isQuoted)), Date.now() - started <= 100],
+    [[[false, true], [false, true]], true]);
 })();
 
 // --- The table step fits patches to the delimiter. ---
