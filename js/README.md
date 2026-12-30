@@ -113,6 +113,7 @@ Offset is an order-of-magnitude adjustment. Negative = finer precision, positive
 - `"Doors at 11:45, 1,613,245 seats"` → `"Doors at 11:45, 1,500,000 seats"` (inside text, a clock time keeps its digits)
 - `"0x1E5"` → `"0x1E5"` (a number with a base prefix is an identifier shape)
 - `"2024_01"` → `"2024_01"` (digits with an underscore right before or right after them stay)
+- `"order_1 234 567"` → `"order_1 234 567"` (a space-grouped number of three or more groups stays right after an underscore, "@", a dot, a comma, or a letter that ends no currency word)
 - `"5,678 and 12345_east"` → `"5,500 and 12345_east"` (the text's other numbers round)
 - `"1$5"` → `"1$5"` (a format mark between the first digit and the last gives no number)
 - `"13,63"` → `"13,63"` (a comma counts only in the group shape, so a European decimal comma is not read)

@@ -479,14 +479,14 @@ const DR_NUMBERS_IN_TEXT = (() => {
   const CURRENCY_WORD_PATTERN = '(?<!' + LETTER_PATTERN + ')(?:' + DR_READER.CURRENCY_WORDS
     .flatMap((word) => [word, word.normalize('NFD')])
     .map((word) => anyCaseSource(DR_READER.escapeRegexSource(word))).join('|') + ')';
-  // The end of a letter that touches the digits after it as part of a name. A
-  // currency word does not ("Kč12,345").
-  const NAME_LETTER_PATTERN = LETTER_PATTERN + '(?<!' + CURRENCY_WORD_PATTERN + ')';
+  // A character that joins the digits right after it to the text before them: an
+  // underscore, "@", a dot, a comma, or a letter. A letter that ends a currency
+  // word does not ("Kč12,345").
+  const JOINING_CHARACTER_PATTERN = '(?:[_@.,]|' + LETTER_PATTERN + '(?<!' + CURRENCY_WORD_PATTERN + '))';
 
-  // A number inside text starts at a clean boundary: the character before it
-  // is not a letter, digit, underscore, dot, comma, or "@". The mark that ends
-  // an emoji follows no letter, so digits right after an emoji still match. So
-  // do digits right after a currency word.
+  // A number inside text starts at a clean boundary: after no digit
+  // and no joining character. The mark that ends an emoji follows no letter, so
+  // digits right after an emoji still match.
   //
   // After "@", the digits belong to an at-name or an address ("@2020vision",
   // "name@123.example"). After a letter, they belong to an identifier
@@ -510,17 +510,18 @@ const DR_NUMBERS_IN_TEXT = (() => {
   // instead would give up the last digit and match "1234" in "12345_east", or
   // match "234" on its own in "1 234 567_east".
   //
-  // A spaced run of three or more groups right after a letter is one match, in
-  // the group afterLetter, and holds no number. Without that match, the scan
-  // would read each group after the first as its own number ("A1 234 567").
-  // Two groups stay out, because "Q3 234 units" holds a label and a number.
-  const RUN_AFTER_LETTER_PATTERN = '(?<afterLetter>(?<=' + NAME_LETTER_PATTERN + ')(?=(?:\\d+' +
+  // A spaced run of three or more groups right after a joining character is one
+  // match, in the group afterJoiningCharacter, and holds no number. Without that
+  // match, the scan would read each group after the first as its own number
+  // ("A1 234 567", "order_1 234 567"). Two groups stay out, because
+  // "Q3 234 units" holds a label and a number.
+  const RUN_AFTER_JOINING_CHARACTER_PATTERN = '(?<afterJoiningCharacter>(?<=' + JOINING_CHARACTER_PATTERN + ')(?=(?:\\d+' +
     DR_READER.GROUP_SPACE_PATTERN + '){2}\\d)' + SPACED_DIGIT_RUN_PATTERN + ')';
   // The pattern tests for a digit first. A letter test at every character would
   // read a long run of combining marks again from each mark, in time that grows
   // with the square of the run's length.
-  const NUMBER_IN_TEXT_PATTERN = '(?=-?\\d)(?:' + RUN_AFTER_LETTER_PATTERN +
-    '|(?<![\\w.,@]|' + NAME_LETTER_PATTERN + ')-?' + DIGIT_RUN_PATTERN + '_?)';
+  const NUMBER_IN_TEXT_PATTERN = '(?=-?\\d)(?:' + RUN_AFTER_JOINING_CHARACTER_PATTERN +
+    '|(?<!\\d|' + JOINING_CHARACTER_PATTERN + ')-?' + DIGIT_RUN_PATTERN + '_?)';
   const NUMBER_IN_TEXT_REGEX_GLOBAL = new RegExp(NUMBER_IN_TEXT_PATTERN, 'gu');
 
   // The one list of magnitude suffixes: the docs point here.
@@ -636,7 +637,7 @@ const DR_NUMBERS_IN_TEXT = (() => {
   function extractNumbersInText(text) {
     const matches = [];
     for (const m of text.matchAll(NUMBER_IN_TEXT_REGEX_GLOBAL)) {
-      if (m.groups.afterLetter) continue;
+      if (m.groups.afterJoiningCharacter) continue;
       const num = DR_READER.toNumber(m[0]);
       if (num !== null) {
         const isBracketed = bracketSignSpan(text, m.index, m[0]) !== null;
@@ -747,10 +748,15 @@ const DR_NUMBERS_IN_TEXT = (() => {
   // currency sign or currency code counts only as its own word, so a word the
   // limit cuts at its start drops: its tail would read as a currency sign or
   // currency code ("YEAR" cut to "R", "INDUSTRY" cut to "TRY").
+  // A hyphen right before a range's far end is part of that number's match. It
+  // counts as the range join, and this text then ends with it, only when no
+  // whitespace stands before it: "12%-18" shares its percent sign and "$(12)-18"
+  // its currency sign, while "5% -18" and "$5 -18" hold a minus sign.
   const textBefore = (text, match) => {
     const start = Math.max(0, match.index - SIGN_LOOKBACK_CHARS);
     const cut = text.slice(start, match.index);
-    return start > 0 && /[A-Za-z]/.test(text[start - 1]) ? cut.replace(/^[A-Za-z]+/, '') : cut;
+    const before = start > 0 && /[A-Za-z]/.test(text[start - 1]) ? cut.replace(/^[A-Za-z]+/, '') : cut;
+    return match.numStr.startsWith('-') && !/\s$/.test(before) ? before + '-' : before;
   };
 
   // True when a currency sign or currency code touches the number's digits.
@@ -759,14 +765,7 @@ const DR_NUMBERS_IN_TEXT = (() => {
   }
 
   function touchesPercentSign(text, match) {
-    if (PERCENT_AFTER_RE.test(textAfter(text, match))) return true;
-    const before = textBefore(text, match);
-    // A hyphen right before a range's second number is part of that number's
-    // match, so it counts as the range join only when no whitespace stands
-    // before it: "12%-18" shares the percent sign, while "5% -18" reads the
-    // hyphen as a minus sign.
-    const joinHyphen = match.numStr.startsWith('-') && !/\s$/.test(before) ? '-' : '';
-    return PERCENT_BEFORE_RE.test(before + joinHyphen);
+    return PERCENT_BEFORE_RE.test(textBefore(text, match)) || PERCENT_AFTER_RE.test(textAfter(text, match));
   }
 
   function touchesSwitchedOffSign(text, match, options) {
@@ -2099,10 +2098,10 @@ const DR_DELIMITED = (() => {
   /**
    * Returns { delimiter, rows }, where each row lists its fields as
    * { start, end, isQuoted }: positions in the text, with a quoted field's outer
-   * quotes, and any spaces before them, left out. Returns null unless every row
-   * holds the same count of fields, two or more. With no delimiter, a text that
-   * tabs divide into even rows reads as tab-separated, and any other text as
-   * comma-separated.
+   * quotes, and any spaces before or after them in comma-separated text, left
+   * out. Returns null unless every row holds the same count of fields, two or
+   * more. With no delimiter, a text that tabs divide into even rows reads as
+   * tab-separated, and any other text as comma-separated.
    */
   function readDelimitedText(text, delimiter) {
     if (delimiter === undefined) {
@@ -2113,9 +2112,9 @@ const DR_DELIMITED = (() => {
     let row = [];
     let position = span.start;
     for (;;) {
-      const field = readField(text, position, delimiter);
+      const { field, next } = readField(text, position, delimiter);
       row.push(field);
-      position = field.isQuoted ? field.end + 1 : field.end;
+      position = next;
       if (text[position] === delimiter) {
         position++;
         continue;
@@ -2144,31 +2143,28 @@ const DR_DELIMITED = (() => {
     return { start, end };
   }
 
-  // Spaces before an opening quote are left out in comma-separated text alone:
-  // fitTsvField counts a field's columns from its text and outer quotes, so a
-  // space left out would move the next column.
+  // Spaces before an opening quote and after a closing quote are left out in
+  // comma-separated text alone: fitTsvField counts a field's columns from its
+  // text and outer quotes, so a space left out would move the next column.
+  function skipSpaces(text, position, delimiter) {
+    while (delimiter === ',' && text[position] === ' ') position++;
+    return position;
+  }
+
   function readField(text, start, delimiter) {
-    let open = start;
-    while (delimiter === ',' && text[open] === ' ') open++;
+    const open = skipSpaces(text, start, delimiter);
     if (text[open] === '"') {
-      const close = closingQuote(text, open, delimiter);
-      if (close !== -1) return { start: open + 1, end: close, isQuoted: true };
+      for (let i = open + 1; i < text.length; i++) {
+        if (text[i] !== '"') continue;
+        if (text[i + 1] === '"') { i++; continue; }
+        const next = skipSpaces(text, i + 1, delimiter);
+        if (!isFieldEnd(text, next, delimiter)) break;
+        return { field: { start: open + 1, end: i, isQuoted: true }, next };
+      }
     }
     let end = start;
     while (!isFieldEnd(text, end, delimiter)) end++;
-    return { start, end, isQuoted: false };
-  }
-
-  // The first quote after `open` that is not part of a doubled quote closes the
-  // field, when the field ends there. Otherwise -1: the opening quote is a plain
-  // character.
-  function closingQuote(text, open, delimiter) {
-    for (let i = open + 1; i < text.length; i++) {
-      if (text[i] !== '"') continue;
-      if (text[i + 1] !== '"') return isFieldEnd(text, i + 1, delimiter) ? i : -1;
-      i++;
-    }
-    return -1;
+    return { field: { start, end, isQuoted: false }, next: end };
   }
 
   function isFieldEnd(text, position, delimiter) {

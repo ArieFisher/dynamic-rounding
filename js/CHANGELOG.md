@@ -6,6 +6,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed
+
+- **A number of three or more space-separated groups right after an underscore, "@", a dot, or a comma stays as written**, as one right after a letter already did, instead of rounding each group on its own.
+  Before: `ROUND_DYNAMIC("order_1 234 567")` → `"order_1 250 550"`
+  After: `ROUND_DYNAMIC("order_1 234 567")` → `"order_1 234 567"`
+- **Both ends of a hyphen range that starts with a bracketed currency amount take the two decimals of a currency amount.**
+  Before: `ROUND_DYNAMIC("$(1.24)-1.86", -1)` → `"$(1.20)-1.9"`
+  After: `ROUND_DYNAMIC("$(1.24)-1.86", -1)` → `"$(1.20)-1.90"`
+
 ## [0.6.42] - 2026-12-30
 
 ### Fixed

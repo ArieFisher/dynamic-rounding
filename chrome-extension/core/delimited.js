@@ -15,10 +15,10 @@ const DR_DELIMITED = (() => {
   /**
    * Returns { delimiter, rows }, where each row lists its fields as
    * { start, end, isQuoted }: positions in the text, with a quoted field's outer
-   * quotes, and any spaces before them, left out. Returns null unless every row
-   * holds the same count of fields, two or more. With no delimiter, a text that
-   * tabs divide into even rows reads as tab-separated, and any other text as
-   * comma-separated.
+   * quotes, and any spaces before or after them in comma-separated text, left
+   * out. Returns null unless every row holds the same count of fields, two or
+   * more. With no delimiter, a text that tabs divide into even rows reads as
+   * tab-separated, and any other text as comma-separated.
    */
   function readDelimitedText(text, delimiter) {
     if (delimiter === undefined) {
@@ -29,9 +29,9 @@ const DR_DELIMITED = (() => {
     let row = [];
     let position = span.start;
     for (;;) {
-      const field = readField(text, position, delimiter);
+      const { field, next } = readField(text, position, delimiter);
       row.push(field);
-      position = field.isQuoted ? field.end + 1 : field.end;
+      position = next;
       if (text[position] === delimiter) {
         position++;
         continue;
@@ -60,31 +60,28 @@ const DR_DELIMITED = (() => {
     return { start, end };
   }
 
-  // Spaces before an opening quote are left out in comma-separated text alone:
-  // fitTsvField counts a field's columns from its text and outer quotes, so a
-  // space left out would move the next column.
+  // Spaces before an opening quote and after a closing quote are left out in
+  // comma-separated text alone: fitTsvField counts a field's columns from its
+  // text and outer quotes, so a space left out would move the next column.
+  function skipSpaces(text, position, delimiter) {
+    while (delimiter === ',' && text[position] === ' ') position++;
+    return position;
+  }
+
   function readField(text, start, delimiter) {
-    let open = start;
-    while (delimiter === ',' && text[open] === ' ') open++;
+    const open = skipSpaces(text, start, delimiter);
     if (text[open] === '"') {
-      const close = closingQuote(text, open, delimiter);
-      if (close !== -1) return { start: open + 1, end: close, isQuoted: true };
+      for (let i = open + 1; i < text.length; i++) {
+        if (text[i] !== '"') continue;
+        if (text[i + 1] === '"') { i++; continue; }
+        const next = skipSpaces(text, i + 1, delimiter);
+        if (!isFieldEnd(text, next, delimiter)) break;
+        return { field: { start: open + 1, end: i, isQuoted: true }, next };
+      }
     }
     let end = start;
     while (!isFieldEnd(text, end, delimiter)) end++;
-    return { start, end, isQuoted: false };
-  }
-
-  // The first quote after `open` that is not part of a doubled quote closes the
-  // field, when the field ends there. Otherwise -1: the opening quote is a plain
-  // character.
-  function closingQuote(text, open, delimiter) {
-    for (let i = open + 1; i < text.length; i++) {
-      if (text[i] !== '"') continue;
-      if (text[i + 1] !== '"') return isFieldEnd(text, i + 1, delimiter) ? i : -1;
-      i++;
-    }
-    return -1;
+    return { field: { start, end, isQuoted: false }, next: end };
   }
 
   function isFieldEnd(text, position, delimiter) {
