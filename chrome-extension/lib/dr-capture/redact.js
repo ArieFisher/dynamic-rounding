@@ -254,7 +254,8 @@ const DR_REDACTION = (() => {
     keptWordPatterns = [
       new RegExp(wholeWord(anyCaseWords.join('|')) +
         '|(?<!\\p{L})(?:' + DR_IDENTIFIERS.WEB_ADDRESS_STARTS.join('|') + ')', 'giu'),
-      new RegExp(wholeWord([DR_DATES.ERA_MARKER, DR_NUMBERS_IN_TEXT.CURRENCY_WORD_ALTERNATION].concat(DR_READER.CURRENCY_CODES, letterSigns).join('|')) +
+      new RegExp(wholeWord([DR_DATES.ERA_MARKER].concat(DR_READER.CURRENCY_CODES, letterSigns).join('|')) +
+        '|' + DR_NUMBERS_IN_TEXT.CURRENCY_WORD_PATTERN + '(?!\\p{L})' +
         // After a digit and any decimal mark, before the exponent's sign, if
         // any, and digits.
         '|(?<=\\p{Nd}' + decimalMark + '?)[eE](?=(?:[+-]|' + DR_READER.DASH_CLASS + ')?\\p{Nd})' +

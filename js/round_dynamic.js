@@ -167,8 +167,13 @@ const DR_READER = (() => {
   // Words for money in letters outside A to Z. Each one right before a number
   // marks a price ("Kč12,345"), so the number is no part of a name. They are not
   // in CURRENCIES, so no currency switch or currency padding reads them.
-  const CURRENCY_WORDS = ['Kč', 'zł', 'руб', 'грн', 'лв', 'лей', 'ден', 'дин', 'сом', 'ብር', 'ریال', 'रु', 'रू', 'රු',
-    '元', '円', '圆', '圓', '원', '人民币', '美元', '欧元', '日元', '港元'];
+  // Each counts in lower case, in upper case, and with a capital first letter.
+  const CURRENCY_WORDS = [
+    'Kč', 'zł', 'руб', 'грн', 'лв', 'лей', 'ден', 'дин', 'сом', 'ብር', 'रु', 'रू', 'රු', 'ரூ', 'บาท',
+    '元', '円', '圆', '圓', '원', '人民币', '人民幣', '美元', '欧元', '日元', '港元',
+    'ریال', 'ريال', 'درهم', 'دينار', 'جنيه', 'د.إ', 'د.ب', 'د.ج', 'ج.م', 'د.ع', 'د.أ', 'د.ك', 'ل.ل', 'د.ل', 'د.م',
+    'ر.ع', 'ر.ق', 'ر.س', 'د.ت', 'ر.ي',
+  ];
 
   const CURRENCY_CODES = CURRENCIES.map((c) => c.code);
   // Signs sort longest first: an alternation takes the first branch that
@@ -475,13 +480,15 @@ const DR_NUMBERS_IN_TEXT = (() => {
   // one emoji character that Unicode lists as a letter, and it stands for no
   // letter of a word.
   const LETTER_PATTERN = '(?!\\u2139)\\p{L}';
-  // The listed currency words, each also with its accent as its own character.
-  const CURRENCY_WORD_ALTERNATION = '(?:' + Array.from(new Set(
-    DR_READER.CURRENCY_WORDS.flatMap((word) => [word, word.normalize('NFD')]))).join('|') + ')';
+  // A listed currency word with no letter right before it, in each case it
+  // counts in, and also with its accent as its own character.
+  const CURRENCY_WORD_PATTERN = '(?<!' + LETTER_PATTERN + '\\p{M}*)(?:' + Array.from(new Set(DR_READER.CURRENCY_WORDS
+    .flatMap((word) => [word, word.toLowerCase(), word.toUpperCase(), word[0].toUpperCase() + word.slice(1)])
+    .flatMap((word) => [word, word.normalize('NFD')])
+    .map(DR_READER.escapeRegexSource))).join('|') + ')';
   // The end of a letter that touches the digits after it as part of a name. A
-  // currency word that stands as its own word does not ("Kč12,345").
-  const NAME_LETTER_PATTERN = LETTER_PATTERN + '\\p{M}*(?<!(?<!' + LETTER_PATTERN + '\\p{M}*)' +
-    CURRENCY_WORD_ALTERNATION + ')';
+  // currency word does not ("Kč12,345").
+  const NAME_LETTER_PATTERN = LETTER_PATTERN + '\\p{M}*(?<!' + CURRENCY_WORD_PATTERN + ')';
 
   // A number inside text starts at a clean boundary: the character before it
   // is not a letter, digit, underscore, dot, comma, or "@". A combining mark
@@ -794,7 +801,7 @@ const DR_NUMBERS_IN_TEXT = (() => {
 
   return {
     LETTER_PATTERN,
-    CURRENCY_WORD_ALTERNATION,
+    CURRENCY_WORD_PATTERN,
     NUMBER_IN_TEXT_REGEX_GLOBAL,
     CURRENCY_CODE_TOKEN,
     anyCaseSource,

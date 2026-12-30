@@ -57,13 +57,15 @@ const DR_NUMBERS_IN_TEXT = (() => {
   // one emoji character that Unicode lists as a letter, and it stands for no
   // letter of a word.
   const LETTER_PATTERN = '(?!\\u2139)\\p{L}';
-  // The listed currency words, each also with its accent as its own character.
-  const CURRENCY_WORD_ALTERNATION = '(?:' + Array.from(new Set(
-    DR_READER.CURRENCY_WORDS.flatMap((word) => [word, word.normalize('NFD')]))).join('|') + ')';
+  // A listed currency word with no letter right before it, in each case it
+  // counts in, and also with its accent as its own character.
+  const CURRENCY_WORD_PATTERN = '(?<!' + LETTER_PATTERN + '\\p{M}*)(?:' + Array.from(new Set(DR_READER.CURRENCY_WORDS
+    .flatMap((word) => [word, word.toLowerCase(), word.toUpperCase(), word[0].toUpperCase() + word.slice(1)])
+    .flatMap((word) => [word, word.normalize('NFD')])
+    .map(DR_READER.escapeRegexSource))).join('|') + ')';
   // The end of a letter that touches the digits after it as part of a name. A
-  // currency word that stands as its own word does not ("Kč12,345").
-  const NAME_LETTER_PATTERN = LETTER_PATTERN + '\\p{M}*(?<!(?<!' + LETTER_PATTERN + '\\p{M}*)' +
-    CURRENCY_WORD_ALTERNATION + ')';
+  // currency word does not ("Kč12,345").
+  const NAME_LETTER_PATTERN = LETTER_PATTERN + '\\p{M}*(?<!' + CURRENCY_WORD_PATTERN + ')';
 
   // A number inside text starts at a clean boundary: the character before it
   // is not a letter, digit, underscore, dot, comma, or "@". A combining mark
@@ -376,7 +378,7 @@ const DR_NUMBERS_IN_TEXT = (() => {
 
   return {
     LETTER_PATTERN,
-    CURRENCY_WORD_ALTERNATION,
+    CURRENCY_WORD_PATTERN,
     NUMBER_IN_TEXT_REGEX_GLOBAL,
     CURRENCY_CODE_TOKEN,
     anyCaseSource,
