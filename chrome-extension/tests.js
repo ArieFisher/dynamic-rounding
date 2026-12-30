@@ -98,12 +98,20 @@ function mapToPieces(stack, startLines) {
 
 // scripts/planted-bugs.js sets TEST_RECORD_PATH. With it set, the runner
 // writes one entry per assertion to that file at process exit, so an
-// assertion that runs after a timer is in the record.
-function assertionRecorder(recordPath, startLines) {
+// assertion that runs after a timer is in the record. A run that would pass
+// fails when the record and the report count different numbers of assertions.
+// CI sets the path too, so its one run of the suite also tests the record.
+function assertionRecorder(recordPath, startLines, suiteScope) {
   if (!recordPath) return () => {};
   const repositoryRoot = path.join(__dirname, '..');
   const entries = [];
-  process.on('exit', () => fs.writeFileSync(recordPath, JSON.stringify(entries)));
+  process.on('exit', (exitCode) => {
+    fs.writeFileSync(recordPath, JSON.stringify(entries));
+    if (exitCode === 0 && entries.length !== suiteScope.reportedAssertions) {
+      console.error(`tests.js: the record holds ${entries.length} assertions, the report ${suiteScope.reportedAssertions}`);
+      process.exitCode = 1;
+    }
+  });
   return (name, passed) => {
     // The first frame of the joined suite is eq itself; the second is its call site.
     const callSite = [...new Error().stack.matchAll(JOINED_FRAME)][1];
@@ -128,4 +136,4 @@ const runSuite = vm.compileFunction(source,
   ['require', '__dirname', 'SUITE_SOURCE', 'SUITE_SCOPE', 'recordAssertion'],
   { filename: JOINED_FILENAME, contextExtensions: [suiteScope] });
 runSuite.call(module.exports, require, __dirname, source, suiteScope,
-  assertionRecorder(process.env.TEST_RECORD_PATH, startLines));
+  assertionRecorder(process.env.TEST_RECORD_PATH, startLines, suiteScope));

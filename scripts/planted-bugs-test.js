@@ -8,7 +8,6 @@
  * assertions that writes the record to TEST_RECORD_PATH, plus the suite
  * file. They run the three modes on them and compare each result with an
  * answer worked out by hand from docs/sprint-plans/0829-test-dedup.md, section 3.
- * A last case runs the extension suite with and without a record path.
  *
  * Run with no arguments; exits 0 when every case passes and 1 when any case
  * fails. Node standard library only.
@@ -784,32 +783,6 @@ async function badRecordCase(fixture) {
   });
 }
 
-function runExtensionSuite(recordPath) {
-  return new Promise((resolve) => {
-    const env = { ...process.env, TEST_RECORD_PATH: recordPath };
-    const child = childProcess.spawn(process.execPath, ['chrome-extension/tests.js'],
-      { cwd: ROOT, env, stdio: ['ignore', 'pipe', 'ignore'] });
-    let stdout = '';
-    child.stdout.on('data', (chunk) => { stdout += chunk; });
-    child.on('close', (status) => {
-      const count = (label) => Number((stdout.match(new RegExp(`^${label}: (\\d+)$`, 'm')) || [])[1]);
-      resolve({ status, total: count('Passed') + count('Failed') });
-    });
-  });
-}
-
-async function extensionCase(temp) {
-  await check('the extension suite with and without a record path: the same assertion count, and one record entry per assertion', async () => {
-    const recordPath = path.join(temp, 'extension-record.json');
-    const [plain, recorded] = await Promise.all([runExtensionSuite(''), runExtensionSuite(recordPath)]);
-    if (plain.status !== 0 || recorded.status !== 0) return `exit codes ${plain.status} and ${recorded.status}`;
-    const entries = JSON.parse(fs.readFileSync(recordPath, 'utf8')).length;
-    process.stdout.write(`        extension suite assertions: ${plain.total}\n`);
-    return plain.total > 0 && plain.total === recorded.total && recorded.total === entries
-      ? null : `without a record path ${plain.total}, with one ${recorded.total}, record entries ${entries}`;
-  });
-}
-
 async function main() {
   const started = Date.now();
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'planted-bugs-test-'));
@@ -826,7 +799,6 @@ async function main() {
     await patternFormCases(fixture.pattern);
     await signalCase(fixture);
     await badRecordCase(fixture);
-    await extensionCase(temp);
   } finally {
     fs.rmSync(temp, { recursive: true, force: true });
   }
