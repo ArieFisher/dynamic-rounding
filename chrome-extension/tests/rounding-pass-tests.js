@@ -1612,7 +1612,7 @@ const KEY_STATS_OPTS = Object.assign({}, PATCH_GRID_OPTS, { simplifyDates: true 
 //      separator: the base number rounds and the superscript stays,
 //      exactly as a native table rounds this shape — the digit run
 //      right after the <sup> is never even a candidate match, since the
-//      number extractor never starts a match right after a letter
+//      number extractor never starts a match right after the "T"
 //   b: a year above a year: each piece holds a number
 //   c: "1," then "234": a number split after its grouping comma
 //   d: a listed currency code in its own piece above two numbers

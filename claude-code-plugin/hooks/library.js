@@ -158,6 +158,17 @@ const DR_READER = (() => {
     { name: 'South Korean won',           signs: [],                code: 'KRW' },
   ];
 
+  // Words for money in letters outside A to Z. Each one right before a number
+  // marks a price ("Kč12,345"), so the number is no part of a name. They are not
+  // in CURRENCIES, so no currency switch or currency padding reads them.
+  // Each counts in any case.
+  const CURRENCY_WORDS = [
+    'Kč', 'zł', 'руб', 'грн', 'лв', 'лей', 'ден', 'дин', 'сом', 'ብር', 'रु', 'रू', 'රු', 'ரூ', 'บาท',
+    '元', '円', '圆', '圓', '원', '人民币', '人民幣', '美元', '欧元', '日元', '港元',
+    'ریال', 'ريال', 'درهم', 'دينار', 'جنيه', 'د.إ', 'د.ب', 'د.ج', 'ج.م', 'د.ع', 'د.أ', 'د.ك', 'ل.ل', 'د.ل', 'د.م',
+    'ر.ع', 'ر.ق', 'ر.س', 'د.ت', 'ر.ي',
+  ];
+
   const CURRENCY_CODES = CURRENCIES.map((c) => c.code);
   // Signs sort longest first: an alternation takes the first branch that
   // matches, so "F.CFA" must be offered before "F".
@@ -280,6 +291,7 @@ const DR_READER = (() => {
   }
 
   return {
+    CURRENCY_WORDS,
     CURRENCY_CODES,
     CURRENCY_SIGNS,
     CURRENCY_SIGN_ALTERNATION,
@@ -458,8 +470,23 @@ const DR_NUMBERS_IN_TEXT = (() => {
   // run, it would make "12," read as no number, and the patch for "9,850."
   // would replace the period too.
   const DIGIT_RUN_PATTERN = '(?:' + SPACED_DIGIT_RUN_PATTERN + '|\\d(?:[\\d.,]*\\d)?)';
+  // A letter of any alphabet, with the combining marks after it. The
+  // information symbol of the emoji "ℹ️" is the one emoji character that Unicode
+  // lists as a letter, and it stands for no letter of a word.
+  const LETTER_PATTERN = '(?!\\u2139)\\p{L}\\p{M}*';
+  // A listed currency word with no letter right before it, in any case, and also
+  // with its accent as its own character.
+  const CURRENCY_WORD_PATTERN = '(?<!' + LETTER_PATTERN + ')(?:' + DR_READER.CURRENCY_WORDS
+    .flatMap((word) => [word, word.normalize('NFD')])
+    .map((word) => anyCaseSource(DR_READER.escapeRegexSource(word))).join('|') + ')';
+  // The end of a letter that touches the digits after it as part of a name. A
+  // currency word does not ("Kč12,345").
+  const NAME_LETTER_PATTERN = LETTER_PATTERN + '(?<!' + CURRENCY_WORD_PATTERN + ')';
+
   // A number inside text starts at a clean boundary: the character before it
-  // is not a letter, digit, underscore, dot, comma, or "@".
+  // is not a letter, digit, underscore, dot, comma, or "@". The mark that ends
+  // an emoji follows no letter, so digits right after an emoji still match. So
+  // do digits right after a currency word.
   //
   // After "@", the digits belong to an at-name or an address ("@2020vision",
   // "name@123.example"). After a letter, they belong to an identifier
@@ -482,8 +509,19 @@ const DR_NUMBERS_IN_TEXT = (() => {
   // (reader.js) then reads no number. A pattern that rejected the underscore
   // instead would give up the last digit and match "1234" in "12345_east", or
   // match "234" on its own in "1 234 567_east".
-  const NUMBER_IN_TEXT_PATTERN = '(?<![\\w.,@])-?' + DIGIT_RUN_PATTERN + '_?';
-  const NUMBER_IN_TEXT_REGEX_GLOBAL = new RegExp(NUMBER_IN_TEXT_PATTERN, 'g');
+  //
+  // A spaced run of three or more groups right after a letter is one match, in
+  // the group afterLetter, and holds no number. Without that match, the scan
+  // would read each group after the first as its own number ("A1 234 567").
+  // Two groups stay out, because "Q3 234 units" holds a label and a number.
+  const RUN_AFTER_LETTER_PATTERN = '(?<afterLetter>(?<=' + NAME_LETTER_PATTERN + ')(?=(?:\\d+' +
+    DR_READER.GROUP_SPACE_PATTERN + '){2}\\d)' + SPACED_DIGIT_RUN_PATTERN + ')';
+  // The pattern tests for a digit first. A letter test at every character would
+  // read a long run of combining marks again from each mark, in time that grows
+  // with the square of the run's length.
+  const NUMBER_IN_TEXT_PATTERN = '(?=-?\\d)(?:' + RUN_AFTER_LETTER_PATTERN +
+    '|(?<![\\w.,@]|' + NAME_LETTER_PATTERN + ')-?' + DIGIT_RUN_PATTERN + '_?)';
+  const NUMBER_IN_TEXT_REGEX_GLOBAL = new RegExp(NUMBER_IN_TEXT_PATTERN, 'gu');
 
   // The one list of magnitude suffixes: the docs point here.
   const MAGNITUDE_SUFFIXES = ['bn', 'tn', 'k', 'm', 'b', 't'];
@@ -491,7 +529,7 @@ const DR_NUMBERS_IN_TEXT = (() => {
   const CURRENCY_CODE_TOKEN = '(?<![A-Za-z])(?:' + CURRENCY_CODE_ALTERNATION + ')(?![A-Za-z])';
   // A regex source of literal letters, with each letter matching either case.
   function anyCaseSource(source) {
-    return source.replace(/[A-Za-z]/g, (ch) => '[' + ch.toLowerCase() + ch.toUpperCase() + ']');
+    return source.replace(/\p{L}/gu, (ch) => '[' + ch.toLowerCase() + ch.toUpperCase() + ']');
   }
   const MAGNITUDE_SUFFIX_ALTERNATION = MAGNITUDE_SUFFIXES.map(anyCaseSource).join('|');
   const CURRENCY_SIGN_GROUP = '(?:' + DR_READER.CURRENCY_SIGN_ALTERNATION + ')';
@@ -598,6 +636,7 @@ const DR_NUMBERS_IN_TEXT = (() => {
   function extractNumbersInText(text) {
     const matches = [];
     for (const m of text.matchAll(NUMBER_IN_TEXT_REGEX_GLOBAL)) {
+      if (m.groups.afterLetter) continue;
       const num = DR_READER.toNumber(m[0]);
       if (num !== null) {
         const isBracketed = bracketSignSpan(text, m.index, m[0]) !== null;
@@ -756,6 +795,8 @@ const DR_NUMBERS_IN_TEXT = (() => {
   }
 
   return {
+    LETTER_PATTERN,
+    CURRENCY_WORD_PATTERN,
     NUMBER_IN_TEXT_REGEX_GLOBAL,
     CURRENCY_CODE_TOKEN,
     anyCaseSource,

@@ -74,6 +74,12 @@ const DR_REDACTION = (() => {
   // letters, which hold symbols, not letters. NFKC normalization turns only
   // some of them into letters.
   const REDACTED_LETTER_SYMBOL_PATTERN = /[\u{1F130}-\u{1F1AD}\u{1F1E6}-\u{1F1FF}]/u;
+  // A combining mark after a letter, or any one character. The mark counts as
+  // part of the letter for the pattern that finds a number inside text, so
+  // every such mark becomes the same one: as "#", it would let digits after it
+  // round.
+  const LETTER_MARK_OR_CHAR_REGEX = new RegExp('(?<=' + DR_NUMBERS_IN_TEXT.LETTER_PATTERN + ')(\\p{M})|.', 'gsu');
+  const REDACTED_LETTER_MARK = '\u0301';
   // An estimate: a range's number carries a space, a currency sign or currency
   // code, and a bracket before its range word, and seldom a mark more. Past the
   // limit the range word is redacted like any other word. A mark can match in
@@ -249,6 +255,7 @@ const DR_REDACTION = (() => {
       new RegExp(wholeWord(anyCaseWords.join('|')) +
         '|(?<!\\p{L})(?:' + DR_IDENTIFIERS.WEB_ADDRESS_STARTS.join('|') + ')', 'giu'),
       new RegExp(wholeWord([DR_DATES.ERA_MARKER].concat(DR_READER.CURRENCY_CODES, letterSigns).join('|')) +
+        '|' + DR_NUMBERS_IN_TEXT.CURRENCY_WORD_PATTERN + '(?![\\p{L}\\p{M}])' +
         // After a digit and any decimal mark, before the exponent's sign, if
         // any, and digits.
         '|(?<=\\p{Nd}' + decimalMark + '?)[eE](?=(?:[+-]|' + DR_READER.DASH_CLASS + ')?\\p{Nd})' +
@@ -277,9 +284,9 @@ const DR_REDACTION = (() => {
   // letter, reads as a letter.
   function redactedChar(ch) {
     // Characters that can carry text a reader does not see or that an LLM
-    // reads as words: combining marks, invisible format characters (the tag
-    // characters among them), private-use, unassigned, and lone surrogate code
-    // points, and Braille patterns.
+    // reads as words: combining marks after no letter, invisible format
+    // characters (the tag characters among them), private-use, unassigned, and
+    // lone surrogate code points, and Braille patterns.
     if (/[\p{M}\p{Cf}\p{Co}\p{Cn}\p{Cs}\u{2800}-\u{28FF}]/u.test(ch)) return '#';
     const plain = ch.normalize('NFKC');
     if (/[\p{Lu}\p{Lt}]/u.test(plain) || REDACTED_LETTER_SYMBOL_PATTERN.test(ch)) return 'A';
@@ -300,7 +307,10 @@ const DR_REDACTION = (() => {
         for (let i = match.index; i < match.index + match[0].length; i++) kept.add(i);
       }
     }
-    const redacted = head.replace(/./gsu, (ch, at) => (kept.has(at) ? ch : redactedChar(ch)));
+    const redacted = head.replace(LETTER_MARK_OR_CHAR_REGEX, (ch, letterMark, at) => {
+      if (kept.has(at)) return ch;
+      return letterMark ? REDACTED_LETTER_MARK : redactedChar(ch);
+    });
     let length = 0;
     for (const _ of text) length++;
     return { text: Array.from(redacted).slice(0, REDACTED_TEXT_LIMIT).join(''), length };

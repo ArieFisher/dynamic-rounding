@@ -38,7 +38,7 @@
   }
 })();
 
-// --- Digits right after a letter yield no number ---
+// --- Digits right after a letter yield no number, except after a currency word ---
 // NUMBER_IN_TEXT_PATTERN (numbers-in-text.js) holds the reason.
 
 (function extractNumbersInText_digitsRightAfterALetter() {
@@ -47,9 +47,29 @@
     ['zero-padded code "MKB07" yields no numbers', 'MKB07'],
     ['label "Q3" yields no numbers', 'Q3'],
     ['"abc1,200" yields no numbers', 'abc1,200'],
+    ['accented letter "Ä12345" yields no numbers', 'Ä12345'],
+    ['accent as its own character "É12345" yields no numbers', 'É12345'.normalize('NFD')],
+    ['Devanagari vowel sign "की12345" yields no numbers', 'की12345'],
+    ['Chinese "約12,345" yields no numbers', '約12,345'],
+    ['minus sign after a letter "é-12345" yields a positive number', 'é-12345', ['12345']],
+    ['emoji "⬆️12345" yields its number', '⬆️12345', ['12345']],
+    ['emoji "ℹ️12345" yields its number', 'ℹ️12345', ['12345']],
+    ['spaced run after a Chinese character "約1 234 567" yields no numbers', '約1 234 567'],
+    ['spaced run after an accent as its own character "é1 034 567" yields no numbers', 'é1 034 567'.normalize('NFD')],
+    ['spaced run after a letter from A to Z "A1 034 567" yields no numbers', 'A1 034 567'],
+    ['spaced run after a letter currency sign inside text "Cost R1 234 567 net" yields no numbers', 'Cost R1 234 567 net'],
+    ['currency word "Kč12,345" yields its number', 'Kč12,345', ['12,345']],
+    ['currency word with its accent as its own character "Kč12,345" yields its number', 'Kč12,345'.normalize('NFD'), ['12,345']],
+    ['currency word in upper case "KČ12,345" yields its number', 'KČ12,345', ['12,345']],
+    ['currency word with a capital first letter "Руб12,345" yields its number', 'Руб12,345', ['12,345']],
+    ['currency word with a dot "د.إ12,345" yields its number', 'د.إ12,345', ['12,345']],
+    ['currency word before a spaced run "Kč1 234 567" yields one number', 'Kč1 234 567', ['1 234 567']],
+    ['currency word ending in a vowel sign "रु12,345" yields its number', 'रु12,345', ['12,345']],
+    ['longer word that ends in a currency word "公元2024" yields no numbers', '公元2024'],
+    ['label "Q3" before a number "Q3 234 units" yields that number', 'Q3 234 units', ['234']],
   ];
-  for (const [name, text] of cases) {
-    eq('extractNumbersInText: ' + name, numStrs(text), []);
+  for (const [name, text, expected = []] of cases) {
+    eq('extractNumbersInText: ' + name, numStrs(text), expected);
   }
 })();
 
@@ -1524,6 +1544,13 @@ for (const [input, granularity, expected, covers] of ISO_DATE_TIME_CASES) {
   matchIdentifierShape('ISBN' + ' '.repeat(100000) + 'x');
   eq('identifier shape: a 100,000-character cell after "ISBN" tests in under a second',
     Date.now() - wholeCellStarted < 1000, true);
+})();
+
+(function numbersInText_runInLinearTime() {
+  const text = 'e' + '\u0301'.repeat(20000) + ' 12';
+  const started = Date.now();
+  eq('numbers in text: a number after 20,000 combining marks is found', extractNumbersInText(text).map(m => m.numStr), ['12']);
+  eq('numbers in text: a text with 20,000 combining marks scans in under a second', Date.now() - started < 1000, true);
 })();
 
 // --- A cell of 100,000 digits and then an underscore holds no number, and the scan ends within 100 ms ---
