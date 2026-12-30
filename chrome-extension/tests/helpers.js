@@ -93,6 +93,15 @@ function roundTimeCell(text, timeGranularity) {
   return patches.length === 0 ? null : applyPatches(text, patches);
 }
 
+// The digits of each number in text that the classification ladder holds as
+// written under settings, in order.
+function heldNumbers(text, settings) {
+  const { stretches } = classifyAt(text, settings);
+  return extractNumbersInText(text)
+    .filter((m) => !stretches.some((s) => s.kind === 'number' && s.start === m.index))
+    .map((m) => m.numStr.replace(/^-/, ''));
+}
+
 // The texts of a one-column table after the ladder, the placement step, and
 // the table step, the steps both table kinds run. The settings are the
 // defaults with Times on, then settingsPatch. cellInputs[i], when given,
@@ -3797,6 +3806,16 @@ function drawBareMarkupTable(kind, rows) {
 function readColumnPlacement(table) {
   return makeAdapter(table).getRows()
     .map((row) => row.getCells().map((cell) => [cell.columnIndex, cell.columnSpan]));
+}
+
+// The columnIndex, counted from 0, of the first cell in each row `rowNumbers`
+// names, counted from 1. The table holds `rowCount` rows of one cell each, and
+// its first cell carries `span` as its rowspan.
+function firstColumnsUnder(kind, span, rowCount, rowNumbers) {
+  const cells = Array.from({ length: rowCount }, () => ['A']);
+  cells[0] = [{ pieces: 'A', rowSpan: span }];
+  const rows = makeAdapter(rwDrawTable(kind, [{ part: 'body', grouped: true, rows: cells }]).table).getRows();
+  return rowNumbers.map((rowNumber) => rows[rowNumber - 1].getCells()[0].columnIndex);
 }
 
 // =============================================================================

@@ -1807,8 +1807,8 @@
       <p class="expect">Expect: table pillbox at load. Each quantity inside the text
         rounds, both ends of a range included, and the words and markup around it
         stay as written. The serial number, the part number "Ä12345", the quoted span, the era years
-        ("2898 AD", "AD 79", "500 BC"), and "2024_01" stay as written. A cell that
-        shows "2,000_01" is a failure.</p>
+        ("2898 AD", "AD 79", "500 BC"), "2024_01", and "order_1 234 567" stay as
+        written. A cell that shows "2,000_01" or "order_1 250 550" is a failure.</p>
     </details>
 
     <!--
@@ -1840,6 +1840,9 @@
       A number with an underscore right before or right after it stays as
       written, and 5,678 rounds:
       Batch 2024_01 holds 5,678 units -> Batch 2024_01 holds 5,500 units
+      A space-grouped number of three groups right after an underscore stays
+      as written, and 5,678 rounds:
+      Batch order_1 234 567 holds 5,678 units -> Batch order_1 234 567 holds 5,500 units
       The bold markup survives the patch:
       1,234 units shipped -> 1,000 units shipped
     -->
@@ -1906,6 +1909,10 @@
         <tr>
           <th scope="row">Number beside an underscore</th>
           <td>Batch 2024_01 holds 5,678 units</td>
+        </tr>
+        <tr>
+          <th scope="row">Spaced thousands after an underscore</th>
+          <td>Batch order_1 234 567 holds 5,678 units</td>
         </tr>
         <tr>
           <th scope="row">Number inside markup</th>
