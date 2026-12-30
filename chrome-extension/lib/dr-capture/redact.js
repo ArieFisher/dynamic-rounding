@@ -255,7 +255,7 @@ const DR_REDACTION = (() => {
       new RegExp(wholeWord(anyCaseWords.join('|')) +
         '|(?<!\\p{L})(?:' + DR_IDENTIFIERS.WEB_ADDRESS_STARTS.join('|') + ')', 'giu'),
       new RegExp(wholeWord([DR_DATES.ERA_MARKER].concat(DR_READER.CURRENCY_CODES, letterSigns).join('|')) +
-        '|' + DR_NUMBERS_IN_TEXT.CURRENCY_WORD_PATTERN + '(?!\\p{L})' +
+        '|' + DR_NUMBERS_IN_TEXT.CURRENCY_WORD_PATTERN + '(?![\\p{L}\\p{M}])' +
         // After a digit and any decimal mark, before the exponent's sign, if
         // any, and digits.
         '|(?<=\\p{Nd}' + decimalMark + '?)[eE](?=(?:[+-]|' + DR_READER.DASH_CLASS + ')?\\p{Nd})' +
