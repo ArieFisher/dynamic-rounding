@@ -74,12 +74,17 @@ const rangesOf = (cellText) => listTables(lines('| a | b |', '| --- | --- |', `|
   }
 })();
 
-(function adapter_readsACellOfManyLinkOpeningsQuickly() {
-  const cellText = ` ${'[]('.repeat(40000)} `;
-  const started = Date.now();
-  eq('adapter: a cell of 40,000 link openings holds no markup range', rangesOf(cellText), []);
-  eq('adapter: a cell of 40,000 link openings is read in under one second',
-    Date.now() - started < 1000, true);
+(function adapter_readsACellOfManyLinksOrBacktickRunsQuickly() {
+  const runLengths = Array.from({ length: 600 }, (_, i) => (i % 300) + 1);
+  for (const [name, cellText, rangeCount] of [
+    ['40,000 link openings', '[]('.repeat(40000), 0],
+    ['5,000 links whose targets hold a backtick, each before a code span', '[a](b`c) `1` '.repeat(5000), 10000],
+    ['600 backtick runs of 1 to 300 backticks', runLengths.map((length) => '`'.repeat(length)).join(' '), 1],
+  ]) {
+    const started = Date.now();
+    eq(`adapter: a cell of ${name} holds ${rangeCount} markup range(s)`, rangesOf(cellText).length, rangeCount);
+    eq(`adapter: a cell of ${name} is read in under one second`, Date.now() - started < 1000, true);
+  }
 })();
 
 (function adapter_presentsBrTagsAsLineBreaks() {
@@ -424,7 +429,7 @@ const rangesOf = (cellText) => listTables(lines('| a | b |', '| --- | --- |', `|
   }
 })();
 
-(function step_readsABacktickAfterABackslashAsMarkdownDrawsIt() {
+(function step_readsBacktickRunsAsMarkdownDrawsThem() {
   for (const [name, cellText, expected] of [
     ['a backslash before two backticks starts the run at the next backtick, so its code span keeps its digits',
       '\\``12,345` 67,890', '\\``12,345` 70,000'],
@@ -434,6 +439,22 @@ const rangesOf = (cellText) => listTables(lines('| a | b |', '| --- | --- |', `|
       '`12,345\\` 67,890', '`12,345\\` 70,000'],
     ['a code span ends at a backtick after a backslash, so the text after it rounds',
       '`foo\\`12,345` 67,890', '`foo\\`10,000` 70,000'],
+    ['a code span after a link whose target holds a backtick keeps its digits',
+      '[a](b`c) 7 `12,345`', '[a](b`c) 7 `12,345`'],
+    ['a code span after an image whose target holds a backtick keeps its digits, and the plain number rounds',
+      '![a](b`c) `12,345` 98,765', '![a](b`c) `12,345` 100,000'],
+    ['a code span after two links whose targets each hold a backtick keeps its digits, and the plain number rounds',
+      '[a](b`c) [d](e`f) `12,345` 98,765', '[a](b`c) [d](e`f) `12,345` 100,000'],
+    ['code spans of one and two backticks after a link whose target holds two backticks keep their digits',
+      '[a](b``c) `12,345` ``9,876``', '[a](b``c) `12,345` ``9,876``'],
+    ['a code span in the text of a link whose target holds a backtick, and one after the link, keep their digits',
+      '[`1,234`](u`v) `5,678`', '[`1,234`](u`v) `5,678`'],
+    ['a number after a link target that holds a backtick, an escaped backtick, and a code span rounds',
+      '[a](`x) \\`` ` 12,345', '[a](`x) \\`` ` 10,000'],
+    ['a code span that opens before a link ends at the backtick in the target, so the number after it rounds',
+      '`x [a](b`c) 12,345`', '`x [a](b`c) 10,000`'],
+    ['a code span that opens in the label of a reference link with no definition ends at the next backtick, so the number after it rounds',
+      '[a][r`x] `12,345`', '[a][r`x] `10,000`'],
   ]) {
     const text = lines('| a | b |', '| --- | --- |', `| x | ${cellText} |`, '| y | 67,890 |');
     const written = simplify(text).split('\n');
