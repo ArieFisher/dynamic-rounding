@@ -335,6 +335,11 @@ const IDENTIFIER_NEAR_MISSES = [
   eq('identifier shape: "DT1234" matches no shape and holds no stretch',
     [matchIdentifierShape('DT1234'), classifyAt('DT1234', LADDER_OPTS)],
     [null, { stretches: [] }]);
+  // The redaction tests compare each of these with its redacted text.
+  for (const [text, kinds] of [['ที่416-555-1234', []], ['สี16:9', []], ['ที่2024-03-15', ['date']]]) {
+    eq(`identifier shape: "${text}", a shape right after a combining mark, holds ${kinds.length} stretches`,
+      classifyAt(text, LADDER_OPTS).stretches.map((s) => s.kind), kinds);
+  }
   eq('identifier shape: "21 June 2020" holds one date stretch',
     classifyAt('21 June 2020', LADDER_OPTS)
       .stretches.map((s) => s.kind), ['date']);

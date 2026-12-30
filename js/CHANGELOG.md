@@ -8,9 +8,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
-- **Digits right after a letter of any alphabet stay as written**, as digits right after the letters A to Z already did. A quantity written directly after a word with no space, as in Chinese or Japanese, no longer rounds.
+- **Digits right after a letter of any alphabet stay as written**, as digits right after the letters A to Z already did. A quantity written directly after a word with no space, such as "約12,345" or "Kč12,345", no longer rounds.
   Before: `ROUND_DYNAMIC("Ä12345")` → `"Ä10,000"` and `ROUND_DYNAMIC("約12,345")` → `"約10,000"`
   After: `ROUND_DYNAMIC("Ä12345")` → `"Ä12345"` and `ROUND_DYNAMIC("約12,345")` → `"約12,345"`
+- **A number of three or more space-separated groups right after a letter stays as written**, instead of rounding each group on its own.
+  Before: `ROUND_DYNAMIC("A1 234 567")` → `"A1 250 550"`
+  After: `ROUND_DYNAMIC("A1 234 567")` → `"A1 234 567"`
 
 ## [0.6.41] - 2026-12-29
 

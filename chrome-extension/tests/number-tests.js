@@ -54,6 +54,12 @@
     ['Chinese "約12,345" yields no numbers', '約12,345'],
     ['minus sign after a letter "é-12345" yields a positive number', 'é-12345', ['12345']],
     ['emoji "⬆️12345" yields its number', '⬆️12345', ['12345']],
+    ['emoji "ℹ️12345" yields its number', 'ℹ️12345', ['12345']],
+    ['spaced run after a Chinese character "約1 234 567" yields no numbers', '約1 234 567'],
+    ['spaced run after an accent as its own character "é1 034 567" yields no numbers', 'é1 034 567'.normalize('NFD')],
+    ['spaced run after a letter from A to Z "A1 034 567" yields no numbers', 'A1 034 567'],
+    ['spaced run after a letter currency sign inside text "Cost R1 234 567 net" yields no numbers', 'Cost R1 234 567 net'],
+    ['label "Q3" before a number "Q3 234 units" yields that number', 'Q3 234 units', ['234']],
   ];
   for (const [name, text, expected = []] of cases) {
     eq('extractNumbersInText: ' + name, numStrs(text), expected);

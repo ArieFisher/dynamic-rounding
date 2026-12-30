@@ -74,6 +74,11 @@ const DR_REDACTION = (() => {
   // letters, which hold symbols, not letters. NFKC normalization turns only
   // some of them into letters.
   const REDACTED_LETTER_SYMBOL_PATTERN = /[\u{1F130}-\u{1F1AD}\u{1F1E6}-\u{1F1FF}]/u;
+  // The combining marks after a letter, or any one character. The marks count
+  // as part of the letter for the pattern that finds a number inside text, so
+  // each becomes the same mark: as "#", they would let digits after them round.
+  const LETTER_MARKS_OR_CHAR_REGEX = new RegExp('(?<=' + DR_NUMBERS_IN_TEXT.LETTER_PATTERN + ')(\\p{M}+)|.', 'gsu');
+  const REDACTED_LETTER_MARK = '\u0301';
   // An estimate: a range's number carries a space, a currency sign or currency
   // code, and a bracket before its range word, and seldom a mark more. Past the
   // limit the range word is redacted like any other word. A mark can match in
@@ -277,9 +282,9 @@ const DR_REDACTION = (() => {
   // letter, reads as a letter.
   function redactedChar(ch) {
     // Characters that can carry text a reader does not see or that an LLM
-    // reads as words: combining marks, invisible format characters (the tag
-    // characters among them), private-use, unassigned, and lone surrogate code
-    // points, and Braille patterns.
+    // reads as words: combining marks after no letter, invisible format
+    // characters (the tag characters among them), private-use, unassigned, and
+    // lone surrogate code points, and Braille patterns.
     if (/[\p{M}\p{Cf}\p{Co}\p{Cn}\p{Cs}\u{2800}-\u{28FF}]/u.test(ch)) return '#';
     const plain = ch.normalize('NFKC');
     if (/[\p{Lu}\p{Lt}]/u.test(plain) || REDACTED_LETTER_SYMBOL_PATTERN.test(ch)) return 'A';
@@ -293,18 +298,17 @@ const DR_REDACTION = (() => {
   function redactedText(text) {
     if (typeof text !== 'string') return null;
     const headLength = REDACTED_TEXT_LIMIT + REDACTED_TEXT_MARGIN;
-    // A combining mark between a letter and a number becomes a letter, because
-    // the pattern that finds a number inside text reads the two as one letter.
-    // As "#", it would let the number after it round.
-    const head = Array.from(text.slice(0, 2 * headLength)).slice(0, headLength).join('')
-      .replace(/(\p{L}\p{M}*)\p{M}(?=-?\d)/gu, '$1a');
+    const head = Array.from(text.slice(0, 2 * headLength)).slice(0, headLength).join('');
     const kept = new Set();
     for (const pattern of keptWords()) {
       for (const match of head.matchAll(pattern)) {
         for (let i = match.index; i < match.index + match[0].length; i++) kept.add(i);
       }
     }
-    const redacted = head.replace(/./gsu, (ch, at) => (kept.has(at) ? ch : redactedChar(ch)));
+    const redacted = head.replace(LETTER_MARKS_OR_CHAR_REGEX, (match, letterMarks, at) => {
+      if (letterMarks) return Array.from(letterMarks, () => REDACTED_LETTER_MARK).join('');
+      return kept.has(at) ? match : redactedChar(match);
+    });
     let length = 0;
     for (const _ of text) length++;
     return { text: Array.from(redacted).slice(0, REDACTED_TEXT_LIMIT).join(''), length };
