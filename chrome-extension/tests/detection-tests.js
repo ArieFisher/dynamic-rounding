@@ -4906,13 +4906,14 @@ function firstColumnsUnder(kind, span, rowCount, rowNumbers) {
 }
 
 (function mergeSpans_aTallMergedCellHoldsItsColumnUpToTheHtmlLimit() {
-  // A row the merged cell covers starts at columnIndex 1.
+  // A row the merged cell covers starts at columnIndex 1. The 65,535-row table
+  // takes seconds to build, so one kind draws it: both kinds share one span reader.
   const cases = [
-    { span: 1200, rowCount: 1201, rowNumbers: [2, 1000, 1001, 1200, 1201], columns: [1, 1, 1, 1, 0] },
-    { span: 70000, rowCount: 65535, rowNumbers: [2, 65534, 65535], columns: [1, 1, 0] },
+    { kinds: ['native', 'grid'], span: 1200, rowCount: 1201, rowNumbers: [2, 1000, 1001, 1200, 1201], columns: [1, 1, 1, 1, 0] },
+    { kinds: ['native'], span: 70000, rowCount: 65535, rowNumbers: [2, 65534, 65535], columns: [1, 1, 0] },
   ];
-  for (const kind of ['native', 'grid']) {
-    for (const { span, rowCount, rowNumbers, columns } of cases) {
+  for (const { kinds, span, rowCount, rowNumbers, columns } of cases) {
+    for (const kind of kinds) {
       eq(`merge spans (${kind}), rowspan ${span} in a table of ${rowCount} rows: the first cells of rows ${rowNumbers.join(', ')} have these columnIndex values`,
         firstColumnsUnder(kind, span, rowCount, rowNumbers), columns);
     }
