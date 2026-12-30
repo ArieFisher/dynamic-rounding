@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.6.42] - 2026-12-30
+
 ### Fixed
 
 - **Digits right after a letter of any alphabet stay as written**, as digits right after the letters A to Z already did. A quantity written directly after a word with no space, such as "約12,345", no longer rounds, unless the word is a listed currency word, such as "Kč12,345".
