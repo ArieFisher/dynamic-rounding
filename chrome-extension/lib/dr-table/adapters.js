@@ -148,21 +148,27 @@ const DR_ADAPTERS = (() => {
   // object is missing.
   const GRID_VENDOR_PROFILES = DR_DETECTION_SETTINGS.vendorProfiles;
 
+  // The most columns and rows one merged cell covers: the limits the HTML
+  // standard sets for colspan and rowspan ("Attributes common to td and th
+  // elements"). ARIA gives no number for aria-colspan or aria-rowspan, so a grid
+  // takes the same two.
+  const SPAN_LIMITS = { colSpan: 1000, rowSpan: 65534 };
+
   /**
    * Read one span value. A missing or unreadable value is 1. An explicit zero
    * is the "to the end" form, which HTML and ARIA define for rowspan and
-   * not for colspan, so the caller passes what zero means. The cap
-   * of 1000, the most HTML allows for colspan, keeps a malformed value from
+   * not for colspan, so the caller passes what zero means. The caller also
+   * passes the limit from SPAN_LIMITS, which keeps a malformed value from
    * stretching the column cursor.
    *
    * @returns {number}
    */
-  function normalizeSpan(raw, whenZero) {
+  function normalizeSpan(raw, whenZero, limit) {
     if (raw === null || raw === undefined || raw === '') return 1;
     const value = Math.trunc(Number(raw));
     if (!Number.isFinite(value) || value < 0) return 1;
     if (value === 0) return whenZero;
-    return Math.min(value, 1000);
+    return Math.min(value, limit);
   }
 
   // A td's span property returns 1 with no colspan attribute, so the code checks
@@ -175,8 +181,8 @@ const DR_ADAPTERS = (() => {
       return typeof cellEl.getAttribute === 'function' ? cellEl.getAttribute(ariaAttribute) : null;
     };
     return {
-      colSpan: normalizeSpan(read('colSpan', 'colspan', 'aria-colspan'), 1),
-      rowSpan: normalizeSpan(read('rowSpan', 'rowspan', 'aria-rowspan'), Infinity),
+      colSpan: normalizeSpan(read('colSpan', 'colspan', 'aria-colspan'), 1, SPAN_LIMITS.colSpan),
+      rowSpan: normalizeSpan(read('rowSpan', 'rowspan', 'aria-rowspan'), Infinity, SPAN_LIMITS.rowSpan),
     };
   }
 
@@ -648,6 +654,7 @@ const DR_ADAPTERS = (() => {
     childCountCandidates,
     isColumnFirst,
     GRID_VENDOR_PROFILES,
+    SPAN_LIMITS,
     _carriesCellRole,
     GridAdapter,
     isPreformattedText,

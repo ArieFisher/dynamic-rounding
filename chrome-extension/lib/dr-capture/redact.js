@@ -384,7 +384,7 @@ const DR_REDACTION = (() => {
     .map((withDot) => withDot.slice(1))
     .concat(DR_CELLS.SIMPLIFIED_CLASS));
 
-  // min and max are the HTML standard's own limits for the span. A value outside
+  // min and max are the HTML limits for the span. A value outside
   // them reads as null, so a page cannot write a long run of digits into a span.
   function seedSpan(value, min, max) {
     const number = parseInt(value, 10);
@@ -418,10 +418,10 @@ const DR_REDACTION = (() => {
         parent,
         tag: String(node.tagName).toLowerCase(),
         role: attr('role'),
-        colspan: seedSpan(attr('colspan'), 1, 1000),
-        rowspan: seedSpan(attr('rowspan'), 0, 65534),
-        ariaColspan: seedSpan(attr('aria-colspan'), 1, 1000),
-        ariaRowspan: seedSpan(attr('aria-rowspan'), 0, 65534),
+        colspan: seedSpan(attr('colspan'), 1, DR_ADAPTERS.SPAN_LIMITS.colSpan),
+        rowspan: seedSpan(attr('rowspan'), 0, DR_ADAPTERS.SPAN_LIMITS.rowSpan),
+        ariaColspan: seedSpan(attr('aria-colspan'), 1, DR_ADAPTERS.SPAN_LIMITS.colSpan),
+        ariaRowspan: seedSpan(attr('aria-rowspan'), 0, DR_ADAPTERS.SPAN_LIMITS.rowSpan),
         scope: attr('scope'),
         ariaHidden: attr('aria-hidden') === 'true',
         hidden: attr('hidden') !== null,

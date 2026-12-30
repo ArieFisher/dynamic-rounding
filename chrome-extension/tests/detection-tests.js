@@ -4897,6 +4897,34 @@ function rowspanRoundedPositions(kind, firstCell) {
   }
 })();
 
+// The grid column of the first cell in each row that `rowNumbers` names, counted
+// from 1, in a table of `rowCount` rows of one cell each, whose first cell
+// carries `span` as its row span.
+function firstColumnsUnder(kind, span, rowCount, rowNumbers) {
+  const cells = Array.from({ length: rowCount }, () => [{ text: 'A' }]);
+  cells[0][0].rowSpan = span;
+  const rows = makeAdapter(drawBareMarkupTable(kind, cells)).getRows();
+  return rowNumbers.map((rowNumber) => rows[rowNumber - 1].getCells()[0].columnIndex);
+}
+
+(function mergeSpans_aTallMergedCellHoldsItsColumnUpToTheHtmlLimit() {
+  // `rows` holds row numbers. A row the merged cell covers starts at grid column 1.
+  const cases = [
+    { span: 1200, rowCount: 1201, rows: [2, 1000, 1001, 1200, 1201], columns: [1, 1, 1, 1, 0] },
+    { span: '0', rowCount: 1201, rows: [2, 1000, 1001, 1200, 1201], columns: [1, 1, 1, 1, 1] },
+    { span: 70000, rowCount: 65535, rows: [2, 65534, 65535], columns: [1, 1, 0] },
+  ];
+  for (const kind of ['native', 'grid']) {
+    for (const { span, rowCount, rows, columns } of cases) {
+      eq(`merge spans (${kind}), rowspan ${span} in a table of ${rowCount} rows: rows ${rows.join(', ')} start at these grid columns`,
+        firstColumnsUnder(kind, span, rowCount, rows), columns);
+    }
+    eq(`merge spans (${kind}), colspan 2000: the cell covers 1,000 columns`,
+      readColumnPlacement(drawBareMarkupTable(kind, [[{ text: 'A', colSpan: 2000 }, { text: '1,234' }]]))[0],
+      [[0, 1000], [1000, 1]]);
+  }
+})();
+
 (function mergeSpans_aCellMergedAcrossAHeldColumnKeepsTheLongerHold() {
   // Row 1's wide cell spans columns A and B, and column B is held for two
   // more rows by the cell above it.
