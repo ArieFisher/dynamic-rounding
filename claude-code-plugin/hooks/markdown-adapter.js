@@ -82,12 +82,11 @@ function isEscaped(text, index) {
   return backslashes % 2 === 1;
 }
 
-// Returns the function that reads the run of backticks at a position: where the
-// walk continues, and whether the run opens a code span. A code span closes at
-// the next run of the same length, so a run with no such partner is literal. A
-// backslash inside a code span is literal, so it shortens no partner. Each call
-// takes a later position than the last one: a call drops the starts the walk
-// has passed, which keeps the walk linear.
+// A code span closes at the next backtick run of the same length, so a run with
+// no such partner is literal. A backslash inside a code span is literal, so it
+// shortens no partner. Each call to the reader takes a later position than the
+// last one: a call drops the starts the walk has passed, which keeps the walk
+// linear.
 function backtickRunReader(text) {
   // Each list holds its last run's start first, so the passed starts drop off
   // its end.
@@ -102,10 +101,10 @@ function backtickRunReader(text) {
     const length = end - start;
     const starts = startsByLength.get(length) ?? [];
     while (starts.at(-1) <= start) starts.pop();
-    const partner = starts.at(-1);
-    return partner === undefined
+    const partnerStart = starts.at(-1);
+    return partnerStart === undefined
       ? { end, opensCodeSpan: false }
-      : { end: partner + length, opensCodeSpan: true };
+      : { end: partnerStart + length, opensCodeSpan: true };
   };
 }
 
@@ -170,8 +169,8 @@ function linkRangeAt(text, open, close, labels) {
 }
 
 // The cell's markup ranges: its links, images, and code spans, as markdown
-// draws them. One walk reads the cell from left to right, which keeps the scan
-// linear in the cell's length. The walk pairs a run of backticks only when it
+// draws them. One walk reads the cell from left to right, which keeps the time
+// linear in the cell's length. The walk pairs a backtick run only when it
 // reaches the run. A code span that opens inside a link's text therefore hides
 // the brackets it holds, and a backtick inside a link's target belongs to the
 // target and pairs with no later backtick. Outside a code span, a backslash
