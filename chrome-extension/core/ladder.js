@@ -220,11 +220,13 @@ const DR_LADDER = (() => {
     const nonOrdinalSuperscripts = superscriptRanges.filter((r) => !DR_DATES.isOrdinalSuffix(text.slice(r.start, r.end)));
     const textWithoutSuperscripts = blankRanges(text, nonOrdinalSuperscripts);
     // An address may hold a date or a time in its path or query
-    // ("https://example.com/2020-07-21/post"), and a changed date or time breaks
-    // the address, so the dates and times inside one are held like those inside
-    // a link. Its numbers stay as written through the identifier masked ranges.
-    const addressRanges = DR_IDENTIFIERS.getAddressAndPostalAddressRanges(textWithoutSuperscripts);
-    const read = readDatesAndTimesHoldingRanges(textWithoutSuperscripts, [...markupRanges, ...addressRanges]);
+    // ("https://example.com/2020-07-21/post"), and a postal address may hold
+    // one in its text ("2024 May Street"), so a date or time inside either is
+    // held like one inside a link. Its numbers stay as written through the
+    // identifier masked ranges.
+    const addressAndPostalAddressRanges = DR_IDENTIFIERS.getAddressAndPostalAddressRanges(textWithoutSuperscripts);
+    const read = readDatesAndTimesHoldingRanges(
+      textWithoutSuperscripts, [...markupRanges, ...addressAndPostalAddressRanges]);
     const dateTimeSpans = valuesRead(read);
     const masked = maskedRanges(text, textWithoutSuperscripts, superscriptRanges, markupRanges, dateTimeSpans);
     const numbers = dateTimeSpans.length > 0

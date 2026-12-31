@@ -216,9 +216,9 @@ const DR_REDACTION = (() => {
 
   // The words the classification ladder reads, from the number library's own
   // lists: one pattern for the words the library reads in any case (the month
-  // names, the "ISBN" word, "localhost", the street and unit words, the PO box
-  // words, and the starts of a web address), and one for the rest (including US
-  // state codes in capitals). Four single letters have no list,
+  // names, the "ISBN" word, "localhost", the street words, the unit designator
+  // words, the PO box words, and the starts of a web address), and one for the
+  // rest (including US state codes in capitals). Four single letters have no list,
   // so each stays only in one shape. Three stay in the shape the ladder reads
   // them in: an exponent's "E" between a number's digits, which the number
   // reader's conversion reads; an ISO date-time's "Z" after a clock time
@@ -251,8 +251,9 @@ const DR_REDACTION = (() => {
       DR_NUMBERS_IN_TEXT.CURRENCY_CODE_TOKEN + '|' + signs + '){0,' + RANGE_MARK_LIMIT + '}';
     const anyCaseWords = [
       DR_DATES.MONTH_NAME_PATTERN, DR_IDENTIFIERS.ISBN_PREFIX_PATTERN, DR_IDENTIFIERS.LOCAL_HOST_NAME,
-      ...DR_IDENTIFIERS.STREET_WORDS.concat(DR_IDENTIFIERS.UNIT_WORDS, ['Box']).map(DR_READER.escapeRegexSource),
-      'P\\.?O\\.?',
+      ...DR_IDENTIFIERS.STREET_WORDS.concat(DR_IDENTIFIERS.UNIT_DESIGNATOR_WORDS, DR_IDENTIFIERS.PO_BOX_WORDS)
+        .map(DR_READER.escapeRegexSource),
+      DR_IDENTIFIERS.PO_BOX_PREFIX_PATTERN,
     ];
     keptWordPatterns = [
       new RegExp(wholeWord(anyCaseWords.join('|')) +
