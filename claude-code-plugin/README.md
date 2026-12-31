@@ -22,7 +22,7 @@ Run `/simplify-data`, the toggle command. Every markdown table and every fenced 
 
 The plugin reads each cell of a markdown table, and each field of a labeled block, the way the Chrome extension reads a table cell, under the extension's default settings. It has no settings of its own.
 
-- The first row and the first column stay as written.
+- The first column stays as written. The first row does too, unless one of its cells outside the first column is an amount or a percentage from end to end, such as "$14.00", "1,234 USD", or "0.34%". The whole first row then simplifies like the rows below it, a column title such as "99%" included. The plugin has no switch for the first row, so turn the plugin off to read it as written.
 - A number rounds to the nearest half of its own order of magnitude.
 - A currency amount, a percentage, a bracketed number, and a unit number round their digits and keep their marks.
 - A date simplifies to its year, and a number beside it in the same cell still rounds. A month-day, a month name beside a day number with no year ("Nov 29", "29 Nov"), stays as written, and a number beside it still rounds. A time stays as written.

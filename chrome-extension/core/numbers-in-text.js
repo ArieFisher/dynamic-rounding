@@ -398,6 +398,8 @@ const DR_NUMBERS_IN_TEXT = (() => {
     pureNumberSpan,
     MAGNITUDE_SUFFIX_AFTER_DIGITS,
     RANGE_WORD,
+    touchesCurrencySign,
+    touchesPercentSign,
     touchesSwitchedOffSign,
     takesCurrencyPadding,
 

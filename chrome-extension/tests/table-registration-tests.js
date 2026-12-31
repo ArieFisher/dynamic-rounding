@@ -1633,15 +1633,16 @@ const ST_ENDING_CASES = [
 // table registers each inner table with the stacked table's settings: every one
 // that registers is on, every number the user saw simplified stays simplified,
 // and each inner table below the first inner table turns the first-row switch
-// on.
+// on. The stack of two groups opens with a first-row value, so its first inner
+// table has the switch on too.
 (function stackedTableEnding_aPassKeepsEveryInnerTableOnAndSimplified() {
   const stacks = [
-    { name: 'a header inner table above four groups', groups: ST_SERIES },
-    { name: 'two groups with no header', groups: ST_GROUPS.slice(0, 2) },
+    { name: 'a header inner table above four groups', groups: ST_SERIES, switches: [false, true, true, true, true] },
+    { name: 'two groups with no header', groups: ST_GROUPS.slice(0, 2), switches: [true, true] },
   ];
   for (const kinds of ST_KINDS) {
     for (const { name, cells } of ST_ENDING_CASES) {
-      for (const { name: stackName, groups } of stacks) {
+      for (const { name: stackName, groups, switches } of stacks) {
         const stack = stStack(kinds, groups);
         const innerTables = stack.innerTables();
         afScan(stack.page);
@@ -1656,9 +1657,8 @@ const ST_ENDING_CASES = [
           registered.every((table) => DR_MODEL.isTableOn(table)), true);
         eq(`${label}: every inner table shows the values it showed before the row arrived`,
           innerTables.map((table) => stTexts(table)), seen);
-        eq(`${label}: only inner tables below the first inner table turn the first-row switch on`,
-          innerTables.map((table) => DR_MODEL.getTableSettings(table).simplifyFirstRow),
-          innerTables.map((table, i) => i > 0));
+        eq(`${label}: the first-row switch of each inner table is ${switches.map((isOn) => (isOn ? 'on' : 'off')).join(', ')}`,
+          innerTables.map((table) => DR_MODEL.getTableSettings(table).simplifyFirstRow), switches);
         stForget(stack.page);
       }
     }
@@ -1702,6 +1702,8 @@ const ST_ENDING_CASES = [
       const registered = innerTables.filter((table) => DR_MODEL.hasTable(table));
       eq(`stacked table ending press on (${kinds.name}, ${name}): every registered inner table is on`,
         registered.every((table) => DR_MODEL.isTableOn(table)), true);
+      eq(`stacked table ending press on (${kinds.name}, ${name}): with a first-row value in a stack never active before, the first-row switch is on in every inner table`,
+        innerTables.map((table) => DR_MODEL.getTableSettings(table).simplifyFirstRow), [true, true]);
       stForget(stack.page);
     }
   }

@@ -821,6 +821,8 @@ const DR_NUMBERS_IN_TEXT = (() => {
     pureNumberSpan,
     MAGNITUDE_SUFFIX_AFTER_DIGITS,
     RANGE_WORD,
+    touchesCurrencySign,
+    touchesPercentSign,
     touchesSwitchedOffSign,
     takesCurrencyPadding,
 
@@ -2099,6 +2101,27 @@ const DR_TABLE_STEP = (() => {
     return DR_ROUNDING.findMaxMagnitude([allNums]);
   }
 
+  // True for an amount or a percentage from end to end: "$14.00", "1,234 USD",
+  // "(12.5%)". The text around the number stays under test, because a column
+  // title can hold an amount too ("in $1,000s", "Under $50").
+  function isFirstRowValue({ text, classification }) {
+    const stretch = classification.stretches.find(({ kind }) => kind === 'number');
+    if (!stretch) return false;
+    if (DR_READER.toNumber(text) === null && !DR_NUMBERS_IN_TEXT.matchUnitNumber(text)) return false;
+    const match = { index: stretch.start, numStr: text.slice(stretch.start, stretch.end) };
+    return DR_NUMBERS_IN_TEXT.touchesCurrencySign(text, match) || DR_NUMBERS_IN_TEXT.touchesPercentSign(text, match);
+  }
+
+  /**
+   * Whether the first row holds a first-row value (docs/vocabulary.md). The
+   * caller classifies the row with the first-row switch on, so a cell with no
+   * stretch is one that another rule holds back, the first-column exclusion
+   * included.
+   */
+  function holdsFirstRowValue(firstRowCells) {
+    return firstRowCells.some(isFirstRowValue);
+  }
+
   // One stretch's new text: a number rounds against the max magnitude, and a
   // date or a time to its granularity. null for a time the step cannot round.
   // For a date stretch that covers an ISO date-time's separator, the new text
@@ -2164,6 +2187,7 @@ const DR_TABLE_STEP = (() => {
     isAmbiguousDateClassification,
     resolveAmbiguousDates,
     datasetMaxMagnitude,
+    holdsFirstRowValue,
     tablePatches,
     applyPatches,
 

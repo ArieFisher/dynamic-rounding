@@ -199,10 +199,10 @@ const DR_MODEL = (function () {
     return Object.assign({}, tableRegistry.get(table)?.settings ?? DR_DEFAULTS);
   }
 
-  // The starting lens is where the table settings start, not a write to
-  // them, so the model publishes no settings notice for it.
-  function setTableStartingLens(table, lens) {
-    _ensureEntry(table).settings = Object.assign({}, DR_DEFAULTS, lens);
+  // The starting values are where the table settings start, not a write to
+  // them, so the model publishes no settings notice for them.
+  function setTableStartingSettings(table, startingValues) {
+    _ensureEntry(table).settings = Object.assign({}, DR_DEFAULTS, startingValues);
   }
 
   function hasTableSettings(table) {
@@ -251,7 +251,7 @@ const DR_MODEL = (function () {
     deleteTableOriginal,
     setTableSettings,
     getTableSettings,
-    setTableStartingLens,
+    setTableStartingSettings,
     hasTableSettings,
     isTableOn,
     setTableMaxMagnitude,

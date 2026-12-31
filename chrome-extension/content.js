@@ -15,8 +15,8 @@ const DR_CONTROLLER = (() => {
   let lastRightClickSubject = null;
 
   // docs/design.md ("The lens choice runs once per registry entry, at the
-  // table's first activation") holds when the lens choice runs. The subscriber
-  // runs it only for a registered table, so an activation never creates a
+  // table's first activation") holds when a table's starting settings are
+  // chosen. The subscriber chooses them only for a registered table, so an activation never creates a
   // registry entry: a right-click registers a data table before it activates
   // it, and the activate intent after a discard carries no table.
   //
@@ -24,7 +24,7 @@ const DR_CONTROLLER = (() => {
   // publishes (see setActiveTable in app/model.js).
   DR_BUS.subscribe('intent:activateTable', ({ table, change }) => {
     DR_MODEL.setActiveTable(table, change);
-    if (DR_MODEL.hasTable(table) && !DR_MODEL.hasTableSettings(table)) chooseStartingLens(table);
+    if (DR_MODEL.hasTable(table) && !DR_MODEL.hasTableSettings(table)) chooseStartingSettings(table);
   });
 
   // The controller's one write of a table's settings: the sidebar's apply, the
@@ -412,7 +412,8 @@ const DR_CONTROLLER = (() => {
   // inner table takes the stacked table's settings, with the range expression
   // blank, and each inner table below the first inner table turns the first-row
   // switch on: its first row was a row below the stacked table's first row. A
-  // press or an apply that ends the stacked table writes its on/off value to
+  // stacked table that was never active holds no settings, so the first inner
+  // table's first row sets the first-row switch then. A press or an apply that ends the stacked table writes its on/off value to
   // every inner table too. docs/design.md ("A stacked table is one table") holds
   // the reason.
   //
@@ -464,9 +465,10 @@ const DR_CONTROLLER = (() => {
     }
     if (keptSettings && fresh) writeTableSettings(fresh, keptSettings, 'page');
     if (innerTables.length > 0) {
-      const settings = keptSettings || DR_MODEL.getTableSettings(table);
-      const belowSettings = Object.assign({}, settings, { simplifyFirstRow: true });
       const firstInner = DR_DETECTION.firstInnerTableOf(table, DETECT_OPTS);
+      const settings = keptSettings || Object.assign(DR_MODEL.getTableSettings(table),
+        { simplifyFirstRow: !!firstInner && readStartingDataset(firstInner).simplifyFirstRow });
+      const belowSettings = Object.assign({}, settings, { simplifyFirstRow: true });
       for (const inner of innerTables) {
         writeTableSettings(inner, inner === firstInner ? settings : belowSettings, 'page');
       }
@@ -695,8 +697,8 @@ const DR_CONTROLLER = (() => {
 
   // The table's dataset and its metrics record under the table's own settings,
   // not the shipped defaults: otherwise the lens preview and the table disagree
-  // under a starting lens, a lens control change, or a switch. The lens preview,
-  // the capture, and the lens choice each read through this function.
+  // under a starting lens, a lens control change, or a switch. The lens preview
+  // and the capture each read through this function.
   function readDatasetMetrics(table) {
     const settings = DR_MODEL.getTableSettings(table);
     const { stretches, maxMag } = readDataset(table, settings);
@@ -704,16 +706,36 @@ const DR_CONTROLLER = (() => {
     return { stretches, maxMag, rounding, lensMetrics: lensMetricsForPass(stretches, maxMag, rounding) };
   }
 
-  // The lens choice (docs/design.md holds the rule): the metrics record with
-  // both offsets at -0.5 beside the one with both at -0.25, compared by the rule
-  // in lib/dr-number/metrics.js. An empty dataset keeps -0.5.
-  function chooseStartingLens(table) {
-    const { stretches, maxMag, rounding: { numTop } } = readDatasetMetrics(table);
+  // Whether the table starts with its first-row switch on, and the dataset under
+  // that switch value. One pass answers both: it reads the table with the switch
+  // on, and the first row's cells leave the dataset when no first-row value
+  // turns the switch on.
+  function readStartingDataset(table) {
+    const { cells } = simplifyTableCells(table, registryAdapter(table),
+      Object.assign({}, DR_DEFAULTS, { simplifyFirstRow: true }), { writes: 'none' });
+    const isInFirstRow = ({ classifiedCell }) => classifiedCell.rowIndex === 0;
+    const classifiedCells = (passCells) => passCells.map(({ classifiedCell }) => classifiedCell);
+    const simplifyFirstRow = DR_TABLE_STEP.holdsFirstRowValue(classifiedCells(cells.filter(isInFirstRow)));
+    const datasetCells = simplifyFirstRow ? cells : cells.filter((cell) => !isInFirstRow(cell));
+    return {
+      simplifyFirstRow,
+      stretches: numberStretches(datasetCells),
+      maxMag: DR_TABLE_STEP.datasetMaxMagnitude(classifiedCells(datasetCells)),
+    };
+  }
+
+  // The first-row switch's starting value, then the lens choice (docs/design.md
+  // holds both rules): the metrics record with both offsets at -0.5 beside the
+  // one with both at -0.25, compared by the rule in lib/dr-number/metrics.js. An
+  // empty dataset keeps -0.5.
+  function chooseStartingSettings(table) {
+    const { simplifyFirstRow, stretches, maxMag } = readStartingDataset(table);
+    const { numTop } = resolveRoundingSettings(DR_DEFAULTS);
     const metricsAt = (offset) =>
       lensMetricsForPass(stretches, maxMag, { offsetTop: offset, offsetOther: offset, numTop });
     const coarse = metricsAt(-0.5);
     const offset = coarse ? DR_LENS_METRICS.lensChoice(coarse, metricsAt(-0.25)) : -0.5;
-    DR_MODEL.setTableStartingLens(table, { offsetTop: offset, offsetOther: offset });
+    DR_MODEL.setTableStartingSettings(table, { simplifyFirstRow, offsetTop: offset, offsetOther: offset });
   }
 
   // Returns at most one top-band sample and one sample per other-band order of

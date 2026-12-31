@@ -3241,3 +3241,163 @@ function lcValueColumn(table) {
     forgetRegisteredTable(table);
   });
 })();
+
+// ===========================================================================
+// The first-row switch's starting value
+//
+// A table whose first row holds a first-row value, an amount or a percentage
+// from end to end, starts with its first-row switch on. Invented values.
+// ===========================================================================
+
+const FR_RECEIPT = [['Subtotal:', '$14.00'], ['Shipping:', '$0.00 USD'], ['Total:', '$86.35'], ['Paid:', '$31.20']];
+const FR_TRIALS = [['Try 1:', '16%', '17%'], ['Try 2:', '12', '13'], ['2026 Results:', '81', '82'], ['Results', '14', '74']];
+const FR_QUOTE = [['Dividend', '0.34%'], ['Quarterly dividend', '$0.29'], ['Ex dividend date', 'Nov 9, 2026'],
+  ['P/E ratio', '37.85'], ['52-wk high', '$344.57']];
+
+const frActivate = (table) => withTablePillboxDocumentMock(() => {
+  DR_BUS.publish('intent:activateTable', { table });
+});
+const frPress = (table) => withTablePillboxDocumentMock(() => DR_BUS.publish('intent:toggleTable', { table }));
+const frSwitchOf = (table) => DR_MODEL.getTableSettings(table).simplifyFirstRow;
+
+function eachFirstRowTable(rows, run) {
+  eachRewriteKind(RW_KINDS, (kind, page, build) => {
+    const savedActive = DR_MODEL.getActiveTable();
+    const built = build(rows);
+    withTablePillboxDocumentMock(() => registerDataTable(built.table));
+    try { run(kind, built, page); } finally { DR_MODEL.setActiveTable(savedActive); }
+  });
+}
+
+(function firstRowValue_aPressSimplifiesTheFirstRowAndASecondPressRestoresIt() {
+  const cases = [
+    { name: 'a receipt', rows: FR_RECEIPT,
+      written: [['Subtotal:', '$15'], ['Shipping:', '$0 USD'], ['Total:', '$85'], ['Paid:', '$30']] },
+    { name: 'a table of trials', rows: FR_TRIALS,
+      written: [['Try 1:', '15%', '15%'], ['Try 2:', '10', '15'], ['2026 Results:', '80', '80'], ['Results', '15', '75']] },
+    { name: 'a quote page column', rows: FR_QUOTE,
+      written: [['Dividend', '0.35%'], ['Quarterly dividend', '$0.30'], ['Ex dividend date', '2026'],
+        ['P/E ratio', '38'], ['52-wk high', '$350']] },
+    { name: 'the titles "in $1,000s" and "Dec 31, 2024"',
+      rows: [['Item', 'in $1,000s', 'Dec 31, 2024'], ['North', '4,236', '8,120']],
+      written: [['Item', 'in $1,000s', 'Dec 31, 2024'], ['North', '4,000', '8,000']] },
+    { name: 'a first row of "12.5%" and "Dec 31, 2024"',
+      rows: [['Item', '12.5%', 'Dec 31, 2024'], ['North', '4,236', '8,120']],
+      written: [['Item', '15%', '2024'], ['North', '4,000', '8,000']] },
+  ];
+  for (const { name, rows, written } of cases) {
+    eachFirstRowTable(rows, (kind, { table, rowTexts }) => {
+      frPress(table);
+      eq(`first-row value (${kind}): a first press on ${name}`, rowTexts(), written);
+      frPress(table);
+      eq(`first-row value (${kind}): a second press on ${name} returns every original`, rowTexts(), rows);
+    });
+  }
+})();
+
+(function firstRowValue_theFirstRowSetsTheSwitchAtTheFirstActivation() {
+  const cases = [
+    [['Label', '$14.00'], true],
+    [['Label', '$0.00 USD'], true],
+    [['Label', '1,234 USD'], true],
+    [['Label', '$4.91tn'], true],
+    [['Label', '($1,234)'], true],
+    [['Label', '0.34%'], true],
+    [['Label', '-1.25%'], true],
+    [['Label', '(12.5%)'], true],
+    [['Label', '99%'], true],
+    [['Label', '337.91'], false],
+    [['Label', '4.91tn'], false],
+    [['Label', '2026'], false],
+    [['Label', 'Nov 9, 2026'], false],
+    [['Label', 'Amount'], false],
+    [['Label', 'Revenue ($)'], false],
+    [['Label', '($000s)'], false],
+    [['Label', '$000'], false],
+    [['Label', 'in $1,000s'], false],
+    [['Label', 'Basic $9.99'], false],
+    [['Label', 'Under $50'], false],
+    [['Label', '$1,250–$4,999'], false],
+    [['Label', 'Share (%)'], false],
+    [['Label', '12–18%'], false],
+    [['Label', 'Top 10% of users'], false],
+    [['Label', [{ tag: 'a', text: '$14.00' }]], false],
+    [['$12.34', 'Items 1,234'], false],
+    [['12.5%', 'Items 1,234'], false],
+    [['Label', 'Amount', '$14.00'], true],
+  ];
+  for (const [firstRow, isOn] of cases) {
+    const below = firstRow.map((cell, c) => (c === 0 ? 'North' : '4,236'));
+    eachFirstRowTable([firstRow, below], (kind, { table }) => {
+      frActivate(table);
+      eq(`first-row value (${kind}): a first row of ${JSON.stringify(firstRow)} starts the first-row switch ${isOn ? 'on' : 'off'}`,
+        frSwitchOf(table), isOn);
+    });
+  }
+})();
+
+(function firstRowValue_aRightClickOnAnOffTableShowsTheSwitchOn() {
+  for (const kind of RW_KINDS) {
+    withRightClickSandbox((ctx) => {
+      // The sandbox's own document, which the sandbox replaces afterwards.
+      global.document.createTreeWalker = (root) => {
+        const nodes = rwTextNodesOf(root);
+        return { nextNode: () => nodes.shift() || null };
+      };
+      const built = rwBuildTable(kind, FR_RECEIPT);
+      ctx.contextmenuHandler({ target: built.cell(0, 1) });
+      const { settings } = ctx.ask({ topic: 'request:activeTable' });
+      eq(`first-row value (${kind}): after a right-click on a table that is off, the redraw read answers the first-row switch on`,
+        [settings.simplifyFirstRow, settings.enabled], [true, false]);
+      eq(`first-row value (${kind}): after a right-click, the table shows its originals`, built.rowTexts(), FR_RECEIPT);
+    });
+  }
+})();
+
+// The three amounts below the first row take -0.5 alone, and all four take
+// -0.25.
+(function firstRowValue_theLensChoiceReadsTheFirstRow() {
+  const amounts = ['$4,900', '$8,900', '$1,200', '$5,500'];
+  const lensOf = (firstCell) => {
+    const lenses = [];
+    eachFirstRowTable([['North', firstCell]].concat(amounts.slice(1).map((amount) => ['South', amount])),
+      (kind, { table }) => { frActivate(table); lenses.push(lcLensOf(table)); });
+    return lenses;
+  };
+  eq('first-row value: the lens choice reads an amount in the first row',
+    lensOf(amounts[0]), RW_KINDS.map(() => [-0.25, -0.25]));
+  eq('first-row value: the lens choice leaves out a plain number in the first row',
+    lensOf(amounts[0].replace('$', '')), RW_KINDS.map(() => [-0.5, -0.5]));
+})();
+
+(function firstRowValue_theSwitchTheUserTurnsOffStaysOff() {
+  eachFirstRowTable(FR_RECEIPT, (kind, { table, text, write, cell, addRow, rowTexts }, page) => {
+    frPress(table);
+    withTablePillboxDocumentMock(() => writeTableSettings(table, { simplifyFirstRow: false }, 'sidebar'));
+    eq(`first-row value (${kind}): the switch turned off returns the first row's original`, text(0, 1), '$14.00');
+    frPress(table);
+    frPress(table);
+    eq(`first-row value (${kind}): a press off and on leaves the switch off`,
+      [frSwitchOf(table), text(0, 1), text(2, 1)], [false, '$14.00', '$85']);
+    write(0, 1, '$17.00');
+    write(2, 1, '$96.35');
+    withTablePillboxDocumentMock(() => page.settle());
+    eq(`first-row value (${kind}): a change to the page's values leaves the switch off`,
+      [frSwitchOf(table), text(0, 1), text(2, 1)], [false, '$17.00', '$95']);
+    addRow(['Refund:', '$21.40', '$33.10']);
+    withTablePillboxDocumentMock(() => page.settle());
+    eq(`first-row value (${kind}): a shape change leaves the switch off`,
+      [DR_MODEL.getTableFingerprint(table).columnCount, frSwitchOf(table), text(0, 1)], [3, false, '$17.00']);
+  });
+})();
+
+(function firstRowValue_theFirstActivationReadsTheTableOnce() {
+  eachFirstRowTable(FR_RECEIPT, (kind, { table }) => {
+    const onePass = stCountRowReads(table, () =>
+      simplifyTableCells(table, registryAdapter(table), DR_DEFAULTS, { writes: 'none' }));
+    eq(`first-row value (${kind}): the first activation reads the table's rows as often as one pass`,
+      stCountRowReads(table, () => frActivate(table)), onePass);
+    eq(`first-row value (${kind}): a second activation reads no row`,
+      stCountRowReads(table, () => { DR_MODEL.setActiveTable(null); frActivate(table); }), 0);
+  });
+})();

@@ -1083,7 +1083,9 @@
       each fixture.</p>
     <p>Every expectation assumes the default settings unless a step says
       otherwise: first row and first column excluded, currency and percent
-      on, dates on at year granularity, times off. A table pillbox is the
+      on, dates on at year granularity, times off. A table whose first row
+      holds an amount or a percentage as a whole cell starts with its first-row
+      switch on. A table pillbox is the
       small on/off control at a table's top-right corner.</p>
   </details>
 
@@ -7648,6 +7650,103 @@ GOOG,650,"170.94","12345
           <span role="cell">1255 Broadway, New York, NY 10001</span>
           <span role="cell">2,450</span>
         </div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>59. First rows that hold an amount or a percentage</h2>
+    <details class="tester-notes">
+      <summary>Tester's notes</summary>
+      <p>Two tables with no header row, each drawn once as a native table and
+        once as a grid. The first row of the receipt holds an amount, and the
+        first row of the table of trials holds two percentages. Reload the page
+        before the section, so every table starts off and has not been
+        right-clicked.</p>
+      <p class="expect">Expect: a table pillbox at load on every table. Right-click
+        a table while it is off and open the sidebar: the first-row switch shows
+        on. After a press, every value shows as the
+        <code>&lt;input&gt; -&gt; &lt;output&gt;</code> comment above its tables lists,
+        the first row included, and every label stays as written, "2026 Results:"
+        included. A second press restores every value. A failure shows $14.00,
+        16%, or 17% in a first row after a press.</p>
+    </details>
+
+    <h3>59a. A receipt</h3>
+    <!--
+      $14.00    -> $15
+      $0.00 USD -> $0 USD
+      $86.35    -> $85
+      $31.20    -> $30
+      Subtotal: -> Subtotal:
+    -->
+    <table>
+      <tbody>
+        <tr><td>Subtotal:</td><td>$14.00</td></tr>
+        <tr><td>Shipping:</td><td>$0.00 USD</td></tr>
+        <tr><td>Total:</td><td>$86.35</td></tr>
+        <tr><td>Paid:</td><td>$31.20</td></tr>
+      </tbody>
+    </table>
+    <div class="aria-grid" role="grid" aria-label="A receipt">
+      <div class="g-row" role="row">
+        <span role="cell">Subtotal:</span>
+        <span role="cell">$14.00</span>
+      </div>
+      <div class="g-row" role="row">
+        <span role="cell">Shipping:</span>
+        <span role="cell">$0.00 USD</span>
+      </div>
+      <div class="g-row" role="row">
+        <span role="cell">Total:</span>
+        <span role="cell">$86.35</span>
+      </div>
+      <div class="g-row" role="row">
+        <span role="cell">Paid:</span>
+        <span role="cell">$31.20</span>
+      </div>
+    </div>
+
+    <h3>59b. A table of trials</h3>
+    <!--
+      16%           -> 15%
+      17%           -> 15%
+      12            -> 10
+      13            -> 15
+      81            -> 80
+      82            -> 80
+      14            -> 15
+      74            -> 75
+      2026 Results: -> 2026 Results:
+    -->
+    <table>
+      <tbody>
+        <tr><td>Try 1:</td><td>16%</td><td>17%</td></tr>
+        <tr><td>Try 2:</td><td>12</td><td>13</td></tr>
+        <tr><td>2026 Results:</td><td>81</td><td>82</td></tr>
+        <tr><td>Results</td><td>14</td><td>74</td></tr>
+      </tbody>
+    </table>
+    <div class="aria-grid" role="grid" aria-label="A table of trials">
+      <div class="g-row" role="row">
+        <span role="cell">Try 1:</span>
+        <span role="cell">16%</span>
+        <span role="cell">17%</span>
+      </div>
+      <div class="g-row" role="row">
+        <span role="cell">Try 2:</span>
+        <span role="cell">12</span>
+        <span role="cell">13</span>
+      </div>
+      <div class="g-row" role="row">
+        <span role="cell">2026 Results:</span>
+        <span role="cell">81</span>
+        <span role="cell">82</span>
+      </div>
+      <div class="g-row" role="row">
+        <span role="cell">Results</span>
+        <span role="cell">14</span>
+        <span role="cell">74</span>
       </div>
     </div>
   </section>
