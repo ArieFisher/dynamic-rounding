@@ -148,6 +148,30 @@ module.exports = function runSheetsLadder(h) {
         ['a space-grouped number right after an underscore', 'order_1 234 567'],
     ];
     for (const [label, input] of unchanged) everyKind(`${label} "${input}" stays`, input, input);
+    // "/" stands for a line break.
+    for (const [text, expected] of [
+        ['12345/98765', '10,000/100,000'],
+        ['12345/98765/45678', '10,000/100,000/45,000'],
+        ['125/126', '150/150'],
+        ['12345//98765', '10,000//100,000'],
+        ['1 234 567/7 654 321', '1,000,000/7,500,000'],
+        ['125 126/127 128', '150,000/150,000'],
+        ['$12345/98765', '$10,000/100,000'],
+        ['007/12345', '007/10,000'],
+        ['4165 5512/4165 5513', '4,000 5,500/4,000 5,500'],
+        ['12345/4165 5512', '10,000/4,000 5,500'],
+        ['44 20 7946 0958/44 20 7946 0959', '45 20 8,000 0958/45 20 8,000 0959'],
+        ['416/555/1234', '416/555/1234'],
+        ['2024/2025', '2024/2025'],
+        ['12345 98765', '12345 98765'],
+        ['4165 5512', '4165 5512'],
+        ['44 20 7946 0958', '44 20 7946 0958'],
+    ]) {
+        for (const [name, lineBreak] of [['a line feed', '\n'], ['a carriage return and a line feed', '\r\n']]) {
+            everyKind(`"${text}", with ${name} for each "/", returns "${expected}"`,
+                text.replaceAll('/', lineBreak), expected.replaceAll('/', lineBreak));
+        }
+    }
     bothModes('text', 'a pure cell "45%." keeps its sign and period', '45%.', '45%.');
     bothModes('text', 'a pure cell "1,234 kr." keeps its currency sign and period', '1,234 kr.', '1,000 kr.');
     everyKind('a year inside text "Q3 2020" rounds', 'Q3 2020', 'Q3 2,000');

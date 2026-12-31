@@ -48,7 +48,6 @@ The markdown table in the plugin test prompt below holds a currency amount, a br
 - Digits that touch an underscore stay as written, and the plugin does not read underscores as emphasis marks, so the number in `_Total 12,345_` stays as written. The number in `*Total 12,345*` rounds.
 - A labeled block with uneven rows stays as written, and so does one with no closing fence. A reply that is still arriving therefore shows a labeled block as written until its closing fence arrives.
 - A labeled block whose opening fence shares its line with a block quote mark ("> ") stays as written.
-- Whole numbers written as digits alone, one to a line in a quoted field, stay as written.
 - In TSV, a space before an opening quote or after a closing quote makes the quote a plain character, so a tab inside the quotes divides fields, and a number alone in the quotes stays as written.
 - The plugin counts a tab width of 8 and one column for each character. On a surface that draws tabs at another width, beside a character drawn two columns wide, or after a quoted field that holds a line break in an indented block, a TSV column can move.
 - Text copied from a simplified CSV or TSV block holds the simplified numbers and the added spaces.

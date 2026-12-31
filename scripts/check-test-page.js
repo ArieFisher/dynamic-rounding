@@ -169,12 +169,14 @@ function findPillbox({ id, tolerance }) {
 // cell, or the delimited block itself.
 function readCellTexts(id) {
   const table = document.querySelector('[data-page-check="' + id + '"]');
+  // An expected-value comment holds each value on one line.
+  const onOneLine = (text) => text.replace(/\s+/g, ' ').trim();
   if (table.tagName === 'PRE') {
     const text = table.innerText;
     const read = DR_DELIMITED.readDelimitedText(text);
     if (!read) return [];
     table.setAttribute('data-page-check-target', id);
-    return read.rows.flat().map((field) => text.slice(field.start, field.end).trim());
+    return read.rows.flat().map((field) => onOneLine(text.slice(field.start, field.end)));
   }
   const GRID_CELLS = '[role="cell"], [role="gridcell"], [role="rowheader"], [role="columnheader"]';
   const holdsTable = (cell) => cell.querySelector('table, [role="grid"], [role="table"]') !== null;
@@ -192,7 +194,7 @@ function readCellTexts(id) {
   // checkVisibility returns false for an undrawn cell, whose innerText is
   // empty, and for a cell with no box of its own.
   const textOf = (cell) => (cell.checkVisibility({ contentVisibilityAuto: true }) ? cell.innerText : cell.textContent);
-  return cells.map((cell) => textOf(cell).replace(/\s+/g, ' ').trim());
+  return cells.map((cell) => onOneLine(textOf(cell)));
 }
 
 async function checkTable(page, table, expected) {

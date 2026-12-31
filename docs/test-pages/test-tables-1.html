@@ -2799,14 +2799,17 @@ Iceland	375,318	103125	31,020,000,000
         market value columns hold quoted ones. The NVDA row's market value has a
         space before its opening quote. The AMZN row's price has a space after
         its closing quote, and its market value has one after its closing quote
-        at the end of the row.</p>
+        at the end of the row. The GOOG row's market value holds two whole
+        numbers, one to a line.</p>
       <p class="expect">Expect: no table pillbox at load. Right-click any
         value: a table pillbox appears at the block's top-right corner. After a
         press on it, the values show what the
         <code>&lt;input&gt; -&gt; &lt;output&gt;</code> comment lists, and the
-        quotes and the spaces around them stay. A bare number takes no comma. A
-        failure shows a comma inside a bare number, a missing quote or space, or
-        no table pillbox after the right-click.</p>
+        quotes and the spaces around them stay. The comment shows the GOOG row's
+        market value on one line, and the page keeps it on two. A bare number
+        takes no comma. A failure shows a comma inside a bare number, a missing
+        quote or space, a line of the GOOG row's market value as written, or no
+        table pillbox after the right-click.</p>
       <ol class="expect">
         <li><b>With the block off, right-click a value and choose "Simplify and
           open sidebar".</b> Expect: the block simplifies and the sidebar
@@ -2839,6 +2842,9 @@ Iceland	375,318	103125	31,020,000,000
       1600 -> 1500
       175.00 -> 175
       125,000.00 -> 125,000
+      650 -> 650
+      170.94 -> 175
+      12345 98765 -> 12,500 100,000
     -->
     <pre>
 symbol,shares,price,market_value
@@ -2848,6 +2854,8 @@ KO,8000,"61.22","489,760.00"
 TSLA,75,"248.09","18,606.75"
 NVDA,950,"131.26", "124,697.00"
 AMZN,1600,"175.00" ,"125,000.00" 
+GOOG,650,"170.94","12345
+98765"
 </pre>
   </section>
 

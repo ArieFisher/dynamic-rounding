@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed
+
+- **A line break separates whole numbers in one cell**, so each number on its own line rounds, digit groups split by spaces included. A phone number written across lines, such as "416" above "555" above "1234", still stays as written.
+  Before: `ROUND_DYNAMIC("12345\n98765")` → `"12345\n98765"` and `ROUND_DYNAMIC("4165 5512\n4165 5513")` → `"4165 5512\n4165 5513"`
+  After: `ROUND_DYNAMIC("12345\n98765")` → `"10,000\n100,000"` and `ROUND_DYNAMIC("4165 5512\n4165 5513")` → `"4,000 5,500\n4,000 5,500"`
+
 ## [0.6.43] - 2026-12-30
 
 ### Fixed

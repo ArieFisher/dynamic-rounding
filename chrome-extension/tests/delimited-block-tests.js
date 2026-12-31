@@ -112,6 +112,17 @@
   });
 })();
 
+(function delimitedBlock_wholeNumbersOnTwoLinesOfAQuotedField() {
+  const csv = 'Item,Units\nA,"12345\n98765"\n';
+  dbWithBlock([csv], ({ pre, press }) => {
+    press();
+    eq('delimited block: a press rounds each whole number on its own line of a quoted field', pre.textContent,
+      'Item,Units\nA,"10,000\n100,000"\n');
+    press();
+    eq('delimited block: a second press returns the text of a quoted field of two lines', pre.textContent, csv);
+  });
+})();
+
 (function delimitedBlock_aPassOnUnchangedTextWritesNothing() {
   dbWithBlock([DB_CSV], ({ pre, apply }) => {
     apply({ enabled: true });

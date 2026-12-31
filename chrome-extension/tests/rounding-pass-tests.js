@@ -4518,6 +4518,19 @@ const placeCellAfter = (build, rows, opts) => {
   });
 })();
 
+(function press_roundsEachWholeNumberOnItsOwnLineOfOneTextPiece() {
+  eachRewriteKind(RW_KINDS, (kind, page, build) => {
+    const t = build([['Item', 'Units'], ['A', '12345\n98765']]);
+    afWithPageMocks(() => registerDataTable(t.table));
+    stPress(t.table);
+    eq(`press on lines (${kind}): 12345 above 98765 in one piece rounds both`,
+      cellPieceTexts(t, 1, 1), ['10,000\n100,000']);
+    stPress(t.table);
+    eq(`press on lines (${kind}): a second press returns the exact text`,
+      cellPieceTexts(t, 1, 1), ['12345\n98765']);
+  });
+})();
+
 // Words around numbers: the numbers round under the defaults and under every
 // combination of the percent and currency switches. A percent cell stays as
 // written with the percent switch off, a currency cell with the currency
