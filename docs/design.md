@@ -18,11 +18,12 @@ DynamicRounding serves everyday tables on ordinary pages, in sheets, and in mode
 | --- | --- | --- |
 | Length of a cell | 1,000 characters | A long paragraph fits. |
 | Size of a table | 10,000 cells | Above this size, the re-apply observer already stops following page changes. |
-| Size of a number | 15 digits before the decimal point | Trillions fit. Past about 15 digits, a computer cannot store every number exactly. |
+| Size of a number | 15 digits before the decimal point, and not so close to 0 that a computer cannot store its step | Trillions fit. Past about 15 digits, a computer cannot store every number exactly. |
 
 - **Past a design limit, do no work.** The product may be slow there, or leave a number as written. Open no issue, write no fix, and add no test for such an input. Why: the product manager chose on 2026-12-31 to spend no work on inputs that readers do not meet.
 - **Two harms count at any size:** losing a person's data, and exposing private content.
 - **Inside the design limits, a wrong number with no sign of it is a defect, however rare it looks.** It needs no example from a real page. Why: a reader cannot notice it. Rejected: act only on a case that a real page, file, or model reply shows.
+- **Several numbers in one cell are one case, whether a space or a line break separates them.** The only difference is that a space can join digits into one number: "125 126" is 125,126, and 125 above 126 is two numbers. Why: a reader sees no other difference between the two cells.
 - **Existing caps and speed tests stay.** The design limits govern new work. Removing a cap or a test is a change of its own.
 
 ## The parts
