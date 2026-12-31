@@ -105,6 +105,7 @@ const rangesOf = (cellText) => listTables(lines('| a | b |', '| --- | --- |', `|
   for (const [name, cellText, expected] of [
     ['<br> between years stays as written', '2024<br>2025', '2024<br>2025'],
     ['a date written across the tag stays as written', 'June 21,<br>2020', 'June 21,<br>2020'],
+    ['a phone number on three lines stays as written', '416<br>555<br>1234', '416<br>555<br>1234'],
     ['a number on each side of the tag rounds', '125<br>126', '150<br>150'],
     ['a year under a label line is no bare year', 'Units<br>2020', 'Units<br>2,000'],
     ['a year outside the bare-year span rounds', '2024<br>2100', '2,000<br>2,000'],

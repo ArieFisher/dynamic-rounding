@@ -27,7 +27,7 @@ The plugin reads each cell of a markdown table, and each field of a labeled bloc
 - A currency amount, a percentage, a bracketed number, and a unit number round their digits and keep their marks.
 - A date simplifies to its year, and a number beside it in the same cell still rounds. A month-day, a month name beside a day number with no year ("Nov 29", "29 Nov"), stays as written, and a number beside it still rounds. A time stays as written.
 - An identifier shape, such as a phone number or an address, stays as written. An address is a web address, a host name or an IP address with what follows it up to the next space, or an email address, and a date inside one stays as written too.
-- In a markdown table, a `<br>` tag (`<br>`, `<br/>`, or `<br />`, in any case) is a line break, so two years on separate lines stay as written, and each number on its own line still rounds. A value written across the tag stays as written. A `<br>` tag inside a link or a code span is no line break.
+- In a markdown table, a `<br>` tag (`<br>`, `<br/>`, or `<br />`, in any case) is a line break, so two years on separate lines stay as written, and each number on its own line still rounds. A phone number written across lines stays as written, and so does any other value written across the tag. A `<br>` tag inside a link or a code span is no line break.
 - In a markdown table, a number, a date, or a time inside a link or an image, its target included, or inside a code span stays as written, and the cell's other numbers round. A reference link, `[text][label]`, `[text][]`, or `[text]`, counts as a link when the reply block defines its label, as `[label]: target`.
 
 ### CSV and TSV code blocks

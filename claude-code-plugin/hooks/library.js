@@ -1408,11 +1408,12 @@ const DR_IDENTIFIERS = (() => {
   // bracket ("(416) 555-1234", "(416)555-1234", "(416) 555 1234",
   // "+1 (416) 555-1234"). "100-200" is two groups, not three, so it is not
   // this shape and keeps rounding as an extracted cell. A line break can stand
-  // for a space, so a phone number written across lines stays as written. A
-  // carriage return and a line feed are one line break.
-  const PHONE_SEPARATOR = '(?:[-.]|\\r?\\s)';
+  // for a space, with spaces around it, so a phone number written across lines
+  // stays as written.
+  const PHONE_WHITESPACE = `(?:${DR_READER.GROUP_SPACE_CLASS}*\\r?\\n${DR_READER.GROUP_SPACE_CLASS}*|\\s)`;
+  const PHONE_SEPARATOR = `(?:[-.]|${PHONE_WHITESPACE})`;
   const PHONE_NUMBER_PATTERN = `\\+?(?:1${PHONE_SEPARATOR}?)?\\d{3}${PHONE_SEPARATOR}\\d{3}${PHONE_SEPARATOR}\\d{4}`
-    + `|(?:\\+?1${PHONE_SEPARATOR}?)?\\(\\d{3}\\)(?:\\r?\\s)?\\d{3}${PHONE_SEPARATOR}\\d{4}`;
+    + `|(?:\\+?1${PHONE_SEPARATOR}?)?\\(\\d{3}\\)${PHONE_WHITESPACE}?\\d{3}${PHONE_SEPARATOR}\\d{4}`;
 
   // --- Digit groups split by whitespace ---
   // A digit run split by whitespace reads as a quantity only in the
