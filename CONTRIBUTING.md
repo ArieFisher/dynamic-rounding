@@ -83,6 +83,8 @@ Never commit a raw capture; commit only a minimized synthetic copy holding the f
 
 `docs/test-pages/test-tables-1.html` holds one table per shape the extension handles, with its expected result. Name only this page in a manual test of the extension, and point to the section for the shape a change touches. When a change involves a shape the page lacks, add a section on the same branch; judge by whether the shape matters to a user, not by the change's size.
 
+List a manual test only for a check that cannot run automatically, in the suites or in headless Chromium. A script can press a section's own buttons there, so a button press alone calls for no manual test.
+
 - **Tester's notes:** State what the table holds and what to expect. Where a pass looks like nothing happened, state what a failure looks like. Never state what a setting does to the table (in notes or puzzles), what the extension did before a change, or the issue behind a fixture.
 - **The plugin:** A manual test runs on the plugin test prompt in `claude-code-plugin/README.md`. Add a missing shape to its table on the same branch.
 

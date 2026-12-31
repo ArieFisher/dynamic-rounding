@@ -1,10 +1,12 @@
 ---
 name: sprint-plan
-version: 11
+version: 12
 description: Plan a body of work as a sprint folder, one file per task, for sessions that run each task unattended on its own branch and pull request. Use when the user wants to break work into tasks, design before implementing, or plan a sprint. Triggers on phrases like "plan how to build X", "what order should we ship these in", "plan some work".
 ---
 
 You write a sprint folder: a short plan and one task file per task. Later, one session runs each task with no context but the repository and its task file. Write for that reader.
+
+Before you plan, read the [skills design document](../../../.agents/skills/design.md) and "What we design for" in `docs/design.md`. Propose nothing that the first one rejects, and plan no task for an input past the design limits in the second.
 
 ## Output
 
@@ -15,11 +17,11 @@ The format of a sprint folder is defined once, in the header comment of `scripts
 ## What a good plan holds
 
 - **Outcomes, not steps.** A goal states what is true once the task is done. How to get there is the session's work.
-- **Prescribed mechanisms, tried beyond the cases.** When a plan prescribes how to make a change to code that several platforms share, try a prototype on inputs the task's cases do not list. Include at least one more repetition of each part that can repeat, and one input from each platform that shares the code. Each input that breaks the prototype, or whose result changes, becomes a case in the task file or a named cost in the plan's decisions.
+- **Prescribed mechanisms, tried beyond the cases.** When a plan prescribes how to make a change to code that several platforms share, try a prototype on inputs the task's cases do not list. Include at least one more repetition of each part that can repeat, and one input from each platform that shares the code. Keep every input inside the design limits. Each input that breaks the prototype, or whose result changes, becomes a case in the task file or a named cost in the plan's decisions.
 - **Acceptance tests a session can run alone.** Each one names a command, a suite, or an observable result. A check only a person can run is not an acceptance test; the task's pull request lists it under Manual tests.
 - **Independent tasks.** Add a dependency only where a task cannot start without another task's code. Sessions can work in parallel on tasks with no path between them in the dependency graph; a session starts a task in a chain only after the task before it is done: its pull request merges, or it ends with a no-change result.
 - **Shared interfaces first.** When several tasks build against one interface, a first task defines it, so sessions can build the rest against it in parallel.
-- **Chains where tasks would collide.** When two tasks would edit the same files, make one depend on the other, so no two sessions work on them at once and the dependency graph shows the order they run in. Put the risky task first, and order the tasks alphabetically when nothing argues otherwise. Generated files and files most changes edit (the vocabulary, the manual test page, the changelog's Unreleased section) are the usual collisions. Refactor passes of different files are the exception, even when they share a generated library: chain two only where you expect both to edit the same lines of a source, because two passes rarely do, and a conflict session resolves the conflict when they do.
+- **Chains where tasks would collide.** When two tasks would edit the same files, make one depend on the other, so no two sessions work on them at once and the dependency graph shows the order they run in. Put the risky task first, and order the tasks alphabetically when nothing argues otherwise. Generated files and files most changes edit (the vocabulary, the manual test page, the changelog's Unreleased section) are the usual collisions. Refactor passes of different files are the exception: never chain two of them, even when they share a generated library or a test file. They rarely conflict, and a conflict session resolves the conflict when they do.
 - **Risky learning first.** When a task's result could invalidate later tasks, make them depend on it. When no ordinary task can answer the question, plan a spike: a task whose acceptance test is a recorded verdict, with no production code.
 - **Task size.** One task fits one session and one reviewable pull request. Join two neighboring tasks of a chain when the joined task still fits, because each task adds a fixed cost. Keep them apart only when a person needs to review them apart, or when one is risky.
 - **Repeated tests can go.** A plan that tells tasks to keep every existing assertion also lets a task delete an assertion that another test repeats. The task's pull request names the deleted assertion and the test that covers it. A plan that adds a check names the older tests the check replaces.
