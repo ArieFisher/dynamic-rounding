@@ -1377,8 +1377,8 @@ const DR_IDENTIFIERS = (() => {
   const SPAN_START = '(?<![\\w.])';
   const SPAN_END = '(?!\\w|\\.\\w)';
   // An identifier made of digits, whitespace, and "+" alone, with at least one
-  // whitespace ("416 555 1234", "+1 416 555 1234"), is digit groups split by
-  // whitespace: see the header.
+  // whitespace, a line break included ("416 555 1234", "+1 416 555 1234"),
+  // counts only when it fills the cell, as the header states.
   const SPACED_DIGITS_ONLY_RE = /^(?=.*\s)[+\d\s]+$/;
   // A digit run followed by a comma or a dot and a digit is part of a larger
   // number ("012,345", "0123.45", the 12 of "10.0.0.1:12,345"), so no digit
@@ -1408,12 +1408,11 @@ const DR_IDENTIFIERS = (() => {
   // bracket ("(416) 555-1234", "(416)555-1234", "(416) 555 1234",
   // "+1 (416) 555-1234"). "100-200" is two groups, not three, so it is not
   // this shape and keeps rounding as an extracted cell. A line break can stand
-  // for a space, so a phone number that wraps onto a second line stays as
-  // written. A carriage return and a line feed are one line break.
-  const PHONE_SPACE = '(?:\\r\\n|\\s)';
-  const PHONE_SEPARATOR = `(?:[-.]|${PHONE_SPACE})`;
+  // for a space, so a phone number written across lines stays as written. A
+  // carriage return and a line feed are one line break.
+  const PHONE_SEPARATOR = '(?:[-.]|\\r?\\s)';
   const PHONE_NUMBER_PATTERN = `\\+?(?:1${PHONE_SEPARATOR}?)?\\d{3}${PHONE_SEPARATOR}\\d{3}${PHONE_SEPARATOR}\\d{4}`
-    + `|(?:\\+?1${PHONE_SEPARATOR}?)?\\(\\d{3}\\)${PHONE_SPACE}?\\d{3}${PHONE_SEPARATOR}\\d{4}`;
+    + `|(?:\\+?1${PHONE_SEPARATOR}?)?\\(\\d{3}\\)(?:\\r?\\s)?\\d{3}${PHONE_SEPARATOR}\\d{4}`;
 
   // --- Digit groups split by whitespace ---
   // A digit run split by whitespace reads as a quantity only in the

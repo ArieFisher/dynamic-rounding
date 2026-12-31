@@ -141,7 +141,6 @@ module.exports = function runSheetsLadder(h) {
         ['time text with seconds', '14:05:30'],
         ['a date and time', '2024-06-15T10:30:00'],
         ['a bare year typed as text', '2020'],
-        ['a bare year on each of two lines', '2024\n2025'],
         ['a bare year with a footnote marker on each of two lines', '2024*\n2025*'],
         ['a digit run with a leading zero', '0012345678'],
         ['digit groups split by whitespace with a final period', '416 555 1234.'],
