@@ -99,3 +99,43 @@ flowchart TD
   t_markdown_as_drawn["markdown-as-drawn"]
   t_line_breaks_between_numbers --> t_markdown_as_drawn
 ```
+
+# Sprint Log
+
+## Sprint dashboard
+
+> [!TIP]
+> **Complete**
+>
+> - 2 of 2 tasks done
+> - 44m elapsed
+> - 2 tries · 41m agent time
+
+```mermaid
+flowchart TD
+  t_line_breaks_between_numbers["line-breaks-between-numbers<br/>merged · #1408"]
+  t_markdown_as_drawn["markdown-as-drawn<br/>merged · #1410"]
+  t_line_breaks_between_numbers --> t_markdown_as_drawn
+  classDef done fill:#dafbe1,stroke:#1a7f37,color:#1f2328
+  class t_line_breaks_between_numbers,t_markdown_as_drawn done
+  classDef progress fill:#fff8c5,stroke:#9a6700,color:#1f2328
+  classDef ready fill:#ffffff,stroke:#0969da,stroke-width:4px,color:#1f2328
+  classDef failed fill:#ffebe9,stroke:#cf222e,color:#1f2328
+```
+
+### Tasks
+
+| Task | Result | Tries | Agent time | Ran on |
+| --- | --- | ---: | ---: | --- |
+| [line-breaks-between-numbers](https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/1406-markdown-and-line-breaks/tasks/line-breaks-between-numbers.md) | merged · #1408 | 1 | 11m | Claude Code |
+| [markdown-as-drawn](https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/1406-markdown-and-line-breaks/tasks/markdown-as-drawn.md) | merged · #1410 | 1 | 30m | opencode |
+| **Total** | 2 done | 2 | 41m |  |
+
+Agent time: the total length of the sessions' workflow runs.
+
+Claude Code runs `opus` at medium effort for tasks; Claude Code runs `opus` at high effort for replans and the retrospective session; opencode runs `deepseek-ai/DeepSeek-V4.1-Flash-1214` at high effort for tasks.
+
+## Session lines
+
+- [run line-breaks-between-numbers v1](https://github.com/ArieFisher/dynamic-rounding/actions/runs/52882792679), published: Sprint session in run mode: 49 turns, 10m, on `claude-opus-5-6` at medium effort.
+- [run markdown-as-drawn v1](https://github.com/ArieFisher/dynamic-rounding/actions/runs/52884444712), published: Sprint session in run mode: 102 turns, 28m, on `deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1214` at high effort.
