@@ -10,15 +10,17 @@ This sprint acts on two sidebar submits of 2026-12-31. Both came from tables of 
 
 Once this sprint ends:
 
-1. A table whose first row holds an amount simplifies that row under the defaults. On a receipt, "Subtotal $14.00" rounds like the rows below it.
+1. A table whose first row holds an amount or a percentage simplifies that row under the defaults. On a receipt, "Subtotal $14.00" rounds like the rows below it. On a quote page, "Dividend 0.34%" does too.
 2. A postal address stays as written. "742 maple road" above "60614 Springfield" keeps both numbers, and the other numbers in the table round.
 
 ## The submits
 
 | Remarks | Task |
 | --- | --- |
-| "if the first row contains a currency then by default 'first column' should be enabled" | `first-row-amounts` |
+| "if the first row contains a currency then by default 'first column' should be enabled" | `first-row-values` |
 | "Addresses should not simplify." | `postal-addresses` |
+
+The product manager added percentages to the first task while this plan was in review.
 
 ## Decisions
 
@@ -27,11 +29,14 @@ Each decision is recommended. Merging this plan approves them all.
 ### The first row
 
 - **The plan turns on the first-row switch, not the first-column switch.** The remarks name the first column. In the capture, the first column holds labels alone, and the one amount left as written sits in the first row. The first-row exclusion holds that amount, so the first-column switch would change nothing in that table.
-- **Only a cell that is an amount from end to end counts.** "$14.00", "1,234 USD", and "$4.91tn" count. "in $1,000s", "Basic $9.99", and "Under $50" do not. With a looser rule, the column title "in $1,000s" turned the switch on, and the title "Dec 31, 2024" beside it became "2024".
-- **A column title that is an amount rounds.** With "$1,250" and "$4,999" as titles, the reader sees "$1,500" and "$5,000". A title such as "2024 USD" reads as an amount too, becomes "2,000 USD", and turns the switch on for the whole row. The first-row switch in the sidebar turns the rule's result off for that table.
-- **The first amount joins the dataset.** It can change the max magnitude and the starting lens. At the finer lens, "$12.00" shows "$13".
+- **Only a cell that is an amount or a percentage from end to end counts.** "$14.00", "1,234 USD", "$4.91tn", and "0.34%" count. "in $1,000s", "Basic $9.99", "Under $50", and "Top 10% of users" do not. With a looser rule, the column title "in $1,000s" turned the switch on, and the title "Dec 31, 2024" beside it became "2024".
+- **The count of columns and the text of the first column play no part.** A table of trials can hold a label and any count of results in each row, and its labels can hold numbers ("2026 Results:"). The first-column exclusion keeps the labels as written.
+- **A date alone never turns the switch on.** "Ex dividend date" beside "Nov 9, 2026" stays as written. When an amount or a percentage in the same row turns the switch on, the row's dates and counts simplify too: "Dec 31, 2024" becomes "2024", and "1,234 seats" becomes "1,000 seats".
+- **A column title that is an amount or a percentage rounds.** With "$1,250" and "$4,999" as titles, the reader sees "$1,500" and "$5,000". Of 18 common percentage titles from "1%" to "100%", three change: "97.5%", "99%", and "99.9%". "99%" becomes "100%". A title such as "2024 USD" reads as an amount too and becomes "2,000 USD". The first-row switch in the sidebar turns the rule's result off for that table.
+- **No rule separates such a title from a value.** "Try 1:" beside "15%" and "17%" holds results, and "Test" beside "90%" and "95%" holds titles, in tables of the same shape. Rejected: count only a table of two columns with labels in the first. It leaves out the table of trials.
+- **The first row joins the dataset.** It can change the max magnitude and the starting lens. At the finer lens, "$12.00" shows "$13".
 - **The plugin follows the same rule.** It has no switch, so a reader there can only turn the whole plugin off. Google Sheets already rounds the first row.
-- **A first row of plain numbers stays as written, as today.** "Open 337.91" above "High 338.49" keeps its top value. The remarks name a currency, and a year or a count in a title looks the same as a plain value. Rejected: turn the switch on for each table with no header row. Many pages mark no header row, so their titles would round.
+- **A first row of plain numbers stays as written, as today.** "Open 337.91" above "High 338.49" keeps its top value. A year or a count in a title looks the same as a plain value. Rejected: turn the switch on for each table with no header row. Many pages mark no header row, so their titles would round.
 
 ### Postal addresses
 
@@ -46,15 +51,15 @@ Each decision is recommended. Merging this plan approves them all.
 
 ## Design
 
-### The first-row amount
+### The first-row value
 
-The lens choice already runs once for each registry entry, at the table's first activation, and sets where the table settings start. The first-row amount is a second answer from the same moment. It comes first, because the lens choice reads the dataset, and the first row joins the dataset when the switch is on.
+The lens choice already runs once for each registry entry, at the table's first activation, and sets where the table settings start. Whether the first row holds a first-row value, an amount or a percentage from end to end, is a second answer from the same moment. It comes first, because the lens choice reads the dataset, and the first row joins the dataset when the switch is on.
 
 One function in the core answers the question from the first row's classified cells, read with the first-row switch on. The extension and the plugin both call it. A cell in the first column does not count while the first-column switch is off, because the exclusion would still hold it.
 
 The answer never runs again for the same registry entry. A user who turns the switch off keeps it off, and a table whose shape changes keeps its settings.
 
-When a stacked table ends, its first inner table takes the stacked table's settings. When the stacked table's first row holds an amount, the first inner table therefore has the switch on. Eight assertions of the extension suite expect it off for a stack that opens with an amount, and they change with this rule.
+When a stacked table ends, its first inner table takes the stacked table's settings. When the stacked table's first row holds a first-row value, the first inner table therefore has the switch on. Eight assertions of the extension suite expect it off for a stack that opens with an amount, and they change with this rule.
 
 ### The postal address
 
@@ -76,31 +81,32 @@ No test, page, or pull request holds a value from a capture. The values in this 
 
 ## Simplicity
 
-Measured on a prototype of both rules on `main` at b0aa213, run through the suites and headless Chromium, and then discarded.
+Measured on prototypes on `main` at b0aa213, run through the suites and headless Chromium, and then discarded. The first prototype held both rules, with amounts alone in the first-row rule. The second held the first-row rule with percentages.
 
 1. **Altitude.** The first-row rule sits where a table's settings start, not in the exclusion, so the switch in the sidebar shows the real state. The postal address sits in the list of identifier shapes, beside the phone number and the postal code.
-2. **Size.** The product sources grow by 34 lines, 38 added and 4 removed, before new comments, tests, and generated files:
+2. **Size.** The product sources grow by 38 lines, 42 added and 4 removed, before new comments, tests, and generated files:
    - `postal-addresses`: 17 lines more, for the list of street words, the list of state codes, and the three forms.
-   - `first-row-amounts`: 17 lines more, for one function in the core and its two callers.
-3. **Reuse and duplicates.** The first-row rule reuses the per-cell read, the unit number, and the test for a currency sign that touches a number. The postal address reuses the identifier list and the path that holds a date inside an address. The currency signs come from the currency list; the extension suite fails when a second file spells them out.
-4. **Removals.** Nothing comes out. The first-row switch and its default stay, because a table with no amount in its first row still needs both.
+   - `first-row-values`: 21 lines more, for one function in the core and its two callers.
+3. **Reuse and duplicates.** The first-row rule reuses the per-cell read, the unit number, and the tests for a currency sign and a percent sign that touch a number. The postal address reuses the identifier list and the path that holds a date inside an address. The currency signs come from the currency list; the extension suite fails when a second file spells them out.
+4. **Removals.** Nothing comes out. The first-row switch and its default stay, because a table with no first-row value still needs both.
 5. **Orphans.** The prototype leaves none. Each task checks again.
 6. **Efficiency and bounds.** Times are from one run on one machine, at the design limit of 1,000 characters in a cell.
    - A cell of 100 near matches took 0.7 ms, against 0.6 ms on `main`.
    - Each repeat in a street line has a cap: four words of 31 characters, and 80 characters between the street line and its ZIP code.
    - A first version of the patterns failed two timed tests of the extension suite, on texts of 100,000 characters. With the caps, both pass.
    - The first-row rule reads one row once for each registry entry.
-7. **Vocabulary.** The tasks touch "address", "exclusion", "identifier shape", "lens choice", "starting lens", and "table settings". "Postal address", "street line", and "first-row amount" need new rows.
+7. **Vocabulary.** The tasks touch "address", "exclusion", "identifier shape", "lens choice", "starting lens", and "table settings". "Postal address", "street line", and "first-row value" need new rows.
 8. **Current behavior.** Both defects reproduce on `main` at b0aa213, in headless Chromium and in the plugin:
-   - "$14.00" in the first row of a receipt stays as written, and the amounts below it round.
+   - "$14.00" in the first row of a receipt stays as written, and the amounts below it round. "0.34%" in the first row of a quote page's column does the same.
    - "742 maple road" becomes "750 maple road", and "60614 Springfield" becomes "60,000 Springfield". In Google Sheets, the same text gives the same result.
-   - With the prototype, a native table and a grid give the results under "Intent". The Sheets, doc example, and plugin suites pass with no change to a test. The extension suite fails only the eight assertions named under "The first-row amount". The 57 sections of the manual test page give the same results as on `main`.
+   - With the prototype, a native table and a grid give the results under "Intent". The Sheets, doc example, and plugin suites pass with no change to a test. The extension suite fails only the eight assertions named under "The first-row value".
+   - The test page check reads 28 of the 57 sections of the manual test page. Those 28 give the same results as on `main`. The other 29 list no expected values. Outside the inner tables of section 50, no table on the page opens with a first-row value.
 
 ## Dependency graph
 
 ```mermaid
 flowchart TD
-  t_first_row_amounts["first-row-amounts"]
+  t_first_row_values["first-row-values"]
   t_postal_addresses["postal-addresses"]
-  t_postal_addresses --> t_first_row_amounts
+  t_postal_addresses --> t_first_row_values
 ```
