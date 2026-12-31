@@ -213,11 +213,9 @@ function inRanges(index, ranges) {
 }
 
 // The cell's text with each <br> tag outside the markup ranges replaced by a
-// line break, the position of each replaced tag, and whether the cell's digits
-// sit in more than one text piece. Spaces fill the line break to the tag's
-// length, so every position still counts in the whole text. A cell sits on one
-// line of the whole text, so its only line breaks are those tags, and each one
-// separates two text pieces.
+// line break, and the position of each replaced tag, where one text piece ends
+// and the next starts. Spaces fill the line break to the tag's length, so every
+// position still counts in the whole text.
 function presentLineBreaks(text, ranges) {
   const pieceBreaks = [];
   const presented = text.replace(BR_TAG, (tag, index) => {
@@ -225,11 +223,7 @@ function presentLineBreaks(text, ranges) {
     pieceBreaks.push(index);
     return '\n'.padEnd(tag.length, ' ');
   });
-  return {
-    text: presented,
-    pieceBreaks,
-    digitsSpanPieces: presented.split('\n').filter((piece) => /\d/.test(piece)).length > 1,
-  };
+  return { text: presented, pieceBreaks };
 }
 
 function linesWithStart(text) {
@@ -303,7 +297,6 @@ function delimitedCells(text, blockLines, fenceColumns, delimiter) {
       columnIndex,
       markupRanges: [],
       pieceBreaks: [],
-      digitsSpanPieces: false,
       delimited: { delimiter, isQuoted: field.isQuoted },
     };
   }));

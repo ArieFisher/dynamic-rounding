@@ -2,11 +2,12 @@
 
 // The text table step. tables holds one list of cells per table, and each
 // table is one dataset. A cell is { text, rowIndex, columnIndex, start,
-// markupRanges, pieceBreaks, digitsSpanPieces, delimited }, where start is the
-// position of the cell's text in the whole text, markupRanges holds the cell's
-// markup ranges as positions in its text, pieceBreaks holds each position in
-// its text where one text piece ends and the next starts, and digitsSpanPieces
-// states whether the cell's digits sit in more than one text piece. A field of
+// markupRanges, pieceBreaks, delimited }, where start is the position of the
+// cell's text in the whole text, markupRanges holds the cell's markup ranges as
+// positions in its text, and pieceBreaks holds each position in its text where
+// one text piece ends and the next starts. A cell leaves out digitsSpanPieces,
+// which the extension states: only a <br> tag divides text pieces here, and the
+// ladder never groups digits across its line break. A field of
 // delimited text alone carries delimited, in the form the table step's header
 // states. The step holds no engine code and no markdown code, and a cell holds
 // no field for its adapter, so a caller can add a second adapter's tables to

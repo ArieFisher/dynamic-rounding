@@ -5,7 +5,8 @@
  * quantity — a phone number, an address (a web address, a host name or an IP
  * address with what may follow it, or an email address), a colon-joined run,
  * an ISBN, a postal code, a digit run with a leading zero, a number with a
- * base prefix, or digit groups split by whitespace outside the group shape.
+ * base prefix, or digit groups split by whitespace on one line, outside the
+ * group shape.
  *
  * The identifier reader, findIdentifiers, searches a cell's text once for
  * every shape and records, for each identifier it finds, whether the
@@ -46,8 +47,8 @@ const DR_IDENTIFIERS = (() => {
   const SPAN_START = '(?<![\\w.])';
   const SPAN_END = '(?!\\w|\\.\\w)';
   // An identifier made of digits, whitespace, and "+" alone, with at least one
-  // whitespace ("416 555 1234", "+1 416 555 1234"), is digit groups split by
-  // whitespace: see the header.
+  // whitespace, a line break included ("416 555 1234", "+1 416 555 1234"),
+  // counts only when it fills the cell, as the header states.
   const SPACED_DIGITS_ONLY_RE = /^(?=.*\s)[+\d\s]+$/;
   // A digit run followed by a comma or a dot and a digit is part of a larger
   // number ("012,345", "0123.45", the 12 of "10.0.0.1:12,345"), so no digit
@@ -76,8 +77,13 @@ const DR_IDENTIFIERS = (() => {
   // with an optional lead of "1" or "+1" and an optional space after the
   // bracket ("(416) 555-1234", "(416)555-1234", "(416) 555 1234",
   // "+1 (416) 555-1234"). "100-200" is two groups, not three, so it is not
-  // this shape and keeps rounding as an extracted cell.
-  const PHONE_NUMBER_PATTERN = '\\+?(?:1[-.\\s]?)?\\d{3}[-.\\s]\\d{3}[-.\\s]\\d{4}|(?:\\+?1[-.\\s]?)?\\(\\d{3}\\)\\s?\\d{3}[-.\\s]\\d{4}';
+  // this shape and keeps rounding as an extracted cell. A line break can stand
+  // for a space, with spaces around it, so a phone number written across lines
+  // stays as written.
+  const PHONE_WHITESPACE = `(?:${DR_READER.GROUP_SPACE_CLASS}*\\r?\\n${DR_READER.GROUP_SPACE_CLASS}*|\\s)`;
+  const PHONE_SEPARATOR = `(?:[-.]|${PHONE_WHITESPACE})`;
+  const PHONE_NUMBER_PATTERN = `\\+?(?:1${PHONE_SEPARATOR}?)?\\d{3}${PHONE_SEPARATOR}\\d{3}${PHONE_SEPARATOR}\\d{4}`
+    + `|(?:\\+?1${PHONE_SEPARATOR}?)?\\(\\d{3}\\)${PHONE_WHITESPACE}?\\d{3}${PHONE_SEPARATOR}\\d{4}`;
 
   // --- Digit groups split by whitespace ---
   // A digit run split by whitespace reads as a quantity only in the
@@ -85,11 +91,12 @@ const DR_IDENTIFIERS = (() => {
   // right after the last group ("1 234 567", "12 345.67"). Anything else with
   // whitespace between two digits — a first group over 3 digits, a later group
   // not exactly 3 — is not that shape, so it reads as an identifier instead of
-  // a quantity. It counts only when the cell's digits sit in one text piece:
-  // the rendered text of a cell with "1500" above "1600" in separate pieces
-  // holds whitespace between the pieces, and that text is several numbers, not
-  // digit groups split by whitespace.
-  const GROUPED_DIGITS_RE = fillingRe('\\d+(?:\\s+\\d+)+(?:\\.\\d+)?');
+  // a quantity. A line break never groups digits (GROUP_SPACE_CLASS,
+  // reader.js), so digits on separate lines are several numbers, not this
+  // shape. The shape counts only when the cell's digits sit in one text piece:
+  // a page can divide "1500" and "1600" in two pieces with a space alone, and
+  // that text is several numbers too.
+  const GROUPED_DIGITS_RE = fillingRe(`\\d+(?:${DR_READER.GROUP_SPACE_PATTERN}\\d+)+(?:\\.\\d+)?`);
   const GROUPED_DIGITS_QUANTITY_RE = fillingRe(DR_READER.groupShapePattern(DR_READER.GROUP_SPACE_PATTERN) + '(?:\\.\\d+)?');
 
   // --- IP addresses ---

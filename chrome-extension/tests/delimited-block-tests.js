@@ -101,15 +101,19 @@
   });
 })();
 
-(function delimitedBlock_aSpaceAfterAQuotedField() {
-  const csv = 'A,"4,236,000" ,5\nB,"5,236,111" ,6\n';
-  dbWithBlock([csv], ({ pre, press }) => {
-    press();
-    eq('delimited block: a press rounds a number in a quoted field before a space whole', pre.textContent,
-      'A,"4,236,000" ,5\nB,"5,250,000" ,6\n');
-    press();
-    eq('delimited block: a second press returns the text of a block with a space after a quoted field', pre.textContent, csv);
-  });
+(function delimitedBlock_aPressRoundsAQuotedField() {
+  for (const [name, csv, written] of [
+    ['a space after it', 'A,"4,236,000" ,5\nB,"5,236,111" ,6\n', 'A,"4,236,000" ,5\nB,"5,250,000" ,6\n'],
+    ['a whole number on each of its two lines', 'Item,Units\nA,"12345\n98765"\n', 'Item,Units\nA,"10,000\n100,000"\n'],
+  ]) {
+    dbWithBlock([csv], ({ pre, press }) => {
+      press();
+      eq(`delimited block: a press rounds each number of a quoted field with ${name}`, pre.textContent, written);
+      press();
+      eq(`delimited block: a second press returns the text of a block that holds a quoted field with ${name}`,
+        pre.textContent, csv);
+    });
+  }
 })();
 
 (function delimitedBlock_aPassOnUnchangedTextWritesNothing() {

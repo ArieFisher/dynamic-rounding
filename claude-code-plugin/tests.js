@@ -52,8 +52,8 @@ const rangesOf = (cellText) => listTables(lines('| a | b |', '| --- | --- |', `|
     [[0, 0, 'Item'], [0, 1, 'Revenue'], [1, 0, 'Item 12'], [1, 1, '4,236,000'], [2, 0, 'Item 7'], [2, 1, '8,120']]);
   eq('adapter: each cell\'s start is the position of its text in the whole text',
     startsMatchTexts(text, cells), true);
-  eq('adapter: a markdown table\'s cell carries its text, row, column, start, markup ranges, pieceBreaks, and digitsSpanPieces, and nothing else',
-    Object.keys(cells[0]).sort(), ['columnIndex', 'digitsSpanPieces', 'markupRanges', 'pieceBreaks', 'rowIndex', 'start', 'text']);
+  eq('adapter: a markdown table\'s cell carries its text, row, column, start, markup ranges, and pieceBreaks, and nothing else',
+    Object.keys(cells[0]).sort(), ['columnIndex', 'markupRanges', 'pieceBreaks', 'rowIndex', 'start', 'text']);
 })();
 
 (function adapter_marksLinksImagesAndCodeSpans() {
@@ -89,18 +89,15 @@ const rangesOf = (cellText) => listTables(lines('| a | b |', '| --- | --- |', `|
 
 (function adapter_presentsBrTagsAsLineBreaks() {
   const cellOf = (cellText) => listTables(lines('| a | b |', '| --- | --- |', `| x |${cellText}|`))[0][3];
-  for (const [name, cellText, expectedText, expectedPieces] of [
-    ['<br>', ' 2024<br>2025 ', ' 2024\n   2025 ', true],
-    ['<br/>', ' 2024<br/>2025 ', ' 2024\n    2025 ', true],
-    ['<BR /> in capitals', ' 2024<BR />2025 ', ' 2024\n     2025 ', true],
-    ['a tag with digits on one side only', ' Units<br>2020 ', ' Units\n   2020 ', false],
-    ['a tag inside a code span stays as written', ' `2024<br>2025` ', ' `2024<br>2025` ', false],
-    ['a tag inside a link stays as written', ' [2024<br>2025](x) ', ' [2024<br>2025](x) ', false],
+  for (const [name, cellText, expectedText] of [
+    ['<br>', ' 2024<br>2025 ', ' 2024\n   2025 '],
+    ['<br/>', ' 2024<br/>2025 ', ' 2024\n    2025 '],
+    ['<BR /> in capitals', ' 2024<BR />2025 ', ' 2024\n     2025 '],
+    ['a tag with digits on one side only', ' Units<br>2020 ', ' Units\n   2020 '],
+    ['a tag inside a code span stays as written', ' `2024<br>2025` ', ' `2024<br>2025` '],
+    ['a tag inside a link stays as written', ' [2024<br>2025](x) ', ' [2024<br>2025](x) '],
   ]) {
-    const cell = cellOf(cellText);
-    eq(`adapter: a cell with ${name} presents its text`, cell.text, expectedText);
-    eq(`adapter: a cell with ${name} states whether its digits sit in more than one text piece`,
-      cell.digitsSpanPieces, expectedPieces);
+    eq(`adapter: a cell with ${name} presents its text`, cellOf(cellText).text, expectedText);
   }
 })();
 
@@ -108,6 +105,7 @@ const rangesOf = (cellText) => listTables(lines('| a | b |', '| --- | --- |', `|
   for (const [name, cellText, expected] of [
     ['<br> between years stays as written', '2024<br>2025', '2024<br>2025'],
     ['a date written across the tag stays as written', 'June 21,<br>2020', 'June 21,<br>2020'],
+    ['a phone number on three lines stays as written', '416<br>555<br>1234', '416<br>555<br>1234'],
     ['a number on each side of the tag rounds', '125<br>126', '150<br>150'],
     ['a year under a label line is no bare year', 'Units<br>2020', 'Units<br>2,000'],
     ['a year outside the bare-year span rounds', '2024<br>2100', '2,000<br>2,000'],
@@ -506,6 +504,12 @@ const rangesOf = (cellText) => listTables(lines('| a | b |', '| --- | --- |', `|
     ['a quoted field takes group marks, and each number in one that holds a line break rounds',
       lines('```csv', 'Item,Units', 'A,"4,236,000', '8120"', '```'),
       lines('```csv', 'Item,Units', 'A,"4,000,000', '8,000"', '```')],
+    ['each whole number on its own line of a quoted csv field rounds',
+      lines('```csv', 'Item,Units', 'A,"12345', '98765"', '```'),
+      lines('```csv', 'Item,Units', 'A,"10,000', '100,000"', '```')],
+    ['each whole number on its own line of a quoted tsv field rounds, and the next field keeps its column',
+      lines('```tsv', 'Item\tUnits\tNote', 'A\t"12345', '98765"\tx', '```'),
+      lines('```tsv', 'Item\tUnits\tNote', 'A\t"10000', '100000"\tx', '```')],
     ['a number in a quoted field after a space rounds whole, with the first row on',
       lines('```csv', 'A, "4,236,000"', 'B, "5,236,111"', '```'),
       lines('```csv', 'A, "4,000,000"', 'B, "5,000,000"', '```'), { ...DR_DEFAULTS, simplifyFirstRow: true }],
