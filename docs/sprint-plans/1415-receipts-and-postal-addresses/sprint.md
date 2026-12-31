@@ -40,13 +40,14 @@ Each decision is recommended. Merging this plan approves them all.
 
 ### Postal addresses
 
-- **The rule reads English street words, and a heading.** Three forms count:
+- **The rule reads English street words, postal codes, and a heading.** Four forms count:
   1. A street line: a street number, one to four words, and a street word such as "Street", "Rd", or "Ave", in any case. A unit number after it ("Apt 1205") and the US ZIP code after it belong to the address.
   2. A PO box, or a US state code after a comma with a ZIP code after it (", IL 62704").
-  3. A cell that opens with an address heading, such as "Shipping address" or "Address:". Every value after the heading stays as written, so an address in any language or form stays.
+  3. A street number before a postal code, with no other number but a unit number between them: "1255 Broadway, New York, NY 10001". The postal code is a state code with a ZIP code, or a Canadian or UK postal code in capitals.
+  4. A cell that opens with an address heading, such as "Shipping address" or "Address:". Every value after the heading stays as written, so an address in any language or form stays. The heading and the address share one cell.
 - **The capture holds its words as redacted text.** The digits and the shape of the lines show a street number above a ZIP code. The words are not readable, so nobody can check from the capture that the street line ends in a listed street word. The heading form covers the cell if its first line is an address heading.
-- **Some counts stay as written.** "1250 cars per lane" and "12345 units this way" read as street lines. A comma or a currency sign prevents it: "1,250 people on the road" and "$1250 per court" round. The design document already chooses this side: when a reading is in doubt, the text stays as written.
-- **Some addresses still round.** Without a heading, these do: a street with no street word ("1255 Broadway"), an address in another language ("125 rue de Rivoli, 75001 Paris"), a four-digit postal code ("Sydney NSW 2015"), and a ZIP code alone in a cell ("90210"). By its text alone, a ZIP code cannot be told from a count.
+- **Some counts stay as written.** "1250 cars per lane" and "12345 units this way" read as street lines. In "Sold 1250 units in Springfield, IL 62704", 1250 reads as a street number. A comma or a currency sign prevents it: "1,250 people on the road" and "$1250 per court" round. The design document already chooses this side: when a reading is in doubt, the text stays as written.
+- **Some addresses still round.** Without a heading in the same cell, these do: a street with no street word and no postal code ("1255 Broadway"), an address in another language ("125 rue de Rivoli, 75001 Paris"), a four-digit postal code ("Sydney NSW 2015"), and a ZIP code alone in a cell ("90210"). By its text alone, a ZIP code cannot be told from a count.
 - **The rule reaches every platform that reads text cells:** the extension, the plugin, and Google Sheets. The rule sits in the shared core.
 
 ## Design
@@ -81,18 +82,18 @@ No test, page, or pull request holds a value from a capture. The values in this 
 
 ## Simplicity
 
-Measured on prototypes on `main` at b0aa213, run through the suites and headless Chromium, and then discarded. The first prototype held both rules, with amounts alone in the first-row rule. The second held the first-row rule with percentages.
+Measured on a prototype of both rules on `main` at b0aa213, run through the suites and headless Chromium, and then discarded.
 
 1. **Altitude.** The first-row rule sits where a table's settings start, not in the exclusion, so the switch in the sidebar shows the real state. The postal address sits in the list of identifier shapes, beside the phone number and the postal code.
-2. **Size.** The product sources grow by 38 lines, 42 added and 4 removed, before new comments, tests, and generated files:
-   - `postal-addresses`: 17 lines more, for the list of street words, the list of state codes, and the three forms.
+2. **Size.** The product sources grow by 44 lines, 48 added and 4 removed, before new comments, tests, and generated files:
+   - `postal-addresses`: 23 lines more, for the list of street words, the list of state codes, and the four forms.
    - `first-row-values`: 21 lines more, for one function in the core and its two callers.
 3. **Reuse and duplicates.** The first-row rule reuses the per-cell read, the unit number, and the tests for a currency sign and a percent sign that touch a number. The postal address reuses the identifier list and the path that holds a date inside an address. The currency signs come from the currency list; the extension suite fails when a second file spells them out.
 4. **Removals.** Nothing comes out. The first-row switch and its default stay, because a table with no first-row value still needs both.
 5. **Orphans.** The prototype leaves none. Each task checks again.
 6. **Efficiency and bounds.** Times are from one run on one machine, at the design limit of 1,000 characters in a cell.
-   - A cell of 100 near matches took 0.7 ms, against 0.6 ms on `main`.
-   - Each repeat in a street line has a cap: four words of 31 characters, and 80 characters between the street line and its ZIP code.
+   - A cell of 90 near matches took 0.6 ms, against 0.5 ms on `main`.
+   - Each repeat in a street line has a cap: four words of 31 characters, and 80 characters between a street line or a street number and its postal code.
    - A first version of the patterns failed two timed tests of the extension suite, on texts of 100,000 characters. With the caps, both pass.
    - The first-row rule reads one row once for each registry entry.
 7. **Vocabulary.** The tasks touch "address", "exclusion", "identifier shape", "lens choice", "starting lens", and "table settings". "Postal address", "street line", and "first-row value" need new rows.

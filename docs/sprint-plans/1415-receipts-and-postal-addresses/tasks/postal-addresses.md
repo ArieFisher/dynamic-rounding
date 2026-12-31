@@ -6,7 +6,7 @@ plan_version: 1
 
 ## Goal
 
-A postal address stays as written in every text cell, in the extension, the plugin, and Google Sheets, and every other number in the cell still rounds. A postal address takes one of the three forms `sprint.md` lists under "Postal addresses": a street line, a PO box or a state code with a ZIP code, and the text after an address heading.
+A postal address stays as written in every text cell, in the extension, the plugin, and Google Sheets, and every other number in the cell still rounds. A postal address takes one of the four forms `sprint.md` lists under "Postal addresses": a street line, a PO box or a state code with a ZIP code, a street number before a postal code, and the text after an address heading.
 
 `sprint.md` holds the choices under "Decisions" and the reasoning under "The postal address".
 
@@ -22,6 +22,11 @@ A postal address stays as written in every text cell, in the extension, the plug
   - "1250 Main St, 1375 Oak Ave" and "1250 main st 60614"
   - "PO Box 12345", "P.O. Box 12345", and "PO Box 12345, Reno, NV 89501"
   - "Springfield, IL 62704"
+  - "1255 Broadway, New York, NY 10001", the same address with a line break in place of its first comma, and "1255A Broadway, New York, NY 10001"
+  - "1255 Broadway, Apt 1205, New York, NY 10001" and "1255 Broadway, #1205, New York, NY 10001"
+  - "Ship to 1255 Broadway, New York, NY 10001"
+  - "1255 The Esplanade, Toronto, ON M5V 2T6" and "1255 Piccadilly, London W1J 9LL"
+  - "Sold 1250 units in Springfield, IL 62704", a named cost
   - "Shipping address: 742 maple, 60614 Springfield" and "Address / 742 Rue Cartier / 75001 Paris"
   - "2024 May Street, Reno", which holds no date
 - The same table gives these results at the default offset:
@@ -36,6 +41,10 @@ A postal address stays as written in every text cell, in the extension, the plug
   | IP address: 192.168.0.1 hits 12,345 | IP address: 192.168.0.1 hits 10,000 |
   | Email address / 12,345 sent | Email address / 10,000 sent |
   | Cost per address: 1,234 | Cost per address: 1,000 |
+  | 12,345 sold at 1255 Broadway, New York, NY 10001 | 10,000 sold at 1255 Broadway, New York, NY 10001 |
+  | 1,250 units in Springfield, IL 62704 | 1,500 units in Springfield, IL 62704 |
+  | $1250 in Springfield, IL 62704 | $1,500 in Springfield, IL 62704 |
+  | 1250 packs of A4 5mm paper | 1,500 packs of A4 5mm paper |
   | 1,250 people on the road | 1,500 people on the road |
   | $1250 per court | $1,500 per court |
   | 1250 square feet | 1,500 square feet |
