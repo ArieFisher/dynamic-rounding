@@ -139,3 +139,29 @@ Claude Code runs `opus` at medium effort for tasks; Claude Code runs `opus` at h
 
 - [run line-breaks-between-numbers v1](https://github.com/ArieFisher/dynamic-rounding/actions/runs/52882792679), published: Sprint session in run mode: 49 turns, 10m, on `claude-opus-5-6` at medium effort.
 - [run markdown-as-drawn v1](https://github.com/ArieFisher/dynamic-rounding/actions/runs/52884444712), published: Sprint session in run mode: 102 turns, 28m, on `deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1214` at high effort.
+
+## Sprint skill retro
+
+Read from the sprint dashboard, the run records, each session's output folder, and the commits on `main`. Both tasks merged on their first try, with no retry, conflict session, replan, or halt, so no change would have saved a try or a halt. The first change below would have shortened this sprint. The next two would have saved work inside the sessions, by an amount the records do not show. The last one keeps a practice that worked.
+
+The 41 minutes 51 seconds of agent time split into 38 minutes inside the sessions and just under 4 minutes of workflow steps around them (sums from the run records and session statistics). The sessions reported a cost of $5.71 in total.
+
+1. **Put the agent choice to the person when a sprint plan is one chain.** [#1239](https://github.com/ArieFisher/dynamic-rounding/issues/1239) holds this change, and this sprint adds a case. The plan is one chain of two tasks, and it left the agent of each task to the sprint controller.
+   - **The wait:** opencode ran `markdown-as-drawn` in 28 minutes, for $0.23. Claude Code ran `line-breaks-between-numbers` in 10 minutes, for $5.48. In a chain, each minute of a session delays the end of the sprint.
+   - **Estimate:** The Claude Code sessions in #1239 took 10 to 14 minutes each. At that pace, the sprint would have ended 14 to 18 minutes sooner and cost about $5 to $7 more. The tasks differ, so the figure is rough.
+   - **Not a rejected proposal:** The skills design document rejects a plan built around the longest task, because it predicts how long each task takes. This change rests on the shape of the dependency graph and on the times of finished runs.
+
+2. **Keep a plan's prototype for the sessions that repeat its work.** [#1353](https://github.com/ArieFisher/dynamic-rounding/issues/1353) holds this change, and this is the third sprint in the last four to show the cost. The planner built all four fixes, ran the suites and headless Chromium on them, and discarded the result. Two sessions then wrote the same fixes again in 38 minutes.
+   - **The size:** The prototype of `markdown-as-drawn` added 22 lines to the product sources, before new comments. The merged change added 91 (counted without comments and blank lines). The session never saw the smaller form, because the plan states its size alone.
+   - **A wider rule:** #1353 recommends keeping a prototype only for a mechanical change across several tasks. Neither this sprint's fixes nor those of sprint 1390-wrong-and-half-restored-numbers were mechanical.
+
+3. **Try each exception a plan names in every form its input can take.** The plan names one exception to its line break rule: a phone number written across three lines stays as written. Its prescribed mechanism takes a carriage return with a line feed as one line break, and nothing else.
+   - **A gap the plan missed:** With that mechanism alone, a CSV field that holds "416", "555", and "1234" on three lines starts to round when the first two lines end in a space (checked by running the plugin with the planned pattern). The field stayed as written before the sprint. The task's cases hold no such line, so they all still pass. The independent reviewer found the gap, and the session widened the pattern.
+   - **A change nobody approved:** `416<br>555<br>1234` in a markdown table rounded before the sprint and now stays as written. The result matches the other kinds of cell. The plan does not name it, so it reached the product manager only in [#1408](https://github.com/ArieFisher/dynamic-rounding/pull/1408).
+   - **The rule today:** Since [#1389](https://github.com/ArieFisher/dynamic-rounding/pull/1389), the sprint-plan skill asks for a prototype tried on inputs outside the cases, with one more repetition of each part and one input from each platform. This plan did that, and both gaps passed through. The rule names neither the exceptions nor the spaces around a separator.
+
+4. **Name the edges of an outside specification in a task file.** [#1118](https://github.com/ArieFisher/dynamic-rounding/issues/1118) asks for this rule, and this plan followed it without one. It lists the sections of CommonMark in scope and out of scope, with a case for each form.
+   - **The result:** The commits of [#1410](https://github.com/ArieFisher/dynamic-rounding/pull/1410) show one round of reviewer fixes, on a no-break space after a title. The task in #1118 worked on the same part of the specification with open edges, and ran five rounds and 217 turns. This one took 102 turns.
+   - **The limit:** The two sessions differ in scope, so the records do not show how much of the difference the list explains.
+
+One open issue needs a second look. [#1212](https://github.com/ArieFisher/dynamic-rounding/issues/1212) still describes a fact that [#1408](https://github.com/ArieFisher/dynamic-rounding/pull/1408) removed from the plugin. Only the two empty values that a field of a delimited block states are left.
