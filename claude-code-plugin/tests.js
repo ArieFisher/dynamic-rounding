@@ -22,6 +22,8 @@ function eq(name, actual, expected) {
 
 const lines = (...rows) => rows.join('\n');
 const crlfLines = (...rows) => rows.join('\r\n');
+const FENCE_TABLE = ['| Item | Units |', '| --- | --- |', '| A | 4,236,000 |'];
+const SIMPLIFIED_FENCE_TABLE = ['| Item | Units |', '| --- | --- |', '| A | 4,000,000 |'];
 // The other band rounds finer than the top band, so a value's band shows in
 // its result: 8,120 rounds to 8,100 beside 4,236,000 and to 8,000 alone.
 const TWO_BANDS = { ...DR_DEFAULTS, offsetOther: -1 };
@@ -652,42 +654,44 @@ const rangesOf = (cellText) => listTables(lines('| a | b |', '| --- | --- |', `|
 })();
 
 (function step_readsAFenceAfterListMarkers() {
-  const table = ['| Item | Units |', '| --- | --- |', '| A | 4,236,000 |'];
-  const simplifiedTable = ['| Item | Units |', '| --- | --- |', '| A | 4,000,000 |'];
   for (const [name, block, expectedTable, expectedBlock = block] of [
     ['a js block after "1. " stays as written, and the table after it simplifies',
-      ['1. ```js', '   f(4236000, 1);', '   ```'], simplifiedTable],
+      ['1. ```js', '   f(4236000, 1);', '   ```'], SIMPLIFIED_FENCE_TABLE],
     ['a csv block after "- " and the table after it simplify',
-      ['- ```csv', '  Item,Units', '  "Smith, J",4236000', '  ```'], simplifiedTable,
+      ['- ```csv', '  Item,Units', '  "Smith, J",4236000', '  ```'], SIMPLIFIED_FENCE_TABLE,
       ['- ```csv', '  Item,Units', '  "Smith, J",4000000', '  ```']],
     ['a csv block of tildes after "10) " and the table after it simplify',
-      ['10) ~~~csv', '    Item,Units', '    A,4236000', '    ~~~'], simplifiedTable,
+      ['10) ~~~csv', '    Item,Units', '    A,4236000', '    ~~~'], SIMPLIFIED_FENCE_TABLE,
       ['10) ~~~csv', '    Item,Units', '    A,4000000', '    ~~~']],
     ['a csv block after "- 1. " and the table after it simplify',
-      ['- 1. ```csv', '     Item,Units', '     A,4236000', '     ```'], simplifiedTable,
+      ['- 1. ```csv', '     Item,Units', '     A,4236000', '     ```'], SIMPLIFIED_FENCE_TABLE,
       ['- 1. ```csv', '     Item,Units', '     A,4000000', '     ```']],
     ['a csv block after an indented "+" and four spaces, and the table after it, simplify',
-      ['  +    ```csv', '       Item,Units', '       A,4236000', '       ```'], simplifiedTable,
+      ['  +    ```csv', '       Item,Units', '       A,4236000', '       ```'], SIMPLIFIED_FENCE_TABLE,
       ['  +    ```csv', '       Item,Units', '       A,4000000', '       ```']],
     ['"- " and a fence inside an open fenced code block close nothing, and the table after the block simplifies',
-      ['```text', '- ```', ...table, '```'], simplifiedTable],
+      ['```text', '- ```', ...FENCE_TABLE, '```'], SIMPLIFIED_FENCE_TABLE],
     ['a fence after a list marker and five spaces opens nothing, so its closing fence covers the table after it',
-      ['-     ```csv', '      Item,Units', '      A,4236000', '      ```'], table],
+      ['-     ```csv', '      Item,Units', '      A,4236000', '      ```'], FENCE_TABLE],
     ['a fence after a number of 10 digits opens nothing, so its closing fence covers the table after it',
-      ['1234567890. ```csv', 'Item,Units', 'A,4236000', '```'], table],
+      ['1234567890. ```csv', 'Item,Units', 'A,4236000', '```'], FENCE_TABLE],
+    ['a fence after a dash and two tabs opens nothing, so the table inside simplifies and the table after stays as written',
+      ['-\t\t```text', ...FENCE_TABLE, '```'], FENCE_TABLE,
+      ['-\t\t```text', ...SIMPLIFIED_FENCE_TABLE, '```']],
+    ['a fence after a dash, three spaces, and a tab opens nothing, so the table inside simplifies and the table after stays as written',
+      ['-   \t```text', ...FENCE_TABLE, '```'], FENCE_TABLE,
+      ['-   \t```text', ...SIMPLIFIED_FENCE_TABLE, '```']],
     ['a csv block in a block quote stays as written, and the table after it simplifies',
-      ['> ```csv', '> Item,Units', '> A,4236000', '> ```'], simplifiedTable],
+      ['> ```csv', '> Item,Units', '> A,4236000', '> ```'], SIMPLIFIED_FENCE_TABLE],
     ['a csv block after "- " with no closing fence stays as written, and so does the table after it',
-      ['- ```csv', '  Item,Units', '  A,4236000'], table],
+      ['- ```csv', '  Item,Units', '  A,4236000'], FENCE_TABLE],
   ]) {
     eq(`text table step: ${name}`,
-      simplify(lines(...block, '', ...table)), lines(...expectedBlock, '', ...expectedTable));
+      simplify(lines(...block, '', ...FENCE_TABLE)), lines(...expectedBlock, '', ...expectedTable));
   }
 })();
 
 (function step_readsFencesAfterListMarkersWithTabStops() {
-  const table = ['| Item | Units |', '| --- | --- |', '| A | 4,236,000 |'];
-  const simplifiedTable = ['| Item | Units |', '| --- | --- |', '| A | 4,000,000 |'];
   for (const [name, start, columns] of [
     ['a dash and a tab', '-\t', 4],
     ['a dash, a space, and a tab', '- \t', 4],
@@ -699,9 +703,9 @@ const rangesOf = (cellText) => listTables(lines('| a | b |', '| --- | --- |', `|
     ['two dashes each with a tab', '-\t-\t', 8],
     ['"- -" and a tab', '- -\t', 4],
   ]) {
-    const block = [`${start}\`\`\`text`, ...table, '```'];
-    eq(`text table step: ${name} opens a text block, so the table inside stays as written and the table after it simplifies`,
-      simplify(lines(...block, '', ...table)), lines(...block, '', ...simplifiedTable));
+    const block = [`${start}\`\`\`text`, ...FENCE_TABLE, '```'];
+    eq(`text table step: ${name} opens a fenced code block, so the table inside stays as written and the table after it simplifies`,
+      simplify(lines(...block, '', ...FENCE_TABLE)), lines(...block, '', ...SIMPLIFIED_FENCE_TABLE));
     const indent = ' '.repeat(columns);
     const tsv = lines(
       `${start}\`\`\`tsv`,
@@ -717,19 +721,6 @@ const rangesOf = (cellText) => listTables(lines('| a | b |', '| --- | --- |', `|
         `${indent}\t4000000\t8,000`,
         '```',
       ));
-  }
-})();
-
-(function step_leavesAFenceFiveColumnsAfterAMarkerUnopened() {
-  const table = ['| Item | Units |', '| --- | --- |', '| A | 4,236,000 |'];
-  const simplifiedTable = ['| Item | Units |', '| --- | --- |', '| A | 4,000,000 |'];
-  for (const [name, start] of [
-    ['a dash and two tabs', '-\t\t'],
-    ['a dash, three spaces, and a tab', '-   \t'],
-  ]) {
-    eq(`text table step: ${name} puts the fence five or more columns after the marker, so the table inside simplifies and the table after stays as written`,
-      simplify(lines(`${start}\`\`\`text`, ...table, '```', '', ...table)),
-      lines(`${start}\`\`\`text`, ...simplifiedTable, '```', '', ...table));
   }
 })();
 
