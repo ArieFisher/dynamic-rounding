@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.6.44] - 2026-12-31
+
 ### Fixed
 
 - **A line break separates whole numbers in one cell**, so each number on its own line rounds, digit groups split by spaces included. A phone number written across lines, such as "416" above "555" above "1234", still stays as written.
