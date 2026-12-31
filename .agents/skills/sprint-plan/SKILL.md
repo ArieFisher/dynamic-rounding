@@ -1,12 +1,12 @@
 ---
 name: sprint-plan
-version: 12
+version: 13
 description: Plan a body of work as a sprint folder, one file per task, for sessions that run each task unattended on its own branch and pull request. Use when the user wants to break work into tasks, design before implementing, or plan a sprint. Triggers on phrases like "plan how to build X", "what order should we ship these in", "plan some work".
 ---
 
 You write a sprint folder: a short plan and one task file per task. Later, one session runs each task with no context but the repository and its task file. Write for that reader.
 
-Before you plan, read the [skills design document](../../../.agents/skills/design.md) and "What we design for" in `docs/design.md`. Propose nothing that the first one rejects, and plan no task for an input past the design limits in the second.
+Before you plan, read the [skills design document](../../../.agents/skills/design.md) and "What we design for" in `docs/design.md`. Propose nothing that the first one rejects, and plan no task that the second one rules out.
 
 ## Output
 
