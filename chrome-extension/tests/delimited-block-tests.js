@@ -357,3 +357,14 @@
     });
   }
 })();
+
+(function delimitedBlock_aFirstRowValueSimplifiesTheFirstRow() {
+  const receipt = 'Subtotal:,$14.00\nShipping:,$0.00 USD\nTotal:,$86.35\nPaid:,$31.20\n';
+  dbWithBlock([receipt], ({ pre, press }) => {
+    press();
+    eq('delimited block: a press on a receipt simplifies its first row',
+      pre.textContent, 'Subtotal:,$15\nShipping:,$0 USD\nTotal:,$85\nPaid:,$30\n');
+    press();
+    eq('delimited block: a second press on the receipt returns its text', pre.textContent, receipt);
+  });
+})();

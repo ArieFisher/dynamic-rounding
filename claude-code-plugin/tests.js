@@ -646,6 +646,27 @@ const rangesOf = (cellText) => listTables(lines('| a | b |', '| --- | --- |', `|
   }
 })();
 
+(function step_simplifiesAFirstRowThatHoldsAFirstRowValue() {
+  const receipt = [['Subtotal:', '$14.00'], ['Shipping:', '$0.00 USD'], ['Total:', '$86.35'], ['Paid:', '$31.20']];
+  const receiptWritten = [['Subtotal:', '$15'], ['Shipping:', '$0 USD'], ['Total:', '$85'], ['Paid:', '$30']];
+  const trials = [['Try 1:', '16%', '17%'], ['Try 2:', '12', '13'], ['2026 Results:', '81', '82'], ['Results', '14', '74']];
+  const trialsWritten = [['Try 1:', '15%', '15%'], ['Try 2:', '10', '15'], ['2026 Results:', '80', '80'], ['Results', '15', '75']];
+  const titled = [['Item', 'Revenue ($)'], ['North', '4,236']];
+  const titledWritten = [['Item', 'Revenue ($)'], ['North', '4,000']];
+  const markdown = ([first, ...rest]) => lines(
+    ...[first, first.map(() => '---'), ...rest].map((row) => `| ${row.join(' | ')} |`));
+  const csv = (rows) => lines('```csv', ...rows.map((row) => row.join(',')), '```');
+  for (const [name, text, expected] of [
+    ['a receipt simplifies its first row as a markdown table', markdown(receipt), markdown(receiptWritten)],
+    ['a receipt simplifies its first row as a csv block', csv(receipt), csv(receiptWritten)],
+    ['a table of trials simplifies its first row as a markdown table', markdown(trials), markdown(trialsWritten)],
+    ['a table of trials simplifies its first row as a csv block', csv(trials), csv(trialsWritten)],
+    ['a markdown table with the titles "Item" and "Revenue ($)" keeps its header row', markdown(titled), markdown(titledWritten)],
+  ]) {
+    eq(`text table step: ${name}`, simplify(text), expected);
+  }
+})();
+
 (function step_leavesOtherFencedCodeBlocksAsWritten() {
   const rows = ['Item,Units', 'A,4236000'];
   for (const [name, text] of [

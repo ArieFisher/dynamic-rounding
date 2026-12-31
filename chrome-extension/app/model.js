@@ -117,7 +117,7 @@ const DR_MODEL = (function () {
         // record of a cell the page removes (a virtualized grid, a re-render)
         // is freed with the cell.
         originals,
-        // The table settings. null until the lens choice or the first write;
+        // The table settings. null until the starting settings or the first write;
         // getTableSettings reads null as the shipped defaults.
         settings: null,
         // The max magnitude the magnitude freeze holds. resetTable
@@ -199,10 +199,11 @@ const DR_MODEL = (function () {
     return Object.assign({}, tableRegistry.get(table)?.settings ?? DR_DEFAULTS);
   }
 
-  // The starting lens is where the table settings start, not a write to
-  // them, so the model publishes no settings notice for it.
-  function setTableStartingLens(table, lens) {
-    _ensureEntry(table).settings = Object.assign({}, DR_DEFAULTS, lens);
+  // The starting settings are where the table settings start, not a write to
+  // them, so the model publishes no settings notice for them. A key
+  // startingSettings leaves out takes the shipped default.
+  function setTableStartingSettings(table, startingSettings) {
+    _ensureEntry(table).settings = Object.assign({}, DR_DEFAULTS, startingSettings);
   }
 
   function hasTableSettings(table) {
@@ -251,7 +252,7 @@ const DR_MODEL = (function () {
     deleteTableOriginal,
     setTableSettings,
     getTableSettings,
-    setTableStartingLens,
+    setTableStartingSettings,
     hasTableSettings,
     isTableOn,
     setTableMaxMagnitude,

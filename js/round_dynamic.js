@@ -707,6 +707,16 @@ const DR_NUMBERS_IN_TEXT = (() => {
     return { numStr: rest.slice(0, PURE_TRAIL_RE.exec(rest).index), index };
   }
 
+  /**
+   * The number of a text that is one number from end to end, a pure cell, a
+   * bracketed number, or a unit number, as a match over its digits alone, or
+   * null.
+   */
+  function matchWholeCellNumber(text) {
+    const num = DR_READER.toNumber(text);
+    return num === null ? matchUnitNumber(text) : { ...pureNumberSpan(text), num };
+  }
+
   // A currency sign or currency code, or a percent sign, belongs to the number
   // whose digits it touches: "$12,345", "12,345 USD", "5%". It touches when
   // nothing stands between it and the digits but the marks a number carries:
@@ -819,8 +829,11 @@ const DR_NUMBERS_IN_TEXT = (() => {
     PURE_LEAD_PATTERN,
     PURE_TRAIL_PATTERN,
     pureNumberSpan,
+    matchWholeCellNumber,
     MAGNITUDE_SUFFIX_AFTER_DIGITS,
     RANGE_WORD,
+    touchesCurrencySign,
+    touchesPercentSign,
     touchesSwitchedOffSign,
     takesCurrencyPadding,
 
@@ -1913,11 +1926,8 @@ const DR_LADDER = (() => {
     // leading zero ("0012345678", "(0012345678)") as a number.
     if (DR_IDENTIFIERS.matchIdentifierShape(text, digitsSpanPieces)) return [];
 
-    const num = DR_READER.toNumber(text);
-    if (num !== null) return [{ ...DR_NUMBERS_IN_TEXT.pureNumberSpan(text), num }];
-
-    const unit = DR_NUMBERS_IN_TEXT.matchUnitNumber(text);
-    if (unit) return [unit];
+    const wholeCellNumber = DR_NUMBERS_IN_TEXT.matchWholeCellNumber(text);
+    if (wholeCellNumber) return [wholeCellNumber];
 
     return DR_NUMBERS_IN_TEXT.extractNumbersInText(text);
   }
@@ -2032,8 +2042,9 @@ const DR_LADDER = (() => {
  *   text            the classified text
  *   classification  the ladder's classification (classifyCell)
  *   columnIndex     the cell's grid column
- * A cell from delimited text also carries rowIndex and
- * delimited: { delimiter, isQuoted }, and its text's cells come row by row,
+ * A cell passed to holdsFirstRowValue, or from delimited text, also carries
+ * rowIndex. A cell from delimited text carries
+ * delimited: { delimiter, isQuoted } too, and its text's cells come row by row,
  * each row left to right with no field left out. The step copies every other
  * field through untouched, so a caller can carry its own per-cell data beside
  * them.
@@ -2097,6 +2108,25 @@ const DR_TABLE_STEP = (() => {
     const allNums = classifiedCells.flatMap(({ classification }) => classification.stretches
       .filter((stretch) => stretch.kind === 'number').map((stretch) => stretch.num));
     return DR_ROUNDING.findMaxMagnitude([allNums]);
+  }
+
+  // The whole text is under test, because a header cell can hold a number among
+  // words ("in $1,000s", "Under $50").
+  function isFirstRowValue({ text, classification }) {
+    if (!classification.stretches.some(({ kind }) => kind === 'number')) return false;
+    const match = DR_NUMBERS_IN_TEXT.matchWholeCellNumber(text);
+    return match !== null &&
+      (DR_NUMBERS_IN_TEXT.touchesCurrencySign(text, match) || DR_NUMBERS_IN_TEXT.touchesPercentSign(text, match));
+  }
+
+  /**
+   * Whether the first row holds a first-row value (docs/vocabulary.md). The
+   * caller classifies the first row with the first-row switch on, so a cell with
+   * no stretch is one that another rule holds back, the first-column exclusion
+   * included.
+   */
+  function holdsFirstRowValue(classifiedCells) {
+    return classifiedCells.some((classifiedCell) => classifiedCell.rowIndex === 0 && isFirstRowValue(classifiedCell));
   }
 
   // One stretch's new text: a number rounds against the max magnitude, and a
@@ -2164,6 +2194,7 @@ const DR_TABLE_STEP = (() => {
     isAmbiguousDateClassification,
     resolveAmbiguousDates,
     datasetMaxMagnitude,
+    holdsFirstRowValue,
     tablePatches,
     applyPatches,
 

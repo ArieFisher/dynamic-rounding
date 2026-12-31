@@ -23,9 +23,16 @@ function toClassifiedCell(cell, settings) {
   return { ...cell, classification: { stretches: stretches.filter(isInOnePiece) } };
 }
 
+function classifyTable(cells, settings) {
+  const withFirstRow = { ...settings, simplifyFirstRow: true };
+  const firstRow = cells.filter((cell) => cell.rowIndex === 0).map((cell) => toClassifiedCell(cell, withFirstRow));
+  const tableSettings = DR_TABLE_STEP.holdsFirstRowValue(firstRow) ? withFirstRow : settings;
+  return cells.map((cell) => toClassifiedCell(cell, tableSettings));
+}
+
 export function simplifyTables(text, tables, settings) {
   return DR_TABLE_STEP.applyPatches(text, tables.flatMap((cells) => {
-    const classifiedCells = cells.map((cell) => toClassifiedCell(cell, settings));
+    const classifiedCells = classifyTable(cells, settings);
     return DR_TABLE_STEP.tablePatches(classifiedCells, settings).patchedCells.flatMap(
       ({ classifiedCell, patches }) =>
         // tablePatches positions each patch in the classified text. Moved

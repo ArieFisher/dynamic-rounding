@@ -22,7 +22,7 @@ Run `/simplify-data`, the toggle command. Every markdown table and every fenced 
 
 The plugin reads each cell of a markdown table, and each field of a labeled block, the way the Chrome extension reads a table cell, under the extension's default settings. It has no settings of its own.
 
-- The first row and the first column stay as written.
+- The first column stays as written. The first row does too, unless one of its cells outside the first column is an amount or a percentage from end to end, such as "$14.00", "1,234 USD", or "0.34%". The whole first row then simplifies like the rows below it, a header cell such as "99%" included. The plugin has no switch for the first row, so turn the plugin off to read it as written.
 - A number rounds to the nearest half of its own order of magnitude.
 - A currency amount, a percentage, a bracketed number, and a unit number round their digits and keep their marks.
 - A date simplifies to its year, and a number beside it in the same cell still rounds. A month-day, a month name beside a day number with no year ("Nov 29", "29 Nov"), stays as written, and a number beside it still rounds. A time stays as written.
@@ -47,6 +47,7 @@ The markdown table in the plugin test prompt below holds a currency amount, a br
 - A number that identifies a thing rounds when it has no identifier shape: an issue number, or a line number written after a word. The transcript shows "#718" as "#700" and "line 148" as "line 150". An address keeps every digit, so a port number ("example.com:8080") and a path after a host name ("example.com/users/4217") keep theirs, and so does a line number after a file name ("entry.js:148"), which has the shape of a host name.
 - A path written outside a link and outside a code span rounds its numbers unless it starts with a host name: the transcript shows docs/sprint-12/plan.md as docs/sprint-10/plan.md.
 - Digits that touch an underscore stay as written, and the plugin does not read underscores as emphasis marks, so the number in `_Total 12,345_` stays as written. The number in `*Total 12,345*` rounds.
+- An amount or a percentage inside emphasis marks (`**$14.00**`) or after a backslash (`\$14.00`) is not one from end to end, so it alone does not make the first row simplify. The same text in a row below still rounds.
 - A labeled block with uneven rows stays as written, and so does one with no closing fence. A reply that is still arriving therefore shows a labeled block as written until its closing fence arrives.
 - A labeled block whose opening fence shares its line with a block quote mark ("> ") stays as written.
 - In TSV, a space before an opening quote or after a closing quote makes the quote a plain character, so a tab inside the quotes divides fields, and a number alone in the quotes stays as written.

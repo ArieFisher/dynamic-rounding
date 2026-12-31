@@ -3458,6 +3458,7 @@ function eachRewriteKind(kinds, run) {
   for (const kind of kinds) {
     withRewritePage((page) => {
       const tables = [];
+      const savedActive = DR_MODEL.getActiveTable();
       const build = (rows, opts) => { const t = rwBuildTable(kind, rows, opts); tables.push(t.table); return t; };
       try {
         run(kind, page, build);
@@ -3468,9 +3469,27 @@ function eachRewriteKind(kinds, run) {
           resetTable(table);
           forgetRegisteredTable(table);
         }
+        DR_MODEL.setActiveTable(savedActive);
       }
     });
   }
+}
+
+// Right-click the second cell of the first row below any header, on a table
+// that is off: the settings the redraw read then answers, and the rows' texts.
+function rightClickRead(kind, rows, opts) {
+  let read = null;
+  withRightClickSandbox((ctx) => {
+    // The sandbox's own document, which the sandbox replaces afterwards.
+    global.document.createTreeWalker = (root) => {
+      const nodes = rwTextNodesOf(root);
+      return { nextNode: () => nodes.shift() || null };
+    };
+    const built = rwBuildTable(kind, rows, opts);
+    ctx.contextmenuHandler({ target: built.cell(0, 1) });
+    read = { settings: ctx.ask({ topic: 'request:activeTable' }).settings, texts: built.rowTexts() };
+  });
+  return read;
 }
 
 // Read the list of table kind pairs: each row's key, state, and note. Every
@@ -4305,6 +4324,10 @@ const LC_WORKED_DATASETS = [
 function lcLensOf(table) {
   const settings = DR_MODEL.getTableSettings(table);
   return [settings.offsetTop, settings.offsetOther];
+}
+
+function firstRowSwitchOf(table) {
+  return DR_MODEL.getTableSettings(table).simplifyFirstRow;
 }
 
 // One kind's reading of one table after a single table pillbox press under

@@ -22,8 +22,9 @@
  *   text            the classified text
  *   classification  the ladder's classification (classifyCell)
  *   columnIndex     the cell's grid column
- * A cell from delimited text also carries rowIndex and
- * delimited: { delimiter, isQuoted }, and its text's cells come row by row,
+ * A cell passed to holdsFirstRowValue, or from delimited text, also carries
+ * rowIndex. A cell from delimited text carries
+ * delimited: { delimiter, isQuoted } too, and its text's cells come row by row,
  * each row left to right with no field left out. The step copies every other
  * field through untouched, so a caller can carry its own per-cell data beside
  * them.
@@ -87,6 +88,25 @@ const DR_TABLE_STEP = (() => {
     const allNums = classifiedCells.flatMap(({ classification }) => classification.stretches
       .filter((stretch) => stretch.kind === 'number').map((stretch) => stretch.num));
     return DR_ROUNDING.findMaxMagnitude([allNums]);
+  }
+
+  // The whole text is under test, because a header cell can hold a number among
+  // words ("in $1,000s", "Under $50").
+  function isFirstRowValue({ text, classification }) {
+    if (!classification.stretches.some(({ kind }) => kind === 'number')) return false;
+    const match = DR_NUMBERS_IN_TEXT.matchWholeCellNumber(text);
+    return match !== null &&
+      (DR_NUMBERS_IN_TEXT.touchesCurrencySign(text, match) || DR_NUMBERS_IN_TEXT.touchesPercentSign(text, match));
+  }
+
+  /**
+   * Whether the first row holds a first-row value (docs/vocabulary.md). The
+   * caller classifies the first row with the first-row switch on, so a cell with
+   * no stretch is one that another rule holds back, the first-column exclusion
+   * included.
+   */
+  function holdsFirstRowValue(classifiedCells) {
+    return classifiedCells.some((classifiedCell) => classifiedCell.rowIndex === 0 && isFirstRowValue(classifiedCell));
   }
 
   // One stretch's new text: a number rounds against the max magnitude, and a
@@ -154,6 +174,7 @@ const DR_TABLE_STEP = (() => {
     isAmbiguousDateClassification,
     resolveAmbiguousDates,
     datasetMaxMagnitude,
+    holdsFirstRowValue,
     tablePatches,
     applyPatches,
 

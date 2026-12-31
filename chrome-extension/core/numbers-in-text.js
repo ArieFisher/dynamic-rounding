@@ -284,6 +284,16 @@ const DR_NUMBERS_IN_TEXT = (() => {
     return { numStr: rest.slice(0, PURE_TRAIL_RE.exec(rest).index), index };
   }
 
+  /**
+   * The number of a text that is one number from end to end, a pure cell, a
+   * bracketed number, or a unit number, as a match over its digits alone, or
+   * null.
+   */
+  function matchWholeCellNumber(text) {
+    const num = DR_READER.toNumber(text);
+    return num === null ? matchUnitNumber(text) : { ...pureNumberSpan(text), num };
+  }
+
   // A currency sign or currency code, or a percent sign, belongs to the number
   // whose digits it touches: "$12,345", "12,345 USD", "5%". It touches when
   // nothing stands between it and the digits but the marks a number carries:
@@ -396,8 +406,11 @@ const DR_NUMBERS_IN_TEXT = (() => {
     PURE_LEAD_PATTERN,
     PURE_TRAIL_PATTERN,
     pureNumberSpan,
+    matchWholeCellNumber,
     MAGNITUDE_SUFFIX_AFTER_DIGITS,
     RANGE_WORD,
+    touchesCurrencySign,
+    touchesPercentSign,
     touchesSwitchedOffSign,
     takesCurrencyPadding,
 
