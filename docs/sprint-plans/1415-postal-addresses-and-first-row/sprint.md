@@ -113,3 +113,47 @@ flowchart TD
   t_postal_addresses["postal-addresses"]
   t_postal_addresses --> t_first_row_values
 ```
+
+# Sprint Log
+
+## Sprint dashboard
+
+> [!TIP]
+> **Complete**
+>
+> - 2 of 2 tasks done
+> - 46m elapsed
+> - 2 tries · 44m agent time
+
+```mermaid
+flowchart TD
+  t_first_row_values["first-row-values<br/>merged · #1421"]
+  t_postal_addresses["postal-addresses<br/>merged · #1419"]
+  t_postal_addresses --> t_first_row_values
+  classDef done fill:#dafbe1,stroke:#1a7f37,color:#1f2328
+  class t_first_row_values,t_postal_addresses done
+  classDef progress fill:#fff8c5,stroke:#9a6700,color:#1f2328
+  classDef ready fill:#ffffff,stroke:#0969da,stroke-width:4px,color:#1f2328
+  classDef failed fill:#ffebe9,stroke:#cf222e,color:#1f2328
+```
+
+### Tasks
+
+| Task | Result | Tries | Agent time | Ran on |
+| --- | --- | ---: | ---: | --- |
+| [postal-addresses](https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/1415-postal-addresses-and-first-row/tasks/postal-addresses.md) | merged · #1419 | 1 | 29m | opencode |
+| [first-row-values](https://github.com/ArieFisher/dynamic-rounding/blob/main/docs/sprint-plans/1415-postal-addresses-and-first-row/tasks/first-row-values.md) | merged · #1421 | 1 | 15m | Claude Code |
+| **Total** | 2 done | 2 | 44m |  |
+
+Agent time: the total length of the sessions' workflow runs.
+
+Claude Code runs `opus` at medium effort for tasks; Claude Code runs `opus` at high effort for replans and the retrospective session; opencode runs `deepseek-ai/DeepSeek-V4.1-Flash-1214` at high effort for tasks.
+
+### Manual tests
+
+- [ ] On the plugin test prompt in the plugin's README, run `/simplify-data`: the South row's postal address stays as written, and the amounts beside it round. (#1419)
+
+## Session lines
+
+- [run postal-addresses v1](https://github.com/ArieFisher/dynamic-rounding/actions/runs/53046697134), published: Sprint session in run mode: 176 turns, 27m, on `deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1214` at high effort.
+- [run first-row-values v1](https://github.com/ArieFisher/dynamic-rounding/actions/runs/53050370681), published: Sprint session in run mode: 60 turns, 13m, on `claude-opus-5-6` at medium effort.
