@@ -157,3 +157,31 @@ Claude Code runs `opus` at medium effort for tasks; Claude Code runs `opus` at h
 
 - [run postal-addresses v1](https://github.com/ArieFisher/dynamic-rounding/actions/runs/53046697134), published: Sprint session in run mode: 176 turns, 27m, on `deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1214` at high effort.
 - [run first-row-values v1](https://github.com/ArieFisher/dynamic-rounding/actions/runs/53050370681), published: Sprint session in run mode: 60 turns, 13m, on `claude-opus-5-6` at medium effort.
+
+## Sprint skill retro
+
+Read from the sprint dashboard, the run records, each session's output folder, and the commits on `main`. Both tasks merged on their first try, with no retry, conflict session, replan, or halt, so no change would have saved a try or a halt. The first change below would have shortened this sprint. The next three would have settled choices before the code was written, or saved work inside the sessions, by an amount the records do not show. The last one saves a person's time.
+
+The 44 minutes of agent time split into 41 minutes inside the sessions and 3 minutes of workflow steps around them (sums from the run records and session statistics). The sessions reported a cost of $8.08 in total.
+
+1. **Put the agent choice to the person when a sprint plan is one chain.** [#1239](https://github.com/ArieFisher/dynamic-rounding/issues/1239) holds this change, and this sprint adds a case. The plan is one chain of two tasks, and it left the agent of each task to the sprint controller.
+   - **The wait:** opencode ran `postal-addresses` in 28 minutes, for $0.36. Claude Code ran `first-row-values` in 14 minutes, for $7.73. The second task could not start until the first one merged.
+   - **Estimate:** The Claude Code sessions in #1239 took 10 to 14 minutes each and cost $5.21 to $7.36. At that pace, the sprint would have ended 14 to 18 minutes sooner and cost about $5 to $7 more. The tasks differ, so the figure is rough.
+
+2. **State in the plan each word list a rule reads.** The plan describes a street word as "a street word such as 'Street', 'Rd', or 'Ave'" and gives no list. Its prototype held a list, and the planner discarded the prototype.
+   - **The result:** The session wrote its own list of 47 words. Close, Park, Point, Row, Run, and Walk are among them, and each is an everyday word too.
+   - **The cost nobody approved:** "1250 shares at close", "1250 points per row", and "1250 visitors to the park" rounded before the sprint and now stay as written (checked by running the plugin at b0aa2134 and at 39a7e2d4). The plan accepts this kind of cost and names two examples, on "lane" and "way". Neither the plan nor [#1419](https://github.com/ArieFisher/dynamic-rounding/pull/1419) shows how many everyday words the list holds.
+
+3. **Try each exception a plan names in every form its input can take.** [#1412](https://github.com/ArieFisher/dynamic-rounding/issues/1412) holds this change, and both tasks of this sprint add a case. The planner tried a prototype, and three forms still passed through.
+   - **A space after the currency sign:** The plan states that a currency sign before the street number keeps it a number, and its one case with a street word is "$1250 per court". Without the session's later fix, "$ 1250 per court" stops rounding (checked by running the plugin with that part of the pattern removed). The commits of #1419 place the fix after the cleanup review's changes.
+   - **A currency code in place of the sign:** "USD 1250 per court" and "1250 USD per court" rounded before the sprint and now stay as written (same check). Neither the pull request nor its follow-up issues name them, so this retrospective opens an issue on the rule itself.
+   - **An amount in bold:** In the plugin, `**$14.00**` in the first row does not turn the first-row switch on. The independent reviewer found this form, and it reached the product manager only in [#1420](https://github.com/ArieFisher/dynamic-rounding/issues/1420).
+   - **A wider rule:** #1412 recommends each kind of cell, each platform, and spaces around each separator. The currency code shows one more form to try: each other way to write the same mark.
+
+4. **Keep a plan's prototype for the sessions that repeat its work.** [#1353](https://github.com/ArieFisher/dynamic-rounding/issues/1353) holds this change, and this is the fourth sprint in the last five to show the cost. The planner built both rules, ran the suites and headless Chromium on them, and discarded the result. Two sessions then wrote the same rules again in 41 minutes.
+   - **The size:** The plan measured 23 more lines for `postal-addresses` and 21 for `first-row-values`, before new comments. The merged changes grew the product sources by 57 and 36 lines (counted without comments, blank lines, and generated files). Part of the growth covers forms the plan did not list.
+   - **A wider rule:** #1353 recommends keeping a prototype only for a mechanical change across several tasks. These rules were not mechanical, and neither were the fixes of sprints 1390-wrong-and-half-restored-numbers and 1406-markdown-and-line-breaks.
+
+5. **State which part of the plugin test prompt still needs a person.** `postal-addresses` left a person one manual test: run the prompt, and check that the postal address stays as written and the amounts beside it round. The plugin suite already makes that comparison, because it runs the prompt's tables and compares the result with the README.
+   - **The cause:** The contributor guide asks for a manual test only where no automatic check can run. Its line on the plugin says where a manual test runs, and not what the suite already covers.
+   - **The other session:** `first-row-values` also changed the plugin, and listed no manual test.
