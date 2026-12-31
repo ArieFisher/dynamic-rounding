@@ -444,6 +444,8 @@ const POSTAL_ADDRESS_CASES = [
   ['1250 Main St Springfield IL 62704', '1250 Main St Springfield IL 62704'],
   ['1250 Main St/Apt 1205', '1250 Main St/Apt 1205'],
   ['1250 Main St/60614', '1250 Main St/60614'],
+  ['1250 Main St,/Apt 1205', '1250 Main St,/Apt 1205'],
+  ['1250 Main St,/60614', '1250 Main St,/60614'],
   ['1250 Main St, 1375 Oak Ave', '1250 Main St, 1375 Oak Ave'],
   ['1250 main st 60614', '1250 main st 60614'],
   ['PO Box 12345', 'PO Box 12345'],
