@@ -40,14 +40,15 @@ Each decision is recommended. Merging this plan approves them all.
 
 ### Postal addresses
 
-- **The rule reads English street words, postal codes, and a heading.** Four forms count:
+- **The rule reads English street words, postal codes, and the lines of an address.** Four forms count:
   1. A street line: a street number, one to four words, and a street word such as "Street", "Rd", or "Ave", in any case. A unit number after it ("Apt 1205") and the US ZIP code after it belong to the address.
   2. A PO box, or a US state code after a comma with a ZIP code after it (", IL 62704").
   3. A street number before a postal code, with no other number but a unit number between them: "1255 Broadway, New York, NY 10001". The postal code is a state code with a ZIP code, or a Canadian or UK postal code in capitals.
-  4. A cell that opens with an address heading, such as "Shipping address" or "Address:". Every value after the heading stays as written, so an address in any language or form stays. The heading and the address share one cell.
-- **The capture holds its words as redacted text.** The digits and the shape of the lines show a street number above a ZIP code. The words are not readable, so nobody can check from the capture that the street line ends in a listed street word. The heading form covers the cell if its first line is an address heading.
-- **Some counts stay as written.** "1250 cars per lane" and "12345 units this way" read as street lines. In "Sold 1250 units in Springfield, IL 62704", 1250 reads as a street number. A comma or a currency sign prevents it: "1,250 people on the road" and "$1250 per court" round. The design document already chooses this side: when a reading is in doubt, the text stays as written.
-- **Some addresses still round.** Without a heading in the same cell, these do: a street with no street word and no postal code ("1255 Broadway"), an address in another language ("125 rue de Rivoli, 75001 Paris"), a four-digit postal code ("Sydney NSW 2015"), and a ZIP code alone in a cell ("90210"). By its text alone, a ZIP code cannot be told from a count.
+  4. A street number and two or more words on one line, with a line right below it that opens with a five-digit number and a capitalized word: "742 maple hill" above "60614 Springfield".
+- **No form reads a heading.** The product manager holds every rule that reads a heading for later work. "Shipping address" plays no part, in the same cell or in another one.
+- **The fourth form comes from the capture.** The capture holds its words as redacted text, so it holds no street word to read. The fourth form keeps both numbers of that cell, from the digits and the shape of the lines alone.
+- **Some counts stay as written.** "1250 cars per lane" and "12345 units this way" read as street lines. In "Sold 1250 units in Springfield, IL 62704", 1250 reads as a street number. In "1250 units sold" above "12345 Views", both counts stay. A comma or a currency sign prevents it: "1,250 people on the road" and "$1250 per court" round. The design document already chooses this side: when a reading is in doubt, the text stays as written.
+- **Some addresses still round.** These do: a street with no street word and no postal code ("1255 Broadway"), one word above a ZIP code ("1255 Broadway" above "10001 New York"), an address in another language on one line ("125 rue de Rivoli, 75001 Paris"), a four-digit postal code ("Sydney NSW 2015"), and a ZIP code alone in a cell ("90210"). By its text alone, a ZIP code cannot be told from a count.
 - **The rule reaches every platform that reads text cells:** the extension, the plugin, and Google Sheets. The rule sits in the shared core.
 
 ## Design
@@ -78,7 +79,7 @@ No task file holds an agent, so the sprint controller assigns one to each task.
 
 Each task file points here. The items are those under "Acceptance tests for every task" in `docs/sprint-plans/1305-silent-wrong-numbers/sprint.md`. No issue holds either remark, so the item on closing issues does not apply.
 
-No test, page, or pull request holds a value from a capture. The values in this plan are invented.
+No test, page, or pull request holds a value from a capture, because this repository is public and the inbox is private. Each task holds a synthetic copy of its capture, with the same structure and invented values.
 
 ## Simplicity
 
@@ -100,6 +101,7 @@ Measured on a prototype of both rules on `main` at b0aa213, run through the suit
 8. **Current behavior.** Both defects reproduce on `main` at b0aa213, in headless Chromium and in the plugin:
    - "$14.00" in the first row of a receipt stays as written, and the amounts below it round. "0.34%" in the first row of a quote page's column does the same.
    - "742 maple road" becomes "750 maple road", and "60614 Springfield" becomes "60,000 Springfield". In Google Sheets, the same text gives the same result.
+   - The two captures, rebuilt as tables in headless Chromium, show on `main` the simplified text they were submitted with. With the prototype, the address cell keeps both numbers with both exclusion switches on, and the receipt simplifies its first row.
    - With the prototype, a native table and a grid give the results under "Intent". The Sheets, doc example, and plugin suites pass with no change to a test. The extension suite fails only the eight assertions named under "The first-row value".
    - The test page check reads 28 of the 57 sections of the manual test page. Those 28 give the same results as on `main`. The other 29 list no expected values. Outside the inner tables of section 50, no table on the page opens with a first-row value.
 
