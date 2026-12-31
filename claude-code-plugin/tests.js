@@ -416,7 +416,45 @@ const rangesOf = (cellText) => listTables(lines('| a | b |', '| --- | --- |', `|
     simplify(crlf).split('\r\n')[2], '| x | [12,345][ref] |');
 })();
 
-(function step_readsLinkTargetsWithParenthesesAsMarkdownDrawsThem() {
+(function step_readsDefinitionLinesAfterListMarkersAndBlockQuotes() {
+  for (const [name, definition, expected] of [
+    ['a definition after a dash and a space defines its label',
+      '- [ref]: x', '[12,345][ref]'],
+    ['a definition after a dash and a tab defines its label',
+      '-\t[ref]: x', '[12,345][ref]'],
+    ['a definition after a block quote mark defines its label',
+      '> [ref]: x', '[12,345][ref]'],
+    ['a definition after a block quote mark and a dash defines its label',
+      '> - [ref]: x', '[12,345][ref]'],
+    ['a definition indented four spaces under a list item defines its label',
+      '- item\n    [ref]: x', '[12,345][ref]'],
+    ['a definition indented five spaces under "10. a" defines its label',
+      '10. a\n     [ref]: x', '[12,345][ref]'],
+    ['a definition indented six spaces under a nested item defines its label',
+      '- - item\n      [ref]: x', '[12,345][ref]'],
+    ['a definition indented four spaces outside a list defines its label',
+      '    [ref]: x', '[12,345][ref]'],
+    ['a definition after a dash and a space whose destination holds a space is no definition',
+      '- [ref]: a b', '[10,000][ref]'],
+    ['a line with a dash and no space before the definition defines nothing',
+      '-[ref]: x', '[10,000][ref]'],
+    ['a definition whose angle-bracket destination is unclosed defines nothing',
+      '[ref]: <a', '[10,000][ref]'],
+    ['a definition line inside a fenced code block defines nothing',
+      '```\n- [ref]: x\n```', '[10,000][ref]'],
+  ]) {
+    const text = lines(
+      '| a | b |',
+      '| --- | --- |',
+      '| x | [12,345][ref] |',
+      '| y | 5 |',
+      ...definition.split('\n'),
+    );
+    eq(`text table step: ${name}`, simplify(text).split('\n')[2], `| x | ${expected} |`);
+  }
+})();
+
+(function step_readsLinkTargetsAsMarkdownDrawsThem() {
   for (const [name, cellText, expected] of [
     ['a link target with nested parentheses keeps the link\'s digits',
       '[12,345](a(b(c(d))))', '[12,345](a(b(c(d))))'],
@@ -426,6 +464,48 @@ const rangesOf = (cellText) => listTables(lines('| a | b |', '| --- | --- |', `|
       '[12,345](a(b)c) 67,890', '[12,345](a(b)c) 70,000'],
     ['a link whose target has unbalanced parentheses is no link, so its number rounds',
       '[12,345](a(b)', '[10,000](a(b)'],
+    ['a link target in angle brackets holding a space keeps the link\'s digits',
+      '[12,345](<a b>)', '[12,345](<a b>)'],
+    ['a link target with a double-quoted title holding a space and a number keeps the link\'s digits',
+      '[12,345](a "t 98,765")', '[12,345](a "t 98,765")'],
+    ['a link target with a single-quoted title keeps the link\'s digits',
+      '[12,345](a \'t\')', '[12,345](a \'t\')'],
+    ['a link target with a parenthesized title keeps the link\'s digits',
+      '[12,345](a (t))', '[12,345](a (t))'],
+    ['a link target with an escaped quote in its title keeps the link\'s digits',
+      '[12,345](a "x \\" y")', '[12,345](a "x \\" y")'],
+    ['a link target with spaces around its destination keeps the link\'s digits',
+      '[12,345]( a )', '[12,345]( a )'],
+    ['an empty link target keeps the link\'s digits',
+      '[12,345]()', '[12,345]()'],
+    ['a link target with an escaped closing parenthesis keeps the link\'s digits',
+      '[12,345](a\\)b)', '[12,345](a\\)b)'],
+    ['a link target holding a <br> tag keeps the link\'s digits',
+      '[12,345](a<br>b)', '[12,345](a<br>b)'],
+    ['a link target holding a no-break space keeps the link\'s digits',
+      '[12,345](a\u00a0b)', '[12,345](a\u00a0b)'],
+    ['a link target with an unquoted space is no link, so its number rounds',
+      '[12,345](a b)', '[10,000](a b)'],
+    ['an image whose target holds an unquoted space is no image, so its number rounds',
+      '![12,345](a b)', '![10,000](a b)'],
+    ['a link target whose angle brackets do not close is no link, so its number rounds',
+      '[12,345](<a b)', '[10,000](<a b)'],
+    ['a link target with text after its angle-bracket destination is no link, so its number rounds',
+      '[12,345](<a>b)', '[10,000](<a>b)'],
+    ['a link target with an escaped space is no link, so its number rounds',
+      '[12,345](a\\ b)', '[10,000](a\\ b)'],
+    ['a link target with text after its title is no link, so its number rounds',
+      '[12,345](a "t" x)', '[10,000](a "t" x)'],
+    ['a link target whose title does not close is no link, so its number rounds',
+      '[12,345](a "t)', '[10,000](a "t)'],
+    ['a link target that is a quoted phrase holding a space is no link, so its number rounds',
+      '[12,345]("two words")', '[10,000]("two words")'],
+    ['a link target whose parentheses hold a space is no link, so its number rounds',
+      '[12,345](a(b c))', '[10,000](a(b c))'],
+    ['a code span after a target that holds a space keeps its digits',
+      '[a](b `c) d` 7 `12,345`', '[a](b `c) d` 7 `12,345`'],
+    ['a code span after a title that holds a backtick keeps its digits, and the plain number rounds',
+      '[a](b "c`d") `12,345` 98,765', '[a](b "c`d") `12,345` 100,000'],
   ]) {
     const text = lines('| a | b |', '| --- | --- |', `| x | ${cellText} |`);
     eq(`text table step: ${name}`, simplify(text).split('\n')[2], `| x | ${expected} |`);
@@ -602,6 +682,54 @@ const rangesOf = (cellText) => listTables(lines('| a | b |', '| --- | --- |', `|
   ]) {
     eq(`text table step: ${name}`,
       simplify(lines(...block, '', ...table)), lines(...expectedBlock, '', ...expectedTable));
+  }
+})();
+
+(function step_readsFencesAfterListMarkersWithTabStops() {
+  const table = ['| Item | Units |', '| --- | --- |', '| A | 4,236,000 |'];
+  const simplifiedTable = ['| Item | Units |', '| --- | --- |', '| A | 4,000,000 |'];
+  for (const [name, start, columns] of [
+    ['a dash and a tab', '-\t', 4],
+    ['a dash, a space, and a tab', '- \t', 4],
+    ['a dash, a tab, and a space', '-\t ', 5],
+    ['"1." and a tab', '1.\t', 4],
+    ['"10." and a tab', '10.\t', 4],
+    ['"100." and a tab', '100.\t', 8],
+    ['two spaces, a dash, and a tab', '  -\t', 4],
+    ['two dashes each with a tab', '-\t-\t', 8],
+    ['"- -" and a tab', '- -\t', 4],
+  ]) {
+    const block = [`${start}\`\`\`text`, ...table, '```'];
+    eq(`text table step: ${name} opens a text block, so the table inside stays as written and the table after it simplifies`,
+      simplify(lines(...block, '', ...table)), lines(...block, '', ...simplifiedTable));
+    const indent = ' '.repeat(columns);
+    const tsv = lines(
+      `${start}\`\`\`tsv`,
+      `${indent}A\tUnits\tSold`,
+      `${indent}\t4236000\t8120`,
+      '```',
+    );
+    eq(`text table step: ${name} opens a tsv block whose empty first field keeps its tab and whose numbers simplify`,
+      simplify(tsv),
+      lines(
+        `${start}\`\`\`tsv`,
+        `${indent}A\tUnits\tSold`,
+        `${indent}\t4000000\t8,000`,
+        '```',
+      ));
+  }
+})();
+
+(function step_leavesAFenceFiveColumnsAfterAMarkerUnopened() {
+  const table = ['| Item | Units |', '| --- | --- |', '| A | 4,236,000 |'];
+  const simplifiedTable = ['| Item | Units |', '| --- | --- |', '| A | 4,000,000 |'];
+  for (const [name, start] of [
+    ['a dash and two tabs', '-\t\t'],
+    ['a dash, three spaces, and a tab', '-   \t'],
+  ]) {
+    eq(`text table step: ${name} puts the fence five or more columns after the marker, so the table inside simplifies and the table after stays as written`,
+      simplify(lines(`${start}\`\`\`text`, ...table, '```', '', ...table)),
+      lines(`${start}\`\`\`text`, ...simplifiedTable, '```', '', ...table));
   }
 })();
 

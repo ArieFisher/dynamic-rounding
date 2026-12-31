@@ -28,7 +28,8 @@ The plugin reads each cell of a markdown table, and each field of a labeled bloc
 - A date simplifies to its year, and a number beside it in the same cell still rounds. A month-day, a month name beside a day number with no year ("Nov 29", "29 Nov"), stays as written, and a number beside it still rounds. A time stays as written.
 - An identifier shape, such as a phone number or an address, stays as written. An address is a web address, a host name or an IP address with what follows it up to the next space, or an email address, and a date inside one stays as written too.
 - In a markdown table, a `<br>` tag (`<br>`, `<br/>`, or `<br />`, in any case) is a line break, so two years on separate lines stay as written, and each number on its own line still rounds. A phone number written across lines stays as written, and so does any other value written across the tag. A `<br>` tag inside a link or a code span is no line break.
-- In a markdown table, a number, a date, or a time inside a link or an image, its target included, or inside a code span stays as written, and the cell's other numbers round. A reference link, `[text][label]`, `[text][]`, or `[text]`, counts as a link when the reply block defines its label, as `[label]: target`.
+- In a markdown table, a number, a date, or a time inside a link or an image, its target included, or inside a code span stays as written, and the cell's other numbers round. A target holds a destination in angle brackets or one with no space or control character, an optional title in double quotes, single quotes, or parentheses, and spaces or tabs around each; a target with an unquoted space is plain text. A reference link, `[text][label]`, `[text][]`, or `[text]`, counts as a link when the reply block defines its label, as `[label]: target`, on a line after any indentation, block quote marks, or list markers.
+- A fenced code block can open after a list marker, with spaces or tabs between them. A tab counts to the next multiple of four columns, and five or more columns after the marker make the text indented code, so no fence opens.
 
 ### CSV and TSV code blocks
 
@@ -49,7 +50,7 @@ The markdown table in the plugin test prompt below holds a currency amount, a br
 - A labeled block with uneven rows stays as written, and so does one with no closing fence. A reply that is still arriving therefore shows a labeled block as written until its closing fence arrives.
 - A labeled block whose opening fence shares its line with a block quote mark ("> ") stays as written.
 - In TSV, a space before an opening quote or after a closing quote makes the quote a plain character, so a tab inside the quotes divides fields, and a number alone in the quotes stays as written.
-- The plugin counts a tab width of 8 and one column for each character. On a surface that draws tabs at another width, beside a character drawn two columns wide, or after a quoted field that holds a line break in an indented block, a TSV column can move.
+- For a TSV row, the plugin counts a tab width of 8 and one column for each character. On a surface that draws tabs at another width, beside a character drawn two columns wide, or after a quoted field that holds a line break in an indented block, a TSV column can move.
 - Text copied from a simplified CSV or TSV block holds the simplified numbers and the added spaces.
 
 Turn the plugin off to read such a table as written.

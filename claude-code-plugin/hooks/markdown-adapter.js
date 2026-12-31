@@ -6,18 +6,18 @@
 
 import { DR_DELIMITED } from './library.js';
 
-const FENCE = /^(\s*)(`{3,}|~{3,})/;
-// A fence, also after list markers on its line. Markdown reads five or more
-// spaces after a list marker as the indentation of code, and a number of 10 or
-// more digits as no list marker.
-const OPENING_FENCE = /^(\s*(?:(?:[-+*]|\d{1,9}[.)]) {1,4})*)(`{3,}|~{3,})/;
+const FENCE = /^([ \t]*)(`{3,}|~{3,})/;
+const FENCE_RUN = /(`{3,}|~{3,})/y;
+// A list marker, with a number of 10 or more digits read as no list marker.
+const LIST_MARKER = /(?:[-+*]|\d{1,9}[.)])/y;
 const BACKTICK_RUN = /`+/g;
 // The indentation, in columns, at which markdown reads a line as code.
 const CODE_INDENT = 4;
-// The columns a tab counts for in indentation. Not the tab width, which places
-// the columns of a TSV row.
-const INDENT_TAB_COLUMNS = 4;
-const indentColumns = (character) => (character === '\t' ? INDENT_TAB_COLUMNS : 1);
+// A tab advances to the next multiple of four columns, as markdown counts
+// indentation. Not the tab width, which places the columns of a TSV row.
+const TAB_COLUMNS = 4;
+const advanceColumn = (column, character) =>
+  (character === '\t' ? column + TAB_COLUMNS - (column % TAB_COLUMNS) : column + 1);
 // The first word of a labeled block's label, in lower case, and the delimiter it
 // sets.
 const DELIMITERS = new Map([['csv', ','], ['tsv', '\t']]);
@@ -25,9 +25,98 @@ const DELIMITERS = new Map([['csv', ','], ['tsv', '\t']]);
 // the match time grows with the square of a long run of spaces.
 const SEPARATOR_ROW = /^(?=.*\|)\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?$/;
 
-// A link reference definition line: a label, a colon, a target, and an optional
-// title. It defines its label for the whole reply block and is no table row.
-const DEFINITION_LINE = /^ {0,3}\[((?:[^\\[\]]|\\.)+)\]:[ \t]*(?:<(?:\\[<>]|[^<>])*>|\S+)(?:[ \t]+(?:"(?:\\"|[^"])*"|'(?:\\'|[^'])*'|\((?:\\\)|[^)])*\)))?$/;
+// A link destination in angle brackets: no unescaped `<` or `>` and no line
+// ending inside.
+const ANGLE_DESTINATION = /<(?:\\[\s\S]|[^<>\\\n])*>/y;
+// A link title in double quotes, single quotes, or parentheses. A backslash
+// makes the character after it literal.
+const TITLE = /"(?:\\[\s\S]|[^"\\\n])*"|'(?:\\[\s\S]|[^'\\\n])*'|\((?:\\.|[^()\\\n])*\)/y;
+// The label, colon, and spaces after them that start a link reference
+// definition.
+const DEFINITION_LABEL = /^\[((?:[^\\[\]]|\\.)+)\]:[ \t]*/;
+// The deepest nesting of parentheses a link target may hold. The markdown
+// specification asks for at least three levels and allows a limit; this one
+// stops a cell of thousands of opening parentheses from taking quadratic time.
+const LINK_TARGET_NESTING_LIMIT = 32;
+
+function matchAt(pattern, text, index) {
+  pattern.lastIndex = index;
+  return pattern.exec(text);
+}
+
+const skipSpaces = (text, index) => {
+  let i = index;
+  while (text[i] === ' ' || text[i] === '\t') i++;
+  return i;
+};
+
+const isControlCharacter = (character) => {
+  const code = character.charCodeAt(0);
+  return code < 0x20 || code === 0x7f;
+};
+
+const isAsciiPunctuation = (character) => {
+  if (character === undefined) return false;
+  const code = character.charCodeAt(0);
+  return (code >= 0x21 && code <= 0x2f) || (code >= 0x3a && code <= 0x40)
+    || (code >= 0x5b && code <= 0x60) || (code >= 0x7b && code <= 0x7e);
+};
+
+// The end of a link destination that is not in angle brackets: a sequence with
+// no space or control character, balanced parentheses, and a backslash escape
+// only before ASCII punctuation. A closing parenthesis at the outer level ends
+// the destination.
+function plainDestinationEnd(text, start) {
+  let depth = 0;
+  let i = start;
+  for (; i < text.length; i++) {
+    const character = text[i];
+    if (character === '\\' && isAsciiPunctuation(text[i + 1])) {
+      i++;
+      continue;
+    }
+    if (character === '(') {
+      depth++;
+      if (depth > LINK_TARGET_NESTING_LIMIT) return -1;
+      continue;
+    }
+    if (character === ')') {
+      if (depth === 0) break;
+      depth--;
+      continue;
+    }
+    if (character === ' ' || isControlCharacter(character)) break;
+  }
+  return depth === 0 ? i : -1;
+}
+
+// The end of a link destination in either form: in angle brackets, or one with
+// no space or control character. A no-break space is an ordinary character.
+function destinationEnd(text, start) {
+  if (text[start] === '<') {
+    const match = matchAt(ANGLE_DESTINATION, text, start);
+    return match === null ? -1 : start + match[0].length;
+  }
+  return plainDestinationEnd(text, start);
+}
+
+// A definition line may sit after any indentation, block quote marks, and list
+// markers. It defines its label for the whole reply block and is no table row.
+function stripDefinitionPrefix(line) {
+  let index = 0;
+  for (;;) {
+    index = skipSpaces(line, index);
+    if (line[index] === '>') {
+      index++;
+      continue;
+    }
+    const marker = matchAt(LIST_MARKER, line, index);
+    if (marker === null) return line.slice(index);
+    const afterMarker = skipSpaces(line, index + marker[0].length);
+    if (afterMarker === index + marker[0].length) return line.slice(index);
+    index = afterMarker;
+  }
+}
 
 // A reference link label holds at most 999 characters, as markdown reads it.
 const LABEL_LIMIT = 999;
@@ -38,37 +127,80 @@ const labelKey = (label) => (label.length > LABEL_LIMIT
   ? null
   : label.trim().replace(/\s+/g, ' ').toLowerCase());
 
+// A definition line: a label, a colon, a destination, and an optional title
+// separated from the destination by whitespace. The destination and title use
+// the link target's forms.
 const definitionLabel = (line) => {
-  const match = DEFINITION_LINE.exec(line.trimEnd());
-  return match === null ? null : labelKey(match[1]);
+  const body = stripDefinitionPrefix(line.trimEnd());
+  const start = DEFINITION_LABEL.exec(body);
+  if (start === null) return null;
+  let i = start[0].length;
+  const end = destinationEnd(body, i);
+  if (end === -1 || end === i) return null;
+  i = end;
+  const beforeTitle = i;
+  i = skipSpaces(body, i);
+  if (i < body.length) {
+    if (i === beforeTitle) return null;
+    const title = matchAt(TITLE, body, i);
+    if (title === null) return null;
+    i = skipSpaces(body, i + title[0].length);
+  }
+  return i === body.length ? labelKey(start[1]) : null;
 };
 
 const isSeparatorRow = (entry) => entry !== undefined && SEPARATOR_ROW.test(entry.line.trim());
 const isRow = (entry) => entry !== undefined && entry.line.includes('|')
   && openingFence(entry.line) === null && definitionLabel(entry.line) === null;
 
-function fenceParts(line, pattern) {
-  const match = pattern.exec(line);
+function fenceParts(line) {
+  const match = FENCE.exec(line);
   if (match === null) return null;
   const [whole, indent, fence] = match;
-  const columns = [...indent].reduce((sum, character) => sum + indentColumns(character), 0);
+  let columns = 0;
+  for (const character of indent) columns = advanceColumn(columns, character);
   return { fence, columns, rest: line.slice(whole.length) };
 }
 
 // A backtick fence with another backtick later on its line opens no block. The
 // indentation has no limit here, because a fence inside a list item sits as
 // deep as the item's text. List markers before the fence count as
-// indentation, because markdown draws the block's lines without their width.
+// indentation, because markdown draws the block's lines without their width. A
+// tab runs to the next multiple of four columns, and five or more columns of
+// whitespace after a list marker make the text indented code, so no fence
+// opens.
 function openingFence(line) {
-  const parts = fenceParts(line, OPENING_FENCE);
-  if (parts === null) return null;
-  return parts.fence[0] === '`' && parts.rest.includes('`') ? null : parts;
+  let i = 0;
+  let column = 0;
+  while (line[i] === ' ' || line[i] === '\t') {
+    column = advanceColumn(column, line[i]);
+    i++;
+  }
+  for (;;) {
+    const marker = matchAt(LIST_MARKER, line, i);
+    if (marker === null) break;
+    i += marker[0].length;
+    column += marker[0].length;
+    const afterMarker = i;
+    const afterMarkerColumn = column;
+    while (line[i] === ' ' || line[i] === '\t') {
+      column = advanceColumn(column, line[i]);
+      i++;
+    }
+    if (i === afterMarker || column - afterMarkerColumn > CODE_INDENT) return null;
+  }
+  const fence = matchAt(FENCE_RUN, line, i);
+  if (fence === null) return null;
+  const rest = line.slice(i + fence[0].length);
+  return fence[0][0] === '`' && rest.includes('`')
+    ? null
+    : { fence: fence[0], columns: column, rest };
 }
 
 // A fence line that fails this test is a line of the block, and so is a fence
 // after a list marker.
 function isClosingFence(line, opening) {
-  const parts = fenceParts(line, FENCE);
+  const parts = fenceParts(line);
   return parts !== null && parts.fence[0] === opening.fence[0]
     && parts.fence.length >= opening.fence.length && parts.rest.trim() === ''
     && parts.columns - opening.columns < CODE_INDENT;
@@ -108,31 +240,24 @@ function backtickRunReader(text) {
   };
 }
 
-// The deepest nesting of parentheses a link target may hold. The markdown
-// specification asks for at least three levels and allows a limit; this one
-// stops a cell of thousands of opening parentheses from taking quadratic time.
-const LINK_TARGET_NESTING_LIMIT = 32;
-
 // The position of the parenthesis that closes a link's target, or -1. A target
-// holds balanced parentheses, and an escaped one does not count.
+// holds a destination in angle brackets or one with no space or control
+// character, an optional title in quotes or parentheses, and spaces or tabs
+// around each.
 function linkTargetEnd(text, open) {
-  let depth = 0;
-  for (let i = open + 1; i < text.length; i++) {
-    if (text[i] === '\\') {
-      i++;
-      continue;
-    }
-    if (text[i] === '(') {
-      depth++;
-      if (depth > LINK_TARGET_NESTING_LIMIT) return -1;
-      continue;
-    }
-    if (text[i] === ')') {
-      if (depth === 0) return i;
-      depth--;
-    }
+  let i = skipSpaces(text, open + 1);
+  if (i < text.length && text[i] !== ')') {
+    i = destinationEnd(text, i);
+    if (i === -1) return -1;
   }
-  return -1;
+  const beforeTitle = i;
+  i = skipSpaces(text, i);
+  if (text[i] === ')') return i;
+  if (i === beforeTitle) return -1;
+  const title = matchAt(TITLE, text, i);
+  if (title === null) return -1;
+  i = skipSpaces(text, i + title[0].length);
+  return text[i] === ')' ? i : -1;
 }
 
 // A reference link label holds no unescaped bracket.
@@ -271,7 +396,7 @@ function withoutFenceIndent({ line, start }, columns) {
   let removed = 0;
   let column = 0;
   while (column < columns && (line[removed] === ' ' || line[removed] === '\t')) {
-    column += indentColumns(line[removed]);
+    column = advanceColumn(column, line[removed]);
     removed++;
   }
   return { line: line.slice(removed), start: start + removed };
