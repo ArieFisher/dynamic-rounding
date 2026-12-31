@@ -170,7 +170,7 @@ function targetEnd(text, start, terminator) {
 // The destination and title use the link target's forms.
 const definitionLabel = (line) => {
   if (!line.includes('[')) return null;
-  const body = stripDefinitionPrefix(line.trimEnd());
+  const body = stripDefinitionPrefix(line.replace(/\r$/, '').replace(/[ \t]+$/, ''));
   const start = DEFINITION_LABEL.exec(body);
   if (start === null) return null;
   const end = targetEnd(body, start[0].length, null);

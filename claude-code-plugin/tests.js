@@ -442,6 +442,8 @@ const rangesOf = (cellText) => listTables(lines('| a | b |', '| --- | --- |', `|
       '-[ref]: x', '[10,000][ref]'],
     ['a definition whose angle-bracket destination is unclosed defines nothing',
       '[ref]: <a', '[10,000][ref]'],
+    ['a definition followed by a no-break space defines nothing',
+      '[ref]: x "t"\u00a0', '[10,000][ref]'],
     ['a definition line inside a fenced code block defines nothing',
       '```\n- [ref]: x\n```', '[10,000][ref]'],
   ]) {
