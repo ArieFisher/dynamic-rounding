@@ -27,8 +27,8 @@ Once this sprint ends:
 Each decision is recommended. Merging this plan approves them all. Each one differs from what an issue asks for, or names a cost it does not. They came from trying a prototype on inputs the issues do not list.
 
 - **[#1193](https://github.com/ArieFisher/dynamic-rounding/issues/1193) changes Google Sheets and page tables too.** The issue names CSV and TSV fields. The rule that causes the defect sits in the shared core. In Google Sheets, a cell that holds "12345" above "98765" stays as written today and rounds after this sprint. A page cell that holds both lines in one text piece changes the same way.
-- **[#1193](https://github.com/ArieFisher/dynamic-rounding/issues/1193): a line that is itself an identifier keeps the whole cell.** "44 20 7946 0958" above "44 20 7946 0959" stays as written in a field and in Google Sheets, as today. Reading every line break as a separator, with nothing more, would round both phone numbers.
-- **[#1193](https://github.com/ArieFisher/dynamic-rounding/issues/1193): three lines that together form a phone number stay as written.** "416" above "555" above "1234" in one field stays as today. A phone number that wraps onto a second line would otherwise round.
+- **[#1193](https://github.com/ArieFisher/dynamic-rounding/issues/1193): digit groups on several lines round in a field and in Google Sheets, as they already do in a table cell.** "4165 5512" above "4165 5513" becomes "4,000 5,500" twice. The cost: two phone numbers written with spaces alone, "44 20 7946 0958" above "44 20 7946 0959", start to round there. "4165 5512" alone in a cell stays as written, as today. Rejected: keep the whole cell when one of its lines reads as an identifier. The same text would then give one result in a table cell and another in a field.
+- **[#1193](https://github.com/ArieFisher/dynamic-rounding/issues/1193): three lines that together form a phone number stay as written.** "416" above "555" above "1234" in one field stays as today. A phone number that wraps onto a second line would otherwise round. This shape is the one exception to the rule that a line break separates numbers.
 - **[#1392](https://github.com/ArieFisher/dynamic-rounding/issues/1392): a link whose target holds an unquoted space loses its protection.** In `[12,345](my report.md)`, 12,345 rounds. Markdown draws that text as plain text, so the reader sees no link.
 - **[#1108](https://github.com/ArieFisher/dynamic-rounding/issues/1108): the plugin reads a definition at any indentation, and tracks no list item.** The issue recommends tracking the indentation of each list item, which takes more code. The cost of the simpler rule: when a definition line is indented four spaces outside a list, markdown draws it as code, and the plugin still counts it. A number in a matching link then stays as written. No number is wrong.
 - **[#1108](https://github.com/ArieFisher/dynamic-rounding/issues/1108) covers block quotes too.** The issue states that the plugin already reads a definition inside a block quote. On `main` it does not, and the same change fixes both.
@@ -38,11 +38,11 @@ Each decision is recommended. Merging this plan approves them all. Each one diff
 
 ### Line breaks
 
-The identifier shape for digit groups split by whitespace tests the whole cell, and a line break counts as whitespace there. The fix keeps that test, and adds that at least one line, read alone, is digit groups outside the group shape. A cell with one line gives today's result.
+The identifier shape for digit groups split by whitespace tests the whole cell, and a line break counts as whitespace there. The number reader already has a pattern for whitespace that leaves out a line break, because a line break never groups digits. The fix has the shape use that pattern. A cell with one line gives today's result.
 
-The phone number shape takes one whitespace character between its groups, and a carriage return with a line feed is two. With the per-line test alone, a phone number on three such lines would start to round, so the shape takes that pair as one line break.
+The phone number shape takes one whitespace character between its groups, and a carriage return with a line feed is two. With the first change alone, a phone number on three such lines would start to round, so the shape takes that pair as one line break.
 
-The fact that a cell's digits sit in more than one text piece stays. The extension still needs it for two pieces divided by a space.
+The input adapters also state whether a cell's digits sit in more than one text piece, so that two such pieces never read as one identifier. In the plugin, only a line break divides text pieces, so the fact changes no result after the fix and comes out of the plugin. The extension keeps it, because a page can divide two pieces with a space. The larger part of [#1212](https://github.com/ArieFisher/dynamic-rounding/issues/1212) is that fact. The issue stays open for the empty values a field still states.
 
 ### Markdown
 
@@ -73,15 +73,15 @@ Section 20 of the manual test page passes the test page check on `main`.
 Measured on a prototype of all four fixes on `main` at 7ab1e99, run through the suites and headless Chromium, and then discarded.
 
 1. **Altitude.** Each fix sits in the rule that causes the defect. [#1193](https://github.com/ArieFisher/dynamic-rounding/issues/1193) could instead be fixed in the plugin's markdown adapter and again in the extension. That would leave Google Sheets different and hold the rule twice.
-2. **Size.** The product sources grow by 25 lines, 54 added and 29 removed, before new comments, tests, and generated files:
-   - `line-breaks-between-numbers`: 3 lines more, for the test of each line.
+2. **Size.** The product sources grow by 20 lines, 51 added and 31 removed, before new comments, tests, and generated files:
+   - `line-breaks-between-numbers`: 2 lines fewer, for the fact that comes out of the plugin.
    - `markdown-as-drawn`: 22 lines more. The walk that counts tab stops and the reading of a target in its allowed forms take most of them. A session can find a smaller form.
-3. **Reuse and duplicates.** The per-line test reuses the two patterns the shape already has. The definition line and the link target share their patterns for a target and a title, which `main` writes out in one of them alone.
-4. **Removals.** The opening fence pattern comes out, and so does the separate count of a tab as four columns wherever it stands.
+3. **Reuse and duplicates.** The shape for digit groups reuses the number reader's pattern for whitespace with no line break. The definition line and the link target share their patterns for a target and a title, which `main` writes out in one of them alone.
+4. **Removals.** The plugin no longer states whether a cell's digits sit in more than one text piece. The opening fence pattern comes out, and so does the separate count of a tab as four columns wherever it stands.
 5. **Orphans.** The prototype leaves none. Each task checks again.
 6. **Efficiency and bounds.** Times are from one run on one machine, at the design limit of 1,000 characters in a cell.
    - A cell of 90 links with titles took 1.0 ms, against 0.6 ms on `main`.
-   - A field of 250 lines took 2.1 ms, against 0.6 ms on `main`.
+   - The line break fix adds no pass over a cell's text.
    - The limit of 32 open parentheses in a target stays. The plugin suite's timed cases pass unchanged.
 7. **Vocabulary.** The tasks touch "field", "group shape", "identifier shape", "labeled block", "markup range", and "text piece". None needs a new row. "List marker", "code span", "link destination", "link title", and "block quote" are markdown's own terms.
 8. **Current behavior.** Each defect reproduces on `main` at 7ab1e99:
@@ -89,7 +89,7 @@ Measured on a prototype of all four fixes on `main` at 7ab1e99, run through the 
    - [#1392](https://github.com/ArieFisher/dynamic-rounding/issues/1392): ``` [a](b `c) d` 7 `12,345` ``` rounds the number in its last code span, and `[12,345](a b)` stays as written.
    - [#1108](https://github.com/ArieFisher/dynamic-rounding/issues/1108): `[12,345][ref]` becomes `[10,000][ref]` when `[ref]: x` sits in a list item indented four spaces, right after a list marker, or in a block quote.
    - [#1318](https://github.com/ArieFisher/dynamic-rounding/issues/1318): with a tab between a dash and the opening fence, a table inside the block rounds, and the table after the block stays as written.
-   - With the prototype, all four give the result under "Intent". The Sheets, doc example, plugin, and extension suites pass with no change to a test.
+   - With the prototype, all four give the result under "Intent". The Sheets, doc example, and extension suites pass with no change to a test. Seven assertions of the plugin suite fail, and each one reads the fact that comes out of the plugin.
 
 ## Dependency graph
 
