@@ -15,10 +15,12 @@ const DR_CONTROLLER = (() => {
   let lastRightClickSubject = null;
 
   // docs/design.md ("The lens choice runs once per registry entry, at the
-  // table's first activation") holds when a table's starting settings are
-  // chosen. The subscriber chooses them only for a registered table, so an activation never creates a
-  // registry entry: a right-click registers a data table before it activates
-  // it, and the activate intent after a discard carries no table.
+  // table's first activation", and "A table whose first row holds an amount or a
+  // percentage starts with its first-row switch on") holds when the content
+  // script chooses the starting settings. The subscriber chooses them only for a
+  // registered table, so an activation never creates a registry entry: a
+  // right-click registers a data table before it activates it, and the activate
+  // intent after a discard carries no table.
   //
   // The intent's change holds the kind of active-table notice the model
   // publishes (see setActiveTable in app/model.js).
@@ -412,10 +414,10 @@ const DR_CONTROLLER = (() => {
   // inner table takes the stacked table's settings, with the range expression
   // blank, and each inner table below the first inner table turns the first-row
   // switch on: its first row was a row below the stacked table's first row. A
-  // stacked table that was never active holds no settings, so the first inner
-  // table's first row sets the first-row switch then. A press or an apply that ends the stacked table writes its on/off value to
-  // every inner table too. docs/design.md ("A stacked table is one table") holds
-  // the reason.
+  // stacked table that was never active holds no settings, so a first-row value in
+  // the first inner table turns that inner table's first-row switch on. A press or
+  // an apply that ends the stacked table writes its on/off value to every inner
+  // table too. docs/design.md ("A stacked table is one table") holds the reason.
   //
   // The fresh registration also takes over the record of each cell outside the
   // table. A cell the page has taken out keeps its simplified text, and its
@@ -466,8 +468,8 @@ const DR_CONTROLLER = (() => {
     if (keptSettings && fresh) writeTableSettings(fresh, keptSettings, 'page');
     if (innerTables.length > 0) {
       const firstInner = DR_DETECTION.firstInnerTableOf(table, DETECT_OPTS);
-      const settings = keptSettings || Object.assign(DR_MODEL.getTableSettings(table),
-        { simplifyFirstRow: !!firstInner && readStartingDataset(firstInner).simplifyFirstRow });
+      const settings = keptSettings ||
+        { simplifyFirstRow: !!firstInner && readStartingDataset(firstInner).simplifyFirstRow };
       const belowSettings = Object.assign({}, settings, { simplifyFirstRow: true });
       for (const inner of innerTables) {
         writeTableSettings(inner, inner === firstInner ? settings : belowSettings, 'page');
@@ -706,21 +708,21 @@ const DR_CONTROLLER = (() => {
     return { stretches, maxMag, rounding, lensMetrics: lensMetricsForPass(stretches, maxMag, rounding) };
   }
 
-  // Whether the table starts with its first-row switch on, and the dataset under
-  // that switch value. One pass answers both: it reads the table with the switch
-  // on, and the first row's cells leave the dataset when no first-row value
-  // turns the switch on.
+  // Whether the table starts with its first-row switch on, and the dataset's
+  // number stretches and max magnitude under that switch value. One pass answers both: it reads the
+  // table with the switch on, and the first row's cells leave the dataset when no
+  // first-row value turns the switch on.
   function readStartingDataset(table) {
     const { cells } = simplifyTableCells(table, registryAdapter(table),
       Object.assign({}, DR_DEFAULTS, { simplifyFirstRow: true }), { writes: 'none' });
-    const isInFirstRow = ({ classifiedCell }) => classifiedCell.rowIndex === 0;
-    const classifiedCells = (passCells) => passCells.map(({ classifiedCell }) => classifiedCell);
-    const simplifyFirstRow = DR_TABLE_STEP.holdsFirstRowValue(classifiedCells(cells.filter(isInFirstRow)));
-    const datasetCells = simplifyFirstRow ? cells : cells.filter((cell) => !isInFirstRow(cell));
+    const classifiedCellsOf = (passCells) => passCells.map(({ classifiedCell }) => classifiedCell);
+    const simplifyFirstRow = DR_TABLE_STEP.holdsFirstRowValue(classifiedCellsOf(cells));
+    const datasetCells = simplifyFirstRow ? cells
+      : cells.filter(({ classifiedCell }) => classifiedCell.rowIndex !== 0);
     return {
       simplifyFirstRow,
       stretches: numberStretches(datasetCells),
-      maxMag: DR_TABLE_STEP.datasetMaxMagnitude(classifiedCells(datasetCells)),
+      maxMag: DR_TABLE_STEP.datasetMaxMagnitude(classifiedCellsOf(datasetCells)),
     };
   }
 

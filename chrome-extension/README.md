@@ -49,7 +49,7 @@ A table starts at the lens the lens choice sets, -0.25 or -0.5, not at a fixed l
 
 ## A first row that holds an amount or a percentage
 
-A table whose first row holds an amount or a percentage starts with its first-row switch on, so on a receipt "Subtotal: $14.00" rounds like the rows below it. The cell must be an amount or a percentage from end to end, outside the first column: "$14.00", "1,234 USD", "$4.91tn", and "0.34%" count, and "in $1,000s", "Under $50", "12–18%", a date, and a plain number do not. The first row's dates and counts then simplify too, and its values join the dataset. A column title that is an amount or a percentage rounds as well: "99%" can show as "100%". Turn the first-row switch off in the sidebar to keep that row as written. The content script reads the first row once, when the table first becomes active, so the switch then stays as the user sets it.
+A table whose first row holds an amount or a percentage starts with its first-row switch on, so on a receipt "Subtotal: $14.00" rounds like the rows below it. The cell must be an amount or a percentage from end to end, outside the first column: "$14.00", "1,234 USD", "$4.91tn", and "0.34%" count, and "in $1,000s", "Under $50", "12–18%", a date, and a plain number do not. The first row's dates and counts then simplify too, and its values join the dataset. A header cell in the first row that is an amount or a percentage rounds as well: "99%" can show as "100%". Turn the first-row switch off in the sidebar to keep that row as written. The content script reads the first row once, when the table first becomes active, so the switch then stays as the user sets it.
 
 ## Header cells follow the switches
 

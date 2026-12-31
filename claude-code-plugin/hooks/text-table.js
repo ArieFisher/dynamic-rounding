@@ -23,7 +23,6 @@ function toClassifiedCell(cell, settings) {
   return { ...cell, classification: { stretches: stretches.filter(isInOnePiece) } };
 }
 
-// A table whose first row holds a first-row value simplifies that row too.
 function classifyTable(cells, settings) {
   const withFirstRow = { ...settings, simplifyFirstRow: true };
   const firstRow = cells.filter((cell) => cell.rowIndex === 0).map((cell) => toClassifiedCell(cell, withFirstRow));

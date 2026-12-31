@@ -2743,23 +2743,18 @@ function eachColumnChange(settings, run, rows = COLUMN_CHANGE_ROWS) {
   eachRewriteKind(RW_KINDS, (kind, page, build) => {
     const drawn = build(rows, { header: ['Region', 'Q1', 'Q2'] });
     const other = build(COLUMN_CHANGE_ROWS, { header: ['Region', 'Q1', 'Q2'] });
-    const savedActive = DR_MODEL.getActiveTable();
     const changeColumns = () => {
       drawn.headerWrite(2, 'Q3');
       drawn.redraw(0, 2, '98,765');
       drawn.redraw(1, 2, '87,654');
     };
-    try {
-      withTablePillboxDocumentMock(() => {
-        registerDataTable(drawn.table);
-        registerDataTable(other.table);
-        DR_MODEL.setActiveTable(drawn.table);
-        writeTableSettings(drawn.table, settings, 'page');
-        run({ kind, page, drawn, other, changeColumns });
-      });
-    } finally {
-      DR_MODEL.setActiveTable(savedActive);
-    }
+    withTablePillboxDocumentMock(() => {
+      registerDataTable(drawn.table);
+      registerDataTable(other.table);
+      DR_MODEL.setActiveTable(drawn.table);
+      writeTableSettings(drawn.table, settings, 'page');
+      run({ kind, page, drawn, other, changeColumns });
+    });
   });
 }
 
@@ -3118,22 +3113,12 @@ function lcValueColumn(table) {
 // starting lens, and the table still shows its originals.
 (function lensChoice_aRightClickOnAnOffTableAnswersTheStartingLens() {
   for (const kind of RW_KINDS) {
-    withRightClickSandbox((ctx) => {
-      // The sandbox's own document, which the sandbox replaces afterwards.
-      global.document.createTreeWalker = (root) => {
-        const nodes = rwTextNodesOf(root);
-        return { nextNode: () => nodes.shift() || null };
-      };
-      const built = rwBuildTable(kind, LC_FINE_VALUES.map((value, i) => [String.fromCharCode(65 + i), value]),
-        { header: ['Item', 'Value'] });
-      ctx.contextmenuHandler({ target: built.cell(0, 1) });
-      const answer = ctx.ask({ topic: 'request:activeTable' });
-      eq(`lens choice (${kind}): after a right-click on a table that is off, the redraw read answers -0.25 with the table off`,
-        answer && [answer.settings.offsetTop, answer.settings.offsetOther, answer.settings.enabled],
-        [-0.25, -0.25, false]);
-      eq(`lens choice (${kind}): after a right-click, the table shows its originals`,
-        built.rowTexts().map((row) => row[1]), LC_FINE_VALUES);
-    });
+    const { settings, texts } = rightClickRead(kind,
+      LC_FINE_VALUES.map((value, i) => [String.fromCharCode(65 + i), value]), { header: ['Item', 'Value'] });
+    eq(`lens choice (${kind}): after a right-click on a table that is off, the redraw read answers -0.25 with the table off`,
+      [settings.offsetTop, settings.offsetOther, settings.enabled], [-0.25, -0.25, false]);
+    eq(`lens choice (${kind}): after a right-click, the table shows its originals`,
+      texts.map((row) => row[1]), LC_FINE_VALUES);
   }
 })();
 
@@ -3251,21 +3236,19 @@ function lcValueColumn(table) {
 
 const FR_RECEIPT = [['Subtotal:', '$14.00'], ['Shipping:', '$0.00 USD'], ['Total:', '$86.35'], ['Paid:', '$31.20']];
 const FR_TRIALS = [['Try 1:', '16%', '17%'], ['Try 2:', '12', '13'], ['2026 Results:', '81', '82'], ['Results', '14', '74']];
-const FR_QUOTE = [['Dividend', '0.34%'], ['Quarterly dividend', '$0.29'], ['Ex dividend date', 'Nov 9, 2026'],
+const FR_KEY_FIGURES = [['Dividend', '0.34%'], ['Quarterly dividend', '$0.29'], ['Ex dividend date', 'Nov 9, 2026'],
   ['P/E ratio', '37.85'], ['52-wk high', '$344.57']];
 
 const frActivate = (table) => withTablePillboxDocumentMock(() => {
   DR_BUS.publish('intent:activateTable', { table });
 });
 const frPress = (table) => withTablePillboxDocumentMock(() => DR_BUS.publish('intent:toggleTable', { table }));
-const frSwitchOf = (table) => DR_MODEL.getTableSettings(table).simplifyFirstRow;
 
 function eachFirstRowTable(rows, run) {
   eachRewriteKind(RW_KINDS, (kind, page, build) => {
-    const savedActive = DR_MODEL.getActiveTable();
     const built = build(rows);
     withTablePillboxDocumentMock(() => registerDataTable(built.table));
-    try { run(kind, built, page); } finally { DR_MODEL.setActiveTable(savedActive); }
+    run(kind, built, page);
   });
 }
 
@@ -3275,7 +3258,7 @@ function eachFirstRowTable(rows, run) {
       written: [['Subtotal:', '$15'], ['Shipping:', '$0 USD'], ['Total:', '$85'], ['Paid:', '$30']] },
     { name: 'a table of trials', rows: FR_TRIALS,
       written: [['Try 1:', '15%', '15%'], ['Try 2:', '10', '15'], ['2026 Results:', '80', '80'], ['Results', '15', '75']] },
-    { name: 'a quote page column', rows: FR_QUOTE,
+    { name: 'a label-and-value column', rows: FR_KEY_FIGURES,
       written: [['Dividend', '0.35%'], ['Quarterly dividend', '$0.30'], ['Ex dividend date', '2026'],
         ['P/E ratio', '38'], ['52-wk high', '$350']] },
     { name: 'the titles "in $1,000s" and "Dec 31, 2024"',
@@ -3331,26 +3314,17 @@ function eachFirstRowTable(rows, run) {
     eachFirstRowTable([firstRow, below], (kind, { table }) => {
       frActivate(table);
       eq(`first-row value (${kind}): a first row of ${JSON.stringify(firstRow)} starts the first-row switch ${isOn ? 'on' : 'off'}`,
-        frSwitchOf(table), isOn);
+        firstRowSwitchOf(table), isOn);
     });
   }
 })();
 
 (function firstRowValue_aRightClickOnAnOffTableShowsTheSwitchOn() {
   for (const kind of RW_KINDS) {
-    withRightClickSandbox((ctx) => {
-      // The sandbox's own document, which the sandbox replaces afterwards.
-      global.document.createTreeWalker = (root) => {
-        const nodes = rwTextNodesOf(root);
-        return { nextNode: () => nodes.shift() || null };
-      };
-      const built = rwBuildTable(kind, FR_RECEIPT);
-      ctx.contextmenuHandler({ target: built.cell(0, 1) });
-      const { settings } = ctx.ask({ topic: 'request:activeTable' });
-      eq(`first-row value (${kind}): after a right-click on a table that is off, the redraw read answers the first-row switch on`,
-        [settings.simplifyFirstRow, settings.enabled], [true, false]);
-      eq(`first-row value (${kind}): after a right-click, the table shows its originals`, built.rowTexts(), FR_RECEIPT);
-    });
+    const { settings, texts } = rightClickRead(kind, FR_RECEIPT);
+    eq(`first-row value (${kind}): after a right-click on a table that is off, the redraw read answers the first-row switch on`,
+      [settings.simplifyFirstRow, settings.enabled], [true, false]);
+    eq(`first-row value (${kind}): after a right-click, the table shows its originals`, texts, FR_RECEIPT);
   }
 })();
 
@@ -3378,16 +3352,16 @@ function eachFirstRowTable(rows, run) {
     frPress(table);
     frPress(table);
     eq(`first-row value (${kind}): a press off and on leaves the switch off`,
-      [frSwitchOf(table), text(0, 1), text(2, 1)], [false, '$14.00', '$85']);
+      [firstRowSwitchOf(table), text(0, 1), text(2, 1)], [false, '$14.00', '$85']);
     write(0, 1, '$17.00');
     write(2, 1, '$96.35');
     withTablePillboxDocumentMock(() => page.settle());
     eq(`first-row value (${kind}): a change to the page's values leaves the switch off`,
-      [frSwitchOf(table), text(0, 1), text(2, 1)], [false, '$17.00', '$95']);
+      [firstRowSwitchOf(table), text(0, 1), text(2, 1)], [false, '$17.00', '$95']);
     addRow(['Refund:', '$21.40', '$33.10']);
     withTablePillboxDocumentMock(() => page.settle());
     eq(`first-row value (${kind}): a shape change leaves the switch off`,
-      [DR_MODEL.getTableFingerprint(table).columnCount, frSwitchOf(table), text(0, 1)], [3, false, '$17.00']);
+      [DR_MODEL.getTableFingerprint(table).columnCount, firstRowSwitchOf(table), text(0, 1)], [3, false, '$17.00']);
   });
 })();
 

@@ -22,8 +22,9 @@
  *   text            the classified text
  *   classification  the ladder's classification (classifyCell)
  *   columnIndex     the cell's grid column
- * A cell from delimited text also carries rowIndex and
- * delimited: { delimiter, isQuoted }, and its text's cells come row by row,
+ * A cell passed to holdsFirstRowValue, or from delimited text, also carries
+ * rowIndex. A cell from delimited text carries
+ * delimited: { delimiter, isQuoted } too, and its text's cells come row by row,
  * each row left to right with no field left out. The step copies every other
  * field through untouched, so a caller can carry its own per-cell data beside
  * them.
@@ -89,25 +90,23 @@ const DR_TABLE_STEP = (() => {
     return DR_ROUNDING.findMaxMagnitude([allNums]);
   }
 
-  // True for an amount or a percentage from end to end: "$14.00", "1,234 USD",
-  // "(12.5%)". The text around the number stays under test, because a column
-  // title can hold an amount too ("in $1,000s", "Under $50").
+  // The whole text is under test, because a header cell can hold a number among
+  // words ("in $1,000s", "Under $50").
   function isFirstRowValue({ text, classification }) {
-    const stretch = classification.stretches.find(({ kind }) => kind === 'number');
-    if (!stretch) return false;
-    if (DR_READER.toNumber(text) === null && !DR_NUMBERS_IN_TEXT.matchUnitNumber(text)) return false;
-    const match = { index: stretch.start, numStr: text.slice(stretch.start, stretch.end) };
-    return DR_NUMBERS_IN_TEXT.touchesCurrencySign(text, match) || DR_NUMBERS_IN_TEXT.touchesPercentSign(text, match);
+    if (!classification.stretches.some(({ kind }) => kind === 'number')) return false;
+    const match = DR_NUMBERS_IN_TEXT.matchWholeCellNumber(text);
+    return match !== null &&
+      (DR_NUMBERS_IN_TEXT.touchesCurrencySign(text, match) || DR_NUMBERS_IN_TEXT.touchesPercentSign(text, match));
   }
 
   /**
    * Whether the first row holds a first-row value (docs/vocabulary.md). The
-   * caller classifies the row with the first-row switch on, so a cell with no
-   * stretch is one that another rule holds back, the first-column exclusion
+   * caller classifies the first row with the first-row switch on, so a cell with
+   * no stretch is one that another rule holds back, the first-column exclusion
    * included.
    */
-  function holdsFirstRowValue(firstRowCells) {
-    return firstRowCells.some(isFirstRowValue);
+  function holdsFirstRowValue(classifiedCells) {
+    return classifiedCells.some((classifiedCell) => classifiedCell.rowIndex === 0 && isFirstRowValue(classifiedCell));
   }
 
   // One stretch's new text: a number rounds against the max magnitude, and a

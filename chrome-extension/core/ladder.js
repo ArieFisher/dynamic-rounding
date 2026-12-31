@@ -153,11 +153,8 @@ const DR_LADDER = (() => {
     // leading zero ("0012345678", "(0012345678)") as a number.
     if (DR_IDENTIFIERS.matchIdentifierShape(text, digitsSpanPieces)) return [];
 
-    const num = DR_READER.toNumber(text);
-    if (num !== null) return [{ ...DR_NUMBERS_IN_TEXT.pureNumberSpan(text), num }];
-
-    const unit = DR_NUMBERS_IN_TEXT.matchUnitNumber(text);
-    if (unit) return [unit];
+    const wholeCellNumber = DR_NUMBERS_IN_TEXT.matchWholeCellNumber(text);
+    if (wholeCellNumber) return [wholeCellNumber];
 
     return DR_NUMBERS_IN_TEXT.extractNumbersInText(text);
   }

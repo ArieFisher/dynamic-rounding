@@ -1658,7 +1658,7 @@ const ST_ENDING_CASES = [
         eq(`${label}: every inner table shows the values it showed before the row arrived`,
           innerTables.map((table) => stTexts(table)), seen);
         eq(`${label}: the first-row switch of each inner table is ${switches.map((isOn) => (isOn ? 'on' : 'off')).join(', ')}`,
-          innerTables.map((table) => DR_MODEL.getTableSettings(table).simplifyFirstRow), switches);
+          innerTables.map(firstRowSwitchOf), switches);
         stForget(stack.page);
       }
     }
@@ -1703,7 +1703,7 @@ const ST_ENDING_CASES = [
       eq(`stacked table ending press on (${kinds.name}, ${name}): every registered inner table is on`,
         registered.every((table) => DR_MODEL.isTableOn(table)), true);
       eq(`stacked table ending press on (${kinds.name}, ${name}): with a first-row value in a stack never active before, the first-row switch is on in every inner table`,
-        innerTables.map((table) => DR_MODEL.getTableSettings(table).simplifyFirstRow), [true, true]);
+        innerTables.map(firstRowSwitchOf), [true, true]);
       stForget(stack.page);
     }
   }
