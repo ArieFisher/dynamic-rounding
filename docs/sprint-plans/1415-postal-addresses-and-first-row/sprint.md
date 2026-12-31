@@ -2,11 +2,11 @@
 plan_version: 1
 ---
 
-# Sprint: receipts and postal addresses
+# Sprint: postal addresses and adding judgement to first row simplification
 
 ## Intent
 
-This sprint acts on two sidebar submits of 2026-12-31. Both came from tables of an order receipt.
+This sprint acts on two sidebar submits of 2026-12-31.
 
 Once this sprint ends:
 
