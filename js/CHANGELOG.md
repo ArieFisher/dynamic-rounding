@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.6.45] - 2026-12-31
+
 ### Fixed
 
 - **A postal address stays as written**, and the cell's other numbers round. A street line, a PO box or US state code with a ZIP code, a street number before a postal code, and a street number above a ZIP code line keep their digits.
