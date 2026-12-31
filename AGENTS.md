@@ -15,6 +15,8 @@ Each row is a rule: read the guide's named part before the work, once per sessio
 | Before you | Read |
 | --- | --- |
 | write or review a plan, or determine whether a cleanup needs a decision from me | [Plans](docs/conventions/plans.md) |
+| write a plan, review a change, or report or fix a defect in the product | [What we design for](docs/design.md#what-we-design-for) in the design document |
+| plan a sprint, write or answer a retrospective, or propose a change to a skill or to how sprints run | [Skills design document](.agents/skills/design.md) |
 | write a commit message, a pull request, an issue, or a comment, or reach GitHub with `gh` or `git push` | [GitHub](docs/conventions/github.md) |
 | open a pull request, act on a review finding, or explain an issue or a defect | [Reviews and issues](docs/conventions/reviews-and-issues.md) |
 | change a hook, a plugin, a skill, a workflow, a setup script, or an agent's settings | [Development environment](docs/conventions/development-environment.md) |

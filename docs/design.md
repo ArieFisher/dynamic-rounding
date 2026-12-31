@@ -10,6 +10,21 @@ A reader of a table needs the size of each number more than its last digits. Dyn
 
 In set-aware rounding, the max magnitude comes from the whole dataset, and the numbers in the top band, the largest orders of magnitude, can round at a different offset from the numbers in the other band.
 
+## What we design for
+
+DynamicRounding serves everyday tables on ordinary pages, in sheets, and in model replies. These design limits say how large an input it is built for:
+
+| Input | Design limit | Why |
+| --- | --- | --- |
+| Length of a cell | 1,000 characters | A long paragraph fits. |
+| Size of a table | 10,000 cells | Above this size, the re-apply observer already stops following page changes. |
+| Size of a number | 15 digits before the decimal point | Trillions fit. Past about 15 digits, a computer cannot store every number exactly. |
+
+- **Past a design limit, do no work.** The product may be slow there, or leave a number as written. Open no issue, write no fix, and add no test for such an input. Why: the product manager chose on 2026-12-31 to spend no work on inputs that readers do not meet.
+- **Two harms count at any size:** losing a person's data, and exposing private content.
+- **Inside the design limits, a wrong number with no sign of it is a defect, however rare it looks.** It needs no example from a real page. Why: a reader cannot notice it. Rejected: act only on a case that a real page, file, or model reply shows.
+- **Existing caps and speed tests stay.** The design limits govern new work. Removing a cap or a test is a change of its own.
+
 ## The parts
 
 Four platforms run the product: the Chrome extension, the Claude Code plugin, Google Sheets, and Python. Each platform's code falls into five groups, and the capability map uses the same five groups.
