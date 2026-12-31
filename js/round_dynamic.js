@@ -1549,9 +1549,10 @@ const DR_IDENTIFIERS = (() => {
   // No form reads a heading. A comma or a currency sign before the street
   // number keeps it a number ("1,250 people on the road", "$1250 per court").
   // The nested repeats are capped: a street line takes one to four words of at
-  // most 31 characters, and a street number sits at most 80 characters from its
-  // postal code. A text past a cap does not match the form, so its numbers
-  // round, and a long text scans in time linear in its length.
+  // most 31 characters, a street number sits at most 80 characters from its
+  // postal code, and a currency sign sits at most 24 horizontal spaces before
+  // the street number. A text past a cap does not match the form, so its
+  // numbers round, and a long text scans in time linear in its length.
   const canadianPostalCode = (letters) => `[${letters}]\\d[${letters}]\\s?\\d[${letters}]\\d`;
   const ukPostalCode = (letters) => `[${letters}]{1,2}\\d[${letters}\\d]?\\s?\\d[${letters}]{2}`;
   const STREET_WORDS = [
@@ -1580,7 +1581,7 @@ const DR_IDENTIFIERS = (() => {
   const STREET_NUMBER = '\\d+[A-Za-z]?(?:-\\d+[A-Za-z]?)?';
   const STREET_WORD_PATTERN = `(?:${anyCaseAlternation(STREET_WORDS)})(?![A-Za-z])\\.?`;
   const UNIT_DESIGNATOR_PATTERN = `(?:(?<![A-Za-z])(?:${anyCaseAlternation(UNIT_DESIGNATOR_WORDS)})\\.?${HORIZONTAL_SPACE}\\d+[A-Za-z]?(?![A-Za-z0-9])|#${OPTIONAL_HORIZONTAL_SPACE}\\d+[A-Za-z]?(?![A-Za-z0-9]))`;
-  const UNIT_DESIGNATOR_SEPARATOR = `(?:${OPTIONAL_HORIZONTAL_SPACE},${OPTIONAL_HORIZONTAL_SPACE}|${HORIZONTAL_SPACE})`;
+  const UNIT_DESIGNATOR_SEPARATOR = `(?:${OPTIONAL_HORIZONTAL_SPACE},${OPTIONAL_HORIZONTAL_SPACE}|${OPTIONAL_HORIZONTAL_SPACE}\\r?\\n${OPTIONAL_HORIZONTAL_SPACE}|${HORIZONTAL_SPACE})`;
   const US_ZIP = '\\d{5}(?:-\\d{4})?(?![0-9])';
   const STATE_ZIP = `(?<![A-Za-z])(?:${STATE_CODES.join('|')})(?![A-Za-z])${HORIZONTAL_SPACE}${US_ZIP}`;
   const POSTAL_ADDRESS_FORM_4 = `${STREET_NUMBER}${HORIZONTAL_SPACE}(?:${POSTAL_WORD}${HORIZONTAL_SPACE}){1,3}${POSTAL_WORD}[.,]?${OPTIONAL_HORIZONTAL_SPACE}\\r?\\n${OPTIONAL_HORIZONTAL_SPACE}\\d{5}(?!\\d)${HORIZONTAL_SPACE}[A-Z][A-Za-z'.-]{0,30}(?![A-Za-z])`;
@@ -1592,11 +1593,11 @@ const DR_IDENTIFIERS = (() => {
   const PO_BOX_PREFIX_PATTERN = `${anyCaseWord('P')}\\.?${anyCaseWord('O')}\\.?`;
   const PO_BOX_PATTERN = `(?<![A-Za-z])${PO_BOX_PREFIX_PATTERN}${HORIZONTAL_SPACE}${anyCaseWord(PO_BOX_WORDS[0])}(?![A-Za-z])${HORIZONTAL_SPACE}\\d+(?![0-9])`;
   const POSTAL_ADDRESS_FORM_2_STATE = `(?<=,)\\s*${STATE_ZIP}`;
-  const CURRENCY_SIGN_LOOKBEHIND = '(?<!' + DR_READER.CURRENCY_SIGNS
-    .map(DR_READER.escapeRegexSource).join('|') + ')';
+  const CURRENCY_SIGN_GAP = DR_READER.GROUP_SPACE_CLASS + '{0,24}';
+  const CURRENCY_SIGN_LOOKBEHIND = `(?<!(?:${DR_READER.CURRENCY_SIGN_ALTERNATION})${CURRENCY_SIGN_GAP})`;
   const POSTAL_ADDRESS_START = SPAN_START + '(?<!,)' + CURRENCY_SIGN_LOOKBEHIND;
   const POSTAL_ADDRESS_RE = new RegExp(
-    `(?:${POSTAL_ADDRESS_START}(?:${POSTAL_ADDRESS_FORM_4}|${POSTAL_ADDRESS_FORM_1}|${POSTAL_ADDRESS_FORM_3})${SPAN_END}` +
+    `(?:${POSTAL_ADDRESS_START}(?:${POSTAL_ADDRESS_FORM_4}|${POSTAL_ADDRESS_FORM_3}|${POSTAL_ADDRESS_FORM_1})${SPAN_END}` +
     `|${SPAN_START}(?:${PO_BOX_PATTERN}|${POSTAL_ADDRESS_FORM_2_STATE})${SPAN_END})`, 'g');
 
   // --- ISBN-10 and ISBN-13 ---

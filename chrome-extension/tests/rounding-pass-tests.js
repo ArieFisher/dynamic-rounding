@@ -195,6 +195,67 @@ const SEAT_ROWS = [
   });
 })();
 
+// --- A synthetic copy of the postal address capture: a first row whose one
+// cell spans two columns holds a heading and, in a block below it, five lines
+// divided by <br> tags. With the first-row and first-column switches on, that
+// cell stays as written, and a count in another cell rounds. ---
+(function postalAddressCapture_staysInAFirstRowCellAcrossTwoColumns() {
+  const headingLine = 'Aaaaaaaa aaaaaaa';
+  const blockLines = ['Aaaa Aaaaaa', '742 aaaaa aaaa', '60614 Aaaaaaaaa', 'Aaaaaaaa', 'Aaaaaa Aaaaaa'];
+  const textOf = (node) => (node.nodeType === 3 ? node.nodeValue
+    : node.tagName === 'BR' ? '\n' : (node.childNodes || []).map(textOf).join(''));
+  const makeCaptureCell = (kind, attrs) => {
+    const heading = rwEl('h3', {}, [rwText(headingLine)]);
+    const block = rwEl('div', {}, blockLines.flatMap((line, i) =>
+      (i === 0 ? [rwText(line)] : [rwEl('br', {}, []), rwText(line)])));
+    const cell = rwEl(kind === 'native' ? 'td' : 'div', attrs, [heading, block]);
+    if (kind === 'native') { cell.colSpan = 2; cell.rowSpan = 1; }
+    Object.defineProperty(cell, 'innerText', {
+      get: () => cell.childNodes.map(textOf).join('\n'),
+      configurable: true,
+    });
+    return cell;
+  };
+  const drawTable = (kind) => {
+    const captureCell = kind === 'native'
+      ? makeCaptureCell(kind, { colspan: '2' })
+      : makeCaptureCell(kind, { role: 'cell', 'aria-colspan': '2' });
+    const label = kind === 'native' ? rwEl('td', {}, [rwText('North')]) : rwEl('div', { role: 'cell' }, [rwText('North')]);
+    const count = kind === 'native' ? rwEl('td', {}, [rwText('4,236,000')]) : rwEl('div', { role: 'cell' }, [rwText('4,236,000')]);
+    if (kind === 'native') {
+      return {
+        table: rwEl('table', {}, [rwEl('tbody', {}, [
+          rwEl('tr', {}, [captureCell]),
+          rwEl('tr', {}, [label, count]),
+        ])]),
+        captureCell,
+        countCell: count,
+      };
+    }
+    return {
+      table: rwEl('div', { role: 'grid' }, [
+        rwEl('div', { role: 'row' }, [captureCell]),
+        rwEl('div', { role: 'rowgroup' }, [rwEl('div', { role: 'row' }, [label, count])]),
+      ]),
+      captureCell,
+      countCell: count,
+    };
+  };
+  const expectedCapture = [headingLine].concat(blockLines).join('\n');
+  for (const kind of ['native', 'grid']) {
+    const { table, captureCell, countCell } = drawTable(kind);
+    try {
+      roundTableUnder(table, Object.assign({}, DR_DEFAULTS, { simplifyFirstRow: true, simplifyFirstColumn: true }));
+      eq(`postal address capture (${kind}): the first-row cell across two columns stays as written`,
+        captureCell.innerText, expectedCapture);
+      eq(`postal address capture (${kind}): a count in another cell rounds`,
+        countCell.textContent, '4,000,000');
+    } finally {
+      DR_MODEL.unregisterTable(table);
+    }
+  }
+})();
+
 // --- A percent cell with the percent switch off ---
 (function roundTable_percentCellHeldWithThePercentSwitchOff() {
   withLinkCreateTreeWalker(function() {
