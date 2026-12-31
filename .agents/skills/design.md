@@ -20,6 +20,7 @@ Each row is a choice the product manager made. When the product manager accepts 
 | 2026-12-29 | Join small neighboring tasks of a chain | Accepted | Each task adds a fixed cost. [#1352](https://github.com/ArieFisher/dynamic-rounding/issues/1352) |
 | 2026-12-30 | Give each shared test file to one task | Rejected | It rests on predicting the test files each task will edit. A conflict session resolves an overlap when it happens. [#1382](https://github.com/ArieFisher/dynamic-rounding/issues/1382) |
 | 2026-12-31 | Plan a sprint around its longest task | Rejected | It rests on predicting how long each task takes. [#1401](https://github.com/ArieFisher/dynamic-rounding/issues/1401) |
+| 2026-12-31 | Chain tasks that change the same section of the design document | Rejected | It rests on predicting the sections each task will edit. A conflict session resolves an overlap when it happens. [#1119](https://github.com/ArieFisher/dynamic-rounding/issues/1119) |
 | 2026-12-31 | Always run refactor passes of different files side by side, in place of chaining two expected to edit the same lines | Accepted | The exception rested on predicting the lines each pass will edit. Ten passes side by side took 26 minutes and had two conflicts, which conflict sessions resolved; ten in a chain took 1 hour 28 minutes. [Sprint 1363](../../docs/sprint-plans/1363-refactor-after-sealing/sprint.md) |
 
 ## Approach
