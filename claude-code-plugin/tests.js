@@ -112,6 +112,7 @@ const rangesOf = (cellText) => listTables(lines('| a | b |', '| --- | --- |', `|
     ['a year under a label line is no bare year', 'Units<br>2020', 'Units<br>2,000'],
     ['a year outside the bare-year span rounds', '2024<br>2100', '2,000<br>2,000'],
     ['a currency amount and a date on separate lines both change', '$1,234<br>Jun 2020', '$1,000<br>2020'],
+    ['a postal address across the tag stays as written', '742 maple road<br>60614 Springfield', '742 maple road<br>60614 Springfield'],
     ['a percent sign and a final period stay', '45%.', '45%.'],
     ['a currency code and a final period stay', '1,234 kr.', '1,000 kr.'],
     ['a code span holding the tag stays as written', '`2024<br>2025`', '`2024<br>2025`'],
@@ -123,6 +124,12 @@ const rangesOf = (cellText) => listTables(lines('| a | b |', '| --- | --- |', `|
   const started = Date.now();
   eq('text table step: a cell of 5,000 stacked years stays as written', simplify(many), many);
   eq('text table step: a cell of 5,000 stacked years runs in under one second', Date.now() - started < 1000, true);
+})();
+
+(function textTable_postalAddressStaysAndOtherNumbersRound() {
+  eq('text table step: a markdown table cell with a postal address across <br> stays as written, and the amount beside it rounds',
+    simplify(lines('| Item | Address | Amount |', '| --- | --- | --- |', '| A | 742 maple road<br>60614 Springfield | 4,236,000 |')),
+    lines('| Item | Address | Amount |', '| --- | --- | --- |', '| A | 742 maple road<br>60614 Springfield | 4,000,000 |'));
 })();
 
 (function textTable_numberBesideAnUnderscore() {
@@ -591,6 +598,9 @@ const rangesOf = (cellText) => listTables(lines('| a | b |', '| --- | --- |', `|
     ['each whole number on its own line of a quoted csv field rounds',
       lines('```csv', 'Item,Units', 'A,"12345', '98765"', '```'),
       lines('```csv', 'Item,Units', 'A,"10,000', '100,000"', '```')],
+    ['a quoted csv field holding a postal address across lines stays, and the amount beside it rounds',
+      lines('```csv', 'Item,Address,Amount', 'A,"742 maple road', '60614 Springfield",4236000', '```'),
+      lines('```csv', 'Item,Address,Amount', 'A,"742 maple road', '60614 Springfield",4000000', '```')],
     ['each whole number on its own line of a quoted tsv field rounds, and the next field keeps its column',
       lines('```tsv', 'Item\tUnits\tNote', 'A\t"12345', '98765"\tx', '```'),
       lines('```tsv', 'Item\tUnits\tNote', 'A\t"10000', '100000"\tx', '```')],

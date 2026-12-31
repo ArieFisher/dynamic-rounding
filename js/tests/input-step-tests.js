@@ -130,6 +130,7 @@ module.exports = function runSheetsLadder(h) {
         ['an IP address', '192.168.0.1'],
         ['a postal code', 'M5V 2T6'],
         ['a postal code with a suffix', '90210-1234'],
+        ['a PO box', 'PO Box 12345'],
         ['an email address', 'name@example.com'],
         ['a web address', 'https://example.com/page/123'],
         ['an ISBN', 'ISBN 978-0-306-40615-7'],
@@ -167,6 +168,7 @@ module.exports = function runSheetsLadder(h) {
         ['12345 98765', '12345 98765'],
         ['4165 5512', '4165 5512'],
         ['44 20 7946 0958', '44 20 7946 0958'],
+        ['742 maple road/60614 Springfield', '742 maple road/60614 Springfield'],
     ]) {
         for (const [name, lineBreak] of [['a line feed', '\n'], ['a carriage return and a line feed', '\r\n']]) {
             everyKind(`"${text}", with ${name} for each "/", returns "${expected}"`,

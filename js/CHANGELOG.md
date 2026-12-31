@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed
+
+- **A postal address stays as written**, and the cell's other numbers round. A street line, a PO box or US state code with a ZIP code, a street number before a postal code, and a street number above a ZIP code line keep their digits.
+  Before: `ROUND_DYNAMIC("742 maple road\n60614 Springfield")` → `"750 maple road\n60,000 Springfield"` and `ROUND_DYNAMIC("PO Box 12345")` → `"PO Box 10,000"`
+  After: `ROUND_DYNAMIC("742 maple road\n60614 Springfield")` → `"742 maple road\n60614 Springfield"` and `ROUND_DYNAMIC("PO Box 12345")` → `"PO Box 12345"`
+
 ## [0.6.44] - 2026-12-31
 
 ### Fixed

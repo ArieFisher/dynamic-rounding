@@ -223,7 +223,7 @@ const DR_LADDER = (() => {
     // ("https://example.com/2020-07-21/post"), and a changed date or time breaks
     // the address, so the dates and times inside one are held like those inside
     // a link. Its numbers stay as written through the identifier masked ranges.
-    const addressRanges = DR_IDENTIFIERS.getAddressRanges(textWithoutSuperscripts);
+    const addressRanges = DR_IDENTIFIERS.getAddressAndPostalAddressRanges(textWithoutSuperscripts);
     const read = readDatesAndTimesHoldingRanges(textWithoutSuperscripts, [...markupRanges, ...addressRanges]);
     const dateTimeSpans = valuesRead(read);
     const masked = maskedRanges(text, textWithoutSuperscripts, superscriptRanges, markupRanges, dateTimeSpans);

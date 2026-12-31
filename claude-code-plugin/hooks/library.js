@@ -1333,10 +1333,10 @@ const DR_WRITE_BACK = (() => {
 /**
  * Identifier shapes: text shapes that identify a thing rather than state a
  * quantity — a phone number, an address (a web address, a host name or an IP
- * address with what may follow it, or an email address), a colon-joined run,
- * an ISBN, a postal code, a digit run with a leading zero, a number with a
- * base prefix, or digit groups split by whitespace on one line, outside the
- * group shape.
+ * address with what may follow it, or an email address), a postal address, a
+ * colon-joined run, an ISBN, a postal code, a digit run with a leading zero, a
+ * number with a base prefix, or digit groups split by whitespace on one line,
+ * outside the group shape.
  *
  * The identifier reader, findIdentifiers, searches a cell's text once for
  * every shape and records, for each identifier it finds, whether the
@@ -1347,8 +1347,9 @@ const DR_WRITE_BACK = (() => {
  * cells.
  *
  * The classification ladder (core/ladder.js) reads the result through
- * getAddressRanges, matchIdentifierShape, and getIdentifierMaskedRanges, and
- * sets the order of those calls: see classifyCell there.
+ * getAddressAndPostalAddressRanges, matchIdentifierShape, and
+ * getIdentifierMaskedRanges, and sets the order of those calls: see
+ * classifyCell there.
  *
  * Some identifiers count only when they fill the cell, because inside a
  * sentence the same characters are as likely to be several numbers: digit
@@ -1523,6 +1524,70 @@ const DR_IDENTIFIERS = (() => {
     `${COLON_RUN_START}${IPV6_PATTERN}(?:${PATH_QUERY_OR_FRAGMENT_PATTERN})?`,
   ].join('|');
 
+  // --- Postal addresses ---
+  // A postal address stays as written, and its digits hold their place in a
+  // cell with other numbers. Four forms count:
+  //   1. A street line: a street number, one to four words, and a street word
+  //      ("742 maple road", "1255 Martin Luther King Jr Blvd"), with an
+  //      optional unit number ("Apt 1205", "Suite 1400", "#1205") and US ZIP
+  //      code after it.
+  //   2. A PO box, or a US state code after a comma with a ZIP code after it
+  //      (", IL 62704").
+  //   3. A street number before a postal code, with no other number but a unit
+  //      number between them ("1255 Broadway, New York, NY 10001"). The postal
+  //      code is a state code with a ZIP code, or a Canadian or UK postal code
+  //      in capitals.
+  //   4. A street number and two or more words on one line, with a line right
+  //      below it that opens with a five-digit number and a capitalized word
+  //      ("742 maple hill" above "60614 Springfield").
+  // No form reads a heading. A comma or a currency sign before the street
+  // number keeps it a number ("1,250 people on the road", "$1250 per court").
+  // Each repeat has a cap: four words of 31 characters in a street line, and
+  // 80 characters between a street number and its postal code, so a long text
+  // scans in time linear in its length.
+  const STREET_WORDS = [
+    'Street', 'Road', 'Avenue', 'Boulevard', 'Drive', 'Lane', 'Court', 'Place',
+    'Parkway', 'Circle', 'Terrace', 'Highway', 'Square', 'Trail', 'Crescent',
+    'Close', 'Grove', 'Mews', 'Quay', 'Esplanade', 'Alley', 'Crossing', 'Point',
+    'St', 'Rd', 'Ave', 'Blvd', 'Dr', 'Ln', 'Ct', 'Pl', 'Pkwy', 'Cir', 'Ter',
+    'Hwy', 'Sq', 'Trl', 'Cres', 'Way', 'Loop', 'Row', 'Walk', 'Park', 'Ridge',
+    'Run', 'Xing', 'Pt',
+  ];
+  const STATE_CODES = [
+    'AL', 'AK', 'AZ', 'AR', 'CA', 'CO', 'CT', 'DE', 'FL', 'GA', 'HI', 'ID',
+    'IL', 'IN', 'IA', 'KS', 'KY', 'LA', 'ME', 'MD', 'MA', 'MI', 'MN', 'MS',
+    'MO', 'MT', 'NE', 'NV', 'NH', 'NJ', 'NM', 'NY', 'NC', 'ND', 'OH', 'OK',
+    'OR', 'PA', 'RI', 'SC', 'SD', 'TN', 'TX', 'UT', 'VT', 'VA', 'WA', 'WV',
+    'WI', 'WY', 'DC',
+  ];
+  const UNIT_WORDS = ['Apartment', 'Suite', 'Unit', 'Apt', 'Ste'];
+  const anyCaseWord = (word) => DR_NUMBERS_IN_TEXT.anyCaseSource(DR_READER.escapeRegexSource(word));
+  const anyCaseAlternation = (words) => words.slice().sort((a, b) => b.length - a.length)
+    .map(anyCaseWord).join('|');
+  const HORIZONTAL_SPACE = '[^\\S\\r\\n]+';
+  const POSTAL_WORD = "[A-Za-z0-9][A-Za-z0-9'.-]{0,30}";
+  const STREET_NUMBER = '\\d+[A-Za-z]?(?:-\\d+[A-Za-z]?)?';
+  const STREET_WORD_PATTERN = `(?:${anyCaseAlternation(STREET_WORDS)})(?![A-Za-z])\\.?`;
+  const UNIT_PATTERN = `(?:(?<![A-Za-z])(?:${anyCaseAlternation(UNIT_WORDS)})\\.?${HORIZONTAL_SPACE}\\d+[A-Za-z]?(?![A-Za-z0-9])|#[^\\S\\r\\n]*\\d+[A-Za-z]?(?![A-Za-z0-9]))`;
+  const UNIT_SEPARATOR = `(?:[^\\S\\r\\n]*,[^\\S\\r\\n]*|[^\\S\\r\\n]+)`;
+  const US_ZIP = '\\d{5}(?:-\\d{4})?(?![0-9])';
+  const STATE_ZIP = `(?<![A-Za-z])(?:${STATE_CODES.join('|')})(?![A-Za-z])${HORIZONTAL_SPACE}${US_ZIP}`;
+  const POSTAL_ADDRESS_FORM_4 = `${STREET_NUMBER}${HORIZONTAL_SPACE}(?:${POSTAL_WORD}${HORIZONTAL_SPACE}){1,3}${POSTAL_WORD}[.,]?[^\\S\\r\\n]*\\r?\\n[^\\S\\r\\n]*\\d{5}(?!\\d)${HORIZONTAL_SPACE}[A-Z][A-Za-z'.-]{0,30}(?![A-Za-z])`;
+  const POSTAL_ADDRESS_FORM_1 = `${STREET_NUMBER}${HORIZONTAL_SPACE}(?:${POSTAL_WORD}${HORIZONTAL_SPACE}){1,4}${STREET_WORD_PATTERN}(?:${UNIT_SEPARATOR}${UNIT_PATTERN})?(?:${UNIT_SEPARATOR}${US_ZIP})?`;
+  const NO_DIGIT_CHAR = '(?:(?!\\d)[\\s\\S])';
+  const POSTAL_ADDRESS_BETWEEN = `(?:${NO_DIGIT_CHAR}{0,80}|${NO_DIGIT_CHAR}{0,40}${UNIT_PATTERN}${NO_DIGIT_CHAR}{0,40})`;
+  const POSTAL_CODE_IN_ADDRESS = `(?:${STATE_ZIP}|(?<![A-Za-z0-9])[A-Z]\\d[A-Z]\\s?\\d[A-Z]\\d(?![A-Za-z0-9])|(?<![A-Za-z0-9])[A-Z]{1,2}\\d[A-Z\\d]?\\s?\\d[A-Z]{2}(?![A-Za-z0-9]))`;
+  const POSTAL_ADDRESS_FORM_3 = `${STREET_NUMBER}${POSTAL_ADDRESS_BETWEEN}${POSTAL_CODE_IN_ADDRESS}`;
+  const PO_BOX_PATTERN = `(?<![A-Za-z])${anyCaseWord('P')}\\.?${anyCaseWord('O')}\\.?${HORIZONTAL_SPACE}${anyCaseWord('Box')}(?![A-Za-z])${HORIZONTAL_SPACE}\\d+(?![0-9])`;
+  const POSTAL_ADDRESS_FORM_2_STATE = `(?<=,)\\s*${STATE_ZIP}`;
+  const CURRENCY_SIGN_LOOKBEHIND = '(?<!' + DR_READER.CURRENCY_SIGNS.slice()
+    .sort((a, b) => b.length - a.length)
+    .map(DR_READER.escapeRegexSource).join('|') + ')';
+  const POSTAL_ADDRESS_START = '(?<![\\w.,])' + CURRENCY_SIGN_LOOKBEHIND;
+  const POSTAL_ADDRESS_RE = new RegExp(
+    `(?:${POSTAL_ADDRESS_START}(?:${POSTAL_ADDRESS_FORM_4}|${POSTAL_ADDRESS_FORM_1}|${POSTAL_ADDRESS_FORM_3})${SPAN_END}` +
+    `|${SPAN_START}(?:${PO_BOX_PATTERN}|${POSTAL_ADDRESS_FORM_2_STATE})${SPAN_END})`, 'g');
+
   // --- ISBN-10 and ISBN-13 ---
   // An optional "ISBN" word (with an optional "-10"/"-13" and an optional
   // colon), then the digits with at most one dash or space between any two: 13
@@ -1585,6 +1650,7 @@ const DR_IDENTIFIERS = (() => {
     { name: 'phone-number', span: spanRe(PHONE_NUMBER_PATTERN) },
     { name: 'grouped-digits', fillsOnly: (text, digitsSpanPieces) => !digitsSpanPieces && GROUPED_DIGITS_RE.test(text) },
     { name: 'address', span: spanRe(ADDRESS_PATTERN, 'i') },
+    { name: 'postal-address', span: POSTAL_ADDRESS_RE },
     { name: 'colon-joined-run', span: spanRe(COLON_JOINED_RUN_PATTERN) },
     {
       name: 'isbn',
@@ -1646,11 +1712,12 @@ const DR_IDENTIFIERS = (() => {
     return identifier ? identifier.name : null;
   }
 
-  const ADDRESS_SHAPES = IDENTIFIER_SHAPES.filter((shape) => shape.name === 'address');
+  const ADDRESS_SHAPES = IDENTIFIER_SHAPES.filter((shape) =>
+    shape.name === 'address' || shape.name === 'postal-address');
 
-  // The {start, end} of every address in text, read from that one shape alone:
-  // see classifyCell.
-  function getAddressRanges(text) {
+  // The {start, end} of every address and postal address in text, read from
+  // those two shapes alone: see classifyCell.
+  function getAddressAndPostalAddressRanges(text) {
     return findIdentifiers(text, false, ADDRESS_SHAPES).map(({ start, end }) => ({ start, end }));
   }
 
@@ -1666,8 +1733,11 @@ const DR_IDENTIFIERS = (() => {
     WEB_ADDRESS_STARTS,
     ISBN_PREFIX_PATTERN,
     ISBN_10_DIGITS_PATTERN,
+    STREET_WORDS,
+    UNIT_WORDS,
+    STATE_CODES,
     matchIdentifierShape,
-    getAddressRanges,
+    getAddressAndPostalAddressRanges,
     getIdentifierMaskedRanges,
   };
 })();
@@ -1899,7 +1969,7 @@ const DR_LADDER = (() => {
     // ("https://example.com/2020-07-21/post"), and a changed date or time breaks
     // the address, so the dates and times inside one are held like those inside
     // a link. Its numbers stay as written through the identifier masked ranges.
-    const addressRanges = DR_IDENTIFIERS.getAddressRanges(textWithoutSuperscripts);
+    const addressRanges = DR_IDENTIFIERS.getAddressAndPostalAddressRanges(textWithoutSuperscripts);
     const read = readDatesAndTimesHoldingRanges(textWithoutSuperscripts, [...markupRanges, ...addressRanges]);
     const dateTimeSpans = valuesRead(read);
     const masked = maskedRanges(text, textWithoutSuperscripts, superscriptRanges, markupRanges, dateTimeSpans);

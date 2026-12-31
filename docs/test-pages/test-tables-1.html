@@ -7587,6 +7587,71 @@ GOOG,650,"170.94","12345
     </script>
   </section>
 
+  <section>
+    <h2>58. Postal addresses</h2>
+    <details class="tester-notes">
+      <summary>Tester's notes</summary>
+      <p>A native table and a grid holding the same rows. Each <span class="col">Address</span>
+        cell holds a postal address, one of them across a line break. The
+        <span class="col">Count</span> column holds a plain number in every row.</p>
+      <p class="expect">Expect: a table pillbox at load on both tables. Press each
+        table pillbox on: every <span class="col">Address</span> cell stays as
+        written, on both tables, and the <span class="col">Count</span> column
+        rounds. A failure shows a rounded number inside an address, or a count
+        left as written.</p>
+    </details>
+    <!--
+      742 maple road 60614 Springfield -> 742 maple road 60614 Springfield
+      1250 Main St, Springfield, IL 62704 -> 1250 Main St, Springfield, IL 62704
+      PO Box 12345 -> PO Box 12345
+      1255 Broadway, New York, NY 10001 -> 1255 Broadway, New York, NY 10001
+      12,345 -> 12,500
+      4,236,000 -> 4,250,000
+      98,765 -> 100,000
+      2,450 -> 2,500
+    -->
+    <table>
+      <thead>
+        <tr><th scope="col">Kind</th><th scope="col">Address</th><th scope="col">Count</th></tr>
+      </thead>
+      <tbody>
+        <tr><th scope="row">Street line</th><td>742 maple road<br>60614 Springfield</td><td>12,345</td></tr>
+        <tr><th scope="row">State and ZIP</th><td>1250 Main St, Springfield, IL 62704</td><td>4,236,000</td></tr>
+        <tr><th scope="row">PO box</th><td>PO Box 12345</td><td>98,765</td></tr>
+        <tr><th scope="row">Street and postal code</th><td>1255 Broadway, New York, NY 10001</td><td>2,450</td></tr>
+      </tbody>
+    </table>
+    <div class="aria-grid" role="grid" aria-label="Postal addresses">
+      <div class="g-row" role="row">
+        <span role="columnheader">Kind</span>
+        <span role="columnheader">Address</span>
+        <span role="columnheader">Count</span>
+      </div>
+      <div role="rowgroup">
+        <div class="g-row" role="row">
+          <span role="cell">Street line</span>
+          <span role="cell">742 maple road<br>60614 Springfield</span>
+          <span role="cell">12,345</span>
+        </div>
+        <div class="g-row" role="row">
+          <span role="cell">State and ZIP</span>
+          <span role="cell">1250 Main St, Springfield, IL 62704</span>
+          <span role="cell">4,236,000</span>
+        </div>
+        <div class="g-row" role="row">
+          <span role="cell">PO box</span>
+          <span role="cell">PO Box 12345</span>
+          <span role="cell">98,765</span>
+        </div>
+        <div class="g-row" role="row">
+          <span role="cell">Street and postal code</span>
+          <span role="cell">1255 Broadway, New York, NY 10001</span>
+          <span role="cell">2,450</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
   <footer class="site-footer">DynamicRounding ·
     <a href="https://github.com/ArieFisher/dynamic-rounding">Source on GitHub</a></footer>
 
