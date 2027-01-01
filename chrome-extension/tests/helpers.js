@@ -849,6 +849,9 @@ function fireTouchTap(buttonEl) {
   withCreateTreeWalker(function () { buttonEl.fire('click', { stopPropagation() {} }); });
 }
 
+// The height of every fake div on that page, the lens popover's host included.
+const LENS_POPOVER_TEST_HEIGHT = 56;
+
 /**
  * Run a test on two registered tables, each with a real table pillbox, on a
  * fake page whose timers wait. Table A starts as the active table. The body
@@ -867,7 +870,8 @@ function withLensPopoverPage(body) {
     publish: DR_BUS.publish, active: activeTable };
   const page = makeFakeElement('body');
   const doc = Object.assign(makeFakeElement('document'), {
-    body: page, head: makeFakeElement('head'), createElement: (tag) => makeFakeElement(tag),
+    body: page, head: makeFakeElement('head'),
+    createElement: (tag) => giveBox(makeFakeElement(tag), { height: tag === 'div' ? LENS_POPOVER_TEST_HEIGHT : 0 }),
   });
   const timers = [];
   const published = [];

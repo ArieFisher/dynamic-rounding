@@ -20,7 +20,7 @@ A mouse that stays on a table pillbox for 300 milliseconds opens the lens popove
 
 - **Opening it makes its table active,** so an open sidebar switches to that table. It changes nothing on the page.
 - **A moved thumb saves the lens at once,** and the sidebar's thumbs move with it, as the lens popover's thumbs move with the sidebar's. A table that is off stays off and keeps the new lens for its next press.
-- **It stays open** while the mouse is on it or on its table pillbox, through a press on the table pillbox, and through a drag that leaves it. It closes 300 milliseconds after the mouse leaves, and at once on Escape, on a press elsewhere, and when its table pillbox hides.
+- **It stays open** while the mouse is on it or on its table pillbox, through a press on the table pillbox, and through a drag that leaves it. Until it closes, neither it nor the table pillbox moves sideways when the table's width changes. It closes 300 milliseconds after the mouse leaves, and at once on Escape, on a press elsewhere, and when its table pillbox hides.
 
 ## Where the table pillbox sits
 

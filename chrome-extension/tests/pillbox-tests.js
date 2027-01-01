@@ -1229,20 +1229,78 @@ const topicsOf = (published) => published.map(([topic]) => topic);
   });
 })();
 
+(function lensPopover_enterAfterALongPressThatSlidOff() {
+  withLensPopoverPage(({ a, wait }) => {
+    a.button.fire('pointerdown', { pointerType: 'touch', button: 0 });
+    wait(LENS_POPOVER_LONG_PRESS_MS);
+    a.button.fire('pointerleave', { pointerType: 'touch' });
+    a.button.fire('click', { detail: 0, stopPropagation() {} });
+    eq('lens popover: after a long press that slid off, the first keyboard press toggles',
+      DR_MODEL.isTableOn(a.table), true);
+  });
+})();
+
+(function lensPopover_aTablePillboxHiddenDuringTheWait() {
+  withLensPopoverPage(({ a, b, popover, wait }) => {
+    b.button.fire('pointerenter', MOUSE);
+    b.button.style.display = 'none';
+    wait(LENS_POPOVER_OPEN_DELAY_MS);
+    eq('lens popover: a table pillbox that hides during the open delay opens nothing and activates nothing',
+      [popover(), activeTable === a.table], [null, true]);
+  });
+})();
+
+(function lensPopover_holdsTheTablePillboxWhileTheTableChangesWidth() {
+  withLensPopoverPage(({ a, popover, wait }) => {
+    const setRight = (right) => {
+      a.table.getBoundingClientRect = () => ({ top: 100, right, bottom: 200, left: 100, width: right - 100, height: 100 });
+      positionTablePillbox(a.table);
+      a.button.setBox({ left: parseFloat(a.button.style.left), top: parseFloat(a.button.style.top) });
+    };
+    const spots = () => [a.button.style.left, popover() && popover().style.left];
+    setRight(500);
+    a.button.fire('pointerenter', MOUSE);
+    wait(LENS_POPOVER_OPEN_DELAY_MS);
+    const opened = spots();
+    setRight(430);
+    eq('lens popover: a table that narrows moves neither it nor its table pillbox', spots(), opened);
+    closeLensPopover();
+    eq('lens popover: once it closes, the table pillbox moves to the table\'s new right edge',
+      parseFloat(opened[0]) - parseFloat(a.button.style.left), 70);
+  });
+})();
+
+(function lensPopover_overAnotherTablePillboxIsNoPlacementFault() {
+  withLensPopoverPage(({ a, b, popover, wait, published }) => {
+    a.button.fire('pointerenter', MOUSE);
+    wait(LENS_POPOVER_OPEN_DELAY_MS);
+    const size = { innerWidth: global.window.innerWidth, innerHeight: global.window.innerHeight };
+    Object.assign(global.window, { innerWidth: 1000, innerHeight: 1000 });
+    const coveredFaults = (coveringEl) => {
+      global.document.elementFromPoint = () => coveringEl;
+      tablePillboxViews.get(b.table).lastSpot = null;
+      runPlacementChecks(b.table);
+      return published.filter(([, payload]) => payload.code === 'covered').length;
+    };
+    const faults = [coveredFaults(popover()), coveredFaults(makeFakeElement('div'))];
+    Object.assign(global.window, size);
+    eq('lens popover: over another table pillbox it is no placement fault, and a page element is one', faults, [0, 1]);
+  });
+})();
+
 (function lensPopover_position() {
   // The button's corner and the window's height, and the lens popover's spot:
   // its right edge 35 pixels right of the corner, and its top 30 pixels below
-  // it, or its bottom at the corner when the window has no room below.
+  // it, or its bottom at the corner when the window has no room for its 56 pixels
+  // below.
   for (const [name, corner, height, expected] of [
     ['below the table pillbox', { left: 500, top: 100 }, 800, ['315px', '130px']],
-    ['above it near the bottom of the window', { left: 500, top: 760 }, 800, ['315px', '760px']],
+    ['above it near the bottom of the window', { left: 500, top: 760 }, 800, ['315px', '704px']],
     ['at the window\'s left edge beside a narrow table', { left: 20, top: 100 }, 800, ['0px', '130px']],
   ]) {
     withLensPopoverPage(({ a, popover, wait }) => {
       const savedHeight = global.window.innerHeight;
-      // The fake lens popover has no height, so the last row that fits is the
-      // window's own edge.
-      global.window.innerHeight = height - 20;
+      global.window.innerHeight = height;
       a.button.setBox(corner);
       a.button.fire('pointerenter', MOUSE);
       wait(LENS_POPOVER_OPEN_DELAY_MS);
