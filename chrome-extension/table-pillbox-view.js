@@ -40,8 +40,8 @@ const DR_TABLE_PILLBOX_VIEW = (() => {
   const LENS_POPOVER_FADE_DELAY_MS = 3000;
   const LENS_POPOVER_FADE_MS = 1000;
   const LENS_POPOVER_LONG_PRESS_MS = 500;
-  // Wide enough for the longest lens label, such as "100M+ @ 0.25 OoM (i.e.
-  // nearest 25M)", in the widest system font.
+  // Wide enough for a long lens label, such as "0.001+ @ 0.05 OoM (i.e. nearest
+  // 0.00005)", in the widest system font.
   const LENS_POPOVER_WIDTH_PX = 236;
   // isTablePillboxSpotClipped reads one style per ancestor on every reposition,
   // so this cap bounds that cost per table. Real pages nest a table well under
@@ -475,7 +475,8 @@ const DR_TABLE_PILLBOX_VIEW = (() => {
   // labels show. Its table is on: a table that is off shows its
   // original values, so a moved thumb would change nothing the user sees.
   let lensPopover = null;
-  // The one wait a mouse starts: to open the lens popover, or to close it.
+  // The one wait a mouse starts: to open the lens popover, to fade it, or to
+  // close it.
   let lensPopoverTimer;
 
   // An open lens popover stays only for a mouse that moves onto it.

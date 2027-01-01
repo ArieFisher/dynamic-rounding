@@ -1207,6 +1207,11 @@ const topicsOf = (published) => published.map(([topic]) => topic);
       a.button.fire('pointerleave', MOUSE);
       wait(LENS_POPOVER_CLOSE_DELAY_MS);
     }, false],
+    ['the mouse leaves the table pillbox during the fade', ({ a, wait }) => {
+      wait(LENS_POPOVER_FADE_DELAY_MS);
+      a.button.fire('pointerleave', MOUSE);
+      wait(LENS_POPOVER_CLOSE_DELAY_MS);
+    }, false],
     ['the mouse crosses from the table pillbox into it', ({ a, wait, popover }) => {
       a.button.fire('pointerleave', MOUSE);
       popover().fire('pointerenter', MOUSE);
@@ -1229,7 +1234,6 @@ const topicsOf = (published) => published.map(([topic]) => topic);
     ['a sidebar apply that turns its table off', ({ a }) => askContentScript({ topic: 'request:applySettings',
       settings: Object.assign(DR_MODEL.getTableSettings(a.table), { enabled: false }) }), false],
     ['a click that turns another table off', ({ b }) => writeTableSettings(b.table, { enabled: false }, 'page'), true],
-    ['the mouse stays on its table pillbox past the fade delay', ({ wait }) => wait(LENS_POPOVER_FADE_DELAY_MS), true],
     ['the mouse stays on its table pillbox through the fade', ({ wait }) => {
       wait(LENS_POPOVER_FADE_DELAY_MS);
       wait(LENS_POPOVER_FADE_MS);
