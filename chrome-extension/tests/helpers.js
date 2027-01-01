@@ -849,13 +849,14 @@ function lensControlPart(wrapEl, className) {
 const LENS_POPOVER_TEST_HEIGHT = 56;
 
 /**
- * Run a test on two registered tables, each with a real table pillbox, on a
- * fake page whose timers wait. Table A starts as the active table. The body
+ * Run a test on two registered tables, each on and with a real table pillbox, on
+ * a fake page whose timers wait. Table A starts as the active table. The body
  * receives:
  *   - a and b: { table, button } for each table.
  *   - popover(): the lens popover's host element, or null when none is open.
  *   - hover(a): a mouse that stays on a table's table pillbox past the open delay.
  *   - lensPart(className): one element of the open lens popover's lens control.
+ *   - lensLabels(): the open lens popover's two lens labels, top and other.
  *   - thumb(which): its 'top' or 'other' thumb.
  *   - press(thumb, key): an arrow key on a thumb.
  *   - wait(ms): run each timer set for ms that is not cleared.
@@ -884,7 +885,8 @@ function withLensPopoverPage(body) {
     return { table, button: page.children[page.children.length - 1] };
   };
   const popover = () => page.children.find((el) => el.shadow) || null;
-  const lensPart = (className) => lensControlPart(popover().shadow.children[0].children[0], className);
+  const cardParts = () => popover().shadow.children[0].children;
+  const lensPart = (className) => lensControlPart(cardParts()[1], className);
   const wait = (ms) => {
     for (const timer of timers.filter((t) => t.fn && t.ms === ms)) {
       const { fn } = timer;
@@ -894,11 +896,14 @@ function withLensPopoverPage(body) {
   };
   const a = addTable();
   const b = addTable();
-  DR_BUS.publish('intent:activateTable', { table: a.table, change: 'switched' });
+  withCreateTreeWalker(() => {
+    for (const { table } of [b, a]) DR_BUS.publish('intent:toggleTable', { table });
+  });
   DR_BUS.publish = (topic, payload) => { published.push([topic, payload]); saved.publish(topic, payload); };
   try {
     withCreateTreeWalker(() => body({
       a, b, popover, published, lensPart, wait,
+      lensLabels: () => [cardParts()[0], cardParts()[2]],
       hover({ button }) {
         button.fire('pointerenter', { pointerType: 'mouse' });
         wait(LENS_POPOVER_OPEN_DELAY_MS);
@@ -2743,6 +2748,7 @@ const SIDEBAR_UNBOUND_MESSAGE = 'Right-click a table to connect it here.';
  * Returns:
  *   - indexOf(thumb): a thumb's stop index.
  *   - xOfStop(k): the x of the centre of stop k's column.
+ *   - isCoupled(): whether the lens control shows its thumbs as coupled.
  *   - draw(top, other): redraw the controls from a model whose offsets are
  *     these.
  *   - writes(): the settings of every write sent.
@@ -2754,6 +2760,7 @@ function sidebarLens(h) {
   return {
     indexOf(thumb) { return Math.round(parseFloat(thumb.style.left) * 9 / 100 - 0.5); },
     xOfStop(k) { return 100 + k * 100 + 50; },
+    isCoupled: () => h.el('dualWrap').classList.contains('coupled'),
     draw(top, other) {
       h.modelSettings.offsetTop = top;
       h.modelSettings.offsetOther = other;

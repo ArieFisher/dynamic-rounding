@@ -37,6 +37,8 @@ const DR_CONTROLLER = (() => {
   function writeTableSettings(table, settings, source) {
     DR_MODEL.setTableSettings(table, settings, source);
     applyTableSettings(table);
+    // After the apply, because the lens labels show the max magnitude it freezes.
+    DR_TABLE_PILLBOX_VIEW.redrawLensPopoverOf(table);
   }
 
   function writeInnerEnabled(innerTables, enabled, source) {
@@ -308,7 +310,7 @@ const DR_CONTROLLER = (() => {
     // A new registry entry holds no original of a cell that stayed in the table,
     // so this read takes those cells as they stand.
     DR_MODEL.setTableFingerprint(table, readFingerprintOverOriginals(table));
-    DR_TABLE_PILLBOX_VIEW.createTablePillbox(table);
+    DR_TABLE_PILLBOX_VIEW.createTablePillbox(table, readMaxMagnitude);
     if (replacedActive) DR_BUS.publish('intent:activateTable', { table, change: 'switched' });
   }
 
@@ -703,6 +705,13 @@ const DR_CONTROLLER = (() => {
       writes: 'none',
     });
     return { stretches: numberStretches(cells), maxMag };
+  }
+
+  // The max magnitude a table that is on rounds under. The first pass freezes
+  // none on a table that holds no number yet, and every later pass then reads it
+  // from the dataset, as this function does.
+  function readMaxMagnitude(table) {
+    return DR_MODEL.getTableMaxMagnitude(table) ?? readDataset(table, DR_MODEL.getTableSettings(table)).maxMag;
   }
 
   // The table's dataset and its metrics record under the table's own settings,
