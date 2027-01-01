@@ -981,7 +981,7 @@ const PLACEMENT_TABLE_RECT = { top: 200, bottom: 500, left: 100, right: 900, wid
 })();
 
 // =============================================================================
-// The expanded table pillbox: presses by pointer kind and collapse
+// The expanded table pillbox: presses by pointer kind
 // =============================================================================
 
 // --- Knob travel with the default geometry ---
@@ -1029,238 +1029,227 @@ const PLACEMENT_TABLE_RECT = { top: 200, bottom: 500, left: 100, right: 900, wid
     buttonEl.getAttribute('aria-pressed'), 'true');
 })();
 
-// --- Touch first tap expands, does NOT toggle ---
-// pointerType 'touch' first tap → adds .expanded, aria-pressed unchanged
+// --- One touch tap toggles ---
 
-(function tablePillbox_touchFirstTap_expandsOnly() {
-  const table = makeTablePillboxTestTable([{ tag: 'td', text: '1,000' }]);
-  let buttonEl;
-  withTablePillboxDocumentMock((appendedToBody) => {
-    tablePillboxStyleInjected = false;
-
-    const t = makeTablePillboxTestTable([
-      [{ tag: 'td', text: '50000' }, { tag: 'td', text: '100' }],
-      [{ tag: 'td', text: '200' },   { tag: 'td', text: '300' }],
-    ]);
-    registerDataTable(t);
-
-    buttonEl = appendedToBody.find(e => e.tagName === 'BUTTON');
+(function tablePillbox_touchTap_togglesState() {
+  withLensPopoverPage(({ a, popover, wait }) => {
+    fireTouchTap(a.button);
+    eq('table pillbox: one touch tap turns the table on',
+      [a.button.getAttribute('aria-pressed'), showsSimplified(a.table)], ['true', true]);
+    wait(LENS_POPOVER_LONG_PRESS_MS);
+    eq('table pillbox: a touch tap opens no lens popover', popover(), null);
   });
-
-  // Pre-condition: not expanded
-  eq('expanding-table-pillbox: touch first tap (before): not expanded',
-    buttonEl.classList.contains('expanded'), false);
-
-  // Replace setTimeout to prevent actual timer from running
-  const origSetTimeout = global.setTimeout;
-  global.setTimeout = (fn, ms) => 99; // no-op, return fake id
-  const origClearTimeout = global.clearTimeout;
-  global.clearTimeout = () => {};
-
-  // Simulate pointerdown(touch) + click
-  buttonEl.dispatchEvent({ type: 'pointerdown', pointerType: 'touch', stopPropagation() {} });
-  const clickHandlers = buttonEl._listeners['click'] || [];
-  clickHandlers.forEach(fn => fn({ stopPropagation() {}, type: 'click' }));
-
-  global.setTimeout = origSetTimeout;
-  global.clearTimeout = origClearTimeout;
-
-  // After first tap: expanded class added, aria-pressed unchanged
-  eq('expanding-table-pillbox: touch first tap adds .expanded class',
-    buttonEl.classList.contains('expanded'), true);
-  eq('expanding-table-pillbox: touch first tap does NOT change aria-pressed',
-    buttonEl.getAttribute('aria-pressed'), 'false');
 })();
 
-// --- Touch second tap toggles and refreshes expansion ---
-// second tap on already-expanded → publishes intent:toggleTable, updates aria-pressed
+// =============================================================================
+// The lens popover
+// =============================================================================
 
-(function tablePillbox_touchSecondTap_togglesState() {
-  let buttonEl;
-  let t;
-  withTablePillboxDocumentMock((appendedToBody) => {
-    tablePillboxStyleInjected = false;
+const MOUSE = { pointerType: 'mouse' };
+const lensOf = (table) => {
+  const { offsetTop, offsetOther } = DR_MODEL.getTableSettings(table);
+  return [offsetTop, offsetOther];
+};
+const topicsOf = (published) => published.map(([topic]) => topic);
 
-    t = makeTablePillboxTestTable([
-      [{ tag: 'td', text: 'H1' }, { tag: 'td', text: 'H2' }],
-      [{ tag: 'td', text: '8,584,629' }, { tag: 'td', text: '286' }],
-    ]);
-    t._cells.forEach(c => { c.querySelectorAll = () => []; });
+(function lensPopover_hoverOpensItAndActivatesTheTable() {
+  withLensPopoverPage(({ a, b, popover, wait, published, thumb }) => {
+    b.button.fire('pointerenter', MOUSE);
+    b.button.fire('pointerleave', MOUSE);
+    wait(LENS_POPOVER_OPEN_DELAY_MS);
+    eq('lens popover: a mouse that leaves before the open delay opens nothing and activates nothing',
+      [popover(), activeTable === a.table, published.length], [null, true, 0]);
 
-    registerDataTable(t);
+    b.button.fire('pointerenter', { pointerType: 'touch' });
+    wait(LENS_POPOVER_OPEN_DELAY_MS);
+    eq('lens popover: a touch that enters the table pillbox opens nothing on the open delay', popover(), null);
 
-    buttonEl = appendedToBody.find(e => e.tagName === 'BUTTON');
+    b.button.fire('pointerenter', MOUSE);
+    wait(LENS_POPOVER_OPEN_DELAY_MS);
+    eq('lens popover: a mouse that stays past the open delay opens it and activates the table',
+      [popover() !== null, activeTable === b.table, topicsOf(published)],
+      [true, true, ['intent:activateTable', 'state:tableSwitched']]);
+    eq('lens popover: it shows the table\'s starting lens',
+      ['top', 'other'].map((name) => Number(thumb(name).getAttribute('aria-valuenow'))), lensOf(b.table));
+    eq('lens popover: opening leaves the table off', DR_MODEL.isTableOn(b.table), false);
+
+    a.button.fire('pointerenter', MOUSE);
+    wait(LENS_POPOVER_OPEN_DELAY_MS);
+    eq('lens popover: a hover on a second table pillbox replaces the first one\'s',
+      [b.button, a.button].map((button) => button.classList.contains('expanded')), [false, true]);
   });
-
-  // Suppress timers
-  const origSetTimeout = global.setTimeout;
-  global.setTimeout = () => 99;
-  const origClearTimeout = global.clearTimeout;
-  global.clearTimeout = () => {};
-
-  // First tap: expand
-  buttonEl.dispatchEvent({ type: 'pointerdown', pointerType: 'touch', stopPropagation() {} });
-  const clickHandlers = buttonEl._listeners['click'] || [];
-  clickHandlers.forEach(fn => fn({ stopPropagation() {}, type: 'click' }));
-
-  // Second tap: should toggle state
-  buttonEl.dispatchEvent({ type: 'pointerdown', pointerType: 'touch', stopPropagation() {} });
-  withCreateTreeWalker(function() {
-    clickHandlers.forEach(fn => fn({ stopPropagation() {}, type: 'click' }));
-  });
-
-  global.setTimeout = origSetTimeout;
-  global.clearTimeout = origClearTimeout;
-
-  const hasRounded = t._cells.some(c => c.classList.contains('dr-ext-rounded'));
-  eq('expanding-table-pillbox: touch second tap rounds table cells',
-    hasRounded, true);
-  eq('expanding-table-pillbox: touch second tap updates aria-pressed to "true"',
-    buttonEl.getAttribute('aria-pressed'), 'true');
 })();
 
-// --- Pen pointer behaves like touch (two-tap flow) ---
-// pointerType 'pen' uses same expand-then-toggle path as 'touch'
-
-(function tablePillbox_penPointer_behavesLikeTouch() {
-  let buttonEl;
-  withTablePillboxDocumentMock((appendedToBody) => {
-    tablePillboxStyleInjected = false;
-
-    const t = makeTablePillboxTestTable([
-      [{ tag: 'td', text: '50000' }, { tag: 'td', text: '100' }],
-      [{ tag: 'td', text: '200' },   { tag: 'td', text: '300' }],
-    ]);
-
-    registerDataTable(t);
-
-    buttonEl = appendedToBody.find(e => e.tagName === 'BUTTON');
+(function lensPopover_aTableRemovedDuringTheWaitStaysInactive() {
+  withLensPopoverPage(({ a, b, popover, wait }) => {
+    b.button.fire('pointerenter', MOUSE);
+    removeTablePillbox(b.table);
+    wait(LENS_POPOVER_OPEN_DELAY_MS);
+    eq('lens popover: a table that loses its table pillbox during the open delay opens nothing and stays inactive',
+      [popover(), activeTable === a.table], [null, true]);
   });
-
-  const origSetTimeout = global.setTimeout;
-  global.setTimeout = () => 99;
-  const origClearTimeout = global.clearTimeout;
-  global.clearTimeout = () => {};
-
-  // First tap with pen → should expand
-  buttonEl.dispatchEvent({ type: 'pointerdown', pointerType: 'pen', stopPropagation() {} });
-  const clickHandlers = buttonEl._listeners['click'] || [];
-  clickHandlers.forEach(fn => fn({ stopPropagation() {}, type: 'click' }));
-
-  global.setTimeout = origSetTimeout;
-  global.clearTimeout = origClearTimeout;
-
-  eq('expanding-table-pillbox: pen first tap adds .expanded class',
-    buttonEl.classList.contains('expanded'), true);
-  eq('expanding-table-pillbox: pen first tap does NOT change aria-pressed',
-    buttonEl.getAttribute('aria-pressed'), 'false');
 })();
 
-// --- Auto-collapse timer ---
-// after .expanded is added, TABLE_PILLBOX_AUTO_COLLAPSE_MS ms later .expanded is removed.
-// We fake setTimeout to capture and drain the queued callback synchronously.
-
-(function tablePillbox_autoCollapse_timer() {
-  let buttonEl;
-  withTablePillboxDocumentMock((appendedToBody) => {
-    tablePillboxStyleInjected = false;
-
-    const t = makeTablePillboxTestTable([
-      [{ tag: 'td', text: '50000' }, { tag: 'td', text: '100' }],
-      [{ tag: 'td', text: '200' },   { tag: 'td', text: '300' }],
-    ]);
-
-    registerDataTable(t);
-
-    buttonEl = appendedToBody.find(e => e.tagName === 'BUTTON');
+(function lensPopover_aHoverOnTheActiveTablePublishesNothing() {
+  withLensPopoverPage(({ a, popover, wait, published }) => {
+    a.button.fire('pointerenter', MOUSE);
+    wait(LENS_POPOVER_OPEN_DELAY_MS);
+    eq('lens popover: a hover on the active table opens it and publishes nothing',
+      [popover() !== null, published.length], [true, 0]);
   });
-
-  // Capture the scheduled timeout callback
-  const pendingTimers = [];
-  const origSetTimeout = global.setTimeout;
-  const origClearTimeout = global.clearTimeout;
-  global.setTimeout = (fn, ms) => { pendingTimers.push({ fn, ms }); return pendingTimers.length - 1; };
-  global.clearTimeout = (id) => { if (pendingTimers[id]) pendingTimers[id].fn = null; };
-
-  // Touch tap → expand
-  buttonEl.dispatchEvent({ type: 'pointerdown', pointerType: 'touch', stopPropagation() {} });
-  const clickHandlers = buttonEl._listeners['click'] || [];
-  clickHandlers.forEach(fn => fn({ stopPropagation() {}, type: 'click' }));
-
-  // Drain the captured timer (simulating TABLE_PILLBOX_AUTO_COLLAPSE_MS passing)
-  const timer = pendingTimers[pendingTimers.length - 1];
-  const capturedMs = timer ? timer.ms : -1;
-  eq('expanding-table-pillbox: auto-collapse: a first touch tap sets a timer for the auto-collapse delay',
-    capturedMs, TABLE_PILLBOX_AUTO_COLLAPSE_MS);
-
-  if (timer && timer.fn) timer.fn();  // fire the callback
-
-  global.setTimeout = origSetTimeout;
-  global.clearTimeout = origClearTimeout;
-
-  eq('expanding-table-pillbox: auto-collapse: .expanded removed after timer fires',
-    buttonEl.classList.contains('expanded'), false);
 })();
 
-// --- Tap-outside collapse ---
-// pointerdown outside an .expanded button removes .expanded;
-//            pointerdown inside preserves .expanded.
-// We test via the global document pointerdown listener that createTablePillbox registers.
-
-(function tablePillbox_tapOnPage_collapsesOnlyOutsideTheButton() {
-  const cases = [
-    { name: 'tap-outside collapses .expanded button',
-      targetFor: () => ({ nodeType: 1 }), expanded: false },
-    { name: 'tap-inside preserves .expanded on button',
-      targetFor: (button) => button, expanded: true },
-  ];
-  for (const { name, targetFor, expanded } of cases) {
-    const docListeners = {};
-    const origDocAddListener = global.document.addEventListener;
-    global.document.addEventListener = (evt, fn) => {
-      if (!docListeners[evt]) docListeners[evt] = [];
-      docListeners[evt].push(fn);
-    };
-
-    let buttonEl;
-    withTablePillboxDocumentMock((appendedToBody) => {
-      tablePillboxStyleInjected = false;
-
-      const t = makeTablePillboxTestTable([
-        [{ tag: 'td', text: '50000' }, { tag: 'td', text: '100' }],
-        [{ tag: 'td', text: '200' },   { tag: 'td', text: '300' }],
-      ]);
-
-      registerDataTable(t);
-
-      buttonEl = appendedToBody.find(e => e.tagName === 'BUTTON');
+// Each row: what happens to an open lens popover, and whether it stays open.
+(function lensPopover_closing() {
+  for (const [name, act, staysOpen] of [
+    ['the mouse leaves the table pillbox', ({ a, wait }) => {
+      a.button.fire('pointerleave', MOUSE);
+      wait(LENS_POPOVER_CLOSE_DELAY_MS);
+    }, false],
+    ['the mouse crosses from the table pillbox into it', ({ a, wait, popover }) => {
+      a.button.fire('pointerleave', MOUSE);
+      popover().fire('pointerenter', MOUSE);
+      wait(LENS_POPOVER_CLOSE_DELAY_MS);
+    }, true],
+    ['the mouse leaves it', ({ popover, wait }) => {
+      popover().fire('pointerleave', MOUSE);
+      wait(LENS_POPOVER_CLOSE_DELAY_MS);
+    }, false],
+    ['a touch leaves it', ({ popover, wait }) => {
+      popover().fire('pointerleave', { pointerType: 'touch' });
+      wait(LENS_POPOVER_CLOSE_DELAY_MS);
+    }, true],
+    ['the Escape key', ({ firePage }) => firePage('keydown', { key: 'Escape' }), false],
+    ['another key', ({ firePage }) => firePage('keydown', { key: 'a' }), true],
+    ['a press elsewhere on the page', ({ firePage }) => firePage('pointerdown', { target: {} }), false],
+    ['a press inside it', ({ firePage, popover }) => firePage('pointerdown', { target: popover() }), true],
+    ['a press on its table pillbox', ({ a, firePage }) => {
+      firePage('pointerdown', { target: a.button });
+      fireMouseClick(a.button);
+    }, true],
+    ['the removal of its table pillbox', ({ a }) => removeTablePillbox(a.table), false],
+    ['the removal of another table pillbox', ({ b }) => removeTablePillbox(b.table), true],
+    ['a reposition that hides its table pillbox', ({ a }) => {
+      a.table.getBoundingClientRect = () => ({ top: 0, right: 0, bottom: 0, left: 0, width: 0, height: 0 });
+      positionTablePillbox(a.table);
+    }, false],
+  ]) {
+    withLensPopoverPage((page) => {
+      page.a.button.fire('pointerenter', MOUSE);
+      page.wait(LENS_POPOVER_OPEN_DELAY_MS);
+      act(page);
+      eq(`lens popover: after ${name}, it ${staysOpen ? 'stays open' : 'closes'}`,
+        [page.popover() !== null, page.a.button.classList.contains('expanded')], [staysOpen, staysOpen]);
     });
-    global.document.addEventListener = origDocAddListener;
-    buttonEl.classList.add('expanded');
+  }
+})();
 
-    // The document listener reads document.querySelectorAll('.dr-ext-table-pillbox.expanded').
-    const origQSA = global.document.querySelectorAll;
-    global.document.querySelectorAll = (sel) => {
-      if (sel === '.dr-ext-table-pillbox.expanded' && buttonEl.classList.contains('expanded')) {
-        return [buttonEl];
-      }
-      return [];
-    };
+(function lensPopover_movedThumbWritesTheLens() {
+  for (const startsOn of [false, true]) {
+    withLensPopoverPage(({ a, wait, thumb, press, published }) => {
+      if (startsOn) fireMouseClick(a.button);
+      a.button.fire('pointerenter', MOUSE);
+      wait(LENS_POPOVER_OPEN_DELAY_MS);
+      published.length = 0;
+      press(thumb('other'), 'ArrowLeft');
+      const [top] = lensOf(a.table);
+      const other = Number(thumb('other').getAttribute('aria-valuenow'));
+      const state = startsOn ? 'on' : 'off';
+      eq(`lens popover: a moved thumb on a table that is ${state} writes the lens, and the table stays ${state}`,
+        [lensOf(a.table), other !== top, DR_MODEL.isTableOn(a.table), showsSimplified(a.table)],
+        [[top, other], true, startsOn, startsOn]);
+      const notice = published.find(([topic]) => topic === 'state:settingsChanged');
+      eq(`lens popover: the settings notice of a moved thumb on a table that is ${state} holds the source page`,
+        [notice[1].source, notice[1].settings.offsetOther], ['page', other]);
+    });
+  }
+})();
 
-    const origSetTimeout = global.setTimeout;
-    global.setTimeout = () => 99;
-    const origClearTimeout = global.clearTimeout;
-    global.clearTimeout = () => {};
+(function lensPopover_followsTheSidebarsApply() {
+  withLensPopoverPage(({ a, wait, thumb }) => {
+    a.button.fire('pointerenter', MOUSE);
+    wait(LENS_POPOVER_OPEN_DELAY_MS);
+    askContentScript({ topic: 'request:applySettings',
+      settings: Object.assign(DR_MODEL.getTableSettings(a.table), { offsetTop: -2, offsetOther: 1 }) });
+    eq('lens popover: a sidebar apply moves its thumbs',
+      ['top', 'other'].map((name) => thumb(name).getAttribute('aria-valuenow')), ['-2', '1']);
+  });
+})();
 
-    const pdHandlers = docListeners['pointerdown'] || [];
-    pdHandlers.forEach(fn => fn({ target: targetFor(buttonEl) }));
+(function lensPopover_thumbsThatMeetInADragStayUncoupled() {
+  withLensPopoverPage(({ a, wait, thumb, firePage, popover }) => {
+    DR_MODEL.setTableSettings(a.table, { offsetTop: -2, offsetOther: 1 }, 'page');
+    a.button.fire('pointerenter', MOUSE);
+    wait(LENS_POPOVER_OPEN_DELAY_MS);
+    popover().shadow.children[0].children[0].children
+      .find((el) => el.className === 'dual-track').setBox({ left: 0, width: 900 });
+    thumb('top').fire('pointerdown', { clientX: 50, preventDefault() {} });
+    firePage('pointermove', { clientX: 850 });
+    eq('lens popover: a top thumb dragged onto the other thumb meets it', lensOf(a.table), [1, 1]);
+    firePage('pointermove', { clientX: 350 });
+    eq('lens popover: dragged on, the top thumb leaves the other thumb in place', lensOf(a.table), [-0.25, 1]);
 
-    global.document.querySelectorAll = origQSA;
-    global.setTimeout = origSetTimeout;
-    global.clearTimeout = origClearTimeout;
+    removeTablePillbox(a.table);
+    firePage('pointermove', { clientX: 50 });
+    firePage('pointerup', {});
+    eq('lens popover: a drag that outlives it writes nothing', lensOf(a.table), [-0.25, 1]);
+  });
+})();
 
-    eq(`expanding-table-pillbox: ${name}`,
-      buttonEl.classList.contains('expanded'), expanded);
+(function lensPopover_longPress() {
+  for (const pointerType of ['touch', 'pen']) {
+    withLensPopoverPage(({ b, popover, wait }) => {
+      b.button.fire('pointerdown', { pointerType, button: 0 });
+      wait(LENS_POPOVER_LONG_PRESS_MS);
+      let prevented = 0;
+      b.button.fire('contextmenu', { preventDefault() { prevented++; } });
+      b.button.fire('pointerup', { pointerType });
+      b.button.fire('click', { stopPropagation() {} });
+      eq(`lens popover: a long ${pointerType} press opens it, activates the table, toggles nothing, and shows no browser menu`,
+        [popover() !== null, activeTable === b.table, DR_MODEL.isTableOn(b.table), prevented], [true, true, false, 1]);
+      fireTouchTap(b.button);
+      eq(`lens popover: the ${pointerType} tap after the long press turns the table on`, DR_MODEL.isTableOn(b.table), true);
+    });
+  }
+  for (const pressEnd of ['pointerup', 'pointerleave', 'pointercancel']) {
+    withLensPopoverPage(({ a, popover, wait }) => {
+      a.button.fire('pointerdown', { pointerType: 'touch', button: 0 });
+      a.button.fire(pressEnd, { pointerType: 'touch' });
+      wait(LENS_POPOVER_LONG_PRESS_MS);
+      eq(`lens popover: a touch press that ends early with ${pressEnd} opens nothing`, popover(), null);
+    });
+  }
+  withLensPopoverPage(({ a, popover, wait }) => {
+    let prevented = 0;
+    a.button.fire('pointerdown', { pointerType: 'mouse', button: 2 });
+    a.button.fire('contextmenu', { preventDefault() { prevented++; } });
+    wait(LENS_POPOVER_LONG_PRESS_MS);
+    eq('lens popover: a right-click on the table pillbox keeps the browser menu and opens nothing',
+      [prevented, popover()], [0, null]);
+  });
+})();
+
+(function lensPopover_position() {
+  // The button's corner and the window's height, and the lens popover's spot:
+  // its right edge 35 pixels right of the corner, and its top 30 pixels below
+  // it, or its bottom at the corner when the window has no room below.
+  for (const [name, corner, height, expected] of [
+    ['below the table pillbox', { left: 500, top: 100 }, 800, ['315px', '130px']],
+    ['above it near the bottom of the window', { left: 500, top: 760 }, 800, ['315px', '760px']],
+    ['at the window\'s left edge beside a narrow table', { left: 20, top: 100 }, 800, ['0px', '130px']],
+  ]) {
+    withLensPopoverPage(({ a, popover, wait }) => {
+      const savedHeight = global.window.innerHeight;
+      // The fake lens popover has no height, so the last row that fits is the
+      // window's own edge.
+      global.window.innerHeight = height - 20;
+      a.button.setBox(corner);
+      a.button.fire('pointerenter', MOUSE);
+      wait(LENS_POPOVER_OPEN_DELAY_MS);
+      const { left, top } = popover().style;
+      global.window.innerHeight = savedHeight;
+      eq('lens popover: it sits ' + name, [left, top], expected);
+    });
   }
 })();
 
@@ -1312,8 +1301,8 @@ const PLACEMENT_TABLE_RECT = { top: 200, bottom: 500, left: 100, right: 900, wid
 })();
 
 // ---------------------------------------------------------------------------
-// A second touch tap on a different table's table pillbox → that table becomes
-// active and rounds
+// A touch tap on a different table's table pillbox → that table becomes active
+// and rounds
 // ---------------------------------------------------------------------------
 
 (function sidebarRebind_touch_differentTable() {
@@ -1332,7 +1321,7 @@ const PLACEMENT_TABLE_RECT = { top: 200, bottom: 500, left: 100, right: 900, wid
   activeTable = tableA;
 
   const buttonB = createTablePillboxWithSpies(tableB);
-  fireTouchSecondTap(buttonB);
+  fireTouchTap(buttonB);
 
   // Read before the reset
   const reboundToB_touch = (activeTable === tableB);
@@ -1340,7 +1329,7 @@ const PLACEMENT_TABLE_RECT = { top: 200, bottom: 500, left: 100, right: 900, wid
 
   activeTable = null;
 
-  eq('rebind touch: a second touch tap on tableB\'s table pillbox makes tableB the active table',
+  eq('rebind touch: a touch tap on tableB\'s table pillbox makes tableB the active table',
     reboundToB_touch, true);
 
   eq('rebind touch: the press rounded tableB',

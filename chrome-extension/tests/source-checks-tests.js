@@ -20,7 +20,7 @@
   eq('manifest: "contextMenus" in permissions (the right-click menu needs it)',
     Array.isArray(manifest.permissions) && manifest.permissions.includes('contextMenus'), true);
 
-  eq('manifest: content_scripts load order is constants, log buffer, number library, dr-table package, placement step, ladder, table step, delimited text reader, dr-capture package, event bus, application model, table pillbox view, toast view, content',
+  eq('manifest: content_scripts load order is constants, log buffer, number library, dr-table package, placement step, ladder, table step, delimited text reader, dr-capture package, event bus, application model, lens control, table pillbox view, toast view, content',
     JSON.stringify(contentScriptFiles) === JSON.stringify([
       'constants.js',
       'lib/dr-log/index.js',
@@ -34,7 +34,7 @@
       'core/delimited.js',
       'lib/dr-capture/state.js', 'lib/dr-capture/redact.js',
       'app/bus.js', 'app/model.js',
-      'table-pillbox-view.js', 'toast-view.js', 'content.js',
+      'lens-control.js', 'table-pillbox-view.js', 'toast-view.js', 'content.js',
     ]), true);
 
   eq('manifest: permissions do not include "storage"',
@@ -1088,20 +1088,12 @@
   }
 })();
 
-// The table pillbox view holds no detection setting of its own: its touch
-// auto-collapse delay is its own constant, so the view reads the detection
-// settings for the settle delay alone (the wait before its placement checks)
-// and the settings carry no delay the view alone reads.
-(function detectionSettings_pillboxViewHoldsItsOwnDelay() {
-  const src = tablePillboxViewCode || '';
-  eq('detection settings: table-pillbox-view.js defines TABLE_PILLBOX_AUTO_COLLAPSE_MS as its own constant',
-    /^\s*const TABLE_PILLBOX_AUTO_COLLAPSE_MS = 3000;/m.test(src), true);
+// The table pillbox view reads the detection settings for the settle delay
+// alone (the wait before its placement checks); its other waits are its own
+// constants.
+(function detectionSettings_pillboxViewReadsTheSettleDelayAlone() {
   eq('detection settings: table-pillbox-view.js reads no DR_DETECTION_SETTINGS key but settleDelayMs',
-    src.replace(/DR_DETECTION_SETTINGS\.settleDelayMs/g, '').includes('DR_DETECTION_SETTINGS'), false);
-  eq('detection settings: the auto-collapse timer takes the view\'s own constant',
-    /},\s*TABLE_PILLBOX_AUTO_COLLAPSE_MS\);/.test(src), true);
-  eq('detection settings: the settings carry no pillboxAutoCollapseMs key',
-    Object.prototype.hasOwnProperty.call(DR_DETECTION_SETTINGS, 'pillboxAutoCollapseMs'), false);
+    (tablePillboxViewCode || '').replace(/DR_DETECTION_SETTINGS\.settleDelayMs/g, '').includes('DR_DETECTION_SETTINGS'), false);
 })();
 
 // Living documents: docs/vocabulary.md defines the detection settings, per

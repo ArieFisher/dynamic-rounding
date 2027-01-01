@@ -787,6 +787,8 @@ function makeFakeElement(tagName, opts) {
       return child;
     },
     remove() { if (el.parentElement) el.parentElement.removeChild(el); },
+    // A closed shadow root, which only a test reaches, as el.shadow.
+    attachShadow() { el.shadow = makeFakeElement(); return el.shadow; },
     contains(node) {
       return node === el ||
         el.children.some((child) => child === node || (typeof child.contains === 'function' && child.contains(node)));
@@ -840,26 +842,77 @@ function createTablePillboxWithSpies(table) {
   return buttonEl;
 }
 
-// Simulate a touch second-tap (two pointerdown+click sequences) on buttonEl.
-function fireTouchSecondTap(buttonEl) {
-  const origSetTimeout = global.setTimeout;
-  const origClearTimeout = global.clearTimeout;
-  global.setTimeout = () => 99;
-  global.clearTimeout = () => {};
+// Simulate one touch tap on a button element: the press, its end, and the click.
+function fireTouchTap(buttonEl) {
+  buttonEl.fire('pointerdown', { pointerType: 'touch', button: 0 });
+  buttonEl.fire('pointerup', { pointerType: 'touch' });
+  withCreateTreeWalker(function () { buttonEl.fire('click', { stopPropagation() {} }); });
+}
 
-  // First tap: expand
-  buttonEl.dispatchEvent({ type: 'pointerdown', pointerType: 'touch', stopPropagation() {} });
-  const clickHandlers = buttonEl._listeners['click'] || [];
-  clickHandlers.forEach(fn => fn({ stopPropagation() {}, type: 'click' }));
-
-  // Second tap: toggle
-  buttonEl.dispatchEvent({ type: 'pointerdown', pointerType: 'touch', stopPropagation() {} });
-  withCreateTreeWalker(function() {
-    clickHandlers.forEach(fn => fn({ stopPropagation() {}, type: 'click' }));
+/**
+ * Run a test on two registered tables, each with a real table pillbox, on a
+ * fake page whose timers wait. Table A starts as the active table. The body
+ * receives:
+ *   - a and b: { table, button } for each table.
+ *   - body: the page body, a fake element.
+ *   - popover(): the lens popover's host element, or null when none is open.
+ *   - thumb(className): one thumb of the open lens popover.
+ *   - press(thumb, key): an arrow key on a thumb.
+ *   - wait(ms): run each timer set for ms that is not cleared.
+ *   - firePage(type, evt): an event on the document.
+ *   - published: each [topic, payload] published, in order.
+ */
+function withLensPopoverPage(body) {
+  const saved = { document: global.document, setTimeout: global.setTimeout, clearTimeout: global.clearTimeout,
+    publish: DR_BUS.publish, active: activeTable };
+  const page = makeFakeElement('body');
+  const doc = Object.assign(makeFakeElement('document'), {
+    body: page, head: makeFakeElement('head'), createElement: (tag) => makeFakeElement(tag),
   });
-
-  global.setTimeout = origSetTimeout;
-  global.clearTimeout = origClearTimeout;
+  const timers = [];
+  const published = [];
+  global.document = doc;
+  global.setTimeout = (fn, ms) => timers.push({ fn, ms });
+  global.clearTimeout = (id) => { if (timers[id - 1]) timers[id - 1].fn = null; };
+  const addTable = () => {
+    const table = makeTablePillboxTestTable([
+      [{ tag: 'td', text: 'H1' }, { tag: 'td', text: 'Col2' }],
+      [{ tag: 'td', text: '8,584,629' }, { tag: 'td', text: '286' }],
+    ]);
+    registerDataTable(table);
+    return { table, button: page.children[page.children.length - 1] };
+  };
+  const popover = () => page.children.find((el) => el.shadow) || null;
+  const a = addTable();
+  const b = addTable();
+  DR_BUS.publish('intent:activateTable', { table: a.table, change: 'switched' });
+  DR_BUS.publish = (topic, payload) => { published.push([topic, payload]); saved.publish(topic, payload); };
+  try {
+    withCreateTreeWalker(() => body({
+      a, b, body: page, popover, published,
+      thumb: (className) => popover().shadow.children[0].children[0].children
+        .find((el) => el.className === 'dual-thumb ' + className),
+      press: (thumb, key) => thumb.fire('keydown', { key, preventDefault() {} }),
+      wait(ms) {
+        for (const timer of timers.filter((t) => t.fn && t.ms === ms)) {
+          const { fn } = timer;
+          timer.fn = null;
+          fn();
+        }
+      },
+      firePage: (type, evt) => doc.fire(type, evt),
+    }));
+  } finally {
+    DR_BUS.publish = saved.publish;
+    for (const { table } of [a, b]) {
+      removeTablePillbox(table);
+      DR_MODEL.unregisterTable(table);
+    }
+    activeTable = saved.active;
+    global.document = saved.document;
+    global.setTimeout = saved.setTimeout;
+    global.clearTimeout = saved.clearTimeout;
+  }
 }
 
 // A mock cell built from segments in page order, each

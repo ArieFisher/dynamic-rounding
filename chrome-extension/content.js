@@ -29,8 +29,8 @@ const DR_CONTROLLER = (() => {
     if (DR_MODEL.hasTable(table) && !DR_MODEL.hasTableSettings(table)) chooseStartingSettings(table);
   });
 
-  // The controller's one write of a table's settings: the sidebar's apply, the
-  // table pillbox press, and the shape check all write through it, each with the
+  // The controller's one write of a table's settings: every apply, the table
+  // pillbox press, and the shape check all write through it, each with the
   // settings notice's source (see setTableSettings in app/model.js). A caller
   // that acts on a registered table passes the table the shape check returns
   // (see revalidateTableShape).
@@ -58,26 +58,34 @@ const DR_CONTROLLER = (() => {
     if (DR_LOG.ERROR_LEVELS.includes(row.level) && !row.quiet) DR_MODEL.recordError(row);
   });
 
-  // The sidebar's settings apply, written to the table the shape check returns
-  // for the active table (see revalidateTableShape). The sidebar reads only
-  // whether an answer arrived (see applyNow in sidebar.js).
+  // An apply, from the sidebar or from the lens popover, written to the table the
+  // shape check returns (see revalidateTableShape).
   //
-  // The sidebar sends every control's value, so an apply that finds a shape
-  // change can hold the range expression written for the replaced columns. The
-  // responder blanks that one and keeps a range expression the user just typed.
-  DR_BUS.respond('request:applySettings', ({ settings }) => {
-    const active = DR_MODEL.getActiveTable();
-    if (!active) return { ok: true };
-    const heldRangeExpr = DR_MODEL.getTableSettings(active).rangeExpr;
-    const { table: target, switched, innerTables } = revalidateTableShape(active);
-    if (!target && innerTables.length === 0) return { ok: true };
+  // settings holds every key, so a write that finds a shape change can hold the
+  // range expression written for the replaced columns. This function blanks that
+  // one and keeps a range expression the user just typed.
+  function applySettings(table, settings, source) {
+    const heldRangeExpr = DR_MODEL.getTableSettings(table).rangeExpr;
+    const { table: target, switched, innerTables } = revalidateTableShape(table);
     const outdated = switched && settings.rangeExpr === heldRangeExpr;
     if (target) {
-      writeTableSettings(target, outdated ? Object.assign({}, settings, { rangeExpr: '' }) : settings, 'sidebar');
+      writeTableSettings(target, outdated ? Object.assign({}, settings, { rangeExpr: '' }) : settings, source);
       pulseRangeExpression(target);
     }
-    writeInnerEnabled(innerTables, settings.enabled, 'sidebar');
+    writeInnerEnabled(innerTables, settings.enabled, source);
+  }
+
+  // The sidebar reads only whether an answer arrived (see applyNow in
+  // sidebar.js).
+  DR_BUS.respond('request:applySettings', ({ settings }) => {
+    const active = DR_MODEL.getActiveTable();
+    if (active) applySettings(active, settings, 'sidebar');
     return { ok: true };
+  });
+
+  // The source is 'page', so an open sidebar moves its own thumbs too.
+  DR_BUS.subscribe('intent:changeLens', ({ table, offsetTop, offsetOther }) => {
+    applySettings(table, Object.assign(DR_MODEL.getTableSettings(table), { offsetTop, offsetOther }), 'page');
   });
 
   // table-pillbox-view.js's click handler publishes every table pillbox press

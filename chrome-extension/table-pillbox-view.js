@@ -2,17 +2,19 @@
 
 /**
  * The table pillbox view: the table pillbox's geometry, styles, creation and
- * positioning, the placement checks, the placement record read, the flash and
- * pulse highlights, and the reads of an element's ancestors, of the window's
- * scroll offset, and of an element's box as plain-value data.
+ * positioning, the lens popover, the placement checks, the placement record
+ * read, the flash and pulse highlights, and the reads of an element's ancestors,
+ * of the window's scroll offset, and of an element's box as plain-value data.
  *
  * Module-level state here is drawing state only: button elements, the resize
  * observer, per-table placement fields, and once-only flags. The registry and
  * the active table are held in DR_MODEL (app/model.js). On a press, this view
- * publishes intent:toggleTable on DR_BUS for the controller in content.js; when
- * a placement check fails, it publishes state:placementFault. Apart from the
- * settings notice subscription below, every other load-time listener this view
- * needs is wired in content.js, which loads after this file.
+ * publishes intent:toggleTable on DR_BUS for the controller in content.js. When
+ * the lens popover opens it publishes intent:activateTable, and when the user
+ * moves a thumb there, intent:changeLens. When a placement check fails, it
+ * publishes state:placementFault. Apart from the settings notice subscription
+ * below, every other load-time listener this view needs is wired in content.js,
+ * which loads after this file.
  */
 
 const DR_TABLE_PILLBOX_VIEW = (() => {
@@ -29,10 +31,12 @@ const DR_TABLE_PILLBOX_VIEW = (() => {
   const TABLE_PILLBOX_DOT_OVERHANG_PX = 2;
   const TABLE_PILLBOX_COLOR_ON = '#3d85c6';
   const TABLE_PILLBOX_COLOR_OFF = '#cccccc';
-  // Touch and pen: an expanded table pillbox collapses on its own after this
-  // delay. This view alone reads it, so it lives here and not in the detection
-  // settings.
-  const TABLE_PILLBOX_AUTO_COLLAPSE_MS = 3000;
+  // A mouse that only crosses a table pillbox opens nothing, because opening
+  // the lens popover changes the active table.
+  const LENS_POPOVER_OPEN_DELAY_MS = 300;
+  const LENS_POPOVER_CLOSE_DELAY_MS = 300;
+  const LENS_POPOVER_LONG_PRESS_MS = 500;
+  const LENS_POPOVER_WIDTH_PX = 220;
   // isTablePillboxSpotClipped reads one style per ancestor on every reposition,
   // so this cap bounds that cost per table. Real pages nest a table well under
   // 100 ancestors deep. Ancestors past the cap count as cutting off nothing, and
@@ -97,15 +101,17 @@ const DR_TABLE_PILLBOX_VIEW = (() => {
     }
     if (tablePillboxResizeObserver) tablePillboxResizeObserver.unobserve(table);
     clearTimeout(view.checkTimer);
+    closeLensPopoverOf(table);
     tablePillboxViews.delete(table);
   }
 
   // The settings notice names no table, and the shape check writes the settings
   // of a table that is not active, so on each settings notice this subscriber
-  // redraws every table pillbox. It runs before the controller applies the
-  // written settings.
+  // redraws every table pillbox and the lens popover. It runs before the
+  // controller applies the written settings.
   DR_BUS.subscribe('state:settingsChanged', () => {
     DR_MODEL.getRegisteredTables().forEach(redrawTablePillbox);
+    redrawLensPopover();
   });
 
   function appendStyleSheet(cssText) {
@@ -252,6 +258,7 @@ const DR_TABLE_PILLBOX_VIEW = (() => {
     schedulePlacementChecks(table, view);
     if (hiddenReason) {
       button.style.display = 'none';
+      closeLensPopoverOf(table);
       return;
     }
     button.style.display = '';
@@ -261,6 +268,7 @@ const DR_TABLE_PILLBOX_VIEW = (() => {
     const buttonTop  = spotY + scrollY - TABLE_PILLBOX_DOT_PX / 2 - TABLE_PILLBOX_HIT_PAD_PX;
     button.style.left = buttonLeft + 'px';
     button.style.top  = buttonTop  + 'px';
+    if (lensPopover && lensPopover.table === table) positionLensPopover();
   }
 
   // The placement checks (docs/design.md, "Feedback mode"). They change nothing
@@ -384,31 +392,36 @@ const DR_TABLE_PILLBOX_VIEW = (() => {
       positionTablePillbox(table);
     }, TABLE_PILLBOX_POSITION_DELAY_MS);
 
-    let pointerType = '';
+    button.addEventListener('pointerenter', (e) => openLensPopoverAfterMouse(table, e));
+    button.addEventListener('pointerleave', closeLensPopoverAfterMouse);
+
+    // A touch or a pen does not hover, so a long press opens the lens popover.
+    let touchPress = false;
+    let longPressed = false;
+    let longPressTimer;
     button.addEventListener('pointerdown', (e) => {
-      pointerType = e.pointerType;
+      touchPress = (e.pointerType === 'touch' || e.pointerType === 'pen') && !e.button;
+      longPressed = false;
+      if (!touchPress) return;
+      longPressTimer = setTimeout(() => {
+        longPressed = true;
+        openLensPopover(table);
+      }, LENS_POPOVER_LONG_PRESS_MS);
+    });
+    for (const pressEnd of ['pointerup', 'pointerleave', 'pointercancel']) {
+      button.addEventListener(pressEnd, () => clearTimeout(longPressTimer));
+    }
+    // The browser's own long-press menu would cover the lens popover.
+    button.addEventListener('contextmenu', (e) => {
+      if (touchPress) e.preventDefault();
     });
 
-    let autoCollapseTimer;
-
-    function scheduleAutoCollapse() {
-      clearTimeout(autoCollapseTimer);
-      autoCollapseTimer = setTimeout(() => {
-        button.classList.remove('expanded');
-      }, TABLE_PILLBOX_AUTO_COLLAPSE_MS);
-    }
-
-    // Mouse and keyboard press at once; touch and pen expand on the first tap and
-    // press on the second.
+    // Each click is one press, by mouse, touch, pen, or keyboard, except the one
+    // the browser fires when a long press ends.
     button.addEventListener('click', (e) => {
       e.stopPropagation();
-      const touchOrPen = pointerType === 'touch' || pointerType === 'pen';
-      if (touchOrPen && !button.classList.contains('expanded')) {
-        button.classList.add('expanded');
-      } else {
-        DR_BUS.publish('intent:toggleTable', { table });
-      }
-      if (touchOrPen) scheduleAutoCollapse();
+      if (longPressed) longPressed = false;
+      else DR_BUS.publish('intent:toggleTable', { table });
     });
 
     button.addEventListener('keydown', (e) => {
@@ -425,18 +438,126 @@ const DR_TABLE_PILLBOX_VIEW = (() => {
     }
     tablePillboxViews.set(table, { button });
     tablePillboxResizeObserver.observe(table);
-
-    // The page keeps one listener however many table pillboxes register it,
-    // because addEventListener ignores a function it already holds.
-    document.addEventListener('pointerdown', collapseOnTapOutside);
   }
 
-  function collapseOnTapOutside(e) {
-    document.querySelectorAll('.dr-ext-table-pillbox.expanded').forEach((btn) => {
-      if (!btn.contains(e.target)) {
-        btn.classList.remove('expanded');
-      }
+  // --- The lens popover ---
+  //
+  // The page holds one at most: { table, button, hostEl, lensControl }, or null.
+  let lensPopover = null;
+  // The one wait a mouse starts: to open the lens popover, or to close it.
+  let lensPopoverTimer;
+
+  // A mouse that comes back to the open lens popover only ends the wait to close
+  // it.
+  function openLensPopoverAfterMouse(table, e) {
+    if (e.pointerType !== 'mouse') return;
+    clearTimeout(lensPopoverTimer);
+    if (lensPopover && lensPopover.table === table) return;
+    lensPopoverTimer = setTimeout(() => openLensPopover(table), LENS_POPOVER_OPEN_DELAY_MS);
+  }
+
+  // The wait gives the mouse time to cross between the table pillbox and the
+  // lens popover. A drag holds the pointer on its thumb, so the browser fires no
+  // pointerleave until the drag ends.
+  function closeLensPopoverAfterMouse(e) {
+    if (e.pointerType !== 'mouse') return;
+    clearTimeout(lensPopoverTimer);
+    if (lensPopover) lensPopoverTimer = setTimeout(closeLensPopover, LENS_POPOVER_CLOSE_DELAY_MS);
+  }
+
+  function closeLensPopover() {
+    clearTimeout(lensPopoverTimer);
+    if (!lensPopover) return;
+    lensPopover.hostEl.remove();
+    lensPopover.button.classList.remove('expanded');
+    document.removeEventListener('pointerdown', closeLensPopoverOnPressOutside, true);
+    document.removeEventListener('keydown', closeLensPopoverOnEscape, true);
+    lensPopover = null;
+  }
+
+  function closeLensPopoverOf(table) {
+    if (lensPopover && lensPopover.table === table) closeLensPopover();
+  }
+
+  function closeLensPopoverOnPressOutside(e) {
+    if (e.target !== lensPopover.hostEl && !lensPopover.button.contains(e.target)) closeLensPopover();
+  }
+
+  function closeLensPopoverOnEscape(e) {
+    if (e.key === 'Escape') closeLensPopover();
+  }
+
+  // A table can lose its table pillbox during the wait to open, and then it must
+  // not become active. The activate intent comes before the draw, because a
+  // table's first activation sets the starting lens the lens popover shows.
+  //
+  // The lens popover sits in a closed shadow root, so the page's styles do not
+  // reach the lens control.
+  function openLensPopover(table) {
+    closeLensPopover();
+    const view = tablePillboxViews.get(table);
+    if (!view) return;
+    if (table !== DR_MODEL.getActiveTable()) {
+      DR_BUS.publish('intent:activateTable', { table, change: 'switched' });
+    }
+
+    const hostEl = document.createElement('div');
+    hostEl.style.cssText = 'all: initial; position: absolute; z-index: 2147483647;';
+    const cardEl = document.createElement('div');
+    cardEl.style.cssText = `width: ${LENS_POPOVER_WIDTH_PX}px; box-sizing: border-box; padding: 0 12px;` +
+      'background: #fff; border-radius: 8px; box-shadow: 0 2px 10px rgba(0,0,0,.3);';
+    hostEl.attachShadow({ mode: 'closed' }).appendChild(cardEl);
+    const wrapEl = document.createElement('div');
+    cardEl.appendChild(wrapEl);
+
+    // A drag outlives a lens popover that closes under it, and its table may
+    // have left the registry by then, so a closed one publishes nothing.
+    const lensControl = DR_LENS_CONTROL.createLensControl(wrapEl, {
+      onMove() {
+        if (!lensPopover || lensPopover.lensControl !== lensControl) return;
+        DR_BUS.publish('intent:changeLens', Object.assign({ table }, lensControl.lens()));
+      },
     });
+
+    hostEl.addEventListener('pointerenter', (e) => openLensPopoverAfterMouse(table, e));
+    hostEl.addEventListener('pointerleave', closeLensPopoverAfterMouse);
+    hostEl.addEventListener('mousedown', (e) => e.stopPropagation());
+    hostEl.addEventListener('click', (e) => e.stopPropagation());
+    document.addEventListener('pointerdown', closeLensPopoverOnPressOutside, true);
+    document.addEventListener('keydown', closeLensPopoverOnEscape, true);
+
+    view.button.classList.add('expanded');
+    (document.body || document.documentElement).appendChild(hostEl);
+    lensPopover = { table, button: view.button, hostEl, lensControl };
+    lensControl.drawLens(DR_MODEL.getTableSettings(table));
+    positionLensPopover();
+  }
+
+  // The lens popover's own move comes back in a settings notice with the lens
+  // its thumbs already show. Drawing that lens again would couple two thumbs
+  // that meet in the middle of a drag.
+  function redrawLensPopover() {
+    if (!lensPopover) return;
+    const settings = DR_MODEL.getTableSettings(lensPopover.table);
+    const { offsetTop, offsetOther } = lensPopover.lensControl.lens();
+    if (settings.offsetTop === offsetTop && settings.offsetOther === offsetOther) return;
+    lensPopover.lensControl.drawLens(settings);
+  }
+
+  // Below the expanded table pillbox, with their right edges in line. The
+  // button's top-left corner stays in place while the button expands, so the
+  // spot is read from that corner. Near the window's bottom edge the lens
+  // popover goes above the table pillbox.
+  function positionLensPopover() {
+    const { hostEl, button } = lensPopover;
+    const corner = button.getBoundingClientRect();
+    const scroll = windowScrollOffset();
+    const left = corner.left + TABLE_PILLBOX_HIT_PAD_PX + TABLE_PILLBOX_EXPANDED_WIDTH_PX - LENS_POPOVER_WIDTH_PX;
+    const below = corner.top + TABLE_PILLBOX_EXPANDED_HEIGHT_PX + 2 * TABLE_PILLBOX_HIT_PAD_PX;
+    const height = hostEl.getBoundingClientRect().height;
+    const top = below + height > window.innerHeight ? corner.top - height : below;
+    hostEl.style.left = Math.max(0, left) + scroll.x + 'px';
+    hostEl.style.top = top + scroll.y + 'px';
   }
 
   function repositionAllTablePillboxes() {
@@ -571,7 +692,9 @@ const DR_TABLE_PILLBOX_VIEW = (() => {
     TABLE_PILLBOX_HIT_PAD_PX,
     TABLE_PILLBOX_DOT_OVERLAP_PX,
     TABLE_PILLBOX_DOT_OVERHANG_PX,
-    TABLE_PILLBOX_AUTO_COLLAPSE_MS,
+    LENS_POPOVER_OPEN_DELAY_MS,
+    LENS_POPOVER_CLOSE_DELAY_MS,
+    LENS_POPOVER_LONG_PRESS_MS,
     TABLE_PILLBOX_CLIP_WALK_CAP,
     PLACEMENT_CHECKS_PER_TABLE,
     tablePillboxViews,

@@ -14,6 +14,14 @@ A table no one has turned on reads off, so the sidebar pillbox shows off over a 
 
 A table loses its original values when a content script re-injection empties the registry while the table shows simplified values. The extension then reads the simplified values on the screen as the originals: turning the table on simplifies them again, and the hover text shows a simplified value as the original. A page reload clears it.
 
+## The lens popover
+
+A mouse that stays on a table pillbox for 300 milliseconds opens the lens popover, a small card under it that holds the sidebar's lens control and nothing else. By touch or pen, a tap toggles the table and a half-second press opens the lens popover. Enter toggles when the table pillbox has the keyboard focus, and no key opens the lens popover; the sidebar's lens control takes the arrow keys.
+
+- **Opening it makes its table active,** so an open sidebar switches to that table. It changes nothing on the page.
+- **A moved thumb saves the lens at once,** and the sidebar's thumbs move with it, as the lens popover's thumbs move with the sidebar's. A table that is off stays off and keeps the new lens for its next press.
+- **It stays open** while the mouse is on it or on its table pillbox, through a press on the table pillbox, and through a drag that leaves it. It closes 300 milliseconds after the mouse leaves, and at once on Escape, on a press elsewhere, and when its table pillbox hides.
+
 ## Where the table pillbox sits
 
 The table pillbox sits over the table's top-right corner and follows it through every scroll: the window's, and a scroll inside a page area such as a chat column. It shows only while that corner is in view. When the table's top passes above the edge of a page area that scrolls, its table pillbox disappears, the way a table pillbox on a page that scrolls as a whole leaves the screen with its table. A table wider than a box that scrolls sideways shows its table pillbox once the reader scrolls the box to the table's right edge.
@@ -45,7 +53,7 @@ The sidebar holds a "Lens metrics" section below the lens control and above "Adv
 
 ## The starting lens
 
-A table starts at the lens the lens choice sets, -0.25 or -0.5, not at a fixed lens. The content script runs the lens choice once, when the table first becomes active: on a right-click, or on the first press. It compares the lens metrics at both lenses and takes -0.25 only when its gain in rounding error is large; the rule "The lens choice takes -0.25 only when its gain in rounding error is large" in the [design document](../docs/design.md#state-and-messages-in-the-extension) holds it. The sidebar's lens control shows the starting lens before the first press, and the first press rounds at it. A sidebar apply replaces it, and a later change to the table's data keeps it. A table whose shape changes, such as one that gains, loses, or swaps a column, keeps its lens and every other setting but the range expression, which becomes blank. A table that is on stays on and simplifies the columns it now holds.
+A table starts at the lens the lens choice sets, -0.25 or -0.5, not at a fixed lens. The content script runs the lens choice once, when the table first becomes active: on a right-click, on the first press, or when its lens popover first opens. It compares the lens metrics at both lenses and takes -0.25 only when its gain in rounding error is large; the rule "The lens choice takes -0.25 only when its gain in rounding error is large" in the [design document](../docs/design.md#state-and-messages-in-the-extension) holds it. The sidebar's lens control shows the starting lens before the first press, and the first press rounds at it. An apply replaces it, and a later change to the table's data keeps it. A table whose shape changes, such as one that gains, loses, or swaps a column, keeps its lens and every other setting but the range expression, which becomes blank. A table that is on stays on and simplifies the columns it now holds.
 
 ## A first row that holds an amount or a percentage
 

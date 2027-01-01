@@ -174,7 +174,7 @@
     topicNames.every((t) => KNOWN_FAMILIES.includes(topics[t].family)), true);
   eq('DR_BUS.TOPICS: enumerates exactly the expected topics',
     topicNames.slice().sort(),
-    ['intent:activateTable', 'intent:toggleTable',
+    ['intent:activateTable', 'intent:toggleTable', 'intent:changeLens',
      // The model's error state, published to the toast view in the same context.
      'state:errorRecorded',
      // The sidebar's two requests to the tab's content script, and its two
@@ -436,8 +436,8 @@
 // ---------------------------------------------------------------------------
 // The messages a table pillbox click sends, in order, for a press on the
 // active table and on a table that is not active, by mouse and by touch.
-// table-pillbox-view.js sends mouse and keyboard clicks and touch second-taps
-// through one else branch that calls
+// table-pillbox-view.js sends mouse and keyboard clicks and touch taps
+// through one branch that calls
 // `DR_BUS.publish('intent:toggleTable', { table })`, and content.js's
 // intent:toggleTable subscriber runs the press. The rebind tests above check
 // which table ends up active; these check the order and full contents of
@@ -447,7 +447,7 @@
 // checkout or CI runner.
 // ---------------------------------------------------------------------------
 (function tablePillboxClickSequences() {
-  // Keyed by sameTable — mouse and touch second-tap produce the identical
+  // Keyed by sameTable — mouse and touch tap produce the identical
   // sequence per cell, since both reach the same publish call. That
   // equality is itself part of what this case checks: see the per-mode
   // assertions below, which check mouse and touch against the same literal.
@@ -506,7 +506,7 @@
 
     const buttonEl = createTablePillboxWithSpies(clicked);
     if (mode === 'mouse') fireMouseClick(buttonEl);
-    else fireTouchSecondTap(buttonEl);
+    else fireTouchTap(buttonEl);
 
     global.chrome.runtime.sendMessage = origSendMessage;
     activeTable = null;

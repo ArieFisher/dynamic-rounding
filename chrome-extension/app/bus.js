@@ -47,6 +47,8 @@ const DR_BUS = (function () {
   const TOPICS = {
     'intent:activateTable': { family: INTENT, route: null },
     'intent:toggleTable': { family: INTENT, route: null },
+    // A moved thumb in the lens popover: { table, offsetTop, offsetOther }.
+    'intent:changeLens': { family: INTENT, route: null },
     // The toast view, the one subscriber, runs in the publishing context.
     'state:errorRecorded': { family: STATE_CHANGE, route: null },
     // The sidebar's requests to the tab. The content script holds the
