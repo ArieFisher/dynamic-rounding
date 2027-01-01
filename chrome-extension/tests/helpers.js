@@ -732,7 +732,6 @@ function makeFakeElement(tagName, opts) {
   const onceFns = new Set();
   const classes = options.classes || new Set();
   const attributes = {};
-  const queried = {};
   let ownText = '';
   let html = '';
   const el = {
@@ -793,14 +792,6 @@ function makeFakeElement(tagName, opts) {
       return node === el ||
         el.children.some((child) => child === node || (typeof child.contains === 'function' && child.contains(node)));
     },
-    // One child per selector, so a test reaches the element the page grabbed.
-    querySelector(selector) {
-      if (!queried[selector]) {
-        queried[selector] = makeFakeElement();
-        el.appendChild(queried[selector]);
-      }
-      return queried[selector];
-    },
     querySelectorAll() { return []; },
     matches() { return false; }, closest() { return null; },
     setAttribute(name, value) { attributes[name] = String(value); },
@@ -849,7 +840,12 @@ function fireTouchTap(buttonEl) {
   withCreateTreeWalker(function () { buttonEl.fire('click', { stopPropagation() {} }); });
 }
 
-// The height of every fake div on that page, the lens popover's host included.
+// The lens control builds its own elements, so a test reaches each by its class.
+function lensControlPart(wrapEl, className) {
+  return wrapEl.children.find((el) => el.className === className);
+}
+
+// The height of every fake div on the page below, the lens popover's host included.
 const LENS_POPOVER_TEST_HEIGHT = 56;
 
 /**
@@ -857,9 +853,10 @@ const LENS_POPOVER_TEST_HEIGHT = 56;
  * fake page whose timers wait. Table A starts as the active table. The body
  * receives:
  *   - a and b: { table, button } for each table.
- *   - body: the page body, a fake element.
  *   - popover(): the lens popover's host element, or null when none is open.
- *   - thumb(className): one thumb of the open lens popover.
+ *   - hover(a): a mouse that stays on a table's table pillbox past the open delay.
+ *   - lensPart(className): one element of the open lens popover's lens control.
+ *   - thumb(which): its 'top' or 'other' thumb.
  *   - press(thumb, key): an arrow key on a thumb.
  *   - wait(ms): run each timer set for ms that is not cleared.
  *   - firePage(type, evt): an event on the document.
@@ -887,23 +884,27 @@ function withLensPopoverPage(body) {
     return { table, button: page.children[page.children.length - 1] };
   };
   const popover = () => page.children.find((el) => el.shadow) || null;
+  const lensPart = (className) => lensControlPart(popover().shadow.children[0].children[0], className);
+  const wait = (ms) => {
+    for (const timer of timers.filter((t) => t.fn && t.ms === ms)) {
+      const { fn } = timer;
+      timer.fn = null;
+      fn();
+    }
+  };
   const a = addTable();
   const b = addTable();
   DR_BUS.publish('intent:activateTable', { table: a.table, change: 'switched' });
   DR_BUS.publish = (topic, payload) => { published.push([topic, payload]); saved.publish(topic, payload); };
   try {
     withCreateTreeWalker(() => body({
-      a, b, body: page, popover, published,
-      thumb: (className) => popover().shadow.children[0].children[0].children
-        .find((el) => el.className === 'dual-thumb ' + className),
-      press: (thumb, key) => thumb.fire('keydown', { key, preventDefault() {} }),
-      wait(ms) {
-        for (const timer of timers.filter((t) => t.fn && t.ms === ms)) {
-          const { fn } = timer;
-          timer.fn = null;
-          fn();
-        }
+      a, b, popover, published, lensPart, wait,
+      hover({ button }) {
+        button.fire('pointerenter', { pointerType: 'mouse' });
+        wait(LENS_POPOVER_OPEN_DELAY_MS);
       },
+      thumb: (which) => lensPart('dual-thumb ' + which),
+      press: (thumb, key) => thumb.fire('keydown', { key, preventDefault() {} }),
       firePage: (type, evt) => doc.fire(type, evt),
     }));
   } finally {
@@ -2665,8 +2666,8 @@ function makeIssue251SidebarHarness(opts) {
     evalError = e;
   }
 
-  // The lens control builds its own elements, so a test reaches each by its class.
-  const lensPart = (className) => elsById.dualWrap?.children.find((child) => child.className === className);
+  // A sidebar that did not load has no lens control.
+  const lensPart = (className) => elsById.dualWrap && lensControlPart(elsById.dualWrap, className);
 
   return {
     statusEl, enabledEl, rangeExprEl, bodyClasses, evalError, tabMessages, tabRequests, captureMarkEls,

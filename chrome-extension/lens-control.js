@@ -99,7 +99,7 @@ const DR_LENS_CONTROL = (() => {
   function createLensControl(wrapEl, { onDraw = () => {}, onMove }) {
     let topVal = DR_DEFAULTS.offsetTop;
     let otherVal = DR_DEFAULTS.offsetOther;
-    let coupled = true;
+    let coupled = topVal === otherVal;
 
     function addChild(parent, tagName, className) {
       const el = document.createElement(tagName);
@@ -218,11 +218,16 @@ const DR_LENS_CONTROL = (() => {
       // The lens the thumbs show, under the settings' own key names.
       lens: () => ({ offsetTop: topVal, offsetOther: otherVal }),
       isCoupled: () => coupled,
-      // Show a lens the user did not set here. Equal offsets draw coupled.
+      // Show a lens from the table settings. A new lens with equal offsets draws
+      // coupled. The lens already shown keeps its coupling, because a moved
+      // thumb's own write can come back here while two thumbs meet in the middle
+      // of a drag.
       drawLens({ offsetTop, offsetOther }) {
-        topVal = snap(offsetTop);
-        otherVal = snap(offsetOther);
-        coupled = (topVal === otherVal);
+        const top = snap(offsetTop);
+        const other = snap(offsetOther);
+        if (top !== topVal || other !== otherVal) coupled = top === other;
+        topVal = top;
+        otherVal = other;
         render();
       },
     };

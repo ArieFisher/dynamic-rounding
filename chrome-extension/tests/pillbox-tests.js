@@ -1046,14 +1046,10 @@ const PLACEMENT_TABLE_RECT = { top: 200, bottom: 500, left: 100, right: 900, wid
 // =============================================================================
 
 const MOUSE = { pointerType: 'mouse' };
-const lensOf = (table) => {
-  const { offsetTop, offsetOther } = DR_MODEL.getTableSettings(table);
-  return [offsetTop, offsetOther];
-};
 const topicsOf = (published) => published.map(([topic]) => topic);
 
 (function lensPopover_hoverOpensItAndActivatesTheTable() {
-  withLensPopoverPage(({ a, b, popover, wait, published, thumb }) => {
+  withLensPopoverPage(({ a, b, popover, hover, wait, published, thumb }) => {
     b.button.fire('pointerenter', MOUSE);
     b.button.fire('pointerleave', MOUSE);
     wait(LENS_POPOVER_OPEN_DELAY_MS);
@@ -1064,36 +1060,38 @@ const topicsOf = (published) => published.map(([topic]) => topic);
     wait(LENS_POPOVER_OPEN_DELAY_MS);
     eq('lens popover: a touch that enters the table pillbox opens nothing on the open delay', popover(), null);
 
-    b.button.fire('pointerenter', MOUSE);
-    wait(LENS_POPOVER_OPEN_DELAY_MS);
+    hover(b);
     eq('lens popover: a mouse that stays past the open delay opens it and activates the table',
       [popover() !== null, activeTable === b.table, topicsOf(published)],
       [true, true, ['intent:activateTable', 'state:tableSwitched']]);
     eq('lens popover: it shows the table\'s starting lens',
-      ['top', 'other'].map((name) => Number(thumb(name).getAttribute('aria-valuenow'))), lensOf(b.table));
+      ['top', 'other'].map((name) => Number(thumb(name).getAttribute('aria-valuenow'))), lcLensOf(b.table));
     eq('lens popover: opening leaves the table off', DR_MODEL.isTableOn(b.table), false);
 
-    a.button.fire('pointerenter', MOUSE);
-    wait(LENS_POPOVER_OPEN_DELAY_MS);
+    hover(a);
     eq('lens popover: a hover on a second table pillbox replaces the first one\'s',
       [b.button, a.button].map((button) => button.classList.contains('expanded')), [false, true]);
   });
 })();
 
-(function lensPopover_aTableRemovedDuringTheWaitStaysInactive() {
-  withLensPopoverPage(({ a, b, popover, wait }) => {
-    b.button.fire('pointerenter', MOUSE);
-    removeTablePillbox(b.table);
-    wait(LENS_POPOVER_OPEN_DELAY_MS);
-    eq('lens popover: a table that loses its table pillbox during the open delay opens nothing and stays inactive',
-      [popover(), activeTable === a.table], [null, true]);
-  });
+(function lensPopover_aTablePillboxLostDuringTheWait() {
+  for (const [name, loseTablePillbox] of [
+    ['goes', ({ table }) => removeTablePillbox(table)],
+    ['hides', ({ button }) => { button.style.display = 'none'; }],
+  ]) {
+    withLensPopoverPage(({ a, b, popover, wait }) => {
+      b.button.fire('pointerenter', MOUSE);
+      loseTablePillbox(b);
+      wait(LENS_POPOVER_OPEN_DELAY_MS);
+      eq(`lens popover: a table pillbox that ${name} during the open delay opens nothing and activates nothing`,
+        [popover(), activeTable === a.table], [null, true]);
+    });
+  }
 })();
 
 (function lensPopover_aHoverOnTheActiveTablePublishesNothing() {
-  withLensPopoverPage(({ a, popover, wait, published }) => {
-    a.button.fire('pointerenter', MOUSE);
-    wait(LENS_POPOVER_OPEN_DELAY_MS);
+  withLensPopoverPage(({ a, popover, hover, published }) => {
+    hover(a);
     eq('lens popover: a hover on the active table opens it and publishes nothing',
       [popover() !== null, published.length], [true, 0]);
   });
@@ -1130,13 +1128,12 @@ const topicsOf = (published) => published.map(([topic]) => topic);
     ['the removal of its table pillbox', ({ a }) => removeTablePillbox(a.table), false],
     ['the removal of another table pillbox', ({ b }) => removeTablePillbox(b.table), true],
     ['a reposition that hides its table pillbox', ({ a }) => {
-      a.table.getBoundingClientRect = () => ({ top: 0, right: 0, bottom: 0, left: 0, width: 0, height: 0 });
+      a.table.getBoundingClientRect = makeNoBoxRect;
       positionTablePillbox(a.table);
     }, false],
   ]) {
     withLensPopoverPage((page) => {
-      page.a.button.fire('pointerenter', MOUSE);
-      page.wait(LENS_POPOVER_OPEN_DELAY_MS);
+      page.hover(page.a);
       act(page);
       eq(`lens popover: after ${name}, it ${staysOpen ? 'stays open' : 'closes'}`,
         [page.popover() !== null, page.a.button.classList.contains('expanded')], [staysOpen, staysOpen]);
@@ -1146,17 +1143,16 @@ const topicsOf = (published) => published.map(([topic]) => topic);
 
 (function lensPopover_movedThumbWritesTheLens() {
   for (const startsOn of [false, true]) {
-    withLensPopoverPage(({ a, wait, thumb, press, published }) => {
+    withLensPopoverPage(({ a, hover, thumb, press, published }) => {
       if (startsOn) fireMouseClick(a.button);
-      a.button.fire('pointerenter', MOUSE);
-      wait(LENS_POPOVER_OPEN_DELAY_MS);
+      hover(a);
       published.length = 0;
       press(thumb('other'), 'ArrowLeft');
-      const [top] = lensOf(a.table);
+      const [top] = lcLensOf(a.table);
       const other = Number(thumb('other').getAttribute('aria-valuenow'));
       const state = startsOn ? 'on' : 'off';
       eq(`lens popover: a moved thumb on a table that is ${state} writes the lens, and the table stays ${state}`,
-        [lensOf(a.table), other !== top, DR_MODEL.isTableOn(a.table), showsSimplified(a.table)],
+        [lcLensOf(a.table), other !== top, DR_MODEL.isTableOn(a.table), showsSimplified(a.table)],
         [[top, other], true, startsOn, startsOn]);
       const notice = published.find(([topic]) => topic === 'state:settingsChanged');
       eq(`lens popover: the settings notice of a moved thumb on a table that is ${state} holds the source page`,
@@ -1166,9 +1162,8 @@ const topicsOf = (published) => published.map(([topic]) => topic);
 })();
 
 (function lensPopover_followsTheSidebarsApply() {
-  withLensPopoverPage(({ a, wait, thumb }) => {
-    a.button.fire('pointerenter', MOUSE);
-    wait(LENS_POPOVER_OPEN_DELAY_MS);
+  withLensPopoverPage(({ a, hover, thumb }) => {
+    hover(a);
     askContentScript({ topic: 'request:applySettings',
       settings: Object.assign(DR_MODEL.getTableSettings(a.table), { offsetTop: -2, offsetOther: 1 }) });
     eq('lens popover: a sidebar apply moves its thumbs',
@@ -1177,22 +1172,20 @@ const topicsOf = (published) => published.map(([topic]) => topic);
 })();
 
 (function lensPopover_thumbsThatMeetInADragStayUncoupled() {
-  withLensPopoverPage(({ a, wait, thumb, firePage, popover }) => {
+  withLensPopoverPage(({ a, hover, lensPart, thumb, firePage }) => {
     DR_MODEL.setTableSettings(a.table, { offsetTop: -2, offsetOther: 1 }, 'page');
-    a.button.fire('pointerenter', MOUSE);
-    wait(LENS_POPOVER_OPEN_DELAY_MS);
-    popover().shadow.children[0].children[0].children
-      .find((el) => el.className === 'dual-track').setBox({ left: 0, width: 900 });
+    hover(a);
+    lensPart('dual-track').setBox({ left: 0, width: 900 });
     thumb('top').fire('pointerdown', { clientX: 50, preventDefault() {} });
     firePage('pointermove', { clientX: 850 });
-    eq('lens popover: a top thumb dragged onto the other thumb meets it', lensOf(a.table), [1, 1]);
+    eq('lens popover: a top thumb dragged onto the other thumb meets it', lcLensOf(a.table), [1, 1]);
     firePage('pointermove', { clientX: 350 });
-    eq('lens popover: dragged on, the top thumb leaves the other thumb in place', lensOf(a.table), [-0.25, 1]);
+    eq('lens popover: dragged on, the top thumb leaves the other thumb in place', lcLensOf(a.table), [-0.25, 1]);
 
     removeTablePillbox(a.table);
     firePage('pointermove', { clientX: 50 });
     firePage('pointerup', {});
-    eq('lens popover: a drag that outlives it writes nothing', lensOf(a.table), [-0.25, 1]);
+    eq('lens popover: a drag that outlives it writes nothing', lcLensOf(a.table), [-0.25, 1]);
   });
 })();
 
@@ -1240,27 +1233,16 @@ const topicsOf = (published) => published.map(([topic]) => topic);
   });
 })();
 
-(function lensPopover_aTablePillboxHiddenDuringTheWait() {
-  withLensPopoverPage(({ a, b, popover, wait }) => {
-    b.button.fire('pointerenter', MOUSE);
-    b.button.style.display = 'none';
-    wait(LENS_POPOVER_OPEN_DELAY_MS);
-    eq('lens popover: a table pillbox that hides during the open delay opens nothing and activates nothing',
-      [popover(), activeTable === a.table], [null, true]);
-  });
-})();
-
 (function lensPopover_holdsTheTablePillboxWhileTheTableChangesWidth() {
-  withLensPopoverPage(({ a, popover, wait }) => {
+  withLensPopoverPage(({ a, popover, hover }) => {
     const setRight = (right) => {
-      a.table.getBoundingClientRect = () => ({ top: 100, right, bottom: 200, left: 100, width: right - 100, height: 100 });
+      a.table.getBoundingClientRect = () => makeBoxRect(100, 100, right - 100, 100);
       positionTablePillbox(a.table);
       a.button.setBox({ left: parseFloat(a.button.style.left), top: parseFloat(a.button.style.top) });
     };
     const spots = () => [a.button.style.left, popover() && popover().style.left];
     setRight(500);
-    a.button.fire('pointerenter', MOUSE);
-    wait(LENS_POPOVER_OPEN_DELAY_MS);
+    hover(a);
     const opened = spots();
     setRight(430);
     eq('lens popover: a table that narrows moves neither it nor its table pillbox', spots(), opened);
@@ -1271,20 +1253,18 @@ const topicsOf = (published) => published.map(([topic]) => topic);
 })();
 
 (function lensPopover_overAnotherTablePillboxIsNoPlacementFault() {
-  withLensPopoverPage(({ a, b, popover, wait, published }) => {
-    a.button.fire('pointerenter', MOUSE);
-    wait(LENS_POPOVER_OPEN_DELAY_MS);
-    const size = { innerWidth: global.window.innerWidth, innerHeight: global.window.innerHeight };
-    Object.assign(global.window, { innerWidth: 1000, innerHeight: 1000 });
-    const coveredFaults = (coveringEl) => {
-      global.document.elementFromPoint = () => coveringEl;
-      tablePillboxViews.get(b.table).lastSpot = null;
-      runPlacementChecks(b.table);
-      return published.filter(([, payload]) => payload.code === 'covered').length;
-    };
-    const faults = [coveredFaults(popover()), coveredFaults(makeFakeElement('div'))];
-    Object.assign(global.window, size);
-    eq('lens popover: over another table pillbox it is no placement fault, and a page element is one', faults, [0, 1]);
+  withLensPopoverPage(({ a, hover, popover }) => {
+    hover(a);
+    for (const [name, coveringEl, expected] of [
+      ['the lens popover', popover(), []],
+      ['a page element', makeFakeElement('div'), ['covered']],
+    ]) {
+      withPlacementCheckLayout({ kind: 'native', atPoint: () => coveringEl }, ({ table, faults }) => {
+        runPlacementChecks(table);
+        eq(`placement checks: ${name} over another table's table pillbox gives ${expected.length} faults`,
+          faults.map((fault) => fault.code), expected);
+      });
+    }
   });
 })();
 
@@ -1299,13 +1279,12 @@ const topicsOf = (published) => published.map(([topic]) => topic);
     ['at the window\'s left edge beside a narrow table', { left: 20, top: 100 }, 0, ['0px', '130px']],
     ['below the table pillbox in a body the page shifts', { left: 500, top: 100 }, 150, ['165px', '-20px']],
   ]) {
-    withLensPopoverPage(({ a, popover, wait }) => {
+    withLensPopoverPage(({ a, popover, hover }) => {
       const savedHeight = global.window.innerHeight;
       global.window.innerHeight = 800;
       a.button.setBox(corner);
       Object.assign(a.button.style, { left: corner.left - bodyShift + 'px', top: corner.top - bodyShift + 'px' });
-      a.button.fire('pointerenter', MOUSE);
-      wait(LENS_POPOVER_OPEN_DELAY_MS);
+      hover(a);
       const { left, top } = popover().style;
       global.window.innerHeight = savedHeight;
       eq('lens popover: it sits ' + name, [left, top], expected);

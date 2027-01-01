@@ -100,9 +100,10 @@ const DR_TABLE_PILLBOX_VIEW = (() => {
       view.button.parentElement.removeChild(view.button);
     }
     if (tablePillboxResizeObserver) tablePillboxResizeObserver.unobserve(table);
-    closeLensPopoverOf(table);
     clearTimeout(view.checkTimer);
+    // Deleted first, so closing the lens popover repositions nothing.
     tablePillboxViews.delete(table);
+    closeLensPopoverOf(table);
   }
 
   // The settings notice names no table, and the shape check writes the settings
@@ -428,7 +429,6 @@ const DR_TABLE_PILLBOX_VIEW = (() => {
     button.addEventListener('click', (e) => {
       e.stopPropagation();
       const endsLongPress = longPressed && e.detail !== 0;
-      longPressed = false;
       if (!endsLongPress) DR_BUS.publish('intent:toggleTable', { table });
     });
 
@@ -470,7 +470,7 @@ const DR_TABLE_PILLBOX_VIEW = (() => {
   function closeLensPopoverAfterMouse(e) {
     if (e.pointerType !== 'mouse') return;
     clearTimeout(lensPopoverTimer);
-    if (lensPopover) lensPopoverTimer = setTimeout(closeLensPopover, LENS_POPOVER_CLOSE_DELAY_MS);
+    lensPopoverTimer = setTimeout(closeLensPopover, LENS_POPOVER_CLOSE_DELAY_MS);
   }
 
   function closeLensPopover() {
@@ -544,15 +544,8 @@ const DR_TABLE_PILLBOX_VIEW = (() => {
     positionLensPopover();
   }
 
-  // The lens popover's own move comes back in a settings notice with the lens
-  // its thumbs already show. Drawing that lens again would couple two thumbs
-  // that meet in the middle of a drag.
   function redrawLensPopover() {
-    if (!lensPopover) return;
-    const settings = DR_MODEL.getTableSettings(lensPopover.table);
-    const { offsetTop, offsetOther } = lensPopover.lensControl.lens();
-    if (settings.offsetTop === offsetTop && settings.offsetOther === offsetOther) return;
-    lensPopover.lensControl.drawLens(settings);
+    if (lensPopover) lensPopover.lensControl.drawLens(DR_MODEL.getTableSettings(lensPopover.table));
   }
 
   // Below the expanded table pillbox, with their right edges in line, or above it
